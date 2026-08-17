@@ -1,0 +1,132 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
+
+const API = '/api/v1';
+
+// ---- Tipos de la API (F1; migraran a libs/shared cuando se estabilicen) ----
+
+export interface SucursalDto {
+  id: number;
+  codigo: string;
+  nombre: string;
+  color: string | null;
+}
+
+export interface AreaDto {
+  id: number;
+  nombre: string;
+  color: string | null;
+  _count?: { empleados: number };
+}
+
+export interface EmpleadoDto {
+  id: number;
+  pin: string;
+  nombre: string;
+  activo: boolean;
+  observaciones: string | null;
+  areaId: number | null;
+  sucursal: { codigo: string; nombre: string; color: string | null };
+  area: { id: number; nombre: string; color: string | null } | null;
+  dispositivoHabitual: { id: number; sn: string; alias: string | null } | null;
+}
+
+export interface DispositivoDto {
+  id: number;
+  sn: string;
+  alias: string | null;
+  autorizado: boolean;
+  estado: 'nunca_visto' | 'online' | 'offline';
+  ultimaVez: string | null;
+  clockOffsetS: number | null;
+  sucursal: { id: number; codigo: string; nombre: string };
+  horarioSemanal: { id: number; nombre: string } | null;
+  _count: { marcaciones: number; comandos: number };
+}
+
+export interface ComandoDto {
+  id: number;
+  cmd: string;
+  estado: string;
+  creado: string;
+  entregadoEn: string | null;
+  ackEn: string | null;
+  ackReturn: string | null;
+}
+
+export interface MarcacionRecienteDto {
+  id: number;
+  pinRaw: string;
+  punchLocal: string;
+  origen: string;
+  empleado: { nombre: string; pin: string } | null;
+  dispositivo: { sn: string; alias: string | null; sucursal: { codigo: string } } | null;
+}
+
+export interface DiaReporteDto {
+  fecha: string;
+  turnoNombre: string | null;
+  laborable: boolean;
+  feriadoNombre: string | null;
+  permiso: boolean;
+  nMarcas: number;
+  asignaciones: Array<{ rol: string; esperado: string; marca: string | null }>;
+  huerfanas: string[];
+  retrasoMin: number;
+  saleTempranoMin: number;
+  saleTempranoAlmuerzoMin: number;
+  regresoTardeAlmuerzoMin: number;
+  horasTrabajadas: number;
+  horasFaltantes: number;
+  extrasHoras: number;
+  revisar: boolean;
+}
+
+export interface ResumenDto {
+  diasLaborables: number;
+  diasConMarca: number;
+  faltas: number;
+  permisosDias: number;
+  horasTrabajadas: number;
+  retrasoCantidad: number;
+  retrasoMinutos: number;
+  salidaTempranoCantidad: number;
+  salidaTempranoMinutos: number;
+  horasFaltantes: number;
+  extrasLaborables: number;
+  extrasFestivos: number;
+  diasRevisar: number;
+}
+
+export interface EmpleadoReporteDto {
+  empleadoId: number;
+  pin: string;
+  nombre: string;
+  sucursal: string;
+  sucursalColor: string | null;
+  area: string | null;
+  areaColor: string | null;
+  dias: DiaReporteDto[];
+  resumen: ResumenDto;
+}
+
+@Injectable({ providedIn: 'root' })
+export class ApiService {
+  private readonly http = inject(HttpClient);
+
+  get<T>(ruta: string, params?: Record<string, string | number | undefined>): Promise<T> {
+    const limpio = Object.fromEntries(
+      Object.entries(params ?? {}).filter(([, v]) => v !== undefined && v !== ''),
+    ) as Record<string, string | number>;
+    return firstValueFrom(this.http.get<T>(`${API}${ruta}`, { params: limpio }));
+  }
+
+  post<T>(ruta: string, body: unknown): Promise<T> {
+    return firstValueFrom(this.http.post<T>(`${API}${ruta}`, body));
+  }
+
+  patch<T>(ruta: string, body: unknown): Promise<T> {
+    return firstValueFrom(this.http.patch<T>(`${API}${ruta}`, body));
+  }
+}

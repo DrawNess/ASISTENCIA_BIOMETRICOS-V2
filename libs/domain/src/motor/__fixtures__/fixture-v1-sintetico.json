@@ -1,0 +1,724 @@
+{
+  "meta": {
+    "generado": "2026-08-17T01:11:47",
+    "fuente_db": "/tmp/fixture-v1-test/asistencia.db",
+    "rango": {
+      "desde": "2026-06-01",
+      "hasta": "2026-06-16"
+    },
+    "motor": "V1 reporte.construir"
+  },
+  "config": {
+    "ajustes": {
+      "entrada": "08:40",
+      "salida_almuerzo": "13:00",
+      "entrada_almuerzo": "14:00",
+      "salida": "18:30",
+      "tolerancia_min": "5",
+      "tolerancia_almuerzo_min": "0",
+      "ventana_entrada_min": "180",
+      "ventana_almuerzo_min": "90",
+      "ventana_salida_min": "180"
+    },
+    "horarios_globales": [
+      {
+        "dia_semana": 1,
+        "entrada": "08:40",
+        "salida_almuerzo": "13:00",
+        "entrada_almuerzo": "14:00",
+        "salida": "18:30",
+        "laborable": 1
+      },
+      {
+        "dia_semana": 2,
+        "entrada": "08:40",
+        "salida_almuerzo": "13:00",
+        "entrada_almuerzo": "14:00",
+        "salida": "18:30",
+        "laborable": 1
+      },
+      {
+        "dia_semana": 3,
+        "entrada": "08:40",
+        "salida_almuerzo": "13:00",
+        "entrada_almuerzo": "14:00",
+        "salida": "18:30",
+        "laborable": 1
+      },
+      {
+        "dia_semana": 4,
+        "entrada": "08:40",
+        "salida_almuerzo": "13:00",
+        "entrada_almuerzo": "14:00",
+        "salida": "18:30",
+        "laborable": 1
+      },
+      {
+        "dia_semana": 5,
+        "entrada": "08:40",
+        "salida_almuerzo": "13:00",
+        "entrada_almuerzo": "14:00",
+        "salida": "18:30",
+        "laborable": 1
+      },
+      {
+        "dia_semana": 6,
+        "entrada": "08:40",
+        "salida_almuerzo": null,
+        "entrada_almuerzo": null,
+        "salida": "13:00",
+        "laborable": 1
+      },
+      {
+        "dia_semana": 7,
+        "entrada": null,
+        "salida_almuerzo": null,
+        "entrada_almuerzo": null,
+        "salida": null,
+        "laborable": 0
+      }
+    ],
+    "tolerancias_especiales": [
+      {
+        "id": 1,
+        "desde": "2026-06-10",
+        "hasta": "2026-06-12",
+        "tolerancia_min": 15,
+        "descripcion": "lluvias",
+        "creado": "2026-08-17 01:11:47"
+      }
+    ],
+    "feriados": [
+      {
+        "id": 1,
+        "fecha": "2026-06-15",
+        "nombre": "Feriado Prueba",
+        "descripcion": null,
+        "creado": "2026-08-17 01:11:47"
+      }
+    ]
+  },
+  "empleados": [
+    {
+      "pin": "11",
+      "nombre": "LUCIA FLORES",
+      "activo": 1,
+      "entrada": null,
+      "salida_almuerzo": null,
+      "entrada_almuerzo": null,
+      "salida": null,
+      "tolerancia_min": null,
+      "observaciones": null,
+      "actualizado": "2026-08-17 01:11:47",
+      "area_id": null,
+      "pin_real": null,
+      "sucursal": ""
+    },
+    {
+      "pin": "42",
+      "nombre": "JUAN PEREZ",
+      "activo": 1,
+      "entrada": null,
+      "salida_almuerzo": null,
+      "entrada_almuerzo": null,
+      "salida": null,
+      "tolerancia_min": null,
+      "observaciones": null,
+      "actualizado": "2026-08-17 01:11:47",
+      "area_id": null,
+      "pin_real": null,
+      "sucursal": ""
+    },
+    {
+      "pin": "7",
+      "nombre": "MARIA QUISPE",
+      "activo": 1,
+      "entrada": null,
+      "salida_almuerzo": null,
+      "entrada_almuerzo": null,
+      "salida": null,
+      "tolerancia_min": null,
+      "observaciones": null,
+      "actualizado": "2026-08-17 01:11:47",
+      "area_id": null,
+      "pin_real": null,
+      "sucursal": ""
+    },
+    {
+      "pin": "9",
+      "nombre": "PEDRO MAMANI",
+      "activo": 1,
+      "entrada": null,
+      "salida_almuerzo": null,
+      "entrada_almuerzo": null,
+      "salida": null,
+      "tolerancia_min": 10,
+      "observaciones": null,
+      "actualizado": "2026-08-17 01:11:47",
+      "area_id": null,
+      "pin_real": null,
+      "sucursal": ""
+    }
+  ],
+  "horarios_empleado": [
+    {
+      "pin": "9",
+      "dia_semana": 1,
+      "entrada": "09:00",
+      "salida_almuerzo": null,
+      "entrada_almuerzo": null,
+      "salida": "17:00",
+      "laborable": null
+    },
+    {
+      "pin": "9",
+      "dia_semana": 2,
+      "entrada": "09:00",
+      "salida_almuerzo": null,
+      "entrada_almuerzo": null,
+      "salida": "17:00",
+      "laborable": null
+    },
+    {
+      "pin": "9",
+      "dia_semana": 3,
+      "entrada": "09:00",
+      "salida_almuerzo": null,
+      "entrada_almuerzo": null,
+      "salida": "17:00",
+      "laborable": null
+    },
+    {
+      "pin": "9",
+      "dia_semana": 4,
+      "entrada": "09:00",
+      "salida_almuerzo": null,
+      "entrada_almuerzo": null,
+      "salida": "17:00",
+      "laborable": null
+    },
+    {
+      "pin": "9",
+      "dia_semana": 5,
+      "entrada": "09:00",
+      "salida_almuerzo": null,
+      "entrada_almuerzo": null,
+      "salida": "17:00",
+      "laborable": null
+    }
+  ],
+  "marcaciones": [
+    {
+      "sn": "SN1",
+      "pin": "11",
+      "punch_time": "2026-06-07 10:00:00",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "11",
+      "punch_time": "2026-06-07 12:00:00",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "42",
+      "punch_time": "2026-06-01 08:43:11",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "42",
+      "punch_time": "2026-06-01 13:02:00",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "42",
+      "punch_time": "2026-06-01 14:05:00",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "42",
+      "punch_time": "2026-06-01 18:25:00",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "42",
+      "punch_time": "2026-06-02 08:52:30",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "42",
+      "punch_time": "2026-06-02 18:31:00",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "42",
+      "punch_time": "2026-06-03 08:35:00",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "42",
+      "punch_time": "2026-06-03 13:00:00",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "42",
+      "punch_time": "2026-06-03 14:00:00",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "42",
+      "punch_time": "2026-06-03 17:50:00",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "42",
+      "punch_time": "2026-06-10 08:52:00",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "42",
+      "punch_time": "2026-06-10 18:30:00",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "42",
+      "punch_time": "2026-06-15 09:00:00",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "42",
+      "punch_time": "2026-06-15 13:00:00",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "7",
+      "punch_time": "2026-06-01 08:39:00",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "7",
+      "punch_time": "2026-06-01 18:35:00",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "7",
+      "punch_time": "2026-06-04 13:00:00",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "7",
+      "punch_time": "2026-06-06 08:45:00",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "7",
+      "punch_time": "2026-06-06 13:05:00",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "9",
+      "punch_time": "2026-06-02 09:10:00",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "9",
+      "punch_time": "2026-06-02 17:05:00",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "9",
+      "punch_time": "2026-06-03 09:08:00",
+      "status": "0",
+      "verify": "1"
+    },
+    {
+      "sn": "SN1",
+      "pin": "9",
+      "punch_time": "2026-06-03 17:00:00",
+      "status": "0",
+      "verify": "1"
+    }
+  ],
+  "esperado": {
+    "empleados": [
+      {
+        "pin": "42",
+        "nombre": "JUAN PEREZ",
+        "area_nombre": "Sin área",
+        "area_color": "",
+        "pin_real": "42",
+        "sucursal": "",
+        "dias": [
+          {
+            "fecha": "2026-06-01",
+            "dia_semana": 1,
+            "dia_nombre": "Lunes",
+            "n_marcas": 4,
+            "laborable": true,
+            "tolerancia_min": 5,
+            "horario_esperado": {
+              "entrada": "08:40",
+              "salida_almuerzo": "13:00",
+              "entrada_almuerzo": "14:00",
+              "salida": "18:30"
+            },
+            "entrada": "08:43:11",
+            "salida_almuerzo": "13:02:00",
+            "entrada_almuerzo": "14:05:00",
+            "salida": "18:25:00",
+            "horas_trabajadas": 8.65,
+            "retraso_entrada_min": 0,
+            "sale_temprano_almuerzo_min": 0,
+            "regreso_tarde_almuerzo_min": 5,
+            "sale_temprano_min": 0,
+            "horas_faltantes": 0.18,
+            "feriado_nombre": ""
+          },
+          {
+            "fecha": "2026-06-02",
+            "dia_semana": 2,
+            "dia_nombre": "Martes",
+            "n_marcas": 2,
+            "laborable": true,
+            "tolerancia_min": 5,
+            "horario_esperado": {
+              "entrada": "08:40",
+              "salida_almuerzo": "13:00",
+              "entrada_almuerzo": "14:00",
+              "salida": "18:30"
+            },
+            "entrada": "08:52:30",
+            "salida_almuerzo": "",
+            "entrada_almuerzo": "",
+            "salida": "18:31:00",
+            "horas_trabajadas": 9.64,
+            "retraso_entrada_min": 7,
+            "sale_temprano_almuerzo_min": 0,
+            "regreso_tarde_almuerzo_min": 0,
+            "sale_temprano_min": 0,
+            "horas_faltantes": 0.0,
+            "feriado_nombre": ""
+          },
+          {
+            "fecha": "2026-06-03",
+            "dia_semana": 3,
+            "dia_nombre": "Miércoles",
+            "n_marcas": 4,
+            "laborable": true,
+            "tolerancia_min": 5,
+            "horario_esperado": {
+              "entrada": "08:40",
+              "salida_almuerzo": "13:00",
+              "entrada_almuerzo": "14:00",
+              "salida": "18:30"
+            },
+            "entrada": "08:35:00",
+            "salida_almuerzo": "13:00:00",
+            "entrada_almuerzo": "14:00:00",
+            "salida": "17:50:00",
+            "horas_trabajadas": 8.25,
+            "retraso_entrada_min": 0,
+            "sale_temprano_almuerzo_min": 0,
+            "regreso_tarde_almuerzo_min": 0,
+            "sale_temprano_min": 35,
+            "horas_faltantes": 0.58,
+            "feriado_nombre": ""
+          },
+          {
+            "fecha": "2026-06-10",
+            "dia_semana": 3,
+            "dia_nombre": "Miércoles",
+            "n_marcas": 2,
+            "laborable": true,
+            "tolerancia_min": 15,
+            "horario_esperado": {
+              "entrada": "08:40",
+              "salida_almuerzo": "13:00",
+              "entrada_almuerzo": "14:00",
+              "salida": "18:30"
+            },
+            "entrada": "08:52:00",
+            "salida_almuerzo": "",
+            "entrada_almuerzo": "",
+            "salida": "18:30:00",
+            "horas_trabajadas": 9.63,
+            "retraso_entrada_min": 0,
+            "sale_temprano_almuerzo_min": 0,
+            "regreso_tarde_almuerzo_min": 0,
+            "sale_temprano_min": 0,
+            "horas_faltantes": 0.0,
+            "feriado_nombre": ""
+          },
+          {
+            "fecha": "2026-06-15",
+            "dia_semana": 1,
+            "dia_nombre": "Lunes",
+            "n_marcas": 2,
+            "laborable": false,
+            "tolerancia_min": 5,
+            "horario_esperado": {
+              "entrada": "08:40",
+              "salida_almuerzo": "13:00",
+              "entrada_almuerzo": "14:00",
+              "salida": "18:30"
+            },
+            "entrada": "09:00:00",
+            "salida_almuerzo": "13:00:00",
+            "entrada_almuerzo": "",
+            "salida": "",
+            "horas_trabajadas": 0.0,
+            "retraso_entrada_min": 0,
+            "sale_temprano_almuerzo_min": 0,
+            "regreso_tarde_almuerzo_min": 0,
+            "sale_temprano_min": 0,
+            "horas_faltantes": 0.0,
+            "feriado_nombre": "Feriado Prueba"
+          }
+        ]
+      },
+      {
+        "pin": "11",
+        "nombre": "LUCIA FLORES",
+        "area_nombre": "Sin área",
+        "area_color": "",
+        "pin_real": "11",
+        "sucursal": "",
+        "dias": [
+          {
+            "fecha": "2026-06-07",
+            "dia_semana": 7,
+            "dia_nombre": "Domingo",
+            "n_marcas": 2,
+            "laborable": false,
+            "tolerancia_min": 5,
+            "horario_esperado": {
+              "entrada": null,
+              "salida_almuerzo": null,
+              "entrada_almuerzo": null,
+              "salida": null
+            },
+            "entrada": "",
+            "salida_almuerzo": "",
+            "entrada_almuerzo": "",
+            "salida": "",
+            "horas_trabajadas": 0.0,
+            "retraso_entrada_min": 0,
+            "sale_temprano_almuerzo_min": 0,
+            "regreso_tarde_almuerzo_min": 0,
+            "sale_temprano_min": 0,
+            "horas_faltantes": 0.0,
+            "feriado_nombre": ""
+          }
+        ]
+      },
+      {
+        "pin": "7",
+        "nombre": "MARIA QUISPE",
+        "area_nombre": "Sin área",
+        "area_color": "",
+        "pin_real": "7",
+        "sucursal": "",
+        "dias": [
+          {
+            "fecha": "2026-06-01",
+            "dia_semana": 1,
+            "dia_nombre": "Lunes",
+            "n_marcas": 2,
+            "laborable": true,
+            "tolerancia_min": 5,
+            "horario_esperado": {
+              "entrada": "08:40",
+              "salida_almuerzo": "13:00",
+              "entrada_almuerzo": "14:00",
+              "salida": "18:30"
+            },
+            "entrada": "08:39:00",
+            "salida_almuerzo": "",
+            "entrada_almuerzo": "",
+            "salida": "18:35:00",
+            "horas_trabajadas": 9.93,
+            "retraso_entrada_min": 0,
+            "sale_temprano_almuerzo_min": 0,
+            "regreso_tarde_almuerzo_min": 0,
+            "sale_temprano_min": 0,
+            "horas_faltantes": 0.0,
+            "feriado_nombre": ""
+          },
+          {
+            "fecha": "2026-06-04",
+            "dia_semana": 4,
+            "dia_nombre": "Jueves",
+            "n_marcas": 1,
+            "laborable": true,
+            "tolerancia_min": 5,
+            "horario_esperado": {
+              "entrada": "08:40",
+              "salida_almuerzo": "13:00",
+              "entrada_almuerzo": "14:00",
+              "salida": "18:30"
+            },
+            "entrada": "",
+            "salida_almuerzo": "13:00:00",
+            "entrada_almuerzo": "",
+            "salida": "",
+            "horas_trabajadas": 0.0,
+            "retraso_entrada_min": 0,
+            "sale_temprano_almuerzo_min": 0,
+            "regreso_tarde_almuerzo_min": 0,
+            "sale_temprano_min": 0,
+            "horas_faltantes": 0.0,
+            "feriado_nombre": ""
+          },
+          {
+            "fecha": "2026-06-06",
+            "dia_semana": 6,
+            "dia_nombre": "Sábado",
+            "n_marcas": 2,
+            "laborable": true,
+            "tolerancia_min": 5,
+            "horario_esperado": {
+              "entrada": "08:40",
+              "salida_almuerzo": null,
+              "entrada_almuerzo": null,
+              "salida": "13:00"
+            },
+            "entrada": "08:45:00",
+            "salida_almuerzo": "",
+            "entrada_almuerzo": "",
+            "salida": "13:05:00",
+            "horas_trabajadas": 4.33,
+            "retraso_entrada_min": 0,
+            "sale_temprano_almuerzo_min": 0,
+            "regreso_tarde_almuerzo_min": 0,
+            "sale_temprano_min": 0,
+            "horas_faltantes": 0.0,
+            "feriado_nombre": ""
+          }
+        ]
+      },
+      {
+        "pin": "9",
+        "nombre": "PEDRO MAMANI",
+        "area_nombre": "Sin área",
+        "area_color": "",
+        "pin_real": "9",
+        "sucursal": "",
+        "dias": [
+          {
+            "fecha": "2026-06-02",
+            "dia_semana": 2,
+            "dia_nombre": "Martes",
+            "n_marcas": 2,
+            "laborable": true,
+            "tolerancia_min": 5,
+            "horario_esperado": {
+              "entrada": "09:00",
+              "salida_almuerzo": "13:00",
+              "entrada_almuerzo": "14:00",
+              "salida": "17:00"
+            },
+            "entrada": "09:10:00",
+            "salida_almuerzo": "",
+            "entrada_almuerzo": "",
+            "salida": "17:05:00",
+            "horas_trabajadas": 7.92,
+            "retraso_entrada_min": 5,
+            "sale_temprano_almuerzo_min": 0,
+            "regreso_tarde_almuerzo_min": 0,
+            "sale_temprano_min": 0,
+            "horas_faltantes": 0.0,
+            "feriado_nombre": ""
+          },
+          {
+            "fecha": "2026-06-03",
+            "dia_semana": 3,
+            "dia_nombre": "Miércoles",
+            "n_marcas": 2,
+            "laborable": true,
+            "tolerancia_min": 5,
+            "horario_esperado": {
+              "entrada": "09:00",
+              "salida_almuerzo": "13:00",
+              "entrada_almuerzo": "14:00",
+              "salida": "17:00"
+            },
+            "entrada": "09:08:00",
+            "salida_almuerzo": "",
+            "entrada_almuerzo": "",
+            "salida": "17:00:00",
+            "horas_trabajadas": 7.87,
+            "retraso_entrada_min": 3,
+            "sale_temprano_almuerzo_min": 0,
+            "regreso_tarde_almuerzo_min": 0,
+            "sale_temprano_min": 0,
+            "horas_faltantes": 0.0,
+            "feriado_nombre": ""
+          }
+        ]
+      }
+    ],
+    "resumen": {
+      "desde": "2026-06-01",
+      "hasta": "2026-06-16",
+      "ajustes": {
+        "entrada": "08:40",
+        "salida_almuerzo": "13:00",
+        "entrada_almuerzo": "14:00",
+        "salida": "18:30",
+        "tolerancia_min": 5,
+        "tolerancia_almuerzo_min": 0,
+        "ventana_entrada_min": 180,
+        "ventana_almuerzo_min": 90,
+        "ventana_salida_min": 180
+      },
+      "area_id": null,
+      "area_nombre": null,
+      "generado": "2026-08-17 01:11"
+    }
+  }
+}

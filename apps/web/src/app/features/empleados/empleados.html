@@ -1,0 +1,119 @@
+<div class="mb-6">
+  <h1>Empleados</h1>
+  <p class="text-gx-muted text-sm">
+    Se crean solos al marcar por primera vez; el equipo manda el nombre. Aqui se asigna area y se
+    corrige lo que haga falta.
+  </p>
+</div>
+
+<div class="gx-card p-0!">
+  <p-table
+    [value]="empleados()"
+    [loading]="cargando()"
+    [paginator]="true"
+    [rows]="15"
+    [globalFilterFields]="['nombre', 'pin']"
+    #tabla
+  >
+    <ng-template #caption>
+      <input
+        pInputText
+        placeholder="Buscar por nombre o PIN..."
+        class="w-64"
+        (input)="tabla.filterGlobal($any($event.target).value, 'contains')"
+      />
+    </ng-template>
+    <ng-template #header>
+      <tr>
+        <th pSortableColumn="pin">PIN <p-sortIcon field="pin" /></th>
+        <th pSortableColumn="nombre">Nombre <p-sortIcon field="nombre" /></th>
+        <th>Sucursal</th>
+        <th>Area</th>
+        <th>Equipo habitual</th>
+        <th>Estado</th>
+        <th></th>
+      </tr>
+    </ng-template>
+    <ng-template #body let-emp>
+      <tr>
+        <td class="font-mono">{{ emp.pin }}</td>
+        <td>{{ emp.nombre }}</td>
+        <td>
+          <span
+            class="mr-1.5 inline-block size-2.5 rounded-full align-middle"
+            [style.background]="emp.sucursal.color ?? '#d8dee4'"
+          ></span>
+          {{ emp.sucursal.codigo }}
+        </td>
+        <td>
+          @if (emp.area) {
+            <span
+              class="mr-1.5 inline-block size-2.5 rounded-full align-middle"
+              [style.background]="emp.area.color ?? '#d8dee4'"
+            ></span>
+            {{ emp.area.nombre }}
+          } @else {
+            <span class="text-gx-muted">Sin area</span>
+          }
+        </td>
+        <td class="text-gx-muted text-xs">
+          {{ emp.dispositivoHabitual?.alias || emp.dispositivoHabitual?.sn || '-' }}
+        </td>
+        <td>
+          <p-tag
+            [severity]="emp.activo ? 'success' : 'secondary'"
+            [value]="emp.activo ? 'Activo' : 'Inactivo'"
+          />
+        </td>
+        <td class="text-right">
+          <p-button label="Editar" size="small" [text]="true" (onClick)="abrirModal(emp)" />
+        </td>
+      </tr>
+    </ng-template>
+  </p-table>
+</div>
+
+<p-dialog
+  [header]="'Editar empleado ' + (editando()?.pin ?? '')"
+  [visible]="modalAbierto()"
+  (visibleChange)="modalAbierto.set($event)"
+  [modal]="true"
+  [style]="{ width: '26rem' }"
+  [draggable]="false"
+>
+  <form class="flex flex-col gap-4 pt-1" [formGroup]="form" (ngSubmit)="guardar()">
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Nombre</span>
+      <input pInputText formControlName="nombre" />
+    </label>
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Area</span>
+      <p-select
+        formControlName="areaId"
+        [options]="areas()"
+        optionLabel="nombre"
+        optionValue="id"
+        [showClear]="true"
+        placeholder="Sin area"
+        styleClass="w-full"
+      />
+    </label>
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Observaciones</span>
+      <input pInputText formControlName="observaciones" />
+    </label>
+    <label class="flex items-center gap-2">
+      <p-checkbox formControlName="activo" [binary]="true" inputId="empActivo" />
+      <span class="text-sm">Empleado activo</span>
+    </label>
+  </form>
+  <ng-template #footer>
+    <p-button
+      label="Cancelar"
+      severity="secondary"
+      [text]="true"
+      (onClick)="modalAbierto.set(false)"
+    />
+    <p-button label="Guardar" (onClick)="guardar()" />
+  </ng-template>
+</p-dialog>

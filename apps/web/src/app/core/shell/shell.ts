@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import {
   BellIcon,
@@ -17,6 +17,7 @@ import {
 import { ToastModule } from 'primeng/toast';
 import { ROL_LABEL, type Rol } from '@asistencia/shared';
 import { AuthService } from '../auth.service';
+import { ApiService } from '../api.service';
 
 interface NavItem {
   label: string;
@@ -45,15 +46,46 @@ const NAV_ITEMS: NavItem[] = [
   templateUrl: './shell.html',
   styleUrl: './shell.css',
 })
-export class Shell {
+export class Shell implements OnInit, OnDestroy {
   protected readonly auth = inject(AuthService);
+  private readonly api = inject(ApiService);
   private readonly router = inject(Router);
+  private timer: ReturnType<typeof setInterval> | undefined;
 
   protected readonly MenuIcon = MenuIcon;
   protected readonly BellIcon = BellIcon;
   protected readonly LogOutIcon = LogOutIcon;
 
   protected readonly menuColapsado = signal(false);
+  protected readonly bandeja = signal(0);
+  protected readonly noLeidas = signal(0);
+
+  async ngOnInit(): Promise<void> {
+    await this.refrescarBadges();
+    this.timer = setInterval(() => void this.refrescarBadges(), 30_000);
+  }
+
+  ngOnDestroy(): void {
+    clearInterval(this.timer);
+  }
+
+  protected async verNotificaciones(): Promise<void> {
+    await this.api.post('/notificaciones/leidas', {}).catch(() => undefined);
+    this.noLeidas.set(0);
+    await this.router.navigateByUrl('/permisos');
+  }
+
+  private async refrescarBadges(): Promise<void> {
+    try {
+      const r = await this.api.get<{ bandeja: number; noLeidas: number }>(
+        '/notificaciones/resumen',
+      );
+      this.bandeja.set(r.bandeja);
+      this.noLeidas.set(r.noLeidas);
+    } catch {
+      // sin drama: se reintenta en el proximo tick
+    }
+  }
 
   protected readonly items = computed(() => {
     const rol = this.auth.rol();

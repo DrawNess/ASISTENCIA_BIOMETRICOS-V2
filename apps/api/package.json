@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@asistencia/db": "workspace:*",
+    "@asistencia/domain": "workspace:*",
     "@asistencia/shared": "workspace:*",
     "@fastify/cookie": "^11.0.2",
     "@nestjs/common": "^11.0.11",

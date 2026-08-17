@@ -1,0 +1,354 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { UsuarioSesion } from '@asistencia/shared';
+import type { EstadoPermiso, Prisma, TipoPermiso } from '@asistencia/db';
+import { PrismaService } from '../prisma/prisma.service';
+
+export interface SolicitudInput {
+  tipo: TipoPermiso;
+  fechaDesde: string;
+  fechaHasta: string;
+  medioDia: boolean;
+  motivo: string;
+  /** rrhh/admin pueden registrar por otro empleado (alta directa) */
+  empleadoId?: number;
+}
+
+const INCLUIR = {
+  empleado: {
+    select: {
+      id: true,
+      nombre: true,
+      pin: true,
+      areaId: true,
+      sucursal: { select: { codigo: true } },
+    },
+  },
+  solicitadoPor: { select: { nombreCompleto: true, email: true } },
+  aprobadoJefePor: { select: { nombreCompleto: true, email: true } },
+  aprobadoRrhhPor: { select: { nombreCompleto: true, email: true } },
+} satisfies Prisma.PermisoInclude;
+
+/**
+ * Flujo de dos etapas (ADR-010):
+ * solicitado -> (jefe de area) aprobado_jefe -> (RRHH) aprobado
+ * con rechazo en cualquier etapa y cancelacion del solicitante.
+ */
+@Injectable()
+export class PermisosService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async solicitar(u: UsuarioSesion, input: SolicitudInput) {
+    const db = this.prisma.client;
+    const esGestor = u.rol === 'rrhh' || u.rol === 'admin';
+    const empleadoId = esGestor && input.empleadoId ? input.empleadoId : u.empleadoId;
+    if (!empleadoId) {
+      throw new BadRequestException(
+        'Tu cuenta no esta vinculada a un empleado. Pide a RRHH que la vincule.',
+      );
+    }
+    if (input.fechaDesde > input.fechaHasta) {
+      throw new BadRequestException('El rango de fechas es invalido');
+    }
+
+    const solape = await db.permiso.findFirst({
+      where: {
+        empleadoId,
+        estado: { in: ['solicitado', 'aprobado_jefe', 'aprobado'] },
+        fechaDesde: { lte: fecha(input.fechaHasta) },
+        fechaHasta: { gte: fecha(input.fechaDesde) },
+      },
+    });
+    if (solape) {
+      throw new BadRequestException('Ya existe un permiso vigente o en tramite para esas fechas');
+    }
+
+    // alta directa de RRHH/admin para otro empleado: nace aprobado (caso V1);
+    // solicitud de un jefe de area: salta su propia etapa
+    const estado: EstadoPermiso =
+      esGestor && input.empleadoId && input.empleadoId !== u.empleadoId
+        ? 'aprobado'
+        : u.rol === 'jefe_area'
+          ? 'aprobado_jefe'
+          : 'solicitado';
+
+    const permiso = await db.permiso.create({
+      data: {
+        empresaId: u.empresaId,
+        empleadoId,
+        tipo: input.tipo,
+        fechaDesde: fecha(input.fechaDesde),
+        fechaHasta: fecha(input.fechaHasta),
+        medioDia: input.medioDia,
+        motivo: input.motivo,
+        estado,
+        solicitadoPorId: u.id,
+        ...(estado === 'aprobado' ? { aprobadoRrhhPorId: u.id, aprobadoRrhhEn: new Date() } : {}),
+      },
+      include: INCLUIR,
+    });
+
+    await this.auditar(u, permiso.id, `permiso.crear_${estado}`, { motivo: input.motivo });
+    if (estado === 'solicitado')
+      await this.notificarJefes(permiso.empleado.areaId, u.empresaId, permiso.id);
+    if (estado === 'aprobado_jefe') await this.notificarRrhh(u.empresaId, permiso.id);
+    return permiso;
+  }
+
+  async mios(u: UsuarioSesion) {
+    if (!u.empleadoId) return [];
+    return this.prisma.client.permiso.findMany({
+      where: { empleadoId: u.empleadoId },
+      include: INCLUIR,
+      orderBy: { id: 'desc' },
+      take: 50,
+    });
+  }
+
+  /** Bandeja segun rol: jefe = solicitados de sus areas; rrhh/admin = etapa final. */
+  async bandeja(u: UsuarioSesion) {
+    const db = this.prisma.client;
+    if (u.rol === 'jefe_area') {
+      const areas = await this.areasDeJefe(u.id);
+      return db.permiso.findMany({
+        where: {
+          empresaId: u.empresaId,
+          estado: 'solicitado',
+          empleado: { areaId: { in: areas } },
+        },
+        include: INCLUIR,
+        orderBy: { id: 'asc' },
+      });
+    }
+    if (u.rol === 'rrhh' || u.rol === 'admin') {
+      const areasConJefe = await db.areaJefe.findMany({ select: { areaId: true } });
+      const ids = [...new Set(areasConJefe.map((a) => a.areaId))];
+      return db.permiso.findMany({
+        where: {
+          empresaId: u.empresaId,
+          OR: [
+            { estado: 'aprobado_jefe' },
+            // sin jefe que apruebe la etapa 1: cae directo a RRHH
+            {
+              estado: 'solicitado',
+              empleado: { OR: [{ areaId: null }, { areaId: { notIn: ids } }] },
+            },
+          ],
+        },
+        include: INCLUIR,
+        orderBy: { id: 'asc' },
+      });
+    }
+    return [];
+  }
+
+  async aprobar(u: UsuarioSesion, id: number) {
+    const permiso = await this.obtener(u, id);
+    if (permiso.estado === 'solicitado') {
+      await this.autorizarEtapaJefe(u, permiso.empleado.areaId);
+      const r = await this.prisma.client.permiso.update({
+        where: { id },
+        data: { estado: 'aprobado_jefe', aprobadoJefePorId: u.id, aprobadoJefeEn: new Date() },
+        include: INCLUIR,
+      });
+      await this.auditar(u, id, 'permiso.aprobar_jefe');
+      await this.notificarRrhh(u.empresaId, id);
+      await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_avanza');
+      return r;
+    }
+    if (permiso.estado === 'aprobado_jefe') {
+      if (u.rol !== 'rrhh' && u.rol !== 'admin')
+        throw new ForbiddenException('Etapa final: solo RRHH');
+      const r = await this.prisma.client.permiso.update({
+        where: { id },
+        data: { estado: 'aprobado', aprobadoRrhhPorId: u.id, aprobadoRrhhEn: new Date() },
+        include: INCLUIR,
+      });
+      await this.auditar(u, id, 'permiso.aprobar_rrhh');
+      await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_aprobado');
+      return r;
+    }
+    throw new BadRequestException(`El permiso esta en estado ${permiso.estado}`);
+  }
+
+  async rechazar(u: UsuarioSesion, id: number, motivo: string) {
+    const permiso = await this.obtener(u, id);
+    if (permiso.estado !== 'solicitado' && permiso.estado !== 'aprobado_jefe') {
+      throw new BadRequestException(`El permiso esta en estado ${permiso.estado}`);
+    }
+    const etapa = permiso.estado === 'solicitado' ? 'jefe' : 'rrhh';
+    if (etapa === 'jefe') await this.autorizarEtapaJefe(u, permiso.empleado.areaId);
+    else if (u.rol !== 'rrhh' && u.rol !== 'admin')
+      throw new ForbiddenException('Etapa final: solo RRHH');
+
+    const r = await this.prisma.client.permiso.update({
+      where: { id },
+      data: {
+        estado: 'rechazado',
+        etapaRechazo: etapa,
+        rechazoMotivo: motivo,
+        ...(etapa === 'jefe'
+          ? { aprobadoJefePorId: u.id, aprobadoJefeEn: new Date() }
+          : { aprobadoRrhhPorId: u.id, aprobadoRrhhEn: new Date() }),
+      },
+      include: INCLUIR,
+    });
+    await this.auditar(u, id, `permiso.rechazar_${etapa}`, { motivo });
+    await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_rechazado');
+    return r;
+  }
+
+  async cancelar(u: UsuarioSesion, id: number) {
+    const permiso = await this.obtener(u, id);
+    if (permiso.solicitadoPorId !== u.id)
+      throw new ForbiddenException('Solo el solicitante puede cancelar');
+    if (permiso.estado === 'rechazado' || permiso.estado === 'cancelado') {
+      throw new BadRequestException('El permiso ya esta cerrado');
+    }
+    const r = await this.prisma.client.permiso.update({
+      where: { id },
+      data: { estado: 'cancelado' },
+      include: INCLUIR,
+    });
+    await this.auditar(u, id, 'permiso.cancelar');
+    return r;
+  }
+
+  /** Contadores para badges del shell. */
+  async resumen(u: UsuarioSesion): Promise<{ bandeja: number; noLeidas: number }> {
+    const bandeja = (await this.bandeja(u)).length;
+    const noLeidas = await this.prisma.client.notificacionOutbox.count({
+      where: { usuarioId: u.id, canal: 'inapp', leida: null },
+    });
+    return { bandeja, noLeidas };
+  }
+
+  async notificaciones(u: UsuarioSesion) {
+    return this.prisma.client.notificacionOutbox.findMany({
+      where: { usuarioId: u.id, canal: 'inapp' },
+      orderBy: { id: 'desc' },
+      take: 20,
+    });
+  }
+
+  async marcarLeidas(u: UsuarioSesion): Promise<void> {
+    await this.prisma.client.notificacionOutbox.updateMany({
+      where: { usuarioId: u.id, canal: 'inapp', leida: null },
+      data: { leida: new Date() },
+    });
+  }
+
+  // ---------- privados ----------
+
+  private async obtener(u: UsuarioSesion, id: number) {
+    const permiso = await this.prisma.client.permiso.findFirst({
+      where: { id, empresaId: u.empresaId },
+      include: INCLUIR,
+    });
+    if (!permiso) throw new NotFoundException();
+    return permiso;
+  }
+
+  private async autorizarEtapaJefe(u: UsuarioSesion, areaId: number | null): Promise<void> {
+    if (u.rol === 'admin' || u.rol === 'rrhh') return; // pueden destrabar la etapa 1
+    if (u.rol !== 'jefe_area') throw new ForbiddenException();
+    const areas = await this.areasDeJefe(u.id);
+    if (!areaId || !areas.includes(areaId)) {
+      throw new ForbiddenException('Este permiso no es de tu area');
+    }
+  }
+
+  private async areasDeJefe(usuarioId: number): Promise<number[]> {
+    const filas = await this.prisma.client.areaJefe.findMany({ where: { usuarioId } });
+    return filas.map((f) => f.areaId);
+  }
+
+  private async notificarJefes(
+    areaId: number | null,
+    empresaId: number,
+    permisoId: number,
+  ): Promise<void> {
+    if (!areaId) {
+      await this.notificarRrhh(empresaId, permisoId);
+      return;
+    }
+    const jefes = await this.prisma.client.areaJefe.findMany({ where: { areaId } });
+    if (jefes.length === 0) {
+      await this.notificarRrhh(empresaId, permisoId);
+      return;
+    }
+    await this.prisma.client.notificacionOutbox.createMany({
+      data: jefes.map((j) => ({
+        empresaId,
+        canal: 'inapp' as const,
+        usuarioId: j.usuarioId,
+        destinatario: String(j.usuarioId),
+        plantilla: 'permiso_pendiente',
+        payload: { permisoId },
+        estado: 'enviado' as const,
+        enviadoEn: new Date(),
+      })),
+    });
+  }
+
+  private async notificarRrhh(empresaId: number, permisoId: number): Promise<void> {
+    const rrhh = await this.prisma.client.usuario.findMany({
+      where: { empresaId, rol: { in: ['rrhh', 'admin'] }, activo: true },
+      select: { id: true },
+    });
+    await this.prisma.client.notificacionOutbox.createMany({
+      data: rrhh.map((r) => ({
+        empresaId,
+        canal: 'inapp' as const,
+        usuarioId: r.id,
+        destinatario: String(r.id),
+        plantilla: 'permiso_pendiente_rrhh',
+        payload: { permisoId },
+        estado: 'enviado' as const,
+        enviadoEn: new Date(),
+      })),
+    });
+  }
+
+  private async notificarSolicitante(
+    usuarioId: number,
+    permisoId: number,
+    plantilla: string,
+  ): Promise<void> {
+    const usuario = await this.prisma.client.usuario.findUnique({ where: { id: usuarioId } });
+    if (!usuario) return;
+    await this.prisma.client.notificacionOutbox.create({
+      data: {
+        empresaId: usuario.empresaId,
+        canal: 'inapp',
+        usuarioId,
+        destinatario: String(usuarioId),
+        plantilla,
+        payload: { permisoId },
+        estado: 'enviado',
+        enviadoEn: new Date(),
+      },
+    });
+  }
+
+  private auditar(u: UsuarioSesion, permisoId: number, accion: string, detalle?: unknown) {
+    return this.prisma.client.auditoria.create({
+      data: {
+        empresaId: u.empresaId,
+        usuarioId: u.id,
+        accion,
+        entidad: 'permiso',
+        entidadId: String(permisoId),
+        despues: detalle ? JSON.parse(JSON.stringify(detalle)) : undefined,
+      },
+    });
+  }
+}
+
+function fecha(iso: string): Date {
+  return new Date(`${iso}T00:00:00Z`);
+}

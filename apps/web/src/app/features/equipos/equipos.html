@@ -1,0 +1,134 @@
+<div class="mb-6">
+  <h1>Equipos biometricos</h1>
+  <p class="text-gx-muted text-sm">
+    Los equipos se registran solos en su primer contacto. Asignales sucursal y, si corresponde, su
+    propio horario (los empleados que marcan ahi lo heredan).
+  </p>
+</div>
+
+<div class="gx-card p-0!">
+  <p-table [value]="dispositivos()" [loading]="cargando()">
+    <ng-template #header>
+      <tr>
+        <th>Equipo</th>
+        <th>Sucursal</th>
+        <th>Horario propio</th>
+        <th>Estado</th>
+        <th>Ultima senal</th>
+        <th>Marcas</th>
+        <th></th>
+      </tr>
+    </ng-template>
+    <ng-template #body let-d>
+      <tr>
+        <td>
+          <div class="font-semibold">{{ d.alias || d.sn }}</div>
+          <div class="text-gx-muted font-mono text-xs">{{ d.sn }}</div>
+        </td>
+        <td>
+          {{ d.sucursal.codigo }}
+          @if (d.sucursal.codigo === 'SIN') {
+            <p-tag severity="warn" value="Asignar sucursal" styleClass="ml-1" />
+          }
+        </td>
+        <td>{{ d.horarioSemanal?.nombre ?? 'Hereda de sucursal/empresa' }}</td>
+        <td>
+          <p-tag [severity]="severidad(d.estado)" [value]="d.estado" />
+          @if (!d.autorizado) {
+            <p-tag severity="danger" value="Bloqueado" styleClass="ml-1" />
+          }
+        </td>
+        <td class="text-sm">
+          {{ d.ultimaVez ? (d.ultimaVez | date: 'dd/MM HH:mm:ss') : 'Nunca' }}
+        </td>
+        <td>{{ d._count.marcaciones }}</td>
+        <td class="text-right whitespace-nowrap">
+          <p-button label="Historico" size="small" [text]="true" (onClick)="resync(d)" />
+          <p-button label="Editar" size="small" [text]="true" (onClick)="abrirModal(d)" />
+        </td>
+      </tr>
+    </ng-template>
+  </p-table>
+</div>
+
+<p-dialog
+  [header]="'Equipo ' + (editando()?.sn ?? '')"
+  [visible]="modalAbierto()"
+  (visibleChange)="modalAbierto.set($event)"
+  [modal]="true"
+  [style]="{ width: '30rem' }"
+  [draggable]="false"
+>
+  <form class="flex flex-col gap-4 pt-1" [formGroup]="form">
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Alias (ej. Puerta principal)</span>
+      <input pInputText formControlName="alias" />
+    </label>
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Sucursal</span>
+      <p-select
+        formControlName="sucursalId"
+        [options]="sucursales()"
+        optionLabel="nombre"
+        optionValue="id"
+        styleClass="w-full"
+      />
+    </label>
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Horario propio del equipo</span>
+      <p-select
+        formControlName="horarioSemanalId"
+        [options]="horarios()"
+        optionLabel="nombre"
+        optionValue="id"
+        [showClear]="true"
+        placeholder="Hereda de sucursal/empresa"
+        styleClass="w-full"
+      />
+    </label>
+    <label class="flex items-center gap-2">
+      <p-checkbox formControlName="autorizado" [binary]="true" inputId="dAut" />
+      <span class="text-sm">Autorizado (recibe comandos y sus marcas se procesan)</span>
+    </label>
+  </form>
+
+  @if (comandos().length > 0) {
+    <div class="mt-5">
+      <h2 class="mb-2 text-sm">Ultimos comandos</h2>
+      <div class="max-h-44 overflow-y-auto rounded-lg border border-gx-border-soft">
+        <table class="w-full text-xs">
+          <tbody>
+            @for (c of comandos(); track c.id) {
+              <tr class="border-b border-gx-border-soft last:border-0">
+                <td class="text-gx-muted px-2 py-1.5 font-mono">#{{ c.id }}</td>
+                <td class="max-w-48 truncate px-2 py-1.5">{{ c.cmd }}</td>
+                <td class="px-2 py-1.5">
+                  <p-tag
+                    [severity]="
+                      c.estado === 'ack_ok'
+                        ? 'success'
+                        : c.estado === 'pendiente' || c.estado === 'entregado'
+                          ? 'info'
+                          : 'danger'
+                    "
+                    [value]="c.estado"
+                  />
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+
+  <ng-template #footer>
+    <p-button
+      label="Cancelar"
+      severity="secondary"
+      [text]="true"
+      (onClick)="modalAbierto.set(false)"
+    />
+    <p-button label="Guardar" (onClick)="guardar()" />
+  </ng-template>
+</p-dialog>

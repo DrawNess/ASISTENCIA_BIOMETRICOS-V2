@@ -1,0 +1,221 @@
+<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1>Permisos</h1>
+    <p class="text-gx-muted text-sm">
+      Las solicitudes pasan por el jefe de area y terminan en RRHH. Un dia con permiso aprobado no
+      cuenta como falta.
+    </p>
+  </div>
+  <p-button label="Solicitar permiso" (onClick)="modalAbierto.set(true)" />
+</div>
+
+<p-tabs value="mios">
+  <p-tablist>
+    <p-tab value="mios">Mis solicitudes</p-tab>
+    @if (esAprobador()) {
+      <p-tab value="bandeja">
+        Por aprobar
+        @if (bandeja().length > 0) {
+          <span
+            class="bg-gx-danger ml-1.5 inline-grid size-5 place-items-center rounded-full text-xs font-bold text-white"
+          >
+            {{ bandeja().length }}
+          </span>
+        }
+      </p-tab>
+    }
+  </p-tablist>
+  <p-tabpanels>
+    <p-tabpanel value="mios">
+      <div class="gx-card mt-4 p-0!">
+        <p-table [value]="mios()">
+          <ng-template #header>
+            <tr>
+              <th>Tipo</th>
+              <th>Fechas</th>
+              <th>Motivo</th>
+              <th>Estado</th>
+              <th></th>
+            </tr>
+          </ng-template>
+          <ng-template #body let-p>
+            <tr>
+              <td class="capitalize">{{ p.tipo.replaceAll('_', ' ') }}</td>
+              <td class="tabular-nums">
+                {{ p.fechaDesde | date: 'dd/MM/yy' : 'UTC' }} -
+                {{ p.fechaHasta | date: 'dd/MM/yy' : 'UTC' }}
+                @if (p.medioDia) {
+                  <span class="text-gx-muted text-xs">(medio dia)</span>
+                }
+              </td>
+              <td class="max-w-56 truncate">{{ p.motivo }}</td>
+              <td>
+                <p-tag [severity]="severidad(p.estado)" [value]="label(p.estado)" />
+                @if (p.rechazoMotivo) {
+                  <div class="text-gx-danger mt-1 text-xs">{{ p.rechazoMotivo }}</div>
+                }
+              </td>
+              <td class="text-right">
+                @if (p.estado === 'solicitado' || p.estado === 'aprobado_jefe') {
+                  <p-button
+                    label="Cancelar"
+                    size="small"
+                    severity="danger"
+                    [text]="true"
+                    (onClick)="cancelar(p)"
+                  />
+                }
+              </td>
+            </tr>
+          </ng-template>
+          <ng-template #emptymessage>
+            <tr>
+              <td colspan="5" class="text-gx-muted py-8 text-center">
+                Todavia no tienes solicitudes
+              </td>
+            </tr>
+          </ng-template>
+        </p-table>
+      </div>
+    </p-tabpanel>
+
+    @if (esAprobador()) {
+      <p-tabpanel value="bandeja">
+        <div class="gx-card mt-4 p-0!">
+          <p-table [value]="bandeja()">
+            <ng-template #header>
+              <tr>
+                <th>Empleado</th>
+                <th>Tipo</th>
+                <th>Fechas</th>
+                <th>Motivo</th>
+                <th>Etapa</th>
+                <th></th>
+              </tr>
+            </ng-template>
+            <ng-template #body let-p>
+              <tr>
+                <td>
+                  <span class="font-semibold">{{ p.empleado.nombre }}</span>
+                  <span class="text-gx-muted ml-1 text-xs"
+                    >{{ p.empleado.sucursal.codigo }}-{{ p.empleado.pin }}</span
+                  >
+                </td>
+                <td class="capitalize">{{ p.tipo.replaceAll('_', ' ') }}</td>
+                <td class="tabular-nums">
+                  {{ p.fechaDesde | date: 'dd/MM' : 'UTC' }} -
+                  {{ p.fechaHasta | date: 'dd/MM' : 'UTC' }}
+                </td>
+                <td class="max-w-56 truncate">{{ p.motivo }}</td>
+                <td><p-tag [severity]="severidad(p.estado)" [value]="label(p.estado)" /></td>
+                <td class="text-right whitespace-nowrap">
+                  <p-button label="Aprobar" size="small" (onClick)="aprobar(p)" />
+                  <p-button
+                    label="Rechazar"
+                    size="small"
+                    severity="danger"
+                    [text]="true"
+                    (onClick)="rechazando.set(p)"
+                  />
+                </td>
+              </tr>
+            </ng-template>
+            <ng-template #emptymessage>
+              <tr>
+                <td colspan="6" class="text-gx-muted py-8 text-center">Nada por aprobar</td>
+              </tr>
+            </ng-template>
+          </p-table>
+        </div>
+      </p-tabpanel>
+    }
+  </p-tabpanels>
+</p-tabs>
+
+<!-- Modal de solicitud -->
+<p-dialog
+  header="Solicitar permiso"
+  [visible]="modalAbierto()"
+  (visibleChange)="modalAbierto.set($event)"
+  [modal]="true"
+  [style]="{ width: '26rem' }"
+  [draggable]="false"
+>
+  <form class="flex flex-col gap-4 pt-1" [formGroup]="form">
+    @if (esGestor()) {
+      <label class="flex flex-col gap-1.5">
+        <span class="text-gx-muted text-xs font-semibold">Empleado (vacio = para mi)</span>
+        <p-select
+          formControlName="empleadoId"
+          [options]="empleados()"
+          optionLabel="nombre"
+          optionValue="id"
+          [filter]="true"
+          [showClear]="true"
+          placeholder="Para mi"
+          styleClass="w-full"
+        />
+      </label>
+    }
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Tipo</span>
+      <p-select
+        formControlName="tipo"
+        [options]="tipos"
+        optionLabel="label"
+        optionValue="value"
+        styleClass="w-full"
+      />
+    </label>
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Fechas</span>
+      <p-datepicker
+        formControlName="rango"
+        selectionMode="range"
+        dateFormat="dd/mm/yy"
+        [readonlyInput]="true"
+        styleClass="w-full"
+      />
+    </label>
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Motivo</span>
+      <input pInputText formControlName="motivo" placeholder="Ej. viaje familiar, tramite..." />
+    </label>
+    <label class="flex items-center gap-2">
+      <p-checkbox formControlName="medioDia" [binary]="true" inputId="pMedio" />
+      <span class="text-sm">Medio dia</span>
+    </label>
+  </form>
+  <ng-template #footer>
+    <p-button
+      label="Cancelar"
+      severity="secondary"
+      [text]="true"
+      (onClick)="modalAbierto.set(false)"
+    />
+    <p-button label="Enviar solicitud" (onClick)="solicitar()" />
+  </ng-template>
+</p-dialog>
+
+<!-- Modal de rechazo -->
+<p-dialog
+  header="Rechazar solicitud"
+  [visible]="rechazando() !== null"
+  (visibleChange)="!$event && rechazando.set(null)"
+  [modal]="true"
+  [style]="{ width: '24rem' }"
+  [draggable]="false"
+>
+  <label class="flex flex-col gap-1.5 pt-1">
+    <span class="text-gx-muted text-xs font-semibold">Motivo del rechazo (obligatorio)</span>
+    <input
+      pInputText
+      [value]="motivoRechazo()"
+      (input)="motivoRechazo.set($any($event.target).value)"
+    />
+  </label>
+  <ng-template #footer>
+    <p-button label="Volver" severity="secondary" [text]="true" (onClick)="rechazando.set(null)" />
+    <p-button label="Rechazar" severity="danger" (onClick)="rechazar()" />
+  </ng-template>
+</p-dialog>

@@ -93,6 +93,36 @@ ASISTENCIA_BIOMETRICO-V2/
     └── fake-device/              # simulador biométrico ADMS (TS)
 ```
 
+### Qué tipo de proyecto es esto: un monorepo
+
+Un **monorepo** (mono-repositorio) es un solo repositorio que contiene varias
+aplicaciones y librerías versionadas juntas. Es el patrón estándar de los
+productos SaaS modernos (y de Google/Meta a otra escala). Lo contrario es el
+*polyrepo*: un repo por app (como las APIs del VPS actual de la empresa).
+
+Dos conceptos que no hay que mezclar:
+
+| Eje | Qué elegimos | Término |
+|-----|--------------|---------|
+| Organización del código | Todo en un repo, dividido en `apps/*` y `libs/*` | **Monorepo** (herramienta: **pnpm workspaces**) |
+| Ejecución en producción | 3 procesos separados (web estática, api, receptor) | Servicios separados con dominio compartido (no llega a "microservicios" y no lo necesita) |
+
+Cómo funciona el monorepo en la práctica:
+
+- `pnpm-workspace.yaml` declara `apps/*`, `libs/*` y `tools/*` como paquetes
+  (*workspace packages*). Un solo `pnpm install`, un solo lockfile.
+- Los paquetes se referencian entre sí como dependencias normales:
+  `"@asistencia/db": "workspace:*"`. Cuando `libs/shared` cambia, la web y la
+  api lo ven al instante — sin publicar paquetes npm ni copiar código.
+- El beneficio clave: los tipos del permiso, el motor de cálculo y el cliente
+  de DB viven **una sola vez** en `libs/` y todos los consumen. En un
+  polyrepo eso sería código duplicado o paquetes publicados (donde los
+  proyectos chicos se pudren).
+- Se obtiene lo mejor de ambos mundos: operar servicios separados (deployar
+  la web sin cortar el receptor) con la comodidad de un solo repo.
+- Nx o Turborepo (caché de builds sobre workspaces) quedan como opción si el
+  build se vuelve lento; hoy no hacen falta.
+
 Reglas de dependencia (se validan con lint):
 
 1. `libs/domain` no importa nada de Nest, Prisma ni Angular. Funciones puras.

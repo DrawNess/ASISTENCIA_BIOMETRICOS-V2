@@ -1,0 +1,283 @@
+import { Injectable } from '@nestjs/common';
+import {
+  calcularDia,
+  eventosDeBloques,
+  resumirPeriodo,
+  type DiaCalculado,
+  type MarcaDia,
+  type ReglasDia,
+  type ResumenPeriodo,
+  MOTOR_VERSION,
+} from '@asistencia/domain';
+import type { HorarioSemanal, HorarioSemanalDia, Turno, TurnoBloque } from '@asistencia/db';
+import { PrismaService } from '../prisma/prisma.service';
+
+type HorarioCompleto = HorarioSemanal & {
+  dias: Array<HorarioSemanalDia & { turno: (Turno & { bloques: TurnoBloque[] }) | null }>;
+};
+
+export interface DiaReporte {
+  fecha: string;
+  turnoNombre: string | null;
+  laborable: boolean;
+  feriadoNombre: string | null;
+  permiso: boolean;
+  nMarcas: number;
+  asignaciones: Array<{ rol: string; esperado: string; marca: string | null }>;
+  huerfanas: string[];
+  retrasoMin: number;
+  saleTempranoMin: number;
+  saleTempranoAlmuerzoMin: number;
+  regresoTardeAlmuerzoMin: number;
+  horasTrabajadas: number;
+  horasEsperadas: number;
+  horasFaltantes: number;
+  extrasHoras: number;
+  revisar: boolean;
+}
+
+export interface EmpleadoReporte {
+  empleadoId: number;
+  pin: string;
+  nombre: string;
+  sucursal: string;
+  sucursalColor: string | null;
+  area: string | null;
+  areaColor: string | null;
+  dias: DiaReporte[];
+  resumen: ResumenPeriodo;
+}
+
+export interface FiltrosReporte {
+  sucursalId?: number;
+  areaId?: number;
+  empleadoId?: number;
+}
+
+@Injectable()
+export class ReportesService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  readonly motorVersion = MOTOR_VERSION;
+
+  /**
+   * Reporte del periodo: resuelve horario (cadena ADR-013), tolerancias,
+   * feriados y permisos, y corre el motor puro por empleado x dia.
+   */
+  async construir(
+    empresaId: number,
+    desde: string,
+    hasta: string,
+    filtros: FiltrosReporte = {},
+  ): Promise<EmpleadoReporte[]> {
+    const db = this.prisma.client;
+
+    const [empleados, horarios, defaultHorario, reglas, feriados, permisos] = await Promise.all([
+      db.empleado.findMany({
+        where: {
+          empresaId,
+          activo: true,
+          ...(filtros.sucursalId ? { sucursalId: filtros.sucursalId } : {}),
+          ...(filtros.areaId ? { areaId: filtros.areaId } : {}),
+          ...(filtros.empleadoId ? { id: filtros.empleadoId } : {}),
+        },
+        include: {
+          sucursal: true,
+          area: true,
+          dispositivoHabitual: { select: { horarioSemanalId: true } },
+          horarios: { where: { desde: { lte: new Date(`${hasta}T00:00:00Z`) } } },
+        },
+        orderBy: [{ sucursalId: 'asc' }, { nombre: 'asc' }],
+      }),
+      db.horarioSemanal.findMany({
+        where: { empresaId },
+        include: {
+          dias: { include: { turno: { include: { bloques: { orderBy: { orden: 'asc' } } } } } },
+        },
+      }),
+      db.horarioSemanal.findFirst({ where: { empresaId, esDefault: true } }),
+      db.reglaTolerancia.findMany({ where: { empresaId } }),
+      db.feriado.findMany({
+        where: {
+          empresaId,
+          fecha: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${hasta}T00:00:00Z`) },
+        },
+      }),
+      db.permiso.findMany({
+        where: {
+          empresaId,
+          estado: 'aprobado',
+          fechaDesde: { lte: new Date(`${hasta}T00:00:00Z`) },
+          fechaHasta: { gte: new Date(`${desde}T00:00:00Z`) },
+        },
+      }),
+    ]);
+
+    const horarioPorId = new Map<number, HorarioCompleto>(horarios.map((h) => [h.id, h]));
+    const feriadoPorFecha = new Map(feriados.map((f) => [isoFecha(f.fecha), f.nombre]));
+    const fechas = rangoFechas(desde, hasta);
+
+    // marcas del rango, agrupadas por empleado y fecha local
+    const marcas = await db.marcacion.findMany({
+      where: {
+        empresaId,
+        empleadoId: { in: empleados.map((e) => e.id) },
+        punchLocal: { gte: new Date(`${desde}T00:00:00Z`), lt: new Date(`${hasta}T23:59:59Z`) },
+      },
+      select: { empleadoId: true, punchLocal: true, status: true },
+      orderBy: { punchLocal: 'asc' },
+    });
+    const marcasPor = new Map<string, MarcaDia[]>();
+    for (const m of marcas) {
+      const clave = `${m.empleadoId}|${isoFecha(m.punchLocal)}`;
+      const lista = marcasPor.get(clave) ?? [];
+      lista.push({ hora: m.punchLocal.toISOString().slice(11, 19), status: m.status });
+      marcasPor.set(clave, lista);
+    }
+
+    return empleados.map((emp) => {
+      const dias: DiaReporte[] = [];
+      const diasCalc: Array<DiaCalculado & { permiso?: boolean }> = [];
+
+      for (const fecha of fechas) {
+        // Cadena ADR-013: asignacion personal > equipo habitual > sucursal > empresa
+        const vigente = emp.horarios
+          .filter((h) => isoFecha(h.desde) <= fecha && (!h.hasta || isoFecha(h.hasta) >= fecha))
+          .sort((a, b) => isoFecha(b.desde).localeCompare(isoFecha(a.desde)))[0];
+        const horarioId =
+          vigente?.horarioId ??
+          emp.dispositivoHabitual?.horarioSemanalId ??
+          emp.sucursal.horarioSemanalId ??
+          defaultHorario?.id ??
+          null;
+        const horario = horarioId ? horarioPorId.get(horarioId) : undefined;
+        const diaSemana = diaSemanaLunes0(fecha);
+        const diaDef = horario?.dias.find((d) => d.diaSemana === diaSemana);
+        const turno = diaDef?.turno ?? null;
+
+        const reglasDia = this.reglasDelDia(reglas, fecha, emp.id, emp.sucursalId);
+        const eventos = turno
+          ? eventosDeBloques(
+              turno.bloques.map((b) => ({ inicio: b.horaInicio, fin: b.horaFin })),
+              reglasDia,
+            )
+          : [];
+        const feriadoNombre = feriadoPorFecha.get(fecha) ?? null;
+        const conPermiso = permisos.some(
+          (p) =>
+            p.empleadoId === emp.id &&
+            isoFecha(p.fechaDesde) <= fecha &&
+            isoFecha(p.fechaHasta) >= fecha,
+        );
+        const marcasDia = marcasPor.get(`${emp.id}|${fecha}`) ?? [];
+
+        const calc = calcularDia({
+          eventos,
+          laborable: turno !== null,
+          feriado: feriadoNombre !== null,
+          permiso: conPermiso,
+          marcas: marcasDia,
+          reglas: reglasDia,
+        });
+        diasCalc.push({ ...calc, permiso: conPermiso });
+        dias.push({
+          fecha,
+          turnoNombre: turno?.nombre ?? null,
+          laborable: calc.laborable,
+          feriadoNombre,
+          permiso: conPermiso,
+          nMarcas: calc.nMarcas,
+          asignaciones: calc.eventos.map((e) => ({
+            rol: e.rol,
+            esperado: minutosAHora(e.esperadoMin),
+            marca: e.marcaHora,
+          })),
+          huerfanas: calc.huerfanas,
+          retrasoMin: calc.retrasoMin,
+          saleTempranoMin: calc.saleTempranoMin,
+          saleTempranoAlmuerzoMin: calc.saleTempranoAlmuerzoMin,
+          regresoTardeAlmuerzoMin: calc.regresoTardeAlmuerzoMin,
+          horasTrabajadas: calc.horasTrabajadas,
+          horasEsperadas: calc.horasEsperadas,
+          horasFaltantes: calc.horasFaltantes,
+          extrasHoras: calc.extrasHoras,
+          revisar: calc.revisar,
+        });
+      }
+
+      return {
+        empleadoId: emp.id,
+        pin: emp.pin,
+        nombre: emp.nombre,
+        sucursal: emp.sucursal.codigo,
+        sucursalColor: emp.sucursal.color,
+        area: emp.area?.nombre ?? null,
+        areaColor: emp.area?.color ?? null,
+        dias,
+        resumen: resumirPeriodo(diasCalc),
+      };
+    });
+  }
+
+  /** Tolerancias: empleado > sucursal > empresa; con vigencia gana a sin vigencia. */
+  private reglasDelDia(
+    reglas: Array<{
+      ambito: string;
+      sucursalId: number | null;
+      empleadoId: number | null;
+      vigenteDesde: Date | null;
+      vigenteHasta: Date | null;
+      entradaMin: number;
+      almuerzoMin: number;
+      ventanaEntradaMin: number;
+      ventanaAlmuerzoMin: number;
+      ventanaSalidaMin: number;
+    }>,
+    fecha: string,
+    empleadoId: number,
+    sucursalId: number,
+  ): ReglasDia {
+    const aplica = (r: (typeof reglas)[number]): boolean => {
+      if (r.vigenteDesde && isoFecha(r.vigenteDesde) > fecha) return false;
+      if (r.vigenteHasta && isoFecha(r.vigenteHasta) < fecha) return false;
+      if (r.ambito === 'empleado') return r.empleadoId === empleadoId;
+      if (r.ambito === 'sucursal') return r.sucursalId === sucursalId;
+      return true;
+    };
+    const prioridad = (r: (typeof reglas)[number]): number =>
+      (r.ambito === 'empleado' ? 40 : r.ambito === 'sucursal' ? 20 : 0) + (r.vigenteDesde ? 10 : 0);
+    const regla = reglas.filter(aplica).sort((a, b) => prioridad(b) - prioridad(a))[0];
+    return {
+      toleranciaEntradaMin: regla?.entradaMin ?? 5,
+      toleranciaAlmuerzoMin: regla?.almuerzoMin ?? 0,
+      ventanaEntradaMin: regla?.ventanaEntradaMin ?? 180,
+      ventanaAlmuerzoMin: regla?.ventanaAlmuerzoMin ?? 90,
+      ventanaSalidaMin: regla?.ventanaSalidaMin ?? 180,
+      usarStatus: false, // se activa cuando RRHH lo valide en paralelo (F1 tardia)
+    };
+  }
+}
+
+function isoFecha(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+function rangoFechas(desde: string, hasta: string): string[] {
+  const out: string[] = [];
+  const fin = new Date(`${hasta}T00:00:00Z`);
+  for (let d = new Date(`${desde}T00:00:00Z`); d <= fin; d.setUTCDate(d.getUTCDate() + 1)) {
+    out.push(isoFecha(d));
+  }
+  return out;
+}
+
+/** 0=lunes .. 6=domingo (convencion del schema) */
+function diaSemanaLunes0(fecha: string): number {
+  const js = new Date(`${fecha}T00:00:00Z`).getUTCDay(); // 0=domingo
+  return (js + 6) % 7;
+}
+
+function minutosAHora(min: number): string {
+  const m = Math.round(min) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}

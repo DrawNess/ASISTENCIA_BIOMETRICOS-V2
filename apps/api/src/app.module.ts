@@ -3,6 +3,9 @@ import { LoggerModule } from 'nestjs-pino';
 import { config } from './config';
 import { HealthController } from './health.controller';
 import { AuthModule } from './auth/auth.module';
+import { GestionModule } from './gestion/gestion.module';
+import { PermisosModule } from './permisos/permisos.module';
+import { ReportesModule } from './reportes/reportes.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
@@ -19,6 +22,9 @@ import { PrismaModule } from './prisma/prisma.module';
     }),
     PrismaModule,
     AuthModule,
+    GestionModule,
+    PermisosModule,
+    ReportesModule,
   ],
   controllers: [HealthController],
 })

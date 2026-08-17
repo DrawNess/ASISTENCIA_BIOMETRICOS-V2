@@ -1,0 +1,176 @@
+<div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+  <div>
+    <h1>Reporte de asistencia</h1>
+    <p class="text-gx-muted text-sm">
+      Retrasos, horas y faltas del periodo, calculados por el motor.
+    </p>
+  </div>
+  <div class="flex flex-wrap items-end gap-3">
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Periodo</span>
+      <p-datepicker
+        [(ngModel)]="rango"
+        selectionMode="range"
+        dateFormat="dd/mm/yy"
+        [readonlyInput]="true"
+        [showIcon]="true"
+      />
+    </label>
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Sucursal</span>
+      <p-select
+        [(ngModel)]="sucursalId"
+        [options]="sucursales()"
+        optionLabel="nombre"
+        optionValue="id"
+        [showClear]="true"
+        placeholder="Todas"
+      />
+    </label>
+    <p-button label="Generar" [loading]="cargando()" (onClick)="generar()" />
+  </div>
+</div>
+
+<div class="gx-card p-0!">
+  <p-table [value]="empleados()" [loading]="cargando()" dataKey="empleadoId" [expandedRowKeys]="{}">
+    <ng-template #header>
+      <tr>
+        <th style="width: 3rem"></th>
+        <th>Empleado</th>
+        <th>Sucursal</th>
+        <th class="text-right!">Lab.</th>
+        <th class="text-right!">Faltas</th>
+        <th class="text-right!">Retrasos</th>
+        <th class="text-right!">Min. retraso</th>
+        <th class="text-right!">Horas</th>
+        <th class="text-right!">Revisar</th>
+      </tr>
+    </ng-template>
+    <ng-template #body let-emp let-expanded="expanded">
+      <tr>
+        <td>
+          <p-button
+            type="button"
+            [pRowToggler]="emp"
+            [text]="true"
+            [rounded]="true"
+            size="small"
+            [icon]="expanded ? 'pi pi-chevron-down' : 'pi pi-chevron-right'"
+          />
+        </td>
+        <td>
+          <span class="font-semibold">{{ emp.nombre }}</span>
+          <span class="text-gx-muted ml-1 font-mono text-xs">{{ emp.pin }}</span>
+        </td>
+        <td>
+          <span
+            class="mr-1.5 inline-block size-2.5 rounded-full align-middle"
+            [style.background]="emp.sucursalColor ?? '#d8dee4'"
+          ></span>
+          {{ emp.sucursal }}
+        </td>
+        <td class="text-right tabular-nums">{{ emp.resumen.diasLaborables }}</td>
+        <td
+          class="text-right tabular-nums"
+          [class.text-gx-danger]="emp.resumen.faltas > 0"
+          [class.font-bold]="emp.resumen.faltas > 0"
+        >
+          {{ emp.resumen.faltas }}
+        </td>
+        <td class="text-right tabular-nums">{{ emp.resumen.retrasoCantidad }}</td>
+        <td
+          class="text-right tabular-nums"
+          [class.text-chart-5]="emp.resumen.retrasoMinutos > 0"
+          [class.font-bold]="emp.resumen.retrasoMinutos > 0"
+        >
+          {{ emp.resumen.retrasoMinutos }}
+        </td>
+        <td class="text-right tabular-nums">{{ emp.resumen.horasTrabajadas | number: '1.2-2' }}</td>
+        <td class="text-right">
+          @if (emp.resumen.diasRevisar > 0) {
+            <p-tag severity="warn" [value]="'' + emp.resumen.diasRevisar" />
+          } @else {
+            -
+          }
+        </td>
+      </tr>
+    </ng-template>
+    <ng-template #expandedrow let-emp>
+      <tr>
+        <td colspan="9" class="bg-gx-bg!">
+          <table class="mx-auto my-2 w-full max-w-4xl text-sm">
+            <thead>
+              <tr class="text-gx-navy border-gx-report-border border-b text-xs uppercase">
+                <th class="px-2 py-1.5 text-left">Dia</th>
+                <th class="px-2 py-1.5">Entrada</th>
+                <th class="px-2 py-1.5">Sal. alm.</th>
+                <th class="px-2 py-1.5">Reg. alm.</th>
+                <th class="px-2 py-1.5">Salida</th>
+                <th class="px-2 py-1.5 text-right">Retraso</th>
+                <th class="px-2 py-1.5 text-right">Horas</th>
+                <th class="px-2 py-1.5"></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (dia of diasVisibles(emp); track dia.fecha) {
+                <tr
+                  class="border-gx-border-soft border-b last:border-0"
+                  [class.bg-gx-row-feriado]="dia.feriadoNombre"
+                  [class.bg-gx-row-domingo]="
+                    !dia.laborable && !dia.feriadoNombre && dia.nMarcas > 0
+                  "
+                >
+                  <td class="px-2 py-1.5">{{ dia.fecha | date: 'EEE dd/MM' }}</td>
+                  <td class="px-2 py-1.5 text-center tabular-nums">
+                    {{ asignacion(dia, 'entrada_jornada') }}
+                  </td>
+                  <td class="px-2 py-1.5 text-center tabular-nums">
+                    {{ asignacion(dia, 'salida_descanso') }}
+                  </td>
+                  <td class="px-2 py-1.5 text-center tabular-nums">
+                    {{ asignacion(dia, 'entrada_descanso') }}
+                  </td>
+                  <td class="px-2 py-1.5 text-center tabular-nums">
+                    {{ asignacion(dia, 'salida_jornada') }}
+                  </td>
+                  <td
+                    class="px-2 py-1.5 text-right tabular-nums"
+                    [class.text-gx-danger]="dia.retrasoMin > 0"
+                    [class.font-bold]="dia.retrasoMin > 0"
+                  >
+                    {{ dia.retrasoMin > 0 ? dia.retrasoMin + ' min' : '-' }}
+                  </td>
+                  <td class="px-2 py-1.5 text-right tabular-nums">
+                    {{ dia.horasTrabajadas > 0 ? (dia.horasTrabajadas | number: '1.2-2') : '-' }}
+                  </td>
+                  <td class="px-2 py-1.5">
+                    @if (dia.revisar) {
+                      <p-tag severity="warn" value="REVISAR" />
+                    } @else if (dia.feriadoNombre) {
+                      <p-tag severity="info" [value]="dia.feriadoNombre" />
+                    } @else if (dia.permiso) {
+                      <p-tag severity="info" value="Permiso" />
+                    } @else if (dia.laborable && dia.nMarcas === 0) {
+                      <span class="text-gx-muted text-xs italic">Ausente</span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </td>
+      </tr>
+    </ng-template>
+    <ng-template #emptymessage>
+      <tr>
+        <td colspan="9" class="text-gx-muted py-8 text-center">
+          {{
+            generado()
+              ? 'Sin empleados en el periodo/filtro elegido'
+              : 'Elige un periodo y genera el reporte'
+          }}
+        </td>
+      </tr>
+    </ng-template>
+  </p-table>
+</div>

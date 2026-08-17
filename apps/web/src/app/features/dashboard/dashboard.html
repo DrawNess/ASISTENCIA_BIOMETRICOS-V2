@@ -1,91 +1,70 @@
-<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
-  <div>
-    <h1>Inicio</h1>
-    <p class="text-gx-muted text-sm">
-      Hola, {{ auth.usuario()?.nombreCompleto || auth.usuario()?.email }}. Vista de ejemplo de la
-      Fase 0 — valida el tema sobre componentes reales.
-    </p>
-  </div>
-  <p-button label="Modal de ejemplo" (onClick)="modalAbierto.set(true)" />
+<div class="mb-6">
+  <h1>Inicio</h1>
+  <p class="text-gx-muted text-sm">
+    Hola, {{ auth.usuario()?.nombreCompleto || auth.usuario()?.email }}. Asi va el dia de hoy.
+  </p>
 </div>
 
-<!-- Tiles KPI con acentos de la paleta chart (estructura de los paneles de referencia) -->
+<!-- KPIs del dia, calculados por el motor (estructura de los paneles de referencia) -->
 <div class="mb-6 grid grid-cols-2 gap-4 md:grid-cols-5">
-  @for (tile of tiles; track tile.label) {
+  @for (tile of tiles(); track tile.label) {
     <div class="gx-card {{ tile.accentBg }} border-transparent">
       <div class="text-gx-muted text-[0.72rem] font-semibold tracking-widest uppercase">
         {{ tile.label }}
       </div>
       <div class="mt-1 text-3xl font-bold {{ tile.accentText }}">{{ tile.valor }}</div>
     </div>
+  } @empty {
+    @for (i of [1, 2, 3, 4, 5]; track i) {
+      <div class="gx-card h-24 animate-pulse"></div>
+    }
   }
 </div>
 
-<!-- Tabla PrimeNG con el tema Gemmatex -->
 <div class="gx-card p-0!">
   <div class="border-gx-border-soft flex items-center justify-between border-b px-5 py-4">
-    <h2>Marcaciones de hoy (ejemplo)</h2>
+    <h2>Ultimas marcaciones</h2>
+    <span class="text-gx-muted text-xs">Se actualiza cada 15 s</span>
   </div>
   <p-table
-    [value]="filas"
-    [paginator]="true"
-    [rows]="5"
-    [sortField]="'retrasoMin'"
-    [sortOrder]="-1"
+    [value]="recientes()"
+    [loading]="cargando()"
+    [rows]="15"
+    [paginator]="recientes().length > 15"
   >
     <ng-template #header>
       <tr>
-        <th pSortableColumn="pin">PIN <p-sortIcon field="pin" /></th>
-        <th pSortableColumn="nombre">Nombre <p-sortIcon field="nombre" /></th>
-        <th pSortableColumn="sucursal">Sucursal <p-sortIcon field="sucursal" /></th>
-        <th>Entrada</th>
-        <th pSortableColumn="retrasoMin">Retraso <p-sortIcon field="retrasoMin" /></th>
+        <th>Hora</th>
+        <th>Empleado</th>
+        <th>PIN</th>
+        <th>Equipo</th>
+        <th>Origen</th>
       </tr>
     </ng-template>
-    <ng-template #body let-fila>
+    <ng-template #body let-m>
       <tr>
-        <td class="font-mono">{{ fila.pin }}</td>
-        <td>{{ fila.nombre }}</td>
-        <td>{{ fila.sucursal }}</td>
-        <td>{{ fila.entrada }}</td>
+        <td class="tabular-nums">{{ m.punchLocal | date: 'dd/MM HH:mm:ss' : 'UTC' }}</td>
+        <td>{{ m.empleado?.nombre ?? 'Desconocido' }}</td>
+        <td class="font-mono">{{ m.pinRaw }}</td>
         <td>
-          @if (fila.retrasoMin > 0) {
-            <p-tag severity="danger" [value]="fila.retrasoMin + ' min'" />
+          {{ m.dispositivo?.alias || m.dispositivo?.sn || 'Manual' }}
+          @if (m.dispositivo) {
+            <span class="text-gx-muted text-xs">· {{ m.dispositivo.sucursal.codigo }}</span>
+          }
+        </td>
+        <td>
+          @if (m.origen === 'manual') {
+            <p-tag severity="warn" value="Manual" />
           } @else {
-            <p-tag severity="success" value="Puntual" />
+            <p-tag severity="success" value="Biometrico" />
           }
         </td>
       </tr>
     </ng-template>
+    <ng-template #emptymessage>
+      <tr>
+        <td colspan="5" class="text-gx-muted py-8 text-center">Todavia no hay marcaciones</td>
+      </tr>
+    </ng-template>
   </p-table>
 </div>
-
-<!-- Modal de configuracion de ejemplo (patron ADR-011) -->
-<p-dialog
-  header="Configuracion de ejemplo"
-  [visible]="modalAbierto()"
-  (visibleChange)="modalAbierto.set($event)"
-  [modal]="true"
-  [style]="{ width: '28rem' }"
-  [draggable]="false"
->
-  <div class="flex flex-col gap-4 pt-1">
-    <label class="flex flex-col gap-1.5">
-      <span class="text-gx-muted text-xs font-semibold">Nombre del turno</span>
-      <input pInputText value="Oficina" />
-    </label>
-    <label class="flex flex-col gap-1.5">
-      <span class="text-gx-muted text-xs font-semibold">Hora de entrada</span>
-      <input pInputText value="08:40" />
-    </label>
-  </div>
-  <ng-template #footer>
-    <p-button
-      label="Cancelar"
-      severity="secondary"
-      [text]="true"
-      (onClick)="modalAbierto.set(false)"
-    />
-    <p-button label="Guardar" (onClick)="guardarDemo()" />
-  </ng-template>
-</p-dialog>

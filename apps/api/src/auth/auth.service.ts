@@ -1,6 +1,6 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { Injectable, UnauthorizedException, HttpException, HttpStatus } from '@nestjs/common';
-import { verify } from '@node-rs/argon2';
+import { hash as argonHash, verify } from '@node-rs/argon2';
 import type { LoginInput, UsuarioSesion } from '@asistencia/shared';
 import type { Usuario } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
@@ -32,10 +32,17 @@ export class AuthService {
       where: { email: input.email, activo: true },
     });
     const passwordOk =
-      usuario !== null && (await verify(usuario.passwordHash, input.password).catch(() => false));
+      usuario !== null && (await this.verificarPassword(usuario.passwordHash, input.password));
     if (!usuario || !passwordOk) {
       this.registrarFallo(`${meta.ip ?? '?'}:${input.email}`);
       throw new UnauthorizedException('Email o contrasena incorrectos');
+    }
+    // Hash legado de V1 (scrypt): re-hashear a argon2id en el primer login OK
+    if (usuario.passwordHash.startsWith('scrypt$')) {
+      await this.prisma.client.usuario.update({
+        where: { id: usuario.id },
+        data: { passwordHash: await argonHash(input.password) },
+      });
     }
 
     const token = randomBytes(32).toString('base64url');
@@ -74,6 +81,26 @@ export class AuthService {
     await this.prisma.client.sesion
       .delete({ where: { tokenHash: hashToken(token) } })
       .catch(() => undefined); // sesion ya inexistente: logout idempotente
+  }
+
+  /** Verifica argon2id (V2) o el formato legado de V1: scrypt$N$r$p$salt$hash */
+  private async verificarPassword(passwordHash: string, password: string): Promise<boolean> {
+    if (passwordHash.startsWith('scrypt$')) {
+      try {
+        const [, n, r, p, saltHex, hashHex] = passwordHash.split('$');
+        const esperado = Buffer.from(hashHex ?? '', 'hex');
+        const calculado = scryptSync(password, Buffer.from(saltHex ?? '', 'hex'), esperado.length, {
+          N: Number(n),
+          r: Number(r),
+          p: Number(p),
+          maxmem: 128 * 1024 * 1024,
+        });
+        return esperado.length > 0 && timingSafeEqual(esperado, calculado);
+      } catch {
+        return false;
+      }
+    }
+    return verify(passwordHash, password).catch(() => false);
   }
 
   private checkRateLimit(key: string): void {

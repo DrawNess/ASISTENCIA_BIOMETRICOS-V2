@@ -1,0 +1,143 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { TZDate } from '@date-fns/tz';
+import { parseAttlog, parseOperlogUsers } from '@asistencia/domain';
+import type { Dispositivo, Empleado } from '@asistencia/db';
+import { Prisma } from '@asistencia/db';
+import { PrismaService } from '../prisma.service';
+import { ComandosService } from './comandos.service';
+
+const TZ_DEFAULT = process.env.TZ_DEFAULT ?? 'America/La_Paz';
+
+/**
+ * Ingesta de datos empujados por el equipo (docs/02 § 4.1).
+ * Idempotente por UNIQUE(dispositivo, pinRaw, punchTime).
+ */
+@Injectable()
+export class IngestaService {
+  private readonly logger = new Logger(IngestaService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly comandos: ComandosService,
+  ) {}
+
+  async guardarAttlog(
+    dispositivo: Dispositivo,
+    body: string,
+  ): Promise<{ nuevas: number; invalidas: number }> {
+    const { records, invalid } = parseAttlog(body);
+    if (invalid.length > 0) {
+      this.logger.warn({ sn: dispositivo.sn, invalidas: invalid.slice(0, 3) });
+    }
+    if (records.length === 0) return { nuevas: 0, invalidas: invalid.length };
+
+    const tz = await this.timezoneDe(dispositivo);
+    const empleadoPorPin = new Map<string, Empleado>();
+    const filas: Prisma.MarcacionCreateManyInput[] = [];
+
+    for (const r of records) {
+      let empleado = empleadoPorPin.get(r.pin);
+      if (!empleado) {
+        empleado = await this.resolverEmpleado(dispositivo, r.pin);
+        empleadoPorPin.set(r.pin, empleado);
+      }
+      filas.push({
+        empresaId: dispositivo.empresaId,
+        dispositivoId: dispositivo.id,
+        empleadoId: empleado.id,
+        pinRaw: r.pin,
+        punchTime: localAUtc(r.time, tz),
+        punchLocal: localNaive(r.time),
+        status: r.status,
+        verify: r.verify,
+        raw: r.raw,
+      });
+    }
+
+    const res = await this.prisma.client.marcacion.createMany({
+      data: filas,
+      skipDuplicates: true,
+    });
+    return { nuevas: res.count, invalidas: invalid.length };
+  }
+
+  async guardarOperlog(dispositivo: Dispositivo, body: string): Promise<number> {
+    const users = parseOperlogUsers(body);
+    let actualizados = 0;
+    for (const u of users) {
+      if (!u.name) continue;
+      const empleado = await this.resolverEmpleado(dispositivo, u.pin);
+      // El equipo es la fuente del nombre (auto-discovery V1). Solo pisamos
+      // placeholders o nombres distintos.
+      if (empleado.nombre !== u.name) {
+        await this.prisma.client.empleado.update({
+          where: { id: empleado.id },
+          data: { nombre: u.name },
+        });
+        actualizados += 1;
+      }
+    }
+    return actualizados;
+  }
+
+  /**
+   * Marca -> empleado por (sucursal del equipo, pin). Si no existe, se crea
+   * placeholder y se pide el nombre al equipo (sin spam: ADR-008).
+   */
+  private async resolverEmpleado(dispositivo: Dispositivo, pin: string): Promise<Empleado> {
+    const db = this.prisma.client;
+    const clave = {
+      empresaId: dispositivo.empresaId,
+      sucursalId: dispositivo.sucursalId,
+      pin,
+    };
+    const existente = await db.empleado.findUnique({
+      where: { empresaId_sucursalId_pin: clave },
+    });
+    if (existente) return existente;
+
+    try {
+      const creado = await db.empleado.create({
+        data: {
+          ...clave,
+          nombre: `ID ${pin}`,
+          dispositivoHabitualId: dispositivo.id,
+        },
+      });
+      this.logger.log({ sn: dispositivo.sn, pin, evento: 'empleado_placeholder' });
+      await this.comandos.encolarUserinfoSiFalta(dispositivo.id, pin);
+      return creado;
+    } catch (e) {
+      // carrera entre dos pushes simultaneos: otro proceso ya lo creo
+      const otraVez = await db.empleado.findUnique({
+        where: { empresaId_sucursalId_pin: clave },
+      });
+      if (otraVez) return otraVez;
+      throw e;
+    }
+  }
+
+  private async timezoneDe(dispositivo: Dispositivo): Promise<string> {
+    const sucursal = await this.prisma.client.sucursal.findUnique({
+      where: { id: dispositivo.sucursalId },
+      include: { empresa: { select: { timezone: true } } },
+    });
+    return sucursal?.timezone ?? sucursal?.empresa.timezone ?? TZ_DEFAULT;
+  }
+}
+
+/** 'YYYY-MM-DD HH:MM:SS' hora de pared en `tz` -> instante UTC */
+export function localAUtc(punchTime: string, tz: string): Date {
+  const [fecha = '', hora = ''] = punchTime.split(' ');
+  const [y = 0, mo = 1, d = 1] = fecha.split('-').map(Number);
+  const [h = 0, mi = 0, s = 0] = hora.split(':').map(Number);
+  return new Date(new TZDate(y, mo - 1, d, h, mi, s, tz).getTime());
+}
+
+/**
+ * Hora de pared como timestamp naive (convencion: se guarda como si fuera
+ * UTC; el motor la lee con getUTC*). Es la columna que agrupa jornadas.
+ */
+export function localNaive(punchTime: string): Date {
+  return new Date(`${punchTime.replace(' ', 'T')}Z`);
+}

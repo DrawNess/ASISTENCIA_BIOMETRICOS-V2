@@ -18,11 +18,18 @@
       <div class="ml-auto flex items-center gap-3">
         <button
           type="button"
-          class="text-gx-muted hover:text-gx-primary hover:bg-gx-hover grid size-10 place-items-center rounded-lg transition"
+          class="text-gx-muted hover:text-gx-primary hover:bg-gx-hover relative grid size-10 place-items-center rounded-lg transition"
           aria-label="Notificaciones"
-          title="Notificaciones (proximamente)"
+          (click)="verNotificaciones()"
         >
           <lucide-icon [img]="BellIcon" [size]="18" />
+          @if (noLeidas() > 0) {
+            <span
+              class="bg-gx-danger absolute top-1 right-1 grid size-4 place-items-center rounded-full text-[0.6rem] font-bold text-white"
+            >
+              {{ noLeidas() > 9 ? '9+' : noLeidas() }}
+            </span>
+          }
         </button>
 
         <div class="hidden items-end md:flex md:flex-col">
@@ -57,6 +64,13 @@
             >
               <lucide-icon [img]="item.icon" [size]="17" />
               {{ item.label }}
+              @if (item.ruta === '/permisos' && bandeja() > 0) {
+                <span
+                  class="bg-gx-danger ml-auto grid size-5 place-items-center rounded-full text-xs font-bold text-white"
+                >
+                  {{ bandeja() }}
+                </span>
+              }
             </a>
           }
         </nav>

@@ -18,6 +18,27 @@ export const routes: Routes = [
         loadComponent: () => import('./features/dashboard/dashboard').then((m) => m.Dashboard),
       },
       {
+        path: 'empleados',
+        loadComponent: () => import('./features/empleados/empleados').then((m) => m.Empleados),
+      },
+      {
+        path: 'equipos',
+        loadComponent: () => import('./features/equipos/equipos').then((m) => m.Equipos),
+      },
+      {
+        path: 'reportes',
+        loadComponent: () => import('./features/reportes/reportes').then((m) => m.Reportes),
+      },
+      {
+        path: 'permisos',
+        loadComponent: () => import('./features/permisos/permisos').then((m) => m.Permisos),
+      },
+      {
+        path: 'mi-asistencia',
+        loadComponent: () =>
+          import('./features/mi-asistencia/mi-asistencia').then((m) => m.MiAsistencia),
+      },
+      {
         path: '**',
         loadComponent: () =>
           import('./features/en-construccion/en-construccion').then((m) => m.EnConstruccion),

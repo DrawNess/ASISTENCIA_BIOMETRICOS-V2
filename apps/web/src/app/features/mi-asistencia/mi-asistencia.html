@@ -1,0 +1,124 @@
+<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1>Mi asistencia</h1>
+    <p class="text-gx-muted text-sm">
+      Tus marcas, tus minutos de retraso y tus permisos, mes a mes.
+    </p>
+  </div>
+  <div class="flex items-center gap-2">
+    <p-button icon="pi pi-chevron-left" [text]="true" (onClick)="cambiarMes(-1)" />
+    <span class="min-w-24 text-center font-semibold tabular-nums">{{
+      mes() + '-01' | date: 'MMM yyyy' : 'UTC'
+    }}</span>
+    <p-button icon="pi pi-chevron-right" [text]="true" (onClick)="cambiarMes(1)" />
+  </div>
+</div>
+
+@if (error(); as mensaje) {
+  <div class="gx-card mx-auto max-w-md text-center">
+    <p class="text-gx-muted">{{ mensaje }}</p>
+  </div>
+} @else if (reporte(); as r) {
+  <div class="mb-6 grid grid-cols-2 gap-4 md:grid-cols-5">
+    <div class="gx-card bg-chart-8-soft border-transparent">
+      <div class="text-gx-muted text-[0.72rem] font-semibold tracking-widest uppercase">
+        Min. de retraso
+      </div>
+      <div class="text-chart-8 mt-1 text-3xl font-bold">{{ r.resumen.retrasoMinutos }}</div>
+    </div>
+    <div class="gx-card bg-chart-3-soft border-transparent">
+      <div class="text-gx-muted text-[0.72rem] font-semibold tracking-widest uppercase">
+        Dias asistidos
+      </div>
+      <div class="text-chart-3 mt-1 text-3xl font-bold">
+        {{ r.resumen.diasConMarca }}/{{ r.resumen.diasLaborables }}
+      </div>
+    </div>
+    <div class="gx-card bg-chart-5-soft border-transparent">
+      <div class="text-gx-muted text-[0.72rem] font-semibold tracking-widest uppercase">Faltas</div>
+      <div class="text-chart-5 mt-1 text-3xl font-bold">{{ r.resumen.faltas }}</div>
+    </div>
+    <div class="gx-card bg-chart-2-soft border-transparent">
+      <div class="text-gx-muted text-[0.72rem] font-semibold tracking-widest uppercase">
+        Dias con permiso
+      </div>
+      <div class="text-chart-2 mt-1 text-3xl font-bold">{{ r.resumen.permisosDias }}</div>
+    </div>
+    <div class="gx-card border-transparent bg-gx-active">
+      <div class="text-gx-muted text-[0.72rem] font-semibold tracking-widest uppercase">
+        Horas trabajadas
+      </div>
+      <div class="text-gx-primary mt-1 text-3xl font-bold">
+        {{ r.resumen.horasTrabajadas | number: '1.0-1' }}
+      </div>
+    </div>
+  </div>
+
+  <div class="gx-card p-0!">
+    <div class="border-gx-border-soft flex items-center justify-between border-b px-5 py-4">
+      <h2>Detalle del mes</h2>
+      <p-button label="Solicitar permiso" size="small" routerLink="/permisos" />
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="text-gx-navy border-gx-report-border border-b text-xs uppercase">
+            <th class="px-3 py-2 text-left">Dia</th>
+            <th class="px-3 py-2">Entrada</th>
+            <th class="px-3 py-2">Sal. alm.</th>
+            <th class="px-3 py-2">Reg. alm.</th>
+            <th class="px-3 py-2">Salida</th>
+            <th class="px-3 py-2 text-right">Retraso</th>
+            <th class="px-3 py-2 text-right">Horas</th>
+            <th class="px-3 py-2"></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (dia of diasVisibles(r); track dia.fecha) {
+            <tr
+              class="border-gx-border-soft border-b last:border-0"
+              [class.bg-gx-row-feriado]="dia.feriadoNombre"
+            >
+              <td class="px-3 py-2 capitalize">{{ dia.fecha | date: 'EEE dd' : 'UTC' }}</td>
+              <td class="px-3 py-2 text-center tabular-nums">
+                {{ asignacion(dia, 'entrada_jornada') }}
+              </td>
+              <td class="px-3 py-2 text-center tabular-nums">
+                {{ asignacion(dia, 'salida_descanso') }}
+              </td>
+              <td class="px-3 py-2 text-center tabular-nums">
+                {{ asignacion(dia, 'entrada_descanso') }}
+              </td>
+              <td class="px-3 py-2 text-center tabular-nums">
+                {{ asignacion(dia, 'salida_jornada') }}
+              </td>
+              <td
+                class="px-3 py-2 text-right tabular-nums"
+                [class.text-gx-danger]="dia.retrasoMin > 0"
+                [class.font-bold]="dia.retrasoMin > 0"
+              >
+                {{ dia.retrasoMin > 0 ? dia.retrasoMin + ' min' : '-' }}
+              </td>
+              <td class="px-3 py-2 text-right tabular-nums">
+                {{ dia.horasTrabajadas > 0 ? (dia.horasTrabajadas | number: '1.2-2') : '-' }}
+              </td>
+              <td class="px-3 py-2">
+                @if (dia.feriadoNombre) {
+                  <p-tag severity="info" [value]="dia.feriadoNombre" />
+                } @else if (dia.permiso) {
+                  <p-tag severity="info" value="Permiso" />
+                } @else if (dia.revisar) {
+                  <p-tag severity="warn" value="REVISAR" />
+                } @else if (dia.laborable && dia.nMarcas === 0) {
+                  <span class="text-gx-muted text-xs italic">Ausente</span>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+} @else if (cargando()) {
+  <div class="gx-card h-40 animate-pulse"></div>
+}

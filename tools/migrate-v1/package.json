@@ -1,0 +1,16 @@
+{
+  "name": "@asistencia/migrate-v1",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@asistencia/db": "workspace:*",
+    "@date-fns/tz": "^1.4.1"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.3",
+    "typescript": "~5.8.2"
+  }
+}
