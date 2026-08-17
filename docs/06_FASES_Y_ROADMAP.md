@@ -88,12 +88,12 @@ celular del trabajador; el día aprobado no aparece como falta en la planilla.
 
 ## Fase 3 — Motor avanzado
 
-- [ ] Turnos nocturnos cruzando medianoche (jornada operativa)
-- [ ] Dobles turnos / N bloques desde el editor de turnos
-- [ ] Patrones rotativos con ancla + calendario del ciclo
-- [ ] Feriado trabajado con recargo; horas extra con flag de aprobación
-- [ ] Timesheet mensual (grid empleados × días)
-- [ ] Matriz completa de tests del motor (doc 04 § 9) + recálculo batch CLI
+- [x] Turnos nocturnos cruzando medianoche (jornada operativa)
+- [x] Dobles turnos / N bloques desde el editor de turnos
+- [x] Patrones rotativos con ancla + calendario del ciclo
+- [x] Feriado trabajado con recargo; horas extra con flag de aprobación
+- [x] Timesheet mensual (grid empleados × días)
+- [x] Matriz completa de tests del motor (doc 04 § 9) + recálculo batch CLI
 
 **Aceptación:** un empleado nocturno (simulado con fake-device) reporta un
 mes entero con horas y faltas correctas.

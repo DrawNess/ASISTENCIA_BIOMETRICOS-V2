@@ -1,0 +1,197 @@
+# Conectar y configurar biométricos (dominio + túnel)
+
+> Cómo hacer que un equipo ZKTeco empuje sus marcas al receptor de V2, tanto en
+> la misma red (LAN) como desde otra sucursal (por dominio con túnel
+> Cloudflare). Incluye cómo verificar que las marcas llegan y el troubleshooting
+> de las trampas ya conocidas.
+
+---
+
+## 0. Cómo funciona (leer una vez)
+
+El biométrico **no responde, empuja**: es el cliente, nosotros el servidor. Cada
+pocos segundos hace peticiones HTTP salientes a `/iclock/*` del receptor
+(puerto **8000**). Por eso:
+
+- No hace falta abrir puertos hacia el equipo; el equipo sale hacia nosotros.
+- Solo hay que darle una **dirección alcanzable** (IP en LAN, o dominio si está
+  en otra red) y ponerlo en **modo ADMS**.
+- La primera vez que contacta, el equipo se **auto-registra** y aparece en la
+  web en **Equipos**, en una sucursal "Sin asignar" (`SIN`). Ahí le pones su
+  sucursal y, si aplica, su horario propio.
+
+```
+Biométrico ── HTTP saliente ──► receptor :8000 ──► Postgres
+   (marca)      /iclock/cdata                        (marcacion)
+```
+
+---
+
+## 1. Antes de tocar hardware: probar el receptor solo
+
+Cero riesgo, confirma que el receptor funciona antes de configurar un equipo real.
+
+```bash
+# el receptor debe responder OK
+curl "http://localhost:8000/iclock/getrequest?SN=PRUEBA"      # -> OK
+curl http://localhost:8000/healthz                            # -> {"ok":true}
+
+# simular un equipo completo (marcas, histórico, nombres)
+pnpm fake-device -- --sn FAKE001 --server http://localhost:8000 --empleados 5 --marcar-ahora
+```
+
+Si en el **dashboard → Últimas marcaciones** aparecen las marcas de `FAKE001`,
+el receptor está sano. Recién entonces conectá un equipo real.
+
+---
+
+## 2. Escenario A — Equipo en la MISMA red (LAN)
+
+El caso más simple y el mejor para "revisar la conexión": el equipo y la PC que
+corre V2 están en la misma red.
+
+### 2.1 Datos que necesitás
+
+- **IP de la PC** donde corre `docker compose up`. En esta PC es
+  `192.168.0.16` (verificar con `ip addr` o `ipconfig`; usá la de la red local,
+  no la de Docker `172.17.x` ni Tailscale `100.x`).
+- **Puerto**: `8000` (ya mapeado a la LAN en `docker/compose.yml`).
+
+### 2.2 Abrir el puerto 8000 en el firewall de la PC
+
+```bash
+# Linux (ufw)
+sudo ufw allow 8000/tcp
+
+# Windows (PowerShell como admin)
+New-NetFirewallRule -DisplayName "Asistencia ADMS" -Direction Inbound -LocalPort 8000 -Protocol TCP -Action Allow
+```
+
+Verificá desde otra máquina de la red:
+`curl "http://192.168.0.16:8000/iclock/getrequest?SN=PRUEBA"` → debe dar `OK`.
+
+### 2.3 Configurar el equipo (pantalla táctil)
+
+`Menú → Comunicación / Ajustes de Red → Conf. Srvr. de Nube` (Cloud Server / ADMS):
+
+| Campo | Valor (LAN) |
+|-------|-------------|
+| Modo de Servidor | **ADMS** |
+| Habilitar Nombre de Dominio | **OFF** |
+| Dirección del Servidor | **192.168.0.16** (la IP de la PC) |
+| Puerto del Servidor | **8000** |
+| Habilitar Servidor Proxy | OFF |
+
+> El menú **"Conexión a PC"** (puerto TCP 4370, SDK directo) **no se toca** — no
+> se usa, viene deshabilitado de fábrica.
+
+**Guardar y reiniciar el equipo.** Marcá una vez.
+
+---
+
+## 3. Escenario B — Equipo REMOTO (otra sucursal) por dominio + túnel
+
+Cuando el equipo está en otra red y no comparte LAN con la PC/servidor. Se usa
+un **túnel de Cloudflare**: el equipo llega a un dominio, Cloudflare lo enruta a
+`cloudflared` que corre junto a V2, y este lo entrega a `localhost:8000`.
+
+> **IMPORTANTE — no pises producción.** El dominio `dms.gemmatex.store` hoy
+> apunta al NAS (V1) por su túnel `Asistencia-LLOJETA`. Para **probar V2 sin
+> cortar V1**, usá un **subdominio y túnel aparte** (ej. `dms-dev.gemmatex.store`).
+> Solo cuando decidas el corte definitivo se repunta `dms` a V2 (ver doc 07 § 4).
+
+### 3.1 Crear el túnel de dev (una vez)
+
+1. Cloudflare → **Zero Trust → Networks → Tunnels → Create a tunnel** → tipo
+   **Cloudflared** → nombre `asistencia-dev`. Copiá su **token**.
+2. Correr `cloudflared` junto a V2 (agregar al `docker/compose.yml`):
+   ```yaml
+   cloudflared-dev:
+     image: cloudflare/cloudflared:latest
+     restart: unless-stopped
+     command: tunnel --no-autoupdate run --token <TOKEN_DEV>
+     network_mode: host   # para alcanzar localhost:8000
+   ```
+   `docker compose up -d cloudflared-dev`. En el dashboard el túnel debe quedar
+   **Healthy**.
+
+### 3.2 DNS + ruta del túnel (ingress)
+
+3. DNS de `gemmatex.store` en Cloudflare → **Add record**: `CNAME`, nombre
+   `dms-dev`, destino `<tunnel-id>.cfargotunnel.com`, **Proxied (naranja)**.
+4. Ingress (con `--token` el `config.yml` local se ignora; se configura por API
+   o dashboard). Por API:
+   ```bash
+   curl -X PUT \
+     "https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/cfd_tunnel/<TUNNEL_ID>/configurations" \
+     -H "Authorization: Bearer <API_TOKEN con permiso Cloudflare Tunnel:Edit>" \
+     -H "Content-Type: application/json" \
+     -d '{"config":{"ingress":[
+            {"hostname":"dms-dev.gemmatex.store","service":"http://localhost:8000"},
+            {"service":"http_status:404"}]}}'
+   ```
+   (Cuenta Gemmatex: Account ID `df4030489bd89bf278494fe1fb6b32f2`.)
+5. Verificar: `curl https://dms-dev.gemmatex.store/iclock/getrequest?SN=PRUEBA`
+   → `OK` con `Server: cloudflare`.
+
+### 3.3 Configurar el equipo remoto
+
+Mismo menú **Conf. Srvr. de Nube**:
+
+| Campo | Valor (remoto) |
+|-------|----------------|
+| Modo de Servidor | **ADMS** |
+| Habilitar Nombre de Dominio | **ON** |
+| Dirección del Servidor | **dms-dev.gemmatex.store** |
+| Puerto del Servidor | *(desaparece al activar dominio; usa 80, Cloudflare pone el HTTPS)* |
+| Habilitar Servidor Proxy | OFF |
+
+**Guardar y reiniciar.** Todos los equipos remotos pueden usar el **mismo
+dominio** — se distinguen por su número de serie (SN).
+
+---
+
+## 4. Verificar que llegan las marcas (web de V2)
+
+1. **Dashboard → Últimas marcaciones** (se refresca cada 30 s): tras marcar,
+   la marca aparece en <5 s.
+2. **Equipos**: el equipo nuevo figura con estado **online**, su última señal y
+   el conteo de marcas. Al principio cae en la sucursal **SIN (Sin asignar)**.
+3. **Asignarle sucursal** (y horario propio si aplica): en Equipos → botón
+   **Editar** del equipo → elegir sucursal. Si esa sucursal tiene un horario
+   distinto, se lo asignás ahí mismo (los empleados que marcan en ese equipo lo
+   heredan).
+4. **Importar el histórico** del equipo: en Equipos → botón **Histórico**.
+   Encola un `DATA QUERY ATTLOG` que el equipo recoge en su próximo poll
+   (~10 s) y empuja todo su buffer en lotes. En el modal del equipo ves los
+   comandos pasar a `ack_ok`.
+
+---
+
+## 5. Troubleshooting (trampas ya conocidas)
+
+| Síntoma | Causa probable | Solución |
+|---------|----------------|----------|
+| El equipo no aparece en Equipos | No llega al receptor | Desde la red del equipo: `curl http://<ip-o-dominio>:8000/iclock/getrequest?SN=X`. Si no da `OK`, revisá firewall (LAN) o el túnel (remoto). |
+| `curl dms-dev...` da timeout / IP interna `fd10:` | El dominio no está bien en Cloudflare o el CNAME no es Proxied | El dominio debe estar como zona en Cloudflare y el registro `dms-dev` en **nube naranja**. |
+| El túnel no toma la ruta del `config.yml` | Con `--token`, cloudflared ignora el archivo local | Configurar el ingress por API/dashboard (paso 3.2.4). |
+| `cloudflared` no alcanza `localhost:8000` | Container aislado de la red del host | `network_mode: host` en el servicio cloudflared. |
+| Llegan marcas pero con hora corrida | El reloj del equipo está mal, o la TZ de la sucursal no coincide | V2 guarda en UTC usando la TZ de la sucursal (default `America/La_Paz`). Corregí el reloj del equipo; V2 detecta el desfase. |
+| Dos personas con el mismo PIN se mezclan | Están en sucursales distintas pero el equipo no tiene su sucursal asignada | En Equipos, asigná cada equipo a su sucursal. En V2 el empleado es único por `(empresa, sucursal, pin)` — sin prefijos, a diferencia de V1. |
+| Marcas duplicadas al reimportar | — | No pasa: hay `UNIQUE(dispositivo, pin, punch_time)`. Reimportar es idempotente. |
+
+---
+
+## 6. Resumen de decisión rápida
+
+- **¿Equipo en la misma red que V2?** → Escenario A (IP:8000). Lo más rápido
+  para revisar la conexión.
+- **¿Equipo en otra sucursal / otra red?** → Escenario B (dominio + túnel).
+  Para **probar sin cortar V1**, usá `dms-dev.gemmatex.store` con un túnel
+  aparte; nunca toques `dms.gemmatex.store` hasta el corte definitivo.
+- **¿Solo querés confirmar que el receptor funciona?** → `pnpm fake-device`
+  (paso 1), sin hardware ni dominio.
+
+Referencia del protocolo y la historia de estos equipos:
+`../BIOMETRICO-V1/docs/PROTOCOLO_ADMS_ZK.md` y
+`../BIOMETRICO-V1/docs/MULTI_SUCURSAL_Y_TUNEL.md`.

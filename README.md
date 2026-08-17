@@ -45,6 +45,7 @@ desarrollo con hot-reload ver [docs/08_ENTORNO_DEV.md](docs/08_ENTORNO_DEV.md).
 | 6   | [docs/06_FASES_Y_ROADMAP.md](docs/06_FASES_Y_ROADMAP.md)         | Fases F0–F5 con criterios de aceptación                             |
 | 7   | [docs/07_MIGRACION_DESDE_V1.md](docs/07_MIGRACION_DESDE_V1.md)   | Migrar `asistencia.db` y corte sin perder marcas                    |
 | 8   | [docs/08_ENTORNO_DEV.md](docs/08_ENTORNO_DEV.md)                 | Docker día 1, PC del trabajo, mirror con señal real, tooling        |
+| 9   | [docs/09_CONEXION_BIOMETRICOS.md](docs/09_CONEXION_BIOMETRICOS.md) | Conectar equipos: LAN o dominio+túnel, config del equipo, verificación |
 
 ## Referencia obligada
 
