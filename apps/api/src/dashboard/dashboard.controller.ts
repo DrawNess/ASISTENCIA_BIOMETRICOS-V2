@@ -18,8 +18,14 @@ export class DashboardController {
     @UsuarioActual() u: UsuarioSesion,
     @Query('dia') dia = '',
     @Query('sucursalId') sucursalId?: string,
+    @Query('dispositivoId') dispositivoId?: string,
   ): Promise<MetricasDashboard> {
     if (!FECHA.test(dia)) throw new BadRequestException('Dia invalido (YYYY-MM-DD)');
-    return this.dashboard.metricas(u.empresaId, dia, sucursalId ? Number(sucursalId) : undefined);
+    return this.dashboard.metricas(
+      u.empresaId,
+      dia,
+      sucursalId ? Number(sucursalId) : undefined,
+      dispositivoId ? Number(dispositivoId) : undefined,
+    );
   }
 }

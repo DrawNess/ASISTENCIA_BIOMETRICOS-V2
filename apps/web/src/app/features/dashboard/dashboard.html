@@ -1,38 +1,232 @@
-<div class="mb-6">
-  <h1>Inicio</h1>
-  <p class="text-gx-muted text-sm">
-    Hola, {{ auth.usuario()?.nombreCompleto || auth.usuario()?.email }}. Asi va el dia de hoy.
-  </p>
+<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="text-gx-muted text-sm">Analisis completo de asistencia, puntualidad, horas y equipos.</p>
+  </div>
+  @if ((metricas()?.dispositivos?.length ?? 0) > 0) {
+    <label class="flex flex-col gap-1">
+      <span class="text-gx-muted text-xs font-semibold">Filtrar por biometrico</span>
+      <p-select
+        [(ngModel)]="dispositivoId"
+        (onChange)="cambiarFiltro()"
+        (onClear)="cambiarFiltro()"
+        [options]="metricas()?.dispositivos ?? []"
+        optionLabel="nombre"
+        optionValue="id"
+        [showClear]="true"
+        placeholder="Todos los biometricos"
+        styleClass="min-w-60"
+      />
+    </label>
+  }
 </div>
 
-<!-- KPIs del dia -->
-<div class="mb-6 grid grid-cols-2 gap-4 md:grid-cols-5">
+<!-- KPIs del dia (con tendencia vs ayer) -->
+<div class="mb-6 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
   @for (tile of tiles(); track tile.label) {
     <div class="gx-card {{ tile.accentBg }} border-transparent">
       <div class="text-gx-muted text-[0.72rem] font-semibold tracking-widest uppercase">
         {{ tile.label }}
       </div>
-      <div class="mt-1 text-3xl font-bold {{ tile.accentText }}">{{ tile.valor }}</div>
+      <div class="mt-1 flex items-baseline gap-2">
+        <span class="text-3xl font-bold {{ tile.accentText }}">{{ tile.valor }}{{ tile.sufijo }}</span>
+        @if (tile.suben && tile.delta) {
+          <span class="text-xs font-semibold {{ deltaClase(tile) }}">
+            {{ tile.delta > 0 ? '↑' : '↓' }}{{ abs(tile.delta) }}
+          </span>
+        }
+      </div>
+      @if (tile.suben) {
+        <div class="text-gx-muted mt-0.5 text-[0.65rem]">vs ayer</div>
+      }
     </div>
   } @empty {
-    @for (i of [1, 2, 3, 4, 5]; track i) {
+    @for (i of [1, 2, 3, 4, 5, 6]; track i) {
       <div class="gx-card h-24 animate-pulse"></div>
     }
   }
 </div>
 
+<!-- Acciones del dia (Ronda 2) -->
+<div class="mb-6 grid gap-4 md:grid-cols-3">
+  <!-- Sin marcar hoy -->
+  <div class="gx-card flex flex-col">
+    <div class="mb-2 flex items-center justify-between">
+      <h2>Sin marcar hoy</h2>
+      <span class="bg-chart-4-soft text-gx-warn rounded-full px-2.5 py-0.5 text-sm font-bold">
+        {{ metricas()?.sinMarcarHoy?.length ?? 0 }}
+      </span>
+    </div>
+    <div class="max-h-52 min-h-24 flex-1 overflow-y-auto">
+      @for (e of metricas()?.sinMarcarHoy ?? []; track e.nombre) {
+        <div class="border-gx-border-soft flex items-center justify-between gap-2 border-b py-1.5 text-sm last:border-0">
+          <span class="truncate">{{ e.nombre }}</span>
+          <span class="text-gx-muted shrink-0 text-xs">
+            {{ e.sucursal }}{{ e.area ? ' · ' + e.area : '' }}
+          </span>
+        </div>
+      } @empty {
+        <p class="text-gx-muted py-6 text-center text-sm italic">Todos marcaron. Excelente.</p>
+      }
+    </div>
+  </div>
+
+  <!-- Permisos pendientes -->
+  <div class="gx-card flex flex-col">
+    <h2 class="mb-2">Permisos pendientes</h2>
+    <div class="flex flex-1 flex-col items-center justify-center py-2 text-center">
+      <div class="text-chart-2 text-5xl font-bold">{{ metricas()?.permisosPendientes ?? 0 }}</div>
+      <p class="text-gx-muted mt-1 text-sm">esperando aprobacion</p>
+    </div>
+    <a routerLink="/permisos" class="text-chart-1 mt-2 text-sm font-semibold hover:underline">
+      Ir a permisos →
+    </a>
+  </div>
+
+  <!-- Equipos en alerta -->
+  <div class="gx-card flex flex-col">
+    <div class="mb-2 flex items-center justify-between">
+      <h2>Equipos en alerta</h2>
+      <span
+        class="rounded-full px-2.5 py-0.5 text-sm font-bold"
+        [class.bg-chart-8-soft]="(metricas()?.equiposAlerta?.length ?? 0) > 0"
+        [class.text-chart-8]="(metricas()?.equiposAlerta?.length ?? 0) > 0"
+        [class.bg-chart-3-soft]="(metricas()?.equiposAlerta?.length ?? 0) === 0"
+        [class.text-chart-3]="(metricas()?.equiposAlerta?.length ?? 0) === 0"
+      >
+        {{ metricas()?.equiposAlerta?.length ?? 0 }}
+      </span>
+    </div>
+    <div class="max-h-52 min-h-24 flex-1 overflow-y-auto">
+      @for (d of metricas()?.equiposAlerta ?? []; track d.nombre) {
+        <div class="border-gx-border-soft border-b py-1.5 text-sm last:border-0">
+          <div class="flex items-center justify-between gap-2">
+            <span class="truncate font-medium">{{ d.nombre }}</span>
+            <span class="text-gx-muted shrink-0 text-xs">{{ d.sucursal }}</span>
+          </div>
+          <div class="text-xs">
+            @if (d.estado !== 'online') {
+              <span class="text-chart-8">{{ d.estado }}</span>
+            }
+            @if (d.offsetS !== null && (d.offsetS > 120 || d.offsetS < -120)) {
+              <span class="text-chart-5"> · reloj {{ d.offsetS > 0 ? '+' : '' }}{{ d.offsetS }}s</span>
+            }
+          </div>
+        </div>
+      } @empty {
+        <p class="text-gx-muted py-6 text-center text-sm italic">Todos online y en hora.</p>
+      }
+    </div>
+  </div>
+</div>
+
 <!-- Graficas -->
 <div class="mb-6 grid gap-4 lg:grid-cols-3">
-  <div class="gx-card lg:col-span-2">
-    <h2 class="mb-3">Minutos de retraso y ausencias (14 dias)</h2>
-    <div class="h-64">
+  <div class="gx-card flex flex-col lg:col-span-2">
+    <h2 class="mb-3">Asistentes, retrasos y ausencias (14 dias)</h2>
+    <div class="min-h-64 flex-1">
       <p-chart type="bar" [data]="datosTendencia()" [options]="opcionesBarra" />
     </div>
   </div>
-  <div class="gx-card">
+  <div class="gx-card flex flex-col">
     <h2 class="mb-3">Asistencia de hoy</h2>
-    <div class="h-64">
-      <p-chart type="doughnut" [data]="datosAsistencia()" [options]="opcionesDonut" />
+    <div class="flex flex-1 flex-col items-center justify-center py-2">
+      <div class="w-48">
+        <p-chart type="doughnut" [data]="datosAsistencia()" [options]="opcionesDonut" />
+      </div>
+      <div class="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs">
+        <span class="flex items-center gap-1.5">
+          <span class="inline-block size-2.5 rounded-full" style="background: #21b0a0"></span>Presentes
+        </span>
+        <span class="flex items-center gap-1.5">
+          <span class="inline-block size-2.5 rounded-full" style="background: #f5c33b"></span>Sin marcar
+        </span>
+        <span class="flex items-center gap-1.5">
+          <span class="inline-block size-2.5 rounded-full" style="background: #29a8e0"></span>Con permiso
+        </span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Llegadas por hora + Tendencia de puntualidad -->
+<div class="mb-6 grid gap-4 lg:grid-cols-3">
+  <div class="gx-card flex flex-col lg:col-span-2">
+    <h2 class="mb-3">Llegadas por hora (14 dias)</h2>
+    <div class="min-h-56 flex-1">
+      <p-chart type="bar" [data]="datosLlegadas()" [options]="opcionesBarraSimple" />
+    </div>
+  </div>
+  <div class="gx-card flex flex-col">
+    <h2 class="mb-3">Tendencia de puntualidad</h2>
+    <div class="min-h-56 flex-1">
+      <p-chart type="line" [data]="datosPuntualidad()" [options]="opcionesLinea" />
+    </div>
+  </div>
+</div>
+
+<!-- Ranking de puntualidad + Horas del periodo -->
+<div class="mb-6 grid gap-4 lg:grid-cols-3">
+  <div class="gx-card lg:col-span-2">
+    <h2 class="mb-4">Ranking de puntualidad (14 dias)</h2>
+    <div class="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+      <div>
+        <div class="text-gx-muted mb-2 text-xs font-semibold tracking-wide uppercase">
+          Mas retraso acumulado
+        </div>
+        @for (r of metricas()?.ranking?.masRetraso ?? []; track r.nombre; let i = $index) {
+          <div class="border-gx-border-soft flex items-center justify-between gap-2 border-b py-1.5 last:border-0">
+            <span class="truncate text-sm">
+              <span class="text-gx-muted mr-1 text-xs">{{ i + 1 }}.</span>{{ r.nombre }}
+              <span class="text-gx-muted text-xs">· {{ r.sucursal }}</span>
+            </span>
+            <span class="text-chart-5 shrink-0 font-semibold tabular-nums">{{ r.minutos }} min</span>
+          </div>
+        } @empty {
+          <p class="text-gx-muted text-sm italic">Sin retrasos en el periodo</p>
+        }
+      </div>
+      <div>
+        <div class="text-gx-muted mb-2 text-xs font-semibold tracking-wide uppercase">
+          Mas puntuales
+        </div>
+        @for (r of metricas()?.ranking?.masPuntuales ?? []; track r.nombre; let i = $index) {
+          <div class="border-gx-border-soft flex items-center justify-between gap-2 border-b py-1.5 last:border-0">
+            <span class="truncate text-sm">
+              <span class="text-gx-muted mr-1 text-xs">{{ i + 1 }}.</span>{{ r.nombre }}
+              <span class="text-gx-muted text-xs">· {{ r.sucursal }}</span>
+            </span>
+            <span class="text-chart-3 shrink-0 font-semibold tabular-nums">{{ r.diasPuntual }} dias</span>
+          </div>
+        } @empty {
+          <p class="text-gx-muted text-sm italic">Sin datos</p>
+        }
+      </div>
+    </div>
+  </div>
+  <div class="gx-card">
+    <h2 class="mb-4">Horas del periodo (14 dias)</h2>
+    <div class="flex flex-col gap-3">
+      <div class="flex items-baseline justify-between">
+        <span class="text-gx-muted text-sm">Trabajadas</span>
+        <span class="text-chart-3 text-2xl font-bold">{{ metricas()?.horas?.trabajadas ?? 0 }}h</span>
+      </div>
+      <div class="flex items-baseline justify-between">
+        <span class="text-gx-muted text-sm">Esperadas</span>
+        <span class="text-xl font-semibold">{{ metricas()?.horas?.esperadas ?? 0 }}h</span>
+      </div>
+      <div class="flex items-baseline justify-between">
+        <span class="text-gx-muted text-sm">Horas extra</span>
+        <span class="text-chart-6 text-xl font-semibold">{{ metricas()?.horas?.extras ?? 0 }}h</span>
+      </div>
+      <div class="mt-1">
+        <div class="text-gx-muted mb-1 flex justify-between text-xs">
+          <span>Cumplimiento</span><span>{{ cumplimientoHoras() }}%</span>
+        </div>
+        <div class="bg-gx-border-soft h-2 overflow-hidden rounded-full">
+          <div class="bg-chart-3 h-full rounded-full" [style.width.%]="cumplimientoHoras()"></div>
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -54,7 +248,7 @@
       </tr>
     </ng-template>
     <ng-template #body let-s>
-      <tr class="hover:bg-gx-active cursor-pointer" (click)="irASucursal()">
+      <tr class="hover:bg-gx-active cursor-pointer" (click)="irASucursal(s.sucursal)">
         <td>
           <span
             class="mr-1.5 inline-block size-2.5 rounded-full align-middle"
@@ -88,6 +282,49 @@
     <ng-template #emptymessage>
       <tr>
         <td colspan="5" class="text-gx-muted py-6 text-center">Sin datos de sucursales</td>
+      </tr>
+    </ng-template>
+  </p-table>
+</div>
+
+<!-- Comparativa por area -->
+<div class="gx-card mb-6 p-0!">
+  <div class="border-gx-border-soft flex items-center justify-between border-b px-5 py-4">
+    <h2>Comparativa por area</h2>
+    <span class="text-gx-muted text-xs">Hoy</span>
+  </div>
+  <p-table [value]="metricas()?.porArea ?? []" [loading]="cargando()">
+    <ng-template #header>
+      <tr>
+        <th>Area</th>
+        <th class="text-right!">Presentes</th>
+        <th class="text-right!">Retrasos</th>
+        <th class="text-right!">Min. acumulados</th>
+      </tr>
+    </ng-template>
+    <ng-template #body let-a>
+      <tr>
+        <td>
+          <span
+            class="mr-1.5 inline-block size-2.5 rounded-full align-middle"
+            [style.background]="a.color ?? '#d8dee4'"
+          ></span>
+          <span class="font-semibold">{{ a.area }}</span>
+        </td>
+        <td class="text-right tabular-nums">{{ a.presentes }}/{{ a.laborables }}</td>
+        <td class="text-right tabular-nums">{{ a.retrasos }}</td>
+        <td
+          class="text-right tabular-nums"
+          [class.text-chart-5]="a.minutosRetraso > 0"
+          [class.font-bold]="a.minutosRetraso > 0"
+        >
+          {{ a.minutosRetraso }}
+        </td>
+      </tr>
+    </ng-template>
+    <ng-template #emptymessage>
+      <tr>
+        <td colspan="4" class="text-gx-muted py-6 text-center">Sin datos de areas</td>
       </tr>
     </ng-template>
   </p-table>

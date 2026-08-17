@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { MessageService } from 'primeng/api';
@@ -37,6 +38,7 @@ export class Reportes implements OnInit {
   private readonly api = inject(ApiService);
   private readonly toast = inject(MessageService);
   private readonly auth = inject(AuthService);
+  private readonly route = inject(ActivatedRoute);
 
   readonly sucursales = signal<SucursalDto[]>([]);
   readonly empleados = signal<EmpleadoReporteDto[]>([]);
@@ -70,6 +72,12 @@ export class Reportes implements OnInit {
 
   async ngOnInit(): Promise<void> {
     this.sucursales.set(await this.api.get<SucursalDto[]>('/sucursales'));
+    // Si venimos del dashboard (click en una sucursal), prefiltrar por su codigo
+    const codigo = this.route.snapshot.queryParamMap.get('sucursal');
+    if (codigo) {
+      const s = this.sucursales().find((x) => x.codigo === codigo);
+      if (s) this.sucursalId = s.id;
+    }
     await this.generar();
   }
 

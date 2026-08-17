@@ -13,6 +13,10 @@
 	handle {
 		root * /srv
 		try_files {path} /index.html
+		# El HTML (index.html / rutas SPA) no se cachea -> siempre carga los chunks
+		# nuevos. Los assets con hash en el nombre son inmutables y se pueden cachear.
+		@nocache not path *.js *.css *.woff2 *.woff *.ttf *.png *.jpg *.svg *.ico *.json
+		header @nocache Cache-Control "no-cache, must-revalidate"
 		file_server
 	}
 }

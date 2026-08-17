@@ -15,6 +15,10 @@ export const routes: Routes = [
       { path: '', pathMatch: 'full', redirectTo: 'inicio' },
       {
         path: 'inicio',
+        loadComponent: () => import('./features/inicio/inicio').then((m) => m.Inicio),
+      },
+      {
+        path: 'dashboard',
         loadComponent: () => import('./features/dashboard/dashboard').then((m) => m.Dashboard),
       },
       {

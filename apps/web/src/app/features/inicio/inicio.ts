@@ -1,0 +1,16 @@
+import { Component } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { TableModule } from 'primeng/table';
+import { TagModule } from 'primeng/tag';
+import { ChartModule } from 'primeng/chart';
+import { SelectModule } from 'primeng/select';
+import { DashboardBase } from '../dashboard/dashboard-base';
+
+/** Inicio: vista liviana (lo esencial del dia + ranking de puntualidad). */
+@Component({
+  selector: 'app-inicio',
+  imports: [DatePipe, FormsModule, TableModule, TagModule, ChartModule, SelectModule],
+  templateUrl: './inicio.html',
+})
+export class Inicio extends DashboardBase {}

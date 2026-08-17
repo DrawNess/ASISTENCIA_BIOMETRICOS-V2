@@ -8,6 +8,7 @@ import {
   FileTextIcon,
   HouseIcon,
   KeyIcon,
+  LayoutDashboardIcon,
   LogOutIcon,
   LucideAngularModule,
   LucideIconData,
@@ -35,6 +36,12 @@ const GESTION: Rol[] = ['rrhh', 'admin'];
 
 const NAV_ITEMS: NavItem[] = [
   { label: 'Inicio', ruta: '/inicio', icon: HouseIcon, roles: TODOS },
+  {
+    label: 'Dashboard',
+    ruta: '/dashboard',
+    icon: LayoutDashboardIcon,
+    roles: ['jefe_area', ...GESTION],
+  },
   { label: 'Mi asistencia', ruta: '/mi-asistencia', icon: ClockIcon, roles: TODOS },
   { label: 'Permisos', ruta: '/permisos', icon: CalendarIcon, roles: TODOS },
   { label: 'Empleados', ruta: '/empleados', icon: UsersIcon, roles: GESTION },

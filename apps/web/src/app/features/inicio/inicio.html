@@ -1,0 +1,217 @@
+<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1>Inicio</h1>
+    <p class="text-gx-muted text-sm">
+      Hola, {{ auth.usuario()?.nombreCompleto || auth.usuario()?.email }}. Asi va el dia de hoy.
+    </p>
+  </div>
+  @if ((metricas()?.dispositivos?.length ?? 0) > 0) {
+    <label class="flex flex-col gap-1">
+      <span class="text-gx-muted text-xs font-semibold">Filtrar por biometrico</span>
+      <p-select
+        [(ngModel)]="dispositivoId"
+        (onChange)="cambiarFiltro()"
+        (onClear)="cambiarFiltro()"
+        [options]="metricas()?.dispositivos ?? []"
+        optionLabel="nombre"
+        optionValue="id"
+        [showClear]="true"
+        placeholder="Todos los biometricos"
+        styleClass="min-w-60"
+      />
+    </label>
+  }
+</div>
+
+<!-- KPIs del dia (con tendencia vs ayer) -->
+<div class="mb-6 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+  @for (tile of tiles(); track tile.label) {
+    <div class="gx-card {{ tile.accentBg }} border-transparent">
+      <div class="text-gx-muted text-[0.72rem] font-semibold tracking-widest uppercase">
+        {{ tile.label }}
+      </div>
+      <div class="mt-1 flex items-baseline gap-2">
+        <span class="text-3xl font-bold {{ tile.accentText }}">{{ tile.valor }}{{ tile.sufijo }}</span>
+        @if (tile.suben && tile.delta) {
+          <span class="text-xs font-semibold {{ deltaClase(tile) }}">
+            {{ tile.delta > 0 ? '↑' : '↓' }}{{ abs(tile.delta) }}
+          </span>
+        }
+      </div>
+      @if (tile.suben) {
+        <div class="text-gx-muted mt-0.5 text-[0.65rem]">vs ayer</div>
+      }
+    </div>
+  } @empty {
+    @for (i of [1, 2, 3, 4, 5, 6]; track i) {
+      <div class="gx-card h-24 animate-pulse"></div>
+    }
+  }
+</div>
+
+<!-- Graficas: barras + donut -->
+<div class="mb-6 grid gap-4 lg:grid-cols-3">
+  <div class="gx-card lg:col-span-2">
+    <h2 class="mb-3">Asistentes, retrasos y ausencias (14 dias)</h2>
+    <div class="h-64">
+      <p-chart type="bar" [data]="datosTendencia()" [options]="opcionesBarra" />
+    </div>
+  </div>
+  <div class="gx-card flex flex-col">
+    <h2 class="mb-3">Asistencia de hoy</h2>
+    <div class="flex flex-1 flex-col items-center justify-center py-2">
+      <div class="w-48">
+        <p-chart type="doughnut" [data]="datosAsistencia()" [options]="opcionesDonut" />
+      </div>
+      <div class="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs">
+        <span class="flex items-center gap-1.5">
+          <span class="inline-block size-2.5 rounded-full" style="background: #21b0a0"></span>Presentes
+        </span>
+        <span class="flex items-center gap-1.5">
+          <span class="inline-block size-2.5 rounded-full" style="background: #f5c33b"></span>Sin marcar
+        </span>
+        <span class="flex items-center gap-1.5">
+          <span class="inline-block size-2.5 rounded-full" style="background: #29a8e0"></span>Con permiso
+        </span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Ranking de puntualidad -->
+<div class="gx-card mb-6">
+  <h2 class="mb-4">Ranking de puntualidad (14 dias)</h2>
+  <div class="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+    <div>
+      <div class="text-gx-muted mb-2 text-xs font-semibold tracking-wide uppercase">
+        Mas retraso acumulado
+      </div>
+      @for (r of metricas()?.ranking?.masRetraso ?? []; track r.nombre; let i = $index) {
+        <div class="border-gx-border-soft flex items-center justify-between gap-2 border-b py-1.5 last:border-0">
+          <span class="truncate text-sm">
+            <span class="text-gx-muted mr-1 text-xs">{{ i + 1 }}.</span>{{ r.nombre }}
+            <span class="text-gx-muted text-xs">· {{ r.sucursal }}</span>
+          </span>
+          <span class="text-chart-5 shrink-0 font-semibold tabular-nums">{{ r.minutos }} min</span>
+        </div>
+      } @empty {
+        <p class="text-gx-muted text-sm italic">Sin retrasos en el periodo</p>
+      }
+    </div>
+    <div>
+      <div class="text-gx-muted mb-2 text-xs font-semibold tracking-wide uppercase">Mas puntuales</div>
+      @for (r of metricas()?.ranking?.masPuntuales ?? []; track r.nombre; let i = $index) {
+        <div class="border-gx-border-soft flex items-center justify-between gap-2 border-b py-1.5 last:border-0">
+          <span class="truncate text-sm">
+            <span class="text-gx-muted mr-1 text-xs">{{ i + 1 }}.</span>{{ r.nombre }}
+            <span class="text-gx-muted text-xs">· {{ r.sucursal }}</span>
+          </span>
+          <span class="text-chart-3 shrink-0 font-semibold tabular-nums">{{ r.diasPuntual }} dias</span>
+        </div>
+      } @empty {
+        <p class="text-gx-muted text-sm italic">Sin datos</p>
+      }
+    </div>
+  </div>
+</div>
+
+<!-- Comparativa por sucursal -->
+<div class="gx-card mb-6 p-0!">
+  <div class="border-gx-border-soft flex items-center justify-between border-b px-5 py-4">
+    <h2>Comparativa por sucursal</h2>
+    <span class="text-gx-muted text-xs">Hoy</span>
+  </div>
+  <p-table [value]="metricas()?.porSucursal ?? []" [loading]="cargando()">
+    <ng-template #header>
+      <tr>
+        <th>Sucursal</th>
+        <th class="text-right!">Presentes</th>
+        <th class="text-right!">Retrasos</th>
+        <th class="text-right!">Min. acumulados</th>
+        <th class="text-right!">Equipos</th>
+      </tr>
+    </ng-template>
+    <ng-template #body let-s>
+      <tr class="hover:bg-gx-active cursor-pointer" (click)="irASucursal(s.sucursal)">
+        <td>
+          <span
+            class="mr-1.5 inline-block size-2.5 rounded-full align-middle"
+            [style.background]="s.color ?? '#d8dee4'"
+          ></span>
+          <span class="font-semibold">{{ s.sucursal }}</span>
+        </td>
+        <td class="text-right tabular-nums">{{ s.presentes }}/{{ s.laborables }}</td>
+        <td class="text-right tabular-nums">{{ s.retrasos }}</td>
+        <td
+          class="text-right tabular-nums"
+          [class.text-chart-5]="s.minutosRetraso > 0"
+          [class.font-bold]="s.minutosRetraso > 0"
+        >
+          {{ s.minutosRetraso }}
+        </td>
+        <td class="text-right">
+          <p-tag
+            [severity]="
+              s.equiposOnline === s.equiposTotal && s.equiposTotal > 0
+                ? 'success'
+                : s.equiposTotal === 0
+                  ? 'secondary'
+                  : 'danger'
+            "
+            [value]="s.equiposOnline + '/' + s.equiposTotal + ' online'"
+          />
+        </td>
+      </tr>
+    </ng-template>
+    <ng-template #emptymessage>
+      <tr>
+        <td colspan="5" class="text-gx-muted py-6 text-center">Sin datos de sucursales</td>
+      </tr>
+    </ng-template>
+  </p-table>
+</div>
+
+<!-- Marcas en vivo -->
+<div class="gx-card p-0!">
+  <div class="border-gx-border-soft flex items-center justify-between border-b px-5 py-4">
+    <h2>Ultimas marcaciones</h2>
+    <span class="text-gx-muted text-xs">Se actualiza cada 30 s</span>
+  </div>
+  <p-table [value]="recientes()" [rows]="10" [paginator]="recientes().length > 10">
+    <ng-template #header>
+      <tr>
+        <th>Hora</th>
+        <th>Empleado</th>
+        <th>Equipo</th>
+        <th>Origen</th>
+      </tr>
+    </ng-template>
+    <ng-template #body let-m>
+      <tr>
+        <td class="tabular-nums">{{ m.punchLocal | date: 'dd/MM HH:mm:ss' : 'UTC' }}</td>
+        <td>
+          {{ m.empleado?.nombre ?? 'Desconocido' }}
+          <span class="text-gx-muted font-mono text-xs">{{ m.pinRaw }}</span>
+        </td>
+        <td>
+          {{ m.dispositivo?.alias || m.dispositivo?.sn || 'Manual' }}
+          @if (m.dispositivo) {
+            <span class="text-gx-muted text-xs">· {{ m.dispositivo.sucursal.codigo }}</span>
+          }
+        </td>
+        <td>
+          @if (m.origen === 'manual') {
+            <p-tag severity="warn" value="Manual" />
+          } @else {
+            <p-tag severity="success" value="Biometrico" />
+          }
+        </td>
+      </tr>
+    </ng-template>
+    <ng-template #emptymessage>
+      <tr>
+        <td colspan="4" class="text-gx-muted py-8 text-center">Todavia no hay marcaciones</td>
+      </tr>
+    </ng-template>
+  </p-table>
+</div>

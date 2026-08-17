@@ -60,6 +60,7 @@ export interface FiltrosReporte {
   sucursalId?: number;
   areaId?: number;
   empleadoId?: number;
+  dispositivoId?: number;
 }
 
 @Injectable()
@@ -89,6 +90,7 @@ export class ReportesService {
             ...(filtros.sucursalId ? { sucursalId: filtros.sucursalId } : {}),
             ...(filtros.areaId ? { areaId: filtros.areaId } : {}),
             ...(filtros.empleadoId ? { id: filtros.empleadoId } : {}),
+            ...(filtros.dispositivoId ? { dispositivoHabitualId: filtros.dispositivoId } : {}),
           },
           include: {
             sucursal: true,

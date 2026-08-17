@@ -2,16 +2,22 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReportesService, type EmpleadoReporte } from '../reportes/reportes.service';
 
+interface KpiDia {
+  presentes: number;
+  sinMarcar: number;
+  conPermiso: number;
+  ausentes: number;
+  retrasos: number;
+  minutosRetraso: number;
+}
+
+type FilaSucursal = MetricasDashboard['porSucursal'][number];
+type FilaArea = MetricasDashboard['porArea'][number];
+
 export interface MetricasDashboard {
   dia: string;
-  hoy: {
-    presentes: number;
-    sinMarcar: number;
-    conPermiso: number;
-    ausentes: number;
-    retrasos: number;
-    minutosRetraso: number;
-  };
+  hoy: KpiDia & { horasExtra: number };
+  ayer: KpiDia;
   porSucursal: Array<{
     sucursal: string;
     color: string | null;
@@ -22,10 +28,41 @@ export interface MetricasDashboard {
     equiposOnline: number;
     equiposTotal: number;
   }>;
-  tendencia: Array<{ fecha: string; minutosRetraso: number; ausentes: number; presentes: number }>;
+  porArea: Array<{
+    area: string;
+    color: string | null;
+    presentes: number;
+    laborables: number;
+    retrasos: number;
+    minutosRetraso: number;
+  }>;
+  tendencia: Array<{
+    fecha: string;
+    minutosRetraso: number;
+    ausentes: number;
+    presentes: number;
+    puntuales: number;
+  }>;
+  llegadasPorHora: Array<{ hora: number; cantidad: number }>;
+  ranking: {
+    masRetraso: Array<{ nombre: string; sucursal: string; minutos: number }>;
+    masPuntuales: Array<{ nombre: string; sucursal: string; diasPuntual: number }>;
+  };
+  horas: { trabajadas: number; esperadas: number; extras: number };
+  dispositivos: Array<{ id: number; nombre: string; sucursal: string }>;
+  // Bloques accionables (Ronda 2)
+  sinMarcarHoy: Array<{ nombre: string; sucursal: string; area: string | null }>;
+  permisosPendientes: number;
+  equiposAlerta: Array<{
+    nombre: string;
+    sucursal: string;
+    estado: string;
+    offsetS: number | null;
+    ultimaVez: string | null;
+  }>;
 }
 
-/** Metricas agregadas para los dashboards (por sucursal + tendencia). */
+/** Metricas agregadas para los dashboards (KPIs, tendencia, rankings, por grupo). */
 @Injectable()
 export class DashboardService {
   constructor(
@@ -33,14 +70,33 @@ export class DashboardService {
     private readonly reportes: ReportesService,
   ) {}
 
-  async metricas(empresaId: number, dia: string, sucursalId?: number): Promise<MetricasDashboard> {
+  async metricas(
+    empresaId: number,
+    dia: string,
+    sucursalId?: number,
+    dispositivoId?: number,
+  ): Promise<MetricasDashboard> {
     const desde = restarDias(dia, 13);
-    const empleados = await this.reportes.construir(empresaId, desde, dia, { sucursalId });
+    const ayerFecha = restarDias(dia, 1);
+    const empleados = await this.reportes.construir(empresaId, desde, dia, {
+      sucursalId,
+      dispositivoId,
+    });
 
     const equipos = await this.prisma.client.dispositivo.groupBy({
       by: ['sucursalId', 'estado'],
-      where: { empresaId, ...(sucursalId ? { sucursalId } : {}) },
+      where: {
+        empresaId,
+        ...(sucursalId ? { sucursalId } : {}),
+        ...(dispositivoId ? { id: dispositivoId } : {}),
+      },
       _count: true,
+    });
+    // Lista completa de equipos para el dropdown del filtro (no se filtra)
+    const listaDispositivos = await this.prisma.client.dispositivo.findMany({
+      where: { empresaId },
+      select: { id: true, alias: true, sn: true, sucursal: { select: { codigo: true } } },
+      orderBy: { id: 'asc' },
     });
     const sucursales = await this.prisma.client.sucursal.findMany({
       where: { empresaId, ...(sucursalId ? { id: sucursalId } : {}) },
@@ -55,46 +111,117 @@ export class DashboardService {
       ausentes: 0,
       retrasos: 0,
       minutosRetraso: 0,
+      horasExtra: 0,
     };
-    const porSuc = new Map<string, MetricasDashboard['porSucursal'][number]>();
+    const ayer: KpiDia = {
+      presentes: 0,
+      sinMarcar: 0,
+      conPermiso: 0,
+      ausentes: 0,
+      retrasos: 0,
+      minutosRetraso: 0,
+    };
+    const porSuc = new Map<string, FilaSucursal>();
+    const porArea = new Map<string, FilaArea>();
     const tendencia = new Map<
       string,
-      { minutosRetraso: number; ausentes: number; presentes: number }
+      { minutosRetraso: number; ausentes: number; presentes: number; puntuales: number }
     >();
+    const llegadas = new Array<number>(24).fill(0);
+    const ranking = new Map<
+      number,
+      { nombre: string; sucursal: string; minutos: number; diasPuntual: number }
+    >();
+    const horas = { trabajadas: 0, esperadas: 0, extras: 0 };
+    const sinMarcarHoy: MetricasDashboard['sinMarcarHoy'] = [];
 
     for (const emp of empleados) {
       const suc = ensureSuc(porSuc, emp, sucById);
+      const rk = ranking.get(emp.empleadoId) ?? {
+        nombre: emp.nombre,
+        sucursal: emp.sucursal,
+        minutos: 0,
+        diasPuntual: 0,
+      };
       for (const d of emp.dias) {
-        const t = tendencia.get(d.fecha) ?? { minutosRetraso: 0, ausentes: 0, presentes: 0 };
         const tieneEntrada = d.asignaciones.some((a) => a.rol === 'entrada_jornada' && a.marca);
+        const presente = d.laborable && tieneEntrada;
+
+        // Tendencia (14 dias)
+        const t = tendencia.get(d.fecha) ?? {
+          minutosRetraso: 0,
+          ausentes: 0,
+          presentes: 0,
+          puntuales: 0,
+        };
         t.minutosRetraso += d.retrasoMin;
-        if (d.laborable && tieneEntrada) t.presentes += 1;
+        if (presente) {
+          t.presentes += 1;
+          if (d.retrasoMin === 0) t.puntuales += 1;
+        }
         if (d.laborable && !tieneEntrada && !d.permiso) t.ausentes += 1;
         tendencia.set(d.fecha, t);
 
+        // Horas del periodo
+        horas.trabajadas += d.horasTrabajadas;
+        horas.esperadas += d.horasEsperadas;
+        horas.extras += d.extrasHoras;
+
+        // Ranking del periodo (por empleado)
+        rk.minutos += d.retrasoMin;
+        if (presente && d.retrasoMin === 0) rk.diasPuntual += 1;
+
+        // Llegadas por hora (marca de entrada, formato HH:MM)
+        const entrada = d.asignaciones.find((a) => a.rol === 'entrada_jornada' && a.marca);
+        if (entrada?.marca) {
+          const h = Number.parseInt(entrada.marca.slice(0, 2), 10);
+          if (Number.isInteger(h) && h >= 0 && h < 24) llegadas[h] = (llegadas[h] ?? 0) + 1;
+        }
+
+        // KPIs de hoy + por sucursal + por area
         if (d.fecha === dia) {
+          const area = ensureArea(porArea, emp);
+          hoy.horasExtra += d.extrasHoras;
           if (d.laborable) {
             suc.laborables += 1;
+            area.laborables += 1;
             if (tieneEntrada) {
               hoy.presentes += 1;
               suc.presentes += 1;
+              area.presentes += 1;
             } else if (d.permiso) {
               hoy.conPermiso += 1;
             } else {
               hoy.ausentes += 1;
               hoy.sinMarcar += 1;
+              sinMarcarHoy.push({ nombre: emp.nombre, sucursal: emp.sucursal, area: emp.area });
             }
             if (d.retrasoMin > 0) {
               hoy.retrasos += 1;
               suc.retrasos += 1;
+              area.retrasos += 1;
             }
             hoy.minutosRetraso += d.retrasoMin;
             suc.minutosRetraso += d.retrasoMin;
+            area.minutosRetraso += d.retrasoMin;
           } else if (d.permiso) {
             hoy.conPermiso += 1;
           }
         }
+
+        // KPIs de ayer (solo para las flechas de tendencia)
+        if (d.fecha === ayerFecha && d.laborable) {
+          if (tieneEntrada) ayer.presentes += 1;
+          else if (d.permiso) ayer.conPermiso += 1;
+          else {
+            ayer.ausentes += 1;
+            ayer.sinMarcar += 1;
+          }
+          if (d.retrasoMin > 0) ayer.retrasos += 1;
+          ayer.minutosRetraso += d.retrasoMin;
+        }
       }
+      ranking.set(emp.empleadoId, rk);
     }
 
     for (const eq of equipos) {
@@ -106,22 +233,84 @@ export class DashboardService {
       if (eq.estado === 'online') suc.equiposOnline += eq._count;
     }
 
+    const permisosPendientes = await this.prisma.client.permiso.count({
+      where: { empresaId, estado: { in: ['solicitado', 'aprobado_jefe'] } },
+    });
+    const alertaDisp = await this.prisma.client.dispositivo.findMany({
+      where: {
+        empresaId,
+        ...(sucursalId ? { sucursalId } : {}),
+        ...(dispositivoId ? { id: dispositivoId } : {}),
+        OR: [
+          { estado: { in: ['offline', 'nunca_visto'] } },
+          { clockOffsetS: { gt: 120 } },
+          { clockOffsetS: { lt: -120 } },
+        ],
+      },
+      select: {
+        alias: true,
+        sn: true,
+        estado: true,
+        clockOffsetS: true,
+        ultimaVez: true,
+        sucursal: { select: { codigo: true } },
+      },
+      orderBy: { id: 'asc' },
+    });
+
+    const rk = [...ranking.values()];
     return {
       dia,
       hoy,
+      ayer,
       porSucursal: [...porSuc.values()].sort((a, b) => b.minutosRetraso - a.minutosRetraso),
+      porArea: [...porArea.values()].sort((a, b) => b.minutosRetraso - a.minutosRetraso),
       tendencia: [...tendencia.entries()]
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([fecha, v]) => ({ fecha, ...v })),
+      llegadasPorHora: llegadas
+        .map((cantidad, hora) => ({ hora, cantidad }))
+        .filter((x) => x.cantidad > 0),
+      ranking: {
+        masRetraso: rk
+          .filter((r) => r.minutos > 0)
+          .sort((a, b) => b.minutos - a.minutos)
+          .slice(0, 5)
+          .map((r) => ({ nombre: r.nombre, sucursal: r.sucursal, minutos: r.minutos })),
+        masPuntuales: rk
+          .filter((r) => r.diasPuntual > 0)
+          .sort((a, b) => b.diasPuntual - a.diasPuntual)
+          .slice(0, 5)
+          .map((r) => ({ nombre: r.nombre, sucursal: r.sucursal, diasPuntual: r.diasPuntual })),
+      },
+      horas: {
+        trabajadas: round1(horas.trabajadas),
+        esperadas: round1(horas.esperadas),
+        extras: round1(horas.extras),
+      },
+      dispositivos: listaDispositivos.map((d) => ({
+        id: d.id,
+        nombre: d.alias || d.sn,
+        sucursal: d.sucursal.codigo,
+      })),
+      sinMarcarHoy,
+      permisosPendientes,
+      equiposAlerta: alertaDisp.map((d) => ({
+        nombre: d.alias || d.sn,
+        sucursal: d.sucursal.codigo,
+        estado: d.estado,
+        offsetS: d.clockOffsetS,
+        ultimaVez: d.ultimaVez ? d.ultimaVez.toISOString() : null,
+      })),
     };
   }
 }
 
 function ensureSuc(
-  map: Map<string, MetricasDashboard['porSucursal'][number]>,
+  map: Map<string, FilaSucursal>,
   emp: EmpleadoReporte,
   sucById: Map<string, { color: string | null }>,
-) {
+): FilaSucursal {
   let suc = map.get(emp.sucursal);
   if (!suc) {
     suc = {
@@ -137,6 +326,27 @@ function ensureSuc(
     map.set(emp.sucursal, suc);
   }
   return suc;
+}
+
+function ensureArea(map: Map<string, FilaArea>, emp: EmpleadoReporte): FilaArea {
+  const key = emp.area ?? 'Sin area';
+  let a = map.get(key);
+  if (!a) {
+    a = {
+      area: key,
+      color: emp.areaColor ?? null,
+      presentes: 0,
+      laborables: 0,
+      retrasos: 0,
+      minutosRetraso: 0,
+    };
+    map.set(key, a);
+  }
+  return a;
+}
+
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
 }
 
 function restarDias(iso: string, dias: number): string {
