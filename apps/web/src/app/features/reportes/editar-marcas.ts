@@ -1,0 +1,113 @@
+import { Component, effect, inject, input, model, output, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
+import { MessageService } from 'primeng/api';
+import { DialogModule } from 'primeng/dialog';
+import { ButtonModule } from 'primeng/button';
+import { InputTextModule } from 'primeng/inputtext';
+import { TagModule } from 'primeng/tag';
+import { ApiService } from '../../core/api.service';
+
+interface MarcaDia {
+  id: number;
+  punchLocal: string;
+  origen: string;
+  motivo: string | null;
+}
+
+/**
+ * Editor de marcas manuales de un dia (docs V1 EDICION_MANUAL_MARCAS).
+ * El biometrico no se toca; se agregan marcas manuales con motivo obligatorio
+ * y el motor las asigna por proximidad, igual que una marca real.
+ */
+@Component({
+  selector: 'app-editar-marcas',
+  imports: [DatePipe, FormsModule, DialogModule, ButtonModule, InputTextModule, TagModule],
+  templateUrl: './editar-marcas.html',
+})
+export class EditarMarcas {
+  private readonly api = inject(ApiService);
+  private readonly toast = inject(MessageService);
+
+  readonly visible = model(false);
+  readonly empleadoId = input<number | null>(null);
+  readonly nombre = input('');
+  readonly fecha = input('');
+  /** horas esperadas del turno, para orientar (ej. "Entrada 08:40") */
+  readonly esperados = input<Array<{ rol: string; esperado: string }>>([]);
+  readonly cambio = output<void>();
+
+  readonly marcas = signal<MarcaDia[]>([]);
+  readonly hora = signal('');
+  readonly motivo = signal('');
+  readonly guardando = signal(false);
+
+  private readonly rolLabel: Record<string, string> = {
+    entrada_jornada: 'Entrada',
+    salida_descanso: 'Salida almuerzo',
+    entrada_descanso: 'Regreso almuerzo',
+    salida_jornada: 'Salida',
+  };
+
+  constructor() {
+    effect(() => {
+      if (this.visible() && this.empleadoId() && this.fecha()) void this.cargar();
+    });
+  }
+
+  labelRol(rol: string): string {
+    return this.rolLabel[rol] ?? rol;
+  }
+
+  private async cargar(): Promise<void> {
+    const id = this.empleadoId();
+    if (!id) return;
+    this.marcas.set(
+      await this.api.get<MarcaDia[]>('/marcaciones/dia', { empleadoId: id, fecha: this.fecha() }),
+    );
+    this.hora.set('');
+    this.motivo.set('');
+  }
+
+  async agregar(): Promise<void> {
+    const id = this.empleadoId();
+    if (!id || !/^([01]\d|2[0-3]):[0-5]\d$/.test(this.hora()) || this.motivo().trim().length < 3) {
+      this.toast.add({ severity: 'warn', summary: 'Completa hora (HH:MM) y motivo' });
+      return;
+    }
+    this.guardando.set(true);
+    try {
+      await this.api.post('/marcaciones/manual', {
+        empleadoId: id,
+        fecha: this.fecha(),
+        hora: this.hora(),
+        motivo: this.motivo().trim(),
+      });
+      this.toast.add({ severity: 'success', summary: 'Marca agregada' });
+      await this.cargar();
+      this.cambio.emit();
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'Error', detail: msg(e) });
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  async borrar(m: MarcaDia): Promise<void> {
+    try {
+      await this.api.del(`/marcaciones/manual/${m.id}`);
+      this.toast.add({ severity: 'success', summary: 'Marca borrada' });
+      await this.cargar();
+      this.cambio.emit();
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'Error', detail: msg(e) });
+    }
+  }
+}
+
+function msg(e: unknown): string {
+  return e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
+    ? e.error.message
+    : 'Algo salio mal';
+}

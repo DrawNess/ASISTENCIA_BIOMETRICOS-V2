@@ -28,6 +28,15 @@
       />
     </label>
     <p-button label="Generar" [loading]="cargando()" (onClick)="generar()" />
+    <p-button
+      label="Excel"
+      icon="pi pi-file-excel"
+      severity="secondary"
+      [outlined]="true"
+      [loading]="descargando()"
+      [disabled]="empleados().length === 0"
+      (onClick)="descargarExcel()"
+    />
   </div>
 </div>
 
@@ -153,6 +162,16 @@
                     } @else if (dia.laborable && dia.nMarcas === 0) {
                       <span class="text-gx-muted text-xs italic">Ausente</span>
                     }
+                    @if (puedeEditar() && dia.laborable) {
+                      <p-button
+                        icon="pi pi-pencil"
+                        size="small"
+                        [text]="true"
+                        [rounded]="true"
+                        styleClass="ml-1"
+                        (onClick)="abrirEditar(emp, dia)"
+                      />
+                    }
                   </td>
                 </tr>
               }
@@ -174,3 +193,12 @@
     </ng-template>
   </p-table>
 </div>
+
+<app-editar-marcas
+  [(visible)]="editarVisible"
+  [empleadoId]="editEmpleadoId()"
+  [nombre]="editNombre()"
+  [fecha]="editFecha()"
+  [esperados]="editEsperados()"
+  (cambio)="generar()"
+/>

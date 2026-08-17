@@ -1,0 +1,58 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseIntPipe,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { z } from 'zod';
+import type { UsuarioSesion } from '@asistencia/shared';
+import { SessionGuard } from '../auth/session.guard';
+import { Roles, RolesGuard } from '../auth/roles.guard';
+import { UsuarioActual } from '../auth/usuario.decorator';
+import { MarcasService } from './marcas.service';
+
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
+
+const manualSchema = z.object({
+  empleadoId: z.number().int().positive(),
+  fecha: z.string().regex(FECHA, 'Fecha invalida'),
+  hora: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora invalida (HH:MM)'),
+  motivo: z.string().trim().min(3, 'El motivo es obligatorio (min. 3 caracteres)'),
+});
+
+@Controller('marcaciones')
+@UseGuards(SessionGuard, RolesGuard)
+@Roles('rrhh', 'admin')
+export class MarcasController {
+  constructor(private readonly marcas: MarcasService) {}
+
+  @Get('dia')
+  delDia(
+    @UsuarioActual() u: UsuarioSesion,
+    @Query('empleadoId', ParseIntPipe) empleadoId: number,
+    @Query('fecha') fecha = '',
+  ) {
+    if (!FECHA.test(fecha)) throw new BadRequestException('Fecha invalida');
+    return this.marcas.delDia(u, empleadoId, fecha);
+  }
+
+  @Post('manual')
+  agregar(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    const r = manualSchema.safeParse(body);
+    if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
+    return this.marcas.agregarManual(u, r.data);
+  }
+
+  @Delete('manual/:id')
+  @HttpCode(200)
+  borrar(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    return this.marcas.borrarManual(u, id);
+  }
+}
