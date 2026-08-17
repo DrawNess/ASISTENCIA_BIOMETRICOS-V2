@@ -5,7 +5,7 @@
  */
 
 /** Version de las reglas. Sube cuando cambia una regla (doc 04 § 8). */
-export const MOTOR_VERSION = 1;
+export const MOTOR_VERSION = 2;
 
 /** 'HH:MM' o 'HH:MM:SS' */
 export type HoraLocal = string;
@@ -79,5 +79,7 @@ export interface DiaCalculado {
   horasFaltantes: number;
   /** horas por encima de lo esperado (laborable) o todo lo trabajado (no laborable) */
   extrasHoras: number;
+  /** multiplicador de pago que aplica a las extras de este dia (feriado = recargo) */
+  recargo: number;
   revisar: boolean;
 }

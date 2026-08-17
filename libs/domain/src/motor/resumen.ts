@@ -16,6 +16,8 @@ export interface ResumenPeriodo {
   horasFaltantes: number;
   extrasLaborables: number;
   extrasFestivos: number;
+  /** extras festivas ya multiplicadas por el recargo del feriado (para nomina) */
+  extrasFestivosPonderados: number;
   diasRevisar: number;
 }
 
@@ -35,6 +37,7 @@ export function resumirPeriodo(dias: Array<DiaCalculado & { permiso?: boolean }>
     horasFaltantes: 0,
     extrasLaborables: 0,
     extrasFestivos: 0,
+    extrasFestivosPonderados: 0,
     diasRevisar: 0,
   };
 
@@ -50,6 +53,7 @@ export function resumirPeriodo(dias: Array<DiaCalculado & { permiso?: boolean }>
       r.extrasLaborables += dia.extrasHoras;
     } else {
       r.extrasFestivos += dia.extrasHoras;
+      r.extrasFestivosPonderados += dia.extrasHoras * dia.recargo;
     }
     r.horasTrabajadas += dia.horasTrabajadas;
     if (dia.retrasoMin > 0) r.retrasoCantidad += 1;
@@ -65,5 +69,6 @@ export function resumirPeriodo(dias: Array<DiaCalculado & { permiso?: boolean }>
   r.horasFaltantes = round2(r.horasFaltantes);
   r.extrasLaborables = round2(r.extrasLaborables);
   r.extrasFestivos = round2(r.extrasFestivos);
+  r.extrasFestivosPonderados = round2(r.extrasFestivosPonderados);
   return r;
 }

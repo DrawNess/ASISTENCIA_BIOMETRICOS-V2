@@ -1,0 +1,100 @@
+<div class="mb-4 flex items-center justify-between">
+  <p class="text-gx-muted text-sm">
+    Un patron es una secuencia de turnos que se repite sin importar el dia de la semana (ej. 6 dias
+    de trabajo y 2 de descanso). Se ancla a una fecha al asignarlo a un empleado.
+  </p>
+  <p-button label="Nuevo patron" icon="pi pi-plus" (onClick)="nuevo()" />
+</div>
+
+<div class="gx-card p-0!">
+  <p-table [value]="patrones()" [loading]="cargando()">
+    <ng-template #header>
+      <tr>
+        <th>Patron</th>
+        <th class="text-right!">Ciclo</th>
+        <th>Secuencia</th>
+        <th></th>
+      </tr>
+    </ng-template>
+    <ng-template #body let-p>
+      <tr>
+        <td class="font-semibold">{{ p.nombre }}</td>
+        <td class="text-right tabular-nums">{{ p.largoDias }} dias</td>
+        <td class="text-gx-muted text-xs">{{ resumen(p) }}</td>
+        <td class="text-right whitespace-nowrap">
+          <p-button label="Editar" size="small" [text]="true" (onClick)="editar(p)" />
+          <p-button
+            icon="pi pi-trash"
+            size="small"
+            severity="danger"
+            [text]="true"
+            (onClick)="borrar(p)"
+          />
+        </td>
+      </tr>
+    </ng-template>
+    <ng-template #emptymessage>
+      <tr>
+        <td colspan="4" class="text-gx-muted py-6 text-center">Sin patrones rotativos</td>
+      </tr>
+    </ng-template>
+  </p-table>
+</div>
+
+<p-dialog
+  [header]="editando() ? 'Editar patron' : 'Nuevo patron'"
+  [visible]="modal()"
+  (visibleChange)="modal.set($event)"
+  [modal]="true"
+  [style]="{ width: '26rem' }"
+  [draggable]="false"
+>
+  <div class="flex flex-col gap-4 pt-1">
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Nombre</span>
+      <input
+        pInputText
+        [value]="nombre()"
+        (input)="nombre.set($any($event.target).value)"
+        placeholder="Ej. 6x2 rotativo"
+      />
+    </label>
+    <div class="flex flex-col gap-2">
+      <span class="text-gx-muted text-xs font-semibold">Secuencia del ciclo</span>
+      @for (d of dias(); track $index) {
+        <div class="flex items-center gap-3">
+          <span class="text-gx-muted w-12 text-xs">Dia {{ $index + 1 }}</span>
+          <p-select
+            class="flex-1"
+            styleClass="w-full"
+            [options]="opcTurnos()"
+            optionLabel="label"
+            optionValue="value"
+            [ngModel]="d"
+            (ngModelChange)="setDia($index, $event)"
+          />
+          @if (dias().length > 1) {
+            <p-button
+              icon="pi pi-times"
+              size="small"
+              severity="danger"
+              [text]="true"
+              (onClick)="quitarDia($index)"
+            />
+          }
+        </div>
+      }
+      <button
+        type="button"
+        class="text-gx-primary self-start text-sm font-semibold"
+        (click)="agregarDia()"
+      >
+        + Agregar dia al ciclo
+      </button>
+    </div>
+  </div>
+  <ng-template #footer>
+    <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="modal.set(false)" />
+    <p-button label="Guardar" (onClick)="guardar()" />
+  </ng-template>
+</p-dialog>

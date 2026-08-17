@@ -12,9 +12,17 @@ import {
 import type { HorarioSemanal, HorarioSemanalDia, Turno, TurnoBloque } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 
+type TurnoConBloques = Turno & { bloques: TurnoBloque[] };
 type HorarioCompleto = HorarioSemanal & {
-  dias: Array<HorarioSemanalDia & { turno: (Turno & { bloques: TurnoBloque[] }) | null }>;
+  dias: Array<HorarioSemanalDia & { turno: TurnoConBloques | null }>;
 };
+
+/** Marca mutable con flag de consumida (asignacion por ventana de jornada). */
+interface MarcaMut {
+  punchLocal: Date;
+  status: number | null;
+  consumida: boolean;
+}
 
 export interface DiaReporte {
   fecha: string;
@@ -72,88 +80,119 @@ export class ReportesService {
   ): Promise<EmpleadoReporte[]> {
     const db = this.prisma.client;
 
-    const [empleados, horarios, defaultHorario, reglas, feriados, permisos] = await Promise.all([
-      db.empleado.findMany({
-        where: {
-          empresaId,
-          activo: true,
-          ...(filtros.sucursalId ? { sucursalId: filtros.sucursalId } : {}),
-          ...(filtros.areaId ? { areaId: filtros.areaId } : {}),
-          ...(filtros.empleadoId ? { id: filtros.empleadoId } : {}),
-        },
-        include: {
-          sucursal: true,
-          area: true,
-          dispositivoHabitual: { select: { horarioSemanalId: true } },
-          horarios: { where: { desde: { lte: new Date(`${hasta}T00:00:00Z`) } } },
-        },
-        orderBy: [{ sucursalId: 'asc' }, { nombre: 'asc' }],
-      }),
-      db.horarioSemanal.findMany({
-        where: { empresaId },
-        include: {
-          dias: { include: { turno: { include: { bloques: { orderBy: { orden: 'asc' } } } } } },
-        },
-      }),
-      db.horarioSemanal.findFirst({ where: { empresaId, esDefault: true } }),
-      db.reglaTolerancia.findMany({ where: { empresaId } }),
-      db.feriado.findMany({
-        where: {
-          empresaId,
-          fecha: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${hasta}T00:00:00Z`) },
-        },
-      }),
-      db.permiso.findMany({
-        where: {
-          empresaId,
-          estado: 'aprobado',
-          fechaDesde: { lte: new Date(`${hasta}T00:00:00Z`) },
-          fechaHasta: { gte: new Date(`${desde}T00:00:00Z`) },
-        },
-      }),
-    ]);
+    const [empleados, horarios, patrones, defaultHorario, reglas, feriados, permisos] =
+      await Promise.all([
+        db.empleado.findMany({
+          where: {
+            empresaId,
+            activo: true,
+            ...(filtros.sucursalId ? { sucursalId: filtros.sucursalId } : {}),
+            ...(filtros.areaId ? { areaId: filtros.areaId } : {}),
+            ...(filtros.empleadoId ? { id: filtros.empleadoId } : {}),
+          },
+          include: {
+            sucursal: true,
+            area: true,
+            dispositivoHabitual: { select: { horarioSemanalId: true } },
+            horarios: { where: { desde: { lte: new Date(`${hasta}T00:00:00Z`) } } },
+          },
+          orderBy: [{ sucursalId: 'asc' }, { nombre: 'asc' }],
+        }),
+        db.horarioSemanal.findMany({
+          where: { empresaId },
+          include: {
+            dias: { include: { turno: { include: { bloques: { orderBy: { orden: 'asc' } } } } } },
+          },
+        }),
+        db.patronRotativo.findMany({
+          where: { empresaId },
+          include: {
+            dias: { include: { turno: { include: { bloques: { orderBy: { orden: 'asc' } } } } } },
+          },
+        }),
+        db.horarioSemanal.findFirst({ where: { empresaId, esDefault: true } }),
+        db.reglaTolerancia.findMany({ where: { empresaId } }),
+        db.feriado.findMany({
+          where: {
+            empresaId,
+            fecha: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${hasta}T00:00:00Z`) },
+          },
+        }),
+        db.permiso.findMany({
+          where: {
+            empresaId,
+            estado: 'aprobado',
+            fechaDesde: { lte: new Date(`${hasta}T00:00:00Z`) },
+            fechaHasta: { gte: new Date(`${desde}T00:00:00Z`) },
+          },
+        }),
+      ]);
 
     const horarioPorId = new Map<number, HorarioCompleto>(horarios.map((h) => [h.id, h]));
-    const feriadoPorFecha = new Map(feriados.map((f) => [isoFecha(f.fecha), f.nombre]));
+    const patronPorId = new Map(patrones.map((p) => [p.id, p]));
+    const feriadoPorFecha = new Map(
+      feriados.map((f) => [isoFecha(f.fecha), { nombre: f.nombre, recargo: Number(f.recargo) }]),
+    );
     const fechas = rangoFechas(desde, hasta);
 
-    // marcas del rango, agrupadas por empleado y fecha local
-    const marcas = await db.marcacion.findMany({
+    // Marcas por empleado, ordenadas. Se asignan por VENTANA de jornada (no por
+    // fecha de calendario) para que un turno nocturno agarre la salida de la
+    // madrugada siguiente (doc 04 § 2). Se extiende +1 dia para capturar la cola
+    // del nocturno del ultimo dia del rango.
+    const hastaMas1 = sumarDiasIso(hasta, 2);
+    const marcasRaw = await db.marcacion.findMany({
       where: {
         empresaId,
         empleadoId: { in: empleados.map((e) => e.id) },
-        punchLocal: { gte: new Date(`${desde}T00:00:00Z`), lt: new Date(`${hasta}T23:59:59Z`) },
+        punchLocal: { gte: new Date(`${desde}T00:00:00Z`), lt: new Date(`${hastaMas1}T00:00:00Z`) },
       },
       select: { empleadoId: true, punchLocal: true, status: true },
       orderBy: { punchLocal: 'asc' },
     });
-    const marcasPor = new Map<string, MarcaDia[]>();
-    for (const m of marcas) {
-      const clave = `${m.empleadoId}|${isoFecha(m.punchLocal)}`;
-      const lista = marcasPor.get(clave) ?? [];
-      lista.push({ hora: m.punchLocal.toISOString().slice(11, 19), status: m.status });
-      marcasPor.set(clave, lista);
+    const marcasEmp = new Map<number, MarcaMut[]>();
+    for (const m of marcasRaw) {
+      if (m.empleadoId === null) continue;
+      const lista = marcasEmp.get(m.empleadoId) ?? [];
+      lista.push({ punchLocal: m.punchLocal, status: m.status, consumida: false });
+      marcasEmp.set(m.empleadoId, lista);
     }
 
     return empleados.map((emp) => {
       const dias: DiaReporte[] = [];
       const diasCalc: Array<DiaCalculado & { permiso?: boolean }> = [];
 
+      const marcasDelEmp = marcasEmp.get(emp.id) ?? [];
+
       for (const fecha of fechas) {
-        // Cadena ADR-013: asignacion personal > equipo habitual > sucursal > empresa
+        // Cadena ADR-013: asignacion personal (semanal o patron rotativo) >
+        // equipo habitual > sucursal > empresa
         const vigente = emp.horarios
           .filter((h) => isoFecha(h.desde) <= fecha && (!h.hasta || isoFecha(h.hasta) >= fecha))
           .sort((a, b) => isoFecha(b.desde).localeCompare(isoFecha(a.desde)))[0];
-        const horarioId =
-          vigente?.horarioId ??
-          emp.dispositivoHabitual?.horarioSemanalId ??
-          emp.sucursal.horarioSemanalId ??
-          defaultHorario?.id ??
-          null;
-        const horario = horarioId ? horarioPorId.get(horarioId) : undefined;
-        const diaSemana = diaSemanaLunes0(fecha);
-        const diaDef = horario?.dias.find((d) => d.diaSemana === diaSemana);
-        const turno = diaDef?.turno ?? null;
+
+        let turno: TurnoConBloques | null = null;
+        const patronId = vigente?.patronId ?? null;
+        const patronAncla = vigente?.patronAncla ?? null;
+        if (patronId !== null && patronAncla !== null) {
+          const patron = patronPorId.get(patronId);
+          if (patron && patron.largoDias > 0) {
+            const diff = Math.floor(
+              (Date.parse(`${fecha}T00:00:00Z`) - patronAncla.getTime()) / 86_400_000,
+            );
+            const idx = ((diff % patron.largoDias) + patron.largoDias) % patron.largoDias;
+            turno = patron.dias.find((d) => d.indice === idx)?.turno ?? null;
+          }
+        } else {
+          const horarioId =
+            vigente?.horarioId ??
+            emp.dispositivoHabitual?.horarioSemanalId ??
+            emp.sucursal.horarioSemanalId ??
+            defaultHorario?.id ??
+            null;
+          const horario = horarioId ? horarioPorId.get(horarioId) : undefined;
+          const diaSemana = diaSemanaLunes0(fecha);
+          turno = horario?.dias.find((d) => d.diaSemana === diaSemana)?.turno ?? null;
+        }
 
         const reglasDia = this.reglasDelDia(reglas, fecha, emp.id, emp.sucursalId);
         const eventos = turno
@@ -162,20 +201,52 @@ export class ReportesService {
               reglasDia,
             )
           : [];
-        const feriadoNombre = feriadoPorFecha.get(fecha) ?? null;
+        const feriadoInfo = feriadoPorFecha.get(fecha) ?? null;
+        const feriadoNombre = feriadoInfo?.nombre ?? null;
         const conPermiso = permisos.some(
           (p) =>
             p.empleadoId === emp.id &&
             isoFecha(p.fechaDesde) <= fecha &&
             isoFecha(p.fechaHasta) >= fecha,
         );
-        const marcasDia = marcasPor.get(`${emp.id}|${fecha}`) ?? [];
+        // Asignar marcas a esta jornada por su ventana (soporta cruce de medianoche)
+        const base = Date.parse(`${fecha}T00:00:00Z`);
+        const marcasDia: MarcaDia[] = [];
+        if (turno && eventos.length > 0) {
+          const ventanaMax = Math.max(...eventos.map((e) => e.ventanaMin));
+          const inicio =
+            base + (Math.min(...eventos.map((e) => e.esperadoMin)) - ventanaMax) * 60_000;
+          const finV =
+            base + (Math.max(...eventos.map((e) => e.esperadoMin)) + ventanaMax) * 60_000;
+          for (const m of marcasDelEmp) {
+            if (m.consumida) continue;
+            const t = m.punchLocal.getTime();
+            if (t < inicio || t > finV) continue;
+            m.consumida = true;
+            const offset = Math.round(
+              (Date.parse(`${isoFecha(m.punchLocal)}T00:00:00Z`) - base) / 86_400_000,
+            );
+            marcasDia.push({
+              hora: m.punchLocal.toISOString().slice(11, 19),
+              diaOffset: offset,
+              status: m.status,
+            });
+          }
+        } else {
+          // dia de descanso: marcas de esa misma fecha (trabajo en dia libre)
+          for (const m of marcasDelEmp) {
+            if (m.consumida || isoFecha(m.punchLocal) !== fecha) continue;
+            m.consumida = true;
+            marcasDia.push({ hora: m.punchLocal.toISOString().slice(11, 19), status: m.status });
+          }
+        }
 
         const calc = calcularDia({
           eventos,
           laborable: turno !== null,
           feriado: feriadoNombre !== null,
           permiso: conPermiso,
+          recargo: feriadoInfo?.recargo ?? 1,
           marcas: marcasDia,
           reglas: reglasDia,
         });
@@ -260,6 +331,12 @@ export class ReportesService {
 
 function isoFecha(d: Date): string {
   return d.toISOString().slice(0, 10);
+}
+
+function sumarDiasIso(iso: string, dias: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return isoFecha(d);
 }
 
 function rangoFechas(desde: string, hasta: string): string[] {

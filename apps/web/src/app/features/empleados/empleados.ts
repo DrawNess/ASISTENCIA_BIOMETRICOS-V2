@@ -9,6 +9,7 @@ import { SelectModule } from 'primeng/select';
 import { CheckboxModule } from 'primeng/checkbox';
 import { TagModule } from 'primeng/tag';
 import { ApiService, type AreaDto, type EmpleadoDto } from '../../core/api.service';
+import { AsignarHorario } from './asignar-horario';
 
 @Component({
   selector: 'app-empleados',
@@ -21,6 +22,7 @@ import { ApiService, type AreaDto, type EmpleadoDto } from '../../core/api.servi
     SelectModule,
     CheckboxModule,
     TagModule,
+    AsignarHorario,
   ],
   templateUrl: './empleados.html',
 })
@@ -34,6 +36,17 @@ export class Empleados implements OnInit {
   readonly cargando = signal(true);
   readonly modalAbierto = signal(false);
   readonly editando = signal<EmpleadoDto | null>(null);
+
+  // Asignacion de horario (F3)
+  readonly horarioVisible = signal(false);
+  readonly horarioEmpId = signal<number | null>(null);
+  readonly horarioEmpNombre = signal('');
+
+  abrirHorario(emp: EmpleadoDto): void {
+    this.horarioEmpId.set(emp.id);
+    this.horarioEmpNombre.set(emp.nombre);
+    this.horarioVisible.set(true);
+  }
 
   readonly form = this.fb.nonNullable.group({
     nombre: '',

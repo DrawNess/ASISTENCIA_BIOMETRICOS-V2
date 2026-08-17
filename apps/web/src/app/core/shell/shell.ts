@@ -4,6 +4,7 @@ import {
   BellIcon,
   CalendarIcon,
   ClockIcon,
+  CalendarDaysIcon,
   FileTextIcon,
   HouseIcon,
   KeyIcon,
@@ -38,6 +39,12 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Permisos', ruta: '/permisos', icon: CalendarIcon, roles: TODOS },
   { label: 'Empleados', ruta: '/empleados', icon: UsersIcon, roles: GESTION },
   { label: 'Reportes', ruta: '/reportes', icon: FileTextIcon, roles: ['jefe_area', ...GESTION] },
+  {
+    label: 'Timesheet',
+    ruta: '/timesheet',
+    icon: CalendarDaysIcon,
+    roles: ['jefe_area', ...GESTION],
+  },
   { label: 'Equipos', ruta: '/equipos', icon: MonitorIcon, roles: ['admin'] },
   { label: 'Configuracion', ruta: '/configuracion', icon: SettingsIcon, roles: ['admin'] },
 ];

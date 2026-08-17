@@ -65,7 +65,8 @@
             [value]="emp.activo ? 'Activo' : 'Inactivo'"
           />
         </td>
-        <td class="text-right">
+        <td class="text-right whitespace-nowrap">
+          <p-button label="Horario" size="small" [text]="true" (onClick)="abrirHorario(emp)" />
           <p-button label="Editar" size="small" [text]="true" (onClick)="abrirModal(emp)" />
         </td>
       </tr>
@@ -117,3 +118,9 @@
     <p-button label="Guardar" (onClick)="guardar()" />
   </ng-template>
 </p-dialog>
+
+<app-asignar-horario
+  [(visible)]="horarioVisible"
+  [empleadoId]="horarioEmpId()"
+  [nombre]="horarioEmpNombre()"
+/>

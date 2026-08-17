@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calcularDia, eventosDeBloques, eventosDeSlots } from './index';
+import { calcularDia, eventosDeBloques, eventosDeSlots, resumirPeriodo } from './index';
 import type { ReglasDia } from './tipos';
 
 const REGLAS: ReglasDia = {
@@ -130,6 +130,29 @@ describe('permiso aprobado (V2)', () => {
     });
     expect(dia.laborable).toBe(false);
     expect(dia.retrasoMin).toBe(0);
+  });
+});
+
+describe('feriado trabajado con recargo (doc 04 § 9)', () => {
+  it('feriado worked 4h con recargo 2: extras festivos 4h, ponderadas 8h', () => {
+    const dia = calcularDia({
+      // turno corrido de un bloque 08:00-12:00
+      eventos: eventosDeBloques([{ inicio: '08:00', fin: '12:00' }], REGLAS),
+      laborable: true, // el horario del dia es laborable, pero...
+      feriado: true, // ...el feriado lo vuelve no laborable
+      recargo: 2,
+      marcas: [{ hora: '08:00:00' }, { hora: '12:00:00' }],
+      reglas: REGLAS,
+    });
+    expect(dia.laborable).toBe(false);
+    expect(dia.horasTrabajadas).toBeCloseTo(4, 2);
+    expect(dia.extrasHoras).toBeCloseTo(4, 2);
+    expect(dia.recargo).toBe(2);
+
+    const resumen = resumirPeriodo([dia]);
+    expect(resumen.extrasFestivos).toBeCloseTo(4, 2);
+    expect(resumen.extrasFestivosPonderados).toBeCloseTo(8, 2);
+    expect(resumen.faltas).toBe(0);
   });
 });
 

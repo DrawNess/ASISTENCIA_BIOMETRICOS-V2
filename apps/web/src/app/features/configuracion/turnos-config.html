@@ -1,0 +1,124 @@
+<div class="mb-4 flex items-center justify-between">
+  <p class="text-gx-muted text-sm">
+    Un turno es una lista de bloques de presencia. El hueco entre bloques es el almuerzo. Si un
+    bloque termina antes de empezar (ej. 22:00 a 06:00), cruza medianoche (nocturno).
+  </p>
+  <p-button label="Nuevo turno" icon="pi pi-plus" (onClick)="nuevo()" />
+</div>
+
+<div class="gx-card p-0!">
+  <p-table [value]="turnos()" [loading]="cargando()">
+    <ng-template #header>
+      <tr>
+        <th>Turno</th>
+        <th>Bloques</th>
+        <th class="text-right!">Horas</th>
+        <th></th>
+      </tr>
+    </ng-template>
+    <ng-template #body let-t>
+      <tr>
+        <td class="font-semibold">
+          {{ t.nombre }}
+          @if (nocturno(t)) {
+            <p-tag severity="info" value="nocturno" styleClass="ml-1" />
+          }
+        </td>
+        <td>
+          @for (b of t.bloques; track $index) {
+            <span class="bg-gx-active text-gx-primary mr-1 rounded px-2 py-0.5 font-mono text-xs">
+              {{ b.horaInicio }}–{{ b.horaFin }}
+            </span>
+          }
+        </td>
+        <td class="text-right tabular-nums">{{ horasTurno(t.bloques) }} h</td>
+        <td class="text-right whitespace-nowrap">
+          <p-button label="Editar" size="small" [text]="true" (onClick)="editar(t)" />
+          <p-button
+            icon="pi pi-trash"
+            size="small"
+            severity="danger"
+            [text]="true"
+            (onClick)="borrar(t)"
+          />
+        </td>
+      </tr>
+    </ng-template>
+    <ng-template #emptymessage>
+      <tr>
+        <td colspan="4" class="text-gx-muted py-6 text-center">Sin turnos. Crea el primero.</td>
+      </tr>
+    </ng-template>
+  </p-table>
+</div>
+
+<p-dialog
+  [header]="editando() ? 'Editar turno' : 'Nuevo turno'"
+  [visible]="modal()"
+  (visibleChange)="modal.set($event)"
+  [modal]="true"
+  [style]="{ width: '30rem' }"
+  [draggable]="false"
+>
+  <div class="flex flex-col gap-4 pt-1">
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Nombre</span>
+      <input
+        pInputText
+        [value]="nombre()"
+        (input)="nombre.set($any($event.target).value)"
+        placeholder="Ej. Oficina, Nocturno"
+      />
+    </label>
+
+    <div class="flex flex-col gap-2">
+      <span class="text-gx-muted text-xs font-semibold">Bloques de presencia</span>
+      @for (b of bloques(); track $index) {
+        <div class="flex items-center gap-2">
+          <input
+            pInputText
+            class="w-24"
+            [value]="b.horaInicio"
+            (input)="setBloque($index, 'horaInicio', $any($event.target).value)"
+            placeholder="HH:MM"
+          />
+          <span class="text-gx-muted">a</span>
+          <input
+            pInputText
+            class="w-24"
+            [value]="b.horaFin"
+            (input)="setBloque($index, 'horaFin', $any($event.target).value)"
+            placeholder="HH:MM"
+          />
+          @if (b.horaFin <= b.horaInicio) {
+            <span class="text-gx-primary text-xs">+1 dia</span>
+          }
+          @if (bloques().length > 1) {
+            <p-button
+              icon="pi pi-times"
+              size="small"
+              severity="danger"
+              [text]="true"
+              (onClick)="quitarBloque($index)"
+            />
+          }
+        </div>
+      }
+      <button
+        type="button"
+        class="text-gx-primary self-start text-sm font-semibold"
+        (click)="agregarBloque()"
+      >
+        + Agregar bloque
+      </button>
+    </div>
+
+    <div class="text-gx-muted text-sm">
+      Total: <b class="text-gx-navy">{{ horasTurno(bloques()) }} h</b> de jornada esperada
+    </div>
+  </div>
+  <ng-template #footer>
+    <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="modal.set(false)" />
+    <p-button label="Guardar" (onClick)="guardar()" />
+  </ng-template>
+</p-dialog>

@@ -1,0 +1,97 @@
+<div class="mb-4 flex items-center justify-between">
+  <p class="text-gx-muted text-sm">
+    Un horario semanal asigna un turno a cada dia. El marcado por defecto se usa para empleados sin
+    horario propio (y de fallback general).
+  </p>
+  <p-button label="Nuevo horario" icon="pi pi-plus" (onClick)="nuevo()" />
+</div>
+
+<div class="gx-card p-0! overflow-x-auto">
+  <p-table [value]="horarios()" [loading]="cargando()">
+    <ng-template #header>
+      <tr>
+        <th>Horario</th>
+        @for (d of dias; track d) {
+          <th class="text-center! text-xs">{{ d }}</th>
+        }
+        <th></th>
+      </tr>
+    </ng-template>
+    <ng-template #body let-h>
+      <tr>
+        <td class="font-semibold whitespace-nowrap">
+          {{ h.nombre }}
+          @if (h.esDefault) {
+            <p-tag severity="success" value="default" styleClass="ml-1" />
+          }
+        </td>
+        @for (d of [0, 1, 2, 3, 4, 5, 6]; track d) {
+          <td class="text-center text-xs" [class.text-gx-muted]="turnoNombre(h, d) === '—'">
+            {{ turnoNombre(h, d) }}
+          </td>
+        }
+        <td class="text-right whitespace-nowrap">
+          @if (!h.esDefault) {
+            <p-button label="Default" size="small" [text]="true" (onClick)="marcarDefault(h)" />
+          }
+          <p-button label="Editar" size="small" [text]="true" (onClick)="editar(h)" />
+          @if (!h.esDefault) {
+            <p-button
+              icon="pi pi-trash"
+              size="small"
+              severity="danger"
+              [text]="true"
+              (onClick)="borrar(h)"
+            />
+          }
+        </td>
+      </tr>
+    </ng-template>
+    <ng-template #emptymessage>
+      <tr>
+        <td colspan="9" class="text-gx-muted py-6 text-center">Sin horarios semanales</td>
+      </tr>
+    </ng-template>
+  </p-table>
+</div>
+
+<p-dialog
+  [header]="editando() ? 'Editar horario semanal' : 'Nuevo horario semanal'"
+  [visible]="modal()"
+  (visibleChange)="modal.set($event)"
+  [modal]="true"
+  [style]="{ width: '26rem' }"
+  [draggable]="false"
+>
+  <div class="flex flex-col gap-4 pt-1">
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Nombre</span>
+      <input
+        pInputText
+        [value]="nombre()"
+        (input)="nombre.set($any($event.target).value)"
+        placeholder="Ej. Horario oficina L-V"
+      />
+    </label>
+    <div class="flex flex-col gap-2">
+      @for (d of [0, 1, 2, 3, 4, 5, 6]; track d) {
+        <div class="flex items-center gap-3">
+          <span class="w-10 text-sm font-semibold">{{ dias[d] }}</span>
+          <p-select
+            class="flex-1"
+            styleClass="w-full"
+            [options]="opcTurnos()"
+            optionLabel="label"
+            optionValue="value"
+            [ngModel]="diasTurno()[d]"
+            (ngModelChange)="setDia(d, $event)"
+          />
+        </div>
+      }
+    </div>
+  </div>
+  <ng-template #footer>
+    <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="modal.set(false)" />
+    <p-button label="Guardar" (onClick)="guardar()" />
+  </ng-template>
+</p-dialog>

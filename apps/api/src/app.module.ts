@@ -10,6 +10,7 @@ import { UsuariosModule } from './usuarios/usuarios.module';
 import { ConfigModule } from './config/config.module';
 import { MarcasModule } from './marcas/marcas.module';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { HorariosModule } from './horarios/horarios.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
@@ -33,6 +34,7 @@ import { PrismaModule } from './prisma/prisma.module';
     ConfigModule,
     MarcasModule,
     DashboardModule,
+    HorariosModule,
   ],
   controllers: [HealthController],
 })

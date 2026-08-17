@@ -1,0 +1,73 @@
+<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1>Timesheet mensual</h1>
+    <p class="text-gx-muted text-sm">Vista de calendario del mes por empleado.</p>
+  </div>
+  <div class="flex items-end gap-3">
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Sucursal</span>
+      <p-select
+        [(ngModel)]="sucursalId"
+        [options]="sucursales()"
+        optionLabel="nombre"
+        optionValue="id"
+        [showClear]="true"
+        placeholder="Todas"
+        (onChange)="cargar()"
+      />
+    </label>
+    <div class="flex items-center gap-2">
+      <p-button icon="pi pi-chevron-left" [text]="true" (onClick)="cambiarMes(-1)" />
+      <span class="min-w-24 text-center font-semibold tabular-nums">{{
+        primerDia() | date: 'MMM yyyy' : 'UTC'
+      }}</span>
+      <p-button icon="pi pi-chevron-right" [text]="true" (onClick)="cambiarMes(1)" />
+    </div>
+  </div>
+</div>
+
+<!-- Leyenda -->
+<div class="text-gx-muted mb-3 flex flex-wrap gap-3 text-xs">
+  <span><b class="text-chart-3">✓</b> puntual</span>
+  <span><b class="text-chart-5">15</b> min. de retraso</span>
+  <span><b class="text-chart-8">A</b> ausente</span>
+  <span><b class="text-gx-warn">!</b> revisar</span>
+  <span><b class="text-chart-2">P</b> permiso · <b class="text-chart-2">F</b> feriado</span>
+  <span><b class="text-gx-muted">·</b> descanso</span>
+</div>
+
+<div class="gx-card overflow-x-auto p-2!">
+  @if (empleados().length === 0) {
+    <p class="text-gx-muted py-8 text-center">{{ cargando() ? 'Cargando...' : 'Sin empleados' }}</p>
+  } @else {
+    <table class="border-separate border-spacing-0.5 text-xs">
+      <thead>
+        <tr>
+          <th class="bg-gx-surface sticky left-0 z-10 px-2 py-1 text-left">Empleado</th>
+          @for (dia of diasDelMes(); track dia) {
+            <th class="text-gx-muted w-7 text-center font-semibold">{{ dia }}</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (emp of empleados(); track emp.empleadoId) {
+          <tr>
+            <td
+              class="bg-gx-surface sticky left-0 z-10 max-w-40 truncate px-2 py-1 font-semibold whitespace-nowrap"
+            >
+              {{ emp.nombre }}
+            </td>
+            @for (dia of diasDelMes(); track dia) {
+              <td
+                class="size-7 rounded text-center align-middle {{ celda(emp, dia).clase }}"
+                [title]="celda(emp, dia).titulo"
+              >
+                {{ celda(emp, dia).label }}
+              </td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+</div>

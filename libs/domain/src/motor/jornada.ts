@@ -81,6 +81,8 @@ export interface CalcularDiaInput {
   feriado: boolean;
   /** dia cubierto por permiso aprobado (V2): no laborable, no falta */
   permiso?: boolean;
+  /** multiplicador de pago para las extras del dia (feriado trabajado). Default 1 */
+  recargo?: number;
   marcas: MarcaDia[];
   reglas: ReglasDia;
 }
@@ -197,6 +199,9 @@ export function calcularDia(input: CalcularDiaInput): DiaCalculado {
   const revisar =
     laborable && !feriado && marcas.length >= 1 && (entrada === null || entrada.marcaMin === null);
 
+  // El recargo solo tiene sentido en dias no laborables trabajados (feriado)
+  const recargo = !laborable && feriado ? (input.recargo ?? 1) : 1;
+
   return {
     laborable,
     feriado,
@@ -211,6 +216,7 @@ export function calcularDia(input: CalcularDiaInput): DiaCalculado {
     horasEsperadas: round2(horasEsperadas),
     horasFaltantes,
     extrasHoras,
+    recargo,
     revisar,
   };
 }
