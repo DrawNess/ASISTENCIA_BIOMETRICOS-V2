@@ -1,0 +1,18 @@
+# Un solo origen: estaticos Angular + proxy a api y receptor.
+# La cookie de sesion viaja same-origin, sin CORS.
+:80 {
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+	handle /healthz {
+		reverse_proxy api:8080
+	}
+	handle /iclock/* {
+		reverse_proxy receptor:8000
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

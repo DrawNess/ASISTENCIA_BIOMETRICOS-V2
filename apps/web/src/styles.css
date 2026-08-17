@@ -1,0 +1,105 @@
+@import 'tailwindcss';
+@plugin 'tailwindcss-primeui';
+
+/*
+ * Tokens Gemmatex (docs/05_DESIGN_SYSTEM.md).
+ * Paleta V1 trasladada literal + paleta de acentos para graficas/KPIs.
+ * White-label (fase comercial) = redefinir esta capa por empresa.
+ */
+@theme {
+  /* Identidad */
+  --color-gx-primary: #004ab1;
+  --color-gx-primary-dark: #003a8a;
+  --color-gx-navy: #00123c;
+  --color-gx-ink: #233451;
+  --color-gx-muted: #57606a;
+  --color-gx-heading: #24292f;
+  --color-gx-bg: #f6f8fa;
+  --color-gx-surface: #ffffff;
+  --color-gx-border: #d8dee4;
+  --color-gx-border-soft: #e1e7f0;
+  --color-gx-hover: #f6f9fd;
+  --color-gx-active: #eef6ff;
+
+  /* Estados (semanticos, como V1) */
+  --color-gx-danger: #d10000;
+  --color-gx-danger-bg: #fff1f1;
+  --color-gx-warn: #8a5a00;
+  --color-gx-warn-bg: #fff7e0;
+  --color-gx-success: #1a7f37;
+  --color-gx-success-bg: #ddf4e4;
+
+  /* Filas especiales de reportes (V1) */
+  --color-gx-row-sabado: #fff7e0;
+  --color-gx-row-domingo: #f1efff;
+  --color-gx-row-feriado: #e0f2fe;
+  --color-gx-report-border: #b6c4d6;
+
+  /* Paleta de acentos para graficas y KPIs (clara y amigable) */
+  --color-chart-1: #004ab1;
+  --color-chart-2: #29a8e0;
+  --color-chart-3: #21b0a0;
+  --color-chart-4: #f5c33b;
+  --color-chart-5: #f28c38;
+  --color-chart-6: #6abf69;
+  --color-chart-7: #8b7fd4;
+  --color-chart-8: #e05d5d;
+
+  /* Fondos suaves de los acentos (tiles KPI) */
+  --color-chart-2-soft: #e8f6fd;
+  --color-chart-3-soft: #e4f7f4;
+  --color-chart-4-soft: #fdf6e0;
+  --color-chart-5-soft: #fdeee0;
+  --color-chart-8-soft: #fdeaea;
+
+  --radius-card: 12px;
+  --radius-control: 8px;
+
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+@layer base {
+  html,
+  body {
+    @apply bg-gx-bg text-gx-ink font-sans;
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1 {
+    @apply text-gx-navy text-2xl font-bold tracking-tight;
+  }
+  h2 {
+    @apply text-gx-navy text-lg font-semibold;
+  }
+}
+
+@layer components {
+  /* Tarjeta estandar Gemmatex (V1 .card/.panel) */
+  .gx-card {
+    @apply bg-gx-surface border-gx-border-soft rounded-card border p-5 shadow-sm;
+  }
+
+  /* Pill de rol (V1 .role-tag) */
+  .gx-role-pill {
+    @apply inline-block rounded-full px-2 py-px text-[0.62rem] font-bold tracking-wider uppercase;
+  }
+  .gx-role-admin {
+    background: #ffe4e4;
+    color: #b00000;
+  }
+  .gx-role-rrhh {
+    background: #fff0d6;
+    color: #8a5a00;
+  }
+  .gx-role-jefe_area {
+    background: #e4f7f4;
+    color: #0f6e63;
+  }
+  .gx-role-trabajador {
+    background: #e1e7f0;
+    color: #57606a;
+  }
+}

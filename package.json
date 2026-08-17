@@ -1,0 +1,33 @@
+{
+  "name": "asistencia-v2",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Sistema de asistencia biometrica V2 - Gemmatex",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @asistencia/api --filter @asistencia/receptor --filter @asistencia/web dev",
+    "build": "pnpm -r build",
+    "lint": "eslint .",
+    "format": "prettier --check .",
+    "format:fix": "prettier --write .",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "check": "pnpm lint && pnpm format && pnpm typecheck && pnpm test",
+    "db:migrate": "pnpm --filter @asistencia/db migrate:dev",
+    "db:deploy": "pnpm --filter @asistencia/db migrate:deploy",
+    "db:seed": "pnpm --filter @asistencia/db seed",
+    "db:generate": "pnpm --filter @asistencia/db generate",
+    "fake-device": "pnpm --filter @asistencia/fake-device start"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.21.0",
+    "eslint": "^9.21.0",
+    "eslint-config-prettier": "^10.0.0",
+    "prettier": "^3.5.0",
+    "typescript": "~5.8.2",
+    "typescript-eslint": "^8.26.0"
+  },
+  "packageManager": "pnpm@11.21.0"
+}

@@ -1,0 +1,196 @@
+# Visión y decisiones de stack (ADRs)
+
+> Qué queremos lograr con V2 y qué tecnología se eligió para cada capa,
+> con la justificación registrada para no re-discutirla en 6 meses.
+
+---
+
+## 1. Objetivos de V2
+
+1. **Paridad con V1** — todo lo que hoy funciona (receptor ADMS, reportes,
+   Excel, marcas manuales, multi-sucursal) debe funcionar igual o mejor.
+2. **Roles reales** — `trabajador`, `jefe_area`, `rrhh`, `admin`, con login
+   por **email corporativo** y visibilidad de retrasos según el rol.
+3. **Sistema de permisos con flujo** — el trabajador solicita, el jefe de
+   área aprueba, RRHH da el visto final. Todo auditado y descontando faltas.
+4. **Motor de asistencia completo** — turnos nocturnos, dobles turnos,
+   rotativos, feriado trabajado, horas extra (casos borde de
+   `MOTOR_CALCULO_ASISTENCIA.md § 9`).
+5. **Producto vendible** — multi-tenant en el schema desde el día 1,
+   white-label preparado, Docker de instalación trivial. La escalabilidad la
+   da la arquitectura (Postgres + servicios stateless), no el lenguaje.
+6. **Diseño evolucionado** — identidad Gemmatex reconocible, pero layout
+   renovado, configuración en modales y dashboard por rol.
+7. **Operable** — logs estructurados, monitoreo de equipos offline,
+   notificaciones, backups, tests que permitan tocar el receptor sin miedo.
+
+## 2. No-objetivos (por ahora)
+
+- App móvil (fase comercial; la API REST queda lista para cuando toque).
+- Almacenar templates biométricos (huellas/caras) — viven en el equipo.
+- Cambiar de protocolo: ADMS push se queda (`MEJORAS_Y_ROADMAP.md § 2`).
+- SSO (Google/Microsoft) — el login es email + contraseña; SSO podrá
+  agregarse por empresa en la fase comercial si un cliente lo exige.
+
+---
+
+## 3. Stack elegido
+
+**TypeScript de punta a punta.** Decidido junto al usuario (2026-08-16):
+alinea con el ecosistema existente (VPS con apps Node, frontend Angular en
+`Single_Sign_On-FRONTEND`) y NestJS comparte arquitectura mental con Angular
+(módulos, DI, decoradores): un solo patrón en todo el sistema.
+
+| Capa           | Tecnología                                                                                            | Notas                                                                                                                                                                |
+| -------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frontend       | **Angular 20**                                                                                        | Standalone components + signals, rutas lazy por feature, guards por rol                                                                                              |
+| Estilos        | **Tailwind 4** + tokens Gemmatex (`@theme`)                                                           | Los tokens pintan tanto los componentes de librería como los propios                                                                                                 |
+| Componentes UI | **PrimeNG en modo Tailwind** (plugin oficial `tailwindcss-primeui`)                                   | Tabla avanzada, DatePicker, Dialog/Modal, Toast, Stepper, Tabs — ya hechos y tematizados con los tokens Gemmatex. Propios solo los de marca (shell, login, planilla) |
+| Gráficos       | **Chart.js** (componente Chart de PrimeNG)                                                            | Tendencias de retrasos/asistencia en dashboards. Mismo ecosistema, cero integración extra                                                                            |
+| API            | **NestJS** (adapter Fastify)                                                                          | Módulos por dominio, REST `/api/v1`                                                                                                                                  |
+| Receptor ADMS  | **NestJS app separada**                                                                               | Mismo monorepo y libs; deploy independiente de la web                                                                                                                |
+| ORM            | **Prisma** + Prisma Migrate                                                                           | Schema tipado único compartido por api y receptor                                                                                                                    |
+| DB             | **PostgreSQL 16**                                                                                     | Multi-tenant, `citext`, timestamptz                                                                                                                                  |
+| Validación     | **Zod** (`nestjs-zod`)                                                                                | Schemas compartidos en `libs/shared` — el DTO del form Angular y el del endpoint son el mismo tipo                                                                   |
+| Auth           | **email + contraseña** · argon2id · sesión server-side (cookie httpOnly)                              | CSRF con el soporte XSRF nativo de Angular HttpClient                                                                                                                |
+| Fechas/TZ      | **date-fns v4 + @date-fns/tz**                                                                        | El motor calcula en hora local de la sucursal                                                                                                                        |
+| Email          | **@nestjs-modules/mailer** (Nodemailer) + plantillas                                                  | Detrás del outbox propio en Postgres; WhatsApp por API de proveedor en fase 4                                                                                        |
+| Excel          | **exceljs**                                                                                           | Reemplaza openpyxl                                                                                                                                                   |
+| Logs           | **pino** (JSON)                                                                                       | Correlación por SN/tenant/request                                                                                                                                    |
+| Tests          | **Vitest** (unit) + Supertest (api) + **Testcontainers** (PG efímero) + Playwright (e2e web, después) | El motor y los parsers: 100% cobertura                                                                                                                               |
+| Monorepo       | **pnpm workspaces**                                                                                   | `apps/web`, `apps/api`, `apps/receptor`, `libs/*`. Nx solo si algún día hace falta caché de builds                                                                   |
+| Deploy         | **Docker Compose + Caddy**                                                                            | Desde el día 1, perfiles dev/prod                                                                                                                                    |
+
+### Por qué NO otras opciones
+
+- **Seguir en Python/FastAPI** — era la opción de menor riesgo técnico
+  (motor y parsers ya probados), pero perdía contra el criterio decisivo:
+  el ecosistema que el equipo va a mantener 5 años es Node/Angular. El
+  riesgo de reimplementar se mitiga con fixtures de regresión (ADR-005).
+- **Next.js/React** — dos frameworks de UI nuevos a la vez y reportes
+  imprimibles a rehacer con menos control. Angular ya es conocido en casa.
+- **Componentes 100% propios** — fue la primera decisión, revisada el
+  mismo día por el usuario: _"prioriza librerías ya hechas para tablas,
+  gráficos y notificaciones"_. Correcto: construir DataTable/DatePicker a
+  mano era el mayor costo oculto del plan. Queda PrimeNG en modo Tailwind
+  (unstyled + `tailwindcss-primeui`) pintado con los tokens Gemmatex —
+  librería hecha, look propio. Angular Material se descartó por look
+  Material difícil de alejar de "app de Google".
+- **AG Grid** — más potente que la tabla de PrimeNG, pero pesado y de
+  licencia cara en su tier completo. La PrimeNG Table (orden, filtros,
+  paginación, virtual scroll, export) cubre reportes de sobra. Se
+  reevalúa solo si algún cliente exige grids de decenas de miles de filas.
+- **Novu u otra plataforma de notificaciones** — es una pieza más que
+  operar e instalar donde el cliente. El outbox en Postgres + Nodemailer
+  (email) + PrimeNG Toast/campana (in-app) cubren el caso con librerías
+  hechas pero sin servicios extra.
+- **TypeORM / Sequelize** — Prisma da tipos generados, migrations
+  declarativas y mejor DX. Es el estándar actual del ecosistema Nest.
+- **JWT para la web** — sesiones server-side revocables (tabla `sesion`).
+  JWT queda para la API pública/móvil en fase comercial si hace falta.
+- **Colas externas (Redis/BullMQ/Kafka)** — la cola de comandos ADMS vive
+  en Postgres (lección v1.7 de V1). Notificaciones: patrón outbox + worker
+  en el receptor. Menos piezas que operar y que instalar donde el cliente.
+
+---
+
+## 4. ADRs (decisiones registradas)
+
+### ADR-001 · Postgres desde el día 1
+
+V2 nace multi-tenant y en Docker. Dev y prod usan el mismo Postgres 16
+(compose). No hay modo SQLite: dev = prod.
+
+### ADR-002 · Modelo de sucursales real (adiós `LLJ-5`)
+
+`sucursal` es entidad; `dispositivo` pertenece a una sucursal; `empleado` es
+único por `(empresa, sucursal, pin)`. La marca guarda el `pin_raw` del equipo
+y se resuelve por dispositivo→sucursal. Sin prefijos.
+
+### ADR-003 · Receptor y web separados, un solo monorepo
+
+`apps/receptor` (NestJS mínimo, solo `/iclock/*` + workers) y `apps/api` +
+`apps/web` se despliegan por separado. Un deploy de la web jamás corta la
+ingesta. Comparten `libs/domain`, `libs/db` (Prisma) y `libs/shared`.
+
+### ADR-004 · Todo estado en Postgres, nada en memoria
+
+Cola de comandos, sesiones, outbox de notificaciones, flags — todo en tablas
+(lección v1.7 de V1). La memoria del proceso es solo caché descartable.
+
+### ADR-005 · Motor de dominio puro con fixture de regresión contra V1
+
+`libs/domain` no importa Nest ni Prisma: funciones puras TS. **Antes** de
+escribir el motor se exporta de la DB real de V1 un fixture
+(marcas + horarios + tolerancias → resultados que V1 calculó) y el motor V2
+debe reproducirlo exacto. Ese fixture es el seguro contra el riesgo #1 del
+cambio de lenguaje. Cada resultado lleva `motorVersion`.
+
+### ADR-006 · Multi-tenant en el schema, single-tenant en la operación
+
+Toda tabla de negocio lleva `empresaId` desde la migration 001 (fase 1: una
+empresa seed). El aislamiento se aplica en un guard/interceptor de Nest que
+inyecta el tenant en cada query. Licencias y alta de empresas: fase comercial.
+
+### ADR-007 · Tiempos: `timestamptz` UTC + zona horaria por sucursal
+
+El equipo manda hora local → se convierte con la TZ de su sucursal (default
+`America/La_Paz`). Se guarda UTC + copia local para el motor. Habilita otras
+zonas y detectar relojes desfasados.
+
+### ADR-008 · Cola de comandos con ciclo de vida completo
+
+`pendiente → entregado → ack_ok / ack_error / expirado`, procesando el
+`POST /iclock/devicecmd` (ignorado en V1). Reintentos controlados y fin del
+spam de autodiscovery (trampa § 9.8 de `PARA_V2_DESDE_CERO.md`).
+
+### ADR-009 · Identidad: usuario (login) ≠ empleado (marca)
+
+`usuario` es quien entra a la web con email corporativo; `empleado` es quien
+marca en el biométrico. Un trabajador tiene ambos, vinculados por
+`usuario.empleadoId`. RRHH/admin pueden ser solo usuario. Un empleado sin
+cuenta web sigue funcionando (no todos los operarios tendrán login el día 1).
+
+### ADR-010 · Permisos con flujo de dos etapas
+
+Estados: `solicitado → aprobado_jefe → aprobado` (o `rechazado` en cualquier
+etapa, `cancelado` por el solicitante). Reglas: si el solicitante es jefe de
+área, salta directo a RRHH; RRHH puede registrar permisos ya aprobados
+(alta directa, caso V1); todo movimiento queda en `auditoria` y notifica al
+siguiente aprobador. El motor descuenta faltas solo con estado `aprobado`.
+
+### ADR-011 · Configuración en modales
+
+Turnos, tolerancias, feriados, áreas, usuarios, dispositivos: tablas con
+CRUD en **modales** (decisión del usuario), no páginas de formulario
+separadas. Base: `Dialog` de PrimeNG envuelto en un wrapper propio
+(`libs/ui`) que fija tamaños, animación y estilo Gemmatex una sola vez.
+Excepción: el editor de turnos con N bloques puede abrir a pantalla completa
+si el contenido no cabe cómodo en modal.
+
+### ADR-012 · Librerías hechas antes que componentes propios
+
+Regla general (pedida por el usuario): si existe una librería madura para el
+problema, se usa y se tematiza — no se reinventa. Aplica a componentes UI
+(PrimeNG), gráficos (Chart.js), email (Nodemailer), Excel (exceljs),
+validación (Zod), logs (pino). Componentes propios SOLO para lo que es
+identidad de marca o dominio nuestro: shell, login split-screen, planilla
+imprimible, timeline de jornada, calendario de asistencia.
+
+### ADR-013 · Cada biométrico puede tener su propio horario
+
+Un dispositivo puede declarar un `horario_semanal` propio (ej. Llojeta abre
+09:00, la oficina 08:40). Resolución del horario esperado de un empleado,
+de más específico a más general:
+
+```
+1. empleado_horario vigente (asignación personal o patrón rotativo)
+2. horario del dispositivo habitual del empleado (donde marca)
+3. horario default de su sucursal
+4. horario default de la empresa
+```
+
+El `dispositivo_habitual` del empleado se fija automáticamente al
+descubrirlo (primer equipo donde marca) y es editable por RRHH. Así "poner
+horario al equipo" alcanza para que toda esa sucursal quede bien, sin tocar
+empleado por empleado.

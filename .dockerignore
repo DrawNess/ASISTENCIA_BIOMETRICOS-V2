@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/.angular
+**/coverage
+.git
+data
+*.log
+.env
+tools/export-fixture/out
+libs/db/generated
+docs/ref

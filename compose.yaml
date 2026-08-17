@@ -1,0 +1,6 @@
+# Punto de entrada: `docker compose up -d --build` levanta todo
+# (db + api + receptor + web en http://localhost:8081).
+name: asistencia-v2
+
+include:
+  - docker/compose.yml

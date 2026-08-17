@@ -1,0 +1,576 @@
+// Schema V2 — referencia conceptual en docs/03_SCHEMA_POSTGRES.md
+// Multi-tenant desde el dia 1 (ADR-006). Nombres camelCase aqui, snake_case en DB.
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============ Enums ============
+
+enum RolUsuario {
+  trabajador
+  jefe_area
+  rrhh
+  admin
+}
+
+enum OrigenMarcacion {
+  biometrico
+  manual
+  api
+}
+
+enum EstadoDispositivo {
+  nunca_visto
+  online
+  offline
+}
+
+enum EstadoComando {
+  pendiente
+  entregado
+  ack_ok
+  ack_error
+  expirado
+}
+
+enum TipoPermiso {
+  vacacion
+  licencia_medica
+  permiso_goce
+  permiso_sin_goce
+  otro
+}
+
+enum EstadoPermiso {
+  solicitado // esperando al jefe de area
+  aprobado_jefe // esperando a RRHH
+  aprobado // final: descuenta faltas
+  rechazado
+  cancelado // por el solicitante
+}
+
+enum EtapaRechazo {
+  jefe
+  rrhh
+}
+
+enum AmbitoTolerancia {
+  empresa
+  sucursal
+  empleado
+}
+
+enum CanalNotificacion {
+  inapp
+  email
+  whatsapp
+  webhook
+}
+
+enum EstadoNotificacion {
+  pendiente
+  enviado
+  error
+  descartado
+}
+
+// ============ Tenancy y organizacion ============
+
+model Empresa {
+  id       Int     @id @default(autoincrement())
+  nombre   String
+  slug     String  @unique
+  timezone String  @default("America/La_Paz")
+  activa   Boolean @default(true)
+  branding Json    @default("{}")
+  creada   DateTime @default(now()) @db.Timestamptz(6)
+
+  sucursales     Sucursal[]
+  areas          Area[]
+  dispositivos   Dispositivo[]
+  empleados      Empleado[]
+  marcaciones    Marcacion[]
+  turnos         Turno[]
+  horarios       HorarioSemanal[]
+  patrones       PatronRotativo[]
+  reglas         ReglaTolerancia[]
+  feriados       Feriado[]
+  permisos       Permiso[]
+  usuarios       Usuario[]
+  auditorias     Auditoria[]
+  notificaciones NotificacionOutbox[]
+  ajustes        Ajuste[]
+  jornadas       JornadaCalculada[]
+
+  @@map("empresa")
+}
+
+model Sucursal {
+  id        Int     @id @default(autoincrement())
+  empresaId Int     @map("empresa_id")
+  codigo    String // 'OF', 'LLJ' — corto, sin guiones, mayusculas
+  nombre    String
+  timezone  String? // NULL = hereda de empresa
+  // color estable de la paleta chart (docs/05 § 1) para graficas comparativas
+  color     String?
+  // default de horario para la sucursal (ADR-013)
+  horarioSemanalId Int? @map("horario_semanal_id")
+
+  empresa        Empresa         @relation(fields: [empresaId], references: [id])
+  horarioSemanal HorarioSemanal? @relation("SucursalHorario", fields: [horarioSemanalId], references: [id])
+  dispositivos   Dispositivo[]
+  empleados      Empleado[]
+  reglas         ReglaTolerancia[]
+
+  @@unique([empresaId, codigo])
+  @@map("sucursal")
+}
+
+model Area {
+  id        Int     @id @default(autoincrement())
+  empresaId Int     @map("empresa_id")
+  nombre    String
+  color     String? // dot de color en listas (V1)
+
+  empresa   Empresa    @relation(fields: [empresaId], references: [id])
+  jefes     AreaJefe[]
+  empleados Empleado[]
+
+  @@unique([empresaId, nombre])
+  @@map("area")
+}
+
+// Jefes de area: quien aprueba la etapa 1 de los permisos de esa area
+model AreaJefe {
+  areaId     Int     @map("area_id")
+  usuarioId  Int     @map("usuario_id")
+  esSuplente Boolean @default(false) @map("es_suplente")
+
+  area    Area    @relation(fields: [areaId], references: [id], onDelete: Cascade)
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@id([areaId, usuarioId])
+  @@map("area_jefe")
+}
+
+// ============ Dispositivos ============
+
+model Dispositivo {
+  id               Int               @id @default(autoincrement())
+  empresaId        Int               @map("empresa_id")
+  sucursalId       Int               @map("sucursal_id")
+  sn               String            @unique // 'SPK7250200016'
+  alias            String? // 'Puerta principal'
+  autorizado       Boolean           @default(true)
+  primeraVez       DateTime          @default(now()) @map("primera_vez") @db.Timestamptz(6)
+  ultimaVez        DateTime?         @map("ultima_vez") @db.Timestamptz(6)
+  ultimoGetrequest DateTime?         @map("ultimo_getrequest") @db.Timestamptz(6)
+  estado           EstadoDispositivo @default(nunca_visto)
+  info             Json              @default("{}") // firmware, capacidad (de OPTIONS)
+  clockOffsetS     Int?              @map("clock_offset_s") // desfase del reloj detectado
+  // ADR-013: horario propio del equipo
+  horarioSemanalId Int?              @map("horario_semanal_id")
+
+  empresa             Empresa              @relation(fields: [empresaId], references: [id])
+  sucursal            Sucursal             @relation(fields: [sucursalId], references: [id])
+  horarioSemanal      HorarioSemanal?      @relation("DispositivoHorario", fields: [horarioSemanalId], references: [id])
+  marcaciones         Marcacion[]
+  comandos            ComandoDispositivo[]
+  empleadosHabituales Empleado[]           @relation("EmpleadoDispositivoHabitual")
+
+  @@map("dispositivo")
+}
+
+// ============ Empleados ============
+
+model Empleado {
+  id                    Int      @id @default(autoincrement())
+  empresaId             Int      @map("empresa_id")
+  sucursalId            Int      @map("sucursal_id")
+  pin                   String // PIN tal cual en el equipo ('5') — sin prefijos (ADR-002)
+  nombre                String
+  areaId                Int?     @map("area_id")
+  // ADR-013: se fija solo al descubrirlo (1er equipo donde marca); editable
+  dispositivoHabitualId Int?     @map("dispositivo_habitual_id")
+  activo                Boolean  @default(true)
+  observaciones         String?
+  creado                DateTime @default(now()) @db.Timestamptz(6)
+  actualizado           DateTime @updatedAt @db.Timestamptz(6)
+
+  empresa             Empresa           @relation(fields: [empresaId], references: [id])
+  sucursal            Sucursal          @relation(fields: [sucursalId], references: [id])
+  area                Area?             @relation(fields: [areaId], references: [id])
+  dispositivoHabitual Dispositivo?      @relation("EmpleadoDispositivoHabitual", fields: [dispositivoHabitualId], references: [id])
+  usuario             Usuario?
+  marcaciones         Marcacion[]
+  horarios            EmpleadoHorario[]
+  reglas              ReglaTolerancia[]
+  permisos            Permiso[]
+  jornadas            JornadaCalculada[]
+
+  @@unique([empresaId, sucursalId, pin]) // reemplaza el hack 'LLJ-5' de V1
+  @@map("empleado")
+}
+
+// ============ Marcaciones ============
+
+model Marcacion {
+  id            Int             @id @default(autoincrement())
+  empresaId     Int             @map("empresa_id")
+  dispositivoId Int?            @map("dispositivo_id") // NULL si origen=manual
+  empleadoId    Int?            @map("empleado_id") // resuelta al ingerir
+  pinRaw        String          @map("pin_raw") // lo que mando el equipo
+  punchTime     DateTime        @map("punch_time") @db.Timestamptz(6) // UTC
+  punchLocal    DateTime        @map("punch_local") @db.Timestamp(6) // hora local sucursal (motor)
+  status        Int? // 0=in/1=out... (pista, no verdad)
+  verify        Int? // huella/cara/tarjeta
+  origen        OrigenMarcacion @default(biometrico)
+  motivo        String? // obligatorio si origen=manual (se valida en servicio)
+  creadoPorId   Int?            @map("creado_por_id")
+  recibida      DateTime        @default(now()) @db.Timestamptz(6)
+  raw           String? // linea cruda (debug)
+
+  empresa     Empresa      @relation(fields: [empresaId], references: [id])
+  dispositivo Dispositivo? @relation(fields: [dispositivoId], references: [id])
+  empleado    Empleado?    @relation(fields: [empleadoId], references: [id])
+  creadoPor   Usuario?     @relation("MarcacionCreadaPor", fields: [creadoPorId], references: [id])
+
+  @@unique([dispositivoId, pinRaw, punchTime]) // idempotencia del resync
+  @@index([empleadoId, punchLocal])
+  @@index([empresaId, punchLocal])
+  @@map("marcacion")
+}
+
+// ============ Turnos y horarios (doc 04) ============
+
+model Turno {
+  id        Int     @id @default(autoincrement())
+  empresaId Int     @map("empresa_id")
+  nombre    String // 'Oficina', 'Nocturno', 'Sabado corto'
+  activo    Boolean @default(true)
+
+  empresa     Empresa             @relation(fields: [empresaId], references: [id])
+  bloques     TurnoBloque[]
+  horarioDias HorarioSemanalDia[]
+  patronDias  PatronRotativoDia[]
+  jornadas    JornadaCalculada[]
+
+  @@map("turno")
+}
+
+// N bloques por turno. Un bloque = intervalo de presencia esperada.
+// El almuerzo es el hueco entre bloques. horaFin < horaInicio => cruza medianoche.
+model TurnoBloque {
+  id         Int    @id @default(autoincrement())
+  turnoId    Int    @map("turno_id")
+  orden      Int // 1, 2, ...
+  horaInicio String @map("hora_inicio") // 'HH:MM'
+  horaFin    String @map("hora_fin") // 'HH:MM'
+
+  turno Turno @relation(fields: [turnoId], references: [id], onDelete: Cascade)
+
+  @@unique([turnoId, orden])
+  @@map("turno_bloque")
+}
+
+model HorarioSemanal {
+  id        Int     @id @default(autoincrement())
+  empresaId Int     @map("empresa_id")
+  nombre    String // 'Horario general'
+  esDefault Boolean @default(false) @map("es_default") // el global de la empresa
+
+  empresa          Empresa             @relation(fields: [empresaId], references: [id])
+  dias             HorarioSemanalDia[]
+  sucursales       Sucursal[]          @relation("SucursalHorario")
+  dispositivos     Dispositivo[]       @relation("DispositivoHorario")
+  empleadoHorarios EmpleadoHorario[]
+
+  @@map("horario_semanal")
+}
+
+model HorarioSemanalDia {
+  horarioId Int  @map("horario_id")
+  diaSemana Int  @map("dia_semana") // 0=lunes .. 6=domingo
+  turnoId   Int? @map("turno_id") // NULL = no laborable
+
+  horario HorarioSemanal @relation(fields: [horarioId], references: [id], onDelete: Cascade)
+  turno   Turno?         @relation(fields: [turnoId], references: [id])
+
+  @@id([horarioId, diaSemana])
+  @@map("horario_semanal_dia")
+}
+
+// Patron rotativo: secuencia de turnos que se repite (ej. 6x2)
+model PatronRotativo {
+  id        Int    @id @default(autoincrement())
+  empresaId Int    @map("empresa_id")
+  nombre    String
+  largoDias Int    @map("largo_dias") // longitud del ciclo
+
+  empresa          Empresa             @relation(fields: [empresaId], references: [id])
+  dias             PatronRotativoDia[]
+  empleadoHorarios EmpleadoHorario[]
+
+  @@map("patron_rotativo")
+}
+
+model PatronRotativoDia {
+  patronId Int  @map("patron_id")
+  indice   Int // dia 0..largo-1 del ciclo
+  turnoId  Int? @map("turno_id") // NULL = descanso
+
+  patron PatronRotativo @relation(fields: [patronId], references: [id], onDelete: Cascade)
+  turno  Turno?         @relation(fields: [turnoId], references: [id])
+
+  @@id([patronId, indice])
+  @@map("patron_rotativo_dia")
+}
+
+// Asignacion por empleado, con vigencia (historial de cambios de horario).
+// Exactamente uno de horarioId | patronId (se valida en servicio).
+model EmpleadoHorario {
+  id          Int       @id @default(autoincrement())
+  empleadoId  Int       @map("empleado_id")
+  desde       DateTime  @db.Date
+  hasta       DateTime? @db.Date // NULL = vigente
+  horarioId   Int?      @map("horario_id")
+  patronId    Int?      @map("patron_id")
+  patronAncla DateTime? @map("patron_ancla") @db.Date // fecha con indice 0 del ciclo
+
+  empleado Empleado        @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
+  horario  HorarioSemanal? @relation(fields: [horarioId], references: [id])
+  patron   PatronRotativo? @relation(fields: [patronId], references: [id])
+
+  @@index([empleadoId, desde])
+  @@map("empleado_horario")
+}
+
+// ============ Reglas: tolerancias, feriados, permisos ============
+
+// Resolucion: empleado > sucursal > empresa; rango vigente mas especifico gana
+model ReglaTolerancia {
+  id                 Int              @id @default(autoincrement())
+  empresaId          Int              @map("empresa_id")
+  ambito             AmbitoTolerancia
+  sucursalId         Int?             @map("sucursal_id")
+  empleadoId         Int?             @map("empleado_id")
+  vigenteDesde       DateTime?        @map("vigente_desde") @db.Date
+  vigenteHasta       DateTime?        @map("vigente_hasta") @db.Date
+  entradaMin         Int              @default(5) @map("entrada_min")
+  almuerzoMin        Int              @default(0) @map("almuerzo_min")
+  ventanaEntradaMin  Int              @default(180) @map("ventana_entrada_min")
+  ventanaAlmuerzoMin Int              @default(90) @map("ventana_almuerzo_min")
+  ventanaSalidaMin   Int              @default(180) @map("ventana_salida_min")
+
+  empresa  Empresa   @relation(fields: [empresaId], references: [id])
+  sucursal Sucursal? @relation(fields: [sucursalId], references: [id])
+  empleado Empleado? @relation(fields: [empleadoId], references: [id])
+
+  @@map("regla_tolerancia")
+}
+
+model Feriado {
+  id        Int      @id @default(autoincrement())
+  empresaId Int      @map("empresa_id")
+  fecha     DateTime @db.Date
+  nombre    String
+  recargo   Decimal  @default(2.0) @db.Decimal(3, 1) // feriado trabajado paga Nx
+
+  empresa Empresa @relation(fields: [empresaId], references: [id])
+
+  @@unique([empresaId, fecha])
+  @@map("feriado")
+}
+
+// Flujo de dos etapas (ADR-010): trabajador -> jefe de area -> RRHH
+model Permiso {
+  id                Int           @id @default(autoincrement())
+  empresaId         Int           @map("empresa_id")
+  empleadoId        Int           @map("empleado_id")
+  tipo              TipoPermiso
+  fechaDesde        DateTime      @map("fecha_desde") @db.Date
+  fechaHasta        DateTime      @map("fecha_hasta") @db.Date
+  medioDia          Boolean       @default(false) @map("medio_dia")
+  motivo            String
+  estado            EstadoPermiso @default(solicitado)
+  etapaRechazo      EtapaRechazo? @map("etapa_rechazo")
+  rechazoMotivo     String?       @map("rechazo_motivo")
+  solicitadoPorId   Int           @map("solicitado_por_id")
+  aprobadoJefePorId Int?          @map("aprobado_jefe_por_id")
+  aprobadoJefeEn    DateTime?     @map("aprobado_jefe_en") @db.Timestamptz(6)
+  aprobadoRrhhPorId Int?          @map("aprobado_rrhh_por_id")
+  aprobadoRrhhEn    DateTime?     @map("aprobado_rrhh_en") @db.Timestamptz(6)
+  creado            DateTime      @default(now()) @db.Timestamptz(6)
+
+  empresa         Empresa            @relation(fields: [empresaId], references: [id])
+  empleado        Empleado           @relation(fields: [empleadoId], references: [id])
+  solicitadoPor   Usuario            @relation("PermisoSolicitadoPor", fields: [solicitadoPorId], references: [id])
+  aprobadoJefePor Usuario?           @relation("PermisoAprobadoJefePor", fields: [aprobadoJefePorId], references: [id])
+  aprobadoRrhhPor Usuario?           @relation("PermisoAprobadoRrhhPor", fields: [aprobadoRrhhPorId], references: [id])
+  jornadas        JornadaCalculada[]
+
+  @@index([empresaId, estado]) // bandejas
+  @@index([empleadoId, fechaDesde])
+  @@map("permiso")
+}
+
+// ============ Cola de comandos ADMS (ciclo completo, ADR-008) ============
+
+model ComandoDispositivo {
+  id            Int           @id @default(autoincrement()) // = CmdId hacia el equipo
+  dispositivoId Int           @map("dispositivo_id")
+  cmd           String // 'DATA QUERY ATTLOG ...' (campos separados con TAB)
+  estado        EstadoComando @default(pendiente)
+  creado        DateTime      @default(now()) @db.Timestamptz(6)
+  creadoPorId   Int?          @map("creado_por_id") // NULL = sistema (autodiscovery)
+  entregadoEn   DateTime?     @map("entregado_en") @db.Timestamptz(6)
+  ackEn         DateTime?     @map("ack_en") @db.Timestamptz(6)
+  ackReturn     String?       @map("ack_return") // Return= del devicecmd
+  contexto      Json          @default("{}") // ej. {"pin":"5","tipo":"userinfo"}
+
+  dispositivo Dispositivo @relation(fields: [dispositivoId], references: [id])
+  creadoPor   Usuario?    @relation("ComandoCreadoPor", fields: [creadoPorId], references: [id])
+
+  @@index([dispositivoId, estado])
+  @@map("comando_dispositivo")
+}
+
+// ============ Usuarios web, sesiones, auditoria ============
+
+// Login por EMAIL CORPORATIVO. usuario != empleado (ADR-009)
+model Usuario {
+  id             Int        @id @default(autoincrement())
+  empresaId      Int        @map("empresa_id")
+  email          String // se normaliza a minusculas en el servicio
+  passwordHash   String     @map("password_hash") // argon2id
+  rol            RolUsuario
+  empleadoId     Int?       @unique @map("empleado_id") // NULL si es solo staff web
+  nombreCompleto String?    @map("nombre_completo")
+  activo         Boolean    @default(true)
+  canEditMarks   Boolean    @default(false) @map("can_edit_marks") // solo relevante para rrhh
+  creado         DateTime   @default(now()) @db.Timestamptz(6)
+  ultimoLogin    DateTime?  @map("ultimo_login") @db.Timestamptz(6)
+
+  empresa              Empresa              @relation(fields: [empresaId], references: [id])
+  empleado             Empleado?            @relation(fields: [empleadoId], references: [id])
+  sesiones             Sesion[]
+  areasJefe            AreaJefe[]
+  marcacionesCreadas   Marcacion[]          @relation("MarcacionCreadaPor")
+  permisosSolicitados  Permiso[]            @relation("PermisoSolicitadoPor")
+  permisosAprobJefe    Permiso[]            @relation("PermisoAprobadoJefePor")
+  permisosAprobRrhh    Permiso[]            @relation("PermisoAprobadoRrhhPor")
+  comandosCreados      ComandoDispositivo[] @relation("ComandoCreadoPor")
+  auditorias           Auditoria[]
+  notificaciones       NotificacionOutbox[]
+
+  @@unique([empresaId, email])
+  @@map("usuario")
+}
+
+model Sesion {
+  tokenHash String   @id @map("token_hash") // sha256 del token de la cookie
+  usuarioId Int      @map("usuario_id")
+  creada    DateTime @default(now()) @db.Timestamptz(6)
+  expira    DateTime @db.Timestamptz(6)
+  ip        String?
+  userAgent String?  @map("user_agent")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId])
+  @@map("sesion")
+}
+
+model Auditoria {
+  id        Int      @id @default(autoincrement())
+  empresaId Int      @map("empresa_id")
+  usuarioId Int?     @map("usuario_id")
+  accion    String // 'marca.crear_manual', 'permiso.aprobar_jefe', ...
+  entidad   String? // tabla afectada
+  entidadId String?  @map("entidad_id")
+  antes     Json? // snapshot previo (ediciones)
+  despues   Json?
+  cuando    DateTime @default(now()) @db.Timestamptz(6)
+
+  empresa Empresa  @relation(fields: [empresaId], references: [id])
+  usuario Usuario? @relation(fields: [usuarioId], references: [id])
+
+  @@index([empresaId, cuando])
+  @@map("auditoria")
+}
+
+// ============ Notificaciones (outbox) y ajustes ============
+
+model NotificacionOutbox {
+  id           Int                @id @default(autoincrement())
+  empresaId    Int                @map("empresa_id")
+  canal        CanalNotificacion
+  usuarioId    Int?               @map("usuario_id") // destinatario si canal=inapp
+  destinatario String // email/telefono/url segun canal; userId como string si inapp
+  plantilla    String // 'retraso', 'ausencia', 'equipo_offline', 'permiso_pendiente'
+  payload      Json
+  estado       EstadoNotificacion @default(pendiente)
+  intentos     Int                @default(0)
+  creado       DateTime           @default(now()) @db.Timestamptz(6)
+  enviadoEn    DateTime?          @map("enviado_en") @db.Timestamptz(6)
+  leida        DateTime?          @db.Timestamptz(6) // solo canal=inapp
+  ultimoError  String?            @map("ultimo_error")
+
+  empresa Empresa  @relation(fields: [empresaId], references: [id])
+  usuario Usuario? @relation(fields: [usuarioId], references: [id])
+
+  @@index([estado])
+  @@index([usuarioId, leida])
+  @@map("notificacion_outbox")
+}
+
+model Ajuste {
+  empresaId Int    @map("empresa_id")
+  clave     String
+  valor     Json
+
+  empresa Empresa @relation(fields: [empresaId], references: [id])
+
+  @@id([empresaId, clave])
+  @@map("ajuste")
+}
+
+// ============ Resultados del motor (cache de calculo) ============
+
+// Es CACHE: borrarla entera y recalcular siempre es seguro (doc 03 § 10)
+model JornadaCalculada {
+  id                  Int      @id @default(autoincrement())
+  empresaId           Int      @map("empresa_id")
+  empleadoId          Int      @map("empleado_id")
+  fechaOperativa      DateTime @map("fecha_operativa") @db.Date // dia de la jornada (no del reloj)
+  turnoId             Int?     @map("turno_id")
+  laborable           Boolean
+  feriado             Boolean  @default(false)
+  permisoId           Int?     @map("permiso_id")
+  detalle             Json // bloques, marcas asignadas, huerfanas
+  retrasoMin          Int      @default(0) @map("retraso_min")
+  salidaTempranoMin   Int      @default(0) @map("salida_temprano_min")
+  almuerzoExcesoMin   Int      @default(0) @map("almuerzo_exceso_min")
+  horasTrabajadas     Decimal  @default(0) @map("horas_trabajadas") @db.Decimal(5, 2)
+  horasEsperadas      Decimal  @default(0) @map("horas_esperadas") @db.Decimal(5, 2)
+  extrasHoras         Decimal  @default(0) @map("extras_horas") @db.Decimal(5, 2)
+  revisar             Boolean  @default(false)
+  motorVersion        Int      @map("motor_version")
+  calculada           DateTime @default(now()) @db.Timestamptz(6)
+
+  empresa  Empresa  @relation(fields: [empresaId], references: [id])
+  empleado Empleado @relation(fields: [empleadoId], references: [id])
+  turno    Turno?   @relation(fields: [turnoId], references: [id])
+  permiso  Permiso? @relation(fields: [permisoId], references: [id])
+
+  @@unique([empleadoId, fechaOperativa])
+  @@index([empresaId, fechaOperativa])
+  @@map("jornada_calculada")
+}

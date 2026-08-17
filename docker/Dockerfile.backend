@@ -1,0 +1,16 @@
+# Imagen para apps Node del monorepo (api | receptor).
+# ARG APP selecciona cual construir/arrancar.
+FROM node:22-alpine
+
+ARG APP=api
+ENV APP=${APP}
+
+RUN corepack enable
+WORKDIR /repo
+
+COPY . .
+RUN pnpm install --frozen-lockfile \
+  && pnpm --filter "@asistencia/${APP}..." build \
+  && pnpm store prune
+
+CMD ["sh", "-c", "sh docker/entrypoint-${APP}.sh"]

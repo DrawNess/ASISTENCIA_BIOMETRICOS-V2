@@ -1,0 +1,91 @@
+# Stack completo: `docker compose up -d --build` desde la raiz del repo.
+# Solo la base para dev local hibrido: `docker compose up -d db` (docs/08).
+name: asistencia-v2
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: asistencia
+      POSTGRES_USER: asistencia
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-dev}
+      TZ: ${TZ_DEFAULT:-America/La_Paz}
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U asistencia -d asistencia']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.backend
+      args:
+        APP: api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://asistencia:${DB_PASSWORD:-dev}@db:5432/asistencia
+      API_PORT: '8080'
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:8081}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-72}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      LOG_FORMAT: json
+      TZ: ${TZ_DEFAULT:-America/La_Paz}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@gemmatex.com.bo}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-cambiar-ya}
+    ports:
+      - '127.0.0.1:8080:8080'
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:8080/healthz || exit 1']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+  receptor:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.backend
+      args:
+        APP: receptor
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://asistencia:${DB_PASSWORD:-dev}@db:5432/asistencia
+      RECEPTOR_PORT: '8000'
+      MIRROR_URL: ${MIRROR_URL:-}
+      LOG_FORMAT: json
+      TZ: ${TZ_DEFAULT:-America/La_Paz}
+    ports:
+      # accesible desde la LAN: un biometrico real puede apuntar aqui
+      - '8000:8000'
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:8000/healthz || exit 1']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 20s
+
+  web:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.web
+    restart: unless-stopped
+    ports:
+      - '${WEB_PORT:-8081}:80'
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:

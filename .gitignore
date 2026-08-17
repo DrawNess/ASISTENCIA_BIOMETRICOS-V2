@@ -1,0 +1,26 @@
+# deps / builds
+node_modules/
+dist/
+.angular/
+coverage/
+
+# env y secretos
+.env
+.env.*
+!.env.example
+
+# datos locales
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# prisma
+libs/db/generated/
+
+# fixtures exportados de produccion (contienen datos reales)
+tools/export-fixture/out/
+
+# editor / so
+.DS_Store
+*.log

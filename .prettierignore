@@ -1,0 +1,8 @@
+node_modules
+dist
+.angular
+coverage
+pnpm-lock.yaml
+libs/db/generated
+docs
+README.md

@@ -1,0 +1,84 @@
+/* Split-screen con gradiente + patron de puntos — la firma visual de V1 */
+.auth-main {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 100dvh;
+  align-items: center;
+  overflow: hidden;
+  padding: clamp(2rem, 8vh, 5rem) clamp(1.5rem, 5vw, 4.5rem);
+  background:
+    radial-gradient(circle at 18% 34%, rgba(0, 18, 60, 0.14), transparent 20rem),
+    radial-gradient(circle at 68% 66%, rgba(0, 74, 177, 0.07), transparent 24rem),
+    linear-gradient(135deg, #fbfcfd 0%, #eef1f4 42%, #dfe4ea 100%);
+}
+.auth-main::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(circle, rgba(0, 18, 60, 0.1) 1.6px, transparent 1.6px);
+  background-size: 28px 28px;
+}
+.auth-main::after {
+  content: 'Gemmatex · Asistencia';
+  position: absolute;
+  bottom: 1.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.34em;
+  color: rgba(0, 18, 60, 0.35);
+}
+
+.auth-logo {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-right: clamp(2rem, 6vw, 7rem);
+}
+.auth-logo img {
+  display: block;
+  width: min(34vw, 28rem);
+  min-width: 16rem;
+  height: auto;
+}
+
+.auth-form-panel {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-start;
+  padding-left: clamp(0.75rem, 2.8vw, 3rem);
+}
+.auth-form-card {
+  width: 100%;
+  max-width: 26rem;
+  padding: 2rem 2rem 2.25rem;
+}
+
+@media (max-width: 860px) {
+  .auth-main {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+    padding: 2rem 1rem;
+  }
+  .auth-logo {
+    padding: 0;
+  }
+  .auth-logo img {
+    width: min(70vw, 20rem);
+    min-width: 0;
+  }
+  .auth-form-panel {
+    padding: 0;
+    justify-content: center;
+  }
+  .auth-main::after {
+    display: none;
+  }
+}

@@ -1,0 +1,13 @@
+packages:
+  - apps/*
+  - libs/*
+  - tools/*
+allowBuilds:
+  '@prisma/client': true
+  '@prisma/engines': true
+  esbuild: true
+  prisma: true
+  '@node-rs/argon2': true
+  '@parcel/watcher': true
+  lmdb: true
+  msgpackr-extract: true
