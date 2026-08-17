@@ -20,7 +20,8 @@ async function bootstrap(): Promise<void> {
   app.setGlobalPrefix('api/v1', { exclude: ['healthz'] });
   app.enableShutdownHooks();
 
-  await app.listen({ port: config.port, host: '0.0.0.0' });
+  // BIND_HOST=127.0.0.1 en despliegue bare-metal detras de nginx; 0.0.0.0 en Docker
+  await app.listen({ port: config.port, host: process.env.BIND_HOST ?? '0.0.0.0' });
 }
 
 void bootstrap();

@@ -23,7 +23,8 @@ async function bootstrap(): Promise<void> {
   app.useLogger(app.get(Logger));
   app.enableShutdownHooks();
 
-  await app.listen({ port: PORT, host: '0.0.0.0' });
+  // BIND_HOST=127.0.0.1 en despliegue bare-metal detras de nginx; 0.0.0.0 en Docker
+  await app.listen({ port: PORT, host: process.env.BIND_HOST ?? '0.0.0.0' });
 }
 
 void bootstrap();
