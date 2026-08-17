@@ -1,0 +1,33 @@
+import { Component } from '@angular/core';
+import { TabsModule } from 'primeng/tabs';
+import { UsuariosConfig } from './usuarios-config';
+import { AreasConfig } from './areas-config';
+import { FeriadosConfig } from './feriados-config';
+import { ToleranciasConfig } from './tolerancias-config';
+
+@Component({
+  selector: 'app-configuracion',
+  imports: [TabsModule, UsuariosConfig, AreasConfig, FeriadosConfig, ToleranciasConfig],
+  template: `
+    <div class="mb-6">
+      <h1>Configuracion</h1>
+      <p class="text-gx-muted text-sm">Usuarios, areas y jefes, feriados y tolerancias.</p>
+    </div>
+
+    <p-tabs value="usuarios">
+      <p-tablist>
+        <p-tab value="usuarios">Usuarios</p-tab>
+        <p-tab value="areas">Areas y jefes</p-tab>
+        <p-tab value="feriados">Feriados</p-tab>
+        <p-tab value="tolerancias">Tolerancias</p-tab>
+      </p-tablist>
+      <p-tabpanels>
+        <p-tabpanel value="usuarios"><app-usuarios-config /></p-tabpanel>
+        <p-tabpanel value="areas"><app-areas-config /></p-tabpanel>
+        <p-tabpanel value="feriados"><app-feriados-config /></p-tabpanel>
+        <p-tabpanel value="tolerancias"><app-tolerancias-config /></p-tabpanel>
+      </p-tabpanels>
+    </p-tabs>
+  `,
+})
+export class Configuracion {}

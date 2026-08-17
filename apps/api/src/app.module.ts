@@ -6,6 +6,8 @@ import { AuthModule } from './auth/auth.module';
 import { GestionModule } from './gestion/gestion.module';
 import { PermisosModule } from './permisos/permisos.module';
 import { ReportesModule } from './reportes/reportes.module';
+import { UsuariosModule } from './usuarios/usuarios.module';
+import { ConfigModule } from './config/config.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
@@ -25,6 +27,8 @@ import { PrismaModule } from './prisma/prisma.module';
     GestionModule,
     PermisosModule,
     ReportesModule,
+    UsuariosModule,
+    ConfigModule,
   ],
   controllers: [HealthController],
 })

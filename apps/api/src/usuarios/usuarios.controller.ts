@@ -1,0 +1,76 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { z } from 'zod';
+import {
+  crearUsuarioSchema,
+  editarUsuarioSchema,
+  resetPasswordSchema,
+  type UsuarioSesion,
+} from '@asistencia/shared';
+import { SessionGuard } from '../auth/session.guard';
+import { Roles, RolesGuard } from '../auth/roles.guard';
+import { UsuarioActual } from '../auth/usuario.decorator';
+import { UsuariosService } from './usuarios.service';
+
+function parse<T>(schema: z.ZodType<T>, body: unknown): T {
+  const r = schema.safeParse(body);
+  if (!r.success) throw new BadRequestException(r.error.issues[0]?.message ?? 'Datos invalidos');
+  return r.data;
+}
+
+@Controller('usuarios')
+@UseGuards(SessionGuard, RolesGuard)
+@Roles('admin')
+export class UsuariosController {
+  constructor(private readonly usuarios: UsuariosService) {}
+
+  @Get()
+  async listar(@UsuarioActual() u: UsuarioSesion) {
+    const [usuarios, adminsActivos] = await Promise.all([
+      this.usuarios.listar(u.empresaId),
+      this.usuarios.adminsActivos(u.empresaId),
+    ]);
+    return { usuarios, adminsActivos };
+  }
+
+  @Get('empleados-vinculables')
+  vinculables(@UsuarioActual() u: UsuarioSesion, @Query('incluir') incluir?: string) {
+    return this.usuarios.empleadosSinCuenta(u.empresaId, incluir ? Number(incluir) : null);
+  }
+
+  @Post()
+  crear(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    return this.usuarios.crear(u, parse(crearUsuarioSchema, body));
+  }
+
+  @Patch(':id')
+  editar(
+    @UsuarioActual() u: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: unknown,
+  ) {
+    return this.usuarios.editar(u, id, parse(editarUsuarioSchema, body));
+  }
+
+  @Post(':id/reset-password')
+  @HttpCode(200)
+  resetPassword(
+    @UsuarioActual() u: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: unknown,
+  ) {
+    const { password } = parse(resetPasswordSchema, body);
+    return this.usuarios.resetPassword(u, id, password);
+  }
+}

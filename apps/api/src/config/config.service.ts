@@ -1,0 +1,239 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import type { UsuarioSesion } from '@asistencia/shared';
+import { Prisma } from '@asistencia/db';
+import { PrismaService } from '../prisma/prisma.service';
+
+export interface FeriadoInput {
+  fecha: string;
+  nombre: string;
+  recargo?: number;
+}
+
+export interface ToleranciaInput {
+  ambito: 'empresa' | 'sucursal' | 'empleado';
+  sucursalId?: number | null;
+  empleadoId?: number | null;
+  vigenteDesde?: string | null;
+  vigenteHasta?: string | null;
+  entradaMin: number;
+  almuerzoMin: number;
+  ventanaEntradaMin: number;
+  ventanaAlmuerzoMin: number;
+  ventanaSalidaMin: number;
+}
+
+function fecha(iso: string): Date {
+  return new Date(`${iso}T00:00:00Z`);
+}
+
+@Injectable()
+export class ConfigService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  // ---------- Feriados ----------
+
+  feriados(empresaId: number) {
+    return this.prisma.client.feriado.findMany({
+      where: { empresaId },
+      orderBy: { fecha: 'asc' },
+    });
+  }
+
+  async crearFeriado(u: UsuarioSesion, input: FeriadoInput) {
+    try {
+      const feriado = await this.prisma.client.feriado.create({
+        data: {
+          empresaId: u.empresaId,
+          fecha: fecha(input.fecha),
+          nombre: input.nombre,
+          recargo: input.recargo ?? 2.0,
+        },
+      });
+      await this.auditar(u, 'feriado.crear', 'feriado', feriado.id, null, feriado);
+      return feriado;
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        throw new BadRequestException('Ya existe un feriado en esa fecha');
+      }
+      throw e;
+    }
+  }
+
+  async editarFeriado(u: UsuarioSesion, id: number, input: Partial<FeriadoInput>) {
+    const previo = await this.prisma.client.feriado.findFirst({
+      where: { id, empresaId: u.empresaId },
+    });
+    if (!previo) throw new NotFoundException();
+    const feriado = await this.prisma.client.feriado.update({
+      where: { id },
+      data: {
+        nombre: input.nombre,
+        recargo: input.recargo,
+        ...(input.fecha ? { fecha: fecha(input.fecha) } : {}),
+      },
+    });
+    await this.auditar(u, 'feriado.editar', 'feriado', id, previo, feriado);
+    return feriado;
+  }
+
+  async borrarFeriado(u: UsuarioSesion, id: number) {
+    const previo = await this.prisma.client.feriado.findFirst({
+      where: { id, empresaId: u.empresaId },
+    });
+    if (!previo) throw new NotFoundException();
+    await this.prisma.client.feriado.delete({ where: { id } });
+    await this.auditar(u, 'feriado.borrar', 'feriado', id, previo, null);
+    return { ok: true };
+  }
+
+  // ---------- Tolerancias ----------
+
+  tolerancias(empresaId: number) {
+    return this.prisma.client.reglaTolerancia.findMany({
+      where: { empresaId },
+      include: {
+        sucursal: { select: { codigo: true, nombre: true } },
+        empleado: { select: { nombre: true, pin: true } },
+      },
+      orderBy: { id: 'asc' },
+    });
+  }
+
+  async crearTolerancia(u: UsuarioSesion, input: ToleranciaInput) {
+    this.validarAmbito(input);
+    const regla = await this.prisma.client.reglaTolerancia.create({
+      data: this.datosTolerancia(u.empresaId, input),
+    });
+    await this.auditar(u, 'tolerancia.crear', 'regla_tolerancia', regla.id, null, regla);
+    return regla;
+  }
+
+  async editarTolerancia(u: UsuarioSesion, id: number, input: ToleranciaInput) {
+    this.validarAmbito(input);
+    const previo = await this.prisma.client.reglaTolerancia.findFirst({
+      where: { id, empresaId: u.empresaId },
+    });
+    if (!previo) throw new NotFoundException();
+    const regla = await this.prisma.client.reglaTolerancia.update({
+      where: { id },
+      data: this.datosTolerancia(u.empresaId, input),
+    });
+    await this.auditar(u, 'tolerancia.editar', 'regla_tolerancia', id, previo, regla);
+    return regla;
+  }
+
+  async borrarTolerancia(u: UsuarioSesion, id: number) {
+    const previo = await this.prisma.client.reglaTolerancia.findFirst({
+      where: { id, empresaId: u.empresaId, ambito: { not: 'empresa' } },
+    });
+    if (!previo) {
+      throw new BadRequestException('No se puede borrar la tolerancia base de la empresa');
+    }
+    await this.prisma.client.reglaTolerancia.delete({ where: { id } });
+    await this.auditar(u, 'tolerancia.borrar', 'regla_tolerancia', id, previo, null);
+    return { ok: true };
+  }
+
+  // ---------- Jefes de area (destraba el flujo de permisos) ----------
+
+  areasConJefes(empresaId: number) {
+    return this.prisma.client.area.findMany({
+      where: { empresaId },
+      include: {
+        jefes: {
+          include: {
+            usuario: { select: { id: true, nombreCompleto: true, email: true, rol: true } },
+          },
+        },
+        _count: { select: { empleados: true } },
+      },
+      orderBy: { nombre: 'asc' },
+    });
+  }
+
+  /** Candidatos a jefe: usuarios que pueden aprobar (jefe_area/rrhh/admin). */
+  candidatosJefe(empresaId: number) {
+    return this.prisma.client.usuario.findMany({
+      where: { empresaId, activo: true, rol: { in: ['jefe_area', 'rrhh', 'admin'] } },
+      select: { id: true, nombreCompleto: true, email: true, rol: true },
+      orderBy: { email: 'asc' },
+    });
+  }
+
+  async agregarJefe(u: UsuarioSesion, areaId: number, usuarioId: number, esSuplente: boolean) {
+    const area = await this.prisma.client.area.findFirst({
+      where: { id: areaId, empresaId: u.empresaId },
+    });
+    const usuario = await this.prisma.client.usuario.findFirst({
+      where: { id: usuarioId, empresaId: u.empresaId },
+    });
+    if (!area || !usuario) throw new NotFoundException();
+    await this.prisma.client.areaJefe.upsert({
+      where: { areaId_usuarioId: { areaId, usuarioId } },
+      update: { esSuplente },
+      create: { areaId, usuarioId, esSuplente },
+    });
+    await this.auditar(u, 'area.agregar_jefe', 'area', areaId, null, { usuarioId, esSuplente });
+    return { ok: true };
+  }
+
+  async quitarJefe(u: UsuarioSesion, areaId: number, usuarioId: number) {
+    const area = await this.prisma.client.area.findFirst({
+      where: { id: areaId, empresaId: u.empresaId },
+    });
+    if (!area) throw new NotFoundException();
+    await this.prisma.client.areaJefe
+      .delete({ where: { areaId_usuarioId: { areaId, usuarioId } } })
+      .catch(() => undefined);
+    await this.auditar(u, 'area.quitar_jefe', 'area', areaId, { usuarioId }, null);
+    return { ok: true };
+  }
+
+  // ---------- helpers ----------
+
+  private validarAmbito(input: ToleranciaInput): void {
+    if (input.ambito === 'sucursal' && !input.sucursalId) {
+      throw new BadRequestException('Elige la sucursal para esta tolerancia');
+    }
+    if (input.ambito === 'empleado' && !input.empleadoId) {
+      throw new BadRequestException('Elige el empleado para esta tolerancia');
+    }
+  }
+
+  private datosTolerancia(empresaId: number, input: ToleranciaInput) {
+    return {
+      empresaId,
+      ambito: input.ambito,
+      sucursalId: input.ambito === 'sucursal' ? input.sucursalId : null,
+      empleadoId: input.ambito === 'empleado' ? input.empleadoId : null,
+      vigenteDesde: input.vigenteDesde ? fecha(input.vigenteDesde) : null,
+      vigenteHasta: input.vigenteHasta ? fecha(input.vigenteHasta) : null,
+      entradaMin: input.entradaMin,
+      almuerzoMin: input.almuerzoMin,
+      ventanaEntradaMin: input.ventanaEntradaMin,
+      ventanaAlmuerzoMin: input.ventanaAlmuerzoMin,
+      ventanaSalidaMin: input.ventanaSalidaMin,
+    };
+  }
+
+  private auditar(
+    u: UsuarioSesion,
+    accion: string,
+    entidad: string,
+    id: number,
+    antes: unknown,
+    despues: unknown,
+  ) {
+    return this.prisma.client.auditoria.create({
+      data: {
+        empresaId: u.empresaId,
+        usuarioId: u.id,
+        accion,
+        entidad,
+        entidadId: String(id),
+        antes: antes ? JSON.parse(JSON.stringify(antes)) : undefined,
+        despues: despues ? JSON.parse(JSON.stringify(despues)) : undefined,
+      },
+    });
+  }
+}

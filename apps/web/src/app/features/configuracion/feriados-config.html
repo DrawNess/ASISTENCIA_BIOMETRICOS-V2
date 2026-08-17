@@ -1,0 +1,79 @@
+<div class="mb-4 flex items-center justify-between">
+  <p class="text-gx-muted text-sm">
+    En un feriado no se cuentan retrasos ni faltas. Si alguien trabaja, sus horas cuentan como extra
+    con el recargo indicado.
+  </p>
+  <p-button label="Nuevo feriado" icon="pi pi-plus" (onClick)="nuevo()" />
+</div>
+
+<div class="gx-card p-0!">
+  <p-table [value]="feriados()" [loading]="cargando()">
+    <ng-template #header>
+      <tr>
+        <th>Fecha</th>
+        <th>Nombre</th>
+        <th class="text-right!">Recargo</th>
+        <th></th>
+      </tr>
+    </ng-template>
+    <ng-template #body let-f>
+      <tr>
+        <td class="tabular-nums">{{ f.fecha | date: 'dd/MM/yyyy' : 'UTC' }}</td>
+        <td class="font-semibold">{{ f.nombre }}</td>
+        <td class="text-right tabular-nums">{{ f.recargo }}x</td>
+        <td class="text-right whitespace-nowrap">
+          <p-button label="Editar" size="small" [text]="true" (onClick)="editar(f)" />
+          <p-button
+            icon="pi pi-trash"
+            size="small"
+            severity="danger"
+            [text]="true"
+            (onClick)="borrar(f)"
+          />
+        </td>
+      </tr>
+    </ng-template>
+  </p-table>
+</div>
+
+<p-dialog
+  [header]="editando() ? 'Editar feriado' : 'Nuevo feriado'"
+  [visible]="modal()"
+  (visibleChange)="modal.set($event)"
+  [modal]="true"
+  [style]="{ width: '24rem' }"
+  [draggable]="false"
+>
+  <form class="flex flex-col gap-4 pt-1" [formGroup]="form">
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Fecha</span>
+      <p-datepicker
+        formControlName="fecha"
+        dateFormat="dd/mm/yy"
+        [showIcon]="true"
+        styleClass="w-full"
+      />
+    </label>
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Nombre</span>
+      <input pInputText formControlName="nombre" placeholder="Ej. Dia de la Independencia" />
+    </label>
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Recargo (multiplicador de horas)</span>
+      <p-inputnumber
+        formControlName="recargo"
+        [min]="1"
+        [max]="9.9"
+        [minFractionDigits]="1"
+        [maxFractionDigits]="1"
+        styleClass="w-full"
+      />
+    </label>
+  </form>
+  <ng-template #footer>
+    <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="modal.set(false)" />
+    <p-button label="Guardar" (onClick)="guardar()" />
+  </ng-template>
+</p-dialog>
+
+<p-confirmdialog />

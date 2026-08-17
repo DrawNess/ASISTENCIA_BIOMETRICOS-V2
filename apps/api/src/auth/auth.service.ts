@@ -1,5 +1,11 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { Injectable, UnauthorizedException, HttpException, HttpStatus } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  UnauthorizedException,
+  HttpException,
+  HttpStatus,
+} from '@nestjs/common';
 import { hash as argonHash, verify } from '@node-rs/argon2';
 import type { LoginInput, UsuarioSesion } from '@asistencia/shared';
 import type { Usuario } from '@asistencia/db';
@@ -81,6 +87,35 @@ export class AuthService {
     await this.prisma.client.sesion
       .delete({ where: { tokenHash: hashToken(token) } })
       .catch(() => undefined); // sesion ya inexistente: logout idempotente
+  }
+
+  /**
+   * Cambio de contrasena propio: verifica la actual y re-hashea a argon2id.
+   * Cierra las DEMAS sesiones del usuario (mantiene la que hace el cambio).
+   */
+  async cambiarPasswordPropio(
+    usuarioId: number,
+    actual: string,
+    nueva: string,
+    tokenActual: string | undefined,
+  ): Promise<void> {
+    const usuario = await this.prisma.client.usuario.findUnique({ where: { id: usuarioId } });
+    if (!usuario) throw new UnauthorizedException();
+    if (!(await this.verificarPassword(usuario.passwordHash, actual))) {
+      throw new BadRequestException('La contrasena actual no es correcta');
+    }
+    await this.prisma.client.$transaction([
+      this.prisma.client.usuario.update({
+        where: { id: usuarioId },
+        data: { passwordHash: await argonHash(nueva) },
+      }),
+      this.prisma.client.sesion.deleteMany({
+        where: {
+          usuarioId,
+          ...(tokenActual ? { tokenHash: { not: hashToken(tokenActual) } } : {}),
+        },
+      }),
+    ]);
   }
 
   /** Verifica argon2id (V2) o el formato legado de V1: scrypt$N$r$p$salt$hash */

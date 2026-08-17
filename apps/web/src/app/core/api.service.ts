@@ -129,4 +129,8 @@ export class ApiService {
   patch<T>(ruta: string, body: unknown): Promise<T> {
     return firstValueFrom(this.http.patch<T>(`${API}${ruta}`, body));
   }
+
+  del<T>(ruta: string): Promise<T> {
+    return firstValueFrom(this.http.delete<T>(`${API}${ruta}`));
+  }
 }

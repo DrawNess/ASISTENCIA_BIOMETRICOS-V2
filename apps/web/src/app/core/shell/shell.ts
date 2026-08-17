@@ -6,6 +6,7 @@ import {
   ClockIcon,
   FileTextIcon,
   HouseIcon,
+  KeyIcon,
   LogOutIcon,
   LucideAngularModule,
   LucideIconData,
@@ -18,6 +19,7 @@ import { ToastModule } from 'primeng/toast';
 import { ROL_LABEL, type Rol } from '@asistencia/shared';
 import { AuthService } from '../auth.service';
 import { ApiService } from '../api.service';
+import { CambiarPassword } from '../cambiar-password/cambiar-password';
 
 interface NavItem {
   label: string;
@@ -42,7 +44,14 @@ const NAV_ITEMS: NavItem[] = [
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, LucideAngularModule, ToastModule],
+  imports: [
+    RouterOutlet,
+    RouterLink,
+    RouterLinkActive,
+    LucideAngularModule,
+    ToastModule,
+    CambiarPassword,
+  ],
   templateUrl: './shell.html',
   styleUrl: './shell.css',
 })
@@ -55,10 +64,12 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly MenuIcon = MenuIcon;
   protected readonly BellIcon = BellIcon;
   protected readonly LogOutIcon = LogOutIcon;
+  protected readonly KeyIcon = KeyIcon;
 
   protected readonly menuColapsado = signal(false);
   protected readonly bandeja = signal(0);
   protected readonly noLeidas = signal(0);
+  protected readonly cambiarClave = signal(false);
 
   async ngOnInit(): Promise<void> {
     await this.refrescarBadges();

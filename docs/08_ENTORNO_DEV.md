@@ -101,6 +101,31 @@ pnpm test:e2e     # api + receptor + fake-device contra compose
 - Regla de imports (lint): `libs/domain` no puede importar Nest/Prisma/Angular.
 - Pre-commit opcional con `pnpm check`.
 
+## 4b. CLI de emergencia (recuperar acceso)
+
+Si se pierde la clave de admin o hay que crear uno desde cero, se corre dentro
+del container de la api (no expone nada a la red):
+
+```bash
+# reset con clave conocida
+docker exec asistencia-v2-api-1 node apps/api/dist/cli.js reset-password admin@gemmatex.com.bo nueva-clave
+
+# reset generando una clave aleatoria (la imprime)
+docker exec asistencia-v2-api-1 node apps/api/dist/cli.js reset-password admin@gemmatex.com.bo
+
+# crear un admin nuevo
+docker exec asistencia-v2-api-1 node apps/api/dist/cli.js crear-admin otro@gemmatex.com.bo su-clave "Nombre"
+
+# ver quien es admin
+docker exec asistencia-v2-api-1 node apps/api/dist/cli.js listar-admins
+```
+
+En dev local (Modo B): `DATABASE_URL=... node apps/api/dist/cli.js <comando>`.
+Todo reset cierra las sesiones del usuario afectado (fuerza re-login).
+En la web, un admin también puede crear usuarios y restablecer contraseñas
+desde **Configuración → Usuarios**, y cualquier usuario cambia la suya con el
+ícono de llave del encabezado.
+
 ## 5. Flujo git y deploy
 
 - `master` = desplegable siempre; ramas cortas por feature; merge con

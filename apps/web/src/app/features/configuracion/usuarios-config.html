@@ -1,0 +1,176 @@
+@if (adminsActivos() <= 1) {
+  <p-message severity="warn" styleClass="mb-4 w-full">
+    Solo hay un administrador activo. Si pierdes esa clave o desactivas la cuenta, nadie podra
+    administrar el sistema. Crea un segundo admin.
+  </p-message>
+}
+
+<div class="mb-4 flex justify-end">
+  <p-button label="Nuevo usuario" icon="pi pi-plus" (onClick)="nuevo()" />
+</div>
+
+<div class="gx-card p-0!">
+  <p-table [value]="usuarios()" [loading]="cargando()">
+    <ng-template #header>
+      <tr>
+        <th>Email</th>
+        <th>Nombre</th>
+        <th>Rol</th>
+        <th>Empleado vinculado</th>
+        <th>Ultimo ingreso</th>
+        <th>Estado</th>
+        <th></th>
+      </tr>
+    </ng-template>
+    <ng-template #body let-u>
+      <tr>
+        <td class="font-semibold">{{ u.email }}</td>
+        <td>{{ u.nombreCompleto || '-' }}</td>
+        <td>
+          <span class="gx-role-pill gx-role-{{ u.rol }}">{{ labelRol(u.rol) }}</span>
+          @if (u.rol === 'rrhh' && u.canEditMarks) {
+            <span class="text-gx-muted ml-1 text-xs">edita marcas</span>
+          }
+        </td>
+        <td>
+          @if (u.empleado) {
+            {{ u.empleado.nombre }}
+            <span class="text-gx-muted text-xs"
+              >{{ u.empleado.sucursal.codigo }}-{{ u.empleado.pin }}</span
+            >
+          } @else {
+            <span class="text-gx-muted">-</span>
+          }
+        </td>
+        <td class="text-sm">
+          {{ u.ultimoLogin ? (u.ultimoLogin | date: 'dd/MM/yy HH:mm') : 'Nunca' }}
+        </td>
+        <td>
+          <p-tag
+            [severity]="u.activo ? 'success' : 'secondary'"
+            [value]="u.activo ? 'Activo' : 'Inactivo'"
+          />
+        </td>
+        <td class="text-right whitespace-nowrap">
+          <p-button label="Editar" size="small" [text]="true" (onClick)="editar(u)" />
+          <p-button
+            label="Clave"
+            size="small"
+            [text]="true"
+            (onClick)="reseteando.set(u); nuevaClave.set('')"
+          />
+        </td>
+      </tr>
+    </ng-template>
+  </p-table>
+</div>
+
+<!-- Modal crear / editar -->
+<p-dialog
+  [header]="editando() ? 'Editar usuario' : 'Nuevo usuario'"
+  [visible]="modalAbierto()"
+  (visibleChange)="modalAbierto.set($event)"
+  [modal]="true"
+  [style]="{ width: '28rem' }"
+  [draggable]="false"
+>
+  <form class="flex flex-col gap-4 pt-1" [formGroup]="form">
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Email corporativo</span>
+      <input pInputText formControlName="email" type="email" placeholder="nombre@gemmatex.com.bo" />
+    </label>
+    @if (!editando()) {
+      <label class="flex flex-col gap-1.5">
+        <span class="text-gx-muted text-xs font-semibold">Contrasena inicial (min. 8)</span>
+        <p-password
+          formControlName="password"
+          [feedback]="false"
+          [toggleMask]="true"
+          styleClass="w-full"
+          inputStyleClass="w-full"
+        />
+      </label>
+    }
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Nombre completo</span>
+      <input pInputText formControlName="nombreCompleto" />
+    </label>
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Rol</span>
+      <p-select
+        formControlName="rol"
+        [options]="opcionesRol"
+        optionLabel="label"
+        optionValue="value"
+        styleClass="w-full"
+      />
+    </label>
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold"
+        >Empleado vinculado (para "Mi asistencia")</span
+      >
+      <p-select
+        formControlName="empleadoId"
+        [options]="empleados()"
+        optionValue="id"
+        [filter]="true"
+        filterBy="nombre,pin"
+        [showClear]="true"
+        placeholder="Sin vincular"
+        styleClass="w-full"
+      >
+        <ng-template let-e #item>{{ e.nombre }} ({{ e.sucursal.codigo }}-{{ e.pin }})</ng-template>
+        <ng-template let-e #selectedItem>{{ e.nombre }}</ng-template>
+      </p-select>
+    </label>
+    @if (form.value.rol === 'rrhh') {
+      <label class="flex items-center gap-2">
+        <p-checkbox formControlName="canEditMarks" [binary]="true" inputId="cem" />
+        <span class="text-sm">Puede agregar/editar marcas manuales</span>
+      </label>
+    }
+    @if (editando()) {
+      <label class="flex items-center gap-2">
+        <p-checkbox formControlName="activo" [binary]="true" inputId="uAct" />
+        <span class="text-sm">Cuenta activa</span>
+      </label>
+    }
+  </form>
+  <ng-template #footer>
+    <p-button
+      label="Cancelar"
+      severity="secondary"
+      [text]="true"
+      (onClick)="modalAbierto.set(false)"
+    />
+    <p-button label="Guardar" (onClick)="guardar()" />
+  </ng-template>
+</p-dialog>
+
+<!-- Modal reset password -->
+<p-dialog
+  [header]="'Restablecer contrasena'"
+  [visible]="reseteando() !== null"
+  (visibleChange)="!$event && reseteando.set(null)"
+  [modal]="true"
+  [style]="{ width: '24rem' }"
+  [draggable]="false"
+>
+  <p class="text-gx-muted mb-3 text-sm">
+    Fija una contrasena nueva para <b>{{ reseteando()?.email }}</b
+    >. Se cerraran sus sesiones y debera volver a entrar.
+  </p>
+  <label class="flex flex-col gap-1.5">
+    <span class="text-gx-muted text-xs font-semibold">Nueva contrasena (min. 8)</span>
+    <input pInputText [value]="nuevaClave()" (input)="nuevaClave.set($any($event.target).value)" />
+  </label>
+  <ng-template #footer>
+    <p-button
+      label="Cancelar"
+      severity="secondary"
+      [text]="true"
+      (onClick)="reseteando.set(null)"
+    />
+    <p-button label="Restablecer" [disabled]="nuevaClave().length < 8" (onClick)="resetear()" />
+  </ng-template>
+</p-dialog>

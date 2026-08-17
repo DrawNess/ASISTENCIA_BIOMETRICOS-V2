@@ -10,7 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { loginSchema, type UsuarioSesion } from '@asistencia/shared';
+import { cambiarPasswordSchema, loginSchema, type UsuarioSesion } from '@asistencia/shared';
 import { AuthService } from './auth.service';
 import { SessionGuard } from './session.guard';
 import { UsuarioActual } from './usuario.decorator';
@@ -61,6 +61,27 @@ export class AuthController {
     const token = req.cookies?.[SESSION_COOKIE];
     if (token) await this.auth.logout(token);
     res.clearCookie(SESSION_COOKIE, { path: '/' });
+    return { ok: true };
+  }
+
+  @Post('cambiar-password')
+  @HttpCode(200)
+  @UseGuards(SessionGuard)
+  async cambiarPassword(
+    @UsuarioActual() usuario: UsuarioSesion,
+    @Req() req: FastifyRequest,
+    @Body() body: unknown,
+  ): Promise<{ ok: boolean }> {
+    const parsed = cambiarPasswordSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Datos invalidos');
+    }
+    await this.auth.cambiarPasswordPropio(
+      usuario.id,
+      parsed.data.actual,
+      parsed.data.nueva,
+      req.cookies?.[SESSION_COOKIE],
+    );
     return { ok: true };
   }
 }
