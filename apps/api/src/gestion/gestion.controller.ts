@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   NotFoundException,
   Param,
@@ -38,6 +39,19 @@ const dispositivoPatch = z.object({
   horarioSemanalId: z.number().int().nullable().optional(),
   autorizado: z.boolean().optional(),
 });
+
+const sucursalCrear = z.object({
+  codigo: z.string().trim().min(1).max(10),
+  nombre: z.string().trim().min(1),
+  timezone: z.string().trim().min(1).nullable().optional(),
+  color: z.string().trim().nullable().optional(),
+  horarioSemanalId: z.number().int().nullable().optional(),
+});
+
+/** 'OF', 'LLJ': corto, mayusculas, sin espacios ni guiones (doc esquema). */
+function normalizarCodigo(codigo: string): string {
+  return codigo.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const r = schema.safeParse(body);
@@ -130,8 +144,55 @@ export class GestionController {
   sucursales(@UsuarioActual() u: UsuarioSesion) {
     return this.prisma.client.sucursal.findMany({
       where: { empresaId: u.empresaId },
+      include: { _count: { select: { empleados: true, dispositivos: true } } },
       orderBy: { codigo: 'asc' },
     });
+  }
+
+  @Post('sucursales')
+  @Roles('admin')
+  async crearSucursal(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    const data = parse(sucursalCrear, body);
+    const codigo = normalizarCodigo(data.codigo);
+    if (!codigo) throw new BadRequestException('El codigo debe tener letras o numeros');
+    const existe = await this.prisma.client.sucursal.findUnique({
+      where: { empresaId_codigo: { empresaId: u.empresaId, codigo } },
+    });
+    if (existe) throw new BadRequestException(`Ya existe una sucursal con el codigo ${codigo}`);
+    const suc = await this.prisma.client.sucursal.create({
+      data: { empresaId: u.empresaId, ...data, codigo },
+    });
+    await this.auditar(u, 'sucursal.crear', 'sucursal', suc.id, null, suc);
+    return suc;
+  }
+
+  @Patch('sucursales/:id')
+  @Roles('admin')
+  async editarSucursal(
+    @UsuarioActual() u: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: unknown,
+  ) {
+    const data = parse(sucursalCrear.partial(), body);
+    const previo = await this.prisma.client.sucursal.findFirst({
+      where: { id, empresaId: u.empresaId },
+    });
+    if (!previo) throw new NotFoundException();
+    const patch: Record<string, unknown> = { ...data };
+    if (data.codigo !== undefined) {
+      const codigo = normalizarCodigo(data.codigo);
+      if (!codigo) throw new BadRequestException('El codigo debe tener letras o numeros');
+      if (codigo !== previo.codigo) {
+        const existe = await this.prisma.client.sucursal.findUnique({
+          where: { empresaId_codigo: { empresaId: u.empresaId, codigo } },
+        });
+        if (existe) throw new BadRequestException(`Ya existe una sucursal con el codigo ${codigo}`);
+      }
+      patch.codigo = codigo;
+    }
+    const suc = await this.prisma.client.sucursal.update({ where: { id }, data: patch });
+    await this.auditar(u, 'sucursal.editar', 'sucursal', id, previo, suc);
+    return suc;
   }
 
   @Get('horarios')
@@ -204,6 +265,42 @@ export class GestionController {
       orderBy: { id: 'desc' },
       take: 30,
     });
+  }
+
+  /**
+   * Elimina un equipo y su rastro (comandos, y sus marcas si se confirma).
+   * Los empleados quedan (se les desvincula el equipo habitual). Borrar marcas
+   * es destructivo: exige ?confirmarMarcas=true cuando el equipo tiene datos.
+   */
+  @Delete('dispositivos/:id')
+  @Roles('admin')
+  async eliminarDispositivo(
+    @UsuarioActual() u: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+    @Query('confirmarMarcas') confirmarMarcas?: string,
+  ) {
+    const disp = await this.prisma.client.dispositivo.findFirst({
+      where: { id, empresaId: u.empresaId },
+      include: { _count: { select: { marcaciones: true } } },
+    });
+    if (!disp) throw new NotFoundException();
+    const marcas = disp._count.marcaciones;
+    if (marcas > 0 && confirmarMarcas !== 'true') {
+      throw new BadRequestException(
+        `El equipo tiene ${marcas} marcas. Se requiere confirmacion explicita para eliminarlas.`,
+      );
+    }
+    await this.prisma.client.$transaction(async (tx) => {
+      await tx.comandoDispositivo.deleteMany({ where: { dispositivoId: id } });
+      await tx.empleado.updateMany({
+        where: { dispositivoHabitualId: id },
+        data: { dispositivoHabitualId: null },
+      });
+      if (marcas > 0) await tx.marcacion.deleteMany({ where: { dispositivoId: id } });
+      await tx.dispositivo.delete({ where: { id } });
+    });
+    await this.auditar(u, 'dispositivo.eliminar', 'dispositivo', id, disp, null);
+    return { ok: true, marcasEliminadas: marcas };
   }
 
   // ---------- Marcaciones recientes (dashboard) ----------

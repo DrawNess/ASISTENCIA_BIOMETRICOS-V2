@@ -45,6 +45,13 @@
         <td class="text-right whitespace-nowrap">
           <p-button label="Historico" size="small" [text]="true" (onClick)="resync(d)" />
           <p-button label="Editar" size="small" [text]="true" (onClick)="abrirModal(d)" />
+          <p-button
+            label="Eliminar"
+            size="small"
+            severity="danger"
+            [text]="true"
+            (onClick)="pedirEliminar(d)"
+          />
         </td>
       </tr>
     </ng-template>
@@ -130,5 +137,78 @@
       (onClick)="modalAbierto.set(false)"
     />
     <p-button label="Guardar" (onClick)="guardar()" />
+  </ng-template>
+</p-dialog>
+
+<!-- Eliminar equipo: doble confirmacion -->
+<p-dialog
+  [header]="pasoEliminar() === 1 ? 'Eliminar equipo' : 'Confirmacion final'"
+  [visible]="eliminando() !== null"
+  (visibleChange)="!$event && eliminando.set(null)"
+  [modal]="true"
+  [style]="{ width: '28rem' }"
+  [draggable]="false"
+>
+  @if (eliminando(); as d) {
+    @if (pasoEliminar() === 1) {
+      <p class="text-sm">
+        Vas a eliminar el equipo
+        <span class="font-semibold">{{ d.alias || d.sn }}</span>
+        <span class="text-gx-muted font-mono">({{ d.sn }})</span>.
+      </p>
+      <p class="text-gx-muted mt-2 text-sm">
+        @if (d._count.marcaciones > 0) {
+          Tiene <span class="font-semibold text-red-600">{{ d._count.marcaciones }} marcas</span>
+          registradas. Al eliminarlo se borraran tambien.
+        } @else {
+          No tiene marcas registradas.
+        }
+        Los empleados no se borran (quedan sin equipo habitual).
+      </p>
+    } @else {
+      <p class="text-sm">
+        Esta accion <span class="font-semibold">no se puede deshacer</span>. Se eliminara
+        <span class="font-semibold">{{ d.alias || d.sn }}</span>
+        @if (d._count.marcaciones > 0) {
+          y sus <span class="font-semibold text-red-600">{{ d._count.marcaciones }} marcas</span>.
+        } @else {
+          .
+        }
+      </p>
+      @if (d._count.marcaciones > 0) {
+        <label class="mt-3 flex items-center gap-2">
+          <p-checkbox
+            [ngModel]="confirmoMarcas()"
+            (ngModelChange)="confirmoMarcas.set($event)"
+            [binary]="true"
+            inputId="confMarcas"
+          />
+          <span class="text-sm">Confirmo eliminar las {{ d._count.marcaciones }} marcas</span>
+        </label>
+      }
+    }
+  }
+
+  <ng-template #footer>
+    @if (eliminando(); as d) {
+      @if (pasoEliminar() === 1) {
+        <p-button
+          label="Cancelar"
+          severity="secondary"
+          [text]="true"
+          (onClick)="eliminando.set(null)"
+        />
+        <p-button label="Continuar" severity="danger" (onClick)="pasoEliminar.set(2)" />
+      } @else {
+        <p-button label="Volver" severity="secondary" [text]="true" (onClick)="pasoEliminar.set(1)" />
+        <p-button
+          label="Eliminar definitivamente"
+          severity="danger"
+          [loading]="borrando()"
+          [disabled]="d._count.marcaciones > 0 && !confirmoMarcas()"
+          (onClick)="confirmarEliminar()"
+        />
+      }
+    }
   </ng-template>
 </p-dialog>

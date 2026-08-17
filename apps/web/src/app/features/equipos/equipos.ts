@@ -1,6 +1,6 @@
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { FormBuilder, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { MessageService } from 'primeng/api';
 import { TableModule } from 'primeng/table';
 import { DialogModule } from 'primeng/dialog';
@@ -26,6 +26,7 @@ interface HorarioDto {
   imports: [
     DatePipe,
     ReactiveFormsModule,
+    FormsModule,
     TableModule,
     DialogModule,
     ButtonModule,
@@ -49,6 +50,12 @@ export class Equipos implements OnInit, OnDestroy {
   readonly cargando = signal(true);
   readonly modalAbierto = signal(false);
   readonly editando = signal<DispositivoDto | null>(null);
+
+  // Borrado con doble confirmacion (paso 1 -> paso 2)
+  readonly eliminando = signal<DispositivoDto | null>(null);
+  readonly pasoEliminar = signal<1 | 2>(1);
+  readonly confirmoMarcas = signal(false);
+  readonly borrando = signal(false);
 
   readonly form = this.fb.nonNullable.group({
     alias: '',
@@ -127,6 +134,31 @@ export class Equipos implements OnInit, OnDestroy {
       });
     } catch {
       this.toast.add({ severity: 'error', summary: 'Error', detail: 'No se pudo encolar' });
+    }
+  }
+
+  pedirEliminar(d: DispositivoDto): void {
+    this.eliminando.set(d);
+    this.pasoEliminar.set(1);
+    this.confirmoMarcas.set(false);
+  }
+
+  async confirmarEliminar(): Promise<void> {
+    const d = this.eliminando();
+    if (!d) return;
+    const marcas = d._count.marcaciones;
+    if (marcas > 0 && !this.confirmoMarcas()) return;
+    this.borrando.set(true);
+    try {
+      const q = marcas > 0 ? '?confirmarMarcas=true' : '';
+      await this.api.del(`/dispositivos/${d.id}${q}`);
+      this.toast.add({ severity: 'success', summary: 'Equipo eliminado', detail: d.alias || d.sn });
+      this.eliminando.set(null);
+      await this.cargar(false);
+    } catch {
+      this.toast.add({ severity: 'error', summary: 'Error', detail: 'No se pudo eliminar el equipo' });
+    } finally {
+      this.borrando.set(false);
     }
   }
 }

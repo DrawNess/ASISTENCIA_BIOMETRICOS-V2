@@ -1,0 +1,82 @@
+<div class="mb-4 flex items-center justify-between">
+  <p class="text-gx-muted text-sm">
+    Cada sucursal agrupa sus equipos y empleados. El codigo (ej. LLJ, ILL) es corto y unico; los
+    equipos se asignan a su sucursal en la pantalla de Equipos.
+  </p>
+  <p-button label="Nueva sucursal" icon="pi pi-plus" (onClick)="nueva()" />
+</div>
+
+<div class="gx-card p-0!">
+  <p-table [value]="sucursales()" [loading]="cargando()">
+    <ng-template #header>
+      <tr>
+        <th>Sucursal</th>
+        <th>Codigo</th>
+        <th>Zona horaria</th>
+        <th>Equipos</th>
+        <th>Empleados</th>
+        <th></th>
+      </tr>
+    </ng-template>
+    <ng-template #body let-s>
+      <tr>
+        <td>
+          <span
+            class="mr-1.5 inline-block size-2.5 rounded-full align-middle"
+            [style.background]="s.color ?? '#d8dee4'"
+          ></span>
+          <span class="font-semibold">{{ s.nombre }}</span>
+        </td>
+        <td class="font-mono text-sm">{{ s.codigo }}</td>
+        <td class="text-sm">{{ s.timezone || 'Hereda de la empresa' }}</td>
+        <td>{{ s._count?.dispositivos ?? 0 }}</td>
+        <td>{{ s._count?.empleados ?? 0 }}</td>
+        <td class="text-right">
+          <p-button label="Editar" size="small" [text]="true" (onClick)="editar(s)" />
+        </td>
+      </tr>
+    </ng-template>
+  </p-table>
+</div>
+
+<p-dialog
+  [header]="editando() ? 'Editar sucursal' : 'Nueva sucursal'"
+  [visible]="modal()"
+  (visibleChange)="modal.set($event)"
+  [modal]="true"
+  [style]="{ width: '26rem' }"
+  [draggable]="false"
+>
+  <form class="flex flex-col gap-4 pt-1" [formGroup]="form">
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Nombre</span>
+      <input pInputText formControlName="nombre" placeholder="Ej. Illampu" />
+    </label>
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Codigo (corto, unico)</span>
+      <input pInputText formControlName="codigo" placeholder="Ej. ILL" class="uppercase" />
+    </label>
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Zona horaria (opcional)</span>
+      <input pInputText formControlName="timezone" placeholder="Hereda de la empresa (America/La_Paz)" />
+    </label>
+    <div class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Color (graficas comparativas)</span>
+      <div class="flex gap-2">
+        @for (c of paleta; track c) {
+          <button
+            type="button"
+            class="size-7 rounded-full border-2"
+            [style.background]="c"
+            [style.border-color]="form.value.color === c ? '#00123c' : 'transparent'"
+            (click)="form.controls.color.setValue(c)"
+          ></button>
+        }
+      </div>
+    </div>
+  </form>
+  <ng-template #footer>
+    <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="modal.set(false)" />
+    <p-button label="Guardar" (onClick)="guardar()" />
+  </ng-template>
+</p-dialog>

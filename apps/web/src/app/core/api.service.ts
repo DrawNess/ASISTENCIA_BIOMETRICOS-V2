@@ -11,6 +11,9 @@ export interface SucursalDto {
   codigo: string;
   nombre: string;
   color: string | null;
+  timezone?: string | null;
+  horarioSemanalId?: number | null;
+  _count?: { empleados: number; dispositivos: number };
 }
 
 export interface AreaDto {
