@@ -6,42 +6,42 @@
   <table class="border-gx-report-border bg-gx-surface ficha-cabecera mb-5 w-full border text-sm">
     <tbody>
       <!-- Identidad -->
+      <!-- Nombre y, al lado, area / sucursal / periodo bien visibles -->
       <tr class="bg-gx-report-strong text-gx-navy">
         <td class="border-gx-report-border border px-3 py-2" colspan="6">
-          <span class="text-base font-bold">{{ e.nombre }}</span>
-          <span class="text-gx-primary border-gx-border ml-2 rounded border bg-white px-1.5 py-0.5 font-mono text-xs font-bold">
-            ID {{ e.pin }}
-          </span>
-        </td>
-      </tr>
+          <div class="flex flex-wrap items-center justify-between gap-x-8 gap-y-2">
+            <div class="flex items-center gap-2">
+              <span class="text-lg leading-tight font-bold">{{ e.nombre }}</span>
+              <span
+                class="text-gx-primary border-gx-border rounded border bg-white px-1.5 py-0.5 font-mono text-xs font-bold"
+              >
+                ID {{ e.pin }}
+              </span>
+            </div>
 
-      <!-- Area, sucursal y periodo: los datos que ubican el reporte -->
-      <tr class="text-gx-navy">
-        <th
-          class="bg-gx-report-head border-gx-report-border border px-2 py-1 text-left text-[0.62rem] font-semibold uppercase"
-        >
-          Area
-        </th>
-        <td class="border-gx-report-border border px-3 py-1.5 text-center text-base font-bold">
-          {{ e.area ?? 'Sin area' }}
-        </td>
-        <th
-          class="bg-gx-report-head border-gx-report-border border px-2 py-1 text-left text-[0.62rem] font-semibold uppercase"
-        >
-          Sucursal
-        </th>
-        <td class="border-gx-report-border border px-3 py-1.5 text-center text-base font-bold">
-          {{ e.sucursal }}
-        </td>
-        <th
-          class="bg-gx-report-head border-gx-report-border border px-2 py-1 text-left text-[0.62rem] font-semibold uppercase"
-        >
-          Periodo
-        </th>
-        <td class="border-gx-report-border border px-3 py-1.5 text-center">
-          <div class="text-base font-bold">{{ periodoMes() }}</div>
-          <div class="text-gx-muted text-[0.68rem]">
-            {{ fechaCorta(desde()) }} a {{ fechaCorta(hasta()) }}
+            <div class="flex flex-wrap items-center gap-x-7 gap-y-2">
+              <div>
+                <div class="text-gx-muted text-[0.58rem] font-semibold tracking-wider uppercase">
+                  Area
+                </div>
+                <div class="text-base leading-tight font-bold">{{ e.area ?? 'Sin area' }}</div>
+              </div>
+              <div class="border-gx-report-border border-l pl-7">
+                <div class="text-gx-muted text-[0.58rem] font-semibold tracking-wider uppercase">
+                  Sucursal
+                </div>
+                <div class="text-base leading-tight font-bold">{{ e.sucursal }}</div>
+              </div>
+              <div class="border-gx-report-border border-l pl-7">
+                <div class="text-gx-muted text-[0.58rem] font-semibold tracking-wider uppercase">
+                  Periodo
+                </div>
+                <div class="text-base leading-tight font-bold">{{ periodoMes() }}</div>
+                <div class="text-gx-muted text-[0.62rem]">
+                  {{ fechaCorta(desde()) }} a {{ fechaCorta(hasta()) }}
+                </div>
+              </div>
+            </div>
           </div>
         </td>
       </tr>
