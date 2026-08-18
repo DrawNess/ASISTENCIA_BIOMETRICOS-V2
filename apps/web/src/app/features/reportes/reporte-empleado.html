@@ -15,7 +15,9 @@
     [desde]="desde()"
     [hasta]="hasta()"
     [editable]="puedeEditar()"
+    [puedeEditarDatos]="puedeEditarDatos()"
     (editar)="abrirEditar($event)"
+    (cambio)="recargar()"
   />
 
   <app-editar-marcas

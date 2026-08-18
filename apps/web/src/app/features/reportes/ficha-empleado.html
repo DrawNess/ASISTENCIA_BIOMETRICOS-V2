@@ -1,80 +1,146 @@
 @let e = emp();
 
 <div class="ficha-emp">
-  <!-- Cabecera del periodo (como V1) -->
-  <table class="border-gx-report-border mb-4 w-full border text-sm">
-    <tbody>
-      <tr>
-        <th class="bg-gx-active border-gx-report-border border px-3 py-1.5 text-left">Area</th>
-        <td class="border-gx-report-border border px-3 py-1.5 text-center">{{ e.area ?? '-' }}</td>
-        <th class="bg-gx-active border-gx-report-border border px-3 py-1.5 text-left">Sucursal</th>
-        <td class="border-gx-report-border border px-3 py-1.5 text-center">{{ e.sucursal }}</td>
-        <th class="bg-gx-active border-gx-report-border border px-3 py-1.5 text-left">Nombre</th>
-        <td class="border-gx-report-border border px-3 py-1.5 font-semibold">{{ e.nombre }}</td>
-      </tr>
-      <tr>
-        <th class="bg-gx-active border-gx-report-border border px-3 py-1.5 text-left">Periodo</th>
-        <td class="border-gx-report-border border px-3 py-1.5 text-center" colspan="3">
-          {{ desde() }} hasta {{ hasta() }}
-        </td>
-        <th class="bg-gx-active border-gx-report-border border px-3 py-1.5 text-left">ID</th>
-        <td class="border-gx-report-border border px-3 py-1.5 font-mono">{{ e.pin }}</td>
-      </tr>
-      <tr>
-        <th class="bg-gx-active border-gx-report-border border px-3 py-1.5 text-left">Retardo</th>
-        <td
-          class="border-gx-report-border border px-3 py-1.5 text-center text-base font-bold"
-          [class.text-gx-danger]="e.resumen.retrasoMinutos > 0"
-        >
-          {{ e.resumen.retrasoMinutos }} min
-          <span class="text-gx-muted text-xs font-normal">({{ e.resumen.retrasoCantidad }})</span>
-        </td>
-        <th class="bg-gx-active border-gx-report-border border px-3 py-1.5 text-left">
-          Salida temprana
-        </th>
-        <td
-          class="border-gx-report-border border px-3 py-1.5 text-center text-base font-bold"
-          [class.text-gx-danger]="e.resumen.salidaTempranoMinutos > 0"
-        >
-          {{ e.resumen.salidaTempranoMinutos }} min
-          <span class="text-gx-muted text-xs font-normal">
-            ({{ e.resumen.salidaTempranoCantidad }})
-          </span>
-        </td>
-        <th class="bg-gx-active border-gx-report-border border px-3 py-1.5 text-left">Faltas</th>
-        <td
-          class="border-gx-report-border border px-3 py-1.5 text-center font-bold"
-          [class.text-gx-danger]="e.resumen.faltas > 0"
-        >
-          {{ e.resumen.faltas }}
-        </td>
-      </tr>
-      <tr>
-        <th class="bg-gx-active border-gx-report-border border px-3 py-1.5 text-left">
-          Dias marcados
-        </th>
-        <td class="border-gx-report-border border px-3 py-1.5 text-center">
-          {{ e.resumen.diasConMarca }}<span class="text-gx-muted">/{{ e.resumen.diasLaborables }}</span>
-        </td>
-        <th class="bg-gx-active border-gx-report-border border px-3 py-1.5 text-left">Horas trab.</th>
-        <td class="border-gx-report-border border px-3 py-1.5 text-center tabular-nums">
-          {{ e.resumen.horasTrabajadas | number: '1.2-2' }}
-        </td>
-        <th class="bg-gx-active border-gx-report-border border px-3 py-1.5 text-left">Permiso</th>
-        <td class="border-gx-report-border border px-3 py-1.5 text-center">
-          {{ e.resumen.permisosDias }}
-        </td>
-      </tr>
-      <tr>
-        <th class="bg-gx-active border-gx-report-border border px-3 py-1.5 text-left align-top">
-          Observaciones
-        </th>
-        <td class="border-gx-report-border border px-3 py-1.5 align-top" colspan="5">
-          <div class="min-h-14 text-sm whitespace-pre-line">{{ e.observaciones }}</div>
-        </td>
-      </tr>
-    </tbody>
-  </table>
+  <!-- Identidad -->
+  <div class="gx-card ficha-cabecera mb-4 flex flex-wrap items-center gap-4">
+    <span
+      class="grid size-14 shrink-0 place-items-center rounded-full text-lg font-bold text-white"
+      [style.background]="color(e.nombre)"
+    >
+      {{ iniciales(e.nombre) }}
+    </span>
+    <div class="min-w-0 flex-1">
+      <div class="text-xl leading-tight font-bold">{{ e.nombre }}</div>
+      <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+        <span class="bg-gx-active text-gx-primary rounded px-2 py-0.5 font-mono font-bold">
+          ID {{ e.pin }}
+        </span>
+        @if (e.area) {
+          <span class="bg-gx-active rounded px-2 py-0.5">{{ e.area }}</span>
+        }
+        <span class="bg-gx-active rounded px-2 py-0.5">Sucursal {{ e.sucursal }}</span>
+      </div>
+      <div class="text-gx-muted mt-1 text-xs">{{ desde() }} hasta {{ hasta() }}</div>
+    </div>
+  </div>
+
+  <!-- Indicadores del periodo -->
+  <div class="ficha-kpis mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6 print:grid-cols-6">
+    <div class="gx-card">
+      <div class="text-gx-muted text-[0.62rem] font-semibold tracking-wider uppercase">Retardo</div>
+      <div class="text-2xl font-bold" [class.text-gx-danger]="e.resumen.retrasoMinutos > 0">
+        {{ e.resumen.retrasoMinutos }}<span class="text-sm font-normal"> min</span>
+      </div>
+      <div class="text-gx-muted text-[0.65rem]">
+        {{ e.resumen.retrasoCantidad > 0 ? e.resumen.retrasoCantidad + ' veces' : 'sin retrasos' }}
+      </div>
+    </div>
+
+    <div class="gx-card">
+      <div class="text-gx-muted text-[0.62rem] font-semibold tracking-wider uppercase">
+        Salida temprana
+      </div>
+      <div class="text-2xl font-bold" [class.text-gx-danger]="e.resumen.salidaTempranoMinutos > 0">
+        {{ e.resumen.salidaTempranoMinutos }}<span class="text-sm font-normal"> min</span>
+      </div>
+      <div class="text-gx-muted text-[0.65rem]">
+        {{
+          e.resumen.salidaTempranoCantidad > 0
+            ? e.resumen.salidaTempranoCantidad + ' veces'
+            : 'sin salidas antes'
+        }}
+      </div>
+    </div>
+
+    <div class="gx-card">
+      <div class="text-gx-muted text-[0.62rem] font-semibold tracking-wider uppercase">Faltas</div>
+      <div class="text-2xl font-bold" [class.text-gx-danger]="e.resumen.faltas > 0">
+        {{ e.resumen.faltas }}
+      </div>
+      <div class="text-gx-muted text-[0.65rem]">de {{ e.resumen.diasLaborables }} laborables</div>
+    </div>
+
+    <div class="gx-card">
+      <div class="text-gx-muted text-[0.62rem] font-semibold tracking-wider uppercase">
+        Dias marcados
+      </div>
+      <div class="text-2xl font-bold">
+        {{ e.resumen.diasConMarca }}<span class="text-gx-muted text-sm font-normal">/{{ e.resumen.diasLaborables }}</span>
+      </div>
+      <div class="bg-gx-border-soft mt-1.5 h-1.5 overflow-hidden rounded-full">
+        <div
+          class="h-full rounded-full"
+          [style.width.%]="pctDias()"
+          [style.background]="pctDias() >= 90 ? '#21b0a0' : pctDias() >= 70 ? '#f5c33b' : '#e05d5d'"
+        ></div>
+      </div>
+    </div>
+
+    <div class="gx-card">
+      <div class="text-gx-muted text-[0.62rem] font-semibold tracking-wider uppercase">
+        Horas trab.
+      </div>
+      <div class="text-2xl font-bold tabular-nums">
+        {{ e.resumen.horasTrabajadas | number: '1.2-2' }}
+      </div>
+      @if (e.resumen.extrasLaborables > 0 || e.resumen.extrasFestivos > 0) {
+        <div class="text-gx-muted text-[0.65rem]">
+          +{{ e.resumen.extrasLaborables + e.resumen.extrasFestivos | number: '1.1-1' }} extras
+        </div>
+      }
+    </div>
+
+    <div class="gx-card">
+      <div class="text-gx-muted text-[0.62rem] font-semibold tracking-wider uppercase">Permisos</div>
+      <div class="text-2xl font-bold">{{ e.resumen.permisosDias }}</div>
+      @if (e.resumen.diasRevisar > 0) {
+        <div class="text-chart-4 text-[0.65rem] font-semibold">
+          {{ e.resumen.diasRevisar }} dias a revisar
+        </div>
+      }
+    </div>
+  </div>
+
+  <!-- Observaciones -->
+  <div class="gx-card ficha-obs mb-5">
+    <div class="mb-1.5 flex items-center justify-between gap-2">
+      <span class="text-gx-muted text-[0.62rem] font-semibold tracking-wider uppercase">
+        Observaciones
+      </span>
+      @if (puedeEditarDatos() && !editandoObs()) {
+        <p-button
+          label="Editar"
+          icon="pi pi-pencil"
+          size="small"
+          [text]="true"
+          styleClass="no-print"
+          (onClick)="abrirObs()"
+        />
+      }
+    </div>
+    @if (editandoObs()) {
+      <textarea
+        class="border-gx-border focus:border-gx-primary min-h-20 w-full rounded-lg border p-2 text-sm outline-none"
+        placeholder="Notas sobre este empleado en el periodo"
+        [ngModel]="textoObs()"
+        (ngModelChange)="textoObs.set($event)"
+      ></textarea>
+      <div class="no-print mt-2 flex justify-end gap-2">
+        <p-button
+          label="Cancelar"
+          size="small"
+          severity="secondary"
+          [text]="true"
+          (onClick)="editandoObs.set(false)"
+        />
+        <p-button label="Guardar" size="small" [loading]="guardandoObs()" (onClick)="guardarObs()" />
+      </div>
+    } @else if (e.observaciones) {
+      <div class="text-sm whitespace-pre-line">{{ e.observaciones }}</div>
+    } @else {
+      <div class="text-gx-muted min-h-10 text-sm italic">Sin observaciones</div>
+    }
+  </div>
 
   <!-- Un bloque por mes -->
   @for (mes of meses(); track mes.label) {

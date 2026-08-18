@@ -125,8 +125,17 @@
   main {
     padding: 0 !important;
   }
-  .reporte-emp {
+  /* Las tarjetas se imprimen planas, con un borde fino. */
+  .ficha-emp .gx-card {
     box-shadow: none !important;
+    border: 1px solid #d8dee4 !important;
+    padding: 0.5rem 0.75rem !important;
+  }
+  /* La cabecera y los indicadores no se parten entre hojas. */
+  .ficha-cabecera,
+  .ficha-kpis,
+  .ficha-obs {
+    break-inside: avoid;
   }
   /* Un mes por hoja, como el reporte de V1. */
   .mes-bloque {

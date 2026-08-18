@@ -1,14 +1,19 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { TagModule } from 'primeng/tag';
-import type { DiaReporteDto, EmpleadoReporteDto } from '../../core/api.service';
+import { MessageService } from 'primeng/api';
+import { ApiService, type DiaReporteDto, type EmpleadoReporteDto } from '../../core/api.service';
 
 /** Un mes del periodo (el reporte de V1 va mes por mes, una hoja cada uno). */
 interface MesReporte {
   label: string;
   dias: DiaReporteDto[];
 }
+
+/** Misma paleta del ranking, para que la inicial del avatar sea reconocible. */
+const PALETA = ['#004ab1', '#29a8e0', '#21b0a0', '#f5c33b', '#f28c38', '#6abf69', '#8b7fd4', '#e05d5d'];
 
 const MESES = [
   'Enero',
@@ -32,16 +37,69 @@ const MESES = [
  */
 @Component({
   selector: 'app-ficha-empleado',
-  imports: [DatePipe, DecimalPipe, ButtonModule, TagModule],
+  imports: [DatePipe, DecimalPipe, FormsModule, ButtonModule, TagModule],
   templateUrl: './ficha-empleado.html',
 })
 export class FichaEmpleado {
+  private readonly api = inject(ApiService);
+  private readonly toast = inject(MessageService);
+
   readonly emp = input.required<EmpleadoReporteDto>();
   readonly desde = input('');
   readonly hasta = input('');
   /** Muestra los botones de marca manual (solo en el perfil, no al imprimir). */
   readonly editable = input(false);
+  /** Permite editar las observaciones del empleado (rrhh/admin). */
+  readonly puedeEditarDatos = input(false);
   readonly editar = output<DiaReporteDto>();
+  /** Avisa al padre que hay que recargar (se guardaron observaciones). */
+  readonly cambio = output<void>();
+
+  // ---- Observaciones ----
+  readonly editandoObs = signal(false);
+  readonly textoObs = signal('');
+  readonly guardandoObs = signal(false);
+
+  abrirObs(): void {
+    this.textoObs.set(this.emp().observaciones ?? '');
+    this.editandoObs.set(true);
+  }
+
+  async guardarObs(): Promise<void> {
+    this.guardandoObs.set(true);
+    try {
+      await this.api.patch(`/empleados/${this.emp().empleadoId}`, {
+        observaciones: this.textoObs().trim() || null,
+      });
+      this.editandoObs.set(false);
+      this.toast.add({ severity: 'success', summary: 'Observaciones guardadas' });
+      this.cambio.emit();
+    } catch {
+      this.toast.add({ severity: 'error', summary: 'No se pudo guardar' });
+    } finally {
+      this.guardandoObs.set(false);
+    }
+  }
+
+  // ---- Identidad y KPIs ----
+
+  /** Iniciales para el avatar: "Antonio.Ayo" -> "AA". */
+  iniciales(nombre: string): string {
+    const partes = nombre.split(/[\s.]+/).filter(Boolean);
+    return ((partes[0]?.[0] ?? '') + (partes[1]?.[0] ?? '')).toUpperCase() || '?';
+  }
+
+  color(nombre: string): string {
+    let h = 0;
+    for (const c of nombre) h = (h * 31 + c.charCodeAt(0)) | 0;
+    return PALETA[Math.abs(h) % PALETA.length]!;
+  }
+
+  /** Porcentaje de dias marcados sobre los laborables (barra del KPI). */
+  readonly pctDias = computed(() => {
+    const r = this.emp().resumen;
+    return r.diasLaborables > 0 ? Math.round((r.diasConMarca / r.diasLaborables) * 100) : 0;
+  });
 
   /** Dias agrupados por mes, saltando los que no aportan nada. */
   readonly meses = computed<MesReporte[]>(() => {
