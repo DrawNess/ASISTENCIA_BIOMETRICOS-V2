@@ -1,7 +1,7 @@
-<div class="mb-4 flex items-center justify-between">
+<div class="mb-4 flex items-center justify-between gap-3">
   <p class="text-gx-muted text-sm">
-    Un horario semanal asigna un turno a cada dia. El marcado por defecto se usa para empleados sin
-    horario propio (y de fallback general).
+    Un horario define las horas de cada dia de la semana. El marcado como <b>default</b> se usa para
+    quien no tenga horario propio. Asignalo a una sucursal o equipo desde su configuracion.
   </p>
   <p-button label="Nuevo horario" icon="pi pi-plus" (onClick)="nuevo()" />
 </div>
@@ -26,8 +26,12 @@
           }
         </td>
         @for (d of [0, 1, 2, 3, 4, 5, 6]; track d) {
-          <td class="text-center text-xs" [class.text-gx-muted]="turnoNombre(h, d) === '—'">
-            {{ turnoNombre(h, d) }}
+          <td class="text-center">
+            @if (horasDia(h, d); as hd) {
+              <span class="tabular-nums text-xs font-medium" [title]="hd.rango">{{ hd.entrada }}</span>
+            } @else {
+              <span class="text-gx-muted text-xs">—</span>
+            }
           </td>
         }
         <td class="text-right whitespace-nowrap">
@@ -56,43 +60,118 @@
 </div>
 
 <p-dialog
-  [header]="editando() ? 'Editar horario semanal' : 'Nuevo horario semanal'"
+  [header]="editando() ? 'Editar horario' : 'Nuevo horario'"
   [visible]="modal()"
   (visibleChange)="modal.set($event)"
   [modal]="true"
-  [style]="{ width: '26rem' }"
+  [style]="{ width: '48rem', maxWidth: '96vw' }"
   [draggable]="false"
 >
   <div class="flex flex-col gap-4 pt-1">
-    <label class="flex flex-col gap-1.5">
-      <span class="text-gx-muted text-xs font-semibold">Nombre</span>
-      <input
-        pInputText
-        [value]="nombre()"
-        (input)="nombre.set($any($event.target).value)"
-        placeholder="Ej. Horario oficina L-V"
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <label class="flex flex-col gap-1.5">
+        <span class="text-gx-muted text-xs font-semibold">Nombre del horario</span>
+        <input
+          pInputText
+          class="w-72"
+          [value]="nombre()"
+          (input)="nombre.set($any($event.target).value)"
+          placeholder="Ej. Oficina L-S"
+        />
+      </label>
+      <p-button
+        label="Copiar lunes a L-V"
+        icon="pi pi-copy"
+        size="small"
+        [outlined]="true"
+        (onClick)="copiarLaV()"
       />
-    </label>
-    <div class="flex flex-col gap-2">
-      @for (d of [0, 1, 2, 3, 4, 5, 6]; track d) {
-        <div class="flex items-center gap-3">
-          <span class="w-10 text-sm font-semibold">{{ dias[d] }}</span>
-          <p-select
-            appendTo="body"
-            class="flex-1"
-            styleClass="w-full"
-            [options]="opcTurnos()"
-            optionLabel="label"
-            optionValue="value"
-            [ngModel]="diasTurno()[d]"
-            (ngModelChange)="setDia(d, $event)"
-          />
-        </div>
-      }
     </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="text-gx-muted border-gx-border-soft border-b text-[0.68rem] uppercase">
+            <th class="py-1.5 pr-2 text-left">Dia</th>
+            <th class="px-1 py-1.5 text-center">Entrada</th>
+            <th class="px-1 py-1.5 text-center">Salida almuerzo</th>
+            <th class="px-1 py-1.5 text-center">Entrada almuerzo</th>
+            <th class="px-1 py-1.5 text-center">Salida</th>
+            <th class="px-1 py-1.5 text-center">Laborable</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (g of grid(); track $index; let i = $index) {
+            <tr class="border-gx-border-soft border-b last:border-0">
+              <td class="py-1.5 pr-2 font-semibold" [class.text-gx-muted]="!g.laborable">
+                {{ dias[i] }}
+              </td>
+              <td class="px-1 py-1">
+                <input
+                  type="time"
+                  pInputText
+                  class="w-full px-2 py-1 text-center text-sm tabular-nums"
+                  [ngModel]="g.entrada"
+                  (ngModelChange)="setDia(i, { entrada: $event })"
+                  [ngModelOptions]="{ standalone: true }"
+                  [disabled]="!g.laborable"
+                />
+              </td>
+              <td class="px-1 py-1">
+                <input
+                  type="time"
+                  pInputText
+                  class="w-full px-2 py-1 text-center text-sm tabular-nums"
+                  [ngModel]="g.salidaAlmuerzo"
+                  (ngModelChange)="setDia(i, { salidaAlmuerzo: $event })"
+                  [ngModelOptions]="{ standalone: true }"
+                  [disabled]="!g.laborable"
+                />
+              </td>
+              <td class="px-1 py-1">
+                <input
+                  type="time"
+                  pInputText
+                  class="w-full px-2 py-1 text-center text-sm tabular-nums"
+                  [ngModel]="g.entradaAlmuerzo"
+                  (ngModelChange)="setDia(i, { entradaAlmuerzo: $event })"
+                  [ngModelOptions]="{ standalone: true }"
+                  [disabled]="!g.laborable"
+                />
+              </td>
+              <td class="px-1 py-1">
+                <input
+                  type="time"
+                  pInputText
+                  class="w-full px-2 py-1 text-center text-sm tabular-nums"
+                  [ngModel]="g.salida"
+                  (ngModelChange)="setDia(i, { salida: $event })"
+                  [ngModelOptions]="{ standalone: true }"
+                  [disabled]="!g.laborable"
+                />
+              </td>
+              <td class="px-1 py-1 text-center">
+                <p-checkbox
+                  [ngModel]="g.laborable"
+                  (ngModelChange)="setDia(i, { laborable: $event })"
+                  [ngModelOptions]="{ standalone: true }"
+                  [binary]="true"
+                />
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <ul class="text-gx-muted list-disc space-y-0.5 pl-5 text-xs">
+      <li><b>Jornada corrida</b> (sin almuerzo): deja vacias las dos horas de almuerzo (ej. sabado 08:45-13:00).</li>
+      <li><b>Dia libre</b>: desmarca <b>Laborable</b>.</li>
+      <li>Los turnos se crean solos con las horas que pongas; no hace falta armarlos aparte.</li>
+    </ul>
   </div>
   <ng-template #footer>
     <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="modal.set(false)" />
-    <p-button label="Guardar" (onClick)="guardar()" />
+    <p-button label="Guardar" [loading]="guardando()" (onClick)="guardar()" />
   </ng-template>
 </p-dialog>

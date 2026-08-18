@@ -20,6 +20,19 @@ export interface PatronInput {
   /** turnoId por indice del ciclo (null = descanso) */
   dias: Array<{ turnoId: number | null }>;
 }
+/** Un dia del grid estilo V1: horas directas en vez de turno. */
+export interface HorarioGridDiaInput {
+  diaSemana: number;
+  laborable: boolean;
+  entrada?: string | null;
+  salidaAlmuerzo?: string | null;
+  entradaAlmuerzo?: string | null;
+  salida?: string | null;
+}
+export interface HorarioGridInput {
+  nombre: string;
+  dias: HorarioGridDiaInput[];
+}
 export interface AsignacionInput {
   empleadoId: number;
   desde: string;
@@ -117,7 +130,20 @@ export class HorariosService {
     return this.prisma.client.horarioSemanal.findMany({
       where: { empresaId },
       include: {
-        dias: { include: { turno: { select: { id: true, nombre: true } } } },
+        dias: {
+          include: {
+            turno: {
+              select: {
+                id: true,
+                nombre: true,
+                bloques: {
+                  orderBy: { orden: 'asc' },
+                  select: { horaInicio: true, horaFin: true },
+                },
+              },
+            },
+          },
+        },
         _count: { select: { empleadoHorarios: true, sucursales: true, dispositivos: true } },
       },
       orderBy: [{ esDefault: 'desc' }, { nombre: 'asc' }],
@@ -164,6 +190,37 @@ export class HorariosService {
       nombre: input.nombre,
     });
     return horario;
+  }
+
+  /**
+   * Guarda un horario semanal desde el grid estilo V1 (horas directas por dia).
+   * Crea o reutiliza turnos automaticamente segun las horas de cada dia,
+   * asi el usuario nunca tiene que armar turnos a mano.
+   */
+  async guardarGrid(u: UsuarioSesion, id: number | null, input: HorarioGridInput) {
+    const existentes = await this.prisma.client.turno.findMany({
+      where: { empresaId: u.empresaId },
+      include: { bloques: { orderBy: { orden: 'asc' } } },
+    });
+    const dias: Array<{ diaSemana: number; turnoId: number | null }> = [];
+    for (const d of input.dias) {
+      const bloques = this.bloquesDeGrid(d);
+      if (bloques.length === 0) {
+        dias.push({ diaSemana: d.diaSemana, turnoId: null });
+        continue;
+      }
+      let turno = existentes.find((t) => this.mismosBloques(t.bloques, bloques));
+      if (!turno) {
+        const nuevo = await this.crearTurno(u, { nombre: this.nombreTurno(bloques), bloques });
+        nuevo.bloques.sort((a, b) => a.orden - b.orden);
+        existentes.push(nuevo);
+        turno = nuevo;
+      }
+      dias.push({ diaSemana: d.diaSemana, turnoId: turno.id });
+    }
+    return id == null
+      ? this.crearHorario(u, { nombre: input.nombre, dias })
+      : this.editarHorario(u, id, { nombre: input.nombre, dias });
   }
 
   async marcarDefault(u: UsuarioSesion, id: number) {
@@ -381,6 +438,49 @@ export class HorariosService {
       diaSemana,
       turnoId: map.get(diaSemana) ?? null,
     }));
+  }
+
+  /** Convierte un dia del grid (horas directas) en bloques de turno. [] = descanso. */
+  private bloquesDeGrid(d: HorarioGridDiaInput): BloqueInput[] {
+    if (!d.laborable) return [];
+    const ent = (d.entrada ?? '').trim();
+    const sal = (d.salida ?? '').trim();
+    if (!HORA.test(ent) || !HORA.test(sal)) {
+      throw new BadRequestException(`${this.nombreDia(d.diaSemana)}: falta la hora de entrada o salida`);
+    }
+    const sa = (d.salidaAlmuerzo ?? '').trim();
+    const ea = (d.entradaAlmuerzo ?? '').trim();
+    const conSalida = HORA.test(sa);
+    const conRegreso = HORA.test(ea);
+    if (conSalida !== conRegreso) {
+      throw new BadRequestException(
+        `${this.nombreDia(d.diaSemana)}: el almuerzo necesita salida y regreso (o deja ambas vacias para jornada corrida)`,
+      );
+    }
+    return conSalida && conRegreso
+      ? [
+          { horaInicio: ent, horaFin: sa },
+          { horaInicio: ea, horaFin: sal },
+        ]
+      : [{ horaInicio: ent, horaFin: sal }];
+  }
+
+  private mismosBloques(a: Array<{ horaInicio: string; horaFin: string }>, b: BloqueInput[]): boolean {
+    return (
+      a.length === b.length &&
+      a.every((x, i) => x.horaInicio === b[i]!.horaInicio && x.horaFin === b[i]!.horaFin)
+    );
+  }
+
+  /** Nombre autogenerado del turno segun sus horas: "08:00-12:30 · 14:00-18:30". */
+  private nombreTurno(bloques: BloqueInput[]): string {
+    return bloques.map((b) => `${b.horaInicio}-${b.horaFin}`).join(' · ');
+  }
+
+  private nombreDia(d: number): string {
+    return (
+      ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes', 'Sabado', 'Domingo'][d] ?? `Dia ${d}`
+    );
   }
 
   private auditar(

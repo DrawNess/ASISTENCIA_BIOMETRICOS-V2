@@ -35,6 +35,23 @@ const horarioSchema = z.object({
   ),
 });
 
+const horaOpcional = z.union([z.string().regex(HORA), z.literal('')]).nullish();
+const horarioGridSchema = z.object({
+  nombre: z.string().trim().min(1),
+  dias: z
+    .array(
+      z.object({
+        diaSemana: z.number().int().min(0).max(6),
+        laborable: z.boolean(),
+        entrada: horaOpcional,
+        salidaAlmuerzo: horaOpcional,
+        entradaAlmuerzo: horaOpcional,
+        salida: horaOpcional,
+      }),
+    )
+    .length(7),
+});
+
 const patronSchema = z.object({
   nombre: z.string().trim().min(1),
   dias: z.array(z.object({ turnoId: z.number().int().nullable() })).min(1),
@@ -87,6 +104,17 @@ export class HorariosController {
   }
   @Post('semanales') crearHorario(@UsuarioActual() u: UsuarioSesion, @Body() b: unknown) {
     return this.h.crearHorario(u, parse(horarioSchema, b));
+  }
+  // Grid estilo V1: horas directas por dia; el backend arma los turnos solo.
+  @Post('semanales/grid') crearHorarioGrid(@UsuarioActual() u: UsuarioSesion, @Body() b: unknown) {
+    return this.h.guardarGrid(u, null, parse(horarioGridSchema, b));
+  }
+  @Patch('semanales/:id/grid') editarHorarioGrid(
+    @UsuarioActual() u: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() b: unknown,
+  ) {
+    return this.h.guardarGrid(u, id, parse(horarioGridSchema, b));
   }
   @Patch('semanales/:id') editarHorario(
     @UsuarioActual() u: UsuarioSesion,

@@ -14,7 +14,7 @@ export interface TurnoDto {
 export interface HorarioDiaDto {
   diaSemana: number;
   turnoId: number | null;
-  turno: { id: number; nombre: string } | null;
+  turno: { id: number; nombre: string; bloques?: BloqueDto[] } | null;
 }
 export interface HorarioSemanalDto {
   id: number;
