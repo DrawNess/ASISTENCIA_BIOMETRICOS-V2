@@ -128,10 +128,10 @@
         >
           Observaciones
         </th>
-        <td class="border-gx-report-border border px-3 py-1.5 text-left" colspan="5">
+        <td class="border-gx-report-border celda-obs border px-3 py-1.5 text-left" colspan="5">
           @if (editandoObs()) {
             <textarea
-              class="border-gx-border focus:border-gx-primary min-h-14 w-full rounded border p-2 text-sm outline-none"
+              class="border-gx-border focus:border-gx-primary min-h-24 w-full rounded border p-2 text-sm outline-none"
               placeholder="Notas sobre este empleado en el periodo"
               [ngModel]="textoObs()"
               (ngModelChange)="textoObs.set($event)"
@@ -152,7 +152,7 @@
               />
             </div>
           } @else {
-            <div class="flex min-h-8 items-start justify-between gap-3">
+            <div class="flex min-h-16 items-start justify-between gap-3">
               <span class="flex-1 whitespace-pre-line">{{ e.observaciones || '—' }}</span>
               @if (puedeEditarDatos()) {
                 <p-button

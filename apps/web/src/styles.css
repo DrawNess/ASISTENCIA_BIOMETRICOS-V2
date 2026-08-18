@@ -222,6 +222,11 @@
   .ficha-cabecera th {
     padding: 2px 5px !important;
   }
+  /* Observaciones: espacio para escribir a mano sobre la hoja (como V1). */
+  .celda-obs {
+    height: 5rem;
+    vertical-align: top;
+  }
   .ficha-emp h2 {
     font-size: 11pt;
     padding: 3px 0 !important;
