@@ -250,6 +250,26 @@ export class GestionController {
     });
   }
 
+  /** Catalogo liviano para filtros (reportes, dashboard): no expone contadores. */
+  @Get('dispositivos/catalogo')
+  @Roles('jefe_area', 'rrhh', 'admin')
+  async dispositivosCatalogo(@UsuarioActual() u: UsuarioSesion) {
+    const equipos = await this.prisma.client.dispositivo.findMany({
+      where: { empresaId: u.empresaId },
+      select: {
+        id: true,
+        sn: true,
+        alias: true,
+        sucursal: { select: { codigo: true } },
+      },
+      orderBy: { id: 'asc' },
+    });
+    return equipos.map((d) => ({
+      id: d.id,
+      nombre: `${d.alias ?? d.sn} (${d.sucursal.codigo})`,
+    }));
+  }
+
   @Patch('dispositivos/:id')
   @Roles('admin')
   async editarDispositivo(

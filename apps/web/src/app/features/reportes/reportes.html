@@ -45,6 +45,19 @@
       />
     </label>
     <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Biometrico</span>
+      <p-select
+        appendTo="body"
+        [(ngModel)]="dispositivoId"
+        [options]="equipos()"
+        optionLabel="nombre"
+        optionValue="id"
+        [showClear]="true"
+        placeholder="Todos"
+        styleClass="min-w-52"
+      />
+    </label>
+    <label class="flex flex-col gap-1.5">
       <span class="text-gx-muted text-xs font-semibold">Buscar</span>
       <input
         pInputText
@@ -82,7 +95,40 @@
     }}
   </div>
 } @else {
-  <p class="text-gx-muted mb-3 text-xs">{{ totalEmpleados() }} empleados en el periodo.</p>
+  <!-- Totales del periodo (lo que importa, de un vistazo) -->
+  <div class="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+    <div class="gx-card">
+      <div class="text-gx-muted text-[0.68rem] font-semibold tracking-wider uppercase">Empleados</div>
+      <div class="text-2xl font-bold">{{ totales().empleados }}</div>
+    </div>
+    <div class="gx-card">
+      <div class="text-gx-muted text-[0.68rem] font-semibold tracking-wider uppercase">Faltas</div>
+      <div class="text-gx-danger text-2xl font-bold">{{ totales().faltas }}</div>
+    </div>
+    <div class="gx-card">
+      <div class="text-gx-muted text-[0.68rem] font-semibold tracking-wider uppercase">Retraso (min)</div>
+      <div class="text-chart-5 text-2xl font-bold">{{ totales().retrasoMin }}</div>
+    </div>
+    <div class="gx-card">
+      <div class="text-gx-muted text-[0.68rem] font-semibold tracking-wider uppercase">Sale antes (min)</div>
+      <div class="text-2xl font-bold">{{ totales().saleAntesMin }}</div>
+    </div>
+    <div class="gx-card">
+      <div class="text-gx-muted text-[0.68rem] font-semibold tracking-wider uppercase">Horas</div>
+      <div class="text-2xl font-bold">{{ totales().horas | number: '1.0-0' }}</div>
+    </div>
+    <div class="gx-card">
+      <div class="text-gx-muted text-[0.68rem] font-semibold tracking-wider uppercase">A revisar</div>
+      <div class="text-2xl font-bold" [class.text-chart-4]="totales().revisar > 0">
+        {{ totales().revisar }}
+      </div>
+    </div>
+  </div>
+
+  <p class="text-gx-muted mb-3 text-xs">
+    {{ totalEmpleados() }} empleados. Toca una columna para ordenar; toca una fila para ver el
+    detalle.
+  </p>
 
   @for (g of grupos(); track g.nombre) {
     <div class="gx-card mb-5 p-0! overflow-hidden">
@@ -98,14 +144,29 @@
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
           <thead>
-            <tr class="text-gx-navy bg-gx-active/40 border-gx-border-soft border-b text-xs uppercase">
-              <th class="px-4 py-2 text-left">Nombre</th>
+            <tr
+              class="text-gx-navy bg-gx-active/40 border-gx-border-soft sticky top-0 z-10 border-b text-xs uppercase"
+            >
+              <th class="hover:text-gx-primary cursor-pointer px-4 py-2 text-left" (click)="ordenarPor('nombre')">
+                Nombre {{ flecha('nombre') }}
+              </th>
               <th class="px-3 py-2 text-right">ID</th>
               <th class="px-3 py-2 text-right">Dias</th>
-              <th class="px-3 py-2 text-right">Faltas</th>
-              <th class="px-3 py-2 text-right">Retraso (min)</th>
-              <th class="px-3 py-2 text-right">Sale antes (min)</th>
-              <th class="px-3 py-2 text-right">Horas</th>
+              <th class="hover:text-gx-primary cursor-pointer px-3 py-2 text-right" (click)="ordenarPor('faltas')">
+                Faltas {{ flecha('faltas') }}
+              </th>
+              <th class="hover:text-gx-primary cursor-pointer px-3 py-2 text-right" (click)="ordenarPor('retraso')">
+                Retraso (min) {{ flecha('retraso') }}
+              </th>
+              <th
+                class="hover:text-gx-primary cursor-pointer px-3 py-2 text-right"
+                (click)="ordenarPor('saleAntes')"
+              >
+                Sale antes (min) {{ flecha('saleAntes') }}
+              </th>
+              <th class="hover:text-gx-primary cursor-pointer px-3 py-2 text-right" (click)="ordenarPor('horas')">
+                Horas {{ flecha('horas') }}
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -152,6 +213,24 @@
               </tr>
             }
           </tbody>
+          @let t = totalesDe(g.empleados);
+          <tfoot>
+            <tr class="bg-gx-active/30 border-gx-border-soft border-t text-xs font-bold">
+              <td class="px-4 py-2">Total {{ g.nombre }}</td>
+              <td></td>
+              <td></td>
+              <td class="px-3 py-2 text-right tabular-nums" [class.text-gx-danger]="t.faltas > 0">
+                {{ t.faltas }}
+              </td>
+              <td class="px-3 py-2 text-right tabular-nums" [class.text-chart-5]="t.retrasoMin > 0">
+                {{ t.retrasoMin }}
+              </td>
+              <td class="px-3 py-2 text-right tabular-nums" [class.text-chart-5]="t.saleAntesMin > 0">
+                {{ t.saleAntesMin }}
+              </td>
+              <td class="px-3 py-2 text-right tabular-nums">{{ t.horas | number: '1.1-1' }}</td>
+            </tr>
+          </tfoot>
         </table>
       </div>
     </div>

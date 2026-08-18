@@ -28,8 +28,18 @@ export class ReportesController {
     @Query('empleadoId') empleadoId?: string,
     @Query('q') q?: string,
     @Query('soloRetrasos') soloRetrasos?: string,
+    @Query('dispositivoId') dispositivoId?: string,
   ): Promise<{ desde: string; hasta: string; empleados: EmpleadoReporte[] }> {
-    const filtros = this.validar(desde, hasta, sucursalId, areaId, empleadoId, q, soloRetrasos);
+    const filtros = this.validar(
+      desde,
+      hasta,
+      sucursalId,
+      areaId,
+      empleadoId,
+      q,
+      soloRetrasos,
+      dispositivoId,
+    );
     const empleados = await this.reportes.construir(usuario.empresaId, desde, hasta, filtros);
     return { desde, hasta, empleados };
   }
@@ -45,8 +55,18 @@ export class ReportesController {
     @Query('areaId') areaId?: string,
     @Query('q') q?: string,
     @Query('soloRetrasos') soloRetrasos?: string,
+    @Query('dispositivoId') dispositivoId?: string,
   ): Promise<void> {
-    const filtros = this.validar(desde, hasta, sucursalId, areaId, undefined, q, soloRetrasos);
+    const filtros = this.validar(
+      desde,
+      hasta,
+      sucursalId,
+      areaId,
+      undefined,
+      q,
+      soloRetrasos,
+      dispositivoId,
+    );
     const empleados = await this.reportes.construir(usuario.empresaId, desde, hasta, filtros);
     const buf = await this.excel.construir(empleados, desde, hasta);
     res
@@ -63,6 +83,7 @@ export class ReportesController {
     empleadoId?: string,
     q?: string,
     soloRetrasos?: string,
+    dispositivoId?: string,
   ): FiltrosReporte {
     if (!FECHA_RE.test(desde) || !FECHA_RE.test(hasta) || desde > hasta) {
       throw new BadRequestException('Rango de fechas invalido (YYYY-MM-DD)');
@@ -71,6 +92,7 @@ export class ReportesController {
       sucursalId: sucursalId ? Number(sucursalId) : undefined,
       areaId: areaId ? Number(areaId) : undefined,
       empleadoId: empleadoId ? Number(empleadoId) : undefined,
+      dispositivoId: dispositivoId ? Number(dispositivoId) : undefined,
       q: q?.trim() || undefined,
       soloRetrasos: soloRetrasos === '1' || soloRetrasos === 'true',
     };
