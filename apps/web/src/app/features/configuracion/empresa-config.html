@@ -1,0 +1,26 @@
+<div class="max-w-lg">
+  <p class="text-gx-muted mb-4 text-sm">
+    Datos de tu empresa. La zona horaria afecta como se calculan las jornadas y las horas de marcado.
+  </p>
+  <form class="flex flex-col gap-4" [formGroup]="form">
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Nombre de la empresa</span>
+      <input pInputText formControlName="nombre" />
+    </label>
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Zona horaria</span>
+      <input pInputText formControlName="timezone" placeholder="America/La_Paz" />
+      <span class="text-gx-muted text-xs">
+        Ej. America/La_Paz, America/Lima, America/Argentina/Buenos_Aires
+      </span>
+    </label>
+    @if (empresa(); as e) {
+      <div class="text-gx-muted text-xs">
+        Identificador (slug): <span class="font-mono">{{ e.slug }}</span>
+      </div>
+    }
+    <div>
+      <p-button label="Guardar" [loading]="guardando()" (onClick)="guardar()" />
+    </div>
+  </form>
+</div>

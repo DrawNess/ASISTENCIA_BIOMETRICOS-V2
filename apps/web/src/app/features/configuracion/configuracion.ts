@@ -1,5 +1,6 @@
 import { Component } from '@angular/core';
 import { TabsModule } from 'primeng/tabs';
+import { EmpresaConfig } from './empresa-config';
 import { UsuariosConfig } from './usuarios-config';
 import { SucursalesConfig } from './sucursales-config';
 import { AreasConfig } from './areas-config';
@@ -11,6 +12,7 @@ import { TurnosHorarios } from './turnos-horarios';
   selector: 'app-configuracion',
   imports: [
     TabsModule,
+    EmpresaConfig,
     UsuariosConfig,
     SucursalesConfig,
     AreasConfig,
@@ -22,12 +24,13 @@ import { TurnosHorarios } from './turnos-horarios';
     <div class="mb-6">
       <h1>Configuracion</h1>
       <p class="text-gx-muted text-sm">
-        Usuarios, sucursales, areas y jefes, feriados y tolerancias.
+        Empresa, usuarios, sucursales, turnos y horarios, areas y jefes, feriados y tolerancias.
       </p>
     </div>
 
-    <p-tabs value="usuarios">
+    <p-tabs value="empresa">
       <p-tablist>
+        <p-tab value="empresa">Empresa</p-tab>
         <p-tab value="usuarios">Usuarios</p-tab>
         <p-tab value="sucursales">Sucursales</p-tab>
         <p-tab value="turnos">Turnos y horarios</p-tab>
@@ -36,6 +39,7 @@ import { TurnosHorarios } from './turnos-horarios';
         <p-tab value="tolerancias">Tolerancias</p-tab>
       </p-tablist>
       <p-tabpanels>
+        <p-tabpanel value="empresa"><app-empresa-config /></p-tabpanel>
         <p-tabpanel value="usuarios"><app-usuarios-config /></p-tabpanel>
         <p-tabpanel value="sucursales"><app-sucursales-config /></p-tabpanel>
         <p-tabpanel value="turnos"><app-turnos-horarios /></p-tabpanel>

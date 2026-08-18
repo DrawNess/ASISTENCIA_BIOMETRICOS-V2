@@ -53,6 +53,11 @@ function normalizarCodigo(codigo: string): string {
   return codigo.toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
+const empresaPatch = z.object({
+  nombre: z.string().trim().min(1).optional(),
+  timezone: z.string().trim().min(1).optional(),
+});
+
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const r = schema.safeParse(body);
   if (!r.success) throw new BadRequestException(r.error.issues[0]?.message ?? 'Datos invalidos');
@@ -135,6 +140,31 @@ export class GestionController {
     const area = await this.prisma.client.area.update({ where: { id }, data });
     await this.auditar(u, 'area.editar', 'area', id, previo, area);
     return area;
+  }
+
+  // ---------- Empresa ----------
+
+  @Get('empresa')
+  @Roles('rrhh', 'admin')
+  empresa(@UsuarioActual() u: UsuarioSesion) {
+    return this.prisma.client.empresa.findUnique({
+      where: { id: u.empresaId },
+      select: { id: true, nombre: true, slug: true, timezone: true, branding: true },
+    });
+  }
+
+  @Patch('empresa')
+  @Roles('admin')
+  async editarEmpresa(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    const data = parse(empresaPatch, body);
+    const previo = await this.prisma.client.empresa.findUnique({ where: { id: u.empresaId } });
+    const emp = await this.prisma.client.empresa.update({
+      where: { id: u.empresaId },
+      data,
+      select: { id: true, nombre: true, slug: true, timezone: true, branding: true },
+    });
+    await this.auditar(u, 'empresa.editar', 'empresa', u.empresaId, previo, emp);
+    return emp;
   }
 
   // ---------- Sucursales / horarios (catalogos para selects) ----------

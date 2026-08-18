@@ -133,6 +133,7 @@
       <label class="flex flex-1 flex-col gap-1.5">
         <span class="text-gx-muted text-xs font-semibold">Agregar jefe</span>
         <p-select
+          appendTo="body"
           [options]="candidatosLibres()"
           optionValue="id"
           [ngModel]="nuevoJefe()"

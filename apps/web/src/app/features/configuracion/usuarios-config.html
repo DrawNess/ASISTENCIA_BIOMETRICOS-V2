@@ -98,6 +98,7 @@
     <label class="flex flex-col gap-1.5">
       <span class="text-gx-muted text-xs font-semibold">Rol</span>
       <p-select
+        appendTo="body"
         formControlName="rol"
         [options]="opcionesRol"
         optionLabel="label"
@@ -110,6 +111,7 @@
         >Empleado vinculado (para "Mi asistencia")</span
       >
       <p-select
+        appendTo="body"
         formControlName="empleadoId"
         [options]="empleados()"
         optionValue="id"

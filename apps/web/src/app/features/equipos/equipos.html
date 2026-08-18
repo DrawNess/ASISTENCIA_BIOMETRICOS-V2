@@ -74,6 +74,7 @@
     <label class="flex flex-col gap-1.5">
       <span class="text-gx-muted text-xs font-semibold">Sucursal</span>
       <p-select
+        appendTo="body"
         formControlName="sucursalId"
         [options]="sucursales()"
         optionLabel="nombre"
@@ -84,6 +85,7 @@
     <label class="flex flex-col gap-1.5">
       <span class="text-gx-muted text-xs font-semibold">Horario propio del equipo</span>
       <p-select
+        appendTo="body"
         formControlName="horarioSemanalId"
         [options]="horarios()"
         optionLabel="nombre"

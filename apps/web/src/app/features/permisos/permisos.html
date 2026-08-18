@@ -146,6 +146,7 @@
       <label class="flex flex-col gap-1.5">
         <span class="text-gx-muted text-xs font-semibold">Empleado (vacio = para mi)</span>
         <p-select
+          appendTo="body"
           formControlName="empleadoId"
           [options]="empleados()"
           optionLabel="nombre"
@@ -160,6 +161,7 @@
     <label class="flex flex-col gap-1.5">
       <span class="text-gx-muted text-xs font-semibold">Tipo</span>
       <p-select
+        appendTo="body"
         formControlName="tipo"
         [options]="tipos"
         optionLabel="label"

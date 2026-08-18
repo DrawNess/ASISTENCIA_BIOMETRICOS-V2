@@ -59,6 +59,7 @@
 
     @if (tipo() === 'horario') {
       <p-select
+        appendTo="body"
         styleClass="w-full"
         [options]="horarios()"
         optionLabel="nombre"
@@ -69,6 +70,7 @@
       />
     } @else {
       <p-select
+        appendTo="body"
         styleClass="w-full"
         [options]="patrones()"
         optionLabel="nombre"
