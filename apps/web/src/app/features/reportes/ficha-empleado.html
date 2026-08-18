@@ -9,7 +9,7 @@
       <!-- Nombre y, al lado, area / sucursal / periodo bien visibles -->
       <tr class="bg-gx-report-head text-gx-navy">
         <td class="border-gx-report-border border px-3 py-2" colspan="6">
-          <div class="flex flex-wrap items-center justify-between gap-x-8 gap-y-2">
+          <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
             <div class="flex items-center gap-2">
               <span class="text-lg leading-tight font-bold">{{ e.nombre }}</span>
               <span
@@ -19,7 +19,7 @@
               </span>
             </div>
 
-            <div class="flex flex-wrap items-center gap-x-7 gap-y-2">
+            <div class="flex flex-1 flex-wrap items-center justify-evenly gap-x-10 gap-y-2">
               <div>
                 <div class="text-gx-muted text-[0.58rem] font-semibold tracking-wider uppercase">
                   Area
@@ -32,13 +32,13 @@
                   {{ e.area ?? 'Sin area' }}
                 </div>
               </div>
-              <div class="border-gx-report-border border-l pl-7">
+              <div class="border-gx-report-border border-l pl-10">
                 <div class="text-gx-muted text-[0.58rem] font-semibold tracking-wider uppercase">
                   Sucursal
                 </div>
                 <div class="text-base leading-tight font-bold">{{ e.sucursal }}</div>
               </div>
-              <div class="border-gx-report-border border-l pl-7">
+              <div class="border-gx-report-border border-l pl-10">
                 <div class="text-gx-muted text-[0.58rem] font-semibold tracking-wider uppercase">
                   Periodo
                 </div>
