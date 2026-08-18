@@ -111,14 +111,22 @@
           <table class="mx-auto my-2 w-full max-w-4xl text-sm">
             <thead>
               <tr class="text-gx-navy border-gx-report-border border-b text-xs uppercase">
-                <th class="px-2 py-1.5 text-left">Dia</th>
-                <th class="px-2 py-1.5">Entrada</th>
-                <th class="px-2 py-1.5">Sal. alm.</th>
-                <th class="px-2 py-1.5">Reg. alm.</th>
-                <th class="px-2 py-1.5">Salida</th>
-                <th class="px-2 py-1.5 text-right">Retraso</th>
-                <th class="px-2 py-1.5 text-right">Horas</th>
-                <th class="px-2 py-1.5"></th>
+                <th class="px-2 py-1.5 text-left" rowspan="2">Dia</th>
+                <th class="border-gx-report-border border-x px-2 py-1 text-center" colspan="2">
+                  1er horario
+                </th>
+                <th class="border-gx-report-border border-r px-2 py-1 text-center" colspan="2">
+                  2do horario
+                </th>
+                <th class="px-2 py-1.5 text-right" rowspan="2">Retraso</th>
+                <th class="px-2 py-1.5 text-right" rowspan="2">Horas</th>
+                <th class="px-2 py-1.5" rowspan="2"></th>
+              </tr>
+              <tr class="text-gx-muted border-gx-report-border border-b text-[0.62rem] uppercase">
+                <th class="px-2 py-0.5 text-center">Entrada</th>
+                <th class="border-gx-report-border border-r px-2 py-0.5 text-center">Salida</th>
+                <th class="px-2 py-0.5 text-center">Entrada</th>
+                <th class="border-gx-report-border border-r px-2 py-0.5 text-center">Salida</th>
               </tr>
             </thead>
             <tbody>
@@ -126,22 +134,45 @@
                 <tr
                   class="border-gx-border-soft border-b last:border-0"
                   [class.bg-gx-row-feriado]="dia.feriadoNombre"
-                  [class.bg-gx-row-domingo]="
-                    !dia.laborable && !dia.feriadoNombre && dia.nMarcas > 0
-                  "
+                  [class.bg-gx-row-domingo]="!dia.laborable && !dia.feriadoNombre && dia.nMarcas > 0"
+                  [class.bg-chart-4-soft]="dia.revisar"
                 >
-                  <td class="px-2 py-1.5">{{ dia.fecha | date: 'EEE dd/MM' }}</td>
-                  <td class="px-2 py-1.5 text-center tabular-nums">
-                    {{ asignacion(dia, 'entrada_jornada') }}
+                  <td class="px-2 py-1.5 whitespace-nowrap capitalize">
+                    {{ dia.fecha | date: 'EEE dd/MM' }}
                   </td>
-                  <td class="px-2 py-1.5 text-center tabular-nums">
-                    {{ asignacion(dia, 'salida_descanso') }}
+                  <td class="px-2 py-1 text-center">
+                    <div class="tabular-nums font-semibold" [class.text-gx-danger]="dia.retrasoMin > 0">
+                      {{ asignacion(dia, 'entrada_jornada') }}
+                    </div>
+                    @if (esperado(dia, 'entrada_jornada')) {
+                      <div class="text-gx-muted text-[0.6rem] tabular-nums">
+                        esp {{ esperado(dia, 'entrada_jornada') }}
+                      </div>
+                    }
                   </td>
-                  <td class="px-2 py-1.5 text-center tabular-nums">
-                    {{ asignacion(dia, 'entrada_descanso') }}
+                  <td class="border-gx-border-soft border-r px-2 py-1 text-center">
+                    <div class="tabular-nums font-medium">{{ asignacion(dia, 'salida_descanso') }}</div>
+                    @if (esperado(dia, 'salida_descanso')) {
+                      <div class="text-gx-muted text-[0.6rem] tabular-nums">
+                        esp {{ esperado(dia, 'salida_descanso') }}
+                      </div>
+                    }
                   </td>
-                  <td class="px-2 py-1.5 text-center tabular-nums">
-                    {{ asignacion(dia, 'salida_jornada') }}
+                  <td class="px-2 py-1 text-center">
+                    <div class="tabular-nums font-medium">{{ asignacion(dia, 'entrada_descanso') }}</div>
+                    @if (esperado(dia, 'entrada_descanso')) {
+                      <div class="text-gx-muted text-[0.6rem] tabular-nums">
+                        esp {{ esperado(dia, 'entrada_descanso') }}
+                      </div>
+                    }
+                  </td>
+                  <td class="border-gx-border-soft border-r px-2 py-1 text-center">
+                    <div class="tabular-nums font-medium">{{ asignacion(dia, 'salida_jornada') }}</div>
+                    @if (esperado(dia, 'salida_jornada')) {
+                      <div class="text-gx-muted text-[0.6rem] tabular-nums">
+                        esp {{ esperado(dia, 'salida_jornada') }}
+                      </div>
+                    }
                   </td>
                   <td
                     class="px-2 py-1.5 text-right tabular-nums"

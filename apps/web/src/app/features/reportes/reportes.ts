@@ -134,6 +134,11 @@ export class Reportes implements OnInit {
   asignacion(dia: EmpleadoReporteDto['dias'][number], rol: string): string {
     return dia.asignaciones.find((a) => a.rol === rol)?.marca?.slice(0, 5) ?? '-';
   }
+
+  /** Hora esperada (del horario) para ese rol, HH:MM. */
+  esperado(dia: EmpleadoReporteDto['dias'][number], rol: string): string {
+    return dia.asignaciones.find((a) => a.rol === rol)?.esperado?.slice(0, 5) ?? '';
+  }
 }
 
 function iso(d: Date): string {
