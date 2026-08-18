@@ -222,6 +222,7 @@
                 [class.bg-gx-row-falta]="
                   dia.laborable && dia.nMarcas === 0 && !dia.feriadoNombre && !dia.permiso
                 "
+                [class.fila-revisar]="dia.revisar"
               >
                 <td class="border-gx-report-border border px-2 py-1 whitespace-nowrap uppercase">
                   {{ dia.fecha | date: 'dd EEE' }}

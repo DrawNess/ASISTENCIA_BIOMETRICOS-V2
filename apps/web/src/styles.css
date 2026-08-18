@@ -32,10 +32,10 @@
 
   /* Filas especiales de reportes: tonos suaves de V1 (la hoja tiene que
      leerse tranquila; el color fuerte se reserva para los numeros) */
-  --color-gx-row-sabado: #fff7e0;
-  --color-gx-row-domingo: #f1efff;
-  --color-gx-row-feriado: #e0f2fe;
-  --color-gx-row-falta: #fdf0f0;
+  --color-gx-row-sabado: #fff2d2;
+  --color-gx-row-domingo: #edeaff;
+  --color-gx-row-feriado: #d9eefd;
+  --color-gx-row-falta: #fde8e8;
   --color-gx-report-border: #b6c4d6;
   /* Bandas de la planilla (mismos tonos que V1: claras, texto navy) */
   --color-gx-report-head: #f0f4fa;
@@ -104,6 +104,11 @@
   .gx-role-jefe_area {
     background: #e4f7f4;
     color: #0f6e63;
+  }
+  /* Fila que necesita revision: contorno ambar, como en V1. */
+  .fila-revisar td {
+    outline: 1px solid #f59e0b;
+    outline-offset: -1px;
   }
   .gx-role-trabajador {
     background: #e1e7f0;
