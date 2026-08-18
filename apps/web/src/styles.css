@@ -113,6 +113,10 @@
     outline: 1px solid #f59e0b;
     outline-offset: -1px;
   }
+  /* Toda la planilla habla en el azul de la marca; rojo y verde mandan encima. */
+  .ficha-emp table {
+    color: #075985;
+  }
   /* Celdas del detalle diario (mismas reglas que V1). */
   .celda-mal {
     background: #fff1f1 !important;

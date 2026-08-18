@@ -2,137 +2,105 @@
 @let r = e.resumen;
 
 <div class="ficha-emp bg-gx-surface border-gx-border mx-auto max-w-6xl rounded-xl border p-5 shadow-sm">
-  <!-- Cabecera: una sola planilla, mismo lenguaje que el detalle de abajo -->
-  <table class="border-gx-report-border bg-gx-surface ficha-cabecera mb-2 w-full border text-sm">
-    <tbody>
-      <!-- Identidad -->
-      <!-- Nombre y, al lado, area / sucursal / periodo bien visibles -->
-      <tr class="bg-gx-report-head text-gx-report-ink">
-        <td class="border-gx-report-border border px-3 py-1.5" colspan="6">
-          <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <div class="flex items-center gap-2">
-              <span class="text-base leading-tight font-bold">{{ e.nombre }}</span>
-              <span
-                class="text-gx-primary border-gx-border rounded border bg-white px-1.5 py-0.5 font-mono text-xs font-bold"
-              >
-                ID {{ e.pin }}
-              </span>
-            </div>
-
-            <div class="flex flex-1 flex-wrap items-center justify-evenly gap-x-10 gap-y-2">
-              <div>
-                <div class="text-gx-muted text-[0.58rem] font-semibold tracking-wider uppercase">
-                  Area
-                </div>
-                <div class="flex items-center gap-1.5 text-base leading-tight font-bold">
-                  <span
-                    class="inline-block size-3 shrink-0 rounded-full"
-                    [style.background]="e.areaColor ?? '#d8dee4'"
-                  ></span>
-                  {{ e.area ?? 'Sin area' }}
-                </div>
-              </div>
-              <div class="border-gx-report-border border-l pl-10">
-                <div class="text-gx-muted text-[0.58rem] font-semibold tracking-wider uppercase">
-                  Sucursal
-                </div>
-                <div class="text-base leading-tight font-bold">{{ e.sucursal }}</div>
-              </div>
-              <div class="border-gx-report-border border-l pl-10">
-                <div class="text-gx-muted text-[0.58rem] font-semibold tracking-wider uppercase">
-                  Periodo
-                </div>
-                <div class="text-base leading-tight font-bold">{{ periodoMes() }}</div>
-                <div class="text-gx-muted text-[0.62rem]">
-                  {{ fechaCorta(desde()) }} a {{ fechaCorta(hasta()) }}
-                </div>
-              </div>
-            </div>
-          </div>
+  <!-- Cabecera: misma grilla pareja del reporte de V1 -->
+  <table class="border-gx-report-border bg-gx-surface ficha-cabecera mb-3 w-full border text-[0.85rem]">
+    <tbody class="text-center">
+      <tr>
+        <th class="bg-gx-report-head text-gx-report-ink border-gx-report-border border px-2 py-1 text-[0.75rem] font-semibold">
+          Area
+        </th>
+        <td class="border-gx-report-border border px-2 py-1">
+          <span
+            class="mr-1.5 inline-block size-2.5 rounded-full align-middle"
+            [style.background]="e.areaColor ?? '#d8dee4'"
+          ></span>
+          {{ e.area ?? 'Sin area' }}
         </td>
+        <th class="bg-gx-report-head text-gx-report-ink border-gx-report-border border px-2 py-1 text-[0.75rem] font-semibold">
+          Sucursal
+        </th>
+        <td class="border-gx-report-border border px-2 py-1">{{ e.sucursal }}</td>
+        <th class="bg-gx-report-head text-gx-report-ink border-gx-report-border border px-2 py-1 text-[0.75rem] font-semibold">
+          Nombre
+        </th>
+        <td class="border-gx-report-border border px-2 py-1 font-semibold">{{ e.nombre }}</td>
       </tr>
 
-      <!-- Etiquetas de los totales -->
-      <tr class="bg-gx-report-head text-gx-report-ink text-[0.62rem] font-semibold uppercase">
-        <th class="border-gx-report-border border px-2 py-1">Retardo</th>
-        <th class="border-gx-report-border border px-2 py-1">Salida temprana</th>
-        <th class="border-gx-report-border border px-2 py-1">Faltas</th>
-        <th class="border-gx-report-border border px-2 py-1">Dias marcados</th>
-        <th class="border-gx-report-border border px-2 py-1">Horas trab.</th>
-        <th class="border-gx-report-border border px-2 py-1">Permisos</th>
+      <tr>
+        <th class="bg-gx-report-head text-gx-report-ink border-gx-report-border border px-2 py-1 text-[0.75rem] font-semibold">
+          Periodo
+        </th>
+        <td class="border-gx-report-border border px-2 py-1" colspan="3">
+          {{ periodoMes() }}
+          <span class="text-gx-muted">· {{ fechaCorta(desde()) }} a {{ fechaCorta(hasta()) }}</span>
+        </td>
+        <th class="bg-gx-report-head text-gx-report-ink border-gx-report-border border px-2 py-1 text-[0.75rem] font-semibold">
+          ID
+        </th>
+        <td class="border-gx-report-border border px-2 py-1 font-mono">{{ e.pin }}</td>
       </tr>
 
-      <!-- Totales -->
-      <tr class="text-center">
+      <tr>
+        <th class="bg-gx-report-head text-gx-report-ink border-gx-report-border border px-2 py-1 text-[0.75rem] font-semibold">
+          Retardo
+        </th>
         <td
-          class="border-gx-report-border text-gx-report-ink border px-2 py-1.5 text-lg font-bold tabular-nums"
+          class="border-gx-report-border border px-2 py-1 text-[1.15rem] font-bold"
           [class.text-gx-danger]="r.retrasoMinutos > 0"
-          [class.text-gx-success]="r.retrasoMinutos === 0"
         >
-          {{ r.retrasoMinutos }}<span class="text-xs font-normal"> min</span>
-          @if (r.retrasoCantidad > 0) {
-            <span class="text-gx-muted text-xs font-normal">({{ r.retrasoCantidad }})</span>
-          }
+          {{ r.retrasoMinutos }} min
+          <span class="text-gx-muted text-[0.7rem] font-semibold">({{ r.retrasoCantidad }})</span>
         </td>
+        <th class="bg-gx-report-head text-gx-report-ink border-gx-report-border border px-2 py-1 text-[0.75rem] font-semibold">
+          Salida temprana
+        </th>
         <td
-          class="border-gx-report-border text-gx-report-ink border px-2 py-1.5 text-lg font-bold tabular-nums"
+          class="border-gx-report-border border px-2 py-1 text-[1.15rem] font-bold"
           [class.text-gx-danger]="r.salidaTempranoMinutos > 0"
-          [class.text-gx-success]="r.salidaTempranoMinutos === 0"
         >
-          {{ r.salidaTempranoMinutos }}<span class="text-xs font-normal"> min</span>
-          @if (r.salidaTempranoCantidad > 0) {
-            <span class="text-gx-muted text-xs font-normal">({{ r.salidaTempranoCantidad }})</span>
-          }
+          {{ r.salidaTempranoMinutos }} min
+          <span class="text-gx-muted text-[0.7rem] font-semibold">
+            ({{ r.salidaTempranoCantidad }})
+          </span>
         </td>
+        <th class="bg-gx-report-head text-gx-report-ink border-gx-report-border border px-2 py-1 text-[0.75rem] font-semibold">
+          Faltas
+        </th>
         <td
-          class="border-gx-report-border text-gx-report-ink border px-2 py-1.5 text-lg font-bold tabular-nums"
-          [class.bg-gx-row-falta]="r.faltas > 0"
+          class="border-gx-report-border border px-2 py-1 font-semibold"
           [class.text-gx-danger]="r.faltas > 0"
-          [class.text-gx-success]="r.faltas === 0"
         >
           {{ r.faltas }}
         </td>
-        <td class="border-gx-report-border border px-2 py-1.5">
-          <div class="text-lg font-bold tabular-nums">
-            {{ r.diasConMarca }}<span class="text-gx-muted text-xs font-normal">/{{ r.diasLaborables }}</span>
-          </div>
-          <div class="bg-gx-border-soft mx-auto mt-1 h-1.5 w-20 overflow-hidden rounded-full">
-            <div
-              class="h-full rounded-full"
-              [style.width.%]="pctDias()"
-              [style.background]="pctDias() >= 90 ? '#0f8a3c' : pctDias() >= 70 ? '#e8a33d' : '#d10000'"
-            ></div>
-          </div>
-        </td>
-        <td class="border-gx-report-border text-gx-report-ink border px-2 py-1.5 text-lg font-bold tabular-nums">
-          {{ r.horasTrabajadas | number: '1.2-2' }}
-          @if (r.extrasLaborables + r.extrasFestivos > 0) {
-            <span class="text-gx-success text-xs font-semibold">
-              +{{ r.extrasLaborables + r.extrasFestivos | number: '1.1-1' }}
-            </span>
-          }
-        </td>
-        <td class="border-gx-report-border text-gx-report-ink border px-2 py-1.5 text-lg font-bold tabular-nums">
-          {{ r.permisosDias }}
-          @if (r.diasRevisar > 0) {
-            <div class="text-gx-warn text-[0.62rem] font-semibold uppercase">
-              {{ r.diasRevisar }} a revisar
-            </div>
-          }
-        </td>
       </tr>
 
-      <!-- Observaciones -->
       <tr>
-        <th
-          class="bg-gx-report-head text-gx-report-ink border-gx-report-border border px-2 py-1 text-left align-top text-[0.62rem] font-semibold uppercase"
-        >
+        <th class="bg-gx-report-head text-gx-report-ink border-gx-report-border border px-2 py-1 text-[0.75rem] font-semibold">
+          Dias marcados
+        </th>
+        <td class="border-gx-report-border border px-2 py-1">
+          {{ r.diasConMarca }}<span class="text-gx-muted">/{{ r.diasLaborables }}</span>
+        </td>
+        <th class="bg-gx-report-head text-gx-report-ink border-gx-report-border border px-2 py-1 text-[0.75rem] font-semibold">
+          Horas trab.
+        </th>
+        <td class="border-gx-report-border border px-2 py-1 tabular-nums">
+          {{ r.horasTrabajadas | number: '1.2-2' }}
+        </td>
+        <th class="bg-gx-report-head text-gx-report-ink border-gx-report-border border px-2 py-1 text-[0.75rem] font-semibold">
+          Permiso
+        </th>
+        <td class="border-gx-report-border border px-2 py-1">{{ r.permisosDias }}</td>
+      </tr>
+
+      <tr>
+        <th class="bg-gx-report-head text-gx-report-ink border-gx-report-border border px-2 py-1 text-left align-top text-[0.75rem] font-semibold">
           Observaciones
         </th>
-        <td class="border-gx-report-border border px-3 py-1.5" colspan="5">
+        <td class="border-gx-report-border border px-2 py-1 text-left align-top" colspan="5">
           @if (editandoObs()) {
             <textarea
-              class="border-gx-border focus:border-gx-primary min-h-16 w-full rounded border p-2 text-sm outline-none"
+              class="border-gx-border focus:border-gx-primary min-h-14 w-full rounded border p-2 text-sm outline-none"
               placeholder="Notas sobre este empleado en el periodo"
               [ngModel]="textoObs()"
               (ngModelChange)="textoObs.set($event)"
@@ -153,10 +121,8 @@
               />
             </div>
           } @else {
-            <div class="flex items-start justify-between gap-3">
-              <span class="min-h-6 flex-1 text-sm whitespace-pre-line">
-                {{ e.observaciones || '—' }}
-              </span>
+            <div class="flex min-h-10 items-start justify-between gap-3">
+              <span class="flex-1 whitespace-pre-line">{{ e.observaciones }}</span>
               @if (puedeEditarDatos()) {
                 <p-button
                   label="Editar"
