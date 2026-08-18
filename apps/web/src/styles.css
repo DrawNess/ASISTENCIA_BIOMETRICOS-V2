@@ -199,22 +199,23 @@
     break-inside: avoid;
     margin-bottom: 4mm !important;
   }
-  /* En papel la hoja ya es la hoja: sin marco ni sombra. */
+  /* En papel la hoja ya es la hoja: sin marco ni sombra (igual que V1). */
   .ficha-emp {
     border: 0 !important;
     box-shadow: none !important;
     border-radius: 0 !important;
-    padding: 0 !important;
+    padding: 0.5rem !important;
+    margin: 0 !important;
     max-width: none !important;
   }
-  /* Ajuste a hoja oficio: mes completo (31 dias) en una sola hoja. */
+  /* Densidad de V1: el mes entra en la hoja sin quedar apretado. */
   .ficha-emp table {
     font-size: 9.5pt;
   }
   .ficha-emp td,
   .ficha-emp th {
-    padding: 1.5px 4px !important;
-    line-height: 1.15;
+    padding: 3px 6px !important;
+    line-height: 1.2;
   }
   /* La franja del nombre no necesita tanto alto en papel. */
   .ficha-cabecera td,
@@ -232,16 +233,19 @@
     print-color-adjust: exact;
   }
   /*
-   * Un mes empieza en su hoja, pero si no entra puede partirse: forzar que no
-   * se parta hacia que el navegador recorte lo que sobra. Lo que no se parte
-   * es cada fila, y la cabecera se repite en la hoja siguiente.
+   * Corte de hoja como en V1: se corta DESPUES de cada mes y el ultimo queda
+   * en automatico. Cortar "antes del siguiente" deja hojas en blanco.
    */
   .mes-bloque {
     margin-bottom: 0 !important;
+    page-break-after: always;
+    break-after: page;
   }
-  .mes-bloque + .mes-bloque {
-    page-break-before: always;
+  .mes-bloque:last-child {
+    page-break-after: auto;
+    break-after: auto;
   }
+  /* Si un mes no entra, se parte por filas y la cabecera se repite. */
   .ficha-emp tr {
     break-inside: avoid;
     page-break-inside: avoid;
@@ -249,8 +253,13 @@
   .ficha-emp thead {
     display: table-header-group;
   }
-  /* En la impresion masiva, cada empleado arranca en hoja nueva. */
-  .ficha-hoja + .ficha-hoja {
-    page-break-before: always;
+  /* En la impresion masiva, cada empleado ocupa sus hojas y corta al final. */
+  .ficha-hoja {
+    page-break-after: always;
+    break-after: page;
+  }
+  .ficha-hoja:last-child {
+    page-break-after: auto;
+    break-after: auto;
   }
 }
