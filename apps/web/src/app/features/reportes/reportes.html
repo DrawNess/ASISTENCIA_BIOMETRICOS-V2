@@ -1,11 +1,9 @@
 <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
   <div>
     <h1>Reporte de asistencia</h1>
-    <p class="text-gx-muted text-sm">
-      Retrasos, horas y faltas del periodo, calculados por el motor.
-    </p>
+    <p class="text-gx-muted text-sm">Retrasos, horas y faltas del periodo, calculados por el motor.</p>
   </div>
-  <div class="flex flex-wrap items-end gap-3">
+  <div class="no-print flex flex-wrap items-end gap-3">
     <label class="flex flex-col gap-1.5">
       <span class="text-gx-muted text-xs font-semibold">Periodo</span>
       <p-datepicker
@@ -30,6 +28,14 @@
     </label>
     <p-button label="Generar" [loading]="cargando()" (onClick)="generar()" />
     <p-button
+      label="Imprimir"
+      icon="pi pi-print"
+      severity="secondary"
+      [outlined]="true"
+      [disabled]="empleados().length === 0"
+      (onClick)="imprimir()"
+    />
+    <p-button
       label="Excel"
       icon="pi pi-file-excel"
       severity="secondary"
@@ -41,74 +47,69 @@
   </div>
 </div>
 
-<div class="gx-card p-0!">
-  <p-table [value]="empleados()" [loading]="cargando()" dataKey="empleadoId" [expandedRowKeys]="{}">
-    <ng-template #header>
-      <tr>
-        <th style="width: 3rem"></th>
-        <th>Empleado</th>
-        <th>Sucursal</th>
-        <th class="text-right!">Lab.</th>
-        <th class="text-right!">Faltas</th>
-        <th class="text-right!">Retrasos</th>
-        <th class="text-right!">Min. retraso</th>
-        <th class="text-right!">Horas</th>
-        <th class="text-right!">Revisar</th>
-      </tr>
-    </ng-template>
-    <ng-template #body let-emp let-expanded="expanded">
-      <tr>
-        <td>
-          <p-button
-            type="button"
-            [pRowToggler]="emp"
-            [text]="true"
-            [rounded]="true"
-            size="small"
-            [icon]="expanded ? 'pi pi-chevron-down' : 'pi pi-chevron-right'"
-          />
-        </td>
-        <td>
-          <span class="font-semibold">{{ emp.nombre }}</span>
-          <span class="text-gx-muted ml-1 font-mono text-xs">{{ emp.pin }}</span>
-        </td>
-        <td>
-          <span
-            class="mr-1.5 inline-block size-2.5 rounded-full align-middle"
-            [style.background]="emp.sucursalColor ?? '#d8dee4'"
-          ></span>
-          {{ emp.sucursal }}
-        </td>
-        <td class="text-right tabular-nums">{{ emp.resumen.diasLaborables }}</td>
-        <td
-          class="text-right tabular-nums"
-          [class.text-gx-danger]="emp.resumen.faltas > 0"
-          [class.font-bold]="emp.resumen.faltas > 0"
+@if (cargando()) {
+  <div class="gx-card text-gx-muted py-12 text-center">Generando reporte...</div>
+} @else {
+  <div class="flex flex-col gap-5">
+    @for (emp of empleados(); track emp.empleadoId) {
+      <div class="gx-card reporte-emp p-0! overflow-hidden">
+        <!-- Cabecera del empleado -->
+        <div
+          class="border-gx-border-soft flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b px-5 py-3"
         >
-          {{ emp.resumen.faltas }}
-        </td>
-        <td class="text-right tabular-nums">{{ emp.resumen.retrasoCantidad }}</td>
-        <td
-          class="text-right tabular-nums"
-          [class.text-chart-5]="emp.resumen.retrasoMinutos > 0"
-          [class.font-bold]="emp.resumen.retrasoMinutos > 0"
-        >
-          {{ emp.resumen.retrasoMinutos }}
-        </td>
-        <td class="text-right tabular-nums">{{ emp.resumen.horasTrabajadas | number: '1.2-2' }}</td>
-        <td class="text-right">
-          @if (emp.resumen.diasRevisar > 0) {
-            <p-tag severity="warn" [value]="'' + emp.resumen.diasRevisar" />
-          } @else {
-            -
-          }
-        </td>
-      </tr>
-    </ng-template>
-    <ng-template #expandedrow let-emp>
-      <tr>
-        <td colspan="9" class="bg-gx-bg!">
-          <table class="mx-auto my-2 w-full max-w-4xl text-sm">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-base font-bold">{{ emp.nombre }}</span>
+              <span class="text-gx-muted font-mono text-xs">{{ emp.pin }}</span>
+            </div>
+            <div class="text-gx-muted mt-0.5 text-xs">
+              <span
+                class="mr-1 inline-block size-2.5 rounded-full align-middle"
+                [style.background]="emp.sucursalColor ?? '#d8dee4'"
+              ></span>
+              {{ emp.sucursal }}
+              @if (emp.area) {
+                <span>· {{ emp.area }}</span>
+              }
+            </div>
+          </div>
+          <div class="flex flex-wrap items-start gap-x-5 gap-y-1 text-center">
+            <div>
+              <div class="text-gx-muted text-[0.6rem] font-semibold uppercase">Dias lab.</div>
+              <div class="tabular-nums font-bold">{{ emp.resumen.diasLaborables }}</div>
+            </div>
+            <div>
+              <div class="text-gx-muted text-[0.6rem] font-semibold uppercase">Faltas</div>
+              <div class="tabular-nums font-bold" [class.text-gx-danger]="emp.resumen.faltas > 0">
+                {{ emp.resumen.faltas }}
+              </div>
+            </div>
+            <div>
+              <div class="text-gx-muted text-[0.6rem] font-semibold uppercase">Retrasos</div>
+              <div class="tabular-nums font-bold">{{ emp.resumen.retrasoCantidad }}</div>
+            </div>
+            <div>
+              <div class="text-gx-muted text-[0.6rem] font-semibold uppercase">Min. retraso</div>
+              <div class="tabular-nums font-bold" [class.text-chart-5]="emp.resumen.retrasoMinutos > 0">
+                {{ emp.resumen.retrasoMinutos }}
+              </div>
+            </div>
+            <div>
+              <div class="text-gx-muted text-[0.6rem] font-semibold uppercase">Horas</div>
+              <div class="tabular-nums font-bold">{{ emp.resumen.horasTrabajadas | number: '1.2-2' }}</div>
+            </div>
+            @if (emp.resumen.diasRevisar > 0) {
+              <div>
+                <div class="text-gx-muted text-[0.6rem] font-semibold uppercase">Revisar</div>
+                <p-tag severity="warn" [value]="'' + emp.resumen.diasRevisar" />
+              </div>
+            }
+          </div>
+        </div>
+
+        <!-- Grid de dias (siempre visible) -->
+        <div class="overflow-x-auto px-3 py-2">
+          <table class="w-full text-sm">
             <thead>
               <tr class="text-gx-navy border-gx-report-border border-b text-xs uppercase">
                 <th class="px-2 py-1.5 text-left" rowspan="2">Dia</th>
@@ -200,7 +201,7 @@
                         size="small"
                         [text]="true"
                         [rounded]="true"
-                        styleClass="ml-1"
+                        styleClass="ml-1 no-print"
                         (onClick)="abrirEditar(emp, dia)"
                       />
                     }
@@ -209,22 +210,19 @@
               }
             </tbody>
           </table>
-        </td>
-      </tr>
-    </ng-template>
-    <ng-template #emptymessage>
-      <tr>
-        <td colspan="9" class="text-gx-muted py-8 text-center">
-          {{
-            generado()
-              ? 'Sin empleados en el periodo/filtro elegido'
-              : 'Elige un periodo y genera el reporte'
-          }}
-        </td>
-      </tr>
-    </ng-template>
-  </p-table>
-</div>
+        </div>
+      </div>
+    } @empty {
+      <div class="gx-card text-gx-muted py-12 text-center">
+        {{
+          generado()
+            ? 'Sin empleados en el periodo/filtro elegido'
+            : 'Elige un periodo y genera el reporte'
+        }}
+      </div>
+    }
+  </div>
+}
 
 <app-editar-marcas
   [(visible)]="editarVisible"

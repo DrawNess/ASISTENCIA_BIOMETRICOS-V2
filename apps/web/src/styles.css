@@ -105,3 +105,20 @@
     color: #57606a;
   }
 }
+
+/* Impresion (y "imprimir a PDF"): solo el reporte, sin el chrome de la app. */
+@media print {
+  app-shell > header,
+  app-shell aside,
+  .no-print {
+    display: none !important;
+  }
+  .reporte-emp {
+    break-inside: avoid;
+    box-shadow: none !important;
+    border: 1px solid #d8dee4 !important;
+  }
+  .reporte-emp + .reporte-emp {
+    page-break-before: always;
+  }
+}

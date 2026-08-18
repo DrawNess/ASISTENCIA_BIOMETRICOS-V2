@@ -3,7 +3,6 @@ import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { MessageService } from 'primeng/api';
-import { TableModule } from 'primeng/table';
 import { ButtonModule } from 'primeng/button';
 import { SelectModule } from 'primeng/select';
 import { DatePickerModule } from 'primeng/datepicker';
@@ -25,7 +24,6 @@ const ROL_LABEL: Record<string, string> = {
     FormsModule,
     DatePipe,
     DecimalPipe,
-    TableModule,
     ButtonModule,
     SelectModule,
     DatePickerModule,
@@ -138,6 +136,10 @@ export class Reportes implements OnInit {
   /** Hora esperada (del horario) para ese rol, HH:MM. */
   esperado(dia: EmpleadoReporteDto['dias'][number], rol: string): string {
     return dia.asignaciones.find((a) => a.rol === rol)?.esperado?.slice(0, 5) ?? '';
+  }
+
+  imprimir(): void {
+    window.print();
   }
 }
 
