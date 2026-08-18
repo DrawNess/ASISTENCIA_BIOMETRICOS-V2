@@ -27,15 +27,15 @@
   --color-gx-danger-bg: #fff1f1;
   --color-gx-warn: #8a5a00;
   --color-gx-warn-bg: #fff7e0;
-  --color-gx-success: #1a7f37;
+  --color-gx-success: #0f8a3c;
   --color-gx-success-bg: #ddf4e4;
 
-  /* Filas especiales de reportes (V1) */
-  --color-gx-row-sabado: #fff7e0;
-  --color-gx-row-domingo: #f1efff;
-  --color-gx-row-feriado: #e0f2fe;
-  --color-gx-row-falta: #fce4e4;
-  --color-gx-report-border: #b6c4d6;
+  /* Filas especiales de reportes (V1), con algo mas de color para distinguirlas rapido */
+  --color-gx-row-sabado: #fff1cf;
+  --color-gx-row-domingo: #e9e6ff;
+  --color-gx-row-feriado: #d3ebfd;
+  --color-gx-row-falta: #ffdcdc;
+  --color-gx-report-border: #a9bbd1;
 
   /* Paleta de acentos para graficas y KPIs (clara y amigable) */
   --color-chart-1: #004ab1;
@@ -125,17 +125,14 @@
   main {
     padding: 0 !important;
   }
-  /* Las tarjetas se imprimen planas, con un borde fino. */
-  .ficha-emp .gx-card {
-    box-shadow: none !important;
-    border: 1px solid #d8dee4 !important;
-    padding: 0.5rem 0.75rem !important;
-  }
-  /* La cabecera y los indicadores no se parten entre hojas. */
-  .ficha-cabecera,
-  .ficha-kpis,
-  .ficha-obs {
+  /* La cabecera del empleado no se parte entre hojas. */
+  .ficha-cabecera {
     break-inside: avoid;
+  }
+  /* Los fondos de color deben salir en la impresion (filas y cabeceras). */
+  .ficha-emp * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
   /* Un mes por hoja, como el reporte de V1. */
   .mes-bloque {
