@@ -36,11 +36,13 @@
   --color-gx-row-domingo: #f1efff;
   /* Dia sin jornada (domingo o descanso): gris, se ve que no se espera nada */
   --color-gx-row-nolaborable: #f1f3f5;
-  --color-gx-row-feriado: #d9eefd;
+  --color-gx-row-feriado: #e0f2fe;
   --color-gx-row-falta: #fde8e8;
-  --color-gx-report-border: #b6c4d6;
-  /* Banda unica de la planilla: el tono de V1 en cabeceras, identidad y titulos */
-  --color-gx-report-head: #f0f4fa;
+  /* Paleta de la planilla: bordes y texto de cabecera en azul profundo */
+  --color-gx-report-border: #075985;
+  --color-gx-report-ink: #075985;
+  /* Banda de cabeceras (fecha y horarios), identidad y titulo del mes */
+  --color-gx-report-head: #eef6ff;
 
   /* Paleta de acentos para graficas y KPIs (clara y amigable) */
   --color-chart-1: #004ab1;
@@ -133,6 +135,11 @@
     background: #f6f8fa !important;
     font-style: italic;
     color: #57606a;
+  }
+  /* En feriado el aviso va sobre el celeste de la fila, con el azul de V1. */
+  .bg-gx-row-feriado .celda-ausente {
+    background: transparent !important;
+    color: #075985;
   }
   .gx-role-trabajador {
     background: #e1e7f0;
