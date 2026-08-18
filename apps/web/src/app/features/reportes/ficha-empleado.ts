@@ -149,7 +149,10 @@ export class FichaEmpleado {
    */
   claseFila(dia: DiaReporteDto): string {
     if (dia.feriadoNombre) return 'bg-gx-row-feriado';
-    if (!dia.laborable) return 'bg-gx-row-nolaborable';
+    // Domingo con su tono de V1; cualquier otro dia sin jornada, gris neutro.
+    if (!dia.laborable) {
+      return this.diaSemana(dia.fecha) === 0 ? 'bg-gx-row-domingo' : 'bg-gx-row-nolaborable';
+    }
     if (dia.nMarcas === 0 && !dia.permiso) return 'bg-gx-row-falta';
     if (this.diaSemana(dia.fecha) === 6) return 'bg-gx-row-sabado';
     return '';

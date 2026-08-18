@@ -33,7 +33,7 @@
   /* Filas especiales de reportes: tonos suaves de V1 (la hoja tiene que
      leerse tranquila; el color fuerte se reserva para los numeros) */
   --color-gx-row-sabado: #fff2d2;
-  --color-gx-row-domingo: #edeaff;
+  --color-gx-row-domingo: #f1efff;
   /* Dia sin jornada (domingo o descanso): gris, se ve que no se espera nada */
   --color-gx-row-nolaborable: #f1f3f5;
   --color-gx-row-feriado: #d9eefd;
@@ -162,6 +162,14 @@
   .ficha-cabecera {
     break-inside: avoid;
     margin-bottom: 4mm !important;
+  }
+  /* En papel la hoja ya es la hoja: sin marco ni sombra. */
+  .ficha-emp {
+    border: 0 !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
   }
   /* Ajuste a hoja oficio: mes completo (31 dias) en una sola hoja. */
   .ficha-emp table {
