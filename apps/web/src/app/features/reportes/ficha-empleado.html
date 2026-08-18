@@ -24,7 +24,13 @@
                 <div class="text-gx-muted text-[0.58rem] font-semibold tracking-wider uppercase">
                   Area
                 </div>
-                <div class="text-base leading-tight font-bold">{{ e.area ?? 'Sin area' }}</div>
+                <div class="flex items-center gap-1.5 text-base leading-tight font-bold">
+                  <span
+                    class="inline-block size-3 shrink-0 rounded-full"
+                    [style.background]="e.areaColor ?? '#d8dee4'"
+                  ></span>
+                  {{ e.area ?? 'Sin area' }}
+                </div>
               </div>
               <div class="border-gx-report-border border-l pl-7">
                 <div class="text-gx-muted text-[0.58rem] font-semibold tracking-wider uppercase">
