@@ -221,23 +221,33 @@
           </thead>
           <tbody>
             @for (dia of mes.dias; track dia.fecha) {
-              <tr
-                [class.bg-gx-row-feriado]="dia.feriadoNombre"
-                [class.bg-gx-row-sabado]="!dia.feriadoNombre && diaSemana(dia.fecha) === 6"
-                [class.bg-gx-row-domingo]="!dia.feriadoNombre && diaSemana(dia.fecha) === 0"
-                [class.bg-gx-row-falta]="
-                  dia.laborable && dia.nMarcas === 0 && !dia.feriadoNombre && !dia.permiso
-                "
-                [class.fila-revisar]="dia.revisar"
-              >
+              <tr [class]="claseFila(dia)" [class.fila-revisar]="dia.revisar">
                 <td class="border-gx-report-border border px-2 py-1 whitespace-nowrap uppercase">
                   {{ dia.fecha | date: 'dd EEE' }}
                   @if (dia.feriadoNombre) {
                     <span class="text-gx-muted ml-1 text-[0.6rem]">{{ dia.feriadoNombre }}</span>
                   }
+                  @if (dia.huerfanas.length > 0 && !sinHorario(dia)) {
+                    <div class="text-gx-muted text-[0.55rem] tabular-nums normal-case">
+                      otras marcas: {{ huerfanas(dia) }}
+                    </div>
+                  }
                 </td>
 
-                @if (dia.feriadoNombre && dia.nMarcas === 0) {
+                @if (sinHorario(dia)) {
+                  <!-- Hay marcas pero ese dia no tiene horario: se muestran igual -->
+                  <td
+                    class="border-gx-report-border border px-2 py-1 text-center"
+                    [attr.colspan]="editable() ? 9 : 8"
+                  >
+                    <span class="text-gx-heading tabular-nums font-semibold">
+                      {{ huerfanas(dia) }}
+                    </span>
+                    <span class="text-gx-warn ml-2 text-[0.62rem] italic">
+                      sin horario asignado ese dia
+                    </span>
+                  </td>
+                } @else if (dia.feriadoNombre && dia.nMarcas === 0) {
                   <td
                     class="border-gx-report-border text-gx-muted border px-2 py-1 text-center text-xs italic"
                     [attr.colspan]="editable() ? 9 : 8"
@@ -256,15 +266,19 @@
                     class="border-gx-report-border border px-2 py-1 text-center"
                     [attr.colspan]="editable() ? 9 : 8"
                   >
-                    <span class="text-gx-muted text-xs italic">Ausente</span>
-                    @if (editable() && dia.laborable) {
-                      <p-button
-                        label="Agregar"
-                        size="small"
-                        [text]="true"
-                        styleClass="ml-2 no-print"
-                        (onClick)="editar.emit(dia)"
-                      />
+                    @if (dia.laborable) {
+                      <span class="text-gx-muted text-xs italic">Ausente</span>
+                      @if (editable()) {
+                        <p-button
+                          label="Agregar"
+                          size="small"
+                          [text]="true"
+                          styleClass="ml-2 no-print"
+                          (onClick)="editar.emit(dia)"
+                        />
+                      }
+                    } @else {
+                      <span class="text-gx-muted text-xs italic">Dia no laborable</span>
                     }
                   </td>
                 } @else {

@@ -34,6 +34,8 @@
      leerse tranquila; el color fuerte se reserva para los numeros) */
   --color-gx-row-sabado: #fff2d2;
   --color-gx-row-domingo: #edeaff;
+  /* Dia sin jornada (domingo o descanso): gris, se ve que no se espera nada */
+  --color-gx-row-nolaborable: #f1f3f5;
   --color-gx-row-feriado: #d9eefd;
   --color-gx-row-falta: #fde8e8;
   --color-gx-report-border: #b6c4d6;

@@ -119,11 +119,10 @@ export class FichaEmpleado {
     return r.diasLaborables > 0 ? Math.round((r.diasConMarca / r.diasLaborables) * 100) : 0;
   });
 
-  /** Dias agrupados por mes, saltando los que no aportan nada. */
+  /** Dias agrupados por mes. Va la semana completa, incluidos los domingos. */
   readonly meses = computed<MesReporte[]>(() => {
     const mapa = new Map<string, MesReporte>();
     for (const d of this.emp().dias) {
-      if (!d.laborable && d.nMarcas === 0 && !d.feriadoNombre && !d.permiso) continue;
       const clave = d.fecha.slice(0, 7);
       let m = mapa.get(clave);
       if (!m) {
@@ -136,8 +135,31 @@ export class FichaEmpleado {
     return [...mapa.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([, m]) => m);
   });
 
+  /** Hora marcada con segundos (HH:MM:SS), como en V1. */
   asignacion(dia: DiaReporteDto, rol: string): string {
-    return dia.asignaciones.find((a) => a.rol === rol)?.marca?.slice(0, 5) ?? '';
+    return dia.asignaciones.find((a) => a.rol === rol)?.marca?.slice(0, 8) ?? '';
+  }
+
+  /**
+   * Color de la fila. Se resuelve aca (y no con varios [class.x]) para que la
+   * prioridad sea explicita: feriado > sin horario > falta > sabado.
+   */
+  claseFila(dia: DiaReporteDto): string {
+    if (dia.feriadoNombre) return 'bg-gx-row-feriado';
+    if (!dia.laborable) return 'bg-gx-row-nolaborable';
+    if (dia.nMarcas === 0 && !dia.permiso) return 'bg-gx-row-falta';
+    if (this.diaSemana(dia.fecha) === 6) return 'bg-gx-row-sabado';
+    return '';
+  }
+
+  /** Marcas que el motor no pudo asignar a ningun horario de ese dia. */
+  huerfanas(dia: DiaReporteDto): string {
+    return dia.huerfanas.map((h) => h.slice(0, 8)).join('  ');
+  }
+
+  /** Hay marcas pero el dia no tiene horario definido: no se puede repartirlas. */
+  sinHorario(dia: DiaReporteDto): boolean {
+    return dia.asignaciones.length === 0 && dia.nMarcas > 0;
   }
 
   esperado(dia: DiaReporteDto, rol: string): string {
