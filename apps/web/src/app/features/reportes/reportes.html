@@ -81,8 +81,57 @@
       [disabled]="totalEmpleados() === 0"
       (onClick)="descargarExcel()"
     />
+    <p-button
+      label="Imprimir todos (PDF)"
+      icon="pi pi-print"
+      severity="secondary"
+      [outlined]="true"
+      [disabled]="totalEmpleados() === 0"
+      (onClick)="abrirImprimir()"
+    />
   </div>
 </div>
+
+<!-- Elegir areas a imprimir (como el modal de V1) -->
+<p-dialog
+  header="Imprimir / PDF por areas"
+  [visible]="modalImprimir()"
+  (visibleChange)="modalImprimir.set($event)"
+  [modal]="true"
+  [style]="{ width: '26rem' }"
+  [draggable]="false"
+>
+  <p class="text-gx-muted mb-3 text-sm">
+    Se genera la ficha de cada empleado de las areas elegidas, una hoja por mes.
+  </p>
+  <div class="mb-3 flex gap-2">
+    <p-button label="Todas" size="small" [text]="true" (onClick)="todasLasAreas(true)" />
+    <p-button label="Ninguna" size="small" [text]="true" (onClick)="todasLasAreas(false)" />
+  </div>
+  <div class="flex max-h-72 flex-col gap-2 overflow-y-auto">
+    @for (a of areasDisponibles(); track a) {
+      <label class="hover:bg-gx-active flex cursor-pointer items-center gap-2 rounded px-2 py-1">
+        <p-checkbox
+          [binary]="true"
+          [ngModel]="areasElegidas().has(a)"
+          (ngModelChange)="alternarArea(a)"
+          [ngModelOptions]="{ standalone: true }"
+        />
+        <span class="text-sm">{{ a }}</span>
+      </label>
+    }
+  </div>
+  <ng-template #footer>
+    <span class="text-gx-muted mr-auto text-xs">{{ empleadosElegidos() }} empleados</span>
+    <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="modalImprimir.set(false)" />
+    <p-button
+      label="Generar"
+      icon="pi pi-print"
+      [disabled]="empleadosElegidos() === 0"
+      (onClick)="generarPdf()"
+    />
+  </ng-template>
+</p-dialog>
 
 @if (cargando()) {
   <div class="gx-card text-gx-muted py-12 text-center">Generando reporte...</div>

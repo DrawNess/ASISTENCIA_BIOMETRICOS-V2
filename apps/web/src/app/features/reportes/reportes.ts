@@ -8,6 +8,7 @@ import { SelectModule } from 'primeng/select';
 import { DatePickerModule } from 'primeng/datepicker';
 import { InputTextModule } from 'primeng/inputtext';
 import { CheckboxModule } from 'primeng/checkbox';
+import { DialogModule } from 'primeng/dialog';
 import { ApiService, type EmpleadoReporteDto, type SucursalDto } from '../../core/api.service';
 
 interface AreaDto {
@@ -55,6 +56,7 @@ interface GrupoArea {
     DatePickerModule,
     InputTextModule,
     CheckboxModule,
+    DialogModule,
   ],
   templateUrl: './reportes.html',
 })
@@ -108,6 +110,57 @@ export class Reportes implements OnInit {
 
   totalesDe(lista: EmpleadoReporteDto[]): Totales {
     return sumar(lista);
+  }
+
+  // ---- Imprimir todos (PDF) por areas, como en V1 ----
+
+  readonly modalImprimir = signal(false);
+  /** Areas tildadas en el modal (por nombre; 'none' = sin area). */
+  readonly areasElegidas = signal<Set<string>>(new Set());
+
+  /** Areas presentes en el resultado actual, para elegir cuales imprimir. */
+  readonly areasDisponibles = computed(() => this.grupos().map((g) => g.nombre));
+
+  abrirImprimir(): void {
+    // Por defecto, todas las que se estan viendo.
+    this.areasElegidas.set(new Set(this.areasDisponibles()));
+    this.modalImprimir.set(true);
+  }
+
+  alternarArea(nombre: string): void {
+    this.areasElegidas.update((s) => {
+      const n = new Set(s);
+      if (n.has(nombre)) n.delete(nombre);
+      else n.add(nombre);
+      return n;
+    });
+  }
+
+  todasLasAreas(marcar: boolean): void {
+    this.areasElegidas.set(marcar ? new Set(this.areasDisponibles()) : new Set());
+  }
+
+  empleadosElegidos(): number {
+    const sel = this.areasElegidas();
+    return this.grupos()
+      .filter((g) => sel.has(g.nombre))
+      .reduce((n, g) => n + g.empleados.length, 0);
+  }
+
+  /** Abre la vista de impresion en otra pestania (V1 usaba target=_blank). */
+  generarPdf(): void {
+    const sel = [...this.areasElegidas()];
+    if (sel.length === 0) return;
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(this.filtros())) {
+      if (v !== undefined) params.set(k, String(v));
+    }
+    // Si estan todas, no hace falta filtrar por area en la vista.
+    if (sel.length < this.areasDisponibles().length) {
+      params.set('areaIds', sel.map((a) => (a === 'Sin area' ? 'none' : a)).join(','));
+    }
+    this.modalImprimir.set(false);
+    window.open(`/reportes/imprimir?${params.toString()}`, '_blank');
   }
 
   ordenarPor(col: OrdenCol): void {

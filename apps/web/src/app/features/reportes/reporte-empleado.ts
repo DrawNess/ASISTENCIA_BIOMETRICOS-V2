@@ -1,40 +1,15 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { DatePipe, DecimalPipe } from '@angular/common';
 import { ButtonModule } from 'primeng/button';
-import { TagModule } from 'primeng/tag';
 import { ApiService, type DiaReporteDto, type EmpleadoReporteDto } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { EditarMarcas } from './editar-marcas';
+import { FichaEmpleado } from './ficha-empleado';
 
-/** Un mes del periodo, con sus dias (el reporte de V1 va mes por mes). */
-interface MesReporte {
-  label: string;
-  dias: DiaReporteDto[];
-}
-
-const MESES = [
-  'Enero',
-  'Febrero',
-  'Marzo',
-  'Abril',
-  'Mayo',
-  'Junio',
-  'Julio',
-  'Agosto',
-  'Septiembre',
-  'Octubre',
-  'Noviembre',
-  'Diciembre',
-];
-
-/**
- * Perfil de asistencia de un empleado: cabecera con los totales del periodo
- * (incluye observaciones) y el detalle dia por dia, mes por mes. Estilo V1.
- */
+/** Perfil de asistencia de un empleado: su ficha del periodo (estilo V1). */
 @Component({
   selector: 'app-reporte-empleado',
-  imports: [DatePipe, DecimalPipe, ButtonModule, TagModule, EditarMarcas],
+  imports: [ButtonModule, EditarMarcas, FichaEmpleado],
   templateUrl: './reporte-empleado.html',
 })
 export class ReporteEmpleado implements OnInit {
@@ -47,25 +22,6 @@ export class ReporteEmpleado implements OnInit {
   readonly cargando = signal(true);
   readonly desde = signal('');
   readonly hasta = signal('');
-
-  /** Dias agrupados por mes, saltando los que no aportan nada. */
-  readonly meses = computed<MesReporte[]>(() => {
-    const e = this.emp();
-    if (!e) return [];
-    const mapa = new Map<string, MesReporte>();
-    for (const d of e.dias) {
-      if (!d.laborable && d.nMarcas === 0 && !d.feriadoNombre && !d.permiso) continue;
-      const clave = d.fecha.slice(0, 7);
-      let m = mapa.get(clave);
-      if (!m) {
-        const [anio = '', mes = ''] = clave.split('-');
-        m = { label: `${MESES[Number(mes) - 1] ?? clave} ${anio}`, dias: [] };
-        mapa.set(clave, m);
-      }
-      m.dias.push(d);
-    }
-    return [...mapa.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([, m]) => m);
-  });
 
   readonly puedeEditar = computed(() => {
     const u = this.auth.usuario();
@@ -110,19 +66,6 @@ export class ReporteEmpleado implements OnInit {
     this.editFecha.set(dia.fecha);
     this.editEsperados.set(dia.asignaciones.map((a) => ({ rol: a.rol, esperado: a.esperado })));
     this.editarVisible.set(true);
-  }
-
-  asignacion(dia: DiaReporteDto, rol: string): string {
-    return dia.asignaciones.find((a) => a.rol === rol)?.marca?.slice(0, 5) ?? '';
-  }
-
-  esperado(dia: DiaReporteDto, rol: string): string {
-    return dia.asignaciones.find((a) => a.rol === rol)?.esperado?.slice(0, 5) ?? '';
-  }
-
-  /** 0=domingo .. 6=sabado, para pintar la fila como en V1. */
-  diaSemana(fecha: string): number {
-    return new Date(`${fecha}T12:00:00`).getDay();
   }
 
   imprimir(): void {

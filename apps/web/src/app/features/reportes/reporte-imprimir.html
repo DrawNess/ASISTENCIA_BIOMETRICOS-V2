@@ -1,0 +1,24 @@
+@if (cargando()) {
+  <div class="gx-card text-gx-muted py-12 text-center">Preparando el reporte...</div>
+} @else {
+  <div class="no-print mb-5 flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1>Reporte para imprimir</h1>
+      <p class="text-gx-muted text-sm">
+        {{ empleados().length }} empleados · {{ desde() }} hasta {{ hasta() }}. Cada mes sale en una
+        hoja. Para guardar como PDF, elige "Guardar como PDF" en el destino de impresion.
+      </p>
+    </div>
+    <p-button label="Imprimir / PDF" icon="pi pi-print" (onClick)="imprimir()" />
+  </div>
+
+  @for (e of empleados(); track e.empleadoId) {
+    <div class="ficha-hoja">
+      <app-ficha-empleado [emp]="e" [desde]="desde()" [hasta]="hasta()" />
+    </div>
+  } @empty {
+    <div class="gx-card text-gx-muted py-12 text-center">
+      No hay empleados para las areas elegidas en ese periodo.
+    </div>
+  }
+}

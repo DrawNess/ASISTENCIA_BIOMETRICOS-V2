@@ -109,10 +109,21 @@
 
 /* Impresion (y "imprimir a PDF"): solo el reporte, sin el chrome de la app. */
 @media print {
-  app-shell > header,
-  app-shell aside,
+  /* Hoja oficio, como el reporte de V1. */
+  @page {
+    size: 216mm 330mm;
+    margin: 12mm;
+  }
   .no-print {
     display: none !important;
+  }
+  /* El contenido ocupa toda la hoja: sin margenes ni fondo de la app. */
+  body,
+  .gx-card {
+    background: #fff !important;
+  }
+  main {
+    padding: 0 !important;
   }
   .reporte-emp {
     box-shadow: none !important;
@@ -122,6 +133,10 @@
     break-inside: avoid;
   }
   .mes-bloque + .mes-bloque {
+    page-break-before: always;
+  }
+  /* En la impresion masiva, cada empleado arranca en hoja nueva. */
+  .ficha-hoja + .ficha-hoja {
     page-break-before: always;
   }
 }
