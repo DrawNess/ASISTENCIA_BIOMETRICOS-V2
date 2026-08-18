@@ -37,7 +37,7 @@
   /* Dia sin jornada (domingo o descanso): gris, se ve que no se espera nada */
   --color-gx-row-nolaborable: #f1f3f5;
   --color-gx-row-feriado: #e0f2fe;
-  --color-gx-row-falta: #fde8e8;
+  --color-gx-row-falta: #fff1f1;
   /* Paleta de la planilla: bordes y texto de cabecera en azul profundo */
   --color-gx-report-border: #075985;
   --color-gx-report-ink: #075985;
@@ -144,6 +144,15 @@
   .bg-gx-row-feriado .celda-ausente {
     background: transparent !important;
     color: #075985;
+  }
+  .bg-gx-row-falta .celda-dia {
+    background: #fff1f1 !important;
+  }
+  /* La ausencia es lo unico que se avisa en rojo suave: se ve de lejos. */
+  .bg-gx-row-falta .celda-ausente {
+    background: transparent !important;
+    color: #d10000;
+    font-weight: 600;
   }
   .gx-role-trabajador {
     background: #e1e7f0;
