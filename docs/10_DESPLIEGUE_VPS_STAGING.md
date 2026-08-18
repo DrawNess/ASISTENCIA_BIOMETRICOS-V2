@@ -1,0 +1,283 @@
+# Plan: desplegar V2 en el VPS como staging con datos reales
+
+> **Objetivo:** correr V2 en el VPS Hostinger **en paralelo a V1**, alcanzable
+> por los biométricos vía un subdominio propio, con **datos reales** cargados,
+> para seguir iterando y validar contra producción **sin cortar V1 ni tocar los
+> servicios existentes del VPS**. NO es el corte final (eso es el doc 07).
+
+Estado al escribir: V1 corriendo en el NAS (oficina) + `dms.gemmatex.store`
+(túnel → Llojeta).
+
+## 0. Hallazgos reales del VPS (revisado por SSH 2026-08-17)
+
+- **SO:** Ubuntu 24.04.4 LTS · 2 CPU · 7.8 GB RAM (**6.9 GB libres**) · disco 96 GB
+  (**86 GB libres**). Sobra para V2.
+- **Docker: NO instalado** → hay que instalarlo (único paso que toca el host).
+- **nginx 1.24** en 80/443 con **6 vhosts**: `api-cartera.gemmatex.com`,
+  `crm-api.gemmatex.store`, `gemmatex.store` (+www), `mundial.gemmatex.com`,
+  `promo.gemmatex.store`, `sso.gemmatex.com`.
+- **Postgres 16** en `127.0.0.1:5432` (solo localhost) con bases del negocio:
+  `CATALOGO_GEMMA`, `DBCrmComercial`, `promo-sellos`, `sso_gemmatex`, `cartera`.
+- **Apps Node** (gestionadas por `pm2-root.service`) escuchando en puertos
+  **1012, 2106, 2600, 3000 y 8080**. Viven en `/root/Gemmatex/`. Backups en
+  `/root/backups/`.
+- **Firewall ufw: inactivo** → cualquier puerto publicado en `0.0.0.0` quedaría
+  **abierto a internet**.
+- **cloudflared: no está en el host** (el túnel de V1/Llojeta corre en el NAS).
+
+### Consecuencias para el diseño (correcciones al plan)
+
+1. **El puerto 8080 ya está ocupado** por una app Node. → V2 **no publica ningún
+   puerto en el host**. Todo queda dentro de la red de Docker; `cloudflared`
+   (como un servicio más del compose) es el único que sale a Cloudflare. Cero
+   conflicto de puertos y cero superficie nueva en el VPS.
+2. Con ufw inactivo, **no publicar nada** es doblemente importante — así no
+   exponemos db/api/receptor/web a internet.
+3. Instalar Docker es el único cambio en el host; verificar nginx + apps Node +
+   Postgres justo después.
+
+---
+
+## 1. Arquitectura objetivo
+
+```
+                          Internet
+                             │
+              ┌──────────────┼───────────────┐
+              ▼                              ▼
+   dms.gemmatex.store              dms-v2.gemmatex.store   ← NUEVO subdominio
+   (túnel V1, INTACTO)             (túnel V2, nuevo)
+              │                              │
+              ▼                              ▼
+      NAS oficina (V1)            VPS: cloudflared → localhost:8081 (Caddy V2)
+                                        │              ├── /iclock/* → receptor :8000
+                                        │              ├── /api/*    → api :8080
+                                        │              └── /         → web Angular
+                                        ▼
+                                  Docker aislado en el VPS
+                                  (db + api + receptor + web)
+                                  NO toca nginx / Postgres del negocio / node apps
+```
+
+Puntos clave:
+
+- **Un solo subdominio `dms-v2.gemmatex.store`** entra por el túnel a **Caddy**,
+  que enruta internamente: los biométricos empujan a `dms-v2.gemmatex.store/iclock/*`
+  y las personas usan `https://dms-v2.gemmatex.store` para la web. Igual que el
+  `:8081` local.
+- **Túnel Cloudflare propio** (saliente): no usa 80/443, no choca con nginx.
+- **Docker aislado**: contenedores y volumen propios; el Postgres del negocio y
+  las apps Node no se tocan.
+- `dms.gemmatex.store` **no se toca** → V1 sigue recibiendo de Llojeta.
+
+---
+
+## 2. Decisiones a cerrar (con recomendación)
+
+| Decisión | Opciones | Recomendación |
+|----------|----------|---------------|
+| **Fuente de datos reales** | (a) Migrar `asistencia.db` de V1  ·  (b) Reconfigurar V2 desde cero y sacar solo marcas del equipo | **(a) migrar** = trae marcas reales **y** la config (horarios, áreas, tolerancias, feriados, usuarios, marcas manuales, sucursales). Es lo único que permite comparar reportes V1 vs V2 y confiar en el motor. El equipo solo tiene marcas + nombres. |
+| **Quién despliega en el VPS** | (a) Vos con este runbook  ·  (b) Yo por SSH | **(a) vos** — instalar Docker toca tu servidor de producción; mejor que lo controles. Yo te acompaño comando por comando. |
+| **Subdominio** | `dms-v2` · `asistencia-v2` · otro | `dms-v2.gemmatex.store` (corto, claro, paralelo a `dms`). |
+| **Web pública o no** | Por el mismo subdominio (Caddy) · solo IP:puerto | Por el mismo subdominio (ya lo hace Caddy). |
+
+> Recomendación combinada: **migrar la DB** como base + luego **conectar el
+> biométrico y hacer un resync** como validación en vivo y top-up. La ingesta es
+> idempotente (`UNIQUE(dispositivo,pin,punch_time)`): re-jalar marcas ya
+> migradas **no duplica**, solo llena huecos.
+
+---
+
+## 3. Prerrequisitos (juntar antes de empezar)
+
+- [ ] Acceso SSH al VPS (`root@31.97.164.171` o el usuario con sudo).
+- [ ] Acceso al dashboard de Cloudflare (cuenta `Sistemas.gemmatex@gmail.com`,
+      Account ID `df4030489bd89bf278494fe1fb6b32f2`) **o** un API token con
+      permiso `Account · Cloudflare Tunnel · Edit`.
+- [ ] Copia del **`asistencia.db`** del NAS (si migramos). En la oficina:
+      `cp /volume1/docker/asistencia/data/asistencia.db ~/asistencia.db` y
+      bajarlo/subirlo al VPS por `scp`.
+- [ ] **`usuarios.json`**: mapeo `username → {email, rol}` de los usuarios de V1
+      (son pocos), para el `migrate-v1`. Ej:
+      ```json
+      { "admin": { "email": "sistemas@gemmatex.com.bo", "rol": "admin" } }
+      ```
+- [ ] Clave fuerte para `SEED_ADMIN_PASSWORD` del `.env` de prod.
+
+---
+
+## 4. Ajuste necesario del compose para el VPS (¡importante!)
+
+El `docker/compose.yml` actual publica el **receptor (:8000)** y la **web (:8081)**
+en todas las interfaces — bien para la LAN de casa, pero en el VPS (puerto 8080
+ya ocupado, ufw inactivo) **no publicamos ningún puerto al host**. Todo queda en
+la red interna de Docker y **`cloudflared` es el único que sale**, apuntando al
+servicio `web` (Caddy) por nombre de red. Override `docker/compose.prod.yml`:
+
+```yaml
+# docker/compose.prod.yml  — override para el VPS
+#   docker compose -f docker/compose.yml -f docker/compose.prod.yml up -d --build
+name: asistencia-v2
+services:
+  db:
+    ports: !reset []          # sin publicar; solo la red interna de Docker
+  api:
+    ports: !reset []          # Caddy lo alcanza por la red (api:8080)
+    environment:
+      COOKIE_SECURE: 'true'   # HTTPS por Cloudflare
+      LOG_FORMAT: json
+  receptor:
+    ports: !reset []          # Caddy lo alcanza por la red (receptor:8000)
+  web:
+    ports: !reset []          # sin publicar; cloudflared entra por la red (web:80)
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CF_TUNNEL_TOKEN}
+    depends_on: [web]
+```
+
+Resultado: **V2 no abre ni un puerto en el VPS**. Caddy enruta internamente
+(`/iclock/*`→receptor, `/api/*`→api, `/`→web) y `cloudflared` conecta
+Cloudflare ↔ la red de Docker. Nada del host se toca.
+
+> Este archivo se crea en el repo cuando aprobemos el plan; es un artefacto, no
+> toca producción.
+
+---
+
+## 5. Runbook por fases (orden de ejecución)
+
+### Fase A — Preparar el VPS
+
+```bash
+# 1. Instalar Docker (ÚNICO paso que toca el host; revisar que no reinicie servicios)
+curl -fsSL https://get.docker.com | sh
+docker --version && docker compose version
+
+# 2. Clonar el repo
+git clone git@github.com:DrawNess/ASISTENCIA_BIOMETRICOS-V2.git
+cd ASISTENCIA_BIOMETRICOS-V2
+
+# 3. .env de prod
+cp .env.example .env
+#   editar: SEED_ADMIN_PASSWORD=<clave fuerte>, TZ_DEFAULT=America/La_Paz,
+#   COOKIE_SECURE=true, DB_PASSWORD=<clave fuerte>, CF_TUNNEL_TOKEN=<token del túnel>
+```
+
+### Fase B — Levantar V2 (aún sin tráfico)
+
+```bash
+docker compose -f docker/compose.yml -f docker/compose.prod.yml up -d --build
+#   la api corre migrations + seed al arrancar
+docker compose -f docker/compose.yml -f docker/compose.prod.yml ps   # servicios healthy
+# como no publicamos puertos, se prueba desde dentro de la red de Docker:
+docker compose -f docker/compose.yml -f docker/compose.prod.yml exec web wget -qO- http://api:8080/healthz   # {"ok":true}
+```
+
+> Verificar que lo del host sigue igual: `systemctl status nginx --no-pager | head -3`
+> y `curl -sI https://gemmatex.store | head -1` deben responder como antes.
+
+### Fase C — Túnel Cloudflare + subdominio `dms-v2`
+
+1. Cloudflare → Zero Trust → Networks → Tunnels → **Create** → Cloudflared →
+   nombre `asistencia-v2`. Copiar el **token** al `.env` (`CF_TUNNEL_TOKEN`) y
+   `docker compose ... up -d cloudflared`. Debe quedar **Healthy**.
+2. DNS de `gemmatex.store` → Add record: `CNAME` `dms-v2` →
+   `<tunnel-id>.cfargotunnel.com`, **Proxied (naranja)**.
+3. Ingress (con `--token` el `config.yml` se ignora; por API):
+   ```bash
+   curl -X PUT \
+     "https://api.cloudflare.com/client/v4/accounts/df4030489bd89bf278494fe1fb6b32f2/cfd_tunnel/<TUNNEL_ID>/configurations" \
+     -H "Authorization: Bearer <API_TOKEN>" -H "Content-Type: application/json" \
+     -d '{"config":{"ingress":[
+            {"hostname":"dms-v2.gemmatex.store","service":"http://web:80"},
+            {"service":"http_status:404"}]}}'
+   ```
+   > `http://web:80` = el servicio Caddy dentro de la red de Docker (cloudflared
+   > corre en esa misma red, no en el host).
+
+### Fase D — Verificar que el receptor es alcanzable
+
+```bash
+curl -s https://dms-v2.gemmatex.store/healthz                       # {"ok":true}
+curl -s "https://dms-v2.gemmatex.store/iclock/getrequest?SN=PRUEBA" # OK
+```
+Y abrir `https://dms-v2.gemmatex.store` → login con el admin del seed.
+
+### Fase E — Cargar datos reales (si migramos la DB)
+
+```bash
+# subir asistencia.db + usuarios.json al VPS (scp), luego:
+DATABASE_URL=postgresql://asistencia:<DB_PASSWORD>@localhost:5432/asistencia \
+  docker compose exec api node -e "..."   # o correr el migrate-v1 dentro del container
+# (el comando exacto lo afinamos: pnpm --filter @asistencia/migrate-v1 start -- \
+#    --sqlite /ruta/asistencia.db --map /ruta/usuarios.json)
+```
+Al final imprime el cuadro de validación (conteos V1 vs V2).
+
+### Fase F — Conectar el biométrico y resync (validación + top-up)
+
+1. En el equipo de **oficina** (pantalla): Conf. Srvr. de Nube → Habilitar
+   Nombre de Dominio **ON**, Dirección **dms-v2.gemmatex.store**. Guardar y
+   reiniciar. *(Mientras dure, V1 no recibe de ese equipo; se recupera al
+   revertir — ver Rollback.)*
+2. En V2 → **Equipos**: aparece el equipo → asignarle sucursal → botón
+   **Histórico** (encola `DATA QUERY ATTLOG`).
+3. Ver en **Dashboard → Últimas marcaciones** que llegan; los comandos pasan a
+   `ack_ok` en el modal del equipo.
+
+### Fase G — Validar
+
+- Comparar un **reporte de un mes conocido** en V1 vs V2 → mismos retrasos,
+  horas y faltas (doc 07 § 3). Es el criterio de confianza del motor.
+
+---
+
+## 6. Qué NO se toca (garantías)
+
+- ❌ nginx del VPS (no se edita ningún vhost; V2 no usa 80/443).
+- ❌ Postgres del negocio (V2 tiene su propio Postgres en Docker).
+- ❌ apps Node bare-metal del VPS.
+- ❌ `dms.gemmatex.store` ni el túnel `Asistencia-LLOJETA` (V1 sigue igual).
+
+---
+
+## 7. Riesgos y mitigaciones
+
+| Riesgo | Mitigación |
+|--------|------------|
+| Instalar Docker afecta iptables/servicios del VPS | Único paso sensible; hacerlo en ventana tranquila y verificar que nginx/apps siguen arriba justo después (`systemctl status nginx`, `curl` a los dominios). |
+| Puertos de V2 expuestos a internet | Override prod ata todo a `127.0.0.1`; solo el túnel entra. |
+| V1 pierde marcas de oficina durante la prueba | El equipo buffea y re-empuja al revertir. Ventana corta, o usar migración (no toca el equipo). |
+| Datos de prueba se mezclan con reales | El seed crea empresa/sucursales base; la migración es idempotente. Se puede borrar el volumen y re-cargar si algo sale mal. |
+| Token del túnel filtrado | Vive solo en el `.env` del VPS (gitignoreado); rotar en Cloudflare si se expone. |
+
+---
+
+## 8. Rollback
+
+- **Equipo de oficina**: volver la Dirección del Servidor a `192.168.100.250`
+  (IP del NAS) → vuelve a V1; las marcas de la ventana se re-empujan.
+- **V2**: `docker compose down` (y `-v` para borrar datos si se quiere) — no deja
+  rastro en el resto del VPS.
+- **Cloudflare**: borrar el registro `dms-v2` y el túnel `asistencia-v2`.
+
+---
+
+## 9. Criterio de "funciona hoy"
+
+- [ ] `https://dms-v2.gemmatex.store` sirve la web y `/healthz` responde.
+- [ ] Login con el admin del seed.
+- [ ] `/iclock/getrequest` responde `OK` por el subdominio.
+- [ ] (si migramos) el cuadro de validación V1↔V2 cuadra en conteos.
+- [ ] (si conectamos equipo) marcas reales aparecen en el dashboard en vivo.
+- [ ] nginx y los 6 dominios del VPS siguen respondiendo igual que antes.
+
+---
+
+## Resumen en una línea
+
+Docker aislado + túnel Cloudflare en `dms-v2.gemmatex.store`, V2 en paralelo a
+V1 sin tocar nada del VPS; datos reales por migración del `asistencia.db`
+(recomendado) + resync del equipo como validación. Corte final: doc 07.
