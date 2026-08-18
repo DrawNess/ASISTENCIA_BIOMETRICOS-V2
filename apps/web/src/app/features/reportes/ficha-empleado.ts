@@ -95,6 +95,24 @@ export class FichaEmpleado {
     return PALETA[Math.abs(h) % PALETA.length]!;
   }
 
+  /** Mes del periodo: "Agosto 2026", o "Julio a Agosto 2026" si abarca varios. */
+  readonly periodoMes = computed(() => {
+    const [ad = '', md = ''] = this.desde().split('-');
+    const [ah = '', mh = ''] = this.hasta().split('-');
+    if (!ad || !ah) return '';
+    const nomD = MESES[Number(md) - 1] ?? '';
+    const nomH = MESES[Number(mh) - 1] ?? '';
+    if (ad === ah && md === mh) return `${nomD} ${ad}`;
+    if (ad === ah) return `${nomD} a ${nomH} ${ad}`;
+    return `${nomD} ${ad} a ${nomH} ${ah}`;
+  });
+
+  /** "2026-08-01" -> "01 ago". Se arma a mano para no correr el dia por zona horaria. */
+  fechaCorta(iso: string): string {
+    const [, m = '', d = ''] = iso.split('-');
+    return `${d} ${(MESES[Number(m) - 1] ?? '').slice(0, 3).toLowerCase()}`;
+  }
+
   /** Porcentaje de dias marcados sobre los laborables (barra del KPI). */
   readonly pctDias = computed(() => {
     const r = this.emp().resumen;

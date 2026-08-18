@@ -30,12 +30,13 @@
   --color-gx-success: #0f8a3c;
   --color-gx-success-bg: #ddf4e4;
 
-  /* Filas especiales de reportes (V1), con algo mas de color para distinguirlas rapido */
-  --color-gx-row-sabado: #fff1cf;
-  --color-gx-row-domingo: #e9e6ff;
-  --color-gx-row-feriado: #d3ebfd;
-  --color-gx-row-falta: #ffdcdc;
-  --color-gx-report-border: #a9bbd1;
+  /* Filas especiales de reportes: tonos suaves de V1 (la hoja tiene que
+     leerse tranquila; el color fuerte se reserva para los numeros) */
+  --color-gx-row-sabado: #fff7e0;
+  --color-gx-row-domingo: #f1efff;
+  --color-gx-row-feriado: #e0f2fe;
+  --color-gx-row-falta: #fdf0f0;
+  --color-gx-report-border: #b6c4d6;
   /* Bandas de la planilla (mismos tonos que V1: claras, texto navy) */
   --color-gx-report-head: #f0f4fa;
   --color-gx-report-strong: #e7eef9;

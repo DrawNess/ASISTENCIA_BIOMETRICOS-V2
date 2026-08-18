@@ -7,15 +7,42 @@
     <tbody>
       <!-- Identidad -->
       <tr class="bg-gx-report-strong text-gx-navy">
-        <td class="border-gx-report-border border px-3 py-2" colspan="3">
+        <td class="border-gx-report-border border px-3 py-2" colspan="6">
           <span class="text-base font-bold">{{ e.nombre }}</span>
           <span class="text-gx-primary border-gx-border ml-2 rounded border bg-white px-1.5 py-0.5 font-mono text-xs font-bold">
             ID {{ e.pin }}
           </span>
         </td>
-        <td class="border-gx-report-border border px-3 py-2 text-right text-xs" colspan="3">
-          {{ e.area ?? 'Sin area' }} · Sucursal {{ e.sucursal }}
-          <span class="text-gx-muted ml-1">| {{ desde() }} a {{ hasta() }}</span>
+      </tr>
+
+      <!-- Area, sucursal y periodo: los datos que ubican el reporte -->
+      <tr class="text-gx-navy">
+        <th
+          class="bg-gx-report-head border-gx-report-border border px-2 py-1 text-left text-[0.62rem] font-semibold uppercase"
+        >
+          Area
+        </th>
+        <td class="border-gx-report-border border px-3 py-1.5 text-center text-base font-bold">
+          {{ e.area ?? 'Sin area' }}
+        </td>
+        <th
+          class="bg-gx-report-head border-gx-report-border border px-2 py-1 text-left text-[0.62rem] font-semibold uppercase"
+        >
+          Sucursal
+        </th>
+        <td class="border-gx-report-border border px-3 py-1.5 text-center text-base font-bold">
+          {{ e.sucursal }}
+        </td>
+        <th
+          class="bg-gx-report-head border-gx-report-border border px-2 py-1 text-left text-[0.62rem] font-semibold uppercase"
+        >
+          Periodo
+        </th>
+        <td class="border-gx-report-border border px-3 py-1.5 text-center">
+          <div class="text-base font-bold">{{ periodoMes() }}</div>
+          <div class="text-gx-muted text-[0.68rem]">
+            {{ fechaCorta(desde()) }} a {{ fechaCorta(hasta()) }}
+          </div>
         </td>
       </tr>
 
@@ -248,7 +275,7 @@
                     }
                   </td>
                   <td class="border-gx-report-border border px-2 py-1 text-center">
-                    <div class="tabular-nums">{{ asignacion(dia, 'salida_descanso') }}</div>
+                    <div class="text-gx-heading tabular-nums">{{ asignacion(dia, 'salida_descanso') }}</div>
                     @if (esperado(dia, 'salida_descanso')) {
                       <div class="text-gx-muted text-[0.58rem] tabular-nums">
                         esp {{ esperado(dia, 'salida_descanso') }}
@@ -256,7 +283,7 @@
                     }
                   </td>
                   <td class="border-gx-report-border border px-2 py-1 text-center">
-                    <div class="tabular-nums">{{ asignacion(dia, 'entrada_descanso') }}</div>
+                    <div class="text-gx-heading tabular-nums">{{ asignacion(dia, 'entrada_descanso') }}</div>
                     @if (esperado(dia, 'entrada_descanso')) {
                       <div class="text-gx-muted text-[0.58rem] tabular-nums">
                         esp {{ esperado(dia, 'entrada_descanso') }}
@@ -264,7 +291,7 @@
                     }
                   </td>
                   <td class="border-gx-report-border border px-2 py-1 text-center">
-                    <div class="tabular-nums">{{ asignacion(dia, 'salida_jornada') }}</div>
+                    <div class="text-gx-heading tabular-nums">{{ asignacion(dia, 'salida_jornada') }}</div>
                     @if (esperado(dia, 'salida_jornada')) {
                       <div class="text-gx-muted text-[0.58rem] tabular-nums">
                         esp {{ esperado(dia, 'salida_jornada') }}
@@ -275,30 +302,30 @@
                     {{ dia.horasTrabajadas > 0 ? (dia.horasTrabajadas | number: '1.2-2') : '' }}
                   </td>
                   <td
-                    class="border-gx-report-border border px-2 py-1 text-right tabular-nums"
+                    class="border-gx-report-border border px-2 py-1 text-right font-semibold tabular-nums"
                     [class.text-gx-danger]="dia.retrasoMin > 0"
-                    [class.font-bold]="dia.retrasoMin > 0"
+                    [class.text-gx-success]="dia.retrasoMin === 0"
                   >
                     {{ dia.retrasoMin }}
                   </td>
                   <td
-                    class="border-gx-report-border border px-2 py-1 text-right tabular-nums"
+                    class="border-gx-report-border border px-2 py-1 text-right font-semibold tabular-nums"
                     [class.text-gx-danger]="dia.saleTempranoAlmuerzoMin > 0"
-                    [class.font-bold]="dia.saleTempranoAlmuerzoMin > 0"
+                    [class.text-gx-success]="dia.saleTempranoAlmuerzoMin === 0"
                   >
                     {{ dia.saleTempranoAlmuerzoMin }}
                   </td>
                   <td
-                    class="border-gx-report-border border px-2 py-1 text-right tabular-nums"
+                    class="border-gx-report-border border px-2 py-1 text-right font-semibold tabular-nums"
                     [class.text-gx-danger]="dia.regresoTardeAlmuerzoMin > 0"
-                    [class.font-bold]="dia.regresoTardeAlmuerzoMin > 0"
+                    [class.text-gx-success]="dia.regresoTardeAlmuerzoMin === 0"
                   >
                     {{ dia.regresoTardeAlmuerzoMin }}
                   </td>
                   <td
-                    class="border-gx-report-border border px-2 py-1 text-right tabular-nums"
+                    class="border-gx-report-border border px-2 py-1 text-right font-semibold tabular-nums"
                     [class.text-gx-danger]="dia.saleTempranoMin > 0"
-                    [class.font-bold]="dia.saleTempranoMin > 0"
+                    [class.text-gx-success]="dia.saleTempranoMin === 0"
                   >
                     {{ dia.saleTempranoMin }}
                   </td>
