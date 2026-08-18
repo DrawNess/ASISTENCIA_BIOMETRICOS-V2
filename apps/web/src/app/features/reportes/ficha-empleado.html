@@ -280,7 +280,11 @@
                   <td class="border-gx-report-border border px-2 py-[5px] tabular-nums">
                     {{ asignacion(dia, 'salida_descanso') }}
                   </td>
-                  <td class="border-gx-report-border border px-2 py-[5px] tabular-nums">
+                  <td
+                    class="border-gx-report-border border px-2 py-[5px] tabular-nums"
+                    [class.text-gx-danger]="dia.regresoTardeAlmuerzoMin > 0"
+                    [class.font-bold]="dia.regresoTardeAlmuerzoMin > 0"
+                  >
                     {{ asignacion(dia, 'entrada_descanso') }}
                   </td>
                   <td class="border-gx-report-border border px-2 py-[5px] tabular-nums">
