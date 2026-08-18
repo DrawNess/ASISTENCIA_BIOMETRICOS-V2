@@ -149,12 +149,15 @@ export class FichaEmpleado {
    */
   claseFila(dia: DiaReporteDto): string {
     if (dia.feriadoNombre) return 'bg-gx-row-feriado';
-    // Domingo con su tono de V1; cualquier otro dia sin jornada, gris neutro.
-    if (!dia.laborable) {
-      return this.diaSemana(dia.fecha) === 0 ? 'bg-gx-row-domingo' : 'bg-gx-row-nolaborable';
-    }
+    // Como V1: el sabado y el domingo se pintan por el dia de la semana, tengan
+    // jornada o no. Antes dependia de "laborable" y un sabado sin turno salia
+    // gris, igual que un descanso cualquiera.
+    const dow = this.diaSemana(dia.fecha);
+    if (dow === 6) return 'bg-gx-row-sabado';
+    if (dow === 0) return 'bg-gx-row-domingo';
+    // Descanso entre semana (turnos rotativos): gris neutro.
+    if (!dia.laborable) return 'bg-gx-row-nolaborable';
     if (dia.nMarcas === 0 && !dia.permiso) return 'bg-gx-row-falta';
-    if (this.diaSemana(dia.fecha) === 6) return 'bg-gx-row-sabado';
     return '';
   }
 
