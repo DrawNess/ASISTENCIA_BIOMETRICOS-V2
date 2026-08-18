@@ -1,0 +1,190 @@
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import type { UsuarioSesion } from '@asistencia/shared';
+import { PrismaService } from '../prisma/prisma.service';
+
+export interface ContactoInput {
+  orden?: number;
+  nombre: string;
+  parentesco?: string | null;
+  telefono?: string | null;
+  telefonoAlt?: string | null;
+  direccion?: string | null;
+  observacion?: string | null;
+}
+
+export interface FichaInput {
+  nombres?: string | null;
+  apellidoPaterno?: string | null;
+  apellidoMaterno?: string | null;
+  ci?: string | null;
+  fechaNacimiento?: string | null;
+  estadoCivil?: string | null;
+  emailPersonal?: string | null;
+  emailCorporativo?: string | null;
+  telefono?: string | null;
+  direccion?: string | null;
+  direccionMaps?: string | null;
+  cargo?: string | null;
+  fechaIngreso?: string | null;
+  tipoContrato?: string | null;
+  banco?: string | null;
+  numeroCuenta?: string | null;
+  titularCuenta?: string | null;
+  contactos?: ContactoInput[];
+}
+
+/** Campos que el propio trabajador puede tocar de su ficha. */
+const CAMPOS_DEL_TRABAJADOR = [
+  'nombres',
+  'apellidoPaterno',
+  'apellidoMaterno',
+  'ci',
+  'fechaNacimiento',
+  'estadoCivil',
+  'emailPersonal',
+  'telefono',
+  'direccion',
+  'direccionMaps',
+  'banco',
+  'numeroCuenta',
+  'titularCuenta',
+] as const;
+
+@Injectable()
+export class FichasService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** rrhh y admin ven cualquier ficha; el resto, solo la propia. */
+  private puedeVer(u: UsuarioSesion, empleadoId: number): boolean {
+    if (u.rol === 'admin' || u.rol === 'rrhh') return true;
+    return u.empleadoId === empleadoId;
+  }
+
+  async obtener(u: UsuarioSesion, empleadoId: number) {
+    if (!this.puedeVer(u, empleadoId)) {
+      throw new ForbiddenException('No tienes acceso a esta ficha');
+    }
+    const empleado = await this.prisma.client.empleado.findFirst({
+      where: { id: empleadoId, empresaId: u.empresaId },
+      select: {
+        id: true,
+        pin: true,
+        nombre: true,
+        activo: true,
+        observaciones: true,
+        sucursal: { select: { codigo: true, nombre: true } },
+        area: { select: { nombre: true, color: true } },
+        ficha: { include: { contactos: { orderBy: { orden: 'asc' } } } },
+      },
+    });
+    if (!empleado) throw new NotFoundException('Empleado no encontrado');
+    return {
+      ...empleado,
+      // Si nunca se cargo, se devuelve vacia para que el formulario abra igual.
+      ficha: empleado.ficha ?? null,
+      puedeEditar: this.puedeEditar(u, empleadoId),
+    };
+  }
+
+  private puedeEditar(u: UsuarioSesion, empleadoId: number): boolean {
+    if (u.rol === 'admin' || u.rol === 'rrhh') return true;
+    return u.empleadoId === empleadoId;
+  }
+
+  async guardar(u: UsuarioSesion, empleadoId: number, input: FichaInput) {
+    if (!this.puedeEditar(u, empleadoId)) {
+      throw new ForbiddenException('No puedes editar esta ficha');
+    }
+    const empleado = await this.prisma.client.empleado.findFirst({
+      where: { id: empleadoId, empresaId: u.empresaId },
+      select: { id: true },
+    });
+    if (!empleado) throw new NotFoundException('Empleado no encontrado');
+
+    const esStaff = u.rol === 'admin' || u.rol === 'rrhh';
+    // El trabajador actualiza sus datos personales; lo laboral es de RRHH.
+    const datos = esStaff ? input : this.soloCamposPropios(input);
+
+    const fecha = (v?: string | null): Date | null | undefined =>
+      v === undefined ? undefined : v ? new Date(`${v}T00:00:00Z`) : null;
+
+    const campos = {
+      nombres: datos.nombres,
+      apellidoPaterno: datos.apellidoPaterno,
+      apellidoMaterno: datos.apellidoMaterno,
+      ci: datos.ci,
+      fechaNacimiento: fecha(datos.fechaNacimiento),
+      estadoCivil: datos.estadoCivil,
+      emailPersonal: datos.emailPersonal,
+      emailCorporativo: datos.emailCorporativo,
+      telefono: datos.telefono,
+      direccion: datos.direccion,
+      direccionMaps: datos.direccionMaps,
+      cargo: datos.cargo,
+      fechaIngreso: fecha(datos.fechaIngreso),
+      tipoContrato: datos.tipoContrato,
+      banco: datos.banco,
+      numeroCuenta: datos.numeroCuenta,
+      titularCuenta: datos.titularCuenta,
+      actualizadoPorId: u.id,
+    };
+
+    const ficha = await this.prisma.client.$transaction(async (tx) => {
+      const guardada = await tx.empleadoFicha.upsert({
+        where: { empleadoId },
+        create: { empleadoId, ...campos },
+        update: campos,
+      });
+      if (datos.contactos) {
+        await tx.contactoEmergencia.deleteMany({ where: { empleadoId } });
+        for (const [i, c] of datos.contactos.filter((c) => c.nombre?.trim()).entries()) {
+          await tx.contactoEmergencia.create({
+            data: {
+              empleadoId,
+              orden: c.orden ?? i + 1,
+              nombre: c.nombre.trim(),
+              parentesco: c.parentesco ?? null,
+              telefono: c.telefono ?? null,
+              telefonoAlt: c.telefonoAlt ?? null,
+              direccion: c.direccion ?? null,
+              observacion: c.observacion ?? null,
+            },
+          });
+        }
+      }
+      return guardada;
+    });
+
+    await this.prisma.client.auditoria.create({
+      data: {
+        empresaId: u.empresaId,
+        usuarioId: u.id,
+        accion: esStaff ? 'ficha.editar' : 'ficha.actualizar_propia',
+        entidad: 'empleado_ficha',
+        entidadId: String(empleadoId),
+        despues: JSON.parse(JSON.stringify(campos)),
+      },
+    });
+    return ficha;
+  }
+
+  private soloCamposPropios(input: FichaInput): FichaInput {
+    const salida: FichaInput = {};
+    for (const campo of CAMPOS_DEL_TRABAJADOR) {
+      if (input[campo] !== undefined) {
+        (salida[campo] as unknown) = input[campo];
+      }
+    }
+    // Sus contactos de emergencia si los puede mantener al dia.
+    if (input.contactos) salida.contactos = input.contactos;
+    return salida;
+  }
+
+  /** Ficha del empleado vinculado al usuario que esta logueado. */
+  async mia(u: UsuarioSesion) {
+    if (!u.empleadoId) {
+      throw new NotFoundException('Tu usuario no esta vinculado a un empleado');
+    }
+    return this.obtener(u, u.empleadoId);
+  }
+}

@@ -209,6 +209,7 @@ model Empleado {
   area                Area?             @relation(fields: [areaId], references: [id])
   dispositivoHabitual Dispositivo?      @relation("EmpleadoDispositivoHabitual", fields: [dispositivoHabitualId], references: [id])
   usuario             Usuario?
+  ficha               EmpleadoFicha?
   marcaciones         Marcacion[]
   horarios            EmpleadoHorario[]
   reglas              ReglaTolerancia[]
@@ -217,6 +218,71 @@ model Empleado {
 
   @@unique([empresaId, sucursalId, pin]) // reemplaza el hack 'LLJ-5' de V1
   @@map("empleado")
+}
+
+// Ficha del trabajador (datos de RRHH). Va aparte de `empleado` porque el
+// motor de asistencia consulta esa tabla en cada reporte y no necesita nada
+// de esto. Datos sensibles: solo rrhh/admin, y el propio trabajador la suya.
+model EmpleadoFicha {
+  empleadoId Int @id @map("empleado_id")
+
+  // Identidad
+  nombres         String?
+  apellidoPaterno String?   @map("apellido_paterno")
+  apellidoMaterno String?   @map("apellido_materno")
+  ci              String? // carnet de identidad, con extension ('9998242-LP')
+  fechaNacimiento DateTime? @map("fecha_nacimiento") @db.Date
+  estadoCivil     String?   @map("estado_civil")
+
+  // Contacto
+  emailPersonal   String? @map("email_personal")
+  emailCorporativo String? @map("email_corporativo")
+  telefono        String?
+  direccion       String?
+  direccionMaps   String? @map("direccion_maps")
+
+  // Laboral
+  cargo        String?
+  fechaIngreso DateTime? @map("fecha_ingreso") @db.Date
+  tipoContrato String?   @map("tipo_contrato")
+
+  // Bancarios (para planilla de pagos)
+  banco          String?
+  numeroCuenta   String? @map("numero_cuenta")
+  titularCuenta  String? @map("titular_cuenta")
+
+  // Adjuntos: rutas a los archivos subidos
+  fotoUrl       String? @map("foto_url")
+  fotoCiUrl     String? @map("foto_ci_url")
+  documentosUrl String? @map("documentos_url")
+
+  // Quien y cuando toco la ficha por ultima vez (el trabajador o rrhh)
+  actualizadoPorId Int?     @map("actualizado_por_id")
+  creado           DateTime @default(now()) @db.Timestamptz(6)
+  actualizado      DateTime @updatedAt @db.Timestamptz(6)
+
+  empleado  Empleado                     @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
+  contactos ContactoEmergencia[]
+
+  @@map("empleado_ficha")
+}
+
+// Uno o varios contactos de emergencia por trabajador.
+model ContactoEmergencia {
+  id         Int     @id @default(autoincrement())
+  empleadoId Int     @map("empleado_id")
+  orden      Int     @default(1) // 1 = principal
+  nombre     String
+  parentesco String?
+  telefono   String?
+  telefonoAlt String? @map("telefono_alt")
+  direccion  String?
+  observacion String?
+
+  ficha EmpleadoFicha @relation(fields: [empleadoId], references: [empleadoId], onDelete: Cascade)
+
+  @@unique([empleadoId, orden])
+  @@map("contacto_emergencia")
 }
 
 // ============ Marcaciones ============
