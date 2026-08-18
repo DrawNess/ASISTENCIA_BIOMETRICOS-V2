@@ -138,6 +138,26 @@
   /* La cabecera del empleado no se parte entre hojas. */
   .ficha-cabecera {
     break-inside: avoid;
+    margin-bottom: 4mm !important;
+  }
+  /* Ajuste a hoja oficio: mes completo (31 dias) en una sola hoja. */
+  .ficha-emp table {
+    font-size: 9.5pt;
+  }
+  .ficha-emp td,
+  .ficha-emp th {
+    padding: 1.5px 4px !important;
+    line-height: 1.15;
+  }
+  /* La franja del nombre no necesita tanto alto en papel. */
+  .ficha-cabecera td,
+  .ficha-cabecera th {
+    padding: 2px 5px !important;
+  }
+  .ficha-emp h2 {
+    font-size: 11pt;
+    padding: 3px 0 !important;
+    margin: 0;
   }
   /* Los fondos de color deben salir en la impresion (filas y cabeceras). */
   .ficha-emp * {
@@ -147,6 +167,7 @@
   /* Un mes por hoja, como el reporte de V1. */
   .mes-bloque {
     break-inside: avoid;
+    margin-bottom: 0 !important;
   }
   .mes-bloque + .mes-bloque {
     page-break-before: always;

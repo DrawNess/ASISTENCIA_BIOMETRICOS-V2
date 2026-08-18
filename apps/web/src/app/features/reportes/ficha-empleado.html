@@ -3,15 +3,15 @@
 
 <div class="ficha-emp">
   <!-- Cabecera: una sola planilla, mismo lenguaje que el detalle de abajo -->
-  <table class="border-gx-report-border bg-gx-surface ficha-cabecera mb-5 w-full border text-sm">
+  <table class="border-gx-report-border bg-gx-surface ficha-cabecera mb-2 w-full border text-sm">
     <tbody>
       <!-- Identidad -->
       <!-- Nombre y, al lado, area / sucursal / periodo bien visibles -->
       <tr class="bg-gx-report-head text-gx-navy">
-        <td class="border-gx-report-border border px-3 py-2" colspan="6">
+        <td class="border-gx-report-border border px-3 py-1.5" colspan="6">
           <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
             <div class="flex items-center gap-2">
-              <span class="text-lg leading-tight font-bold">{{ e.nombre }}</span>
+              <span class="text-base leading-tight font-bold">{{ e.nombre }}</span>
               <span
                 class="text-gx-primary border-gx-border rounded border bg-white px-1.5 py-0.5 font-mono text-xs font-bold"
               >
@@ -176,7 +176,7 @@
 
   <!-- Un bloque por mes -->
   @for (mes of meses(); track mes.label) {
-    <div class="mes-bloque mb-6">
+    <div class="mes-bloque mb-4">
       <h2
         class="bg-gx-report-head text-gx-navy border-gx-report-border border border-b-0 py-2 text-center text-base font-bold"
       >
