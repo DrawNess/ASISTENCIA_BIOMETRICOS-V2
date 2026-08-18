@@ -6,21 +6,21 @@
   <table class="border-gx-report-border bg-gx-surface ficha-cabecera mb-5 w-full border text-sm">
     <tbody>
       <!-- Identidad -->
-      <tr class="bg-gx-primary text-white">
+      <tr class="bg-gx-report-strong text-gx-navy">
         <td class="border-gx-report-border border px-3 py-2" colspan="3">
           <span class="text-base font-bold">{{ e.nombre }}</span>
-          <span class="ml-2 rounded bg-white/20 px-1.5 py-0.5 font-mono text-xs font-bold">
+          <span class="text-gx-primary border-gx-border ml-2 rounded border bg-white px-1.5 py-0.5 font-mono text-xs font-bold">
             ID {{ e.pin }}
           </span>
         </td>
         <td class="border-gx-report-border border px-3 py-2 text-right text-xs" colspan="3">
           {{ e.area ?? 'Sin area' }} · Sucursal {{ e.sucursal }}
-          <span class="ml-1 opacity-80">| {{ desde() }} a {{ hasta() }}</span>
+          <span class="text-gx-muted ml-1">| {{ desde() }} a {{ hasta() }}</span>
         </td>
       </tr>
 
       <!-- Etiquetas de los totales -->
-      <tr class="bg-gx-active text-gx-navy text-[0.62rem] font-semibold uppercase">
+      <tr class="bg-gx-report-head text-gx-navy text-[0.62rem] font-semibold uppercase">
         <th class="border-gx-report-border border px-2 py-1">Retardo</th>
         <th class="border-gx-report-border border px-2 py-1">Salida temprana</th>
         <th class="border-gx-report-border border px-2 py-1">Faltas</th>
@@ -32,7 +32,7 @@
       <!-- Totales -->
       <tr class="text-center">
         <td
-          class="border-gx-report-border border px-2 py-1.5 text-lg font-bold tabular-nums"
+          class="border-gx-report-border text-gx-navy border px-2 py-1.5 text-lg font-bold tabular-nums"
           [class.text-gx-danger]="r.retrasoMinutos > 0"
           [class.text-gx-success]="r.retrasoMinutos === 0"
         >
@@ -42,7 +42,7 @@
           }
         </td>
         <td
-          class="border-gx-report-border border px-2 py-1.5 text-lg font-bold tabular-nums"
+          class="border-gx-report-border text-gx-navy border px-2 py-1.5 text-lg font-bold tabular-nums"
           [class.text-gx-danger]="r.salidaTempranoMinutos > 0"
           [class.text-gx-success]="r.salidaTempranoMinutos === 0"
         >
@@ -52,7 +52,7 @@
           }
         </td>
         <td
-          class="border-gx-report-border border px-2 py-1.5 text-lg font-bold tabular-nums"
+          class="border-gx-report-border text-gx-navy border px-2 py-1.5 text-lg font-bold tabular-nums"
           [class.bg-gx-row-falta]="r.faltas > 0"
           [class.text-gx-danger]="r.faltas > 0"
           [class.text-gx-success]="r.faltas === 0"
@@ -71,7 +71,7 @@
             ></div>
           </div>
         </td>
-        <td class="border-gx-report-border border px-2 py-1.5 text-lg font-bold tabular-nums">
+        <td class="border-gx-report-border text-gx-navy border px-2 py-1.5 text-lg font-bold tabular-nums">
           {{ r.horasTrabajadas | number: '1.2-2' }}
           @if (r.extrasLaborables + r.extrasFestivos > 0) {
             <span class="text-gx-success text-xs font-semibold">
@@ -79,7 +79,7 @@
             </span>
           }
         </td>
-        <td class="border-gx-report-border border px-2 py-1.5 text-lg font-bold tabular-nums">
+        <td class="border-gx-report-border text-gx-navy border px-2 py-1.5 text-lg font-bold tabular-nums">
           {{ r.permisosDias }}
           @if (r.diasRevisar > 0) {
             <div class="text-gx-warn text-[0.62rem] font-semibold uppercase">
@@ -92,7 +92,7 @@
       <!-- Observaciones -->
       <tr>
         <th
-          class="bg-gx-active text-gx-navy border-gx-report-border border px-2 py-1 text-left align-top text-[0.62rem] font-semibold uppercase"
+          class="bg-gx-report-head text-gx-navy border-gx-report-border border px-2 py-1 text-left align-top text-[0.62rem] font-semibold uppercase"
         >
           Observaciones
         </th>
@@ -145,14 +145,14 @@
   @for (mes of meses(); track mes.label) {
     <div class="mes-bloque mb-6">
       <h2
-        class="bg-gx-primary border-gx-report-border border border-b-0 py-2 text-center text-base text-white"
+        class="bg-gx-active text-gx-navy border-gx-report-border border border-b-0 py-2 text-center text-base font-bold"
       >
         {{ mes.label }} — Reporte de Asistencia
       </h2>
       <div class="overflow-x-auto">
         <table class="border-gx-report-border bg-gx-surface w-full border text-sm">
           <thead>
-            <tr class="text-gx-navy bg-gx-active text-[0.68rem] uppercase">
+            <tr class="text-gx-navy bg-gx-report-head text-[0.68rem] uppercase">
               <th class="border-gx-report-border border px-2 py-1 text-left" rowspan="2">
                 Fecha<br />semana
               </th>
@@ -179,7 +179,7 @@
                 <th class="border-gx-report-border no-print border px-2 py-1" rowspan="2"></th>
               }
             </tr>
-            <tr class="text-gx-muted bg-gx-active text-[0.6rem] uppercase">
+            <tr class="text-gx-muted bg-gx-report-head text-[0.6rem] uppercase">
               <th class="border-gx-report-border border px-2 py-0.5 text-center">Entrada</th>
               <th class="border-gx-report-border border px-2 py-0.5 text-center">Salida</th>
               <th class="border-gx-report-border border px-2 py-0.5 text-center">Entrada</th>
