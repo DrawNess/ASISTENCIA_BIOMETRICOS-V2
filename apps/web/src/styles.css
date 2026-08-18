@@ -166,8 +166,33 @@
   .gx-card {
     background: #fff !important;
   }
+  /*
+   * El shell es un layout de pantalla (flex + alto de viewport + sticky). Si
+   * se deja asi, el navegador imprime una sola hoja o corta el contenido.
+   * Al imprimir se aplana todo a bloques de alto libre.
+   */
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+  }
+  app-shell > div,
+  app-shell > div > div {
+    display: block !important;
+    min-height: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
   main {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
     padding: 0 !important;
+  }
+  /* Los contenedores con scroll horizontal recortan la tabla en papel. */
+  .overflow-x-auto,
+  .overflow-y-auto {
+    overflow: visible !important;
   }
   /* La cabecera del empleado no se parte entre hojas. */
   .ficha-cabecera {
@@ -206,13 +231,23 @@
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
-  /* Un mes por hoja, como el reporte de V1. */
+  /*
+   * Un mes empieza en su hoja, pero si no entra puede partirse: forzar que no
+   * se parta hacia que el navegador recorte lo que sobra. Lo que no se parte
+   * es cada fila, y la cabecera se repite en la hoja siguiente.
+   */
   .mes-bloque {
-    break-inside: avoid;
     margin-bottom: 0 !important;
   }
   .mes-bloque + .mes-bloque {
     page-break-before: always;
+  }
+  .ficha-emp tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .ficha-emp thead {
+    display: table-header-group;
   }
   /* En la impresion masiva, cada empleado arranca en hoja nueva. */
   .ficha-hoja + .ficha-hoja {
