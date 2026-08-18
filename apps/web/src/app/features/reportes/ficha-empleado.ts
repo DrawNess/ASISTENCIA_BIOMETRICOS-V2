@@ -15,6 +15,9 @@ interface MesReporte {
 /** Misma paleta del ranking, para que la inicial del avatar sea reconocible. */
 const PALETA = ['#004ab1', '#29a8e0', '#21b0a0', '#f5c33b', '#f28c38', '#6abf69', '#8b7fd4', '#e05d5d'];
 
+/** Abreviaturas en castellano, como el reporte de V1 (0=domingo). */
+const DIAS_ABR = ['DOM', 'LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB'];
+
 const MESES = [
   'Enero',
   'Febrero',
@@ -169,5 +172,22 @@ export class FichaEmpleado {
   /** 0=domingo .. 6=sabado, para pintar la fila como en V1. */
   diaSemana(fecha: string): number {
     return new Date(`${fecha}T12:00:00`).getDay();
+  }
+
+  /** "2026-08-03" -> "03 LUN" (abreviatura en castellano, como V1). */
+  etiquetaDia(fecha: string): string {
+    const [, , d = ''] = fecha.split('-');
+    return `${d} ${DIAS_ABR[this.diaSemana(fecha)] ?? ''}`;
+  }
+
+  /**
+   * Celda de minutos, con la regla de V1: si hay minutos va en rojo; si no los
+   * hay pero existe la marca de ese horario va un 0 verde; y si no hubo marca
+   * la celda queda vacia (no se inventa un 0).
+   */
+  celda(dia: DiaReporteDto, minutos: number, rol: string): { texto: string; clase: string } {
+    if (minutos > 0) return { texto: String(minutos), clase: 'celda-mal' };
+    if (dia.laborable && this.asignacion(dia, rol)) return { texto: '0', clase: 'celda-bien' };
+    return { texto: '', clase: '' };
   }
 }

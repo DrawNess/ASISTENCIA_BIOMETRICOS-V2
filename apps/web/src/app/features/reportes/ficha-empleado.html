@@ -174,7 +174,7 @@
     </tbody>
   </table>
 
-  <!-- Un bloque por mes -->
+  <!-- Detalle diario: misma estructura y reglas que el reporte de V1 -->
   @for (mes of meses(); track mes.label) {
     <div class="mes-bloque mb-4">
       <h2
@@ -183,91 +183,81 @@
         {{ mes.label }} — Reporte de Asistencia
       </h2>
       <div class="overflow-x-auto">
-        <table class="border-gx-report-border bg-gx-surface w-full border text-sm">
+        <table class="border-gx-report-border bg-gx-surface w-full border text-[0.82rem]">
           <thead>
-            <tr class="text-gx-navy bg-gx-report-head text-[0.68rem] uppercase">
-              <th class="border-gx-report-border border px-2 py-1 text-left" rowspan="2">
+            <tr class="text-gx-navy bg-gx-report-head text-[0.78rem] font-semibold">
+              <th class="border-gx-report-border border px-2 py-1 text-center" rowspan="2">
                 Fecha<br />semana
               </th>
               <th class="border-gx-report-border border px-2 py-1 text-center" colspan="2">
-                Primer horario
+                Primer Horario
               </th>
               <th class="border-gx-report-border border px-2 py-1 text-center" colspan="2">
-                Segundo horario
+                Segundo Horario
               </th>
-              <th class="border-gx-report-border border px-2 py-1 text-right" rowspan="2">Horas</th>
-              <th class="border-gx-report-border border px-2 py-1 text-right" rowspan="2">
+              <th class="border-gx-report-border border px-2 py-1 text-center" rowspan="2">Horas</th>
+              <th class="border-gx-report-border border px-2 py-1 text-center" rowspan="2">
                 Retraso<br />(min)
               </th>
-              <th class="border-gx-report-border border px-2 py-1 text-right" rowspan="2">
+              <th class="border-gx-report-border border px-2 py-1 text-center" rowspan="2">
                 Antes<br />almuerzo
               </th>
-              <th class="border-gx-report-border border px-2 py-1 text-right" rowspan="2">
+              <th class="border-gx-report-border border px-2 py-1 text-center" rowspan="2">
                 Tarde<br />almuerzo
               </th>
-              <th class="border-gx-report-border border px-2 py-1 text-right" rowspan="2">
+              <th class="border-gx-report-border border px-2 py-1 text-center" rowspan="2">
                 Sale<br />antes
               </th>
-              @if (editable()) {
-                <th class="border-gx-report-border no-print border px-2 py-1" rowspan="2"></th>
-              }
             </tr>
-            <tr class="text-gx-muted bg-gx-report-head text-[0.6rem] uppercase">
+            <tr class="text-gx-navy bg-gx-report-head text-[0.74rem] font-semibold">
               <th class="border-gx-report-border border px-2 py-0.5 text-center">Entrada</th>
               <th class="border-gx-report-border border px-2 py-0.5 text-center">Salida</th>
               <th class="border-gx-report-border border px-2 py-0.5 text-center">Entrada</th>
               <th class="border-gx-report-border border px-2 py-0.5 text-center">Salida</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody class="text-center">
             @for (dia of mes.dias; track dia.fecha) {
               <tr [class]="claseFila(dia)" [class.fila-revisar]="dia.revisar">
-                <td class="border-gx-report-border border px-2 py-1 whitespace-nowrap uppercase">
-                  {{ dia.fecha | date: 'dd EEE' }}
+                <td class="border-gx-report-border celda-dia border px-2.5 py-[5px]">
+                  {{ etiquetaDia(dia.fecha) }}
+                  @if (dia.revisar) {
+                    <span class="text-gx-muted no-print ml-1.5 text-[0.62rem] font-semibold tracking-wider">
+                      REVISAR
+                    </span>
+                  }
                   @if (dia.feriadoNombre) {
-                    <span class="text-gx-muted ml-1 text-[0.6rem]">{{ dia.feriadoNombre }}</span>
+                    <span class="text-gx-muted ml-1.5 text-[0.62rem] font-semibold tracking-wider">
+                      FERIADO
+                    </span>
+                    <div class="text-gx-muted text-[0.62rem] font-normal">{{ dia.feriadoNombre }}</div>
                   }
                   @if (dia.huerfanas.length > 0 && !sinHorario(dia)) {
-                    <div class="text-gx-muted text-[0.55rem] tabular-nums normal-case">
+                    <div class="text-gx-muted text-[0.6rem] font-normal tabular-nums">
                       otras marcas: {{ huerfanas(dia) }}
                     </div>
                   }
                 </td>
 
                 @if (sinHorario(dia)) {
-                  <!-- Hay marcas pero ese dia no tiene horario: se muestran igual -->
-                  <td
-                    class="border-gx-report-border border px-2 py-1 text-center"
-                    [attr.colspan]="editable() ? 9 : 8"
-                  >
-                    <span class="text-gx-heading tabular-nums font-semibold">
-                      {{ huerfanas(dia) }}
-                    </span>
-                    <span class="text-gx-warn ml-2 text-[0.62rem] italic">
+                  <td class="border-gx-report-border border px-2 py-[5px]" colspan="9">
+                    <span class="text-gx-heading tabular-nums">{{ huerfanas(dia) }}</span>
+                    <span class="text-gx-warn ml-2 text-[0.68rem] italic">
                       sin horario asignado ese dia
                     </span>
                   </td>
                 } @else if (dia.feriadoNombre && dia.nMarcas === 0) {
-                  <td
-                    class="border-gx-report-border text-gx-muted border px-2 py-1 text-center text-xs italic"
-                    [attr.colspan]="editable() ? 9 : 8"
-                  >
-                    Feriado - dia no laborable
+                  <td class="border-gx-report-border celda-ausente border px-2 py-[5px]" colspan="9">
+                    Feriado dia no laborable
                   </td>
-                } @else if (dia.laborable && dia.nMarcas === 0 && dia.permiso) {
-                  <td
-                    class="border-gx-report-border border px-2 py-1 text-center text-xs italic"
-                    [attr.colspan]="editable() ? 9 : 8"
-                  >
+                } @else if (dia.nMarcas === 0 && dia.permiso) {
+                  <td class="border-gx-report-border celda-ausente border px-2 py-[5px]" colspan="9">
                     Con permiso
                   </td>
                 } @else if (dia.nMarcas === 0) {
-                  <td
-                    class="border-gx-report-border border px-2 py-1 text-center"
-                    [attr.colspan]="editable() ? 9 : 8"
-                  >
+                  <td class="border-gx-report-border celda-ausente border px-2 py-[5px]" colspan="9">
                     @if (dia.laborable) {
-                      <span class="text-gx-muted text-xs italic">Ausente</span>
+                      Ausente
                       @if (editable()) {
                         <p-button
                           label="Agregar"
@@ -278,98 +268,61 @@
                         />
                       }
                     } @else {
-                      <span class="text-gx-muted text-xs italic">Dia no laborable</span>
+                      Dia no laborable
                     }
                   </td>
                 } @else {
-                  <td class="border-gx-report-border border px-2 py-1 text-center">
-                    <div
-                      class="tabular-nums font-semibold"
-                      [class.text-gx-danger]="dia.retrasoMin > 0"
-                    >
-                      {{ asignacion(dia, 'entrada_jornada') }}
-                    </div>
-                    @if (esperado(dia, 'entrada_jornada')) {
-                      <div class="text-gx-muted text-[0.58rem] tabular-nums">
-                        esp {{ esperado(dia, 'entrada_jornada') }}
-                      </div>
-                    }
+                  <td class="border-gx-report-border border px-2 py-[5px] tabular-nums">
+                    {{ asignacion(dia, 'entrada_jornada') }}
                   </td>
-                  <td class="border-gx-report-border border px-2 py-1 text-center">
-                    <div class="text-gx-heading tabular-nums">{{ asignacion(dia, 'salida_descanso') }}</div>
-                    @if (esperado(dia, 'salida_descanso')) {
-                      <div class="text-gx-muted text-[0.58rem] tabular-nums">
-                        esp {{ esperado(dia, 'salida_descanso') }}
-                      </div>
-                    }
+                  <td class="border-gx-report-border border px-2 py-[5px] tabular-nums">
+                    {{ asignacion(dia, 'salida_descanso') }}
                   </td>
-                  <td class="border-gx-report-border border px-2 py-1 text-center">
-                    <div class="text-gx-heading tabular-nums">{{ asignacion(dia, 'entrada_descanso') }}</div>
-                    @if (esperado(dia, 'entrada_descanso')) {
-                      <div class="text-gx-muted text-[0.58rem] tabular-nums">
-                        esp {{ esperado(dia, 'entrada_descanso') }}
-                      </div>
-                    }
+                  <td class="border-gx-report-border border px-2 py-[5px] tabular-nums">
+                    {{ asignacion(dia, 'entrada_descanso') }}
                   </td>
-                  <td class="border-gx-report-border border px-2 py-1 text-center">
-                    <div class="text-gx-heading tabular-nums">{{ asignacion(dia, 'salida_jornada') }}</div>
-                    @if (esperado(dia, 'salida_jornada')) {
-                      <div class="text-gx-muted text-[0.58rem] tabular-nums">
-                        esp {{ esperado(dia, 'salida_jornada') }}
-                      </div>
-                    }
+                  <td class="border-gx-report-border border px-2 py-[5px] tabular-nums">
+                    {{ asignacion(dia, 'salida_jornada') }}
                   </td>
-                  <td class="border-gx-report-border border px-2 py-1 text-right tabular-nums">
+                  <td class="border-gx-report-border border px-2 py-[5px] tabular-nums">
                     {{ dia.horasTrabajadas > 0 ? (dia.horasTrabajadas | number: '1.2-2') : '' }}
                   </td>
-                  <td
-                    class="border-gx-report-border border px-2 py-1 text-right font-semibold tabular-nums"
-                    [class.text-gx-danger]="dia.retrasoMin > 0"
-                    [class.text-gx-success]="dia.retrasoMin === 0"
-                  >
-                    {{ dia.retrasoMin }}
-                  </td>
-                  <td
-                    class="border-gx-report-border border px-2 py-1 text-right font-semibold tabular-nums"
-                    [class.text-gx-danger]="dia.saleTempranoAlmuerzoMin > 0"
-                    [class.text-gx-success]="dia.saleTempranoAlmuerzoMin === 0"
-                  >
-                    {{ dia.saleTempranoAlmuerzoMin }}
-                  </td>
-                  <td
-                    class="border-gx-report-border border px-2 py-1 text-right font-semibold tabular-nums"
-                    [class.text-gx-danger]="dia.regresoTardeAlmuerzoMin > 0"
-                    [class.text-gx-success]="dia.regresoTardeAlmuerzoMin === 0"
-                  >
-                    {{ dia.regresoTardeAlmuerzoMin }}
-                  </td>
-                  <td
-                    class="border-gx-report-border border px-2 py-1 text-right font-semibold tabular-nums"
-                    [class.text-gx-danger]="dia.saleTempranoMin > 0"
-                    [class.text-gx-success]="dia.saleTempranoMin === 0"
-                  >
-                    {{ dia.saleTempranoMin }}
-                  </td>
-                  @if (editable()) {
-                    <td class="border-gx-report-border no-print border px-1 py-1 text-center">
-                      @if (dia.revisar) {
-                        <p-tag severity="warn" value="REVISAR" />
-                      }
+
+                  @let cRetraso = celda(dia, dia.retrasoMin, 'entrada_jornada');
+                  <td class="border-gx-report-border border px-2 py-[5px] tabular-nums {{ cRetraso.clase }}">
+                    {{ cRetraso.texto }}
+                    @if (editable()) {
                       <p-button
                         icon="pi pi-pencil"
                         size="small"
                         [text]="true"
                         [rounded]="true"
+                        styleClass="no-print ml-1"
                         (onClick)="editar.emit(dia)"
                       />
-                    </td>
-                  }
+                    }
+                  </td>
+
+                  @let cAntes = celda(dia, dia.saleTempranoAlmuerzoMin, 'salida_descanso');
+                  <td class="border-gx-report-border border px-2 py-[5px] tabular-nums {{ cAntes.clase }}">
+                    {{ cAntes.texto }}
+                  </td>
+
+                  @let cTarde = celda(dia, dia.regresoTardeAlmuerzoMin, 'entrada_descanso');
+                  <td class="border-gx-report-border border px-2 py-[5px] tabular-nums {{ cTarde.clase }}">
+                    {{ cTarde.texto }}
+                  </td>
+
+                  @let cSale = celda(dia, dia.saleTempranoMin, 'salida_jornada');
+                  <td class="border-gx-report-border border px-2 py-[5px] tabular-nums {{ cSale.clase }}">
+                    {{ cSale.texto }}
+                  </td>
                 }
               </tr>
             }
-            </tbody>
-          </table>
-        </div>
+          </tbody>
+        </table>
       </div>
-    }
+    </div>
+  }
 </div>

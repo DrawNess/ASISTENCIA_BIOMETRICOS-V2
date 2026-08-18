@@ -111,6 +111,29 @@
     outline: 1px solid #f59e0b;
     outline-offset: -1px;
   }
+  /* Celdas del detalle diario (mismas reglas que V1). */
+  .celda-mal {
+    background: #fff1f1 !important;
+    color: #d10000;
+    font-weight: 700;
+  }
+  .celda-bien {
+    color: #0f8a3c;
+    font-weight: 700;
+  }
+  /* La columna de fecha manda sobre el color de la fila, como en V1. */
+  .celda-dia {
+    background: #f6f8fa !important;
+    font-weight: 600;
+    text-align: left;
+    white-space: nowrap;
+  }
+  /* Dia sin jornada o sin marcas: texto en italica y fondo neutro. */
+  .celda-ausente {
+    background: #f6f8fa !important;
+    font-style: italic;
+    color: #57606a;
+  }
   .gx-role-trabajador {
     background: #e1e7f0;
     color: #57606a;
