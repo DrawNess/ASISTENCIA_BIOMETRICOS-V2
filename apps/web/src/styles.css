@@ -37,9 +37,8 @@
   --color-gx-row-feriado: #d9eefd;
   --color-gx-row-falta: #fde8e8;
   --color-gx-report-border: #b6c4d6;
-  /* Bandas de la planilla (mismos tonos que V1: claras, texto navy) */
+  /* Banda unica de la planilla: el tono de V1 en cabeceras, identidad y titulos */
   --color-gx-report-head: #f0f4fa;
-  --color-gx-report-strong: #e7eef9;
 
   /* Paleta de acentos para graficas y KPIs (clara y amigable) */
   --color-chart-1: #004ab1;
