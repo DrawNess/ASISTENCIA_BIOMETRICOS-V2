@@ -34,6 +34,7 @@
   --color-gx-row-sabado: #fff7e0;
   --color-gx-row-domingo: #f1efff;
   --color-gx-row-feriado: #e0f2fe;
+  --color-gx-row-falta: #fce4e4;
   --color-gx-report-border: #b6c4d6;
 
   /* Paleta de acentos para graficas y KPIs (clara y amigable) */
@@ -114,11 +115,13 @@
     display: none !important;
   }
   .reporte-emp {
-    break-inside: avoid;
     box-shadow: none !important;
-    border: 1px solid #d8dee4 !important;
   }
-  .reporte-emp + .reporte-emp {
+  /* Un mes por hoja, como el reporte de V1. */
+  .mes-bloque {
+    break-inside: avoid;
+  }
+  .mes-bloque + .mes-bloque {
     page-break-before: always;
   }
 }

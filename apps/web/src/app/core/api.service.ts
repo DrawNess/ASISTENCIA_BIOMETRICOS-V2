@@ -110,6 +110,7 @@ export interface EmpleadoReporteDto {
   sucursalColor: string | null;
   area: string | null;
   areaColor: string | null;
+  observaciones: string | null;
   dias: DiaReporteDto[];
   resumen: ResumenDto;
 }

@@ -1,44 +1,54 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { SelectModule } from 'primeng/select';
 import { DatePickerModule } from 'primeng/datepicker';
-import { TagModule } from 'primeng/tag';
+import { InputTextModule } from 'primeng/inputtext';
+import { CheckboxModule } from 'primeng/checkbox';
 import { ApiService, type EmpleadoReporteDto, type SucursalDto } from '../../core/api.service';
-import { AuthService } from '../../core/auth.service';
-import { EditarMarcas } from './editar-marcas';
 
-const ROL_LABEL: Record<string, string> = {
-  entrada_jornada: 'Entrada',
-  salida_descanso: 'Salida alm.',
-  entrada_descanso: 'Regreso alm.',
-  salida_jornada: 'Salida',
-};
+interface AreaDto {
+  id: number;
+  nombre: string;
+  color: string | null;
+}
 
+/** Un bloque de la lista: un area con su gente (como el reporte de V1). */
+interface GrupoArea {
+  nombre: string;
+  color: string | null;
+  empleados: EmpleadoReporteDto[];
+}
+
+/**
+ * Lista resumen del periodo, agrupada por area (estilo V1).
+ * El detalle dia por dia vive en el perfil de cada empleado, para no
+ * arrastrar un scroll infinito cuando hay muchos empleados.
+ */
 @Component({
   selector: 'app-reportes',
   imports: [
     FormsModule,
-    DatePipe,
     DecimalPipe,
     ButtonModule,
     SelectModule,
     DatePickerModule,
-    TagModule,
-    EditarMarcas,
+    InputTextModule,
+    CheckboxModule,
   ],
   templateUrl: './reportes.html',
 })
 export class Reportes implements OnInit {
   private readonly api = inject(ApiService);
   private readonly toast = inject(MessageService);
-  private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   readonly sucursales = signal<SucursalDto[]>([]);
+  readonly areas = signal<AreaDto[]>([]);
   readonly empleados = signal<EmpleadoReporteDto[]>([]);
   readonly cargando = signal(false);
   readonly generado = signal(false);
@@ -46,37 +56,53 @@ export class Reportes implements OnInit {
 
   rango: Date[] = [primerDiaDelMes(), new Date()];
   sucursalId: number | null = null;
+  areaId: number | null = null;
+  busqueda = '';
+  soloRetrasos = false;
 
-  readonly rolLabel = ROL_LABEL;
-
-  // Edicion de marcas manuales (admin o rrhh con permiso)
-  readonly puedeEditar = computed(() => {
-    const u = this.auth.usuario();
-    return u?.rol === 'admin' || (u?.rol === 'rrhh' && u.canEditMarks);
+  /** Empleados agrupados por area, respetando el orden del backend. */
+  readonly grupos = computed<GrupoArea[]>(() => {
+    const mapa = new Map<string, GrupoArea>();
+    for (const e of this.empleados()) {
+      const nombre = e.area ?? 'Sin area';
+      let g = mapa.get(nombre);
+      if (!g) {
+        g = { nombre, color: e.areaColor, empleados: [] };
+        mapa.set(nombre, g);
+      }
+      g.empleados.push(e);
+    }
+    return [...mapa.values()].sort((a, b) => a.nombre.localeCompare(b.nombre));
   });
-  readonly editarVisible = signal(false);
-  readonly editEmpleadoId = signal<number | null>(null);
-  readonly editNombre = signal('');
-  readonly editFecha = signal('');
-  readonly editEsperados = signal<Array<{ rol: string; esperado: string }>>([]);
 
-  abrirEditar(emp: EmpleadoReporteDto, dia: EmpleadoReporteDto['dias'][number]): void {
-    this.editEmpleadoId.set(emp.empleadoId);
-    this.editNombre.set(emp.nombre);
-    this.editFecha.set(dia.fecha);
-    this.editEsperados.set(dia.asignaciones.map((a) => ({ rol: a.rol, esperado: a.esperado })));
-    this.editarVisible.set(true);
-  }
+  readonly totalEmpleados = computed(() => this.empleados().length);
 
   async ngOnInit(): Promise<void> {
-    this.sucursales.set(await this.api.get<SucursalDto[]>('/sucursales'));
+    const [sucursales, areas] = await Promise.all([
+      this.api.get<SucursalDto[]>('/sucursales'),
+      this.api.get<AreaDto[]>('/areas'),
+    ]);
+    this.sucursales.set(sucursales);
+    this.areas.set(areas);
     // Si venimos del dashboard (click en una sucursal), prefiltrar por su codigo
     const codigo = this.route.snapshot.queryParamMap.get('sucursal');
     if (codigo) {
-      const s = this.sucursales().find((x) => x.codigo === codigo);
+      const s = sucursales.find((x) => x.codigo === codigo);
       if (s) this.sucursalId = s.id;
     }
     await this.generar();
+  }
+
+  private filtros(): Record<string, string | number | undefined> {
+    const [desde, hasta] = this.rango;
+    return {
+      desde: desde ? iso(desde) : undefined,
+      hasta: hasta ? iso(hasta) : undefined,
+      sucursalId: this.sucursalId ?? undefined,
+      areaId: this.areaId ?? undefined,
+      q: this.busqueda.trim() || undefined,
+      soloRetrasos: this.soloRetrasos ? '1' : undefined,
+    };
   }
 
   async generar(): Promise<void> {
@@ -84,11 +110,7 @@ export class Reportes implements OnInit {
     if (!desde || !hasta) return;
     this.cargando.set(true);
     try {
-      const r = await this.api.get<{ empleados: EmpleadoReporteDto[] }>('/reportes', {
-        desde: iso(desde),
-        hasta: iso(hasta),
-        sucursalId: this.sucursalId ?? undefined,
-      });
+      const r = await this.api.get<{ empleados: EmpleadoReporteDto[] }>('/reportes', this.filtros());
       this.empleados.set(r.empleados);
       this.generado.set(true);
     } finally {
@@ -96,13 +118,23 @@ export class Reportes implements OnInit {
     }
   }
 
+  /** Abre el perfil del empleado conservando el periodo elegido. */
+  abrirPerfil(emp: EmpleadoReporteDto): void {
+    const [desde, hasta] = this.rango;
+    void this.router.navigate(['/reportes/empleado', emp.empleadoId], {
+      queryParams: { desde: desde ? iso(desde) : undefined, hasta: hasta ? iso(hasta) : undefined },
+    });
+  }
+
   async descargarExcel(): Promise<void> {
     const [desde, hasta] = this.rango;
     if (!desde || !hasta || this.descargando()) return;
     this.descargando.set(true);
     try {
-      const params = new URLSearchParams({ desde: iso(desde), hasta: iso(hasta) });
-      if (this.sucursalId) params.set('sucursalId', String(this.sucursalId));
+      const params = new URLSearchParams();
+      for (const [k, v] of Object.entries(this.filtros())) {
+        if (v !== undefined) params.set(k, String(v));
+      }
       const res = await fetch(`/api/v1/reportes/excel?${params.toString()}`, {
         credentials: 'include',
       });
@@ -115,31 +147,10 @@ export class Reportes implements OnInit {
       a.click();
       URL.revokeObjectURL(url);
     } catch {
-      this.toast.add({
-        severity: 'error',
-        summary: 'Error',
-        detail: 'No se pudo generar el Excel',
-      });
+      this.toast.add({ severity: 'error', summary: 'Error', detail: 'No se pudo generar el Excel' });
     } finally {
       this.descargando.set(false);
     }
-  }
-
-  diasVisibles(emp: EmpleadoReporteDto) {
-    return emp.dias.filter((d) => d.laborable || d.nMarcas > 0 || d.feriadoNombre || d.permiso);
-  }
-
-  asignacion(dia: EmpleadoReporteDto['dias'][number], rol: string): string {
-    return dia.asignaciones.find((a) => a.rol === rol)?.marca?.slice(0, 5) ?? '-';
-  }
-
-  /** Hora esperada (del horario) para ese rol, HH:MM. */
-  esperado(dia: EmpleadoReporteDto['dias'][number], rol: string): string {
-    return dia.asignaciones.find((a) => a.rol === rol)?.esperado?.slice(0, 5) ?? '';
-  }
-
-  imprimir(): void {
-    window.print();
   }
 }
 

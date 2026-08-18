@@ -52,6 +52,7 @@ export interface EmpleadoReporte {
   sucursalColor: string | null;
   area: string | null;
   areaColor: string | null;
+  observaciones: string | null;
   dias: DiaReporte[];
   resumen: ResumenPeriodo;
 }
@@ -61,6 +62,10 @@ export interface FiltrosReporte {
   areaId?: number;
   empleadoId?: number;
   dispositivoId?: number;
+  /** Busqueda por nombre o PIN (como el buscador de V1). */
+  q?: string;
+  /** Deja solo a quienes acumularon minutos de retraso en el periodo. */
+  soloRetrasos?: boolean;
 }
 
 @Injectable()
@@ -91,6 +96,14 @@ export class ReportesService {
             ...(filtros.areaId ? { areaId: filtros.areaId } : {}),
             ...(filtros.empleadoId ? { id: filtros.empleadoId } : {}),
             ...(filtros.dispositivoId ? { dispositivoHabitualId: filtros.dispositivoId } : {}),
+            ...(filtros.q?.trim()
+              ? {
+                  OR: [
+                    { nombre: { contains: filtros.q.trim(), mode: 'insensitive' as const } },
+                    { pin: { contains: filtros.q.trim(), mode: 'insensitive' as const } },
+                  ],
+                }
+              : {}),
           },
           include: {
             sucursal: true,
@@ -159,7 +172,7 @@ export class ReportesService {
       marcasEmp.set(m.empleadoId, lista);
     }
 
-    return empleados.map((emp) => {
+    const reporte = empleados.map((emp) => {
       const dias: DiaReporte[] = [];
       const diasCalc: Array<DiaCalculado & { permiso?: boolean }> = [];
 
@@ -286,10 +299,13 @@ export class ReportesService {
         sucursalColor: emp.sucursal.color,
         area: emp.area?.nombre ?? null,
         areaColor: emp.area?.color ?? null,
+        observaciones: emp.observaciones,
         dias,
         resumen: resumirPeriodo(diasCalc),
       };
     });
+
+    return filtros.soloRetrasos ? reporte.filter((e) => e.resumen.retrasoMinutos > 0) : reporte;
   }
 
   /** Tolerancias: empleado > sucursal > empresa; con vigencia gana a sin vigencia. */

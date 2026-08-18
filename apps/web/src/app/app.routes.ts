@@ -34,6 +34,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/reportes/reportes').then((m) => m.Reportes),
       },
       {
+        path: 'reportes/empleado/:id',
+        loadComponent: () =>
+          import('./features/reportes/reporte-empleado').then((m) => m.ReporteEmpleado),
+      },
+      {
         path: 'timesheet',
         loadComponent: () => import('./features/timesheet/timesheet').then((m) => m.Timesheet),
       },
