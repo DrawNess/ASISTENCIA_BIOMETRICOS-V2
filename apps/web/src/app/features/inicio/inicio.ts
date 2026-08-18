@@ -6,11 +6,20 @@ import { TagModule } from 'primeng/tag';
 import { ChartModule } from 'primeng/chart';
 import { SelectModule } from 'primeng/select';
 import { DashboardBase } from '../dashboard/dashboard-base';
+import { RankingPuntualidad } from '../dashboard/ranking-puntualidad';
 
 /** Inicio: vista liviana (lo esencial del dia + ranking de puntualidad). */
 @Component({
   selector: 'app-inicio',
-  imports: [DatePipe, FormsModule, TableModule, TagModule, ChartModule, SelectModule],
+  imports: [
+    DatePipe,
+    FormsModule,
+    TableModule,
+    TagModule,
+    ChartModule,
+    SelectModule,
+    RankingPuntualidad,
+  ],
   templateUrl: './inicio.html',
 })
 export class Inicio extends DashboardBase {}

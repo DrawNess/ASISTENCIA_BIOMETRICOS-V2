@@ -82,38 +82,7 @@
 <!-- Ranking de puntualidad -->
 <div class="gx-card mb-6">
   <h2 class="mb-4">Ranking de puntualidad (14 dias)</h2>
-  <div class="grid gap-x-8 gap-y-4 sm:grid-cols-2">
-    <div>
-      <div class="text-gx-muted mb-2 text-xs font-semibold tracking-wide uppercase">
-        Mas retraso acumulado
-      </div>
-      @for (r of metricas()?.ranking?.masRetraso ?? []; track r.nombre; let i = $index) {
-        <div class="border-gx-border-soft flex items-center justify-between gap-2 border-b py-1.5 last:border-0">
-          <span class="truncate text-sm">
-            <span class="text-gx-muted mr-1 text-xs">{{ i + 1 }}.</span>{{ r.nombre }}
-            <span class="text-gx-muted text-xs">· {{ r.sucursal }}</span>
-          </span>
-          <span class="text-chart-5 shrink-0 font-semibold tabular-nums">{{ r.minutos }} min</span>
-        </div>
-      } @empty {
-        <p class="text-gx-muted text-sm italic">Sin retrasos en el periodo</p>
-      }
-    </div>
-    <div>
-      <div class="text-gx-muted mb-2 text-xs font-semibold tracking-wide uppercase">Mas puntuales</div>
-      @for (r of metricas()?.ranking?.masPuntuales ?? []; track r.nombre; let i = $index) {
-        <div class="border-gx-border-soft flex items-center justify-between gap-2 border-b py-1.5 last:border-0">
-          <span class="truncate text-sm">
-            <span class="text-gx-muted mr-1 text-xs">{{ i + 1 }}.</span>{{ r.nombre }}
-            <span class="text-gx-muted text-xs">· {{ r.sucursal }}</span>
-          </span>
-          <span class="text-chart-3 shrink-0 font-semibold tabular-nums">{{ r.diasPuntual }} dias</span>
-        </div>
-      } @empty {
-        <p class="text-gx-muted text-sm italic">Sin datos</p>
-      }
-    </div>
-  </div>
+  <app-ranking-puntualidad [ranking]="metricas()?.ranking ?? null" />
 </div>
 
 <!-- Comparativa por sucursal -->

@@ -1,0 +1,65 @@
+<div class="grid gap-x-10 gap-y-6 sm:grid-cols-2">
+  <!-- Mas retraso -->
+  <div>
+    <div class="text-gx-muted mb-3 flex items-center gap-1.5 text-xs font-semibold tracking-wide uppercase">
+      <span class="bg-chart-5 inline-block size-2 rounded-full"></span>Mas retraso acumulado
+    </div>
+    @for (r of ranking()?.masRetraso ?? []; track r.nombre; let i = $index) {
+      <div class="flex items-center gap-3 py-1.5">
+        <span class="text-gx-muted w-3 shrink-0 text-right text-xs font-semibold">{{ i + 1 }}</span>
+        <span
+          class="flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+          [style.background]="color(r.nombre)"
+        >
+          {{ iniciales(r.nombre) }}
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center justify-between gap-2">
+            <span class="truncate text-sm font-medium">
+              {{ r.nombre }}
+              <span class="text-gx-muted text-xs font-normal">· {{ r.sucursal }}</span>
+            </span>
+            <span class="text-chart-5 shrink-0 text-sm font-bold tabular-nums">{{ r.minutos }} min</span>
+          </div>
+          <div class="bg-gx-border-soft mt-1 h-1.5 overflow-hidden rounded-full">
+            <div class="bg-chart-5 h-full rounded-full" [style.width.%]="pct(r.minutos, maxRetraso())"></div>
+          </div>
+        </div>
+      </div>
+    } @empty {
+      <p class="text-gx-muted py-3 text-sm italic">Sin retrasos en el periodo. Excelente.</p>
+    }
+  </div>
+
+  <!-- Mas puntuales -->
+  <div>
+    <div class="text-gx-muted mb-3 flex items-center gap-1.5 text-xs font-semibold tracking-wide uppercase">
+      <span class="bg-chart-3 inline-block size-2 rounded-full"></span>Mas puntuales
+    </div>
+    @for (r of ranking()?.masPuntuales ?? []; track r.nombre; let i = $index) {
+      <div class="flex items-center gap-3 py-1.5">
+        <span class="text-gx-muted w-3 shrink-0 text-right text-xs font-semibold">{{ i + 1 }}</span>
+        <span
+          class="flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+          [style.background]="color(r.nombre)"
+        >
+          {{ iniciales(r.nombre) }}
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center justify-between gap-2">
+            <span class="truncate text-sm font-medium">
+              {{ r.nombre }}
+              <span class="text-gx-muted text-xs font-normal">· {{ r.sucursal }}</span>
+            </span>
+            <span class="text-chart-3 shrink-0 text-sm font-bold tabular-nums">{{ r.diasPuntual }} dias</span>
+          </div>
+          <div class="bg-gx-border-soft mt-1 h-1.5 overflow-hidden rounded-full">
+            <div class="bg-chart-3 h-full rounded-full" [style.width.%]="pct(r.diasPuntual, maxPuntual())"></div>
+          </div>
+        </div>
+      </div>
+    } @empty {
+      <p class="text-gx-muted py-3 text-sm italic">Sin datos</p>
+    }
+  </div>
+</div>

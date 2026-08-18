@@ -7,11 +7,21 @@ import { TagModule } from 'primeng/tag';
 import { ChartModule } from 'primeng/chart';
 import { SelectModule } from 'primeng/select';
 import { DashboardBase } from './dashboard-base';
+import { RankingPuntualidad } from './ranking-puntualidad';
 
 /** Dashboard completo: todo el analisis detallado (menu Dashboard). */
 @Component({
   selector: 'app-dashboard',
-  imports: [DatePipe, RouterLink, FormsModule, TableModule, TagModule, ChartModule, SelectModule],
+  imports: [
+    DatePipe,
+    RouterLink,
+    FormsModule,
+    TableModule,
+    TagModule,
+    ChartModule,
+    SelectModule,
+    RankingPuntualidad,
+  ],
   templateUrl: './dashboard.html',
 })
 export class Dashboard extends DashboardBase {}
