@@ -16,7 +16,9 @@
     <!-- Isotipo -->
     <a
       routerLink="/inicio"
-      class="border-gx-border-soft flex h-14 shrink-0 items-center gap-2 border-b px-3"
+      class="border-gx-border-soft flex h-14 shrink-0 items-center gap-2 border-b"
+      [class.justify-center]="!menuAbierto()"
+      [class.px-3]="menuAbierto()"
       [attr.aria-label]="marca.nombre()"
     >
       <img [src]="marca.isotipo()" alt="" class="size-9 shrink-0 object-contain" />
@@ -27,23 +29,25 @@
 
     <nav class="flex-1 overflow-x-hidden overflow-y-auto px-2 py-2">
       @for (grupo of grupos(); track grupo.nombre; let primero = $first) {
-        @if (menuAbierto()) {
-          <div
-            class="text-gx-muted truncate px-3 pb-1 text-[0.6rem] font-bold tracking-widest uppercase"
-            [class.pt-3]="!primero"
-          >
-            {{ grupo.nombre }}
-          </div>
-        } @else if (!primero) {
-          <div class="border-gx-border-soft mx-2 my-2 border-t"></div>
-        }
+        <div class="flex h-7 items-center px-3" [class.mt-1]="!primero">
+          @if (menuAbierto()) {
+            <span class="text-gx-muted truncate text-[0.6rem] font-bold tracking-widest uppercase">
+              {{ grupo.nombre }}
+            </span>
+          } @else if (!primero) {
+            <span class="border-gx-border-soft w-full border-t"></span>
+          }
+        </div>
 
         <div class="space-y-1">
           @for (item of grupo.items; track item.ruta) {
             <a
               [routerLink]="item.ruta"
               routerLinkActive="bg-gx-active! text-gx-primary!"
-              class="text-gx-ink hover:bg-gx-hover hover:text-gx-primary relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition"
+              class="text-gx-ink hover:bg-gx-hover hover:text-gx-primary relative flex items-center rounded-lg py-2.5 text-sm font-semibold transition"
+              [class.justify-center]="!menuAbierto()"
+              [class.gap-3]="menuAbierto()"
+              [class.px-3]="menuAbierto()"
               [attr.title]="menuAbierto() ? null : item.label"
             >
               <lucide-icon [img]="item.icon" [size]="18" class="shrink-0" />
@@ -70,7 +74,10 @@
     <div class="border-gx-border-soft shrink-0 border-t p-2">
       <button
         type="button"
-        class="text-gx-danger hover:bg-gx-danger-bg flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition"
+        class="text-gx-danger hover:bg-gx-danger-bg flex w-full cursor-pointer items-center rounded-lg py-2.5 text-sm font-semibold transition"
+        [class.justify-center]="!menuAbierto()"
+        [class.gap-3]="menuAbierto()"
+        [class.px-3]="menuAbierto()"
         [attr.title]="menuAbierto() ? null : 'Cerrar sesion'"
         (click)="cerrarSesion()"
       >
