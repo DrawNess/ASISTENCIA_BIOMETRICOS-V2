@@ -26,8 +26,11 @@ pnpm --filter @asistencia/db migrate:deploy
 echo "== 4/7  build api =="
 # dist limpio: evita quedarse con artefactos de builds viejos o de otra herramienta
 rm -rf apps/api/dist apps/receptor/dist
-pnpm --filter @asistencia/api build
-pnpm --filter @asistencia/receptor build
+# El "..." arrastra las dependencias del workspace (libs/db, domain, shared).
+# libs/db corre `prisma generate`: sin eso, tras cambiar el schema la api
+# compila contra los tipos viejos y falla ("no existe en EmpleadoSelect").
+pnpm --filter "@asistencia/api..." build
+pnpm --filter "@asistencia/receptor..." build
 # La api se compila a CommonJS (apps/api/tsconfig.json). Si el bundle saliera en
 # ESM, Node lo rechaza con "Cannot use import statement outside of a module".
 if head -c 400 apps/api/dist/main.js | grep -q '^import\|^import{'; then
@@ -36,7 +39,7 @@ if head -c 400 apps/api/dist/main.js | grep -q '^import\|^import{'; then
 fi
 
 echo "== 5/7  build web =="
-pnpm --filter @asistencia/web build
+pnpm --filter "@asistencia/web..." build
 
 echo "== 6/7  publicar web en /var/www/asistencia =="
 rsync -a --delete apps/web/dist/web/browser/ /var/www/asistencia/
