@@ -39,7 +39,16 @@ export class MiAsistencia implements OnInit {
     const desde = `${this.mes()}-01`;
     const hasta = `${this.mes()}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
     try {
-      this.reporte.set(await this.api.get<EmpleadoReporteDto>('/mi-asistencia', { desde, hasta }));
+      const r = await this.api.get<{ vinculado: boolean; empleado: EmpleadoReporteDto | null }>(
+        '/mi-asistencia',
+        { desde, hasta },
+      );
+      this.reporte.set(r.empleado);
+      if (!r.vinculado) {
+        this.error.set(
+          'Tu cuenta no esta vinculada a un empleado, asi que todavia no hay asistencia para mostrar. Pedile a RRHH que la vincule desde Configuracion / Usuarios.',
+        );
+      }
     } catch (e) {
       this.error.set(
         e instanceof HttpErrorResponse && typeof e.error?.message === 'string'

@@ -90,18 +90,15 @@ export class PermisosController {
     @Query('desde') desde = '',
     @Query('hasta') hasta = '',
   ) {
-    if (!u.empleadoId) {
-      throw new BadRequestException(
-        'Tu cuenta no esta vinculada a un empleado. Pide a RRHH que la vincule.',
-      );
-    }
     if (!FECHA.safeParse(desde).success || !FECHA.safeParse(hasta).success || desde > hasta) {
       throw new BadRequestException('Rango de fechas invalido');
     }
+    // Una cuenta de staff sin empleado es un estado valido, no un error.
+    if (!u.empleadoId) return { vinculado: false as const, empleado: null };
     const empleados = await this.reportes.construir(u.empresaId, desde, hasta, {
       empleadoId: u.empleadoId,
     });
-    return empleados[0] ?? null;
+    return { vinculado: true as const, empleado: empleados[0] ?? null };
   }
 
   // ---------- Notificaciones in-app ----------

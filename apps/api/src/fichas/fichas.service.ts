@@ -180,11 +180,13 @@ export class FichasService {
     return salida;
   }
 
-  /** Ficha del empleado vinculado al usuario que esta logueado. */
+  /**
+   * Ficha del empleado vinculado al usuario logueado. Que una cuenta de staff
+   * no tenga empleado no es un error: es un estado normal del sistema, asi que
+   * se responde 200 avisando, y no un 404 que ensucia la consola.
+   */
   async mia(u: UsuarioSesion) {
-    if (!u.empleadoId) {
-      throw new NotFoundException('Tu usuario no esta vinculado a un empleado');
-    }
-    return this.obtener(u, u.empleadoId);
+    if (!u.empleadoId) return { vinculado: false as const };
+    return { vinculado: true as const, ...(await this.obtener(u, u.empleadoId)) };
   }
 }

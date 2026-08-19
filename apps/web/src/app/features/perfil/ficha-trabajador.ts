@@ -111,7 +111,13 @@ export class FichaTrabajador implements OnInit {
   async cargar(): Promise<void> {
     this.cargando.set(true);
     try {
-      const r = await this.api.get<RespuestaFicha>(this.ruta());
+      const r = await this.api.get<RespuestaFicha & { vinculado?: boolean }>(this.ruta());
+      if (r.vinculado === false) {
+        this.error.set(
+          'Tu cuenta no esta vinculada a un empleado, asi que todavia no tenes ficha.',
+        );
+        return;
+      }
       this.datos.set(r);
       this.f.set({ ...(r.ficha ?? {}) });
       this.contactos.set(
