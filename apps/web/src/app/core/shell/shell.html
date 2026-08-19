@@ -29,11 +29,15 @@
           @for (item of grupo.items; track item.ruta) {
             <a
               [routerLink]="item.ruta"
-              routerLinkActive="bg-gx-surface! text-gx-primary! shadow-sm"
-              class="text-gx-ink relative flex flex-col items-center gap-1 rounded-xl py-2 transition hover:bg-black/5"
+              routerLinkActive="activo text-gx-primary!"
+              class="text-gx-ink group relative flex flex-col items-center gap-1 py-1.5"
               [attr.title]="item.label"
             >
-              <app-icono [nombre]="item.icon" [tamano]="22" class="shrink-0" />
+              <span
+                class="group-[.activo]:bg-gx-surface grid h-8 w-12 place-items-center rounded-xl transition group-hover:bg-black/5 group-[.activo]:shadow-sm"
+              >
+                <app-icono [nombre]="item.icon" [tamano]="22" />
+              </span>
               <span class="w-full truncate text-center text-[0.58rem] font-semibold">
                 {{ item.corto ?? item.label }}
               </span>
@@ -53,11 +57,13 @@
     <div class="border-gx-border-soft shrink-0 border-t p-2">
       <button
         type="button"
-        class="text-gx-danger flex w-full cursor-pointer flex-col items-center gap-1 rounded-xl py-2 transition hover:bg-black/5"
+        class="text-gx-danger group flex w-full cursor-pointer flex-col items-center gap-1 py-1.5"
         title="Cerrar sesion"
         (click)="cerrarSesion()"
       >
-        <app-icono nombre="salir" [tamano]="22" class="shrink-0" />
+        <span class="grid h-8 w-12 place-items-center rounded-xl transition group-hover:bg-black/5">
+          <app-icono nombre="salir" [tamano]="22" />
+        </span>
         <span class="text-[0.58rem] font-semibold">Salir</span>
       </button>
     </div>
@@ -128,10 +134,14 @@
   @for (item of grupoPrincipal(); track item.ruta) {
     <a
       [routerLink]="item.ruta"
-      routerLinkActive="bg-gx-surface! text-gx-primary!"
-      class="text-gx-ink relative flex flex-1 flex-col items-center gap-1 py-2.5 transition"
+      routerLinkActive="activo text-gx-primary!"
+      class="text-gx-ink group relative flex flex-1 flex-col items-center gap-1 py-2"
     >
-      <app-icono [nombre]="item.icon" [tamano]="22" />
+      <span
+        class="group-[.activo]:bg-gx-surface grid h-8 w-12 place-items-center rounded-xl transition group-[.activo]:shadow-sm"
+      >
+        <app-icono [nombre]="item.icon" [tamano]="22" />
+      </span>
       <span class="text-[0.58rem] font-semibold">{{ item.corto ?? item.label }}</span>
       @if (item.ruta === '/permisos' && bandeja() > 0) {
         <span
