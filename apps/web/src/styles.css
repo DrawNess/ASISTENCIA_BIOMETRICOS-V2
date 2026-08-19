@@ -277,3 +277,26 @@
     break-after: auto;
   }
 }
+
+/*
+ * El indicador del menu viaja de un item al siguiente al navegar.
+ * Solo la cajita del item activo lleva nombre de transicion, y como hay una
+ * sola por vez, el navegador la anima de una posicion a la otra.
+ * Donde no haya soporte, el cambio es instantaneo y nada se rompe.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .activo .caja-activa {
+    view-transition-name: menu-activo;
+  }
+  ::view-transition-old(menu-activo),
+  ::view-transition-new(menu-activo) {
+    animation-duration: 0.25s;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  /* El resto de la pagina cambia sin cortina: solo se mueve el indicador. */
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+}
