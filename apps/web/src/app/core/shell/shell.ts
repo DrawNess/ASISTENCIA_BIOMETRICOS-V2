@@ -12,6 +12,7 @@ import {
   LogOutIcon,
   LucideAngularModule,
   LucideIconData,
+  MenuIcon,
   MonitorIcon,
   SettingsIcon,
   UserIcon,
@@ -119,12 +120,16 @@ export class Shell implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private timer: ReturnType<typeof setInterval> | undefined;
 
+  protected readonly MenuIcon = MenuIcon;
   protected readonly BellIcon = BellIcon;
   protected readonly LogOutIcon = LogOutIcon;
   protected readonly KeyIcon = KeyIcon;
 
-  /** El riel flotante se despliega solo al acercarse (mouse o teclado). */
-  protected readonly menuAbierto = signal(false);
+  /** Fijado con el boton (se recuerda entre sesiones), como en YouTube. */
+  protected readonly menuFijo = signal(localStorage.getItem('gx-menu') === 'abierto');
+  /** Asomado al pasar el mouse, sin fijarlo. */
+  private readonly menuHover = signal(false);
+  protected readonly menuAbierto = computed(() => this.menuFijo() || this.menuHover());
   protected readonly bandeja = signal(0);
   protected readonly noLeidas = signal(0);
   protected readonly cambiarClave = signal(false);
@@ -190,11 +195,16 @@ export class Shell implements OnInit, OnDestroy {
   });
 
   protected abrirMenu(): void {
-    this.menuAbierto.set(true);
+    this.menuHover.set(true);
   }
 
   protected cerrarMenu(): void {
-    this.menuAbierto.set(false);
+    this.menuHover.set(false);
+  }
+
+  protected toggleMenu(): void {
+    this.menuFijo.update((v) => !v);
+    localStorage.setItem('gx-menu', this.menuFijo() ? 'abierto' : 'cerrado');
   }
 
   protected async cerrarSesion(): Promise<void> {

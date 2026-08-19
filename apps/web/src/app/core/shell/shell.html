@@ -4,7 +4,7 @@
     teclado) y, al hacerlo, empuja el contenido.
   -->
   <aside
-    class="bg-gx-navy no-print sticky top-0 z-30 flex h-dvh shrink-0 flex-col overflow-hidden transition-[width] duration-200"
+    class="border-gx-border-soft bg-gx-surface no-print sticky top-0 z-30 flex h-dvh shrink-0 flex-col overflow-hidden border-r transition-[width] duration-200"
     [class.w-22]="!menuAbierto()"
     [class.w-60]="menuAbierto()"
     aria-label="Navegacion principal"
@@ -13,31 +13,35 @@
     (focusin)="abrirMenu()"
     (focusout)="cerrarMenu()"
   >
-    <!-- Isotipo sobre fondo claro, para que se lea en el riel oscuro -->
-    <a
-      routerLink="/inicio"
-      class="flex h-16 shrink-0 items-center gap-2.5 px-3"
-      [class.justify-center]="!menuAbierto()"
-      [attr.aria-label]="marca.nombre()"
-    >
-      <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-white p-1.5">
-        <img [src]="marca.isotipo()" alt="" class="max-h-full max-w-full object-contain" />
-      </span>
-      @if (menuAbierto()) {
-        <span class="truncate text-sm font-bold text-white">{{ marca.nombre() }}</span>
-      }
-    </a>
+    <!-- Boton de menu + marca: el isotipo cuando esta angosto, el logo al abrir -->
+    <div class="flex h-16 shrink-0 items-center gap-1 px-2">
+      <button
+        type="button"
+        class="text-gx-ink grid size-10 shrink-0 cursor-pointer place-items-center rounded-full transition hover:bg-black/5"
+        aria-label="Mostrar u ocultar menu"
+        (click)="toggleMenu()"
+      >
+        <lucide-icon [img]="MenuIcon" [size]="20" />
+      </button>
+      <a routerLink="/inicio" class="flex min-w-0 items-center" [attr.aria-label]="marca.nombre()">
+        @if (menuAbierto()) {
+          <img [src]="marca.logo()" alt="" class="h-8 max-w-36 object-contain" />
+        } @else {
+          <img [src]="marca.isotipo()" alt="" class="size-9 object-contain" />
+        }
+      </a>
+    </div>
 
     <nav class="flex-1 overflow-x-hidden overflow-y-auto px-2 pb-2">
       @for (grupo of grupos(); track grupo.nombre; let primero = $first) {
         <!-- Alto fijo en los dos estados: al desplegarse nada se mueve -->
         <div class="flex h-6 items-center px-2" [class.mt-1]="!primero">
           @if (menuAbierto()) {
-            <span class="truncate text-[0.58rem] font-bold tracking-widest text-white/45 uppercase">
+            <span class="text-gx-muted truncate text-[0.58rem] font-bold tracking-widest uppercase">
               {{ grupo.nombre }}
             </span>
           } @else if (!primero) {
-            <span class="w-full border-t border-white/15"></span>
+            <span class="border-gx-border-soft w-full border-t"></span>
           }
         </div>
 
@@ -45,10 +49,9 @@
           @for (item of grupo.items; track item.ruta) {
             <a
               [routerLink]="item.ruta"
-              routerLinkActive="bg-white! text-gx-primary!"
-              class="relative flex rounded-xl text-white/75 transition hover:bg-white/10 hover:text-white"
+              routerLinkActive="bg-black/8! text-gx-primary!"
+              class="text-gx-ink relative flex items-center rounded-xl transition hover:bg-black/5"
               [class.flex-col]="!menuAbierto()"
-              [class.items-center]="true"
               [class.gap-1]="!menuAbierto()"
               [class.gap-3]="menuAbierto()"
               [class.px-3]="menuAbierto()"
@@ -81,12 +84,11 @@
       }
     </nav>
 
-    <div class="shrink-0 border-t border-white/15 p-2">
+    <div class="border-gx-border-soft shrink-0 border-t p-2">
       <button
         type="button"
-        class="flex w-full cursor-pointer rounded-xl text-white/75 transition hover:bg-white/10 hover:text-white"
+        class="text-gx-danger flex w-full cursor-pointer items-center rounded-xl transition hover:bg-black/5"
         [class.flex-col]="!menuAbierto()"
-        [class.items-center]="true"
         [class.gap-1]="!menuAbierto()"
         [class.gap-3]="menuAbierto()"
         [class.px-3]="menuAbierto()"
