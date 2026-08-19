@@ -4,6 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
+import { SelectModule } from 'primeng/select';
 import { ApiService } from '../../core/api.service';
 import { BrandingService } from '../../core/branding.service';
 import { SubirImagen } from './subir-imagen';
@@ -16,12 +17,29 @@ interface EmpresaDto {
   branding: Record<string, unknown>;
 }
 
+/** Zonas de la region; se escribia a mano y cualquier error rompia el calculo. */
+const ZONAS = [
+  'America/La_Paz',
+  'America/Lima',
+  'America/Bogota',
+  'America/Santiago',
+  'America/Argentina/Buenos_Aires',
+  'America/Asuncion',
+  'America/Montevideo',
+  'America/Guayaquil',
+  'America/Caracas',
+  'America/Mexico_City',
+  'America/Sao_Paulo',
+];
+
 @Component({
   selector: 'app-empresa-config',
-  imports: [ReactiveFormsModule, ButtonModule, InputTextModule, SubirImagen],
+  imports: [ReactiveFormsModule, ButtonModule, InputTextModule, SelectModule, SubirImagen],
   templateUrl: './empresa-config.html',
 })
 export class EmpresaConfig implements OnInit {
+  readonly zonas = ZONAS;
+
   private readonly api = inject(ApiService);
   private readonly toast = inject(MessageService);
   private readonly fb = inject(FormBuilder);

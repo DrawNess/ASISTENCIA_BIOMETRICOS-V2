@@ -105,6 +105,18 @@ export class AreasConfig implements OnInit {
     this.modalArea.set(true);
   }
 
+  /** Borra un area. El backend rechaza si todavia tiene empleados. */
+  async borrarArea(a: { id: number; nombre: string }): Promise<void> {
+    if (!confirm(`Borrar el area "${a.nombre}"? Esta accion no se puede deshacer.`)) return;
+    try {
+      await this.api.del(`/areas/${a.id}`);
+      this.toast.add({ severity: 'success', summary: 'Area borrada' });
+      await this.cargar();
+    } catch (e) {
+      this.toast.add({ severity: 'warn', summary: 'No se pudo borrar', detail: msg(e), life: 6000 });
+    }
+  }
+
   async guardarArea(): Promise<void> {
     if (this.formArea.invalid) return;
     const v = this.formArea.getRawValue();

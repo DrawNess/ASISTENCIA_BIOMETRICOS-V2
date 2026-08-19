@@ -12,9 +12,16 @@
       </label>
       <label class="flex flex-col gap-1.5">
         <span class="text-gx-muted text-xs font-semibold">Zona horaria</span>
-        <input pInputText formControlName="timezone" placeholder="America/La_Paz" />
+        <p-select
+          appendTo="body"
+          formControlName="timezone"
+          [options]="zonas"
+          [filter]="true"
+          placeholder="Elegir zona"
+          styleClass="w-full"
+        />
         <span class="text-gx-muted text-xs">
-          Ej. America/La_Paz, America/Lima, America/Argentina/Buenos_Aires
+          Afecta el calculo de jornadas y la hora que se muestra en los reportes.
         </span>
       </label>
       @if (empresa(); as e) {

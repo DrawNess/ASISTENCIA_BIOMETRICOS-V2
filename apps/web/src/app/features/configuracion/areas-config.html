@@ -45,6 +45,13 @@
         <td class="text-right whitespace-nowrap">
           <p-button label="Jefes" size="small" [text]="true" (onClick)="modalJefes.set(a)" />
           <p-button label="Editar" size="small" [text]="true" (onClick)="editarArea(a)" />
+          <p-button
+            icon="pi pi-trash"
+            size="small"
+            severity="danger"
+            [text]="true"
+            (onClick)="borrarArea(a)"
+          />
         </td>
       </tr>
     </ng-template>

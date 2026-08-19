@@ -1,0 +1,115 @@
+<p class="text-gx-muted mb-4 text-sm">
+  Todo cambio importante queda registrado: quien lo hizo, cuando y que cambio.
+</p>
+
+<div class="mb-4 flex flex-wrap items-end gap-3">
+  <label class="flex flex-col gap-1.5">
+    <span class="text-gx-muted text-xs font-semibold">Tema</span>
+    <p-select
+      appendTo="body"
+      [(ngModel)]="familia"
+      [options]="filtros().familias"
+      [showClear]="true"
+      placeholder="Todos"
+      styleClass="min-w-44"
+      (onChange)="cargar()"
+      (onClear)="cargar()"
+    />
+  </label>
+  <label class="flex flex-col gap-1.5">
+    <span class="text-gx-muted text-xs font-semibold">Usuario</span>
+    <p-select
+      appendTo="body"
+      [(ngModel)]="usuarioId"
+      [options]="filtros().usuarios"
+      optionLabel="nombre"
+      optionValue="id"
+      [showClear]="true"
+      placeholder="Todos"
+      styleClass="min-w-52"
+      (onChange)="cargar()"
+      (onClear)="cargar()"
+    />
+  </label>
+  <label class="flex flex-col gap-1.5">
+    <span class="text-gx-muted text-xs font-semibold">Periodo</span>
+    <p-datepicker
+      [(ngModel)]="rango"
+      selectionMode="range"
+      dateFormat="dd/mm/yy"
+      [readonlyInput]="true"
+      [showIcon]="true"
+      (onSelect)="cargar()"
+    />
+  </label>
+  <p-button label="Limpiar" severity="secondary" [text]="true" (onClick)="limpiar()" />
+</div>
+
+<div class="gx-card p-0! overflow-x-auto">
+  <p-table [value]="datos()?.registros ?? []" [loading]="cargando()">
+    <ng-template #header>
+      <tr>
+        <th style="width: 11rem">Cuando</th>
+        <th style="width: 12rem">Usuario</th>
+        <th style="width: 13rem">Accion</th>
+        <th>Que cambio</th>
+      </tr>
+    </ng-template>
+    <ng-template #body let-r>
+      <tr>
+        <td class="tabular-nums whitespace-nowrap">{{ r.cuando | date: 'dd/MM/yy HH:mm' }}</td>
+        <td class="truncate">{{ r.usuario }}</td>
+        <td>
+          <span class="bg-gx-active text-gx-primary rounded px-2 py-0.5 font-mono text-xs">
+            {{ r.accion }}
+          </span>
+          @if (r.entidadId) {
+            <span class="text-gx-muted ml-1 text-xs">#{{ r.entidadId }}</span>
+          }
+        </td>
+        <td>
+          @if (r.cambios.length) {
+            <ul class="text-gx-ink space-y-0.5 text-xs">
+              @for (c of r.cambios; track c) {
+                <li class="truncate">{{ c }}</li>
+              }
+            </ul>
+          } @else {
+            <span class="text-gx-muted text-xs italic">Sin detalle</span>
+          }
+        </td>
+      </tr>
+    </ng-template>
+    <ng-template #emptymessage>
+      <tr>
+        <td colspan="4" class="text-gx-muted py-8 text-center">
+          No hay movimientos con esos filtros
+        </td>
+      </tr>
+    </ng-template>
+  </p-table>
+</div>
+
+@if (datos(); as d) {
+  <div class="mt-3 flex items-center justify-between gap-3">
+    <span class="text-gx-muted text-xs">
+      {{ d.total }} movimientos · pagina {{ d.pagina }} de {{ paginas() }}
+    </span>
+    <div class="flex gap-2">
+      <p-button
+        label="Anterior"
+        size="small"
+        [outlined]="true"
+        [disabled]="d.pagina <= 1"
+        (onClick)="cargar(d.pagina - 1)"
+      />
+      <p-button
+        label="Siguiente"
+        size="small"
+        [outlined]="true"
+        [disabled]="d.pagina >= paginas()"
+        (onClick)="cargar(d.pagina + 1)"
+      />
+    </div>
+  </div>
+}

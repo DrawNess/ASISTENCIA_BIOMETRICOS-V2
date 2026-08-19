@@ -33,6 +33,13 @@
         <td>{{ s._count?.empleados ?? 0 }}</td>
         <td class="text-right">
           <p-button label="Editar" size="small" [text]="true" (onClick)="editar(s)" />
+          <p-button
+            icon="pi pi-trash"
+            size="small"
+            severity="danger"
+            [text]="true"
+            (onClick)="borrar(s)"
+          />
         </td>
       </tr>
     </ng-template>

@@ -64,6 +64,18 @@ export class SucursalesConfig implements OnInit {
     this.modal.set(true);
   }
 
+  /** Borra una sucursal. El backend rechaza si tiene empleados o equipos. */
+  async borrar(s: { id: number; nombre: string }): Promise<void> {
+    if (!confirm(`Borrar la sucursal "${s.nombre}"? Esta accion no se puede deshacer.`)) return;
+    try {
+      await this.api.del(`/sucursales/${s.id}`);
+      this.toast.add({ severity: 'success', summary: 'Sucursal borrada' });
+      await this.cargar();
+    } catch (e) {
+      this.toast.add({ severity: 'warn', summary: 'No se pudo borrar', detail: msg(e), life: 6000 });
+    }
+  }
+
   async guardar(): Promise<void> {
     if (this.form.invalid) return;
     const v = this.form.getRawValue();

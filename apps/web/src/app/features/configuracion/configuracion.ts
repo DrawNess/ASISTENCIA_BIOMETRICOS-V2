@@ -7,6 +7,7 @@ import { AreasConfig } from './areas-config';
 import { FeriadosConfig } from './feriados-config';
 import { ToleranciasConfig } from './tolerancias-config';
 import { TurnosHorarios } from './turnos-horarios';
+import { AuditoriaConfig } from './auditoria-config';
 
 @Component({
   selector: 'app-configuracion',
@@ -19,6 +20,7 @@ import { TurnosHorarios } from './turnos-horarios';
     FeriadosConfig,
     ToleranciasConfig,
     TurnosHorarios,
+    AuditoriaConfig,
   ],
   template: `
     <div class="mb-6">
@@ -37,6 +39,7 @@ import { TurnosHorarios } from './turnos-horarios';
         <p-tab value="areas">Areas y jefes</p-tab>
         <p-tab value="feriados">Feriados</p-tab>
         <p-tab value="tolerancias">Tolerancias</p-tab>
+        <p-tab value="auditoria">Auditoria</p-tab>
       </p-tablist>
       <p-tabpanels>
         <p-tabpanel value="empresa"><app-empresa-config /></p-tabpanel>
@@ -46,6 +49,7 @@ import { TurnosHorarios } from './turnos-horarios';
         <p-tabpanel value="areas"><app-areas-config /></p-tabpanel>
         <p-tabpanel value="feriados"><app-feriados-config /></p-tabpanel>
         <p-tabpanel value="tolerancias"><app-tolerancias-config /></p-tabpanel>
+        <p-tabpanel value="auditoria"><app-auditoria-config /></p-tabpanel>
       </p-tabpanels>
     </p-tabs>
   `,

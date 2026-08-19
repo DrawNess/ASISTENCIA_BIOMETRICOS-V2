@@ -160,6 +160,27 @@ export class GestionController {
     return area;
   }
 
+  @Delete('areas/:id')
+  @Roles('rrhh', 'admin')
+  async borrarArea(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    const area = await this.prisma.client.area.findFirst({
+      where: { id, empresaId: u.empresaId },
+      include: { _count: { select: { empleados: true, jefes: true } } },
+    });
+    if (!area) throw new NotFoundException('Area no encontrada');
+    if (area._count.empleados > 0) {
+      throw new BadRequestException(
+        `Hay ${area._count.empleados} empleados en esta area. Movelos a otra antes de borrarla.`,
+      );
+    }
+    await this.prisma.client.$transaction(async (tx) => {
+      await tx.areaJefe.deleteMany({ where: { areaId: id } });
+      await tx.area.delete({ where: { id } });
+    });
+    await this.auditar(u, 'area.borrar', 'area', id, area, null);
+    return { ok: true };
+  }
+
   // ---------- Empresa ----------
 
   @Get('empresa')
@@ -212,10 +233,14 @@ export class GestionController {
       select: { id: true, nombre: true, slug: true, timezone: true, branding: true },
     });
     // La auditoria no guarda las imagenes: solo que cambiaron, para no inflarla.
-    await this.auditar(u, 'empresa.editar', 'empresa', u.empresaId, resumirMarca(previo), {
-      ...campos,
-      ...(marca ? { branding: Object.keys(marca).join(', ') || 'sin imagenes' } : {}),
-    });
+    await this.auditar(
+      u,
+      'empresa.editar',
+      'empresa',
+      u.empresaId,
+      resumirMarca(previo),
+      resumirMarca(emp),
+    );
     return emp;
   }
 
@@ -284,6 +309,31 @@ export class GestionController {
       where: { empresaId: u.empresaId },
       include: { dias: { include: { turno: { include: { bloques: true } } } } },
     });
+  }
+
+  @Delete('sucursales/:id')
+  @Roles('admin')
+  async borrarSucursal(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    const sucursal = await this.prisma.client.sucursal.findFirst({
+      where: { id, empresaId: u.empresaId },
+      include: { _count: { select: { empleados: true, dispositivos: true } } },
+    });
+    if (!sucursal) throw new NotFoundException('Sucursal no encontrada');
+    const { empleados, dispositivos } = sucursal._count;
+    if (empleados > 0 || dispositivos > 0) {
+      const partes = [
+        empleados > 0 ? `${empleados} empleados` : '',
+        dispositivos > 0 ? `${dispositivos} equipos` : '',
+      ].filter(Boolean);
+      throw new BadRequestException(
+        `La sucursal tiene ${partes.join(' y ')}. Movelos a otra sucursal antes de borrarla.`,
+      );
+    }
+    const quedan = await this.prisma.client.sucursal.count({ where: { empresaId: u.empresaId } });
+    if (quedan <= 1) throw new BadRequestException('Tiene que quedar al menos una sucursal');
+    await this.prisma.client.sucursal.delete({ where: { id } });
+    await this.auditar(u, 'sucursal.borrar', 'sucursal', id, sucursal, null);
+    return { ok: true };
   }
 
   // ---------- Dispositivos ----------
