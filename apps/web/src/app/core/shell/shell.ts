@@ -141,6 +141,11 @@ export class Shell implements OnInit, OnDestroy {
     }
   }
 
+  /** En celular: barra inferior con lo propio y el resto detras de "Mas". */
+  protected readonly panelMovil = signal(false);
+  protected readonly grupoPrincipal = computed(() => this.grupos()[0]?.items ?? []);
+  protected readonly otrosGrupos = computed(() => this.grupos().slice(1));
+
   protected readonly grupos = computed(() => {
     const rol = this.auth.rol();
     if (!rol) return [];

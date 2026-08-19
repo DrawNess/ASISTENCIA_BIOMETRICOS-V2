@@ -5,7 +5,7 @@
     contenido sin recurrir a un fondo oscuro.
   -->
   <aside
-    class="border-gx-border-soft bg-gx-active no-print sticky top-0 z-30 flex h-dvh w-22 shrink-0 flex-col overflow-hidden border-r"
+    class="border-gx-border-soft bg-gx-active no-print sticky top-0 z-30 hidden h-dvh w-22 shrink-0 flex-col overflow-hidden border-r md:flex"
     aria-label="Navegacion principal"
   >
     <a
@@ -112,13 +112,81 @@
       </div>
     </header>
 
-    <main class="min-w-0 flex-1 px-5 pb-8 md:px-8">
+    <main class="min-w-0 flex-1 px-5 pb-24 md:px-8 md:pb-8">
       <div class="mx-auto max-w-6xl">
         <router-outlet />
       </div>
     </main>
   </div>
 </div>
+
+<!-- Celular: navegacion abajo, al alcance del pulgar -->
+<nav
+  class="border-gx-border-soft bg-gx-surface no-print fixed inset-x-0 bottom-0 z-40 flex border-t md:hidden"
+  aria-label="Navegacion"
+>
+  @for (item of grupoPrincipal(); track item.ruta) {
+    <a
+      [routerLink]="item.ruta"
+      routerLinkActive="text-gx-primary!"
+      class="text-gx-muted relative flex flex-1 flex-col items-center gap-1 py-2.5"
+    >
+      <app-icono [nombre]="item.icon" [tamano]="22" />
+      <span class="text-[0.58rem] font-semibold">{{ item.corto ?? item.label }}</span>
+      @if (item.ruta === '/permisos' && bandeja() > 0) {
+        <span
+          class="bg-gx-danger absolute top-1.5 right-1/4 grid size-4 place-items-center rounded-full text-[0.6rem] font-bold text-white"
+        >
+          {{ bandeja() }}
+        </span>
+      }
+    </a>
+  }
+  @if (otrosGrupos().length > 0) {
+    <button
+      type="button"
+      class="text-gx-muted flex flex-1 cursor-pointer flex-col items-center gap-1 py-2.5"
+      [class.text-gx-primary]="panelMovil()"
+      (click)="panelMovil.set(!panelMovil())"
+    >
+      <app-icono nombre="ajustes" [tamano]="22" />
+      <span class="text-[0.58rem] font-semibold">Mas</span>
+    </button>
+  }
+</nav>
+
+@if (panelMovil()) {
+  <!-- Panel con lo que no entra abajo (RRHH, Sistema) -->
+  <div class="no-print fixed inset-0 z-40 bg-black/30 md:hidden" (click)="panelMovil.set(false)"></div>
+  <div
+    class="bg-gx-surface no-print fixed inset-x-0 bottom-0 z-40 max-h-[70dvh] overflow-y-auto rounded-t-2xl p-4 pb-24 shadow-2xl md:hidden"
+  >
+    @for (grupo of otrosGrupos(); track grupo.nombre) {
+      <div class="text-gx-muted px-2 pt-2 pb-1 text-[0.6rem] font-bold tracking-widest uppercase">
+        {{ grupo.nombre }}
+      </div>
+      @for (item of grupo.items; track item.ruta) {
+        <a
+          [routerLink]="item.ruta"
+          routerLinkActive="bg-gx-active! text-gx-primary!"
+          class="text-gx-ink flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold"
+          (click)="panelMovil.set(false)"
+        >
+          <app-icono [nombre]="item.icon" [tamano]="22" />
+          {{ item.label }}
+        </a>
+      }
+    }
+    <button
+      type="button"
+      class="text-gx-danger mt-2 flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold"
+      (click)="cerrarSesion()"
+    >
+      <app-icono nombre="salir" [tamano]="22" />
+      Cerrar sesion
+    </button>
+  </div>
+}
 
 <app-cambiar-password [(visible)]="cambiarClave" />
 
