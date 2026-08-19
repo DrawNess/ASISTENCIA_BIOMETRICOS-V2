@@ -1,22 +1,8 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import {
-  BellIcon,
-  CalendarIcon,
-  ClockIcon,
-  CalendarDaysIcon,
-  FileTextIcon,
-  HouseIcon,
-  KeyIcon,
-  LayoutDashboardIcon,
-  LogOutIcon,
-  LucideAngularModule,
-  LucideIconData,
-  MonitorIcon,
-  SettingsIcon,
-  UserIcon,
-  UsersIcon,
-} from 'lucide-angular';
+import { BellIcon, KeyIcon, LucideAngularModule } from 'lucide-angular';
+import { Icono } from '../icono';
+import type { NombreIcono } from '../iconos';
 import { ToastModule } from 'primeng/toast';
 import { ROL_LABEL, type Rol } from '@asistencia/shared';
 import { AuthService } from '../auth.service';
@@ -27,7 +13,7 @@ import { CambiarPassword } from '../cambiar-password/cambiar-password';
 interface NavItem {
   label: string;
   ruta: string;
-  icon: LucideIconData;
+  icon: NombreIcono;
   /** roles que ven este item (doc 02 § 3) */
   roles: Rol[];
   grupo: Grupo;
@@ -44,12 +30,12 @@ const GESTION: Rol[] = ['rrhh', 'admin'];
 
 const NAV_ITEMS: NavItem[] = [
   // Lo que cada persona usa para si misma
-  { label: 'Inicio', ruta: '/inicio', icon: HouseIcon, roles: TODOS, grupo: 'Mi espacio' },
+  { label: 'Inicio', ruta: '/inicio', icon: 'inicio', roles: TODOS, grupo: 'Mi espacio' },
   {
     label: 'Mi asistencia',
     ruta: '/mi-asistencia',
     corto: 'Asistencia',
-    icon: ClockIcon,
+    icon: 'reloj',
     roles: TODOS,
     grupo: 'Mi espacio',
   },
@@ -57,43 +43,43 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Mi perfil',
     ruta: '/mi-perfil',
     corto: 'Perfil',
-    icon: UserIcon,
+    icon: 'usuario',
     roles: TODOS,
     grupo: 'Mi espacio',
   },
-  { label: 'Permisos', ruta: '/permisos', icon: CalendarIcon, roles: TODOS, grupo: 'Mi espacio' },
+  { label: 'Permisos', ruta: '/permisos', icon: 'calendario', roles: TODOS, grupo: 'Mi espacio' },
 
   // El trabajo de RRHH y de los jefes sobre la gente
   {
     label: 'Dashboard',
     ruta: '/dashboard',
-    icon: LayoutDashboardIcon,
+    icon: 'panel',
     roles: ['jefe_area', ...GESTION],
     grupo: 'RRHH',
   },
   {
     label: 'Reportes',
     ruta: '/reportes',
-    icon: FileTextIcon,
+    icon: 'documento',
     roles: ['jefe_area', ...GESTION],
     grupo: 'RRHH',
   },
   {
     label: 'Timesheet',
     ruta: '/timesheet',
-    icon: CalendarDaysIcon,
+    icon: 'calendario-mes',
     roles: ['jefe_area', ...GESTION],
     grupo: 'RRHH',
   },
-  { label: 'Empleados', ruta: '/empleados', icon: UsersIcon, roles: GESTION, grupo: 'RRHH' },
+  { label: 'Empleados', ruta: '/empleados', icon: 'personas', roles: GESTION, grupo: 'RRHH' },
 
   // Lo que sostiene el sistema
-  { label: 'Equipos', ruta: '/equipos', icon: MonitorIcon, roles: ['admin'], grupo: 'Sistema' },
+  { label: 'Equipos', ruta: '/equipos', icon: 'monitor', roles: ['admin'], grupo: 'Sistema' },
   {
     label: 'Configuracion',
     ruta: '/configuracion',
     corto: 'Config',
-    icon: SettingsIcon,
+    icon: 'ajustes',
     roles: ['admin'],
     grupo: 'Sistema',
   },
@@ -106,6 +92,7 @@ const NAV_ITEMS: NavItem[] = [
     RouterLink,
     RouterLinkActive,
     LucideAngularModule,
+    Icono,
     ToastModule,
     CambiarPassword,
   ],
@@ -120,7 +107,6 @@ export class Shell implements OnInit, OnDestroy {
   private timer: ReturnType<typeof setInterval> | undefined;
 
   protected readonly BellIcon = BellIcon;
-  protected readonly LogOutIcon = LogOutIcon;
   protected readonly KeyIcon = KeyIcon;
 
   protected readonly bandeja = signal(0);

@@ -255,6 +255,25 @@ calculados por el mismo motor, con drill-down a la planilla del empleado.
 | Salud de equipos     | admin       | Cards por dispositivo: estado, última señal, offset de reloj, comandos en cola                                                 |
 | Timesheet mensual    | jefe/rrhh   | Grid empleados × días del mes, celdas coloreadas                                                                               |
 
+## 6.1 Iconos (atribucion obligatoria)
+
+Los iconos de navegacion son **Solar (linear)**, de 480 Design:
+https://www.svgrepo.com/collection/solar-linear-icons/
+
+Estan bajo **CC BY 4.0**, que **exige dar credito de forma visible**. Antes de
+vender el sistema hay que mostrarlo en algun lugar accesible (pantalla
+"Acerca de", pie de la app o manual). Texto sugerido:
+
+> Iconos: Solar Icons por 480 Design (CC BY 4.0)
+
+Se extraen a `apps/web/src/app/core/iconos.ts` y se dibujan con el componente
+`app-icono`, asi no hay dependencia en tiempo de ejecucion. Para sumar uno:
+
+    curl "https://api.iconify.design/solar.json?icons=NOMBRE-linear"
+
+Si en algun momento se prefiere no arrastrar la atribucion, Phosphor (MIT)
+tiene un trazo parecido y no pide credito.
+
 ## 7. Reglas de calidad visual
 
 - Tipografía: Inter (self-hosted) — evolución del system stack de V1, misma

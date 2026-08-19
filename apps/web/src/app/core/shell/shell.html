@@ -33,7 +33,7 @@
               class="text-gx-ink relative flex flex-col items-center gap-1 rounded-xl py-2 transition hover:bg-black/5"
               [attr.title]="item.label"
             >
-              <lucide-icon [img]="item.icon" [size]="20" class="shrink-0" />
+              <app-icono [nombre]="item.icon" [tamano]="22" class="shrink-0" />
               <span class="w-full truncate text-center text-[0.58rem] font-semibold">
                 {{ item.corto ?? item.label }}
               </span>
@@ -57,7 +57,7 @@
         title="Cerrar sesion"
         (click)="cerrarSesion()"
       >
-        <lucide-icon [img]="LogOutIcon" [size]="20" class="shrink-0" />
+        <app-icono nombre="salir" [tamano]="22" class="shrink-0" />
         <span class="text-[0.58rem] font-semibold">Salir</span>
       </button>
     </div>
