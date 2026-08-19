@@ -66,6 +66,12 @@
           />
         </td>
         <td class="text-right whitespace-nowrap">
+          <p-button
+            label="Ficha"
+            size="small"
+            [text]="true"
+            [routerLink]="['/empleados', emp.id, 'ficha']"
+          />
           <p-button label="Horario" size="small" [text]="true" (onClick)="abrirHorario(emp)" />
           <p-button label="Editar" size="small" [text]="true" (onClick)="abrirModal(emp)" />
         </td>

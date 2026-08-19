@@ -1,0 +1,343 @@
+@if (cargando()) {
+  <div class="gx-card text-gx-muted py-12 text-center">Cargando ficha...</div>
+} @else if (!datos()) {
+  <div class="gx-card py-12 text-center">
+    <p class="text-gx-ink font-semibold">{{ error() || 'No se pudo cargar la ficha.' }}</p>
+    <p class="text-gx-muted mt-1 text-sm">
+      Tu cuenta tiene que estar vinculada a un empleado para tener ficha. Pedile a RRHH que la
+      vincule desde Configuracion / Usuarios.
+    </p>
+  </div>
+} @else {
+  @let d = datos()!;
+
+  <!-- Cabecera: quien es, de un vistazo -->
+  <div class="gx-card mb-4 flex flex-wrap items-center gap-4">
+    <span
+      class="bg-gx-active text-gx-primary grid size-16 shrink-0 place-items-center rounded-full text-xl font-bold"
+    >
+      {{ iniciales() }}
+    </span>
+    <div class="min-w-0 flex-1">
+      <div class="text-gx-navy text-xl leading-tight font-bold">{{ d.nombre }}</div>
+      <div class="text-gx-muted mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        @if (f().cargo) {
+          <span class="text-gx-ink font-semibold">{{ f().cargo }}</span>
+        }
+        @if (d.area) {
+          <span class="flex items-center gap-1.5">
+            <span
+              class="inline-block size-2.5 rounded-full"
+              [style.background]="d.area.color ?? '#d8dee4'"
+            ></span>
+            {{ d.area.nombre }}
+          </span>
+        }
+        <span>Sucursal {{ d.sucursal.codigo }}</span>
+        <span class="bg-gx-active text-gx-primary rounded px-2 py-0.5 font-mono text-xs font-bold">
+          ID {{ d.pin }}
+        </span>
+        @if (!d.activo) {
+          <span class="bg-gx-danger-bg text-gx-danger rounded px-2 py-0.5 text-xs font-bold">
+            Inactivo
+          </span>
+        }
+      </div>
+    </div>
+    @if (puedeEditar()) {
+      <p-button label="Guardar cambios" [loading]="guardando()" (onClick)="guardar()" />
+    }
+  </div>
+
+  @if (!esStaff()) {
+    <p class="text-gx-muted mb-4 text-xs">
+      Podes actualizar tus datos personales, de contacto, bancarios y tus contactos de emergencia.
+      El cargo, la fecha de ingreso y el tipo de contrato los administra RRHH.
+    </p>
+  }
+
+  <div class="grid gap-4 lg:grid-cols-2">
+    <!-- Datos personales -->
+    <div class="gx-card">
+      <h2 class="mb-3">Datos personales</h2>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <label class="flex flex-col gap-1">
+          <span class="text-gx-muted text-xs font-semibold">Nombres</span>
+          <input
+            pInputText
+            [disabled]="!puedeEditar()"
+            [ngModel]="f().nombres"
+            (ngModelChange)="set('nombres', $event)"
+          />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-gx-muted text-xs font-semibold">Carnet de identidad</span>
+          <input
+            pInputText
+            placeholder="9998242-LP"
+            [disabled]="!puedeEditar()"
+            [ngModel]="f().ci"
+            (ngModelChange)="set('ci', $event)"
+          />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-gx-muted text-xs font-semibold">Apellido paterno</span>
+          <input
+            pInputText
+            [disabled]="!puedeEditar()"
+            [ngModel]="f().apellidoPaterno"
+            (ngModelChange)="set('apellidoPaterno', $event)"
+          />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-gx-muted text-xs font-semibold">Apellido materno</span>
+          <input
+            pInputText
+            [disabled]="!puedeEditar()"
+            [ngModel]="f().apellidoMaterno"
+            (ngModelChange)="set('apellidoMaterno', $event)"
+          />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-gx-muted text-xs font-semibold">Fecha de nacimiento</span>
+          <input
+            type="date"
+            pInputText
+            [disabled]="!puedeEditar()"
+            [ngModel]="soloFecha(f().fechaNacimiento)"
+            (ngModelChange)="set('fechaNacimiento', $event)"
+          />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-gx-muted text-xs font-semibold">Estado civil</span>
+          <p-select
+            appendTo="body"
+            [options]="estadosCiviles"
+            [showClear]="true"
+            placeholder="Elegir"
+            [disabled]="!puedeEditar()"
+            [ngModel]="f().estadoCivil"
+            (ngModelChange)="set('estadoCivil', $event)"
+          />
+        </label>
+      </div>
+    </div>
+
+    <!-- Contacto -->
+    <div class="gx-card">
+      <h2 class="mb-3">Contacto</h2>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <label class="flex flex-col gap-1">
+          <span class="text-gx-muted text-xs font-semibold">Telefono</span>
+          <input
+            pInputText
+            [disabled]="!puedeEditar()"
+            [ngModel]="f().telefono"
+            (ngModelChange)="set('telefono', $event)"
+          />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-gx-muted text-xs font-semibold">Correo personal</span>
+          <input
+            pInputText
+            [disabled]="!puedeEditar()"
+            [ngModel]="f().emailPersonal"
+            (ngModelChange)="set('emailPersonal', $event)"
+          />
+        </label>
+        <label class="flex flex-col gap-1 sm:col-span-2">
+          <span class="text-gx-muted text-xs font-semibold">
+            Correo corporativo
+            @if (!esStaff()) {
+              <span class="font-normal">(lo administra RRHH)</span>
+            }
+          </span>
+          <input
+            pInputText
+            [disabled]="!esStaff() || !puedeEditar()"
+            [ngModel]="f().emailCorporativo"
+            (ngModelChange)="set('emailCorporativo', $event)"
+          />
+        </label>
+        <label class="flex flex-col gap-1 sm:col-span-2">
+          <span class="text-gx-muted text-xs font-semibold">Direccion</span>
+          <input
+            pInputText
+            [disabled]="!puedeEditar()"
+            [ngModel]="f().direccion"
+            (ngModelChange)="set('direccion', $event)"
+          />
+        </label>
+        <label class="flex flex-col gap-1 sm:col-span-2">
+          <span class="text-gx-muted text-xs font-semibold">Enlace de Google Maps</span>
+          <input
+            pInputText
+            placeholder="https://maps.google.com/..."
+            [disabled]="!puedeEditar()"
+            [ngModel]="f().direccionMaps"
+            (ngModelChange)="set('direccionMaps', $event)"
+          />
+        </label>
+        @if (f().direccionMaps) {
+          <a
+            [href]="f().direccionMaps"
+            target="_blank"
+            rel="noopener"
+            class="text-gx-primary text-xs font-semibold sm:col-span-2"
+          >
+            Ver ubicacion en el mapa
+          </a>
+        }
+      </div>
+    </div>
+
+    <!-- Laboral -->
+    <div class="gx-card">
+      <h2 class="mb-3">Datos laborales</h2>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <label class="flex flex-col gap-1">
+          <span class="text-gx-muted text-xs font-semibold">Cargo</span>
+          <input
+            pInputText
+            [disabled]="!esStaff() || !puedeEditar()"
+            [ngModel]="f().cargo"
+            (ngModelChange)="set('cargo', $event)"
+          />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-gx-muted text-xs font-semibold">Fecha de ingreso</span>
+          <input
+            type="date"
+            pInputText
+            [disabled]="!esStaff() || !puedeEditar()"
+            [ngModel]="soloFecha(f().fechaIngreso)"
+            (ngModelChange)="set('fechaIngreso', $event)"
+          />
+        </label>
+        <label class="flex flex-col gap-1 sm:col-span-2">
+          <span class="text-gx-muted text-xs font-semibold">Tipo de contrato</span>
+          <p-select
+            appendTo="body"
+            [options]="contratos"
+            [showClear]="true"
+            placeholder="Elegir"
+            [disabled]="!esStaff() || !puedeEditar()"
+            [ngModel]="f().tipoContrato"
+            (ngModelChange)="set('tipoContrato', $event)"
+          />
+        </label>
+      </div>
+    </div>
+
+    <!-- Bancarios -->
+    <div class="gx-card">
+      <h2 class="mb-3">Datos bancarios</h2>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <label class="flex flex-col gap-1">
+          <span class="text-gx-muted text-xs font-semibold">Banco</span>
+          <input
+            pInputText
+            [disabled]="!puedeEditar()"
+            [ngModel]="f().banco"
+            (ngModelChange)="set('banco', $event)"
+          />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-gx-muted text-xs font-semibold">Numero de cuenta</span>
+          <input
+            pInputText
+            [disabled]="!puedeEditar()"
+            [ngModel]="f().numeroCuenta"
+            (ngModelChange)="set('numeroCuenta', $event)"
+          />
+        </label>
+        <label class="flex flex-col gap-1 sm:col-span-2">
+          <span class="text-gx-muted text-xs font-semibold">Nombre del titular</span>
+          <input
+            pInputText
+            [disabled]="!puedeEditar()"
+            [ngModel]="f().titularCuenta"
+            (ngModelChange)="set('titularCuenta', $event)"
+          />
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Contactos de emergencia -->
+  <div class="gx-card mt-4">
+    <div class="mb-3 flex items-center justify-between">
+      <h2>Contactos de emergencia</h2>
+      @if (puedeEditar()) {
+        <p-button
+          label="Agregar"
+          icon="pi pi-plus"
+          size="small"
+          [text]="true"
+          (onClick)="agregarContacto()"
+        />
+      }
+    </div>
+    <div class="flex flex-col gap-3">
+      @for (c of contactos(); track $index; let i = $index) {
+        <div class="border-gx-border-soft grid gap-3 rounded-lg border p-3 sm:grid-cols-4">
+          <label class="flex flex-col gap-1">
+            <span class="text-gx-muted text-xs font-semibold">Nombre</span>
+            <input
+              pInputText
+              [disabled]="!puedeEditar()"
+              [ngModel]="c.nombre"
+              (ngModelChange)="setContacto(i, 'nombre', $event)"
+            />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-gx-muted text-xs font-semibold">Parentesco</span>
+            <input
+              pInputText
+              [disabled]="!puedeEditar()"
+              [ngModel]="c.parentesco"
+              (ngModelChange)="setContacto(i, 'parentesco', $event)"
+            />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-gx-muted text-xs font-semibold">Telefono</span>
+            <input
+              pInputText
+              [disabled]="!puedeEditar()"
+              [ngModel]="c.telefono"
+              (ngModelChange)="setContacto(i, 'telefono', $event)"
+            />
+          </label>
+          <div class="flex items-end gap-2">
+            <label class="flex min-w-0 flex-1 flex-col gap-1">
+              <span class="text-gx-muted text-xs font-semibold">Otro telefono</span>
+              <input
+                pInputText
+                [disabled]="!puedeEditar()"
+                [ngModel]="c.telefonoAlt"
+                (ngModelChange)="setContacto(i, 'telefonoAlt', $event)"
+              />
+            </label>
+            @if (puedeEditar()) {
+              <p-button
+                icon="pi pi-trash"
+                severity="danger"
+                [text]="true"
+                [rounded]="true"
+                (onClick)="quitarContacto(i)"
+              />
+            }
+          </div>
+        </div>
+      } @empty {
+        <p class="text-gx-muted text-sm italic">Sin contactos cargados.</p>
+      }
+    </div>
+  </div>
+
+  @if (puedeEditar()) {
+    <div class="mt-4 flex justify-end">
+      <p-button label="Guardar cambios" [loading]="guardando()" (onClick)="guardar()" />
+    </div>
+  }
+}

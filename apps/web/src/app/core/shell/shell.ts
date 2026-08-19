@@ -15,9 +15,11 @@ import {
   MenuIcon,
   MonitorIcon,
   SettingsIcon,
+  UserIcon,
   UsersIcon,
 } from 'lucide-angular';
 import { ToastModule } from 'primeng/toast';
+import { TooltipModule } from 'primeng/tooltip';
 import { ROL_LABEL, type Rol } from '@asistencia/shared';
 import { AuthService } from '../auth.service';
 import { ApiService } from '../api.service';
@@ -43,6 +45,7 @@ const NAV_ITEMS: NavItem[] = [
     roles: ['jefe_area', ...GESTION],
   },
   { label: 'Mi asistencia', ruta: '/mi-asistencia', icon: ClockIcon, roles: TODOS },
+  { label: 'Mi perfil', ruta: '/mi-perfil', icon: UserIcon, roles: TODOS },
   { label: 'Permisos', ruta: '/permisos', icon: CalendarIcon, roles: TODOS },
   { label: 'Empleados', ruta: '/empleados', icon: UsersIcon, roles: GESTION },
   { label: 'Reportes', ruta: '/reportes', icon: FileTextIcon, roles: ['jefe_area', ...GESTION] },
@@ -64,6 +67,7 @@ const NAV_ITEMS: NavItem[] = [
     RouterLinkActive,
     LucideAngularModule,
     ToastModule,
+    TooltipModule,
     CambiarPassword,
   ],
   templateUrl: './shell.html',
@@ -80,7 +84,8 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly LogOutIcon = LogOutIcon;
   protected readonly KeyIcon = KeyIcon;
 
-  protected readonly menuColapsado = signal(false);
+  /** true = riel de iconos (limpio); false = expandido con etiquetas. */
+  protected readonly menuRiel = signal(localStorage.getItem('gx-menu') !== 'ancho');
   protected readonly bandeja = signal(0);
   protected readonly noLeidas = signal(0);
   protected readonly cambiarClave = signal(false);
@@ -122,6 +127,13 @@ export class Shell implements OnInit, OnDestroy {
     return rol ? ROL_LABEL[rol] : '';
   });
 
+  /** Solo el primer nombre, para el saludo de la barra superior. */
+  protected readonly primerNombre = computed(() => {
+    const u = this.auth.usuario();
+    const nombre = u?.nombreCompleto?.trim() || u?.email?.split('@')[0] || '';
+    return nombre.split(/[\s.]+/)[0] ?? '';
+  });
+
   protected readonly iniciales = computed(() => {
     const nombre = this.auth.usuario()?.nombreCompleto ?? this.auth.usuario()?.email ?? '';
     return nombre
@@ -133,7 +145,8 @@ export class Shell implements OnInit, OnDestroy {
   });
 
   protected toggleMenu(): void {
-    this.menuColapsado.update((v) => !v);
+    this.menuRiel.update((v) => !v);
+    localStorage.setItem('gx-menu', this.menuRiel() ? 'riel' : 'ancho');
   }
 
   protected async cerrarSesion(): Promise<void> {

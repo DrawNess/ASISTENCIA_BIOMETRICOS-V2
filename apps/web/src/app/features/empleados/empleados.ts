@@ -1,3 +1,4 @@
+import { RouterLink } from '@angular/router';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MessageService } from 'primeng/api';
@@ -14,6 +15,7 @@ import { AsignarHorario } from './asignar-horario';
 @Component({
   selector: 'app-empleados',
   imports: [
+    RouterLink,
     ReactiveFormsModule,
     TableModule,
     DialogModule,

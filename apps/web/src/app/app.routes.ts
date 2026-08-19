@@ -52,6 +52,15 @@ export const routes: Routes = [
         loadComponent: () => import('./features/permisos/permisos').then((m) => m.Permisos),
       },
       {
+        path: 'mi-perfil',
+        loadComponent: () => import('./features/perfil/mi-perfil').then((m) => m.MiPerfil),
+      },
+      {
+        path: 'empleados/:id/ficha',
+        loadComponent: () =>
+          import('./features/perfil/ficha-empleado-rrhh').then((m) => m.FichaEmpleadoRrhh),
+      },
+      {
         path: 'mi-asistencia',
         loadComponent: () =>
           import('./features/mi-asistencia/mi-asistencia').then((m) => m.MiAsistencia),

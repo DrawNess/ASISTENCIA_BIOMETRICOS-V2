@@ -1,0 +1,174 @@
+import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
+import { MessageService } from 'primeng/api';
+import { ButtonModule } from 'primeng/button';
+import { InputTextModule } from 'primeng/inputtext';
+import { SelectModule } from 'primeng/select';
+import { ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
+
+export interface ContactoDto {
+  orden?: number;
+  nombre: string;
+  parentesco?: string | null;
+  telefono?: string | null;
+  telefonoAlt?: string | null;
+  direccion?: string | null;
+  observacion?: string | null;
+}
+
+export interface FichaDto {
+  nombres?: string | null;
+  apellidoPaterno?: string | null;
+  apellidoMaterno?: string | null;
+  ci?: string | null;
+  fechaNacimiento?: string | null;
+  estadoCivil?: string | null;
+  emailPersonal?: string | null;
+  emailCorporativo?: string | null;
+  telefono?: string | null;
+  direccion?: string | null;
+  direccionMaps?: string | null;
+  cargo?: string | null;
+  fechaIngreso?: string | null;
+  tipoContrato?: string | null;
+  banco?: string | null;
+  numeroCuenta?: string | null;
+  titularCuenta?: string | null;
+  contactos?: ContactoDto[];
+}
+
+interface RespuestaFicha {
+  id: number;
+  pin: string;
+  nombre: string;
+  activo: boolean;
+  sucursal: { codigo: string; nombre: string };
+  area: { nombre: string; color: string | null } | null;
+  ficha: FichaDto | null;
+  puedeEditar: boolean;
+}
+
+const ESTADOS_CIVILES = ['Soltero', 'Casado', 'Divorciado', 'Viudo', 'Union libre'];
+const CONTRATOS = ['Indefinido', 'Plazo fijo', 'Por obra', 'Consultoria', 'Pasantia'];
+
+/**
+ * Ficha del trabajador. La misma vista sirve para "Mi perfil" (el trabajador
+ * edita sus datos) y para RRHH (que ademas edita lo laboral y el corporativo).
+ */
+@Component({
+  selector: 'app-ficha-trabajador',
+  imports: [FormsModule, ButtonModule, InputTextModule, SelectModule],
+  templateUrl: './ficha-trabajador.html',
+})
+export class FichaTrabajador implements OnInit {
+  private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
+  private readonly toast = inject(MessageService);
+
+  /** null = la ficha del usuario logueado (/mi-ficha). */
+  readonly empleadoId = input<number | null>(null);
+
+  readonly datos = signal<RespuestaFicha | null>(null);
+  readonly cargando = signal(true);
+  readonly error = signal('');
+  readonly guardando = signal(false);
+  readonly f = signal<FichaDto>({});
+  readonly contactos = signal<ContactoDto[]>([]);
+
+  readonly estadosCiviles = ESTADOS_CIVILES;
+  readonly contratos = CONTRATOS;
+
+  /** RRHH y admin tocan tambien cargo, ingreso, contrato y correo corporativo. */
+  readonly esStaff = computed(() => {
+    const rol = this.auth.usuario()?.rol;
+    return rol === 'admin' || rol === 'rrhh';
+  });
+  readonly puedeEditar = computed(() => this.datos()?.puedeEditar ?? false);
+
+  readonly ruta = computed(() => {
+    const id = this.empleadoId();
+    return id ? `/empleados/${id}/ficha` : '/mi-ficha';
+  });
+
+  readonly iniciales = computed(() => {
+    const n = this.datos()?.nombre ?? '';
+    return (
+      n
+        .split(/[\s.]+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((p) => p[0]?.toUpperCase() ?? '')
+        .join('') || '?'
+    );
+  });
+
+  async ngOnInit(): Promise<void> {
+    await this.cargar();
+  }
+
+  async cargar(): Promise<void> {
+    this.cargando.set(true);
+    try {
+      const r = await this.api.get<RespuestaFicha>(this.ruta());
+      this.datos.set(r);
+      this.f.set({ ...(r.ficha ?? {}) });
+      this.contactos.set(
+        (r.ficha?.contactos ?? []).map((c) => ({ ...c })).length
+          ? (r.ficha?.contactos ?? []).map((c) => ({ ...c }))
+          : [{ nombre: '', parentesco: '', telefono: '' }],
+      );
+    } catch (e) {
+      // 404 en /mi-ficha = el usuario no esta vinculado a ningun empleado
+      this.error.set(msg(e));
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  set<K extends keyof FichaDto>(campo: K, valor: FichaDto[K]): void {
+    this.f.update((v) => ({ ...v, [campo]: valor }));
+  }
+
+  setContacto(i: number, campo: keyof ContactoDto, valor: string): void {
+    this.contactos.update((cs) => cs.map((c, j) => (j === i ? { ...c, [campo]: valor } : c)));
+  }
+
+  agregarContacto(): void {
+    this.contactos.update((cs) => [...cs, { nombre: '', parentesco: '', telefono: '' }]);
+  }
+
+  quitarContacto(i: number): void {
+    this.contactos.update((cs) => cs.filter((_, j) => j !== i));
+  }
+
+  /** Fechas: el input date da 'YYYY-MM-DD'; la API devuelve ISO completo. */
+  soloFecha(v?: string | null): string {
+    return v ? v.slice(0, 10) : '';
+  }
+
+  async guardar(): Promise<void> {
+    this.guardando.set(true);
+    try {
+      await this.api.put(this.ruta(), {
+        ...this.f(),
+        fechaNacimiento: this.soloFecha(this.f().fechaNacimiento) || null,
+        fechaIngreso: this.soloFecha(this.f().fechaIngreso) || null,
+        contactos: this.contactos().filter((c) => c.nombre?.trim()),
+      });
+      this.toast.add({ severity: 'success', summary: 'Ficha guardada' });
+      await this.cargar();
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo guardar', detail: msg(e) });
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+}
+
+function msg(e: unknown): string {
+  return e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
+    ? e.error.message
+    : 'Algo salio mal';
+}
