@@ -1,37 +1,37 @@
-<div class="flex min-h-dvh">
-  <!-- Riel de navegacion: iconos a la izquierda, se expande a etiquetas -->
+<div class="min-h-dvh">
+  <!--
+    Menu flotante: isla redondeada, centrada verticalmente. Se despliega al
+    acercar el mouse (o al llegar con el teclado) y flota por encima del
+    contenido, asi nada se corre de lugar al abrirse.
+  -->
   <aside
-    class="border-gx-border-soft bg-gx-surface no-print sticky top-0 z-30 flex h-dvh shrink-0 flex-col border-r transition-all duration-200"
-    [class.w-16]="menuRiel()"
-    [class.w-60]="!menuRiel()"
+    class="border-gx-border-soft bg-gx-surface no-print fixed top-1/2 left-3 z-40 flex max-h-[calc(100dvh-1.5rem)] -translate-y-1/2 flex-col overflow-hidden rounded-2xl border shadow-lg transition-[width] duration-200"
+    [class.w-16]="!menuAbierto()"
+    [class.w-60]="menuAbierto()"
     aria-label="Navegacion principal"
+    (mouseenter)="abrirMenu()"
+    (mouseleave)="cerrarMenu()"
+    (focusin)="abrirMenu()"
+    (focusout)="cerrarMenu()"
   >
-    <!-- Isotipo + control del menu -->
-    <div class="border-gx-border-soft flex h-16 shrink-0 items-center gap-2 border-b px-3">
-      <a routerLink="/inicio" class="flex min-w-0 items-center gap-2" [attr.aria-label]="marca.nombre()">
-        <img [src]="marca.isotipo()" alt="" class="size-9 shrink-0 object-contain" />
-        @if (!menuRiel()) {
-          <span class="text-gx-primary truncate text-sm font-bold">{{ marca.nombre() }}</span>
-        }
-      </a>
-      @if (!menuRiel()) {
-        <button
-          type="button"
-          class="text-gx-muted hover:bg-gx-hover hover:text-gx-primary ml-auto grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg transition"
-          aria-label="Colapsar menu"
-          (click)="toggleMenu()"
-        >
-          <lucide-icon [img]="MenuIcon" [size]="16" />
-        </button>
+    <!-- Isotipo -->
+    <a
+      routerLink="/inicio"
+      class="border-gx-border-soft flex h-14 shrink-0 items-center gap-2 border-b px-3"
+      [attr.aria-label]="marca.nombre()"
+    >
+      <img [src]="marca.isotipo()" alt="" class="size-9 shrink-0 object-contain" />
+      @if (menuAbierto()) {
+        <span class="text-gx-primary truncate text-sm font-bold">{{ marca.nombre() }}</span>
       }
-    </div>
+    </a>
 
-    <nav class="flex-1 overflow-y-auto px-2 py-2">
+    <nav class="flex-1 overflow-x-hidden overflow-y-auto px-2 py-2">
       @for (grupo of grupos(); track grupo.nombre; let primero = $first) {
-        @if (!menuRiel()) {
+        @if (menuAbierto()) {
           <div
-            class="text-gx-muted px-3 pb-1 text-[0.6rem] font-bold tracking-widest uppercase"
-            [class.pt-4]="!primero"
+            class="text-gx-muted truncate px-3 pb-1 text-[0.6rem] font-bold tracking-widest uppercase"
+            [class.pt-3]="!primero"
           >
             {{ grupo.nombre }}
           </div>
@@ -41,31 +41,27 @@
 
         <div class="space-y-1">
           @for (item of grupo.items; track item.ruta) {
-        <a
-          [routerLink]="item.ruta"
-          routerLinkActive="bg-gx-active! text-gx-primary!"
-          class="text-gx-ink hover:bg-gx-hover hover:text-gx-primary relative flex items-center rounded-lg py-2.5 text-sm font-semibold transition"
-          [class.justify-center]="menuRiel()"
-          [class.gap-3]="!menuRiel()"
-          [class.px-3]="!menuRiel()"
-          [pTooltip]="menuRiel() ? item.label : ''"
-          tooltipPosition="right"
-        >
-          <lucide-icon [img]="item.icon" [size]="18" class="shrink-0" />
-          @if (!menuRiel()) {
-            <span class="truncate">{{ item.label }}</span>
-          }
-          @if (item.ruta === '/permisos' && bandeja() > 0) {
-            <span
-              class="bg-gx-danger grid size-4 place-items-center rounded-full text-[0.6rem] font-bold text-white"
-              [class.absolute]="menuRiel()"
-              [class.top-1]="menuRiel()"
-              [class.right-1]="menuRiel()"
-              [class.ml-auto]="!menuRiel()"
+            <a
+              [routerLink]="item.ruta"
+              routerLinkActive="bg-gx-active! text-gx-primary!"
+              class="text-gx-ink hover:bg-gx-hover hover:text-gx-primary relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition"
+              [attr.title]="menuAbierto() ? null : item.label"
             >
-              {{ bandeja() }}
-            </span>
-          }
+              <lucide-icon [img]="item.icon" [size]="18" class="shrink-0" />
+              @if (menuAbierto()) {
+                <span class="truncate">{{ item.label }}</span>
+              }
+              @if (item.ruta === '/permisos' && bandeja() > 0) {
+                <span
+                  class="bg-gx-danger grid size-4 place-items-center rounded-full text-[0.6rem] font-bold text-white"
+                  [class.absolute]="!menuAbierto()"
+                  [class.top-1]="!menuAbierto()"
+                  [class.right-1]="!menuAbierto()"
+                  [class.ml-auto]="menuAbierto()"
+                >
+                  {{ bandeja() }}
+                </span>
+              }
             </a>
           }
         </div>
@@ -73,45 +69,26 @@
     </nav>
 
     <div class="border-gx-border-soft shrink-0 border-t p-2">
-      @if (menuRiel()) {
-        <button
-          type="button"
-          class="text-gx-muted hover:bg-gx-hover hover:text-gx-primary grid w-full cursor-pointer place-items-center rounded-lg py-2.5 transition"
-          aria-label="Expandir menu"
-          pTooltip="Expandir menu"
-          tooltipPosition="right"
-          (click)="toggleMenu()"
-        >
-          <lucide-icon [img]="MenuIcon" [size]="18" />
-        </button>
-      }
       <button
         type="button"
-        class="text-gx-danger hover:bg-gx-danger-bg flex w-full cursor-pointer items-center rounded-lg py-2.5 text-sm font-semibold transition"
-        [class.justify-center]="menuRiel()"
-        [class.gap-2]="!menuRiel()"
-        [class.px-3]="!menuRiel()"
-        [pTooltip]="menuRiel() ? 'Cerrar sesion' : ''"
-        tooltipPosition="right"
+        class="text-gx-danger hover:bg-gx-danger-bg flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition"
+        [attr.title]="menuAbierto() ? null : 'Cerrar sesion'"
         (click)="cerrarSesion()"
       >
         <lucide-icon [img]="LogOutIcon" [size]="18" class="shrink-0" />
-        @if (!menuRiel()) {
-          <span>Cerrar sesion</span>
+        @if (menuAbierto()) {
+          <span class="truncate">Cerrar sesion</span>
         }
       </button>
     </div>
   </aside>
 
-  <div class="flex min-w-0 flex-1 flex-col">
-    <!-- Barra superior blanca: logo, saludo y acciones -->
-    <header class="border-gx-border bg-gx-surface no-print sticky top-0 z-20 border-b">
-      <div class="flex min-h-16 items-center gap-4 px-5 md:px-8">
-        <a routerLink="/inicio" class="shrink-0" [attr.aria-label]="marca.nombre()">
-          <img [src]="marca.logo()" alt="" class="h-9 w-auto max-w-44 object-contain" />
-        </a>
-        <div class="hidden min-w-0 md:block">
-          <span class="text-gx-navy truncate font-bold">Hola, {{ primerNombre() }}</span>
+  <!-- El contenido deja libre el ancho del riel cerrado -->
+  <div class="flex min-h-dvh flex-col pl-22">
+    <header class="no-print sticky top-0 z-20">
+      <div class="bg-gx-bg/95 flex min-h-16 items-center gap-4 px-5 backdrop-blur md:px-8">
+        <div class="min-w-0">
+          <span class="text-gx-navy truncate text-lg font-bold">Hola, {{ primerNombre() }}</span>
           <span class="gx-role-pill gx-role-{{ auth.rol() }} ml-2 align-middle">
             {{ rolLabel() }}
           </span>
@@ -122,8 +99,7 @@
             type="button"
             class="text-gx-muted hover:text-gx-primary hover:bg-gx-hover relative grid size-10 cursor-pointer place-items-center rounded-lg transition"
             aria-label="Notificaciones"
-            pTooltip="Notificaciones"
-            tooltipPosition="bottom"
+            title="Notificaciones"
             (click)="verNotificaciones()"
           >
             <lucide-icon [img]="BellIcon" [size]="18" />
@@ -140,8 +116,7 @@
             type="button"
             class="text-gx-muted hover:text-gx-primary hover:bg-gx-hover grid size-10 cursor-pointer place-items-center rounded-lg transition"
             aria-label="Cambiar mi contrasena"
-            pTooltip="Cambiar mi contrasena"
-            tooltipPosition="bottom"
+            title="Cambiar mi contrasena"
             (click)="cambiarClave.set(true)"
           >
             <lucide-icon [img]="KeyIcon" [size]="18" />
@@ -150,8 +125,7 @@
           <a
             routerLink="/mi-perfil"
             class="bg-gx-active text-gx-primary hover:bg-gx-primary ml-1 grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold transition hover:text-white"
-            [pTooltip]="auth.usuario()?.nombreCompleto || auth.usuario()?.email || 'Mi perfil'"
-            tooltipPosition="bottom"
+            [attr.title]="auth.usuario()?.nombreCompleto || auth.usuario()?.email || 'Mi perfil'"
           >
             {{ iniciales() }}
           </a>

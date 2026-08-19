@@ -12,14 +12,12 @@ import {
   LogOutIcon,
   LucideAngularModule,
   LucideIconData,
-  MenuIcon,
   MonitorIcon,
   SettingsIcon,
   UserIcon,
   UsersIcon,
 } from 'lucide-angular';
 import { ToastModule } from 'primeng/toast';
-import { TooltipModule } from 'primeng/tooltip';
 import { ROL_LABEL, type Rol } from '@asistencia/shared';
 import { AuthService } from '../auth.service';
 import { ApiService } from '../api.service';
@@ -98,7 +96,6 @@ const NAV_ITEMS: NavItem[] = [
     RouterLinkActive,
     LucideAngularModule,
     ToastModule,
-    TooltipModule,
     CambiarPassword,
   ],
   templateUrl: './shell.html',
@@ -111,13 +108,12 @@ export class Shell implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private timer: ReturnType<typeof setInterval> | undefined;
 
-  protected readonly MenuIcon = MenuIcon;
   protected readonly BellIcon = BellIcon;
   protected readonly LogOutIcon = LogOutIcon;
   protected readonly KeyIcon = KeyIcon;
 
-  /** true = riel de iconos (limpio); false = expandido con etiquetas. */
-  protected readonly menuRiel = signal(localStorage.getItem('gx-menu') !== 'ancho');
+  /** El riel flotante se despliega solo al acercarse (mouse o teclado). */
+  protected readonly menuAbierto = signal(false);
   protected readonly bandeja = signal(0);
   protected readonly noLeidas = signal(0);
   protected readonly cambiarClave = signal(false);
@@ -182,9 +178,12 @@ export class Shell implements OnInit, OnDestroy {
       .join('');
   });
 
-  protected toggleMenu(): void {
-    this.menuRiel.update((v) => !v);
-    localStorage.setItem('gx-menu', this.menuRiel() ? 'riel' : 'ancho');
+  protected abrirMenu(): void {
+    this.menuAbierto.set(true);
+  }
+
+  protected cerrarMenu(): void {
+    this.menuAbierto.set(false);
   }
 
   protected async cerrarSesion(): Promise<void> {

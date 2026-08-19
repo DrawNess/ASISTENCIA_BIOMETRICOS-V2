@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { TagModule } from 'primeng/tag';
@@ -40,7 +40,7 @@ const MESES = [
  */
 @Component({
   selector: 'app-ficha-empleado',
-  imports: [DatePipe, DecimalPipe, FormsModule, ButtonModule, TagModule],
+  imports: [DecimalPipe, FormsModule, ButtonModule, TagModule],
   templateUrl: './ficha-empleado.html',
 })
 export class FichaEmpleado {
