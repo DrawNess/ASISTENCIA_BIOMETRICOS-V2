@@ -125,11 +125,8 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly LogOutIcon = LogOutIcon;
   protected readonly KeyIcon = KeyIcon;
 
-  /** Fijado con el boton (se recuerda entre sesiones), como en YouTube. */
-  protected readonly menuFijo = signal(localStorage.getItem('gx-menu') === 'abierto');
-  /** Asomado al pasar el mouse, sin fijarlo. */
-  private readonly menuHover = signal(false);
-  protected readonly menuAbierto = computed(() => this.menuFijo() || this.menuHover());
+  /** Se abre y se cierra con el boton; la eleccion se recuerda. */
+  protected readonly menuAbierto = signal(localStorage.getItem('gx-menu') === 'abierto');
   protected readonly bandeja = signal(0);
   protected readonly noLeidas = signal(0);
   protected readonly cambiarClave = signal(false);
@@ -194,17 +191,9 @@ export class Shell implements OnInit, OnDestroy {
       .join('');
   });
 
-  protected abrirMenu(): void {
-    this.menuHover.set(true);
-  }
-
-  protected cerrarMenu(): void {
-    this.menuHover.set(false);
-  }
-
   protected toggleMenu(): void {
-    this.menuFijo.update((v) => !v);
-    localStorage.setItem('gx-menu', this.menuFijo() ? 'abierto' : 'cerrado');
+    this.menuAbierto.update((v) => !v);
+    localStorage.setItem('gx-menu', this.menuAbierto() ? 'abierto' : 'cerrado');
   }
 
   protected async cerrarSesion(): Promise<void> {

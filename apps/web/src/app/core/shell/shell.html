@@ -1,17 +1,13 @@
 <div class="flex min-h-dvh">
   <!--
-    Menu lateral: se despliega al acercar el mouse (o al llegar con el
-    teclado) y, al hacerlo, empuja el contenido.
+    Menu lateral: se abre y se cierra con el boton, y al hacerlo empuja el
+    contenido.
   -->
   <aside
     class="border-gx-border-soft bg-gx-surface no-print sticky top-0 z-30 flex h-dvh shrink-0 flex-col overflow-hidden border-r transition-[width] duration-200"
     [class.w-22]="!menuAbierto()"
     [class.w-60]="menuAbierto()"
     aria-label="Navegacion principal"
-    (mouseenter)="abrirMenu()"
-    (mouseleave)="cerrarMenu()"
-    (focusin)="abrirMenu()"
-    (focusout)="cerrarMenu()"
   >
     <!-- Boton de menu + marca: el isotipo cuando esta angosto, el logo al abrir -->
     <div class="flex h-16 shrink-0 items-center gap-1 px-2">
