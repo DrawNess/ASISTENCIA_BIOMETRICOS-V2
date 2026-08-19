@@ -1,5 +1,4 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
@@ -37,7 +36,6 @@ const AMBITOS = [
 @Component({
   selector: 'app-tolerancias-config',
   imports: [
-    DatePipe,
     ReactiveFormsModule,
     TableModule,
     DialogModule,
