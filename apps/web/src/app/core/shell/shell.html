@@ -4,8 +4,8 @@
     teclado) y, al hacerlo, empuja el contenido.
   -->
   <aside
-    class="border-gx-border-soft bg-gx-surface no-print sticky top-0 z-30 flex h-dvh shrink-0 flex-col overflow-hidden border-r transition-[width] duration-200"
-    [class.w-16]="!menuAbierto()"
+    class="bg-gx-navy no-print sticky top-0 z-30 flex h-dvh shrink-0 flex-col overflow-hidden transition-[width] duration-200"
+    [class.w-22]="!menuAbierto()"
     [class.w-60]="menuAbierto()"
     aria-label="Navegacion principal"
     (mouseenter)="abrirMenu()"
@@ -13,29 +13,31 @@
     (focusin)="abrirMenu()"
     (focusout)="cerrarMenu()"
   >
-    <!-- Isotipo -->
+    <!-- Isotipo sobre fondo claro, para que se lea en el riel oscuro -->
     <a
       routerLink="/inicio"
-      class="border-gx-border-soft flex h-14 shrink-0 items-center gap-2 border-b"
+      class="flex h-16 shrink-0 items-center gap-2.5 px-3"
       [class.justify-center]="!menuAbierto()"
-      [class.px-3]="menuAbierto()"
       [attr.aria-label]="marca.nombre()"
     >
-      <img [src]="marca.isotipo()" alt="" class="size-9 shrink-0 object-contain" />
+      <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-white p-1.5">
+        <img [src]="marca.isotipo()" alt="" class="max-h-full max-w-full object-contain" />
+      </span>
       @if (menuAbierto()) {
-        <span class="text-gx-primary truncate text-sm font-bold">{{ marca.nombre() }}</span>
+        <span class="truncate text-sm font-bold text-white">{{ marca.nombre() }}</span>
       }
     </a>
 
-    <nav class="flex-1 overflow-x-hidden overflow-y-auto px-2 py-2">
+    <nav class="flex-1 overflow-x-hidden overflow-y-auto px-2 pb-2">
       @for (grupo of grupos(); track grupo.nombre; let primero = $first) {
-        <div class="flex h-7 items-center px-3" [class.mt-1]="!primero">
+        <!-- Alto fijo en los dos estados: al desplegarse nada se mueve -->
+        <div class="flex h-6 items-center px-2" [class.mt-1]="!primero">
           @if (menuAbierto()) {
-            <span class="text-gx-muted truncate text-[0.6rem] font-bold tracking-widest uppercase">
+            <span class="truncate text-[0.58rem] font-bold tracking-widest text-white/45 uppercase">
               {{ grupo.nombre }}
             </span>
           } @else if (!primero) {
-            <span class="border-gx-border-soft w-full border-t"></span>
+            <span class="w-full border-t border-white/15"></span>
           }
         </div>
 
@@ -43,23 +45,31 @@
           @for (item of grupo.items; track item.ruta) {
             <a
               [routerLink]="item.ruta"
-              routerLinkActive="bg-gx-active! text-gx-primary!"
-              class="text-gx-ink hover:bg-gx-hover hover:text-gx-primary relative flex items-center rounded-lg py-2.5 text-sm font-semibold transition"
-              [class.justify-center]="!menuAbierto()"
+              routerLinkActive="bg-white! text-gx-primary!"
+              class="relative flex rounded-xl text-white/75 transition hover:bg-white/10 hover:text-white"
+              [class.flex-col]="!menuAbierto()"
+              [class.items-center]="true"
+              [class.gap-1]="!menuAbierto()"
               [class.gap-3]="menuAbierto()"
               [class.px-3]="menuAbierto()"
+              [class.py-2.5]="menuAbierto()"
+              [class.py-2]="!menuAbierto()"
               [attr.title]="menuAbierto() ? null : item.label"
             >
-              <lucide-icon [img]="item.icon" [size]="18" class="shrink-0" />
+              <lucide-icon [img]="item.icon" [size]="20" class="shrink-0" />
               @if (menuAbierto()) {
-                <span class="truncate">{{ item.label }}</span>
+                <span class="truncate text-sm font-semibold">{{ item.label }}</span>
+              } @else {
+                <span class="w-full truncate text-center text-[0.58rem] font-semibold">
+                  {{ item.corto ?? item.label }}
+                </span>
               }
               @if (item.ruta === '/permisos' && bandeja() > 0) {
                 <span
                   class="bg-gx-danger grid size-4 place-items-center rounded-full text-[0.6rem] font-bold text-white"
                   [class.absolute]="!menuAbierto()"
                   [class.top-1]="!menuAbierto()"
-                  [class.right-1]="!menuAbierto()"
+                  [class.right-2]="!menuAbierto()"
                   [class.ml-auto]="menuAbierto()"
                 >
                   {{ bandeja() }}
@@ -71,19 +81,25 @@
       }
     </nav>
 
-    <div class="border-gx-border-soft shrink-0 border-t p-2">
+    <div class="shrink-0 border-t border-white/15 p-2">
       <button
         type="button"
-        class="text-gx-danger hover:bg-gx-danger-bg flex w-full cursor-pointer items-center rounded-lg py-2.5 text-sm font-semibold transition"
-        [class.justify-center]="!menuAbierto()"
+        class="flex w-full cursor-pointer rounded-xl text-white/75 transition hover:bg-white/10 hover:text-white"
+        [class.flex-col]="!menuAbierto()"
+        [class.items-center]="true"
+        [class.gap-1]="!menuAbierto()"
         [class.gap-3]="menuAbierto()"
         [class.px-3]="menuAbierto()"
+        [class.py-2.5]="menuAbierto()"
+        [class.py-2]="!menuAbierto()"
         [attr.title]="menuAbierto() ? null : 'Cerrar sesion'"
         (click)="cerrarSesion()"
       >
-        <lucide-icon [img]="LogOutIcon" [size]="18" class="shrink-0" />
+        <lucide-icon [img]="LogOutIcon" [size]="20" class="shrink-0" />
         @if (menuAbierto()) {
-          <span class="truncate">Cerrar sesion</span>
+          <span class="truncate text-sm font-semibold">Cerrar sesion</span>
+        } @else {
+          <span class="text-[0.58rem] font-semibold">Salir</span>
         }
       </button>
     </div>

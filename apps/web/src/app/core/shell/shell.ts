@@ -31,6 +31,8 @@ interface NavItem {
   /** roles que ven este item (doc 02 § 3) */
   roles: Rol[];
   grupo: Grupo;
+  /** Nombre corto para el riel angosto, donde el espacio es poco. */
+  corto?: string;
 }
 
 /** El menu se agrupa por para quien es cada cosa, no por modulo tecnico. */
@@ -46,11 +48,19 @@ const NAV_ITEMS: NavItem[] = [
   {
     label: 'Mi asistencia',
     ruta: '/mi-asistencia',
+    corto: 'Asistencia',
     icon: ClockIcon,
     roles: TODOS,
     grupo: 'Mi espacio',
   },
-  { label: 'Mi perfil', ruta: '/mi-perfil', icon: UserIcon, roles: TODOS, grupo: 'Mi espacio' },
+  {
+    label: 'Mi perfil',
+    ruta: '/mi-perfil',
+    corto: 'Perfil',
+    icon: UserIcon,
+    roles: TODOS,
+    grupo: 'Mi espacio',
+  },
   { label: 'Permisos', ruta: '/permisos', icon: CalendarIcon, roles: TODOS, grupo: 'Mi espacio' },
 
   // El trabajo de RRHH y de los jefes sobre la gente
@@ -82,6 +92,7 @@ const NAV_ITEMS: NavItem[] = [
   {
     label: 'Configuracion',
     ruta: '/configuracion',
+    corto: 'Config',
     icon: SettingsIcon,
     roles: ['admin'],
     grupo: 'Sistema',
