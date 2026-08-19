@@ -1,11 +1,10 @@
-<div class="min-h-dvh">
+<div class="flex min-h-dvh">
   <!--
-    Menu flotante: isla redondeada, centrada verticalmente. Se despliega al
-    acercar el mouse (o al llegar con el teclado) y flota por encima del
-    contenido, asi nada se corre de lugar al abrirse.
+    Menu lateral: se despliega al acercar el mouse (o al llegar con el
+    teclado) y, al hacerlo, empuja el contenido.
   -->
   <aside
-    class="border-gx-border-soft bg-gx-surface no-print fixed top-1/2 left-3 z-40 flex max-h-[calc(100dvh-1.5rem)] -translate-y-1/2 flex-col overflow-hidden rounded-2xl border shadow-lg transition-[width] duration-200"
+    class="border-gx-border-soft bg-gx-surface no-print sticky top-0 z-30 flex h-dvh shrink-0 flex-col overflow-hidden border-r transition-[width] duration-200"
     [class.w-16]="!menuAbierto()"
     [class.w-60]="menuAbierto()"
     aria-label="Navegacion principal"
@@ -83,8 +82,7 @@
     </div>
   </aside>
 
-  <!-- El contenido deja libre el ancho del riel cerrado -->
-  <div class="flex min-h-dvh flex-col pl-22">
+  <div class="flex min-w-0 flex-1 flex-col">
     <header class="no-print sticky top-0 z-20">
       <div class="bg-gx-bg/95 flex min-h-16 items-center gap-4 px-5 backdrop-blur md:px-8">
         <div class="min-w-0">
