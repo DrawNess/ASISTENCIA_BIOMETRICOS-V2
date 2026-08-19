@@ -16,7 +16,8 @@
       <img [src]="marca.isotipo()" alt="" class="size-10 object-contain" />
     </a>
 
-    <nav class="flex-1 overflow-x-hidden overflow-y-auto px-2 pb-2">
+    <!-- Los items quedan centrados verticalmente; el logo se queda arriba -->
+    <nav class="flex flex-1 flex-col justify-center overflow-x-hidden overflow-y-auto px-2 py-2">
       @for (grupo of grupos(); track grupo.nombre; let primero = $first) {
         @if (!primero) {
           <div class="flex h-6 items-center px-2">
