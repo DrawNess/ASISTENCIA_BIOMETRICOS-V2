@@ -6,12 +6,12 @@
     [class.w-60]="!menuRiel()"
     aria-label="Navegacion principal"
   >
-    <!-- Logo + control del menu -->
-    <div class="flex h-16 shrink-0 items-center gap-2 px-3">
-      <a routerLink="/inicio" class="flex min-w-0 items-center gap-2" aria-label="Gemmatex">
-        <img src="/logo-gemmatex.png" alt="" class="size-9 shrink-0 object-contain" />
+    <!-- Isotipo + control del menu -->
+    <div class="border-gx-border-soft flex h-16 shrink-0 items-center gap-2 border-b px-3">
+      <a routerLink="/inicio" class="flex min-w-0 items-center gap-2" [attr.aria-label]="marca.nombre()">
+        <img [src]="marca.isotipo()" alt="" class="size-9 shrink-0 object-contain" />
         @if (!menuRiel()) {
-          <span class="text-gx-primary truncate text-sm font-bold">Gemmatex</span>
+          <span class="text-gx-primary truncate text-sm font-bold">{{ marca.nombre() }}</span>
         }
       </a>
       @if (!menuRiel()) {
@@ -104,13 +104,14 @@
   </aside>
 
   <div class="flex min-w-0 flex-1 flex-col">
-    <!-- Barra superior: saludo a la izquierda, acciones a la derecha -->
-    <header class="bg-gx-bg no-print sticky top-0 z-20">
+    <!-- Barra superior blanca: logo, saludo y acciones -->
+    <header class="border-gx-border bg-gx-surface no-print sticky top-0 z-20 border-b">
       <div class="flex min-h-16 items-center gap-4 px-5 md:px-8">
-        <div class="min-w-0">
-          <span class="text-gx-navy truncate text-lg font-bold">
-            Hola, {{ primerNombre() }}
-          </span>
+        <a routerLink="/inicio" class="shrink-0" [attr.aria-label]="marca.nombre()">
+          <img [src]="marca.logo()" alt="" class="h-9 w-auto max-w-44 object-contain" />
+        </a>
+        <div class="hidden min-w-0 md:block">
+          <span class="text-gx-navy truncate font-bold">Hola, {{ primerNombre() }}</span>
           <span class="gx-role-pill gx-role-{{ auth.rol() }} ml-2 align-middle">
             {{ rolLabel() }}
           </span>

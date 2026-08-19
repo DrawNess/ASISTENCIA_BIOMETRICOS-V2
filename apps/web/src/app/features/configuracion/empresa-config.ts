@@ -5,6 +5,8 @@ import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { ApiService } from '../../core/api.service';
+import { BrandingService } from '../../core/branding.service';
+import { SubirImagen } from './subir-imagen';
 
 interface EmpresaDto {
   id: number;
@@ -16,16 +18,20 @@ interface EmpresaDto {
 
 @Component({
   selector: 'app-empresa-config',
-  imports: [ReactiveFormsModule, ButtonModule, InputTextModule],
+  imports: [ReactiveFormsModule, ButtonModule, InputTextModule, SubirImagen],
   templateUrl: './empresa-config.html',
 })
 export class EmpresaConfig implements OnInit {
   private readonly api = inject(ApiService);
   private readonly toast = inject(MessageService);
   private readonly fb = inject(FormBuilder);
+  private readonly marca = inject(BrandingService);
 
   readonly empresa = signal<EmpresaDto | null>(null);
   readonly guardando = signal(false);
+  /** Imagenes de marca; null = quitarla al guardar. */
+  readonly logo = signal<string | null>(null);
+  readonly isotipo = signal<string | null>(null);
 
   readonly form = this.fb.nonNullable.group({
     nombre: ['', Validators.required],
@@ -36,13 +42,26 @@ export class EmpresaConfig implements OnInit {
     const e = await this.api.get<EmpresaDto>('/empresa');
     this.empresa.set(e);
     this.form.patchValue({ nombre: e.nombre, timezone: e.timezone });
+    const marca = e.branding ?? {};
+    this.logo.set(typeof marca['logo'] === 'string' ? marca['logo'] : null);
+    this.isotipo.set(typeof marca['isotipo'] === 'string' ? marca['isotipo'] : null);
   }
 
   async guardar(): Promise<void> {
     if (this.form.invalid) return;
     this.guardando.set(true);
     try {
-      await this.api.patch('/empresa', this.form.getRawValue());
+      await this.api.patch('/empresa', {
+        ...this.form.getRawValue(),
+        // '' borra la imagen guardada; el backend mezcla con lo que ya habia
+        branding: { logo: this.logo() ?? '', isotipo: this.isotipo() ?? '' },
+      });
+      // Refresca el logo del shell sin recargar la pagina
+      this.marca.aplicar({
+        nombre: this.form.getRawValue().nombre,
+        logo: this.logo(),
+        isotipo: this.isotipo(),
+      });
       this.toast.add({ severity: 'success', summary: 'Empresa actualizada' });
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'Error', detail: msg(e) });

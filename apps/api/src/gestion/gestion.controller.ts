@@ -53,9 +53,27 @@ function normalizarCodigo(codigo: string): string {
   return codigo.toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
+// Las imagenes de marca viajan como data URL y se guardan en empresa.branding.
+// Van a la base y no al disco: sobreviven a los deploys y no dependen de un
+// volumen montado ni de permisos del servidor.
+const DATA_URL_IMG = /^data:image\/(png|jpe?g|svg\+xml|webp);base64,[A-Za-z0-9+/=]+$/;
+const MAX_IMG = 400_000; // ~300 KB de imagen real
+const imagenMarca = z
+  .union([z.string().regex(DATA_URL_IMG, 'Formato de imagen no soportado').max(MAX_IMG), z.literal('')])
+  .nullish();
+
 const empresaPatch = z.object({
   nombre: z.string().trim().min(1).optional(),
   timezone: z.string().trim().min(1).optional(),
+  branding: z
+    .object({
+      /** Logo completo (barra superior). */
+      logo: imagenMarca,
+      /** Isotipo cuadrado (menu lateral, favicon). */
+      isotipo: imagenMarca,
+    })
+    .partial()
+    .optional(),
 });
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
@@ -153,17 +171,51 @@ export class GestionController {
     });
   }
 
+  /** Marca de la empresa para el shell: la necesita cualquiera que entre. */
+  @Get('empresa/branding')
+  @Roles('trabajador', 'jefe_area', 'rrhh', 'admin')
+  async branding(@UsuarioActual() u: UsuarioSesion) {
+    const emp = await this.prisma.client.empresa.findUnique({
+      where: { id: u.empresaId },
+      select: { nombre: true, branding: true },
+    });
+    const marca = (emp?.branding ?? {}) as Record<string, unknown>;
+    return {
+      nombre: emp?.nombre ?? '',
+      logo: typeof marca['logo'] === 'string' ? marca['logo'] : null,
+      isotipo: typeof marca['isotipo'] === 'string' ? marca['isotipo'] : null,
+    };
+  }
+
   @Patch('empresa')
   @Roles('admin')
   async editarEmpresa(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
-    const data = parse(empresaPatch, body);
+    const { branding, ...campos } = parse(empresaPatch, body);
     const previo = await this.prisma.client.empresa.findUnique({ where: { id: u.empresaId } });
+
+    // Se mezcla con lo que ya habia: mandar solo el isotipo no borra el logo.
+    // Cadena vacia o null = quitar esa imagen.
+    let marca: Record<string, string> | undefined;
+    if (branding) {
+      const actual = (previo?.branding ?? {}) as Record<string, unknown>;
+      marca = {};
+      for (const clave of ['logo', 'isotipo'] as const) {
+        const nuevo = branding[clave];
+        const valor = nuevo === undefined ? actual[clave] : nuevo;
+        if (typeof valor === 'string' && valor) marca[clave] = valor;
+      }
+    }
+
     const emp = await this.prisma.client.empresa.update({
       where: { id: u.empresaId },
-      data,
+      data: marca ? { ...campos, branding: marca } : campos,
       select: { id: true, nombre: true, slug: true, timezone: true, branding: true },
     });
-    await this.auditar(u, 'empresa.editar', 'empresa', u.empresaId, previo, emp);
+    // La auditoria no guarda las imagenes: solo que cambiaron, para no inflarla.
+    await this.auditar(u, 'empresa.editar', 'empresa', u.empresaId, resumirMarca(previo), {
+      ...campos,
+      ...(marca ? { branding: Object.keys(marca).join(', ') || 'sin imagenes' } : {}),
+    });
     return emp;
   }
 
@@ -389,4 +441,11 @@ export class GestionController {
       },
     });
   }
+}
+
+/** Para auditoria: se anota que imagenes hay, no su contenido. */
+function resumirMarca(empresa: { branding?: unknown } | null): unknown {
+  if (!empresa) return null;
+  const marca = (empresa.branding ?? {}) as Record<string, unknown>;
+  return { ...empresa, branding: Object.keys(marca).join(', ') || 'sin imagenes' };
 }

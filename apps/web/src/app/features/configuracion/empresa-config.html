@@ -1,25 +1,46 @@
-<div class="max-w-lg">
+<div class="max-w-3xl">
   <p class="text-gx-muted mb-4 text-sm">
     Datos de tu empresa. La zona horaria afecta como se calculan las jornadas y las horas de marcado.
   </p>
-  <form class="flex flex-col gap-4" [formGroup]="form">
-    <label class="flex flex-col gap-1.5">
-      <span class="text-gx-muted text-xs font-semibold">Nombre de la empresa</span>
-      <input pInputText formControlName="nombre" />
-    </label>
-    <label class="flex flex-col gap-1.5">
-      <span class="text-gx-muted text-xs font-semibold">Zona horaria</span>
-      <input pInputText formControlName="timezone" placeholder="America/La_Paz" />
-      <span class="text-gx-muted text-xs">
-        Ej. America/La_Paz, America/Lima, America/Argentina/Buenos_Aires
-      </span>
-    </label>
-    @if (empresa(); as e) {
-      <div class="text-gx-muted text-xs">
-        Identificador (slug): <span class="font-mono">{{ e.slug }}</span>
-      </div>
-    }
-    <div>
+
+  <form class="grid gap-6 md:grid-cols-2" [formGroup]="form">
+    <!-- Datos -->
+    <div class="flex flex-col gap-4">
+      <label class="flex flex-col gap-1.5">
+        <span class="text-gx-muted text-xs font-semibold">Nombre de la empresa</span>
+        <input pInputText formControlName="nombre" />
+      </label>
+      <label class="flex flex-col gap-1.5">
+        <span class="text-gx-muted text-xs font-semibold">Zona horaria</span>
+        <input pInputText formControlName="timezone" placeholder="America/La_Paz" />
+        <span class="text-gx-muted text-xs">
+          Ej. America/La_Paz, America/Lima, America/Argentina/Buenos_Aires
+        </span>
+      </label>
+      @if (empresa(); as e) {
+        <div class="text-gx-muted text-xs">
+          Identificador (slug): <span class="font-mono">{{ e.slug }}</span>
+        </div>
+      }
+    </div>
+
+    <!-- Imagenes de marca -->
+    <div class="flex flex-col gap-5">
+      <app-subir-imagen
+        titulo="Logo completo"
+        ayuda="Se muestra en la barra superior. Ideal apaisado, con fondo transparente."
+        [valor]="logo()"
+        (cambio)="logo.set($event)"
+      />
+      <app-subir-imagen
+        titulo="Isotipo"
+        ayuda="El simbolo solo, cuadrado. Se usa en el menu lateral cuando esta angosto."
+        [valor]="isotipo()"
+        (cambio)="isotipo.set($event)"
+      />
+    </div>
+
+    <div class="md:col-span-2">
       <p-button label="Guardar" [loading]="guardando()" (onClick)="guardar()" />
     </div>
   </form>

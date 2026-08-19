@@ -23,6 +23,7 @@ import { TooltipModule } from 'primeng/tooltip';
 import { ROL_LABEL, type Rol } from '@asistencia/shared';
 import { AuthService } from '../auth.service';
 import { ApiService } from '../api.service';
+import { BrandingService } from '../branding.service';
 import { CambiarPassword } from '../cambiar-password/cambiar-password';
 
 interface NavItem {
@@ -106,6 +107,7 @@ const NAV_ITEMS: NavItem[] = [
 export class Shell implements OnInit, OnDestroy {
   protected readonly auth = inject(AuthService);
   private readonly api = inject(ApiService);
+  protected readonly marca = inject(BrandingService);
   private readonly router = inject(Router);
   private timer: ReturnType<typeof setInterval> | undefined;
 
@@ -121,6 +123,7 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly cambiarClave = signal(false);
 
   async ngOnInit(): Promise<void> {
+    void this.marca.cargar();
     await this.refrescarBadges();
     this.timer = setInterval(() => void this.refrescarBadges(), 30_000);
   }
