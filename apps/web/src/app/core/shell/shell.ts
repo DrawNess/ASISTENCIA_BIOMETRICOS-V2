@@ -31,32 +31,62 @@ interface NavItem {
   icon: LucideIconData;
   /** roles que ven este item (doc 02 § 3) */
   roles: Rol[];
+  grupo: Grupo;
 }
+
+/** El menu se agrupa por para quien es cada cosa, no por modulo tecnico. */
+type Grupo = 'Mi espacio' | 'RRHH' | 'Sistema';
+const GRUPOS: Grupo[] = ['Mi espacio', 'RRHH', 'Sistema'];
 
 const TODOS: Rol[] = ['trabajador', 'jefe_area', 'rrhh', 'admin'];
 const GESTION: Rol[] = ['rrhh', 'admin'];
 
 const NAV_ITEMS: NavItem[] = [
-  { label: 'Inicio', ruta: '/inicio', icon: HouseIcon, roles: TODOS },
+  // Lo que cada persona usa para si misma
+  { label: 'Inicio', ruta: '/inicio', icon: HouseIcon, roles: TODOS, grupo: 'Mi espacio' },
+  {
+    label: 'Mi asistencia',
+    ruta: '/mi-asistencia',
+    icon: ClockIcon,
+    roles: TODOS,
+    grupo: 'Mi espacio',
+  },
+  { label: 'Mi perfil', ruta: '/mi-perfil', icon: UserIcon, roles: TODOS, grupo: 'Mi espacio' },
+  { label: 'Permisos', ruta: '/permisos', icon: CalendarIcon, roles: TODOS, grupo: 'Mi espacio' },
+
+  // El trabajo de RRHH y de los jefes sobre la gente
   {
     label: 'Dashboard',
     ruta: '/dashboard',
     icon: LayoutDashboardIcon,
     roles: ['jefe_area', ...GESTION],
+    grupo: 'RRHH',
   },
-  { label: 'Mi asistencia', ruta: '/mi-asistencia', icon: ClockIcon, roles: TODOS },
-  { label: 'Mi perfil', ruta: '/mi-perfil', icon: UserIcon, roles: TODOS },
-  { label: 'Permisos', ruta: '/permisos', icon: CalendarIcon, roles: TODOS },
-  { label: 'Empleados', ruta: '/empleados', icon: UsersIcon, roles: GESTION },
-  { label: 'Reportes', ruta: '/reportes', icon: FileTextIcon, roles: ['jefe_area', ...GESTION] },
+  {
+    label: 'Reportes',
+    ruta: '/reportes',
+    icon: FileTextIcon,
+    roles: ['jefe_area', ...GESTION],
+    grupo: 'RRHH',
+  },
   {
     label: 'Timesheet',
     ruta: '/timesheet',
     icon: CalendarDaysIcon,
     roles: ['jefe_area', ...GESTION],
+    grupo: 'RRHH',
   },
-  { label: 'Equipos', ruta: '/equipos', icon: MonitorIcon, roles: ['admin'] },
-  { label: 'Configuracion', ruta: '/configuracion', icon: SettingsIcon, roles: ['admin'] },
+  { label: 'Empleados', ruta: '/empleados', icon: UsersIcon, roles: GESTION, grupo: 'RRHH' },
+
+  // Lo que sostiene el sistema
+  { label: 'Equipos', ruta: '/equipos', icon: MonitorIcon, roles: ['admin'], grupo: 'Sistema' },
+  {
+    label: 'Configuracion',
+    ruta: '/configuracion',
+    icon: SettingsIcon,
+    roles: ['admin'],
+    grupo: 'Sistema',
+  },
 ];
 
 @Component({
@@ -117,9 +147,14 @@ export class Shell implements OnInit, OnDestroy {
     }
   }
 
-  protected readonly items = computed(() => {
+  protected readonly grupos = computed(() => {
     const rol = this.auth.rol();
-    return rol ? NAV_ITEMS.filter((i) => i.roles.includes(rol)) : [];
+    if (!rol) return [];
+    const visibles = NAV_ITEMS.filter((i) => i.roles.includes(rol));
+    return GRUPOS.map((nombre) => ({
+      nombre,
+      items: visibles.filter((i) => i.grupo === nombre),
+    })).filter((g) => g.items.length > 0);
   });
 
   protected readonly rolLabel = computed(() => {

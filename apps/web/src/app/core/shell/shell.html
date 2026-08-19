@@ -26,8 +26,21 @@
       }
     </div>
 
-    <nav class="flex-1 space-y-1 overflow-y-auto px-2 py-2">
-      @for (item of items(); track item.ruta) {
+    <nav class="flex-1 overflow-y-auto px-2 py-2">
+      @for (grupo of grupos(); track grupo.nombre; let primero = $first) {
+        @if (!menuRiel()) {
+          <div
+            class="text-gx-muted px-3 pb-1 text-[0.6rem] font-bold tracking-widest uppercase"
+            [class.pt-4]="!primero"
+          >
+            {{ grupo.nombre }}
+          </div>
+        } @else if (!primero) {
+          <div class="border-gx-border-soft mx-2 my-2 border-t"></div>
+        }
+
+        <div class="space-y-1">
+          @for (item of grupo.items; track item.ruta) {
         <a
           [routerLink]="item.ruta"
           routerLinkActive="bg-gx-active! text-gx-primary!"
@@ -53,7 +66,9 @@
               {{ bandeja() }}
             </span>
           }
-        </a>
+            </a>
+          }
+        </div>
       }
     </nav>
 
