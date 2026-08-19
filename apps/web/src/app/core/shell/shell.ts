@@ -12,7 +12,6 @@ import {
   LogOutIcon,
   LucideAngularModule,
   LucideIconData,
-  MenuIcon,
   MonitorIcon,
   SettingsIcon,
   UserIcon,
@@ -120,13 +119,10 @@ export class Shell implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private timer: ReturnType<typeof setInterval> | undefined;
 
-  protected readonly MenuIcon = MenuIcon;
   protected readonly BellIcon = BellIcon;
   protected readonly LogOutIcon = LogOutIcon;
   protected readonly KeyIcon = KeyIcon;
 
-  /** Se abre y se cierra con el boton; la eleccion se recuerda. */
-  protected readonly menuAbierto = signal(localStorage.getItem('gx-menu') === 'abierto');
   protected readonly bandeja = signal(0);
   protected readonly noLeidas = signal(0);
   protected readonly cambiarClave = signal(false);
@@ -190,11 +186,6 @@ export class Shell implements OnInit, OnDestroy {
       .map((p) => p[0]?.toUpperCase() ?? '')
       .join('');
   });
-
-  protected toggleMenu(): void {
-    this.menuAbierto.update((v) => !v);
-    localStorage.setItem('gx-menu', this.menuAbierto() ? 'abierto' : 'cerrado');
-  }
 
   protected async cerrarSesion(): Promise<void> {
     await this.auth.logout();
