@@ -244,9 +244,11 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly BellIcon = BellIcon;
   protected readonly KeyIcon = KeyIcon;
 
-  /** La agenda usa la pantalla completa, como Google Calendar. */
+  /** Agenda e Inicio usan la pantalla completa, como Google Calendar. */
   private readonly rutaActual = signal(this.router.url);
-  protected readonly pantallaCompleta = computed(() => this.rutaActual().startsWith('/agenda'));
+  protected readonly pantallaCompleta = computed(
+    () => this.rutaActual().startsWith('/agenda') || this.rutaActual().startsWith('/inicio'),
+  );
 
   protected readonly bandeja = signal(0);
   protected readonly noLeidas = signal(0);

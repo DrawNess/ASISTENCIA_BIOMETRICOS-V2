@@ -34,16 +34,18 @@ interface PermisoLite {
   tipo: string;
   fechaDesde: string;
   fechaHasta: string;
+  medioDia: boolean;
   estado: 'solicitado' | 'aprobado_jefe' | 'aprobado' | 'rechazado' | 'cancelado';
 }
 
-const ESTADO_PERMISO: Record<PermisoLite['estado'], { label: string; sev: string }> = {
-  solicitado: { label: 'Esperando al jefe', sev: 'warn' },
-  aprobado_jefe: { label: 'Esperando a RRHH', sev: 'warn' },
-  aprobado: { label: 'Aprobado', sev: 'success' },
-  rechazado: { label: 'Rechazado', sev: 'danger' },
-  cancelado: { label: 'Cancelado', sev: 'secondary' },
-};
+/** Celda del mini calendario de permisos (estilo Bizneo). */
+interface DiaMini {
+  fecha: string;
+  dia: number;
+  delMes: boolean;
+  esHoy: boolean;
+  estado: 'aprobado' | 'pendiente' | null;
+}
 
 const ROL_MARCA: Record<string, string> = {
   entrada_jornada: 'Entrada',
@@ -119,6 +121,83 @@ export class Inicio implements OnInit {
     ['jefe_area', 'rrhh', 'admin'].includes(this.auth.rol() ?? ''),
   );
 
+  // ---------- mi calendario (permisos) ----------
+
+  readonly mesMini = signal<{ anio: number; mes: number }>(mesDeHoy());
+  readonly diasSemanaMini = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+
+  /** Que dias del anio tienen permiso y en que estado (aprobado pisa pendiente). */
+  private readonly estadoPorDia = computed(() => {
+    const mapa = new Map<string, 'aprobado' | 'pendiente'>();
+    for (const p of this.permisos()) {
+      const estado =
+        p.estado === 'aprobado'
+          ? ('aprobado' as const)
+          : p.estado === 'solicitado' || p.estado === 'aprobado_jefe'
+            ? ('pendiente' as const)
+            : null;
+      if (!estado) continue;
+      let d = new Date(`${p.fechaDesde.slice(0, 10)}T12:00:00`);
+      const fin = new Date(`${p.fechaHasta.slice(0, 10)}T12:00:00`);
+      for (let paso = 0; d <= fin && paso < 370; paso++) {
+        const fecha = isoDe(d);
+        if (estado === 'aprobado' || !mapa.has(fecha)) mapa.set(fecha, estado);
+        d = new Date(d.getTime() + 86_400_000);
+      }
+    }
+    return mapa;
+  });
+
+  /** Las 6 semanas del mes visible, arrancando en lunes. */
+  readonly diasMini = computed<DiaMini[]>(() => {
+    const { anio, mes } = this.mesMini();
+    const corrimiento = (new Date(anio, mes, 1).getDay() + 6) % 7;
+    const estados = this.estadoPorDia();
+    const hoy = this.resumen()?.hoy ?? isoDe(new Date());
+    const celdas: DiaMini[] = [];
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(anio, mes, 1 - corrimiento + i);
+      const fecha = isoDe(d);
+      celdas.push({
+        fecha,
+        dia: d.getDate(),
+        delMes: d.getMonth() === mes,
+        esHoy: fecha === hoy,
+        estado: estados.get(fecha) ?? null,
+      });
+    }
+    return celdas;
+  });
+
+  /** Dias de permiso del anio en curso: aprobados y en tramite. */
+  readonly resumenPermisos = computed(() => {
+    const anio = String(new Date().getFullYear());
+    let aprobado = 0;
+    let pendiente = 0;
+    for (const p of this.permisos()) {
+      if (!p.fechaDesde.startsWith(anio)) continue;
+      const dias = p.medioDia ? 0.5 : diasEntre(p.fechaDesde, p.fechaHasta);
+      if (p.estado === 'aprobado') aprobado += dias;
+      else if (p.estado === 'solicitado' || p.estado === 'aprobado_jefe') pendiente += dias;
+    }
+    return { aprobado, pendiente };
+  });
+
+  tituloMesMini(): string {
+    const { anio, mes } = this.mesMini();
+    return `${MESES[mes]} ${anio}`;
+  }
+
+  moverMesMini(paso: number): void {
+    const { anio, mes } = this.mesMini();
+    const d = new Date(anio, mes + paso, 1);
+    this.mesMini.set({ anio: d.getFullYear(), mes: d.getMonth() });
+  }
+
+  formatoDias(n: number): string {
+    return `${n % 1 ? n.toFixed(1) : n}d`;
+  }
+
   /** Vencidas primero, despues las de hoy y las sin fecha; hasta 6. */
   readonly tareasDelDia = computed(() => {
     const hoy = this.resumen()?.hoy ?? '';
@@ -159,7 +238,7 @@ export class Inicio implements OnInit {
       this.tareas.set(tareas);
       this.vinculado.set(asistencia?.vinculado ?? false);
       this.miDia.set(asistencia?.empleado?.dias.find((d) => d.fecha === hoy) ?? null);
-      this.permisos.set(permisos.slice(0, 3));
+      this.permisos.set(permisos);
       this.equipoHoy.set(metricas?.hoy ?? null);
     } finally {
       this.cargando.set(false);
@@ -211,15 +290,7 @@ export class Inicio implements OnInit {
     return v ? v.slice(0, 5) : '-';
   }
 
-  // ---------- permisos / eventos ----------
-
-  estadoPermiso(p: PermisoLite) {
-    return ESTADO_PERMISO[p.estado] ?? { label: p.estado, sev: 'secondary' };
-  }
-
-  tipoPermiso(t: string): string {
-    return t.replace(/_/g, ' ');
-  }
+  // ---------- eventos ----------
 
   colorEvento(tipo?: string): string {
     return tipo === 'cita' ? '#21b0a0' : '#004ab1';
@@ -241,4 +312,20 @@ function msg(e: unknown): string {
   return e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
     ? e.error.message
     : 'Algo salio mal';
+}
+
+function isoDe(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function mesDeHoy(): { anio: number; mes: number } {
+  const d = new Date();
+  return { anio: d.getFullYear(), mes: d.getMonth() };
+}
+
+/** Dias calendario del rango, ambos inclusive (mediodia para esquivar DST). */
+function diasEntre(desde: string, hasta: string): number {
+  const a = new Date(`${desde.slice(0, 10)}T12:00:00`);
+  const b = new Date(`${hasta.slice(0, 10)}T12:00:00`);
+  return Math.round((b.getTime() - a.getTime()) / 86_400_000) + 1;
 }
