@@ -307,7 +307,9 @@
  * del alcance de los estilos del componente.
  */
 .agenda-cal {
-  --fc-border-color: var(--color-gx-border-soft);
+  /* La tarjeta y la rejilla se marcan mas: sobre fondo blanco se perdian */
+  border-color: var(--color-gx-border);
+  --fc-border-color: var(--color-gx-border);
   --fc-today-bg-color: transparent;
   --fc-page-bg-color: #fff;
   --fc-neutral-bg-color: var(--color-gx-bg);
@@ -317,6 +319,19 @@
 }
 .agenda-cal .fc a {
   text-decoration: none;
+}
+/* Marco exterior de la rejilla, mas firme que las lineas internas */
+.agenda-cal .fc .fc-scrollgrid {
+  border: 1px solid #b6c4d6;
+  border-radius: 10px;
+}
+.agenda-cal .fc .fc-scrollgrid thead .fc-scroller {
+  border-radius: 10px 10px 0 0;
+}
+/* La fila de cabecera (LUN-DOM) se separa con una linea mas notoria */
+.agenda-cal .fc .fc-col-header-cell {
+  border-bottom: 1px solid #b6c4d6;
+  background: var(--color-gx-bg);
 }
 .agenda-cal .fc-toolbar-chunk {
   display: flex;
@@ -447,7 +462,7 @@
   height: 3rem;
 }
 .agenda-cal .fc .fc-timegrid-slot-lane {
-  border-top-color: var(--color-gx-border);
+  border-top-color: #c5cfda;
 }
 .agenda-cal .fc .fc-timegrid-slot-minor {
   border-top-style: dashed;
