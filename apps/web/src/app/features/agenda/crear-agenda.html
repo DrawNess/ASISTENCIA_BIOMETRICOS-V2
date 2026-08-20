@@ -1,9 +1,9 @@
 <p-dialog
-  [header]="editandoEvento ? 'Editar evento' : 'Agendar'"
+  [header]="editandoEvento ? 'Evento' : 'Agendar'"
   [visible]="visible()"
   (visibleChange)="visible.set($event)"
   [modal]="true"
-  [style]="{ width: '28rem', maxWidth: '95vw' }"
+  [style]="{ width: '30rem', maxWidth: '95vw' }"
   [draggable]="false"
 >
   <div class="flex flex-col gap-4 pt-1">
@@ -23,6 +23,7 @@
       <input
         pInputText
         [(ngModel)]="titulo"
+        [disabled]="soloLectura()"
         [placeholder]="tipo() === 'tarea' ? 'Que hay que hacer' : 'Como se llama el evento'"
         (keyup.enter)="guardar()"
       />
@@ -48,52 +49,176 @@
       @if (asignables().length > 0) {
         <label class="flex flex-col gap-1.5">
           <span class="text-gx-muted text-xs font-semibold">Asignar a</span>
-          <p-select
+          <p-multiselect
             appendTo="body"
-            [(ngModel)]="asignadoId"
+            [(ngModel)]="asignadosIds"
             [options]="asignables()"
             optionValue="id"
-            [filter]="asignables().length > 8"
+            optionLabel="nombreCompleto"
+            [filter]="asignables().length > 6"
+            display="chip"
             [showClear]="true"
             placeholder="Para mi"
           >
-            <ng-template #item let-u>{{ u.nombreCompleto || u.email }}</ng-template>
-            <ng-template #selectedItem let-u>{{ u.nombreCompleto || u.email }}</ng-template>
-          </p-select>
+            <ng-template #item let-u>
+              <span class="flex items-center gap-2">
+                <span
+                  class="grid size-7 shrink-0 place-items-center rounded-full text-[0.65rem] font-bold text-white"
+                  [style.background]="colorDe(u)"
+                >
+                  {{ iniciales(u) }}
+                </span>
+                <span class="min-w-0">
+                  <span class="block text-sm leading-tight">{{ nombre(u) }}</span>
+                  <span class="text-gx-muted block text-xs leading-tight">{{ u.email }}</span>
+                </span>
+              </span>
+            </ng-template>
+          </p-multiselect>
+          <span class="text-gx-muted text-xs">
+            Con varias personas se crea una tarea para cada una.
+          </span>
         </label>
       }
     } @else {
       <div class="grid grid-cols-2 gap-3">
         <label class="flex flex-col gap-1.5">
           <span class="text-gx-muted text-xs font-semibold">Fecha</span>
-          <input type="date" pInputText [(ngModel)]="fecha" />
+          <input type="date" pInputText [(ngModel)]="fecha" [disabled]="soloLectura()" />
         </label>
         <label class="flex items-center gap-2 self-end pb-2">
-          <p-checkbox [(ngModel)]="todoElDia" [binary]="true" inputId="evTodoDia" />
+          <p-checkbox
+            [(ngModel)]="todoElDia"
+            [binary]="true"
+            inputId="evTodoDia"
+            [disabled]="soloLectura()"
+          />
           <span class="text-sm">Todo el dia</span>
         </label>
       </div>
       @if (todoElDia) {
         <label class="flex flex-col gap-1.5">
           <span class="text-gx-muted text-xs font-semibold">Hasta (inclusive)</span>
-          <input type="date" pInputText [(ngModel)]="fechaFin" />
+          <input type="date" pInputText [(ngModel)]="fechaFin" [disabled]="soloLectura()" />
         </label>
       } @else {
         <div class="grid grid-cols-2 gap-3">
           <label class="flex flex-col gap-1.5">
             <span class="text-gx-muted text-xs font-semibold">Desde</span>
-            <input type="time" pInputText [(ngModel)]="horaInicio" />
+            <input type="time" pInputText [(ngModel)]="horaInicio" [disabled]="soloLectura()" />
           </label>
           <label class="flex flex-col gap-1.5">
             <span class="text-gx-muted text-xs font-semibold">Hasta</span>
-            <input type="time" pInputText [(ngModel)]="horaFin" />
+            <input type="time" pInputText [(ngModel)]="horaFin" [disabled]="soloLectura()" />
           </label>
         </div>
       }
       <label class="flex flex-col gap-1.5">
         <span class="text-gx-muted text-xs font-semibold">Lugar</span>
-        <input pInputText [(ngModel)]="lugar" placeholder="Sala, direccion o enlace (opcional)" />
+        <input
+          pInputText
+          [(ngModel)]="lugar"
+          [disabled]="soloLectura()"
+          placeholder="Sala, direccion o enlace (opcional)"
+        />
       </label>
+
+      <!-- Invitados: toda la empresa, como en Google Calendar -->
+      <label class="flex flex-col gap-1.5">
+        <span class="text-gx-muted text-xs font-semibold">Agregar invitados</span>
+        <p-multiselect
+          appendTo="body"
+          [(ngModel)]="invitadosIds"
+          [options]="invitables()"
+          optionValue="id"
+          optionLabel="nombreCompleto"
+          [filter]="invitables().length > 6"
+          display="chip"
+          [showClear]="true"
+          [disabled]="soloLectura()"
+          placeholder="Buscar personas"
+        >
+          <ng-template #item let-u>
+            <span class="flex items-center gap-2">
+              <span
+                class="grid size-7 shrink-0 place-items-center rounded-full text-[0.65rem] font-bold text-white"
+                [style.background]="colorDe(u)"
+              >
+                {{ iniciales(u) }}
+              </span>
+              <span class="min-w-0">
+                <span class="block text-sm leading-tight">{{ nombre(u) }}</span>
+                <span class="text-gx-muted block text-xs leading-tight">{{ u.email }}</span>
+              </span>
+            </span>
+          </ng-template>
+        </p-multiselect>
+      </label>
+
+      <!-- En edicion: quien es quien y que respondio -->
+      @if (detalle(); as d) {
+        <div class="border-gx-border-soft flex flex-col gap-1.5 rounded-lg border p-2.5">
+          <div class="flex items-center gap-2">
+            <span
+              class="grid size-7 shrink-0 place-items-center rounded-full text-[0.65rem] font-bold text-white"
+              [style.background]="colorDe(d.creadoPor)"
+            >
+              {{ iniciales(d.creadoPor) }}
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class="block text-sm leading-tight font-semibold">
+                {{ nombre(d.creadoPor) }}
+              </span>
+              <span class="text-gx-muted block text-xs leading-tight">Organizador</span>
+            </span>
+          </div>
+          @for (p of d.participantes; track p.usuarioId) {
+            @if (p.usuarioId !== d.creadoPorId) {
+              <div class="flex items-center gap-2">
+                <span
+                  class="grid size-7 shrink-0 place-items-center rounded-full text-[0.65rem] font-bold text-white"
+                  [style.background]="colorDe(p.usuario)"
+                >
+                  {{ iniciales(p.usuario) }}
+                </span>
+                <span class="min-w-0 flex-1 truncate text-sm">{{ nombre(p.usuario) }}</span>
+                <span
+                  class="rounded px-1.5 py-0.5 text-[0.65rem] font-bold uppercase"
+                  [class.bg-gx-success-bg]="p.respuesta === 'acepta'"
+                  [class.text-gx-success]="p.respuesta === 'acepta'"
+                  [class.bg-gx-danger-bg]="p.respuesta === 'rechaza'"
+                  [class.text-gx-danger]="p.respuesta === 'rechaza'"
+                  [class.bg-gx-bg]="p.respuesta === 'pendiente'"
+                  [class.text-gx-muted]="p.respuesta === 'pendiente'"
+                >
+                  {{ etiquetaRespuesta(p.respuesta) }}
+                </span>
+              </div>
+            }
+          }
+        </div>
+
+        <!-- Si me invitaron: respondo aca mismo -->
+        @if (miParticipacion() && !soyOrganizador()) {
+          <div class="flex items-center gap-2">
+            <span class="text-gx-muted mr-auto text-xs font-semibold">Vas a asistir?</span>
+            <p-button
+              label="Si, voy"
+              size="small"
+              [outlined]="miParticipacion()?.respuesta !== 'acepta'"
+              severity="success"
+              (onClick)="responder('acepta')"
+            />
+            <p-button
+              label="No voy"
+              size="small"
+              [outlined]="miParticipacion()?.respuesta !== 'rechaza'"
+              severity="danger"
+              (onClick)="responder('rechaza')"
+            />
+          </div>
+        }
+      }
     }
 
     <label class="flex flex-col gap-1.5">
@@ -102,13 +227,10 @@
         pTextarea
         [(ngModel)]="notas"
         rows="3"
+        [disabled]="soloLectura() && tipo() === 'evento'"
         placeholder="Detalle o contexto (opcional)"
       ></textarea>
     </label>
-
-    @if (tipo() === 'evento' && !editandoEvento) {
-      <p class="text-gx-muted text-xs">Los invitados llegan en la proxima fase.</p>
-    }
   </div>
 
   <ng-template #footer>
@@ -122,10 +244,12 @@
       />
     }
     <p-button label="Cerrar" severity="secondary" [text]="true" (onClick)="visible.set(false)" />
-    <p-button
-      [label]="editandoEvento ? 'Guardar' : 'Agendar'"
-      [loading]="guardando()"
-      (onClick)="guardar()"
-    />
+    @if (!soloLectura()) {
+      <p-button
+        [label]="editandoEvento ? 'Guardar' : 'Agendar'"
+        [loading]="guardando()"
+        (onClick)="guardar()"
+      />
+    }
   </ng-template>
 </p-dialog>

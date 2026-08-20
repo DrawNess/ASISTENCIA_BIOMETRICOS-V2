@@ -60,19 +60,38 @@
     @if (asignables().length > 0) {
       <label class="flex flex-col gap-1.5">
         <span class="text-gx-muted text-xs font-semibold">Asignar a</span>
-        <p-select
-          appendTo="body"
-          [(ngModel)]="asignadoId"
-          [options]="asignables()"
-          [optionLabel]="'nombreCompleto'"
-          optionValue="id"
-          [filter]="asignables().length > 8"
-          [showClear]="true"
-          placeholder="Para mi"
-        >
-          <ng-template #item let-u>{{ u.nombreCompleto || u.email }}</ng-template>
-          <ng-template #selectedItem let-u>{{ u.nombreCompleto || u.email }}</ng-template>
-        </p-select>
+        @if (tarea()) {
+          <p-select
+            appendTo="body"
+            [(ngModel)]="asignadoId"
+            [options]="asignables()"
+            [optionLabel]="'nombreCompleto'"
+            optionValue="id"
+            [filter]="asignables().length > 8"
+            [showClear]="true"
+            placeholder="Para mi"
+          >
+            <ng-template #item let-u>{{ u.nombreCompleto || u.email }}</ng-template>
+            <ng-template #selectedItem let-u>{{ u.nombreCompleto || u.email }}</ng-template>
+          </p-select>
+        } @else {
+          <p-multiselect
+            appendTo="body"
+            [(ngModel)]="asignadosIds"
+            [options]="asignables()"
+            optionValue="id"
+            optionLabel="nombreCompleto"
+            [filter]="asignables().length > 6"
+            display="chip"
+            [showClear]="true"
+            placeholder="Para mi"
+          >
+            <ng-template #item let-u>{{ u.nombreCompleto || u.email }}</ng-template>
+          </p-multiselect>
+          <span class="text-gx-muted text-xs">
+            Con varias personas se crea una tarea para cada una.
+          </span>
+        }
       </label>
     }
   </div>

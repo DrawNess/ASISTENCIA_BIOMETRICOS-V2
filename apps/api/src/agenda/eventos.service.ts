@@ -15,6 +15,8 @@ export interface CrearEventoInput {
   inicia: string;
   termina: string;
   todoElDia?: boolean;
+  /** Invitados (usuarios). El creador entra solo, como organizador. */
+  participantes?: number[];
 }
 
 export interface EditarEventoInput {
@@ -24,18 +26,26 @@ export interface EditarEventoInput {
   inicia?: string;
   termina?: string;
   todoElDia?: boolean;
+  /** Lista completa deseada de invitados: se agregan los nuevos y se quitan
+   *  los que falten (el organizador nunca se quita). */
+  participantes?: number[];
 }
 
-/**
- * Eventos de agenda. En esta fase: propios y simples (el creador es el unico
- * participante). Invitados, respuestas y eventos de area llegan en la fase 3.
- */
+const INCLUIR_PARTICIPANTES = {
+  participantes: {
+    include: { usuario: { select: { id: true, nombreCompleto: true, email: true } } },
+  },
+} as const;
+
+/** Eventos de agenda con invitados y respuestas, estilo Google Calendar. */
 @Injectable()
 export class EventosService {
   constructor(private readonly prisma: PrismaService) {}
 
   async crear(u: UsuarioSesion, input: CrearEventoInput) {
     const { inicia, termina } = rango(input.inicia, input.termina, input.todoElDia ?? false);
+    const invitados = await this.validarInvitados(u, input.participantes ?? []);
+
     const evento = await this.prisma.client.evento.create({
       data: {
         empresaId: u.empresaId,
@@ -46,13 +56,39 @@ export class EventosService {
         termina,
         todoElDia: input.todoElDia ?? false,
         creadoPorId: u.id,
-        participantes: { create: [{ usuarioId: u.id, respuesta: 'acepta' }] },
+        participantes: {
+          create: [
+            { usuarioId: u.id, respuesta: 'acepta' as const },
+            ...invitados.map((id) => ({ usuarioId: id, respuesta: 'pendiente' as const })),
+          ],
+        },
       },
+      include: INCLUIR_PARTICIPANTES,
     });
+
+    await this.notificar(u.empresaId, invitados, 'evento_invitacion', evento.id);
     await this.auditar(u, 'evento.crear', evento.id, null, {
       titulo: evento.titulo,
       inicia: input.inicia,
+      invitados: invitados.length,
     });
+    return evento;
+  }
+
+  /** Detalle con invitados y sus respuestas (para el modal). */
+  async detalle(u: UsuarioSesion, id: number) {
+    const evento = await this.prisma.client.evento.findFirst({
+      where: { id, empresaId: u.empresaId, cancelado: false },
+      include: {
+        ...INCLUIR_PARTICIPANTES,
+        creadoPor: { select: { id: true, nombreCompleto: true, email: true } },
+      },
+    });
+    if (!evento) throw new NotFoundException('Evento no encontrado');
+    const participa = evento.participantes.some((p) => p.usuarioId === u.id);
+    if (!participa && u.rol !== 'rrhh' && u.rol !== 'admin') {
+      throw new ForbiddenException('No estas invitado a este evento');
+    }
     return evento;
   }
 
@@ -63,7 +99,8 @@ export class EventosService {
     if (input.descripcion !== undefined) data['descripcion'] = input.descripcion;
     if (input.lugar !== undefined) data['lugar'] = input.lugar;
     if (input.todoElDia !== undefined) data['todoElDia'] = input.todoElDia;
-    if (input.inicia !== undefined || input.termina !== undefined) {
+    const cambiaHorario = input.inicia !== undefined || input.termina !== undefined;
+    if (cambiaHorario) {
       const { inicia, termina } = rango(
         input.inicia ?? evento.inicia.toISOString(),
         input.termina ?? evento.termina.toISOString(),
@@ -72,8 +109,56 @@ export class EventosService {
       data['inicia'] = inicia;
       data['termina'] = termina;
     }
-    if (Object.keys(data).length === 0) return evento;
-    const actualizado = await this.prisma.client.evento.update({ where: { id }, data });
+
+    // Sincronizar invitados: agregar los nuevos, quitar los ausentes.
+    let nuevos: number[] = [];
+    if (input.participantes !== undefined) {
+      const deseados = await this.validarInvitados(u, input.participantes);
+      const actuales = await this.prisma.client.eventoParticipante.findMany({
+        where: { eventoId: id },
+        select: { usuarioId: true },
+      });
+      const actualesIds = actuales.map((p) => p.usuarioId);
+      nuevos = deseados.filter((x) => !actualesIds.includes(x));
+      const quitar = actualesIds.filter(
+        (x) => x !== evento.creadoPorId && x !== u.id && !deseados.includes(x),
+      );
+      await this.prisma.client.$transaction([
+        ...(quitar.length
+          ? [
+              this.prisma.client.eventoParticipante.deleteMany({
+                where: { eventoId: id, usuarioId: { in: quitar } },
+              }),
+            ]
+          : []),
+        ...(nuevos.length
+          ? [
+              this.prisma.client.eventoParticipante.createMany({
+                data: nuevos.map((usuarioId) => ({ eventoId: id, usuarioId })),
+              }),
+            ]
+          : []),
+      ]);
+    }
+
+    const actualizado = Object.keys(data).length
+      ? await this.prisma.client.evento.update({
+          where: { id },
+          data,
+          include: INCLUIR_PARTICIPANTES,
+        })
+      : await this.prisma.client.evento.findUniqueOrThrow({
+          where: { id },
+          include: INCLUIR_PARTICIPANTES,
+        });
+
+    if (nuevos.length) await this.notificar(u.empresaId, nuevos, 'evento_invitacion', id);
+    if (cambiaHorario) {
+      const avisar = actualizado.participantes
+        .map((p) => p.usuarioId)
+        .filter((x) => x !== u.id && !nuevos.includes(x));
+      await this.notificar(u.empresaId, avisar, 'evento_actualizado', id);
+    }
     await this.auditar(
       u,
       'evento.editar',
@@ -86,12 +171,56 @@ export class EventosService {
 
   async cancelar(u: UsuarioSesion, id: number) {
     const evento = await this.propio(u, id);
+    const participantes = await this.prisma.client.eventoParticipante.findMany({
+      where: { eventoId: id },
+      select: { usuarioId: true },
+    });
     const actualizado = await this.prisma.client.evento.update({
       where: { id: evento.id },
       data: { cancelado: true },
     });
+    await this.notificar(
+      u.empresaId,
+      participantes.map((p) => p.usuarioId).filter((x) => x !== u.id),
+      'evento_cancelado',
+      id,
+    );
     await this.auditar(u, 'evento.cancelar', id, { titulo: evento.titulo }, null);
     return actualizado;
+  }
+
+  /** El invitado responde: acepta o rechaza (como en Google Calendar). */
+  async responder(u: UsuarioSesion, id: number, respuesta: 'acepta' | 'rechaza') {
+    const participante = await this.prisma.client.eventoParticipante.findUnique({
+      where: { eventoId_usuarioId: { eventoId: id, usuarioId: u.id } },
+      include: { evento: { select: { empresaId: true, cancelado: true } } },
+    });
+    if (!participante || participante.evento.empresaId !== u.empresaId) {
+      throw new NotFoundException('No estas invitado a este evento');
+    }
+    if (participante.evento.cancelado) {
+      throw new BadRequestException('El evento fue cancelado');
+    }
+    return this.prisma.client.eventoParticipante.update({
+      where: { eventoId_usuarioId: { eventoId: id, usuarioId: u.id } },
+      data: { respuesta },
+    });
+  }
+
+  // ---------- helpers ----------
+
+  /** Invitados validos: usuarios activos de la empresa, sin duplicar al creador. */
+  private async validarInvitados(u: UsuarioSesion, ids: number[]): Promise<number[]> {
+    const unicos = [...new Set(ids)].filter((x) => x !== u.id);
+    if (unicos.length === 0) return [];
+    const existentes = await this.prisma.client.usuario.findMany({
+      where: { id: { in: unicos }, empresaId: u.empresaId, activo: true },
+      select: { id: true },
+    });
+    if (existentes.length !== unicos.length) {
+      throw new BadRequestException('Algun invitado no existe o esta inactivo');
+    }
+    return unicos;
   }
 
   /** Solo el creador (o gestion) toca un evento. */
@@ -104,6 +233,27 @@ export class EventosService {
       throw new ForbiddenException('Este evento no es tuyo');
     }
     return evento;
+  }
+
+  private async notificar(
+    empresaId: number,
+    usuarios: number[],
+    plantilla: string,
+    eventoId: number,
+  ): Promise<void> {
+    if (usuarios.length === 0) return;
+    await this.prisma.client.notificacionOutbox.createMany({
+      data: usuarios.map((usuarioId) => ({
+        empresaId,
+        canal: 'inapp' as const,
+        usuarioId,
+        destinatario: String(usuarioId),
+        plantilla,
+        payload: { eventoId },
+        estado: 'enviado' as const,
+        enviadoEn: new Date(),
+      })),
+    });
   }
 
   private auditar(u: UsuarioSesion, accion: string, id: number, antes: unknown, despues: unknown) {

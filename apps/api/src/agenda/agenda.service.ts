@@ -187,6 +187,15 @@ export class AgendaService {
     return { hoy, tareasHoy, tareasVencidas, pendientesTotal, proximosEventos };
   }
 
+  /** Todos los usuarios activos: la lista para invitar, como en Google. */
+  usuarios(u: UsuarioSesion) {
+    return this.prisma.client.usuario.findMany({
+      where: { empresaId: u.empresaId, activo: true },
+      select: { id: true, nombreCompleto: true, email: true },
+      orderBy: [{ nombreCompleto: 'asc' }, { email: 'asc' }],
+    });
+  }
+
   /** "Hoy" segun la zona horaria de la empresa, no la del servidor. */
   private async hoyDeEmpresa(empresaId: number): Promise<string> {
     const empresa = await this.prisma.client.empresa.findUnique({

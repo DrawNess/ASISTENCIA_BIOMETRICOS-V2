@@ -7,13 +7,22 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { TextareaModule } from 'primeng/textarea';
 import { SelectModule } from 'primeng/select';
+import { MultiSelectModule } from 'primeng/multiselect';
 import { ApiService } from '../../core/api.service';
 import { PRIORIDADES, type PrioridadTarea, type TareaDto, type UsuarioMinDto } from './agenda.types';
 
 /** Crear o editar una tarea. Si hay gente asignable, muestra el selector. */
 @Component({
   selector: 'app-tarea-form',
-  imports: [FormsModule, DialogModule, ButtonModule, InputTextModule, TextareaModule, SelectModule],
+  imports: [
+    FormsModule,
+    DialogModule,
+    ButtonModule,
+    InputTextModule,
+    TextareaModule,
+    SelectModule,
+    MultiSelectModule,
+  ],
   templateUrl: './tarea-form.html',
 })
 export class TareaForm {
@@ -33,7 +42,10 @@ export class TareaForm {
   descripcion = '';
   prioridad: PrioridadTarea = 'media';
   fechaLimite = '';
+  /** Editando: un solo asignado (la tarea es de alguien). */
   asignadoId: number | null = null;
+  /** Creando: varias personas = una tarea para cada una. */
+  asignadosIds: number[] = [];
 
   constructor() {
     effect(() => {
@@ -44,6 +56,7 @@ export class TareaForm {
       this.prioridad = t?.prioridad ?? 'media';
       this.fechaLimite = t?.fechaLimite?.slice(0, 10) ?? '';
       this.asignadoId = t?.asignadoId ?? null;
+      this.asignadosIds = [];
       void this.cargarAsignables();
     });
   }
@@ -66,17 +79,25 @@ export class TareaForm {
       return;
     }
     this.guardando.set(true);
-    const cuerpo = {
+    const base = {
       titulo: this.titulo.trim(),
       descripcion: this.descripcion.trim() || null,
       prioridad: this.prioridad,
       fechaLimite: this.fechaLimite || null,
-      ...(this.asignadoId ? { asignadoId: this.asignadoId } : {}),
     };
     try {
       const t = this.tarea();
-      if (t) await this.api.patch(`/tareas/${t.id}`, cuerpo);
-      else await this.api.post('/tareas', cuerpo);
+      if (t) {
+        await this.api.patch(`/tareas/${t.id}`, {
+          ...base,
+          ...(this.asignadoId ? { asignadoId: this.asignadoId } : {}),
+        });
+      } else {
+        await this.api.post('/tareas', {
+          ...base,
+          ...(this.asignadosIds.length ? { asignadosIds: this.asignadosIds } : {}),
+        });
+      }
       this.visible.set(false);
       this.toast.add({ severity: 'success', summary: t ? 'Tarea actualizada' : 'Tarea creada' });
       this.cambio.emit();

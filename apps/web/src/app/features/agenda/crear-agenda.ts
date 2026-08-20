@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, model, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, model, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
@@ -9,7 +9,9 @@ import { TextareaModule } from 'primeng/textarea';
 import { SelectModule } from 'primeng/select';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { CheckboxModule } from 'primeng/checkbox';
+import { MultiSelectModule } from 'primeng/multiselect';
 import { ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
 import { PRIORIDADES, type PrioridadTarea, type UsuarioMinDto } from './agenda.types';
 
 /** Rango que viene de arrastrar en el calendario. */
@@ -33,10 +35,24 @@ export interface EventoEdicion {
   editable: boolean;
 }
 
+interface ParticipanteDto {
+  usuarioId: number;
+  respuesta: 'pendiente' | 'acepta' | 'rechaza';
+  usuario: UsuarioMinDto;
+}
+
+interface DetalleEventoDto {
+  id: number;
+  creadoPorId: number;
+  creadoPor: UsuarioMinDto;
+  participantes: ParticipanteDto[];
+}
+
+const PALETA = ['#004ab1', '#29a8e0', '#21b0a0', '#f5c33b', '#f28c38', '#6abf69', '#8b7fd4', '#e05d5d'];
+
 /**
- * Crear desde el calendario (como Google Calendar): se elige si es tarea o
- * evento, con el rango arrastrado ya precargado. Tambien edita eventos.
- * Invitados llegan en la fase 3.
+ * Crear desde el calendario (como Google Calendar): tarea o evento con el
+ * rango arrastrado precargado, invitados de toda la empresa y respuestas.
  */
 @Component({
   selector: 'app-crear-agenda',
@@ -49,11 +65,13 @@ export interface EventoEdicion {
     SelectModule,
     SelectButtonModule,
     CheckboxModule,
+    MultiSelectModule,
   ],
   templateUrl: './crear-agenda.html',
 })
 export class CrearAgenda {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
   private readonly toast = inject(MessageService);
 
   readonly visible = model(false);
@@ -69,7 +87,12 @@ export class CrearAgenda {
 
   readonly tipo = signal<'tarea' | 'evento'>('tarea');
   readonly guardando = signal(false);
+  /** A quienes puedo asignarles tareas (segun mi rol). */
   readonly asignables = signal<UsuarioMinDto[]>([]);
+  /** Todos los usuarios de la empresa: la lista para invitar, como Google. */
+  readonly usuarios = signal<UsuarioMinDto[]>([]);
+  /** Detalle del evento en edicion (organizador + respuestas). */
+  readonly detalle = signal<DetalleEventoDto | null>(null);
 
   titulo = '';
   notas = '';
@@ -80,14 +103,31 @@ export class CrearAgenda {
   horaInicio = '';
   horaFin = '';
   todoElDia = false;
-  asignadoId: number | null = null;
+  asignadosIds: number[] = [];
+  invitadosIds: number[] = [];
+
+  /** Para invitar: todos menos yo (yo soy el organizador). */
+  readonly invitables = computed(() =>
+    this.usuarios().filter((x) => x.id !== this.auth.usuario()?.id),
+  );
+
+  readonly soyOrganizador = computed(
+    () => this.detalle()?.creadoPorId === this.auth.usuario()?.id,
+  );
+
+  /** Mi fila de participante (si me invitaron). */
+  readonly miParticipacion = computed(
+    () => this.detalle()?.participantes.find((p) => p.usuarioId === this.auth.usuario()?.id) ?? null,
+  );
+
+  readonly soloLectura = computed(() => this.editandoEvento && !this.evento()?.editable);
 
   constructor() {
     effect(() => {
       if (!this.visible()) return;
       const ev = this.evento();
+      this.detalle.set(null);
       if (ev) {
-        // edicion de un evento existente
         this.tipo.set('evento');
         this.titulo = ev.titulo;
         this.notas = ev.descripcion ?? '';
@@ -97,6 +137,8 @@ export class CrearAgenda {
         this.fechaFin = ev.termina.slice(0, 10);
         this.horaInicio = local(ev.inicia);
         this.horaFin = local(ev.termina);
+        this.invitadosIds = [];
+        void this.cargarDetalle(ev.eventoId);
       } else {
         const r = this.rango();
         // si arrastraron un rango con horas, lo natural es un evento
@@ -110,22 +152,62 @@ export class CrearAgenda {
         this.horaInicio = r?.horaInicio ?? '09:00';
         this.horaFin = r?.horaFin ?? '10:00';
         this.todoElDia = r?.todoElDia ?? false;
-        this.asignadoId = null;
+        this.asignadosIds = [];
+        this.invitadosIds = [];
       }
-      void this.cargarAsignables();
+      void this.cargarListas();
     });
   }
 
-  private async cargarAsignables(): Promise<void> {
+  private async cargarListas(): Promise<void> {
+    const [asignables, usuarios] = await Promise.all([
+      this.api.get<UsuarioMinDto[]>('/tareas/asignables').catch(() => []),
+      this.api.get<UsuarioMinDto[]>('/agenda/usuarios').catch(() => []),
+    ]);
+    this.asignables.set(asignables);
+    this.usuarios.set(usuarios);
+  }
+
+  private async cargarDetalle(eventoId: number): Promise<void> {
     try {
-      this.asignables.set(await this.api.get<UsuarioMinDto[]>('/tareas/asignables'));
+      const d = await this.api.get<DetalleEventoDto>(`/eventos/${eventoId}`);
+      this.detalle.set(d);
+      this.invitadosIds = d.participantes
+        .map((p) => p.usuarioId)
+        .filter((id) => id !== d.creadoPorId);
     } catch {
-      this.asignables.set([]);
+      // sin permiso de detalle: el modal queda en solo lectura basica
     }
   }
 
   get editandoEvento(): boolean {
     return this.evento() !== null;
+  }
+
+  nombre(u: UsuarioMinDto | null | undefined): string {
+    return u?.nombreCompleto || u?.email || '';
+  }
+
+  iniciales(u: UsuarioMinDto): string {
+    const n = this.nombre(u);
+    return (
+      n
+        .split(/[\s@.]+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((p) => p[0]?.toUpperCase() ?? '')
+        .join('') || '?'
+    );
+  }
+
+  colorDe(u: UsuarioMinDto): string {
+    let h = 0;
+    for (const c of this.nombre(u)) h = (h * 31 + c.charCodeAt(0)) | 0;
+    return PALETA[Math.abs(h) % PALETA.length]!;
+  }
+
+  etiquetaRespuesta(r: ParticipanteDto['respuesta']): string {
+    return r === 'acepta' ? 'Acepto' : r === 'rechaza' ? 'Rechazo' : 'Pendiente';
   }
 
   async guardar(): Promise<void> {
@@ -141,7 +223,7 @@ export class CrearAgenda {
           descripcion: this.notas.trim() || null,
           prioridad: this.prioridad,
           fechaLimite: this.fecha || null,
-          ...(this.asignadoId ? { asignadoId: this.asignadoId } : {}),
+          ...(this.asignadosIds.length ? { asignadosIds: this.asignadosIds } : {}),
         });
       } else {
         // Las horas van en UTC (toISOString): si se mandara la hora "cruda",
@@ -155,6 +237,7 @@ export class CrearAgenda {
             ? `${this.fechaFin || this.fecha}T23:59`
             : aUtc(this.fecha, this.horaFin),
           todoElDia: this.todoElDia,
+          participantes: this.invitadosIds,
         };
         const ev = this.evento();
         if (ev) await this.api.patch(`/eventos/${ev.eventoId}`, cuerpo);
@@ -167,6 +250,23 @@ export class CrearAgenda {
       this.toast.add({ severity: 'error', summary: 'No se pudo guardar', detail: msg(e) });
     } finally {
       this.guardando.set(false);
+    }
+  }
+
+  /** El invitado responde sin editar nada mas, como en Google. */
+  async responder(respuesta: 'acepta' | 'rechaza'): Promise<void> {
+    const ev = this.evento();
+    if (!ev) return;
+    try {
+      await this.api.post(`/eventos/${ev.eventoId}/respuesta`, { respuesta });
+      await this.cargarDetalle(ev.eventoId);
+      this.toast.add({
+        severity: 'success',
+        summary: respuesta === 'acepta' ? 'Confirmaste tu asistencia' : 'Rechazaste la invitacion',
+      });
+      this.cambio.emit();
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo responder', detail: msg(e) });
     }
   }
 

@@ -30,6 +30,7 @@ const crearTareaSchema = z.object({
   prioridad,
   fechaLimite: fechaOpcional,
   asignadoId: z.number().int().positive().optional(),
+  asignadosIds: z.array(z.number().int().positive()).max(50).optional(),
 });
 
 const editarTareaSchema = z.object({
@@ -50,6 +51,7 @@ const crearEventoSchema = z.object({
   inicia: fechaHora,
   termina: fechaHora,
   todoElDia: z.boolean().optional(),
+  participantes: z.array(z.number().int().positive()).max(50).optional(),
 });
 
 const editarEventoSchema = crearEventoSchema.partial();
@@ -92,11 +94,33 @@ export class AgendaController {
     return this.agenda.resumen(u);
   }
 
+  /** Todos los usuarios activos, para el selector de invitados. */
+  @Get('agenda/usuarios')
+  usuariosAgenda(@UsuarioActual() u: UsuarioSesion) {
+    return this.agenda.usuarios(u);
+  }
+
   // ---------- Eventos (simples en esta fase; invitados en la fase 3) ----------
 
   @Post('eventos')
   crearEvento(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
     return this.eventos.crear(u, parse(crearEventoSchema, body));
+  }
+
+  @Get('eventos/:id')
+  detalleEvento(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    return this.eventos.detalle(u, id);
+  }
+
+  @Post('eventos/:id/respuesta')
+  @HttpCode(200)
+  responderEvento(
+    @UsuarioActual() u: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: unknown,
+  ) {
+    const data = parse(z.object({ respuesta: z.enum(['acepta', 'rechaza']) }), body);
+    return this.eventos.responder(u, id, data.respuesta);
   }
 
   @Patch('eventos/:id')
@@ -117,7 +141,7 @@ export class AgendaController {
   @Post('tareas')
   crear(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
     const data = parse(crearTareaSchema, body);
-    return this.tareas.crear(u, { ...data, fechaLimite: data.fechaLimite || null });
+    return this.tareas.crearVarias(u, { ...data, fechaLimite: data.fechaLimite || null });
   }
 
   @Get('tareas/mias')

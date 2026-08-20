@@ -15,6 +15,8 @@ export interface CrearTareaInput {
   fechaLimite?: string | null;
   /** Sin asignado = tarea propia (quick-add). */
   asignadoId?: number;
+  /** Varias personas: se crea una tarea por cada una (cada quien completa la suya). */
+  asignadosIds?: number[];
 }
 
 export interface EditarTareaInput {
@@ -34,6 +36,20 @@ const INCLUIR = {
 @Injectable()
 export class TareasService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Con varios asignados se crea una tarea POR PERSONA: si fuera una sola
+   * compartida, "completada" no significaria nada (quien la hizo?).
+   */
+  async crearVarias(u: UsuarioSesion, input: CrearTareaInput) {
+    const ids = [...new Set(input.asignadosIds ?? [])];
+    if (ids.length === 0) return [await this.crear(u, input)];
+    const creadas = [];
+    for (const asignadoId of ids) {
+      creadas.push(await this.crear(u, { ...input, asignadosIds: undefined, asignadoId }));
+    }
+    return creadas;
+  }
 
   /**
    * Crear tarea. Propia si no trae asignado; para asignarle a otro hace falta
