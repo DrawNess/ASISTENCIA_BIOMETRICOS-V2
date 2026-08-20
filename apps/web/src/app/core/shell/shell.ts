@@ -3,6 +3,7 @@ import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/rou
 import { BellIcon, KeyIcon, LucideAngularModule } from 'lucide-angular';
 import { Icono } from '../icono';
 import type { NombreIcono } from '../iconos';
+import { MessageService, type ToastMessageOptions } from 'primeng/api';
 import { ToastModule } from 'primeng/toast';
 import { ROL_LABEL, type Rol } from '@asistencia/shared';
 import { AuthService } from '../auth.service';
@@ -27,6 +28,61 @@ const GRUPOS: Grupo[] = ['Mi espacio', 'RRHH', 'Sistema'];
 
 const TODOS: Rol[] = ['trabajador', 'jefe_area', 'rrhh', 'admin'];
 const GESTION: Rol[] = ['rrhh', 'admin'];
+
+/** Texto y destino de cada aviso emergente, por plantilla del outbox. */
+const AVISOS: Record<string, { titulo: string; detalle: string; ruta: string }> = {
+  tarea_asignada: {
+    titulo: 'Nueva tarea',
+    detalle: 'Te asignaron una tarea. Toca para verla.',
+    ruta: '/agenda',
+  },
+  permiso_pendiente: {
+    titulo: 'Permiso por aprobar',
+    detalle: 'Hay una solicitud esperando tu aprobacion.',
+    ruta: '/permisos',
+  },
+  permiso_pendiente_rrhh: {
+    titulo: 'Permiso espera a RRHH',
+    detalle: 'Una solicitud aprobada por el jefe espera revision final.',
+    ruta: '/permisos',
+  },
+  permiso_avanza: {
+    titulo: 'Tu permiso avanza',
+    detalle: 'Tu solicitud paso a la siguiente etapa.',
+    ruta: '/permisos',
+  },
+  permiso_aprobado: {
+    titulo: 'Permiso aprobado',
+    detalle: 'Tu solicitud fue aprobada.',
+    ruta: '/permisos',
+  },
+  permiso_rechazado: {
+    titulo: 'Permiso rechazado',
+    detalle: 'Tu solicitud fue rechazada. Toca para ver el motivo.',
+    ruta: '/permisos',
+  },
+  evento_invitacion: {
+    titulo: 'Invitacion a evento',
+    detalle: 'Te invitaron a un evento. Toca para responder.',
+    ruta: '/agenda',
+  },
+  evento_actualizado: {
+    titulo: 'Evento actualizado',
+    detalle: 'Cambio el horario de un evento tuyo.',
+    ruta: '/agenda',
+  },
+  evento_cancelado: {
+    titulo: 'Evento cancelado',
+    detalle: 'Se cancelo un evento al que estabas invitado.',
+    ruta: '/agenda',
+  },
+};
+
+interface NotifDto {
+  id: number;
+  plantilla: string;
+  leida: string | null;
+}
 
 const NAV_ITEMS: NavItem[] = [
   // Lo que cada persona usa para si misma
@@ -105,6 +161,7 @@ export class Shell implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   protected readonly marca = inject(BrandingService);
   private readonly router = inject(Router);
+  private readonly avisos = inject(MessageService);
   private timer: ReturnType<typeof setInterval> | undefined;
 
   protected readonly BellIcon = BellIcon;
@@ -137,9 +194,57 @@ export class Shell implements OnInit, OnDestroy {
       );
       this.bandeja.set(r.bandeja);
       this.noLeidas.set(r.noLeidas);
+      if (r.noLeidas > 0) await this.avisarNuevas();
     } catch {
       // sin drama: se reintenta en el proximo tick
     }
+  }
+
+  /**
+   * Avisos emergentes (estilo mensaje entrante): cada notificacion nueva se
+   * muestra una sola vez como toast clickeable. El "ya visto" se recuerda por
+   * usuario en localStorage para no repetirlos al recargar.
+   */
+  private async avisarNuevas(): Promise<void> {
+    const lista = await this.api.get<NotifDto[]>('/notificaciones');
+    const clave = `gx-notif-vista:${this.auth.usuario()?.id ?? 0}`;
+    const base = Number(localStorage.getItem(clave) ?? 0);
+    const nuevas = lista.filter((n) => !n.leida && n.id > base);
+    const maxId = lista.reduce((m, n) => Math.max(m, n.id), base);
+    localStorage.setItem(clave, String(maxId));
+
+    for (const n of nuevas.slice(0, 3)) {
+      const aviso = AVISOS[n.plantilla] ?? {
+        titulo: 'Notificacion',
+        detalle: 'Tenes una novedad. Toca para verla.',
+        ruta: '/permisos',
+      };
+      this.avisos.add({
+        key: 'notif',
+        severity: 'info',
+        summary: aviso.titulo,
+        detail: aviso.detalle,
+        life: 8000,
+        data: { ruta: aviso.ruta },
+      });
+    }
+    if (nuevas.length > 3) {
+      this.avisos.add({
+        key: 'notif',
+        severity: 'info',
+        summary: `Y ${nuevas.length - 3} novedades mas`,
+        detail: 'Toca la campana para ver todo.',
+        life: 8000,
+        data: { ruta: '/permisos' },
+      });
+    }
+  }
+
+  /** Click en el aviso: navega a donde corresponde y limpia los emergentes. */
+  protected async abrirAviso(mensaje: ToastMessageOptions): Promise<void> {
+    this.avisos.clear('notif');
+    const ruta = (mensaje.data as { ruta?: string } | undefined)?.ruta ?? '/permisos';
+    await this.router.navigateByUrl(ruta);
   }
 
   /** En celular: barra inferior con lo propio y el resto detras de "Mas". */

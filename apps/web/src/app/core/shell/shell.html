@@ -201,3 +201,24 @@
 <app-cambiar-password [(visible)]="cambiarClave" />
 
 <p-toast position="bottom-right" />
+
+<!-- Avisos emergentes (llegan solos, como un mensaje entrante) -->
+<p-toast key="notif" position="top-right">
+  <ng-template let-mensaje pTemplate="message">
+    <button
+      type="button"
+      class="flex w-full cursor-pointer items-start gap-3 text-left"
+      (click)="abrirAviso(mensaje)"
+    >
+      <span
+        class="bg-gx-active text-gx-primary grid size-9 shrink-0 place-items-center rounded-full"
+      >
+        <lucide-icon [img]="BellIcon" [size]="16" />
+      </span>
+      <span class="min-w-0">
+        <span class="block text-sm font-bold">{{ mensaje.summary }}</span>
+        <span class="text-gx-muted block text-xs">{{ mensaje.detail }}</span>
+      </span>
+    </button>
+  </ng-template>
+</p-toast>
