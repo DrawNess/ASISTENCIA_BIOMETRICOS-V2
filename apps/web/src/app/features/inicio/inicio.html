@@ -9,12 +9,13 @@
   <p-button label="Ir a mi agenda" icon="pi pi-calendar" [outlined]="true" routerLink="/agenda" />
 </div>
 
-<div class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+<!-- La columna del pomodoro va angosta, tipo barra lateral; el resto se reparte -->
+<div class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-[340px_1fr_1fr]">
   <!-- Columna 1: Pomodoro + Mi calendario -->
   <div class="flex flex-col gap-4">
   <!-- Pomodoro (calcado de Pomofocus: color por fase, reloj gigante, boton tecla) -->
   <div class="overflow-hidden rounded-xl" [style.background]="pomo.color()">
-    <div class="relative px-4 pt-4 pb-6">
+    <div class="relative px-4 pt-3 pb-4">
       <button
         type="button"
         class="absolute top-3 right-3 cursor-pointer text-xs font-semibold text-white/70 transition hover:text-white"
@@ -23,12 +24,12 @@
         <i class="pi pi-cog mr-1 text-[0.7rem]"></i>Ajustes
       </button>
 
-      <div class="mt-5 rounded-lg bg-white/10 px-3 pt-5 pb-8 text-center">
+      <div class="mt-4 rounded-lg bg-white/10 px-3 pt-3 pb-5 text-center">
         <div class="flex flex-wrap justify-center gap-1">
           @for (f of fases; track f.value) {
             <button
               type="button"
-              class="cursor-pointer rounded px-3 py-1 text-sm text-white transition"
+              class="cursor-pointer rounded px-2.5 py-1 text-xs text-white transition"
               [style.background]="pomo.fase() === f.value ? 'rgba(0, 0, 0, 0.15)' : null"
               [class.font-bold]="pomo.fase() === f.value"
               (click)="elegirFase(f.value)"
@@ -38,17 +39,17 @@
           }
         </div>
 
-        <div class="my-2 text-[5.5rem] leading-tight font-bold text-white tabular-nums">
+        <div class="my-1 text-[3.5rem] leading-tight font-bold text-white tabular-nums">
           {{ pomo.restanteTexto() }}
         </div>
 
         <div class="relative inline-block">
           <button
             type="button"
-            class="cursor-pointer rounded-md bg-white px-12 py-3 text-xl font-bold tracking-wider uppercase transition-all"
+            class="cursor-pointer rounded-md bg-white px-8 py-2 text-base font-bold tracking-wider uppercase transition-all"
             [style.color]="pomo.color()"
-            [style.box-shadow]="pomo.estado() === 'corriendo' ? 'none' : '0 6px 0 rgba(0, 0, 0, 0.2)'"
-            [class.translate-y-1.5]="pomo.estado() === 'corriendo'"
+            [style.box-shadow]="pomo.estado() === 'corriendo' ? 'none' : '0 4px 0 rgba(0, 0, 0, 0.2)'"
+            [class.translate-y-1]="pomo.estado() === 'corriendo'"
             (click)="pomo.estado() === 'corriendo' ? pomo.pausar() : pomo.iniciar()"
           >
             {{ pomo.estado() === 'corriendo' ? 'Pausar' : pomo.estado() === 'pausado' ? 'Seguir' : 'Iniciar' }}
@@ -56,18 +57,18 @@
           @if (pomo.estado() !== 'parado') {
             <button
               type="button"
-              class="absolute top-1/2 -right-10 -translate-y-1/2 cursor-pointer text-white/80 transition hover:text-white"
+              class="absolute top-1/2 -right-8 -translate-y-1/2 cursor-pointer text-white/80 transition hover:text-white"
               title="Saltar esta fase"
               (click)="pomo.saltar()"
             >
-              <i class="pi pi-step-forward text-2xl"></i>
+              <i class="pi pi-step-forward text-xl"></i>
             </button>
           }
         </div>
       </div>
 
-      <div class="mt-4 text-center text-sm text-white/60">#{{ pomo.hechos() + 1 }}</div>
-      <div class="text-center text-white">
+      <div class="mt-2.5 text-center text-xs text-white/60">#{{ pomo.hechos() + 1 }}</div>
+      <div class="text-center text-sm text-white">
         {{ pomo.fase() === 'foco' ? 'Hora de enfocarse' : 'Hora de un descanso' }}
       </div>
     </div>
