@@ -227,8 +227,18 @@ export class CrearAgenda {
     return this.agendasCitas().find((a) => a.id === this.citaAgendaId) ?? null;
   }
 
+  /** El hueco marcado, para mostrar el resumen antes de reservar. */
+  huecoElegido(): HuecoCita | null {
+    return this.huecos().find((h) => h.inicia === this.citaInicia) ?? null;
+  }
+
   horaLocal(isoStr: string): string {
     return local(isoStr);
+  }
+
+  /** '2026-08-21' -> '21/08'. */
+  fechaCorta(): string {
+    return this.fecha ? `${this.fecha.slice(8, 10)}/${this.fecha.slice(5, 7)}` : '';
   }
 
   private async cargarDetalle(eventoId: number): Promise<void> {

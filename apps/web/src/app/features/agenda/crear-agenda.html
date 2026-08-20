@@ -146,7 +146,7 @@
                 No hay horarios libres ese dia. Proba con otra fecha.
               </span>
             } @else {
-              <div class="grid grid-cols-4 gap-1.5">
+              <div class="grid grid-cols-3 gap-1.5">
                 @for (h of huecos(); track h.inicia) {
                   <button
                     type="button"
@@ -158,12 +158,18 @@
                     [class.text-white]="citaInicia === h.inicia"
                     (click)="citaInicia = h.inicia"
                   >
-                    {{ horaLocal(h.inicia) }}
+                    {{ horaLocal(h.inicia) }} - {{ horaLocal(h.termina) }}
                   </button>
                 }
               </div>
             }
           </div>
+          @if (huecoElegido(); as h) {
+            <div class="bg-gx-bg rounded-lg p-2.5 text-sm">
+              Tu cita: el <b>{{ fechaCorta() }}</b> de <b>{{ horaLocal(h.inicia) }}</b> a
+              <b>{{ horaLocal(h.termina) }}</b> con {{ nombre(ag.dueno) }}.
+            </div>
+          }
         }
       }
     } @else {
