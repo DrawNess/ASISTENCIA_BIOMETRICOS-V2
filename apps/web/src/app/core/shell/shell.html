@@ -162,8 +162,14 @@
       </div>
     </header>
 
-    <main class="min-w-0 flex-1 px-5 pb-24 md:px-8 md:pb-8">
-      <div class="mx-auto max-w-7xl">
+    <!-- La agenda usa la pantalla completa; el resto va centrado -->
+    <main
+      class="min-w-0 flex-1 pb-24 md:pb-8"
+      [class.px-5]="!pantallaCompleta()"
+      [class.md:px-8]="!pantallaCompleta()"
+      [class.px-3]="pantallaCompleta()"
+    >
+      <div [class.mx-auto]="!pantallaCompleta()" [class.max-w-7xl]="!pantallaCompleta()">
         <router-outlet />
       </div>
     </main>
