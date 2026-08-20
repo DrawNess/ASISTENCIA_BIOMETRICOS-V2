@@ -1,6 +1,24 @@
 <div class="mb-3 flex flex-wrap items-center justify-between gap-3 pt-3">
   <h1>Agenda</h1>
-  <div class="flex gap-2">
+  <div class="flex flex-wrap items-center gap-2">
+    <p-select
+      appendTo="body"
+      [(ngModel)]="verDeId"
+      [options]="companieros()"
+      optionValue="id"
+      optionLabel="nombreCompleto"
+      [filter]="true"
+      filterBy="nombreCompleto,email"
+      filterPlaceHolder="Escribi un nombre"
+      [showClear]="true"
+      placeholder="Ver agenda de..."
+      styleClass="min-w-52"
+      (onChange)="cambiarVista()"
+      (onClear)="cambiarVista()"
+    >
+      <ng-template #item let-u>{{ u.nombreCompleto || u.email }}</ng-template>
+      <ng-template #selectedItem let-u>Agenda de {{ u.nombreCompleto || u.email }}</ng-template>
+    </p-select>
     <p-button
       label="Agendar"
       icon="pi pi-calendar-plus"
@@ -32,6 +50,12 @@
         <span class="inline-block size-2.5 rounded-full" style="background: #8b7fd4"></span>
         Permisos
       </span>
+      @if (verDeId) {
+        <span class="flex items-center gap-1.5">
+          <span class="inline-block size-2.5 rounded-full" style="background: #94a3b8"></span>
+          Agenda del companiero (rayada)
+        </span>
+      }
     </div>
   </div>
 

@@ -7,6 +7,7 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { CheckboxModule } from 'primeng/checkbox';
 import { TabsModule } from 'primeng/tabs';
+import { SelectModule } from 'primeng/select';
 import { FullCalendarComponent, FullCalendarModule } from '@fullcalendar/angular';
 import type {
   CalendarOptions,
@@ -23,7 +24,7 @@ import multiMonthPlugin from '@fullcalendar/multimonth';
 import interactionPlugin, { type EventResizeDoneArg } from '@fullcalendar/interaction';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
-import { colorPrioridad, nombreDe, type TareaDto } from './agenda.types';
+import { colorPrioridad, nombreDe, type TareaDto, type UsuarioMinDto } from './agenda.types';
 import { TareaForm } from './tarea-form';
 import { CrearAgenda, type EventoEdicion, type RangoSeleccion } from './crear-agenda';
 
@@ -55,6 +56,7 @@ interface AgendaItem {
     InputTextModule,
     CheckboxModule,
     TabsModule,
+    SelectModule,
     FullCalendarModule,
     TareaForm,
     CrearAgenda,
@@ -79,6 +81,10 @@ export class Agenda implements OnInit {
   readonly modal = signal(false);
   readonly editando = signal<TareaDto | null>(null);
 
+  /** Ver la agenda de un companiero superpuesta (estilo Google). */
+  readonly usuariosEmpresa = signal<UsuarioMinDto[]>([]);
+  verDeId: number | null = null;
+
   readonly modalAgendar = signal(false);
   readonly rango = signal<RangoSeleccion | null>(null);
   readonly eventoEdit = signal<EventoEdicion | null>(null);
@@ -90,6 +96,10 @@ export class Agenda implements OnInit {
     const rol = this.auth.usuario()?.rol;
     return rol === 'jefe_area' || rol === 'rrhh' || rol === 'admin';
   });
+
+  readonly companieros = computed(() =>
+    this.usuariosEmpresa().filter((x) => x.id !== this.auth.usuario()?.id),
+  );
 
   readonly pendientes = computed(() => this.mias().filter((t) => t.estado === 'pendiente'));
   readonly completadas = computed(() => this.mias().filter((t) => t.estado === 'completada'));
@@ -132,13 +142,21 @@ export class Agenda implements OnInit {
     // mover lo propio arrastrando; cada item dice si se puede (editable)
     editable: true,
     events: (info, exito, fallo) => {
-      const hasta = new Date(info.end.getTime() - 1);
-      this.api
-        .get<AgendaItem[]>('/agenda', {
-          desde: info.startStr.slice(0, 10),
-          hasta: isoDe(hasta),
-        })
-        .then((items) => exito(items.map(aEvento)))
+      const rango = {
+        desde: info.startStr.slice(0, 10),
+        hasta: isoDe(new Date(info.end.getTime() - 1)),
+      };
+      const propios = this.api.get<AgendaItem[]>('/agenda', rango);
+      const ajenos = this.verDeId
+        ? this.api.get<AgendaItem[]>(`/agenda/de/${this.verDeId}`, rango).catch(() => [])
+        : Promise.resolve([] as AgendaItem[]);
+      Promise.all([propios, ajenos])
+        .then(([mios, otros]) =>
+          exito([
+            ...mios.map(aEvento),
+            ...otros.map((i) => ({ ...aEvento(i), classNames: ['ajeno'], editable: false })),
+          ]),
+        )
         .catch((e) => fallo(e as Error));
     },
     select: (info) => this.alSeleccionar(info),
@@ -151,9 +169,18 @@ export class Agenda implements OnInit {
     await this.cargar();
   }
 
+  cambiarVista(): void {
+    this.calendario()?.getApi().refetchEvents();
+  }
+
   async cargar(): Promise<void> {
     this.cargando.set(true);
     try {
+      if (this.usuariosEmpresa().length === 0) {
+        this.usuariosEmpresa.set(
+          await this.api.get<UsuarioMinDto[]>('/agenda/usuarios').catch(() => []),
+        );
+      }
       this.mias.set(await this.api.get<TareaDto[]>('/tareas/mias'));
       if (this.esGestor()) {
         this.equipo.set(await this.api.get<TareaDto[]>('/tareas/equipo').catch(() => []));
@@ -184,7 +211,18 @@ export class Agenda implements OnInit {
   private alClickearItem(info: EventClickArg): void {
     const props = info.event.extendedProps as AgendaItem['meta'] & { tipo?: string };
     switch (props['tipo']) {
+      case 'ocupado':
+        this.toast.add({
+          severity: 'info',
+          summary: 'Ocupado',
+          detail: 'Sin detalle: no es de tu area.',
+        });
+        break;
       case 'tarea': {
+        if (props['ajena']) {
+          this.toast.add({ severity: 'info', summary: 'Tarea de otra persona', detail: info.event.title });
+          break;
+        }
         const tarea = this.mias().find((t) => t.id === props['tareaId']);
         if (tarea) this.editar(tarea);
         break;

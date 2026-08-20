@@ -509,3 +509,13 @@
   color: var(--color-gx-primary);
   font-weight: 800;
 }
+
+/* La agenda de otra persona se superpone rayada, para no confundirla con la propia */
+.agenda-cal .fc-event.ajeno {
+  opacity: 0.85;
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent 0 6px,
+    rgba(255, 255, 255, 0.35) 6px 9px
+  );
+}

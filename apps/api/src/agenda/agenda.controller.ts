@@ -94,6 +94,20 @@ export class AgendaController {
     return this.agenda.resumen(u);
   }
 
+  /** La agenda de otra persona: detalle si corresponde, "Ocupado" si no. */
+  @Get('agenda/de/:usuarioId')
+  agendaDe(
+    @UsuarioActual() u: UsuarioSesion,
+    @Param('usuarioId', ParseIntPipe) usuarioId: number,
+    @Query('desde') desde = '',
+    @Query('hasta') hasta = '',
+  ) {
+    if (!FECHA.test(desde) || !FECHA.test(hasta) || desde > hasta) {
+      throw new BadRequestException('Rango de fechas invalido (YYYY-MM-DD)');
+    }
+    return this.agenda.agendaDe(u, usuarioId, desde, hasta);
+  }
+
   /** Todos los usuarios activos, para el selector de invitados. */
   @Get('agenda/usuarios')
   usuariosAgenda(@UsuarioActual() u: UsuarioSesion) {

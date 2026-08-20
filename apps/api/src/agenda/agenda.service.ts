@@ -1,11 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 
 /** Un item del calendario, listo para pintar (cualquiera de las capas). */
 export interface AgendaItem {
   id: string; // 'tarea-12' | 'evento-3' | 'feriado-5' | 'permiso-9'
-  tipo: 'tarea' | 'evento' | 'feriado' | 'permiso';
+  tipo: 'tarea' | 'evento' | 'feriado' | 'permiso' | 'ocupado';
   titulo: string;
   /** Date-only (tareas, feriados, permisos): YYYY-MM-DD. */
   fecha?: string;
@@ -30,6 +30,7 @@ const COLOR_TAREA_COMPLETADA = '#9aa4af';
 const COLOR_EVENTO = '#004ab1';
 const COLOR_FERIADO = '#0ea5e9';
 const COLOR_PERMISO = '#8b7fd4';
+const COLOR_OCUPADO = '#94a3b8';
 
 @Injectable()
 export class AgendaService {
@@ -185,6 +186,151 @@ export class AgendaService {
     ]);
 
     return { hoy, tareasHoy, tareasVencidas, pendientesTotal, proximosEventos };
+  }
+
+  /**
+   * La agenda de OTRA persona, estilo Google Calendar:
+   * - con permiso de detalle (misma area, jefe de su area, rrhh/admin) se ve
+   *   todo tal cual, pero sin poder arrastrar nada;
+   * - sin permiso, cada bloque sale como "Ocupado", sin titulo ni detalle.
+   *   En ese modo las tareas no aparecen: no son bloques de tiempo y solo
+   *   ensuciarian el dia entero.
+   */
+  async agendaDe(
+    u: UsuarioSesion,
+    usuarioId: number,
+    desde: string,
+    hasta: string,
+  ): Promise<AgendaItem[]> {
+    if (usuarioId === u.id) return this.items(u, desde, hasta);
+    const db = this.prisma.client;
+
+    const objetivo = await db.usuario.findFirst({
+      where: { id: usuarioId, empresaId: u.empresaId, activo: true },
+      select: { id: true, empleado: { select: { id: true, areaId: true } } },
+    });
+    if (!objetivo) throw new NotFoundException('Usuario no encontrado');
+
+    const conDetalle = await this.puedeVerDetalle(u, objetivo.empleado?.areaId ?? null);
+    const desdeD = new Date(`${desde}T00:00:00Z`);
+    const hastaD = new Date(`${hasta}T23:59:59Z`);
+
+    const [tareas, eventos, permisos] = await Promise.all([
+      conDetalle
+        ? db.tarea.findMany({
+            where: {
+              empresaId: u.empresaId,
+              asignadoId: usuarioId,
+              estado: { not: 'cancelada' },
+              fechaLimite: { gte: desdeD, lte: hastaD },
+            },
+            select: { id: true, titulo: true, fechaLimite: true, prioridad: true, estado: true },
+          })
+        : Promise.resolve([]),
+      db.evento.findMany({
+        where: {
+          empresaId: u.empresaId,
+          cancelado: false,
+          inicia: { lte: hastaD },
+          termina: { gte: desdeD },
+          OR: [{ creadoPorId: usuarioId }, { participantes: { some: { usuarioId } } }],
+        },
+        select: {
+          id: true,
+          titulo: true,
+          lugar: true,
+          inicia: true,
+          termina: true,
+          todoElDia: true,
+        },
+      }),
+      objetivo.empleado
+        ? db.permiso.findMany({
+            where: {
+              empresaId: u.empresaId,
+              empleadoId: objetivo.empleado.id,
+              estado: 'aprobado',
+              fechaDesde: { lte: hastaD },
+              fechaHasta: { gte: desdeD },
+            },
+            select: { id: true, tipo: true, fechaDesde: true, fechaHasta: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const items: AgendaItem[] = [];
+    for (const t of tareas) {
+      items.push({
+        id: `ajena-tarea-${t.id}`,
+        tipo: 'tarea',
+        titulo: t.titulo,
+        fecha: iso(t.fechaLimite!),
+        todoElDia: true,
+        color:
+          t.estado === 'completada'
+            ? COLOR_TAREA_COMPLETADA
+            : (COLOR_PRIORIDAD[t.prioridad] ?? '#29a8e0'),
+        editable: false,
+        meta: { ajena: true },
+      });
+    }
+    for (const e of eventos) {
+      items.push(
+        conDetalle
+          ? {
+              id: `ajeno-evento-${e.id}`,
+              tipo: 'evento',
+              titulo: e.titulo,
+              inicia: e.inicia.toISOString(),
+              termina: e.termina.toISOString(),
+              todoElDia: e.todoElDia,
+              color: COLOR_EVENTO,
+              editable: false,
+              meta: { eventoId: e.id, lugar: e.lugar, ajena: true },
+            }
+          : {
+              id: `ocupado-evento-${e.id}`,
+              tipo: 'ocupado',
+              titulo: 'Ocupado',
+              inicia: e.inicia.toISOString(),
+              termina: e.termina.toISOString(),
+              todoElDia: e.todoElDia,
+              color: COLOR_OCUPADO,
+              editable: false,
+              meta: {},
+            },
+      );
+    }
+    for (const p of permisos) {
+      items.push({
+        id: `${conDetalle ? 'ajeno-permiso' : 'ocupado-permiso'}-${p.id}`,
+        tipo: conDetalle ? 'permiso' : 'ocupado',
+        titulo: conDetalle ? `Permiso: ${p.tipo.replace(/_/g, ' ')}` : 'Ocupado',
+        fecha: iso(p.fechaDesde),
+        fechaFin: iso(sumarDia(p.fechaHasta)),
+        todoElDia: true,
+        color: conDetalle ? COLOR_PERMISO : COLOR_OCUPADO,
+        editable: false,
+        meta: {},
+      });
+    }
+    return items;
+  }
+
+  /** Detalle: misma area, jefe de su area, o rrhh/admin. El resto, ocupado. */
+  private async puedeVerDetalle(u: UsuarioSesion, areaObjetivo: number | null): Promise<boolean> {
+    if (u.rol === 'rrhh' || u.rol === 'admin') return true;
+    if (areaObjetivo === null) return false;
+    const yo = await this.prisma.client.usuario.findUnique({
+      where: { id: u.id },
+      select: { empleado: { select: { areaId: true } } },
+    });
+    if (yo?.empleado?.areaId === areaObjetivo) return true;
+    if (u.rol === 'jefe_area') {
+      const areas = await this.prisma.client.areaJefe.findMany({ where: { usuarioId: u.id } });
+      return areas.some((a) => a.areaId === areaObjetivo);
+    }
+    return false;
   }
 
   /** Todos los usuarios activos: la lista para invitar, como en Google. */
