@@ -1,10 +1,12 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { BellIcon, KeyIcon, LucideAngularModule } from 'lucide-angular';
 import { Icono } from '../icono';
 import type { NombreIcono } from '../iconos';
 import { MessageService, type ToastMessageOptions } from 'primeng/api';
 import { ToastModule } from 'primeng/toast';
+import { PopoverModule } from 'primeng/popover';
 import { ROL_LABEL, type Rol } from '@asistencia/shared';
 import { AuthService } from '../auth.service';
 import { ApiService } from '../api.service';
@@ -82,6 +84,17 @@ interface NotifDto {
   id: number;
   plantilla: string;
   leida: string | null;
+  creado: string;
+}
+
+/** Item ya resuelto para pintar en el panel de la campana. */
+interface AvisoPanel {
+  id: number;
+  titulo: string;
+  detalle: string;
+  ruta: string;
+  cuando: string;
+  sinLeer: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -151,6 +164,8 @@ const NAV_ITEMS: NavItem[] = [
     LucideAngularModule,
     Icono,
     ToastModule,
+    PopoverModule,
+    DatePipe,
     CambiarPassword,
   ],
   templateUrl: './shell.html',
@@ -181,10 +196,40 @@ export class Shell implements OnInit, OnDestroy {
     clearInterval(this.timer);
   }
 
-  protected async verNotificaciones(): Promise<void> {
-    await this.api.post('/notificaciones/leidas', {}).catch(() => undefined);
-    this.noLeidas.set(0);
-    await this.router.navigateByUrl('/permisos');
+  protected readonly panelNotif = signal<AvisoPanel[]>([]);
+  protected readonly cargandoNotif = signal(false);
+
+  /**
+   * La campana abre el panel con la lista (fecha y hora incluidas). Lo no
+   * leido se resalta y recien despues se marca como visto: el badge se apaga
+   * al abrir, como en cualquier app de mensajes.
+   */
+  protected async abrirPanelNotif(): Promise<void> {
+    this.cargandoNotif.set(true);
+    try {
+      const lista = await this.api.get<NotifDto[]>('/notificaciones');
+      this.panelNotif.set(
+        lista.map((n) => {
+          const aviso = AVISOS[n.plantilla] ?? {
+            titulo: 'Notificacion',
+            detalle: 'Tenes una novedad.',
+            ruta: '/permisos',
+          };
+          return { id: n.id, ...aviso, cuando: n.creado, sinLeer: !n.leida };
+        }),
+      );
+      if (this.noLeidas() > 0) {
+        await this.api.post('/notificaciones/leidas', {}).catch(() => undefined);
+        this.noLeidas.set(0);
+      }
+    } finally {
+      this.cargandoNotif.set(false);
+    }
+  }
+
+  protected async irAviso(aviso: AvisoPanel, cerrar: () => void): Promise<void> {
+    cerrar();
+    await this.router.navigateByUrl(aviso.ruta);
   }
 
   private async refrescarBadges(): Promise<void> {

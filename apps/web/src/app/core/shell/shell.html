@@ -85,7 +85,7 @@
             class="text-gx-muted hover:text-gx-primary hover:bg-gx-hover relative grid size-10 cursor-pointer place-items-center rounded-lg transition"
             aria-label="Notificaciones"
             title="Notificaciones"
-            (click)="verNotificaciones()"
+            (click)="abrirPanelNotif(); notifPanel.toggle($event)"
           >
             <lucide-icon [img]="BellIcon" [size]="18" />
             @if (noLeidas() > 0) {
@@ -96,6 +96,50 @@
               </span>
             }
           </button>
+
+          <p-popover #notifPanel styleClass="w-80 max-w-[92vw]">
+            <div class="border-gx-border-soft border-b px-1 pb-2">
+              <span class="text-gx-navy text-sm font-bold">Notificaciones</span>
+            </div>
+            @if (cargandoNotif()) {
+              <div class="text-gx-muted py-6 text-center text-sm">Cargando...</div>
+            } @else {
+              <div class="max-h-96 overflow-y-auto">
+                @for (aviso of panelNotif(); track aviso.id) {
+                  <button
+                    type="button"
+                    class="hover:bg-gx-hover flex w-full cursor-pointer items-start gap-2.5 rounded-lg px-2 py-2.5 text-left transition"
+                    (click)="irAviso(aviso, notifPanel.hide.bind(notifPanel))"
+                  >
+                    <span
+                      class="mt-1.5 inline-block size-2 shrink-0 rounded-full"
+                      [class.bg-gx-primary]="aviso.sinLeer"
+                      [class.bg-gx-border]="!aviso.sinLeer"
+                    ></span>
+                    <span class="min-w-0 flex-1">
+                      <span class="flex items-baseline justify-between gap-2">
+                        <span
+                          class="truncate text-sm"
+                          [class.font-bold]="aviso.sinLeer"
+                          [class.font-semibold]="!aviso.sinLeer"
+                        >
+                          {{ aviso.titulo }}
+                        </span>
+                        <span class="text-gx-muted shrink-0 text-[0.65rem] tabular-nums">
+                          {{ aviso.cuando | date: 'dd/MM HH:mm' }}
+                        </span>
+                      </span>
+                      <span class="text-gx-muted block truncate text-xs">{{ aviso.detalle }}</span>
+                    </span>
+                  </button>
+                } @empty {
+                  <div class="text-gx-muted py-6 text-center text-sm">
+                    Sin notificaciones todavia.
+                  </div>
+                }
+              </div>
+            }
+          </p-popover>
 
           <button
             type="button"
