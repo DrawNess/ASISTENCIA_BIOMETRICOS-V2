@@ -167,6 +167,31 @@
     }
   </div>
 
+  <!-- Cronometro de jornada: corre desde la marca de entrada -->
+  @if (jornada(); as j) {
+    <div class="gx-card text-center">
+      @if (j.estado === 'sin_entrada') {
+        <div class="text-gx-muted py-2 text-sm">Todavia no marcaste entrada hoy.</div>
+      } @else {
+        <div class="text-gx-navy text-3xl font-bold tabular-nums">{{ formatoHms(j.ms) }}</div>
+        <div class="text-gx-muted mt-1 text-xs">
+          @switch (j.estado) {
+            @case ('trabajando') {
+              <i class="pi pi-building mr-1"></i>Trabajando · entraste a las {{ j.entrada }}
+            }
+            @case ('descanso') {
+              <i class="pi pi-pause mr-1"></i>En descanso · entraste a las {{ j.entrada }}
+            }
+            @case ('cerrada') {
+              <i class="pi pi-check-circle mr-1"></i>Jornada cerrada · entraste a las
+              {{ j.entrada }}
+            }
+          }
+        </div>
+      }
+    </div>
+  }
+
   <!-- Mi calendario de permisos (estilo Bizneo: resumen + mes + solicitar) -->
   <div class="gx-card">
     <div class="mb-3 flex items-center justify-between">

@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -88,7 +88,7 @@ const MESES = [
   ],
   templateUrl: './inicio.html',
 })
-export class Inicio implements OnInit {
+export class Inicio implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   protected readonly auth = inject(AuthService);
   protected readonly pomo = inject(PomodoroService);
@@ -212,6 +212,11 @@ export class Inicio implements OnInit {
 
   ngOnInit(): void {
     void this.cargar();
+    this.reloj = setInterval(() => this.ahora.set(new Date()), 1000);
+  }
+
+  ngOnDestroy(): void {
+    if (this.reloj !== null) clearInterval(this.reloj);
   }
 
   private async cargar(): Promise<void> {
@@ -282,6 +287,58 @@ export class Inicio implements OnInit {
 
   // ---------- mi dia ----------
 
+  /** Tic de a un segundo para el cronometro de la jornada. */
+  private readonly ahora = signal(new Date());
+  private reloj: ReturnType<typeof setInterval> | null = null;
+
+  /**
+   * Cronometro de jornada a partir de las marcas de hoy: corre desde la
+   * entrada, se congela en el descanso y al marcar la salida queda el total
+   * (el descanso marcado se descuenta).
+   */
+  readonly jornada = computed(() => {
+    const dia = this.miDia();
+    if (!dia || !this.vinculado()) return null;
+    const marca = (rol: string) =>
+      dia.asignaciones.find((a) => a.rol === rol)?.marca?.slice(0, 5) ?? null;
+    const entrada = marca('entrada_jornada');
+    if (!entrada) {
+      // sin entrada no hay nada que cronometrar; solo se muestra en dia laborable
+      return dia.laborable ? { estado: 'sin_entrada' as const, ms: 0, entrada: null } : null;
+    }
+    const e1 = horaDeHoy(entrada)!;
+    const s1 = horaDeHoy(marca('salida_descanso'));
+    const e2 = horaDeHoy(marca('entrada_descanso'));
+    const s2 = horaDeHoy(marca('salida_jornada'));
+    const ahora = this.ahora().getTime();
+
+    let estado: 'trabajando' | 'descanso' | 'cerrada';
+    let ms: number;
+    if (s2) {
+      estado = 'cerrada';
+      ms = s1 && e2 ? s1 - e1 + (s2 - e2) : s2 - e1;
+    } else if (e2) {
+      estado = 'trabajando';
+      ms = (s1 ?? e2) - e1 + (ahora - e2);
+    } else if (s1) {
+      estado = 'descanso';
+      ms = s1 - e1;
+    } else {
+      estado = 'trabajando';
+      ms = ahora - e1;
+    }
+    return { estado, ms: Math.max(0, ms), entrada };
+  });
+
+  formatoHms(ms: number): string {
+    const total = Math.floor(ms / 1000);
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    const dos = (n: number) => String(n).padStart(2, '0');
+    return `${dos(h)}:${dos(m)}:${dos(s)}`;
+  }
+
   rolMarca(rol: string): string {
     return ROL_MARCA[rol] ?? rol.replace(/_/g, ' ');
   }
@@ -321,6 +378,15 @@ function isoDe(d: Date): string {
 function mesDeHoy(): { anio: number; mes: number } {
   const d = new Date();
   return { anio: d.getFullYear(), mes: d.getMonth() };
+}
+
+/** 'HH:MM' de hoy -> timestamp en ms (null si no hay marca). */
+function horaDeHoy(hhmm: string | null): number | null {
+  if (!hhmm) return null;
+  const [h, m] = hhmm.split(':').map(Number);
+  const d = new Date();
+  d.setHours(h ?? 0, m ?? 0, 0, 0);
+  return d.getTime();
 }
 
 /** Dias calendario del rango, ambos inclusive (mediodia para esquivar DST). */
