@@ -1,187 +1,355 @@
-<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+<div class="mb-5 flex flex-wrap items-end justify-between gap-3">
   <div>
     <h1>Inicio</h1>
     <p class="text-gx-muted text-sm">
-      Hola, {{ auth.usuario()?.nombreCompleto || auth.usuario()?.email }}. Asi va el dia de hoy.
+      Hola, {{ auth.usuario()?.nombreCompleto || auth.usuario()?.email }}.
+      <span class="capitalize">{{ fechaLarga() }}</span>.
     </p>
   </div>
-  @if ((metricas()?.dispositivos?.length ?? 0) > 0) {
-    <label class="flex flex-col gap-1">
-      <span class="text-gx-muted text-xs font-semibold">Filtrar por biometrico</span>
-      <p-select
-        appendTo="body"
-        [(ngModel)]="dispositivoId"
-        (onChange)="cambiarFiltro()"
-        (onClear)="cambiarFiltro()"
-        [options]="metricas()?.dispositivos ?? []"
-        optionLabel="nombre"
-        optionValue="id"
-        [showClear]="true"
-        placeholder="Todos los biometricos"
-        styleClass="min-w-60"
-      />
-    </label>
-  }
+  <p-button label="Ir a mi agenda" icon="pi pi-calendar" [outlined]="true" routerLink="/agenda" />
 </div>
 
-<!-- KPIs del dia (con tendencia vs ayer) -->
-<div class="mb-6 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
-  @for (tile of tiles(); track tile.label) {
-    <div class="gx-card {{ tile.accentBg }} border-transparent">
-      <div class="text-gx-muted text-[0.72rem] font-semibold tracking-widest uppercase">
-        {{ tile.label }}
+<div class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+  <!-- Pomodoro general -->
+  <div class="gx-card">
+    <div class="mb-3 flex items-center justify-between">
+      <span class="text-gx-navy font-bold">Pomodoro</span>
+      <span class="text-gx-muted text-xs">Hoy: {{ pomo.hechos() }}</span>
+    </div>
+
+    <div class="mb-3 flex justify-center gap-1.5">
+      <button
+        type="button"
+        class="cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition"
+        [class.bg-gx-primary]="pomo.fase() === 'foco'"
+        [class.text-white]="pomo.fase() === 'foco'"
+        [class.text-gx-muted]="pomo.fase() !== 'foco'"
+        [class.hover:bg-gx-hover]="pomo.fase() !== 'foco'"
+        (click)="elegirFase('foco')"
+      >
+        Foco
+      </button>
+      <button
+        type="button"
+        class="cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition"
+        [class.bg-gx-primary]="pomo.fase() === 'descanso'"
+        [class.text-white]="pomo.fase() === 'descanso'"
+        [class.text-gx-muted]="pomo.fase() !== 'descanso'"
+        [class.hover:bg-gx-hover]="pomo.fase() !== 'descanso'"
+        (click)="elegirFase('descanso')"
+      >
+        Descanso
+      </button>
+      <button
+        type="button"
+        class="cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition"
+        [class.bg-gx-primary]="pomo.fase() === 'descansoLargo'"
+        [class.text-white]="pomo.fase() === 'descansoLargo'"
+        [class.text-gx-muted]="pomo.fase() !== 'descansoLargo'"
+        [class.hover:bg-gx-hover]="pomo.fase() !== 'descansoLargo'"
+        (click)="elegirFase('descansoLargo')"
+      >
+        Descanso largo
+      </button>
+    </div>
+
+    <div class="text-gx-navy text-center text-6xl font-bold tabular-nums">
+      {{ pomo.restanteTexto() }}
+    </div>
+    <div class="bg-gx-bg mx-auto mt-3 h-1.5 w-full overflow-hidden rounded-full">
+      <div
+        class="bg-gx-primary h-full rounded-full transition-all"
+        [style.width.%]="pomo.progreso() * 100"
+      ></div>
+    </div>
+    <div class="text-gx-muted mt-2 text-center text-xs">
+      Ciclo {{ pomo.ciclo() }} de 4 · al cuarto foco toca el descanso largo
+    </div>
+
+    <div class="mt-4 flex justify-center gap-2">
+      @if (pomo.estado() === 'corriendo') {
+        <p-button label="Pausar" icon="pi pi-pause" (onClick)="pomo.pausar()" />
+      } @else {
+        <p-button
+          [label]="pomo.estado() === 'pausado' ? 'Reanudar' : 'Iniciar'"
+          icon="pi pi-play"
+          (onClick)="pomo.iniciar()"
+        />
+      }
+      <p-button
+        label="Reiniciar"
+        severity="secondary"
+        [text]="true"
+        (onClick)="pomo.reiniciar()"
+      />
+      <p-button label="Saltar" severity="secondary" [text]="true" (onClick)="pomo.saltar()" />
+    </div>
+
+    <div class="mt-4 grid grid-cols-3 gap-2">
+      <label class="flex flex-col gap-1">
+        <span class="text-gx-muted text-[0.65rem] font-semibold uppercase">Foco</span>
+        <p-select
+          appendTo="body"
+          size="small"
+          [options]="duracionesFoco"
+          [ngModel]="pomo.config().foco"
+          (ngModelChange)="pomo.cambiarConfig('foco', $event)"
+        >
+          <ng-template #selectedItem let-m>{{ m }} min</ng-template>
+          <ng-template #item let-m>{{ m }} min</ng-template>
+        </p-select>
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="text-gx-muted text-[0.65rem] font-semibold uppercase">Descanso</span>
+        <p-select
+          appendTo="body"
+          size="small"
+          [options]="duracionesDescanso"
+          [ngModel]="pomo.config().descanso"
+          (ngModelChange)="pomo.cambiarConfig('descanso', $event)"
+        >
+          <ng-template #selectedItem let-m>{{ m }} min</ng-template>
+          <ng-template #item let-m>{{ m }} min</ng-template>
+        </p-select>
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="text-gx-muted text-[0.65rem] font-semibold uppercase">Largo</span>
+        <p-select
+          appendTo="body"
+          size="small"
+          [options]="duracionesDescanso"
+          [ngModel]="pomo.config().descansoLargo"
+          (ngModelChange)="pomo.cambiarConfig('descansoLargo', $event)"
+        >
+          <ng-template #selectedItem let-m>{{ m }} min</ng-template>
+          <ng-template #item let-m>{{ m }} min</ng-template>
+        </p-select>
+      </label>
+    </div>
+  </div>
+
+  <!-- Mi dia: marcas de hoy contra mi horario -->
+  <div class="gx-card">
+    <div class="mb-3 flex items-center justify-between">
+      <span class="text-gx-navy font-bold">Mi dia</span>
+      <p-button label="Mi asistencia" size="small" [text]="true" routerLink="/mi-asistencia" />
+    </div>
+    @if (cargando()) {
+      <div class="text-gx-muted py-4 text-center text-sm">Cargando...</div>
+    } @else if (!vinculado()) {
+      <div class="text-gx-muted py-4 text-sm">
+        Tu cuenta no esta vinculada a un empleado, asi que no hay marcas que mostrar.
       </div>
-      <div class="mt-1 flex items-baseline gap-2">
-        <span class="text-3xl font-bold {{ tile.accentText }}">{{ tile.valor }}{{ tile.sufijo }}</span>
-        @if (tile.suben && tile.delta) {
-          <span class="text-xs font-semibold {{ deltaClase(tile) }}">
-            {{ tile.delta > 0 ? '↑' : '↓' }}{{ abs(tile.delta) }}
-          </span>
+    } @else if (miDia(); as dia) {
+      @if (dia.feriadoNombre) {
+        <p-tag severity="info" [value]="'Feriado: ' + dia.feriadoNombre" styleClass="mb-2" />
+      }
+      @if (!dia.laborable && !dia.feriadoNombre) {
+        <div class="text-gx-muted py-4 text-sm">Hoy no es dia laborable para tu horario.</div>
+      } @else {
+        <div class="flex flex-col gap-1.5">
+          @for (a of dia.asignaciones; track a.rol) {
+            <div class="flex items-center gap-2 text-sm">
+              <span class="text-gx-muted w-40 shrink-0">{{ rolMarca(a.rol) }}</span>
+              <span class="text-gx-muted text-xs">esperado {{ hora(a.esperado) }}</span>
+              <span
+                class="ml-auto font-bold tabular-nums"
+                [class.text-gx-muted]="!a.marca"
+              >
+                {{ hora(a.marca) }}
+              </span>
+            </div>
+          }
+        </div>
+        @if (dia.retrasoMin > 0) {
+          <div class="text-gx-danger mt-2 text-xs font-semibold">
+            Retraso de {{ dia.retrasoMin }} min hoy
+          </div>
+        } @else if (dia.nMarcas > 0) {
+          <div class="text-gx-success mt-2 text-xs font-semibold">Puntual hoy</div>
         }
-      </div>
-      @if (tile.suben) {
-        <div class="text-gx-muted mt-0.5 text-[0.65rem]">vs ayer</div>
+      }
+    } @else {
+      <div class="text-gx-muted py-4 text-sm">Sin datos de hoy todavia.</div>
+    }
+  </div>
+
+  <!-- Mis tareas -->
+  <div class="gx-card">
+    <div class="mb-3 flex items-center justify-between">
+      <span class="text-gx-navy font-bold">Mis tareas</span>
+      @if (resumen(); as r) {
+        <span class="text-gx-muted text-xs">
+          {{ r.pendientesTotal }} pendientes
+          @if (r.tareasVencidas > 0) {
+            <span class="text-gx-danger font-semibold">· {{ r.tareasVencidas }} vencidas</span>
+          }
+        </span>
       }
     </div>
-  } @empty {
-    @for (i of [1, 2, 3, 4, 5, 6]; track i) {
-      <div class="gx-card h-24 animate-pulse"></div>
+
+    <div class="mb-3 flex items-center gap-2">
+      <input
+        pInputText
+        class="flex-1"
+        placeholder="Tarea rapida y Enter"
+        [(ngModel)]="quickTitulo"
+        (keyup.enter)="quickAdd()"
+      />
+      @if (quickTitulo.trim()) {
+        <p-button label="Agregar" size="small" [loading]="creandoQuick()" (onClick)="quickAdd()" />
+      }
+    </div>
+
+    @if (cargando()) {
+      <div class="text-gx-muted py-4 text-center text-sm">Cargando...</div>
+    } @else {
+      <div class="flex flex-col gap-1">
+        @for (t of tareasDelDia(); track t.id) {
+          <div class="hover:bg-gx-hover group flex items-center gap-2.5 rounded-lg px-1.5 py-1.5">
+            <button
+              type="button"
+              class="border-gx-border hover:border-gx-primary grid size-5 shrink-0 cursor-pointer place-items-center rounded-full border-2 transition"
+              title="Completar"
+              (click)="completar(t)"
+            >
+              <i
+                class="pi pi-check text-gx-primary text-[0.6rem] opacity-0 transition group-hover:opacity-60"
+              ></i>
+            </button>
+            <span
+              class="inline-block size-2 shrink-0 rounded-full"
+              [style.background]="colorPrioridad(t.prioridad)"
+            ></span>
+            <span class="min-w-0 flex-1 truncate text-sm">{{ t.titulo }}</span>
+            @if (t.fechaLimite) {
+              <span
+                class="shrink-0 text-xs tabular-nums"
+                [class.text-gx-danger]="vencida(t)"
+                [class.font-semibold]="vencida(t)"
+                [class.text-gx-muted]="!vencida(t)"
+              >
+                {{ vencida(t) ? 'vencida · ' : '' }}{{ t.fechaLimite | date: 'dd/MM' }}
+              </span>
+            }
+          </div>
+        } @empty {
+          <div class="text-gx-muted py-4 text-center text-sm">
+            Sin tareas pendientes. Buen momento para un pomodoro.
+          </div>
+        }
+      </div>
+      @if ((resumen()?.pendientesTotal ?? 0) > tareasDelDia().length) {
+        <p-button
+          label="Ver todas en la agenda"
+          size="small"
+          [text]="true"
+          styleClass="mt-1"
+          routerLink="/agenda"
+        />
+      }
     }
+  </div>
+
+  <!-- Proximos eventos (7 dias) -->
+  <div class="gx-card">
+    <div class="mb-3 flex items-center justify-between">
+      <span class="text-gx-navy font-bold">Proximos eventos</span>
+      <p-button label="Agenda" size="small" [text]="true" routerLink="/agenda" />
+    </div>
+    @if (cargando()) {
+      <div class="text-gx-muted py-4 text-center text-sm">Cargando...</div>
+    } @else {
+      <div class="flex flex-col gap-2">
+        @for (e of resumen()?.proximosEventos ?? []; track e.id) {
+          <div class="flex items-center gap-2.5">
+            <span
+              class="inline-block size-2.5 shrink-0 rounded-full"
+              [style.background]="colorEvento(e.tipo)"
+            ></span>
+            <span class="min-w-0 flex-1 truncate text-sm">{{ e.titulo }}</span>
+            <span class="text-gx-muted shrink-0 text-xs tabular-nums">
+              {{ e.inicia | date: (e.todoElDia ? 'dd/MM' : 'dd/MM HH:mm') }}
+            </span>
+          </div>
+        } @empty {
+          <div class="text-gx-muted py-4 text-center text-sm">
+            Nada agendado para los proximos 7 dias.
+          </div>
+        }
+      </div>
+    }
+  </div>
+
+  <!-- Permisos rapidos -->
+  <div class="gx-card">
+    <div class="mb-3 flex items-center justify-between">
+      <span class="text-gx-navy font-bold">Permisos</span>
+      <p-button label="Solicitar" size="small" icon="pi pi-plus" routerLink="/permisos" />
+    </div>
+    @if (cargando()) {
+      <div class="text-gx-muted py-4 text-center text-sm">Cargando...</div>
+    } @else {
+      <div class="flex flex-col gap-2">
+        @for (p of permisos(); track p.id) {
+          <div class="flex items-center gap-2.5">
+            <span class="min-w-0 flex-1 truncate text-sm capitalize">{{ tipoPermiso(p.tipo) }}</span>
+            <span class="text-gx-muted shrink-0 text-xs tabular-nums">
+              {{ p.fechaDesde | date: 'dd/MM' }} - {{ p.fechaHasta | date: 'dd/MM' }}
+            </span>
+            <p-tag
+              [value]="estadoPermiso(p).label"
+              [severity]="$any(estadoPermiso(p).sev)"
+              styleClass="shrink-0 text-[0.65rem]"
+            />
+          </div>
+        } @empty {
+          <div class="text-gx-muted py-4 text-center text-sm">
+            No solicitaste permisos todavia.
+          </div>
+        }
+      </div>
+    }
+  </div>
+
+  <!-- Estado del equipo (jefes, rrhh y admin) -->
+  @if (esGestion()) {
+    <div class="gx-card">
+      <div class="mb-3 flex items-center justify-between">
+        <span class="text-gx-navy font-bold">Mi equipo hoy</span>
+        <p-button label="Dashboard" size="small" [text]="true" routerLink="/dashboard" />
+      </div>
+      @if (cargando()) {
+        <div class="text-gx-muted py-4 text-center text-sm">Cargando...</div>
+      } @else if (equipoHoy(); as k) {
+        <div class="grid grid-cols-2 gap-3">
+          <div class="bg-gx-bg rounded-lg p-3">
+            <div class="text-gx-muted text-[0.65rem] font-semibold uppercase">Presentes</div>
+            <div class="text-gx-success text-2xl font-bold">{{ k.presentes }}</div>
+          </div>
+          <div class="bg-gx-bg rounded-lg p-3">
+            <div class="text-gx-muted text-[0.65rem] font-semibold uppercase">Sin marcar</div>
+            <div class="text-2xl font-bold" [class.text-gx-danger]="k.sinMarcar > 0">
+              {{ k.sinMarcar }}
+            </div>
+          </div>
+          <div class="bg-gx-bg rounded-lg p-3">
+            <div class="text-gx-muted text-[0.65rem] font-semibold uppercase">Retrasos</div>
+            <div class="text-2xl font-bold" [style.color]="k.retrasos > 0 ? '#f28c38' : null">
+              {{ k.retrasos }}
+            </div>
+            @if (k.minutosRetraso > 0) {
+              <div class="text-gx-muted text-xs">{{ k.minutosRetraso }} min en total</div>
+            }
+          </div>
+          <div class="bg-gx-bg rounded-lg p-3">
+            <div class="text-gx-muted text-[0.65rem] font-semibold uppercase">Con permiso</div>
+            <div class="text-2xl font-bold">{{ k.conPermiso }}</div>
+          </div>
+        </div>
+      } @else {
+        <div class="text-gx-muted py-4 text-center text-sm">Sin datos del dia.</div>
+      }
+    </div>
   }
-</div>
-
-<!-- Graficas: barras + donut -->
-<div class="mb-6 grid gap-4 lg:grid-cols-3">
-  <div class="gx-card lg:col-span-2">
-    <h2 class="mb-3">Asistentes, retrasos y ausencias (14 dias)</h2>
-    <div class="h-64">
-      <p-chart type="bar" [data]="datosTendencia()" [options]="opcionesBarra" />
-    </div>
-  </div>
-  <div class="gx-card flex flex-col">
-    <h2 class="mb-3">Asistencia de hoy</h2>
-    <div class="flex flex-1 flex-col items-center justify-center py-2">
-      <div class="w-48">
-        <p-chart type="doughnut" [data]="datosAsistencia()" [options]="opcionesDonut" />
-      </div>
-      <div class="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs">
-        <span class="flex items-center gap-1.5">
-          <span class="inline-block size-2.5 rounded-full" style="background: #21b0a0"></span>Presentes
-        </span>
-        <span class="flex items-center gap-1.5">
-          <span class="inline-block size-2.5 rounded-full" style="background: #f5c33b"></span>Sin marcar
-        </span>
-        <span class="flex items-center gap-1.5">
-          <span class="inline-block size-2.5 rounded-full" style="background: #29a8e0"></span>Con permiso
-        </span>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- Ranking de puntualidad -->
-<div class="gx-card mb-6">
-  <h2 class="mb-4">Ranking de puntualidad (14 dias)</h2>
-  <app-ranking-puntualidad [ranking]="metricas()?.ranking ?? null" />
-</div>
-
-<!-- Comparativa por sucursal -->
-<div class="gx-card mb-6 p-0!">
-  <div class="border-gx-border-soft flex items-center justify-between border-b px-5 py-4">
-    <h2>Comparativa por sucursal</h2>
-    <span class="text-gx-muted text-xs">Hoy</span>
-  </div>
-  <p-table [value]="metricas()?.porSucursal ?? []" [loading]="cargando()">
-    <ng-template #header>
-      <tr>
-        <th>Sucursal</th>
-        <th class="text-right!">Presentes</th>
-        <th class="text-right!">Retrasos</th>
-        <th class="text-right!">Min. acumulados</th>
-        <th class="text-right!">Equipos</th>
-      </tr>
-    </ng-template>
-    <ng-template #body let-s>
-      <tr class="hover:bg-gx-active cursor-pointer" (click)="irASucursal(s.sucursal)">
-        <td>
-          <span
-            class="mr-1.5 inline-block size-2.5 rounded-full align-middle"
-            [style.background]="s.color ?? '#d8dee4'"
-          ></span>
-          <span class="font-semibold">{{ s.sucursal }}</span>
-        </td>
-        <td class="text-right tabular-nums">{{ s.presentes }}/{{ s.laborables }}</td>
-        <td class="text-right tabular-nums">{{ s.retrasos }}</td>
-        <td
-          class="text-right tabular-nums"
-          [class.text-chart-5]="s.minutosRetraso > 0"
-          [class.font-bold]="s.minutosRetraso > 0"
-        >
-          {{ s.minutosRetraso }}
-        </td>
-        <td class="text-right">
-          <p-tag
-            [severity]="
-              s.equiposOnline === s.equiposTotal && s.equiposTotal > 0
-                ? 'success'
-                : s.equiposTotal === 0
-                  ? 'secondary'
-                  : 'danger'
-            "
-            [value]="s.equiposOnline + '/' + s.equiposTotal + ' online'"
-          />
-        </td>
-      </tr>
-    </ng-template>
-    <ng-template #emptymessage>
-      <tr>
-        <td colspan="5" class="text-gx-muted py-6 text-center">Sin datos de sucursales</td>
-      </tr>
-    </ng-template>
-  </p-table>
-</div>
-
-<!-- Marcas en vivo -->
-<div class="gx-card p-0!">
-  <div class="border-gx-border-soft flex items-center justify-between border-b px-5 py-4">
-    <h2>Ultimas marcaciones</h2>
-    <span class="text-gx-muted text-xs">Se actualiza cada 30 s</span>
-  </div>
-  <p-table [value]="recientes()" [rows]="10" [paginator]="recientes().length > 10">
-    <ng-template #header>
-      <tr>
-        <th>Hora</th>
-        <th>Empleado</th>
-        <th>Equipo</th>
-        <th>Origen</th>
-      </tr>
-    </ng-template>
-    <ng-template #body let-m>
-      <tr>
-        <td class="tabular-nums">{{ m.punchLocal | date: 'dd/MM HH:mm:ss' : 'UTC' }}</td>
-        <td>
-          {{ m.empleado?.nombre ?? 'Desconocido' }}
-          <span class="text-gx-muted font-mono text-xs">{{ m.pinRaw }}</span>
-        </td>
-        <td>
-          {{ m.dispositivo?.alias || m.dispositivo?.sn || 'Manual' }}
-          @if (m.dispositivo) {
-            <span class="text-gx-muted text-xs">· {{ m.dispositivo.sucursal.codigo }}</span>
-          }
-        </td>
-        <td>
-          @if (m.origen === 'manual') {
-            <p-tag severity="warn" value="Manual" />
-          } @else {
-            <p-tag severity="success" value="Biometrico" />
-          }
-        </td>
-      </tr>
-    </ng-template>
-    <ng-template #emptymessage>
-      <tr>
-        <td colspan="4" class="text-gx-muted py-8 text-center">Todavia no hay marcaciones</td>
-      </tr>
-    </ng-template>
-  </p-table>
 </div>

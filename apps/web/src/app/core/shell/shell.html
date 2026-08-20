@@ -80,6 +80,21 @@
         </div>
 
         <div class="ml-auto flex items-center gap-1.5">
+          <!-- Pomodoro en marcha: el tiempo siempre a la vista, toca y va al Inicio -->
+          @if (pomo.estado() !== 'parado') {
+            <a
+              routerLink="/inicio"
+              class="bg-gx-active text-gx-navy flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold tabular-nums no-underline"
+              [title]="pomo.etiquetaFase()"
+            >
+              <i
+                class="pi text-[0.65rem]"
+                [class.pi-play]="pomo.estado() === 'corriendo'"
+                [class.pi-pause]="pomo.estado() === 'pausado'"
+              ></i>
+              {{ pomo.restanteTexto() }}
+            </a>
+          }
           <button
             type="button"
             class="text-gx-muted hover:text-gx-primary hover:bg-gx-hover relative grid size-10 cursor-pointer place-items-center rounded-lg transition"

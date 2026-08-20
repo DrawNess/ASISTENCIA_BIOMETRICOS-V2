@@ -11,6 +11,7 @@ import { ROL_LABEL, type Rol } from '@asistencia/shared';
 import { AuthService } from '../auth.service';
 import { ApiService } from '../api.service';
 import { BrandingService } from '../branding.service';
+import { PomodoroService } from '../pomodoro.service';
 import { CambiarPassword } from '../cambiar-password/cambiar-password';
 
 interface NavItem {
@@ -235,6 +236,7 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly auth = inject(AuthService);
   private readonly api = inject(ApiService);
   protected readonly marca = inject(BrandingService);
+  protected readonly pomo = inject(PomodoroService);
   private readonly router = inject(Router);
   private readonly avisos = inject(MessageService);
   private timer: ReturnType<typeof setInterval> | undefined;
