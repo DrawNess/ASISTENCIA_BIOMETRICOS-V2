@@ -27,6 +27,7 @@ import { AuthService } from '../../core/auth.service';
 import { colorPrioridad, nombreDe, type TareaDto, type UsuarioMinDto } from './agenda.types';
 import { TareaForm } from './tarea-form';
 import { CrearAgenda, type EventoEdicion, type RangoSeleccion } from './crear-agenda';
+import { MisCitas } from './mis-citas';
 
 /** Item del calendario tal como lo manda la API. */
 interface AgendaItem {
@@ -60,6 +61,7 @@ interface AgendaItem {
     FullCalendarModule,
     TareaForm,
     CrearAgenda,
+    MisCitas,
   ],
   templateUrl: './agenda.html',
 })
@@ -86,6 +88,7 @@ export class Agenda implements OnInit {
   verDeId: number | null = null;
 
   readonly modalAgendar = signal(false);
+  readonly mostrarMisCitas = signal(false);
   readonly rango = signal<RangoSeleccion | null>(null);
   readonly eventoEdit = signal<EventoEdicion | null>(null);
 

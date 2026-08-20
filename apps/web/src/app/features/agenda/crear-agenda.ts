@@ -48,6 +48,19 @@ interface DetalleEventoDto {
   participantes: ParticipanteDto[];
 }
 
+interface AgendaCitasOpcion {
+  id: number;
+  titulo: string;
+  descripcion: string | null;
+  duracionMin: number;
+  dueno: UsuarioMinDto;
+}
+
+interface HuecoCita {
+  inicia: string;
+  termina: string;
+}
+
 const PALETA = ['#004ab1', '#29a8e0', '#21b0a0', '#f5c33b', '#f28c38', '#6abf69', '#8b7fd4', '#e05d5d'];
 
 /**
@@ -82,10 +95,11 @@ export class CrearAgenda {
   readonly tipos = [
     { label: 'Tarea', value: 'tarea' },
     { label: 'Evento', value: 'evento' },
+    { label: 'Cita', value: 'cita' },
   ];
   readonly prioridades = PRIORIDADES;
 
-  readonly tipo = signal<'tarea' | 'evento'>('tarea');
+  readonly tipo = signal<'tarea' | 'evento' | 'cita'>('tarea');
   readonly guardando = signal(false);
   /** A quienes puedo asignarles tareas (segun mi rol). */
   readonly asignables = signal<UsuarioMinDto[]>([]);
@@ -93,6 +107,10 @@ export class CrearAgenda {
   readonly usuarios = signal<UsuarioMinDto[]>([]);
   /** Detalle del evento en edicion (organizador + respuestas). */
   readonly detalle = signal<DetalleEventoDto | null>(null);
+  /** Agendas de citas publicadas por otros, para reservar. */
+  readonly agendasCitas = signal<AgendaCitasOpcion[]>([]);
+  readonly huecos = signal<HuecoCita[]>([]);
+  readonly buscandoHuecos = signal(false);
 
   titulo = '';
   notas = '';
@@ -105,6 +123,8 @@ export class CrearAgenda {
   todoElDia = false;
   asignadosIds: number[] = [];
   invitadosIds: number[] = [];
+  citaAgendaId: number | null = null;
+  citaInicia = '';
 
   /** Para invitar: todos menos yo (yo soy el organizador). */
   readonly invitables = computed(() =>
@@ -155,17 +175,51 @@ export class CrearAgenda {
         this.asignadosIds = [];
         this.invitadosIds = [];
       }
+      this.citaAgendaId = null;
+      this.citaInicia = '';
+      this.huecos.set([]);
       void this.cargarListas();
     });
   }
 
   private async cargarListas(): Promise<void> {
-    const [asignables, usuarios] = await Promise.all([
+    const yo = this.auth.usuario()?.id;
+    const [asignables, usuarios, agendas] = await Promise.all([
       this.api.get<UsuarioMinDto[]>('/tareas/asignables').catch(() => []),
       this.api.get<UsuarioMinDto[]>('/agenda/usuarios').catch(() => []),
+      this.api.get<AgendaCitasOpcion[]>('/citas/agendas').catch(() => []),
     ]);
     this.asignables.set(asignables);
     this.usuarios.set(usuarios);
+    this.agendasCitas.set(agendas.filter((a) => a.dueno.id !== yo));
+  }
+
+  /** Huecos libres de la agenda elegida para la fecha elegida. */
+  async buscarHuecos(): Promise<void> {
+    this.citaInicia = '';
+    if (!this.citaAgendaId || !this.fecha) {
+      this.huecos.set([]);
+      return;
+    }
+    this.buscandoHuecos.set(true);
+    try {
+      const h = await this.api.get<HuecoCita[]>(
+        `/citas/agendas/${this.citaAgendaId}/disponibilidad?desde=${this.fecha}&hasta=${this.fecha}`,
+      );
+      this.huecos.set(h);
+    } catch {
+      this.huecos.set([]);
+    } finally {
+      this.buscandoHuecos.set(false);
+    }
+  }
+
+  agendaElegida(): AgendaCitasOpcion | null {
+    return this.agendasCitas().find((a) => a.id === this.citaAgendaId) ?? null;
+  }
+
+  horaLocal(isoStr: string): string {
+    return local(isoStr);
   }
 
   private async cargarDetalle(eventoId: number): Promise<void> {
@@ -211,6 +265,10 @@ export class CrearAgenda {
   }
 
   async guardar(): Promise<void> {
+    if (this.tipo() === 'cita') {
+      await this.reservarCita();
+      return;
+    }
     if (!this.titulo.trim()) {
       this.toast.add({ severity: 'warn', summary: 'Ponele un titulo' });
       return;
@@ -248,6 +306,33 @@ export class CrearAgenda {
       this.cambio.emit();
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'No se pudo guardar', detail: msg(e) });
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  private async reservarCita(): Promise<void> {
+    if (!this.citaAgendaId) {
+      this.toast.add({ severity: 'warn', summary: 'Elegi con quien es la cita' });
+      return;
+    }
+    if (!this.citaInicia) {
+      this.toast.add({ severity: 'warn', summary: 'Elegi un horario libre' });
+      return;
+    }
+    this.guardando.set(true);
+    try {
+      await this.api.post(`/citas/agendas/${this.citaAgendaId}/reservar`, {
+        inicia: this.citaInicia,
+        notas: this.notas.trim() || null,
+      });
+      this.visible.set(false);
+      this.toast.add({ severity: 'success', summary: 'Cita reservada' });
+      this.cambio.emit();
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo reservar', detail: msg(e) });
+      // el hueco pudo habersele adelantado otro: refrescar la lista
+      void this.buscarHuecos();
     } finally {
       this.guardando.set(false);
     }

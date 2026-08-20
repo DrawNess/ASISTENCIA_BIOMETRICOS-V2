@@ -18,16 +18,18 @@
       />
     }
 
-    <label class="flex flex-col gap-1.5">
-      <span class="text-gx-muted text-xs font-semibold">Titulo</span>
-      <input
-        pInputText
-        [(ngModel)]="titulo"
-        [disabled]="soloLectura()"
-        [placeholder]="tipo() === 'tarea' ? 'Que hay que hacer' : 'Como se llama el evento'"
-        (keyup.enter)="guardar()"
-      />
-    </label>
+    @if (tipo() !== 'cita') {
+      <label class="flex flex-col gap-1.5">
+        <span class="text-gx-muted text-xs font-semibold">Titulo</span>
+        <input
+          pInputText
+          [(ngModel)]="titulo"
+          [disabled]="soloLectura()"
+          [placeholder]="tipo() === 'tarea' ? 'Que hay que hacer' : 'Como se llama el evento'"
+          (keyup.enter)="guardar()"
+        />
+      </label>
+    }
 
     @if (tipo() === 'tarea') {
       <div class="grid grid-cols-2 gap-3">
@@ -81,6 +83,87 @@
             Con varias personas se crea una tarea para cada una.
           </span>
         </label>
+      }
+    } @else if (tipo() === 'cita') {
+      @if (agendasCitas().length === 0) {
+        <div class="text-gx-muted py-3 text-center text-sm">
+          Nadie publico una agenda de citas todavia. Publica la tuya desde el boton
+          "Mis citas" de la agenda.
+        </div>
+      } @else {
+        <label class="flex flex-col gap-1.5">
+          <span class="text-gx-muted text-xs font-semibold">Con quien</span>
+          <p-select
+            appendTo="body"
+            [(ngModel)]="citaAgendaId"
+            [options]="agendasCitas()"
+            optionValue="id"
+            optionLabel="titulo"
+            [filter]="true"
+            filterBy="titulo,dueno.nombreCompleto,dueno.email"
+            filterPlaceHolder="Escribi un nombre"
+            placeholder="Elegi una agenda de citas"
+            (onChange)="buscarHuecos()"
+          >
+            <ng-template #selectedItem let-a>
+              {{ a.titulo }} — {{ nombre(a.dueno) }}
+            </ng-template>
+            <ng-template #item let-a>
+              <span class="flex items-center gap-2">
+                <span
+                  class="grid size-7 shrink-0 place-items-center rounded-full text-[0.65rem] font-bold text-white"
+                  [style.background]="colorDe(a.dueno)"
+                >
+                  {{ iniciales(a.dueno) }}
+                </span>
+                <span class="min-w-0">
+                  <span class="block text-sm leading-tight">{{ a.titulo }}</span>
+                  <span class="text-gx-muted block text-xs leading-tight">
+                    {{ nombre(a.dueno) }} · {{ a.duracionMin }} min
+                  </span>
+                </span>
+              </span>
+            </ng-template>
+          </p-select>
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <span class="text-gx-muted text-xs font-semibold">Fecha</span>
+          <input type="date" pInputText [(ngModel)]="fecha" (ngModelChange)="buscarHuecos()" />
+        </label>
+        @if (agendaElegida(); as ag) {
+          @if (ag.descripcion) {
+            <p class="text-gx-muted -mt-2 text-xs">{{ ag.descripcion }}</p>
+          }
+          <div class="flex flex-col gap-1.5">
+            <span class="text-gx-muted text-xs font-semibold">
+              Horarios libres ({{ ag.duracionMin }} min)
+            </span>
+            @if (buscandoHuecos()) {
+              <span class="text-gx-muted py-2 text-sm">Buscando horarios...</span>
+            } @else if (huecos().length === 0) {
+              <span class="text-gx-muted py-2 text-sm">
+                No hay horarios libres ese dia. Proba con otra fecha.
+              </span>
+            } @else {
+              <div class="grid grid-cols-4 gap-1.5">
+                @for (h of huecos(); track h.inicia) {
+                  <button
+                    type="button"
+                    class="rounded-lg border py-1.5 text-sm transition-colors"
+                    [class.border-gx-border]="citaInicia !== h.inicia"
+                    [class.hover:border-gx-primary]="citaInicia !== h.inicia"
+                    [class.border-gx-primary]="citaInicia === h.inicia"
+                    [class.bg-gx-primary]="citaInicia === h.inicia"
+                    [class.text-white]="citaInicia === h.inicia"
+                    (click)="citaInicia = h.inicia"
+                  >
+                    {{ horaLocal(h.inicia) }}
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        }
       }
     } @else {
       <div class="grid grid-cols-2 gap-3">
@@ -250,7 +333,7 @@
     <p-button label="Cerrar" severity="secondary" [text]="true" (onClick)="visible.set(false)" />
     @if (!soloLectura()) {
       <p-button
-        [label]="editandoEvento ? 'Guardar' : 'Agendar'"
+        [label]="editandoEvento ? 'Guardar' : tipo() === 'cita' ? 'Reservar' : 'Agendar'"
         [loading]="guardando()"
         (onClick)="guardar()"
       />

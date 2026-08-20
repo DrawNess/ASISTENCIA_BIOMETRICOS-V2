@@ -110,6 +110,7 @@ model Empresa {
   jornadas       JornadaCalculada[]
   tareas         Tarea[]
   eventos        Evento[]
+  agendasCitas   AgendaCitas[]
 
   @@map("empresa")
 }
@@ -543,6 +544,7 @@ model Usuario {
   tareasCreadas        Tarea[]              @relation("TareaCreadaPor")
   eventosCreados       Evento[]             @relation("EventoCreadoPor")
   eventosParticipa     EventoParticipante[]
+  agendasCitas         AgendaCitas[]        @relation("CitasDueno")
 
   @@unique([empresaId, email])
   @@map("usuario")
@@ -668,6 +670,7 @@ enum TipoEvento {
   reunion
   capacitacion
   entrega
+  cita
   otro
 }
 
@@ -722,6 +725,8 @@ model Evento {
   todoElDia   Boolean    @default(false) @map("todo_el_dia")
   areaId      Int?       @map("area_id")
   creadoPorId Int        @map("creado_por_id")
+  // si nacio de una reserva de cita, de que agenda
+  agendaCitasId Int?     @map("agenda_citas_id")
   cancelado   Boolean    @default(false)
   creado      DateTime   @default(now()) @db.Timestamptz(6)
   actualizado DateTime   @updatedAt @db.Timestamptz(6)
@@ -729,6 +734,7 @@ model Evento {
   empresa       Empresa              @relation(fields: [empresaId], references: [id])
   creadoPor     Usuario              @relation("EventoCreadoPor", fields: [creadoPorId], references: [id])
   area          Area?                @relation(fields: [areaId], references: [id])
+  agendaCitas   AgendaCitas?         @relation(fields: [agendaCitasId], references: [id])
   participantes EventoParticipante[]
 
   @@index([empresaId, inicia])
@@ -746,4 +752,27 @@ model EventoParticipante {
   @@id([eventoId, usuarioId])
   @@index([usuarioId])
   @@map("evento_participante")
+}
+
+// Agenda de citas (Google "appointment schedule"): el duenio publica su
+// disponibilidad y cualquiera de la empresa reserva un horario libre.
+model AgendaCitas {
+  id          Int     @id @default(autoincrement())
+  empresaId   Int     @map("empresa_id")
+  duenoId     Int     @map("dueno_id")
+  titulo      String // 'Consultas con Sistemas'
+  descripcion String?
+  duracionMin Int     @default(30) @map("duracion_min")
+  // ventanas semanales: [{dia 0=lunes..6=domingo, desde 'HH:MM', hasta 'HH:MM'}]
+  disponibilidad Json  @default("[]")
+  activa      Boolean @default(true)
+  creado      DateTime @default(now()) @db.Timestamptz(6)
+  actualizado DateTime @updatedAt @db.Timestamptz(6)
+
+  empresa Empresa  @relation(fields: [empresaId], references: [id])
+  dueno   Usuario  @relation("CitasDueno", fields: [duenoId], references: [id])
+  citas   Evento[]
+
+  @@index([empresaId, activa])
+  @@map("agenda_citas")
 }

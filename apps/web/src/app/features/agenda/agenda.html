@@ -20,6 +20,12 @@
       <ng-template #selectedItem let-u>Agenda de {{ u.nombreCompleto || u.email }}</ng-template>
     </p-select>
     <p-button
+      label="Mis citas"
+      icon="pi pi-clock"
+      [outlined]="true"
+      (onClick)="mostrarMisCitas.set(true)"
+    />
+    <p-button
       label="Agendar"
       icon="pi pi-calendar-plus"
       [outlined]="true"
@@ -251,3 +257,4 @@
   [evento]="eventoEdit()"
   (cambio)="cargar()"
 />
+<app-mis-citas [(visible)]="mostrarMisCitas" (cambio)="cargar()" />

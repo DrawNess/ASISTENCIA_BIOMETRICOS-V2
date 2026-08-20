@@ -63,6 +63,11 @@ const AVISOS: Record<string, { titulo: string; detalle: string; ruta: string }> 
     detalle: 'Tu solicitud fue rechazada. Toca para ver el motivo.',
     ruta: '/permisos',
   },
+  cita_reservada: {
+    titulo: 'Cita reservada',
+    detalle: 'Alguien reservo un horario contigo. Toca para verla.',
+    ruta: '/agenda',
+  },
   evento_invitacion: {
     titulo: 'Invitacion a evento',
     detalle: 'Te invitaron a un evento. Toca para responder.',

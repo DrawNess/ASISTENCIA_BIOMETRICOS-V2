@@ -1,0 +1,117 @@
+<p-dialog
+  header="Mi agenda de citas"
+  [visible]="visible()"
+  (visibleChange)="visible.set($event)"
+  [modal]="true"
+  [style]="{ width: '30rem', maxWidth: '95vw' }"
+  [draggable]="false"
+>
+  @if (!enFormulario()) {
+    <p class="text-gx-muted mb-3 text-sm">
+      Publica tus dias y horas de atencion para que cualquiera reserve un horario contigo.
+    </p>
+    <div class="flex flex-col gap-2">
+      @for (a of agendas(); track a.id) {
+        <div class="border-gx-border-soft flex items-center gap-3 rounded-lg border p-3">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <span class="font-semibold">{{ a.titulo }}</span>
+              @if (!a.activa) {
+                <span class="bg-gx-bg text-gx-muted rounded px-1.5 py-0.5 text-[0.65rem] font-bold uppercase">
+                  Pausada
+                </span>
+              }
+            </div>
+            <div class="text-gx-muted text-xs">{{ resumen(a) }}</div>
+          </div>
+          <p-button
+            [label]="a.activa ? 'Pausar' : 'Activar'"
+            size="small"
+            [text]="true"
+            (onClick)="alternarActiva(a)"
+          />
+          <p-button label="Editar" size="small" [text]="true" (onClick)="editar(a)" />
+        </div>
+      } @empty {
+        <div class="text-gx-muted py-6 text-center text-sm">
+          Todavia no publicaste una agenda de citas.
+        </div>
+      }
+    </div>
+    <div class="mt-4">
+      <p-button label="Nueva agenda de citas" icon="pi pi-plus" (onClick)="nueva()" />
+    </div>
+  } @else {
+    <div class="flex flex-col gap-4 pt-1">
+      <label class="flex flex-col gap-1.5">
+        <span class="text-gx-muted text-xs font-semibold">Titulo</span>
+        <input
+          pInputText
+          [(ngModel)]="titulo"
+          placeholder="Ej. Consultas con Sistemas"
+        />
+      </label>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="flex flex-col gap-1.5">
+          <span class="text-gx-muted text-xs font-semibold">Duracion de cada cita</span>
+          <p-select appendTo="body" [(ngModel)]="duracionMin" [options]="duraciones">
+            <ng-template #selectedItem let-d>{{ d }} minutos</ng-template>
+            <ng-template #item let-d>{{ d }} minutos</ng-template>
+          </p-select>
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <span class="text-gx-muted text-xs font-semibold">Nota (opcional)</span>
+          <input pInputText [(ngModel)]="descripcion" placeholder="Ej. traer el equipo" />
+        </label>
+      </div>
+
+      <div>
+        <span class="text-gx-muted text-xs font-semibold">Dias y horas de atencion</span>
+        <div class="mt-2 flex flex-col gap-1.5">
+          @for (g of grid; track $index; let i = $index) {
+            <div class="flex items-center gap-3">
+              <label class="flex w-28 items-center gap-2">
+                <p-checkbox
+                  [(ngModel)]="g.activo"
+                  [binary]="true"
+                  [inputId]="'citaDia' + i"
+                  [ngModelOptions]="{ standalone: true }"
+                />
+                <span class="text-sm" [class.text-gx-muted]="!g.activo">{{ dias[i] }}</span>
+              </label>
+              <input
+                type="time"
+                pInputText
+                class="w-28 text-center"
+                [(ngModel)]="g.desde"
+                [disabled]="!g.activo"
+              />
+              <span class="text-gx-muted text-xs">a</span>
+              <input
+                type="time"
+                pInputText
+                class="w-28 text-center"
+                [(ngModel)]="g.hasta"
+                [disabled]="!g.activo"
+              />
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  }
+
+  <ng-template #footer>
+    @if (enFormulario()) {
+      <p-button
+        label="Volver"
+        severity="secondary"
+        [text]="true"
+        (onClick)="enFormulario.set(false)"
+      />
+      <p-button label="Guardar" [loading]="guardando()" (onClick)="guardar()" />
+    } @else {
+      <p-button label="Cerrar" severity="secondary" [text]="true" (onClick)="visible.set(false)" />
+    }
+  </ng-template>
+</p-dialog>
