@@ -1,0 +1,192 @@
+<div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1>Agenda</h1>
+    <p class="text-gx-muted text-sm">Tus tareas y las de tu equipo. El calendario llega pronto.</p>
+  </div>
+  <p-button label="Nueva tarea" icon="pi pi-plus" (onClick)="nueva()" />
+</div>
+
+<!-- Quick-add: escribir y Enter -->
+<div class="gx-card mb-5 flex items-center gap-2 py-3!">
+  <input
+    pInputText
+    class="flex-1 border-0! shadow-none!"
+    placeholder="Agregar una tarea rapida y presionar Enter"
+    [(ngModel)]="quickTitulo"
+    (keyup.enter)="quickAdd()"
+  />
+  @if (quickTitulo.trim()) {
+    <p-button
+      label="Agregar"
+      size="small"
+      [loading]="creandoQuick()"
+      (onClick)="quickAdd()"
+    />
+  }
+</div>
+
+<p-tabs [value]="tab()" (valueChange)="tab.set($any($event))">
+  <p-tablist>
+    <p-tab value="pendientes">
+      Pendientes
+      @if (pendientes().length > 0) {
+        <span class="bg-gx-active text-gx-primary ml-1.5 rounded-full px-2 py-0.5 text-xs font-bold">
+          {{ pendientes().length }}
+        </span>
+      }
+    </p-tab>
+    <p-tab value="completadas">Completadas</p-tab>
+    @if (esGestor()) {
+      <p-tab value="equipo">Mi equipo</p-tab>
+    }
+  </p-tablist>
+
+  <p-tabpanels>
+    <!-- Mis pendientes -->
+    <p-tabpanel value="pendientes">
+      @if (cargando()) {
+        <div class="text-gx-muted py-10 text-center">Cargando...</div>
+      } @else {
+        <div class="flex flex-col gap-2">
+          @for (t of pendientes(); track t.id) {
+            <div class="gx-card flex items-start gap-3 py-3!">
+              <p-checkbox
+                [binary]="true"
+                [ngModel]="false"
+                (onChange)="alternar(t)"
+                [ngModelOptions]="{ standalone: true }"
+              />
+              <div class="min-w-0 flex-1 cursor-pointer" (click)="editar(t)">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span
+                    class="inline-block size-2.5 shrink-0 rounded-full"
+                    [style.background]="colorPrioridad(t.prioridad)"
+                    [title]="t.prioridad"
+                  ></span>
+                  <span class="font-semibold">{{ t.titulo }}</span>
+                  @if (vencida(t)) {
+                    <span class="bg-gx-danger-bg text-gx-danger rounded px-1.5 py-0.5 text-[0.65rem] font-bold uppercase">
+                      Vencida
+                    </span>
+                  }
+                  @if (t.pomodoros > 0) {
+                    <span class="text-gx-muted text-xs" title="Pomodoros dedicados">
+                      {{ t.pomodoros }} pom
+                    </span>
+                  }
+                </div>
+                <div class="text-gx-muted mt-0.5 flex flex-wrap gap-x-3 text-xs">
+                  @if (t.fechaLimite) {
+                    <span [class.text-gx-danger]="vencida(t)">
+                      Vence {{ t.fechaLimite | date: 'dd/MM' }}
+                    </span>
+                  }
+                  @if (t.creadaPorId !== t.asignadoId) {
+                    <span>Asignada por {{ nombreDe(t.creadaPor) }}</span>
+                  }
+                  @if (t.descripcion) {
+                    <span class="truncate">{{ t.descripcion }}</span>
+                  }
+                </div>
+              </div>
+              <p-button
+                icon="pi pi-times"
+                size="small"
+                severity="danger"
+                [text]="true"
+                [rounded]="true"
+                title="Cancelar tarea"
+                (onClick)="cancelar(t)"
+              />
+            </div>
+          } @empty {
+            <div class="gx-card text-gx-muted py-10 text-center">
+              Sin pendientes. Agrega una arriba o con "Nueva tarea".
+            </div>
+          }
+        </div>
+      }
+    </p-tabpanel>
+
+    <!-- Completadas -->
+    <p-tabpanel value="completadas">
+      <div class="flex flex-col gap-2">
+        @for (t of completadas(); track t.id) {
+          <div class="gx-card flex items-center gap-3 py-3! opacity-70">
+            <p-checkbox
+              [binary]="true"
+              [ngModel]="true"
+              (onChange)="alternar(t)"
+              [ngModelOptions]="{ standalone: true }"
+            />
+            <div class="min-w-0 flex-1">
+              <span class="font-semibold line-through">{{ t.titulo }}</span>
+              <span class="text-gx-muted ml-2 text-xs">
+                {{ t.completadaEn | date: 'dd/MM HH:mm' }}
+              </span>
+            </div>
+            @if (t.pomodoros > 0) {
+              <span class="text-gx-muted text-xs">{{ t.pomodoros }} pom</span>
+            }
+          </div>
+        } @empty {
+          <div class="gx-card text-gx-muted py-10 text-center">Todavia no completaste tareas.</div>
+        }
+      </div>
+    </p-tabpanel>
+
+    <!-- Tareas del equipo (jefes / rrhh / admin) -->
+    @if (esGestor()) {
+      <p-tabpanel value="equipo">
+        <div class="flex flex-col gap-2">
+          @for (t of equipo(); track t.id) {
+            <div class="gx-card flex items-start gap-3 py-3!" [class.opacity-70]="t.estado === 'completada'">
+              <span
+                class="mt-1 inline-block size-2.5 shrink-0 rounded-full"
+                [style.background]="colorPrioridad(t.prioridad)"
+              ></span>
+              <div class="min-w-0 flex-1 cursor-pointer" (click)="editar(t)">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-semibold" [class.line-through]="t.estado === 'completada'">
+                    {{ t.titulo }}
+                  </span>
+                  @if (vencida(t)) {
+                    <span class="bg-gx-danger-bg text-gx-danger rounded px-1.5 py-0.5 text-[0.65rem] font-bold uppercase">
+                      Vencida
+                    </span>
+                  }
+                </div>
+                <div class="text-gx-muted mt-0.5 flex flex-wrap gap-x-3 text-xs">
+                  <span class="text-gx-ink font-semibold">{{ nombreDe(t.asignado) }}</span>
+                  @if (t.area) {
+                    <span class="flex items-center gap-1">
+                      <span
+                        class="inline-block size-2 rounded-full"
+                        [style.background]="t.area.color ?? '#d8dee4'"
+                      ></span>
+                      {{ t.area.nombre }}
+                    </span>
+                  }
+                  @if (t.fechaLimite) {
+                    <span [class.text-gx-danger]="vencida(t)">
+                      Vence {{ t.fechaLimite | date: 'dd/MM' }}
+                    </span>
+                  }
+                  @if (t.estado === 'completada') {
+                    <span class="text-gx-success">Completada</span>
+                  }
+                </div>
+              </div>
+            </div>
+          } @empty {
+            <div class="gx-card text-gx-muted py-10 text-center">
+              Sin tareas en tu equipo. Asigna una con "Nueva tarea".
+            </div>
+          }
+        </div>
+      </p-tabpanel>
+    }
+  </p-tabpanels>
+</p-tabs>
+
+<app-tarea-form [(visible)]="modal" [tarea]="editando()" (cambio)="cargar()" />

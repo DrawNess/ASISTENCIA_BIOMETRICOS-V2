@@ -1,0 +1,88 @@
+<p-dialog
+  [header]="tarea() ? 'Editar tarea' : 'Nueva tarea'"
+  [visible]="visible()"
+  (visibleChange)="visible.set($event)"
+  [modal]="true"
+  [style]="{ width: '28rem', maxWidth: '95vw' }"
+  [draggable]="false"
+>
+  <div class="flex flex-col gap-4 pt-1">
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Titulo</span>
+      <input
+        pInputText
+        [(ngModel)]="titulo"
+        placeholder="Que hay que hacer"
+        (keyup.enter)="guardar()"
+      />
+    </label>
+
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Notas</span>
+      <textarea
+        pTextarea
+        [(ngModel)]="descripcion"
+        rows="3"
+        placeholder="Detalle, enlaces, contexto (opcional)"
+      ></textarea>
+    </label>
+
+    <div class="grid grid-cols-2 gap-3">
+      <label class="flex flex-col gap-1.5">
+        <span class="text-gx-muted text-xs font-semibold">Prioridad</span>
+        <p-select
+          appendTo="body"
+          [(ngModel)]="prioridad"
+          [options]="prioridades"
+          optionLabel="label"
+          optionValue="value"
+        >
+          <ng-template #selectedItem let-op>
+            <span class="flex items-center gap-2">
+              <span class="inline-block size-2.5 rounded-full" [style.background]="op.color"></span>
+              {{ op.label }}
+            </span>
+          </ng-template>
+          <ng-template #item let-op>
+            <span class="flex items-center gap-2">
+              <span class="inline-block size-2.5 rounded-full" [style.background]="op.color"></span>
+              {{ op.label }}
+            </span>
+          </ng-template>
+        </p-select>
+      </label>
+      <label class="flex flex-col gap-1.5">
+        <span class="text-gx-muted text-xs font-semibold">Fecha limite</span>
+        <input type="date" pInputText [(ngModel)]="fechaLimite" />
+      </label>
+    </div>
+
+    @if (asignables().length > 0) {
+      <label class="flex flex-col gap-1.5">
+        <span class="text-gx-muted text-xs font-semibold">Asignar a</span>
+        <p-select
+          appendTo="body"
+          [(ngModel)]="asignadoId"
+          [options]="asignables()"
+          [optionLabel]="'nombreCompleto'"
+          optionValue="id"
+          [filter]="asignables().length > 8"
+          [showClear]="true"
+          placeholder="Para mi"
+        >
+          <ng-template #item let-u>{{ u.nombreCompleto || u.email }}</ng-template>
+          <ng-template #selectedItem let-u>{{ u.nombreCompleto || u.email }}</ng-template>
+        </p-select>
+      </label>
+    }
+  </div>
+
+  <ng-template #footer>
+    <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="visible.set(false)" />
+    <p-button
+      [label]="tarea() ? 'Guardar' : 'Crear'"
+      [loading]="guardando()"
+      (onClick)="guardar()"
+    />
+  </ng-template>
+</p-dialog>

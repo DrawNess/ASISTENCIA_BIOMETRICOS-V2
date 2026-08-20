@@ -108,6 +108,8 @@ model Empresa {
   notificaciones NotificacionOutbox[]
   ajustes        Ajuste[]
   jornadas       JornadaCalculada[]
+  tareas         Tarea[]
+  eventos        Evento[]
 
   @@map("empresa")
 }
@@ -142,6 +144,8 @@ model Area {
   empresa   Empresa    @relation(fields: [empresaId], references: [id])
   jefes     AreaJefe[]
   empleados Empleado[]
+  tareas    Tarea[]
+  eventos   Evento[]
 
   @@unique([empresaId, nombre])
   @@map("area")
@@ -535,6 +539,10 @@ model Usuario {
   comandosCreados      ComandoDispositivo[] @relation("ComandoCreadoPor")
   auditorias           Auditoria[]
   notificaciones       NotificacionOutbox[]
+  tareasAsignadas      Tarea[]              @relation("TareaAsignado")
+  tareasCreadas        Tarea[]              @relation("TareaCreadaPor")
+  eventosCreados       Evento[]             @relation("EventoCreadoPor")
+  eventosParticipa     EventoParticipante[]
 
   @@unique([empresaId, email])
   @@map("usuario")
@@ -639,4 +647,103 @@ model JornadaCalculada {
   @@unique([empleadoId, fechaOperativa])
   @@index([empresaId, fechaOperativa])
   @@map("jornada_calculada")
+}
+
+// ============ Agenda: tareas y eventos de equipo ============
+
+enum EstadoTarea {
+  pendiente
+  completada
+  cancelada
+}
+
+enum PrioridadTarea {
+  baja
+  media
+  alta
+  urgente
+}
+
+enum TipoEvento {
+  reunion
+  capacitacion
+  entrega
+  otro
+}
+
+enum RespuestaEvento {
+  pendiente
+  acepta
+  rechaza
+}
+
+// Tarea de trabajo: propia o asignada por un jefe (el asignado es un Usuario,
+// no un Empleado: las tareas las trabaja gente que entra al sistema).
+model Tarea {
+  id           Int            @id @default(autoincrement())
+  empresaId    Int            @map("empresa_id")
+  titulo       String
+  descripcion  String?
+  prioridad    PrioridadTarea @default(media)
+  estado       EstadoTarea    @default(pendiente)
+  // date-only a proposito: "vence el jueves", sin corrimientos de zona horaria
+  fechaLimite  DateTime?      @map("fecha_limite") @db.Date
+  asignadoId   Int            @map("asignado_id")
+  creadaPorId  Int            @map("creada_por_id")
+  // snapshot del area del asignado al crear: simplifica "tareas de mi equipo"
+  areaId       Int?           @map("area_id")
+  // pomodoros completados enfocado en esta tarea (widget del Inicio)
+  pomodoros    Int            @default(0)
+  completadaEn DateTime?      @map("completada_en") @db.Timestamptz(6)
+  creado       DateTime       @default(now()) @db.Timestamptz(6)
+  actualizado  DateTime       @updatedAt @db.Timestamptz(6)
+
+  empresa   Empresa @relation(fields: [empresaId], references: [id])
+  asignado  Usuario @relation("TareaAsignado", fields: [asignadoId], references: [id])
+  creadaPor Usuario @relation("TareaCreadaPor", fields: [creadaPorId], references: [id])
+  area      Area?   @relation(fields: [areaId], references: [id])
+
+  @@index([empresaId, asignadoId, estado])
+  @@index([empresaId, fechaLimite])
+  @@index([empresaId, areaId, estado])
+  @@map("tarea")
+}
+
+// Evento de agenda (reunion, capacitacion...): bloque con hora o de dia entero.
+model Evento {
+  id          Int        @id @default(autoincrement())
+  empresaId   Int        @map("empresa_id")
+  titulo      String
+  descripcion String?
+  lugar       String?
+  tipo        TipoEvento @default(reunion)
+  inicia      DateTime   @db.Timestamptz(6)
+  termina     DateTime   @db.Timestamptz(6)
+  todoElDia   Boolean    @default(false) @map("todo_el_dia")
+  areaId      Int?       @map("area_id")
+  creadoPorId Int        @map("creado_por_id")
+  cancelado   Boolean    @default(false)
+  creado      DateTime   @default(now()) @db.Timestamptz(6)
+  actualizado DateTime   @updatedAt @db.Timestamptz(6)
+
+  empresa       Empresa              @relation(fields: [empresaId], references: [id])
+  creadoPor     Usuario              @relation("EventoCreadoPor", fields: [creadoPorId], references: [id])
+  area          Area?                @relation(fields: [areaId], references: [id])
+  participantes EventoParticipante[]
+
+  @@index([empresaId, inicia])
+  @@map("evento")
+}
+
+model EventoParticipante {
+  eventoId  Int             @map("evento_id")
+  usuarioId Int             @map("usuario_id")
+  respuesta RespuestaEvento @default(pendiente)
+
+  evento  Evento  @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@id([eventoId, usuarioId])
+  @@index([usuarioId])
+  @@map("evento_participante")
 }

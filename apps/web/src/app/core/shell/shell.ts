@@ -31,6 +31,7 @@ const GESTION: Rol[] = ['rrhh', 'admin'];
 const NAV_ITEMS: NavItem[] = [
   // Lo que cada persona usa para si misma
   { label: 'Inicio', ruta: '/inicio', icon: 'inicio', roles: TODOS, grupo: 'Mi espacio' },
+  { label: 'Agenda', ruta: '/agenda', icon: 'agenda', roles: TODOS, grupo: 'Mi espacio' },
   {
     label: 'Mi asistencia',
     ruta: '/mi-asistencia',
