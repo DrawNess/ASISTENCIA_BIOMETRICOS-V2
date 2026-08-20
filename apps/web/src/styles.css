@@ -441,3 +441,35 @@
   color: var(--color-gx-navy);
   text-transform: capitalize;
 }
+
+/* Vista semana/dia: lineas de hora bien definidas (referencia Google) */
+.agenda-cal .fc .fc-timegrid-slot {
+  height: 3rem;
+}
+.agenda-cal .fc .fc-timegrid-slot-lane {
+  border-top-color: var(--color-gx-border);
+}
+.agenda-cal .fc .fc-timegrid-slot-minor {
+  border-top-style: dashed;
+  border-top-color: var(--color-gx-border-soft);
+}
+.agenda-cal .fc .fc-timegrid-axis-cushion {
+  font-size: 0.68rem;
+  color: var(--color-gx-muted);
+}
+.agenda-cal .fc .fc-timegrid-now-indicator-line {
+  border-color: var(--color-gx-danger);
+  border-width: 1.5px;
+}
+.agenda-cal .fc .fc-timegrid-now-indicator-arrow {
+  border-color: var(--color-gx-danger);
+}
+/* Cabecera de la semana: dia y numero con mas presencia */
+.agenda-cal .fc-timegrid .fc-col-header-cell-cushion {
+  font-size: 0.78rem;
+  padding: 10px 4px;
+}
+.agenda-cal .fc-timegrid .fc-day-today .fc-col-header-cell-cushion {
+  color: var(--color-gx-primary);
+  font-weight: 800;
+}

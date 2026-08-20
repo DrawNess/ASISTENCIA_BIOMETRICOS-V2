@@ -1,6 +1,6 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { BellIcon, KeyIcon, LucideAngularModule } from 'lucide-angular';
 import { Icono } from '../icono';
 import type { NombreIcono } from '../iconos';
@@ -182,11 +182,18 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly BellIcon = BellIcon;
   protected readonly KeyIcon = KeyIcon;
 
+  /** La agenda usa la pantalla completa, como Google Calendar. */
+  private readonly rutaActual = signal(this.router.url);
+  protected readonly pantallaCompleta = computed(() => this.rutaActual().startsWith('/agenda'));
+
   protected readonly bandeja = signal(0);
   protected readonly noLeidas = signal(0);
   protected readonly cambiarClave = signal(false);
 
   async ngOnInit(): Promise<void> {
+    this.router.events.subscribe((e) => {
+      if (e instanceof NavigationEnd) this.rutaActual.set(e.urlAfterRedirects);
+    });
     void this.marca.cargar();
     await this.refrescarBadges();
     this.timer = setInterval(() => void this.refrescarBadges(), 30_000);

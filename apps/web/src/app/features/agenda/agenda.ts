@@ -108,8 +108,18 @@ export class Agenda implements OnInit {
       center: '',
       right: 'multiMonthYear,dayGridMonth,timeGridWeek,timeGridDay,listWeek',
     },
+    stickyHeaderDates: true,
     buttonText: { list: 'Lista' },
-    height: 'auto',
+    // Escritorio: alto de ventana con scroll interno (como Google); celular: natural
+    height:
+      typeof window !== 'undefined' && window.innerWidth >= 768
+        ? 'calc(100dvh - 150px)'
+        : 'auto',
+    expandRows: true,
+    views: {
+      timeGridWeek: { dayHeaderFormat: { weekday: 'short', day: 'numeric', omitCommas: true } },
+      timeGridDay: { dayHeaderFormat: { weekday: 'long', day: 'numeric', month: 'long' } },
+    },
     firstDay: 1,
     dayMaxEvents: 3,
     nowIndicator: true,

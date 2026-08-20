@@ -1,10 +1,5 @@
-<div class="mb-5 flex flex-wrap items-end justify-between gap-3">
-  <div>
-    <h1>Agenda</h1>
-    <p class="text-gx-muted text-sm">
-      Arrastra en el calendario para agendar, como en Google Calendar.
-    </p>
-  </div>
+<div class="mb-3 flex flex-wrap items-center justify-between gap-3 pt-3">
+  <h1>Agenda</h1>
   <div class="flex gap-2">
     <p-button
       label="Agendar"
@@ -16,7 +11,7 @@
   </div>
 </div>
 
-<div class="grid items-start gap-5 xl:grid-cols-[1fr_360px]">
+<div class="grid items-start gap-4 xl:grid-cols-[1fr_330px]">
   <!-- Calendario -->
   <div class="gx-card agenda-cal overflow-hidden">
     <full-calendar #calendario [options]="opcionesCalendario" />
