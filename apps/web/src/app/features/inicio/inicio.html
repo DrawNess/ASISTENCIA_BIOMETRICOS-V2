@@ -10,6 +10,8 @@
 </div>
 
 <div class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+  <!-- Columna 1: Pomodoro + Mi calendario -->
+  <div class="flex flex-col gap-4">
   <!-- Pomodoro (calcado de Pomofocus: color por fase, reloj gigante, boton tecla) -->
   <div class="overflow-hidden rounded-xl" [style.background]="pomo.color()">
     <div class="relative px-4 pt-4 pb-6">
@@ -164,6 +166,110 @@
     }
   </div>
 
+  <!-- Mi calendario de permisos (estilo Bizneo: resumen + mes + solicitar) -->
+  <div class="gx-card">
+    <div class="mb-3 flex items-center justify-between">
+      <span class="text-gx-navy font-bold">Mi calendario</span>
+    </div>
+
+    <!-- Resumen del anio -->
+    <div class="border-gx-border-soft mb-3 grid grid-cols-2 divide-x divide-gx-border-soft rounded-lg border">
+      <div class="flex items-center gap-2.5 p-3">
+        <i class="pi pi-sun text-gx-success text-xl"></i>
+        <span>
+          <span class="text-gx-navy block text-xl leading-tight font-bold">
+            {{ formatoDias(resumenPermisos().aprobado) }}
+          </span>
+          <span class="text-gx-muted text-xs">Aprobado</span>
+        </span>
+      </div>
+      <div class="flex items-center gap-2.5 p-3">
+        <i class="pi pi-clock text-xl" style="color: #f5c33b"></i>
+        <span>
+          <span class="text-gx-navy block text-xl leading-tight font-bold">
+            {{ formatoDias(resumenPermisos().pendiente) }}
+          </span>
+          <span class="text-gx-muted text-xs">Pendiente</span>
+        </span>
+      </div>
+    </div>
+
+    <!-- Mes con los permisos pintados -->
+    <div class="mb-1 flex items-center justify-between px-1">
+      <button
+        type="button"
+        class="text-gx-muted hover:text-gx-primary hover:bg-gx-hover grid size-7 cursor-pointer place-items-center rounded-lg transition"
+        aria-label="Mes anterior"
+        (click)="moverMesMini(-1)"
+      >
+        <i class="pi pi-chevron-left text-xs"></i>
+      </button>
+      <span class="text-sm font-bold capitalize">{{ tituloMesMini() }}</span>
+      <button
+        type="button"
+        class="text-gx-muted hover:text-gx-primary hover:bg-gx-hover grid size-7 cursor-pointer place-items-center rounded-lg transition"
+        aria-label="Mes siguiente"
+        (click)="moverMesMini(1)"
+      >
+        <i class="pi pi-chevron-right text-xs"></i>
+      </button>
+    </div>
+    <div class="grid grid-cols-7 gap-y-0.5 text-center">
+      @for (d of diasSemanaMini; track $index) {
+        <span class="text-gx-muted py-1 text-[0.65rem] font-semibold">{{ d }}</span>
+      }
+      @for (c of diasMini(); track c.fecha) {
+        <span class="grid place-items-center">
+          <span
+            class="grid size-7 place-items-center rounded-full text-xs tabular-nums"
+            [class.text-gx-muted]="!c.delMes && !c.estado"
+            [class.opacity-40]="!c.delMes"
+            [class.font-bold]="c.esHoy"
+            [class.border-2]="c.esHoy"
+            [class.border-gx-primary]="c.esHoy"
+            [style.background]="
+              c.estado === 'aprobado'
+                ? 'rgba(106, 191, 105, 0.35)'
+                : c.estado === 'pendiente'
+                  ? 'rgba(245, 195, 59, 0.4)'
+                  : null
+            "
+            [title]="
+              c.estado === 'aprobado'
+                ? 'Permiso aprobado'
+                : c.estado === 'pendiente'
+                  ? 'Permiso en tramite'
+                  : ''
+            "
+          >
+            {{ c.dia }}
+          </span>
+        </span>
+      }
+    </div>
+
+    <div class="text-gx-muted mt-2 flex justify-center gap-4 text-[0.65rem]">
+      <span class="flex items-center gap-1">
+        <span class="inline-block size-2.5 rounded-full" style="background: rgba(106, 191, 105, 0.7)"></span>
+        Aprobado
+      </span>
+      <span class="flex items-center gap-1">
+        <span class="inline-block size-2.5 rounded-full" style="background: rgba(245, 195, 59, 0.8)"></span>
+        En tramite
+      </span>
+    </div>
+
+    <p-button
+      label="Solicitar ausencia"
+      [outlined]="true"
+      styleClass="mt-3 w-full"
+      routerLink="/permisos"
+    />
+  </div>
+  </div>
+
+  <!-- Columna 2: Mi dia + Mis tareas -->
+  <div class="flex flex-col gap-4">
   <!-- Mi dia: marcas de hoy contra mi horario -->
   <div class="gx-card">
     <div class="mb-3 flex items-center justify-between">
@@ -286,7 +392,10 @@
       }
     }
   </div>
+  </div>
 
+  <!-- Columna 3: Proximos eventos + Mi equipo -->
+  <div class="flex flex-col gap-4">
   <!-- Proximos eventos (7 dias) -->
   <div class="gx-card">
     <div class="mb-3 flex items-center justify-between">
@@ -315,107 +424,6 @@
         }
       </div>
     }
-  </div>
-
-  <!-- Mi calendario de permisos (estilo Bizneo: resumen + mes + solicitar) -->
-  <div class="gx-card">
-    <div class="mb-3 flex items-center justify-between">
-      <span class="text-gx-navy font-bold">Mi calendario</span>
-    </div>
-
-    <!-- Resumen del anio -->
-    <div class="border-gx-border-soft mb-3 grid grid-cols-2 divide-x divide-gx-border-soft rounded-lg border">
-      <div class="flex items-center gap-2.5 p-3">
-        <i class="pi pi-sun text-gx-success text-xl"></i>
-        <span>
-          <span class="text-gx-navy block text-xl leading-tight font-bold">
-            {{ formatoDias(resumenPermisos().aprobado) }}
-          </span>
-          <span class="text-gx-muted text-xs">Aprobado</span>
-        </span>
-      </div>
-      <div class="flex items-center gap-2.5 p-3">
-        <i class="pi pi-clock text-xl" style="color: #f5c33b"></i>
-        <span>
-          <span class="text-gx-navy block text-xl leading-tight font-bold">
-            {{ formatoDias(resumenPermisos().pendiente) }}
-          </span>
-          <span class="text-gx-muted text-xs">Pendiente</span>
-        </span>
-      </div>
-    </div>
-
-    <!-- Mes con los permisos pintados -->
-    <div class="mb-1 flex items-center justify-between px-1">
-      <button
-        type="button"
-        class="text-gx-muted hover:text-gx-primary hover:bg-gx-hover grid size-7 cursor-pointer place-items-center rounded-lg transition"
-        aria-label="Mes anterior"
-        (click)="moverMesMini(-1)"
-      >
-        <i class="pi pi-chevron-left text-xs"></i>
-      </button>
-      <span class="text-sm font-bold capitalize">{{ tituloMesMini() }}</span>
-      <button
-        type="button"
-        class="text-gx-muted hover:text-gx-primary hover:bg-gx-hover grid size-7 cursor-pointer place-items-center rounded-lg transition"
-        aria-label="Mes siguiente"
-        (click)="moverMesMini(1)"
-      >
-        <i class="pi pi-chevron-right text-xs"></i>
-      </button>
-    </div>
-    <div class="grid grid-cols-7 gap-y-0.5 text-center">
-      @for (d of diasSemanaMini; track $index) {
-        <span class="text-gx-muted py-1 text-[0.65rem] font-semibold">{{ d }}</span>
-      }
-      @for (c of diasMini(); track c.fecha) {
-        <span class="grid place-items-center">
-          <span
-            class="grid size-7 place-items-center rounded-full text-xs tabular-nums"
-            [class.text-gx-muted]="!c.delMes && !c.estado"
-            [class.opacity-40]="!c.delMes"
-            [class.font-bold]="c.esHoy"
-            [class.border-2]="c.esHoy"
-            [class.border-gx-primary]="c.esHoy"
-            [style.background]="
-              c.estado === 'aprobado'
-                ? 'rgba(106, 191, 105, 0.35)'
-                : c.estado === 'pendiente'
-                  ? 'rgba(245, 195, 59, 0.4)'
-                  : null
-            "
-            [title]="
-              c.estado === 'aprobado'
-                ? 'Permiso aprobado'
-                : c.estado === 'pendiente'
-                  ? 'Permiso en tramite'
-                  : ''
-            "
-          >
-            {{ c.dia }}
-          </span>
-        </span>
-      }
-    </div>
-
-    <div class="text-gx-muted mt-2 flex justify-center gap-4 text-[0.65rem]">
-      <span class="flex items-center gap-1">
-        <span class="inline-block size-2.5 rounded-full" style="background: rgba(106, 191, 105, 0.7)"></span>
-        Aprobado
-      </span>
-      <span class="flex items-center gap-1">
-        <span class="inline-block size-2.5 rounded-full" style="background: rgba(245, 195, 59, 0.8)"></span>
-        En tramite
-      </span>
-    </div>
-
-    <p-button
-      label="Solicitar ausencia"
-      [outlined]="true"
-      styleClass="mt-3 w-full"
-      routerLink="/permisos"
-    />
   </div>
 
   <!-- Estado del equipo (jefes, rrhh y admin) -->
@@ -458,4 +466,5 @@
       }
     </div>
   }
+  </div>
 </div>
