@@ -93,9 +93,18 @@ export class PermisosService {
     });
 
     await this.auditar(u, permiso.id, `permiso.crear_${estado}`, { motivo: input.motivo });
-    if (estado === 'solicitado')
-      await this.notificarJefes(permiso.empleado.areaId, u.empresaId, permiso.id);
-    if (estado === 'aprobado_jefe') await this.notificarRrhh(u.empresaId, permiso.id);
+    if (estado === 'solicitado') {
+      await this.notificarJefes(
+        permiso.empleado.areaId,
+        u.empresaId,
+        permiso.id,
+        permiso.tipo,
+        permiso.empleado.nombre,
+      );
+    }
+    if (estado === 'aprobado_jefe') {
+      await this.notificarRrhh(u.empresaId, permiso.id, permiso.tipo, permiso.empleado.nombre);
+    }
     return permiso;
   }
 
@@ -156,8 +165,8 @@ export class PermisosService {
         include: INCLUIR,
       });
       await this.auditar(u, id, 'permiso.aprobar_jefe');
-      await this.notificarRrhh(u.empresaId, id);
-      await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_avanza');
+      await this.notificarRrhh(u.empresaId, id, permiso.tipo, permiso.empleado.nombre);
+      await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_avanza', permiso.tipo);
       return r;
     }
     if (permiso.estado === 'aprobado_jefe') {
@@ -169,7 +178,12 @@ export class PermisosService {
         include: INCLUIR,
       });
       await this.auditar(u, id, 'permiso.aprobar_rrhh');
-      await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_aprobado');
+      await this.notificarSolicitante(
+        permiso.solicitadoPorId,
+        id,
+        'permiso_aprobado',
+        permiso.tipo,
+      );
       return r;
     }
     throw new BadRequestException(`El permiso esta en estado ${permiso.estado}`);
@@ -198,7 +212,7 @@ export class PermisosService {
       include: INCLUIR,
     });
     await this.auditar(u, id, `permiso.rechazar_${etapa}`, { motivo });
-    await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_rechazado');
+    await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_rechazado', permiso.tipo);
     return r;
   }
 
@@ -267,18 +281,22 @@ export class PermisosService {
     return filas.map((f) => f.areaId);
   }
 
+  // Los payloads llevan tipo y empleado para que el aviso diga de que se trata.
+
   private async notificarJefes(
     areaId: number | null,
     empresaId: number,
     permisoId: number,
+    tipo: string,
+    empleado: string,
   ): Promise<void> {
     if (!areaId) {
-      await this.notificarRrhh(empresaId, permisoId);
+      await this.notificarRrhh(empresaId, permisoId, tipo, empleado);
       return;
     }
     const jefes = await this.prisma.client.areaJefe.findMany({ where: { areaId } });
     if (jefes.length === 0) {
-      await this.notificarRrhh(empresaId, permisoId);
+      await this.notificarRrhh(empresaId, permisoId, tipo, empleado);
       return;
     }
     await this.prisma.client.notificacionOutbox.createMany({
@@ -288,14 +306,19 @@ export class PermisosService {
         usuarioId: j.usuarioId,
         destinatario: String(j.usuarioId),
         plantilla: 'permiso_pendiente',
-        payload: { permisoId },
+        payload: { permisoId, tipo, de: empleado },
         estado: 'enviado' as const,
         enviadoEn: new Date(),
       })),
     });
   }
 
-  private async notificarRrhh(empresaId: number, permisoId: number): Promise<void> {
+  private async notificarRrhh(
+    empresaId: number,
+    permisoId: number,
+    tipo: string,
+    empleado: string,
+  ): Promise<void> {
     const rrhh = await this.prisma.client.usuario.findMany({
       where: { empresaId, rol: { in: ['rrhh', 'admin'] }, activo: true },
       select: { id: true },
@@ -307,7 +330,7 @@ export class PermisosService {
         usuarioId: r.id,
         destinatario: String(r.id),
         plantilla: 'permiso_pendiente_rrhh',
-        payload: { permisoId },
+        payload: { permisoId, tipo, de: empleado },
         estado: 'enviado' as const,
         enviadoEn: new Date(),
       })),
@@ -318,6 +341,7 @@ export class PermisosService {
     usuarioId: number,
     permisoId: number,
     plantilla: string,
+    tipo: string,
   ): Promise<void> {
     const usuario = await this.prisma.client.usuario.findUnique({ where: { id: usuarioId } });
     if (!usuario) return;
@@ -328,7 +352,7 @@ export class PermisosService {
         usuarioId,
         destinatario: String(usuarioId),
         plantilla,
-        payload: { permisoId },
+        payload: { permisoId, tipo },
         estado: 'enviado',
         enviadoEn: new Date(),
       },

@@ -66,7 +66,7 @@ export class EventosService {
       include: INCLUIR_PARTICIPANTES,
     });
 
-    await this.notificar(u.empresaId, invitados, 'evento_invitacion', evento.id);
+    await this.notificar(u, invitados, 'evento_invitacion', evento.id, evento.titulo);
     await this.auditar(u, 'evento.crear', evento.id, null, {
       titulo: evento.titulo,
       inicia: input.inicia,
@@ -152,12 +152,14 @@ export class EventosService {
           include: INCLUIR_PARTICIPANTES,
         });
 
-    if (nuevos.length) await this.notificar(u.empresaId, nuevos, 'evento_invitacion', id);
+    if (nuevos.length) {
+      await this.notificar(u, nuevos, 'evento_invitacion', id, actualizado.titulo);
+    }
     if (cambiaHorario) {
       const avisar = actualizado.participantes
         .map((p) => p.usuarioId)
         .filter((x) => x !== u.id && !nuevos.includes(x));
-      await this.notificar(u.empresaId, avisar, 'evento_actualizado', id);
+      await this.notificar(u, avisar, 'evento_actualizado', id, actualizado.titulo);
     }
     await this.auditar(
       u,
@@ -180,10 +182,11 @@ export class EventosService {
       data: { cancelado: true },
     });
     await this.notificar(
-      u.empresaId,
+      u,
       participantes.map((p) => p.usuarioId).filter((x) => x !== u.id),
       'evento_cancelado',
       id,
+      evento.titulo,
     );
     await this.auditar(u, 'evento.cancelar', id, { titulo: evento.titulo }, null);
     return actualizado;
@@ -235,21 +238,23 @@ export class EventosService {
     return evento;
   }
 
+  /** El payload lleva el titulo y quien lo hizo para que el aviso sea claro. */
   private async notificar(
-    empresaId: number,
+    u: UsuarioSesion,
     usuarios: number[],
     plantilla: string,
     eventoId: number,
+    titulo: string,
   ): Promise<void> {
     if (usuarios.length === 0) return;
     await this.prisma.client.notificacionOutbox.createMany({
       data: usuarios.map((usuarioId) => ({
-        empresaId,
+        empresaId: u.empresaId,
         canal: 'inapp' as const,
         usuarioId,
         destinatario: String(usuarioId),
         plantilla,
-        payload: { eventoId },
+        payload: { eventoId, titulo, de: u.nombreCompleto || u.email },
         estado: 'enviado' as const,
         enviadoEn: new Date(),
       })),

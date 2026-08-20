@@ -196,7 +196,12 @@ export class CitasService {
         usuarioId: agenda.duenoId,
         destinatario: String(agenda.duenoId),
         plantilla: 'cita_reservada',
-        payload: { eventoId: evento.id },
+        payload: {
+          eventoId: evento.id,
+          titulo: agenda.titulo,
+          de: reservante?.nombreCompleto || reservante?.email || 'Alguien',
+          inicia: hueco.inicia,
+        },
         estado: 'enviado',
         enviadoEn: new Date(),
       },

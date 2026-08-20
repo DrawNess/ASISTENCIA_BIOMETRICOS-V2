@@ -74,7 +74,7 @@ export class TareasService {
     });
 
     if (asignadoId !== u.id) {
-      await this.notificar(u.empresaId, asignadoId, 'tarea_asignada', tarea.id);
+      await this.notificar(u, asignadoId, 'tarea_asignada', tarea.id, tarea.titulo);
     }
     await this.auditar(u, asignadoId === u.id ? 'tarea.crear' : 'tarea.asignar', tarea.id, null, {
       titulo: tarea.titulo,
@@ -175,7 +175,7 @@ export class TareasService {
       include: INCLUIR,
     });
     if (data['asignadoId']) {
-      await this.notificar(u.empresaId, actualizada.asignadoId, 'tarea_asignada', id);
+      await this.notificar(u, actualizada.asignadoId, 'tarea_asignada', id, actualizada.titulo);
     }
     await this.auditar(u, 'tarea.editar', id, resumen(tarea), resumen(actualizada));
     return actualizada;
@@ -271,20 +271,22 @@ export class TareasService {
     return filas.map((f) => f.areaId);
   }
 
+  /** El payload lleva titulo y quien asigna para que el aviso diga de que es. */
   private async notificar(
-    empresaId: number,
+    u: UsuarioSesion,
     usuarioId: number,
     plantilla: string,
     tareaId: number,
+    titulo: string,
   ): Promise<void> {
     await this.prisma.client.notificacionOutbox.create({
       data: {
-        empresaId,
+        empresaId: u.empresaId,
         canal: 'inapp',
         usuarioId,
         destinatario: String(usuarioId),
         plantilla,
-        payload: { tareaId },
+        payload: { tareaId, titulo, de: u.nombreCompleto || u.email },
         estado: 'enviado',
         enviadoEn: new Date(),
       },

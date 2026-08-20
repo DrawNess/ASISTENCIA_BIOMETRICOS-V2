@@ -195,7 +195,12 @@ export class CrearAgenda {
     ]);
     this.asignables.set(asignables);
     this.usuarios.set(usuarios);
+    // la propia no se lista: uno no reserva consigo mismo
     this.agendasCitas.set(agendas.filter((a) => a.dueno.id !== yo));
+    if (this.agendasCitas().length === 1) {
+      this.citaAgendaId = this.agendasCitas()[0]!.id;
+      void this.buscarHuecos();
+    }
   }
 
   /** Huecos libres de la agenda elegida para la fecha elegida. */

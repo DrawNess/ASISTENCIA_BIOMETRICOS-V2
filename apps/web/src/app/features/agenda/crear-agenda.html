@@ -87,7 +87,8 @@
     } @else if (tipo() === 'cita') {
       @if (agendasCitas().length === 0) {
         <div class="text-gx-muted py-3 text-center text-sm">
-          Nadie publico una agenda de citas todavia. Publica la tuya desde el boton
+          Nadie mas publico su agenda de citas todavia (la tuya no se lista: las citas
+          se reservan con otra persona). Cada quien publica la suya desde el boton
           "Mis citas" de la agenda.
         </div>
       } @else {
@@ -331,7 +332,7 @@
       />
     }
     <p-button label="Cerrar" severity="secondary" [text]="true" (onClick)="visible.set(false)" />
-    @if (!soloLectura()) {
+    @if (!soloLectura() && !(tipo() === 'cita' && agendasCitas().length === 0)) {
       <p-button
         [label]="editandoEvento ? 'Guardar' : tipo() === 'cita' ? 'Reservar' : 'Agendar'"
         [loading]="guardando()"

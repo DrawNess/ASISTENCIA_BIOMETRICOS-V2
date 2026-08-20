@@ -31,65 +31,120 @@ const GRUPOS: Grupo[] = ['Mi espacio', 'RRHH', 'Sistema'];
 const TODOS: Rol[] = ['trabajador', 'jefe_area', 'rrhh', 'admin'];
 const GESTION: Rol[] = ['rrhh', 'admin'];
 
-/** Texto y destino de cada aviso emergente, por plantilla del outbox. */
-const AVISOS: Record<string, { titulo: string; detalle: string; ruta: string }> = {
+/** Datos que los servicios guardan junto a cada notificacion. */
+interface NotifPayload {
+  titulo?: string;
+  de?: string;
+  tipo?: string;
+  inicia?: string;
+}
+
+/**
+ * Texto y destino de cada aviso, por plantilla del outbox. El detalle se arma
+ * con el payload (titulo, quien, tipo) para que diga de que se trata; si el
+ * payload no trae datos (notificaciones viejas), queda el texto generico.
+ */
+const AVISOS: Record<
+  string,
+  { titulo: string; detalle: (p: NotifPayload) => string; ruta: string }
+> = {
   tarea_asignada: {
     titulo: 'Nueva tarea',
-    detalle: 'Te asignaron una tarea. Toca para verla.',
+    detalle: (p) =>
+      p.titulo
+        ? `${p.de ?? 'Alguien'} te asigno: "${p.titulo}".`
+        : 'Te asignaron una tarea. Toca para verla.',
     ruta: '/agenda',
   },
   permiso_pendiente: {
     titulo: 'Permiso por aprobar',
-    detalle: 'Hay una solicitud esperando tu aprobacion.',
+    detalle: (p) =>
+      p.de
+        ? `${p.de} pide ${tipoPermiso(p.tipo)}. Toca para revisar.`
+        : 'Hay una solicitud esperando tu aprobacion.',
     ruta: '/permisos',
   },
   permiso_pendiente_rrhh: {
     titulo: 'Permiso espera a RRHH',
-    detalle: 'Una solicitud aprobada por el jefe espera revision final.',
+    detalle: (p) =>
+      p.de
+        ? `La solicitud de ${p.de} (${tipoPermiso(p.tipo)}) espera revision final.`
+        : 'Una solicitud aprobada por el jefe espera revision final.',
     ruta: '/permisos',
   },
   permiso_avanza: {
     titulo: 'Tu permiso avanza',
-    detalle: 'Tu solicitud paso a la siguiente etapa.',
+    detalle: (p) =>
+      `Tu solicitud${p.tipo ? ` de ${tipoPermiso(p.tipo)}` : ''} paso a la siguiente etapa.`,
     ruta: '/permisos',
   },
   permiso_aprobado: {
     titulo: 'Permiso aprobado',
-    detalle: 'Tu solicitud fue aprobada.',
+    detalle: (p) => `Tu solicitud${p.tipo ? ` de ${tipoPermiso(p.tipo)}` : ''} fue aprobada.`,
     ruta: '/permisos',
   },
   permiso_rechazado: {
     titulo: 'Permiso rechazado',
-    detalle: 'Tu solicitud fue rechazada. Toca para ver el motivo.',
+    detalle: (p) =>
+      `Tu solicitud${p.tipo ? ` de ${tipoPermiso(p.tipo)}` : ''} fue rechazada. Toca para ver el motivo.`,
     ruta: '/permisos',
   },
   cita_reservada: {
     titulo: 'Cita reservada',
-    detalle: 'Alguien reservo un horario contigo. Toca para verla.',
+    detalle: (p) =>
+      p.de && p.titulo
+        ? `${p.de} reservo "${p.titulo}"${cuandoCita(p.inicia)}.`
+        : 'Alguien reservo un horario contigo. Toca para verla.',
     ruta: '/agenda',
   },
   evento_invitacion: {
     titulo: 'Invitacion a evento',
-    detalle: 'Te invitaron a un evento. Toca para responder.',
+    detalle: (p) =>
+      p.titulo
+        ? `${p.de ?? 'Alguien'} te invito a "${p.titulo}". Toca para responder.`
+        : 'Te invitaron a un evento. Toca para responder.',
     ruta: '/agenda',
   },
   evento_actualizado: {
     titulo: 'Evento actualizado',
-    detalle: 'Cambio el horario de un evento tuyo.',
+    detalle: (p) =>
+      p.titulo ? `Cambio el horario de "${p.titulo}".` : 'Cambio el horario de un evento tuyo.',
     ruta: '/agenda',
   },
   evento_cancelado: {
     titulo: 'Evento cancelado',
-    detalle: 'Se cancelo un evento al que estabas invitado.',
+    detalle: (p) =>
+      p.titulo ? `Se cancelo "${p.titulo}".` : 'Se cancelo un evento al que estabas invitado.',
     ruta: '/agenda',
   },
 };
 
+/** 'licencia_medica' -> 'licencia medica'. */
+function tipoPermiso(t?: string): string {
+  return (t ?? 'permiso').replace(/_/g, ' ');
+}
+
+/** ISO -> ' para el 21/08 a las 09:00' en hora local (vacio si no hay fecha). */
+function cuandoCita(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const dos = (n: number) => String(n).padStart(2, '0');
+  return ` para el ${dos(d.getDate())}/${dos(d.getMonth() + 1)} a las ${dos(d.getHours())}:${dos(d.getMinutes())}`;
+}
+
 interface NotifDto {
   id: number;
   plantilla: string;
+  payload: NotifPayload | null;
   leida: string | null;
   creado: string;
+}
+
+/** Plantilla + payload -> titulo, detalle y ruta listos para mostrar. */
+function resolverAviso(n: NotifDto): { titulo: string; detalle: string; ruta: string } {
+  const aviso = AVISOS[n.plantilla];
+  if (!aviso) return { titulo: 'Notificacion', detalle: 'Tenes una novedad.', ruta: '/permisos' };
+  return { titulo: aviso.titulo, detalle: aviso.detalle(n.payload ?? {}), ruta: aviso.ruta };
 }
 
 /** Item ya resuelto para pintar en el panel de la campana. */
@@ -221,14 +276,7 @@ export class Shell implements OnInit, OnDestroy {
     try {
       const lista = await this.api.get<NotifDto[]>('/notificaciones');
       this.panelNotif.set(
-        lista.map((n) => {
-          const aviso = AVISOS[n.plantilla] ?? {
-            titulo: 'Notificacion',
-            detalle: 'Tenes una novedad.',
-            ruta: '/permisos',
-          };
-          return { id: n.id, ...aviso, cuando: n.creado, sinLeer: !n.leida };
-        }),
+        lista.map((n) => ({ id: n.id, ...resolverAviso(n), cuando: n.creado, sinLeer: !n.leida })),
       );
       if (this.noLeidas() > 0) {
         await this.api.post('/notificaciones/leidas', {}).catch(() => undefined);
@@ -271,11 +319,7 @@ export class Shell implements OnInit, OnDestroy {
     localStorage.setItem(clave, String(maxId));
 
     for (const n of nuevas.slice(0, 3)) {
-      const aviso = AVISOS[n.plantilla] ?? {
-        titulo: 'Notificacion',
-        detalle: 'Tenes una novedad. Toca para verla.',
-        ruta: '/permisos',
-      };
+      const aviso = resolverAviso(n);
       this.avisos.add({
         key: 'notif',
         severity: 'info',
