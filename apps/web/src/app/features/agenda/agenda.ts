@@ -32,7 +32,7 @@ import { MisCitas } from './mis-citas';
 /** Item del calendario tal como lo manda la API. */
 interface AgendaItem {
   id: string;
-  tipo: 'tarea' | 'evento' | 'feriado' | 'permiso';
+  tipo: 'tarea' | 'evento' | 'cita' | 'feriado' | 'permiso';
   titulo: string;
   fecha?: string;
   fechaFin?: string;
@@ -230,7 +230,8 @@ export class Agenda implements OnInit {
         if (tarea) this.editar(tarea);
         break;
       }
-      case 'evento': {
+      case 'evento':
+      case 'cita': {
         this.eventoEdit.set({
           eventoId: Number(props['eventoId']),
           titulo: info.event.title,
@@ -239,7 +240,8 @@ export class Agenda implements OnInit {
           inicia: info.event.start?.toISOString() ?? '',
           termina: info.event.end?.toISOString() ?? info.event.start?.toISOString() ?? '',
           todoElDia: info.event.allDay,
-          editable: info.event.startEditable,
+          editable: Boolean(props['puedeGestionar']),
+          esCita: props['tipo'] === 'cita',
         });
         this.rango.set(null);
         this.modalAgendar.set(true);
@@ -372,8 +374,10 @@ function aEvento(item: AgendaItem): EventInput {
     end: item.fechaFin ?? item.termina,
     allDay: item.todoElDia,
     color: item.color,
-    editable: item.editable,
-    extendedProps: { tipo: item.tipo, ...item.meta },
+    // Las citas no se arrastran: el horario salio de la disponibilidad del
+    // otro; se cancelan y se reserva otro hueco.
+    editable: item.tipo === 'cita' ? false : item.editable,
+    extendedProps: { tipo: item.tipo, puedeGestionar: item.editable, ...item.meta },
   };
 }
 

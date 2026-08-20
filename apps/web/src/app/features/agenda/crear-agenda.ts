@@ -33,6 +33,8 @@ export interface EventoEdicion {
   termina: string;
   todoElDia: boolean;
   editable: boolean;
+  /** Reserva de agenda de citas: no se edita, solo se cancela. */
+  esCita?: boolean;
 }
 
 interface ParticipanteDto {
@@ -140,7 +142,9 @@ export class CrearAgenda {
     () => this.detalle()?.participantes.find((p) => p.usuarioId === this.auth.usuario()?.id) ?? null,
   );
 
-  readonly soloLectura = computed(() => this.editandoEvento && !this.evento()?.editable);
+  readonly soloLectura = computed(
+    () => this.editandoEvento && (!this.evento()?.editable || !!this.evento()?.esCita),
+  );
 
   constructor() {
     effect(() => {
@@ -357,11 +361,14 @@ export class CrearAgenda {
 
   async cancelarEvento(): Promise<void> {
     const ev = this.evento();
-    if (!ev || !confirm(`Cancelar el evento "${ev.titulo}"?`)) return;
+    if (!ev || !confirm(`Cancelar ${ev.esCita ? 'la cita' : 'el evento'} "${ev.titulo}"?`)) return;
     try {
       await this.api.post(`/eventos/${ev.eventoId}/cancelar`, {});
       this.visible.set(false);
-      this.toast.add({ severity: 'success', summary: 'Evento cancelado' });
+      this.toast.add({
+        severity: 'success',
+        summary: ev.esCita ? 'Cita cancelada' : 'Evento cancelado',
+      });
       this.cambio.emit();
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'No se pudo cancelar', detail: msg(e) });

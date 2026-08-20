@@ -26,9 +26,11 @@ export interface TareaDto {
   area: { id: number; nombre: string; color: string | null } | null;
 }
 
+// Semaforo de prioridad (mismos colores que la API pinta en el calendario);
+// el azul queda para eventos y el teal para citas.
 export const PRIORIDADES: Array<{ value: PrioridadTarea; label: string; color: string }> = [
   { value: 'baja', label: 'Baja', color: '#57606a' },
-  { value: 'media', label: 'Media', color: '#29a8e0' },
+  { value: 'media', label: 'Media', color: '#6abf69' },
   { value: 'alta', label: 'Alta', color: '#f28c38' },
   { value: 'urgente', label: 'Urgente', color: '#d10000' },
 ];

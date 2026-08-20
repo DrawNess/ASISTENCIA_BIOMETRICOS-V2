@@ -1,5 +1,5 @@
 <p-dialog
-  [header]="editandoEvento ? 'Evento' : 'Agendar'"
+  [header]="editandoEvento ? (evento()?.esCita ? 'Cita' : 'Evento') : 'Agendar'"
   [visible]="visible()"
   (visibleChange)="visible.set($event)"
   [modal]="true"
@@ -323,7 +323,7 @@
   <ng-template #footer>
     @if (editandoEvento && evento()?.editable) {
       <p-button
-        label="Cancelar evento"
+        [label]="evento()?.esCita ? 'Cancelar cita' : 'Cancelar evento'"
         severity="danger"
         [text]="true"
         styleClass="mr-auto"

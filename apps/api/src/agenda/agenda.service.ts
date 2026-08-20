@@ -4,8 +4,8 @@ import { PrismaService } from '../prisma/prisma.service';
 
 /** Un item del calendario, listo para pintar (cualquiera de las capas). */
 export interface AgendaItem {
-  id: string; // 'tarea-12' | 'evento-3' | 'feriado-5' | 'permiso-9'
-  tipo: 'tarea' | 'evento' | 'feriado' | 'permiso' | 'ocupado';
+  id: string; // 'tarea-12' | 'evento-3' | 'cita-7' | 'feriado-5' | 'permiso-9'
+  tipo: 'tarea' | 'evento' | 'cita' | 'feriado' | 'permiso' | 'ocupado';
   titulo: string;
   /** Date-only (tareas, feriados, permisos): YYYY-MM-DD. */
   fecha?: string;
@@ -20,14 +20,17 @@ export interface AgendaItem {
   meta: Record<string, unknown>;
 }
 
+// Cada tipo con su familia de color para leerse de un vistazo: eventos azul,
+// citas teal, tareas semaforo por prioridad (verde/naranja/rojo).
 const COLOR_PRIORIDAD: Record<string, string> = {
   baja: '#57606a',
-  media: '#29a8e0',
+  media: '#6abf69',
   alta: '#f28c38',
   urgente: '#d10000',
 };
 const COLOR_TAREA_COMPLETADA = '#9aa4af';
 const COLOR_EVENTO = '#004ab1';
+const COLOR_CITA = '#21b0a0';
 const COLOR_FERIADO = '#0ea5e9';
 const COLOR_PERMISO = '#8b7fd4';
 const COLOR_OCUPADO = '#94a3b8';
@@ -63,6 +66,7 @@ export class AgendaService {
         select: {
           id: true,
           titulo: true,
+          tipo: true,
           lugar: true,
           descripcion: true,
           inicia: true,
@@ -106,14 +110,15 @@ export class AgendaService {
     }
 
     for (const e of eventos) {
+      const esCita = e.tipo === 'cita';
       items.push({
-        id: `evento-${e.id}`,
-        tipo: 'evento',
+        id: `${esCita ? 'cita' : 'evento'}-${e.id}`,
+        tipo: esCita ? 'cita' : 'evento',
         titulo: e.titulo,
         inicia: e.inicia.toISOString(),
         termina: e.termina.toISOString(),
         todoElDia: e.todoElDia,
-        color: COLOR_EVENTO,
+        color: esCita ? COLOR_CITA : COLOR_EVENTO,
         editable: e.creadoPorId === u.id || u.rol === 'rrhh' || u.rol === 'admin',
         meta: { eventoId: e.id, lugar: e.lugar, descripcion: e.descripcion },
       });
@@ -179,7 +184,7 @@ export class AgendaService {
           inicia: { gte: hoyD, lte: en7 },
           OR: [{ creadoPorId: u.id }, { participantes: { some: { usuarioId: u.id } } }],
         },
-        select: { id: true, titulo: true, inicia: true, lugar: true, todoElDia: true },
+        select: { id: true, titulo: true, tipo: true, inicia: true, lugar: true, todoElDia: true },
         orderBy: { inicia: 'asc' },
         take: 5,
       }),
@@ -238,6 +243,7 @@ export class AgendaService {
         select: {
           id: true,
           titulo: true,
+          tipo: true,
           lugar: true,
           inicia: true,
           termina: true,
@@ -279,12 +285,12 @@ export class AgendaService {
         conDetalle
           ? {
               id: `ajeno-evento-${e.id}`,
-              tipo: 'evento',
+              tipo: e.tipo === 'cita' ? 'cita' : 'evento',
               titulo: e.titulo,
               inicia: e.inicia.toISOString(),
               termina: e.termina.toISOString(),
               todoElDia: e.todoElDia,
-              color: COLOR_EVENTO,
+              color: e.tipo === 'cita' ? COLOR_CITA : COLOR_EVENTO,
               editable: false,
               meta: { eventoId: e.id, lugar: e.lugar, ajena: true },
             }
