@@ -23,5 +23,12 @@ import { RankingPuntualidad } from './ranking-puntualidad';
     RankingPuntualidad,
   ],
   templateUrl: './dashboard.html',
+  // Mismo borde marcado que en Inicio.
+  styles: `
+    :host .gx-card {
+      border-color: #000;
+      border-width: 3px;
+    }
+  `,
 })
 export class Dashboard extends DashboardBase {}
