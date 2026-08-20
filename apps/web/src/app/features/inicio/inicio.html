@@ -126,6 +126,42 @@
         </p-select>
       </label>
     </div>
+
+    <div class="mt-2 grid grid-cols-3 items-end gap-2">
+      <label class="flex flex-col gap-1">
+        <span class="text-gx-muted text-[0.65rem] font-semibold uppercase">Sonido</span>
+        <p-select
+          appendTo="body"
+          size="small"
+          [options]="sonidos"
+          optionLabel="label"
+          optionValue="value"
+          [ngModel]="pomo.sonido()"
+          (ngModelChange)="pomo.cambiarSonido($event)"
+        />
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="text-gx-muted text-[0.65rem] font-semibold uppercase">Volumen</span>
+        <p-select
+          appendTo="body"
+          size="small"
+          [options]="volumenes"
+          [ngModel]="pomo.volumen()"
+          (ngModelChange)="pomo.cambiarVolumen($event)"
+        >
+          <ng-template #selectedItem let-v>{{ v }}%</ng-template>
+          <ng-template #item let-v>{{ v }}%</ng-template>
+        </p-select>
+      </label>
+      <p-button
+        label="Probar"
+        icon="pi pi-volume-up"
+        size="small"
+        severity="secondary"
+        [outlined]="true"
+        (onClick)="pomo.probarSonido()"
+      />
+    </div>
   </div>
 
   <!-- Mi dia: marcas de hoy contra mi horario -->

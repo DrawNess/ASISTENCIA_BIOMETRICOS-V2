@@ -10,7 +10,7 @@ import { SelectModule } from 'primeng/select';
 import { TagModule } from 'primeng/tag';
 import { ApiService, type DiaReporteDto, type EmpleadoReporteDto } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
-import { PomodoroService, type FasePomodoro } from '../../core/pomodoro.service';
+import { PomodoroService, SONIDOS, type FasePomodoro } from '../../core/pomodoro.service';
 import { colorPrioridad, type TareaDto } from '../agenda/agenda.types';
 import type { KpiDia } from '../dashboard/dashboard-base';
 
@@ -106,6 +106,8 @@ export class Inicio implements OnInit {
   readonly colorPrioridad = colorPrioridad;
   readonly duracionesFoco = [15, 25, 30, 45, 50];
   readonly duracionesDescanso = [5, 10, 15, 20];
+  readonly sonidos = SONIDOS;
+  readonly volumenes = [0, 20, 40, 60, 80, 100];
 
   readonly esGestion = computed(() =>
     ['jefe_area', 'rrhh', 'admin'].includes(this.auth.rol() ?? ''),
