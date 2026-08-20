@@ -426,6 +426,17 @@
   padding: 0 0.3rem;
   margin-top: 3px;
 }
+/* Hoy: recuadro azul en el mes (outline: no corre el layout de la tabla) */
+.agenda-cal .fc .fc-daygrid-day.fc-day-today {
+  outline: 2px solid var(--color-gx-primary);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+/* Hoy en semana/dia: la columna entera con un tinte celeste suave */
+.agenda-cal .fc .fc-timegrid-col.fc-day-today {
+  background: rgba(238, 246, 255, 0.55);
+}
+
 /* Celdas con aire, eventos como chips redondeados */
 .agenda-cal .fc .fc-daygrid-day-frame {
   min-height: 96px;
@@ -474,7 +485,17 @@
 }
 .agenda-cal .fc .fc-timegrid-now-indicator-line {
   border-color: var(--color-gx-danger);
-  border-width: 1.5px;
+  border-width: 2px 0 0;
+}
+.agenda-cal .fc .fc-timegrid-now-indicator-line::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: -7px;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: var(--color-gx-danger);
 }
 .agenda-cal .fc .fc-timegrid-now-indicator-arrow {
   border-color: var(--color-gx-danger);
