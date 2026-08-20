@@ -104,8 +104,8 @@ export class Agenda implements OnInit {
     locale: esLocale,
     initialView: typeof window !== 'undefined' && window.innerWidth < 768 ? 'listWeek' : 'dayGridMonth',
     headerToolbar: {
-      left: 'prev,next today',
-      center: 'title',
+      left: 'today prev,next title',
+      center: '',
       right: 'multiMonthYear,dayGridMonth,timeGridWeek,timeGridDay,listWeek',
     },
     buttonText: { list: 'Lista' },

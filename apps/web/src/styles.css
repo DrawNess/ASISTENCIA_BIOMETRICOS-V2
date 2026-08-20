@@ -300,3 +300,144 @@
     mix-blend-mode: normal;
   }
 }
+
+/*
+ * FullCalendar con la estetica de la casa (referencia: Google Calendar).
+ * Va global y con prefijo .agenda-cal porque FullCalendar renderiza fuera
+ * del alcance de los estilos del componente.
+ */
+.agenda-cal {
+  --fc-border-color: var(--color-gx-border-soft);
+  --fc-today-bg-color: transparent;
+  --fc-page-bg-color: #fff;
+  --fc-neutral-bg-color: var(--color-gx-bg);
+  --fc-list-event-hover-bg-color: var(--color-gx-hover);
+  --fc-event-border-color: transparent;
+  --fc-small-font-size: 0.72rem;
+}
+.agenda-cal .fc a {
+  text-decoration: none;
+}
+.agenda-cal .fc-toolbar-chunk {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.agenda-cal .fc .fc-toolbar-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--color-gx-navy);
+  text-transform: capitalize;
+  margin-left: 0.35rem;
+}
+/* Botones como pildoras claras; el activo toma el azul de marca */
+.agenda-cal .fc .fc-button {
+  background: #fff;
+  border: 1px solid var(--color-gx-border);
+  color: var(--color-gx-ink);
+  border-radius: 9999px;
+  padding: 0.35rem 0.85rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: capitalize;
+  box-shadow: none !important;
+  transition: background 0.15s;
+}
+.agenda-cal .fc .fc-button:hover {
+  background: var(--color-gx-hover);
+  border-color: var(--color-gx-border);
+  color: var(--color-gx-ink);
+}
+.agenda-cal .fc .fc-button-primary:not(:disabled).fc-button-active,
+.agenda-cal .fc .fc-button-primary:not(:disabled):active {
+  background: var(--color-gx-active);
+  border-color: var(--color-gx-primary);
+  color: var(--color-gx-primary);
+}
+.agenda-cal .fc .fc-button:disabled {
+  background: #fff;
+  color: var(--color-gx-muted);
+  border-color: var(--color-gx-border-soft);
+  opacity: 0.6;
+}
+/* Flechas sin borde, redondas, como Google */
+.agenda-cal .fc .fc-prev-button,
+.agenda-cal .fc .fc-next-button {
+  background: transparent;
+  border: none;
+  color: var(--color-gx-ink);
+  padding: 0.35rem 0.45rem;
+  border-radius: 9999px;
+}
+.agenda-cal .fc .fc-prev-button:hover,
+.agenda-cal .fc .fc-next-button:hover {
+  background: var(--color-gx-hover);
+}
+.agenda-cal .fc .fc-button-group {
+  gap: 0.25rem;
+}
+.agenda-cal .fc .fc-button-group .fc-button {
+  border-radius: 9999px !important;
+}
+/* Cabecera de dias: LUN MAR MIE chiquito y gris */
+.agenda-cal .fc .fc-col-header-cell-cushion {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--color-gx-muted);
+  padding: 8px 4px;
+}
+/* Numeros de dia centrados arriba; hoy con circulo azul (sin celda amarilla) */
+.agenda-cal .fc .fc-daygrid-day-top {
+  justify-content: center;
+}
+.agenda-cal .fc .fc-daygrid-day-number {
+  font-size: 0.78rem;
+  color: var(--color-gx-ink);
+  padding: 5px 6px;
+}
+.agenda-cal .fc .fc-day-other .fc-daygrid-day-number {
+  color: var(--color-gx-border);
+}
+.agenda-cal .fc .fc-day-today .fc-daygrid-day-number {
+  background: var(--color-gx-primary);
+  color: #fff;
+  border-radius: 9999px;
+  min-width: 1.55rem;
+  height: 1.55rem;
+  display: grid;
+  place-items: center;
+  padding: 0 0.3rem;
+  margin-top: 3px;
+}
+/* Celdas con aire, eventos como chips redondeados */
+.agenda-cal .fc .fc-daygrid-day-frame {
+  min-height: 96px;
+}
+.agenda-cal .fc-daygrid-event {
+  border: none;
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 0.72rem;
+}
+.agenda-cal .fc-daygrid-dot-event .fc-event-title {
+  font-weight: 600;
+}
+.agenda-cal .fc-timegrid-event {
+  border: none;
+  border-radius: 8px;
+  padding: 2px 6px;
+  font-size: 0.75rem;
+}
+.agenda-cal .fc .fc-timegrid-slot-label-cushion,
+.agenda-cal .fc .fc-list-day-text,
+.agenda-cal .fc .fc-list-day-side-text {
+  font-size: 0.72rem;
+  color: var(--color-gx-muted);
+}
+.agenda-cal .fc .fc-multimonth-title {
+  font-weight: 700;
+  color: var(--color-gx-navy);
+  text-transform: capitalize;
+}
