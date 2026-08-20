@@ -1,0 +1,208 @@
+import { Injectable } from '@nestjs/common';
+import type { UsuarioSesion } from '@asistencia/shared';
+import { PrismaService } from '../prisma/prisma.service';
+
+/** Un item del calendario, listo para pintar (cualquiera de las capas). */
+export interface AgendaItem {
+  id: string; // 'tarea-12' | 'evento-3' | 'feriado-5' | 'permiso-9'
+  tipo: 'tarea' | 'evento' | 'feriado' | 'permiso';
+  titulo: string;
+  /** Date-only (tareas, feriados, permisos): YYYY-MM-DD. */
+  fecha?: string;
+  /** Fin exclusivo para rangos de dias (permisos): YYYY-MM-DD. */
+  fechaFin?: string;
+  /** Con hora (eventos): ISO. */
+  inicia?: string;
+  termina?: string;
+  todoElDia: boolean;
+  color: string;
+  editable: boolean;
+  meta: Record<string, unknown>;
+}
+
+const COLOR_PRIORIDAD: Record<string, string> = {
+  baja: '#57606a',
+  media: '#29a8e0',
+  alta: '#f28c38',
+  urgente: '#d10000',
+};
+const COLOR_TAREA_COMPLETADA = '#9aa4af';
+const COLOR_EVENTO = '#004ab1';
+const COLOR_FERIADO = '#0ea5e9';
+const COLOR_PERMISO = '#8b7fd4';
+
+@Injectable()
+export class AgendaService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Todas las capas del rango: mis tareas, mis eventos, feriados y permisos. */
+  async items(u: UsuarioSesion, desde: string, hasta: string): Promise<AgendaItem[]> {
+    const db = this.prisma.client;
+    const desdeD = new Date(`${desde}T00:00:00Z`);
+    const hastaD = new Date(`${hasta}T23:59:59Z`);
+
+    const [tareas, eventos, feriados, permisos] = await Promise.all([
+      db.tarea.findMany({
+        where: {
+          empresaId: u.empresaId,
+          asignadoId: u.id,
+          estado: { not: 'cancelada' },
+          fechaLimite: { gte: desdeD, lte: hastaD },
+        },
+        select: { id: true, titulo: true, fechaLimite: true, prioridad: true, estado: true },
+      }),
+      db.evento.findMany({
+        where: {
+          empresaId: u.empresaId,
+          cancelado: false,
+          inicia: { lte: hastaD },
+          termina: { gte: desdeD },
+          OR: [{ creadoPorId: u.id }, { participantes: { some: { usuarioId: u.id } } }],
+        },
+        select: {
+          id: true,
+          titulo: true,
+          lugar: true,
+          descripcion: true,
+          inicia: true,
+          termina: true,
+          todoElDia: true,
+          creadoPorId: true,
+        },
+      }),
+      db.feriado.findMany({
+        where: { empresaId: u.empresaId, fecha: { gte: desdeD, lte: hastaD } },
+        select: { id: true, fecha: true, nombre: true },
+      }),
+      u.empleadoId
+        ? db.permiso.findMany({
+            where: {
+              empresaId: u.empresaId,
+              empleadoId: u.empleadoId,
+              estado: 'aprobado',
+              fechaDesde: { lte: hastaD },
+              fechaHasta: { gte: desdeD },
+            },
+            select: { id: true, tipo: true, fechaDesde: true, fechaHasta: true, medioDia: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const items: AgendaItem[] = [];
+
+    for (const t of tareas) {
+      const completada = t.estado === 'completada';
+      items.push({
+        id: `tarea-${t.id}`,
+        tipo: 'tarea',
+        titulo: t.titulo,
+        fecha: iso(t.fechaLimite!),
+        todoElDia: true,
+        color: completada ? COLOR_TAREA_COMPLETADA : (COLOR_PRIORIDAD[t.prioridad] ?? '#29a8e0'),
+        editable: !completada, // arrastrarla cambia su fecha limite
+        meta: { tareaId: t.id, prioridad: t.prioridad, estado: t.estado },
+      });
+    }
+
+    for (const e of eventos) {
+      items.push({
+        id: `evento-${e.id}`,
+        tipo: 'evento',
+        titulo: e.titulo,
+        inicia: e.inicia.toISOString(),
+        termina: e.termina.toISOString(),
+        todoElDia: e.todoElDia,
+        color: COLOR_EVENTO,
+        editable: e.creadoPorId === u.id || u.rol === 'rrhh' || u.rol === 'admin',
+        meta: { eventoId: e.id, lugar: e.lugar, descripcion: e.descripcion },
+      });
+    }
+
+    for (const f of feriados) {
+      items.push({
+        id: `feriado-${f.id}`,
+        tipo: 'feriado',
+        titulo: f.nombre,
+        fecha: iso(f.fecha),
+        todoElDia: true,
+        color: COLOR_FERIADO,
+        editable: false,
+        meta: {},
+      });
+    }
+
+    for (const p of permisos) {
+      items.push({
+        id: `permiso-${p.id}`,
+        tipo: 'permiso',
+        titulo: `Permiso: ${p.tipo.replace(/_/g, ' ')}`,
+        fecha: iso(p.fechaDesde),
+        // FullCalendar usa fin exclusivo en rangos de dia entero
+        fechaFin: iso(sumarDia(p.fechaHasta)),
+        todoElDia: true,
+        color: COLOR_PERMISO,
+        editable: false,
+        meta: { medioDia: p.medioDia },
+      });
+    }
+
+    return items;
+  }
+
+  /** Numeros para el panel y los widgets del Inicio (fase 4). */
+  async resumen(u: UsuarioSesion) {
+    const db = this.prisma.client;
+    const hoy = await this.hoyDeEmpresa(u.empresaId);
+    const hoyD = new Date(`${hoy}T00:00:00Z`);
+    const en7 = new Date(hoyD.getTime() + 7 * 86_400_000);
+
+    const [tareasHoy, tareasVencidas, pendientesTotal, proximosEventos] = await Promise.all([
+      db.tarea.count({
+        where: { empresaId: u.empresaId, asignadoId: u.id, estado: 'pendiente', fechaLimite: hoyD },
+      }),
+      db.tarea.count({
+        where: {
+          empresaId: u.empresaId,
+          asignadoId: u.id,
+          estado: 'pendiente',
+          fechaLimite: { lt: hoyD },
+        },
+      }),
+      db.tarea.count({
+        where: { empresaId: u.empresaId, asignadoId: u.id, estado: 'pendiente' },
+      }),
+      db.evento.findMany({
+        where: {
+          empresaId: u.empresaId,
+          cancelado: false,
+          inicia: { gte: hoyD, lte: en7 },
+          OR: [{ creadoPorId: u.id }, { participantes: { some: { usuarioId: u.id } } }],
+        },
+        select: { id: true, titulo: true, inicia: true, lugar: true, todoElDia: true },
+        orderBy: { inicia: 'asc' },
+        take: 5,
+      }),
+    ]);
+
+    return { hoy, tareasHoy, tareasVencidas, pendientesTotal, proximosEventos };
+  }
+
+  /** "Hoy" segun la zona horaria de la empresa, no la del servidor. */
+  private async hoyDeEmpresa(empresaId: number): Promise<string> {
+    const empresa = await this.prisma.client.empresa.findUnique({
+      where: { id: empresaId },
+      select: { timezone: true },
+    });
+    return new Date().toLocaleDateString('en-CA', {
+      timeZone: empresa?.timezone ?? 'America/La_Paz',
+    });
+  }
+}
+
+function iso(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+function sumarDia(d: Date): Date {
+  return new Date(d.getTime() + 86_400_000);
+}

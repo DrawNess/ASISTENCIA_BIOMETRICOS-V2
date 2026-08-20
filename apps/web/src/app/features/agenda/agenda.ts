@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -7,14 +7,44 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { CheckboxModule } from 'primeng/checkbox';
 import { TabsModule } from 'primeng/tabs';
+import { FullCalendarComponent, FullCalendarModule } from '@fullcalendar/angular';
+import type {
+  CalendarOptions,
+  DateSelectArg,
+  EventClickArg,
+  EventDropArg,
+  EventInput,
+} from '@fullcalendar/core';
+import esLocale from '@fullcalendar/core/locales/es';
+import dayGridPlugin from '@fullcalendar/daygrid';
+import timeGridPlugin from '@fullcalendar/timegrid';
+import listPlugin from '@fullcalendar/list';
+import multiMonthPlugin from '@fullcalendar/multimonth';
+import interactionPlugin, { type EventResizeDoneArg } from '@fullcalendar/interaction';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { colorPrioridad, nombreDe, type TareaDto } from './agenda.types';
 import { TareaForm } from './tarea-form';
+import { CrearAgenda, type EventoEdicion, type RangoSeleccion } from './crear-agenda';
+
+/** Item del calendario tal como lo manda la API. */
+interface AgendaItem {
+  id: string;
+  tipo: 'tarea' | 'evento' | 'feriado' | 'permiso';
+  titulo: string;
+  fecha?: string;
+  fechaFin?: string;
+  inicia?: string;
+  termina?: string;
+  todoElDia: boolean;
+  color: string;
+  editable: boolean;
+  meta: Record<string, unknown>;
+}
 
 /**
- * Agenda de trabajo. Fase 1: panel de tareas (mias y del equipo).
- * En Fase 2 se suma el calendario dia/semana/mes/anio a esta misma pantalla.
+ * Agenda: calendario dia/semana/mes/anio (crear arrastrando, como Google
+ * Calendar) + panel de tareas. Capas: tareas, eventos, feriados y permisos.
  */
 @Component({
   selector: 'app-agenda',
@@ -25,7 +55,9 @@ import { TareaForm } from './tarea-form';
     InputTextModule,
     CheckboxModule,
     TabsModule,
+    FullCalendarModule,
     TareaForm,
+    CrearAgenda,
   ],
   templateUrl: './agenda.html',
 })
@@ -33,6 +65,8 @@ export class Agenda implements OnInit {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(MessageService);
+
+  private readonly calendario = viewChild<FullCalendarComponent>('calendario');
 
   readonly mias = signal<TareaDto[]>([]);
   readonly equipo = signal<TareaDto[]>([]);
@@ -45,10 +79,13 @@ export class Agenda implements OnInit {
   readonly modal = signal(false);
   readonly editando = signal<TareaDto | null>(null);
 
+  readonly modalAgendar = signal(false);
+  readonly rango = signal<RangoSeleccion | null>(null);
+  readonly eventoEdit = signal<EventoEdicion | null>(null);
+
   readonly colorPrioridad = colorPrioridad;
   readonly nombreDe = nombreDe;
 
-  /** Los que pueden ver/asignar tareas del equipo. */
   readonly esGestor = computed(() => {
     const rol = this.auth.usuario()?.rol;
     return rol === 'jefe_area' || rol === 'rrhh' || rol === 'admin';
@@ -57,6 +94,48 @@ export class Agenda implements OnInit {
   readonly pendientes = computed(() => this.mias().filter((t) => t.estado === 'pendiente'));
   readonly completadas = computed(() => this.mias().filter((t) => t.estado === 'completada'));
   readonly hoy = hoyIso();
+
+  /**
+   * Opciones de FullCalendar como propiedad comun, nunca signal/computed:
+   * recrear el objeto reinstancia el calendario entero.
+   */
+  readonly opcionesCalendario: CalendarOptions = {
+    plugins: [dayGridPlugin, timeGridPlugin, listPlugin, multiMonthPlugin, interactionPlugin],
+    locale: esLocale,
+    initialView: typeof window !== 'undefined' && window.innerWidth < 768 ? 'listWeek' : 'dayGridMonth',
+    headerToolbar: {
+      left: 'prev,next today',
+      center: 'title',
+      right: 'multiMonthYear,dayGridMonth,timeGridWeek,timeGridDay,listWeek',
+    },
+    buttonText: { list: 'Lista' },
+    height: 'auto',
+    firstDay: 1,
+    dayMaxEvents: 3,
+    nowIndicator: true,
+    // crear arrastrando (en celular: manteniendo apretado)
+    selectable: true,
+    selectMirror: true,
+    selectLongPressDelay: 250,
+    eventLongPressDelay: 250,
+    longPressDelay: 250,
+    // mover lo propio arrastrando; cada item dice si se puede (editable)
+    editable: true,
+    events: (info, exito, fallo) => {
+      const hasta = new Date(info.end.getTime() - 1);
+      this.api
+        .get<AgendaItem[]>('/agenda', {
+          desde: info.startStr.slice(0, 10),
+          hasta: isoDe(hasta),
+        })
+        .then((items) => exito(items.map(aEvento)))
+        .catch((e) => fallo(e as Error));
+    },
+    select: (info) => this.alSeleccionar(info),
+    eventClick: (info) => this.alClickearItem(info),
+    eventDrop: (info) => void this.alMoverItem(info),
+    eventResize: (info) => void this.alEstirarEvento(info),
+  };
 
   async ngOnInit(): Promise<void> {
     await this.cargar();
@@ -67,15 +146,113 @@ export class Agenda implements OnInit {
     try {
       this.mias.set(await this.api.get<TareaDto[]>('/tareas/mias'));
       if (this.esGestor()) {
-        // un jefe sin areas a cargo recibe 403: se oculta la pestania sin drama
         this.equipo.set(await this.api.get<TareaDto[]>('/tareas/equipo').catch(() => []));
       }
     } finally {
       this.cargando.set(false);
     }
+    this.calendario()?.getApi().refetchEvents();
   }
 
-  /** Quick-add: titulo + Enter = tarea propia. */
+  // ---------- interacciones del calendario ----------
+
+  /** Arrastrar en el calendario: abre el modal con el rango precargado. */
+  private alSeleccionar(info: DateSelectArg): void {
+    const finInclusive = new Date(info.end.getTime() - 1);
+    this.rango.set({
+      fecha: info.startStr.slice(0, 10),
+      fechaFin: info.allDay ? isoDe(finInclusive) : undefined,
+      horaInicio: info.allDay ? undefined : info.startStr.slice(11, 16),
+      horaFin: info.allDay ? undefined : info.endStr.slice(11, 16),
+      todoElDia: info.allDay,
+    });
+    this.eventoEdit.set(null);
+    this.modalAgendar.set(true);
+    this.calendario()?.getApi().unselect();
+  }
+
+  private alClickearItem(info: EventClickArg): void {
+    const props = info.event.extendedProps as AgendaItem['meta'] & { tipo?: string };
+    switch (props['tipo']) {
+      case 'tarea': {
+        const tarea = this.mias().find((t) => t.id === props['tareaId']);
+        if (tarea) this.editar(tarea);
+        break;
+      }
+      case 'evento': {
+        this.eventoEdit.set({
+          eventoId: Number(props['eventoId']),
+          titulo: info.event.title,
+          descripcion: (props['descripcion'] as string | null) ?? null,
+          lugar: (props['lugar'] as string | null) ?? null,
+          inicia: info.event.start?.toISOString() ?? '',
+          termina: info.event.end?.toISOString() ?? info.event.start?.toISOString() ?? '',
+          todoElDia: info.event.allDay,
+          editable: info.event.startEditable,
+        });
+        this.rango.set(null);
+        this.modalAgendar.set(true);
+        break;
+      }
+      case 'feriado':
+        this.toast.add({ severity: 'info', summary: 'Feriado', detail: info.event.title });
+        break;
+      case 'permiso':
+        this.toast.add({ severity: 'info', summary: 'Permiso aprobado', detail: info.event.title });
+        break;
+    }
+  }
+
+  /** Arrastrar un item a otro dia/hora. */
+  private async alMoverItem(info: EventDropArg): Promise<void> {
+    const props = info.event.extendedProps as Record<string, unknown>;
+    try {
+      if (props['tipo'] === 'tarea') {
+        await this.api.patch(`/tareas/${props['tareaId']}`, {
+          fechaLimite: info.event.startStr.slice(0, 10),
+        });
+        await this.cargar();
+      } else if (props['tipo'] === 'evento') {
+        await this.api.patch(`/eventos/${props['eventoId']}`, {
+          inicia: info.event.start?.toISOString(),
+          termina: (info.event.end ?? info.event.start)?.toISOString(),
+          todoElDia: info.event.allDay,
+        });
+      } else {
+        info.revert();
+      }
+    } catch (e) {
+      info.revert();
+      this.toast.add({ severity: 'error', summary: 'No se pudo mover', detail: msg(e) });
+    }
+  }
+
+  private async alEstirarEvento(info: EventResizeDoneArg): Promise<void> {
+    const props = info.event.extendedProps as Record<string, unknown>;
+    if (props['tipo'] !== 'evento') {
+      info.revert();
+      return;
+    }
+    try {
+      await this.api.patch(`/eventos/${props['eventoId']}`, {
+        inicia: info.event.start?.toISOString(),
+        termina: (info.event.end ?? info.event.start)?.toISOString(),
+      });
+    } catch (e) {
+      info.revert();
+      this.toast.add({ severity: 'error', summary: 'No se pudo cambiar', detail: msg(e) });
+    }
+  }
+
+  /** Boton flotante del celular: agendar para hoy. */
+  agendarRapido(): void {
+    this.rango.set({ fecha: this.hoy, todoElDia: true });
+    this.eventoEdit.set(null);
+    this.modalAgendar.set(true);
+  }
+
+  // ---------- panel de tareas (fase 1) ----------
+
   async quickAdd(): Promise<void> {
     const titulo = this.quickTitulo.trim();
     if (!titulo || this.creandoQuick()) return;
@@ -91,13 +268,13 @@ export class Agenda implements OnInit {
     }
   }
 
-  /** Checkbox: completar o reabrir, con actualizacion optimista. */
   async alternar(t: TareaDto): Promise<void> {
     const accion = t.estado === 'pendiente' ? 'completar' : 'reabrir';
     const previo = t.estado;
     this.marcarLocal(t.id, accion === 'completar' ? 'completada' : 'pendiente');
     try {
       await this.api.post(`/tareas/${t.id}/${accion}`, {});
+      this.calendario()?.getApi().refetchEvents();
     } catch (e) {
       this.marcarLocal(t.id, previo);
       this.toast.add({ severity: 'error', summary: 'No se pudo actualizar', detail: msg(e) });
@@ -105,8 +282,7 @@ export class Agenda implements OnInit {
   }
 
   private marcarLocal(id: number, estado: TareaDto['estado']): void {
-    const cambiar = (lista: TareaDto[]) =>
-      lista.map((x) => (x.id === id ? { ...x, estado } : x));
+    const cambiar = (lista: TareaDto[]) => lista.map((x) => (x.id === id ? { ...x, estado } : x));
     this.mias.update(cambiar);
     this.equipo.update(cambiar);
   }
@@ -134,15 +310,28 @@ export class Agenda implements OnInit {
   vencida(t: TareaDto): boolean {
     return t.estado === 'pendiente' && !!t.fechaLimite && t.fechaLimite.slice(0, 10) < this.hoy;
   }
+}
 
-  esMia(t: TareaDto): boolean {
-    return t.asignadoId === this.auth.usuario()?.id;
-  }
+/** AgendaItem de la API -> evento de FullCalendar. */
+function aEvento(item: AgendaItem): EventInput {
+  return {
+    id: item.id,
+    title: item.titulo,
+    start: item.fecha ?? item.inicia,
+    end: item.fechaFin ?? item.termina,
+    allDay: item.todoElDia,
+    color: item.color,
+    editable: item.editable,
+    extendedProps: { tipo: item.tipo, ...item.meta },
+  };
+}
+
+function isoDe(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function hoyIso(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return isoDe(new Date());
 }
 
 function msg(e: unknown): string {

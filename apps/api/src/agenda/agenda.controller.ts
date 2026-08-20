@@ -17,6 +17,8 @@ import { SessionGuard } from '../auth/session.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
 import { TareasService } from './tareas.service';
+import { EventosService } from './eventos.service';
+import { AgendaService } from './agenda.service';
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const fechaOpcional = z.union([z.string().regex(FECHA), z.literal('')]).nullish();
@@ -38,6 +40,20 @@ const editarTareaSchema = z.object({
   asignadoId: z.number().int().positive().optional(),
 });
 
+const ISO_FECHA_HORA = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+const fechaHora = z.string().regex(ISO_FECHA_HORA, 'Fecha y hora invalidas');
+
+const crearEventoSchema = z.object({
+  titulo: z.string().trim().min(1).max(200),
+  descripcion: z.string().trim().max(2000).nullish(),
+  lugar: z.string().trim().max(200).nullish(),
+  inicia: fechaHora,
+  termina: fechaHora,
+  todoElDia: z.boolean().optional(),
+});
+
+const editarEventoSchema = crearEventoSchema.partial();
+
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const r = schema.safeParse(body);
   if (!r.success) throw new BadRequestException(r.error.issues[0]?.message ?? 'Datos invalidos');
@@ -49,7 +65,54 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
 @Controller()
 @UseGuards(SessionGuard, RolesGuard)
 export class AgendaController {
-  constructor(private readonly tareas: TareasService) {}
+  constructor(
+    private readonly tareas: TareasService,
+    private readonly eventos: EventosService,
+    private readonly agenda: AgendaService,
+  ) {}
+
+  // ---------- Calendario ----------
+
+  /** Todo lo del rango, listo para el calendario (tareas, eventos, feriados, permisos). */
+  @Get('agenda')
+  itemsAgenda(
+    @UsuarioActual() u: UsuarioSesion,
+    @Query('desde') desde = '',
+    @Query('hasta') hasta = '',
+  ) {
+    if (!FECHA.test(desde) || !FECHA.test(hasta) || desde > hasta) {
+      throw new BadRequestException('Rango de fechas invalido (YYYY-MM-DD)');
+    }
+    return this.agenda.items(u, desde, hasta);
+  }
+
+  /** Numeros del dia: tareas de hoy, vencidas, pendientes y proximos eventos. */
+  @Get('agenda/resumen')
+  resumenAgenda(@UsuarioActual() u: UsuarioSesion) {
+    return this.agenda.resumen(u);
+  }
+
+  // ---------- Eventos (simples en esta fase; invitados en la fase 3) ----------
+
+  @Post('eventos')
+  crearEvento(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    return this.eventos.crear(u, parse(crearEventoSchema, body));
+  }
+
+  @Patch('eventos/:id')
+  editarEvento(
+    @UsuarioActual() u: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: unknown,
+  ) {
+    return this.eventos.editar(u, id, parse(editarEventoSchema, body));
+  }
+
+  @Post('eventos/:id/cancelar')
+  @HttpCode(200)
+  cancelarEvento(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    return this.eventos.cancelar(u, id);
+  }
 
   @Post('tareas')
   crear(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {

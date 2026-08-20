@@ -1,0 +1,131 @@
+<p-dialog
+  [header]="editandoEvento ? 'Editar evento' : 'Agendar'"
+  [visible]="visible()"
+  (visibleChange)="visible.set($event)"
+  [modal]="true"
+  [style]="{ width: '28rem', maxWidth: '95vw' }"
+  [draggable]="false"
+>
+  <div class="flex flex-col gap-4 pt-1">
+    @if (!editandoEvento) {
+      <p-selectbutton
+        [options]="tipos"
+        [ngModel]="tipo()"
+        (ngModelChange)="tipo.set($event)"
+        optionLabel="label"
+        optionValue="value"
+        [allowEmpty]="false"
+      />
+    }
+
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Titulo</span>
+      <input
+        pInputText
+        [(ngModel)]="titulo"
+        [placeholder]="tipo() === 'tarea' ? 'Que hay que hacer' : 'Como se llama el evento'"
+        (keyup.enter)="guardar()"
+      />
+    </label>
+
+    @if (tipo() === 'tarea') {
+      <div class="grid grid-cols-2 gap-3">
+        <label class="flex flex-col gap-1.5">
+          <span class="text-gx-muted text-xs font-semibold">Prioridad</span>
+          <p-select
+            appendTo="body"
+            [(ngModel)]="prioridad"
+            [options]="prioridades"
+            optionLabel="label"
+            optionValue="value"
+          />
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <span class="text-gx-muted text-xs font-semibold">Fecha limite</span>
+          <input type="date" pInputText [(ngModel)]="fecha" />
+        </label>
+      </div>
+      @if (asignables().length > 0) {
+        <label class="flex flex-col gap-1.5">
+          <span class="text-gx-muted text-xs font-semibold">Asignar a</span>
+          <p-select
+            appendTo="body"
+            [(ngModel)]="asignadoId"
+            [options]="asignables()"
+            optionValue="id"
+            [filter]="asignables().length > 8"
+            [showClear]="true"
+            placeholder="Para mi"
+          >
+            <ng-template #item let-u>{{ u.nombreCompleto || u.email }}</ng-template>
+            <ng-template #selectedItem let-u>{{ u.nombreCompleto || u.email }}</ng-template>
+          </p-select>
+        </label>
+      }
+    } @else {
+      <div class="grid grid-cols-2 gap-3">
+        <label class="flex flex-col gap-1.5">
+          <span class="text-gx-muted text-xs font-semibold">Fecha</span>
+          <input type="date" pInputText [(ngModel)]="fecha" />
+        </label>
+        <label class="flex items-center gap-2 self-end pb-2">
+          <p-checkbox [(ngModel)]="todoElDia" [binary]="true" inputId="evTodoDia" />
+          <span class="text-sm">Todo el dia</span>
+        </label>
+      </div>
+      @if (todoElDia) {
+        <label class="flex flex-col gap-1.5">
+          <span class="text-gx-muted text-xs font-semibold">Hasta (inclusive)</span>
+          <input type="date" pInputText [(ngModel)]="fechaFin" />
+        </label>
+      } @else {
+        <div class="grid grid-cols-2 gap-3">
+          <label class="flex flex-col gap-1.5">
+            <span class="text-gx-muted text-xs font-semibold">Desde</span>
+            <input type="time" pInputText [(ngModel)]="horaInicio" />
+          </label>
+          <label class="flex flex-col gap-1.5">
+            <span class="text-gx-muted text-xs font-semibold">Hasta</span>
+            <input type="time" pInputText [(ngModel)]="horaFin" />
+          </label>
+        </div>
+      }
+      <label class="flex flex-col gap-1.5">
+        <span class="text-gx-muted text-xs font-semibold">Lugar</span>
+        <input pInputText [(ngModel)]="lugar" placeholder="Sala, direccion o enlace (opcional)" />
+      </label>
+    }
+
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Notas</span>
+      <textarea
+        pTextarea
+        [(ngModel)]="notas"
+        rows="3"
+        placeholder="Detalle o contexto (opcional)"
+      ></textarea>
+    </label>
+
+    @if (tipo() === 'evento' && !editandoEvento) {
+      <p class="text-gx-muted text-xs">Los invitados llegan en la proxima fase.</p>
+    }
+  </div>
+
+  <ng-template #footer>
+    @if (editandoEvento && evento()?.editable) {
+      <p-button
+        label="Cancelar evento"
+        severity="danger"
+        [text]="true"
+        styleClass="mr-auto"
+        (onClick)="cancelarEvento()"
+      />
+    }
+    <p-button label="Cerrar" severity="secondary" [text]="true" (onClick)="visible.set(false)" />
+    <p-button
+      [label]="editandoEvento ? 'Guardar' : 'Agendar'"
+      [loading]="guardando()"
+      (onClick)="guardar()"
+    />
+  </ng-template>
+</p-dialog>
