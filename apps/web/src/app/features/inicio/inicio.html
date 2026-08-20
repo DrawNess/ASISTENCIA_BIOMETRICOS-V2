@@ -10,158 +10,158 @@
 </div>
 
 <div class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
-  <!-- Pomodoro general -->
-  <div class="gx-card">
-    <div class="mb-3 flex items-center justify-between">
-      <span class="text-gx-navy font-bold">Pomodoro</span>
-      <span class="text-gx-muted text-xs">Hoy: {{ pomo.hechos() }}</span>
-    </div>
-
-    <div class="mb-3 flex justify-center gap-1.5">
+  <!-- Pomodoro (calcado de Pomofocus: color por fase, reloj gigante, boton tecla) -->
+  <div class="overflow-hidden rounded-xl" [style.background]="pomo.color()">
+    <div class="relative px-4 pt-4 pb-6">
       <button
         type="button"
-        class="cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition"
-        [class.bg-gx-primary]="pomo.fase() === 'foco'"
-        [class.text-white]="pomo.fase() === 'foco'"
-        [class.text-gx-muted]="pomo.fase() !== 'foco'"
-        [class.hover:bg-gx-hover]="pomo.fase() !== 'foco'"
-        (click)="elegirFase('foco')"
+        class="absolute top-3 right-3 cursor-pointer text-xs font-semibold text-white/70 transition hover:text-white"
+        (click)="mostrandoAjustes.set(!mostrandoAjustes())"
       >
-        Foco
+        <i class="pi pi-cog mr-1 text-[0.7rem]"></i>Ajustes
       </button>
-      <button
-        type="button"
-        class="cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition"
-        [class.bg-gx-primary]="pomo.fase() === 'descanso'"
-        [class.text-white]="pomo.fase() === 'descanso'"
-        [class.text-gx-muted]="pomo.fase() !== 'descanso'"
-        [class.hover:bg-gx-hover]="pomo.fase() !== 'descanso'"
-        (click)="elegirFase('descanso')"
-      >
-        Descanso
-      </button>
-      <button
-        type="button"
-        class="cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition"
-        [class.bg-gx-primary]="pomo.fase() === 'descansoLargo'"
-        [class.text-white]="pomo.fase() === 'descansoLargo'"
-        [class.text-gx-muted]="pomo.fase() !== 'descansoLargo'"
-        [class.hover:bg-gx-hover]="pomo.fase() !== 'descansoLargo'"
-        (click)="elegirFase('descansoLargo')"
-      >
-        Descanso largo
-      </button>
+
+      <div class="mt-5 rounded-lg bg-white/10 px-3 pt-5 pb-8 text-center">
+        <div class="flex flex-wrap justify-center gap-1">
+          @for (f of fases; track f.value) {
+            <button
+              type="button"
+              class="cursor-pointer rounded px-3 py-1 text-sm text-white transition"
+              [style.background]="pomo.fase() === f.value ? 'rgba(0, 0, 0, 0.15)' : null"
+              [class.font-bold]="pomo.fase() === f.value"
+              (click)="elegirFase(f.value)"
+            >
+              {{ f.label }}
+            </button>
+          }
+        </div>
+
+        <div class="my-2 text-[5.5rem] leading-tight font-bold text-white tabular-nums">
+          {{ pomo.restanteTexto() }}
+        </div>
+
+        <div class="relative inline-block">
+          <button
+            type="button"
+            class="cursor-pointer rounded-md bg-white px-12 py-3 text-xl font-bold tracking-wider uppercase transition-all"
+            [style.color]="pomo.color()"
+            [style.box-shadow]="pomo.estado() === 'corriendo' ? 'none' : '0 6px 0 rgba(0, 0, 0, 0.2)'"
+            [class.translate-y-1.5]="pomo.estado() === 'corriendo'"
+            (click)="pomo.estado() === 'corriendo' ? pomo.pausar() : pomo.iniciar()"
+          >
+            {{ pomo.estado() === 'corriendo' ? 'Pausar' : pomo.estado() === 'pausado' ? 'Seguir' : 'Iniciar' }}
+          </button>
+          @if (pomo.estado() !== 'parado') {
+            <button
+              type="button"
+              class="absolute top-1/2 -right-10 -translate-y-1/2 cursor-pointer text-white/80 transition hover:text-white"
+              title="Saltar esta fase"
+              (click)="pomo.saltar()"
+            >
+              <i class="pi pi-step-forward text-2xl"></i>
+            </button>
+          }
+        </div>
+      </div>
+
+      <div class="mt-4 text-center text-sm text-white/60">#{{ pomo.hechos() + 1 }}</div>
+      <div class="text-center text-white">
+        {{ pomo.fase() === 'foco' ? 'Hora de enfocarse' : 'Hora de un descanso' }}
+      </div>
     </div>
 
-    <div class="text-gx-navy text-center text-6xl font-bold tabular-nums">
-      {{ pomo.restanteTexto() }}
-    </div>
-    <div class="bg-gx-bg mx-auto mt-3 h-1.5 w-full overflow-hidden rounded-full">
-      <div
-        class="bg-gx-primary h-full rounded-full transition-all"
-        [style.width.%]="pomo.progreso() * 100"
-      ></div>
-    </div>
-    <div class="text-gx-muted mt-2 text-center text-xs">
-      Ciclo {{ pomo.ciclo() }} de 4 · al cuarto foco toca el descanso largo
-    </div>
+    @if (mostrandoAjustes()) {
+      <div class="bg-white px-4 py-3">
+        <div class="grid grid-cols-3 gap-2">
+          <label class="flex flex-col gap-1">
+            <span class="text-gx-muted text-[0.65rem] font-semibold uppercase">Foco</span>
+            <p-select
+              appendTo="body"
+              size="small"
+              [options]="duracionesFoco"
+              [ngModel]="pomo.config().foco"
+              (ngModelChange)="pomo.cambiarConfig('foco', $event)"
+            >
+              <ng-template #selectedItem let-m>{{ m }} min</ng-template>
+              <ng-template #item let-m>{{ m }} min</ng-template>
+            </p-select>
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-gx-muted text-[0.65rem] font-semibold uppercase">Descanso</span>
+            <p-select
+              appendTo="body"
+              size="small"
+              [options]="duracionesDescanso"
+              [ngModel]="pomo.config().descanso"
+              (ngModelChange)="pomo.cambiarConfig('descanso', $event)"
+            >
+              <ng-template #selectedItem let-m>{{ m }} min</ng-template>
+              <ng-template #item let-m>{{ m }} min</ng-template>
+            </p-select>
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-gx-muted text-[0.65rem] font-semibold uppercase">Largo</span>
+            <p-select
+              appendTo="body"
+              size="small"
+              [options]="duracionesDescanso"
+              [ngModel]="pomo.config().descansoLargo"
+              (ngModelChange)="pomo.cambiarConfig('descansoLargo', $event)"
+            >
+              <ng-template #selectedItem let-m>{{ m }} min</ng-template>
+              <ng-template #item let-m>{{ m }} min</ng-template>
+            </p-select>
+          </label>
+        </div>
 
-    <div class="mt-4 flex justify-center gap-2">
-      @if (pomo.estado() === 'corriendo') {
-        <p-button label="Pausar" icon="pi pi-pause" (onClick)="pomo.pausar()" />
-      } @else {
-        <p-button
-          [label]="pomo.estado() === 'pausado' ? 'Reanudar' : 'Iniciar'"
-          icon="pi pi-play"
-          (onClick)="pomo.iniciar()"
-        />
-      }
-      <p-button
-        label="Reiniciar"
-        severity="secondary"
-        [text]="true"
-        (onClick)="pomo.reiniciar()"
-      />
-      <p-button label="Saltar" severity="secondary" [text]="true" (onClick)="pomo.saltar()" />
-    </div>
+        <div class="mt-2 grid grid-cols-3 items-end gap-2">
+          <label class="flex flex-col gap-1">
+            <span class="text-gx-muted text-[0.65rem] font-semibold uppercase">Sonido</span>
+            <p-select
+              appendTo="body"
+              size="small"
+              [options]="sonidos"
+              optionLabel="label"
+              optionValue="value"
+              [ngModel]="pomo.sonido()"
+              (ngModelChange)="pomo.cambiarSonido($event)"
+            />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-gx-muted text-[0.65rem] font-semibold uppercase">Volumen</span>
+            <p-select
+              appendTo="body"
+              size="small"
+              [options]="volumenes"
+              [ngModel]="pomo.volumen()"
+              (ngModelChange)="pomo.cambiarVolumen($event)"
+            >
+              <ng-template #selectedItem let-v>{{ v }}%</ng-template>
+              <ng-template #item let-v>{{ v }}%</ng-template>
+            </p-select>
+          </label>
+          <p-button
+            label="Probar"
+            icon="pi pi-volume-up"
+            size="small"
+            severity="secondary"
+            [outlined]="true"
+            (onClick)="pomo.probarSonido()"
+          />
+        </div>
 
-    <div class="mt-4 grid grid-cols-3 gap-2">
-      <label class="flex flex-col gap-1">
-        <span class="text-gx-muted text-[0.65rem] font-semibold uppercase">Foco</span>
-        <p-select
-          appendTo="body"
-          size="small"
-          [options]="duracionesFoco"
-          [ngModel]="pomo.config().foco"
-          (ngModelChange)="pomo.cambiarConfig('foco', $event)"
-        >
-          <ng-template #selectedItem let-m>{{ m }} min</ng-template>
-          <ng-template #item let-m>{{ m }} min</ng-template>
-        </p-select>
-      </label>
-      <label class="flex flex-col gap-1">
-        <span class="text-gx-muted text-[0.65rem] font-semibold uppercase">Descanso</span>
-        <p-select
-          appendTo="body"
-          size="small"
-          [options]="duracionesDescanso"
-          [ngModel]="pomo.config().descanso"
-          (ngModelChange)="pomo.cambiarConfig('descanso', $event)"
-        >
-          <ng-template #selectedItem let-m>{{ m }} min</ng-template>
-          <ng-template #item let-m>{{ m }} min</ng-template>
-        </p-select>
-      </label>
-      <label class="flex flex-col gap-1">
-        <span class="text-gx-muted text-[0.65rem] font-semibold uppercase">Largo</span>
-        <p-select
-          appendTo="body"
-          size="small"
-          [options]="duracionesDescanso"
-          [ngModel]="pomo.config().descansoLargo"
-          (ngModelChange)="pomo.cambiarConfig('descansoLargo', $event)"
-        >
-          <ng-template #selectedItem let-m>{{ m }} min</ng-template>
-          <ng-template #item let-m>{{ m }} min</ng-template>
-        </p-select>
-      </label>
-    </div>
-
-    <div class="mt-2 grid grid-cols-3 items-end gap-2">
-      <label class="flex flex-col gap-1">
-        <span class="text-gx-muted text-[0.65rem] font-semibold uppercase">Sonido</span>
-        <p-select
-          appendTo="body"
-          size="small"
-          [options]="sonidos"
-          optionLabel="label"
-          optionValue="value"
-          [ngModel]="pomo.sonido()"
-          (ngModelChange)="pomo.cambiarSonido($event)"
-        />
-      </label>
-      <label class="flex flex-col gap-1">
-        <span class="text-gx-muted text-[0.65rem] font-semibold uppercase">Volumen</span>
-        <p-select
-          appendTo="body"
-          size="small"
-          [options]="volumenes"
-          [ngModel]="pomo.volumen()"
-          (ngModelChange)="pomo.cambiarVolumen($event)"
-        >
-          <ng-template #selectedItem let-v>{{ v }}%</ng-template>
-          <ng-template #item let-v>{{ v }}%</ng-template>
-        </p-select>
-      </label>
-      <p-button
-        label="Probar"
-        icon="pi pi-volume-up"
-        size="small"
-        severity="secondary"
-        [outlined]="true"
-        (onClick)="pomo.probarSonido()"
-      />
-    </div>
+        <div class="text-gx-muted mt-2 flex items-center justify-between text-xs">
+          <span>Ciclo {{ pomo.ciclo() }} de 4 · hoy {{ pomo.hechos() }} pomodoros</span>
+          <p-button
+            label="Reiniciar fase"
+            size="small"
+            [text]="true"
+            severity="secondary"
+            (onClick)="pomo.reiniciar()"
+          />
+        </div>
+      </div>
+    }
   </div>
 
   <!-- Mi dia: marcas de hoy contra mi horario -->

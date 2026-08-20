@@ -27,6 +27,13 @@ const ETIQUETA: Record<FasePomodoro, string> = {
   descansoLargo: 'Descanso largo',
 };
 
+/** Colores de Pomofocus: rojo foco, verde azulado descanso, azul largo. */
+const COLOR_FASE: Record<FasePomodoro, string> = {
+  foco: '#ba4949',
+  descanso: '#38858a',
+  descansoLargo: '#397097',
+};
+
 interface EstadoGuardado {
   fase: FasePomodoro;
   estado: EstadoPomodoro;
@@ -59,6 +66,7 @@ export class PomodoroService {
   private readonly restanteMs = signal(CONFIG_DEFAULT.foco * 60_000);
 
   readonly etiquetaFase = computed(() => ETIQUETA[this.fase()]);
+  readonly color = computed(() => COLOR_FASE[this.fase()]);
   readonly restanteTexto = computed(() => {
     const total = Math.max(0, Math.round(this.restanteMs() / 1000));
     const m = Math.floor(total / 60);

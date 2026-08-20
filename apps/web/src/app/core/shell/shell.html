@@ -84,7 +84,8 @@
           @if (pomo.estado() !== 'parado') {
             <a
               routerLink="/inicio"
-              class="bg-gx-active text-gx-navy flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold tabular-nums no-underline"
+              class="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold text-white tabular-nums no-underline"
+              [style.background]="pomo.color()"
               [title]="pomo.etiquetaFase()"
             >
               <i

@@ -108,6 +108,12 @@ export class Inicio implements OnInit {
   readonly duracionesDescanso = [5, 10, 15, 20];
   readonly sonidos = SONIDOS;
   readonly volumenes = [0, 20, 40, 60, 80, 100];
+  readonly fases: Array<{ value: FasePomodoro; label: string }> = [
+    { value: 'foco', label: 'Pomodoro' },
+    { value: 'descanso', label: 'Descanso' },
+    { value: 'descansoLargo', label: 'Descanso largo' },
+  ];
+  readonly mostrandoAjustes = signal(false);
 
   readonly esGestion = computed(() =>
     ['jefe_area', 'rrhh', 'admin'].includes(this.auth.rol() ?? ''),
