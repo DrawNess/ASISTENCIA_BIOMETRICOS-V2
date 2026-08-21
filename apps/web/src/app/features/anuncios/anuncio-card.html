@@ -115,39 +115,40 @@
   </div>
 } @else {
   <div class="gx-card">
-    <!-- Cabecera: autor con avatar, fecha, area y acciones -->
-    <div class="mb-2.5 flex items-start gap-2.5">
+    <!-- Misma anatomia que la compacta (estilo Bizneo): pin + titulo arriba -->
+    <div class="mb-1.5 flex items-start gap-1.5">
+      @if (anuncio().fijado) {
+        <i class="pi pi-thumbtack text-gx-primary mt-1.5 text-[0.75rem]" title="Fijado"></i>
+      }
+      <span class="text-gx-navy min-w-0 flex-1 text-lg font-bold">{{ anuncio().titulo }}</span>
+      @if (nuevo()) {
+        <span class="bg-gx-primary rounded px-1.5 py-0.5 text-[0.6rem] font-bold text-white uppercase">
+          Nuevo
+        </span>
+      }
+    </div>
+
+    <!-- Autor debajo, discreto, con las acciones a la derecha -->
+    <div class="mb-3 flex items-center gap-2">
       <span
-        class="grid size-10 shrink-0 place-items-center rounded-full text-xs font-bold text-white"
+        class="grid size-7 shrink-0 place-items-center rounded-full text-[0.6rem] font-bold text-white"
         [style.background]="colorDe(anuncio().autor)"
       >
         {{ iniciales(anuncio().autor) }}
       </span>
-      <span class="min-w-0 flex-1">
-        <span class="flex items-center gap-1.5">
-          <span class="truncate text-sm font-bold">{{ nombreDe(anuncio().autor) }}</span>
-          @if (anuncio().fijado) {
-            <i class="pi pi-thumbtack text-gx-primary text-[0.65rem]" title="Fijado"></i>
-          }
-          @if (nuevo()) {
-            <span class="bg-gx-primary rounded px-1.5 py-0.5 text-[0.6rem] font-bold text-white uppercase">
-              Nuevo
-            </span>
-          }
-        </span>
-        <span class="text-gx-muted flex items-center gap-1.5 text-xs">
-          {{ anuncio().creado | date: 'dd/MM/yyyy HH:mm' }}
-          @if (anuncio().area; as area) {
-            <span
-              class="rounded-full px-2 py-0.5 text-[0.6rem] font-semibold text-white"
-              [style.background]="area.color || '#57606a'"
-            >
-              {{ area.nombre }}
-            </span>
-          } @else {
-            <span class="text-gx-muted">· Toda la empresa</span>
-          }
-        </span>
+      <span class="text-gx-muted flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-xs">
+        <span class="font-semibold">{{ nombreDe(anuncio().autor) }}</span>
+        · {{ anuncio().creado | date: 'dd/MM/yyyy HH:mm' }}
+        @if (anuncio().area; as area) {
+          <span
+            class="rounded-full px-2 py-0.5 text-[0.6rem] font-semibold text-white"
+            [style.background]="area.color || '#57606a'"
+          >
+            {{ area.nombre }}
+          </span>
+        } @else {
+          <span>· Toda la empresa</span>
+        }
       </span>
       @if (anuncio().mio) {
         <span class="flex shrink-0 items-center">
@@ -175,9 +176,6 @@
         </span>
       }
     </div>
-
-    <!-- Contenido -->
-    <div class="text-gx-navy mb-1 font-bold">{{ anuncio().titulo }}</div>
     @if (anuncio().eventoFecha || anuncio().eventoLugar) {
       <div class="mb-2.5 flex flex-wrap items-center gap-2">
         @if (anuncio().eventoFecha; as fechaEv) {

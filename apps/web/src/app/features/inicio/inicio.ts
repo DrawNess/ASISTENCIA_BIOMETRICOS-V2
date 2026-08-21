@@ -228,7 +228,8 @@ export class Inicio implements OnInit, OnDestroy {
   /** El feed del centro: los ultimos anuncios; verlos aca cuenta como visto. */
   private async cargarAnuncios(): Promise<void> {
     const lista = await this.api.get<AnuncioDto[]>('/anuncios').catch(() => [] as AnuncioDto[]);
-    const feed = lista.slice(0, 10);
+    // dos filas de dos, como el tablon de Bizneo; el resto vive en Ver todo
+    const feed = lista.slice(0, 4);
     this.anuncios.set(feed);
     this.nuevosAnuncios.set(new Set(feed.filter((a) => !a.loVi).map((a) => a.id)));
     const sinVer = feed.filter((a) => !a.loVi).map((a) => a.id);
