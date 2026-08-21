@@ -1,6 +1,7 @@
 import { Component, inject, input, output, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
@@ -52,10 +53,13 @@ export class AnuncioCard {
   private readonly auth = inject(AuthService);
   private readonly toast = inject(MessageService);
   private readonly sanitizador = inject(DomSanitizer);
+  private readonly router = inject(Router);
 
   readonly anuncio = input.required<AnuncioDto>();
   /** Marcar con el badge Nuevo (lo decide el contenedor). */
   readonly nuevo = input(false);
+  /** Version compacta estilo Bizneo (para el Inicio): recorta y enlaza. */
+  readonly compacto = input(false);
   readonly editar = output<AnuncioDto>();
   readonly cambio = output<void>();
 
@@ -83,6 +87,16 @@ export class AnuncioCard {
         : null;
     }
     return this.video;
+  }
+
+  /** En compacto el video va como miniatura (sin iframe), enlazando al tablon. */
+  miniaturaVideo(): string | null {
+    const id = YOUTUBE.exec(this.anuncio().cuerpo)?.[1];
+    return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : null;
+  }
+
+  irAlTablon(): void {
+    void this.router.navigate(['/anuncios']);
   }
 
   likes(): number {
