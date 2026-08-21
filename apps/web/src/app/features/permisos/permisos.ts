@@ -116,13 +116,17 @@ export class Permisos implements OnInit {
   }
 
   async solicitar(): Promise<void> {
-    if (this.form.invalid) {
+    const v = this.form.getRawValue();
+    const [desde, hasta] = v.rango ?? [];
+    if (this.form.invalid || !desde) {
       this.form.markAllAsTouched();
+      this.toast.add({
+        severity: 'warn',
+        summary: 'Falta completar',
+        detail: 'Elegi el tipo, las fechas (desde y hasta) y un motivo.',
+      });
       return;
     }
-    const v = this.form.getRawValue();
-    const [desde, hasta] = v.rango;
-    if (!desde) return;
     try {
       await this.api.post('/permisos', {
         tipo: v.tipo,

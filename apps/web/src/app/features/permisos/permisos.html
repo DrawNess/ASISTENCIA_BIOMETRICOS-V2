@@ -141,9 +141,11 @@
   [style]="{ width: '26rem' }"
   [draggable]="false"
 >
+  <!-- Los controles de PrimeNG no van dentro de <label>: el label reenvia el
+       clic al input y el panel del calendario se cierra al elegir fecha. -->
   <form class="flex flex-col gap-4 pt-1" [formGroup]="form">
     @if (esGestor()) {
-      <label class="flex flex-col gap-1.5">
+      <div class="flex flex-col gap-1.5">
         <span class="text-gx-muted text-xs font-semibold">Empleado (vacio = para mi)</span>
         <p-select
           appendTo="body"
@@ -156,9 +158,9 @@
           placeholder="Para mi"
           styleClass="w-full"
         />
-      </label>
+      </div>
     }
-    <label class="flex flex-col gap-1.5">
+    <div class="flex flex-col gap-1.5">
       <span class="text-gx-muted text-xs font-semibold">Tipo</span>
       <p-select
         appendTo="body"
@@ -168,25 +170,31 @@
         optionValue="value"
         styleClass="w-full"
       />
-    </label>
-    <label class="flex flex-col gap-1.5">
-      <span class="text-gx-muted text-xs font-semibold">Fechas</span>
+    </div>
+    <div class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Fechas (desde - hasta)</span>
       <p-datepicker
+        appendTo="body"
         formControlName="rango"
         selectionMode="range"
         dateFormat="dd/mm/yy"
         [readonlyInput]="true"
         styleClass="w-full"
       />
-    </label>
-    <label class="flex flex-col gap-1.5">
-      <span class="text-gx-muted text-xs font-semibold">Motivo</span>
-      <input pInputText formControlName="motivo" placeholder="Ej. viaje familiar, tramite..." />
-    </label>
-    <label class="flex items-center gap-2">
+    </div>
+    <div class="flex flex-col gap-1.5">
+      <label class="text-gx-muted text-xs font-semibold" for="pMotivo">Motivo</label>
+      <input
+        pInputText
+        id="pMotivo"
+        formControlName="motivo"
+        placeholder="Ej. viaje familiar, tramite..."
+      />
+    </div>
+    <div class="flex items-center gap-2">
       <p-checkbox formControlName="medioDia" [binary]="true" inputId="pMedio" />
-      <span class="text-sm">Medio dia</span>
-    </label>
+      <label class="text-sm" for="pMedio">Medio dia</label>
+    </div>
   </form>
   <ng-template #footer>
     <p-button
