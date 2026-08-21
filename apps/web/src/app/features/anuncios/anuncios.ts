@@ -10,7 +10,11 @@ import { TextareaModule } from 'primeng/textarea';
 import { SelectModule } from 'primeng/select';
 import { CheckboxModule } from 'primeng/checkbox';
 import { ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
 import { AnuncioCard, type AnuncioDto } from './anuncio-card';
+
+const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const PALETA = ['#004ab1', '#29a8e0', '#21b0a0', '#f5c33b', '#f28c38', '#6abf69', '#8b7fd4', '#e05d5d'];
 
 interface DestinosDto {
   empresa: boolean;
@@ -45,6 +49,7 @@ export class Anuncios implements OnInit {
   private readonly api = inject(ApiService);
   private readonly toast = inject(MessageService);
   private readonly ruta = inject(ActivatedRoute);
+  protected readonly auth = inject(AuthService);
 
   readonly lista = signal<AnuncioDto[]>([]);
   readonly cargando = signal(true);
@@ -68,6 +73,75 @@ export class Anuncios implements OnInit {
   readonly puedePublicar = computed(
     () => this.destinos().empresa || this.destinos().areas.length > 0,
   );
+
+  // ---------- filtros y sidebar (estilo Bizneo) ----------
+
+  readonly filtro = signal<'todos' | 'fijados' | 'eventos'>('todos');
+  readonly filtros: Array<{ value: 'todos' | 'fijados' | 'eventos'; label: string }> = [
+    { value: 'todos', label: 'Todos' },
+    { value: 'fijados', label: 'Fijados' },
+    { value: 'eventos', label: 'Eventos' },
+  ];
+
+  readonly listaFiltrada = computed(() => {
+    const f = this.filtro();
+    if (f === 'fijados') return this.lista().filter((a) => a.fijado);
+    if (f === 'eventos') return this.lista().filter((a) => a.eventoFecha || a.eventoLugar);
+    return this.lista();
+  });
+
+  /** Anuncios de evento que todavia no pasaron, para la columna lateral. */
+  readonly eventosProximos = computed(() => {
+    const hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
+    return this.lista()
+      .filter((a) => a.eventoFecha && new Date(a.eventoFecha) >= hoy)
+      .sort((x, y) => (x.eventoFecha! < y.eventoFecha! ? -1 : 1))
+      .slice(0, 5);
+  });
+
+  readonly fijados = computed(() => this.lista().filter((a) => a.fijado).slice(0, 5));
+
+  diaDe(iso: string): string {
+    return String(new Date(iso).getDate());
+  }
+
+  mesDe(iso: string): string {
+    return MESES_CORTOS[new Date(iso).getMonth()] ?? '';
+  }
+
+  horaDe(iso: string): string {
+    const d = new Date(iso);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
+  miNombre(): string {
+    const u = this.auth.usuario();
+    return u?.nombreCompleto || u?.email || '';
+  }
+
+  misIniciales(): string {
+    return (
+      this.miNombre()
+        .split(/[\s@.]+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((p) => p[0]?.toUpperCase() ?? '')
+        .join('') || '?'
+    );
+  }
+
+  miColor(): string {
+    let h = 0;
+    for (const c of this.miNombre()) h = (h * 31 + c.charCodeAt(0)) | 0;
+    return PALETA[Math.abs(h) % PALETA.length]!;
+  }
+
+  /** Atajo del composer: publicar directamente como evento. */
+  nuevoEvento(): void {
+    this.nuevo();
+    this.esEvento = true;
+  }
 
   readonly opcionesDestino = computed(() => [
     ...(this.destinos().empresa ? [{ label: 'Toda la empresa', value: 0 }] : []),

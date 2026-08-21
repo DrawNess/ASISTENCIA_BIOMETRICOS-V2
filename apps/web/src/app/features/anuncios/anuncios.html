@@ -1,35 +1,151 @@
-<div class="mx-auto max-w-2xl">
-  <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
-    <div>
-      <h1>Tablon de anuncios</h1>
-      <p class="text-gx-muted text-sm">Comunicados de la empresa y de tu area.</p>
-    </div>
-    @if (puedePublicar()) {
-      <p-button label="Nuevo anuncio" icon="pi pi-plus" (onClick)="nuevo()" />
-    }
+<div class="mx-auto max-w-5xl">
+  <div class="mb-5">
+    <h1>Tablon de anuncios</h1>
+    <p class="text-gx-muted text-sm">Comunicados y eventos de la empresa y de tu area.</p>
   </div>
 
-  @if (cargando()) {
-    <div class="text-gx-muted py-10 text-center text-sm">Cargando anuncios...</div>
-  } @else {
-    <div class="flex flex-col gap-4">
-      @for (a of lista(); track a.id) {
-        <app-anuncio-card
-          [anuncio]="a"
-          [nuevo]="nuevos().has(a.id)"
-          (editar)="editar($event)"
-          (cambio)="recargar()"
-        />
-      } @empty {
-        <div class="text-gx-muted py-10 text-center text-sm">
-          Todavia no hay anuncios.
-          @if (puedePublicar()) {
-            Publica el primero con "Nuevo anuncio".
-          }
+  <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
+    <!-- Feed -->
+    <div class="flex min-w-0 flex-col gap-4">
+      @if (puedePublicar()) {
+        <!-- Composer tipo red social: invita a publicar -->
+        <div class="gx-card flex items-center gap-3 py-3!">
+          <span
+            class="grid size-9 shrink-0 place-items-center rounded-full text-[0.65rem] font-bold text-white"
+            [style.background]="miColor()"
+          >
+            {{ misIniciales() }}
+          </span>
+          <button
+            type="button"
+            class="bg-gx-bg text-gx-muted hover:bg-gx-hover min-w-0 flex-1 cursor-pointer rounded-full px-4 py-2.5 text-left text-sm transition"
+            (click)="nuevo()"
+          >
+            Publica un anuncio para el equipo...
+          </button>
+          <button
+            type="button"
+            class="text-gx-muted hover:text-gx-primary hover:bg-gx-hover grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg transition"
+            title="Publicar con fotos"
+            (click)="nuevo()"
+          >
+            <i class="pi pi-camera text-lg"></i>
+          </button>
+          <button
+            type="button"
+            class="text-gx-muted hover:text-gx-primary hover:bg-gx-hover grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg transition"
+            title="Publicar un evento"
+            (click)="nuevoEvento()"
+          >
+            <i class="pi pi-calendar-plus text-lg"></i>
+          </button>
         </div>
       }
+
+      <!-- Filtros -->
+      <div class="flex flex-wrap items-center gap-1.5">
+        @for (f of filtros; track f.value) {
+          <button
+            type="button"
+            class="cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition"
+            [class.bg-gx-primary]="filtro() === f.value"
+            [class.text-white]="filtro() === f.value"
+            [class.bg-gx-bg]="filtro() !== f.value"
+            [class.text-gx-muted]="filtro() !== f.value"
+            [class.hover:bg-gx-hover]="filtro() !== f.value"
+            (click)="filtro.set(f.value)"
+          >
+            {{ f.label }}
+          </button>
+        }
+        @if (!cargando()) {
+          <span class="text-gx-muted ml-auto text-xs">
+            {{ listaFiltrada().length }} {{ listaFiltrada().length === 1 ? 'anuncio' : 'anuncios' }}
+          </span>
+        }
+      </div>
+
+      @if (cargando()) {
+        <div class="gx-card text-gx-muted py-10 text-center text-sm">Cargando anuncios...</div>
+      } @else {
+        @for (a of listaFiltrada(); track a.id) {
+          <app-anuncio-card
+            [anuncio]="a"
+            [nuevo]="nuevos().has(a.id)"
+            (editar)="editar($event)"
+            (cambio)="recargar()"
+          />
+        } @empty {
+          <div class="gx-card py-12 text-center">
+            <i class="pi pi-inbox text-gx-muted mb-2 block text-4xl"></i>
+            <p class="text-gx-muted text-sm">
+              @switch (filtro()) {
+                @case ('fijados') {
+                  No hay anuncios fijados.
+                }
+                @case ('eventos') {
+                  No hay eventos anunciados.
+                }
+                @default {
+                  Todavia no hay anuncios.
+                  @if (puedePublicar()) {
+                    Publica el primero.
+                  }
+                }
+              }
+            </p>
+          </div>
+        }
+      }
     </div>
-  }
+
+    <!-- Columna lateral estilo Bizneo -->
+    <aside class="hidden flex-col gap-4 xl:flex">
+      <div class="gx-card">
+        <div class="text-gx-navy mb-3 font-bold">Proximos eventos</div>
+        <div class="flex flex-col gap-2.5">
+          @for (e of eventosProximos(); track e.id) {
+            @if (e.eventoFecha; as fev) {
+              <div class="flex items-center gap-3">
+                <span class="border-gx-border w-11 shrink-0 overflow-hidden rounded-lg border text-center">
+                  <span class="bg-gx-danger block text-[0.6rem] font-bold text-white uppercase">
+                    {{ mesDe(fev) }}
+                  </span>
+                  <span class="text-gx-navy block py-0.5 text-lg leading-tight font-bold">
+                    {{ diaDe(fev) }}
+                  </span>
+                </span>
+                <span class="min-w-0">
+                  <span class="block truncate text-sm font-semibold">{{ e.titulo }}</span>
+                  <span class="text-gx-muted block truncate text-xs">
+                    {{ horaDe(fev) }}@if (e.eventoLugar) {
+                      · {{ e.eventoLugar }}
+                    }
+                  </span>
+                </span>
+              </div>
+            }
+          } @empty {
+            <div class="text-gx-muted py-3 text-center text-xs">Sin eventos anunciados.</div>
+          }
+        </div>
+      </div>
+
+      <div class="gx-card">
+        <div class="text-gx-navy mb-3 font-bold">Fijados</div>
+        <div class="flex flex-col gap-2">
+          @for (a of fijados(); track a.id) {
+            <div class="flex items-start gap-2">
+              <i class="pi pi-thumbtack text-gx-primary mt-0.5 text-[0.65rem]"></i>
+              <span class="min-w-0 truncate text-sm">{{ a.titulo }}</span>
+            </div>
+          } @empty {
+            <div class="text-gx-muted py-3 text-center text-xs">Nada fijado todavia.</div>
+          }
+        </div>
+      </div>
+    </aside>
+  </div>
 </div>
 
 <p-dialog
