@@ -549,6 +549,8 @@ model Usuario {
   agendasCitas         AgendaCitas[]        @relation("CitasDueno")
   anuncios             Anuncio[]            @relation("AnuncioAutor")
   anunciosVistos       AnuncioVisto[]
+  anunciosMeGusta      AnuncioMeGusta[]
+  anunciosComentarios  AnuncioComentario[]
 
   @@unique([empresaId, email])
   @@map("usuario")
@@ -795,10 +797,13 @@ model Anuncio {
   creado      DateTime @default(now()) @db.Timestamptz(6)
   actualizado DateTime @updatedAt @db.Timestamptz(6)
 
-  empresa Empresa        @relation(fields: [empresaId], references: [id])
-  autor   Usuario        @relation("AnuncioAutor", fields: [autorId], references: [id])
-  area    Area?          @relation(fields: [areaId], references: [id])
-  vistos  AnuncioVisto[]
+  empresa     Empresa             @relation(fields: [empresaId], references: [id])
+  autor       Usuario             @relation("AnuncioAutor", fields: [autorId], references: [id])
+  area        Area?               @relation(fields: [areaId], references: [id])
+  vistos      AnuncioVisto[]
+  fotos       AnuncioFoto[]
+  meGusta     AnuncioMeGusta[]
+  comentarios AnuncioComentario[]
 
   @@index([empresaId, archivado, fijado])
   @@map("anuncio")
@@ -814,4 +819,45 @@ model AnuncioVisto {
 
   @@id([anuncioId, usuarioId])
   @@map("anuncio_visto")
+}
+
+// Fotos del anuncio, guardadas en la base (pocas y chicas: el cliente las
+// comprime antes de subir; el backup de la base se las lleva con todo).
+model AnuncioFoto {
+  id        Int    @id @default(autoincrement())
+  anuncioId Int    @map("anuncio_id")
+  mime      String
+  datos     Bytes
+  orden     Int    @default(0)
+
+  anuncio Anuncio @relation(fields: [anuncioId], references: [id], onDelete: Cascade)
+
+  @@index([anuncioId])
+  @@map("anuncio_foto")
+}
+
+model AnuncioMeGusta {
+  anuncioId Int      @map("anuncio_id")
+  usuarioId Int      @map("usuario_id")
+  creado    DateTime @default(now()) @db.Timestamptz(6)
+
+  anuncio Anuncio @relation(fields: [anuncioId], references: [id], onDelete: Cascade)
+  usuario Usuario @relation(fields: [usuarioId], references: [id])
+
+  @@id([anuncioId, usuarioId])
+  @@map("anuncio_me_gusta")
+}
+
+model AnuncioComentario {
+  id        Int      @id @default(autoincrement())
+  anuncioId Int      @map("anuncio_id")
+  usuarioId Int      @map("usuario_id")
+  cuerpo    String
+  creado    DateTime @default(now()) @db.Timestamptz(6)
+
+  anuncio Anuncio @relation(fields: [anuncioId], references: [id], onDelete: Cascade)
+  usuario Usuario @relation(fields: [usuarioId], references: [id])
+
+  @@index([anuncioId])
+  @@map("anuncio_comentario")
 }

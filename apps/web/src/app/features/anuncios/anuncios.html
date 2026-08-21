@@ -1,96 +1,36 @@
-<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
-  <div>
-    <h1>Tablon de anuncios</h1>
-    <p class="text-gx-muted text-sm">Comunicados de la empresa y de tu area.</p>
-  </div>
-  @if (puedePublicar()) {
-    <p-button label="Nuevo anuncio" icon="pi pi-plus" (onClick)="nuevo()" />
-  }
-</div>
-
-@if (cargando()) {
-  <div class="text-gx-muted py-10 text-center text-sm">Cargando anuncios...</div>
-} @else {
-  <div class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
-    @for (a of lista(); track a.id) {
-      <div class="gx-card">
-        <div class="mb-1.5 flex items-start gap-2">
-          @if (a.fijado) {
-            <i class="pi pi-thumbtack text-gx-primary mt-1 text-xs" title="Fijado"></i>
-          }
-          <span class="text-gx-navy min-w-0 flex-1 font-bold">{{ a.titulo }}</span>
-          @if (esNuevo(a)) {
-            <span class="bg-gx-primary rounded px-1.5 py-0.5 text-[0.6rem] font-bold text-white uppercase">
-              Nuevo
-            </span>
-          }
-        </div>
-
-        <div class="text-gx-muted mb-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-          <span>{{ nombreAutor(a) }}</span>
-          <span>· {{ a.creado | date: 'dd/MM/yyyy HH:mm' }}</span>
-          @if (a.area) {
-            <span
-              class="rounded-full px-2 py-0.5 text-[0.65rem] font-semibold text-white"
-              [style.background]="a.area.color || '#57606a'"
-            >
-              {{ a.area.nombre }}
-            </span>
-          }
-        </div>
-
-        <p class="mb-3 text-sm leading-relaxed whitespace-pre-line">{{ a.cuerpo }}</p>
-
-        @if (video(a); as v) {
-          <iframe
-            class="mb-3 aspect-video w-full rounded-lg border-0"
-            [src]="v"
-            title="Video del anuncio"
-            allow="accelerometer; encrypted-media; picture-in-picture"
-            allowfullscreen
-          ></iframe>
-        }
-
-        <div class="text-gx-muted flex items-center gap-2 text-xs">
-          <i class="pi pi-eye"></i>
-          <span>{{ a.vistosTotal }}</span>
-          @if (a.mio) {
-            <span class="ml-auto flex items-center">
-              <p-button
-                [label]="a.fijado ? 'Desfijar' : 'Fijar'"
-                size="small"
-                [text]="true"
-                severity="secondary"
-                (onClick)="fijar(a)"
-              />
-              <p-button
-                label="Editar"
-                size="small"
-                [text]="true"
-                severity="secondary"
-                (onClick)="editar(a)"
-              />
-              <p-button
-                label="Archivar"
-                size="small"
-                [text]="true"
-                severity="danger"
-                (onClick)="archivar(a)"
-              />
-            </span>
-          }
-        </div>
-      </div>
-    } @empty {
-      <div class="text-gx-muted col-span-full py-10 text-center text-sm">
-        Todavia no hay anuncios.
-        @if (puedePublicar()) {
-          Publica el primero con "Nuevo anuncio".
-        }
-      </div>
+<div class="mx-auto max-w-2xl">
+  <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1>Tablon de anuncios</h1>
+      <p class="text-gx-muted text-sm">Comunicados de la empresa y de tu area.</p>
+    </div>
+    @if (puedePublicar()) {
+      <p-button label="Nuevo anuncio" icon="pi pi-plus" (onClick)="nuevo()" />
     }
   </div>
-}
+
+  @if (cargando()) {
+    <div class="text-gx-muted py-10 text-center text-sm">Cargando anuncios...</div>
+  } @else {
+    <div class="flex flex-col gap-4">
+      @for (a of lista(); track a.id) {
+        <app-anuncio-card
+          [anuncio]="a"
+          [nuevo]="nuevos().has(a.id)"
+          (editar)="editar($event)"
+          (cambio)="recargar()"
+        />
+      } @empty {
+        <div class="text-gx-muted py-10 text-center text-sm">
+          Todavia no hay anuncios.
+          @if (puedePublicar()) {
+            Publica el primero con "Nuevo anuncio".
+          }
+        </div>
+      }
+    </div>
+  }
+</div>
 
 <p-dialog
   [header]="editando() ? 'Editar anuncio' : 'Nuevo anuncio'"
@@ -116,10 +56,48 @@
         pTextarea
         id="anCuerpo"
         [(ngModel)]="cuerpo"
-        rows="7"
+        rows="6"
         placeholder="Escribi el comunicado. Si pegas un link de YouTube, el video se muestra en la tarjeta."
       ></textarea>
     </div>
+
+    <!-- Fotos (solo al crear): hasta 4, se comprimen solas -->
+    @if (!editando()) {
+      <div class="flex flex-col gap-1.5">
+        <span class="text-gx-muted text-xs font-semibold">Fotos (hasta 4)</span>
+        <div class="flex flex-wrap items-center gap-2">
+          @for (f of fotos; track $index; let i = $index) {
+            <span class="relative">
+              <img [src]="f.vista" class="size-20 rounded-lg object-cover" alt="Foto elegida" />
+              <button
+                type="button"
+                class="bg-gx-danger absolute -top-1.5 -right-1.5 grid size-5 cursor-pointer place-items-center rounded-full text-white"
+                title="Quitar foto"
+                (click)="quitarFoto(i)"
+              >
+                <i class="pi pi-times text-[0.6rem]"></i>
+              </button>
+            </span>
+          }
+          @if (fotos.length < 4) {
+            <label
+              class="border-gx-border text-gx-muted hover:border-gx-primary hover:text-gx-primary grid size-20 cursor-pointer place-items-center rounded-lg border-2 border-dashed transition"
+              title="Agregar fotos"
+            >
+              <i class="pi pi-camera text-xl"></i>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                class="hidden"
+                (change)="elegirFotos($event)"
+              />
+            </label>
+          }
+        </div>
+      </div>
+    }
+
     <div class="grid grid-cols-2 items-end gap-3">
       <div class="flex flex-col gap-1.5">
         <span class="text-gx-muted text-xs font-semibold">Para quien</span>

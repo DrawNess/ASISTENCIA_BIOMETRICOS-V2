@@ -1,13 +1,27 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
+
+export interface FotoInput {
+  mime: string;
+  base64: string;
+}
 
 export interface AnuncioInput {
   titulo: string;
   cuerpo: string;
   areaId?: number | null;
   fijado?: boolean;
+  fotos?: FotoInput[];
 }
+
+const MIMES_FOTO = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_FOTO_BYTES = 3 * 1024 * 1024;
 
 /**
  * Tablon de anuncios. Publican rrhh/admin (a toda la empresa o a un area) y
@@ -20,6 +34,7 @@ export class AnunciosService {
 
   async crear(u: UsuarioSesion, input: AnuncioInput) {
     const areaId = await this.validarDestino(u, input.areaId ?? null);
+    const fotos = decodificarFotos(input.fotos ?? []);
     const anuncio = await this.prisma.client.anuncio.create({
       data: {
         empresaId: u.empresaId,
@@ -28,6 +43,9 @@ export class AnunciosService {
         autorId: u.id,
         areaId,
         fijado: input.fijado ?? false,
+        fotos: {
+          create: fotos.map((f, orden) => ({ mime: f.mime, datos: f.datos, orden })),
+        },
       },
       include: INCLUIR,
     });
@@ -35,6 +53,7 @@ export class AnunciosService {
     await this.auditar(u, 'anuncio.crear', anuncio.id, null, {
       titulo: anuncio.titulo,
       areaId,
+      fotos: fotos.length,
     });
     return anuncio;
   }
@@ -81,16 +100,28 @@ export class AnunciosService {
           ? {}
           : { OR: [{ areaId: null }, { areaId: { in: misAreas } }, { autorId: u.id }] }),
       },
-      include: { ...INCLUIR, _count: { select: { vistos: true } } },
+      include: {
+        ...INCLUIR,
+        fotos: { select: { id: true }, orderBy: { orden: 'asc' } },
+        _count: { select: { vistos: true, meGusta: true, comentarios: true } },
+      },
       orderBy: [{ fijado: 'desc' }, { id: 'desc' }],
       take: 50,
     });
 
-    const vistos = await this.prisma.client.anuncioVisto.findMany({
-      where: { usuarioId: u.id, anuncioId: { in: anuncios.map((a) => a.id) } },
-      select: { anuncioId: true },
-    });
+    const ids = anuncios.map((a) => a.id);
+    const [vistos, misLikes] = await Promise.all([
+      this.prisma.client.anuncioVisto.findMany({
+        where: { usuarioId: u.id, anuncioId: { in: ids } },
+        select: { anuncioId: true },
+      }),
+      this.prisma.client.anuncioMeGusta.findMany({
+        where: { usuarioId: u.id, anuncioId: { in: ids } },
+        select: { anuncioId: true },
+      }),
+    ]);
     const vistosIds = new Set(vistos.map((v) => v.anuncioId));
+    const likesIds = new Set(misLikes.map((v) => v.anuncioId));
 
     return anuncios.map((a) => ({
       id: a.id,
@@ -100,10 +131,89 @@ export class AnunciosService {
       creado: a.creado,
       autor: a.autor,
       area: a.area,
+      fotos: a.fotos.map((f) => f.id),
       vistosTotal: a._count.vistos,
+      meGusta: a._count.meGusta,
+      comentarios: a._count.comentarios,
+      yoMeGusta: likesIds.has(a.id),
       loVi: vistosIds.has(a.id),
       mio: a.autorId === u.id || esGestor,
     }));
+  }
+
+  /** Bytes de una foto (validando que sea de la empresa del usuario). */
+  async foto(u: UsuarioSesion, fotoId: number) {
+    const foto = await this.prisma.client.anuncioFoto.findFirst({
+      where: { id: fotoId, anuncio: { empresaId: u.empresaId } },
+      select: { mime: true, datos: true },
+    });
+    if (!foto) throw new NotFoundException('Foto no encontrada');
+    return foto;
+  }
+
+  /** Me gusta / ya no me gusta. */
+  async alternarMeGusta(u: UsuarioSesion, anuncioId: number) {
+    await this.visible(u, anuncioId);
+    const clave = { anuncioId_usuarioId: { anuncioId, usuarioId: u.id } };
+    const existente = await this.prisma.client.anuncioMeGusta.findUnique({ where: clave });
+    if (existente) await this.prisma.client.anuncioMeGusta.delete({ where: clave });
+    else await this.prisma.client.anuncioMeGusta.create({ data: { anuncioId, usuarioId: u.id } });
+    const total = await this.prisma.client.anuncioMeGusta.count({ where: { anuncioId } });
+    return { yoMeGusta: !existente, meGusta: total };
+  }
+
+  listarComentarios(u: UsuarioSesion, anuncioId: number) {
+    return this.prisma.client.anuncioComentario.findMany({
+      where: { anuncioId, anuncio: { empresaId: u.empresaId } },
+      include: { usuario: { select: { id: true, nombreCompleto: true, email: true } } },
+      orderBy: { id: 'asc' },
+      take: 200,
+    });
+  }
+
+  async comentar(u: UsuarioSesion, anuncioId: number, cuerpo: string) {
+    const anuncio = await this.visible(u, anuncioId);
+    const comentario = await this.prisma.client.anuncioComentario.create({
+      data: { anuncioId, usuarioId: u.id, cuerpo },
+      include: { usuario: { select: { id: true, nombreCompleto: true, email: true } } },
+    });
+    if (anuncio.autorId !== u.id) {
+      await this.prisma.client.notificacionOutbox.create({
+        data: {
+          empresaId: u.empresaId,
+          canal: 'inapp',
+          usuarioId: anuncio.autorId,
+          destinatario: String(anuncio.autorId),
+          plantilla: 'anuncio_comentario',
+          payload: { anuncioId, titulo: anuncio.titulo, de: u.nombreCompleto || u.email },
+          estado: 'enviado',
+          enviadoEn: new Date(),
+        },
+      });
+    }
+    return comentario;
+  }
+
+  async borrarComentario(u: UsuarioSesion, anuncioId: number, comentarioId: number) {
+    const comentario = await this.prisma.client.anuncioComentario.findFirst({
+      where: { id: comentarioId, anuncioId, anuncio: { empresaId: u.empresaId } },
+    });
+    if (!comentario) throw new NotFoundException('Comentario no encontrado');
+    const esGestor = u.rol === 'rrhh' || u.rol === 'admin';
+    if (comentario.usuarioId !== u.id && !esGestor) {
+      throw new ForbiddenException('Este comentario no es tuyo');
+    }
+    await this.prisma.client.anuncioComentario.delete({ where: { id: comentarioId } });
+  }
+
+  /** El anuncio existe y no esta archivado (para interactuar con el). */
+  private async visible(u: UsuarioSesion, id: number) {
+    const anuncio = await this.prisma.client.anuncio.findFirst({
+      where: { id, empresaId: u.empresaId, archivado: false },
+      select: { id: true, autorId: true, titulo: true },
+    });
+    if (!anuncio) throw new NotFoundException('Anuncio no encontrado');
+    return anuncio;
   }
 
   /** Marcar como vistos (al entrar al tablon). Ignora repetidos. */
@@ -240,3 +350,18 @@ const INCLUIR = {
   autor: { select: { id: true, nombreCompleto: true, email: true } },
   area: { select: { id: true, nombre: true, color: true } },
 } as const;
+
+/** base64 -> Buffer validando cantidad, formato y peso. */
+function decodificarFotos(fotos: FotoInput[]): Array<{ mime: string; datos: Buffer }> {
+  if (fotos.length > 4) throw new BadRequestException('Hasta 4 fotos por anuncio');
+  return fotos.map((f) => {
+    if (!MIMES_FOTO.has(f.mime)) {
+      throw new BadRequestException('Formato de foto no soportado (JPG, PNG o WebP)');
+    }
+    const datos = Buffer.from(f.base64, 'base64');
+    if (datos.length === 0 || datos.length > MAX_FOTO_BYTES) {
+      throw new BadRequestException('Cada foto puede pesar hasta 3 MB');
+    }
+    return { mime: f.mime, datos };
+  });
+}

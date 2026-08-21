@@ -7,9 +7,12 @@ import { AppModule } from './app.module';
 import { config } from './config';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), {
-    bufferLogs: true,
-  });
+  // bodyLimit alto para las fotos de anuncios (base64, comprimidas en cliente)
+  const app = await NestFactory.create<NestFastifyApplication>(
+    AppModule,
+    new FastifyAdapter({ bodyLimit: 15 * 1024 * 1024 }),
+    { bufferLogs: true },
+  );
   app.useLogger(app.get(Logger));
 
   await app.register(fastifyCookie);

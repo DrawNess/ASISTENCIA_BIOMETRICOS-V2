@@ -10,7 +10,8 @@
 </div>
 
 <!-- La columna del pomodoro va angosta, tipo barra lateral; el resto se reparte -->
-<div class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-[340px_1fr_1fr]">
+<div class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-[340px_minmax(0,1fr)_360px]">
+
   <!-- Columna 1: Pomodoro + Mi calendario -->
   <div class="flex flex-col gap-4">
   <!-- Pomodoro (calcado de Pomofocus: color por fase, reloj gigante, boton tecla) -->
@@ -294,7 +295,42 @@
   </div>
   </div>
 
-  <!-- Columna 2: Mi dia + Mis tareas -->
+  <!-- Columna 2 (centro): el tablon como feed, estilo red social -->
+  <div class="flex min-w-0 flex-col gap-4">
+    <div class="flex items-center justify-between">
+      <span class="text-gx-navy text-lg font-bold">Tablon de anuncios</span>
+      <span class="flex items-center gap-1">
+        @if (puedoPublicar()) {
+          <p-button
+            label="Publicar"
+            size="small"
+            icon="pi pi-plus"
+            routerLink="/anuncios"
+            [queryParams]="{ nuevo: 1 }"
+          />
+        }
+        <p-button label="Ver todo" size="small" [text]="true" routerLink="/anuncios" />
+      </span>
+    </div>
+    @if (cargando()) {
+      <div class="gx-card text-gx-muted py-8 text-center text-sm">Cargando el tablon...</div>
+    } @else {
+      @for (a of anuncios(); track a.id) {
+        <app-anuncio-card
+          [anuncio]="a"
+          [nuevo]="nuevosAnuncios().has(a.id)"
+          (editar)="irAlTablon()"
+          (cambio)="recargarAnuncios()"
+        />
+      } @empty {
+        <div class="gx-card text-gx-muted py-8 text-center text-sm">
+          Todavia no hay anuncios en el tablon.
+        </div>
+      }
+    }
+  </div>
+
+  <!-- Columna 3: Mi dia + Mis tareas + Proximos eventos + Mi equipo -->
   <div class="flex flex-col gap-4">
   <!-- Mi dia: marcas de hoy contra mi horario -->
   <div class="gx-card">
@@ -342,7 +378,7 @@
     }
   </div>
 
-  <!-- Mis tareas -->
+<!-- Mis tareas -->
   <div class="gx-card">
     <div class="mb-3 flex items-center justify-between">
       <span class="text-gx-navy font-bold">Mis tareas</span>
@@ -418,50 +454,6 @@
       }
     }
   </div>
-  </div>
-
-  <!-- Columna 3: Anuncios + Proximos eventos + Mi equipo -->
-  <div class="flex flex-col gap-4">
-  <!-- Tablon de anuncios: los ultimos, fijados primero -->
-  <div class="gx-card">
-    <div class="mb-3 flex items-center justify-between">
-      <span class="text-gx-navy font-bold">Tablon de anuncios</span>
-      <p-button label="Ver todos" size="small" [text]="true" routerLink="/anuncios" />
-    </div>
-    @if (cargando()) {
-      <div class="text-gx-muted py-4 text-center text-sm">Cargando...</div>
-    } @else {
-      <div class="flex flex-col gap-2.5">
-        @for (a of anuncios(); track a.id) {
-          <a
-            routerLink="/anuncios"
-            class="hover:bg-gx-hover -mx-1.5 flex items-start gap-2 rounded-lg px-1.5 py-1 no-underline"
-          >
-            @if (a.fijado) {
-              <i class="pi pi-thumbtack text-gx-primary mt-1 text-[0.65rem]" title="Fijado"></i>
-            }
-            <span class="min-w-0 flex-1">
-              <span class="block truncate text-sm" [class.font-bold]="!a.loVi">
-                {{ a.titulo }}
-              </span>
-              <span class="text-gx-muted block text-xs">
-                {{ a.autor.nombreCompleto || a.autor.email }} · {{ a.creado | date: 'dd/MM' }}
-              </span>
-            </span>
-            @if (!a.loVi) {
-              <span
-                class="bg-gx-primary mt-1 rounded px-1.5 py-0.5 text-[0.6rem] font-bold text-white uppercase"
-              >
-                Nuevo
-              </span>
-            }
-          </a>
-        } @empty {
-          <div class="text-gx-muted py-4 text-center text-sm">Todavia no hay anuncios.</div>
-        }
-      </div>
-    }
-  </div>
 
   <!-- Proximos eventos (7 dias) -->
   <div class="gx-card">
@@ -493,7 +485,7 @@
     }
   </div>
 
-  <!-- Estado del equipo (jefes, rrhh y admin) -->
+<!-- Estado del equipo (jefes, rrhh y admin) -->
   @if (esGestion()) {
     <div class="gx-card">
       <div class="mb-3 flex items-center justify-between">

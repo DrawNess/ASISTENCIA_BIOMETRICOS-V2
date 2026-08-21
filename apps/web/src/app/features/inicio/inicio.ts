@@ -1,7 +1,7 @@
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
@@ -12,6 +12,7 @@ import { ApiService, type DiaReporteDto, type EmpleadoReporteDto } from '../../c
 import { AuthService } from '../../core/auth.service';
 import { PomodoroService, SONIDOS, type FasePomodoro } from '../../core/pomodoro.service';
 import { colorPrioridad, type TareaDto } from '../agenda/agenda.types';
+import { AnuncioCard, type AnuncioDto } from '../anuncios/anuncio-card';
 import type { KpiDia } from '../dashboard/dashboard-base';
 
 interface ResumenAgendaDto {
@@ -27,15 +28,6 @@ interface ResumenAgendaDto {
     lugar: string | null;
     todoElDia: boolean;
   }>;
-}
-
-interface AnuncioLite {
-  id: number;
-  titulo: string;
-  fijado: boolean;
-  creado: string;
-  autor: { nombreCompleto: string | null; email: string };
-  loVi: boolean;
 }
 
 interface PermisoLite {
@@ -94,6 +86,7 @@ const MESES = [
     InputTextModule,
     SelectModule,
     TagModule,
+    AnuncioCard,
   ],
   templateUrl: './inicio.html',
 })
@@ -102,13 +95,16 @@ export class Inicio implements OnInit, OnDestroy {
   protected readonly auth = inject(AuthService);
   protected readonly pomo = inject(PomodoroService);
   private readonly toast = inject(MessageService);
+  private readonly router = inject(Router);
 
   readonly resumen = signal<ResumenAgendaDto | null>(null);
   readonly tareas = signal<TareaDto[]>([]);
   readonly miDia = signal<DiaReporteDto | null>(null);
   readonly vinculado = signal(true);
   readonly permisos = signal<PermisoLite[]>([]);
-  readonly anuncios = signal<AnuncioLite[]>([]);
+  readonly anuncios = signal<AnuncioDto[]>([]);
+  readonly nuevosAnuncios = signal<Set<number>>(new Set());
+  readonly puedoPublicar = signal(false);
   readonly equipoHoy = signal<(KpiDia & { horasExtra: number }) | null>(null);
   readonly cargando = signal(true);
 
@@ -223,6 +219,31 @@ export class Inicio implements OnInit, OnDestroy {
   ngOnInit(): void {
     void this.cargar();
     this.reloj = setInterval(() => this.ahora.set(new Date()), 1000);
+    void this.api
+      .get<{ empresa: boolean; areas: unknown[] }>('/anuncios/destinos')
+      .then((d) => this.puedoPublicar.set(d.empresa || d.areas.length > 0))
+      .catch(() => undefined);
+  }
+
+  /** El feed del centro: los ultimos anuncios; verlos aca cuenta como visto. */
+  private async cargarAnuncios(): Promise<void> {
+    const lista = await this.api.get<AnuncioDto[]>('/anuncios').catch(() => [] as AnuncioDto[]);
+    const feed = lista.slice(0, 10);
+    this.anuncios.set(feed);
+    this.nuevosAnuncios.set(new Set(feed.filter((a) => !a.loVi).map((a) => a.id)));
+    const sinVer = feed.filter((a) => !a.loVi).map((a) => a.id);
+    if (sinVer.length) {
+      void this.api.post('/anuncios/vistos', { ids: sinVer }).catch(() => undefined);
+    }
+  }
+
+  recargarAnuncios(): void {
+    void this.cargarAnuncios();
+  }
+
+  /** Editar se hace en la pagina del tablon. */
+  irAlTablon(): void {
+    void this.router.navigate(['/anuncios']);
   }
 
   ngOnDestroy(): void {
@@ -235,7 +256,7 @@ export class Inicio implements OnInit, OnDestroy {
       const resumen = await this.api.get<ResumenAgendaDto>('/agenda/resumen');
       this.resumen.set(resumen);
       const hoy = resumen.hoy;
-      const [tareas, asistencia, permisos, anuncios, metricas] = await Promise.all([
+      const [tareas, asistencia, permisos, , metricas] = await Promise.all([
         this.api.get<TareaDto[]>('/tareas/mias', { estado: 'pendiente' }).catch(() => []),
         this.api
           .get<{ vinculado: boolean; empleado: EmpleadoReporteDto | null }>('/mi-asistencia', {
@@ -244,7 +265,7 @@ export class Inicio implements OnInit, OnDestroy {
           })
           .catch(() => null),
         this.api.get<PermisoLite[]>('/permisos/mios').catch(() => []),
-        this.api.get<AnuncioLite[]>('/anuncios').catch(() => []),
+        this.cargarAnuncios().then(() => null),
         this.esGestion()
           ? this.api
               .get<{ hoy: KpiDia & { horasExtra: number } }>('/dashboard/metricas', { dia: hoy })
@@ -255,7 +276,6 @@ export class Inicio implements OnInit, OnDestroy {
       this.vinculado.set(asistencia?.vinculado ?? false);
       this.miDia.set(asistencia?.empleado?.dias.find((d) => d.fecha === hoy) ?? null);
       this.permisos.set(permisos);
-      this.anuncios.set(anuncios.slice(0, 3));
       this.equipoHoy.set(metricas?.hoy ?? null);
     } finally {
       this.cargando.set(false);

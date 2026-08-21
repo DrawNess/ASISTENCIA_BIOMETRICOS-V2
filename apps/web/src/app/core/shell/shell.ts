@@ -126,6 +126,14 @@ const AVISOS: Record<
         : 'Hay un anuncio nuevo en el tablon.',
     ruta: '/anuncios',
   },
+  anuncio_comentario: {
+    titulo: 'Comentario nuevo',
+    detalle: (p) =>
+      p.titulo
+        ? `${p.de ?? 'Alguien'} comento tu anuncio "${p.titulo}".`
+        : 'Comentaron un anuncio tuyo.',
+    ruta: '/anuncios',
+  },
 };
 
 /** 'licencia_medica' -> 'licencia medica'. */

@@ -1,0 +1,209 @@
+<div class="gx-card">
+  <!-- Cabecera: autor con avatar, fecha, area y acciones -->
+  <div class="mb-2.5 flex items-start gap-2.5">
+    <span
+      class="grid size-10 shrink-0 place-items-center rounded-full text-xs font-bold text-white"
+      [style.background]="colorDe(anuncio().autor)"
+    >
+      {{ iniciales(anuncio().autor) }}
+    </span>
+    <span class="min-w-0 flex-1">
+      <span class="flex items-center gap-1.5">
+        <span class="truncate text-sm font-bold">{{ nombreDe(anuncio().autor) }}</span>
+        @if (anuncio().fijado) {
+          <i class="pi pi-thumbtack text-gx-primary text-[0.65rem]" title="Fijado"></i>
+        }
+        @if (nuevo()) {
+          <span class="bg-gx-primary rounded px-1.5 py-0.5 text-[0.6rem] font-bold text-white uppercase">
+            Nuevo
+          </span>
+        }
+      </span>
+      <span class="text-gx-muted flex items-center gap-1.5 text-xs">
+        {{ anuncio().creado | date: 'dd/MM/yyyy HH:mm' }}
+        @if (anuncio().area; as area) {
+          <span
+            class="rounded-full px-2 py-0.5 text-[0.6rem] font-semibold text-white"
+            [style.background]="area.color || '#57606a'"
+          >
+            {{ area.nombre }}
+          </span>
+        } @else {
+          <span class="text-gx-muted">· Toda la empresa</span>
+        }
+      </span>
+    </span>
+    @if (anuncio().mio) {
+      <span class="flex shrink-0 items-center">
+        <p-button
+          [label]="anuncio().fijado ? 'Desfijar' : 'Fijar'"
+          size="small"
+          [text]="true"
+          severity="secondary"
+          (onClick)="fijar()"
+        />
+        <p-button
+          label="Editar"
+          size="small"
+          [text]="true"
+          severity="secondary"
+          (onClick)="editar.emit(anuncio())"
+        />
+        <p-button
+          label="Archivar"
+          size="small"
+          [text]="true"
+          severity="danger"
+          (onClick)="archivar()"
+        />
+      </span>
+    }
+  </div>
+
+  <!-- Contenido -->
+  <div class="text-gx-navy mb-1 font-bold">{{ anuncio().titulo }}</div>
+  <p class="mb-3 text-sm leading-relaxed whitespace-pre-line">{{ anuncio().cuerpo }}</p>
+
+  <!-- Fotos: una sola a lo ancho; varias en grilla -->
+  @if (anuncio().fotos.length === 1) {
+    <img
+      [src]="urlFoto(anuncio().fotos[0])"
+      class="mb-3 max-h-[28rem] w-full cursor-pointer rounded-lg object-cover"
+      alt="Foto del anuncio"
+      loading="lazy"
+      (click)="fotoAmpliada.set(anuncio().fotos[0])"
+    />
+  } @else if (anuncio().fotos.length > 1) {
+    <div class="mb-3 grid grid-cols-2 gap-1.5">
+      @for (f of anuncio().fotos; track f) {
+        <img
+          [src]="urlFoto(f)"
+          class="aspect-[4/3] w-full cursor-pointer rounded-lg object-cover"
+          alt="Foto del anuncio"
+          loading="lazy"
+          (click)="fotoAmpliada.set(f)"
+        />
+      }
+    </div>
+  }
+
+  @if (videoDe(); as v) {
+    <iframe
+      class="mb-3 aspect-video w-full rounded-lg border-0"
+      [src]="v"
+      title="Video del anuncio"
+      allow="accelerometer; encrypted-media; picture-in-picture"
+      allowfullscreen
+    ></iframe>
+  }
+
+  <!-- Barra social: me gusta, comentarios, vistos -->
+  <div class="border-gx-border-soft flex items-center gap-1 border-t pt-2">
+    <button
+      type="button"
+      class="hover:bg-gx-hover flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm transition"
+      [class.text-gx-primary]="leGusta()"
+      [class.font-semibold]="leGusta()"
+      [class.text-gx-muted]="!leGusta()"
+      (click)="alternarMeGusta()"
+    >
+      <i class="pi" [class.pi-thumbs-up-fill]="leGusta()" [class.pi-thumbs-up]="!leGusta()"></i>
+      Me gusta
+      @if (likes() > 0) {
+        <span class="tabular-nums">{{ likes() }}</span>
+      }
+    </button>
+    <button
+      type="button"
+      class="text-gx-muted hover:bg-gx-hover flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm transition"
+      (click)="alternarComentarios()"
+    >
+      <i class="pi pi-comment"></i>
+      Comentar
+      @if (cantidadComentarios() > 0) {
+        <span class="tabular-nums">{{ cantidadComentarios() }}</span>
+      }
+    </button>
+    <span class="text-gx-muted ml-auto flex items-center gap-1.5 text-xs">
+      <i class="pi pi-eye"></i>
+      {{ anuncio().vistosTotal }}
+    </span>
+  </div>
+
+  <!-- Comentarios -->
+  @if (comentariosAbiertos()) {
+    <div class="border-gx-border-soft mt-2 border-t pt-2.5">
+      @if (cargandoComentarios()) {
+        <div class="text-gx-muted py-3 text-center text-xs">Cargando comentarios...</div>
+      } @else {
+        <div class="flex flex-col gap-2.5">
+          @for (c of listaComentarios(); track c.id) {
+            <div class="flex items-start gap-2">
+              <span
+                class="grid size-7 shrink-0 place-items-center rounded-full text-[0.6rem] font-bold text-white"
+                [style.background]="colorDe(c.usuario)"
+              >
+                {{ iniciales(c.usuario) }}
+              </span>
+              <div class="bg-gx-bg min-w-0 flex-1 rounded-lg px-3 py-1.5">
+                <div class="flex items-baseline gap-2">
+                  <span class="text-xs font-bold">{{ nombreDe(c.usuario) }}</span>
+                  <span class="text-gx-muted text-[0.65rem]">
+                    {{ c.creado | date: 'dd/MM HH:mm' }}
+                  </span>
+                  @if (miComentario(c)) {
+                    <button
+                      type="button"
+                      class="text-gx-muted hover:text-gx-danger ml-auto cursor-pointer text-[0.65rem]"
+                      title="Borrar comentario"
+                      (click)="borrarComentario(c)"
+                    >
+                      <i class="pi pi-trash"></i>
+                    </button>
+                  }
+                </div>
+                <p class="text-sm whitespace-pre-line">{{ c.cuerpo }}</p>
+              </div>
+            </div>
+          } @empty {
+            <div class="text-gx-muted py-2 text-center text-xs">
+              Nadie comento todavia. Se el primero.
+            </div>
+          }
+        </div>
+      }
+      <div class="mt-2.5 flex items-center gap-2">
+        <input
+          pInputText
+          class="flex-1"
+          placeholder="Escribi un comentario y Enter"
+          [(ngModel)]="nuevoComentario"
+          (keyup.enter)="comentar()"
+        />
+        @if (nuevoComentario.trim()) {
+          <p-button label="Comentar" size="small" (onClick)="comentar()" />
+        }
+      </div>
+    </div>
+  }
+</div>
+
+<!-- Foto ampliada -->
+<p-dialog
+  [visible]="fotoAmpliada() !== null"
+  (visibleChange)="!$event && fotoAmpliada.set(null)"
+  [modal]="true"
+  [dismissableMask]="true"
+  [showHeader]="false"
+  [style]="{ maxWidth: '95vw', maxHeight: '95vh' }"
+  styleClass="bg-transparent shadow-none"
+>
+  @if (fotoAmpliada(); as f) {
+    <img
+      [src]="urlFoto(f)"
+      class="max-h-[88vh] max-w-full rounded-lg"
+      alt="Foto del anuncio"
+      (click)="fotoAmpliada.set(null)"
+    />
+  }
+</p-dialog>

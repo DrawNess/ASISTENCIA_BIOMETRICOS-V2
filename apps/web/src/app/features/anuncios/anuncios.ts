@@ -1,7 +1,6 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
+import { ActivatedRoute } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
@@ -11,36 +10,26 @@ import { TextareaModule } from 'primeng/textarea';
 import { SelectModule } from 'primeng/select';
 import { CheckboxModule } from 'primeng/checkbox';
 import { ApiService } from '../../core/api.service';
-import { AuthService } from '../../core/auth.service';
-
-export interface AnuncioDto {
-  id: number;
-  titulo: string;
-  cuerpo: string;
-  fijado: boolean;
-  creado: string;
-  autor: { id: number; nombreCompleto: string | null; email: string };
-  area: { id: number; nombre: string; color: string | null } | null;
-  vistosTotal: number;
-  loVi: boolean;
-  mio: boolean;
-}
+import { AnuncioCard, type AnuncioDto } from './anuncio-card';
 
 interface DestinosDto {
   empresa: boolean;
   areas: Array<{ id: number; nombre: string }>;
 }
 
-const YOUTUBE = /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]{11})/;
+interface FotoLista {
+  mime: string;
+  base64: string;
+  vista: string; // dataURL para el preview
+}
 
 /**
- * Tablon de anuncios: comunicados fijables, para toda la empresa o por area.
- * Publican rrhh/admin y jefes (a sus areas); todos leen y queda el visto.
+ * Tablon de anuncios como feed (estilo red social): tarjetas con fotos,
+ * me gusta y comentarios. Publican rrhh/admin y jefes (a sus areas).
  */
 @Component({
   selector: 'app-anuncios',
   imports: [
-    DatePipe,
     FormsModule,
     ButtonModule,
     DialogModule,
@@ -48,14 +37,14 @@ const YOUTUBE = /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([
     TextareaModule,
     SelectModule,
     CheckboxModule,
+    AnuncioCard,
   ],
   templateUrl: './anuncios.html',
 })
 export class Anuncios implements OnInit {
   private readonly api = inject(ApiService);
-  private readonly auth = inject(AuthService);
   private readonly toast = inject(MessageService);
-  private readonly sanitizador = inject(DomSanitizer);
+  private readonly ruta = inject(ActivatedRoute);
 
   readonly lista = signal<AnuncioDto[]>([]);
   readonly cargando = signal(true);
@@ -65,13 +54,12 @@ export class Anuncios implements OnInit {
   readonly guardando = signal(false);
   /** Los que eran nuevos al entrar: mantienen el badge durante la visita. */
   readonly nuevos = signal<Set<number>>(new Set());
-  /** Videos de YouTube ya sanitizados (cachear evita recargar el iframe). */
-  private videos = new Map<number, SafeResourceUrl>();
 
   titulo = '';
   cuerpo = '';
   destinoId: number | 0 = 0; // 0 = toda la empresa
   fijado = false;
+  fotos: FotoLista[] = [];
 
   readonly puedePublicar = computed(
     () => this.destinos().empresa || this.destinos().areas.length > 0,
@@ -89,6 +77,8 @@ export class Anuncios implements OnInit {
       .then((d) => {
         this.destinos.set(d);
         this.destinoId = d.empresa ? 0 : (d.areas[0]?.id ?? 0);
+        // atajo del Inicio: /anuncios?nuevo=1 abre el editor directo
+        if (this.ruta.snapshot.queryParamMap.get('nuevo') && this.puedePublicar()) this.nuevo();
       })
       .catch(() => undefined);
   }
@@ -97,37 +87,20 @@ export class Anuncios implements OnInit {
     this.cargando.set(true);
     try {
       const lista = await this.api.get<AnuncioDto[]>('/anuncios');
-      this.videos = new Map(
-        lista
-          .map((a) => [a.id, YOUTUBE.exec(a.cuerpo)?.[1]] as const)
-          .filter((par): par is readonly [number, string] => !!par[1])
-          .map(([id, video]) => [
-            id,
-            this.sanitizador.bypassSecurityTrustResourceUrl(
-              `https://www.youtube.com/embed/${video}`,
-            ),
-          ]),
-      );
       this.lista.set(lista);
       this.nuevos.set(new Set(lista.filter((a) => !a.loVi).map((a) => a.id)));
       // entrar al tablon cuenta como visto
       const sinVer = lista.filter((a) => !a.loVi).map((a) => a.id);
-      if (sinVer.length) await this.api.post('/anuncios/vistos', { ids: sinVer }).catch(() => undefined);
+      if (sinVer.length) {
+        await this.api.post('/anuncios/vistos', { ids: sinVer }).catch(() => undefined);
+      }
     } finally {
       this.cargando.set(false);
     }
   }
 
-  video(a: AnuncioDto): SafeResourceUrl | null {
-    return this.videos.get(a.id) ?? null;
-  }
-
-  nombreAutor(a: AnuncioDto): string {
-    return a.autor.nombreCompleto || a.autor.email;
-  }
-
-  esNuevo(a: AnuncioDto): boolean {
-    return this.nuevos().has(a.id);
+  recargar(): void {
+    void this.cargar();
   }
 
   nuevo(): void {
@@ -136,6 +109,7 @@ export class Anuncios implements OnInit {
     this.cuerpo = '';
     this.destinoId = this.destinos().empresa ? 0 : (this.destinos().areas[0]?.id ?? 0);
     this.fijado = false;
+    this.fotos = [];
     this.modal.set(true);
   }
 
@@ -145,7 +119,36 @@ export class Anuncios implements OnInit {
     this.cuerpo = a.cuerpo;
     this.destinoId = a.area?.id ?? 0;
     this.fijado = a.fijado;
+    this.fotos = []; // las fotos existentes no se editan (v1)
     this.modal.set(true);
+  }
+
+  /** Fotos elegidas: se achican en el navegador antes de subir (max 1600px). */
+  async elegirFotos(evento: Event): Promise<void> {
+    const input = evento.target as HTMLInputElement;
+    const archivos = Array.from(input.files ?? []);
+    input.value = '';
+    for (const archivo of archivos) {
+      if (this.fotos.length >= 4) {
+        this.toast.add({ severity: 'warn', summary: 'Hasta 4 fotos por anuncio' });
+        break;
+      }
+      if (!archivo.type.startsWith('image/')) continue;
+      try {
+        const vista = await comprimir(archivo);
+        this.fotos = [...this.fotos, { mime: 'image/jpeg', base64: vista.split(',')[1] ?? '', vista }];
+      } catch {
+        this.toast.add({
+          severity: 'error',
+          summary: 'No se pudo leer la foto',
+          detail: archivo.name,
+        });
+      }
+    }
+  }
+
+  quitarFoto(indice: number): void {
+    this.fotos = this.fotos.filter((_, i) => i !== indice);
   }
 
   async publicar(): Promise<void> {
@@ -159,13 +162,19 @@ export class Anuncios implements OnInit {
       cuerpo: this.cuerpo.trim(),
       areaId: this.destinoId === 0 ? null : this.destinoId,
       fijado: this.fijado,
+      ...(this.fotos.length && !this.editando()
+        ? { fotos: this.fotos.map((f) => ({ mime: f.mime, base64: f.base64 })) }
+        : {}),
     };
     try {
       const a = this.editando();
       if (a) await this.api.patch(`/anuncios/${a.id}`, cuerpo);
       else await this.api.post('/anuncios', cuerpo);
       this.modal.set(false);
-      this.toast.add({ severity: 'success', summary: a ? 'Anuncio actualizado' : 'Anuncio publicado' });
+      this.toast.add({
+        severity: 'success',
+        summary: a ? 'Anuncio actualizado' : 'Anuncio publicado',
+      });
       await this.cargar();
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'No se pudo guardar', detail: msg(e) });
@@ -173,26 +182,34 @@ export class Anuncios implements OnInit {
       this.guardando.set(false);
     }
   }
+}
 
-  async fijar(a: AnuncioDto): Promise<void> {
-    try {
-      await this.api.patch(`/anuncios/${a.id}`, { fijado: !a.fijado });
-      await this.cargar();
-    } catch (e) {
-      this.toast.add({ severity: 'error', summary: 'No se pudo cambiar', detail: msg(e) });
-    }
-  }
-
-  async archivar(a: AnuncioDto): Promise<void> {
-    if (!confirm(`Archivar el anuncio "${a.titulo}"? Deja de verse en el tablon.`)) return;
-    try {
-      await this.api.patch(`/anuncios/${a.id}`, { archivado: true });
-      this.toast.add({ severity: 'success', summary: 'Anuncio archivado' });
-      await this.cargar();
-    } catch (e) {
-      this.toast.add({ severity: 'error', summary: 'No se pudo archivar', detail: msg(e) });
-    }
-  }
+/** Achica la imagen a 1600px max y la devuelve como dataURL JPEG. */
+function comprimir(archivo: File): Promise<string> {
+  return new Promise((resolver, rechazar) => {
+    const url = URL.createObjectURL(archivo);
+    const imagen = new Image();
+    imagen.onload = () => {
+      URL.revokeObjectURL(url);
+      const MAX = 1600;
+      const escala = Math.min(1, MAX / Math.max(imagen.width, imagen.height));
+      const lienzo = document.createElement('canvas');
+      lienzo.width = Math.round(imagen.width * escala);
+      lienzo.height = Math.round(imagen.height * escala);
+      const ctx = lienzo.getContext('2d');
+      if (!ctx) {
+        rechazar(new Error('sin canvas'));
+        return;
+      }
+      ctx.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+      resolver(lienzo.toDataURL('image/jpeg', 0.82));
+    };
+    imagen.onerror = () => {
+      URL.revokeObjectURL(url);
+      rechazar(new Error('imagen invalida'));
+    };
+    imagen.src = url;
+  });
 }
 
 function msg(e: unknown): string {
