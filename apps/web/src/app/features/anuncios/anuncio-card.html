@@ -32,6 +32,24 @@
       </span>
     </div>
 
+    @if (anuncio().eventoFecha || anuncio().eventoLugar) {
+      <!-- Chips de evento, como el "31 Dic / Bar Dolan" de Bizneo -->
+      <div class="mb-2.5 flex flex-wrap items-center gap-2">
+        @if (anuncio().eventoFecha; as fechaEv) {
+          <span class="border-gx-border flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold">
+            <i class="pi pi-calendar text-[0.7rem]"></i>
+            {{ fechaEv | date: 'dd/MM HH:mm' }}
+          </span>
+        }
+        @if (anuncio().eventoLugar; as lugarEv) {
+          <span class="border-gx-border flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold">
+            <i class="pi pi-map-marker text-[0.7rem]"></i>
+            {{ lugarEv }}
+          </span>
+        }
+      </div>
+    }
+
     <p class="mb-3 line-clamp-5 text-sm leading-relaxed whitespace-pre-line">
       {{ anuncio().cuerpo }}
     </p>
@@ -160,6 +178,22 @@
 
     <!-- Contenido -->
     <div class="text-gx-navy mb-1 font-bold">{{ anuncio().titulo }}</div>
+    @if (anuncio().eventoFecha || anuncio().eventoLugar) {
+      <div class="mb-2.5 flex flex-wrap items-center gap-2">
+        @if (anuncio().eventoFecha; as fechaEv) {
+          <span class="border-gx-border flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold">
+            <i class="pi pi-calendar text-[0.7rem]"></i>
+            {{ fechaEv | date: 'dd/MM/yyyy HH:mm' }}
+          </span>
+        }
+        @if (anuncio().eventoLugar; as lugarEv) {
+          <span class="border-gx-border flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold">
+            <i class="pi pi-map-marker text-[0.7rem]"></i>
+            {{ lugarEv }}
+          </span>
+        }
+      </div>
+    }
     <p class="mb-3 text-sm leading-relaxed whitespace-pre-line">{{ anuncio().cuerpo }}</p>
 
     <!-- Fotos: una sola a lo ancho; varias en colage compacto -->

@@ -17,6 +17,8 @@ export interface AnuncioDto {
   cuerpo: string;
   fijado: boolean;
   creado: string;
+  eventoFecha: string | null;
+  eventoLugar: string | null;
   autor: { id: number; nombreCompleto: string | null; email: string };
   area: { id: number; nombre: string; color: string | null } | null;
   fotos: number[];

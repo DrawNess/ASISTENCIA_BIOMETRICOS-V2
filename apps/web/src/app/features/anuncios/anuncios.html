@@ -61,6 +61,33 @@
       ></textarea>
     </div>
 
+    <!-- Anuncio de evento: fecha y lugar, como el tablon de Bizneo -->
+    <div class="flex items-center gap-2">
+      <p-checkbox [(ngModel)]="esEvento" [binary]="true" inputId="anEvento" />
+      <label class="text-sm" for="anEvento">Es un evento (con fecha y lugar)</label>
+    </div>
+    @if (esEvento) {
+      <div class="grid grid-cols-3 gap-3">
+        <div class="flex flex-col gap-1.5">
+          <label class="text-gx-muted text-xs font-semibold" for="anEvFecha">Fecha</label>
+          <input type="date" pInputText id="anEvFecha" [(ngModel)]="eventoFecha" />
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label class="text-gx-muted text-xs font-semibold" for="anEvHora">Hora</label>
+          <input type="time" pInputText id="anEvHora" [(ngModel)]="eventoHora" />
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label class="text-gx-muted text-xs font-semibold" for="anEvLugar">Lugar</label>
+          <input
+            pInputText
+            id="anEvLugar"
+            [(ngModel)]="eventoLugar"
+            placeholder="Ej. Sala grande"
+          />
+        </div>
+      </div>
+    }
+
     <!-- Fotos (solo al crear): hasta 4, se comprimen solas -->
     @if (!editando()) {
       <div class="flex flex-col gap-1.5">

@@ -794,6 +794,9 @@ model Anuncio {
   areaId      Int?     @map("area_id") // NULL = toda la empresa
   fijado      Boolean  @default(false)
   archivado   Boolean  @default(false)
+  // Anuncio de evento (como el tablon de Bizneo): fecha y lugar opcionales
+  eventoFecha DateTime? @map("evento_fecha") @db.Timestamptz(6)
+  eventoLugar String?   @map("evento_lugar")
   creado      DateTime @default(now()) @db.Timestamptz(6)
   actualizado DateTime @updatedAt @db.Timestamptz(6)
 

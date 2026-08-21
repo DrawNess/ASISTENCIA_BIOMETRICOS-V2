@@ -31,6 +31,8 @@ const anuncioSchema = z.object({
   areaId: z.number().int().positive().nullish(),
   fijado: z.boolean().optional(),
   fotos: z.array(fotoSchema).max(4).optional(),
+  eventoFecha: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/).nullish(),
+  eventoLugar: z.string().trim().max(200).nullish(),
 });
 
 const comentarioSchema = z.object({

@@ -60,6 +60,10 @@ export class Anuncios implements OnInit {
   destinoId: number | 0 = 0; // 0 = toda la empresa
   fijado = false;
   fotos: FotoLista[] = [];
+  esEvento = false;
+  eventoFecha = '';
+  eventoHora = '19:00';
+  eventoLugar = '';
 
   readonly puedePublicar = computed(
     () => this.destinos().empresa || this.destinos().areas.length > 0,
@@ -110,6 +114,10 @@ export class Anuncios implements OnInit {
     this.destinoId = this.destinos().empresa ? 0 : (this.destinos().areas[0]?.id ?? 0);
     this.fijado = false;
     this.fotos = [];
+    this.esEvento = false;
+    this.eventoFecha = '';
+    this.eventoHora = '19:00';
+    this.eventoLugar = '';
     this.modal.set(true);
   }
 
@@ -120,6 +128,17 @@ export class Anuncios implements OnInit {
     this.destinoId = a.area?.id ?? 0;
     this.fijado = a.fijado;
     this.fotos = []; // las fotos existentes no se editan (v1)
+    this.esEvento = !!(a.eventoFecha || a.eventoLugar);
+    if (a.eventoFecha) {
+      const d = new Date(a.eventoFecha);
+      const dos = (n: number) => String(n).padStart(2, '0');
+      this.eventoFecha = `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
+      this.eventoHora = `${dos(d.getHours())}:${dos(d.getMinutes())}`;
+    } else {
+      this.eventoFecha = '';
+      this.eventoHora = '19:00';
+    }
+    this.eventoLugar = a.eventoLugar ?? '';
     this.modal.set(true);
   }
 
@@ -157,11 +176,17 @@ export class Anuncios implements OnInit {
       return;
     }
     this.guardando.set(true);
+    // hora local del navegador -> ISO UTC, como en la agenda
+    const conEvento = this.esEvento && this.eventoFecha;
     const cuerpo = {
       titulo: this.titulo.trim(),
       cuerpo: this.cuerpo.trim(),
       areaId: this.destinoId === 0 ? null : this.destinoId,
       fijado: this.fijado,
+      eventoFecha: conEvento
+        ? new Date(`${this.eventoFecha}T${this.eventoHora || '00:00'}:00`).toISOString()
+        : null,
+      eventoLugar: this.esEvento ? this.eventoLugar.trim() || null : null,
       ...(this.fotos.length && !this.editando()
         ? { fotos: this.fotos.map((f) => ({ mime: f.mime, base64: f.base64 })) }
         : {}),

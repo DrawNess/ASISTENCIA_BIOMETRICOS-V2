@@ -18,6 +18,9 @@ export interface AnuncioInput {
   areaId?: number | null;
   fijado?: boolean;
   fotos?: FotoInput[];
+  /** Anuncio de evento: fecha ISO y lugar (opcionales). */
+  eventoFecha?: string | null;
+  eventoLugar?: string | null;
 }
 
 const MIMES_FOTO = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -43,6 +46,8 @@ export class AnunciosService {
         autorId: u.id,
         areaId,
         fijado: input.fijado ?? false,
+        eventoFecha: input.eventoFecha ? new Date(input.eventoFecha) : null,
+        eventoLugar: input.eventoLugar ?? null,
         fotos: {
           create: fotos.map((f, orden) => ({ mime: f.mime, datos: f.datos, orden })),
         },
@@ -72,6 +77,10 @@ export class AnunciosService {
     if (input.cuerpo !== undefined) data['cuerpo'] = input.cuerpo;
     if (input.fijado !== undefined) data['fijado'] = input.fijado;
     if (input.archivado !== undefined) data['archivado'] = input.archivado;
+    if (input.eventoFecha !== undefined) {
+      data['eventoFecha'] = input.eventoFecha ? new Date(input.eventoFecha) : null;
+    }
+    if (input.eventoLugar !== undefined) data['eventoLugar'] = input.eventoLugar;
     if (input.areaId !== undefined) {
       data['areaId'] = await this.validarDestino(u, input.areaId);
     }
@@ -129,6 +138,8 @@ export class AnunciosService {
       cuerpo: a.cuerpo,
       fijado: a.fijado,
       creado: a.creado,
+      eventoFecha: a.eventoFecha,
+      eventoLugar: a.eventoLugar,
       autor: a.autor,
       area: a.area,
       fotos: a.fotos.map((f) => f.id),
