@@ -315,8 +315,8 @@
     @if (cargando()) {
       <div class="gx-card text-gx-muted py-8 text-center text-sm">Cargando el tablon...</div>
     } @else {
-      <!-- Compactas de a dos, como el tablon de Bizneo -->
-      <div class="grid items-start gap-4 lg:grid-cols-2">
+      <!-- Compactas de a dos y parejas en altura, como el tablon de Bizneo -->
+      <div class="grid gap-4 lg:grid-cols-2">
         @for (a of anuncios(); track a.id) {
           <app-anuncio-card
             [anuncio]="a"
