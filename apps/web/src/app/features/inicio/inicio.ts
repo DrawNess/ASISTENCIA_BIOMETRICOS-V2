@@ -29,6 +29,15 @@ interface ResumenAgendaDto {
   }>;
 }
 
+interface AnuncioLite {
+  id: number;
+  titulo: string;
+  fijado: boolean;
+  creado: string;
+  autor: { nombreCompleto: string | null; email: string };
+  loVi: boolean;
+}
+
 interface PermisoLite {
   id: number;
   tipo: string;
@@ -99,6 +108,7 @@ export class Inicio implements OnInit, OnDestroy {
   readonly miDia = signal<DiaReporteDto | null>(null);
   readonly vinculado = signal(true);
   readonly permisos = signal<PermisoLite[]>([]);
+  readonly anuncios = signal<AnuncioLite[]>([]);
   readonly equipoHoy = signal<(KpiDia & { horasExtra: number }) | null>(null);
   readonly cargando = signal(true);
 
@@ -225,7 +235,7 @@ export class Inicio implements OnInit, OnDestroy {
       const resumen = await this.api.get<ResumenAgendaDto>('/agenda/resumen');
       this.resumen.set(resumen);
       const hoy = resumen.hoy;
-      const [tareas, asistencia, permisos, metricas] = await Promise.all([
+      const [tareas, asistencia, permisos, anuncios, metricas] = await Promise.all([
         this.api.get<TareaDto[]>('/tareas/mias', { estado: 'pendiente' }).catch(() => []),
         this.api
           .get<{ vinculado: boolean; empleado: EmpleadoReporteDto | null }>('/mi-asistencia', {
@@ -234,6 +244,7 @@ export class Inicio implements OnInit, OnDestroy {
           })
           .catch(() => null),
         this.api.get<PermisoLite[]>('/permisos/mios').catch(() => []),
+        this.api.get<AnuncioLite[]>('/anuncios').catch(() => []),
         this.esGestion()
           ? this.api
               .get<{ hoy: KpiDia & { horasExtra: number } }>('/dashboard/metricas', { dia: hoy })
@@ -244,6 +255,7 @@ export class Inicio implements OnInit, OnDestroy {
       this.vinculado.set(asistencia?.vinculado ?? false);
       this.miDia.set(asistencia?.empleado?.dias.find((d) => d.fecha === hoy) ?? null);
       this.permisos.set(permisos);
+      this.anuncios.set(anuncios.slice(0, 3));
       this.equipoHoy.set(metricas?.hoy ?? null);
     } finally {
       this.cargando.set(false);

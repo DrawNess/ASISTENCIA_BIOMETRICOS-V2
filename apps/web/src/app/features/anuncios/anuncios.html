@@ -1,0 +1,148 @@
+<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <h1>Tablon de anuncios</h1>
+    <p class="text-gx-muted text-sm">Comunicados de la empresa y de tu area.</p>
+  </div>
+  @if (puedePublicar()) {
+    <p-button label="Nuevo anuncio" icon="pi pi-plus" (onClick)="nuevo()" />
+  }
+</div>
+
+@if (cargando()) {
+  <div class="text-gx-muted py-10 text-center text-sm">Cargando anuncios...</div>
+} @else {
+  <div class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+    @for (a of lista(); track a.id) {
+      <div class="gx-card">
+        <div class="mb-1.5 flex items-start gap-2">
+          @if (a.fijado) {
+            <i class="pi pi-thumbtack text-gx-primary mt-1 text-xs" title="Fijado"></i>
+          }
+          <span class="text-gx-navy min-w-0 flex-1 font-bold">{{ a.titulo }}</span>
+          @if (esNuevo(a)) {
+            <span class="bg-gx-primary rounded px-1.5 py-0.5 text-[0.6rem] font-bold text-white uppercase">
+              Nuevo
+            </span>
+          }
+        </div>
+
+        <div class="text-gx-muted mb-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <span>{{ nombreAutor(a) }}</span>
+          <span>· {{ a.creado | date: 'dd/MM/yyyy HH:mm' }}</span>
+          @if (a.area) {
+            <span
+              class="rounded-full px-2 py-0.5 text-[0.65rem] font-semibold text-white"
+              [style.background]="a.area.color || '#57606a'"
+            >
+              {{ a.area.nombre }}
+            </span>
+          }
+        </div>
+
+        <p class="mb-3 text-sm leading-relaxed whitespace-pre-line">{{ a.cuerpo }}</p>
+
+        @if (video(a); as v) {
+          <iframe
+            class="mb-3 aspect-video w-full rounded-lg border-0"
+            [src]="v"
+            title="Video del anuncio"
+            allow="accelerometer; encrypted-media; picture-in-picture"
+            allowfullscreen
+          ></iframe>
+        }
+
+        <div class="text-gx-muted flex items-center gap-2 text-xs">
+          <i class="pi pi-eye"></i>
+          <span>{{ a.vistosTotal }}</span>
+          @if (a.mio) {
+            <span class="ml-auto flex items-center">
+              <p-button
+                [label]="a.fijado ? 'Desfijar' : 'Fijar'"
+                size="small"
+                [text]="true"
+                severity="secondary"
+                (onClick)="fijar(a)"
+              />
+              <p-button
+                label="Editar"
+                size="small"
+                [text]="true"
+                severity="secondary"
+                (onClick)="editar(a)"
+              />
+              <p-button
+                label="Archivar"
+                size="small"
+                [text]="true"
+                severity="danger"
+                (onClick)="archivar(a)"
+              />
+            </span>
+          }
+        </div>
+      </div>
+    } @empty {
+      <div class="text-gx-muted col-span-full py-10 text-center text-sm">
+        Todavia no hay anuncios.
+        @if (puedePublicar()) {
+          Publica el primero con "Nuevo anuncio".
+        }
+      </div>
+    }
+  </div>
+}
+
+<p-dialog
+  [header]="editando() ? 'Editar anuncio' : 'Nuevo anuncio'"
+  [visible]="modal()"
+  (visibleChange)="modal.set($event)"
+  [modal]="true"
+  [style]="{ width: '32rem', maxWidth: '95vw' }"
+  [draggable]="false"
+>
+  <div class="flex flex-col gap-4 pt-1">
+    <div class="flex flex-col gap-1.5">
+      <label class="text-gx-muted text-xs font-semibold" for="anTitulo">Titulo</label>
+      <input
+        pInputText
+        id="anTitulo"
+        [(ngModel)]="titulo"
+        placeholder="Ej. Cambio de horario de invierno"
+      />
+    </div>
+    <div class="flex flex-col gap-1.5">
+      <label class="text-gx-muted text-xs font-semibold" for="anCuerpo">Contenido</label>
+      <textarea
+        pTextarea
+        id="anCuerpo"
+        [(ngModel)]="cuerpo"
+        rows="7"
+        placeholder="Escribi el comunicado. Si pegas un link de YouTube, el video se muestra en la tarjeta."
+      ></textarea>
+    </div>
+    <div class="grid grid-cols-2 items-end gap-3">
+      <div class="flex flex-col gap-1.5">
+        <span class="text-gx-muted text-xs font-semibold">Para quien</span>
+        <p-select
+          appendTo="body"
+          [(ngModel)]="destinoId"
+          [options]="opcionesDestino()"
+          optionLabel="label"
+          optionValue="value"
+        />
+      </div>
+      <div class="flex items-center gap-2 pb-2">
+        <p-checkbox [(ngModel)]="fijado" [binary]="true" inputId="anFijado" />
+        <label class="text-sm" for="anFijado">Fijar arriba del tablon</label>
+      </div>
+    </div>
+  </div>
+  <ng-template #footer>
+    <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="modal.set(false)" />
+    <p-button
+      [label]="editando() ? 'Guardar' : 'Publicar'"
+      [loading]="guardando()"
+      (onClick)="publicar()"
+    />
+  </ng-template>
+</p-dialog>

@@ -420,8 +420,49 @@
   </div>
   </div>
 
-  <!-- Columna 3: Proximos eventos + Mi equipo -->
+  <!-- Columna 3: Anuncios + Proximos eventos + Mi equipo -->
   <div class="flex flex-col gap-4">
+  <!-- Tablon de anuncios: los ultimos, fijados primero -->
+  <div class="gx-card">
+    <div class="mb-3 flex items-center justify-between">
+      <span class="text-gx-navy font-bold">Tablon de anuncios</span>
+      <p-button label="Ver todos" size="small" [text]="true" routerLink="/anuncios" />
+    </div>
+    @if (cargando()) {
+      <div class="text-gx-muted py-4 text-center text-sm">Cargando...</div>
+    } @else {
+      <div class="flex flex-col gap-2.5">
+        @for (a of anuncios(); track a.id) {
+          <a
+            routerLink="/anuncios"
+            class="hover:bg-gx-hover -mx-1.5 flex items-start gap-2 rounded-lg px-1.5 py-1 no-underline"
+          >
+            @if (a.fijado) {
+              <i class="pi pi-thumbtack text-gx-primary mt-1 text-[0.65rem]" title="Fijado"></i>
+            }
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-sm" [class.font-bold]="!a.loVi">
+                {{ a.titulo }}
+              </span>
+              <span class="text-gx-muted block text-xs">
+                {{ a.autor.nombreCompleto || a.autor.email }} · {{ a.creado | date: 'dd/MM' }}
+              </span>
+            </span>
+            @if (!a.loVi) {
+              <span
+                class="bg-gx-primary mt-1 rounded px-1.5 py-0.5 text-[0.6rem] font-bold text-white uppercase"
+              >
+                Nuevo
+              </span>
+            }
+          </a>
+        } @empty {
+          <div class="text-gx-muted py-4 text-center text-sm">Todavia no hay anuncios.</div>
+        }
+      </div>
+    }
+  </div>
+
   <!-- Proximos eventos (7 dias) -->
   <div class="gx-card">
     <div class="mb-3 flex items-center justify-between">

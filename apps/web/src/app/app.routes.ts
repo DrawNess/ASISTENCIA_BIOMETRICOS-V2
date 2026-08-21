@@ -22,6 +22,10 @@ export const routes: Routes = [
         loadComponent: () => import('./features/agenda/agenda').then((m) => m.Agenda),
       },
       {
+        path: 'anuncios',
+        loadComponent: () => import('./features/anuncios/anuncios').then((m) => m.Anuncios),
+      },
+      {
         path: 'dashboard',
         loadComponent: () => import('./features/dashboard/dashboard').then((m) => m.Dashboard),
       },

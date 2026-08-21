@@ -118,6 +118,14 @@ const AVISOS: Record<
       p.titulo ? `Se cancelo "${p.titulo}".` : 'Se cancelo un evento al que estabas invitado.',
     ruta: '/agenda',
   },
+  anuncio_nuevo: {
+    titulo: 'Nuevo anuncio',
+    detalle: (p) =>
+      p.titulo
+        ? `${p.de ?? 'Alguien'} publico: "${p.titulo}".`
+        : 'Hay un anuncio nuevo en el tablon.',
+    ruta: '/anuncios',
+  },
 };
 
 /** 'licencia_medica' -> 'licencia medica'. */
@@ -162,6 +170,7 @@ const NAV_ITEMS: NavItem[] = [
   // Lo que cada persona usa para si misma
   { label: 'Inicio', ruta: '/inicio', icon: 'inicio', roles: TODOS, grupo: 'Mi espacio' },
   { label: 'Agenda', ruta: '/agenda', icon: 'agenda', roles: TODOS, grupo: 'Mi espacio' },
+  { label: 'Anuncios', ruta: '/anuncios', icon: 'tablon', roles: TODOS, grupo: 'Mi espacio' },
   {
     label: 'Mi asistencia',
     ruta: '/mi-asistencia',

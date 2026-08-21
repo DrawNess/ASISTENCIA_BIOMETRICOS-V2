@@ -111,6 +111,7 @@ model Empresa {
   tareas         Tarea[]
   eventos        Evento[]
   agendasCitas   AgendaCitas[]
+  anuncios       Anuncio[]
 
   @@map("empresa")
 }
@@ -147,6 +148,7 @@ model Area {
   empleados Empleado[]
   tareas    Tarea[]
   eventos   Evento[]
+  anuncios  Anuncio[]
 
   @@unique([empresaId, nombre])
   @@map("area")
@@ -545,6 +547,8 @@ model Usuario {
   eventosCreados       Evento[]             @relation("EventoCreadoPor")
   eventosParticipa     EventoParticipante[]
   agendasCitas         AgendaCitas[]        @relation("CitasDueno")
+  anuncios             Anuncio[]            @relation("AnuncioAutor")
+  anunciosVistos       AnuncioVisto[]
 
   @@unique([empresaId, email])
   @@map("usuario")
@@ -775,4 +779,39 @@ model AgendaCitas {
 
   @@index([empresaId, activa])
   @@map("agenda_citas")
+}
+
+// Tablon de anuncios: comunicados de la empresa o de un area, con visto por
+// usuario (contador y badge de nuevo). Adjuntos y reacciones, para despues.
+model Anuncio {
+  id          Int      @id @default(autoincrement())
+  empresaId   Int      @map("empresa_id")
+  titulo      String
+  cuerpo      String
+  autorId     Int      @map("autor_id")
+  areaId      Int?     @map("area_id") // NULL = toda la empresa
+  fijado      Boolean  @default(false)
+  archivado   Boolean  @default(false)
+  creado      DateTime @default(now()) @db.Timestamptz(6)
+  actualizado DateTime @updatedAt @db.Timestamptz(6)
+
+  empresa Empresa        @relation(fields: [empresaId], references: [id])
+  autor   Usuario        @relation("AnuncioAutor", fields: [autorId], references: [id])
+  area    Area?          @relation(fields: [areaId], references: [id])
+  vistos  AnuncioVisto[]
+
+  @@index([empresaId, archivado, fijado])
+  @@map("anuncio")
+}
+
+model AnuncioVisto {
+  anuncioId Int      @map("anuncio_id")
+  usuarioId Int      @map("usuario_id")
+  visto     DateTime @default(now()) @db.Timestamptz(6)
+
+  anuncio Anuncio @relation(fields: [anuncioId], references: [id], onDelete: Cascade)
+  usuario Usuario @relation(fields: [usuarioId], references: [id])
+
+  @@id([anuncioId, usuarioId])
+  @@map("anuncio_visto")
 }
