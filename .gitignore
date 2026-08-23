@@ -24,3 +24,4 @@ tools/export-fixture/out/
 # editor / so
 .DS_Store
 *.log
+backups/

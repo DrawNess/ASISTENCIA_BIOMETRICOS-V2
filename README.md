@@ -46,6 +46,8 @@ desarrollo con hot-reload ver [docs/08_ENTORNO_DEV.md](docs/08_ENTORNO_DEV.md).
 | 7   | [docs/07_MIGRACION_DESDE_V1.md](docs/07_MIGRACION_DESDE_V1.md)   | Migrar `asistencia.db` y corte sin perder marcas                    |
 | 8   | [docs/08_ENTORNO_DEV.md](docs/08_ENTORNO_DEV.md)                 | Docker día 1, PC del trabajo, mirror con señal real, tooling        |
 | 9   | [docs/09_CONEXION_BIOMETRICOS.md](docs/09_CONEXION_BIOMETRICOS.md) | Conectar equipos: LAN o dominio+túnel, config del equipo, verificación |
+| 10  | [docs/10_DESPLIEGUE_VPS_STAGING.md](docs/10_DESPLIEGUE_VPS_STAGING.md) | Despliegue en el VPS y staging                                      |
+| 11  | [docs/11_BACKUPS.md](docs/11_BACKUPS.md)                         | Backup diario de la base con rotación y cómo restaurar              |
 
 ## Referencia obligada
 
