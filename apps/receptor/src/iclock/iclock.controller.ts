@@ -64,6 +64,12 @@ export class IclockController {
     if (tabla === 'ATTLOG' || tabla === 'TRANSACTION') {
       const { nuevas, invalidas } = await this.ingesta.guardarAttlog(dispositivo, body);
       this.logger.log({ sn, evento: 'attlog', table: tabla, nuevas, invalidas });
+    } else if (tabla === 'RTLOG') {
+      // PUSH 3.x (DeviceType=acc): las marcas llegan como eventos rtlog
+      const { nuevas, invalidas } = await this.ingesta.guardarRtlog(dispositivo, body);
+      this.logger.log({ sn, evento: 'rtlog', nuevas, invalidas });
+    } else if (tabla === 'RTSTATE') {
+      // estado de puerta/sensor cada pocos segundos: ruido, no son marcas
     } else if (tabla === 'OPERLOG') {
       const actualizados = await this.ingesta.guardarOperlog(dispositivo, body);
       this.logger.log({ sn, evento: 'operlog', nombresActualizados: actualizados });

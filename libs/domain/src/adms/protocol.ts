@@ -190,6 +190,45 @@ export function parseRegistryBody(body: string): Record<string, string> {
 }
 
 /**
+ * Body de POST /iclock/cdata?table=rtlog (equipos PUSH 3.x, DeviceType=acc):
+ * un evento por linea, campos 'clave=valor' separados por TAB. Linea real de
+ * un SenseFace 2A:
+ *   time=2026-08-26 09:32:14\tpin=4\tcardno=0\teventaddr=1\tevent=3\t
+ *   inoutstatus=0\tverifytype=1\tindex=58\t...
+ * Solo interesan los eventos con pin (verificacion de una persona); pin=0 o
+ * ausente son eventos de puerta/alarma. Mapeo a AttlogRecord:
+ * status <- inoutstatus (misma pista 0=entrada/1=salida), verify <- verifytype.
+ */
+export function parseRtlog(body: string): { records: AttlogRecord[]; invalid: string[] } {
+  const records: AttlogRecord[] = [];
+  const invalid: string[] = [];
+  for (const line of body.split('\n')) {
+    const raw = line.replace(/\r$/, '');
+    if (raw.trim() === '') continue;
+    const fields = new Map<string, string>();
+    for (const part of raw.split('\t')) {
+      const eq = part.indexOf('=');
+      if (eq > 0) fields.set(part.slice(0, eq).trim(), part.slice(eq + 1).trim());
+    }
+    const pin = fields.get('pin');
+    const time = fields.get('time');
+    if (!time || !TIME_RE.test(time)) {
+      invalid.push(raw);
+      continue;
+    }
+    if (!pin || pin === '0') continue; // evento de puerta/alarma, no una marca
+    records.push({
+      pin,
+      time,
+      status: toIntOrNull(fields.get('inoutstatus')),
+      verify: toIntOrNull(fields.get('verifytype')),
+      raw,
+    });
+  }
+  return { records, invalid };
+}
+
+/**
  * Respuesta a POST /iclock/registry. El codigo (max 32 bytes) es arbitrario;
  * lo derivamos del SN para que sea estable entre re-registros.
  */

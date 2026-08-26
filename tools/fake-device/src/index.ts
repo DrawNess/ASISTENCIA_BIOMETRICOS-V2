@@ -134,6 +134,24 @@ class FakeDevice {
 
   async marcarAhora(): Promise<void> {
     const hoy = new Date();
+    if (this.args.pushver3) {
+      // SenseFace real: cada marca llega como un POST rtlog individual
+      let index = 1;
+      for (let pin = 1; pin <= this.args.empleados; pin++) {
+        for (const t of marcasDelDia(pin, hoy)) {
+          const body =
+            `time=${t}\tpin=${pin}\tcardno=0\teventaddr=1\tevent=3\tinoutstatus=0\t` +
+            `verifytype=1\tindex=${index++}\tsitecode=0\tlinkid=0\tmaskflag=0\t` +
+            `temperature=0\tconvtemperature=0\r\n`;
+          const res = await fetch(this.url('/iclock/cdata', '&table=rtlog'), {
+            method: 'POST',
+            body,
+          });
+          console.log(`[push rtlog] pin=${pin} ${t} -> ${res.status} ${await res.text()}`);
+        }
+      }
+      return;
+    }
     const lineas: string[] = [];
     for (let pin = 1; pin <= this.args.empleados; pin++) {
       for (const t of marcasDelDia(pin, hoy)) {

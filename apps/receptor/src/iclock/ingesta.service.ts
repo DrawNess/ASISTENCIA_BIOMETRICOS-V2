@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { TZDate } from '@date-fns/tz';
-import { parseAttlog, parseOperlogUsers } from '@asistencia/domain';
+import { parseAttlog, parseOperlogUsers, parseRtlog } from '@asistencia/domain';
+import type { AttlogRecord } from '@asistencia/domain';
 import type { Dispositivo, Empleado } from '@asistencia/db';
 import { Prisma } from '@asistencia/db';
 import { PrismaService } from '../prisma.service';
@@ -25,7 +26,22 @@ export class IngestaService {
     dispositivo: Dispositivo,
     body: string,
   ): Promise<{ nuevas: number; invalidas: number }> {
-    const { records, invalid } = parseAttlog(body);
+    return this.guardarMarcas(dispositivo, parseAttlog(body));
+  }
+
+  /** Marcas en formato rtlog (PUSH 3.x / SenseFace): mismo destino, otro parser. */
+  async guardarRtlog(
+    dispositivo: Dispositivo,
+    body: string,
+  ): Promise<{ nuevas: number; invalidas: number }> {
+    return this.guardarMarcas(dispositivo, parseRtlog(body));
+  }
+
+  private async guardarMarcas(
+    dispositivo: Dispositivo,
+    parsed: { records: AttlogRecord[]; invalid: string[] },
+  ): Promise<{ nuevas: number; invalidas: number }> {
+    const { records, invalid } = parsed;
     if (invalid.length > 0) {
       this.logger.warn({ sn: dispositivo.sn, invalidas: invalid.slice(0, 3) });
     }

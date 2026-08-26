@@ -9,6 +9,7 @@ import {
   parseDevicecmdAck,
   parseOperlogUsers,
   parseRegistryBody,
+  parseRtlog,
 } from './protocol';
 
 describe('parseAttlog', () => {
@@ -113,6 +114,28 @@ describe('PUSH 3.x (SenseFace/SpeedFace)', () => {
     expect(r).toBe('RegistryCode=V2NYU7252200456');
     expect(r.replace('RegistryCode=', '').length).toBeLessThanOrEqual(32);
     expect(buildRegistryResponse('NYU7252200456')).toBe(r);
+  });
+
+  it('parseRtlog mapea la linea real del SenseFace 2A a AttlogRecord', () => {
+    // Capturada en produccion el 2026-08-26 (push_ignorado preview)
+    const body =
+      'time=2026-08-26 09:32:14\tpin=4\tcardno=0\teventaddr=1\tevent=3\tinoutstatus=0\t' +
+      'verifytype=1\tindex=58\tsitecode=0\tlinkid=0\tmaskflag=0\ttemperature=0\tconvtemperature=0\r\n';
+    const { records, invalid } = parseRtlog(body);
+    expect(invalid).toEqual([]);
+    expect(records).toEqual([
+      expect.objectContaining({ pin: '4', time: '2026-08-26 09:32:14', status: 0, verify: 1 }),
+    ]);
+  });
+
+  it('parseRtlog descarta eventos de puerta (pin=0 o sin pin) sin marcarlos invalidos', () => {
+    const body =
+      'time=2026-08-26 09:34:42\tsensor=02\trelay=00\talarm=0100000000000000\tdoor=01\n' +
+      'time=2026-08-26 09:35:00\tpin=0\tevent=5\n' +
+      'sin-time=basura\n';
+    const { records, invalid } = parseRtlog(body);
+    expect(records).toEqual([]);
+    expect(invalid).toEqual(['sin-time=basura']);
   });
 
   it('buildPushConfigResponse trae los parametros del intercambio 3.x', () => {
