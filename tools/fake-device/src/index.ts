@@ -191,10 +191,63 @@ class FakeDevice {
     console.log(`[push USERINFO] PIN=${pin} Name=${nombre} -> ${res.status}`);
   }
 
-  async ack(cmdId: number, ok = true): Promise<void> {
-    const body = `ID=${cmdId}&Return=${ok ? '0' : '-1'}&CMD=DATA`;
+  async ack(cmdId: number, ok = true, retorno?: string): Promise<void> {
+    const r = retorno ?? (ok ? '0' : '-1');
+    const body = `ID=${cmdId}&Return=${r}&CMD=DATA`;
     await fetch(this.url('/iclock/devicecmd'), { method: 'POST', body });
-    console.log(`[ack] CmdId=${cmdId} Return=${ok ? 0 : -1}`);
+    console.log(`[ack] CmdId=${cmdId} Return=${r}`);
+  }
+
+  /** Codificacion time_second de equipos de acceso ZK (meses de 31 dias). */
+  private zkTimeSecond(t: string): number {
+    const [fecha = '', hora = ''] = t.split(' ');
+    const [y = 2000, mo = 1, d = 1] = fecha.split('-').map(Number);
+    const [h = 0, mi = 0, s = 0] = hora.split(':').map(Number);
+    return (((y - 2000) * 12 + (mo - 1)) * 31 + (d - 1)) * 86400 + h * 3600 + mi * 60 + s;
+  }
+
+  /** Respuesta a DATA QUERY tablename=user (formato real del SenseFace 2A). */
+  async pushQuerydataUsers(cmdId: number): Promise<number> {
+    const lineas: string[] = [];
+    for (let pin = 1; pin <= this.args.empleados; pin++) {
+      const nombre = (NOMBRES[(pin - 1) % NOMBRES.length] ?? 'SIN NOMBRE').replace(' ', '.');
+      lineas.push(
+        `user uid=${pin}\tcardno=\tpin=${pin}\tpassword=\tgroup=1\tstarttime=0\tendtime=0\t` +
+          `name=${nombre}\tprivilege=0\tdisable=0\tverify=0`,
+      );
+    }
+    const query = `&type=tabledata&cmdid=${cmdId}&tablename=user&count=${lineas.length}&packcnt=1&packidx=1`;
+    const res = await fetch(this.url('/iclock/querydata', query), {
+      method: 'POST',
+      body: lineas.join('\r\n') + '\r\n',
+    });
+    console.log(`[querydata user] ${lineas.length} usuarios -> ${res.status}`);
+    return lineas.length;
+  }
+
+  /** Respuesta a DATA QUERY tablename=transaction (historico 3.x). */
+  async pushQuerydataTransactions(cmdId: number, dias = 3): Promise<number> {
+    const lineas: string[] = [];
+    let index = 1;
+    for (let atras = dias; atras >= 1; atras--) {
+      const dia = new Date();
+      dia.setDate(dia.getDate() - atras);
+      for (let pin = 1; pin <= this.args.empleados; pin++) {
+        for (const t of marcasDelDia(pin, dia)) {
+          lineas.push(
+            `transaction index=${index++}\tcardno=0\tpin=${pin}\tverified=1\tdoorid=1\t` +
+              `eventtype=0\tinoutstate=0\ttime_second=${this.zkTimeSecond(t)}`,
+          );
+        }
+      }
+    }
+    const query = `&type=tabledata&cmdid=${cmdId}&tablename=transaction&count=${lineas.length}&packcnt=1&packidx=1`;
+    const res = await fetch(this.url('/iclock/querydata', query), {
+      method: 'POST',
+      body: lineas.join('\r\n') + '\r\n',
+    });
+    console.log(`[querydata transaction] ${lineas.length} marcas -> ${res.status}`);
+    return lineas.length;
   }
 
   /** Poll de comandos como el equipo real (cada ~5s). */
@@ -211,7 +264,23 @@ class FakeDevice {
           const cmdId = Number(m[1]);
           const cmd = m[2] ?? '';
           console.log(`[cmd] ${linea.slice(0, 80)}`);
-          if (cmd.startsWith('DATA QUERY ATTLOG')) {
+          if (cmd.startsWith('DATA QUERY tablename=')) {
+            // consultas PUSH 3.x: el firmware clasico las rechazaria
+            if (!this.args.pushver3) {
+              await this.ack(cmdId, false, '-629');
+              continue;
+            }
+            const tabla = cmd.match(/tablename=(\w+)/)?.[1] ?? '';
+            let count = 0;
+            if (tabla === 'user') count = await this.pushQuerydataUsers(cmdId);
+            else if (tabla === 'transaction') count = await this.pushQuerydataTransactions(cmdId);
+            await this.ack(cmdId, true, String(count)); // Return = conteo (firmware real)
+          } else if (cmd.startsWith('DATA QUERY ATTLOG')) {
+            if (this.args.pushver3) {
+              // sintaxis vieja: el SenseFace real responde -629
+              await this.ack(cmdId, false, '-629');
+              continue;
+            }
             await this.dumpHistorico(this.args.dumpHistorico || 300, cmdId);
             await this.ack(cmdId);
           } else if (cmd.startsWith('DATA QUERY USERINFO')) {

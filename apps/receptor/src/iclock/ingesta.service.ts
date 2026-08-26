@@ -1,6 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { TZDate } from '@date-fns/tz';
-import { parseAttlog, parseOperlogUsers, parseRtlog } from '@asistencia/domain';
+import {
+  parseAttlog,
+  parseOperlogUsers,
+  parseQuerydataTransactions,
+  parseQuerydataUsers,
+  parseRtlog,
+} from '@asistencia/domain';
 import type { AttlogRecord } from '@asistencia/domain';
 import type { Dispositivo, Empleado } from '@asistencia/db';
 import { Prisma } from '@asistencia/db';
@@ -35,6 +41,35 @@ export class IngestaService {
     body: string,
   ): Promise<{ nuevas: number; invalidas: number }> {
     return this.guardarMarcas(dispositivo, parseRtlog(body));
+  }
+
+  /** Historico PUSH 3.x: respuesta a DATA QUERY tablename=transaction. */
+  async guardarQuerydataTransactions(
+    dispositivo: Dispositivo,
+    body: string,
+  ): Promise<{ nuevas: number; invalidas: number }> {
+    return this.guardarMarcas(dispositivo, parseQuerydataTransactions(body));
+  }
+
+  /**
+   * Registrados del equipo PUSH 3.x (DATA QUERY tablename=user): crea los
+   * empleados que falten y actualiza nombres. Es la fuente de nombres en 3.x
+   * (el USERINFO clasico da Return=-629), asi que no se pide nada de vuelta.
+   */
+  async guardarQuerydataUsers(dispositivo: Dispositivo, body: string): Promise<number> {
+    const users = parseQuerydataUsers(body);
+    let actualizados = 0;
+    for (const u of users) {
+      const empleado = await this.resolverEmpleado(dispositivo, u.pin, { pedirNombre: false });
+      if (u.name && empleado.nombre !== u.name) {
+        await this.prisma.client.empleado.update({
+          where: { id: empleado.id },
+          data: { nombre: u.name },
+        });
+        actualizados += 1;
+      }
+    }
+    return actualizados;
   }
 
   private async guardarMarcas(
@@ -100,7 +135,11 @@ export class IngestaService {
    * Marca -> empleado por (sucursal del equipo, pin). Si no existe, se crea
    * placeholder y se pide el nombre al equipo (sin spam: ADR-008).
    */
-  private async resolverEmpleado(dispositivo: Dispositivo, pin: string): Promise<Empleado> {
+  private async resolverEmpleado(
+    dispositivo: Dispositivo,
+    pin: string,
+    { pedirNombre = true }: { pedirNombre?: boolean } = {},
+  ): Promise<Empleado> {
     const db = this.prisma.client;
     const clave = {
       empresaId: dispositivo.empresaId,
@@ -121,7 +160,7 @@ export class IngestaService {
         },
       });
       this.logger.log({ sn: dispositivo.sn, pin, evento: 'empleado_placeholder' });
-      await this.comandos.encolarUserinfoSiFalta(dispositivo.id, pin);
+      if (pedirNombre) await this.comandos.encolarUserinfoSiFalta(dispositivo, pin);
       return creado;
     } catch (e) {
       // carrera entre dos pushes simultaneos: otro proceso ya lo creo

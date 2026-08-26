@@ -228,6 +228,116 @@ export function parseRtlog(body: string): { records: AttlogRecord[]; invalid: st
   return { records, invalid };
 }
 
+/** El equipo hizo registry 3.x (quedo PushVersion en dispositivo.info). */
+export function esPush3x(info: unknown): boolean {
+  return (
+    typeof info === 'object' && info !== null && 'PushVersion' in (info as Record<string, unknown>)
+  );
+}
+
+/**
+ * Consulta de tablas del PUSH 3.x. La sintaxis vieja (DATA QUERY ATTLOG /
+ * USERINFO) es rechazada por estos firmwares con Return=-629; esta responde
+ * via POST /iclock/querydata. 'user' = registrados con nombre,
+ * 'transaction' = historico de marcas.
+ */
+export function cmdQueryTabla(tabla: 'user' | 'transaction'): string {
+  return `DATA QUERY tablename=${tabla},fielddesc=*,filter=*`;
+}
+
+/**
+ * time_second de la tabla transaction: codificacion de equipos de acceso ZK
+ * (NO es epoch): meses de 31 dias fijos, anios de 12*31 dias, base 2000.
+ */
+export function decodeZkTimeSecond(t: number): string {
+  const seg = t % 60;
+  t = Math.floor(t / 60);
+  const min = t % 60;
+  t = Math.floor(t / 60);
+  const hora = t % 24;
+  t = Math.floor(t / 24);
+  const dia = (t % 31) + 1;
+  t = Math.floor(t / 31);
+  const mes = (t % 12) + 1;
+  const anio = Math.floor(t / 12) + 2000;
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${anio}-${p(mes)}-${p(dia)} ${p(hora)}:${p(min)}:${p(seg)}`;
+}
+
+function parseTabFields(raw: string, prefijo: string): Map<string, string> | null {
+  if (!raw.startsWith(prefijo)) return null;
+  const fields = new Map<string, string>();
+  for (const part of raw.slice(prefijo.length).split('\t')) {
+    const eq = part.indexOf('=');
+    if (eq > 0) fields.set(part.slice(0, eq).trim(), part.slice(eq + 1).trim());
+  }
+  return fields;
+}
+
+export interface QuerydataUser {
+  pin: string;
+  name: string | null;
+  raw: string;
+}
+
+/**
+ * Body de POST /iclock/querydata?tablename=user (respuesta a cmdQueryTabla):
+ * 'user uid=1\tcardno=..\tpin=1\t..\tname=Alejandro.Larrea\t..' por linea.
+ * Linea real capturada de un SenseFace 2A en produccion (2026-08-26).
+ */
+export function parseQuerydataUsers(body: string): QuerydataUser[] {
+  const users: QuerydataUser[] = [];
+  for (const line of body.split('\n')) {
+    const raw = line.replace(/\r$/, '');
+    const fields = parseTabFields(raw, 'user ');
+    if (!fields) continue;
+    const pin = fields.get('pin');
+    if (!pin) continue;
+    const name = fields.get('name');
+    users.push({ pin, name: name && name !== '' ? name : null, raw });
+  }
+  return users;
+}
+
+/**
+ * Body de POST /iclock/querydata?tablename=transaction:
+ * 'transaction index=27\tcardno=0\tpin=0\tverified=200\tdoorid=1\t
+ *  eventtype=206\tinoutstate=2\ttime_second=816664398' por linea.
+ * pin=0 son eventos de puerta/sistema, no marcas. Mapeo a AttlogRecord:
+ * status <- inoutstate, verify <- verified.
+ */
+export function parseQuerydataTransactions(body: string): {
+  records: AttlogRecord[];
+  invalid: string[];
+} {
+  const records: AttlogRecord[] = [];
+  const invalid: string[] = [];
+  for (const line of body.split('\n')) {
+    const raw = line.replace(/\r$/, '');
+    if (raw.trim() === '') continue;
+    const fields = parseTabFields(raw, 'transaction ');
+    if (!fields) {
+      invalid.push(raw);
+      continue;
+    }
+    const pin = fields.get('pin');
+    const timeSecond = toIntOrNull(fields.get('time_second'));
+    if (timeSecond === null) {
+      invalid.push(raw);
+      continue;
+    }
+    if (!pin || pin === '0') continue; // evento de puerta/sistema
+    records.push({
+      pin,
+      time: decodeZkTimeSecond(timeSecond),
+      status: toIntOrNull(fields.get('inoutstate')),
+      verify: toIntOrNull(fields.get('verified')),
+      raw,
+    });
+  }
+  return { records, invalid };
+}
+
 /**
  * Respuesta a POST /iclock/registry. El codigo (max 32 bytes) es arbitrario;
  * lo derivamos del SN para que sea estable entre re-registros.

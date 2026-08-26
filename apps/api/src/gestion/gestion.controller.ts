@@ -13,7 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { cmdQueryAttlog } from '@asistencia/domain';
+import { cmdQueryAttlog, cmdQueryTabla, esPush3x } from '@asistencia/domain';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { SessionGuard } from '../auth/session.guard';
 import { Roles, RolesGuard } from '../auth/roles.guard';
@@ -59,7 +59,10 @@ function normalizarCodigo(codigo: string): string {
 const DATA_URL_IMG = /^data:image\/(png|jpe?g|svg\+xml|webp);base64,[A-Za-z0-9+/=]+$/;
 const MAX_IMG = 400_000; // ~300 KB de imagen real
 const imagenMarca = z
-  .union([z.string().regex(DATA_URL_IMG, 'Formato de imagen no soportado').max(MAX_IMG), z.literal('')])
+  .union([
+    z.string().regex(DATA_URL_IMG, 'Formato de imagen no soportado').max(MAX_IMG),
+    z.literal(''),
+  ])
   .nullish();
 
 const empresaPatch = z.object({
@@ -397,16 +400,28 @@ export class GestionController {
       where: { id, empresaId: u.empresaId },
     });
     if (!disp) throw new NotFoundException();
-    const cmd = await this.prisma.client.comandoDispositivo.create({
-      data: {
-        dispositivoId: id,
-        cmd: cmdQueryAttlog(),
-        creadoPorId: u.id,
-        contexto: { tipo: 'resync' },
-      },
-    });
-    await this.auditar(u, 'dispositivo.resync', 'dispositivo', id, null, { comandoId: cmd.id });
-    return { comandoId: cmd.id };
+    // Firmware PUSH 3.x (SenseFace/SpeedFace): la sintaxis vieja da Return=-629.
+    // En 3.x se pide ademas la tabla user: trae TODOS los registrados con nombre
+    // (en el protocolo clasico los nombres llegan solos por OPERLOG/USERINFO).
+    const cmds = esPush3x(disp.info)
+      ? [cmdQueryTabla('user'), cmdQueryTabla('transaction')]
+      : [cmdQueryAttlog()];
+    const creados = [];
+    for (const c of cmds) {
+      creados.push(
+        await this.prisma.client.comandoDispositivo.create({
+          data: {
+            dispositivoId: id,
+            cmd: c,
+            creadoPorId: u.id,
+            contexto: { tipo: 'resync' },
+          },
+        }),
+      );
+    }
+    const ids = creados.map((c) => c.id);
+    await this.auditar(u, 'dispositivo.resync', 'dispositivo', id, null, { comandoIds: ids });
+    return { comandoId: ids[ids.length - 1] };
   }
 
   @Get('dispositivos/:id/comandos')

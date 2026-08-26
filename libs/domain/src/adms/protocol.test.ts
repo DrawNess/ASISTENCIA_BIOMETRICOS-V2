@@ -4,10 +4,15 @@ import {
   buildPushConfigResponse,
   buildRegistryResponse,
   cmdQueryAttlog,
+  cmdQueryTabla,
+  decodeZkTimeSecond,
+  esPush3x,
   formatCommands,
   parseAttlog,
   parseDevicecmdAck,
   parseOperlogUsers,
+  parseQuerydataTransactions,
+  parseQuerydataUsers,
   parseRegistryBody,
   parseRtlog,
 } from './protocol';
@@ -136,6 +141,44 @@ describe('PUSH 3.x (SenseFace/SpeedFace)', () => {
     const { records, invalid } = parseRtlog(body);
     expect(records).toEqual([]);
     expect(invalid).toEqual(['sin-time=basura']);
+  });
+
+  it('decodeZkTimeSecond usa la codificacion ZK de acceso (meses de 31 dias)', () => {
+    // time_second real capturado del SenseFace 2A (2026-08-26)
+    expect(decodeZkTimeSecond(816664398)).toBe('2025-05-29 03:13:18');
+    // ida y vuelta: (((26*12+7)*31+25)*86400)+9*3600+32*60+14
+    expect(decodeZkTimeSecond(856603934)).toBe('2026-08-26 09:32:14');
+  });
+
+  it('parseQuerydataUsers saca pin y nombre de la linea real del SenseFace', () => {
+    const body =
+      'user uid=1\tcardno=3217281\tpin=1\tpassword=765885\tgroup=1\tstarttime=0\tendtime=0\tname=Alejandro.Larrea\tprivilege=14\tdisable=0\tverify=0\r\n' +
+      'user uid=2\tcardno=\tpin=2\tpassword=\tgroup=1\tstarttime=0\tendtime=0\tname=\tprivilege=0\tdisable=0\tverify=0\r\n';
+    expect(parseQuerydataUsers(body)).toEqual([
+      expect.objectContaining({ pin: '1', name: 'Alejandro.Larrea' }),
+      expect.objectContaining({ pin: '2', name: null }),
+    ]);
+  });
+
+  it('parseQuerydataTransactions descarta pin=0 y mapea el resto a AttlogRecord', () => {
+    const body =
+      'transaction index=27\tcardno=0\tpin=0\tverified=200\tdoorid=1\teventtype=206\tinoutstate=2\ttime_second=816664398\r\n' +
+      'transaction index=58\tcardno=0\tpin=4\tverified=1\tdoorid=1\teventtype=0\tinoutstate=0\ttime_second=856603934\r\n' +
+      'basura sin formato\r\n';
+    const { records, invalid } = parseQuerydataTransactions(body);
+    expect(records).toEqual([
+      expect.objectContaining({ pin: '4', time: '2026-08-26 09:32:14', status: 0, verify: 1 }),
+    ]);
+    expect(invalid).toEqual(['basura sin formato']);
+  });
+
+  it('cmdQueryTabla arma la consulta 3.x y esPush3x detecta el firmware', () => {
+    expect(cmdQueryTabla('transaction')).toBe(
+      'DATA QUERY tablename=transaction,fielddesc=*,filter=*',
+    );
+    expect(esPush3x({ PushVersion: 'Ver 3.1.0S-20241113' })).toBe(true);
+    expect(esPush3x({})).toBe(false);
+    expect(esPush3x(null)).toBe(false);
   });
 
   it('buildPushConfigResponse trae los parametros del intercambio 3.x', () => {

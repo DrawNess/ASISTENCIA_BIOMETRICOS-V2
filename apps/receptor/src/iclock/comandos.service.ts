@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { cmdQueryAttlog, cmdQueryUserinfo } from '@asistencia/domain';
+import { cmdQueryAttlog, cmdQueryTabla, cmdQueryUserinfo, esPush3x } from '@asistencia/domain';
+import type { Dispositivo } from '@asistencia/db';
 import { PrismaService } from '../prisma.service';
 
 const MAX_POR_ENTREGA = 10;
@@ -35,23 +36,30 @@ export class ComandosService {
     return rows;
   }
 
-  /** ACK del equipo via POST /iclock/devicecmd. Return '0' = OK. */
+  /**
+   * ACK del equipo via POST /iclock/devicecmd. Return '0' = OK; en las
+   * consultas PUSH 3.x el Return es el CONTEO de registros subidos (>=0 = OK,
+   * visto en el SenseFace 2A). Negativo o no numerico = error (ej. -629 =
+   * sintaxis no soportada).
+   */
   async ack(cmdId: number, returnCode: string | null): Promise<void> {
+    const n = Number.parseInt(returnCode ?? '', 10);
+    const ok = !Number.isNaN(n) && n >= 0;
     await this.prisma.client.comandoDispositivo.updateMany({
       where: { id: cmdId, estado: 'entregado' },
       data: {
-        estado: returnCode === '0' ? 'ack_ok' : 'ack_error',
+        estado: ok ? 'ack_ok' : 'ack_error',
         ackEn: new Date(),
         ackReturn: returnCode,
       },
     });
   }
 
-  async encolarResync(dispositivoId: number, creadoPorId?: number): Promise<number> {
+  async encolarResync(dispositivo: Dispositivo, creadoPorId?: number): Promise<number> {
     const cmd = await this.prisma.client.comandoDispositivo.create({
       data: {
-        dispositivoId,
-        cmd: cmdQueryAttlog(),
+        dispositivoId: dispositivo.id,
+        cmd: esPush3x(dispositivo.info) ? cmdQueryTabla('transaction') : cmdQueryAttlog(),
         creadoPorId,
         contexto: { tipo: 'resync' },
       },
@@ -62,12 +70,14 @@ export class ComandosService {
   /**
    * Autodiscovery de nombres sin spam (trampa 9.8 de V1): no re-pedir
    * USERINFO de un PIN con comando pendiente/entregado, ni pedido en 24h.
+   * En firmware PUSH 3.x el USERINFO clasico da Return=-629; se pide la
+   * tabla user completa (trae todos los nombres de una).
    */
-  async encolarUserinfoSiFalta(dispositivoId: number, pin: string): Promise<void> {
+  async encolarUserinfoSiFalta(dispositivo: Dispositivo, pin: string): Promise<void> {
     const hace24h = new Date(Date.now() - 24 * 3600 * 1000);
     const previo = await this.prisma.client.comandoDispositivo.findFirst({
       where: {
-        dispositivoId,
+        dispositivoId: dispositivo.id,
         contexto: { path: ['pin'], equals: pin },
         OR: [{ estado: { in: ['pendiente', 'entregado'] } }, { creado: { gte: hace24h } }],
       },
@@ -76,8 +86,8 @@ export class ComandosService {
     if (previo) return;
     await this.prisma.client.comandoDispositivo.create({
       data: {
-        dispositivoId,
-        cmd: cmdQueryUserinfo(pin),
+        dispositivoId: dispositivo.id,
+        cmd: esPush3x(dispositivo.info) ? cmdQueryTabla('user') : cmdQueryUserinfo(pin),
         contexto: { tipo: 'userinfo', pin },
       },
     });

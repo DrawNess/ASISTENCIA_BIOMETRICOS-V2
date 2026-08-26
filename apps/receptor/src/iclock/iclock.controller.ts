@@ -128,6 +128,45 @@ export class IclockController {
   }
 
   /**
+   * PUSH 3.x: respuesta a DATA QUERY tablename=... (cmdQueryTabla). Llega en
+   * paquetes independientes (packcnt/packidx), cada uno se ingiere solo.
+   */
+  @Post('querydata')
+  @HttpCode(200)
+  @Header('content-type', 'text/plain')
+  async querydata(
+    @Query('SN') sn = '',
+    @Query('tablename') tablename = '',
+    @Req() req: FastifyRequest,
+  ): Promise<string> {
+    const dispositivo = await this.dispositivos.registrarContacto(sn, 'push');
+    const body = bodyToString(req.body);
+    this.mirror(req.url, body);
+    if (!dispositivo) return 'OK';
+
+    const tabla = tablename.toLowerCase();
+    if (tabla === 'transaction') {
+      const { nuevas, invalidas } = await this.ingesta.guardarQuerydataTransactions(
+        dispositivo,
+        body,
+      );
+      this.logger.log({ sn, evento: 'querydata_transaction', nuevas, invalidas });
+    } else if (tabla === 'user') {
+      const actualizados = await this.ingesta.guardarQuerydataUsers(dispositivo, body);
+      this.logger.log({ sn, evento: 'querydata_user', nombresActualizados: actualizados });
+    } else {
+      this.logger.warn({
+        sn,
+        evento: 'querydata_ignorado',
+        tablename: tabla,
+        bytes: body.length,
+        preview: body.slice(0, 300),
+      });
+    }
+    return 'OK';
+  }
+
+  /**
    * Cualquier otra ruta /iclock/* de firmwares nuevos: responder OK y dejar
    * evidencia en el log (un 404 silencioso traba al equipo y no nos dice nada).
    */
