@@ -1,6 +1,13 @@
-import { Controller, Get, Header, HttpCode, Logger, Post, Query, Req } from '@nestjs/common';
+import { All, Controller, Get, Header, HttpCode, Logger, Post, Query, Req } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
-import { buildHandshakeResponse, formatCommands, parseDevicecmdAck } from '@asistencia/domain';
+import {
+  buildHandshakeResponse,
+  buildPushConfigResponse,
+  buildRegistryResponse,
+  formatCommands,
+  parseDevicecmdAck,
+  parseRegistryBody,
+} from '@asistencia/domain';
 import { DispositivosService } from './dispositivos.service';
 import { IngestaService } from './ingesta.service';
 import { ComandosService } from './comandos.service';
@@ -53,17 +60,51 @@ export class IclockController {
 
     if (!dispositivo) return 'OK';
     const tabla = table.toUpperCase();
-    if (tabla === 'ATTLOG') {
+    // TRANSACTION: nombre de la tabla de marcas en PUSH 3.x, mismo formato
+    if (tabla === 'ATTLOG' || tabla === 'TRANSACTION') {
       const { nuevas, invalidas } = await this.ingesta.guardarAttlog(dispositivo, body);
-      this.logger.log({ sn, evento: 'attlog', nuevas, invalidas });
+      this.logger.log({ sn, evento: 'attlog', table: tabla, nuevas, invalidas });
     } else if (tabla === 'OPERLOG') {
       const actualizados = await this.ingesta.guardarOperlog(dispositivo, body);
       this.logger.log({ sn, evento: 'operlog', nombresActualizados: actualizados });
     } else {
-      // BIODATA u otras tablas: no nos interesan (no guardamos biometria)
-      this.logger.log({ sn, evento: 'push_ignorado', table: tabla, bytes: body.length });
+      // BIODATA u otras tablas: no nos interesan (no guardamos biometria).
+      // El preview queda en el log por si un firmware manda marcas con otra tabla.
+      this.logger.warn({
+        sn,
+        evento: 'push_ignorado',
+        table: tabla,
+        bytes: body.length,
+        preview: body.slice(0, 300),
+      });
     }
     return 'OK';
+  }
+
+  /**
+   * PUSH 3.x (SenseFace/SpeedFace): tras el handshake el equipo se registra
+   * aqui y espera un RegistryCode. Con 404 reintenta para siempre y nunca
+   * llega a /getrequest ni empuja marcas.
+   */
+  @Post('registry')
+  @HttpCode(200)
+  @Header('content-type', 'text/plain')
+  async registry(@Query('SN') sn = '', @Req() req: FastifyRequest): Promise<string> {
+    const dispositivo = await this.dispositivos.registrarContacto(sn, 'registry');
+    const info = parseRegistryBody(bodyToString(req.body));
+    if (dispositivo) await this.dispositivos.guardarInfo(dispositivo.id, info);
+    this.logger.log({ sn, evento: 'registry', claves: Object.keys(info).length });
+    return buildRegistryResponse(sn);
+  }
+
+  /** PUSH 3.x: intercambio de configuracion posterior al registro. */
+  @All('push')
+  @HttpCode(200)
+  @Header('content-type', 'text/plain')
+  async pushConfig(@Query('SN') sn = ''): Promise<string> {
+    await this.dispositivos.registrarContacto(sn, 'registry');
+    this.logger.log({ sn, evento: 'push_config' });
+    return buildPushConfigResponse(sn);
   }
 
   @Post('devicecmd')
@@ -77,6 +118,26 @@ export class IclockController {
         this.logger.log({ sn, evento: 'ack', cmdId: ack.id, return: ack.returnCode });
       }
     }
+    return 'OK';
+  }
+
+  /**
+   * Cualquier otra ruta /iclock/* de firmwares nuevos: responder OK y dejar
+   * evidencia en el log (un 404 silencioso traba al equipo y no nos dice nada).
+   */
+  @All('*')
+  @HttpCode(200)
+  @Header('content-type', 'text/plain')
+  desconocido(@Query('SN') sn = '', @Req() req: FastifyRequest): string {
+    const body = bodyToString(req.body);
+    this.logger.warn({
+      sn,
+      evento: 'iclock_desconocido',
+      metodo: req.method,
+      url: req.url,
+      bytes: body.length,
+      preview: body.slice(0, 300),
+    });
     return 'OK';
   }
 

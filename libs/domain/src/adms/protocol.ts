@@ -164,3 +164,56 @@ export function cmdQueryAttlog(
 export function cmdQueryUserinfo(pin: string): string {
   return `DATA QUERY USERINFO PIN=${pin}`;
 }
+
+// ============ PUSH protocol 3.x (SenseFace/SpeedFace, firmware nuevo) ============
+// Estos equipos, tras el handshake, hacen POST /iclock/registry y esperan un
+// RegistryCode; sin el, reintentan el registro para siempre y NUNCA llaman a
+// /getrequest ni empujan marcas (visto con SenseFace 2A, pushver=3.1.2).
+
+/**
+ * Body de POST /iclock/registry: pares 'clave=valor' separados por coma (a
+ * veces por salto de linea), con claves a veces prefijadas por '~'.
+ * Ej: '~DeviceName=SenseFace 2A,FirmVer=...,PushVersion=3.1.2'
+ */
+export function parseRegistryBody(body: string): Record<string, string> {
+  const info: Record<string, string> = {};
+  for (const line of body.split('\n')) {
+    for (const part of line.split(',')) {
+      const eq = part.indexOf('=');
+      if (eq <= 0) continue;
+      const key = part.slice(0, eq).trim().replace(/^~/, '');
+      if (!key) continue;
+      info[key] = part.slice(eq + 1).trim();
+    }
+  }
+  return info;
+}
+
+/**
+ * Respuesta a POST /iclock/registry. El codigo (max 32 bytes) es arbitrario;
+ * lo derivamos del SN para que sea estable entre re-registros.
+ */
+export function buildRegistryResponse(sn: string): string {
+  return `RegistryCode=V2${sn.replace(/[^A-Za-z0-9]/g, '').slice(0, 30)}`;
+}
+
+/**
+ * Respuesta al intercambio de configuracion POST/GET /iclock/push del
+ * protocolo 3.x. Mismos tiempos que el handshake clasico.
+ */
+export function buildPushConfigResponse(sn: string): string {
+  const code = buildRegistryResponse(sn).replace('RegistryCode=', '');
+  return (
+    'ServerVersion=3.1.2\n' +
+    'ServerName=ADMS\n' +
+    'PushVersion=3.1.2\n' +
+    'ErrorDelay=30\n' +
+    'RequestDelay=10\n' +
+    'TransTimes=00:00;23:59\n' +
+    'TransInterval=1\n' +
+    'TransTables=User Transaction\n' +
+    'Realtime=1\n' +
+    `SessionID=${code}\n` +
+    'TimeoutSec=10\n'
+  );
+}

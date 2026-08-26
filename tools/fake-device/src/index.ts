@@ -6,6 +6,7 @@
  * Uso:
  *   pnpm fake-device -- --sn FAKE001 --server http://localhost:8000 --empleados 5 --marcar-ahora
  *   pnpm fake-device -- --sn FAKE001 --dump-historico 500 --loop 60
+ *   pnpm fake-device -- --sn FAKE3X --pushver3 --marcar-ahora   (firmware nuevo, SenseFace)
  *
  * --loop N: pollea /getrequest cada 5s durante N segundos, respondiendo a
  *   DATA QUERY ATTLOG (dump en paquetes de 128) y DATA QUERY USERINFO (nombres).
@@ -18,6 +19,7 @@ interface Args {
   marcarAhora: boolean;
   dumpHistorico: number;
   loopSegundos: number;
+  pushver3: boolean;
 }
 
 function parseArgs(): Args {
@@ -33,6 +35,7 @@ function parseArgs(): Args {
     marcarAhora: argv.includes('--marcar-ahora'),
     dumpHistorico: Number(get('--dump-historico') ?? 0),
     loopSegundos: Number(get('--loop') ?? 30),
+    pushver3: argv.includes('--pushver3'),
   };
 }
 
@@ -90,11 +93,34 @@ class FakeDevice {
   }
 
   async handshake(): Promise<void> {
-    const res = await fetch(this.url('/iclock/cdata'));
+    const extra = this.args.pushver3
+      ? '&options=all&pushver=3.1.2&DeviceType=acc&PushOptionsFlag=1'
+      : '';
+    const res = await fetch(this.url('/iclock/cdata', extra));
     const text = await res.text();
     console.log(
       `[handshake] ${res.status}:\n${text.trim().split('\n').slice(0, 3).join(' | ')} ...`,
     );
+  }
+
+  /**
+   * Flujo de registro del PUSH 3.x (SenseFace 2A real, pushver=3.1.2): el
+   * equipo POSTea /iclock/registry y NO sigue (ni getrequest ni marcas)
+   * hasta recibir un RegistryCode. Luego intercambia config en /iclock/push.
+   */
+  async registryPush3(): Promise<void> {
+    const body =
+      '~DeviceName=SenseFace 2A,FirmVer=1.0.9,PushVersion=3.1.2,~SerialNumber=' + this.args.sn;
+    const res = await fetch(this.url('/iclock/registry'), { method: 'POST', body });
+    const text = (await res.text()).trim();
+    console.log(`[registry] ${res.status} ${text}`);
+    if (res.status !== 200 || !text.includes('RegistryCode=')) {
+      throw new Error('registro PUSH 3.x rechazado: el equipo real quedaria en bucle');
+    }
+    const cfg = await fetch(this.url('/iclock/push'), { method: 'POST', body: '' });
+    const cfgText = (await cfg.text()).trim();
+    console.log(`[push-config] ${cfg.status}: ${cfgText.split('\n').slice(0, 4).join(' | ')} ...`);
+    if (cfg.status !== 200) throw new Error('intercambio /iclock/push fallo');
   }
 
   async pushAttlog(lineas: string[], extraQuery = ''): Promise<void> {
@@ -192,8 +218,9 @@ function sleep(ms: number): Promise<void> {
 async function main(): Promise<void> {
   const args = parseArgs();
   const device = new FakeDevice(args);
-  console.log(`Simulador ${args.sn} -> ${args.server}`);
+  console.log(`Simulador ${args.sn} -> ${args.server}${args.pushver3 ? ' (PUSH 3.x)' : ''}`);
   await device.handshake();
+  if (args.pushver3) await device.registryPush3();
   if (args.marcarAhora) await device.marcarAhora();
   if (args.dumpHistorico > 0 && !process.argv.includes('--loop')) {
     await device.dumpHistorico(args.dumpHistorico, null);

@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildHandshakeResponse,
+  buildPushConfigResponse,
+  buildRegistryResponse,
   cmdQueryAttlog,
   formatCommands,
   parseAttlog,
   parseDevicecmdAck,
   parseOperlogUsers,
+  parseRegistryBody,
 } from './protocol';
 
 describe('parseAttlog', () => {
@@ -87,5 +90,36 @@ describe('builders', () => {
 
   it('cmdQueryAttlog separa campos con TAB, no espacios (trampa 9.1 V1)', () => {
     expect(cmdQueryAttlog()).toContain('\tEndTime=');
+  });
+});
+
+describe('PUSH 3.x (SenseFace/SpeedFace)', () => {
+  it('parseRegistryBody separa por coma, tolera saltos de linea y quita ~', () => {
+    const body = '~DeviceName=SenseFace 2A,FirmVer=1.0.9,PushVersion=3.1.2\nLockCount=0';
+    expect(parseRegistryBody(body)).toEqual({
+      DeviceName: 'SenseFace 2A',
+      FirmVer: '1.0.9',
+      PushVersion: '3.1.2',
+      LockCount: '0',
+    });
+  });
+
+  it('parseRegistryBody ignora fragmentos sin clave=valor', () => {
+    expect(parseRegistryBody('sin igual,=huerfano,ok=1')).toEqual({ ok: '1' });
+  });
+
+  it('buildRegistryResponse da un RegistryCode estable de max 32 bytes', () => {
+    const r = buildRegistryResponse('NYU7252200456');
+    expect(r).toBe('RegistryCode=V2NYU7252200456');
+    expect(r.replace('RegistryCode=', '').length).toBeLessThanOrEqual(32);
+    expect(buildRegistryResponse('NYU7252200456')).toBe(r);
+  });
+
+  it('buildPushConfigResponse trae los parametros del intercambio 3.x', () => {
+    const r = buildPushConfigResponse('NYU7252200456');
+    expect(r).toContain('PushVersion=3.1.2');
+    expect(r).toContain('TransTables=User Transaction');
+    expect(r).toContain('Realtime=1');
+    expect(r).toContain('SessionID=V2NYU7252200456');
   });
 });

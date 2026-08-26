@@ -15,9 +15,25 @@ export class DispositivosService {
 
   constructor(private readonly prisma: PrismaService) {}
 
+  /** Mezcla pares clave=valor (registry/OPTIONS del equipo) dentro de `info`. */
+  async guardarInfo(dispositivoId: number, info: Record<string, string>): Promise<void> {
+    if (Object.keys(info).length === 0) return;
+    const db = this.prisma.client;
+    const actual = await db.dispositivo.findUnique({
+      where: { id: dispositivoId },
+      select: { info: true },
+    });
+    const base =
+      actual && typeof actual.info === 'object' && actual.info !== null ? actual.info : {};
+    await db.dispositivo.update({
+      where: { id: dispositivoId },
+      data: { info: { ...base, ...info } },
+    });
+  }
+
   async registrarContacto(
     sn: string,
-    tipo: 'handshake' | 'getrequest' | 'push',
+    tipo: 'handshake' | 'getrequest' | 'push' | 'registry',
   ): Promise<Dispositivo | null> {
     if (!sn) return null;
     const db = this.prisma.client;
