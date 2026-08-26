@@ -55,6 +55,37 @@ export class ComandosService {
     });
   }
 
+  /**
+   * Setup inicial automatico de un equipo recien conectado (plug-and-play,
+   * doc 09 § 4): importa el historico completo y, en 3.x, todos los
+   * registrados con nombre — sin que nadie toque el boton Historico.
+   * Idempotente por generacion: si el equipo se anuncio como clasico y luego
+   * el registry revela 3.x, se encola el par 3.x una sola vez.
+   */
+  async asegurarSetupInicial(dispositivoId: number, es3x: boolean): Promise<void> {
+    const gen = es3x ? '3x' : 'clasico';
+    const previo = await this.prisma.client.comandoDispositivo.findFirst({
+      where: {
+        dispositivoId,
+        AND: [
+          { contexto: { path: ['tipo'], equals: 'setup_inicial' } },
+          { contexto: { path: ['gen'], equals: gen } },
+        ],
+      },
+      select: { id: true },
+    });
+    if (previo) return;
+    const cmds = es3x ? [cmdQueryTabla('user'), cmdQueryTabla('transaction')] : [cmdQueryAttlog()];
+    await this.prisma.client.comandoDispositivo.createMany({
+      data: cmds.map((cmd) => ({
+        dispositivoId,
+        cmd,
+        contexto: { tipo: 'setup_inicial', gen },
+      })),
+    });
+    this.logger.log({ dispositivoId, evento: 'setup_inicial', gen });
+  }
+
   async encolarResync(dispositivo: Dispositivo, creadoPorId?: number): Promise<number> {
     const cmd = await this.prisma.client.comandoDispositivo.create({
       data: {

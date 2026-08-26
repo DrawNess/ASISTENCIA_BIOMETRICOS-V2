@@ -153,18 +153,26 @@ dominio** — se distinguen por su número de serie (SN).
 
 ## 4. Verificar que llegan las marcas (web de V2)
 
+Conectar el equipo es **plug-and-play**: al primer contacto se auto-registra,
+se detecta su protocolo (clásico o PUSH 3.x por el `pushver` del handshake /
+registry) y se encola solo el **setup inicial**: importación del histórico
+completo de marcas y, en 3.x, de **todos los registrados con su nombre**. No
+hay que apretar nada.
+
 1. **Dashboard → Últimas marcaciones** (se refresca cada 30 s): tras marcar,
    la marca aparece en <5 s.
 2. **Equipos**: el equipo nuevo figura con estado **online**, su última señal y
-   el conteo de marcas. Al principio cae en la sucursal **SIN (Sin asignar)**.
+   el conteo de marcas (el histórico entra solo en ~10-30 s tras el primer
+   contacto). Al principio cae en la sucursal **SIN (Sin asignar)**.
 3. **Asignarle sucursal** (y horario propio si aplica): en Equipos → botón
-   **Editar** del equipo → elegir sucursal. Si esa sucursal tiene un horario
-   distinto, se lo asignás ahí mismo (los empleados que marcan en ese equipo lo
-   heredan).
-4. **Importar el histórico** del equipo: en Equipos → botón **Histórico**.
-   Encola un `DATA QUERY ATTLOG` que el equipo recoge en su próximo poll
-   (~10 s) y empuja todo su buffer en lotes. En el modal del equipo ves los
-   comandos pasar a `ack_ok`.
+   **Editar** del equipo → elegir sucursal. Los empleados auto-creados desde
+   ese equipo **se mudan con él** a la nueva sucursal (los PIN en conflicto se
+   informan en la auditoría). Si esa sucursal tiene un horario distinto, se lo
+   asignás ahí mismo (los empleados que marcan en ese equipo lo heredan).
+4. **Histórico** (Equipos → botón **Histórico**) queda como re-importación
+   manual: re-encola la consulta correcta para el firmware del equipo
+   (idempotente, sin duplicados). En el modal del equipo ves los comandos
+   pasar a `ack_ok`.
 
 ---
 

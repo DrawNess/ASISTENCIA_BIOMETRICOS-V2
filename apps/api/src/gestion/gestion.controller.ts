@@ -389,7 +389,44 @@ export class GestionController {
     if (!previo) throw new NotFoundException();
     const disp = await this.prisma.client.dispositivo.update({ where: { id }, data });
     await this.auditar(u, 'dispositivo.editar', 'dispositivo', id, previo, disp);
-    return disp;
+
+    // Al asignarle sucursal, sus empleados auto-creados (que quedaron en la
+    // sucursal anterior, tipicamente 'SIN') se mudan con el: si no, el
+    // historico importado queda huerfano y las marcas nuevas crean duplicados.
+    let empleadosMovidos = 0;
+    if (data.sucursalId && data.sucursalId !== previo.sucursalId) {
+      const db = this.prisma.client;
+      const candidatos = await db.empleado.findMany({
+        where: { dispositivoHabitualId: id, sucursalId: previo.sucursalId },
+        select: { id: true, pin: true },
+      });
+      const ocupados = new Set(
+        (
+          await db.empleado.findMany({
+            where: { empresaId: u.empresaId, sucursalId: data.sucursalId },
+            select: { pin: true },
+          })
+        ).map((e) => e.pin),
+      );
+      const movibles = candidatos.filter((c) => !ocupados.has(c.pin));
+      if (movibles.length > 0) {
+        const res = await db.empleado.updateMany({
+          where: { id: { in: movibles.map((c) => c.id) } },
+          data: { sucursalId: data.sucursalId },
+        });
+        empleadosMovidos = res.count;
+      }
+      const conflictos = candidatos.length - movibles.length;
+      if (empleadosMovidos > 0 || conflictos > 0) {
+        await this.auditar(u, 'dispositivo.mover_empleados', 'dispositivo', id, null, {
+          deSucursal: previo.sucursalId,
+          aSucursal: data.sucursalId,
+          movidos: empleadosMovidos,
+          conflictosPin: candidatos.filter((c) => ocupados.has(c.pin)).map((c) => c.pin),
+        });
+      }
+    }
+    return { ...disp, empleadosMovidos };
   }
 
   /** Encola el resync historico (lo recoge el equipo en su proximo /getrequest). */

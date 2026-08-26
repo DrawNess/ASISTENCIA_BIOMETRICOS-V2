@@ -30,9 +30,9 @@ export class IclockController {
 
   @Get('cdata')
   @Header('content-type', 'text/plain')
-  async handshake(@Query('SN') sn = ''): Promise<string> {
-    await this.dispositivos.registrarContacto(sn, 'handshake');
-    this.logger.log({ sn, evento: 'handshake' });
+  async handshake(@Query('SN') sn = '', @Query('pushver') pushver = ''): Promise<string> {
+    await this.dispositivos.registrarContacto(sn, 'handshake', pushver);
+    this.logger.log({ sn, evento: 'handshake', ...(pushver ? { pushver } : {}) });
     return buildHandshakeResponse(sn);
   }
 
@@ -98,7 +98,12 @@ export class IclockController {
   async registry(@Query('SN') sn = '', @Req() req: FastifyRequest): Promise<string> {
     const dispositivo = await this.dispositivos.registrarContacto(sn, 'registry');
     const info = parseRegistryBody(bodyToString(req.body));
-    if (dispositivo) await this.dispositivos.guardarInfo(dispositivo.id, info);
+    if (dispositivo) {
+      await this.dispositivos.guardarInfo(dispositivo.id, info);
+      // El registry identifica al equipo como 3.x: si su setup inicial no
+      // corrio con esta generacion (o se creo antes de este feature), va ahora
+      await this.comandos.asegurarSetupInicial(dispositivo.id, true);
+    }
     this.logger.log({ sn, evento: 'registry', claves: Object.keys(info).length });
     return buildRegistryResponse(sn);
   }
