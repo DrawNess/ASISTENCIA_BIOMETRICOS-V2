@@ -50,6 +50,7 @@ desarrollo con hot-reload ver [docs/08_ENTORNO_DEV.md](docs/08_ENTORNO_DEV.md).
 | 11  | [docs/11_BACKUPS.md](docs/11_BACKUPS.md)                         | Backup diario de la base con rotación y cómo restaurar              |
 | 12  | [docs/12_BIOMETRIA_ALGORITMOS_Y_COMPATIBILIDAD.md](docs/12_BIOMETRIA_ALGORITMOS_Y_COMPATIBILIDAD.md) | Investigación: algoritmos ZK, compatibilidad de plantillas, flota propia |
 | 13  | [docs/13_PLAN_MARCAJE_GLOBAL.md](docs/13_PLAN_MARCAJE_GLOBAL.md)   | Plan por fases: "enrolar una vez, marcar en cualquier sucursal"     |
+| 14  | [docs/14_TESIS_BIOMETRICOS_ZKTECO.md](docs/14_TESIS_BIOMETRICOS_ZKTECO.md) | Tesis técnica: protocolo push por dentro, formatos reales, versiones del mercado y trampas |
 
 ## Referencia obligada
 
