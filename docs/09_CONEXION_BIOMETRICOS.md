@@ -176,6 +176,23 @@ hay que apretar nada.
 
 ---
 
+## 4b. Equipos validados en producción
+
+Estado verificado el **2026-08-26**, con el flujo plug-and-play completo
+(auto-registro → detección de protocolo → importación de histórico y
+registrados → asignación de sucursal con mudanza de empleados):
+
+| Equipo (SN) | Modelo / firmware | Protocolo | Validado |
+|-------------|-------------------|-----------|----------|
+| `SPK7250200016` (La Paz - Illampu) | — | **Push clásico** (ATTLOG/OPERLOG, `Stamp=9999`) | ✔ en producción desde el arranque de V2; 23k+ marcas |
+| `UDP3245100078` (Almacén Central) | — | **Push clásico** | ✔ en producción; 3.5k+ marcas |
+| `NYU7252200456` (Santa Cruz) | **SenseFace 2A**, `Ver 3.1.0S-20241113` | **PUSH 3.1.2** (`registry` + `querydata`, marcas por `rtlog`, histórico por `tablename=transaction`) | ✔ 2026-08-26: registro, marcas en tiempo real, histórico y nombres de registrados |
+
+Ambas generaciones conviven en el mismo receptor sin configuración por
+equipo: la detección es automática. Un firmware desconocido no se pierde
+en silencio — sus rutas/tablas quedan logueadas con preview
+(`iclock_desconocido` / `push_ignorado`) para diagnosticarlo.
+
 ## 5. Troubleshooting (trampas ya conocidas)
 
 | Síntoma | Causa probable | Solución |
