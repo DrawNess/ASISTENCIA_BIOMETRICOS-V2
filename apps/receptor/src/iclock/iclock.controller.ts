@@ -6,6 +6,7 @@ import {
   buildRegistryResponse,
   formatCommands,
   parseDevicecmdAck,
+  parseDevicecmdInfo,
   parseRegistryBody,
 } from '@asistencia/domain';
 import { DispositivosService } from './dispositivos.service';
@@ -128,6 +129,14 @@ export class IclockController {
         await this.comandos.ack(ack.id, ack.returnCode);
         this.logger.log({ sn, evento: 'ack', cmdId: ack.id, return: ack.returnCode });
       }
+    }
+    // Respuesta del comando INFO (protocolo clasico): la ficha del equipo
+    // (modelo, firmware, FPVersion...) viaja en este mismo body
+    const info = parseDevicecmdInfo(body);
+    if (Object.keys(info).length > 0) {
+      const dispositivo = await this.dispositivos.registrarContacto(sn, 'push');
+      if (dispositivo) await this.dispositivos.guardarInfo(dispositivo.id, info);
+      this.logger.log({ sn, evento: 'devicecmd_info', claves: Object.keys(info).length });
     }
     return 'OK';
   }

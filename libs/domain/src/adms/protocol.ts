@@ -190,6 +190,18 @@ export function parseRegistryBody(body: string): Record<string, string> {
 }
 
 /**
+ * Lineas informativas del body de POST /iclock/devicecmd. En el protocolo
+ * clasico, la respuesta al comando INFO llega en el mismo body que el ACK:
+ * la linea 'ID=..&Return=0&CMD=INFO' seguida de la ficha del equipo como
+ * 'clave=valor' (por linea o separadas por coma, con prefijo ~ opcional).
+ * Devuelve solo la ficha; las lineas de ACK (contienen '&') se excluyen.
+ */
+export function parseDevicecmdInfo(body: string): Record<string, string> {
+  const lineas = body.split('\n').filter((l) => !l.includes('&') && l.includes('='));
+  return parseRegistryBody(lineas.join('\n'));
+}
+
+/**
  * Body de POST /iclock/cdata?table=rtlog (equipos PUSH 3.x, DeviceType=acc):
  * un evento por linea, campos 'clave=valor' separados por TAB. Linea real de
  * un SenseFace 2A:

@@ -10,6 +10,7 @@ import {
   formatCommands,
   parseAttlog,
   parseDevicecmdAck,
+  parseDevicecmdInfo,
   parseOperlogUsers,
   parseQuerydataTransactions,
   parseQuerydataUsers,
@@ -96,6 +97,25 @@ describe('builders', () => {
 
   it('cmdQueryAttlog separa campos con TAB, no espacios (trampa 9.1 V1)', () => {
     expect(cmdQueryAttlog()).toContain('\tEndTime=');
+  });
+});
+
+describe('parseDevicecmdInfo', () => {
+  it('extrae la ficha del equipo del body que acompana al ACK de INFO', () => {
+    const body =
+      'ID=115&Return=0&CMD=INFO\n' +
+      '~DeviceName=K40,FirmVer=Ver 8.0.4.2,FPVersion=10\n' +
+      'UserCount=31\r\n';
+    expect(parseDevicecmdInfo(body)).toEqual({
+      DeviceName: 'K40',
+      FirmVer: 'Ver 8.0.4.2',
+      FPVersion: '10',
+      UserCount: '31',
+    });
+  });
+
+  it('un body de solo ACKs no produce info', () => {
+    expect(parseDevicecmdInfo('ID=1&Return=0&CMD=DATA\nID=2&Return=-1&CMD=DATA\n')).toEqual({});
   });
 });
 
