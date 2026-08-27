@@ -194,3 +194,69 @@ El `dispositivo_habitual` del empleado se fija automáticamente al
 descubrirlo (primer equipo donde marca) y es editable por RRHH. Así "poner
 horario al equipo" alcanza para que toda esa sucursal quede bien, sin tocar
 empleado por empleado.
+
+### ADR-014 · Un solo receptor para las tres generaciones del protocolo push
+
+**Tomada e implementada (2026-08-26/27).** ZKTeco tiene tres generaciones
+conviviendo: push clásico (tablas ATTLOG/OPERLOG), 2.4.1 (anuncia `pushver`
+pero usa sintaxis clásica — la 3.x le da `Return=-1004`) y PUSH 3.x
+(`registry` + `RegistryCode`, marcas por `rtlog`, consultas
+`tablename=`/`querydata`). El receptor detecta la generación por la **versión
+mayor** del `pushver`/registry (no por su presencia) y elige la sintaxis de
+comandos por equipo. Alternativa descartada: exigir una generación única de
+hardware — mata el negocio (el cliente trae lo que tiene).
+
+### ADR-015 · Nunca un 404 silencioso: capturar y loguear lo desconocido
+
+**Tomada e implementada.** Toda ruta `/iclock/*` o tabla no reconocida
+responde `OK` y queda logueada con método, URL y preview del body; la
+respuesta del comando `INFO` (que viaja en el body del `devicecmd`) se
+persiste. Razón: cada firmware nuevo trae sorpresas, y la evidencia en logs
+convirtió en horas lo que en V1 eran semanas de adivinanza (así se
+resolvieron SenseFace 2A y M2F PRO-UD). Costo asumido: responder `OK` a datos
+que aún no parseamos puede hacer que el equipo los dé por entregados — se
+mitiga porque todo queda re-consultable (`DATA QUERY`) y logueado.
+
+### ADR-016 · El servidor conoce el perfil biométrico de cada equipo
+
+**Tomada e implementada.** `dispositivo.info` guarda lo que el equipo declara
+(registry/OPTIONS/INFO): modelo, firmware, `PushVersion`, `FPVersion`,
+`FaceVersion`, `MultiBioVersion`, `MultiBioPhotoSupport`, capacidades. Es la
+fuente de verdad para decidir sintaxis de comandos y, en el plan de
+replicación, qué puede sincronizarse con qué. Las fichas técnicas del
+fabricante mienten por región/lote; el equipo real no (doc 12).
+
+### ADR-017 · La cara es la biometría que viaja; la huella es local
+
+**Tomada (diseño, pendiente de implementación — doc 13).** Las plantillas ZK
+solo son legibles por su misma versión de algoritmo y no hay conversión
+(doc 12 § 1). Para huella no existe puente entre versiones (v10 ↔ v13). Para
+cara de luz visible sí: la **BioPhoto** — el servidor distribuye la foto de
+enrolamiento y cada equipo genera su plantilla local con su propio algoritmo
+(`DATA UPDATE BIOPHOTO … PostBackTmpFlag=1`, que además devuelve la plantilla
+generada). Es el mecanismo oficial de ZKTeco (su FAQ lo recomienda; BioTime
+lo usa). Consecuencia de producto: "enrolar una vez" se garantiza por cara en
+toda la flota de luz visible; la huella se replica solo dentro de cada isla
+de versión y queda como respaldo por sucursal.
+
+### ADR-018 · Bóveda biométrica cifrada, con consentimiento y borrado en baja
+
+**Tomada (política, pendiente de implementación — doc 13 fase 2).** Se
+revierte la decisión de fase 1 de descartar biometría: para replicar hay que
+guardar `BIODATA` (plantillas, por tipo+versión) y `BIOPHOTO` (foto). Reglas
+no negociables: cifrado en reposo con clave fuera del repo, consentimiento
+informado del empleado y cláusula en contratos con clientes, purga automática
+al desactivar al empleado, y la ficha muestra *qué* hay registrado pero nunca
+el contenido.
+
+### ADR-019 · Replicación: escribir y verificar, jamás borrar-antes-de-escribir
+
+**Tomada (diseño, pendiente de implementación — doc 13 fase 3).** BioTime
+borra la plantilla en el destino y luego escribe; un corte a mitad deja a la
+persona sin poder marcar. Nosotros: `DATA UPDATE` primero, verificación por
+ACK y `DATA COUNT`, y solo entonces se toca lo viejo. El alcance de la
+réplica es **por empleado** (no "toda la empresa a todos los equipos"):
+respeta la capacidad de equipos chicos (`MaxUserCount`/`MaxFaceCount` de los
+MB-VL) y el principio de mínimo dato necesario. El PIN lo asigna siempre el
+servidor (autoridad única): sin eso, dos sucursales pueden dar el mismo PIN a
+personas distintas y el marcaje global (fase 1) se vuelve ambiguo.

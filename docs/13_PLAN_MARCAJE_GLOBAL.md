@@ -137,6 +137,73 @@ y verificamos); el PIN lo gobierna el servidor.
 - Cláusula de datos biométricos en contratos + consentimiento en el alta del
   empleado.
 
+## Cómo funciona técnicamente (el camino, de punta a punta)
+
+Decisiones de arquitectura: ADR-014 a ADR-019 en
+[01_VISION_Y_DECISIONES.md](01_VISION_Y_DECISIONES.md). El reparto de
+responsabilidades es el mismo que usa el ecosistema oficial ZK: **el equipo
+enrola y verifica; el servidor guarda, traduce y distribuye.**
+
+### a) El enrolamiento llega solo al servidor
+
+Al enrolar a alguien en cualquier equipo, este guarda la biometría local y la
+empuja por ADMS (así fue diseñado el protocolo para que BioTime respalde
+enrolamientos — nosotros ocupamos ese rol):
+
+```
+POST /iclock/cdata?table=BIODATA   → Pin=7  Type=9  MajorVer=40  MinorVer=1  Tmp=<b64 ~27KB>
+POST /iclock/cdata?table=BIOPHOTO  → foto JPG del rostro
+```
+
+`Tmp` es la **plantilla**: el resultado matemático del algoritmo (versión
+40.1 en el ejemplo), NO una imagen. Solo la entiende un equipo con la misma
+versión — de ahí todo el diseño. La fase 2 guarda ambas cosas cifradas
+(bóveda), indexadas por empleado + tipo + versión.
+
+### b) Réplica a otros equipos: dos caminos
+
+Al habilitar al empleado en otra sucursal, el servidor encola en la cola de
+comandos existente (ADR-008), y siempre primero `DATA UPDATE USERINFO`
+(crea PIN + nombre en el destino):
+
+- **Misma versión de algoritmo** (SenseFace 40.1 → M2F 40.1):
+  `DATA UPDATE BIODATA … Tmp=<mismo blob>` — copia directa, instantánea.
+- **Versión distinta** (40.1 → MB20-VL 35.4): el blob sería rechazado
+  (`Return<0`). Se manda la **foto**, que es neutral al algoritmo:
+  `DATA UPDATE BIOPHOTO … PostBackTmpFlag=1`. El equipo destino corre SU
+  algoritmo sobre la foto y genera su plantilla local (como un enrolamiento
+  sin la persona presente); el flag hace que la devuelva al servidor, y la
+  bóveda queda con la cara en ambas versiones. Mecanismo oficial ZK
+  (FAQ + BioTime).
+
+Elección de camino: comparar el `MultiBioVersion` del destino
+(`dispositivo.info`, ADR-016) con la versión de la plantilla en bóveda, tipo
+por tipo. Verificación: ACK por comando + `DATA COUNT` periódico
+(ADR-019: escribir y verificar, nunca borrar-antes-de-escribir).
+
+### c) El marcaje es 100 % local al equipo
+
+La verificación cara-contra-plantilla ocurre **dentro del equipo** (<0,4 s,
+funciona sin red; el equipo bufferea marcas si el túnel cae). El servidor
+solo recibe el resultado (`rtlog`/ATTLOG con `pin` + hora) y lo atribuye:
+con marcaje global (fase 1), el `pin` se resuelve a nivel **empresa** — misma
+persona, una sola jornada, con la sucursal del equipo registrada en la marca.
+Ambigüedad (dos activos con el mismo pin) = placeholder + auditoría, nunca
+adivinar.
+
+### d) Por qué la huella no viaja entre islas
+
+No existe "foto de huella" que el destino pueda re-procesar, y ZK no publica
+conversión entre versiones de plantilla (doc 12 § 1). Por eso ADR-017: la
+cara garantiza el marcaje global en toda la flota de luz visible; la huella
+se replica solo v10↔v10 / v13↔v13 y funciona como respaldo por sucursal.
+
+### e) Baja y autoridad del PIN
+
+Desactivar al empleado encola `DATA DELETE` en cada equipo donde fue
+replicado y purga la bóveda. El PIN lo asigna el servidor (autoridad única) —
+requisito del marcaje global.
+
 ## Orden y dependencias
 
 ```
