@@ -177,6 +177,9 @@ describe('PUSH 3.x (SenseFace/SpeedFace)', () => {
       'DATA QUERY tablename=transaction,fielddesc=*,filter=*',
     );
     expect(esPush3x({ PushVersion: 'Ver 3.1.0S-20241113' })).toBe(true);
+    expect(esPush3x({ PushVersion: '3.1.2' })).toBe(true);
+    // M2F PRO-UD: anuncia pushver=2.4.1 pero rechaza la sintaxis 3.x (-1004)
+    expect(esPush3x({ PushVersion: '2.4.1' })).toBe(false);
     expect(esPush3x({})).toBe(false);
     expect(esPush3x(null)).toBe(false);
   });

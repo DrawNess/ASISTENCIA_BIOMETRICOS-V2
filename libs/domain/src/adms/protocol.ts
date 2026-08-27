@@ -228,11 +228,19 @@ export function parseRtlog(body: string): { records: AttlogRecord[]; invalid: st
   return { records, invalid };
 }
 
-/** El equipo hizo registry 3.x (quedo PushVersion en dispositivo.info). */
+/**
+ * El equipo habla PUSH >= 3 (sintaxis tablename/querydata). OJO: anunciar
+ * pushver NO alcanza — los M2F PRO-UD anuncian 2.4.1 y rechazan la sintaxis
+ * 3.x con Return=-1004; hay que mirar la version mayor.
+ * Acepta el JSON de dispositivo.info ('PushVersion': '2.4.1' del handshake
+ * o 'Ver 3.1.0S-20241113' del registry).
+ */
 export function esPush3x(info: unknown): boolean {
-  return (
-    typeof info === 'object' && info !== null && 'PushVersion' in (info as Record<string, unknown>)
-  );
+  if (typeof info !== 'object' || info === null) return false;
+  const pv = (info as Record<string, unknown>)['PushVersion'];
+  if (typeof pv !== 'string') return false;
+  const mayor = Number.parseInt(/\d+/.exec(pv)?.[0] ?? '', 10);
+  return !Number.isNaN(mayor) && mayor >= 3;
 }
 
 /**

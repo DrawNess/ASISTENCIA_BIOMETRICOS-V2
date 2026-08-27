@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { esPush3x } from '@asistencia/domain';
 import type { Dispositivo } from '@asistencia/db';
 import { PrismaService } from '../prisma.service';
 import { ComandosService } from './comandos.service';
@@ -47,7 +48,7 @@ export class DispositivosService {
 
     const existente = await db.dispositivo.findUnique({ where: { sn } });
     if (existente) {
-      return db.dispositivo.update({
+      const actualizado = await db.dispositivo.update({
         where: { sn },
         data: {
           ultimaVez: ahora,
@@ -55,6 +56,17 @@ export class DispositivosService {
           ...(tipo === 'getrequest' ? { ultimoGetrequest: ahora } : {}),
         },
       });
+      // Auto-curado en cada handshake (son esporadicos: boot/reconexion):
+      // asegura el setup inicial con la generacion correcta aunque el equipo
+      // se haya creado antes del plug-and-play o con la sintaxis equivocada
+      if (tipo === 'handshake') {
+        if (pushver && !esPush3x(actualizado.info) && esPush3x({ PushVersion: pushver })) {
+          await this.guardarInfo(actualizado.id, { PushVersion: pushver });
+        }
+        const es3x = esPush3x(actualizado.info) || esPush3x({ PushVersion: pushver });
+        await this.comandos.asegurarSetupInicial(actualizado.id, es3x);
+      }
+      return actualizado;
     }
 
     const empresa = await db.empresa.findFirst({ orderBy: { id: 'asc' } });
@@ -68,7 +80,7 @@ export class DispositivosService {
       create: { empresaId: empresa.id, codigo: SUCURSAL_SIN_ASIGNAR, nombre: 'Sin asignar' },
     });
     this.logger.log(`Dispositivo nuevo auto-registrado: ${sn}`);
-    // El handshake 3.x se anuncia con &pushver=; guardarlo ya permite elegir
+    // El handshake se anuncia con &pushver=; guardarlo ya permite elegir
     // la sintaxis correcta de comandos aunque el registry aun no haya llegado
     const creado = await db.dispositivo.create({
       data: {
@@ -81,7 +93,7 @@ export class DispositivosService {
         ...(tipo === 'getrequest' ? { ultimoGetrequest: ahora } : {}),
       },
     });
-    await this.comandos.asegurarSetupInicial(creado.id, pushver !== '');
+    await this.comandos.asegurarSetupInicial(creado.id, esPush3x({ PushVersion: pushver }));
     return creado;
   }
 }

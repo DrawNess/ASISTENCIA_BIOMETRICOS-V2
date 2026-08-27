@@ -187,6 +187,14 @@ registrados → asignación de sucursal con mudanza de empleados):
 | `SPK7250200016` (La Paz - Illampu) | — | **Push clásico** (ATTLOG/OPERLOG, `Stamp=9999`) | ✔ en producción desde el arranque de V2; 23k+ marcas |
 | `UDP3245100078` (Almacén Central) | — | **Push clásico** | ✔ en producción; 3.5k+ marcas |
 | `NYU7252200456` (Santa Cruz) | **SenseFace 2A**, `Ver 3.1.0S-20241113` | **PUSH 3.1.2** (`registry` + `querydata`, marcas por `rtlog`, histórico por `tablename=transaction`) | ✔ 2026-08-26: registro, marcas en tiempo real, histórico y nombres de registrados |
+| `BWS5252200178` / `BWS5252200024` | **M2F PRO-UD** | **PUSH 2.4.1** (anuncia `pushver` pero usa tablas clásicas ATTLOG/OPERLOG; **rechaza la sintaxis 3.x con `Return=-1004`** — la detección va por versión mayor, no por presencia de pushver) | ✔ 2026-08-26: auto-registro y marcas en tiempo real; histórico por sintaxis clásica |
+
+Algoritmos biométricos de la flota (de `OPTIONS`/registry): SenseFace 2A y
+M2F PRO-UD comparten **ZKFinger v13** (huella, plantillas `Type=1
+MajorVer=13`) y **cara de luz visible v40.1 / ZKFace 4.0** (`Type=9
+MajorVer=40 MinorVer=1`) → sus plantillas son **compatibles entre sí**. Los
+equipos empujan `BIODATA` espontáneamente al enrolar (hoy se descarta — no
+guardamos biometría, ADR de privacidad).
 
 Ambas generaciones conviven en el mismo receptor sin configuración por
 equipo: la detección es automática. Un firmware desconocido no se pierde
