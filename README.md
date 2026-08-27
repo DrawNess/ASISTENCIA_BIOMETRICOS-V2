@@ -48,6 +48,8 @@ desarrollo con hot-reload ver [docs/08_ENTORNO_DEV.md](docs/08_ENTORNO_DEV.md).
 | 9   | [docs/09_CONEXION_BIOMETRICOS.md](docs/09_CONEXION_BIOMETRICOS.md) | Conectar equipos: LAN o dominio+túnel, config del equipo, verificación |
 | 10  | [docs/10_DESPLIEGUE_VPS_STAGING.md](docs/10_DESPLIEGUE_VPS_STAGING.md) | Despliegue en el VPS y staging                                      |
 | 11  | [docs/11_BACKUPS.md](docs/11_BACKUPS.md)                         | Backup diario de la base con rotación y cómo restaurar              |
+| 12  | [docs/12_BIOMETRIA_ALGORITMOS_Y_COMPATIBILIDAD.md](docs/12_BIOMETRIA_ALGORITMOS_Y_COMPATIBILIDAD.md) | Investigación: algoritmos ZK, compatibilidad de plantillas, flota propia |
+| 13  | [docs/13_PLAN_MARCAJE_GLOBAL.md](docs/13_PLAN_MARCAJE_GLOBAL.md)   | Plan por fases: "enrolar una vez, marcar en cualquier sucursal"     |
 
 ## Referencia obligada
 
