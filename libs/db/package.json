@@ -14,9 +14,6 @@
     "seed": "tsx prisma/seed.ts",
     "studio": "prisma studio"
   },
-  "prisma": {
-    "schema": "prisma/schema.prisma"
-  },
   "dependencies": {
     "@prisma/client": "^6.5.0"
   },
