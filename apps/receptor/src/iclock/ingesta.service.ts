@@ -109,7 +109,39 @@ export class IngestaService {
       data: filas,
       skipDuplicates: true,
     });
+    await this.detectarDesfaseReloj(dispositivo, records, tz);
     return { nuevas: res.count, invalidas: invalid.length };
+  }
+
+  /**
+   * Reloj del equipo vs hora real (campo clockOffsetS del schema). Solo con
+   * pushes chicos (tiempo real): un dump historico trae horas viejas y no
+   * dice nada del reloj. Caso real: los M2F PRO-UD llegaron de fabrica con
+   * la zona en GMT-3 y marcaban todo +1h — sin esta deteccion, la planilla
+   * se llena de retrasos falsos sin que nadie sepa por que.
+   */
+  private async detectarDesfaseReloj(
+    dispositivo: Dispositivo,
+    records: AttlogRecord[],
+    tz: string,
+  ): Promise<void> {
+    if (records.length === 0 || records.length > 3) return;
+    const ultima = records[records.length - 1];
+    if (!ultima) return;
+    const offsetS = Math.round(
+      (localNaive(ultima.time).getTime() - ahoraNaive(tz).getTime()) / 1000,
+    );
+    // fuera de +-26h no es reloj desfasado: es un push de marcas viejas (buffer)
+    if (Math.abs(offsetS) > 26 * 3600) return;
+    const previo = dispositivo.clockOffsetS ?? 0;
+    if (Math.abs(offsetS - previo) < 60) return; // sin cambio relevante
+    await this.prisma.client.dispositivo.update({
+      where: { id: dispositivo.id },
+      data: { clockOffsetS: offsetS },
+    });
+    if (Math.abs(offsetS) >= 120) {
+      this.logger.warn({ sn: dispositivo.sn, evento: 'reloj_desfasado', offsetS });
+    }
   }
 
   async guardarOperlog(dispositivo: Dispositivo, body: string): Promise<number> {
@@ -195,4 +227,19 @@ export function localAUtc(punchTime: string, tz: string): Date {
  */
 export function localNaive(punchTime: string): Date {
   return new Date(`${punchTime.replace(' ', 'T')}Z`);
+}
+
+/** Hora de pared ACTUAL en `tz`, como timestamp naive (misma convencion). */
+export function ahoraNaive(tz: string): Date {
+  const t = new TZDate(Date.now(), tz);
+  return new Date(
+    Date.UTC(
+      t.getFullYear(),
+      t.getMonth(),
+      t.getDate(),
+      t.getHours(),
+      t.getMinutes(),
+      t.getSeconds(),
+    ),
+  );
 }

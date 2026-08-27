@@ -9,6 +9,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import { CheckboxModule } from 'primeng/checkbox';
 import { TagModule } from 'primeng/tag';
+import { TooltipModule } from 'primeng/tooltip';
 import {
   ApiService,
   type ComandoDto,
@@ -34,6 +35,7 @@ interface HorarioDto {
     SelectModule,
     CheckboxModule,
     TagModule,
+    TooltipModule,
   ],
   templateUrl: './equipos.html',
 })
@@ -91,6 +93,23 @@ export class Equipos implements OnInit, OnDestroy {
 
   severidad(estado: DispositivoDto['estado']): 'success' | 'danger' | 'secondary' {
     return estado === 'online' ? 'success' : estado === 'offline' ? 'danger' : 'secondary';
+  }
+
+  /** Reloj del equipo corrido >= 2 min (detectado por el receptor). */
+  relojDesfasado(d: DispositivoDto): boolean {
+    return Math.abs(d.clockOffsetS ?? 0) >= 120;
+  }
+
+  /** "+1h", "-15m", "+1h 30m": cuanto esta corrido el reloj del equipo. */
+  textoReloj(d: DispositivoDto): string {
+    const s = d.clockOffsetS ?? 0;
+    const signo = s >= 0 ? '+' : '-';
+    const totalMin = Math.round(Math.abs(s) / 60);
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    if (h > 0 && m > 0) return `${signo}${h}h ${m}m`;
+    if (h > 0) return `${signo}${h}h`;
+    return `${signo}${m}m`;
   }
 
   async abrirModal(d: DispositivoDto): Promise<void> {
@@ -156,7 +175,11 @@ export class Equipos implements OnInit, OnDestroy {
       this.eliminando.set(null);
       await this.cargar(false);
     } catch {
-      this.toast.add({ severity: 'error', summary: 'Error', detail: 'No se pudo eliminar el equipo' });
+      this.toast.add({
+        severity: 'error',
+        summary: 'Error',
+        detail: 'No se pudo eliminar el equipo',
+      });
     } finally {
       this.borrando.set(false);
     }

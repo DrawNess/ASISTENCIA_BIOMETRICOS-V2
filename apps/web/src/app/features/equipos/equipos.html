@@ -37,6 +37,14 @@
           @if (!d.autorizado) {
             <p-tag severity="danger" value="Bloqueado" styleClass="ml-1" />
           }
+          @if (relojDesfasado(d)) {
+            <p-tag
+              severity="danger"
+              [value]="'Reloj ' + textoReloj(d)"
+              styleClass="ml-1"
+              pTooltip="El reloj del equipo esta corrido: sus marcas llegan con esta diferencia. Corregir fecha/hora (o zona horaria GMT-4) en el menu del equipo."
+            />
+          }
         </td>
         <td class="text-sm">
           {{ d.ultimaVez ? (d.ultimaVez | date: 'dd/MM HH:mm:ss') : 'Nunca' }}
@@ -202,7 +210,12 @@
         />
         <p-button label="Continuar" severity="danger" (onClick)="pasoEliminar.set(2)" />
       } @else {
-        <p-button label="Volver" severity="secondary" [text]="true" (onClick)="pasoEliminar.set(1)" />
+        <p-button
+          label="Volver"
+          severity="secondary"
+          [text]="true"
+          (onClick)="pasoEliminar.set(1)"
+        />
         <p-button
           label="Eliminar definitivamente"
           severity="danger"

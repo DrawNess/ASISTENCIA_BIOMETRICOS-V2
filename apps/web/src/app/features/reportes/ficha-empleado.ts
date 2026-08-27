@@ -3,6 +3,7 @@ import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { TagModule } from 'primeng/tag';
+import { TooltipModule } from 'primeng/tooltip';
 import { MessageService } from 'primeng/api';
 import { ApiService, type DiaReporteDto, type EmpleadoReporteDto } from '../../core/api.service';
 
@@ -13,7 +14,16 @@ interface MesReporte {
 }
 
 /** Misma paleta del ranking, para que la inicial del avatar sea reconocible. */
-const PALETA = ['#004ab1', '#29a8e0', '#21b0a0', '#f5c33b', '#f28c38', '#6abf69', '#8b7fd4', '#e05d5d'];
+const PALETA = [
+  '#004ab1',
+  '#29a8e0',
+  '#21b0a0',
+  '#f5c33b',
+  '#f28c38',
+  '#6abf69',
+  '#8b7fd4',
+  '#e05d5d',
+];
 
 /** Abreviaturas en castellano, como el reporte de V1 (0=domingo). */
 const DIAS_ABR = ['DOM', 'LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB'];
@@ -40,7 +50,7 @@ const MESES = [
  */
 @Component({
   selector: 'app-ficha-empleado',
-  imports: [DecimalPipe, FormsModule, ButtonModule, TagModule],
+  imports: [DecimalPipe, FormsModule, ButtonModule, TagModule, TooltipModule],
   templateUrl: './ficha-empleado.html',
 })
 export class FichaEmpleado {
@@ -161,8 +171,27 @@ export class FichaEmpleado {
     return '';
   }
 
-  /** Marcas que el motor no pudo asignar a ningun horario de ese dia. */
-  huerfanas(dia: DiaReporteDto): string {
+  /**
+   * Marcas que el motor no pudo asignar a ningun horario de ese dia. Los
+   * equipos en modo acceso registran cada apertura de puerta como marca
+   * (docs 14 § 3.2): un dia puede traer 15+; mostrarlas todas en linea
+   * estiraba la fila. Se muestran las primeras y el resto va en un "+N"
+   * con tooltip.
+   */
+  private static readonly MAX_HUERFANAS_VISIBLES = 3;
+
+  huerfanasVisibles(dia: DiaReporteDto): string {
+    return dia.huerfanas
+      .slice(0, FichaEmpleado.MAX_HUERFANAS_VISIBLES)
+      .map((h) => h.slice(0, 8))
+      .join('  ');
+  }
+
+  huerfanasResto(dia: DiaReporteDto): number {
+    return Math.max(0, dia.huerfanas.length - FichaEmpleado.MAX_HUERFANAS_VISIBLES);
+  }
+
+  huerfanasTodas(dia: DiaReporteDto): string {
     return dia.huerfanas.map((h) => h.slice(0, 8)).join('  ');
   }
 
