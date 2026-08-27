@@ -31,16 +31,22 @@ unidireccional).
 | `NYU7252200456` (Santa Cruz) | SenseFace 2A | 3.1.2 | **ZKFinger 13.0** | **VL 40.1** (ZKFace V4.0) |
 | `BWS5252200178` (El Alto Ceibo) | M2F PRO-UD | 2.4.1 | **ZKFinger 13.0** | **VL 40.1** (ZKFace V4.0) |
 | `BWS5252200024` | M2F PRO-UD | 2.4.1 | **ZKFinger 13.0** | **VL 40.1** (ZKFace V4.0) |
-| `SPK7250200016` (La Paz Illampu) | por confirmar | clásico | empuja BIODATA de huella; **versión por confirmar** (probable v10 por época) | — |
-| `UDP3245100078` (Almacén) | por confirmar | clásico | por confirmar | — |
+| `SPK7250200016` (La Paz Illampu) | **MB20-VL** (confirmado por `INFO` 2026-08-27) | clásico/2.x (fw `Ver 3.0.6S`) | **ZKFinger 10.0** | **VL 35.4** (+ BioPhoto) |
+| `UDP3245100078` (Almacén) | **MB10-VL** (confirmado por `INFO` 2026-08-27) | clásico/2.x (fw `Ver 3.0.6S`) | **ZKFinger 10.0** | **VL 35.4** (+ BioPhoto) |
 
-**Los tres equipos nuevos son 100 % compatibles entre sí** (huella y cara).
+**Los tres equipos nuevos son 100 % compatibles entre sí** (huella y cara), y
+**los dos MB-VL son 100 % compatibles entre sí** (huella v10 + cara 35.4).
+Entre ambos grupos: plantillas de huella **no** viajan (v10 ≠ v13); las caras
+viajan **vía BioPhoto** (los cinco equipos son de luz visible y todos declaran
+`MultiBioPhotoSupport` posición 9 = 1). Es decir: la flota completa entra al
+plan "enrolar una vez" por el lado facial; las huellas forman dos islas.
+
 Las plantillas reales ya se capturaron en logs: `BIODATA Type=1 MajorVer=13`
 (huella, ~800 B) y `Type=9 MajorVer=40 MinorVer=1` (cara, 14–27 KB base64).
-
-Cómo confirmar los viejos: su próximo push de `BIODATA`/`OPTIONS` queda logueado
-con versión (`FPVersion=`), o encolar un comando `INFO`. El SN también se puede
-resolver a modelo en zkteco.com → *Anti-Counterfeiting Enquiry*.
+La ficha de los MB-VL se obtuvo encolando el comando `INFO` (la respuesta
+llega en el body del `devicecmd` y desde `1b808c8` se guarda en
+`dispositivo.info`). Un SN también se resuelve a modelo en zkteco.com →
+*Anti-Counterfeiting Enquiry*.
 
 ## 3. El mapa de versiones del mercado (para vender e instalar sin sorpresas)
 
