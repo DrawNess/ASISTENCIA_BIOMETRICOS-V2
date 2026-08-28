@@ -16,6 +16,7 @@ import {
   parseQuerydataUsers,
   parseRegistryBody,
   parseRtlog,
+  timeZoneParam,
 } from './protocol';
 
 describe('parseAttlog', () => {
@@ -86,6 +87,15 @@ describe('builders', () => {
     expect(r).toContain('Stamp=9999');
     expect(r).toContain('Realtime=1');
     expect(r).toContain('Delay=10');
+    // sin TimeZone el equipo usa la suya (M2F de fabrica en GMT-3 -> +1h)
+    expect(r).toContain('TimeZone=-4');
+  });
+
+  it('timeZoneParam: horas enteras entre -12 y 12, minutos para medias horas', () => {
+    expect(timeZoneParam(-240)).toBe('-4');
+    expect(timeZoneParam(0)).toBe('0');
+    expect(timeZoneParam(330)).toBe('330');
+    expect(buildPushConfigResponse('X', 330)).toContain('TimeZone=330');
   });
 
   it('formatCommands usa el id real como seq y termina en newline', () => {

@@ -32,9 +32,10 @@ export class IclockController {
   @Get('cdata')
   @Header('content-type', 'text/plain')
   async handshake(@Query('SN') sn = '', @Query('pushver') pushver = ''): Promise<string> {
-    await this.dispositivos.registrarContacto(sn, 'handshake', pushver);
-    this.logger.log({ sn, evento: 'handshake', ...(pushver ? { pushver } : {}) });
-    return buildHandshakeResponse(sn);
+    const dispositivo = await this.dispositivos.registrarContacto(sn, 'handshake', pushver);
+    const tzMin = await this.dispositivos.offsetTzMin(dispositivo);
+    this.logger.log({ sn, evento: 'handshake', tzMin, ...(pushver ? { pushver } : {}) });
+    return buildHandshakeResponse(sn, tzMin);
   }
 
   @Get('getrequest')
@@ -120,9 +121,10 @@ export class IclockController {
   @HttpCode(200)
   @Header('content-type', 'text/plain')
   async pushConfig(@Query('SN') sn = ''): Promise<string> {
-    await this.dispositivos.registrarContacto(sn, 'registry');
-    this.logger.log({ sn, evento: 'push_config' });
-    return buildPushConfigResponse(sn);
+    const dispositivo = await this.dispositivos.registrarContacto(sn, 'registry');
+    const tzMin = await this.dispositivos.offsetTzMin(dispositivo);
+    this.logger.log({ sn, evento: 'push_config', tzMin });
+    return buildPushConfigResponse(sn, tzMin);
   }
 
   @Post('devicecmd')

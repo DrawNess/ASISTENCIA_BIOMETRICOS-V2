@@ -291,7 +291,80 @@ reversibles a la imagen; retención mínima y purga al desvincular; el operador
 (nosotros/el cliente) es responsable del cumplimiento local. En nuestro plan:
 cifrado en reposo con clave fuera del repo y cláusula contractual (ADR-018).
 
-## 9. Fuentes
+## 10. Control remoto del equipo (investigación 2026-08-28)
+
+Sí: el mismo canal de comandos (`C:<id>:…` por `/getrequest`, ACK por
+`/devicecmd`) administra el equipo. Lo que se puede hacer, por generación:
+
+### 10.1 Hora y zona horaria — la trampa del +1h [V]
+
+- **2.x / clásico (M2F PRO-UD, MB10/MB20-VL): NO hay comando de hora.** El
+  equipo sincroniza su reloj solo con el header HTTP `Date:` (GMT) de cada
+  respuesta del servidor y lo convierte a local con el **`TimeZone=`** del
+  handshake. Si el servidor no manda `TimeZone`, usa la zona configurada en
+  el equipo — los M2F vienen de fábrica en GMT-3 → marcaban todo **+1h**, y
+  corregir el reloj a mano no sirve: se vuelve a sincronizar. Fix: el
+  receptor manda `TimeZone=-4` (derivado de la zona de la sucursal). Formato
+  [D]: entero; entre -12 y 12 = horas, fuera de ±60 = minutos (330 = +5:30).
+- **3.x (SenseFace 2A)**: además existe `SET OPTIONS DateTime=<t>` con `t` en
+  la **misma codificación de 31 días** de `time_second` (§ 3.4) — el
+  ejemplo oficial `583080894` decodifica a 2018-02-22, no es epoch Unix [D].
+  Opcional `,ServerTZ=-0400`. Verificar con `SHELL date`.
+- Auditoría universal del reloj: `SHELL date` responde
+  `Return=<exit code>` + `Content=<salida>` en las tres generaciones [D];
+  y el receptor ya mide el desfase en cada marca (`clockOffsetS`).
+
+### 10.2 Comandos de administración [D] (sintaxis exacta)
+
+| Acción | 2.x / clásico | 3.x |
+| --- | --- | --- |
+| Reiniciar | `REBOOT` (debe ser el último de la tanda) | `CONTROL DEVICE 03000000` (`REBOOT` suele aceptarse) |
+| Ficha del equipo | `INFO` (respuesta en el body del devicecmd) | `GET OPTIONS ~DeviceName,FirmVer,…` → llega por `querydata?type=options` |
+| Fijar opción | `SET OPTION Clave=Valor` (una sola) + `RELOAD OPTIONS` | `SET OPTIONS a=1,b=2` (varias, plural) |
+| Forzar re-subida | `CHECK` (solo con Stamp=0), `LOG` (manda lo nuevo ya) | ídem |
+| Auditar marcas | `VERIFY SUM ATTLOG StartTime=…\tEndTime=…` → `AttlogSum=N` | `DATA COUNT` |
+| Borrar | `CLEAR LOG` / `CLEAR PHOTO` / `CLEAR BIODATA` / `CLEAR DATA` (todo, irreversible) | `DATA DELETE user Pin=*`, `DATA DELETE transaction *` |
+| Abrir puerta / alarma | `AC_UNLOCK` / `AC_UNALARM` | `CONTROL DEVICE 01010105` / `02010000` |
+| Enrolar a distancia | `ENROLL_FP PIN=4\tFID=0\tRETRY=3\tOVERWRITE=1`, `ENROLL_BIO TYPE=9\tPIN=4\tRETRY=3\tOVERWRITE=1` (9 = cara VL) | `ENROLL_BIO TYPE=9 NO=0 PIN=4 RETRY=3 OVERWRITE=1 MODE=1` |
+| Archivos | `GetFile <ruta>`, `PutFile <url>\t<destino>` | ídem |
+| Shell Linux | `SHELL <cmd>` — RCE total (CVE-2023-3938…), solo para diagnóstico (`date`, `df`, `uptime`) | ídem |
+
+Trampas: `SET OPTION` (singular, 2.x) vs `SET OPTIONS` (plural, 3.x) —
+mezclarlos da `-1002`; el eco del ACK cambia (`CLEAR_LOG`, `Shell`);
+`INFO`/`SHELL`/`GetFile` responden multilínea; `ENROLL_*` bloquea la
+pantalla del equipo hasta RETRY/timeout y sus códigos positivos (2 ya
+existe, 4 falló, 5 ya está en otro usuario, 6 cancelado, 7 ocupado) NO son
+éxito. Códigos generales: `-1` parámetro, `-10` PIN inexistente, `-1001`
+capacidad, `-1002` no soportado, `-1003` timeout, `-1004` inconsistente con
+la config, `-1005` ocupado, `-1006` muy largo.
+
+### 10.3 Actualización de firmware [D]
+
+- Comando: `UPGRADE checksum=<md5>,size=<bytes>,url=http://…/emfw.cfg`; con
+  `type=1` el equipo descarga la URL directo, y `supportsubcontracting=1`
+  (equipos con `SubcontractingUpgradeFunOn=1` — los 5 nuestros) la baja por
+  trozos de 1 MB con `Range`. El archivo nunca va inline. `Return=0` solo
+  confirma recepción: verificar `FirmVer` con `INFO` tras el reinicio. Es lo
+  que hace BioTime en *Device → Upgrade Firmware*.
+- Alternativa oficial: pendrive FAT32 con `emfw.cfg` en la raíz → menú
+  *Sistema → Actualizar por USB*.
+- **El firmware sale solo del distribuidor/soporte**, para la variante exacta
+  de hardware (`ZMM510-NF28VA`, `ZAM70-NF24HA`…); variante equivocada =
+  riesgo de brick sin recovery documentado. No hay portal público.
+- **Un firmware NO cambia la versión del algoritmo biométrico**: huella v13
+  y cara 4.0 existen solo en la plataforma ZAM70/ZAM180 (512 MB RAM, 8 GB);
+  los ZMM510 (MB-VL, 256 MB) se quedan en v10 / 3.5. ZKTeco lo vende como
+  SKU distinto. Para subir de generación hay que cambiar el hardware — lo
+  que confirma BioPhoto como puente para caras (ADR-017).
+
+### 10.4 Lo que BioTime expone en su menú Device (referencia de producto)
+
+Reboot · Read Information · Enroll Remotely · Upgrade Firmware · Daylight
+Saving · Clear Attendance/Photo/All · Upload User Data / Transactions ·
+Cancel Alarm · zona horaria en la ficha del equipo (no tiene botón "sync
+time": confía en `Date` + `TimeZone`).
+
+## 11. Fuentes
 
 - FAQ oficial ZKTeco: <https://www.zkteco.com/en/faq>
 - Manual ZKBio Time: <https://zkteco.co.za/wp-content/uploads/2025/06/ZKBio-Time_User-Manual_20240924.pdf>
@@ -301,6 +374,10 @@ cifrado en reposo con clave fuera del repo y cláusula contractual (ADR-018).
 - ZKFinger 10 User Guide / FingerTec (incompatibilidad de versiones): <https://www.fingertectips.com/2012/08/fingerprint-templates-storage-for.html>
 - Fichas: SenseFace 2A/3/4/7, M2-LR/M2F PRO, SpeedFace V3L/V5L/M4, ProFace X, uFace800(+), G4, EFace10 — en zkteco.com, zkteco-ea.com, zkteco.systems, zkteco.eg, zkteco.co.id
 - Lineamientos de datos biométricos: <https://www.zkteco.com/en/notices/Guidelines-on-the-Use-of-Biometric-Data>
+- Spec oficial Attendance PUSH V4.0 (2.2.14→2.4.1, TimeZone/Date, comandos): <https://gitcode.com/Open-source-documentation-tutorial/715e1> · HTTP PUSH SDK 2.0.1 · Security PUSH 3.1.2 (UPGRADE, CONTROL DEVICE)
+- Codificación de DateTime (código de producción): <https://github.com/RodrigoAWeber/example-zkteco-push-protocol-communication>
+- SHELL como RCE (Kaspersky Securelist): <https://securelist.com/biometric-terminal-vulnerabilities/112800/>
+- ZKBio Time 8 manual (menú Device, Upgrade Firmware): <https://www.zkteco-ea.com/wp-content/uploads/2023/04/ZKBioTime-User-Manual-20230315.pdf>
 - Y la fuente primaria de todo lo **[V]**: los logs del receptor V2 en
   producción (2026-08-20 → 2026-08-27), con los payloads crudos citados en
   este documento.

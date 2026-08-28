@@ -123,11 +123,24 @@ export function parseDevicecmdAck(body: string): DevicecmdAck[] {
 }
 
 /**
+ * Parametro TimeZone del handshake / intercambio push, a partir del offset
+ * en minutos respecto de UTC (ej. La Paz = -240). Regla de la spec
+ * (Attendance PUSH V4.0 § 6): entero; entre -12 y 12 son HORAS enteras,
+ * fuera de +-60 son MINUTOS (medias horas: 330 = UTC+5:30).
+ */
+export function timeZoneParam(offsetMin: number): string {
+  return offsetMin % 60 === 0 ? String(offsetMin / 60) : String(offsetMin);
+}
+
+/**
  * Respuesta del handshake GET /iclock/cdata?SN=...
  * Stamp=9999: "ya tengo todo" — el historico se pide con DATA QUERY ATTLOG
  * via /getrequest (leccion v1.6/v1.7 de V1: Stamp=0 NO dispara el dump).
+ * TimeZone: los firmwares 2.x NO tienen comando de hora — sincronizan el
+ * reloj con el header HTTP Date (GMT) y lo pasan a local con ESTA zona. Sin
+ * ella usan la suya: los M2F PRO-UD venian en GMT-3 y marcaban todo +1h.
  */
-export function buildHandshakeResponse(sn: string): string {
+export function buildHandshakeResponse(sn: string, tzOffsetMin = -240): string {
   return (
     `GET OPTION FROM: ${sn}\n` +
     'Stamp=9999\n' +
@@ -137,6 +150,7 @@ export function buildHandshakeResponse(sn: string): string {
     'TransTimes=00:00;23:59\n' +
     'TransInterval=1\n' +
     'TransFlag=1111111111\n' +
+    `TimeZone=${timeZoneParam(tzOffsetMin)}\n` +
     'Realtime=1\n' +
     'Encrypt=0\n'
   );
@@ -370,7 +384,7 @@ export function buildRegistryResponse(sn: string): string {
  * Respuesta al intercambio de configuracion POST/GET /iclock/push del
  * protocolo 3.x. Mismos tiempos que el handshake clasico.
  */
-export function buildPushConfigResponse(sn: string): string {
+export function buildPushConfigResponse(sn: string, tzOffsetMin = -240): string {
   const code = buildRegistryResponse(sn).replace('RegistryCode=', '');
   return (
     'ServerVersion=3.1.2\n' +
@@ -381,6 +395,7 @@ export function buildPushConfigResponse(sn: string): string {
     'TransTimes=00:00;23:59\n' +
     'TransInterval=1\n' +
     'TransTables=User Transaction\n' +
+    `TimeZone=${timeZoneParam(tzOffsetMin)}\n` +
     'Realtime=1\n' +
     `SessionID=${code}\n` +
     'TimeoutSec=10\n'

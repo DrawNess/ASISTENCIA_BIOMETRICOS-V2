@@ -1,10 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { TZDate } from '@date-fns/tz';
 import { esPush3x } from '@asistencia/domain';
 import type { Dispositivo } from '@asistencia/db';
 import { PrismaService } from '../prisma.service';
 import { ComandosService } from './comandos.service';
 
 export const SUCURSAL_SIN_ASIGNAR = 'SIN';
+const TZ_DEFAULT = process.env.TZ_DEFAULT ?? 'America/La_Paz';
 
 /**
  * Registro y contacto de dispositivos. Un SN desconocido se auto-registra en
@@ -20,6 +22,23 @@ export class DispositivosService {
     private readonly prisma: PrismaService,
     private readonly comandos: ComandosService,
   ) {}
+
+  /**
+   * Offset UTC en minutos de la zona del equipo (La Paz = -240), para el
+   * TimeZone del handshake: el equipo sincroniza su reloj con el header Date
+   * (GMT) y lo pasa a local con esta zona. Sin dispositivo: zona por defecto.
+   */
+  async offsetTzMin(dispositivo: Dispositivo | null): Promise<number> {
+    let tz = TZ_DEFAULT;
+    if (dispositivo) {
+      const sucursal = await this.prisma.client.sucursal.findUnique({
+        where: { id: dispositivo.sucursalId },
+        include: { empresa: { select: { timezone: true } } },
+      });
+      tz = sucursal?.timezone ?? sucursal?.empresa.timezone ?? TZ_DEFAULT;
+    }
+    return -new TZDate(Date.now(), tz).getTimezoneOffset();
+  }
 
   /** Mezcla pares clave=valor (registry/OPTIONS del equipo) dentro de `info`. */
   async guardarInfo(dispositivoId: number, info: Record<string, string>): Promise<void> {
