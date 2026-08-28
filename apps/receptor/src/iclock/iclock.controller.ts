@@ -69,6 +69,12 @@ export class IclockController {
       // PUSH 3.x (DeviceType=acc): las marcas llegan como eventos rtlog
       const { nuevas, invalidas } = await this.ingesta.guardarRtlog(dispositivo, body);
       this.logger.log({ sn, evento: 'rtlog', nuevas, invalidas });
+    } else if (tabla === 'OPTIONS') {
+      // Ficha del equipo al reiniciar (modelo, firmware, FPVersion, MultiBio*):
+      // mismo destino que registry/INFO (ADR-016)
+      const info = parseRegistryBody(body);
+      await this.dispositivos.guardarInfo(dispositivo.id, info);
+      this.logger.log({ sn, evento: 'options', claves: Object.keys(info).length });
     } else if (tabla === 'RTSTATE') {
       // estado de puerta/sensor cada pocos segundos: ruido, no son marcas
     } else if (tabla === 'OPERLOG') {
