@@ -42,6 +42,12 @@ export interface AsignacionInput {
 }
 
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** Un bloque de turno no dura mas que una jornada larga (nocturnos incluidos). */
+const MAX_BLOQUE_MIN = 14 * 60;
+function aMinutos(hhmm: string): number {
+  const [h = 0, m = 0] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+}
 
 @Injectable()
 export class HorariosService {
@@ -416,6 +422,18 @@ export class HorariosService {
       if (!HORA.test(b.horaInicio) || !HORA.test(b.horaFin)) {
         throw new BadRequestException('Horas invalidas (usa HH:MM)');
       }
+      // Un bloque puede cruzar medianoche (22:00-06:00), pero no durar mas de
+      // una jornada: '01:30-18:30' (typo de 13:30) son 17 h y el motor lo
+      // lee como madrugada del dia siguiente — la ficha queda sin tarde ni horas
+      const dur = (aMinutos(b.horaFin) - aMinutos(b.horaInicio) + 1440) % 1440;
+      if (dur === 0) {
+        throw new BadRequestException(`Bloque ${b.horaInicio}-${b.horaFin}: inicio y fin iguales`);
+      }
+      if (dur > MAX_BLOQUE_MIN) {
+        throw new BadRequestException(
+          `Bloque ${b.horaInicio}-${b.horaFin} dura ${Math.floor(dur / 60)} h: revisa las horas (¿AM/PM?)`,
+        );
+      }
     }
   }
 
@@ -446,7 +464,9 @@ export class HorariosService {
     const ent = (d.entrada ?? '').trim();
     const sal = (d.salida ?? '').trim();
     if (!HORA.test(ent) || !HORA.test(sal)) {
-      throw new BadRequestException(`${this.nombreDia(d.diaSemana)}: falta la hora de entrada o salida`);
+      throw new BadRequestException(
+        `${this.nombreDia(d.diaSemana)}: falta la hora de entrada o salida`,
+      );
     }
     const sa = (d.salidaAlmuerzo ?? '').trim();
     const ea = (d.entradaAlmuerzo ?? '').trim();
@@ -465,7 +485,10 @@ export class HorariosService {
       : [{ horaInicio: ent, horaFin: sal }];
   }
 
-  private mismosBloques(a: Array<{ horaInicio: string; horaFin: string }>, b: BloqueInput[]): boolean {
+  private mismosBloques(
+    a: Array<{ horaInicio: string; horaFin: string }>,
+    b: BloqueInput[],
+  ): boolean {
     return (
       a.length === b.length &&
       a.every((x, i) => x.horaInicio === b[i]!.horaInicio && x.horaFin === b[i]!.horaFin)
