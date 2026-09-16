@@ -24,20 +24,22 @@ guía de ZKFinger 10 ("no compatible con 9.0, re-enrolar"). No existe ninguna
 herramienta pública de conversión entre versiones ZK (solo ZK10→ISO/ANSI,
 unidireccional).
 
-## 2. Nuestra flota (verificado en producción, 2026-08-26)
+## 2. Nuestra flota (verificado en producción, 2026-08-26; ampliada 2026-09-16)
 
 | Equipo | Modelo | Protocolo push | Huella | Cara |
 | --- | --- | --- | --- | --- |
 | `NYU7252200456` (Santa Cruz) | SenseFace 2A | 3.1.2 | **ZKFinger 13.0** | **VL 40.1** (ZKFace V4.0) |
 | `BWS5252200178` (El Alto Ceibo) | M2F PRO-UD | 2.4.1 | **ZKFinger 13.0** | **VL 40.1** (ZKFace V4.0) |
-| `BWS5252200024` | M2F PRO-UD | 2.4.1 | **ZKFinger 13.0** | **VL 40.1** (ZKFace V4.0) |
+| `BWS5252200024` (El Alto Satélite) | M2F PRO-UD | 2.4.1 | **ZKFinger 13.0** | **VL 40.1** (ZKFace V4.0) |
+| `NYU7252200541` (Cochabamba) | SenseFace 2A | 3.1.x | **ZKFinger 13.0** | **VL 40.1** (ZKFace V4.0) |
 | `SPK7250200016` (La Paz Illampu) | **MB20-VL** (confirmado por `INFO` 2026-08-27) | clásico/2.x (fw `Ver 3.0.6S`) | **ZKFinger 10.0** | **VL 35.4** (+ BioPhoto) |
 | `UDP3245100078` (Almacén) | **MB10-VL** (confirmado por `INFO` 2026-08-27) | clásico/2.x (fw `Ver 3.0.6S`) | **ZKFinger 10.0** | **VL 35.4** (+ BioPhoto) |
 
-**Los tres equipos nuevos son 100 % compatibles entre sí** (huella y cara), y
+**Los cuatro equipos nuevos (SenseFace 2A / M2F PRO) son 100 % compatibles entre
+sí** (huella y cara): Cochabamba, Santa Cruz, El Alto Ceibo y El Alto Satélite. Y
 **los dos MB-VL son 100 % compatibles entre sí** (huella v10 + cara 35.4).
 Entre ambos grupos: plantillas de huella **no** viajan (v10 ≠ v13); las caras
-viajan **vía BioPhoto** (los cinco equipos son de luz visible y todos declaran
+viajan **vía BioPhoto** (los seis equipos son de luz visible y todos declaran
 `MultiBioPhotoSupport` posición 9 = 1). Es decir: la flota completa entra al
 plan "enrolar una vez" por el lado facial; las huellas forman dos islas.
 

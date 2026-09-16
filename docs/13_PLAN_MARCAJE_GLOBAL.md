@@ -26,6 +26,74 @@ La solución tiene dos mitades independientes:
 
 ---
 
+## Estado real y verificación (actualización 2026-09-16)
+
+Verificado contra la base y los equipos de **producción** (solo lectura).
+
+### Hoy no se guarda nada biométrico (confirmado)
+
+Se revisó el esquema de producción tabla por tabla: **no existe ninguna tabla ni
+columna de plantillas/fotos biométricas**, y el receptor descarta `BIODATA`/
+`BIOPHOTO` (`push_ignorado`, "no guardamos biometria"). El servidor solo guarda,
+por persona: identidad (PIN + nombre), marcas (equipo, hora, método `verify`) y
+la **ficha técnica** del equipo en `dispositivo.info` (capacidades y versiones,
+no contenido). Cada persona está enrolada **por separado en cada equipo**; las
+plantillas viven solo dentro de cada equipo y no se comparten. Por eso el
+marcaje global aún no existe: para lograrlo hay que **empezar a guardar** (Fase 2),
+lo que dispara la decisión de política (consentimiento, cifrado, contratos).
+
+Escala de producción al 2026-09-16: 6 equipos reales + 1 de prueba (todos
+autorizados/online), ~29 k marcas, 56 empleados. **9 PINs repetidos entre
+sucursales** → la Fase 1 necesita el manejo de ambigüedad (abajo) y un índice
+`(empresa, pin)` (hoy el índice es por sucursal).
+
+### El mapa real de grupos (SN de producción)
+
+La compatibilidad se agrupa por **versión de algoritmo**, no por ciudad:
+
+| Grupo | Equipos (SN) | Huella | Cara |
+| --- | --- | --- | --- |
+| **v13** | Cochabamba `NYU…541`, Santa Cruz `NYU…456`, El Alto Ceibo `BWS…178`, El Alto Satélite `BWS…024` | ZKFinger 13 — copia **directa** entre los 4 | VL 40.1 |
+| **v10** | La Paz Illampu `SPK…016`, Almacén `UDP…078` | ZKFinger 10 — copia directa entre los 2 | VL 35.4 |
+
+- **Huella:** viaja directa dentro de cada grupo; **no cruza** v13↔v10 (dos islas).
+- **Cara:** viaja entre **todos** por el puente BioPhoto (foto → plantilla local
+  en el destino). Es el camino **universal** de la flota.
+
+### Investigación de casos parecidos (2026-09)
+
+Los servidores ADMS open source (skylinebiz/adms en Node, s0x90 en Go, varios en
+Laravel) son **solo de recepción**: reciben ATTLOG, no empujan plantillas. La
+réplica de biometría entre equipos es territorio de **BioTime** (propietario de
+ZKTeco). Conclusión: recibir marcas está trillado y es seguro; **la réplica de
+plantillas es el diferenciador ("el gancho") y no tiene precedente público**, así
+que se valida contra los equipos reales, no por especificación. La FAQ oficial de
+ZKTeco confirma la vía del puente por foto entre versiones distintas.
+
+### Los cuatro puntos a comprobar antes de apostar
+
+1. **Sintaxis del comando por firmware.** Los M2F de Ceibo/Satélite hablan push
+   **2.4.1** (clásico) y rechazan la sintaxis 3.x con `Return=-1004`. La plantilla
+   v13 es la misma, pero **el comando para empujarla difiere** del que acepta el
+   SenseFace 2A (3.1.x). Hay que probar cada sintaxis.
+2. **Que el equipo donde se enrola entregue la FOTO** (`BIOPHOTO`), no solo la
+   plantilla — sin foto no hay puente entre versiones de cara.
+3. **Que los MB-VL viejos** (Illampu/Almacén, fw `3.0.6S`) **acepten la foto y
+   generen plantilla** (`DATA UPDATE BIOPHOTO … PostBackTmpFlag=1`). Prueba de
+   fuego para meterlos al esquema por cara.
+4. **Capacidad** de cada equipo (`MaxFaceCount`/`MaxUserCount`) — los MB-VL son
+   chicos: el alcance de réplica es por empleado, no "toda la empresa".
+
+### Orden recomendado (piloto de menor a mayor riesgo)
+
+1. **Fase 1 (software) primero** — garantizada, sin política de por medio.
+2. **Piloto de réplica facial:** (A) copia de plantilla v13 **directa
+   Ceibo↔Satélite** (o desde Santa Cruz) — el caso ganador; (B) el **puente por
+   foto** hacia un MB-VL — la prueba que decide si la cara cubre toda la flota.
+3. **Política de datos biométricos** cerrada antes de la Fase 2.
+
+---
+
 ## Fase 0 — Base (✔ ya en producción)
 
 - Receptor multi-generación: push clásico, 2.4.1 y PUSH 3.x con detección
