@@ -246,13 +246,56 @@ export class Reportes implements OnInit {
     ]);
     this.sucursales.set(sucursales);
     this.equipos.set(equipos);
+
+    // Todo lo que se eligio vive en la URL: al volver de una ficha (o con el
+    // boton atras del navegador) la pantalla se arma igual que se dejo.
+    const qp = this.route.snapshot.queryParamMap;
+    const desde = fechaLocal(qp.get('desde'));
+    const hasta = fechaLocal(qp.get('hasta'));
+    if (desde && hasta) this.rango.set([desde, hasta]);
+    const sucursalId = Number(qp.get('sucursalId'));
+    if (sucursalId) this.sucursalId.set(sucursalId);
+    const dispositivoId = Number(qp.get('dispositivoId'));
+    if (dispositivoId) this.dispositivoId.set(dispositivoId);
+    this.busqueda.set(qp.get('q') ?? '');
+    const area = qp.get('area');
+    if (area) this.areaAbierta.set(area);
     // Si venimos del dashboard (click en una sucursal), prefiltrar por su codigo
-    const codigo = this.route.snapshot.queryParamMap.get('sucursal');
+    const codigo = qp.get('sucursal');
     if (codigo) {
       const s = sucursales.find((x) => x.codigo === codigo);
       if (s) this.sucursalId.set(s.id);
     }
+
     await this.generar();
+    // Al volver a un area abierta, la tabla queda a la vista, no arriba del todo.
+    if (this.areaAbierta()) {
+      requestAnimationFrame(() =>
+        document.getElementById('panel-personas')?.scrollIntoView({ block: 'start' }),
+      );
+    }
+  }
+
+  /**
+   * Escribe filtros y area abierta en la URL sin sumar entradas al historial:
+   * la pagina de reportes es una sola entrada, siempre con su ultimo estado.
+   */
+  private sincronizarUrl(): void {
+    const f = this.filtros();
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {
+        desde: f['desde'] ?? null,
+        hasta: f['hasta'] ?? null,
+        sucursalId: f['sucursalId'] ?? null,
+        dispositivoId: f['dispositivoId'] ?? null,
+        q: f['q'] ?? null,
+        area: this.areaAbierta() ?? null,
+        // el codigo del dashboard ya se tradujo a sucursalId
+        sucursal: null,
+      },
+      replaceUrl: true,
+    });
   }
 
   // ---- Periodo ----
@@ -319,6 +362,12 @@ export class Reportes implements OnInit {
 
   alternarArea(nombre: string): void {
     this.areaAbierta.set(this.areaAbierta() === nombre ? null : nombre);
+    this.sincronizarUrl();
+  }
+
+  cerrarArea(): void {
+    this.areaAbierta.set(null);
+    this.sincronizarUrl();
   }
 
   ordenarPor(col: OrdenCol): void {
@@ -430,6 +479,7 @@ export class Reportes implements OnInit {
       if (this.areaAbierta() && !r.empleados.some((e) => (e.area ?? 'Sin area') === this.areaAbierta())) {
         this.areaAbierta.set(null);
       }
+      this.sincronizarUrl();
     } finally {
       this.cargando.set(false);
     }
@@ -532,6 +582,13 @@ function distribuir(lista: EmpleadoReporteDto[]): Distribucion {
 
 function iso(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** "2026-09-01" -> Date local, sin el corrimiento de un dia que da new Date(iso). */
+function fechaLocal(iso: string | null): Date | null {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const [a, m, d] = iso.split('-').map(Number);
+  return new Date(a!, m! - 1, d!);
 }
 
 function mismoDia(a: Date, b: Date): boolean {

@@ -286,7 +286,7 @@
     <!-- Las personas: del area abierta, o el resultado de la busqueda -->
     @if (buscando() || areaActiva(); as panel) {
       @let area = areaActiva();
-      <div class="gx-card mt-4 p-0! overflow-hidden">
+      <div id="panel-personas" class="gx-card mt-4 scroll-mt-4 p-0! overflow-hidden">
         <div class="border-gx-border-soft flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
           <div class="flex items-center gap-2.5">
             @if (!buscando() && area) {
@@ -312,7 +312,7 @@
                 [outlined]="true"
                 (onClick)="imprimirArea(area.nombre)"
               />
-              <p-button icon="pi pi-times" size="small" [text]="true" [rounded]="true" (onClick)="areaAbierta.set(null)" />
+              <p-button icon="pi pi-times" size="small" [text]="true" [rounded]="true" (onClick)="cerrarArea()" />
             }
           </div>
         </div>

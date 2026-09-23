@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Location } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { ApiService, type DiaReporteDto, type EmpleadoReporteDto } from '../../core/api.service';
@@ -17,6 +18,7 @@ export class ReporteEmpleado implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly location = inject(Location);
 
   readonly emp = signal<EmpleadoReporteDto | null>(null);
   readonly cargando = signal(true);
@@ -58,8 +60,14 @@ export class ReporteEmpleado implements OnInit {
     }
   }
 
+  /**
+   * Vuelve a la pantalla anterior tal como estaba (filtros, area abierta,
+   * busqueda): es un "atras" real, no una navegacion nueva a /reportes.
+   * Si la ficha se abrio directo por URL no hay adonde volver: va a la lista.
+   */
   volver(): void {
-    void this.router.navigate(['/reportes']);
+    if (window.history.length > 1) this.location.back();
+    else void this.router.navigate(['/reportes']);
   }
 
   recargar(): void {
