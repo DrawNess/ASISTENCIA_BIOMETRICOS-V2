@@ -9,10 +9,15 @@ import { TagModule } from 'primeng/tag';
 import { TimelineModule } from 'primeng/timeline';
 import { TextareaModule } from 'primeng/textarea';
 import { DialogModule } from 'primeng/dialog';
+import { SelectModule } from 'primeng/select';
+import { DatePickerModule } from 'primeng/datepicker';
+import { CheckboxModule } from 'primeng/checkbox';
 import { AuthService } from '../../core/auth.service';
 import { ApiService } from '../../core/api.service';
 import {
+  CAMPO_LABEL,
   ESTADO_LABEL,
+  TIPOS_PERMISO,
   TIPO_LABEL,
   severidadEstado,
   type MensajeDto,
@@ -46,6 +51,9 @@ interface Hito {
     TimelineModule,
     TextareaModule,
     DialogModule,
+    SelectModule,
+    DatePickerModule,
+    CheckboxModule,
   ],
   templateUrl: './permiso-detalle.html',
 })
@@ -68,6 +76,17 @@ export class PermisoDetalle implements OnInit {
   readonly mensaje = signal('');
   readonly rechazando = signal(false);
   readonly motivoRechazo = signal('');
+
+  // Correccion de RRHH
+  readonly corrigiendo = signal(false);
+  readonly nuevoTipo = signal<string>('');
+  readonly nuevoDesde = signal<Date | null>(null);
+  readonly nuevoHasta = signal<Date | null>(null);
+  readonly nuevoMedioDia = signal(false);
+  readonly razonCorreccion = signal('');
+
+  readonly tipos = TIPOS_PERMISO;
+  readonly campoLabel = CAMPO_LABEL;
 
   readonly tipoLabel = TIPO_LABEL;
   readonly estadoLabel = ESTADO_LABEL;
@@ -97,6 +116,25 @@ export class PermisoDetalle implements OnInit {
   });
 
   readonly puedeCancelar = computed(() => !this.cerrado() && this.esMio());
+
+  /**
+   * Solo RRHH corrige, y no tiene sentido corregir algo rechazado o cancelado.
+   * Un permiso ya aprobado si se corrige: es justo cuando se descubre que el
+   * dia iba a cuenta de vacacion y no con goce.
+   */
+  readonly puedeCorregir = computed(() => {
+    const e = this.permiso()?.estado;
+    return this.esGestor() && e !== undefined && e !== 'rechazado' && e !== 'cancelado';
+  });
+
+  /** Si alguna correccion toco el tipo, cual era el original. */
+  readonly tipoCorregido = computed<string | null>(() => {
+    for (const c of this.permiso()?.correcciones ?? []) {
+      const cambio = c.cambios.find((x) => x.campo === 'tipo');
+      if (cambio) return String(cambio.antes);
+    }
+    return null;
+  });
 
   readonly dias = computed(() => {
     const p = this.permiso();
@@ -271,6 +309,52 @@ export class PermisoDetalle implements OnInit {
     await this.accion('cancelar', {}, 'Solicitud cancelada');
   }
 
+  /** Abre el dialogo ya cargado con lo que hay: RRHH corrige, no reescribe. */
+  abrirCorreccion(): void {
+    const p = this.permiso();
+    if (!p) return;
+    this.nuevoTipo.set(p.tipo);
+    this.nuevoDesde.set(desdeIso(p.fechaDesde));
+    this.nuevoHasta.set(desdeIso(p.fechaHasta));
+    this.nuevoMedioDia.set(p.medioDia);
+    this.razonCorreccion.set('');
+    this.corrigiendo.set(true);
+  }
+
+  async confirmarCorreccion(): Promise<void> {
+    const p = this.permiso();
+    const razon = this.razonCorreccion().trim();
+    if (!p || razon.length < 3) return;
+
+    // Solo se manda lo que cambio: el backend rechaza una correccion vacia.
+    const cambios: Record<string, unknown> = { razon };
+    if (this.nuevoTipo() !== p.tipo) cambios['tipo'] = this.nuevoTipo();
+    const desde = this.nuevoDesde();
+    const hasta = this.nuevoHasta();
+    if (desde && aIso(desde) !== p.fechaDesde.slice(0, 10)) cambios['fechaDesde'] = aIso(desde);
+    if (hasta && aIso(hasta) !== p.fechaHasta.slice(0, 10)) cambios['fechaHasta'] = aIso(hasta);
+    if (this.nuevoMedioDia() !== p.medioDia) cambios['medioDia'] = this.nuevoMedioDia();
+
+    if (Object.keys(cambios).length === 1) {
+      this.toast.add({ severity: 'warn', summary: 'No cambiaste nada' });
+      return;
+    }
+    await this.accion('corregir', cambios, 'Correccion guardada');
+    this.corrigiendo.set(false);
+  }
+
+  /** Como mostrar el antes/despues de cada campo corregido. */
+  valor(campo: string, v: unknown): string {
+    if (v === null || v === undefined || v === '') return '—';
+    if (campo === 'tipo') return TIPO_LABEL[String(v)] ?? String(v);
+    if (campo === 'medioDia') return v ? 'Si' : 'No';
+    if (campo === 'fechaDesde' || campo === 'fechaHasta') {
+      const [a, m, d] = [String(v).slice(0, 4), String(v).slice(5, 7), String(v).slice(8, 10)];
+      return `${d}/${m}/${a}`;
+    }
+    return String(v);
+  }
+
   private async accion(ruta: string, body: object, ok: string): Promise<void> {
     this.procesando.set(true);
     try {
@@ -285,7 +369,70 @@ export class PermisoDetalle implements OnInit {
     }
   }
 
+  /** Folio del documento: correlativo del permiso, con ceros a la izquierda. */
+  folio(): string {
+    return String(this.permiso()?.id ?? 0).padStart(6, '0');
+  }
+
+  hoy(): Date {
+    return new Date();
+  }
+
+  /** La columna "Resultado" del cuadro de tramite, en lenguaje de documento. */
+  resultadoHito(h: Hito): string {
+    if (h.estado === 'cortado') return 'Rechazado';
+    if (h.estado === 'hecho') return 'Conforme';
+    if (h.estado === 'actual') return 'En revision';
+    return 'Pendiente';
+  }
+
+  /**
+   * Los casilleros de firma de la hoja. Si una etapa ya se resolvio va el
+   * nombre y la fecha impresos; si no, queda el casillero en blanco para
+   * firmar a mano.
+   */
+  firmas(): { rol: string; nombre: string; fecha: string }[] {
+    const p = this.permiso();
+    if (!p) return [];
+    const f = (d: string | null): string => (d ? fechaCorta(d) : 'Fecha: ____ / ____ / ________');
+    const casilleros = [
+      { rol: 'Solicitante', nombre: p.empleado.nombre, fecha: fechaCorta(p.creado) },
+    ];
+    // Sin jefe de area esa firma no existe: no se imprime un casillero vacio
+    // que nadie va a firmar.
+    if (p.cadena.jefes.length > 0 || p.aprobadoJefePor) {
+      casilleros.push({
+        rol: 'Jefe de area',
+        nombre: p.aprobadoJefePor
+          ? this.nombre(p.aprobadoJefePor)
+          : p.cadena.jefes.map((j) => this.nombre(j)).join(' / '),
+        fecha: f(p.aprobadoJefeEn),
+      });
+    }
+    casilleros.push({
+      rol: 'Recursos Humanos',
+      nombre: p.aprobadoRrhhPor ? this.nombre(p.aprobadoRrhhPor) : '',
+      fecha: f(p.aprobadoRrhhEn),
+    });
+    return casilleros;
+  }
+
   imprimir(): void {
     window.print();
   }
+}
+
+function fechaCorta(iso: string): string {
+  const d = new Date(iso);
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+}
+
+/** Las fechas del permiso son dias sin hora: se arman en local para el picker. */
+function desdeIso(iso: string): Date {
+  const [a, m, d] = iso.slice(0, 10).split('-').map(Number);
+  return new Date(a ?? 0, (m ?? 1) - 1, d ?? 1);
+}
+
+function aIso(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }

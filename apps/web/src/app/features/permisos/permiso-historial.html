@@ -1,0 +1,229 @@
+<div class="gx-card mt-4 mb-4 p-4">
+  <div class="flex flex-wrap items-end gap-3">
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">El periodo mira</span>
+      <p-select
+        appendTo="body"
+        [options]="ejes"
+        optionLabel="label"
+        optionValue="value"
+        [ngModel]="eje()"
+        (ngModelChange)="eje.set($event)"
+        styleClass="w-48"
+      />
+    </label>
+
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Periodo</span>
+      <p-datepicker
+        appendTo="body"
+        selectionMode="range"
+        dateFormat="dd/mm/yy"
+        [readonlyInput]="true"
+        [showIcon]="true"
+        [ngModel]="rango()"
+        (ngModelChange)="rango.set($event)"
+        placeholder="Todo"
+        styleClass="w-56"
+      />
+    </label>
+
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Estado</span>
+      <p-select
+        appendTo="body"
+        [options]="estados"
+        optionLabel="label"
+        optionValue="value"
+        [ngModel]="estado()"
+        (ngModelChange)="estado.set($event)"
+        [showClear]="true"
+        placeholder="Todos"
+        styleClass="w-52"
+      />
+    </label>
+
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Tipo</span>
+      <p-select
+        appendTo="body"
+        [options]="tipos"
+        optionLabel="label"
+        optionValue="value"
+        [ngModel]="tipo()"
+        (ngModelChange)="tipo.set($event)"
+        [showClear]="true"
+        placeholder="Todos"
+        styleClass="w-52"
+      />
+    </label>
+
+    @if (areas().length > 0) {
+      <label class="flex flex-col gap-1.5">
+        <span class="text-gx-muted text-xs font-semibold">Area</span>
+        <p-select
+          appendTo="body"
+          [options]="areas()"
+          optionLabel="nombre"
+          optionValue="id"
+          [ngModel]="areaId()"
+          (ngModelChange)="areaId.set($event)"
+          [showClear]="true"
+          placeholder="Todas"
+          styleClass="w-48"
+        />
+      </label>
+    }
+
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Buscar</span>
+      <input
+        pInputText
+        placeholder="Nombre o motivo..."
+        class="w-52"
+        [ngModel]="texto()"
+        (ngModelChange)="texto.set($event)"
+        (keyup.enter)="buscar()"
+      />
+    </label>
+
+    <div class="flex gap-2">
+      <p-button label="Buscar" icon="pi pi-search" [loading]="cargando()" (onClick)="buscar()" />
+      <p-button label="Limpiar" severity="secondary" [text]="true" (onClick)="limpiar()" />
+    </div>
+  </div>
+
+  @if (!cargando()) {
+    @let r = resumen();
+    <div class="text-gx-muted mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs">
+      <span><strong class="text-gx-heading">{{ r.total }}</strong> solicitudes</span>
+      <span class="text-gx-success"><strong>{{ r.aprobados }}</strong> aprobadas</span>
+      <span class="text-gx-danger"><strong>{{ r.rechazados }}</strong> rechazadas</span>
+      <span class="text-gx-warn"><strong>{{ r.enTramite }}</strong> en tramite</span>
+    </div>
+  }
+</div>
+
+<div class="gx-card p-0!">
+  <p-table [value]="permisos()" [loading]="cargando()" [paginator]="permisos().length > 25" [rows]="25">
+    <ng-template #header>
+      <tr>
+        <th>Empleado</th>
+        <th>Tipo</th>
+        <th>Dias solicitados</th>
+        <th>Criterio</th>
+        <th>Recorrido</th>
+        <th>Aprobaciones</th>
+        <th></th>
+      </tr>
+    </ng-template>
+
+    <ng-template #body let-p>
+      <tr>
+        <td>
+          <div class="font-semibold">{{ p.empleado.nombre }}</div>
+          <div class="text-gx-muted text-xs">
+            {{ p.empleado.sucursal.codigo }}-{{ p.empleado.pin }}
+          </div>
+        </td>
+
+        <td>
+          <div class="text-sm">{{ etiquetaTipo(p.tipo) }}</div>
+          <p-tag [severity]="severidad(p.estado)" [value]="etiquetaEstado(p.estado)" styleClass="mt-1" />
+        </td>
+
+        <td class="tabular-nums">
+          <div class="text-sm">
+            {{ p.fechaDesde | date: 'dd/MM/yy' : 'UTC' }} - {{ p.fechaHasta | date: 'dd/MM/yy' : 'UTC' }}
+          </div>
+          <div class="text-gx-muted text-xs">
+            {{ dias(p) }} {{ dias(p) === 1 ? 'dia' : 'dias' }}
+            @if (p.medioDia) {
+              <span>(medio dia)</span>
+            }
+          </div>
+        </td>
+
+        <!-- El criterio: lo que pidio y, si lo rechazaron, por que -->
+        <td class="max-w-64">
+          <div class="truncate text-sm" [title]="p.motivo">{{ p.motivo }}</div>
+          @if (p.rechazoMotivo) {
+            <div class="text-gx-danger mt-0.5 truncate text-xs" [title]="p.rechazoMotivo">
+              Rechazo: {{ p.rechazoMotivo }}
+            </div>
+          }
+          @if (p.mensajes > 0) {
+            <div class="text-gx-muted mt-0.5 text-xs">
+              <i class="pi pi-comments text-[0.65rem]"></i>
+              {{ p.mensajes }} {{ p.mensajes === 1 ? 'mensaje' : 'mensajes' }}
+            </div>
+          }
+        </td>
+
+        <td>
+          <app-permiso-camino
+            [estado]="p.estado"
+            [etapaRechazo]="p.etapaRechazo"
+            [tieneJefe]="p.tieneJefe"
+          />
+        </td>
+
+        <!--
+          La hora exacta de cada firma, que es lo que se audita. Ojo: al
+          rechazar se sella la misma columna que al aprobar, asi que hay que
+          mirar etapaRechazo para no leer un rechazo como una aprobacion.
+        -->
+        <td class="text-xs whitespace-nowrap">
+          @if (p.aprobadoJefeEn) {
+            <div [class.text-gx-danger]="p.etapaRechazo === 'jefe'">
+              <span class="text-gx-muted">
+                {{ p.etapaRechazo === 'jefe' ? 'Rechazado por:' : 'Jefe:' }}
+              </span>
+              <span class="font-semibold">{{ nombre(p.aprobadoJefePor) }}</span>
+              <span class="tabular-nums">{{ p.aprobadoJefeEn | date: 'dd/MM HH:mm' }}</span>
+              <span class="text-gx-muted">({{ demora(p.horasHastaJefe) }})</span>
+            </div>
+          }
+          @if (p.aprobadoRrhhEn) {
+            <div class="mt-0.5" [class.text-gx-danger]="p.etapaRechazo === 'rrhh'">
+              <span class="text-gx-muted">
+                {{ p.etapaRechazo === 'rrhh' ? 'Rechazado por:' : 'RRHH:' }}
+              </span>
+              <span class="font-semibold">{{ nombre(p.aprobadoRrhhPor) }}</span>
+              <span class="tabular-nums">{{ p.aprobadoRrhhEn | date: 'dd/MM HH:mm' }}</span>
+              <span class="text-gx-muted">({{ demora(p.horasHastaRrhh) }})</span>
+            </div>
+          }
+          @if (p.horasTotal !== null) {
+            <div class="text-gx-muted mt-0.5">
+              {{ p.estado === 'aprobado' ? 'Aprobado en' : 'Resuelto en' }}: {{ demora(p.horasTotal) }}
+            </div>
+          }
+          @if (!p.aprobadoJefeEn && !p.aprobadoRrhhEn) {
+            <span class="text-gx-muted italic">
+              {{ p.estado === 'cancelado' ? 'Cancelado sin resolver' : 'Pendiente de firma' }}
+            </span>
+          }
+        </td>
+
+        <td class="text-right">
+          <p-button
+            label="Ver"
+            icon="pi pi-external-link"
+            size="small"
+            [text]="true"
+            [routerLink]="['/permisos', p.id]"
+          />
+        </td>
+      </tr>
+    </ng-template>
+
+    <ng-template #emptymessage>
+      <tr>
+        <td colspan="7" class="text-gx-muted py-8 text-center">
+          No hay permisos en ese periodo con esos filtros.
+        </td>
+      </tr>
+    </ng-template>
+  </p-table>
+</div>

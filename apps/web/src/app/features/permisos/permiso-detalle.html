@@ -19,6 +19,16 @@
           [outlined]="true"
           (onClick)="imprimir()"
         />
+        @if (puedeCorregir()) {
+          <p-button
+            label="Corregir"
+            icon="pi pi-pencil"
+            severity="secondary"
+            [outlined]="true"
+            [disabled]="procesando()"
+            (onClick)="abrirCorreccion()"
+          />
+        }
         @if (puedeCancelar()) {
           <p-button
             label="Cancelar solicitud"
@@ -48,7 +58,7 @@
       </div>
     </div>
 
-    <div class="gx-card p-5">
+    <div class="gx-card p-5 print:hidden">
       <!-- Encabezado del documento -->
       <div
         class="border-gx-report-border flex flex-wrap items-start justify-between gap-4 border-b pb-4"
@@ -57,7 +67,14 @@
           <div class="text-gx-muted text-[0.62rem] font-semibold tracking-wider uppercase">
             Solicitud de permiso Nº {{ p.id }}
           </div>
-          <h1 class="mt-0.5 text-xl">{{ tipoLabel[p.tipo] ?? p.tipo }}</h1>
+          <h1 class="mt-0.5 text-xl">
+            {{ tipoLabel[p.tipo] }}
+            @if (tipoCorregido(); as t) {
+              <span class="text-gx-muted text-sm font-normal">
+                (corregido, antes: {{ tipoLabel[t] }})
+              </span>
+            }
+          </h1>
           <div class="text-gx-muted mt-1 text-sm">
             {{ p.empleado.nombre }}
             <span class="font-mono text-xs">ID {{ p.empleado.pin }}</span>
@@ -76,13 +93,13 @@
           <div class="text-gx-muted text-[0.6rem] font-semibold tracking-wider uppercase">
             Desde
           </div>
-          <div class="font-semibold">{{ p.fechaDesde | date: 'dd/MM/yyyy' }}</div>
+          <div class="font-semibold">{{ p.fechaDesde | date: 'dd/MM/yyyy' : 'UTC' }}</div>
         </div>
         <div>
           <div class="text-gx-muted text-[0.6rem] font-semibold tracking-wider uppercase">
             Hasta
           </div>
-          <div class="font-semibold">{{ p.fechaHasta | date: 'dd/MM/yyyy' }}</div>
+          <div class="font-semibold">{{ p.fechaHasta | date: 'dd/MM/yyyy' : 'UTC' }}</div>
         </div>
         <div>
           <div class="text-gx-muted text-[0.6rem] font-semibold tracking-wider uppercase">
@@ -112,6 +129,38 @@
         </div>
         <p class="text-sm whitespace-pre-line">{{ p.motivo }}</p>
       </div>
+
+      <!-- Correcciones de RRHH: parte del respaldo documental, se imprime -->
+      @if (p.correcciones.length > 0) {
+        <div class="border-gx-warn/40 bg-gx-warn/5 mt-4 rounded-lg border p-4">
+          <h2 class="mb-2 flex items-center gap-1.5 text-sm">
+            <i class="pi pi-pencil text-xs"></i>
+            Correcciones de RRHH
+          </h2>
+          <div class="flex flex-col gap-3">
+            @for (c of p.correcciones; track c.id) {
+              <div class="text-sm">
+                <div class="text-gx-muted text-xs">
+                  <span class="font-semibold">{{ nombre(c.por) }}</span>
+                  ·
+                  <span class="tabular-nums">{{ c.cuando | date: 'dd/MM/yyyy HH:mm' }}</span>
+                </div>
+                <ul class="mt-1 ml-4 list-disc">
+                  @for (cambio of c.cambios; track cambio.campo) {
+                    <li>
+                      {{ campoLabel[cambio.campo] }}:
+                      <span class="text-gx-muted line-through">{{ valor(cambio.campo, cambio.antes) }}</span>
+                      <i class="pi pi-arrow-right mx-1 text-[0.6rem]"></i>
+                      <span class="font-semibold">{{ valor(cambio.campo, cambio.despues) }}</span>
+                    </li>
+                  }
+                </ul>
+                <div class="mt-1 text-xs italic">Motivo del cambio: {{ c.razon }}</div>
+              </div>
+            }
+          </div>
+        </div>
+      }
 
       <!-- Recorrido -->
       <div class="mt-6">
@@ -216,22 +265,161 @@
         </div>
       </div>
 
-      <!-- Firmas: la hoja impresa es el respaldo documental -->
-      <div class="mt-10 hidden grid-cols-3 gap-8 print:grid">
-        <div class="text-center">
-          <div class="border-gx-report-border mb-1 border-t pt-1 text-xs">Solicitante</div>
-          <div class="text-[0.62rem]">{{ p.empleado.nombre }}</div>
+    </div>
+
+    <!--
+      HOJA IMPRESA. Documento formal y ejecutivo: sin la conversacion, con el
+      cuadro de tramite (etapas, responsables y hora de cada firma) y espacio
+      real para firmar. Solo existe en papel (hidden print:block).
+    -->
+    <section class="hoja-permiso hidden print:block">
+      <header class="hoja-membrete">
+        <div>
+          <div class="hoja-empresa">{{ p.empresa?.nombre ?? 'Gemmatex' }}</div>
+          <div class="hoja-subtitulo">Departamento de Recursos Humanos</div>
         </div>
-        <div class="text-center">
-          <div class="border-gx-report-border mb-1 border-t pt-1 text-xs">Jefe de area</div>
-          <div class="text-[0.62rem]">{{ nombre(p.aprobadoJefePor) }}</div>
+        <div class="hoja-folio">
+          <div class="hoja-folio-num">N&ordm; {{ folio() }}</div>
+          <div class="hoja-folio-estado">{{ estadoLabel[p.estado] }}</div>
         </div>
-        <div class="text-center">
-          <div class="border-gx-report-border mb-1 border-t pt-1 text-xs">RRHH</div>
-          <div class="text-[0.62rem]">{{ nombre(p.aprobadoRrhhPor) }}</div>
+      </header>
+
+      <h1 class="hoja-titulo">Solicitud de permiso / licencia</h1>
+
+      <table class="hoja-tabla">
+        <tbody>
+          <tr>
+            <th>Trabajador</th>
+            <td>{{ p.empleado.nombre }}</td>
+            <th>N&ordm; de registro</th>
+            <td>{{ p.empleado.pin }}</td>
+          </tr>
+          <tr>
+            <th>Sucursal</th>
+            <td>{{ p.empleado.sucursal.nombre ?? p.empleado.sucursal.codigo }}</td>
+            <th>&Aacute;rea</th>
+            <td>{{ p.cadena.area?.nombre ?? 'Sin area asignada' }}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <table class="hoja-tabla">
+        <tbody>
+          <tr>
+            <th>Tipo de permiso</th>
+            <td colspan="3">
+              <strong>{{ tipoLabel[p.tipo] }}</strong>
+              @if (tipoCorregido(); as t) {
+                <span class="hoja-nota">
+                  (rectificado por RRHH; solicitado como {{ tipoLabel[t] }})
+                </span>
+              }
+            </td>
+          </tr>
+          <tr>
+            <th>Desde</th>
+            <td>{{ p.fechaDesde | date: 'dd/MM/yyyy' : 'UTC' }}</td>
+            <th>Hasta</th>
+            <td>{{ p.fechaHasta | date: 'dd/MM/yyyy' : 'UTC' }}</td>
+          </tr>
+          <tr>
+            <th>Duraci&oacute;n</th>
+            <td>{{ dias() }} {{ dias() === 1 ? 'dia' : 'dias' }}{{ p.medioDia ? ' (medio dia)' : '' }}</td>
+            <th>Solicitado el</th>
+            <td>{{ p.creado | date: 'dd/MM/yyyy HH:mm' }}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="hoja-bloque">
+        <div class="hoja-bloque-titulo">Motivo declarado por el solicitante</div>
+        <p class="hoja-motivo">{{ p.motivo }}</p>
+        <div class="hoja-pie-bloque">
+          Presentado por {{ nombre(p.solicitadoPor) }}
         </div>
       </div>
-    </div>
+
+      @if (p.correcciones.length > 0) {
+        <div class="hoja-bloque">
+          <div class="hoja-bloque-titulo">Rectificaciones de Recursos Humanos</div>
+          <table class="hoja-tabla hoja-tabla-lista">
+            <thead>
+              <tr>
+                <th>Fecha y hora</th>
+                <th>Responsable</th>
+                <th>Rectificaci&oacute;n</th>
+                <th>Fundamento</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (c of p.correcciones; track c.id) {
+                <tr>
+                  <td class="tabular-nums">{{ c.cuando | date: 'dd/MM/yyyy HH:mm' }}</td>
+                  <td>{{ nombre(c.por) }}</td>
+                  <td>
+                    @for (cambio of c.cambios; track cambio.campo) {
+                      <div>
+                        {{ campoLabel[cambio.campo] }}:
+                        {{ valor(cambio.campo, cambio.antes) }} &rarr;
+                        <strong>{{ valor(cambio.campo, cambio.despues) }}</strong>
+                      </div>
+                    }
+                  </td>
+                  <td>{{ c.razon }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+
+      <div class="hoja-bloque">
+        <div class="hoja-bloque-titulo">Cuadro de tr&aacute;mite</div>
+        <table class="hoja-tabla hoja-tabla-lista">
+          <thead>
+            <tr>
+              <th class="w-8">#</th>
+              <th>Etapa</th>
+              <th>Responsable</th>
+              <th>Fecha y hora</th>
+              <th>Resultado</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (h of hitos(); track $index) {
+              <tr>
+                <td class="tabular-nums">{{ $index + 1 }}</td>
+                <td>{{ h.titulo }}</td>
+                <td>{{ h.quien ?? '—' }}</td>
+                <td class="tabular-nums">
+                  {{ h.cuando ? (h.cuando | date: 'dd/MM/yyyy HH:mm') : '—' }}
+                </td>
+                <td>{{ resultadoHito(h) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        @if (p.rechazoMotivo) {
+          <div class="hoja-pie-bloque">Fundamento del rechazo: {{ p.rechazoMotivo }}</div>
+        }
+      </div>
+
+      <div class="hoja-firmas">
+        @for (f of firmas(); track f.rol) {
+          <div class="hoja-firma">
+            <div class="hoja-firma-linea"></div>
+            <div class="hoja-firma-rol">{{ f.rol }}</div>
+            <div class="hoja-firma-nombre">{{ f.nombre }}</div>
+            <div class="hoja-firma-fecha">{{ f.fecha }}</div>
+          </div>
+        }
+      </div>
+
+      <footer class="hoja-pie">
+        Documento generado por el sistema de asistencia · Solicitud N&ordm; {{ folio() }} ·
+        Impreso el {{ hoy() | date: 'dd/MM/yyyy HH:mm' }}
+      </footer>
+    </section>
   </div>
 
   <!-- Rechazo: el motivo es obligatorio y queda en el recorrido -->
@@ -267,6 +455,101 @@
         [disabled]="motivoRechazo().trim().length < 3 || procesando()"
         [loading]="procesando()"
         (onClick)="confirmarRechazo()"
+      />
+    </ng-template>
+  </p-dialog>
+
+  <!--
+    Correccion de RRHH: el caso tipico es que el trabajador no sepa si su dia
+    es con goce o a cuenta de vacacion. No reinicia el tramite, solo corrige y
+    queda escrito en la hoja.
+  -->
+  <p-dialog
+    header="Corregir solicitud"
+    [visible]="corrigiendo()"
+    (visibleChange)="corrigiendo.set($event)"
+    [modal]="true"
+    [style]="{ width: '30rem' }"
+    [draggable]="false"
+  >
+    <p class="text-gx-muted mb-3 text-sm">
+      El cambio queda registrado con tu nombre y la hora, y sale impreso en la solicitud.
+    </p>
+    <div class="flex flex-col gap-3">
+      <label class="flex flex-col gap-1.5">
+        <span class="text-gx-muted text-xs font-semibold">Tipo de permiso</span>
+        <p-select
+          appendTo="body"
+          [options]="tipos"
+          optionLabel="label"
+          optionValue="value"
+          [ngModel]="nuevoTipo()"
+          (ngModelChange)="nuevoTipo.set($event)"
+          styleClass="w-full"
+        />
+      </label>
+
+      <div class="grid grid-cols-2 gap-3">
+        <label class="flex flex-col gap-1.5">
+          <span class="text-gx-muted text-xs font-semibold">Desde</span>
+          <p-datepicker
+            appendTo="body"
+            dateFormat="dd/mm/yy"
+            [readonlyInput]="true"
+            [ngModel]="nuevoDesde()"
+            (ngModelChange)="nuevoDesde.set($event)"
+            styleClass="w-full"
+          />
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <span class="text-gx-muted text-xs font-semibold">Hasta</span>
+          <p-datepicker
+            appendTo="body"
+            dateFormat="dd/mm/yy"
+            [readonlyInput]="true"
+            [ngModel]="nuevoHasta()"
+            (ngModelChange)="nuevoHasta.set($event)"
+            styleClass="w-full"
+          />
+        </label>
+      </div>
+
+      <label class="flex items-center gap-2">
+        <p-checkbox
+          [binary]="true"
+          [ngModel]="nuevoMedioDia()"
+          (ngModelChange)="nuevoMedioDia.set($event)"
+        />
+        <span class="text-sm">Medio dia</span>
+      </label>
+
+      <label class="flex flex-col gap-1.5">
+        <span class="text-gx-muted text-xs font-semibold">
+          Por que se corrige (obligatorio)
+        </span>
+        <textarea
+          pTextarea
+          rows="3"
+          class="w-full"
+          placeholder="Ej: no le corresponde goce de haber, va a cuenta de vacacion"
+          [ngModel]="razonCorreccion()"
+          (ngModelChange)="razonCorreccion.set($event)"
+        ></textarea>
+      </label>
+    </div>
+    <ng-template #footer>
+      <p-button
+        label="Cancelar"
+        severity="secondary"
+        [text]="true"
+        (onClick)="corrigiendo.set(false)"
+      />
+      <p-button
+        label="Guardar correccion"
+        icon="pi pi-check"
+        [disabled]="razonCorreccion().trim().length < 3 || procesando()"
+        [loading]="procesando()"
+        (onClick)="confirmarCorreccion()"
       />
     </ng-template>
   </p-dialog>

@@ -37,6 +37,56 @@ const mensajeSchema = z.object({
   cuerpo: z.string().trim().min(1, 'El mensaje no puede estar vacio').max(4000),
 });
 
+/** RRHH corrige la solicitud; la razon es obligatoria porque se imprime. */
+const correccionSchema = z
+  .object({
+    tipo: z.enum(['vacacion', 'licencia_medica', 'permiso_goce', 'permiso_sin_goce', 'otro']).optional(),
+    fechaDesde: FECHA.optional(),
+    fechaHasta: FECHA.optional(),
+    medioDia: z.boolean().optional(),
+    motivo: z.string().trim().min(3).optional(),
+    razon: z
+      .string({ message: 'Explica por que se corrige' })
+      .trim()
+      .min(3, 'Explica por que se corrige (minimo 3 caracteres)')
+      .max(500),
+  })
+  .refine(
+    (v) =>
+      v.tipo !== undefined ||
+      v.fechaDesde !== undefined ||
+      v.fechaHasta !== undefined ||
+      v.medioDia !== undefined ||
+      v.motivo !== undefined,
+    'No enviaste ningun campo para corregir',
+  );
+
+/** Los filtros llegan por querystring, asi que todo entra como texto. */
+const historialSchema = z.object({
+  eje: z.enum(['permiso', 'solicitud', 'aprobacion']).optional(),
+  desde: FECHA.optional(),
+  hasta: FECHA.optional(),
+  estado: z
+    .enum(['solicitado', 'aprobado_jefe', 'aprobado', 'rechazado', 'cancelado'])
+    .optional(),
+  tipo: z
+    .enum(['vacacion', 'licencia_medica', 'permiso_goce', 'permiso_sin_goce', 'otro'])
+    .optional(),
+  empleadoId: z.coerce.number().int().positive().optional(),
+  areaId: z.coerce.number().int().positive().optional(),
+  q: z.string().trim().max(120).optional(),
+});
+
+/** Descarta los vacios antes de validar: `?estado=` no debe romper. */
+function parseFiltros<T>(schema: z.ZodType<T>, query: Record<string, string>): T {
+  const limpio = Object.fromEntries(
+    Object.entries(query).filter(([, v]) => v !== undefined && v !== ''),
+  );
+  const r = schema.safeParse(limpio);
+  if (!r.success) throw new BadRequestException(r.error.issues[0]?.message ?? 'Filtros invalidos');
+  return r.data;
+}
+
 @Controller()
 @UseGuards(SessionGuard, RolesGuard)
 export class PermisosController {
@@ -62,6 +112,16 @@ export class PermisosController {
     return this.permisos.bandeja(u);
   }
 
+  /**
+   * Historial: lo que ya paso, con la hora de cada aprobacion y su criterio.
+   * El alcance lo decide el rol (rrhh/admin toda la empresa; jefe su area).
+   */
+  @Get('permisos/historial')
+  historial(@UsuarioActual() u: UsuarioSesion, @Query() query: Record<string, string>) {
+    const f = parseFiltros(historialSchema, query);
+    return this.permisos.historial(u, f);
+  }
+
   /** A quien le va a llegar mi solicitud (se muestra antes de enviarla). */
   @Get('permisos/cadena')
   cadena(@UsuarioActual() u: UsuarioSesion, @Query('empleadoId') empleadoId?: string) {
@@ -85,6 +145,19 @@ export class PermisosController {
     const r = mensajeSchema.safeParse(body);
     if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
     return this.permisos.agregarMensaje(u, id, r.data.cuerpo);
+  }
+
+  /** Correccion de RRHH (ej: de permiso con goce a cuenta de vacacion). */
+  @Post('permisos/:id/corregir')
+  @HttpCode(200)
+  corregir(
+    @UsuarioActual() u: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: unknown,
+  ) {
+    const r = correccionSchema.safeParse(body);
+    if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
+    return this.permisos.corregir(u, id, r.data);
   }
 
   @Post('permisos/:id/aprobar')

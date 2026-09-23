@@ -27,7 +27,7 @@ export interface PermisoDto {
     nombre: string;
     pin: string;
     areaId: number | null;
-    sucursal: { codigo: string };
+    sucursal: { codigo: string; nombre?: string };
   };
   solicitadoPor: PersonaDto;
   aprobadoJefePor: PersonaDto | null;
@@ -48,10 +48,30 @@ export interface CadenaDto {
   rrhh: PersonaDto[];
 }
 
+/** Una correccion de RRHH, reconstruida desde auditoria. */
+export interface CorreccionDto {
+  id: number;
+  cuando: string;
+  por: PersonaDto | null;
+  razon: string;
+  cambios: { campo: string; antes: unknown; despues: unknown }[];
+}
+
 export interface PermisoDetalleDto extends PermisoDto {
+  /** Membrete de la hoja impresa. */
+  empresa: { nombre: string } | null;
   mensajes: MensajeDto[];
+  correcciones: CorreccionDto[];
   cadena: Omit<CadenaDto, 'empleado'>;
 }
+
+export const CAMPO_LABEL: Record<string, string> = {
+  tipo: 'Tipo de permiso',
+  fechaDesde: 'Desde',
+  fechaHasta: 'Hasta',
+  medioDia: 'Medio dia',
+  motivo: 'Motivo',
+};
 
 export const TIPOS_PERMISO = [
   { label: 'Permiso con goce de haber', value: 'permiso_goce' },

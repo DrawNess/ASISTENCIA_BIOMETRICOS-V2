@@ -8,6 +8,38 @@ import type { UsuarioSesion } from '@asistencia/shared';
 import type { EstadoPermiso, Prisma, TipoPermiso } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 
+/** Filtros del historial. Todo opcional: sin filtros trae lo ultimo. */
+/**
+ * Correccion de RRHH: el trabajador muchas veces no sabe si su dia es con goce
+ * o a cuenta de vacacion, y quien lo define es RRHH. Todo lo que llega aca
+ * queda auditado con el valor anterior.
+ */
+export interface CorreccionInput {
+  tipo?: TipoPermiso;
+  fechaDesde?: string;
+  fechaHasta?: string;
+  medioDia?: boolean;
+  motivo?: string;
+  /** Por que se corrige: obligatorio, es lo que se lee despues en la hoja. */
+  razon: string;
+}
+
+/** Sobre que fecha se aplica el periodo del historial. */
+export type EjeFecha = 'permiso' | 'solicitud' | 'aprobacion';
+
+export interface HistorialFiltros {
+  /** Que fecha mira el periodo: los dias del permiso, la solicitud o la firma. */
+  eje?: EjeFecha;
+  desde?: string;
+  hasta?: string;
+  estado?: EstadoPermiso;
+  tipo?: TipoPermiso;
+  empleadoId?: number;
+  areaId?: number;
+  /** Busca en el nombre del empleado y en el motivo. */
+  q?: string;
+}
+
 export interface SolicitudInput {
   tipo: TipoPermiso;
   fechaDesde: string;
@@ -25,7 +57,7 @@ const INCLUIR = {
       nombre: true,
       pin: true,
       areaId: true,
-      sucursal: { select: { codigo: true } },
+      sucursal: { select: { codigo: true, nombre: true } },
     },
   },
   solicitadoPor: { select: { nombreCompleto: true, email: true } },
@@ -263,6 +295,115 @@ export class PermisosService {
   }
 
   /**
+   * Historial: todo lo que paso, no solo lo pendiente. Un permiso aprobado
+   * desaparecia de la bandeja y no quedaba a la vista en ningun lado, asi que
+   * no se podia responder "cuando se aprobo el de fulano y con que motivo".
+   * Devuelve la hora de cada etapa y cuanto tardo, ademas del criterio
+   * (motivo del solicitante, motivo del rechazo y si hubo conversacion).
+   */
+  async historial(u: UsuarioSesion, f: HistorialFiltros) {
+    const db = this.prisma.client;
+    const alcance = await this.alcanceDeLectura(u);
+    if (alcance === null) return [];
+
+    const q = f.q?.trim();
+    // Los filtros van dentro de AND: tanto el alcance del rol como la busqueda
+    // libre usan OR, y si se mezclaran en el mismo objeto uno pisaria al otro
+    // (un jefe buscando texto terminaria viendo toda la empresa).
+    const permisos = await db.permiso.findMany({
+      where: {
+        empresaId: u.empresaId,
+        AND: [
+          alcance,
+          ...(f.estado ? [{ estado: f.estado }] : []),
+          ...(f.tipo ? [{ tipo: f.tipo }] : []),
+          ...(f.empleadoId ? [{ empleadoId: f.empleadoId }] : []),
+          ...(f.areaId ? [{ empleado: { areaId: f.areaId } }] : []),
+          ...this.rangoDeFechas(f),
+          ...(q
+            ? [
+                {
+                  OR: [
+                    { empleado: { nombre: { contains: q, mode: 'insensitive' as const } } },
+                    { motivo: { contains: q, mode: 'insensitive' as const } },
+                  ],
+                },
+              ]
+            : []),
+        ],
+      },
+      include: { ...INCLUIR, _count: { select: { mensajes: true } } },
+      orderBy: [{ fechaDesde: 'desc' }, { id: 'desc' }],
+      take: 500,
+    });
+
+    const horas = (a: Date | null, b: Date | null): number | null =>
+      a && b ? Math.round(((b.getTime() - a.getTime()) / 3_600_000) * 10) / 10 : null;
+
+    // conEtapa agrega tieneJefe, que es lo que dibuja el camino en la tabla.
+    return (await this.conEtapa(permisos)).map((p) => ({
+      ...p,
+      mensajes: p._count.mensajes,
+      // Cuanto tardo cada escalon: sirve para ver donde se traban las cosas.
+      horasHastaJefe: horas(p.creado, p.aprobadoJefeEn),
+      horasHastaRrhh: horas(p.aprobadoJefeEn ?? p.creado, p.aprobadoRrhhEn),
+      horasTotal: horas(p.creado, p.aprobadoRrhhEn),
+    }));
+  }
+
+  /**
+   * El periodo puede mirar tres cosas distintas y la diferencia importa: un
+   * permiso pedido y aprobado hoy pero tomado en octubre no aparece si solo
+   * se miran los dias del permiso, y justamente esos son los que se auditan.
+   */
+  private rangoDeFechas(f: HistorialFiltros): Prisma.PermisoWhereInput[] {
+    if (!f.desde && !f.hasta) return [];
+    const desde = f.desde ? new Date(`${f.desde}T00:00:00Z`) : undefined;
+    // Hasta el final del dia, si no un permiso aprobado a las 15:00 se escapa.
+    const hasta = f.hasta ? new Date(`${f.hasta}T23:59:59.999Z`) : undefined;
+
+    if (f.eje === 'solicitud') {
+      return [{ creado: { ...(desde ? { gte: desde } : {}), ...(hasta ? { lte: hasta } : {}) } }];
+    }
+    if (f.eje === 'aprobacion') {
+      // Vale la firma final de RRHH y, si no llego, la del jefe: asi tambien
+      // entran los rechazos de la primera etapa.
+      return [
+        {
+          OR: [
+            { aprobadoRrhhEn: { ...(desde ? { gte: desde } : {}), ...(hasta ? { lte: hasta } : {}) } },
+            {
+              aprobadoRrhhEn: null,
+              aprobadoJefeEn: { ...(desde ? { gte: desde } : {}), ...(hasta ? { lte: hasta } : {}) },
+            },
+          ],
+        },
+      ];
+    }
+    // Por defecto, solapamiento con los dias del permiso: uno que arranca en
+    // septiembre y termina en octubre cuenta para los dos meses.
+    return [
+      ...(desde ? [{ fechaHasta: { gte: desde } }] : []),
+      ...(f.hasta ? [{ fechaDesde: { lte: new Date(`${f.hasta}T00:00:00Z`) } }] : []),
+    ];
+  }
+
+  private async alcanceDeLectura(u: UsuarioSesion): Promise<Prisma.PermisoWhereInput | null> {
+    if (u.rol === 'rrhh' || u.rol === 'admin') return {};
+    if (u.rol === 'jefe_area') {
+      const areas = await this.areasDeJefe(u.id);
+      // Ve su area y, ademas, lo suyo propio.
+      return {
+        OR: [
+          { empleado: { areaId: { in: areas } } },
+          ...(u.empleadoId ? [{ empleadoId: u.empleadoId }] : []),
+        ],
+      };
+    }
+    return u.empleadoId ? { empleadoId: u.empleadoId } : null;
+  }
+
+  /**
    * Por quien va a pasar la solicitud, para mostrarlo ANTES de enviarla: quien
    * pide no deberia tener que adivinar a que buzon cae su permiso.
    * rrhh/admin pueden consultar la de otro empleado (alta directa).
@@ -315,7 +456,7 @@ export class PermisosService {
       permiso.solicitadoPorId,
     );
     const db = this.prisma.client;
-    const [mensajes, area, jefes, rrhh] = await Promise.all([
+    const [mensajes, area, jefes, rrhh, correcciones, empresa] = await Promise.all([
       db.permisoMensaje.findMany({
         where: { permisoId: id },
         orderBy: { creado: 'asc' },
@@ -338,10 +479,35 @@ export class PermisosService {
         select: { nombreCompleto: true, email: true },
         orderBy: { id: 'asc' },
       }),
+      // Las correcciones viven en auditoria: no hace falta otra tabla para
+      // contar la historia del documento.
+      db.auditoria.findMany({
+        where: { entidad: 'permiso', entidadId: String(id), accion: 'permiso.corregir' },
+        orderBy: { cuando: 'asc' },
+        include: { usuario: { select: { nombreCompleto: true, email: true } } },
+      }),
+      // Membrete de la hoja impresa.
+      db.empresa.findUnique({ where: { id: u.empresaId }, select: { nombre: true } }),
     ]);
     return {
       ...permiso,
+      empresa,
       mensajes,
+      correcciones: correcciones.map((c) => {
+        const { razon, ...campos } = (c.despues ?? {}) as Record<string, unknown>;
+        return {
+          id: c.id,
+          cuando: c.cuando,
+          por: c.usuario,
+          razon: typeof razon === 'string' ? razon : '',
+          // [{campo, antes, despues}] para pintarlo como una lista simple.
+          cambios: Object.keys(campos).map((campo) => ({
+            campo,
+            antes: (c.antes as Record<string, unknown> | null)?.[campo] ?? null,
+            despues: campos[campo] ?? null,
+          })),
+        };
+      }),
       cadena: {
         area,
         // Sin jefe de area la etapa 1 no existe: el permiso va directo a RRHH.
@@ -515,6 +681,88 @@ export class PermisosService {
     });
   }
 
+  /**
+   * RRHH corrige una solicitud ya enviada (tipicamente el tipo: con goce vs a
+   * cuenta de vacacion). No cambia el estado ni reinicia el tramite: solo
+   * arregla el dato y deja constancia de quien, cuando y por que.
+   */
+  async corregir(u: UsuarioSesion, id: number, input: CorreccionInput) {
+    if (u.rol !== 'rrhh' && u.rol !== 'admin') {
+      throw new ForbiddenException('Solo RRHH puede corregir una solicitud');
+    }
+    const permiso = await this.obtener(u, id);
+    if (permiso.estado === 'cancelado' || permiso.estado === 'rechazado') {
+      throw new BadRequestException(
+        `Un permiso ${permiso.estado} no se corrige: hay que pedir uno nuevo`,
+      );
+    }
+
+    const desde = input.fechaDesde ?? iso(permiso.fechaDesde);
+    const hasta = input.fechaHasta ?? iso(permiso.fechaHasta);
+    if (desde > hasta) throw new BadRequestException('El rango de fechas es invalido');
+
+    // Solo se guarda lo que de verdad cambia: asi la hoja impresa no se llena
+    // de correcciones que no corrigieron nada.
+    const antes: Record<string, unknown> = {};
+    const despues: Record<string, unknown> = {};
+    const anotar = (campo: string, viejo: unknown, nuevo: unknown) => {
+      if (nuevo === undefined || nuevo === viejo) return;
+      antes[campo] = viejo;
+      despues[campo] = nuevo;
+    };
+    anotar('tipo', permiso.tipo, input.tipo);
+    anotar('fechaDesde', iso(permiso.fechaDesde), input.fechaDesde);
+    anotar('fechaHasta', iso(permiso.fechaHasta), input.fechaHasta);
+    anotar('medioDia', permiso.medioDia, input.medioDia);
+    anotar('motivo', permiso.motivo, input.motivo);
+    if (Object.keys(despues).length === 0) {
+      throw new BadRequestException('No hay ningun cambio que guardar');
+    }
+
+    // Mover fechas puede pisar otro permiso del mismo empleado.
+    if (despues['fechaDesde'] !== undefined || despues['fechaHasta'] !== undefined) {
+      const solape = await this.prisma.client.permiso.findFirst({
+        where: {
+          id: { not: id },
+          empleadoId: permiso.empleadoId,
+          estado: { in: ['solicitado', 'aprobado_jefe', 'aprobado'] },
+          fechaDesde: { lte: fecha(hasta) },
+          fechaHasta: { gte: fecha(desde) },
+        },
+      });
+      if (solape) {
+        throw new BadRequestException('Esas fechas chocan con otro permiso del empleado');
+      }
+    }
+
+    const r = await this.prisma.client.permiso.update({
+      where: { id },
+      data: {
+        ...(input.tipo ? { tipo: input.tipo } : {}),
+        ...(input.fechaDesde ? { fechaDesde: fecha(input.fechaDesde) } : {}),
+        ...(input.fechaHasta ? { fechaHasta: fecha(input.fechaHasta) } : {}),
+        ...(input.medioDia !== undefined ? { medioDia: input.medioDia } : {}),
+        ...(input.motivo ? { motivo: input.motivo } : {}),
+      },
+      include: INCLUIR,
+    });
+
+    await this.prisma.client.auditoria.create({
+      data: {
+        empresaId: u.empresaId,
+        usuarioId: u.id,
+        accion: 'permiso.corregir',
+        entidad: 'permiso',
+        entidadId: String(id),
+        antes: JSON.parse(JSON.stringify(antes)) as Prisma.InputJsonObject,
+        despues: JSON.parse(JSON.stringify({ ...despues, razon: input.razon })) as Prisma.InputJsonObject,
+      },
+    });
+    // El solicitante tiene que enterarse de que le cambiaron su pedido.
+    await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_avanza', r.tipo);
+    return r;
+  }
+
   private auditar(u: UsuarioSesion, permisoId: number, accion: string, detalle?: unknown) {
     return this.prisma.client.auditoria.create({
       data: {
@@ -531,4 +779,9 @@ export class PermisosService {
 
 function fecha(iso: string): Date {
   return new Date(`${iso}T00:00:00Z`);
+}
+
+/** Las fechas de permiso son @db.Date en UTC: se comparan como texto. */
+function iso(d: Date): string {
+  return d.toISOString().slice(0, 10);
 }

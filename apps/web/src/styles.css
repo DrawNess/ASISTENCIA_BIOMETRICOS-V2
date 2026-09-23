@@ -290,6 +290,159 @@
     page-break-after: auto;
     break-after: auto;
   }
+  /*
+   * Hoja de permiso: documento formal para RRHH. Sobrio, en negro sobre
+   * blanco y con tipografia de documento, no de aplicacion. Entra en una
+   * carilla oficio dejando el pie libre para las firmas.
+   */
+  .hoja-permiso {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 10.5pt;
+    line-height: 1.35;
+    color: #000;
+  }
+  .hoja-membrete {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 2px solid #000;
+    padding-bottom: 3mm;
+  }
+  .hoja-empresa {
+    font-size: 15pt;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+  .hoja-subtitulo {
+    font-size: 9pt;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .hoja-folio {
+    text-align: right;
+  }
+  .hoja-folio-num {
+    font-size: 12pt;
+    font-weight: 700;
+  }
+  .hoja-folio-estado {
+    font-size: 8.5pt;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border: 1px solid #000;
+    padding: 0.5mm 2mm;
+    margin-top: 1mm;
+  }
+  .hoja-titulo {
+    font-size: 13pt;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    text-align: center;
+    margin: 5mm 0 4mm;
+  }
+  .hoja-tabla {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 3mm;
+  }
+  .hoja-tabla th,
+  .hoja-tabla td {
+    border: 0.5pt solid #000;
+    padding: 1.5mm 2mm;
+    text-align: left;
+    vertical-align: top;
+  }
+  /* La etiqueta del campo se distingue del dato sin usar color. */
+  .hoja-tabla > tbody > tr > th {
+    width: 22%;
+    font-size: 8pt;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    background: #f0f0f0;
+  }
+  .hoja-tabla-lista thead th {
+    font-size: 8pt;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    background: #f0f0f0;
+    width: auto;
+  }
+  .hoja-bloque {
+    margin-bottom: 4mm;
+    break-inside: avoid;
+  }
+  .hoja-bloque-titulo {
+    font-size: 8.5pt;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border-bottom: 0.5pt solid #000;
+    padding-bottom: 1mm;
+    margin-bottom: 2mm;
+  }
+  .hoja-motivo {
+    border: 0.5pt solid #000;
+    padding: 2.5mm;
+    min-height: 16mm;
+    white-space: pre-line;
+    margin: 0;
+  }
+  .hoja-nota,
+  .hoja-pie-bloque {
+    font-size: 8.5pt;
+    font-style: italic;
+  }
+  .hoja-nota {
+    margin-left: 1.5mm;
+  }
+  .hoja-pie-bloque {
+    margin-top: 1.5mm;
+  }
+  /* Firmas: alto real para firmar a mano, nunca cortadas entre hojas. */
+  .hoja-firmas {
+    display: flex;
+    gap: 8mm;
+    margin-top: 18mm;
+    break-inside: avoid;
+  }
+  .hoja-firma {
+    flex: 1;
+    text-align: center;
+  }
+  .hoja-firma-linea {
+    border-top: 0.5pt solid #000;
+  }
+  .hoja-firma-rol {
+    font-size: 8.5pt;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    margin-top: 1mm;
+  }
+  .hoja-firma-nombre {
+    font-size: 9.5pt;
+    min-height: 4mm;
+  }
+  .hoja-firma-fecha {
+    font-size: 8pt;
+    margin-top: 0.5mm;
+  }
+  .hoja-pie {
+    margin-top: 8mm;
+    padding-top: 2mm;
+    border-top: 0.5pt solid #000;
+    font-size: 7.5pt;
+    text-align: center;
+  }
+  /* Los fondos grises de las etiquetas tienen que salir impresos. */
+  .hoja-permiso * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
 }
 
 /*

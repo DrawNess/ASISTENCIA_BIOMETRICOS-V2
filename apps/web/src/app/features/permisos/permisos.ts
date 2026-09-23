@@ -11,6 +11,7 @@ import { TabsModule } from 'primeng/tabs';
 import { AuthService } from '../../core/auth.service';
 import { ApiService } from '../../core/api.service';
 import { PermisoCamino } from './permiso-camino';
+import { PermisoHistorial } from './permiso-historial';
 
 export interface PermisoDto {
   id: number;
@@ -47,6 +48,7 @@ const ESTADO_LABEL: Record<PermisoDto['estado'], string> = {
     InputTextModule,
     TabsModule,
     PermisoCamino,
+    PermisoHistorial,
   ],
   templateUrl: './permisos.html',
 })
