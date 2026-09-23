@@ -39,7 +39,9 @@ services:
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@gemmatex.com.bo}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-cambiar-ya}
     ports:
-      - '127.0.0.1:8080:8080'
+      # Solo para depurar la api directo: la web le habla por la red interna
+      # (docker/Caddyfile). 8080 lo suele ocupar otra app en la maquina de dev.
+      - '127.0.0.1:8082:8080'
     depends_on:
       db:
         condition: service_healthy

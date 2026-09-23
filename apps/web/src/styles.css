@@ -519,3 +519,13 @@
     rgba(255, 255, 255, 0.35) 6px 9px
   );
 }
+
+/*
+ * Timeline de una sola columna (recorrido del permiso): PrimeNG reserva la
+ * mitad opuesta para el layout alternado. Sin contenido de ese lado queda un
+ * hueco enorme, asi que se colapsa.
+ */
+.gx-timeline .p-timeline-event-opposite {
+  flex: 0;
+  padding: 0;
+}

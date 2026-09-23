@@ -1,6 +1,6 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
@@ -53,9 +53,13 @@ export class PermisoDetalle implements OnInit {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(MessageService);
+  private readonly route = inject(ActivatedRoute);
 
-  /** Viene de la ruta /permisos/:id */
-  readonly id = input.required<string>();
+  /**
+   * De la ruta /permisos/:id. Se lee con ActivatedRoute como el resto de las
+   * paginas de detalle: el router de la app no tiene withComponentInputBinding.
+   */
+  readonly id = signal(this.route.snapshot.paramMap.get('id') ?? '');
 
   readonly permiso = signal<PermisoDetalleDto | null>(null);
   readonly cargando = signal(true);

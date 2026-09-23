@@ -116,7 +116,7 @@
       <!-- Recorrido -->
       <div class="mt-6">
         <h2 class="mb-3 text-sm">Recorrido de la solicitud</h2>
-        <p-timeline [value]="hitos()" align="left">
+        <p-timeline [value]="hitos()" align="left" styleClass="gx-timeline">
           <ng-template #marker let-h>
             <span
               class="flex size-8 items-center justify-center rounded-full {{ claseHito(h) }}"

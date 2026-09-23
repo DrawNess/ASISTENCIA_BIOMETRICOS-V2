@@ -110,12 +110,38 @@ export class PermisosService {
 
   async mios(u: UsuarioSesion) {
     if (!u.empleadoId) return [];
-    return this.prisma.client.permiso.findMany({
-      where: { empleadoId: u.empleadoId },
-      include: INCLUIR,
-      orderBy: { id: 'desc' },
-      take: 50,
-    });
+    return this.conEtapa(
+      await this.prisma.client.permiso.findMany({
+        where: { empleadoId: u.empleadoId },
+        include: INCLUIR,
+        orderBy: { id: 'desc' },
+        take: 50,
+      }),
+    );
+  }
+
+  /**
+   * Anota si el area del empleado tiene jefe, para que la lista pueda dibujar
+   * el camino real: sin jefe la etapa 1 no existe y la solicitud arranca
+   * directamente en RRHH.
+   */
+  private async conEtapa<T extends { empleado: { areaId: number | null } }>(
+    lista: T[],
+  ): Promise<Array<T & { tieneJefe: boolean }>> {
+    const areas = lista.map((p) => p.empleado.areaId).filter((a): a is number => a !== null);
+    if (areas.length === 0) return lista.map((p) => ({ ...p, tieneJefe: false }));
+    const conJefe = new Set(
+      (
+        await this.prisma.client.areaJefe.findMany({
+          where: { areaId: { in: [...new Set(areas)] } },
+          select: { areaId: true },
+        })
+      ).map((a) => a.areaId),
+    );
+    return lista.map((p) => ({
+      ...p,
+      tieneJefe: p.empleado.areaId !== null && conJefe.has(p.empleado.areaId),
+    }));
   }
 
   /** Bandeja segun rol: jefe = solicitados de sus areas; rrhh/admin = etapa final. */
@@ -123,34 +149,38 @@ export class PermisosService {
     const db = this.prisma.client;
     if (u.rol === 'jefe_area') {
       const areas = await this.areasDeJefe(u.id);
-      return db.permiso.findMany({
-        where: {
-          empresaId: u.empresaId,
-          estado: 'solicitado',
-          empleado: { areaId: { in: areas } },
-        },
-        include: INCLUIR,
-        orderBy: { id: 'asc' },
-      });
+      return this.conEtapa(
+        await db.permiso.findMany({
+          where: {
+            empresaId: u.empresaId,
+            estado: 'solicitado',
+            empleado: { areaId: { in: areas } },
+          },
+          include: INCLUIR,
+          orderBy: { id: 'asc' },
+        }),
+      );
     }
     if (u.rol === 'rrhh' || u.rol === 'admin') {
       const areasConJefe = await db.areaJefe.findMany({ select: { areaId: true } });
       const ids = [...new Set(areasConJefe.map((a) => a.areaId))];
-      return db.permiso.findMany({
-        where: {
-          empresaId: u.empresaId,
-          OR: [
-            { estado: 'aprobado_jefe' },
-            // sin jefe que apruebe la etapa 1: cae directo a RRHH
-            {
-              estado: 'solicitado',
-              empleado: { OR: [{ areaId: null }, { areaId: { notIn: ids } }] },
-            },
-          ],
-        },
-        include: INCLUIR,
-        orderBy: { id: 'asc' },
-      });
+      return this.conEtapa(
+        await db.permiso.findMany({
+          where: {
+            empresaId: u.empresaId,
+            OR: [
+              { estado: 'aprobado_jefe' },
+              // sin jefe que apruebe la etapa 1: cae directo a RRHH
+              {
+                estado: 'solicitado',
+                empleado: { OR: [{ areaId: null }, { areaId: { notIn: ids } }] },
+              },
+            ],
+          },
+          include: INCLUIR,
+          orderBy: { id: 'asc' },
+        }),
+      );
     }
     return [];
   }
