@@ -63,6 +63,46 @@ describe('calcularSaldoVacaciones', () => {
     expect(r.gestiones[3]?.periodos).toBe(1);
     expect(r.enCurso?.tomados).toBe(5);
     expect(r.gestiones[2]?.ajustes).toBe(-10);
+    // Reparto: los 10 asignados van a la gestion 3; los 12 de permisos llenan la 1.
+    expect(r.gestiones.map((g) => [g.usados, g.quedan])).toEqual([
+      [12, 3],
+      [0, 15],
+      [10, 5],
+      [0, 15],
+    ]);
+    expect(r.tomadosPrevios).toBe(10);
+    expect(r.ajustesAFavor).toBe(0);
+    expect(r.adelanto).toBe(0);
+    // la suma de "quedan" es el saldo
+    expect(r.gestiones.reduce((s, g) => s + g.quedan, 0)).toBe(r.saldo);
+  });
+
+  it('el saldo inicial sin gestion es un bloque propio que se consume primero', () => {
+    const r = calcularSaldoVacaciones({
+      fechaIngreso: '2024-01-10',
+      hoy: HOY,
+      consumos: [{ id: 1, desde: '2026-02-02', hasta: '2026-02-06', medioDia: false, tipo: 'vacacion', diasHabiles: 5 }],
+      ajustes: [{ id: 1, gestion: null, dias: 8, tipo: 'saldo_inicial', motivo: 'de la empresa anterior', creado: HOY }],
+    });
+    expect(r.inicial).toEqual({ ganados: 8, usados: 5, quedan: 3 });
+    expect(r.gestiones.map((g) => [g.usados, g.quedan])).toEqual([
+      [0, 15],
+      [0, 15],
+    ]);
+    expect(r.saldo).toBe(33);
+    expect(r.ajustesAFavor).toBe(8);
+  });
+
+  it('lo tomado por encima de lo ganado queda como adelanto', () => {
+    const r = calcularSaldoVacaciones({
+      fechaIngreso: '2025-01-10',
+      hoy: HOY,
+      consumos: [{ id: 1, desde: '2026-03-02', hasta: '2026-03-20', medioDia: false, tipo: 'vacacion', diasHabiles: 18 }],
+      ajustes: [],
+    });
+    expect(r.gestiones[0]).toMatchObject({ usados: 15, quedan: 0 });
+    expect(r.adelanto).toBe(3);
+    expect(r.saldo).toBe(-3);
   });
 
   it('antes del primer aniversario: saldo 0, gestion 1 en curso, proporcional por duodecimas', () => {

@@ -19,6 +19,8 @@ export interface GestionDto {
   periodos: number;
   diasMediaJornada: number;
   ajustes: number;
+  usados: number;
+  quedan: number;
 }
 
 export interface ResumenVacacionesDto {
@@ -29,6 +31,10 @@ export interface ResumenVacacionesDto {
   ganados: number;
   tomados: number;
   ajustes: number;
+  tomadosPrevios: number;
+  ajustesAFavor: number;
+  inicial: { ganados: number; usados: number; quedan: number } | null;
+  adelanto: number;
   saldo: number;
   gestionesSinTomar: number;
   proporcionalEnCurso: number;
@@ -96,6 +102,8 @@ export interface FilaTableroDto {
   ganados: number;
   tomados: number;
   ajustes: number;
+  tomadosPrevios: number;
+  ajustesAFavor: number;
   saldo: number;
   gestionesSinTomar: number;
   proximaGestion: { numero: number; cierra: string; dias: number } | null;
@@ -166,10 +174,10 @@ export interface BrechaDto {
 }
 
 export const TIPO_AJUSTE: { value: TipoAjuste; label: string; resta: boolean }[] = [
-  { value: 'tomada_previa', label: 'Dias tomados antes del sistema', resta: true },
-  { value: 'saldo_inicial', label: 'Saldo inicial (RRHH no tiene el detalle)', resta: false },
-  { value: 'correccion', label: 'Correccion (suma dias)', resta: false },
-  { value: 'compensacion', label: 'Compensacion al retiro (dias pagados)', resta: true },
+  { value: 'tomada_previa', label: 'Dias tomados (vacacion fuera del sistema)', resta: true },
+  { value: 'saldo_inicial', label: 'Saldo a favor con el que arranca', resta: false },
+  { value: 'correccion', label: 'Correccion a favor (suma dias)', resta: false },
+  { value: 'compensacion', label: 'Dias pagados al retiro', resta: true },
 ];
 
 export const TIPO_AJUSTE_LABEL: Record<TipoAjuste, string> = Object.fromEntries(

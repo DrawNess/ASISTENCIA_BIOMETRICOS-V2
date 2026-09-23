@@ -129,8 +129,7 @@
             <th class="hover:text-gx-primary cursor-pointer px-3 py-2 text-left" (click)="ordenarPor('ingreso')">
               Ingreso {{ flecha('ingreso') }}
             </th>
-            <th class="px-3 py-2 text-right">Ganados</th>
-            <th class="px-3 py-2 text-right">Tomados</th>
+            <th class="px-3 py-2 text-left">Tomados / ganados</th>
             <th class="hover:text-gx-primary cursor-pointer px-3 py-2 text-right" (click)="ordenarPor('saldo')">
               Saldo {{ flecha('saldo') }}
             </th>
@@ -173,9 +172,15 @@
                   <span class="text-gx-danger text-xs font-semibold">Sin cargar</span>
                 }
               </td>
-              <td class="px-3 py-2 text-right tabular-nums">{{ dias(f.ganados) }}</td>
-              <td class="px-3 py-2 text-right tabular-nums">
-                {{ dias(f.tomados - (f.ajustes < 0 ? f.ajustes : 0)) }}
+              <td class="px-3 py-2">
+                @let usados = f.tomados + f.tomadosPrevios;
+                @let base = f.ganados + f.ajustesAFavor;
+                <div class="text-sm tabular-nums">
+                  <b>{{ dias(usados) }}</b><span class="text-gx-muted"> de {{ dias(base) }}</span>
+                </div>
+                <div class="bg-gx-border-soft mt-1 flex h-1.5 w-28 overflow-hidden rounded-full">
+                  <i class="bg-chart-2 block h-full" [style.width.%]="base > 0 ? Math.min(100, (100 * usados) / base) : 0"></i>
+                </div>
               </td>
               <td class="px-3 py-2 text-right text-base font-bold tabular-nums" [class.text-gx-danger]="f.saldo < 0">
                 {{ dias(f.saldo) }}
@@ -206,7 +211,7 @@
             </tr>
           } @empty {
             <tr>
-              <td colspan="8" class="text-gx-muted px-4 py-8 text-center">Nadie coincide con el filtro.</td>
+              <td colspan="7" class="text-gx-muted px-4 py-8 text-center">Nadie coincide con el filtro.</td>
             </tr>
           }
         </tbody>

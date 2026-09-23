@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -135,6 +136,12 @@ export class VacacionesController {
       medioDia: medioDia === '1' || medioDia === 'true',
       empleadoId: Number.isNaN(id) ? undefined : id,
     });
+  }
+
+  @Delete('ajustes/:id')
+  @Roles('rrhh', 'admin')
+  eliminarAjuste(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    return this.vacaciones.eliminarAjuste(u, id);
   }
 
   @Get(':empleadoId')

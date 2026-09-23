@@ -3,7 +3,8 @@ import { Location } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
-import { MessageService } from 'primeng/api';
+import { ConfirmationService, MessageService } from 'primeng/api';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { SelectModule } from 'primeng/select';
@@ -17,6 +18,7 @@ import {
   dias,
   iniciales,
   mesAnio,
+  type AjusteDto,
   type DetalleVacacionDto,
   type TipoAjuste,
 } from './vacaciones-modelo';
@@ -37,14 +39,17 @@ import {
     SelectModule,
     InputTextModule,
     TextareaModule,
+    ConfirmDialogModule,
     VacacionResumen,
   ],
+  providers: [ConfirmationService],
   templateUrl: './vacacion-detalle.html',
 })
 export class VacacionDetalle implements OnInit {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(MessageService);
+  private readonly confirmar = inject(ConfirmationService);
   private readonly route = inject(ActivatedRoute);
   private readonly location = inject(Location);
 
@@ -104,14 +109,41 @@ export class VacacionDetalle implements OnInit {
     if (window.history.length > 1) this.location.back();
   }
 
-  abrirAjuste(): void {
+  /** Abre el registro; con `numero` viene desde una tarjeta de gestion. */
+  abrirAjuste(numero: number | null = null): void {
     this.tipo.set('tomada_previa');
-    // Por defecto la gestion mas antigua sin usar: es donde suelen ir los dias historicos.
-    const primera = this.gestionesElegibles().find((g) => g.cerrada && g.tomados + Math.abs(g.ajustes) === 0);
-    this.gestion.set(primera?.numero ?? null);
+    // Sin gestion elegida, la mas antigua que todavia tiene dias: es donde
+    // suelen ir los dias historicos.
+    const primera = this.gestionesElegibles().find((g) => g.cerrada && g.quedan > 0);
+    this.gestion.set(numero ?? primera?.numero ?? null);
     this.cantidad.set(null);
     this.motivo.set('');
     this.ajustando.set(true);
+  }
+
+  /** Deshace un registro equivocado; queda en auditoria igual. */
+  deshacerAjuste(a: AjusteDto): void {
+    this.confirmar.confirm({
+      header: 'Deshacer este registro',
+      message: `Se quita "${a.motivo}" (${a.dias > 0 ? '+' : ''}${dias(a.dias)} dias). El saldo se recalcula solo.`,
+      icon: 'pi pi-undo',
+      acceptLabel: 'Deshacer',
+      rejectLabel: 'Cancelar',
+      acceptButtonStyleClass: 'p-button-danger',
+      rejectButtonStyleClass: 'p-button-text p-button-secondary',
+      accept: () => void this.eliminarAjuste(a.id),
+    });
+  }
+
+  private async eliminarAjuste(id: number): Promise<void> {
+    try {
+      await this.api.del(`/vacaciones/ajustes/${id}`);
+      this.toast.add({ severity: 'success', summary: 'Registro deshecho' });
+      await this.cargar();
+    } catch (e) {
+      const msg = e instanceof HttpErrorResponse ? e.error?.message : null;
+      this.toast.add({ severity: 'error', summary: 'Error', detail: msg ?? 'No se pudo deshacer' });
+    }
   }
 
   async guardarAjuste(): Promise<void> {

@@ -91,6 +91,7 @@ export class Vacaciones implements OnInit {
   readonly dias = dias;
   readonly fechaCorta = fechaCorta;
   readonly iniciales = iniciales;
+  readonly Math = Math;
   readonly textoAlerta = textoAlerta;
   readonly severidadAlerta = severidadAlerta;
   readonly textoAntiguedad = textoAntiguedad;

@@ -6,7 +6,7 @@
     <div class="flex flex-wrap gap-2">
       @if (esGestor()) {
         <p-button label="Ficha del empleado" icon="pi pi-id-card" severity="secondary" [text]="true" [routerLink]="['/empleados', d.empleado.id, 'ficha']" />
-        <p-button label="Registrar ajuste" icon="pi pi-pencil" severity="secondary" [outlined]="true" (onClick)="abrirAjuste()" />
+        <p-button label="Registrar dias tomados" icon="pi pi-pencil" severity="secondary" [outlined]="true" (onClick)="abrirAjuste()" />
       }
       <p-button
         label="Solicitar vacacion"
@@ -40,11 +40,18 @@
     </div>
   </div>
 
-  <app-vacacion-resumen [datos]="d" />
+  <app-vacacion-resumen
+    [datos]="d"
+    [puedeEditar]="esGestor()"
+    (registrar)="abrirAjuste($event)"
+    (eliminarAjuste)="deshacerAjuste($event)"
+  />
+
+  <p-confirmdialog [style]="{ width: '28rem' }" />
 
   <!-- Ajuste de RRHH -->
   <p-dialog
-    header="Registrar ajuste de vacacion"
+    header="Registrar dias tomados"
     [visible]="ajustando()"
     (visibleChange)="ajustando.set($event)"
     [modal]="true"
@@ -81,8 +88,8 @@
               <div class="text-gx-muted">{{ mesAnio(g.desde) }} → {{ mesAnio(g.hasta) }}</div>
               <div class="mt-1 tabular-nums">
                 <b>{{ g.cerrada ? '+' + g.ganados : '0' }}</b>
-                @if (g.tomados > 0 || g.ajustes !== 0) {
-                  <span class="text-gx-muted">· usados {{ dias(g.tomados - (g.ajustes < 0 ? g.ajustes : 0)) }}</span>
+                @if (g.cerrada) {
+                  <span class="text-gx-muted">· usados {{ dias(g.usados) }} · quedan {{ dias(g.quedan) }}</span>
                 }
               </div>
             </button>
@@ -132,7 +139,7 @@
     <ng-template #footer>
       <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="ajustando.set(false)" />
       <p-button
-        label="Guardar ajuste"
+        label="Guardar"
         icon="pi pi-check"
         [disabled]="!cantidad() || cantidad()! <= 0 || motivo().trim().length < 3 || guardando()"
         [loading]="guardando()"

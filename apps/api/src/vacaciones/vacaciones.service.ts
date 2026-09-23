@@ -292,6 +292,8 @@ export class VacacionesService {
         ganados: r.ganados,
         tomados: r.tomados,
         ajustes: r.ajustes,
+        tomadosPrevios: r.tomadosPrevios,
+        ajustesAFavor: r.ajustesAFavor,
         saldo: r.saldo,
         gestionesSinTomar: r.gestionesSinTomar,
         proximaGestion: r.enCurso ? { numero: r.enCurso.numero, cierra: r.enCurso.hasta, dias: r.enCurso.ganados } : null,
@@ -436,6 +438,24 @@ export class VacacionesService {
       motivo: input.motivo,
     });
     return ajuste;
+  }
+
+  /** Deshace un ajuste equivocado. Queda en auditoria con lo que decia. */
+  async eliminarAjuste(u: UsuarioSesion, id: number) {
+    this.exigirGestor(u);
+    const ajuste = await this.prisma.client.vacacionAjuste.findFirst({
+      where: { id, empresaId: u.empresaId },
+    });
+    if (!ajuste) throw new NotFoundException('El ajuste no existe');
+    await this.prisma.client.vacacionAjuste.delete({ where: { id } });
+    await this.auditar(u, 'vacaciones.ajuste_eliminar', 'vacacion_ajuste', String(id), {
+      empleadoId: ajuste.empleadoId,
+      gestion: ajuste.gestion,
+      dias: Number(ajuste.dias),
+      tipo: ajuste.tipo,
+      motivo: ajuste.motivo,
+    });
+    return { ok: true };
   }
 
   /**

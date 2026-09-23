@@ -91,6 +91,13 @@ export interface GestionVacacion {
   diasMediaJornada: number;
   /** Suma con signo de los ajustes asignados a esta gestion. */
   ajustes: number;
+  /**
+   * Dias de ESTA gestion ya consumidos. Los dias tomados se descuentan de la
+   * gestion mas antigua primero (FIFO), asi cada tarjeta dice "usados X,
+   * quedan Y" y la suma de "quedan" es el saldo.
+   */
+  usados: number;
+  quedan: number;
 }
 
 export type AlertaVacacion =
@@ -109,8 +116,18 @@ export interface ResumenVacaciones {
   /** La gestion abierta hoy (null sin fecha de ingreso). */
   enCurso: GestionVacacion | null;
   ganados: number;
+  /** Dias descontados por permisos del sistema (vacacion / a cuenta). */
   tomados: number;
+  /** Suma con signo de todos los ajustes. */
   ajustes: number;
+  /** Dias tomados fuera del sistema (ajustes negativos, en positivo). */
+  tomadosPrevios: number;
+  /** Dias sumados a mano (saldo inicial, correcciones a favor). */
+  ajustesAFavor: number;
+  /** Saldo inicial sin gestion asignada, como bloque propio de la linea de tiempo. */
+  inicial: { ganados: number; usados: number; quedan: number } | null;
+  /** Lo tomado por encima de lo ganado (saldo negativo, en positivo). */
+  adelanto: number;
   saldo: number;
   /** Cuantas gestiones enteras (contando desde la ultima) siguen sin usarse. */
   gestionesSinTomar: number;
@@ -142,6 +159,10 @@ export function calcularSaldoVacaciones(entrada: EntradaSaldo): ResumenVacacione
     ganados: 0,
     tomados: 0,
     ajustes: 0,
+    tomadosPrevios: 0,
+    ajustesAFavor: 0,
+    inicial: null,
+    adelanto: 0,
     saldo: 0,
     gestionesSinTomar: 0,
     proporcionalEnCurso: 0,
@@ -171,6 +192,8 @@ export function calcularSaldoVacaciones(entrada: EntradaSaldo): ResumenVacacione
       periodos: 0,
       diasMediaJornada: 0,
       ajustes: 0,
+      usados: 0,
+      quedan: 0,
     });
     if (!cerrada) break;
   }
@@ -194,15 +217,50 @@ export function calcularSaldoVacaciones(entrada: EntradaSaldo): ResumenVacacione
   }
 
   let ajustes = 0;
+  let tomadosPrevios = 0;
+  let ajustesAFavor = 0;
+  let inicialSinAsignar = 0;
+  let negativosSinAsignar = 0;
   for (const a of entrada.ajustes) {
     ajustes += a.dias;
+    if (a.dias < 0) tomadosPrevios += -a.dias;
+    else ajustesAFavor += a.dias;
     const g = a.gestion !== null ? porNumero.get(a.gestion) : undefined;
     if (g) g.ajustes += a.dias;
+    else if (a.dias > 0) inicialSinAsignar += a.dias;
+    else negativosSinAsignar += -a.dias;
   }
 
   const cerradas = todas.filter((g) => g.cerrada);
   const enCurso = todas.find((g) => !g.cerrada) ?? null;
   const ganados = cerradas.reduce((s, g) => s + g.ganados, 0);
+
+  // Reparto de lo consumido, de la gestion mas antigua a la mas nueva. Los
+  // ajustes con gestion asignada se descuentan (o suman) ahi mismo; el resto
+  // (permisos y ajustes sin gestion) llena las gestiones en orden.
+  const inicial =
+    inicialSinAsignar > 0 ? { ganados: inicialSinAsignar, usados: 0, quedan: inicialSinAsignar } : null;
+  let pool = tomados + negativosSinAsignar;
+  for (const g of todas) {
+    const capacidad = (g.cerrada ? g.ganados : 0) + Math.max(0, g.ajustes);
+    const asignado = Math.max(0, -g.ajustes);
+    g.usados = Math.min(capacidad, asignado);
+    pool += asignado - g.usados; // lo asignado que no cabe sigue al reparto
+    g.quedan = capacidad - g.usados;
+  }
+  if (inicial) {
+    const toma = Math.min(inicial.quedan, pool);
+    inicial.usados = toma;
+    inicial.quedan = redondear(inicial.quedan - toma);
+    pool -= toma;
+  }
+  for (const g of todas) {
+    const toma = Math.min(g.quedan, pool);
+    g.usados = redondear(g.usados + toma);
+    g.quedan = redondear(g.quedan - toma);
+    pool -= toma;
+  }
+  const adelanto = redondear(Math.max(0, pool));
   const saldo = redondear(ganados - tomados + ajustes);
 
   // Gestiones enteras sin tomar, contando desde la mas reciente hacia atras.
@@ -235,6 +293,10 @@ export function calcularSaldoVacaciones(entrada: EntradaSaldo): ResumenVacacione
     ganados,
     tomados: redondear(tomados),
     ajustes: redondear(ajustes),
+    tomadosPrevios: redondear(tomadosPrevios),
+    ajustesAFavor: redondear(ajustesAFavor),
+    inicial,
+    adelanto,
     saldo,
     gestionesSinTomar,
     proporcionalEnCurso,
