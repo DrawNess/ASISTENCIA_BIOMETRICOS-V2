@@ -56,6 +56,8 @@ export interface EmpleadoReporte {
   sucursalColor: string | null;
   area: string | null;
   areaColor: string | null;
+  /** Foto de la ficha del empleado, si RRHH la cargo. */
+  fotoUrl: string | null;
   observaciones: string | null;
   dias: DiaReporte[];
   resumen: ResumenPeriodo;
@@ -113,6 +115,7 @@ export class ReportesService {
             sucursal: true,
             area: true,
             dispositivoHabitual: { select: { horarioSemanalId: true } },
+            ficha: { select: { fotoUrl: true } },
             horarios: { where: { desde: { lte: new Date(`${hasta}T00:00:00Z`) } } },
           },
           orderBy: [{ sucursalId: 'asc' }, { nombre: 'asc' }],
@@ -309,6 +312,7 @@ export class ReportesService {
         sucursalColor: emp.sucursal.color,
         area: emp.area?.nombre ?? null,
         areaColor: emp.area?.color ?? null,
+        fotoUrl: emp.ficha?.fotoUrl ?? null,
         observaciones: emp.observaciones,
         dias,
         resumen: resumirPeriodo(diasCalc),

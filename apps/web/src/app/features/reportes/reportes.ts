@@ -9,21 +9,16 @@ import { DatePickerModule } from 'primeng/datepicker';
 import { InputTextModule } from 'primeng/inputtext';
 import { CheckboxModule } from 'primeng/checkbox';
 import { DialogModule } from 'primeng/dialog';
+import { ChartModule } from 'primeng/chart';
 import { ApiService, type EmpleadoReporteDto, type SucursalDto } from '../../core/api.service';
-
-interface AreaDto {
-  id: number;
-  nombre: string;
-  color: string | null;
-}
 
 interface EquipoOpcion {
   id: number;
   nombre: string;
 }
 
-/** Columnas por las que se puede ordenar la lista. */
-type OrdenCol = 'nombre' | 'faltas' | 'retraso' | 'saleAntes' | 'horas';
+/** Columnas por las que se ordena la tabla de personas. */
+type OrdenCol = 'nombre' | 'faltas' | 'dias' | 'retraso' | 'saleAntes' | 'horas';
 
 interface Totales {
   empleados: number;
@@ -32,19 +27,35 @@ interface Totales {
   saleAntesMin: number;
   horas: number;
   revisar: number;
+  diasLaborables: number;
+  diasConMarca: number;
 }
 
-/** Un bloque de la lista: un area con su gente (como el reporte de V1). */
-interface GrupoArea {
+/** Como le fue a un grupo de dias laborables: lo que pinta el donut y las barras. */
+interface Distribucion {
+  puntual: number;
+  retraso: number;
+  falta: number;
+  revisar: number;
+  permiso: number;
+}
+
+/** Una tarjeta del tablero: un area con su gente y sus numeros. */
+interface TarjetaArea {
   nombre: string;
   color: string | null;
   empleados: EmpleadoReporteDto[];
+  totales: Totales;
+  /** Porcentaje de dias laborables con marca. */
+  asistencia: number;
+  distribucion: Distribucion;
 }
 
 /**
- * Lista resumen del periodo, agrupada por area (estilo V1).
- * El detalle dia por dia vive en el perfil de cada empleado, para no
- * arrastrar un scroll infinito cuando hay muchos empleados.
+ * Tablero por area. Se lee de arriba hacia abajo: el periodo, dos graficos
+ * que responden "como fue el mes" y las areas como tarjetas ordenadas de
+ * peor a mejor. La tabla de personas aparece al abrir una tarjeta, una a la
+ * vez. La ficha diaria de cada persona sigue siendo la misma de siempre.
  */
 @Component({
   selector: 'app-reportes',
@@ -57,6 +68,7 @@ interface GrupoArea {
     InputTextModule,
     CheckboxModule,
     DialogModule,
+    ChartModule,
   ],
   templateUrl: './reportes.html',
 })
@@ -67,100 +79,246 @@ export class Reportes implements OnInit {
   private readonly router = inject(Router);
 
   readonly sucursales = signal<SucursalDto[]>([]);
-  readonly areas = signal<AreaDto[]>([]);
   readonly equipos = signal<EquipoOpcion[]>([]);
   readonly empleados = signal<EmpleadoReporteDto[]>([]);
   readonly cargando = signal(false);
   readonly generado = signal(false);
   readonly descargando = signal(false);
-  readonly orden = signal<OrdenCol>('nombre');
-  readonly ordenDesc = signal(false);
 
-  rango: Date[] = [primerDiaDelMes(), new Date()];
-  sucursalId: number | null = null;
-  areaId: number | null = null;
-  dispositivoId: number | null = null;
-  busqueda = '';
-  soloRetrasos = false;
+  // ---- Filtros: se aplican solos al cambiar, sin boton "Aplicar" ----
+  readonly rango = signal<Date[]>([primerDiaDelMes(), new Date()]);
+  readonly sucursalId = signal<number | null>(null);
+  readonly dispositivoId = signal<number | null>(null);
+  readonly busqueda = signal('');
+  private timerBusqueda: ReturnType<typeof setTimeout> | null = null;
 
-  /** Empleados agrupados por area, con el orden de columna elegido. */
-  readonly grupos = computed<GrupoArea[]>(() => {
-    const mapa = new Map<string, GrupoArea>();
-    for (const e of this.empleados()) {
-      const nombre = e.area ?? 'Sin area';
-      let g = mapa.get(nombre);
-      if (!g) {
-        g = { nombre, color: e.areaColor, empleados: [] };
-        mapa.set(nombre, g);
-      }
-      g.empleados.push(e);
-    }
-    const col = this.orden();
-    const signo = this.ordenDesc() ? -1 : 1;
-    for (const g of mapa.values()) {
-      g.empleados.sort((a, b) => signo * (valor(a, col) > valor(b, col) ? 1 : valor(a, col) < valor(b, col) ? -1 : 0));
-    }
-    return [...mapa.values()].sort((a, b) => a.nombre.localeCompare(b.nombre));
-  });
+  /** El area cuya tabla de personas esta abierta (una a la vez). */
+  readonly areaAbierta = signal<string | null>(null);
+  readonly orden = signal<OrdenCol>('faltas');
+  readonly ordenDesc = signal(true);
 
   readonly totalEmpleados = computed(() => this.empleados().length);
-
-  /** Totales del periodo (cabecera) y por area (pie de cada tabla). */
   readonly totales = computed(() => sumar(this.empleados()));
 
-  totalesDe(lista: EmpleadoReporteDto[]): Totales {
-    return sumar(lista);
-  }
+  /** Con texto en el buscador se muestra la lista plana, no las tarjetas. */
+  readonly buscando = computed(() => this.busqueda().trim().length > 0);
 
-  // ---- Imprimir todos (PDF) por areas, como en V1 ----
+  /** Como fue el periodo, en dias laborables: lo que pinta el donut. */
+  readonly distribucion = computed(() => distribuir(this.empleados()));
+  readonly totalDias = computed(() => {
+    const d = this.distribucion();
+    return d.puntual + d.retraso + d.falta + d.revisar + d.permiso;
+  });
+
+  readonly datosDonut = computed(() => {
+    const d = this.distribucion();
+    return {
+      labels: ['Puntual', 'Con retraso', 'Falta', 'A revisar', 'Con permiso'],
+      datasets: [
+        {
+          data: [d.puntual, d.retraso, d.falta, d.revisar, d.permiso],
+          backgroundColor: [this.color(3), this.color(5), this.color(8), this.color(4), this.color(2)],
+          borderWidth: 0,
+        },
+      ],
+    };
+  });
+
+  /** Faltas por dia del periodo; los sabados van en un rojo mas oscuro. */
+  readonly faltasPorDia = computed(() => {
+    const porFecha = new Map<string, number>();
+    for (const e of this.empleados()) {
+      for (const dia of e.dias) {
+        if (!dia.laborable) continue;
+        if (!porFecha.has(dia.fecha)) porFecha.set(dia.fecha, 0);
+        if (dia.nMarcas === 0 && !dia.permiso) porFecha.set(dia.fecha, porFecha.get(dia.fecha)! + 1);
+      }
+    }
+    return [...porFecha.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([fecha, faltas]) => ({
+        fecha,
+        dia: Number(fecha.slice(8, 10)),
+        faltas,
+        sabado: new Date(`${fecha}T00:00:00`).getDay() === 6,
+      }));
+  });
+
+  readonly datosBarras = computed(() => {
+    const dias = this.faltasPorDia();
+    return {
+      labels: dias.map((d) => String(d.dia)),
+      datasets: [
+        {
+          label: 'Faltas',
+          data: dias.map((d) => d.faltas),
+          backgroundColor: dias.map((d) => (d.sabado ? '#b34343' : this.color(8))),
+          borderRadius: 3,
+          maxBarThickness: 22,
+        },
+      ],
+    };
+  });
+
+  readonly opcionesDonut = {
+    plugins: { legend: { display: false } },
+    cutout: '68%',
+    aspectRatio: 1,
+  };
+  readonly opcionesBarras = {
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          title: (items: Array<{ dataIndex: number }>) => {
+            const d = this.faltasPorDia()[items[0]?.dataIndex ?? 0];
+            return d ? etiquetaFecha(d.fecha) : '';
+          },
+        },
+      },
+    },
+    scales: {
+      x: { grid: { display: false }, ticks: { font: { size: 10 } } },
+      y: { beginAtZero: true, ticks: { precision: 0, font: { size: 10 } }, grid: { color: '#eef1f5' } },
+    },
+    maintainAspectRatio: false,
+  };
+
+  /** Las areas como tarjetas, de peor a mejor asistencia. */
+  readonly tarjetas = computed<TarjetaArea[]>(() => {
+    const mapa = new Map<string, EmpleadoReporteDto[]>();
+    const colores = new Map<string, string | null>();
+    for (const e of this.empleados()) {
+      const nombre = e.area ?? 'Sin area';
+      if (!mapa.has(nombre)) {
+        mapa.set(nombre, []);
+        colores.set(nombre, e.areaColor);
+      }
+      mapa.get(nombre)!.push(e);
+    }
+    const lista: TarjetaArea[] = [...mapa.entries()].map(([nombre, empleados]) => {
+      const totales = sumar(empleados);
+      return {
+        nombre,
+        color: colores.get(nombre) ?? null,
+        empleados,
+        totales,
+        asistencia: totales.diasLaborables
+          ? Math.round((100 * totales.diasConMarca) / totales.diasLaborables)
+          : 100,
+        distribucion: distribuir(empleados),
+      };
+    });
+    // Lo que esta peor, primero: menor asistencia y, a igual asistencia, mas faltas.
+    return lista.sort(
+      (a, b) => a.asistencia - b.asistencia || b.totales.faltas - a.totales.faltas,
+    );
+  });
+
+  readonly areaActiva = computed(
+    () => this.tarjetas().find((t) => t.nombre === this.areaAbierta()) ?? null,
+  );
+
+  /** Personas de la tabla visible (area abierta o resultado de busqueda), ordenadas. */
+  readonly personas = computed(() => {
+    const base = this.buscando() ? this.empleados() : (this.areaActiva()?.empleados ?? []);
+    const col = this.orden();
+    const signo = this.ordenDesc() ? -1 : 1;
+    return [...base].sort((a, b) => {
+      const va = valor(a, col);
+      const vb = valor(b, col);
+      return signo * (va > vb ? 1 : va < vb ? -1 : 0);
+    });
+  });
+
+  readonly totalesVisibles = computed(() => sumar(this.personas()));
+
+  // ---- Imprimir por area (el modal de V1, tal cual) ----
 
   readonly modalImprimir = signal(false);
-  /** Areas tildadas en el modal (por nombre; 'none' = sin area). */
   readonly areasElegidas = signal<Set<string>>(new Set());
+  readonly areasDisponibles = computed(() => this.tarjetas().map((t) => t.nombre));
 
-  /** Areas presentes en el resultado actual, para elegir cuales imprimir. */
-  readonly areasDisponibles = computed(() => this.grupos().map((g) => g.nombre));
-
-  abrirImprimir(): void {
-    // Por defecto, todas las que se estan viendo.
-    this.areasElegidas.set(new Set(this.areasDisponibles()));
-    this.modalImprimir.set(true);
+  async ngOnInit(): Promise<void> {
+    const [sucursales, equipos] = await Promise.all([
+      this.api.get<SucursalDto[]>('/sucursales'),
+      this.api.get<EquipoOpcion[]>('/dispositivos/catalogo'),
+    ]);
+    this.sucursales.set(sucursales);
+    this.equipos.set(equipos);
+    // Si venimos del dashboard (click en una sucursal), prefiltrar por su codigo
+    const codigo = this.route.snapshot.queryParamMap.get('sucursal');
+    if (codigo) {
+      const s = sucursales.find((x) => x.codigo === codigo);
+      if (s) this.sucursalId.set(s.id);
+    }
+    await this.generar();
   }
+
+  // ---- Periodo ----
+
+  esteMes(): void {
+    this.rango.set([primerDiaDelMes(), new Date()]);
+    void this.generar();
+  }
+
+  mesPasado(): void {
+    const hoy = new Date();
+    const primero = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
+    const ultimo = new Date(hoy.getFullYear(), hoy.getMonth(), 0);
+    this.rango.set([primero, ultimo]);
+    void this.generar();
+  }
+
+  /** Cual de los atajos coincide con el rango elegido, para marcarlo. */
+  readonly atajo = computed<'mes' | 'anterior' | null>(() => {
+    const [d, h] = this.rango();
+    if (!d || !h) return null;
+    const hoy = new Date();
+    if (mismoDia(d, primerDiaDelMes()) && mismoDia(h, hoy)) return 'mes';
+    const primero = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
+    const ultimo = new Date(hoy.getFullYear(), hoy.getMonth(), 0);
+    if (mismoDia(d, primero) && mismoDia(h, ultimo)) return 'anterior';
+    return null;
+  });
+
+  cambiarRango(r: Date[] | null): void {
+    this.rango.set(r ?? []);
+    // El picker emite con el segundo extremo en null mientras se elige.
+    if (r?.[0] && r?.[1]) void this.generar();
+  }
+
+  elegirSucursal(id: number | null): void {
+    this.sucursalId.set(id);
+    void this.generar();
+  }
+
+  cambiarEquipo(id: number | null): void {
+    this.dispositivoId.set(id);
+    void this.generar();
+  }
+
+  /** Busca al dejar de escribir; Enter busca al toque. */
+  escribirBusqueda(texto: string): void {
+    this.busqueda.set(texto);
+    if (this.timerBusqueda) clearTimeout(this.timerBusqueda);
+    this.timerBusqueda = setTimeout(() => void this.generar(), 350);
+  }
+
+  buscarAhora(): void {
+    if (this.timerBusqueda) clearTimeout(this.timerBusqueda);
+    void this.generar();
+  }
+
+  limpiarBusqueda(): void {
+    this.busqueda.set('');
+    void this.generar();
+  }
+
+  // ---- Tarjetas y tabla ----
 
   alternarArea(nombre: string): void {
-    this.areasElegidas.update((s) => {
-      const n = new Set(s);
-      if (n.has(nombre)) n.delete(nombre);
-      else n.add(nombre);
-      return n;
-    });
-  }
-
-  todasLasAreas(marcar: boolean): void {
-    this.areasElegidas.set(marcar ? new Set(this.areasDisponibles()) : new Set());
-  }
-
-  empleadosElegidos(): number {
-    const sel = this.areasElegidas();
-    return this.grupos()
-      .filter((g) => sel.has(g.nombre))
-      .reduce((n, g) => n + g.empleados.length, 0);
-  }
-
-  /** Abre la vista de impresion en otra pestania (V1 usaba target=_blank). */
-  generarPdf(): void {
-    const sel = [...this.areasElegidas()];
-    if (sel.length === 0) return;
-    const params = new URLSearchParams();
-    for (const [k, v] of Object.entries(this.filtros())) {
-      if (v !== undefined) params.set(k, String(v));
-    }
-    // Si estan todas, no hace falta filtrar por area en la vista.
-    if (sel.length < this.areasDisponibles().length) {
-      params.set('areaIds', sel.map((a) => (a === 'Sin area' ? 'none' : a)).join(','));
-    }
-    this.modalImprimir.set(false);
-    window.open(`/reportes/imprimir?${params.toString()}`, '_blank');
+    this.areaAbierta.set(this.areaAbierta() === nombre ? null : nombre);
   }
 
   ordenarPor(col: OrdenCol): void {
@@ -177,60 +335,108 @@ export class Reportes implements OnInit {
     return this.ordenDesc() ? '▼' : '▲';
   }
 
-  async ngOnInit(): Promise<void> {
-    const [sucursales, areas, equipos] = await Promise.all([
-      this.api.get<SucursalDto[]>('/sucursales'),
-      this.api.get<AreaDto[]>('/areas'),
-      this.api.get<EquipoOpcion[]>('/dispositivos/catalogo'),
-    ]);
-    this.sucursales.set(sucursales);
-    this.areas.set(areas);
-    this.equipos.set(equipos);
-    // Si venimos del dashboard (click en una sucursal), prefiltrar por su codigo
-    const codigo = this.route.snapshot.queryParamMap.get('sucursal');
-    if (codigo) {
-      const s = sucursales.find((x) => x.codigo === codigo);
-      if (s) this.sucursalId = s.id;
+  iniciales(nombre: string): string {
+    const partes = nombre.split(/[\s.]+/).filter(Boolean);
+    return ((partes[0]?.[0] ?? '') + (partes[1]?.[0] ?? '')).toUpperCase() || '?';
+  }
+
+  /** Ancho (%) de cada tramo de la barra apilada de una tarjeta. */
+  tramo(d: Distribucion, clave: keyof Distribucion): number {
+    const total = d.puntual + d.retraso + d.falta + d.revisar + d.permiso;
+    return total ? (100 * d[clave]) / total : 0;
+  }
+
+  porcentaje(parte: number): number {
+    const total = this.totalDias();
+    return total ? Math.round((100 * parte) / total) : 0;
+  }
+
+  /** Abre el perfil del empleado conservando el periodo elegido. */
+  abrirPerfil(emp: EmpleadoReporteDto): void {
+    const [desde, hasta] = this.rango();
+    void this.router.navigate(['/reportes/empleado', emp.empleadoId], {
+      queryParams: { desde: desde ? iso(desde) : undefined, hasta: hasta ? iso(hasta) : undefined },
+    });
+  }
+
+  // ---- Imprimir ----
+
+  abrirImprimir(): void {
+    this.areasElegidas.set(new Set(this.areasDisponibles()));
+    this.modalImprimir.set(true);
+  }
+
+  alternarAreaImpresion(nombre: string): void {
+    this.areasElegidas.update((s) => {
+      const n = new Set(s);
+      if (n.has(nombre)) n.delete(nombre);
+      else n.add(nombre);
+      return n;
+    });
+  }
+
+  todasLasAreas(marcar: boolean): void {
+    this.areasElegidas.set(marcar ? new Set(this.areasDisponibles()) : new Set());
+  }
+
+  empleadosElegidos(): number {
+    const sel = this.areasElegidas();
+    return this.tarjetas()
+      .filter((t) => sel.has(t.nombre))
+      .reduce((n, t) => n + t.empleados.length, 0);
+  }
+
+  /** Las fichas de una sola area, desde el panel abierto. */
+  imprimirArea(nombre: string): void {
+    this.areasElegidas.set(new Set([nombre]));
+    this.generarPdf();
+  }
+
+  /** Abre la vista de impresion en otra pestania (V1 usaba target=_blank). */
+  generarPdf(): void {
+    const sel = [...this.areasElegidas()];
+    if (sel.length === 0) return;
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(this.filtros())) {
+      if (v !== undefined) params.set(k, String(v));
     }
-    await this.generar();
+    if (sel.length < this.areasDisponibles().length) {
+      params.set('areaIds', sel.map((a) => (a === 'Sin area' ? 'none' : a)).join(','));
+    }
+    this.modalImprimir.set(false);
+    window.open(`/reportes/imprimir?${params.toString()}`, '_blank');
   }
 
   private filtros(): Record<string, string | number | undefined> {
-    const [desde, hasta] = this.rango;
+    const [desde, hasta] = this.rango();
     return {
       desde: desde ? iso(desde) : undefined,
       hasta: hasta ? iso(hasta) : undefined,
-      sucursalId: this.sucursalId ?? undefined,
-      areaId: this.areaId ?? undefined,
-      dispositivoId: this.dispositivoId ?? undefined,
-      q: this.busqueda.trim() || undefined,
-      soloRetrasos: this.soloRetrasos ? '1' : undefined,
+      sucursalId: this.sucursalId() ?? undefined,
+      dispositivoId: this.dispositivoId() ?? undefined,
+      q: this.busqueda().trim() || undefined,
     };
   }
 
   async generar(): Promise<void> {
-    const [desde, hasta] = this.rango;
+    const [desde, hasta] = this.rango();
     if (!desde || !hasta) return;
     this.cargando.set(true);
     try {
       const r = await this.api.get<{ empleados: EmpleadoReporteDto[] }>('/reportes', this.filtros());
       this.empleados.set(r.empleados);
       this.generado.set(true);
+      // Si el area abierta ya no esta en el resultado, se cierra sola.
+      if (this.areaAbierta() && !r.empleados.some((e) => (e.area ?? 'Sin area') === this.areaAbierta())) {
+        this.areaAbierta.set(null);
+      }
     } finally {
       this.cargando.set(false);
     }
   }
 
-  /** Abre el perfil del empleado conservando el periodo elegido. */
-  abrirPerfil(emp: EmpleadoReporteDto): void {
-    const [desde, hasta] = this.rango;
-    void this.router.navigate(['/reportes/empleado', emp.empleadoId], {
-      queryParams: { desde: desde ? iso(desde) : undefined, hasta: hasta ? iso(hasta) : undefined },
-    });
-  }
-
   async descargarExcel(): Promise<void> {
-    const [desde, hasta] = this.rango;
+    const [desde, hasta] = this.rango();
     if (!desde || !hasta || this.descargando()) return;
     this.descargando.set(true);
     try {
@@ -255,12 +461,20 @@ export class Reportes implements OnInit {
       this.descargando.set(false);
     }
   }
+
+  /** Color de la paleta chart (docs/05 § 1), leido del tema para que Chart.js lo use. */
+  private color(n: number): string {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(`--color-chart-${n}`);
+    return v.trim() || '#004ab1';
+  }
 }
 
 function valor(e: EmpleadoReporteDto, col: OrdenCol): string | number {
   switch (col) {
     case 'faltas':
       return e.resumen.faltas;
+    case 'dias':
+      return e.resumen.diasConMarca;
     case 'retraso':
       return e.resumen.retrasoMinutos;
     case 'saleAntes':
@@ -281,13 +495,53 @@ function sumar(lista: EmpleadoReporteDto[]): Totales {
       saleAntesMin: t.saleAntesMin + e.resumen.salidaTempranoMinutos,
       horas: t.horas + e.resumen.horasTrabajadas,
       revisar: t.revisar + e.resumen.diasRevisar,
+      diasLaborables: t.diasLaborables + e.resumen.diasLaborables,
+      diasConMarca: t.diasConMarca + e.resumen.diasConMarca,
     }),
-    { empleados: 0, faltas: 0, retrasoMin: 0, saleAntesMin: 0, horas: 0, revisar: 0 },
+    {
+      empleados: 0,
+      faltas: 0,
+      retrasoMin: 0,
+      saleAntesMin: 0,
+      horas: 0,
+      revisar: 0,
+      diasLaborables: 0,
+      diasConMarca: 0,
+    },
   );
+}
+
+/**
+ * Clasifica cada dia laborable (o con permiso) de la lista. El mismo criterio
+ * que usa el timesheet para pintar sus celdas, para que los dos cuenten igual.
+ */
+function distribuir(lista: EmpleadoReporteDto[]): Distribucion {
+  const d: Distribucion = { puntual: 0, retraso: 0, falta: 0, revisar: 0, permiso: 0 };
+  for (const e of lista) {
+    for (const dia of e.dias) {
+      if (dia.permiso) d.permiso++;
+      else if (!dia.laborable) continue;
+      else if (dia.revisar) d.revisar++;
+      else if (dia.nMarcas === 0) d.falta++;
+      else if (dia.retrasoMin > 0) d.retraso++;
+      else d.puntual++;
+    }
+  }
+  return d;
 }
 
 function iso(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function mismoDia(a: Date, b: Date): boolean {
+  return iso(a) === iso(b);
+}
+
+function etiquetaFecha(fecha: string): string {
+  const dias = ['Domingo', 'Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes', 'Sabado'];
+  const d = new Date(`${fecha}T00:00:00`);
+  return `${dias[d.getDay()]} ${d.getDate()}`;
 }
 
 function primerDiaDelMes(): Date {
