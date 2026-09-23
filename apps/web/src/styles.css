@@ -37,6 +37,11 @@
   /* Dia sin jornada (domingo o descanso): gris, se ve que no se espera nada */
   --color-gx-row-nolaborable: #f1f3f5;
   --color-gx-row-feriado: #e0f2fe;
+  /* Permiso aprobado: hermano del feriado (ausencia legitima, no falta).
+     Verde azulado a proposito — el verde puro ya significa "llego puntual"
+     en los ceros de retraso, y ese dia justamente no vino. */
+  --color-gx-row-permiso: #d6f3ea;
+  --color-gx-permiso: #0a6b57;
   --color-gx-row-falta: #fff1f1;
   /* Paleta de la planilla: bordes y texto de cabecera en azul profundo */
   --color-gx-report-border: #075985;
@@ -144,6 +149,15 @@
   .bg-gx-row-feriado .celda-ausente {
     background: transparent !important;
     color: #075985;
+  }
+  /* En permiso el aviso va sobre el verde azulado de la fila. */
+  .bg-gx-row-permiso .celda-ausente {
+    background: transparent !important;
+    color: var(--color-gx-permiso);
+    font-weight: 600;
+  }
+  .bg-gx-row-permiso .celda-dia {
+    background: var(--color-gx-row-permiso) !important;
   }
   .bg-gx-row-falta .celda-dia {
     background: #fff1f1 !important;

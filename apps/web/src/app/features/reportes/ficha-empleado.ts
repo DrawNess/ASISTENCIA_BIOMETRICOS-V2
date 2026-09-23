@@ -166,9 +166,13 @@ export class FichaEmpleado {
     const dow = this.diaSemana(dia.fecha);
     if (dow === 6) return 'bg-gx-row-sabado';
     if (dow === 0) return 'bg-gx-row-domingo';
+    // El permiso va ANTES de `laborable`: el motor marca en false los dias que
+    // el permiso excusa, asi que preguntar por laborable primero los pintaria
+    // como un descanso cualquiera y se perderia el motivo real de la ausencia.
+    if (dia.permiso) return 'bg-gx-row-permiso';
     // Descanso entre semana (turnos rotativos): gris neutro.
     if (!dia.laborable) return 'bg-gx-row-nolaborable';
-    if (dia.nMarcas === 0 && !dia.permiso) return 'bg-gx-row-falta';
+    if (dia.nMarcas === 0) return 'bg-gx-row-falta';
     return '';
   }
 
