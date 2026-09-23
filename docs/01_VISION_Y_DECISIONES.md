@@ -296,3 +296,32 @@ gana su lugar y `ngx-vflow` sería el candidato.
 
 Las áreas sin jefe se pintan en rojo en el mapa: no bloquean a nadie (su
 etapa 1 no existe y el permiso va directo a RRHH), pero el hueco se ve.
+
+### ADR-022 · Vacaciones: el saldo se calcula, no se guarda
+
+**Tomada e implementada (2026-09-23).** El saldo de vacaciones de cada
+persona **no se almacena**: se recalcula cada vez a partir de tres cosas que sí
+se guardan — la fecha de ingreso (`empleado_ficha.fecha_ingreso`), los
+permisos aprobados de tipo `vacacion` o `a_cuenta_vacacion`, y los ajustes
+manuales de RRHH (`vacacion_ajuste`, con signo y motivo, auditados). Igual que
+las faltas y los retrasos: si RRHH corrige un permiso o una fecha, el saldo se
+acomoda solo y no queda nada desincronizado.
+
+La regla vive en `libs/domain/src/vacaciones/saldo.ts` como función pura con
+tests, y la base legal está transcrita en `docs/16_VACACIONES.md`: LGT art. 44
+(mod. DS 3150) para el nacimiento del derecho y la escala 15/20/30 días
+hábiles; DS 224 art. 33 (mod. DS 4709, 2022) para acumulación, fraccionamiento
+en hasta 3 períodos, medias jornadas hasta 5 días y compensación solo al
+retiro.
+
+**Día hábil = día que esa persona debía trabajar según su horario, sin
+feriados.** Lo decide el mismo `turnoDelDia` que usa el reporte de asistencia
+(cadena ADR-013), así "hábil" significa lo mismo en los dos lugares. Quien
+trabaja sábados los consume; quien no, no. La alternativa lunes-a-viernes fija
+queda como regla configurable por empresa (`ajuste` clave `vacaciones`), junto
+con el adelanto (saldo negativo con aprobación de RRHH), el umbral de alerta
+por acumulación y el cruce de escala al cumplir 5/10 años.
+
+**Cuándo reabrir:** si una empresa cliente necesita una escala distinta a la
+boliviana (otro país) la escala pasa a la misma tabla de reglas; hoy es la
+constante `ESCALA_BOLIVIA` con el cruce como único parámetro.

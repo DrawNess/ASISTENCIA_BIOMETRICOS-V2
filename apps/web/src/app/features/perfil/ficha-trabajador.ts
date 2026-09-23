@@ -33,6 +33,8 @@ export interface FichaDto {
   cargo?: string | null;
   fechaIngreso?: string | null;
   tipoContrato?: string | null;
+  genero?: 'femenino' | 'masculino' | 'otro' | null;
+  salarioBasico?: number | string | null;
   banco?: string | null;
   numeroCuenta?: string | null;
   titularCuenta?: string | null;
@@ -52,6 +54,11 @@ interface RespuestaFicha {
 
 const ESTADOS_CIVILES = ['Soltero', 'Casado', 'Divorciado', 'Viudo', 'Union libre'];
 const CONTRATOS = ['Indefinido', 'Plazo fijo', 'Por obra', 'Consultoria', 'Pasantia'];
+const GENEROS = [
+  { label: 'Femenino', value: 'femenino' },
+  { label: 'Masculino', value: 'masculino' },
+  { label: 'Otro', value: 'otro' },
+];
 
 /**
  * Ficha del trabajador. La misma vista sirve para "Mi perfil" (el trabajador
@@ -79,6 +86,7 @@ export class FichaTrabajador implements OnInit {
 
   readonly estadosCiviles = ESTADOS_CIVILES;
   readonly contratos = CONTRATOS;
+  readonly generos = GENEROS;
 
   /** RRHH y admin tocan tambien cargo, ingreso, contrato y correo corporativo. */
   readonly esStaff = computed(() => {

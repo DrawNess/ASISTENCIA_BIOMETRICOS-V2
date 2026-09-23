@@ -1,0 +1,157 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseIntPipe,
+  Post,
+  Put,
+  Query,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import type { FastifyReply } from 'fastify';
+import { z } from 'zod';
+import type { UsuarioSesion } from '@asistencia/shared';
+import { SessionGuard } from '../auth/session.guard';
+import { Roles, RolesGuard } from '../auth/roles.guard';
+import { UsuarioActual } from '../auth/usuario.decorator';
+import { VacacionesService } from './vacaciones.service';
+
+const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha invalida (YYYY-MM-DD)');
+
+const ajusteSchema = z.object({
+  gestion: z.number().int().positive().nullable().default(null),
+  dias: z.number().positive().max(365),
+  tipo: z.enum(['tomada_previa', 'saldo_inicial', 'correccion', 'compensacion']),
+  motivo: z.string().trim().min(3, 'Explica el motivo (minimo 3 caracteres)').max(500),
+});
+
+const configSchema = z.object({
+  diasHabiles: z.enum(['horario', 'lunes_viernes']),
+  permitirAdelanto: z.boolean(),
+  alertaGestiones: z.number().int().min(1).max(10),
+  cruceAlCumplir: z.boolean(),
+});
+
+const importarSchema = z.object({
+  base64: z.string().min(1).max(8_000_000),
+  confirmar: z.boolean().default(false),
+});
+
+@Controller('vacaciones')
+@UseGuards(SessionGuard, RolesGuard)
+export class VacacionesController {
+  constructor(private readonly vacaciones: VacacionesService) {}
+
+  /** Tablero de RRHH: una fila por persona. */
+  @Get()
+  @Roles('rrhh', 'admin')
+  tablero(
+    @UsuarioActual() u: UsuarioSesion,
+    @Query('sucursalId') sucursalId?: string,
+    @Query('q') q?: string,
+  ) {
+    const id = sucursalId ? Number.parseInt(sucursalId, 10) : undefined;
+    return this.vacaciones.tablero(u, { sucursalId: Number.isNaN(id) ? undefined : id, q });
+  }
+
+  @Get('mias')
+  mias(@UsuarioActual() u: UsuarioSesion) {
+    return this.vacaciones.mias(u);
+  }
+
+  @Get('config')
+  @Roles('rrhh', 'admin')
+  config(@UsuarioActual() u: UsuarioSesion) {
+    return this.vacaciones.config(u.empresaId);
+  }
+
+  @Put('config')
+  @Roles('admin')
+  guardarConfig(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    const r = configSchema.safeParse(body);
+    if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
+    return this.vacaciones.guardarConfig(u, r.data);
+  }
+
+  /** Brecha salarial por genero, agrupada por cargo o por area. */
+  @Get('brecha')
+  @Roles('rrhh', 'admin')
+  brecha(
+    @UsuarioActual() u: UsuarioSesion,
+    @Query('por') por = 'cargo',
+    @Query('sucursalId') sucursalId?: string,
+  ) {
+    const id = sucursalId ? Number.parseInt(sucursalId, 10) : undefined;
+    return this.vacaciones.brecha(
+      u,
+      por === 'area' ? 'area' : 'cargo',
+      Number.isNaN(id) ? undefined : id,
+    );
+  }
+
+  /** Plantilla .xlsx con toda la gente ya listada. */
+  @Get('plantilla')
+  @Roles('rrhh', 'admin')
+  async plantilla(@UsuarioActual() u: UsuarioSesion, @Res() res: FastifyReply) {
+    const buf = await this.vacaciones.plantilla(u);
+    res
+      .header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      .header('Content-Disposition', 'attachment; filename="plantilla_personal.xlsx"')
+      .send(buf);
+  }
+
+  /** Vista previa (confirmar=false) o aplicacion (confirmar=true) de la plantilla llena. */
+  @Post('importar')
+  @HttpCode(200)
+  @Roles('rrhh', 'admin')
+  importar(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    const r = importarSchema.safeParse(body);
+    if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
+    return this.vacaciones.importar(u, r.data.base64, r.data.confirmar);
+  }
+
+  /** Previa de una solicitud: dias habiles, saldo resultante, avisos y frenos. */
+  @Get('previa')
+  previa(
+    @UsuarioActual() u: UsuarioSesion,
+    @Query('tipo') tipo = 'vacacion',
+    @Query('desde') desde = '',
+    @Query('hasta') hasta = '',
+    @Query('medioDia') medioDia = '',
+    @Query('empleadoId') empleadoId?: string,
+  ) {
+    if (!FECHA.safeParse(desde).success || !FECHA.safeParse(hasta).success) {
+      throw new BadRequestException('Rango de fechas invalido');
+    }
+    const id = empleadoId ? Number.parseInt(empleadoId, 10) : undefined;
+    return this.vacaciones.previa(u, {
+      tipo: tipo as 'vacacion',
+      desde,
+      hasta,
+      medioDia: medioDia === '1' || medioDia === 'true',
+      empleadoId: Number.isNaN(id) ? undefined : id,
+    });
+  }
+
+  @Get(':empleadoId')
+  detalle(@UsuarioActual() u: UsuarioSesion, @Param('empleadoId', ParseIntPipe) id: number) {
+    return this.vacaciones.detalle(u, id);
+  }
+
+  @Post(':empleadoId/ajustes')
+  @HttpCode(201)
+  @Roles('rrhh', 'admin')
+  ajuste(
+    @UsuarioActual() u: UsuarioSesion,
+    @Param('empleadoId', ParseIntPipe) id: number,
+    @Body() body: unknown,
+  ) {
+    const r = ajusteSchema.safeParse(body);
+    if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
+    return this.vacaciones.agregarAjuste(u, id, r.data);
+  }
+}

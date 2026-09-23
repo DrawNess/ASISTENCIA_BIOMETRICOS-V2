@@ -120,6 +120,20 @@
             (ngModelChange)="set('estadoCivil', $event)"
           />
         </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-gx-muted text-xs font-semibold">Genero</span>
+          <p-select
+            appendTo="body"
+            [options]="generos"
+            optionLabel="label"
+            optionValue="value"
+            [showClear]="true"
+            placeholder="Elegir"
+            [disabled]="!puedeEditar()"
+            [ngModel]="f().genero"
+            (ngModelChange)="set('genero', $event)"
+          />
+        </label>
       </div>
     </div>
 
@@ -214,6 +228,20 @@
             (ngModelChange)="set('fechaIngreso', $event)"
           />
         </label>
+        @if (esStaff()) {
+          <label class="flex flex-col gap-1">
+            <span class="text-gx-muted text-xs font-semibold">Salario basico (Bs)</span>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              pInputText
+              [disabled]="!puedeEditar()"
+              [ngModel]="f().salarioBasico"
+              (ngModelChange)="set('salarioBasico', $event === '' || $event === null ? null : +$event)"
+            />
+          </label>
+        }
         <label class="flex flex-col gap-1 sm:col-span-2">
           <span class="text-gx-muted text-xs font-semibold">Tipo de contrato</span>
           <p-select

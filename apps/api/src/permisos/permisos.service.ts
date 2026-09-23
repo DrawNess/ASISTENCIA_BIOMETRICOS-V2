@@ -7,6 +7,7 @@ import {
 import type { UsuarioSesion } from '@asistencia/shared';
 import type { EstadoPermiso, Prisma, TipoPermiso } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
+import { TIPOS_QUE_DESCUENTAN, VacacionesService } from '../vacaciones/vacaciones.service';
 
 /** Filtros del historial. Todo opcional: sin filtros trae lo ultimo. */
 /**
@@ -72,7 +73,10 @@ const INCLUIR = {
  */
 @Injectable()
 export class PermisosService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly vacaciones: VacacionesService,
+  ) {}
 
   async solicitar(u: UsuarioSesion, input: SolicitudInput) {
     const db = this.prisma.client;
@@ -97,6 +101,24 @@ export class PermisosService {
     });
     if (solape) {
       throw new BadRequestException('Ya existe un permiso vigente o en tramite para esas fechas');
+    }
+
+    // Vacacion o a cuenta de vacacion: el saldo decide si se puede enviar
+    // (ADR-022). Los avisos no frenan, pero quedan en auditoria para que
+    // quien aprueba los vea.
+    let avisosVacacion: string[] = [];
+    if (TIPOS_QUE_DESCUENTAN.includes(input.tipo)) {
+      const previa = await this.vacaciones.previa(u, {
+        empleadoId,
+        tipo: input.tipo,
+        desde: input.fechaDesde,
+        hasta: input.fechaHasta,
+        medioDia: input.medioDia,
+      });
+      if (previa.aplica) {
+        if (previa.bloqueos.length > 0) throw new BadRequestException(previa.bloqueos.join(' '));
+        avisosVacacion = [...previa.avisos, ...previa.solapamientos.map((s: string) => `Coincide con ${s}`)];
+      }
     }
 
     // alta directa de RRHH/admin para otro empleado: nace aprobado (caso V1);
@@ -124,7 +146,10 @@ export class PermisosService {
       include: INCLUIR,
     });
 
-    await this.auditar(u, permiso.id, `permiso.crear_${estado}`, { motivo: input.motivo });
+    await this.auditar(u, permiso.id, `permiso.crear_${estado}`, {
+      motivo: input.motivo,
+      ...(avisosVacacion.length > 0 ? { avisosVacacion } : {}),
+    });
     if (estado === 'solicitado') {
       await this.notificarJefes(
         permiso.empleado.areaId,

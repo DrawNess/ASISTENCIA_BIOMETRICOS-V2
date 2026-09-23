@@ -195,7 +195,14 @@ const NAV_ITEMS: NavItem[] = [
     roles: TODOS,
     grupo: 'Mi espacio',
   },
-  { label: 'Permisos', ruta: '/permisos', icon: 'calendario', roles: TODOS, grupo: 'Mi espacio' },
+  {
+    label: 'Permisos y vacaciones',
+    ruta: '/permisos',
+    corto: 'Permisos',
+    icon: 'calendario',
+    roles: TODOS,
+    grupo: 'Mi espacio',
+  },
 
   // El trabajo de RRHH y de los jefes sobre la gente
   {
@@ -220,6 +227,14 @@ const NAV_ITEMS: NavItem[] = [
     grupo: 'RRHH',
   },
   { label: 'Empleados', ruta: '/empleados', icon: 'personas', roles: GESTION, grupo: 'RRHH' },
+  {
+    label: 'Brecha salarial',
+    ruta: '/brecha-salarial',
+    corto: 'Brecha',
+    icon: 'documento',
+    roles: GESTION,
+    grupo: 'RRHH',
+  },
 
   // Lo que sostiene el sistema
   { label: 'Equipos', ruta: '/equipos', icon: 'monitor', roles: ['admin'], grupo: 'Sistema' },

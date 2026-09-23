@@ -1,0 +1,271 @@
+<div class="mb-2 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1>Vacaciones</h1>
+    <p class="text-gx-muted text-sm">
+      @if (esGestor()) {
+        Cuantos dias le corresponden a cada persona, cuantos tomo y a quien le toca programar.
+      } @else {
+        Tus dias ganados, los que ya tomaste y lo que te queda.
+      }
+    </p>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    @if (esGestor()) {
+      @if (esAdmin()) {
+        <p-button label="Reglas" icon="pi pi-sliders-h" severity="secondary" [text]="true" (onClick)="abrirReglas()" />
+      }
+      <p-button
+        label="Importar datos"
+        icon="pi pi-file-excel"
+        severity="secondary"
+        [outlined]="true"
+        (onClick)="importarVisible.set(true)"
+      />
+    }
+    <p-button
+      label="Solicitar vacacion"
+      icon="pi pi-plus"
+      routerLink="/permisos/nuevo"
+      [queryParams]="{ tipo: 'vacacion' }"
+    />
+  </div>
+</div>
+
+<app-ausencias-nav />
+
+@if (cargando()) {
+  <div class="gx-card text-gx-muted py-12 text-center">Calculando saldos...</div>
+} @else if (!esGestor()) {
+  <!-- ======== Mis vacaciones ======== -->
+  @if (sinEmpleado()) {
+    <div class="gx-card text-gx-muted py-12 text-center">
+      Tu cuenta no esta vinculada a un empleado: pedile a RRHH que la vincule para ver tu saldo.
+    </div>
+  } @else if (mias(); as m) {
+    <app-vacacion-resumen [datos]="m" />
+  }
+} @else if (tablero(); as t) {
+  <!-- ======== Tablero de RRHH ======== -->
+  <div class="gx-card mb-4 flex flex-wrap items-center gap-x-5 gap-y-3 py-3!">
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-gx-muted text-xs font-semibold uppercase">Sucursal</span>
+      <div class="border-gx-border inline-flex flex-wrap overflow-hidden rounded-lg border text-sm">
+        <button
+          type="button"
+          class="hover:bg-gx-hover border-gx-border border-r px-3 py-1.5"
+          [class.bg-gx-active]="sucursalId() === null"
+          [class.text-gx-primary]="sucursalId() === null"
+          [class.font-semibold]="sucursalId() === null"
+          (click)="elegirSucursal(null)"
+        >
+          Todas
+        </button>
+        @for (s of sucursales(); track s.id; let ultima = $last) {
+          <button
+            type="button"
+            class="hover:bg-gx-hover px-3 py-1.5"
+            [class.border-r]="!ultima"
+            [class.border-gx-border]="!ultima"
+            [class.bg-gx-active]="sucursalId() === s.id"
+            [class.text-gx-primary]="sucursalId() === s.id"
+            [class.font-semibold]="sucursalId() === s.id"
+            [title]="s.nombre"
+            (click)="elegirSucursal(s.id)"
+          >
+            {{ s.codigo }}
+          </button>
+        }
+      </div>
+    </div>
+    <label class="flex items-center gap-2 text-sm">
+      <p-checkbox [binary]="true" [ngModel]="soloAlertas()" (ngModelChange)="soloAlertas.set($event)" />
+      Solo con alertas
+    </label>
+    <div class="ml-auto">
+      <input
+        pInputText
+        class="w-52"
+        placeholder="Buscar por nombre o ID"
+        [ngModel]="busqueda()"
+        (ngModelChange)="escribirBusqueda($event)"
+      />
+    </div>
+  </div>
+
+  <div class="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div class="gx-card">
+      <div class="text-gx-muted text-[0.68rem] font-semibold tracking-wider uppercase">Dias pendientes en total</div>
+      <div class="text-2xl font-bold tabular-nums">{{ dias(t.totales.diasPendientes) }} <span class="text-gx-muted text-sm font-normal">dias habiles</span></div>
+    </div>
+    <div class="gx-card">
+      <div class="text-gx-muted text-[0.68rem] font-semibold tracking-wider uppercase">Con 2 gestiones o mas sin tomar</div>
+      <div class="text-2xl font-bold tabular-nums" [class.text-gx-danger]="t.totales.conAcumulacion > 0">
+        {{ t.totales.conAcumulacion }} <span class="text-gx-muted text-sm font-normal">personas</span>
+      </div>
+    </div>
+    <div class="gx-card">
+      <div class="text-gx-muted text-[0.68rem] font-semibold tracking-wider uppercase">De vacacion hoy</div>
+      <div class="text-2xl font-bold tabular-nums">{{ t.totales.deVacacionHoy }} <span class="text-gx-muted text-sm font-normal">personas</span></div>
+    </div>
+    <div class="gx-card">
+      <div class="text-gx-muted text-[0.68rem] font-semibold tracking-wider uppercase">Sin fecha de ingreso</div>
+      <div class="text-2xl font-bold tabular-nums" [class.text-gx-warn]="t.totales.sinFechaIngreso > 0">
+        {{ t.totales.sinFechaIngreso }}
+        @if (t.totales.sinFechaIngreso > 0) {
+          <span class="text-gx-muted text-sm font-normal">cargar</span>
+        }
+      </div>
+    </div>
+  </div>
+
+  <div class="gx-card p-0! overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="text-gx-navy bg-gx-active/40 border-gx-border-soft border-b text-xs uppercase">
+            <th class="hover:text-gx-primary cursor-pointer px-4 py-2 text-left" (click)="ordenarPor('nombre')">
+              Persona {{ flecha('nombre') }}
+            </th>
+            <th class="hover:text-gx-primary cursor-pointer px-3 py-2 text-left" (click)="ordenarPor('ingreso')">
+              Ingreso {{ flecha('ingreso') }}
+            </th>
+            <th class="px-3 py-2 text-right">Ganados</th>
+            <th class="px-3 py-2 text-right">Tomados</th>
+            <th class="hover:text-gx-primary cursor-pointer px-3 py-2 text-right" (click)="ordenarPor('saldo')">
+              Saldo {{ flecha('saldo') }}
+            </th>
+            <th class="px-3 py-2 text-left">Proxima gestion</th>
+            <th class="hover:text-gx-primary cursor-pointer px-3 py-2 text-left" (click)="ordenarPor('acumuladas')">
+              Estado {{ flecha('acumuladas') }}
+            </th>
+            <th class="px-3 py-2"></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (f of filas(); track f.empleadoId) {
+            <tr class="border-gx-border-soft hover:bg-gx-hover cursor-pointer border-b last:border-0" [routerLink]="['/permisos/vacaciones', f.empleadoId]">
+              <td class="px-4 py-2">
+                <div class="flex items-center gap-3">
+                  @if (f.fotoUrl) {
+                    <img [src]="f.fotoUrl" [alt]="f.nombre" class="size-9 shrink-0 rounded-full object-cover" />
+                  } @else {
+                    <span class="bg-gx-active text-gx-primary grid size-9 shrink-0 place-items-center rounded-full text-xs font-bold">
+                      {{ iniciales(f.nombre) }}
+                    </span>
+                  }
+                  <div class="min-w-0">
+                    <div class="truncate font-semibold">{{ f.nombre }}</div>
+                    <div class="text-gx-muted text-xs">
+                      <span class="text-gx-primary font-mono font-bold">ID {{ f.pin }}</span>
+                      · {{ f.sucursal }}
+                      @if (f.area) {
+                        · {{ f.area }}
+                      }
+                    </div>
+                  </div>
+                </div>
+              </td>
+              <td class="px-3 py-2 tabular-nums">
+                @if (f.fechaIngreso) {
+                  <div>{{ fechaCorta(f.fechaIngreso) }}</div>
+                  <div class="text-gx-muted text-xs">{{ textoAntiguedad(f.antiguedad) }}</div>
+                } @else {
+                  <span class="text-gx-danger text-xs font-semibold">Sin cargar</span>
+                }
+              </td>
+              <td class="px-3 py-2 text-right tabular-nums">{{ dias(f.ganados) }}</td>
+              <td class="px-3 py-2 text-right tabular-nums">
+                {{ dias(f.tomados - (f.ajustes < 0 ? f.ajustes : 0)) }}
+              </td>
+              <td class="px-3 py-2 text-right text-base font-bold tabular-nums" [class.text-gx-danger]="f.saldo < 0">
+                {{ dias(f.saldo) }}
+              </td>
+              <td class="px-3 py-2 text-xs tabular-nums">
+                @if (f.proximaGestion; as g) {
+                  {{ fechaCorta(g.cierra) }} <span class="text-gx-muted">· +{{ g.dias }}</span>
+                } @else {
+                  <span class="text-gx-muted">—</span>
+                }
+              </td>
+              <td class="px-3 py-2">
+                <div class="flex flex-wrap gap-1">
+                  @if (f.deVacacionHoy) {
+                    <p-tag severity="success" value="De vacacion hoy" />
+                  }
+                  @for (a of alertasVisibles(f); track a) {
+                    <p-tag [severity]="severidadAlerta(a)" [value]="textoAlerta(a, f)" />
+                  }
+                  @if (!f.deVacacionHoy && alertasVisibles(f).length === 0) {
+                    <span class="text-gx-muted text-xs">Al dia</span>
+                  }
+                </div>
+              </td>
+              <td class="px-3 py-2 text-right whitespace-nowrap">
+                <p-button label="Ver detalle" icon="pi pi-external-link" size="small" [text]="true" [routerLink]="['/permisos/vacaciones', f.empleadoId]" />
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="8" class="text-gx-muted px-4 py-8 text-center">Nadie coincide con el filtro.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p class="text-gx-muted mt-2 text-xs">
+    Dias habiles segun la ley boliviana: 15 de 1 a 5 anios, 20 de 5 a 10, 30 desde 10 (LGT art. 44). Los
+    permisos «Vacacion» y «A cuenta de vacacion» aprobados descuentan; feriados y descansos no.
+  </p>
+
+  <app-importar-personal [(visible)]="importarVisible" (importado)="cargarTablero()" />
+
+  <!-- Reglas de la empresa (admin) -->
+  <p-dialog
+    header="Reglas de vacaciones"
+    [visible]="reglasVisible()"
+    (visibleChange)="reglasVisible.set($event)"
+    [modal]="true"
+    [style]="{ width: '30rem' }"
+    [draggable]="false"
+  >
+    @if (reglas(); as r) {
+      <div class="flex flex-col gap-4">
+        <label class="flex flex-col gap-1.5">
+          <span class="text-gx-muted text-xs font-semibold">Que cuenta como dia habil</span>
+          <p-select
+            appendTo="body"
+            [options]="opcionesDiasHabiles"
+            optionLabel="label"
+            optionValue="value"
+            [ngModel]="r.diasHabiles"
+            (ngModelChange)="setRegla('diasHabiles', $event)"
+            styleClass="w-full"
+          />
+        </label>
+        <label class="flex items-start gap-2">
+          <p-checkbox [binary]="true" [ngModel]="r.permitirAdelanto" (ngModelChange)="setRegla('permitirAdelanto', $event)" />
+          <span class="text-sm">
+            Permitir adelanto
+            <span class="text-gx-muted block text-xs">Pedir mas dias de los que se tienen; RRHH lo aprueba y el saldo queda negativo.</span>
+          </span>
+        </label>
+        <label class="flex items-start gap-2">
+          <p-checkbox [binary]="true" [ngModel]="r.cruceAlCumplir" (ngModelChange)="setRegla('cruceAlCumplir', $event)" />
+          <span class="text-sm">
+            La gestion que cierra al cumplir 5 (o 10) anios ya da 20 (o 30) dias
+            <span class="text-gx-muted block text-xs">Si se apaga, el tramo nuevo empieza en la gestion siguiente.</span>
+          </span>
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <span class="text-gx-muted text-xs font-semibold">Avisar con esta cantidad de gestiones sin tomar</span>
+          <input type="number" min="1" max="10" pInputText class="w-24" [ngModel]="r.alertaGestiones" (ngModelChange)="setRegla('alertaGestiones', +$event)" />
+        </label>
+      </div>
+    }
+    <ng-template #footer>
+      <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="reglasVisible.set(false)" />
+      <p-button label="Guardar" icon="pi pi-check" [loading]="guardandoReglas()" (onClick)="guardarReglas()" />
+    </ng-template>
+  </p-dialog>
+}

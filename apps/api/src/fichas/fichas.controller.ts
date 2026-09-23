@@ -44,6 +44,8 @@ const fichaSchema = z.object({
   cargo: texto,
   fechaIngreso: fecha,
   tipoContrato: texto,
+  genero: z.enum(['femenino', 'masculino', 'otro']).nullish(),
+  salarioBasico: z.number().min(0).max(9_999_999).nullish(),
   banco: texto,
   numeroCuenta: texto,
   titularCuenta: texto,

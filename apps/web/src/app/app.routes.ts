@@ -60,6 +60,23 @@ export const routes: Routes = [
         loadComponent: () => import('./features/permisos/permisos').then((m) => m.Permisos),
       },
       {
+        // Vacaciones vive dentro de "Permisos y vacaciones": va ANTES de
+        // permisos/:id para que "vacaciones" no se lea como un id.
+        path: 'permisos/vacaciones',
+        loadComponent: () =>
+          import('./features/vacaciones/vacaciones').then((m) => m.Vacaciones),
+      },
+      {
+        path: 'permisos/vacaciones/:empleadoId',
+        loadComponent: () =>
+          import('./features/vacaciones/vacacion-detalle').then((m) => m.VacacionDetalle),
+      },
+      {
+        path: 'brecha-salarial',
+        loadComponent: () =>
+          import('./features/vacaciones/brecha-salarial').then((m) => m.BrechaSalarial),
+      },
+      {
         path: 'permisos/nuevo',
         loadComponent: () =>
           import('./features/permisos/permiso-nuevo').then((m) => m.PermisoNuevo),

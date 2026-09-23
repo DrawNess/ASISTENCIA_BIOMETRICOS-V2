@@ -27,6 +27,9 @@ export interface FichaInput {
   cargo?: string | null;
   fechaIngreso?: string | null;
   tipoContrato?: string | null;
+  genero?: 'femenino' | 'masculino' | 'otro' | null;
+  /** Solo RRHH lo edita; el trabajador lo ve. */
+  salarioBasico?: number | null;
   banco?: string | null;
   numeroCuenta?: string | null;
   titularCuenta?: string | null;
@@ -41,6 +44,7 @@ const CAMPOS_DEL_TRABAJADOR = [
   'ci',
   'fechaNacimiento',
   'estadoCivil',
+  'genero',
   'emailPersonal',
   'telefono',
   'direccion',
@@ -123,6 +127,8 @@ export class FichasService {
       cargo: datos.cargo,
       fechaIngreso: fecha(datos.fechaIngreso),
       tipoContrato: datos.tipoContrato,
+      genero: datos.genero,
+      salarioBasico: datos.salarioBasico,
       banco: datos.banco,
       numeroCuenta: datos.numeroCuenta,
       titularCuenta: datos.titularCuenta,

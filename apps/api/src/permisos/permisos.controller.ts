@@ -21,7 +21,7 @@ import { ReportesService } from '../reportes/reportes.service';
 const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha invalida (YYYY-MM-DD)');
 
 const solicitudSchema = z.object({
-  tipo: z.enum(['vacacion', 'licencia_medica', 'permiso_goce', 'permiso_sin_goce', 'otro']),
+  tipo: z.enum(['vacacion', 'licencia_medica', 'permiso_goce', 'permiso_sin_goce', 'otro', 'a_cuenta_vacacion']),
   fechaDesde: FECHA,
   fechaHasta: FECHA,
   medioDia: z.boolean().default(false),
@@ -40,7 +40,7 @@ const mensajeSchema = z.object({
 /** RRHH corrige la solicitud; la razon es obligatoria porque se imprime. */
 const correccionSchema = z
   .object({
-    tipo: z.enum(['vacacion', 'licencia_medica', 'permiso_goce', 'permiso_sin_goce', 'otro']).optional(),
+    tipo: z.enum(['vacacion', 'licencia_medica', 'permiso_goce', 'permiso_sin_goce', 'otro', 'a_cuenta_vacacion']).optional(),
     fechaDesde: FECHA.optional(),
     fechaHasta: FECHA.optional(),
     medioDia: z.boolean().optional(),

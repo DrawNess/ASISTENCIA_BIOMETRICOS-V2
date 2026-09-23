@@ -46,6 +46,35 @@ enum TipoPermiso {
   permiso_goce
   permiso_sin_goce
   otro
+  /**
+   * Con goce, descuenta del saldo de vacacion (se usa para evitar descuentos).
+   */
+  a_cuenta_vacacion
+}
+
+enum Genero {
+  femenino
+  masculino
+  otro
+}
+
+/**
+ * Movimientos manuales de RRHH sobre el saldo de vacacion (ADR-022).
+ */
+enum VacacionAjusteTipo {
+  /**
+   * Dias tomados antes de que existiera el sistema.
+   */
+  tomada_previa
+  /**
+   * Saldo con el que arranca la persona cuando RRHH no tiene el detalle.
+   */
+  saldo_inicial
+  correccion
+  /**
+   * Dias pagados al retiro.
+   */
+  compensacion
 }
 
 enum EstadoPermiso {
@@ -84,51 +113,52 @@ enum EstadoNotificacion {
 // ============ Tenancy y organizacion ============
 
 model Empresa {
-  id       Int     @id @default(autoincrement())
+  id       Int      @id @default(autoincrement())
   nombre   String
-  slug     String  @unique
-  timezone String  @default("America/La_Paz")
-  activa   Boolean @default(true)
-  branding Json    @default("{}")
+  slug     String   @unique
+  timezone String   @default("America/La_Paz")
+  activa   Boolean  @default(true)
+  branding Json     @default("{}")
   creada   DateTime @default(now()) @db.Timestamptz(6)
 
-  sucursales     Sucursal[]
-  areas          Area[]
-  dispositivos   Dispositivo[]
-  empleados      Empleado[]
-  marcaciones    Marcacion[]
-  turnos         Turno[]
-  horarios       HorarioSemanal[]
-  patrones       PatronRotativo[]
-  reglas         ReglaTolerancia[]
-  feriados       Feriado[]
-  permisos       Permiso[]
-  usuarios       Usuario[]
-  auditorias     Auditoria[]
-  notificaciones NotificacionOutbox[]
-  ajustes        Ajuste[]
-  jornadas       JornadaCalculada[]
-  tareas         Tarea[]
-  eventos        Evento[]
-  agendasCitas   AgendaCitas[]
-  anuncios       Anuncio[]
+  sucursales      Sucursal[]
+  areas           Area[]
+  dispositivos    Dispositivo[]
+  empleados       Empleado[]
+  marcaciones     Marcacion[]
+  turnos          Turno[]
+  horarios        HorarioSemanal[]
+  patrones        PatronRotativo[]
+  reglas          ReglaTolerancia[]
+  feriados        Feriado[]
+  permisos        Permiso[]
+  vacacionAjustes VacacionAjuste[]
+  usuarios        Usuario[]
+  auditorias      Auditoria[]
+  notificaciones  NotificacionOutbox[]
+  ajustes         Ajuste[]
+  jornadas        JornadaCalculada[]
+  tareas          Tarea[]
+  eventos         Evento[]
+  agendasCitas    AgendaCitas[]
+  anuncios        Anuncio[]
 
   @@map("empresa")
 }
 
 model Sucursal {
-  id        Int     @id @default(autoincrement())
-  empresaId Int     @map("empresa_id")
-  codigo    String // 'OF', 'LLJ' — corto, sin guiones, mayusculas
-  nombre    String
-  timezone  String? // NULL = hereda de empresa
+  id               Int     @id @default(autoincrement())
+  empresaId        Int     @map("empresa_id")
+  codigo           String // 'OF', 'LLJ' — corto, sin guiones, mayusculas
+  nombre           String
+  timezone         String? // NULL = hereda de empresa
   // color estable de la paleta chart (docs/05 § 1) para graficas comparativas
-  color     String?
+  color            String?
   // default de horario para la sucursal (ADR-013)
-  horarioSemanalId Int? @map("horario_semanal_id")
+  horarioSemanalId Int?    @map("horario_semanal_id")
 
-  empresa        Empresa         @relation(fields: [empresaId], references: [id])
-  horarioSemanal HorarioSemanal? @relation("SucursalHorario", fields: [horarioSemanalId], references: [id])
+  empresa        Empresa           @relation(fields: [empresaId], references: [id])
+  horarioSemanal HorarioSemanal?   @relation("SucursalHorario", fields: [horarioSemanalId], references: [id])
   dispositivos   Dispositivo[]
   empleados      Empleado[]
   reglas         ReglaTolerancia[]
@@ -211,16 +241,17 @@ model Empleado {
   creado                DateTime @default(now()) @db.Timestamptz(6)
   actualizado           DateTime @updatedAt @db.Timestamptz(6)
 
-  empresa             Empresa           @relation(fields: [empresaId], references: [id])
-  sucursal            Sucursal          @relation(fields: [sucursalId], references: [id])
-  area                Area?             @relation(fields: [areaId], references: [id])
-  dispositivoHabitual Dispositivo?      @relation("EmpleadoDispositivoHabitual", fields: [dispositivoHabitualId], references: [id])
+  empresa             Empresa            @relation(fields: [empresaId], references: [id])
+  sucursal            Sucursal           @relation(fields: [sucursalId], references: [id])
+  area                Area?              @relation(fields: [areaId], references: [id])
+  dispositivoHabitual Dispositivo?       @relation("EmpleadoDispositivoHabitual", fields: [dispositivoHabitualId], references: [id])
   usuario             Usuario?
   ficha               EmpleadoFicha?
   marcaciones         Marcacion[]
   horarios            EmpleadoHorario[]
   reglas              ReglaTolerancia[]
   permisos            Permiso[]
+  vacacionAjustes     VacacionAjuste[]
   jornadas            JornadaCalculada[]
 
   @@unique([empresaId, sucursalId, pin]) // reemplaza el hack 'LLJ-5' de V1
@@ -242,21 +273,26 @@ model EmpleadoFicha {
   estadoCivil     String?   @map("estado_civil")
 
   // Contacto
-  emailPersonal   String? @map("email_personal")
+  emailPersonal    String? @map("email_personal")
   emailCorporativo String? @map("email_corporativo")
-  telefono        String?
-  direccion       String?
-  direccionMaps   String? @map("direccion_maps")
+  telefono         String?
+  direccion        String?
+  direccionMaps    String? @map("direccion_maps")
 
   // Laboral
-  cargo        String?
-  fechaIngreso DateTime? @map("fecha_ingreso") @db.Date
-  tipoContrato String?   @map("tipo_contrato")
+  cargo         String?
+  fechaIngreso  DateTime? @map("fecha_ingreso") @db.Date
+  tipoContrato  String?   @map("tipo_contrato")
+  genero        Genero?
+  /**
+   * Sueldo basico mensual en Bs; solo lo ve y edita RRHH.
+   */
+  salarioBasico Decimal?  @map("salario_basico") @db.Decimal(12, 2)
 
   // Bancarios (para planilla de pagos)
-  banco          String?
-  numeroCuenta   String? @map("numero_cuenta")
-  titularCuenta  String? @map("titular_cuenta")
+  banco         String?
+  numeroCuenta  String? @map("numero_cuenta")
+  titularCuenta String? @map("titular_cuenta")
 
   // Adjuntos: rutas a los archivos subidos
   fotoUrl       String? @map("foto_url")
@@ -268,7 +304,7 @@ model EmpleadoFicha {
   creado           DateTime @default(now()) @db.Timestamptz(6)
   actualizado      DateTime @updatedAt @db.Timestamptz(6)
 
-  empleado  Empleado                     @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
+  empleado  Empleado             @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
   contactos ContactoEmergencia[]
 
   @@map("empleado_ficha")
@@ -276,14 +312,14 @@ model EmpleadoFicha {
 
 // Uno o varios contactos de emergencia por trabajador.
 model ContactoEmergencia {
-  id         Int     @id @default(autoincrement())
-  empleadoId Int     @map("empleado_id")
-  orden      Int     @default(1) // 1 = principal
-  nombre     String
-  parentesco String?
-  telefono   String?
+  id          Int     @id @default(autoincrement())
+  empleadoId  Int     @map("empleado_id")
+  orden       Int     @default(1) // 1 = principal
+  nombre      String
+  parentesco  String?
+  telefono    String?
   telefonoAlt String? @map("telefono_alt")
-  direccion  String?
+  direccion   String?
   observacion String?
 
   ficha EmpleadoFicha @relation(fields: [empleadoId], references: [empleadoId], onDelete: Cascade)
@@ -512,6 +548,33 @@ model PermisoMensaje {
   @@map("permiso_mensaje")
 }
 
+/**
+ * Ajuste manual al saldo de vacacion. `dias` va con signo: negativo consume
+ * (tomada_previa, compensacion), positivo suma (saldo_inicial). Es lo unico
+ * del modulo que se escribe a mano; el saldo siempre se recalcula.
+ */
+model VacacionAjuste {
+  id         Int                @id @default(autoincrement())
+  empresaId  Int                @map("empresa_id")
+  empleadoId Int                @map("empleado_id")
+  /**
+   * Numero de gestion (1 = primer anio desde el ingreso); null = sin asignar.
+   */
+  gestion    Int?
+  dias       Decimal            @db.Decimal(5, 1)
+  tipo       VacacionAjusteTipo
+  motivo     String
+  usuarioId  Int                @map("usuario_id")
+  creado     DateTime           @default(now()) @db.Timestamptz(6)
+
+  empresa  Empresa  @relation(fields: [empresaId], references: [id])
+  empleado Empleado @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
+  usuario  Usuario  @relation("VacacionAjusteAutor", fields: [usuarioId], references: [id])
+
+  @@index([empleadoId, creado])
+  @@map("vacacion_ajuste")
+}
+
 // ============ Cola de comandos ADMS (ciclo completo, ADR-008) ============
 
 model ComandoDispositivo {
@@ -549,27 +612,28 @@ model Usuario {
   creado         DateTime   @default(now()) @db.Timestamptz(6)
   ultimoLogin    DateTime?  @map("ultimo_login") @db.Timestamptz(6)
 
-  empresa              Empresa              @relation(fields: [empresaId], references: [id])
-  empleado             Empleado?            @relation(fields: [empleadoId], references: [id])
-  sesiones             Sesion[]
-  areasJefe            AreaJefe[]
-  marcacionesCreadas   Marcacion[]          @relation("MarcacionCreadaPor")
-  permisosSolicitados  Permiso[]            @relation("PermisoSolicitadoPor")
-  permisosAprobJefe    Permiso[]            @relation("PermisoAprobadoJefePor")
-  permisosAprobRrhh    Permiso[]            @relation("PermisoAprobadoRrhhPor")
-  permisosMensajes     PermisoMensaje[]     @relation("PermisoMensajeAutor")
-  comandosCreados      ComandoDispositivo[] @relation("ComandoCreadoPor")
-  auditorias           Auditoria[]
-  notificaciones       NotificacionOutbox[]
-  tareasAsignadas      Tarea[]              @relation("TareaAsignado")
-  tareasCreadas        Tarea[]              @relation("TareaCreadaPor")
-  eventosCreados       Evento[]             @relation("EventoCreadoPor")
-  eventosParticipa     EventoParticipante[]
-  agendasCitas         AgendaCitas[]        @relation("CitasDueno")
-  anuncios             Anuncio[]            @relation("AnuncioAutor")
-  anunciosVistos       AnuncioVisto[]
-  anunciosMeGusta      AnuncioMeGusta[]
-  anunciosComentarios  AnuncioComentario[]
+  empresa             Empresa              @relation(fields: [empresaId], references: [id])
+  empleado            Empleado?            @relation(fields: [empleadoId], references: [id])
+  sesiones            Sesion[]
+  areasJefe           AreaJefe[]
+  marcacionesCreadas  Marcacion[]          @relation("MarcacionCreadaPor")
+  permisosSolicitados Permiso[]            @relation("PermisoSolicitadoPor")
+  permisosAprobJefe   Permiso[]            @relation("PermisoAprobadoJefePor")
+  permisosAprobRrhh   Permiso[]            @relation("PermisoAprobadoRrhhPor")
+  permisosMensajes    PermisoMensaje[]     @relation("PermisoMensajeAutor")
+  vacacionAjustes     VacacionAjuste[]     @relation("VacacionAjusteAutor")
+  comandosCreados     ComandoDispositivo[] @relation("ComandoCreadoPor")
+  auditorias          Auditoria[]
+  notificaciones      NotificacionOutbox[]
+  tareasAsignadas     Tarea[]              @relation("TareaAsignado")
+  tareasCreadas       Tarea[]              @relation("TareaCreadaPor")
+  eventosCreados      Evento[]             @relation("EventoCreadoPor")
+  eventosParticipa    EventoParticipante[]
+  agendasCitas        AgendaCitas[]        @relation("CitasDueno")
+  anuncios            Anuncio[]            @relation("AnuncioAutor")
+  anunciosVistos      AnuncioVisto[]
+  anunciosMeGusta     AnuncioMeGusta[]
+  anunciosComentarios AnuncioComentario[]
 
   @@unique([empresaId, email])
   @@map("usuario")
@@ -647,24 +711,24 @@ model Ajuste {
 
 // Es CACHE: borrarla entera y recalcular siempre es seguro (doc 03 § 10)
 model JornadaCalculada {
-  id                  Int      @id @default(autoincrement())
-  empresaId           Int      @map("empresa_id")
-  empleadoId          Int      @map("empleado_id")
-  fechaOperativa      DateTime @map("fecha_operativa") @db.Date // dia de la jornada (no del reloj)
-  turnoId             Int?     @map("turno_id")
-  laborable           Boolean
-  feriado             Boolean  @default(false)
-  permisoId           Int?     @map("permiso_id")
-  detalle             Json // bloques, marcas asignadas, huerfanas
-  retrasoMin          Int      @default(0) @map("retraso_min")
-  salidaTempranoMin   Int      @default(0) @map("salida_temprano_min")
-  almuerzoExcesoMin   Int      @default(0) @map("almuerzo_exceso_min")
-  horasTrabajadas     Decimal  @default(0) @map("horas_trabajadas") @db.Decimal(5, 2)
-  horasEsperadas      Decimal  @default(0) @map("horas_esperadas") @db.Decimal(5, 2)
-  extrasHoras         Decimal  @default(0) @map("extras_horas") @db.Decimal(5, 2)
-  revisar             Boolean  @default(false)
-  motorVersion        Int      @map("motor_version")
-  calculada           DateTime @default(now()) @db.Timestamptz(6)
+  id                Int      @id @default(autoincrement())
+  empresaId         Int      @map("empresa_id")
+  empleadoId        Int      @map("empleado_id")
+  fechaOperativa    DateTime @map("fecha_operativa") @db.Date // dia de la jornada (no del reloj)
+  turnoId           Int?     @map("turno_id")
+  laborable         Boolean
+  feriado           Boolean  @default(false)
+  permisoId         Int?     @map("permiso_id")
+  detalle           Json // bloques, marcas asignadas, huerfanas
+  retrasoMin        Int      @default(0) @map("retraso_min")
+  salidaTempranoMin Int      @default(0) @map("salida_temprano_min")
+  almuerzoExcesoMin Int      @default(0) @map("almuerzo_exceso_min")
+  horasTrabajadas   Decimal  @default(0) @map("horas_trabajadas") @db.Decimal(5, 2)
+  horasEsperadas    Decimal  @default(0) @map("horas_esperadas") @db.Decimal(5, 2)
+  extrasHoras       Decimal  @default(0) @map("extras_horas") @db.Decimal(5, 2)
+  revisar           Boolean  @default(false)
+  motorVersion      Int      @map("motor_version")
+  calculada         DateTime @default(now()) @db.Timestamptz(6)
 
   empresa  Empresa  @relation(fields: [empresaId], references: [id])
   empleado Empleado @relation(fields: [empleadoId], references: [id])
@@ -739,22 +803,22 @@ model Tarea {
 
 // Evento de agenda (reunion, capacitacion...): bloque con hora o de dia entero.
 model Evento {
-  id          Int        @id @default(autoincrement())
-  empresaId   Int        @map("empresa_id")
-  titulo      String
-  descripcion String?
-  lugar       String?
-  tipo        TipoEvento @default(reunion)
-  inicia      DateTime   @db.Timestamptz(6)
-  termina     DateTime   @db.Timestamptz(6)
-  todoElDia   Boolean    @default(false) @map("todo_el_dia")
-  areaId      Int?       @map("area_id")
-  creadoPorId Int        @map("creado_por_id")
+  id            Int        @id @default(autoincrement())
+  empresaId     Int        @map("empresa_id")
+  titulo        String
+  descripcion   String?
+  lugar         String?
+  tipo          TipoEvento @default(reunion)
+  inicia        DateTime   @db.Timestamptz(6)
+  termina       DateTime   @db.Timestamptz(6)
+  todoElDia     Boolean    @default(false) @map("todo_el_dia")
+  areaId        Int?       @map("area_id")
+  creadoPorId   Int        @map("creado_por_id")
   // si nacio de una reserva de cita, de que agenda
-  agendaCitasId Int?     @map("agenda_citas_id")
-  cancelado   Boolean    @default(false)
-  creado      DateTime   @default(now()) @db.Timestamptz(6)
-  actualizado DateTime   @updatedAt @db.Timestamptz(6)
+  agendaCitasId Int?       @map("agenda_citas_id")
+  cancelado     Boolean    @default(false)
+  creado        DateTime   @default(now()) @db.Timestamptz(6)
+  actualizado   DateTime   @updatedAt @db.Timestamptz(6)
 
   empresa       Empresa              @relation(fields: [empresaId], references: [id])
   creadoPor     Usuario              @relation("EventoCreadoPor", fields: [creadoPorId], references: [id])
@@ -782,17 +846,17 @@ model EventoParticipante {
 // Agenda de citas (Google "appointment schedule"): el duenio publica su
 // disponibilidad y cualquiera de la empresa reserva un horario libre.
 model AgendaCitas {
-  id          Int     @id @default(autoincrement())
-  empresaId   Int     @map("empresa_id")
-  duenoId     Int     @map("dueno_id")
-  titulo      String // 'Consultas con Sistemas'
-  descripcion String?
-  duracionMin Int     @default(30) @map("duracion_min")
+  id             Int      @id @default(autoincrement())
+  empresaId      Int      @map("empresa_id")
+  duenoId        Int      @map("dueno_id")
+  titulo         String // 'Consultas con Sistemas'
+  descripcion    String?
+  duracionMin    Int      @default(30) @map("duracion_min")
   // ventanas semanales: [{dia 0=lunes..6=domingo, desde 'HH:MM', hasta 'HH:MM'}]
-  disponibilidad Json  @default("[]")
-  activa      Boolean @default(true)
-  creado      DateTime @default(now()) @db.Timestamptz(6)
-  actualizado DateTime @updatedAt @db.Timestamptz(6)
+  disponibilidad Json     @default("[]")
+  activa         Boolean  @default(true)
+  creado         DateTime @default(now()) @db.Timestamptz(6)
+  actualizado    DateTime @updatedAt @db.Timestamptz(6)
 
   empresa Empresa  @relation(fields: [empresaId], references: [id])
   dueno   Usuario  @relation("CitasDueno", fields: [duenoId], references: [id])
@@ -805,19 +869,19 @@ model AgendaCitas {
 // Tablon de anuncios: comunicados de la empresa o de un area, con visto por
 // usuario (contador y badge de nuevo). Adjuntos y reacciones, para despues.
 model Anuncio {
-  id          Int      @id @default(autoincrement())
-  empresaId   Int      @map("empresa_id")
+  id          Int       @id @default(autoincrement())
+  empresaId   Int       @map("empresa_id")
   titulo      String
   cuerpo      String
-  autorId     Int      @map("autor_id")
-  areaId      Int?     @map("area_id") // NULL = toda la empresa
-  fijado      Boolean  @default(false)
-  archivado   Boolean  @default(false)
+  autorId     Int       @map("autor_id")
+  areaId      Int?      @map("area_id") // NULL = toda la empresa
+  fijado      Boolean   @default(false)
+  archivado   Boolean   @default(false)
   // Anuncio de evento (como el tablon de Bizneo): fecha y lugar opcionales
   eventoFecha DateTime? @map("evento_fecha") @db.Timestamptz(6)
   eventoLugar String?   @map("evento_lugar")
-  creado      DateTime @default(now()) @db.Timestamptz(6)
-  actualizado DateTime @updatedAt @db.Timestamptz(6)
+  creado      DateTime  @default(now()) @db.Timestamptz(6)
+  actualizado DateTime  @updatedAt @db.Timestamptz(6)
 
   empresa     Empresa             @relation(fields: [empresaId], references: [id])
   autor       Usuario             @relation("AnuncioAutor", fields: [autorId], references: [id])

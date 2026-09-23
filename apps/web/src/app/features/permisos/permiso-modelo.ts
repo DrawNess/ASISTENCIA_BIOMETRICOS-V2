@@ -77,6 +77,7 @@ export const TIPOS_PERMISO = [
   { label: 'Permiso con goce de haber', value: 'permiso_goce' },
   { label: 'Permiso sin goce de haber', value: 'permiso_sin_goce' },
   { label: 'Vacacion', value: 'vacacion' },
+  { label: 'Permiso a cuenta de vacacion', value: 'a_cuenta_vacacion' },
   { label: 'Licencia medica', value: 'licencia_medica' },
   { label: 'Otro', value: 'otro' },
 ];

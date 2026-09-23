@@ -1,0 +1,118 @@
+<p-dialog
+  header="Importar datos de personal"
+  [visible]="visible()"
+  (visibleChange)="$event ? visible.set(true) : cerrar()"
+  [modal]="true"
+  [style]="{ width: '46rem', maxWidth: '95vw' }"
+  [draggable]="false"
+>
+  <ol class="text-gx-muted mb-4 list-decimal space-y-1 pl-5 text-sm">
+    <li>
+      <b class="text-gx-ink">Descarga la plantilla.</b> Ya trae a toda la gente activa con su ID y
+      sucursal; solo hay que completar fecha de ingreso, genero, salario, CI y cargo.
+    </li>
+    <li><b class="text-gx-ink">Llenala en Excel</b> y guardala como .xlsx.</li>
+    <li>
+      <b class="text-gx-ink">Subila.</b> Vas a ver que cambia en cada persona antes de confirmar. Una
+      celda vacia no borra nada.
+    </li>
+  </ol>
+
+  <div class="flex flex-wrap items-center gap-2">
+    <p-button
+      label="Descargar plantilla"
+      icon="pi pi-download"
+      severity="secondary"
+      [outlined]="true"
+      [loading]="descargando()"
+      (onClick)="descargarPlantilla()"
+    />
+    <label
+      class="bg-gx-primary hover:bg-gx-primary-dark inline-flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-white"
+    >
+      <i class="pi pi-upload"></i>
+      {{ archivo() ? 'Elegir otro archivo' : 'Subir plantilla llena' }}
+      <input type="file" accept=".xlsx" class="hidden" (change)="elegirArchivo($event)" />
+    </label>
+    @if (archivo(); as a) {
+      <span class="text-gx-muted text-xs">{{ a.nombre }}</span>
+    }
+  </div>
+
+  @if (leyendo()) {
+    <div class="text-gx-muted py-6 text-center text-sm">Leyendo el archivo...</div>
+  }
+
+  @if (previa(); as p) {
+    <div class="text-gx-muted mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+      <span><b class="text-gx-heading">{{ p.resumen.total }}</b> filas</span>
+      <span class="text-gx-success"><b>{{ p.resumen.conCambios }}</b> con cambios</span>
+      <span><b>{{ p.resumen.sinCambios }}</b> sin cambios</span>
+      @if (p.resumen.noEncontrados > 0) {
+        <span class="text-gx-danger"><b>{{ p.resumen.noEncontrados }}</b> no encontradas</span>
+      }
+      @if (p.resumen.conError > 0) {
+        <span class="text-gx-danger"><b>{{ p.resumen.conError }}</b> con error</span>
+      }
+    </div>
+
+    <div class="border-gx-border-soft mt-2 max-h-80 overflow-y-auto rounded-lg border">
+      <table class="w-full text-sm">
+        <thead class="sticky top-0">
+          <tr class="text-gx-navy bg-gx-active border-gx-border-soft border-b text-xs uppercase">
+            <th class="px-3 py-2 text-left">Fila</th>
+            <th class="px-3 py-2 text-left">Persona</th>
+            <th class="px-3 py-2 text-left">Que cambia</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (f of p.filas; track f.fila) {
+            @if (f.error || cantidadCambios(f) > 0) {
+              <tr class="border-gx-border-soft border-b last:border-0 align-top">
+                <td class="text-gx-muted px-3 py-2 text-xs tabular-nums">{{ f.fila }}</td>
+                <td class="px-3 py-2">
+                  <div class="font-semibold">{{ f.nombre || '(sin nombre)' }}</div>
+                  <div class="text-gx-muted text-xs">{{ f.sucursal }}-{{ f.id }}</div>
+                </td>
+                <td class="px-3 py-2">
+                  @if (f.error) {
+                    <span class="text-gx-danger text-xs">{{ f.error }}</span>
+                  } @else {
+                    <ul class="space-y-0.5 text-xs">
+                      @for (c of cambiosDe(f); track c.campo) {
+                        <li>
+                          <span class="text-gx-muted">{{ c.campo }}:</span>
+                          <span class="text-gx-muted line-through">{{ c.antes }}</span>
+                          <i class="pi pi-arrow-right mx-1 text-[0.55rem]"></i>
+                          <span class="font-semibold">{{ c.despues }}</span>
+                        </li>
+                      }
+                    </ul>
+                  }
+                </td>
+              </tr>
+            }
+          }
+          @if (p.resumen.conCambios === 0 && p.resumen.noEncontrados === 0 && p.resumen.conError === 0) {
+            <tr>
+              <td colspan="3" class="text-gx-muted px-3 py-6 text-center">
+                Nada que cambiar: todos los datos ya estaban cargados.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  <ng-template #footer>
+    <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="cerrar()" />
+    <p-button
+      label="Confirmar e importar"
+      icon="pi pi-check"
+      [disabled]="!previa() || previa()!.resumen.conCambios === 0 || aplicando()"
+      [loading]="aplicando()"
+      (onClick)="confirmar()"
+    />
+  </ng-template>
+</p-dialog>

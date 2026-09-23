@@ -1,0 +1,185 @@
+import { describe, expect, it } from 'vitest';
+import {
+  calcularSaldoVacaciones,
+  diasPorAntiguedad,
+  ESCALA_BOLIVIA,
+  previaSolicitud,
+  sumarAnios,
+} from './saldo';
+
+const HOY = '2026-09-23';
+
+describe('escala boliviana', () => {
+  it('15 / 20 / 30 segun anios cumplidos, y 0 antes del primero', () => {
+    expect(diasPorAntiguedad(0, ESCALA_BOLIVIA)).toBe(0);
+    expect(diasPorAntiguedad(1, ESCALA_BOLIVIA)).toBe(15);
+    expect(diasPorAntiguedad(4, ESCALA_BOLIVIA)).toBe(15);
+    expect(diasPorAntiguedad(5, ESCALA_BOLIVIA)).toBe(20);
+    expect(diasPorAntiguedad(9, ESCALA_BOLIVIA)).toBe(20);
+    expect(diasPorAntiguedad(10, ESCALA_BOLIVIA)).toBe(30);
+    expect(diasPorAntiguedad(23, ESCALA_BOLIVIA)).toBe(30);
+  });
+});
+
+describe('aniversarios', () => {
+  it('un 29 de febrero cae en 28 los anios no bisiestos', () => {
+    expect(sumarAnios('2024-02-29', 1)).toBe('2025-02-28');
+    expect(sumarAnios('2024-02-29', 4)).toBe('2028-02-29');
+    expect(sumarAnios('2022-03-15', 4)).toBe('2026-03-15');
+  });
+});
+
+describe('calcularSaldoVacaciones', () => {
+  it('sin fecha de ingreso no hay nada que calcular', () => {
+    const r = calcularSaldoVacaciones({ fechaIngreso: null, hoy: HOY, consumos: [], ajustes: [] });
+    expect(r.saldo).toBe(0);
+    expect(r.gestiones).toEqual([]);
+    expect(r.alertas).toEqual(['sin_fecha_ingreso']);
+  });
+
+  it('el ejemplo de la propuesta: 4 gestiones, 22 tomados, saldo 38, 2 acumuladas', () => {
+    const r = calcularSaldoVacaciones({
+      fechaIngreso: '2022-03-15',
+      hoy: HOY,
+      consumos: [
+        { id: 1, desde: '2025-10-06', hasta: '2025-10-14', medioDia: false, tipo: 'vacacion', diasHabiles: 7 },
+        { id: 2, desde: '2026-04-13', hasta: '2026-04-17', medioDia: false, tipo: 'a_cuenta_vacacion', diasHabiles: 5 },
+      ],
+      ajustes: [{ id: 1, gestion: 3, dias: -10, tipo: 'tomada_previa', motivo: 'julio 2024', creado: HOY }],
+    });
+    expect(r.gestiones.map((g) => g.numero)).toEqual([1, 2, 3, 4]);
+    expect(r.gestiones.map((g) => g.ganados)).toEqual([15, 15, 15, 15]);
+    expect(r.enCurso?.numero).toBe(5);
+    expect(r.enCurso?.hasta).toBe('2027-03-15');
+    expect(r.ganados).toBe(60);
+    expect(r.tomados).toBe(12);
+    expect(r.ajustes).toBe(-10);
+    expect(r.saldo).toBe(38);
+    expect(r.gestionesSinTomar).toBe(2);
+    expect(r.alertas).toEqual(['acumulacion']);
+    expect(r.antiguedad).toEqual({ anios: 4, meses: 6 });
+    // el permiso de octubre 2025 cae en la gestion 4; el de abril 2026 en la 5 (en curso)
+    expect(r.gestiones[3]?.tomados).toBe(7);
+    expect(r.gestiones[3]?.periodos).toBe(1);
+    expect(r.enCurso?.tomados).toBe(5);
+    expect(r.gestiones[2]?.ajustes).toBe(-10);
+  });
+
+  it('antes del primer aniversario: saldo 0, gestion 1 en curso, proporcional por duodecimas', () => {
+    const r = calcularSaldoVacaciones({ fechaIngreso: '2026-01-10', hoy: HOY, consumos: [], ajustes: [] });
+    expect(r.gestiones).toEqual([]);
+    expect(r.enCurso?.numero).toBe(1);
+    expect(r.enCurso?.hasta).toBe('2027-01-10');
+    expect(r.saldo).toBe(0);
+    expect(r.antiguedad).toEqual({ anios: 0, meses: 8 });
+    // 8 meses cumplidos de 15 dias: 10
+    expect(r.proporcionalEnCurso).toBe(10);
+    expect(r.alertas).toEqual(['primer_anio']);
+  });
+
+  it('cruza la escala: la gestion que cierra al cumplir 5 anios ya da 20', () => {
+    const r = calcularSaldoVacaciones({ fechaIngreso: '2021-07-01', hoy: HOY, consumos: [], ajustes: [] });
+    expect(r.gestiones.map((g) => g.ganados)).toEqual([15, 15, 15, 15, 20]);
+    expect(r.ganados).toBe(80);
+    expect(r.enCurso?.ganados).toBe(20);
+  });
+
+  it('10 anios: 30 dias, y el saldo negativo es un adelanto', () => {
+    const r = calcularSaldoVacaciones({
+      fechaIngreso: '2016-05-02',
+      hoy: HOY,
+      consumos: [],
+      ajustes: [{ id: 1, gestion: null, dias: -200, tipo: 'tomada_previa', motivo: 'historico', creado: HOY }],
+    });
+    expect(r.gestiones.length).toBe(10);
+    expect(r.gestiones[9]?.ganados).toBe(30);
+    expect(r.ganados).toBe(15 * 4 + 20 * 5 + 30);
+    expect(r.saldo).toBe(r.ganados - 200);
+    expect(r.alertas).toContain('saldo_negativo');
+  });
+
+  it('el medio dia descuenta 0,5 y cuenta para el tope de medias jornadas', () => {
+    const r = calcularSaldoVacaciones({
+      fechaIngreso: '2020-01-01',
+      hoy: HOY,
+      consumos: [
+        { id: 1, desde: '2026-02-03', hasta: '2026-02-03', medioDia: true, tipo: 'vacacion', diasHabiles: 1 },
+        { id: 2, desde: '2026-02-10', hasta: '2026-02-11', medioDia: true, tipo: 'vacacion', diasHabiles: 2 },
+      ],
+      ajustes: [],
+    });
+    // el segundo es de 2 dias: el medio dia no aplica
+    expect(r.tomados).toBe(2.5);
+    expect(r.enCurso?.diasMediaJornada).toBe(0.5);
+    expect(r.enCurso?.periodos).toBe(2);
+  });
+
+  it('feriados y descansos no consumen: el rango llega ya traducido a dias habiles', () => {
+    const r = calcularSaldoVacaciones({
+      fechaIngreso: '2020-01-01',
+      hoy: HOY,
+      consumos: [
+        // 5 al 16 de octubre: 12 dias de calendario, 10 habiles
+        { id: 1, desde: '2026-10-05', hasta: '2026-10-16', medioDia: false, tipo: 'vacacion', diasHabiles: 10 },
+      ],
+      ajustes: [],
+    });
+    expect(r.tomados).toBe(10);
+  });
+});
+
+describe('previaSolicitud', () => {
+  const base = calcularSaldoVacaciones({
+    fechaIngreso: '2022-03-15',
+    hoy: HOY,
+    consumos: [
+      { id: 1, desde: '2026-04-13', hasta: '2026-04-17', medioDia: false, tipo: 'a_cuenta_vacacion', diasHabiles: 5 },
+    ],
+    ajustes: [],
+  });
+
+  it('cuenta dias habiles, saldo resultante y numero de periodo', () => {
+    const p = previaSolicitud(base, { desde: '2026-10-05', medioDia: false, diasHabiles: 10 }, { permitirAdelanto: false });
+    expect(p.dias).toBe(10);
+    expect(p.saldoActual).toBe(55);
+    expect(p.saldoDespues).toBe(45);
+    expect(p.periodo).toBe(2);
+    expect(p.bloqueos).toEqual([]);
+    expect(p.avisos).toEqual([]);
+  });
+
+  it('sin adelanto, pedir mas de lo que hay bloquea; con adelanto, avisa', () => {
+    const sinBloqueo = previaSolicitud(base, { desde: '2026-10-05', medioDia: false, diasHabiles: 60 }, { permitirAdelanto: true });
+    expect(sinBloqueo.bloqueos).toEqual([]);
+    expect(sinBloqueo.avisos[0]).toContain('adelanto de 5');
+    const conBloqueo = previaSolicitud(base, { desde: '2026-10-05', medioDia: false, diasHabiles: 60 }, { permitirAdelanto: false });
+    expect(conBloqueo.bloqueos.length).toBe(1);
+  });
+
+  it('el cuarto periodo de la gestion avisa; el rango sin dias habiles bloquea', () => {
+    const tres = calcularSaldoVacaciones({
+      fechaIngreso: '2022-03-15',
+      hoy: HOY,
+      consumos: [1, 2, 3].map((i) => ({
+        id: i,
+        desde: `2026-0${3 + i}-10`,
+        hasta: `2026-0${3 + i}-10`,
+        medioDia: false,
+        tipo: 'vacacion' as const,
+        diasHabiles: 1,
+      })),
+      ajustes: [],
+    });
+    const p = previaSolicitud(tres, { desde: '2026-10-05', medioDia: false, diasHabiles: 2 }, { permitirAdelanto: false });
+    expect(p.periodo).toBe(4);
+    expect(p.avisos[0]).toContain('periodo 4');
+    const vacio = previaSolicitud(tres, { desde: '2026-10-04', medioDia: false, diasHabiles: 0 }, { permitirAdelanto: false });
+    expect(vacio.bloqueos[0]).toContain('ningun dia habil');
+  });
+
+  it('sin fecha de ingreso, la solicitud de vacacion se frena con un mensaje claro', () => {
+    const sin = calcularSaldoVacaciones({ fechaIngreso: null, hoy: HOY, consumos: [], ajustes: [] });
+    const p = previaSolicitud(sin, { desde: '2026-10-05', medioDia: false, diasHabiles: 3 }, { permitirAdelanto: true });
+    expect(p.bloqueos[0]).toContain('fecha de ingreso');
+  });
+});

@@ -1,5 +1,7 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { debounceTime } from 'rxjs';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -13,6 +15,10 @@ import { TagModule } from 'primeng/tag';
 import { AuthService } from '../../core/auth.service';
 import { ApiService, type EmpleadoDto } from '../../core/api.service';
 import { TIPOS_PERMISO, type CadenaDto, type PermisoDto } from './permiso-modelo';
+import { dias as fmtDias, type PreviaDto } from '../vacaciones/vacaciones-modelo';
+
+/** Tipos que descuentan del saldo de vacacion (ADR-022). */
+const TIPOS_VACACION = ['vacacion', 'a_cuenta_vacacion'];
 
 /**
  * Nueva solicitud, en pagina completa y con forma de correo: primero se ve a
@@ -41,8 +47,14 @@ export class PermisoNuevo implements OnInit {
   private readonly toast = inject(MessageService);
   private readonly fb = inject(FormBuilder);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly tipos = TIPOS_PERMISO;
+  /** Que haria esta solicitud con el saldo de vacacion (solo tipos que descuentan). */
+  readonly previa = signal<PreviaDto | null>(null);
+  readonly calculandoPrevia = signal(false);
+  readonly fmtDias = fmtDias;
   readonly cadena = signal<CadenaDto | null>(null);
   readonly empleados = signal<EmpleadoDto[]>([]);
   readonly enviando = signal(false);
@@ -72,7 +84,24 @@ export class PermisoNuevo implements OnInit {
     return titular ? { quien: titular, etapa: 'Jefe de area' } : null;
   });
 
+  /** La solicitud no se puede enviar si el saldo la frena. */
+  readonly bloqueada = computed(() => (this.previa()?.bloqueos?.length ?? 0) > 0);
+
+  readonly esVacacion = computed(() => TIPOS_VACACION.includes(this.form.controls.tipo.value));
+
   async ngOnInit(): Promise<void> {
+    // Desde "Vacaciones" se llega con el tipo (y, para RRHH, la persona) ya elegidos.
+    const qp = this.route.snapshot.queryParamMap;
+    const tipo = qp.get('tipo');
+    if (tipo && TIPOS_PERMISO.some((t) => t.value === tipo)) this.form.controls.tipo.setValue(tipo);
+    const empleadoId = Number(qp.get('empleadoId'));
+    if (empleadoId && this.esGestor()) this.form.controls.empleadoId.setValue(empleadoId);
+
+    // Cada cambio de tipo, fechas, medio dia o persona recalcula la previa.
+    this.form.valueChanges
+      .pipe(debounceTime(250), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => void this.actualizarPrevia());
+
     try {
       const tareas: Promise<unknown>[] = [this.cargarCadena()];
       if (this.esGestor()) {
@@ -92,6 +121,33 @@ export class PermisoNuevo implements OnInit {
     );
   }
 
+  /** Pide al backend los dias habiles, el saldo resultante y los avisos. */
+  async actualizarPrevia(): Promise<void> {
+    const v = this.form.getRawValue();
+    const desde = v.rango?.[0];
+    if (!TIPOS_VACACION.includes(v.tipo) || !desde) {
+      this.previa.set(null);
+      return;
+    }
+    const hasta = v.rango?.[1] ?? desde;
+    this.calculandoPrevia.set(true);
+    try {
+      this.previa.set(
+        await this.api.get<PreviaDto>('/vacaciones/previa', {
+          tipo: v.tipo,
+          desde: this.iso(desde),
+          hasta: this.iso(hasta),
+          medioDia: v.medioDia ? '1' : '0',
+          ...(this.esGestor() && v.empleadoId ? { empleadoId: v.empleadoId } : {}),
+        }),
+      );
+    } catch {
+      this.previa.set(null);
+    } finally {
+      this.calculandoPrevia.set(false);
+    }
+  }
+
   nombre(u: { nombreCompleto: string | null; email: string }): string {
     return u.nombreCompleto?.trim() || u.email;
   }
@@ -109,6 +165,7 @@ export class PermisoNuevo implements OnInit {
   }
 
   async enviar(): Promise<void> {
+    if (this.bloqueada()) return;
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;

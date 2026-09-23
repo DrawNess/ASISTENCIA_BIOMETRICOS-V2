@@ -1,0 +1,125 @@
+<div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1>Brecha salarial por genero</h1>
+    <p class="text-gx-muted text-sm">
+      Salario basico promedio de mujeres y hombres en el mismo cargo, y la diferencia. Sale de la
+      ficha de cada persona.
+    </p>
+  </div>
+  <div class="flex flex-wrap items-center gap-3">
+    <div class="border-gx-border inline-flex overflow-hidden rounded-lg border text-sm">
+      <button
+        type="button"
+        class="hover:bg-gx-hover border-gx-border border-r px-3 py-1.5"
+        [class.bg-gx-active]="por() === 'cargo'"
+        [class.text-gx-primary]="por() === 'cargo'"
+        [class.font-semibold]="por() === 'cargo'"
+        (click)="elegirPor('cargo')"
+      >
+        Por cargo
+      </button>
+      <button
+        type="button"
+        class="hover:bg-gx-hover px-3 py-1.5"
+        [class.bg-gx-active]="por() === 'area'"
+        [class.text-gx-primary]="por() === 'area'"
+        [class.font-semibold]="por() === 'area'"
+        (click)="elegirPor('area')"
+      >
+        Por area
+      </button>
+    </div>
+    <p-select
+      appendTo="body"
+      [options]="sucursales()"
+      optionLabel="nombre"
+      optionValue="id"
+      [showClear]="true"
+      placeholder="Todas las sucursales"
+      [ngModel]="sucursalId()"
+      (ngModelChange)="elegirSucursal($event)"
+      styleClass="min-w-48"
+    />
+  </div>
+</div>
+
+@if (cargando() && !datos()) {
+  <div class="gx-card text-gx-muted py-12 text-center">Calculando...</div>
+} @else if (datos(); as d) {
+  <div class="gx-card p-0! overflow-hidden" [class.opacity-60]="cargando()">
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="text-gx-navy bg-gx-active/40 border-gx-border-soft border-b text-xs uppercase">
+            <th class="px-4 py-2 text-left" rowspan="2">{{ d.por === 'cargo' ? 'Cargo' : 'Area' }}</th>
+            <th class="border-gx-border-soft border-l px-3 py-1.5 text-center" colspan="2">Mujeres</th>
+            <th class="border-gx-border-soft border-l px-3 py-1.5 text-center" colspan="2">Hombres</th>
+            <th class="border-gx-border-soft border-l px-3 py-2 text-right" rowspan="2">Brecha</th>
+          </tr>
+          <tr class="text-gx-muted bg-gx-active/40 border-gx-border-soft border-b text-[0.65rem] uppercase">
+            <th class="border-gx-border-soft border-l px-3 py-1 text-right font-semibold">Personas</th>
+            <th class="px-3 py-1 text-right font-semibold">Salario promedio</th>
+            <th class="border-gx-border-soft border-l px-3 py-1 text-right font-semibold">Personas</th>
+            <th class="px-3 py-1 text-right font-semibold">Salario promedio</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (f of d.filas; track f.grupo) {
+            <tr class="border-gx-border-soft border-b">
+              <td class="px-4 py-2 font-semibold">{{ f.grupo }}</td>
+              <td class="border-gx-border-soft border-l px-3 py-2 text-right tabular-nums">{{ f.mujeres.personas }}</td>
+              <td class="px-3 py-2 text-right tabular-nums">
+                {{ f.mujeres.promedio !== null ? (f.mujeres.promedio | number: '1.0-0') : '—' }}
+              </td>
+              <td class="border-gx-border-soft border-l px-3 py-2 text-right tabular-nums">{{ f.hombres.personas }}</td>
+              <td class="px-3 py-2 text-right tabular-nums">
+                {{ f.hombres.promedio !== null ? (f.hombres.promedio | number: '1.0-0') : '—' }}
+              </td>
+              <td class="border-gx-border-soft border-l px-3 py-2 text-right tabular-nums" [class]="clase(f.brechaPct)">
+                @if (f.brechaPct !== null) {
+                  {{ f.brechaPct > 0 ? '+' : '' }}{{ f.brechaPct | number: '1.0-1' }}%
+                } @else {
+                  —
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6" class="text-gx-muted px-4 py-8 text-center">
+                Todavia no hay genero y salario cargados. Importalos desde Vacaciones → Importar datos.
+              </td>
+            </tr>
+          }
+        </tbody>
+        @if (d.filas.length > 0) {
+          <tfoot>
+            <tr class="bg-gx-active/30 border-gx-border-soft border-t text-xs font-bold">
+              <td class="px-4 py-2">Total</td>
+              <td class="border-gx-border-soft border-l px-3 py-2 text-right tabular-nums">{{ d.total.mujeres.personas }}</td>
+              <td class="px-3 py-2 text-right tabular-nums">{{ d.total.mujeres.promedio !== null ? (d.total.mujeres.promedio | number: '1.0-0') : '—' }}</td>
+              <td class="border-gx-border-soft border-l px-3 py-2 text-right tabular-nums">{{ d.total.hombres.personas }}</td>
+              <td class="px-3 py-2 text-right tabular-nums">{{ d.total.hombres.promedio !== null ? (d.total.hombres.promedio | number: '1.0-0') : '—' }}</td>
+              <td class="border-gx-border-soft border-l px-3 py-2 text-right tabular-nums" [class]="clase(d.total.brechaPct)">
+                @if (d.total.brechaPct !== null) {
+                  {{ d.total.brechaPct > 0 ? '+' : '' }}{{ d.total.brechaPct | number: '1.0-1' }}%
+                } @else {
+                  —
+                }
+              </td>
+            </tr>
+          </tfoot>
+        }
+      </table>
+    </div>
+  </div>
+  <p class="text-gx-muted mt-2 text-xs">
+    Brecha = (promedio hombres − promedio mujeres) ÷ promedio hombres. Positiva: los hombres ganan mas.
+    Se muestra solo donde hay personas de ambos generos en el grupo.
+    @if (d.sinDatos > 0) {
+      <span class="text-gx-warn font-semibold">{{ d.sinDatos }} personas sin genero o salario cargado no entran.</span>
+    }
+    @if (d.total.otros > 0) {
+      {{ d.total.otros }} con genero «otro» no se comparan.
+    }
+  </p>
+}

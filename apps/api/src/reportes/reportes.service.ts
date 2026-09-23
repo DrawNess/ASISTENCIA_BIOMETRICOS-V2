@@ -81,6 +81,69 @@ export class ReportesService {
   readonly motorVersion = MOTOR_VERSION;
 
   /**
+   * Dias habiles de varias personas en varios rangos: los dias que cada una
+   * debia trabajar segun su horario (cadena ADR-013), sin feriados. Es lo que
+   * consume una vacacion. `lunes_viernes` ignora el horario y cuenta L-V.
+   * Devuelve un numero por item, en el mismo orden.
+   */
+  async diasHabilesLote(
+    empresaId: number,
+    items: Array<{ empleadoId: number; desde: string; hasta: string }>,
+    modo: 'horario' | 'lunes_viernes' = 'horario',
+  ): Promise<number[]> {
+    if (items.length === 0) return [];
+    const db = this.prisma.client;
+    const min = items.reduce((m, r) => (r.desde < m ? r.desde : m), items[0]!.desde);
+    const max = items.reduce((m, r) => (r.hasta > m ? r.hasta : m), items[0]!.hasta);
+    const ids = [...new Set(items.map((i) => i.empleadoId))];
+    const [empleados, horarios, patrones, defaultHorario, feriados] = await Promise.all([
+      db.empleado.findMany({
+        where: { id: { in: ids }, empresaId },
+        include: {
+          sucursal: true,
+          dispositivoHabitual: { select: { horarioSemanalId: true } },
+          horarios: { where: { desde: { lte: new Date(`${max}T00:00:00Z`) } } },
+        },
+      }),
+      db.horarioSemanal.findMany({
+        where: { empresaId },
+        include: {
+          dias: { include: { turno: { include: { bloques: { orderBy: { orden: 'asc' } } } } } },
+        },
+      }),
+      db.patronRotativo.findMany({
+        where: { empresaId },
+        include: {
+          dias: { include: { turno: { include: { bloques: { orderBy: { orden: 'asc' } } } } } },
+        },
+      }),
+      db.horarioSemanal.findFirst({ where: { empresaId, esDefault: true } }),
+      db.feriado.findMany({
+        where: {
+          empresaId,
+          fecha: { gte: new Date(`${min}T00:00:00Z`), lte: new Date(`${max}T00:00:00Z`) },
+        },
+      }),
+    ]);
+    const porId = new Map(empleados.map((e) => [e.id, e]));
+    const ctx = {
+      horarioPorId: new Map<number, HorarioCompleto>(horarios.map((h) => [h.id, h])),
+      patronPorId: new Map(patrones.map((p) => [p.id, p])),
+      defaultHorario,
+    };
+    const feriado = new Set(feriados.map((f) => isoFecha(f.fecha)));
+    return items.map((it) => {
+      const emp = porId.get(it.empleadoId);
+      if (!emp || it.desde > it.hasta) return 0;
+      return rangoFechas(it.desde, it.hasta).filter((f) => {
+        if (feriado.has(f)) return false;
+        if (modo === 'lunes_viernes') return diaSemanaLunes0(f) < 5;
+        return turnoDelDia(emp, f, ctx) !== null;
+      }).length;
+    });
+  }
+
+  /**
    * Reporte del periodo: resuelve horario (cadena ADR-013), tolerancias,
    * feriados y permisos, y corre el motor puro por empleado x dia.
    */
@@ -186,35 +249,7 @@ export class ReportesService {
       const marcasDelEmp = marcasEmp.get(emp.id) ?? [];
 
       for (const fecha of fechas) {
-        // Cadena ADR-013: asignacion personal (semanal o patron rotativo) >
-        // equipo habitual > sucursal > empresa
-        const vigente = emp.horarios
-          .filter((h) => isoFecha(h.desde) <= fecha && (!h.hasta || isoFecha(h.hasta) >= fecha))
-          .sort((a, b) => isoFecha(b.desde).localeCompare(isoFecha(a.desde)))[0];
-
-        let turno: TurnoConBloques | null = null;
-        const patronId = vigente?.patronId ?? null;
-        const patronAncla = vigente?.patronAncla ?? null;
-        if (patronId !== null && patronAncla !== null) {
-          const patron = patronPorId.get(patronId);
-          if (patron && patron.largoDias > 0) {
-            const diff = Math.floor(
-              (Date.parse(`${fecha}T00:00:00Z`) - patronAncla.getTime()) / 86_400_000,
-            );
-            const idx = ((diff % patron.largoDias) + patron.largoDias) % patron.largoDias;
-            turno = patron.dias.find((d) => d.indice === idx)?.turno ?? null;
-          }
-        } else {
-          const horarioId =
-            vigente?.horarioId ??
-            emp.dispositivoHabitual?.horarioSemanalId ??
-            emp.sucursal.horarioSemanalId ??
-            defaultHorario?.id ??
-            null;
-          const horario = horarioId ? horarioPorId.get(horarioId) : undefined;
-          const diaSemana = diaSemanaLunes0(fecha);
-          turno = horario?.dias.find((d) => d.diaSemana === diaSemana)?.turno ?? null;
-        }
+        const turno = turnoDelDia(emp, fecha, { horarioPorId, patronPorId, defaultHorario });
 
         const reglasDia = this.reglasDelDia(reglas, fecha, emp.id, emp.sucursalId);
         const eventos = turno
@@ -359,6 +394,63 @@ export class ReportesService {
       usarStatus: false, // se activa cuando RRHH lo valide en paralelo (F1 tardia)
     };
   }
+}
+
+/** Lo minimo que hace falta de un empleado para saber su turno de un dia. */
+interface EmpleadoConHorario {
+  horarios: Array<{
+    desde: Date;
+    hasta: Date | null;
+    patronId: number | null;
+    patronAncla: Date | null;
+    horarioId: number | null;
+  }>;
+  dispositivoHabitual: { horarioSemanalId: number | null } | null;
+  sucursal: { horarioSemanalId: number | null };
+}
+
+interface ContextoHorarios {
+  horarioPorId: Map<number, HorarioCompleto>;
+  patronPorId: Map<
+    number,
+    { largoDias: number; dias: Array<{ indice: number; turno: TurnoConBloques | null }> }
+  >;
+  defaultHorario: { id: number } | null;
+}
+
+/**
+ * Turno que le toca a una persona un dia dado. Cadena ADR-013: asignacion
+ * personal (semanal o patron rotativo) > equipo habitual > sucursal > empresa.
+ * La usan el reporte y el calculo de vacaciones, para que "dia habil"
+ * signifique lo mismo en los dos.
+ */
+function turnoDelDia(
+  emp: EmpleadoConHorario,
+  fecha: string,
+  ctx: ContextoHorarios,
+): TurnoConBloques | null {
+  const vigente = emp.horarios
+    .filter((h) => isoFecha(h.desde) <= fecha && (!h.hasta || isoFecha(h.hasta) >= fecha))
+    .sort((a, b) => isoFecha(b.desde).localeCompare(isoFecha(a.desde)))[0];
+
+  const patronId = vigente?.patronId ?? null;
+  const patronAncla = vigente?.patronAncla ?? null;
+  if (patronId !== null && patronAncla !== null) {
+    const patron = ctx.patronPorId.get(patronId);
+    if (!patron || patron.largoDias <= 0) return null;
+    const diff = Math.floor((Date.parse(`${fecha}T00:00:00Z`) - patronAncla.getTime()) / 86_400_000);
+    const idx = ((diff % patron.largoDias) + patron.largoDias) % patron.largoDias;
+    return patron.dias.find((d) => d.indice === idx)?.turno ?? null;
+  }
+  const horarioId =
+    vigente?.horarioId ??
+    emp.dispositivoHabitual?.horarioSemanalId ??
+    emp.sucursal.horarioSemanalId ??
+    ctx.defaultHorario?.id ??
+    null;
+  const horario = horarioId ? ctx.horarioPorId.get(horarioId) : undefined;
+  const diaSemana = diaSemanaLunes0(fecha);
+  return horario?.dias.find((d) => d.diaSemana === diaSemana)?.turno ?? null;
 }
 
 function isoFecha(d: Date): string {

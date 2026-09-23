@@ -14,6 +14,7 @@ import { AgendaModule } from './agenda/agenda.module';
 import { AnunciosModule } from './anuncios/anuncios.module';
 import { AuditoriaModule } from './auditoria/auditoria.module';
 import { FichasModule } from './fichas/fichas.module';
+import { VacacionesModule } from './vacaciones/vacaciones.module';
 import { HorariosModule } from './horarios/horarios.module';
 import { PrismaModule } from './prisma/prisma.module';
 
@@ -40,6 +41,7 @@ import { PrismaModule } from './prisma/prisma.module';
     DashboardModule,
     HorariosModule,
     FichasModule,
+    VacacionesModule,
     AuditoriaModule,
     AgendaModule,
     AnunciosModule,

@@ -116,6 +116,50 @@
         <span class="text-sm">Es medio dia</span>
       </label>
 
+      <!-- Vacacion: lo que esta solicitud hace con el saldo, antes de enviar (ADR-022) -->
+      @if (esVacacion()) {
+        @if (previa(); as p) {
+          @if (p.aplica) {
+            <div class="border-gx-border-soft bg-gx-surface-soft rounded-lg border p-3 text-sm">
+              <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                <span>
+                  <b class="text-gx-navy text-lg tabular-nums">{{ fmtDias(p.dias ?? 0) }}</b>
+                  {{ p.dias === 1 ? 'dia habil' : 'dias habiles' }}
+                  <span class="text-gx-muted text-xs">(sin feriados ni descansos)</span>
+                </span>
+                <span class="text-gx-muted">
+                  Saldo: <b class="text-gx-ink tabular-nums">{{ fmtDias(p.saldoActual ?? 0) }}</b>
+                  <i class="pi pi-arrow-right mx-1 text-[0.6rem]"></i>
+                  <b class="tabular-nums" [class.text-gx-danger]="(p.saldoDespues ?? 0) < 0" [class.text-gx-ink]="(p.saldoDespues ?? 0) >= 0">{{ fmtDias(p.saldoDespues ?? 0) }}</b>
+                </span>
+                @if (p.periodo) {
+                  <span class="text-gx-muted">Periodo {{ p.periodo }} de 3 en la gestion</span>
+                }
+              </div>
+              @for (b of p.bloqueos ?? []; track b) {
+                <div class="text-gx-danger mt-2 flex items-start gap-1.5 text-xs font-semibold">
+                  <i class="pi pi-ban mt-0.5"></i>{{ b }}
+                </div>
+              }
+              @for (a of p.avisos ?? []; track a) {
+                <div class="text-gx-warn mt-2 flex items-start gap-1.5 text-xs font-semibold">
+                  <i class="pi pi-exclamation-triangle mt-0.5"></i>{{ a }}
+                </div>
+              }
+              @for (s of p.solapamientos ?? []; track s) {
+                <div class="text-gx-muted mt-2 flex items-start gap-1.5 text-xs">
+                  <i class="pi pi-users mt-0.5"></i>{{ s }} tambien esta de vacacion en esas fechas; tu jefe lo va a ver.
+                </div>
+              }
+            </div>
+          }
+        } @else if (calculandoPrevia()) {
+          <div class="text-gx-muted text-xs">Calculando dias habiles y saldo...</div>
+        } @else {
+          <div class="text-gx-muted text-xs">Elegi las fechas para ver cuantos dias habiles son y como queda tu saldo.</div>
+        }
+      }
+
       <label class="flex flex-col gap-1.5">
         <span class="text-gx-muted text-xs font-semibold">Mensaje</span>
         <textarea
@@ -143,7 +187,7 @@
           icon="pi pi-send"
           type="submit"
           [loading]="enviando()"
-          [disabled]="enviando()"
+          [disabled]="enviando() || bloqueada()"
         />
       </div>
     </form>

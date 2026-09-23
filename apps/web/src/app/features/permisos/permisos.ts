@@ -12,6 +12,7 @@ import { AuthService } from '../../core/auth.service';
 import { ApiService } from '../../core/api.service';
 import { PermisoCamino } from './permiso-camino';
 import { PermisoHistorial } from './permiso-historial';
+import { AusenciasNav } from './ausencias-nav';
 
 export interface PermisoDto {
   id: number;
@@ -49,6 +50,7 @@ const ESTADO_LABEL: Record<PermisoDto['estado'], string> = {
     TabsModule,
     PermisoCamino,
     PermisoHistorial,
+    AusenciasNav,
   ],
   templateUrl: './permisos.html',
 })
