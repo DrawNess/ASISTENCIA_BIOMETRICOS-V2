@@ -4,6 +4,7 @@ import { EmpresaConfig } from './empresa-config';
 import { UsuariosConfig } from './usuarios-config';
 import { SucursalesConfig } from './sucursales-config';
 import { AreasConfig } from './areas-config';
+import { FlujoPermisos } from './flujo-permisos';
 import { FeriadosConfig } from './feriados-config';
 import { ToleranciasConfig } from './tolerancias-config';
 import { TurnosHorarios } from './turnos-horarios';
@@ -17,6 +18,7 @@ import { AuditoriaConfig } from './auditoria-config';
     UsuariosConfig,
     SucursalesConfig,
     AreasConfig,
+    FlujoPermisos,
     FeriadosConfig,
     ToleranciasConfig,
     TurnosHorarios,
@@ -37,6 +39,7 @@ import { AuditoriaConfig } from './auditoria-config';
         <p-tab value="sucursales">Sucursales</p-tab>
         <p-tab value="turnos">Turnos y horarios</p-tab>
         <p-tab value="areas">Areas y jefes</p-tab>
+        <p-tab value="flujo">Flujo de permisos</p-tab>
         <p-tab value="feriados">Feriados</p-tab>
         <p-tab value="tolerancias">Tolerancias</p-tab>
         <p-tab value="auditoria">Auditoria</p-tab>
@@ -47,6 +50,7 @@ import { AuditoriaConfig } from './auditoria-config';
         <p-tabpanel value="sucursales"><app-sucursales-config /></p-tabpanel>
         <p-tabpanel value="turnos"><app-turnos-horarios /></p-tabpanel>
         <p-tabpanel value="areas"><app-areas-config /></p-tabpanel>
+        <p-tabpanel value="flujo"><app-flujo-permisos /></p-tabpanel>
         <p-tabpanel value="feriados"><app-feriados-config /></p-tabpanel>
         <p-tabpanel value="tolerancias"><app-tolerancias-config /></p-tabpanel>
         <p-tabpanel value="auditoria"><app-auditoria-config /></p-tabpanel>

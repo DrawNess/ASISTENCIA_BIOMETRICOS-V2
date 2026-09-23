@@ -31,6 +31,10 @@ export interface DiaReporte {
   feriadoNombre: string | null;
   permiso: boolean;
   nMarcas: number;
+  /** Tipo del permiso aprobado que cubre el dia, para etiquetarlo en la ficha. */
+  permisoTipo: string | null;
+  /** Para abrir la solicitud que lo respalda desde la ficha. */
+  permisoId: number | null;
   asignaciones: Array<{ rol: string; esperado: string; marca: string | null }>;
   huerfanas: string[];
   retrasoMin: number;
@@ -218,12 +222,16 @@ export class ReportesService {
           : [];
         const feriadoInfo = feriadoPorFecha.get(fecha) ?? null;
         const feriadoNombre = feriadoInfo?.nombre ?? null;
-        const conPermiso = permisos.some(
-          (p) =>
-            p.empleadoId === emp.id &&
-            isoFecha(p.fechaDesde) <= fecha &&
-            isoFecha(p.fechaHasta) >= fecha,
-        );
+        // Se guarda el permiso entero (no solo el booleano) para poder
+        // etiquetar el dia en la ficha y linkear a la solicitud que lo respalda.
+        const permisoDelDia =
+          permisos.find(
+            (p) =>
+              p.empleadoId === emp.id &&
+              isoFecha(p.fechaDesde) <= fecha &&
+              isoFecha(p.fechaHasta) >= fecha,
+          ) ?? null;
+        const conPermiso = permisoDelDia !== null;
         // Asignar marcas a esta jornada por su ventana (soporta cruce de medianoche)
         const base = Date.parse(`${fecha}T00:00:00Z`);
         const marcasDia: MarcaDia[] = [];
@@ -272,6 +280,8 @@ export class ReportesService {
           laborable: calc.laborable,
           feriadoNombre,
           permiso: conPermiso,
+          permisoTipo: permisoDelDia?.tipo ?? null,
+          permisoId: permisoDelDia?.id ?? null,
           nMarcas: calc.nMarcas,
           asignaciones: calc.eventos.map((e) => ({
             rol: e.rol,

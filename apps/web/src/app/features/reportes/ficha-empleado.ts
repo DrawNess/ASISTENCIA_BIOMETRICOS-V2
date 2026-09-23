@@ -6,6 +6,7 @@ import { TagModule } from 'primeng/tag';
 import { TooltipModule } from 'primeng/tooltip';
 import { MessageService } from 'primeng/api';
 import { ApiService, type DiaReporteDto, type EmpleadoReporteDto } from '../../core/api.service';
+import { TIPO_LABEL } from '../permisos/permiso-modelo';
 
 /** Un mes del periodo (el reporte de V1 va mes por mes, una hoja cada uno). */
 interface MesReporte {
@@ -193,6 +194,11 @@ export class FichaEmpleado {
 
   huerfanasTodas(dia: DiaReporteDto): string {
     return dia.huerfanas.map((h) => h.slice(0, 8)).join('  ');
+  }
+
+  /** Nombre legible del permiso que cubre el dia (para la etiqueta de la ficha). */
+  etiquetaPermiso(dia: DiaReporteDto): string {
+    return TIPO_LABEL[dia.permisoTipo ?? ''] ?? 'Permiso aprobado';
   }
 
   /** Hay marcas pero el dia no tiene horario definido: no se puede repartirlas. */

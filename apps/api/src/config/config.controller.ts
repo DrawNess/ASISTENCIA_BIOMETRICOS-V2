@@ -101,6 +101,12 @@ export class ConfigController {
   }
 
   // Jefes de area
+  /** Datos del organigrama de permisos (quien aprueba a quien). */
+  @Get('flujo-permisos')
+  flujoPermisos(@UsuarioActual() u: UsuarioSesion) {
+    return this.config.flujoPermisos(u.empresaId);
+  }
+
   @Get('areas-jefes')
   areasConJefes(@UsuarioActual() u: UsuarioSesion) {
     return this.config.areasConJefes(u.empresaId);

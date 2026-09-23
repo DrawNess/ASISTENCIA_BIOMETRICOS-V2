@@ -60,6 +60,17 @@ export const routes: Routes = [
         loadComponent: () => import('./features/permisos/permisos').then((m) => m.Permisos),
       },
       {
+        path: 'permisos/nuevo',
+        loadComponent: () =>
+          import('./features/permisos/permiso-nuevo').then((m) => m.PermisoNuevo),
+      },
+      {
+        // Pagina completa: es el documento que RRHH imprime como respaldo
+        path: 'permisos/:id',
+        loadComponent: () =>
+          import('./features/permisos/permiso-detalle').then((m) => m.PermisoDetalle),
+      },
+      {
         path: 'mi-perfil',
         loadComponent: () => import('./features/perfil/mi-perfil').then((m) => m.MiPerfil),
       },

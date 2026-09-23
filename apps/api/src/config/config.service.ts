@@ -151,6 +151,49 @@ export class ConfigService {
     });
   }
 
+  /**
+   * Organigrama del flujo de permisos: por donde pasa la solicitud de cada
+   * area. Un area sin jefe no bloquea a nadie — su etapa 1 no existe y el
+   * permiso va directo a RRHH (ADR-010) — pero se marca `directoARrhh` para
+   * que el hueco se vea en el mapa.
+   */
+  async flujoPermisos(empresaId: number) {
+    const db = this.prisma.client;
+    const [areas, rrhh, sinArea] = await Promise.all([
+      db.area.findMany({
+        where: { empresaId },
+        include: {
+          jefes: {
+            include: {
+              usuario: { select: { id: true, nombreCompleto: true, email: true, rol: true } },
+            },
+          },
+          _count: { select: { empleados: { where: { activo: true } } } },
+        },
+        orderBy: { nombre: 'asc' },
+      }),
+      db.usuario.findMany({
+        where: { empresaId, activo: true, rol: { in: ['rrhh', 'admin'] } },
+        select: { id: true, nombreCompleto: true, email: true, rol: true },
+        orderBy: { id: 'asc' },
+      }),
+      db.empleado.count({ where: { empresaId, activo: true, areaId: null } }),
+    ]);
+    return {
+      rrhh,
+      // Estos no tienen etapa 1 posible: su permiso arranca en RRHH.
+      sinArea,
+      areas: areas.map((a) => ({
+        id: a.id,
+        nombre: a.nombre,
+        color: a.color,
+        empleados: a._count.empleados,
+        jefes: a.jefes.map((j) => ({ ...j.usuario, esSuplente: j.esSuplente })),
+        directoARrhh: a.jefes.length === 0,
+      })),
+    };
+  }
+
   /** Candidatos a jefe: usuarios que pueden aprobar (jefe_area/rrhh/admin). */
   candidatosJefe(empresaId: number) {
     return this.prisma.client.usuario.findMany({

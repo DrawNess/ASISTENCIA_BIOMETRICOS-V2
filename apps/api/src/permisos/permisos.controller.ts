@@ -33,6 +33,10 @@ const rechazoSchema = z.object({
   motivo: z.string().trim().min(3, 'El motivo del rechazo es obligatorio'),
 });
 
+const mensajeSchema = z.object({
+  cuerpo: z.string().trim().min(1, 'El mensaje no puede estar vacio').max(4000),
+});
+
 @Controller()
 @UseGuards(SessionGuard, RolesGuard)
 export class PermisosController {
@@ -56,6 +60,31 @@ export class PermisosController {
   @Get('permisos/bandeja')
   bandeja(@UsuarioActual() u: UsuarioSesion) {
     return this.permisos.bandeja(u);
+  }
+
+  /** A quien le va a llegar mi solicitud (se muestra antes de enviarla). */
+  @Get('permisos/cadena')
+  cadena(@UsuarioActual() u: UsuarioSesion, @Query('empleadoId') empleadoId?: string) {
+    const id = empleadoId ? Number.parseInt(empleadoId, 10) : undefined;
+    return this.permisos.cadenaDe(u, Number.isNaN(id) ? undefined : id);
+  }
+
+  /** Detalle para la pagina del permiso: solicitud + hilo + cadena de aprobacion. */
+  @Get('permisos/:id')
+  detalle(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    return this.permisos.detalle(u, id);
+  }
+
+  @Post('permisos/:id/mensajes')
+  @HttpCode(201)
+  mensaje(
+    @UsuarioActual() u: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: unknown,
+  ) {
+    const r = mensajeSchema.safeParse(body);
+    if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
+    return this.permisos.agregarMensaje(u, id, r.data.cuerpo);
   }
 
   @Post('permisos/:id/aprobar')

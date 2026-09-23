@@ -232,6 +232,112 @@ export class PermisosService {
     return r;
   }
 
+  /**
+   * Por quien va a pasar la solicitud, para mostrarlo ANTES de enviarla: quien
+   * pide no deberia tener que adivinar a que buzon cae su permiso.
+   * rrhh/admin pueden consultar la de otro empleado (alta directa).
+   */
+  async cadenaDe(u: UsuarioSesion, empleadoId?: number) {
+    const db = this.prisma.client;
+    const esGestor = u.rol === 'rrhh' || u.rol === 'admin';
+    const id = esGestor && empleadoId ? empleadoId : u.empleadoId;
+    const rrhh = await db.usuario.findMany({
+      where: { empresaId: u.empresaId, rol: { in: ['rrhh', 'admin'] }, activo: true },
+      select: { nombreCompleto: true, email: true },
+      orderBy: { id: 'asc' },
+    });
+    if (!id) return { empleado: null, area: null, jefes: [], rrhh };
+    const empleado = await db.empleado.findFirst({
+      where: { id, empresaId: u.empresaId },
+      select: {
+        id: true,
+        nombre: true,
+        areaId: true,
+        area: { select: { id: true, nombre: true, color: true } },
+      },
+    });
+    if (!empleado) throw new NotFoundException('Empleado no encontrado');
+    const jefes = empleado.areaId
+      ? await db.areaJefe.findMany({
+          where: { areaId: empleado.areaId },
+          include: { usuario: { select: { nombreCompleto: true, email: true } } },
+        })
+      : [];
+    return {
+      empleado: { id: empleado.id, nombre: empleado.nombre },
+      area: empleado.area,
+      jefes: jefes.map((j) => ({ ...j.usuario, esSuplente: j.esSuplente })),
+      rrhh,
+    };
+  }
+
+  /**
+   * Detalle completo para la pagina del permiso: la solicitud, su hilo y la
+   * cadena de aprobacion con nombres. La cadena va aunque el permiso todavia
+   * no haya avanzado, para que el solicitante vea de antemano por quien pasa.
+   */
+  async detalle(u: UsuarioSesion, id: number) {
+    const permiso = await this.obtener(u, id);
+    await this.exigirVerHilo(
+      u,
+      permiso.empleadoId,
+      permiso.empleado.areaId,
+      permiso.solicitadoPorId,
+    );
+    const db = this.prisma.client;
+    const [mensajes, area, jefes, rrhh] = await Promise.all([
+      db.permisoMensaje.findMany({
+        where: { permisoId: id },
+        orderBy: { creado: 'asc' },
+        include: { usuario: { select: { nombreCompleto: true, email: true, rol: true } } },
+      }),
+      permiso.empleado.areaId
+        ? db.area.findUnique({
+            where: { id: permiso.empleado.areaId },
+            select: { id: true, nombre: true, color: true },
+          })
+        : null,
+      permiso.empleado.areaId
+        ? db.areaJefe.findMany({
+            where: { areaId: permiso.empleado.areaId },
+            include: { usuario: { select: { nombreCompleto: true, email: true } } },
+          })
+        : [],
+      db.usuario.findMany({
+        where: { empresaId: u.empresaId, rol: { in: ['rrhh', 'admin'] }, activo: true },
+        select: { nombreCompleto: true, email: true },
+        orderBy: { id: 'asc' },
+      }),
+    ]);
+    return {
+      ...permiso,
+      mensajes,
+      cadena: {
+        area,
+        // Sin jefe de area la etapa 1 no existe: el permiso va directo a RRHH.
+        jefes: jefes.map((j) => ({ ...j.usuario, esSuplente: j.esSuplente })),
+        rrhh,
+      },
+    };
+  }
+
+  /** Mensaje del hilo (estilo correo). Solo escriben los de la cadena. */
+  async agregarMensaje(u: UsuarioSesion, id: number, cuerpo: string) {
+    const permiso = await this.obtener(u, id);
+    await this.exigirVerHilo(
+      u,
+      permiso.empleadoId,
+      permiso.empleado.areaId,
+      permiso.solicitadoPorId,
+    );
+    const mensaje = await this.prisma.client.permisoMensaje.create({
+      data: { permisoId: id, usuarioId: u.id, cuerpo },
+      include: { usuario: { select: { nombreCompleto: true, email: true, rol: true } } },
+    });
+    await this.auditar(u, id, 'permiso.mensaje');
+    return mensaje;
+  }
+
   /** Contadores para badges del shell. */
   async resumen(u: UsuarioSesion): Promise<{ bandeja: number; noLeidas: number }> {
     const bandeja = (await this.bandeja(u)).length;
@@ -265,6 +371,26 @@ export class PermisosService {
     });
     if (!permiso) throw new NotFoundException();
     return permiso;
+  }
+
+  /**
+   * El hilo es privado: solo la linea que interviene en el permiso — el
+   * empleado, quien lo solicito por el, el jefe de su area y rrhh/admin.
+   * Un jefe de OTRA area no lo ve, aunque tenga el rol.
+   */
+  private async exigirVerHilo(
+    u: UsuarioSesion,
+    empleadoId: number,
+    areaId: number | null,
+    solicitadoPorId: number,
+  ): Promise<void> {
+    if (u.rol === 'rrhh' || u.rol === 'admin') return;
+    if (u.empleadoId === empleadoId || u.id === solicitadoPorId) return;
+    if (u.rol === 'jefe_area' && areaId !== null) {
+      const areas = await this.areasDeJefe(u.id);
+      if (areas.includes(areaId)) return;
+    }
+    throw new ForbiddenException('Este permiso no es tuyo ni de tu area');
   }
 
   private async autorizarEtapaJefe(u: UsuarioSesion, areaId: number | null): Promise<void> {

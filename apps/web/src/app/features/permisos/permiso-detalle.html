@@ -1,0 +1,275 @@
+@if (cargando()) {
+  <div class="text-gx-muted py-10 text-center text-sm">Cargando...</div>
+} @else if (permiso(); as p) {
+  <div class="mx-auto max-w-[860px]">
+    <!-- Barra de acciones: no va al papel -->
+    <div class="no-print mb-4 flex flex-wrap items-center justify-between gap-2">
+      <p-button
+        label="Volver a permisos"
+        icon="pi pi-arrow-left"
+        severity="secondary"
+        [text]="true"
+        routerLink="/permisos"
+      />
+      <div class="flex flex-wrap items-center gap-2">
+        <p-button
+          label="Imprimir"
+          icon="pi pi-print"
+          severity="secondary"
+          [outlined]="true"
+          (onClick)="imprimir()"
+        />
+        @if (puedeCancelar()) {
+          <p-button
+            label="Cancelar solicitud"
+            icon="pi pi-ban"
+            severity="secondary"
+            [outlined]="true"
+            [disabled]="procesando()"
+            (onClick)="cancelar()"
+          />
+        }
+        @if (puedeResolver()) {
+          <p-button
+            label="Rechazar"
+            icon="pi pi-times"
+            severity="danger"
+            [outlined]="true"
+            [disabled]="procesando()"
+            (onClick)="rechazando.set(true)"
+          />
+          <p-button
+            label="Aprobar"
+            icon="pi pi-check"
+            [loading]="procesando()"
+            (onClick)="aprobar()"
+          />
+        }
+      </div>
+    </div>
+
+    <div class="gx-card p-5">
+      <!-- Encabezado del documento -->
+      <div
+        class="border-gx-report-border flex flex-wrap items-start justify-between gap-4 border-b pb-4"
+      >
+        <div>
+          <div class="text-gx-muted text-[0.62rem] font-semibold tracking-wider uppercase">
+            Solicitud de permiso Nº {{ p.id }}
+          </div>
+          <h1 class="mt-0.5 text-xl">{{ tipoLabel[p.tipo] ?? p.tipo }}</h1>
+          <div class="text-gx-muted mt-1 text-sm">
+            {{ p.empleado.nombre }}
+            <span class="font-mono text-xs">ID {{ p.empleado.pin }}</span>
+            · {{ p.empleado.sucursal.codigo }}
+            @if (p.cadena.area) {
+              · {{ p.cadena.area.nombre }}
+            }
+          </div>
+        </div>
+        <p-tag [severity]="severidad(p.estado)" [value]="estadoLabel[p.estado]" />
+      </div>
+
+      <!-- Datos -->
+      <div class="grid gap-4 py-4 sm:grid-cols-3">
+        <div>
+          <div class="text-gx-muted text-[0.6rem] font-semibold tracking-wider uppercase">
+            Desde
+          </div>
+          <div class="font-semibold">{{ p.fechaDesde | date: 'dd/MM/yyyy' }}</div>
+        </div>
+        <div>
+          <div class="text-gx-muted text-[0.6rem] font-semibold tracking-wider uppercase">
+            Hasta
+          </div>
+          <div class="font-semibold">{{ p.fechaHasta | date: 'dd/MM/yyyy' }}</div>
+        </div>
+        <div>
+          <div class="text-gx-muted text-[0.6rem] font-semibold tracking-wider uppercase">
+            Duracion
+          </div>
+          <div class="font-semibold">
+            {{ dias() }} {{ dias() === 1 ? 'dia' : 'dias' }}
+            @if (p.medioDia) {
+              <span class="text-gx-muted text-xs font-normal">(medio dia)</span>
+            }
+          </div>
+        </div>
+      </div>
+
+      <!-- El mensaje original -->
+      <div class="border-gx-border-soft bg-gx-surface-soft rounded-lg border p-4">
+        <div class="mb-2 flex items-center gap-2">
+          <span
+            class="bg-gx-primary flex size-8 items-center justify-center rounded-full text-[0.65rem] font-bold text-white"
+          >
+            {{ iniciales(p.solicitadoPor) }}
+          </span>
+          <div>
+            <div class="text-sm font-semibold">{{ nombre(p.solicitadoPor) }}</div>
+            <div class="text-gx-muted text-xs">{{ p.creado | date: 'dd/MM/yyyy HH:mm' }}</div>
+          </div>
+        </div>
+        <p class="text-sm whitespace-pre-line">{{ p.motivo }}</p>
+      </div>
+
+      <!-- Recorrido -->
+      <div class="mt-6">
+        <h2 class="mb-3 text-sm">Recorrido de la solicitud</h2>
+        <p-timeline [value]="hitos()" align="left">
+          <ng-template #marker let-h>
+            <span
+              class="flex size-8 items-center justify-center rounded-full {{ claseHito(h) }}"
+              [class.animate-pulse]="h.estado === 'actual'"
+            >
+              <i class="pi {{ h.icono }} text-xs"></i>
+            </span>
+          </ng-template>
+          <ng-template #content let-h>
+            <div class="pb-4">
+              <div class="flex flex-wrap items-baseline gap-x-2">
+                <span class="text-sm font-semibold">{{ h.titulo }}</span>
+                @if (h.estado === 'actual') {
+                  <span class="text-gx-warn text-[0.62rem] font-semibold uppercase">
+                    esperando
+                  </span>
+                }
+              </div>
+              @if (h.quien) {
+                <div class="text-gx-muted text-xs">{{ h.quien }}</div>
+              }
+              @if (h.cuando) {
+                <div class="text-gx-muted text-xs tabular-nums">
+                  {{ h.cuando | date: 'dd/MM/yyyy HH:mm' }}
+                </div>
+              }
+              @if (h.detalle) {
+                <div
+                  class="mt-1 text-xs italic"
+                  [class.text-gx-danger]="h.estado === 'cortado'"
+                  [class.text-gx-muted]="h.estado !== 'cortado'"
+                >
+                  {{ h.detalle }}
+                </div>
+              }
+            </div>
+          </ng-template>
+        </p-timeline>
+      </div>
+
+      <!-- Conversacion privada de la cadena -->
+      <div class="border-gx-border-soft mt-4 border-t pt-4">
+        <h2 class="mb-1 text-sm">Conversacion</h2>
+        <p class="text-gx-muted no-print mb-3 text-xs">
+          Privada: solo la ven {{ p.empleado.nombre }}, el jefe de su area y RRHH.
+        </p>
+
+        @if (p.mensajes.length === 0) {
+          <div class="text-gx-muted py-2 text-sm italic">Todavia no hay mensajes.</div>
+        } @else {
+          <div class="flex flex-col gap-3">
+            @for (m of p.mensajes; track m.id) {
+              <div class="flex gap-2" [class.flex-row-reverse]="esPropio(m)">
+                <span
+                  class="flex size-8 shrink-0 items-center justify-center rounded-full text-[0.6rem] font-bold text-white"
+                  [class.bg-gx-primary]="esPropio(m)"
+                  [class.bg-gx-heading]="!esPropio(m)"
+                >
+                  {{ iniciales(m.usuario) }}
+                </span>
+                <div
+                  class="border-gx-border-soft max-w-[80%] rounded-lg border p-3"
+                  [class.bg-gx-surface-soft]="!esPropio(m)"
+                >
+                  <div class="mb-1 flex flex-wrap items-baseline gap-x-2">
+                    <span class="text-xs font-semibold">{{ nombre(m.usuario) }}</span>
+                    <span class="text-gx-muted text-[0.62rem] tabular-nums">
+                      {{ m.creado | date: 'dd/MM/yyyy HH:mm' }}
+                    </span>
+                  </div>
+                  <p class="text-sm whitespace-pre-line">{{ m.cuerpo }}</p>
+                </div>
+              </div>
+            }
+          </div>
+        }
+
+        <div class="no-print mt-4">
+          <textarea
+            pTextarea
+            rows="3"
+            class="w-full"
+            placeholder="Escribí un mensaje para la cadena..."
+            [ngModel]="mensaje()"
+            (ngModelChange)="mensaje.set($event)"
+          ></textarea>
+          <div class="mt-2 flex justify-end">
+            <p-button
+              label="Enviar mensaje"
+              icon="pi pi-send"
+              size="small"
+              [disabled]="!mensaje().trim() || enviandoMensaje()"
+              [loading]="enviandoMensaje()"
+              (onClick)="enviarMensaje()"
+            />
+          </div>
+        </div>
+      </div>
+
+      <!-- Firmas: la hoja impresa es el respaldo documental -->
+      <div class="mt-10 hidden grid-cols-3 gap-8 print:grid">
+        <div class="text-center">
+          <div class="border-gx-report-border mb-1 border-t pt-1 text-xs">Solicitante</div>
+          <div class="text-[0.62rem]">{{ p.empleado.nombre }}</div>
+        </div>
+        <div class="text-center">
+          <div class="border-gx-report-border mb-1 border-t pt-1 text-xs">Jefe de area</div>
+          <div class="text-[0.62rem]">{{ nombre(p.aprobadoJefePor) }}</div>
+        </div>
+        <div class="text-center">
+          <div class="border-gx-report-border mb-1 border-t pt-1 text-xs">RRHH</div>
+          <div class="text-[0.62rem]">{{ nombre(p.aprobadoRrhhPor) }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rechazo: el motivo es obligatorio y queda en el recorrido -->
+  <p-dialog
+    header="Rechazar solicitud"
+    [visible]="rechazando()"
+    (visibleChange)="rechazando.set($event)"
+    [modal]="true"
+    [style]="{ width: '28rem' }"
+    [draggable]="false"
+  >
+    <p class="text-gx-muted mb-2 text-sm">
+      El motivo lo va a ver {{ p.empleado.nombre }} en el recorrido de su solicitud.
+    </p>
+    <textarea
+      pTextarea
+      rows="4"
+      class="w-full"
+      placeholder="Motivo del rechazo..."
+      [ngModel]="motivoRechazo()"
+      (ngModelChange)="motivoRechazo.set($event)"
+    ></textarea>
+    <ng-template #footer>
+      <p-button
+        label="Cancelar"
+        severity="secondary"
+        [text]="true"
+        (onClick)="rechazando.set(false)"
+      />
+      <p-button
+        label="Rechazar"
+        severity="danger"
+        [disabled]="motivoRechazo().trim().length < 3 || procesando()"
+        [loading]="procesando()"
+        (onClick)="confirmarRechazo()"
+      />
+    </ng-template>
+  </p-dialog>
+} @else {
+  <div class="text-gx-muted py-10 text-center text-sm">No se pudo cargar el permiso.</div>
+}

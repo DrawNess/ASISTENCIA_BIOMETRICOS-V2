@@ -6,7 +6,7 @@
       cuenta como falta.
     </p>
   </div>
-  <p-button label="Solicitar permiso" (onClick)="modalAbierto.set(true)" />
+  <p-button label="Solicitar permiso" icon="pi pi-plus" routerLink="/permisos/nuevo" />
 </div>
 
 <p-tabs value="mios">
@@ -55,7 +55,14 @@
                   <div class="text-gx-danger mt-1 text-xs">{{ p.rechazoMotivo }}</div>
                 }
               </td>
-              <td class="text-right">
+              <td class="text-right whitespace-nowrap">
+                <p-button
+                  label="Ver"
+                  icon="pi pi-external-link"
+                  size="small"
+                  [text]="true"
+                  [routerLink]="['/permisos', p.id]"
+                />
                 @if (p.estado === 'solicitado' || p.estado === 'aprobado_jefe') {
                   <p-button
                     label="Cancelar"
@@ -109,6 +116,13 @@
                 <td class="max-w-56 truncate">{{ p.motivo }}</td>
                 <td><p-tag [severity]="severidad(p.estado)" [value]="label(p.estado)" /></td>
                 <td class="text-right whitespace-nowrap">
+                  <p-button
+                    label="Ver"
+                    icon="pi pi-external-link"
+                    size="small"
+                    [text]="true"
+                    [routerLink]="['/permisos', p.id]"
+                  />
                   <p-button label="Aprobar" size="small" (onClick)="aprobar(p)" />
                   <p-button
                     label="Rechazar"

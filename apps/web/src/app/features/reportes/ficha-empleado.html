@@ -247,6 +247,18 @@
                       {{ dia.feriadoNombre }}
                     </div>
                   }
+                  <!-- El permiso aprobado se marca SIEMPRE, haya marcas o no:
+                       en medio dia la persona marca y ademas tiene permiso. -->
+                  @if (dia.permiso) {
+                    <span
+                      class="text-gx-primary ml-1.5 text-[0.62rem] font-semibold tracking-wider"
+                    >
+                      PERMISO
+                    </span>
+                    <div class="text-gx-muted text-[0.62rem] font-normal">
+                      {{ etiquetaPermiso(dia) }}
+                    </div>
+                  }
                   @if (dia.huerfanas.length > 0 && !sinHorario(dia)) {
                     <div
                       class="text-gx-muted text-[0.6rem] font-normal whitespace-nowrap tabular-nums"

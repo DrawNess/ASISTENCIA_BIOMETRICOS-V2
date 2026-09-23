@@ -1,0 +1,83 @@
+/** Tipos y etiquetas compartidos por las vistas de permisos. */
+
+export interface PersonaDto {
+  nombreCompleto: string | null;
+  email: string;
+  rol?: string;
+  esSuplente?: boolean;
+}
+
+export type EstadoPermiso = 'solicitado' | 'aprobado_jefe' | 'aprobado' | 'rechazado' | 'cancelado';
+
+export interface PermisoDto {
+  id: number;
+  tipo: string;
+  fechaDesde: string;
+  fechaHasta: string;
+  medioDia: boolean;
+  motivo: string;
+  estado: EstadoPermiso;
+  etapaRechazo: 'jefe' | 'rrhh' | null;
+  rechazoMotivo: string | null;
+  creado: string;
+  aprobadoJefeEn: string | null;
+  aprobadoRrhhEn: string | null;
+  empleado: {
+    id: number;
+    nombre: string;
+    pin: string;
+    areaId: number | null;
+    sucursal: { codigo: string };
+  };
+  solicitadoPor: PersonaDto;
+  aprobadoJefePor: PersonaDto | null;
+  aprobadoRrhhPor: PersonaDto | null;
+}
+
+export interface MensajeDto {
+  id: number;
+  cuerpo: string;
+  creado: string;
+  usuario: PersonaDto;
+}
+
+export interface CadenaDto {
+  empleado: { id: number; nombre: string } | null;
+  area: { id: number; nombre: string; color: string | null } | null;
+  jefes: PersonaDto[];
+  rrhh: PersonaDto[];
+}
+
+export interface PermisoDetalleDto extends PermisoDto {
+  mensajes: MensajeDto[];
+  cadena: Omit<CadenaDto, 'empleado'>;
+}
+
+export const TIPOS_PERMISO = [
+  { label: 'Permiso con goce de haber', value: 'permiso_goce' },
+  { label: 'Permiso sin goce de haber', value: 'permiso_sin_goce' },
+  { label: 'Vacacion', value: 'vacacion' },
+  { label: 'Licencia medica', value: 'licencia_medica' },
+  { label: 'Otro', value: 'otro' },
+];
+
+export const TIPO_LABEL: Record<string, string> = Object.fromEntries(
+  TIPOS_PERMISO.map((t) => [t.value, t.label]),
+);
+
+export const ESTADO_LABEL: Record<EstadoPermiso, string> = {
+  solicitado: 'Esperando al jefe de area',
+  aprobado_jefe: 'Esperando a RRHH',
+  aprobado: 'Aprobado',
+  rechazado: 'Rechazado',
+  cancelado: 'Cancelado',
+};
+
+export function severidadEstado(
+  estado: EstadoPermiso,
+): 'success' | 'danger' | 'warn' | 'secondary' {
+  if (estado === 'aprobado') return 'success';
+  if (estado === 'rechazado') return 'danger';
+  if (estado === 'cancelado') return 'secondary';
+  return 'warn';
+}

@@ -1,0 +1,201 @@
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
+import { MessageService, type TreeNode } from 'primeng/api';
+import { OrganizationChartModule } from 'primeng/organizationchart';
+import { DialogModule } from 'primeng/dialog';
+import { ButtonModule } from 'primeng/button';
+import { SelectModule } from 'primeng/select';
+import { CheckboxModule } from 'primeng/checkbox';
+import { TagModule } from 'primeng/tag';
+import { ROL_LABEL, type Rol } from '@asistencia/shared';
+import { ApiService } from '../../core/api.service';
+
+export interface UsuarioFlujo {
+  id: number;
+  nombreCompleto: string | null;
+  email: string;
+  rol?: Rol;
+  esSuplente?: boolean;
+}
+
+export interface AreaFlujo {
+  id: number;
+  nombre: string;
+  color: string | null;
+  empleados: number;
+  jefes: UsuarioFlujo[];
+  /** Sin jefe la etapa 1 no existe: la solicitud arranca en RRHH (ADR-010). */
+  directoARrhh: boolean;
+}
+
+interface FlujoDto {
+  rrhh: UsuarioFlujo[];
+  sinArea: number;
+  areas: AreaFlujo[];
+}
+
+/** Lo que cada nodo del organigrama lleva adentro. */
+interface Nodo {
+  tipo: 'rrhh' | 'area' | 'sin-area';
+  area?: AreaFlujo;
+  rrhh?: UsuarioFlujo[];
+  personas?: number;
+}
+
+/**
+ * Mapa visual del flujo de permisos: por quien pasa la solicitud de cada area
+ * antes de llegar a RRHH. Se lee de abajo hacia arriba — el area pide, su jefe
+ * aprueba la etapa 1, RRHH cierra. Las areas sin jefe quedan marcadas: no
+ * bloquean (van directo a RRHH), pero conviene verlo.
+ *
+ * Usa OrganizationChart de PrimeNG: el mapa ES un arbol, y asi no sumamos una
+ * dependencia de grafos para tres niveles (ADR-012).
+ */
+@Component({
+  selector: 'app-flujo-permisos',
+  imports: [
+    FormsModule,
+    OrganizationChartModule,
+    DialogModule,
+    ButtonModule,
+    SelectModule,
+    CheckboxModule,
+    TagModule,
+  ],
+  templateUrl: './flujo-permisos.html',
+})
+export class FlujoPermisos implements OnInit {
+  private readonly api = inject(ApiService);
+  private readonly toast = inject(MessageService);
+
+  readonly flujo = signal<FlujoDto | null>(null);
+  readonly candidatos = signal<UsuarioFlujo[]>([]);
+  readonly cargando = signal(true);
+  readonly rolLabel = ROL_LABEL;
+
+  // Modal de asignacion (ADR-011: la configuracion va en modales)
+  readonly editando = signal<AreaFlujo | null>(null);
+  readonly nuevoJefeId = signal<number | null>(null);
+  readonly nuevoEsSuplente = signal(false);
+  readonly guardando = signal(false);
+
+  readonly sinJefe = computed(() => this.flujo()?.areas.filter((a) => a.directoARrhh).length ?? 0);
+
+  readonly arbol = computed<TreeNode<Nodo>[]>(() => {
+    const f = this.flujo();
+    if (!f) return [];
+    const hijos: TreeNode<Nodo>[] = f.areas.map((area) => ({
+      key: `area-${area.id}`,
+      type: 'area',
+      data: { tipo: 'area', area },
+      expanded: true,
+    }));
+    if (f.sinArea > 0) {
+      hijos.push({
+        key: 'sin-area',
+        type: 'sin-area',
+        data: { tipo: 'sin-area', personas: f.sinArea },
+        expanded: true,
+      });
+    }
+    return [
+      {
+        key: 'rrhh',
+        type: 'rrhh',
+        data: { tipo: 'rrhh', rrhh: f.rrhh },
+        expanded: true,
+        children: hijos,
+      },
+    ];
+  });
+
+  async ngOnInit(): Promise<void> {
+    await this.cargar();
+  }
+
+  async cargar(): Promise<void> {
+    this.cargando.set(true);
+    try {
+      const [flujo, candidatos] = await Promise.all([
+        this.api.get<FlujoDto>('/config/flujo-permisos'),
+        this.api.get<UsuarioFlujo[]>('/config/candidatos-jefe'),
+      ]);
+      this.flujo.set(flujo);
+      this.candidatos.set(candidatos);
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  nombre(u: UsuarioFlujo): string {
+    return u.nombreCompleto?.trim() || u.email;
+  }
+
+  /** Iniciales para el avatar del nodo. */
+  iniciales(u: UsuarioFlujo): string {
+    const partes = this.nombre(u)
+      .split(/[\s.@]+/)
+      .filter(Boolean);
+    return ((partes[0]?.[0] ?? '') + (partes[1]?.[0] ?? '')).toUpperCase() || '?';
+  }
+
+  abrir(area: AreaFlujo): void {
+    this.editando.set(area);
+    this.nuevoJefeId.set(null);
+    this.nuevoEsSuplente.set(false);
+  }
+
+  /** Candidatos que todavia no son jefes de esta area. */
+  readonly disponibles = computed(() => {
+    const area = this.editando();
+    if (!area) return [];
+    const yaEstan = new Set(area.jefes.map((j) => j.id));
+    return this.candidatos()
+      .filter((c) => !yaEstan.has(c.id))
+      .map((c) => ({ ...c, etiqueta: `${this.nombre(c)} · ${ROL_LABEL[c.rol as Rol] ?? c.rol}` }));
+  });
+
+  async agregarJefe(): Promise<void> {
+    const area = this.editando();
+    const usuarioId = this.nuevoJefeId();
+    if (!area || usuarioId === null) return;
+    this.guardando.set(true);
+    try {
+      await this.api.post(`/config/areas/${area.id}/jefes`, {
+        usuarioId,
+        esSuplente: this.nuevoEsSuplente(),
+      });
+      this.toast.add({ severity: 'success', summary: 'Jefe asignado', detail: area.nombre });
+      await this.recargarModal(area.id);
+    } catch (e) {
+      const msg = e instanceof HttpErrorResponse ? e.error?.message : null;
+      this.toast.add({ severity: 'error', summary: 'Error', detail: msg ?? 'No se pudo asignar' });
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  async quitarJefe(usuarioId: number): Promise<void> {
+    const area = this.editando();
+    if (!area) return;
+    this.guardando.set(true);
+    try {
+      await this.api.del(`/config/areas/${area.id}/jefes/${usuarioId}`);
+      this.toast.add({ severity: 'success', summary: 'Jefe quitado' });
+      await this.recargarModal(area.id);
+    } catch {
+      this.toast.add({ severity: 'error', summary: 'Error', detail: 'No se pudo quitar' });
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  /** Refresca el mapa y deja el modal mostrando el area ya actualizada. */
+  private async recargarModal(areaId: number): Promise<void> {
+    await this.cargar();
+    this.editando.set(this.flujo()?.areas.find((a) => a.id === areaId) ?? null);
+    this.nuevoJefeId.set(null);
+    this.nuevoEsSuplente.set(false);
+  }
+}

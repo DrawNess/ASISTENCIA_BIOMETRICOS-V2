@@ -488,10 +488,28 @@ model Permiso {
   aprobadoJefePor Usuario?           @relation("PermisoAprobadoJefePor", fields: [aprobadoJefePorId], references: [id])
   aprobadoRrhhPor Usuario?           @relation("PermisoAprobadoRrhhPor", fields: [aprobadoRrhhPorId], references: [id])
   jornadas        JornadaCalculada[]
+  mensajes        PermisoMensaje[]
 
   @@index([empresaId, estado]) // bandejas
   @@index([empleadoId, fechaDesde])
   @@map("permiso")
+}
+
+/// Hilo de conversacion del permiso (estilo correo). Privado: solo lo ven los
+/// de la cadena — el solicitante, los jefes de su area y rrhh/admin. Queda en
+/// la hoja imprimible como parte de la prueba documental.
+model PermisoMensaje {
+  id        Int      @id @default(autoincrement())
+  permisoId Int      @map("permiso_id")
+  usuarioId Int      @map("usuario_id")
+  cuerpo    String
+  creado    DateTime @default(now()) @db.Timestamptz(6)
+
+  permiso Permiso @relation(fields: [permisoId], references: [id], onDelete: Cascade)
+  usuario Usuario @relation("PermisoMensajeAutor", fields: [usuarioId], references: [id])
+
+  @@index([permisoId, creado])
+  @@map("permiso_mensaje")
 }
 
 // ============ Cola de comandos ADMS (ciclo completo, ADR-008) ============
@@ -539,6 +557,7 @@ model Usuario {
   permisosSolicitados  Permiso[]            @relation("PermisoSolicitadoPor")
   permisosAprobJefe    Permiso[]            @relation("PermisoAprobadoJefePor")
   permisosAprobRrhh    Permiso[]            @relation("PermisoAprobadoRrhhPor")
+  permisosMensajes     PermisoMensaje[]     @relation("PermisoMensajeAutor")
   comandosCreados      ComandoDispositivo[] @relation("ComandoCreadoPor")
   auditorias           Auditoria[]
   notificaciones       NotificacionOutbox[]

@@ -73,6 +73,8 @@ export interface DiaReporteDto {
   laborable: boolean;
   feriadoNombre: string | null;
   permiso: boolean;
+  permisoTipo: string | null;
+  permisoId: number | null;
   nMarcas: number;
   asignaciones: Array<{ rol: string; esperado: string; marca: string | null }>;
   huerfanas: string[];

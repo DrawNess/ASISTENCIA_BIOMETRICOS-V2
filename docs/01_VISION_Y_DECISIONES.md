@@ -260,3 +260,39 @@ respeta la capacidad de equipos chicos (`MaxUserCount`/`MaxFaceCount` de los
 MB-VL) y el principio de mínimo dato necesario. El PIN lo asigna siempre el
 servidor (autoridad única): sin eso, dos sucursales pueden dar el mismo PIN a
 personas distintas y el marcaje global (fase 1) se vuelve ambiguo.
+
+### ADR-020 · El permiso es un documento: página completa, no modal
+
+**Tomada e implementada (2026-09-23).** Excepción explícita a ADR-011. La
+**solicitud** y el **detalle** de un permiso viven en páginas propias
+(`/permisos/nuevo`, `/permisos/:id`), no en modales, porque:
+
+- RRHH **imprime la hoja como prueba documental** — por eso el detalle incluye
+  el recorrido, el hilo completo y un pie de firmas, y esconde los controles
+  con `.no-print`.
+- Se pide como un correo: primero se ve **a quién le llega** (jefe de área →
+  RRHH), después el asunto y el mensaje. Un modal invita a escribir dos líneas
+  apuradas; la página invita a explicar, y el texto es lo que después se lee
+  para aprobar.
+
+La **configuración** del flujo sigue en modales, como manda ADR-011: son cosas
+distintas — una se llena una vez y se archiva, la otra se ajusta al pasar.
+
+### ADR-021 · El organigrama del flujo con OrganizationChart, sin librería de grafos
+
+**Tomada e implementada (2026-09-23).** El mapa de aprobación (Configuración →
+Flujo de permisos) se dibuja con **`OrganizationChart` de PrimeNG**, que ya
+está instalado y tematizado con los tokens Gemmatex (ADR-012).
+
+Se evaluaron `ngx-vflow`, `@foblex/flow`, `mermaid`, `ngx-graph` y GoJS. Se
+descartaron porque el mapa **es un árbol de tres niveles** (RRHH → área →
+jefe), no un grafo libre: traer una librería de grafos —con su dependencia,
+su estilado propio y su mantenimiento— para eso es desproporcionado. GoJS
+además es de licencia paga.
+
+**Cuándo reabrir esta decisión:** si la cadena pasa a tener más de dos etapas
+o a variar por área, ahí un editor de flujo con arrastrar-para-conectar se
+gana su lugar y `ngx-vflow` sería el candidato.
+
+Las áreas sin jefe se pintan en rojo en el mapa: no bloquean a nadie (su
+etapa 1 no existe y el permiso va directo a RRHH), pero el hueco se ve.

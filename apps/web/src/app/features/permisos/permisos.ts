@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { DatePipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -49,6 +50,7 @@ const ESTADO_LABEL: Record<PermisoDto['estado'], string> = {
   selector: 'app-permisos',
   imports: [
     DatePipe,
+    RouterLink,
     ReactiveFormsModule,
     TableModule,
     DialogModule,
