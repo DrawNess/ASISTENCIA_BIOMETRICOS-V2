@@ -8,6 +8,7 @@ import type { UsuarioSesion } from '@asistencia/shared';
 import type { EstadoPermiso, Prisma, TipoPermiso } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { TIPOS_QUE_DESCUENTAN, VacacionesService } from '../vacaciones/vacaciones.service';
+import { AreasService } from '../config/areas.service';
 
 /** Filtros del historial. Todo opcional: sin filtros trae lo ultimo. */
 /**
@@ -76,6 +77,7 @@ export class PermisosService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly vacaciones: VacacionesService,
+    private readonly areas: AreasService,
   ) {}
 
   async solicitar(u: UsuarioSesion, input: SolicitudInput) {
@@ -168,6 +170,7 @@ export class PermisosService {
   async mios(u: UsuarioSesion) {
     if (!u.empleadoId) return [];
     return this.conEtapa(
+      u.empresaId,
       await this.prisma.client.permiso.findMany({
         where: { empleadoId: u.empleadoId },
         include: INCLUIR,
@@ -183,21 +186,15 @@ export class PermisosService {
    * directamente en RRHH.
    */
   private async conEtapa<T extends { empleado: { areaId: number | null } }>(
+    empresaId: number,
     lista: T[],
   ): Promise<Array<T & { tieneJefe: boolean }>> {
-    const areas = lista.map((p) => p.empleado.areaId).filter((a): a is number => a !== null);
-    if (areas.length === 0) return lista.map((p) => ({ ...p, tieneJefe: false }));
-    const conJefe = new Set(
-      (
-        await this.prisma.client.areaJefe.findMany({
-          where: { areaId: { in: [...new Set(areas)] } },
-          select: { areaId: true },
-        })
-      ).map((a) => a.areaId),
-    );
+    if (lista.length === 0) return [];
+    // Jefe propio o heredado del area madre (ADR-023).
+    const efectivos = await this.areas.efectivosPorArea(empresaId);
     return lista.map((p) => ({
       ...p,
-      tieneJefe: p.empleado.areaId !== null && conJefe.has(p.empleado.areaId),
+      tieneJefe: p.empleado.areaId !== null && (efectivos.get(p.empleado.areaId) ?? null) !== null,
     }));
   }
 
@@ -205,8 +202,9 @@ export class PermisosService {
   async bandeja(u: UsuarioSesion) {
     const db = this.prisma.client;
     if (u.rol === 'jefe_area') {
-      const areas = await this.areasDeJefe(u.id);
+      const areas = await this.areasDeJefe(u);
       return this.conEtapa(
+        u.empresaId,
         await db.permiso.findMany({
           where: {
             empresaId: u.empresaId,
@@ -219,18 +217,18 @@ export class PermisosService {
       );
     }
     if (u.rol === 'rrhh' || u.rol === 'admin') {
-      const areasConJefe = await db.areaJefe.findMany({ select: { areaId: true } });
-      const ids = [...new Set(areasConJefe.map((a) => a.areaId))];
+      // Sin jefe efectivo (propio ni heredado) la etapa 1 no existe: cae a RRHH.
+      const sinJefe = await this.areas.sinJefeEfectivo(u.empresaId);
       return this.conEtapa(
+        u.empresaId,
         await db.permiso.findMany({
           where: {
             empresaId: u.empresaId,
             OR: [
               { estado: 'aprobado_jefe' },
-              // sin jefe que apruebe la etapa 1: cae directo a RRHH
               {
                 estado: 'solicitado',
-                empleado: { OR: [{ areaId: null }, { areaId: { notIn: ids } }] },
+                empleado: { OR: [{ areaId: null }, { areaId: { in: sinJefe } }] },
               },
             ],
           },
@@ -366,7 +364,7 @@ export class PermisosService {
       a && b ? Math.round(((b.getTime() - a.getTime()) / 3_600_000) * 10) / 10 : null;
 
     // conEtapa agrega tieneJefe, que es lo que dibuja el camino en la tabla.
-    return (await this.conEtapa(permisos)).map((p) => ({
+    return (await this.conEtapa(u.empresaId, permisos)).map((p) => ({
       ...p,
       mensajes: p._count.mensajes,
       // Cuanto tardo cada escalon: sirve para ver donde se traban las cosas.
@@ -416,7 +414,7 @@ export class PermisosService {
   private async alcanceDeLectura(u: UsuarioSesion): Promise<Prisma.PermisoWhereInput | null> {
     if (u.rol === 'rrhh' || u.rol === 'admin') return {};
     if (u.rol === 'jefe_area') {
-      const areas = await this.areasDeJefe(u.id);
+      const areas = await this.areasDeJefe(u);
       // Ve su area y, ademas, lo suyo propio.
       return {
         OR: [
@@ -453,16 +451,13 @@ export class PermisosService {
       },
     });
     if (!empleado) throw new NotFoundException('Empleado no encontrado');
-    const jefes = empleado.areaId
-      ? await db.areaJefe.findMany({
-          where: { areaId: empleado.areaId },
-          include: { usuario: { select: { nombreCompleto: true, email: true } } },
-        })
-      : [];
+    const efectivo = await this.areas.jefesEfectivos(u.empresaId, empleado.areaId);
     return {
       empleado: { id: empleado.id, nombre: empleado.nombre },
       area: empleado.area,
-      jefes: jefes.map((j) => ({ ...j.usuario, esSuplente: j.esSuplente })),
+      jefes: efectivo?.jefes ?? [],
+      // Si el jefe viene de un area madre, se dice (ADR-023).
+      apruebaVia: efectivo?.heredado ? { id: efectivo.areaId, nombre: efectivo.nombre } : null,
       rrhh,
     };
   }
@@ -481,7 +476,7 @@ export class PermisosService {
       permiso.solicitadoPorId,
     );
     const db = this.prisma.client;
-    const [mensajes, area, jefes, rrhh, correcciones, empresa] = await Promise.all([
+    const [mensajes, area, efectivo, rrhh, correcciones, empresa] = await Promise.all([
       db.permisoMensaje.findMany({
         where: { permisoId: id },
         orderBy: { creado: 'asc' },
@@ -493,12 +488,7 @@ export class PermisosService {
             select: { id: true, nombre: true, color: true },
           })
         : null,
-      permiso.empleado.areaId
-        ? db.areaJefe.findMany({
-            where: { areaId: permiso.empleado.areaId },
-            include: { usuario: { select: { nombreCompleto: true, email: true } } },
-          })
-        : [],
+      this.areas.jefesEfectivos(u.empresaId, permiso.empleado.areaId),
       db.usuario.findMany({
         where: { empresaId: u.empresaId, rol: { in: ['rrhh', 'admin'] }, activo: true },
         select: { nombreCompleto: true, email: true },
@@ -535,8 +525,9 @@ export class PermisosService {
       }),
       cadena: {
         area,
-        // Sin jefe de area la etapa 1 no existe: el permiso va directo a RRHH.
-        jefes: jefes.map((j) => ({ ...j.usuario, esSuplente: j.esSuplente })),
+        // Sin jefe efectivo la etapa 1 no existe: el permiso va directo a RRHH.
+        jefes: efectivo?.jefes ?? [],
+        apruebaVia: efectivo?.heredado ? { id: efectivo.areaId, nombre: efectivo.nombre } : null,
         rrhh,
       },
     };
@@ -608,7 +599,7 @@ export class PermisosService {
     if (u.rol === 'rrhh' || u.rol === 'admin') return;
     if (u.empleadoId === empleadoId || u.id === solicitadoPorId) return;
     if (u.rol === 'jefe_area' && areaId !== null) {
-      const areas = await this.areasDeJefe(u.id);
+      const areas = await this.areasDeJefe(u);
       if (areas.includes(areaId)) return;
     }
     throw new ForbiddenException('Este permiso no es tuyo ni de tu area');
@@ -617,15 +608,15 @@ export class PermisosService {
   private async autorizarEtapaJefe(u: UsuarioSesion, areaId: number | null): Promise<void> {
     if (u.rol === 'admin' || u.rol === 'rrhh') return; // pueden destrabar la etapa 1
     if (u.rol !== 'jefe_area') throw new ForbiddenException();
-    const areas = await this.areasDeJefe(u.id);
+    const areas = await this.areasDeJefe(u);
     if (!areaId || !areas.includes(areaId)) {
       throw new ForbiddenException('Este permiso no es de tu area');
     }
   }
 
-  private async areasDeJefe(usuarioId: number): Promise<number[]> {
-    const filas = await this.prisma.client.areaJefe.findMany({ where: { usuarioId } });
-    return filas.map((f) => f.areaId);
+  /** Areas cuya etapa 1 aprueba este usuario: las suyas y las hijas sin jefe propio. */
+  private areasDeJefe(u: UsuarioSesion): Promise<number[]> {
+    return this.areas.cubiertasPor(u.empresaId, u.id);
   }
 
   // Los payloads llevan tipo y empleado para que el aviso diga de que se trata.
@@ -641,7 +632,8 @@ export class PermisosService {
       await this.notificarRrhh(empresaId, permisoId, tipo, empleado);
       return;
     }
-    const jefes = await this.prisma.client.areaJefe.findMany({ where: { areaId } });
+    const efectivo = await this.areas.jefesEfectivos(empresaId, areaId);
+    const jefes = efectivo?.jefes ?? [];
     if (jefes.length === 0) {
       await this.notificarRrhh(empresaId, permisoId, tipo, empleado);
       return;
@@ -650,8 +642,8 @@ export class PermisosService {
       data: jefes.map((j) => ({
         empresaId,
         canal: 'inapp' as const,
-        usuarioId: j.usuarioId,
-        destinatario: String(j.usuarioId),
+        usuarioId: j.id,
+        destinatario: String(j.id),
         plantilla: 'permiso_pendiente',
         payload: { permisoId, tipo, de: empleado },
         estado: 'enviado' as const,

@@ -1,7 +1,8 @@
 <div class="mb-4">
   <p class="text-gx-muted text-sm">
-    Por donde pasa el permiso de cada area antes de aprobarse. Se lee de abajo hacia arriba: el area
-    solicita, su jefe aprueba la primera etapa y RRHH cierra. Tocá un area para asignarle su jefe.
+    El organigrama de la empresa y por donde pasa el permiso de cada area. Un area sin jefe propio
+    usa al jefe del area de la que depende. Toca un area para asignarle su jefe; para crear areas,
+    moverlas o elegir quien esta en cada una, usa la pestana "Areas y jefes".
   </p>
   @if (sinJefe() > 0) {
     <div
@@ -9,8 +10,8 @@
     >
       <i class="pi pi-exclamation-triangle text-gx-warn mt-0.5"></i>
       <span>
-        <strong>{{ sinJefe() }}</strong> area(s) sin jefe asignado. No bloquean a nadie — esas
-        solicitudes van directo a RRHH — pero se pierde la revision del jefe.
+        <strong>{{ sinJefe() }}</strong> area(s) sin jefe en toda su cadena. No bloquean a nadie —
+        esas solicitudes van directo a RRHH — pero se pierde la revision del jefe.
       </span>
     </div>
   }
@@ -67,6 +68,21 @@
                 <i class="pi pi-exclamation-triangle text-[0.7rem]"></i>
                 Sin jefe · va directo a RRHH
               </div>
+            } @else if (a.jefes.length === 0 && a.aprueba) {
+              <!-- Sin jefe propio: aprueba el del area madre (ADR-023) -->
+              <div class="text-[0.58rem] font-semibold tracking-wider uppercase opacity-70">
+                Aprueba · jefe de {{ a.aprueba.viaArea?.nombre }}
+              </div>
+              @for (j of a.aprueba.jefes; track j.id) {
+                <div class="mt-0.5 flex items-center gap-1.5 opacity-80">
+                  <span
+                    class="bg-gx-heading flex size-5 shrink-0 items-center justify-center rounded-full text-[0.55rem] font-bold text-white"
+                  >
+                    {{ iniciales(j) }}
+                  </span>
+                  <span class="flex-1 truncate text-xs">{{ nombre(j) }}</span>
+                </div>
+              }
             } @else {
               <div class="text-[0.58rem] font-semibold tracking-wider uppercase opacity-70">
                 Etapa 1 · jefe de area

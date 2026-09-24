@@ -19,6 +19,7 @@ import {
 } from '@asistencia/domain';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReportesService } from '../reportes/reportes.service';
+import { AreasService } from '../config/areas.service';
 
 /** Tipos de permiso que descuentan del saldo de vacacion. */
 export const TIPOS_QUE_DESCUENTAN: TipoPermiso[] = ['vacacion', 'a_cuenta_vacacion'];
@@ -95,6 +96,7 @@ export class VacacionesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly reportes: ReportesService,
+    private readonly areas: AreasService,
   ) {}
 
   // ---------- reglas ----------
@@ -632,6 +634,36 @@ export class VacacionesService {
       row.getCell('ingreso').numFmt = 'dd/mm/yyyy';
       row.getCell('salario').numFmt = '#,##0.00';
     }
+    // Listas desplegables en la hoja: genero y el catalogo de cargos de la
+    // empresa. Se ponen celda por celda (exceljs tipa la validacion ahi).
+    const ultima = Math.max(2, empleados.length + 1) + 200;
+    const cargos = await this.areas.cargos(u.empresaId);
+    if (cargos.length > 0) {
+      const listas = wb.addWorksheet('Listas');
+      listas.state = 'hidden';
+      cargos.forEach((c, i) => {
+        listas.getCell(i + 1, 1).value = c;
+      });
+    }
+    for (let fila = 2; fila <= ultima; fila++) {
+      ws.getCell(fila, 7).dataValidation = {
+        type: 'list',
+        allowBlank: true,
+        formulae: ['"F,M,O"'],
+        showErrorMessage: true,
+        errorTitle: 'Genero',
+        error: 'Usa F, M u O',
+      };
+      if (cargos.length > 0) {
+        ws.getCell(fila, 5).dataValidation = {
+          type: 'list',
+          allowBlank: true,
+          formulae: [`Listas!$A$1:$A$${cargos.length}`],
+          showErrorMessage: false,
+        };
+      }
+    }
+
     const guia = wb.addWorksheet('Instrucciones');
     guia.getColumn(1).width = 100;
     [

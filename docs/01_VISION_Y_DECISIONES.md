@@ -325,3 +325,34 @@ por acumulación y el cruce de escala al cumplir 5/10 años.
 **Cuándo reabrir:** si una empresa cliente necesita una escala distinta a la
 boliviana (otro país) la escala pasa a la misma tabla de reglas; hoy es la
 constante `ESCALA_BOLIVIA` con el cruce como único parámetro.
+
+### ADR-023 · Áreas con jerarquía y jefe efectivo
+
+**Tomada e implementada (2026-09-24).** Un área puede **depender de otra**
+(`area.padre_id`), como en el organigrama real de la empresa (Comercial →
+Ventas, Marketing, Tienda). El flujo de permisos (ADR-010) sigue siendo de dos
+etapas, pero el **jefe de la etapa 1 es el jefe efectivo**: el propio del área
+o, si no tiene, el del área madre más cercana que tenga uno. Un área hija con
+jefe propio corta la herencia.
+
+Por qué: en el organigrama oficial (GES-DOC-001 v12) las sucursales no son
+áreas sino sedes, y las áreas reales tienen niveles (Jefe Comercial → Jefe
+Nacional de Ventas → asesores). Con áreas planas había que repetir jefes en
+cada sub-área o dejar la mitad "sin jefe → RRHH". Con herencia se configura el
+organigrama tal cual y cada persona queda en su área funcional conservando su
+sucursal.
+
+Dónde vive: `apps/api/src/config/areas.service.ts` (`jefesEfectivos`,
+`cubiertasPor`, `sinJefeEfectivo`), usado por permisos (bandeja, cadena,
+autorización, notificaciones, historial) y por el organigrama de
+Configuración. Un jefe de área madre ve en su bandeja las solicitudes de las
+áreas hijas sin jefe propio.
+
+Configuración (para vender el sistema sin acompañamiento): en "Áreas y jefes"
+se crea el área, se dice de quién depende, se le asignan jefes y **se eligen
+las personas** con un selector múltiple; "Organigrama y permisos" dibuja el
+árbol con quién aprueba en cada nodo; "Cargos" mantiene el catálogo que usan la
+ficha y la plantilla de importación (`ajuste` clave `cargos`).
+
+Pendiente: tareas y anuncios siguen mirando solo las áreas con jefe directo
+(`area_jefe`), no la jerarquía. Se unifica cuando se toque ese módulo.

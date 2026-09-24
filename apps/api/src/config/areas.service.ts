@@ -1,0 +1,162 @@
+import { Injectable } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+
+export interface JefeInfo {
+  id: number;
+  nombreCompleto: string | null;
+  email: string;
+  rol: string;
+  esSuplente: boolean;
+}
+
+/** Quien aprueba la etapa 1 de un area: sus propios jefes o los heredados. */
+export interface JefeEfectivo {
+  /** Area cuyos jefes aprueban (la propia o una madre). */
+  areaId: number;
+  nombre: string;
+  jefes: JefeInfo[];
+  /** true si los jefes vienen de un area madre. */
+  heredado: boolean;
+}
+
+interface AreaConJefes {
+  id: number;
+  nombre: string;
+  padreId: number | null;
+  jefes: JefeInfo[];
+}
+
+/**
+ * Jerarquia de areas (ADR-023). Un area puede depender de otra; si no tiene
+ * jefe propio, la etapa 1 de sus permisos la aprueba el jefe del area madre
+ * mas cercana que tenga uno. Asi el organigrama real (Comercial → Ventas,
+ * Marketing) se configura tal cual y no hace falta repetir jefes.
+ *
+ * Tambien guarda el catalogo de cargos de la empresa (ajuste 'cargos').
+ */
+@Injectable()
+export class AreasService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Todas las areas de la empresa con sus jefes, indexadas por id. */
+  async mapa(empresaId: number): Promise<Map<number, AreaConJefes>> {
+    const areas = await this.prisma.client.area.findMany({
+      where: { empresaId },
+      include: {
+        jefes: {
+          include: {
+            usuario: { select: { id: true, nombreCompleto: true, email: true, rol: true } },
+          },
+        },
+      },
+    });
+    return new Map(
+      areas.map((a) => [
+        a.id,
+        {
+          id: a.id,
+          nombre: a.nombre,
+          padreId: a.padreId,
+          jefes: a.jefes.map((j) => ({ ...j.usuario, esSuplente: j.esSuplente })),
+        },
+      ]),
+    );
+  }
+
+  /** Jefe efectivo de un area (null si nadie en la cadena tiene jefe). */
+  async jefesEfectivos(empresaId: number, areaId: number | null): Promise<JefeEfectivo | null> {
+    if (areaId === null) return null;
+    return resolver(await this.mapa(empresaId), areaId);
+  }
+
+  /** Jefe efectivo de TODAS las areas de una vez (para listas). */
+  async efectivosPorArea(empresaId: number): Promise<Map<number, JefeEfectivo | null>> {
+    const mapa = await this.mapa(empresaId);
+    return new Map([...mapa.keys()].map((id) => [id, resolver(mapa, id)]));
+  }
+
+  /**
+   * Areas cuya etapa 1 aprueba este usuario: las que dirige y, hacia abajo,
+   * las que dependen de ellas sin jefe propio (una hija con jefe propio corta
+   * la herencia).
+   */
+  async cubiertasPor(empresaId: number, usuarioId: number): Promise<number[]> {
+    const mapa = await this.mapa(empresaId);
+    const hijasDe = new Map<number, AreaConJefes[]>();
+    for (const a of mapa.values()) {
+      if (a.padreId === null) continue;
+      hijasDe.set(a.padreId, [...(hijasDe.get(a.padreId) ?? []), a]);
+    }
+    const salida = new Set<number>();
+    const pendientes = [...mapa.values()].filter((a) => a.jefes.some((j) => j.id === usuarioId));
+    while (pendientes.length > 0) {
+      const a = pendientes.pop()!;
+      if (salida.has(a.id)) continue;
+      salida.add(a.id);
+      for (const h of hijasDe.get(a.id) ?? []) {
+        if (h.jefes.length === 0) pendientes.push(h);
+      }
+    }
+    return [...salida];
+  }
+
+  /** Areas sin ningun jefe en su cadena: sus permisos arrancan en RRHH. */
+  async sinJefeEfectivo(empresaId: number): Promise<number[]> {
+    const efectivos = await this.efectivosPorArea(empresaId);
+    return [...efectivos.entries()].filter(([, e]) => e === null).map(([id]) => id);
+  }
+
+  /** Ids del area y de todas las que cuelgan de ella (para impedir ciclos). */
+  async descendientes(empresaId: number, areaId: number): Promise<number[]> {
+    const mapa = await this.mapa(empresaId);
+    const salida: number[] = [];
+    const pendientes = [areaId];
+    while (pendientes.length > 0) {
+      const id = pendientes.pop()!;
+      if (salida.includes(id)) continue;
+      salida.push(id);
+      for (const a of mapa.values()) if (a.padreId === id) pendientes.push(a.id);
+    }
+    return salida;
+  }
+
+  // ---------- catalogo de cargos ----------
+
+  async cargos(empresaId: number): Promise<string[]> {
+    const fila = await this.prisma.client.ajuste.findUnique({
+      where: { empresaId_clave: { empresaId, clave: 'cargos' } },
+    });
+    const lista = (fila?.valor as { lista?: unknown } | null)?.lista;
+    return Array.isArray(lista) ? lista.filter((x): x is string => typeof x === 'string') : [];
+  }
+
+  async guardarCargos(empresaId: number, lista: string[]): Promise<string[]> {
+    // Sin duplicados ni vacios, respetando el orden en que se cargaron.
+    const vistos = new Set<string>();
+    const limpia = lista
+      .map((c) => c.trim())
+      .filter((c) => c.length > 0 && !vistos.has(c.toLowerCase()) && vistos.add(c.toLowerCase()));
+    await this.prisma.client.ajuste.upsert({
+      where: { empresaId_clave: { empresaId, clave: 'cargos' } },
+      create: { empresaId, clave: 'cargos', valor: { lista: limpia } },
+      update: { valor: { lista: limpia } },
+    });
+    return limpia;
+  }
+}
+
+/** Sube por la jerarquia hasta encontrar jefes; corta si hay un ciclo. */
+function resolver(mapa: Map<number, AreaConJefes>, areaId: number): JefeEfectivo | null {
+  const vistos = new Set<number>();
+  let actual = mapa.get(areaId);
+  let heredado = false;
+  while (actual && !vistos.has(actual.id)) {
+    vistos.add(actual.id);
+    if (actual.jefes.length > 0) {
+      return { areaId: actual.id, nombre: actual.nombre, jefes: actual.jefes, heredado };
+    }
+    actual = actual.padreId !== null ? mapa.get(actual.padreId) : undefined;
+    heredado = true;
+  }
+  return null;
+}

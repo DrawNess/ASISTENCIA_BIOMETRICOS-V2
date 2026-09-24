@@ -9,6 +9,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -19,6 +20,7 @@ import { SessionGuard } from '../auth/session.guard';
 import { Roles, RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
 import { PrismaService } from '../prisma/prisma.service';
+import { AreasService } from '../config/areas.service';
 
 const empleadoPatch = z.object({
   nombre: z.string().trim().min(1).optional(),
@@ -31,7 +33,11 @@ const empleadoPatch = z.object({
 const areaBody = z.object({
   nombre: z.string().trim().min(1),
   color: z.string().trim().nullable().optional(),
+  /** Area de la que depende (ADR-023); null = area de primer nivel. */
+  padreId: z.number().int().positive().nullable().optional(),
 });
+
+const miembrosBody = z.object({ empleadoIds: z.array(z.number().int().positive()).max(2000) });
 
 const dispositivoPatch = z.object({
   alias: z.string().trim().nullable().optional(),
@@ -88,7 +94,10 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
 @Controller()
 @UseGuards(SessionGuard, RolesGuard)
 export class GestionController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly areasSvc: AreasService,
+  ) {}
 
   // ---------- Empleados ----------
 
@@ -139,6 +148,7 @@ export class GestionController {
   @Roles('rrhh', 'admin')
   async crearArea(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
     const data = parse(areaBody, body);
+    await this.validarPadre(u.empresaId, null, data.padreId ?? null);
     const area = await this.prisma.client.area.create({
       data: { empresaId: u.empresaId, ...data },
     });
@@ -158,9 +168,64 @@ export class GestionController {
       where: { id, empresaId: u.empresaId },
     });
     if (!previo) throw new NotFoundException();
+    if (data.padreId !== undefined) await this.validarPadre(u.empresaId, id, data.padreId);
     const area = await this.prisma.client.area.update({ where: { id }, data });
     await this.auditar(u, 'area.editar', 'area', id, previo, area);
     return area;
+  }
+
+  /**
+   * Quienes estan en el area: se manda la lista completa. Los que faltan
+   * salen del area (quedan sin area); los nuevos entran, vengan de donde vengan.
+   */
+  @Put('areas/:id/miembros')
+  @Roles('rrhh', 'admin')
+  async miembrosArea(
+    @UsuarioActual() u: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: unknown,
+  ) {
+    const { empleadoIds } = parse(miembrosBody, body);
+    const area = await this.prisma.client.area.findFirst({ where: { id, empresaId: u.empresaId } });
+    if (!area) throw new NotFoundException('Area no encontrada');
+    const antes = await this.prisma.client.empleado.findMany({
+      where: { empresaId: u.empresaId, areaId: id },
+      select: { id: true },
+    });
+    const quedan = new Set(empleadoIds);
+    const salen = antes.map((e) => e.id).filter((eid) => !quedan.has(eid));
+    await this.prisma.client.$transaction([
+      this.prisma.client.empleado.updateMany({
+        where: { empresaId: u.empresaId, id: { in: empleadoIds } },
+        data: { areaId: id },
+      }),
+      this.prisma.client.empleado.updateMany({
+        where: { empresaId: u.empresaId, id: { in: salen } },
+        data: { areaId: null },
+      }),
+    ]);
+    await this.auditar(u, 'area.miembros', 'area', id, { antes: antes.map((e) => e.id) }, { despues: empleadoIds });
+    return { ok: true, entran: empleadoIds.length, salen: salen.length };
+  }
+
+  /** Catalogo de cargos de la empresa, para la ficha y la importacion. */
+  @Get('cargos')
+  @Roles('rrhh', 'admin')
+  cargos(@UsuarioActual() u: UsuarioSesion) {
+    return this.areasSvc.cargos(u.empresaId);
+  }
+
+  /** Un area no puede depender de si misma ni de una de sus hijas. */
+  private async validarPadre(empresaId: number, id: number | null, padreId: number | null): Promise<void> {
+    if (padreId === null) return;
+    const padre = await this.prisma.client.area.findFirst({ where: { id: padreId, empresaId } });
+    if (!padre) throw new BadRequestException('El area madre no existe');
+    if (id !== null) {
+      const abajo = await this.areasSvc.descendientes(empresaId, id);
+      if (abajo.includes(padreId)) {
+        throw new BadRequestException('Un area no puede depender de si misma ni de una de sus hijas');
+      }
+    }
   }
 
   @Delete('areas/:id')

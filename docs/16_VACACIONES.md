@@ -49,6 +49,7 @@ Implementación: `libs/domain/src/vacaciones/saldo.ts` (`calcularSaldoVacaciones
 | Tipo `a_cuenta_vacacion` | enum `TipoPermiso` | Con goce, descuenta saldo. Reemplaza el uso de «permiso con goce» para evitar descuentos. |
 | Ajustes | tabla `vacacion_ajuste` | `dias` con signo: `tomada_previa` y `compensacion` restan; `saldo_inicial` y `correccion` suman. Cada uno con gestión (opcional), motivo y usuario. |
 | Género y salario básico | `empleado_ficha.genero`, `salario_basico` | Para el reporte de brecha salarial. Salario: solo RRHH lo edita. |
+| Catálogo de cargos | tabla `ajuste`, clave `cargos` | Configuración → Cargos. La ficha (RRHH) y la plantilla de importación ofrecen la lista; la brecha agrupa por ese texto. |
 | Reglas | tabla `ajuste`, clave `vacaciones` | `diasHabiles`, `permitirAdelanto`, `alertaGestiones`, `cruceAlCumplir`. Admin las cambia desde Vacaciones → Reglas. |
 
 ## 4. API

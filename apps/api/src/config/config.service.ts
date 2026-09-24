@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import type { UsuarioSesion } from '@asistencia/shared';
 import { Prisma } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
+import { AreasService } from './areas.service';
 
 export interface FeriadoInput {
   fecha: string;
@@ -28,7 +29,10 @@ function fecha(iso: string): Date {
 
 @Injectable()
 export class ConfigService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly areas: AreasService,
+  ) {}
 
   // ---------- Feriados ----------
 
@@ -136,7 +140,7 @@ export class ConfigService {
 
   // ---------- Jefes de area (destraba el flujo de permisos) ----------
 
-  areasConJefes(empresaId: number) {
+  private areasConJefesBase(empresaId: number) {
     return this.prisma.client.area.findMany({
       where: { empresaId },
       include: {
@@ -159,7 +163,7 @@ export class ConfigService {
    */
   async flujoPermisos(empresaId: number) {
     const db = this.prisma.client;
-    const [areas, rrhh, sinArea] = await Promise.all([
+    const [areas, efectivos, rrhh, sinArea] = await Promise.all([
       db.area.findMany({
         where: { empresaId },
         include: {
@@ -172,6 +176,7 @@ export class ConfigService {
         },
         orderBy: { nombre: 'asc' },
       }),
+      this.areas.efectivosPorArea(empresaId),
       db.usuario.findMany({
         where: { empresaId, activo: true, rol: { in: ['rrhh', 'admin'] } },
         select: { id: true, nombreCompleto: true, email: true, rol: true },
@@ -183,18 +188,46 @@ export class ConfigService {
       rrhh,
       // Estos no tienen etapa 1 posible: su permiso arranca en RRHH.
       sinArea,
-      areas: areas.map((a) => ({
-        id: a.id,
-        nombre: a.nombre,
-        color: a.color,
-        empleados: a._count.empleados,
-        jefes: a.jefes.map((j) => ({ ...j.usuario, esSuplente: j.esSuplente })),
-        directoARrhh: a.jefes.length === 0,
-      })),
+      areas: areas.map((a) => {
+        const efectivo = efectivos.get(a.id) ?? null;
+        return {
+          id: a.id,
+          nombre: a.nombre,
+          color: a.color,
+          padreId: a.padreId,
+          empleados: a._count.empleados,
+          jefes: a.jefes.map((j) => ({ ...j.usuario, esSuplente: j.esSuplente })),
+          // Quien aprueba de verdad la etapa 1: jefe propio o heredado del area madre (ADR-023).
+          aprueba: efectivo
+            ? {
+                jefes: efectivo.jefes,
+                viaArea: efectivo.heredado ? { id: efectivo.areaId, nombre: efectivo.nombre } : null,
+              }
+            : null,
+          directoARrhh: efectivo === null,
+        };
+      }),
     };
   }
 
   /** Candidatos a jefe: usuarios que pueden aprobar (jefe_area/rrhh/admin). */
+  /** Areas con sus jefes propios y quien aprueba de verdad (propio o heredado). */
+  async areasConJefes(empresaId: number) {
+    const [areas, efectivos] = await Promise.all([
+      this.areasConJefesBase(empresaId),
+      this.areas.efectivosPorArea(empresaId),
+    ]);
+    return areas.map((a) => {
+      const e = efectivos.get(a.id) ?? null;
+      return {
+        ...a,
+        aprueba: e
+          ? { jefes: e.jefes, viaArea: e.heredado ? { id: e.areaId, nombre: e.nombre } : null }
+          : null,
+      };
+    });
+  }
+
   candidatosJefe(empresaId: number) {
     return this.prisma.client.usuario.findMany({
       where: { empresaId, activo: true, rol: { in: ['jefe_area', 'rrhh', 'admin'] } },

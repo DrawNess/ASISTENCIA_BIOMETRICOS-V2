@@ -23,9 +23,13 @@ export interface AreaFlujo {
   id: number;
   nombre: string;
   color: string | null;
+  /** Area de la que depende (ADR-023). */
+  padreId: number | null;
   empleados: number;
   jefes: UsuarioFlujo[];
-  /** Sin jefe la etapa 1 no existe: la solicitud arranca en RRHH (ADR-010). */
+  /** Quien aprueba de verdad: jefe propio, o heredado del area madre. */
+  aprueba: { jefes: UsuarioFlujo[]; viaArea: { id: number; nombre: string } | null } | null;
+  /** Sin jefe en toda la cadena: la solicitud arranca en RRHH (ADR-010). */
   directoARrhh: boolean;
 }
 
@@ -85,12 +89,27 @@ export class FlujoPermisos implements OnInit {
   readonly arbol = computed<TreeNode<Nodo>[]>(() => {
     const f = this.flujo();
     if (!f) return [];
-    const hijos: TreeNode<Nodo>[] = f.areas.map((area) => ({
-      key: `area-${area.id}`,
-      type: 'area',
-      data: { tipo: 'area', area },
-      expanded: true,
-    }));
+    // El organigrama real: cada area cuelga de la que depende (ADR-023).
+    const ids = new Set(f.areas.map((a) => a.id));
+    const nodo = (area: AreaFlujo, vistos: Set<number>): TreeNode<Nodo> => {
+      vistos.add(area.id);
+      const hijas = f.areas
+        .filter((h) => h.padreId === area.id && !vistos.has(h.id))
+        .sort((x, y) => x.nombre.localeCompare(y.nombre))
+        .map((h) => nodo(h, vistos));
+      return {
+        key: `area-${area.id}`,
+        type: 'area',
+        data: { tipo: 'area', area },
+        expanded: true,
+        ...(hijas.length > 0 ? { children: hijas } : {}),
+      };
+    };
+    const vistos = new Set<number>();
+    const hijos: TreeNode<Nodo>[] = f.areas
+      .filter((a) => a.padreId === null || !ids.has(a.padreId))
+      .sort((x, y) => x.nombre.localeCompare(y.nombre))
+      .map((a) => nodo(a, vistos));
     if (f.sinArea > 0) {
       hijos.push({
         key: 'sin-area',

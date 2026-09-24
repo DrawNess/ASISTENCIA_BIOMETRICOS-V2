@@ -172,8 +172,15 @@ model Area {
   empresaId Int     @map("empresa_id")
   nombre    String
   color     String? // dot de color en listas (V1)
+  /**
+   * Area de la que depende (ADR-023). Sin jefe propio, la etapa 1 de los
+   * permisos la aprueba el jefe del area madre mas cercana que tenga uno.
+   */
+  padreId   Int?    @map("padre_id")
 
   empresa   Empresa    @relation(fields: [empresaId], references: [id])
+  padre     Area?      @relation("AreaPadre", fields: [padreId], references: [id], onDelete: SetNull)
+  hijas     Area[]     @relation("AreaPadre")
   jefes     AreaJefe[]
   empleados Empleado[]
   tareas    Tarea[]

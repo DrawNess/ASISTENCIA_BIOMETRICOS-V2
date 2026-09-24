@@ -211,12 +211,26 @@
       <div class="grid gap-3 sm:grid-cols-2">
         <label class="flex flex-col gap-1">
           <span class="text-gx-muted text-xs font-semibold">Cargo</span>
-          <input
-            pInputText
-            [disabled]="!esStaff() || !puedeEditar()"
-            [ngModel]="f().cargo"
-            (ngModelChange)="set('cargo', $event)"
-          />
+          @if (esStaff() && cargos().length > 0) {
+            <p-select
+              appendTo="body"
+              [options]="cargos()"
+              [editable]="true"
+              [filter]="true"
+              [showClear]="true"
+              placeholder="Elegir del organigrama o escribir"
+              [disabled]="!puedeEditar()"
+              [ngModel]="f().cargo"
+              (ngModelChange)="set('cargo', $event)"
+            />
+          } @else {
+            <input
+              pInputText
+              [disabled]="!esStaff() || !puedeEditar()"
+              [ngModel]="f().cargo"
+              (ngModelChange)="set('cargo', $event)"
+            />
+          }
         </label>
         <label class="flex flex-col gap-1">
           <span class="text-gx-muted text-xs font-semibold">Fecha de ingreso</span>

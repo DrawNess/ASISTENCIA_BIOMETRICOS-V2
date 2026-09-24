@@ -4,6 +4,7 @@ import { EmpresaConfig } from './empresa-config';
 import { UsuariosConfig } from './usuarios-config';
 import { SucursalesConfig } from './sucursales-config';
 import { AreasConfig } from './areas-config';
+import { CargosConfig } from './cargos-config';
 import { FlujoPermisos } from './flujo-permisos';
 import { FeriadosConfig } from './feriados-config';
 import { ToleranciasConfig } from './tolerancias-config';
@@ -18,6 +19,7 @@ import { AuditoriaConfig } from './auditoria-config';
     UsuariosConfig,
     SucursalesConfig,
     AreasConfig,
+    CargosConfig,
     FlujoPermisos,
     FeriadosConfig,
     ToleranciasConfig,
@@ -28,7 +30,7 @@ import { AuditoriaConfig } from './auditoria-config';
     <div class="mb-6">
       <h1>Configuracion</h1>
       <p class="text-gx-muted text-sm">
-        Empresa, usuarios, sucursales, turnos y horarios, areas y jefes, feriados y tolerancias.
+        Empresa, usuarios, sucursales, turnos y horarios, areas y jefes, organigrama, cargos, feriados y tolerancias.
       </p>
     </div>
 
@@ -39,7 +41,8 @@ import { AuditoriaConfig } from './auditoria-config';
         <p-tab value="sucursales">Sucursales</p-tab>
         <p-tab value="turnos">Turnos y horarios</p-tab>
         <p-tab value="areas">Areas y jefes</p-tab>
-        <p-tab value="flujo">Flujo de permisos</p-tab>
+        <p-tab value="flujo">Organigrama y permisos</p-tab>
+        <p-tab value="cargos">Cargos</p-tab>
         <p-tab value="feriados">Feriados</p-tab>
         <p-tab value="tolerancias">Tolerancias</p-tab>
         <p-tab value="auditoria">Auditoria</p-tab>
@@ -51,6 +54,7 @@ import { AuditoriaConfig } from './auditoria-config';
         <p-tabpanel value="turnos"><app-turnos-horarios /></p-tabpanel>
         <p-tabpanel value="areas"><app-areas-config /></p-tabpanel>
         <p-tabpanel value="flujo"><app-flujo-permisos /></p-tabpanel>
+        <p-tabpanel value="cargos"><app-cargos-config /></p-tabpanel>
         <p-tabpanel value="feriados"><app-feriados-config /></p-tabpanel>
         <p-tabpanel value="tolerancias"><app-tolerancias-config /></p-tabpanel>
         <p-tabpanel value="auditoria"><app-auditoria-config /></p-tabpanel>

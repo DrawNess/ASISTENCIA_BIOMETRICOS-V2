@@ -87,6 +87,8 @@ export class FichaTrabajador implements OnInit {
   readonly estadosCiviles = ESTADOS_CIVILES;
   readonly contratos = CONTRATOS;
   readonly generos = GENEROS;
+  /** Catalogo de cargos de la empresa (Configuracion → Cargos); RRHH elige de aca. */
+  readonly cargos = signal<string[]>([]);
 
   /** RRHH y admin tocan tambien cargo, ingreso, contrato y correo corporativo. */
   readonly esStaff = computed(() => {
@@ -113,6 +115,12 @@ export class FichaTrabajador implements OnInit {
   });
 
   async ngOnInit(): Promise<void> {
+    if (this.esStaff()) {
+      this.api
+        .get<string[]>('/cargos')
+        .then((c) => this.cargos.set(c))
+        .catch(() => this.cargos.set([]));
+    }
     await this.cargar();
   }
 

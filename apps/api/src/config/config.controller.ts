@@ -9,6 +9,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Put,
   UseGuards,
 } from '@nestjs/common';
 import { z } from 'zod';
@@ -17,6 +18,7 @@ import { SessionGuard } from '../auth/session.guard';
 import { Roles, RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
 import { ConfigService } from './config.service';
+import { AreasService } from './areas.service';
 
 const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha invalida (YYYY-MM-DD)');
 
@@ -39,6 +41,8 @@ const toleranciaSchema = z.object({
   ventanaSalidaMin: z.number().int().min(1).max(600),
 });
 
+const cargosSchema = z.object({ lista: z.array(z.string().trim().max(120)).max(300) });
+
 const jefeSchema = z.object({
   usuarioId: z.number().int().positive(),
   esSuplente: z.boolean().optional(),
@@ -54,7 +58,10 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
 @UseGuards(SessionGuard, RolesGuard)
 @Roles('admin')
 export class ConfigController {
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    private readonly areas: AreasService,
+  ) {}
 
   // Feriados
   @Get('feriados')
@@ -98,6 +105,13 @@ export class ConfigController {
   @Delete('tolerancias/:id')
   borrarTolerancia(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
     return this.config.borrarTolerancia(u, id);
+  }
+
+  // Catalogo de cargos (lo que se elige en la ficha y en la plantilla de importacion)
+  @Put('cargos')
+  guardarCargos(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    const { lista } = parse(cargosSchema, body);
+    return this.areas.guardarCargos(u.empresaId, lista);
   }
 
   // Jefes de area
