@@ -1,47 +1,63 @@
 <div class="mb-4">
   <p class="text-gx-muted text-sm">
-    El organigrama de la empresa y por donde pasa el permiso de cada area. Un area sin jefe propio
-    usa al jefe del area de la que depende. Toca un area para asignarle su jefe; para crear areas,
-    moverlas o elegir quien esta en cada una, usa la pestana "Areas y jefes".
+    El organigrama de la empresa: cada area cuelga de la que depende y, adentro, sus cargos con la
+    gente que los ocupa. En cada area se ve quien aprueba la primera etapa de los permisos; un area
+    sin jefe propio usa al jefe del area de la que depende. Toca un area para asignarle su jefe.
+    Para crear areas, moverlas o elegir quien esta en cada una, usa la pestana "Areas y jefes"; los
+    cargos de cada persona se cargan en su ficha o importando la plantilla.
   </p>
-  @if (sinJefe() > 0) {
-    <div
-      class="border-gx-warn/40 bg-gx-warn/10 text-gx-heading mt-3 flex items-start gap-2 rounded-lg border p-3 text-sm"
-    >
-      <i class="pi pi-exclamation-triangle text-gx-warn mt-0.5"></i>
-      <span>
-        <strong>{{ sinJefe() }}</strong> area(s) sin jefe en toda su cadena. No bloquean a nadie —
-        esas solicitudes van directo a RRHH — pero se pierde la revision del jefe.
-      </span>
-    </div>
-  }
+  <div class="mt-3 flex flex-wrap gap-3">
+    @if (sinJefe() > 0) {
+      <div class="border-gx-warn/40 bg-gx-warn/10 text-gx-heading flex items-start gap-2 rounded-lg border p-3 text-sm">
+        <i class="pi pi-exclamation-triangle text-gx-warn mt-0.5"></i>
+        <span>
+          <strong>{{ sinJefe() }}</strong> area(s) sin jefe en toda su cadena. No bloquean a nadie —
+          esas solicitudes van directo a RRHH — pero se pierde la revision del jefe.
+        </span>
+      </div>
+    }
+    @if (sinCargo() > 0) {
+      <div class="border-gx-border-soft bg-gx-surface-soft text-gx-muted flex items-start gap-2 rounded-lg border p-3 text-sm">
+        <i class="pi pi-info-circle mt-0.5"></i>
+        <span><strong class="text-gx-heading">{{ sinCargo() }}</strong> personas todavia sin cargo en su ficha.</span>
+      </div>
+    }
+  </div>
 </div>
 
 @if (cargando()) {
-  <div class="text-gx-muted py-10 text-center text-sm">Cargando el mapa...</div>
+  <div class="text-gx-muted py-10 text-center text-sm">Cargando el organigrama...</div>
 } @else {
   <div class="overflow-x-auto pb-4">
-    <p-organizationchart [value]="arbol()" styleClass="gx-flujo">
-      <!-- Nodo raiz: quien cierra el permiso -->
-      <ng-template let-node pTemplate="rrhh">
-        <div class="min-w-48 text-center">
-          <div class="text-[0.6rem] font-semibold tracking-wider uppercase opacity-70">
-            Etapa final
-          </div>
-          <div class="text-base leading-tight font-bold">RRHH</div>
-          @if (node.data.rrhh.length === 0) {
-            <div class="text-gx-danger mt-1 text-xs font-semibold">Sin nadie con rol RRHH</div>
-          } @else {
-            <div class="mt-1.5 flex flex-col gap-0.5">
-              @for (r of node.data.rrhh; track r.id) {
-                <span class="text-xs">{{ nombre(r) }}</span>
-              }
+    <p-organizationchart [value]="arbol()" [collapsible]="true" styleClass="gx-flujo">
+      <!-- Raiz: la empresa, y quien cierra los permisos -->
+      <ng-template let-node pTemplate="empresa">
+        <div class="min-w-56 text-center">
+          <div class="text-gx-navy text-base leading-tight font-bold uppercase">{{ node.data.empresa }}</div>
+          <div class="border-gx-border-soft mt-2 border-t pt-2">
+            <div class="text-[0.58rem] font-semibold tracking-wider uppercase opacity-70">
+              RRHH · aprobacion final
             </div>
-          }
+            @if (node.data.rrhh.length === 0) {
+              <div class="text-gx-danger mt-1 text-xs font-semibold">Sin nadie con rol RRHH</div>
+            } @else {
+              @for (r of node.data.rrhh; track r.id) {
+                <div class="mt-0.5 flex items-center justify-center gap-1.5">
+                  <span class="bg-gx-heading flex size-5 shrink-0 items-center justify-center rounded-full text-[0.55rem] font-bold text-white">
+                    {{ iniciales(r) }}
+                  </span>
+                  <span class="text-xs">{{ nombre(r) }}</span>
+                  @if (r.cargo) {
+                    <span class="text-gx-muted text-[0.62rem]">· {{ r.cargo }}</span>
+                  }
+                </div>
+              }
+            }
+          </div>
         </div>
       </ng-template>
 
-      <!-- Un area y su jefe -->
+      <!-- Un area, con su jefe (propio o heredado) -->
       <ng-template let-node pTemplate="area">
         @let a = node.data.area;
         <button
@@ -51,10 +67,7 @@
           [attr.aria-label]="'Configurar jefe de ' + a.nombre"
         >
           <div class="flex items-center gap-2">
-            <span
-              class="inline-block size-2.5 shrink-0 rounded-full"
-              [style.background]="a.color ?? '#d8dee4'"
-            ></span>
+            <span class="inline-block size-2.5 shrink-0 rounded-full" [style.background]="a.color ?? '#d8dee4'"></span>
             <span class="flex-1 leading-tight font-bold">{{ a.nombre }}</span>
             <i class="pi pi-pencil text-gx-muted text-xs"></i>
           </div>
@@ -75,9 +88,7 @@
               </div>
               @for (j of a.aprueba.jefes; track j.id) {
                 <div class="mt-0.5 flex items-center gap-1.5 opacity-80">
-                  <span
-                    class="bg-gx-heading flex size-5 shrink-0 items-center justify-center rounded-full text-[0.55rem] font-bold text-white"
-                  >
+                  <span class="bg-gx-heading flex size-5 shrink-0 items-center justify-center rounded-full text-[0.55rem] font-bold text-white">
                     {{ iniciales(j) }}
                   </span>
                   <span class="flex-1 truncate text-xs">{{ nombre(j) }}</span>
@@ -85,16 +96,19 @@
               }
             } @else {
               <div class="text-[0.58rem] font-semibold tracking-wider uppercase opacity-70">
-                Etapa 1 · jefe de area
+                Jefe de area
               </div>
               @for (j of a.jefes; track j.id) {
                 <div class="mt-0.5 flex items-center gap-1.5">
-                  <span
-                    class="bg-gx-primary flex size-5 shrink-0 items-center justify-center rounded-full text-[0.55rem] font-bold text-white"
-                  >
+                  <span class="bg-gx-primary flex size-5 shrink-0 items-center justify-center rounded-full text-[0.55rem] font-bold text-white">
                     {{ iniciales(j) }}
                   </span>
-                  <span class="flex-1 truncate text-xs">{{ nombre(j) }}</span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-xs">{{ nombre(j) }}</span>
+                    @if (j.cargo) {
+                      <span class="text-gx-muted block truncate text-[0.62rem]">{{ j.cargo }}</span>
+                    }
+                  </span>
                   @if (j.esSuplente) {
                     <p-tag severity="secondary" value="suplente" styleClass="text-[0.55rem]" />
                   }
@@ -103,6 +117,35 @@
             }
           </div>
         </button>
+      </ng-template>
+
+      <!-- Un cargo y quien lo ocupa: las cajas del organigrama oficial -->
+      <ng-template let-node pTemplate="cargo">
+        @let c = node.data.cargo;
+        <div class="min-w-44 max-w-56 text-left">
+          <div class="flex items-start gap-2">
+            <span class="mt-1 inline-block size-2 shrink-0 rounded-sm" [style.background]="node.data.color ?? '#d8dee4'"></span>
+            <span class="text-xs leading-tight font-bold" [class.text-gx-warn]="c.nombre === 'Sin cargo'">
+              {{ c.nombre }}
+            </span>
+          </div>
+          <div class="text-gx-muted mt-0.5 text-[0.62rem]">
+            {{ c.personas.length }} {{ c.personas.length === 1 ? 'persona' : 'personas' }}
+          </div>
+          <div class="border-gx-border-soft mt-1.5 border-t pt-1.5">
+            @for (p of visibles(c); track p.id) {
+              <div class="flex items-center gap-1.5 py-0.5">
+                <span class="bg-gx-active text-gx-primary flex size-4 shrink-0 items-center justify-center rounded-full text-[0.5rem] font-bold">
+                  {{ iniciales(p) }}
+                </span>
+                <span class="truncate text-[0.68rem]">{{ p.nombre }}</span>
+              </div>
+            }
+            @if (resto(c) > 0) {
+              <div class="text-gx-muted mt-0.5 text-[0.62rem]">y {{ resto(c) }} mas</div>
+            }
+          </div>
+        </div>
       </ng-template>
 
       <!-- Gente que todavia no tiene area: no hay etapa 1 posible -->
@@ -137,36 +180,33 @@
     </p>
 
     @if (area.jefes.length === 0) {
-      <div class="border-gx-border-soft text-gx-muted rounded-lg border border-dashed p-3 text-sm">
-        Sin jefes. Las solicitudes de esta area van directo a RRHH.
-      </div>
+      @if (area.aprueba; as ap) {
+        <div class="border-gx-border-soft text-gx-muted rounded-lg border border-dashed p-3 text-sm">
+          Sin jefe propio: hoy aprueba <b class="text-gx-ink">{{ nombre(ap.jefes[0]!) }}</b>, jefe de
+          {{ ap.viaArea?.nombre }}. Si agregas uno aca, pasa a aprobar el.
+        </div>
+      } @else {
+        <div class="border-gx-border-soft text-gx-muted rounded-lg border border-dashed p-3 text-sm">
+          Sin jefes. Las solicitudes de esta area van directo a RRHH.
+        </div>
+      }
     } @else {
       <div class="flex flex-col gap-2">
         @for (j of area.jefes; track j.id) {
           <div class="border-gx-border-soft flex items-center gap-2 rounded-lg border p-2">
-            <span
-              class="bg-gx-primary flex size-7 shrink-0 items-center justify-center rounded-full text-[0.65rem] font-bold text-white"
-            >
+            <span class="bg-gx-primary flex size-7 shrink-0 items-center justify-center rounded-full text-[0.65rem] font-bold text-white">
               {{ iniciales(j) }}
             </span>
             <div class="min-w-0 flex-1">
               <div class="truncate text-sm font-semibold">{{ nombre(j) }}</div>
-              <div class="text-gx-muted truncate text-xs">{{ j.email }}</div>
+              <div class="text-gx-muted truncate text-xs">{{ j.cargo || j.email }}</div>
             </div>
             @if (j.esSuplente) {
               <p-tag severity="secondary" value="Suplente" />
             } @else {
               <p-tag severity="info" value="Titular" />
             }
-            <p-button
-              icon="pi pi-times"
-              severity="danger"
-              [text]="true"
-              [rounded]="true"
-              size="small"
-              [disabled]="guardando()"
-              (onClick)="quitarJefe(j.id)"
-            />
+            <p-button icon="pi pi-times" severity="danger" [text]="true" [rounded]="true" size="small" [disabled]="guardando()" (onClick)="quitarJefe(j.id)" />
           </div>
         }
       </div>
@@ -182,18 +222,13 @@
           optionValue="id"
           [ngModel]="nuevoJefeId()"
           (ngModelChange)="nuevoJefeId.set($event)"
-          placeholder="Elegí un usuario"
+          placeholder="Elegi un usuario"
           [filter]="true"
           filterBy="etiqueta"
           styleClass="w-full"
         />
         <label class="flex items-center gap-2">
-          <p-checkbox
-            [ngModel]="nuevoEsSuplente()"
-            (ngModelChange)="nuevoEsSuplente.set($event)"
-            [binary]="true"
-            inputId="esSuplente"
-          />
+          <p-checkbox [ngModel]="nuevoEsSuplente()" (ngModelChange)="nuevoEsSuplente.set($event)" [binary]="true" inputId="esSuplente" />
           <span class="text-sm">Es suplente (cubre al titular)</span>
         </label>
       </div>
@@ -202,12 +237,6 @@
 
   <ng-template #footer>
     <p-button label="Cerrar" severity="secondary" [text]="true" (onClick)="editando.set(null)" />
-    <p-button
-      label="Agregar"
-      icon="pi pi-plus"
-      [disabled]="nuevoJefeId() === null || guardando()"
-      [loading]="guardando()"
-      (onClick)="agregarJefe()"
-    />
+    <p-button label="Agregar" icon="pi pi-plus" [disabled]="nuevoJefeId() === null || guardando()" [loading]="guardando()" (onClick)="agregarJefe()" />
   </ng-template>
 </p-dialog>

@@ -163,7 +163,7 @@ export class ConfigService {
    */
   async flujoPermisos(empresaId: number) {
     const db = this.prisma.client;
-    const [areas, efectivos, rrhh, sinArea] = await Promise.all([
+    const [areas, efectivos, rrhh, sinArea, empresa, personas] = await Promise.all([
       db.area.findMany({
         where: { empresaId },
         include: {
@@ -183,9 +183,40 @@ export class ConfigService {
         orderBy: { id: 'asc' },
       }),
       db.empleado.count({ where: { empresaId, activo: true, areaId: null } }),
+      db.empresa.findUnique({ where: { id: empresaId }, select: { nombre: true } }),
+      // Para dibujar el organigrama como el oficial: cada area con sus cargos y quien los ocupa.
+      db.empleado.findMany({
+        where: { empresaId, activo: true },
+        select: {
+          id: true,
+          nombre: true,
+          pin: true,
+          areaId: true,
+          ficha: { select: { cargo: true } },
+          usuario: { select: { id: true } },
+        },
+        orderBy: { nombre: 'asc' },
+      }),
     ]);
+    // Cargo de cada usuario-jefe, si esta vinculado a un empleado con ficha.
+    const cargoDeUsuario = new Map<number, string | null>();
+    for (const e of personas) {
+      if (e.usuario) cargoDeUsuario.set(e.usuario.id, e.ficha?.cargo?.trim() || null);
+    }
+    const cargosDeArea = (areaId: number) => {
+      const grupos = new Map<string, Array<{ id: number; nombre: string; pin: string }>>();
+      for (const e of personas) {
+        if (e.areaId !== areaId) continue;
+        const cargo = e.ficha?.cargo?.trim() || 'Sin cargo';
+        grupos.set(cargo, [...(grupos.get(cargo) ?? []), { id: e.id, nombre: e.nombre, pin: e.pin }]);
+      }
+      return [...grupos.entries()]
+        .map(([nombre, gente]) => ({ nombre, personas: gente }))
+        .sort((a, b) => b.personas.length - a.personas.length || a.nombre.localeCompare(b.nombre));
+    };
     return {
-      rrhh,
+      empresa: empresa?.nombre ?? '',
+      rrhh: rrhh.map((r) => ({ ...r, cargo: cargoDeUsuario.get(r.id) ?? null })),
       // Estos no tienen etapa 1 posible: su permiso arranca en RRHH.
       sinArea,
       areas: areas.map((a) => {
@@ -196,7 +227,12 @@ export class ConfigService {
           color: a.color,
           padreId: a.padreId,
           empleados: a._count.empleados,
-          jefes: a.jefes.map((j) => ({ ...j.usuario, esSuplente: j.esSuplente })),
+          jefes: a.jefes.map((j) => ({
+            ...j.usuario,
+            esSuplente: j.esSuplente,
+            cargo: cargoDeUsuario.get(j.usuario.id) ?? null,
+          })),
+          cargos: cargosDeArea(a.id),
           // Quien aprueba de verdad la etapa 1: jefe propio o heredado del area madre (ADR-023).
           aprueba: efectivo
             ? {

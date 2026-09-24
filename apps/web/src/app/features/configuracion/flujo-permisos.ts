@@ -17,6 +17,19 @@ export interface UsuarioFlujo {
   email: string;
   rol?: Rol;
   esSuplente?: boolean;
+  /** Cargo del empleado vinculado, si lo tiene en su ficha. */
+  cargo?: string | null;
+}
+
+export interface PersonaFlujo {
+  id: number;
+  nombre: string;
+  pin: string;
+}
+
+export interface CargoFlujo {
+  nombre: string;
+  personas: PersonaFlujo[];
 }
 
 export interface AreaFlujo {
@@ -27,6 +40,8 @@ export interface AreaFlujo {
   padreId: number | null;
   empleados: number;
   jefes: UsuarioFlujo[];
+  /** Los cargos que hay en el area y quien los ocupa: es lo que dibuja el organigrama. */
+  cargos: CargoFlujo[];
   /** Quien aprueba de verdad: jefe propio, o heredado del area madre. */
   aprueba: { jefes: UsuarioFlujo[]; viaArea: { id: number; nombre: string } | null } | null;
   /** Sin jefe en toda la cadena: la solicitud arranca en RRHH (ADR-010). */
@@ -34,6 +49,7 @@ export interface AreaFlujo {
 }
 
 interface FlujoDto {
+  empresa: string;
   rrhh: UsuarioFlujo[];
   sinArea: number;
   areas: AreaFlujo[];
@@ -41,20 +57,27 @@ interface FlujoDto {
 
 /** Lo que cada nodo del organigrama lleva adentro. */
 interface Nodo {
-  tipo: 'rrhh' | 'area' | 'sin-area';
+  tipo: 'empresa' | 'area' | 'cargo' | 'sin-area';
   area?: AreaFlujo;
+  cargo?: CargoFlujo;
+  color?: string | null;
+  empresa?: string;
   rrhh?: UsuarioFlujo[];
   personas?: number;
 }
 
+/** Cuantos nombres se listan en un cargo antes de resumir con "+N". */
+const MAX_NOMBRES = 6;
+
 /**
- * Mapa visual del flujo de permisos: por quien pasa la solicitud de cada area
- * antes de llegar a RRHH. Se lee de abajo hacia arriba — el area pide, su jefe
- * aprueba la etapa 1, RRHH cierra. Las areas sin jefe quedan marcadas: no
- * bloquean (van directo a RRHH), pero conviene verlo.
+ * El organigrama de la empresa, como el oficial: la empresa arriba, las
+ * areas colgando de la que dependen, y dentro de cada area sus cargos con
+ * quien los ocupa. En cada area se ve quien aprueba la primera etapa de los
+ * permisos (jefe propio o heredado, ADR-023); tocar el area abre la
+ * asignacion de jefes.
  *
- * Usa OrganizationChart de PrimeNG: el mapa ES un arbol, y asi no sumamos una
- * dependencia de grafos para tres niveles (ADR-012).
+ * Usa OrganizationChart de PrimeNG: el mapa ES un arbol, y asi no sumamos
+ * una dependencia de grafos (ADR-012). Los nodos se pueden plegar.
  */
 @Component({
   selector: 'app-flujo-permisos',
@@ -77,6 +100,7 @@ export class FlujoPermisos implements OnInit {
   readonly candidatos = signal<UsuarioFlujo[]>([]);
   readonly cargando = signal(true);
   readonly rolLabel = ROL_LABEL;
+  readonly maxNombres = MAX_NOMBRES;
 
   // Modal de asignacion (ADR-011: la configuracion va en modales)
   readonly editando = signal<AreaFlujo | null>(null);
@@ -85,24 +109,38 @@ export class FlujoPermisos implements OnInit {
   readonly guardando = signal(false);
 
   readonly sinJefe = computed(() => this.flujo()?.areas.filter((a) => a.directoARrhh).length ?? 0);
+  readonly sinCargo = computed(
+    () =>
+      this.flujo()?.areas.reduce(
+        (n, a) => n + (a.cargos.find((c) => c.nombre === 'Sin cargo')?.personas.length ?? 0),
+        0,
+      ) ?? 0,
+  );
 
   readonly arbol = computed<TreeNode<Nodo>[]>(() => {
     const f = this.flujo();
     if (!f) return [];
-    // El organigrama real: cada area cuelga de la que depende (ADR-023).
     const ids = new Set(f.areas.map((a) => a.id));
+    // Cada area cuelga de la que depende; abajo del todo, sus cargos con la gente.
     const nodo = (area: AreaFlujo, vistos: Set<number>): TreeNode<Nodo> => {
       vistos.add(area.id);
       const hijas = f.areas
         .filter((h) => h.padreId === area.id && !vistos.has(h.id))
         .sort((x, y) => x.nombre.localeCompare(y.nombre))
         .map((h) => nodo(h, vistos));
+      const cargos: TreeNode<Nodo>[] = area.cargos.map((cargo) => ({
+        key: `cargo-${area.id}-${cargo.nombre}`,
+        type: 'cargo',
+        data: { tipo: 'cargo', cargo, color: area.color },
+        expanded: true,
+      }));
+      const children = [...hijas, ...cargos];
       return {
         key: `area-${area.id}`,
         type: 'area',
         data: { tipo: 'area', area },
         expanded: true,
-        ...(hijas.length > 0 ? { children: hijas } : {}),
+        ...(children.length > 0 ? { children } : {}),
       };
     };
     const vistos = new Set<number>();
@@ -120,9 +158,9 @@ export class FlujoPermisos implements OnInit {
     }
     return [
       {
-        key: 'rrhh',
-        type: 'rrhh',
-        data: { tipo: 'rrhh', rrhh: f.rrhh },
+        key: 'empresa',
+        type: 'empresa',
+        data: { tipo: 'empresa', empresa: f.empresa, rrhh: f.rrhh },
         expanded: true,
         children: hijos,
       },
@@ -152,11 +190,19 @@ export class FlujoPermisos implements OnInit {
   }
 
   /** Iniciales para el avatar del nodo. */
-  iniciales(u: UsuarioFlujo): string {
-    const partes = this.nombre(u)
-      .split(/[\s.@]+/)
-      .filter(Boolean);
+  iniciales(u: UsuarioFlujo | { nombre: string }): string {
+    const texto = 'nombre' in u ? u.nombre : this.nombre(u);
+    const partes = texto.split(/[\s.@]+/).filter(Boolean);
     return ((partes[0]?.[0] ?? '') + (partes[1]?.[0] ?? '')).toUpperCase() || '?';
+  }
+
+  /** Los primeros nombres de un cargo; el resto se resume. */
+  visibles(c: CargoFlujo): PersonaFlujo[] {
+    return c.personas.slice(0, MAX_NOMBRES);
+  }
+
+  resto(c: CargoFlujo): number {
+    return Math.max(0, c.personas.length - MAX_NOMBRES);
   }
 
   abrir(area: AreaFlujo): void {

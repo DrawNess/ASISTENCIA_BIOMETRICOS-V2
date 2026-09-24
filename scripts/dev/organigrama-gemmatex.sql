@@ -32,8 +32,7 @@ FROM empresa e
 CROSS JOIN (VALUES
   ('Tesoreria y Cajas', '#8b7fd4'),
   ('Recursos Humanos',  '#8b7fd4'),
-  ('Ventas',            '#6abf69'),
-  ('Produccion',        '#29a8e0')
+  ('Ventas',            '#6abf69')
 ) AS n(nombre, color)
 WHERE NOT EXISTS (SELECT 1 FROM area a WHERE a.empresa_id = e.id AND a.nombre = n.nombre);
 
@@ -42,7 +41,7 @@ UPDATE area h SET padre_id = p.id
 FROM area p
 WHERE p.empresa_id = h.empresa_id AND (
   (p.nombre = 'Administracion y Finanzas' AND h.nombre IN ('Contabilidad', 'Tesoreria y Cajas', 'Recursos Humanos')) OR
-  (p.nombre = 'Operaciones'               AND h.nombre IN ('Almacen', 'Produccion')) OR
+  (p.nombre = 'Operaciones'               AND h.nombre IN ('Almacen')) OR
   (p.nombre = 'Comercial'                 AND h.nombre IN ('Ventas', 'Tienda', 'Marketing')) OR
   (p.nombre = 'Servicio Tecnico'          AND h.nombre IN ('Soporte Tecnico'))
 );
@@ -69,7 +68,8 @@ UPDATE anuncio t SET area_id = v.id FROM area viejo, area v
 WHERE t.area_id = viejo.id AND v.empresa_id = viejo.empresa_id AND v.nombre = 'Ventas'
   AND viejo.nombre IN ('COMERCIAL-CEIBO', 'COMERCIAL-SATELITE', 'SANTA-CRUZ', 'COCHABAMBA', 'Administracion');
 
--- 6. Borrar las areas que eran sucursales (ya vacias)
+-- 6. Borrar las areas que eran sucursales (ya vacias) y las que Gemmatex no tiene
+DELETE FROM area a WHERE a.nombre = 'Produccion' AND NOT EXISTS (SELECT 1 FROM empleado e WHERE e.area_id = a.id);
 DELETE FROM area_jefe WHERE area_id IN (
   SELECT id FROM area WHERE nombre IN ('COMERCIAL-CEIBO', 'COMERCIAL-SATELITE', 'SANTA-CRUZ', 'COCHABAMBA', 'Administracion'));
 DELETE FROM area WHERE nombre IN ('COMERCIAL-CEIBO', 'COMERCIAL-SATELITE', 'SANTA-CRUZ', 'COCHABAMBA', 'Administracion')
@@ -129,6 +129,11 @@ WITH nuevo AS (
 UPDATE empleado_ficha f SET cargo = n.cargo
 FROM nuevo n
 WHERE f.empleado_id = n.empleado_id AND n.cargo IS NOT NULL;
+
+-- 9. El jefe de Comercial (usuario de prueba) con su cargo del organigrama
+UPDATE empleado_ficha f SET cargo = 'Jefe Comercial'
+FROM empleado e JOIN usuario u ON u.empleado_id = e.id
+WHERE f.empleado_id = e.id AND u.email = 'jefe.comercial@gemmatex.test';
 
 COMMIT;
 
