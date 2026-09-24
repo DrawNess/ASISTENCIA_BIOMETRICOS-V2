@@ -13,3 +13,14 @@ export function suave(color: string | null | undefined, porcentaje = 14): string
 export function pleno(color: string | null | undefined): string {
   return color ?? COLOR_SIN_AREA;
 }
+
+/** Texto blanco o navy segun que tan claro es el color de fondo. */
+export function contraste(color: string | null | undefined): string {
+  const hex = pleno(color).replace('#', '');
+  if (hex.length !== 6) return '#ffffff';
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  const luminancia = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminancia > 0.62 ? '#00123c' : '#ffffff';
+}

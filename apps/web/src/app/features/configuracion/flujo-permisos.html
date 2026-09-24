@@ -65,21 +65,24 @@
     <p-organizationchart [value]="arbol()" [collapsible]="true" styleClass="gx-flujo">
       <!-- Raiz: la empresa, y quien cierra los permisos -->
       <ng-template let-node pTemplate="empresa">
-        <div class="min-w-56 text-center">
-          <div class="text-gx-navy text-base leading-tight font-bold uppercase">{{ node.data.empresa }}</div>
-          <div class="border-gx-border-soft mt-2 border-t pt-2">
-            <div class="text-[0.58rem] font-semibold tracking-wider uppercase opacity-70">
+        <div class="min-w-60 text-center">
+          <div class="bg-gx-navy px-4 py-2.5 text-white">
+            <div class="text-base leading-tight font-bold tracking-wide uppercase">{{ node.data.empresa }}</div>
+            <div class="mt-0.5 text-[0.6rem] tracking-wider uppercase opacity-70">Organigrama</div>
+          </div>
+          <div class="bg-gx-surface px-4 py-2.5">
+            <div class="text-gx-muted text-[0.58rem] font-semibold tracking-wider uppercase">
               RRHH · aprobacion final de permisos
             </div>
             @if (node.data.rrhh.length === 0) {
               <div class="text-gx-danger mt-1 text-xs font-semibold">Sin nadie con rol RRHH</div>
             } @else {
               @for (r of node.data.rrhh; track r.id) {
-                <div class="mt-0.5 flex items-center justify-center gap-1.5">
-                  <span class="bg-gx-heading flex size-5 shrink-0 items-center justify-center rounded-full text-[0.55rem] font-bold text-white">
+                <div class="mt-1 flex items-center justify-center gap-1.5">
+                  <span class="bg-gx-navy flex size-5 shrink-0 items-center justify-center rounded-full text-[0.55rem] font-bold text-white">
                     {{ iniciales(r) }}
                   </span>
-                  <span class="text-xs">{{ nombre(r) }}</span>
+                  <span class="text-xs font-semibold">{{ nombre(r) }}</span>
                   @if (r.cargo) {
                     <span class="text-gx-muted text-[0.62rem]">· {{ r.cargo }}</span>
                   }
@@ -95,118 +98,139 @@
         @let c = node.data.cargo;
         <button
           type="button"
-          class="min-w-44 max-w-60 cursor-pointer rounded-md text-left transition"
-          [class.opacity-70]="c.vacante && sobreCargo() !== c.nombre"
+          class="block w-full min-w-48 max-w-64 cursor-pointer text-left transition"
           [class.ring-2]="sobreCargo() === c.nombre"
           [class.ring-gx-primary]="sobreCargo() === c.nombre"
-          [class.bg-gx-active]="sobreCargo() === c.nombre"
           (click)="abrir(c)"
           (dragover)="onDragOver($event, c.nombre)"
           (dragleave)="onDragLeave(c.nombre)"
           (drop)="onDrop($event, c.nombre)"
           [attr.aria-label]="'Ver ' + c.nombre"
         >
-          <div class="flex items-start gap-2">
-            <span class="flex-1 text-xs leading-tight font-bold" [class.text-gx-warn]="!c.enCatalogo">{{ c.nombre }}</span>
-            <i class="pi pi-pencil text-gx-muted text-[0.6rem]"></i>
-          </div>
-          <div class="text-gx-muted mt-0.5 text-[0.62rem]">
-            @if (c.areaNombre) {
-              {{ c.areaNombre }} ·
-            }
-            @if (c.vacante) {
-              <span class="italic">vacante</span>
-            } @else {
-              {{ c.personas.length }} {{ c.personas.length === 1 ? 'persona' : 'personas' }}
-            }
-            @if (sobreCargo() === c.nombre) {
-              <span class="text-gx-primary font-semibold">· soltar aqui</span>
-            }
-          </div>
-          @if (nivelDe(c); as nivel) {
-            <div class="text-gx-muted mt-0.5 text-[0.55rem] tracking-wider uppercase">{{ nivel }}</div>
-          }
-          @if (relacionDe(c); as relacion) {
-            <div class="text-gx-muted mt-0.5 text-[0.6rem] italic">{{ relacion }}</div>
-          }
-          @if (!c.enCatalogo) {
-            <div class="text-gx-warn mt-0.5 text-[0.6rem]">cargo fuera del catalogo</div>
-          }
-          @if (!c.vacante) {
-            <div class="border-gx-border-soft mt-1.5 border-t pt-1.5">
-              @for (p of visibles(c); track p.id) {
-                <div
-                  class="group hover:bg-gx-hover -mx-1 flex cursor-grab items-center gap-1.5 rounded px-1 py-0.5 active:cursor-grabbing"
-                  [class.opacity-40]="arrastrando() === p.id"
-                  draggable="true"
-                  (dragstart)="onDragStart($event, p)"
-                  (dragend)="onDragEnd()"
-                  [title]="p.nombre + ' · ' + p.sucursal + '-' + p.pin + ' · arrastra a otro cargo para cambiarlo'"
-                >
-                  <span class="bg-gx-active text-gx-primary flex size-4 shrink-0 items-center justify-center rounded-full text-[0.5rem] font-bold">
-                    {{ iniciales(p) }}
-                  </span>
-                  <span class="min-w-0 flex-1 truncate text-[0.68rem]">{{ p.nombre }}</span>
-                  @if (enOtraArea(p, c)) {
-                    <i class="pi pi-exclamation-triangle text-gx-warn text-[0.55rem]" [title]="'Su registro esta en ' + (p.areaNombre || 'sin area')"></i>
-                  }
-                  <span
-                    class="text-gx-muted hover:text-gx-primary shrink-0 opacity-0 group-hover:opacity-100"
-                    role="button"
-                    tabindex="0"
-                    title="Mover o quitar"
-                    (click)="abrirMover(p, c.nombre); $event.stopPropagation()"
-                    (keydown.enter)="abrirMover(p, c.nombre); $event.stopPropagation()"
-                  >
-                    <i class="pi pi-arrow-right-arrow-left text-[0.6rem]"></i>
-                  </span>
-                </div>
+          <!-- Banda del area: color pleno, como las cajas del PDF -->
+          <div
+            class="px-3 py-2"
+            [style.background]="pleno(c.color)"
+            [style.color]="contraste(c.color)"
+            [class.opacity-60]="c.vacante && sobreCargo() !== c.nombre"
+          >
+            <div class="flex items-start gap-2">
+              <span class="flex-1 text-[0.8rem] leading-tight font-bold">{{ c.nombre }}</span>
+              <i class="pi pi-pencil mt-0.5 text-[0.6rem] opacity-70"></i>
+            </div>
+            <div class="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[0.62rem] opacity-90">
+              @if (c.areaNombre) {
+                <span>{{ c.areaNombre }}</span>
               }
-              @if (resto(c) > 0) {
-                <div class="text-gx-muted mt-0.5 text-[0.62rem]">y {{ resto(c) }} mas · toca el cargo para verlas</div>
+              @if (c.jefatura) {
+                <span>· jefatura</span>
+              }
+              @if (!c.enCatalogo) {
+                <span>· fuera del catalogo</span>
               }
             </div>
-          }
+          </div>
+          <!-- Cuerpo: tono suave del area -->
+          <div class="px-3 py-2" [style.background]="suave(c.color, 10)">
+            <div class="flex flex-wrap items-center gap-x-1.5 text-[0.62rem]">
+              @if (nivelDe(c); as nivel) {
+                <span class="font-semibold tracking-wider uppercase" [style.color]="pleno(c.color)">{{ nivel }}</span>
+              }
+              @if (relacionDe(c); as relacion) {
+                <span class="text-gx-muted italic">· {{ relacion }}</span>
+              }
+            </div>
+            <div class="text-gx-muted mt-1 text-[0.62rem]">
+              @if (c.vacante) {
+                <span class="italic">Vacante · nadie con este cargo</span>
+              } @else {
+                {{ c.personas.length }} {{ c.personas.length === 1 ? 'persona' : 'personas' }}
+              }
+              @if (sobreCargo() === c.nombre) {
+                <span class="text-gx-primary font-semibold">· soltar aqui</span>
+              }
+            </div>
+            @if (!c.vacante) {
+              <div class="mt-1.5 flex flex-col gap-0.5">
+                @for (p of visibles(c); track p.id) {
+                  <div
+                    class="group bg-gx-surface/70 hover:bg-gx-surface flex cursor-grab items-center gap-1.5 rounded-md px-1.5 py-1 active:cursor-grabbing"
+                    [class.opacity-40]="arrastrando() === p.id"
+                    draggable="true"
+                    (dragstart)="onDragStart($event, p)"
+                    (dragend)="onDragEnd()"
+                    [title]="p.nombre + ' · ' + p.sucursal + '-' + p.pin + ' · arrastra a otro cargo para cambiarlo'"
+                  >
+                    <span
+                      class="flex size-5 shrink-0 items-center justify-center rounded-full text-[0.55rem] font-bold"
+                      [style.background]="suave(c.color, 35)"
+                      [style.color]="pleno(c.color)"
+                    >
+                      {{ iniciales(p) }}
+                    </span>
+                    <span class="text-gx-ink min-w-0 flex-1 truncate text-[0.72rem] font-medium">{{ p.nombre }}</span>
+                    @if (enOtraArea(p, c)) {
+                      <i class="pi pi-exclamation-triangle text-gx-warn text-[0.55rem]" [title]="'Su registro esta en ' + (p.areaNombre || 'sin area')"></i>
+                    }
+                    <span
+                      class="text-gx-muted hover:text-gx-primary shrink-0 opacity-0 group-hover:opacity-100"
+                      role="button"
+                      tabindex="0"
+                      title="Mover o quitar"
+                      (click)="abrirMover(p, c.nombre); $event.stopPropagation()"
+                      (keydown.enter)="abrirMover(p, c.nombre); $event.stopPropagation()"
+                    >
+                      <i class="pi pi-arrow-right-arrow-left text-[0.6rem]"></i>
+                    </span>
+                  </div>
+                }
+                @if (resto(c) > 0) {
+                  <div class="text-gx-muted mt-0.5 text-[0.62rem]">y {{ resto(c) }} mas · toca el cargo para verlas</div>
+                }
+              </div>
+            }
+          </div>
         </button>
       </ng-template>
 
       <!-- Sin cargo: no entran en ninguna cadena. Tambien es donde se suelta a alguien para sacarle el cargo. -->
       <ng-template let-node pTemplate="sin-cargo">
         <div
-          class="min-w-44 max-w-60 rounded-md text-left transition"
+          class="min-w-48 max-w-64 text-left transition"
           [class.ring-2]="sobreCargo() === 'sin-cargo'"
           [class.ring-gx-warn]="sobreCargo() === 'sin-cargo'"
-          [class.bg-gx-warn/10]="sobreCargo() === 'sin-cargo'"
           (dragover)="onDragOver($event, 'sin-cargo')"
           (dragleave)="onDragLeave('sin-cargo')"
           (drop)="onDrop($event, null)"
         >
-          <div class="text-gx-warn flex items-center gap-1.5 text-xs font-bold">
-            <i class="pi pi-question-circle text-sm"></i>
-            Sin cargo
-          </div>
-          <div class="text-gx-muted mt-0.5 text-[0.62rem]">
-            @if (node.data.personas.length > 0) {
-              {{ node.data.personas.length }} personas · fuera de toda cadena
-            } @else {
-              Solta aqui a alguien para sacarle el cargo
-            }
+          <div class="bg-gx-warn px-3 py-2 text-white">
+            <div class="flex items-center gap-1.5 text-[0.8rem] font-bold">
+              <i class="pi pi-question-circle text-sm"></i>
+              Sin cargo
+            </div>
+            <div class="mt-0.5 text-[0.62rem] opacity-90">
+              @if (node.data.personas.length > 0) {
+                {{ node.data.personas.length }} personas · fuera de toda cadena
+              } @else {
+                Solta aqui a alguien para sacarle el cargo
+              }
+            </div>
           </div>
           @if (node.data.personas.length > 0) {
-            <div class="border-gx-border-soft mt-1.5 border-t pt-1.5">
+            <div class="bg-gx-warn/10 flex flex-col gap-0.5 px-3 py-2">
               @for (p of node.data.personas.slice(0, maxNombres); track p.id) {
                 <div
-                  class="group hover:bg-gx-hover -mx-1 flex cursor-grab items-center gap-1.5 rounded px-1 py-0.5 active:cursor-grabbing"
+                  class="group bg-gx-surface/70 hover:bg-gx-surface flex cursor-grab items-center gap-1.5 rounded-md px-1.5 py-1 active:cursor-grabbing"
                   [class.opacity-40]="arrastrando() === p.id"
                   draggable="true"
                   (dragstart)="onDragStart($event, p)"
                   (dragend)="onDragEnd()"
                   [title]="p.nombre + ' · ' + (p.areaNombre || 'sin area')"
                 >
-                  <span class="bg-gx-warn/20 text-gx-warn flex size-4 shrink-0 items-center justify-center rounded-full text-[0.5rem] font-bold">
+                  <span class="bg-gx-warn/25 text-gx-warn flex size-5 shrink-0 items-center justify-center rounded-full text-[0.55rem] font-bold">
                     {{ iniciales(p) }}
                   </span>
-                  <span class="min-w-0 flex-1 truncate text-[0.68rem]">{{ p.nombre }}</span>
+                  <span class="text-gx-ink min-w-0 flex-1 truncate text-[0.72rem] font-medium">{{ p.nombre }}</span>
                   <span
                     class="text-gx-muted hover:text-gx-primary shrink-0 opacity-0 group-hover:opacity-100"
                     role="button"

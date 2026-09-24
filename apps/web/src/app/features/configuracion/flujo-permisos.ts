@@ -20,7 +20,7 @@ import { CheckboxModule } from 'primeng/checkbox';
 import { RELACIONES_CARGO, etiquetaNivel, type Rol } from '@asistencia/shared';
 import { ApiService, type EmpleadoDto } from '../../core/api.service';
 import { ConfiguracionTabs } from './configuracion-tabs.service';
-import { COLOR_SIN_AREA, pleno, suave } from '../../core/colores';
+import { COLOR_SIN_AREA, contraste, pleno, suave } from '../../core/colores';
 
 export interface UsuarioFlujo {
   id: number;
@@ -273,6 +273,7 @@ export class FlujoPermisos implements OnInit {
 
   readonly suave = suave;
   readonly pleno = pleno;
+  readonly contraste = contraste;
 
   /**
    * Cada caja del organigrama va del color de su area (fondo suave, borde
@@ -288,7 +289,7 @@ export class FlujoPermisos implements OnInit {
       document.head.appendChild(hoja);
     }
     const regla = (clase: string, color: string) =>
-      `.gx-flujo .p-organizationchart-node.${clase}{background:${suave(color, 14)};border-color:${color};}`;
+      `.gx-flujo .p-organizationchart-node.${clase}{border-color:${color};}`;
     hoja.textContent = [
       ...areas.map((a) => regla(`gx-area-${a.id}`, pleno(a.color))),
       regla('gx-area-sin', COLOR_SIN_AREA),
