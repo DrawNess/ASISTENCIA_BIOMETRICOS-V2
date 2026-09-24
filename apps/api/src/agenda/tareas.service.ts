@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
+import { AreasService } from '../config/areas.service';
 
 export interface CrearTareaInput {
   titulo: string;
@@ -35,7 +36,10 @@ const INCLUIR = {
 
 @Injectable()
 export class TareasService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly areas: AreasService,
+  ) {}
 
   /**
    * Con varios asignados se crea una tarea POR PERSONA: si fuera una sola
@@ -101,7 +105,7 @@ export class TareasService {
   async equipo(u: UsuarioSesion, areaId?: number, estado?: string) {
     let areas: number[] | null = null; // null = sin restriccion (rrhh/admin)
     if (u.rol === 'jefe_area') {
-      areas = await this.areasDeJefe(u.id);
+      areas = await this.areasDeJefe(u);
       if (areas.length === 0) throw new ForbiddenException('No sos jefe de ningun area');
     } else if (u.rol !== 'rrhh' && u.rol !== 'admin') {
       throw new ForbiddenException('Solo jefes y RRHH ven las tareas del equipo');
@@ -130,7 +134,7 @@ export class TareasService {
       });
     }
     if (u.rol === 'jefe_area') {
-      const areas = await this.areasDeJefe(u.id);
+      const areas = await this.areasDeJefe(u);
       if (areas.length === 0) return [];
       return this.prisma.client.usuario.findMany({
         where: {
@@ -249,7 +253,7 @@ export class TareasService {
     if (!destino) throw new BadRequestException('Ese usuario no existe o esta inactivo');
     if (u.rol === 'rrhh' || u.rol === 'admin') return;
     if (u.rol === 'jefe_area') {
-      const areas = await this.areasDeJefe(u.id);
+      const areas = await this.areasDeJefe(u);
       const areaDestino = destino.empleado?.areaId ?? null;
       if (areaDestino && areas.includes(areaDestino)) return;
       throw new ForbiddenException('Solo podes asignar tareas a tu equipo');
@@ -266,9 +270,9 @@ export class TareasService {
     return usuario?.empleado?.areaId ?? null;
   }
 
-  private async areasDeJefe(usuarioId: number): Promise<number[]> {
-    const filas = await this.prisma.client.areaJefe.findMany({ where: { usuarioId } });
-    return filas.map((f) => f.areaId);
+  /** Las areas que dirige y todas las que cuelgan de ellas (ADR-023). */
+  private areasDeJefe(u: UsuarioSesion): Promise<number[]> {
+    return this.areas.subarbolDeJefe(u.empresaId, u.id);
   }
 
   /** El payload lleva titulo y quien asigna para que el aviso diga de que es. */

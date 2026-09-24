@@ -162,6 +162,63 @@ export class AreasService {
     return salida;
   }
 
+  // ---------- alcance por jerarquia (agenda, anuncios) ----------
+
+  /** El area y todas las que estan por encima, hasta la raiz. */
+  async ancestros(empresaId: number, areaId: number | null): Promise<number[]> {
+    if (areaId === null) return [];
+    const mapa = await this.mapa(empresaId);
+    const salida: number[] = [];
+    let actual = mapa.get(areaId);
+    while (actual && !salida.includes(actual.id)) {
+      salida.push(actual.id);
+      actual = actual.padreId !== null ? mapa.get(actual.padreId) : undefined;
+    }
+    return salida;
+  }
+
+  /**
+   * Todo lo que un jefe tiene a cargo: las areas que dirige y todas las que
+   * cuelgan de ellas, tengan o no jefe propio. Es el alcance para tareas,
+   * anuncios y agenda: el jefe de Comercial llega a Ventas, Tienda y
+   * Marketing; el gerente, a toda la empresa.
+   */
+  async subarbolDeJefe(empresaId: number, usuarioId: number): Promise<number[]> {
+    const mapa = await this.mapa(empresaId);
+    const hijasDe = new Map<number, number[]>();
+    for (const a of mapa.values()) {
+      if (a.padreId === null) continue;
+      hijasDe.set(a.padreId, [...(hijasDe.get(a.padreId) ?? []), a.id]);
+    }
+    const salida = new Set<number>();
+    const pendientes = [...mapa.values()]
+      .filter((a) => a.jefes.some((j) => j.id === usuarioId))
+      .map((a) => a.id);
+    while (pendientes.length > 0) {
+      const id = pendientes.pop()!;
+      if (salida.has(id)) continue;
+      salida.add(id);
+      pendientes.push(...(hijasDe.get(id) ?? []));
+    }
+    return [...salida];
+  }
+
+  /**
+   * Lo que una persona "ve": su propia area y las de arriba (un anuncio para
+   * Comercial le llega a la gente de Ventas), mas todo lo que dirige.
+   */
+  async alcanceDe(empresaId: number, usuarioId: number): Promise<number[]> {
+    const yo = await this.prisma.client.usuario.findUnique({
+      where: { id: usuarioId },
+      select: { empleado: { select: { areaId: true } } },
+    });
+    const [arriba, abajo] = await Promise.all([
+      this.ancestros(empresaId, yo?.empleado?.areaId ?? null),
+      this.subarbolDeJefe(empresaId, usuarioId),
+    ]);
+    return [...new Set([...arriba, ...abajo])];
+  }
+
   // ---------- catalogo de cargos ----------
 
   async cargos(empresaId: number): Promise<string[]> {

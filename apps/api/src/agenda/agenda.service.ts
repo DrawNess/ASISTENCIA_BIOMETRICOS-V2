@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
+import { AreasService } from '../config/areas.service';
 
 /** Un item del calendario, listo para pintar (cualquiera de las capas). */
 export interface AgendaItem {
@@ -37,7 +38,11 @@ const COLOR_OCUPADO = '#94a3b8';
 
 @Injectable()
 export class AgendaService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    
+    private readonly areas: AreasService,
+  ) {}
 
   /** Todas las capas del rango: mis tareas, mis eventos, feriados y permisos. */
   async items(u: UsuarioSesion, desde: string, hasta: string): Promise<AgendaItem[]> {
@@ -333,8 +338,9 @@ export class AgendaService {
     });
     if (yo?.empleado?.areaId === areaObjetivo) return true;
     if (u.rol === 'jefe_area') {
-      const areas = await this.prisma.client.areaJefe.findMany({ where: { usuarioId: u.id } });
-      return areas.some((a) => a.areaId === areaObjetivo);
+      // Su area y todo lo que cuelga de ella (ADR-023).
+      const areas = await this.areas.subarbolDeJefe(u.empresaId, u.id);
+      return areas.includes(areaObjetivo);
     }
     return false;
   }

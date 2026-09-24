@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
+import { AreasService } from '../config/areas.service';
 
 export interface FotoInput {
   mime: string;
@@ -33,7 +34,10 @@ const MAX_FOTO_BYTES = 3 * 1024 * 1024;
  */
 @Injectable()
 export class AnunciosService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly areas: AreasService,
+  ) {}
 
   async crear(u: UsuarioSesion, input: AnuncioInput) {
     const areaId = await this.validarDestino(u, input.areaId ?? null);
@@ -253,11 +257,14 @@ export class AnunciosService {
       return { empresa: true, areas };
     }
     if (u.rol === 'jefe_area') {
-      const filas = await this.prisma.client.areaJefe.findMany({
-        where: { usuarioId: u.id },
-        include: { area: { select: { id: true, nombre: true } } },
+      // Las que dirige y todas las que cuelgan de ellas (ADR-023).
+      const ids = await this.areas.subarbolDeJefe(u.empresaId, u.id);
+      const areas = await this.prisma.client.area.findMany({
+        where: { id: { in: ids }, empresaId: u.empresaId },
+        select: { id: true, nombre: true },
+        orderBy: { nombre: 'asc' },
       });
-      return { empresa: false, areas: filas.map((f) => f.area) };
+      return { empresa: false, areas };
     }
     return { empresa: false, areas: [] };
   }
@@ -281,25 +288,17 @@ export class AnunciosService {
     if (areaId === null) {
       throw new ForbiddenException('Como jefe publicas para tu area, no para toda la empresa');
     }
-    const jefe = await this.prisma.client.areaJefe.findFirst({
-      where: { usuarioId: u.id, areaId },
-    });
-    if (!jefe) throw new ForbiddenException('Esa area no es tuya');
+    const alcance = await this.areas.subarbolDeJefe(u.empresaId, u.id);
+    if (!alcance.includes(areaId)) throw new ForbiddenException('Esa area no esta a tu cargo');
     return areaId;
   }
 
-  /** Mis areas para visibilidad: la de mi ficha + las que dirijo. */
-  private async areasDe(u: UsuarioSesion): Promise<number[]> {
-    const [yo, jefaturas] = await Promise.all([
-      this.prisma.client.usuario.findUnique({
-        where: { id: u.id },
-        select: { empleado: { select: { areaId: true } } },
-      }),
-      this.prisma.client.areaJefe.findMany({ where: { usuarioId: u.id } }),
-    ]);
-    const areas = jefaturas.map((j) => j.areaId);
-    if (yo?.empleado?.areaId) areas.push(yo.empleado.areaId);
-    return [...new Set(areas)];
+  /**
+   * Mis areas para visibilidad: la de mi ficha y las de arriba (un anuncio
+   * para Comercial le llega a Ventas), mas todo lo que dirijo (ADR-023).
+   */
+  private areasDe(u: UsuarioSesion): Promise<number[]> {
+    return this.areas.alcanceDe(u.empresaId, u.id);
   }
 
   /** Avisar a los destinatarios (menos al autor). */
@@ -317,12 +316,14 @@ export class AnunciosService {
       });
       destinatarios = usuarios.map((x) => x.id);
     } else {
+      // Le llega a toda la gente del area y de las que cuelgan de ella, y a sus jefes.
+      const abajo = await this.areas.descendientes(u.empresaId, areaId);
       const [delArea, jefes] = await Promise.all([
         this.prisma.client.usuario.findMany({
-          where: { empresaId: u.empresaId, activo: true, empleado: { areaId } },
+          where: { empresaId: u.empresaId, activo: true, empleado: { areaId: { in: abajo } } },
           select: { id: true },
         }),
-        this.prisma.client.areaJefe.findMany({ where: { areaId }, select: { usuarioId: true } }),
+        this.prisma.client.areaJefe.findMany({ where: { areaId: { in: abajo } }, select: { usuarioId: true } }),
       ]);
       destinatarios = [...new Set([...delArea.map((x) => x.id), ...jefes.map((x) => x.usuarioId)])];
     }

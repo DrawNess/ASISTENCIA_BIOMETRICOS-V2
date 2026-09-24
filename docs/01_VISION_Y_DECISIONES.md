@@ -354,8 +354,15 @@ las personas** con un selector múltiple; "Organigrama y permisos" dibuja el
 árbol con quién aprueba en cada nodo; "Cargos" mantiene el catálogo que usan la
 ficha y la plantilla de importación (`ajuste` clave `cargos`).
 
-Pendiente: tareas y anuncios siguen mirando solo las áreas con jefe directo
-(`area_jefe`), no la jerarquía. Se unifica cuando se toque ese módulo.
+**Agenda y anuncios (2026-09-24).** También miran la jerarquía, con un
+alcance distinto al de los permisos: para aprobar manda el jefe inmediato,
+pero para asignar tareas, publicar anuncios y ver la agenda del equipo un jefe
+llega a **todo lo que cuelga de sus áreas**, tengan o no jefe propio
+(`subarbolDeJefe`): el jefe de Comercial asigna y publica a Ventas, Tienda y
+Marketing; el gerente, a toda la empresa. Del lado de quien recibe, cada
+persona ve lo dirigido a **su área y a las de arriba** (`alcanceDe`): un
+anuncio para Comercial le llega a la gente de Ventas, y las notificaciones se
+mandan a toda la rama.
 
 **Addendum (2026-09-24) · a quién le toca aprobar queda escrito.** Al crear
 la solicitud se decide y se guarda en `permiso.aprobador_area_id` el área cuyos
