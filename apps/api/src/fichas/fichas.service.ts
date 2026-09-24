@@ -83,11 +83,16 @@ export class FichasService {
         sucursal: { select: { codigo: true, nombre: true } },
         area: { select: { nombre: true, color: true } },
         ficha: { include: { contactos: { orderBy: { orden: 'asc' } } } },
+        usuario: { select: { id: true } },
       },
     });
     if (!empleado) throw new NotFoundException('Empleado no encontrado');
     return {
       ...empleado,
+      // Quien aprueba sus permisos: el primero de la cadena que tiene usuario (ADR-024).
+      aprueba: this.areas.describirAprobador(
+        await this.areas.aprobadorDe(u.empresaId, empleadoId, empleado.usuario?.id ?? null),
+      ),
       // Si nunca se cargo, se devuelve vacia para que el formulario abra igual.
       ficha: empleado.ficha ?? null,
       puedeEditar: this.puedeEditar(u, empleadoId),
@@ -214,6 +219,8 @@ export class FichasService {
         }
       }
     }
+    // El cargo cambia la cadena de mando: los roles la siguen (ADR-024).
+    if (esStaff) await this.areas.sincronizarRoles(u.empresaId, u.id);
     return { ...ficha, areaAsignada };
   }
 

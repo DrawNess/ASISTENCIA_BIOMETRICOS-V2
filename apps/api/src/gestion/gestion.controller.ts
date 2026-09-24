@@ -129,6 +129,8 @@ export class GestionController {
     if (!previo) throw new NotFoundException();
     const actualizado = await this.prisma.client.empleado.update({ where: { id }, data });
     await this.auditar(u, 'empleado.editar', 'empleado', id, previo, actualizado);
+    // Cambiar de area o dar de baja mueve la cadena de mando: los roles la siguen (ADR-024).
+    await this.areasSvc.sincronizarRoles(u.empresaId, u.id);
     return actualizado;
   }
 
@@ -205,6 +207,7 @@ export class GestionController {
       }),
     ]);
     await this.auditar(u, 'area.miembros', 'area', id, { antes: antes.map((e) => e.id) }, { despues: empleadoIds });
+    await this.areasSvc.sincronizarRoles(u.empresaId, u.id);
     return { ok: true, entran: empleadoIds.length, salen: salen.length };
   }
 

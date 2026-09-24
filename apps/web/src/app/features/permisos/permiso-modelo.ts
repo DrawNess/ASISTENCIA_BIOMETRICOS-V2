@@ -47,6 +47,8 @@ export interface CadenaDto {
   jefes: PersonaDto[];
   /** Si aprueba el jefe de otra area (la de arriba), cual (ADR-023). */
   apruebaVia?: { id: number; nombre: string } | null;
+  /** Como se llama la etapa 1: el cargo de arriba ("Encargado de Almacen") o "Jefe de <area>". */
+  etapa?: string | null;
   rrhh: PersonaDto[];
 }
 
@@ -65,6 +67,8 @@ export interface PermisoDetalleDto extends PermisoDto {
   mensajes: MensajeDto[];
   correcciones: CorreccionDto[];
   cadena: Omit<CadenaDto, 'empleado'>;
+  /** Le toca resolver la etapa 1: es el aprobador anotado o esta mas arriba en la cadena. */
+  puedoAprobarEtapa1?: boolean;
 }
 
 export const CAMPO_LABEL: Record<string, string> = {

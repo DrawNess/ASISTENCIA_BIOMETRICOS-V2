@@ -526,6 +526,11 @@ model Permiso {
    * escrito; null = sin etapa 1, va directo a RRHH.
    */
   aprobadorAreaId   Int?          @map("aprobador_area_id")
+  /// Quienes aprueban la etapa 1, decidido al crear por la cadena de mando del
+  /// organigrama (ADR-024): quien ocupa el cargo de arriba, o el jefe del area.
+  aprobadorUsuarioIds Int[]       @default([]) @map("aprobador_usuario_ids")
+  /// Por donde llega, para mostrarlo: "Encargado de Almacen" o "Jefe de Comercial".
+  aprobadorVia      String?       @map("aprobador_via")
   aprobadoJefePorId Int?          @map("aprobado_jefe_por_id")
   aprobadoJefeEn    DateTime?     @map("aprobado_jefe_en") @db.Timestamptz(6)
   aprobadoRrhhPorId Int?          @map("aprobado_rrhh_por_id")

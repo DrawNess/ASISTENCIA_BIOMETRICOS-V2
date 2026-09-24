@@ -121,9 +121,12 @@ export class ConfigController {
 
   // Catalogo de cargos (lo que se elige en la ficha y en la plantilla de importacion)
   @Put('cargos')
-  guardarCargos(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+  async guardarCargos(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
     const { lista } = parse(cargosSchema, body);
-    return this.areas.guardarCargos(u.empresaId, lista);
+    const guardada = await this.areas.guardarCargos(u.empresaId, lista);
+    // La cadena de mando cambio: los roles la siguen (ADR-024).
+    await this.areas.sincronizarRoles(u.empresaId, u.id);
+    return guardada;
   }
 
   // Jefes de area

@@ -163,8 +163,21 @@ export class ConfigService {
    */
   async flujoPermisos(empresaId: number) {
     const db = this.prisma.client;
-    const [areas, efectivos, rrhh, sinArea, empresa, jefesSinArea, personas, catalogo, superiores, jefesDirectos] =
-      await Promise.all([
+    const [
+      areas,
+      efectivos,
+      rrhh,
+      sinArea,
+      empresa,
+      jefesArea,
+      personas,
+      catalogo,
+      superiores,
+      jefesDirectos,
+      supervisores,
+      sinUsuarioConGente,
+      aprobadores,
+    ] = await Promise.all([
       db.area.findMany({
         where: { empresaId },
         include: {
@@ -187,9 +200,9 @@ export class ConfigService {
       }),
       db.empleado.count({ where: { empresaId, activo: true, areaId: null } }),
       db.empresa.findUnique({ where: { id: empresaId }, select: { nombre: true } }),
-      // Rol "jefe de area" sin dirigir ninguna: el rol no acompana al organigrama.
+      // Todos con rol "jefe de area": se cruzan con quienes de verdad tienen gente a cargo.
       db.usuario.findMany({
-        where: { empresaId, activo: true, rol: 'jefe_area', areasJefe: { none: {} } },
+        where: { empresaId, activo: true, rol: 'jefe_area' },
         select: { id: true, nombreCompleto: true, email: true },
         orderBy: { nombreCompleto: 'asc' },
       }),
@@ -212,6 +225,9 @@ export class ConfigService {
       this.areas.superioresPorArea(empresaId),
       // A quien reporta cada persona (cadena de cargos, jefe del area, area de arriba).
       this.areas.superioresInmediatos(empresaId),
+      this.areas.supervisores(empresaId),
+      this.areas.jefesDirectosSinUsuario(empresaId),
+      this.areas.aprobadoresPorEmpleado(empresaId),
     ]);
     // Cargo de cada usuario-jefe, si esta vinculado a un empleado con ficha.
     const cargoDeUsuario = new Map<number, string | null>();
@@ -232,12 +248,15 @@ export class ConfigService {
       nombre: string;
       pin: string;
       jefeDirecto: { nombres: string; via: string } | null;
+      /** Quien aprueba sus permisos (el primero de la cadena con usuario). */
+      aprueba: { nombres: string; via: string } | null;
     };
     const personaDe = (e: { id: number; nombre: string; pin: string }): Persona => ({
       id: e.id,
       nombre: e.nombre,
       pin: e.pin,
       jefeDirecto: this.areas.describirSuperior(jefesDirectos.get(e.id) ?? null),
+      aprueba: this.areas.describirAprobador(aprobadores.get(e.id) ?? null),
     });
     // Una persona con usuario y registro del biometrico es UNA persona: si es
     // jefe del area, se dibuja como jefe y no otra vez en la caja de su cargo.
@@ -314,7 +333,10 @@ export class ConfigService {
     };
     return {
       empresa: empresa?.nombre ?? '',
-      jefesSinArea,
+      // Con rol de jefe pero sin nadie a cargo (se corrige solo al proximo cambio del organigrama).
+      jefesSinArea: jefesArea.filter((j) => !supervisores.has(j.id)),
+      // Tienen gente abajo pero no tienen usuario: sus permisos suben al siguiente escalon.
+      sinUsuarioConGente,
       rrhh: rrhh.map((r) => ({ ...r, cargo: cargoDeUsuario.get(r.id) ?? null })),
       // Estos no tienen etapa 1 posible: su permiso arranca en RRHH.
       sinArea,
@@ -403,13 +425,6 @@ export class ConfigService {
       create: { areaId, usuarioId, esSuplente },
     });
     await this.auditar(u, 'area.agregar_jefe', 'area', areaId, null, { usuarioId, esSuplente });
-    // El rol acompana al organigrama: quien dirige un area es, como minimo, jefe de area.
-    let ascendido = false;
-    if (usuario.rol === 'trabajador') {
-      await this.prisma.client.usuario.update({ where: { id: usuarioId }, data: { rol: 'jefe_area' } });
-      await this.auditar(u, 'usuario.rol', 'usuario', usuarioId, { rol: 'trabajador' }, { rol: 'jefe_area', motivo: `nombrado jefe de ${area.nombre}` });
-      ascendido = true;
-    }
     // El usuario y su registro del biometrico son la misma persona: el jefe
     // pertenece al area que dirige, asi no aparece en dos lugares.
     let movido = false;
@@ -421,6 +436,9 @@ export class ConfigService {
         movido = true;
       }
     }
+    // El rol acompana al organigrama (ADR-024).
+    const cambios = await this.areas.sincronizarRoles(u.empresaId, u.id);
+    const ascendido = cambios.some((c) => c.usuarioId === usuarioId && c.a === 'jefe_area');
     return { ok: true, movido, ascendido };
   }
 
@@ -433,17 +451,9 @@ export class ConfigService {
       .delete({ where: { areaId_usuarioId: { areaId, usuarioId } } })
       .catch(() => undefined);
     await this.auditar(u, 'area.quitar_jefe', 'area', areaId, { usuarioId }, null);
-    // Si ya no dirige ninguna area, deja de ser jefe de area (rrhh/admin no cambian).
-    let descendido = false;
-    const usuario = await this.prisma.client.usuario.findUnique({
-      where: { id: usuarioId },
-      select: { rol: true, _count: { select: { areasJefe: true } } },
-    });
-    if (usuario?.rol === 'jefe_area' && usuario._count.areasJefe === 0) {
-      await this.prisma.client.usuario.update({ where: { id: usuarioId }, data: { rol: 'trabajador' } });
-      await this.auditar(u, 'usuario.rol', 'usuario', usuarioId, { rol: 'jefe_area' }, { rol: 'trabajador', motivo: `dejo de ser jefe de ${area.nombre}` });
-      descendido = true;
-    }
+    // Si ya no tiene gente a cargo, deja de ser jefe de area (ADR-024; rrhh/admin no cambian).
+    const cambios = await this.areas.sincronizarRoles(u.empresaId, u.id);
+    const descendido = cambios.some((c) => c.usuarioId === usuarioId && c.a === 'trabajador');
     return { ok: true, descendido };
   }
 

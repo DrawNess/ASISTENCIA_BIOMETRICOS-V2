@@ -41,6 +41,8 @@ export interface PersonaFlujo {
   pin: string;
   /** A quien reporta segun el organigrama (cadena de cargos o jefe del area). */
   jefeDirecto: { nombres: string; via: string } | null;
+  /** Quien aprueba sus permisos: el primero de la cadena que tiene usuario. */
+  aprueba: { nombres: string; via: string } | null;
 }
 
 export interface CargoFlujo {
@@ -87,8 +89,10 @@ export interface AreaFlujo {
 
 interface FlujoDto {
   empresa: string;
-  /** Usuarios con rol "jefe de area" que no dirigen ninguna: el rol no acompana al mapa. */
+  /** Con rol "jefe de area" pero sin nadie a cargo en el organigrama. */
   jefesSinArea: UsuarioFlujo[];
+  /** Tienen gente abajo pero no tienen usuario: no pueden aprobar, sus permisos suben. */
+  sinUsuarioConGente: Array<{ empleadoId: number; nombre: string; cargo: string | null; aCargo: number }>;
   rrhh: UsuarioFlujo[];
   sinArea: number;
   areas: AreaFlujo[];
@@ -381,15 +385,27 @@ export class FlujoPermisos implements OnInit {
     return this.cargoInfoDe(e)?.nombre ?? null;
   }
 
-  /** A quien reporta la persona, segun el organigrama. */
-  jefeDirectoDe(e: EmpleadoDto): { nombres: string; via: string } | null {
+  private personaDe(e: EmpleadoDto): PersonaFlujo | null {
     const a = this.editando();
     if (!a) return null;
     for (const c of a.cargos) {
       const p = c.personas.find((x) => x.id === e.id);
-      if (p) return p.jefeDirecto;
+      if (p) return p;
     }
     return null;
+  }
+
+  /** A quien reporta la persona, segun el organigrama. */
+  jefeDirectoDe(e: EmpleadoDto): { nombres: string; via: string } | null {
+    return this.personaDe(e)?.jefeDirecto ?? null;
+  }
+
+  /** Quien le aprueba los permisos, si no es el mismo que su jefe directo. */
+  apruebaDistintoDe(e: EmpleadoDto): { nombres: string; via: string } | null {
+    const p = this.personaDe(e);
+    if (!p?.aprueba) return null;
+    if (p.jefeDirecto && p.jefeDirecto.nombres === p.aprueba.nombres) return null;
+    return p.aprueba;
   }
 
   nivelDe(c: CargoFlujo): string | null {

@@ -112,7 +112,7 @@ export class PermisoDetalle implements OnInit {
     const p = this.permiso();
     if (!p || this.cerrado()) return false;
     if (this.esGestor()) return true;
-    return this.rol() === 'jefe_area' && p.estado === 'solicitado';
+    return p.puedoAprobarEtapa1 ?? (this.rol() === 'jefe_area' && p.estado === 'solicitado');
   });
 
   readonly puedeCancelar = computed(() => !this.cerrado() && this.esMio());
@@ -177,16 +177,16 @@ export class PermisoDetalle implements OnInit {
 
     if (sinJefe) {
       hitos.push({
-        titulo: p.cadena.apruebaVia ? `Jefe de ${p.cadena.apruebaVia.nombre}` : 'Jefe de area',
+        titulo: p.cadena.etapa ?? (p.cadena.apruebaVia ? `Jefe de ${p.cadena.apruebaVia.nombre}` : 'Jefe de area'),
         quien: null,
         cuando: null,
         estado: 'hecho',
         icono: 'pi-forward',
-        detalle: 'El area no tiene jefe: pasa directo a RRHH',
+        detalle: 'Nadie arriba con usuario para aprobar: pasa directo a RRHH',
       });
     } else {
       hitos.push({
-        titulo: p.cadena.apruebaVia ? `Jefe de ${p.cadena.apruebaVia.nombre}` : 'Jefe de area',
+        titulo: p.cadena.etapa ?? (p.cadena.apruebaVia ? `Jefe de ${p.cadena.apruebaVia.nombre}` : 'Jefe de area'),
         quien: p.aprobadoJefePor
           ? this.nombre(p.aprobadoJefePor)
           : p.cadena.jefes.map((j) => this.nombre(j)).join(' · '),
@@ -403,7 +403,7 @@ export class PermisoDetalle implements OnInit {
     // que nadie va a firmar.
     if (p.cadena.jefes.length > 0 || p.aprobadoJefePor) {
       casilleros.push({
-        rol: 'Jefe de area',
+        rol: p.cadena.etapa ?? 'Jefe de area',
         nombre: p.aprobadoJefePor
           ? this.nombre(p.aprobadoJefePor)
           : p.cadena.jefes.map((j) => this.nombre(j)).join(' / '),

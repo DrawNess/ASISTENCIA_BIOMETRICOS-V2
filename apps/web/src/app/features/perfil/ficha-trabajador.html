@@ -40,6 +40,15 @@
             <span class="text-gx-muted">· {{ jd.via }}</span>
           </span>
         }
+        @if (d.aprueba; as ap) {
+          @if (!d.jefeDirecto || d.jefeDirecto.nombres !== ap.nombres) {
+            <span class="flex items-center gap-1" title="El primero de la cadena con usuario">
+              <i class="pi pi-check-circle text-[0.6rem]"></i>
+              Permisos: aprueba <span class="text-gx-ink font-semibold">{{ ap.nombres }}</span>
+              <span class="text-gx-muted">· {{ ap.via }}</span>
+            </span>
+          }
+        }
         <span>Sucursal {{ d.sucursal.codigo }}</span>
         <span class="bg-gx-active text-gx-primary rounded px-2 py-0.5 font-mono text-xs font-bold">
           ID {{ d.pin }}

@@ -8,6 +8,7 @@ import { hash as argonHash } from '@node-rs/argon2';
 import type { CrearUsuarioInput, EditarUsuarioInput, UsuarioSesion } from '@asistencia/shared';
 import { Prisma } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
+import { AreasService } from '../config/areas.service';
 
 const SELECT = {
   id: true,
@@ -27,7 +28,10 @@ const SELECT = {
 
 @Injectable()
 export class UsuariosService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly areas: AreasService,
+  ) {}
 
   listar(empresaId: number) {
     return this.prisma.client.usuario.findMany({
@@ -67,6 +71,7 @@ export class UsuariosService {
         select: SELECT,
       });
       await this.auditar(actor, 'usuario.crear', usuario.id, null, { email, rol: input.rol });
+    await this.areas.sincronizarRoles(actor.empresaId, actor.id);
       return usuario;
     } catch (e) {
       throw this.traducirError(e);
@@ -83,10 +88,12 @@ export class UsuariosService {
     if (!previo) throw new NotFoundException();
 
     // El rol acompana al organigrama: quien dirige areas no puede quedar como trabajador.
-    if (input.rol === 'trabajador' && previo.areasJefe.length > 0) {
+    if (input.rol === 'trabajador' && (await this.areas.supervisores(actor.empresaId)).has(id)) {
       const nombres = previo.areasJefe.map((j) => j.area.nombre).join(', ');
       throw new BadRequestException(
-        `Es jefe de ${nombres}. Quitalo de esas areas en el organigrama y el rol cambia solo.`,
+        nombres
+          ? `Es jefe de ${nombres}. Quitalo de esas areas en el organigrama y el rol cambia solo.`
+          : 'Tiene gente a cargo en el organigrama por su cargo. Cambia el organigrama y el rol cambia solo.',
       );
     }
 
@@ -122,6 +129,8 @@ export class UsuariosService {
       const antes: Record<string, unknown> = { ...previo };
       delete antes['areasJefe'];
       await this.auditar(actor, 'usuario.editar', id, antes, usuario);
+      // Vincular o desvincular un registro cambia quien tiene gente a cargo (ADR-024).
+      await this.areas.sincronizarRoles(actor.empresaId, actor.id);
       return usuario;
     } catch (e) {
       throw this.traducirError(e);

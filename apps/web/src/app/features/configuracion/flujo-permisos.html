@@ -20,9 +20,22 @@
       <div class="border-gx-warn/40 bg-gx-warn/10 text-gx-heading flex items-start gap-2 rounded-lg border p-3 text-sm">
         <i class="pi pi-user-minus text-gx-warn mt-0.5"></i>
         <span>
-          Con rol <strong>Jefe de area</strong> pero sin dirigir ninguna:
-          {{ nombresDe(flujo()!.jefesSinArea) }}. Asignales un area aca, o cambiales el rol en
-          Usuarios.
+          Con rol <strong>Jefe de area</strong> pero sin nadie a cargo:
+          {{ nombresDe(flujo()!.jefesSinArea) }}. El rol se corrige solo con el proximo cambio del
+          organigrama.
+        </span>
+      </div>
+    }
+    @if (flujo()?.sinUsuarioConGente?.length) {
+      <div class="border-gx-warn/40 bg-gx-warn/10 text-gx-heading flex items-start gap-2 rounded-lg border p-3 text-sm">
+        <i class="pi pi-user-plus text-gx-warn mt-0.5"></i>
+        <span>
+          Tienen gente a cargo pero no tienen usuario, asi que no pueden aprobar permisos:
+          @for (s of flujo()!.sinUsuarioConGente; track s.empleadoId) {
+            <strong>{{ s.nombre }}</strong> ({{ s.cargo || 'sin cargo' }}, {{ s.aCargo }} a cargo){{ $last ? '.' : ', ' }}
+          }
+          Crealos en Usuarios y vinculalos a su registro; mientras tanto sus permisos suben al
+          siguiente de la cadena.
         </span>
       </div>
     }
@@ -415,6 +428,9 @@
                   <div class="text-gx-muted truncate text-xs">
                     <i class="pi pi-arrow-up text-[0.55rem]"></i>
                     reporta a <span class="text-gx-ink">{{ jd.nombres }}</span> · {{ jd.via }}
+                    @if (apruebaDistintoDe(e); as ap) {
+                      <span class="text-gx-warn">· sus permisos los aprueba {{ ap.nombres }} ({{ ap.via }})</span>
+                    }
                   </div>
                 }
               </div>

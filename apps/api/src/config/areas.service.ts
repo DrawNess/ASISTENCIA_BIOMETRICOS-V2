@@ -37,10 +37,54 @@ export interface CargoDef {
   relacion: RelacionCargo;
 }
 
-/** El jefe directo de una persona y por donde le llega. */
-export interface SuperiorInmediato {
-  personas: Array<{ nombre: string; usuarioId: number | null; empleadoId: number | null; cargo: string | null }>;
+export interface PersonaCadena {
+  nombre: string;
+  usuarioId: number | null;
+  empleadoId: number | null;
+  cargo: string | null;
+}
+
+/** Un escalon de la cadena de mando: quienes estan ahi y por donde llega. */
+export interface Escalon {
+  personas: PersonaCadena[];
   via: { tipo: 'cargo' | 'area' | 'superior'; nombre: string };
+  areaId: number | null;
+}
+
+/** El jefe directo de una persona (organigrama) y por donde le llega. */
+export interface SuperiorInmediato {
+  personas: PersonaCadena[];
+  via: Escalon['via'];
+}
+
+/** Quien aprueba la etapa 1: el primer escalon con usuario. */
+export interface Aprobador {
+  usuarioIds: number[];
+  personas: PersonaCadena[];
+  via: Escalon['via'];
+  areaId: number | null;
+  /** Como se muestra la etapa: el cargo de arriba, o "Jefe de <area>". */
+  etiqueta: string;
+}
+
+interface EmpleadoCadena {
+  id: number;
+  nombre: string;
+  areaId: number | null;
+  cargo: string | null;
+  usuarioId: number | null;
+}
+
+interface CtxCadena {
+  porClave: Map<string, CargoDef>;
+  mapa: Map<number, AreaConJefes>;
+  empleados: EmpleadoCadena[];
+  porArea: Map<number, EmpleadoCadena[]>;
+  porUsuario: Map<number, EmpleadoCadena>;
+}
+
+function etiquetaVia(via: Escalon['via']): string {
+  return via.tipo === 'cargo' ? via.nombre : `Jefe de ${via.nombre}`;
 }
 
 const clave = (s: string) => s.trim().toLowerCase();
@@ -168,16 +212,10 @@ export class AreasService {
     return null;
   }
 
-  // ---------- jefe directo de cada persona ----------
+  // ---------- cadena de mando (ADR-024) ----------
 
-  /**
-   * A quien reporta cada persona, siguiendo el organigrama: primero la
-   * cadena de cargos dentro de su area (quien ocupa el cargo de arriba; si
-   * esta vacante, el siguiente), despues el jefe nombrado del area y, si no
-   * hay, el jefe del area de arriba. Staff y asesoria externa no mandan.
-   */
-  async superioresInmediatos(empresaId: number): Promise<Map<number, SuperiorInmediato | null>> {
-    const [catalogo, mapa, empleados] = await Promise.all([
+  private async contextoCadena(empresaId: number): Promise<CtxCadena> {
+    const [catalogo, mapa, filas] = await Promise.all([
       this.cargos(empresaId),
       this.mapa(empresaId),
       this.prisma.client.empleado.findMany({
@@ -191,86 +229,230 @@ export class AreasService {
         },
       }),
     ]);
-    const porClave = new Map(catalogo.map((c) => [clave(c.nombre), c]));
-    const porArea = new Map<number, typeof empleados>();
+    const empleados: EmpleadoCadena[] = filas.map((e) => ({
+      id: e.id,
+      nombre: e.nombre,
+      areaId: e.areaId,
+      cargo: e.ficha?.cargo?.trim() || null,
+      usuarioId: e.usuario?.id ?? null,
+    }));
+    const porArea = new Map<number, EmpleadoCadena[]>();
     for (const e of empleados) {
       if (e.areaId === null) continue;
       porArea.set(e.areaId, [...(porArea.get(e.areaId) ?? []), e]);
     }
-    const porUsuario = new Map(empleados.filter((e) => e.usuario).map((e) => [e.usuario!.id, e]));
-    const persona = (e: (typeof empleados)[number]) => ({
-      nombre: e.nombre,
-      usuarioId: e.usuario?.id ?? null,
-      empleadoId: e.id,
-      cargo: e.ficha?.cargo?.trim() || null,
+    return {
+      porClave: new Map(catalogo.map((c) => [clave(c.nombre), c])),
+      mapa,
+      empleados,
+      porArea,
+      porUsuario: new Map(empleados.filter((e) => e.usuarioId !== null).map((e) => [e.usuarioId!, e])),
+    };
+  }
+
+  /**
+   * Los escalones que hay arriba de una persona, en orden: quien ocupa cada
+   * cargo de arriba en su misma area (si uno esta vacante, el siguiente),
+   * despues el jefe nombrado del area y, subiendo, el de cada area madre.
+   * Staff y asesoria externa no mandan. Cada escalon dice por donde llega.
+   */
+  private escalonesDe(ctx: CtxCadena, e: EmpleadoCadena): Escalon[] {
+    const salida: Escalon[] = [];
+    if (e.areaId === null) return salida;
+    const persona = (x: EmpleadoCadena): PersonaCadena => ({
+      nombre: x.nombre,
+      usuarioId: x.usuarioId,
+      empleadoId: x.id,
+      cargo: x.cargo,
     });
-    const jefeComoPersona = (j: JefeInfo) => {
-      const e = porUsuario.get(j.id);
+    const jefeComoPersona = (j: JefeInfo): PersonaCadena => {
+      const x = ctx.porUsuario.get(j.id);
       return {
         nombre: j.nombreCompleto?.trim() || j.email,
         usuarioId: j.id,
-        empleadoId: e?.id ?? null,
-        cargo: e?.ficha?.cargo?.trim() || null,
+        empleadoId: x?.id ?? null,
+        cargo: x?.cargo ?? null,
       };
     };
-    const salida = new Map<number, SuperiorInmediato | null>();
-    for (const e of empleados) {
-      const yo = e.usuario?.id ?? null;
-      let resultado: SuperiorInmediato | null = null;
-      // 1) La cadena de cargos, dentro de su area.
-      let c = e.ficha?.cargo ? porClave.get(clave(e.ficha.cargo)) : undefined;
-      const vistos = new Set<string>();
-      while (c && c.reportaA && !vistos.has(clave(c.nombre)) && e.areaId !== null) {
-        vistos.add(clave(c.nombre));
-        const padre = porClave.get(clave(c.reportaA));
-        if (!padre) break;
-        if (padre.relacion === 'jerarquica') {
-          const titulares = (porArea.get(e.areaId) ?? []).filter(
-            (x) => x.id !== e.id && clave(x.ficha?.cargo ?? '') === clave(padre.nombre),
-          );
-          if (titulares.length > 0) {
-            resultado = { personas: titulares.map(persona), via: { tipo: 'cargo', nombre: padre.nombre } };
-            break;
-          }
-        }
-        c = padre;
-      }
-      // 2) El jefe nombrado del area; 3) el del area de arriba.
-      if (!resultado && e.areaId !== null) {
-        const area = mapa.get(e.areaId);
-        const propios = area?.jefes.filter((j) => j.id !== yo) ?? [];
-        if (area && propios.length > 0) {
-          resultado = { personas: propios.map(jefeComoPersona), via: { tipo: 'area', nombre: area.nombre } };
-        } else if (area) {
-          const vistosA = new Set<number>([area.id]);
-          let actual = area.padreId !== null ? mapa.get(area.padreId) : undefined;
-          while (actual && !vistosA.has(actual.id)) {
-            vistosA.add(actual.id);
-            const js = actual.jefes.filter((j) => j.id !== yo);
-            if (js.length > 0) {
-              resultado = { personas: js.map(jefeComoPersona), via: { tipo: 'superior', nombre: actual.nombre } };
-              break;
-            }
-            actual = actual.padreId !== null ? mapa.get(actual.padreId) : undefined;
-          }
+    // 1) La cadena de cargos, dentro de su area.
+    let c = e.cargo ? ctx.porClave.get(clave(e.cargo)) : undefined;
+    const vistos = new Set<string>();
+    while (c && c.reportaA && !vistos.has(clave(c.nombre))) {
+      vistos.add(clave(c.nombre));
+      const padre = ctx.porClave.get(clave(c.reportaA));
+      if (!padre) break;
+      if (padre.relacion === 'jerarquica') {
+        const titulares = (ctx.porArea.get(e.areaId) ?? []).filter(
+          (x) => x.id !== e.id && clave(x.cargo ?? '') === clave(padre.nombre),
+        );
+        if (titulares.length > 0) {
+          salida.push({ personas: titulares.map(persona), via: { tipo: 'cargo', nombre: padre.nombre }, areaId: e.areaId });
         }
       }
-      salida.set(e.id, resultado);
+      c = padre;
+    }
+    // 2) El jefe nombrado del area; 3) el de cada area de arriba.
+    const area = ctx.mapa.get(e.areaId);
+    if (!area) return salida;
+    const propios = area.jefes.filter((j) => j.id !== e.usuarioId);
+    if (propios.length > 0) {
+      salida.push({ personas: propios.map(jefeComoPersona), via: { tipo: 'area', nombre: area.nombre }, areaId: area.id });
+    }
+    const vistosA = new Set<number>([area.id]);
+    let actual = area.padreId !== null ? ctx.mapa.get(area.padreId) : undefined;
+    while (actual && !vistosA.has(actual.id)) {
+      vistosA.add(actual.id);
+      const js = actual.jefes.filter((j) => j.id !== e.usuarioId);
+      if (js.length > 0) {
+        salida.push({ personas: js.map(jefeComoPersona), via: { tipo: 'superior', nombre: actual.nombre }, areaId: actual.id });
+      }
+      actual = actual.padreId !== null ? ctx.mapa.get(actual.padreId) : undefined;
     }
     return salida;
+  }
+
+  /** El primer escalon con alguien que tenga usuario (y no sea quien pide): ese aprueba. */
+  private aprobadorEn(escalones: Escalon[], excluirUsuarioId: number | null): Aprobador | null {
+    for (const esc of escalones) {
+      const con = esc.personas.filter((p) => p.usuarioId !== null && p.usuarioId !== excluirUsuarioId);
+      if (con.length > 0) {
+        return {
+          usuarioIds: [...new Set(con.map((p) => p.usuarioId!))],
+          personas: con,
+          via: esc.via,
+          areaId: esc.areaId,
+          etiqueta: etiquetaVia(esc.via),
+        };
+      }
+    }
+    return null;
+  }
+
+  /** Jefe directo (organigrama) de cada persona: el primer escalon, tenga usuario o no. */
+  async superioresInmediatos(empresaId: number): Promise<Map<number, SuperiorInmediato | null>> {
+    const ctx = await this.contextoCadena(empresaId);
+    return new Map(
+      ctx.empleados.map((e) => {
+        const [primero] = this.escalonesDe(ctx, e);
+        return [e.id, primero ? { personas: primero.personas, via: primero.via } : null];
+      }),
+    );
   }
 
   async superiorInmediato(empresaId: number, empleadoId: number): Promise<SuperiorInmediato | null> {
     return (await this.superioresInmediatos(empresaId)).get(empleadoId) ?? null;
   }
 
-  /** Texto corto para pantallas: "Maria Perez" + "Jefe de Tesoreria y Cajas" / "jefe de Comercial". */
+  /** Quien aprueba la etapa 1 de los permisos de una persona (ADR-024). */
+  async aprobadorDe(
+    empresaId: number,
+    empleadoId: number,
+    solicitanteUsuarioId: number | null,
+  ): Promise<Aprobador | null> {
+    const ctx = await this.contextoCadena(empresaId);
+    const e = ctx.empleados.find((x) => x.id === empleadoId);
+    if (!e) return null;
+    return this.aprobadorEn(this.escalonesDe(ctx, e), solicitanteUsuarioId);
+  }
+
+  /** Aprobador de cada persona (excluyendose a si misma), para el organigrama y la ficha. */
+  async aprobadoresPorEmpleado(empresaId: number): Promise<Map<number, Aprobador | null>> {
+    const ctx = await this.contextoCadena(empresaId);
+    return new Map(ctx.empleados.map((e) => [e.id, this.aprobadorEn(this.escalonesDe(ctx, e), e.usuarioId)]));
+  }
+
+  /** Todos los usuarios por encima de una persona: un jefe de arriba puede resolver en lugar del directo. */
+  async cadenaDeMando(empresaId: number, empleadoId: number): Promise<number[]> {
+    const ctx = await this.contextoCadena(empresaId);
+    const e = ctx.empleados.find((x) => x.id === empleadoId);
+    if (!e) return [];
+    return [
+      ...new Set(
+        this.escalonesDe(ctx, e)
+          .flatMap((esc) => esc.personas.map((p) => p.usuarioId))
+          .filter((x): x is number => x !== null),
+      ),
+    ];
+  }
+
+  /** Usuarios con gente a cargo segun el organigrama: aprueban a alguien o dirigen un area. */
+  async supervisores(empresaId: number): Promise<Set<number>> {
+    const ctx = await this.contextoCadena(empresaId);
+    const salida = new Set<number>();
+    for (const e of ctx.empleados) {
+      for (const id of this.aprobadorEn(this.escalonesDe(ctx, e), e.usuarioId)?.usuarioIds ?? []) salida.add(id);
+    }
+    for (const a of ctx.mapa.values()) for (const j of a.jefes) salida.add(j.id);
+    return salida;
+  }
+
+  /** Tienen a alguien abajo en el organigrama pero no tienen usuario: no pueden aprobar. */
+  async jefesDirectosSinUsuario(
+    empresaId: number,
+  ): Promise<Array<{ empleadoId: number; nombre: string; cargo: string | null; aCargo: number }>> {
+    const ctx = await this.contextoCadena(empresaId);
+    const cuenta = new Map<number, number>();
+    for (const e of ctx.empleados) {
+      const [primero] = this.escalonesDe(ctx, e);
+      for (const p of primero?.personas ?? []) {
+        if (p.usuarioId === null && p.empleadoId !== null) cuenta.set(p.empleadoId, (cuenta.get(p.empleadoId) ?? 0) + 1);
+      }
+    }
+    return [...cuenta.entries()].map(([id, n]) => {
+      const e = ctx.empleados.find((x) => x.id === id)!;
+      return { empleadoId: id, nombre: e.nombre, cargo: e.cargo, aCargo: n };
+    });
+  }
+
+  /** Texto corto para pantallas: "Maria Perez" + "Encargado de Almacen" / "Jefe de Comercial". */
   describirSuperior(s: SuperiorInmediato | null): { nombres: string; via: string } | null {
     if (!s) return null;
-    return {
-      nombres: s.personas.map((p) => p.nombre).join(', '),
-      via: s.via.tipo === 'cargo' ? s.via.nombre : `jefe de ${s.via.nombre}`,
-    };
+    return { nombres: s.personas.map((p) => p.nombre).join(', '), via: etiquetaVia(s.via) };
+  }
+
+  describirAprobador(a: Aprobador | null): { nombres: string; via: string } | null {
+    if (!a) return null;
+    return { nombres: a.personas.map((p) => p.nombre).join(', '), via: a.etiqueta };
+  }
+
+  /**
+   * El rol acompana al organigrama (ADR-024): quien tiene gente a cargo (aprueba
+   * la etapa 1 de alguien o dirige un area) es Jefe de area; quien no, Trabajador.
+   * RRHH y admin no cambian. Se corre despues de cualquier cambio en el
+   * organigrama (jefes, cargos, areas de la gente, usuarios) y queda auditado.
+   */
+  async sincronizarRoles(
+    empresaId: number,
+    actorId: number,
+  ): Promise<Array<{ usuarioId: number; nombre: string; de: string; a: string }>> {
+    const supervisores = await this.supervisores(empresaId);
+    const usuarios = await this.prisma.client.usuario.findMany({
+      where: { empresaId, activo: true, rol: { in: ['trabajador', 'jefe_area'] } },
+      select: { id: true, rol: true, nombreCompleto: true, email: true },
+    });
+    const cambios: Array<{ usuarioId: number; nombre: string; de: string; a: string }> = [];
+    for (const u of usuarios) {
+      const debe = supervisores.has(u.id);
+      const nuevo = debe ? ('jefe_area' as const) : ('trabajador' as const);
+      if (nuevo === u.rol) continue;
+      await this.prisma.client.usuario.update({ where: { id: u.id }, data: { rol: nuevo } });
+      await this.prisma.client.auditoria.create({
+        data: {
+          empresaId,
+          usuarioId: actorId,
+          accion: 'usuario.rol',
+          entidad: 'usuario',
+          entidadId: String(u.id),
+          antes: { rol: u.rol },
+          despues: {
+            rol: nuevo,
+            motivo: debe ? 'tiene gente a cargo en el organigrama' : 'ya no tiene gente a cargo en el organigrama',
+          },
+        },
+      });
+      cambios.push({ usuarioId: u.id, nombre: u.nombreCompleto?.trim() || u.email, de: u.rol, a: nuevo });
+    }
+    return cambios;
   }
 
   /** Quien esta arriba de cada area: el jefe del area madre mas cercana que tenga uno. */

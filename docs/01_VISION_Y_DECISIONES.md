@@ -428,3 +428,42 @@ cargo queda como decisión pendiente del usuario (implica que quien ocupa un
 cargo con gente abajo tenga bandeja de aprobación). Al guardar el catálogo,
 "reporta a" se normaliza al nombre canónico, no puede apuntar a sí mismo y
 los ciclos se cortan. Constantes en `libs/shared/src/organigrama.ts`.
+
+## ADR-024 · La cadena de mando del organigrama decide permisos y roles (2026-09-24)
+
+**Contexto.** El organigrama oficial (GES-DOC-001 v12) tiene cadena dentro
+de cada área: Cajero → Jefe de Tesorería y Cajas → Jefe de Administración y
+Finanzas. Hasta ADR-023 la etapa 1 de un permiso la aprobaba el jefe
+nombrado del área (o el del área de arriba), sin mirar el cargo. El usuario
+pidió que el sistema sea igual al PDF y que con eso "permisos y roles queden
+resueltos".
+
+**Decisión.** Para cada persona se calcula su **cadena de mando**, en orden:
+(1) quien ocupa cada cargo de arriba en su misma área, siguiendo "reporta a"
+del catálogo (si un cargo está vacante, el siguiente; staff y asesoría
+externa no mandan); (2) el jefe nombrado del área; (3) el jefe de cada área
+madre, subiendo. El **jefe directo** es el primer escalón (se muestra en el
+organigrama y en la ficha). El **aprobador de la etapa 1** es el primer
+escalón con alguien que tenga usuario y no sea quien pide; se anota en el
+permiso al crearlo (`aprobadorUsuarioIds`, `aprobadorVia`) para que un
+cambio posterior del organigrama no mueva lo que ya está en trámite. Sin
+nadie con usuario en toda la cadena, la solicitud va directo a RRHH, como
+antes. Puede resolver la etapa 1 el aprobador anotado, cualquiera más
+arriba en la cadena (si el jefe directo no está, su jefe destraba) y
+RRHH/admin. La bandeja muestra solo lo anotado a cada uno.
+
+**Roles.** El rol se deriva del organigrama: quien aprueba la etapa 1 de
+alguien o dirige un área es **Jefe de área**; quien no, **Trabajador**.
+RRHH y admin no cambian. `sincronizarRoles` corre después de cada cambio
+que mueve la cadena (nombrar o quitar jefes, guardar el catálogo de cargos,
+cambiar el cargo en la ficha, mover de área, vincular usuarios) y audita
+cada cambio como `usuario.rol` con motivo. En Usuarios no se puede bajar a
+Trabajador a quien tiene gente a cargo. Quien tiene gente abajo pero no
+tiene usuario no puede aprobar: el organigrama lo avisa y sus permisos
+suben al siguiente escalón.
+
+**Consecuencias.** Los permisos pendientes de antes del cambio se
+rellenaron con los jefes del área que les tocaba (migración
+`permiso_aprobadores`). `aprobadorAreaId` se mantiene para el alcance de
+lectura de los jefes. Coordinaciones funcionales del PDF (líneas
+punteadas entre áreas) no se modelan: no mandan.

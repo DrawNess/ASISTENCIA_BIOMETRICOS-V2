@@ -52,6 +52,8 @@ interface RespuestaFicha {
   puedeEditar: boolean;
   /** A quien reporta segun el organigrama (cadena de cargos o jefe del area). */
   jefeDirecto: { nombres: string; via: string } | null;
+  /** Quien aprueba sus permisos: el primero de la cadena que tiene usuario. */
+  aprueba?: { nombres: string; via: string } | null;
 }
 
 const ESTADOS_CIVILES = ['Soltero', 'Casado', 'Divorciado', 'Viudo', 'Union libre'];
