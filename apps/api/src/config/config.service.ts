@@ -266,6 +266,37 @@ export class ConfigService {
     };
   }
 
+  /**
+   * Renombra un cargo en el catalogo y en las fichas de quienes lo tienen, y
+   * corrige a quien "reporta a" el. Sin esto, renombrar dejaba a la gente
+   * fuera de la cadena con el nombre viejo.
+   */
+  async renombrarCargo(u: UsuarioSesion, de: string, a: string) {
+    const clave = (x: string) => x.trim().toLowerCase();
+    const nuevo = a.trim();
+    if (!nuevo) throw new BadRequestException('El nombre no puede quedar vacio');
+    const lista = await this.areas.cargos(u.empresaId);
+    const idx = lista.findIndex((c) => clave(c.nombre) === clave(de));
+    if (idx < 0) throw new NotFoundException('Ese cargo no esta en el catalogo');
+    if (lista.some((c, i) => i !== idx && clave(c.nombre) === clave(nuevo))) {
+      throw new BadRequestException('Ya existe un cargo con ese nombre');
+    }
+    await this.areas.guardarCargos(
+      u.empresaId,
+      lista.map((c, i) => ({
+        ...c,
+        nombre: i === idx ? nuevo : c.nombre,
+        reportaA: c.reportaA && clave(c.reportaA) === clave(de) ? nuevo : c.reportaA,
+      })),
+    );
+    const fichas = await this.prisma.client.empleadoFicha.updateMany({
+      where: { cargo: { equals: de.trim(), mode: 'insensitive' }, empleado: { empresaId: u.empresaId } },
+      data: { cargo: nuevo, actualizadoPorId: u.id },
+    });
+    await this.auditar(u, 'cargo.renombrar', 'cargo', 0, { nombre: de }, { nombre: nuevo, fichas: fichas.count });
+    return { ok: true, nombre: nuevo, fichas: fichas.count };
+  }
+
   /** Usuarios activos de la empresa: para elegir suplentes de un cargo. */
   usuariosElegibles(empresaId: number) {
     return this.prisma.client.usuario.findMany({

@@ -9,8 +9,9 @@ import { SelectModule } from 'primeng/select';
 import { CheckboxModule } from 'primeng/checkbox';
 import { MultiSelectModule } from 'primeng/multiselect';
 import { DialogModule } from 'primeng/dialog';
-import { NIVELES_ORGANIZACIONALES, RELACIONES_CARGO } from '@asistencia/shared';
+import { NIVELES_ORGANIZACIONALES, RELACIONES_CARGO, etiquetaNivel } from '@asistencia/shared';
 import { ApiService, type EmpleadoDto } from '../../core/api.service';
+import { ConfiguracionTabs } from './configuracion-tabs.service';
 
 /** Un cargo del catalogo: a que area pertenece, si es su jefatura, a que cargo reporta y quien lo cubre. */
 export interface CargoDto {
@@ -26,34 +27,42 @@ export interface CargoDto {
   suplentesNombres?: string[];
 }
 
+interface AreaDto {
+  id: number;
+  nombre: string;
+  color: string | null;
+}
+
 interface UsuarioElegible {
   id: number;
   nombreCompleto: string | null;
   email: string;
 }
 
-interface AreaDto {
-  id: number;
+/** Lo que se edita en la ficha de un cargo (nuevo o existente). */
+interface Borrador {
+  original: CargoDto | null;
   nombre: string;
-  color: string | null;
-  padreId: number | null;
+  areaId: number | null;
+  reportaA: string | null;
+  nivel: string | null;
+  relacion: 'jerarquica' | 'staff' | 'externa';
+  jefatura: boolean;
+  suplentes: number[];
+  personas: number[];
 }
 
 interface Grupo {
-  clave: string;
-  nombre: string;
-  color: string | null;
-  nivel: number;
+  area: AreaDto | null;
   cargos: CargoDto[];
 }
 
 /**
- * Catalogo de cargos de la empresa, agrupado por area como el organigrama.
- * Cada cargo pertenece a un area y uno de ellos es su jefatura: con eso el
- * organigrama dibuja los cargos (vacantes incluidos), muestra quien es el
- * responsable de cada area y sugiere nombrarlo jefe. En la ficha y en la
- * plantilla de importacion se eligen de esta lista, asi los reportes agrupan
- * bien; y al poner un cargo, la persona sin area va al area de ese cargo.
+ * Paso 2 del organigrama: los cargos. Una lista por area con cada cargo, a
+ * quien reporta y quien lo ocupa; tocar un cargo abre su ficha, donde se
+ * edita todo junto (nombre, area, reporta a, nivel, relacion, jefatura,
+ * suplente y personas). Renombrar arrastra a las fichas de la gente y a
+ * quien reportaba a el. Los cambios se guardan al confirmar la ficha.
  */
 @Component({
   selector: 'app-cargos-config',
@@ -63,224 +72,171 @@ interface Grupo {
       <div class="max-w-2xl">
         <div class="text-gx-muted text-[0.62rem] font-semibold tracking-wider uppercase">Paso 2 de 3</div>
         <p class="text-gx-muted mt-1 text-sm">
-          La estructura: cada cargo con su area, a que cargo <b class="text-gx-ink">reporta</b>, su
-          nivel y su tipo de relacion, tal como el organigrama oficial. Despues, en cada cargo,
-          <b class="text-gx-ink">Personas</b>: quienes lo ocupan. Quien esta arriba en la cadena
-          aprueba los permisos y ve las tareas de los de abajo; el <b class="text-gx-ink">suplente</b>
-          cubre el cargo junto al titular o en su lugar si esta vacante.
+          La estructura y la gente. Cada cargo dice a que cargo <b class="text-gx-ink">reporta</b>,
+          en que area esta (su color) y quienes lo <b class="text-gx-ink">ocupan</b>. Quien esta
+          arriba aprueba permisos y ve tareas de los de abajo; el suplente cubre el cargo si esta
+          vacante o el titular no esta. Toca un cargo para editarlo.
         </p>
       </div>
-      <p-button
-        label="Guardar cambios"
-        icon="pi pi-check"
-        [disabled]="!cambiado() || guardando()"
-        [loading]="guardando()"
-        (onClick)="guardar()"
-      />
+      <div class="flex gap-2">
+        <p-button label="Pegar varios" icon="pi pi-list" [outlined]="true" (onClick)="abrirVarios()" />
+        <p-button label="Nuevo cargo" icon="pi pi-plus" (onClick)="nuevo()" />
+      </div>
     </div>
 
-    <div class="grid gap-4 lg:grid-cols-[1fr_22rem]">
+    @if (cargando()) {
+      <div class="text-gx-muted py-10 text-center text-sm">Cargando...</div>
+    } @else if (lista().length === 0) {
+      <div class="gx-card text-gx-muted py-10 text-center text-sm">
+        Todavia no hay cargos. Crea el primero, o pega la lista completa del organigrama.
+      </div>
+    } @else {
       <div class="flex flex-col gap-3">
-        @if (cargando()) {
-          <div class="text-gx-muted py-10 text-center text-sm">Cargando...</div>
-        } @else if (lista().length === 0) {
-          <div class="gx-card text-gx-muted py-10 text-center text-sm">
-            Todavia no hay cargos. Agregalos de a uno o pega la lista completa.
-          </div>
-        } @else {
-          @for (g of grupos(); track g.clave) {
-            <div class="gx-card p-0! overflow-hidden">
-              <div class="bg-gx-active/40 border-gx-border-soft flex items-center gap-2 border-b px-4 py-2">
-                @if (g.nivel > 0) {
-                  <span class="text-gx-border">└</span>
-                }
-                <span class="inline-block size-2.5 shrink-0 rounded-full" [style.background]="g.color ?? '#d8dee4'"></span>
-                <span class="text-gx-navy text-xs font-semibold uppercase">{{ g.nombre }}</span>
-                <span class="text-gx-muted text-xs">· {{ g.cargos.length }}</span>
-              </div>
-              @if (g.cargos.length === 0) {
-                <div class="text-gx-muted px-4 py-3 text-sm italic">Sin cargos en esta area todavia.</div>
+        @for (g of grupos(); track g.area?.id ?? 'sin') {
+          <div class="gx-card p-0! overflow-hidden">
+            <div class="bg-gx-active/40 border-gx-border-soft flex items-center gap-2 border-b px-4 py-2">
+              <span class="inline-block size-3 shrink-0 rounded-sm" [style.background]="g.area?.color ?? '#d8dee4'"></span>
+              <span class="text-gx-navy text-xs font-semibold uppercase">{{ g.area?.nombre ?? 'Sin area' }}</span>
+              <span class="text-gx-muted text-xs">· {{ g.cargos.length }} {{ g.cargos.length === 1 ? 'cargo' : 'cargos' }} · {{ personasEn(g) }} personas</span>
+              @if (!g.area) {
+                <span class="text-gx-warn ml-auto text-xs">Asignales un area: sin ella no se pintan en el organigrama</span>
+              } @else {
+                <span class="ml-auto"><p-button label="Editar area" size="small" [text]="true" (onClick)="tabs.ir('areas')" /></span>
               }
-              <ul class="divide-gx-border-soft divide-y">
-                @for (c of g.cargos; track c.nombre) {
-                  <li class="px-4 py-2 text-sm">
-                  <div class="flex flex-wrap items-center gap-3">
-                    <span class="min-w-40 flex-1">
-                      {{ c.nombre }}
-                      @if (c.jefatura) {
-                        <span class="text-gx-muted text-xs">· jefatura</span>
-                      }
-                      <span class="text-gx-muted block text-xs">
-                        {{ personasDe(c).length }} {{ personasDe(c).length === 1 ? 'persona' : 'personas' }}
-                        @if (personasDe(c).length > 0) {
-                          · {{ nombresDe(c) }}
-                        }
-                      </span>
-                    </span>
-                    <p-button label="Personas" icon="pi pi-users" size="small" [text]="true" (onClick)="abrirPersonas(c)" />
-                    <p-select
-                      appendTo="body"
-                      size="small"
-                      [options]="opcionesArea()"
-                      optionLabel="etiqueta"
-                      optionValue="id"
-                      [showClear]="true"
-                      placeholder="Sin area"
-                      [ngModel]="c.areaId"
-                      (ngModelChange)="setArea(c, $event)"
-                      styleClass="w-56"
-                    />
-                    <label class="flex items-center gap-1.5 text-xs" [class.opacity-50]="c.areaId === null">
-                      <p-checkbox [binary]="true" [ngModel]="c.jefatura" (ngModelChange)="setJefatura(c, $event)" [disabled]="c.areaId === null" [inputId]="'jef-' + c.nombre" />
-                      Jefatura
-                    </label>
-                    <p-button icon="pi pi-times" size="small" severity="danger" [text]="true" [rounded]="true" (onClick)="quitar(c)" />
-                  </div>
-                  <div class="mt-1.5 flex flex-wrap items-center gap-2">
-                    <p-select
-                      appendTo="body"
-                      size="small"
-                      [options]="opcionesReporta(c)"
-                      optionLabel="etiqueta"
-                      optionValue="nombre"
-                      [showClear]="true"
-                      [filter]="true"
-                      filterBy="etiqueta"
-                      placeholder="Reporta a..."
-                      [disabled]="c.areaId === null"
-                      [ngModel]="c.reportaA"
-                      (ngModelChange)="setCampo(c, 'reportaA', $event)"
-                      styleClass="w-64"
-                    />
-                    <p-select
-                      appendTo="body"
-                      size="small"
-                      [options]="niveles"
-                      optionLabel="label"
-                      optionValue="clave"
-                      [showClear]="true"
-                      placeholder="Nivel"
-                      [ngModel]="c.nivel"
-                      (ngModelChange)="setCampo(c, 'nivel', $event)"
-                      styleClass="w-56"
-                    />
-                    <p-select
-                      appendTo="body"
-                      size="small"
-                      [options]="relaciones"
-                      optionLabel="label"
-                      optionValue="clave"
-                      [ngModel]="c.relacion"
-                      (ngModelChange)="setCampo(c, 'relacion', $event)"
-                      styleClass="w-48"
-                    />
-                    <p-multiselect
-                      appendTo="body"
-                      size="small"
-                      [options]="usuarios()"
-                      optionLabel="etiqueta"
-                      optionValue="id"
-                      [ngModel]="c.suplentes"
-                      (ngModelChange)="setSuplentes(c, $event)"
-                      [filter]="true"
-                      filterBy="etiqueta"
-                      display="chip"
-                      placeholder="Suplente (opcional)"
-                      styleClass="w-72"
-                      [maxSelectedLabels]="2"
-                    />
-                  </div>
-                  </li>
-                }
-              </ul>
             </div>
-          }
+            @if (g.cargos.length === 0) {
+              <div class="text-gx-muted px-4 py-3 text-sm italic">Sin cargos en esta area todavia.</div>
+            }
+            <ul class="divide-gx-border-soft divide-y">
+              @for (c of g.cargos; track c.nombre) {
+                <li
+                  class="hover:bg-gx-hover flex cursor-pointer items-center gap-3 px-4 py-2.5"
+                  role="button"
+                  tabindex="0"
+                  (click)="editar(c)"
+                  (keydown.enter)="editar(c)"
+                >
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-x-2 text-sm">
+                      <span class="font-semibold">{{ c.nombre }}</span>
+                      @if (c.jefatura) {
+                        <span class="text-gx-muted text-xs">· jefatura del area</span>
+                      }
+                      @if (c.relacion !== 'jerarquica') {
+                        <span class="text-gx-muted text-xs italic">· {{ relacionLabel(c.relacion) }}</span>
+                      }
+                    </div>
+                    <div class="text-gx-muted mt-0.5 flex flex-wrap items-center gap-x-3 text-xs">
+                      @if (c.reportaA) {
+                        <span><i class="pi pi-arrow-up text-[0.55rem]"></i> reporta a {{ c.reportaA }}</span>
+                      } @else {
+                        <span>no reporta a ningun cargo</span>
+                      }
+                      @if (nivelLabel(c.nivel); as n) {
+                        <span>{{ n }}</span>
+                      }
+                      @if (c.suplentesNombres?.length) {
+                        <span>suplente: {{ c.suplentesNombres!.join(', ') }}</span>
+                      }
+                    </div>
+                  </div>
+                  <div class="text-right text-xs">
+                    @if (personasDe(c).length > 0) {
+                      <div class="text-gx-ink">{{ personasDe(c).length }} {{ personasDe(c).length === 1 ? 'persona' : 'personas' }}</div>
+                      <div class="text-gx-muted max-w-56 truncate">{{ nombresDe(c) }}</div>
+                    } @else {
+                      <div class="text-gx-muted italic">vacante</div>
+                    }
+                  </div>
+                  <i class="pi pi-pencil text-gx-muted text-xs"></i>
+                </li>
+              }
+            </ul>
+          </div>
         }
       </div>
+    }
 
-      <div class="flex flex-col gap-4">
-        <div class="gx-card flex flex-col gap-2">
-          <div class="text-gx-muted text-xs font-semibold">Agregar un cargo</div>
-          <input
-            pInputText
-            placeholder="Ej: Asesor comercial mostrador"
-            [ngModel]="nuevo()"
-            (ngModelChange)="nuevo.set($event)"
-            (keyup.enter)="agregar()"
-          />
-          <p-select
-            appendTo="body"
-            [options]="opcionesArea()"
-            optionLabel="etiqueta"
-            optionValue="id"
-            [showClear]="true"
-            placeholder="Area del cargo"
-            [ngModel]="nuevaArea()"
-            (ngModelChange)="nuevaArea.set($event)"
-            styleClass="w-full"
-          />
-          <div class="flex items-center justify-between gap-2">
-            <label class="flex items-center gap-1.5 text-xs" [class.opacity-50]="nuevaArea() === null">
-              <p-checkbox [binary]="true" [ngModel]="nuevaJefatura()" (ngModelChange)="nuevaJefatura.set($event)" [disabled]="nuevaArea() === null" inputId="nuevaJef" />
-              Es la jefatura del area
-            </label>
-            <p-button icon="pi pi-plus" label="Agregar" size="small" [disabled]="!nuevo().trim()" (onClick)="agregar()" />
-          </div>
-        </div>
-        <div class="gx-card">
-          <div class="text-gx-muted mb-1.5 text-xs font-semibold">Pegar varios (uno por linea)</div>
-          <textarea
-            pTextarea
-            rows="6"
-            class="w-full"
-            placeholder="Jefe de Operaciones&#10;Encargado de Almacen&#10;Operador de Almacen"
-            [ngModel]="varios()"
-            (ngModelChange)="varios.set($event)"
-          ></textarea>
-          <div class="mt-2 flex items-center justify-between gap-2">
-            <span class="text-gx-muted text-xs">Van al area elegida arriba (o sin area).</span>
-            <p-button label="Agregar todos" size="small" [outlined]="true" [disabled]="!varios().trim()" (onClick)="agregarVarios()" />
-          </div>
-        </div>
+    @if (!cargando()) {
+      <div class="mt-4 flex justify-between">
+        <p-button label="Anterior: 1 · Areas" icon="pi pi-arrow-left" [text]="true" (onClick)="tabs.ir('areas')" />
+        <p-button label="Siguiente: 3 · Organigrama" icon="pi pi-arrow-right" iconPos="right" [outlined]="true" (onClick)="tabs.ir('flujo')" />
       </div>
-    </div>
+    }
 
-    <!-- Personas de un cargo -->
+    <!-- Ficha del cargo -->
     <p-dialog
-      [header]="'Personas · ' + (modalPersonas()?.nombre ?? '')"
-      [visible]="modalPersonas() !== null"
-      (visibleChange)="!$event && modalPersonas.set(null)"
+      [header]="borrador()?.original ? 'Cargo · ' + borrador()!.original!.nombre : 'Nuevo cargo'"
+      [visible]="borrador() !== null"
+      (visibleChange)="!$event && borrador.set(null)"
       [modal]="true"
-      [style]="{ width: '34rem', maxWidth: '95vw' }"
+      [style]="{ width: '40rem', maxWidth: '95vw' }"
       [draggable]="false"
     >
-      @if (modalPersonas(); as c) {
-        <p class="text-gx-muted mb-3 text-sm">
-          Marca a quienes ocupan <b class="text-gx-ink">{{ c.nombre }}</b>. Al guardar, los que
-          desmarques quedan sin cargo y los que marques pasan a este cargo, vengan del que vengan.
-          @if (c.areaNombre) {
-            El area va con el cargo: quedan en {{ c.areaNombre }}.
-          }
-        </p>
-        <p-multiselect
-          appendTo="body"
-          [options]="opcionesPersonas()"
-          optionLabel="etiqueta"
-          optionValue="id"
-          [ngModel]="personasElegidas()"
-          (ngModelChange)="personasElegidas.set($event)"
-          [filter]="true"
-          filterBy="etiqueta"
-          display="chip"
-          placeholder="Buscar por nombre o ID"
-          styleClass="w-full"
-          [maxSelectedLabels]="40"
-        />
-        <div class="text-gx-muted mt-2 text-xs">{{ personasElegidas().length }} personas en el cargo</div>
+      @if (borrador(); as b) {
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label class="flex flex-col gap-1 sm:col-span-2">
+            <span class="text-gx-muted text-xs font-semibold">Nombre</span>
+            <input pInputText [ngModel]="b.nombre" (ngModelChange)="set('nombre', $event)" placeholder="Ej: Jefe de Tesoreria y Cajas" />
+            @if (b.original && b.nombre.trim() !== b.original.nombre) {
+              <span class="text-gx-muted text-xs">Al renombrar, cambia tambien en las fichas de quienes lo tienen y en quienes reportan a el.</span>
+            }
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-gx-muted text-xs font-semibold">Area (su color en el organigrama)</span>
+            <p-select appendTo="body" [options]="areas()" optionLabel="nombre" optionValue="id" [showClear]="true" placeholder="Elegir area" [ngModel]="b.areaId" (ngModelChange)="set('areaId', $event)" styleClass="w-full" />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-gx-muted text-xs font-semibold">Reporta a</span>
+            <p-select appendTo="body" [options]="opcionesReporta()" optionLabel="etiqueta" optionValue="nombre" [showClear]="true" [filter]="true" filterBy="etiqueta" placeholder="Ningun cargo (cabeza)" [ngModel]="b.reportaA" (ngModelChange)="set('reportaA', $event)" styleClass="w-full" />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-gx-muted text-xs font-semibold">Nivel</span>
+            <p-select appendTo="body" [options]="niveles" optionLabel="label" optionValue="clave" [showClear]="true" placeholder="Sin nivel" [ngModel]="b.nivel" (ngModelChange)="set('nivel', $event)" styleClass="w-full" />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-gx-muted text-xs font-semibold">Relacion con el de arriba</span>
+            <p-select appendTo="body" [options]="relaciones" optionLabel="label" optionValue="clave" [ngModel]="b.relacion" (ngModelChange)="set('relacion', $event)" styleClass="w-full" />
+          </label>
+          <label class="flex items-center gap-2 text-sm sm:col-span-2" [class.opacity-50]="b.areaId === null">
+            <p-checkbox [binary]="true" [ngModel]="b.jefatura" (ngModelChange)="set('jefatura', $event)" [disabled]="b.areaId === null" inputId="jefaturaCargo" />
+            Es la jefatura de su area (quien no tiene cargo en esa area arranca aca)
+          </label>
+          <label class="flex flex-col gap-1 sm:col-span-2">
+            <span class="text-gx-muted text-xs font-semibold">Suplente (opcional)</span>
+            <p-multiselect appendTo="body" [options]="usuarios()" optionLabel="etiqueta" optionValue="id" [ngModel]="b.suplentes" (ngModelChange)="set('suplentes', $event)" [filter]="true" filterBy="etiqueta" display="chip" placeholder="Usuarios que cubren el cargo" styleClass="w-full" [maxSelectedLabels]="3" />
+            <span class="text-gx-muted text-xs">Aprueba y ve al equipo junto al titular, o en su lugar si el cargo esta vacante.</span>
+          </label>
+          <div class="border-gx-border-soft flex flex-col gap-1 border-t pt-3 sm:col-span-2">
+            <span class="text-gx-muted text-xs font-semibold">Personas que ocupan este cargo · {{ b.personas.length }}</span>
+            <p-multiselect appendTo="body" [options]="opcionesPersonas()" optionLabel="etiqueta" optionValue="id" [ngModel]="b.personas" (ngModelChange)="set('personas', $event)" [filter]="true" filterBy="etiqueta" display="chip" placeholder="Buscar por nombre o ID" styleClass="w-full" [maxSelectedLabels]="40" />
+            <span class="text-gx-muted text-xs">Los que saques quedan sin cargo; los que agregues vienen del cargo que tengan. El area va con el cargo.</span>
+          </div>
+        </div>
       }
       <ng-template #footer>
-        <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="modalPersonas.set(null)" />
-        <p-button label="Guardar" icon="pi pi-check" [loading]="guardandoPersonas()" (onClick)="guardarPersonas()" />
+        <div class="flex w-full items-center justify-between">
+          <div>
+            @if (borrador()?.original) {
+              <p-button label="Quitar del catalogo" icon="pi pi-trash" severity="danger" [text]="true" size="small" [disabled]="guardando()" (onClick)="quitar()" />
+            }
+          </div>
+          <div class="flex gap-2">
+            <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="borrador.set(null)" />
+            <p-button label="Guardar" icon="pi pi-check" [disabled]="!puedeGuardar() || guardando()" [loading]="guardando()" (onClick)="guardar()" />
+          </div>
+        </div>
+      </ng-template>
+    </p-dialog>
+
+    <!-- Pegar varios -->
+    <p-dialog header="Pegar varios cargos" [visible]="variosAbierto()" (visibleChange)="variosAbierto.set($event)" [modal]="true" [style]="{ width: '28rem' }" [draggable]="false">
+      <p class="text-gx-muted mb-2 text-sm">Uno por linea. Van al area elegida; despues les pones a quien reportan desde su ficha.</p>
+      <p-select appendTo="body" [options]="areas()" optionLabel="nombre" optionValue="id" [showClear]="true" placeholder="Area (opcional)" [ngModel]="variosArea()" (ngModelChange)="variosArea.set($event)" styleClass="mb-2 w-full" />
+      <textarea pTextarea rows="7" class="w-full" placeholder="Jefe de Operaciones&#10;Encargado de Almacen&#10;Operador de Almacen" [ngModel]="varios()" (ngModelChange)="varios.set($event)"></textarea>
+      <ng-template #footer>
+        <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="variosAbierto.set(false)" />
+        <p-button label="Agregar" icon="pi pi-plus" [disabled]="!varios().trim() || guardando()" [loading]="guardando()" (onClick)="agregarVarios()" />
       </ng-template>
     </p-dialog>
   `,
@@ -288,24 +244,67 @@ interface Grupo {
 export class CargosConfig implements OnInit {
   private readonly api = inject(ApiService);
   private readonly toast = inject(MessageService);
+  protected readonly tabs = inject(ConfiguracionTabs);
 
   readonly lista = signal<CargoDto[]>([]);
   readonly areas = signal<AreaDto[]>([]);
-  readonly cargando = signal(true);
-  readonly guardando = signal(false);
-  readonly cambiado = signal(false);
-  readonly nuevo = signal('');
-  readonly nuevaArea = signal<number | null>(null);
-  readonly nuevaJefatura = signal(false);
-  readonly varios = signal('');
-  readonly niveles = NIVELES_ORGANIZACIONALES.map((n) => ({ clave: n.clave, label: `Nivel ${n.nivel} · ${n.label}` }));
   readonly usuarios = signal<Array<UsuarioElegible & { etiqueta: string }>>([]);
   readonly empleados = signal<EmpleadoDto[]>([]);
+  readonly cargando = signal(true);
+  readonly guardando = signal(false);
 
-  // Personas de un cargo (paso "ordenar a la gente")
-  readonly modalPersonas = signal<CargoDto | null>(null);
-  readonly personasElegidas = signal<number[]>([]);
-  readonly guardandoPersonas = signal(false);
+  readonly borrador = signal<Borrador | null>(null);
+  readonly variosAbierto = signal(false);
+  readonly varios = signal('');
+  readonly variosArea = signal<number | null>(null);
+
+  readonly niveles = NIVELES_ORGANIZACIONALES.map((n) => ({ clave: n.clave, label: `Nivel ${n.nivel} · ${n.label}` }));
+  readonly relaciones = RELACIONES_CARGO.map((r) => ({ clave: r.clave, label: r.label }));
+
+  /** Los cargos agrupados por area, en el orden de las areas; sin area al final. */
+  readonly grupos = computed<Grupo[]>(() => {
+    const lista = this.lista();
+    const grupos: Grupo[] = this.areas()
+      .slice()
+      .sort((x, y) => x.nombre.localeCompare(y.nombre))
+      .map((area) => ({ area, cargos: lista.filter((c) => c.areaId === area.id) }));
+    const sinArea = lista.filter((c) => c.areaId === null || !this.areas().some((a) => a.id === c.areaId));
+    if (sinArea.length > 0) grupos.push({ area: null, cargos: sinArea });
+    return grupos;
+  });
+
+  readonly opcionesReporta = computed(() => {
+    const b = this.borrador();
+    const areaDe = (id: number | null) => this.areas().find((a) => a.id === id)?.nombre ?? 'sin area';
+    return this.lista()
+      .filter((c) => !b?.original || c.nombre !== b.original.nombre)
+      .map((c) => ({ nombre: c.nombre, etiqueta: `${c.nombre} · ${areaDe(c.areaId)}` }));
+  });
+
+  readonly opcionesPersonas = computed(() =>
+    this.empleados()
+      .filter((e) => e.activo)
+      .map((e) => ({
+        id: e.id,
+        etiqueta: `${e.nombre} · ${e.sucursal.codigo}-${e.pin} · ${e.cargo ? e.cargo : 'sin cargo'}`,
+      })),
+  );
+
+  readonly puedeGuardar = computed(() => {
+    const b = this.borrador();
+    if (!b) return false;
+    const nombre = b.nombre.trim().toLowerCase();
+    if (!nombre) return false;
+    return !this.lista().some((c) => c.nombre.toLowerCase() === nombre && c !== b.original);
+  });
+
+  nivelLabel(clave: string | null): string | null {
+    return etiquetaNivel(clave);
+  }
+
+  relacionLabel(clave: string): string {
+    return RELACIONES_CARGO.find((r) => r.clave === clave)?.label ?? clave;
+  }
 
   /** Quienes tienen este cargo hoy (por el nombre en su ficha). */
   personasDe(c: CargoDto): EmpleadoDto[] {
@@ -317,101 +316,16 @@ export class CargosConfig implements OnInit {
     return gente.slice(0, 3).map((e) => e.nombre).join(', ') + (gente.length > 3 ? ` y ${gente.length - 3} mas` : '');
   }
 
-  readonly opcionesPersonas = computed(() =>
-    this.empleados()
-      .filter((e) => e.activo)
-      .map((e) => ({
-        id: e.id,
-        etiqueta: `${e.nombre} · ${e.sucursal.codigo}-${e.pin} · ${e.cargo ? e.cargo : 'sin cargo'}`,
-      })),
-  );
-
-  abrirPersonas(c: CargoDto): void {
-    this.modalPersonas.set(c);
-    this.personasElegidas.set(this.personasDe(c).map((e) => e.id));
+  personasEn(g: Grupo): number {
+    return g.cargos.reduce((n, c) => n + this.personasDe(c).length, 0);
   }
-
-  async guardarPersonas(): Promise<void> {
-    const c = this.modalPersonas();
-    if (!c) return;
-    this.guardandoPersonas.set(true);
-    try {
-      const r = await this.api.put<{ cambios: number }>(`/cargos/${encodeURIComponent(c.nombre)}/personas`, {
-        empleadoIds: this.personasElegidas(),
-      });
-      this.toast.add({
-        severity: 'success',
-        summary: `${c.nombre}: ${this.personasElegidas().length} personas`,
-        detail: r.cambios > 0 ? `${r.cambios} ${r.cambios === 1 ? 'cambio' : 'cambios'} de cargo` : 'Sin cambios',
-      });
-      this.modalPersonas.set(null);
-      this.empleados.set(await this.api.get<EmpleadoDto[]>('/empleados'));
-    } catch (e) {
-      const m = e instanceof HttpErrorResponse ? e.error?.message : null;
-      this.toast.add({ severity: 'error', summary: 'Error', detail: m ?? 'No se pudo guardar' });
-    } finally {
-      this.guardandoPersonas.set(false);
-    }
-  }
-
-  setSuplentes(c: CargoDto, ids: number[]): void {
-    this.actualizar(c, { suplentes: ids });
-  }
-  readonly relaciones = RELACIONES_CARGO.map((r) => ({ clave: r.clave, label: r.label }));
-
-  /** A que cargos puede reportar uno: cualquiera menos el mismo (la jefatura reporta al Gerente). */
-  opcionesReporta(c: CargoDto): Array<{ nombre: string; etiqueta: string }> {
-    const areaDe = (id: number | null) => this.areas().find((a) => a.id === id)?.nombre ?? 'sin area';
-    return this.lista()
-      .filter((x) => x !== c)
-      .map((x) => ({ nombre: x.nombre, etiqueta: `${x.nombre} · ${areaDe(x.areaId)}` }));
-  }
-
-  setCampo(c: CargoDto, campo: 'reportaA' | 'nivel' | 'relacion', valor: string | null): void {
-    this.actualizar(c, { [campo]: valor ?? (campo === 'relacion' ? 'jerarquica' : null) });
-  }
-
-  /** Areas en orden de arbol, con sangria, para los selectores. */
-  readonly areasOrdenadas = computed(() => {
-    const areas = this.areas();
-    const salida: Array<AreaDto & { nivel: number }> = [];
-    const vistos = new Set<number>();
-    const bajar = (padreId: number | null, nivel: number) => {
-      for (const a of areas
-        .filter((x) => x.padreId === padreId && !vistos.has(x.id))
-        .sort((x, y) => x.nombre.localeCompare(y.nombre))) {
-        vistos.add(a.id);
-        salida.push({ ...a, nivel });
-        bajar(a.id, nivel + 1);
-      }
-    };
-    bajar(null, 0);
-    for (const a of areas) if (!vistos.has(a.id)) salida.push({ ...a, nivel: 0 });
-    return salida;
-  });
-
-  readonly opcionesArea = computed(() =>
-    this.areasOrdenadas().map((a) => ({ id: a.id, etiqueta: `${'  '.repeat(a.nivel)}${a.nombre}` })),
-  );
-
-  /** Los cargos agrupados por area (en orden de arbol) y, al final, los que no tienen area. */
-  readonly grupos = computed<Grupo[]>(() => {
-    const lista = this.lista();
-    const grupos: Grupo[] = this.areasOrdenadas().map((a) => ({
-      clave: String(a.id),
-      nombre: a.nombre,
-      color: a.color,
-      nivel: a.nivel,
-      cargos: lista.filter((c) => c.areaId === a.id),
-    }));
-    const sinArea = lista.filter((c) => c.areaId === null || !this.areas().some((a) => a.id === c.areaId));
-    if (sinArea.length > 0) {
-      grupos.push({ clave: 'sin', nombre: 'Sin area', color: null, nivel: 0, cargos: sinArea });
-    }
-    return grupos;
-  });
 
   async ngOnInit(): Promise<void> {
+    await this.cargar();
+  }
+
+  async cargar(): Promise<void> {
+    this.cargando.set(true);
     try {
       const [cargos, areas, usuarios, empleados] = await Promise.all([
         this.api.get<CargoDto[]>('/cargos'),
@@ -428,60 +342,171 @@ export class CargosConfig implements OnInit {
     }
   }
 
-  agregar(): void {
-    const c = this.nuevo().trim();
-    if (!c) return;
-    this.sumar([c], this.nuevaArea(), this.nuevaJefatura());
-    this.nuevo.set('');
-    this.nuevaJefatura.set(false);
+  // ---------- ficha del cargo ----------
+
+  nuevo(): void {
+    this.borrador.set({
+      original: null,
+      nombre: '',
+      areaId: null,
+      reportaA: null,
+      nivel: null,
+      relacion: 'jerarquica',
+      jefatura: false,
+      suplentes: [],
+      personas: [],
+    });
   }
 
-  agregarVarios(): void {
-    this.sumar(this.varios().split('\n'), this.nuevaArea(), false);
+  editar(c: CargoDto): void {
+    this.borrador.set({
+      original: c,
+      nombre: c.nombre,
+      areaId: c.areaId,
+      reportaA: c.reportaA,
+      nivel: c.nivel,
+      relacion: c.relacion,
+      jefatura: c.jefatura,
+      suplentes: [...c.suplentes],
+      personas: this.personasDe(c).map((e) => e.id),
+    });
+  }
+
+  set<K extends keyof Borrador>(campo: K, valor: Borrador[K]): void {
+    this.borrador.update((b) => {
+      if (!b) return b;
+      const nuevo = { ...b, [campo]: valor };
+      if (campo === 'areaId' && valor === null) nuevo.jefatura = false;
+      if (campo === 'relacion' && valor === null) nuevo.relacion = 'jerarquica';
+      return nuevo;
+    });
+  }
+
+  /** Guarda todo junto: renombrar si cambio el nombre, el catalogo y la gente del cargo. */
+  async guardar(): Promise<void> {
+    const b = this.borrador();
+    if (!b || !this.puedeGuardar()) return;
+    this.guardando.set(true);
+    try {
+      let nombre = b.nombre.trim();
+      let lista = this.lista();
+      if (b.original && b.original.nombre !== nombre) {
+        const r = await this.api.patch<{ nombre: string; fichas: number }>('/config/cargos/renombrar', {
+          de: b.original.nombre,
+          a: nombre,
+        });
+        nombre = r.nombre;
+        lista = await this.api.get<CargoDto[]>('/cargos');
+        if (r.fichas > 0) {
+          this.toast.add({ severity: 'info', summary: 'Cargo renombrado', detail: `${r.fichas} fichas actualizadas` });
+        }
+      }
+      const entrada = {
+        nombre,
+        areaId: b.areaId,
+        jefatura: b.jefatura && b.areaId !== null,
+        reportaA: b.reportaA,
+        nivel: b.nivel,
+        relacion: b.relacion,
+        suplentes: b.suplentes,
+      };
+      const cuerpo = lista.map(({ nombre: n, areaId, jefatura, reportaA, nivel, relacion, suplentes }) => ({
+        nombre: n,
+        areaId,
+        jefatura,
+        reportaA,
+        nivel,
+        relacion,
+        suplentes,
+      }));
+      const idx = cuerpo.findIndex((c) => c.nombre.toLowerCase() === nombre.toLowerCase());
+      if (idx >= 0) cuerpo[idx] = entrada;
+      else cuerpo.push(entrada);
+      await this.api.put('/config/cargos', { lista: cuerpo });
+
+      // La gente del cargo, solo si cambio.
+      const antes = b.original ? this.personasDe(b.original).map((e) => e.id).sort() : [];
+      const despues = [...b.personas].sort();
+      if (antes.join(',') !== despues.join(',')) {
+        await this.api.put(`/cargos/${encodeURIComponent(nombre)}/personas`, { empleadoIds: b.personas });
+      }
+      this.toast.add({ severity: 'success', summary: `${nombre} guardado` });
+      this.borrador.set(null);
+      await this.cargar();
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo guardar', detail: msg(e), life: 7000 });
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  /** Saca el cargo del catalogo. Con gente adentro no se puede: primero se la reubica. */
+  async quitar(): Promise<void> {
+    const b = this.borrador();
+    if (!b?.original) return;
+    if (this.personasDe(b.original).length > 0) {
+      this.toast.add({
+        severity: 'warn',
+        summary: 'Tiene gente adentro',
+        detail: 'Saca a las personas del cargo (o pasalas a otro) antes de quitarlo del catalogo.',
+        life: 7000,
+      });
+      return;
+    }
+    this.guardando.set(true);
+    try {
+      const cuerpo = this.lista()
+        .filter((c) => c !== b.original)
+        .map(({ nombre, areaId, jefatura, reportaA, nivel, relacion, suplentes }) => ({
+          nombre,
+          areaId,
+          jefatura,
+          reportaA: reportaA && reportaA.toLowerCase() === b.original!.nombre.toLowerCase() ? null : reportaA,
+          nivel,
+          relacion,
+          suplentes,
+        }));
+      await this.api.put('/config/cargos', { lista: cuerpo });
+      this.toast.add({ severity: 'success', summary: 'Cargo quitado', detail: b.original.nombre });
+      this.borrador.set(null);
+      await this.cargar();
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'Error', detail: msg(e) });
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  // ---------- pegar varios ----------
+
+  abrirVarios(): void {
     this.varios.set('');
+    this.variosArea.set(null);
+    this.variosAbierto.set(true);
   }
 
-  quitar(c: CargoDto): void {
-    this.lista.update((l) => l.filter((x) => x !== c));
-    this.cambiado.set(true);
-  }
-
-  setArea(c: CargoDto, areaId: number | null): void {
-    this.actualizar(c, { areaId, jefatura: areaId === null ? false : c.jefatura });
-  }
-
-  setJefatura(c: CargoDto, jefatura: boolean): void {
-    this.actualizar(c, { jefatura });
-  }
-
-  private actualizar(c: CargoDto, cambios: Partial<CargoDto>): void {
-    this.lista.update((l) => l.map((x) => (x === c ? { ...x, ...cambios } : x)));
-    this.cambiado.set(true);
-  }
-
-  private sumar(nuevos: string[], areaId: number | null, jefatura: boolean): void {
+  async agregarVarios(): Promise<void> {
     const actuales = new Set(this.lista().map((c) => c.nombre.toLowerCase()));
-    const limpios = nuevos
+    const nuevos = this.varios()
+      .split('\n')
       .map((c) => c.trim())
       .filter((c) => c && !actuales.has(c.toLowerCase()) && actuales.add(c.toLowerCase()))
       .map((nombre) => ({
         nombre,
-        areaId,
-        jefatura: jefatura && areaId !== null,
+        areaId: this.variosArea(),
+        jefatura: false,
         reportaA: null,
         nivel: null,
         relacion: 'jerarquica' as const,
         suplentes: [] as number[],
       }));
-    if (limpios.length === 0) return;
-    this.lista.update((l) => [...l, ...limpios]);
-    this.cambiado.set(true);
-  }
-
-  async guardar(): Promise<void> {
+    if (nuevos.length === 0) {
+      this.variosAbierto.set(false);
+      return;
+    }
     this.guardando.set(true);
     try {
-      const lista = this.lista().map(({ nombre, areaId, jefatura, reportaA, nivel, relacion, suplentes }) => ({
+      const cuerpo = this.lista().map(({ nombre, areaId, jefatura, reportaA, nivel, relacion, suplentes }) => ({
         nombre,
         areaId,
         jefatura,
@@ -490,15 +515,20 @@ export class CargosConfig implements OnInit {
         relacion,
         suplentes,
       }));
-      const guardada = await this.api.put<CargoDto[]>('/config/cargos', { lista });
-      this.lista.set(guardada);
-      this.cambiado.set(false);
-      this.toast.add({ severity: 'success', summary: 'Cargos guardados' });
+      await this.api.put('/config/cargos', { lista: [...cuerpo, ...nuevos] });
+      this.toast.add({ severity: 'success', summary: `${nuevos.length} cargos agregados` });
+      this.variosAbierto.set(false);
+      await this.cargar();
     } catch (e) {
-      const msg = e instanceof HttpErrorResponse ? e.error?.message : null;
-      this.toast.add({ severity: 'error', summary: 'Error', detail: msg ?? 'No se pudo guardar' });
+      this.toast.add({ severity: 'error', summary: 'Error', detail: msg(e) });
     } finally {
       this.guardando.set(false);
     }
   }
+}
+
+function msg(e: unknown): string {
+  return e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
+    ? e.error.message
+    : 'Algo salio mal';
 }

@@ -1,4 +1,5 @@
-import { Component } from '@angular/core';
+import { ConfiguracionTabs } from './configuracion-tabs.service';
+import { Component, inject } from '@angular/core';
 import { TabsModule } from 'primeng/tabs';
 import { EmpresaConfig } from './empresa-config';
 import { UsuariosConfig } from './usuarios-config';
@@ -34,7 +35,7 @@ import { AuditoriaConfig } from './auditoria-config';
       </p>
     </div>
 
-    <p-tabs value="empresa">
+    <p-tabs [value]="tabs.activa()" (valueChange)="tabs.ir($event)">
       <p-tablist>
         <p-tab value="empresa">Empresa</p-tab>
         <p-tab value="usuarios">Usuarios</p-tab>
@@ -62,4 +63,6 @@ import { AuditoriaConfig } from './auditoria-config';
     </p-tabs>
   `,
 })
-export class Configuracion {}
+export class Configuracion {
+  protected readonly tabs = inject(ConfiguracionTabs);
+}

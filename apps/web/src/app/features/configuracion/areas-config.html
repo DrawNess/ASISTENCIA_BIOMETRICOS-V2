@@ -43,6 +43,7 @@
           </td>
           <td class="px-3 py-2 text-right tabular-nums">{{ a._count.empleados }}</td>
           <td class="px-3 py-2 text-right whitespace-nowrap">
+            <p-button label="Ver cargos" icon="pi pi-sitemap" size="small" [text]="true" (onClick)="tabs.ir('cargos')" />
             <p-button label="Editar" size="small" [text]="true" (onClick)="editarArea(a)" />
             <p-button icon="pi pi-trash" size="small" severity="danger" [text]="true" (onClick)="borrarArea(a)" />
           </td>
@@ -50,6 +51,10 @@
       }
     </tbody>
   </table>
+</div>
+
+<div class="mt-4 flex justify-end">
+  <p-button label="Siguiente: 2 · Cargos" icon="pi pi-arrow-right" iconPos="right" [outlined]="true" (onClick)="tabs.ir('cargos')" />
 </div>
 
 <!-- Modal area: nombre y color -->

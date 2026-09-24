@@ -19,6 +19,7 @@ import { MultiSelectModule } from 'primeng/multiselect';
 import { CheckboxModule } from 'primeng/checkbox';
 import { RELACIONES_CARGO, etiquetaNivel, type Rol } from '@asistencia/shared';
 import { ApiService, type EmpleadoDto } from '../../core/api.service';
+import { ConfiguracionTabs } from './configuracion-tabs.service';
 
 export interface UsuarioFlujo {
   id: number;
@@ -111,6 +112,7 @@ const MAX_NOMBRES = 6;
 export class FlujoPermisos implements OnInit {
   private readonly api = inject(ApiService);
   private readonly toast = inject(MessageService);
+  protected readonly tabs = inject(ConfiguracionTabs);
 
   readonly flujo = signal<FlujoDto | null>(null);
   readonly empleados = signal<EmpleadoDto[]>([]);

@@ -6,6 +6,7 @@ import { DialogModule } from 'primeng/dialog';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { ApiService } from '../../core/api.service';
+import { ConfiguracionTabs } from './configuracion-tabs.service';
 
 interface AreaDto {
   id: number;
@@ -36,6 +37,7 @@ export class AreasConfig implements OnInit {
   private readonly api = inject(ApiService);
   private readonly toast = inject(MessageService);
   private readonly fb = inject(FormBuilder);
+  protected readonly tabs = inject(ConfiguracionTabs);
 
   readonly areas = signal<AreaDto[]>([]);
   readonly cargos = signal<CargoDto[]>([]);

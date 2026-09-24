@@ -130,6 +130,13 @@ export class ConfigController {
     return this.config.flujoPermisos(u.empresaId);
   }
 
+  /** Renombra un cargo en el catalogo y en las fichas de quienes lo tienen. */
+  @Patch('cargos/renombrar')
+  renombrarCargo(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    const { de, a } = parse(z.object({ de: z.string().trim().min(1).max(120), a: z.string().trim().min(1).max(120) }), body);
+    return this.config.renombrarCargo(u, de, a);
+  }
+
   /** Usuarios activos, para elegir suplentes de un cargo. */
   @Get('usuarios-elegibles')
   usuariosElegibles(@UsuarioActual() u: UsuarioSesion) {
