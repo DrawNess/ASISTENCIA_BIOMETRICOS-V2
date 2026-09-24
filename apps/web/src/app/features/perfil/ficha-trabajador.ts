@@ -88,7 +88,22 @@ export class FichaTrabajador implements OnInit {
   readonly contratos = CONTRATOS;
   readonly generos = GENEROS;
   /** Catalogo de cargos de la empresa (Configuracion → Cargos); RRHH elige de aca. */
-  readonly cargos = signal<string[]>([]);
+  readonly cargos = signal<Array<{ nombre: string; areaNombre: string | null }>>([]);
+
+  /** El catalogo agrupado por area, como el organigrama. */
+  readonly gruposCargos = computed(() => {
+    const grupos: Array<{ label: string; items: Array<{ label: string; value: string }> }> = [];
+    for (const c of this.cargos()) {
+      const label = c.areaNombre ?? 'Sin area';
+      let g = grupos.find((x) => x.label === label);
+      if (!g) {
+        g = { label, items: [] };
+        grupos.push(g);
+      }
+      g.items.push({ label: c.nombre, value: c.nombre });
+    }
+    return grupos;
+  });
 
   /** RRHH y admin tocan tambien cargo, ingreso, contrato y correo corporativo. */
   readonly esStaff = computed(() => {
@@ -117,7 +132,7 @@ export class FichaTrabajador implements OnInit {
   async ngOnInit(): Promise<void> {
     if (this.esStaff()) {
       this.api
-        .get<string[]>('/cargos')
+        .get<Array<{ nombre: string; areaNombre: string | null }>>('/cargos')
         .then((c) => this.cargos.set(c))
         .catch(() => this.cargos.set([]));
     }
@@ -173,13 +188,18 @@ export class FichaTrabajador implements OnInit {
   async guardar(): Promise<void> {
     this.guardando.set(true);
     try {
-      await this.api.put(this.ruta(), {
+      const r = await this.api.put<{ areaAsignada?: { id: number; nombre: string } | null }>(this.ruta(), {
         ...this.f(),
         fechaNacimiento: this.soloFecha(this.f().fechaNacimiento) || null,
         fechaIngreso: this.soloFecha(this.f().fechaIngreso) || null,
         contactos: this.contactos().filter((c) => c.nombre?.trim()),
       });
-      this.toast.add({ severity: 'success', summary: 'Ficha guardada' });
+      this.toast.add({
+        severity: 'success',
+        summary: 'Ficha guardada',
+        detail: r.areaAsignada ? `Por su cargo, pasa al area ${r.areaAsignada.nombre}` : undefined,
+        life: r.areaAsignada ? 6000 : 3000,
+      });
       await this.cargar();
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'No se pudo guardar', detail: msg(e) });

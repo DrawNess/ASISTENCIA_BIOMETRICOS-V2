@@ -163,7 +163,8 @@ export class ConfigService {
    */
   async flujoPermisos(empresaId: number) {
     const db = this.prisma.client;
-    const [areas, efectivos, rrhh, sinArea, empresa, jefesSinArea, personas] = await Promise.all([
+    const [areas, efectivos, rrhh, sinArea, empresa, jefesSinArea, personas, catalogo, superiores] =
+      await Promise.all([
       db.area.findMany({
         where: { empresaId },
         include: {
@@ -205,6 +206,10 @@ export class ConfigService {
         },
         orderBy: { nombre: 'asc' },
       }),
+      // El catalogo agrupado por area: dibuja tambien los cargos vacantes y marca la jefatura.
+      this.areas.cargos(empresaId),
+      // A quien reporta cada area: el jefe del area de arriba.
+      this.areas.superioresPorArea(empresaId),
     ]);
     // Cargo de cada usuario-jefe, si esta vinculado a un empleado con ficha.
     const cargoDeUsuario = new Map<number, string | null>();
@@ -213,18 +218,71 @@ export class ConfigService {
     }
     const areaDeEmpleado = new Map(personas.map((e) => [e.id, e.areaId]));
     const nombreDeArea = new Map(areas.map((a) => [a.id, a.nombre]));
+    const clave = (s: string) => s.trim().toLowerCase();
+    // A que area pertenece cada cargo segun el catalogo (para avisar "cargo de otra area").
+    const areaDeCargo = new Map(
+      catalogo.filter((c) => c.areaId !== null).map((c) => [clave(c.nombre), c.areaId!]),
+    );
+    const jefaturasDe = (areaId: number) =>
+      catalogo.filter((c) => c.jefatura && c.areaId === areaId).map((c) => clave(c.nombre));
+    type Persona = { id: number; nombre: string; pin: string };
     // Una persona con usuario y registro del biometrico es UNA persona: si es
     // jefe del area, se dibuja como jefe y no otra vez en la caja de su cargo.
-    const cargosDeArea = (areaId: number, excluir: Set<number>) => {
-      const grupos = new Map<string, Array<{ id: number; nombre: string; pin: string }>>();
+    // Las cajas son los cargos del catalogo de esa area (vacantes incluidos,
+    // como en el organigrama oficial) mas los cargos que tenga su gente aunque
+    // el catalogo los ubique en otra area.
+    const cargosDeArea = (areaId: number, excluir: Set<number>, cargosDeJefes: Set<string>) => {
+      const grupos = new Map<string, Persona[]>();
+      const nombreReal = new Map<string, string>();
       for (const e of personas) {
         if (e.areaId !== areaId || excluir.has(e.id)) continue;
         const cargo = e.ficha?.cargo?.trim() || 'Sin cargo';
-        grupos.set(cargo, [...(grupos.get(cargo) ?? []), { id: e.id, nombre: e.nombre, pin: e.pin }]);
+        grupos.set(clave(cargo), [...(grupos.get(clave(cargo)) ?? []), { id: e.id, nombre: e.nombre, pin: e.pin }]);
+        nombreReal.set(clave(cargo), cargo);
       }
-      return [...grupos.entries()]
-        .map(([nombre, gente]) => ({ nombre, personas: gente }))
+      const salida: Array<{
+        nombre: string;
+        jefatura: boolean;
+        vacante: boolean;
+        deArea: string | null;
+        personas: Persona[];
+      }> = [];
+      for (const c of catalogo) {
+        if (c.areaId !== areaId) continue;
+        const gente = grupos.get(clave(c.nombre)) ?? [];
+        grupos.delete(clave(c.nombre));
+        // La jefatura ocupada por el jefe nombrado ya se dibuja arriba: no va como caja vacia.
+        if (c.jefatura && gente.length === 0 && cargosDeJefes.has(clave(c.nombre))) continue;
+        salida.push({ nombre: c.nombre, jefatura: c.jefatura, vacante: gente.length === 0, deArea: null, personas: gente });
+      }
+      const extras = [...grupos.entries()]
+        .map(([k, gente]) => {
+          const otra = areaDeCargo.get(k);
+          return {
+            nombre: nombreReal.get(k)!,
+            jefatura: false,
+            vacante: false,
+            deArea: otra !== undefined && otra !== areaId ? (nombreDeArea.get(otra) ?? null) : null,
+            personas: gente,
+          };
+        })
         .sort((a, b) => b.personas.length - a.personas.length || a.nombre.localeCompare(b.nombre));
+      // "Sin cargo" siempre al final.
+      return [...salida, ...extras.filter((c) => c.nombre !== 'Sin cargo'), ...extras.filter((c) => c.nombre === 'Sin cargo')];
+    };
+    // Quien ocupa la jefatura del area (por su cargo) sin estar nombrado jefe: se sugiere nombrarlo.
+    const sugerenciasJefe = (areaId: number, jefesIds: Set<number>) => {
+      const jefaturas = jefaturasDe(areaId);
+      if (jefaturas.length === 0) return [];
+      return personas
+        .filter((e) => e.areaId === areaId && jefaturas.includes(clave(e.ficha?.cargo ?? '')))
+        .filter((e) => !e.usuario || !jefesIds.has(e.usuario.id))
+        .map((e) => ({
+          empleadoId: e.id,
+          nombre: e.nombre,
+          cargo: e.ficha?.cargo?.trim() ?? '',
+          usuarioId: e.usuario?.id ?? null,
+        }));
     };
     return {
       empresa: empresa?.nombre ?? '',
@@ -255,7 +313,14 @@ export class ConfigService {
           cargos: cargosDeArea(
             a.id,
             new Set(a.jefes.map((j) => j.usuario.empleadoId).filter((x): x is number => x !== null)),
+            new Set(a.jefes.map((j) => clave(cargoDeUsuario.get(j.usuario.id) ?? ''))),
           ),
+          sugerenciasJefe: sugerenciasJefe(a.id, new Set(a.jefes.map((j) => j.usuario.id))),
+          // A quien reporta el area (y su jefe): el jefe del area de arriba. null = es la cabeza.
+          reportaA: (() => {
+            const s = superiores.get(a.id) ?? null;
+            return s ? { jefes: s.jefes, area: { id: s.areaId, nombre: s.nombre } } : null;
+          })(),
           // Quien aprueba de verdad la etapa 1: jefe propio o heredado del area madre (ADR-023).
           aprueba: efectivo
             ? {

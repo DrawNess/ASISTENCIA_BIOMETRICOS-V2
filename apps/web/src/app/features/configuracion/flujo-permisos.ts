@@ -44,6 +44,20 @@ export interface PersonaFlujo {
 export interface CargoFlujo {
   nombre: string;
   personas: PersonaFlujo[];
+  /** Es la jefatura del area segun el catalogo de cargos. */
+  jefatura: boolean;
+  /** Cargo del catalogo sin nadie: se dibuja igual, como en el organigrama oficial. */
+  vacante: boolean;
+  /** El catalogo ubica este cargo en otra area (la persona esta "prestada"). */
+  deArea: string | null;
+}
+
+/** Alguien que ocupa la jefatura del area por su cargo, pero no esta nombrado jefe. */
+export interface SugerenciaJefe {
+  empleadoId: number;
+  nombre: string;
+  cargo: string;
+  usuarioId: number | null;
 }
 
 export interface AreaFlujo {
@@ -60,6 +74,9 @@ export interface AreaFlujo {
   aprueba: { jefes: UsuarioFlujo[]; viaArea: { id: number; nombre: string } | null } | null;
   /** Sin jefe en toda la cadena: la solicitud arranca en RRHH (ADR-010). */
   directoARrhh: boolean;
+  sugerenciasJefe: SugerenciaJefe[];
+  /** A quien reporta el area (y su jefe): el jefe del area de arriba. null = es la cabeza. */
+  reportaA: { jefes: UsuarioFlujo[]; area: { id: number; nombre: string } } | null;
 }
 
 interface FlujoDto {
@@ -122,6 +139,8 @@ export class FlujoPermisos implements OnInit {
   readonly cargando = signal(true);
   readonly rolLabel = ROL_LABEL;
   readonly maxNombres = MAX_NOMBRES;
+  /** Dibujar tambien los cargos del catalogo que nadie ocupa. */
+  readonly verVacantes = signal(true);
 
   // Modal del area (ADR-011: la configuracion va en modales)
   readonly editando = signal<AreaFlujo | null>(null);
@@ -198,6 +217,7 @@ export class FlujoPermisos implements OnInit {
 
   readonly arbol = computed<TreeNode<Nodo>[]>(() => {
     const f = this.flujo();
+    const verVacantes = this.verVacantes();
     if (!f) return [];
     const ids = new Set(f.areas.map((a) => a.id));
     // Cada area cuelga de la que depende; abajo del todo, sus cargos con la gente.
@@ -207,12 +227,15 @@ export class FlujoPermisos implements OnInit {
         .filter((h) => h.padreId === area.id && !vistos.has(h.id))
         .sort((x, y) => x.nombre.localeCompare(y.nombre))
         .map((h) => nodo(h, vistos));
-      const cargos: TreeNode<Nodo>[] = area.cargos.map((cargo) => ({
-        key: `cargo-${area.id}-${cargo.nombre}`,
-        type: 'cargo',
-        data: { tipo: 'cargo', cargo, areaId: area.id, color: area.color },
-        expanded: true,
-      }));
+      const cargos: TreeNode<Nodo>[] = area.cargos
+        .filter((cargo) => verVacantes || !cargo.vacante)
+        .map((cargo) => ({
+          key: `cargo-${area.id}-${cargo.nombre}`,
+          type: 'cargo',
+          data: { tipo: 'cargo', cargo, areaId: area.id, color: area.color },
+          expanded: true,
+          ...(cargo.vacante ? { styleClass: 'gx-vacante' } : {}),
+        }));
       const children = [...hijas, ...cargos];
       return {
         key: `area-${area.id}`,
@@ -319,9 +342,36 @@ export class FlujoPermisos implements OnInit {
   });
 
   cargoDe(e: EmpleadoDto): string | null {
+    return this.cargoInfoDe(e)?.nombre ?? null;
+  }
+
+  cargoInfoDe(e: EmpleadoDto): CargoFlujo | null {
     const a = this.editando();
     if (!a) return null;
-    return a.cargos.find((c) => c.personas.some((p) => p.id === e.id))?.nombre ?? null;
+    return a.cargos.find((c) => c.personas.some((p) => p.id === e.id)) ?? null;
+  }
+
+  /** Nombra jefe con un clic a quien ya ocupa la jefatura por su cargo. */
+  async nombrarJefe(area: AreaFlujo, usuarioId: number): Promise<void> {
+    this.guardando.set(true);
+    try {
+      const r = await this.api.post<{ movido: boolean; ascendido: boolean }>(
+        `/config/areas/${area.id}/jefes`,
+        { usuarioId, esSuplente: false },
+      );
+      this.toast.add({
+        severity: 'success',
+        summary: `Jefe de ${area.nombre}`,
+        detail: r.ascendido ? 'Nombrado · ahora tiene rol Jefe de area' : 'Nombrado',
+        life: 6000,
+      });
+      if (this.editando()?.id === area.id) await this.recargarModal(area.id);
+      else await this.cargar();
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'Error', detail: mensajeDe(e, 'No se pudo nombrar') });
+    } finally {
+      this.guardando.set(false);
+    }
   }
 
   // ---------- modal del area ----------

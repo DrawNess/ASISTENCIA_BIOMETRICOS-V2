@@ -637,7 +637,7 @@ export class VacacionesService {
     // Listas desplegables en la hoja: genero y el catalogo de cargos de la
     // empresa. Se ponen celda por celda (exceljs tipa la validacion ahi).
     const ultima = Math.max(2, empleados.length + 1) + 200;
-    const cargos = await this.areas.cargos(u.empresaId);
+    const cargos = await this.areas.nombresDeCargos(u.empresaId);
     if (cargos.length > 0) {
       const listas = wb.addWorksheet('Listas');
       listas.state = 'hidden';

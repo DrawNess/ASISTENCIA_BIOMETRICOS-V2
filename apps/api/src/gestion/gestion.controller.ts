@@ -212,7 +212,7 @@ export class GestionController {
   @Get('cargos')
   @Roles('rrhh', 'admin')
   cargos(@UsuarioActual() u: UsuarioSesion) {
-    return this.areasSvc.cargos(u.empresaId);
+    return this.areasSvc.cargosDetalle(u.empresaId);
   }
 
   /** Un area no puede depender de si misma ni de una de sus hijas. */

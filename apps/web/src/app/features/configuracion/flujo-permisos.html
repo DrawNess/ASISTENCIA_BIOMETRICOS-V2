@@ -32,6 +32,10 @@
         <span><strong class="text-gx-heading">{{ sinCargo() }}</strong> personas todavia sin cargo en su ficha.</span>
       </div>
     }
+    <label class="text-gx-muted ml-auto flex items-center gap-2 self-center text-sm">
+      <p-checkbox [binary]="true" [ngModel]="verVacantes()" (ngModelChange)="verVacantes.set($event)" inputId="verVacantes" />
+      Mostrar cargos vacantes
+    </label>
   </div>
 </div>
 
@@ -150,6 +154,24 @@
                 }
               }
             }
+            <!-- Ocupa la jefatura por su cargo pero no esta nombrado: se conecta con un clic -->
+            @for (s of a.sugerenciasJefe; track s.empleadoId) {
+              <div class="text-gx-warn mt-1 flex items-center gap-1 text-[0.62rem]">
+                <i class="pi pi-id-card text-[0.6rem]"></i>
+                <span class="flex-1 truncate" [title]="s.nombre + ' · ' + s.cargo">{{ s.nombre }} es {{ s.cargo }}</span>
+                @if (s.usuarioId !== null) {
+                  <span
+                    class="text-gx-primary shrink-0 font-semibold hover:underline"
+                    role="button"
+                    tabindex="0"
+                    (click)="nombrarJefe(a, s.usuarioId); $event.stopPropagation()"
+                    (keydown.enter)="nombrarJefe(a, s.usuarioId); $event.stopPropagation()"
+                  >
+                    nombrar jefe
+                  </span>
+                }
+              </div>
+            }
           </div>
         </button>
       </ng-template>
@@ -157,7 +179,7 @@
       <!-- Un cargo y quien lo ocupa: las cajas del organigrama oficial. Cada persona se arrastra. -->
       <ng-template let-node pTemplate="cargo">
         @let c = node.data.cargo;
-        <div class="min-w-44 max-w-56 text-left">
+        <div class="min-w-44 max-w-56 text-left" [class.opacity-70]="c.vacante">
           <div class="flex items-start gap-2">
             <span class="mt-1 inline-block size-2 shrink-0 rounded-sm" [style.background]="node.data.color ?? '#d8dee4'"></span>
             <span class="text-xs leading-tight font-bold" [class.text-gx-warn]="c.nombre === 'Sin cargo'">
@@ -165,8 +187,21 @@
             </span>
           </div>
           <div class="text-gx-muted mt-0.5 text-[0.62rem]">
-            {{ c.personas.length }} {{ c.personas.length === 1 ? 'persona' : 'personas' }}
+            @if (c.vacante) {
+              <span class="italic">Vacante</span>
+            } @else {
+              {{ c.personas.length }} {{ c.personas.length === 1 ? 'persona' : 'personas' }}
+            }
+            @if (c.jefatura) {
+              <span> · jefatura del area</span>
+            }
           </div>
+          @if (c.deArea) {
+            <div class="text-gx-warn mt-0.5 text-[0.6rem]">cargo de {{ c.deArea }}</div>
+          }
+          @if (c.vacante) {
+            <div class="text-gx-muted mt-1 text-[0.62rem]">Nadie con este cargo todavia</div>
+          } @else {
           <div class="border-gx-border-soft mt-1.5 border-t pt-1.5">
             @for (p of visibles(c); track p.id) {
               <div
@@ -195,6 +230,7 @@
               <div class="text-gx-muted mt-0.5 text-[0.62rem]">y {{ resto(c) }} mas · toca el area para verlas</div>
             }
           </div>
+          }
         </div>
       </ng-template>
 
@@ -236,22 +272,50 @@
   [draggable]="false"
 >
   @if (editando(); as area) {
-    <!-- Jefes -->
+    <!-- A quien reporta el area: manda para permisos, tareas, anuncios y agenda -->
+    <div class="border-gx-border-soft bg-gx-surface-soft mb-4 flex items-start gap-2 rounded-lg border p-3 text-sm">
+      <i class="pi pi-arrow-up text-gx-muted mt-0.5 text-xs"></i>
+      @if (area.reportaA; as r) {
+        <div class="min-w-0">
+          Reporta a <b class="text-gx-ink">{{ nombresDe(r.jefes) }}</b>
+          <span class="text-gx-muted">· {{ r.area.nombre }}</span>
+          <div class="text-gx-muted mt-0.5 text-xs">
+            Los permisos del jefe de esta area los aprueba {{ nombre(r.jefes[0]!) }}, y desde ahi le
+            llegan tareas, anuncios y agenda.
+          </div>
+        </div>
+      } @else if (area.padreId === null) {
+        <div class="text-gx-muted">
+          Es la cabeza del organigrama: no reporta a nadie. Los permisos de su jefe van directo a RRHH.
+        </div>
+      } @else {
+        <div class="text-gx-muted">
+          Arriba no hay ningun jefe nombrado: los permisos del jefe de esta area van directo a RRHH.
+        </div>
+      }
+    </div>
+
+    <!-- Jefe del area -->
     <div class="text-gx-muted mb-2 text-[0.62rem] font-semibold tracking-wider uppercase">
-      Jefes · aprueban la primera etapa de los permisos
+      Jefe del area · responsable
     </div>
     @if (area.jefes.length === 0) {
       @if (area.aprueba; as ap) {
         <div class="border-gx-border-soft text-gx-muted rounded-lg border border-dashed p-3 text-sm">
-          Sin jefe propio: hoy aprueba <b class="text-gx-ink">{{ nombre(ap.jefes[0]!) }}</b>, jefe de
-          {{ ap.viaArea?.nombre }}. Si agregas uno aca, pasa a aprobar el.
+          Sin jefe nombrado. Hoy los permisos de esta gente los aprueba
+          <b class="text-gx-ink">{{ nombre(ap.jefes[0]!) }}</b>, jefe de {{ ap.viaArea?.nombre }}.
+          Si nombras uno aca, pasa a aprobar el.
         </div>
       } @else {
         <div class="border-gx-border-soft text-gx-muted rounded-lg border border-dashed p-3 text-sm">
-          Sin jefes. Las solicitudes de esta area van directo a RRHH.
+          Sin jefe nombrado y nadie arriba: las solicitudes de esta area van directo a RRHH.
         </div>
       }
     } @else {
+      <div class="text-gx-muted mb-2 text-xs">
+        Aprueba la primera etapa de los permisos de su gente, asigna tareas, publica anuncios y ve
+        la agenda del area.
+      </div>
       <div class="flex flex-col gap-2">
         @for (j of area.jefes; track j.id) {
           <div class="border-gx-border-soft flex items-center gap-2 rounded-lg border p-2">
@@ -272,9 +336,23 @@
         }
       </div>
     }
+    <!-- Ocupa la jefatura por su cargo pero no esta nombrado jefe -->
+    @for (s of area.sugerenciasJefe; track s.empleadoId) {
+      <div class="border-gx-warn/40 bg-gx-warn/10 mt-2 flex flex-wrap items-center gap-2 rounded-lg border p-2 text-sm">
+        <i class="pi pi-id-card text-gx-warn"></i>
+        <span class="min-w-0 flex-1">
+          <b>{{ s.nombre }}</b> es {{ s.cargo }}, pero no esta nombrado jefe del area.
+        </span>
+        @if (s.usuarioId !== null) {
+          <p-button label="Nombrar jefe" icon="pi pi-check" size="small" [disabled]="guardando()" (onClick)="nombrarJefe(area, s.usuarioId)" />
+        } @else {
+          <span class="text-gx-muted text-xs">No tiene usuario: crealo en Usuarios y vinculalo a su registro.</span>
+        }
+      </div>
+    }
     <div class="mt-2 flex items-end gap-2">
       <label class="flex flex-1 flex-col gap-1">
-        <span class="text-gx-muted text-xs font-semibold">Agregar jefe</span>
+        <span class="text-gx-muted text-xs font-semibold">Nombrar jefe</span>
         <p-select
           appendTo="body"
           [options]="disponibles()"
@@ -320,8 +398,11 @@
                 </div>
                 <div class="text-gx-muted truncate text-xs">
                   {{ e.sucursal.codigo }}-{{ e.pin }}
-                  @if (cargoDe(e); as cargo) {
-                    · {{ cargo }}
+                  @if (cargoInfoDe(e); as cargo) {
+                    · {{ cargo.nombre }}
+                    @if (cargo.deArea) {
+                      <span class="text-gx-warn">· cargo de {{ cargo.deArea }}</span>
+                    }
                   }
                 </div>
               </div>

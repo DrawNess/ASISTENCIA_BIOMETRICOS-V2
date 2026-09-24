@@ -696,3 +696,9 @@
   flex: 0;
   padding: 0;
 }
+
+/* Organigrama: un cargo del catalogo que nadie ocupa se dibuja punteado. */
+.gx-flujo .gx-vacante .p-organizationchart-node,
+.gx-flujo .p-organizationchart-node.gx-vacante {
+  border-style: dashed;
+}

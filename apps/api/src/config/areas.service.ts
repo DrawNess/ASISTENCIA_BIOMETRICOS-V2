@@ -19,6 +19,13 @@ export interface JefeEfectivo {
   heredado: boolean;
 }
 
+/** Un cargo del catalogo: a que area pertenece y si es la jefatura de esa area. */
+export interface CargoDef {
+  nombre: string;
+  areaId: number | null;
+  jefatura: boolean;
+}
+
 interface AreaConJefes {
   id: number;
   nombre: string;
@@ -142,6 +149,14 @@ export class AreasService {
     return null;
   }
 
+  /** Quien esta arriba de cada area: el jefe del area madre mas cercana que tenga uno. */
+  async superioresPorArea(empresaId: number): Promise<Map<number, JefeEfectivo | null>> {
+    const mapa = await this.mapa(empresaId);
+    return new Map(
+      [...mapa.values()].map((a) => [a.id, a.padreId !== null ? resolver(mapa, a.padreId) : null]),
+    );
+  }
+
   /** Areas sin ningun jefe en su cadena: sus permisos arrancan en RRHH. */
   async sinJefeEfectivo(empresaId: number): Promise<number[]> {
     const efectivos = await this.efectivosPorArea(empresaId);
@@ -221,24 +236,80 @@ export class AreasService {
 
   // ---------- catalogo de cargos ----------
 
-  async cargos(empresaId: number): Promise<string[]> {
+  /**
+   * El catalogo de cargos agrupado como el organigrama: cada cargo pertenece
+   * a un area y uno de ellos es su jefatura (el "Jefe de ..."). Las entradas
+   * viejas eran solo el nombre: se leen como cargo sin area.
+   */
+  async cargos(empresaId: number): Promise<CargoDef[]> {
     const fila = await this.prisma.client.ajuste.findUnique({
       where: { empresaId_clave: { empresaId, clave: 'cargos' } },
     });
     const lista = (fila?.valor as { lista?: unknown } | null)?.lista;
-    return Array.isArray(lista) ? lista.filter((x): x is string => typeof x === 'string') : [];
+    if (!Array.isArray(lista)) return [];
+    return lista.flatMap((x): CargoDef[] => {
+      if (typeof x === 'string') {
+        return x.trim() ? [{ nombre: x.trim(), areaId: null, jefatura: false }] : [];
+      }
+      if (x && typeof x === 'object' && typeof (x as { nombre?: unknown }).nombre === 'string') {
+        const c = x as { nombre: string; areaId?: unknown; jefatura?: unknown };
+        if (!c.nombre.trim()) return [];
+        return [
+          {
+            nombre: c.nombre.trim(),
+            areaId: typeof c.areaId === 'number' ? c.areaId : null,
+            jefatura: c.jefatura === true,
+          },
+        ];
+      }
+      return [];
+    });
   }
 
-  async guardarCargos(empresaId: number, lista: string[]): Promise<string[]> {
+  /** Solo los nombres, para la ficha, la plantilla de importacion y los reportes. */
+  async nombresDeCargos(empresaId: number): Promise<string[]> {
+    return (await this.cargos(empresaId)).map((c) => c.nombre);
+  }
+
+  /** El catalogo con el nombre del area de cada cargo, para las pantallas. */
+  async cargosDetalle(empresaId: number) {
+    const [lista, areas] = await Promise.all([
+      this.cargos(empresaId),
+      this.prisma.client.area.findMany({ where: { empresaId }, select: { id: true, nombre: true } }),
+    ]);
+    const nombre = new Map(areas.map((a) => [a.id, a.nombre]));
+    return lista.map((c) => ({
+      ...c,
+      areaNombre: c.areaId !== null ? (nombre.get(c.areaId) ?? null) : null,
+    }));
+  }
+
+  async guardarCargos(
+    empresaId: number,
+    lista: Array<string | { nombre: string; areaId?: number | null; jefatura?: boolean }>,
+  ): Promise<CargoDef[]> {
+    const areas = new Set(
+      (await this.prisma.client.area.findMany({ where: { empresaId }, select: { id: true } })).map(
+        (a) => a.id,
+      ),
+    );
     // Sin duplicados ni vacios, respetando el orden en que se cargaron.
     const vistos = new Set<string>();
-    const limpia = lista
-      .map((c) => c.trim())
-      .filter((c) => c.length > 0 && !vistos.has(c.toLowerCase()) && vistos.add(c.toLowerCase()));
+    const limpia: CargoDef[] = [];
+    for (const x of lista) {
+      const c = typeof x === 'string' ? { nombre: x } : x;
+      const nombre = c.nombre.trim();
+      if (!nombre || vistos.has(nombre.toLowerCase())) continue;
+      vistos.add(nombre.toLowerCase());
+      // Un area que ya no existe deja el cargo sin area; no rompe el catalogo.
+      const areaId = typeof c.areaId === 'number' && areas.has(c.areaId) ? c.areaId : null;
+      limpia.push({ nombre, areaId, jefatura: c.jefatura === true && areaId !== null });
+    }
+    const valor = JSON.parse(JSON.stringify({ lista: limpia }));
     await this.prisma.client.ajuste.upsert({
       where: { empresaId_clave: { empresaId, clave: 'cargos' } },
-      create: { empresaId, clave: 'cargos', valor: { lista: limpia } },
-      update: { valor: { lista: limpia } },
+      create: { empresaId, clave: 'cargos', valor },
+      update: { valor },
     });
     return limpia;
   }

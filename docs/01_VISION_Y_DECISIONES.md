@@ -391,3 +391,21 @@ motivo: nombrado jefe de X / dejó de ser jefe de X), `area.agregar_jefe`,
 `area.miembros`. De paso: `usuario.editar` guardaba en la auditoría la fila
 completa del usuario, hash de clave incluido; ahora guarda solo los campos
 visibles.
+
+**Cargos por área y jefatura (2026-09-24).** El catálogo de cargos deja de
+ser una lista plana: cada cargo pertenece a un área y uno de ellos es la
+jefatura de esa área (`ajuste 'cargos'` → `{lista: [{nombre, areaId,
+jefatura}]}`, las entradas viejas de solo texto se leen como cargo sin
+área). Con eso el organigrama dibuja los cargos de cada área como el
+oficial, vacantes incluidos (punteados, con un interruptor para ocultarlos),
+avisa cuando alguien tiene un cargo de otra área, y si una persona ocupa la
+jefatura por su cargo pero no está nombrada jefe, lo sugiere con "nombrar
+jefe" a un clic. El panel de cada área dice a quién reporta (el jefe del
+área de arriba: aprueba los permisos del jefe, y desde ahí llegan tareas,
+anuncios y agenda) y quién es su jefe. Al poner un cargo del catálogo en la
+ficha, una persona sin área pasa al área del cargo (auditado como
+`empleado.editar` con motivo). Gemmatex en dev queda con seis áreas bajo
+Gerencia General y sin sub-áreas: Administración y Finanzas, Comercial,
+Operaciones, Recursos Humanos (reporta al gerente, no a Finanzas), Soporte
+Técnico y Tecnología y Sistemas (`scripts/dev/organigrama-gemmatex-v2.sql`).
+La jerarquía de áreas sigue disponible para empresas que la necesiten.

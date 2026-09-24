@@ -41,7 +41,16 @@ const toleranciaSchema = z.object({
   ventanaSalidaMin: z.number().int().min(1).max(600),
 });
 
-const cargosSchema = z.object({ lista: z.array(z.string().trim().max(120)).max(300) });
+// Un cargo es un nombre, o nombre + area a la que pertenece + si es la jefatura de esa area.
+const cargoSchema = z.union([
+  z.string().trim().max(120),
+  z.object({
+    nombre: z.string().trim().max(120),
+    areaId: z.number().int().positive().nullish(),
+    jefatura: z.boolean().optional(),
+  }),
+]);
+const cargosSchema = z.object({ lista: z.array(cargoSchema).max(300) });
 
 const jefeSchema = z.object({
   usuarioId: z.number().int().positive(),

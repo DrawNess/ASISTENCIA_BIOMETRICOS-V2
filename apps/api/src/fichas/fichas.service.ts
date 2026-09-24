@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
+import { AreasService } from '../config/areas.service';
 
 export interface ContactoInput {
   orden?: number;
@@ -56,7 +57,10 @@ const CAMPOS_DEL_TRABAJADOR = [
 
 @Injectable()
 export class FichasService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly areas: AreasService,
+  ) {}
 
   /** rrhh y admin ven cualquier ficha; el resto, solo la propia. */
   private puedeVer(u: UsuarioSesion, empleadoId: number): boolean {
@@ -171,7 +175,42 @@ export class FichasService {
         despues: JSON.parse(JSON.stringify(campos)),
       },
     });
-    return ficha;
+
+    // El cargo lleva al area (organigrama): si RRHH pone un cargo del catalogo
+    // y la persona todavia no tiene area, va al area de ese cargo. Queda auditado.
+    let areaAsignada: { id: number; nombre: string } | null = null;
+    const cargoNuevo = typeof datos.cargo === 'string' ? datos.cargo.trim() : '';
+    if (esStaff && cargoNuevo) {
+      const def = (await this.areas.cargos(u.empresaId)).find(
+        (c) => c.nombre.toLowerCase() === cargoNuevo.toLowerCase(),
+      );
+      const emp = await this.prisma.client.empleado.findUnique({
+        where: { id: empleadoId },
+        select: { areaId: true },
+      });
+      if (def?.areaId && emp?.areaId === null) {
+        const area = await this.prisma.client.area.findFirst({
+          where: { id: def.areaId, empresaId: u.empresaId },
+          select: { id: true, nombre: true },
+        });
+        if (area) {
+          await this.prisma.client.empleado.update({ where: { id: empleadoId }, data: { areaId: area.id } });
+          await this.prisma.client.auditoria.create({
+            data: {
+              empresaId: u.empresaId,
+              usuarioId: u.id,
+              accion: 'empleado.editar',
+              entidad: 'empleado',
+              entidadId: String(empleadoId),
+              antes: { areaId: null },
+              despues: { areaId: area.id, motivo: `cargo ${def.nombre}` },
+            },
+          });
+          areaAsignada = area;
+        }
+      }
+    }
+    return { ...ficha, areaAsignada };
   }
 
   private soloCamposPropios(input: FichaInput): FichaInput {

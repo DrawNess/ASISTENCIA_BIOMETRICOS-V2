@@ -2,9 +2,10 @@ import { Module } from '@nestjs/common';
 import { FichasController } from './fichas.controller';
 import { FichasService } from './fichas.service';
 import { AuthModule } from '../auth/auth.module';
+import { ConfigModule } from '../config/config.module';
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, ConfigModule],
   controllers: [FichasController],
   providers: [FichasService],
 })
