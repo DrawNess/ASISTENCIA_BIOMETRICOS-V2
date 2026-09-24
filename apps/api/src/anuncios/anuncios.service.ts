@@ -320,16 +320,12 @@ export class AnunciosService {
       });
       destinatarios = usuarios.map((x) => x.id);
     } else {
-      // Le llega a toda la gente del area y de las que cuelgan de ella, y a sus jefes.
-      const abajo = await this.areas.descendientes(u.empresaId, areaId);
-      const [delArea, jefes] = await Promise.all([
-        this.prisma.client.usuario.findMany({
-          where: { empresaId: u.empresaId, activo: true, empleado: { areaId: { in: abajo } } },
-          select: { id: true },
-        }),
-        this.prisma.client.areaJefe.findMany({ where: { areaId: { in: abajo } }, select: { usuarioId: true } }),
-      ]);
-      destinatarios = [...new Set([...delArea.map((x) => x.id), ...jefes.map((x) => x.usuarioId)])];
+      // Le llega a toda la gente del area (las areas son planas, ADR-024).
+      const delArea = await this.prisma.client.usuario.findMany({
+        where: { empresaId: u.empresaId, activo: true, empleado: { areaId } },
+        select: { id: true },
+      });
+      destinatarios = delArea.map((x) => x.id);
     }
     const aAvisar = destinatarios.filter((id) => id !== u.id);
     if (aAvisar.length === 0) return;

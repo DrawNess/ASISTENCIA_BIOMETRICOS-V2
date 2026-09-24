@@ -110,7 +110,12 @@ UPDATE usuario SET empleado_id = (SELECT id FROM empleado WHERE empresa_id = 1 A
 UPDATE usuario SET empleado_id = (SELECT id FROM empleado WHERE empresa_id = 1 AND pin = 'RH')
  WHERE email = 'rrhh@gemmatex.com.bo' AND empleado_id IS NULL;
 
--- 5. Quien esta sin area pero tiene un cargo del catalogo, va al area de su cargo.
+-- 5. Las areas son planas (solo color y agrupacion) y ya no hay jefes nombrados
+--    por area: la cadena la dan los cargos y sus suplentes.
+UPDATE area SET padre_id = NULL WHERE empresa_id = 1;
+DELETE FROM area_jefe WHERE area_id IN (SELECT id FROM area WHERE empresa_id = 1);
+
+-- 6. Quien esta sin area pero tiene un cargo del catalogo, va al area de su cargo.
 UPDATE empleado e SET area_id = a.id
 FROM empleado_ficha f
 JOIN mapa m ON lower(m.cargo) = lower(f.cargo)

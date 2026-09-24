@@ -1,10 +1,11 @@
 <div class="mb-4">
-  <p class="text-gx-muted text-sm">
-    El organigrama por cargos, como el oficial: cada cargo cuelga del cargo al que reporta y el
-    color es su area. <b class="text-gx-ink">Arrastra a una persona</b> hasta otro cargo para
-    cambiarle el cargo (el area va con el), o hasta "Sin cargo" para sacarselo. <b class="text-gx-ink">Toca un cargo</b>
-    para ver quien lo ocupa, a quien reporta y quien aprueba sus permisos. La cadena, los niveles y
-    las relaciones se editan en "Cargos". El rol de la app (Trabajador, Jefe de area) no se toca
+  <div class="text-gx-muted text-[0.62rem] font-semibold tracking-wider uppercase">Paso 3 de 3</div>
+  <p class="text-gx-muted mt-1 text-sm">
+    El organigrama tal como quedo: cada cargo cuelga del cargo al que reporta y el color es su
+    area. <b class="text-gx-ink">Arrastra a una persona</b> hasta otro cargo para cambiarle el
+    cargo (el area va con el), o hasta "Sin cargo" para sacarselo. <b class="text-gx-ink">Toca un cargo</b>
+    para ver quien lo ocupa, a quien reporta, quien aprueba sus permisos y su suplente. La
+    estructura se cambia en 2 · Cargos. El rol de la app (Trabajador, Jefe de area) no se toca
     aca: se deriva solo de tener gente a cargo.
   </p>
   <div class="mt-3 flex flex-wrap gap-3">
@@ -257,6 +258,9 @@
       }
       @if (!c.enCatalogo) {
         <span class="text-gx-warn">· cargo fuera del catalogo</span>
+      }
+      @if (suplentesDe(c); as sup) {
+        <span>· suplente: {{ sup }}</span>
       }
     </div>
 

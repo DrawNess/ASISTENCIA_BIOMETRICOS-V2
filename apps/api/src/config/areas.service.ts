@@ -35,6 +35,8 @@ export interface CargoDef {
   nivel: NivelOrganizacional | null;
   /** Jerarquica manda; staff y externa se dibujan punteadas y no son jefes de nadie. */
   relacion: RelacionCargo;
+  /** Usuarios que cubren el cargo: aprueban y ven al equipo junto al titular, o en su lugar si esta vacante. */
+  suplentes: number[];
 }
 
 export interface PersonaCadena {
@@ -42,6 +44,8 @@ export interface PersonaCadena {
   usuarioId: number | null;
   empleadoId: number | null;
   cargo: string | null;
+  /** Cubre el cargo sin ocuparlo (suplente del catalogo). */
+  suplente?: boolean;
 }
 
 /** Un escalon de la cadena de mando: quienes estan ahi y por donde llega. */
@@ -76,11 +80,17 @@ interface EmpleadoCadena {
 }
 
 interface CtxCadena {
+  catalogo: CargoDef[];
   porClave: Map<string, CargoDef>;
-  mapa: Map<number, AreaConJefes>;
   empleados: EmpleadoCadena[];
   porArea: Map<number, EmpleadoCadena[]>;
   porUsuario: Map<number, EmpleadoCadena>;
+  /** Usuarios activos, para nombrar a un suplente que no tiene registro del biometrico. */
+  usuarios: Map<number, { nombreCompleto: string | null; email: string }>;
+}
+
+function nombresDe(personas: PersonaCadena[]): string {
+  return personas.map((p) => (p.suplente ? `${p.nombre} (suplente)` : p.nombre)).join(', ');
 }
 
 function etiquetaVia(via: Escalon['via']): string {
@@ -215,9 +225,12 @@ export class AreasService {
   // ---------- cadena de mando (ADR-024) ----------
 
   private async contextoCadena(empresaId: number): Promise<CtxCadena> {
-    const [catalogo, mapa, filas] = await Promise.all([
+    const [catalogo, usuarios, filas] = await Promise.all([
       this.cargos(empresaId),
-      this.mapa(empresaId),
+      this.prisma.client.usuario.findMany({
+        where: { empresaId, activo: true },
+        select: { id: true, nombreCompleto: true, email: true },
+      }),
       this.prisma.client.empleado.findMany({
         where: { empresaId, activo: true },
         select: {
@@ -242,19 +255,21 @@ export class AreasService {
       porArea.set(e.areaId, [...(porArea.get(e.areaId) ?? []), e]);
     }
     return {
+      catalogo,
       porClave: new Map(catalogo.map((c) => [clave(c.nombre), c])),
-      mapa,
       empleados,
       porArea,
       porUsuario: new Map(empleados.filter((e) => e.usuarioId !== null).map((e) => [e.usuarioId!, e])),
+      usuarios: new Map(usuarios.map((u) => [u.id, { nombreCompleto: u.nombreCompleto, email: u.email }])),
     };
   }
 
   /**
-   * Los escalones que hay arriba de una persona, en orden: quien ocupa cada
-   * cargo de arriba en su misma area (si uno esta vacante, el siguiente),
-   * despues el jefe nombrado del area y, subiendo, el de cada area madre.
-   * Staff y asesoria externa no mandan. Cada escalon dice por donde llega.
+   * Los escalones que hay arriba de una persona, siguiendo solo el catalogo
+   * de cargos: en cada cargo de arriba, quienes lo ocupan (prefiriendo los de
+   * su misma area) mas los suplentes del cargo; si nadie lo ocupa ni lo
+   * cubre, el siguiente. Staff y asesoria externa no mandan. Quien no tiene
+   * un cargo del catalogo arranca en la jefatura de su area.
    */
   private escalonesDe(ctx: CtxCadena, e: EmpleadoCadena): Escalon[] {
     const salida: Escalon[] = [];
@@ -264,51 +279,52 @@ export class AreasService {
       empleadoId: x.id,
       cargo: x.cargo,
     });
-    const jefeComoPersona = (j: JefeInfo): PersonaCadena => {
-      const x = ctx.porUsuario.get(j.id);
+    const suplente = (id: number): PersonaCadena => {
+      const x = ctx.porUsuario.get(id);
+      const u = ctx.usuarios.get(id);
       return {
-        nombre: j.nombreCompleto?.trim() || j.email,
-        usuarioId: j.id,
+        nombre: x?.nombre ?? u?.nombreCompleto?.trim() ?? u?.email ?? `usuario ${id}`,
+        usuarioId: id,
         empleadoId: x?.id ?? null,
         cargo: x?.cargo ?? null,
+        suplente: true,
       };
     };
-    // 1) La cadena de cargos. El cargo de arriba puede ser de otra area (el Jefe
-    //    Comercial reporta al Gerente General): se busca a quien lo ocupa en
-    //    toda la empresa, prefiriendo a los de la misma area si hay varios.
-    let c = e.cargo ? ctx.porClave.get(clave(e.cargo)) : undefined;
-    const vistos = new Set<string>();
-    while (c && c.reportaA && !vistos.has(clave(c.nombre))) {
-      vistos.add(clave(c.nombre));
-      const padre = ctx.porClave.get(clave(c.reportaA));
-      if (!padre) break;
-      if (padre.relacion === 'jerarquica') {
-        const todos = ctx.empleados.filter((x) => x.id !== e.id && clave(x.cargo ?? '') === clave(padre.nombre));
-        const mismos = todos.filter((x) => x.areaId === e.areaId);
-        const titulares = mismos.length > 0 ? mismos : todos;
-        if (titulares.length > 0) {
-          salida.push({ personas: titulares.map(persona), via: { tipo: 'cargo', nombre: padre.nombre }, areaId: titulares[0]!.areaId });
-        }
+    const escalonDe = (cargo: CargoDef): Escalon | null => {
+      if (cargo.relacion !== 'jerarquica') return null;
+      const todos = ctx.empleados.filter((x) => x.id !== e.id && clave(x.cargo ?? '') === clave(cargo.nombre));
+      const mismos = todos.filter((x) => x.areaId === e.areaId);
+      const titulares = (mismos.length > 0 ? mismos : todos).map(persona);
+      const suplentes = cargo.suplentes
+        .filter((id) => id !== e.usuarioId && !titulares.some((t) => t.usuarioId === id))
+        .map(suplente);
+      const personas = [...titulares, ...suplentes];
+      if (personas.length === 0) return null;
+      return { personas, via: { tipo: 'cargo', nombre: cargo.nombre }, areaId: cargo.areaId ?? e.areaId };
+    };
+    const subir = (desde: CargoDef, incluirDesde: boolean) => {
+      const vistos = new Set<string>();
+      let c: CargoDef | undefined = desde;
+      if (incluirDesde) {
+        const esc = escalonDe(c);
+        if (esc) salida.push(esc);
       }
-      c = padre;
-    }
-    // 2) El jefe nombrado del area (respaldo); 3) el de cada area de arriba.
-    if (e.areaId === null) return salida;
-    const area = ctx.mapa.get(e.areaId);
-    if (!area) return salida;
-    const propios = area.jefes.filter((j) => j.id !== e.usuarioId);
-    if (propios.length > 0) {
-      salida.push({ personas: propios.map(jefeComoPersona), via: { tipo: 'area', nombre: area.nombre }, areaId: area.id });
-    }
-    const vistosA = new Set<number>([area.id]);
-    let actual = area.padreId !== null ? ctx.mapa.get(area.padreId) : undefined;
-    while (actual && !vistosA.has(actual.id)) {
-      vistosA.add(actual.id);
-      const js = actual.jefes.filter((j) => j.id !== e.usuarioId);
-      if (js.length > 0) {
-        salida.push({ personas: js.map(jefeComoPersona), via: { tipo: 'superior', nombre: actual.nombre }, areaId: actual.id });
+      while (c && c.reportaA && !vistos.has(clave(c.nombre))) {
+        vistos.add(clave(c.nombre));
+        const padre: CargoDef | undefined = ctx.porClave.get(clave(c.reportaA));
+        if (!padre) break;
+        const esc = escalonDe(padre);
+        if (esc) salida.push(esc);
+        c = padre;
       }
-      actual = actual.padreId !== null ? ctx.mapa.get(actual.padreId) : undefined;
+    };
+    const propio = e.cargo ? ctx.porClave.get(clave(e.cargo)) : undefined;
+    if (propio) {
+      subir(propio, false);
+    } else if (e.areaId !== null) {
+      // Sin cargo del catalogo: manda la jefatura de su area, y de ahi para arriba.
+      const jefatura = ctx.catalogo.find((c) => c.jefatura && c.areaId === e.areaId);
+      if (jefatura) subir(jefatura, true);
     }
     return salida;
   }
@@ -384,7 +400,6 @@ export class AreasService {
     for (const e of ctx.empleados) {
       for (const id of this.aprobadorEn(this.escalonesDe(ctx, e), e.usuarioId)?.usuarioIds ?? []) salida.add(id);
     }
-    for (const a of ctx.mapa.values()) for (const j of a.jefes) salida.add(j.id);
     return salida;
   }
 
@@ -408,9 +423,9 @@ export class AreasService {
 
   /**
    * La gente a cargo de un usuario segun el organigrama: todos los que lo
-   * tienen en algun escalon de su cadena (directos e indirectos), mas la
-   * gente de las areas que dirige como jefe nombrado (respaldo). Es el
-   * alcance de tareas, agenda y anuncios (ADR-024).
+   * tienen en algun escalon de su cadena (directos e indirectos), como
+   * titular o como suplente. Es el alcance de tareas, agenda y anuncios
+   * (ADR-024).
    */
   async equipoDe(
     empresaId: number,
@@ -429,22 +444,18 @@ export class AreasService {
       if (e.usuarioId === usuarioId) continue;
       if (this.escalonesDe(ctx, e).some((esc) => esc.personas.some((p) => p.usuarioId === usuarioId))) sumar(e);
     }
-    for (const areaId of await this.subarbolDeJefe(empresaId, usuarioId)) {
-      areaIds.add(areaId);
-      for (const e of ctx.porArea.get(areaId) ?? []) if (e.usuarioId !== usuarioId) sumar(e);
-    }
     return { empleadoIds: [...empleadoIds], usuarioIds: [...usuarioIds], areaIds: [...areaIds] };
   }
 
   /** Texto corto para pantallas: "Maria Perez" + "Encargado de Almacen" / "Jefe de Comercial". */
   describirSuperior(s: SuperiorInmediato | null): { nombres: string; via: string } | null {
     if (!s) return null;
-    return { nombres: s.personas.map((p) => p.nombre).join(', '), via: etiquetaVia(s.via) };
+    return { nombres: nombresDe(s.personas), via: etiquetaVia(s.via) };
   }
 
   describirAprobador(a: Aprobador | null): { nombres: string; via: string } | null {
     if (!a) return null;
-    return { nombres: a.personas.map((p) => p.nombre).join(', '), via: a.etiqueta };
+    return { nombres: nombresDe(a.personas), via: a.etiqueta };
   }
 
   /**
@@ -588,7 +599,7 @@ export class AreasService {
     return lista.flatMap((x): CargoDef[] => {
       if (typeof x === 'string') {
         return x.trim()
-          ? [{ nombre: x.trim(), areaId: null, jefatura: false, reportaA: null, nivel: null, relacion: 'jerarquica' }]
+          ? [{ nombre: x.trim(), areaId: null, jefatura: false, reportaA: null, nivel: null, relacion: 'jerarquica', suplentes: [] }]
           : [];
       }
       if (x && typeof x === 'object' && typeof (x as { nombre?: unknown }).nombre === 'string') {
@@ -599,6 +610,7 @@ export class AreasService {
           reportaA?: unknown;
           nivel?: unknown;
           relacion?: unknown;
+          suplentes?: unknown;
         };
         if (!c.nombre.trim()) return [];
         return [
@@ -609,6 +621,9 @@ export class AreasService {
             reportaA: typeof c.reportaA === 'string' && c.reportaA.trim() ? c.reportaA.trim() : null,
             nivel: esNivelOrganizacional(c.nivel) ? c.nivel : null,
             relacion: esRelacionCargo(c.relacion) ? c.relacion : 'jerarquica',
+            suplentes: Array.isArray(c.suplentes)
+              ? c.suplentes.filter((n): n is number => typeof n === 'number')
+              : [],
           },
         ];
       }
@@ -623,14 +638,20 @@ export class AreasService {
 
   /** El catalogo con el nombre del area de cada cargo, para las pantallas. */
   async cargosDetalle(empresaId: number) {
-    const [lista, areas] = await Promise.all([
+    const [lista, areas, usuarios] = await Promise.all([
       this.cargos(empresaId),
       this.prisma.client.area.findMany({ where: { empresaId }, select: { id: true, nombre: true } }),
+      this.prisma.client.usuario.findMany({
+        where: { empresaId, activo: true },
+        select: { id: true, nombreCompleto: true, email: true },
+      }),
     ]);
     const nombre = new Map(areas.map((a) => [a.id, a.nombre]));
+    const usuario = new Map(usuarios.map((u) => [u.id, u.nombreCompleto?.trim() || u.email]));
     return lista.map((c) => ({
       ...c,
       areaNombre: c.areaId !== null ? (nombre.get(c.areaId) ?? null) : null,
+      suplentesNombres: c.suplentes.map((id) => usuario.get(id) ?? `usuario ${id}`),
     }));
   }
 
@@ -645,14 +666,16 @@ export class AreasService {
           reportaA?: string | null;
           nivel?: string | null;
           relacion?: string | null;
+          suplentes?: number[] | null;
         }
     >,
   ): Promise<CargoDef[]> {
-    const areas = new Set(
-      (await this.prisma.client.area.findMany({ where: { empresaId }, select: { id: true } })).map(
-        (a) => a.id,
-      ),
-    );
+    const [filasAreas, filasUsuarios] = await Promise.all([
+      this.prisma.client.area.findMany({ where: { empresaId }, select: { id: true } }),
+      this.prisma.client.usuario.findMany({ where: { empresaId, activo: true }, select: { id: true } }),
+    ]);
+    const areas = new Set(filasAreas.map((a) => a.id));
+    const usuariosActivos = new Set(filasUsuarios.map((u) => u.id));
     // Sin duplicados ni vacios, respetando el orden en que se cargaron.
     const vistos = new Set<string>();
     const limpia: CargoDef[] = [];
@@ -670,6 +693,8 @@ export class AreasService {
         reportaA: typeof c.reportaA === 'string' && c.reportaA.trim() ? c.reportaA.trim() : null,
         nivel: esNivelOrganizacional(c.nivel) ? c.nivel : null,
         relacion: esRelacionCargo(c.relacion) ? c.relacion : 'jerarquica',
+        // Un suplente es un usuario activo de la empresa; los demas se descartan.
+        suplentes: [...new Set((c.suplentes ?? []).filter((id) => usuariosActivos.has(id)))],
       });
     }
     // "Reporta a" apunta a un cargo del catalogo (con su nombre canonico), nunca

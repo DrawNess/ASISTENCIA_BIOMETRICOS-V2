@@ -33,6 +33,8 @@ export interface EmpleadoDto {
   sucursal: { codigo: string; nombre: string; color: string | null };
   area: { id: number; nombre: string; color: string | null } | null;
   dispositivoHabitual: { id: number; sn: string; alias: string | null } | null;
+  /** Cargo de la ficha (lo manda /empleados para ordenar a la gente por cargo). */
+  cargo?: string | null;
 }
 
 export interface DispositivoDto {

@@ -138,22 +138,7 @@ export class ConfigService {
     return { ok: true };
   }
 
-  // ---------- Jefes de area (destraba el flujo de permisos) ----------
-
-  private areasConJefesBase(empresaId: number) {
-    return this.prisma.client.area.findMany({
-      where: { empresaId },
-      include: {
-        jefes: {
-          include: {
-            usuario: { select: { id: true, nombreCompleto: true, email: true, rol: true } },
-          },
-        },
-        _count: { select: { empleados: true } },
-      },
-      orderBy: { nombre: 'asc' },
-    });
-  }
+  // ---------- Organigrama (ADR-024) ----------
 
   /**
    * El organigrama por cargos, como el oficial (ADR-024): cada cargo del
@@ -281,77 +266,13 @@ export class ConfigService {
     };
   }
 
-  /** Candidatos a jefe: usuarios que pueden aprobar (jefe_area/rrhh/admin). */
-  /** Areas con sus jefes propios y quien aprueba de verdad (propio o heredado). */
-  async areasConJefes(empresaId: number) {
-    const [areas, efectivos] = await Promise.all([
-      this.areasConJefesBase(empresaId),
-      this.areas.efectivosPorArea(empresaId),
-    ]);
-    return areas.map((a) => {
-      const e = efectivos.get(a.id) ?? null;
-      return {
-        ...a,
-        aprueba: e
-          ? { jefes: e.jefes, viaArea: e.heredado ? { id: e.areaId, nombre: e.nombre } : null }
-          : null,
-      };
-    });
-  }
-
-  /** Cualquier usuario activo puede ser jefe: al nombrarlo, el rol lo sigue (ADR-023). */
-  candidatosJefe(empresaId: number) {
+  /** Usuarios activos de la empresa: para elegir suplentes de un cargo. */
+  usuariosElegibles(empresaId: number) {
     return this.prisma.client.usuario.findMany({
       where: { empresaId, activo: true },
       select: { id: true, nombreCompleto: true, email: true, rol: true },
       orderBy: [{ nombreCompleto: 'asc' }, { email: 'asc' }],
     });
-  }
-
-  async agregarJefe(u: UsuarioSesion, areaId: number, usuarioId: number, esSuplente: boolean) {
-    const area = await this.prisma.client.area.findFirst({
-      where: { id: areaId, empresaId: u.empresaId },
-    });
-    const usuario = await this.prisma.client.usuario.findFirst({
-      where: { id: usuarioId, empresaId: u.empresaId },
-    });
-    if (!area || !usuario) throw new NotFoundException();
-    await this.prisma.client.areaJefe.upsert({
-      where: { areaId_usuarioId: { areaId, usuarioId } },
-      update: { esSuplente },
-      create: { areaId, usuarioId, esSuplente },
-    });
-    await this.auditar(u, 'area.agregar_jefe', 'area', areaId, null, { usuarioId, esSuplente });
-    // El usuario y su registro del biometrico son la misma persona: el jefe
-    // pertenece al area que dirige, asi no aparece en dos lugares.
-    let movido = false;
-    if (usuario.empleadoId !== null) {
-      const emp = await this.prisma.client.empleado.findUnique({ where: { id: usuario.empleadoId } });
-      if (emp && emp.areaId !== areaId) {
-        await this.prisma.client.empleado.update({ where: { id: emp.id }, data: { areaId } });
-        await this.auditar(u, 'empleado.editar', 'empleado', emp.id, { areaId: emp.areaId }, { areaId, motivo: 'nombrado jefe' });
-        movido = true;
-      }
-    }
-    // El rol acompana al organigrama (ADR-024).
-    const cambios = await this.areas.sincronizarRoles(u.empresaId, u.id);
-    const ascendido = cambios.some((c) => c.usuarioId === usuarioId && c.a === 'jefe_area');
-    return { ok: true, movido, ascendido };
-  }
-
-  async quitarJefe(u: UsuarioSesion, areaId: number, usuarioId: number) {
-    const area = await this.prisma.client.area.findFirst({
-      where: { id: areaId, empresaId: u.empresaId },
-    });
-    if (!area) throw new NotFoundException();
-    await this.prisma.client.areaJefe
-      .delete({ where: { areaId_usuarioId: { areaId, usuarioId } } })
-      .catch(() => undefined);
-    await this.auditar(u, 'area.quitar_jefe', 'area', areaId, { usuarioId }, null);
-    // Si ya no tiene gente a cargo, deja de ser jefe de area (ADR-024; rrhh/admin no cambian).
-    const cambios = await this.areas.sincronizarRoles(u.empresaId, u.id);
-    const descendido = cambios.some((c) => c.usuarioId === usuarioId && c.a === 'trabajador');
-    return { ok: true, descendido };
   }
 
   // ---------- helpers ----------

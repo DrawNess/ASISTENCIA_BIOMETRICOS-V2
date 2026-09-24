@@ -4,7 +4,6 @@ import {
   Controller,
   Delete,
   Get,
-  HttpCode,
   Param,
   ParseIntPipe,
   Patch,
@@ -54,11 +53,6 @@ const cargoSchema = z.union([
   }),
 ]);
 const cargosSchema = z.object({ lista: z.array(cargoSchema).max(300) });
-
-const jefeSchema = z.object({
-  usuarioId: z.number().int().positive(),
-  esSuplente: z.boolean().optional(),
-});
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const r = schema.safeParse(body);
@@ -129,37 +123,15 @@ export class ConfigController {
     return guardada;
   }
 
-  // Jefes de area
-  /** Datos del organigrama de permisos (quien aprueba a quien). */
+  /** El organigrama por cargos (ADR-024). */
   @Get('flujo-permisos')
   flujoPermisos(@UsuarioActual() u: UsuarioSesion) {
     return this.config.flujoPermisos(u.empresaId);
   }
 
-  @Get('areas-jefes')
-  areasConJefes(@UsuarioActual() u: UsuarioSesion) {
-    return this.config.areasConJefes(u.empresaId);
-  }
-  @Get('candidatos-jefe')
-  candidatosJefe(@UsuarioActual() u: UsuarioSesion) {
-    return this.config.candidatosJefe(u.empresaId);
-  }
-  @Post('areas/:id/jefes')
-  @HttpCode(200)
-  agregarJefe(
-    @UsuarioActual() u: UsuarioSesion,
-    @Param('id', ParseIntPipe) id: number,
-    @Body() body: unknown,
-  ) {
-    const { usuarioId, esSuplente } = parse(jefeSchema, body);
-    return this.config.agregarJefe(u, id, usuarioId, esSuplente ?? false);
-  }
-  @Delete('areas/:id/jefes/:usuarioId')
-  quitarJefe(
-    @UsuarioActual() u: UsuarioSesion,
-    @Param('id', ParseIntPipe) id: number,
-    @Param('usuarioId', ParseIntPipe) usuarioId: number,
-  ) {
-    return this.config.quitarJefe(u, id, usuarioId);
+  /** Usuarios activos, para elegir suplentes de un cargo. */
+  @Get('usuarios-elegibles')
+  usuariosElegibles(@UsuarioActual() u: UsuarioSesion) {
+    return this.config.usuariosElegibles(u.empresaId);
   }
 }

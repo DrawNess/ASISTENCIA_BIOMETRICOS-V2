@@ -484,3 +484,18 @@ jefes nombrados por área quedan como respaldo en "Áreas y jefes" y no se
 muestran en el organigrama. Aclaración del usuario: el rol de la app
 (Trabajador, Jefe de área, RRHH, Admin) es distinto del cargo; el rol solo
 se deriva de si el cargo tiene gente abajo.
+
+**Addendum ADR-024 · un solo flujo de configuración (2026-09-24, noche).**
+Áreas, Cargos y Organigrama son tres pasos de una misma cosa y ya no se
+pisan: **1 · Áreas** es solo nombre y color (se quitaron "depende de", las
+sub-áreas, "Personas" y "Jefes"); **2 · Cargos** es la estructura (área,
+reporta a, nivel, relación, jefatura) más quién ocupa cada cargo
+("Personas", `PUT /cargos/:nombre/personas`) y el **suplente** del cargo
+(usuarios que aprueban y ven al equipo junto al titular, o en su lugar si
+está vacante); **3 · Organigrama** es la vista, con arrastrar como atajo.
+El "jefe nombrado por área" (`area_jefe`) desaparece de la lógica: la
+cadena de mando sale únicamente de los cargos y sus suplentes; quien no
+tiene un cargo del catálogo arranca en la jefatura de su área. Las áreas
+son planas (`padre_id` queda sin uso). Alcance de lectura de permisos,
+tareas, anuncios y agenda: la gente a cargo por cadena. Borrar un área se
+bloquea si tiene cargos o personas.

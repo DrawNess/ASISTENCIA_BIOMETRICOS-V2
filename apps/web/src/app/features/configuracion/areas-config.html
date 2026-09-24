@@ -1,79 +1,48 @@
 <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
-  <p class="text-gx-muted max-w-2xl text-sm">
-    Las areas son la agrupacion (y el color) del organigrama, y sirven para reportes, tareas y
-    anuncios. Quien aprueba permisos lo decide la cadena de cargos ("Cargos" y "Organigrama"). El
-    jefe nombrado aca es un respaldo: manda solo cuando la cadena de cargos no tiene a nadie con
-    usuario, y ve tareas y anuncios de toda el area.
-  </p>
+  <div class="max-w-2xl">
+    <div class="text-gx-muted text-[0.62rem] font-semibold tracking-wider uppercase">Paso 1 de 3</div>
+    <p class="text-gx-muted mt-1 text-sm">
+      Las areas son la agrupacion y el color de las cajas del organigrama, y sirven para reportes y
+      anuncios. Nada mas: quien reporta a quien se arma en <b class="text-gx-ink">2 · Cargos</b> y la
+      gente se ubica en cada cargo, o arrastrando en <b class="text-gx-ink">3 · Organigrama</b>.
+    </p>
+  </div>
   <p-button label="Nueva area" icon="pi pi-plus" (onClick)="nuevaArea()" />
 </div>
-
-@if (sinJefeEfectivo() > 0 && !cargando()) {
-  <div class="border-gx-warn/40 bg-gx-warn/10 text-gx-heading mb-4 flex items-start gap-2 rounded-lg border p-3 text-sm">
-    <i class="pi pi-exclamation-triangle text-gx-warn mt-0.5"></i>
-    <span><strong>{{ sinJefeEfectivo() }}</strong> area(s) sin jefe en su cadena: sus permisos van directo a RRHH.</span>
-  </div>
-}
 
 <div class="gx-card p-0! overflow-hidden">
   <table class="w-full text-sm">
     <thead>
       <tr class="text-gx-navy bg-gx-active/40 border-gx-border-soft border-b text-xs uppercase">
         <th class="px-4 py-2 text-left">Area</th>
+        <th class="px-3 py-2 text-left">Cargos</th>
         <th class="px-3 py-2 text-right">Personas</th>
-        <th class="px-3 py-2 text-left">Jefe nombrado (respaldo)</th>
         <th class="px-3 py-2"></th>
       </tr>
     </thead>
     <tbody>
       @if (cargando()) {
         <tr><td colspan="4" class="text-gx-muted px-4 py-8 text-center">Cargando...</td></tr>
+      } @else if (areas().length === 0) {
+        <tr><td colspan="4" class="text-gx-muted px-4 py-8 text-center">Todavia no hay areas. Crea la primera.</td></tr>
       }
-      @for (f of filas(); track f.area.id) {
-        @let a = f.area;
+      @for (a of areas(); track a.id) {
         <tr class="border-gx-border-soft border-b last:border-0">
           <td class="px-4 py-2">
-            <div class="flex items-center gap-2" [style.padding-left.rem]="f.nivel * 1.5">
-              @if (f.nivel > 0) {
-                <span class="text-gx-border">└</span>
-              }
-              <span class="inline-block size-2.5 shrink-0 rounded-full" [style.background]="a.color ?? '#d8dee4'"></span>
+            <div class="flex items-center gap-2">
+              <span class="inline-block size-3 shrink-0 rounded-sm" [style.background]="a.color ?? '#d8dee4'"></span>
               <span class="font-semibold">{{ a.nombre }}</span>
-              @if (f.nivel === 0 && a.padreId === null) {
-                <button
-                  type="button"
-                  class="text-gx-primary ml-1 text-xs hover:underline"
-                  title="Crear un area que dependa de esta"
-                  (click)="nuevaArea(a.id)"
-                >
-                  + sub-area
-                </button>
-              }
             </div>
           </td>
-          <td class="px-3 py-2 text-right tabular-nums">{{ a._count.empleados }}</td>
           <td class="px-3 py-2">
-            @if (a.jefes.length > 0) {
-              @for (j of a.jefes; track j.usuarioId) {
-                <p-tag
-                  [severity]="j.esSuplente ? 'secondary' : 'info'"
-                  [value]="nombreJefe(j.usuario) + (j.esSuplente ? ' (suplente)' : '')"
-                  styleClass="mr-1"
-                />
-              }
-            } @else if (a.aprueba; as ap) {
-              <span class="text-gx-muted text-xs">
-                <i class="pi pi-arrow-up text-[0.6rem]"></i>
-                {{ nombreJefe(ap.jefes[0]!) }}{{ ap.jefes.length > 1 ? ' y ' + (ap.jefes.length - 1) + ' mas' : '' }}
-                · jefe de {{ ap.viaArea?.nombre }}
-              </span>
+            @if (cargosDe(a).length > 0) {
+              <span class="text-gx-muted text-xs">{{ cargosDe(a).length }} · {{ cargosDe(a).slice(0, 4).join(', ') }}{{ cargosDe(a).length > 4 ? '…' : '' }}</span>
             } @else {
-              <span class="text-gx-muted text-xs">Sin jefe nombrado · manda la cadena de cargos</span>
+              <span class="text-gx-warn text-xs">Sin cargos todavia · agregalos en Cargos</span>
             }
           </td>
+          <td class="px-3 py-2 text-right tabular-nums">{{ a._count.empleados }}</td>
           <td class="px-3 py-2 text-right whitespace-nowrap">
-            <p-button label="Personas" icon="pi pi-users" size="small" [text]="true" (onClick)="abrirMiembros(a)" />
-            <p-button label="Jefes" icon="pi pi-user" size="small" [text]="true" (onClick)="modalJefes.set(a)" />
             <p-button label="Editar" size="small" [text]="true" (onClick)="editarArea(a)" />
             <p-button icon="pi pi-trash" size="small" severity="danger" [text]="true" (onClick)="borrarArea(a)" />
           </td>
@@ -83,39 +52,23 @@
   </table>
 </div>
 
-<!-- Modal area: nombre, color y de quien depende -->
+<!-- Modal area: nombre y color -->
 <p-dialog
   [header]="editandoArea() ? 'Editar area' : 'Nueva area'"
   [visible]="modalArea()"
   (visibleChange)="modalArea.set($event)"
   [modal]="true"
-  [style]="{ width: '26rem' }"
+  [style]="{ width: '24rem' }"
   [draggable]="false"
 >
   <form class="flex flex-col gap-4 pt-1" [formGroup]="formArea">
     <label class="flex flex-col gap-1.5">
       <span class="text-gx-muted text-xs font-semibold">Nombre</span>
-      <input pInputText formControlName="nombre" placeholder="Ej: Ventas" />
-    </label>
-    <label class="flex flex-col gap-1.5">
-      <span class="text-gx-muted text-xs font-semibold">Depende de</span>
-      <p-select
-        appendTo="body"
-        formControlName="padreId"
-        [options]="opcionesPadre()"
-        optionLabel="etiqueta"
-        optionValue="id"
-        [showClear]="true"
-        placeholder="Ninguna (area de primer nivel)"
-        styleClass="w-full"
-      />
-      <span class="text-gx-muted text-xs">
-        Si esta area no tiene jefe propio, aprueba el jefe del area de la que depende.
-      </span>
+      <input pInputText formControlName="nombre" placeholder="Ej: Comercial" />
     </label>
     <div class="flex flex-col gap-1.5">
-      <span class="text-gx-muted text-xs font-semibold">Color</span>
-      <div class="flex gap-2">
+      <span class="text-gx-muted text-xs font-semibold">Color (el de sus cajas en el organigrama)</span>
+      <div class="flex flex-wrap gap-2">
         @for (c of paleta; track c) {
           <button
             type="button"
@@ -131,102 +84,5 @@
   <ng-template #footer>
     <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="modalArea.set(false)" />
     <p-button label="Guardar" (onClick)="guardarArea()" />
-  </ng-template>
-</p-dialog>
-
-<!-- Modal jefes -->
-<p-dialog
-  [header]="'Jefes de ' + (modalJefes()?.nombre ?? '')"
-  [visible]="modalJefes() !== null"
-  (visibleChange)="!$event && modalJefes.set(null)"
-  [modal]="true"
-  [style]="{ width: '30rem' }"
-  [draggable]="false"
->
-  @if (modalJefes(); as area) {
-    <div class="mb-4 flex flex-col gap-2">
-      @for (j of area.jefes; track j.usuarioId) {
-        <div class="border-gx-border-soft flex items-center justify-between rounded-lg border px-3 py-2">
-          <div>
-            <span class="font-semibold">{{ nombreJefe(j.usuario) }}</span>
-            <span class="gx-role-pill gx-role-{{ j.usuario.rol }} ml-2">{{ labelRol(j.usuario.rol) }}</span>
-            @if (j.esSuplente) {
-              <span class="text-gx-muted ml-1 text-xs">suplente</span>
-            }
-          </div>
-          <p-button icon="pi pi-times" size="small" severity="danger" [text]="true" (onClick)="quitarJefe(j.usuarioId)" />
-        </div>
-      } @empty {
-        @if (area.aprueba; as ap) {
-          <p class="text-gx-muted text-sm">
-            Sin jefe propio: hoy aprueba <b class="text-gx-ink">{{ nombreJefe(ap.jefes[0]!) }}</b>, jefe de
-            {{ ap.viaArea?.nombre }}. Si agregas uno aca, pasa a aprobar el.
-          </p>
-        } @else {
-          <p class="text-gx-muted text-sm italic">Sin jefes. Las solicitudes de esta area van directo a RRHH.</p>
-        }
-      }
-    </div>
-    <div class="border-gx-border-soft flex items-end gap-2 border-t pt-4">
-      <label class="flex flex-1 flex-col gap-1.5">
-        <span class="text-gx-muted text-xs font-semibold">Agregar jefe</span>
-        <p-select
-          appendTo="body"
-          [options]="candidatosLibres()"
-          optionValue="id"
-          [ngModel]="nuevoJefe()"
-          (ngModelChange)="nuevoJefe.set($event)"
-          [ngModelOptions]="{ standalone: true }"
-          [filter]="true"
-          filterBy="nombreCompleto,email"
-          placeholder="Elegir usuario"
-          styleClass="w-full"
-        >
-          <ng-template let-c #item>{{ c.nombreCompleto || c.email }} · {{ labelRol(c.rol) }}</ng-template>
-          <ng-template let-c #selectedItem>{{ c.nombreCompleto || c.email }}</ng-template>
-        </p-select>
-      </label>
-      <label class="flex items-center gap-2 pb-2">
-        <p-checkbox [ngModel]="nuevoSuplente()" (ngModelChange)="nuevoSuplente.set($event)" [ngModelOptions]="{ standalone: true }" [binary]="true" inputId="sup" />
-        <span class="text-sm">Suplente</span>
-      </label>
-      <p-button label="Agregar" [disabled]="!nuevoJefe()" (onClick)="agregarJefe()" />
-    </div>
-  }
-</p-dialog>
-
-<!-- Modal personas del area -->
-<p-dialog
-  [header]="'Personas de ' + (modalMiembros()?.nombre ?? '')"
-  [visible]="modalMiembros() !== null"
-  (visibleChange)="!$event && modalMiembros.set(null)"
-  [modal]="true"
-  [style]="{ width: '32rem' }"
-  [draggable]="false"
->
-  @if (modalMiembros(); as area) {
-    <p class="text-gx-muted mb-3 text-sm">
-      Marca a quienes trabajan en <b class="text-gx-ink">{{ area.nombre }}</b>. Al guardar, los que
-      desmarques quedan sin area y los que marques se mueven aca aunque hoy esten en otra.
-    </p>
-    <p-multiselect
-      appendTo="body"
-      [options]="opcionesMiembros()"
-      optionLabel="etiqueta"
-      optionValue="id"
-      [ngModel]="miembrosElegidos()"
-      (ngModelChange)="miembrosElegidos.set($event)"
-      [filter]="true"
-      filterBy="etiqueta"
-      display="chip"
-      placeholder="Buscar por nombre o ID"
-      styleClass="w-full"
-      [maxSelectedLabels]="40"
-    />
-    <div class="text-gx-muted mt-2 text-xs">{{ miembrosElegidos().length }} personas en el area</div>
-  }
-  <ng-template #footer>
-    <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="modalMiembros.set(null)" />
-    <p-button label="Guardar" icon="pi pi-check" [loading]="guardandoMiembros()" (onClick)="guardarMiembros()" />
   </ng-template>
 </p-dialog>

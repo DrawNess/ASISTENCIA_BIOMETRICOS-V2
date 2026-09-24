@@ -114,6 +114,8 @@ export class FlujoPermisos implements OnInit {
 
   readonly flujo = signal<FlujoDto | null>(null);
   readonly empleados = signal<EmpleadoDto[]>([]);
+  /** Suplentes por cargo (del catalogo), para mostrarlos en el panel. */
+  readonly suplentes = signal<Map<string, string[]>>(new Map());
   readonly cargando = signal(true);
   readonly maxNombres = MAX_NOMBRES;
   /** Dibujar tambien los cargos del catalogo que nadie ocupa. */
@@ -233,12 +235,14 @@ export class FlujoPermisos implements OnInit {
   async cargar(): Promise<void> {
     this.cargando.set(true);
     try {
-      const [flujo, empleados] = await Promise.all([
+      const [flujo, empleados, catalogo] = await Promise.all([
         this.api.get<FlujoDto>('/config/flujo-permisos'),
         this.api.get<EmpleadoDto[]>('/empleados'),
+        this.api.get<Array<{ nombre: string; suplentesNombres?: string[] }>>('/cargos'),
       ]);
       this.flujo.set(flujo);
       this.empleados.set(empleados);
+      this.suplentes.set(new Map(catalogo.map((c) => [c.nombre.toLowerCase(), c.suplentesNombres ?? []])));
     } finally {
       this.cargando.set(false);
     }
@@ -293,6 +297,11 @@ export class FlujoPermisos implements OnInit {
   relacionDe(c: CargoFlujo): string | null {
     if (c.relacion === 'jerarquica') return null;
     return RELACIONES_CARGO.find((r) => r.clave === c.relacion)?.label ?? null;
+  }
+
+  suplentesDe(c: CargoFlujo): string | null {
+    const s = this.suplentes().get(c.nombre.toLowerCase()) ?? [];
+    return s.length > 0 ? s.join(', ') : null;
   }
 
   /** Alguien esta en este cargo pero su registro quedo en otra area que la del cargo. */

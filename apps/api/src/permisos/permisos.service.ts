@@ -418,14 +418,11 @@ export class PermisosService {
   private async alcanceDeLectura(u: UsuarioSesion): Promise<Prisma.PermisoWhereInput | null> {
     if (u.rol === 'rrhh' || u.rol === 'admin') return {};
     if (u.rol === 'jefe_area') {
-      const areas = await this.areasDeJefe(u);
-      // Ve su area y, ademas, lo suyo propio.
-      const mias = await this.areas.areasDondeEsJefe(u.empresaId, u.id);
+      // Ve lo de su gente a cargo (ADR-024), lo que le toco aprobar, y lo suyo.
+      const equipo = await this.areas.equipoDe(u.empresaId, u.id);
       return {
         OR: [
-          { empleado: { areaId: { in: areas } } },
-          { aprobadorAreaId: { in: mias } },
-          // Lo que le toco aprobar por la cadena de cargos (ADR-024).
+          { empleadoId: { in: equipo.empleadoIds } },
           { aprobadorUsuarioIds: { has: u.id } },
           ...(u.empleadoId ? [{ empleadoId: u.empleadoId }] : []),
         ],
@@ -630,21 +627,15 @@ export class PermisosService {
     empleadoId: number,
     areaId: number | null,
     solicitadoPorId: number,
-    aprobadorAreaId: number | null = null,
+    _aprobadorAreaId: number | null = null,
     aprobadorUsuarioIds: number[] = [],
   ): Promise<void> {
     if (u.rol === 'rrhh' || u.rol === 'admin') return;
     if (u.empleadoId === empleadoId || u.id === solicitadoPorId) return;
     if (aprobadorUsuarioIds.includes(u.id)) return;
     if (u.rol === 'jefe_area') {
-      const [cubiertas, mias, cadena] = await Promise.all([
-        this.areasDeJefe(u),
-        this.areas.areasDondeEsJefe(u.empresaId, u.id),
-        this.areas.cadenaDeMando(u.empresaId, empleadoId),
-      ]);
-      if (areaId !== null && cubiertas.includes(areaId)) return;
-      if (aprobadorAreaId !== null && mias.includes(aprobadorAreaId)) return;
-      // Esta por encima en la cadena de mando (ADR-024).
+      // Esta por encima en la cadena de mando del solicitante (ADR-024).
+      const cadena = await this.areas.cadenaDeMando(u.empresaId, empleadoId);
       if (cadena.includes(u.id)) return;
     }
     throw new ForbiddenException('Este permiso no es tuyo ni de tu area');
@@ -670,11 +661,6 @@ export class PermisosService {
     if (!cadena.includes(u.id)) {
       throw new ForbiddenException('Este permiso no te toca aprobarlo a vos');
     }
-  }
-
-  /** Areas cuya etapa 1 aprueba este usuario: las suyas y las hijas sin jefe propio. */
-  private areasDeJefe(u: UsuarioSesion): Promise<number[]> {
-    return this.areas.cubiertasPor(u.empresaId, u.id);
   }
 
   // Los payloads llevan tipo y empleado para que el aviso diga de que se trata.

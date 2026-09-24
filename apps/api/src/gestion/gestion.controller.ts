@@ -30,14 +30,13 @@ const empleadoPatch = z.object({
   dispositivoHabitualId: z.number().int().nullable().optional(),
 });
 
+/** Un area es solo nombre y color: la estructura la dan los cargos (ADR-024). */
 const areaBody = z.object({
   nombre: z.string().trim().min(1),
   color: z.string().trim().nullable().optional(),
-  /** Area de la que depende (ADR-023); null = area de primer nivel. */
-  padreId: z.number().int().positive().nullable().optional(),
 });
 
-const miembrosBody = z.object({ empleadoIds: z.array(z.number().int().positive()).max(2000) });
+const personasBody = z.object({ empleadoIds: z.array(z.number().int().positive()).max(2000) });
 
 const dispositivoPatch = z.object({
   alias: z.string().trim().nullable().optional(),
@@ -103,16 +102,19 @@ export class GestionController {
 
   @Get('empleados')
   @Roles('rrhh', 'admin')
-  empleados(@UsuarioActual() u: UsuarioSesion, @Query('inactivos') inactivos?: string) {
-    return this.prisma.client.empleado.findMany({
+  async empleados(@UsuarioActual() u: UsuarioSesion, @Query('inactivos') inactivos?: string) {
+    const filas = await this.prisma.client.empleado.findMany({
       where: { empresaId: u.empresaId, ...(inactivos === '1' ? {} : { activo: true }) },
       include: {
         sucursal: { select: { codigo: true, nombre: true, color: true } },
         area: { select: { id: true, nombre: true, color: true } },
         dispositivoHabitual: { select: { id: true, sn: true, alias: true } },
+        ficha: { select: { cargo: true } },
       },
       orderBy: [{ sucursalId: 'asc' }, { nombre: 'asc' }],
     });
+    // El cargo de la ficha va plano: Cargos y Organigrama ordenan a la gente por el.
+    return filas.map(({ ficha, ...e }) => ({ ...e, cargo: ficha?.cargo ?? null }));
   }
 
   @Patch('empleados/:id')
@@ -150,7 +152,6 @@ export class GestionController {
   @Roles('rrhh', 'admin')
   async crearArea(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
     const data = parse(areaBody, body);
-    await this.validarPadre(u.empresaId, null, data.padreId ?? null);
     const area = await this.prisma.client.area.create({
       data: { empresaId: u.empresaId, ...data },
     });
@@ -170,20 +171,15 @@ export class GestionController {
       where: { id, empresaId: u.empresaId },
     });
     if (!previo) throw new NotFoundException();
-    if (data.padreId !== undefined) await this.validarPadre(u.empresaId, id, data.padreId);
     const area = await this.prisma.client.area.update({ where: { id }, data });
     await this.auditar(u, 'area.editar', 'area', id, previo, area);
     return area;
   }
 
   /**
-   * Quienes estan en el area: se manda la lista completa. Los que faltan
-   * salen del area (quedan sin area); los nuevos entran, vengan de donde vengan.
-   */
-  /**
-   * Cambia el cargo de una persona desde el organigrama. El cargo lleva al
-   * area: si el catalogo lo ubica en un area, la persona pasa ahi. Queda
-   * auditado y los roles se recalculan (ADR-024).
+   * Cambia el cargo de una persona (desde el organigrama o desde Cargos). El
+   * cargo lleva al area: si el catalogo lo ubica en un area, la persona pasa
+   * ahi. Queda auditado y los roles se recalculan (ADR-024).
    */
   @Patch('empleados/:id/cargo')
   @Roles('rrhh', 'admin')
@@ -193,6 +189,55 @@ export class GestionController {
     @Body() body: unknown,
   ) {
     const { cargo } = parse(z.object({ cargo: z.string().trim().max(120).nullable() }), body);
+    const r = await this.asignarCargo(u, id, cargo);
+    await this.areasSvc.sincronizarRoles(u.empresaId, u.id);
+    return r;
+  }
+
+  /**
+   * Quienes ocupan un cargo: se manda la lista completa. Los que faltan se
+   * quedan sin cargo; los nuevos entran, vengan del cargo que vengan.
+   */
+  @Put('cargos/:nombre/personas')
+  @Roles('rrhh', 'admin')
+  async personasDelCargo(
+    @UsuarioActual() u: UsuarioSesion,
+    @Param('nombre') nombre: string,
+    @Body() body: unknown,
+  ) {
+    const { empleadoIds } = parse(personasBody, body);
+    const def = (await this.areasSvc.cargos(u.empresaId)).find(
+      (c) => c.nombre.toLowerCase() === nombre.trim().toLowerCase(),
+    );
+    if (!def) throw new NotFoundException('Ese cargo no esta en el catalogo');
+    const actuales = await this.prisma.client.empleado.findMany({
+      where: {
+        empresaId: u.empresaId,
+        activo: true,
+        ficha: { cargo: { equals: def.nombre, mode: 'insensitive' } },
+      },
+      select: { id: true },
+    });
+    const quedan = new Set(empleadoIds);
+    let cambios = 0;
+    for (const e of actuales) {
+      if (!quedan.has(e.id)) {
+        await this.asignarCargo(u, e.id, null);
+        cambios++;
+      }
+    }
+    const yaEstan = new Set(actuales.map((e) => e.id));
+    for (const id of empleadoIds) {
+      if (!yaEstan.has(id)) {
+        await this.asignarCargo(u, id, def.nombre);
+        cambios++;
+      }
+    }
+    await this.areasSvc.sincronizarRoles(u.empresaId, u.id);
+    return { ok: true, cambios };
+  }
+
+  private async asignarCargo(u: UsuarioSesion, id: number, cargo: string | null) {
     const db = this.prisma.client;
     const emp = await db.empleado.findFirst({
       where: { id, empresaId: u.empresaId },
@@ -220,7 +265,6 @@ export class GestionController {
       { cargo: emp.ficha?.cargo ?? null, areaId: emp.areaId },
       { cargo: nombreCargo, areaId: nuevaArea },
     );
-    await this.areasSvc.sincronizarRoles(u.empresaId, u.id);
     const area =
       nuevaArea !== null
         ? await db.area.findUnique({ where: { id: nuevaArea }, select: { id: true, nombre: true } })
@@ -228,55 +272,11 @@ export class GestionController {
     return { ok: true, cargo: nombreCargo, area };
   }
 
-  @Put('areas/:id/miembros')
-  @Roles('rrhh', 'admin')
-  async miembrosArea(
-    @UsuarioActual() u: UsuarioSesion,
-    @Param('id', ParseIntPipe) id: number,
-    @Body() body: unknown,
-  ) {
-    const { empleadoIds } = parse(miembrosBody, body);
-    const area = await this.prisma.client.area.findFirst({ where: { id, empresaId: u.empresaId } });
-    if (!area) throw new NotFoundException('Area no encontrada');
-    const antes = await this.prisma.client.empleado.findMany({
-      where: { empresaId: u.empresaId, areaId: id },
-      select: { id: true },
-    });
-    const quedan = new Set(empleadoIds);
-    const salen = antes.map((e) => e.id).filter((eid) => !quedan.has(eid));
-    await this.prisma.client.$transaction([
-      this.prisma.client.empleado.updateMany({
-        where: { empresaId: u.empresaId, id: { in: empleadoIds } },
-        data: { areaId: id },
-      }),
-      this.prisma.client.empleado.updateMany({
-        where: { empresaId: u.empresaId, id: { in: salen } },
-        data: { areaId: null },
-      }),
-    ]);
-    await this.auditar(u, 'area.miembros', 'area', id, { antes: antes.map((e) => e.id) }, { despues: empleadoIds });
-    await this.areasSvc.sincronizarRoles(u.empresaId, u.id);
-    return { ok: true, entran: empleadoIds.length, salen: salen.length };
-  }
-
   /** Catalogo de cargos de la empresa, para la ficha y la importacion. */
   @Get('cargos')
   @Roles('rrhh', 'admin')
   cargos(@UsuarioActual() u: UsuarioSesion) {
     return this.areasSvc.cargosDetalle(u.empresaId);
-  }
-
-  /** Un area no puede depender de si misma ni de una de sus hijas. */
-  private async validarPadre(empresaId: number, id: number | null, padreId: number | null): Promise<void> {
-    if (padreId === null) return;
-    const padre = await this.prisma.client.area.findFirst({ where: { id: padreId, empresaId } });
-    if (!padre) throw new BadRequestException('El area madre no existe');
-    if (id !== null) {
-      const abajo = await this.areasSvc.descendientes(empresaId, id);
-      if (abajo.includes(padreId)) {
-        throw new BadRequestException('Un area no puede depender de si misma ni de una de sus hijas');
-      }
-    }
   }
 
   @Delete('areas/:id')
@@ -289,7 +289,13 @@ export class GestionController {
     if (!area) throw new NotFoundException('Area no encontrada');
     if (area._count.empleados > 0) {
       throw new BadRequestException(
-        `Hay ${area._count.empleados} empleados en esta area. Movelos a otra antes de borrarla.`,
+        `Hay ${area._count.empleados} personas en esta area. Cambiales el cargo (y con el, el area) antes de borrarla.`,
+      );
+    }
+    const cargosDelArea = (await this.areasSvc.cargos(u.empresaId)).filter((c) => c.areaId === id);
+    if (cargosDelArea.length > 0) {
+      throw new BadRequestException(
+        `Hay ${cargosDelArea.length} cargos en esta area (${cargosDelArea.map((c) => c.nombre).join(', ')}). Cambiales el area en Cargos antes de borrarla.`,
       );
     }
     await this.prisma.client.$transaction(async (tx) => {
