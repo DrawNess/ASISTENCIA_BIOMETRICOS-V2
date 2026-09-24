@@ -70,16 +70,31 @@
     </label>
     <div class="flex flex-col gap-1.5">
       <span class="text-gx-muted text-xs font-semibold">Color (el de sus cajas en el organigrama)</span>
-      <div class="flex flex-wrap gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         @for (c of paleta; track c) {
           <button
             type="button"
-            class="size-7 rounded-full border-2"
+            class="size-7 rounded-full border-2 transition hover:scale-110"
             [style.background]="c"
             [style.border-color]="formArea.value.color === c ? '#00123c' : 'transparent'"
+            [title]="c"
             (click)="formArea.controls.color.setValue(c)"
           ></button>
         }
+        <label class="ml-1 flex cursor-pointer items-center gap-1.5" title="Elegir cualquier otro color">
+          <input
+            type="color"
+            class="h-7 w-9 cursor-pointer rounded border-0 bg-transparent p-0"
+            [value]="formArea.value.color"
+            (input)="formArea.controls.color.setValue($any($event.target).value)"
+          />
+          <span class="text-gx-muted text-xs">Otro</span>
+        </label>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span class="inline-block h-5 w-16 rounded" [style.background]="formArea.value.color"></span>
+        <span class="text-gx-muted font-mono">{{ formArea.value.color }}</span>
+        <span class="text-gx-muted">· los primeros seis son los de la leyenda del organigrama oficial</span>
       </div>
     </div>
   </form>
