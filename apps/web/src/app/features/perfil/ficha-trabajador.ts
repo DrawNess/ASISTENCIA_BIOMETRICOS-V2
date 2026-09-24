@@ -50,6 +50,8 @@ interface RespuestaFicha {
   area: { nombre: string; color: string | null } | null;
   ficha: FichaDto | null;
   puedeEditar: boolean;
+  /** A quien reporta segun el organigrama (cadena de cargos o jefe del area). */
+  jefeDirecto: { nombres: string; via: string } | null;
 }
 
 const ESTADOS_CIVILES = ['Soltero', 'Casado', 'Divorciado', 'Viudo', 'Union libre'];

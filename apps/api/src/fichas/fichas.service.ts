@@ -91,6 +91,10 @@ export class FichasService {
       // Si nunca se cargo, se devuelve vacia para que el formulario abra igual.
       ficha: empleado.ficha ?? null,
       puedeEditar: this.puedeEditar(u, empleadoId),
+      // A quien reporta segun el organigrama (cadena de cargos o jefe del area).
+      jefeDirecto: this.areas.describirSuperior(
+        await this.areas.superiorInmediato(u.empresaId, empleadoId),
+      ),
     };
   }
 

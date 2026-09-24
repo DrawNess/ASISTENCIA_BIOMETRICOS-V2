@@ -409,3 +409,22 @@ Gerencia General y sin sub-áreas: Administración y Finanzas, Comercial,
 Operaciones, Recursos Humanos (reporta al gerente, no a Finanzas), Soporte
 Técnico y Tecnología y Sistemas (`scripts/dev/organigrama-gemmatex-v2.sql`).
 La jerarquía de áreas sigue disponible para empresas que la necesiten.
+
+**Cadena de cargos, niveles y jefe directo (2026-09-24).** Cada cargo del
+catálogo puede decir a qué cargo reporta dentro de su área (Cajero → Jefe de
+Tesorería y Cajas → Jefe de Administración y Finanzas), su nivel
+organizacional (gobierno, estratégico, táctico de gestión/coordinación,
+operativo de supervisión/ejecución, como el organigrama oficial) y el tipo de
+relación: dependencia jerárquica, staff por proyecto o asesoría externa (las
+dos últimas se dibujan punteadas y no mandan sobre nadie). Con eso el
+organigrama dibuja el árbol de cargos de cada área como el oficial, y el
+sistema calcula el **jefe directo** de cada persona: quien ocupa el cargo de
+arriba en su misma área (si está vacante, el siguiente de la cadena), y si
+la cadena no tiene a nadie, el jefe nombrado del área o el del área de
+arriba. Se muestra en el panel del área y en la ficha del trabajador. Por
+ahora es informativo: la aprobación de permisos sigue siendo del jefe
+nombrado del área (etapa 1) y RRHH; conectar la etapa 1 al jefe directo por
+cargo queda como decisión pendiente del usuario (implica que quien ocupa un
+cargo con gente abajo tenga bandeja de aprobación). Al guardar el catálogo,
+"reporta a" se normaliza al nombre canónico, no puede apuntar a sí mismo y
+los ciclos se cortan. Constantes en `libs/shared/src/organigrama.ts`.

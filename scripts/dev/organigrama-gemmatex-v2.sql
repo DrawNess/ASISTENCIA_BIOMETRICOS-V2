@@ -35,40 +35,44 @@ DELETE FROM area WHERE id IN (SELECT id FROM sub);
 -- "Servicio Tecnico" pasa a llamarse "Soporte Tecnico".
 UPDATE area SET nombre = 'Soporte Tecnico' WHERE empresa_id = 1 AND nombre = 'Servicio Tecnico';
 
--- 3. Catalogo de cargos por area (tal cual el organigrama oficial), con su jefatura.
-CREATE TEMP TABLE mapa (orden serial, cargo text, area text, jefatura boolean) ON COMMIT DROP;
-INSERT INTO mapa (cargo, area, jefatura) VALUES
- ('Gerente General',                                  'Gerencia General',          true),
- ('Líder de Transformación Organizacional',           'Gerencia General',          false),
- ('Líder de Innovación y Desarrollo',                 'Gerencia General',          false),
- ('Jefe de Administración y Finanzas',                'Administracion y Finanzas', true),
- ('Jefe de Tesorería y Cajas',                        'Administracion y Finanzas', false),
- ('Cajero',                                           'Administracion y Finanzas', false),
- ('Contador Interno',                                 'Administracion y Finanzas', false),
- ('Auxiliar Contable y Gestor de Activos y Archivo',  'Administracion y Finanzas', false),
- ('Jefe de RRHH',                                     'Recursos Humanos',          true),
- ('Jefe de Operaciones',                              'Operaciones',               true),
- ('Gestor de Compras e Importaciones',                'Operaciones',               false),
- ('Responsable de Gestión y Control Operativo',       'Operaciones',               false),
- ('Encargado de Producción',                          'Operaciones',               false),
- ('Encargado de Almacén',                             'Operaciones',               false),
- ('Operador de Almacén',                              'Operaciones',               false),
- ('Encargado Operativo de Sucursal',                  'Operaciones',               false),
- ('Jefe Comercial',                                   'Comercial',                 true),
- ('Jefe Nacional de Ventas',                          'Comercial',                 false),
- ('Asesor Comercial Mostrador',                       'Comercial',                 false),
- ('Asesor Comercial Digital',                         'Comercial',                 false),
- ('Asesor Comercial Especializado',                   'Comercial',                 false),
- ('Jefe de Marketing',                                'Comercial',                 false),
- ('Diseñador Creativo Multimedia',                    'Comercial',                 false),
- ('Jefe de Servicio Técnico',                         'Soporte Tecnico',           true),
- ('Coordinador de Soporte Técnico',                   'Soporte Tecnico',           false),
- ('Técnico Especialista',                             'Soporte Tecnico',           false),
- ('Responsable de TI y Sistemas',                     'Tecnologia y Sistemas',     true);
+-- 3. Catalogo de cargos por area (tal cual el organigrama oficial): jefatura,
+--    a que cargo reporta cada uno (la cadena dentro del area), nivel
+--    organizacional y tipo de relacion (jerarquica, staff, externa).
+CREATE TEMP TABLE mapa (orden serial, cargo text, area text, jefatura boolean, reporta_a text, nivel text, relacion text) ON COMMIT DROP;
+INSERT INTO mapa (cargo, area, jefatura, reporta_a, nivel, relacion) VALUES
+ ('Gerente General',                                  'Gerencia General',          true,  NULL,                                'estrategico',           'jerarquica'),
+ ('Líder de Transformación Organizacional',           'Gerencia General',          false, 'Gerente General',                   'estrategico',           'staff'),
+ ('Líder de Innovación y Desarrollo',                 'Gerencia General',          false, 'Gerente General',                   'estrategico',           'staff'),
+ ('Jefe de Administración y Finanzas',                'Administracion y Finanzas', true,  NULL,                                'tactico_gestion',       'jerarquica'),
+ ('Jefe de Tesorería y Cajas',                        'Administracion y Finanzas', false, 'Jefe de Administración y Finanzas', 'tactico_coordinacion',  'jerarquica'),
+ ('Cajero',                                           'Administracion y Finanzas', false, 'Jefe de Tesorería y Cajas',         'operativo_ejecucion',   'jerarquica'),
+ ('Contador Interno',                                 'Administracion y Finanzas', false, 'Jefe de Administración y Finanzas', 'tactico_coordinacion',  'jerarquica'),
+ ('Auxiliar Contable y Gestor de Activos y Archivo',  'Administracion y Finanzas', false, 'Contador Interno',                  'operativo_ejecucion',   'jerarquica'),
+ ('Contador Externo',                                 'Administracion y Finanzas', false, 'Jefe de Administración y Finanzas', 'tactico_coordinacion',  'externa'),
+ ('Jefe de RRHH',                                     'Recursos Humanos',          true,  NULL,                                'tactico_gestion',       'jerarquica'),
+ ('Jefe de Operaciones',                              'Operaciones',               true,  NULL,                                'tactico_gestion',       'jerarquica'),
+ ('Gestor de Compras e Importaciones',                'Operaciones',               false, 'Jefe de Operaciones',               'operativo_supervision', 'jerarquica'),
+ ('Responsable de Gestión y Control Operativo',       'Operaciones',               false, 'Jefe de Operaciones',               'operativo_supervision', 'jerarquica'),
+ ('Encargado de Producción',                          'Operaciones',               false, 'Jefe de Operaciones',               'operativo_supervision', 'jerarquica'),
+ ('Encargado de Almacén',                             'Operaciones',               false, 'Jefe de Operaciones',               'operativo_supervision', 'jerarquica'),
+ ('Operador de Almacén',                              'Operaciones',               false, 'Encargado de Almacén',              'operativo_ejecucion',   'jerarquica'),
+ ('Encargado Operativo de Sucursal',                  'Operaciones',               false, 'Jefe de Operaciones',               'operativo_supervision', 'jerarquica'),
+ ('Jefe Comercial',                                   'Comercial',                 true,  NULL,                                'tactico_gestion',       'jerarquica'),
+ ('Jefe Nacional de Ventas',                          'Comercial',                 false, 'Jefe Comercial',                    'tactico_coordinacion',  'jerarquica'),
+ ('Asesor Comercial Mostrador',                       'Comercial',                 false, 'Jefe Nacional de Ventas',           'operativo_ejecucion',   'jerarquica'),
+ ('Asesor Comercial Digital',                         'Comercial',                 false, 'Jefe Nacional de Ventas',           'operativo_ejecucion',   'jerarquica'),
+ ('Asesor Comercial Especializado',                   'Comercial',                 false, 'Jefe Nacional de Ventas',           'operativo_ejecucion',   'jerarquica'),
+ ('Jefe de Marketing',                                'Comercial',                 false, 'Jefe Comercial',                    'tactico_coordinacion',  'jerarquica'),
+ ('Diseñador Creativo Multimedia',                    'Comercial',                 false, 'Jefe de Marketing',                 'operativo_ejecucion',   'jerarquica'),
+ ('Jefe de Servicio Técnico',                         'Soporte Tecnico',           true,  NULL,                                'tactico_gestion',       'jerarquica'),
+ ('Coordinador de Soporte Técnico',                   'Soporte Tecnico',           false, 'Jefe de Servicio Técnico',          'tactico_coordinacion',  'jerarquica'),
+ ('Técnico Especialista',                             'Soporte Tecnico',           false, 'Coordinador de Soporte Técnico',    'operativo_ejecucion',   'jerarquica'),
+ ('Responsable de TI y Sistemas',                     'Tecnologia y Sistemas',     true,  NULL,                                'tactico_gestion',       'jerarquica');
 
 UPDATE ajuste SET valor = (
   SELECT jsonb_build_object('lista', jsonb_agg(
-    jsonb_build_object('nombre', m.cargo, 'areaId', a.id, 'jefatura', m.jefatura AND a.id IS NOT NULL)
+    jsonb_build_object('nombre', m.cargo, 'areaId', a.id, 'jefatura', m.jefatura AND a.id IS NOT NULL,
+                       'reportaA', m.reporta_a, 'nivel', m.nivel, 'relacion', m.relacion)
     ORDER BY m.orden))
   FROM mapa m LEFT JOIN area a ON a.empresa_id = 1 AND a.nombre = m.area)
 WHERE empresa_id = 1 AND clave = 'cargos';

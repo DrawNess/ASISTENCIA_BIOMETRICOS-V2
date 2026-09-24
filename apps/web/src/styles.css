@@ -702,3 +702,15 @@
 .gx-flujo .p-organizationchart-node.gx-vacante {
   border-style: dashed;
 }
+
+/* Staff por proyecto y asesoria externa: relacion punteada, como en el oficial. */
+.gx-flujo .gx-staff .p-organizationchart-node,
+.gx-flujo .p-organizationchart-node.gx-staff {
+  border-style: dashed;
+  border-color: var(--color-gx-warn, #b9770e);
+}
+.gx-flujo .gx-externa .p-organizationchart-node,
+.gx-flujo .p-organizationchart-node.gx-externa {
+  border-style: dashed;
+  border-color: var(--color-gx-heading, #333);
+}

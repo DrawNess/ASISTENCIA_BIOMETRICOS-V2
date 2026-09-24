@@ -1,4 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import {
+  esNivelOrganizacional,
+  esRelacionCargo,
+  type NivelOrganizacional,
+  type RelacionCargo,
+} from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 
 export interface JefeInfo {
@@ -24,7 +30,20 @@ export interface CargoDef {
   nombre: string;
   areaId: number | null;
   jefatura: boolean;
+  /** Cargo al que reporta (la cadena dentro del area: Cajero → Jefe de Tesoreria). */
+  reportaA: string | null;
+  nivel: NivelOrganizacional | null;
+  /** Jerarquica manda; staff y externa se dibujan punteadas y no son jefes de nadie. */
+  relacion: RelacionCargo;
 }
+
+/** El jefe directo de una persona y por donde le llega. */
+export interface SuperiorInmediato {
+  personas: Array<{ nombre: string; usuarioId: number | null; empleadoId: number | null; cargo: string | null }>;
+  via: { tipo: 'cargo' | 'area' | 'superior'; nombre: string };
+}
+
+const clave = (s: string) => s.trim().toLowerCase();
 
 interface AreaConJefes {
   id: number;
@@ -149,6 +168,111 @@ export class AreasService {
     return null;
   }
 
+  // ---------- jefe directo de cada persona ----------
+
+  /**
+   * A quien reporta cada persona, siguiendo el organigrama: primero la
+   * cadena de cargos dentro de su area (quien ocupa el cargo de arriba; si
+   * esta vacante, el siguiente), despues el jefe nombrado del area y, si no
+   * hay, el jefe del area de arriba. Staff y asesoria externa no mandan.
+   */
+  async superioresInmediatos(empresaId: number): Promise<Map<number, SuperiorInmediato | null>> {
+    const [catalogo, mapa, empleados] = await Promise.all([
+      this.cargos(empresaId),
+      this.mapa(empresaId),
+      this.prisma.client.empleado.findMany({
+        where: { empresaId, activo: true },
+        select: {
+          id: true,
+          nombre: true,
+          areaId: true,
+          ficha: { select: { cargo: true } },
+          usuario: { select: { id: true } },
+        },
+      }),
+    ]);
+    const porClave = new Map(catalogo.map((c) => [clave(c.nombre), c]));
+    const porArea = new Map<number, typeof empleados>();
+    for (const e of empleados) {
+      if (e.areaId === null) continue;
+      porArea.set(e.areaId, [...(porArea.get(e.areaId) ?? []), e]);
+    }
+    const porUsuario = new Map(empleados.filter((e) => e.usuario).map((e) => [e.usuario!.id, e]));
+    const persona = (e: (typeof empleados)[number]) => ({
+      nombre: e.nombre,
+      usuarioId: e.usuario?.id ?? null,
+      empleadoId: e.id,
+      cargo: e.ficha?.cargo?.trim() || null,
+    });
+    const jefeComoPersona = (j: JefeInfo) => {
+      const e = porUsuario.get(j.id);
+      return {
+        nombre: j.nombreCompleto?.trim() || j.email,
+        usuarioId: j.id,
+        empleadoId: e?.id ?? null,
+        cargo: e?.ficha?.cargo?.trim() || null,
+      };
+    };
+    const salida = new Map<number, SuperiorInmediato | null>();
+    for (const e of empleados) {
+      const yo = e.usuario?.id ?? null;
+      let resultado: SuperiorInmediato | null = null;
+      // 1) La cadena de cargos, dentro de su area.
+      let c = e.ficha?.cargo ? porClave.get(clave(e.ficha.cargo)) : undefined;
+      const vistos = new Set<string>();
+      while (c && c.reportaA && !vistos.has(clave(c.nombre)) && e.areaId !== null) {
+        vistos.add(clave(c.nombre));
+        const padre = porClave.get(clave(c.reportaA));
+        if (!padre) break;
+        if (padre.relacion === 'jerarquica') {
+          const titulares = (porArea.get(e.areaId) ?? []).filter(
+            (x) => x.id !== e.id && clave(x.ficha?.cargo ?? '') === clave(padre.nombre),
+          );
+          if (titulares.length > 0) {
+            resultado = { personas: titulares.map(persona), via: { tipo: 'cargo', nombre: padre.nombre } };
+            break;
+          }
+        }
+        c = padre;
+      }
+      // 2) El jefe nombrado del area; 3) el del area de arriba.
+      if (!resultado && e.areaId !== null) {
+        const area = mapa.get(e.areaId);
+        const propios = area?.jefes.filter((j) => j.id !== yo) ?? [];
+        if (area && propios.length > 0) {
+          resultado = { personas: propios.map(jefeComoPersona), via: { tipo: 'area', nombre: area.nombre } };
+        } else if (area) {
+          const vistosA = new Set<number>([area.id]);
+          let actual = area.padreId !== null ? mapa.get(area.padreId) : undefined;
+          while (actual && !vistosA.has(actual.id)) {
+            vistosA.add(actual.id);
+            const js = actual.jefes.filter((j) => j.id !== yo);
+            if (js.length > 0) {
+              resultado = { personas: js.map(jefeComoPersona), via: { tipo: 'superior', nombre: actual.nombre } };
+              break;
+            }
+            actual = actual.padreId !== null ? mapa.get(actual.padreId) : undefined;
+          }
+        }
+      }
+      salida.set(e.id, resultado);
+    }
+    return salida;
+  }
+
+  async superiorInmediato(empresaId: number, empleadoId: number): Promise<SuperiorInmediato | null> {
+    return (await this.superioresInmediatos(empresaId)).get(empleadoId) ?? null;
+  }
+
+  /** Texto corto para pantallas: "Maria Perez" + "Jefe de Tesoreria y Cajas" / "jefe de Comercial". */
+  describirSuperior(s: SuperiorInmediato | null): { nombres: string; via: string } | null {
+    if (!s) return null;
+    return {
+      nombres: s.personas.map((p) => p.nombre).join(', '),
+      via: s.via.tipo === 'cargo' ? s.via.nombre : `jefe de ${s.via.nombre}`,
+    };
+  }
+
   /** Quien esta arriba de cada area: el jefe del area madre mas cercana que tenga uno. */
   async superioresPorArea(empresaId: number): Promise<Map<number, JefeEfectivo | null>> {
     const mapa = await this.mapa(empresaId);
@@ -249,16 +373,28 @@ export class AreasService {
     if (!Array.isArray(lista)) return [];
     return lista.flatMap((x): CargoDef[] => {
       if (typeof x === 'string') {
-        return x.trim() ? [{ nombre: x.trim(), areaId: null, jefatura: false }] : [];
+        return x.trim()
+          ? [{ nombre: x.trim(), areaId: null, jefatura: false, reportaA: null, nivel: null, relacion: 'jerarquica' }]
+          : [];
       }
       if (x && typeof x === 'object' && typeof (x as { nombre?: unknown }).nombre === 'string') {
-        const c = x as { nombre: string; areaId?: unknown; jefatura?: unknown };
+        const c = x as {
+          nombre: string;
+          areaId?: unknown;
+          jefatura?: unknown;
+          reportaA?: unknown;
+          nivel?: unknown;
+          relacion?: unknown;
+        };
         if (!c.nombre.trim()) return [];
         return [
           {
             nombre: c.nombre.trim(),
             areaId: typeof c.areaId === 'number' ? c.areaId : null,
             jefatura: c.jefatura === true,
+            reportaA: typeof c.reportaA === 'string' && c.reportaA.trim() ? c.reportaA.trim() : null,
+            nivel: esNivelOrganizacional(c.nivel) ? c.nivel : null,
+            relacion: esRelacionCargo(c.relacion) ? c.relacion : 'jerarquica',
           },
         ];
       }
@@ -286,7 +422,17 @@ export class AreasService {
 
   async guardarCargos(
     empresaId: number,
-    lista: Array<string | { nombre: string; areaId?: number | null; jefatura?: boolean }>,
+    lista: Array<
+      | string
+      | {
+          nombre: string;
+          areaId?: number | null;
+          jefatura?: boolean;
+          reportaA?: string | null;
+          nivel?: string | null;
+          relacion?: string | null;
+        }
+    >,
   ): Promise<CargoDef[]> {
     const areas = new Set(
       (await this.prisma.client.area.findMany({ where: { empresaId }, select: { id: true } })).map(
@@ -303,7 +449,31 @@ export class AreasService {
       vistos.add(nombre.toLowerCase());
       // Un area que ya no existe deja el cargo sin area; no rompe el catalogo.
       const areaId = typeof c.areaId === 'number' && areas.has(c.areaId) ? c.areaId : null;
-      limpia.push({ nombre, areaId, jefatura: c.jefatura === true && areaId !== null });
+      limpia.push({
+        nombre,
+        areaId,
+        jefatura: c.jefatura === true && areaId !== null,
+        reportaA: typeof c.reportaA === 'string' && c.reportaA.trim() ? c.reportaA.trim() : null,
+        nivel: esNivelOrganizacional(c.nivel) ? c.nivel : null,
+        relacion: esRelacionCargo(c.relacion) ? c.relacion : 'jerarquica',
+      });
+    }
+    // "Reporta a" apunta a un cargo del catalogo (con su nombre canonico), nunca
+    // a si mismo, y sin ciclos: si A → B → A, el ultimo eslabon se corta.
+    const porClave = new Map(limpia.map((c) => [clave(c.nombre), c]));
+    for (const c of limpia) {
+      const padre = c.reportaA ? porClave.get(clave(c.reportaA)) : undefined;
+      c.reportaA = padre && padre !== c ? padre.nombre : null;
+    }
+    for (const c of limpia) {
+      // Solo se corta el eslabon que vuelve a este cargo: A → B → A deja A → nada, B → A.
+      const vistos = new Set<CargoDef>();
+      let actual = c.reportaA ? porClave.get(clave(c.reportaA)) : undefined;
+      while (actual && actual !== c && !vistos.has(actual)) {
+        vistos.add(actual);
+        actual = actual.reportaA ? porClave.get(clave(actual.reportaA)) : undefined;
+      }
+      if (actual === c) c.reportaA = null;
     }
     const valor = JSON.parse(JSON.stringify({ lista: limpia }));
     await this.prisma.client.ajuste.upsert({

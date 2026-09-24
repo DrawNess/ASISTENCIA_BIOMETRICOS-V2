@@ -196,6 +196,12 @@
               <span> · jefatura del area</span>
             }
           </div>
+          @if (nivelDe(c); as nivel) {
+            <div class="text-gx-muted mt-0.5 text-[0.55rem] tracking-wider uppercase">{{ nivel }}</div>
+          }
+          @if (relacionDe(c); as relacion) {
+            <div class="text-gx-muted mt-0.5 text-[0.6rem] italic">{{ relacion }}</div>
+          }
           @if (c.deArea) {
             <div class="text-gx-warn mt-0.5 text-[0.6rem]">cargo de {{ c.deArea }}</div>
           }
@@ -405,6 +411,12 @@
                     }
                   }
                 </div>
+                @if (jefeDirectoDe(e); as jd) {
+                  <div class="text-gx-muted truncate text-xs">
+                    <i class="pi pi-arrow-up text-[0.55rem]"></i>
+                    reporta a <span class="text-gx-ink">{{ jd.nombres }}</span> · {{ jd.via }}
+                  </div>
+                }
               </div>
               <p-button label="Mover" icon="pi pi-arrow-right-arrow-left" size="small" [text]="true" [disabled]="guardando()" (onClick)="abrirMover(e, area.id)" />
               <p-button icon="pi pi-times" severity="danger" [text]="true" [rounded]="true" size="small" title="Quitar del area" [disabled]="guardando()" (onClick)="moverA(e.id, e.nombre, null)" />

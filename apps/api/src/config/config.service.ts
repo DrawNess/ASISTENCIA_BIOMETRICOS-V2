@@ -163,7 +163,7 @@ export class ConfigService {
    */
   async flujoPermisos(empresaId: number) {
     const db = this.prisma.client;
-    const [areas, efectivos, rrhh, sinArea, empresa, jefesSinArea, personas, catalogo, superiores] =
+    const [areas, efectivos, rrhh, sinArea, empresa, jefesSinArea, personas, catalogo, superiores, jefesDirectos] =
       await Promise.all([
       db.area.findMany({
         where: { empresaId },
@@ -210,6 +210,8 @@ export class ConfigService {
       this.areas.cargos(empresaId),
       // A quien reporta cada area: el jefe del area de arriba.
       this.areas.superioresPorArea(empresaId),
+      // A quien reporta cada persona (cadena de cargos, jefe del area, area de arriba).
+      this.areas.superioresInmediatos(empresaId),
     ]);
     // Cargo de cada usuario-jefe, si esta vinculado a un empleado con ficha.
     const cargoDeUsuario = new Map<number, string | null>();
@@ -225,7 +227,18 @@ export class ConfigService {
     );
     const jefaturasDe = (areaId: number) =>
       catalogo.filter((c) => c.jefatura && c.areaId === areaId).map((c) => clave(c.nombre));
-    type Persona = { id: number; nombre: string; pin: string };
+    type Persona = {
+      id: number;
+      nombre: string;
+      pin: string;
+      jefeDirecto: { nombres: string; via: string } | null;
+    };
+    const personaDe = (e: { id: number; nombre: string; pin: string }): Persona => ({
+      id: e.id,
+      nombre: e.nombre,
+      pin: e.pin,
+      jefeDirecto: this.areas.describirSuperior(jefesDirectos.get(e.id) ?? null),
+    });
     // Una persona con usuario y registro del biometrico es UNA persona: si es
     // jefe del area, se dibuja como jefe y no otra vez en la caja de su cargo.
     // Las cajas son los cargos del catalogo de esa area (vacantes incluidos,
@@ -237,7 +250,7 @@ export class ConfigService {
       for (const e of personas) {
         if (e.areaId !== areaId || excluir.has(e.id)) continue;
         const cargo = e.ficha?.cargo?.trim() || 'Sin cargo';
-        grupos.set(clave(cargo), [...(grupos.get(clave(cargo)) ?? []), { id: e.id, nombre: e.nombre, pin: e.pin }]);
+        grupos.set(clave(cargo), [...(grupos.get(clave(cargo)) ?? []), personaDe(e)]);
         nombreReal.set(clave(cargo), cargo);
       }
       const salida: Array<{
@@ -245,6 +258,9 @@ export class ConfigService {
         jefatura: boolean;
         vacante: boolean;
         deArea: string | null;
+        reportaA: string | null;
+        nivel: string | null;
+        relacion: string;
         personas: Persona[];
       }> = [];
       for (const c of catalogo) {
@@ -253,7 +269,16 @@ export class ConfigService {
         grupos.delete(clave(c.nombre));
         // La jefatura ocupada por el jefe nombrado ya se dibuja arriba: no va como caja vacia.
         if (c.jefatura && gente.length === 0 && cargosDeJefes.has(clave(c.nombre))) continue;
-        salida.push({ nombre: c.nombre, jefatura: c.jefatura, vacante: gente.length === 0, deArea: null, personas: gente });
+        salida.push({
+          nombre: c.nombre,
+          jefatura: c.jefatura,
+          vacante: gente.length === 0,
+          deArea: null,
+          reportaA: c.reportaA,
+          nivel: c.nivel,
+          relacion: c.relacion,
+          personas: gente,
+        });
       }
       const extras = [...grupos.entries()]
         .map(([k, gente]) => {
@@ -263,6 +288,9 @@ export class ConfigService {
             jefatura: false,
             vacante: false,
             deArea: otra !== undefined && otra !== areaId ? (nombreDeArea.get(otra) ?? null) : null,
+            reportaA: null,
+            nivel: null,
+            relacion: 'jerarquica',
             personas: gente,
           };
         })

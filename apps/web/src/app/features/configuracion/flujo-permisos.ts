@@ -18,7 +18,7 @@ import { SelectModule } from 'primeng/select';
 import { MultiSelectModule } from 'primeng/multiselect';
 import { CheckboxModule } from 'primeng/checkbox';
 import { TagModule } from 'primeng/tag';
-import { ROL_LABEL, type Rol } from '@asistencia/shared';
+import { ROL_LABEL, RELACIONES_CARGO, etiquetaNivel, type Rol } from '@asistencia/shared';
 import { ApiService, type EmpleadoDto } from '../../core/api.service';
 
 export interface UsuarioFlujo {
@@ -39,6 +39,8 @@ export interface PersonaFlujo {
   id: number;
   nombre: string;
   pin: string;
+  /** A quien reporta segun el organigrama (cadena de cargos o jefe del area). */
+  jefeDirecto: { nombres: string; via: string } | null;
 }
 
 export interface CargoFlujo {
@@ -50,6 +52,10 @@ export interface CargoFlujo {
   vacante: boolean;
   /** El catalogo ubica este cargo en otra area (la persona esta "prestada"). */
   deArea: string | null;
+  /** Cargo al que reporta dentro del area: arma el arbol como el organigrama oficial. */
+  reportaA: string | null;
+  nivel: string | null;
+  relacion: 'jerarquica' | 'staff' | 'externa';
 }
 
 /** Alguien que ocupa la jefatura del area por su cargo, pero no esta nombrado jefe. */
@@ -227,15 +233,45 @@ export class FlujoPermisos implements OnInit {
         .filter((h) => h.padreId === area.id && !vistos.has(h.id))
         .sort((x, y) => x.nombre.localeCompare(y.nombre))
         .map((h) => nodo(h, vistos));
-      const cargos: TreeNode<Nodo>[] = area.cargos
-        .filter((cargo) => verVacantes || !cargo.vacante)
-        .map((cargo) => ({
+      // Los cargos cuelgan del cargo al que reportan (Cajero → Jefe de Tesoreria →
+      // Jefe de Adm. y Finanzas). Si se ocultan las vacantes, cada cargo sube
+      // hasta su primer ancestro visible; sin ancestro, cuelga del area.
+      const visibles = area.cargos.filter((c) => verVacantes || !c.vacante);
+      const porNombre = new Map(area.cargos.map((c) => [c.nombre.toLowerCase(), c]));
+      const padreVisible = (c: CargoFlujo): CargoFlujo | null => {
+        const vistos = new Set<CargoFlujo>([c]);
+        let actual = c.reportaA ? porNombre.get(c.reportaA.toLowerCase()) : undefined;
+        while (actual && !vistos.has(actual)) {
+          if (visibles.includes(actual)) return actual;
+          vistos.add(actual);
+          actual = actual.reportaA ? porNombre.get(actual.reportaA.toLowerCase()) : undefined;
+        }
+        return null;
+      };
+      const hijosDe = (padre: CargoFlujo | null) => visibles.filter((c) => padreVisible(c) === padre);
+      const nodoCargo = (cargo: CargoFlujo, vistosC: Set<CargoFlujo>): TreeNode<Nodo> => {
+        vistosC.add(cargo);
+        const hijos = hijosDe(cargo)
+          .filter((h) => !vistosC.has(h))
+          .map((h) => nodoCargo(h, vistosC));
+        const clases = [
+          cargo.vacante ? 'gx-vacante' : '',
+          cargo.relacion === 'staff' ? 'gx-staff' : '',
+          cargo.relacion === 'externa' ? 'gx-externa' : '',
+        ].filter(Boolean);
+        return {
           key: `cargo-${area.id}-${cargo.nombre}`,
           type: 'cargo',
           data: { tipo: 'cargo', cargo, areaId: area.id, color: area.color },
           expanded: true,
-          ...(cargo.vacante ? { styleClass: 'gx-vacante' } : {}),
-        }));
+          ...(clases.length ? { styleClass: clases.join(' ') } : {}),
+          ...(hijos.length > 0 ? { children: hijos } : {}),
+        };
+      };
+      const vistosC = new Set<CargoFlujo>();
+      const cargos = hijosDe(null)
+        .filter((c) => !vistosC.has(c))
+        .map((c) => nodoCargo(c, vistosC));
       const children = [...hijas, ...cargos];
       return {
         key: `area-${area.id}`,
@@ -343,6 +379,26 @@ export class FlujoPermisos implements OnInit {
 
   cargoDe(e: EmpleadoDto): string | null {
     return this.cargoInfoDe(e)?.nombre ?? null;
+  }
+
+  /** A quien reporta la persona, segun el organigrama. */
+  jefeDirectoDe(e: EmpleadoDto): { nombres: string; via: string } | null {
+    const a = this.editando();
+    if (!a) return null;
+    for (const c of a.cargos) {
+      const p = c.personas.find((x) => x.id === e.id);
+      if (p) return p.jefeDirecto;
+    }
+    return null;
+  }
+
+  nivelDe(c: CargoFlujo): string | null {
+    return etiquetaNivel(c.nivel);
+  }
+
+  relacionDe(c: CargoFlujo): string | null {
+    if (c.relacion === 'jerarquica') return null;
+    return RELACIONES_CARGO.find((r) => r.clave === c.relacion)?.label ?? null;
   }
 
   cargoInfoDe(e: EmpleadoDto): CargoFlujo | null {

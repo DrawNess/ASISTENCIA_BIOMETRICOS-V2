@@ -7,13 +7,17 @@ import { InputTextModule } from 'primeng/inputtext';
 import { TextareaModule } from 'primeng/textarea';
 import { SelectModule } from 'primeng/select';
 import { CheckboxModule } from 'primeng/checkbox';
+import { NIVELES_ORGANIZACIONALES, RELACIONES_CARGO } from '@asistencia/shared';
 import { ApiService } from '../../core/api.service';
 
-/** Un cargo del catalogo: a que area pertenece y si es la jefatura de esa area. */
+/** Un cargo del catalogo: a que area pertenece, si es su jefatura y a que cargo reporta. */
 export interface CargoDto {
   nombre: string;
   areaId: number | null;
   jefatura: boolean;
+  reportaA: string | null;
+  nivel: string | null;
+  relacion: 'jerarquica' | 'staff' | 'externa';
   areaNombre?: string | null;
 }
 
@@ -47,9 +51,10 @@ interface Grupo {
     <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
       <p class="text-gx-muted max-w-2xl text-sm">
         Los cargos tal como figuran en el organigrama, agrupados por area. Marca cual es la
-        <b class="text-gx-ink">jefatura</b> de cada area: asi el organigrama muestra quien es el
-        responsable y a quien reporta cada persona. En la ficha se eligen de esta lista, y quien
-        recibe un cargo sin tener area pasa al area del cargo.
+        <b class="text-gx-ink">jefatura</b> de cada area y a que cargo
+        <b class="text-gx-ink">reporta</b> cada uno: con eso el organigrama arma la cadena
+        (Cajero → Jefe de Tesoreria → Jefe de Administracion) y cada persona sabe quien es su
+        jefe directo. El nivel y el tipo de relacion son los del organigrama oficial.
       </p>
       <p-button
         label="Guardar cambios"
@@ -84,7 +89,8 @@ interface Grupo {
               }
               <ul class="divide-gx-border-soft divide-y">
                 @for (c of g.cargos; track c.nombre) {
-                  <li class="flex flex-wrap items-center gap-3 px-4 py-2 text-sm">
+                  <li class="px-4 py-2 text-sm">
+                  <div class="flex flex-wrap items-center gap-3">
                     <span class="min-w-40 flex-1">
                       {{ c.nombre }}
                       @if (c.jefatura) {
@@ -108,6 +114,44 @@ interface Grupo {
                       Jefatura
                     </label>
                     <p-button icon="pi pi-times" size="small" severity="danger" [text]="true" [rounded]="true" (onClick)="quitar(c)" />
+                  </div>
+                  <div class="mt-1.5 flex flex-wrap items-center gap-2">
+                    <p-select
+                      appendTo="body"
+                      size="small"
+                      [options]="opcionesReporta(c)"
+                      optionLabel="nombre"
+                      optionValue="nombre"
+                      [showClear]="true"
+                      [placeholder]="c.jefatura ? 'Jefatura: reporta al area de arriba' : 'Reporta a...'"
+                      [disabled]="c.areaId === null"
+                      [ngModel]="c.reportaA"
+                      (ngModelChange)="setCampo(c, 'reportaA', $event)"
+                      styleClass="w-64"
+                    />
+                    <p-select
+                      appendTo="body"
+                      size="small"
+                      [options]="niveles"
+                      optionLabel="label"
+                      optionValue="clave"
+                      [showClear]="true"
+                      placeholder="Nivel"
+                      [ngModel]="c.nivel"
+                      (ngModelChange)="setCampo(c, 'nivel', $event)"
+                      styleClass="w-56"
+                    />
+                    <p-select
+                      appendTo="body"
+                      size="small"
+                      [options]="relaciones"
+                      optionLabel="label"
+                      optionValue="clave"
+                      [ngModel]="c.relacion"
+                      (ngModelChange)="setCampo(c, 'relacion', $event)"
+                      styleClass="w-48"
+                    />
+                  </div>
                   </li>
                 }
               </ul>
@@ -177,6 +221,19 @@ export class CargosConfig implements OnInit {
   readonly nuevaArea = signal<number | null>(null);
   readonly nuevaJefatura = signal(false);
   readonly varios = signal('');
+  readonly niveles = NIVELES_ORGANIZACIONALES.map((n) => ({ clave: n.clave, label: `Nivel ${n.nivel} · ${n.label}` }));
+  readonly relaciones = RELACIONES_CARGO.map((r) => ({ clave: r.clave, label: r.label }));
+
+  /** A que cargos puede reportar uno: los de su misma area, menos el mismo. */
+  opcionesReporta(c: CargoDto): Array<{ nombre: string }> {
+    return this.lista()
+      .filter((x) => x !== c && x.areaId === c.areaId && x.areaId !== null)
+      .map((x) => ({ nombre: x.nombre }));
+  }
+
+  setCampo(c: CargoDto, campo: 'reportaA' | 'nivel' | 'relacion', valor: string | null): void {
+    this.actualizar(c, { [campo]: valor ?? (campo === 'relacion' ? 'jerarquica' : null) });
+  }
 
   /** Areas en orden de arbol, con sangria, para los selectores. */
   readonly areasOrdenadas = computed(() => {
@@ -250,7 +307,8 @@ export class CargosConfig implements OnInit {
   }
 
   setArea(c: CargoDto, areaId: number | null): void {
-    this.actualizar(c, { areaId, jefatura: areaId === null ? false : c.jefatura });
+    // Cambiar de area invalida "reporta a": el cargo de arriba era de la otra area.
+    this.actualizar(c, { areaId, jefatura: areaId === null ? false : c.jefatura, reportaA: null });
   }
 
   setJefatura(c: CargoDto, jefatura: boolean): void {
@@ -267,7 +325,14 @@ export class CargosConfig implements OnInit {
     const limpios = nuevos
       .map((c) => c.trim())
       .filter((c) => c && !actuales.has(c.toLowerCase()) && actuales.add(c.toLowerCase()))
-      .map((nombre) => ({ nombre, areaId, jefatura: jefatura && areaId !== null }));
+      .map((nombre) => ({
+        nombre,
+        areaId,
+        jefatura: jefatura && areaId !== null,
+        reportaA: null,
+        nivel: null,
+        relacion: 'jerarquica' as const,
+      }));
     if (limpios.length === 0) return;
     this.lista.update((l) => [...l, ...limpios]);
     this.cambiado.set(true);
@@ -276,7 +341,14 @@ export class CargosConfig implements OnInit {
   async guardar(): Promise<void> {
     this.guardando.set(true);
     try {
-      const lista = this.lista().map(({ nombre, areaId, jefatura }) => ({ nombre, areaId, jefatura }));
+      const lista = this.lista().map(({ nombre, areaId, jefatura, reportaA, nivel, relacion }) => ({
+        nombre,
+        areaId,
+        jefatura,
+        reportaA,
+        nivel,
+        relacion,
+      }));
       const guardada = await this.api.put<CargoDto[]>('/config/cargos', { lista });
       this.lista.set(guardada);
       this.cambiado.set(false);

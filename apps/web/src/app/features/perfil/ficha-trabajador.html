@@ -33,6 +33,13 @@
             {{ d.area.nombre }}
           </span>
         }
+        @if (d.jefeDirecto; as jd) {
+          <span class="flex items-center gap-1" [title]="'Segun el organigrama: ' + jd.via">
+            <i class="pi pi-arrow-up text-[0.6rem]"></i>
+            Reporta a <span class="text-gx-ink font-semibold">{{ jd.nombres }}</span>
+            <span class="text-gx-muted">· {{ jd.via }}</span>
+          </span>
+        }
         <span>Sucursal {{ d.sucursal.codigo }}</span>
         <span class="bg-gx-active text-gx-primary rounded px-2 py-0.5 font-mono text-xs font-bold">
           ID {{ d.pin }}
