@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService, type TreeNode } from 'primeng/api';
@@ -108,6 +108,9 @@ export class FlujoPermisos implements OnInit {
   readonly nuevoEsSuplente = signal(false);
   readonly guardando = signal(false);
 
+  /** El contenedor con scroll horizontal: el arbol es mas ancho que la pantalla. */
+  readonly lienzo = viewChild<ElementRef<HTMLDivElement>>('lienzo');
+
   readonly sinJefe = computed(() => this.flujo()?.areas.filter((a) => a.directoARrhh).length ?? 0);
   readonly sinCargo = computed(
     () =>
@@ -183,6 +186,11 @@ export class FlujoPermisos implements OnInit {
     } finally {
       this.cargando.set(false);
     }
+    // El organigrama arranca centrado en la raiz, no en el borde izquierdo.
+    setTimeout(() => {
+      const el = this.lienzo()?.nativeElement;
+      if (el) el.scrollLeft = Math.max(0, (el.scrollWidth - el.clientWidth) / 2);
+    });
   }
 
   nombre(u: UsuarioFlujo): string {

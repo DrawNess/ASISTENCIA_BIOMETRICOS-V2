@@ -28,7 +28,7 @@
 @if (cargando()) {
   <div class="text-gx-muted py-10 text-center text-sm">Cargando el organigrama...</div>
 } @else {
-  <div class="overflow-x-auto pb-4">
+  <div #lienzo class="overflow-x-auto pb-4">
     <p-organizationchart [value]="arbol()" [collapsible]="true" styleClass="gx-flujo">
       <!-- Raiz: la empresa, y quien cierra los permisos -->
       <ng-template let-node pTemplate="empresa">
