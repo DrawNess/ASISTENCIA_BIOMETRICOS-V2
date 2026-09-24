@@ -1,31 +1,13 @@
 <div class="mb-4">
   <p class="text-gx-muted text-sm">
-    El organigrama de la empresa: cada area cuelga de la que depende y, adentro, sus cargos con la
-    gente que los ocupa. <b class="text-gx-ink">Arrastra a una persona</b> hasta otra area para
-    moverla (o hasta "Sin area" para sacarla), y <b class="text-gx-ink">toca un area</b> para ver
-    sus jefes y sus personas: agregar, mover, quitar. Para crear areas o cambiar de quien dependen,
-    usa "Areas y jefes"; el cargo de cada persona se carga en su ficha o importando la plantilla.
+    El organigrama por cargos, como el oficial: cada cargo cuelga del cargo al que reporta y el
+    color es su area. <b class="text-gx-ink">Arrastra a una persona</b> hasta otro cargo para
+    cambiarle el cargo (el area va con el), o hasta "Sin cargo" para sacarselo. <b class="text-gx-ink">Toca un cargo</b>
+    para ver quien lo ocupa, a quien reporta y quien aprueba sus permisos. La cadena, los niveles y
+    las relaciones se editan en "Cargos". El rol de la app (Trabajador, Jefe de area) no se toca
+    aca: se deriva solo de tener gente a cargo.
   </p>
   <div class="mt-3 flex flex-wrap gap-3">
-    @if (sinJefe() > 0) {
-      <div class="border-gx-warn/40 bg-gx-warn/10 text-gx-heading flex items-start gap-2 rounded-lg border p-3 text-sm">
-        <i class="pi pi-exclamation-triangle text-gx-warn mt-0.5"></i>
-        <span>
-          <strong>{{ sinJefe() }}</strong> area(s) sin jefe en toda su cadena. No bloquean a nadie —
-          esas solicitudes van directo a RRHH — pero se pierde la revision del jefe.
-        </span>
-      </div>
-    }
-    @if (flujo()?.jefesSinArea?.length) {
-      <div class="border-gx-warn/40 bg-gx-warn/10 text-gx-heading flex items-start gap-2 rounded-lg border p-3 text-sm">
-        <i class="pi pi-user-minus text-gx-warn mt-0.5"></i>
-        <span>
-          Con rol <strong>Jefe de area</strong> pero sin nadie a cargo:
-          {{ nombresDe(flujo()!.jefesSinArea) }}. El rol se corrige solo con el proximo cambio del
-          organigrama.
-        </span>
-      </div>
-    }
     @if (flujo()?.sinUsuarioConGente?.length) {
       <div class="border-gx-warn/40 bg-gx-warn/10 text-gx-heading flex items-start gap-2 rounded-lg border p-3 text-sm">
         <i class="pi pi-user-plus text-gx-warn mt-0.5"></i>
@@ -39,10 +21,32 @@
         </span>
       </div>
     }
+    @if (flujo()?.rolJefeSinGente?.length) {
+      <div class="border-gx-warn/40 bg-gx-warn/10 text-gx-heading flex items-start gap-2 rounded-lg border p-3 text-sm">
+        <i class="pi pi-user-minus text-gx-warn mt-0.5"></i>
+        <span>
+          Con rol <strong>Jefe de area</strong> pero sin nadie a cargo:
+          {{ nombresDe(flujo()!.rolJefeSinGente) }}. Se corrige solo con el proximo cambio del
+          organigrama.
+        </span>
+      </div>
+    }
+    @if (fueraDeCatalogo().length > 0) {
+      <div class="border-gx-border-soft bg-gx-surface-soft text-gx-muted flex items-start gap-2 rounded-lg border p-3 text-sm">
+        <i class="pi pi-info-circle mt-0.5"></i>
+        <span>
+          Cargos que no estan en el catalogo:
+          @for (c of fueraDeCatalogo(); track c.nombre) {
+            <strong class="text-gx-heading">{{ c.nombre }}</strong> ({{ c.personas.length }}){{ $last ? '.' : ', ' }}
+          }
+          Sumalos en "Cargos" o arrastra a esa gente a su cargo real.
+        </span>
+      </div>
+    }
     @if (sinCargo() > 0) {
       <div class="border-gx-border-soft bg-gx-surface-soft text-gx-muted flex items-start gap-2 rounded-lg border p-3 text-sm">
         <i class="pi pi-info-circle mt-0.5"></i>
-        <span><strong class="text-gx-heading">{{ sinCargo() }}</strong> personas todavia sin cargo en su ficha.</span>
+        <span><strong class="text-gx-heading">{{ sinCargo() }}</strong> personas todavia sin cargo: no entran en ninguna cadena.</span>
       </div>
     }
     <label class="text-gx-muted ml-auto flex items-center gap-2 self-center text-sm">
@@ -63,7 +67,7 @@
           <div class="text-gx-navy text-base leading-tight font-bold uppercase">{{ node.data.empresa }}</div>
           <div class="border-gx-border-soft mt-2 border-t pt-2">
             <div class="text-[0.58rem] font-semibold tracking-wider uppercase opacity-70">
-              RRHH · aprobacion final
+              RRHH · aprobacion final de permisos
             </div>
             @if (node.data.rrhh.length === 0) {
               <div class="text-gx-danger mt-1 text-xs font-semibold">Sin nadie con rol RRHH</div>
@@ -84,129 +88,38 @@
         </div>
       </ng-template>
 
-      <!-- Un area, con su jefe (propio o heredado). Tambien es donde se suelta a la gente. -->
-      <ng-template let-node pTemplate="area">
-        @let a = node.data.area;
-        <button
-          type="button"
-          class="min-w-52 cursor-pointer rounded-md text-left transition"
-          [class.ring-2]="sobreArea() === a.id"
-          [class.ring-gx-primary]="sobreArea() === a.id"
-          [class.bg-gx-active]="sobreArea() === a.id"
-          (click)="abrir(a)"
-          (dragover)="onDragOver($event, a.id)"
-          (dragleave)="onDragLeave(a.id)"
-          (drop)="onDrop($event, a.id)"
-          [attr.aria-label]="'Configurar ' + a.nombre"
-        >
-          <div class="flex items-center gap-2">
-            <span class="inline-block size-2.5 shrink-0 rounded-full" [style.background]="a.color ?? '#d8dee4'"></span>
-            <span class="flex-1 leading-tight font-bold">{{ a.nombre }}</span>
-            <i class="pi pi-pencil text-gx-muted text-xs"></i>
-          </div>
-          <div class="text-gx-muted mt-0.5 text-xs">
-            {{ a.empleados }} {{ a.empleados === 1 ? 'persona' : 'personas' }}
-            @if (sobreArea() === a.id) {
-              <span class="text-gx-primary font-semibold">· soltar aqui</span>
-            }
-          </div>
-
-          <div class="border-gx-border-soft mt-2 border-t pt-2">
-            @if (a.directoARrhh) {
-              <div class="text-gx-danger flex items-center gap-1.5 text-xs font-semibold">
-                <i class="pi pi-exclamation-triangle text-[0.7rem]"></i>
-                Sin jefe · va directo a RRHH
-              </div>
-            } @else if (a.jefes.length === 0 && a.aprueba) {
-              <!-- Sin jefe propio: aprueba el del area madre (ADR-023) -->
-              <div class="text-[0.58rem] font-semibold tracking-wider uppercase opacity-70">
-                Aprueba · jefe de {{ a.aprueba.viaArea?.nombre }}
-              </div>
-              @for (j of a.aprueba.jefes; track j.id) {
-                <div class="mt-0.5 flex items-center gap-1.5 opacity-80">
-                  <span class="bg-gx-heading flex size-5 shrink-0 items-center justify-center rounded-full text-[0.55rem] font-bold text-white">
-                    {{ iniciales(j) }}
-                  </span>
-                  <span class="flex-1 truncate text-xs">{{ nombre(j) }}</span>
-                </div>
-              }
-            } @else {
-              <div class="text-[0.58rem] font-semibold tracking-wider uppercase opacity-70">
-                Jefe de area
-              </div>
-              @for (j of a.jefes; track j.id) {
-                <div class="mt-0.5 flex items-center gap-1.5">
-                  <span class="bg-gx-primary flex size-5 shrink-0 items-center justify-center rounded-full text-[0.55rem] font-bold text-white">
-                    {{ iniciales(j) }}
-                  </span>
-                  <span class="min-w-0 flex-1">
-                    <span class="block truncate text-xs">{{ nombre(j) }}</span>
-                    @if (j.cargo) {
-                      <span class="text-gx-muted block truncate text-[0.62rem]">{{ j.cargo }}</span>
-                    }
-                  </span>
-                  @if (j.esSuplente) {
-                    <p-tag severity="secondary" value="suplente" styleClass="text-[0.55rem]" />
-                  }
-                </div>
-                @if (desubicado(j, a)) {
-                  <!-- Misma persona en dos lugares: su registro quedo en otra area -->
-                  <div class="text-gx-warn mt-1 flex items-center gap-1 text-[0.62rem]">
-                    <i class="pi pi-exclamation-triangle text-[0.6rem]"></i>
-                    <span class="flex-1 truncate">su registro esta en {{ j.empleadoArea }}</span>
-                    <span
-                      class="text-gx-primary shrink-0 font-semibold hover:underline"
-                      role="button"
-                      tabindex="0"
-                      (click)="moverA(j.empleadoId!, nombre(j), a.id); $event.stopPropagation()"
-                      (keydown.enter)="moverA(j.empleadoId!, nombre(j), a.id); $event.stopPropagation()"
-                    >
-                      traer aqui
-                    </span>
-                  </div>
-                }
-              }
-            }
-            <!-- Ocupa la jefatura por su cargo pero no esta nombrado: se conecta con un clic -->
-            @for (s of a.sugerenciasJefe; track s.empleadoId) {
-              <div class="text-gx-warn mt-1 flex items-center gap-1 text-[0.62rem]">
-                <i class="pi pi-id-card text-[0.6rem]"></i>
-                <span class="flex-1 truncate" [title]="s.nombre + ' · ' + s.cargo">{{ s.nombre }} es {{ s.cargo }}</span>
-                @if (s.usuarioId !== null) {
-                  <span
-                    class="text-gx-primary shrink-0 font-semibold hover:underline"
-                    role="button"
-                    tabindex="0"
-                    (click)="nombrarJefe(a, s.usuarioId); $event.stopPropagation()"
-                    (keydown.enter)="nombrarJefe(a, s.usuarioId); $event.stopPropagation()"
-                  >
-                    nombrar jefe
-                  </span>
-                }
-              </div>
-            }
-          </div>
-        </button>
-      </ng-template>
-
-      <!-- Un cargo y quien lo ocupa: las cajas del organigrama oficial. Cada persona se arrastra. -->
+      <!-- Un cargo y quien lo ocupa: las cajas del organigrama oficial. Se sueltan personas aca. -->
       <ng-template let-node pTemplate="cargo">
         @let c = node.data.cargo;
-        <div class="min-w-44 max-w-56 text-left" [class.opacity-70]="c.vacante">
+        <button
+          type="button"
+          class="min-w-44 max-w-60 cursor-pointer rounded-md text-left transition"
+          [class.opacity-70]="c.vacante && sobreCargo() !== c.nombre"
+          [class.ring-2]="sobreCargo() === c.nombre"
+          [class.ring-gx-primary]="sobreCargo() === c.nombre"
+          [class.bg-gx-active]="sobreCargo() === c.nombre"
+          (click)="abrir(c)"
+          (dragover)="onDragOver($event, c.nombre)"
+          (dragleave)="onDragLeave(c.nombre)"
+          (drop)="onDrop($event, c.nombre)"
+          [attr.aria-label]="'Ver ' + c.nombre"
+        >
           <div class="flex items-start gap-2">
-            <span class="mt-1 inline-block size-2 shrink-0 rounded-sm" [style.background]="node.data.color ?? '#d8dee4'"></span>
-            <span class="text-xs leading-tight font-bold" [class.text-gx-warn]="c.nombre === 'Sin cargo'">
-              {{ c.nombre }}
-            </span>
+            <span class="mt-1 inline-block size-2.5 shrink-0 rounded-sm" [style.background]="c.color ?? '#d8dee4'"></span>
+            <span class="flex-1 text-xs leading-tight font-bold" [class.text-gx-warn]="!c.enCatalogo">{{ c.nombre }}</span>
+            <i class="pi pi-pencil text-gx-muted text-[0.6rem]"></i>
           </div>
           <div class="text-gx-muted mt-0.5 text-[0.62rem]">
+            @if (c.areaNombre) {
+              {{ c.areaNombre }} ·
+            }
             @if (c.vacante) {
-              <span class="italic">Vacante</span>
+              <span class="italic">vacante</span>
             } @else {
               {{ c.personas.length }} {{ c.personas.length === 1 ? 'persona' : 'personas' }}
             }
-            @if (c.jefatura) {
-              <span> · jefatura del area</span>
+            @if (sobreCargo() === c.nombre) {
+              <span class="text-gx-primary font-semibold">· soltar aqui</span>
             }
           </div>
           @if (nivelDe(c); as nivel) {
@@ -215,73 +128,108 @@
           @if (relacionDe(c); as relacion) {
             <div class="text-gx-muted mt-0.5 text-[0.6rem] italic">{{ relacion }}</div>
           }
-          @if (c.deArea) {
-            <div class="text-gx-warn mt-0.5 text-[0.6rem]">cargo de {{ c.deArea }}</div>
+          @if (!c.enCatalogo) {
+            <div class="text-gx-warn mt-0.5 text-[0.6rem]">cargo fuera del catalogo</div>
           }
-          @if (c.vacante) {
-            <div class="text-gx-muted mt-1 text-[0.62rem]">Nadie con este cargo todavia</div>
-          } @else {
-          <div class="border-gx-border-soft mt-1.5 border-t pt-1.5">
-            @for (p of visibles(c); track p.id) {
-              <div
-                class="group hover:bg-gx-hover -mx-1 flex cursor-grab items-center gap-1.5 rounded px-1 py-0.5 active:cursor-grabbing"
-                [class.opacity-40]="arrastrando() === p.id"
-                draggable="true"
-                (dragstart)="onDragStart($event, p)"
-                (dragend)="onDragEnd()"
-                [title]="'Arrastra a ' + p.nombre + ' hasta otra area para moverla'"
-              >
-                <span class="bg-gx-active text-gx-primary flex size-4 shrink-0 items-center justify-center rounded-full text-[0.5rem] font-bold">
-                  {{ iniciales(p) }}
-                </span>
-                <span class="min-w-0 flex-1 truncate text-[0.68rem]">{{ p.nombre }}</span>
-                <button
-                  type="button"
-                  class="text-gx-muted hover:text-gx-primary shrink-0 opacity-0 group-hover:opacity-100"
-                  title="Mover o quitar"
-                  (click)="abrirMover(p, node.data.areaId); $event.stopPropagation()"
+          @if (!c.vacante) {
+            <div class="border-gx-border-soft mt-1.5 border-t pt-1.5">
+              @for (p of visibles(c); track p.id) {
+                <div
+                  class="group hover:bg-gx-hover -mx-1 flex cursor-grab items-center gap-1.5 rounded px-1 py-0.5 active:cursor-grabbing"
+                  [class.opacity-40]="arrastrando() === p.id"
+                  draggable="true"
+                  (dragstart)="onDragStart($event, p)"
+                  (dragend)="onDragEnd()"
+                  [title]="p.nombre + ' · ' + p.sucursal + '-' + p.pin + ' · arrastra a otro cargo para cambiarlo'"
                 >
-                  <i class="pi pi-arrow-right-arrow-left text-[0.6rem]"></i>
-                </button>
-              </div>
-            }
-            @if (resto(c) > 0) {
-              <div class="text-gx-muted mt-0.5 text-[0.62rem]">y {{ resto(c) }} mas · toca el area para verlas</div>
-            }
-          </div>
+                  <span class="bg-gx-active text-gx-primary flex size-4 shrink-0 items-center justify-center rounded-full text-[0.5rem] font-bold">
+                    {{ iniciales(p) }}
+                  </span>
+                  <span class="min-w-0 flex-1 truncate text-[0.68rem]">{{ p.nombre }}</span>
+                  @if (enOtraArea(p, c)) {
+                    <i class="pi pi-exclamation-triangle text-gx-warn text-[0.55rem]" [title]="'Su registro esta en ' + (p.areaNombre || 'sin area')"></i>
+                  }
+                  <span
+                    class="text-gx-muted hover:text-gx-primary shrink-0 opacity-0 group-hover:opacity-100"
+                    role="button"
+                    tabindex="0"
+                    title="Mover o quitar"
+                    (click)="abrirMover(p, c.nombre); $event.stopPropagation()"
+                    (keydown.enter)="abrirMover(p, c.nombre); $event.stopPropagation()"
+                  >
+                    <i class="pi pi-arrow-right-arrow-left text-[0.6rem]"></i>
+                  </span>
+                </div>
+              }
+              @if (resto(c) > 0) {
+                <div class="text-gx-muted mt-0.5 text-[0.62rem]">y {{ resto(c) }} mas · toca el cargo para verlas</div>
+              }
+            </div>
           }
-        </div>
+        </button>
       </ng-template>
 
-      <!-- Sin area: no hay etapa 1 posible. Tambien es donde se suelta a alguien para quitarlo. -->
-      <ng-template let-node pTemplate="sin-area">
+      <!-- Sin cargo: no entran en ninguna cadena. Tambien es donde se suelta a alguien para sacarle el cargo. -->
+      <ng-template let-node pTemplate="sin-cargo">
         <div
-          class="min-w-44 rounded-md text-center transition"
-          [class.ring-2]="sobreArea() === 'sin-area'"
-          [class.ring-gx-warn]="sobreArea() === 'sin-area'"
-          [class.bg-gx-warn/10]="sobreArea() === 'sin-area'"
-          (dragover)="onDragOver($event, 'sin-area')"
-          (dragleave)="onDragLeave('sin-area')"
+          class="min-w-44 max-w-60 rounded-md text-left transition"
+          [class.ring-2]="sobreCargo() === 'sin-cargo'"
+          [class.ring-gx-warn]="sobreCargo() === 'sin-cargo'"
+          [class.bg-gx-warn/10]="sobreCargo() === 'sin-cargo'"
+          (dragover)="onDragOver($event, 'sin-cargo')"
+          (dragleave)="onDragLeave('sin-cargo')"
           (drop)="onDrop($event, null)"
         >
-          <div class="text-gx-warn flex items-center justify-center gap-1.5 font-bold">
+          <div class="text-gx-warn flex items-center gap-1.5 text-xs font-bold">
             <i class="pi pi-question-circle text-sm"></i>
-            Sin area
+            Sin cargo
           </div>
-          <div class="text-gx-muted mt-0.5 text-xs">
-            @if (node.data.personas > 0) {
-              {{ node.data.personas }} personas · sus permisos van directo a RRHH
+          <div class="text-gx-muted mt-0.5 text-[0.62rem]">
+            @if (node.data.personas.length > 0) {
+              {{ node.data.personas.length }} personas · fuera de toda cadena
             } @else {
-              Solta aqui a alguien para sacarlo de su area
+              Solta aqui a alguien para sacarle el cargo
             }
           </div>
+          @if (node.data.personas.length > 0) {
+            <div class="border-gx-border-soft mt-1.5 border-t pt-1.5">
+              @for (p of node.data.personas.slice(0, maxNombres); track p.id) {
+                <div
+                  class="group hover:bg-gx-hover -mx-1 flex cursor-grab items-center gap-1.5 rounded px-1 py-0.5 active:cursor-grabbing"
+                  [class.opacity-40]="arrastrando() === p.id"
+                  draggable="true"
+                  (dragstart)="onDragStart($event, p)"
+                  (dragend)="onDragEnd()"
+                  [title]="p.nombre + ' · ' + (p.areaNombre || 'sin area')"
+                >
+                  <span class="bg-gx-warn/20 text-gx-warn flex size-4 shrink-0 items-center justify-center rounded-full text-[0.5rem] font-bold">
+                    {{ iniciales(p) }}
+                  </span>
+                  <span class="min-w-0 flex-1 truncate text-[0.68rem]">{{ p.nombre }}</span>
+                  <span
+                    class="text-gx-muted hover:text-gx-primary shrink-0 opacity-0 group-hover:opacity-100"
+                    role="button"
+                    tabindex="0"
+                    title="Darle un cargo"
+                    (click)="abrirMover(p, null)"
+                    (keydown.enter)="abrirMover(p, null)"
+                  >
+                    <i class="pi pi-arrow-right-arrow-left text-[0.6rem]"></i>
+                  </span>
+                </div>
+              }
+              @if (node.data.personas.length > maxNombres) {
+                <div class="text-gx-muted mt-0.5 text-[0.62rem]">y {{ node.data.personas.length - maxNombres }} mas</div>
+              }
+            </div>
+          }
         </div>
       </ng-template>
     </p-organizationchart>
   </div>
 }
 
-<!-- El area: sus jefes y su gente -->
+<!-- El cargo: quien lo ocupa, a quien reporta, quien aprueba -->
 <p-dialog
   [header]="editando()?.nombre ?? ''"
   [visible]="editando() !== null"
@@ -290,176 +238,128 @@
   [style]="{ width: '36rem', maxWidth: '95vw' }"
   [draggable]="false"
 >
-  @if (editando(); as area) {
-    <!-- A quien reporta el area: manda para permisos, tareas, anuncios y agenda -->
+  @if (editando(); as c) {
+    <div class="text-gx-muted mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+      @if (c.areaNombre) {
+        <span class="flex items-center gap-1.5">
+          <span class="inline-block size-2.5 rounded-sm" [style.background]="c.color ?? '#d8dee4'"></span>
+          {{ c.areaNombre }}
+        </span>
+      }
+      @if (nivelDe(c); as nivel) {
+        <span>· {{ nivel }}</span>
+      }
+      @if (relacionDe(c); as relacion) {
+        <span>· {{ relacion }}</span>
+      }
+      @if (c.jefatura) {
+        <span>· jefatura del area</span>
+      }
+      @if (!c.enCatalogo) {
+        <span class="text-gx-warn">· cargo fuera del catalogo</span>
+      }
+    </div>
+
+    <!-- A quien reporta este cargo -->
     <div class="border-gx-border-soft bg-gx-surface-soft mb-4 flex items-start gap-2 rounded-lg border p-3 text-sm">
       <i class="pi pi-arrow-up text-gx-muted mt-0.5 text-xs"></i>
-      @if (area.reportaA; as r) {
+      @if (reportaInfo(c); as r) {
         <div class="min-w-0">
-          Reporta a <b class="text-gx-ink">{{ nombresDe(r.jefes) }}</b>
-          <span class="text-gx-muted">· {{ r.area.nombre }}</span>
-          <div class="text-gx-muted mt-0.5 text-xs">
-            Los permisos del jefe de esta area los aprueba {{ nombre(r.jefes[0]!) }}, y desde ahi le
-            llegan tareas, anuncios y agenda.
-          </div>
-        </div>
-      } @else if (area.padreId === null) {
-        <div class="text-gx-muted">
-          Es la cabeza del organigrama: no reporta a nadie. Los permisos de su jefe van directo a RRHH.
-        </div>
-      } @else {
-        <div class="text-gx-muted">
-          Arriba no hay ningun jefe nombrado: los permisos del jefe de esta area van directo a RRHH.
-        </div>
-      }
-    </div>
-
-    <!-- Jefe del area -->
-    <div class="text-gx-muted mb-2 text-[0.62rem] font-semibold tracking-wider uppercase">
-      Jefe del area · responsable
-    </div>
-    @if (area.jefes.length === 0) {
-      @if (area.aprueba; as ap) {
-        <div class="border-gx-border-soft text-gx-muted rounded-lg border border-dashed p-3 text-sm">
-          Sin jefe nombrado. Hoy los permisos de esta gente los aprueba
-          <b class="text-gx-ink">{{ nombre(ap.jefes[0]!) }}</b>, jefe de {{ ap.viaArea?.nombre }}.
-          Si nombras uno aca, pasa a aprobar el.
-        </div>
-      } @else {
-        <div class="border-gx-border-soft text-gx-muted rounded-lg border border-dashed p-3 text-sm">
-          Sin jefe nombrado y nadie arriba: las solicitudes de esta area van directo a RRHH.
-        </div>
-      }
-    } @else {
-      <div class="text-gx-muted mb-2 text-xs">
-        Aprueba la primera etapa de los permisos de su gente, asigna tareas, publica anuncios y ve
-        la agenda del area.
-      </div>
-      <div class="flex flex-col gap-2">
-        @for (j of area.jefes; track j.id) {
-          <div class="border-gx-border-soft flex items-center gap-2 rounded-lg border p-2">
-            <span class="bg-gx-primary flex size-7 shrink-0 items-center justify-center rounded-full text-[0.65rem] font-bold text-white">
-              {{ iniciales(j) }}
-            </span>
-            <div class="min-w-0 flex-1">
-              <div class="truncate text-sm font-semibold">{{ nombre(j) }}</div>
-              <div class="text-gx-muted truncate text-xs">{{ j.cargo || j.email }}</div>
-            </div>
-            @if (j.esSuplente) {
-              <p-tag severity="secondary" value="Suplente" />
-            } @else {
-              <p-tag severity="info" value="Titular" />
-            }
-            <p-button icon="pi pi-times" severity="danger" [text]="true" [rounded]="true" size="small" [disabled]="guardando()" (onClick)="quitarJefe(j.id)" />
-          </div>
-        }
-      </div>
-    }
-    <!-- Ocupa la jefatura por su cargo pero no esta nombrado jefe -->
-    @for (s of area.sugerenciasJefe; track s.empleadoId) {
-      <div class="border-gx-warn/40 bg-gx-warn/10 mt-2 flex flex-wrap items-center gap-2 rounded-lg border p-2 text-sm">
-        <i class="pi pi-id-card text-gx-warn"></i>
-        <span class="min-w-0 flex-1">
-          <b>{{ s.nombre }}</b> es {{ s.cargo }}, pero no esta nombrado jefe del area.
-        </span>
-        @if (s.usuarioId !== null) {
-          <p-button label="Nombrar jefe" icon="pi pi-check" size="small" [disabled]="guardando()" (onClick)="nombrarJefe(area, s.usuarioId)" />
-        } @else {
-          <span class="text-gx-muted text-xs">No tiene usuario: crealo en Usuarios y vinculalo a su registro.</span>
-        }
-      </div>
-    }
-    <div class="mt-2 flex items-end gap-2">
-      <label class="flex flex-1 flex-col gap-1">
-        <span class="text-gx-muted text-xs font-semibold">Nombrar jefe</span>
-        <p-select
-          appendTo="body"
-          [options]="disponibles()"
-          optionLabel="etiqueta"
-          optionValue="id"
-          [ngModel]="nuevoJefeId()"
-          (ngModelChange)="nuevoJefeId.set($event)"
-          placeholder="Elegi un usuario"
-          [filter]="true"
-          filterBy="etiqueta"
-          styleClass="w-full"
-        />
-      </label>
-      <label class="flex items-center gap-1.5 pb-2">
-        <p-checkbox [ngModel]="nuevoEsSuplente()" (ngModelChange)="nuevoEsSuplente.set($event)" [binary]="true" inputId="esSuplente" />
-        <span class="text-xs">Suplente</span>
-      </label>
-      <p-button label="Agregar" icon="pi pi-plus" size="small" [disabled]="nuevoJefeId() === null || guardando()" (onClick)="agregarJefe()" />
-    </div>
-
-    <!-- Personas -->
-    <div class="border-gx-border-soft mt-5 border-t pt-4">
-      <div class="text-gx-muted mb-2 text-[0.62rem] font-semibold tracking-wider uppercase">
-        Personas · {{ personasDelArea().length }}
-      </div>
-      @if (personasDelArea().length === 0) {
-        <div class="border-gx-border-soft text-gx-muted rounded-lg border border-dashed p-3 text-sm">
-          Todavia no hay nadie en esta area.
-        </div>
-      } @else {
-        <div class="max-h-64 overflow-y-auto">
-          @for (e of personasDelArea(); track e.id) {
-            <div class="border-gx-border-soft flex items-center gap-2 border-b py-1.5 last:border-0">
-              <span class="bg-gx-active text-gx-primary flex size-7 shrink-0 items-center justify-center rounded-full text-[0.6rem] font-bold">
-                {{ iniciales(e) }}
-              </span>
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-1.5">
-                  <span class="truncate text-sm">{{ e.nombre }}</span>
-                  @if (jefesDelArea().has(e.id)) {
-                    <p-tag severity="info" value="jefe" styleClass="text-[0.55rem]" />
-                  }
-                </div>
-                <div class="text-gx-muted truncate text-xs">
-                  {{ e.sucursal.codigo }}-{{ e.pin }}
-                  @if (cargoInfoDe(e); as cargo) {
-                    · {{ cargo.nombre }}
-                    @if (cargo.deArea) {
-                      <span class="text-gx-warn">· cargo de {{ cargo.deArea }}</span>
-                    }
-                  }
-                </div>
-                @if (jefeDirectoDe(e); as jd) {
-                  <div class="text-gx-muted truncate text-xs">
-                    <i class="pi pi-arrow-up text-[0.55rem]"></i>
-                    reporta a <span class="text-gx-ink">{{ jd.nombres }}</span> · {{ jd.via }}
-                    @if (apruebaDistintoDe(e); as ap) {
-                      <span class="text-gx-warn">· sus permisos los aprueba {{ ap.nombres }} ({{ ap.via }})</span>
-                    }
-                  </div>
-                }
-              </div>
-              <p-button label="Mover" icon="pi pi-arrow-right-arrow-left" size="small" [text]="true" [disabled]="guardando()" (onClick)="abrirMover(e, area.id)" />
-              <p-button icon="pi pi-times" severity="danger" [text]="true" [rounded]="true" size="small" title="Quitar del area" [disabled]="guardando()" (onClick)="moverA(e.id, e.nombre, null)" />
+          Reporta a <b class="text-gx-ink">{{ r.cargo }}</b>
+          @if (r.titulares) {
+            <span class="text-gx-muted">· {{ r.titulares }}</span>
+          } @else {
+            <span class="text-gx-warn">· vacante, sube al siguiente de la cadena</span>
+          }
+          @if (apruebaDe(c); as ap) {
+            <div class="text-gx-muted mt-0.5 text-xs">
+              Los permisos de esta gente los aprueba <span class="text-gx-ink">{{ ap.nombres }}</span> ({{ ap.via }}) y despues RRHH.
             </div>
           }
         </div>
+      } @else if (c.enCatalogo) {
+        <div class="text-gx-muted">
+          No reporta a ningun cargo: es la cabeza del organigrama.
+          @if (apruebaDe(c); as ap) {
+            Los permisos de esta gente los aprueba {{ ap.nombres }} ({{ ap.via }}).
+          } @else if (!c.vacante) {
+            Los permisos de esta gente van directo a RRHH.
+          }
+        </div>
+      } @else {
+        <div class="text-gx-muted">
+          Este cargo no esta en el catalogo, asi que no tiene cadena. Sumalo en "Cargos" o mueve a
+          esta gente a su cargo real.
+          @if (apruebaDe(c); as ap) {
+            Mientras tanto sus permisos los aprueba {{ ap.nombres }} ({{ ap.via }}).
+          }
+        </div>
       }
-      <div class="mt-3 flex items-end gap-2">
-        <label class="flex flex-1 flex-col gap-1">
-          <span class="text-gx-muted text-xs font-semibold">Agregar personas</span>
-          <p-multiselect
-            appendTo="body"
-            [options]="candidatasAgregar()"
-            optionLabel="etiqueta"
-            optionValue="id"
-            [ngModel]="agregarIds()"
-            (ngModelChange)="agregarIds.set($event)"
-            [filter]="true"
-            filterBy="etiqueta"
-            display="chip"
-            placeholder="Buscar por nombre o ID"
-            styleClass="w-full"
-            [maxSelectedLabels]="6"
-          />
-        </label>
-        <p-button label="Agregar" icon="pi pi-plus" size="small" [disabled]="agregarIds().length === 0 || guardando()" [loading]="guardando()" (onClick)="agregarPersonas()" />
+    </div>
+
+    <!-- Quien lo ocupa -->
+    <div class="text-gx-muted mb-2 text-[0.62rem] font-semibold tracking-wider uppercase">
+      Quien lo ocupa · {{ c.personas.length }}
+    </div>
+    @if (c.personas.length === 0) {
+      <div class="border-gx-border-soft text-gx-muted rounded-lg border border-dashed p-3 text-sm">
+        Vacante. Nadie tiene este cargo en su ficha.
       </div>
+    } @else {
+      <div class="max-h-64 overflow-y-auto">
+        @for (p of c.personas; track p.id) {
+          <div class="border-gx-border-soft flex items-center gap-2 border-b py-1.5 last:border-0">
+            <span class="bg-gx-active text-gx-primary flex size-7 shrink-0 items-center justify-center rounded-full text-[0.6rem] font-bold">
+              {{ iniciales(p) }}
+            </span>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5">
+                <span class="truncate text-sm">{{ p.nombre }}</span>
+                @if (p.usuarioId === null) {
+                  <span class="text-gx-muted text-[0.62rem]" title="Sin usuario: no puede aprobar ni pedir permisos">· sin usuario</span>
+                }
+              </div>
+              <div class="text-gx-muted truncate text-xs">
+                {{ p.sucursal }}-{{ p.pin }}
+                @if (enOtraArea(p, c)) {
+                  <span class="text-gx-warn">· su registro esta en {{ p.areaNombre || 'sin area' }}</span>
+                }
+              </div>
+              @if (p.jefeDirecto; as jd) {
+                <div class="text-gx-muted truncate text-xs">
+                  <i class="pi pi-arrow-up text-[0.55rem]"></i>
+                  reporta a <span class="text-gx-ink">{{ jd.nombres }}</span> · {{ jd.via }}
+                  @if (p.aprueba && p.aprueba.nombres !== jd.nombres) {
+                    <span class="text-gx-warn">· aprueba {{ p.aprueba.nombres }} ({{ p.aprueba.via }})</span>
+                  }
+                </div>
+              }
+            </div>
+            <p-button label="Mover" icon="pi pi-arrow-right-arrow-left" size="small" [text]="true" [disabled]="guardando()" (onClick)="abrirMover(p, c.nombre)" />
+            <p-button icon="pi pi-times" severity="danger" [text]="true" [rounded]="true" size="small" title="Sacarle el cargo" [disabled]="guardando()" (onClick)="cambiarCargo(p.id, p.nombre, null)" />
+          </div>
+        }
+      </div>
+    }
+    <div class="mt-3 flex items-end gap-2">
+      <label class="flex flex-1 flex-col gap-1">
+        <span class="text-gx-muted text-xs font-semibold">Agregar personas a este cargo</span>
+        <p-multiselect
+          appendTo="body"
+          [options]="candidatasAgregar()"
+          optionLabel="etiqueta"
+          optionValue="id"
+          [ngModel]="agregarIds()"
+          (ngModelChange)="agregarIds.set($event)"
+          [filter]="true"
+          filterBy="etiqueta"
+          display="chip"
+          placeholder="Buscar por nombre o ID"
+          styleClass="w-full"
+          [maxSelectedLabels]="6"
+        />
+      </label>
+      <p-button label="Agregar" icon="pi pi-plus" size="small" [disabled]="agregarIds().length === 0 || guardando()" [loading]="guardando()" (onClick)="agregarPersonas()" />
     </div>
   }
 
@@ -468,31 +368,32 @@
   </ng-template>
 </p-dialog>
 
-<!-- Mover a una persona -->
+<!-- Mover a una persona a otro cargo -->
 <p-dialog
-  [header]="'Mover a ' + (moviendo()?.nombre ?? '')"
+  [header]="'Cargo de ' + (moviendo()?.nombre ?? '')"
   [visible]="moviendo() !== null"
   (visibleChange)="!$event && moviendo.set(null)"
   [modal]="true"
-  [style]="{ width: '24rem' }"
+  [style]="{ width: '26rem' }"
   [draggable]="false"
 >
   <label class="flex flex-col gap-1.5">
-    <span class="text-gx-muted text-xs font-semibold">Nueva area</span>
+    <span class="text-gx-muted text-xs font-semibold">Nuevo cargo</span>
     <p-select
       appendTo="body"
-      [options]="opcionesAreas()"
+      [options]="opcionesCargos()"
       optionLabel="etiqueta"
-      optionValue="id"
+      optionValue="nombre"
       [ngModel]="destino()"
       (ngModelChange)="destino.set($event)"
       [filter]="true"
       filterBy="etiqueta"
       styleClass="w-full"
     />
+    <span class="text-gx-muted text-xs">El area va con el cargo: si el cargo es de otra area, la persona pasa ahi.</span>
   </label>
   <ng-template #footer>
     <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="moviendo.set(null)" />
-    <p-button label="Mover" icon="pi pi-check" [disabled]="guardando() || destino() === moviendo()?.areaId" [loading]="guardando()" (onClick)="confirmarMover()" />
+    <p-button label="Guardar" icon="pi pi-check" [disabled]="guardando()" [loading]="guardando()" (onClick)="confirmarMover()" />
   </ng-template>
 </p-dialog>

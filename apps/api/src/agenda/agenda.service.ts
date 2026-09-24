@@ -221,7 +221,7 @@ export class AgendaService {
     });
     if (!objetivo) throw new NotFoundException('Usuario no encontrado');
 
-    const conDetalle = await this.puedeVerDetalle(u, objetivo.empleado?.areaId ?? null);
+    const conDetalle = await this.puedeVerDetalle(u, objetivo.id, objetivo.empleado?.areaId ?? null);
     const desdeD = new Date(`${desde}T00:00:00Z`);
     const hastaD = new Date(`${hasta}T23:59:59Z`);
 
@@ -328,19 +328,24 @@ export class AgendaService {
     return items;
   }
 
-  /** Detalle: misma area, jefe de su area, o rrhh/admin. El resto, ocupado. */
-  private async puedeVerDetalle(u: UsuarioSesion, areaObjetivo: number | null): Promise<boolean> {
+  /** Detalle: misma area, alguien de su gente a cargo (ADR-024), o rrhh/admin. El resto, ocupado. */
+  private async puedeVerDetalle(
+    u: UsuarioSesion,
+    usuarioObjetivo: number,
+    areaObjetivo: number | null,
+  ): Promise<boolean> {
     if (u.rol === 'rrhh' || u.rol === 'admin') return true;
-    if (areaObjetivo === null) return false;
-    const yo = await this.prisma.client.usuario.findUnique({
-      where: { id: u.id },
-      select: { empleado: { select: { areaId: true } } },
-    });
-    if (yo?.empleado?.areaId === areaObjetivo) return true;
+    if (areaObjetivo !== null) {
+      const yo = await this.prisma.client.usuario.findUnique({
+        where: { id: u.id },
+        select: { empleado: { select: { areaId: true } } },
+      });
+      if (yo?.empleado?.areaId === areaObjetivo) return true;
+    }
     if (u.rol === 'jefe_area') {
-      // Su area y todo lo que cuelga de ella (ADR-023).
-      const areas = await this.areas.subarbolDeJefe(u.empresaId, u.id);
-      return areas.includes(areaObjetivo);
+      const equipo = await this.areas.equipoDe(u.empresaId, u.id);
+      if (equipo.usuarioIds.includes(usuarioObjetivo)) return true;
+      return areaObjetivo !== null && equipo.areaIds.includes(areaObjetivo);
     }
     return false;
   }

@@ -258,7 +258,6 @@ export class AreasService {
    */
   private escalonesDe(ctx: CtxCadena, e: EmpleadoCadena): Escalon[] {
     const salida: Escalon[] = [];
-    if (e.areaId === null) return salida;
     const persona = (x: EmpleadoCadena): PersonaCadena => ({
       nombre: x.nombre,
       usuarioId: x.usuarioId,
@@ -274,7 +273,9 @@ export class AreasService {
         cargo: x?.cargo ?? null,
       };
     };
-    // 1) La cadena de cargos, dentro de su area.
+    // 1) La cadena de cargos. El cargo de arriba puede ser de otra area (el Jefe
+    //    Comercial reporta al Gerente General): se busca a quien lo ocupa en
+    //    toda la empresa, prefiriendo a los de la misma area si hay varios.
     let c = e.cargo ? ctx.porClave.get(clave(e.cargo)) : undefined;
     const vistos = new Set<string>();
     while (c && c.reportaA && !vistos.has(clave(c.nombre))) {
@@ -282,16 +283,17 @@ export class AreasService {
       const padre = ctx.porClave.get(clave(c.reportaA));
       if (!padre) break;
       if (padre.relacion === 'jerarquica') {
-        const titulares = (ctx.porArea.get(e.areaId) ?? []).filter(
-          (x) => x.id !== e.id && clave(x.cargo ?? '') === clave(padre.nombre),
-        );
+        const todos = ctx.empleados.filter((x) => x.id !== e.id && clave(x.cargo ?? '') === clave(padre.nombre));
+        const mismos = todos.filter((x) => x.areaId === e.areaId);
+        const titulares = mismos.length > 0 ? mismos : todos;
         if (titulares.length > 0) {
-          salida.push({ personas: titulares.map(persona), via: { tipo: 'cargo', nombre: padre.nombre }, areaId: e.areaId });
+          salida.push({ personas: titulares.map(persona), via: { tipo: 'cargo', nombre: padre.nombre }, areaId: titulares[0]!.areaId });
         }
       }
       c = padre;
     }
-    // 2) El jefe nombrado del area; 3) el de cada area de arriba.
+    // 2) El jefe nombrado del area (respaldo); 3) el de cada area de arriba.
+    if (e.areaId === null) return salida;
     const area = ctx.mapa.get(e.areaId);
     if (!area) return salida;
     const propios = area.jefes.filter((j) => j.id !== e.usuarioId);
@@ -402,6 +404,36 @@ export class AreasService {
       const e = ctx.empleados.find((x) => x.id === id)!;
       return { empleadoId: id, nombre: e.nombre, cargo: e.cargo, aCargo: n };
     });
+  }
+
+  /**
+   * La gente a cargo de un usuario segun el organigrama: todos los que lo
+   * tienen en algun escalon de su cadena (directos e indirectos), mas la
+   * gente de las areas que dirige como jefe nombrado (respaldo). Es el
+   * alcance de tareas, agenda y anuncios (ADR-024).
+   */
+  async equipoDe(
+    empresaId: number,
+    usuarioId: number,
+  ): Promise<{ empleadoIds: number[]; usuarioIds: number[]; areaIds: number[] }> {
+    const ctx = await this.contextoCadena(empresaId);
+    const empleadoIds = new Set<number>();
+    const usuarioIds = new Set<number>();
+    const areaIds = new Set<number>();
+    const sumar = (e: EmpleadoCadena) => {
+      empleadoIds.add(e.id);
+      if (e.usuarioId !== null && e.usuarioId !== usuarioId) usuarioIds.add(e.usuarioId);
+      if (e.areaId !== null) areaIds.add(e.areaId);
+    };
+    for (const e of ctx.empleados) {
+      if (e.usuarioId === usuarioId) continue;
+      if (this.escalonesDe(ctx, e).some((esc) => esc.personas.some((p) => p.usuarioId === usuarioId))) sumar(e);
+    }
+    for (const areaId of await this.subarbolDeJefe(empresaId, usuarioId)) {
+      areaIds.add(areaId);
+      for (const e of ctx.porArea.get(areaId) ?? []) if (e.usuarioId !== usuarioId) sumar(e);
+    }
+    return { empleadoIds: [...empleadoIds], usuarioIds: [...usuarioIds], areaIds: [...areaIds] };
   }
 
   /** Texto corto para pantallas: "Maria Perez" + "Encargado de Almacen" / "Jefe de Comercial". */

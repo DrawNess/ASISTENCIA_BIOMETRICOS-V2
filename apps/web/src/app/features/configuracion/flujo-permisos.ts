@@ -17,8 +17,7 @@ import { ButtonModule } from 'primeng/button';
 import { SelectModule } from 'primeng/select';
 import { MultiSelectModule } from 'primeng/multiselect';
 import { CheckboxModule } from 'primeng/checkbox';
-import { TagModule } from 'primeng/tag';
-import { ROL_LABEL, RELACIONES_CARGO, etiquetaNivel, type Rol } from '@asistencia/shared';
+import { RELACIONES_CARGO, etiquetaNivel, type Rol } from '@asistencia/shared';
 import { ApiService, type EmpleadoDto } from '../../core/api.service';
 
 export interface UsuarioFlujo {
@@ -26,101 +25,72 @@ export interface UsuarioFlujo {
   nombreCompleto: string | null;
   email: string;
   rol?: Rol;
-  esSuplente?: boolean;
-  /** Cargo del empleado vinculado, si lo tiene en su ficha. */
   cargo?: string | null;
-  /** Registro del biometrico vinculado (misma persona) y en que area esta hoy. */
   empleadoId?: number | null;
-  empleadoAreaId?: number | null;
-  empleadoArea?: string | null;
 }
 
 export interface PersonaFlujo {
   id: number;
   nombre: string;
   pin: string;
-  /** A quien reporta segun el organigrama (cadena de cargos o jefe del area). */
+  sucursal: string;
+  areaId: number | null;
+  areaNombre: string | null;
+  usuarioId: number | null;
+  /** A quien reporta segun el organigrama (el cargo de arriba, o el jefe del area). */
   jefeDirecto: { nombres: string; via: string } | null;
   /** Quien aprueba sus permisos: el primero de la cadena que tiene usuario. */
   aprueba: { nombres: string; via: string } | null;
 }
 
+/** Una caja del organigrama: un cargo y quien lo ocupa. */
 export interface CargoFlujo {
   nombre: string;
-  personas: PersonaFlujo[];
-  /** Es la jefatura del area segun el catalogo de cargos. */
+  areaId: number | null;
+  areaNombre: string | null;
+  color: string | null;
   jefatura: boolean;
-  /** Cargo del catalogo sin nadie: se dibuja igual, como en el organigrama oficial. */
-  vacante: boolean;
-  /** El catalogo ubica este cargo en otra area (la persona esta "prestada"). */
-  deArea: string | null;
-  /** Cargo al que reporta dentro del area: arma el arbol como el organigrama oficial. */
+  /** Cargo al que reporta: arma el arbol como el organigrama oficial. */
   reportaA: string | null;
   nivel: string | null;
   relacion: 'jerarquica' | 'staff' | 'externa';
-}
-
-/** Alguien que ocupa la jefatura del area por su cargo, pero no esta nombrado jefe. */
-export interface SugerenciaJefe {
-  empleadoId: number;
-  nombre: string;
-  cargo: string;
-  usuarioId: number | null;
-}
-
-export interface AreaFlujo {
-  id: number;
-  nombre: string;
-  color: string | null;
-  /** Area de la que depende (ADR-023). */
-  padreId: number | null;
-  empleados: number;
-  jefes: UsuarioFlujo[];
-  /** Los cargos que hay en el area y quien los ocupa: es lo que dibuja el organigrama. */
-  cargos: CargoFlujo[];
-  /** Quien aprueba de verdad: jefe propio, o heredado del area madre. */
-  aprueba: { jefes: UsuarioFlujo[]; viaArea: { id: number; nombre: string } | null } | null;
-  /** Sin jefe en toda la cadena: la solicitud arranca en RRHH (ADR-010). */
-  directoARrhh: boolean;
-  sugerenciasJefe: SugerenciaJefe[];
-  /** A quien reporta el area (y su jefe): el jefe del area de arriba. null = es la cabeza. */
-  reportaA: { jefes: UsuarioFlujo[]; area: { id: number; nombre: string } } | null;
+  /** false = alguien tiene este cargo en su ficha pero no esta en el catalogo. */
+  enCatalogo: boolean;
+  vacante: boolean;
+  personas: PersonaFlujo[];
 }
 
 interface FlujoDto {
   empresa: string;
+  rrhh: UsuarioFlujo[];
+  areas: Array<{ id: number; nombre: string; color: string | null }>;
+  cargos: CargoFlujo[];
+  sinCargo: PersonaFlujo[];
   /** Con rol "jefe de area" pero sin nadie a cargo en el organigrama. */
-  jefesSinArea: UsuarioFlujo[];
+  rolJefeSinGente: UsuarioFlujo[];
   /** Tienen gente abajo pero no tienen usuario: no pueden aprobar, sus permisos suben. */
   sinUsuarioConGente: Array<{ empleadoId: number; nombre: string; cargo: string | null; aCargo: number }>;
-  rrhh: UsuarioFlujo[];
-  sinArea: number;
-  areas: AreaFlujo[];
 }
 
 /** Lo que cada nodo del organigrama lleva adentro. */
 interface Nodo {
-  tipo: 'empresa' | 'area' | 'cargo' | 'sin-area';
-  area?: AreaFlujo;
+  tipo: 'empresa' | 'cargo' | 'sin-cargo';
   cargo?: CargoFlujo;
-  /** Area a la que pertenece el cargo (para mover a su gente). */
-  areaId?: number;
-  color?: string | null;
   empresa?: string;
   rrhh?: UsuarioFlujo[];
-  personas?: number;
+  personas?: PersonaFlujo[];
 }
 
-/** Cuantos nombres se listan en un cargo antes de resumir con "+N". */
+/** Cuantos nombres se listan en una caja antes de resumir con "+N". */
 const MAX_NOMBRES = 6;
 
 /**
- * El organigrama de la empresa, como el oficial: la empresa arriba, las
- * areas colgando de la que dependen, y dentro de cada area sus cargos con
- * quien los ocupa. Desde aca se administra la gente: arrastrar una persona a
- * otra area la mueve; tocar un area muestra sus jefes y sus personas, con
- * agregar, mover y quitar. En cada area se ve quien aprueba la primera etapa
- * de los permisos (jefe propio o heredado, ADR-023).
+ * El organigrama por cargos, como el oficial (ADR-024): cada cargo cuelga del
+ * cargo al que reporta, el color es su area, y adentro va quien lo ocupa.
+ * Desde aca se administra a la gente: arrastrar a una persona a otro cargo le
+ * cambia el cargo (y el area va con el); tocar un cargo muestra quien lo
+ * ocupa, a quien reporta y quien aprueba sus permisos. El rol de la app
+ * (Trabajador, Jefe de area...) no se toca aca: se deriva solo de la cadena.
  *
  * Usa OrganizationChart de PrimeNG: el mapa ES un arbol, y asi no sumamos
  * una dependencia de grafos (ADR-012). Los nodos se pueden plegar.
@@ -135,7 +105,6 @@ const MAX_NOMBRES = 6;
     SelectModule,
     MultiSelectModule,
     CheckboxModule,
-    TagModule,
   ],
   templateUrl: './flujo-permisos.html',
 })
@@ -144,81 +113,47 @@ export class FlujoPermisos implements OnInit {
   private readonly toast = inject(MessageService);
 
   readonly flujo = signal<FlujoDto | null>(null);
-  readonly candidatos = signal<UsuarioFlujo[]>([]);
   readonly empleados = signal<EmpleadoDto[]>([]);
   readonly cargando = signal(true);
-  readonly rolLabel = ROL_LABEL;
   readonly maxNombres = MAX_NOMBRES;
   /** Dibujar tambien los cargos del catalogo que nadie ocupa. */
   readonly verVacantes = signal(true);
 
-  // Modal del area (ADR-011: la configuracion va en modales)
-  readonly editando = signal<AreaFlujo | null>(null);
-  readonly nuevoJefeId = signal<number | null>(null);
-  readonly nuevoEsSuplente = signal(false);
+  // Panel del cargo (ADR-011: la configuracion va en modales)
+  readonly editando = signal<CargoFlujo | null>(null);
   readonly guardando = signal(false);
   readonly agregarIds = signal<number[]>([]);
 
-  // Mover a una persona (boton o arrastre)
-  readonly moviendo = signal<{ id: number; nombre: string; areaId: number | null } | null>(null);
-  readonly destino = signal<number | null>(null);
+  // Mover a una persona a otro cargo (boton o arrastre)
+  readonly moviendo = signal<{ id: number; nombre: string; cargo: string | null } | null>(null);
+  readonly destino = signal<string | null>(null);
   readonly arrastrando = signal<number | null>(null);
-  readonly sobreArea = signal<number | 'sin-area' | null>(null);
+  readonly sobreCargo = signal<string | null>(null);
 
   /** El contenedor con scroll horizontal: el arbol es mas ancho que la pantalla. */
   readonly lienzo = viewChild<ElementRef<HTMLDivElement>>('lienzo');
 
-  readonly sinJefe = computed(() => this.flujo()?.areas.filter((a) => a.directoARrhh).length ?? 0);
-  readonly sinCargo = computed(
-    () =>
-      this.flujo()?.areas.reduce(
-        (n, a) => n + (a.cargos.find((c) => c.nombre === 'Sin cargo')?.personas.length ?? 0),
-        0,
-      ) ?? 0,
-  );
+  readonly sinCargo = computed(() => this.flujo()?.sinCargo.length ?? 0);
+  readonly fueraDeCatalogo = computed(() => this.flujo()?.cargos.filter((c) => !c.enCatalogo) ?? []);
 
-  /** Areas como opciones de "mover a", en orden de arbol con sangria. */
-  readonly opcionesAreas = computed(() => {
+  /** Cargos como opciones de "mover a", con su area; "Sin cargo" al final. */
+  readonly opcionesCargos = computed(() => {
     const f = this.flujo();
     if (!f) return [];
-    const salida: { id: number | null; etiqueta: string }[] = [];
-    const ids = new Set(f.areas.map((a) => a.id));
-    const vistos = new Set<number>();
-    const bajar = (padreId: number | null, nivel: number) => {
-      for (const a of f.areas
-        .filter((x) => x.padreId === padreId && !vistos.has(x.id))
-        .sort((x, y) => x.nombre.localeCompare(y.nombre))) {
-        vistos.add(a.id);
-        salida.push({ id: a.id, etiqueta: `${'  '.repeat(nivel)}${a.nombre}` });
-        bajar(a.id, nivel + 1);
-      }
-    };
-    bajar(null, 0);
-    // Areas cuyo padre ya no existe: van al final, sin sangria.
-    for (const a of f.areas) {
-      if (!vistos.has(a.id) && (a.padreId === null || !ids.has(a.padreId))) {
-        salida.push({ id: a.id, etiqueta: a.nombre });
-      }
-    }
-    salida.push({ id: null, etiqueta: 'Sin area' });
+    const salida = f.cargos
+      .filter((c) => c.enCatalogo)
+      .map((c) => ({ nombre: c.nombre, etiqueta: `${c.nombre} · ${c.areaNombre ?? 'sin area'}` }));
+    salida.push({ nombre: SIN_CARGO, etiqueta: 'Sin cargo' });
     return salida;
   });
 
-  /** Personas del area abierta en el modal. */
-  readonly personasDelArea = computed(() => {
-    const a = this.editando();
-    if (!a) return [];
-    return this.empleados()
-      .filter((e) => e.activo && e.areaId === a.id)
-      .sort((x, y) => x.nombre.localeCompare(y.nombre));
-  });
-
-  /** Gente que no esta en el area abierta, para agregarla (se ve de donde viene). */
+  /** Gente que no ocupa el cargo abierto, para sumarla (se ve de donde viene). */
   readonly candidatasAgregar = computed(() => {
-    const a = this.editando();
-    if (!a) return [];
+    const c = this.editando();
+    if (!c) return [];
+    const yaEstan = new Set(c.personas.map((p) => p.id));
     return this.empleados()
-      .filter((e) => e.activo && e.areaId !== a.id)
+      .filter((e) => e.activo && !yaEstan.has(e.id))
       .map((e) => ({
         id: e.id,
         etiqueta: `${e.nombre} · ${e.sucursal.codigo}-${e.pin} · ${e.area ? e.area.nombre : 'sin area'}`,
@@ -229,72 +164,55 @@ export class FlujoPermisos implements OnInit {
     const f = this.flujo();
     const verVacantes = this.verVacantes();
     if (!f) return [];
-    const ids = new Set(f.areas.map((a) => a.id));
-    // Cada area cuelga de la que depende; abajo del todo, sus cargos con la gente.
-    const nodo = (area: AreaFlujo, vistos: Set<number>): TreeNode<Nodo> => {
-      vistos.add(area.id);
-      const hijas = f.areas
-        .filter((h) => h.padreId === area.id && !vistos.has(h.id))
-        .sort((x, y) => x.nombre.localeCompare(y.nombre))
+    // Cada cargo cuelga del cargo al que reporta (Cajero → Jefe de Tesoreria →
+    // Jefe de Adm. y Finanzas → Gerente General). Si se ocultan las vacantes,
+    // cada cargo sube hasta su primer ancestro visible; sin ancestro, cuelga
+    // de la empresa. Los cargos fuera del catalogo cuelgan de la jefatura de
+    // su area, para que se vean cerca de donde deberian estar.
+    const visibles = f.cargos.filter((c) => verVacantes || !c.vacante);
+    const porNombre = new Map(f.cargos.map((c) => [c.nombre.toLowerCase(), c]));
+    const jefaturaDe = (areaId: number | null) =>
+      areaId === null ? undefined : visibles.find((c) => c.jefatura && c.areaId === areaId);
+    const padreVisible = (c: CargoFlujo): CargoFlujo | null => {
+      if (!c.enCatalogo) return jefaturaDe(c.areaId) ?? null;
+      const vistos = new Set<CargoFlujo>([c]);
+      let actual = c.reportaA ? porNombre.get(c.reportaA.toLowerCase()) : undefined;
+      while (actual && !vistos.has(actual)) {
+        if (visibles.includes(actual)) return actual;
+        vistos.add(actual);
+        actual = actual.reportaA ? porNombre.get(actual.reportaA.toLowerCase()) : undefined;
+      }
+      return null;
+    };
+    const hijosDe = (padre: CargoFlujo | null) => visibles.filter((c) => padreVisible(c) === padre);
+    const nodo = (cargo: CargoFlujo, vistos: Set<CargoFlujo>): TreeNode<Nodo> => {
+      vistos.add(cargo);
+      const hijos = hijosDe(cargo)
+        .filter((h) => !vistos.has(h))
         .map((h) => nodo(h, vistos));
-      // Los cargos cuelgan del cargo al que reportan (Cajero → Jefe de Tesoreria →
-      // Jefe de Adm. y Finanzas). Si se ocultan las vacantes, cada cargo sube
-      // hasta su primer ancestro visible; sin ancestro, cuelga del area.
-      const visibles = area.cargos.filter((c) => verVacantes || !c.vacante);
-      const porNombre = new Map(area.cargos.map((c) => [c.nombre.toLowerCase(), c]));
-      const padreVisible = (c: CargoFlujo): CargoFlujo | null => {
-        const vistos = new Set<CargoFlujo>([c]);
-        let actual = c.reportaA ? porNombre.get(c.reportaA.toLowerCase()) : undefined;
-        while (actual && !vistos.has(actual)) {
-          if (visibles.includes(actual)) return actual;
-          vistos.add(actual);
-          actual = actual.reportaA ? porNombre.get(actual.reportaA.toLowerCase()) : undefined;
-        }
-        return null;
-      };
-      const hijosDe = (padre: CargoFlujo | null) => visibles.filter((c) => padreVisible(c) === padre);
-      const nodoCargo = (cargo: CargoFlujo, vistosC: Set<CargoFlujo>): TreeNode<Nodo> => {
-        vistosC.add(cargo);
-        const hijos = hijosDe(cargo)
-          .filter((h) => !vistosC.has(h))
-          .map((h) => nodoCargo(h, vistosC));
-        const clases = [
-          cargo.vacante ? 'gx-vacante' : '',
-          cargo.relacion === 'staff' ? 'gx-staff' : '',
-          cargo.relacion === 'externa' ? 'gx-externa' : '',
-        ].filter(Boolean);
-        return {
-          key: `cargo-${area.id}-${cargo.nombre}`,
-          type: 'cargo',
-          data: { tipo: 'cargo', cargo, areaId: area.id, color: area.color },
-          expanded: true,
-          ...(clases.length ? { styleClass: clases.join(' ') } : {}),
-          ...(hijos.length > 0 ? { children: hijos } : {}),
-        };
-      };
-      const vistosC = new Set<CargoFlujo>();
-      const cargos = hijosDe(null)
-        .filter((c) => !vistosC.has(c))
-        .map((c) => nodoCargo(c, vistosC));
-      const children = [...hijas, ...cargos];
+      const clases = [
+        cargo.vacante ? 'gx-vacante' : '',
+        cargo.relacion === 'staff' ? 'gx-staff' : '',
+        cargo.relacion === 'externa' ? 'gx-externa' : '',
+      ].filter(Boolean);
       return {
-        key: `area-${area.id}`,
-        type: 'area',
-        data: { tipo: 'area', area },
+        key: `cargo-${cargo.nombre}`,
+        type: 'cargo',
+        data: { tipo: 'cargo', cargo },
         expanded: true,
-        ...(children.length > 0 ? { children } : {}),
+        ...(clases.length ? { styleClass: clases.join(' ') } : {}),
+        ...(hijos.length > 0 ? { children: hijos } : {}),
       };
     };
-    const vistos = new Set<number>();
-    const hijos: TreeNode<Nodo>[] = f.areas
-      .filter((a) => a.padreId === null || !ids.has(a.padreId))
-      .sort((x, y) => x.nombre.localeCompare(y.nombre))
-      .map((a) => nodo(a, vistos));
-    // Siempre presente: es donde se suelta a alguien para sacarlo de su area.
+    const vistos = new Set<CargoFlujo>();
+    const hijos: TreeNode<Nodo>[] = hijosDe(null)
+      .filter((c) => !vistos.has(c))
+      .map((c) => nodo(c, vistos));
+    // Siempre presente: es donde se suelta a alguien para sacarle el cargo.
     hijos.push({
-      key: 'sin-area',
-      type: 'sin-area',
-      data: { tipo: 'sin-area', personas: f.sinArea },
+      key: 'sin-cargo',
+      type: 'sin-cargo',
+      data: { tipo: 'sin-cargo', personas: f.sinCargo },
       expanded: true,
     });
     return [
@@ -315,13 +233,11 @@ export class FlujoPermisos implements OnInit {
   async cargar(): Promise<void> {
     this.cargando.set(true);
     try {
-      const [flujo, candidatos, empleados] = await Promise.all([
+      const [flujo, empleados] = await Promise.all([
         this.api.get<FlujoDto>('/config/flujo-permisos'),
-        this.api.get<UsuarioFlujo[]>('/config/candidatos-jefe'),
         this.api.get<EmpleadoDto[]>('/empleados'),
       ]);
       this.flujo.set(flujo);
-      this.candidatos.set(candidatos);
       this.empleados.set(empleados);
     } finally {
       this.cargando.set(false);
@@ -361,51 +277,13 @@ export class FlujoPermisos implements OnInit {
     return ((partes[0]?.[0] ?? '') + (partes[1]?.[0] ?? '')).toUpperCase() || '?';
   }
 
-  /** Los primeros nombres de un cargo; el resto se resume. */
+  /** Los primeros nombres de una caja; el resto se resume. */
   visibles(c: CargoFlujo): PersonaFlujo[] {
     return c.personas.slice(0, MAX_NOMBRES);
   }
 
   resto(c: CargoFlujo): number {
     return Math.max(0, c.personas.length - MAX_NOMBRES);
-  }
-
-  /** El jefe esta anotado en otra area que la que dirige: se avisa y se arregla con un clic. */
-  desubicado(j: UsuarioFlujo, area: AreaFlujo): boolean {
-    return j.empleadoId != null && j.empleadoAreaId != null && j.empleadoAreaId !== area.id;
-  }
-
-  /** Ids de empleados que son jefes del area abierta, para marcarlos en la lista. */
-  readonly jefesDelArea = computed(() => {
-    const a = this.editando();
-    return new Set((a?.jefes ?? []).map((j) => j.empleadoId).filter((x): x is number => x != null));
-  });
-
-  cargoDe(e: EmpleadoDto): string | null {
-    return this.cargoInfoDe(e)?.nombre ?? null;
-  }
-
-  private personaDe(e: EmpleadoDto): PersonaFlujo | null {
-    const a = this.editando();
-    if (!a) return null;
-    for (const c of a.cargos) {
-      const p = c.personas.find((x) => x.id === e.id);
-      if (p) return p;
-    }
-    return null;
-  }
-
-  /** A quien reporta la persona, segun el organigrama. */
-  jefeDirectoDe(e: EmpleadoDto): { nombres: string; via: string } | null {
-    return this.personaDe(e)?.jefeDirecto ?? null;
-  }
-
-  /** Quien le aprueba los permisos, si no es el mismo que su jefe directo. */
-  apruebaDistintoDe(e: EmpleadoDto): { nombres: string; via: string } | null {
-    const p = this.personaDe(e);
-    if (!p?.aprueba) return null;
-    if (p.jefeDirecto && p.jefeDirecto.nombres === p.aprueba.nombres) return null;
-    return p.aprueba;
   }
 
   nivelDe(c: CargoFlujo): string | null {
@@ -417,116 +295,48 @@ export class FlujoPermisos implements OnInit {
     return RELACIONES_CARGO.find((r) => r.clave === c.relacion)?.label ?? null;
   }
 
-  cargoInfoDe(e: EmpleadoDto): CargoFlujo | null {
-    const a = this.editando();
-    if (!a) return null;
-    return a.cargos.find((c) => c.personas.some((p) => p.id === e.id)) ?? null;
+  /** Alguien esta en este cargo pero su registro quedo en otra area que la del cargo. */
+  enOtraArea(p: PersonaFlujo, c: CargoFlujo): boolean {
+    return c.areaId !== null && p.areaId !== c.areaId;
   }
 
-  /** Nombra jefe con un clic a quien ya ocupa la jefatura por su cargo. */
-  async nombrarJefe(area: AreaFlujo, usuarioId: number): Promise<void> {
-    this.guardando.set(true);
-    try {
-      const r = await this.api.post<{ movido: boolean; ascendido: boolean }>(
-        `/config/areas/${area.id}/jefes`,
-        { usuarioId, esSuplente: false },
-      );
-      this.toast.add({
-        severity: 'success',
-        summary: `Jefe de ${area.nombre}`,
-        detail: r.ascendido ? 'Nombrado · ahora tiene rol Jefe de area' : 'Nombrado',
-        life: 6000,
-      });
-      if (this.editando()?.id === area.id) await this.recargarModal(area.id);
-      else await this.cargar();
-    } catch (e) {
-      this.toast.add({ severity: 'error', summary: 'Error', detail: mensajeDe(e, 'No se pudo nombrar') });
-    } finally {
-      this.guardando.set(false);
-    }
+  /** A que cargo reporta y quien lo ocupa hoy (o vacante). */
+  reportaInfo(c: CargoFlujo): { cargo: string; titulares: string | null } | null {
+    if (!c.reportaA) return null;
+    const padre = this.flujo()?.cargos.find((x) => x.nombre.toLowerCase() === c.reportaA!.toLowerCase());
+    return {
+      cargo: c.reportaA,
+      titulares: padre && padre.personas.length > 0 ? padre.personas.map((p) => p.nombre).join(', ') : null,
+    };
   }
 
-  // ---------- modal del area ----------
+  /** Quien aprueba los permisos de la gente de este cargo (todos comparten cadena). */
+  apruebaDe(c: CargoFlujo): { nombres: string; via: string } | null {
+    return c.personas[0]?.aprueba ?? null;
+  }
 
-  abrir(area: AreaFlujo): void {
-    this.editando.set(area);
-    this.nuevoJefeId.set(null);
-    this.nuevoEsSuplente.set(false);
+  // ---------- panel del cargo ----------
+
+  abrir(cargo: CargoFlujo): void {
+    this.editando.set(cargo);
     this.agregarIds.set([]);
   }
 
-  /** Candidatos que todavia no son jefes de esta area. */
-  readonly disponibles = computed(() => {
-    const area = this.editando();
-    if (!area) return [];
-    const yaEstan = new Set(area.jefes.map((j) => j.id));
-    return this.candidatos()
-      .filter((c) => !yaEstan.has(c.id))
-      .map((c) => ({ ...c, etiqueta: `${this.nombre(c)} · ${ROL_LABEL[c.rol as Rol] ?? c.rol}` }));
-  });
-
-  async agregarJefe(): Promise<void> {
-    const area = this.editando();
-    const usuarioId = this.nuevoJefeId();
-    if (!area || usuarioId === null) return;
-    this.guardando.set(true);
-    try {
-      const r = await this.api.post<{ movido: boolean; ascendido: boolean }>(
-        `/config/areas/${area.id}/jefes`,
-        { usuarioId, esSuplente: this.nuevoEsSuplente() },
-      );
-      const notas = [
-        r.ascendido ? 'ahora tiene rol Jefe de area' : '',
-        r.movido ? 'su registro paso a esta area' : '',
-      ].filter(Boolean);
-      this.toast.add({
-        severity: 'success',
-        summary: 'Jefe asignado',
-        detail: notas.length ? `${area.nombre} · ${notas.join(' · ')}` : area.nombre,
-        life: 6000,
-      });
-      await this.recargarModal(area.id);
-    } catch (e) {
-      this.toast.add({ severity: 'error', summary: 'Error', detail: mensajeDe(e, 'No se pudo asignar') });
-    } finally {
-      this.guardando.set(false);
-    }
-  }
-
-  async quitarJefe(usuarioId: number): Promise<void> {
-    const area = this.editando();
-    if (!area) return;
-    this.guardando.set(true);
-    try {
-      const r = await this.api.del<{ descendido: boolean }>(`/config/areas/${area.id}/jefes/${usuarioId}`);
-      this.toast.add({
-        severity: 'success',
-        summary: 'Jefe quitado',
-        detail: r.descendido ? 'Ya no dirige ninguna area: vuelve a rol Trabajador' : undefined,
-        life: 6000,
-      });
-      await this.recargarModal(area.id);
-    } catch {
-      this.toast.add({ severity: 'error', summary: 'Error', detail: 'No se pudo quitar' });
-    } finally {
-      this.guardando.set(false);
-    }
-  }
-
-  /** Suma al area a las personas marcadas en el selector. */
+  /** Suma al cargo a las personas marcadas en el selector. */
   async agregarPersonas(): Promise<void> {
-    const area = this.editando();
+    const c = this.editando();
     const ids = this.agregarIds();
-    if (!area || ids.length === 0) return;
+    if (!c || ids.length === 0) return;
     this.guardando.set(true);
     try {
-      for (const id of ids) await this.api.patch(`/empleados/${id}`, { areaId: area.id });
+      for (const id of ids) await this.api.patch(`/empleados/${id}/cargo`, { cargo: c.nombre });
       this.toast.add({
         severity: 'success',
-        summary: `${ids.length} ${ids.length === 1 ? 'persona agregada' : 'personas agregadas'} a ${area.nombre}`,
+        summary: `${ids.length} ${ids.length === 1 ? 'persona' : 'personas'} → ${c.nombre}`,
+        detail: c.areaNombre ? `Pasan al area ${c.areaNombre}` : undefined,
       });
       this.agregarIds.set([]);
-      await this.recargarModal(area.id);
+      await this.recargarPanel(c.nombre);
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'Error', detail: mensajeDe(e, 'No se pudo agregar') });
     } finally {
@@ -536,33 +346,37 @@ export class FlujoPermisos implements OnInit {
 
   // ---------- mover / quitar ----------
 
-  abrirMover(p: { id: number; nombre: string }, areaId: number | null): void {
-    this.moviendo.set({ id: p.id, nombre: p.nombre, areaId });
-    this.destino.set(areaId);
+  abrirMover(p: { id: number; nombre: string }, cargo: string | null): void {
+    this.moviendo.set({ id: p.id, nombre: p.nombre, cargo });
+    this.destino.set(cargo ?? SIN_CARGO);
   }
 
   async confirmarMover(): Promise<void> {
     const m = this.moviendo();
     if (!m) return;
-    await this.moverA(m.id, m.nombre, this.destino());
+    const d = this.destino();
+    await this.cambiarCargo(m.id, m.nombre, d === SIN_CARGO ? null : d);
     this.moviendo.set(null);
   }
 
-  /** Cambia el area de una persona (null = la deja sin area). */
-  async moverA(empleadoId: number, nombre: string, areaId: number | null): Promise<void> {
-    const actual = this.empleados().find((e) => e.id === empleadoId)?.areaId ?? null;
-    if (actual === areaId) return;
-    const destino =
-      areaId === null ? 'sin area' : (this.flujo()?.areas.find((a) => a.id === areaId)?.nombre ?? '');
+  /** Cambia el cargo de una persona (null = se lo saca). El area va con el cargo. */
+  async cambiarCargo(empleadoId: number, nombre: string, cargo: string | null): Promise<void> {
     this.guardando.set(true);
     try {
-      await this.api.patch(`/empleados/${empleadoId}`, { areaId });
-      this.toast.add({ severity: 'success', summary: `${nombre} → ${destino}` });
-      const abierta = this.editando();
+      const r = await this.api.patch<{ cargo: string | null; area: { nombre: string } | null }>(
+        `/empleados/${empleadoId}/cargo`,
+        { cargo },
+      );
+      this.toast.add({
+        severity: 'success',
+        summary: `${nombre} → ${r.cargo ?? 'sin cargo'}`,
+        detail: r.area ? `Area: ${r.area.nombre}` : undefined,
+      });
+      const abierto = this.editando();
       await this.cargar();
-      if (abierta) this.editando.set(this.flujo()?.areas.find((a) => a.id === abierta.id) ?? null);
+      if (abierto) this.editando.set(this.flujo()?.cargos.find((c) => c.nombre === abierto.nombre) ?? null);
     } catch (e) {
-      this.toast.add({ severity: 'error', summary: 'No se pudo mover', detail: mensajeDe(e, 'Intenta de nuevo') });
+      this.toast.add({ severity: 'error', summary: 'No se pudo cambiar', detail: mensajeDe(e, 'Intenta de nuevo') });
     } finally {
       this.guardando.set(false);
     }
@@ -578,38 +392,55 @@ export class FlujoPermisos implements OnInit {
 
   onDragEnd(): void {
     this.arrastrando.set(null);
-    this.sobreArea.set(null);
+    this.sobreCargo.set(null);
   }
 
-  onDragOver(ev: DragEvent, destino: number | 'sin-area'): void {
+  onDragOver(ev: DragEvent, destino: string): void {
     if (this.arrastrando() === null) return;
     ev.preventDefault();
     if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
-    this.sobreArea.set(destino);
+    this.sobreCargo.set(destino);
   }
 
-  onDragLeave(destino: number | 'sin-area'): void {
-    if (this.sobreArea() === destino) this.sobreArea.set(null);
+  onDragLeave(destino: string): void {
+    if (this.sobreCargo() === destino) this.sobreCargo.set(null);
   }
 
-  async onDrop(ev: DragEvent, destino: number | null): Promise<void> {
+  async onDrop(ev: DragEvent, cargo: string | null): Promise<void> {
     ev.preventDefault();
     const id = Number(ev.dataTransfer?.getData('text/plain')) || this.arrastrando();
     this.onDragEnd();
     if (!id) return;
-    const p = this.empleados().find((e) => e.id === id);
+    const p = this.personaPorId(id);
     if (!p) return;
-    await this.moverA(p.id, p.nombre, destino);
+    const actual = this.cargoDe(id);
+    if ((actual ?? null) === (cargo ?? null)) return;
+    await this.cambiarCargo(p.id, p.nombre, cargo);
   }
 
-  /** Refresca el mapa y deja el modal mostrando el area ya actualizada. */
-  private async recargarModal(areaId: number): Promise<void> {
+  private personaPorId(id: number): PersonaFlujo | null {
+    const f = this.flujo();
+    if (!f) return null;
+    for (const c of f.cargos) {
+      const p = c.personas.find((x) => x.id === id);
+      if (p) return p;
+    }
+    return f.sinCargo.find((x) => x.id === id) ?? null;
+  }
+
+  private cargoDe(id: number): string | null {
+    return this.flujo()?.cargos.find((c) => c.personas.some((p) => p.id === id))?.nombre ?? null;
+  }
+
+  /** Refresca el mapa y deja el panel mostrando el cargo ya actualizado. */
+  private async recargarPanel(nombre: string): Promise<void> {
     await this.cargar();
-    this.editando.set(this.flujo()?.areas.find((a) => a.id === areaId) ?? null);
-    this.nuevoJefeId.set(null);
-    this.nuevoEsSuplente.set(false);
+    this.editando.set(this.flujo()?.cargos.find((c) => c.nombre === nombre) ?? null);
   }
 }
+
+/** Valor del selector de "mover a" que significa sacarle el cargo. */
+const SIN_CARGO = '__sin_cargo__';
 
 function mensajeDe(e: unknown, porDefecto: string): string {
   return e instanceof HttpErrorResponse && typeof e.error?.message === 'string'

@@ -467,3 +467,20 @@ rellenaron con los jefes del área que les tocaba (migración
 `permiso_aprobadores`). `aprobadorAreaId` se mantiene para el alcance de
 lectura de los jefes. Coordinaciones funcionales del PDF (líneas
 punteadas entre áreas) no se modelan: no mandan.
+
+**Addendum ADR-024 · todo por cargos (2026-09-24, tarde).** El organigrama
+se dibuja por cargos y ya no por áreas: cada caja es un cargo del catálogo
+(o uno que alguien tiene en la ficha sin estar en el catálogo, marcado), y
+cuelga del cargo al que reporta, que puede ser de otra área (Jefe Comercial
+→ Gerente General). El área es solo el color y la agrupación. Arrastrar a
+una persona a otra caja le cambia el cargo (`PATCH /empleados/:id/cargo`,
+auditado como `empleado.cargo`); el área va con el cargo. La cadena de
+mando busca al titular del cargo de arriba en toda la empresa,
+prefiriendo a los de la misma área. **Mi equipo** (`equipoDe`) = todos los
+que tienen a ese usuario en algún escalón de su cadena, más la gente de las
+áreas que dirige como jefe nombrado; es el alcance de tareas del equipo,
+asignables, anuncios (áreas donde tiene gente) y detalle de agenda. Los
+jefes nombrados por área quedan como respaldo en "Áreas y jefes" y no se
+muestran en el organigrama. Aclaración del usuario: el rol de la app
+(Trabajador, Jefe de área, RRHH, Admin) es distinto del cargo; el rol solo
+se deriva de si el cargo tiene gente abajo.

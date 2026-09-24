@@ -180,6 +180,54 @@ export class GestionController {
    * Quienes estan en el area: se manda la lista completa. Los que faltan
    * salen del area (quedan sin area); los nuevos entran, vengan de donde vengan.
    */
+  /**
+   * Cambia el cargo de una persona desde el organigrama. El cargo lleva al
+   * area: si el catalogo lo ubica en un area, la persona pasa ahi. Queda
+   * auditado y los roles se recalculan (ADR-024).
+   */
+  @Patch('empleados/:id/cargo')
+  @Roles('rrhh', 'admin')
+  async cambiarCargo(
+    @UsuarioActual() u: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: unknown,
+  ) {
+    const { cargo } = parse(z.object({ cargo: z.string().trim().max(120).nullable() }), body);
+    const db = this.prisma.client;
+    const emp = await db.empleado.findFirst({
+      where: { id, empresaId: u.empresaId },
+      select: { id: true, areaId: true, ficha: { select: { cargo: true } } },
+    });
+    if (!emp) throw new NotFoundException('Empleado no encontrado');
+    const def = cargo
+      ? (await this.areasSvc.cargos(u.empresaId)).find((c) => c.nombre.toLowerCase() === cargo.toLowerCase())
+      : undefined;
+    const nombreCargo = cargo ? (def?.nombre ?? cargo) : null;
+    const nuevaArea = def?.areaId ?? emp.areaId;
+    await db.$transaction([
+      db.empleadoFicha.upsert({
+        where: { empleadoId: id },
+        create: { empleadoId: id, cargo: nombreCargo, actualizadoPorId: u.id },
+        update: { cargo: nombreCargo, actualizadoPorId: u.id },
+      }),
+      ...(nuevaArea !== emp.areaId ? [db.empleado.update({ where: { id }, data: { areaId: nuevaArea } })] : []),
+    ]);
+    await this.auditar(
+      u,
+      'empleado.cargo',
+      'empleado',
+      id,
+      { cargo: emp.ficha?.cargo ?? null, areaId: emp.areaId },
+      { cargo: nombreCargo, areaId: nuevaArea },
+    );
+    await this.areasSvc.sincronizarRoles(u.empresaId, u.id);
+    const area =
+      nuevaArea !== null
+        ? await db.area.findUnique({ where: { id: nuevaArea }, select: { id: true, nombre: true } })
+        : null;
+    return { ok: true, cargo: nombreCargo, area };
+  }
+
   @Put('areas/:id/miembros')
   @Roles('rrhh', 'admin')
   async miembrosArea(

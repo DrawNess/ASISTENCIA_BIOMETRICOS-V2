@@ -1,8 +1,9 @@
 <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
   <p class="text-gx-muted max-w-2xl text-sm">
-    Cada area puede depender de otra, como en el organigrama. El jefe de un area aprueba la primera
-    etapa de los permisos de su gente; si un area no tiene jefe propio, aprueba el jefe del area de
-    la que depende. Sin nadie en la cadena, la solicitud va directo a RRHH.
+    Las areas son la agrupacion (y el color) del organigrama, y sirven para reportes, tareas y
+    anuncios. Quien aprueba permisos lo decide la cadena de cargos ("Cargos" y "Organigrama"). El
+    jefe nombrado aca es un respaldo: manda solo cuando la cadena de cargos no tiene a nadie con
+    usuario, y ve tareas y anuncios de toda el area.
   </p>
   <p-button label="Nueva area" icon="pi pi-plus" (onClick)="nuevaArea()" />
 </div>
@@ -20,7 +21,7 @@
       <tr class="text-gx-navy bg-gx-active/40 border-gx-border-soft border-b text-xs uppercase">
         <th class="px-4 py-2 text-left">Area</th>
         <th class="px-3 py-2 text-right">Personas</th>
-        <th class="px-3 py-2 text-left">Aprueba los permisos</th>
+        <th class="px-3 py-2 text-left">Jefe nombrado (respaldo)</th>
         <th class="px-3 py-2"></th>
       </tr>
     </thead>
@@ -67,7 +68,7 @@
                 · jefe de {{ ap.viaArea?.nombre }}
               </span>
             } @else {
-              <span class="text-gx-danger text-xs font-semibold">Sin jefe · va directo a RRHH</span>
+              <span class="text-gx-muted text-xs">Sin jefe nombrado · manda la cadena de cargos</span>
             }
           </td>
           <td class="px-3 py-2 text-right whitespace-nowrap">

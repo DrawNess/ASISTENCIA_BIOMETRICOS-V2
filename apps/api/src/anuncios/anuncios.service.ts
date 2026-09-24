@@ -257,8 +257,8 @@ export class AnunciosService {
       return { empresa: true, areas };
     }
     if (u.rol === 'jefe_area') {
-      // Las que dirige y todas las que cuelgan de ellas (ADR-023).
-      const ids = await this.areas.subarbolDeJefe(u.empresaId, u.id);
+      // Las areas donde tiene gente a cargo segun el organigrama (ADR-024).
+      const ids = (await this.areas.equipoDe(u.empresaId, u.id)).areaIds;
       const areas = await this.prisma.client.area.findMany({
         where: { id: { in: ids }, empresaId: u.empresaId },
         select: { id: true, nombre: true },
@@ -288,8 +288,8 @@ export class AnunciosService {
     if (areaId === null) {
       throw new ForbiddenException('Como jefe publicas para tu area, no para toda la empresa');
     }
-    const alcance = await this.areas.subarbolDeJefe(u.empresaId, u.id);
-    if (!alcance.includes(areaId)) throw new ForbiddenException('Esa area no esta a tu cargo');
+    const alcance = (await this.areas.equipoDe(u.empresaId, u.id)).areaIds;
+    if (!alcance.includes(areaId)) throw new ForbiddenException('En esa area no tenes gente a cargo');
     return areaId;
   }
 
@@ -297,8 +297,12 @@ export class AnunciosService {
    * Mis areas para visibilidad: la de mi ficha y las de arriba (un anuncio
    * para Comercial le llega a Ventas), mas todo lo que dirijo (ADR-023).
    */
-  private areasDe(u: UsuarioSesion): Promise<number[]> {
-    return this.areas.alcanceDe(u.empresaId, u.id);
+  private async areasDe(u: UsuarioSesion): Promise<number[]> {
+    const [propias, equipo] = await Promise.all([
+      this.areas.alcanceDe(u.empresaId, u.id),
+      this.areas.equipoDe(u.empresaId, u.id),
+    ]);
+    return [...new Set([...propias, ...equipo.areaIds])];
   }
 
   /** Avisar a los destinatarios (menos al autor). */

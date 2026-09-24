@@ -120,10 +120,12 @@ interface Grupo {
                       appendTo="body"
                       size="small"
                       [options]="opcionesReporta(c)"
-                      optionLabel="nombre"
+                      optionLabel="etiqueta"
                       optionValue="nombre"
                       [showClear]="true"
-                      [placeholder]="c.jefatura ? 'Jefatura: reporta al area de arriba' : 'Reporta a...'"
+                      [filter]="true"
+                      filterBy="etiqueta"
+                      placeholder="Reporta a..."
                       [disabled]="c.areaId === null"
                       [ngModel]="c.reportaA"
                       (ngModelChange)="setCampo(c, 'reportaA', $event)"
@@ -224,11 +226,12 @@ export class CargosConfig implements OnInit {
   readonly niveles = NIVELES_ORGANIZACIONALES.map((n) => ({ clave: n.clave, label: `Nivel ${n.nivel} · ${n.label}` }));
   readonly relaciones = RELACIONES_CARGO.map((r) => ({ clave: r.clave, label: r.label }));
 
-  /** A que cargos puede reportar uno: los de su misma area, menos el mismo. */
-  opcionesReporta(c: CargoDto): Array<{ nombre: string }> {
+  /** A que cargos puede reportar uno: cualquiera menos el mismo (la jefatura reporta al Gerente). */
+  opcionesReporta(c: CargoDto): Array<{ nombre: string; etiqueta: string }> {
+    const areaDe = (id: number | null) => this.areas().find((a) => a.id === id)?.nombre ?? 'sin area';
     return this.lista()
-      .filter((x) => x !== c && x.areaId === c.areaId && x.areaId !== null)
-      .map((x) => ({ nombre: x.nombre }));
+      .filter((x) => x !== c)
+      .map((x) => ({ nombre: x.nombre, etiqueta: `${x.nombre} · ${areaDe(x.areaId)}` }));
   }
 
   setCampo(c: CargoDto, campo: 'reportaA' | 'nivel' | 'relacion', valor: string | null): void {
@@ -307,8 +310,7 @@ export class CargosConfig implements OnInit {
   }
 
   setArea(c: CargoDto, areaId: number | null): void {
-    // Cambiar de area invalida "reporta a": el cargo de arriba era de la otra area.
-    this.actualizar(c, { areaId, jefatura: areaId === null ? false : c.jefatura, reportaA: null });
+    this.actualizar(c, { areaId, jefatura: areaId === null ? false : c.jefatura });
   }
 
   setJefatura(c: CargoDto, jefatura: boolean): void {

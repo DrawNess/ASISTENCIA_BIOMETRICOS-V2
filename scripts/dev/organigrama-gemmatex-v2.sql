@@ -57,31 +57,31 @@ INSERT INTO mapa (cargo, area, jefatura, reporta_a, nivel, relacion) VALUES
  ('Gerente General',                                  'Gobierno y Alta Direccion', true,  'Directorio',                        'gobierno',              'jerarquica'),
  ('Líder de Transformación Organizacional',           'Gobierno y Alta Direccion', false, 'Gerente General',                   'estrategico',           'staff'),
  ('Líder de Innovación y Desarrollo',                 'Gobierno y Alta Direccion', false, 'Gerente General',                   'estrategico',           'staff'),
- ('Jefe de Administración y Finanzas',                'Administracion y Finanzas', true,  NULL,                                'estrategico',           'jerarquica'),
+ ('Jefe de Administración y Finanzas',                'Administracion y Finanzas', true,  'Gerente General',                                'estrategico',           'jerarquica'),
  ('Contador Externo',                                 'Administracion y Finanzas', false, 'Jefe de Administración y Finanzas', 'estrategico',           'externa'),
  ('Jefe de RRHH',                                     'Administracion y Finanzas', false, 'Jefe de Administración y Finanzas', 'tactico_gestion',       'jerarquica'),
  ('Jefe de Tesorería y Cajas',                        'Administracion y Finanzas', false, 'Jefe de Administración y Finanzas', 'tactico_coordinacion',  'jerarquica'),
  ('Contador Interno',                                 'Administracion y Finanzas', false, 'Jefe de Administración y Finanzas', 'tactico_coordinacion',  'jerarquica'),
  ('Cajero',                                           'Administracion y Finanzas', false, 'Jefe de Tesorería y Cajas',         'operativo_ejecucion',   'jerarquica'),
  ('Auxiliar Contable y Gestor de Activos y Archivo',  'Administracion y Finanzas', false, 'Contador Interno',                  'operativo_ejecucion',   'jerarquica'),
- ('Jefe de Operaciones',                              'Operaciones',               true,  NULL,                                'estrategico',           'jerarquica'),
+ ('Jefe de Operaciones',                              'Operaciones',               true,  'Gerente General',                                'estrategico',           'jerarquica'),
  ('Gestor de Compras e Importaciones',                'Operaciones',               false, 'Jefe de Operaciones',               'tactico_coordinacion',  'jerarquica'),
  ('Responsable de Gestión y Control Operativo',       'Operaciones',               false, 'Jefe de Operaciones',               'tactico_coordinacion',  'jerarquica'),
  ('Encargado de Producción',                          'Operaciones',               false, 'Jefe de Operaciones',               'operativo_supervision', 'jerarquica'),
  ('Encargado de Almacén',                             'Operaciones',               false, 'Jefe de Operaciones',               'operativo_supervision', 'jerarquica'),
  ('Encargado Operativo de Sucursal',                  'Operaciones',               false, 'Jefe de Operaciones',               'operativo_supervision', 'jerarquica'),
  ('Operador de Almacén',                              'Operaciones',               false, 'Encargado de Almacén',              'operativo_ejecucion',   'jerarquica'),
- ('Jefe Comercial',                                   'Comercial',                 true,  NULL,                                'estrategico',           'jerarquica'),
+ ('Jefe Comercial',                                   'Comercial',                 true,  'Gerente General',                                'estrategico',           'jerarquica'),
  ('Jefe Nacional de Ventas',                          'Comercial',                 false, 'Jefe Comercial',                    'tactico_coordinacion',  'jerarquica'),
  ('Jefe de Marketing',                                'Comercial',                 false, 'Jefe Comercial',                    'tactico_coordinacion',  'jerarquica'),
  ('Asesor Comercial Mostrador',                       'Comercial',                 false, 'Jefe Nacional de Ventas',           'operativo_ejecucion',   'jerarquica'),
  ('Asesor Comercial Digital',                         'Comercial',                 false, 'Jefe Nacional de Ventas',           'operativo_ejecucion',   'jerarquica'),
  ('Asesor Comercial Especializado',                   'Comercial',                 false, 'Jefe Nacional de Ventas',           'operativo_ejecucion',   'jerarquica'),
  ('Diseñador Creativo Multimedia',                    'Comercial',                 false, 'Jefe de Marketing',                 'operativo_ejecucion',   'jerarquica'),
- ('Jefe de Servicio Técnico',                         'Servicio Tecnico',          true,  NULL,                                'tactico_gestion',       'jerarquica'),
+ ('Jefe de Servicio Técnico',                         'Servicio Tecnico',          true,  'Gerente General',                                'tactico_gestion',       'jerarquica'),
  ('Coordinador de Soporte Técnico',                   'Servicio Tecnico',          false, 'Jefe de Servicio Técnico',          'tactico_coordinacion',  'jerarquica'),
  ('Técnico Especialista',                             'Servicio Tecnico',          false, 'Coordinador de Soporte Técnico',    'operativo_ejecucion',   'jerarquica'),
- ('Responsable de TI y Sistemas',                     'Tecnologia y Sistemas',     true,  NULL,                                'tactico_gestion',       'jerarquica');
+ ('Responsable de TI y Sistemas',                     'Tecnologia y Sistemas',     true,  'Gerente General',                                'tactico_gestion',       'jerarquica');
 
 UPDATE ajuste SET valor = (
   SELECT jsonb_build_object('lista', jsonb_agg(
@@ -91,7 +91,26 @@ UPDATE ajuste SET valor = (
   FROM mapa m LEFT JOIN area a ON a.empresa_id = 1 AND a.nombre = m.area)
 WHERE empresa_id = 1 AND clave = 'cargos';
 
--- 4. Quien esta sin area pero tiene un cargo del catalogo, va al area de su cargo.
+-- 4. Registros de prueba para que la cadena por cargo se vea completa arriba:
+--    el gerente y la jefa de RRHH de dev ocupan su cargo (en produccion vienen del biometrico).
+INSERT INTO empleado (empresa_id, sucursal_id, pin, nombre, activo, area_id, actualizado)
+SELECT 1, (SELECT min(id) FROM sucursal WHERE empresa_id = 1), 'GG', 'Gerente General', true,
+       (SELECT id FROM area WHERE empresa_id = 1 AND nombre = 'Gobierno y Alta Direccion'), now()
+WHERE NOT EXISTS (SELECT 1 FROM empleado WHERE empresa_id = 1 AND pin = 'GG');
+INSERT INTO empleado (empresa_id, sucursal_id, pin, nombre, activo, area_id, actualizado)
+SELECT 1, (SELECT min(id) FROM sucursal WHERE empresa_id = 1), 'RH', 'Monica Ruiz', true,
+       (SELECT id FROM area WHERE empresa_id = 1 AND nombre = 'Administracion y Finanzas'), now()
+WHERE NOT EXISTS (SELECT 1 FROM empleado WHERE empresa_id = 1 AND pin = 'RH');
+INSERT INTO empleado_ficha (empleado_id, cargo, actualizado)
+SELECT e.id, c.cargo, now() FROM (VALUES ('GG', 'Gerente General'), ('RH', 'Jefe de RRHH')) AS c(pin, cargo)
+JOIN empleado e ON e.empresa_id = 1 AND e.pin = c.pin
+ON CONFLICT (empleado_id) DO UPDATE SET cargo = EXCLUDED.cargo;
+UPDATE usuario SET empleado_id = (SELECT id FROM empleado WHERE empresa_id = 1 AND pin = 'GG')
+ WHERE email = 'gerente@gemmatex.test' AND empleado_id IS NULL;
+UPDATE usuario SET empleado_id = (SELECT id FROM empleado WHERE empresa_id = 1 AND pin = 'RH')
+ WHERE email = 'rrhh@gemmatex.com.bo' AND empleado_id IS NULL;
+
+-- 5. Quien esta sin area pero tiene un cargo del catalogo, va al area de su cargo.
 UPDATE empleado e SET area_id = a.id
 FROM empleado_ficha f
 JOIN mapa m ON lower(m.cargo) = lower(f.cargo)

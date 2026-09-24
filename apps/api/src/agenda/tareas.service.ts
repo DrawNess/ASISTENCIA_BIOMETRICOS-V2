@@ -101,23 +101,21 @@ export class TareasService {
     });
   }
 
-  /** Tareas del equipo: jefe ve sus areas; rrhh/admin todas. */
+  /** Tareas del equipo: jefe ve las de su gente a cargo (ADR-024); rrhh/admin todas. */
   async equipo(u: UsuarioSesion, areaId?: number, estado?: string) {
-    let areas: number[] | null = null; // null = sin restriccion (rrhh/admin)
+    let equipo: number[] | null = null; // usuarios a cargo; null = sin restriccion (rrhh/admin)
     if (u.rol === 'jefe_area') {
-      areas = await this.areasDeJefe(u);
-      if (areas.length === 0) throw new ForbiddenException('No sos jefe de ningun area');
+      equipo = (await this.areas.equipoDe(u.empresaId, u.id)).usuarioIds;
+      if (equipo.length === 0) throw new ForbiddenException('No tenes gente a cargo en el organigrama');
     } else if (u.rol !== 'rrhh' && u.rol !== 'admin') {
       throw new ForbiddenException('Solo jefes y RRHH ven las tareas del equipo');
-    }
-    if (areaId && areas && !areas.includes(areaId)) {
-      throw new ForbiddenException('Esa area no esta a tu cargo');
     }
     return this.prisma.client.tarea.findMany({
       where: {
         empresaId: u.empresaId,
         estado: estadoValido(estado) ?? { not: 'cancelada' },
-        ...(areaId ? { areaId } : areas ? { areaId: { in: areas } } : {}),
+        ...(equipo ? { asignadoId: { in: equipo } } : {}),
+        ...(areaId ? { areaId } : {}),
       },
       include: INCLUIR,
       orderBy: [{ estado: 'asc' }, { fechaLimite: { sort: 'asc', nulls: 'last' } }, { id: 'desc' }],
@@ -134,14 +132,11 @@ export class TareasService {
       });
     }
     if (u.rol === 'jefe_area') {
-      const areas = await this.areasDeJefe(u);
-      if (areas.length === 0) return [];
+      // Su gente a cargo segun el organigrama (ADR-024).
+      const equipo = (await this.areas.equipoDe(u.empresaId, u.id)).usuarioIds;
+      if (equipo.length === 0) return [];
       return this.prisma.client.usuario.findMany({
-        where: {
-          empresaId: u.empresaId,
-          activo: true,
-          empleado: { areaId: { in: areas } },
-        },
+        where: { empresaId: u.empresaId, activo: true, id: { in: equipo } },
         select: { id: true, nombreCompleto: true, email: true },
         orderBy: { nombreCompleto: 'asc' },
       });
@@ -253,9 +248,8 @@ export class TareasService {
     if (!destino) throw new BadRequestException('Ese usuario no existe o esta inactivo');
     if (u.rol === 'rrhh' || u.rol === 'admin') return;
     if (u.rol === 'jefe_area') {
-      const areas = await this.areasDeJefe(u);
-      const areaDestino = destino.empleado?.areaId ?? null;
-      if (areaDestino && areas.includes(areaDestino)) return;
+      const equipo = (await this.areas.equipoDe(u.empresaId, u.id)).usuarioIds;
+      if (equipo.includes(asignadoId)) return;
       throw new ForbiddenException('Solo podes asignar tareas a tu equipo');
     }
     throw new ForbiddenException('No podes asignar tareas a otros');
@@ -270,10 +264,6 @@ export class TareasService {
     return usuario?.empleado?.areaId ?? null;
   }
 
-  /** Las areas que dirige y todas las que cuelgan de ellas (ADR-023). */
-  private areasDeJefe(u: UsuarioSesion): Promise<number[]> {
-    return this.areas.subarbolDeJefe(u.empresaId, u.id);
-  }
 
   /** El payload lleva titulo y quien asigna para que el aviso diga de que es. */
   private async notificar(
