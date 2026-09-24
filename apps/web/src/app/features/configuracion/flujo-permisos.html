@@ -1,10 +1,10 @@
 <div class="mb-4">
   <p class="text-gx-muted text-sm">
     El organigrama de la empresa: cada area cuelga de la que depende y, adentro, sus cargos con la
-    gente que los ocupa. En cada area se ve quien aprueba la primera etapa de los permisos; un area
-    sin jefe propio usa al jefe del area de la que depende. Toca un area para asignarle su jefe.
-    Para crear areas, moverlas o elegir quien esta en cada una, usa la pestana "Areas y jefes"; los
-    cargos de cada persona se cargan en su ficha o importando la plantilla.
+    gente que los ocupa. <b class="text-gx-ink">Arrastra a una persona</b> hasta otra area para
+    moverla (o hasta "Sin area" para sacarla), y <b class="text-gx-ink">toca un area</b> para ver
+    sus jefes y sus personas: agregar, mover, quitar. Para crear areas o cambiar de quien dependen,
+    usa "Areas y jefes"; el cargo de cada persona se carga en su ficha o importando la plantilla.
   </p>
   <div class="mt-3 flex flex-wrap gap-3">
     @if (sinJefe() > 0) {
@@ -25,10 +25,10 @@
   </div>
 </div>
 
-@if (cargando()) {
+@if (cargando() && !flujo()) {
   <div class="text-gx-muted py-10 text-center text-sm">Cargando el organigrama...</div>
 } @else {
-  <div #lienzo class="overflow-x-auto pb-4">
+  <div #lienzo class="overflow-x-auto pb-4" [class.opacity-70]="guardando()">
     <p-organizationchart [value]="arbol()" [collapsible]="true" styleClass="gx-flujo">
       <!-- Raiz: la empresa, y quien cierra los permisos -->
       <ng-template let-node pTemplate="empresa">
@@ -57,14 +57,20 @@
         </div>
       </ng-template>
 
-      <!-- Un area, con su jefe (propio o heredado) -->
+      <!-- Un area, con su jefe (propio o heredado). Tambien es donde se suelta a la gente. -->
       <ng-template let-node pTemplate="area">
         @let a = node.data.area;
         <button
           type="button"
-          class="min-w-52 cursor-pointer text-left"
+          class="min-w-52 cursor-pointer rounded-md text-left transition"
+          [class.ring-2]="sobreArea() === a.id"
+          [class.ring-gx-primary]="sobreArea() === a.id"
+          [class.bg-gx-active]="sobreArea() === a.id"
           (click)="abrir(a)"
-          [attr.aria-label]="'Configurar jefe de ' + a.nombre"
+          (dragover)="onDragOver($event, a.id)"
+          (dragleave)="onDragLeave(a.id)"
+          (drop)="onDrop($event, a.id)"
+          [attr.aria-label]="'Configurar ' + a.nombre"
         >
           <div class="flex items-center gap-2">
             <span class="inline-block size-2.5 shrink-0 rounded-full" [style.background]="a.color ?? '#d8dee4'"></span>
@@ -73,6 +79,9 @@
           </div>
           <div class="text-gx-muted mt-0.5 text-xs">
             {{ a.empleados }} {{ a.empleados === 1 ? 'persona' : 'personas' }}
+            @if (sobreArea() === a.id) {
+              <span class="text-gx-primary font-semibold">· soltar aqui</span>
+            }
           </div>
 
           <div class="border-gx-border-soft mt-2 border-t pt-2">
@@ -119,7 +128,7 @@
         </button>
       </ng-template>
 
-      <!-- Un cargo y quien lo ocupa: las cajas del organigrama oficial -->
+      <!-- Un cargo y quien lo ocupa: las cajas del organigrama oficial. Cada persona se arrastra. -->
       <ng-template let-node pTemplate="cargo">
         @let c = node.data.cargo;
         <div class="min-w-44 max-w-56 text-left">
@@ -134,29 +143,56 @@
           </div>
           <div class="border-gx-border-soft mt-1.5 border-t pt-1.5">
             @for (p of visibles(c); track p.id) {
-              <div class="flex items-center gap-1.5 py-0.5">
+              <div
+                class="group hover:bg-gx-hover -mx-1 flex cursor-grab items-center gap-1.5 rounded px-1 py-0.5 active:cursor-grabbing"
+                [class.opacity-40]="arrastrando() === p.id"
+                draggable="true"
+                (dragstart)="onDragStart($event, p)"
+                (dragend)="onDragEnd()"
+                [title]="'Arrastra a ' + p.nombre + ' hasta otra area para moverla'"
+              >
                 <span class="bg-gx-active text-gx-primary flex size-4 shrink-0 items-center justify-center rounded-full text-[0.5rem] font-bold">
                   {{ iniciales(p) }}
                 </span>
-                <span class="truncate text-[0.68rem]">{{ p.nombre }}</span>
+                <span class="min-w-0 flex-1 truncate text-[0.68rem]">{{ p.nombre }}</span>
+                <button
+                  type="button"
+                  class="text-gx-muted hover:text-gx-primary shrink-0 opacity-0 group-hover:opacity-100"
+                  title="Mover o quitar"
+                  (click)="abrirMover(p, node.data.areaId); $event.stopPropagation()"
+                >
+                  <i class="pi pi-arrow-right-arrow-left text-[0.6rem]"></i>
+                </button>
               </div>
             }
             @if (resto(c) > 0) {
-              <div class="text-gx-muted mt-0.5 text-[0.62rem]">y {{ resto(c) }} mas</div>
+              <div class="text-gx-muted mt-0.5 text-[0.62rem]">y {{ resto(c) }} mas · toca el area para verlas</div>
             }
           </div>
         </div>
       </ng-template>
 
-      <!-- Gente que todavia no tiene area: no hay etapa 1 posible -->
+      <!-- Sin area: no hay etapa 1 posible. Tambien es donde se suelta a alguien para quitarlo. -->
       <ng-template let-node pTemplate="sin-area">
-        <div class="min-w-44 text-center">
+        <div
+          class="min-w-44 rounded-md text-center transition"
+          [class.ring-2]="sobreArea() === 'sin-area'"
+          [class.ring-gx-warn]="sobreArea() === 'sin-area'"
+          [class.bg-gx-warn/10]="sobreArea() === 'sin-area'"
+          (dragover)="onDragOver($event, 'sin-area')"
+          (dragleave)="onDragLeave('sin-area')"
+          (drop)="onDrop($event, null)"
+        >
           <div class="text-gx-warn flex items-center justify-center gap-1.5 font-bold">
             <i class="pi pi-question-circle text-sm"></i>
             Sin area
           </div>
           <div class="text-gx-muted mt-0.5 text-xs">
-            {{ node.data.personas }} personas · sus permisos van directo a RRHH
+            @if (node.data.personas > 0) {
+              {{ node.data.personas }} personas · sus permisos van directo a RRHH
+            } @else {
+              Solta aqui a alguien para sacarlo de su area
+            }
           </div>
         </div>
       </ng-template>
@@ -164,21 +200,20 @@
   </div>
 }
 
-<!-- Asignar jefes del area -->
+<!-- El area: sus jefes y su gente -->
 <p-dialog
-  [header]="'Jefes de ' + (editando()?.nombre ?? '')"
+  [header]="editando()?.nombre ?? ''"
   [visible]="editando() !== null"
   (visibleChange)="!$event && editando.set(null)"
   [modal]="true"
-  [style]="{ width: '30rem' }"
+  [style]="{ width: '36rem', maxWidth: '95vw' }"
   [draggable]="false"
 >
   @if (editando(); as area) {
-    <p class="text-gx-muted mb-3 text-sm">
-      Aprueban la primera etapa de los permisos de esta area. El suplente cubre cuando el titular no
-      esta.
-    </p>
-
+    <!-- Jefes -->
+    <div class="text-gx-muted mb-2 text-[0.62rem] font-semibold tracking-wider uppercase">
+      Jefes · aprueban la primera etapa de los permisos
+    </div>
     @if (area.jefes.length === 0) {
       @if (area.aprueba; as ap) {
         <div class="border-gx-border-soft text-gx-muted rounded-lg border border-dashed p-3 text-sm">
@@ -211,10 +246,9 @@
         }
       </div>
     }
-
-    <div class="border-gx-border-soft mt-4 border-t pt-3">
-      <span class="text-gx-muted text-xs font-semibold">Agregar jefe</span>
-      <div class="mt-1.5 flex flex-col gap-2">
+    <div class="mt-2 flex items-end gap-2">
+      <label class="flex flex-1 flex-col gap-1">
+        <span class="text-gx-muted text-xs font-semibold">Agregar jefe</span>
         <p-select
           appendTo="body"
           [options]="disponibles()"
@@ -227,16 +261,98 @@
           filterBy="etiqueta"
           styleClass="w-full"
         />
-        <label class="flex items-center gap-2">
-          <p-checkbox [ngModel]="nuevoEsSuplente()" (ngModelChange)="nuevoEsSuplente.set($event)" [binary]="true" inputId="esSuplente" />
-          <span class="text-sm">Es suplente (cubre al titular)</span>
+      </label>
+      <label class="flex items-center gap-1.5 pb-2">
+        <p-checkbox [ngModel]="nuevoEsSuplente()" (ngModelChange)="nuevoEsSuplente.set($event)" [binary]="true" inputId="esSuplente" />
+        <span class="text-xs">Suplente</span>
+      </label>
+      <p-button label="Agregar" icon="pi pi-plus" size="small" [disabled]="nuevoJefeId() === null || guardando()" (onClick)="agregarJefe()" />
+    </div>
+
+    <!-- Personas -->
+    <div class="border-gx-border-soft mt-5 border-t pt-4">
+      <div class="text-gx-muted mb-2 text-[0.62rem] font-semibold tracking-wider uppercase">
+        Personas · {{ personasDelArea().length }}
+      </div>
+      @if (personasDelArea().length === 0) {
+        <div class="border-gx-border-soft text-gx-muted rounded-lg border border-dashed p-3 text-sm">
+          Todavia no hay nadie en esta area.
+        </div>
+      } @else {
+        <div class="max-h-64 overflow-y-auto">
+          @for (e of personasDelArea(); track e.id) {
+            <div class="border-gx-border-soft flex items-center gap-2 border-b py-1.5 last:border-0">
+              <span class="bg-gx-active text-gx-primary flex size-7 shrink-0 items-center justify-center rounded-full text-[0.6rem] font-bold">
+                {{ iniciales(e) }}
+              </span>
+              <div class="min-w-0 flex-1">
+                <div class="truncate text-sm">{{ e.nombre }}</div>
+                <div class="text-gx-muted truncate text-xs">
+                  {{ e.sucursal.codigo }}-{{ e.pin }}
+                  @if (cargoDe(e); as cargo) {
+                    · {{ cargo }}
+                  }
+                </div>
+              </div>
+              <p-button label="Mover" icon="pi pi-arrow-right-arrow-left" size="small" [text]="true" [disabled]="guardando()" (onClick)="abrirMover(e, area.id)" />
+              <p-button icon="pi pi-times" severity="danger" [text]="true" [rounded]="true" size="small" title="Quitar del area" [disabled]="guardando()" (onClick)="moverA(e.id, e.nombre, null)" />
+            </div>
+          }
+        </div>
+      }
+      <div class="mt-3 flex items-end gap-2">
+        <label class="flex flex-1 flex-col gap-1">
+          <span class="text-gx-muted text-xs font-semibold">Agregar personas</span>
+          <p-multiselect
+            appendTo="body"
+            [options]="candidatasAgregar()"
+            optionLabel="etiqueta"
+            optionValue="id"
+            [ngModel]="agregarIds()"
+            (ngModelChange)="agregarIds.set($event)"
+            [filter]="true"
+            filterBy="etiqueta"
+            display="chip"
+            placeholder="Buscar por nombre o ID"
+            styleClass="w-full"
+            [maxSelectedLabels]="6"
+          />
         </label>
+        <p-button label="Agregar" icon="pi pi-plus" size="small" [disabled]="agregarIds().length === 0 || guardando()" [loading]="guardando()" (onClick)="agregarPersonas()" />
       </div>
     </div>
   }
 
   <ng-template #footer>
     <p-button label="Cerrar" severity="secondary" [text]="true" (onClick)="editando.set(null)" />
-    <p-button label="Agregar" icon="pi pi-plus" [disabled]="nuevoJefeId() === null || guardando()" [loading]="guardando()" (onClick)="agregarJefe()" />
+  </ng-template>
+</p-dialog>
+
+<!-- Mover a una persona -->
+<p-dialog
+  [header]="'Mover a ' + (moviendo()?.nombre ?? '')"
+  [visible]="moviendo() !== null"
+  (visibleChange)="!$event && moviendo.set(null)"
+  [modal]="true"
+  [style]="{ width: '24rem' }"
+  [draggable]="false"
+>
+  <label class="flex flex-col gap-1.5">
+    <span class="text-gx-muted text-xs font-semibold">Nueva area</span>
+    <p-select
+      appendTo="body"
+      [options]="opcionesAreas()"
+      optionLabel="etiqueta"
+      optionValue="id"
+      [ngModel]="destino()"
+      (ngModelChange)="destino.set($event)"
+      [filter]="true"
+      filterBy="etiqueta"
+      styleClass="w-full"
+    />
+  </label>
+  <ng-template #footer>
+    <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="moviendo.set(null)" />
+    <p-button label="Mover" icon="pi pi-check" [disabled]="guardando() || destino() === moviendo()?.areaId" [loading]="guardando()" (onClick)="confirmarMover()" />
   </ng-template>
 </p-dialog>

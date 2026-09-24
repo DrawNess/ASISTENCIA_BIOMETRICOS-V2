@@ -1,4 +1,13 @@
-import { Component, ElementRef, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService, type TreeNode } from 'primeng/api';
@@ -6,10 +15,11 @@ import { OrganizationChartModule } from 'primeng/organizationchart';
 import { DialogModule } from 'primeng/dialog';
 import { ButtonModule } from 'primeng/button';
 import { SelectModule } from 'primeng/select';
+import { MultiSelectModule } from 'primeng/multiselect';
 import { CheckboxModule } from 'primeng/checkbox';
 import { TagModule } from 'primeng/tag';
 import { ROL_LABEL, type Rol } from '@asistencia/shared';
-import { ApiService } from '../../core/api.service';
+import { ApiService, type EmpleadoDto } from '../../core/api.service';
 
 export interface UsuarioFlujo {
   id: number;
@@ -60,6 +70,8 @@ interface Nodo {
   tipo: 'empresa' | 'area' | 'cargo' | 'sin-area';
   area?: AreaFlujo;
   cargo?: CargoFlujo;
+  /** Area a la que pertenece el cargo (para mover a su gente). */
+  areaId?: number;
   color?: string | null;
   empresa?: string;
   rrhh?: UsuarioFlujo[];
@@ -72,9 +84,10 @@ const MAX_NOMBRES = 6;
 /**
  * El organigrama de la empresa, como el oficial: la empresa arriba, las
  * areas colgando de la que dependen, y dentro de cada area sus cargos con
- * quien los ocupa. En cada area se ve quien aprueba la primera etapa de los
- * permisos (jefe propio o heredado, ADR-023); tocar el area abre la
- * asignacion de jefes.
+ * quien los ocupa. Desde aca se administra la gente: arrastrar una persona a
+ * otra area la mueve; tocar un area muestra sus jefes y sus personas, con
+ * agregar, mover y quitar. En cada area se ve quien aprueba la primera etapa
+ * de los permisos (jefe propio o heredado, ADR-023).
  *
  * Usa OrganizationChart de PrimeNG: el mapa ES un arbol, y asi no sumamos
  * una dependencia de grafos (ADR-012). Los nodos se pueden plegar.
@@ -87,6 +100,7 @@ const MAX_NOMBRES = 6;
     DialogModule,
     ButtonModule,
     SelectModule,
+    MultiSelectModule,
     CheckboxModule,
     TagModule,
   ],
@@ -98,15 +112,23 @@ export class FlujoPermisos implements OnInit {
 
   readonly flujo = signal<FlujoDto | null>(null);
   readonly candidatos = signal<UsuarioFlujo[]>([]);
+  readonly empleados = signal<EmpleadoDto[]>([]);
   readonly cargando = signal(true);
   readonly rolLabel = ROL_LABEL;
   readonly maxNombres = MAX_NOMBRES;
 
-  // Modal de asignacion (ADR-011: la configuracion va en modales)
+  // Modal del area (ADR-011: la configuracion va en modales)
   readonly editando = signal<AreaFlujo | null>(null);
   readonly nuevoJefeId = signal<number | null>(null);
   readonly nuevoEsSuplente = signal(false);
   readonly guardando = signal(false);
+  readonly agregarIds = signal<number[]>([]);
+
+  // Mover a una persona (boton o arrastre)
+  readonly moviendo = signal<{ id: number; nombre: string; areaId: number | null } | null>(null);
+  readonly destino = signal<number | null>(null);
+  readonly arrastrando = signal<number | null>(null);
+  readonly sobreArea = signal<number | 'sin-area' | null>(null);
 
   /** El contenedor con scroll horizontal: el arbol es mas ancho que la pantalla. */
   readonly lienzo = viewChild<ElementRef<HTMLDivElement>>('lienzo');
@@ -119,6 +141,54 @@ export class FlujoPermisos implements OnInit {
         0,
       ) ?? 0,
   );
+
+  /** Areas como opciones de "mover a", en orden de arbol con sangria. */
+  readonly opcionesAreas = computed(() => {
+    const f = this.flujo();
+    if (!f) return [];
+    const salida: { id: number | null; etiqueta: string }[] = [];
+    const ids = new Set(f.areas.map((a) => a.id));
+    const vistos = new Set<number>();
+    const bajar = (padreId: number | null, nivel: number) => {
+      for (const a of f.areas
+        .filter((x) => x.padreId === padreId && !vistos.has(x.id))
+        .sort((x, y) => x.nombre.localeCompare(y.nombre))) {
+        vistos.add(a.id);
+        salida.push({ id: a.id, etiqueta: `${'  '.repeat(nivel)}${a.nombre}` });
+        bajar(a.id, nivel + 1);
+      }
+    };
+    bajar(null, 0);
+    // Areas cuyo padre ya no existe: van al final, sin sangria.
+    for (const a of f.areas) {
+      if (!vistos.has(a.id) && (a.padreId === null || !ids.has(a.padreId))) {
+        salida.push({ id: a.id, etiqueta: a.nombre });
+      }
+    }
+    salida.push({ id: null, etiqueta: 'Sin area' });
+    return salida;
+  });
+
+  /** Personas del area abierta en el modal. */
+  readonly personasDelArea = computed(() => {
+    const a = this.editando();
+    if (!a) return [];
+    return this.empleados()
+      .filter((e) => e.activo && e.areaId === a.id)
+      .sort((x, y) => x.nombre.localeCompare(y.nombre));
+  });
+
+  /** Gente que no esta en el area abierta, para agregarla (se ve de donde viene). */
+  readonly candidatasAgregar = computed(() => {
+    const a = this.editando();
+    if (!a) return [];
+    return this.empleados()
+      .filter((e) => e.activo && e.areaId !== a.id)
+      .map((e) => ({
+        id: e.id,
+        etiqueta: `${e.nombre} · ${e.sucursal.codigo}-${e.pin} · ${e.area ? e.area.nombre : 'sin area'}`,
+      }));
+  });
 
   readonly arbol = computed<TreeNode<Nodo>[]>(() => {
     const f = this.flujo();
@@ -134,7 +204,7 @@ export class FlujoPermisos implements OnInit {
       const cargos: TreeNode<Nodo>[] = area.cargos.map((cargo) => ({
         key: `cargo-${area.id}-${cargo.nombre}`,
         type: 'cargo',
-        data: { tipo: 'cargo', cargo, color: area.color },
+        data: { tipo: 'cargo', cargo, areaId: area.id, color: area.color },
         expanded: true,
       }));
       const children = [...hijas, ...cargos];
@@ -151,14 +221,13 @@ export class FlujoPermisos implements OnInit {
       .filter((a) => a.padreId === null || !ids.has(a.padreId))
       .sort((x, y) => x.nombre.localeCompare(y.nombre))
       .map((a) => nodo(a, vistos));
-    if (f.sinArea > 0) {
-      hijos.push({
-        key: 'sin-area',
-        type: 'sin-area',
-        data: { tipo: 'sin-area', personas: f.sinArea },
-        expanded: true,
-      });
-    }
+    // Siempre presente: es donde se suelta a alguien para sacarlo de su area.
+    hijos.push({
+      key: 'sin-area',
+      type: 'sin-area',
+      data: { tipo: 'sin-area', personas: f.sinArea },
+      expanded: true,
+    });
     return [
       {
         key: 'empresa',
@@ -177,12 +246,14 @@ export class FlujoPermisos implements OnInit {
   async cargar(): Promise<void> {
     this.cargando.set(true);
     try {
-      const [flujo, candidatos] = await Promise.all([
+      const [flujo, candidatos, empleados] = await Promise.all([
         this.api.get<FlujoDto>('/config/flujo-permisos'),
         this.api.get<UsuarioFlujo[]>('/config/candidatos-jefe'),
+        this.api.get<EmpleadoDto[]>('/empleados'),
       ]);
       this.flujo.set(flujo);
       this.candidatos.set(candidatos);
+      this.empleados.set(empleados);
     } finally {
       this.cargando.set(false);
     }
@@ -226,10 +297,19 @@ export class FlujoPermisos implements OnInit {
     return Math.max(0, c.personas.length - MAX_NOMBRES);
   }
 
+  cargoDe(e: EmpleadoDto): string | null {
+    const a = this.editando();
+    if (!a) return null;
+    return a.cargos.find((c) => c.personas.some((p) => p.id === e.id))?.nombre ?? null;
+  }
+
+  // ---------- modal del area ----------
+
   abrir(area: AreaFlujo): void {
     this.editando.set(area);
     this.nuevoJefeId.set(null);
     this.nuevoEsSuplente.set(false);
+    this.agregarIds.set([]);
   }
 
   /** Candidatos que todavia no son jefes de esta area. */
@@ -255,8 +335,7 @@ export class FlujoPermisos implements OnInit {
       this.toast.add({ severity: 'success', summary: 'Jefe asignado', detail: area.nombre });
       await this.recargarModal(area.id);
     } catch (e) {
-      const msg = e instanceof HttpErrorResponse ? e.error?.message : null;
-      this.toast.add({ severity: 'error', summary: 'Error', detail: msg ?? 'No se pudo asignar' });
+      this.toast.add({ severity: 'error', summary: 'Error', detail: mensajeDe(e, 'No se pudo asignar') });
     } finally {
       this.guardando.set(false);
     }
@@ -277,6 +356,95 @@ export class FlujoPermisos implements OnInit {
     }
   }
 
+  /** Suma al area a las personas marcadas en el selector. */
+  async agregarPersonas(): Promise<void> {
+    const area = this.editando();
+    const ids = this.agregarIds();
+    if (!area || ids.length === 0) return;
+    this.guardando.set(true);
+    try {
+      for (const id of ids) await this.api.patch(`/empleados/${id}`, { areaId: area.id });
+      this.toast.add({
+        severity: 'success',
+        summary: `${ids.length} ${ids.length === 1 ? 'persona agregada' : 'personas agregadas'} a ${area.nombre}`,
+      });
+      this.agregarIds.set([]);
+      await this.recargarModal(area.id);
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'Error', detail: mensajeDe(e, 'No se pudo agregar') });
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  // ---------- mover / quitar ----------
+
+  abrirMover(p: { id: number; nombre: string }, areaId: number | null): void {
+    this.moviendo.set({ id: p.id, nombre: p.nombre, areaId });
+    this.destino.set(areaId);
+  }
+
+  async confirmarMover(): Promise<void> {
+    const m = this.moviendo();
+    if (!m) return;
+    await this.moverA(m.id, m.nombre, this.destino());
+    this.moviendo.set(null);
+  }
+
+  /** Cambia el area de una persona (null = la deja sin area). */
+  async moverA(empleadoId: number, nombre: string, areaId: number | null): Promise<void> {
+    const actual = this.empleados().find((e) => e.id === empleadoId)?.areaId ?? null;
+    if (actual === areaId) return;
+    const destino =
+      areaId === null ? 'sin area' : (this.flujo()?.areas.find((a) => a.id === areaId)?.nombre ?? '');
+    this.guardando.set(true);
+    try {
+      await this.api.patch(`/empleados/${empleadoId}`, { areaId });
+      this.toast.add({ severity: 'success', summary: `${nombre} → ${destino}` });
+      const abierta = this.editando();
+      await this.cargar();
+      if (abierta) this.editando.set(this.flujo()?.areas.find((a) => a.id === abierta.id) ?? null);
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo mover', detail: mensajeDe(e, 'Intenta de nuevo') });
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  // ---------- arrastrar y soltar ----------
+
+  onDragStart(ev: DragEvent, p: PersonaFlujo): void {
+    ev.dataTransfer?.setData('text/plain', String(p.id));
+    if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move';
+    this.arrastrando.set(p.id);
+  }
+
+  onDragEnd(): void {
+    this.arrastrando.set(null);
+    this.sobreArea.set(null);
+  }
+
+  onDragOver(ev: DragEvent, destino: number | 'sin-area'): void {
+    if (this.arrastrando() === null) return;
+    ev.preventDefault();
+    if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+    this.sobreArea.set(destino);
+  }
+
+  onDragLeave(destino: number | 'sin-area'): void {
+    if (this.sobreArea() === destino) this.sobreArea.set(null);
+  }
+
+  async onDrop(ev: DragEvent, destino: number | null): Promise<void> {
+    ev.preventDefault();
+    const id = Number(ev.dataTransfer?.getData('text/plain')) || this.arrastrando();
+    this.onDragEnd();
+    if (!id) return;
+    const p = this.empleados().find((e) => e.id === id);
+    if (!p) return;
+    await this.moverA(p.id, p.nombre, destino);
+  }
+
   /** Refresca el mapa y deja el modal mostrando el area ya actualizada. */
   private async recargarModal(areaId: number): Promise<void> {
     await this.cargar();
@@ -284,4 +452,10 @@ export class FlujoPermisos implements OnInit {
     this.nuevoJefeId.set(null);
     this.nuevoEsSuplente.set(false);
   }
+}
+
+function mensajeDe(e: unknown, porDefecto: string): string {
+  return e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
+    ? e.error.message
+    : porDefecto;
 }
