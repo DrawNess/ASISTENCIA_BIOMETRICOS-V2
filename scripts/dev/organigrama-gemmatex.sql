@@ -134,6 +134,11 @@ WHERE f.empleado_id = n.empleado_id AND n.cargo IS NOT NULL;
 UPDATE empleado_ficha f SET cargo = 'Jefe Comercial'
 FROM empleado e JOIN usuario u ON u.empleado_id = e.id
 WHERE f.empleado_id = e.id AND u.email = 'jefe.comercial@gemmatex.test';
+-- ... y en el area Comercial (dirige a Ventas, Tienda y Marketing desde ahi)
+UPDATE empleado e SET area_id = a.id
+FROM usuario u, area a
+WHERE u.empleado_id = e.id AND u.email = 'jefe.comercial@gemmatex.test'
+  AND a.empresa_id = e.empresa_id AND a.nombre = 'Comercial';
 
 COMMIT;
 
