@@ -169,7 +169,9 @@ export class ConfigService {
         include: {
           jefes: {
             include: {
-              usuario: { select: { id: true, nombreCompleto: true, email: true, rol: true } },
+              usuario: {
+                select: { id: true, nombreCompleto: true, email: true, rol: true, empleadoId: true },
+              },
             },
           },
           _count: { select: { empleados: { where: { activo: true } } } },
@@ -179,7 +181,7 @@ export class ConfigService {
       this.areas.efectivosPorArea(empresaId),
       db.usuario.findMany({
         where: { empresaId, activo: true, rol: { in: ['rrhh', 'admin'] } },
-        select: { id: true, nombreCompleto: true, email: true, rol: true },
+        select: { id: true, nombreCompleto: true, email: true, rol: true, empleadoId: true },
         orderBy: { id: 'asc' },
       }),
       db.empleado.count({ where: { empresaId, activo: true, areaId: null } }),
@@ -203,10 +205,14 @@ export class ConfigService {
     for (const e of personas) {
       if (e.usuario) cargoDeUsuario.set(e.usuario.id, e.ficha?.cargo?.trim() || null);
     }
-    const cargosDeArea = (areaId: number) => {
+    const areaDeEmpleado = new Map(personas.map((e) => [e.id, e.areaId]));
+    const nombreDeArea = new Map(areas.map((a) => [a.id, a.nombre]));
+    // Una persona con usuario y registro del biometrico es UNA persona: si es
+    // jefe del area, se dibuja como jefe y no otra vez en la caja de su cargo.
+    const cargosDeArea = (areaId: number, excluir: Set<number>) => {
       const grupos = new Map<string, Array<{ id: number; nombre: string; pin: string }>>();
       for (const e of personas) {
-        if (e.areaId !== areaId) continue;
+        if (e.areaId !== areaId || excluir.has(e.id)) continue;
         const cargo = e.ficha?.cargo?.trim() || 'Sin cargo';
         grupos.set(cargo, [...(grupos.get(cargo) ?? []), { id: e.id, nombre: e.nombre, pin: e.pin }]);
       }
@@ -227,12 +233,22 @@ export class ConfigService {
           color: a.color,
           padreId: a.padreId,
           empleados: a._count.empleados,
-          jefes: a.jefes.map((j) => ({
-            ...j.usuario,
-            esSuplente: j.esSuplente,
-            cargo: cargoDeUsuario.get(j.usuario.id) ?? null,
-          })),
-          cargos: cargosDeArea(a.id),
+          jefes: a.jefes.map((j) => {
+            const empleadoAreaId =
+              j.usuario.empleadoId !== null ? (areaDeEmpleado.get(j.usuario.empleadoId) ?? null) : null;
+            return {
+              ...j.usuario,
+              esSuplente: j.esSuplente,
+              cargo: cargoDeUsuario.get(j.usuario.id) ?? null,
+              // Donde esta su registro: si no coincide con el area que dirige, el mapa avisa.
+              empleadoAreaId,
+              empleadoArea: empleadoAreaId !== null ? (nombreDeArea.get(empleadoAreaId) ?? null) : null,
+            };
+          }),
+          cargos: cargosDeArea(
+            a.id,
+            new Set(a.jefes.map((j) => j.usuario.empleadoId).filter((x): x is number => x !== null)),
+          ),
           // Quien aprueba de verdad la etapa 1: jefe propio o heredado del area madre (ADR-023).
           aprueba: efectivo
             ? {
@@ -286,7 +302,18 @@ export class ConfigService {
       create: { areaId, usuarioId, esSuplente },
     });
     await this.auditar(u, 'area.agregar_jefe', 'area', areaId, null, { usuarioId, esSuplente });
-    return { ok: true };
+    // El usuario y su registro del biometrico son la misma persona: el jefe
+    // pertenece al area que dirige, asi no aparece en dos lugares.
+    let movido = false;
+    if (usuario.empleadoId !== null) {
+      const emp = await this.prisma.client.empleado.findUnique({ where: { id: usuario.empleadoId } });
+      if (emp && emp.areaId !== areaId) {
+        await this.prisma.client.empleado.update({ where: { id: emp.id }, data: { areaId } });
+        await this.auditar(u, 'empleado.editar', 'empleado', emp.id, { areaId: emp.areaId }, { areaId, motivo: 'nombrado jefe' });
+        movido = true;
+      }
+    }
+    return { ok: true, movido };
   }
 
   async quitarJefe(u: UsuarioSesion, areaId: number, usuarioId: number) {

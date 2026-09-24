@@ -29,6 +29,10 @@ export interface UsuarioFlujo {
   esSuplente?: boolean;
   /** Cargo del empleado vinculado, si lo tiene en su ficha. */
   cargo?: string | null;
+  /** Registro del biometrico vinculado (misma persona) y en que area esta hoy. */
+  empleadoId?: number | null;
+  empleadoAreaId?: number | null;
+  empleadoArea?: string | null;
 }
 
 export interface PersonaFlujo {
@@ -297,6 +301,17 @@ export class FlujoPermisos implements OnInit {
     return Math.max(0, c.personas.length - MAX_NOMBRES);
   }
 
+  /** El jefe esta anotado en otra area que la que dirige: se avisa y se arregla con un clic. */
+  desubicado(j: UsuarioFlujo, area: AreaFlujo): boolean {
+    return j.empleadoId != null && j.empleadoAreaId != null && j.empleadoAreaId !== area.id;
+  }
+
+  /** Ids de empleados que son jefes del area abierta, para marcarlos en la lista. */
+  readonly jefesDelArea = computed(() => {
+    const a = this.editando();
+    return new Set((a?.jefes ?? []).map((j) => j.empleadoId).filter((x): x is number => x != null));
+  });
+
   cargoDe(e: EmpleadoDto): string | null {
     const a = this.editando();
     if (!a) return null;
@@ -328,11 +343,15 @@ export class FlujoPermisos implements OnInit {
     if (!area || usuarioId === null) return;
     this.guardando.set(true);
     try {
-      await this.api.post(`/config/areas/${area.id}/jefes`, {
+      const r = await this.api.post<{ movido: boolean }>(`/config/areas/${area.id}/jefes`, {
         usuarioId,
         esSuplente: this.nuevoEsSuplente(),
       });
-      this.toast.add({ severity: 'success', summary: 'Jefe asignado', detail: area.nombre });
+      this.toast.add({
+        severity: 'success',
+        summary: 'Jefe asignado',
+        detail: r.movido ? `${area.nombre} · su registro tambien paso a esta area` : area.nombre,
+      });
       await this.recargarModal(area.id);
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'Error', detail: mensajeDe(e, 'No se pudo asignar') });

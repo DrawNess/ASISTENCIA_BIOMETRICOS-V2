@@ -169,6 +169,15 @@ DELETE FROM area a WHERE a.nombre IN ('Administracion', 'Produccion')
   AND NOT EXISTS (SELECT 1 FROM evento t WHERE t.area_id = a.id)
   AND NOT EXISTS (SELECT 1 FROM anuncio t WHERE t.area_id = a.id);
 
+-- 11. Jhammil es de Sistemas: su registro y su cargo van con el area que dirige
+UPDATE empleado e SET area_id = a.id
+FROM usuario u, area a
+WHERE u.empleado_id = e.id AND u.email = 'jhammilcalle@gemmatex.com'
+  AND a.empresa_id = e.empresa_id AND a.nombre = 'Tecnologia y Sistemas';
+UPDATE empleado_ficha f SET cargo = 'Responsable de TI y Sistemas'
+FROM empleado e JOIN usuario u ON u.empleado_id = e.id
+WHERE f.empleado_id = e.id AND u.email = 'jhammilcalle@gemmatex.com';
+
 COMMIT;
 
 SELECT COALESCE(p.nombre, '') AS depende_de, a.nombre AS area, count(e.id) FILTER (WHERE e.activo) AS personas,

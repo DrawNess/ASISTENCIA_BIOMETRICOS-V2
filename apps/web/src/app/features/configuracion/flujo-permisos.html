@@ -122,6 +122,22 @@
                     <p-tag severity="secondary" value="suplente" styleClass="text-[0.55rem]" />
                   }
                 </div>
+                @if (desubicado(j, a)) {
+                  <!-- Misma persona en dos lugares: su registro quedo en otra area -->
+                  <div class="text-gx-warn mt-1 flex items-center gap-1 text-[0.62rem]">
+                    <i class="pi pi-exclamation-triangle text-[0.6rem]"></i>
+                    <span class="flex-1 truncate">su registro esta en {{ j.empleadoArea }}</span>
+                    <span
+                      class="text-gx-primary shrink-0 font-semibold hover:underline"
+                      role="button"
+                      tabindex="0"
+                      (click)="moverA(j.empleadoId!, nombre(j), a.id); $event.stopPropagation()"
+                      (keydown.enter)="moverA(j.empleadoId!, nombre(j), a.id); $event.stopPropagation()"
+                    >
+                      traer aqui
+                    </span>
+                  </div>
+                }
               }
             }
           </div>
@@ -286,7 +302,12 @@
                 {{ iniciales(e) }}
               </span>
               <div class="min-w-0 flex-1">
-                <div class="truncate text-sm">{{ e.nombre }}</div>
+                <div class="flex items-center gap-1.5">
+                  <span class="truncate text-sm">{{ e.nombre }}</span>
+                  @if (jefesDelArea().has(e.id)) {
+                    <p-tag severity="info" value="jefe" styleClass="text-[0.55rem]" />
+                  }
+                </div>
                 <div class="text-gx-muted truncate text-xs">
                   {{ e.sucursal.codigo }}-{{ e.pin }}
                   @if (cargoDe(e); as cargo) {
