@@ -356,3 +356,18 @@ ficha y la plantilla de importación (`ajuste` clave `cargos`).
 
 Pendiente: tareas y anuncios siguen mirando solo las áreas con jefe directo
 (`area_jefe`), no la jerarquía. Se unifica cuando se toque ese módulo.
+
+**Addendum (2026-09-24) · a quién le toca aprobar queda escrito.** Al crear
+la solicitud se decide y se guarda en `permiso.aprobador_area_id` el área cuyos
+jefes aprueban la etapa 1: se sube desde el área de la persona hasta la primera
+que tenga **un jefe distinto del que pide**. Así un jefe no se aprueba a sí
+mismo: su permiso va al jefe del área de arriba (típicamente Gerencia
+General), y de ahí a RRHH. Sin nadie en la cadena queda `null`: no hay etapa 1
+y RRHH cierra con una sola aprobación. La bandeja, la autorización y las
+notificaciones miran ese campo, no la jerarquía en vivo: cambiar el organigrama
+no reenruta lo que ya está en trámite. Reemplaza la regla vieja de ADR-010
+"la solicitud de un jefe salta su etapa".
+
+Con Gerencia General como raíz del organigrama y el gerente como su jefe,
+Sistemas, Soporte, Almacén y Contabilidad (y sus jefes) piden al gerente sin
+configurar nada más.

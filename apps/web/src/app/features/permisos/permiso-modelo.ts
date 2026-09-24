@@ -45,6 +45,8 @@ export interface CadenaDto {
   empleado: { id: number; nombre: string } | null;
   area: { id: number; nombre: string; color: string | null } | null;
   jefes: PersonaDto[];
+  /** Si aprueba el jefe de otra area (la de arriba), cual (ADR-023). */
+  apruebaVia?: { id: number; nombre: string } | null;
   rrhh: PersonaDto[];
 }
 

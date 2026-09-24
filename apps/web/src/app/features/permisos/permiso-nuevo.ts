@@ -81,7 +81,9 @@ export class PermisoNuevo implements OnInit {
     const c = this.cadena();
     if (!c) return null;
     const titular = c.jefes.find((j) => !j.esSuplente) ?? c.jefes[0] ?? null;
-    return titular ? { quien: titular, etapa: 'Jefe de area' } : null;
+    if (!titular) return null;
+    // Si el que aprueba es el jefe de un area de arriba, se dice cual.
+    return { quien: titular, etapa: c.apruebaVia ? `Jefe de ${c.apruebaVia.nombre}` : 'Jefe de area' };
   });
 
   /** La solicitud no se puede enviar si el saldo la frena. */

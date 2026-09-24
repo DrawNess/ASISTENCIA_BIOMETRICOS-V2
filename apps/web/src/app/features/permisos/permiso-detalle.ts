@@ -148,7 +148,8 @@ export class PermisoDetalle implements OnInit {
   readonly hitos = computed<Hito[]>(() => {
     const p = this.permiso();
     if (!p) return [];
-    const sinJefe = p.cadena.jefes.length === 0;
+    // Sin nadie que aprobara la etapa 1 (ni quedo alguien que la aprobo), no se dibuja.
+    const sinJefe = p.cadena.jefes.length === 0 && !p.aprobadoJefePor;
     const rechazadoEnJefe = p.estado === 'rechazado' && p.etapaRechazo === 'jefe';
     const rechazadoEnRrhh = p.estado === 'rechazado' && p.etapaRechazo === 'rrhh';
     const pasoJefe = p.estado === 'aprobado_jefe' || p.estado === 'aprobado';
@@ -176,7 +177,7 @@ export class PermisoDetalle implements OnInit {
 
     if (sinJefe) {
       hitos.push({
-        titulo: 'Jefe de area',
+        titulo: p.cadena.apruebaVia ? `Jefe de ${p.cadena.apruebaVia.nombre}` : 'Jefe de area',
         quien: null,
         cuando: null,
         estado: 'hecho',
@@ -185,7 +186,7 @@ export class PermisoDetalle implements OnInit {
       });
     } else {
       hitos.push({
-        titulo: 'Jefe de area',
+        titulo: p.cadena.apruebaVia ? `Jefe de ${p.cadena.apruebaVia.nombre}` : 'Jefe de area',
         quien: p.aprobadoJefePor
           ? this.nombre(p.aprobadoJefePor)
           : p.cadena.jefes.map((j) => this.nombre(j)).join(' · '),

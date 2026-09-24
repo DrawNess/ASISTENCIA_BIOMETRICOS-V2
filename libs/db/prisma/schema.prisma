@@ -178,14 +178,15 @@ model Area {
    */
   padreId   Int?    @map("padre_id")
 
-  empresa   Empresa    @relation(fields: [empresaId], references: [id])
-  padre     Area?      @relation("AreaPadre", fields: [padreId], references: [id], onDelete: SetNull)
-  hijas     Area[]     @relation("AreaPadre")
-  jefes     AreaJefe[]
-  empleados Empleado[]
-  tareas    Tarea[]
-  eventos   Evento[]
-  anuncios  Anuncio[]
+  empresa            Empresa    @relation(fields: [empresaId], references: [id])
+  padre              Area?      @relation("AreaPadre", fields: [padreId], references: [id], onDelete: SetNull)
+  hijas              Area[]     @relation("AreaPadre")
+  jefes              AreaJefe[]
+  permisosQueAprueba Permiso[]  @relation("PermisoAprobadorArea")
+  empleados          Empleado[]
+  tareas             Tarea[]
+  eventos            Evento[]
+  anuncios           Anuncio[]
 
   @@unique([empresaId, nombre])
   @@map("area")
@@ -519,6 +520,12 @@ model Permiso {
   etapaRechazo      EtapaRechazo? @map("etapa_rechazo")
   rechazoMotivo     String?       @map("rechazo_motivo")
   solicitadoPorId   Int           @map("solicitado_por_id")
+  /**
+   * Area cuyos jefes aprueban la etapa 1 (ADR-023): la propia, o la de arriba
+   * si el que pide es el jefe o el area no tiene. Se decide al crear y queda
+   * escrito; null = sin etapa 1, va directo a RRHH.
+   */
+  aprobadorAreaId   Int?          @map("aprobador_area_id")
   aprobadoJefePorId Int?          @map("aprobado_jefe_por_id")
   aprobadoJefeEn    DateTime?     @map("aprobado_jefe_en") @db.Timestamptz(6)
   aprobadoRrhhPorId Int?          @map("aprobado_rrhh_por_id")
@@ -527,6 +534,7 @@ model Permiso {
 
   empresa         Empresa            @relation(fields: [empresaId], references: [id])
   empleado        Empleado           @relation(fields: [empleadoId], references: [id])
+  aprobadorArea   Area?              @relation("PermisoAprobadorArea", fields: [aprobadorAreaId], references: [id], onDelete: SetNull)
   solicitadoPor   Usuario            @relation("PermisoSolicitadoPor", fields: [solicitadoPorId], references: [id])
   aprobadoJefePor Usuario?           @relation("PermisoAprobadoJefePor", fields: [aprobadoJefePorId], references: [id])
   aprobadoRrhhPor Usuario?           @relation("PermisoAprobadoRrhhPor", fields: [aprobadoRrhhPorId], references: [id])

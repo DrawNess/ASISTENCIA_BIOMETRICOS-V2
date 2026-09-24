@@ -140,6 +140,35 @@ FROM usuario u, area a
 WHERE u.empleado_id = e.id AND u.email = 'jefe.comercial@gemmatex.test'
   AND a.empresa_id = e.empresa_id AND a.nombre = 'Comercial';
 
+-- 10. Gerencia General arriba de todo, con el gerente como jefe (ADR-023)
+-- Gerente General como usuario de prueba (misma clave que los demas de dev)
+INSERT INTO usuario (empresa_id, email, password_hash, rol, nombre_completo, activo, can_edit_marks)
+SELECT e.id, 'gerente@gemmatex.test', u.password_hash, 'jefe_area', 'Gerente General', true, false
+FROM empresa e, usuario u
+WHERE u.email = 'rrhh@gemmatex.com.bo'
+  AND NOT EXISTS (SELECT 1 FROM usuario x WHERE x.email = 'gerente@gemmatex.test');
+-- El area raiz del organigrama
+INSERT INTO area (empresa_id, nombre, color)
+SELECT id, 'Gerencia General', '#00123c' FROM empresa
+WHERE NOT EXISTS (SELECT 1 FROM area a WHERE a.empresa_id = empresa.id AND a.nombre = 'Gerencia General');
+-- Las areas de primer nivel cuelgan de Gerencia
+UPDATE area h SET padre_id = g.id
+FROM area g
+WHERE g.nombre = 'Gerencia General' AND g.empresa_id = h.empresa_id AND h.id <> g.id AND h.padre_id IS NULL
+  AND h.nombre IN ('Administracion y Finanzas', 'Operaciones', 'Comercial', 'Servicio Tecnico', 'Tecnologia y Sistemas');
+-- El gerente aprueba desde ahi
+INSERT INTO area_jefe (area_id, usuario_id, es_suplente)
+SELECT a.id, u.id, false FROM area a, usuario u
+WHERE a.nombre = 'Gerencia General' AND u.email = 'gerente@gemmatex.test'
+ON CONFLICT DO NOTHING;
+-- Areas de prueba vacias que no existen en Gemmatex
+DELETE FROM area a WHERE a.nombre IN ('Administracion', 'Produccion')
+  AND NOT EXISTS (SELECT 1 FROM empleado e WHERE e.area_id = a.id)
+  AND NOT EXISTS (SELECT 1 FROM area h WHERE h.padre_id = a.id)
+  AND NOT EXISTS (SELECT 1 FROM tarea t WHERE t.area_id = a.id)
+  AND NOT EXISTS (SELECT 1 FROM evento t WHERE t.area_id = a.id)
+  AND NOT EXISTS (SELECT 1 FROM anuncio t WHERE t.area_id = a.id);
+
 COMMIT;
 
 SELECT COALESCE(p.nombre, '') AS depende_de, a.nombre AS area, count(e.id) FILTER (WHERE e.activo) AS personas,

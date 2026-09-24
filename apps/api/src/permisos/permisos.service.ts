@@ -123,14 +123,17 @@ export class PermisosService {
       }
     }
 
-    // alta directa de RRHH/admin para otro empleado: nace aprobado (caso V1);
-    // solicitud de un jefe de area: salta su propia etapa
+    // Alta directa de RRHH/admin para otro empleado: nace aprobado (caso V1).
+    // Si no, se decide ahora a que area le toca aprobar la etapa 1 (ADR-023):
+    // la propia, o la de arriba si el que pide es el jefe o el area no tiene.
+    // Sin nadie en la cadena no hay etapa 1: va directo a RRHH.
     const estado: EstadoPermiso =
-      esGestor && input.empleadoId && input.empleadoId !== u.empleadoId
-        ? 'aprobado'
-        : u.rol === 'jefe_area'
-          ? 'aprobado_jefe'
-          : 'solicitado';
+      esGestor && input.empleadoId && input.empleadoId !== u.empleadoId ? 'aprobado' : 'solicitado';
+    const areaDelEmpleado =
+      (await db.empleado.findUnique({ where: { id: empleadoId }, select: { areaId: true } }))
+        ?.areaId ?? null;
+    const aprobador =
+      estado === 'solicitado' ? await this.areas.aprobadorPara(u.empresaId, areaDelEmpleado, u.id) : null;
 
     const permiso = await db.permiso.create({
       data: {
@@ -143,6 +146,7 @@ export class PermisosService {
         motivo: input.motivo,
         estado,
         solicitadoPorId: u.id,
+        aprobadorAreaId: aprobador?.areaId ?? null,
         ...(estado === 'aprobado' ? { aprobadoRrhhPorId: u.id, aprobadoRrhhEn: new Date() } : {}),
       },
       include: INCLUIR,
@@ -154,15 +158,12 @@ export class PermisosService {
     });
     if (estado === 'solicitado') {
       await this.notificarJefes(
-        permiso.empleado.areaId,
+        permiso.aprobadorAreaId,
         u.empresaId,
         permiso.id,
         permiso.tipo,
         permiso.empleado.nombre,
       );
-    }
-    if (estado === 'aprobado_jefe') {
-      await this.notificarRrhh(u.empresaId, permiso.id, permiso.tipo, permiso.empleado.nombre);
     }
     return permiso;
   }
@@ -170,7 +171,6 @@ export class PermisosService {
   async mios(u: UsuarioSesion) {
     if (!u.empleadoId) return [];
     return this.conEtapa(
-      u.empresaId,
       await this.prisma.client.permiso.findMany({
         where: { empleadoId: u.empleadoId },
         include: INCLUIR,
@@ -185,31 +185,25 @@ export class PermisosService {
    * el camino real: sin jefe la etapa 1 no existe y la solicitud arranca
    * directamente en RRHH.
    */
-  private async conEtapa<T extends { empleado: { areaId: number | null } }>(
-    empresaId: number,
+  private conEtapa<T extends { aprobadorAreaId: number | null }>(
     lista: T[],
-  ): Promise<Array<T & { tieneJefe: boolean }>> {
-    if (lista.length === 0) return [];
-    // Jefe propio o heredado del area madre (ADR-023).
-    const efectivos = await this.areas.efectivosPorArea(empresaId);
-    return lista.map((p) => ({
-      ...p,
-      tieneJefe: p.empleado.areaId !== null && (efectivos.get(p.empleado.areaId) ?? null) !== null,
-    }));
+  ): Array<T & { tieneJefe: boolean }> {
+    // A que area le toco aprobar quedo escrito al crear (ADR-023).
+    return lista.map((p) => ({ ...p, tieneJefe: p.aprobadorAreaId !== null }));
   }
 
   /** Bandeja segun rol: jefe = solicitados de sus areas; rrhh/admin = etapa final. */
   async bandeja(u: UsuarioSesion) {
     const db = this.prisma.client;
     if (u.rol === 'jefe_area') {
-      const areas = await this.areasDeJefe(u);
+      // Lo que le toca a el: permisos cuya etapa 1 es de un area donde es jefe.
+      const mias = await this.areas.areasDondeEsJefe(u.empresaId, u.id);
       return this.conEtapa(
-        u.empresaId,
         await db.permiso.findMany({
           where: {
             empresaId: u.empresaId,
             estado: 'solicitado',
-            empleado: { areaId: { in: areas } },
+            aprobadorAreaId: { in: mias },
           },
           include: INCLUIR,
           orderBy: { id: 'asc' },
@@ -217,20 +211,12 @@ export class PermisosService {
       );
     }
     if (u.rol === 'rrhh' || u.rol === 'admin') {
-      // Sin jefe efectivo (propio ni heredado) la etapa 1 no existe: cae a RRHH.
-      const sinJefe = await this.areas.sinJefeEfectivo(u.empresaId);
+      // Etapa final, mas lo que no tuvo etapa 1 (sin nadie que apruebe arriba).
       return this.conEtapa(
-        u.empresaId,
         await db.permiso.findMany({
           where: {
             empresaId: u.empresaId,
-            OR: [
-              { estado: 'aprobado_jefe' },
-              {
-                estado: 'solicitado',
-                empleado: { OR: [{ areaId: null }, { areaId: { in: sinJefe } }] },
-              },
-            ],
+            OR: [{ estado: 'aprobado_jefe' }, { estado: 'solicitado', aprobadorAreaId: null }],
           },
           include: INCLUIR,
           orderBy: { id: 'asc' },
@@ -243,10 +229,10 @@ export class PermisosService {
   async aprobar(u: UsuarioSesion, id: number) {
     const permiso = await this.obtener(u, id);
     if (permiso.estado === 'solicitado') {
-      await this.autorizarEtapaJefe(u, permiso.empleado.areaId);
-      // Sin jefe en toda la cadena, RRHH es la unica etapa: una sola
-      // aprobacion cierra el permiso (antes habia que aprobar dos veces).
-      if (await this.sinJefeEnLaCadena(u, permiso.empleado.areaId)) {
+      await this.autorizarEtapaJefe(u, permiso.aprobadorAreaId);
+      // Sin nadie que apruebe arriba, RRHH es la unica etapa: una sola
+      // aprobacion cierra el permiso.
+      if (this.sinEtapaJefe(u, permiso.aprobadorAreaId)) {
         const r = await this.prisma.client.permiso.update({
           where: { id },
           data: { estado: 'aprobado', aprobadoRrhhPorId: u.id, aprobadoRrhhEn: new Date() },
@@ -294,11 +280,10 @@ export class PermisosService {
     // Sin jefe en la cadena, el rechazo de RRHH es de la etapa final aunque
     // el permiso este "solicitado": no hubo etapa 1.
     const etapa =
-      permiso.estado === 'solicitado' &&
-      !(await this.sinJefeEnLaCadena(u, permiso.empleado.areaId))
+      permiso.estado === 'solicitado' && !this.sinEtapaJefe(u, permiso.aprobadorAreaId)
         ? 'jefe'
         : 'rrhh';
-    if (etapa === 'jefe') await this.autorizarEtapaJefe(u, permiso.empleado.areaId);
+    if (etapa === 'jefe') await this.autorizarEtapaJefe(u, permiso.aprobadorAreaId);
     else if (u.rol !== 'rrhh' && u.rol !== 'admin')
       throw new ForbiddenException('Etapa final: solo RRHH');
 
@@ -382,7 +367,7 @@ export class PermisosService {
       a && b ? Math.round(((b.getTime() - a.getTime()) / 3_600_000) * 10) / 10 : null;
 
     // conEtapa agrega tieneJefe, que es lo que dibuja el camino en la tabla.
-    return (await this.conEtapa(u.empresaId, permisos)).map((p) => ({
+    return (this.conEtapa(permisos)).map((p) => ({
       ...p,
       mensajes: p._count.mensajes,
       // Cuanto tardo cada escalon: sirve para ver donde se traban las cosas.
@@ -434,9 +419,11 @@ export class PermisosService {
     if (u.rol === 'jefe_area') {
       const areas = await this.areasDeJefe(u);
       // Ve su area y, ademas, lo suyo propio.
+      const mias = await this.areas.areasDondeEsJefe(u.empresaId, u.id);
       return {
         OR: [
           { empleado: { areaId: { in: areas } } },
+          { aprobadorAreaId: { in: mias } },
           ...(u.empleadoId ? [{ empleadoId: u.empleadoId }] : []),
         ],
       };
@@ -469,13 +456,16 @@ export class PermisosService {
       },
     });
     if (!empleado) throw new NotFoundException('Empleado no encontrado');
-    const efectivo = await this.areas.jefesEfectivos(u.empresaId, empleado.areaId);
+    const aprobador = await this.areas.aprobadorPara(u.empresaId, empleado.areaId, u.id);
     return {
       empleado: { id: empleado.id, nombre: empleado.nombre },
       area: empleado.area,
-      jefes: efectivo?.jefes ?? [],
-      // Si el jefe viene de un area madre, se dice (ADR-023).
-      apruebaVia: efectivo?.heredado ? { id: efectivo.areaId, nombre: efectivo.nombre } : null,
+      jefes: aprobador?.jefes ?? [],
+      // Si aprueba el jefe de otra area (la de arriba), se dice (ADR-023).
+      apruebaVia:
+        aprobador && aprobador.areaId !== empleado.areaId
+          ? { id: aprobador.areaId, nombre: aprobador.nombre }
+          : null,
       rrhh,
     };
   }
@@ -492,6 +482,7 @@ export class PermisosService {
       permiso.empleadoId,
       permiso.empleado.areaId,
       permiso.solicitadoPorId,
+      permiso.aprobadorAreaId,
     );
     const db = this.prisma.client;
     const [mensajes, area, efectivo, rrhh, correcciones, empresa] = await Promise.all([
@@ -506,7 +497,7 @@ export class PermisosService {
             select: { id: true, nombre: true, color: true },
           })
         : null,
-      this.areas.jefesEfectivos(u.empresaId, permiso.empleado.areaId),
+      this.areas.jefesDirectos(u.empresaId, permiso.aprobadorAreaId),
       db.usuario.findMany({
         where: { empresaId: u.empresaId, rol: { in: ['rrhh', 'admin'] }, activo: true },
         select: { nombreCompleto: true, email: true },
@@ -545,7 +536,10 @@ export class PermisosService {
         area,
         // Sin jefe efectivo la etapa 1 no existe: el permiso va directo a RRHH.
         jefes: efectivo?.jefes ?? [],
-        apruebaVia: efectivo?.heredado ? { id: efectivo.areaId, nombre: efectivo.nombre } : null,
+        apruebaVia:
+          efectivo && efectivo.areaId !== permiso.empleado.areaId
+            ? { id: efectivo.areaId, nombre: efectivo.nombre }
+            : null,
         rrhh,
       },
     };
@@ -559,6 +553,7 @@ export class PermisosService {
       permiso.empleadoId,
       permiso.empleado.areaId,
       permiso.solicitadoPorId,
+      permiso.aprobadorAreaId,
     );
     const mensaje = await this.prisma.client.permisoMensaje.create({
       data: { permisoId: id, usuarioId: u.id, cuerpo },
@@ -613,28 +608,33 @@ export class PermisosService {
     empleadoId: number,
     areaId: number | null,
     solicitadoPorId: number,
+    aprobadorAreaId: number | null = null,
   ): Promise<void> {
     if (u.rol === 'rrhh' || u.rol === 'admin') return;
     if (u.empleadoId === empleadoId || u.id === solicitadoPorId) return;
-    if (u.rol === 'jefe_area' && areaId !== null) {
-      const areas = await this.areasDeJefe(u);
-      if (areas.includes(areaId)) return;
+    if (u.rol === 'jefe_area') {
+      const [cubiertas, mias] = await Promise.all([
+        this.areasDeJefe(u),
+        this.areas.areasDondeEsJefe(u.empresaId, u.id),
+      ]);
+      if (areaId !== null && cubiertas.includes(areaId)) return;
+      if (aprobadorAreaId !== null && mias.includes(aprobadorAreaId)) return;
     }
     throw new ForbiddenException('Este permiso no es tuyo ni de tu area');
   }
 
-  /** RRHH/admin actuando sobre un area que no tiene jefe propio ni heredado. */
-  private async sinJefeEnLaCadena(u: UsuarioSesion, areaId: number | null): Promise<boolean> {
-    if (u.rol !== 'rrhh' && u.rol !== 'admin') return false;
-    return (await this.areas.jefesEfectivos(u.empresaId, areaId)) === null;
+  /** RRHH/admin sobre un permiso que no tuvo a quien mandarle la etapa 1. */
+  private sinEtapaJefe(u: UsuarioSesion, aprobadorAreaId: number | null): boolean {
+    return (u.rol === 'rrhh' || u.rol === 'admin') && aprobadorAreaId === null;
   }
 
-  private async autorizarEtapaJefe(u: UsuarioSesion, areaId: number | null): Promise<void> {
+  /** La etapa 1 la aprueba un jefe del area que le toco al permiso. */
+  private async autorizarEtapaJefe(u: UsuarioSesion, aprobadorAreaId: number | null): Promise<void> {
     if (u.rol === 'admin' || u.rol === 'rrhh') return; // pueden destrabar la etapa 1
     if (u.rol !== 'jefe_area') throw new ForbiddenException();
-    const areas = await this.areasDeJefe(u);
-    if (!areaId || !areas.includes(areaId)) {
-      throw new ForbiddenException('Este permiso no es de tu area');
+    const mias = await this.areas.areasDondeEsJefe(u.empresaId, u.id);
+    if (aprobadorAreaId === null || !mias.includes(aprobadorAreaId)) {
+      throw new ForbiddenException('Este permiso no te toca aprobarlo a vos');
     }
   }
 
@@ -656,8 +656,8 @@ export class PermisosService {
       await this.notificarRrhh(empresaId, permisoId, tipo, empleado);
       return;
     }
-    const efectivo = await this.areas.jefesEfectivos(empresaId, areaId);
-    const jefes = efectivo?.jefes ?? [];
+    const directos = await this.areas.jefesDirectos(empresaId, areaId);
+    const jefes = directos?.jefes ?? [];
     if (jefes.length === 0) {
       await this.notificarRrhh(empresaId, permisoId, tipo, empleado);
       return;

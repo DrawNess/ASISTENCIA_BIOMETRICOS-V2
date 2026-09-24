@@ -100,6 +100,48 @@ export class AreasService {
     return [...salida];
   }
 
+  /** Jefes directos de un area (sin herencia); null si no tiene o no existe. */
+  async jefesDirectos(empresaId: number, areaId: number | null): Promise<JefeEfectivo | null> {
+    if (areaId === null) return null;
+    const a = (await this.mapa(empresaId)).get(areaId);
+    if (!a || a.jefes.length === 0) return null;
+    return { areaId: a.id, nombre: a.nombre, jefes: a.jefes, heredado: false };
+  }
+
+  /** Areas donde el usuario es jefe (titular o suplente), sin herencia. */
+  async areasDondeEsJefe(empresaId: number, usuarioId: number): Promise<number[]> {
+    const mapa = await this.mapa(empresaId);
+    return [...mapa.values()].filter((a) => a.jefes.some((j) => j.id === usuarioId)).map((a) => a.id);
+  }
+
+  /**
+   * A quien le llega la solicitud de una persona: sube desde su area hasta la
+   * primera que tenga un jefe distinto del que pide. Un jefe no se aprueba a
+   * si mismo: su permiso va al jefe del area de arriba (el gerente, por
+   * ejemplo). null = no hay nadie, va directo a RRHH.
+   */
+  async aprobadorPara(
+    empresaId: number,
+    areaId: number | null,
+    solicitanteId: number,
+  ): Promise<JefeEfectivo | null> {
+    if (areaId === null) return null;
+    const mapa = await this.mapa(empresaId);
+    const vistos = new Set<number>();
+    let actual = mapa.get(areaId);
+    let heredado = false;
+    while (actual && !vistos.has(actual.id)) {
+      vistos.add(actual.id);
+      const otros = actual.jefes.filter((j) => j.id !== solicitanteId);
+      if (otros.length > 0) {
+        return { areaId: actual.id, nombre: actual.nombre, jefes: otros, heredado };
+      }
+      actual = actual.padreId !== null ? mapa.get(actual.padreId) : undefined;
+      heredado = true;
+    }
+    return null;
+  }
+
   /** Areas sin ningun jefe en su cadena: sus permisos arrancan en RRHH. */
   async sinJefeEfectivo(empresaId: number): Promise<number[]> {
     const efectivos = await this.efectivosPorArea(empresaId);
