@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService, type TreeNode } from 'primeng/api';
@@ -186,12 +186,25 @@ export class FlujoPermisos implements OnInit {
     } finally {
       this.cargando.set(false);
     }
-    // El organigrama arranca centrado en la raiz, no en el borde izquierdo.
-    setTimeout(() => {
-      const el = this.lienzo()?.nativeElement;
-      if (el) el.scrollLeft = Math.max(0, (el.scrollWidth - el.clientWidth) / 2);
-    });
   }
+
+  /**
+   * El arbol es mas ancho que la pantalla y la raiz queda en el medio. Se
+   * centra recien cuando el contenedor es visible: la pestana de
+   * Configuracion puede estar oculta al cargar y ahi el ancho es 0.
+   */
+  private readonly centrar = effect((onCleanup) => {
+    const el = this.lienzo()?.nativeElement;
+    if (!el) return;
+    const io = new IntersectionObserver((entradas) => {
+      const visible = entradas.some((e) => e.isIntersecting) && el.clientWidth > 0;
+      if (!visible) return;
+      el.scrollLeft = Math.max(0, (el.scrollWidth - el.clientWidth) / 2);
+      io.disconnect();
+    });
+    io.observe(el);
+    onCleanup(() => io.disconnect());
+  });
 
   nombre(u: UsuarioFlujo): string {
     return u.nombreCompleto?.trim() || u.email;
