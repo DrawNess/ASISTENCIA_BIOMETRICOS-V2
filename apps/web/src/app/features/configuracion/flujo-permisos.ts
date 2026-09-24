@@ -20,6 +20,7 @@ import { CheckboxModule } from 'primeng/checkbox';
 import { RELACIONES_CARGO, etiquetaNivel, type Rol } from '@asistencia/shared';
 import { ApiService, type EmpleadoDto } from '../../core/api.service';
 import { ConfiguracionTabs } from './configuracion-tabs.service';
+import { COLOR_SIN_AREA, pleno, suave } from '../../core/colores';
 
 export interface UsuarioFlujo {
   id: number;
@@ -195,6 +196,7 @@ export class FlujoPermisos implements OnInit {
         .filter((h) => !vistos.has(h))
         .map((h) => nodo(h, vistos));
       const clases = [
+        `gx-area-${cargo.areaId ?? 'sin'}`,
         cargo.vacante ? 'gx-vacante' : '',
         cargo.relacion === 'staff' ? 'gx-staff' : '',
         cargo.relacion === 'externa' ? 'gx-externa' : '',
@@ -245,6 +247,7 @@ export class FlujoPermisos implements OnInit {
       this.flujo.set(flujo);
       this.empleados.set(empleados);
       this.suplentes.set(new Map(catalogo.map((c) => [c.nombre.toLowerCase(), c.suplentesNombres ?? []])));
+      this.pintarAreas(flujo.areas);
     } finally {
       this.cargando.set(false);
     }
@@ -267,6 +270,30 @@ export class FlujoPermisos implements OnInit {
     io.observe(el);
     onCleanup(() => io.disconnect());
   });
+
+  readonly suave = suave;
+  readonly pleno = pleno;
+
+  /**
+   * Cada caja del organigrama va del color de su area (fondo suave, borde
+   * pleno). El nodo lo dibuja PrimeNG y solo acepta una clase, asi que las
+   * reglas por area se escriben en una hoja de estilos propia.
+   */
+  private pintarAreas(areas: Array<{ id: number; color: string | null }>): void {
+    const id = 'gx-areas-css';
+    let hoja = document.getElementById(id) as HTMLStyleElement | null;
+    if (!hoja) {
+      hoja = document.createElement('style');
+      hoja.id = id;
+      document.head.appendChild(hoja);
+    }
+    const regla = (clase: string, color: string) =>
+      `.gx-flujo .p-organizationchart-node.${clase}{background:${suave(color, 14)};border-color:${color};}`;
+    hoja.textContent = [
+      ...areas.map((a) => regla(`gx-area-${a.id}`, pleno(a.color))),
+      regla('gx-area-sin', COLOR_SIN_AREA),
+    ].join('\n');
+  }
 
   nombre(u: UsuarioFlujo): string {
     return u.nombreCompleto?.trim() || u.email;

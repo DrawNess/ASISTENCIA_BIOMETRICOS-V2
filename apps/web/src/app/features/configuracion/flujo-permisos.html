@@ -107,7 +107,6 @@
           [attr.aria-label]="'Ver ' + c.nombre"
         >
           <div class="flex items-start gap-2">
-            <span class="mt-1 inline-block size-2.5 shrink-0 rounded-sm" [style.background]="c.color ?? '#d8dee4'"></span>
             <span class="flex-1 text-xs leading-tight font-bold" [class.text-gx-warn]="!c.enCatalogo">{{ c.nombre }}</span>
             <i class="pi pi-pencil text-gx-muted text-[0.6rem]"></i>
           </div>
@@ -241,12 +240,9 @@
   [draggable]="false"
 >
   @if (editando(); as c) {
-    <div class="text-gx-muted mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+    <div class="text-gx-muted mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border-l-4 px-3 py-2 text-xs" [style.background]="suave(c.color, 14)" [style.border-left-color]="pleno(c.color)">
       @if (c.areaNombre) {
-        <span class="flex items-center gap-1.5">
-          <span class="inline-block size-2.5 rounded-sm" [style.background]="c.color ?? '#d8dee4'"></span>
-          {{ c.areaNombre }}
-        </span>
+        <span class="font-bold uppercase" [style.color]="pleno(c.color)">{{ c.areaNombre }}</span>
       }
       @if (nivelDe(c); as nivel) {
         <span>· {{ nivel }}</span>

@@ -7,6 +7,7 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { ApiService } from '../../core/api.service';
 import { ConfiguracionTabs } from './configuracion-tabs.service';
+import { pleno, suave } from '../../core/colores';
 
 interface AreaDto {
   id: number;
@@ -43,6 +44,8 @@ export class AreasConfig implements OnInit {
   readonly cargos = signal<CargoDto[]>([]);
   readonly cargando = signal(true);
   readonly paleta = PALETA;
+  readonly suave = suave;
+  readonly pleno = pleno;
 
   readonly modalArea = signal(false);
   readonly editandoArea = signal<AreaDto | null>(null);

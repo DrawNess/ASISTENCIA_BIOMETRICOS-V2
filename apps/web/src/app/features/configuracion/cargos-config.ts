@@ -12,6 +12,7 @@ import { DialogModule } from 'primeng/dialog';
 import { NIVELES_ORGANIZACIONALES, RELACIONES_CARGO, etiquetaNivel } from '@asistencia/shared';
 import { ApiService, type EmpleadoDto } from '../../core/api.service';
 import { ConfiguracionTabs } from './configuracion-tabs.service';
+import { pleno, suave } from '../../core/colores';
 
 /** Un cargo del catalogo: a que area pertenece, si es su jefatura, a que cargo reporta y quien lo cubre. */
 export interface CargoDto {
@@ -93,10 +94,9 @@ interface Grupo {
     } @else {
       <div class="flex flex-col gap-3">
         @for (g of grupos(); track g.area?.id ?? 'sin') {
-          <div class="gx-card p-0! overflow-hidden">
-            <div class="bg-gx-active/40 border-gx-border-soft flex items-center gap-2 border-b px-4 py-2">
-              <span class="inline-block size-3 shrink-0 rounded-sm" [style.background]="g.area?.color ?? '#d8dee4'"></span>
-              <span class="text-gx-navy text-xs font-semibold uppercase">{{ g.area?.nombre ?? 'Sin area' }}</span>
+          <div class="gx-card p-0! overflow-hidden border-l-4" [style.border-left-color]="pleno(g.area?.color)">
+            <div class="border-gx-border-soft flex items-center gap-2 border-b px-4 py-2" [style.background]="suave(g.area?.color, 18)">
+              <span class="text-xs font-bold uppercase" [style.color]="pleno(g.area?.color)">{{ g.area?.nombre ?? 'Sin area' }}</span>
               <span class="text-gx-muted text-xs">· {{ g.cargos.length }} {{ g.cargos.length === 1 ? 'cargo' : 'cargos' }} · {{ personasEn(g) }} personas</span>
               @if (!g.area) {
                 <span class="text-gx-warn ml-auto text-xs">Asignales un area: sin ella no se pintan en el organigrama</span>
@@ -107,7 +107,7 @@ interface Grupo {
             @if (g.cargos.length === 0) {
               <div class="text-gx-muted px-4 py-3 text-sm italic">Sin cargos en esta area todavia.</div>
             }
-            <ul class="divide-gx-border-soft divide-y">
+            <ul class="divide-gx-border-soft divide-y" [style.background]="suave(g.area?.color, 5)">
               @for (c of g.cargos; track c.nombre) {
                 <li
                   class="hover:bg-gx-hover flex cursor-pointer items-center gap-3 px-4 py-2.5"
@@ -297,6 +297,9 @@ export class CargosConfig implements OnInit {
     if (!nombre) return false;
     return !this.lista().some((c) => c.nombre.toLowerCase() === nombre && c !== b.original);
   });
+
+  readonly suave = suave;
+  readonly pleno = pleno;
 
   nivelLabel(clave: string | null): string | null {
     return etiquetaNivel(clave);

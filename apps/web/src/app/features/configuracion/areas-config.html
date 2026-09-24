@@ -27,12 +27,9 @@
         <tr><td colspan="4" class="text-gx-muted px-4 py-8 text-center">Todavia no hay areas. Crea la primera.</td></tr>
       }
       @for (a of areas(); track a.id) {
-        <tr class="border-gx-border-soft border-b last:border-0">
-          <td class="px-4 py-2">
-            <div class="flex items-center gap-2">
-              <span class="inline-block size-3 shrink-0 rounded-sm" [style.background]="a.color ?? '#d8dee4'"></span>
-              <span class="font-semibold">{{ a.nombre }}</span>
-            </div>
+        <tr class="border-gx-border-soft border-b last:border-0" [style.background]="suave(a.color, 10)">
+          <td class="border-l-4 px-4 py-2" [style.border-left-color]="pleno(a.color)">
+            <span class="font-semibold" [style.color]="pleno(a.color)">{{ a.nombre }}</span>
           </td>
           <td class="px-3 py-2">
             @if (cargosDe(a).length > 0) {
