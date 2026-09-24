@@ -50,6 +50,7 @@ const cargoSchema = z.union([
     reportaA: z.string().trim().max(120).nullish(),
     nivel: z.string().trim().max(40).nullish(),
     relacion: z.string().trim().max(20).nullish(),
+    suplentes: z.array(z.number().int().positive()).max(20).nullish(),
   }),
 ]);
 const cargosSchema = z.object({ lista: z.array(cargoSchema).max(300) });
