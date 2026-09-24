@@ -75,8 +75,20 @@ export class UsuariosService {
 
   async editar(actor: UsuarioSesion, id: number, input: EditarUsuarioInput) {
     const db = this.prisma.client;
-    const previo = await db.usuario.findFirst({ where: { id, empresaId: actor.empresaId } });
+    // Con SELECT: el hash de la clave no tiene que terminar en la auditoria.
+    const previo = await db.usuario.findFirst({
+      where: { id, empresaId: actor.empresaId },
+      select: { ...SELECT, areasJefe: { select: { area: { select: { nombre: true } } } } },
+    });
     if (!previo) throw new NotFoundException();
+
+    // El rol acompana al organigrama: quien dirige areas no puede quedar como trabajador.
+    if (input.rol === 'trabajador' && previo.areasJefe.length > 0) {
+      const nombres = previo.areasJefe.map((j) => j.area.nombre).join(', ');
+      throw new BadRequestException(
+        `Es jefe de ${nombres}. Quitalo de esas areas en el organigrama y el rol cambia solo.`,
+      );
+    }
 
     // No dejar la empresa sin administrador
     const quitaAdmin =
@@ -107,7 +119,9 @@ export class UsuariosService {
       if (input.activo === false) {
         await db.sesion.deleteMany({ where: { usuarioId: id } });
       }
-      await this.auditar(actor, 'usuario.editar', id, previo, usuario);
+      const antes: Record<string, unknown> = { ...previo };
+      delete antes['areasJefe'];
+      await this.auditar(actor, 'usuario.editar', id, antes, usuario);
       return usuario;
     } catch (e) {
       throw this.traducirError(e);

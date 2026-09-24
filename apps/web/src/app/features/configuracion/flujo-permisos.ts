@@ -64,6 +64,8 @@ export interface AreaFlujo {
 
 interface FlujoDto {
   empresa: string;
+  /** Usuarios con rol "jefe de area" que no dirigen ninguna: el rol no acompana al mapa. */
+  jefesSinArea: UsuarioFlujo[];
   rrhh: UsuarioFlujo[];
   sinArea: number;
   areas: AreaFlujo[];
@@ -285,6 +287,10 @@ export class FlujoPermisos implements OnInit {
     return u.nombreCompleto?.trim() || u.email;
   }
 
+  nombresDe(lista: UsuarioFlujo[]): string {
+    return lista.map((u) => this.nombre(u)).join(', ');
+  }
+
   /** Iniciales para el avatar del nodo. */
   iniciales(u: UsuarioFlujo | { nombre: string }): string {
     const texto = 'nombre' in u ? u.nombre : this.nombre(u);
@@ -343,14 +349,19 @@ export class FlujoPermisos implements OnInit {
     if (!area || usuarioId === null) return;
     this.guardando.set(true);
     try {
-      const r = await this.api.post<{ movido: boolean }>(`/config/areas/${area.id}/jefes`, {
-        usuarioId,
-        esSuplente: this.nuevoEsSuplente(),
-      });
+      const r = await this.api.post<{ movido: boolean; ascendido: boolean }>(
+        `/config/areas/${area.id}/jefes`,
+        { usuarioId, esSuplente: this.nuevoEsSuplente() },
+      );
+      const notas = [
+        r.ascendido ? 'ahora tiene rol Jefe de area' : '',
+        r.movido ? 'su registro paso a esta area' : '',
+      ].filter(Boolean);
       this.toast.add({
         severity: 'success',
         summary: 'Jefe asignado',
-        detail: r.movido ? `${area.nombre} · su registro tambien paso a esta area` : area.nombre,
+        detail: notas.length ? `${area.nombre} · ${notas.join(' · ')}` : area.nombre,
+        life: 6000,
       });
       await this.recargarModal(area.id);
     } catch (e) {
@@ -365,8 +376,13 @@ export class FlujoPermisos implements OnInit {
     if (!area) return;
     this.guardando.set(true);
     try {
-      await this.api.del(`/config/areas/${area.id}/jefes/${usuarioId}`);
-      this.toast.add({ severity: 'success', summary: 'Jefe quitado' });
+      const r = await this.api.del<{ descendido: boolean }>(`/config/areas/${area.id}/jefes/${usuarioId}`);
+      this.toast.add({
+        severity: 'success',
+        summary: 'Jefe quitado',
+        detail: r.descendido ? 'Ya no dirige ninguna area: vuelve a rol Trabajador' : undefined,
+        life: 6000,
+      });
       await this.recargarModal(area.id);
     } catch {
       this.toast.add({ severity: 'error', summary: 'Error', detail: 'No se pudo quitar' });

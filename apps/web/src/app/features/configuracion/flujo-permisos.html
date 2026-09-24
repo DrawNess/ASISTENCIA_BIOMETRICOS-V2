@@ -16,6 +16,16 @@
         </span>
       </div>
     }
+    @if (flujo()?.jefesSinArea?.length) {
+      <div class="border-gx-warn/40 bg-gx-warn/10 text-gx-heading flex items-start gap-2 rounded-lg border p-3 text-sm">
+        <i class="pi pi-user-minus text-gx-warn mt-0.5"></i>
+        <span>
+          Con rol <strong>Jefe de area</strong> pero sin dirigir ninguna:
+          {{ nombresDe(flujo()!.jefesSinArea) }}. Asignales un area aca, o cambiales el rol en
+          Usuarios.
+        </span>
+      </div>
+    }
     @if (sinCargo() > 0) {
       <div class="border-gx-border-soft bg-gx-surface-soft text-gx-muted flex items-start gap-2 rounded-lg border p-3 text-sm">
         <i class="pi pi-info-circle mt-0.5"></i>

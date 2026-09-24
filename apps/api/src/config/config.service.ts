@@ -163,7 +163,7 @@ export class ConfigService {
    */
   async flujoPermisos(empresaId: number) {
     const db = this.prisma.client;
-    const [areas, efectivos, rrhh, sinArea, empresa, personas] = await Promise.all([
+    const [areas, efectivos, rrhh, sinArea, empresa, jefesSinArea, personas] = await Promise.all([
       db.area.findMany({
         where: { empresaId },
         include: {
@@ -186,6 +186,12 @@ export class ConfigService {
       }),
       db.empleado.count({ where: { empresaId, activo: true, areaId: null } }),
       db.empresa.findUnique({ where: { id: empresaId }, select: { nombre: true } }),
+      // Rol "jefe de area" sin dirigir ninguna: el rol no acompana al organigrama.
+      db.usuario.findMany({
+        where: { empresaId, activo: true, rol: 'jefe_area', areasJefe: { none: {} } },
+        select: { id: true, nombreCompleto: true, email: true },
+        orderBy: { nombreCompleto: 'asc' },
+      }),
       // Para dibujar el organigrama como el oficial: cada area con sus cargos y quien los ocupa.
       db.empleado.findMany({
         where: { empresaId, activo: true },
@@ -222,6 +228,7 @@ export class ConfigService {
     };
     return {
       empresa: empresa?.nombre ?? '',
+      jefesSinArea,
       rrhh: rrhh.map((r) => ({ ...r, cargo: cargoDeUsuario.get(r.id) ?? null })),
       // Estos no tienen etapa 1 posible: su permiso arranca en RRHH.
       sinArea,
@@ -280,11 +287,12 @@ export class ConfigService {
     });
   }
 
+  /** Cualquier usuario activo puede ser jefe: al nombrarlo, el rol lo sigue (ADR-023). */
   candidatosJefe(empresaId: number) {
     return this.prisma.client.usuario.findMany({
-      where: { empresaId, activo: true, rol: { in: ['jefe_area', 'rrhh', 'admin'] } },
+      where: { empresaId, activo: true },
       select: { id: true, nombreCompleto: true, email: true, rol: true },
-      orderBy: { email: 'asc' },
+      orderBy: [{ nombreCompleto: 'asc' }, { email: 'asc' }],
     });
   }
 
@@ -302,6 +310,13 @@ export class ConfigService {
       create: { areaId, usuarioId, esSuplente },
     });
     await this.auditar(u, 'area.agregar_jefe', 'area', areaId, null, { usuarioId, esSuplente });
+    // El rol acompana al organigrama: quien dirige un area es, como minimo, jefe de area.
+    let ascendido = false;
+    if (usuario.rol === 'trabajador') {
+      await this.prisma.client.usuario.update({ where: { id: usuarioId }, data: { rol: 'jefe_area' } });
+      await this.auditar(u, 'usuario.rol', 'usuario', usuarioId, { rol: 'trabajador' }, { rol: 'jefe_area', motivo: `nombrado jefe de ${area.nombre}` });
+      ascendido = true;
+    }
     // El usuario y su registro del biometrico son la misma persona: el jefe
     // pertenece al area que dirige, asi no aparece en dos lugares.
     let movido = false;
@@ -313,7 +328,7 @@ export class ConfigService {
         movido = true;
       }
     }
-    return { ok: true, movido };
+    return { ok: true, movido, ascendido };
   }
 
   async quitarJefe(u: UsuarioSesion, areaId: number, usuarioId: number) {
@@ -325,7 +340,18 @@ export class ConfigService {
       .delete({ where: { areaId_usuarioId: { areaId, usuarioId } } })
       .catch(() => undefined);
     await this.auditar(u, 'area.quitar_jefe', 'area', areaId, { usuarioId }, null);
-    return { ok: true };
+    // Si ya no dirige ninguna area, deja de ser jefe de area (rrhh/admin no cambian).
+    let descendido = false;
+    const usuario = await this.prisma.client.usuario.findUnique({
+      where: { id: usuarioId },
+      select: { rol: true, _count: { select: { areasJefe: true } } },
+    });
+    if (usuario?.rol === 'jefe_area' && usuario._count.areasJefe === 0) {
+      await this.prisma.client.usuario.update({ where: { id: usuarioId }, data: { rol: 'trabajador' } });
+      await this.auditar(u, 'usuario.rol', 'usuario', usuarioId, { rol: 'jefe_area' }, { rol: 'trabajador', motivo: `dejo de ser jefe de ${area.nombre}` });
+      descendido = true;
+    }
+    return { ok: true, descendido };
   }
 
   // ---------- helpers ----------

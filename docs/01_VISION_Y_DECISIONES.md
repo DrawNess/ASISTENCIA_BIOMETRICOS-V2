@@ -378,3 +378,16 @@ no reenruta lo que ya está en trámite. Reemplaza la regla vieja de ADR-010
 Con Gerencia General como raíz del organigrama y el gerente como su jefe,
 Sistemas, Soporte, Almacén y Contabilidad (y sus jefes) piden al gerente sin
 configurar nada más.
+
+**Roles y organigrama (2026-09-24).** El rol de usuario acompaña al
+organigrama, no al revés: nombrar jefe a alguien con rol Trabajador lo pasa a
+Jefe de área; quitarle la última jefatura lo devuelve a Trabajador (RRHH y
+admin no cambian). En Usuarios no se puede bajar a Trabajador a quien dirige
+áreas: primero se lo quita del área y el rol cambia solo. Cualquier usuario
+activo es candidato a jefe. El organigrama avisa si alguien tiene rol Jefe de
+área sin dirigir ninguna. Todo queda en auditoría: `usuario.rol` (con el
+motivo: nombrado jefe de X / dejó de ser jefe de X), `area.agregar_jefe`,
+`area.quitar_jefe`, `empleado.editar` (cambio de área, con antes y después) y
+`area.miembros`. De paso: `usuario.editar` guardaba en la auditoría la fila
+completa del usuario, hash de clave incluido; ahora guarda solo los campos
+visibles.
