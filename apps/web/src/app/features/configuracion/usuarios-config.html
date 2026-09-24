@@ -5,9 +5,72 @@
   </p-message>
 }
 
-<div class="mb-4 flex justify-end">
-  <p-button label="Nuevo usuario" icon="pi pi-plus" (onClick)="nuevo()" />
+<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+  <p class="text-gx-muted max-w-2xl text-sm">
+    Todo empleado activo del biometrico deberia tener su cuenta: con ella pide permisos, ve su
+    ficha y, si tiene gente a cargo, aprueba. El rol se deriva del organigrama.
+  </p>
+  <div class="flex gap-2">
+    @if (empleados().length > 0) {
+      <p-button
+        [label]="'Crear cuentas faltantes (' + empleados().length + ')'"
+        icon="pi pi-users"
+        [outlined]="true"
+        (onClick)="abrirFaltantes()"
+      />
+    }
+    <p-button label="Nuevo usuario" icon="pi pi-plus" (onClick)="nuevo()" />
+  </div>
 </div>
+
+<!-- Crear cuentas para todos los empleados sin usuario -->
+<p-dialog
+  header="Crear cuentas faltantes"
+  [visible]="faltantesAbierto()"
+  (visibleChange)="faltantesAbierto.set($event)"
+  [modal]="true"
+  [style]="{ width: '40rem', maxWidth: '95vw' }"
+  [draggable]="false"
+>
+  <p class="text-gx-muted mb-3 text-sm">
+    Una cuenta por cada empleado activo que todavia no tiene, con correo
+    <b class="text-gx-ink">nombre.apellido&#64;dominio</b> y la misma clave inicial. Nacen como
+    Trabajador; quien tiene gente a cargo pasa a Jefe de area solo. Primero mira la vista previa.
+  </p>
+  <div class="grid gap-3 sm:grid-cols-2">
+    <label class="flex flex-col gap-1">
+      <span class="text-gx-muted text-xs font-semibold">Dominio del correo</span>
+      <input pInputText placeholder="gemmatex.com" [ngModel]="dominio()" (ngModelChange)="dominio.set($event); plan.set(null)" />
+    </label>
+    <label class="flex flex-col gap-1">
+      <span class="text-gx-muted text-xs font-semibold">Clave inicial (minimo 8)</span>
+      <p-password [ngModel]="claveInicial()" (ngModelChange)="claveInicial.set($event); plan.set(null)" [feedback]="false" [toggleMask]="true" styleClass="w-full" inputStyleClass="w-full" />
+    </label>
+  </div>
+  <div class="mt-3 flex justify-end">
+    <p-button label="Ver vista previa" icon="pi pi-eye" [outlined]="true" size="small" [disabled]="!dominio().trim() || claveInicial().length < 8" (onClick)="previsualizarFaltantes()" />
+  </div>
+  @if (plan(); as plan) {
+    <div class="text-gx-muted mt-3 mb-1 text-xs font-semibold">{{ plan.length }} cuentas a crear</div>
+    <div class="border-gx-border-soft max-h-72 overflow-y-auto rounded-lg border">
+      <table class="w-full text-sm">
+        <tbody>
+          @for (c of plan; track c.empleadoId) {
+            <tr class="border-gx-border-soft border-b last:border-0">
+              <td class="px-3 py-1.5">{{ c.nombreCompleto }}</td>
+              <td class="text-gx-muted px-3 py-1.5 text-xs">{{ c.sucursal }} · {{ c.nombre }}</td>
+              <td class="px-3 py-1.5 font-mono text-xs">{{ c.email }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+  <ng-template #footer>
+    <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="faltantesAbierto.set(false)" />
+    <p-button [label]="'Crear ' + (plan()?.length ?? 0) + ' cuentas'" icon="pi pi-check" [disabled]="!plan() || plan()!.length === 0 || creando()" [loading]="creando()" (onClick)="crearFaltantes()" />
+  </ng-template>
+</p-dialog>
 
 <div class="gx-card p-0!">
   <p-table [value]="usuarios()" [loading]="cargando()">

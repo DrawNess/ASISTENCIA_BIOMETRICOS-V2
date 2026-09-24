@@ -41,6 +41,76 @@ export class UsuariosService {
     });
   }
 
+  /**
+   * Cuentas para todos los empleados activos del biometrico que no tienen
+   * usuario, con correo nombre.apellido@dominio y una clave inicial. Con
+   * confirmar=false solo devuelve la vista previa (que correos saldrian), asi
+   * RRHH revisa antes. Cada cuenta nace como Trabajador y queda auditada; al
+   * final se recalculan los roles por el organigrama (ADR-024): quien tiene
+   * gente a cargo pasa a Jefe de area.
+   */
+  async crearFaltantes(
+    actor: UsuarioSesion,
+    input: { dominio: string; clave: string; confirmar?: boolean },
+  ) {
+    const db = this.prisma.client;
+    const dominio = input.dominio.trim().toLowerCase();
+    const [empleados, usuarios] = await Promise.all([
+      db.empleado.findMany({
+        where: { empresaId: actor.empresaId, activo: true, usuario: null },
+        select: {
+          id: true,
+          nombre: true,
+          sucursal: { select: { codigo: true } },
+          ficha: { select: { nombres: true, apellidoPaterno: true } },
+        },
+        orderBy: { nombre: 'asc' },
+      }),
+      db.usuario.findMany({ where: { empresaId: actor.empresaId }, select: { email: true } }),
+    ]);
+    const usados = new Set(usuarios.map((u) => u.email.toLowerCase()));
+    const plan = empleados.map((e) => {
+      const partes = partesDeNombre(e.nombre, e.ficha?.nombres, e.ficha?.apellidoPaterno);
+      const base = partes.join('.') || `empleado${e.id}`;
+      // Dos "Luis Quispe" no pueden compartir correo: el segundo lleva numero.
+      let email = `${base}@${dominio}`;
+      for (let n = 2; usados.has(email); n++) email = `${base}${n}@${dominio}`;
+      usados.add(email);
+      return {
+        empleadoId: e.id,
+        nombre: e.nombre,
+        sucursal: e.sucursal.codigo,
+        email,
+        nombreCompleto: nombreLegible(e.nombre, e.ficha?.nombres, e.ficha?.apellidoPaterno),
+      };
+    });
+    if (!input.confirmar) return { creados: [], plan };
+
+    const creados: typeof plan = [];
+    for (const p of plan) {
+      const usuario = await db.usuario.create({
+        data: {
+          empresaId: actor.empresaId,
+          email: p.email,
+          passwordHash: await argonHash(input.clave),
+          rol: 'trabajador',
+          nombreCompleto: p.nombreCompleto,
+          empleadoId: p.empleadoId,
+        },
+        select: { id: true },
+      });
+      await this.auditar(actor, 'usuario.crear', usuario.id, null, {
+        email: p.email,
+        rol: 'trabajador',
+        empleadoId: p.empleadoId,
+        origen: 'cuentas faltantes',
+      });
+      creados.push(p);
+    }
+    const cambiosRol = await this.areas.sincronizarRoles(actor.empresaId, actor.id);
+    return { creados, plan, cambiosRol };
+  }
+
   /** Cuántos admin activos hay: para no dejar la empresa sin administrador. */
   async adminsActivos(empresaId: number): Promise<number> {
     return this.prisma.client.usuario.count({
@@ -209,4 +279,39 @@ export class UsuariosService {
       },
     });
   }
+}
+
+/** Sin tildes, en minusculas y solo letras y numeros: "Wilmer..loayza" → ["wilmer", "loayza"]. */
+function trozos(texto: string): string[] {
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+/**
+ * nombre.apellido para el correo: de la ficha si tiene nombres y apellido;
+ * si no, del nombre del biometrico: primer trozo y ultimo trozo ("Limbert
+ * Joel.Laurel" → limbert.laurel). Con un solo trozo, ese ("Guadalupe").
+ */
+function partesDeNombre(nombre: string, nombres?: string | null, apellido?: string | null): string[] {
+  const n = nombres ? trozos(nombres)[0] : undefined;
+  const a = apellido ? trozos(apellido)[0] : undefined;
+  if (n && a) return [n, a];
+  const t = trozos(nombre);
+  if (t.length === 0) return [];
+  if (t.length === 1) return [t[0]!];
+  return [t[0]!, t[t.length - 1]!];
+}
+
+/** "Wilmer..loayza" → "Wilmer Loayza", para el nombre completo de la cuenta. */
+function nombreLegible(nombre: string, nombres?: string | null, apellido?: string | null): string {
+  const base = nombres && apellido ? `${nombres} ${apellido}` : nombre;
+  return base
+    .split(/[\s.,_-]+/)
+    .filter(Boolean)
+    .map((p) => p.charAt(0).toUpperCase() + p.slice(1).toLowerCase())
+    .join(' ');
 }

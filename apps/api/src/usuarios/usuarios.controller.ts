@@ -23,6 +23,16 @@ import { Roles, RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
 import { UsuariosService } from './usuarios.service';
 
+const crearFaltantesSchema = z.object({
+  dominio: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9.-]+\.[a-z]{2,}$/, 'Dominio invalido (ej: gemmatex.com)'),
+  clave: z.string().min(8, 'La clave inicial necesita al menos 8 caracteres'),
+  confirmar: z.boolean().default(false),
+});
+
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const r = schema.safeParse(body);
   if (!r.success) throw new BadRequestException(r.error.issues[0]?.message ?? 'Datos invalidos');
@@ -52,6 +62,16 @@ export class UsuariosController {
   @Post()
   crear(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
     return this.usuarios.crear(u, parse(crearUsuarioSchema, body));
+  }
+
+  /**
+   * Cuentas para todos los empleados activos sin usuario, nombre.apellido@dominio.
+   * Con confirmar=false devuelve solo la vista previa.
+   */
+  @Post('crear-faltantes')
+  @HttpCode(200)
+  crearFaltantes(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    return this.usuarios.crearFaltantes(u, parse(crearFaltantesSchema, body));
   }
 
   @Patch(':id')

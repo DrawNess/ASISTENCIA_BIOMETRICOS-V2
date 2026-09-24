@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
 import { TableModule } from 'primeng/table';
@@ -33,11 +33,21 @@ interface EmpleadoVinc {
   sucursal: { codigo: string };
 }
 
+/** Una cuenta que saldria de "crear cuentas faltantes". */
+interface CuentaPlan {
+  empleadoId: number;
+  nombre: string;
+  sucursal: string;
+  email: string;
+  nombreCompleto: string;
+}
+
 @Component({
   selector: 'app-usuarios-config',
   imports: [
     DatePipe,
     ReactiveFormsModule,
+    FormsModule,
     TableModule,
     DialogModule,
     ButtonModule,
@@ -63,6 +73,13 @@ export class UsuariosConfig implements OnInit {
   readonly editando = signal<UsuarioDto | null>(null);
   readonly reseteando = signal<UsuarioDto | null>(null);
   readonly nuevaClave = signal('');
+
+  // Crear cuentas para todos los empleados activos sin usuario (vista previa primero)
+  readonly faltantesAbierto = signal(false);
+  readonly dominio = signal('');
+  readonly claveInicial = signal('');
+  readonly plan = signal<CuentaPlan[] | null>(null);
+  readonly creando = signal(false);
 
   readonly opcionesRol = ROLES.map((r) => ({ label: ROL_LABEL[r], value: r }));
 
@@ -162,6 +179,54 @@ export class UsuariosConfig implements OnInit {
       await this.cargar();
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'Error', detail: msg(e) });
+    }
+  }
+
+  /** Abre el dialogo con el dominio sugerido por el correo del admin actual. */
+  abrirFaltantes(): void {
+    const propio = this.usuarios().find((u) => u.rol === 'admin' && u.email.includes('@'))?.email;
+    this.dominio.set(propio ? propio.split('@')[1]! : '');
+    this.claveInicial.set('');
+    this.plan.set(null);
+    this.faltantesAbierto.set(true);
+  }
+
+  async previsualizarFaltantes(): Promise<void> {
+    if (!this.dominio().trim() || this.claveInicial().length < 8) return;
+    try {
+      const r = await this.api.post<{ plan: CuentaPlan[] }>('/usuarios/crear-faltantes', {
+        dominio: this.dominio().trim(),
+        clave: this.claveInicial(),
+        confirmar: false,
+      });
+      this.plan.set(r.plan);
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'Error', detail: msg(e) });
+    }
+  }
+
+  async crearFaltantes(): Promise<void> {
+    const plan = this.plan();
+    if (!plan || plan.length === 0) return;
+    this.creando.set(true);
+    try {
+      const r = await this.api.post<{ creados: CuentaPlan[]; cambiosRol: Array<{ nombre: string; a: string }> }>(
+        '/usuarios/crear-faltantes',
+        { dominio: this.dominio().trim(), clave: this.claveInicial(), confirmar: true },
+      );
+      const jefes = r.cambiosRol.filter((c) => c.a === 'jefe_area').map((c) => c.nombre);
+      this.toast.add({
+        severity: 'success',
+        summary: `${r.creados.length} cuentas creadas`,
+        detail: jefes.length ? `Por el organigrama, pasan a Jefe de area: ${jefes.join(', ')}` : undefined,
+        life: 8000,
+      });
+      this.faltantesAbierto.set(false);
+      await this.cargar();
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'Error', detail: msg(e) });
+    } finally {
+      this.creando.set(false);
     }
   }
 
