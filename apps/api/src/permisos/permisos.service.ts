@@ -244,6 +244,18 @@ export class PermisosService {
     const permiso = await this.obtener(u, id);
     if (permiso.estado === 'solicitado') {
       await this.autorizarEtapaJefe(u, permiso.empleado.areaId);
+      // Sin jefe en toda la cadena, RRHH es la unica etapa: una sola
+      // aprobacion cierra el permiso (antes habia que aprobar dos veces).
+      if (await this.sinJefeEnLaCadena(u, permiso.empleado.areaId)) {
+        const r = await this.prisma.client.permiso.update({
+          where: { id },
+          data: { estado: 'aprobado', aprobadoRrhhPorId: u.id, aprobadoRrhhEn: new Date() },
+          include: INCLUIR,
+        });
+        await this.auditar(u, id, 'permiso.aprobar_rrhh', { sinJefe: true });
+        await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_aprobado', permiso.tipo);
+        return r;
+      }
       const r = await this.prisma.client.permiso.update({
         where: { id },
         data: { estado: 'aprobado_jefe', aprobadoJefePorId: u.id, aprobadoJefeEn: new Date() },
@@ -279,7 +291,13 @@ export class PermisosService {
     if (permiso.estado !== 'solicitado' && permiso.estado !== 'aprobado_jefe') {
       throw new BadRequestException(`El permiso esta en estado ${permiso.estado}`);
     }
-    const etapa = permiso.estado === 'solicitado' ? 'jefe' : 'rrhh';
+    // Sin jefe en la cadena, el rechazo de RRHH es de la etapa final aunque
+    // el permiso este "solicitado": no hubo etapa 1.
+    const etapa =
+      permiso.estado === 'solicitado' &&
+      !(await this.sinJefeEnLaCadena(u, permiso.empleado.areaId))
+        ? 'jefe'
+        : 'rrhh';
     if (etapa === 'jefe') await this.autorizarEtapaJefe(u, permiso.empleado.areaId);
     else if (u.rol !== 'rrhh' && u.rol !== 'admin')
       throw new ForbiddenException('Etapa final: solo RRHH');
@@ -603,6 +621,12 @@ export class PermisosService {
       if (areas.includes(areaId)) return;
     }
     throw new ForbiddenException('Este permiso no es tuyo ni de tu area');
+  }
+
+  /** RRHH/admin actuando sobre un area que no tiene jefe propio ni heredado. */
+  private async sinJefeEnLaCadena(u: UsuarioSesion, areaId: number | null): Promise<boolean> {
+    if (u.rol !== 'rrhh' && u.rol !== 'admin') return false;
+    return (await this.areas.jefesEfectivos(u.empresaId, areaId)) === null;
   }
 
   private async autorizarEtapaJefe(u: UsuarioSesion, areaId: number | null): Promise<void> {
