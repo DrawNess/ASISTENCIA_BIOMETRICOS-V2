@@ -89,17 +89,19 @@ async function main() {
     });
   }
 
-  const areas = [
-    { nombre: 'Administracion', color: CHART.azul },
-    { nombre: 'Produccion', color: CHART.verdeAgua },
-    { nombre: 'Ventas', color: CHART.naranja },
-  ];
-  for (const a of areas) {
-    await prisma.area.upsert({
-      where: { empresaId_nombre: { empresaId: empresa.id, nombre: a.nombre } },
-      update: {},
-      create: { empresaId: empresa.id, ...a },
-    });
+  // Areas de ejemplo SOLO en una instalacion nueva. Antes se hacia upsert por
+  // nombre en cada arranque: si la empresa borraba "Produccion" porque no la
+  // tiene, el siguiente deploy se la volvia a crear.
+  const areasExistentes = await prisma.area.count({ where: { empresaId: empresa.id } });
+  if (areasExistentes === 0) {
+    const areas = [
+      { nombre: 'Administracion', color: CHART.azul },
+      { nombre: 'Produccion', color: CHART.verdeAgua },
+      { nombre: 'Ventas', color: CHART.naranja },
+    ];
+    for (const a of areas) {
+      await prisma.area.create({ data: { empresaId: empresa.id, ...a } });
+    }
   }
 
   // Tolerancias default (V1: entrada 5, almuerzo 0, ventanas 180/90/180)
