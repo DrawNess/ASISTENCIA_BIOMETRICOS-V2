@@ -34,7 +34,7 @@ import { MisCitas } from './mis-citas';
 /** Item del calendario tal como lo manda la API. */
 interface AgendaItem {
   id: string;
-  tipo: 'tarea' | 'evento' | 'cita' | 'feriado' | 'permiso';
+  tipo: 'tarea' | 'evento' | 'cita' | 'feriado' | 'permiso' | 'ocupado' | 'ausencia';
   titulo: string;
   fecha?: string;
   fechaFin?: string;
