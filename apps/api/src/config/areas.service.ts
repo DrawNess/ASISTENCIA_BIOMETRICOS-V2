@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import {
   esNivelOrganizacional,
   esRelacionCargo,
@@ -91,6 +91,21 @@ interface CtxCadena {
 
 function nombresDe(personas: PersonaCadena[]): string {
   return personas.map((p) => (p.suplente ? `${p.nombre} (suplente)` : p.nombre)).join(', ');
+}
+
+/** Un grupo del organigrama al que se puede invitar de una vez. */
+export interface GrupoRef {
+  tipo: 'equipo' | 'area' | 'cargo' | 'empresa';
+  areaId?: number | null;
+  cargo?: string | null;
+  etiqueta?: string;
+}
+
+export interface GrupoOrganigrama extends GrupoRef {
+  etiqueta: string;
+  /** Cuantos tienen cuenta (les llega la invitacion) y quienes no. */
+  conCuenta: number;
+  sinCuenta: string[];
 }
 
 function etiquetaVia(via: Escalon['via']): string {
@@ -445,6 +460,106 @@ export class AreasService {
       if (this.escalonesDe(ctx, e).some((esc) => esc.personas.some((p) => p.usuarioId === usuarioId))) sumar(e);
     }
     return { empleadoIds: [...empleadoIds], usuarioIds: [...usuarioIds], areaIds: [...areaIds] };
+  }
+
+  // ---------- grupos del organigrama (para invitar a eventos) ----------
+
+  /**
+   * Los grupos a los que este usuario puede invitar de una vez: su equipo
+   * (todos los que lo tienen en su cadena), cada area donde tiene gente, los
+   * cargos que estan enteramente debajo suyo, y toda la empresa si es rrhh o
+   * admin. Cada grupo trae cuantos tienen cuenta y cuantos no.
+   */
+  async gruposDe(empresaId: number, u: { id: number; rol: string }): Promise<GrupoOrganigrama[]> {
+    const gestion = u.rol === 'rrhh' || u.rol === 'admin';
+    const [ctx, equipo, areas] = await Promise.all([
+      this.contextoCadena(empresaId),
+      this.equipoDe(empresaId, u.id),
+      this.prisma.client.area.findMany({ where: { empresaId }, select: { id: true, nombre: true } }),
+    ]);
+    const enEquipo = new Set(equipo.empleadoIds);
+    const resumen = (gente: EmpleadoCadena[]) => ({
+      conCuenta: gente.filter((e) => e.usuarioId !== null && e.usuarioId !== u.id).length,
+      sinCuenta: gente.filter((e) => e.usuarioId === null).map((e) => e.nombre),
+    });
+    const salida: GrupoOrganigrama[] = [];
+    const miEquipo = ctx.empleados.filter((e) => enEquipo.has(e.id));
+    if (miEquipo.length > 0) {
+      salida.push({ tipo: 'equipo', etiqueta: 'Mi equipo', ...resumen(miEquipo) });
+    }
+    for (const a of areas.sort((x, y) => x.nombre.localeCompare(y.nombre))) {
+      const gente = ctx.porArea.get(a.id) ?? [];
+      if (gente.length === 0) continue;
+      if (!gestion && !gente.some((e) => enEquipo.has(e.id))) continue;
+      salida.push({ tipo: 'area', areaId: a.id, etiqueta: `Area ${a.nombre}`, ...resumen(gente) });
+    }
+    for (const c of ctx.catalogo) {
+      const gente = ctx.empleados.filter((e) => clave(e.cargo ?? '') === clave(c.nombre));
+      if (gente.length === 0) continue;
+      if (!gestion && !gente.every((e) => enEquipo.has(e.id))) continue;
+      salida.push({ tipo: 'cargo', cargo: c.nombre, etiqueta: `Cargo ${c.nombre}`, ...resumen(gente) });
+    }
+    if (gestion) {
+      const todos = await this.prisma.client.usuario.count({ where: { empresaId, activo: true, id: { not: u.id } } });
+      salida.push({
+        tipo: 'empresa',
+        etiqueta: 'Toda la empresa',
+        conCuenta: todos,
+        sinCuenta: ctx.empleados.filter((e) => e.usuarioId === null).map((e) => e.nombre),
+      });
+    }
+    return salida;
+  }
+
+  /**
+   * Expande grupos a usuarios (solo con cuenta), validando que el usuario
+   * pueda invitar a cada uno. Devuelve tambien los nombres sin cuenta, para
+   * avisar que a esos no les llega.
+   */
+  async expandirGrupos(
+    empresaId: number,
+    u: { id: number; rol: string },
+    grupos: GrupoRef[],
+  ): Promise<{ usuarioIds: number[]; sinCuenta: string[]; etiquetas: GrupoRef[] }> {
+    if (grupos.length === 0) return { usuarioIds: [], sinCuenta: [], etiquetas: [] };
+    const permitidos = await this.gruposDe(empresaId, u);
+    const ctx = await this.contextoCadena(empresaId);
+    const equipo = await this.equipoDe(empresaId, u.id);
+    const usuarioIds = new Set<number>();
+    const sinCuenta = new Set<string>();
+    const etiquetas: GrupoRef[] = [];
+    const sumar = (gente: EmpleadoCadena[]) => {
+      for (const e of gente) {
+        if (e.usuarioId !== null) usuarioIds.add(e.usuarioId);
+        else sinCuenta.add(e.nombre);
+      }
+    };
+    for (const g of grupos) {
+      const ok = permitidos.find(
+        (p) =>
+          p.tipo === g.tipo &&
+          (g.tipo !== 'area' || p.areaId === g.areaId) &&
+          (g.tipo !== 'cargo' || clave(p.cargo ?? '') === clave(g.cargo ?? '')),
+      );
+      if (!ok) throw new ForbiddenException(`No podes invitar a ese grupo (${g.tipo})`);
+      etiquetas.push({ ...g, cargo: ok.cargo, areaId: ok.areaId, etiqueta: ok.etiqueta });
+      if (g.tipo === 'equipo') {
+        sumar(ctx.empleados.filter((e) => equipo.empleadoIds.includes(e.id)));
+      } else if (g.tipo === 'area') {
+        sumar(ctx.porArea.get(g.areaId!) ?? []);
+      } else if (g.tipo === 'cargo') {
+        sumar(ctx.empleados.filter((e) => clave(e.cargo ?? '') === clave(ok.cargo ?? '')));
+      } else {
+        const todos = await this.prisma.client.usuario.findMany({
+          where: { empresaId, activo: true },
+          select: { id: true },
+        });
+        for (const x of todos) usuarioIds.add(x.id);
+        for (const e of ctx.empleados) if (e.usuarioId === null) sinCuenta.add(e.nombre);
+      }
+    }
+    usuarioIds.delete(u.id);
+    return { usuarioIds: [...usuarioIds], sinCuenta: [...sinCuenta], etiquetas };
   }
 
   /** Texto corto para pantallas: "Maria Perez" + "Encargado de Almacen" / "Jefe de Comercial". */

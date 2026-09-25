@@ -43,11 +43,29 @@ interface ParticipanteDto {
   usuario: UsuarioMinDto;
 }
 
+/** Un grupo del organigrama al que se puede invitar de una vez. */
+interface GrupoRef {
+  tipo: 'equipo' | 'area' | 'cargo' | 'empresa';
+  areaId?: number | null;
+  cargo?: string | null;
+  etiqueta?: string;
+}
+
+interface GrupoOpcion extends GrupoRef {
+  etiqueta: string;
+  conCuenta: number;
+  sinCuenta: string[];
+  /** Para el selector: identidad estable del grupo. */
+  clave: string;
+  texto: string;
+}
+
 interface DetalleEventoDto {
   id: number;
   creadoPorId: number;
   creadoPor: UsuarioMinDto;
   participantes: ParticipanteDto[];
+  grupos?: GrupoRef[];
 }
 
 interface AgendaCitasOpcion {
@@ -107,6 +125,8 @@ export class CrearAgenda {
   readonly asignables = signal<UsuarioMinDto[]>([]);
   /** Todos los usuarios de la empresa: la lista para invitar, como Google. */
   readonly usuarios = signal<UsuarioMinDto[]>([]);
+  /** Grupos del organigrama a los que puedo invitar de una vez (mi equipo, un area, un cargo...). */
+  readonly grupos = signal<GrupoOpcion[]>([]);
   /** Detalle del evento en edicion (organizador + respuestas). */
   readonly detalle = signal<DetalleEventoDto | null>(null);
   /** Agendas de citas publicadas por otros, para reservar. */
@@ -125,6 +145,7 @@ export class CrearAgenda {
   todoElDia = false;
   asignadosIds: number[] = [];
   invitadosIds: number[] = [];
+  gruposClaves: string[] = [];
   citaAgendaId: number | null = null;
   citaInicia = '';
 
@@ -132,6 +153,20 @@ export class CrearAgenda {
   readonly invitables = computed(() =>
     this.usuarios().filter((x) => x.id !== this.auth.usuario()?.id),
   );
+
+  gruposElegidos(): GrupoOpcion[] {
+    return this.grupos().filter((g) => this.gruposClaves.includes(g.clave));
+  }
+
+  /** Gente de los grupos elegidos que no tiene cuenta: a ellos no les llega. */
+  sinCuentaDeGrupos(): string[] {
+    return [...new Set(this.gruposElegidos().flatMap((g) => g.sinCuenta))];
+  }
+
+  /** Cuantos recibiran la invitacion, aproximado (una persona puede estar en dos grupos). */
+  invitadosEstimados(): number {
+    return this.invitadosIds.length + this.gruposElegidos().reduce((n, g) => n + g.conCuenta, 0);
+  }
 
   readonly soyOrganizador = computed(
     () => this.detalle()?.creadoPorId === this.auth.usuario()?.id,
@@ -162,6 +197,7 @@ export class CrearAgenda {
         this.horaInicio = local(ev.inicia);
         this.horaFin = local(ev.termina);
         this.invitadosIds = [];
+        this.gruposClaves = [];
         void this.cargarDetalle(ev.eventoId);
       } else {
         const r = this.rango();
@@ -178,6 +214,7 @@ export class CrearAgenda {
         this.todoElDia = r?.todoElDia ?? false;
         this.asignadosIds = [];
         this.invitadosIds = [];
+        this.gruposClaves = [];
       }
       this.citaAgendaId = null;
       this.citaInicia = '';
@@ -188,13 +225,21 @@ export class CrearAgenda {
 
   private async cargarListas(): Promise<void> {
     const yo = this.auth.usuario()?.id;
-    const [asignables, usuarios, agendas] = await Promise.all([
+    const [asignables, usuarios, agendas, grupos] = await Promise.all([
       this.api.get<UsuarioMinDto[]>('/tareas/asignables').catch(() => []),
       this.api.get<UsuarioMinDto[]>('/agenda/usuarios').catch(() => []),
       this.api.get<AgendaCitasOpcion[]>('/citas/agendas').catch(() => []),
+      this.api.get<Omit<GrupoOpcion, 'clave' | 'texto'>[]>('/agenda/grupos').catch(() => []),
     ]);
     this.asignables.set(asignables);
     this.usuarios.set(usuarios);
+    this.grupos.set(
+      grupos.map((g) => ({
+        ...g,
+        clave: claveDeGrupo(g),
+        texto: `${g.etiqueta} · ${g.conCuenta}${g.sinCuenta.length ? ` (+${g.sinCuenta.length} sin cuenta)` : ''}`,
+      })),
+    );
     // la propia no se lista: uno no reserva consigo mismo
     this.agendasCitas.set(agendas.filter((a) => a.dueno.id !== yo));
     if (this.agendasCitas().length === 1) {
@@ -248,6 +293,7 @@ export class CrearAgenda {
       this.invitadosIds = d.participantes
         .map((p) => p.usuarioId)
         .filter((id) => id !== d.creadoPorId);
+      this.gruposClaves = (d.grupos ?? []).map((g) => claveDeGrupo(g));
     } catch {
       // sin permiso de detalle: el modal queda en solo lectura basica
     }
@@ -315,10 +361,20 @@ export class CrearAgenda {
             : aUtc(this.fecha, this.horaFin),
           todoElDia: this.todoElDia,
           participantes: this.invitadosIds,
+          grupos: this.gruposElegidos().map(({ tipo, areaId, cargo }) => ({ tipo, areaId, cargo })),
         };
         const ev = this.evento();
-        if (ev) await this.api.patch(`/eventos/${ev.eventoId}`, cuerpo);
-        else await this.api.post('/eventos', cuerpo);
+        const r = ev
+          ? await this.api.patch<{ participantes: unknown[]; sinCuenta?: string[] }>(`/eventos/${ev.eventoId}`, cuerpo)
+          : await this.api.post<{ participantes: unknown[]; sinCuenta?: string[] }>('/eventos', cuerpo);
+        if (r.sinCuenta?.length) {
+          this.toast.add({
+            severity: 'warn',
+            summary: `${r.sinCuenta.length} sin cuenta: no les llega`,
+            detail: r.sinCuenta.slice(0, 6).join(', ') + (r.sinCuenta.length > 6 ? '…' : ''),
+            life: 8000,
+          });
+        }
       }
       this.visible.set(false);
       this.toast.add({ severity: 'success', summary: 'Guardado en tu agenda' });
@@ -411,4 +467,9 @@ function msg(e: unknown): string {
   return e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
     ? e.error.message
     : 'Algo salio mal';
+}
+
+/** Identidad estable de un grupo para el selector. */
+function claveDeGrupo(g: GrupoRef): string {
+  return `${g.tipo}:${g.areaId ?? ''}:${(g.cargo ?? '').toLowerCase()}`;
 }

@@ -499,3 +499,21 @@ tiene un cargo del catálogo arranca en la jefatura de su área. Las áreas
 son planas (`padre_id` queda sin uso). Alcance de lectura de permisos,
 tareas, anuncios y agenda: la gente a cargo por cadena. Borrar un área se
 bloquea si tiene cargos o personas.
+
+## ADR-025 · Eventos para grupos del organigrama (2026-09-25)
+
+**Contexto.** Una reunión de Comercial se armaba invitando a treinta
+personas una por una. El evento tenía un campo de área sin uso.
+
+**Decisión.** Al crear o editar un evento se puede invitar a **grupos del
+organigrama** además de personas sueltas: *mi equipo* (todos los que tienen
+al organizador en su cadena de mando, ADR-024), *un área* donde tenga
+gente, *un cargo* que esté enteramente debajo suyo, y *toda la empresa*
+(solo RRHH y admin). `GET /agenda/grupos` lista los grupos permitidos con
+cuántos tienen cuenta y quiénes no. Los grupos se **materializan** en
+invitados al guardar (`evento.grupos` guarda la referencia; un solo grupo
+de área deja `evento.areaId`): lo que pase después con el organigrama no
+cambia quién fue invitado. Al editar, los grupos se vuelven a expandir con
+el organigrama de hoy y se suman a la lista. Quien no tiene cuenta no
+recibe invitación: la respuesta lo dice (`sinCuenta`) y la pantalla lo
+avisa. La visibilidad del evento sigue siendo por participante.

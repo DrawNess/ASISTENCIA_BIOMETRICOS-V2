@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
+import { AreasService, type GrupoRef } from '../config/areas.service';
 
 export interface CrearEventoInput {
   titulo: string;
@@ -17,6 +18,8 @@ export interface CrearEventoInput {
   todoElDia?: boolean;
   /** Invitados (usuarios). El creador entra solo, como organizador. */
   participantes?: number[];
+  /** Grupos del organigrama a invitar de una vez (ADR-024): se expanden al crear. */
+  grupos?: GrupoRef[];
 }
 
 export interface EditarEventoInput {
@@ -29,6 +32,8 @@ export interface EditarEventoInput {
   /** Lista completa deseada de invitados: se agregan los nuevos y se quitan
    *  los que falten (el organizador nunca se quita). */
   participantes?: number[];
+  /** Grupos: se vuelven a expandir con el organigrama de hoy y se suman a la lista. */
+  grupos?: GrupoRef[];
 }
 
 const INCLUIR_PARTICIPANTES = {
@@ -40,11 +45,17 @@ const INCLUIR_PARTICIPANTES = {
 /** Eventos de agenda con invitados y respuestas, estilo Google Calendar. */
 @Injectable()
 export class EventosService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly areas: AreasService,
+  ) {}
 
   async crear(u: UsuarioSesion, input: CrearEventoInput) {
     const { inicia, termina } = rango(input.inicia, input.termina, input.todoElDia ?? false);
-    const invitados = await this.validarInvitados(u, input.participantes ?? []);
+    // Los grupos del organigrama se materializan en invitados: lo que pase
+    // despues con el organigrama no cambia quien fue invitado a este evento.
+    const grupo = await this.areas.expandirGrupos(u.empresaId, u, input.grupos ?? []);
+    const invitados = await this.validarInvitados(u, [...(input.participantes ?? []), ...grupo.usuarioIds]);
 
     const evento = await this.prisma.client.evento.create({
       data: {
@@ -56,6 +67,9 @@ export class EventosService {
         termina,
         todoElDia: input.todoElDia ?? false,
         creadoPorId: u.id,
+        grupos: JSON.parse(JSON.stringify(grupo.etiquetas)),
+        // Un solo grupo de area deja el area anotada en el evento.
+        areaId: soloArea(grupo.etiquetas),
         participantes: {
           create: [
             { usuarioId: u.id, respuesta: 'acepta' as const },
@@ -71,8 +85,9 @@ export class EventosService {
       titulo: evento.titulo,
       inicia: input.inicia,
       invitados: invitados.length,
+      grupos: grupo.etiquetas.map((g) => g.etiqueta),
     });
-    return evento;
+    return { ...evento, sinCuenta: grupo.sinCuenta };
   }
 
   /** Detalle con invitados y sus respuestas (para el modal). */
@@ -110,10 +125,27 @@ export class EventosService {
       data['termina'] = termina;
     }
 
-    // Sincronizar invitados: agregar los nuevos, quitar los ausentes.
+    // Sincronizar invitados: agregar los nuevos, quitar los ausentes. Los
+    // grupos se expanden con el organigrama de hoy y se suman a la lista.
     let nuevos: number[] = [];
-    if (input.participantes !== undefined) {
-      const deseados = await this.validarInvitados(u, input.participantes);
+    let sinCuenta: string[] = [];
+    if (input.participantes !== undefined || input.grupos !== undefined) {
+      const gruposActuales = Array.isArray(evento.grupos) ? (evento.grupos as unknown as GrupoRef[]) : [];
+      const grupo = await this.areas.expandirGrupos(u.empresaId, u, input.grupos ?? gruposActuales);
+      sinCuenta = grupo.sinCuenta;
+      if (input.grupos !== undefined) {
+        data['grupos'] = JSON.parse(JSON.stringify(grupo.etiquetas));
+        data['areaId'] = soloArea(grupo.etiquetas);
+      }
+      const explicitos =
+        input.participantes ??
+        (
+          await this.prisma.client.eventoParticipante.findMany({
+            where: { eventoId: id },
+            select: { usuarioId: true },
+          })
+        ).map((p) => p.usuarioId);
+      const deseados = await this.validarInvitados(u, [...explicitos, ...grupo.usuarioIds]);
       const actuales = await this.prisma.client.eventoParticipante.findMany({
         where: { eventoId: id },
         select: { usuarioId: true },
@@ -166,9 +198,9 @@ export class EventosService {
       'evento.editar',
       id,
       { titulo: evento.titulo, inicia: evento.inicia },
-      { titulo: actualizado.titulo, inicia: actualizado.inicia },
+      { titulo: actualizado.titulo, inicia: actualizado.inicia, invitadosNuevos: nuevos.length },
     );
-    return actualizado;
+    return { ...actualizado, sinCuenta };
   }
 
   async cancelar(u: UsuarioSesion, id: number) {
@@ -274,6 +306,12 @@ export class EventosService {
       },
     });
   }
+}
+
+/** Si se invito exactamente a un area, el evento queda anotado en esa area. */
+function soloArea(grupos: GrupoRef[]): number | null {
+  const areas = grupos.filter((g) => g.tipo === 'area' && typeof g.areaId === 'number');
+  return areas.length === 1 ? (areas[0]!.areaId as number) : null;
 }
 
 /** Normaliza el rango y valida que termine despues de empezar. */

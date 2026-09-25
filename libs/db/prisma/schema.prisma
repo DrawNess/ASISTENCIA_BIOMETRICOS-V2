@@ -833,6 +833,9 @@ model Evento {
   termina       DateTime   @db.Timestamptz(6)
   todoElDia     Boolean    @default(false) @map("todo_el_dia")
   areaId        Int?       @map("area_id")
+  /// A quien se invito como grupo del organigrama (mi equipo, area, cargo, empresa):
+  /// [{tipo, areaId?, cargo?, etiqueta}]. Los invitados se materializan al crear.
+  grupos        Json       @default("[]")
   creadoPorId   Int        @map("creado_por_id")
   // si nacio de una reserva de cita, de que agenda
   agendaCitasId Int?       @map("agenda_citas_id")

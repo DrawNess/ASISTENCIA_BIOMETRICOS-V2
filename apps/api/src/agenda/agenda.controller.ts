@@ -19,6 +19,7 @@ import { UsuarioActual } from '../auth/usuario.decorator';
 import { TareasService } from './tareas.service';
 import { EventosService } from './eventos.service';
 import { AgendaService } from './agenda.service';
+import { AreasService } from '../config/areas.service';
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const fechaOpcional = z.union([z.string().regex(FECHA), z.literal('')]).nullish();
@@ -51,7 +52,17 @@ const crearEventoSchema = z.object({
   inicia: fechaHora,
   termina: fechaHora,
   todoElDia: z.boolean().optional(),
-  participantes: z.array(z.number().int().positive()).max(50).optional(),
+  participantes: z.array(z.number().int().positive()).max(200).optional(),
+  grupos: z
+    .array(
+      z.object({
+        tipo: z.enum(['equipo', 'area', 'cargo', 'empresa']),
+        areaId: z.number().int().positive().nullish(),
+        cargo: z.string().trim().max(120).nullish(),
+      }),
+    )
+    .max(20)
+    .optional(),
 });
 
 const editarEventoSchema = crearEventoSchema.partial();
@@ -71,6 +82,7 @@ export class AgendaController {
     private readonly tareas: TareasService,
     private readonly eventos: EventosService,
     private readonly agenda: AgendaService,
+      private readonly areas: AreasService,
   ) {}
 
   // ---------- Calendario ----------
@@ -115,6 +127,12 @@ export class AgendaController {
   }
 
   // ---------- Eventos (simples en esta fase; invitados en la fase 3) ----------
+
+  /** Grupos del organigrama a los que puedo invitar de una vez (con cuantos tienen cuenta). */
+  @Get('agenda/grupos')
+  gruposAgenda(@UsuarioActual() u: UsuarioSesion) {
+    return this.areas.gruposDe(u.empresaId, u);
+  }
 
   @Post('eventos')
   crearEvento(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {

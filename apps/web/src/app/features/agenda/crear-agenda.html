@@ -215,9 +215,40 @@
         />
       </label>
 
-      <!-- Invitados: toda la empresa, como en Google Calendar -->
+      <!-- Grupos del organigrama: mi equipo, un area, un cargo, toda la empresa -->
+      @if (grupos().length > 0) {
+        <label class="flex flex-col gap-1.5">
+          <span class="text-gx-muted text-xs font-semibold">Invitar a un grupo del organigrama</span>
+          <p-multiselect
+            appendTo="body"
+            [(ngModel)]="gruposClaves"
+            [options]="grupos()"
+            optionValue="clave"
+            optionLabel="texto"
+            [filter]="true"
+            filterBy="texto"
+            display="chip"
+            [showClear]="true"
+            [disabled]="soloLectura()"
+            placeholder="Mi equipo, un area, un cargo o toda la empresa"
+          />
+          @if (gruposClaves.length > 0) {
+            <span class="text-gx-muted text-xs">
+              Se invita a quienes estan hoy en el grupo: unas {{ invitadosEstimados() }} personas.
+              @if (sinCuentaDeGrupos().length > 0) {
+                <span class="text-gx-warn">
+                  {{ sinCuentaDeGrupos().length }} sin cuenta no recibiran la invitacion
+                  ({{ sinCuentaDeGrupos().slice(0, 4).join(', ') }}{{ sinCuentaDeGrupos().length > 4 ? '…' : '' }}).
+                </span>
+              }
+            </span>
+          }
+        </label>
+      }
+
+      <!-- Invitados sueltos: toda la empresa, como en Google Calendar -->
       <label class="flex flex-col gap-1.5">
-        <span class="text-gx-muted text-xs font-semibold">Agregar invitados</span>
+        <span class="text-gx-muted text-xs font-semibold">Agregar invitados sueltos</span>
         <p-multiselect
           appendTo="body"
           [(ngModel)]="invitadosIds"
@@ -266,6 +297,16 @@
               <span class="text-gx-muted block text-xs leading-tight">Organizador</span>
             </span>
           </div>
+          @if (d.grupos?.length) {
+            <div class="text-gx-muted text-xs">
+              <i class="pi pi-sitemap text-[0.65rem]"></i>
+              Invitados por grupo:
+              @for (g of d.grupos; track $index) {
+                <span class="text-gx-ink">{{ g.etiqueta }}</span>{{ $last ? '' : ', ' }}
+              }
+              · {{ d.participantes.length - 1 }} personas en total
+            </div>
+          }
           @for (p of d.participantes; track p.usuarioId) {
             @if (p.usuarioId !== d.creadoPorId) {
               <div class="flex items-center gap-2">
