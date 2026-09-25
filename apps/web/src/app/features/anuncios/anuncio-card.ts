@@ -55,6 +55,8 @@ const PALETA = ['#004ab1', '#29a8e0', '#21b0a0', '#f5c33b', '#f28c38', '#6abf69'
   selector: 'app-anuncio-card',
   imports: [DatePipe, FormsModule, ButtonModule, DialogModule, InputTextModule],
   templateUrl: './anuncio-card.html',
+  // El host ocupa el alto que le da el contenedor (cuadrado en el carrusel del Inicio)
+  host: { class: 'block h-full min-h-0' },
 })
 export class AnuncioCard {
   private readonly api = inject(ApiService);
@@ -68,8 +70,6 @@ export class AnuncioCard {
   readonly nuevo = input(false);
   /** Version compacta estilo Bizneo (para el Inicio): recorta y enlaza. */
   readonly compacto = input(false);
-  /** A todo el ancho (carrusel del Inicio): texto a la izquierda, foto o video a la derecha, mas cuerpo. */
-  readonly ancho = input(false);
   readonly editar = output<AnuncioDto>();
   readonly cambio = output<void>();
   /** En compacto: el contenedor decide como abrir el detalle (dialogo en el Inicio). */
@@ -117,9 +117,18 @@ export class AnuncioCard {
       .trim();
   }
 
+  /** YouTube no tiene la miniatura grande de todos los videos: si falla, la clasica. */
+  readonly miniaturaBaja = signal(false);
+
   miniaturaVideo(): string | null {
     const id = YOUTUBE.exec(this.anuncio().cuerpo)?.[1];
-    return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : null;
+    if (!id) return null;
+    return `https://img.youtube.com/vi/${id}/${this.miniaturaBaja() ? 'hqdefault' : 'maxresdefault'}.jpg`;
+  }
+
+  /** Texto corto sin saltos: en la tarjeta compacta sin media va grande y centrado. */
+  esCorto(texto: string): boolean {
+    return texto.length <= 140 && !texto.includes('\n');
   }
 
   /** En compacto avisa al contenedor; si nadie lo toma, va al tablon completo. */

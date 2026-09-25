@@ -1,29 +1,30 @@
 @if (compacto()) {
-  <!-- Version compacta calcada del tablon de Bizneo: pin + titulo arriba,
-       autor chiquito debajo, cuerpo legible, media, y pie en dos filas
-       (reacciones / contadores + Ver detalle). Toda la tarjeta enlaza.
-       En modo "ancho" (carrusel del Inicio) la media va a la derecha. -->
+  <!-- Tarjeta del tablon del Inicio, estilo Instagram: titulo y autor arriba; la
+       foto o el video en un cuadrado del ancho de la tarjeta, enteros y sin
+       recortar (detras va la misma foto desenfocada, como en las redes); abajo
+       las reacciones y los contadores. Sin media, el texto ocupa ese mismo
+       cuadrado en un panel azul suave. Toda la tarjeta abre el detalle. -->
+  @let tieneMedia = anuncio().fotos.length > 0 || !!miniaturaVideo();
+  @let cuerpo = cuerpoVisible();
+  @let destacado = !tieneMedia && esCorto(cuerpo);
   <div
-    class="inicio-card hover:border-gx-primary focus-visible:ring-gx-primary/40 flex h-full cursor-pointer flex-col p-5! transition outline-none hover:shadow-md focus-visible:ring-2"
+    class="inicio-card hover:border-gx-primary focus-visible:ring-gx-primary/40 flex h-full min-h-0 cursor-pointer flex-col p-4! transition outline-none hover:shadow-md focus-visible:ring-2"
     role="link"
     tabindex="0"
     (keydown.enter)="irAlTablon()"
-    [class.px-6!]="ancho()"
-    [class.pt-5!]="ancho()"
-    [class.pb-8!]="ancho()"
     (click)="irAlTablon()"
   >
-    <div class="mb-1.5 flex items-start gap-1.5">
+    <div class="mb-1 flex items-start gap-1.5">
       @if (anuncio().fijado) {
         <i class="pi pi-thumbtack text-gx-primary mt-1 text-[0.7rem]" title="Fijado"></i>
       }
-      <span class="text-gx-navy min-w-0 flex-1 font-bold" [class.text-lg]="ancho()">{{ anuncio().titulo }}</span>
+      <span class="text-gx-navy line-clamp-2 min-w-0 flex-1 leading-snug font-bold">{{ anuncio().titulo }}</span>
       @if (nuevo()) {
-        <span class="bg-gx-primary rounded px-1.5 py-0.5 text-[0.6rem] font-bold text-white uppercase">Nuevo</span>
+        <span class="bg-gx-primary shrink-0 rounded px-1.5 py-0.5 text-[0.6rem] font-bold text-white uppercase">Nuevo</span>
       }
     </div>
 
-    <div class="mb-3 flex items-center gap-1.5">
+    <div class="mb-2.5 flex items-center gap-1.5">
       <span class="grid size-6 shrink-0 place-items-center rounded-full text-[0.55rem] font-bold text-white" [style.background]="colorDe(anuncio().autor)">
         {{ iniciales(anuncio().autor) }}
       </span>
@@ -52,32 +53,40 @@
       </div>
     }
 
-    <!-- Cuerpo y media: apilados; en modo ancho, lado a lado si hay media -->
-    @let tieneMedia = anuncio().fotos.length > 0 || !!miniaturaVideo();
-    @let cuerpo = cuerpoVisible();
-    <div class="mb-3 flex-1" [class.md:grid]="ancho() && tieneMedia" [class.md:grid-cols-[minmax(0,1fr)_minmax(240px,42%)]]="ancho() && tieneMedia" [class.md:gap-5]="ancho() && tieneMedia">
+    @if (tieneMedia) {
       @if (cuerpo) {
-        <p class="text-sm leading-relaxed whitespace-pre-line" [class.line-clamp-6]="!ancho()" [class.line-clamp-[9]]="ancho()">{{ cuerpo }}</p>
+        <p class="mb-2.5 line-clamp-2 text-sm leading-relaxed whitespace-pre-line">{{ cuerpo }}</p>
       }
-      @if (anuncio().fotos.length > 0) {
-        <span class="relative block" [class.mt-3]="!ancho() || !cuerpo" [class.md:mt-0]="ancho()">
-          <img [src]="urlFoto(anuncio().fotos[0])" class="aspect-video w-full rounded-lg object-cover" [class.max-h-72]="!ancho()" [class.max-h-64]="ancho()" alt="Foto del anuncio" loading="lazy" />
+      <!-- Cuadrado del ancho de la tarjeta (crece un poco si la fila es mas alta). La foto
+           va entera (contain) sobre ella misma desenfocada, asi no se achata ni se corta. -->
+      <span class="bg-gx-navy/5 relative block aspect-square w-full flex-1 overflow-hidden rounded-lg">
+        @if (anuncio().fotos.length > 0) {
+          @let foto = urlFoto(anuncio().fotos[0]);
+          <img [src]="foto" class="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-xl" alt="" aria-hidden="true" loading="lazy" />
+          <img [src]="foto" class="absolute inset-0 h-full w-full object-contain" alt="Foto del anuncio" loading="lazy" />
           @if (anuncio().fotos.length > 1) {
             <span class="absolute right-2 bottom-2 rounded bg-black/60 px-2 py-0.5 text-xs font-bold text-white">+{{ anuncio().fotos.length - 1 }}</span>
           }
-        </span>
-      } @else if (miniaturaVideo(); as miniatura) {
-        <span class="relative block" [class.mt-3]="!ancho() || !cuerpo" [class.md:mt-0]="ancho()">
-          <img [src]="miniatura" class="aspect-video w-full rounded-lg object-cover" [class.max-h-72]="!ancho()" [class.max-h-64]="ancho()" alt="Video del anuncio" loading="lazy" />
-          <span class="absolute inset-0 grid place-items-center rounded-lg bg-black/25 text-white"><i class="pi pi-play-circle text-4xl"></i></span>
-        </span>
-      }
-    </div>
+        } @else if (miniaturaVideo(); as miniatura) {
+          <!-- La clasica (hqdefault) trae franjas negras arriba y abajo: se agranda un poco para recortarlas -->
+          <img [src]="miniatura" class="absolute inset-0 h-full w-full object-cover" [class]="miniaturaBaja() ? 'scale-[1.34]' : ''" alt="Video del anuncio" loading="lazy" (error)="miniaturaBaja.set(true)" />
+          <span class="absolute inset-0 grid place-items-center bg-black/25 text-white"><i class="pi pi-play-circle text-5xl drop-shadow-md"></i></span>
+        }
+      </span>
+    } @else {
+      <!-- Sin foto ni video: el texto es el protagonista. Corto, grande y centrado;
+           largo, normal y con un degradado abajo que dice que sigue. -->
+      <div class="bg-gx-active relative flex aspect-square w-full flex-1 overflow-hidden rounded-lg px-5 py-4" [class.items-center]="destacado" [class.items-start]="!destacado">
+        <p class="text-gx-navy whitespace-pre-line" [class.text-lg]="destacado" [class.font-semibold]="destacado" [class.leading-snug]="destacado" [class.text-center]="destacado" [class.w-full]="destacado" [class.text-sm]="!destacado" [class.leading-relaxed]="!destacado">{{ cuerpo }}</p>
+        @if (!destacado) {
+          <span class="from-gx-active pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-linear-to-t to-transparent"></span>
+        }
+      </div>
+    }
 
-    <!-- Pie pegado abajo: asi las tarjetas de la fila quedan parejas -->
-    <div class="mt-auto" [class.pt-2]="ancho()">
-      <!-- Reacciones con emoji (ADR-031): las que hay, la mia resaltada, y un selector -->
-      <div class="mb-3 flex flex-wrap items-center gap-1.5" (click)="$event.stopPropagation()" (keydown.enter)="$event.stopPropagation()">
+    <!-- Pie: reacciones con emoji (ADR-031) a la izquierda, contadores y el enlace a la derecha -->
+    <div class="mt-auto flex items-center gap-1.5 pt-3">
+      <span class="flex min-w-0 flex-wrap items-center gap-1.5" (click)="$event.stopPropagation()" (keydown.enter)="$event.stopPropagation()">
         @for (r of reacciones(); track r.emoji) {
           <button
             type="button"
@@ -111,12 +120,12 @@
             </span>
           }
         </span>
-      </div>
-      <div class="border-gx-border-soft text-gx-muted flex items-center gap-3 border-t pt-3 text-xs">
-        <span class="flex items-center gap-1"><i class="pi pi-comment"></i>{{ cantidadComentarios() }}</span>
-        <span class="flex items-center gap-1"><i class="pi pi-eye"></i>{{ anuncio().vistosTotal }}</span>
-        <span class="text-gx-primary ml-auto text-sm font-bold">Ver detalle</span>
-      </div>
+      </span>
+      <span class="text-gx-muted ml-auto flex shrink-0 items-center gap-3 text-xs">
+        <span class="flex items-center gap-1" title="Comentarios"><i class="pi pi-comment"></i>{{ cantidadComentarios() }}</span>
+        <span class="flex items-center gap-1" title="Vistas"><i class="pi pi-eye"></i>{{ anuncio().vistosTotal }}</span>
+        <span class="text-gx-primary text-sm font-bold">Ver detalle</span>
+      </span>
     </div>
   </div>
 } @else {

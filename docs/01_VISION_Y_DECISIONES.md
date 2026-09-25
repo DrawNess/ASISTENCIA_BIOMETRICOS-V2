@@ -656,3 +656,16 @@ reacciones existentes como chips (la mía resaltada) y un selector con los
 seis; el cambio es optimista y se corrige con la respuesta. En el Inicio,
 "Ver detalle" abre la tarjeta completa (fotos, video, comentarios) en un
 diálogo, sin salir de la página.
+
+**Adenda (2026-09-25, tarde) · la tarjeta del Inicio, estilo Instagram.**
+Pedido: "que sean cuadrados… sin perder el tamaño ya logrado". La foto (o
+la miniatura del video) va en un **cuadrado del ancho de la tarjeta**, entera
+y sin recortar (`object-contain`) sobre ella misma desenfocada, así no se
+achata ni se corta un flyer; con varias fotos se muestra la primera y un
+"+N". Sin foto ni video, el texto ocupa ese mismo cuadrado en un panel azul
+suave: corto, grande y centrado; largo, normal con un degradado abajo. La
+fila del carrusel se estira a la tarjeta más alta (pies parejos), cada
+tarjeta ocupa el 85 % / 58 % (md) / 44 % (2xl) del ancho, y un degradado en
+el borde derecho dice que hay más. La miniatura de YouTube usa
+`maxresdefault` y cae a `hqdefault` (agrandada para recortar sus franjas)
+si no existe.

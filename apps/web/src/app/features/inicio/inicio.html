@@ -352,23 +352,30 @@
       } @else if (anuncios().length === 0) {
         <div class="text-gx-muted px-5 py-12 text-center text-sm">Todavia no hay anuncios en el tablon.</div>
       } @else {
-        <div
-          #tablon
-          class="tablon-carrusel flex snap-x snap-mandatory items-stretch gap-4 overflow-x-auto scroll-smooth px-5 pb-3"
-          (scroll)="alScrollTablon()"
-        >
-          @for (a of anuncios(); track a.id; let i = $index) {
-            <!-- 58% del ancho: la primera entera y la segunda a medias -->
-            <!-- En pantallas muy anchas entran dos enteras y la tercera a medias -->
-            <div class="min-h-[24rem] shrink-0 snap-start" [class.w-full]="anuncios().length === 1" [class.w-[85%]]="anuncios().length > 1" [class.md:w-[58%]]="anuncios().length > 1" [class.2xl:w-[44%]]="anuncios().length > 1">
-              <app-anuncio-card [anuncio]="a" [nuevo]="nuevosAnuncios().has(a.id)" [compacto]="true" (abrir)="anuncioAbierto.set($event)" (editar)="irAlTablon()" (cambio)="recargarAnuncios()" />
-            </div>
+        <div class="relative">
+          <div
+            #tablon
+            class="tablon-carrusel flex snap-x snap-mandatory items-stretch gap-4 overflow-x-auto scroll-smooth px-5 pb-3"
+            (scroll)="alScrollTablon()"
+          >
+            @for (a of anuncios(); track a.id; let i = $index) {
+              <!-- Una entera y la siguiente a medias; en pantallas muy anchas, dos enteras y la
+                   tercera asomando. La foto es un cuadrado del ancho de la tarjeta (estilo Instagram)
+                   y la fila se estira a la mas alta, asi los pies quedan parejos -->
+              <div class="grid w-[85%] shrink-0 snap-start md:w-[58%] 2xl:w-[44%]">
+                <app-anuncio-card [anuncio]="a" [nuevo]="nuevosAnuncios().has(a.id)" [compacto]="true" (abrir)="anuncioAbierto.set($event)" (editar)="irAlTablon()" (cambio)="recargarAnuncios()" />
+              </div>
+            }
+          </div>
+          <!-- Degradado en el borde derecho mientras quede algo por ver: dice "hay mas" -->
+          @if (indiceTablon() < anuncios().length - 1) {
+            <span class="from-gx-surface pointer-events-none absolute inset-y-0 right-0 w-10 bg-linear-to-l to-transparent"></span>
           }
         </div>
         @if (anuncios().length > 1) {
           <div class="flex items-center justify-center gap-1.5 px-5 pt-1 pb-4">
             @for (a of anuncios(); track a.id; let i = $index) {
-              <button type="button" class="h-1.5 cursor-pointer rounded-full transition-all" [class.w-5]="i === indiceTablon()" [class.w-1.5]="i !== indiceTablon()" [class.bg-gx-primary]="i === indiceTablon()" [class.bg-gx-primary/25]="i !== indiceTablon()" [attr.aria-label]="'Ir al anuncio ' + (i + 1)" (click)="irAlAnuncio(i)"></button>
+              <button type="button" class="h-1.5 cursor-pointer rounded-full transition-all" [class]="i === indiceTablon() ? 'w-5 bg-gx-primary' : 'w-1.5 bg-gx-primary/25 hover:bg-gx-primary/50'" [attr.aria-label]="'Ir al anuncio ' + (i + 1)" (click)="irAlAnuncio(i)"></button>
             }
           </div>
         }
