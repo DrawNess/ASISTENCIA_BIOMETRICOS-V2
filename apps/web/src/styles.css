@@ -9,7 +9,7 @@
  */
 @theme {
   /* Identidad */
-  --color-gx-primary: #004ab1;
+  --color-gx-primary: #0149b2;
   --color-gx-primary-dark: #003a8a;
   --color-gx-navy: #00123c;
   --color-gx-ink: #233451;
@@ -95,6 +95,20 @@
   /* Tarjeta estandar Gemmatex (V1 .card/.panel) */
   .gx-card {
     @apply bg-gx-surface border-gx-border-soft rounded-card border p-5 shadow-sm;
+  }
+
+  /* Inicio: tarjetas vivas con el azul de marca en bordes y titulos */
+  .inicio-card {
+    @apply bg-gx-surface border-gx-primary/25 rounded-2xl border p-4 shadow-sm;
+  }
+  .inicio-titulo {
+    @apply text-gx-primary flex items-center gap-2 text-[0.95rem] font-bold;
+  }
+  .inicio-link {
+    @apply text-gx-primary text-xs font-semibold hover:underline;
+  }
+  .inicio-icono {
+    @apply bg-gx-primary/10 text-gx-primary grid size-9 shrink-0 place-items-center rounded-xl text-sm;
   }
 
   /* Pill de rol (V1 .role-tag) */

@@ -85,7 +85,7 @@ export class AgendaService {
         ficha: { fechaNacimiento: { not: null } },
         ...(empleadoIds === 'todos' ? {} : { id: { in: empleadoIds } }),
       },
-      select: { id: true, nombre: true, ficha: { select: { fechaNacimiento: true } } },
+      select: { id: true, nombre: true, ficha: { select: { fechaNacimiento: true, fotoUrl: true } } },
     });
     const items: AgendaItem[] = [];
     const anioDesde = Number(desde.slice(0, 4));
@@ -108,7 +108,7 @@ export class AgendaService {
           todoElDia: true,
           color: COLOR_CUMPLE,
           editable: false,
-          meta: { empleadoId: e.id, nombre: e.nombre },
+          meta: { empleadoId: e.id, nombre: e.nombre, fotoUrl: e.ficha!.fotoUrl ?? null },
         });
       }
     }

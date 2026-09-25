@@ -39,6 +39,37 @@ interface PermisoLite {
   estado: 'solicitado' | 'aprobado_jefe' | 'aprobado' | 'rechazado' | 'cancelado';
 }
 
+/** Alguien que cumple anios pronto (capa de cumpleanos de la agenda). */
+interface CumpleLite {
+  empleadoId: number;
+  nombre: string;
+  fecha: string;
+  fotoUrl: string | null;
+}
+
+/** Un aviso de la campana, para "Pendiente de mi". */
+interface AvisoLite {
+  id: number;
+  plantilla: string;
+  payload: { titulo?: string; de?: string; tipo?: string } | null;
+  creado: string;
+}
+
+const TITULO_AVISO: Record<string, string> = {
+  tarea_asignada: 'Nueva tarea',
+  permiso_pendiente: 'Permiso por aprobar',
+  permiso_pendiente_rrhh: 'Permiso espera a RRHH',
+  permiso_avanza: 'Tu permiso avanza',
+  permiso_aprobado: 'Permiso aprobado',
+  permiso_rechazado: 'Permiso rechazado',
+  cita_reservada: 'Cita reservada',
+  evento_invitacion: 'Invitacion a evento',
+  evento_actualizado: 'Evento actualizado',
+  evento_cancelado: 'Evento cancelado',
+  evento_recordatorio: 'Recordatorio',
+  anuncio_nuevo: 'Anuncio nuevo',
+};
+
 /** Celda del mini calendario de permisos (estilo Bizneo). */
 interface DiaMini {
   fecha: string;
@@ -106,7 +137,28 @@ export class Inicio implements OnInit, OnDestroy {
   readonly nuevosAnuncios = signal<Set<number>>(new Set());
   readonly puedoPublicar = signal(false);
   readonly equipoHoy = signal<(KpiDia & { horasExtra: number }) | null>(null);
+  /** Quienes de mi gente todavia no marcaron entrada hoy. */
+  readonly sinMarcarHoy = signal<Array<{ nombre: string; sucursal: string }>>([]);
+  /** Hoy y los tres dias siguientes, con horario y marcas: la tira "Mi horario". */
+  readonly semana = signal<DiaReporteDto[]>([]);
+  readonly cumples = signal<CumpleLite[]>([]);
+  readonly ausenciasHoy = signal<Array<{ nombre: string; detalle: string }>>([]);
+  readonly avisos = signal<AvisoLite[]>([]);
+  readonly bandeja = signal(0);
   readonly cargando = signal(true);
+
+  /** Accesos rapidos, como los "recursos de interes" de Bizneo pero con lo nuestro. */
+  readonly accesos = computed(() => {
+    const lista = [
+      { label: 'Solicitar ausencia', icon: 'pi pi-calendar-plus', ruta: '/permisos/nuevo' },
+      { label: 'Mi ficha', icon: 'pi pi-id-card', ruta: '/mi-perfil' },
+      { label: 'Mi asistencia', icon: 'pi pi-clock', ruta: '/mi-asistencia' },
+      { label: 'Agenda en mi celular', icon: 'pi pi-mobile', ruta: '/agenda' },
+    ];
+    if (this.auth.tiene('reportes.ver')) lista.push({ label: 'Reportes de mi gente', icon: 'pi pi-chart-bar', ruta: '/reportes' });
+    if (this.auth.tiene('configuracion.gestionar')) lista.push({ label: 'Organigrama', icon: 'pi pi-sitemap', ruta: '/configuracion' });
+    return lista;
+  });
 
   quickTitulo = '';
   readonly creandoQuick = signal(false);
@@ -255,27 +307,58 @@ export class Inicio implements OnInit, OnDestroy {
       const resumen = await this.api.get<ResumenAgendaDto>('/agenda/resumen');
       this.resumen.set(resumen);
       const hoy = resumen.hoy;
-      const [tareas, asistencia, permisos, , metricas] = await Promise.all([
+      const hasta = sumarDias(hoy, 3);
+      const veEquipo = this.auth.tiene('agenda.equipo') || this.auth.tiene('agenda.todos');
+      const [tareas, asistencia, permisos, , metricas, cumples, ausencias, avisos, resumenNotif] = await Promise.all([
         this.api.get<TareaDto[]>('/tareas/mias', { estado: 'pendiente' }).catch(() => []),
         this.api
           .get<{ vinculado: boolean; empleado: EmpleadoReporteDto | null }>('/mi-asistencia', {
             desde: hoy,
-            hasta: hoy,
+            hasta,
           })
           .catch(() => null),
         this.api.get<PermisoLite[]>('/permisos/mios').catch(() => []),
         this.cargarAnuncios().then(() => null),
         this.esGestion()
           ? this.api
-              .get<{ hoy: KpiDia & { horasExtra: number } }>('/dashboard/metricas', { dia: hoy })
+              .get<{ hoy: KpiDia & { horasExtra: number }; sinMarcarHoy?: Array<{ nombre: string; sucursal: string }> }>('/dashboard/metricas', { dia: hoy })
               .catch(() => null)
           : Promise.resolve(null),
+        this.api
+          .get<Array<{ fecha?: string; meta: { empleadoId: number; nombre: string; fotoUrl?: string | null } }>>('/agenda/cumpleanos', {
+            desde: hoy,
+            hasta: sumarDias(hoy, 60),
+          })
+          .catch(() => []),
+        veEquipo
+          ? this.api
+              .get<Array<{ meta: { nombre: string; tipoEtiqueta: string; medioDia: boolean } }>>('/agenda/ausencias', { desde: hoy, hasta: hoy })
+              .catch(() => [])
+          : Promise.resolve([]),
+        this.api.get<Array<AvisoLite & { leida: string | null }>>('/notificaciones').catch(() => []),
+        this.api.get<{ bandeja: number; noLeidas: number }>('/notificaciones/resumen').catch(() => null),
       ]);
       this.tareas.set(tareas);
       this.vinculado.set(asistencia?.vinculado ?? false);
-      this.miDia.set(asistencia?.empleado?.dias.find((d) => d.fecha === hoy) ?? null);
+      const dias = asistencia?.empleado?.dias ?? [];
+      this.miDia.set(dias.find((d) => d.fecha === hoy) ?? null);
+      this.semana.set(dias.slice(0, 4));
       this.permisos.set(permisos);
       this.equipoHoy.set(metricas?.hoy ?? null);
+      this.sinMarcarHoy.set(metricas?.sinMarcarHoy ?? []);
+      this.cumples.set(
+        cumples.slice(0, 3).map((c) => ({
+          empleadoId: c.meta.empleadoId,
+          nombre: c.meta.nombre,
+          fecha: c.fecha ?? hoy,
+          fotoUrl: c.meta.fotoUrl ?? null,
+        })),
+      );
+      this.ausenciasHoy.set(
+        ausencias.map((a) => ({ nombre: a.meta.nombre, detalle: a.meta.tipoEtiqueta + (a.meta.medioDia ? ' (medio dia)' : '') })),
+      );
+      this.avisos.set(avisos.filter((n) => !n.leida).slice(0, 5));
+      this.bandeja.set(resumenNotif?.bandeja ?? 0);
     } finally {
       this.cargando.set(false);
     }
@@ -381,7 +464,85 @@ export class Inicio implements OnInit, OnDestroy {
   // ---------- eventos ----------
 
   colorEvento(tipo?: string): string {
-    return tipo === 'cita' ? '#21b0a0' : '#004ab1';
+    return tipo === 'cita' ? '#21b0a0' : '#0149b2';
+  }
+
+  // ---------- tira "Mi horario" ----------
+
+  /** "Jue 25" */
+  diaCorto(fecha: string): { nombre: string; numero: number; esHoy: boolean } {
+    const d = new Date(`${fecha}T12:00:00`);
+    const nombre = DIAS_SEMANA[d.getDay()]!.slice(0, 3);
+    return { nombre: nombre.charAt(0).toUpperCase() + nombre.slice(1), numero: d.getDate(), esHoy: fecha === (this.resumen()?.hoy ?? '') };
+  }
+
+  /** "08:30 – 18:30" con lo esperado del turno; null si no hay jornada. */
+  rangoEsperado(dia: DiaReporteDto): string | null {
+    const entrada = dia.asignaciones.find((a) => a.rol === 'entrada_jornada')?.esperado;
+    const salida = dia.asignaciones.find((a) => a.rol === 'salida_jornada')?.esperado;
+    if (!entrada || !salida) return null;
+    return `${entrada.slice(0, 5)} – ${salida.slice(0, 5)}`;
+  }
+
+  /** Horas de jornada esperada, sin contar el descanso marcado en el turno. */
+  horasEsperadas(dia: DiaReporteDto): string | null {
+    const min = (rol: string) => {
+      const v = dia.asignaciones.find((a) => a.rol === rol)?.esperado;
+      if (!v) return null;
+      const [h, m] = v.split(':').map(Number);
+      return (h ?? 0) * 60 + (m ?? 0);
+    };
+    const e1 = min('entrada_jornada'), s2 = min('salida_jornada');
+    if (e1 === null || s2 === null) return null;
+    const s1 = min('salida_descanso'), e2 = min('entrada_descanso');
+    const total = s2 - e1 - (s1 !== null && e2 !== null ? e2 - s1 : 0);
+    if (total <= 0) return null;
+    return total % 60 === 0 ? `${total / 60}h` : `${Math.floor(total / 60)}h ${total % 60}m`;
+  }
+
+  // ---------- celebraciones y avisos ----------
+
+  iniciales(nombre: string): string {
+    const partes = nombre.split(/[\s.,_-]+/).filter(Boolean);
+    return ((partes[0]?.[0] ?? '') + (partes[1]?.[0] ?? '')).toUpperCase() || '?';
+  }
+
+  /** "29 Abr" */
+  fechaCorta(fecha: string): string {
+    const d = new Date(`${fecha}T12:00:00`);
+    const mes = MESES[d.getMonth()]!.slice(0, 3);
+    return `${d.getDate()} ${mes.charAt(0).toUpperCase() + mes.slice(1)}`;
+  }
+
+  /** Para el bloque de fecha de los eventos: mes arriba, dia abajo. */
+  bloqueFecha(iso: string): { mes: string; dia: number } {
+    const d = new Date(iso);
+    return { mes: MESES[d.getMonth()]!.slice(0, 3), dia: d.getDate() };
+  }
+
+  esHoyCumple(fecha: string): boolean {
+    return fecha === (this.resumen()?.hoy ?? '');
+  }
+
+  tituloAviso(a: AvisoLite): string {
+    return TITULO_AVISO[a.plantilla] ?? 'Aviso';
+  }
+
+  detalleAviso(a: AvisoLite): string {
+    const p = a.payload ?? {};
+    if (p.titulo && p.de) return `${p.de}: "${p.titulo}"`;
+    if (p.titulo) return `"${p.titulo}"`;
+    if (p.de) return p.de;
+    return '';
+  }
+
+  rutaAviso(a: AvisoLite): string {
+    return a.plantilla.startsWith('permiso') ? '/permisos' : a.plantilla.startsWith('anuncio') ? '/anuncios' : '/agenda';
+  }
+
+  nombreCorto(): string {
+    const n = this.auth.usuario()?.nombreCompleto?.trim();
+    return n ? n.split(/\s+/)[0]! : (this.auth.usuario()?.email ?? '');
   }
 
   // ---------- pomodoro ----------
@@ -400,6 +561,12 @@ function msg(e: unknown): string {
   return e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
     ? e.error.message
     : 'Algo salio mal';
+}
+
+function sumarDias(fecha: string, n: number): string {
+  const d = new Date(`${fecha}T12:00:00`);
+  d.setDate(d.getDate() + n);
+  return isoDe(d);
 }
 
 function isoDe(d: Date): string {
