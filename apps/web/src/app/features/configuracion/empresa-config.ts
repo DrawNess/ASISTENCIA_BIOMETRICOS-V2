@@ -36,7 +36,7 @@ const ZONAS = [
 
 @Component({
   selector: 'app-empresa-config',
-  imports: [ReactiveFormsModule, ButtonModule, InputTextModule, SelectModule, SubirImagen, CheckboxModule],
+  imports: [ReactiveFormsModule, ButtonModule, InputTextModule, SelectModule, SubirImagen, CheckboxModule, FormsModule],
   templateUrl: './empresa-config.html',
 })
 export class EmpresaConfig implements OnInit {
