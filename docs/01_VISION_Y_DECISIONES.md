@@ -669,3 +669,48 @@ tarjeta ocupa el 85 % / 58 % (md) / 44 % (2xl) del ancho, y un degradado en
 el borde derecho dice que hay más. La miniatura de YouTube usa
 `maxresdefault` y cae a `hqdefault` (agrandada para recortar sus franjas)
 si no existe.
+
+## ADR-032 · Tablon de anuncios: lectura confirmada, eventos en la agenda y detalle con enlace (2026-09-25)
+
+**Contexto.** /anuncios era una columna angosta con la tarjeta vieja: no se
+podia buscar, filtrar por no leidos ni ver archivados; "visto" se marcaba al
+entrar a la pagina (todo junto, aunque no se hubiera leido); quien publicaba
+no sabia quien lo leyo; los eventos no llegaban a la agenda; las fotos no se
+podian cambiar despues de publicar; y cualquiera de la empresa que supiera el
+numero podia abrir, comentar o bajar las fotos de un anuncio de otra area.
+
+**Decision.**
+- **Visibilidad unica.** Un solo filtro (`alcance`) decide que anuncios me
+  tocan: toda la empresa, mis areas y lo mio (quien gestiona el tablon ve
+  todo). Se aplica al listado, el detalle, las fotos, los comentarios, las
+  reacciones y los vistos. Archivado solo lo ve quien lo gestiona, y solo
+  para leer.
+- **Visto = estuvo en pantalla.** La tarjeta se marca vista cuando estuvo un
+  segundo visible (60 % o media pantalla). Lo propio cuenta como leido.
+- **Lectura para quien publica.** "Visto por X de Y": la audiencia es la
+  gente activa a la que le llega (toda la empresa o el area), sin el autor.
+  `GET /anuncios/:id/lectores` lista quienes lo vieron, quienes faltan y
+  otros que lo vieron sin ser audiencia. `POST /anuncios/:id/recordar` avisa
+  en la campanita a los que faltan, una vez por hora (queda en auditoria).
+- **Eventos en la agenda.** "Agregar a mi agenda" crea un evento propio
+  vinculado (`evento.anuncio_id`, migracion `anuncio_en_agenda`). Si el
+  anuncio cambia de fecha, lugar o titulo, esos eventos lo siguen y se avisa
+  del cambio de horario; si deja de tener fecha, se cancelan. A las 00:00
+  de la empresa es "todo el dia"; con hora, dura una hora.
+- **Listado con filtros.** `GET /anuncios?filtro=&q=&desde=&limite=`
+  (todos, noLeidos, fijados, eventos, proximos, mios, archivados; busqueda
+  sin mayusculas en titulo y texto) y `GET /anuncios/resumen` con los
+  conteos. Sin parametros sigue devolviendo los ultimos 50 (el Inicio).
+- **Detalle con enlace.** `GET /anuncios/:id` y `/anuncios?id=5` abren el
+  detalle; las notificaciones del tablon llevan ahi. Con foto o video y
+  pantalla ancha, el detalle es estilo Instagram (media a la izquierda,
+  texto y comentarios a la derecha); solo texto, una columna.
+- **Edicion.** Las fotos se pueden sacar y sumar al editar (hasta 4); se
+  pueden arrastrar o pegar con Ctrl+V. Quien publica modera los comentarios
+  de su anuncio. Archivar pide confirmacion en la tarjeta y se restaura
+  desde Archivados.
+
+**Consecuencias.** La pagina usa todo el ancho con la grilla de tarjetas
+cuadradas del Inicio; el detalle es un componente compartido
+(`anuncio-dialogo`). El modulo de anuncios importa el de agenda
+(`EventosService`, `RecordatoriosService`).

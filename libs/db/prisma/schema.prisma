@@ -852,6 +852,8 @@ model Evento {
   creadoPorId   Int        @map("creado_por_id")
   // si nacio de una reserva de cita, de que agenda
   agendaCitasId Int?       @map("agenda_citas_id")
+  /// Si nacio de "Agregar a mi agenda" en un anuncio de evento: sigue sus cambios de fecha y lugar.
+  anuncioId     Int?       @map("anuncio_id")
   cancelado     Boolean    @default(false)
   creado        DateTime   @default(now()) @db.Timestamptz(6)
   actualizado   DateTime   @updatedAt @db.Timestamptz(6)
@@ -860,9 +862,11 @@ model Evento {
   creadoPor     Usuario              @relation("EventoCreadoPor", fields: [creadoPorId], references: [id])
   area          Area?                @relation(fields: [areaId], references: [id])
   agendaCitas   AgendaCitas?         @relation(fields: [agendaCitasId], references: [id])
+  anuncio       Anuncio?             @relation(fields: [anuncioId], references: [id], onDelete: SetNull)
   participantes EventoParticipante[]
 
   @@index([empresaId, inicia])
+  @@index([anuncioId])
   @@map("evento")
 }
 
@@ -926,6 +930,8 @@ model Anuncio {
   fotos       AnuncioFoto[]
   meGusta     AnuncioMeGusta[]
   comentarios AnuncioComentario[]
+  /// Eventos que la gente sumo a su agenda desde este anuncio.
+  eventos     Evento[]
 
   @@index([empresaId, archivado, fijado])
   @@map("anuncio")

@@ -1,6 +1,9 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
+import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
@@ -12,9 +15,24 @@ import { CheckboxModule } from 'primeng/checkbox';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { AnuncioCard, type AnuncioDto } from './anuncio-card';
+import { AnuncioDialogo } from './anuncio-dialogo';
 
 const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const PALETA = ['#004ab1', '#29a8e0', '#21b0a0', '#f5c33b', '#f28c38', '#6abf69', '#8b7fd4', '#e05d5d'];
+const POR_PAGINA = 24;
+const MAX_FOTOS = 4;
+const YOUTUBE = /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]{11})/;
+
+type Filtro = 'todos' | 'noLeidos' | 'fijados' | 'eventos' | 'mios' | 'archivados';
+
+interface ResumenDto {
+  todos: number;
+  noLeidos: number;
+  fijados: number;
+  eventos: number;
+  mios: number;
+  archivados: number;
+}
 
 interface DestinosDto {
   empresa: boolean;
@@ -28,12 +46,15 @@ interface FotoLista {
 }
 
 /**
- * Tablon de anuncios como feed (estilo red social): tarjetas con fotos,
- * me gusta y comentarios. Publican rrhh/admin y jefes (a sus areas).
+ * Tablon de anuncios: grilla de tarjetas cuadradas (las mismas del Inicio)
+ * con buscador, filtros con conteo y "Cargar mas"; el detalle se abre en un
+ * dialogo con enlace propio (?id=). A la derecha, los proximos eventos y,
+ * para quien publica, cuanto se leyo lo suyo.
  */
 @Component({
   selector: 'app-anuncios',
   imports: [
+    DatePipe,
     FormsModule,
     ButtonModule,
     DialogModule,
@@ -42,6 +63,7 @@ interface FotoLista {
     SelectModule,
     CheckboxModule,
     AnuncioCard,
+    AnuncioDialogo,
   ],
   templateUrl: './anuncios.html',
 })
@@ -49,58 +71,184 @@ export class Anuncios implements OnInit {
   private readonly api = inject(ApiService);
   private readonly toast = inject(MessageService);
   private readonly ruta = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly auth = inject(AuthService);
 
   readonly lista = signal<AnuncioDto[]>([]);
   readonly cargando = signal(true);
+  readonly cargandoMas = signal(false);
+  readonly hayMas = signal(false);
+  readonly resumen = signal<ResumenDto | null>(null);
+  readonly proximos = signal<AnuncioDto[]>([]);
+  readonly misAnuncios = signal<AnuncioDto[]>([]);
   readonly destinos = signal<DestinosDto>({ empresa: false, areas: [] });
+  /** Los que eran nuevos al cargarlos: mantienen el badge durante la visita. */
+  readonly nuevos = signal<Set<number>>(new Set());
+
+  readonly filtro = signal<Filtro>('todos');
+  readonly busqueda = signal('');
+  private esperaBusqueda: ReturnType<typeof setTimeout> | undefined;
+
+  /** El detalle abierto sale de la URL (?id=): se puede compartir y el Atras lo cierra. */
+  readonly abiertoId = toSignal(
+    this.ruta.queryParamMap.pipe(
+      map((q) => {
+        const id = Number(q.get('id'));
+        return Number.isInteger(id) && id > 0 ? id : null;
+      }),
+    ),
+    { initialValue: null },
+  );
+
+  // ---------- editor ----------
   readonly modal = signal(false);
   readonly editando = signal<AnuncioDto | null>(null);
   readonly guardando = signal(false);
-  /** Los que eran nuevos al entrar: mantienen el badge durante la visita. */
-  readonly nuevos = signal<Set<number>>(new Set());
-
+  readonly arrastrando = signal(false);
   titulo = '';
   cuerpo = '';
   destinoId: number | 0 = 0; // 0 = toda la empresa
   fijado = false;
   fotos: FotoLista[] = [];
+  /** Al editar: las fotos que ya tiene y las que se van a sacar. */
+  fotosExistentes: number[] = [];
+  fotosQuitar = new Set<number>();
   esEvento = false;
   eventoFecha = '';
   eventoHora = '19:00';
   eventoLugar = '';
 
-  readonly puedePublicar = computed(
-    () => this.destinos().empresa || this.destinos().areas.length > 0,
-  );
+  readonly puedePublicar = computed(() => this.destinos().empresa || this.destinos().areas.length > 0);
 
-  // ---------- filtros y sidebar (estilo Bizneo) ----------
-
-  readonly filtro = signal<'todos' | 'fijados' | 'eventos'>('todos');
-  readonly filtros: Array<{ value: 'todos' | 'fijados' | 'eventos'; label: string }> = [
-    { value: 'todos', label: 'Todos' },
-    { value: 'fijados', label: 'Fijados' },
-    { value: 'eventos', label: 'Eventos' },
-  ];
-
-  readonly listaFiltrada = computed(() => {
-    const f = this.filtro();
-    if (f === 'fijados') return this.lista().filter((a) => a.fijado);
-    if (f === 'eventos') return this.lista().filter((a) => a.eventoFecha || a.eventoLugar);
-    return this.lista();
+  readonly filtros = computed(() => {
+    const r = this.resumen();
+    const lista: Array<{ value: Filtro; label: string; n: number | null; icono: string }> = [
+      { value: 'todos', label: 'Todos', n: r?.todos ?? null, icono: 'pi-th-large' },
+      { value: 'noLeidos', label: 'Sin leer', n: r?.noLeidos ?? null, icono: 'pi-circle-fill' },
+      { value: 'fijados', label: 'Fijados', n: r?.fijados ?? null, icono: 'pi-thumbtack' },
+      { value: 'eventos', label: 'Eventos', n: r?.eventos ?? null, icono: 'pi-calendar' },
+    ];
+    if (this.puedePublicar() || (r?.mios ?? 0) > 0) {
+      lista.push({ value: 'mios', label: 'Mis publicaciones', n: r?.mios ?? null, icono: 'pi-user' });
+    }
+    if (this.puedePublicar() || (r?.archivados ?? 0) > 0) {
+      lista.push({ value: 'archivados', label: 'Archivados', n: r?.archivados ?? null, icono: 'pi-inbox' });
+    }
+    return lista;
   });
 
-  /** Anuncios de evento que todavia no pasaron, para la columna lateral. */
-  readonly eventosProximos = computed(() => {
-    const hoy = new Date();
-    hoy.setHours(0, 0, 0, 0);
-    return this.lista()
-      .filter((a) => a.eventoFecha && new Date(a.eventoFecha) >= hoy)
-      .sort((x, y) => (x.eventoFecha! < y.eventoFecha! ? -1 : 1))
-      .slice(0, 5);
-  });
+  ngOnInit(): void {
+    void this.cargar();
+    void this.cargarResumen();
+    void this.cargarLaterales();
+    void this.api
+      .get<DestinosDto>('/anuncios/destinos')
+      .then((d) => {
+        this.destinos.set(d);
+        this.destinoId = d.empresa ? 0 : (d.areas[0]?.id ?? 0);
+        const q = this.ruta.snapshot.queryParamMap;
+        // atajos: /anuncios?nuevo=1 abre el editor; ?editar=5 abre ese anuncio para editar
+        if (q.get('nuevo') && this.puedePublicar()) this.nuevo();
+        const editar = Number(q.get('editar'));
+        if (editar > 0) void this.editarPorId(editar);
+      })
+      .catch(() => undefined);
+    this.destroyRef.onDestroy(() => {
+      if (this.esperaBusqueda) clearTimeout(this.esperaBusqueda);
+    });
+  }
 
-  readonly fijados = computed(() => this.lista().filter((a) => a.fijado).slice(0, 5));
+  // ---------- lista ----------
+
+  private consulta(desde: number): string {
+    const p = new URLSearchParams({ filtro: this.filtro(), limite: String(POR_PAGINA), desde: String(desde) });
+    const q = this.busqueda().trim();
+    if (q) p.set('q', q);
+    return `/anuncios?${p.toString()}`;
+  }
+
+  private async cargar(): Promise<void> {
+    this.cargando.set(true);
+    try {
+      const lista = await this.api.get<AnuncioDto[]>(this.consulta(0));
+      this.lista.set(lista);
+      this.hayMas.set(lista.length === POR_PAGINA);
+      this.nuevos.set(new Set(lista.filter((a) => !a.loVi).map((a) => a.id)));
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo cargar el tablon', detail: msg(e) });
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  async cargarMas(): Promise<void> {
+    this.cargandoMas.set(true);
+    try {
+      const mas = await this.api.get<AnuncioDto[]>(this.consulta(this.lista().length));
+      const ya = new Set(this.lista().map((a) => a.id));
+      this.lista.update((l) => [...l, ...mas.filter((a) => !ya.has(a.id))]);
+      this.nuevos.update((s) => new Set([...s, ...mas.filter((a) => !a.loVi).map((a) => a.id)]));
+      this.hayMas.set(mas.length === POR_PAGINA);
+    } finally {
+      this.cargandoMas.set(false);
+    }
+  }
+
+  private async cargarResumen(): Promise<void> {
+    this.resumen.set(await this.api.get<ResumenDto>('/anuncios/resumen').catch(() => null));
+  }
+
+  private async cargarLaterales(): Promise<void> {
+    const [proximos, mios] = await Promise.all([
+      this.api.get<AnuncioDto[]>('/anuncios?filtro=proximos&limite=5').catch(() => []),
+      this.api.get<AnuncioDto[]>('/anuncios?filtro=mios&limite=5').catch(() => []),
+    ]);
+    this.proximos.set(proximos);
+    this.misAnuncios.set(mios);
+  }
+
+  /** Despues de publicar, editar, fijar o archivar: todo al dia. */
+  recargar(): void {
+    void this.cargar();
+    void this.cargarResumen();
+    void this.cargarLaterales();
+  }
+
+  elegirFiltro(f: Filtro): void {
+    if (this.filtro() === f) return;
+    this.filtro.set(f);
+    void this.cargar();
+  }
+
+  buscar(texto: string): void {
+    this.busqueda.set(texto);
+    if (this.esperaBusqueda) clearTimeout(this.esperaBusqueda);
+    this.esperaBusqueda = setTimeout(() => void this.cargar(), 300);
+  }
+
+  limpiarBusqueda(): void {
+    this.busqueda.set('');
+    void this.cargar();
+  }
+
+  /** Una tarjeta se vio de verdad: baja el contador de "Sin leer". */
+  alVer(id: number): void {
+    this.resumen.update((r) => (r ? { ...r, noLeidos: Math.max(0, r.noLeidos - 1) } : r));
+    this.lista.update((l) => l.map((a) => (a.id === id ? { ...a, loVi: true } : a)));
+  }
+
+  // ---------- detalle (por URL) ----------
+
+  abrir(id: number): void {
+    void this.router.navigate([], { relativeTo: this.ruta, queryParams: { id }, queryParamsHandling: 'merge' });
+  }
+
+  cerrarDetalle(): void {
+    void this.router.navigate([], { relativeTo: this.ruta, queryParams: { id: null }, queryParamsHandling: 'merge' });
+  }
+
+  // ---------- lateral ----------
 
   diaDe(iso: string): string {
     return String(new Date(iso).getDate());
@@ -110,9 +258,13 @@ export class Anuncios implements OnInit {
     return MESES_CORTOS[new Date(iso).getMonth()] ?? '';
   }
 
-  horaDe(iso: string): string {
+  conHora(iso: string): boolean {
     const d = new Date(iso);
-    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    return d.getHours() !== 0 || d.getMinutes() !== 0;
+  }
+
+  porcentaje(l: { vieron: number; audiencia: number } | null | undefined): number {
+    return l && l.audiencia > 0 ? Math.round((l.vieron / l.audiencia) * 100) : 0;
   }
 
   miNombre(): string {
@@ -137,48 +289,21 @@ export class Anuncios implements OnInit {
     return PALETA[Math.abs(h) % PALETA.length]!;
   }
 
-  /** Atajo del composer: publicar directamente como evento. */
-  nuevoEvento(): void {
-    this.nuevo();
-    this.esEvento = true;
+  primerNombre(): string {
+    return this.miNombre().split(/\s+/)[0] ?? '';
   }
+
+  // ---------- editor ----------
 
   readonly opcionesDestino = computed(() => [
     ...(this.destinos().empresa ? [{ label: 'Toda la empresa', value: 0 }] : []),
     ...this.destinos().areas.map((a) => ({ label: `Area: ${a.nombre}`, value: a.id })),
   ]);
 
-  ngOnInit(): void {
-    void this.cargar();
-    void this.api
-      .get<DestinosDto>('/anuncios/destinos')
-      .then((d) => {
-        this.destinos.set(d);
-        this.destinoId = d.empresa ? 0 : (d.areas[0]?.id ?? 0);
-        // atajo del Inicio: /anuncios?nuevo=1 abre el editor directo
-        if (this.ruta.snapshot.queryParamMap.get('nuevo') && this.puedePublicar()) this.nuevo();
-      })
-      .catch(() => undefined);
-  }
-
-  private async cargar(): Promise<void> {
-    this.cargando.set(true);
-    try {
-      const lista = await this.api.get<AnuncioDto[]>('/anuncios');
-      this.lista.set(lista);
-      this.nuevos.set(new Set(lista.filter((a) => !a.loVi).map((a) => a.id)));
-      // entrar al tablon cuenta como visto
-      const sinVer = lista.filter((a) => !a.loVi).map((a) => a.id);
-      if (sinVer.length) {
-        await this.api.post('/anuncios/vistos', { ids: sinVer }).catch(() => undefined);
-      }
-    } finally {
-      this.cargando.set(false);
-    }
-  }
-
-  recargar(): void {
-    void this.cargar();
+  /** Atajo del composer: publicar directamente como evento. */
+  nuevoEvento(): void {
+    this.nuevo();
+    this.esEvento = true;
   }
 
   nuevo(): void {
@@ -188,6 +313,8 @@ export class Anuncios implements OnInit {
     this.destinoId = this.destinos().empresa ? 0 : (this.destinos().areas[0]?.id ?? 0);
     this.fijado = false;
     this.fotos = [];
+    this.fotosExistentes = [];
+    this.fotosQuitar = new Set();
     this.esEvento = false;
     this.eventoFecha = '';
     this.eventoHora = '19:00';
@@ -196,18 +323,21 @@ export class Anuncios implements OnInit {
   }
 
   editar(a: AnuncioDto): void {
+    this.cerrarDetalle();
     this.editando.set(a);
     this.titulo = a.titulo;
     this.cuerpo = a.cuerpo;
     this.destinoId = a.area?.id ?? 0;
     this.fijado = a.fijado;
-    this.fotos = []; // las fotos existentes no se editan (v1)
+    this.fotos = [];
+    this.fotosExistentes = [...a.fotos];
+    this.fotosQuitar = new Set();
     this.esEvento = !!(a.eventoFecha || a.eventoLugar);
     if (a.eventoFecha) {
       const d = new Date(a.eventoFecha);
       const dos = (n: number) => String(n).padStart(2, '0');
       this.eventoFecha = `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
-      this.eventoHora = `${dos(d.getHours())}:${dos(d.getMinutes())}`;
+      this.eventoHora = d.getHours() || d.getMinutes() ? `${dos(d.getHours())}:${dos(d.getMinutes())}` : '';
     } else {
       this.eventoFecha = '';
       this.eventoHora = '19:00';
@@ -216,28 +346,85 @@ export class Anuncios implements OnInit {
     this.modal.set(true);
   }
 
-  /** Fotos elegidas: se achican en el navegador antes de subir (max 1600px). */
-  async elegirFotos(evento: Event): Promise<void> {
-    const input = evento.target as HTMLInputElement;
-    const archivos = Array.from(input.files ?? []);
-    input.value = '';
+  private async editarPorId(id: number): Promise<void> {
+    try {
+      const a = await this.api.get<AnuncioDto>(`/anuncios/${id}`);
+      if (a.mio) this.editar(a);
+    } catch {
+      /* ya no existe o no me toca: queda el tablon */
+    }
+    void this.router.navigate([], { relativeTo: this.ruta, queryParams: { editar: null }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
+  /** Cuantas fotos va a tener: las que quedan mas las nuevas. */
+  totalFotos(): number {
+    return this.fotosExistentes.filter((f) => !this.fotosQuitar.has(f)).length + this.fotos.length;
+  }
+
+  alternarQuitar(fotoId: number): void {
+    const s = new Set(this.fotosQuitar);
+    if (s.has(fotoId)) {
+      if (this.totalFotos() >= MAX_FOTOS) {
+        this.toast.add({ severity: 'warn', summary: 'Hasta 4 fotos por anuncio' });
+        return;
+      }
+      s.delete(fotoId);
+    } else {
+      s.add(fotoId);
+    }
+    this.fotosQuitar = s;
+  }
+
+  urlFoto(fotoId: number): string {
+    return `/api/v1/anuncios/fotos/${fotoId}`;
+  }
+
+  tieneVideo(): boolean {
+    return YOUTUBE.test(this.cuerpo);
+  }
+
+  /** Fotos elegidas, arrastradas o pegadas: se achican en el navegador (max 1600px). */
+  async sumarFotos(archivos: File[]): Promise<void> {
     for (const archivo of archivos) {
-      if (this.fotos.length >= 4) {
+      if (!archivo.type.startsWith('image/')) continue;
+      if (this.totalFotos() >= MAX_FOTOS) {
         this.toast.add({ severity: 'warn', summary: 'Hasta 4 fotos por anuncio' });
         break;
       }
-      if (!archivo.type.startsWith('image/')) continue;
       try {
         const vista = await comprimir(archivo);
         this.fotos = [...this.fotos, { mime: 'image/jpeg', base64: vista.split(',')[1] ?? '', vista }];
       } catch {
-        this.toast.add({
-          severity: 'error',
-          summary: 'No se pudo leer la foto',
-          detail: archivo.name,
-        });
+        this.toast.add({ severity: 'error', summary: 'No se pudo leer la foto', detail: archivo.name });
       }
     }
+  }
+
+  elegirFotos(evento: Event): void {
+    const input = evento.target as HTMLInputElement;
+    const archivos = Array.from(input.files ?? []);
+    input.value = '';
+    void this.sumarFotos(archivos);
+  }
+
+  alArrastrar(e: DragEvent): void {
+    if (!e.dataTransfer?.types.includes('Files')) return;
+    e.preventDefault();
+    this.arrastrando.set(true);
+  }
+
+  alSoltar(e: DragEvent): void {
+    e.preventDefault();
+    this.arrastrando.set(false);
+    void this.sumarFotos(Array.from(e.dataTransfer?.files ?? []));
+  }
+
+  /** Pegar una captura o una imagen copiada (Ctrl+V) la suma como foto. */
+  alPegar(e: ClipboardEvent): void {
+    const archivos = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
+    if (archivos.length === 0) return;
+    e.preventDefault();
+    void this.sumarFotos(archivos);
   }
 
   quitarFoto(indice: number): void {
@@ -249,9 +436,14 @@ export class Anuncios implements OnInit {
       this.toast.add({ severity: 'warn', summary: 'Ponele titulo y contenido' });
       return;
     }
+    if (this.esEvento && !this.eventoFecha && !this.eventoLugar.trim()) {
+      this.toast.add({ severity: 'warn', summary: 'Al evento le falta la fecha o el lugar' });
+      return;
+    }
     this.guardando.set(true);
-    // hora local del navegador -> ISO UTC, como en la agenda
+    // hora local del navegador -> ISO UTC, como en la agenda (sin hora = todo el dia)
     const conEvento = this.esEvento && this.eventoFecha;
+    const a = this.editando();
     const cuerpo = {
       titulo: this.titulo.trim(),
       cuerpo: this.cuerpo.trim(),
@@ -261,20 +453,22 @@ export class Anuncios implements OnInit {
         ? new Date(`${this.eventoFecha}T${this.eventoHora || '00:00'}:00`).toISOString()
         : null,
       eventoLugar: this.esEvento ? this.eventoLugar.trim() || null : null,
-      ...(this.fotos.length && !this.editando()
-        ? { fotos: this.fotos.map((f) => ({ mime: f.mime, base64: f.base64 })) }
-        : {}),
+      ...(this.fotos.length ? { fotos: this.fotos.map((f) => ({ mime: f.mime, base64: f.base64 })) } : {}),
+      ...(a && this.fotosQuitar.size ? { fotosQuitar: [...this.fotosQuitar] } : {}),
     };
     try {
-      const a = this.editando();
-      if (a) await this.api.patch(`/anuncios/${a.id}`, cuerpo);
-      else await this.api.post('/anuncios', cuerpo);
+      let id: number;
+      if (a) {
+        await this.api.patch(`/anuncios/${a.id}`, cuerpo);
+        id = a.id;
+      } else {
+        id = (await this.api.post<{ id: number }>('/anuncios', cuerpo)).id;
+      }
       this.modal.set(false);
-      this.toast.add({
-        severity: 'success',
-        summary: a ? 'Anuncio actualizado' : 'Anuncio publicado',
-      });
-      await this.cargar();
+      this.toast.add({ severity: 'success', summary: a ? 'Anuncio actualizado' : 'Anuncio publicado' });
+      if (!a && this.filtro() !== 'todos') this.filtro.set('todos');
+      this.recargar();
+      this.abrir(id);
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'No se pudo guardar', detail: msg(e) });
     } finally {

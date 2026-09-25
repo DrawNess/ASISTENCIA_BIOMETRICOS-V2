@@ -803,3 +803,16 @@
   box-shadow: none;
   border: 0;
 }
+
+/* Visor de fotos del anuncio: fondo del modal y nada mas */
+.anuncio-visor.p-dialog {
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+}
+.anuncio-visor .p-dialog-content {
+  background: transparent;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+}

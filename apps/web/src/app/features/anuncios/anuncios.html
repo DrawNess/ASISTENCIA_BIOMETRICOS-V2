@@ -1,269 +1,313 @@
-<div class="mx-auto max-w-5xl">
-  <div class="mb-5">
-    <h1>Tablon de anuncios</h1>
-    <p class="text-gx-muted text-sm">Comunicados y eventos de la empresa y de tu area.</p>
+<!-- Tablon de anuncios a todo el ancho, en la linea grafica del Inicio -->
+<div class="pb-10">
+  <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="text-gx-primary flex items-center gap-2 text-[1.6rem]"><i class="pi pi-megaphone text-xl"></i> Tablon de anuncios</h1>
+      <p class="text-gx-muted text-sm">Comunicados y eventos de la empresa y de tu area.</p>
+    </div>
+    <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+      <span class="relative min-w-0 flex-1 sm:w-72 sm:flex-none">
+        <i class="pi pi-search text-gx-muted pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm"></i>
+        <input
+          pInputText
+          class="w-full rounded-full! pr-8! pl-9!"
+          placeholder="Buscar en el tablon"
+          aria-label="Buscar en el tablon"
+          [ngModel]="busqueda()"
+          (ngModelChange)="buscar($event)"
+        />
+        @if (busqueda()) {
+          <button type="button" class="text-gx-muted hover:text-gx-primary absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer" aria-label="Limpiar busqueda" (click)="limpiarBusqueda()"><i class="pi pi-times text-xs"></i></button>
+        }
+      </span>
+      @if (puedePublicar()) {
+        <p-button label="Publicar" icon="pi pi-plus" (onClick)="nuevo()" />
+      }
+    </div>
   </div>
 
-  <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
-    <!-- Feed -->
+  <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+    <!-- Columna principal -->
     <div class="flex min-w-0 flex-col gap-4">
       @if (puedePublicar()) {
         <!-- Composer tipo red social: invita a publicar -->
-        <div class="gx-card flex items-center gap-3 py-3!">
-          <span
-            class="grid size-9 shrink-0 place-items-center rounded-full text-[0.65rem] font-bold text-white"
-            [style.background]="miColor()"
-          >
-            {{ misIniciales() }}
-          </span>
-          <button
-            type="button"
-            class="bg-gx-bg text-gx-muted hover:bg-gx-hover min-w-0 flex-1 cursor-pointer rounded-full px-4 py-2.5 text-left text-sm transition"
-            (click)="nuevo()"
-          >
-            Publica un anuncio para el equipo...
+        <div class="inicio-card flex items-center gap-3 py-3!">
+          <span class="grid size-10 shrink-0 place-items-center rounded-full text-xs font-bold text-white" [style.background]="miColor()">{{ misIniciales() }}</span>
+          <button type="button" class="bg-gx-bg text-gx-muted hover:bg-gx-active hover:text-gx-primary min-w-0 flex-1 cursor-pointer truncate rounded-full px-4 py-2.5 text-left text-sm transition" (click)="nuevo()">
+            Que le queres contar al equipo, {{ primerNombre() }}?
           </button>
-          <button
-            type="button"
-            class="text-gx-muted hover:text-gx-primary hover:bg-gx-hover grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg transition"
-            title="Publicar con fotos"
-            (click)="nuevo()"
-          >
-            <i class="pi pi-camera text-lg"></i>
+          <button type="button" class="text-gx-primary hover:bg-gx-active hidden cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition sm:flex" title="Publicar con fotos" (click)="nuevo()">
+            <i class="pi pi-images"></i> Foto
           </button>
-          <button
-            type="button"
-            class="text-gx-muted hover:text-gx-primary hover:bg-gx-hover grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg transition"
-            title="Publicar un evento"
-            (click)="nuevoEvento()"
-          >
-            <i class="pi pi-calendar-plus text-lg"></i>
+          <button type="button" class="text-gx-primary hover:bg-gx-active hidden cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition sm:flex" title="Publicar un evento" (click)="nuevoEvento()">
+            <i class="pi pi-calendar-plus"></i> Evento
           </button>
         </div>
       }
 
-      <!-- Filtros -->
+      <!-- Filtros con su conteo -->
       <div class="flex flex-wrap items-center gap-1.5">
-        @for (f of filtros; track f.value) {
+        @for (f of filtros(); track f.value) {
           <button
             type="button"
-            class="cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition"
-            [class.bg-gx-primary]="filtro() === f.value"
-            [class.text-white]="filtro() === f.value"
-            [class.bg-gx-bg]="filtro() !== f.value"
-            [class.text-gx-muted]="filtro() !== f.value"
-            [class.hover:bg-gx-hover]="filtro() !== f.value"
-            (click)="filtro.set(f.value)"
+            class="flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition"
+            [class]="filtro() === f.value ? 'bg-gx-primary border-gx-primary text-white' : 'bg-gx-surface border-gx-border-soft text-gx-ink hover:border-gx-primary hover:text-gx-primary'"
+            (click)="elegirFiltro(f.value)"
           >
+            @if (f.value === 'noLeidos') {
+              <span class="size-1.5 rounded-full" [class]="filtro() === f.value ? 'bg-white' : 'bg-gx-primary'"></span>
+            }
             {{ f.label }}
+            @if (f.n !== null) {
+              <span class="rounded-full px-1.5 text-[0.65rem] tabular-nums" [class]="filtro() === f.value ? 'bg-white/20' : 'bg-gx-bg text-gx-muted'">{{ f.n }}</span>
+            }
           </button>
         }
-        @if (!cargando()) {
+        @if (!cargando() && busqueda().trim()) {
           <span class="text-gx-muted ml-auto text-xs">
-            {{ listaFiltrada().length }} {{ listaFiltrada().length === 1 ? 'anuncio' : 'anuncios' }}
+            {{ lista().length }}{{ hayMas() ? '+' : '' }} {{ lista().length === 1 ? 'resultado' : 'resultados' }} para "{{ busqueda().trim() }}"
           </span>
         }
       </div>
 
       @if (cargando()) {
-        <div class="gx-card text-gx-muted py-10 text-center text-sm">Cargando anuncios...</div>
+        <div class="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+          @for (i of [1, 2, 3]; track i) {
+            <div class="inicio-card aspect-[4/5] animate-pulse">
+              <div class="bg-gx-bg mb-2 h-4 w-2/3 rounded"></div>
+              <div class="bg-gx-bg mb-4 h-3 w-1/2 rounded"></div>
+              <div class="bg-gx-bg h-3/4 rounded-lg"></div>
+            </div>
+          }
+        </div>
       } @else {
-        @for (a of listaFiltrada(); track a.id) {
-          <app-anuncio-card
-            [anuncio]="a"
-            [nuevo]="nuevos().has(a.id)"
-            (editar)="editar($event)"
-            (cambio)="recargar()"
-          />
-        } @empty {
-          <div class="gx-card py-12 text-center">
-            <i class="pi pi-inbox text-gx-muted mb-2 block text-4xl"></i>
-            <p class="text-gx-muted text-sm">
-              @switch (filtro()) {
-                @case ('fijados') {
-                  No hay anuncios fijados.
-                }
-                @case ('eventos') {
-                  No hay eventos anunciados.
-                }
-                @default {
-                  Todavia no hay anuncios.
-                  @if (puedePublicar()) {
-                    Publica el primero.
+        <div class="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+          @for (a of lista(); track a.id) {
+            <app-anuncio-card [anuncio]="a" [nuevo]="nuevos().has(a.id)" [compacto]="true" (abrir)="abrir($event.id)" (visto)="alVer($event)" />
+          } @empty {
+            <div class="inicio-card col-span-full py-14 text-center">
+              <span class="bg-gx-active text-gx-primary mx-auto mb-3 grid size-14 place-items-center rounded-full"><i class="pi pi-megaphone text-2xl"></i></span>
+              <p class="text-gx-ink font-semibold">
+                @if (busqueda().trim()) {
+                  Nada coincide con "{{ busqueda().trim() }}".
+                } @else {
+                  @switch (filtro()) {
+                    @case ('noLeidos') { Estas al dia: no te queda nada sin leer. }
+                    @case ('fijados') { No hay anuncios fijados. }
+                    @case ('eventos') { No hay eventos anunciados. }
+                    @case ('mios') { Todavia no publicaste nada. }
+                    @case ('archivados') { No hay anuncios archivados. }
+                    @default { Todavia no hay anuncios. }
                   }
                 }
+              </p>
+              @if (busqueda().trim()) {
+                <button type="button" class="inicio-link mt-2" (click)="limpiarBusqueda()">Limpiar la busqueda</button>
+              } @else if (puedePublicar() && (filtro() === 'todos' || filtro() === 'mios')) {
+                <p-button class="mt-3 inline-block" label="Publicar el primero" icon="pi pi-plus" size="small" (onClick)="nuevo()" />
               }
-            </p>
+            </div>
+          }
+        </div>
+        @if (hayMas()) {
+          <div class="flex justify-center">
+            <p-button label="Cargar mas anuncios" icon="pi pi-angle-down" [outlined]="true" [loading]="cargandoMas()" (onClick)="cargarMas()" />
           </div>
         }
       }
     </div>
 
-    <!-- Columna lateral estilo Bizneo -->
-    <aside class="hidden flex-col gap-4 xl:flex">
-      <div class="gx-card">
-        <div class="text-gx-navy mb-3 font-bold">Proximos eventos</div>
-        <div class="flex flex-col gap-2.5">
-          @for (e of eventosProximos(); track e.id) {
+    <!-- Columna lateral -->
+    <aside class="flex flex-col gap-5">
+      <div>
+        <div class="inicio-titulo mb-2"><i class="pi pi-calendar-clock"></i> Proximos eventos</div>
+        <div class="flex flex-col gap-2">
+          @for (e of proximos(); track e.id) {
             @if (e.eventoFecha; as fev) {
-              <div class="flex items-center gap-3">
-                <span class="border-gx-border w-11 shrink-0 overflow-hidden rounded-lg border text-center">
-                  <span class="bg-gx-danger block text-[0.6rem] font-bold text-white uppercase">
-                    {{ mesDe(fev) }}
-                  </span>
-                  <span class="text-gx-navy block py-0.5 text-lg leading-tight font-bold">
-                    {{ diaDe(fev) }}
-                  </span>
+              <button type="button" class="inicio-card hover:border-gx-primary flex w-full cursor-pointer items-center gap-3 p-2.5! text-left transition" (click)="abrir(e.id)">
+                <span class="border-gx-primary/30 flex w-12 shrink-0 flex-col items-center rounded-lg border">
+                  <span class="bg-gx-primary w-full rounded-t-[7px] py-0.5 text-center text-[0.55rem] font-bold tracking-wider text-white uppercase">{{ mesDe(fev) }}</span>
+                  <span class="text-gx-navy py-0.5 text-lg leading-tight font-bold">{{ diaDe(fev) }}</span>
                 </span>
-                <span class="min-w-0">
-                  <span class="block truncate text-sm font-semibold">{{ e.titulo }}</span>
+                <span class="min-w-0 flex-1">
+                  <span class="text-gx-ink block truncate text-sm font-semibold">{{ e.titulo }}</span>
                   <span class="text-gx-muted block truncate text-xs">
-                    {{ horaDe(fev) }}@if (e.eventoLugar) {
-                      · {{ e.eventoLugar }}
-                    }
+                    <i class="pi text-[0.6rem]" [class.pi-clock]="conHora(fev)" [class.pi-sun]="!conHora(fev)"></i>
+                    {{ conHora(fev) ? (fev | date: 'HH:mm') : 'Todo el dia' }}@if (e.eventoLugar) { · {{ e.eventoLugar }} }
                   </span>
                 </span>
-              </div>
+                @if (e.enMiAgenda) {
+                  <i class="pi pi-check-circle text-gx-success shrink-0" title="Ya esta en tu agenda"></i>
+                }
+              </button>
             }
           } @empty {
-            <div class="text-gx-muted py-3 text-center text-xs">Sin eventos anunciados.</div>
+            <div class="inicio-vacio">No hay eventos anunciados para los proximos dias.</div>
           }
         </div>
       </div>
 
-      <div class="gx-card">
-        <div class="text-gx-navy mb-3 font-bold">Fijados</div>
-        <div class="flex flex-col gap-2">
-          @for (a of fijados(); track a.id) {
-            <div class="flex items-start gap-2">
-              <i class="pi pi-thumbtack text-gx-primary mt-0.5 text-[0.65rem]"></i>
-              <span class="min-w-0 truncate text-sm">{{ a.titulo }}</span>
-            </div>
-          } @empty {
-            <div class="text-gx-muted py-3 text-center text-xs">Nada fijado todavia.</div>
-          }
+      @if (puedePublicar() || misAnuncios().length > 0) {
+        <div>
+          <div class="mb-2 flex items-center justify-between">
+            <span class="inicio-titulo"><i class="pi pi-chart-bar"></i> Lectura de lo mio</span>
+            @if (misAnuncios().length > 0) {
+              <button type="button" class="inicio-link" (click)="elegirFiltro('mios')">Ver todos</button>
+            }
+          </div>
+          <div class="inicio-card flex flex-col gap-3">
+            @for (m of misAnuncios(); track m.id) {
+              <button type="button" class="group w-full cursor-pointer text-left" (click)="abrir(m.id)">
+                <span class="flex items-baseline justify-between gap-2">
+                  <span class="text-gx-ink group-hover:text-gx-primary min-w-0 truncate text-sm font-semibold transition">{{ m.titulo }}</span>
+                  @if (m.lectura; as l) {
+                    <span class="text-gx-muted shrink-0 text-xs tabular-nums">{{ l.vieron }}/{{ l.audiencia }}</span>
+                  }
+                </span>
+                <span class="bg-gx-primary/10 mt-1 block h-1.5 overflow-hidden rounded-full">
+                  <span class="bg-gx-primary block h-full rounded-full" [style.width.%]="porcentaje(m.lectura)"></span>
+                </span>
+              </button>
+            } @empty {
+              <div class="text-gx-muted text-xs">Cuando publiques, aca vas a ver cuanta gente lo leyo.</div>
+            }
+            @if (misAnuncios().length > 0) {
+              <p class="text-gx-muted border-gx-border-soft border-t pt-2 text-[0.7rem]">Toca uno para ver quien lo vio y recordarle a los que faltan.</p>
+            }
+          </div>
         </div>
-      </div>
+      }
     </aside>
   </div>
 </div>
 
+<!-- Detalle con enlace propio: /anuncios?id=5 (lo usan las notificaciones) -->
+<app-anuncio-dialogo
+  [anuncioId]="abiertoId()"
+  [nuevo]="abiertoId() !== null && nuevos().has(abiertoId()!)"
+  (cerrar)="cerrarDetalle()"
+  (editar)="editar($event)"
+  (cambio)="recargar()"
+  (visto)="alVer($event)"
+/>
+
+<!-- Editor: publicar o editar -->
 <p-dialog
   [header]="editando() ? 'Editar anuncio' : 'Nuevo anuncio'"
   [visible]="modal()"
   (visibleChange)="modal.set($event)"
   [modal]="true"
-  [style]="{ width: '32rem', maxWidth: '95vw' }"
+  [style]="{ width: '44rem', maxWidth: '96vw' }"
   [draggable]="false"
 >
-  <div class="flex flex-col gap-4 pt-1">
-    <div class="flex flex-col gap-1.5">
-      <label class="text-gx-muted text-xs font-semibold" for="anTitulo">Titulo</label>
-      <input
-        pInputText
-        id="anTitulo"
-        [(ngModel)]="titulo"
-        placeholder="Ej. Cambio de horario de invierno"
-      />
-    </div>
-    <div class="flex flex-col gap-1.5">
-      <label class="text-gx-muted text-xs font-semibold" for="anCuerpo">Contenido</label>
-      <textarea
-        pTextarea
-        id="anCuerpo"
-        [(ngModel)]="cuerpo"
-        rows="6"
-        placeholder="Escribi el comunicado. Si pegas un link de YouTube, el video se muestra en la tarjeta."
-      ></textarea>
-    </div>
-
-    <!-- Anuncio de evento: fecha y lugar, como el tablon de Bizneo -->
-    <div class="flex items-center gap-2">
-      <p-checkbox [(ngModel)]="esEvento" [binary]="true" inputId="anEvento" />
-      <label class="text-sm" for="anEvento">Es un evento (con fecha y lugar)</label>
-    </div>
-    @if (esEvento) {
-      <div class="grid grid-cols-3 gap-3">
-        <div class="flex flex-col gap-1.5">
-          <label class="text-gx-muted text-xs font-semibold" for="anEvFecha">Fecha</label>
-          <input type="date" pInputText id="anEvFecha" [(ngModel)]="eventoFecha" />
-        </div>
-        <div class="flex flex-col gap-1.5">
-          <label class="text-gx-muted text-xs font-semibold" for="anEvHora">Hora</label>
-          <input type="time" pInputText id="anEvHora" [(ngModel)]="eventoHora" />
-        </div>
-        <div class="flex flex-col gap-1.5">
-          <label class="text-gx-muted text-xs font-semibold" for="anEvLugar">Lugar</label>
-          <input
-            pInputText
-            id="anEvLugar"
-            [(ngModel)]="eventoLugar"
-            placeholder="Ej. Sala grande"
-          />
-        </div>
+  <div
+    class="relative flex flex-col gap-4 pt-1"
+    (dragover)="alArrastrar($event)"
+    (dragleave)="arrastrando.set(false)"
+    (drop)="alSoltar($event)"
+    (paste)="alPegar($event)"
+  >
+    @if (arrastrando()) {
+      <div class="border-gx-primary bg-gx-active/90 text-gx-primary pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl border-2 border-dashed text-sm font-bold">
+        <span class="flex items-center gap-2"><i class="pi pi-images text-xl"></i> Solta las fotos para sumarlas</span>
       </div>
     }
+    <div class="flex flex-col gap-1.5">
+      <label class="text-gx-muted flex justify-between text-xs font-semibold" for="anTitulo">
+        Titulo <span class="font-normal tabular-nums" [class.text-gx-danger]="titulo.length > 150">{{ titulo.length }}/150</span>
+      </label>
+      <input pInputText id="anTitulo" maxlength="150" [(ngModel)]="titulo" placeholder="Ej. Cambio de horario de invierno" />
+    </div>
+    <div class="flex flex-col gap-1.5">
+      <label class="text-gx-muted flex justify-between text-xs font-semibold" for="anCuerpo">
+        Contenido <span class="font-normal tabular-nums">{{ cuerpo.length }}/5000</span>
+      </label>
+      <textarea pTextarea id="anCuerpo" maxlength="5000" [(ngModel)]="cuerpo" rows="7" placeholder="Escribi el comunicado. Los enlaces se pueden tocar y un link de YouTube se muestra como video."></textarea>
+      @if (tieneVideo()) {
+        <span class="text-gx-success flex items-center gap-1.5 text-xs font-semibold"><i class="pi pi-youtube"></i> Video de YouTube detectado: se muestra en la tarjeta.</span>
+      }
+    </div>
 
-    <!-- Fotos (solo al crear): hasta 4, se comprimen solas -->
-    @if (!editando()) {
-      <div class="flex flex-col gap-1.5">
-        <span class="text-gx-muted text-xs font-semibold">Fotos (hasta 4)</span>
-        <div class="flex flex-wrap items-center gap-2">
-          @for (f of fotos; track $index; let i = $index) {
-            <span class="relative">
-              <img [src]="f.vista" class="size-20 rounded-lg object-cover" alt="Foto elegida" />
-              <button
-                type="button"
-                class="bg-gx-danger absolute -top-1.5 -right-1.5 grid size-5 cursor-pointer place-items-center rounded-full text-white"
-                title="Quitar foto"
-                (click)="quitarFoto(i)"
-              >
-                <i class="pi pi-times text-[0.6rem]"></i>
-              </button>
-            </span>
-          }
-          @if (fotos.length < 4) {
-            <label
-              class="border-gx-border text-gx-muted hover:border-gx-primary hover:text-gx-primary grid size-20 cursor-pointer place-items-center rounded-lg border-2 border-dashed transition"
-              title="Agregar fotos"
+    <!-- Fotos: hasta 4, se comprimen solas; se pueden arrastrar o pegar -->
+    <div class="flex flex-col gap-1.5">
+      <span class="text-gx-muted flex justify-between text-xs font-semibold">
+        Fotos <span class="font-normal tabular-nums">{{ totalFotos() }}/4</span>
+      </span>
+      <div class="flex flex-wrap items-center gap-2">
+        @for (f of fotosExistentes; track f) {
+          <span class="relative">
+            <img [src]="urlFoto(f)" class="size-20 rounded-lg object-cover transition" [class.opacity-30]="fotosQuitar.has(f)" [class.grayscale]="fotosQuitar.has(f)" alt="Foto del anuncio" />
+            <button
+              type="button"
+              class="absolute -top-1.5 -right-1.5 grid size-5 cursor-pointer place-items-center rounded-full text-white"
+              [class]="fotosQuitar.has(f) ? 'bg-gx-primary' : 'bg-gx-danger'"
+              [title]="fotosQuitar.has(f) ? 'Dejarla' : 'Quitar foto'"
+              (click)="alternarQuitar(f)"
             >
-              <i class="pi pi-camera text-xl"></i>
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                class="hidden"
-                (change)="elegirFotos($event)"
-              />
-            </label>
-          }
-        </div>
+              <i class="pi text-[0.6rem]" [class.pi-undo]="fotosQuitar.has(f)" [class.pi-times]="!fotosQuitar.has(f)"></i>
+            </button>
+          </span>
+        }
+        @for (f of fotos; track $index; let i = $index) {
+          <span class="relative">
+            <img [src]="f.vista" class="border-gx-primary size-20 rounded-lg border-2 object-cover" alt="Foto nueva" />
+            <button type="button" class="bg-gx-danger absolute -top-1.5 -right-1.5 grid size-5 cursor-pointer place-items-center rounded-full text-white" title="Quitar foto" (click)="quitarFoto(i)">
+              <i class="pi pi-times text-[0.6rem]"></i>
+            </button>
+          </span>
+        }
+        @if (totalFotos() < 4) {
+          <label class="border-gx-border text-gx-muted hover:border-gx-primary hover:text-gx-primary flex h-20 min-w-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed px-3 text-center transition" title="Agregar fotos">
+            <i class="pi pi-camera text-xl"></i>
+            <span class="text-[0.65rem] leading-tight">Elegir, arrastrar<br />o pegar (Ctrl+V)</span>
+            <input type="file" accept="image/*" multiple class="hidden" (change)="elegirFotos($event)" />
+          </label>
+        }
       </div>
-    }
+    </div>
 
-    <div class="grid grid-cols-2 items-end gap-3">
+    <!-- Anuncio de evento: fecha y lugar -->
+    <div class="border-gx-border-soft rounded-xl border p-3" [class.bg-gx-active]="esEvento" [class.border-gx-primary/30]="esEvento">
+      <div class="flex items-center gap-2">
+        <p-checkbox [(ngModel)]="esEvento" [binary]="true" inputId="anEvento" />
+        <label class="text-sm font-semibold" for="anEvento">Es un evento</label>
+        <span class="text-gx-muted text-xs">(la gente lo puede sumar a su agenda)</span>
+      </div>
+      @if (esEvento) {
+        <div class="mt-3 grid gap-3 sm:grid-cols-[1fr_8rem_1.4fr]">
+          <div class="flex flex-col gap-1.5">
+            <label class="text-gx-muted text-xs font-semibold" for="anEvFecha">Fecha</label>
+            <input type="date" pInputText id="anEvFecha" [(ngModel)]="eventoFecha" />
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <label class="text-gx-muted text-xs font-semibold" for="anEvHora">Hora</label>
+            <input type="time" pInputText id="anEvHora" [(ngModel)]="eventoHora" />
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <label class="text-gx-muted text-xs font-semibold" for="anEvLugar">Lugar</label>
+            <input pInputText id="anEvLugar" maxlength="200" [(ngModel)]="eventoLugar" placeholder="Ej. Sala grande" />
+          </div>
+        </div>
+        <p class="text-gx-muted mt-1.5 text-[0.7rem]">Sin hora es de todo el dia. Si despues cambias la fecha, la agenda de quienes lo sumaron se actualiza sola.</p>
+      }
+    </div>
+
+    <div class="grid items-end gap-3 sm:grid-cols-2">
       <div class="flex flex-col gap-1.5">
         <span class="text-gx-muted text-xs font-semibold">Para quien</span>
-        <p-select
-          appendTo="body"
-          [(ngModel)]="destinoId"
-          [options]="opcionesDestino()"
-          optionLabel="label"
-          optionValue="value"
-        />
+        <p-select appendTo="body" [(ngModel)]="destinoId" [options]="opcionesDestino()" optionLabel="label" optionValue="value" />
       </div>
       <div class="flex items-center gap-2 pb-2">
         <p-checkbox [(ngModel)]="fijado" [binary]="true" inputId="anFijado" />
         <label class="text-sm" for="anFijado">Fijar arriba del tablon</label>
       </div>
     </div>
+    @if (!editando()) {
+      <p class="text-gx-muted -mt-1 text-xs"><i class="pi pi-bell text-[0.65rem]"></i> A quienes les llega se les avisa en la campanita.</p>
+    }
   </div>
   <ng-template #footer>
     <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="modal.set(false)" />
-    <p-button
-      [label]="editando() ? 'Guardar' : 'Publicar'"
-      [loading]="guardando()"
-      (onClick)="publicar()"
-    />
+    <p-button [label]="editando() ? 'Guardar cambios' : 'Publicar'" [icon]="editando() ? 'pi pi-check' : 'pi pi-send'" [loading]="guardando()" (onClick)="publicar()" />
   </ng-template>
 </p-dialog>

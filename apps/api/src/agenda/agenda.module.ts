@@ -15,5 +15,7 @@ import { ConfigModule } from '../config/config.module';
   imports: [AuthModule, ConfigModule],
   controllers: [AgendaController, CitasController, IcsController],
   providers: [TareasService, EventosService, AgendaService, CitasService, RecordatoriosService, IcsService],
+  // El tablon suma eventos a la agenda desde un anuncio (ADR-032)
+  exports: [EventosService, RecordatoriosService],
 })
 export class AgendaModule {}

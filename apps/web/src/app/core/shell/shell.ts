@@ -38,6 +38,12 @@ interface NotifPayload {
   inicia?: string;
   minutos?: number;
   todoElDia?: boolean;
+  anuncioId?: number;
+}
+
+/** Los avisos del tablon abren ese anuncio en su detalle. */
+function rutaAnuncio(p: NotifPayload): string {
+  return p.anuncioId ? `/anuncios?id=${p.anuncioId}` : '/anuncios';
 }
 
 /**
@@ -47,7 +53,7 @@ interface NotifPayload {
  */
 const AVISOS: Record<
   string,
-  { titulo: string; detalle: (p: NotifPayload) => string; ruta: string }
+  { titulo: string; detalle: (p: NotifPayload) => string; ruta: string | ((p: NotifPayload) => string) }
 > = {
   tarea_asignada: {
     titulo: 'Nueva tarea',
@@ -130,7 +136,7 @@ const AVISOS: Record<
       p.titulo
         ? `${p.de ?? 'Alguien'} publico: "${p.titulo}".`
         : 'Hay un anuncio nuevo en el tablon.',
-    ruta: '/anuncios',
+    ruta: rutaAnuncio,
   },
   anuncio_comentario: {
     titulo: 'Comentario nuevo',
@@ -138,7 +144,15 @@ const AVISOS: Record<
       p.titulo
         ? `${p.de ?? 'Alguien'} comento tu anuncio "${p.titulo}".`
         : 'Comentaron un anuncio tuyo.',
-    ruta: '/anuncios',
+    ruta: rutaAnuncio,
+  },
+  anuncio_recordatorio: {
+    titulo: 'Anuncio sin leer',
+    detalle: (p) =>
+      p.titulo
+        ? `${p.de ?? 'Alguien'} te recuerda leer "${p.titulo}".`
+        : 'Tenes un anuncio sin leer en el tablon.',
+    ruta: rutaAnuncio,
   },
 };
 
@@ -177,7 +191,12 @@ interface NotifDto {
 function resolverAviso(n: NotifDto): { titulo: string; detalle: string; ruta: string } {
   const aviso = AVISOS[n.plantilla];
   if (!aviso) return { titulo: 'Notificacion', detalle: 'Tenes una novedad.', ruta: '/permisos' };
-  return { titulo: aviso.titulo, detalle: aviso.detalle(n.payload ?? {}), ruta: aviso.ruta };
+  const p = n.payload ?? {};
+  return {
+    titulo: aviso.titulo,
+    detalle: aviso.detalle(p),
+    ruta: typeof aviso.ruta === 'function' ? aviso.ruta(p) : aviso.ruta,
+  };
 }
 
 /** Item ya resuelto para pintar en el panel de la campana. */
@@ -294,7 +313,7 @@ export class Shell implements OnInit, OnDestroy {
   /** En el Inicio el saludo grande esta en la pagina: la barra no lo repite. */
   protected readonly esInicio = computed(() => this.rutaActual().startsWith('/inicio'));
   protected readonly pantallaCompleta = computed(() =>
-    ['/agenda', '/inicio', '/configuracion'].some((r) => this.rutaActual().startsWith(r)),
+    ['/agenda', '/inicio', '/configuracion', '/anuncios'].some((r) => this.rutaActual().startsWith(r)),
   );
 
   protected readonly bandeja = signal(0);

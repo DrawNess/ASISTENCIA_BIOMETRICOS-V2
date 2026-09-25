@@ -4,10 +4,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { TZDate } from '@date-fns/tz';
+import type { Prisma } from '@asistencia/db';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { tiene } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AreasService } from '../config/areas.service';
+import { EventosService } from '../agenda/eventos.service';
+import { RecordatoriosService } from '../agenda/recordatorios.service';
 
 export interface FotoInput {
   mime: string;
@@ -19,30 +23,54 @@ export interface AnuncioInput {
   cuerpo: string;
   areaId?: number | null;
   fijado?: boolean;
+  /** Fotos nuevas (al crear o al editar, sumando las que quedan hasta 4). */
   fotos?: FotoInput[];
+  /** Al editar: ids de fotos existentes que se sacan. */
+  fotosQuitar?: number[];
   /** Anuncio de evento: fecha ISO y lugar (opcionales). */
   eventoFecha?: string | null;
   eventoLugar?: string | null;
 }
 
+export const FILTROS_ANUNCIOS = ['todos', 'noLeidos', 'fijados', 'eventos', 'proximos', 'mios', 'archivados'] as const;
+export type FiltroAnuncios = (typeof FILTROS_ANUNCIOS)[number];
+
+export interface ListarAnunciosOpciones {
+  filtro?: FiltroAnuncios;
+  /** Texto a buscar en titulo o contenido. */
+  q?: string;
+  /** Paginado: cuantos saltar y cuantos traer. */
+  desde?: number;
+  limite?: number;
+}
+
 const MIMES_FOTO = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_FOTO_BYTES = 3 * 1024 * 1024;
+const MAX_FOTOS = 4;
+/** Entre un recordatorio de lectura y el siguiente del mismo anuncio. */
+const ESPERA_RECORDATORIO_MS = 60 * 60 * 1000;
+const ZONA_POR_DEFECTO = 'America/La_Paz';
 
 /**
- * Tablon de anuncios. Publican rrhh/admin (a toda la empresa o a un area) y
- * los jefes (solo a sus areas). Cada usuario ve los de toda la empresa mas
- * los de su area; el visto alimenta el contador y el badge de nuevo.
+ * Tablon de anuncios. Publican quienes tienen anuncios.empresa (a toda la
+ * empresa o a un area) y los jefes con anuncios.equipo (a las areas donde
+ * tienen gente). Cada usuario ve los de toda la empresa, los de sus areas y
+ * los propios. "Visto" cuenta cuando la tarjeta estuvo de verdad en pantalla
+ * (lo marca la web), y con eso quien publica sabe quien lo leyo y quien falta.
  */
 @Injectable()
 export class AnunciosService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly areas: AreasService,
+    private readonly eventos: EventosService,
+    private readonly recordatorios: RecordatoriosService,
   ) {}
 
   async crear(u: UsuarioSesion, input: AnuncioInput) {
     const areaId = await this.validarDestino(u, input.areaId ?? null);
     const fotos = decodificarFotos(input.fotos ?? []);
+    if (fotos.length > MAX_FOTOS) throw new BadRequestException('Hasta 4 fotos por anuncio');
     const anuncio = await this.prisma.client.anuncio.create({
       data: {
         empresaId: u.empresaId,
@@ -71,121 +99,239 @@ export class AnunciosService {
   async editar(u: UsuarioSesion, id: number, input: Partial<AnuncioInput> & { archivado?: boolean }) {
     const anuncio = await this.prisma.client.anuncio.findFirst({
       where: { id, empresaId: u.empresaId },
+      include: { fotos: { select: { id: true, orden: true } } },
     });
     if (!anuncio) throw new NotFoundException('Anuncio no encontrado');
-    const esGestor = tiene(u, 'anuncios.empresa');
-    if (anuncio.autorId !== u.id && !esGestor) {
-      throw new ForbiddenException('Este anuncio no es tuyo');
-    }
-    const data: Record<string, unknown> = {};
-    if (input.titulo !== undefined) data['titulo'] = input.titulo;
-    if (input.cuerpo !== undefined) data['cuerpo'] = input.cuerpo;
-    if (input.fijado !== undefined) data['fijado'] = input.fijado;
-    if (input.archivado !== undefined) data['archivado'] = input.archivado;
+    if (!this.puedoGestionar(u, anuncio)) throw new ForbiddenException('Este anuncio no es tuyo');
+
+    const data: Prisma.AnuncioUpdateInput = {};
+    if (input.titulo !== undefined) data.titulo = input.titulo;
+    if (input.cuerpo !== undefined) data.cuerpo = input.cuerpo;
+    if (input.fijado !== undefined) data.fijado = input.fijado;
+    if (input.archivado !== undefined) data.archivado = input.archivado;
     if (input.eventoFecha !== undefined) {
-      data['eventoFecha'] = input.eventoFecha ? new Date(input.eventoFecha) : null;
+      data.eventoFecha = input.eventoFecha ? new Date(input.eventoFecha) : null;
     }
-    if (input.eventoLugar !== undefined) data['eventoLugar'] = input.eventoLugar;
+    if (input.eventoLugar !== undefined) data.eventoLugar = input.eventoLugar;
     if (input.areaId !== undefined) {
-      data['areaId'] = await this.validarDestino(u, input.areaId);
+      const areaId = await this.validarDestino(u, input.areaId);
+      data.area = areaId === null ? { disconnect: true } : { connect: { id: areaId } };
     }
+
+    // Fotos: se sacan las marcadas y se suman las nuevas, siempre hasta 4.
+    const quitar = new Set((input.fotosQuitar ?? []).filter((f) => anuncio.fotos.some((x) => x.id === f)));
+    const nuevas = decodificarFotos(input.fotos ?? []);
+    if (quitar.size > 0 || nuevas.length > 0) {
+      const quedan = anuncio.fotos.filter((f) => !quitar.has(f.id));
+      if (quedan.length + nuevas.length > MAX_FOTOS) {
+        throw new BadRequestException('Hasta 4 fotos por anuncio');
+      }
+      const ultimo = Math.max(-1, ...anuncio.fotos.map((f) => f.orden));
+      data.fotos = {
+        ...(quitar.size > 0 ? { deleteMany: { id: { in: [...quitar] } } } : {}),
+        ...(nuevas.length > 0
+          ? { create: nuevas.map((f, i) => ({ mime: f.mime, datos: f.datos, orden: ultimo + 1 + i })) }
+          : {}),
+      };
+    }
+
     const actualizado = await this.prisma.client.anuncio.update({
       where: { id },
       data,
       include: INCLUIR,
     });
-    await this.auditar(u, 'anuncio.editar', id, { titulo: anuncio.titulo }, {
+    await this.sincronizarAgendas(u, anuncio, actualizado);
+    await this.auditar(u, 'anuncio.editar', id, { titulo: anuncio.titulo, fijado: anuncio.fijado, archivado: anuncio.archivado }, {
       titulo: actualizado.titulo,
       fijado: actualizado.fijado,
       archivado: actualizado.archivado,
+      ...(quitar.size > 0 || nuevas.length > 0 ? { fotosQuitadas: quitar.size, fotosNuevas: nuevas.length } : {}),
     });
     return actualizado;
   }
 
-  /** Los anuncios que me tocan: toda la empresa + mi area (fijados primero). */
-  async listar(u: UsuarioSesion) {
-    const esGestor = tiene(u, 'anuncios.empresa');
-    const misAreas = await this.areasDe(u);
+  /**
+   * Los anuncios que me tocan, con filtro, busqueda y paginado. Sin opciones
+   * devuelve los ultimos 50 (fijados primero), como siempre.
+   */
+  async listar(u: UsuarioSesion, opciones: ListarAnunciosOpciones = {}) {
+    const filtro = opciones.filtro ?? 'todos';
+    const where = await this.whereListado(u, filtro, opciones.q);
+    const orderBy: Prisma.AnuncioOrderByWithRelationInput[] =
+      filtro === 'proximos'
+        ? [{ eventoFecha: 'asc' }]
+        : filtro === 'archivados'
+          ? [{ actualizado: 'desc' }]
+          : [{ fijado: 'desc' }, { id: 'desc' }];
     const anuncios = await this.prisma.client.anuncio.findMany({
-      where: {
-        empresaId: u.empresaId,
-        archivado: false,
-        ...(esGestor
-          ? {}
-          : { OR: [{ areaId: null }, { areaId: { in: misAreas } }, { autorId: u.id }] }),
-      },
-      include: {
-        ...INCLUIR,
-        fotos: { select: { id: true }, orderBy: { orden: 'asc' } },
-        _count: { select: { vistos: true, meGusta: true, comentarios: true } },
-      },
-      orderBy: [{ fijado: 'desc' }, { id: 'desc' }],
-      take: 50,
+      where,
+      include: INCLUIR_LISTA,
+      orderBy,
+      skip: opciones.desde ?? 0,
+      take: Math.min(opciones.limite ?? 50, 60),
     });
-
-    const ids = anuncios.map((a) => a.id);
-    const [vistos, misLikes] = await Promise.all([
-      this.prisma.client.anuncioVisto.findMany({
-        where: { usuarioId: u.id, anuncioId: { in: ids } },
-        select: { anuncioId: true },
-      }),
-      this.prisma.client.anuncioMeGusta.findMany({
-        where: { anuncioId: { in: ids } },
-        select: { anuncioId: true, usuarioId: true, emoji: true },
-      }),
-    ]);
-    const vistosIds = new Set(vistos.map((v) => v.anuncioId));
-    // Reacciones por anuncio: cuantas de cada emoji, y cual es la mia.
-    const reaccionesDe = new Map<number, Map<string, number>>();
-    const miReaccion = new Map<number, string>();
-    for (const r of misLikes) {
-      const m = reaccionesDe.get(r.anuncioId) ?? new Map<string, number>();
-      m.set(r.emoji, (m.get(r.emoji) ?? 0) + 1);
-      reaccionesDe.set(r.anuncioId, m);
-      if (r.usuarioId === u.id) miReaccion.set(r.anuncioId, r.emoji);
-    }
-    const likesIds = new Set(misLikes.filter((r) => r.usuarioId === u.id).map((v) => v.anuncioId));
-
-    return anuncios.map((a) => ({
-      id: a.id,
-      titulo: a.titulo,
-      cuerpo: a.cuerpo,
-      fijado: a.fijado,
-      creado: a.creado,
-      eventoFecha: a.eventoFecha,
-      eventoLugar: a.eventoLugar,
-      autor: a.autor,
-      area: a.area,
-      fotos: a.fotos.map((f) => f.id),
-      vistosTotal: a._count.vistos,
-      meGusta: a._count.meGusta,
-      comentarios: a._count.comentarios,
-      yoMeGusta: likesIds.has(a.id),
-      reacciones: ordenarReacciones(reaccionesDe.get(a.id)),
-      miReaccion: miReaccion.get(a.id) ?? null,
-      loVi: vistosIds.has(a.id),
-      mio: a.autorId === u.id || esGestor,
-    }));
+    return this.aDtos(u, anuncios);
   }
 
-  /** Bytes de una foto (validando que sea de la empresa del usuario). */
+  /** Cuantos hay en cada filtro (para los chips de la pagina). */
+  async resumen(u: UsuarioSesion) {
+    const contar = async (filtro: FiltroAnuncios) =>
+      this.prisma.client.anuncio.count({ where: await this.whereListado(u, filtro) });
+    const [todos, noLeidos, fijados, eventos, mios, archivados] = await Promise.all([
+      contar('todos'),
+      contar('noLeidos'),
+      contar('fijados'),
+      contar('eventos'),
+      contar('mios'),
+      contar('archivados'),
+    ]);
+    return { todos, noLeidos, fijados, eventos, mios, archivados };
+  }
+
+  /** Un anuncio con todo: para el detalle y los enlaces directos (?id=). */
+  async detalle(u: UsuarioSesion, id: number) {
+    await this.visibleParaMi(u, id, true);
+    const anuncio = await this.prisma.client.anuncio.findUniqueOrThrow({ where: { id }, include: INCLUIR_LISTA });
+    const [dto] = await this.aDtos(u, [anuncio]);
+    const reacciones = await this.prisma.client.anuncioMeGusta.findMany({
+      where: { anuncioId: id },
+      select: { emoji: true, usuario: { select: { nombreCompleto: true, email: true } } },
+      orderBy: { creado: 'asc' },
+    });
+    const nombresPorEmoji = new Map<string, string[]>();
+    for (const r of reacciones) {
+      const lista = nombresPorEmoji.get(r.emoji) ?? [];
+      lista.push(r.usuario.nombreCompleto || r.usuario.email);
+      nombresPorEmoji.set(r.emoji, lista);
+    }
+    return {
+      ...dto!,
+      quienReacciono: [...nombresPorEmoji.entries()].map(([emoji, nombres]) => ({ emoji, nombres })),
+    };
+  }
+
+  /**
+   * Quien lo leyo y quien falta (solo quien lo publico o gestiona el tablon).
+   * La audiencia es la gente activa a la que le llega: toda la empresa o el
+   * area, sin contar al autor. Tambien se listan otros que lo vieron.
+   */
+  async lectores(u: UsuarioSesion, id: number) {
+    const anuncio = await this.visibleParaMi(u, id, true);
+    if (!this.puedoGestionar(u, anuncio)) {
+      throw new ForbiddenException('Solo quien lo publico ve quien lo leyo');
+    }
+    const [usuarios, vistos] = await Promise.all([
+      this.prisma.client.usuario.findMany({
+        where: { empresaId: u.empresaId, activo: true },
+        select: {
+          id: true,
+          nombreCompleto: true,
+          email: true,
+          empleado: {
+            select: { areaId: true, area: { select: { nombre: true } }, ficha: { select: { cargo: true, fotoUrl: true } } },
+          },
+        },
+        orderBy: { nombreCompleto: 'asc' },
+      }),
+      this.prisma.client.anuncioVisto.findMany({
+        where: { anuncioId: id },
+        select: { usuarioId: true, visto: true },
+      }),
+    ]);
+    const cuando = new Map(vistos.map((v) => [v.usuarioId, v.visto]));
+    const persona = (x: (typeof usuarios)[number]) => ({
+      id: x.id,
+      nombre: x.nombreCompleto || x.email,
+      cargo: x.empleado?.ficha?.cargo ?? null,
+      area: x.empleado?.area?.nombre ?? null,
+      fotoUrl: x.empleado?.ficha?.fotoUrl ?? null,
+      visto: cuando.get(x.id) ?? null,
+    });
+    const enAudiencia = (x: (typeof usuarios)[number]) =>
+      x.id !== anuncio.autorId && (anuncio.areaId === null || x.empleado?.areaId === anuncio.areaId);
+    const audiencia = usuarios.filter(enAudiencia);
+    const vieron = audiencia.filter((x) => cuando.has(x.id)).map(persona);
+    const faltan = audiencia.filter((x) => !cuando.has(x.id)).map(persona);
+    const otros = usuarios.filter((x) => !enAudiencia(x) && x.id !== anuncio.autorId && cuando.has(x.id)).map(persona);
+    vieron.sort((a, b) => (b.visto?.getTime() ?? 0) - (a.visto?.getTime() ?? 0));
+    const ultimo = await this.ultimoRecordatorio(u, id);
+    return {
+      audiencia: audiencia.length,
+      vieron,
+      faltan,
+      otros,
+      ultimoRecordatorio: ultimo,
+      puedoRecordar: faltan.length > 0 && (!ultimo || Date.now() - ultimo.getTime() >= ESPERA_RECORDATORIO_MS),
+    };
+  }
+
+  /** Avisar de nuevo a los que todavia no lo vieron (una vez por hora). */
+  async recordarLectura(u: UsuarioSesion, id: number) {
+    const info = await this.lectores(u, id);
+    if (info.faltan.length === 0) return { avisados: 0 };
+    if (!info.puedoRecordar) {
+      throw new BadRequestException('Ya se recordo hace menos de una hora');
+    }
+    const anuncio = await this.prisma.client.anuncio.findUniqueOrThrow({ where: { id }, select: { titulo: true } });
+    await this.prisma.client.notificacionOutbox.createMany({
+      data: info.faltan.map((p) => ({
+        empresaId: u.empresaId,
+        canal: 'inapp' as const,
+        usuarioId: p.id,
+        destinatario: String(p.id),
+        plantilla: 'anuncio_recordatorio',
+        payload: { anuncioId: id, titulo: anuncio.titulo, de: u.nombreCompleto || u.email },
+        estado: 'enviado' as const,
+        enviadoEn: new Date(),
+      })),
+    });
+    await this.auditar(u, 'anuncio.recordar', id, null, { avisados: info.faltan.length });
+    return { avisados: info.faltan.length };
+  }
+
+  /**
+   * "Agregar a mi agenda": un evento propio en la agenda con la fecha y el
+   * lugar del anuncio. Queda vinculado: si el anuncio cambia de fecha, el
+   * evento lo sigue. Si ya estaba, devuelve el mismo.
+   */
+  async agregarAMiAgenda(u: UsuarioSesion, id: number) {
+    const anuncio = await this.visibleParaMi(u, id, false);
+    if (!anuncio.eventoFecha) throw new BadRequestException('Este anuncio no tiene fecha de evento');
+    const ya = await this.prisma.client.evento.findFirst({
+      where: { anuncioId: id, creadoPorId: u.id, cancelado: false },
+      select: { id: true },
+    });
+    if (ya) return { eventoId: ya.id, yaEstaba: true };
+    const tz = await this.zona(u.empresaId);
+    const evento = await this.eventos.crear(u, {
+      titulo: anuncio.titulo,
+      descripcion: resumenDe(anuncio.cuerpo),
+      lugar: anuncio.eventoLugar,
+      ...rangoDeEvento(anuncio.eventoFecha, tz),
+      participantes: [],
+      anuncioId: id,
+    });
+    return { eventoId: evento.id, yaEstaba: false };
+  }
+
+  /** Bytes de una foto (solo si el anuncio me toca). */
   async foto(u: UsuarioSesion, fotoId: number) {
+    const alcance = await this.alcance(u);
     const foto = await this.prisma.client.anuncioFoto.findFirst({
-      where: { id: fotoId, anuncio: { empresaId: u.empresaId } },
+      where: { id: fotoId, anuncio: { empresaId: u.empresaId, ...alcance } },
       select: { mime: true, datos: true },
     });
     if (!foto) throw new NotFoundException('Foto no encontrada');
     return foto;
   }
 
-  /** Me gusta / ya no me gusta. */
   /**
    * Reaccionar con un emoji (ADR-031): una reaccion por persona. Repetir el
    * mismo emoji la quita; otro emoji la cambia. Devuelve el conteo por emoji.
    */
   async reaccionar(u: UsuarioSesion, anuncioId: number, emoji: string) {
     if (!EMOJIS.includes(emoji)) throw new BadRequestException('Emoji no permitido');
-    await this.visible(u, anuncioId);
+    await this.visibleParaMi(u, anuncioId, false);
     const clave = { anuncioId_usuarioId: { anuncioId, usuarioId: u.id } };
     const existente = await this.prisma.client.anuncioMeGusta.findUnique({ where: clave });
     let mia: string | null;
@@ -220,9 +366,10 @@ export class AnunciosService {
     return this.reaccionar(u, anuncioId, '👍');
   }
 
-  listarComentarios(u: UsuarioSesion, anuncioId: number) {
+  async listarComentarios(u: UsuarioSesion, anuncioId: number) {
+    await this.visibleParaMi(u, anuncioId, true);
     return this.prisma.client.anuncioComentario.findMany({
-      where: { anuncioId, anuncio: { empresaId: u.empresaId } },
+      where: { anuncioId },
       include: { usuario: { select: { id: true, nombreCompleto: true, email: true } } },
       orderBy: { id: 'asc' },
       take: 200,
@@ -230,7 +377,7 @@ export class AnunciosService {
   }
 
   async comentar(u: UsuarioSesion, anuncioId: number, cuerpo: string) {
-    const anuncio = await this.visible(u, anuncioId);
+    const anuncio = await this.visibleParaMi(u, anuncioId, false);
     const comentario = await this.prisma.client.anuncioComentario.create({
       data: { anuncioId, usuarioId: u.id, cuerpo },
       include: { usuario: { select: { id: true, nombreCompleto: true, email: true } } },
@@ -255,30 +402,22 @@ export class AnunciosService {
   async borrarComentario(u: UsuarioSesion, anuncioId: number, comentarioId: number) {
     const comentario = await this.prisma.client.anuncioComentario.findFirst({
       where: { id: comentarioId, anuncioId, anuncio: { empresaId: u.empresaId } },
+      include: { anuncio: { select: { autorId: true } } },
     });
     if (!comentario) throw new NotFoundException('Comentario no encontrado');
-    const esGestor = tiene(u, 'anuncios.empresa');
-    if (comentario.usuarioId !== u.id && !esGestor) {
+    // Borra quien lo escribio, quien publico el anuncio (modera lo suyo) o quien gestiona el tablon.
+    if (comentario.usuarioId !== u.id && !this.puedoGestionar(u, comentario.anuncio)) {
       throw new ForbiddenException('Este comentario no es tuyo');
     }
     await this.prisma.client.anuncioComentario.delete({ where: { id: comentarioId } });
   }
 
-  /** El anuncio existe y no esta archivado (para interactuar con el). */
-  private async visible(u: UsuarioSesion, id: number) {
-    const anuncio = await this.prisma.client.anuncio.findFirst({
-      where: { id, empresaId: u.empresaId, archivado: false },
-      select: { id: true, autorId: true, titulo: true },
-    });
-    if (!anuncio) throw new NotFoundException('Anuncio no encontrado');
-    return anuncio;
-  }
-
-  /** Marcar como vistos (al entrar al tablon). Ignora repetidos. */
+  /** Marcar como vistos (la web lo hace cuando la tarjeta estuvo en pantalla). Ignora repetidos. */
   async marcarVistos(u: UsuarioSesion, ids: number[]): Promise<void> {
     if (ids.length === 0) return;
+    const alcance = await this.alcance(u);
     const validos = await this.prisma.client.anuncio.findMany({
-      where: { id: { in: ids }, empresaId: u.empresaId },
+      where: { id: { in: ids }, empresaId: u.empresaId, ...alcance },
       select: { id: true },
     });
     if (validos.length === 0) return;
@@ -313,6 +452,222 @@ export class AnunciosService {
   }
 
   // ---------- helpers ----------
+
+  /** Filtro de visibilidad: toda la empresa, mis areas y lo mio (gestion ve todo). */
+  private async alcance(u: UsuarioSesion): Promise<Prisma.AnuncioWhereInput> {
+    if (tiene(u, 'anuncios.empresa')) return {};
+    const misAreas = await this.areasDe(u);
+    return { OR: [{ areaId: null }, { areaId: { in: misAreas } }, { autorId: u.id }] };
+  }
+
+  private puedoGestionar(u: UsuarioSesion, a: { autorId: number }): boolean {
+    return a.autorId === u.id || tiene(u, 'anuncios.empresa');
+  }
+
+  /**
+   * El anuncio existe y me toca. Archivado solo lo ve quien lo gestiona, y
+   * solo para leer (no para reaccionar ni comentar).
+   */
+  private async visibleParaMi(u: UsuarioSesion, id: number, archivadoOk: boolean) {
+    const alcance = await this.alcance(u);
+    const anuncio = await this.prisma.client.anuncio.findFirst({
+      where: { id, empresaId: u.empresaId, ...alcance },
+    });
+    if (!anuncio) throw new NotFoundException('Anuncio no encontrado');
+    if (anuncio.archivado && !(archivadoOk && this.puedoGestionar(u, anuncio))) {
+      throw new NotFoundException('Este anuncio ya no esta en el tablon');
+    }
+    return anuncio;
+  }
+
+  private async whereListado(u: UsuarioSesion, filtro: FiltroAnuncios, q?: string): Promise<Prisma.AnuncioWhereInput> {
+    const y: Prisma.AnuncioWhereInput[] = [{ empresaId: u.empresaId }, await this.alcance(u)];
+    if (filtro === 'archivados') {
+      y.push({ archivado: true });
+      if (!tiene(u, 'anuncios.empresa')) y.push({ autorId: u.id });
+    } else {
+      y.push({ archivado: false });
+    }
+    // Lo que publique yo ya esta leido.
+    if (filtro === 'noLeidos') y.push({ vistos: { none: { usuarioId: u.id } } }, { autorId: { not: u.id } });
+    if (filtro === 'fijados') y.push({ fijado: true });
+    if (filtro === 'eventos') y.push({ OR: [{ eventoFecha: { not: null } }, { eventoLugar: { not: null } }] });
+    if (filtro === 'proximos') y.push({ eventoFecha: { gte: inicioDeHoy(await this.zona(u.empresaId)) } });
+    if (filtro === 'mios') y.push({ autorId: u.id });
+    const texto = q?.trim();
+    if (texto) {
+      y.push({
+        OR: [
+          { titulo: { contains: texto, mode: 'insensitive' } },
+          { cuerpo: { contains: texto, mode: 'insensitive' } },
+        ],
+      });
+    }
+    return { AND: y };
+  }
+
+  /** De filas de la base a lo que ve la web: conteos, mi reaccion, visto, agenda y lectura. */
+  private async aDtos(u: UsuarioSesion, anuncios: AnuncioLista[]) {
+    const ids = anuncios.map((a) => a.id);
+    if (ids.length === 0) return [];
+    const gestionables = anuncios.filter((a) => this.puedoGestionar(u, a));
+    const [vistos, reacciones, enAgenda, vistosAjenos, usuarios] = await Promise.all([
+      this.prisma.client.anuncioVisto.findMany({
+        where: { usuarioId: u.id, anuncioId: { in: ids } },
+        select: { anuncioId: true },
+      }),
+      this.prisma.client.anuncioMeGusta.findMany({
+        where: { anuncioId: { in: ids } },
+        select: { anuncioId: true, usuarioId: true, emoji: true },
+      }),
+      this.prisma.client.evento.findMany({
+        where: { anuncioId: { in: ids }, creadoPorId: u.id, cancelado: false },
+        select: { anuncioId: true },
+      }),
+      gestionables.length
+        ? this.prisma.client.anuncioVisto.findMany({
+            where: { anuncioId: { in: gestionables.map((a) => a.id) } },
+            select: { anuncioId: true, usuarioId: true },
+          })
+        : Promise.resolve([]),
+      gestionables.length
+        ? this.prisma.client.usuario.findMany({
+            where: { empresaId: u.empresaId, activo: true },
+            select: { id: true, empleado: { select: { areaId: true } } },
+          })
+        : Promise.resolve([]),
+    ]);
+    const vistosIds = new Set(vistos.map((v) => v.anuncioId));
+    const agendaIds = new Set(enAgenda.map((e) => e.anuncioId));
+    // Reacciones por anuncio: cuantas de cada emoji, y cual es la mia.
+    const reaccionesDe = new Map<number, Map<string, number>>();
+    const miReaccion = new Map<number, string>();
+    for (const r of reacciones) {
+      const m = reaccionesDe.get(r.anuncioId) ?? new Map<string, number>();
+      m.set(r.emoji, (m.get(r.emoji) ?? 0) + 1);
+      reaccionesDe.set(r.anuncioId, m);
+      if (r.usuarioId === u.id) miReaccion.set(r.anuncioId, r.emoji);
+    }
+    // Lectura (visto por X de Y) solo para lo que gestiono.
+    const lectoresDe = new Map<number, Set<number>>();
+    for (const v of vistosAjenos) {
+      const s = lectoresDe.get(v.anuncioId) ?? new Set<number>();
+      s.add(v.usuarioId);
+      lectoresDe.set(v.anuncioId, s);
+    }
+    const lectura = (a: AnuncioLista) => {
+      if (!this.puedoGestionar(u, a)) return null;
+      const audiencia = usuarios.filter(
+        (x) => x.id !== a.autorId && (a.areaId === null || x.empleado?.areaId === a.areaId),
+      );
+      const leyeron = lectoresDe.get(a.id) ?? new Set<number>();
+      return { vieron: audiencia.filter((x) => leyeron.has(x.id)).length, audiencia: audiencia.length };
+    };
+
+    return anuncios.map((a) => ({
+      id: a.id,
+      titulo: a.titulo,
+      cuerpo: a.cuerpo,
+      fijado: a.fijado,
+      archivado: a.archivado,
+      creado: a.creado,
+      actualizado: a.actualizado,
+      eventoFecha: a.eventoFecha,
+      eventoLugar: a.eventoLugar,
+      autor: a.autor,
+      area: a.area,
+      fotos: a.fotos.map((f) => f.id),
+      vistosTotal: a._count.vistos,
+      meGusta: a._count.meGusta,
+      comentarios: a._count.comentarios,
+      yoMeGusta: miReaccion.has(a.id),
+      reacciones: ordenarReacciones(reaccionesDe.get(a.id)),
+      miReaccion: miReaccion.get(a.id) ?? null,
+      loVi: vistosIds.has(a.id) || a.autorId === u.id,
+      mio: this.puedoGestionar(u, a),
+      enMiAgenda: agendaIds.has(a.id),
+      lectura: lectura(a),
+    }));
+  }
+
+  /**
+   * Si cambio la fecha, el lugar o el titulo de un anuncio de evento, los
+   * eventos que la gente sumo a su agenda lo siguen (y se les avisa si cambio
+   * la fecha). Si el anuncio dejo de tener fecha, esos eventos se cancelan.
+   */
+  private async sincronizarAgendas(
+    u: UsuarioSesion,
+    antes: { id: number; titulo: string; eventoFecha: Date | null; eventoLugar: string | null },
+    despues: { titulo: string; eventoFecha: Date | null; eventoLugar: string | null },
+  ): Promise<void> {
+    const cambioFecha = (antes.eventoFecha?.getTime() ?? null) !== (despues.eventoFecha?.getTime() ?? null);
+    if (!cambioFecha && antes.eventoLugar === despues.eventoLugar && antes.titulo === despues.titulo) return;
+    const vinculados = await this.prisma.client.evento.findMany({
+      where: { anuncioId: antes.id, cancelado: false },
+      select: { id: true, creadoPorId: true },
+    });
+    if (vinculados.length === 0) return;
+    if (!despues.eventoFecha) {
+      for (const e of vinculados) {
+        await this.prisma.client.evento.update({ where: { id: e.id }, data: { cancelado: true } });
+        await this.recordatorios.cancelar(e.id);
+      }
+      await this.avisarAgendas(u, vinculados, 'evento_cancelado', despues.titulo);
+      return;
+    }
+    const tz = await this.zona(u.empresaId);
+    const r = rangoDeEvento(despues.eventoFecha, tz);
+    for (const e of vinculados) {
+      await this.prisma.client.evento.update({
+        where: { id: e.id },
+        data: {
+          titulo: despues.titulo,
+          lugar: despues.eventoLugar,
+          inicia: new Date(r.inicia),
+          termina: new Date(r.termina),
+          todoElDia: r.todoElDia,
+        },
+      });
+      await this.recordatorios.planificar(e.id);
+    }
+    if (cambioFecha) await this.avisarAgendas(u, vinculados, 'evento_actualizado', despues.titulo);
+  }
+
+  private async avisarAgendas(
+    u: UsuarioSesion,
+    eventos: Array<{ id: number; creadoPorId: number }>,
+    plantilla: 'evento_actualizado' | 'evento_cancelado',
+    titulo: string,
+  ): Promise<void> {
+    const aAvisar = eventos.filter((e) => e.creadoPorId !== u.id);
+    if (aAvisar.length === 0) return;
+    await this.prisma.client.notificacionOutbox.createMany({
+      data: aAvisar.map((e) => ({
+        empresaId: u.empresaId,
+        canal: 'inapp' as const,
+        usuarioId: e.creadoPorId,
+        destinatario: String(e.creadoPorId),
+        plantilla,
+        payload: { eventoId: e.id, titulo },
+        estado: 'enviado' as const,
+        enviadoEn: new Date(),
+      })),
+    });
+  }
+
+  private async ultimoRecordatorio(u: UsuarioSesion, id: number): Promise<Date | null> {
+    const fila = await this.prisma.client.auditoria.findFirst({
+      where: { empresaId: u.empresaId, entidad: 'anuncio', entidadId: String(id), accion: 'anuncio.recordar' },
+      orderBy: { id: 'desc' },
+      select: { cuando: true },
+    });
+    return fila?.cuando ?? null;
+  }
+
+  private async zona(empresaId: number): Promise<string> {
+    const e = await this.prisma.client.empresa.findUnique({ where: { id: empresaId }, select: { timezone: true } });
+    return e?.timezone || ZONA_POR_DEFECTO;
+  }
 
   /** areaId null = toda la empresa (solo gestion); jefe solo a sus areas. */
   private async validarDestino(u: UsuarioSesion, areaId: number | null): Promise<number | null> {
@@ -406,9 +761,17 @@ const INCLUIR = {
   area: { select: { id: true, nombre: true, color: true } },
 } as const;
 
+const INCLUIR_LISTA = {
+  ...INCLUIR,
+  fotos: { select: { id: true }, orderBy: { orden: 'asc' } },
+  _count: { select: { vistos: true, meGusta: true, comentarios: true } },
+} satisfies Prisma.AnuncioInclude;
+
+type AnuncioLista = Prisma.AnuncioGetPayload<{ include: typeof INCLUIR_LISTA }>;
+
 /** base64 -> Buffer validando cantidad, formato y peso. */
 function decodificarFotos(fotos: FotoInput[]): Array<{ mime: string; datos: Buffer }> {
-  if (fotos.length > 4) throw new BadRequestException('Hasta 4 fotos por anuncio');
+  if (fotos.length > MAX_FOTOS) throw new BadRequestException('Hasta 4 fotos por anuncio');
   return fotos.map((f) => {
     if (!MIMES_FOTO.has(f.mime)) {
       throw new BadRequestException('Formato de foto no soportado (JPG, PNG o WebP)');
@@ -419,6 +782,37 @@ function decodificarFotos(fotos: FotoInput[]): Array<{ mime: string; datos: Buff
     }
     return { mime: f.mime, datos };
   });
+}
+
+/**
+ * La fecha del anuncio como evento de agenda: a las 00:00 de la empresa es
+ * "todo el dia"; con hora, dura una hora.
+ */
+function rangoDeEvento(fecha: Date, tz: string): { inicia: string; termina: string; todoElDia: boolean } {
+  const local = new TZDate(fecha.getTime(), tz);
+  if (local.getHours() === 0 && local.getMinutes() === 0) {
+    const dos = (n: number) => String(n).padStart(2, '0');
+    const dia = `${local.getFullYear()}-${dos(local.getMonth() + 1)}-${dos(local.getDate())}`;
+    return { inicia: `${dia}T00:00:00Z`, termina: `${dia}T23:59:59Z`, todoElDia: true };
+  }
+  return {
+    inicia: fecha.toISOString(),
+    termina: new Date(fecha.getTime() + 60 * 60 * 1000).toISOString(),
+    todoElDia: false,
+  };
+}
+
+/** Las 00:00 de hoy en la zona de la empresa. */
+function inicioDeHoy(tz: string): Date {
+  const ahora = new TZDate(Date.now(), tz);
+  return new Date(new TZDate(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), 0, 0, 0, tz).getTime());
+}
+
+/** El cuerpo recortado para la descripcion del evento de agenda. */
+function resumenDe(cuerpo: string): string {
+  const limpio = cuerpo.trim();
+  const corto = limpio.length > 400 ? `${limpio.slice(0, 400)}...` : limpio;
+  return `${corto}\n\n(Desde el tablon de anuncios)`;
 }
 
 /** Los emojis que se pueden usar para reaccionar, en el orden del selector. */

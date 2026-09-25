@@ -15,6 +15,7 @@ import { BrandingService } from '../../core/branding.service';
 import { PomodoroService, SONIDOS, type FasePomodoro } from '../../core/pomodoro.service';
 import { colorPrioridad, type TareaDto } from '../agenda/agenda.types';
 import { AnuncioCard, type AnuncioDto } from '../anuncios/anuncio-card';
+import { AnuncioDialogo } from '../anuncios/anuncio-dialogo';
 import type { KpiDia } from '../dashboard/dashboard-base';
 import { etiquetaCategoria, iconoCategoria, tamanoLegible, type DocumentoDto } from '../configuracion/documentos-config';
 
@@ -54,7 +55,7 @@ interface CumpleLite {
 interface AvisoLite {
   id: number;
   plantilla: string;
-  payload: { titulo?: string; de?: string; tipo?: string } | null;
+  payload: { titulo?: string; de?: string; tipo?: string; anuncioId?: number } | null;
   creado: string;
 }
 
@@ -122,6 +123,7 @@ const MESES = [
     TagModule,
     DialogModule,
     AnuncioCard,
+    AnuncioDialogo,
   ],
   templateUrl: './inicio.html',
 })
@@ -188,7 +190,8 @@ export class Inicio implements OnInit, OnDestroy {
   /** Manuales, politicas y formularios que me tocan (ADR-030). */
   readonly documentos = signal<DocumentoDto[]>([]);
   /** Anuncio abierto en el dialogo de detalle (tarjeta completa: fotos, video, comentarios). */
-  readonly anuncioAbierto = signal<AnuncioDto | null>(null);
+  /** El anuncio abierto en el detalle (por id: el dialogo lo carga completo). */
+  readonly anuncioAbierto = signal<number | null>(null);
   readonly iconoDoc = iconoCategoria;
   readonly etiquetaDoc = etiquetaCategoria;
   readonly tamanoDoc = tamanoLegible;
@@ -332,11 +335,8 @@ export class Inicio implements OnInit, OnDestroy {
     // Un anuncio por vista, de a uno hacia la derecha; los no leidos primero. El resto vive en Ver todos.
     const feed = [...lista].sort((a, b) => Number(a.loVi) - Number(b.loVi)).slice(0, 6);
     this.anuncios.set(feed);
+    // El "visto" lo marca cada tarjeta cuando de verdad estuvo en pantalla.
     this.nuevosAnuncios.set(new Set(feed.filter((a) => !a.loVi).map((a) => a.id)));
-    const sinVer = feed.filter((a) => !a.loVi).map((a) => a.id);
-    if (sinVer.length) {
-      void this.api.post('/anuncios/vistos', { ids: sinVer }).catch(() => undefined);
-    }
   }
 
   recargarAnuncios(): void {
@@ -377,9 +377,9 @@ export class Inicio implements OnInit, OnDestroy {
     this.indiceTablon.set(Math.round(el.scrollLeft / paso));
   }
 
-  /** Editar se hace en la pagina del tablon. */
-  irAlTablon(): void {
-    void this.router.navigate(['/anuncios']);
+  /** Editar se hace en la pagina del tablon: llega con el editor abierto. */
+  irAlTablon(a?: AnuncioDto): void {
+    void this.router.navigate(['/anuncios'], a ? { queryParams: { editar: a.id } } : {});
   }
 
   ngOnDestroy(): void {
@@ -645,6 +645,11 @@ export class Inicio implements OnInit, OnDestroy {
 
   rutaAviso(a: AvisoLite): string {
     return a.plantilla.startsWith('permiso') ? '/permisos' : a.plantilla.startsWith('anuncio') ? '/anuncios' : '/agenda';
+  }
+
+  /** Los avisos del tablon abren ese anuncio (?id=). */
+  paramsAviso(a: AvisoLite): Record<string, number> {
+    return a.plantilla.startsWith('anuncio') && a.payload?.anuncioId ? { id: a.payload.anuncioId } : {};
   }
 
   nombresDe(lista: Array<{ nombre: string }>): string {

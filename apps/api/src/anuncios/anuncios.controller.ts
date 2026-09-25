@@ -9,6 +9,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
   Res,
   UseGuards,
 } from '@nestjs/common';
@@ -18,7 +19,7 @@ import type { UsuarioSesion } from '@asistencia/shared';
 import { SessionGuard } from '../auth/session.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
-import { AnunciosService } from './anuncios.service';
+import { AnunciosService, FILTROS_ANUNCIOS } from './anuncios.service';
 
 const fotoSchema = z.object({
   mime: z.string().max(50),
@@ -41,6 +42,14 @@ const comentarioSchema = z.object({
 
 const editarSchema = anuncioSchema.partial().extend({
   archivado: z.boolean().optional(),
+  fotosQuitar: z.array(z.number().int().positive()).max(4).optional(),
+});
+
+const listarSchema = z.object({
+  filtro: z.enum(FILTROS_ANUNCIOS).optional(),
+  q: z.string().trim().max(100).optional(),
+  desde: z.coerce.number().int().min(0).max(10_000).optional(),
+  limite: z.coerce.number().int().min(1).max(60).optional(),
 });
 
 const vistosSchema = z.object({
@@ -59,14 +68,47 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
 export class AnunciosController {
   constructor(private readonly anuncios: AnunciosService) {}
 
+  /** Sin parametros: los ultimos 50, fijados primero. Con filtro, busqueda y paginado para /anuncios. */
   @Get()
-  listar(@UsuarioActual() u: UsuarioSesion) {
-    return this.anuncios.listar(u);
+  listar(@UsuarioActual() u: UsuarioSesion, @Query() query: unknown) {
+    return this.anuncios.listar(u, parse(listarSchema, query));
+  }
+
+  /** Cuantos hay en cada filtro (chips de la pagina). */
+  @Get('resumen')
+  resumen(@UsuarioActual() u: UsuarioSesion) {
+    return this.anuncios.resumen(u);
   }
 
   @Get('destinos')
   destinos(@UsuarioActual() u: UsuarioSesion) {
     return this.anuncios.destinos(u);
+  }
+
+  /** Un anuncio con todo (detalle y enlaces directos). */
+  @Get(':id')
+  detalle(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    return this.anuncios.detalle(u, id);
+  }
+
+  /** Quien lo leyo y quien falta: solo quien lo publico o gestiona el tablon. */
+  @Get(':id/lectores')
+  lectores(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    return this.anuncios.lectores(u, id);
+  }
+
+  /** Avisar de nuevo a quienes no lo vieron (una vez por hora). */
+  @Post(':id/recordar')
+  @HttpCode(200)
+  recordar(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    return this.anuncios.recordarLectura(u, id);
+  }
+
+  /** "Agregar a mi agenda" en un anuncio de evento. */
+  @Post(':id/agenda')
+  @HttpCode(200)
+  agenda(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    return this.anuncios.agregarAMiAgenda(u, id);
   }
 
   @Post()

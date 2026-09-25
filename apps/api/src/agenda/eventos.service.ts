@@ -27,6 +27,8 @@ export interface CrearEventoInput {
   recordatorios?: number[];
   /** Repeticion (ADR-028); null o ausente = una sola vez. */
   repetir?: Repetir | null;
+  /** Uso interno: el evento nace de "Agregar a mi agenda" en un anuncio y lo sigue. */
+  anuncioId?: number;
 }
 
 export interface EditarEventoInput {
@@ -83,6 +85,7 @@ export class EventosService {
         areaId: soloArea(grupo.etiquetas),
         ...(input.recordatorios ? { recordatorios: limpiarRecordatorios(input.recordatorios) } : {}),
         recurrencia: input.repetir ? construirRegla(input.repetir, inicia) : null,
+        anuncioId: input.anuncioId ?? null,
         participantes: {
           create: [
             { usuarioId: u.id, respuesta: 'acepta' as const },

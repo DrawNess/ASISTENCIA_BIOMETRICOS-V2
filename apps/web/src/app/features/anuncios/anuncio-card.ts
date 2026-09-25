@@ -1,14 +1,29 @@
-import { Component, inject, input, output, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  ElementRef,
+  HostListener,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
 import { HttpErrorResponse } from '@angular/common/http';
-import { MessageService } from 'primeng/api';
+import { MessageService, type MenuItem } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
+import { MenuModule } from 'primeng/menu';
 import { ApiService } from '../../core/api.service';
+import { pleno, suave } from '../../core/colores';
 import { AuthService } from '../../core/auth.service';
 
 export interface AnuncioDto {
@@ -16,7 +31,9 @@ export interface AnuncioDto {
   titulo: string;
   cuerpo: string;
   fijado: boolean;
+  archivado?: boolean;
   creado: string;
+  actualizado?: string;
   eventoFecha: string | null;
   eventoLugar: string | null;
   autor: { id: number; nombreCompleto: string | null; email: string };
@@ -30,7 +47,14 @@ export interface AnuncioDto {
   reacciones?: Array<{ emoji: string; total: number }>;
   miReaccion?: string | null;
   loVi: boolean;
+  /** Lo puedo gestionar: lo publique yo o gestiono el tablon. */
   mio: boolean;
+  /** Ya lo sume a mi agenda (anuncio de evento). */
+  enMiAgenda?: boolean;
+  /** Visto por X de Y (solo si lo gestiono). */
+  lectura?: { vieron: number; audiencia: number } | null;
+  /** Solo en el detalle: quien reacciono con cada emoji. */
+  quienReacciono?: Array<{ emoji: string; nombres: string[] }>;
 }
 
 /** Los emojis del selector, en el mismo orden que la API. */
@@ -43,19 +67,42 @@ export interface ComentarioDto {
   usuario: { id: number; nombreCompleto: string | null; email: string };
 }
 
+export interface LectorDto {
+  id: number;
+  nombre: string;
+  cargo: string | null;
+  area: string | null;
+  fotoUrl: string | null;
+  visto: string | null;
+}
+
+export interface LectoresDto {
+  audiencia: number;
+  vieron: LectorDto[];
+  faltan: LectorDto[];
+  otros: LectorDto[];
+  ultimoRecordatorio: string | null;
+  puedoRecordar: boolean;
+}
+
 const YOUTUBE = /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]{11})/;
+const URLS = /https?:\/\/[^\s<]+[^\s<.,;:!?)\]"'»]/g;
 const PALETA = ['#004ab1', '#29a8e0', '#21b0a0', '#f5c33b', '#f28c38', '#6abf69', '#8b7fd4', '#e05d5d'];
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const DIAS = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
 
 /**
- * Tarjeta de anuncio estilo red social: autor con avatar, fotos, video de
- * YouTube embebido, me gusta y comentarios. Se usa en el feed del Inicio y
- * en la pagina /anuncios.
+ * Tarjeta de anuncio. Compacta (cuadrada, estilo Instagram) en el carrusel del
+ * Inicio y en la grilla de /anuncios; completa en el detalle: galeria sin
+ * recortes, evento con "Agregar a mi agenda", reacciones con quien reacciono,
+ * comentarios y, para quien lo publico, quien lo vio y quien falta.
+ * El "visto" se marca cuando la tarjeta estuvo de verdad en pantalla.
  */
 @Component({
   selector: 'app-anuncio-card',
-  imports: [DatePipe, FormsModule, ButtonModule, DialogModule, InputTextModule],
+  imports: [DatePipe, NgTemplateOutlet, FormsModule, ButtonModule, DialogModule, InputTextModule, MenuModule],
   templateUrl: './anuncio-card.html',
-  // El host ocupa el alto que le da el contenedor (cuadrado en el carrusel del Inicio)
+  // El host ocupa el alto que le da el contenedor (cuadrado en el carrusel y la grilla)
   host: { class: 'block h-full min-h-0' },
 })
 export class AnuncioCard {
@@ -64,61 +111,137 @@ export class AnuncioCard {
   private readonly toast = inject(MessageService);
   private readonly sanitizador = inject(DomSanitizer);
   private readonly router = inject(Router);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly anuncio = input.required<AnuncioDto>();
   /** Marcar con el badge Nuevo (lo decide el contenedor). */
   readonly nuevo = input(false);
-  /** Version compacta estilo Bizneo (para el Inicio): recorta y enlaza. */
+  /** Version compacta (Inicio y grilla): abre el detalle al tocarla. */
   readonly compacto = input(false);
   readonly editar = output<AnuncioDto>();
   readonly cambio = output<void>();
-  /** En compacto: el contenedor decide como abrir el detalle (dialogo en el Inicio). */
+  /** En compacto: el contenedor abre el detalle. */
   readonly abrir = output<AnuncioDto>();
+  /** Se marco como visto (para que el contenedor descuente "no leidos"). */
+  readonly visto = output<number>();
+  /** En un dialogo ancho: con foto o video, la media a la izquierda (estilo Instagram). */
+  readonly amplio = input(false);
+  /** Muestra la X de cerrar en la cabecera (el dialogo la escucha). */
+  readonly cerrable = input(false);
+  readonly cerrar = output<void>();
+
+  /** Pantalla de escritorio (lg): ahi entra el modo de dos columnas. */
+  readonly esAncho = signal(typeof matchMedia === 'function' && matchMedia('(min-width: 1024px)').matches);
+  readonly dosColumnas = computed(
+    () => this.amplio() && this.esAncho() && (this.anuncio().fotos.length > 0 || YOUTUBE.test(this.anuncio().cuerpo)),
+  );
 
   // interaccion local (optimista, sin recargar todo el feed)
-  readonly meGusta = signal<number | null>(null);
-  readonly yoMeGusta = signal<boolean | null>(null);
   readonly reaccionesLocal = signal<Array<{ emoji: string; total: number }> | null>(null);
   readonly miReaccionLocal = signal<string | null | undefined>(undefined);
   readonly selectorAbierto = signal(false);
   readonly emojis = EMOJIS;
-  readonly comentariosAbiertos = signal(false);
   readonly listaComentarios = signal<ComentarioDto[]>([]);
   readonly cargandoComentarios = signal(false);
   readonly totalComentarios = signal<number | null>(null);
-  readonly fotoAmpliada = signal<number | null>(null);
+  readonly enviandoComentario = signal(false);
   nuevoComentario = '';
 
+  /** Galeria del detalle: foto actual y visor a pantalla completa. */
+  readonly fotoIndice = signal(0);
+  readonly visorAbierto = signal(false);
+
+  readonly vistoLocal = signal(false);
+  readonly enAgendaLocal = signal<boolean | null>(null);
+  readonly agregandoAgenda = signal(false);
+  readonly confirmandoArchivo = signal(false);
+
+  /** Quien lo vio (solo para quien lo gestiona). */
+  readonly lectoresAbierto = signal(false);
+  readonly lectores = signal<LectoresDto | null>(null);
+  readonly pestanaLectores = signal<'vieron' | 'faltan' | 'otros'>('vieron');
+  readonly buscarLector = signal('');
+  readonly recordando = signal(false);
+
+  /** YouTube no tiene la miniatura grande de todos los videos: si falla, la clasica. */
+  readonly miniaturaBaja = signal(false);
+
   private video?: SafeResourceUrl | null;
+  private videoDeId?: number;
+
+  constructor() {
+    // El detalle trae los comentarios de una.
+    effect(() => {
+      const id = this.anuncio().id;
+      if (this.compacto()) return;
+      untracked(() => void this.cargarComentarios(id));
+    });
+    afterNextRender(() => {
+      this.observarVisto();
+      if (typeof matchMedia !== 'function') return;
+      const consulta = matchMedia('(min-width: 1024px)');
+      const cambio = (e: MediaQueryListEvent) => this.esAncho.set(e.matches);
+      consulta.addEventListener('change', cambio);
+      this.destroyRef.onDestroy(() => consulta.removeEventListener('change', cambio));
+    });
+  }
+
+  // ---------- visto: cuando la tarjeta estuvo un segundo en pantalla ----------
+
+  private observarVisto(): void {
+    if (this.anuncio().loVi || typeof IntersectionObserver === 'undefined') return;
+    let espera: ReturnType<typeof setTimeout> | undefined;
+    const observador = new IntersectionObserver(
+      ([e]) => {
+        if (!e) return;
+        const alcanza = e.intersectionRatio >= 0.6 || e.intersectionRect.height >= window.innerHeight * 0.5;
+        if (e.isIntersecting && alcanza) {
+          espera ??= setTimeout(() => {
+            observador.disconnect();
+            this.marcarVisto();
+          }, 1000);
+        } else if (espera) {
+          clearTimeout(espera);
+          espera = undefined;
+        }
+      },
+      { threshold: [0, 0.3, 0.6, 1] },
+    );
+    observador.observe(this.host.nativeElement);
+    this.destroyRef.onDestroy(() => {
+      observador.disconnect();
+      if (espera) clearTimeout(espera);
+    });
+  }
+
+  private marcarVisto(): void {
+    if (this.anuncio().loVi || this.vistoLocal()) return;
+    this.vistoLocal.set(true);
+    void this.api.post('/anuncios/vistos', { ids: [this.anuncio().id] }).catch(() => undefined);
+    this.visto.emit(this.anuncio().id);
+  }
+
+  vistos(): number {
+    return this.anuncio().vistosTotal + (this.vistoLocal() && !this.anuncio().loVi ? 1 : 0);
+  }
+
+  // ---------- media ----------
 
   urlFoto(fotoId: number): string {
     return `/api/v1/anuncios/fotos/${fotoId}`;
   }
 
   videoDe(): SafeResourceUrl | null {
-    if (this.video === undefined) {
+    if (this.videoDeId !== this.anuncio().id) {
       const id = YOUTUBE.exec(this.anuncio().cuerpo)?.[1];
       this.video = id
         ? this.sanitizador.bypassSecurityTrustResourceUrl(`https://www.youtube.com/embed/${id}`)
         : null;
+      this.videoDeId = this.anuncio().id;
     }
-    return this.video;
+    return this.video ?? null;
   }
-
-  /** En compacto el video va como miniatura (sin iframe), enlazando al tablon. */
-  /** El cuerpo sin la URL del video cuando ya se muestra la miniatura: la URL cruda no dice nada. */
-  cuerpoVisible(): string {
-    const cuerpo = this.anuncio().cuerpo;
-    if (!this.miniaturaVideo()) return cuerpo;
-    return cuerpo
-      .split('\n')
-      .filter((l) => !YOUTUBE.test(l))
-      .join('\n')
-      .trim();
-  }
-
-  /** YouTube no tiene la miniatura grande de todos los videos: si falla, la clasica. */
-  readonly miniaturaBaja = signal(false);
 
   miniaturaVideo(): string | null {
     const id = YOUTUBE.exec(this.anuncio().cuerpo)?.[1];
@@ -126,21 +249,149 @@ export class AnuncioCard {
     return `https://img.youtube.com/vi/${id}/${this.miniaturaBaja() ? 'hqdefault' : 'maxresdefault'}.jpg`;
   }
 
+  /** El cuerpo sin la URL del video cuando ya se muestra el video: la URL cruda no dice nada. */
+  cuerpoVisible(): string {
+    const cuerpo = this.anuncio().cuerpo;
+    if (!YOUTUBE.test(cuerpo)) return cuerpo;
+    return cuerpo
+      .split('\n')
+      .filter((l) => !YOUTUBE.test(l))
+      .join('\n')
+      .trim();
+  }
+
   /** Texto corto sin saltos: en la tarjeta compacta sin media va grande y centrado. */
   esCorto(texto: string): boolean {
     return texto.length <= 140 && !texto.includes('\n');
   }
 
-  /** En compacto avisa al contenedor; si nadie lo toma, va al tablon completo. */
+  /** Texto en pedazos para que los enlaces se puedan tocar (sin innerHTML). */
+  segmentos(texto: string): Array<{ t: string; url?: string }> {
+    const partes: Array<{ t: string; url?: string }> = [];
+    let ultimo = 0;
+    for (const m of texto.matchAll(URLS)) {
+      const i = m.index ?? 0;
+      if (i > ultimo) partes.push({ t: texto.slice(ultimo, i) });
+      partes.push({ t: m[0], url: m[0] });
+      ultimo = i + m[0].length;
+    }
+    if (ultimo < texto.length) partes.push({ t: texto.slice(ultimo) });
+    return partes;
+  }
+
+  /** La foto que muestra la galeria (o la primera si el indice quedo fuera). */
+  fotoActual(): number {
+    const fotos = this.anuncio().fotos;
+    return fotos[this.fotoIndice()] ?? fotos[0] ?? 0;
+  }
+
+  moverFoto(paso: number): void {
+    const n = this.anuncio().fotos.length;
+    if (n < 2) return;
+    this.fotoIndice.set((this.fotoIndice() + paso + n) % n);
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  teclas(e: KeyboardEvent): void {
+    if (!this.visorAbierto()) return;
+    if (e.key === 'ArrowRight') this.moverFoto(1);
+    if (e.key === 'ArrowLeft') this.moverFoto(-1);
+  }
+
+  /** En compacto avisa al contenedor para que abra el detalle. */
   irAlTablon(): void {
     this.abrir.emit(this.anuncio());
-    if (!this.compacto()) void this.router.navigate(['/anuncios']);
+  }
+
+  // ---------- fechas ----------
+
+  /** "hace 5 min", "hace 3 h", "ayer", "hace 4 dias" o la fecha. */
+  haceCuanto(iso: string | null | undefined): string {
+    if (!iso) return '';
+    const d = new Date(iso);
+    const seg = (Date.now() - d.getTime()) / 1000;
+    if (seg < 60) return 'recien';
+    const min = Math.floor(seg / 60);
+    if (min < 60) return `hace ${min} min`;
+    const h = Math.floor(min / 60);
+    if (h < 24) return `hace ${h} h`;
+    const dias = Math.floor(h / 24);
+    if (dias === 1) return 'ayer';
+    if (dias < 7) return `hace ${dias} dias`;
+    const anio = d.getFullYear() !== new Date().getFullYear() ? ` ${d.getFullYear()}` : '';
+    return `${d.getDate()} ${MESES[d.getMonth()]!.slice(0, 3)}${anio}`;
+  }
+
+  /** "Viernes 14 de octubre". */
+  fechaLarga(iso: string): string {
+    const d = new Date(iso);
+    const dia = DIAS[d.getDay()]!;
+    return `${dia[0]!.toUpperCase()}${dia.slice(1)} ${d.getDate()} de ${MESES[d.getMonth()]}`;
+  }
+
+  mesCorto(iso: string): string {
+    return MESES[new Date(iso).getMonth()]!.slice(0, 3);
+  }
+
+  diaDe(iso: string): number {
+    return new Date(iso).getDate();
+  }
+
+  /** El evento tiene hora (no es "todo el dia" a medianoche). */
+  conHora(iso: string): boolean {
+    const d = new Date(iso);
+    return d.getHours() !== 0 || d.getMinutes() !== 0;
+  }
+
+  /** El evento es hoy o mas adelante. */
+  eventoPorVenir(iso: string): boolean {
+    const hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
+    return new Date(iso) >= hoy;
+  }
+
+  // ---------- personas ----------
+
+  nombreDe(u: { nombreCompleto: string | null; email: string }): string {
+    return u.nombreCompleto || u.email;
+  }
+
+  iniciales(u: { nombreCompleto: string | null; email: string } | string): string {
+    const nombre = typeof u === 'string' ? u : this.nombreDe(u);
+    return (
+      nombre
+        .split(/[\s@.]+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((p) => p[0]?.toUpperCase() ?? '')
+        .join('') || '?'
+    );
+  }
+
+  colorDe(u: { nombreCompleto: string | null; email: string } | string): string {
+    const nombre = typeof u === 'string' ? u : this.nombreDe(u);
+    let h = 0;
+    for (const c of nombre) h = (h * 31 + c.charCodeAt(0)) | 0;
+    return PALETA[Math.abs(h) % PALETA.length]!;
+  }
+
+  yo(): { nombreCompleto: string | null; email: string } {
+    const u = this.auth.usuario();
+    return { nombreCompleto: u?.nombreCompleto ?? null, email: u?.email ?? '' };
+  }
+
+  miComentario(c: ComentarioDto): boolean {
+    return c.usuario.id === this.auth.usuario()?.id;
   }
 
   // ---------- reacciones ----------
 
   reacciones(): Array<{ emoji: string; total: number }> {
-    return this.reaccionesLocal() ?? this.anuncio().reacciones ?? (this.anuncio().meGusta > 0 ? [{ emoji: '👍', total: this.anuncio().meGusta }] : []);
+    return (
+      this.reaccionesLocal() ??
+      this.anuncio().reacciones ??
+      (this.anuncio().meGusta > 0 ? [{ emoji: '👍', total: this.anuncio().meGusta }] : [])
+    );
   }
 
   miReaccion(): string | null {
@@ -149,8 +400,15 @@ export class AnuncioCard {
     return this.anuncio().miReaccion ?? (this.anuncio().yoMeGusta ? '👍' : null);
   }
 
-  totalReacciones(): number {
-    return this.reacciones().reduce((n, r) => n + r.total, 0);
+  /** Quien reacciono con ese emoji (en el detalle), con "Vos" si fui yo. */
+  quienes(emoji: string): string {
+    const lista = this.anuncio().quienReacciono;
+    const base = (lista?.find((r) => r.emoji === emoji)?.nombres ?? []).filter(
+      (n) => n !== this.nombreDe(this.yo()),
+    );
+    const nombres = this.miReaccion() === emoji ? ['Vos', ...base] : base;
+    if (!lista) return this.miReaccion() === emoji ? 'Quitar mi reaccion' : `Reaccionar con ${emoji}`;
+    return nombres.length ? nombres.join(', ') : `Reaccionar con ${emoji}`;
   }
 
   /** Reaccionar: optimista; el mismo emoji quita, otro cambia. */
@@ -161,7 +419,12 @@ export class AnuncioCard {
     if (antes.mia) conteo.set(antes.mia, (conteo.get(antes.mia) ?? 1) - 1);
     const nueva = antes.mia === emoji ? null : emoji;
     if (nueva) conteo.set(nueva, (conteo.get(nueva) ?? 0) + 1);
-    this.reaccionesLocal.set([...conteo.entries()].filter(([, t]) => t > 0).map(([e, total]) => ({ emoji: e, total })).sort((a, b) => b.total - a.total));
+    this.reaccionesLocal.set(
+      [...conteo.entries()]
+        .filter(([, t]) => t > 0)
+        .map(([e, total]) => ({ emoji: e, total }))
+        .sort((a, b) => b.total - a.total),
+    );
     this.miReaccionLocal.set(nueva);
     try {
       const r = await this.api.post<{ reacciones: Array<{ emoji: string; total: number }>; miReaccion: string | null }>(
@@ -170,99 +433,44 @@ export class AnuncioCard {
       );
       this.reaccionesLocal.set(r.reacciones);
       this.miReaccionLocal.set(r.miReaccion);
-    } catch {
+    } catch (e) {
       this.reaccionesLocal.set(antes.lista);
       this.miReaccionLocal.set(antes.mia);
+      this.toast.add({ severity: 'error', summary: 'No se pudo reaccionar', detail: msg(e) });
     }
   }
 
-  likes(): number {
-    return this.meGusta() ?? this.anuncio().meGusta;
-  }
-
-  leGusta(): boolean {
-    return this.yoMeGusta() ?? this.anuncio().yoMeGusta;
-  }
+  // ---------- comentarios ----------
 
   cantidadComentarios(): number {
     return this.totalComentarios() ?? this.anuncio().comentarios;
   }
 
-  /** El evento tiene hora (no es "todo el dia" a medianoche). */
-  conHora(iso: string): boolean {
-    const d = new Date(iso);
-    return d.getHours() !== 0 || d.getMinutes() !== 0;
-  }
-
-  nombreDe(u: { nombreCompleto: string | null; email: string }): string {
-    return u.nombreCompleto || u.email;
-  }
-
-  iniciales(u: { nombreCompleto: string | null; email: string }): string {
-    return (
-      this.nombreDe(u)
-        .split(/[\s@.]+/)
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((p) => p[0]?.toUpperCase() ?? '')
-        .join('') || '?'
-    );
-  }
-
-  colorDe(u: { nombreCompleto: string | null; email: string }): string {
-    let h = 0;
-    for (const c of this.nombreDe(u)) h = (h * 31 + c.charCodeAt(0)) | 0;
-    return PALETA[Math.abs(h) % PALETA.length]!;
-  }
-
-  miComentario(c: ComentarioDto): boolean {
-    return c.usuario.id === this.auth.usuario()?.id;
-  }
-
-  async alternarMeGusta(): Promise<void> {
-    // optimista: se refleja al toque y se corrige con la respuesta
-    const antes = { likes: this.likes(), yo: this.leGusta() };
-    this.yoMeGusta.set(!antes.yo);
-    this.meGusta.set(antes.likes + (antes.yo ? -1 : 1));
+  private async cargarComentarios(id: number): Promise<void> {
+    this.cargandoComentarios.set(true);
     try {
-      const r = await this.api.post<{ yoMeGusta: boolean; meGusta: number }>(
-        `/anuncios/${this.anuncio().id}/megusta`,
-        {},
-      );
-      this.yoMeGusta.set(r.yoMeGusta);
-      this.meGusta.set(r.meGusta);
+      this.listaComentarios.set(await this.api.get<ComentarioDto[]>(`/anuncios/${id}/comentarios`));
+      this.totalComentarios.set(this.listaComentarios().length);
     } catch {
-      this.yoMeGusta.set(antes.yo);
-      this.meGusta.set(antes.likes);
-    }
-  }
-
-  async alternarComentarios(): Promise<void> {
-    this.comentariosAbiertos.update((v) => !v);
-    if (this.comentariosAbiertos() && this.listaComentarios().length === 0) {
-      this.cargandoComentarios.set(true);
-      try {
-        this.listaComentarios.set(
-          await this.api.get<ComentarioDto[]>(`/anuncios/${this.anuncio().id}/comentarios`),
-        );
-      } finally {
-        this.cargandoComentarios.set(false);
-      }
+      this.listaComentarios.set([]);
+    } finally {
+      this.cargandoComentarios.set(false);
     }
   }
 
   async comentar(): Promise<void> {
     const cuerpo = this.nuevoComentario.trim();
-    if (!cuerpo) return;
+    if (!cuerpo || this.enviandoComentario()) return;
+    this.enviandoComentario.set(true);
     try {
-      const c = await this.api.post<ComentarioDto>(`/anuncios/${this.anuncio().id}/comentarios`, {
-        cuerpo,
-      });
+      const c = await this.api.post<ComentarioDto>(`/anuncios/${this.anuncio().id}/comentarios`, { cuerpo });
       this.listaComentarios.update((lista) => [...lista, c]);
       this.totalComentarios.set(this.cantidadComentarios() + 1);
       this.nuevoComentario = '';
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'No se pudo comentar', detail: msg(e) });
+    } finally {
+      this.enviandoComentario.set(false);
     }
   }
 
@@ -276,24 +484,134 @@ export class AnuncioCard {
     }
   }
 
+  // ---------- agenda ----------
+
+  enAgenda(): boolean {
+    return this.enAgendaLocal() ?? this.anuncio().enMiAgenda ?? false;
+  }
+
+  async agregarAgenda(): Promise<void> {
+    if (this.agregandoAgenda()) return;
+    this.agregandoAgenda.set(true);
+    try {
+      await this.api.post(`/anuncios/${this.anuncio().id}/agenda`, {});
+      this.enAgendaLocal.set(true);
+      this.toast.add({
+        severity: 'success',
+        summary: 'Listo, esta en tu agenda',
+        detail: 'Si cambia la fecha del anuncio, tu agenda se actualiza sola.',
+      });
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo agregar', detail: msg(e) });
+    } finally {
+      this.agregandoAgenda.set(false);
+    }
+  }
+
+  irAgenda(): void {
+    void this.router.navigate(['/agenda']);
+  }
+
+  // ---------- quien lo vio ----------
+
+  async abrirLectores(): Promise<void> {
+    this.lectoresAbierto.set(true);
+    this.pestanaLectores.set('vieron');
+    this.buscarLector.set('');
+    this.lectores.set(null);
+    try {
+      this.lectores.set(await this.api.get<LectoresDto>(`/anuncios/${this.anuncio().id}/lectores`));
+    } catch (e) {
+      this.lectoresAbierto.set(false);
+      this.toast.add({ severity: 'error', summary: 'No se pudo cargar', detail: msg(e) });
+    }
+  }
+
+  readonly listaLectores = computed(() => {
+    const l = this.lectores();
+    if (!l) return [];
+    const lista = l[this.pestanaLectores()];
+    const q = this.buscarLector().trim().toLowerCase();
+    return q
+      ? lista.filter((p) => `${p.nombre} ${p.cargo ?? ''} ${p.area ?? ''}`.toLowerCase().includes(q))
+      : lista;
+  });
+
+  readonly suave = suave;
+  readonly pleno = pleno;
+
+  porcentaje(parte: number, total: number): number {
+    return total > 0 ? Math.round((parte / total) * 100) : 0;
+  }
+
+  /** "Cajero · Finanzas" */
+  detallePersona(p: LectorDto): string {
+    return [p.cargo, p.area].filter((x): x is string => !!x).join(' · ') || 'Sin cargo asignado';
+  }
+
+  porcentajeLectura(): number {
+    const l = this.anuncio().lectura;
+    return l && l.audiencia > 0 ? Math.round((l.vieron / l.audiencia) * 100) : 0;
+  }
+
+  async recordar(): Promise<void> {
+    this.recordando.set(true);
+    try {
+      const r = await this.api.post<{ avisados: number }>(`/anuncios/${this.anuncio().id}/recordar`, {});
+      this.toast.add({
+        severity: 'success',
+        summary: 'Recordatorio enviado',
+        detail: `Le llego un aviso a ${r.avisados} ${r.avisados === 1 ? 'persona' : 'personas'}.`,
+      });
+      this.lectores.set(await this.api.get<LectoresDto>(`/anuncios/${this.anuncio().id}/lectores`));
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo recordar', detail: msg(e) });
+    } finally {
+      this.recordando.set(false);
+    }
+  }
+
+  // ---------- gestion (quien lo publico) ----------
+
+  readonly acciones = computed<MenuItem[]>(() => {
+    const a = this.anuncio();
+    if (a.archivado) {
+      return [
+        { label: 'Restaurar al tablon', icon: 'pi pi-replay', command: () => void this.archivar(false) },
+        { label: 'Quien lo vio', icon: 'pi pi-eye', command: () => void this.abrirLectores() },
+      ];
+    }
+    return [
+      {
+        label: a.fijado ? 'Desfijar' : 'Fijar arriba',
+        icon: 'pi pi-thumbtack',
+        command: () => void this.fijar(),
+      },
+      { label: 'Editar', icon: 'pi pi-pencil', command: () => this.editar.emit(a) },
+      { label: 'Quien lo vio', icon: 'pi pi-eye', command: () => void this.abrirLectores() },
+      { separator: true },
+      { label: 'Archivar', icon: 'pi pi-inbox', command: () => this.confirmandoArchivo.set(true) },
+    ];
+  });
+
   async fijar(): Promise<void> {
     try {
       await this.api.patch(`/anuncios/${this.anuncio().id}`, { fijado: !this.anuncio().fijado });
+      this.toast.add({ severity: 'success', summary: this.anuncio().fijado ? 'Anuncio desfijado' : 'Fijado arriba del tablon' });
       this.cambio.emit();
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'No se pudo cambiar', detail: msg(e) });
     }
   }
 
-  async archivar(): Promise<void> {
-    const a = this.anuncio();
-    if (!confirm(`Archivar el anuncio "${a.titulo}"? Deja de verse en el tablon.`)) return;
+  async archivar(archivar = true): Promise<void> {
+    this.confirmandoArchivo.set(false);
     try {
-      await this.api.patch(`/anuncios/${a.id}`, { archivado: true });
-      this.toast.add({ severity: 'success', summary: 'Anuncio archivado' });
+      await this.api.patch(`/anuncios/${this.anuncio().id}`, { archivado: archivar });
+      this.toast.add({ severity: 'success', summary: archivar ? 'Anuncio archivado' : 'Anuncio restaurado' });
       this.cambio.emit();
     } catch (e) {
-      this.toast.add({ severity: 'error', summary: 'No se pudo archivar', detail: msg(e) });
+      this.toast.add({ severity: 'error', summary: 'No se pudo cambiar', detail: msg(e) });
     }
   }
 }
