@@ -419,7 +419,7 @@ export class Inicio implements OnInit, OnDestroy {
         this.api.get<Array<AvisoLite & { leida: string | null }>>('/notificaciones').catch(() => []),
         this.api.get<{ bandeja: number; noLeidas: number }>('/notificaciones/resumen').catch(() => null),
         this.api.get<DocumentoDto[]>('/documentos').catch(() => []),
-        this.api.get<{ vinculado: boolean; resumen?: { ganados: number; tomados: number; saldo: number } }>('/vacaciones/mias').catch(() => null),
+        this.api.get<{ vinculado: boolean; resumen?: { ganados: number; tomados: number; tomadosPrevios: number; ajustesAFavor: number; saldo: number } }>('/vacaciones/mias').catch(() => null),
         this.api
           .get<{ vinculado?: boolean; ficha: { cargo: string | null } | null; area: { nombre: string; color: string | null } | null; sucursal: { codigo: string } | null; jefeDirecto: { nombres: string; via: string } | null; aprueba: { nombres: string; via: string } | null }>('/mi-ficha')
           .catch(() => null),
@@ -449,7 +449,12 @@ export class Inicio implements OnInit, OnDestroy {
       this.avisos.set(avisos.filter((n) => !n.leida).slice(0, 5));
       this.bandeja.set(resumenNotif?.bandeja ?? 0);
       this.documentos.set(documentos);
-      this.saldoVac.set(vac?.vinculado && vac.resumen ? { ganados: vac.resumen.ganados, tomados: vac.resumen.tomados, saldo: vac.resumen.saldo } : null);
+      // Ganados incluye lo sumado a mano; tomados, lo del sistema mas lo registrado como tomado antes.
+      this.saldoVac.set(
+        vac?.vinculado && vac.resumen
+          ? { ganados: vac.resumen.ganados + vac.resumen.ajustesAFavor, tomados: vac.resumen.tomados + vac.resumen.tomadosPrevios, saldo: vac.resumen.saldo }
+          : null,
+      );
       this.miLugar.set(
         ficha && ficha.vinculado !== false
           ? { cargo: ficha.ficha?.cargo ?? null, area: ficha.area, sucursal: ficha.sucursal?.codigo ?? null, jefeDirecto: ficha.jefeDirecto, aprueba: ficha.aprueba }
