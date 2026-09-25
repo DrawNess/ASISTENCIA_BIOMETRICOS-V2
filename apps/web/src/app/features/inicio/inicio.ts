@@ -8,6 +8,7 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import { TagModule } from 'primeng/tag';
+import { DialogModule } from 'primeng/dialog';
 import { ApiService, type DiaReporteDto, type EmpleadoReporteDto } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { BrandingService } from '../../core/branding.service';
@@ -119,6 +120,7 @@ const MESES = [
     InputTextModule,
     SelectModule,
     TagModule,
+    DialogModule,
     AnuncioCard,
   ],
   templateUrl: './inicio.html',
@@ -185,6 +187,8 @@ export class Inicio implements OnInit, OnDestroy {
 
   /** Manuales, politicas y formularios que me tocan (ADR-030). */
   readonly documentos = signal<DocumentoDto[]>([]);
+  /** Anuncio abierto en el dialogo de detalle (tarjeta completa: fotos, video, comentarios). */
+  readonly anuncioAbierto = signal<AnuncioDto | null>(null);
   readonly iconoDoc = iconoCategoria;
   readonly etiquetaDoc = etiquetaCategoria;
   readonly tamanoDoc = tamanoLegible;

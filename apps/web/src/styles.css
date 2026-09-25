@@ -792,3 +792,14 @@
 .tablon-carrusel::-webkit-scrollbar {
   display: none;
 }
+
+/* Dialogo de detalle del anuncio en el Inicio: la tarjeta completa, sin cabecera propia */
+.inicio-detalle .p-dialog-content {
+  padding: 0.25rem 0.5rem 0.5rem;
+  background: transparent;
+}
+.inicio-detalle.p-dialog {
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+}

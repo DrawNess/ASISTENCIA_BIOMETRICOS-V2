@@ -961,6 +961,8 @@ model AnuncioFoto {
 model AnuncioMeGusta {
   anuncioId Int      @map("anuncio_id")
   usuarioId Int      @map("usuario_id")
+  /// Reaccion con emoji (ADR-031): una por persona y anuncio; el "me gusta" viejo es 👍.
+  emoji     String   @default("👍")
   creado    DateTime @default(now()) @db.Timestamptz(6)
 
   anuncio Anuncio @relation(fields: [anuncioId], references: [id], onDelete: Cascade)

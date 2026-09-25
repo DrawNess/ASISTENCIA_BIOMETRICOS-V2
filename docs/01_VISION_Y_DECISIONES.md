@@ -640,3 +640,19 @@ Documentos, y queda auditado. En el Inicio, la tarjeta "Recursos de
 interés" lista los documentos con ver y descargar y, debajo, los accesos
 rápidos. No hay versiones ni acuse de lectura: si hacen falta, se agregan
 sobre esta tabla.
+
+## ADR-031 · Reacciones con emoji en los anuncios (2026-09-25)
+
+**Contexto.** El tablón tenía un solo "me gusta"; el tablón de referencia
+(Bizneo) muestra reacciones con varios emojis y sus conteos.
+
+**Decisión.** La tabla `anuncio_me_gusta` gana la columna `emoji` (por
+defecto 👍, así lo viejo sigue valiendo): **una reacción por persona y
+anuncio**; repetir el mismo emoji la quita, elegir otro la cambia.
+`POST /anuncios/:id/reaccion {emoji}` con seis emojis permitidos (👍 ❤️ 🎉
+👏 😂 🙌); `/megusta` queda como alias de 👍. El listado trae `reacciones`
+(conteo por emoji, de más a menos) y `miReaccion`. La tarjeta muestra las
+reacciones existentes como chips (la mía resaltada) y un selector con los
+seis; el cambio es optimista y se corrige con la respuesta. En el Inicio,
+"Ver detalle" abre la tarjeta completa (fotos, video, comentarios) en un
+diálogo, sin salir de la página.

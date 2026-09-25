@@ -111,6 +111,14 @@ export class AnunciosController {
     return this.anuncios.alternarMeGusta(u, id);
   }
 
+  /** Reaccionar con un emoji (ADR-031): el mismo la quita, otro la cambia. */
+  @Post(':id/reaccion')
+  @HttpCode(200)
+  reaccion(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
+    const { emoji } = parse(z.object({ emoji: z.string().min(1).max(8) }), body);
+    return this.anuncios.reaccionar(u, id, emoji);
+  }
+
   @Get(':id/comentarios')
   comentarios(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
     return this.anuncios.listarComentarios(u, id);

@@ -359,8 +359,9 @@
         >
           @for (a of anuncios(); track a.id; let i = $index) {
             <!-- 58% del ancho: la primera entera y la segunda a medias -->
-            <div class="min-h-[24rem] shrink-0 snap-start" [class.w-full]="anuncios().length === 1" [class.w-[85%]]="anuncios().length > 1" [class.md:w-[58%]]="anuncios().length > 1">
-              <app-anuncio-card [anuncio]="a" [nuevo]="nuevosAnuncios().has(a.id)" [compacto]="true" (editar)="irAlTablon()" (cambio)="recargarAnuncios()" />
+            <!-- En pantallas muy anchas entran dos enteras y la tercera a medias -->
+            <div class="min-h-[24rem] shrink-0 snap-start" [class.w-full]="anuncios().length === 1" [class.w-[85%]]="anuncios().length > 1" [class.md:w-[58%]]="anuncios().length > 1" [class.2xl:w-[44%]]="anuncios().length > 1">
+              <app-anuncio-card [anuncio]="a" [nuevo]="nuevosAnuncios().has(a.id)" [compacto]="true" (abrir)="anuncioAbierto.set($event)" (editar)="irAlTablon()" (cambio)="recargarAnuncios()" />
             </div>
           }
         </div>
@@ -683,3 +684,22 @@
   <div class="bg-gx-primary/25 h-1"></div>
 </footer>
 </div>
+
+<!-- Detalle de un anuncio sin salir del Inicio: fotos, video, reacciones y comentarios -->
+<p-dialog
+  [visible]="anuncioAbierto() !== null"
+  (visibleChange)="!$event && anuncioAbierto.set(null)"
+  [modal]="true"
+  [showHeader]="false"
+  [dismissableMask]="true"
+  [style]="{ width: '44rem', maxWidth: '96vw' }"
+  [draggable]="false"
+  styleClass="inicio-detalle"
+>
+  @if (anuncioAbierto(); as a) {
+    <div class="relative pt-2">
+      <button type="button" class="text-gx-muted hover:bg-gx-hover hover:text-gx-primary absolute top-1 right-1 z-10 grid size-8 cursor-pointer place-items-center rounded-full transition" aria-label="Cerrar" (click)="anuncioAbierto.set(null)"><i class="pi pi-times"></i></button>
+      <app-anuncio-card [anuncio]="a" (editar)="irAlTablon()" (cambio)="recargarAnuncios()" />
+    </div>
+  }
+</p-dialog>

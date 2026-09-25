@@ -26,9 +26,15 @@ export interface AnuncioDto {
   meGusta: number;
   comentarios: number;
   yoMeGusta: boolean;
+  /** Reacciones con emoji (ADR-031): conteo por emoji y la mia. */
+  reacciones?: Array<{ emoji: string; total: number }>;
+  miReaccion?: string | null;
   loVi: boolean;
   mio: boolean;
 }
+
+/** Los emojis del selector, en el mismo orden que la API. */
+export const EMOJIS = ['👍', '❤️', '🎉', '👏', '😂', '🙌'];
 
 export interface ComentarioDto {
   id: number;
@@ -66,10 +72,16 @@ export class AnuncioCard {
   readonly ancho = input(false);
   readonly editar = output<AnuncioDto>();
   readonly cambio = output<void>();
+  /** En compacto: el contenedor decide como abrir el detalle (dialogo en el Inicio). */
+  readonly abrir = output<AnuncioDto>();
 
   // interaccion local (optimista, sin recargar todo el feed)
   readonly meGusta = signal<number | null>(null);
   readonly yoMeGusta = signal<boolean | null>(null);
+  readonly reaccionesLocal = signal<Array<{ emoji: string; total: number }> | null>(null);
+  readonly miReaccionLocal = signal<string | null | undefined>(undefined);
+  readonly selectorAbierto = signal(false);
+  readonly emojis = EMOJIS;
   readonly comentariosAbiertos = signal(false);
   readonly listaComentarios = signal<ComentarioDto[]>([]);
   readonly cargandoComentarios = signal(false);
@@ -110,8 +122,49 @@ export class AnuncioCard {
     return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : null;
   }
 
+  /** En compacto avisa al contenedor; si nadie lo toma, va al tablon completo. */
   irAlTablon(): void {
-    void this.router.navigate(['/anuncios']);
+    this.abrir.emit(this.anuncio());
+    if (!this.compacto()) void this.router.navigate(['/anuncios']);
+  }
+
+  // ---------- reacciones ----------
+
+  reacciones(): Array<{ emoji: string; total: number }> {
+    return this.reaccionesLocal() ?? this.anuncio().reacciones ?? (this.anuncio().meGusta > 0 ? [{ emoji: '👍', total: this.anuncio().meGusta }] : []);
+  }
+
+  miReaccion(): string | null {
+    const local = this.miReaccionLocal();
+    if (local !== undefined) return local;
+    return this.anuncio().miReaccion ?? (this.anuncio().yoMeGusta ? '👍' : null);
+  }
+
+  totalReacciones(): number {
+    return this.reacciones().reduce((n, r) => n + r.total, 0);
+  }
+
+  /** Reaccionar: optimista; el mismo emoji quita, otro cambia. */
+  async reaccionar(emoji: string): Promise<void> {
+    this.selectorAbierto.set(false);
+    const antes = { lista: this.reacciones().map((r) => ({ ...r })), mia: this.miReaccion() };
+    const conteo = new Map(antes.lista.map((r) => [r.emoji, r.total]));
+    if (antes.mia) conteo.set(antes.mia, (conteo.get(antes.mia) ?? 1) - 1);
+    const nueva = antes.mia === emoji ? null : emoji;
+    if (nueva) conteo.set(nueva, (conteo.get(nueva) ?? 0) + 1);
+    this.reaccionesLocal.set([...conteo.entries()].filter(([, t]) => t > 0).map(([e, total]) => ({ emoji: e, total })).sort((a, b) => b.total - a.total));
+    this.miReaccionLocal.set(nueva);
+    try {
+      const r = await this.api.post<{ reacciones: Array<{ emoji: string; total: number }>; miReaccion: string | null }>(
+        `/anuncios/${this.anuncio().id}/reaccion`,
+        { emoji },
+      );
+      this.reaccionesLocal.set(r.reacciones);
+      this.miReaccionLocal.set(r.miReaccion);
+    } catch {
+      this.reaccionesLocal.set(antes.lista);
+      this.miReaccionLocal.set(antes.mia);
+    }
   }
 
   likes(): number {

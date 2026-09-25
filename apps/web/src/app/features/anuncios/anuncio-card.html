@@ -76,19 +76,41 @@
 
     <!-- Pie pegado abajo: asi las tarjetas de la fila quedan parejas -->
     <div class="mt-auto" [class.pt-2]="ancho()">
-      <div class="mb-3 flex items-center gap-1.5">
-        <button
-          type="button"
-          class="border-gx-border hover:border-gx-primary flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition"
-          [class.text-gx-primary]="leGusta()"
-          [class.border-gx-primary]="leGusta()"
-          [class.font-semibold]="leGusta()"
-          [class.text-gx-muted]="!leGusta()"
-          (click)="$event.stopPropagation(); alternarMeGusta()"
-        >
-          <i class="pi" [class.pi-thumbs-up-fill]="leGusta()" [class.pi-thumbs-up]="!leGusta()"></i>
-          {{ likes() }}
-        </button>
+      <!-- Reacciones con emoji (ADR-031): las que hay, la mia resaltada, y un selector -->
+      <div class="mb-3 flex flex-wrap items-center gap-1.5" (click)="$event.stopPropagation()" (keydown.enter)="$event.stopPropagation()">
+        @for (r of reacciones(); track r.emoji) {
+          <button
+            type="button"
+            class="flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition"
+            [class.border-gx-primary]="miReaccion() === r.emoji"
+            [class.bg-gx-active]="miReaccion() === r.emoji"
+            [class.text-gx-primary]="miReaccion() === r.emoji"
+            [class.font-semibold]="miReaccion() === r.emoji"
+            [class.border-gx-border]="miReaccion() !== r.emoji"
+            [class.text-gx-muted]="miReaccion() !== r.emoji"
+            [title]="miReaccion() === r.emoji ? 'Quitar mi reaccion' : 'Reaccionar con ' + r.emoji"
+            (click)="reaccionar(r.emoji)"
+          >
+            <span class="text-sm leading-none">{{ r.emoji }}</span>{{ r.total }}
+          </button>
+        }
+        <span class="relative">
+          <button
+            type="button"
+            class="border-gx-border text-gx-muted hover:border-gx-primary hover:text-gx-primary grid size-7 cursor-pointer place-items-center rounded-full border transition"
+            title="Reaccionar"
+            (click)="selectorAbierto.set(!selectorAbierto())"
+          >
+            <i class="pi pi-face-smile text-xs"></i>
+          </button>
+          @if (selectorAbierto()) {
+            <span class="border-gx-border-soft bg-gx-surface absolute bottom-9 left-0 z-10 flex gap-0.5 rounded-full border px-1.5 py-1 shadow-lg">
+              @for (e of emojis; track e) {
+                <button type="button" class="hover:bg-gx-hover grid size-8 cursor-pointer place-items-center rounded-full text-lg transition hover:scale-125" [class.bg-gx-active]="miReaccion() === e" (click)="reaccionar(e)">{{ e }}</button>
+              }
+            </span>
+          }
+        </span>
       </div>
       <div class="border-gx-border-soft text-gx-muted flex items-center gap-3 border-t pt-3 text-xs">
         <span class="flex items-center gap-1"><i class="pi pi-comment"></i>{{ cantidadComentarios() }}</span>
@@ -215,22 +237,44 @@
       ></iframe>
     }
 
-    <!-- Barra social: me gusta, comentarios, vistos -->
-    <div class="border-gx-border-soft flex items-center gap-1 border-t pt-2">
-      <button
-        type="button"
-        class="hover:bg-gx-hover flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm transition"
-        [class.text-gx-primary]="leGusta()"
-        [class.font-semibold]="leGusta()"
-        [class.text-gx-muted]="!leGusta()"
-        (click)="alternarMeGusta()"
-      >
-        <i class="pi" [class.pi-thumbs-up-fill]="leGusta()" [class.pi-thumbs-up]="!leGusta()"></i>
-        Me gusta
-        @if (likes() > 0) {
-          <span class="tabular-nums">{{ likes() }}</span>
+    <!-- Reacciones y barra social -->
+      <!-- Reacciones con emoji (ADR-031): las que hay, la mia resaltada, y un selector -->
+    <div class="mb-2 flex flex-wrap items-center gap-1.5" (click)="$event.stopPropagation()" (keydown.enter)="$event.stopPropagation()">
+        @for (r of reacciones(); track r.emoji) {
+          <button
+            type="button"
+            class="flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition"
+            [class.border-gx-primary]="miReaccion() === r.emoji"
+            [class.bg-gx-active]="miReaccion() === r.emoji"
+            [class.text-gx-primary]="miReaccion() === r.emoji"
+            [class.font-semibold]="miReaccion() === r.emoji"
+            [class.border-gx-border]="miReaccion() !== r.emoji"
+            [class.text-gx-muted]="miReaccion() !== r.emoji"
+            [title]="miReaccion() === r.emoji ? 'Quitar mi reaccion' : 'Reaccionar con ' + r.emoji"
+            (click)="reaccionar(r.emoji)"
+          >
+            <span class="text-sm leading-none">{{ r.emoji }}</span>{{ r.total }}
+          </button>
         }
-      </button>
+        <span class="relative">
+          <button
+            type="button"
+            class="border-gx-border text-gx-muted hover:border-gx-primary hover:text-gx-primary grid size-7 cursor-pointer place-items-center rounded-full border transition"
+            title="Reaccionar"
+            (click)="selectorAbierto.set(!selectorAbierto())"
+          >
+            <i class="pi pi-face-smile text-xs"></i>
+          </button>
+          @if (selectorAbierto()) {
+            <span class="border-gx-border-soft bg-gx-surface absolute bottom-9 left-0 z-10 flex gap-0.5 rounded-full border px-1.5 py-1 shadow-lg">
+              @for (e of emojis; track e) {
+                <button type="button" class="hover:bg-gx-hover grid size-8 cursor-pointer place-items-center rounded-full text-lg transition hover:scale-125" [class.bg-gx-active]="miReaccion() === e" (click)="reaccionar(e)">{{ e }}</button>
+              }
+            </span>
+          }
+        </span>
+      </div>
+    <div class="border-gx-border-soft flex items-center gap-1 border-t pt-2">
       <button
         type="button"
         class="text-gx-muted hover:bg-gx-hover flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm transition"

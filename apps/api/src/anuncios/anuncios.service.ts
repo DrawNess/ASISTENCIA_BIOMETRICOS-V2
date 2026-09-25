@@ -130,12 +130,21 @@ export class AnunciosService {
         select: { anuncioId: true },
       }),
       this.prisma.client.anuncioMeGusta.findMany({
-        where: { usuarioId: u.id, anuncioId: { in: ids } },
-        select: { anuncioId: true },
+        where: { anuncioId: { in: ids } },
+        select: { anuncioId: true, usuarioId: true, emoji: true },
       }),
     ]);
     const vistosIds = new Set(vistos.map((v) => v.anuncioId));
-    const likesIds = new Set(misLikes.map((v) => v.anuncioId));
+    // Reacciones por anuncio: cuantas de cada emoji, y cual es la mia.
+    const reaccionesDe = new Map<number, Map<string, number>>();
+    const miReaccion = new Map<number, string>();
+    for (const r of misLikes) {
+      const m = reaccionesDe.get(r.anuncioId) ?? new Map<string, number>();
+      m.set(r.emoji, (m.get(r.emoji) ?? 0) + 1);
+      reaccionesDe.set(r.anuncioId, m);
+      if (r.usuarioId === u.id) miReaccion.set(r.anuncioId, r.emoji);
+    }
+    const likesIds = new Set(misLikes.filter((r) => r.usuarioId === u.id).map((v) => v.anuncioId));
 
     return anuncios.map((a) => ({
       id: a.id,
@@ -152,6 +161,8 @@ export class AnunciosService {
       meGusta: a._count.meGusta,
       comentarios: a._count.comentarios,
       yoMeGusta: likesIds.has(a.id),
+      reacciones: ordenarReacciones(reaccionesDe.get(a.id)),
+      miReaccion: miReaccion.get(a.id) ?? null,
       loVi: vistosIds.has(a.id),
       mio: a.autorId === u.id || esGestor,
     }));
@@ -168,14 +179,45 @@ export class AnunciosService {
   }
 
   /** Me gusta / ya no me gusta. */
-  async alternarMeGusta(u: UsuarioSesion, anuncioId: number) {
+  /**
+   * Reaccionar con un emoji (ADR-031): una reaccion por persona. Repetir el
+   * mismo emoji la quita; otro emoji la cambia. Devuelve el conteo por emoji.
+   */
+  async reaccionar(u: UsuarioSesion, anuncioId: number, emoji: string) {
+    if (!EMOJIS.includes(emoji)) throw new BadRequestException('Emoji no permitido');
     await this.visible(u, anuncioId);
     const clave = { anuncioId_usuarioId: { anuncioId, usuarioId: u.id } };
     const existente = await this.prisma.client.anuncioMeGusta.findUnique({ where: clave });
-    if (existente) await this.prisma.client.anuncioMeGusta.delete({ where: clave });
-    else await this.prisma.client.anuncioMeGusta.create({ data: { anuncioId, usuarioId: u.id } });
-    const total = await this.prisma.client.anuncioMeGusta.count({ where: { anuncioId } });
-    return { yoMeGusta: !existente, meGusta: total };
+    let mia: string | null;
+    if (existente && existente.emoji === emoji) {
+      await this.prisma.client.anuncioMeGusta.delete({ where: clave });
+      mia = null;
+    } else {
+      await this.prisma.client.anuncioMeGusta.upsert({
+        where: clave,
+        create: { anuncioId, usuarioId: u.id, emoji },
+        update: { emoji, creado: new Date() },
+      });
+      mia = emoji;
+    }
+    const filas = await this.prisma.client.anuncioMeGusta.groupBy({
+      by: ['emoji'],
+      where: { anuncioId },
+      _count: { _all: true },
+    });
+    const conteo = new Map(filas.map((f) => [f.emoji, f._count._all]));
+    const reacciones = ordenarReacciones(conteo);
+    return {
+      reacciones,
+      miReaccion: mia,
+      meGusta: reacciones.reduce((n, r) => n + r.total, 0),
+      yoMeGusta: mia !== null,
+    };
+  }
+
+  /** Compatibilidad: el "me gusta" viejo es reaccionar con 👍. */
+  alternarMeGusta(u: UsuarioSesion, anuncioId: number) {
+    return this.reaccionar(u, anuncioId, '👍');
   }
 
   listarComentarios(u: UsuarioSesion, anuncioId: number) {
@@ -377,4 +419,15 @@ function decodificarFotos(fotos: FotoInput[]): Array<{ mime: string; datos: Buff
     }
     return { mime: f.mime, datos };
   });
+}
+
+/** Los emojis que se pueden usar para reaccionar, en el orden del selector. */
+export const EMOJIS = ['👍', '❤️', '🎉', '👏', '😂', '🙌'];
+
+/** Conteo por emoji, de mas a menos, solo los que tienen alguien. */
+function ordenarReacciones(conteo: Map<string, number> | undefined): Array<{ emoji: string; total: number }> {
+  return [...(conteo ?? new Map<string, number>()).entries()]
+    .filter(([, total]) => total > 0)
+    .map(([emoji, total]) => ({ emoji, total }))
+    .sort((a, b) => b.total - a.total || EMOJIS.indexOf(a.emoji) - EMOJIS.indexOf(b.emoji));
 }
