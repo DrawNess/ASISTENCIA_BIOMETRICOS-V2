@@ -4,7 +4,7 @@
        (reacciones / contadores + Ver detalle). Toda la tarjeta enlaza.
        En modo "ancho" (carrusel del Inicio) la media va a la derecha. -->
   <div
-    class="inicio-card hover:border-gx-primary flex h-full cursor-pointer flex-col transition hover:shadow-md"
+    class="inicio-card hover:border-gx-primary flex h-full cursor-pointer flex-col p-5! transition hover:shadow-md"
     [class.px-6!]="ancho()"
     [class.pt-5!]="ancho()"
     [class.pb-8!]="ancho()"
@@ -54,18 +54,18 @@
     @let cuerpo = cuerpoVisible();
     <div class="mb-3 flex-1" [class.md:grid]="ancho() && tieneMedia" [class.md:grid-cols-[minmax(0,1fr)_minmax(240px,42%)]]="ancho() && tieneMedia" [class.md:gap-5]="ancho() && tieneMedia">
       @if (cuerpo) {
-        <p class="text-sm leading-relaxed whitespace-pre-line" [class.line-clamp-5]="!ancho()" [class.line-clamp-[9]]="ancho()">{{ cuerpo }}</p>
+        <p class="text-sm leading-relaxed whitespace-pre-line" [class.line-clamp-6]="!ancho()" [class.line-clamp-[9]]="ancho()">{{ cuerpo }}</p>
       }
       @if (anuncio().fotos.length > 0) {
         <span class="relative block" [class.mt-3]="!ancho() || !cuerpo" [class.md:mt-0]="ancho()">
-          <img [src]="urlFoto(anuncio().fotos[0])" class="aspect-video w-full rounded-lg object-cover" [class.max-h-56]="!ancho()" [class.max-h-64]="ancho()" alt="Foto del anuncio" loading="lazy" />
+          <img [src]="urlFoto(anuncio().fotos[0])" class="aspect-video w-full rounded-lg object-cover" [class.max-h-72]="!ancho()" [class.max-h-64]="ancho()" alt="Foto del anuncio" loading="lazy" />
           @if (anuncio().fotos.length > 1) {
             <span class="absolute right-2 bottom-2 rounded bg-black/60 px-2 py-0.5 text-xs font-bold text-white">+{{ anuncio().fotos.length - 1 }}</span>
           }
         </span>
       } @else if (miniaturaVideo(); as miniatura) {
         <span class="relative block" [class.mt-3]="!ancho() || !cuerpo" [class.md:mt-0]="ancho()">
-          <img [src]="miniatura" class="aspect-video w-full rounded-lg object-cover" [class.max-h-56]="!ancho()" [class.max-h-64]="ancho()" alt="Video del anuncio" loading="lazy" />
+          <img [src]="miniatura" class="aspect-video w-full rounded-lg object-cover" [class.max-h-72]="!ancho()" [class.max-h-64]="ancho()" alt="Video del anuncio" loading="lazy" />
           <span class="absolute inset-0 grid place-items-center rounded-lg bg-black/25 text-white"><i class="pi pi-play-circle text-4xl"></i></span>
         </span>
       }

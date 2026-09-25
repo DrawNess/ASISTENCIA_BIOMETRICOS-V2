@@ -269,10 +269,11 @@
       </div>
     }
 
-    <!-- Tablon de anuncios: un anuncio a todo el ancho, el siguiente asoma a la derecha -->
-    <div>
-      <div class="mb-2 flex items-center justify-between">
-        <span class="inicio-titulo"><i class="pi pi-megaphone"></i> Tablon de anuncios</span>
+    <!-- Tablon de anuncios: caja propia; tarjetas verticales estilo red social, la
+         primera entera y la segunda cortada a la derecha para que se note que hay mas -->
+    <div class="inicio-card border-gx-primary/40 p-0! overflow-hidden">
+      <div class="flex items-center justify-between gap-2 px-5 pt-4 pb-3">
+        <span class="inicio-titulo text-base"><i class="pi pi-megaphone"></i> Tablon de anuncios</span>
         <span class="flex items-center gap-2">
           @if (puedoPublicar()) {
             <p-button label="Publicar" size="small" icon="pi pi-plus" routerLink="/anuncios" [queryParams]="{ nuevo: 1 }" />
@@ -280,34 +281,35 @@
           <a routerLink="/anuncios" class="inicio-link">Ver todos</a>
           @if (anuncios().length > 1) {
             <span class="ml-1 flex items-center gap-0.5">
-              <button type="button" class="text-gx-primary hover:bg-gx-primary/10 disabled:text-gx-muted grid size-7 cursor-pointer place-items-center rounded-lg transition disabled:cursor-default" aria-label="Anuncio anterior" [disabled]="indiceTablon() === 0" (click)="moverTablon(-1)">
-                <i class="pi pi-arrow-left text-xs"></i>
+              <button type="button" class="text-gx-primary hover:bg-gx-primary/10 disabled:text-gx-muted grid size-8 cursor-pointer place-items-center rounded-lg transition disabled:cursor-default" aria-label="Anuncio anterior" [disabled]="indiceTablon() === 0" (click)="moverTablon(-1)">
+                <i class="pi pi-arrow-left"></i>
               </button>
-              <button type="button" class="text-gx-primary hover:bg-gx-primary/10 disabled:text-gx-muted grid size-7 cursor-pointer place-items-center rounded-lg transition disabled:cursor-default" aria-label="Anuncio siguiente" [disabled]="indiceTablon() >= anuncios().length - 1" (click)="moverTablon(1)">
-                <i class="pi pi-arrow-right text-xs"></i>
+              <button type="button" class="text-gx-primary hover:bg-gx-primary/10 disabled:text-gx-muted grid size-8 cursor-pointer place-items-center rounded-lg transition disabled:cursor-default" aria-label="Anuncio siguiente" [disabled]="indiceTablon() >= anuncios().length - 1" (click)="moverTablon(1)">
+                <i class="pi pi-arrow-right"></i>
               </button>
             </span>
           }
         </span>
       </div>
       @if (cargando()) {
-        <div class="inicio-card text-gx-muted py-8 text-center text-sm">Cargando el tablon...</div>
+        <div class="text-gx-muted px-5 py-12 text-center text-sm">Cargando el tablon...</div>
       } @else if (anuncios().length === 0) {
-        <div class="inicio-card text-gx-muted py-8 text-center text-sm">Todavia no hay anuncios en el tablon.</div>
+        <div class="text-gx-muted px-5 py-12 text-center text-sm">Todavia no hay anuncios en el tablon.</div>
       } @else {
         <div
           #tablon
-          class="tablon-carrusel -mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth px-1 pt-1 pb-4"
+          class="tablon-carrusel flex snap-x snap-mandatory items-stretch gap-4 overflow-x-auto scroll-smooth px-5 pb-3"
           (scroll)="alScrollTablon()"
         >
           @for (a of anuncios(); track a.id; let i = $index) {
-            <div class="shrink-0 snap-start" [class.w-full]="anuncios().length === 1" [class.w-[calc(100%-3rem)]]="anuncios().length > 1">
-              <app-anuncio-card [anuncio]="a" [nuevo]="nuevosAnuncios().has(a.id)" [compacto]="true" [ancho]="true" (editar)="irAlTablon()" (cambio)="recargarAnuncios()" />
+            <!-- 58% del ancho: la primera entera y la segunda a medias -->
+            <div class="min-h-[24rem] shrink-0 snap-start" [class.w-full]="anuncios().length === 1" [class.w-[85%]]="anuncios().length > 1" [class.md:w-[58%]]="anuncios().length > 1">
+              <app-anuncio-card [anuncio]="a" [nuevo]="nuevosAnuncios().has(a.id)" [compacto]="true" (editar)="irAlTablon()" (cambio)="recargarAnuncios()" />
             </div>
           }
         </div>
         @if (anuncios().length > 1) {
-          <div class="mt-1 mb-2 flex items-center justify-center gap-1.5">
+          <div class="flex items-center justify-center gap-1.5 px-5 pt-1 pb-4">
             @for (a of anuncios(); track a.id; let i = $index) {
               <button type="button" class="h-1.5 cursor-pointer rounded-full transition-all" [class.w-5]="i === indiceTablon()" [class.w-1.5]="i !== indiceTablon()" [class.bg-gx-primary]="i === indiceTablon()" [class.bg-gx-primary/25]="i !== indiceTablon()" [attr.aria-label]="'Ir al anuncio ' + (i + 1)" (click)="irAlAnuncio(i)"></button>
             }
