@@ -7,7 +7,7 @@ import { AreasService } from '../config/areas.service';
 /** Un item del calendario, listo para pintar (cualquiera de las capas). */
 export interface AgendaItem {
   id: string; // 'tarea-12' | 'evento-3' | 'cita-7' | 'feriado-5' | 'permiso-9'
-  tipo: 'tarea' | 'evento' | 'cita' | 'feriado' | 'permiso' | 'ocupado' | 'ausencia';
+  tipo: 'tarea' | 'evento' | 'cita' | 'feriado' | 'permiso' | 'ocupado' | 'ausencia' | 'cumple';
   titulo: string;
   /** Date-only (tareas, feriados, permisos): YYYY-MM-DD. */
   fecha?: string;
@@ -44,6 +44,75 @@ export class AgendaService {
     
     private readonly areas: AreasService,
   ) {}
+
+  /** Modulos de la agenda por empresa (ajuste 'agenda'): hoy solo si las citas estan habilitadas. */
+  async config(empresaId: number): Promise<{ citas: boolean }> {
+    const fila = await this.prisma.client.ajuste.findUnique({
+      where: { empresaId_clave: { empresaId, clave: 'agenda' } },
+    });
+    const v = (fila?.valor ?? {}) as { citas?: unknown };
+    return { citas: v.citas !== false };
+  }
+
+  /**
+   * Cumpleanos de la gente cercana: mi area y, si soy jefe, mi equipo; RRHH y
+   * admin ven toda la empresa. Solo el dia y el nombre, sin la edad.
+   */
+  async cumpleanos(u: UsuarioSesion, desde: string, hasta: string): Promise<AgendaItem[]> {
+    const db = this.prisma.client;
+    let empleadoIds: number[] | 'todos' = [];
+    if (u.rol === 'rrhh' || u.rol === 'admin') {
+      empleadoIds = 'todos';
+    } else {
+      const yo = await db.usuario.findUnique({
+        where: { id: u.id },
+        select: { empleado: { select: { areaId: true } } },
+      });
+      const [deMiArea, equipo] = await Promise.all([
+        yo?.empleado?.areaId
+          ? db.empleado.findMany({ where: { empresaId: u.empresaId, activo: true, areaId: yo.empleado.areaId }, select: { id: true } })
+          : Promise.resolve([]),
+        u.rol === 'jefe_area' ? this.areas.equipoDe(u.empresaId, u.id) : Promise.resolve({ empleadoIds: [] as number[] }),
+      ]);
+      empleadoIds = [...new Set([...deMiArea.map((e) => e.id), ...equipo.empleadoIds])];
+      if (empleadoIds.length === 0) return [];
+    }
+    const gente = await db.empleado.findMany({
+      where: {
+        empresaId: u.empresaId,
+        activo: true,
+        ficha: { fechaNacimiento: { not: null } },
+        ...(empleadoIds === 'todos' ? {} : { id: { in: empleadoIds } }),
+      },
+      select: { id: true, nombre: true, ficha: { select: { fechaNacimiento: true } } },
+    });
+    const items: AgendaItem[] = [];
+    const anioDesde = Number(desde.slice(0, 4));
+    const anioHasta = Number(hasta.slice(0, 4));
+    for (const e of gente) {
+      const nac = e.ficha!.fechaNacimiento!;
+      const mes = nac.getUTCMonth();
+      const dia = nac.getUTCDate();
+      for (let anio = anioDesde; anio <= anioHasta; anio++) {
+        // 29 de febrero en anio no bisiesto: se festeja el 28.
+        const fecha = new Date(Date.UTC(anio, mes, dia));
+        if (fecha.getUTCMonth() !== mes) fecha.setUTCDate(fecha.getUTCDate() - 1);
+        const f = fecha.toISOString().slice(0, 10);
+        if (f < desde || f > hasta) continue;
+        items.push({
+          id: `cumple-${e.id}-${anio}`,
+          tipo: 'cumple',
+          titulo: `Cumple ${e.nombre}`,
+          fecha: f,
+          todoElDia: true,
+          color: COLOR_CUMPLE,
+          editable: false,
+          meta: { empleadoId: e.id, nombre: e.nombre },
+        });
+      }
+    }
+    return items.sort((a, b) => (a.fecha! < b.fecha! ? -1 : 1));
+  }
 
   /**
    * Quien de mi gente falta cada dia (ADR-025): permisos aprobados de todos
@@ -481,6 +550,7 @@ function sumarDia(d: Date): Date {
 }
 
 const COLOR_AUSENCIA = '#c2410c';
+const COLOR_CUMPLE = '#c026d3';
 
 const ETIQUETA_PERMISO: Record<string, string> = {
   vacacion: 'vacaciones',

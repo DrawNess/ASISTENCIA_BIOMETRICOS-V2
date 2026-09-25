@@ -142,6 +142,10 @@ export class CrearAgenda {
   readonly visible = model(false);
   readonly rango = input<RangoSeleccion | null>(null);
   readonly evento = input<EventoEdicion | null>(null);
+  /** Con que tipo abrir (desde el boton "Nuevo"); null = lo decide el rango. */
+  readonly tipoInicial = input<'tarea' | 'evento' | 'cita' | null>(null);
+  /** Si la empresa apago las citas, no se ofrecen. */
+  readonly citasHabilitadas = input<boolean>(true);
   readonly cambio = output<void>();
 
   readonly tipos = [
@@ -149,6 +153,9 @@ export class CrearAgenda {
     { label: 'Evento', value: 'evento' },
     { label: 'Cita', value: 'cita' },
   ];
+  readonly tiposDisponibles = computed(() =>
+    this.citasHabilitadas() ? this.tipos : this.tipos.filter((t) => t.value !== 'cita'),
+  );
   readonly prioridades = PRIORIDADES;
 
   readonly tipo = signal<'tarea' | 'evento' | 'cita'>('tarea');
@@ -291,8 +298,9 @@ export class CrearAgenda {
         void this.cargarDetalle(ev.eventoId);
       } else {
         const r = this.rango();
-        // si arrastraron un rango con horas, lo natural es un evento
-        this.tipo.set(r && !r.todoElDia ? 'evento' : 'tarea');
+        // Lo pidio el boton "Nuevo"; si no, arrastrar un rango con horas es un evento.
+        const pedido = this.tipoInicial();
+        this.tipo.set(pedido && (pedido !== 'cita' || this.citasHabilitadas()) ? pedido : r && !r.todoElDia ? 'evento' : 'tarea');
         this.titulo = '';
         this.notas = '';
         this.lugar = '';

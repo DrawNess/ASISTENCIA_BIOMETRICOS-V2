@@ -297,6 +297,21 @@ export class ConfigService {
     return { ok: true, nombre: nuevo, fichas: fichas.count };
   }
 
+  /** Guarda los modulos de la agenda (ajuste 'agenda'); hoy solo el interruptor de citas. */
+  async guardarAgenda(u: UsuarioSesion, citas: boolean) {
+    const previo = await this.prisma.client.ajuste.findUnique({
+      where: { empresaId_clave: { empresaId: u.empresaId, clave: 'agenda' } },
+    });
+    const valor = { ...((previo?.valor ?? {}) as Record<string, unknown>), citas };
+    await this.prisma.client.ajuste.upsert({
+      where: { empresaId_clave: { empresaId: u.empresaId, clave: 'agenda' } },
+      create: { empresaId: u.empresaId, clave: 'agenda', valor },
+      update: { valor },
+    });
+    await this.auditar(u, 'agenda.config', 'ajuste', 0, previo?.valor ?? null, valor);
+    return { citas };
+  }
+
   /** Usuarios activos de la empresa: para elegir suplentes de un cargo. */
   usuariosElegibles(empresaId: number) {
     return this.prisma.client.usuario.findMany({

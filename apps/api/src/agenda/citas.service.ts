@@ -35,6 +35,7 @@ export class CitasService {
   constructor(private readonly prisma: PrismaService) {}
 
   async crear(u: UsuarioSesion, input: AgendaCitasInput) {
+    await this.exigirHabilitadas(u.empresaId);
     this.validarVentanas(input.disponibilidad);
     const agenda = await this.prisma.client.agendaCitas.create({
       data: {
@@ -144,6 +145,7 @@ export class CitasService {
 
   /** Reservar un hueco: valida que siga libre y crea el evento para ambos. */
   async reservar(u: UsuarioSesion, agendaId: number, inicia: string, notas?: string | null) {
+    await this.exigirHabilitadas(u.empresaId);
     const agenda = await this.prisma.client.agendaCitas.findFirst({
       where: { id: agendaId, empresaId: u.empresaId, activa: true },
       include: { dueno: { select: { id: true, nombreCompleto: true, email: true } } },
@@ -235,6 +237,16 @@ export class CitasService {
       if (v.hasta <= v.desde) {
         throw new BadRequestException('Cada ventana tiene que terminar despues de empezar');
       }
+    }
+  }
+
+  /** Las citas se pueden apagar por empresa (Configuracion → Empresa). */
+  private async exigirHabilitadas(empresaId: number): Promise<void> {
+    const fila = await this.prisma.client.ajuste.findUnique({
+      where: { empresaId_clave: { empresaId, clave: 'agenda' } },
+    });
+    if (((fila?.valor ?? {}) as { citas?: unknown }).citas === false) {
+      throw new BadRequestException('Las citas estan apagadas en esta empresa');
     }
   }
 

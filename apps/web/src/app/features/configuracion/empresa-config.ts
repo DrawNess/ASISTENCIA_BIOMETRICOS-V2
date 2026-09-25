@@ -5,6 +5,8 @@ import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
+import { CheckboxModule } from 'primeng/checkbox';
+import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { BrandingService } from '../../core/branding.service';
 import { SubirImagen } from './subir-imagen';
@@ -34,7 +36,7 @@ const ZONAS = [
 
 @Component({
   selector: 'app-empresa-config',
-  imports: [ReactiveFormsModule, ButtonModule, InputTextModule, SelectModule, SubirImagen],
+  imports: [ReactiveFormsModule, ButtonModule, InputTextModule, SelectModule, SubirImagen, CheckboxModule],
   templateUrl: './empresa-config.html',
 })
 export class EmpresaConfig implements OnInit {
@@ -46,6 +48,8 @@ export class EmpresaConfig implements OnInit {
   private readonly marca = inject(BrandingService);
 
   readonly empresa = signal<EmpresaDto | null>(null);
+  /** Modulo de citas de la agenda (ajuste 'agenda'). */
+  readonly citas = signal(true);
   readonly guardando = signal(false);
   /** Imagenes de marca; null = quitarla al guardar. */
   readonly logo = signal<string | null>(null);
@@ -57,6 +61,7 @@ export class EmpresaConfig implements OnInit {
   });
 
   async ngOnInit(): Promise<void> {
+    this.api.get<{ citas: boolean }>('/agenda/config').then((c) => this.citas.set(c.citas)).catch(() => undefined);
     const e = await this.api.get<EmpresaDto>('/empresa');
     this.empresa.set(e);
     this.form.patchValue({ nombre: e.nombre, timezone: e.timezone });
@@ -74,6 +79,7 @@ export class EmpresaConfig implements OnInit {
         // '' borra la imagen guardada; el backend mezcla con lo que ya habia
         branding: { logo: this.logo() ?? '', isotipo: this.isotipo() ?? '' },
       });
+      await this.api.put('/config/agenda', { citas: this.citas() });
       // Refresca el logo del shell sin recargar la pagina
       this.marca.aplicar({
         nombre: this.form.getRawValue().nombre,

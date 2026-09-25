@@ -130,6 +130,13 @@ export class ConfigController {
     return this.config.flujoPermisos(u.empresaId);
   }
 
+  /** Modulos de la agenda: si las citas (reservas de horarios) se usan en esta empresa. */
+  @Put('agenda')
+  guardarAgenda(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    const { citas } = parse(z.object({ citas: z.boolean() }), body);
+    return this.config.guardarAgenda(u, citas);
+  }
+
   /** Renombra un cargo en el catalogo y en las fichas de quienes lo tienen. */
   @Patch('cargos/renombrar')
   renombrarCargo(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {

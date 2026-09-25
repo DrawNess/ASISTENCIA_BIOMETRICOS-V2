@@ -12,7 +12,11 @@ dev con las cuentas de prueba (clave de dev para todas).
   detalle si es de tu equipo o tu área, como "Ocupado" si no.
 - **Panel de tareas** a la derecha: tarea rápida con Enter, pendientes,
   y "del equipo" para jefes, RRHH y admin.
-- Botones: **En mi celular**, **Mis citas**, **Agendar**, **Nueva tarea**.
+- Capa **Cumpleaños** (fucsia, con interruptor): la gente de tu área y, si
+  sos jefe, tu equipo; RRHH y admin, toda la empresa. Sale de la fecha de
+  nacimiento de la ficha; solo el nombre, sin la edad.
+- Botones: **En mi celular**, **Mis citas** (si las citas están prendidas) y
+  un solo **Nuevo**: el clic crea un evento; el menú ofrece tarea y cita.
 
 ## 2. Eventos
 
@@ -42,7 +46,9 @@ dev con las cuentas de prueba (clave de dev para todas).
   a cualquiera), completar, reabrir, cancelar, pomodoro. En el calendario
   se arrastran a otro día.
 - Citas: publicás una agenda con ventanas semanales y duración; otro
-  reserva un hueco libre y nace un evento para los dos.
+  reserva un hueco libre y nace un evento para los dos. Se apagan por
+  empresa en Configuración → Empresa → Agenda; apagadas desaparecen de la
+  pantalla y la API las rechaza.
 
 ## 4. En mi celular
 
@@ -88,5 +94,4 @@ este día. (6) En mi celular → Copiar → abrir el enlace en el navegador
   invita a lo que está debajo suyo.
 - Las horas se muestran en la zona del navegador.
 - No hay salas ni recursos, adjuntos, ni cupos en las citas.
-- Pendiente (fase 6): cumpleaños del equipo, citas detrás de un
-  interruptor, un solo botón "Nuevo".
+- Los cumpleaños salen solo de fichas con fecha de nacimiento cargada.

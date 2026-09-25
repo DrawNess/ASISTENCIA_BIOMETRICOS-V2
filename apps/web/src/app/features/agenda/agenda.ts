@@ -2,7 +2,8 @@ import { Component, OnInit, computed, inject, signal, viewChild } from '@angular
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
-import { MessageService } from 'primeng/api';
+import { MessageService, type MenuItem } from 'primeng/api';
+import { SplitButtonModule } from 'primeng/splitbutton';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { CheckboxModule } from 'primeng/checkbox';
@@ -34,7 +35,7 @@ import { MisCitas } from './mis-citas';
 /** Item del calendario tal como lo manda la API. */
 interface AgendaItem {
   id: string;
-  tipo: 'tarea' | 'evento' | 'cita' | 'feriado' | 'permiso' | 'ocupado' | 'ausencia';
+  tipo: 'tarea' | 'evento' | 'cita' | 'feriado' | 'permiso' | 'ocupado' | 'ausencia' | 'cumple';
   titulo: string;
   fecha?: string;
   fechaFin?: string;
@@ -63,7 +64,7 @@ interface AgendaItem {
     FullCalendarModule,
     TareaForm,
     CrearAgenda,
-    MisCitas, DialogModule],
+    MisCitas, DialogModule, SplitButtonModule],
   templateUrl: './agenda.html',
 })
 export class Agenda implements OnInit {
@@ -98,6 +99,20 @@ export class Agenda implements OnInit {
   readonly enlaceIcs = signal<string | null>(null);
   readonly copiado = signal(false);
   readonly regenerando = signal(false);
+
+  /** Modulos de la agenda de la empresa: las citas se pueden apagar en Configuracion → Empresa. */
+  readonly citas = signal(true);
+  /** Con que tipo abrir el formulario desde "Nuevo". */
+  readonly tipoInicial = signal<'tarea' | 'evento' | 'cita' | null>(null);
+  /** Capa de cumpleanos de la gente cercana. Se recuerda en el navegador. */
+  readonly verCumples = signal<boolean>(leerPreferencia('agenda.cumples', true));
+
+  /** El menu del boton "Nuevo": tarea, evento y, si estan prendidas, cita. */
+  readonly menuNuevo = computed<MenuItem[]>(() => [
+    { label: 'Evento', icon: 'pi pi-calendar-plus', command: () => this.nuevo('evento') },
+    { label: 'Tarea', icon: 'pi pi-check-square', command: () => this.nueva() },
+    ...(this.citas() ? [{ label: 'Cita', icon: 'pi pi-clock', command: () => this.nuevo('cita') }] : []),
+  ]);
 
   /** Ausencia tocada en el calendario: quien, que y cuando, con enlace al permiso. */
   readonly ausenciaDetalle = signal<Record<string, unknown> | null>(null);
@@ -171,12 +186,16 @@ export class Agenda implements OnInit {
         this.esGestor() && this.verAusencias()
           ? this.api.get<AgendaItem[]>('/agenda/ausencias', rango).catch(() => [])
           : Promise.resolve([] as AgendaItem[]);
-      Promise.all([propios, ajenos, ausencias])
-        .then(([mios, otros, faltan]) =>
+      const cumples = this.verCumples()
+        ? this.api.get<AgendaItem[]>('/agenda/cumpleanos', rango).catch(() => [])
+        : Promise.resolve([] as AgendaItem[]);
+      Promise.all([propios, ajenos, ausencias, cumples])
+        .then(([mios, otros, faltan, festejan]) =>
           exito([
             ...mios.map(aEvento),
             ...otros.map((i) => ({ ...aEvento(i), classNames: ['ajeno'], editable: false })),
             ...faltan.map((i) => ({ ...aEvento(i), classNames: ['ausencia'], editable: false })),
+            ...festejan.map((i) => ({ ...aEvento(i), classNames: ['cumple'], editable: false })),
           ]),
         )
         .catch((e) => fallo(e as Error));
@@ -279,9 +298,12 @@ export class Agenda implements OnInit {
     this.cargando.set(true);
     try {
       if (this.usuariosEmpresa().length === 0) {
-        this.usuariosEmpresa.set(
-          await this.api.get<UsuarioMinDto[]>('/agenda/usuarios').catch(() => []),
-        );
+        const [usuarios, config] = await Promise.all([
+          this.api.get<UsuarioMinDto[]>('/agenda/usuarios').catch(() => []),
+          this.api.get<{ citas: boolean }>('/agenda/config').catch(() => ({ citas: true })),
+        ]);
+        this.usuariosEmpresa.set(usuarios);
+        this.citas.set(config.citas);
       }
       this.mias.set(await this.api.get<TareaDto[]>('/tareas/mias'));
       if (this.esGestor()) {
@@ -305,6 +327,7 @@ export class Agenda implements OnInit {
       horaFin: info.allDay ? undefined : info.endStr.slice(11, 16),
       todoElDia: info.allDay,
     });
+    this.tipoInicial.set(null);
     this.eventoEdit.set(null);
     this.modalAgendar.set(true);
     this.calendario()?.getApi().unselect();
@@ -350,6 +373,9 @@ export class Agenda implements OnInit {
       }
       case 'ausencia':
         this.ausenciaDetalle.set(props as Record<string, unknown>);
+        break;
+      case 'cumple':
+        this.toast.add({ severity: 'info', summary: 'Cumpleanos', detail: info.event.title, life: 4000 });
         break;
       case 'feriado':
         this.toast.add({ severity: 'info', summary: 'Feriado', detail: info.event.title });
@@ -403,9 +429,21 @@ export class Agenda implements OnInit {
 
   /** Boton flotante del celular: agendar para hoy. */
   agendarRapido(): void {
-    this.rango.set({ fecha: this.hoy, todoElDia: true });
+    this.nuevo('evento');
+  }
+
+  /** Abre el formulario con el tipo elegido en "Nuevo". */
+  nuevo(tipo: 'evento' | 'cita'): void {
+    this.tipoInicial.set(tipo);
+    this.rango.set({ fecha: this.hoy, todoElDia: tipo !== 'evento' });
     this.eventoEdit.set(null);
     this.modalAgendar.set(true);
+  }
+
+  alternarCumples(valor: boolean): void {
+    this.verCumples.set(valor);
+    guardarPreferencia('agenda.cumples', valor);
+    this.cambiarVista();
   }
 
   // ---------- panel de tareas (fase 1) ----------

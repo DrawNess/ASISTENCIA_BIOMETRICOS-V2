@@ -139,6 +139,21 @@ export class AgendaController {
 
   // ---------- Eventos (simples en esta fase; invitados en la fase 3) ----------
 
+  /** Modulos de la agenda de la empresa (citas si o no), para que la pantalla se arme igual para todos. */
+  @Get('agenda/config')
+  configAgenda(@UsuarioActual() u: UsuarioSesion) {
+    return this.agenda.config(u.empresaId);
+  }
+
+  /** Cumpleanos de la gente cercana en el rango (capa del calendario). */
+  @Get('agenda/cumpleanos')
+  cumpleanos(@UsuarioActual() u: UsuarioSesion, @Query('desde') desde?: string, @Query('hasta') hasta?: string) {
+    if (!desde || !FECHA.test(desde) || !hasta || !FECHA.test(hasta)) {
+      throw new BadRequestException('Falta el rango (desde, hasta)');
+    }
+    return this.agenda.cumpleanos(u, desde, hasta);
+  }
+
   /** Quien de mi gente falta cada dia del rango: permisos aprobados del equipo (capa del jefe). */
   @Get('agenda/ausencias')
   ausencias(@UsuarioActual() u: UsuarioSesion, @Query('desde') desde?: string, @Query('hasta') hasta?: string) {

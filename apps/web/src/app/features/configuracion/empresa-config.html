@@ -24,6 +24,14 @@
           Afecta el calculo de jornadas y la hora que se muestra en los reportes.
         </span>
       </label>
+      <div class="border-gx-border-soft flex flex-col gap-1.5 border-t pt-3">
+        <span class="text-gx-muted text-xs font-semibold">Agenda</span>
+        <label class="flex cursor-pointer items-center gap-2 text-sm">
+          <p-checkbox [binary]="true" [ngModel]="citas()" (ngModelChange)="citas.set($event)" [ngModelOptions]="{ standalone: true }" inputId="citasEmpresa" />
+          Citas: reservas de horarios entre personas
+        </label>
+        <span class="text-gx-muted text-xs">Apagadas, desaparecen de la Agenda para todos ("Mis citas", el tipo Cita y la capa).</span>
+      </div>
       @if (empresa(); as e) {
         <div class="text-gx-muted text-xs">
           Identificador (slug): <span class="font-mono">{{ e.slug }}</span>

@@ -26,19 +26,11 @@
       [text]="true"
       (onClick)="abrirSuscripcion()"
     />
-    <p-button
-      label="Mis citas"
-      icon="pi pi-clock"
-      [outlined]="true"
-      (onClick)="mostrarMisCitas.set(true)"
-    />
-    <p-button
-      label="Agendar"
-      icon="pi pi-calendar-plus"
-      [outlined]="true"
-      (onClick)="agendarRapido()"
-    />
-    <p-button label="Nueva tarea" icon="pi pi-plus" (onClick)="nueva()" />
+    @if (citas()) {
+      <p-button label="Mis citas" icon="pi pi-clock" [text]="true" (onClick)="mostrarMisCitas.set(true)" />
+    }
+    <!-- Un solo boton: el clic principal crea un evento; el menu ofrece tarea y cita -->
+    <p-splitbutton label="Nuevo" icon="pi pi-plus" [model]="menuNuevo()" (onClick)="nuevo('evento')" appendTo="body" />
   </div>
 </div>
 
@@ -51,10 +43,12 @@
         <span class="inline-block size-2.5 rounded-full" style="background: #004ab1"></span>
         Eventos
       </span>
-      <span class="flex items-center gap-1.5">
-        <span class="inline-block size-2.5 rounded-full" style="background: #21b0a0"></span>
-        Citas
-      </span>
+      @if (citas()) {
+        <span class="flex items-center gap-1.5">
+          <span class="inline-block size-2.5 rounded-full" style="background: #21b0a0"></span>
+          Citas
+        </span>
+      }
       <span class="flex items-center gap-1.5">
         <span class="inline-block size-2.5 rounded-full" style="background: #6abf69"></span>
         Tareas (color = prioridad)
@@ -73,8 +67,13 @@
           Agenda del companiero (rayada)
         </span>
       }
+      <label class="ml-auto flex cursor-pointer items-center gap-1.5">
+        <p-checkbox [binary]="true" [ngModel]="verCumples()" (ngModelChange)="alternarCumples($event)" inputId="verCumples" />
+        <span class="inline-block size-2.5 rounded-full" style="background: #c026d3"></span>
+        Cumpleanos
+      </label>
       @if (esGestor()) {
-        <label class="ml-auto flex cursor-pointer items-center gap-1.5">
+        <label class="flex cursor-pointer items-center gap-1.5">
           <p-checkbox [binary]="true" [ngModel]="verAusencias()" (ngModelChange)="alternarAusencias($event)" inputId="verAusencias" />
           <span class="inline-block size-2.5 rounded-full" style="background: #c2410c"></span>
           Ausencias de mi equipo
@@ -273,10 +272,14 @@
   [(visible)]="modalAgendar"
   [rango]="rango()"
   [evento]="eventoEdit()"
+  [tipoInicial]="tipoInicial()"
+  [citasHabilitadas]="citas()"
   (cambio)="cargar()"
   (separado)="abrirEventoPorId($event)"
 />
-<app-mis-citas [(visible)]="mostrarMisCitas" (cambio)="cargar()" />
+@if (citas()) {
+  <app-mis-citas [(visible)]="mostrarMisCitas" (cambio)="cargar()" />
+}
 
 <!-- Suscribir la agenda al celular (enlace privado, ADR-027) -->
 <p-dialog
