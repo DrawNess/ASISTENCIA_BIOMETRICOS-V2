@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
+import { Component, computed, ElementRef, inject, OnDestroy, OnInit, signal, viewChild } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -280,8 +280,8 @@ export class Inicio implements OnInit, OnDestroy {
   /** El feed del centro: los ultimos anuncios; verlos aca cuenta como visto. */
   private async cargarAnuncios(): Promise<void> {
     const lista = await this.api.get<AnuncioDto[]>('/anuncios').catch(() => [] as AnuncioDto[]);
-    // dos filas de dos, como el tablon de Bizneo; el resto vive en Ver todo
-    const feed = lista.slice(0, 4);
+    // Un anuncio por vista, de a uno hacia la derecha; el resto vive en Ver todos.
+    const feed = lista.slice(0, 6);
     this.anuncios.set(feed);
     this.nuevosAnuncios.set(new Set(feed.filter((a) => !a.loVi).map((a) => a.id)));
     const sinVer = feed.filter((a) => !a.loVi).map((a) => a.id);
@@ -292,6 +292,40 @@ export class Inicio implements OnInit, OnDestroy {
 
   recargarAnuncios(): void {
     void this.cargarAnuncios();
+  }
+
+  // ---------- carrusel del tablon ----------
+
+  private readonly tablon = viewChild<ElementRef<HTMLDivElement>>('tablon');
+  /** Cual anuncio esta a la vista (para las flechas y los puntos). */
+  readonly indiceTablon = signal(0);
+
+  /** Ancho de una tarjeta mas el hueco entre tarjetas, medido en el DOM. */
+  private pasoTablon(): number {
+    const el = this.tablon()?.nativeElement;
+    const primera = el?.firstElementChild as HTMLElement | null;
+    if (!el || !primera) return 0;
+    const gap = Number.parseFloat(getComputedStyle(el).columnGap || '16') || 16;
+    return primera.offsetWidth + gap;
+  }
+
+  irAlAnuncio(i: number): void {
+    const el = this.tablon()?.nativeElement;
+    if (!el) return;
+    el.scrollTo({ left: i * this.pasoTablon(), behavior: 'smooth' });
+    this.indiceTablon.set(i);
+  }
+
+  moverTablon(paso: number): void {
+    const max = this.anuncios().length - 1;
+    this.irAlAnuncio(Math.min(max, Math.max(0, this.indiceTablon() + paso)));
+  }
+
+  alScrollTablon(): void {
+    const el = this.tablon()?.nativeElement;
+    const paso = this.pasoTablon();
+    if (!el || paso === 0) return;
+    this.indiceTablon.set(Math.round(el.scrollLeft / paso));
   }
 
   /** Editar se hace en la pagina del tablon. */

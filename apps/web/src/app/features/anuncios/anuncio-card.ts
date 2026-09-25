@@ -62,6 +62,8 @@ export class AnuncioCard {
   readonly nuevo = input(false);
   /** Version compacta estilo Bizneo (para el Inicio): recorta y enlaza. */
   readonly compacto = input(false);
+  /** A todo el ancho (carrusel del Inicio): texto a la izquierda, foto o video a la derecha, mas cuerpo. */
+  readonly ancho = input(false);
   readonly editar = output<AnuncioDto>();
   readonly cambio = output<void>();
 
@@ -92,6 +94,17 @@ export class AnuncioCard {
   }
 
   /** En compacto el video va como miniatura (sin iframe), enlazando al tablon. */
+  /** El cuerpo sin la URL del video cuando ya se muestra la miniatura: la URL cruda no dice nada. */
+  cuerpoVisible(): string {
+    const cuerpo = this.anuncio().cuerpo;
+    if (!this.miniaturaVideo()) return cuerpo;
+    return cuerpo
+      .split('\n')
+      .filter((l) => !YOUTUBE.test(l))
+      .join('\n')
+      .trim();
+  }
+
   miniaturaVideo(): string | null {
     const id = YOUTUBE.exec(this.anuncio().cuerpo)?.[1];
     return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : null;

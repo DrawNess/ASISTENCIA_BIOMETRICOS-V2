@@ -780,3 +780,11 @@
   border-style: dashed;
   border-color: var(--color-gx-heading, #333);
 }
+
+/* Carrusel del tablon del Inicio: sin barra visible, se pasa con flechas o arrastrando. */
+.tablon-carrusel {
+  scrollbar-width: none;
+}
+.tablon-carrusel::-webkit-scrollbar {
+  display: none;
+}
