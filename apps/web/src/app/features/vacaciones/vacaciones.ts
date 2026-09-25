@@ -56,11 +56,8 @@ export class Vacaciones implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly toast = inject(MessageService);
 
-  readonly esGestor = computed(() => {
-    const r = this.auth.rol();
-    return r === 'rrhh' || r === 'admin';
-  });
-  readonly esAdmin = computed(() => this.auth.rol() === 'admin');
+  readonly esGestor = computed(() => this.auth.tiene('vacaciones.gestionar'));
+  readonly esAdmin = computed(() => this.auth.tiene('vacaciones.reglas'));
 
   readonly cargando = signal(true);
 

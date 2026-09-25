@@ -2,7 +2,7 @@ import { BadRequestException, Controller, Get, Query, Res, UseGuards } from '@ne
 import type { FastifyReply } from 'fastify';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { SessionGuard } from '../auth/session.guard';
-import { Roles, RolesGuard } from '../auth/roles.guard';
+import { Permiso, RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
 import { ReportesService, type EmpleadoReporte, type FiltrosReporte } from './reportes.service';
 import { ExcelService } from './excel.service';
@@ -18,7 +18,7 @@ export class ReportesController {
   ) {}
 
   @Get()
-  @Roles('jefe_area', 'rrhh', 'admin')
+  @Permiso('reportes.ver')
   async periodo(
     @UsuarioActual() usuario: UsuarioSesion,
     @Query('desde') desde = '',
@@ -45,7 +45,7 @@ export class ReportesController {
   }
 
   @Get('excel')
-  @Roles('jefe_area', 'rrhh', 'admin')
+  @Permiso('reportes.ver')
   async excelDescarga(
     @UsuarioActual() usuario: UsuarioSesion,
     @Res() res: FastifyReply,

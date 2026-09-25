@@ -10,6 +10,7 @@ import { hash as argonHash, verify } from '@node-rs/argon2';
 import type { LoginInput, UsuarioSesion } from '@asistencia/shared';
 import type { Usuario } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
+import { PermisosAccesoService } from './permisos-acceso.service';
 import { config } from '../config';
 
 interface LoginMeta {
@@ -25,7 +26,10 @@ const VENTANA_MS = 15 * 60 * 1000;
 export class AuthService {
   private intentos = new Map<string, { count: number; resetAt: number }>();
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly acceso: PermisosAccesoService,
+  ) {}
 
   async login(
     input: LoginInput,
@@ -70,7 +74,7 @@ export class AuthService {
     ]);
 
     this.intentos.delete(`${meta.ip ?? '?'}:${input.email}`);
-    return { token, expira, usuario: toUsuarioSesion(usuario) };
+    return { token, expira, usuario: await this.conPermisos(toUsuarioSesion(usuario)) };
   }
 
   /** Resuelve una sesion valida a su usuario, o null. Usado por SessionGuard. */
@@ -80,7 +84,12 @@ export class AuthService {
       include: { usuario: true },
     });
     if (!sesion || sesion.expira < new Date() || !sesion.usuario.activo) return null;
-    return toUsuarioSesion(sesion.usuario);
+    return this.conPermisos(toUsuarioSesion(sesion.usuario));
+  }
+
+  /** Los permisos efectivos van en la sesion (ADR-029): la API los exige y la pantalla los usa. */
+  private async conPermisos(u: UsuarioSesion): Promise<UsuarioSesion> {
+    return { ...u, permisos: await this.acceso.efectivos(u) };
   }
 
   async logout(token: string): Promise<void> {
@@ -171,5 +180,6 @@ function toUsuarioSesion(u: Usuario): UsuarioSesion {
     nombreCompleto: u.nombreCompleto,
     empleadoId: u.empleadoId,
     canEditMarks: u.canEditMarks,
+    permisos: [],
   };
 }

@@ -123,9 +123,7 @@ export class Inicio implements OnInit, OnDestroy {
   ];
   readonly mostrandoAjustes = signal(false);
 
-  readonly esGestion = computed(() =>
-    ['jefe_area', 'rrhh', 'admin'].includes(this.auth.rol() ?? ''),
-  );
+  readonly esGestion = computed(() => this.auth.tiene('reportes.ver'));
 
   // ---------- mi calendario (permisos) ----------
 

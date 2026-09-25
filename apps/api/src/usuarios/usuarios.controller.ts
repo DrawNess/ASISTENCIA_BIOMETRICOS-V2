@@ -19,7 +19,7 @@ import {
   type UsuarioSesion,
 } from '@asistencia/shared';
 import { SessionGuard } from '../auth/session.guard';
-import { Roles, RolesGuard } from '../auth/roles.guard';
+import { Permiso, RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
 import { UsuariosService } from './usuarios.service';
 
@@ -41,7 +41,7 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
 
 @Controller('usuarios')
 @UseGuards(SessionGuard, RolesGuard)
-@Roles('admin')
+@Permiso('usuarios.gestionar')
 export class UsuariosController {
   constructor(private readonly usuarios: UsuariosService) {}
 

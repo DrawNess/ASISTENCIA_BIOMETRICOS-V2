@@ -14,7 +14,7 @@ import {
 import { z } from 'zod';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { SessionGuard } from '../auth/session.guard';
-import { Roles, RolesGuard } from '../auth/roles.guard';
+import { Permiso, RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
 import { MarcasService } from './marcas.service';
 
@@ -29,7 +29,7 @@ const manualSchema = z.object({
 
 @Controller('marcaciones')
 @UseGuards(SessionGuard, RolesGuard)
-@Roles('rrhh', 'admin')
+@Permiso('reportes.ver')
 export class MarcasController {
   constructor(private readonly marcas: MarcasService) {}
 

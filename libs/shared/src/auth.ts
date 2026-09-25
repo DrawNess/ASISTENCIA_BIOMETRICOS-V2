@@ -17,4 +17,6 @@ export interface UsuarioSesion {
   nombreCompleto: string | null;
   empleadoId: number | null;
   canEditMarks: boolean;
+  /** Permisos efectivos (ADR-029): lo que la API le deja hacer y la pantalla le muestra. */
+  permisos: string[];
 }

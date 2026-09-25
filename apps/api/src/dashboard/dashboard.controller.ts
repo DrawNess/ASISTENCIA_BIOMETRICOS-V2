@@ -1,7 +1,7 @@
 import { BadRequestException, Controller, Get, Query, UseGuards } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { SessionGuard } from '../auth/session.guard';
-import { Roles, RolesGuard } from '../auth/roles.guard';
+import { Permiso, RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
 import { DashboardService, type MetricasDashboard } from './dashboard.service';
 
@@ -13,7 +13,7 @@ export class DashboardController {
   constructor(private readonly dashboard: DashboardService) {}
 
   @Get('metricas')
-  @Roles('jefe_area', 'rrhh', 'admin')
+  @Permiso('reportes.ver')
   metricas(
     @UsuarioActual() u: UsuarioSesion,
     @Query('dia') dia = '',

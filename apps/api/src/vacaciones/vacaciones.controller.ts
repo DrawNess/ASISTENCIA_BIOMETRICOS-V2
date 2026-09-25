@@ -17,7 +17,7 @@ import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { SessionGuard } from '../auth/session.guard';
-import { Roles, RolesGuard } from '../auth/roles.guard';
+import { Permiso, RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
 import { VacacionesService } from './vacaciones.service';
 
@@ -49,7 +49,7 @@ export class VacacionesController {
 
   /** Tablero de RRHH: una fila por persona. */
   @Get()
-  @Roles('rrhh', 'admin')
+  @Permiso('vacaciones.gestionar')
   tablero(
     @UsuarioActual() u: UsuarioSesion,
     @Query('sucursalId') sucursalId?: string,
@@ -65,13 +65,13 @@ export class VacacionesController {
   }
 
   @Get('config')
-  @Roles('rrhh', 'admin')
+  @Permiso('vacaciones.gestionar')
   config(@UsuarioActual() u: UsuarioSesion) {
     return this.vacaciones.config(u.empresaId);
   }
 
   @Put('config')
-  @Roles('admin')
+  @Permiso('vacaciones.reglas')
   guardarConfig(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
     const r = configSchema.safeParse(body);
     if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
@@ -80,7 +80,7 @@ export class VacacionesController {
 
   /** Brecha salarial por genero, agrupada por cargo o por area. */
   @Get('brecha')
-  @Roles('rrhh', 'admin')
+  @Permiso('vacaciones.brecha')
   brecha(
     @UsuarioActual() u: UsuarioSesion,
     @Query('por') por = 'cargo',
@@ -96,7 +96,7 @@ export class VacacionesController {
 
   /** Plantilla .xlsx con toda la gente ya listada. */
   @Get('plantilla')
-  @Roles('rrhh', 'admin')
+  @Permiso('vacaciones.gestionar')
   async plantilla(@UsuarioActual() u: UsuarioSesion, @Res() res: FastifyReply) {
     const buf = await this.vacaciones.plantilla(u);
     res
@@ -108,7 +108,7 @@ export class VacacionesController {
   /** Vista previa (confirmar=false) o aplicacion (confirmar=true) de la plantilla llena. */
   @Post('importar')
   @HttpCode(200)
-  @Roles('rrhh', 'admin')
+  @Permiso('vacaciones.gestionar')
   importar(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
     const r = importarSchema.safeParse(body);
     if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
@@ -139,7 +139,7 @@ export class VacacionesController {
   }
 
   @Delete('ajustes/:id')
-  @Roles('rrhh', 'admin')
+  @Permiso('vacaciones.gestionar')
   eliminarAjuste(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
     return this.vacaciones.eliminarAjuste(u, id);
   }
@@ -151,7 +151,7 @@ export class VacacionesController {
 
   @Post(':empleadoId/ajustes')
   @HttpCode(201)
-  @Roles('rrhh', 'admin')
+  @Permiso('vacaciones.gestionar')
   ajuste(
     @UsuarioActual() u: UsuarioSesion,
     @Param('empleadoId', ParseIntPipe) id: number,

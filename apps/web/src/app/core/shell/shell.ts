@@ -7,7 +7,7 @@ import type { NombreIcono } from '../iconos';
 import { MessageService, type ToastMessageOptions } from 'primeng/api';
 import { ToastModule } from 'primeng/toast';
 import { PopoverModule } from 'primeng/popover';
-import { ROL_LABEL, type Rol } from '@asistencia/shared';
+import { ROL_LABEL, type PermisoClave } from '@asistencia/shared';
 import { AuthService } from '../auth.service';
 import { ApiService } from '../api.service';
 import { BrandingService } from '../branding.service';
@@ -18,8 +18,8 @@ interface NavItem {
   label: string;
   ruta: string;
   icon: NombreIcono;
-  /** roles que ven este item (doc 02 § 3) */
-  roles: Rol[];
+  /** Permiso que hace falta para ver este item (ADR-029); sin permiso, lo ven todos. */
+  permiso?: PermisoClave;
   grupo: Grupo;
   /** Nombre corto para el riel angosto, donde el espacio es poco. */
   corto?: string;
@@ -29,8 +29,6 @@ interface NavItem {
 type Grupo = 'Mi espacio' | 'RRHH' | 'Sistema';
 const GRUPOS: Grupo[] = ['Mi espacio', 'RRHH', 'Sistema'];
 
-const TODOS: Rol[] = ['trabajador', 'jefe_area', 'rrhh', 'admin'];
-const GESTION: Rol[] = ['rrhh', 'admin'];
 
 /** Datos que los servicios guardan junto a cada notificacion. */
 interface NotifPayload {
@@ -194,15 +192,14 @@ interface AvisoPanel {
 
 const NAV_ITEMS: NavItem[] = [
   // Lo que cada persona usa para si misma
-  { label: 'Inicio', ruta: '/inicio', icon: 'inicio', roles: TODOS, grupo: 'Mi espacio' },
-  { label: 'Agenda', ruta: '/agenda', icon: 'agenda', roles: TODOS, grupo: 'Mi espacio' },
-  { label: 'Anuncios', ruta: '/anuncios', icon: 'tablon', roles: TODOS, grupo: 'Mi espacio' },
+  { label: 'Inicio', ruta: '/inicio', icon: 'inicio', grupo: 'Mi espacio' },
+  { label: 'Agenda', ruta: '/agenda', icon: 'agenda', grupo: 'Mi espacio' },
+  { label: 'Anuncios', ruta: '/anuncios', icon: 'tablon', grupo: 'Mi espacio' },
   {
     label: 'Mi asistencia',
     ruta: '/mi-asistencia',
     corto: 'Asistencia',
     icon: 'reloj',
-    roles: TODOS,
     grupo: 'Mi espacio',
   },
   {
@@ -210,7 +207,6 @@ const NAV_ITEMS: NavItem[] = [
     ruta: '/mi-perfil',
     corto: 'Perfil',
     icon: 'usuario',
-    roles: TODOS,
     grupo: 'Mi espacio',
   },
   {
@@ -218,7 +214,6 @@ const NAV_ITEMS: NavItem[] = [
     ruta: '/permisos',
     corto: 'Permisos',
     icon: 'calendario',
-    roles: TODOS,
     grupo: 'Mi espacio',
   },
 
@@ -227,41 +222,41 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Dashboard',
     ruta: '/dashboard',
     icon: 'panel',
-    roles: ['jefe_area', ...GESTION],
+    permiso: 'reportes.ver',
     grupo: 'RRHH',
   },
   {
     label: 'Reportes',
     ruta: '/reportes',
     icon: 'documento',
-    roles: ['jefe_area', ...GESTION],
+    permiso: 'reportes.ver',
     grupo: 'RRHH',
   },
   {
     label: 'Timesheet',
     ruta: '/timesheet',
     icon: 'calendario-mes',
-    roles: ['jefe_area', ...GESTION],
+    permiso: 'reportes.ver',
     grupo: 'RRHH',
   },
-  { label: 'Empleados', ruta: '/empleados', icon: 'personas', roles: GESTION, grupo: 'RRHH' },
+  { label: 'Empleados', ruta: '/empleados', icon: 'personas', permiso: 'empleados.gestionar', grupo: 'RRHH' },
   {
     label: 'Brecha salarial',
     ruta: '/brecha-salarial',
     corto: 'Brecha',
     icon: 'documento',
-    roles: GESTION,
+    permiso: 'vacaciones.brecha',
     grupo: 'RRHH',
   },
 
   // Lo que sostiene el sistema
-  { label: 'Equipos', ruta: '/equipos', icon: 'monitor', roles: ['admin'], grupo: 'Sistema' },
+  { label: 'Equipos', ruta: '/equipos', icon: 'monitor', permiso: 'equipos.gestionar', grupo: 'Sistema' },
   {
     label: 'Configuracion',
     ruta: '/configuracion',
     corto: 'Config',
     icon: 'ajustes',
-    roles: ['admin'],
+    permiso: 'configuracion.gestionar',
     grupo: 'Sistema',
   },
 ];
@@ -408,9 +403,9 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly otrosGrupos = computed(() => this.grupos().slice(1));
 
   protected readonly grupos = computed(() => {
-    const rol = this.auth.rol();
-    if (!rol) return [];
-    const visibles = NAV_ITEMS.filter((i) => i.roles.includes(rol));
+    const usuario = this.auth.usuario();
+    if (!usuario) return [];
+    const visibles = NAV_ITEMS.filter((i) => !i.permiso || this.auth.tiene(i.permiso));
     return GRUPOS.map((nombre) => ({
       nombre,
       items: visibles.filter((i) => i.grupo === nombre),

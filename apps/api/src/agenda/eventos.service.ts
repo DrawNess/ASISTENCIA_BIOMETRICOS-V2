@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
+import { tiene } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AreasService, type GrupoRef } from '../config/areas.service';
 import { RecordatoriosService } from './recordatorios.service';
@@ -157,7 +158,7 @@ export class EventosService {
     });
     if (!evento) throw new NotFoundException('Evento no encontrado');
     const participa = evento.participantes.some((p) => p.usuarioId === u.id);
-    if (!participa && u.rol !== 'rrhh' && u.rol !== 'admin') {
+    if (!participa && !tiene(u, 'eventos.ajenos')) {
       throw new ForbiddenException('No estas invitado a este evento');
     }
     return {
@@ -408,7 +409,7 @@ export class EventosService {
       where: { id, empresaId: u.empresaId, cancelado: false },
     });
     if (!evento) throw new NotFoundException('Evento no encontrado');
-    if (evento.creadoPorId !== u.id && u.rol !== 'rrhh' && u.rol !== 'admin') {
+    if (evento.creadoPorId !== u.id && !tiene(u, 'eventos.ajenos')) {
       throw new ForbiddenException('Este evento no es tuyo');
     }
     return evento;

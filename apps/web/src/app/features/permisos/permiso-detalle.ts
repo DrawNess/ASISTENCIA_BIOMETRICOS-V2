@@ -93,7 +93,7 @@ export class PermisoDetalle implements OnInit {
   readonly severidad = severidadEstado;
 
   private readonly rol = computed(() => this.auth.rol());
-  private readonly esGestor = computed(() => this.rol() === 'rrhh' || this.rol() === 'admin');
+  private readonly esGestor = computed(() => this.auth.tiene('permisos.gestionar'));
 
   readonly esMio = computed(() => {
     const p = this.permiso();

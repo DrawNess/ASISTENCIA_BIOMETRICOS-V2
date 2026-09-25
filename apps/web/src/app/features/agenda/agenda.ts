@@ -125,8 +125,10 @@ export class Agenda implements OnInit {
 
   readonly esGestor = computed(() => {
     const rol = this.auth.usuario()?.rol;
-    return rol === 'jefe_area' || rol === 'rrhh' || rol === 'admin';
+    return this.auth.tiene('tareas.equipo') || this.auth.tiene('tareas.todas') || rol === 'jefe_area';
   });
+  /** Ve las ausencias del equipo (o de todos). */
+  readonly veEquipo = computed(() => this.auth.tiene('agenda.equipo') || this.auth.tiene('agenda.todos'));
 
   readonly companieros = computed(() =>
     this.usuariosEmpresa().filter((x) => x.id !== this.auth.usuario()?.id),

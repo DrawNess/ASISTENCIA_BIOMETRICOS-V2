@@ -57,10 +57,7 @@ export class VacacionDetalle implements OnInit {
   readonly datos = signal<DetalleVacacionDto | null>(null);
   readonly cargando = signal(true);
 
-  readonly esGestor = computed(() => {
-    const r = this.auth.rol();
-    return r === 'rrhh' || r === 'admin';
-  });
+  readonly esGestor = computed(() => this.auth.tiene('vacaciones.gestionar'));
 
   // ---- ajuste ----
   readonly ajustando = signal(false);

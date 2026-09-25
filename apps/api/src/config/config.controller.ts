@@ -14,7 +14,8 @@ import {
 import { z } from 'zod';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { SessionGuard } from '../auth/session.guard';
-import { Roles, RolesGuard } from '../auth/roles.guard';
+import { Permiso, RolesGuard } from '../auth/roles.guard';
+import { PermisosAccesoService } from '../auth/permisos-acceso.service';
 import { UsuarioActual } from '../auth/usuario.decorator';
 import { ConfigService } from './config.service';
 import { AreasService } from './areas.service';
@@ -63,11 +64,12 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
 
 @Controller('config')
 @UseGuards(SessionGuard, RolesGuard)
-@Roles('admin')
+@Permiso('configuracion.gestionar')
 export class ConfigController {
   constructor(
     private readonly config: ConfigService,
     private readonly areas: AreasService,
+    private readonly acceso: PermisosAccesoService,
   ) {}
 
   // Feriados
@@ -128,6 +130,19 @@ export class ConfigController {
   @Get('flujo-permisos')
   flujoPermisos(@UsuarioActual() u: UsuarioSesion) {
     return this.config.flujoPermisos(u.empresaId);
+  }
+
+  /** Permisos por rol y por usuario (ADR-029): catalogo, fabrica, ajustes y gente. */
+  @Get('permisos')
+  @Permiso('permisos.configurar')
+  permisos(@UsuarioActual() u: UsuarioSesion) {
+    return this.acceso.panel(u.empresaId);
+  }
+
+  @Put('permisos')
+  @Permiso('permisos.configurar')
+  guardarPermisos(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    return this.acceso.guardar(u, body);
   }
 
   /** Modulos de la agenda: si las citas (reservas de horarios) se usan en esta empresa. */

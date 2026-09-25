@@ -591,3 +591,30 @@ todas las ocurrencias futuras y pasadas (no hay "desde aquí en adelante").
 Los recordatorios de una serie se planifican para las ocurrencias de los
 próximos 45 días y se rearman cada seis horas. El ICS exporta `RRULE` y
 `EXDATE`, y el calendario del teléfono expande por su cuenta.
+
+## ADR-029 · Permisos por rol y por usuario (2026-09-25)
+
+**Contexto.** Los cuatro roles (Trabajador, Jefe de área, RRHH, Admin)
+estaban cableados en guards y servicios con `u.rol === ...`. No se podía,
+por ejemplo, que RRHH controlara la asistencia de todos sin ver la agenda
+de todos, ni dar a una persona puntual un permiso más.
+
+**Decisión.** Un **catálogo de permisos** (`libs/shared/src/permisos.ts`):
+capacidades concretas agrupadas en Equipo, Toda la empresa y Sistema, con
+un juego de fábrica por rol que reproduce exactamente lo que cada rol
+hacía. Los permisos efectivos de un usuario = fábrica del rol + ajustes del
+rol + casilla vieja "edita marcas" (RRHH) + excepciones del usuario, y
+viajan en la sesión (`UsuarioSesion.permisos`, `/auth/me`). La API exige
+con `@Permiso('clave')` (reemplaza a `@Roles` en las rutas) y con
+`tiene(u, 'clave')` dentro de los servicios; la web muestra u oculta con
+`auth.tiene()` (menú y componentes). Los ajustes viven en el ajuste
+`'permisos'` de la empresa (`{roles, usuarios}`, solo lo que difiere de
+fábrica), con caché de 10 s por request: un cambio aplica al instante.
+Pantalla: Configuración → Permisos, matriz por rol (celdas ajustadas con
+un punto) y excepciones por usuario ("como su rol / sí / no"); "Volver a
+fábrica". **Salvaguardas:** el admin no puede perder Usuarios,
+Configuración ni la pantalla de permisos (el servidor descarta ese
+ajuste); "aprobar los permisos de mi gente" es fijo, lo decide el
+organigrama (ADR-024). El rol sigue existiendo como etiqueta y como
+juego de fábrica; ya no decide nada por sí solo salvo dónde arranca cada
+uno. Todo cambio queda auditado (`permisos.configurar`).

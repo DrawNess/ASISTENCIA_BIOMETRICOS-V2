@@ -14,7 +14,7 @@ import {
 import { z } from 'zod';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { SessionGuard } from '../auth/session.guard';
-import { Roles, RolesGuard } from '../auth/roles.guard';
+import { Permiso, RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
 import { HorariosService } from './horarios.service';
 
@@ -73,7 +73,7 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
 
 @Controller('horarios')
 @UseGuards(SessionGuard, RolesGuard)
-@Roles('admin')
+@Permiso('configuracion.gestionar')
 export class HorariosController {
   constructor(private readonly h: HorariosService) {}
 

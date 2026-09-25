@@ -17,7 +17,7 @@ import { z } from 'zod';
 import { cmdQueryAttlog, cmdQueryTabla, esPush3x } from '@asistencia/domain';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { SessionGuard } from '../auth/session.guard';
-import { Roles, RolesGuard } from '../auth/roles.guard';
+import { Permiso, RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { AreasService } from '../config/areas.service';
@@ -101,7 +101,7 @@ export class GestionController {
   // ---------- Empleados ----------
 
   @Get('empleados')
-  @Roles('rrhh', 'admin')
+  @Permiso('empleados.gestionar')
   async empleados(@UsuarioActual() u: UsuarioSesion, @Query('inactivos') inactivos?: string) {
     const filas = await this.prisma.client.empleado.findMany({
       where: { empresaId: u.empresaId, ...(inactivos === '1' ? {} : { activo: true }) },
@@ -118,7 +118,7 @@ export class GestionController {
   }
 
   @Patch('empleados/:id')
-  @Roles('rrhh', 'admin')
+  @Permiso('empleados.gestionar')
   async editarEmpleado(
     @UsuarioActual() u: UsuarioSesion,
     @Param('id', ParseIntPipe) id: number,
@@ -139,7 +139,7 @@ export class GestionController {
   // ---------- Areas ----------
 
   @Get('areas')
-  @Roles('rrhh', 'admin')
+  @Permiso('empleados.gestionar')
   areas(@UsuarioActual() u: UsuarioSesion) {
     return this.prisma.client.area.findMany({
       where: { empresaId: u.empresaId },
@@ -149,7 +149,7 @@ export class GestionController {
   }
 
   @Post('areas')
-  @Roles('rrhh', 'admin')
+  @Permiso('empleados.gestionar')
   async crearArea(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
     const data = parse(areaBody, body);
     const area = await this.prisma.client.area.create({
@@ -160,7 +160,7 @@ export class GestionController {
   }
 
   @Patch('areas/:id')
-  @Roles('rrhh', 'admin')
+  @Permiso('empleados.gestionar')
   async editarArea(
     @UsuarioActual() u: UsuarioSesion,
     @Param('id', ParseIntPipe) id: number,
@@ -182,7 +182,7 @@ export class GestionController {
    * ahi. Queda auditado y los roles se recalculan (ADR-024).
    */
   @Patch('empleados/:id/cargo')
-  @Roles('rrhh', 'admin')
+  @Permiso('empleados.gestionar')
   async cambiarCargo(
     @UsuarioActual() u: UsuarioSesion,
     @Param('id', ParseIntPipe) id: number,
@@ -199,7 +199,7 @@ export class GestionController {
    * quedan sin cargo; los nuevos entran, vengan del cargo que vengan.
    */
   @Put('cargos/:nombre/personas')
-  @Roles('rrhh', 'admin')
+  @Permiso('empleados.gestionar')
   async personasDelCargo(
     @UsuarioActual() u: UsuarioSesion,
     @Param('nombre') nombre: string,
@@ -274,13 +274,13 @@ export class GestionController {
 
   /** Catalogo de cargos de la empresa, para la ficha y la importacion. */
   @Get('cargos')
-  @Roles('rrhh', 'admin')
+  @Permiso('empleados.gestionar')
   cargos(@UsuarioActual() u: UsuarioSesion) {
     return this.areasSvc.cargosDetalle(u.empresaId);
   }
 
   @Delete('areas/:id')
-  @Roles('rrhh', 'admin')
+  @Permiso('empleados.gestionar')
   async borrarArea(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
     const area = await this.prisma.client.area.findFirst({
       where: { id, empresaId: u.empresaId },
@@ -309,7 +309,7 @@ export class GestionController {
   // ---------- Empresa ----------
 
   @Get('empresa')
-  @Roles('rrhh', 'admin')
+  @Permiso('configuracion.gestionar')
   empresa(@UsuarioActual() u: UsuarioSesion) {
     return this.prisma.client.empresa.findUnique({
       where: { id: u.empresaId },
@@ -319,7 +319,6 @@ export class GestionController {
 
   /** Marca de la empresa para el shell: la necesita cualquiera que entre. */
   @Get('empresa/branding')
-  @Roles('trabajador', 'jefe_area', 'rrhh', 'admin')
   async branding(@UsuarioActual() u: UsuarioSesion) {
     const emp = await this.prisma.client.empresa.findUnique({
       where: { id: u.empresaId },
@@ -334,7 +333,7 @@ export class GestionController {
   }
 
   @Patch('empresa')
-  @Roles('admin')
+  @Permiso('configuracion.gestionar')
   async editarEmpresa(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
     const { branding, ...campos } = parse(empresaPatch, body);
     const previo = await this.prisma.client.empresa.findUnique({ where: { id: u.empresaId } });
@@ -372,7 +371,7 @@ export class GestionController {
   // ---------- Sucursales / horarios (catalogos para selects) ----------
 
   @Get('sucursales')
-  @Roles('jefe_area', 'rrhh', 'admin')
+  @Permiso('reportes.ver')
   sucursales(@UsuarioActual() u: UsuarioSesion) {
     return this.prisma.client.sucursal.findMany({
       where: { empresaId: u.empresaId },
@@ -382,7 +381,7 @@ export class GestionController {
   }
 
   @Post('sucursales')
-  @Roles('admin')
+  @Permiso('configuracion.gestionar')
   async crearSucursal(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
     const data = parse(sucursalCrear, body);
     const codigo = normalizarCodigo(data.codigo);
@@ -399,7 +398,7 @@ export class GestionController {
   }
 
   @Patch('sucursales/:id')
-  @Roles('admin')
+  @Permiso('configuracion.gestionar')
   async editarSucursal(
     @UsuarioActual() u: UsuarioSesion,
     @Param('id', ParseIntPipe) id: number,
@@ -428,7 +427,7 @@ export class GestionController {
   }
 
   @Get('horarios')
-  @Roles('rrhh', 'admin')
+  @Permiso('empleados.gestionar')
   horarios(@UsuarioActual() u: UsuarioSesion) {
     return this.prisma.client.horarioSemanal.findMany({
       where: { empresaId: u.empresaId },
@@ -437,7 +436,7 @@ export class GestionController {
   }
 
   @Delete('sucursales/:id')
-  @Roles('admin')
+  @Permiso('configuracion.gestionar')
   async borrarSucursal(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
     const sucursal = await this.prisma.client.sucursal.findFirst({
       where: { id, empresaId: u.empresaId },
@@ -464,7 +463,7 @@ export class GestionController {
   // ---------- Dispositivos ----------
 
   @Get('dispositivos')
-  @Roles('admin')
+  @Permiso('equipos.gestionar')
   dispositivos(@UsuarioActual() u: UsuarioSesion) {
     return this.prisma.client.dispositivo.findMany({
       where: { empresaId: u.empresaId },
@@ -479,7 +478,7 @@ export class GestionController {
 
   /** Catalogo liviano para filtros (reportes, dashboard): no expone contadores. */
   @Get('dispositivos/catalogo')
-  @Roles('jefe_area', 'rrhh', 'admin')
+  @Permiso('reportes.ver')
   async dispositivosCatalogo(@UsuarioActual() u: UsuarioSesion) {
     const equipos = await this.prisma.client.dispositivo.findMany({
       where: { empresaId: u.empresaId },
@@ -498,7 +497,7 @@ export class GestionController {
   }
 
   @Patch('dispositivos/:id')
-  @Roles('admin')
+  @Permiso('equipos.gestionar')
   async editarDispositivo(
     @UsuarioActual() u: UsuarioSesion,
     @Param('id', ParseIntPipe) id: number,
@@ -553,7 +552,7 @@ export class GestionController {
 
   /** Encola el resync historico (lo recoge el equipo en su proximo /getrequest). */
   @Post('dispositivos/:id/resync')
-  @Roles('admin')
+  @Permiso('equipos.gestionar')
   async resync(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
     const disp = await this.prisma.client.dispositivo.findFirst({
       where: { id, empresaId: u.empresaId },
@@ -584,7 +583,7 @@ export class GestionController {
   }
 
   @Get('dispositivos/:id/comandos')
-  @Roles('admin')
+  @Permiso('equipos.gestionar')
   comandos(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
     return this.prisma.client.comandoDispositivo.findMany({
       where: { dispositivoId: id, dispositivo: { empresaId: u.empresaId } },
@@ -599,7 +598,7 @@ export class GestionController {
    * es destructivo: exige ?confirmarMarcas=true cuando el equipo tiene datos.
    */
   @Delete('dispositivos/:id')
-  @Roles('admin')
+  @Permiso('equipos.gestionar')
   async eliminarDispositivo(
     @UsuarioActual() u: UsuarioSesion,
     @Param('id', ParseIntPipe) id: number,
@@ -632,7 +631,7 @@ export class GestionController {
   // ---------- Marcaciones recientes (dashboard) ----------
 
   @Get('marcaciones/recientes')
-  @Roles('jefe_area', 'rrhh', 'admin')
+  @Permiso('reportes.ver')
   recientes(@UsuarioActual() u: UsuarioSesion) {
     return this.prisma.client.marcacion.findMany({
       where: { empresaId: u.empresaId },

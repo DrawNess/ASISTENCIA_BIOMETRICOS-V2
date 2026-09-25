@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
+import { tiene } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AreasService } from '../config/areas.service';
 
@@ -64,7 +65,7 @@ export class FichasService {
 
   /** rrhh y admin ven cualquier ficha; el resto, solo la propia. */
   private puedeVer(u: UsuarioSesion, empleadoId: number): boolean {
-    if (u.rol === 'admin' || u.rol === 'rrhh') return true;
+    if (tiene(u, 'fichas.gestionar')) return true;
     return u.empleadoId === empleadoId;
   }
 
@@ -104,7 +105,7 @@ export class FichasService {
   }
 
   private puedeEditar(u: UsuarioSesion, empleadoId: number): boolean {
-    if (u.rol === 'admin' || u.rol === 'rrhh') return true;
+    if (tiene(u, 'fichas.gestionar')) return true;
     return u.empleadoId === empleadoId;
   }
 
@@ -118,7 +119,7 @@ export class FichasService {
     });
     if (!empleado) throw new NotFoundException('Empleado no encontrado');
 
-    const esStaff = u.rol === 'admin' || u.rol === 'rrhh';
+    const esStaff = tiene(u, 'fichas.gestionar');
     // El trabajador actualiza sus datos personales; lo laboral es de RRHH.
     const datos = esStaff ? input : this.soloCamposPropios(input);
 

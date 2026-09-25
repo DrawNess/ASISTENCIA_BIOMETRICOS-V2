@@ -1,7 +1,7 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { SessionGuard } from '../auth/session.guard';
-import { Roles, RolesGuard } from '../auth/roles.guard';
+import { Permiso, RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -14,7 +14,7 @@ const POR_PAGINA = 50;
  */
 @Controller('auditoria')
 @UseGuards(SessionGuard, RolesGuard)
-@Roles('admin')
+@Permiso('auditoria.ver')
 export class AuditoriaController {
   constructor(private readonly prisma: PrismaService) {}
 

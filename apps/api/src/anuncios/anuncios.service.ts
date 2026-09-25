@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
+import { tiene } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AreasService } from '../config/areas.service';
 
@@ -72,7 +73,7 @@ export class AnunciosService {
       where: { id, empresaId: u.empresaId },
     });
     if (!anuncio) throw new NotFoundException('Anuncio no encontrado');
-    const esGestor = u.rol === 'rrhh' || u.rol === 'admin';
+    const esGestor = tiene(u, 'anuncios.empresa');
     if (anuncio.autorId !== u.id && !esGestor) {
       throw new ForbiddenException('Este anuncio no es tuyo');
     }
@@ -103,7 +104,7 @@ export class AnunciosService {
 
   /** Los anuncios que me tocan: toda la empresa + mi area (fijados primero). */
   async listar(u: UsuarioSesion) {
-    const esGestor = u.rol === 'rrhh' || u.rol === 'admin';
+    const esGestor = tiene(u, 'anuncios.empresa');
     const misAreas = await this.areasDe(u);
     const anuncios = await this.prisma.client.anuncio.findMany({
       where: {
@@ -214,7 +215,7 @@ export class AnunciosService {
       where: { id: comentarioId, anuncioId, anuncio: { empresaId: u.empresaId } },
     });
     if (!comentario) throw new NotFoundException('Comentario no encontrado');
-    const esGestor = u.rol === 'rrhh' || u.rol === 'admin';
+    const esGestor = tiene(u, 'anuncios.empresa');
     if (comentario.usuarioId !== u.id && !esGestor) {
       throw new ForbiddenException('Este comentario no es tuyo');
     }
@@ -247,7 +248,7 @@ export class AnunciosService {
 
   /** A donde puedo publicar: toda la empresa (gestion) o mis areas (jefe). */
   async destinos(u: UsuarioSesion) {
-    const esGestor = u.rol === 'rrhh' || u.rol === 'admin';
+    const esGestor = tiene(u, 'anuncios.empresa');
     if (esGestor) {
       const areas = await this.prisma.client.area.findMany({
         where: { empresaId: u.empresaId },
@@ -256,7 +257,7 @@ export class AnunciosService {
       });
       return { empresa: true, areas };
     }
-    if (u.rol === 'jefe_area') {
+    if (tiene(u, 'anuncios.equipo')) {
       // Las areas donde tiene gente a cargo segun el organigrama (ADR-024).
       const ids = (await this.areas.equipoDe(u.empresaId, u.id)).areaIds;
       const areas = await this.prisma.client.area.findMany({
@@ -273,7 +274,7 @@ export class AnunciosService {
 
   /** areaId null = toda la empresa (solo gestion); jefe solo a sus areas. */
   private async validarDestino(u: UsuarioSesion, areaId: number | null): Promise<number | null> {
-    const esGestor = u.rol === 'rrhh' || u.rol === 'admin';
+    const esGestor = tiene(u, 'anuncios.empresa');
     if (esGestor) {
       if (areaId === null) return null;
       const area = await this.prisma.client.area.findFirst({
@@ -282,8 +283,8 @@ export class AnunciosService {
       if (!area) throw new NotFoundException('Area no encontrada');
       return areaId;
     }
-    if (u.rol !== 'jefe_area') {
-      throw new ForbiddenException('Solo jefes, RRHH o admin publican anuncios');
+    if (!tiene(u, 'anuncios.equipo')) {
+      throw new ForbiddenException('No podes publicar anuncios');
     }
     if (areaId === null) {
       throw new ForbiddenException('Como jefe publicas para tu area, no para toda la empresa');

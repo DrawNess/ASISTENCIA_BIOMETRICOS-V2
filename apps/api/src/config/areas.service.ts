@@ -4,6 +4,7 @@ import {
   esRelacionCargo,
   type NivelOrganizacional,
   type RelacionCargo,
+  tiene,
 } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -470,8 +471,9 @@ export class AreasService {
    * cargos que estan enteramente debajo suyo, y toda la empresa si es rrhh o
    * admin. Cada grupo trae cuantos tienen cuenta y cuantos no.
    */
-  async gruposDe(empresaId: number, u: { id: number; rol: string }): Promise<GrupoOrganigrama[]> {
-    const gestion = u.rol === 'rrhh' || u.rol === 'admin';
+  async gruposDe(empresaId: number, u: { id: number; permisos?: readonly string[] }): Promise<GrupoOrganigrama[]> {
+    const gestion = tiene(u, 'eventos.ajenos');
+    if (!gestion && !tiene(u, 'eventos.grupos')) return [];
     const [ctx, equipo, areas] = await Promise.all([
       this.contextoCadena(empresaId),
       this.equipoDe(empresaId, u.id),
@@ -518,7 +520,7 @@ export class AreasService {
    */
   async expandirGrupos(
     empresaId: number,
-    u: { id: number; rol: string },
+    u: { id: number; permisos?: readonly string[] },
     grupos: GrupoRef[],
   ): Promise<{ usuarioIds: number[]; sinCuenta: string[]; etiquetas: GrupoRef[] }> {
     if (grupos.length === 0) return { usuarioIds: [], sinCuenta: [], etiquetas: [] };

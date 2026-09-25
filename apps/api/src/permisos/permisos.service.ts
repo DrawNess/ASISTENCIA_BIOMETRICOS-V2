@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
+import { tiene } from '@asistencia/shared';
 import type { EstadoPermiso, Prisma, TipoPermiso } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { TIPOS_QUE_DESCUENTAN, VacacionesService } from '../vacaciones/vacaciones.service';
@@ -82,7 +83,7 @@ export class PermisosService {
 
   async solicitar(u: UsuarioSesion, input: SolicitudInput) {
     const db = this.prisma.client;
-    const esGestor = u.rol === 'rrhh' || u.rol === 'admin';
+    const esGestor = tiene(u, 'permisos.gestionar');
     const empleadoId = esGestor && input.empleadoId ? input.empleadoId : u.empleadoId;
     if (!empleadoId) {
       throw new BadRequestException(
@@ -196,7 +197,7 @@ export class PermisosService {
   /** Bandeja segun rol: jefe = solicitados de sus areas; rrhh/admin = etapa final. */
   async bandeja(u: UsuarioSesion) {
     const db = this.prisma.client;
-    if (u.rol === 'jefe_area' || u.rol === 'trabajador') {
+    if (!tiene(u, 'permisos.gestionar')) {
       // Lo que le toca a el: permisos donde quedo anotado como aprobador de la etapa 1.
       return this.conEtapa(
         await db.permiso.findMany({
@@ -206,7 +207,7 @@ export class PermisosService {
         }),
       );
     }
-    if (u.rol === 'rrhh' || u.rol === 'admin') {
+    {
       // Etapa final, lo que no tuvo etapa 1 (nadie arriba con usuario) y, si ademas
       // es jefe de alguien por el organigrama, lo que le toca como jefe.
       return this.conEtapa(
@@ -254,7 +255,7 @@ export class PermisosService {
       return r;
     }
     if (permiso.estado === 'aprobado_jefe') {
-      if (u.rol !== 'rrhh' && u.rol !== 'admin')
+      if (!tiene(u, 'permisos.gestionar'))
         throw new ForbiddenException('Etapa final: solo RRHH');
       const r = await this.prisma.client.permiso.update({
         where: { id },
@@ -285,7 +286,7 @@ export class PermisosService {
         ? 'jefe'
         : 'rrhh';
     if (etapa === 'jefe') await this.autorizarEtapaJefe(u, permiso);
-    else if (u.rol !== 'rrhh' && u.rol !== 'admin')
+    else if (!tiene(u, 'permisos.gestionar'))
       throw new ForbiddenException('Etapa final: solo RRHH');
 
     const r = await this.prisma.client.permiso.update({
@@ -416,8 +417,8 @@ export class PermisosService {
   }
 
   private async alcanceDeLectura(u: UsuarioSesion): Promise<Prisma.PermisoWhereInput | null> {
-    if (u.rol === 'rrhh' || u.rol === 'admin') return {};
-    if (u.rol === 'jefe_area') {
+    if (tiene(u, 'permisos.gestionar')) return {};
+    if (tiene(u, 'permisos.aprobar')) {
       // Ve lo de su gente a cargo (ADR-024), lo que le toco aprobar, y lo suyo.
       const equipo = await this.areas.equipoDe(u.empresaId, u.id);
       return {
@@ -438,7 +439,7 @@ export class PermisosService {
    */
   async cadenaDe(u: UsuarioSesion, empleadoId?: number) {
     const db = this.prisma.client;
-    const esGestor = u.rol === 'rrhh' || u.rol === 'admin';
+    const esGestor = tiene(u, 'permisos.gestionar');
     const id = esGestor && empleadoId ? empleadoId : u.empleadoId;
     const rrhh = await db.usuario.findMany({
       where: { empresaId: u.empresaId, rol: { in: ['rrhh', 'admin'] }, activo: true },
@@ -631,10 +632,10 @@ export class PermisosService {
     _aprobadorAreaId: number | null = null,
     aprobadorUsuarioIds: number[] = [],
   ): Promise<void> {
-    if (u.rol === 'rrhh' || u.rol === 'admin') return;
+    if (tiene(u, 'permisos.gestionar')) return;
     if (u.empleadoId === empleadoId || u.id === solicitadoPorId) return;
     if (aprobadorUsuarioIds.includes(u.id)) return;
-    if (u.rol === 'jefe_area') {
+    if (tiene(u, 'permisos.aprobar')) {
       // Esta por encima en la cadena de mando del solicitante (ADR-024).
       const cadena = await this.areas.cadenaDeMando(u.empresaId, empleadoId);
       if (cadena.includes(u.id)) return;
@@ -644,7 +645,7 @@ export class PermisosService {
 
   /** RRHH/admin sobre un permiso que no tuvo a quien mandarle la etapa 1. */
   private sinEtapaJefe(u: UsuarioSesion, p: { aprobadorUsuarioIds: number[] }): boolean {
-    return (u.rol === 'rrhh' || u.rol === 'admin') && p.aprobadorUsuarioIds.length === 0;
+    return tiene(u, 'permisos.gestionar') && p.aprobadorUsuarioIds.length === 0;
   }
 
   /**
@@ -657,7 +658,7 @@ export class PermisosService {
     p: { empleadoId: number; aprobadorUsuarioIds: number[] },
   ): Promise<void> {
     if (p.aprobadorUsuarioIds.includes(u.id)) return;
-    if (u.rol === 'admin' || u.rol === 'rrhh') return; // pueden destrabar la etapa 1
+    if (tiene(u, 'permisos.gestionar')) return; // pueden destrabar la etapa 1
     const cadena = await this.areas.cadenaDeMando(u.empresaId, p.empleadoId);
     if (!cadena.includes(u.id)) {
       throw new ForbiddenException('Este permiso no te toca aprobarlo a vos');
@@ -743,7 +744,7 @@ export class PermisosService {
    * arregla el dato y deja constancia de quien, cuando y por que.
    */
   async corregir(u: UsuarioSesion, id: number, input: CorreccionInput) {
-    if (u.rol !== 'rrhh' && u.rol !== 'admin') {
+    if (!tiene(u, 'permisos.gestionar')) {
       throw new ForbiddenException('Solo RRHH puede corregir una solicitud');
     }
     const permiso = await this.obtener(u, id);

@@ -1,0 +1,251 @@
+import type { Rol } from './roles';
+
+/**
+ * Catalogo de permisos de la app (ADR-029). Cada permiso es una capacidad
+ * concreta que la API exige y la pantalla usa para mostrar u ocultar. El
+ * rol trae un juego por defecto (lo que hoy hace cada rol); el admin puede
+ * ajustarlo por rol y, por excepcion, por usuario. Lo que decide el
+ * organigrama (aprobar a la gente a cargo) no se toca desde aca.
+ */
+export const PERMISOS = [
+  // ---- Equipo: lo que hace quien tiene gente a cargo ----
+  {
+    clave: 'permisos.aprobar',
+    grupo: 'Equipo',
+    label: 'Aprobar los permisos de mi gente',
+    descripcion: 'La etapa 1 de las solicitudes de quienes reportan a mi cargo. Lo decide el organigrama.',
+    fijo: 'organigrama',
+  },
+  {
+    clave: 'reportes.ver',
+    grupo: 'Equipo',
+    label: 'Reportes, dashboard y timesheet',
+    descripcion: 'Asistencia de la gente: tablero por area, ficha diaria, marcaciones recientes.',
+  },
+  {
+    clave: 'tareas.equipo',
+    grupo: 'Equipo',
+    label: 'Tareas de mi equipo',
+    descripcion: 'Asignar tareas a quienes reportan a mi cargo y ver las suyas.',
+  },
+  {
+    clave: 'anuncios.equipo',
+    grupo: 'Equipo',
+    label: 'Anuncios para mi equipo',
+    descripcion: 'Publicar en las areas donde tengo gente a cargo.',
+  },
+  {
+    clave: 'agenda.equipo',
+    grupo: 'Equipo',
+    label: 'Agenda de mi equipo',
+    descripcion: 'Ver con detalle la agenda, las ausencias y los cumpleanos de mi gente.',
+  },
+  {
+    clave: 'eventos.grupos',
+    grupo: 'Equipo',
+    label: 'Invitar a mi equipo',
+    descripcion: 'Invitar de una vez a mi equipo, a mis areas o a mis cargos a un evento.',
+  },
+
+  // ---- Toda la empresa: lo de RRHH ----
+  {
+    clave: 'permisos.gestionar',
+    grupo: 'Toda la empresa',
+    label: 'Gestionar permisos de todos',
+    descripcion: 'Aprobacion final, alta directa, corregir solicitudes y ver el historial completo.',
+  },
+  {
+    clave: 'vacaciones.gestionar',
+    grupo: 'Toda la empresa',
+    label: 'Vacaciones de todos',
+    descripcion: 'Saldos, dias tomados, ajustes e importacion de la plantilla.',
+  },
+  {
+    clave: 'vacaciones.brecha',
+    grupo: 'Toda la empresa',
+    label: 'Brecha salarial',
+    descripcion: 'El reporte de brecha por genero (usa los salarios de las fichas).',
+  },
+  {
+    clave: 'fichas.gestionar',
+    grupo: 'Toda la empresa',
+    label: 'Fichas de todos',
+    descripcion: 'Ver y editar la ficha de cualquiera: cargo, fecha de ingreso, contrato, salario.',
+  },
+  {
+    clave: 'empleados.gestionar',
+    grupo: 'Toda la empresa',
+    label: 'Empleados y organigrama',
+    descripcion: 'Registros del biometrico, areas, cargos y quien ocupa cada cargo.',
+  },
+  {
+    clave: 'marcas.editar',
+    grupo: 'Toda la empresa',
+    label: 'Editar marcaciones',
+    descripcion: 'Agregar o borrar marcas a mano en la ficha diaria. Queda auditado.',
+  },
+  {
+    clave: 'tareas.todas',
+    grupo: 'Toda la empresa',
+    label: 'Tareas de toda la empresa',
+    descripcion: 'Ver y asignar tareas a cualquiera, y cerrar o cancelar las de otros.',
+  },
+  {
+    clave: 'anuncios.empresa',
+    grupo: 'Toda la empresa',
+    label: 'Anuncios para toda la empresa',
+    descripcion: 'Publicar para todos o para cualquier area, y editar o borrar anuncios ajenos.',
+  },
+  {
+    clave: 'agenda.todos',
+    grupo: 'Toda la empresa',
+    label: 'Agenda de todos',
+    descripcion: 'Ver con detalle la agenda de cualquiera, las ausencias y los cumpleanos de toda la empresa.',
+  },
+  {
+    clave: 'eventos.ajenos',
+    grupo: 'Toda la empresa',
+    label: 'Eventos de otros',
+    descripcion: 'Abrir, editar o cancelar eventos ajenos, e invitar a toda la empresa o a cualquier area.',
+  },
+
+  // ---- Sistema: lo del admin ----
+  {
+    clave: 'usuarios.gestionar',
+    grupo: 'Sistema',
+    label: 'Usuarios y cuentas',
+    descripcion: 'Crear cuentas, cambiar roles y contrasenas.',
+    fijo: 'admin',
+  },
+  {
+    clave: 'configuracion.gestionar',
+    grupo: 'Sistema',
+    label: 'Configuracion',
+    descripcion: 'Empresa, sucursales, turnos y horarios, feriados, tolerancias, organigrama.',
+    fijo: 'admin',
+  },
+  {
+    clave: 'permisos.configurar',
+    grupo: 'Sistema',
+    label: 'Configurar estos permisos',
+    descripcion: 'La pantalla de permisos por rol y por usuario.',
+    fijo: 'admin',
+  },
+  {
+    clave: 'vacaciones.reglas',
+    grupo: 'Sistema',
+    label: 'Reglas de vacaciones',
+    descripcion: 'Dias habiles, adelantos, alertas de acumulacion.',
+  },
+  {
+    clave: 'equipos.gestionar',
+    grupo: 'Sistema',
+    label: 'Equipos biometricos',
+    descripcion: 'Ver, configurar y mandar comandos a los relojes.',
+  },
+  {
+    clave: 'auditoria.ver',
+    grupo: 'Sistema',
+    label: 'Auditoria',
+    descripcion: 'Quien hizo que y cuando.',
+  },
+] as const satisfies ReadonlyArray<{
+  clave: string;
+  grupo: 'Equipo' | 'Toda la empresa' | 'Sistema';
+  label: string;
+  descripcion: string;
+  /** 'admin': el admin no lo puede perder (evita quedar afuera). 'organigrama': no se edita, lo decide la cadena de mando. */
+  fijo?: 'admin' | 'organigrama';
+}>;
+
+export type PermisoClave = (typeof PERMISOS)[number]['clave'];
+export type PermisoDef = (typeof PERMISOS)[number];
+
+export function fijoDe(p: PermisoDef): 'admin' | 'organigrama' | undefined {
+  return 'fijo' in p ? p.fijo : undefined;
+}
+export type GrupoPermiso = (typeof PERMISOS)[number]['grupo'];
+
+export const CLAVES_PERMISO: readonly PermisoClave[] = PERMISOS.map((p) => p.clave);
+
+export function esPermisoClave(x: unknown): x is PermisoClave {
+  return typeof x === 'string' && (CLAVES_PERMISO as readonly string[]).includes(x);
+}
+
+const EQUIPO: PermisoClave[] = [
+  'permisos.aprobar',
+  'reportes.ver',
+  'tareas.equipo',
+  'anuncios.equipo',
+  'agenda.equipo',
+  'eventos.grupos',
+];
+const EMPRESA: PermisoClave[] = [
+  'permisos.gestionar',
+  'vacaciones.gestionar',
+  'vacaciones.brecha',
+  'fichas.gestionar',
+  'empleados.gestionar',
+  'tareas.todas',
+  'anuncios.empresa',
+  'agenda.todos',
+  'eventos.ajenos',
+];
+const SISTEMA: PermisoClave[] = [
+  'usuarios.gestionar',
+  'configuracion.gestionar',
+  'permisos.configurar',
+  'vacaciones.reglas',
+  'equipos.gestionar',
+  'auditoria.ver',
+  'marcas.editar',
+];
+
+/** Lo que cada rol tiene de fabrica: exactamente lo que hacia antes de existir esta pantalla. */
+export const PERMISOS_POR_ROL: Record<Rol, readonly PermisoClave[]> = {
+  trabajador: [],
+  jefe_area: EQUIPO,
+  // RRHH edita marcas solo si su usuario tiene la casilla (se suma aparte).
+  rrhh: [...EQUIPO, ...EMPRESA],
+  admin: [...EQUIPO, ...EMPRESA, ...SISTEMA],
+};
+
+/** Lo que el admin no puede perder, para no quedar afuera de la configuracion. */
+export const FIJOS_ADMIN: readonly PermisoClave[] = PERMISOS.filter((p) => fijoDe(p) === 'admin').map((p) => p.clave);
+
+/** Ajustes guardados por empresa: solo lo que difiere de fabrica. */
+export interface AjustesPermisos {
+  roles: Partial<Record<Rol, Partial<Record<PermisoClave, boolean>>>>;
+  usuarios: Record<string, Partial<Record<PermisoClave, boolean>>>;
+}
+
+/**
+ * Los permisos efectivos de un usuario: fabrica del rol, mas los ajustes del
+ * rol, mas la casilla vieja de "editar marcas", mas las excepciones del
+ * usuario. El admin conserva siempre los fijos; lo del organigrama no se
+ * toca.
+ */
+export function permisosEfectivos(
+  u: { id: number; rol: Rol; canEditMarks?: boolean },
+  ajustes: AjustesPermisos | null | undefined,
+): PermisoClave[] {
+  const set = new Set<PermisoClave>(PERMISOS_POR_ROL[u.rol]);
+  const fijosOrganigrama = new Set(PERMISOS.filter((p) => fijoDe(p) === 'organigrama').map((p) => p.clave));
+  const aplicar = (cambios: Partial<Record<PermisoClave, boolean>> | undefined) => {
+    for (const [clave, valor] of Object.entries(cambios ?? {})) {
+      if (!esPermisoClave(clave) || fijosOrganigrama.has(clave)) continue;
+      if (valor) set.add(clave);
+      else set.delete(clave);
+    }
+  };
+  aplicar(ajustes?.roles?.[u.rol]);
+  if (u.rol === 'rrhh' && u.canEditMarks) set.add('marcas.editar');
+  aplicar(ajustes?.usuarios?.[String(u.id)]);
+  if (u.rol === 'admin') for (const c of FIJOS_ADMIN) set.add(c);
+  return CLAVES_PERMISO.filter((c) => set.has(c));
+}
+
+/** Para los servicios y las pantallas: "puede hacer esto?". */
+export function tiene(u: { permisos?: readonly string[] } | null | undefined, clave: PermisoClave): boolean {
+  return u?.permisos?.includes(clave) ?? false;
+}

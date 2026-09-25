@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
+import { tiene } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 
 /** Ventana semanal de atencion: dia 0=lunes..6=domingo, horas HH:MM. */
@@ -223,7 +224,7 @@ export class CitasService {
       where: { id, empresaId: u.empresaId },
     });
     if (!agenda) throw new NotFoundException('Agenda de citas no encontrada');
-    if (agenda.duenoId !== u.id && u.rol !== 'admin') {
+    if (agenda.duenoId !== u.id && !tiene(u, 'eventos.ajenos')) {
       throw new ForbiddenException('Esta agenda de citas no es tuya');
     }
     return agenda;

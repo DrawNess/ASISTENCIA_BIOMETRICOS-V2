@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import type { UsuarioSesion } from '@asistencia/shared';
+import { tiene } from '@asistencia/shared';
 import type { Genero, Prisma, TipoPermiso, VacacionAjusteTipo } from '@asistencia/db';
 import {
   ESCALA_BOLIVIA,
@@ -110,7 +111,7 @@ export class VacacionesService {
   }
 
   async guardarConfig(u: UsuarioSesion, cfg: ConfigVacaciones): Promise<ConfigVacaciones> {
-    if (u.rol !== 'admin') throw new ForbiddenException('Solo admin cambia las reglas');
+    if (!tiene(u, 'vacaciones.reglas')) throw new ForbiddenException('No podes cambiar las reglas');
     await this.prisma.client.ajuste.upsert({
       where: { empresaId_clave: { empresaId: u.empresaId, clave: 'vacaciones' } },
       create: { empresaId: u.empresaId, clave: 'vacaciones', valor: cfg as object },
@@ -830,7 +831,7 @@ export class VacacionesService {
   // ---------- privados ----------
 
   private esGestor(u: UsuarioSesion): boolean {
-    return u.rol === 'rrhh' || u.rol === 'admin';
+    return tiene(u, 'vacaciones.gestionar');
   }
 
   private exigirGestor(u: UsuarioSesion): void {

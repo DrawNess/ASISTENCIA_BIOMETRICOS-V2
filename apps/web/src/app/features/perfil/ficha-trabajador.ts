@@ -110,10 +110,7 @@ export class FichaTrabajador implements OnInit {
   });
 
   /** RRHH y admin tocan tambien cargo, ingreso, contrato y correo corporativo. */
-  readonly esStaff = computed(() => {
-    const rol = this.auth.usuario()?.rol;
-    return rol === 'admin' || rol === 'rrhh';
-  });
+  readonly esStaff = computed(() => this.auth.tiene('fichas.gestionar'));
   readonly puedeEditar = computed(() => this.datos()?.puedeEditar ?? false);
 
   readonly ruta = computed(() => {

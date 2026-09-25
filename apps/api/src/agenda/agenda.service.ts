@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
+import { tiene } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { ocurrencias } from './recurrencia';
 import { AreasService } from '../config/areas.service';
@@ -61,7 +62,7 @@ export class AgendaService {
   async cumpleanos(u: UsuarioSesion, desde: string, hasta: string): Promise<AgendaItem[]> {
     const db = this.prisma.client;
     let empleadoIds: number[] | 'todos' = [];
-    if (u.rol === 'rrhh' || u.rol === 'admin') {
+    if (tiene(u, 'agenda.todos')) {
       empleadoIds = 'todos';
     } else {
       const yo = await db.usuario.findUnique({
@@ -72,7 +73,7 @@ export class AgendaService {
         yo?.empleado?.areaId
           ? db.empleado.findMany({ where: { empresaId: u.empresaId, activo: true, areaId: yo.empleado.areaId }, select: { id: true } })
           : Promise.resolve([]),
-        u.rol === 'jefe_area' ? this.areas.equipoDe(u.empresaId, u.id) : Promise.resolve({ empleadoIds: [] as number[] }),
+        tiene(u, 'agenda.equipo') ? this.areas.equipoDe(u.empresaId, u.id) : Promise.resolve({ empleadoIds: [] as number[] }),
       ]);
       empleadoIds = [...new Set([...deMiArea.map((e) => e.id), ...equipo.empleadoIds])];
       if (empleadoIds.length === 0) return [];
@@ -176,8 +177,8 @@ export class AgendaService {
 
   /** A quien puedo mirar como jefe: mi equipo; rrhh/admin, todos; el resto, nadie. */
   private async gentePara(u: UsuarioSesion): Promise<number[] | 'todos' | null> {
-    if (u.rol === 'rrhh' || u.rol === 'admin') return 'todos';
-    if (u.rol !== 'jefe_area') return null;
+    if (tiene(u, 'agenda.todos')) return 'todos';
+    if (!tiene(u, 'agenda.equipo')) return null;
     return (await this.areas.equipoDe(u.empresaId, u.id)).empleadoIds;
   }
 
@@ -258,7 +259,7 @@ export class AgendaService {
 
     for (const e of eventos) {
       const esCita = e.tipo === 'cita';
-      const puedeGestionar = e.creadoPorId === u.id || u.rol === 'rrhh' || u.rol === 'admin';
+      const puedeGestionar = e.creadoPorId === u.id || tiene(u, 'eventos.ajenos');
       if (e.recurrencia) {
         // Una entrada por ocurrencia; no se arrastran (moverian toda la serie).
         for (const o of ocurrencias(e, desdeD, hastaD)) {
@@ -504,7 +505,7 @@ export class AgendaService {
     usuarioObjetivo: number,
     areaObjetivo: number | null,
   ): Promise<boolean> {
-    if (u.rol === 'rrhh' || u.rol === 'admin') return true;
+    if (tiene(u, 'agenda.todos')) return true;
     if (areaObjetivo !== null) {
       const yo = await this.prisma.client.usuario.findUnique({
         where: { id: u.id },
@@ -512,7 +513,7 @@ export class AgendaService {
       });
       if (yo?.empleado?.areaId === areaObjetivo) return true;
     }
-    if (u.rol === 'jefe_area') {
+    if (tiene(u, 'agenda.equipo')) {
       const equipo = await this.areas.equipoDe(u.empresaId, u.id);
       if (equipo.usuarioIds.includes(usuarioObjetivo)) return true;
       return areaObjetivo !== null && equipo.areaIds.includes(areaObjetivo);

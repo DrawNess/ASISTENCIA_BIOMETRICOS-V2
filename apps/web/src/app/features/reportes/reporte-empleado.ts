@@ -25,15 +25,9 @@ export class ReporteEmpleado implements OnInit {
   readonly desde = signal('');
   readonly hasta = signal('');
 
-  readonly puedeEditar = computed(() => {
-    const u = this.auth.usuario();
-    return u?.rol === 'admin' || (u?.rol === 'rrhh' && u.canEditMarks);
-  });
-  /** Editar datos del empleado (observaciones): rrhh y admin. */
-  readonly puedeEditarDatos = computed(() => {
-    const rol = this.auth.usuario()?.rol;
-    return rol === 'admin' || rol === 'rrhh';
-  });
+  readonly puedeEditar = computed(() => this.auth.tiene('marcas.editar'));
+  /** Editar datos del empleado (observaciones). */
+  readonly puedeEditarDatos = computed(() => this.auth.tiene('empleados.gestionar'));
   readonly editarVisible = signal(false);
   readonly editFecha = signal('');
   readonly editEsperados = signal<Array<{ rol: string; esperado: string }>>([]);

@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
+import { tiene } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AreasService } from '../config/areas.service';
 
@@ -103,12 +104,11 @@ export class TareasService {
 
   /** Tareas del equipo: jefe ve las de su gente a cargo (ADR-024); rrhh/admin todas. */
   async equipo(u: UsuarioSesion, areaId?: number, estado?: string) {
-    let equipo: number[] | null = null; // usuarios a cargo; null = sin restriccion (rrhh/admin)
-    if (u.rol === 'jefe_area') {
+    let equipo: number[] | null = null; // usuarios a cargo; null = sin restriccion
+    if (!tiene(u, 'tareas.todas')) {
+      if (!tiene(u, 'tareas.equipo')) throw new ForbiddenException('No podes ver las tareas del equipo');
       equipo = (await this.areas.equipoDe(u.empresaId, u.id)).usuarioIds;
       if (equipo.length === 0) throw new ForbiddenException('No tenes gente a cargo en el organigrama');
-    } else if (u.rol !== 'rrhh' && u.rol !== 'admin') {
-      throw new ForbiddenException('Solo jefes y RRHH ven las tareas del equipo');
     }
     return this.prisma.client.tarea.findMany({
       where: {
@@ -124,14 +124,14 @@ export class TareasService {
 
   /** A quienes puedo asignarles tareas (para el select del formulario). */
   async asignables(u: UsuarioSesion) {
-    if (u.rol === 'rrhh' || u.rol === 'admin') {
+    if (tiene(u, 'tareas.todas')) {
       return this.prisma.client.usuario.findMany({
         where: { empresaId: u.empresaId, activo: true },
         select: { id: true, nombreCompleto: true, email: true },
         orderBy: { nombreCompleto: 'asc' },
       });
     }
-    if (u.rol === 'jefe_area') {
+    if (tiene(u, 'tareas.equipo')) {
       // Su gente a cargo segun el organigrama (ADR-024).
       const equipo = (await this.areas.equipoDe(u.empresaId, u.id)).usuarioIds;
       if (equipo.length === 0) return [];
@@ -149,7 +149,7 @@ export class TareasService {
     const tarea = await this.obtener(u, id);
     const esCreador = tarea.creadaPorId === u.id;
     const esAsignado = tarea.asignadoId === u.id;
-    const esGestor = u.rol === 'rrhh' || u.rol === 'admin';
+    const esGestor = tiene(u, 'tareas.todas');
     if (!esCreador && !esAsignado && !esGestor) {
       throw new ForbiddenException('Esta tarea no es tuya');
     }
@@ -201,11 +201,10 @@ export class TareasService {
     const puede =
       tarea.asignadoId === u.id ||
       tarea.creadaPorId === u.id ||
-      u.rol === 'rrhh' ||
-      u.rol === 'admin';
+      tiene(u, 'tareas.todas');
     if (!puede) throw new ForbiddenException('Esta tarea no es tuya');
     // cancelar es del que la creo (o gestion): el asignado no anula el pedido
-    if (estado === 'cancelada' && tarea.creadaPorId !== u.id && u.rol === 'trabajador') {
+    if (estado === 'cancelada' && tarea.creadaPorId !== u.id && !tiene(u, 'tareas.todas')) {
       throw new ForbiddenException('Solo quien la creo puede cancelarla');
     }
     const actualizada = await this.prisma.client.tarea.update({
@@ -246,8 +245,8 @@ export class TareasService {
       select: { id: true, empleado: { select: { areaId: true } } },
     });
     if (!destino) throw new BadRequestException('Ese usuario no existe o esta inactivo');
-    if (u.rol === 'rrhh' || u.rol === 'admin') return;
-    if (u.rol === 'jefe_area') {
+    if (tiene(u, 'tareas.todas')) return;
+    if (tiene(u, 'tareas.equipo')) {
       const equipo = (await this.areas.equipoDe(u.empresaId, u.id)).usuarioIds;
       if (equipo.includes(asignadoId)) return;
       throw new ForbiddenException('Solo podes asignar tareas a tu equipo');

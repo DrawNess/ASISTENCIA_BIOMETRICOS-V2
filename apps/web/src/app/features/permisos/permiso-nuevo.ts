@@ -61,10 +61,7 @@ export class PermisoNuevo implements OnInit {
   readonly cargando = signal(true);
 
   /** rrhh/admin pueden registrar el permiso por otra persona. */
-  readonly esGestor = computed(() => {
-    const r = this.auth.rol();
-    return r === 'rrhh' || r === 'admin';
-  });
+  readonly esGestor = computed(() => this.auth.tiene('permisos.gestionar'));
 
   // Controles explicitos: el rango es un array y la forma de tupla del
   // FormBuilder lo confunde con [valor, validadores].

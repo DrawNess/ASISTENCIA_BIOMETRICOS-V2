@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { TZDate } from '@date-fns/tz';
 import type { UsuarioSesion } from '@asistencia/shared';
+import { tiene } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 
 const TZ_DEFAULT = process.env.TZ_DEFAULT ?? 'America/La_Paz';
@@ -95,8 +96,7 @@ export class MarcasService {
   }
 
   private exigirPermiso(u: UsuarioSesion): void {
-    if (u.rol === 'admin') return;
-    if (u.rol === 'rrhh' && u.canEditMarks) return;
+    if (tiene(u, 'marcas.editar')) return;
     throw new ForbiddenException('No tienes permiso para editar marcas');
   }
 

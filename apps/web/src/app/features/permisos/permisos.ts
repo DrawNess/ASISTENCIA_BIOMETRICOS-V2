@@ -66,7 +66,7 @@ export class Permisos implements OnInit {
   readonly motivoRechazo = signal('');
 
   readonly esAprobador = computed(() => this.auth.rol() !== 'trabajador');
-  readonly esGestor = computed(() => this.auth.rol() === 'rrhh' || this.auth.rol() === 'admin');
+  readonly esGestor = computed(() => this.auth.tiene('permisos.gestionar'));
 
   async ngOnInit(): Promise<void> {
     await this.cargar();
