@@ -678,7 +678,22 @@
 }
 
 /* La agenda de otra persona se superpone rayada, para no confundirla con la propia */
-/* Ausencias de mi gente (permisos aprobados): naranja quemado, punteado, sin arrastrar. */
+/* Todo lo del calendario se puede tocar: la manito lo dice antes del clic. */
+.agenda-cal .fc-event,
+.agenda-cal .fc-event .fc-event-main,
+.agenda-cal .fc-daygrid-event,
+.agenda-cal .fc-list-event,
+.agenda-cal .fc-daygrid-day-number,
+.agenda-cal .fc-daygrid-more-link,
+.agenda-cal .fc-col-header-cell-cushion {
+  cursor: pointer;
+}
+/* Lo que se puede arrastrar lo muestra al tomarlo. */
+.agenda-cal .fc-event.fc-event-draggable:active {
+  cursor: grabbing;
+}
+
+/* Ausencias de mi equipo (permisos aprobados): naranja quemado, punteado, sin arrastrar. */
 .agenda-cal .fc-event.ausencia {
   border-style: dashed;
   opacity: 0.9;
