@@ -72,9 +72,13 @@
   <div class="flex min-w-0 flex-1 flex-col">
     <header class="no-print sticky top-0 z-20">
       <div class="bg-gx-bg/95 flex min-h-16 items-center gap-4 px-5 backdrop-blur md:px-8">
-        <div class="min-w-0">
-          <span class="text-gx-navy truncate text-lg font-bold">Hola, {{ primerNombre() }}</span>
-          <span class="gx-role-pill gx-role-{{ auth.rol() }} ml-2 align-middle">
+        <div class="flex min-w-0 items-center gap-2">
+          @if (esInicio()) {
+            <span class="text-gx-navy truncate text-lg font-bold">{{ marca.nombre() }}</span>
+          } @else {
+            <span class="text-gx-navy truncate text-lg font-bold">Hola, {{ primerNombre() }}</span>
+          }
+          <span class="gx-role-pill gx-role-{{ auth.rol() }} align-middle">
             {{ rolLabel() }}
           </span>
         </div>

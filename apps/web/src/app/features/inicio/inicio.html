@@ -1,4 +1,4 @@
-<div class="mx-auto max-w-[1600px]">
+<div>
 <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
   <div>
     <h1 class="text-gx-primary text-[1.6rem]">Hola, {{ nombreCorto() }} 👋</h1>
@@ -7,13 +7,16 @@
   <p-button label="Ir a mi agenda" icon="pi pi-calendar" [outlined]="true" routerLink="/agenda" />
 </div>
 
+<!-- En xl son tres columnas; abajo de xl las columnas se disuelven y cada bloque
+     lleva su orden: primero lo del dia (cronometro, horario, pendiente), al final
+     lo accesorio (calendario, recursos, pomodoro). -->
 <div class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-[320px_minmax(0,1fr)_340px]">
 
   <!-- ================= Columna 1 ================= -->
-  <div class="flex flex-col gap-4">
+  <div class="flex flex-col gap-4 max-xl:contents">
 
     <!-- Cronometro de jornada: corre desde la marca de entrada -->
-    <div class="inicio-card border-gx-primary/40 bg-gx-primary/5">
+    <div class="inicio-card border-gx-primary/40 bg-gx-primary/5 max-xl:order-1">
       <div class="mb-2 flex items-center justify-between">
         <span class="inicio-titulo"><i class="pi pi-stopwatch"></i> Cronometro</span>
         <a routerLink="/mi-asistencia" class="inicio-link">Mi asistencia</a>
@@ -49,9 +52,25 @@
       }
     </div>
 
-    <!-- Pomodoro (calcado de Pomofocus: color por fase, reloj gigante, boton tecla) -->
-    <div class="overflow-hidden rounded-2xl" [style.background]="pomo.color()">
-      <div class="relative px-4 pt-3 pb-4">
+    <!-- Pomodoro (calcado de Pomofocus). Arranca plegado: una franja con el tiempo y play/pausa -->
+    <div class="overflow-hidden rounded-2xl max-xl:order-12" [style.background]="pomo.color()">
+      <div class="flex items-center gap-3 px-4 py-2.5 text-white">
+        <button type="button" class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left" (click)="alternarPomodoro()" [attr.aria-expanded]="pomoAbierto()">
+          <span class="grid size-8 shrink-0 place-items-center rounded-xl bg-white/15"><i class="pi pi-clock text-sm"></i></span>
+          <span class="min-w-0">
+            <span class="block text-xs font-semibold tracking-wider uppercase opacity-80">Pomodoro · {{ pomo.fase() === 'foco' ? 'foco' : 'descanso' }}</span>
+            <span class="block text-lg leading-tight font-bold tabular-nums">{{ pomo.restanteTexto() }}</span>
+          </span>
+        </button>
+        <button type="button" class="grid size-9 shrink-0 cursor-pointer place-items-center rounded-xl bg-white/90 transition hover:bg-white" [style.color]="pomo.color()" [title]="pomo.estado() === 'corriendo' ? 'Pausar' : 'Iniciar'" (click)="pomo.estado() === 'corriendo' ? pomo.pausar() : pomo.iniciar()">
+          <i class="pi" [class.pi-pause]="pomo.estado() === 'corriendo'" [class.pi-play]="pomo.estado() !== 'corriendo'"></i>
+        </button>
+        <button type="button" class="grid size-9 shrink-0 cursor-pointer place-items-center rounded-xl text-white/80 transition hover:bg-white/15" [title]="pomoAbierto() ? 'Plegar' : 'Desplegar'" (click)="alternarPomodoro()">
+          <i class="pi text-xs" [class.pi-chevron-up]="pomoAbierto()" [class.pi-chevron-down]="!pomoAbierto()"></i>
+        </button>
+      </div>
+      @if (pomoAbierto()) {
+      <div class="relative px-4 pt-1 pb-4">
         <button
           type="button"
           class="absolute top-3 right-3 cursor-pointer text-xs font-semibold text-white/70 transition hover:text-white"
@@ -59,7 +78,7 @@
         >
           <i class="pi pi-cog mr-1 text-[0.7rem]"></i>Ajustes
         </button>
-        <div class="mt-4 rounded-lg bg-white/10 px-3 pt-3 pb-5 text-center">
+        <div class="mt-6 rounded-lg bg-white/10 px-3 pt-3 pb-5 text-center">
           <div class="flex flex-wrap justify-center gap-1">
             @for (f of fases; track f.value) {
               <button
@@ -100,7 +119,8 @@
         <div class="mt-2.5 text-center text-xs text-white/60">#{{ pomo.hechos() + 1 }}</div>
         <div class="text-center text-sm text-white">{{ pomo.fase() === 'foco' ? 'Hora de enfocarse' : 'Hora de un descanso' }}</div>
       </div>
-      @if (mostrandoAjustes()) {
+      }
+      @if (pomoAbierto() && mostrandoAjustes()) {
         <div class="bg-white px-4 py-3">
           <div class="grid grid-cols-3 gap-2">
             <label class="flex flex-col gap-1">
@@ -147,12 +167,22 @@
       }
     </div>
 
-    <!-- Mi calendario de permisos: resumen + mes + solicitar -->
-    <div class="inicio-card">
+    <!-- Mi calendario de permisos: saldo de vacaciones, resumen del anio, mes y solicitar -->
+    <div class="inicio-card max-xl:order-10">
       <div class="mb-3 flex items-center justify-between">
         <span class="inicio-titulo"><i class="pi pi-calendar"></i> Mi calendario</span>
         <a routerLink="/permisos" class="inicio-link">Ver todo</a>
       </div>
+      @if (saldoVac(); as v) {
+        <div class="bg-gx-active mb-3 flex items-center gap-3 rounded-xl px-3 py-2.5">
+          <span class="bg-gx-surface text-gx-primary grid size-10 shrink-0 place-items-center rounded-xl shadow-sm"><i class="pi pi-sun"></i></span>
+          <span class="min-w-0 flex-1">
+            <span class="text-gx-navy block text-lg leading-tight font-bold">{{ formatoDias(v.saldo) }} <span class="text-gx-muted text-xs font-normal">de vacaciones disponibles</span></span>
+            <span class="text-gx-muted block text-[0.68rem]">ganados {{ formatoDias(v.ganados) }} · tomados {{ formatoDias(v.tomados) }}</span>
+          </span>
+          <a routerLink="/permisos/vacaciones" class="inicio-link shrink-0">Detalle</a>
+        </div>
+      }
       <div class="border-gx-primary/20 mb-3 grid grid-cols-2 divide-x divide-gx-primary/20 rounded-xl border">
         <div class="flex items-center gap-2.5 p-3">
           <span class="inicio-icono bg-gx-success-bg text-gx-success"><i class="pi pi-sun"></i></span>
@@ -209,7 +239,7 @@
     </div>
 
     <!-- Recursos de interes: manuales, politicas y formularios que me tocan -->
-    <div class="inicio-card">
+    <div class="inicio-card max-xl:order-11">
       <div class="mb-2 flex items-center justify-between">
         <span class="inicio-titulo"><i class="pi pi-folder-open"></i> Recursos de interes</span>
         @if (puedoSubirDocs()) {
@@ -250,11 +280,11 @@
   </div>
 
   <!-- ================= Columna 2 (centro) ================= -->
-  <div class="flex min-w-0 flex-col gap-4">
+  <div class="flex min-w-0 flex-col gap-4 max-xl:contents">
 
     <!-- Mi horario: hoy y los tres dias que siguen -->
     @if (vinculado() && semana().length > 0) {
-      <div>
+      <div class="max-xl:order-2">
         <div class="mb-2 flex items-center justify-between">
           <span class="inicio-titulo"><i class="pi pi-clock"></i> Mi horario</span>
           <a routerLink="/mi-asistencia" class="inicio-link">Mis fichajes</a>
@@ -297,7 +327,7 @@
 
     <!-- Tablon de anuncios: caja propia; tarjetas verticales estilo red social, la
          primera entera y la segunda cortada a la derecha para que se note que hay mas -->
-    <div class="inicio-card border-gx-primary/40 p-0! overflow-hidden">
+    <div class="inicio-card border-gx-primary/40 p-0! overflow-hidden max-xl:order-5">
       <div class="flex items-center justify-between gap-2 px-5 pt-4 pb-3">
         <span class="inicio-titulo text-base"><i class="pi pi-megaphone"></i> Tablon de anuncios</span>
         <span class="flex items-center gap-2">
@@ -344,14 +374,19 @@
       }
     </div>
 
-    <!-- Pendiente de mi: lo que me espera -->
-    <div>
-      <div class="mb-2 inicio-titulo"><i class="pi pi-inbox"></i> Pendiente de mi</div>
+    <!-- Pendiente de mi: lo que requiere accion arriba; los avisos, debajo -->
+    <div class="max-xl:order-3">
+      <div class="mb-2 flex items-center justify-between">
+        <span class="inicio-titulo"><i class="pi pi-inbox"></i> Pendiente de mi</span>
+        @if (avisos().length > 0) {
+          <button type="button" class="inicio-link cursor-pointer" (click)="marcarAvisosLeidos()">Marcar avisos como leidos</button>
+        }
+      </div>
       <div class="inicio-card p-0! overflow-hidden">
         @if (bandeja() > 0) {
-          <a routerLink="/permisos" class="hover:bg-gx-hover border-gx-border-soft flex items-center gap-3 border-b px-4 py-3 text-sm transition">
+          <a routerLink="/permisos" class="hover:bg-gx-hover border-gx-border-soft bg-gx-warn-bg/60 flex items-center gap-3 border-b px-4 py-3 text-sm transition">
             <span class="inicio-icono" style="background: #fff4d6; color: #b7791f"><i class="pi pi-file-check"></i></span>
-            <span class="flex-1"><b>{{ bandeja() }}</b> {{ bandeja() === 1 ? 'permiso espera tu aprobacion' : 'permisos esperan tu aprobacion' }}</span>
+            <span class="flex-1"><b>{{ bandeja() }}</b> {{ bandeja() === 1 ? 'permiso espera tu aprobacion' : 'permisos esperan tu aprobacion' }} <span class="text-gx-muted text-xs">· requiere accion</span></span>
             <i class="pi pi-chevron-right text-gx-muted text-xs"></i>
           </a>
         }
@@ -368,14 +403,14 @@
           </a>
         } @empty {
           @if (bandeja() === 0) {
-            <div class="text-gx-muted px-4 py-4 text-sm">Nada pendiente. Todo al dia.</div>
+            <div class="text-gx-muted flex items-center gap-2 px-4 py-3 text-sm"><i class="pi pi-check-circle text-gx-success"></i>Nada pendiente. Todo al dia.</div>
           }
         }
       </div>
     </div>
 
     <!-- Mis tareas -->
-    <div>
+    <div class="max-xl:order-6">
       <div class="mb-2 flex items-center justify-between">
         <span class="inicio-titulo"><i class="pi pi-check-square"></i> Mis tareas</span>
         @if (resumen(); as r) {
@@ -422,10 +457,52 @@
   </div>
 
   <!-- ================= Columna 3 ================= -->
-  <div class="flex flex-col gap-4">
+  <div class="flex flex-col gap-4 max-xl:contents">
 
-    <!-- Proximas celebraciones -->
-    <div>
+    <!-- Mi lugar en el equipo: cargo, area, a quien reporto y quien me aprueba -->
+    @if (miLugar(); as yo) {
+      <div class="inicio-card max-xl:order-4">
+        <div class="mb-2 flex items-center justify-between">
+          <span class="inicio-titulo"><i class="pi pi-sitemap"></i> Mi lugar en el equipo</span>
+          <a routerLink="/mi-perfil" class="inicio-link">Mi ficha</a>
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="grid size-11 shrink-0 place-items-center rounded-xl text-sm font-bold text-white" [style.background]="yo.area?.color || '#0149b2'">{{ iniciales(nombreCorto()) }}</span>
+          <span class="min-w-0">
+            <span class="text-gx-navy block truncate text-sm font-bold">{{ yo.cargo || 'Sin cargo asignado' }}</span>
+            <span class="text-gx-muted block truncate text-xs">{{ yo.area?.nombre || 'Sin area' }}@if (yo.sucursal) { · sucursal {{ yo.sucursal }} }</span>
+          </span>
+        </div>
+        <div class="border-gx-border-soft mt-3 grid gap-2 border-t pt-3 text-xs">
+          <div class="flex items-center gap-2">
+            <span class="inicio-icono size-7! text-[0.7rem]"><i class="pi pi-arrow-up"></i></span>
+            <span class="min-w-0">
+              <span class="text-gx-muted block text-[0.62rem] font-semibold tracking-wider uppercase">Reporto a</span>
+              @if (yo.jefeDirecto; as jd) {
+                <span class="text-gx-ink block truncate">{{ jd.nombres }} <span class="text-gx-muted">· {{ jd.via }}</span></span>
+              } @else {
+                <span class="text-gx-muted block">Nadie por encima en el organigrama</span>
+              }
+            </span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="inicio-icono size-7! text-[0.7rem]"><i class="pi pi-check-circle"></i></span>
+            <span class="min-w-0">
+              <span class="text-gx-muted block text-[0.62rem] font-semibold tracking-wider uppercase">Aprueba mis permisos</span>
+              @if (yo.aprueba; as ap) {
+                <span class="text-gx-ink block truncate">{{ ap.nombres }} <span class="text-gx-muted">· {{ ap.via }}</span>, y despues RRHH</span>
+              } @else {
+                <span class="text-gx-muted block">Directo a RRHH</span>
+              }
+            </span>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Proximas celebraciones (si no hay, no ocupa lugar) -->
+    @if (cumples().length > 0) {
+    <div class="max-xl:order-8">
       <div class="mb-2 flex items-center justify-between">
         <span class="inicio-titulo"><i class="pi pi-gift"></i> Proximas celebraciones</span>
         <a routerLink="/agenda" class="inicio-link">Agenda</a>
@@ -446,13 +523,12 @@
             </div>
           }
         </div>
-      } @else {
-        <div class="inicio-card text-gx-muted py-5 text-center text-sm">Sin cumpleanos en los proximos dos meses.</div>
       }
     </div>
+    }
 
     <!-- Proximos eventos -->
-    <div>
+    <div class="max-xl:order-7">
       <div class="mb-2 inicio-titulo"><i class="pi pi-calendar-clock"></i> Proximos eventos</div>
       <div class="flex flex-col gap-2">
         @for (e of resumen()?.proximosEventos ?? []; track e.id) {
@@ -471,14 +547,37 @@
             </span>
           </a>
         } @empty {
-          <div class="inicio-card text-gx-muted py-5 text-center text-sm">Nada agendado para los proximos 7 dias.</div>
+          <div class="inicio-vacio">Nada agendado para los proximos 7 dias. <a routerLink="/agenda" class="inicio-link">Agendar</a></div>
         }
       </div>
     </div>
 
+    <!-- Salud del organigrama: para quien lo administra -->
+    @if (saludOrg(); as so) {
+      @if (so.sinUsuarioConGente.length > 0 || so.rolJefeSinGente.length > 0 || so.sinCargo > 0) {
+        <div class="inicio-card border-gx-warn/40 max-xl:order-9">
+          <div class="mb-2 flex items-center justify-between">
+            <span class="inicio-titulo"><i class="pi pi-sitemap"></i> Salud del organigrama</span>
+            <a routerLink="/configuracion" class="inicio-link">Configurar</a>
+          </div>
+          <div class="flex flex-col gap-1.5 text-xs">
+            @if (so.sinCargo > 0) {
+              <div class="flex items-center gap-2"><span class="inicio-icono size-7! text-[0.7rem]" style="background: #fff4d6; color: #b7791f"><i class="pi pi-user"></i></span><span><b>{{ so.sinCargo }}</b> {{ so.sinCargo === 1 ? 'persona sin cargo' : 'personas sin cargo' }}: no entran en ninguna cadena.</span></div>
+            }
+            @if (so.sinUsuarioConGente.length > 0) {
+              <div class="flex items-center gap-2"><span class="inicio-icono size-7! text-[0.7rem]" style="background: #fff4d6; color: #b7791f"><i class="pi pi-user-plus"></i></span><span>Con gente a cargo pero sin cuenta: <b>{{ nombresDe(so.sinUsuarioConGente) }}</b>{{ so.sinUsuarioConGente.length > 3 ? ' y ' + (so.sinUsuarioConGente.length - 3) + ' mas' : '' }}.</span></div>
+            }
+            @if (so.rolJefeSinGente.length > 0) {
+              <div class="flex items-center gap-2"><span class="inicio-icono size-7! text-[0.7rem]" style="background: #fff4d6; color: #b7791f"><i class="pi pi-user-minus"></i></span><span>Con rol Jefe de area sin nadie a cargo: <b>{{ so.rolJefeSinGente.length }}</b>.</span></div>
+            }
+          </div>
+        </div>
+      }
+    }
+
     <!-- Estado de mi equipo (jefes, rrhh y admin) -->
     @if (esGestion()) {
-      <div>
+      <div class="max-xl:order-9">
         <div class="mb-2 flex items-center justify-between">
           <span class="inicio-titulo"><i class="pi pi-users"></i> Estado de mi equipo</span>
           <a routerLink="/dashboard" class="inicio-link">Ver todos</a>
@@ -494,16 +593,20 @@
                 No han fichado <span class="text-gx-muted font-normal">· {{ k.sinMarcar }}</span>
               </div>
               @if (sinMarcarHoy().length > 0) {
-                <div class="flex flex-wrap items-center gap-1">
-                  @for (p of sinMarcarHoy().slice(0, 6); track p.nombre) {
-                    <span class="bg-gx-primary/10 text-gx-primary grid size-8 place-items-center rounded-full text-[0.62rem] font-bold" [title]="p.nombre + ' · ' + p.sucursal">{{ iniciales(p.nombre) }}</span>
+                <div class="flex flex-col gap-0.5">
+                  @for (p of sinMarcarHoy().slice(0, 5); track p.nombre) {
+                    <a routerLink="/reportes" class="hover:bg-gx-hover -mx-1 flex items-center gap-2 rounded-lg px-1 py-0.5 text-xs">
+                      <span class="bg-gx-active text-gx-primary grid size-6 shrink-0 place-items-center rounded-full text-[0.55rem] font-bold">{{ iniciales(p.nombre) }}</span>
+                      <span class="text-gx-ink truncate">{{ p.nombre }}</span>
+                      <span class="text-gx-muted ml-auto shrink-0">{{ p.sucursal }}</span>
+                    </a>
                   }
-                  @if (sinMarcarHoy().length > 6) {
-                    <span class="bg-gx-bg text-gx-muted grid size-8 place-items-center rounded-full text-[0.62rem] font-bold">+{{ sinMarcarHoy().length - 6 }}</span>
+                  @if (sinMarcarHoy().length > 5) {
+                    <a routerLink="/dashboard" class="inicio-link px-1">y {{ sinMarcarHoy().length - 5 }} mas</a>
                   }
                 </div>
               } @else {
-                <div class="text-gx-success text-xs">Todos marcaron.</div>
+                <div class="text-gx-success text-xs"><i class="pi pi-check-circle mr-1"></i>Todos marcaron.</div>
               }
             </div>
             <!-- Ausencias de hoy -->
@@ -529,15 +632,26 @@
                 Trabajando <span class="text-gx-muted font-normal">· {{ k.presentes }}</span>
               </div>
               <div class="grid grid-cols-2 gap-2 text-xs">
-                <div class="bg-gx-bg rounded-lg px-2.5 py-2">
+                <div class="bg-gx-active rounded-xl px-2.5 py-2">
                   <div class="text-gx-muted text-[0.6rem] font-semibold uppercase">Retrasos</div>
                   <div class="text-base font-bold" [style.color]="k.retrasos > 0 ? '#c2410c' : null">{{ k.retrasos }}<span class="text-gx-muted ml-1 text-[0.65rem] font-normal">{{ k.minutosRetraso > 0 ? k.minutosRetraso + ' min' : '' }}</span></div>
                 </div>
-                <div class="bg-gx-bg rounded-lg px-2.5 py-2">
+                <div class="bg-gx-active rounded-xl px-2.5 py-2">
                   <div class="text-gx-muted text-[0.6rem] font-semibold uppercase">Con permiso</div>
                   <div class="text-base font-bold">{{ k.conPermiso }}</div>
                 </div>
               </div>
+              @if (retrasosHoy().length > 0) {
+                <div class="mt-2 flex flex-col gap-0.5">
+                  @for (p of retrasosHoy().slice(0, 4); track p.nombre) {
+                    <div class="flex items-center gap-2 text-xs">
+                      <span class="grid size-6 shrink-0 place-items-center rounded-full text-[0.55rem] font-bold" style="background: #fde8d8; color: #c2410c">{{ iniciales(p.nombre) }}</span>
+                      <span class="text-gx-ink truncate">{{ p.nombre }}</span>
+                      <span class="text-gx-muted ml-auto shrink-0">+{{ p.minutos }} min</span>
+                    </div>
+                  }
+                </div>
+              }
             </div>
           } @else {
             <div class="text-gx-muted py-3 text-center text-sm">Sin datos del dia.</div>

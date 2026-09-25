@@ -4,7 +4,10 @@
        (reacciones / contadores + Ver detalle). Toda la tarjeta enlaza.
        En modo "ancho" (carrusel del Inicio) la media va a la derecha. -->
   <div
-    class="inicio-card hover:border-gx-primary flex h-full cursor-pointer flex-col p-5! transition hover:shadow-md"
+    class="inicio-card hover:border-gx-primary focus-visible:ring-gx-primary/40 flex h-full cursor-pointer flex-col p-5! transition outline-none hover:shadow-md focus-visible:ring-2"
+    role="link"
+    tabindex="0"
+    (keydown.enter)="irAlTablon()"
     [class.px-6!]="ancho()"
     [class.pt-5!]="ancho()"
     [class.pb-8!]="ancho()"

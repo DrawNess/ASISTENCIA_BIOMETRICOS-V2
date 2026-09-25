@@ -52,6 +52,8 @@ export interface MetricasDashboard {
   dispositivos: Array<{ id: number; nombre: string; sucursal: string }>;
   // Bloques accionables (Ronda 2)
   sinMarcarHoy: Array<{ nombre: string; sucursal: string; area: string | null }>;
+  /** Quienes llegaron tarde hoy y cuanto (para el Inicio del jefe). */
+  retrasosHoy: Array<{ nombre: string; sucursal: string; minutos: number }>;
   permisosPendientes: number;
   equiposAlerta: Array<{
     nombre: string;
@@ -134,6 +136,7 @@ export class DashboardService {
     >();
     const horas = { trabajadas: 0, esperadas: 0, extras: 0 };
     const sinMarcarHoy: MetricasDashboard['sinMarcarHoy'] = [];
+    const retrasosHoy: MetricasDashboard['retrasosHoy'] = [];
 
     for (const emp of empleados) {
       const suc = ensureSuc(porSuc, emp, sucById);
@@ -198,6 +201,7 @@ export class DashboardService {
             }
             if (d.retrasoMin > 0) {
               hoy.retrasos += 1;
+              retrasosHoy.push({ nombre: emp.nombre, sucursal: emp.sucursal, minutos: d.retrasoMin });
               suc.retrasos += 1;
               area.retrasos += 1;
             }
@@ -294,6 +298,7 @@ export class DashboardService {
         sucursal: d.sucursal.codigo,
       })),
       sinMarcarHoy,
+      retrasosHoy: retrasosHoy.sort((a, b) => b.minutos - a.minutos),
       permisosPendientes,
       equiposAlerta: alertaDisp.map((d) => ({
         nombre: d.alias || d.sn,

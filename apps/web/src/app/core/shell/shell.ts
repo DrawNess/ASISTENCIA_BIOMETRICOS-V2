@@ -291,6 +291,8 @@ export class Shell implements OnInit, OnDestroy {
 
   /** Agenda, Inicio y Configuracion (el organigrama es ancho) usan la pantalla completa. */
   private readonly rutaActual = signal(this.router.url);
+  /** En el Inicio el saludo grande esta en la pagina: la barra no lo repite. */
+  protected readonly esInicio = computed(() => this.rutaActual().startsWith('/inicio'));
   protected readonly pantallaCompleta = computed(() =>
     ['/agenda', '/inicio', '/configuracion'].some((r) => this.rutaActual().startsWith(r)),
   );

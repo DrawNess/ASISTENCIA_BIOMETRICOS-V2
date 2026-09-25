@@ -150,6 +150,39 @@ export class Inicio implements OnInit, OnDestroy {
   readonly bandeja = signal(0);
   readonly cargando = signal(true);
 
+  /** Saldo de vacaciones (ADR-022): ganados, tomados y lo que queda. */
+  readonly saldoVac = signal<{ ganados: number; tomados: number; saldo: number } | null>(null);
+  /** Mi lugar en el organigrama: cargo, area, a quien reporto y quien aprueba mis permisos. */
+  readonly miLugar = signal<{
+    cargo: string | null;
+    area: { nombre: string; color: string | null } | null;
+    sucursal: string | null;
+    jefeDirecto: { nombres: string; via: string } | null;
+    aprueba: { nombres: string; via: string } | null;
+  } | null>(null);
+  /** Quienes llegaron tarde hoy (equipo). */
+  readonly retrasosHoy = signal<Array<{ nombre: string; sucursal: string; minutos: number }>>([]);
+  /** Salud del organigrama, para quien lo administra. */
+  readonly saludOrg = signal<{ sinUsuarioConGente: Array<{ nombre: string; aCargo: number }>; rolJefeSinGente: Array<{ nombreCompleto: string | null; email: string }>; sinCargo: number } | null>(null);
+  readonly puedoVerSalud = computed(() => this.auth.tiene('configuracion.gestionar'));
+  /** El pomodoro arranca plegado; se recuerda por navegador. */
+  readonly pomoAbierto = signal<boolean>(leerPreferencia('inicio.pomodoro', false));
+
+  alternarPomodoro(): void {
+    this.pomoAbierto.set(!this.pomoAbierto());
+    guardarPreferencia('inicio.pomodoro', this.pomoAbierto());
+  }
+
+  /** Marca leidos los avisos de la campana; lo que requiere accion (la bandeja) se queda. */
+  async marcarAvisosLeidos(): Promise<void> {
+    try {
+      await this.api.post('/notificaciones/leidas', {});
+      this.avisos.set([]);
+    } catch {
+      // sin drama: la campana lo hace igual
+    }
+  }
+
   /** Manuales, politicas y formularios que me tocan (ADR-030). */
   readonly documentos = signal<DocumentoDto[]>([]);
   readonly iconoDoc = iconoCategoria;
@@ -292,8 +325,8 @@ export class Inicio implements OnInit, OnDestroy {
   /** El feed del centro: los ultimos anuncios; verlos aca cuenta como visto. */
   private async cargarAnuncios(): Promise<void> {
     const lista = await this.api.get<AnuncioDto[]>('/anuncios').catch(() => [] as AnuncioDto[]);
-    // Un anuncio por vista, de a uno hacia la derecha; el resto vive en Ver todos.
-    const feed = lista.slice(0, 6);
+    // Un anuncio por vista, de a uno hacia la derecha; los no leidos primero. El resto vive en Ver todos.
+    const feed = [...lista].sort((a, b) => Number(a.loVi) - Number(b.loVi)).slice(0, 6);
     this.anuncios.set(feed);
     this.nuevosAnuncios.set(new Set(feed.filter((a) => !a.loVi).map((a) => a.id)));
     const sinVer = feed.filter((a) => !a.loVi).map((a) => a.id);
@@ -357,7 +390,7 @@ export class Inicio implements OnInit, OnDestroy {
       const hoy = resumen.hoy;
       const hasta = sumarDias(hoy, 3);
       const veEquipo = this.auth.tiene('agenda.equipo') || this.auth.tiene('agenda.todos');
-      const [tareas, asistencia, permisos, , metricas, cumples, ausencias, avisos, resumenNotif, documentos] = await Promise.all([
+      const [tareas, asistencia, permisos, , metricas, cumples, ausencias, avisos, resumenNotif, documentos, vac, ficha, salud] = await Promise.all([
         this.api.get<TareaDto[]>('/tareas/mias', { estado: 'pendiente' }).catch(() => []),
         this.api
           .get<{ vinculado: boolean; empleado: EmpleadoReporteDto | null }>('/mi-asistencia', {
@@ -369,7 +402,7 @@ export class Inicio implements OnInit, OnDestroy {
         this.cargarAnuncios().then(() => null),
         this.esGestion()
           ? this.api
-              .get<{ hoy: KpiDia & { horasExtra: number }; sinMarcarHoy?: Array<{ nombre: string; sucursal: string }> }>('/dashboard/metricas', { dia: hoy })
+              .get<{ hoy: KpiDia & { horasExtra: number }; sinMarcarHoy?: Array<{ nombre: string; sucursal: string }>; retrasosHoy?: Array<{ nombre: string; sucursal: string; minutos: number }> }>('/dashboard/metricas', { dia: hoy })
               .catch(() => null)
           : Promise.resolve(null),
         this.api
@@ -386,6 +419,13 @@ export class Inicio implements OnInit, OnDestroy {
         this.api.get<Array<AvisoLite & { leida: string | null }>>('/notificaciones').catch(() => []),
         this.api.get<{ bandeja: number; noLeidas: number }>('/notificaciones/resumen').catch(() => null),
         this.api.get<DocumentoDto[]>('/documentos').catch(() => []),
+        this.api.get<{ vinculado: boolean; resumen?: { ganados: number; tomados: number; saldo: number } }>('/vacaciones/mias').catch(() => null),
+        this.api
+          .get<{ vinculado?: boolean; ficha: { cargo: string | null } | null; area: { nombre: string; color: string | null } | null; sucursal: { codigo: string } | null; jefeDirecto: { nombres: string; via: string } | null; aprueba: { nombres: string; via: string } | null }>('/mi-ficha')
+          .catch(() => null),
+        this.puedoVerSalud()
+          ? this.api.get<{ sinUsuarioConGente: Array<{ nombre: string; aCargo: number }>; rolJefeSinGente: Array<{ nombreCompleto: string | null; email: string }>; sinCargo: unknown[] }>('/config/flujo-permisos').catch(() => null)
+          : Promise.resolve(null),
       ]);
       this.tareas.set(tareas);
       this.vinculado.set(asistencia?.vinculado ?? false);
@@ -409,6 +449,14 @@ export class Inicio implements OnInit, OnDestroy {
       this.avisos.set(avisos.filter((n) => !n.leida).slice(0, 5));
       this.bandeja.set(resumenNotif?.bandeja ?? 0);
       this.documentos.set(documentos);
+      this.saldoVac.set(vac?.vinculado && vac.resumen ? { ganados: vac.resumen.ganados, tomados: vac.resumen.tomados, saldo: vac.resumen.saldo } : null);
+      this.miLugar.set(
+        ficha && ficha.vinculado !== false
+          ? { cargo: ficha.ficha?.cargo ?? null, area: ficha.area, sucursal: ficha.sucursal?.codigo ?? null, jefeDirecto: ficha.jefeDirecto, aprueba: ficha.aprueba }
+          : null,
+      );
+      this.retrasosHoy.set(metricas?.retrasosHoy ?? []);
+      this.saludOrg.set(salud ? { sinUsuarioConGente: salud.sinUsuarioConGente, rolJefeSinGente: salud.rolJefeSinGente, sinCargo: salud.sinCargo.length } : null);
     } finally {
       this.cargando.set(false);
     }
@@ -590,6 +638,10 @@ export class Inicio implements OnInit, OnDestroy {
     return a.plantilla.startsWith('permiso') ? '/permisos' : a.plantilla.startsWith('anuncio') ? '/anuncios' : '/agenda';
   }
 
+  nombresDe(lista: Array<{ nombre: string }>): string {
+    return lista.slice(0, 3).map((x) => x.nombre).join(', ');
+  }
+
   nombreCorto(): string {
     const n = this.auth.usuario()?.nombreCompleto?.trim();
     return n ? n.split(/\s+/)[0]! : (this.auth.usuario()?.email ?? '');
@@ -642,4 +694,22 @@ function diasEntre(desde: string, hasta: string): number {
   const a = new Date(`${desde.slice(0, 10)}T12:00:00`);
   const b = new Date(`${hasta.slice(0, 10)}T12:00:00`);
   return Math.round((b.getTime() - a.getTime()) / 86_400_000) + 1;
+}
+
+/** Preferencias chicas del Inicio, por navegador (nunca datos). */
+function leerPreferencia(clave: string, porDefecto: boolean): boolean {
+  try {
+    const v = localStorage.getItem(clave);
+    return v === null ? porDefecto : v === '1';
+  } catch {
+    return porDefecto;
+  }
+}
+
+function guardarPreferencia(clave: string, valor: boolean): void {
+  try {
+    localStorage.setItem(clave, valor ? '1' : '0');
+  } catch {
+    // sin almacenamiento (modo privado): no pasa nada
+  }
 }
