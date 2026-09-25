@@ -3,7 +3,7 @@
        autor chiquito debajo, cuerpo legible, media, y pie en dos filas
        (reacciones / contadores + Ver detalle). Toda la tarjeta enlaza. -->
   <div
-    class="gx-card flex h-full cursor-pointer flex-col transition hover:shadow-md"
+    class="inicio-card hover:border-gx-primary flex h-full cursor-pointer flex-col transition hover:shadow-md"
     (click)="irAlTablon()"
   >
     <div class="mb-1.5 flex items-start gap-1.5">
@@ -36,13 +36,13 @@
       <!-- Chips de evento, como el "31 Dic / Bar Dolan" de Bizneo -->
       <div class="mb-2.5 flex flex-wrap items-center gap-2">
         @if (anuncio().eventoFecha; as fechaEv) {
-          <span class="border-gx-border flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold">
+          <span class="border-gx-primary/30 text-gx-primary bg-gx-primary/5 flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold">
             <i class="pi pi-calendar text-[0.7rem]"></i>
-            {{ fechaEv | date: 'dd/MM HH:mm' }}
+            {{ fechaEv | date: 'd MMM' }}@if (conHora(fechaEv)) { · {{ fechaEv | date: 'HH:mm' }} }
           </span>
         }
         @if (anuncio().eventoLugar; as lugarEv) {
-          <span class="border-gx-border flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold">
+          <span class="border-gx-primary/30 text-gx-primary bg-gx-primary/5 flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold">
             <i class="pi pi-map-marker text-[0.7rem]"></i>
             {{ lugarEv }}
           </span>
@@ -109,7 +109,7 @@
           <i class="pi pi-eye"></i>
           {{ anuncio().vistosTotal }}
         </span>
-        <span class="text-gx-navy ml-auto text-sm font-bold">Ver detalle</span>
+        <span class="text-gx-primary ml-auto text-sm font-bold">Ver detalle</span>
       </div>
     </div>
   </div>

@@ -282,7 +282,7 @@
       @if (cargando()) {
         <div class="inicio-card text-gx-muted py-8 text-center text-sm">Cargando el tablon...</div>
       } @else {
-        <div class="grid gap-4 lg:grid-cols-2">
+        <div class="grid gap-4 sm:grid-cols-2">
           @for (a of anuncios(); track a.id) {
             <app-anuncio-card [anuncio]="a" [nuevo]="nuevosAnuncios().has(a.id)" [compacto]="true" (editar)="irAlTablon()" (cambio)="recargarAnuncios()" />
           } @empty {

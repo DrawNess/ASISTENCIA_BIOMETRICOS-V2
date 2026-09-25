@@ -113,6 +113,12 @@ export class AnuncioCard {
     return this.totalComentarios() ?? this.anuncio().comentarios;
   }
 
+  /** El evento tiene hora (no es "todo el dia" a medianoche). */
+  conHora(iso: string): boolean {
+    const d = new Date(iso);
+    return d.getHours() !== 0 || d.getMinutes() !== 0;
+  }
+
   nombreDe(u: { nombreCompleto: string | null; email: string }): string {
     return u.nombreCompleto || u.email;
   }
