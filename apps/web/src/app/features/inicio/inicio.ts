@@ -10,6 +10,7 @@ import { SelectModule } from 'primeng/select';
 import { TagModule } from 'primeng/tag';
 import { ApiService, type DiaReporteDto, type EmpleadoReporteDto } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
+import { BrandingService } from '../../core/branding.service';
 import { PomodoroService, SONIDOS, type FasePomodoro } from '../../core/pomodoro.service';
 import { colorPrioridad, type TareaDto } from '../agenda/agenda.types';
 import { AnuncioCard, type AnuncioDto } from '../anuncios/anuncio-card';
@@ -125,6 +126,7 @@ export class Inicio implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   protected readonly auth = inject(AuthService);
   protected readonly pomo = inject(PomodoroService);
+  protected readonly marca = inject(BrandingService);
   private readonly toast = inject(MessageService);
   private readonly router = inject(Router);
 

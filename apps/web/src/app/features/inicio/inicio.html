@@ -1,3 +1,4 @@
+<div class="mx-auto max-w-[1600px]">
 <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
   <div>
     <h1 class="text-gx-primary text-[1.6rem]">Hola, {{ nombreCorto() }} 👋</h1>
@@ -282,7 +283,7 @@
       @if (cargando()) {
         <div class="inicio-card text-gx-muted py-8 text-center text-sm">Cargando el tablon...</div>
       } @else {
-        <div class="grid gap-4 sm:grid-cols-2">
+        <div class="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
           @for (a of anuncios(); track a.id) {
             <app-anuncio-card [anuncio]="a" [nuevo]="nuevosAnuncios().has(a.id)" [compacto]="true" (editar)="irAlTablon()" (cambio)="recargarAnuncios()" />
           } @empty {
@@ -494,4 +495,26 @@
       </div>
     }
   </div>
+</div>
+
+<!-- Membrete al pie: las rayas del azul de marca, como en la papeleria -->
+<footer class="mt-8 overflow-hidden rounded-2xl border border-gx-primary/25 bg-gx-surface shadow-sm">
+  <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+    <div class="flex items-center gap-3">
+      @if (marca.isotipo(); as iso) {
+        <img [src]="iso" alt="" class="size-9 rounded-lg object-contain" />
+      } @else {
+        <span class="bg-gx-primary grid size-9 place-items-center rounded-lg text-sm font-bold text-white">{{ iniciales(marca.nombre() || 'A') }}</span>
+      }
+      <div class="leading-tight">
+        <div class="text-gx-primary text-sm font-bold tracking-wide uppercase">{{ marca.nombre() || 'Asistencia' }}</div>
+        <div class="text-gx-muted text-[0.68rem]">Sistema de asistencia y gestion de personas</div>
+      </div>
+    </div>
+    <div class="text-gx-muted text-xs capitalize">{{ fechaLarga() }}</div>
+  </div>
+  <div class="h-2.5" style="background: repeating-linear-gradient(135deg, #0149b2 0 18px, #2f6cc9 18px 36px)"></div>
+  <div class="bg-gx-primary/60 h-1.5"></div>
+  <div class="bg-gx-primary/25 h-1"></div>
+</footer>
 </div>
