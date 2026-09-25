@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
+import { ocurrencias } from './recurrencia';
 import { AreasService } from '../config/areas.service';
 
 /** Un item del calendario, listo para pintar (cualquiera de las capas). */
@@ -111,8 +112,11 @@ export class AgendaService {
           empresaId: u.empresaId,
           cancelado: false,
           inicia: { lte: hastaD },
-          termina: { gte: desdeD },
-          OR: [{ creadoPorId: u.id }, { participantes: { some: { usuarioId: u.id } } }],
+          AND: [
+            // Las series se traen enteras (empiezan antes) y se expanden abajo.
+            { OR: [{ recurrencia: null, termina: { gte: desdeD } }, { recurrencia: { not: null } }] },
+            { OR: [{ creadoPorId: u.id }, { participantes: { some: { usuarioId: u.id } } }] },
+          ],
         },
         select: {
           id: true,
@@ -124,6 +128,8 @@ export class AgendaService {
           termina: true,
           todoElDia: true,
           creadoPorId: true,
+          recurrencia: true,
+          excepciones: true,
         },
       }),
       db.feriado.findMany({
@@ -162,6 +168,24 @@ export class AgendaService {
 
     for (const e of eventos) {
       const esCita = e.tipo === 'cita';
+      const puedeGestionar = e.creadoPorId === u.id || u.rol === 'rrhh' || u.rol === 'admin';
+      if (e.recurrencia) {
+        // Una entrada por ocurrencia; no se arrastran (moverian toda la serie).
+        for (const o of ocurrencias(e, desdeD, hastaD)) {
+          items.push({
+            id: `evento-${e.id}-${o.fecha}`,
+            tipo: 'evento',
+            titulo: e.titulo,
+            inicia: o.inicia.toISOString(),
+            termina: o.termina.toISOString(),
+            todoElDia: e.todoElDia,
+            color: COLOR_EVENTO,
+            editable: false,
+            meta: { eventoId: e.id, lugar: e.lugar, descripcion: e.descripcion, fechaOcurrencia: o.fecha, serie: true, puedeGestionar },
+          });
+        }
+        continue;
+      }
       items.push({
         id: `${esCita ? 'cita' : 'evento'}-${e.id}`,
         tipo: esCita ? 'cita' : 'evento',
@@ -170,7 +194,7 @@ export class AgendaService {
         termina: e.termina.toISOString(),
         todoElDia: e.todoElDia,
         color: esCita ? COLOR_CITA : COLOR_EVENTO,
-        editable: e.creadoPorId === u.id || u.rol === 'rrhh' || u.rol === 'admin',
+        editable: puedeGestionar,
         meta: { eventoId: e.id, lugar: e.lugar, descripcion: e.descripcion },
       });
     }
@@ -288,8 +312,10 @@ export class AgendaService {
           empresaId: u.empresaId,
           cancelado: false,
           inicia: { lte: hastaD },
-          termina: { gte: desdeD },
-          OR: [{ creadoPorId: usuarioId }, { participantes: { some: { usuarioId } } }],
+          AND: [
+            { OR: [{ recurrencia: null, termina: { gte: desdeD } }, { recurrencia: { not: null } }] },
+            { OR: [{ creadoPorId: usuarioId }, { participantes: { some: { usuarioId } } }] },
+          ],
         },
         select: {
           id: true,
@@ -299,6 +325,8 @@ export class AgendaService {
           inicia: true,
           termina: true,
           todoElDia: true,
+          recurrencia: true,
+          excepciones: true,
         },
       }),
       objetivo.empleado
@@ -331,11 +359,17 @@ export class AgendaService {
         meta: { ajena: true },
       });
     }
-    for (const e of eventos) {
+    // Las series se expanden a sus ocurrencias del rango; cada una es una entrada.
+    const expandidos = eventos.flatMap((e) =>
+      e.recurrencia
+        ? ocurrencias(e, desdeD, hastaD).map((o) => ({ ...e, id: e.id, inicia: o.inicia, termina: o.termina, sufijo: `-${o.fecha}` }))
+        : [{ ...e, sufijo: '' }],
+    );
+    for (const e of expandidos) {
       items.push(
         conDetalle
           ? {
-              id: `ajeno-evento-${e.id}`,
+              id: `ajeno-evento-${e.id}${e.sufijo}`,
               tipo: e.tipo === 'cita' ? 'cita' : 'evento',
               titulo: e.titulo,
               inicia: e.inicia.toISOString(),
@@ -346,7 +380,7 @@ export class AgendaService {
               meta: { eventoId: e.id, lugar: e.lugar, ajena: true },
             }
           : {
-              id: `ocupado-evento-${e.id}`,
+              id: `ocupado-evento-${e.id}${e.sufijo}`,
               tipo: 'ocupado',
               titulo: 'Ocupado',
               inicia: e.inicia.toISOString(),

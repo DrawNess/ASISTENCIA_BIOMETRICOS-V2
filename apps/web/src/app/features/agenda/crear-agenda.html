@@ -215,6 +215,39 @@
         />
       </label>
 
+      <!-- Repeticion (ADR-028) -->
+      <div class="grid grid-cols-2 gap-3">
+        <label class="flex flex-col gap-1.5">
+          <span class="text-gx-muted text-xs font-semibold">Repetir</span>
+          <p-select
+            appendTo="body"
+            [(ngModel)]="repetir"
+            [options]="opcionesRepetir"
+            optionValue="value"
+            optionLabel="label"
+            [disabled]="soloLectura() || !!evento()?.fechaOcurrencia"
+            styleClass="w-full"
+          />
+        </label>
+        @if (repetir) {
+          <label class="flex flex-col gap-1.5">
+            <span class="text-gx-muted text-xs font-semibold">Hasta (opcional)</span>
+            <input type="date" pInputText [(ngModel)]="repetirHasta" [disabled]="soloLectura() || !!evento()?.fechaOcurrencia" />
+          </label>
+        }
+      </div>
+      @if (evento()?.serie && detalle()?.repeticion) {
+        <div class="border-gx-border-soft bg-gx-surface-soft text-gx-muted flex items-start gap-2 rounded-lg border p-2.5 text-xs">
+          <i class="pi pi-replay mt-0.5"></i>
+          <span>
+            Se repite: <b class="text-gx-ink">{{ detalle()!.repeticion }}</b>.
+            @if (evento()?.fechaOcurrencia) {
+              Lo que guardes aca cambia toda la serie. Para tocar solo este dia, usa "Editar solo este dia".
+            }
+          </span>
+        </div>
+      }
+
       <!-- Recordatorios: a cada invitado le llega un aviso a la campana -->
       <label class="flex flex-col gap-1.5">
         <span class="text-gx-muted text-xs font-semibold">Avisar a los invitados</span>
@@ -402,13 +435,19 @@
 
   <ng-template #footer>
     @if (editandoEvento && evento()?.editable) {
-      <p-button
-        [label]="evento()?.esCita ? 'Cancelar cita' : 'Cancelar evento'"
-        severity="danger"
-        [text]="true"
-        styleClass="mr-auto"
-        (onClick)="cancelarEvento()"
-      />
+      <div class="mr-auto flex flex-wrap gap-1">
+        @if (evento()?.serie && evento()?.fechaOcurrencia) {
+          <p-button label="Editar solo este dia" icon="pi pi-pencil" [text]="true" size="small" (onClick)="editarSoloEsteDia()" />
+          <p-button label="Cancelar solo este dia" icon="pi pi-times" severity="danger" [text]="true" size="small" (onClick)="cancelarSoloEsteDia()" />
+        }
+        <p-button
+          [label]="evento()?.serie ? 'Cancelar toda la serie' : evento()?.esCita ? 'Cancelar cita' : 'Cancelar evento'"
+          severity="danger"
+          [text]="true"
+          size="small"
+          (onClick)="cancelarEvento()"
+        />
+      </div>
     }
     <p-button label="Cerrar" severity="secondary" [text]="true" (onClick)="visible.set(false)" />
     @if (!soloLectura() && !(tipo() === 'cita' && agendasCitas().length === 0)) {

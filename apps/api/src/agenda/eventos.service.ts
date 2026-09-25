@@ -8,6 +8,7 @@ import type { UsuarioSesion } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AreasService, type GrupoRef } from '../config/areas.service';
 import { RecordatoriosService } from './recordatorios.service';
+import { construirRegla, describir, ocurrenciaDe, type Repetir } from './recurrencia';
 
 export interface CrearEventoInput {
   titulo: string;
@@ -23,6 +24,8 @@ export interface CrearEventoInput {
   grupos?: GrupoRef[];
   /** Minutos antes del inicio en que se avisa (ADR-026). */
   recordatorios?: number[];
+  /** Repeticion (ADR-028); null o ausente = una sola vez. */
+  repetir?: Repetir | null;
 }
 
 export interface EditarEventoInput {
@@ -38,6 +41,8 @@ export interface EditarEventoInput {
   /** Grupos: se vuelven a expandir con el organigrama de hoy y se suman a la lista. */
   grupos?: GrupoRef[];
   recordatorios?: number[];
+  /** null = deja de repetirse; ausente = no cambia. */
+  repetir?: Repetir | null;
 }
 
 const INCLUIR_PARTICIPANTES = {
@@ -76,6 +81,7 @@ export class EventosService {
         // Un solo grupo de area deja el area anotada en el evento.
         areaId: soloArea(grupo.etiquetas),
         ...(input.recordatorios ? { recordatorios: limpiarRecordatorios(input.recordatorios) } : {}),
+        recurrencia: input.repetir ? construirRegla(input.repetir, inicia) : null,
         participantes: {
           create: [
             { usuarioId: u.id, respuesta: 'acepta' as const },
@@ -154,7 +160,11 @@ export class EventosService {
     if (!participa && u.rol !== 'rrhh' && u.rol !== 'admin') {
       throw new ForbiddenException('No estas invitado a este evento');
     }
-    return evento;
+    return {
+      ...evento,
+      // Para el modal: "Cada semana, los martes, hasta el ...".
+      repeticion: evento.recurrencia ? describir(evento.recurrencia, evento.inicia) : null,
+    };
   }
 
   async editar(u: UsuarioSesion, id: number, input: EditarEventoInput) {
@@ -166,6 +176,7 @@ export class EventosService {
     if (input.todoElDia !== undefined) data['todoElDia'] = input.todoElDia;
     if (input.recordatorios !== undefined) data['recordatorios'] = limpiarRecordatorios(input.recordatorios);
     const cambiaHorario = input.inicia !== undefined || input.termina !== undefined;
+    let iniciaNuevo = evento.inicia;
     if (cambiaHorario) {
       const { inicia, termina } = rango(
         input.inicia ?? evento.inicia.toISOString(),
@@ -174,6 +185,12 @@ export class EventosService {
       );
       data['inicia'] = inicia;
       data['termina'] = termina;
+      iniciaNuevo = inicia;
+    }
+    // La repeticion se rearma con el inicio nuevo; null la apaga.
+    if (input.repetir !== undefined) {
+      data['recurrencia'] = input.repetir ? construirRegla(input.repetir, iniciaNuevo) : null;
+      if (!input.repetir) data['excepciones'] = [];
     }
 
     // Sincronizar invitados: agregar los nuevos, quitar los ausentes. Los
@@ -262,12 +279,34 @@ export class EventosService {
     return { ...actualizado, sinCuenta, ausentes };
   }
 
-  async cancelar(u: UsuarioSesion, id: number) {
+  /**
+   * Cancela el evento; en una serie, con `soloFecha` cancela una sola
+   * ocurrencia (queda como excepcion) y la serie sigue.
+   */
+  async cancelar(u: UsuarioSesion, id: number, soloFecha?: string | null) {
     const evento = await this.propio(u, id);
     const participantes = await this.prisma.client.eventoParticipante.findMany({
       where: { eventoId: id },
       select: { usuarioId: true },
     });
+    if (soloFecha && evento.recurrencia) {
+      if (!ocurrenciaDe(evento, soloFecha)) throw new BadRequestException('La serie no cae ese dia');
+      const excepciones = [...new Set([...leerExcepciones(evento.excepciones), soloFecha])];
+      const actualizado = await this.prisma.client.evento.update({
+        where: { id },
+        data: { excepciones },
+      });
+      await this.recordatorios.planificar(id);
+      await this.notificar(
+        u,
+        participantes.map((p) => p.usuarioId).filter((x) => x !== u.id),
+        'evento_cancelado',
+        id,
+        `${evento.titulo} (${soloFecha.split('-').reverse().join('/')})`,
+      );
+      await this.auditar(u, 'evento.cancelar_ocurrencia', id, null, { titulo: evento.titulo, fecha: soloFecha });
+      return actualizado;
+    }
     const actualizado = await this.prisma.client.evento.update({
       where: { id: evento.id },
       data: { cancelado: true },
@@ -282,6 +321,48 @@ export class EventosService {
     );
     await this.auditar(u, 'evento.cancelar', id, { titulo: evento.titulo }, null);
     return actualizado;
+  }
+
+  /**
+   * Separa una ocurrencia de su serie: nace un evento normal con los mismos
+   * datos e invitados para ese dia, y la serie deja de tener esa fecha.
+   * Es lo que permite "editar solo esta vez".
+   */
+  async separar(u: UsuarioSesion, id: number, fecha: string) {
+    const evento = await this.propio(u, id);
+    if (!evento.recurrencia) throw new BadRequestException('Este evento no se repite');
+    const o = ocurrenciaDe(evento, fecha);
+    if (!o) throw new BadRequestException('La serie no cae ese dia');
+    const participantes = await this.prisma.client.eventoParticipante.findMany({
+      where: { eventoId: id },
+      select: { usuarioId: true, respuesta: true },
+    });
+    const nuevo = await this.prisma.client.evento.create({
+      data: {
+        empresaId: evento.empresaId,
+        titulo: evento.titulo,
+        descripcion: evento.descripcion,
+        lugar: evento.lugar,
+        tipo: evento.tipo,
+        inicia: o.inicia,
+        termina: o.termina,
+        todoElDia: evento.todoElDia,
+        areaId: evento.areaId,
+        grupos: JSON.parse(JSON.stringify(evento.grupos ?? [])),
+        recordatorios: evento.recordatorios,
+        creadoPorId: evento.creadoPorId,
+        participantes: { create: participantes.map((p) => ({ usuarioId: p.usuarioId, respuesta: p.respuesta })) },
+      },
+      include: INCLUIR_PARTICIPANTES,
+    });
+    await this.prisma.client.evento.update({
+      where: { id },
+      data: { excepciones: [...new Set([...leerExcepciones(evento.excepciones), fecha])] },
+    });
+    await this.recordatorios.planificar(id);
+    await this.recordatorios.planificar(nuevo.id);
+    await this.auditar(u, 'evento.separar', id, null, { titulo: evento.titulo, fecha, nuevoId: nuevo.id });
+    return nuevo;
   }
 
   /** El invitado responde: acepta o rechaza (como en Google Calendar). */
@@ -369,6 +450,10 @@ export class EventosService {
       },
     });
   }
+}
+
+function leerExcepciones(valor: unknown): string[] {
+  return (Array.isArray(valor) ? valor : []).filter((x): x is string => typeof x === 'string');
 }
 
 /** Minutos validos, sin repetir y de mayor a menor (un dia, una hora, 15 minutos...). */

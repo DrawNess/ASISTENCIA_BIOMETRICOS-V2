@@ -843,6 +843,10 @@ model Evento {
   grupos        Json       @default("[]")
   /// Minutos antes del inicio en que se avisa a cada invitado (ADR-026). Por defecto un dia y 15 minutos.
   recordatorios Int[]      @default([1440, 15])
+  /// Regla de repeticion RFC 5545 sin el prefijo (ADR-028): "FREQ=WEEKLY;BYDAY=TU;UNTIL=20271231T235959Z". NULL = no se repite.
+  recurrencia   String?
+  /// Fechas (YYYY-MM-DD) de ocurrencias canceladas o separadas de la serie.
+  excepciones   Json       @default("[]")
   creadoPorId   Int        @map("creado_por_id")
   // si nacio de una reserva de cita, de que agenda
   agendaCitasId Int?       @map("agenda_citas_id")

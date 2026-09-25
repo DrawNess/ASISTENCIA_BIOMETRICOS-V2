@@ -224,6 +224,27 @@ export class Agenda implements OnInit {
     }
   }
 
+  /** Tras separar una ocurrencia, se abre el evento nuevo para editarlo. */
+  async abrirEventoPorId(id: number): Promise<void> {
+    try {
+      const d = await this.api.get<{ id: number; titulo: string; descripcion: string | null; lugar: string | null; inicia: string; termina: string; todoElDia: boolean }>(`/eventos/${id}`);
+      this.eventoEdit.set({
+        eventoId: d.id,
+        titulo: d.titulo,
+        descripcion: d.descripcion,
+        lugar: d.lugar,
+        inicia: d.inicia,
+        termina: d.termina,
+        todoElDia: d.todoElDia,
+        editable: true,
+      });
+      this.rango.set(null);
+      this.modalAgendar.set(true);
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo abrir', detail: msg(e) });
+    }
+  }
+
   alternarAusencias(valor: boolean): void {
     this.verAusencias.set(valor);
     guardarPreferencia('agenda.ausencias', valor);
@@ -300,6 +321,8 @@ export class Agenda implements OnInit {
           todoElDia: info.event.allDay,
           editable: Boolean(props['puedeGestionar']),
           esCita: props['tipo'] === 'cita',
+          fechaOcurrencia: (props['fechaOcurrencia'] as string | undefined) ?? undefined,
+          serie: Boolean(props['serie']),
         });
         this.rango.set(null);
         this.modalAgendar.set(true);
@@ -435,7 +458,8 @@ function aEvento(item: AgendaItem): EventInput {
     // Las citas no se arrastran: el horario salio de la disponibilidad del
     // otro; se cancelan y se reserva otro hueco.
     editable: item.tipo === 'cita' ? false : item.editable,
-    extendedProps: { tipo: item.tipo, puedeGestionar: item.editable, ...item.meta },
+    // Las ocurrencias de una serie no se arrastran, pero su dueno si las gestiona desde el modal.
+    extendedProps: { tipo: item.tipo, puedeGestionar: (item.meta['puedeGestionar'] as boolean | undefined) ?? item.editable, ...item.meta },
   };
 }
 

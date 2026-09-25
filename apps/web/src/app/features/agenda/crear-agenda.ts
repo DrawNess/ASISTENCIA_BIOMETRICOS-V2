@@ -35,7 +35,21 @@ export interface EventoEdicion {
   editable: boolean;
   /** Reserva de agenda de citas: no se edita, solo se cancela. */
   esCita?: boolean;
+  /** Si se abrio una ocurrencia de una serie: que dia (YYYY-MM-DD, clave UTC). */
+  fechaOcurrencia?: string;
+  serie?: boolean;
 }
+
+type Frecuencia = 'diaria' | 'semanal' | 'quincenal' | 'mensual' | 'mensual_dia_semana' | 'anual';
+const REPETICIONES: Array<{ value: Frecuencia | ''; label: string }> = [
+  { value: '', label: 'No se repite' },
+  { value: 'diaria', label: 'Todos los dias' },
+  { value: 'semanal', label: 'Cada semana' },
+  { value: 'quincenal', label: 'Cada dos semanas' },
+  { value: 'mensual', label: 'Cada mes, el mismo dia' },
+  { value: 'mensual_dia_semana', label: 'Cada mes, el mismo dia de la semana' },
+  { value: 'anual', label: 'Cada anio' },
+];
 
 interface ParticipanteDto {
   usuarioId: number;
@@ -67,6 +81,9 @@ interface DetalleEventoDto {
   participantes: ParticipanteDto[];
   grupos?: GrupoRef[];
   recordatorios?: number[];
+  recurrencia?: string | null;
+  /** "Cada semana, los martes, hasta el ..." */
+  repeticion?: string | null;
 }
 
 /** Opciones de "avisarme", en minutos antes del inicio. */
@@ -166,6 +183,11 @@ export class CrearAgenda {
   gruposClaves: string[] = [];
   recordatorios: number[] = [...RECORDATORIOS_POR_DEFECTO];
   readonly opcionesRecordatorio = RECORDATORIOS;
+  repetir: Frecuencia | '' = '';
+  repetirHasta = '';
+  readonly opcionesRepetir = REPETICIONES;
+  /** Al separar una ocurrencia, el padre abre el evento nuevo. */
+  readonly separado = output<number>();
   citaAgendaId: number | null = null;
   citaInicia = '';
 
@@ -264,6 +286,8 @@ export class CrearAgenda {
         this.gruposClaves = [];
         this.ausentes.set([]);
         this.recordatorios = [...RECORDATORIOS_POR_DEFECTO];
+        this.repetir = '';
+        this.repetirHasta = '';
         void this.cargarDetalle(ev.eventoId);
       } else {
         const r = this.rango();
@@ -283,6 +307,8 @@ export class CrearAgenda {
         this.gruposClaves = [];
         this.ausentes.set([]);
         this.recordatorios = [...RECORDATORIOS_POR_DEFECTO];
+        this.repetir = '';
+        this.repetirHasta = '';
       }
       this.citaAgendaId = null;
       this.citaInicia = '';
@@ -363,6 +389,9 @@ export class CrearAgenda {
         .filter((id) => id !== d.creadoPorId);
       this.gruposClaves = (d.grupos ?? []).map((g) => claveDeGrupo(g));
       this.recordatorios = d.recordatorios ?? [...RECORDATORIOS_POR_DEFECTO];
+      const rep = deRegla(d.recurrencia ?? null);
+      this.repetir = rep.frecuencia;
+      this.repetirHasta = rep.hasta;
     } catch {
       // sin permiso de detalle: el modal queda en solo lectura basica
     }
@@ -432,6 +461,7 @@ export class CrearAgenda {
           participantes: this.invitadosIds,
           grupos: this.gruposElegidos().map(({ tipo, areaId, cargo }) => ({ tipo, areaId, cargo })),
           recordatorios: this.recordatorios,
+          repetir: this.repetir ? { frecuencia: this.repetir, hasta: this.repetirHasta || null } : null,
         };
         const ev = this.evento();
         const r = ev
@@ -508,9 +538,38 @@ export class CrearAgenda {
     }
   }
 
+  /** Solo esta ocurrencia de la serie: queda como excepcion y la serie sigue. */
+  async cancelarSoloEsteDia(): Promise<void> {
+    const ev = this.evento();
+    if (!ev?.fechaOcurrencia || !confirm(`Cancelar "${ev.titulo}" solo el ${ev.fechaOcurrencia.split('-').reverse().join('/')}?`)) return;
+    try {
+      await this.api.post(`/eventos/${ev.eventoId}/cancelar`, { soloFecha: ev.fechaOcurrencia });
+      this.visible.set(false);
+      this.toast.add({ severity: 'success', summary: 'Ese dia quedo cancelado', detail: 'La serie sigue.' });
+      this.cambio.emit();
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo cancelar', detail: msg(e) });
+    }
+  }
+
+  /** Separa esta ocurrencia para editarla sola; el padre abre el evento nuevo. */
+  async editarSoloEsteDia(): Promise<void> {
+    const ev = this.evento();
+    if (!ev?.fechaOcurrencia) return;
+    try {
+      const nuevo = await this.api.post<{ id: number }>(`/eventos/${ev.eventoId}/separar`, { fecha: ev.fechaOcurrencia });
+      this.toast.add({ severity: 'info', summary: 'Separado de la serie', detail: 'Lo que cambies aca vale solo para este dia.' });
+      this.cambio.emit();
+      this.separado.emit(nuevo.id);
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo separar', detail: msg(e) });
+    }
+  }
+
   async cancelarEvento(): Promise<void> {
     const ev = this.evento();
-    if (!ev || !confirm(`Cancelar ${ev.esCita ? 'la cita' : 'el evento'} "${ev.titulo}"?`)) return;
+    const que = ev?.serie ? 'toda la serie' : ev?.esCita ? 'la cita' : 'el evento';
+    if (!ev || !confirm(`Cancelar ${que} "${ev.titulo}"?`)) return;
     try {
       await this.api.post(`/eventos/${ev.eventoId}/cancelar`, {});
       this.visible.set(false);
@@ -560,6 +619,31 @@ interface RespuestaEvento {
   participantes: unknown[];
   sinCuenta?: string[];
   ausentes?: Ausente[];
+}
+
+/** De la regla guardada a lo que muestra el selector (inverso de lo que arma la API). */
+function deRegla(regla: string | null): { frecuencia: Frecuencia | ''; hasta: string } {
+  if (!regla) return { frecuencia: '', hasta: '' };
+  const partes = Object.fromEntries(regla.split(';').map((p) => p.split('=') as [string, string]));
+  const intervalo = Number(partes['INTERVAL'] ?? '1');
+  let frecuencia: Frecuencia | '' = '';
+  switch (partes['FREQ']) {
+    case 'DAILY':
+      frecuencia = 'diaria';
+      break;
+    case 'WEEKLY':
+      frecuencia = intervalo === 2 ? 'quincenal' : 'semanal';
+      break;
+    case 'MONTHLY':
+      frecuencia = partes['BYDAY'] ? 'mensual_dia_semana' : 'mensual';
+      break;
+    case 'YEARLY':
+      frecuencia = 'anual';
+      break;
+  }
+  const until = partes['UNTIL'] ?? '';
+  const hasta = until.length >= 8 ? `${until.slice(0, 4)}-${until.slice(4, 6)}-${until.slice(6, 8)}` : '';
+  return { frecuencia, hasta };
 }
 
 /** Identidad estable de un grupo para el selector. */

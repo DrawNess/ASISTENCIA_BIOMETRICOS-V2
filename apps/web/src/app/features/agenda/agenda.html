@@ -273,6 +273,7 @@
   [rango]="rango()"
   [evento]="eventoEdit()"
   (cambio)="cargar()"
+  (separado)="abrirEventoPorId($event)"
 />
 <app-mis-citas [(visible)]="mostrarMisCitas" (cambio)="cargar()" />
 

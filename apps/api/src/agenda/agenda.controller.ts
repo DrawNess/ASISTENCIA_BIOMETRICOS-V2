@@ -66,6 +66,13 @@ const crearEventoSchema = z.object({
     .optional(),
   /** Minutos antes del inicio en que se avisa (ADR-026); vacio = sin recordatorios. */
   recordatorios: z.array(z.number().int().min(0).max(43_200)).max(5).optional(),
+  /** Repeticion (ADR-028): null = no se repite. */
+  repetir: z
+    .object({
+      frecuencia: z.enum(['diaria', 'semanal', 'quincenal', 'mensual', 'mensual_dia_semana', 'anual']),
+      hasta: z.string().regex(FECHA).nullish(),
+    })
+    .nullish(),
 });
 
 const editarEventoSchema = crearEventoSchema.partial();
@@ -201,8 +208,25 @@ export class AgendaController {
 
   @Post('eventos/:id/cancelar')
   @HttpCode(200)
-  cancelarEvento(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
-    return this.eventos.cancelar(u, id);
+  cancelarEvento(
+    @UsuarioActual() u: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: unknown,
+  ) {
+    const data = parse(z.object({ soloFecha: z.string().regex(FECHA).nullish() }), body ?? {});
+    return this.eventos.cancelar(u, id, data.soloFecha ?? null);
+  }
+
+  /** Separa una ocurrencia de la serie para editarla sola. */
+  @Post('eventos/:id/separar')
+  @HttpCode(200)
+  separarOcurrencia(
+    @UsuarioActual() u: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: unknown,
+  ) {
+    const data = parse(z.object({ fecha: z.string().regex(FECHA) }), body);
+    return this.eventos.separar(u, id, data.fecha);
   }
 
   @Post('tareas')

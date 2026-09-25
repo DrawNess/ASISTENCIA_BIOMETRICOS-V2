@@ -568,3 +568,26 @@ sugiere la frecuencia de relectura (Google decide la suya). En dev el
 enlace apunta a localhost y Google no puede leerlo; en producción sí.
 La migración `usuario_ics_token` se escribió a mano porque `migrate dev`
 no corre sin terminal cuando agrega una restricción única.
+
+## ADR-028 · Eventos que se repiten (2026-09-25)
+
+**Contexto.** La reunión semanal de área había que crearla cada semana.
+
+**Decisión.** Un evento puede llevar una regla de repetición RFC 5545 en
+`evento.recurrencia` (diaria, semanal, cada dos semanas, mensual el mismo
+día, mensual el mismo día de la semana, anual; con "hasta" opcional). La
+regla la arma la API desde lo que elige el usuario, tomando el día del
+instante de inicio en UTC, así cada ocurrencia cae exactamente N semanas o
+meses después de la primera (un evento de las 21:00 de La Paz cae en el
+día siguiente UTC: se acepta). La serie es **un solo registro**: el
+calendario, la agenda de otros y los recordatorios la expanden en lectura
+con la librería `rrule` y solo dentro del rango pedido; las ocurrencias no
+se arrastran. `evento.excepciones` guarda las fechas (clave UTC
+`YYYY-MM-DD` del inicio) canceladas o separadas: "cancelar solo este día"
+agrega una excepción y avisa; "editar solo este día" (`POST
+/eventos/:id/separar`) crea un evento normal con los mismos datos e
+invitados para esa fecha y la quita de la serie. Editar la serie cambia
+todas las ocurrencias futuras y pasadas (no hay "desde aquí en adelante").
+Los recordatorios de una serie se planifican para las ocurrencias de los
+próximos 45 días y se rearman cada seis horas. El ICS exporta `RRULE` y
+`EXDATE`, y el calendario del teléfono expande por su cuenta.
