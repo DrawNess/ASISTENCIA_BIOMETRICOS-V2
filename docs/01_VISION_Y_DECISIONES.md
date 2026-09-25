@@ -530,3 +530,21 @@ hora o invitados y lo muestra antes de guardar; la respuesta de crear y
 editar también lo trae (`ausentes`) y la pantalla lo avisa. Las vacaciones
 tomadas que se registran como ajuste de saldo no tienen fechas, así que no
 aparecen: solo cuentan los permisos con fecha.
+
+## ADR-026 · Recordatorios de eventos en la cola de notificaciones (2026-09-25)
+
+**Contexto.** Nadie recibía aviso antes de un evento. No había ningún
+proceso programado en la API.
+
+**Decisión.** Cada evento lleva `recordatorios` (minutos antes; por defecto
+un día y quince minutos). Al crear, editar o responder un evento se
+rearman sus avisos: se borran los pendientes y se crea una fila
+`notificacion_outbox` por invitado (menos los que rechazaron) y por
+recordatorio, con `estado = pendiente` y `programadoPara`. Un temporizador
+en la API (`RecordatoriosService`, cada minuto) pasa a `enviado` lo
+pendiente cuya hora llegó, con una sola sentencia `updateMany`: la cola
+vive en la base, un reinicio no pierde nada y dos instancias no duplican.
+La campana solo lista y cuenta lo `enviado`. Los eventos de todo el día
+cuentan desde las 08:00 de la zona de la empresa. Los avisos cuya hora ya
+pasó al crear no se generan. Cancelar el evento borra los pendientes.
+Canal: dentro de la app; correo o WhatsApp entrarían por la misma cola.

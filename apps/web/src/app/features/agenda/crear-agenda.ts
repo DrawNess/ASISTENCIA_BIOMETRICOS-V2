@@ -66,7 +66,22 @@ interface DetalleEventoDto {
   creadoPor: UsuarioMinDto;
   participantes: ParticipanteDto[];
   grupos?: GrupoRef[];
+  recordatorios?: number[];
 }
+
+/** Opciones de "avisarme", en minutos antes del inicio. */
+const RECORDATORIOS: Array<{ value: number; label: string }> = [
+  { value: 0, label: 'Al empezar' },
+  { value: 5, label: '5 minutos antes' },
+  { value: 15, label: '15 minutos antes' },
+  { value: 30, label: '30 minutos antes' },
+  { value: 60, label: '1 hora antes' },
+  { value: 120, label: '2 horas antes' },
+  { value: 1440, label: '1 dia antes' },
+  { value: 2880, label: '2 dias antes' },
+  { value: 10080, label: '1 semana antes' },
+];
+const RECORDATORIOS_POR_DEFECTO = [1440, 15];
 
 interface AgendaCitasOpcion {
   id: number;
@@ -149,6 +164,8 @@ export class CrearAgenda {
   asignadosIds: number[] = [];
   invitadosIds: number[] = [];
   gruposClaves: string[] = [];
+  recordatorios: number[] = [...RECORDATORIOS_POR_DEFECTO];
+  readonly opcionesRecordatorio = RECORDATORIOS;
   citaAgendaId: number | null = null;
   citaInicia = '';
 
@@ -246,6 +263,7 @@ export class CrearAgenda {
         this.invitadosIds = [];
         this.gruposClaves = [];
         this.ausentes.set([]);
+        this.recordatorios = [...RECORDATORIOS_POR_DEFECTO];
         void this.cargarDetalle(ev.eventoId);
       } else {
         const r = this.rango();
@@ -264,6 +282,7 @@ export class CrearAgenda {
         this.invitadosIds = [];
         this.gruposClaves = [];
         this.ausentes.set([]);
+        this.recordatorios = [...RECORDATORIOS_POR_DEFECTO];
       }
       this.citaAgendaId = null;
       this.citaInicia = '';
@@ -343,6 +362,7 @@ export class CrearAgenda {
         .map((p) => p.usuarioId)
         .filter((id) => id !== d.creadoPorId);
       this.gruposClaves = (d.grupos ?? []).map((g) => claveDeGrupo(g));
+      this.recordatorios = d.recordatorios ?? [...RECORDATORIOS_POR_DEFECTO];
     } catch {
       // sin permiso de detalle: el modal queda en solo lectura basica
     }
@@ -411,6 +431,7 @@ export class CrearAgenda {
           todoElDia: this.todoElDia,
           participantes: this.invitadosIds,
           grupos: this.gruposElegidos().map(({ tipo, areaId, cargo }) => ({ tipo, areaId, cargo })),
+          recordatorios: this.recordatorios,
         };
         const ev = this.evento();
         const r = ev

@@ -707,12 +707,15 @@ model NotificacionOutbox {
   enviadoEn    DateTime?          @map("enviado_en") @db.Timestamptz(6)
   leida        DateTime?          @db.Timestamptz(6) // solo canal=inapp
   ultimoError  String?            @map("ultimo_error")
+  /// Recordatorios (ADR-026): queda 'pendiente' hasta esta hora; el planificador lo pasa a 'enviado'.
+  programadoPara DateTime?        @map("programado_para") @db.Timestamptz(6)
 
   empresa Empresa  @relation(fields: [empresaId], references: [id])
   usuario Usuario? @relation(fields: [usuarioId], references: [id])
 
   @@index([estado])
   @@index([usuarioId, leida])
+  @@index([estado, programadoPara])
   @@map("notificacion_outbox")
 }
 
@@ -836,6 +839,8 @@ model Evento {
   /// A quien se invito como grupo del organigrama (mi equipo, area, cargo, empresa):
   /// [{tipo, areaId?, cargo?, etiqueta}]. Los invitados se materializan al crear.
   grupos        Json       @default("[]")
+  /// Minutos antes del inicio en que se avisa a cada invitado (ADR-026). Por defecto un dia y 15 minutos.
+  recordatorios Int[]      @default([1440, 15])
   creadoPorId   Int        @map("creado_por_id")
   // si nacio de una reserva de cita, de que agenda
   agendaCitasId Int?       @map("agenda_citas_id")

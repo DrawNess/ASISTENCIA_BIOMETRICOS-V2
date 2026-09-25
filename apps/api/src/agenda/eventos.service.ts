@@ -7,6 +7,7 @@ import {
 import type { UsuarioSesion } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AreasService, type GrupoRef } from '../config/areas.service';
+import { RecordatoriosService } from './recordatorios.service';
 
 export interface CrearEventoInput {
   titulo: string;
@@ -20,6 +21,8 @@ export interface CrearEventoInput {
   participantes?: number[];
   /** Grupos del organigrama a invitar de una vez (ADR-024): se expanden al crear. */
   grupos?: GrupoRef[];
+  /** Minutos antes del inicio en que se avisa (ADR-026). */
+  recordatorios?: number[];
 }
 
 export interface EditarEventoInput {
@@ -34,6 +37,7 @@ export interface EditarEventoInput {
   participantes?: number[];
   /** Grupos: se vuelven a expandir con el organigrama de hoy y se suman a la lista. */
   grupos?: GrupoRef[];
+  recordatorios?: number[];
 }
 
 const INCLUIR_PARTICIPANTES = {
@@ -48,6 +52,7 @@ export class EventosService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly areas: AreasService,
+    private readonly recordatorios: RecordatoriosService,
   ) {}
 
   async crear(u: UsuarioSesion, input: CrearEventoInput) {
@@ -70,6 +75,7 @@ export class EventosService {
         grupos: JSON.parse(JSON.stringify(grupo.etiquetas)),
         // Un solo grupo de area deja el area anotada en el evento.
         areaId: soloArea(grupo.etiquetas),
+        ...(input.recordatorios ? { recordatorios: limpiarRecordatorios(input.recordatorios) } : {}),
         participantes: {
           create: [
             { usuarioId: u.id, respuesta: 'acepta' as const },
@@ -81,6 +87,7 @@ export class EventosService {
     });
 
     await this.notificar(u, invitados, 'evento_invitacion', evento.id, evento.titulo);
+    await this.recordatorios.planificar(evento.id);
     await this.auditar(u, 'evento.crear', evento.id, null, {
       titulo: evento.titulo,
       inicia: input.inicia,
@@ -157,6 +164,7 @@ export class EventosService {
     if (input.descripcion !== undefined) data['descripcion'] = input.descripcion;
     if (input.lugar !== undefined) data['lugar'] = input.lugar;
     if (input.todoElDia !== undefined) data['todoElDia'] = input.todoElDia;
+    if (input.recordatorios !== undefined) data['recordatorios'] = limpiarRecordatorios(input.recordatorios);
     const cambiaHorario = input.inicia !== undefined || input.termina !== undefined;
     if (cambiaHorario) {
       const { inicia, termina } = rango(
@@ -230,6 +238,8 @@ export class EventosService {
     if (nuevos.length) {
       await this.notificar(u, nuevos, 'evento_invitacion', id, actualizado.titulo);
     }
+    // Cualquier cambio rearma los recordatorios (horario, invitados o minutos).
+    await this.recordatorios.planificar(id);
     if (cambiaHorario) {
       const avisar = actualizado.participantes
         .map((p) => p.usuarioId)
@@ -262,6 +272,7 @@ export class EventosService {
       where: { id: evento.id },
       data: { cancelado: true },
     });
+    await this.recordatorios.cancelar(id);
     await this.notificar(
       u,
       participantes.map((p) => p.usuarioId).filter((x) => x !== u.id),
@@ -285,10 +296,13 @@ export class EventosService {
     if (participante.evento.cancelado) {
       throw new BadRequestException('El evento fue cancelado');
     }
-    return this.prisma.client.eventoParticipante.update({
+    const r = await this.prisma.client.eventoParticipante.update({
       where: { eventoId_usuarioId: { eventoId: id, usuarioId: u.id } },
       data: { respuesta },
     });
+    // Quien rechaza deja de recibir recordatorios; quien vuelve a aceptar, los recupera.
+    await this.recordatorios.planificar(id);
+    return r;
   }
 
   // ---------- helpers ----------
@@ -355,6 +369,13 @@ export class EventosService {
       },
     });
   }
+}
+
+/** Minutos validos, sin repetir y de mayor a menor (un dia, una hora, 15 minutos...). */
+function limpiarRecordatorios(minutos: number[]): number[] {
+  return [...new Set(minutos.filter((m) => Number.isInteger(m) && m >= 0 && m <= 43_200))]
+    .sort((a, b) => b - a)
+    .slice(0, 5);
 }
 
 /** Si se invito exactamente a un area, el evento queda anotado en esa area. */

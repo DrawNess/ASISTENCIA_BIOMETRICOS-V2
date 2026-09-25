@@ -586,22 +586,23 @@ export class PermisosService {
   async resumen(u: UsuarioSesion): Promise<{ bandeja: number; noLeidas: number }> {
     const bandeja = (await this.bandeja(u)).length;
     const noLeidas = await this.prisma.client.notificacionOutbox.count({
-      where: { usuarioId: u.id, canal: 'inapp', leida: null },
+      where: { usuarioId: u.id, canal: 'inapp', leida: null, estado: 'enviado' },
     });
     return { bandeja, noLeidas };
   }
 
   async notificaciones(u: UsuarioSesion) {
     return this.prisma.client.notificacionOutbox.findMany({
-      where: { usuarioId: u.id, canal: 'inapp' },
-      orderBy: { id: 'desc' },
+      // Los recordatorios quedan 'pendiente' hasta su hora: no se muestran antes.
+      where: { usuarioId: u.id, canal: 'inapp', estado: 'enviado' },
+      orderBy: [{ enviadoEn: 'desc' }, { id: 'desc' }],
       take: 20,
     });
   }
 
   async marcarLeidas(u: UsuarioSesion): Promise<void> {
     await this.prisma.client.notificacionOutbox.updateMany({
-      where: { usuarioId: u.id, canal: 'inapp', leida: null },
+      where: { usuarioId: u.id, canal: 'inapp', leida: null, estado: 'enviado' },
       data: { leida: new Date() },
     });
   }

@@ -215,6 +215,24 @@
         />
       </label>
 
+      <!-- Recordatorios: a cada invitado le llega un aviso a la campana -->
+      <label class="flex flex-col gap-1.5">
+        <span class="text-gx-muted text-xs font-semibold">Avisar a los invitados</span>
+        <p-multiselect
+          appendTo="body"
+          [(ngModel)]="recordatorios"
+          [options]="opcionesRecordatorio"
+          optionValue="value"
+          optionLabel="label"
+          display="chip"
+          [showClear]="true"
+          [disabled]="soloLectura()"
+          placeholder="Sin recordatorios"
+          [maxSelectedLabels]="3"
+        />
+        <span class="text-gx-muted text-xs">Llega a la campana de cada invitado que no haya rechazado. Los eventos de todo el dia cuentan desde las 08:00.</span>
+      </label>
+
       <!-- Grupos del organigrama: mi equipo, un area, un cargo, toda la empresa -->
       @if (grupos().length > 0) {
         <label class="flex flex-col gap-1.5">

@@ -38,6 +38,8 @@ interface NotifPayload {
   de?: string;
   tipo?: string;
   inicia?: string;
+  minutos?: number;
+  todoElDia?: boolean;
 }
 
 /**
@@ -118,6 +120,12 @@ const AVISOS: Record<
       p.titulo ? `Se cancelo "${p.titulo}".` : 'Se cancelo un evento al que estabas invitado.',
     ruta: '/agenda',
   },
+  evento_recordatorio: {
+    titulo: 'Recordatorio',
+    detalle: (p) =>
+      p.titulo ? `"${p.titulo}" ${cuandoRecordatorio(p)}.` : 'Tenes un evento pronto. Toca para verlo.',
+    ruta: '/agenda',
+  },
   anuncio_nuevo: {
     titulo: 'Nuevo anuncio',
     detalle: (p) =>
@@ -142,6 +150,16 @@ function tipoPermiso(t?: string): string {
 }
 
 /** ISO -> ' para el 21/08 a las 09:00' en hora local (vacio si no hay fecha). */
+/** "empieza en 15 minutos", "es manana", "empieza en 2 horas": segun los minutos del recordatorio. */
+function cuandoRecordatorio(p: NotifPayload): string {
+  const m = p.minutos ?? 0;
+  if (m === 0) return 'empieza ahora';
+  if (m < 60) return `empieza en ${m} minutos`;
+  if (m < 1440) return `empieza en ${Math.round(m / 60)} ${m < 120 ? 'hora' : 'horas'}`;
+  if (m === 1440) return p.todoElDia ? 'es manana' : 'es manana a esta hora';
+  return `es en ${Math.round(m / 1440)} dias`;
+}
+
 function cuandoCita(iso?: string): string {
   if (!iso) return '';
   const d = new Date(iso);

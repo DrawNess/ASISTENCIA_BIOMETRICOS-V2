@@ -63,6 +63,8 @@ const crearEventoSchema = z.object({
     )
     .max(20)
     .optional(),
+  /** Minutos antes del inicio en que se avisa (ADR-026); vacio = sin recordatorios. */
+  recordatorios: z.array(z.number().int().min(0).max(43_200)).max(5).optional(),
 });
 
 const editarEventoSchema = crearEventoSchema.partial();
