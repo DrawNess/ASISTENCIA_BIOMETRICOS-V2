@@ -15,6 +15,7 @@ import { PomodoroService, SONIDOS, type FasePomodoro } from '../../core/pomodoro
 import { colorPrioridad, type TareaDto } from '../agenda/agenda.types';
 import { AnuncioCard, type AnuncioDto } from '../anuncios/anuncio-card';
 import type { KpiDia } from '../dashboard/dashboard-base';
+import { etiquetaCategoria, iconoCategoria, tamanoLegible, type DocumentoDto } from '../configuracion/documentos-config';
 
 interface ResumenAgendaDto {
   hoy: string;
@@ -148,6 +149,17 @@ export class Inicio implements OnInit, OnDestroy {
   readonly avisos = signal<AvisoLite[]>([]);
   readonly bandeja = signal(0);
   readonly cargando = signal(true);
+
+  /** Manuales, politicas y formularios que me tocan (ADR-030). */
+  readonly documentos = signal<DocumentoDto[]>([]);
+  readonly iconoDoc = iconoCategoria;
+  readonly etiquetaDoc = etiquetaCategoria;
+  readonly tamanoDoc = tamanoLegible;
+  readonly puedoSubirDocs = computed(() => this.auth.tiene('documentos.gestionar'));
+
+  urlDoc(d: DocumentoDto, descargar = false): string {
+    return `/api/v1/documentos/${d.id}/archivo${descargar ? '?descargar=1' : ''}`;
+  }
 
   /** Accesos rapidos, como los "recursos de interes" de Bizneo pero con lo nuestro. */
   readonly accesos = computed(() => {
@@ -345,7 +357,7 @@ export class Inicio implements OnInit, OnDestroy {
       const hoy = resumen.hoy;
       const hasta = sumarDias(hoy, 3);
       const veEquipo = this.auth.tiene('agenda.equipo') || this.auth.tiene('agenda.todos');
-      const [tareas, asistencia, permisos, , metricas, cumples, ausencias, avisos, resumenNotif] = await Promise.all([
+      const [tareas, asistencia, permisos, , metricas, cumples, ausencias, avisos, resumenNotif, documentos] = await Promise.all([
         this.api.get<TareaDto[]>('/tareas/mias', { estado: 'pendiente' }).catch(() => []),
         this.api
           .get<{ vinculado: boolean; empleado: EmpleadoReporteDto | null }>('/mi-asistencia', {
@@ -373,6 +385,7 @@ export class Inicio implements OnInit, OnDestroy {
           : Promise.resolve([]),
         this.api.get<Array<AvisoLite & { leida: string | null }>>('/notificaciones').catch(() => []),
         this.api.get<{ bandeja: number; noLeidas: number }>('/notificaciones/resumen').catch(() => null),
+        this.api.get<DocumentoDto[]>('/documentos').catch(() => []),
       ]);
       this.tareas.set(tareas);
       this.vinculado.set(asistencia?.vinculado ?? false);
@@ -395,6 +408,7 @@ export class Inicio implements OnInit, OnDestroy {
       );
       this.avisos.set(avisos.filter((n) => !n.leida).slice(0, 5));
       this.bandeja.set(resumenNotif?.bandeja ?? 0);
+      this.documentos.set(documentos);
     } finally {
       this.cargando.set(false);
     }

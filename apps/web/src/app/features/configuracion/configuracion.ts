@@ -4,6 +4,7 @@ import { TabsModule } from 'primeng/tabs';
 import { EmpresaConfig } from './empresa-config';
 import { UsuariosConfig } from './usuarios-config';
 import { PermisosConfig } from './permisos-config';
+import { DocumentosConfig } from './documentos-config';
 import { SucursalesConfig } from './sucursales-config';
 import { AreasConfig } from './areas-config';
 import { CargosConfig } from './cargos-config';
@@ -20,6 +21,7 @@ import { AuditoriaConfig } from './auditoria-config';
     EmpresaConfig,
     UsuariosConfig,
     PermisosConfig,
+    DocumentosConfig,
     SucursalesConfig,
     AreasConfig,
     CargosConfig,
@@ -42,6 +44,7 @@ import { AuditoriaConfig } from './auditoria-config';
         <p-tab value="empresa">Empresa</p-tab>
         <p-tab value="usuarios">Usuarios</p-tab>
         <p-tab value="permisos">Permisos</p-tab>
+        <p-tab value="documentos">Documentos</p-tab>
         <p-tab value="sucursales">Sucursales</p-tab>
         <p-tab value="turnos">Turnos y horarios</p-tab>
         <p-tab value="areas">1 · Areas</p-tab>
@@ -55,6 +58,7 @@ import { AuditoriaConfig } from './auditoria-config';
         <p-tabpanel value="empresa"><app-empresa-config /></p-tabpanel>
         <p-tabpanel value="usuarios"><app-usuarios-config /></p-tabpanel>
         <p-tabpanel value="permisos"><app-permisos-config /></p-tabpanel>
+        <p-tabpanel value="documentos"><app-documentos-config /></p-tabpanel>
         <p-tabpanel value="sucursales"><app-sucursales-config /></p-tabpanel>
         <p-tabpanel value="turnos"><app-turnos-horarios /></p-tabpanel>
         <p-tabpanel value="areas"><app-areas-config /></p-tabpanel>

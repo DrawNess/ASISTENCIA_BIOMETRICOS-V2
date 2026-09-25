@@ -135,6 +135,7 @@ model Empresa {
   vacacionAjustes VacacionAjuste[]
   usuarios        Usuario[]
   auditorias      Auditoria[]
+  documentos      Documento[]
   notificaciones  NotificacionOutbox[]
   ajustes         Ajuste[]
   jornadas        JornadaCalculada[]
@@ -638,6 +639,7 @@ model Usuario {
   empleado            Empleado?            @relation(fields: [empleadoId], references: [id])
   sesiones            Sesion[]
   areasJefe           AreaJefe[]
+  documentosSubidos   Documento[]         @relation("DocumentoSubidoPor")
   marcacionesCreadas  Marcacion[]          @relation("MarcacionCreadaPor")
   permisosSolicitados Permiso[]            @relation("PermisoSolicitadoPor")
   permisosAprobJefe   Permiso[]            @relation("PermisoAprobadoJefePor")
@@ -980,4 +982,40 @@ model AnuncioComentario {
 
   @@index([anuncioId])
   @@map("anuncio_comentario")
+}
+
+/// Biblioteca de la empresa (ADR-030): manuales por rol o cargo, politicas,
+/// formularios (permiso, anticipo...). PDF guardado en la base, como las fotos.
+enum CategoriaDocumento {
+  manual
+  politica
+  formulario
+  otro
+}
+
+model Documento {
+  id            Int                @id @default(autoincrement())
+  empresaId     Int                @map("empresa_id")
+  titulo        String
+  descripcion   String?
+  categoria     CategoriaDocumento @default(otro)
+  nombreArchivo String             @map("nombre_archivo")
+  mime          String
+  tamano        Int
+  datos         Bytes
+  /// Audiencia: vacio = todos. Se combinan: rol Y cargo Y area cuando estan.
+  paraRoles     RolUsuario[]       @default([]) @map("para_roles")
+  paraCargos    String[]           @default([]) @map("para_cargos")
+  paraAreas     Int[]              @default([]) @map("para_areas")
+  orden         Int                @default(0)
+  archivado     Boolean            @default(false)
+  creadoPorId   Int                @map("creado_por_id")
+  creado        DateTime           @default(now()) @db.Timestamptz(6)
+  actualizado   DateTime           @updatedAt @db.Timestamptz(6)
+
+  empresa   Empresa @relation(fields: [empresaId], references: [id])
+  creadoPor Usuario @relation("DocumentoSubidoPor", fields: [creadoPorId], references: [id])
+
+  @@index([empresaId, archivado])
+  @@map("documento")
 }

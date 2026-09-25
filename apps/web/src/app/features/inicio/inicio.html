@@ -208,9 +208,35 @@
       <p-button label="Solicitar ausencia" icon="pi pi-plus" styleClass="mt-3 w-full" routerLink="/permisos/nuevo" />
     </div>
 
-    <!-- Accesos rapidos -->
+    <!-- Recursos de interes: manuales, politicas y formularios que me tocan -->
     <div class="inicio-card">
-      <div class="mb-2 inicio-titulo"><i class="pi pi-bolt"></i> Accesos rapidos</div>
+      <div class="mb-2 flex items-center justify-between">
+        <span class="inicio-titulo"><i class="pi pi-folder-open"></i> Recursos de interes</span>
+        @if (puedoSubirDocs()) {
+          <a routerLink="/configuracion" class="inicio-link">Administrar</a>
+        }
+      </div>
+      <div class="flex flex-col">
+        @for (d of documentos(); track d.id) {
+          <div class="hover:bg-gx-hover group -mx-1 flex items-center gap-3 rounded-lg px-2 py-2 text-sm transition">
+            <span class="inicio-icono"><i [class]="iconoDoc(d.categoria)"></i></span>
+            <a [href]="urlDoc(d)" target="_blank" rel="noopener" class="min-w-0 flex-1" [title]="d.descripcion || d.titulo">
+              <span class="text-gx-ink block truncate font-medium">{{ d.titulo }}</span>
+              <span class="text-gx-muted block truncate text-[0.68rem]">{{ etiquetaDoc(d.categoria) }} · PDF · {{ tamanoDoc(d.tamano) }}</span>
+            </a>
+            <a [href]="urlDoc(d, true)" class="text-gx-muted hover:text-gx-primary grid size-8 shrink-0 place-items-center rounded-lg" title="Descargar" [attr.download]="d.nombreArchivo"><i class="pi pi-download text-xs"></i></a>
+          </div>
+        } @empty {
+          <div class="text-gx-muted px-1 py-2 text-xs">
+            @if (puedoSubirDocs()) {
+              Todavia no hay documentos. Subi manuales, politicas o formularios desde Configuracion → Documentos.
+            } @else {
+              Todavia no hay documentos publicados para vos.
+            }
+          </div>
+        }
+      </div>
+      <div class="border-gx-border-soft text-gx-muted mt-3 mb-1 border-t pt-2 text-[0.62rem] font-semibold tracking-wider uppercase">Accesos rapidos</div>
       <div class="flex flex-col">
         @for (a of accesos(); track a.ruta) {
           <a [routerLink]="a.ruta" class="hover:bg-gx-hover -mx-1 flex items-center gap-3 rounded-lg px-2 py-2 text-sm transition">

@@ -108,6 +108,12 @@ export const PERMISOS = [
     label: 'Eventos de otros',
     descripcion: 'Abrir, editar o cancelar eventos ajenos, e invitar a toda la empresa o a cualquier area.',
   },
+  {
+    clave: 'documentos.gestionar',
+    grupo: 'Toda la empresa',
+    label: 'Documentos de la empresa',
+    descripcion: 'Subir y ordenar manuales, politicas y formularios, y decidir quien los ve.',
+  },
 
   // ---- Sistema: lo del admin ----
   {
@@ -190,6 +196,7 @@ const EMPRESA: PermisoClave[] = [
   'anuncios.empresa',
   'agenda.todos',
   'eventos.ajenos',
+  'documentos.gestionar',
 ];
 const SISTEMA: PermisoClave[] = [
   'usuarios.gestionar',

@@ -618,3 +618,25 @@ ajuste); "aprobar los permisos de mi gente" es fijo, lo decide el
 organigrama (ADR-024). El rol sigue existiendo como etiqueta y como
 juego de fábrica; ya no decide nada por sí solo salvo dónde arranca cada
 uno. Todo cambio queda auditado (`permisos.configurar`).
+
+## ADR-030 · Biblioteca de documentos con audiencia (2026-09-25)
+
+**Contexto.** La empresa quiere que cada persona vea desde el Inicio sus
+manuales de funciones, las políticas y los formularios (permiso, anticipo)
+en PDF, para verlos y descargarlos. Como en los "recursos de interés" de
+Bizneo, pero con audiencia.
+
+**Decisión.** Tabla `documento`: PDF guardado en la base como `Bytes`
+(mismo mecanismo que las fotos de anuncios; hasta 10 MB, se valida la
+cabecera `%PDF-`), con título, descripción, categoría (manual, política,
+formulario, otro), orden y **audiencia** por rol, por cargo y por área;
+vacío significa toda la empresa y varias condiciones se combinan con Y.
+`GET /documentos` devuelve los que le tocan al que mira (según su rol, el
+cargo de su ficha y su área); `GET /documentos/:id/archivo` lo sirve en
+línea o como descarga con `?descargar=1`, y también exige la audiencia.
+Administrar (subir, editar, reemplazar, archivar) requiere el permiso
+`documentos.gestionar` (fábrica: RRHH y admin) en Configuración →
+Documentos, y queda auditado. En el Inicio, la tarjeta "Recursos de
+interés" lista los documentos con ver y descargar y, debajo, los accesos
+rápidos. No hay versiones ni acuse de lectura: si hacen falta, se agregan
+sobre esta tabla.
