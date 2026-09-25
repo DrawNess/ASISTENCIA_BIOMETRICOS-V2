@@ -87,7 +87,50 @@ export class EventosService {
       invitados: invitados.length,
       grupos: grupo.etiquetas.map((g) => g.etiqueta),
     });
-    return { ...evento, sinCuenta: grupo.sinCuenta };
+    const ausentes = await this.ausentesEntre(u.empresaId, invitados, inicia, termina);
+    return { ...evento, sinCuenta: grupo.sinCuenta, ausentes };
+  }
+
+  /**
+   * Quienes de los invitados estan de permiso o vacaciones en la fecha del
+   * evento (ADR-025). Sirve para avisar antes de guardar y en la respuesta.
+   */
+  async ausentes(
+    u: UsuarioSesion,
+    input: { inicia: string; termina: string; todoElDia?: boolean; participantes?: number[]; grupos?: GrupoRef[] },
+  ) {
+    const { inicia, termina } = rango(input.inicia, input.termina, input.todoElDia ?? false);
+    const grupo = await this.areas.expandirGrupos(u.empresaId, u, input.grupos ?? []);
+    const invitados = [...new Set([...(input.participantes ?? []), ...grupo.usuarioIds])].filter((x) => x !== u.id);
+    return this.ausentesEntre(u.empresaId, invitados, inicia, termina);
+  }
+
+  private async ausentesEntre(empresaId: number, usuarioIds: number[], inicia: Date, termina: Date) {
+    if (usuarioIds.length === 0) return [];
+    const permisos = await this.prisma.client.permiso.findMany({
+      where: {
+        empresaId,
+        estado: 'aprobado',
+        fechaDesde: { lte: termina },
+        fechaHasta: { gte: new Date(inicia.toISOString().slice(0, 10) + 'T00:00:00Z') },
+        empleado: { usuario: { id: { in: usuarioIds } } },
+      },
+      select: {
+        tipo: true,
+        fechaDesde: true,
+        fechaHasta: true,
+        medioDia: true,
+        empleado: { select: { nombre: true, usuario: { select: { id: true, nombreCompleto: true, email: true } } } },
+      },
+    });
+    return permisos.map((p) => ({
+      usuarioId: p.empleado.usuario!.id,
+      nombre: p.empleado.usuario!.nombreCompleto?.trim() || p.empleado.nombre,
+      tipo: p.tipo,
+      desde: p.fechaDesde.toISOString().slice(0, 10),
+      hasta: p.fechaHasta.toISOString().slice(0, 10),
+      medioDia: p.medioDia,
+    }));
   }
 
   /** Detalle con invitados y sus respuestas (para el modal). */
@@ -200,7 +243,13 @@ export class EventosService {
       { titulo: evento.titulo, inicia: evento.inicia },
       { titulo: actualizado.titulo, inicia: actualizado.inicia, invitadosNuevos: nuevos.length },
     );
-    return { ...actualizado, sinCuenta };
+    const ausentes = await this.ausentesEntre(
+      u.empresaId,
+      actualizado.participantes.map((p) => p.usuarioId).filter((x) => x !== u.id),
+      actualizado.inicia,
+      actualizado.termina,
+    );
+    return { ...actualizado, sinCuenta, ausentes };
   }
 
   async cancelar(u: UsuarioSesion, id: number) {

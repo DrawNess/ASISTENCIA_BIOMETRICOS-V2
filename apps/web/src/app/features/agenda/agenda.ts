@@ -91,6 +91,8 @@ export class Agenda implements OnInit {
   readonly mostrarMisCitas = signal(false);
   readonly rango = signal<RangoSeleccion | null>(null);
   readonly eventoEdit = signal<EventoEdicion | null>(null);
+  /** Capa del jefe: quien de mi gente falta cada dia (permisos aprobados). Se recuerda en el navegador. */
+  readonly verAusencias = signal<boolean>(leerPreferencia('agenda.ausencias', true));
 
   readonly colorPrioridad = colorPrioridad;
   readonly nombreDe = nombreDe;
@@ -153,11 +155,17 @@ export class Agenda implements OnInit {
       const ajenos = this.verDeId
         ? this.api.get<AgendaItem[]>(`/agenda/de/${this.verDeId}`, rango).catch(() => [])
         : Promise.resolve([] as AgendaItem[]);
-      Promise.all([propios, ajenos])
-        .then(([mios, otros]) =>
+      // Ausencias de mi gente: solo para quien tiene equipo, y si la capa esta prendida.
+      const ausencias =
+        this.esGestor() && this.verAusencias()
+          ? this.api.get<AgendaItem[]>('/agenda/ausencias', rango).catch(() => [])
+          : Promise.resolve([] as AgendaItem[]);
+      Promise.all([propios, ajenos, ausencias])
+        .then(([mios, otros, faltan]) =>
           exito([
             ...mios.map(aEvento),
             ...otros.map((i) => ({ ...aEvento(i), classNames: ['ajeno'], editable: false })),
+            ...faltan.map((i) => ({ ...aEvento(i), classNames: ['ausencia'], editable: false })),
           ]),
         )
         .catch((e) => fallo(e as Error));
@@ -170,6 +178,12 @@ export class Agenda implements OnInit {
 
   async ngOnInit(): Promise<void> {
     await this.cargar();
+  }
+
+  alternarAusencias(valor: boolean): void {
+    this.verAusencias.set(valor);
+    guardarPreferencia('agenda.ausencias', valor);
+    this.cambiarVista();
   }
 
   cambiarVista(): void {
@@ -393,4 +407,22 @@ function msg(e: unknown): string {
   return e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
     ? e.error.message
     : 'Algo salio mal';
+}
+
+/** Preferencias chicas del calendario, por navegador (nunca datos). */
+function leerPreferencia(clave: string, porDefecto: boolean): boolean {
+  try {
+    const v = localStorage.getItem(clave);
+    return v === null ? porDefecto : v === '1';
+  } catch {
+    return porDefecto;
+  }
+}
+
+function guardarPreferencia(clave: string, valor: boolean): void {
+  try {
+    localStorage.setItem(clave, valor ? '1' : '0');
+  } catch {
+    // sin almacenamiento (modo privado): no pasa nada
+  }
 }

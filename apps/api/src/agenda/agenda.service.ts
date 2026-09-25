@@ -6,7 +6,7 @@ import { AreasService } from '../config/areas.service';
 /** Un item del calendario, listo para pintar (cualquiera de las capas). */
 export interface AgendaItem {
   id: string; // 'tarea-12' | 'evento-3' | 'cita-7' | 'feriado-5' | 'permiso-9'
-  tipo: 'tarea' | 'evento' | 'cita' | 'feriado' | 'permiso' | 'ocupado';
+  tipo: 'tarea' | 'evento' | 'cita' | 'feriado' | 'permiso' | 'ocupado' | 'ausencia';
   titulo: string;
   /** Date-only (tareas, feriados, permisos): YYYY-MM-DD. */
   fecha?: string;
@@ -43,6 +43,52 @@ export class AgendaService {
     
     private readonly areas: AreasService,
   ) {}
+
+  /**
+   * Quien de mi gente falta cada dia (ADR-025): permisos aprobados de todos
+   * los que tengo a cargo por la cadena de mando. RRHH y admin ven a toda la
+   * empresa. Es una capa aparte del calendario, para el jefe.
+   */
+  async ausencias(u: UsuarioSesion, desde: string, hasta: string): Promise<AgendaItem[]> {
+    const empleadoIds = await this.gentePara(u);
+    if (empleadoIds === null || (Array.isArray(empleadoIds) && empleadoIds.length === 0)) return [];
+    const permisos = await this.prisma.client.permiso.findMany({
+      where: {
+        empresaId: u.empresaId,
+        estado: 'aprobado',
+        fechaDesde: { lte: new Date(`${hasta}T23:59:59Z`) },
+        fechaHasta: { gte: new Date(`${desde}T00:00:00Z`) },
+        ...(empleadoIds === 'todos' ? {} : { empleadoId: { in: empleadoIds } }),
+      },
+      select: {
+        id: true,
+        tipo: true,
+        fechaDesde: true,
+        fechaHasta: true,
+        medioDia: true,
+        empleado: { select: { id: true, nombre: true } },
+      },
+      orderBy: [{ fechaDesde: 'asc' }, { empleadoId: 'asc' }],
+    });
+    return permisos.map((p) => ({
+      id: `ausencia-${p.id}`,
+      tipo: 'ausencia' as const,
+      titulo: `${p.empleado.nombre} · ${etiquetaPermiso(p.tipo)}${p.medioDia ? ' (medio dia)' : ''}`,
+      fecha: p.fechaDesde.toISOString().slice(0, 10),
+      fechaFin: diaSiguiente(p.fechaHasta),
+      todoElDia: true,
+      color: COLOR_AUSENCIA,
+      editable: false,
+      meta: { permisoId: p.id, empleadoId: p.empleado.id, tipoPermiso: p.tipo },
+    }));
+  }
+
+  /** A quien puedo mirar como jefe: mi equipo; rrhh/admin, todos; el resto, nadie. */
+  private async gentePara(u: UsuarioSesion): Promise<number[] | 'todos' | null> {
+    if (u.rol === 'rrhh' || u.rol === 'admin') return 'todos';
+    if (u.rol !== 'jefe_area') return null;
+    return (await this.areas.equipoDe(u.empresaId, u.id)).empleadoIds;
+  }
 
   /** Todas las capas del rango: mis tareas, mis eventos, feriados y permisos. */
   async items(u: UsuarioSesion, desde: string, hasta: string): Promise<AgendaItem[]> {
@@ -377,4 +423,24 @@ function iso(d: Date): string {
 
 function sumarDia(d: Date): Date {
   return new Date(d.getTime() + 86_400_000);
+}
+
+const COLOR_AUSENCIA = '#c2410c';
+
+const ETIQUETA_PERMISO: Record<string, string> = {
+  vacacion: 'vacaciones',
+  licencia_medica: 'licencia medica',
+  permiso_goce: 'permiso con goce',
+  permiso_sin_goce: 'permiso sin goce',
+  a_cuenta_vacacion: 'a cuenta de vacacion',
+  otro: 'permiso',
+};
+
+function etiquetaPermiso(tipo: string): string {
+  return ETIQUETA_PERMISO[tipo] ?? tipo.replace(/_/g, ' ');
+}
+
+/** Fin exclusivo para FullCalendar: el dia despues del ultimo dia del permiso. */
+function diaSiguiente(fecha: Date): string {
+  return new Date(fecha.getTime() + 86_400_000).toISOString().slice(0, 10);
 }

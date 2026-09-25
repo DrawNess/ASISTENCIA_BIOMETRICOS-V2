@@ -127,6 +127,9 @@ export class CrearAgenda {
   readonly usuarios = signal<UsuarioMinDto[]>([]);
   /** Grupos del organigrama a los que puedo invitar de una vez (mi equipo, un area, un cargo...). */
   readonly grupos = signal<GrupoOpcion[]>([]);
+  /** Invitados que estaran de permiso en la fecha del evento (se calcula al cambiar fecha o invitados). */
+  readonly ausentes = signal<Ausente[]>([]);
+  private temporizadorAusentes: ReturnType<typeof setTimeout> | null = null;
   /** Detalle del evento en edicion (organizador + respuestas). */
   readonly detalle = signal<DetalleEventoDto | null>(null);
   /** Agendas de citas publicadas por otros, para reservar. */
@@ -153,6 +156,50 @@ export class CrearAgenda {
   readonly invitables = computed(() =>
     this.usuarios().filter((x) => x.id !== this.auth.usuario()?.id),
   );
+
+  /** Espera medio segundo desde el ultimo cambio y consulta quien estara de permiso. */
+  revisarAusentes(): void {
+    if (this.temporizadorAusentes) clearTimeout(this.temporizadorAusentes);
+    this.temporizadorAusentes = setTimeout(() => void this.consultarAusentes(), 500);
+  }
+
+  private async consultarAusentes(): Promise<void> {
+    if (this.tipo() !== 'evento' || !this.fecha) {
+      this.ausentes.set([]);
+      return;
+    }
+    const hayInvitados = this.invitadosIds.length > 0 || this.gruposClaves.length > 0;
+    if (!hayInvitados) {
+      this.ausentes.set([]);
+      return;
+    }
+    try {
+      const r = await this.api.post<Ausente[]>('/eventos/ausentes', {
+        inicia: this.todoElDia ? `${this.fecha}T00:00` : aUtc(this.fecha, this.horaInicio || '00:00'),
+        termina: this.todoElDia
+          ? `${this.fechaFin || this.fecha}T23:59`
+          : aUtc(this.fecha, this.horaFin || '23:59'),
+        todoElDia: this.todoElDia,
+        participantes: this.invitadosIds,
+        grupos: this.gruposElegidos().map(({ tipo, areaId, cargo }) => ({ tipo, areaId, cargo })),
+      });
+      this.ausentes.set(r);
+    } catch {
+      this.ausentes.set([]);
+    }
+  }
+
+  etiquetaPermiso(tipo: string): string {
+    const e: Record<string, string> = {
+      vacacion: 'vacaciones',
+      licencia_medica: 'licencia medica',
+      permiso_goce: 'permiso con goce',
+      permiso_sin_goce: 'permiso sin goce',
+      a_cuenta_vacacion: 'a cuenta de vacacion',
+      otro: 'permiso',
+    };
+    return e[tipo] ?? tipo.replace(/_/g, ' ');
+  }
 
   gruposElegidos(): GrupoOpcion[] {
     return this.grupos().filter((g) => this.gruposClaves.includes(g.clave));
@@ -198,6 +245,7 @@ export class CrearAgenda {
         this.horaFin = local(ev.termina);
         this.invitadosIds = [];
         this.gruposClaves = [];
+        this.ausentes.set([]);
         void this.cargarDetalle(ev.eventoId);
       } else {
         const r = this.rango();
@@ -215,6 +263,7 @@ export class CrearAgenda {
         this.asignadosIds = [];
         this.invitadosIds = [];
         this.gruposClaves = [];
+        this.ausentes.set([]);
       }
       this.citaAgendaId = null;
       this.citaInicia = '';
@@ -365,13 +414,21 @@ export class CrearAgenda {
         };
         const ev = this.evento();
         const r = ev
-          ? await this.api.patch<{ participantes: unknown[]; sinCuenta?: string[] }>(`/eventos/${ev.eventoId}`, cuerpo)
-          : await this.api.post<{ participantes: unknown[]; sinCuenta?: string[] }>('/eventos', cuerpo);
+          ? await this.api.patch<RespuestaEvento>(`/eventos/${ev.eventoId}`, cuerpo)
+          : await this.api.post<RespuestaEvento>('/eventos', cuerpo);
         if (r.sinCuenta?.length) {
           this.toast.add({
             severity: 'warn',
             summary: `${r.sinCuenta.length} sin cuenta: no les llega`,
             detail: r.sinCuenta.slice(0, 6).join(', ') + (r.sinCuenta.length > 6 ? '…' : ''),
+            life: 8000,
+          });
+        }
+        if (r.ausentes?.length) {
+          this.toast.add({
+            severity: 'warn',
+            summary: `${r.ausentes.length} ${r.ausentes.length === 1 ? 'invitado estara' : 'invitados estaran'} de permiso`,
+            detail: r.ausentes.map((x) => x.nombre).slice(0, 6).join(', '),
             life: 8000,
           });
         }
@@ -467,6 +524,21 @@ function msg(e: unknown): string {
   return e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
     ? e.error.message
     : 'Algo salio mal';
+}
+
+interface Ausente {
+  usuarioId: number;
+  nombre: string;
+  tipo: string;
+  desde: string;
+  hasta: string;
+  medioDia: boolean;
+}
+
+interface RespuestaEvento {
+  participantes: unknown[];
+  sinCuenta?: string[];
+  ausentes?: Ausente[];
 }
 
 /** Identidad estable de un grupo para el selector. */

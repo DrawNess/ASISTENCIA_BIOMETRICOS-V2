@@ -678,6 +678,12 @@
 }
 
 /* La agenda de otra persona se superpone rayada, para no confundirla con la propia */
+/* Ausencias de mi gente (permisos aprobados): naranja quemado, punteado, sin arrastrar. */
+.agenda-cal .fc-event.ausencia {
+  border-style: dashed;
+  opacity: 0.9;
+}
+
 .agenda-cal .fc-event.ajeno {
   opacity: 0.85;
   background-image: repeating-linear-gradient(

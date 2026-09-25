@@ -176,7 +176,7 @@
       <div class="grid grid-cols-2 gap-3">
         <label class="flex flex-col gap-1.5">
           <span class="text-gx-muted text-xs font-semibold">Fecha</span>
-          <input type="date" pInputText [(ngModel)]="fecha" [disabled]="soloLectura()" />
+          <input type="date" pInputText [(ngModel)]="fecha" (ngModelChange)="revisarAusentes()" [disabled]="soloLectura()" />
         </label>
         <label class="flex items-center gap-2 self-end pb-2">
           <p-checkbox
@@ -191,17 +191,17 @@
       @if (todoElDia) {
         <label class="flex flex-col gap-1.5">
           <span class="text-gx-muted text-xs font-semibold">Hasta (inclusive)</span>
-          <input type="date" pInputText [(ngModel)]="fechaFin" [disabled]="soloLectura()" />
+          <input type="date" pInputText [(ngModel)]="fechaFin" (ngModelChange)="revisarAusentes()" [disabled]="soloLectura()" />
         </label>
       } @else {
         <div class="grid grid-cols-2 gap-3">
           <label class="flex flex-col gap-1.5">
             <span class="text-gx-muted text-xs font-semibold">Desde</span>
-            <input type="time" pInputText [(ngModel)]="horaInicio" [disabled]="soloLectura()" />
+            <input type="time" pInputText [(ngModel)]="horaInicio" (ngModelChange)="revisarAusentes()" [disabled]="soloLectura()" />
           </label>
           <label class="flex flex-col gap-1.5">
             <span class="text-gx-muted text-xs font-semibold">Hasta</span>
-            <input type="time" pInputText [(ngModel)]="horaFin" [disabled]="soloLectura()" />
+            <input type="time" pInputText [(ngModel)]="horaFin" (ngModelChange)="revisarAusentes()" [disabled]="soloLectura()" />
           </label>
         </div>
       }
@@ -222,6 +222,7 @@
           <p-multiselect
             appendTo="body"
             [(ngModel)]="gruposClaves"
+            (ngModelChange)="revisarAusentes()"
             [options]="grupos()"
             optionValue="clave"
             optionLabel="texto"
@@ -246,12 +247,25 @@
         </label>
       }
 
+      @if (ausentes().length > 0) {
+        <div class="border-gx-warn/40 bg-gx-warn/10 text-gx-heading flex items-start gap-2 rounded-lg border p-2.5 text-xs">
+          <i class="pi pi-calendar-times text-gx-warn mt-0.5"></i>
+          <span>
+            <b>{{ ausentes().length }}</b> {{ ausentes().length === 1 ? 'invitado estara' : 'invitados estaran' }} de permiso ese dia:
+            @for (a of ausentes(); track a.usuarioId + a.desde) {
+              {{ a.nombre }} ({{ etiquetaPermiso(a.tipo) }}{{ a.medioDia ? ', medio dia' : '' }}){{ $last ? '.' : ', ' }}
+            }
+          </span>
+        </div>
+      }
+
       <!-- Invitados sueltos: toda la empresa, como en Google Calendar -->
       <label class="flex flex-col gap-1.5">
         <span class="text-gx-muted text-xs font-semibold">Agregar invitados sueltos</span>
         <p-multiselect
           appendTo="body"
           [(ngModel)]="invitadosIds"
+          (ngModelChange)="revisarAusentes()"
           [options]="invitables()"
           optionValue="id"
           optionLabel="nombreCompleto"

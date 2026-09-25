@@ -82,7 +82,7 @@ export class AgendaController {
     private readonly tareas: TareasService,
     private readonly eventos: EventosService,
     private readonly agenda: AgendaService,
-      private readonly areas: AreasService,
+    private readonly areas: AreasService,
   ) {}
 
   // ---------- Calendario ----------
@@ -127,6 +127,23 @@ export class AgendaController {
   }
 
   // ---------- Eventos (simples en esta fase; invitados en la fase 3) ----------
+
+  /** Quien de mi gente falta cada dia del rango: permisos aprobados del equipo (capa del jefe). */
+  @Get('agenda/ausencias')
+  ausencias(@UsuarioActual() u: UsuarioSesion, @Query('desde') desde?: string, @Query('hasta') hasta?: string) {
+    if (!desde || !FECHA.test(desde) || !hasta || !FECHA.test(hasta)) {
+      throw new BadRequestException('Falta el rango (desde, hasta)');
+    }
+    return this.agenda.ausencias(u, desde, hasta);
+  }
+
+  /** Antes de guardar: que invitados estaran de permiso en la fecha del evento. */
+  @Post('eventos/ausentes')
+  @HttpCode(200)
+  ausentesEvento(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    const data = parse(crearEventoSchema.pick({ inicia: true, termina: true, todoElDia: true, participantes: true, grupos: true }), body);
+    return this.eventos.ausentes(u, data);
+  }
 
   /** Grupos del organigrama a los que puedo invitar de una vez (con cuantos tienen cuenta). */
   @Get('agenda/grupos')

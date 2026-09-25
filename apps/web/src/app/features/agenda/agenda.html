@@ -66,6 +66,13 @@
           Agenda del companiero (rayada)
         </span>
       }
+      @if (esGestor()) {
+        <label class="ml-auto flex cursor-pointer items-center gap-1.5">
+          <p-checkbox [binary]="true" [ngModel]="verAusencias()" (ngModelChange)="alternarAusencias($event)" inputId="verAusencias" />
+          <span class="inline-block size-2.5 rounded-full" style="background: #c2410c"></span>
+          Ausencias de mi gente
+        </label>
+      }
     </div>
   </div>
 

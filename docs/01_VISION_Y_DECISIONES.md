@@ -517,3 +517,16 @@ cambia quién fue invitado. Al editar, los grupos se vuelven a expandir con
 el organigrama de hoy y se suman a la lista. Quien no tiene cuenta no
 recibe invitación: la respuesta lo dice (`sinCuenta`) y la pantalla lo
 avisa. La visibilidad del evento sigue siendo por participante.
+
+**Addendum ADR-025 · ausencias del equipo (2026-09-25).** El jefe ve en su
+calendario una capa "Ausencias de mi gente" (`GET /agenda/ausencias`):
+los permisos aprobados de todos los que tiene a cargo por la cadena de
+mando, un ítem por persona y rango, punteado y sin arrastrar; RRHH y admin
+ven a toda la empresa. La capa se prende y apaga y la preferencia queda en
+el navegador. Al armar un evento, `POST /eventos/ausentes` responde qué
+invitados (sueltos o por grupo) estarán de permiso en esa fecha; el
+formulario lo consulta medio segundo después de cada cambio de fecha,
+hora o invitados y lo muestra antes de guardar; la respuesta de crear y
+editar también lo trae (`ausentes`) y la pantalla lo avisa. Las vacaciones
+tomadas que se registran como ajuste de saldo no tienen fechas, así que no
+aparecen: solo cuentan los permisos con fecha.
