@@ -69,7 +69,8 @@
             optionValue="id"
             [filter]="true"
             filterBy="nombreCompleto,email"
-            filterPlaceHolder="Escribi un nombre"
+            filterPlaceholder="Escribi un nombre"
+            [resetFilterOnHide]="true"
             [showClear]="true"
             placeholder="Para mi"
           >
@@ -86,6 +87,7 @@
             [filter]="true"
             filterBy="nombreCompleto,email"
             filterPlaceHolder="Escribi un nombre"
+            [resetFilterOnHide]="true"
             display="chip"
             [showClear]="true"
             placeholder="Para mi"
