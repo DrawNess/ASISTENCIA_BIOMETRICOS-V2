@@ -67,7 +67,15 @@ export class AgendaService {
         fechaDesde: true,
         fechaHasta: true,
         medioDia: true,
-        empleado: { select: { id: true, nombre: true } },
+        motivo: true,
+        empleado: {
+          select: {
+            id: true,
+            nombre: true,
+            area: { select: { nombre: true } },
+            ficha: { select: { cargo: true } },
+          },
+        },
       },
       orderBy: [{ fechaDesde: 'asc' }, { empleadoId: 'asc' }],
     });
@@ -80,7 +88,20 @@ export class AgendaService {
       todoElDia: true,
       color: COLOR_AUSENCIA,
       editable: false,
-      meta: { permisoId: p.id, empleadoId: p.empleado.id, tipoPermiso: p.tipo },
+      // Todo lo que hace falta para el detalle al tocarla, sin otra consulta.
+      meta: {
+        permisoId: p.id,
+        empleadoId: p.empleado.id,
+        nombre: p.empleado.nombre,
+        cargo: p.empleado.ficha?.cargo ?? null,
+        area: p.empleado.area?.nombre ?? null,
+        tipoPermiso: p.tipo,
+        tipoEtiqueta: etiquetaPermiso(p.tipo),
+        desde: p.fechaDesde.toISOString().slice(0, 10),
+        hasta: p.fechaHasta.toISOString().slice(0, 10),
+        medioDia: p.medioDia,
+        motivo: p.motivo,
+      },
     }));
   }
 

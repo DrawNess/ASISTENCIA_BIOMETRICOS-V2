@@ -24,6 +24,7 @@ import listPlugin from '@fullcalendar/list';
 import multiMonthPlugin from '@fullcalendar/multimonth';
 import interactionPlugin, { type EventResizeDoneArg } from '@fullcalendar/interaction';
 import { ApiService } from '../../core/api.service';
+import { Router } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { colorPrioridad, nombreDe, type TareaDto, type UsuarioMinDto } from './agenda.types';
 import { TareaForm } from './tarea-form';
@@ -68,6 +69,7 @@ interface AgendaItem {
 export class Agenda implements OnInit {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
   private readonly toast = inject(MessageService);
 
   private readonly calendario = viewChild<FullCalendarComponent>('calendario');
@@ -97,7 +99,10 @@ export class Agenda implements OnInit {
   readonly copiado = signal(false);
   readonly regenerando = signal(false);
 
-  /** Capa del jefe: quien de mi gente falta cada dia (permisos aprobados). Se recuerda en el navegador. */
+  /** Ausencia tocada en el calendario: quien, que y cuando, con enlace al permiso. */
+  readonly ausenciaDetalle = signal<Record<string, unknown> | null>(null);
+
+  /** Capa del jefe: quien de mi equipo falta cada dia (permisos aprobados). Se recuerda en el navegador. */
   readonly verAusencias = signal<boolean>(leerPreferencia('agenda.ausencias', true));
 
   readonly colorPrioridad = colorPrioridad;
@@ -161,7 +166,7 @@ export class Agenda implements OnInit {
       const ajenos = this.verDeId
         ? this.api.get<AgendaItem[]>(`/agenda/de/${this.verDeId}`, rango).catch(() => [])
         : Promise.resolve([] as AgendaItem[]);
-      // Ausencias de mi gente: solo para quien tiene equipo, y si la capa esta prendida.
+      // Ausencias de mi equipo: solo para quien tiene equipo, y si la capa esta prendida.
       const ausencias =
         this.esGestor() && this.verAusencias()
           ? this.api.get<AgendaItem[]>('/agenda/ausencias', rango).catch(() => [])
@@ -178,6 +183,10 @@ export class Agenda implements OnInit {
     },
     select: (info) => this.alSeleccionar(info),
     eventClick: (info) => this.alClickearItem(info),
+    // Tooltip nativo: en la vista de anio las etiquetas se cortan y asi se lee entero.
+    eventDidMount: (info) => {
+      info.el.title = (info.event.extendedProps['tooltip'] as string | undefined) ?? info.event.title;
+    },
     eventDrop: (info) => void this.alMoverItem(info),
     eventResize: (info) => void this.alEstirarEvento(info),
   };
@@ -243,6 +252,17 @@ export class Agenda implements OnInit {
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'No se pudo abrir', detail: msg(e) });
     }
+  }
+
+  /** Del detalle de la ausencia al permiso completo (el jefe lo puede leer). */
+  abrirPermiso(): void {
+    const id = this.ausenciaDetalle()?.['permisoId'];
+    this.ausenciaDetalle.set(null);
+    if (typeof id === 'number') void this.router.navigate(['/permisos', id]);
+  }
+
+  fechaCorta(iso: unknown): string {
+    return typeof iso === 'string' ? iso.split('-').reverse().join('/') : '';
   }
 
   alternarAusencias(valor: boolean): void {
@@ -328,6 +348,9 @@ export class Agenda implements OnInit {
         this.modalAgendar.set(true);
         break;
       }
+      case 'ausencia':
+        this.ausenciaDetalle.set(props as Record<string, unknown>);
+        break;
       case 'feriado':
         this.toast.add({ severity: 'info', summary: 'Feriado', detail: info.event.title });
         break;
@@ -459,7 +482,15 @@ function aEvento(item: AgendaItem): EventInput {
     // otro; se cancelan y se reserva otro hueco.
     editable: item.tipo === 'cita' ? false : item.editable,
     // Las ocurrencias de una serie no se arrastran, pero su dueno si las gestiona desde el modal.
-    extendedProps: { tipo: item.tipo, puedeGestionar: (item.meta['puedeGestionar'] as boolean | undefined) ?? item.editable, ...item.meta },
+    extendedProps: {
+      tipo: item.tipo,
+      puedeGestionar: (item.meta['puedeGestionar'] as boolean | undefined) ?? item.editable,
+      ...item.meta,
+      tooltip:
+        item.tipo === 'ausencia'
+          ? `${item.titulo} · ${String(item.meta['desde']).split('-').reverse().join('/')}${item.meta['hasta'] !== item.meta['desde'] ? ' al ' + String(item.meta['hasta']).split('-').reverse().join('/') : ''}`
+          : item.titulo,
+    },
   };
 }
 

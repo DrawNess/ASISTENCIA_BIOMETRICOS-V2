@@ -77,7 +77,7 @@
         <label class="ml-auto flex cursor-pointer items-center gap-1.5">
           <p-checkbox [binary]="true" [ngModel]="verAusencias()" (ngModelChange)="alternarAusencias($event)" inputId="verAusencias" />
           <span class="inline-block size-2.5 rounded-full" style="background: #c2410c"></span>
-          Ausencias de mi gente
+          Ausencias de mi equipo
         </label>
       }
     </div>
@@ -320,5 +320,40 @@
   }
   <ng-template #footer>
     <p-button label="Cerrar" severity="secondary" [text]="true" (onClick)="suscripcionAbierta.set(false)" />
+  </ng-template>
+</p-dialog>
+
+<!-- Detalle de una ausencia del equipo -->
+<p-dialog
+  header="Ausencia"
+  [visible]="ausenciaDetalle() !== null"
+  (visibleChange)="!$event && ausenciaDetalle.set(null)"
+  [modal]="true"
+  [style]="{ width: '26rem', maxWidth: '95vw' }"
+  [draggable]="false"
+>
+  @if (ausenciaDetalle(); as a) {
+    <div class="flex flex-col gap-2 text-sm">
+      <div class="text-base font-semibold">{{ a['nombre'] }}</div>
+      <div class="text-gx-muted text-xs">
+        {{ a['cargo'] || 'Sin cargo' }}@if (a['area']) { · {{ a['area'] }} }
+      </div>
+      <div class="border-gx-border-soft mt-1 grid grid-cols-[7rem_1fr] gap-y-1.5 border-t pt-3">
+        <span class="text-gx-muted text-xs font-semibold">Motivo</span>
+        <span>{{ a['tipoEtiqueta'] }}@if (a['medioDia']) { (medio dia) }</span>
+        <span class="text-gx-muted text-xs font-semibold">Cuando</span>
+        <span>
+          {{ fechaCorta(a['desde']) }}@if (a['hasta'] !== a['desde']) { al {{ fechaCorta(a['hasta']) }} }
+        </span>
+        @if (a['motivo']) {
+          <span class="text-gx-muted text-xs font-semibold">Dice</span>
+          <span class="text-gx-muted">{{ a['motivo'] }}</span>
+        }
+      </div>
+    </div>
+  }
+  <ng-template #footer>
+    <p-button label="Cerrar" severity="secondary" [text]="true" (onClick)="ausenciaDetalle.set(null)" />
+    <p-button label="Abrir el permiso" icon="pi pi-file" (onClick)="abrirPermiso()" />
   </ng-template>
 </p-dialog>

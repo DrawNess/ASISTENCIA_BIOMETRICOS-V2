@@ -7,7 +7,7 @@ dev con las cuentas de prueba (clave de dev para todas).
 
 - **Calendario** (día, semana, mes, lista) con capas: eventos (azul),
   citas (verde agua), tareas (color por prioridad), feriados, tus permisos
-  aprobados y, si tenés gente a cargo, **Ausencias de mi gente** (naranja,
+  aprobados y, si tenés gente a cargo, **Ausencias de mi equipo** (naranja,
   con interruptor). "Ver agenda de…" muestra la de un compañero: con
   detalle si es de tu equipo o tu área, como "Ocupado" si no.
 - **Panel de tareas** a la derecha: tarea rápida con Enter, pendientes,
