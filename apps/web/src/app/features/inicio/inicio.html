@@ -297,7 +297,7 @@
       } @else {
         <div
           #tablon
-          class="tablon-carrusel -mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth px-1 pb-2"
+          class="tablon-carrusel -mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth px-1 pt-1 pb-4"
           (scroll)="alScrollTablon()"
         >
           @for (a of anuncios(); track a.id; let i = $index) {
@@ -307,7 +307,7 @@
           }
         </div>
         @if (anuncios().length > 1) {
-          <div class="mt-1 flex items-center justify-center gap-1.5">
+          <div class="mt-1 mb-2 flex items-center justify-center gap-1.5">
             @for (a of anuncios(); track a.id; let i = $index) {
               <button type="button" class="h-1.5 cursor-pointer rounded-full transition-all" [class.w-5]="i === indiceTablon()" [class.w-1.5]="i !== indiceTablon()" [class.bg-gx-primary]="i === indiceTablon()" [class.bg-gx-primary/25]="i !== indiceTablon()" [attr.aria-label]="'Ir al anuncio ' + (i + 1)" (click)="irAlAnuncio(i)"></button>
             }

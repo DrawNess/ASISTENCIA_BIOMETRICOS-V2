@@ -5,7 +5,9 @@
        En modo "ancho" (carrusel del Inicio) la media va a la derecha. -->
   <div
     class="inicio-card hover:border-gx-primary flex h-full cursor-pointer flex-col transition hover:shadow-md"
-    [class.p-5!]="ancho()"
+    [class.px-6!]="ancho()"
+    [class.pt-5!]="ancho()"
+    [class.pb-8!]="ancho()"
     (click)="irAlTablon()"
   >
     <div class="mb-1.5 flex items-start gap-1.5">
@@ -70,8 +72,8 @@
     </div>
 
     <!-- Pie pegado abajo: asi las tarjetas de la fila quedan parejas -->
-    <div class="mt-auto">
-      <div class="mb-2 flex items-center gap-1.5">
+    <div class="mt-auto" [class.pt-2]="ancho()">
+      <div class="mb-3 flex items-center gap-1.5">
         <button
           type="button"
           class="border-gx-border hover:border-gx-primary flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition"
@@ -85,7 +87,7 @@
           {{ likes() }}
         </button>
       </div>
-      <div class="border-gx-border-soft text-gx-muted flex items-center gap-3 border-t pt-2 text-xs">
+      <div class="border-gx-border-soft text-gx-muted flex items-center gap-3 border-t pt-3 text-xs">
         <span class="flex items-center gap-1"><i class="pi pi-comment"></i>{{ cantidadComentarios() }}</span>
         <span class="flex items-center gap-1"><i class="pi pi-eye"></i>{{ anuncio().vistosTotal }}</span>
         <span class="text-gx-primary ml-auto text-sm font-bold">Ver detalle</span>
