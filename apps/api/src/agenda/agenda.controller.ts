@@ -20,6 +20,7 @@ import { TareasService } from './tareas.service';
 import { EventosService } from './eventos.service';
 import { AgendaService } from './agenda.service';
 import { AreasService } from '../config/areas.service';
+import { IcsService } from './ics.service';
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const fechaOpcional = z.union([z.string().regex(FECHA), z.literal('')]).nullish();
@@ -85,6 +86,7 @@ export class AgendaController {
     private readonly eventos: EventosService,
     private readonly agenda: AgendaService,
     private readonly areas: AreasService,
+    private readonly ics: IcsService,
   ) {}
 
   // ---------- Calendario ----------
@@ -145,6 +147,20 @@ export class AgendaController {
   ausentesEvento(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
     const data = parse(crearEventoSchema.pick({ inicia: true, termina: true, todoElDia: true, participantes: true, grupos: true }), body);
     return this.eventos.ausentes(u, data);
+  }
+
+  /** Mi enlace privado para suscribir la agenda al celular (se crea la primera vez). */
+  @Post('agenda/ics/enlace')
+  @HttpCode(200)
+  enlaceIcs(@UsuarioActual() u: UsuarioSesion) {
+    return this.ics.enlace(u);
+  }
+
+  /** Enlace nuevo: el anterior deja de funcionar. */
+  @Post('agenda/ics/enlace/regenerar')
+  @HttpCode(200)
+  regenerarIcs(@UsuarioActual() u: UsuarioSesion) {
+    return this.ics.regenerar(u);
   }
 
   /** Grupos del organigrama a los que puedo invitar de una vez (con cuantos tienen cuenta). */

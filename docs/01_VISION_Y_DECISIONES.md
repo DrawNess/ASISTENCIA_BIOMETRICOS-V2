@@ -548,3 +548,23 @@ La campana solo lista y cuenta lo `enviado`. Los eventos de todo el día
 cuentan desde las 08:00 de la zona de la empresa. Los avisos cuya hora ya
 pasó al crear no se generan. Cancelar el evento borra los pendientes.
 Canal: dentro de la app; correo o WhatsApp entrarían por la misma cola.
+
+## ADR-027 · La agenda en el celular por suscripción ICS (2026-09-25)
+
+**Contexto.** La gente vive en el calendario del teléfono; una agenda que
+solo existe dentro de la app no se mira.
+
+**Decisión.** Cada usuario tiene un enlace privado
+`/api/v1/agenda/ics/<token>.ics` (token aleatorio de 24 bytes, guardado en
+`usuario.ics_token`, creado la primera vez que lo pide y regenerable: el
+anterior deja de funcionar y queda auditado). El endpoint es **público a
+propósito**, sin sesión: lo leen Google Calendar, el iPhone u Outlook. Es
+solo lectura y devuelve un VCALENDAR estándar con sus eventos (donde
+participa y no rechazó), sus tareas pendientes con fecha, los feriados y
+sus permisos aprobados, desde 60 días atrás hasta un año adelante; los de
+todo el día van como fechas y los demás en UTC; líneas plegadas a 75
+octetos y texto escapado según RFC 5545. `X-PUBLISHED-TTL` de una hora
+sugiere la frecuencia de relectura (Google decide la suya). En dev el
+enlace apunta a localhost y Google no puede leerlo; en producción sí.
+La migración `usuario_ics_token` se escribió a mano porque `migrate dev`
+no corre sin terminal cuando agrega una restricción única.

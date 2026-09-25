@@ -631,6 +631,8 @@ model Usuario {
   canEditMarks   Boolean    @default(false) @map("can_edit_marks") // solo relevante para rrhh
   creado         DateTime   @default(now()) @db.Timestamptz(6)
   ultimoLogin    DateTime?  @map("ultimo_login") @db.Timestamptz(6)
+  /// Enlace privado para suscribir la agenda al celular (ADR-027); NULL hasta que lo pide.
+  icsToken       String?    @unique @map("ics_token")
 
   empresa             Empresa              @relation(fields: [empresaId], references: [id])
   empleado            Empleado?            @relation(fields: [empleadoId], references: [id])

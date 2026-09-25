@@ -20,6 +20,12 @@
       <ng-template #selectedItem let-u>Agenda de {{ u.nombreCompleto || u.email }}</ng-template>
     </p-select>
     <p-button
+      label="En mi celular"
+      icon="pi pi-mobile"
+      [text]="true"
+      (onClick)="abrirSuscripcion()"
+    />
+    <p-button
       label="Mis citas"
       icon="pi pi-clock"
       [outlined]="true"
@@ -269,3 +275,48 @@
   (cambio)="cargar()"
 />
 <app-mis-citas [(visible)]="mostrarMisCitas" (cambio)="cargar()" />
+
+<!-- Suscribir la agenda al celular (enlace privado, ADR-027) -->
+<p-dialog
+  header="Tu agenda en el celular"
+  [visible]="suscripcionAbierta()"
+  (visibleChange)="suscripcionAbierta.set($event)"
+  [modal]="true"
+  [style]="{ width: '34rem', maxWidth: '95vw' }"
+  [draggable]="false"
+>
+  <p class="text-gx-muted mb-3 text-sm">
+    Este enlace es tu agenda en formato de calendario: eventos, tareas con fecha, feriados y tus
+    permisos aprobados. Lo agregas una vez y el calendario del celular la va actualizando solo
+    (Google la relee cada algunas horas). Es solo lectura: lo que cambies, cambialo aca.
+  </p>
+  @if (enlaceIcs(); as url) {
+    <div class="border-gx-border-soft bg-gx-surface-soft flex items-center gap-2 rounded-lg border px-3 py-2">
+      <span class="min-w-0 flex-1 truncate font-mono text-xs">{{ url }}</span>
+      <p-button [label]="copiado() ? 'Copiado' : 'Copiar'" [icon]="copiado() ? 'pi pi-check' : 'pi pi-copy'" size="small" (onClick)="copiarEnlace()" />
+    </div>
+    <div class="mt-4 grid gap-3 text-sm sm:grid-cols-3">
+      <div>
+        <div class="font-semibold">Google Calendar</div>
+        <div class="text-gx-muted text-xs">En la computadora: Otros calendarios → + → Desde URL → pegar el enlace. En el celular aparece solo despues.</div>
+      </div>
+      <div>
+        <div class="font-semibold">iPhone</div>
+        <div class="text-gx-muted text-xs">Ajustes → Calendario → Cuentas → Anadir cuenta → Otra → Anadir suscripcion de calendario → pegar.</div>
+      </div>
+      <div>
+        <div class="font-semibold">Outlook</div>
+        <div class="text-gx-muted text-xs">Agregar calendario → Suscribirse desde la web → pegar el enlace.</div>
+      </div>
+    </div>
+    <div class="border-gx-border-soft mt-4 flex items-center justify-between gap-2 border-t pt-3">
+      <span class="text-gx-muted text-xs">Es privado: quien lo tenga ve tu agenda. Si se te fue de las manos, genera uno nuevo y el viejo deja de andar.</span>
+      <p-button label="Generar enlace nuevo" icon="pi pi-refresh" size="small" [text]="true" severity="danger" [loading]="regenerando()" (onClick)="regenerarEnlace()" />
+    </div>
+  } @else {
+    <div class="text-gx-muted py-4 text-center text-sm">Preparando tu enlace...</div>
+  }
+  <ng-template #footer>
+    <p-button label="Cerrar" severity="secondary" [text]="true" (onClick)="suscripcionAbierta.set(false)" />
+  </ng-template>
+</p-dialog>

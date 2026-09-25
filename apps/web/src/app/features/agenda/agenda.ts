@@ -6,6 +6,7 @@ import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { CheckboxModule } from 'primeng/checkbox';
+import { DialogModule } from 'primeng/dialog';
 import { TabsModule } from 'primeng/tabs';
 import { SelectModule } from 'primeng/select';
 import { FullCalendarComponent, FullCalendarModule } from '@fullcalendar/angular';
@@ -61,8 +62,7 @@ interface AgendaItem {
     FullCalendarModule,
     TareaForm,
     CrearAgenda,
-    MisCitas,
-  ],
+    MisCitas, DialogModule],
   templateUrl: './agenda.html',
 })
 export class Agenda implements OnInit {
@@ -91,6 +91,12 @@ export class Agenda implements OnInit {
   readonly mostrarMisCitas = signal(false);
   readonly rango = signal<RangoSeleccion | null>(null);
   readonly eventoEdit = signal<EventoEdicion | null>(null);
+  // Suscripcion de la agenda al celular (ADR-027)
+  readonly suscripcionAbierta = signal(false);
+  readonly enlaceIcs = signal<string | null>(null);
+  readonly copiado = signal(false);
+  readonly regenerando = signal(false);
+
   /** Capa del jefe: quien de mi gente falta cada dia (permisos aprobados). Se recuerda en el navegador. */
   readonly verAusencias = signal<boolean>(leerPreferencia('agenda.ausencias', true));
 
@@ -178,6 +184,44 @@ export class Agenda implements OnInit {
 
   async ngOnInit(): Promise<void> {
     await this.cargar();
+  }
+
+  async abrirSuscripcion(): Promise<void> {
+    this.suscripcionAbierta.set(true);
+    this.copiado.set(false);
+    if (this.enlaceIcs()) return;
+    try {
+      const r = await this.api.post<{ ruta: string }>('/agenda/ics/enlace', {});
+      this.enlaceIcs.set(`${window.location.origin}${r.ruta}`);
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo crear el enlace', detail: msg(e) });
+    }
+  }
+
+  async copiarEnlace(): Promise<void> {
+    const url = this.enlaceIcs();
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      this.copiado.set(true);
+      setTimeout(() => this.copiado.set(false), 2500);
+    } catch {
+      this.toast.add({ severity: 'warn', summary: 'Copialo a mano', detail: url, life: 10000 });
+    }
+  }
+
+  async regenerarEnlace(): Promise<void> {
+    this.regenerando.set(true);
+    try {
+      const r = await this.api.post<{ ruta: string }>('/agenda/ics/enlace/regenerar', {});
+      this.enlaceIcs.set(`${window.location.origin}${r.ruta}`);
+      this.copiado.set(false);
+      this.toast.add({ severity: 'success', summary: 'Enlace nuevo', detail: 'El anterior ya no funciona. Vuelve a agregarlo en tu celular.', life: 7000 });
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'Error', detail: msg(e) });
+    } finally {
+      this.regenerando.set(false);
+    }
   }
 
   alternarAusencias(valor: boolean): void {
