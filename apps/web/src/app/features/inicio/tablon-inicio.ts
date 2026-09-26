@@ -230,10 +230,17 @@ export class TablonInicio {
     return this.totalLocal() ?? this.anuncio().comentarios;
   }
 
-  /** El ultimo comentario, el que se ve en la tarjeta. */
-  ultimo(): ComentarioDto | null {
+  /** Comentarios desplegados en la tarjeta ("Ver N comentarios mas"). */
+  readonly expandido = signal(false);
+
+  /** Plegado se ve el primero; desplegado, todos en orden. */
+  visibles(): ComentarioDto[] {
     const lista = this.comentarios();
-    return lista.length ? lista[lista.length - 1]! : null;
+    return this.expandido() ? lista : lista.slice(0, 1);
+  }
+
+  restantes(): number {
+    return Math.max(0, this.comentarios().length - 1);
   }
 
   private async cargarComentarios(id: number): Promise<void> {
@@ -257,6 +264,8 @@ export class TablonInicio {
       this.comentarios.update((l) => [...l, c]);
       this.totalLocal.set(this.total() + 1);
       this.nuevoComentario = '';
+      // Que se vea lo que acabo de escribir aunque haya otros antes
+      if (this.comentarios().length > 1) this.expandido.set(true);
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'No se pudo comentar', detail: msg(e) });
     } finally {

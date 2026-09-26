@@ -82,30 +82,41 @@
   <button type="button" class="iv-link" (click)="ver()">Ver detalle</button>
 </div>
 
-<!-- Comentarios: el ultimo a la vista y la caja para escribir, que publica directo -->
-<div class="iv-comentarios">
-  @if (ultimo(); as c) {
-    <div class="iv-comentario">
-      <span class="iv-avatar" style="width: 30px; height: 30px; font-size: 11px" [style.background]="c.usuario.fotoUrl ? null : colorDe(c.usuario)">
-        @if (c.usuario.fotoUrl) {
-          <img [src]="c.usuario.fotoUrl" [alt]="nombreDe(c.usuario)" />
-        } @else {
-          {{ iniciales(c.usuario) }}
-        }
-      </span>
-      <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
-        <div class="iv-comentario-burbuja"><strong>{{ nombreDe(c.usuario) }}</strong><br />{{ c.cuerpo }}</div>
-        <span class="iv-comentario-meta" [title]="c.creado | date: 'dd/MM/yyyy HH:mm'">{{ haceCuanto(c.creado) }}</span>
-      </div>
+<!-- Comentarios: el primero a la vista y "Ver N comentarios mas" los despliega aca mismo;
+     sin comentarios, solo la caja para escribir (sin relleno vacio) -->
+<div class="iv-comentarios" [class.iv-comentarios-vacio]="total() === 0">
+  @if (comentarios().length > 0) {
+    <div class="iv-comentarios-lista" [class.iv-comentarios-abiertos]="expandido()">
+      @for (c of visibles(); track c.id) {
+        <div class="iv-comentario">
+          <span class="iv-avatar" style="width: 30px; height: 30px; font-size: 11px" [style.background]="c.usuario.fotoUrl ? null : colorDe(c.usuario)">
+            @if (c.usuario.fotoUrl) {
+              <img [src]="c.usuario.fotoUrl" [alt]="nombreDe(c.usuario)" />
+            } @else {
+              {{ iniciales(c.usuario) }}
+            }
+          </span>
+          <div class="iv-comentario-cuerpo">
+            <div class="iv-comentario-burbuja"><strong>{{ nombreDe(c.usuario) }}</strong><br />{{ c.cuerpo }}</div>
+            <span class="iv-comentario-meta" [title]="c.creado | date: 'dd/MM/yyyy HH:mm'">{{ haceCuanto(c.creado) }}</span>
+          </div>
+        </div>
+      }
     </div>
-    @if (total() > 1) {
-      <button type="button" class="iv-link iv-ver-mas" (click)="ver()">Ver {{ total() - 1 === 1 ? 'el otro comentario' : 'los otros ' + (total() - 1) + ' comentarios' }}</button>
+    @if (restantes() > 0 || expandido()) {
+      <button type="button" class="iv-link iv-ver-mas" [attr.aria-expanded]="expandido()" (click)="expandido.set(!expandido())">
+        @if (expandido()) {
+          <i class="pi pi-chevron-up" style="font-size: 10px"></i> Ocultar comentarios
+        } @else {
+          <i class="pi pi-chevron-down" style="font-size: 10px"></i> Ver {{ restantes() === 1 ? '1 comentario más' : restantes() + ' comentarios más' }}
+        }
+      </button>
     }
-  } @else if (total() === 0) {
-    <span class="iv-gris" style="font-size: 12px">Nadie comentó todavía. Sé el primero.</span>
+  } @else if (total() > 0) {
+    <span class="iv-gris" style="font-size: 12px">Cargando comentarios…</span>
   }
   <label class="iv-escribir">
-    <input type="text" placeholder="Escribe un comentario…" maxlength="1000" aria-label="Escribe un comentario" [(ngModel)]="nuevoComentario" (keydown.enter)="comentar()" />
+    <input type="text" [placeholder]="total() === 0 ? 'Sé el primero en comentar…' : 'Escribe un comentario…'" maxlength="1000" aria-label="Escribe un comentario" [(ngModel)]="nuevoComentario" (keydown.enter)="comentar()" />
     <button type="button" class="iv-btn iv-btn-primario" aria-label="Enviar comentario" [disabled]="!nuevoComentario.trim() || enviando()" (click)="comentar()">
       <i class="pi pi-arrow-right"></i>
     </button>
