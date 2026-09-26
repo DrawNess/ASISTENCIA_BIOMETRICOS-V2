@@ -958,6 +958,12 @@ model AnuncioFoto {
   mime      String
   datos     Bytes
   orden     Int    @default(0)
+  /// Encuadre en las tarjetas (formato unico 16:9): punto de la foto que queda
+  /// a la vista, en % (50/50 = centro), y acercamiento (1 = sin zoom). El
+  /// detalle muestra la foto entera.
+  encuadreX Float  @default(50) @map("encuadre_x")
+  encuadreY Float  @default(50) @map("encuadre_y")
+  zoom      Float  @default(1)
 
   anuncio Anuncio @relation(fields: [anuncioId], references: [id], onDelete: Cascade)
 

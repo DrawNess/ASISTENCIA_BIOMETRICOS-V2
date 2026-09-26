@@ -751,3 +751,23 @@ pueda subir su foto corporativa, para que los avatares dejen de ser iniciales.
 **Consecuencias.** El Inicio usa un azul apenas distinto al del resto de la
 app, a propósito y solo ahí. La marcación desde la calle queda para la app de
 vendedores, que se encarará aparte.
+
+## ADR-034 · Formato único de las tarjetas del tablón y encuadre de fotos (2026-09-26)
+
+**Contexto.** Cada foto tenía su proporción: mostradas enteras con los costados
+desenfocados, cada anuncio se veía distinto. Recortarlas al centro sin más
+cortaba lo importante (textos de flyers, logos).
+
+**Decisión.**
+- **Un marco 16:9 para todas las tarjetas**, en el carrusel del Inicio y en la
+  grilla de /anuncios. La foto llena el marco (`object-fit: cover`).
+- **Encuadre al publicar.** En el editor cada foto se muestra en ese marco y
+  quien publica la arrastra y la acerca para elegir qué se ve. Se guarda por
+  foto (`anuncio_foto.encuadre_x`, `encuadre_y`, `zoom`; migración
+  `encuadre_de_fotos`): punto a la vista en % y acercamiento de 1 a 3. Si la
+  foto que se sube no es apaisada, el encuadre se abre solo. Las fotos viejas
+  quedan centradas hasta que alguien las reencuadre.
+- **La foto original no se pierde:** el detalle y el visor la muestran entera.
+- **Solo texto, en el mismo marco** (como el tablón de Bizneo): la primera
+  línea grande y el resto debajo, desvanecido al pie; un texto corto de una
+  línea va grande y centrado.

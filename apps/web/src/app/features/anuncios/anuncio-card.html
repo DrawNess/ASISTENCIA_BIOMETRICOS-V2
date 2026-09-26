@@ -1,12 +1,10 @@
 @if (compacto()) {
-  <!-- Tarjeta del tablon del Inicio, estilo Instagram: titulo y autor arriba; la
-       foto o el video en un cuadrado del ancho de la tarjeta, enteros y sin
-       recortar (detras va la misma foto desenfocada, como en las redes); abajo
-       las reacciones y los contadores. Sin media, el texto ocupa ese mismo
-       cuadrado en un panel azul suave. Toda la tarjeta abre el detalle. -->
+  <!-- Tarjeta de la grilla de /anuncios, en el formato unico del tablon (ADR-034):
+       titulo y autor arriba; un marco 16:9 con la foto encuadrada por quien
+       publico o, sin foto, el texto (primera linea grande y el resto que se
+       desvanece); abajo reacciones y contadores. Toda la tarjeta abre el detalle. -->
   @let tieneMedia = anuncio().fotos.length > 0 || !!miniaturaVideo();
   @let cuerpo = cuerpoVisible();
-  @let destacado = !tieneMedia && esCorto(cuerpo);
   <div
     class="inicio-card hover:border-gx-primary focus-visible:ring-gx-primary/40 flex h-full min-h-0 cursor-pointer flex-col p-4! transition outline-none hover:shadow-md focus-visible:ring-2"
     role="link"
@@ -57,13 +55,10 @@
       @if (cuerpo) {
         <p class="mb-2.5 line-clamp-2 text-sm leading-relaxed whitespace-pre-line">{{ cuerpo }}</p>
       }
-      <!-- Cuadrado del ancho de la tarjeta (crece un poco si la fila es mas alta). La foto
-           va entera (contain) sobre ella misma desenfocada, asi no se achata ni se corta. -->
-      <span class="bg-gx-navy/5 relative block aspect-square w-full flex-1 overflow-hidden rounded-lg">
+      <!-- Marco 16:9: la foto lo llena segun su encuadre -->
+      <span class="bg-gx-navy/5 relative block aspect-video w-full overflow-hidden rounded-lg">
         @if (anuncio().fotos.length > 0) {
-          @let foto = urlFoto(anuncio().fotos[0]);
-          <img [src]="foto" class="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-xl" alt="" aria-hidden="true" loading="lazy" />
-          <img [src]="foto" class="absolute inset-0 h-full w-full object-contain" alt="Foto del anuncio" loading="lazy" />
+          <img [src]="urlFoto(anuncio().fotos[0]!)" class="absolute inset-0 h-full w-full" [style]="estiloEncuadre(anuncio().encuadres?.[0])" alt="Foto del anuncio" loading="lazy" />
           @if (anuncio().fotos.length > 1) {
             <span class="absolute right-2 bottom-2 rounded bg-black/60 px-2 py-0.5 text-xs font-bold text-white">+{{ anuncio().fotos.length - 1 }}</span>
           }
@@ -74,12 +69,19 @@
         }
       </span>
     } @else {
-      <!-- Sin foto ni video: el texto es el protagonista. Corto, grande y centrado;
-           largo, normal y con un degradado abajo que dice que sigue. -->
-      <div class="bg-gx-active relative flex aspect-square w-full flex-1 overflow-hidden rounded-lg px-5 py-4" [class.items-center]="destacado" [class.items-start]="!destacado">
-        <p class="text-gx-navy whitespace-pre-line" [class.text-lg]="destacado" [class.font-semibold]="destacado" [class.leading-snug]="destacado" [class.text-center]="destacado" [class.w-full]="destacado" [class.text-sm]="!destacado" [class.leading-relaxed]="!destacado">{{ cuerpo }}</p>
-        @if (!destacado) {
-          <span class="from-gx-active pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-linear-to-t to-transparent"></span>
+      <!-- Solo texto, en el mismo marco: primera linea grande y el resto que se desvanece -->
+      @let pt = partesTexto(cuerpo);
+      <div
+        class="relative flex aspect-video w-full flex-col gap-2 overflow-hidden"
+        [class.justify-center]="pt.corto"
+        [style.mask-image]="pt.corto ? null : 'linear-gradient(to bottom, #000 70%, transparent 100%)'"
+        [style.-webkit-mask-image]="pt.corto ? null : 'linear-gradient(to bottom, #000 70%, transparent 100%)'"
+      >
+        @if (pt.lead) {
+          <p class="text-gx-ink leading-snug break-words" [class]="pt.corto ? 'text-xl font-semibold' : 'text-lg'">{{ pt.lead }}</p>
+        }
+        @if (pt.resto) {
+          <p class="text-gx-ink text-sm leading-relaxed break-words whitespace-pre-line">{{ pt.resto }}</p>
         }
       </div>
     }

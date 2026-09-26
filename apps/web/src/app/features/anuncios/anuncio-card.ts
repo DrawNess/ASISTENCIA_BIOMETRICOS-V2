@@ -24,6 +24,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { MenuModule } from 'primeng/menu';
 import { ApiService } from '../../core/api.service';
 import { pleno, suave } from '../../core/colores';
+import { estiloEncuadre, partesTexto } from './formato-anuncio';
 import { AuthService } from '../../core/auth.service';
 
 export interface AnuncioDto {
@@ -40,6 +41,8 @@ export interface AnuncioDto {
   autor: { id: number; nombreCompleto: string | null; email: string; fotoUrl?: string | null };
   area: { id: number; nombre: string; color: string | null } | null;
   fotos: number[];
+  /** Encuadre de cada foto en las tarjetas (alineado con fotos). */
+  encuadres?: Array<{ x: number; y: number; zoom: number }>;
   vistosTotal: number;
   meGusta: number;
   comentarios: number;
@@ -259,11 +262,6 @@ export class AnuncioCard {
       .filter((l) => !YOUTUBE.test(l))
       .join('\n')
       .trim();
-  }
-
-  /** Texto corto sin saltos: en la tarjeta compacta sin media va grande y centrado. */
-  esCorto(texto: string): boolean {
-    return texto.length <= 140 && !texto.includes('\n');
   }
 
   /** Texto en pedazos para que los enlaces se puedan tocar (sin innerHTML). */
@@ -540,6 +538,9 @@ export class AnuncioCard {
 
   readonly suave = suave;
   readonly pleno = pleno;
+  /** Formato unico de las tarjetas (ADR-034). */
+  readonly estiloEncuadre = estiloEncuadre;
+  readonly partesTexto = partesTexto;
 
   porcentaje(parte: number, total: number): number {
     return total > 0 ? Math.round((parte / total) * 100) : 0;

@@ -17,6 +17,7 @@ import { MessageService } from 'primeng/api';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { EMOJIS, type AnuncioDto, type ComentarioDto } from '../anuncios/anuncio-card';
+import { estiloEncuadre, partesTexto } from '../anuncios/formato-anuncio';
 
 const YOUTUBE = /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]{11})/;
 const PALETA = ['#0b4db5', '#29a8e0', '#21b0a0', '#c98a00', '#e0782f', '#3fa34d', '#6a3fd1', '#d1435b'];
@@ -50,6 +51,9 @@ export class TablonInicio {
   readonly visto = output<number>();
 
   readonly emojis = EMOJIS;
+  /** Formato unico de las tarjetas (ADR-034). */
+  readonly estiloEncuadre = estiloEncuadre;
+  readonly partesTexto = partesTexto;
   readonly selectorAbierto = signal(false);
   readonly reaccionesLocal = signal<Array<{ emoji: string; total: number }> | null>(null);
   readonly miReaccionLocal = signal<string | null | undefined>(undefined);

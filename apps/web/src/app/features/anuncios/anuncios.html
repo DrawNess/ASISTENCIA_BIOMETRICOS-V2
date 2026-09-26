@@ -228,42 +228,63 @@
       }
     </div>
 
-    <!-- Fotos: hasta 4, se comprimen solas; se pueden arrastrar o pegar -->
+    <!-- Fotos: hasta 4, se comprimen solas; se pueden arrastrar o pegar. Todas las tarjetas
+         usan el mismo formato 16:9: tocando una foto se elige que parte se ve (encuadre). -->
     <div class="flex flex-col gap-1.5">
       <span class="text-gx-muted flex justify-between text-xs font-semibold">
         Fotos <span class="font-normal tabular-nums">{{ totalFotos() }}/4</span>
       </span>
       <div class="flex flex-wrap items-center gap-2">
         @for (f of fotosExistentes; track f) {
+          @let quitada = fotosQuitar.has(f);
           <span class="relative">
-            <img [src]="urlFoto(f)" class="size-20 rounded-lg object-cover transition" [class.opacity-30]="fotosQuitar.has(f)" [class.grayscale]="fotosQuitar.has(f)" alt="Foto del anuncio" />
+            <button
+              type="button"
+              class="group relative block h-[72px] w-32 cursor-pointer overflow-hidden rounded-lg transition disabled:cursor-default"
+              [class.opacity-30]="quitada"
+              [class.grayscale]="quitada"
+              [disabled]="quitada"
+              title="Encuadrar la foto"
+              (click)="abrirEncuadreExistente(f)"
+            >
+              <img [src]="urlFoto(f)" class="absolute inset-0 h-full w-full" [style]="estiloEncuadre(encuadresExistentes[f])" alt="Foto del anuncio" />
+              @if (!quitada) {
+                <span class="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[0.65rem] font-semibold text-white"><i class="pi pi-arrows-alt mr-1 text-[0.55rem]"></i>Encuadrar</span>
+              }
+            </button>
             <button
               type="button"
               class="absolute -top-1.5 -right-1.5 grid size-5 cursor-pointer place-items-center rounded-full text-white"
-              [class]="fotosQuitar.has(f) ? 'bg-gx-primary' : 'bg-gx-danger'"
-              [title]="fotosQuitar.has(f) ? 'Dejarla' : 'Quitar foto'"
+              [class]="quitada ? 'bg-gx-primary' : 'bg-gx-danger'"
+              [title]="quitada ? 'Dejarla' : 'Quitar foto'"
               (click)="alternarQuitar(f)"
             >
-              <i class="pi text-[0.6rem]" [class.pi-undo]="fotosQuitar.has(f)" [class.pi-times]="!fotosQuitar.has(f)"></i>
+              <i class="pi text-[0.6rem]" [class.pi-undo]="quitada" [class.pi-times]="!quitada"></i>
             </button>
           </span>
         }
         @for (f of fotos; track $index; let i = $index) {
           <span class="relative">
-            <img [src]="f.vista" class="border-gx-primary size-20 rounded-lg border-2 object-cover" alt="Foto nueva" />
+            <button type="button" class="border-gx-primary relative block h-[72px] w-32 cursor-pointer overflow-hidden rounded-lg border-2" title="Encuadrar la foto" (click)="abrirEncuadreNueva(i)">
+              <img [src]="f.vista" class="absolute inset-0 h-full w-full" [style]="estiloEncuadre(f.encuadre)" alt="Foto nueva" />
+              <span class="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[0.65rem] font-semibold text-white"><i class="pi pi-arrows-alt mr-1 text-[0.55rem]"></i>Encuadrar</span>
+            </button>
             <button type="button" class="bg-gx-danger absolute -top-1.5 -right-1.5 grid size-5 cursor-pointer place-items-center rounded-full text-white" title="Quitar foto" (click)="quitarFoto(i)">
               <i class="pi pi-times text-[0.6rem]"></i>
             </button>
           </span>
         }
         @if (totalFotos() < 4) {
-          <label class="border-gx-border text-gx-muted hover:border-gx-primary hover:text-gx-primary flex h-20 min-w-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed px-3 text-center transition" title="Agregar fotos">
+          <label class="border-gx-border text-gx-muted hover:border-gx-primary hover:text-gx-primary flex h-[72px] min-w-32 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed px-3 text-center transition" title="Agregar fotos">
             <i class="pi pi-camera text-xl"></i>
             <span class="text-[0.65rem] leading-tight">Elegir, arrastrar<br />o pegar (Ctrl+V)</span>
             <input type="file" accept="image/*" multiple class="hidden" (change)="elegirFotos($event)" />
           </label>
         }
       </div>
+      @if (totalFotos() > 0) {
+        <span class="text-gx-muted text-[0.7rem]">Las tarjetas del tablón son horizontales: tocá una foto para elegir qué parte se ve. En el detalle se ve entera.</span>
+      }
     </div>
 
     <!-- Anuncio de evento: fecha y lugar -->
@@ -309,5 +330,25 @@
   <ng-template #footer>
     <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="modal.set(false)" />
     <p-button [label]="editando() ? 'Guardar cambios' : 'Publicar'" [icon]="editando() ? 'pi pi-check' : 'pi pi-send'" [loading]="guardando()" (onClick)="publicar()" />
+  </ng-template>
+</p-dialog>
+
+<!-- Encuadre: que parte de la foto se ve en las tarjetas (formato unico 16:9) -->
+<p-dialog
+  header="Encuadrar la foto"
+  [visible]="encuadrando() !== null"
+  (visibleChange)="!$event && encuadrando.set(null)"
+  [modal]="true"
+  [draggable]="false"
+  appendTo="body"
+  [style]="{ width: '42rem', maxWidth: '96vw' }"
+>
+  @if (encuadrando(); as en) {
+    <p class="text-gx-muted mb-3 text-sm">Así se ve en el tablón. Arrastrá la foto para elegir qué parte queda a la vista y acercala si hace falta; en el detalle se muestra entera.</p>
+    <app-encuadre-foto [src]="en.src" [(valor)]="valorEncuadre" />
+  }
+  <ng-template #footer>
+    <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="encuadrando.set(null)" />
+    <p-button label="Listo" icon="pi pi-check" (onClick)="aplicarEncuadre()" />
   </ng-template>
 </p-dialog>

@@ -33,15 +33,16 @@
 }
 
 @let texto = cuerpo();
-@if (texto) {
+@let conMedia = a.fotos.length > 0 || !!miniaturaVideo();
+@if (conMedia && texto) {
   <p class="iv-anuncio-cuerpo">{{ texto }}</p>
 }
 
+<!-- Formato unico 16:9 (ADR-034): la foto llena el marco segun el encuadre elegido al
+     publicar; sin foto, el texto ocupa el mismo marco -->
 @if (a.fotos.length > 0) {
-  <!-- La foto entera (sin recortar) sobre ella misma desenfocada -->
   <div class="iv-anuncio-media" role="button" tabindex="0" [attr.aria-label]="'Ver fotos de ' + a.titulo" (click)="ver()" (keydown.enter)="ver()">
-    <img class="iv-fondo-borroso" [src]="urlFoto(a.fotos[0]!)" alt="" aria-hidden="true" loading="lazy" />
-    <img class="iv-foto" [src]="urlFoto(a.fotos[0]!)" alt="Foto del anuncio" loading="lazy" />
+    <img class="iv-foto" [src]="urlFoto(a.fotos[0]!)" [style]="estiloEncuadre(a.encuadres?.[0])" alt="Foto del anuncio" loading="lazy" />
     @if (a.fotos.length > 1) {
       <span class="iv-chip iv-mas-fotos">+{{ a.fotos.length - 1 }}</span>
     }
@@ -50,6 +51,16 @@
   <div class="iv-anuncio-media" role="button" tabindex="0" [attr.aria-label]="'Ver el video de ' + a.titulo" (click)="ver()" (keydown.enter)="ver()">
     <img class="iv-foto" style="object-fit: cover" [src]="mini" alt="Video del anuncio" loading="lazy" />
     <span class="iv-play"><i class="pi pi-play-circle" style="font-size: 44px"></i></span>
+  </div>
+} @else if (texto) {
+  @let pt = partesTexto(texto);
+  <div class="iv-texto-marco" [class.iv-texto-corto]="pt.corto" role="button" tabindex="0" [attr.aria-label]="'Leer ' + a.titulo" (click)="ver()" (keydown.enter)="ver()">
+    @if (pt.lead) {
+      <p class="iv-texto-lead">{{ pt.lead }}</p>
+    }
+    @if (pt.resto) {
+      <p class="iv-texto-resto">{{ pt.resto }}</p>
+    }
   </div>
 }
 

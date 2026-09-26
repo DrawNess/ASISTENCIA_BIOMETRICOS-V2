@@ -21,9 +21,16 @@ import { RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
 import { AnunciosService, FILTROS_ANUNCIOS } from './anuncios.service';
 
+const encuadreSchema = z.object({
+  x: z.number().min(0).max(100),
+  y: z.number().min(0).max(100),
+  zoom: z.number().min(1).max(3),
+});
+
 const fotoSchema = z.object({
   mime: z.string().max(50),
   base64: z.string().min(1).max(4_500_000), // ~3 MB decodificados
+  encuadre: encuadreSchema.optional(),
 });
 
 const anuncioSchema = z.object({
@@ -43,6 +50,7 @@ const comentarioSchema = z.object({
 const editarSchema = anuncioSchema.partial().extend({
   archivado: z.boolean().optional(),
   fotosQuitar: z.array(z.number().int().positive()).max(4).optional(),
+  encuadres: z.array(encuadreSchema.extend({ id: z.number().int().positive() })).max(4).optional(),
 });
 
 const listarSchema = z.object({

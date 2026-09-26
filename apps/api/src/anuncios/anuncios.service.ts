@@ -13,9 +13,17 @@ import { AreasService } from '../config/areas.service';
 import { EventosService } from '../agenda/eventos.service';
 import { RecordatoriosService } from '../agenda/recordatorios.service';
 
+export interface Encuadre {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
 export interface FotoInput {
   mime: string;
   base64: string;
+  /** Como se ve en las tarjetas (formato unico 16:9); por defecto, centrada. */
+  encuadre?: Encuadre;
 }
 
 export interface AnuncioInput {
@@ -27,6 +35,8 @@ export interface AnuncioInput {
   fotos?: FotoInput[];
   /** Al editar: ids de fotos existentes que se sacan. */
   fotosQuitar?: number[];
+  /** Al editar: nuevo encuadre de fotos que ya estaban. */
+  encuadres?: Array<Encuadre & { id: number }>;
   /** Anuncio de evento: fecha ISO y lugar (opcionales). */
   eventoFecha?: string | null;
   eventoLugar?: string | null;
@@ -82,7 +92,7 @@ export class AnunciosService {
         eventoFecha: input.eventoFecha ? new Date(input.eventoFecha) : null,
         eventoLugar: input.eventoLugar ?? null,
         fotos: {
-          create: fotos.map((f, orden) => ({ mime: f.mime, datos: f.datos, orden })),
+          create: fotos.map((f, orden) => ({ mime: f.mime, datos: f.datos, orden, ...columnasEncuadre(f.encuadre) })),
         },
       },
       include: INCLUIR,
@@ -130,15 +140,19 @@ export class AnunciosService {
       data.fotos = {
         ...(quitar.size > 0 ? { deleteMany: { id: { in: [...quitar] } } } : {}),
         ...(nuevas.length > 0
-          ? { create: nuevas.map((f, i) => ({ mime: f.mime, datos: f.datos, orden: ultimo + 1 + i })) }
+          ? { create: nuevas.map((f, i) => ({ mime: f.mime, datos: f.datos, orden: ultimo + 1 + i, ...columnasEncuadre(f.encuadre) })) }
           : {}),
       };
     }
 
-    const actualizado = await this.prisma.client.anuncio.update({
-      where: { id },
-      data,
-      include: INCLUIR,
+    // Reencuadre de fotos que se quedan (solo las de este anuncio)
+    const reencuadres = (input.encuadres ?? []).filter((e) => anuncio.fotos.some((f) => f.id === e.id) && !quitar.has(e.id));
+
+    const actualizado = await this.prisma.client.$transaction(async (tx) => {
+      for (const e of reencuadres) {
+        await tx.anuncioFoto.update({ where: { id: e.id }, data: columnasEncuadre(e) });
+      }
+      return tx.anuncio.update({ where: { id }, data, include: INCLUIR });
     });
     await this.sincronizarAgendas(u, anuncio, actualizado);
     await this.auditar(u, 'anuncio.editar', id, { titulo: anuncio.titulo, fijado: anuncio.fijado, archivado: anuncio.archivado }, {
@@ -578,6 +592,8 @@ export class AnunciosService {
       autor: conFoto(a.autor),
       area: a.area,
       fotos: a.fotos.map((f) => f.id),
+      /** Encuadre de cada foto, alineado con fotos. */
+      encuadres: a.fotos.map((f) => ({ x: f.encuadreX, y: f.encuadreY, zoom: f.zoom })),
       vistosTotal: a._count.vistos,
       meGusta: a._count.meGusta,
       comentarios: a._count.comentarios,
@@ -781,14 +797,14 @@ const INCLUIR = {
 
 const INCLUIR_LISTA = {
   ...INCLUIR,
-  fotos: { select: { id: true }, orderBy: { orden: 'asc' } },
+  fotos: { select: { id: true, encuadreX: true, encuadreY: true, zoom: true }, orderBy: { orden: 'asc' } },
   _count: { select: { vistos: true, meGusta: true, comentarios: true } },
 } satisfies Prisma.AnuncioInclude;
 
 type AnuncioLista = Prisma.AnuncioGetPayload<{ include: typeof INCLUIR_LISTA }>;
 
 /** base64 -> Buffer validando cantidad, formato y peso. */
-function decodificarFotos(fotos: FotoInput[]): Array<{ mime: string; datos: Buffer }> {
+function decodificarFotos(fotos: FotoInput[]): Array<{ mime: string; datos: Buffer; encuadre?: Encuadre }> {
   if (fotos.length > MAX_FOTOS) throw new BadRequestException('Hasta 4 fotos por anuncio');
   return fotos.map((f) => {
     if (!MIMES_FOTO.has(f.mime)) {
@@ -798,8 +814,15 @@ function decodificarFotos(fotos: FotoInput[]): Array<{ mime: string; datos: Buff
     if (datos.length === 0 || datos.length > MAX_FOTO_BYTES) {
       throw new BadRequestException('Cada foto puede pesar hasta 3 MB');
     }
-    return { mime: f.mime, datos };
+    return { mime: f.mime, datos, encuadre: f.encuadre };
   });
+}
+
+/** Encuadre saneado a columnas: x/y entre 0 y 100, zoom entre 1 y 3. */
+function columnasEncuadre(e?: Encuadre): { encuadreX: number; encuadreY: number; zoom: number } {
+  const acotar = (v: number | undefined, min: number, max: number, def: number) =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : def;
+  return { encuadreX: acotar(e?.x, 0, 100, 50), encuadreY: acotar(e?.y, 0, 100, 50), zoom: acotar(e?.zoom, 1, 3, 1) };
 }
 
 /**

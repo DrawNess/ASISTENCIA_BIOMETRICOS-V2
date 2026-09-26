@@ -16,6 +16,8 @@ import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { AnuncioCard, type AnuncioDto } from './anuncio-card';
 import { AnuncioDialogo } from './anuncio-dialogo';
+import { EncuadreFoto } from './encuadre-foto';
+import { CENTRADO, estiloEncuadre, type Encuadre } from './formato-anuncio';
 
 const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const PALETA = ['#004ab1', '#29a8e0', '#21b0a0', '#f5c33b', '#f28c38', '#6abf69', '#8b7fd4', '#e05d5d'];
@@ -43,6 +45,8 @@ interface FotoLista {
   mime: string;
   base64: string;
   vista: string; // dataURL para el preview
+  /** Que parte se ve en las tarjetas (formato unico 16:9). */
+  encuadre: Encuadre;
 }
 
 /**
@@ -64,6 +68,7 @@ interface FotoLista {
     CheckboxModule,
     AnuncioCard,
     AnuncioDialogo,
+    EncuadreFoto,
   ],
   templateUrl: './anuncios.html',
 })
@@ -114,6 +119,13 @@ export class Anuncios implements OnInit {
   /** Al editar: las fotos que ya tiene y las que se van a sacar. */
   fotosExistentes: number[] = [];
   fotosQuitar = new Set<number>();
+  /** Encuadre de las fotos que ya tiene el anuncio (por id). */
+  encuadresExistentes: Record<number, Encuadre> = {};
+  readonly estiloEncuadre = estiloEncuadre;
+
+  /** Foto que se esta encuadrando (nueva por indice o existente por id) y el valor en edicion. */
+  readonly encuadrando = signal<{ src: string; nueva: number | null; existente: number | null } | null>(null);
+  readonly valorEncuadre = signal<Encuadre>(CENTRADO);
   esEvento = false;
   eventoFecha = '';
   eventoHora = '19:00';
@@ -315,6 +327,7 @@ export class Anuncios implements OnInit {
     this.fotos = [];
     this.fotosExistentes = [];
     this.fotosQuitar = new Set();
+    this.encuadresExistentes = {};
     this.esEvento = false;
     this.eventoFecha = '';
     this.eventoHora = '19:00';
@@ -332,6 +345,7 @@ export class Anuncios implements OnInit {
     this.fotos = [];
     this.fotosExistentes = [...a.fotos];
     this.fotosQuitar = new Set();
+    this.encuadresExistentes = Object.fromEntries(a.fotos.map((id, i) => [id, a.encuadres?.[i] ?? CENTRADO]));
     this.esEvento = !!(a.eventoFecha || a.eventoLugar);
     if (a.eventoFecha) {
       const d = new Date(a.eventoFecha);
@@ -392,8 +406,11 @@ export class Anuncios implements OnInit {
         break;
       }
       try {
-        const vista = await comprimir(archivo);
-        this.fotos = [...this.fotos, { mime: 'image/jpeg', base64: vista.split(',')[1] ?? '', vista }];
+        const { vista, ancho, alto } = await comprimir(archivo);
+        this.fotos = [...this.fotos, { mime: 'image/jpeg', base64: vista.split(',')[1] ?? '', vista, encuadre: CENTRADO }];
+        // Una foto que no es apaisada (un flyer vertical) se recorta mucho: se abre el encuadre.
+        const proporcion = ancho / Math.max(1, alto);
+        if (archivos.length === 1 && (proporcion < 1.5 || proporcion > 2.1)) this.abrirEncuadreNueva(this.fotos.length - 1);
       } catch {
         this.toast.add({ severity: 'error', summary: 'No se pudo leer la foto', detail: archivo.name });
       }
@@ -427,6 +444,27 @@ export class Anuncios implements OnInit {
     void this.sumarFotos(archivos);
   }
 
+  abrirEncuadreNueva(i: number): void {
+    const f = this.fotos[i];
+    if (!f) return;
+    this.valorEncuadre.set(f.encuadre);
+    this.encuadrando.set({ src: f.vista, nueva: i, existente: null });
+  }
+
+  abrirEncuadreExistente(id: number): void {
+    this.valorEncuadre.set(this.encuadresExistentes[id] ?? CENTRADO);
+    this.encuadrando.set({ src: this.urlFoto(id), nueva: null, existente: id });
+  }
+
+  aplicarEncuadre(): void {
+    const en = this.encuadrando();
+    if (!en) return;
+    const v = this.valorEncuadre();
+    if (en.nueva !== null) this.fotos = this.fotos.map((f, i) => (i === en.nueva ? { ...f, encuadre: v } : f));
+    if (en.existente !== null) this.encuadresExistentes = { ...this.encuadresExistentes, [en.existente]: v };
+    this.encuadrando.set(null);
+  }
+
   quitarFoto(indice: number): void {
     this.fotos = this.fotos.filter((_, i) => i !== indice);
   }
@@ -453,8 +491,15 @@ export class Anuncios implements OnInit {
         ? new Date(`${this.eventoFecha}T${this.eventoHora || '00:00'}:00`).toISOString()
         : null,
       eventoLugar: this.esEvento ? this.eventoLugar.trim() || null : null,
-      ...(this.fotos.length ? { fotos: this.fotos.map((f) => ({ mime: f.mime, base64: f.base64 })) } : {}),
+      ...(this.fotos.length ? { fotos: this.fotos.map((f) => ({ mime: f.mime, base64: f.base64, encuadre: f.encuadre })) } : {}),
       ...(a && this.fotosQuitar.size ? { fotosQuitar: [...this.fotosQuitar] } : {}),
+      ...(a
+        ? {
+            encuadres: this.fotosExistentes
+              .filter((id) => !this.fotosQuitar.has(id))
+              .map((id) => ({ id, ...(this.encuadresExistentes[id] ?? CENTRADO) })),
+          }
+        : {}),
     };
     try {
       let id: number;
@@ -477,8 +522,8 @@ export class Anuncios implements OnInit {
   }
 }
 
-/** Achica la imagen a 1600px max y la devuelve como dataURL JPEG. */
-function comprimir(archivo: File): Promise<string> {
+/** Achica la imagen a 1600px max y la devuelve como dataURL JPEG, con su tamanio. */
+function comprimir(archivo: File): Promise<{ vista: string; ancho: number; alto: number }> {
   return new Promise((resolver, rechazar) => {
     const url = URL.createObjectURL(archivo);
     const imagen = new Image();
@@ -495,7 +540,7 @@ function comprimir(archivo: File): Promise<string> {
         return;
       }
       ctx.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
-      resolver(lienzo.toDataURL('image/jpeg', 0.82));
+      resolver({ vista: lienzo.toDataURL('image/jpeg', 0.82), ancho: lienzo.width, alto: lienzo.height });
     };
     imagen.onerror = () => {
       URL.revokeObjectURL(url);
