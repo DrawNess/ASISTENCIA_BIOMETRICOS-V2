@@ -1371,6 +1371,53 @@
 .inicio-v2 .iv-equipo .iv-chip {
   height: 22px;
 }
+.inicio-v2 .iv-equipo-titulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.inicio-v2 .iv-equipo-titulo i {
+  font-size: 13px;
+  color: var(--gx-gris);
+}
+.inicio-v2 .iv-ubicaciones {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.inicio-v2 a.iv-ubicacion {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 36px 12px 12px;
+  border: 1px solid var(--gx-borde);
+  border-radius: var(--gx-radio-btn);
+  color: var(--gx-texto);
+}
+.inicio-v2 a.iv-ubicacion:hover {
+  text-decoration: none;
+  background: var(--gx-fondo);
+}
+.inicio-v2 .iv-ubicacion-titulo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--gx-texto-sm);
+  font-weight: 700;
+}
+.inicio-v2 .iv-ubicacion-titulo i {
+  font-size: 12px;
+  color: var(--gx-gris);
+}
+.inicio-v2 .iv-ubicacion-flecha {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+  color: var(--gx-gris-claro);
+}
 .inicio-v2 .iv-pila {
   display: flex;
   align-items: center;

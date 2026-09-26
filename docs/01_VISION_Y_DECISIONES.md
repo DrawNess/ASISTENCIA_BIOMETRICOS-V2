@@ -771,3 +771,22 @@ cortaba lo importante (textos de flyers, logos).
 - **Solo texto, en el mismo marco** (como el tablón de Bizneo): la primera
   línea grande y el resto debajo, desvanecido al pie; un texto corto de una
   línea va grande y centrado.
+
+## ADR-035 · Estado del equipo según dónde marcó cada uno (2026-09-26)
+
+**Contexto.** El Inicio mostraba cuántos trabajaban hoy, sin decir dónde. El
+usuario pidió prepararlo para cuando se marque fuera de la oficina (la futura
+app de vendedores) y mostrar si alguien marcó en otra sucursal.
+
+**Decisión.** `GET /dashboard/metricas` devuelve `trabajandoHoy` con cuatro
+grupos, según la primera marca del día de cada persona presente:
+- **En su oficina:** biométrico de su sucursal.
+- **En otra sucursal:** biométrico de otra sucursal (`marcoEn` dice cuál).
+- **Fuera de la oficina:** origen `movil`, valor nuevo de `OrigenMarcacion`
+  (migración `origen_movil`) reservado para la app de vendedores. Nada lo
+  genera todavía; el Inicio muestra el grupo con un texto que lo explica.
+- **Registrado a mano:** marca manual de RRHH; solo aparece si hay alguna.
+
+En el Inicio, "Estado de mi equipo" queda como el de Bizneo: no han fichado,
+ausencias y trabajando, con pilas de caras (foto o iniciales) que al pasar el
+mouse dicen quién es, dónde marcó y a qué hora.

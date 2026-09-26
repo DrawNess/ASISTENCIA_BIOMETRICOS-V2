@@ -385,7 +385,8 @@
         <div class="iv-vacio">{{ eventos.length ? 'Nada más en los próximos 7 días.' : 'Nada agendado en los próximos 7 días.' }} <a routerLink="/agenda">Agendar</a></div>
       </section>
 
-      <!-- Estado de mi equipo: jefes, RRHH y admin -->
+      <!-- Estado de mi equipo (jefes, RRHH y admin), como en Bizneo: quien no ficho,
+           quien esta ausente y donde marco la entrada quien trabaja hoy -->
       @if (esGestion()) {
         <section class="iv-seccion" aria-labelledby="iv-t-equipo">
           <div class="iv-cabecera">
@@ -394,54 +395,52 @@
           </div>
           <div class="iv-card iv-equipo">
             @if (equipoHoy(); as k) {
+              <!-- No han fichado -->
               <a routerLink="/dashboard" class="iv-equipo-bloque">
-                <span class="iv-cabecera"><strong>No han fichado</strong><span class="iv-chip iv-chip-naranja iv-num">{{ k.sinMarcar }}</span></span>
+                <span class="iv-cabecera">
+                  <strong class="iv-equipo-titulo"><i class="pi pi-user-minus"></i>No han fichado</strong>
+                  <span class="iv-chip iv-chip-naranja iv-num">{{ k.sinMarcar }}</span>
+                </span>
                 @if (sinMarcarHoy().length > 0) {
-                  <span class="iv-pila">
-                    @for (p of sinMarcarHoy().slice(0, 5); track p.nombre) {
-                      <span class="iv-avatar" style="width: 34px; height: 34px; font-size: 11px" [style.background]="p.fotoUrl ? null : colorAvatar(p.nombre)" [title]="p.nombre + ' · ' + p.sucursal">
-                        @if (p.fotoUrl) {
-                          <img [src]="p.fotoUrl" [alt]="p.nombre" />
-                        } @else {
-                          {{ iniciales(p.nombre) }}
-                        }
-                      </span>
-                    }
-                    @if (k.sinMarcar > 5) {
-                      <span class="iv-pila-mas iv-num">+{{ k.sinMarcar - 5 }}</span>
-                    }
-                  </span>
+                  <ng-container [ngTemplateOutlet]="pila" [ngTemplateOutletContext]="{ $implicit: pilaDe(sinMarcarHoy(), 'sinmarcar') }" />
                 } @else {
                   <span class="iv-gris" style="font-size: 13px">Todos marcaron.</span>
                 }
               </a>
+
+              <!-- Ausencias de hoy -->
               <div>
-                <strong>Ausencias hoy</strong>
-                @for (a of ausenciasHoy().slice(0, 3); track a.nombre + a.detalle) {
-                  <span class="iv-ausente">
-                    <span class="iv-avatar" style="width: 26px; height: 26px; font-size: 10px" [style.background]="a.fotoUrl ? null : colorAvatar(a.nombre)">
-                      @if (a.fotoUrl) {
-                        <img [src]="a.fotoUrl" [alt]="a.nombre" />
-                      } @else {
-                        {{ iniciales(a.nombre) }}
-                      }
-                    </span>
-                    <span>{{ a.nombre }}</span>
-                    <span>{{ a.detalle }}</span>
-                  </span>
-                } @empty {
+                <span class="iv-cabecera">
+                  <strong class="iv-equipo-titulo"><i class="pi pi-calendar-times"></i>Ausencias hoy</strong>
+                  <span class="iv-chip iv-chip-gris iv-num">{{ ausenciasHoy().length }}</span>
+                </span>
+                @if (ausenciasHoy().length > 0) {
+                  <ng-container [ngTemplateOutlet]="pila" [ngTemplateOutletContext]="{ $implicit: pilaDe(ausenciasHoy(), 'ausencia') }" />
+                } @else {
                   <span class="iv-gris" style="font-size: 13px">Nadie de permiso hoy.</span>
                 }
-                @if (ausenciasHoy().length > 3) {
-                  <a routerLink="/agenda" class="iv-link">y {{ ausenciasHoy().length - 3 }} más</a>
-                }
               </div>
+
+              <!-- Trabajando: segun donde marcaron la entrada -->
               <div>
-                <strong>Trabajando</strong>
-                <div class="iv-cifras iv-num">
-                  <div><strong>{{ k.presentes }}</strong><span>En oficina</span></div>
-                  <div [title]="k.minutosRetraso > 0 ? k.minutosRetraso + ' min de retraso en total' : ''"><strong>{{ k.retrasos }}</strong><span>Retrasos</span></div>
-                  <div><strong>{{ k.conPermiso }}</strong><span>Permiso</span></div>
+                <span class="iv-cabecera">
+                  <strong class="iv-equipo-titulo"><i class="pi pi-briefcase"></i>Trabajando</strong>
+                  <span class="iv-gris iv-num" style="font-size: 12px">
+                    {{ k.presentes }}@if (k.retrasos > 0) { · <span style="color: var(--gx-naranja-texto); font-weight: 700" [title]="k.minutosRetraso + ' min de retraso en total'">{{ k.retrasos }} con retraso</span> }
+                  </span>
+                </span>
+                <div class="iv-ubicaciones">
+                  @for (g of gruposTrabajando(); track g.clave) {
+                    <a routerLink="/dashboard" class="iv-ubicacion">
+                      <span class="iv-ubicacion-titulo"><i [class]="g.icono"></i>{{ g.titulo }} <span class="iv-gris iv-num">· {{ g.personas.length }}</span></span>
+                      @if (g.personas.length > 0) {
+                        <ng-container [ngTemplateOutlet]="pila" [ngTemplateOutletContext]="{ $implicit: g.personas }" />
+                      } @else {
+                        <span class="iv-gris" style="font-size: 12px">{{ g.vacio }}</span>
+                      }
+                      <i class="pi pi-chevron-right iv-ubicacion-flecha"></i>
+                    </a>
+                  }
                 </div>
               </div>
             } @else {
@@ -450,6 +449,24 @@
           </div>
         </section>
       }
+
+      <!-- Pila de caras: hasta 6 y "+N"; al pasar el mouse dice quien es y donde marco -->
+      <ng-template #pila let-personas>
+        <span class="iv-pila">
+          @for (p of personas.slice(0, 6); track $index) {
+            <span class="iv-avatar" style="width: 34px; height: 34px; font-size: 11px" [style.background]="p.fotoUrl ? null : colorAvatar(p.nombre)" [title]="p.detalle">
+              @if (p.fotoUrl) {
+                <img [src]="p.fotoUrl" [alt]="p.nombre" />
+              } @else {
+                {{ iniciales(p.nombre) }}
+              }
+            </span>
+          }
+          @if (personas.length > 6) {
+            <span class="iv-pila-mas iv-num" [title]="personas.length - 6 + ' más'">+{{ personas.length - 6 }}</span>
+          }
+        </span>
+      </ng-template>
 
       <!-- Mi lugar en el equipo, con la salud del organigrama para quien lo administra -->
       <section class="iv-card iv-milugar iv-estirar" aria-labelledby="iv-t-lugar">

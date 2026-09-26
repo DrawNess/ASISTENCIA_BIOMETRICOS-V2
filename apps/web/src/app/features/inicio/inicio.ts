@@ -1,5 +1,5 @@
 import { Component, computed, ElementRef, inject, OnDestroy, OnInit, signal, viewChild } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -58,6 +58,22 @@ interface AvisoLite {
   creado: string;
 }
 
+/** Alguien que trabaja hoy y donde marco la entrada (dashboard/metricas). */
+interface PersonaTrabajando {
+  nombre: string;
+  sucursal: string;
+  marcoEn: string | null;
+  entrada: string | null;
+  fotoUrl: string | null;
+}
+
+interface TrabajandoHoy {
+  enSuOficina: PersonaTrabajando[];
+  enOtraSucursal: PersonaTrabajando[];
+  fueraDeOficina: PersonaTrabajando[];
+  aMano: PersonaTrabajando[];
+}
+
 const TITULO_AVISO: Record<string, string> = {
   tarea_asignada: 'Nueva tarea',
   permiso_pendiente: 'Permiso por aprobar',
@@ -111,6 +127,7 @@ const MESES = [
   selector: 'app-inicio',
   imports: [
     DatePipe,
+    NgTemplateOutlet,
     FormsModule,
     RouterLink,
     ButtonModule,
@@ -145,6 +162,63 @@ export class Inicio implements OnInit, OnDestroy {
   /** Hoy y los seis dias siguientes, con horario y marcas: las fichas de la semana en "Mi dia". */
   readonly semana = signal<DiaReporteDto[]>([]);
   readonly cumples = signal<CumpleLite[]>([]);
+  /** Quienes trabajan hoy, segun donde marcaron (su oficina, otra sucursal, fuera, a mano). */
+  readonly trabajandoHoy = signal<TrabajandoHoy | null>(null);
+
+  /** Recuadros de "Trabajando" en el estado del equipo, como en Bizneo. */
+  readonly gruposTrabajando = computed(() => {
+    const t = this.trabajandoHoy();
+    if (!t) return [];
+    const aPila = (lista: PersonaTrabajando[], detalle: (p: PersonaTrabajando) => string) =>
+      lista.map((p) => ({ nombre: p.nombre, fotoUrl: p.fotoUrl, detalle: detalle(p) }));
+    const hora = (p: PersonaTrabajando) => (p.entrada ? ` a las ${p.entrada}` : '');
+    const grupos = [
+      {
+        clave: 'oficina',
+        titulo: 'En su oficina',
+        icono: 'pi pi-building',
+        personas: aPila(t.enSuOficina, (p) => `${p.nombre} · entró${hora(p)} en ${p.sucursal}`),
+        vacio: 'Nadie marcó todavía en su sucursal.',
+      },
+      {
+        clave: 'otra',
+        titulo: 'En otra sucursal',
+        icono: 'pi pi-directions',
+        personas: aPila(t.enOtraSucursal, (p) => `${p.nombre} (${p.sucursal}) · marcó en ${p.marcoEn ?? '?'}${hora(p)}`),
+        vacio: 'Nadie marcó en otra sucursal.',
+      },
+      {
+        clave: 'fuera',
+        titulo: 'Fuera de la oficina',
+        icono: 'pi pi-map-marker',
+        personas: aPila(t.fueraDeOficina, (p) => `${p.nombre} · marcó desde la app${hora(p)}`),
+        vacio: 'Cuando esté la app para vendedores, acá vas a ver quién marcó desde la calle.',
+      },
+    ];
+    if (t.aMano.length > 0) {
+      grupos.push({
+        clave: 'mano',
+        titulo: 'Registrado a mano',
+        icono: 'pi pi-pencil',
+        personas: aPila(t.aMano, (p) => `${p.nombre} · marca cargada a mano${hora(p)}`),
+        vacio: '',
+      });
+    }
+    return grupos;
+  });
+
+  /** Lista de personas para la pila de caras, con el texto que aparece al pasar el mouse. */
+  pilaDe(
+    lista: Array<{ nombre: string; fotoUrl?: string | null; sucursal?: string; detalle?: string }>,
+    tipo: 'sinmarcar' | 'ausencia',
+  ): Array<{ nombre: string; fotoUrl: string | null; detalle: string }> {
+    return lista.map((p) => ({
+      nombre: p.nombre,
+      fotoUrl: p.fotoUrl ?? null,
+      detalle: tipo === 'sinmarcar' ? `${p.nombre} · ${p.sucursal ?? ''}` : `${p.nombre} · ${p.detalle ?? ''}`,
+    }));
+  }
+
   readonly ausenciasHoy = signal<Array<{ nombre: string; detalle: string; fotoUrl?: string | null }>>([]);
   readonly avisos = signal<AvisoLite[]>([]);
   readonly bandeja = signal(0);
@@ -431,7 +505,7 @@ export class Inicio implements OnInit, OnDestroy {
         this.cargarAnuncios().then(() => null),
         this.esGestion()
           ? this.api
-              .get<{ hoy: KpiDia & { horasExtra: number }; sinMarcarHoy?: Array<{ nombre: string; sucursal: string; fotoUrl?: string | null }>; retrasosHoy?: Array<{ nombre: string; sucursal: string; minutos: number }> }>('/dashboard/metricas', { dia: hoy })
+              .get<{ hoy: KpiDia & { horasExtra: number }; sinMarcarHoy?: Array<{ nombre: string; sucursal: string; fotoUrl?: string | null }>; trabajandoHoy?: TrabajandoHoy; retrasosHoy?: Array<{ nombre: string; sucursal: string; minutos: number }> }>('/dashboard/metricas', { dia: hoy })
               .catch(() => null)
           : Promise.resolve(null),
         this.api
@@ -464,6 +538,7 @@ export class Inicio implements OnInit, OnDestroy {
       this.permisos.set(permisos);
       this.equipoHoy.set(metricas?.hoy ?? null);
       this.sinMarcarHoy.set(metricas?.sinMarcarHoy ?? []);
+      this.trabajandoHoy.set(metricas?.trabajandoHoy ?? null);
       this.cumples.set(
         cumples.slice(0, 3).map((c) => ({
           empleadoId: c.meta.empleadoId,

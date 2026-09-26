@@ -24,6 +24,9 @@ enum OrigenMarcacion {
   biometrico
   manual
   api
+  /// Reservado para la futura app de vendedores (marcar desde la calle). Nada
+  /// lo genera todavia; el Inicio ya muestra a esa gente como "fuera de la oficina".
+  movil
 }
 
 enum EstadoDispositivo {

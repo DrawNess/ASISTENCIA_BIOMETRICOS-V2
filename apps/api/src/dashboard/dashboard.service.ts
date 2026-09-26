@@ -52,6 +52,17 @@ export interface MetricasDashboard {
   dispositivos: Array<{ id: number; nombre: string; sucursal: string }>;
   // Bloques accionables (Ronda 2)
   sinMarcarHoy: Array<{ nombre: string; sucursal: string; area: string | null; fotoUrl: string | null }>;
+  /**
+   * Quienes trabajan hoy, segun donde marcaron la entrada: en un biometrico de
+   * su sucursal, en uno de otra sucursal, fuera de la oficina (app de
+   * vendedores, origen movil) o cargada a mano por RRHH.
+   */
+  trabajandoHoy: {
+    enSuOficina: PersonaTrabajando[];
+    enOtraSucursal: PersonaTrabajando[];
+    fueraDeOficina: PersonaTrabajando[];
+    aMano: PersonaTrabajando[];
+  };
   /** Quienes llegaron tarde hoy y cuanto (para el Inicio del jefe). */
   retrasosHoy: Array<{ nombre: string; sucursal: string; minutos: number }>;
   permisosPendientes: number;
@@ -62,6 +73,17 @@ export interface MetricasDashboard {
     offsetS: number | null;
     ultimaVez: string | null;
   }>;
+}
+
+export interface PersonaTrabajando {
+  nombre: string;
+  /** Su sucursal (la de su ficha). */
+  sucursal: string;
+  /** Donde marco la entrada (codigo de sucursal del equipo), si fue en un biometrico. */
+  marcoEn: string | null;
+  /** Hora de la entrada (HH:MM). */
+  entrada: string | null;
+  fotoUrl: string | null;
 }
 
 /** Metricas agregadas para los dashboards (KPIs, tendencia, rankings, por grupo). */
@@ -136,6 +158,7 @@ export class DashboardService {
     >();
     const horas = { trabajadas: 0, esperadas: 0, extras: 0 };
     const sinMarcarHoy: MetricasDashboard['sinMarcarHoy'] = [];
+    const presentesHoy: Array<Omit<PersonaTrabajando, 'marcoEn'> & { empleadoId: number }> = [];
     const retrasosHoy: MetricasDashboard['retrasosHoy'] = [];
 
     for (const emp of empleados) {
@@ -189,6 +212,13 @@ export class DashboardService {
             suc.laborables += 1;
             area.laborables += 1;
             if (tieneEntrada) {
+              presentesHoy.push({
+                empleadoId: emp.empleadoId,
+                nombre: emp.nombre,
+                sucursal: emp.sucursal,
+                fotoUrl: emp.fotoUrl ?? null,
+                entrada: d.asignaciones.find((a) => a.rol === 'entrada_jornada')?.marca?.slice(0, 5) ?? null,
+              });
               hoy.presentes += 1;
               suc.presentes += 1;
               area.presentes += 1;
@@ -262,6 +292,8 @@ export class DashboardService {
       orderBy: { id: 'asc' },
     });
 
+    const trabajandoHoy = await this.dondeTrabajan(empresaId, dia, presentesHoy);
+
     const rk = [...ranking.values()];
     return {
       dia,
@@ -298,6 +330,7 @@ export class DashboardService {
         sucursal: d.sucursal.codigo,
       })),
       sinMarcarHoy,
+      trabajandoHoy,
       retrasosHoy: retrasosHoy.sort((a, b) => b.minutos - a.minutos),
       permisosPendientes,
       equiposAlerta: alertaDisp.map((d) => ({
@@ -308,6 +341,41 @@ export class DashboardService {
         ultimaVez: d.ultimaVez ? d.ultimaVez.toISOString() : null,
       })),
     };
+  }
+
+  /**
+   * Donde marco la entrada cada uno de los que trabajan hoy: la primera marca
+   * del dia decide. Biometrico de su sucursal, de otra sucursal, fuera de la
+   * oficina (origen movil, app de vendedores) o cargada a mano.
+   */
+  private async dondeTrabajan(
+    empresaId: number,
+    dia: string,
+    presentes: Array<Omit<PersonaTrabajando, 'marcoEn'> & { empleadoId: number }>,
+  ): Promise<MetricasDashboard['trabajandoHoy']> {
+    const grupos: MetricasDashboard['trabajandoHoy'] = { enSuOficina: [], enOtraSucursal: [], fueraDeOficina: [], aMano: [] };
+    if (presentes.length === 0) return grupos;
+    const marcas = await this.prisma.client.marcacion.findMany({
+      where: {
+        empresaId,
+        empleadoId: { in: presentes.map((p) => p.empleadoId) },
+        punchLocal: { gte: new Date(`${dia}T00:00:00Z`), lt: new Date(`${restarDias(dia, -1)}T00:00:00Z`) },
+      },
+      select: { empleadoId: true, origen: true, dispositivo: { select: { sucursal: { select: { codigo: true } } } } },
+      orderBy: { punchLocal: 'asc' },
+    });
+    const primera = new Map<number, (typeof marcas)[number]>();
+    for (const m of marcas) if (m.empleadoId !== null && !primera.has(m.empleadoId)) primera.set(m.empleadoId, m);
+    for (const p of presentes) {
+      const m = primera.get(p.empleadoId);
+      const marcoEn = m?.dispositivo?.sucursal.codigo ?? null;
+      const persona: PersonaTrabajando = { nombre: p.nombre, sucursal: p.sucursal, marcoEn, entrada: p.entrada, fotoUrl: p.fotoUrl };
+      if (m?.origen === 'movil') grupos.fueraDeOficina.push(persona);
+      else if (!m || m.origen === 'manual' || !marcoEn) grupos.aMano.push(persona);
+      else if (marcoEn !== p.sucursal) grupos.enOtraSucursal.push(persona);
+      else grupos.enSuOficina.push(persona);
+    }
+    return grupos;
   }
 }
 
