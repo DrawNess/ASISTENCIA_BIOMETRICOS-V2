@@ -407,7 +407,8 @@ ficha, una persona sin área pasa al área del cargo (auditado como
 `empleado.editar` con motivo). Gemmatex en dev queda con seis áreas bajo
 Gerencia General y sin sub-áreas: Administración y Finanzas, Comercial,
 Operaciones, Recursos Humanos (reporta al gerente, no a Finanzas), Soporte
-Técnico y Tecnología y Sistemas (`scripts/dev/organigrama-gemmatex-v2.sql`).
+Técnico y Tecnología y Sistemas (script local `scripts/dev/organigrama-gemmatex-v2.sql`,
+fuera del repo: trae el organigrama del cliente y dos empleados de prueba).
 La jerarquía de áreas sigue disponible para empresas que la necesiten.
 
 **Cadena de cargos, niveles y jefe directo (2026-09-24).** Cada cargo del

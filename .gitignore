@@ -21,6 +21,10 @@ libs/db/generated/
 # fixtures exportados de produccion (contienen datos reales)
 tools/export-fixture/out/
 
+# datos de prueba de desarrollo: solo en la maquina de dev, nunca en el repo ni
+# en produccion (cargan el organigrama del cliente y datos inventados)
+scripts/dev/
+
 # editor / so
 .DS_Store
 *.log

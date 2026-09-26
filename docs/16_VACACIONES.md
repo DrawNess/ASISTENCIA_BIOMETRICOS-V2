@@ -92,6 +92,7 @@ bloqueos rechazan la solicitud; los avisos quedan en auditoría
    reclasifican con la corrección del permiso (ADR-020); el saldo se acomoda.
 4. Con 2 gestiones sin tomar la tabla lo marca en rojo: hay que programar.
 
-En desarrollo, `scripts/dev/seed-vacaciones.sql` inventa fechas de ingreso de
-todo tipo, género, salario y algunos movimientos para ver el módulo con
-números. **No se corre en producción.**
+En desarrollo, un script local (`scripts/dev/seed-vacaciones.sql`, fuera del
+repo por `.gitignore`) inventa fechas de ingreso de todo tipo, género, salario
+y algunos movimientos para ver el módulo con números. **No se corre en
+producción.**
