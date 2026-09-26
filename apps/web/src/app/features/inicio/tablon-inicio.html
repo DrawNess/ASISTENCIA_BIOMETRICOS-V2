@@ -1,0 +1,113 @@
+@let a = anuncio();
+<h3 (click)="ver()">
+  @if (a.fijado) {
+    <i class="pi pi-thumbtack" title="Fijado arriba del tablón"></i>
+  }
+  <span>{{ a.titulo }}</span>
+</h3>
+
+<div class="iv-anuncio-autor">
+  <span class="iv-avatar" style="width: 26px; height: 26px; font-size: 10px" [style.background]="a.autor.fotoUrl ? null : colorDe(a.autor)">
+    @if (a.autor.fotoUrl) {
+      <img [src]="a.autor.fotoUrl" [alt]="nombreDe(a.autor)" />
+    } @else {
+      {{ iniciales(a.autor) }}
+    }
+  </span>
+  <strong>{{ nombreDe(a.autor) }}</strong>
+  <span class="iv-gris" [title]="a.creado | date: 'dd/MM/yyyy HH:mm'">· {{ haceCuanto(a.creado) }}</span>
+  @if (nuevo()) {
+    <span class="iv-chip iv-chip-azul" style="height: 20px; font-size: 10px; margin-left: 2px">Nuevo</span>
+  }
+</div>
+
+@if (a.eventoFecha || a.eventoLugar) {
+  <div class="iv-anuncio-chips">
+    @if (a.eventoFecha; as fev) {
+      <span class="iv-chip iv-chip-borde"><i class="pi pi-calendar" style="font-size: 11px"></i>{{ fechaEvento(fev) }}</span>
+    }
+    @if (a.eventoLugar; as lugar) {
+      <span class="iv-chip iv-chip-borde"><i class="pi pi-map-marker" style="font-size: 11px"></i>{{ lugar }}</span>
+    }
+  </div>
+}
+
+@let texto = cuerpo();
+@if (texto) {
+  <p class="iv-anuncio-cuerpo">{{ texto }}</p>
+}
+
+@if (a.fotos.length > 0) {
+  <!-- La foto entera (sin recortar) sobre ella misma desenfocada -->
+  <div class="iv-anuncio-media" role="button" tabindex="0" [attr.aria-label]="'Ver fotos de ' + a.titulo" (click)="ver()" (keydown.enter)="ver()">
+    <img class="iv-fondo-borroso" [src]="urlFoto(a.fotos[0]!)" alt="" aria-hidden="true" loading="lazy" />
+    <img class="iv-foto" [src]="urlFoto(a.fotos[0]!)" alt="Foto del anuncio" loading="lazy" />
+    @if (a.fotos.length > 1) {
+      <span class="iv-chip iv-mas-fotos">+{{ a.fotos.length - 1 }}</span>
+    }
+  </div>
+} @else if (miniaturaVideo(); as mini) {
+  <div class="iv-anuncio-media" role="button" tabindex="0" [attr.aria-label]="'Ver el video de ' + a.titulo" (click)="ver()" (keydown.enter)="ver()">
+    <img class="iv-foto" style="object-fit: cover" [src]="mini" alt="Video del anuncio" loading="lazy" />
+    <span class="iv-play"><i class="pi pi-play-circle" style="font-size: 44px"></i></span>
+  </div>
+}
+
+<!-- Reacciones: agregar (selector) y las que hay; la mia resaltada -->
+<div class="iv-reacciones">
+  <button type="button" class="iv-react iv-react-agregar" aria-label="Agregar reacción" [attr.aria-expanded]="selectorAbierto()" (click)="selectorAbierto.set(!selectorAbierto())">
+    <i class="pi pi-face-smile" style="font-size: 14px"></i>
+  </button>
+  @for (r of reacciones(); track r.emoji) {
+    <button type="button" class="iv-react" [class.iv-react-on]="miReaccion() === r.emoji" [attr.aria-pressed]="miReaccion() === r.emoji" [attr.aria-label]="'Reaccionar con ' + r.emoji + ', ' + r.total" (click)="reaccionar(r.emoji)">
+      {{ r.emoji }} <span class="iv-num">{{ r.total }}</span>
+    </button>
+  }
+  @if (selectorAbierto()) {
+    <div class="iv-selector" role="menu">
+      @for (e of emojis; track e) {
+        <button type="button" role="menuitem" [class.iv-react-on]="miReaccion() === e" [attr.aria-label]="'Reaccionar con ' + e" (click)="reaccionar(e)">{{ e }}</button>
+      }
+    </div>
+  }
+</div>
+
+<div class="iv-anuncio-stats iv-num">
+  <span title="Comentarios"><i class="pi pi-comment" style="font-size: 13px"></i>{{ total() }}</span>
+  @if (a.lectura; as l) {
+    <span [title]="'Visto por ' + l.vieron + ' de ' + l.audiencia + ' personas'"><i class="pi pi-eye" style="font-size: 13px"></i>{{ l.vieron }}/{{ l.audiencia }}</span>
+  } @else {
+    <span title="Vistas"><i class="pi pi-eye" style="font-size: 13px"></i>{{ vistos() }}</span>
+  }
+  <button type="button" class="iv-link" (click)="ver()">Ver detalle</button>
+</div>
+
+<!-- Comentarios: el ultimo a la vista y la caja para escribir, que publica directo -->
+<div class="iv-comentarios">
+  @if (ultimo(); as c) {
+    <div class="iv-comentario">
+      <span class="iv-avatar" style="width: 30px; height: 30px; font-size: 11px" [style.background]="c.usuario.fotoUrl ? null : colorDe(c.usuario)">
+        @if (c.usuario.fotoUrl) {
+          <img [src]="c.usuario.fotoUrl" [alt]="nombreDe(c.usuario)" />
+        } @else {
+          {{ iniciales(c.usuario) }}
+        }
+      </span>
+      <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+        <div class="iv-comentario-burbuja"><strong>{{ nombreDe(c.usuario) }}</strong><br />{{ c.cuerpo }}</div>
+        <span class="iv-comentario-meta" [title]="c.creado | date: 'dd/MM/yyyy HH:mm'">{{ haceCuanto(c.creado) }}</span>
+      </div>
+    </div>
+    @if (total() > 1) {
+      <button type="button" class="iv-link iv-ver-mas" (click)="ver()">Ver {{ total() - 1 === 1 ? 'el otro comentario' : 'los otros ' + (total() - 1) + ' comentarios' }}</button>
+    }
+  } @else if (total() === 0) {
+    <span class="iv-gris" style="font-size: 12px">Nadie comentó todavía. Sé el primero.</span>
+  }
+  <label class="iv-escribir">
+    <input type="text" placeholder="Escribe un comentario…" maxlength="1000" aria-label="Escribe un comentario" [(ngModel)]="nuevoComentario" (keydown.enter)="comentar()" />
+    <button type="button" class="iv-btn iv-btn-primario" aria-label="Enviar comentario" [disabled]="!nuevoComentario.trim() || enviando()" (click)="comentar()">
+      <i class="pi pi-arrow-right"></i>
+    </button>
+  </label>
+</div>

@@ -13,13 +13,36 @@
 
   <!-- Cabecera: quien es, de un vistazo -->
   <div class="gx-card mb-4 flex flex-wrap items-center gap-4">
-    <span
-      class="bg-gx-active text-gx-primary grid size-16 shrink-0 place-items-center rounded-full text-xl font-bold"
-    >
-      {{ iniciales() }}
-    </span>
+    <!-- Foto de perfil corporativa: la sube el trabajador o RRHH; se ve en el Inicio y el tablon -->
+    <div class="relative shrink-0">
+      @if (f().fotoUrl; as foto) {
+        <img [src]="foto" [alt]="'Foto de ' + d.nombre" class="size-16 rounded-full border-2 border-white object-cover shadow-sm" />
+      } @else {
+        <span class="bg-gx-active text-gx-primary grid size-16 place-items-center rounded-full text-xl font-bold">
+          {{ iniciales() }}
+        </span>
+      }
+      @if (puedeEditar()) {
+        <label
+          class="bg-gx-primary absolute -right-1 -bottom-1 grid size-7 cursor-pointer place-items-center rounded-full text-white shadow ring-2 ring-white transition hover:brightness-110"
+          [title]="f().fotoUrl ? 'Cambiar la foto' : 'Subir foto corporativa'"
+        >
+          <i class="pi text-[0.75rem]" [class.pi-camera]="!subiendoFoto()" [class.pi-spin]="subiendoFoto()" [class.pi-spinner]="subiendoFoto()"></i>
+          <input type="file" accept="image/jpeg,image/png,image/webp" class="hidden" aria-label="Subir foto de perfil corporativa" (change)="elegirFoto($event)" [disabled]="subiendoFoto()" />
+        </label>
+      }
+    </div>
     <div class="min-w-0 flex-1">
-      <div class="text-gx-navy text-xl leading-tight font-bold">{{ d.nombre }}</div>
+      <div class="text-gx-navy flex flex-wrap items-baseline gap-x-3 text-xl leading-tight font-bold">
+        {{ d.nombre }}
+        @if (puedeEditar()) {
+          @if (f().fotoUrl) {
+            <button type="button" class="text-gx-muted hover:text-gx-danger cursor-pointer text-xs font-semibold" (click)="quitarFoto()">Quitar foto</button>
+          } @else {
+            <span class="text-gx-muted text-xs font-normal">Sumá tu foto corporativa con la cámara: se ve en el Inicio y en el tablón.</span>
+          }
+        }
+      </div>
       <div class="text-gx-muted mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         @if (f().cargo) {
           <span class="text-gx-ink font-semibold">{{ f().cargo }}</span>

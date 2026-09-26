@@ -1,6 +1,8 @@
 @import 'tailwindcss';
 @import 'primeicons/primeicons.css';
 @plugin 'tailwindcss-primeui';
+/* Inicio v2 (maqueta): todo cuelga de .inicio-v2, no toca otras paginas */
+@import './app/features/inicio/inicio-v2.css';
 
 /*
  * Tokens Gemmatex (docs/05_DESIGN_SYSTEM.md).

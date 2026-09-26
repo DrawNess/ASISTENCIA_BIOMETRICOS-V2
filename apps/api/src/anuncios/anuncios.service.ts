@@ -368,19 +368,20 @@ export class AnunciosService {
 
   async listarComentarios(u: UsuarioSesion, anuncioId: number) {
     await this.visibleParaMi(u, anuncioId, true);
-    return this.prisma.client.anuncioComentario.findMany({
+    const lista = await this.prisma.client.anuncioComentario.findMany({
       where: { anuncioId },
-      include: { usuario: { select: { id: true, nombreCompleto: true, email: true } } },
+      include: { usuario: { select: USUARIO_CON_FOTO } },
       orderBy: { id: 'asc' },
       take: 200,
     });
+    return lista.map((c) => ({ ...c, usuario: conFoto(c.usuario) }));
   }
 
   async comentar(u: UsuarioSesion, anuncioId: number, cuerpo: string) {
     const anuncio = await this.visibleParaMi(u, anuncioId, false);
     const comentario = await this.prisma.client.anuncioComentario.create({
       data: { anuncioId, usuarioId: u.id, cuerpo },
-      include: { usuario: { select: { id: true, nombreCompleto: true, email: true } } },
+      include: { usuario: { select: USUARIO_CON_FOTO } },
     });
     if (anuncio.autorId !== u.id) {
       await this.prisma.client.notificacionOutbox.create({
@@ -396,7 +397,7 @@ export class AnunciosService {
         },
       });
     }
-    return comentario;
+    return { ...comentario, usuario: conFoto(comentario.usuario) };
   }
 
   async borrarComentario(u: UsuarioSesion, anuncioId: number, comentarioId: number) {
@@ -574,7 +575,7 @@ export class AnunciosService {
       actualizado: a.actualizado,
       eventoFecha: a.eventoFecha,
       eventoLugar: a.eventoLugar,
-      autor: a.autor,
+      autor: conFoto(a.autor),
       area: a.area,
       fotos: a.fotos.map((f) => f.id),
       vistosTotal: a._count.vistos,
@@ -756,8 +757,25 @@ export class AnunciosService {
   }
 }
 
+/** Usuario con su foto corporativa (de la ficha del empleado), para autores y comentarios. */
+const USUARIO_CON_FOTO = {
+  id: true,
+  nombreCompleto: true,
+  email: true,
+  empleado: { select: { ficha: { select: { fotoUrl: true } } } },
+} as const;
+
+function conFoto(u: {
+  id: number;
+  nombreCompleto: string | null;
+  email: string;
+  empleado: { ficha: { fotoUrl: string | null } | null } | null;
+}) {
+  return { id: u.id, nombreCompleto: u.nombreCompleto, email: u.email, fotoUrl: u.empleado?.ficha?.fotoUrl ?? null };
+}
+
 const INCLUIR = {
-  autor: { select: { id: true, nombreCompleto: true, email: true } },
+  autor: { select: USUARIO_CON_FOTO },
   area: { select: { id: true, nombre: true, color: true } },
 } as const;
 
@@ -816,7 +834,7 @@ function resumenDe(cuerpo: string): string {
 }
 
 /** Los emojis que se pueden usar para reaccionar, en el orden del selector. */
-export const EMOJIS = ['👍', '❤️', '🎉', '👏', '😂', '🙌'];
+export const EMOJIS = ['👍', '❤️', '🎉', '👏', '😂', '😄', '🙌', '☕'];
 
 /** Conteo por emoji, de mas a menos, solo los que tienen alguien. */
 function ordenarReacciones(conteo: Map<string, number> | undefined): Array<{ emoji: string; total: number }> {

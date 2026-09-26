@@ -5,19 +5,18 @@ import { Router, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
-import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
-import { TagModule } from 'primeng/tag';
-import { DialogModule } from 'primeng/dialog';
+import { PopoverModule } from 'primeng/popover';
 import { ApiService, type DiaReporteDto, type EmpleadoReporteDto } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { BrandingService } from '../../core/branding.service';
 import { PomodoroService, SONIDOS, type FasePomodoro } from '../../core/pomodoro.service';
-import { colorPrioridad, type TareaDto } from '../agenda/agenda.types';
-import { AnuncioCard, type AnuncioDto } from '../anuncios/anuncio-card';
+import type { TareaDto } from '../agenda/agenda.types';
+import type { AnuncioDto } from '../anuncios/anuncio-card';
 import { AnuncioDialogo } from '../anuncios/anuncio-dialogo';
+import { TablonInicio } from './tablon-inicio';
 import type { KpiDia } from '../dashboard/dashboard-base';
-import { etiquetaCategoria, iconoCategoria, tamanoLegible, type DocumentoDto } from '../configuracion/documentos-config';
+import { etiquetaCategoria, tamanoLegible, type DocumentoDto } from '../configuracion/documentos-config';
 
 interface ResumenAgendaDto {
   hoy: string;
@@ -83,14 +82,11 @@ interface DiaMini {
   estado: 'aprobado' | 'pendiente' | null;
 }
 
-const ROL_MARCA: Record<string, string> = {
-  entrada_jornada: 'Entrada',
-  salida_descanso: 'Salida al descanso',
-  entrada_descanso: 'Vuelta del descanso',
-  salida_jornada: 'Salida',
-};
-
-const DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
+const DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const DIAS_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+/** Rango de la linea del turno en "Mi dia": de 06 a 20 h. */
+const LINEA_DESDE = 6 * 60;
+const LINEA_HASTA = 20 * 60;
 const MESES = [
   'enero',
   'febrero',
@@ -118,14 +114,14 @@ const MESES = [
     FormsModule,
     RouterLink,
     ButtonModule,
-    InputTextModule,
     SelectModule,
-    TagModule,
-    DialogModule,
-    AnuncioCard,
+    PopoverModule,
     AnuncioDialogo,
+    TablonInicio,
   ],
   templateUrl: './inicio.html',
+  // Los estilos del Inicio v2 (inicio-v2.css) se cargan desde styles.css: todo cuelga
+  // de .inicio-v2, asi alcanzan a la tarjeta del carrusel y al dialogo de detalle.
 })
 export class Inicio implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
@@ -145,13 +141,16 @@ export class Inicio implements OnInit, OnDestroy {
   readonly puedoPublicar = signal(false);
   readonly equipoHoy = signal<(KpiDia & { horasExtra: number }) | null>(null);
   /** Quienes de mi gente todavia no marcaron entrada hoy. */
-  readonly sinMarcarHoy = signal<Array<{ nombre: string; sucursal: string }>>([]);
-  /** Hoy y los tres dias siguientes, con horario y marcas: la tira "Mi horario". */
+  readonly sinMarcarHoy = signal<Array<{ nombre: string; sucursal: string; fotoUrl?: string | null }>>([]);
+  /** Hoy y los seis dias siguientes, con horario y marcas: las fichas de la semana en "Mi dia". */
   readonly semana = signal<DiaReporteDto[]>([]);
   readonly cumples = signal<CumpleLite[]>([]);
-  readonly ausenciasHoy = signal<Array<{ nombre: string; detalle: string }>>([]);
+  readonly ausenciasHoy = signal<Array<{ nombre: string; detalle: string; fotoUrl?: string | null }>>([]);
   readonly avisos = signal<AvisoLite[]>([]);
   readonly bandeja = signal(0);
+  /** Avisos sin leer de la campana (para "Notificaciones · N nuevas"). */
+  readonly noLeidas = signal(0);
+  readonly notifAbiertas = signal(false);
   readonly cargando = signal(true);
 
   /** Saldo de vacaciones (ADR-022): ganados, tomados y lo que queda. */
@@ -161,27 +160,20 @@ export class Inicio implements OnInit, OnDestroy {
     cargo: string | null;
     area: { nombre: string; color: string | null } | null;
     sucursal: string | null;
-    jefeDirecto: { nombres: string; via: string } | null;
+    jefeDirecto: { nombres: string; via: string; fotoUrl?: string | null } | null;
     aprueba: { nombres: string; via: string } | null;
   } | null>(null);
-  /** Quienes llegaron tarde hoy (equipo). */
-  readonly retrasosHoy = signal<Array<{ nombre: string; sucursal: string; minutos: number }>>([]);
   /** Salud del organigrama, para quien lo administra. */
   readonly saludOrg = signal<{ sinUsuarioConGente: Array<{ nombre: string; aCargo: number }>; rolJefeSinGente: Array<{ nombreCompleto: string | null; email: string }>; sinCargo: number } | null>(null);
   readonly puedoVerSalud = computed(() => this.auth.tiene('configuracion.gestionar'));
-  /** El pomodoro arranca plegado; se recuerda por navegador. */
-  readonly pomoAbierto = signal<boolean>(leerPreferencia('inicio.pomodoro', false));
-
-  alternarPomodoro(): void {
-    this.pomoAbierto.set(!this.pomoAbierto());
-    guardarPreferencia('inicio.pomodoro', this.pomoAbierto());
-  }
 
   /** Marca leidos los avisos de la campana; lo que requiere accion (la bandeja) se queda. */
   async marcarAvisosLeidos(): Promise<void> {
     try {
       await this.api.post('/notificaciones/leidas', {});
       this.avisos.set([]);
+      this.noLeidas.set(0);
+      this.notifAbiertas.set(false);
     } catch {
       // sin drama: la campana lo hace igual
     }
@@ -192,32 +184,15 @@ export class Inicio implements OnInit, OnDestroy {
   /** Anuncio abierto en el dialogo de detalle (tarjeta completa: fotos, video, comentarios). */
   /** El anuncio abierto en el detalle (por id: el dialogo lo carga completo). */
   readonly anuncioAbierto = signal<number | null>(null);
-  readonly iconoDoc = iconoCategoria;
-  readonly etiquetaDoc = etiquetaCategoria;
-  readonly tamanoDoc = tamanoLegible;
   readonly puedoSubirDocs = computed(() => this.auth.tiene('documentos.gestionar'));
 
   urlDoc(d: DocumentoDto, descargar = false): string {
     return `/api/v1/documentos/${d.id}/archivo${descargar ? '?descargar=1' : ''}`;
   }
 
-  /** Accesos rapidos, como los "recursos de interes" de Bizneo pero con lo nuestro. */
-  readonly accesos = computed(() => {
-    const lista = [
-      { label: 'Solicitar ausencia', icon: 'pi pi-calendar-plus', ruta: '/permisos/nuevo' },
-      { label: 'Mi ficha', icon: 'pi pi-id-card', ruta: '/mi-perfil' },
-      { label: 'Mi asistencia', icon: 'pi pi-clock', ruta: '/mi-asistencia' },
-      { label: 'Agenda en mi celular', icon: 'pi pi-mobile', ruta: '/agenda' },
-    ];
-    if (this.auth.tiene('reportes.ver')) lista.push({ label: 'Reportes de mi gente', icon: 'pi pi-chart-bar', ruta: '/reportes' });
-    if (this.auth.tiene('configuracion.gestionar')) lista.push({ label: 'Organigrama', icon: 'pi pi-sitemap', ruta: '/configuracion' });
-    return lista;
-  });
-
   quickTitulo = '';
   readonly creandoQuick = signal(false);
 
-  readonly colorPrioridad = colorPrioridad;
   readonly duracionesFoco = [15, 25, 30, 45, 50];
   readonly duracionesDescanso = [5, 10, 15, 20];
   readonly sonidos = SONIDOS;
@@ -227,7 +202,6 @@ export class Inicio implements OnInit, OnDestroy {
     { value: 'descanso', label: 'Descanso' },
     { value: 'descansoLargo', label: 'Descanso largo' },
   ];
-  readonly mostrandoAjustes = signal(false);
 
   readonly esGestion = computed(() => this.auth.tiene('reportes.ver'));
 
@@ -304,9 +278,60 @@ export class Inicio implements OnInit, OnDestroy {
     this.mesMini.set({ anio: d.getFullYear(), mes: d.getMonth() });
   }
 
-  formatoDias(n: number): string {
-    return `${n % 1 ? n.toFixed(1) : n}d`;
+  /** Dias sin la "d": 247, 2.5. */
+  numeroDias(n: number): string {
+    return n % 1 ? n.toFixed(1) : String(n);
   }
+
+  /** Porcentaje de la barra de vacaciones (un minimo visible si hay algo). */
+  pctVac(parte: number, total: number): number {
+    if (parte <= 0 || total <= 0) return 0;
+    return Math.max(1.5, Math.min(100, (parte / total) * 100));
+  }
+
+  /** "Septiembre 2026" */
+  tituloMesMayus(): string {
+    const t = this.tituloMesMini();
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+
+  /** Solo las semanas que tienen dias del mes (5 o 6 filas, como la maqueta). */
+  readonly diasMiniVisibles = computed(() => {
+    const dias = this.diasMini();
+    const filas: DiaMini[] = [];
+    for (let i = 0; i < dias.length; i += 7) {
+      const semana = dias.slice(i, i + 7);
+      if (semana.some((d) => d.delMes)) filas.push(...semana);
+    }
+    return filas;
+  });
+
+  /**
+   * Recursos del costado: los documentos que me tocan (ADR-030) y los accesos
+   * que no estan ya en la pantalla, cada uno con su caja de color.
+   */
+  readonly recursos = computed(() => {
+    const colorDoc: Record<string, { color: string; icono: string }> = {
+      politica: { color: 'amarillo', icono: 'pi pi-shield' },
+      manual: { color: 'naranja', icono: 'pi pi-book' },
+      formulario: { color: 'azul', icono: 'pi pi-file-edit' },
+      otro: { color: 'azul', icono: 'pi pi-file' },
+    };
+    const docs = this.documentos().map((d) => ({
+      clave: `doc-${d.id}`,
+      texto: d.titulo,
+      detalle: `${etiquetaCategoria(d.categoria)} · PDF · ${tamanoLegible(d.tamano)}`,
+      href: this.urlDoc(d) as string | null,
+      ruta: null as string | null,
+      ...(colorDoc[d.categoria] ?? colorDoc['otro']!),
+    }));
+    const accesos: Array<{ clave: string; texto: string; detalle: string; href: string | null; ruta: string | null; color: string; icono: string }> = [];
+    if (this.auth.tiene('configuracion.gestionar')) accesos.push({ clave: 'organigrama', texto: 'Organigrama', detalle: 'Áreas, cargos y quién reporta a quién', href: null, ruta: '/configuracion', color: 'azul', icono: 'pi pi-sitemap' });
+    accesos.push({ clave: 'celular', texto: 'Agenda en mi celular', detalle: 'Tu agenda en el calendario del teléfono', href: null, ruta: '/agenda', color: 'verde', icono: 'pi pi-mobile' });
+    if (this.auth.tiene('reportes.ver')) accesos.push({ clave: 'reportes', texto: 'Reportes de mi gente', detalle: 'Asistencia de tu equipo', href: null, ruta: '/reportes', color: 'violeta', icono: 'pi pi-chart-bar' });
+    accesos.push({ clave: 'ficha', texto: 'Mi ficha', detalle: 'Tus datos personales y de contacto', href: null, ruta: '/mi-perfil', color: 'azul', icono: 'pi pi-id-card' });
+    return [...docs, ...accesos];
+  });
 
   /** Vencidas primero, despues las de hoy y las sin fecha; hasta 6. */
   readonly tareasDelDia = computed(() => {
@@ -392,7 +417,7 @@ export class Inicio implements OnInit, OnDestroy {
       const resumen = await this.api.get<ResumenAgendaDto>('/agenda/resumen');
       this.resumen.set(resumen);
       const hoy = resumen.hoy;
-      const hasta = sumarDias(hoy, 3);
+      const hasta = sumarDias(hoy, 6);
       const veEquipo = this.auth.tiene('agenda.equipo') || this.auth.tiene('agenda.todos');
       const [tareas, asistencia, permisos, , metricas, cumples, ausencias, avisos, resumenNotif, documentos, vac, ficha, salud] = await Promise.all([
         this.api.get<TareaDto[]>('/tareas/mias', { estado: 'pendiente' }).catch(() => []),
@@ -406,7 +431,7 @@ export class Inicio implements OnInit, OnDestroy {
         this.cargarAnuncios().then(() => null),
         this.esGestion()
           ? this.api
-              .get<{ hoy: KpiDia & { horasExtra: number }; sinMarcarHoy?: Array<{ nombre: string; sucursal: string }>; retrasosHoy?: Array<{ nombre: string; sucursal: string; minutos: number }> }>('/dashboard/metricas', { dia: hoy })
+              .get<{ hoy: KpiDia & { horasExtra: number }; sinMarcarHoy?: Array<{ nombre: string; sucursal: string; fotoUrl?: string | null }>; retrasosHoy?: Array<{ nombre: string; sucursal: string; minutos: number }> }>('/dashboard/metricas', { dia: hoy })
               .catch(() => null)
           : Promise.resolve(null),
         this.api
@@ -417,7 +442,7 @@ export class Inicio implements OnInit, OnDestroy {
           .catch(() => []),
         veEquipo
           ? this.api
-              .get<Array<{ meta: { nombre: string; tipoEtiqueta: string; medioDia: boolean } }>>('/agenda/ausencias', { desde: hoy, hasta: hoy })
+              .get<Array<{ meta: { nombre: string; tipoEtiqueta: string; medioDia: boolean; fotoUrl?: string | null } }>>('/agenda/ausencias', { desde: hoy, hasta: hoy })
               .catch(() => [])
           : Promise.resolve([]),
         this.api.get<Array<AvisoLite & { leida: string | null }>>('/notificaciones').catch(() => []),
@@ -435,7 +460,7 @@ export class Inicio implements OnInit, OnDestroy {
       this.vinculado.set(asistencia?.vinculado ?? false);
       const dias = asistencia?.empleado?.dias ?? [];
       this.miDia.set(dias.find((d) => d.fecha === hoy) ?? null);
-      this.semana.set(dias.slice(0, 4));
+      this.semana.set(dias.slice(0, 7));
       this.permisos.set(permisos);
       this.equipoHoy.set(metricas?.hoy ?? null);
       this.sinMarcarHoy.set(metricas?.sinMarcarHoy ?? []);
@@ -448,10 +473,11 @@ export class Inicio implements OnInit, OnDestroy {
         })),
       );
       this.ausenciasHoy.set(
-        ausencias.map((a) => ({ nombre: a.meta.nombre, detalle: a.meta.tipoEtiqueta + (a.meta.medioDia ? ' (medio dia)' : '') })),
+        ausencias.map((a) => ({ nombre: a.meta.nombre, detalle: a.meta.tipoEtiqueta + (a.meta.medioDia ? ' (medio día)' : ''), fotoUrl: a.meta.fotoUrl ?? null })),
       );
       this.avisos.set(avisos.filter((n) => !n.leida).slice(0, 5));
       this.bandeja.set(resumenNotif?.bandeja ?? 0);
+      this.noLeidas.set(Math.max(resumenNotif?.noLeidas ?? 0, this.avisos().length));
       this.documentos.set(documentos);
       // Ganados incluye lo sumado a mano; tomados, lo del sistema mas lo registrado como tomado antes.
       this.saldoVac.set(
@@ -464,7 +490,6 @@ export class Inicio implements OnInit, OnDestroy {
           ? { cargo: ficha.ficha?.cargo ?? null, area: ficha.area, sucursal: ficha.sucursal?.codigo ?? null, jefeDirecto: ficha.jefeDirecto, aprueba: ficha.aprueba }
           : null,
       );
-      this.retrasosHoy.set(metricas?.retrasosHoy ?? []);
       this.saludOrg.set(salud ? { sinUsuarioConGente: salud.sinUsuarioConGente, rolJefeSinGente: salud.rolJefeSinGente, sinCargo: salud.sinCargo.length } : null);
     } finally {
       this.cargando.set(false);
@@ -480,6 +505,7 @@ export class Inicio implements OnInit, OnDestroy {
     try {
       await this.api.post('/tareas', { titulo });
       this.quickTitulo = '';
+      this.creandoTarea.set(false);
       this.tareas.set(
         await this.api.get<TareaDto[]>('/tareas/mias', { estado: 'pendiente' }).catch(() => []),
       );
@@ -500,11 +526,27 @@ export class Inicio implements OnInit, OnDestroy {
     }
   }
 
-  vencida(t: TareaDto): boolean {
-    const hoy = this.resumen()?.hoy ?? '';
-    const f = t.fechaLimite?.slice(0, 10);
-    return !!f && f < hoy;
+  /** Nueva tarea en linea (boton "Nueva" de Mis tareas). */
+  readonly creandoTarea = signal(false);
+  private readonly inputNuevaTarea = viewChild<ElementRef<HTMLInputElement>>('nuevaTarea');
+
+  abrirNuevaTarea(): void {
+    this.creandoTarea.set(!this.creandoTarea());
+    if (this.creandoTarea()) setTimeout(() => this.inputNuevaTarea()?.nativeElement.focus());
   }
+
+  /** Chip de la fecha limite: Vencida, Vence hoy, Mañana o "30 sep". */
+  chipTarea(t: TareaDto): { texto: string; color: 'rojo' | 'naranja' | 'azul' | 'gris' } | null {
+    const f = t.fechaLimite?.slice(0, 10);
+    if (!f) return null;
+    const hoy = this.resumen()?.hoy ?? isoDe(new Date());
+    if (f < hoy) return { texto: 'Vencida', color: 'rojo' };
+    if (f === hoy) return { texto: 'Vence hoy', color: 'naranja' };
+    if (f === sumarDias(hoy, 1)) return { texto: 'Mañana', color: 'azul' };
+    const d = new Date(`${f}T12:00:00`);
+    return { texto: `${d.getDate()} ${MESES[d.getMonth()]!.slice(0, 3)}`, color: 'gris' };
+  }
+
 
   // ---------- mi dia ----------
 
@@ -551,6 +593,69 @@ export class Inicio implements OnInit, OnDestroy {
     return { estado, ms: Math.max(0, ms), entrada };
   });
 
+  /** Estado del reloj en palabras, con el color del punto. */
+  readonly estadoReloj = computed<{ texto: string; punto: 'naranja' | 'verde' | 'gris' }>(() => {
+    if (!this.vinculado()) return { texto: 'Tu cuenta no está vinculada al biométrico', punto: 'gris' };
+    const j = this.jornada();
+    if (!j) return { texto: 'Hoy no es día laborable', punto: 'gris' };
+    switch (j.estado) {
+      case 'sin_entrada':
+        return { texto: 'Aún no marcaste entrada', punto: 'naranja' };
+      case 'trabajando':
+        return { texto: `Trabajando desde las ${j.entrada}`, punto: 'verde' };
+      case 'descanso':
+        return { texto: 'En descanso', punto: 'naranja' };
+      default:
+        return { texto: 'Jornada cerrada', punto: 'gris' };
+    }
+  });
+
+  /**
+   * La linea del turno de hoy (06 a 20 h): los tramos esperados del horario
+   * (dos si hay descanso) y la marca AHORA, en porcentajes del ancho.
+   */
+  readonly lineaTurno = computed(() => {
+    const dia = this.miDia();
+    const aMin = (rol: string) => {
+      const v = dia?.asignaciones.find((a) => a.rol === rol)?.esperado;
+      if (!v) return null;
+      const [h, m] = v.split(':').map(Number);
+      return (h ?? 0) * 60 + (m ?? 0);
+    };
+    const pos = (min: number) => ((Math.min(Math.max(min, LINEA_DESDE), LINEA_HASTA) - LINEA_DESDE) / (LINEA_HASTA - LINEA_DESDE)) * 100;
+    const e1 = aMin('entrada_jornada');
+    const s2 = aMin('salida_jornada');
+    const s1 = aMin('salida_descanso');
+    const e2 = aMin('entrada_descanso');
+    const tramos: Array<{ izq: number; ancho: number }> = [];
+    if (e1 !== null && s2 !== null && s2 > e1) {
+      const partes = s1 !== null && e2 !== null && s1 > e1 && e2 < s2 ? [[e1, s1], [e2, s2]] : [[e1, s2]];
+      for (const [a, b] of partes) tramos.push({ izq: pos(a!), ancho: Math.max(0, pos(b!) - pos(a!)) });
+    }
+    const ahora = this.ahora();
+    const minAhora = ahora.getHours() * 60 + ahora.getMinutes();
+    return {
+      tramos,
+      ahora: minAhora >= LINEA_DESDE && minAhora <= LINEA_HASTA ? pos(minAhora) : null,
+      rango: dia ? this.rangoEsperado(dia) : null,
+      horas: dia ? this.horasEsperadas(dia) : null,
+    };
+  });
+
+  readonly horasLinea = ['06', '08', '10', '12', '14', '16', '18', '20'];
+
+  /** Ficha de un dia de la semana: "HOY · SÁB 26" o "DOM 27", y que mostrar. */
+  fichaDia(d: DiaReporteDto): { nombre: string; valor: string; tipo: 'hoy' | 'libre' | 'especial' | 'normal' } {
+    const fecha = new Date(`${d.fecha}T12:00:00`);
+    const corto = `${DIAS_CORTOS[fecha.getDay()]} ${fecha.getDate()}`;
+    const esHoy = d.fecha === (this.resumen()?.hoy ?? '');
+    const nombre = esHoy ? `Hoy · ${corto}` : corto;
+    if (d.feriadoNombre) return { nombre, valor: 'Feriado', tipo: esHoy ? 'hoy' : 'especial' };
+    if (d.permiso) return { nombre, valor: 'Permiso', tipo: esHoy ? 'hoy' : 'especial' };
+    if (!d.laborable) return { nombre, valor: 'Libre', tipo: esHoy ? 'hoy' : 'libre' };
+    return { nombre, valor: this.horasEsperadas(d) ?? 'Sin horario', tipo: esHoy ? 'hoy' : 'normal' };
+  }
+
   formatoHms(ms: number): string {
     const total = Math.floor(ms / 1000);
     const h = Math.floor(total / 3600);
@@ -560,28 +665,7 @@ export class Inicio implements OnInit, OnDestroy {
     return `${dos(h)}:${dos(m)}:${dos(s)}`;
   }
 
-  rolMarca(rol: string): string {
-    return ROL_MARCA[rol] ?? rol.replace(/_/g, ' ');
-  }
-
-  hora(v: string | null): string {
-    return v ? v.slice(0, 5) : '-';
-  }
-
-  // ---------- eventos ----------
-
-  colorEvento(tipo?: string): string {
-    return tipo === 'cita' ? '#21b0a0' : '#0149b2';
-  }
-
-  // ---------- tira "Mi horario" ----------
-
-  /** "Jue 25" */
-  diaCorto(fecha: string): { nombre: string; numero: number; esHoy: boolean } {
-    const d = new Date(`${fecha}T12:00:00`);
-    const nombre = DIAS_SEMANA[d.getDay()]!.slice(0, 3);
-    return { nombre: nombre.charAt(0).toUpperCase() + nombre.slice(1), numero: d.getDate(), esHoy: fecha === (this.resumen()?.hoy ?? '') };
-  }
+  // ---------- turno esperado ----------
 
   /** "08:30 – 18:30" con lo esperado del turno; null si no hay jornada. */
   rangoEsperado(dia: DiaReporteDto): string | null {
@@ -614,17 +698,24 @@ export class Inicio implements OnInit, OnDestroy {
     return ((partes[0]?.[0] ?? '') + (partes[1]?.[0] ?? '')).toUpperCase() || '?';
   }
 
-  /** "29 Abr" */
-  fechaCorta(fecha: string): string {
-    const d = new Date(`${fecha}T12:00:00`);
-    const mes = MESES[d.getMonth()]!.slice(0, 3);
-    return `${d.getDate()} ${mes.charAt(0).toUpperCase() + mes.slice(1)}`;
-  }
-
   /** Para el bloque de fecha de los eventos: mes arriba, dia abajo. */
   bloqueFecha(iso: string): { mes: string; dia: number } {
     const d = new Date(iso);
     return { mes: MESES[d.getMonth()]!.slice(0, 3), dia: d.getDate() };
+  }
+
+  /** "14 oct" */
+  fechaCortaMin(fecha: string): string {
+    const d = new Date(`${fecha}T12:00:00`);
+    return `${d.getDate()} ${MESES[d.getMonth()]!.slice(0, 3)}`;
+  }
+
+  /** Color de fondo para las iniciales cuando no hay foto (siempre el mismo por persona). */
+  colorAvatar(nombre: string): string {
+    const paleta = ['#0b4db5', '#29a8e0', '#21b0a0', '#c98a00', '#e0782f', '#3fa34d', '#6a3fd1', '#d1435b'];
+    let h = 0;
+    for (const c of nombre) h = (h * 31 + c.charCodeAt(0)) | 0;
+    return paleta[Math.abs(h) % paleta.length]!;
   }
 
   esHoyCumple(fecha: string): boolean {
@@ -671,6 +762,12 @@ export class Inicio implements OnInit, OnDestroy {
     const d = new Date();
     return `${DIAS_SEMANA[d.getDay()]} ${d.getDate()} de ${MESES[d.getMonth()]}`;
   }
+
+  /** "Sábado 26 de septiembre" para el saludo. */
+  fechaSaludo(): string {
+    const f = this.fechaLarga();
+    return f.charAt(0).toUpperCase() + f.slice(1);
+  }
 }
 
 function msg(e: unknown): string {
@@ -708,22 +805,4 @@ function diasEntre(desde: string, hasta: string): number {
   const a = new Date(`${desde.slice(0, 10)}T12:00:00`);
   const b = new Date(`${hasta.slice(0, 10)}T12:00:00`);
   return Math.round((b.getTime() - a.getTime()) / 86_400_000) + 1;
-}
-
-/** Preferencias chicas del Inicio, por navegador (nunca datos). */
-function leerPreferencia(clave: string, porDefecto: boolean): boolean {
-  try {
-    const v = localStorage.getItem(clave);
-    return v === null ? porDefecto : v === '1';
-  } catch {
-    return porDefecto;
-  }
-}
-
-function guardarPreferencia(clave: string, valor: boolean): void {
-  try {
-    localStorage.setItem(clave, valor ? '1' : '0');
-  } catch {
-    // sin almacenamiento (modo privado): no pasa nada
-  }
 }

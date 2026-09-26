@@ -27,9 +27,7 @@
     </div>
 
     <div class="mb-2.5 flex items-center gap-1.5">
-      <span class="grid size-6 shrink-0 place-items-center rounded-full text-[0.55rem] font-bold text-white" [style.background]="colorDe(anuncio().autor)">
-        {{ iniciales(anuncio().autor) }}
-      </span>
+      @if (anuncio().autor.fotoUrl; as fu) {<img [src]="fu" [alt]="nombreDe(anuncio().autor)" class="size-6 shrink-0 rounded-full object-cover" />} @else {<span class="grid size-6 shrink-0 place-items-center rounded-full text-[0.55rem] font-bold text-white" [style.background]="colorDe(anuncio().autor)">{{ iniciales(anuncio().autor) }}</span>}
       <span class="text-gx-muted truncate text-xs">
         <span class="font-semibold">{{ nombreDe(anuncio().autor) }}</span>
         · <span [title]="anuncio().creado | date: 'dd/MM/yyyy HH:mm'">{{ haceCuanto(anuncio().creado) }}</span>
@@ -148,9 +146,7 @@
     }
     <div class="flex min-h-0 flex-col" [class.overflow-y-auto]="dos" [class.border-l]="dos" [class.border-gx-border-soft]="dos">
       <header class="flex items-start gap-3 px-5 pt-5">
-        <span class="grid size-10 shrink-0 place-items-center rounded-full text-xs font-bold text-white" [style.background]="colorDe(anuncio().autor)">
-          {{ iniciales(anuncio().autor) }}
-        </span>
+        @if (anuncio().autor.fotoUrl; as fu) {<img [src]="fu" [alt]="nombreDe(anuncio().autor)" class="size-10 shrink-0 rounded-full object-cover" />} @else {<span class="grid size-10 shrink-0 place-items-center rounded-full text-xs font-bold text-white" [style.background]="colorDe(anuncio().autor)">{{ iniciales(anuncio().autor) }}</span>}
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-1.5">
             <span class="text-gx-ink text-sm font-bold">{{ nombreDe(anuncio().autor) }}</span>
@@ -305,7 +301,7 @@
           <div class="flex flex-col gap-2.5">
             @for (c of listaComentarios(); track c.id) {
               <div class="flex items-start gap-2">
-                <span class="grid size-8 shrink-0 place-items-center rounded-full text-[0.6rem] font-bold text-white" [style.background]="colorDe(c.usuario)">{{ iniciales(c.usuario) }}</span>
+                @if (c.usuario.fotoUrl; as fu) {<img [src]="fu" [alt]="nombreDe(c.usuario)" class="size-8 shrink-0 rounded-full object-cover" />} @else {<span class="grid size-8 shrink-0 place-items-center rounded-full text-[0.6rem] font-bold text-white" [style.background]="colorDe(c.usuario)">{{ iniciales(c.usuario) }}</span>}
                 <div class="bg-gx-surface border-gx-border-soft min-w-0 flex-1 rounded-2xl rounded-tl-sm border px-3 py-2">
                   <div class="flex items-baseline gap-2">
                     <span class="text-xs font-bold">{{ nombreDe(c.usuario) }}</span>

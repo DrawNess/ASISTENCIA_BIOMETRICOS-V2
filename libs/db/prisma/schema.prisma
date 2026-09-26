@@ -256,6 +256,7 @@ model Empleado {
   dispositivoHabitual Dispositivo?       @relation("EmpleadoDispositivoHabitual", fields: [dispositivoHabitualId], references: [id])
   usuario             Usuario?
   ficha               EmpleadoFicha?
+  foto                EmpleadoFoto?
   marcaciones         Marcacion[]
   horarios            EmpleadoHorario[]
   reglas              ReglaTolerancia[]
@@ -1026,4 +1027,18 @@ model Documento {
 
   @@index([empresaId, archivado])
   @@map("documento")
+}
+
+/// Foto de perfil corporativa del empleado (la sube el mismo o RRHH). La ficha
+/// guarda en foto_url la ruta para mostrarla, con ?v= para que el navegador la
+/// renueve cuando cambia.
+model EmpleadoFoto {
+  empleadoId  Int      @id @map("empleado_id")
+  mime        String
+  datos       Bytes
+  actualizado DateTime @updatedAt @db.Timestamptz(6)
+
+  empleado Empleado @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
+
+  @@map("empleado_foto")
 }

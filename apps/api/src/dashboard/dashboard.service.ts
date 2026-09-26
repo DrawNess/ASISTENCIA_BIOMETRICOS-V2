@@ -51,7 +51,7 @@ export interface MetricasDashboard {
   horas: { trabajadas: number; esperadas: number; extras: number };
   dispositivos: Array<{ id: number; nombre: string; sucursal: string }>;
   // Bloques accionables (Ronda 2)
-  sinMarcarHoy: Array<{ nombre: string; sucursal: string; area: string | null }>;
+  sinMarcarHoy: Array<{ nombre: string; sucursal: string; area: string | null; fotoUrl: string | null }>;
   /** Quienes llegaron tarde hoy y cuanto (para el Inicio del jefe). */
   retrasosHoy: Array<{ nombre: string; sucursal: string; minutos: number }>;
   permisosPendientes: number;
@@ -197,7 +197,7 @@ export class DashboardService {
             } else {
               hoy.ausentes += 1;
               hoy.sinMarcar += 1;
-              sinMarcarHoy.push({ nombre: emp.nombre, sucursal: emp.sucursal, area: emp.area });
+              sinMarcarHoy.push({ nombre: emp.nombre, sucursal: emp.sucursal, area: emp.area, fotoUrl: emp.fotoUrl ?? null });
             }
             if (d.retrasoMin > 0) {
               hoy.retrasos += 1;

@@ -38,6 +38,8 @@ export interface FichaDto {
   banco?: string | null;
   numeroCuenta?: string | null;
   titularCuenta?: string | null;
+  /** Foto de perfil corporativa (ruta con ?v=); la maneja su propio endpoint. */
+  fotoUrl?: string | null;
   contactos?: ContactoDto[];
 }
 
@@ -186,6 +188,51 @@ export class FichaTrabajador implements OnInit {
     return v ? v.slice(0, 10) : '';
   }
 
+  // ---------- foto de perfil corporativa ----------
+
+  readonly subiendoFoto = signal(false);
+
+  private rutaFoto(): string {
+    const id = this.empleadoId();
+    return id ? `/empleados/${id}/foto` : '/mi-ficha/foto';
+  }
+
+  /** Elegir foto: se recorta al centro en cuadrado y se achica a 512 px antes de subirla. */
+  async elegirFoto(evento: Event): Promise<void> {
+    const input = evento.target as HTMLInputElement;
+    const archivo = input.files?.[0];
+    input.value = '';
+    if (!archivo) return;
+    if (!archivo.type.startsWith('image/')) {
+      this.toast.add({ severity: 'warn', summary: 'Elegí una imagen (JPG, PNG o WebP)' });
+      return;
+    }
+    this.subiendoFoto.set(true);
+    try {
+      const dataUrl = await recortarCuadrado(archivo, 512);
+      const r = await this.api.put<{ fotoUrl: string }>(this.rutaFoto(), {
+        mime: 'image/jpeg',
+        base64: dataUrl.split(',')[1] ?? '',
+      });
+      this.f.update((f) => ({ ...f, fotoUrl: r.fotoUrl }));
+      this.toast.add({ severity: 'success', summary: 'Foto actualizada', detail: 'Ya se ve en el Inicio y en el tablón.' });
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo subir la foto', detail: msg(e) });
+    } finally {
+      this.subiendoFoto.set(false);
+    }
+  }
+
+  async quitarFoto(): Promise<void> {
+    try {
+      await this.api.del(this.rutaFoto());
+      this.f.update((f) => ({ ...f, fotoUrl: null }));
+      this.toast.add({ severity: 'success', summary: 'Foto quitada' });
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo quitar', detail: msg(e) });
+    }
+  }
+
   async guardar(): Promise<void> {
     this.guardando.set(true);
     try {
@@ -214,4 +261,36 @@ function msg(e: unknown): string {
   return e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
     ? e.error.message
     : 'Algo salio mal';
+}
+
+/** Recorta la imagen al centro en un cuadrado de `lado` px y la devuelve como JPEG (dataURL). */
+function recortarCuadrado(archivo: File, lado: number): Promise<string> {
+  return new Promise((resolver, rechazar) => {
+    const url = URL.createObjectURL(archivo);
+    const imagen = new Image();
+    imagen.onload = () => {
+      URL.revokeObjectURL(url);
+      const corte = Math.min(imagen.width, imagen.height);
+      const sx = (imagen.width - corte) / 2;
+      const sy = (imagen.height - corte) / 2;
+      const destino = Math.min(lado, corte);
+      const lienzo = document.createElement('canvas');
+      lienzo.width = destino;
+      lienzo.height = destino;
+      const ctx = lienzo.getContext('2d');
+      if (!ctx) {
+        rechazar(new Error('Tu navegador no pudo procesar la imagen'));
+        return;
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, destino, destino);
+      ctx.drawImage(imagen, sx, sy, corte, corte, 0, 0, destino, destino);
+      resolver(lienzo.toDataURL('image/jpeg', 0.86));
+    };
+    imagen.onerror = () => {
+      URL.revokeObjectURL(url);
+      rechazar(new Error('No se pudo leer la imagen'));
+    };
+    imagen.src = url;
+  });
 }

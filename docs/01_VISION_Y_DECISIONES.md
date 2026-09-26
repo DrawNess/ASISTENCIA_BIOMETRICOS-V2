@@ -714,3 +714,40 @@ numero podia abrir, comentar o bajar las fotos de un anuncio de otra area.
 cuadradas del Inicio; el detalle es un componente compartido
 (`anuncio-dialogo`). El modulo de anuncios importa el de agenda
 (`EventosService`, `RecordatoriosService`).
+
+## ADR-033 · Inicio v2 según maqueta y foto de perfil corporativa (2026-09-26)
+
+**Contexto.** El usuario entregó una maqueta del Inicio (`maqueta-inicio (2).html`)
+como fuente de verdad: "Mi día" arriba, tres columnas 1 : 2 : 1.13 a la misma
+altura y el tablón como carrusel con comentarios. Pidió además que cada persona
+pueda subir su foto corporativa, para que los avatares dejen de ser iniciales.
+
+**Decisión.**
+- **Solo el contenido de /inicio.** Menú lateral y barra superior no cambian.
+  Los estilos viven en `features/inicio/inicio-v2.css`, cuelgan todos de
+  `.inicio-v2` y usan variables `--gx-*` con los colores y medidas de la
+  maqueta (azul `#0B4DB5`). Adentro de `.inicio-v2` se redefinen los tokens de
+  la app y de PrimeNG, así el diálogo de detalle del anuncio toma el mismo
+  estilo sin tocar /anuncios. La fuente es la de la app.
+- **Mi día.** Cronómetro con su estado real, "Ver mis fichajes" (las marcas
+  vienen del biométrico: no hay marcación web), barra de Pomodoro con sus
+  opciones en un popover, línea del turno 06–20 h con la marca AHORA y la
+  semana en siete fichas.
+- **Tablón.** Tarjeta propia del Inicio (`tablon-inicio`): foto apaisada
+  entera, reacciones, contadores, el último comentario y una caja que comenta
+  directo. Sin "me gusta" ni respuestas por comentario: se responde con otro
+  comentario. Las reacciones suman ☕ y 😄 (ocho en total).
+- **Celebraciones.** Solo cumpleaños, con ícono y sin emoji.
+- **Foto de perfil corporativa.** Tabla `empleado_foto` (migración
+  `foto_de_perfil`). La sube el trabajador desde Mi perfil o RRHH desde la
+  ficha (`PUT/DELETE /mi-ficha/foto`, `/empleados/:id/foto`); la web la
+  recorta en cuadrado y la achica a 512 px. `GET /empleados/:id/foto` la
+  sirve a cualquiera de la empresa; la ficha guarda la ruta con `?v=` para que
+  el navegador la renueve. Autores y comentarios del tablón, "no han fichado"
+  y ausencias de hoy traen la foto; si no hay, iniciales de color.
+- Por debajo de 1280 px el Inicio pasa a una columna: Mi día, tablón,
+  pendientes y tareas primero.
+
+**Consecuencias.** El Inicio usa un azul apenas distinto al del resto de la
+app, a propósito y solo ahí. La marcación desde la calle queda para la app de
+vendedores, que se encarará aparte.

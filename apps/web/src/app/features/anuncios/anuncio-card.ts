@@ -36,7 +36,8 @@ export interface AnuncioDto {
   actualizado?: string;
   eventoFecha: string | null;
   eventoLugar: string | null;
-  autor: { id: number; nombreCompleto: string | null; email: string };
+  /** fotoUrl: la foto corporativa del autor, si la subio. */
+  autor: { id: number; nombreCompleto: string | null; email: string; fotoUrl?: string | null };
   area: { id: number; nombre: string; color: string | null } | null;
   fotos: number[];
   vistosTotal: number;
@@ -58,13 +59,13 @@ export interface AnuncioDto {
 }
 
 /** Los emojis del selector, en el mismo orden que la API. */
-export const EMOJIS = ['👍', '❤️', '🎉', '👏', '😂', '🙌'];
+export const EMOJIS = ['👍', '❤️', '🎉', '👏', '😂', '😄', '🙌', '☕'];
 
 export interface ComentarioDto {
   id: number;
   cuerpo: string;
   creado: string;
-  usuario: { id: number; nombreCompleto: string | null; email: string };
+  usuario: { id: number; nombreCompleto: string | null; email: string; fotoUrl?: string | null };
 }
 
 export interface LectorDto {

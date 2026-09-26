@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { tiene } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
@@ -246,4 +246,81 @@ export class FichasService {
     if (!u.empleadoId) return { vinculado: false as const };
     return { vinculado: true as const, ...(await this.obtener(u, u.empleadoId)) };
   }
+
+  // ---------- foto de perfil corporativa ----------
+
+  /**
+   * Sube o reemplaza la foto (la propia, o cualquiera si gestiona fichas).
+   * La web la manda ya recortada en cuadrado y achicada; aca se valida el
+   * formato y el peso. La ficha queda con la ruta para mostrarla.
+   */
+  async subirFoto(u: UsuarioSesion, empleadoId: number, foto: { mime: string; base64: string }) {
+    if (!this.puedeEditar(u, empleadoId)) throw new ForbiddenException('No puedes cambiar esta foto');
+    await this.empleadoDeLaEmpresa(u, empleadoId);
+    if (!MIMES_FOTO.has(foto.mime)) throw new BadRequestException('La foto tiene que ser JPG, PNG o WebP');
+    const datos = Buffer.from(foto.base64, 'base64');
+    if (datos.length === 0 || datos.length > MAX_FOTO_BYTES) {
+      throw new BadRequestException('La foto puede pesar hasta 2 MB');
+    }
+    const fotoUrl = `/api/v1/empleados/${empleadoId}/foto?v=${Date.now()}`;
+    await this.prisma.client.$transaction([
+      this.prisma.client.empleadoFoto.upsert({
+        where: { empleadoId },
+        create: { empleadoId, mime: foto.mime, datos },
+        update: { mime: foto.mime, datos },
+      }),
+      this.prisma.client.empleadoFicha.upsert({
+        where: { empleadoId },
+        create: { empleadoId, fotoUrl },
+        update: { fotoUrl },
+      }),
+    ]);
+    await this.auditarFoto(u, empleadoId, 'subir', datos.length);
+    return { fotoUrl };
+  }
+
+  async quitarFoto(u: UsuarioSesion, empleadoId: number) {
+    if (!this.puedeEditar(u, empleadoId)) throw new ForbiddenException('No puedes cambiar esta foto');
+    await this.empleadoDeLaEmpresa(u, empleadoId);
+    await this.prisma.client.$transaction([
+      this.prisma.client.empleadoFoto.deleteMany({ where: { empleadoId } }),
+      this.prisma.client.empleadoFicha.updateMany({ where: { empleadoId }, data: { fotoUrl: null } }),
+    ]);
+    await this.auditarFoto(u, empleadoId, 'quitar', 0);
+    return { fotoUrl: null };
+  }
+
+  /** La foto la ve cualquiera de la empresa: es la foto corporativa, como en un organigrama. */
+  async foto(u: UsuarioSesion, empleadoId: number) {
+    const foto = await this.prisma.client.empleadoFoto.findFirst({
+      where: { empleadoId, empleado: { empresaId: u.empresaId } },
+      select: { mime: true, datos: true },
+    });
+    if (!foto) throw new NotFoundException('Sin foto');
+    return foto;
+  }
+
+  private async empleadoDeLaEmpresa(u: UsuarioSesion, empleadoId: number): Promise<void> {
+    const e = await this.prisma.client.empleado.findFirst({
+      where: { id: empleadoId, empresaId: u.empresaId },
+      select: { id: true },
+    });
+    if (!e) throw new NotFoundException('Empleado no encontrado');
+  }
+
+  private async auditarFoto(u: UsuarioSesion, empleadoId: number, accion: 'subir' | 'quitar', bytes: number) {
+    await this.prisma.client.auditoria.create({
+      data: {
+        empresaId: u.empresaId,
+        usuarioId: u.id,
+        accion: 'ficha.foto',
+        entidad: 'empleado',
+        entidadId: String(empleadoId),
+        despues: { accion, bytes, propia: u.empleadoId === empleadoId },
+      },
+    });
+  }
 }
+
+const MIMES_FOTO = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_FOTO_BYTES = 2 * 1024 * 1024;

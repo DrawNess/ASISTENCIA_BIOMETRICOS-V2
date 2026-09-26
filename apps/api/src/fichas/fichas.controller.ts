@@ -2,12 +2,15 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
   Put,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { SessionGuard } from '../auth/session.guard';
@@ -61,6 +64,38 @@ const fichaSchema = z.object({
 export class FichasController {
   constructor(private readonly fichas: FichasService) {}
 
+  // ---------- foto de perfil corporativa ----------
+
+  @Put('mi-ficha/foto')
+  subirMiFoto(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    return this.fichas.subirFoto(u, u.empleadoId ?? 0, parseFoto(body));
+  }
+
+  @Delete('mi-ficha/foto')
+  quitarMiFoto(@UsuarioActual() u: UsuarioSesion) {
+    return this.fichas.quitarFoto(u, u.empleadoId ?? 0);
+  }
+
+  @Put('empleados/:id/foto')
+  subirFoto(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
+    return this.fichas.subirFoto(u, id, parseFoto(body));
+  }
+
+  @Delete('empleados/:id/foto')
+  quitarFoto(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    return this.fichas.quitarFoto(u, id);
+  }
+
+  /** Los bytes de la foto; la URL lleva ?v= asi que se puede cachear sin miedo. */
+  @Get('empleados/:id/foto')
+  async verFoto(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number, @Res() res: FastifyReply) {
+    const foto = await this.fichas.foto(u, id);
+    void res
+      .header('Content-Type', foto.mime)
+      .header('Cache-Control', 'private, max-age=31536000, immutable')
+      .send(Buffer.from(foto.datos));
+  }
+
   @Get('mi-ficha')
   mia(@UsuarioActual() u: UsuarioSesion) {
     return this.fichas.mia(u);
@@ -90,4 +125,15 @@ export class FichasController {
     if (!r.success) throw new BadRequestException(r.error.issues[0]?.message ?? 'Datos invalidos');
     return r.data;
   }
+}
+
+const fotoSchema = z.object({
+  mime: z.string().max(50),
+  base64: z.string().min(1).max(3_000_000), // ~2 MB decodificados
+});
+
+function parseFoto(body: unknown) {
+  const r = fotoSchema.safeParse(body);
+  if (!r.success) throw new BadRequestException(r.error.issues[0]?.message ?? 'Foto invalida');
+  return r.data;
 }
