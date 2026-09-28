@@ -81,6 +81,53 @@ interface DiaAnio {
   puntos: string[];
 }
 
+/** Un renglon de la vista Lista: el item con todo su detalle. */
+interface ItemLista {
+  clave: string;
+  ev: EventApi;
+  tipo: string;
+  titulo: string;
+  /** "Tarea · Alta · De Victor Manuel": lo primero es el tipo. */
+  meta: string[];
+  /** Datos con icono: de quien es la tarea, fecha limite, lugar... */
+  datos: Array<{ icono: string; texto: string; alerta?: boolean }>;
+  /** Descripcion, motivo o nota (una linea). */
+  nota: string | null;
+  hora: string | null;
+  horaFin: string | null;
+  color: string;
+  icono: string;
+  persona: { nombre: string; fotoUrl: string | null } | null;
+  /** Tarea propia: se completa desde la lista. */
+  tarea: TareaDto | null;
+  /** La tarea con todo su detalle (propia o de mi equipo): se abre al tocarla. */
+  tareaVer: TareaDto | null;
+  hecha: boolean;
+  vencida: boolean;
+}
+
+/** Un dia de la vista Lista (se muestran todos, tengan o no algo). */
+interface DiaLista {
+  iso: string;
+  dia: number;
+  semana: string;
+  mes: string;
+  esHoy: boolean;
+  pasado: boolean;
+  items: ItemLista[];
+}
+
+/** Orden de lo que es de todo el dia: primero lo que afecta a todos. */
+const ORDEN_TIPO: Record<string, number> = { feriado: 0, cumple: 1, ausencia: 2, permiso: 3, evento: 4, cita: 5, tarea: 6, ocupado: 7 };
+const ICONO_TIPO: Record<string, string> = {
+  evento: 'pi-calendar',
+  cita: 'pi-clock',
+  feriado: 'pi-flag',
+  permiso: 'pi-file',
+  ocupado: 'pi-lock',
+  tarea: 'pi-check-square',
+};
+
 const VISTAS: Array<{ valor: string; etiqueta: string }> = [
   { valor: 'multiMonthYear', etiqueta: 'Año' },
   { valor: 'dayGridMonth', etiqueta: 'Mes' },
@@ -227,6 +274,69 @@ export class Agenda implements OnInit {
     });
   });
 
+  /**
+   * Vista Lista: todos los dias del rango, cada item con su detalle (quien,
+   * de cuando a cuando, prioridad, quien la asigno...). Igual que el anio,
+   * se arma con lo que cargo FullCalendar.
+   */
+  readonly rangoVista = signal<{ desde: Date; hasta: Date } | null>(null);
+  readonly diasLista = computed<DiaLista[]>(() => {
+    const rango = this.rangoVista();
+    if (!rango) return [];
+    const porDia = this.itemsPorDia();
+    // Mis tareas y, para el jefe, las de su equipo (asi la agenda de alguien de su gente trae el detalle)
+    const tareas = new Map([...this.equipo(), ...this.mias()].map((t) => [t.id, t]));
+    const dias: DiaLista[] = [];
+    const d = new Date(rango.desde);
+    for (let i = 0; d < rango.hasta && i < 62; i++, d.setDate(d.getDate() + 1)) {
+      const dia = new Date(d);
+      const iso = isoDe(dia);
+      // Primero lo de todo el dia (sin hora), despues por hora
+      const items = (porDia.get(iso) ?? [])
+        .map((x) => this.itemLista(x.ev, dia, tareas))
+        .sort((a, b) => (a.hora ?? '').localeCompare(b.hora ?? '') || (ORDEN_TIPO[a.tipo] ?? 9) - (ORDEN_TIPO[b.tipo] ?? 9));
+      dias.push({
+        iso,
+        dia: d.getDate(),
+        semana: DIAS[d.getDay()]!.slice(0, 3),
+        mes: MESES[d.getMonth()]!.slice(0, 3),
+        esHoy: iso === this.hoy,
+        pasado: iso < this.hoy,
+        items,
+      });
+    }
+    return dias;
+  });
+  /** "12 tareas (2 hechas) · 3 ausencias · 1 feriado", con el color de cada tipo. */
+  readonly resumenLista = computed(() => {
+    const vistos = new Map<string, { tipo: string; hecha: boolean; color: string }>();
+    for (const dia of this.diasLista()) for (const it of dia.items) vistos.set(it.clave, { tipo: it.tipo, hecha: it.hecha, color: it.tipo === 'tarea' ? '#3fa34d' : it.color });
+    const nombres: Record<string, [string, string]> = {
+      tarea: ['tarea', 'tareas'],
+      evento: ['evento', 'eventos'],
+      cita: ['cita', 'citas'],
+      ausencia: ['ausencia', 'ausencias'],
+      permiso: ['permiso', 'permisos'],
+      feriado: ['feriado', 'feriados'],
+      cumple: ['cumpleaños', 'cumpleaños'],
+      ocupado: ['ocupado', 'ocupados'],
+    };
+    const conteo = new Map<string, { total: number; hechas: number; color: string }>();
+    for (const v of vistos.values()) {
+      const c = conteo.get(v.tipo) ?? { total: 0, hechas: 0, color: v.color };
+      c.total++;
+      if (v.hecha) c.hechas++;
+      conteo.set(v.tipo, c);
+    }
+    return [...conteo.entries()]
+      .sort(([a], [b]) => (ORDEN_TIPO[b] ?? 9) - (ORDEN_TIPO[a] ?? 9))
+      .map(([tipo, c]) => {
+        const [uno, varios] = nombres[tipo] ?? [tipo, tipo];
+        const texto = `${c.total} ${c.total === 1 ? uno : varios}`;
+        return { tipo, color: c.color, texto: tipo === 'tarea' && c.hechas ? `${texto} (${c.hechas} ${c.hechas === 1 ? 'hecha' : 'hechas'})` : texto };
+      });
+  });
+
   /** Proximas ausencias (panel derecho). */
   readonly proximasAusencias = signal<ProximaAusencia[]>([]);
 
@@ -304,6 +414,7 @@ export class Agenda implements OnInit {
       timeGridDay: { dayHeaderFormat: { weekday: 'long', day: 'numeric', month: 'long' } },
       // Oculta: la vista de anio visible es la de la Agenda (meses chicos)
       multiMonthYear: { eventDisplay: 'none' },
+      listWeek: { eventDisplay: 'none' },
     },
     // "lun." -> "lun" (en mayusculas por CSS)
     dayHeaderContent: (arg) => arg.text.replace(/\./g, ''),
@@ -422,11 +533,129 @@ export class Agenda implements OnInit {
     );
     this.mesMini.set(mesDe(fecha));
     this.anioVista.set(fecha.getFullYear());
+    this.rangoVista.set({ desde: arg.start, hasta: arg.end });
     this.diaAbierto.set(null);
     // Al entrar al anio en curso, si no entra todo, que se vea el mes de hoy
     if (arg.view.type === 'multiMonthYear' && fecha.getFullYear() === new Date().getFullYear()) {
       setTimeout(() => document.querySelector('.ag-anio-actual')?.scrollIntoView({ block: 'nearest' }));
     }
+  }
+
+  // ---------- vista lista ----------
+
+  /** El item de ese dia con el detalle que corresponde a su tipo. */
+  private itemLista(ev: EventApi, dia: Date, tareas: Map<number, TareaDto>): ItemLista {
+    const p = ev.extendedProps as Record<string, unknown>;
+    const tipo = String(p['tipo'] ?? '');
+    const ajeno = ev.classNames.includes('ajeno');
+    const fin = ev.end ? new Date(ev.end.getTime() - 1) : ev.start!;
+    const varios = ev.allDay && isoDe(ev.start!) !== isoDe(fin);
+    const rango = varios ? this.rangoCorto(isoDe(ev.start!), isoDe(fin)) : null;
+    const diaN = varios ? `Día ${diasEntre(ev.start!, dia) + 1} de ${diasEntre(ev.start!, fin) + 1}` : null;
+    const item: ItemLista = {
+      clave: `${tipo}:${ev.id}`,
+      ev,
+      tipo,
+      titulo: ev.title,
+      meta: [],
+      datos: [],
+      nota: null,
+      hora: ev.allDay || !ev.start ? null : horaDe(ev.start),
+      horaFin: ev.allDay || !ev.end ? null : horaDe(ev.end),
+      color: colorPunto(ev),
+      icono: ICONO_TIPO[tipo] ?? 'pi-circle',
+      persona: null,
+      tarea: null,
+      tareaVer: null,
+      hecha: false,
+      vencida: false,
+    };
+    const deOtro = ajeno && this.viendoA() ? `Agenda de ${this.viendoA()!.nombreCompleto || this.viendoA()!.email}` : null;
+    switch (tipo) {
+      case 'tarea': {
+        // La de otro llega como "ajena-tarea-N"; si es de mi equipo, ya tengo su detalle
+        const id = ajeno ? Number(/tarea-(\d+)$/.exec(String(ev.id))?.[1]) : Number(p['tareaId']);
+        const t = tareas.get(id) ?? null;
+        item.tareaVer = t;
+        const prioridad = (t?.prioridad ?? p['prioridad']) as TareaDto['prioridad'] | undefined;
+        item.tarea = ajeno ? null : t;
+        item.hecha = (t?.estado ?? p['estado']) === 'completada';
+        item.vencida = !item.hecha && isoDe(dia) < this.hoy;
+        item.meta = [
+          'Tarea',
+          prioridad ? `Prioridad ${this.etiquetaPrioridad(prioridad).toLowerCase()}` : null,
+          item.hecha ? 'Hecha' : item.vencida ? 'Vencida' : null,
+          t && t.pomodoros > 0 ? `${t.pomodoros} pom` : null,
+        ].filter((x): x is string => !!x);
+        item.datos = [
+          { icono: 'pi-user', texto: this.deQuienEs(t) },
+          { icono: 'pi-calendar', texto: this.fechaLimiteTexto(t?.fechaLimite?.slice(0, 10) ?? isoDe(dia), item.hecha), alerta: item.vencida },
+        ];
+        item.nota = t?.descripcion ?? null;
+        break;
+      }
+      case 'ausencia':
+        item.titulo = String(p['nombre'] ?? ev.title);
+        item.persona = { nombre: item.titulo, fotoUrl: (p['fotoUrl'] as string | null) ?? null };
+        item.meta = [
+          `${mayuscula(String(p['tipoEtiqueta'] ?? 'Ausencia'))}${p['medioDia'] ? ' (medio día)' : ''}`,
+          rango ?? 'Todo el día',
+          diaN,
+          (p['cargo'] as string | null) ?? (p['area'] as string | null),
+        ].filter((x): x is string => !!x);
+        item.nota = (p['motivo'] as string | null) ?? null;
+        break;
+      case 'cumple':
+        item.titulo = `Cumpleaños de ${String(p['nombre'] ?? ev.title.replace(/^Cumple /, ''))}`;
+        item.persona = { nombre: String(p['nombre'] ?? ''), fotoUrl: (p['fotoUrl'] as string | null) ?? null };
+        item.meta = ['Cumpleaños'];
+        break;
+      case 'permiso':
+        item.titulo = mayuscula(ev.title.replace(/^Permiso: /, 'Permiso de '));
+        item.meta = ['Permiso aprobado', p['medioDia'] ? 'Medio día' : null, rango, diaN, deOtro].filter((x): x is string => !!x);
+        break;
+      case 'evento':
+      case 'cita':
+        item.meta = [tipo === 'cita' ? 'Cita' : 'Evento', p['serie'] ? 'Se repite' : null, rango, diaN, deOtro].filter((x): x is string => !!x);
+        if (p['lugar']) item.datos = [{ icono: 'pi-map-marker', texto: String(p['lugar']) }];
+        item.nota = (p['descripcion'] as string | null) ?? null;
+        break;
+      case 'feriado':
+        item.meta = ['Feriado'];
+        break;
+      default:
+        item.meta = [mayuscula(tipo || 'Ocupado'), deOtro].filter((x): x is string => !!x);
+    }
+    return item;
+  }
+
+  /** "Asignada a ti por Victor Manuel", "Tuya (la creaste tú)" o, en la agenda de otro, "De Guisela Yapiticona". */
+  private deQuienEs(t: TareaDto | null): string {
+    if (!t) {
+      const otro = this.viendoA();
+      return otro ? `De ${otro.nombreCompleto || otro.email}` : 'Tuya';
+    }
+    const yo = this.auth.usuario()?.id;
+    const para = t.asignadoId === yo ? 'ti' : nombreDe(t.asignado);
+    if (t.creadaPorId === t.asignadoId) return t.asignadoId === yo ? 'Tuya (la creaste tú)' : `De ${para}`;
+    const por = t.creadaPorId === yo ? 'ti' : nombreDe(t.creadaPor);
+    return `Asignada a ${para} por ${por}`;
+  }
+
+  /** "Fecha límite: hoy, lun 28 sep", "Fecha límite: vie 2 oct" o "Venció el vie 25 sep". */
+  private fechaLimiteTexto(iso: string, hecha: boolean): string {
+    const [a, m, d] = iso.split('-').map(Number);
+    const f = new Date(a!, m! - 1, d!);
+    const corta = `${DIAS[f.getDay()]!.slice(0, 3)} ${f.getDate()} ${MESES[f.getMonth()]!.slice(0, 3)}`;
+    if (!hecha && iso < this.hoy) return `Venció el ${corta}`;
+    if (iso === this.hoy) return `Fecha límite: hoy, ${corta}`;
+    const manana = isoDe(new Date(Date.now() + 86_400_000));
+    return iso === manana ? `Fecha límite: mañana, ${corta}` : `Fecha límite: ${corta}`;
+  }
+
+  abrirItemLista(it: ItemLista): void {
+    if (it.tareaVer) this.editar(it.tareaVer);
+    else this.abrirItem(it.ev);
   }
 
   // ---------- vista de anio ----------
@@ -1029,6 +1258,17 @@ function colorPunto(e: EventApi): string {
   const tipo = String(e.extendedProps['tipo'] ?? '');
   if (tipo === 'tarea') return e.backgroundColor || '#3fa34d';
   return COLOR_PUNTO[tipo] ?? (e.backgroundColor || '#0b4db5');
+}
+
+function horaDe(d: Date): string {
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** Dias de calendario entre dos fechas (sin importar la hora). */
+function diasEntre(a: Date, b: Date): number {
+  const x = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
+  const y = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
+  return Math.round((y - x) / 86_400_000);
 }
 
 function isoDe(d: Date): string {

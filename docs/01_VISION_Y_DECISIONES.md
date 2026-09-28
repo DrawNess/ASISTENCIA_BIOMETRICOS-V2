@@ -841,6 +841,22 @@ encabezado, el backend, las rutas ni los datos que pide el calendario.
   traer los datos. Los meses chicos se arman con lo que cargó (`eventsSet`).
   Así la búsqueda, las capas y "Buscar personas" funcionan igual en la vista
   Año.
+- **Vista Lista con detalle:**
+  - **Días:** muestra los siete días de la semana, también los vacíos ("Nada
+    agendado"). Arriba va un resumen ("8 tareas · 1 permiso · 1 ausencia").
+    La fecha grande a la izquierda queda fija al bajar; hoy va en círculo
+    azul y los días pasados, apagados.
+  - **Cada item** lleva la hora (o "Todo el día"), una marca y su detalle:
+    - La marca es un check para completar tus tareas desde ahí, la foto de
+      quien falta o cumple años, o un icono por tipo.
+  - **Ausencias:** tipo, rango, "Día 2 de 4", cargo o área y motivo.
+  - **Tareas:** prioridad, de quién es ("Asignada a ti por Victor Manuel",
+    "Tuya (la creaste tú)"), fecha límite ("hoy", "mañana" o "Venció el…") y
+    su nota.
+  - **Agenda de alguien de tu equipo:** el jefe ve el detalle de las tareas
+    de esa persona, porque se cruzan con su pestaña Equipo.
+  - **Eventos y citas:** lugar, "Se repite" y descripción.
+  - **Celular:** la fecha pasa arriba del día y la hora arriba del título.
 
   Los estilos van en `agenda-v2.css`, colgados de `.agenda-v2` e importados
   desde `styles.css`, igual que el Inicio v2. Las variables se comparten con

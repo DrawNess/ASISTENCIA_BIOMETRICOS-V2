@@ -121,8 +121,87 @@
     </aside>
 
     <!-- ============ Calendario ============ -->
-    <section class="ag-cal agenda-cal" [class.ag-cal-anio]="vista() === 'multiMonthYear'" aria-label="Calendario">
+    <section
+      class="ag-cal agenda-cal"
+      [class.ag-cal-anio]="vista() === 'multiMonthYear'"
+      [class.ag-cal-lista]="vista() === 'listWeek'"
+      aria-label="Calendario"
+    >
       <full-calendar #calendario [options]="opcionesCalendario" />
+      @if (vista() === 'listWeek') {
+        <!-- Vista Lista: todos los dias de la semana, cada item con su detalle -->
+        <div class="ag-lista">
+          @if (resumenLista().length) {
+            <p class="ag-lista-resumen">
+              @for (r of resumenLista(); track r.tipo) {
+                <span><i [style.background]="r.color"></i>{{ r.texto }}</span>
+              }
+            </p>
+          }
+          @for (d of diasLista(); track d.iso) {
+            <section class="ag-ld" [class.ag-ld-hoy]="d.esHoy" [class.ag-ld-pasado]="d.pasado" [attr.aria-label]="fechaLarga(d.iso) + (d.esHoy ? ', hoy' : '')">
+              <div class="ag-ld-fecha">
+                <span class="ag-ld-sem">{{ d.semana }}</span>
+                <span class="ag-ld-num">{{ d.dia }}</span>
+                <span class="ag-ld-mes">{{ d.esHoy ? 'Hoy' : d.mes }}</span>
+              </div>
+              <div class="ag-ld-items">
+                @for (it of d.items; track it.clave) {
+                  <div class="ag-li" [class.ag-li-hecha]="it.hecha">
+                    <span class="ag-li-hora">
+                      @if (it.hora) {
+                        <strong>{{ it.hora }}</strong>
+                        @if (it.horaFin) {
+                          <span>{{ it.horaFin }}</span>
+                        }
+                      } @else {
+                        <span>Todo el día</span>
+                      }
+                    </span>
+                    @if (it.tarea) {
+                      <button
+                        type="button"
+                        class="ag-check ag-li-lead"
+                        [class.ag-check-on]="it.hecha"
+                        [attr.aria-label]="it.hecha ? 'Volver a pendiente: ' + it.titulo : 'Marcar como hecha: ' + it.titulo"
+                        (click)="alternar(it.tarea)"
+                      >
+                        <i class="pi pi-check"></i>
+                      </button>
+                    } @else if (it.persona) {
+                      @if (it.persona.fotoUrl) {
+                        <img class="ag-li-lead ag-li-foto" [src]="it.persona.fotoUrl" alt="" />
+                      } @else {
+                        <span class="ag-li-lead ag-li-foto" [style.background]="colorAvatar(it.persona.nombre)" aria-hidden="true">{{ iniciales(it.persona.nombre) }}</span>
+                      }
+                    } @else {
+                      <span class="ag-li-lead ag-li-icono" [style.--ag-tipo]="it.color" aria-hidden="true"><i [class]="'pi ' + it.icono"></i></span>
+                    }
+                    <button type="button" class="ag-li-texto" (click)="abrirItemLista(it)">
+                      <strong>{{ it.titulo }}</strong>
+                      <span class="ag-li-meta" [class.ag-vencida]="it.vencida">
+                        <i [style.background]="it.color"></i>{{ it.meta.join(' · ') }}
+                      </span>
+                      @if (it.datos.length) {
+                        <span class="ag-li-datos">
+                          @for (x of it.datos; track x.icono) {
+                            <span [class.ag-vencida]="x.alerta"><i [class]="'pi ' + x.icono" aria-hidden="true"></i>{{ x.texto }}</span>
+                          }
+                        </span>
+                      }
+                      @if (it.nota) {
+                        <span class="ag-li-nota">{{ it.nota }}</span>
+                      }
+                    </button>
+                  </div>
+                } @empty {
+                  <p class="ag-ld-vacio">Nada agendado</p>
+                }
+              </div>
+            </section>
+          }
+        </div>
+      }
       @if (vista() === 'multiMonthYear') {
         <!-- Vista de anio (estilo Google): doce meses chicos; un punto por tipo en los dias con algo -->
         <div class="ag-anio">
