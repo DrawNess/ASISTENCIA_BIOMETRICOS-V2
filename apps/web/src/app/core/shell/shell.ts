@@ -323,7 +323,7 @@ export class Shell implements OnInit, OnDestroy {
   /** En el Inicio el saludo grande esta en la pagina: la barra no lo repite. */
   protected readonly esInicio = computed(() => this.rutaActual().startsWith('/inicio'));
   protected readonly pantallaCompleta = computed(() =>
-    ['/agenda', '/inicio', '/configuracion', '/anuncios'].some((r) => this.rutaActual().startsWith(r)),
+    ['/agenda', '/inicio', '/configuracion', '/anuncios', '/mi-asistencia'].some((r) => this.rutaActual().startsWith(r)),
   );
 
   protected readonly bandeja = signal(0);

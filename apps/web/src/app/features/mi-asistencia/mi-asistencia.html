@@ -1,124 +1,329 @@
-<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
-  <div>
-    <h1>Mi asistencia</h1>
-    <p class="text-gx-muted text-sm">
-      Tus marcas, tus minutos de retraso y tus permisos, mes a mes.
-    </p>
-  </div>
-  <div class="flex items-center gap-2">
-    <p-button icon="pi pi-chevron-left" [text]="true" (onClick)="cambiarMes(-1)" />
-    <span class="min-w-24 text-center font-semibold tabular-nums">{{
-      mes() + '-01' | date: 'MMM yyyy' : 'UTC'
-    }}</span>
-    <p-button icon="pi pi-chevron-right" [text]="true" (onClick)="cambiarMes(1)" />
-  </div>
-</div>
-
-@if (error(); as mensaje) {
-  <div class="gx-card mx-auto max-w-md text-center">
-    <p class="text-gx-muted">{{ mensaje }}</p>
-  </div>
-} @else if (reporte(); as r) {
-  <div class="mb-6 grid grid-cols-2 gap-4 md:grid-cols-5">
-    <div class="gx-card bg-chart-8-soft border-transparent">
-      <div class="text-gx-muted text-[0.72rem] font-semibold tracking-widest uppercase">
-        Min. de retraso
-      </div>
-      <div class="text-chart-8 mt-1 text-3xl font-bold">{{ r.resumen.retrasoMinutos }}</div>
+<!-- Mi asistencia v2 (maqueta-asistencia.html). Estilos en mi-asistencia-v2.css, todo bajo .asistencia-v2. -->
+<div class="asistencia-v2">
+  <!-- ============ Encabezado ============ -->
+  <div class="as-encabezado">
+    <div class="as-encabezado-texto">
+      <h1>Mi asistencia</h1>
+      <p>Tus marcas, retrasos y permisos del mes</p>
     </div>
-    <div class="gx-card bg-chart-3-soft border-transparent">
-      <div class="text-gx-muted text-[0.72rem] font-semibold tracking-widest uppercase">
-        Dias asistidos
-      </div>
-      <div class="text-chart-3 mt-1 text-3xl font-bold">
-        {{ r.resumen.diasConMarca }}/{{ r.resumen.diasLaborables }}
-      </div>
+    <div class="as-mes" role="group" aria-label="Mes">
+      <button type="button" class="as-ibtn" aria-label="Mes anterior" (click)="cambiarMes(-1)"><i class="pi pi-chevron-left"></i></button>
+      <span class="as-mes-texto">{{ tituloMes() }}</span>
+      <button type="button" class="as-ibtn" aria-label="Mes siguiente" (click)="cambiarMes(1)"><i class="pi pi-chevron-right"></i></button>
     </div>
-    <div class="gx-card bg-chart-5-soft border-transparent">
-      <div class="text-gx-muted text-[0.72rem] font-semibold tracking-widest uppercase">Faltas</div>
-      <div class="text-chart-5 mt-1 text-3xl font-bold">{{ r.resumen.faltas }}</div>
-    </div>
-    <div class="gx-card bg-chart-2-soft border-transparent">
-      <div class="text-gx-muted text-[0.72rem] font-semibold tracking-widest uppercase">
-        Dias con permiso
-      </div>
-      <div class="text-chart-2 mt-1 text-3xl font-bold">{{ r.resumen.permisosDias }}</div>
-    </div>
-    <div class="gx-card border-transparent bg-gx-active">
-      <div class="text-gx-muted text-[0.72rem] font-semibold tracking-widest uppercase">
-        Horas trabajadas
-      </div>
-      <div class="text-gx-primary mt-1 text-3xl font-bold">
-        {{ r.resumen.horasTrabajadas | number: '1.0-1' }}
-      </div>
-    </div>
+    <button type="button" class="as-btn as-btn-suave as-btn-pildora" (click)="exportar()"><i class="pi pi-download"></i>Exportar</button>
+    <a class="as-btn as-btn-primario as-btn-pildora" routerLink="/permisos/nuevo"><i class="pi pi-plus"></i>Solicitar permiso</a>
   </div>
 
-  <div class="gx-card p-0!">
-    <div class="border-gx-border-soft flex items-center justify-between border-b px-5 py-4">
-      <h2>Detalle del mes</h2>
-      <p-button label="Solicitar permiso" size="small" routerLink="/permisos" />
+  @if (error(); as mensaje) {
+    <div class="as-card as-vacio">
+      <span class="as-vacio-icono"><i class="pi pi-user"></i></span>
+      <p>{{ mensaje }}</p>
     </div>
-    <div class="overflow-x-auto">
-      <table class="w-full text-sm">
-        <thead>
-          <tr class="text-gx-navy border-gx-report-border border-b text-xs uppercase">
-            <th class="px-3 py-2 text-left">Dia</th>
-            <th class="px-3 py-2">Entrada</th>
-            <th class="px-3 py-2">Sal. alm.</th>
-            <th class="px-3 py-2">Reg. alm.</th>
-            <th class="px-3 py-2">Salida</th>
-            <th class="px-3 py-2 text-right">Retraso</th>
-            <th class="px-3 py-2 text-right">Horas</th>
-            <th class="px-3 py-2"></th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (dia of diasVisibles(r); track dia.fecha) {
-            <tr
-              class="border-gx-border-soft border-b last:border-0"
-              [class.bg-gx-row-feriado]="dia.feriadoNombre"
-            >
-              <td class="px-3 py-2 capitalize">{{ dia.fecha | date: 'EEE dd' : 'UTC' }}</td>
-              <td class="px-3 py-2 text-center tabular-nums">
-                {{ asignacion(dia, 'entrada_jornada') }}
-              </td>
-              <td class="px-3 py-2 text-center tabular-nums">
-                {{ asignacion(dia, 'salida_descanso') }}
-              </td>
-              <td class="px-3 py-2 text-center tabular-nums">
-                {{ asignacion(dia, 'entrada_descanso') }}
-              </td>
-              <td class="px-3 py-2 text-center tabular-nums">
-                {{ asignacion(dia, 'salida_jornada') }}
-              </td>
-              <td
-                class="px-3 py-2 text-right tabular-nums"
-                [class.text-gx-danger]="dia.retrasoMin > 0"
-                [class.font-bold]="dia.retrasoMin > 0"
-              >
-                {{ dia.retrasoMin > 0 ? dia.retrasoMin + ' min' : '-' }}
-              </td>
-              <td class="px-3 py-2 text-right tabular-nums">
-                {{ dia.horasTrabajadas > 0 ? (dia.horasTrabajadas | number: '1.2-2') : '-' }}
-              </td>
-              <td class="px-3 py-2">
-                @if (dia.feriadoNombre) {
-                  <p-tag severity="info" [value]="dia.feriadoNombre" />
-                } @else if (dia.permiso) {
-                  <p-tag severity="info" value="Permiso" />
-                } @else if (dia.revisar) {
-                  <p-tag severity="warn" value="REVISAR" />
-                } @else if (dia.laborable && dia.nMarcas === 0) {
-                  <span class="text-gx-muted text-xs italic">Ausente</span>
-                }
-              </td>
-            </tr>
+  } @else if (cargando() && !reporte()) {
+    <div class="as-card as-esqueleto" aria-hidden="true"></div>
+    <div class="as-card as-esqueleto as-esqueleto-alto" aria-hidden="true"></div>
+  } @else if (reporte()) {
+    @let r = resumen();
+    <!-- ============ Resumen en tres columnas ============ -->
+    <section class="as-card as-resumen" [class.as-cargando]="cargando()" aria-label="Resumen del mes">
+      <div class="as-rs-hero">
+        <span class="as-kl">Asistencia de {{ nombreMes() }}</span>
+        @if (r.evaluados > 0) {
+          <span class="as-pct">{{ r.porcentaje }}%</span>
+          <span class="as-ks">{{ r.asistidos }} de {{ r.evaluados }} días laborables</span>
+          @if (variacion(); as v) {
+            <span class="as-delta" [class.as-delta-sube]="v.sube" [class.as-delta-igual]="v.igual">
+              <i class="pi" [class.pi-arrow-up]="v.sube" [class.pi-arrow-down]="!v.sube && !v.igual" [class.pi-minus]="v.igual"></i>
+              {{ v.igual ? 'Igual que ' + v.mes : v.pts + ' pts vs ' + v.mes }}
+            </span>
           }
-        </tbody>
-      </table>
+        } @else {
+          <span class="as-pct as-pct-vacio">—</span>
+          <span class="as-ks">Todavía no hay días laborables para contar</span>
+        }
+      </div>
+
+      <div class="as-rs-medio">
+        <div class="as-fila-cab">
+          <span class="as-kl">Tus {{ r.evaluados }} días laborables</span>
+          @if (tramos().length > 1) {
+            <span class="as-ks">Toca un tramo para filtrar</span>
+          }
+        </div>
+        @if (r.evaluados > 0) {
+          <div class="as-stk" role="group" [attr.aria-label]="r.completos + ' completos, ' + r.incompletos + ' incompletos, ' + r.faltas + ' faltas'">
+            @for (t of tramos(); track t.clave) {
+              <button
+                type="button"
+                [style.flex]="t.n"
+                [style.background]="t.color"
+                [class.as-stk-on]="filtro() === t.clave"
+                [attr.aria-label]="t.texto + ': ' + t.n + ' días. Filtrar la tabla'"
+                [title]="t.texto + ': ' + t.n + (t.n === 1 ? ' día' : ' días')"
+                (click)="elegirFiltro(t.clave, true)"
+              ></button>
+            }
+          </div>
+          <div class="as-lgd">
+            <span><i style="background: #0b4db5"></i><b>{{ r.completos }}</b> completos @if (r.completosConRetraso) { <em>({{ r.completosConRetraso }} con retraso)</em> }</span>
+            @if (r.incompletos) {
+              <span
+                ><i style="background: #5c8fe6"></i><b>{{ r.incompletos }}</b> sin marca de salida
+                @if (r.sinEntrada) {
+                  <em>({{ r.sinEntrada }} sin entrada)</em>
+                }</span
+              >
+            }
+            <span><i style="background: #d9661a"></i><b>{{ r.faltas }}</b> faltas</span>
+          </div>
+        } @else {
+          <div class="as-stk as-stk-vacio"></div>
+        }
+        <div class="as-minis">
+          <div>
+            <span class="as-kl">Retraso</span>
+            <strong>{{ r.retrasoMin }} min</strong>
+            <span class="as-ks">{{ r.retrasoDias === 0 ? 'ningún día' : r.retrasoDias === 1 ? 'en 1 día' : 'en ' + r.retrasoDias + ' días' }}</span>
+          </div>
+          <div>
+            <span class="as-kl">Permisos</span>
+            <strong>{{ permisos().dias }} {{ permisos().dias === 1 ? 'día' : 'días' }}</strong>
+            <span class="as-ks">{{ permisos().rangos || 'ninguno este mes' }}</span>
+          </div>
+          <div>
+            <span class="as-kl">Horas</span>
+            <strong>{{ horas().texto }}</strong>
+            @if (horas().esperadasTexto; as esp) {
+              <span class="as-ks">de {{ esp }} esperadas</span>
+            }
+          </div>
+        </div>
+      </div>
+
+      <div class="as-rs-semanas">
+        <div class="as-fila-cab">
+          <span class="as-kl">Horas por semana</span>
+          <span class="as-ks">total {{ horas().texto }}</span>
+        </div>
+        <div class="as-wks" [style.grid-template-columns]="'repeat(' + semanas().length + ', minmax(0, 1fr))'">
+          @for (s of semanas(); track s.etiqueta) {
+            <div class="as-wb" [title]="s.titulo" tabindex="0" [attr.aria-label]="s.titulo">
+              <div class="as-wcol">
+                <!-- El valor va pegado arriba de la barra: la mas alta lo muestra siempre, las demas al pasar el mouse -->
+                <span class="as-wbar" [style.height.%]="s.alto">
+                  <span [class]="s.esMax ? 'as-bv' : 'as-wtip'" [attr.aria-hidden]="!s.esMax">{{ s.valor }}</span>
+                </span>
+              </div>
+              <span class="as-wl">{{ s.etiqueta }}</span>
+            </div>
+          }
+        </div>
+      </div>
+    </section>
+
+    <div class="as-medio">
+      <!-- ============ Calendario del mes ============ -->
+      <section class="as-card as-cal" aria-labelledby="as-t-cal">
+        <div class="as-cal-cab">
+          <h2 class="as-h2" id="as-t-cal">Tu mes de un vistazo</h2>
+          <div class="as-leyenda">
+            @for (l of leyenda; track l.estado) {
+              <span class="as-lg"><i [style.background]="estilo[l.estado].fondo" [style.border-color]="estilo[l.estado].texto + '33'"></i>{{ l.texto }}</span>
+            }
+          </div>
+        </div>
+        <div class="as-cal7">
+          @for (d of ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']; track d) {
+            <b>{{ d }}</b>
+          }
+          @for (c of calendario(); track $index) {
+            @if (esDia(c)) {
+              <button
+                type="button"
+                class="as-cd"
+                [class.as-cd-sel]="elegido()?.fecha === c.fecha"
+                [class.as-cd-futuro]="c.estado === 'futuro'"
+                [class.as-cd-hoy]="c.hoy"
+                [style.background]="estilo[c.estado].fondo"
+                [attr.aria-label]="c.largo + ' ' + c.dia + (c.etiqueta ? ': ' + c.etiqueta : '') + (horario(c) ? ', ' + horario(c) : '')"
+                [attr.aria-pressed]="elegido()?.fecha === c.fecha"
+                title="Doble clic: todas las marcas"
+                (click)="elegirDia(c)"
+                (dblclick)="abrirPanel(c)"
+              >
+                <span class="as-cd-n">{{ c.dia }}</span>
+                @if (c.etiqueta) {
+                  <span class="as-cd-st" [style.color]="estilo[c.estado].texto">{{ c.etiqueta }}</span>
+                }
+                @if (horario(c); as h) {
+                  <span class="as-cd-t">{{ h }}</span>
+                }
+              </button>
+            } @else {
+              <div class="as-cd as-cd-fuera" aria-hidden="true"><span class="as-cd-n">{{ vecino(c) }}</span></div>
+            }
+          }
+        </div>
+      </section>
+
+      <div class="as-lado">
+        <!-- ============ Requiere tu atencion ============ -->
+        <section class="as-card as-lado-card" aria-labelledby="as-t-atencion">
+          <h2 class="as-h2" id="as-t-atencion">Requiere tu atención</h2>
+          @let at = atencion();
+          @if (at.sinSalida.length) {
+            <button type="button" class="as-att as-att-amarillo" (click)="elegirFiltro('incompletos', true)">
+              <span class="as-an" style="color: #7a5600">{{ at.sinSalida.length }}</span>
+              <span class="as-att-texto"><strong>{{ at.sinSalida.length === 1 ? 'Día sin marca de salida' : 'Días sin marca de salida' }}</strong><span>No se calculan las horas</span></span>
+              <span class="as-go">Revisar</span>
+            </button>
+          }
+          @if (at.sinEntrada.length) {
+            <button type="button" class="as-att as-att-amarillo" (click)="revisarSinEntrada()">
+              <span class="as-an" style="color: #7a5600">{{ at.sinEntrada.length }}</span>
+              <span class="as-att-texto"><strong>{{ at.sinEntrada.length === 1 ? 'Salida sin entrada' : 'Salidas sin entrada' }}</strong><span>{{ cuales(at.sinEntrada) }}</span></span>
+              <span class="as-go">Revisar</span>
+            </button>
+          }
+          @if (at.faltas.length) {
+            <button type="button" class="as-att as-att-rojo" (click)="justificarFaltas()">
+              <span class="as-an" style="color: #b3261e">{{ at.faltas.length }}</span>
+              <span class="as-att-texto"><strong>{{ at.faltas.length === 1 ? 'Falta sin justificar' : 'Faltas sin justificar' }}</strong><span>Justifica o pide permiso</span></span>
+              <span class="as-go">Justificar</span>
+            </button>
+          }
+          @if (at.nada) {
+            <p class="as-todo-bien"><i class="pi pi-check-circle"></i> Todo en orden este mes.</p>
+          }
+        </section>
+
+        <!-- ============ Detalle del dia ============ -->
+        @if (elegido(); as v) {
+          <section class="as-card as-lado-card as-detalle" aria-labelledby="as-t-dia">
+            <div class="as-detalle-cab">
+              <h2 class="as-h2" id="as-t-dia">{{ v.largo }} {{ v.dia }}</h2>
+              @if (v.etiqueta) {
+                <span class="as-pill" [style.background]="estilo[v.estado].fondo" [style.color]="estilo[v.estado].texto">{{ etiquetaEstado(v) }}</span>
+              }
+            </div>
+            @if (lineaElegido(); as l) {
+              <div class="as-linea">
+                <div class="as-linea-pista"></div>
+                @if (l.retraso; as rt) {
+                  <div class="as-linea-retraso" [style.left.%]="rt.izq" [style.width.%]="rt.ancho"></div>
+                }
+                @for (t of l.trabajados; track $index) {
+                  <div class="as-linea-trabajado" [style.left.%]="t.izq" [style.width.%]="t.ancho"></div>
+                }
+                @if (!l.trabajados.length && l.entrada !== null) {
+                  <span class="as-linea-marca" [style.left.%]="l.entrada"></span>
+                }
+                <div class="as-linea-horas">
+                  @for (h of horasLinea; track h) {
+                    <span>{{ h < 10 ? '0' + h : h }}</span>
+                  }
+                </div>
+              </div>
+            }
+            @if (v.entradaEsperada) {
+              <div class="as-dl"><span>Entrada esperada</span><strong>{{ v.entradaEsperada }}</strong></div>
+            }
+            <div class="as-dl"><span>Entrada</span><strong [class.as-malo]="v.dto.retrasoMin > 0">{{ v.entrada ?? '—' }}</strong></div>
+            @if (v.tieneAlmuerzo) {
+              <div class="as-dl"><span>Almuerzo</span><strong>{{ almuerzo(v) }}</strong></div>
+            }
+            <div class="as-dl"><span>Salida</span><strong>{{ v.salida ?? '—' }}</strong></div>
+            <div class="as-dl as-dl-total"><span>Horas trabajadas</span><strong>{{ horasDia(v) }}</strong></div>
+            <div class="as-detalle-pie">
+              @if (v.problema) {
+                <button type="button" class="as-link" (click)="justificar(v)">{{ textoJustificar(v) }}</button>
+              }
+              <button type="button" class="as-link" (click)="abrirPanel(v)">Ver todas las marcas</button>
+            </div>
+          </section>
+        }
+      </div>
     </div>
-  </div>
-} @else if (cargando()) {
-  <div class="gx-card h-40 animate-pulse"></div>
-}
+
+    <!-- ============ Detalle del mes ============ -->
+    <section #tabla class="as-card as-tabla-card" aria-labelledby="as-t-mes">
+      <div class="as-tabla-cab">
+        <h2 class="as-h2" id="as-t-mes">Detalle del mes</h2>
+        <div class="as-seg" role="group" aria-label="Filtrar los días">
+          @for (f of filtros; track f.valor) {
+            <button type="button" [class.as-seg-on]="filtro() === f.valor" [attr.aria-pressed]="filtro() === f.valor" (click)="elegirFiltro(f.valor)">
+              {{ f.etiqueta }} <span>{{ conteos()[f.valor] }}</span>
+            </button>
+          }
+          @if (filtro() === 'completos') {
+            <button type="button" class="as-seg-on" aria-pressed="true" (click)="elegirFiltro('todos')">Completos <span>{{ conteos().completos }}</span> <i class="pi pi-times"></i></button>
+          }
+        </div>
+      </div>
+      <div class="as-tabla-scroll">
+        <table class="as-tb">
+          <thead>
+            <tr>
+              <th>Día</th>
+              <th>Estado</th>
+              <th>Entrada</th>
+              <th>Almuerzo</th>
+              <th>Salida</th>
+              <th class="as-r">Retraso</th>
+              <th class="as-r">Horas</th>
+              <th><span class="sr-only">Acción</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (v of filas(); track v.fecha) {
+              <tr
+                [class.as-tr-descanso]="v.estado === 'descanso' || v.estado === 'feriado'"
+                [class.as-tr-sel]="panelFecha() === v.fecha"
+                tabindex="0"
+                [attr.aria-label]="'Ver las marcas del ' + v.largo + ' ' + v.dia"
+                (click)="abrirPanel(v)"
+                (keydown.enter)="abrirPanel(v)"
+              >
+                <td><strong>{{ v.etiquetaTabla }}</strong></td>
+                <td>
+                  @if (v.etiqueta) {
+                    <span class="as-pill" [style.background]="estilo[v.estado].fondo" [style.color]="estilo[v.estado].texto">{{ v.etiqueta }}</span>
+                  }
+                </td>
+                <td class="as-num">{{ v.entrada ?? '—' }}</td>
+                <td class="as-num">{{ almuerzo(v) }}</td>
+                <td class="as-num">{{ v.salida ?? '—' }}</td>
+                <td class="as-num as-r" [class.as-retraso]="v.dto.retrasoMin > 0">{{ v.dto.retrasoMin > 0 ? v.dto.retrasoMin + ' min' : '—' }}</td>
+                <td class="as-num as-r">{{ horasDia(v) }}</td>
+                <td class="as-r">
+                  @if (v.problema) {
+                    <button type="button" class="as-link" (click)="justificar(v, $event)" (keydown.enter)="$event.stopPropagation()">Justificar</button>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr class="as-tr-vacia">
+                <td colspan="8">No hay días con este filtro.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  }
+
+  <!-- Panel lateral del dia: capa fija sobre toda la pantalla -->
+  @if (panelDia(); as p) {
+    <app-panel-dia
+      [dia]="p"
+      [hayAnterior]="indicePanel() > 0"
+      [haySiguiente]="indicePanel() < dias().length - 1"
+      (anterior)="moverPanel(-1)"
+      (siguiente)="moverPanel(1)"
+      (cerrar)="cerrarPanel()"
+      (justificar)="justificar($event)"
+      (corregir)="corregir()"
+    />
+  }
+</div>

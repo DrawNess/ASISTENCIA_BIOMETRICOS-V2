@@ -1,0 +1,105 @@
+<!-- Panel lateral: detalle de un dia (maqueta-asistencia-detalle-dia.html) -->
+@let v = dia();
+<div class="as-fondo" aria-hidden="true" (click)="salir()"></div>
+<aside #panel class="as-panel" role="dialog" aria-modal="true" [attr.aria-label]="'Detalle del ' + v.largo.toLowerCase() + ' ' + titulo()" tabindex="-1">
+  <div class="as-panel-cab">
+    <button type="button" class="as-ibtn" aria-label="Día anterior" title="Día anterior (←)" [disabled]="!hayAnterior()" (click)="anterior.emit()"><i class="pi pi-chevron-left"></i></button>
+    <div class="as-panel-fecha">
+      <div class="as-lbl">{{ v.largo }}</div>
+      <div class="as-panel-titulo">{{ titulo() }}</div>
+    </div>
+    <button type="button" class="as-ibtn" aria-label="Día siguiente" title="Día siguiente (→)" [disabled]="!haySiguiente()" (click)="siguiente.emit()"><i class="pi pi-chevron-right"></i></button>
+    <button type="button" class="as-ibtn as-cerrar" aria-label="Cerrar" title="Cerrar (Esc)" (click)="salir()"><i class="pi pi-times"></i></button>
+  </div>
+
+  <div class="as-panel-cuerpo">
+    @if (etiquetas().length) {
+      <div class="as-pills">
+        @for (e of etiquetas(); track e.texto) {
+          <span class="as-pill" [style.background]="e.fondo" [style.color]="e.color">{{ e.texto }}</span>
+        }
+      </div>
+    }
+
+    <section class="as-blk">
+      <div class="as-blk-cab">
+        <span class="as-lbl">Tu día</span>
+        @if (v.entradaEsperada && v.salidaEsperada) {
+          <span class="as-muted as-horario">Horario: {{ v.entradaEsperada }} – {{ v.salidaEsperada }}</span>
+        }
+      </div>
+      <div class="as-linea as-linea-grande">
+        <div class="as-linea-pista"></div>
+        @if (esperado(); as e) {
+          <div class="as-linea-esperado" [style.left.%]="e.izq" [style.width.%]="e.ancho"></div>
+        }
+        @for (t of trabajados(); track $index) {
+          <div class="as-linea-trabajado" [style.left.%]="t.izq" [style.width.%]="t.ancho"></div>
+        }
+        @for (p of marcadores(); track $index) {
+          <span class="as-linea-marca" [style.left.%]="p"></span>
+        }
+        <div class="as-linea-horas">
+          @for (h of horas; track h) {
+            <span>{{ h < 10 ? '0' + h : h }}</span>
+          }
+        </div>
+      </div>
+      <div class="as-linea-leyenda">
+        <span><i class="as-ley-trabajado"></i>Trabajado</span>
+        @if (esperado()) {
+          <span><i class="as-ley-esperado"></i>Horario esperado</span>
+        }
+      </div>
+    </section>
+
+    <div class="as-mn3">
+      <div><span class="as-lbl">Horas</span><strong>{{ horasTexto() }}</strong></div>
+      <div><span class="as-lbl">Retraso</span><strong [class.as-malo]="v.dto.retrasoMin > 0">{{ v.dto.retrasoMin }} min</strong></div>
+      <div><span class="as-lbl">Salida antes</span><strong [class.as-malo]="v.dto.saleTempranoMin > 0">{{ v.dto.saleTempranoMin }} min</strong></div>
+    </div>
+
+    <section class="as-blk">
+      <span class="as-lbl">Marcas del día</span>
+      @if (marcas().length) {
+        <ol class="as-tl">
+          @for (m of marcas(); track $index) {
+            <li [class.as-tl-falta]="!m.hora">
+              <span class="as-tl-punto" [style.background]="m.hora ? color(m.tipo) : null"></span>
+              <div class="as-tl-cuerpo">
+                <div class="as-tl-fila">
+                  <strong>{{ m.etiqueta }}</strong>
+                  <span class="as-tl-hora">{{ m.hora ?? '—' }}</span>
+                </div>
+                @if (!m.hora) {
+                  <span class="as-muted">Sin marcar{{ m.esperada ? ' · esperada ' + m.esperada : '' }}</span>
+                } @else if (m.esperada) {
+                  <span class="as-muted">Esperada {{ m.esperada }}</span>
+                } @else {
+                  <span class="as-muted">Fuera del horario del turno</span>
+                }
+                @if (m.nota) {
+                  <span class="as-tag" [class.as-tag-malo]="m.nota.mala">{{ m.nota.texto }}</span>
+                }
+              </div>
+            </li>
+          }
+        </ol>
+      } @else {
+        <p class="as-muted as-vacio-chico">
+          @switch (v.estado) {
+            @case ('descanso') { Día de descanso: no hay marcas esperadas. }
+            @case ('feriado') { Feriado: no hay marcas esperadas. }
+            @case ('permiso') { Día de permiso: no hay marcas esperadas. }
+            @default { No hay marcas para este día. }
+          }
+        </p>
+      }
+    </section>
+  </div>
+
+  <div class="as-panel-pie">
+    <button type="button" class="as-btn as-btn-suave" (click)="corregir.emit(v)">Solicitar corrección</button>
+    <button type="button" class="as-btn as-btn-primario" [disabled]="!v.problema" [title]="v.problema ? 'Justificar este día' : 'No hay nada que justificar este día'" (click)="justificar.emit(v)">Justificar</button>
+  </div>
+</aside>

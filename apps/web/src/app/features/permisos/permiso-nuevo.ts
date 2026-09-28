@@ -98,6 +98,15 @@ export class PermisoNuevo implements OnInit {
     if (tipo && TIPOS_PERMISO.some((t) => t.value === tipo)) this.form.controls.tipo.setValue(tipo);
     const empleadoId = Number(qp.get('empleadoId'));
     if (empleadoId && this.esGestor()) this.form.controls.empleadoId.setValue(empleadoId);
+    // Desde "Mi asistencia" (Justificar) se llega con el dia y un motivo sugerido.
+    const desde = qp.get('desde');
+    if (desde && /^\d{4}-\d{2}-\d{2}$/.test(desde)) {
+      const hasta = qp.get('hasta');
+      const fin = hasta && /^\d{4}-\d{2}-\d{2}$/.test(hasta) && hasta >= desde ? hasta : desde;
+      this.form.controls.rango.setValue([new Date(`${desde}T12:00:00`), new Date(`${fin}T12:00:00`)]);
+    }
+    const motivo = qp.get('motivo');
+    if (motivo) this.form.controls.motivo.setValue(motivo.slice(0, 300));
 
     // Cada cambio de tipo, fechas, medio dia o persona recalcula la previa.
     this.form.valueChanges

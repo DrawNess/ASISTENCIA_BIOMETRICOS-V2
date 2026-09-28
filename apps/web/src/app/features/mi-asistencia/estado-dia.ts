@@ -1,0 +1,243 @@
+import type { DiaReporteDto } from '../../core/api.service';
+
+/**
+ * Estado de cada dia de "Mi asistencia" (maqueta-asistencia.html), calculado
+ * en la web con lo que ya manda /mi-asistencia. No recalcula retrasos ni horas:
+ * esos numeros son los del motor; aca solo se decide como se ve el dia.
+ */
+export type Estado =
+  | 'asistio'
+  | 'retraso'
+  | 'sin_salida'
+  | 'revisar'
+  | 'en_curso'
+  | 'falta'
+  | 'permiso'
+  | 'feriado'
+  | 'descanso'
+  | 'futuro';
+
+export const ESTILO: Record<Estado, { etiqueta: string; fondo: string; texto: string }> = {
+  asistio: { etiqueta: 'Asistió', fondo: '#ddf3dd', texto: '#2e7d32' },
+  retraso: { etiqueta: 'Retraso', fondo: '#ffd2ae', texto: '#8a3b00' },
+  sin_salida: { etiqueta: 'Sin salida', fondo: '#fff1bf', texto: '#7a5600' },
+  revisar: { etiqueta: 'Revisar', fondo: '#fff1bf', texto: '#7a5600' },
+  en_curso: { etiqueta: 'En curso', fondo: '#e3edff', texto: '#0b4db5' },
+  falta: { etiqueta: 'Falta', fondo: '#fde2e1', texto: '#b3261e' },
+  permiso: { etiqueta: 'Permiso', fondo: '#ece5ff', texto: '#5b35b5' },
+  feriado: { etiqueta: 'Feriado', fondo: '#f1f3f7', texto: '#6e6d73' },
+  descanso: { etiqueta: 'Descanso', fondo: '#f1f3f7', texto: '#6e6d73' },
+  futuro: { etiqueta: '', fondo: 'transparent', texto: '#8c8b91' },
+};
+
+/** Los estados que piden hacer algo (justificar o revisar). */
+export const CON_PROBLEMA: ReadonlySet<Estado> = new Set(['falta', 'sin_salida', 'revisar', 'retraso']);
+
+const DIAS_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const DIAS_LARGOS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+export const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** Una marca del dia, esperada o de sobra, para la lista del panel. */
+export interface MarcaDia {
+  rol: string;
+  etiqueta: string;
+  hora: string | null;
+  esperada: string | null;
+  /** "35 min antes", "12 min tarde", "41 min antes de tu horario"... */
+  nota: { texto: string; mala: boolean } | null;
+  tipo: 'entrada' | 'salida' | 'almuerzo' | 'extra';
+}
+
+export interface DiaVista {
+  fecha: string;
+  dia: number;
+  corto: string;
+  largo: string;
+  /** "Lun 01" */
+  etiquetaTabla: string;
+  estado: Estado;
+  etiqueta: string;
+  dto: DiaReporteDto;
+  entrada: string | null;
+  salida: string | null;
+  almuerzoSalida: string | null;
+  almuerzoRegreso: string | null;
+  entradaEsperada: string | null;
+  salidaEsperada: string | null;
+  /** Horas que pide el turno ese dia (entrada a salida menos el almuerzo esperado). */
+  horasEsperadas: number;
+  tieneAlmuerzo: boolean;
+  laborable: boolean;
+  futuro: boolean;
+  hoy: boolean;
+  problema: boolean;
+}
+
+/** "08:41:06" -> "08:41" */
+export function hhmm(t: string | null | undefined): string | null {
+  return t ? t.slice(0, 5) : null;
+}
+
+/** "08:41" -> minutos desde las 00:00 */
+export function minutos(t: string | null | undefined): number | null {
+  if (!t) return null;
+  const [h, m] = t.split(':').map(Number);
+  return h! * 60 + m!;
+}
+
+function asig(d: DiaReporteDto, rol: string) {
+  return d.asignaciones.find((a) => a.rol === rol) ?? null;
+}
+
+/** El dia con su estado y lo que se muestra de el. hoy: YYYY-MM-DD local. */
+export function vistaDia(d: DiaReporteDto, hoy: string): DiaVista {
+  const fecha = d.fecha.slice(0, 10);
+  const [a, m, n] = fecha.split('-').map(Number);
+  const dow = new Date(a!, m! - 1, n!).getDay();
+  const entrada = hhmm(asig(d, 'entrada_jornada')?.marca);
+  const salida = hhmm(asig(d, 'salida_jornada')?.marca);
+  const almS = asig(d, 'salida_descanso');
+  const almR = asig(d, 'entrada_descanso');
+  const entradaEsperada = hhmm(asig(d, 'entrada_jornada')?.esperado);
+  const salidaEsperada = hhmm(asig(d, 'salida_jornada')?.esperado);
+  const esHoy = fecha === hoy;
+  const futuro = fecha > hoy;
+
+  let horasEsperadas = 0;
+  const e0 = minutos(entradaEsperada);
+  const s0 = minutos(salidaEsperada);
+  if (e0 !== null && s0 !== null && s0 > e0) {
+    horasEsperadas = s0 - e0;
+    const aS = minutos(hhmm(almS?.esperado));
+    const aR = minutos(hhmm(almR?.esperado));
+    if (aS !== null && aR !== null && aR > aS) horasEsperadas -= aR - aS;
+    horasEsperadas /= 60;
+  }
+
+  let estado: Estado;
+  if (d.permiso) estado = 'permiso';
+  else if (d.feriadoNombre && d.nMarcas === 0) estado = 'feriado';
+  else if (!d.laborable && d.nMarcas === 0) estado = 'descanso';
+  else if (d.nMarcas === 0) estado = futuro || esHoy ? 'futuro' : 'falta';
+  else if (entrada && salida) estado = d.revisar ? 'revisar' : d.retrasoMin > 0 ? 'retraso' : 'asistio';
+  else if (entrada) estado = esHoy ? 'en_curso' : 'sin_salida';
+  else estado = 'revisar';
+
+  const etiqueta = estado === 'feriado' && d.feriadoNombre ? d.feriadoNombre : ESTILO[estado].etiqueta;
+  return {
+    fecha,
+    dia: n!,
+    corto: DIAS_CORTOS[dow]!,
+    largo: DIAS_LARGOS[dow]!,
+    etiquetaTabla: `${DIAS_CORTOS[dow]} ${String(n).padStart(2, '0')}`,
+    estado,
+    etiqueta,
+    dto: d,
+    entrada,
+    salida,
+    almuerzoSalida: hhmm(almS?.marca),
+    almuerzoRegreso: hhmm(almR?.marca),
+    entradaEsperada,
+    salidaEsperada,
+    horasEsperadas,
+    tieneAlmuerzo: !!(almS || almR),
+    laborable: d.laborable,
+    futuro,
+    hoy: esHoy,
+    // Tambien pide justificar una salida antes de hora
+    problema: CON_PROBLEMA.has(estado) || (d.saleTempranoMin > 0 && estado !== 'permiso'),
+  };
+}
+
+/** Todas las marcas del dia en orden: las del turno (con "Sin marcar" si faltan) y las de sobra. */
+export function marcasDelDia(v: DiaVista): MarcaDia[] {
+  const d = v.dto;
+  const orden: Array<[string, string, MarcaDia['tipo']]> = [
+    ['entrada_jornada', 'Entrada', 'entrada'],
+    ['salida_descanso', 'Salida a almuerzo', 'almuerzo'],
+    ['entrada_descanso', 'Regreso de almuerzo', 'almuerzo'],
+    ['salida_jornada', 'Salida', 'salida'],
+  ];
+  const lista: MarcaDia[] = [];
+  for (const [rol, etiqueta, tipo] of orden) {
+    const a = asig(d, rol);
+    if (!a) continue;
+    const hora = hhmm(a.marca);
+    const esperada = hhmm(a.esperado);
+    lista.push({ rol, etiqueta, hora, esperada, tipo, nota: notaMarca(rol, hora, esperada) });
+  }
+  for (const h of d.huerfanas) {
+    lista.push({ rol: 'extra', etiqueta: 'Marca de más', hora: hhmm(h), esperada: null, tipo: 'extra', nota: null });
+  }
+  return lista.sort((x, y) => (minutos(x.hora ?? x.esperada) ?? 0) - (minutos(y.hora ?? y.esperada) ?? 0));
+}
+
+function notaMarca(rol: string, hora: string | null, esperada: string | null): MarcaDia['nota'] {
+  const h = minutos(hora);
+  const e = minutos(esperada);
+  if (h === null || e === null) return null;
+  const dif = h - e;
+  if (dif === 0) return { texto: 'A la hora', mala: false };
+  const cant = `${Math.abs(dif)} min`;
+  switch (rol) {
+    case 'entrada_jornada':
+      return dif < 0 ? { texto: `${cant} antes`, mala: false } : { texto: `${cant} tarde`, mala: true };
+    case 'salida_jornada':
+      return dif < 0 ? { texto: `${cant} antes de tu horario`, mala: true } : { texto: `${cant} después de tu horario`, mala: false };
+    case 'salida_descanso':
+      return dif < 0 ? { texto: `${cant} antes`, mala: true } : { texto: `${cant} después`, mala: false };
+    case 'entrada_descanso':
+      return dif > 0 ? { texto: `${cant} tarde`, mala: true } : { texto: `${cant} antes`, mala: false };
+  }
+  return null;
+}
+
+/** Tramos de la linea de tiempo (porcentajes entre desde y hasta horas). */
+export interface Tramo {
+  izq: number;
+  ancho: number;
+}
+
+export function tramo(inicio: string | null, fin: string | null, desde: number, hasta: number): Tramo | null {
+  const a = minutos(inicio);
+  const b = minutos(fin);
+  if (a === null || b === null || b <= a) return null;
+  const total = (hasta - desde) * 60;
+  const x = Math.max(0, a - desde * 60);
+  const y = Math.min(total, b - desde * 60);
+  if (y <= x) return null;
+  return { izq: (x / total) * 100, ancho: ((y - x) / total) * 100 };
+}
+
+/** Lo trabajado: de la entrada a la salida, cortado por el almuerzo si esta marcado. */
+export function tramosTrabajados(v: DiaVista, desde: number, hasta: number): Tramo[] {
+  if (!v.entrada || !v.salida) return [];
+  if (v.almuerzoSalida && v.almuerzoRegreso) {
+    return [tramo(v.entrada, v.almuerzoSalida, desde, hasta), tramo(v.almuerzoRegreso, v.salida, desde, hasta)].filter(
+      (t): t is Tramo => t !== null,
+    );
+  }
+  const t = tramo(v.entrada, v.salida, desde, hasta);
+  return t ? [t] : [];
+}
+
+/** Posicion (%) de una hora en la linea de tiempo. */
+export function posicion(hora: string | null, desde: number, hasta: number): number | null {
+  const m = minutos(hora);
+  if (m === null) return null;
+  return Math.min(100, Math.max(0, ((m - desde * 60) / ((hasta - desde) * 60)) * 100));
+}
+
+/** 9.73 -> "9 h 44 min" */
+export function horasLargas(h: number): string {
+  const total = Math.round(h * 60);
+  const hs = Math.floor(total / 60);
+  const ms = total % 60;
+  if (hs === 0) return `${ms} min`;
+  return ms ? `${hs} h ${ms} min` : `${hs} h`;
+}
+
+/** 41.1 -> "41,1 h" */
+export function horasCortas(h: number, decimales = 1): string {
+  return `${h.toLocaleString('es-BO', { minimumFractionDigits: decimales, maximumFractionDigits: decimales })} h`;
+}

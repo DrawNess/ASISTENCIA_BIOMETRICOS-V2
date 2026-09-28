@@ -1012,3 +1012,55 @@ cuadros por segundo con 240 anuncios en pantalla.
 - **Avisos de la campanita:** se acumulan (uno por persona por anuncio).
   Conviene borrar los leídos de más de seis meses.
 - **Búsqueda:** si pasa de ~20 000 anuncios, un índice trigram para buscar.
+
+## ADR-040 · Mi asistencia v2 según maqueta, con panel lateral del día (2026-09-28)
+
+**Contexto.** /mi-asistencia mostraba cinco indicadores sueltos y una tabla. Se
+pidió llevarla a las maquetas `maqueta-asistencia.html` (la página) y
+`maqueta-asistencia-detalle-dia.html` (el panel del día), sin tocar el menú, el
+encabezado, la API ni el cálculo de retrasos y horas.
+
+**Decisión.**
+- **Estados del día:** se calculan en la web (`estado-dia.ts`) con lo que ya
+  manda `/mi-asistencia`.
+  - Los estados son Asistió, Retraso, Sin salida (entrada sin salida), Revisar
+    (salida sin entrada o marcado por el motor), Falta, Permiso,
+    Feriado/Descanso, y "En curso" para hoy con la entrada marcada.
+  - Los días que vienen no tienen estado: no son faltas todavía. Por eso el
+    resumen cuenta hasta hoy, a diferencia del resumen de la API, que cuenta
+    como falta los días laborables que faltan del mes.
+  - Retrasos y horas son los del motor.
+- **Resumen en tres columnas:**
+  - **Porcentaje:** asistidos sobre días laborables, con la variación contra
+    el mes anterior (se pide el mes anterior al mismo endpoint).
+  - **Barra apilada:** completos, sin marca y faltas; tocar un tramo filtra la
+    tabla. Debajo: retraso, permisos con su rango, y horas con las esperadas
+    (calculadas con el horario del turno).
+  - **Horas por semana:** el valor va en la barra más alta y en las demás al
+    pasar el mouse.
+- **Calendario "Tu mes de un vistazo":** tocar un día lo muestra en "Detalle
+  del día"; doble clic abre el panel.
+- **"Requiere tu atención":** filtra la tabla, o abre el formulario o el
+  detalle si hay uno solo.
+- **Tabla del mes:** filtros con conteo; tocar una fila abre el panel.
+- **Panel lateral de 440 px:** el fondo se oscurece.
+  - Tiene flechas ‹ › (y ← → del teclado), y se cierra con ✕, Esc o el fondo.
+    En el celular sube desde abajo a pantalla completa.
+  - Muestra la línea de tiempo 07–20 h con el horario esperado punteado y lo
+    trabajado en verde, más el resumen y todas las marcas. Las que faltan
+    dicen "Sin marcar", y las de sobra también aparecen.
+- **Justificar:** abre el formulario de permisos de siempre con el día y un
+  motivo sugerido. `permiso-nuevo` ahora lee `?desde=&hasta=&motivo=`.
+- **Pantalla completa:** /mi-asistencia se suma a las páginas de pantalla
+  completa del shell, como Inicio, Agenda y Anuncios.
+- **Estilos:** en `mi-asistencia-v2.css` bajo `.asistencia-v2`, con las
+  variables compartidas y la fuente de la app.
+
+**Lo que no se tomó de las maquetas (no hay datos ni flujo):**
+- **Origen de cada marca** (biométrico, celular o manual) **y su ubicación:**
+  `/mi-asistencia` no los manda. `/marcaciones/dia` sí trae el origen, pero
+  solo para quien tiene `reportes.ver`.
+- **Historial de correcciones.**
+- **"Solicitar corrección":** no hay pedido de corrección para el trabajador.
+  El botón avisa "Todavía no disponible".
+- **"Exportar":** no existía; el botón avisa "Todavía no disponible".

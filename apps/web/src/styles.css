@@ -7,6 +7,8 @@
 @import './app/features/agenda/agenda-v2.css';
 /* Anuncios v2 (maqueta): todo cuelga de .anuncios-v2 */
 @import './app/features/anuncios/anuncios-v2.css';
+/* Mi asistencia v2 (maqueta): todo cuelga de .asistencia-v2 */
+@import './app/features/mi-asistencia/mi-asistencia-v2.css';
 
 /*
  * Tokens Gemmatex (docs/05_DESIGN_SYSTEM.md).
