@@ -226,13 +226,11 @@
                 </div>
               </div>
             }
-            @if (v.entradaEsperada) {
-              <div class="as-dl"><span>Entrada esperada</span><strong>{{ v.entradaEsperada }}</strong></div>
-            }
+            <!-- Siempre las mismas filas (con "—" si no aplica): asi la tarjeta no cambia de alto
+                 al elegir otro dia y el calendario de al lado tampoco -->
+            <div class="as-dl"><span>Entrada esperada</span><strong>{{ v.entradaEsperada ?? '—' }}</strong></div>
             <div class="as-dl"><span>Entrada</span><strong [class.as-malo]="v.dto.retrasoMin > 0">{{ v.entrada ?? '—' }}</strong></div>
-            @if (v.tieneAlmuerzo) {
-              <div class="as-dl"><span>Almuerzo</span><strong>{{ almuerzo(v) }}</strong></div>
-            }
+            <div class="as-dl"><span>Almuerzo</span><strong>{{ almuerzo(v) }}</strong></div>
             <div class="as-dl"><span>Salida</span><strong>{{ v.salida ?? '—' }}</strong></div>
             <div class="as-dl as-dl-total"><span>Horas trabajadas</span><strong>{{ horasDia(v) }}</strong></div>
             <div class="as-detalle-pie">

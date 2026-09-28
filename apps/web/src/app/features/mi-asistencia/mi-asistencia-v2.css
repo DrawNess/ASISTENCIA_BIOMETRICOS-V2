@@ -473,14 +473,18 @@
 }
 .asistencia-v2 .as-cd {
   min-height: 78px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
+  /* el numero, el estado y el horario, centrados en la celda */
+  align-items: center;
+  justify-content: center;
   gap: 2px;
   padding: 8px 10px;
   box-sizing: border-box;
   border: 2px solid transparent;
   border-radius: 12px;
-  text-align: left;
+  text-align: center;
   color: var(--gx-texto);
   cursor: pointer;
 }
@@ -494,6 +498,7 @@
   font-variant-numeric: tabular-nums;
 }
 .asistencia-v2 .as-cd-st {
+  max-width: 100%;
   font-size: 11.5px;
   font-weight: 800;
   line-height: 1.25;
@@ -502,7 +507,8 @@
   white-space: nowrap;
 }
 .asistencia-v2 .as-cd-t {
-  margin-top: auto;
+  max-width: 100%;
+  margin-top: 2px;
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 11px;
