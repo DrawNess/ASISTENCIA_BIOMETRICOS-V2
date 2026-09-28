@@ -1,6 +1,6 @@
 import { Component, computed, ElementRef, inject, OnInit, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import { ApiService, type EmpleadoReporteDto } from '../../core/api.service';
 import { ESTILO, MESES, horasCortas, posicion, tramo, tramosTrabajados, vistaDia, type DiaVista, type Estado } from './estado-dia';
@@ -39,7 +39,6 @@ const HASTA = 22;
 })
 export class MiAsistencia implements OnInit {
   private readonly api = inject(ApiService);
-  private readonly router = inject(Router);
   private readonly toast = inject(MessageService);
   private readonly tabla = viewChild<ElementRef<HTMLElement>>('tabla');
 
@@ -279,35 +278,11 @@ export class MiAsistencia implements OnInit {
     if (bajar) setTimeout(() => this.tabla()?.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
 
-  /** Faltas: con una sola, directo al formulario; con varias, la tabla filtrada. */
-  justificarFaltas(): void {
-    const faltas = this.atencion().faltas;
-    if (faltas.length === 1) this.justificar(faltas[0]!);
-    else this.elegirFiltro('faltas', true);
-  }
-
   /** Salidas sin entrada: con una sola, su detalle; con varias, la tabla filtrada. */
   revisarSinEntrada(): void {
     const dias = this.atencion().sinEntrada;
     if (dias.length === 1) this.abrirPanel(dias[0]!);
     else this.elegirFiltro('incompletos', true);
-  }
-
-  /** El formulario de permisos de siempre, con el dia y un motivo sugerido. */
-  justificar(v: DiaVista, e?: Event): void {
-    e?.stopPropagation();
-    const fecha = `${v.fecha.slice(8, 10)}/${v.fecha.slice(5, 7)}`;
-    const motivos: Partial<Record<Estado, string>> = {
-      falta: `Justificación de la falta del ${fecha}`,
-      sin_salida: `No marqué la salida el ${fecha}`,
-      revisar: `No marqué la entrada el ${fecha}`,
-      retraso: `Justificación del retraso del ${fecha}`,
-      asistio: `Justificación de la salida anticipada del ${fecha}`,
-    };
-    const motivo = motivos[v.estado];
-    void this.router.navigate(['/permisos/nuevo'], {
-      queryParams: { desde: v.fecha, hasta: v.fecha, ...(motivo ? { motivo } : {}) },
-    });
   }
 
   /** Todavia no hay pedido de correccion de marcas para el trabajador. */
@@ -350,17 +325,6 @@ export class MiAsistencia implements OnInit {
 
   etiquetaEstado(v: DiaVista): string {
     return v.estado === 'retraso' ? `${v.etiqueta} · ${v.dto.retrasoMin} min` : v.etiqueta;
-  }
-
-  textoJustificar(v: DiaVista): string {
-    const t: Partial<Record<Estado, string>> = {
-      falta: 'Justificar falta',
-      retraso: 'Justificar retraso',
-      asistio: 'Justificar salida anticipada',
-      sin_salida: 'Justificar salida sin marcar',
-      revisar: 'Justificar entrada sin marcar',
-    };
-    return t[v.estado] ?? 'Justificar';
   }
 
   /** "Jueves 17" o "3 días" para la tarjeta de atencion. */

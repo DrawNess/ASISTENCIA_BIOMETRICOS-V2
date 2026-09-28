@@ -187,10 +187,10 @@
             </button>
           }
           @if (at.faltas.length) {
-            <button type="button" class="as-att as-att-rojo" (click)="justificarFaltas()">
+            <button type="button" class="as-att as-att-rojo" (click)="elegirFiltro('faltas', true)">
               <span class="as-an" style="color: #b3261e">{{ at.faltas.length }}</span>
-              <span class="as-att-texto"><strong>{{ at.faltas.length === 1 ? 'Falta sin justificar' : 'Faltas sin justificar' }}</strong><span>Justifica o pide permiso</span></span>
-              <span class="as-go">Justificar</span>
+              <span class="as-att-texto"><strong>{{ at.faltas.length === 1 ? 'Falta sin justificar' : 'Faltas sin justificar' }}</strong><span>Días laborables sin ninguna marca</span></span>
+              <span class="as-go">Revisar</span>
             </button>
           }
           @if (at.nada) {
@@ -236,9 +236,6 @@
             <div class="as-dl"><span>Salida</span><strong>{{ v.salida ?? '—' }}</strong></div>
             <div class="as-dl as-dl-total"><span>Horas trabajadas</span><strong>{{ horasDia(v) }}</strong></div>
             <div class="as-detalle-pie">
-              @if (v.problema) {
-                <button type="button" class="as-link" (click)="justificar(v)">{{ textoJustificar(v) }}</button>
-              }
               <button type="button" class="as-link" (click)="abrirPanel(v)">Ver todas las marcas</button>
             </div>
           </section>
@@ -272,7 +269,6 @@
               <th>Salida</th>
               <th class="as-r">Retraso</th>
               <th class="as-r">Horas</th>
-              <th><span class="sr-only">Acción</span></th>
             </tr>
           </thead>
           <tbody>
@@ -296,15 +292,10 @@
                 <td class="as-num">{{ v.salida ?? '—' }}</td>
                 <td class="as-num as-r" [class.as-retraso]="v.dto.retrasoMin > 0">{{ v.dto.retrasoMin > 0 ? v.dto.retrasoMin + ' min' : '—' }}</td>
                 <td class="as-num as-r">{{ horasDia(v) }}</td>
-                <td class="as-r">
-                  @if (v.problema) {
-                    <button type="button" class="as-link" (click)="justificar(v, $event)" (keydown.enter)="$event.stopPropagation()">Justificar</button>
-                  }
-                </td>
               </tr>
             } @empty {
               <tr class="as-tr-vacia">
-                <td colspan="8">No hay días con este filtro.</td>
+                <td colspan="7">No hay días con este filtro.</td>
               </tr>
             }
           </tbody>
@@ -322,7 +313,6 @@
       (anterior)="moverPanel(-1)"
       (siguiente)="moverPanel(1)"
       (cerrar)="cerrarPanel()"
-      (justificar)="justificar($event)"
       (corregir)="corregir()"
     />
   }

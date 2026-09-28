@@ -73,6 +73,11 @@
                 </div>
                 @if (!m.hora) {
                   <span class="as-muted">Sin marcar{{ m.esperada ? ' · esperada ' + m.esperada : '' }}</span>
+                } @else if (origenDe(m); as o) {
+                  <span class="as-muted" [attr.title]="o.titulo">{{ o.texto }}</span>
+                  @if (o.motivo) {
+                    <span class="as-motivo">“{{ o.motivo }}”</span>
+                  }
                 } @else if (m.esperada) {
                   <span class="as-muted">Esperada {{ m.esperada }}</span>
                 } @else {
@@ -96,10 +101,34 @@
         </p>
       }
     </section>
+
+    <section class="as-blk">
+      <span class="as-lbl">Historial de cambios</span>
+      @if (detalle(); as d) {
+        @if (d.cambios.length) {
+          <ul class="as-hist">
+            @for (c of d.cambios; track $index) {
+              <li>
+                <span><strong>{{ c.quien ?? 'RRHH' }}</strong> {{ c.accion === 'agrego' ? 'agregó' : 'borró' }} la marca de las {{ c.hora }}</span>
+                <span class="as-muted">{{ cuando(c.cuando) }}</span>
+                @if (c.motivo) {
+                  <span class="as-motivo">“{{ c.motivo }}”</span>
+                }
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="as-muted as-vacio-chico">Sin correcciones en este día.</p>
+        }
+      } @else if (sinDetalle()) {
+        <p class="as-muted as-vacio-chico">No se pudo cargar el historial.</p>
+      } @else {
+        <p class="as-muted as-vacio-chico">Cargando…</p>
+      }
+    </section>
   </div>
 
   <div class="as-panel-pie">
     <button type="button" class="as-btn as-btn-suave" (click)="corregir.emit(v)">Solicitar corrección</button>
-    <button type="button" class="as-btn as-btn-primario" [disabled]="!v.problema" [title]="v.problema ? 'Justificar este día' : 'No hay nada que justificar este día'" (click)="justificar.emit(v)">Justificar</button>
   </div>
 </aside>

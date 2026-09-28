@@ -30,9 +30,6 @@ export const ESTILO: Record<Estado, { etiqueta: string; fondo: string; texto: st
   futuro: { etiqueta: '', fondo: 'transparent', texto: '#8c8b91' },
 };
 
-/** Los estados que piden hacer algo (justificar o revisar). */
-export const CON_PROBLEMA: ReadonlySet<Estado> = new Set(['falta', 'sin_salida', 'revisar', 'retraso']);
-
 const DIAS_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const DIAS_LARGOS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 export const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -42,6 +39,8 @@ export interface MarcaDia {
   rol: string;
   etiqueta: string;
   hora: string | null;
+  /** HH:MM:SS tal como la marco el equipo (para cruzarla con su origen). */
+  horaCompleta: string | null;
   esperada: string | null;
   /** "35 min antes", "12 min tarde", "41 min antes de tu horario"... */
   nota: { texto: string; mala: boolean } | null;
@@ -70,7 +69,6 @@ export interface DiaVista {
   laborable: boolean;
   futuro: boolean;
   hoy: boolean;
-  problema: boolean;
 }
 
 /** "08:41:06" -> "08:41" */
@@ -144,8 +142,6 @@ export function vistaDia(d: DiaReporteDto, hoy: string): DiaVista {
     laborable: d.laborable,
     futuro,
     hoy: esHoy,
-    // Tambien pide justificar una salida antes de hora
-    problema: CON_PROBLEMA.has(estado) || (d.saleTempranoMin > 0 && estado !== 'permiso'),
   };
 }
 
@@ -164,10 +160,10 @@ export function marcasDelDia(v: DiaVista): MarcaDia[] {
     if (!a) continue;
     const hora = hhmm(a.marca);
     const esperada = hhmm(a.esperado);
-    lista.push({ rol, etiqueta, hora, esperada, tipo, nota: notaMarca(rol, hora, esperada) });
+    lista.push({ rol, etiqueta, hora, horaCompleta: a.marca, esperada, tipo, nota: notaMarca(rol, hora, esperada) });
   }
   for (const h of d.huerfanas) {
-    lista.push({ rol: 'extra', etiqueta: 'Marca de más', hora: hhmm(h), esperada: null, tipo: 'extra', nota: null });
+    lista.push({ rol: 'extra', etiqueta: 'Marca de más', hora: hhmm(h), horaCompleta: h, esperada: null, tipo: 'extra', nota: null });
   }
   return lista.sort((x, y) => (minutos(x.hora ?? x.esperada) ?? 0) - (minutos(y.hora ?? y.esperada) ?? 0));
 }

@@ -1049,18 +1049,37 @@ encabezado, la API ni el cálculo de retrasos y horas.
   - Muestra la línea de tiempo 07–20 h con el horario esperado punteado y lo
     trabajado en verde, más el resumen y todas las marcas. Las que faltan
     dicen "Sin marcar", y las de sobra también aparecen.
-- **Justificar:** abre el formulario de permisos de siempre con el día y un
-  motivo sugerido. `permiso-nuevo` ahora lee `?desde=&hasta=&motivo=`.
+  - Cada marca muestra su origen y su sucursal, y el panel tiene el historial
+    de correcciones (ADR-041).
+- **Sin "Justificar":** a pedido del usuario no queda ningún botón ni enlace
+  "Justificar"; para pedir permiso está "+ Solicitar permiso".
 - **Pantalla completa:** /mi-asistencia se suma a las páginas de pantalla
   completa del shell, como Inicio, Agenda y Anuncios.
 - **Estilos:** en `mi-asistencia-v2.css` bajo `.asistencia-v2`, con las
   variables compartidas y la fuente de la app.
 
-**Lo que no se tomó de las maquetas (no hay datos ni flujo):**
-- **Origen de cada marca** (biométrico, celular o manual) **y su ubicación:**
-  `/mi-asistencia` no los manda. `/marcaciones/dia` sí trae el origen, pero
-  solo para quien tiene `reportes.ver`.
-- **Historial de correcciones.**
+**Lo que no se tomó de las maquetas (no hay flujo):**
 - **"Solicitar corrección":** no hay pedido de corrección para el trabajador.
   El botón avisa "Todavía no disponible".
 - **"Exportar":** no existía; el botón avisa "Todavía no disponible".
+
+## ADR-041 · Mis marcas del día con origen y correcciones (2026-09-28)
+
+**Contexto.** El panel del día de Mi asistencia (maqueta 2) muestra el origen
+de cada marca ("Biométrico · Oficina La Paz", "Celular") y el historial de
+correcciones. `/mi-asistencia` no los manda, y `/marcaciones/dia` es solo para
+quien tiene `reportes.ver`. El usuario eligió agregar un endpoint.
+
+**Decisión.** `GET /mi-asistencia/dia?fecha=YYYY-MM-DD`: autoservicio, solo
+lectura, y el empleado sale de la sesión (cada uno ve lo suyo). Devuelve dos
+listas:
+- **Marcas del día:** hora (HH:MM:SS local), origen (biometrico, manual,
+  movil o api), alias del equipo y sucursal. Las manuales traen el motivo y
+  quién la agregó.
+- **Cambios:** las marcas manuales que RRHH agregó o borró ese día, sacadas de
+  la auditoría (`marca.crear_manual` y `marca.borrar_manual`), con quién,
+  cuándo y el motivo.
+
+No cambia `/mi-asistencia`, ni los cálculos, ni las rutas que ya existían.
+La web cruza cada marca del turno con su origen por la hora exacta y guarda
+cada día consultado mientras el panel está abierto.

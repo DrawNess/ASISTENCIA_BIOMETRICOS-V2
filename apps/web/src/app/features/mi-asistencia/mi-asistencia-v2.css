@@ -1070,6 +1070,33 @@
   background: #ffe3cc;
   color: #8a3b00;
 }
+.asistencia-v2 .as-motivo {
+  font-size: var(--gx-texto-xs);
+  font-style: italic;
+  color: var(--as-gris-texto);
+}
+.asistencia-v2 .as-hist {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.asistencia-v2 .as-hist li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 12px;
+  border-left: 3px solid var(--gx-azul-borde);
+  font-size: var(--gx-texto-sm);
+}
+.asistencia-v2 .as-hist strong {
+  font-weight: 800;
+}
+.asistencia-v2 .as-hist .as-muted {
+  font-size: var(--gx-texto-xs);
+}
 .asistencia-v2 .as-vacio-chico {
   margin: 6px 0 0;
   font-size: var(--gx-texto-sm);

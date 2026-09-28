@@ -1,4 +1,5 @@
-import { afterNextRender, Component, computed, ElementRef, inject, input, output, viewChild } from '@angular/core';
+import { afterNextRender, Component, computed, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { ApiService } from '../../core/api.service';
 import {
   ESTILO,
   MESES,
@@ -8,7 +9,22 @@ import {
   tramo,
   tramosTrabajados,
   type DiaVista,
+  type MarcaDia,
 } from './estado-dia';
+
+/** GET /mi-asistencia/dia: mis marcas del dia con su origen y las correcciones (ADR-041). */
+interface MiDiaDto {
+  marcas: Array<{
+    id: number;
+    hora: string;
+    origen: 'biometrico' | 'manual' | 'api' | 'movil';
+    motivo: string | null;
+    equipo: string | null;
+    sucursal: string | null;
+    agregadaPor: string | null;
+  }>;
+  cambios: Array<{ cuando: string; quien: string | null; accion: 'agrego' | 'borro'; hora: string; motivo: string | null }>;
+}
 
 /** Linea de tiempo del panel: de 07 a 20 h. */
 const DESDE = 7;
@@ -32,8 +48,13 @@ export class PanelDia {
   readonly anterior = output<void>();
   readonly siguiente = output<void>();
   readonly cerrar = output<void>();
-  readonly justificar = output<DiaVista>();
   readonly corregir = output<DiaVista>();
+
+  private readonly api = inject(ApiService);
+  /** Origen de cada marca y correcciones del dia; se piden al cambiar de dia y se guardan. */
+  readonly detalle = signal<MiDiaDto | null>(null);
+  readonly sinDetalle = signal(false);
+  private readonly detalles = new Map<string, MiDiaDto>();
 
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
   private readonly previo = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
@@ -75,6 +96,52 @@ export class PanelDia {
 
   constructor() {
     afterNextRender(() => this.panel()?.nativeElement.focus());
+    effect(() => {
+      const fecha = this.dia().fecha;
+      untracked(() => void this.cargarDetalle(fecha));
+    });
+  }
+
+  private async cargarDetalle(fecha: string): Promise<void> {
+    const guardado = this.detalles.get(fecha);
+    this.sinDetalle.set(false);
+    if (guardado) {
+      this.detalle.set(guardado);
+      return;
+    }
+    this.detalle.set(null);
+    try {
+      const d = await this.api.get<MiDiaDto>('/mi-asistencia/dia', { fecha });
+      this.detalles.set(fecha, d);
+      if (this.dia().fecha === fecha) this.detalle.set(d);
+    } catch {
+      if (this.dia().fecha === fecha) this.sinDetalle.set(true);
+    }
+  }
+
+  /** De donde salio la marca: "Biometrico · Oficina", "Celular" o "Manual · la agrego RRHH". */
+  origenDe(m: MarcaDia): { texto: string; titulo: string | null; motivo: string | null } | null {
+    const d = this.detalle();
+    if (!d || !m.horaCompleta) return null;
+    const x = d.marcas.find((k) => k.hora === m.horaCompleta) ?? d.marcas.find((k) => k.hora.slice(0, 5) === m.hora);
+    if (!x) return null;
+    switch (x.origen) {
+      case 'biometrico':
+        return { texto: ['Biométrico', x.sucursal].filter(Boolean).join(' · '), titulo: x.equipo ? `Equipo: ${x.equipo}` : null, motivo: null };
+      case 'movil':
+        return { texto: ['Celular', x.sucursal].filter(Boolean).join(' · '), titulo: null, motivo: null };
+      case 'manual':
+        return { texto: `Manual · la agregó ${x.agregadaPor ?? 'RRHH'}`, titulo: null, motivo: x.motivo };
+      default:
+        return { texto: 'Cargada por el sistema', titulo: null, motivo: null };
+    }
+  }
+
+  /** "28/09 15:59" */
+  cuando(iso: string): string {
+    const d = new Date(iso);
+    const dos = (n: number) => String(n).padStart(2, '0');
+    return `${dos(d.getDate())}/${dos(d.getMonth() + 1)} ${dos(d.getHours())}:${dos(d.getMinutes())}`;
   }
 
   tecla(e: KeyboardEvent): void {

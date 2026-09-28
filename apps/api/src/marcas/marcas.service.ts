@@ -45,6 +45,67 @@ export class MarcasService {
     });
   }
 
+  /**
+   * Mis marcas de un dia (autoservicio): hora, origen, equipo y sucursal, y
+   * las correcciones de RRHH (marcas manuales agregadas o borradas) de ese dia.
+   */
+  async miDia(u: UsuarioSesion, fecha: string) {
+    if (!u.empleadoId) return { marcas: [], cambios: [] };
+    const desde = new Date(`${fecha}T00:00:00Z`);
+    const hasta = new Date(desde.getTime() + 86_400_000);
+    const nombre = (x: { nombreCompleto: string | null; email: string } | null) => (x ? x.nombreCompleto || x.email : null);
+    const [marcas, cambios] = await Promise.all([
+      this.prisma.client.marcacion.findMany({
+        where: { empresaId: u.empresaId, empleadoId: u.empleadoId, punchLocal: { gte: desde, lt: hasta } },
+        select: {
+          id: true,
+          punchLocal: true,
+          origen: true,
+          motivo: true,
+          dispositivo: { select: { alias: true, sucursal: { select: { nombre: true } } } },
+          creadoPor: { select: { nombreCompleto: true, email: true } },
+        },
+        orderBy: { punchLocal: 'asc' },
+      }),
+      this.prisma.client.auditoria.findMany({
+        where: {
+          empresaId: u.empresaId,
+          entidad: 'marcacion',
+          accion: { in: ['marca.crear_manual', 'marca.borrar_manual'] },
+          despues: { path: ['empleadoId'], equals: u.empleadoId },
+          OR: [
+            { despues: { path: ['fecha'], equals: fecha } },
+            { despues: { path: ['punchLocal'], string_starts_with: fecha } },
+          ],
+        },
+        select: { accion: true, cuando: true, despues: true, usuario: { select: { nombreCompleto: true, email: true } } },
+        orderBy: { cuando: 'asc' },
+      }),
+    ]);
+    return {
+      marcas: marcas.map((m) => ({
+        id: m.id,
+        // punchLocal es la hora local "tal cual" (naive): HH:MM:SS como la ve el motor
+        hora: m.punchLocal.toISOString().slice(11, 19),
+        origen: m.origen,
+        motivo: m.motivo,
+        equipo: m.dispositivo?.alias ?? null,
+        sucursal: m.dispositivo?.sucursal.nombre ?? null,
+        agregadaPor: nombre(m.creadoPor),
+      })),
+      cambios: cambios.map((c) => {
+        const d = (c.despues ?? {}) as Record<string, unknown>;
+        return {
+          cuando: c.cuando,
+          quien: nombre(c.usuario),
+          accion: c.accion === 'marca.crear_manual' ? ('agrego' as const) : ('borro' as const),
+          hora: typeof d['hora'] === 'string' ? d['hora'] : String(d['punchLocal'] ?? '').slice(11, 16),
+          motivo: typeof d['motivo'] === 'string' ? d['motivo'] : null,
+        };
+      }),
+    };
+  }
+
   async agregarManual(u: UsuarioSesion, input: MarcaManualInput) {
     this.exigirPermiso(u);
     const empleado = await this.empleadoDe(u, input.empleadoId);
