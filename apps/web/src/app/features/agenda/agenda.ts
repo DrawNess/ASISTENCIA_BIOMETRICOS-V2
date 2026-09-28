@@ -12,7 +12,6 @@ import type {
   DateSelectArg,
   DatesSetArg,
   EventApi,
-  EventClickArg,
   EventDropArg,
   EventInput,
 } from '@fullcalendar/core';
@@ -62,6 +61,26 @@ interface ProximaAusencia {
   permisoId: number | null;
 }
 
+/** Un item de un dia en la vista de anio (lo que lista el recuadro del dia). */
+interface ItemDia {
+  ev: EventApi;
+  titulo: string;
+  color: string;
+  /** "Todo el día", "09:00 – 10:30" o "27 – 30 sep". */
+  detalle: string;
+  orden: number;
+}
+
+/** Un dia de los meses chicos de la vista de anio. */
+interface DiaAnio {
+  iso: string;
+  dia: number;
+  esHoy: boolean;
+  items: ItemDia[];
+  /** Hasta tres colores distintos, uno por tipo de item. */
+  puntos: string[];
+}
+
 const VISTAS: Array<{ valor: string; etiqueta: string }> = [
   { valor: 'multiMonthYear', etiqueta: 'Año' },
   { valor: 'dayGridMonth', etiqueta: 'Mes' },
@@ -70,6 +89,7 @@ const VISTAS: Array<{ valor: string; etiqueta: string }> = [
   { valor: 'listWeek', etiqueta: 'Lista' },
 ];
 
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
 /** Color del punto de los items de un dia (paleta de la maqueta); las tareas usan su prioridad. */
@@ -94,6 +114,10 @@ const COLOR_PUNTO: Record<string, string> = {
   selector: 'app-agenda',
   imports: [DatePipe, FormsModule, RouterLink, ButtonModule, DialogModule, MenuModule, FullCalendarModule, TareaForm, CrearAgenda, MisCitas],
   templateUrl: './agenda.html',
+  host: {
+    '(document:click)': 'alClickDocumento($event)',
+    '(document:keydown.escape)': 'cerrarDia()',
+  },
 })
 export class Agenda implements OnInit {
   private readonly api = inject(ApiService);
@@ -175,6 +199,34 @@ export class Agenda implements OnInit {
   readonly mesMini = signal<{ anio: number; mes: number }>(mesDe(new Date()));
   readonly diasSemanaMini = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
+  /**
+   * Vista de anio (estilo Google): doce meses chicos con un punto en los dias
+   * que tienen algo. FullCalendar sigue en su vista de anio (oculta) y trae los
+   * datos de siempre; aca se dibujan a partir de lo que cargo (eventsSet).
+   */
+  readonly anioVista = signal(new Date().getFullYear());
+  private readonly itemsPorDia = signal<Map<string, ItemDia[]>>(new Map());
+  /** Recuadro del dia tocado: sus items y donde se dibuja. */
+  readonly diaAbierto = signal<{ iso: string; items: ItemDia[]; x: number; y: number; arriba: boolean } | null>(null);
+  readonly mesesAnio = computed(() => {
+    const anio = this.anioVista();
+    const porDia = this.itemsPorDia();
+    const hoy = new Date();
+    return MESES.map((nombre, mes) => {
+      const corrimiento = (new Date(anio, mes, 1).getDay() + 6) % 7;
+      const largo = new Date(anio, mes + 1, 0).getDate();
+      // Siempre seis semanas, asi los meses de una fila quedan parejos
+      const dias: Array<DiaAnio | null> = Array.from({ length: 42 }, (_, i) => {
+        const n = i - corrimiento + 1;
+        if (n < 1 || n > largo) return null;
+        const iso = isoDe(new Date(anio, mes, n));
+        const items = porDia.get(iso) ?? [];
+        return { iso, dia: n, esHoy: iso === this.hoy, items, puntos: [...new Set(items.map((x) => x.color))].slice(0, 3) };
+      });
+      return { mes, nombre: mayuscula(nombre), actual: anio === hoy.getFullYear() && mes === hoy.getMonth(), dias };
+    });
+  });
+
   /** Proximas ausencias (panel derecho). */
   readonly proximasAusencias = signal<ProximaAusencia[]>([]);
 
@@ -250,6 +302,8 @@ export class Agenda implements OnInit {
       dayGridMonth: { dayHeaderFormat: { weekday: 'short' } },
       timeGridWeek: { dayHeaderFormat: { weekday: 'short', day: 'numeric', omitCommas: true } },
       timeGridDay: { dayHeaderFormat: { weekday: 'long', day: 'numeric', month: 'long' } },
+      // Oculta: la vista de anio visible es la de la Agenda (meses chicos)
+      multiMonthYear: { eventDisplay: 'none' },
     },
     // "lun." -> "lun" (en mayusculas por CSS)
     dayHeaderContent: (arg) => arg.text.replace(/\./g, ''),
@@ -317,8 +371,9 @@ export class Agenda implements OnInit {
       return { domNodes: [punto, texto] };
     },
     datesSet: (arg) => this.alCambiarFechas(arg),
+    eventsSet: (eventos) => this.alCargarEventos(eventos),
     select: (info) => this.alSeleccionar(info),
-    eventClick: (info) => this.alClickearItem(info),
+    eventClick: (info) => this.abrirItem(info.event),
     // Tooltip nativo: en la vista de anio las etiquetas se cortan y asi se lee entero.
     eventDidMount: (info) => {
       info.el.title = (info.event.extendedProps['tooltip'] as string | undefined) ?? info.event.title;
@@ -366,6 +421,109 @@ export class Agenda implements OnInit {
           : mayuscula(arg.view.title),
     );
     this.mesMini.set(mesDe(fecha));
+    this.anioVista.set(fecha.getFullYear());
+    this.diaAbierto.set(null);
+    // Al entrar al anio en curso, si no entra todo, que se vea el mes de hoy
+    if (arg.view.type === 'multiMonthYear' && fecha.getFullYear() === new Date().getFullYear()) {
+      setTimeout(() => document.querySelector('.ag-anio-actual')?.scrollIntoView({ block: 'nearest' }));
+    }
+  }
+
+  // ---------- vista de anio ----------
+
+  /** Lo que cargo el calendario, repartido por dia (un item de varios dias va en cada uno). */
+  private alCargarEventos(eventos: EventApi[]): void {
+    const porDia = new Map<string, ItemDia[]>();
+    for (const ev of eventos) {
+      if (!ev.start) continue;
+      const fin = ev.end ? new Date(ev.end.getTime() - 1) : ev.start;
+      const item: ItemDia = {
+        ev,
+        titulo: ev.title,
+        color: colorPunto(ev),
+        detalle: detalleItem(ev, fin),
+        orden: ev.allDay ? 0 : ev.start.getHours() * 60 + ev.start.getMinutes() + 1,
+      };
+      const d = new Date(ev.start.getFullYear(), ev.start.getMonth(), ev.start.getDate());
+      for (let i = 0; d <= fin && i < 370; i++, d.setDate(d.getDate() + 1)) {
+        const iso = isoDe(d);
+        const lista = porDia.get(iso);
+        if (lista) lista.push(item);
+        else porDia.set(iso, [item]);
+      }
+    }
+    for (const lista of porDia.values()) lista.sort((a, b) => a.orden - b.orden);
+    this.itemsPorDia.set(porDia);
+  }
+
+  /** Clic en un dia: recuadro con lo que tiene, debajo del dia (o encima si no entra). */
+  abrirDia(c: DiaAnio, e: MouseEvent): void {
+    if (this.diaAbierto()?.iso === c.iso) {
+      this.diaAbierto.set(null);
+      return;
+    }
+    const boton = e.currentTarget as HTMLElement;
+    const cont = boton.closest('.ag-anio') as HTMLElement | null;
+    if (!cont) return;
+    const b = boton.getBoundingClientRect();
+    const r = cont.getBoundingClientRect();
+    const ancho = 288;
+    const x = Math.max(8, Math.min(b.left - r.left + b.width / 2 - ancho / 2, cont.clientWidth - ancho - 8));
+    const arriba = r.bottom - b.bottom < 260 && b.top - r.top > 260;
+    const y = (arriba ? b.top - r.top - 6 : b.bottom - r.top + 6) + cont.scrollTop;
+    this.diaAbierto.set({ iso: c.iso, items: c.items, x, y, arriba });
+    setTimeout(() => cont.querySelector<HTMLElement>('.ag-dia-pop')?.focus());
+  }
+
+  cerrarDia(): void {
+    this.diaAbierto.set(null);
+  }
+
+  alClickDocumento(e: MouseEvent): void {
+    if (!this.diaAbierto()) return;
+    const t = e.target as HTMLElement | null;
+    if (!t?.closest('.ag-dia-pop, .ag-anio-dia')) this.diaAbierto.set(null);
+  }
+
+  abrirItemDia(item: ItemDia): void {
+    this.diaAbierto.set(null);
+    this.abrirItem(item.ev);
+  }
+
+  irAMes(mes: number): void {
+    this.api_()?.changeView('dayGridMonth', isoDe(new Date(this.anioVista(), mes, 1)));
+  }
+
+  verDia(iso: string): void {
+    this.api_()?.changeView('timeGridDay', iso);
+  }
+
+  /** "Agendar" desde el recuadro: el formulario de siempre, para ese dia. */
+  agendarDia(iso: string): void {
+    this.diaAbierto.set(null);
+    this.rango.set({ fecha: iso, todoElDia: true });
+    this.tipoInicial.set(null);
+    this.eventoEdit.set(null);
+    this.modalAgendar.set(true);
+  }
+
+  /** "Lunes 28 de septiembre" */
+  fechaLarga(iso: string): string {
+    const [a, m, d] = iso.split('-').map(Number);
+    const f = new Date(a!, m! - 1, d!);
+    return `${mayuscula(DIAS[f.getDay()]!)} ${f.getDate()} de ${MESES[f.getMonth()]}`;
+  }
+
+  etiquetaDia(c: DiaAnio): string {
+    const n = c.items.length;
+    return `${this.fechaLarga(c.iso)}${c.esHoy ? ', hoy' : ''}: ${n === 0 ? 'nada agendado' : n === 1 ? '1 item' : n + ' items'}`;
+  }
+
+  /** Tooltip del dia: los primeros titulos. */
+  resumenDia(c: DiaAnio): string | null {
+    if (c.items.length === 0) return null;
+    const primeros = c.items.slice(0, 3).map((x) => x.titulo);
+    return c.items.length > 3 ? `${primeros.join('\n')}\n+${c.items.length - 3} más` : primeros.join('\n');
   }
 
   /** ☰: oculta o muestra el panel izquierdo y el calendario se redibuja con el ancho nuevo. */
@@ -655,8 +813,9 @@ export class Agenda implements OnInit {
     this.api_()?.unselect();
   }
 
-  private alClickearItem(info: EventClickArg): void {
-    const props = info.event.extendedProps as AgendaItem['meta'] & { tipo?: string };
+  /** Clic en un item del calendario (o del recuadro de un dia en la vista de anio). */
+  private abrirItem(ev: EventApi): void {
+    const props = ev.extendedProps as AgendaItem['meta'] & { tipo?: string };
     switch (props['tipo']) {
       case 'ocupado':
         this.toast.add({
@@ -667,7 +826,7 @@ export class Agenda implements OnInit {
         break;
       case 'tarea': {
         if (props['ajena']) {
-          this.toast.add({ severity: 'info', summary: 'Tarea de otra persona', detail: info.event.title });
+          this.toast.add({ severity: 'info', summary: 'Tarea de otra persona', detail: ev.title });
           break;
         }
         const tarea = this.mias().find((t) => t.id === props['tareaId']);
@@ -678,12 +837,12 @@ export class Agenda implements OnInit {
       case 'cita': {
         this.eventoEdit.set({
           eventoId: Number(props['eventoId']),
-          titulo: info.event.title,
+          titulo: ev.title,
           descripcion: (props['descripcion'] as string | null) ?? null,
           lugar: (props['lugar'] as string | null) ?? null,
-          inicia: info.event.start?.toISOString() ?? '',
-          termina: info.event.end?.toISOString() ?? info.event.start?.toISOString() ?? '',
-          todoElDia: info.event.allDay,
+          inicia: ev.start?.toISOString() ?? '',
+          termina: ev.end?.toISOString() ?? ev.start?.toISOString() ?? '',
+          todoElDia: ev.allDay,
           editable: Boolean(props['puedeGestionar']),
           esCita: props['tipo'] === 'cita',
           fechaOcurrencia: (props['fechaOcurrencia'] as string | undefined) ?? undefined,
@@ -697,13 +856,13 @@ export class Agenda implements OnInit {
         this.ausenciaDetalle.set(props as Record<string, unknown>);
         break;
       case 'cumple':
-        this.toast.add({ severity: 'info', summary: 'Cumpleanos', detail: info.event.title, life: 4000 });
+        this.toast.add({ severity: 'info', summary: 'Cumpleanos', detail: ev.title, life: 4000 });
         break;
       case 'feriado':
-        this.toast.add({ severity: 'info', summary: 'Feriado', detail: info.event.title });
+        this.toast.add({ severity: 'info', summary: 'Feriado', detail: ev.title });
         break;
       case 'permiso':
-        this.toast.add({ severity: 'info', summary: 'Permiso aprobado', detail: info.event.title });
+        this.toast.add({ severity: 'info', summary: 'Permiso aprobado', detail: ev.title });
         break;
     }
   }
@@ -850,6 +1009,20 @@ function aEvento(item: AgendaItem): EventInput {
 function esVariosDias(e: EventApi): boolean {
   if (!e.start || !e.end) return false;
   return e.allDay && e.end.getTime() - e.start.getTime() > 26 * 3_600_000;
+}
+
+/** Cuando es un item, para el recuadro del dia: "Todo el día", "09:00 – 10:30" o "27 – 30 sep". */
+function detalleItem(e: EventApi, fin: Date): string {
+  const inicio = e.start!;
+  if (e.allDay) {
+    if (isoDe(inicio) === isoDe(fin)) return 'Todo el día';
+    const mes = (x: Date) => MESES[x.getMonth()]!.slice(0, 3);
+    return inicio.getMonth() === fin.getMonth()
+      ? `${inicio.getDate()} – ${fin.getDate()} ${mes(fin)}`
+      : `${inicio.getDate()} ${mes(inicio)} – ${fin.getDate()} ${mes(fin)}`;
+  }
+  const hora = (x: Date) => `${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`;
+  return e.end ? `${hora(inicio)} – ${hora(e.end)}` : hora(inicio);
 }
 
 function colorPunto(e: EventApi): string {

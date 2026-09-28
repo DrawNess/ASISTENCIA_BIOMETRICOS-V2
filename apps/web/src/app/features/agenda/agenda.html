@@ -121,8 +121,79 @@
     </aside>
 
     <!-- ============ Calendario ============ -->
-    <section class="ag-cal agenda-cal" aria-label="Calendario">
+    <section class="ag-cal agenda-cal" [class.ag-cal-anio]="vista() === 'multiMonthYear'" aria-label="Calendario">
       <full-calendar #calendario [options]="opcionesCalendario" />
+      @if (vista() === 'multiMonthYear') {
+        <!-- Vista de anio (estilo Google): doce meses chicos; un punto por tipo en los dias con algo -->
+        <div class="ag-anio">
+          @for (m of mesesAnio(); track m.mes) {
+            <section class="ag-anio-mes" [class.ag-anio-actual]="m.actual" [attr.aria-label]="m.nombre + ' ' + anioVista()">
+              <button type="button" class="ag-anio-titulo" [title]="'Ver ' + m.nombre + ' completo'" (click)="irAMes(m.mes)">{{ m.nombre }}</button>
+              <div class="ag-anio-grilla">
+                @for (d of diasSemanaMini; track $index) {
+                  <b aria-hidden="true">{{ d }}</b>
+                }
+                @for (c of m.dias; track $index) {
+                  @if (c) {
+                    <button
+                      type="button"
+                      class="ag-anio-dia"
+                      [class.ag-anio-hoy]="c.esHoy"
+                      [class.ag-anio-con]="c.items.length > 0"
+                      [class.ag-anio-abierto]="diaAbierto()?.iso === c.iso"
+                      [attr.aria-label]="etiquetaDia(c)"
+                      [attr.aria-expanded]="diaAbierto()?.iso === c.iso"
+                      [attr.title]="resumenDia(c)"
+                      (click)="abrirDia(c, $event)"
+                    >
+                      {{ c.dia }}
+                      @if (c.puntos.length) {
+                        <span class="ag-anio-puntos" aria-hidden="true">
+                          @for (color of c.puntos; track $index) {
+                            <i [style.background]="color"></i>
+                          }
+                        </span>
+                      }
+                    </button>
+                  } @else {
+                    <span></span>
+                  }
+                }
+              </div>
+            </section>
+          }
+
+          @if (diaAbierto(); as d) {
+            <div class="ag-dia-pop" [class.ag-dia-pop-arriba]="d.arriba" [style.left.px]="d.x" [style.top.px]="d.y" role="dialog" tabindex="-1" [attr.aria-label]="fechaLarga(d.iso)">
+              <div class="ag-dia-pop-cab">
+                <strong>{{ fechaLarga(d.iso) }}</strong>
+                <button type="button" class="ag-ibtn ag-ibtn-chico" aria-label="Cerrar" title="Cerrar" (click)="cerrarDia()"><i class="pi pi-times"></i></button>
+              </div>
+              @if (d.items.length) {
+                <ul class="ag-dia-pop-lista">
+                  @for (it of d.items; track $index) {
+                    <li>
+                      <button type="button" (click)="abrirItemDia(it)">
+                        <i [style.background]="it.color"></i>
+                        <span>
+                          <strong>{{ it.titulo }}</strong>
+                          <small>{{ it.detalle }}</small>
+                        </span>
+                      </button>
+                    </li>
+                  }
+                </ul>
+              } @else {
+                <p class="ag-dia-pop-vacio">Nada agendado este día.</p>
+              }
+              <div class="ag-dia-pop-pie">
+                <button type="button" class="ag-link" (click)="verDia(d.iso)">Ver el día</button>
+                <button type="button" class="ag-btn ag-btn-primario ag-btn-chico" (click)="agendarDia(d.iso)"><i class="pi pi-plus"></i>Agendar</button>
+              </div>
+            </div>
+          }
+        </div>
+      }
     </section>
 
     <!-- ============ Panel derecho ============ -->

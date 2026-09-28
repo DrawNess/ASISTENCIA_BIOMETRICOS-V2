@@ -826,6 +826,21 @@ encabezado, el backend, las rutas ni los datos que pide el calendario.
   - Las barras de varios días usan un color por tipo: ausencias naranja,
     permisos lila.
   - Lo que dura un día se muestra como punto y título.
+- **Vista Año al estilo Google:**
+  - Muestra doce meses chicos: 4 columnas, o 6 en pantallas anchas, y menos
+    en pantallas angostas.
+  - Cada día con algo lleva el número en negrita y hasta tres puntos de color,
+    uno por tipo.
+  - Hoy va en un círculo azul, y el mes en curso tiene un fondo suave.
+  - Al tocar un día se abre un recuadro con lo que hay ese día; cada item
+    abre su detalle como en el calendario. El recuadro también ofrece "Ver el
+    día" y "Agendar".
+  - El nombre del mes lleva a la vista de ese mes.
+
+  FullCalendar sigue en su vista de año, oculta, para la navegación y para
+  traer los datos. Los meses chicos se arman con lo que cargó (`eventsSet`).
+  Así la búsqueda, las capas y "Buscar personas" funcionan igual en la vista
+  Año.
 
   Los estilos van en `agenda-v2.css`, colgados de `.agenda-v2` e importados
   desde `styles.css`, igual que el Inicio v2. Las variables se comparten con
