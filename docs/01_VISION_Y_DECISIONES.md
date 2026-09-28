@@ -841,22 +841,30 @@ encabezado, el backend, las rutas ni los datos que pide el calendario.
   traer los datos. Los meses chicos se arman con lo que cargó (`eventsSet`).
   Así la búsqueda, las capas y "Buscar personas" funcionan igual en la vista
   Año.
-- **Vista Lista con detalle:**
-  - **Días:** muestra los siete días de la semana, también los vacíos ("Nada
-    agendado"). Arriba va un resumen ("8 tareas · 1 permiso · 1 ausencia").
-    La fecha grande a la izquierda queda fija al bajar; hoy va en círculo
-    azul y los días pasados, apagados.
-  - **Cada item** lleva la hora (o "Todo el día"), una marca y su detalle:
-    - La marca es un check para completar tus tareas desde ahí, la foto de
-      quien falta o cumple años, o un icono por tipo.
-  - **Ausencias:** tipo, rango, "Día 2 de 4", cargo o área y motivo.
-  - **Tareas:** prioridad, de quién es ("Asignada a ti por Victor Manuel",
-    "Tuya (la creaste tú)"), fecha límite ("hoy", "mañana" o "Venció el…") y
-    su nota.
-  - **Agenda de alguien de tu equipo:** el jefe ve el detalle de las tareas
-    de esa persona, porque se cruzan con su pestaña Equipo.
-  - **Eventos y citas:** lugar, "Se repite" y descripción.
-  - **Celular:** la fecha pasa arriba del día y la hora arriba del título.
+- **Vista Lista en tabla, centrada en las tareas:** la primera versión, con
+  los items día por día, se descartó ("se ve feo").
+  - **Tabla principal:** "Tareas de la semana", con las que tienen fecha
+    límite en la semana. Las columnas son marcar como hecha, tarea (con su
+    nota), prioridad, asignada a, asignada por, fecha límite ("Hoy · lun 28
+    sep") y estado (pendiente, vencida o hecha).
+  - **Al tocar una fila** se abre la tarea.
+  - **Agenda de alguien de tu equipo:** el jefe ve el detalle de esas tareas,
+    porque se cruzan con su pestaña Equipo.
+  - **"También esta semana":** debajo, una fila por cada ausencia, permiso,
+    evento, feriado o cumpleaños, no una por día. Las columnas son cuándo,
+    qué, tipo y detalle.
+  - **Celular:** cada fila pasa a ser una tarjeta, y cada dato dice qué es.
+- **"Ver agenda de…" en la barra:** es el selector de la versión anterior, con
+  búsqueda y una × para salir. Queda siempre a mano, aunque el panel izquierdo
+  esté oculto; "Buscar personas" del panel hace lo mismo.
+  - **Qué ve cada rol** (el backend no cambia; se configura en Configuración →
+    Permisos):
+    - Cualquiera puede elegir a cualquiera.
+    - Con "Agenda de todos" (admin y RRHH de fábrica) se ve todo con detalle.
+    - Con "Agenda de mi equipo" (jefes) se ven con detalle su gente y su área.
+    - El resto ve con detalle solo a los de su misma área.
+    - Fuera de eso, los eventos y permisos salen como "Ocupado" y las tareas no
+      se ven.
 
   Los estilos van en `agenda-v2.css`, colgados de `.agenda-v2` e importados
   desde `styles.css`, igual que el Inicio v2. Las variables se comparten con

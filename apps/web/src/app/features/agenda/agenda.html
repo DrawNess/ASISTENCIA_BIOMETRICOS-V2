@@ -17,6 +17,27 @@
         <input type="search" placeholder="Buscar en el calendario" aria-label="Buscar en el calendario" [ngModel]="busqueda()" (ngModelChange)="buscar($event)" (keydown.escape)="alternarBusqueda()" autofocus />
       </label>
     }
+    <!-- Ver la agenda de otra persona: siempre a mano, aunque el panel este oculto (como en la version anterior) -->
+    <p-select
+      class="ag-ver-de"
+      [class.ag-ver-de-on]="viendoA() !== null"
+      appendTo="body"
+      [options]="companieros()"
+      [ngModel]="viendoA()"
+      (ngModelChange)="$event ? elegirPersona($event) : quitarPersona()"
+      dataKey="id"
+      optionLabel="nombreCompleto"
+      [filter]="true"
+      filterBy="nombreCompleto,email"
+      filterPlaceholder="Escribe un nombre"
+      [resetFilterOnHide]="true"
+      [showClear]="true"
+      placeholder="Ver agenda de…"
+      ariaLabel="Ver la agenda de otra persona"
+    >
+      <ng-template #item let-u>{{ u.nombreCompleto || u.email }}</ng-template>
+      <ng-template #selectedItem let-u><i class="pi pi-users"></i> Agenda de {{ u.nombreCompleto || u.email }}</ng-template>
+    </p-select>
     <button type="button" class="ag-ibtn" [class.ag-ibtn-on]="buscando()" [attr.aria-label]="buscando() ? 'Cerrar la búsqueda' : 'Buscar en el calendario'" [title]="buscando() ? 'Cerrar la búsqueda' : 'Buscar en el calendario'" (click)="alternarBusqueda()">
       <i class="pi" [class.pi-search]="!buscando()" [class.pi-times]="buscando()"></i>
     </button>
@@ -129,76 +150,120 @@
     >
       <full-calendar #calendario [options]="opcionesCalendario" />
       @if (vista() === 'listWeek') {
-        <!-- Vista Lista: todos los dias de la semana, cada item con su detalle -->
+        <!-- Vista Lista: tabla de las tareas que vencen en la semana y, debajo, lo demas (una vez cada uno) -->
         <div class="ag-lista">
-          @if (resumenLista().length) {
-            <p class="ag-lista-resumen">
-              @for (r of resumenLista(); track r.tipo) {
-                <span><i [style.background]="r.color"></i>{{ r.texto }}</span>
-              }
-            </p>
-          }
-          @for (d of diasLista(); track d.iso) {
-            <section class="ag-ld" [class.ag-ld-hoy]="d.esHoy" [class.ag-ld-pasado]="d.pasado" [attr.aria-label]="fechaLarga(d.iso) + (d.esHoy ? ', hoy' : '')">
-              <div class="ag-ld-fecha">
-                <span class="ag-ld-sem">{{ d.semana }}</span>
-                <span class="ag-ld-num">{{ d.dia }}</span>
-                <span class="ag-ld-mes">{{ d.esHoy ? 'Hoy' : d.mes }}</span>
-              </div>
-              <div class="ag-ld-items">
-                @for (it of d.items; track it.clave) {
-                  <div class="ag-li" [class.ag-li-hecha]="it.hecha">
-                    <span class="ag-li-hora">
-                      @if (it.hora) {
-                        <strong>{{ it.hora }}</strong>
-                        @if (it.horaFin) {
-                          <span>{{ it.horaFin }}</span>
-                        }
-                      } @else {
-                        <span>Todo el día</span>
+          <div class="ag-tabla-cab">
+            <div>
+              <h2>{{ viendoA() ? 'Tus tareas y las de ' + (viendoA()!.nombreCompleto || viendoA()!.email) : 'Tareas de la semana' }}</h2>
+              <p>Con fecha límite en esta semana. Las que no tienen fecha están en Mis tareas.</p>
+            </div>
+            @if (resumenTareas()) {
+              <span class="ag-tabla-resumen">{{ resumenTareas() }}</span>
+            }
+          </div>
+
+          @if (listaSemana().tareas.length) {
+            <table class="ag-tabla">
+              <thead>
+                <tr>
+                  <th class="ag-col-check"><span class="sr-only">Hecha</span></th>
+                  <th>Tarea</th>
+                  <th>Prioridad</th>
+                  <th>Asignada a</th>
+                  <th>Asignada por</th>
+                  <th>Fecha límite</th>
+                  <th>Estado</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (f of listaSemana().tareas; track f.clave) {
+                  <tr [class.ag-fila-hecha]="f.estado === 'hecha'" (click)="abrirFilaTarea(f)">
+                    <td class="ag-col-check">
+                      @if (f.tarea) {
+                        <button
+                          type="button"
+                          class="ag-check"
+                          [class.ag-check-on]="f.estado === 'hecha'"
+                          [attr.aria-label]="f.estado === 'hecha' ? 'Volver a pendiente: ' + f.titulo : 'Marcar como hecha: ' + f.titulo"
+                          (click)="marcarDesdeTabla(f, $event)"
+                        >
+                          <i class="pi pi-check"></i>
+                        </button>
                       }
-                    </span>
-                    @if (it.tarea) {
-                      <button
-                        type="button"
-                        class="ag-check ag-li-lead"
-                        [class.ag-check-on]="it.hecha"
-                        [attr.aria-label]="it.hecha ? 'Volver a pendiente: ' + it.titulo : 'Marcar como hecha: ' + it.titulo"
-                        (click)="alternar(it.tarea)"
-                      >
-                        <i class="pi pi-check"></i>
-                      </button>
-                    } @else if (it.persona) {
-                      @if (it.persona.fotoUrl) {
-                        <img class="ag-li-lead ag-li-foto" [src]="it.persona.fotoUrl" alt="" />
-                      } @else {
-                        <span class="ag-li-lead ag-li-foto" [style.background]="colorAvatar(it.persona.nombre)" aria-hidden="true">{{ iniciales(it.persona.nombre) }}</span>
+                    </td>
+                    <td class="ag-col-tarea">
+                      <button type="button" class="ag-tabla-titulo">{{ f.titulo }}</button>
+                      @if (f.nota) {
+                        <span class="ag-tabla-nota">{{ f.nota }}</span>
                       }
-                    } @else {
-                      <span class="ag-li-lead ag-li-icono" [style.--ag-tipo]="it.color" aria-hidden="true"><i [class]="'pi ' + it.icono"></i></span>
-                    }
-                    <button type="button" class="ag-li-texto" (click)="abrirItemLista(it)">
-                      <strong>{{ it.titulo }}</strong>
-                      <span class="ag-li-meta" [class.ag-vencida]="it.vencida">
-                        <i [style.background]="it.color"></i>{{ it.meta.join(' · ') }}
-                      </span>
-                      @if (it.datos.length) {
-                        <span class="ag-li-datos">
-                          @for (x of it.datos; track x.icono) {
-                            <span [class.ag-vencida]="x.alerta"><i [class]="'pi ' + x.icono" aria-hidden="true"></i>{{ x.texto }}</span>
-                          }
+                    </td>
+                    <td data-label="Prioridad">
+                      @if (f.prioridad) {
+                        <span class="ag-tabla-dato"><i [style.background]="f.prioridad.color"></i>{{ f.prioridad.texto }}</span>
+                      } @else {
+                        <span class="ag-tabla-nada">—</span>
+                      }
+                    </td>
+                    <td data-label="Asignada a">
+                      @if (f.para) {
+                        <span class="ag-tabla-persona">
+                          <span class="ag-tabla-ini" [style.background]="f.para === 'Tú' ? 'var(--gx-azul)' : colorAvatar(f.para)" aria-hidden="true">{{ f.para === 'Tú' ? 'Tú' : iniciales(f.para) }}</span>
+                          {{ f.para }}
                         </span>
                       }
-                      @if (it.nota) {
-                        <span class="ag-li-nota">{{ it.nota }}</span>
+                    </td>
+                    <td data-label="Asignada por">
+                      @if (f.por) {
+                        {{ f.por }}
+                      } @else {
+                        <span class="ag-tabla-nada">—</span>
                       }
-                    </button>
-                  </div>
-                } @empty {
-                  <p class="ag-ld-vacio">Nada agendado</p>
+                    </td>
+                    <td data-label="Fecha límite" class="ag-col-fecha" [class.ag-vencida]="f.estado === 'vencida'" [class.ag-fecha-hoy]="f.fechaIso === hoy">{{ f.fecha }}</td>
+                    <td data-label="Estado">
+                      <span class="ag-tabla-dato ag-estado-{{ f.estado }}"><i></i>{{ f.estado === 'hecha' ? 'Hecha' : f.estado === 'vencida' ? 'Vencida' : 'Pendiente' }}</span>
+                    </td>
+                  </tr>
                 }
-              </div>
-            </section>
+              </tbody>
+            </table>
+          } @else {
+            <p class="ag-tabla-vacia">No hay tareas con fecha límite en esta semana.</p>
+          }
+
+          @if (listaSemana().otros.length) {
+            <h3 class="ag-tabla-sub">También esta semana</h3>
+            <table class="ag-tabla ag-tabla-otros">
+              <thead>
+                <tr>
+                  <th>Cuándo</th>
+                  <th>Qué</th>
+                  <th>Tipo</th>
+                  <th>Detalle</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (o of listaSemana().otros; track o.clave) {
+                  <tr (click)="abrirItem(o.ev)">
+                    <td class="ag-col-fecha">{{ o.cuando }}</td>
+                    <td class="ag-col-tarea">
+                      <button type="button" class="ag-tabla-titulo ag-tabla-persona">
+                        @if (o.persona) {
+                          @if (o.persona.fotoUrl) {
+                            <img class="ag-tabla-ini" [src]="o.persona.fotoUrl" alt="" />
+                          } @else {
+                            <span class="ag-tabla-ini" [style.background]="colorAvatar(o.persona.nombre)" aria-hidden="true">{{ iniciales(o.persona.nombre) }}</span>
+                          }
+                        }
+                        {{ o.titulo }}
+                      </button>
+                    </td>
+                    <td data-label="Tipo"><span class="ag-tabla-dato"><i [style.background]="o.color"></i>{{ o.tipoTexto }}</span></td>
+                    <td data-label="Detalle" class="ag-col-detalle">{{ o.detalle || '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
           }
         </div>
       }

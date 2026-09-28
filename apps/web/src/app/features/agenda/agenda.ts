@@ -6,6 +6,7 @@ import { MessageService, type MenuItem } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { MenuModule } from 'primeng/menu';
+import { SelectModule } from 'primeng/select';
 import { FullCalendarComponent, FullCalendarModule } from '@fullcalendar/angular';
 import type {
   CalendarOptions,
@@ -81,52 +82,52 @@ interface DiaAnio {
   puntos: string[];
 }
 
-/** Un renglon de la vista Lista: el item con todo su detalle. */
-interface ItemLista {
+/** Una fila de la tabla de tareas (vista Lista). */
+interface FilaTarea {
+  clave: string;
+  ev: EventApi;
+  /** Tarea propia: se marca como hecha desde la tabla. */
+  tarea: TareaDto | null;
+  /** La tarea con todo su detalle (propia o de mi equipo): se abre al tocar la fila. */
+  tareaVer: TareaDto | null;
+  titulo: string;
+  nota: string | null;
+  prioridad: { texto: string; color: string; orden: number } | null;
+  para: string | null;
+  por: string | null;
+  fechaIso: string;
+  /** "Hoy · lun 28 sep", "Mañana · mar 29 sep", "jue 1 oct" */
+  fecha: string;
+  estado: 'pendiente' | 'hecha' | 'vencida';
+}
+
+/** "Tambien esta semana": ausencias, permisos, eventos... una fila cada uno (no una por dia). */
+interface FilaOtro {
   clave: string;
   ev: EventApi;
   tipo: string;
-  titulo: string;
-  /** "Tarea · Alta · De Victor Manuel": lo primero es el tipo. */
-  meta: string[];
-  /** Datos con icono: de quien es la tarea, fecha limite, lugar... */
-  datos: Array<{ icono: string; texto: string; alerta?: boolean }>;
-  /** Descripcion, motivo o nota (una linea). */
-  nota: string | null;
-  hora: string | null;
-  horaFin: string | null;
+  tipoTexto: string;
   color: string;
-  icono: string;
+  titulo: string;
   persona: { nombre: string; fotoUrl: string | null } | null;
-  /** Tarea propia: se completa desde la lista. */
-  tarea: TareaDto | null;
-  /** La tarea con todo su detalle (propia o de mi equipo): se abre al tocarla. */
-  tareaVer: TareaDto | null;
-  hecha: boolean;
-  vencida: boolean;
+  desdeIso: string;
+  /** "27 – 30 sep", "mar 29 sep" o "mar 29 sep · 09:00 – 10:30" */
+  cuando: string;
+  detalle: string;
 }
 
-/** Un dia de la vista Lista (se muestran todos, tengan o no algo). */
-interface DiaLista {
-  iso: string;
-  dia: number;
-  semana: string;
-  mes: string;
-  esHoy: boolean;
-  pasado: boolean;
-  items: ItemLista[];
-}
-
-/** Orden de lo que es de todo el dia: primero lo que afecta a todos. */
+/** Orden de lo que no es tarea: primero lo que afecta a todos. */
 const ORDEN_TIPO: Record<string, number> = { feriado: 0, cumple: 1, ausencia: 2, permiso: 3, evento: 4, cita: 5, tarea: 6, ocupado: 7 };
-const ICONO_TIPO: Record<string, string> = {
-  evento: 'pi-calendar',
-  cita: 'pi-clock',
-  feriado: 'pi-flag',
-  permiso: 'pi-file',
-  ocupado: 'pi-lock',
-  tarea: 'pi-check-square',
+const TIPO_TEXTO: Record<string, string> = {
+  feriado: 'Feriado',
+  cumple: 'Cumpleaños',
+  ausencia: 'Ausencia',
+  permiso: 'Permiso',
+  evento: 'Evento',
+  cita: 'Cita',
+  ocupado: 'Ocupado',
 };
+const ORDEN_PRIORIDAD: Record<string, number> = { alta: 0, media: 1, baja: 2 };
 
 const VISTAS: Array<{ valor: string; etiqueta: string }> = [
   { valor: 'multiMonthYear', etiqueta: 'Año' },
@@ -159,7 +160,7 @@ const COLOR_PUNTO: Record<string, string> = {
  */
 @Component({
   selector: 'app-agenda',
-  imports: [DatePipe, FormsModule, RouterLink, ButtonModule, DialogModule, MenuModule, FullCalendarModule, TareaForm, CrearAgenda, MisCitas],
+  imports: [DatePipe, FormsModule, RouterLink, ButtonModule, DialogModule, MenuModule, SelectModule, FullCalendarModule, TareaForm, CrearAgenda, MisCitas],
   templateUrl: './agenda.html',
   host: {
     '(document:click)': 'alClickDocumento($event)',
@@ -275,66 +276,50 @@ export class Agenda implements OnInit {
   });
 
   /**
-   * Vista Lista: todos los dias del rango, cada item con su detalle (quien,
-   * de cuando a cuando, prioridad, quien la asigno...). Igual que el anio,
-   * se arma con lo que cargo FullCalendar.
+   * Vista Lista: una tabla con las tareas que vencen en la semana (de quien
+   * es, quien la asigno, fecha limite, estado) y debajo, una vez cada uno, lo
+   * demas de la semana. Igual que el anio, se arma con lo que cargo FullCalendar.
    */
   readonly rangoVista = signal<{ desde: Date; hasta: Date } | null>(null);
-  readonly diasLista = computed<DiaLista[]>(() => {
+  readonly listaSemana = computed(() => {
     const rango = this.rangoVista();
-    if (!rango) return [];
+    const tareas: FilaTarea[] = [];
+    const otros: FilaOtro[] = [];
+    if (!rango) return { tareas, otros };
     const porDia = this.itemsPorDia();
     // Mis tareas y, para el jefe, las de su equipo (asi la agenda de alguien de su gente trae el detalle)
-    const tareas = new Map([...this.equipo(), ...this.mias()].map((t) => [t.id, t]));
-    const dias: DiaLista[] = [];
+    const detalle = new Map([...this.equipo(), ...this.mias()].map((t) => [t.id, t]));
+    const vistos = new Set<string>();
     const d = new Date(rango.desde);
     for (let i = 0; d < rango.hasta && i < 62; i++, d.setDate(d.getDate() + 1)) {
-      const dia = new Date(d);
-      const iso = isoDe(dia);
-      // Primero lo de todo el dia (sin hora), despues por hora
-      const items = (porDia.get(iso) ?? [])
-        .map((x) => this.itemLista(x.ev, dia, tareas))
-        .sort((a, b) => (a.hora ?? '').localeCompare(b.hora ?? '') || (ORDEN_TIPO[a.tipo] ?? 9) - (ORDEN_TIPO[b.tipo] ?? 9));
-      dias.push({
-        iso,
-        dia: d.getDate(),
-        semana: DIAS[d.getDay()]!.slice(0, 3),
-        mes: MESES[d.getMonth()]!.slice(0, 3),
-        esHoy: iso === this.hoy,
-        pasado: iso < this.hoy,
-        items,
-      });
+      for (const x of porDia.get(isoDe(d)) ?? []) {
+        const tipo = String(x.ev.extendedProps['tipo'] ?? '');
+        const clave = `${tipo}:${x.ev.id}`;
+        if (vistos.has(clave)) continue;
+        vistos.add(clave);
+        if (tipo === 'tarea') tareas.push(this.filaTarea(x.ev, clave, detalle));
+        else otros.push(this.filaOtro(x.ev, clave, tipo));
+      }
     }
-    return dias;
+    tareas.sort(
+      (a, b) =>
+        a.fechaIso.localeCompare(b.fechaIso) ||
+        Number(a.estado === 'hecha') - Number(b.estado === 'hecha') ||
+        (a.prioridad?.orden ?? 3) - (b.prioridad?.orden ?? 3),
+    );
+    otros.sort((a, b) => a.desdeIso.localeCompare(b.desdeIso) || (ORDEN_TIPO[a.tipo] ?? 9) - (ORDEN_TIPO[b.tipo] ?? 9));
+    return { tareas, otros };
   });
-  /** "12 tareas (2 hechas) · 3 ausencias · 1 feriado", con el color de cada tipo. */
-  readonly resumenLista = computed(() => {
-    const vistos = new Map<string, { tipo: string; hecha: boolean; color: string }>();
-    for (const dia of this.diasLista()) for (const it of dia.items) vistos.set(it.clave, { tipo: it.tipo, hecha: it.hecha, color: it.tipo === 'tarea' ? '#3fa34d' : it.color });
-    const nombres: Record<string, [string, string]> = {
-      tarea: ['tarea', 'tareas'],
-      evento: ['evento', 'eventos'],
-      cita: ['cita', 'citas'],
-      ausencia: ['ausencia', 'ausencias'],
-      permiso: ['permiso', 'permisos'],
-      feriado: ['feriado', 'feriados'],
-      cumple: ['cumpleaños', 'cumpleaños'],
-      ocupado: ['ocupado', 'ocupados'],
-    };
-    const conteo = new Map<string, { total: number; hechas: number; color: string }>();
-    for (const v of vistos.values()) {
-      const c = conteo.get(v.tipo) ?? { total: 0, hechas: 0, color: v.color };
-      c.total++;
-      if (v.hecha) c.hechas++;
-      conteo.set(v.tipo, c);
-    }
-    return [...conteo.entries()]
-      .sort(([a], [b]) => (ORDEN_TIPO[b] ?? 9) - (ORDEN_TIPO[a] ?? 9))
-      .map(([tipo, c]) => {
-        const [uno, varios] = nombres[tipo] ?? [tipo, tipo];
-        const texto = `${c.total} ${c.total === 1 ? uno : varios}`;
-        return { tipo, color: c.color, texto: tipo === 'tarea' && c.hechas ? `${texto} (${c.hechas} ${c.hechas === 1 ? 'hecha' : 'hechas'})` : texto };
-      });
+  /** "7 pendientes · 1 hecha · 2 vencidas" */
+  readonly resumenTareas = computed(() => {
+    const filas = this.listaSemana().tareas;
+    const n = (e: FilaTarea['estado']) => filas.filter((f) => f.estado === e).length;
+    const partes = [
+      [n('pendiente'), 'pendiente', 'pendientes'],
+      [n('vencida'), 'vencida', 'vencidas'],
+      [n('hecha'), 'hecha', 'hechas'],
+    ] as const;
+    return partes.filter(([c]) => c > 0).map(([c, uno, varios]) => `${c} ${c === 1 ? uno : varios}`).join(' · ');
   });
 
   /** Proximas ausencias (panel derecho). */
@@ -543,119 +528,104 @@ export class Agenda implements OnInit {
 
   // ---------- vista lista ----------
 
-  /** El item de ese dia con el detalle que corresponde a su tipo. */
-  private itemLista(ev: EventApi, dia: Date, tareas: Map<number, TareaDto>): ItemLista {
+  private filaTarea(ev: EventApi, clave: string, detalle: Map<number, TareaDto>): FilaTarea {
     const p = ev.extendedProps as Record<string, unknown>;
-    const tipo = String(p['tipo'] ?? '');
-    const ajeno = ev.classNames.includes('ajeno');
-    const fin = ev.end ? new Date(ev.end.getTime() - 1) : ev.start!;
-    const varios = ev.allDay && isoDe(ev.start!) !== isoDe(fin);
-    const rango = varios ? this.rangoCorto(isoDe(ev.start!), isoDe(fin)) : null;
-    const diaN = varios ? `Día ${diasEntre(ev.start!, dia) + 1} de ${diasEntre(ev.start!, fin) + 1}` : null;
-    const item: ItemLista = {
-      clave: `${tipo}:${ev.id}`,
+    const ajena = ev.classNames.includes('ajeno');
+    // La de otro llega como "ajena-tarea-N"; si es de mi equipo, ya tengo su detalle
+    const id = ajena ? Number(/tarea-(\d+)$/.exec(String(ev.id))?.[1]) : Number(p['tareaId']);
+    const t = detalle.get(id) ?? null;
+    const yo = this.auth.usuario()?.id;
+    const fechaIso = t?.fechaLimite?.slice(0, 10) ?? isoDe(ev.start!);
+    const prioridad = (t?.prioridad ?? p['prioridad']) as TareaDto['prioridad'] | undefined;
+    const hecha = (t?.estado ?? p['estado']) === 'completada';
+    const otro = this.viendoA();
+    return {
+      clave,
       ev,
-      tipo,
+      tarea: ajena ? null : t,
+      tareaVer: t,
       titulo: ev.title,
-      meta: [],
-      datos: [],
-      nota: null,
-      hora: ev.allDay || !ev.start ? null : horaDe(ev.start),
-      horaFin: ev.allDay || !ev.end ? null : horaDe(ev.end),
-      color: colorPunto(ev),
-      icono: ICONO_TIPO[tipo] ?? 'pi-circle',
-      persona: null,
-      tarea: null,
-      tareaVer: null,
-      hecha: false,
-      vencida: false,
+      nota: t?.descripcion ?? null,
+      prioridad: prioridad
+        ? { texto: this.etiquetaPrioridad(prioridad), color: colorPrioridad(prioridad), orden: ORDEN_PRIORIDAD[prioridad] ?? 3 }
+        : null,
+      para: t ? (t.asignadoId === yo ? 'Tú' : nombreDe(t.asignado)) : ajena && otro ? otro.nombreCompleto || otro.email : 'Tú',
+      por: t ? (t.creadaPorId === yo ? 'Tú' : nombreDe(t.creadaPor)) : null,
+      fechaIso,
+      fecha: this.fechaCortaDia(fechaIso),
+      estado: hecha ? 'hecha' : fechaIso < this.hoy ? 'vencida' : 'pendiente',
     };
-    const deOtro = ajeno && this.viendoA() ? `Agenda de ${this.viendoA()!.nombreCompleto || this.viendoA()!.email}` : null;
+  }
+
+  private filaOtro(ev: EventApi, clave: string, tipo: string): FilaOtro {
+    const p = ev.extendedProps as Record<string, unknown>;
+    const fin = ev.end ? new Date(ev.end.getTime() - 1) : ev.start!;
+    const desdeIso = isoDe(ev.start!);
+    const finIso = isoDe(fin);
+    const cuando = ev.allDay
+      ? desdeIso === finIso
+        ? this.fechaCortaDia(desdeIso, false)
+        : this.rangoCorto(desdeIso, finIso)
+      : `${this.fechaCortaDia(desdeIso, false)} · ${horaDe(ev.start!)}${ev.end ? ' – ' + horaDe(ev.end) : ''}`;
+    let titulo = ev.title;
+    let persona: FilaOtro['persona'] = null;
+    let detalle: Array<string | null> = [];
     switch (tipo) {
-      case 'tarea': {
-        // La de otro llega como "ajena-tarea-N"; si es de mi equipo, ya tengo su detalle
-        const id = ajeno ? Number(/tarea-(\d+)$/.exec(String(ev.id))?.[1]) : Number(p['tareaId']);
-        const t = tareas.get(id) ?? null;
-        item.tareaVer = t;
-        const prioridad = (t?.prioridad ?? p['prioridad']) as TareaDto['prioridad'] | undefined;
-        item.tarea = ajeno ? null : t;
-        item.hecha = (t?.estado ?? p['estado']) === 'completada';
-        item.vencida = !item.hecha && isoDe(dia) < this.hoy;
-        item.meta = [
-          'Tarea',
-          prioridad ? `Prioridad ${this.etiquetaPrioridad(prioridad).toLowerCase()}` : null,
-          item.hecha ? 'Hecha' : item.vencida ? 'Vencida' : null,
-          t && t.pomodoros > 0 ? `${t.pomodoros} pom` : null,
-        ].filter((x): x is string => !!x);
-        item.datos = [
-          { icono: 'pi-user', texto: this.deQuienEs(t) },
-          { icono: 'pi-calendar', texto: this.fechaLimiteTexto(t?.fechaLimite?.slice(0, 10) ?? isoDe(dia), item.hecha), alerta: item.vencida },
-        ];
-        item.nota = t?.descripcion ?? null;
-        break;
-      }
       case 'ausencia':
-        item.titulo = String(p['nombre'] ?? ev.title);
-        item.persona = { nombre: item.titulo, fotoUrl: (p['fotoUrl'] as string | null) ?? null };
-        item.meta = [
+        titulo = String(p['nombre'] ?? ev.title);
+        persona = { nombre: titulo, fotoUrl: (p['fotoUrl'] as string | null) ?? null };
+        detalle = [
           `${mayuscula(String(p['tipoEtiqueta'] ?? 'Ausencia'))}${p['medioDia'] ? ' (medio día)' : ''}`,
-          rango ?? 'Todo el día',
-          diaN,
           (p['cargo'] as string | null) ?? (p['area'] as string | null),
-        ].filter((x): x is string => !!x);
-        item.nota = (p['motivo'] as string | null) ?? null;
+          (p['motivo'] as string | null) ?? null,
+        ];
         break;
       case 'cumple':
-        item.titulo = `Cumpleaños de ${String(p['nombre'] ?? ev.title.replace(/^Cumple /, ''))}`;
-        item.persona = { nombre: String(p['nombre'] ?? ''), fotoUrl: (p['fotoUrl'] as string | null) ?? null };
-        item.meta = ['Cumpleaños'];
+        titulo = String(p['nombre'] ?? ev.title.replace(/^Cumple /, ''));
+        persona = { nombre: titulo, fotoUrl: (p['fotoUrl'] as string | null) ?? null };
         break;
       case 'permiso':
-        item.titulo = mayuscula(ev.title.replace(/^Permiso: /, 'Permiso de '));
-        item.meta = ['Permiso aprobado', p['medioDia'] ? 'Medio día' : null, rango, diaN, deOtro].filter((x): x is string => !!x);
+        titulo = mayuscula(ev.title.replace(/^Permiso: /, 'Permiso de '));
+        detalle = ['Aprobado', p['medioDia'] ? 'Medio día' : null];
         break;
       case 'evento':
       case 'cita':
-        item.meta = [tipo === 'cita' ? 'Cita' : 'Evento', p['serie'] ? 'Se repite' : null, rango, diaN, deOtro].filter((x): x is string => !!x);
-        if (p['lugar']) item.datos = [{ icono: 'pi-map-marker', texto: String(p['lugar']) }];
-        item.nota = (p['descripcion'] as string | null) ?? null;
+        detalle = [(p['lugar'] as string | null) ?? null, p['serie'] ? 'Se repite' : null, (p['descripcion'] as string | null) ?? null];
         break;
-      case 'feriado':
-        item.meta = ['Feriado'];
-        break;
-      default:
-        item.meta = [mayuscula(tipo || 'Ocupado'), deOtro].filter((x): x is string => !!x);
     }
-    return item;
+    if (ev.classNames.includes('ajeno') && this.viendoA()) detalle.push(`Agenda de ${this.viendoA()!.nombreCompleto || this.viendoA()!.email}`);
+    return {
+      clave,
+      ev,
+      tipo,
+      tipoTexto: TIPO_TEXTO[tipo] ?? mayuscula(tipo),
+      color: colorPunto(ev),
+      titulo,
+      persona,
+      desdeIso,
+      cuando,
+      detalle: detalle.filter((x): x is string => !!x).join(' · '),
+    };
   }
 
-  /** "Asignada a ti por Victor Manuel", "Tuya (la creaste tú)" o, en la agenda de otro, "De Guisela Yapiticona". */
-  private deQuienEs(t: TareaDto | null): string {
-    if (!t) {
-      const otro = this.viendoA();
-      return otro ? `De ${otro.nombreCompleto || otro.email}` : 'Tuya';
-    }
-    const yo = this.auth.usuario()?.id;
-    const para = t.asignadoId === yo ? 'ti' : nombreDe(t.asignado);
-    if (t.creadaPorId === t.asignadoId) return t.asignadoId === yo ? 'Tuya (la creaste tú)' : `De ${para}`;
-    const por = t.creadaPorId === yo ? 'ti' : nombreDe(t.creadaPor);
-    return `Asignada a ${para} por ${por}`;
-  }
-
-  /** "Fecha límite: hoy, lun 28 sep", "Fecha límite: vie 2 oct" o "Venció el vie 25 sep". */
-  private fechaLimiteTexto(iso: string, hecha: boolean): string {
+  /** "Hoy · lun 28 sep", "Mañana · mar 29 sep" o "jue 1 oct" (sin el hoy/mañana si relativo es false). */
+  private fechaCortaDia(iso: string, relativo = true): string {
     const [a, m, d] = iso.split('-').map(Number);
     const f = new Date(a!, m! - 1, d!);
     const corta = `${DIAS[f.getDay()]!.slice(0, 3)} ${f.getDate()} ${MESES[f.getMonth()]!.slice(0, 3)}`;
-    if (!hecha && iso < this.hoy) return `Venció el ${corta}`;
-    if (iso === this.hoy) return `Fecha límite: hoy, ${corta}`;
-    const manana = isoDe(new Date(Date.now() + 86_400_000));
-    return iso === manana ? `Fecha límite: mañana, ${corta}` : `Fecha límite: ${corta}`;
+    if (!relativo) return corta;
+    if (iso === this.hoy) return `Hoy · ${corta}`;
+    return iso === isoDe(new Date(Date.now() + 86_400_000)) ? `Mañana · ${corta}` : corta;
   }
 
-  abrirItemLista(it: ItemLista): void {
-    if (it.tareaVer) this.editar(it.tareaVer);
-    else this.abrirItem(it.ev);
+  abrirFilaTarea(f: FilaTarea): void {
+    if (f.tareaVer) this.editar(f.tareaVer);
+    else this.abrirItem(f.ev);
+  }
+
+  marcarDesdeTabla(f: FilaTarea, e: Event): void {
+    e.stopPropagation();
+    if (f.tarea) void this.alternar(f.tarea);
   }
 
   // ---------- vista de anio ----------
@@ -1043,7 +1013,7 @@ export class Agenda implements OnInit {
   }
 
   /** Clic en un item del calendario (o del recuadro de un dia en la vista de anio). */
-  private abrirItem(ev: EventApi): void {
+  abrirItem(ev: EventApi): void {
     const props = ev.extendedProps as AgendaItem['meta'] & { tipo?: string };
     switch (props['tipo']) {
       case 'ocupado':
@@ -1262,13 +1232,6 @@ function colorPunto(e: EventApi): string {
 
 function horaDe(d: Date): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-}
-
-/** Dias de calendario entre dos fechas (sin importar la hora). */
-function diasEntre(a: Date, b: Date): number {
-  const x = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
-  const y = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
-  return Math.round((y - x) / 86_400_000);
 }
 
 function isoDe(d: Date): string {
