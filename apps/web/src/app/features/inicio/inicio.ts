@@ -54,7 +54,7 @@ interface CumpleLite {
 interface AvisoLite {
   id: number;
   plantilla: string;
-  payload: { titulo?: string; de?: string; tipo?: string; anuncioId?: number } | null;
+  payload: { titulo?: string; de?: string; tipo?: string; anuncioId?: number; eventoId?: number; tareaId?: number } | null;
   creado: string;
 }
 
@@ -397,11 +397,13 @@ export class Inicio implements OnInit, OnDestroy {
       detalle: `${etiquetaCategoria(d.categoria)} · PDF · ${tamanoLegible(d.tamano)}`,
       href: this.urlDoc(d) as string | null,
       ruta: null as string | null,
+      params: null as Record<string, number> | null,
       ...(colorDoc[d.categoria] ?? colorDoc['otro']!),
     }));
-    const accesos: Array<{ clave: string; texto: string; detalle: string; href: string | null; ruta: string | null; color: string; icono: string }> = [];
+    const accesos: Array<{ clave: string; texto: string; detalle: string; href: string | null; ruta: string | null; params?: Record<string, number> | null; color: string; icono: string }> = [];
     if (this.auth.tiene('configuracion.gestionar')) accesos.push({ clave: 'organigrama', texto: 'Organigrama', detalle: 'Áreas, cargos y quién reporta a quién', href: null, ruta: '/configuracion', color: 'azul', icono: 'pi pi-sitemap' });
-    accesos.push({ clave: 'celular', texto: 'Agenda en mi celular', detalle: 'Tu agenda en el calendario del teléfono', href: null, ruta: '/agenda', color: 'verde', icono: 'pi pi-mobile' });
+    // ?celular=1: la agenda abre directo el enlace para suscribirse desde el telefono
+    accesos.push({ clave: 'celular', texto: 'Agenda en mi celular', detalle: 'Tu agenda en el calendario del teléfono', href: null, ruta: '/agenda', params: { celular: 1 }, color: 'verde', icono: 'pi pi-mobile' });
     if (this.auth.tiene('reportes.ver')) accesos.push({ clave: 'reportes', texto: 'Reportes de mi gente', detalle: 'Asistencia de tu equipo', href: null, ruta: '/reportes', color: 'violeta', icono: 'pi pi-chart-bar' });
     accesos.push({ clave: 'ficha', texto: 'Mi ficha', detalle: 'Tus datos personales y de contacto', href: null, ruta: '/mi-perfil', color: 'azul', icono: 'pi pi-id-card' });
     return [...docs, ...accesos];
@@ -813,9 +815,14 @@ export class Inicio implements OnInit, OnDestroy {
     return a.plantilla.startsWith('permiso') ? '/permisos' : a.plantilla.startsWith('anuncio') ? '/anuncios' : '/agenda';
   }
 
-  /** Los avisos del tablon abren ese anuncio (?id=). */
+  /** Los avisos del tablon abren ese anuncio (?id=); los de la agenda, ese evento o esa tarea. */
   paramsAviso(a: AvisoLite): Record<string, number> {
-    return a.plantilla.startsWith('anuncio') && a.payload?.anuncioId ? { id: a.payload.anuncioId } : {};
+    const p = a.payload;
+    if (a.plantilla.startsWith('anuncio')) return p?.anuncioId ? { id: p.anuncioId } : {};
+    if (a.plantilla === 'tarea_asignada') return p?.tareaId ? { tarea: p.tareaId } : {};
+    // Un evento cancelado ya no se puede abrir: queda la agenda
+    if (a.plantilla !== 'evento_cancelado' && p?.eventoId) return { evento: p.eventoId };
+    return {};
   }
 
   nombresDe(lista: Array<{ nombre: string }>): string {

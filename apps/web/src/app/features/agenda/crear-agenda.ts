@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, input, model, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
+import { Router } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import { DialogModule } from 'primeng/dialog';
 import { ButtonModule } from 'primeng/button';
@@ -38,6 +39,8 @@ export interface EventoEdicion {
   /** Si se abrio una ocurrencia de una serie: que dia (YYYY-MM-DD, clave UTC). */
   fechaOcurrencia?: string;
   serie?: boolean;
+  /** Lo sumaron desde un anuncio: se sincroniza con el, no se edita aca. */
+  anuncioId?: number | null;
 }
 
 type Frecuencia = 'diaria' | 'semanal' | 'quincenal' | 'mensual' | 'mensual_dia_semana' | 'anual';
@@ -138,6 +141,7 @@ export class CrearAgenda {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(MessageService);
+  private readonly router = inject(Router);
 
   readonly visible = model(false);
   readonly rango = input<RangoSeleccion | null>(null);
@@ -271,8 +275,16 @@ export class CrearAgenda {
   );
 
   readonly soloLectura = computed(
-    () => this.editandoEvento && (!this.evento()?.editable || !!this.evento()?.esCita),
+    () => this.editandoEvento && (!this.evento()?.editable || !!this.evento()?.esCita || !!this.evento()?.anuncioId),
   );
+
+  /** Del evento sumado desde un anuncio, al anuncio. */
+  verAnuncio(): void {
+    const id = this.evento()?.anuncioId;
+    if (!id) return;
+    this.visible.set(false);
+    void this.router.navigate(['/anuncios'], { queryParams: { id } });
+  }
 
   constructor() {
     effect(() => {

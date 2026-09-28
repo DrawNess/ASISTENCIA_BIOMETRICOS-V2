@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -23,7 +23,8 @@ import listPlugin from '@fullcalendar/list';
 import multiMonthPlugin from '@fullcalendar/multimonth';
 import interactionPlugin, { type EventResizeDoneArg } from '@fullcalendar/interaction';
 import { ApiService } from '../../core/api.service';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink, type ParamMap } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../core/auth.service';
 import { colorPrioridad, nombreDe, PRIORIDADES, type TareaDto, type UsuarioMinDto } from './agenda.types';
 import { TareaForm } from './tarea-form';
@@ -171,6 +172,8 @@ export class Agenda implements OnInit {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly ruta = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly toast = inject(MessageService);
 
   private readonly calendario = viewChild<FullCalendarComponent>('calendario');
@@ -481,6 +484,55 @@ export class Agenda implements OnInit {
   async ngOnInit(): Promise<void> {
     await this.cargar();
     void this.cargarAusencias();
+    // Tambien si ya estaba en la agenda y toca un aviso de la campanita
+    this.ruta.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((q) => void this.abrirDesdeEnlace(q));
+  }
+
+  // ---------- enlaces (campanita e Inicio) ----------
+
+  /** Evento que pidio un enlace y todavia no llego al calendario. */
+  private eventoPedido: { id: number; hasta: number } | null = null;
+
+  /**
+   * ?evento=ID abre ese evento (responder la invitacion, ver el cambio, la
+   * cita reservada), ?tarea=ID esa tarea y ?celular=1 el enlace para el
+   * telefono. Despues se limpia la URL para que Atras no lo vuelva a abrir.
+   */
+  private async abrirDesdeEnlace(q: ParamMap): Promise<void> {
+    if (q.keys.length === 0) return;
+    const evento = Number(q.get('evento'));
+    const tarea = Number(q.get('tarea'));
+    void this.router.navigate([], { relativeTo: this.ruta, queryParams: {}, replaceUrl: true });
+    if (q.get('celular')) {
+      void this.abrirSuscripcion();
+    } else if (tarea > 0) {
+      const t = [...this.mias(), ...this.equipo()].find((x) => x.id === tarea);
+      if (t) this.editar(t);
+      else this.toast.add({ severity: 'info', summary: 'Esa tarea ya no está', detail: 'Se completó, se canceló o se la asignaron a otra persona.' });
+    } else if (evento > 0) {
+      try {
+        const d = await this.api.get<{ inicia: string }>(`/eventos/${evento}`);
+        this.eventoPedido = { id: evento, hasta: Date.now() + 10_000 };
+        this.api_()?.gotoDate(d.inicia);
+        this.buscarEventoPedido(this.api_()?.getEvents() ?? []);
+      } catch {
+        this.toast.add({ severity: 'info', summary: 'Ese evento ya no está', detail: 'Se canceló o ya no estás invitado.' });
+      }
+    }
+  }
+
+  /** Cuando el calendario tiene el evento pedido, se abre como si lo tocaran. */
+  private buscarEventoPedido(eventos: EventApi[]): void {
+    const pedido = this.eventoPedido;
+    if (!pedido) return;
+    if (Date.now() > pedido.hasta) {
+      this.eventoPedido = null;
+      return;
+    }
+    const ev = eventos.find((e) => Number(e.extendedProps['eventoId']) === pedido.id && !e.classNames.includes('ajeno'));
+    if (!ev) return;
+    this.eventoPedido = null;
+    this.abrirItem(ev);
   }
 
   // ---------- barra del calendario ----------
@@ -653,6 +705,7 @@ export class Agenda implements OnInit {
     }
     for (const lista of porDia.values()) lista.sort((a, b) => a.orden - b.orden);
     this.itemsPorDia.set(porDia);
+    this.buscarEventoPedido(eventos);
   }
 
   /** Clic en un dia: recuadro con lo que tiene, debajo del dia (o encima si no entra). */
@@ -1046,6 +1099,7 @@ export class Agenda implements OnInit {
           esCita: props['tipo'] === 'cita',
           fechaOcurrencia: (props['fechaOcurrencia'] as string | undefined) ?? undefined,
           serie: Boolean(props['serie']),
+          anuncioId: (props['anuncioId'] as number | null | undefined) ?? null,
         });
         this.rango.set(null);
         this.modalAgendar.set(true);
@@ -1190,7 +1244,8 @@ function aEvento(item: AgendaItem): EventInput {
     color: item.color,
     // Las citas no se arrastran: el horario salio de la disponibilidad del
     // otro; se cancelan y se reserva otro hueco.
-    editable: item.tipo === 'cita' ? false : item.editable,
+    // Lo sumado desde un anuncio tampoco: su fecha la pone el anuncio.
+    editable: item.tipo === 'cita' || item.meta['anuncioId'] ? false : item.editable,
     // Las ocurrencias de una serie no se arrastran, pero su dueno si las gestiona desde el modal.
     extendedProps: {
       tipo: item.tipo,

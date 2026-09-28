@@ -204,7 +204,7 @@
               <i class="pi pi-chevron-right iv-fila-flecha"></i>
             </a>
           } @else {
-            <a class="iv-fila" [routerLink]="r.ruta" [title]="r.detalle">
+            <a class="iv-fila" [routerLink]="r.ruta" [queryParams]="r.params ?? null" [title]="r.detalle">
               <span class="iv-icono" [class]="'iv-icono-' + r.color"><i [class]="r.icono"></i></span>
               <span class="iv-fila-texto">{{ r.texto }}</span>
               <i class="pi pi-chevron-right iv-fila-flecha"></i>

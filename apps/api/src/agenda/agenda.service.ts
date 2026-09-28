@@ -222,6 +222,7 @@ export class AgendaService {
           creadoPorId: true,
           recurrencia: true,
           excepciones: true,
+          anuncioId: true,
         },
       }),
       db.feriado.findMany({
@@ -273,7 +274,7 @@ export class AgendaService {
             todoElDia: e.todoElDia,
             color: COLOR_EVENTO,
             editable: false,
-            meta: { eventoId: e.id, lugar: e.lugar, descripcion: e.descripcion, fechaOcurrencia: o.fecha, serie: true, puedeGestionar },
+            meta: { eventoId: e.id, lugar: e.lugar, descripcion: e.descripcion, fechaOcurrencia: o.fecha, serie: true, puedeGestionar, anuncioId: e.anuncioId },
           });
         }
         continue;
@@ -287,7 +288,8 @@ export class AgendaService {
         todoElDia: e.todoElDia,
         color: esCita ? COLOR_CITA : COLOR_EVENTO,
         editable: puedeGestionar,
-        meta: { eventoId: e.id, lugar: e.lugar, descripcion: e.descripcion },
+        // anuncioId: lo sumaron desde un anuncio (se sincroniza con el)
+        meta: { eventoId: e.id, lugar: e.lugar, descripcion: e.descripcion, anuncioId: e.anuncioId },
       });
     }
 

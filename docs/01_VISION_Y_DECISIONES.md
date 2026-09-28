@@ -926,3 +926,31 @@ maqueta (`maqueta-anuncios.html`), estilo red social interna.
 - **"Asistiré" con asistentes, "Me gusta / Responder" en comentarios y
   "Saludar" en cumpleaños:** no existen en el backend.
 - **Duración del video:** YouTube no la da sin su API.
+
+## ADR-038 · Los avisos de la agenda abren lo que nombran (2026-09-28)
+
+**Contexto.** Revisando las conexiones entre páginas, los avisos del tablón ya
+abrían su anuncio (`/anuncios?id=`), pero los de la agenda llevaban al
+calendario sin abrir nada. Por ejemplo, "Te invitaron a… Toca para
+responder" obligaba a buscar el evento a mano, aunque el aviso ya traía su
+`eventoId` o `tareaId`. Tampoco "Agenda en mi celular" del Inicio abría el
+enlace.
+
+**Decisión.**
+- **Enlaces de la agenda:**
+  - `/agenda?evento=ID` va a la fecha del evento y lo abre como si lo tocaran.
+    Ahí se responde la invitación o se ve el cambio o la cita.
+  - `/agenda?tarea=ID` abre la tarea.
+  - `/agenda?celular=1` abre el enlace para el teléfono.
+  - Funcionan aunque ya estés en la agenda, la URL se limpia sola y si el
+    evento o la tarea ya no están, un aviso lo dice.
+- **Quién los usa:**
+  - La campanita, en invitación, evento actualizado, recordatorio, cita
+    reservada y tarea asignada. "Evento cancelado" sigue yendo al calendario.
+  - Los avisos del Inicio, con la misma regla.
+  - "Agenda en mi celular" del Inicio.
+- **Evento sumado desde un anuncio:** la agenda sabe de qué anuncio viene
+  (`anuncioId` en la API).
+  - No se arrastra ni se edita, porque su fecha la pone el anuncio.
+  - Dice de dónde viene y tiene "Ver anuncio". Cancelarlo se llama "Quitar de
+    mi agenda" y se puede volver a sumar desde el anuncio.

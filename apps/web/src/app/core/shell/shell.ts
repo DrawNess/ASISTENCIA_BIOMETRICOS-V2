@@ -39,11 +39,21 @@ interface NotifPayload {
   minutos?: number;
   todoElDia?: boolean;
   anuncioId?: number;
+  eventoId?: number;
+  tareaId?: number;
 }
 
 /** Los avisos del tablon abren ese anuncio en su detalle. */
 function rutaAnuncio(p: NotifPayload): string {
   return p.anuncioId ? `/anuncios?id=${p.anuncioId}` : '/anuncios';
+}
+
+/** Los avisos de la agenda abren ese evento (para responder, ver el cambio...) o esa tarea. */
+function rutaEvento(p: NotifPayload): string {
+  return p.eventoId ? `/agenda?evento=${p.eventoId}` : '/agenda';
+}
+function rutaTarea(p: NotifPayload): string {
+  return p.tareaId ? `/agenda?tarea=${p.tareaId}` : '/agenda';
 }
 
 /**
@@ -61,7 +71,7 @@ const AVISOS: Record<
       p.titulo
         ? `${p.de ?? 'Alguien'} te asigno: "${p.titulo}".`
         : 'Te asignaron una tarea. Toca para verla.',
-    ruta: '/agenda',
+    ruta: rutaTarea,
   },
   permiso_pendiente: {
     titulo: 'Permiso por aprobar',
@@ -102,7 +112,7 @@ const AVISOS: Record<
       p.de && p.titulo
         ? `${p.de} reservo "${p.titulo}"${cuandoCita(p.inicia)}.`
         : 'Alguien reservo un horario contigo. Toca para verla.',
-    ruta: '/agenda',
+    ruta: rutaEvento,
   },
   evento_invitacion: {
     titulo: 'Invitacion a evento',
@@ -110,13 +120,13 @@ const AVISOS: Record<
       p.titulo
         ? `${p.de ?? 'Alguien'} te invito a "${p.titulo}". Toca para responder.`
         : 'Te invitaron a un evento. Toca para responder.',
-    ruta: '/agenda',
+    ruta: rutaEvento,
   },
   evento_actualizado: {
     titulo: 'Evento actualizado',
     detalle: (p) =>
       p.titulo ? `Cambio el horario de "${p.titulo}".` : 'Cambio el horario de un evento tuyo.',
-    ruta: '/agenda',
+    ruta: rutaEvento,
   },
   evento_cancelado: {
     titulo: 'Evento cancelado',
@@ -128,7 +138,7 @@ const AVISOS: Record<
     titulo: 'Recordatorio',
     detalle: (p) =>
       p.titulo ? `"${p.titulo}" ${cuandoRecordatorio(p)}.` : 'Tenes un evento pronto. Toca para verlo.',
-    ruta: '/agenda',
+    ruta: rutaEvento,
   },
   anuncio_nuevo: {
     titulo: 'Nuevo anuncio',

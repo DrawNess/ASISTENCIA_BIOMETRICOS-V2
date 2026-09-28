@@ -7,6 +7,14 @@
   [draggable]="false"
 >
   <div class="flex flex-col gap-4 pt-1">
+    @if (editandoEvento && evento()?.anuncioId) {
+      <!-- Sumado desde un anuncio del tablon: fecha, lugar y titulo los pone el anuncio -->
+      <div class="bg-gx-active text-gx-primary flex items-center gap-2 rounded-lg px-3 py-2 text-sm">
+        <i class="pi pi-megaphone"></i>
+        <span class="min-w-0 flex-1">Viene de un anuncio del tablón: si cambia la fecha o el lugar, se actualiza solo.</span>
+        <button type="button" class="cursor-pointer font-bold whitespace-nowrap hover:underline" (click)="verAnuncio()">Ver anuncio</button>
+      </div>
+    }
     @if (!editandoEvento) {
       <p-selectbutton
         [options]="tiposDisponibles()"
@@ -444,7 +452,7 @@
           <p-button label="Cancelar solo este dia" icon="pi pi-times" severity="danger" [text]="true" size="small" (onClick)="cancelarSoloEsteDia()" />
         }
         <p-button
-          [label]="evento()?.serie ? 'Cancelar toda la serie' : evento()?.esCita ? 'Cancelar cita' : 'Cancelar evento'"
+          [label]="evento()?.anuncioId ? 'Quitar de mi agenda' : evento()?.serie ? 'Cancelar toda la serie' : evento()?.esCita ? 'Cancelar cita' : 'Cancelar evento'"
           severity="danger"
           [text]="true"
           size="small"
