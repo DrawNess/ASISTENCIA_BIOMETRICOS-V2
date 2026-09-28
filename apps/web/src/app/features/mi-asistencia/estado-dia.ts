@@ -17,18 +17,50 @@ export type Estado =
   | 'descanso'
   | 'futuro';
 
-export const ESTILO: Record<Estado, { etiqueta: string; fondo: string; texto: string }> = {
-  asistio: { etiqueta: 'Asistió', fondo: '#ddf3dd', texto: '#2e7d32' },
-  retraso: { etiqueta: 'Retraso', fondo: '#ffd2ae', texto: '#8a3b00' },
-  sin_salida: { etiqueta: 'Sin salida', fondo: '#fff1bf', texto: '#7a5600' },
-  revisar: { etiqueta: 'Revisar', fondo: '#fff1bf', texto: '#7a5600' },
-  en_curso: { etiqueta: 'En curso', fondo: '#e3edff', texto: '#0b4db5' },
-  falta: { etiqueta: 'Falta', fondo: '#fde2e1', texto: '#b3261e' },
-  permiso: { etiqueta: 'Permiso', fondo: '#ece5ff', texto: '#5b35b5' },
-  feriado: { etiqueta: 'Feriado', fondo: '#f1f3f7', texto: '#6e6d73' },
-  descanso: { etiqueta: 'Descanso', fondo: '#f1f3f7', texto: '#6e6d73' },
-  futuro: { etiqueta: '', fondo: 'transparent', texto: '#8c8b91' },
+/**
+ * fondo/texto: las etiquetas (tabla y panel). celda/acento: el calendario,
+ * con un tinte suave y una franja del color fuerte arriba (asi el mes no es
+ * un mosaico de colores fuertes).
+ */
+export const ESTILO: Record<Estado, { etiqueta: string; fondo: string; texto: string; celda: string; acento: string }> = {
+  asistio: { etiqueta: 'Asistió', fondo: '#ddf3dd', texto: '#2e7d32', celda: '#f3faf3', acento: '#3fa34d' },
+  retraso: { etiqueta: 'Retraso', fondo: '#ffd2ae', texto: '#8a3b00', celda: '#fff5ec', acento: '#e8710a' },
+  sin_salida: { etiqueta: 'Sin salida', fondo: '#fff1bf', texto: '#7a5600', celda: '#fffaea', acento: '#e0a800' },
+  revisar: { etiqueta: 'Revisar', fondo: '#fff1bf', texto: '#7a5600', celda: '#fffaea', acento: '#e0a800' },
+  en_curso: { etiqueta: 'En curso', fondo: '#e3edff', texto: '#0b4db5', celda: '#f0f5ff', acento: '#0b4db5' },
+  falta: { etiqueta: 'Falta', fondo: '#fde2e1', texto: '#b3261e', celda: '#fff3f2', acento: '#d93025' },
+  permiso: { etiqueta: 'Permiso', fondo: '#ece5ff', texto: '#5b35b5', celda: '#f6f3ff', acento: '#7a5ae0' },
+  feriado: { etiqueta: 'Feriado', fondo: '#f1f3f7', texto: '#6e6d73', celda: '#f7f8fb', acento: '#9aa6bd' },
+  descanso: { etiqueta: 'Descanso', fondo: '#f1f3f7', texto: '#8c8b91', celda: '#fafbfc', acento: 'transparent' },
+  futuro: { etiqueta: '', fondo: 'transparent', texto: '#8c8b91', celda: 'transparent', acento: 'transparent' },
 };
+
+/** Tipo de permiso para la celda del calendario. */
+const TIPO_PERMISO: Record<string, string> = {
+  vacacion: 'Vacación',
+  licencia_medica: 'Licencia médica',
+  permiso_goce: 'Con goce',
+  permiso_sin_goce: 'Sin goce',
+  a_cuenta_vacacion: 'A cuenta de vacación',
+};
+
+/** La linea de detalle de cada dia en el calendario. */
+export function detalleCelda(v: DiaVista): string | null {
+  switch (v.estado) {
+    case 'asistio':
+    case 'retraso':
+    case 'revisar':
+      if (v.entrada && v.salida) return `${v.entrada} – ${v.salida}`;
+      return v.salida ? `Salió ${v.salida}` : v.entrada ? `Entró ${v.entrada}` : null;
+    case 'sin_salida':
+    case 'en_curso':
+      return v.entrada ? `Entró ${v.entrada}` : null;
+    case 'permiso':
+      return TIPO_PERMISO[v.dto.permisoTipo ?? ''] ?? null;
+    default:
+      return null;
+  }
+}
 
 const DIAS_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const DIAS_LARGOS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];

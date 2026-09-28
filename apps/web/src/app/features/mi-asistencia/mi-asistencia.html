@@ -128,8 +128,8 @@
         <div class="as-cal-cab">
           <h2 class="as-h2" id="as-t-cal">Tu mes de un vistazo</h2>
           <div class="as-leyenda">
-            @for (l of leyenda; track l.estado) {
-              <span class="as-lg"><i [style.background]="estilo[l.estado].fondo" [style.border-color]="estilo[l.estado].texto + '33'"></i>{{ l.texto }}</span>
+            @for (l of leyenda(); track l.estado) {
+              <span class="as-lg"><i [style.background]="estilo[l.estado].acento === 'transparent' ? '#d5d9e2' : estilo[l.estado].acento"></i>{{ l.texto }} <b>{{ l.n }}</b></span>
             }
           </div>
         </div>
@@ -144,20 +144,24 @@
                 class="as-cd"
                 [class.as-cd-sel]="elegido()?.fecha === c.fecha"
                 [class.as-cd-futuro]="c.estado === 'futuro'"
+                [class.as-cd-descanso]="c.estado === 'descanso'"
                 [class.as-cd-hoy]="c.hoy"
-                [style.background]="estilo[c.estado].fondo"
-                [attr.aria-label]="c.largo + ' ' + c.dia + (c.etiqueta ? ': ' + c.etiqueta : '') + (horario(c) ? ', ' + horario(c) : '')"
+                [style.--as-celda]="estilo[c.estado].celda"
+                [style.--as-acento]="estilo[c.estado].acento"
+                [attr.aria-label]="c.largo + ' ' + c.dia + (c.hoy ? ', hoy' : '') + (c.etiqueta ? ': ' + etiquetaEstado(c) : '') + (horario(c) ? ', ' + horario(c) : '')"
                 [attr.aria-pressed]="elegido()?.fecha === c.fecha"
-                title="Doble clic: todas las marcas"
                 (click)="elegirDia(c)"
                 (dblclick)="abrirPanel(c)"
               >
                 <span class="as-cd-n">{{ c.dia }}</span>
                 @if (c.etiqueta) {
-                  <span class="as-cd-st" [style.color]="estilo[c.estado].texto">{{ c.etiqueta }}</span>
+                  <span class="as-cd-st" [style.color]="estilo[c.estado].texto">{{ etiquetaEstado(c) }}</span>
                 }
-                @if (horario(c); as h) {
-                  <span class="as-cd-t">{{ h }}</span>
+                @if (detalleCelda(c); as t) {
+                  <span class="as-cd-t">{{ t }}</span>
+                }
+                @if (horasCelda(c); as h) {
+                  <span class="as-cd-h">{{ h }}</span>
                 }
               </button>
             } @else {
@@ -165,6 +169,7 @@
             }
           }
         </div>
+        <p class="as-cal-pista"><i class="pi pi-info-circle"></i> Toca un día para ver su detalle a la derecha; con doble clic ves todas sus marcas.</p>
       </section>
 
       <div class="as-lado">

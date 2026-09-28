@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import { ApiService, type EmpleadoReporteDto } from '../../core/api.service';
-import { ESTILO, MESES, horasCortas, posicion, tramo, tramosTrabajados, vistaDia, type DiaVista, type Estado } from './estado-dia';
+import { ESTILO, MESES, detalleCelda, horasCortas, posicion, tramo, tramosTrabajados, vistaDia, type DiaVista, type Estado } from './estado-dia';
 import { PanelDia } from './panel-dia';
 
 type Filtro = 'todos' | 'retraso' | 'faltas' | 'incompletos' | 'permisos' | 'completos';
@@ -56,14 +56,22 @@ export class MiAsistencia implements OnInit {
   readonly filtros = FILTROS;
   readonly estilo = ESTILO;
   readonly horasLinea = [7, 10, 13, 16, 19, 22];
-  readonly leyenda: Array<{ estado: Estado; texto: string }> = [
-    { estado: 'asistio', texto: 'Asistió' },
-    { estado: 'retraso', texto: 'Retraso' },
-    { estado: 'sin_salida', texto: 'Sin salida' },
-    { estado: 'falta', texto: 'Falta' },
-    { estado: 'permiso', texto: 'Permiso' },
-    { estado: 'descanso', texto: 'Descanso' },
-  ];
+  readonly detalleCelda = detalleCelda;
+
+  /** Leyenda del calendario con cuantos dias hay de cada uno (hasta hoy). */
+  readonly leyenda = computed(() => {
+    const dias = this.dias().filter((d) => d.estado !== 'futuro');
+    const n = (...e: Estado[]) => dias.filter((d) => e.includes(d.estado)).length;
+    const lista: Array<{ estado: Estado; texto: string; n: number }> = [
+      { estado: 'asistio', texto: 'Asistió', n: n('asistio') },
+      { estado: 'retraso', texto: 'Retraso', n: n('retraso') },
+      { estado: 'sin_salida', texto: 'Sin salida', n: n('sin_salida', 'revisar', 'en_curso') },
+      { estado: 'falta', texto: 'Falta', n: n('falta') },
+      { estado: 'permiso', texto: 'Permiso', n: n('permiso') },
+      { estado: 'descanso', texto: 'Descanso', n: n('descanso', 'feriado') },
+    ];
+    return lista.filter((l) => l.n > 0);
+  });
 
   readonly nombreMes = computed(() => MESES[Number(this.mes().slice(5, 7)) - 1]!);
   readonly tituloMes = computed(() => `${mayuscula(this.nombreMes())} ${this.mes().slice(0, 4)}`);
@@ -321,6 +329,11 @@ export class MiAsistencia implements OnInit {
 
   vecino(c: { vecino: number } | DiaVista): number {
     return 'vecino' in c ? c.vecino : 0;
+  }
+
+  /** Horas del dia en el calendario, solo si la jornada esta completa. */
+  horasCelda(v: DiaVista): string | null {
+    return (v.estado === 'asistio' || v.estado === 'retraso') && v.dto.horasTrabajadas > 0 ? horasCortas(v.dto.horasTrabajadas) : null;
   }
 
   etiquetaEstado(v: DiaVista): string {
