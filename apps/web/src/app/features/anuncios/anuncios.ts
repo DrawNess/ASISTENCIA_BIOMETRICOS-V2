@@ -18,7 +18,9 @@ import { AnuncioCard, type AnuncioDto } from './anuncio-card';
 import { AnuncioDialogo } from './anuncio-dialogo';
 import { EncuadreFoto } from './encuadre-foto';
 import { CENTRADO, estiloEncuadre, type Encuadre } from './formato-anuncio';
+import { pleno } from '../../core/colores';
 
+const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const PALETA = ['#004ab1', '#29a8e0', '#21b0a0', '#f5c33b', '#f28c38', '#6abf69', '#8b7fd4', '#e05d5d'];
 const POR_PAGINA = 24;
@@ -34,6 +36,14 @@ interface ResumenDto {
   eventos: number;
   mios: number;
   archivados: number;
+  /** Cuantos hay por area (id 0 = toda la empresa). */
+  porArea?: Array<{ id: number; nombre: string; color: string | null; total: number }>;
+}
+
+/** Alguien que cumple anios pronto (capa de cumpleanos de la agenda). */
+interface CumpleDto {
+  fecha?: string;
+  meta: { empleadoId: number; nombre: string; fotoUrl?: string | null };
 }
 
 interface DestinosDto {
@@ -50,10 +60,11 @@ interface FotoLista {
 }
 
 /**
- * Tablon de anuncios: grilla de tarjetas cuadradas (las mismas del Inicio)
- * con buscador, filtros con conteo y "Cargar mas"; el detalle se abre en un
- * dialogo con enlace propio (?id=). A la derecha, los proximos eventos y,
- * para quien publica, cuanto se leyo lo suyo.
+ * Tablon de anuncios v2 (maqueta-anuncios.html): muro de una columna con cada
+ * publicacion completa (texto, foto, evento, reacciones y comentarios a la
+ * vista). A la izquierda los filtros con su conteo y las areas; a la derecha
+ * los proximos eventos, cuanto se leyo lo mio y los cumpleanos. El detalle
+ * sigue abriendose en un dialogo con enlace propio (?id=). ADR-037.
  */
 @Component({
   selector: 'app-anuncios',
@@ -92,6 +103,11 @@ export class Anuncios implements OnInit {
   readonly nuevos = signal<Set<number>>(new Set());
 
   readonly filtro = signal<Filtro>('todos');
+  /** Solo los de un area (0 = toda la empresa); null = todas. */
+  readonly areaFiltro = signal<number | null>(null);
+  readonly areas = computed(() => this.resumen()?.porArea ?? []);
+  readonly nombreAreaFiltro = computed(() => this.areas().find((a) => a.id === this.areaFiltro())?.nombre ?? null);
+  readonly cumples = signal<Array<{ clave: string; nombre: string; fotoUrl: string | null; fecha: string }>>([]);
   readonly busqueda = signal('');
   private esperaBusqueda: ReturnType<typeof setTimeout> | undefined;
 
@@ -114,6 +130,10 @@ export class Anuncios implements OnInit {
   titulo = '';
   cuerpo = '';
   destinoId: number | 0 = 0; // 0 = toda la empresa
+  /** A quien le va lo proximo que publique (el selector del composer). */
+  destinoElegido: number | null = null;
+  /** Se entro por "Video": se recuerda donde va el enlace. */
+  readonly pistaVideo = signal(false);
   fijado = false;
   fotos: FotoLista[] = [];
   /** Al editar: las fotos que ya tiene y las que se van a sacar. */
@@ -122,6 +142,7 @@ export class Anuncios implements OnInit {
   /** Encuadre de las fotos que ya tiene el anuncio (por id). */
   encuadresExistentes: Record<number, Encuadre> = {};
   readonly estiloEncuadre = estiloEncuadre;
+  readonly pleno = pleno;
 
   /** Foto que se esta encuadrando (nueva por indice o existente por id) y el valor en edicion. */
   readonly encuadrando = signal<{ src: string; nueva: number | null; existente: number | null } | null>(null);
@@ -136,7 +157,7 @@ export class Anuncios implements OnInit {
   readonly filtros = computed(() => {
     const r = this.resumen();
     const lista: Array<{ value: Filtro; label: string; n: number | null; icono: string }> = [
-      { value: 'todos', label: 'Todos', n: r?.todos ?? null, icono: 'pi-th-large' },
+      { value: 'todos', label: 'Todos', n: r?.todos ?? null, icono: 'pi-bars' },
       { value: 'noLeidos', label: 'Sin leer', n: r?.noLeidos ?? null, icono: 'pi-circle-fill' },
       { value: 'fijados', label: 'Fijados', n: r?.fijados ?? null, icono: 'pi-thumbtack' },
       { value: 'eventos', label: 'Eventos', n: r?.eventos ?? null, icono: 'pi-calendar' },
@@ -175,6 +196,8 @@ export class Anuncios implements OnInit {
 
   private consulta(desde: number): string {
     const p = new URLSearchParams({ filtro: this.filtro(), limite: String(POR_PAGINA), desde: String(desde) });
+    const area = this.areaFiltro();
+    if (area !== null) p.set('area', String(area));
     const q = this.busqueda().trim();
     if (q) p.set('q', q);
     return `/anuncios?${p.toString()}`;
@@ -212,12 +235,41 @@ export class Anuncios implements OnInit {
   }
 
   private async cargarLaterales(): Promise<void> {
-    const [proximos, mios] = await Promise.all([
+    const hoy = isoDe(new Date());
+    const [proximos, mios, cumples] = await Promise.all([
       this.api.get<AnuncioDto[]>('/anuncios?filtro=proximos&limite=5').catch(() => []),
       this.api.get<AnuncioDto[]>('/anuncios?filtro=mios&limite=5').catch(() => []),
+      this.api.get<CumpleDto[]>('/agenda/cumpleanos', { desde: hoy, hasta: isoDe(new Date(Date.now() + 30 * 86_400_000)) }).catch(() => []),
     ]);
     this.proximos.set(proximos);
     this.misAnuncios.set(mios);
+    this.cumples.set(
+      cumples
+        .filter((c) => c.fecha)
+        .sort((a, b) => a.fecha!.localeCompare(b.fecha!))
+        .slice(0, 4)
+        .map((c) => ({ clave: `${c.meta.empleadoId}-${c.fecha}`, nombre: c.meta.nombre, fotoUrl: c.meta.fotoUrl ?? null, fecha: c.fecha! })),
+    );
+  }
+
+  /** "Hoy", "Mañana" o "14 de octubre". */
+  diaCumple(iso: string): string {
+    const hoy = isoDe(new Date());
+    if (iso === hoy) return 'Hoy';
+    if (iso === isoDe(new Date(Date.now() + 86_400_000))) return 'Mañana';
+    const [, m, d] = iso.split('-').map(Number);
+    return `${d} de ${MESES_LARGOS[m! - 1]}`;
+  }
+
+  iniciales(nombre: string): string {
+    const partes = nombre.split(/[\s.@_-]+/).filter(Boolean);
+    return ((partes[0]?.[0] ?? '') + (partes[1]?.[0] ?? '')).toUpperCase() || '?';
+  }
+
+  colorDe(nombre: string): string {
+    let h = 0;
+    for (const c of nombre) h = (h * 31 + c.charCodeAt(0)) | 0;
+    return PALETA[Math.abs(h) % PALETA.length]!;
   }
 
   /** Despues de publicar, editar, fijar o archivar: todo al dia. */
@@ -228,8 +280,16 @@ export class Anuncios implements OnInit {
   }
 
   elegirFiltro(f: Filtro): void {
-    if (this.filtro() === f) return;
+    if (this.filtro() === f && this.areaFiltro() === null) return;
     this.filtro.set(f);
+    // "Todos" limpia tambien el area: vuelve al muro completo
+    if (f === 'todos') this.areaFiltro.set(null);
+    void this.cargar();
+  }
+
+  /** Un area se suma al filtro elegido; tocarla de nuevo la quita. */
+  elegirArea(id: number): void {
+    this.areaFiltro.set(this.areaFiltro() === id ? null : id);
     void this.cargar();
   }
 
@@ -309,7 +369,7 @@ export class Anuncios implements OnInit {
 
   readonly opcionesDestino = computed(() => [
     ...(this.destinos().empresa ? [{ label: 'Toda la empresa', value: 0 }] : []),
-    ...this.destinos().areas.map((a) => ({ label: `Area: ${a.nombre}`, value: a.id })),
+    ...this.destinos().areas.map((a) => ({ label: a.nombre, value: a.id })),
   ]);
 
   /** Atajo del composer: publicar directamente como evento. */
@@ -318,11 +378,33 @@ export class Anuncios implements OnInit {
     this.esEvento = true;
   }
 
+  /** "Video" del composer: el editor con la pista de donde va el enlace de YouTube. */
+  nuevoVideo(): void {
+    this.nuevo();
+    this.pistaVideo.set(true);
+  }
+
+  /** "Foto" del composer: las fotos elegidas ya entran al editor. */
+  publicarConFotos(evento: Event): void {
+    const input = evento.target as HTMLInputElement;
+    const archivos = Array.from(input.files ?? []);
+    input.value = '';
+    if (archivos.length === 0) return;
+    this.nuevo();
+    void this.sumarFotos(archivos);
+  }
+
+  etiquetaDestino(): string {
+    const id = this.destinoElegido ?? (this.destinos().empresa ? 0 : (this.destinos().areas[0]?.id ?? 0));
+    return this.opcionesDestino().find((o) => o.value === id)?.label ?? 'Toda la empresa';
+  }
+
   nuevo(): void {
     this.editando.set(null);
     this.titulo = '';
     this.cuerpo = '';
-    this.destinoId = this.destinos().empresa ? 0 : (this.destinos().areas[0]?.id ?? 0);
+    this.destinoId = this.destinoElegido ?? (this.destinos().empresa ? 0 : (this.destinos().areas[0]?.id ?? 0));
+    this.pistaVideo.set(false);
     this.fijado = false;
     this.fotos = [];
     this.fotosExistentes = [];
@@ -520,6 +602,10 @@ export class Anuncios implements OnInit {
       this.guardando.set(false);
     }
   }
+}
+
+function isoDe(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 /** Achica la imagen a 1600px max y la devuelve como dataURL JPEG, con su tamanio. */

@@ -52,6 +52,8 @@ export interface ListarAnunciosOpciones {
   /** Paginado: cuantos saltar y cuantos traer. */
   desde?: number;
   limite?: number;
+  /** Solo los de un area (0 = los de toda la empresa). */
+  area?: number;
 }
 
 const MIMES_FOTO = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -170,7 +172,9 @@ export class AnunciosService {
    */
   async listar(u: UsuarioSesion, opciones: ListarAnunciosOpciones = {}) {
     const filtro = opciones.filtro ?? 'todos';
-    const where = await this.whereListado(u, filtro, opciones.q);
+    const base = await this.whereListado(u, filtro, opciones.q);
+    const where: Prisma.AnuncioWhereInput =
+      opciones.area === undefined ? base : { AND: [base, { areaId: opciones.area === 0 ? null : opciones.area }] };
     const orderBy: Prisma.AnuncioOrderByWithRelationInput[] =
       filtro === 'proximos'
         ? [{ eventoFecha: 'asc' }]
@@ -187,19 +191,35 @@ export class AnunciosService {
     return this.aDtos(u, anuncios);
   }
 
-  /** Cuantos hay en cada filtro (para los chips de la pagina). */
+  /**
+   * Cuantos hay en cada filtro y en cada area (los filtros de la pagina). Las
+   * areas son las de los anuncios que me tocan; "Toda la empresa" va primero.
+   */
   async resumen(u: UsuarioSesion) {
     const contar = async (filtro: FiltroAnuncios) =>
       this.prisma.client.anuncio.count({ where: await this.whereListado(u, filtro) });
-    const [todos, noLeidos, fijados, eventos, mios, archivados] = await Promise.all([
+    const [todos, noLeidos, fijados, eventos, mios, archivados, grupos] = await Promise.all([
       contar('todos'),
       contar('noLeidos'),
       contar('fijados'),
       contar('eventos'),
       contar('mios'),
       contar('archivados'),
+      this.whereListado(u, 'todos').then((where) =>
+        this.prisma.client.anuncio.groupBy({ by: ['areaId'], where, _count: { _all: true } }),
+      ),
     ]);
-    return { todos, noLeidos, fijados, eventos, mios, archivados };
+    const ids = grupos.map((g) => g.areaId).filter((x): x is number => x !== null);
+    const areas = ids.length
+      ? await this.prisma.client.area.findMany({ where: { id: { in: ids } }, select: { id: true, nombre: true, color: true } })
+      : [];
+    const porArea = grupos
+      .map((g) => {
+        const a = areas.find((x) => x.id === g.areaId);
+        return { id: g.areaId ?? 0, nombre: a?.nombre ?? 'Toda la empresa', color: a?.color ?? null, total: g._count._all };
+      })
+      .sort((a, b) => (a.id === 0 ? -1 : b.id === 0 ? 1 : a.nombre.localeCompare(b.nombre)));
+    return { todos, noLeidos, fijados, eventos, mios, archivados, porArea };
   }
 
   /** Un anuncio con todo: para el detalle y los enlaces directos (?id=). */

@@ -58,6 +58,8 @@ const listarSchema = z.object({
   q: z.string().trim().max(100).optional(),
   desde: z.coerce.number().int().min(0).max(10_000).optional(),
   limite: z.coerce.number().int().min(1).max(60).optional(),
+  /** Solo los de un area; 0 = los de toda la empresa. */
+  area: z.coerce.number().int().min(0).optional(),
 });
 
 const vistosSchema = z.object({

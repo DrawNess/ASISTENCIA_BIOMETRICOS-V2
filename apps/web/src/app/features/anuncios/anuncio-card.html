@@ -135,6 +135,183 @@
       </span>
     </div>
   </div>
+} @else if (feed()) {
+  <!-- Publicacion del muro de /anuncios (maqueta-anuncios): autor, titulo, texto, evento,
+       foto o video, reacciones y comentarios a la vista. El titulo y la foto abren el detalle. -->
+  @let a = anuncio();
+  @let rx = resumenReacciones();
+  <article class="an-post">
+    @if (a.archivado) {
+      <div class="an-pin an-pin-gris"><i class="pi pi-inbox"></i> Archivado</div>
+    } @else if (a.fijado) {
+      <div class="an-pin"><i class="pi pi-thumbtack"></i> Fijado</div>
+    }
+    <header class="an-cab">
+      @if (a.autor.fotoUrl; as fu) {
+        <img class="an-avatar" [src]="fu" [alt]="nombreDe(a.autor)" />
+      } @else {
+        <span class="an-avatar" [style.background]="colorDe(a.autor)" aria-hidden="true">{{ iniciales(a.autor) }}</span>
+      }
+      <div class="an-cab-texto">
+        <span class="an-autor">{{ nombreDe(a.autor) }}</span>
+        <span class="an-cab-meta">
+          <span [title]="a.creado | date: 'dd/MM/yyyy HH:mm'">{{ haceCuanto(a.creado) }}</span>
+          <span aria-hidden="true">·</span>
+          @if (a.area; as area) {
+            <span class="an-area"><i class="an-area-punto" [style.background]="pleno(area.color)"></i>{{ area.nombre }}</span>
+          } @else {
+            <span class="an-area"><i class="pi pi-globe"></i>Toda la empresa</span>
+          }
+          @if (nuevo() && !a.archivado) {
+            <span aria-hidden="true">·</span>
+            <span class="an-nuevo">Nuevo</span>
+          }
+        </span>
+      </div>
+      <button type="button" class="an-ibtn" aria-label="Más opciones" title="Más opciones" (click)="menuFeed.toggle($event)"><i class="pi pi-ellipsis-h"></i></button>
+      <p-menu #menuFeed [popup]="true" [model]="accionesFeed()" appendTo="body" />
+    </header>
+
+    @if (confirmandoArchivo()) {
+      <div class="an-confirmar">
+        <i class="pi pi-inbox"></i>
+        <span>¿Archivar este anuncio? Deja de verse en el tablón y lo puedes restaurar desde Archivados.</span>
+        <p-button label="Cancelar" size="small" [text]="true" severity="secondary" (onClick)="confirmandoArchivo.set(false)" />
+        <p-button label="Archivar" size="small" severity="danger" (onClick)="archivar()" />
+      </div>
+    }
+
+    <div class="an-cuerpo">
+      <h3 class="an-titulo"><button type="button" (click)="abrir.emit(a)">{{ a.titulo }}</button></h3>
+      @let texto = cuerpoVisible();
+      @if (texto) {
+        @let largo = textoLargo(texto);
+        <p class="an-texto" [class.an-texto-corto]="largo && !textoAbierto()">@for (sg of segmentos(texto); track $index) {@if (sg.url) {<a [href]="sg.url" target="_blank" rel="noopener noreferrer">{{ sg.t }}</a>} @else {{{ sg.t }}}}</p>
+        @if (largo && !textoAbierto()) {
+          <button type="button" class="an-vermas" (click)="textoAbierto.set(true)">Ver más</button>
+        }
+      }
+    </div>
+
+    @if (a.eventoFecha || a.eventoLugar) {
+      <!-- El evento: fecha grande, hora y lugar, y sumarlo a la agenda -->
+      <div class="an-evento">
+        @if (a.eventoFecha; as fev) {
+          <span class="an-evento-fecha" aria-hidden="true"><span>{{ mesCorto(fev) }}</span><strong>{{ diaDe(fev) }}</strong></span>
+          <span class="an-evento-texto">
+            <strong>{{ fechaLarga(fev) }} · {{ conHora(fev) ? (fev | date: 'HH:mm') : 'Todo el día' }}</strong>
+            @if (a.eventoLugar; as lugar) {
+              <span><i class="pi pi-map-marker"></i> {{ lugar }}</span>
+            }
+          </span>
+          @if (eventoPorVenir(fev) && !a.archivado) {
+            @if (enAgenda()) {
+              <button type="button" class="an-btn an-btn-hecho" title="Ver en mi agenda" (click)="irAgenda()"><i class="pi pi-check"></i> En tu agenda</button>
+            } @else {
+              <button type="button" class="an-btn an-btn-verde" [disabled]="agregandoAgenda()" (click)="agregarAgenda()"><i class="pi pi-calendar-plus"></i> Agregar a mi agenda</button>
+            }
+          }
+        } @else if (a.eventoLugar; as lugar) {
+          <span class="an-evento-texto"><strong><i class="pi pi-map-marker"></i> {{ lugar }}</strong></span>
+        }
+      </div>
+    }
+
+    @if (a.fotos.length > 0) {
+      <!-- Formato unico 16:9 (ADR-034); con varias fotos, "+N" y el detalle tiene la galeria -->
+      <button type="button" class="an-media" [attr.aria-label]="a.fotos.length > 1 ? 'Ver las ' + a.fotos.length + ' fotos' : 'Ver la foto'" (click)="abrir.emit(a)">
+        <img [src]="urlFoto(a.fotos[0]!)" [style]="estiloEncuadre(a.encuadres?.[0])" alt="" loading="lazy" />
+        @if (a.fotos.length > 1) {
+          <span class="an-chip-n">+{{ a.fotos.length - 1 }}</span>
+        }
+      </button>
+    } @else if (videoDe(); as v) {
+      @if (reproduciendo()) {
+        <div class="an-media"><iframe [src]="v" title="Video del anuncio" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
+      } @else {
+        <button type="button" class="an-media an-video" aria-label="Reproducir el video" (click)="reproduciendo.set(true)">
+          @if (miniaturaVideo(); as mv) {
+            <img [src]="mv" alt="" loading="lazy" (error)="miniaturaBaja.set(true)" />
+          }
+          <span class="an-play"><i class="pi pi-play"></i></span>
+        </button>
+      }
+    }
+
+    <div class="an-stats">
+      @if (rx.total > 0) {
+        <span class="an-rx" [title]="miReaccion() ? 'Reaccionaste con ' + miReaccion() : 'Reacciones'">{{ rx.emojis }}</span>
+        <span>{{ rx.total }}</span>
+      }
+      <span class="an-stats-der">
+        @if (cantidadComentarios() > 0) {
+          <button type="button" (click)="verComentarios()">{{ cantidadComentarios() }} {{ cantidadComentarios() === 1 ? 'comentario' : 'comentarios' }}</button>
+          <span aria-hidden="true">·</span>
+        }
+        @if (a.lectura; as l) {
+          <button type="button" title="Ver quién lo vio y quién falta" (click)="abrirLectores()">Visto por {{ l.vieron }} de {{ l.audiencia }}</button>
+        } @else {
+          <span>{{ vistos() }} {{ vistos() === 1 ? 'vista' : 'vistas' }}</span>
+        }
+      </span>
+    </div>
+
+    @if (!a.archivado) {
+      <div class="an-acciones">
+        <button type="button" class="an-act" [class.an-act-on]="miReaccion()" [attr.aria-pressed]="!!miReaccion()" (click)="meGusta()">
+          @if (miReaccion(); as mr) {
+            <span class="an-act-emoji">{{ mr }}</span> {{ mr === '👍' ? 'Te gusta' : 'Reaccionaste' }}
+          } @else {
+            <i class="pi pi-thumbs-up"></i> Me gusta
+          }
+        </button>
+        <button type="button" class="an-act" (click)="enfocarComentario()"><i class="pi pi-comment"></i> Comentar</button>
+        <span class="an-act-caja">
+          <button type="button" class="an-act" [attr.aria-expanded]="selectorAbierto()" (click)="selectorAbierto.set(!selectorAbierto())"><i class="pi pi-face-smile"></i> Reaccionar</button>
+          @if (selectorAbierto()) {
+            <span class="an-emojis" role="menu">
+              @for (e of emojis; track e) {
+                <button type="button" role="menuitem" [class.an-emoji-on]="miReaccion() === e" [attr.aria-label]="'Reaccionar con ' + e" (click)="reaccionar(e)">{{ e }}</button>
+              }
+            </span>
+          }
+        </span>
+      </div>
+
+      <div class="an-comentarios">
+        @for (c of comentariosVisibles(); track c.id) {
+          <div class="an-cmt">
+            @if (c.usuario.fotoUrl; as fu) {
+              <img class="an-avatar an-avatar-chico" [src]="fu" [alt]="nombreDe(c.usuario)" />
+            } @else {
+              <span class="an-avatar an-avatar-chico" [style.background]="colorDe(c.usuario)" aria-hidden="true">{{ iniciales(c.usuario) }}</span>
+            }
+            <div class="an-cmt-cuerpo">
+              <div class="an-burbuja">
+                <strong>{{ nombreDe(c.usuario) }}</strong>
+                <span>{{ c.cuerpo }}</span>
+              </div>
+              <span class="an-cmt-meta">
+                <span [title]="c.creado | date: 'dd/MM/yyyy HH:mm'">{{ haceCuanto(c.creado) }}</span>
+                @if (miComentario(c) || a.mio) {
+                  · <button type="button" (click)="borrarComentario(c)">Borrar</button>
+                }
+              </span>
+            </div>
+          </div>
+        }
+        @if (comentariosRestantes() > 0) {
+          <button type="button" class="an-vermas an-vermas-cmt" (click)="verComentarios()">
+            {{ cargandoComentarios() ? 'Cargando…' : 'Ver ' + comentariosRestantes() + (comentariosRestantes() === 1 ? ' comentario más' : ' comentarios más') }}
+          </button>
+        }
+        <label class="an-escribir">
+          <input type="text" placeholder="Escribe un comentario…" maxlength="1000" aria-label="Escribe un comentario" [(ngModel)]="nuevoComentario" (keyup.enter)="comentar()" />
+          <button type="button" aria-label="Enviar comentario" [disabled]="!nuevoComentario.trim() || enviandoComentario()" (click)="comentar()"><i class="pi pi-arrow-right"></i></button>
+        </label>
+      </div>
+    }
+  </article>
 } @else {
   <!-- Detalle completo. Con foto o video y pantalla ancha, estilo Instagram: la media
        grande a la izquierda y el texto, reacciones y comentarios a la derecha (con su
@@ -379,6 +556,7 @@
       </div>
     }
   </ng-template>
+}
 
   <!-- Visor de fotos a pantalla completa: flechas y teclado -->
   <p-dialog
@@ -478,4 +656,3 @@
       <div class="text-gx-muted py-8 text-center text-sm">Cargando...</div>
     }
   </p-dialog>
-}

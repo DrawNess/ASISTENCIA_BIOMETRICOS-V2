@@ -123,6 +123,11 @@ export class AnuncioCard {
   readonly nuevo = input(false);
   /** Version compacta (Inicio y grilla): abre el detalle al tocarla. */
   readonly compacto = input(false);
+  /**
+   * Publicacion del muro de /anuncios (maqueta-anuncios): todo a la vista
+   * (texto, foto, evento, reacciones y comentarios), sin abrir el detalle.
+   */
+  readonly feed = input(false);
   readonly editar = output<AnuncioDto>();
   readonly cambio = output<void>();
   /** En compacto: el contenedor abre el detalle. */
@@ -171,6 +176,15 @@ export class AnuncioCard {
   /** YouTube no tiene la miniatura grande de todos los videos: si falla, la clasica. */
   readonly miniaturaBaja = signal(false);
 
+  // ---------- muro ----------
+  /** Texto largo desplegado ("Ver mas"). */
+  readonly textoAbierto = signal(false);
+  /** Todos los comentarios a la vista (plegado se ve el primero). */
+  readonly comentariosAbiertos = signal(false);
+  /** El video se reproduce ahi mismo al tocar la miniatura. */
+  readonly reproduciendo = signal(false);
+  private comentariosPedidos = false;
+
   private video?: SafeResourceUrl | null;
   private videoDeId?: number;
 
@@ -178,11 +192,13 @@ export class AnuncioCard {
     // El detalle trae los comentarios de una.
     effect(() => {
       const id = this.anuncio().id;
-      if (this.compacto()) return;
+      // En el muro se traen recien cuando la publicacion se acerca a la pantalla
+      if (this.compacto() || this.feed()) return;
       untracked(() => void this.cargarComentarios(id));
     });
     afterNextRender(() => {
       this.observarVisto();
+      if (this.feed()) this.observarComentarios();
       if (typeof matchMedia !== 'function') return;
       const consulta = matchMedia('(min-width: 1024px)');
       const cambio = (e: MediaQueryListEvent) => this.esAncho.set(e.matches);
@@ -218,6 +234,85 @@ export class AnuncioCard {
       if (espera) clearTimeout(espera);
     });
   }
+
+  /** Muro: los comentarios se piden una sola vez, cuando la publicacion esta por verse. */
+  private observarComentarios(): void {
+    if (this.anuncio().comentarios === 0 || typeof IntersectionObserver === 'undefined') {
+      if (this.anuncio().comentarios > 0) this.pedirComentarios();
+      return;
+    }
+    const observador = new IntersectionObserver(
+      ([e]) => {
+        if (!e?.isIntersecting) return;
+        observador.disconnect();
+        this.pedirComentarios();
+      },
+      { rootMargin: '400px 0px' },
+    );
+    observador.observe(this.host.nativeElement);
+    this.destroyRef.onDestroy(() => observador.disconnect());
+  }
+
+  private pedirComentarios(): void {
+    if (this.comentariosPedidos) return;
+    this.comentariosPedidos = true;
+    void this.cargarComentarios(this.anuncio().id);
+  }
+
+  /** Plegado, el primer comentario; desplegado, todos en orden. */
+  comentariosVisibles(): ComentarioDto[] {
+    const lista = this.listaComentarios();
+    return this.comentariosAbiertos() ? lista : lista.slice(0, 1);
+  }
+
+  comentariosRestantes(): number {
+    return Math.max(0, this.cantidadComentarios() - this.comentariosVisibles().length);
+  }
+
+  verComentarios(): void {
+    this.pedirComentarios();
+    this.comentariosAbiertos.set(true);
+  }
+
+  /** "Comentar": lleva a la caja de escribir de esta publicacion. */
+  enfocarComentario(): void {
+    this.host.nativeElement.querySelector<HTMLInputElement>('.an-escribir input')?.focus();
+  }
+
+  /** Texto que se corta con "Ver mas" (mas de 6 renglones o ~420 letras). */
+  textoLargo(texto: string): boolean {
+    return texto.length > 420 || texto.split('\n').length > 6;
+  }
+
+  /** Los emojis mas usados (hasta 3) y el total de reacciones. */
+  resumenReacciones(): { emojis: string; total: number } {
+    const lista = [...this.reacciones()].sort((a, b) => b.total - a.total);
+    return { emojis: lista.slice(0, 3).map((r) => r.emoji).join(' '), total: lista.reduce((n, r) => n + r.total, 0) };
+  }
+
+  /** "Me gusta": reacciona con 👍; si ya reaccione (con lo que sea), lo quita. */
+  meGusta(): void {
+    void this.reaccionar(this.miReaccion() ?? '👍');
+  }
+
+  async copiarEnlace(): Promise<void> {
+    const url = `${window.location.origin}/anuncios?id=${this.anuncio().id}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      this.toast.add({ severity: 'success', summary: 'Enlace copiado', detail: 'Pegalo donde quieras: abre este anuncio.' });
+    } catch {
+      this.toast.add({ severity: 'info', summary: 'Copialo a mano', detail: url, life: 10000 });
+    }
+  }
+
+  /** Menu "..." del muro: lo de siempre para quien lo publico; abrir y copiar el enlace para todos. */
+  readonly accionesFeed = computed<MenuItem[]>(() => {
+    const comunes: MenuItem[] = [
+      { label: 'Abrir en grande', icon: 'pi pi-window-maximize', command: () => this.abrir.emit(this.anuncio()) },
+      { label: 'Copiar enlace', icon: 'pi pi-link', command: () => void this.copiarEnlace() },
+    ];
+    return this.anuncio().mio ? [...this.acciones(), { separator: true }, ...comunes] : comunes;
+  });
 
   private marcarVisto(): void {
     if (this.anuncio().loVi || this.vistoLocal()) return;
@@ -466,6 +561,8 @@ export class AnuncioCard {
       this.listaComentarios.update((lista) => [...lista, c]);
       this.totalComentarios.set(this.cantidadComentarios() + 1);
       this.nuevoComentario = '';
+      // En el muro, que se vea lo que acabo de escribir aunque haya otros antes
+      if (this.listaComentarios().length > 1) this.comentariosAbiertos.set(true);
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'No se pudo comentar', detail: msg(e) });
     } finally {

@@ -5,9 +5,10 @@
  * dialogo de detalle del anuncio) tome el mismo estilo. La fuente es la de la app.
  */
 
-/* Variables y tokens compartidos por las paginas v2 (Inicio y Agenda) */
+/* Variables y tokens compartidos por las paginas v2 (Inicio, Agenda y Anuncios) */
 .inicio-v2,
-.agenda-v2 {
+.agenda-v2,
+.anuncios-v2 {
   /* ---------- colores de la maqueta ---------- */
   --gx-azul: #0b4db5;
   --gx-azul-hover: #083a8a;

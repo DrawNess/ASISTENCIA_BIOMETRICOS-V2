@@ -877,3 +877,52 @@ Se mantienen:
 - Mis citas y "En mi celular" (ahora como enlaces al pie del panel izquierdo).
 - El botón flotante en el celular.
 - El formulario de Crear, que sigue ofreciendo Tarea, Evento y Cita.
+
+## ADR-037 · Anuncios v2: muro de una columna según maqueta (2026-09-28)
+
+**Contexto.** /anuncios era una grilla de tarjetas cuadradas: para leer,
+reaccionar o comentar había que abrir cada anuncio. Se pidió llevarlo a la
+maqueta (`maqueta-anuncios.html`), estilo red social interna.
+
+**Decisión.**
+- **Encabezado:** "Anuncios", buscador en pastilla y "Publicar".
+- **Izquierda:** los filtros con su conteo (Todos, Sin leer, Fijados, Eventos,
+  Mis publicaciones, Archivados) y las **áreas**.
+  - Tocar un área filtra, junto con el filtro elegido; tocarla de nuevo la
+    quita.
+  - Para esto la API suma `area` al listado (0 = toda la empresa) y `porArea`
+    al resumen. Es solo lectura y no cambia qué ve cada uno.
+- **Centro:**
+  - **Composer:** Foto (las fotos elegidas entran directo al editor), Video
+    (el editor recuerda dónde va el enlace de YouTube), Evento y a quién le
+    llega.
+  - **Cada publicación completa:** autor con foto, hace cuánto, área como punto
+    de color (no pastilla) y "Nuevo". También título, texto con "Ver más",
+    evento con "Agregar a mi agenda", y foto 16:9 con su encuadre y "+N"
+    (ADR-034).
+  - **Video:** se reproduce ahí mismo.
+  - **Reacciones y lectura:** los emojis con el total, los comentarios y
+    "Visto por X de Y".
+  - **Me gusta / Comentar / Reaccionar:** Me gusta reacciona con 👍 y, si ya
+    reaccionaste, lo quita.
+  - **Comentarios:** el primero a la vista y "Ver N comentarios más", como en
+    el Inicio. Se piden recién cuando la publicación se acerca a la pantalla.
+  - **Menú "…":** lo de siempre para quien publicó, más "Abrir en grande" y
+    "Copiar enlace" para todos.
+- **Derecha:** próximos eventos, "¿Quién leyó lo mío?" y cumpleaños de los
+  próximos 30 días (sin emoji).
+- **El detalle sigue en su diálogo con enlace propio (`?id=`):** lo abren el
+  título y la foto, y lo usan las notificaciones. Tiene la galería completa y
+  quién reaccionó.
+- **Pantallas medianas:** los filtros pasan a una fila de chips.
+- **Celular:** una sola columna.
+- **Estilos:** van en `anuncios-v2.css`, colgados de `.anuncios-v2`, con las
+  variables compartidas del Inicio y la Agenda.
+
+**Lo que no se tomó de la maqueta:**
+- **Área como pastilla de color:** va como punto. Al usuario no le gustan las
+  pastillas.
+- **"Fijado por RR.HH.":** la API no guarda quién fijó; dice "Fijado".
+- **"Asistiré" con asistentes, "Me gusta / Responder" en comentarios y
+  "Saludar" en cumpleaños:** no existen en el backend.
+- **Duración del video:** YouTube no la da sin su API.
