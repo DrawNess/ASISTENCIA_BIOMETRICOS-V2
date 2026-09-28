@@ -18,9 +18,8 @@ export type Estado =
   | 'futuro';
 
 /**
- * fondo/texto: las etiquetas (tabla y panel). celda/acento: el calendario,
- * con un tinte suave y una franja del color fuerte arriba (asi el mes no es
- * un mosaico de colores fuertes).
+ * fondo/texto: las etiquetas (tabla y panel). celda: el tinte suave de cada
+ * dia en el calendario. acento: el color fuerte (el punto de la leyenda).
  */
 export const ESTILO: Record<Estado, { etiqueta: string; fondo: string; texto: string; celda: string; acento: string }> = {
   asistio: { etiqueta: 'Asistió', fondo: '#ddf3dd', texto: '#2e7d32', celda: '#f3faf3', acento: '#3fa34d' },

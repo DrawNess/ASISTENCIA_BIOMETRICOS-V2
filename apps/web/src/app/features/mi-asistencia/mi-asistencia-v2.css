@@ -477,9 +477,8 @@
   color: var(--gx-gris);
 }
 /*
- * Cada dia: tinte suave del estado y una franja del color fuerte arriba. El
- * contenido va centrado. El borde siempre mide 1px y la seleccion es una
- * sombra, asi nada se mueve al elegir un dia.
+ * Cada dia: tinte suave del estado, contenido centrado. El borde siempre mide
+ * 1px y la seleccion es una sombra, asi nada se mueve al elegir un dia.
  */
 .asistencia-v2 .as-cd {
   position: relative;
@@ -502,15 +501,6 @@
   transition:
     box-shadow 0.12s,
     border-color 0.12s;
-}
-.asistencia-v2 .as-cd::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: var(--as-acento, transparent);
 }
 .asistencia-v2 button.as-cd:hover {
   border-color: #c9d6ee;
