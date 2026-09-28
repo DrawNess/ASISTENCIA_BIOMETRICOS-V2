@@ -960,6 +960,9 @@ model AnuncioFoto {
   anuncioId Int    @map("anuncio_id")
   mime      String
   datos     Bytes
+  /// Version chica (1080 px de ancho, JPEG) para el muro y las tarjetas: la
+  /// genera el navegador al publicar. Las fotos viejas no la tienen (se usa datos).
+  miniatura Bytes?
   orden     Int    @default(0)
   /// Encuadre en las tarjetas (formato unico 16:9): punto de la foto que queda
   /// a la vista, en % (50/50 = centro), y acercamiento (1 = sin zoom). El

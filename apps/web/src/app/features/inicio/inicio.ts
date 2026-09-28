@@ -432,7 +432,13 @@ export class Inicio implements OnInit, OnDestroy {
 
   /** El feed del centro: los ultimos anuncios; verlos aca cuenta como visto. */
   private async cargarAnuncios(): Promise<void> {
-    const lista = await this.api.get<AnuncioDto[]>('/anuncios').catch(() => [] as AnuncioDto[]);
+    // Los 6 que se muestran: primero los no leidos y despues los ultimos (antes se traian 50)
+    const [sinLeer, ultimos] = await Promise.all([
+      this.api.get<AnuncioDto[]>('/anuncios', { filtro: 'noLeidos', limite: 6 }).catch(() => [] as AnuncioDto[]),
+      this.api.get<AnuncioDto[]>('/anuncios', { filtro: 'todos', limite: 6 }).catch(() => [] as AnuncioDto[]),
+    ]);
+    const ya = new Set(sinLeer.map((a) => a.id));
+    const lista = [...sinLeer, ...ultimos.filter((a) => !ya.has(a.id))];
     // Un anuncio por vista, de a uno hacia la derecha; los no leidos primero. El resto vive en Ver todos.
     const feed = [...lista].sort((a, b) => Number(a.loVi) - Number(b.loVi)).slice(0, 6);
     this.anuncios.set(feed);

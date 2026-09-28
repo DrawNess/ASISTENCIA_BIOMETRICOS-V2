@@ -59,6 +59,8 @@ export interface AnuncioDto {
   lectura?: { vieron: number; audiencia: number } | null;
   /** Solo en el detalle: quien reacciono con cada emoji. */
   quienReacciono?: Array<{ emoji: string; nombres: string[] }>;
+  /** El primer comentario (el muro lo muestra sin pedir la lista). */
+  primerComentario?: ComentarioDto | null;
 }
 
 /** Los emojis del selector, en el mismo orden que la API. */
@@ -235,8 +237,17 @@ export class AnuncioCard {
     });
   }
 
-  /** Muro: los comentarios se piden una sola vez, cuando la publicacion esta por verse. */
+  /**
+   * Muro: el primer comentario ya viene con el anuncio; la lista entera se pide
+   * recien con "Ver N comentarios mas". Si la API no lo trae, se pide cuando la
+   * publicacion esta por verse.
+   */
   private observarComentarios(): void {
+    const primero = this.anuncio().primerComentario;
+    if (primero) {
+      this.listaComentarios.set([primero]);
+      return;
+    }
     if (this.anuncio().comentarios === 0 || typeof IntersectionObserver === 'undefined') {
       if (this.anuncio().comentarios > 0) this.pedirComentarios();
       return;
@@ -329,6 +340,11 @@ export class AnuncioCard {
 
   urlFoto(fotoId: number): string {
     return `/api/v1/anuncios/fotos/${fotoId}`;
+  }
+
+  /** La version liviana (1080 px): muro, tarjetas y miniaturas. El detalle y el visor usan la original. */
+  urlVista(fotoId: number): string {
+    return `/api/v1/anuncios/fotos/${fotoId}?tam=vista`;
   }
 
   videoDe(): SafeResourceUrl | null {

@@ -42,7 +42,7 @@
      publicar; sin foto, el texto ocupa el mismo marco -->
 @if (a.fotos.length > 0) {
   <div class="iv-anuncio-media" role="button" tabindex="0" [attr.aria-label]="'Ver fotos de ' + a.titulo" (click)="ver()" (keydown.enter)="ver()">
-    <img class="iv-foto" [src]="urlFoto(a.fotos[0]!)" [style]="estiloEncuadre(a.encuadres?.[0])" alt="Foto del anuncio" loading="lazy" />
+    <img class="iv-foto" [src]="urlFoto(a.fotos[0]!) + '?tam=vista'" [style]="estiloEncuadre(a.encuadres?.[0])" alt="Foto del anuncio" loading="lazy" />
     @if (a.fotos.length > 1) {
       <span class="iv-chip iv-mas-fotos">+{{ a.fotos.length - 1 }}</span>
     }

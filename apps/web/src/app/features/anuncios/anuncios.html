@@ -283,7 +283,7 @@
               title="Encuadrar la foto"
               (click)="abrirEncuadreExistente(f)"
             >
-              <img [src]="urlFoto(f)" class="absolute inset-0 h-full w-full" [style]="estiloEncuadre(encuadresExistentes[f])" alt="Foto del anuncio" />
+              <img [src]="urlFoto(f) + '?tam=vista'" class="absolute inset-0 h-full w-full" [style]="estiloEncuadre(encuadresExistentes[f])" alt="Foto del anuncio" />
               @if (!quitada) {
                 <span class="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[0.65rem] font-semibold text-white"><i class="pi pi-arrows-alt mr-1 text-[0.55rem]"></i>Encuadrar</span>
               }

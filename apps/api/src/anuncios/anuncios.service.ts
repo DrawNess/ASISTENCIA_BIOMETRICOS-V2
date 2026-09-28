@@ -22,6 +22,8 @@ export interface Encuadre {
 export interface FotoInput {
   mime: string;
   base64: string;
+  /** Version chica (JPEG ~1080 px) que arma el navegador; opcional. */
+  miniatura?: string;
   /** Como se ve en las tarjetas (formato unico 16:9); por defecto, centrada. */
   encuadre?: Encuadre;
 }
@@ -59,6 +61,7 @@ export interface ListarAnunciosOpciones {
 const MIMES_FOTO = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_FOTO_BYTES = 3 * 1024 * 1024;
 const MAX_FOTOS = 4;
+const MAX_MINIATURA_BYTES = 1024 * 1024;
 /** Entre un recordatorio de lectura y el siguiente del mismo anuncio. */
 const ESPERA_RECORDATORIO_MS = 60 * 60 * 1000;
 const ZONA_POR_DEFECTO = 'America/La_Paz';
@@ -94,7 +97,7 @@ export class AnunciosService {
         eventoFecha: input.eventoFecha ? new Date(input.eventoFecha) : null,
         eventoLugar: input.eventoLugar ?? null,
         fotos: {
-          create: fotos.map((f, orden) => ({ mime: f.mime, datos: f.datos, orden, ...columnasEncuadre(f.encuadre) })),
+          create: fotos.map((f, orden) => ({ mime: f.mime, datos: f.datos, miniatura: f.miniatura, orden, ...columnasEncuadre(f.encuadre) })),
         },
       },
       include: INCLUIR,
@@ -142,7 +145,7 @@ export class AnunciosService {
       data.fotos = {
         ...(quitar.size > 0 ? { deleteMany: { id: { in: [...quitar] } } } : {}),
         ...(nuevas.length > 0
-          ? { create: nuevas.map((f, i) => ({ mime: f.mime, datos: f.datos, orden: ultimo + 1 + i, ...columnasEncuadre(f.encuadre) })) }
+          ? { create: nuevas.map((f, i) => ({ mime: f.mime, datos: f.datos, miniatura: f.miniatura, orden: ultimo + 1 + i, ...columnasEncuadre(f.encuadre) })) }
           : {}),
       };
     }
@@ -196,8 +199,10 @@ export class AnunciosService {
    * areas son las de los anuncios que me tocan; "Toda la empresa" va primero.
    */
   async resumen(u: UsuarioSesion) {
+    // Las areas de la persona se buscan una vez, no una por conteo
+    const alcance = await this.alcance(u);
     const contar = async (filtro: FiltroAnuncios) =>
-      this.prisma.client.anuncio.count({ where: await this.whereListado(u, filtro) });
+      this.prisma.client.anuncio.count({ where: await this.whereListado(u, filtro, undefined, alcance) });
     const [todos, noLeidos, fijados, eventos, mios, archivados, grupos] = await Promise.all([
       contar('todos'),
       contar('noLeidos'),
@@ -205,7 +210,7 @@ export class AnunciosService {
       contar('eventos'),
       contar('mios'),
       contar('archivados'),
-      this.whereListado(u, 'todos').then((where) =>
+      this.whereListado(u, 'todos', undefined, alcance).then((where) =>
         this.prisma.client.anuncio.groupBy({ by: ['areaId'], where, _count: { _all: true } }),
       ),
     ]);
@@ -349,12 +354,16 @@ export class AnunciosService {
   }
 
   /** Bytes de una foto (solo si el anuncio me toca). */
-  async foto(u: UsuarioSesion, fotoId: number) {
+  /** La foto; con chica, su version liviana para el muro (si la tiene: las viejas no). */
+  async foto(u: UsuarioSesion, fotoId: number, chica = false) {
     const alcance = await this.alcance(u);
-    const foto = await this.prisma.client.anuncioFoto.findFirst({
-      where: { id: fotoId, anuncio: { empresaId: u.empresaId, ...alcance } },
-      select: { mime: true, datos: true },
-    });
+    const where = { id: fotoId, anuncio: { empresaId: u.empresaId, ...alcance } };
+    if (chica) {
+      const f = await this.prisma.client.anuncioFoto.findFirst({ where, select: { miniatura: true } });
+      if (!f) throw new NotFoundException('Foto no encontrada');
+      if (f.miniatura) return { mime: 'image/jpeg', datos: f.miniatura };
+    }
+    const foto = await this.prisma.client.anuncioFoto.findFirst({ where, select: { mime: true, datos: true } });
     if (!foto) throw new NotFoundException('Foto no encontrada');
     return foto;
   }
@@ -515,8 +524,13 @@ export class AnunciosService {
     return anuncio;
   }
 
-  private async whereListado(u: UsuarioSesion, filtro: FiltroAnuncios, q?: string): Promise<Prisma.AnuncioWhereInput> {
-    const y: Prisma.AnuncioWhereInput[] = [{ empresaId: u.empresaId }, await this.alcance(u)];
+  private async whereListado(
+    u: UsuarioSesion,
+    filtro: FiltroAnuncios,
+    q?: string,
+    alcance?: Prisma.AnuncioWhereInput,
+  ): Promise<Prisma.AnuncioWhereInput> {
+    const y: Prisma.AnuncioWhereInput[] = [{ empresaId: u.empresaId }, alcance ?? (await this.alcance(u))];
     if (filtro === 'archivados') {
       y.push({ archivado: true });
       if (!tiene(u, 'anuncios.empresa')) y.push({ autorId: u.id });
@@ -546,7 +560,7 @@ export class AnunciosService {
     const ids = anuncios.map((a) => a.id);
     if (ids.length === 0) return [];
     const gestionables = anuncios.filter((a) => this.puedoGestionar(u, a));
-    const [vistos, reacciones, enAgenda, vistosAjenos, usuarios] = await Promise.all([
+    const [vistos, reacciones, enAgenda, vistosAjenos, usuarios, vistasPorAnuncio, comentariosPorAnuncio, primeros] = await Promise.all([
       this.prisma.client.anuncioVisto.findMany({
         where: { usuarioId: u.id, anuncioId: { in: ids } },
         select: { anuncioId: true },
@@ -571,7 +585,19 @@ export class AnunciosService {
             select: { id: true, empleado: { select: { areaId: true } } },
           })
         : Promise.resolve([]),
+      this.prisma.client.anuncioVisto.groupBy({ by: ['anuncioId'], where: { anuncioId: { in: ids } }, _count: { _all: true } }),
+      this.prisma.client.anuncioComentario.groupBy({ by: ['anuncioId'], where: { anuncioId: { in: ids } }, _count: { _all: true } }),
+      // El primer comentario de cada uno viaja con el anuncio: el muro lo muestra sin otro pedido
+      this.prisma.client.anuncioComentario.findMany({
+        where: { anuncioId: { in: ids } },
+        distinct: ['anuncioId'],
+        orderBy: [{ anuncioId: 'asc' }, { id: 'asc' }],
+        include: { usuario: { select: USUARIO_CON_FOTO } },
+      }),
     ]);
+    const vistasDe = new Map(vistasPorAnuncio.map((v) => [v.anuncioId, v._count._all]));
+    const comentariosDe = new Map(comentariosPorAnuncio.map((c) => [c.anuncioId, c._count._all]));
+    const primeroDe = new Map(primeros.map((c) => [c.anuncioId, { ...c, usuario: conFoto(c.usuario) }]));
     const vistosIds = new Set(vistos.map((v) => v.anuncioId));
     const agendaIds = new Set(enAgenda.map((e) => e.anuncioId));
     // Reacciones por anuncio: cuantas de cada emoji, y cual es la mia.
@@ -614,9 +640,10 @@ export class AnunciosService {
       fotos: a.fotos.map((f) => f.id),
       /** Encuadre de cada foto, alineado con fotos. */
       encuadres: a.fotos.map((f) => ({ x: f.encuadreX, y: f.encuadreY, zoom: f.zoom })),
-      vistosTotal: a._count.vistos,
-      meGusta: a._count.meGusta,
-      comentarios: a._count.comentarios,
+      vistosTotal: vistasDe.get(a.id) ?? 0,
+      meGusta: [...(reaccionesDe.get(a.id)?.values() ?? [])].reduce((n, x) => n + x, 0),
+      comentarios: comentariosDe.get(a.id) ?? 0,
+      primerComentario: primeroDe.get(a.id) ?? null,
       yoMeGusta: miReaccion.has(a.id),
       reacciones: ordenarReacciones(reaccionesDe.get(a.id)),
       miReaccion: miReaccion.get(a.id) ?? null,
@@ -815,16 +842,17 @@ const INCLUIR = {
   area: { select: { id: true, nombre: true, color: true } },
 } as const;
 
+// Sin _count: Prisma lo resuelve agrupando las tablas enteras (todas las vistas de la
+// historia) en cada pedido. Los conteos se piden aparte, solo para los de la pagina.
 const INCLUIR_LISTA = {
   ...INCLUIR,
   fotos: { select: { id: true, encuadreX: true, encuadreY: true, zoom: true }, orderBy: { orden: 'asc' } },
-  _count: { select: { vistos: true, meGusta: true, comentarios: true } },
 } satisfies Prisma.AnuncioInclude;
 
 type AnuncioLista = Prisma.AnuncioGetPayload<{ include: typeof INCLUIR_LISTA }>;
 
 /** base64 -> Buffer validando cantidad, formato y peso. */
-function decodificarFotos(fotos: FotoInput[]): Array<{ mime: string; datos: Buffer; encuadre?: Encuadre }> {
+function decodificarFotos(fotos: FotoInput[]): Array<{ mime: string; datos: Buffer; miniatura: Buffer | null; encuadre?: Encuadre }> {
   if (fotos.length > MAX_FOTOS) throw new BadRequestException('Hasta 4 fotos por anuncio');
   return fotos.map((f) => {
     if (!MIMES_FOTO.has(f.mime)) {
@@ -834,8 +862,16 @@ function decodificarFotos(fotos: FotoInput[]): Array<{ mime: string; datos: Buff
     if (datos.length === 0 || datos.length > MAX_FOTO_BYTES) {
       throw new BadRequestException('Cada foto puede pesar hasta 3 MB');
     }
-    return { mime: f.mime, datos, encuadre: f.encuadre };
+    // La chica siempre es JPEG y bastante mas liviana; si no sirve, se usa la original.
+    const mini = f.miniatura ? Buffer.from(f.miniatura, 'base64') : null;
+    const miniatura = mini && mini.length > 0 && mini.length <= MAX_MINIATURA_BYTES && esJpeg(mini) ? mini : null;
+    return { mime: f.mime, datos, miniatura, encuadre: f.encuadre };
   });
+}
+
+/** Los primeros bytes de un JPEG (FF D8 FF). */
+function esJpeg(b: Buffer): boolean {
+  return b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
 }
 
 /** Encuadre saneado a columnas: x/y entre 0 y 100, zoom entre 1 y 3. */

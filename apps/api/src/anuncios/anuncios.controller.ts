@@ -30,6 +30,8 @@ const encuadreSchema = z.object({
 const fotoSchema = z.object({
   mime: z.string().max(50),
   base64: z.string().min(1).max(4_500_000), // ~3 MB decodificados
+  /** Version chica para el muro (JPEG ~1080 px); la arma el navegador. */
+  miniatura: z.string().max(1_500_000).optional(),
   encuadre: encuadreSchema.optional(),
 });
 
@@ -149,8 +151,10 @@ export class AnunciosController {
     @UsuarioActual() u: UsuarioSesion,
     @Param('fotoId', ParseIntPipe) fotoId: number,
     @Res() res: FastifyReply,
+    @Query('tam') tam?: string,
   ) {
-    const foto = await this.anuncios.foto(u, fotoId);
+    // ?tam=vista: la version liviana del muro (otra URL, asi se cachea aparte)
+    const foto = await this.anuncios.foto(u, fotoId, tam === 'vista');
     void res
       .header('Content-Type', foto.mime)
       .header('Cache-Control', 'private, max-age=31536000, immutable')

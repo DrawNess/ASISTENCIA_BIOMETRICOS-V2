@@ -954,3 +954,61 @@ enlace.
   - No se arrastra ni se edita, porque su fecha la pone el anuncio.
   - Dice de dónde viene y tiene "Ver anuncio". Cancelarlo se llama "Quitar de
     mi agenda" y se puede volver a sumar desde el anuncio.
+
+## ADR-039 · Rendimiento del tablón con 2000 anuncios (2026-09-28)
+
+**Contexto.** Se midió cómo responde el tablón con 2000 anuncios publicados.
+La carga fue en dev (`scripts/dev/carga-anuncios-2000.sql`, que no está en el
+repo) y simuló dos años de uso:
+- 715 anuncios con fotos reales de ~300 KB.
+- 55 000 lecturas, 7 700 reacciones y 2 400 comentarios.
+- 66 000 avisos en la campanita.
+
+**Hallazgos.**
+- **API:** con 2000 anuncios los pedidos siguen entre 15 y 31 ms. La única
+  consulta que crecía con la historia eran los contadores (`_count` de
+  Prisma), que agrupaban las tablas enteras de lecturas, reacciones y
+  comentarios en cada página.
+- **Fotos:** el muro bajaba la foto original de 1600 px para mostrarla a 680
+  px o menos: 3,1 MB al abrir y 22 MB tras 10 páginas.
+- **Regresión propia:** además, el visor a pantalla completa bajaba la
+  original de cada publicación aunque nunca se abriera. Su contenido se crea
+  aunque el diálogo esté oculto.
+- **Comentarios:** cada publicación con comentarios hacía su propio pedido; con
+  240 anuncios fueron 88 pedidos.
+- **Inicio:** traía 50 anuncios para mostrar 6.
+
+**Decisión.**
+- **Fotos:** el navegador arma, al publicar, una versión de 1080 px (≈ un
+  tercio del peso). La API la guarda en `anuncio_foto.miniatura`, una
+  migración aditiva. El muro, el Inicio y las miniaturas la piden con
+  `?tam=vista`; el detalle y el visor usan la original. Las fotos viejas sin
+  versión chica se sirven como antes.
+- **Visor:** solo se arma cuando se abre.
+- **Contadores:** se cuentan solo para los anuncios de la página, sin
+  depender de la historia.
+- **Comentarios:** el primer comentario viaja con cada anuncio; la lista
+  entera se pide recién con "Ver N comentarios más".
+- **Resumen:** busca las áreas de la persona una vez, no una por conteo.
+- **Inicio:** pide 6 sin leer y 6 últimos.
+
+**Resultado con 2000 anuncios.**
+
+| | Antes | Ahora |
+|---|---|---|
+| Fotos al abrir el muro | 3,1 MB | 0,1 MB |
+| Fotos tras leer la primera página | 3,1 MB | 1,1 MB |
+| Fotos con 10 páginas (240 anuncios) | 21,8 MB | 7,9 MB |
+| Pedidos a la API con 240 anuncios | 109 | 20 |
+| Memoria con 240 anuncios | 32 a 46 MB | 26 MB |
+
+La primera página de la API bajó de 30 a 15 ms. El scroll se mantiene a 60
+cuadros por segundo con 240 anuncios en pantalla.
+
+**Pendiente, para cuando crezca más:**
+- **Fotos en la base:** 2000 anuncios suman unos 370 MB, que pesan en los
+  respaldos. Llevarlas a disco o a un almacenamiento de objetos es un cambio
+  mayor.
+- **Avisos de la campanita:** se acumulan (uno por persona por anuncio).
+  Conviene borrar los leídos de más de seis meses.
+- **Búsqueda:** si pasa de ~20 000 anuncios, un índice trigram para buscar.

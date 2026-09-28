@@ -55,6 +55,8 @@ interface FotoLista {
   mime: string;
   base64: string;
   vista: string; // dataURL para el preview
+  /** Version chica (1080 px) en base64, para el muro. */
+  mini: string;
   /** Que parte se ve en las tarjetas (formato unico 16:9). */
   encuadre: Encuadre;
 }
@@ -488,8 +490,8 @@ export class Anuncios implements OnInit {
         break;
       }
       try {
-        const { vista, ancho, alto } = await comprimir(archivo);
-        this.fotos = [...this.fotos, { mime: 'image/jpeg', base64: vista.split(',')[1] ?? '', vista, encuadre: CENTRADO }];
+        const { vista, mini, ancho, alto } = await comprimir(archivo);
+        this.fotos = [...this.fotos, { mime: 'image/jpeg', base64: vista.split(',')[1] ?? '', mini: mini.split(',')[1] ?? '', vista, encuadre: CENTRADO }];
         // Una foto que no es apaisada (un flyer vertical) se recorta mucho: se abre el encuadre.
         const proporcion = ancho / Math.max(1, alto);
         if (archivos.length === 1 && (proporcion < 1.5 || proporcion > 2.1)) this.abrirEncuadreNueva(this.fotos.length - 1);
@@ -573,7 +575,7 @@ export class Anuncios implements OnInit {
         ? new Date(`${this.eventoFecha}T${this.eventoHora || '00:00'}:00`).toISOString()
         : null,
       eventoLugar: this.esEvento ? this.eventoLugar.trim() || null : null,
-      ...(this.fotos.length ? { fotos: this.fotos.map((f) => ({ mime: f.mime, base64: f.base64, encuadre: f.encuadre })) } : {}),
+      ...(this.fotos.length ? { fotos: this.fotos.map((f) => ({ mime: f.mime, base64: f.base64, miniatura: f.mini || undefined, encuadre: f.encuadre })) } : {}),
       ...(a && this.fotosQuitar.size ? { fotosQuitar: [...this.fotosQuitar] } : {}),
       ...(a
         ? {
@@ -608,8 +610,12 @@ function isoDe(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** Achica la imagen a 1600px max y la devuelve como dataURL JPEG, con su tamanio. */
-function comprimir(archivo: File): Promise<{ vista: string; ancho: number; alto: number }> {
+/**
+ * Achica la imagen a 1600px max y la devuelve como dataURL JPEG, con su tamanio.
+ * Arma tambien la version chica (1080 px de ancho) que muestran el muro y las
+ * tarjetas: pesa menos de la mitad y a ese tamanio no se nota.
+ */
+function comprimir(archivo: File): Promise<{ vista: string; mini: string; ancho: number; alto: number }> {
   return new Promise((resolver, rechazar) => {
     const url = URL.createObjectURL(archivo);
     const imagen = new Image();
@@ -626,7 +632,21 @@ function comprimir(archivo: File): Promise<{ vista: string; ancho: number; alto:
         return;
       }
       ctx.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
-      resolver({ vista: lienzo.toDataURL('image/jpeg', 0.82), ancho: lienzo.width, alto: lienzo.height });
+      const vista = lienzo.toDataURL('image/jpeg', 0.82);
+      const escalaMini = Math.min(1, 1080 / lienzo.width);
+      let mini = vista;
+      if (escalaMini < 1) {
+        const chico = document.createElement('canvas');
+        chico.width = Math.round(lienzo.width * escalaMini);
+        chico.height = Math.round(lienzo.height * escalaMini);
+        const c2 = chico.getContext('2d');
+        if (c2) {
+          c2.imageSmoothingQuality = 'high';
+          c2.drawImage(lienzo, 0, 0, chico.width, chico.height);
+          mini = chico.toDataURL('image/jpeg', 0.8);
+        }
+      }
+      resolver({ vista, mini, ancho: lienzo.width, alto: lienzo.height });
     };
     imagen.onerror = () => {
       URL.revokeObjectURL(url);
