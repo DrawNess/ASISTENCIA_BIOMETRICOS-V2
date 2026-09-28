@@ -3,17 +3,15 @@ import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService, type MenuItem } from 'primeng/api';
-import { SplitButtonModule } from 'primeng/splitbutton';
 import { ButtonModule } from 'primeng/button';
-import { InputTextModule } from 'primeng/inputtext';
-import { CheckboxModule } from 'primeng/checkbox';
 import { DialogModule } from 'primeng/dialog';
-import { TabsModule } from 'primeng/tabs';
-import { SelectModule } from 'primeng/select';
+import { MenuModule } from 'primeng/menu';
 import { FullCalendarComponent, FullCalendarModule } from '@fullcalendar/angular';
 import type {
   CalendarOptions,
   DateSelectArg,
+  DatesSetArg,
+  EventApi,
   EventClickArg,
   EventDropArg,
   EventInput,
@@ -25,9 +23,9 @@ import listPlugin from '@fullcalendar/list';
 import multiMonthPlugin from '@fullcalendar/multimonth';
 import interactionPlugin, { type EventResizeDoneArg } from '@fullcalendar/interaction';
 import { ApiService } from '../../core/api.service';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
-import { colorPrioridad, nombreDe, type TareaDto, type UsuarioMinDto } from './agenda.types';
+import { colorPrioridad, nombreDe, PRIORIDADES, type TareaDto, type UsuarioMinDto } from './agenda.types';
 import { TareaForm } from './tarea-form';
 import { CrearAgenda, type EventoEdicion, type RangoSeleccion } from './crear-agenda';
 import { MisCitas } from './mis-citas';
@@ -47,24 +45,54 @@ interface AgendaItem {
   meta: Record<string, unknown>;
 }
 
+/** Capas del calendario que se prenden y apagan desde el panel izquierdo. */
+type Capa = 'evento' | 'cita' | 'tarea' | 'permiso' | 'ausencia' | 'cumple' | 'feriado';
+
+/** Una ausencia que viene (panel derecho). */
+interface ProximaAusencia {
+  clave: string;
+  nombre: string;
+  fotoUrl: string | null;
+  desde: string;
+  hasta: string;
+  medioDia: boolean;
+  etiqueta: string;
+  /** Para el detalle: la meta de la ausencia del equipo, o el id del permiso propio. */
+  meta: Record<string, unknown> | null;
+  permisoId: number | null;
+}
+
+const VISTAS: Array<{ valor: string; etiqueta: string }> = [
+  { valor: 'multiMonthYear', etiqueta: 'Año' },
+  { valor: 'dayGridMonth', etiqueta: 'Mes' },
+  { valor: 'timeGridWeek', etiqueta: 'Semana' },
+  { valor: 'timeGridDay', etiqueta: 'Día' },
+  { valor: 'listWeek', etiqueta: 'Lista' },
+];
+
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** Color del punto de los items de un dia (paleta de la maqueta); las tareas usan su prioridad. */
+const COLOR_PUNTO: Record<string, string> = {
+  evento: '#0b4db5',
+  cita: '#0e9f8e',
+  feriado: '#1c8fc6',
+  cumple: '#d13b96',
+  ausencia: '#e8710a',
+  permiso: '#7a5ae0',
+  ocupado: '#94a3b8',
+};
+
 /**
- * Agenda: calendario dia/semana/mes/anio (crear arrastrando, como Google
- * Calendar) + panel de tareas. Capas: tareas, eventos, feriados y permisos.
+ * Agenda v2 (maqueta-agenda (1).html): barra propia del calendario, panel
+ * izquierdo ocultable (crear, mini calendario, buscar personas y las capas
+ * de calendarios) y panel derecho (mis tareas y proximas ausencias).
+ * FullCalendar conserva sus datos, arrastre y edicion; aca solo cambia como
+ * se ve (ADR-036).
  */
 @Component({
   selector: 'app-agenda',
-  imports: [
-    DatePipe,
-    FormsModule,
-    ButtonModule,
-    InputTextModule,
-    CheckboxModule,
-    TabsModule,
-    SelectModule,
-    FullCalendarModule,
-    TareaForm,
-    CrearAgenda,
-    MisCitas, DialogModule, SplitButtonModule],
+  imports: [DatePipe, FormsModule, RouterLink, ButtonModule, DialogModule, MenuModule, FullCalendarModule, TareaForm, CrearAgenda, MisCitas],
   templateUrl: './agenda.html',
 })
 export class Agenda implements OnInit {
@@ -78,7 +106,9 @@ export class Agenda implements OnInit {
   readonly mias = signal<TareaDto[]>([]);
   readonly equipo = signal<TareaDto[]>([]);
   readonly cargando = signal(true);
-  readonly tab = signal('pendientes');
+  readonly tab = signal<'pendientes' | 'completadas' | 'equipo'>('pendientes');
+  /** "Ver todas": la lista completa en vez de las primeras. */
+  readonly tareasTodas = signal(false);
 
   quickTitulo = '';
   readonly creandoQuick = signal(false);
@@ -86,9 +116,12 @@ export class Agenda implements OnInit {
   readonly modal = signal(false);
   readonly editando = signal<TareaDto | null>(null);
 
-  /** Ver la agenda de un companiero superpuesta (estilo Google). */
+  /** Ver la agenda de un companiero superpuesta (estilo Google): "Buscar personas". */
   readonly usuariosEmpresa = signal<UsuarioMinDto[]>([]);
   verDeId: number | null = null;
+  readonly viendoA = signal<UsuarioMinDto | null>(null);
+  readonly consultaPersona = signal('');
+  readonly buscandoPersona = signal(false);
 
   readonly modalAgendar = signal(false);
   readonly mostrarMisCitas = signal(false);
@@ -102,23 +135,48 @@ export class Agenda implements OnInit {
 
   /** Modulos de la agenda de la empresa: las citas se pueden apagar en Configuracion → Empresa. */
   readonly citas = signal(true);
-  /** Con que tipo abrir el formulario desde "Nuevo". */
+  /** Con que tipo abrir el formulario desde "Crear". */
   readonly tipoInicial = signal<'tarea' | 'evento' | 'cita' | null>(null);
-  /** Capa de cumpleanos de la gente cercana. Se recuerda en el navegador. */
-  readonly verCumples = signal<boolean>(leerPreferencia('agenda.cumples', true));
-
-  /** El menu del boton "Nuevo": tarea, evento y, si estan prendidas, cita. */
-  readonly menuNuevo = computed<MenuItem[]>(() => [
-    { label: 'Evento', icon: 'pi pi-calendar-plus', command: () => this.nuevo('evento') },
-    { label: 'Tarea', icon: 'pi pi-check-square', command: () => this.nueva() },
-    ...(this.citas() ? [{ label: 'Cita', icon: 'pi pi-clock', command: () => this.nuevo('cita') }] : []),
-  ]);
 
   /** Ausencia tocada en el calendario: quien, que y cuando, con enlace al permiso. */
   readonly ausenciaDetalle = signal<Record<string, unknown> | null>(null);
 
-  /** Capa del jefe: quien de mi equipo falta cada dia (permisos aprobados). Se recuerda en el navegador. */
-  readonly verAusencias = signal<boolean>(leerPreferencia('agenda.ausencias', true));
+  // ---------- capas, panel y barra (v2) ----------
+
+  /** Que capas se ven. Se recuerdan en el navegador. */
+  readonly capas = signal<Record<Capa, boolean>>(leerCapas());
+  readonly verCumples = computed(() => this.capas().cumple);
+  readonly verAusencias = computed(() => this.capas().ausencia);
+
+  /** Panel izquierdo oculto (boton ☰). Se recuerda en el navegador. */
+  readonly panelOculto = signal<boolean>(leerPreferencia('agenda.panel.oculto', typeof window !== 'undefined' && window.innerWidth < 1200));
+  readonly misCalendariosAbierto = signal(true);
+  readonly otrosCalendariosAbierto = signal(true);
+
+  /** Titulo de la barra ("Septiembre 2026"), vista y fecha que muestra el calendario. */
+  readonly titulo = signal('');
+  readonly vista = signal('dayGridMonth');
+  readonly vistas = VISTAS;
+  readonly etiquetaVista = computed(() => VISTAS.find((v) => v.valor === this.vista())?.etiqueta ?? 'Mes');
+  readonly menuVistas = computed<MenuItem[]>(() =>
+    VISTAS.map((v) => ({
+      label: v.etiqueta,
+      icon: v.valor === this.vista() ? 'pi pi-check' : 'pi pi-fw',
+      command: () => this.cambiarVistaCalendario(v.valor),
+    })),
+  );
+
+  /** Lupa: filtra por titulo lo que se ve en el calendario. */
+  readonly buscando = signal(false);
+  readonly busqueda = signal('');
+  private esperaBusqueda: ReturnType<typeof setTimeout> | undefined;
+
+  /** Mini calendario del panel izquierdo. */
+  readonly mesMini = signal<{ anio: number; mes: number }>(mesDe(new Date()));
+  readonly diasSemanaMini = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+
+  /** Proximas ausencias (panel derecho). */
+  readonly proximasAusencias = signal<ProximaAusencia[]>([]);
 
   readonly colorPrioridad = colorPrioridad;
   readonly nombreDe = nombreDe;
@@ -134,34 +192,72 @@ export class Agenda implements OnInit {
     this.usuariosEmpresa().filter((x) => x.id !== this.auth.usuario()?.id),
   );
 
+  /** Sugerencias de "Buscar personas". */
+  readonly sugerenciasPersona = computed(() => {
+    const q = this.consultaPersona().trim().toLowerCase();
+    if (!q) return [];
+    return this.companieros()
+      .filter((u) => `${u.nombreCompleto ?? ''} ${u.email}`.toLowerCase().includes(q))
+      .slice(0, 8);
+  });
+
   readonly pendientes = computed(() => this.mias().filter((t) => t.estado === 'pendiente'));
   readonly completadas = computed(() => this.mias().filter((t) => t.estado === 'completada'));
   readonly hoy = hoyIso();
 
+  /** Las tareas de la pestania elegida (las primeras 6, o todas con "Ver todas"). */
+  readonly listaTareas = computed(() => {
+    const lista = this.tab() === 'pendientes' ? this.pendientes() : this.tab() === 'completadas' ? this.completadas() : this.equipo();
+    return this.tareasTodas() ? lista : lista.slice(0, 6);
+  });
+  readonly totalTab = computed(() =>
+    this.tab() === 'pendientes' ? this.pendientes().length : this.tab() === 'completadas' ? this.completadas().length : this.equipo().length,
+  );
+
+  /** Las 6 semanas del mes del mini calendario, arrancando en lunes. */
+  readonly diasMini = computed(() => {
+    const { anio, mes } = this.mesMini();
+    const corrimiento = (new Date(anio, mes, 1).getDay() + 6) % 7;
+    return Array.from({ length: 42 }, (_, i) => {
+      const d = new Date(anio, mes, 1 - corrimiento + i);
+      const iso = isoDe(d);
+      return { iso, dia: d.getDate(), delMes: d.getMonth() === mes, esHoy: iso === this.hoy };
+    });
+  });
+  readonly tituloMini = computed(() => {
+    const { anio, mes } = this.mesMini();
+    return `${mayuscula(MESES[mes]!)} ${anio}`;
+  });
+
   /**
    * Opciones de FullCalendar como propiedad comun, nunca signal/computed:
-   * recrear el objeto reinstancia el calendario entero.
+   * recrear el objeto reinstancia el calendario entero. Los datos, la seleccion
+   * y el arrastre son los de siempre; lo nuevo es solo apariencia (sin barra
+   * propia de FullCalendar, dias centrados, barras y puntos).
    */
   readonly opcionesCalendario: CalendarOptions = {
     plugins: [dayGridPlugin, timeGridPlugin, listPlugin, multiMonthPlugin, interactionPlugin],
     locale: esLocale,
     initialView: typeof window !== 'undefined' && window.innerWidth < 768 ? 'listWeek' : 'dayGridMonth',
-    headerToolbar: {
-      left: 'today prev,next title',
-      center: '',
-      right: 'multiMonthYear,dayGridMonth,timeGridWeek,timeGridDay,listWeek',
-    },
+    // La barra es la de la Agenda v2 (hoy, flechas, titulo y vistas)
+    headerToolbar: false,
     stickyHeaderDates: true,
     buttonText: { list: 'Lista' },
-    // Escritorio: alto de ventana con scroll interno (como Google); celular: natural
-    height:
-      typeof window !== 'undefined' && window.innerWidth >= 768
-        ? 'calc(100dvh - 150px)'
-        : 'auto',
+    // Escritorio: llena su tarjeta (la pagina mide el alto de la ventana); celular: natural
+    height: typeof window !== 'undefined' && window.innerWidth >= 1024 ? '100%' : 'auto',
     expandRows: true,
     views: {
+      dayGridMonth: { dayHeaderFormat: { weekday: 'short' } },
       timeGridWeek: { dayHeaderFormat: { weekday: 'short', day: 'numeric', omitCommas: true } },
       timeGridDay: { dayHeaderFormat: { weekday: 'long', day: 'numeric', month: 'long' } },
+    },
+    // "lun." -> "lun" (en mayusculas por CSS)
+    dayHeaderContent: (arg) => arg.text.replace(/\./g, ''),
+    // En el mes, el 1 de los meses vecinos dice "1 oct"
+    dayCellContent: (arg) => {
+      const n = arg.date.getDate();
+      if (arg.view.type === 'dayGridMonth' && arg.isOther && n === 1) return `${n} ${MESES[arg.date.getMonth()]!.slice(0, 3)}`;
+      return String(n);
     },
     firstDay: 1,
     dayMaxEvents: 3,
@@ -193,15 +289,34 @@ export class Agenda implements OnInit {
         : Promise.resolve([] as AgendaItem[]);
       Promise.all([propios, ajenos, ausencias, cumples])
         .then(([mios, otros, faltan, festejan]) =>
-          exito([
-            ...mios.map(aEvento),
-            ...otros.map((i) => ({ ...aEvento(i), classNames: ['ajeno'], editable: false })),
-            ...faltan.map((i) => ({ ...aEvento(i), classNames: ['ausencia'], editable: false })),
-            ...festejan.map((i) => ({ ...aEvento(i), classNames: ['cumple'], editable: false })),
-          ]),
+          exito(
+            [
+              ...mios.map(aEvento),
+              ...otros.map((i) => ({ ...aEvento(i), classNames: ['ajeno'], editable: false })),
+              ...faltan.map((i) => ({ ...aEvento(i), classNames: ['ausencia'], editable: false })),
+              ...festejan.map((i) => ({ ...aEvento(i), classNames: ['cumple'], editable: false })),
+            ].filter((e) => this.seVe(e)),
+          ),
         )
         .catch((e) => fallo(e as Error));
     },
+    // Barras para lo de varios dias; punto + titulo para lo de un dia (en las vistas de grilla)
+    eventClassNames: (arg) => {
+      const clases = [`tipo-${String(arg.event.extendedProps['tipo'] ?? '')}`];
+      if (arg.view.type.startsWith('dayGrid')) clases.push(esVariosDias(arg.event) ? 'ag-barra' : 'ag-punto');
+      return clases;
+    },
+    eventContent: (arg) => {
+      if (!arg.view.type.startsWith('dayGrid') || esVariosDias(arg.event)) return true;
+      const punto = document.createElement('span');
+      punto.className = 'ag-ev-punto';
+      punto.style.background = colorPunto(arg.event);
+      const texto = document.createElement('span');
+      texto.className = 'ag-ev-titulo';
+      texto.textContent = `${arg.timeText ? arg.timeText + ' ' : ''}${arg.event.title}`;
+      return { domNodes: [punto, texto] };
+    },
+    datesSet: (arg) => this.alCambiarFechas(arg),
     select: (info) => this.alSeleccionar(info),
     eventClick: (info) => this.alClickearItem(info),
     // Tooltip nativo: en la vista de anio las etiquetas se cortan y asi se lee entero.
@@ -214,7 +329,218 @@ export class Agenda implements OnInit {
 
   async ngOnInit(): Promise<void> {
     await this.cargar();
+    void this.cargarAusencias();
   }
+
+  // ---------- barra del calendario ----------
+
+  private api_(): ReturnType<FullCalendarComponent['getApi']> | undefined {
+    return this.calendario()?.getApi();
+  }
+
+  irHoy(): void {
+    this.api_()?.today();
+  }
+
+  anterior(): void {
+    this.api_()?.prev();
+  }
+
+  siguiente(): void {
+    this.api_()?.next();
+  }
+
+  cambiarVistaCalendario(vista: string): void {
+    this.api_()?.changeView(vista);
+  }
+
+  /** El calendario cambio de fecha o de vista: titulo, vista y mini calendario al dia. */
+  private alCambiarFechas(arg: DatesSetArg): void {
+    const fecha = arg.view.calendar.getDate();
+    this.vista.set(arg.view.type);
+    this.titulo.set(
+      arg.view.type === 'dayGridMonth'
+        ? `${mayuscula(MESES[fecha.getMonth()]!)} ${fecha.getFullYear()}`
+        : arg.view.type === 'multiMonthYear'
+          ? String(fecha.getFullYear())
+          : mayuscula(arg.view.title),
+    );
+    this.mesMini.set(mesDe(fecha));
+  }
+
+  /** ☰: oculta o muestra el panel izquierdo y el calendario se redibuja con el ancho nuevo. */
+  alternarPanel(): void {
+    this.panelOculto.set(!this.panelOculto());
+    guardarPreferencia('agenda.panel.oculto', this.panelOculto());
+    // Una vez al toque y otra al terminar la transicion de la grilla
+    requestAnimationFrame(() => this.api_()?.updateSize());
+    setTimeout(() => this.api_()?.updateSize(), 260);
+  }
+
+  alternarBusqueda(): void {
+    this.buscando.set(!this.buscando());
+    if (!this.buscando() && this.busqueda()) {
+      this.busqueda.set('');
+      this.cambiarVista();
+    }
+  }
+
+  buscar(texto: string): void {
+    this.busqueda.set(texto);
+    if (this.esperaBusqueda) clearTimeout(this.esperaBusqueda);
+    this.esperaBusqueda = setTimeout(() => this.cambiarVista(), 250);
+  }
+
+  /** Filtro de la vista: capas apagadas y busqueda por titulo. */
+  private seVe(e: EventInput): boolean {
+    const tipo = String(e.extendedProps?.['tipo'] ?? '');
+    const capas = this.capas();
+    if (tipo in capas && !capas[tipo as Capa]) return false;
+    const q = this.busqueda().trim().toLowerCase();
+    return !q || String(e.title ?? '').toLowerCase().includes(q);
+  }
+
+  // ---------- panel izquierdo ----------
+
+  alternarCapa(capa: Capa, valor: boolean): void {
+    this.capas.update((c) => ({ ...c, [capa]: valor }));
+    guardarCapas(this.capas());
+    this.cambiarVista();
+  }
+
+  irAFecha(iso: string): void {
+    this.api_()?.gotoDate(iso);
+  }
+
+  moverMesMini(paso: number): void {
+    const { anio, mes } = this.mesMini();
+    this.mesMini.set(mesDe(new Date(anio, mes + paso, 1)));
+  }
+
+  elegirPersona(u: UsuarioMinDto): void {
+    this.verDeId = u.id;
+    this.viendoA.set(u);
+    this.consultaPersona.set('');
+    this.cambiarVista();
+  }
+
+  elegirPrimeraPersona(): void {
+    const u = this.sugerenciasPersona()[0];
+    if (u) this.elegirPersona(u);
+  }
+
+  quitarPersona(): void {
+    this.verDeId = null;
+    this.viendoA.set(null);
+    this.cambiarVista();
+  }
+
+  /** Al salir del buscador, se cierran las sugerencias (despues del clic en una). */
+  cerrarSugerencias(): void {
+    setTimeout(() => this.buscandoPersona.set(false), 150);
+  }
+
+  // ---------- panel derecho: proximas ausencias ----------
+
+  /**
+   * Jefes, RRHH y admin: las ausencias aprobadas de su gente en los proximos 30
+   * dias. El resto: sus propios permisos aprobados que vienen.
+   */
+  private async cargarAusencias(): Promise<void> {
+    const hasta = isoDe(new Date(Date.now() + 30 * 86_400_000));
+    if (this.veEquipo()) {
+      const items = await this.api.get<AgendaItem[]>('/agenda/ausencias', { desde: this.hoy, hasta }).catch(() => []);
+      const vistas = new Set<string>();
+      const lista: ProximaAusencia[] = [];
+      for (const i of items) {
+        const m = i.meta;
+        const clave = String(m['permisoId'] ?? i.id);
+        if (vistas.has(clave)) continue;
+        vistas.add(clave);
+        lista.push({
+          clave,
+          nombre: String(m['nombre'] ?? i.titulo),
+          fotoUrl: (m['fotoUrl'] as string | null) ?? null,
+          desde: String(m['desde'] ?? i.fecha ?? ''),
+          hasta: String(m['hasta'] ?? m['desde'] ?? ''),
+          medioDia: Boolean(m['medioDia']),
+          etiqueta: String(m['tipoEtiqueta'] ?? 'Ausencia'),
+          meta: m,
+          permisoId: typeof m['permisoId'] === 'number' ? m['permisoId'] : null,
+        });
+      }
+      this.proximasAusencias.set(lista.sort((a, b) => a.desde.localeCompare(b.desde)).slice(0, 8));
+      return;
+    }
+    const mios = await this.api
+      .get<Array<{ id: number; tipo: string; fechaDesde: string; fechaHasta: string; medioDia: boolean; estado: string }>>('/permisos/mios')
+      .catch(() => []);
+    const yo = this.auth.usuario();
+    this.proximasAusencias.set(
+      mios
+        .filter((p) => p.estado === 'aprobado' && p.fechaHasta.slice(0, 10) >= this.hoy)
+        .sort((a, b) => a.fechaDesde.localeCompare(b.fechaDesde))
+        .slice(0, 8)
+        .map((p) => ({
+          clave: String(p.id),
+          nombre: yo?.nombreCompleto || yo?.email || 'Yo',
+          fotoUrl: null,
+          desde: p.fechaDesde.slice(0, 10),
+          hasta: p.fechaHasta.slice(0, 10),
+          medioDia: p.medioDia,
+          etiqueta: mayuscula(p.tipo.replace(/_/g, ' ')),
+          meta: null,
+          permisoId: p.id,
+        })),
+    );
+  }
+
+  abrirAusencia(a: ProximaAusencia): void {
+    if (a.meta) this.ausenciaDetalle.set(a.meta);
+    else if (a.permisoId) void this.router.navigate(['/permisos', a.permisoId]);
+  }
+
+  /** "27 – 30 sep" o "8 oct" si es un solo dia. */
+  rangoCorto(desde: string, hasta: string): string {
+    const d = new Date(`${desde}T12:00:00`);
+    const h = new Date(`${hasta}T12:00:00`);
+    const mes = (x: Date) => MESES[x.getMonth()]!.slice(0, 3);
+    if (desde === hasta) return `${d.getDate()} ${mes(d)}`;
+    if (d.getMonth() === h.getMonth()) return `${d.getDate()} – ${h.getDate()} ${mes(h)}`;
+    return `${d.getDate()} ${mes(d)} – ${h.getDate()} ${mes(h)}`;
+  }
+
+  iniciales(nombre: string): string {
+    const partes = nombre.split(/[\s.,_@-]+/).filter(Boolean);
+    return ((partes[0]?.[0] ?? '') + (partes[1]?.[0] ?? '')).toUpperCase() || '?';
+  }
+
+  colorAvatar(nombre: string): string {
+    const paleta = ['#0b4db5', '#29a8e0', '#21b0a0', '#c98a00', '#e0782f', '#3fa34d', '#6a3fd1', '#d1435b'];
+    let h = 0;
+    for (const c of nombre) h = (h * 31 + c.charCodeAt(0)) | 0;
+    return paleta[Math.abs(h) % paleta.length]!;
+  }
+
+  // ---------- panel derecho: tareas ----------
+
+  etiquetaPrioridad(p: TareaDto['prioridad']): string {
+    return PRIORIDADES.find((x) => x.value === p)?.label ?? p;
+  }
+
+  /** "Vence hoy", "Mañana", "Vencida · 25 sep", "30 sep" o "Sin fecha". */
+  vencimiento(t: TareaDto): string {
+    const f = t.fechaLimite?.slice(0, 10);
+    if (!f) return 'Sin fecha';
+    const d = new Date(`${f}T12:00:00`);
+    const corta = `${d.getDate()} ${MESES[d.getMonth()]!.slice(0, 3)}`;
+    if (t.estado === 'pendiente' && f < this.hoy) return `Vencida · ${corta}`;
+    if (f === this.hoy) return 'Vence hoy';
+    if (f === isoDe(new Date(Date.now() + 86_400_000))) return 'Mañana';
+    return corta;
+  }
+
+  // ---------- lo de siempre ----------
 
   async abrirSuscripcion(): Promise<void> {
     this.suscripcionAbierta.set(true);
@@ -286,14 +612,8 @@ export class Agenda implements OnInit {
     return typeof iso === 'string' ? iso.split('-').reverse().join('/') : '';
   }
 
-  alternarAusencias(valor: boolean): void {
-    this.verAusencias.set(valor);
-    guardarPreferencia('agenda.ausencias', valor);
-    this.cambiarVista();
-  }
-
   cambiarVista(): void {
-    this.calendario()?.getApi().refetchEvents();
+    this.api_()?.refetchEvents();
   }
 
   async cargar(): Promise<void> {
@@ -314,7 +634,7 @@ export class Agenda implements OnInit {
     } finally {
       this.cargando.set(false);
     }
-    this.calendario()?.getApi().refetchEvents();
+    this.api_()?.refetchEvents();
   }
 
   // ---------- interacciones del calendario ----------
@@ -332,7 +652,7 @@ export class Agenda implements OnInit {
     this.tipoInicial.set(null);
     this.eventoEdit.set(null);
     this.modalAgendar.set(true);
-    this.calendario()?.getApi().unselect();
+    this.api_()?.unselect();
   }
 
   private alClickearItem(info: EventClickArg): void {
@@ -434,7 +754,10 @@ export class Agenda implements OnInit {
     this.nuevo('evento');
   }
 
-  /** Abre el formulario con el tipo elegido en "Nuevo". */
+  /**
+   * "+ Crear": abre el formulario de siempre (ahi se elige evento, tarea o
+   * cita), para hoy.
+   */
   nuevo(tipo: 'evento' | 'cita'): void {
     this.tipoInicial.set(tipo);
     this.rango.set({ fecha: this.hoy, todoElDia: tipo !== 'evento' });
@@ -442,13 +765,7 @@ export class Agenda implements OnInit {
     this.modalAgendar.set(true);
   }
 
-  alternarCumples(valor: boolean): void {
-    this.verCumples.set(valor);
-    guardarPreferencia('agenda.cumples', valor);
-    this.cambiarVista();
-  }
-
-  // ---------- panel de tareas (fase 1) ----------
+  // ---------- panel de tareas ----------
 
   async quickAdd(): Promise<void> {
     const titulo = this.quickTitulo.trim();
@@ -471,7 +788,7 @@ export class Agenda implements OnInit {
     this.marcarLocal(t.id, accion === 'completar' ? 'completada' : 'pendiente');
     try {
       await this.api.post(`/tareas/${t.id}/${accion}`, {});
-      this.calendario()?.getApi().refetchEvents();
+      this.api_()?.refetchEvents();
     } catch (e) {
       this.marcarLocal(t.id, previo);
       this.toast.add({ severity: 'error', summary: 'No se pudo actualizar', detail: msg(e) });
@@ -492,11 +809,6 @@ export class Agenda implements OnInit {
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'No se pudo cancelar', detail: msg(e) });
     }
-  }
-
-  nueva(): void {
-    this.editando.set(null);
-    this.modal.set(true);
   }
 
   editar(t: TareaDto): void {
@@ -534,12 +846,32 @@ function aEvento(item: AgendaItem): EventInput {
   };
 }
 
+/** Un item de todo el dia que ocupa mas de un dia: se dibuja como barra. */
+function esVariosDias(e: EventApi): boolean {
+  if (!e.start || !e.end) return false;
+  return e.allDay && e.end.getTime() - e.start.getTime() > 26 * 3_600_000;
+}
+
+function colorPunto(e: EventApi): string {
+  const tipo = String(e.extendedProps['tipo'] ?? '');
+  if (tipo === 'tarea') return e.backgroundColor || '#3fa34d';
+  return COLOR_PUNTO[tipo] ?? (e.backgroundColor || '#0b4db5');
+}
+
 function isoDe(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function hoyIso(): string {
   return isoDe(new Date());
+}
+
+function mesDe(d: Date): { anio: number; mes: number } {
+  return { anio: d.getFullYear(), mes: d.getMonth() };
+}
+
+function mayuscula(t: string): string {
+  return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
 function msg(e: unknown): string {
@@ -563,5 +895,35 @@ function guardarPreferencia(clave: string, valor: boolean): void {
     localStorage.setItem(clave, valor ? '1' : '0');
   } catch {
     // sin almacenamiento (modo privado): no pasa nada
+  }
+}
+
+/** Capas prendidas: todo por defecto; respeta lo que ya estaba guardado de cumpleanos y ausencias. */
+function leerCapas(): Record<Capa, boolean> {
+  const base: Record<Capa, boolean> = {
+    evento: true,
+    cita: true,
+    tarea: true,
+    permiso: true,
+    ausencia: leerPreferencia('agenda.ausencias', true),
+    cumple: leerPreferencia('agenda.cumples', true),
+    feriado: true,
+  };
+  try {
+    const guardado = localStorage.getItem('agenda.capas');
+    return guardado ? { ...base, ...(JSON.parse(guardado) as Partial<Record<Capa, boolean>>) } : base;
+  } catch {
+    return base;
+  }
+}
+
+function guardarCapas(capas: Record<Capa, boolean>): void {
+  try {
+    localStorage.setItem('agenda.capas', JSON.stringify(capas));
+    // compatibilidad con las preferencias anteriores
+    localStorage.setItem('agenda.ausencias', capas.ausencia ? '1' : '0');
+    localStorage.setItem('agenda.cumples', capas.cumple ? '1' : '0');
+  } catch {
+    // sin almacenamiento: no pasa nada
   }
 }

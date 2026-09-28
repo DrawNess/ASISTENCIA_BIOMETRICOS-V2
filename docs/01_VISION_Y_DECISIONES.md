@@ -791,3 +791,50 @@ grupos, según la primera marca del día de cada persona presente:
 En el Inicio, "Estado de mi equipo" queda como el de Bizneo: no han fichado,
 ausencias y trabajando, con pilas de caras (foto o iniciales) que al pasar el
 mouse dicen quién es, dónde marcó y a qué hora.
+
+## ADR-036 · Agenda v2 según maqueta (2026-09-28)
+
+**Contexto.** La Agenda tenía el calendario con la barra de FullCalendar, una
+leyenda de colores debajo y las tareas en pestañas de PrimeNG. Se pidió
+llevarla a la maqueta (estilo Google Calendar) sin tocar el menú lateral, el
+encabezado, el backend, las rutas ni los datos que pide el calendario.
+
+**Decisión.**
+- **Barra propia** en lugar de la de FullCalendar (`headerToolbar: false`):
+  ☰, "+ Crear" (solo con el panel oculto), Hoy, ‹ ›, el título del mes, una
+  lupa que filtra por título y el selector de vista (Año, Mes, Semana, Día y
+  Lista).
+- **Panel izquierdo plegable**, con Crear, un mini calendario que lleva a la
+  fecha, "Buscar personas" (superpone la agenda de un compañero, como el
+  selector de antes) y **capas** que reemplazan la leyenda:
+  - Mis calendarios: Eventos, Citas, Tareas y Permisos.
+  - Otros calendarios: Ausencias de mi equipo, Cumpleaños y Feriados en
+    Bolivia.
+
+  Las capas se guardan en el navegador (`agenda.capas`, que respeta las
+  preferencias viejas de cumpleaños y ausencias). El ☰ recuerda si el panel
+  está oculto (`agenda.panel.oculto`) y avisa a FullCalendar para que se
+  redimensione. Por debajo de 1280 px el panel arranca oculto.
+- **Panel derecho:**
+  - "Mis tareas" mantiene la misma lógica: tarea rápida, Pendientes, Hechas y
+    Equipo, completar, cancelar y editar.
+  - "Próximas ausencias" muestra los próximos 30 días: las del equipo para
+    quien lo ve, o los permisos aprobados propios para los demás.
+- **Calendario, solo apariencia:**
+  - Números centrados; hoy va en un círculo azul.
+  - Los días de otro mes van atenuados.
+  - Las barras de varios días usan un color por tipo: ausencias naranja,
+    permisos lila.
+  - Lo que dura un día se muestra como punto y título.
+
+  Los estilos van en `agenda-v2.css`, colgados de `.agenda-v2` e importados
+  desde `styles.css`, igual que el Inicio v2. Las variables se comparten con
+  `.inicio-v2`.
+
+Se mantienen:
+- Crear, editar, arrastrar y estirar eventos.
+- Seleccionar un rango para agendar.
+- Detalle de la ausencia.
+- Mis citas y "En mi celular" (ahora como enlaces al pie del panel izquierdo).
+- El botón flotante en el celular.
+- El formulario de Crear, que sigue ofreciendo Tarea, Evento y Cita.

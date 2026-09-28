@@ -1,259 +1,232 @@
-<div class="mb-3 flex flex-wrap items-center justify-between gap-3 pt-3">
-  <h1>Agenda</h1>
-  <div class="flex flex-wrap items-center gap-2">
-    <p-select
-      appendTo="body"
-      [(ngModel)]="verDeId"
-      [options]="companieros()"
-      optionValue="id"
-      optionLabel="nombreCompleto"
-      [filter]="true"
-      filterBy="nombreCompleto,email"
-      filterPlaceholder="Escribi un nombre"
-      [resetFilterOnHide]="true"
-      [showClear]="true"
-      placeholder="Ver agenda de..."
-      styleClass="min-w-52"
-      (onChange)="cambiarVista()"
-      (onClear)="cambiarVista()"
-    >
-      <ng-template #item let-u>{{ u.nombreCompleto || u.email }}</ng-template>
-      <ng-template #selectedItem let-u>Agenda de {{ u.nombreCompleto || u.email }}</ng-template>
-    </p-select>
-    <p-button
-      label="En mi celular"
-      icon="pi pi-mobile"
-      [text]="true"
-      (onClick)="abrirSuscripcion()"
-    />
-    @if (citas()) {
-      <p-button label="Mis citas" icon="pi pi-clock" [text]="true" (onClick)="mostrarMisCitas.set(true)" />
-    }
-    <!-- Un solo boton: el clic principal crea un evento; el menu ofrece tarea y cita -->
-    <p-splitbutton label="Nuevo" icon="pi pi-plus" [model]="menuNuevo()" (onClick)="nuevo('evento')" appendTo="body" />
-  </div>
-</div>
-
-<div class="grid items-start gap-4 xl:grid-cols-[1fr_330px]">
-  <!-- Calendario -->
-  <div class="gx-card agenda-cal overflow-hidden">
-    <full-calendar #calendario [options]="opcionesCalendario" />
-    <div class="text-gx-muted mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-      <span class="flex items-center gap-1.5">
-        <span class="inline-block size-2.5 rounded-full" style="background: #004ab1"></span>
-        Eventos
-      </span>
-      @if (citas()) {
-        <span class="flex items-center gap-1.5">
-          <span class="inline-block size-2.5 rounded-full" style="background: #21b0a0"></span>
-          Citas
-        </span>
-      }
-      <span class="flex items-center gap-1.5">
-        <span class="inline-block size-2.5 rounded-full" style="background: #6abf69"></span>
-        Tareas (color = prioridad)
-      </span>
-      <span class="flex items-center gap-1.5">
-        <span class="inline-block size-2.5 rounded-full" style="background: #0ea5e9"></span>
-        Feriados
-      </span>
-      <span class="flex items-center gap-1.5">
-        <span class="inline-block size-2.5 rounded-full" style="background: #8b7fd4"></span>
-        Permisos
-      </span>
-      @if (verDeId) {
-        <span class="flex items-center gap-1.5">
-          <span class="inline-block size-2.5 rounded-full" style="background: #94a3b8"></span>
-          Agenda del companiero (rayada)
-        </span>
-      }
-      <label class="ml-auto flex cursor-pointer items-center gap-1.5">
-        <p-checkbox [binary]="true" [ngModel]="verCumples()" (ngModelChange)="alternarCumples($event)" inputId="verCumples" />
-        <span class="inline-block size-2.5 rounded-full" style="background: #c026d3"></span>
-        Cumpleanos
+<!-- Agenda v2 (maqueta-agenda (1).html): barra propia del calendario, panel izquierdo
+     ocultable y panel derecho de tareas. Estilos en agenda-v2.css, todo bajo .agenda-v2. -->
+<div class="agenda-v2" [class.collapsed]="panelOculto()">
+  <!-- Barra del calendario -->
+  <div class="ag-barra">
+    <button type="button" class="ag-ibtn" [attr.aria-label]="panelOculto() ? 'Mostrar el panel lateral' : 'Ocultar el panel lateral'" [attr.aria-expanded]="!panelOculto()" [title]="panelOculto() ? 'Mostrar el panel lateral' : 'Ocultar el panel lateral'" (click)="alternarPanel()">
+      <i class="pi pi-bars"></i>
+    </button>
+    <button type="button" class="ag-btn ag-crear-barra" (click)="nuevo('evento')"><i class="pi pi-plus"></i>Crear</button>
+    <button type="button" class="ag-btn ag-btn-suave ag-pill" (click)="irHoy()">Hoy</button>
+    <button type="button" class="ag-ibtn" aria-label="Anterior" title="Anterior" (click)="anterior()"><i class="pi pi-chevron-left"></i></button>
+    <button type="button" class="ag-ibtn" aria-label="Siguiente" title="Siguiente" (click)="siguiente()"><i class="pi pi-chevron-right"></i></button>
+    <h1 class="ag-titulo">{{ titulo() }}</h1>
+    @if (buscando()) {
+      <label class="ag-buscar-eventos">
+        <i class="pi pi-search"></i>
+        <input type="search" placeholder="Buscar en el calendario" aria-label="Buscar en el calendario" [ngModel]="busqueda()" (ngModelChange)="buscar($event)" (keydown.escape)="alternarBusqueda()" autofocus />
       </label>
-      @if (veEquipo()) {
-        <label class="flex cursor-pointer items-center gap-1.5">
-          <p-checkbox [binary]="true" [ngModel]="verAusencias()" (ngModelChange)="alternarAusencias($event)" inputId="verAusencias" />
-          <span class="inline-block size-2.5 rounded-full" style="background: #c2410c"></span>
-          Ausencias de mi equipo
-        </label>
-      }
-    </div>
+    }
+    <button type="button" class="ag-ibtn" [class.ag-ibtn-on]="buscando()" [attr.aria-label]="buscando() ? 'Cerrar la búsqueda' : 'Buscar en el calendario'" [title]="buscando() ? 'Cerrar la búsqueda' : 'Buscar en el calendario'" (click)="alternarBusqueda()">
+      <i class="pi" [class.pi-search]="!buscando()" [class.pi-times]="buscando()"></i>
+    </button>
+    <button type="button" class="ag-btn ag-btn-suave ag-pill ag-vista" aria-haspopup="menu" (click)="menuVista.toggle($event)">
+      {{ etiquetaVista() }}<i class="pi pi-chevron-down"></i>
+    </button>
+    <p-menu #menuVista [popup]="true" [model]="menuVistas()" appendTo="body" />
   </div>
 
-  <!-- Panel de tareas -->
-  <div class="min-w-0">
-    <div class="gx-card mb-4 flex items-center gap-2 py-2.5!">
-      <input
-        pInputText
-        class="flex-1 border-0! shadow-none!"
-        placeholder="Tarea rapida y Enter"
-        [(ngModel)]="quickTitulo"
-        (keyup.enter)="quickAdd()"
-      />
-      @if (quickTitulo.trim()) {
-        <p-button label="Agregar" size="small" [loading]="creandoQuick()" (onClick)="quickAdd()" />
-      }
-    </div>
+  <div class="ag-grid">
+    <!-- ============ Panel izquierdo (se oculta con ☰) ============ -->
+    <aside class="ag-lado" aria-label="Calendarios">
+      <button type="button" class="ag-btn ag-crear" (click)="nuevo('evento')"><i class="pi pi-plus"></i>Crear</button>
 
-    <p-tabs [value]="tab()" (valueChange)="tab.set($any($event))">
-      <p-tablist>
-        <p-tab value="pendientes">
-          Pendientes
-          @if (pendientes().length > 0) {
-            <span
-              class="bg-gx-active text-gx-primary ml-1.5 rounded-full px-2 py-0.5 text-xs font-bold"
-            >
-              {{ pendientes().length }}
-            </span>
+      <!-- Mini calendario: un clic lleva el calendario a ese dia -->
+      <div class="ag-mini">
+        <div class="ag-mini-cabecera">
+          <span>{{ tituloMini() }}</span>
+          <span>
+            <button type="button" class="ag-ibtn ag-ibtn-chico" aria-label="Mes anterior" (click)="moverMesMini(-1)"><i class="pi pi-chevron-left"></i></button>
+            <button type="button" class="ag-ibtn ag-ibtn-chico" aria-label="Mes siguiente" (click)="moverMesMini(1)"><i class="pi pi-chevron-right"></i></button>
+          </span>
+        </div>
+        <div class="ag-mini-grilla">
+          @for (d of diasSemanaMini; track $index) {
+            <b>{{ d }}</b>
           }
-        </p-tab>
-        <p-tab value="completadas">Hechas</p-tab>
-        @if (esGestor()) {
-          <p-tab value="equipo">Mi equipo</p-tab>
+          @for (c of diasMini(); track c.iso) {
+            <button type="button" [class.ag-mini-fuera]="!c.delMes" [class.ag-mini-hoy]="c.esHoy" [attr.aria-label]="'Ir al ' + c.dia" (click)="irAFecha(c.iso)">{{ c.dia }}</button>
+          }
+        </div>
+      </div>
+
+      <!-- Buscar personas: superpone la agenda de otra persona (lo de "Ver agenda de...") -->
+      <div class="ag-personas">
+        @if (viendoA(); as u) {
+          <div class="ag-viendo">
+            <span class="ag-avatar" [style.background]="colorAvatar(nombreDe(u))">{{ iniciales(nombreDe(u)) }}</span>
+            <span class="ag-viendo-texto">Viendo la agenda de <strong>{{ nombreDe(u) }}</strong></span>
+            <button type="button" class="ag-ibtn ag-ibtn-chico" aria-label="Dejar de ver esta agenda" title="Dejar de ver esta agenda" (click)="quitarPersona()"><i class="pi pi-times"></i></button>
+          </div>
         }
-      </p-tablist>
+        <label class="ag-buscar">
+          <i class="pi pi-user-plus"></i>
+          <input
+            type="search"
+            placeholder="Buscar personas"
+            aria-label="Buscar personas"
+            [ngModel]="consultaPersona()"
+            (ngModelChange)="consultaPersona.set($event); buscandoPersona.set(true)"
+            (focus)="buscandoPersona.set(true)"
+            (blur)="cerrarSugerencias()"
+            (keydown.enter)="elegirPrimeraPersona()"
+          />
+        </label>
+        @if (buscandoPersona() && sugerenciasPersona().length > 0) {
+          <div class="ag-sugerencias" role="listbox">
+            @for (u of sugerenciasPersona(); track u.id) {
+              <button type="button" role="option" (mousedown)="$event.preventDefault()" (click)="elegirPersona(u)">
+                <span class="ag-avatar ag-avatar-chico" [style.background]="colorAvatar(nombreDe(u))">{{ iniciales(nombreDe(u)) }}</span>
+                {{ nombreDe(u) }}
+              </button>
+            }
+          </div>
+        } @else if (buscandoPersona() && consultaPersona().trim()) {
+          <div class="ag-sugerencias ag-gris">Nadie coincide.</div>
+        }
+      </div>
 
-      <p-tabpanels class="p-0!">
-        <p-tabpanel value="pendientes">
-          @if (cargando()) {
-            <div class="text-gx-muted py-10 text-center">Cargando...</div>
-          } @else {
-            <div class="flex flex-col gap-2 pt-3">
-              @for (t of pendientes(); track t.id) {
-                <div class="gx-card flex items-start gap-3 p-3!">
-                  <p-checkbox
-                    [binary]="true"
-                    [ngModel]="false"
-                    (onChange)="alternar(t)"
-                    [ngModelOptions]="{ standalone: true }"
-                  />
-                  <div class="min-w-0 flex-1 cursor-pointer" (click)="editar(t)">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span
-                        class="inline-block size-2.5 shrink-0 rounded-full"
-                        [style.background]="colorPrioridad(t.prioridad)"
-                        [title]="t.prioridad"
-                      ></span>
-                      <span class="text-sm font-semibold">{{ t.titulo }}</span>
-                      @if (vencida(t)) {
-                        <span
-                          class="bg-gx-danger-bg text-gx-danger rounded px-1.5 py-0.5 text-[0.65rem] font-bold uppercase"
-                        >
-                          Vencida
-                        </span>
-                      }
-                    </div>
-                    <div class="text-gx-muted mt-0.5 flex flex-wrap gap-x-3 text-xs">
-                      @if (t.fechaLimite) {
-                        <span [class.text-gx-danger]="vencida(t)">
-                          Vence {{ t.fechaLimite | date: 'dd/MM' }}
-                        </span>
-                      }
-                      @if (t.creadaPorId !== t.asignadoId) {
-                        <span>De {{ nombreDe(t.creadaPor) }}</span>
-                      }
-                      @if (t.pomodoros > 0) {
-                        <span>{{ t.pomodoros }} pom</span>
-                      }
-                    </div>
-                  </div>
-                  <p-button
-                    icon="pi pi-times"
-                    size="small"
-                    severity="danger"
-                    [text]="true"
-                    [rounded]="true"
-                    title="Cancelar tarea"
-                    (onClick)="cancelar(t)"
-                  />
-                </div>
-              } @empty {
-                <div class="gx-card text-gx-muted py-8 text-center text-sm">
-                  Sin pendientes. Agrega una arriba.
-                </div>
-              }
-            </div>
+      <!-- Mis calendarios y otros: cada casilla muestra u oculta su capa -->
+      <div class="ag-calendarios">
+        <button type="button" class="ag-grupo" [attr.aria-expanded]="misCalendariosAbierto()" (click)="misCalendariosAbierto.set(!misCalendariosAbierto())">
+          Mis calendarios <i class="pi" [class.pi-chevron-up]="misCalendariosAbierto()" [class.pi-chevron-down]="!misCalendariosAbierto()"></i>
+        </button>
+        @if (misCalendariosAbierto()) {
+          <label class="ag-cal-item"><input type="checkbox" style="accent-color: #0b4db5" [checked]="capas().evento" (change)="alternarCapa('evento', $any($event.target).checked)" />Eventos</label>
+          @if (citas()) {
+            <label class="ag-cal-item"><input type="checkbox" style="accent-color: #0e9f8e" [checked]="capas().cita" (change)="alternarCapa('cita', $any($event.target).checked)" />Citas</label>
           }
-        </p-tabpanel>
+          <label class="ag-cal-item"><input type="checkbox" style="accent-color: #3fa34d" [checked]="capas().tarea" (change)="alternarCapa('tarea', $any($event.target).checked)" />Tareas</label>
+          <label class="ag-cal-item"><input type="checkbox" style="accent-color: #7a5ae0" [checked]="capas().permiso" (change)="alternarCapa('permiso', $any($event.target).checked)" />Permisos</label>
+        }
+        <button type="button" class="ag-grupo ag-grupo-otros" [attr.aria-expanded]="otrosCalendariosAbierto()" (click)="otrosCalendariosAbierto.set(!otrosCalendariosAbierto())">
+          Otros calendarios <i class="pi" [class.pi-chevron-up]="otrosCalendariosAbierto()" [class.pi-chevron-down]="!otrosCalendariosAbierto()"></i>
+        </button>
+        @if (otrosCalendariosAbierto()) {
+          @if (esGestor()) {
+            <label class="ag-cal-item"><input type="checkbox" style="accent-color: #e8710a" [checked]="capas().ausencia" (change)="alternarCapa('ausencia', $any($event.target).checked)" />Ausencias de mi equipo</label>
+          }
+          <label class="ag-cal-item"><input type="checkbox" style="accent-color: #d13b96" [checked]="capas().cumple" (change)="alternarCapa('cumple', $any($event.target).checked)" />Cumpleaños</label>
+          <label class="ag-cal-item"><input type="checkbox" style="accent-color: #1c8fc6" [checked]="capas().feriado" (change)="alternarCapa('feriado', $any($event.target).checked)" />Feriados en Bolivia</label>
+        }
+      </div>
 
-        <p-tabpanel value="completadas">
-          <div class="flex flex-col gap-2 pt-3">
-            @for (t of completadas(); track t.id) {
-              <div class="gx-card flex items-center gap-3 p-3! opacity-70">
-                <p-checkbox
-                  [binary]="true"
-                  [ngModel]="true"
-                  (onChange)="alternar(t)"
-                  [ngModelOptions]="{ standalone: true }"
-                />
-                <div class="min-w-0 flex-1">
-                  <span class="text-sm font-semibold line-through">{{ t.titulo }}</span>
-                  <span class="text-gx-muted ml-2 text-xs">
-                    {{ t.completadaEn | date: 'dd/MM HH:mm' }}
+      <!-- Lo que estaba en la barra de arriba y no entra en la maqueta -->
+      <div class="ag-mas">
+        <button type="button" class="ag-link" (click)="abrirSuscripcion()"><i class="pi pi-mobile"></i>Agenda en mi celular</button>
+        @if (citas()) {
+          <button type="button" class="ag-link" (click)="mostrarMisCitas.set(true)"><i class="pi pi-clock"></i>Mis citas</button>
+        }
+      </div>
+    </aside>
+
+    <!-- ============ Calendario ============ -->
+    <section class="ag-cal agenda-cal" aria-label="Calendario">
+      <full-calendar #calendario [options]="opcionesCalendario" />
+    </section>
+
+    <!-- ============ Panel derecho ============ -->
+    <div class="ag-derecha">
+      <!-- Mis tareas: la misma logica de siempre -->
+      <section class="ag-card ag-tareas" aria-labelledby="ag-t-tareas">
+        <div class="ag-cabecera">
+          <h2 class="ag-h2" id="ag-t-tareas">Mis tareas</h2>
+          @if (totalTab() > 6) {
+            <button type="button" class="ag-link" (click)="tareasTodas.set(!tareasTodas())">{{ tareasTodas() ? 'Ver menos' : 'Ver todas' }}</button>
+          }
+        </div>
+        <label class="ag-rapida">
+          <input type="text" placeholder="Agregar tarea rápida…" aria-label="Agregar tarea rápida" [(ngModel)]="quickTitulo" (keyup.enter)="quickAdd()" />
+          <button type="button" class="ag-btn ag-btn-primario" aria-label="Agregar tarea" [disabled]="!quickTitulo.trim() || creandoQuick()" (click)="quickAdd()"><i class="pi pi-plus"></i></button>
+        </label>
+        <div class="ag-tabs" role="tablist">
+          <button type="button" role="tab" class="ag-tab" [class.ag-tab-on]="tab() === 'pendientes'" [attr.aria-selected]="tab() === 'pendientes'" (click)="tab.set('pendientes')">
+            Pendientes
+            @if (pendientes().length > 0) {
+              <span class="ag-badge">{{ pendientes().length }}</span>
+            }
+          </button>
+          <button type="button" role="tab" class="ag-tab" [class.ag-tab-on]="tab() === 'completadas'" [attr.aria-selected]="tab() === 'completadas'" (click)="tab.set('completadas')">Hechas</button>
+          @if (esGestor()) {
+            <button type="button" role="tab" class="ag-tab" [class.ag-tab-on]="tab() === 'equipo'" [attr.aria-selected]="tab() === 'equipo'" (click)="tab.set('equipo')">Equipo</button>
+          }
+        </div>
+        <div class="ag-lista-tareas">
+          @if (cargando()) {
+            <div class="ag-vacio">Cargando…</div>
+          } @else {
+            @for (t of listaTareas(); track t.id) {
+              <div class="ag-tarea" [class.ag-tarea-hecha]="t.estado === 'completada'">
+                @if (tab() !== 'equipo') {
+                  <button type="button" class="ag-check" [class.ag-check-on]="t.estado === 'completada'" [attr.aria-label]="t.estado === 'completada' ? 'Volver a pendiente: ' + t.titulo : 'Marcar como hecha: ' + t.titulo" (click)="alternar(t)">
+                    <i class="pi pi-check"></i>
+                  </button>
+                } @else {
+                  <span class="ag-dot" [style.background]="colorPrioridad(t.prioridad)"></span>
+                }
+                <button type="button" class="ag-tarea-texto" (click)="editar(t)">
+                  <strong>{{ t.titulo }}</strong>
+                  <span class="ag-tarea-meta" [class.ag-vencida]="vencida(t)">
+                    @if (tab() === 'equipo') {
+                      <span>{{ nombreDe(t.asignado) }}</span> ·
+                    } @else if (t.estado !== 'completada') {
+                      <span class="ag-dot" [style.background]="colorPrioridad(t.prioridad)"></span>{{ etiquetaPrioridad(t.prioridad) }} ·
+                    }
+                    @if (t.estado === 'completada' && tab() !== 'equipo') {
+                      Hecha {{ t.completadaEn | date: 'dd/MM HH:mm' }}
+                    } @else {
+                      {{ vencimiento(t) }}
+                    }
+                    @if (t.creadaPorId !== t.asignadoId && tab() === 'pendientes') {
+                      · De {{ nombreDe(t.creadaPor) }}
+                    }
+                    @if (t.pomodoros > 0 && tab() !== 'equipo') {
+                      · {{ t.pomodoros }} pom
+                    }
                   </span>
-                </div>
-                @if (t.pomodoros > 0) {
-                  <span class="text-gx-muted text-xs">{{ t.pomodoros }} pom</span>
+                </button>
+                @if (tab() === 'pendientes') {
+                  <button type="button" class="ag-ibtn ag-ibtn-chico ag-cancelar" [attr.aria-label]="'Cancelar la tarea ' + t.titulo" title="Cancelar tarea" (click)="cancelar(t)"><i class="pi pi-times"></i></button>
                 }
               </div>
             } @empty {
-              <div class="gx-card text-gx-muted py-8 text-center text-sm">
-                Todavia no completaste tareas.
+              <div class="ag-vacio">
+                @switch (tab()) {
+                  @case ('pendientes') { Sin pendientes. Agrega una arriba. }
+                  @case ('completadas') { Todavía no completaste tareas. }
+                  @default { Sin tareas en tu equipo. }
+                }
               </div>
             }
-          </div>
-        </p-tabpanel>
+          }
+        </div>
+      </section>
 
-        @if (esGestor()) {
-          <p-tabpanel value="equipo">
-            <div class="flex flex-col gap-2 pt-3">
-              @for (t of equipo(); track t.id) {
-                <div
-                  class="gx-card flex items-start gap-3 p-3!"
-                  [class.opacity-70]="t.estado === 'completada'"
-                >
-                  <span
-                    class="mt-1 inline-block size-2.5 shrink-0 rounded-full"
-                    [style.background]="colorPrioridad(t.prioridad)"
-                  ></span>
-                  <div class="min-w-0 flex-1 cursor-pointer" (click)="editar(t)">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span
-                        class="text-sm font-semibold"
-                        [class.line-through]="t.estado === 'completada'"
-                      >
-                        {{ t.titulo }}
-                      </span>
-                      @if (vencida(t)) {
-                        <span
-                          class="bg-gx-danger-bg text-gx-danger rounded px-1.5 py-0.5 text-[0.65rem] font-bold uppercase"
-                        >
-                          Vencida
-                        </span>
-                      }
-                    </div>
-                    <div class="text-gx-muted mt-0.5 flex flex-wrap gap-x-3 text-xs">
-                      <span class="text-gx-ink font-semibold">{{ nombreDe(t.asignado) }}</span>
-                      @if (t.fechaLimite) {
-                        <span [class.text-gx-danger]="vencida(t)">
-                          Vence {{ t.fechaLimite | date: 'dd/MM' }}
-                        </span>
-                      }
-                    </div>
-                  </div>
-                </div>
-              } @empty {
-                <div class="gx-card text-gx-muted py-8 text-center text-sm">
-                  Sin tareas en tu equipo.
-                </div>
+      <!-- Proximas ausencias: datos reales -->
+      <section class="ag-card ag-ausencias" aria-labelledby="ag-t-ausencias">
+        <div class="ag-cabecera">
+          <h2 class="ag-h2" id="ag-t-ausencias">{{ veEquipo() ? 'Próximas ausencias' : 'Mis próximas ausencias' }}</h2>
+          <a routerLink="/permisos" class="ag-link">Ver</a>
+        </div>
+        @for (a of proximasAusencias(); track a.clave) {
+          <button type="button" class="ag-ausencia" (click)="abrirAusencia(a)">
+            <span class="ag-avatar ag-avatar-grande" [style.background]="a.fotoUrl ? null : colorAvatar(a.nombre)">
+              @if (a.fotoUrl) {
+                <img [src]="a.fotoUrl" [alt]="a.nombre" />
+              } @else {
+                {{ iniciales(a.nombre) }}
               }
-            </div>
-          </p-tabpanel>
+            </span>
+            <span class="ag-ausencia-texto">
+              <strong>{{ a.nombre }}</strong>
+              <span>{{ rangoCorto(a.desde, a.hasta) }} · {{ a.medioDia ? 'Medio día' : a.etiqueta }}</span>
+            </span>
+          </button>
+        } @empty {
+          <div class="ag-vacio">Nadie ausente en los próximos 30 días.</div>
         }
-      </p-tabpanels>
-    </p-tabs>
+      </section>
+    </div>
   </div>
 </div>
 
@@ -296,7 +269,7 @@
     (Google la relee cada algunas horas). Es solo lectura: lo que cambies, cambialo aca.
   </p>
   @if (enlaceIcs(); as url) {
-    <div class="border-gx-border-soft bg-gx-surface-soft flex items-center gap-2 rounded-lg border px-3 py-2">
+    <div class="border-gx-border-soft bg-gx-bg flex items-center gap-2 rounded-lg border px-3 py-2">
       <span class="min-w-0 flex-1 truncate font-mono text-xs">{{ url }}</span>
       <p-button [label]="copiado() ? 'Copiado' : 'Copiar'" [icon]="copiado() ? 'pi pi-check' : 'pi pi-copy'" size="small" (onClick)="copiarEnlace()" />
     </div>
