@@ -18,20 +18,21 @@ export type Estado =
   | 'futuro';
 
 /**
- * fondo/texto: las etiquetas (tabla y panel). celda: el tinte suave de cada
- * dia en el calendario. acento: el color fuerte (el punto de la leyenda).
+ * fondo/texto: las etiquetas (tabla y panel). celda/borde: cada dia en el
+ * calendario, con un tinte con vida y un borde fino del mismo color.
+ * acento: el color fuerte (el punto de la leyenda).
  */
-export const ESTILO: Record<Estado, { etiqueta: string; fondo: string; texto: string; celda: string; acento: string }> = {
-  asistio: { etiqueta: 'Asistió', fondo: '#ddf3dd', texto: '#2e7d32', celda: '#f3faf3', acento: '#3fa34d' },
-  retraso: { etiqueta: 'Retraso', fondo: '#ffd2ae', texto: '#8a3b00', celda: '#fff5ec', acento: '#e8710a' },
-  sin_salida: { etiqueta: 'Sin salida', fondo: '#fff1bf', texto: '#7a5600', celda: '#fffaea', acento: '#e0a800' },
-  revisar: { etiqueta: 'Revisar', fondo: '#fff1bf', texto: '#7a5600', celda: '#fffaea', acento: '#e0a800' },
-  en_curso: { etiqueta: 'En curso', fondo: '#e3edff', texto: '#0b4db5', celda: '#f0f5ff', acento: '#0b4db5' },
-  falta: { etiqueta: 'Falta', fondo: '#fde2e1', texto: '#b3261e', celda: '#fff3f2', acento: '#d93025' },
-  permiso: { etiqueta: 'Permiso', fondo: '#ece5ff', texto: '#5b35b5', celda: '#f6f3ff', acento: '#7a5ae0' },
-  feriado: { etiqueta: 'Feriado', fondo: '#f1f3f7', texto: '#6e6d73', celda: '#f7f8fb', acento: '#9aa6bd' },
-  descanso: { etiqueta: 'Descanso', fondo: '#f1f3f7', texto: '#8c8b91', celda: '#fafbfc', acento: 'transparent' },
-  futuro: { etiqueta: '', fondo: 'transparent', texto: '#8c8b91', celda: 'transparent', acento: 'transparent' },
+export const ESTILO: Record<Estado, { etiqueta: string; fondo: string; texto: string; celda: string; borde: string; acento: string }> = {
+  asistio: { etiqueta: 'Asistió', fondo: '#ddf3dd', texto: '#1f7a2e', celda: '#e1f4e2', borde: '#b9e2bd', acento: '#3fa34d' },
+  retraso: { etiqueta: 'Retraso', fondo: '#ffd2ae', texto: '#9a4300', celda: '#ffe5cf', borde: '#ffc392', acento: '#e8710a' },
+  sin_salida: { etiqueta: 'Sin salida', fondo: '#fff1bf', texto: '#7a5600', celda: '#fff2c4', borde: '#f2d676', acento: '#e0a800' },
+  revisar: { etiqueta: 'Revisar', fondo: '#fff1bf', texto: '#7a5600', celda: '#fff2c4', borde: '#f2d676', acento: '#e0a800' },
+  en_curso: { etiqueta: 'En curso', fondo: '#e3edff', texto: '#0b4db5', celda: '#e3edff', borde: '#b6cdf8', acento: '#0b4db5' },
+  falta: { etiqueta: 'Falta', fondo: '#fde2e1', texto: '#b3261e', celda: '#fde1df', borde: '#f5b8b3', acento: '#d93025' },
+  permiso: { etiqueta: 'Permiso', fondo: '#ece5ff', texto: '#5b35b5', celda: '#ece5ff', borde: '#d0c1fb', acento: '#7a5ae0' },
+  feriado: { etiqueta: 'Feriado', fondo: '#f1f3f7', texto: '#6e6d73', celda: '#edf1f7', borde: '#d8dee9', acento: '#9aa6bd' },
+  descanso: { etiqueta: 'Descanso', fondo: '#f1f3f7', texto: '#8c8b91', celda: '#f4f6f9', borde: '#e6e9ef', acento: 'transparent' },
+  futuro: { etiqueta: '', fondo: 'transparent', texto: '#8c8b91', celda: 'transparent', borde: '#e8ebf1', acento: 'transparent' },
 };
 
 /** Tipo de permiso para la celda del calendario. */

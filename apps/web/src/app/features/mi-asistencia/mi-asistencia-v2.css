@@ -477,8 +477,9 @@
   color: var(--gx-gris);
 }
 /*
- * Cada dia: tinte suave del estado, contenido centrado. El borde siempre mide
- * 1px y la seleccion es una sombra, asi nada se mueve al elegir un dia.
+ * Cada dia: el tinte de su estado y un borde fino del mismo color, contenido
+ * centrado. El borde siempre mide 1px y la seleccion es una sombra, asi nada
+ * se mueve al elegir un dia.
  */
 .asistencia-v2 .as-cd {
   position: relative;
@@ -492,7 +493,7 @@
   padding: 10px 8px 8px;
   box-sizing: border-box;
   overflow: hidden;
-  border: 1px solid var(--as-linea);
+  border: 1px solid var(--as-borde-celda, var(--as-linea));
   border-radius: 12px;
   background: var(--as-celda, transparent);
   text-align: center;
@@ -503,8 +504,8 @@
     border-color 0.12s;
 }
 .asistencia-v2 button.as-cd:hover {
-  border-color: #c9d6ee;
-  box-shadow: 0 2px 8px rgba(20, 40, 90, 0.08);
+  box-shadow: 0 3px 10px rgba(20, 40, 90, 0.12);
+  filter: saturate(1.15);
 }
 .asistencia-v2 .as-cd-n {
   display: inline-grid;

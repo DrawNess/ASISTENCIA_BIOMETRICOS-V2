@@ -147,6 +147,7 @@
                 [class.as-cd-descanso]="c.estado === 'descanso'"
                 [class.as-cd-hoy]="c.hoy"
                 [style.--as-celda]="estilo[c.estado].celda"
+                [style.--as-borde-celda]="estilo[c.estado].borde"
                 [attr.aria-label]="c.largo + ' ' + c.dia + (c.hoy ? ', hoy' : '') + (c.etiqueta ? ': ' + etiquetaEstado(c) : '') + (horario(c) ? ', ' + horario(c) : '')"
                 [attr.aria-pressed]="elegido()?.fecha === c.fecha"
                 (click)="elegirDia(c)"
