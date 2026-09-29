@@ -1302,6 +1302,589 @@
   }
 }
 
+/* =================== Nueva solicitud (pn-*) =================== */
+.permisos-v2.pn {
+  --pn-borde-control: #d5dae3;
+  --pn-borde-tile: #e2e6ee;
+  gap: 16px;
+}
+.permisos-v2 .pn-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 20px;
+  align-items: start;
+}
+.permisos-v2 .pn-form {
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+.permisos-v2 .pn-paso {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.permisos-v2 .pn-paso-titulo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--gx-texto);
+}
+.permisos-v2 .pn-paso-titulo b {
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--gx-azul-suave);
+  color: var(--gx-azul);
+  font-size: var(--gx-texto-xs);
+  display: inline-grid;
+  place-items: center;
+}
+.permisos-v2 .pn-paso-nota {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--gx-gris);
+}
+.permisos-v2 .pn-ayuda {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--gx-gris);
+}
+.permisos-v2 .pn-error {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--pm-rojo);
+}
+.permisos-v2 .pn-foto-30 {
+  width: 30px;
+  height: 30px;
+  font-size: 10.5px;
+}
+.permisos-v2 .pn-foto-26 {
+  width: 26px;
+  height: 26px;
+  font-size: 10px;
+}
+
+/* ① Para quien: el select de siempre con la cara de la persona */
+.permisos-v2 .pn-persona-sel {
+  position: relative;
+}
+.permisos-v2 .pn-persona-sel > .pm-foto {
+  position: absolute;
+  left: 12px;
+  top: 10px;
+  z-index: 1;
+  pointer-events: none;
+}
+.permisos-v2 .pn-select {
+  width: 100%;
+  height: 50px;
+  align-items: center;
+  padding-left: 40px;
+  border-radius: 12px;
+  border-color: var(--pn-borde-control);
+}
+.permisos-v2 .pn-select .p-select-label {
+  font-size: var(--gx-texto-base);
+}
+.permisos-v2 .pn-select .p-select-label.p-placeholder {
+  color: var(--gx-texto);
+}
+/* Las opciones van en la lista desplegable, que se abre fuera de .permisos-v2 (appendTo body) */
+.pn-opcion {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.pn-opcion strong {
+  font-weight: 800;
+}
+.pn-opcion .pm-muted {
+  color: #6e6d73;
+}
+.pn-opcion .pn-foto-26 {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #d6e6ff;
+  color: #0b4db5;
+  font-size: 10px;
+  font-weight: 800;
+}
+.permisos-v2 .pn-caja-persona {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 50px;
+  padding: 0 14px;
+  border: 1px solid var(--pn-borde-control);
+  border-radius: 12px;
+  background: var(--pm-caja-gris);
+  font-size: var(--gx-texto-base);
+}
+.permisos-v2 .pn-caja-persona strong {
+  font-weight: 800;
+}
+
+/* ② Tipo: tarjetas radio */
+.permisos-v2 .pn-tipos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.permisos-v2 .pn-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--pn-borde-tile);
+  border-radius: 14px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.permisos-v2 .pn-tile:hover {
+  border-color: #b8c8e6;
+}
+.permisos-v2 .pn-tile input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.permisos-v2 .pn-tile:has(input:focus-visible) {
+  outline: 2px solid var(--gx-azul);
+  outline-offset: 2px;
+}
+.permisos-v2 .pn-ti {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: #f1f3f7;
+  color: var(--pm-gris-texto);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.permisos-v2 .pn-ti .pi {
+  font-size: 17px;
+}
+.permisos-v2 .pn-tile-texto {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.permisos-v2 .pn-tile-texto strong {
+  font-size: var(--gx-texto-base);
+  font-weight: 800;
+}
+.permisos-v2 .pn-rd {
+  margin-left: auto;
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  border: 2px solid var(--pm-pend-borde);
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+.permisos-v2 .pn-tile-on {
+  border-color: var(--gx-azul);
+  background: #f3f7ff;
+}
+.permisos-v2 .pn-tile-on .pn-ti {
+  background: var(--gx-azul);
+  color: #ffffff;
+}
+.permisos-v2 .pn-tile-on .pn-rd {
+  border: 5px solid var(--gx-azul);
+}
+
+/* ③ Dias: calendario del mes y, al lado, lo elegido */
+.permisos-v2 .pn-dias {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.permisos-v2 .pn-cal {
+  border: 1px solid var(--pn-borde-tile);
+  border-radius: 14px;
+  padding: 12px;
+}
+.permisos-v2 .pn-cal-cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.permisos-v2 .pn-cal-cab strong {
+  font-size: var(--gx-texto-base);
+  font-weight: 800;
+}
+.permisos-v2 .pn-cal-flecha {
+  width: 32px;
+  height: 32px;
+}
+.permisos-v2 .pn-g7 {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+  text-align: center;
+}
+.permisos-v2 .pn-g7 b {
+  height: 22px;
+  line-height: 22px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--gx-gris);
+}
+.permisos-v2 .pn-g7 button,
+.permisos-v2 .pn-g7 .pn-e {
+  position: relative;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font-size: var(--gx-texto-sm);
+  font-weight: 700;
+  color: var(--gx-texto);
+}
+.permisos-v2 .pn-g7 button {
+  cursor: pointer;
+}
+.permisos-v2 .pn-g7 button:hover {
+  background: #eef2f8;
+}
+.permisos-v2 .pn-g7 .pn-finde {
+  color: #a3a8b4;
+}
+.permisos-v2 .pn-g7 .pn-hoy {
+  box-shadow: inset 0 0 0 1.5px var(--gx-azul-borde);
+}
+.permisos-v2 .pn-g7 .pn-sel {
+  background: var(--gx-azul);
+  color: #ffffff;
+}
+.permisos-v2 .pn-g7 .pn-sel:hover {
+  background: var(--gx-azul-hover);
+}
+.permisos-v2 .pn-g7 em {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 3px;
+  background: #e8871e;
+}
+.permisos-v2 .pn-g7 .pn-sel em {
+  background: #ffd29a;
+}
+.permisos-v2 .pn-cal-leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--gx-gris);
+}
+.permisos-v2 .pn-cal-leyenda span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.permisos-v2 .pn-ley-sel {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--gx-azul);
+}
+.permisos-v2 .pn-ley-otra {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: #e8871e;
+}
+.permisos-v2 .pn-dias-lado {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.permisos-v2 .pn-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.permisos-v2 .pn-dchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 6px 0 12px;
+  border-radius: 16px;
+  background: var(--gx-azul-suave);
+  color: var(--gx-azul);
+  font-size: var(--gx-texto-sm);
+  font-weight: 800;
+}
+.permisos-v2 .pn-dchip button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 11px;
+  background: #ffffff;
+  color: var(--gx-azul);
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+}
+.permisos-v2 .pn-sw {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  align-self: flex-start;
+  font-size: var(--gx-texto-base);
+  cursor: pointer;
+}
+.permisos-v2 .pn-sw input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.permisos-v2 .pn-sw span {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border-radius: 11px;
+  background: #c9ced8;
+  transition: background 0.15s;
+}
+.permisos-v2 .pn-sw span::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: #ffffff;
+  transition: left 0.15s;
+}
+.permisos-v2 .pn-sw input:checked + span {
+  background: var(--gx-azul);
+}
+.permisos-v2 .pn-sw input:checked + span::after {
+  left: 18px;
+}
+.permisos-v2 .pn-sw input:focus-visible + span {
+  outline: 2px solid var(--gx-azul);
+  outline-offset: 2px;
+}
+.permisos-v2 .pn-sw strong {
+  font-weight: 800;
+}
+
+/* ④ Motivo */
+.permisos-v2 .pn-ta {
+  min-height: 110px;
+  padding: 12px 14px;
+  border: 1px solid var(--pn-borde-control);
+  border-radius: 12px;
+  font-size: var(--gx-texto-base);
+  line-height: 1.5;
+  color: var(--gx-texto);
+  resize: vertical;
+}
+.permisos-v2 .pn-ta:focus {
+  outline: 2px solid var(--gx-azul);
+  outline-offset: 1px;
+}
+.permisos-v2 .pn-ta-error {
+  border-color: var(--pm-rojo);
+}
+.permisos-v2 .pn-ta-pie {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.permisos-v2 .pn-ta-pie .pm-num {
+  flex-shrink: 0;
+}
+
+/* Resumen fijo a la derecha */
+.permisos-v2 .pn-resumen {
+  position: sticky;
+  top: 16px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.permisos-v2 .pn-total {
+  align-items: baseline;
+}
+.permisos-v2 .pn-total-n {
+  font-size: 26px;
+  font-weight: 900;
+  color: var(--gx-azul);
+}
+.permisos-v2 .pn-total small {
+  margin-left: 6px;
+  font-size: var(--gx-texto-base);
+  font-weight: 700;
+  color: var(--gx-gris);
+}
+.permisos-v2 .pn-alerta {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff9e6;
+  border: 1px solid #f2de9b;
+  color: var(--pm-espera-texto);
+  font-size: var(--gx-texto-sm);
+  line-height: 1.4;
+}
+.permisos-v2 .pn-alerta .pi {
+  margin-top: 2px;
+}
+.permisos-v2 .pn-alerta strong {
+  font-weight: 800;
+}
+.permisos-v2 .pn-alerta-mala {
+  background: #fdecec;
+  border-color: #f6c9c6;
+  color: var(--pm-rojo);
+}
+.permisos-v2 .pn-cadena {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--pm-borde-suave);
+}
+.permisos-v2 .pn-eslabon {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+}
+.permisos-v2 .pn-eslabon-texto {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.permisos-v2 .pn-eslabon-texto strong {
+  font-size: var(--gx-texto-base);
+  font-weight: 800;
+}
+.permisos-v2 .pn-cn {
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  border: 1.5px solid var(--pm-pend-borde);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--gx-gris);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.permisos-v2 .pn-rh {
+  width: 30px;
+  height: 30px;
+  border-radius: 15px;
+  background: var(--gx-violeta-fondo);
+  color: #5b35b5;
+  font-size: 11px;
+  font-weight: 900;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.permisos-v2 .pn-nota {
+  margin: 0;
+}
+.permisos-v2 .pn-botones {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.permisos-v2 .pn-enviar {
+  width: 100%;
+  height: 48px;
+  font-size: 15px;
+}
+.permisos-v2 .pn-cancelar {
+  width: 100%;
+  height: 42px;
+  box-sizing: border-box;
+}
+
+@media (max-width: 1279px) {
+  .permisos-v2 .pn-grid {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+  .permisos-v2 .pn-dias {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .permisos-v2 .pn-cal {
+    max-width: 360px;
+  }
+}
+@media (max-width: 1099px) {
+  .permisos-v2 .pn-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .permisos-v2 .pn-resumen {
+    position: static;
+  }
+}
+/* Celular: el resumen va debajo y "Enviar" queda fijo abajo, sobre la barra del menu */
+@media (max-width: 767px) {
+  .permisos-v2.pn {
+    padding-bottom: 88px;
+  }
+  .permisos-v2 .pn-form {
+    padding: 18px 16px;
+  }
+  .permisos-v2 .pn-tipos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .permisos-v2 .pn-cal {
+    max-width: none;
+  }
+  .permisos-v2 .pn-enviar {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    z-index: 30;
+    width: auto;
+    box-shadow: 0 6px 18px rgba(11, 77, 181, 0.28);
+  }
+  .permisos-v2 .pn-enviar:disabled {
+    opacity: 1;
+    background: #9db6df;
+  }
+}
+
 /* En papel solo va la hoja (.hoja-permiso): el contenedor no suma margen */
 @media print {
   .permisos-v2 {

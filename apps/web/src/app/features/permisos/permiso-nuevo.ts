@@ -3,42 +3,78 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { debounceTime } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
-import { ButtonModule } from 'primeng/button';
 import { SelectModule } from 'primeng/select';
-import { DatePickerModule } from 'primeng/datepicker';
-import { CheckboxModule } from 'primeng/checkbox';
-import { TextareaModule } from 'primeng/textarea';
-import { TagModule } from 'primeng/tag';
 import { AuthService } from '../../core/auth.service';
 import { ApiService, type EmpleadoDto } from '../../core/api.service';
 import { TIPOS_PERMISO, type CadenaDto, type PermisoDto } from './permiso-modelo';
-import { dias as fmtDias, type PreviaDto } from '../vacaciones/vacaciones-modelo';
+import {
+  diaCorto,
+  diasCorridos,
+  estiloTipo,
+  fotoEmpleado,
+  mesLargo,
+  rangoFechas,
+} from './permiso-vista';
+import {
+  dias as fmtDias,
+  iniciales,
+  type DetalleVacacionDto,
+  type PreviaDto,
+} from '../vacaciones/vacaciones-modelo';
 
 /** Tipos que descuentan del saldo de vacacion (ADR-022). */
 const TIPOS_VACACION = ['vacacion', 'a_cuenta_vacacion'];
 
+/** Los mismos tipos de siempre, con el nombre y el orden de la maqueta. */
+const NOMBRE_TIPO: Record<string, string> = {
+  vacacion: 'Vacación',
+  permiso_goce: 'Permiso con goce de haber',
+  permiso_sin_goce: 'Permiso sin goce de haber',
+  a_cuenta_vacacion: 'A cuenta de vacación',
+  licencia_medica: 'Licencia médica',
+  otro: 'Otro',
+};
+const ORDEN_TIPO = Object.keys(NOMBRE_TIPO);
+
+/** La línea de cada tarjeta de tipo: qué descuenta (maqueta-permiso-nuevo.html). */
+const EXPLICACION: Record<string, string> = {
+  permiso_goce: 'No descuenta vacaciones ni sueldo',
+  permiso_sin_goce: 'Se descuenta del sueldo',
+  licencia_medica: 'No descuenta vacaciones',
+  otro: 'No descuenta vacaciones',
+};
+
+/** GET /agenda/ausencias: permisos aprobados de mi gente (solo jefe y RRHH tienen esa capa). */
+interface AusenciaDto {
+  meta: { permisoId: number; empleadoId: number; nombre: string; area: string | null; desde: string; hasta: string };
+}
+
+/** Un día del calendario del paso 3. */
+interface DiaCal {
+  fecha: string;
+  dia: number;
+  finde: boolean;
+  hoy: boolean;
+  elegido: boolean;
+  inicio: boolean;
+  fin: boolean;
+  otraAusencia: boolean;
+}
+
 /**
- * Nueva solicitud, en pagina completa y con forma de correo: primero se ve a
- * quien le llega, despues el asunto y el mensaje. Pagina y no modal porque el
- * texto importa — RRHH lo imprime como respaldo — y un modal invita a escribir
- * dos lineas apuradas.
+ * Nueva solicitud v2 (maqueta-permiso-nuevo.html): cuatro pasos y un resumen
+ * al costado. Pagina y no modal porque el texto importa — RRHH lo imprime
+ * como respaldo — y un modal invita a escribir dos lineas apuradas.
+ *
+ * Mismo formulario, mismas validaciones y el mismo POST /permisos de antes.
+ * La API guarda un rango (desde-hasta) y un solo "medio día": el calendario
+ * elige un rango (primer toque desde, segundo hasta) y no días sueltos.
  */
 @Component({
   selector: 'app-permiso-nuevo',
-  imports: [
-    RouterLink,
-    ReactiveFormsModule,
-    FormsModule,
-    ButtonModule,
-    SelectModule,
-    DatePickerModule,
-    CheckboxModule,
-    TextareaModule,
-    TagModule,
-  ],
+  imports: [RouterLink, ReactiveFormsModule, SelectModule],
   templateUrl: './permiso-nuevo.html',
 })
 export class PermisoNuevo implements OnInit {
@@ -59,6 +95,13 @@ export class PermisoNuevo implements OnInit {
   readonly empleados = signal<EmpleadoDto[]>([]);
   readonly enviando = signal(false);
   readonly cargando = signal(true);
+  /** Saldo de vacaciones de la persona elegida, para la tarjeta de tipo (antes de elegir fechas). */
+  readonly saldo = signal<number | null>(null);
+  /** Permisos aprobados de la gente del que pide (solo jefe/RRHH tienen esa capa). */
+  readonly ausencias = signal<AusenciaDto[]>([]);
+  readonly sinFoto = signal<ReadonlySet<number>>(new Set());
+  /** Mes que muestra el calendario (año, mes 0-11). */
+  readonly mes = signal(mesDe(new Date()));
 
   /** rrhh/admin pueden registrar el permiso por otra persona. */
   readonly esGestor = computed(() => this.auth.tiene('permisos.gestionar'));
@@ -73,6 +116,10 @@ export class PermisoNuevo implements OnInit {
     motivo: this.fb.nonNullable.control('', [Validators.required, Validators.minLength(3)]),
   });
 
+  /** El formulario como señal: el resumen se actualiza con cada cambio. */
+  readonly valor = signal(this.form.getRawValue());
+  readonly valido = signal(false);
+
   /** Quien recibe la etapa 1. Sin jefe de area, arranca directo en RRHH. */
   readonly primerDestino = computed(() => {
     const c = this.cadena();
@@ -86,10 +133,149 @@ export class PermisoNuevo implements OnInit {
     };
   });
 
+  /**
+   * Alta directa: RRHH registrando a otra persona. La API la crea ya aprobada
+   * (caso V1), sin pasar por la cadena; el resumen lo dice en vez de "Le va a llegar a".
+   */
+  readonly altaDirecta = computed(() => {
+    const id = this.valor().empleadoId;
+    return this.esGestor() && !!id && id !== this.auth.usuario()?.empleadoId;
+  });
+
   /** La solicitud no se puede enviar si el saldo la frena. */
   readonly bloqueada = computed(() => (this.previa()?.bloqueos?.length ?? 0) > 0);
 
-  readonly esVacacion = computed(() => TIPOS_VACACION.includes(this.form.controls.tipo.value));
+  readonly esVacacion = computed(() => TIPOS_VACACION.includes(this.valor().tipo));
+
+  /** Paso 1: la persona elegida (o uno mismo), con su área. */
+  readonly persona = computed(() => {
+    const id = this.valor().empleadoId;
+    if (id) {
+      const e = this.empleados().find((x) => x.id === id);
+      if (e) return { id: e.id, nombre: e.nombre, area: e.area?.nombre ?? null, yo: false };
+    }
+    const c = this.cadena();
+    return c?.empleado
+      ? { id: c.empleado.id, nombre: c.empleado.nombre, area: c.area?.nombre ?? null, yo: true }
+      : null;
+  });
+
+  /** Paso 2: las tarjetas de tipo con su ícono y qué descuentan. */
+  readonly tarjetas = computed(() => {
+    const saldo = this.saldo();
+    const tuyo = !this.valor().empleadoId;
+    const cuanto = saldo !== null ? ` (${fmtDias(saldo)} días)` : '';
+    const orden = (v: string) => (ORDEN_TIPO.indexOf(v) + 1 || 99);
+    return [...this.tipos].sort((x, y) => orden(x.value) - orden(y.value)).map((t) => {
+      let linea = EXPLICACION[t.value] ?? '';
+      if (t.value === 'vacacion') linea = `Descuenta de ${tuyo ? 'tu' : 'su'} saldo${cuanto}`;
+      if (t.value === 'a_cuenta_vacacion') {
+        linea = `Se descuenta de ${tuyo ? 'tus' : 'sus'} vacaciones${cuanto}`;
+      }
+      return { value: t.value, label: NOMBRE_TIPO[t.value] ?? t.label, icono: estiloTipo(t.value).icono, linea };
+    });
+  });
+
+  /** Los días elegidos: [desde, hasta] en texto ISO. */
+  readonly elegidos = computed(() => {
+    const r = this.valor().rango;
+    const desde = r?.[0] ? iso(r[0]) : null;
+    const hasta = r?.[1] ? iso(r[1]) : desde;
+    return desde && hasta ? { desde, hasta } : null;
+  });
+
+  /** Quién más del área de la persona tiene un permiso aprobado (sin contarla a ella). */
+  readonly otrasAusencias = computed(() => {
+    const p = this.persona();
+    if (!p) return [];
+    return this.ausencias()
+      .map((x) => x.meta)
+      .filter((o) => o.empleadoId !== p.id && (!p.area || o.area === p.area));
+  });
+
+  /** Paso 3: el mes con los días elegidos y un punto donde falta alguien del área. */
+  readonly calendario = computed(() => {
+    const { a, m } = this.mes();
+    const sel = this.elegidos();
+    const otros = this.otrasAusencias();
+    const hoy = iso(new Date());
+    const vacios = (new Date(a, m, 1).getDay() + 6) % 7;
+    const ultimo = new Date(a, m + 1, 0).getDate();
+    const dias: DiaCal[] = [];
+    for (let d = 1; d <= ultimo; d++) {
+      const f = iso(new Date(a, m, d));
+      const dow = new Date(a, m, d).getDay();
+      const elegido = !!sel && f >= sel.desde && f <= sel.hasta;
+      dias.push({
+        fecha: f,
+        dia: d,
+        finde: dow === 0 || dow === 6,
+        hoy: f === hoy,
+        elegido,
+        inicio: elegido && f === sel?.desde,
+        fin: elegido && f === sel?.hasta,
+        otraAusencia: otros.some((o) => f >= o.desde && f <= o.hasta),
+      });
+    }
+    return { titulo: mesLargo(a, m), vacios: Array.from({ length: vacios }), dias };
+  });
+
+  /** Las ausencias que caen en los días elegidos, para el aviso del resumen. */
+  readonly ausentesEnFechas = computed(() => {
+    const sel = this.elegidos();
+    if (!sel) return [];
+    return this.otrasAusencias()
+      .filter((o) => o.desde <= sel.hasta && o.hasta >= sel.desde)
+      .map((o) => {
+        const d = o.desde > sel.desde ? o.desde : sel.desde;
+        const h = o.hasta < sel.hasta ? o.hasta : sel.hasta;
+        return {
+          id: o.permisoId,
+          nombre: o.nombre,
+          cuando: d === h ? `el ${diaCorto(d).toLowerCase()}` : `del ${rangoFechas(d, h)}`,
+        };
+      });
+  });
+
+  /** Con días en el medio, las etiquetas dicen "Desde" y "Hasta" (se elige un rango, no días sueltos). */
+  readonly rangoLargo = computed(() => {
+    const s = this.elegidos();
+    return !!s && diasCorridos(s.desde, s.hasta, false) > 2;
+  });
+
+  /** Resumen: "Lun 6 oct", "Lun 6 y Mar 7 oct" o "6 – 18 sep 2026". */
+  readonly diasTexto = computed(() => {
+    const sel = this.elegidos();
+    if (!sel) return null;
+    if (sel.desde === sel.hasta) return diaCorto(sel.desde);
+    if (diasCorridos(sel.desde, sel.hasta, false) === 2) {
+      const [a, b] = [diaCorto(sel.desde), diaCorto(sel.hasta)];
+      // "Lun 6 oct" + "Mar 7 oct" -> "Lun 6 y Mar 7 oct" si es el mismo mes
+      return a.slice(-3) === b.slice(-3) ? `${a.slice(0, -4)} y ${b}` : `${a} y ${b}`;
+    }
+    return rangoFechas(sel.desde, sel.hasta);
+  });
+
+  /** Total: días corridos; medio día vale 0,5 solo si es un día (igual que el saldo). */
+  readonly total = computed(() => {
+    const sel = this.elegidos();
+    if (!sel) return null;
+    const n = diasCorridos(sel.desde, sel.hasta, this.valor().medioDia);
+    return { texto: fmtDias(n), unidad: n === 0.5 ? 'día (medio día)' : n === 1 ? 'día' : 'días' };
+  });
+
+  readonly tipoNombre = computed(() => {
+    const v = this.valor().tipo;
+    return NOMBRE_TIPO[v] ?? this.tipos.find((t) => t.value === v)?.label ?? v;
+  });
+
+  readonly largoMotivo = computed(() => this.valor().motivo.trim().length);
+
+  readonly puedeEnviar = computed(() => this.valido() && !this.bloqueada() && !this.enviando());
+
+  readonly diaCorto = diaCorto;
+  readonly iniciales = iniciales;
+  readonly foto = fotoEmpleado;
 
   async ngOnInit(): Promise<void> {
     // Desde "Vacaciones" se llega con el tipo (y, para RRHH, la persona) ya elegidos.
@@ -98,7 +284,11 @@ export class PermisoNuevo implements OnInit {
     if (tipo && TIPOS_PERMISO.some((t) => t.value === tipo)) this.form.controls.tipo.setValue(tipo);
     const empleadoId = Number(qp.get('empleadoId'));
     if (empleadoId && this.esGestor()) this.form.controls.empleadoId.setValue(empleadoId);
+    this.sincronizar();
 
+    this.form.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.sincronizar());
     // Cada cambio de tipo, fechas, medio dia o persona recalcula la previa.
     this.form.valueChanges
       .pipe(debounceTime(250), takeUntilDestroyed(this.destroyRef))
@@ -113,13 +303,49 @@ export class PermisoNuevo implements OnInit {
     } finally {
       this.cargando.set(false);
     }
+    void this.cargarSaldo();
+    void this.cargarAusencias();
   }
 
-  /** Al cambiar de empleado (caso gestor), la cadena cambia con el. */
+  private sincronizar(): void {
+    this.valor.set(this.form.getRawValue());
+    this.valido.set(this.form.valid);
+  }
+
+  /** Al cambiar de empleado (caso gestor), la cadena, el saldo y las ausencias cambian con el. */
+  async cambiarPersona(): Promise<void> {
+    await this.cargarCadena();
+    void this.cargarSaldo();
+    void this.cargarAusencias();
+  }
+
   async cargarCadena(): Promise<void> {
     const empleadoId = this.form.controls.empleadoId.value;
     this.cadena.set(
       await this.api.get<CadenaDto>('/permisos/cadena', empleadoId ? { empleadoId } : undefined),
+    );
+  }
+
+  /** El saldo de la persona: el propio, o el de otra si RRHH la eligió (los endpoints de Vacaciones). */
+  private async cargarSaldo(): Promise<void> {
+    const empleadoId = this.form.controls.empleadoId.value;
+    try {
+      const d = empleadoId
+        ? await this.api.get<DetalleVacacionDto>(`/vacaciones/${empleadoId}`)
+        : await this.api.get<{ vinculado: boolean } & DetalleVacacionDto>('/vacaciones/mias');
+      this.saldo.set('vinculado' in d && !d.vinculado ? null : d.resumen.saldo);
+    } catch {
+      this.saldo.set(null);
+    }
+  }
+
+  /** Permisos aprobados del mes visible (la capa del jefe en la agenda); un trabajador no la tiene. */
+  private async cargarAusencias(): Promise<void> {
+    const { a, m } = this.mes();
+    const desde = iso(new Date(a, m, 1));
+    const hasta = iso(new Date(a, m + 1, 0));
+    this.ausencias.set(
+      await this.api.get<AusenciaDto[]>('/agenda/ausencias', { desde, hasta }).catch(() => []),
     );
   }
 
@@ -137,8 +363,8 @@ export class PermisoNuevo implements OnInit {
       this.previa.set(
         await this.api.get<PreviaDto>('/vacaciones/previa', {
           tipo: v.tipo,
-          desde: this.iso(desde),
-          hasta: this.iso(hasta),
+          desde: iso(desde),
+          hasta: iso(hasta),
           medioDia: v.medioDia ? '1' : '0',
           ...(this.esGestor() && v.empleadoId ? { empleadoId: v.empleadoId } : {}),
         }),
@@ -150,20 +376,59 @@ export class PermisoNuevo implements OnInit {
     }
   }
 
+  moverMes(delta: number): void {
+    this.mes.update(({ a, m }) => mesDe(new Date(a, m + delta, 1)));
+    void this.cargarAusencias();
+  }
+
+  /**
+   * Elegir días: el primer toque marca el día, el segundo cierra el rango
+   * (hacia adelante o hacia atrás) y un tercero empieza de nuevo. Tocar el
+   * único día elegido lo quita.
+   */
+  elegirDia(f: string): void {
+    const c = this.form.controls.rango;
+    const actual = c.value;
+    const dia = desdeIso(f);
+    if (!actual?.[0] || actual[1]) {
+      c.setValue([dia]);
+    } else {
+      const desde = iso(actual[0]);
+      if (f === desde) c.setValue(null);
+      else c.setValue(f > desde ? [actual[0], dia] : [dia, actual[0]]);
+    }
+    c.markAsTouched();
+  }
+
+  /** Quitar "desde" deja solo el último día; quitar "hasta", solo el primero. */
+  quitar(cual: 'desde' | 'hasta'): void {
+    const sel = this.elegidos();
+    const c = this.form.controls.rango;
+    c.markAsTouched();
+    if (!sel || sel.desde === sel.hasta) {
+      c.setValue(null);
+      return;
+    }
+    c.setValue([desdeIso(cual === 'desde' ? sel.hasta : sel.desde)]);
+  }
+
+  elegirTipo(valor: string): void {
+    this.form.controls.tipo.setValue(valor);
+  }
+
+  sinFotoDe(id: number): void {
+    this.sinFoto.update((s) => new Set(s).add(id));
+  }
+
   nombre(u: { nombreCompleto: string | null; email: string }): string {
     return u.nombreCompleto?.trim() || u.email;
   }
 
-  iniciales(u: { nombreCompleto: string | null; email: string }): string {
+  inicialesDe(u: { nombreCompleto: string | null; email: string }): string {
     const partes = this.nombre(u)
       .split(/[\s.@]+/)
       .filter(Boolean);
     return ((partes[0]?.[0] ?? '') + (partes[1]?.[0] ?? '')).toUpperCase() || '?';
-  }
-
-  private iso(d: Date): string {
-    // Fecha local sin desplazar por zona horaria (el rango es de calendario).
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
   async enviar(): Promise<void> {
@@ -182,8 +447,8 @@ export class PermisoNuevo implements OnInit {
     try {
       const creado = await this.api.post<PermisoDto>('/permisos', {
         tipo: v.tipo,
-        fechaDesde: this.iso(desde),
-        fechaHasta: this.iso(hasta),
+        fechaDesde: iso(desde),
+        fechaHasta: iso(hasta),
         medioDia: v.medioDia,
         motivo: v.motivo.trim(),
         ...(this.esGestor() && v.empleadoId ? { empleadoId: v.empleadoId } : {}),
@@ -205,4 +470,17 @@ export class PermisoNuevo implements OnInit {
       this.enviando.set(false);
     }
   }
+}
+
+function mesDe(d: Date): { a: number; m: number } {
+  return { a: d.getFullYear(), m: d.getMonth() };
+}
+
+/** Fecha local sin desplazar por zona horaria (el rango es de calendario). */
+function iso(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function desdeIso(f: string): Date {
+  return new Date(Number(f.slice(0, 4)), Number(f.slice(5, 7)) - 1, Number(f.slice(8, 10)));
 }

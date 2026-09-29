@@ -1,195 +1,396 @@
-<div class="mx-auto max-w-[820px]">
-  <div class="mb-5 flex items-start justify-between gap-4">
-    <div>
+<!-- Nueva solicitud v2 (maqueta-permiso-nuevo.html). Estilos en permisos-v2.css, bajo .permisos-v2. -->
+<div class="permisos-v2 pn">
+  <div class="pd-barra">
+    <a class="pd-volver" routerLink="/permisos"
+      ><i aria-hidden="true" class="pi pi-arrow-left"></i>Permisos</a
+    >
+    <span class="pm-muted">/</span>
+    <span class="pd-folio">Nueva solicitud</span>
+  </div>
+  <div class="pm-encabezado">
+    <div class="pm-encabezado-texto">
       <h1>Nueva solicitud de permiso</h1>
-      <p class="text-gx-muted text-sm">
-        Contá el motivo con claridad: esto queda como respaldo y lo lee quien aprueba.
-      </p>
+      <p>Cuenta el motivo con claridad: queda como respaldo y lo lee quien aprueba.</p>
     </div>
-    <p-button
-      label="Volver"
-      icon="pi pi-arrow-left"
-      severity="secondary"
-      [text]="true"
-      routerLink="/permisos"
-    />
   </div>
 
   @if (cargando()) {
-    <div class="text-gx-muted py-10 text-center text-sm">Cargando...</div>
+    <p class="pm-muted">Cargando…</p>
   } @else {
-    <form class="gx-card flex flex-col gap-5 p-5" [formGroup]="form" (ngSubmit)="enviar()">
-      <!-- Para: la cadena por la que va a pasar, antes de enviar -->
-      <div class="border-gx-border-soft bg-gx-surface-soft rounded-lg border p-3">
-        <div class="text-gx-muted mb-2 text-[0.62rem] font-semibold tracking-wider uppercase">
-          Le va a llegar a
-        </div>
-        @if (cadena(); as c) {
-          <div class="flex flex-wrap items-center gap-x-2 gap-y-2">
-            @if (primerDestino(); as d) {
-              <span class="flex items-center gap-1.5">
-                <span
-                  class="bg-gx-primary flex size-7 items-center justify-center rounded-full text-[0.6rem] font-bold text-white"
-                >
-                  {{ iniciales(d.quien) }}
-                </span>
-                <span class="text-sm">
-                  <span class="font-semibold">{{ nombre(d.quien) }}</span>
-                  <span class="text-gx-muted"> · {{ d.etapa }}</span>
-                </span>
+    <form class="pn-grid" [formGroup]="form" (ngSubmit)="enviar()" novalidate>
+      <section class="pm-card pn-form">
+        <!-- ① Para quien: RRHH elige de la lista de siempre; el resto ve su nombre -->
+        <div class="pn-paso">
+          <div class="pn-paso-titulo" id="pn-t1"><b>1</b>¿Para quién es?</div>
+          @let p = persona();
+          @if (esGestor()) {
+            <div class="pn-persona-sel">
+              <span class="pm-foto pn-foto-30" aria-hidden="true">
+                @if (p && !sinFoto().has(p.id)) {
+                  <img [src]="foto(p.id)" alt="" (error)="sinFotoDe(p.id)" />
+                } @else {
+                  {{ iniciales(p?.nombre ?? '?') }}
+                }
               </span>
-              <i class="pi pi-arrow-right text-gx-muted text-xs"></i>
-            } @else {
-              <p-tag severity="secondary" value="Tu area no tiene jefe asignado" />
-              <i class="pi pi-arrow-right text-gx-muted text-xs"></i>
-            }
-            <span class="flex items-center gap-1.5">
-              <span
-                class="bg-gx-heading flex size-7 items-center justify-center rounded-full text-[0.6rem] font-bold text-white"
+              <p-select
+                appendTo="body"
+                formControlName="empleadoId"
+                ariaLabelledBy="pn-t1"
+                [options]="empleados()"
+                optionLabel="nombre"
+                optionValue="id"
+                [filter]="true"
+                filterBy="nombre"
+                [showClear]="true"
+                [placeholder]="
+                  'Yo mismo' + (p ? ' · ' + p.nombre + (p.area ? ' · ' + p.area : '') : '')
+                "
+                styleClass="pn-select"
+                (onChange)="cambiarPersona()"
+                (onClear)="cambiarPersona()"
               >
-                RH
+                <ng-template #selectedItem let-e>
+                  <span class="pn-opcion">
+                    <strong>{{ e.nombre }}</strong>
+                    @if (e.area) {
+                      <span class="pm-muted">· {{ e.area.nombre }}</span>
+                    }
+                  </span>
+                </ng-template>
+                <ng-template #item let-e>
+                  <span class="pn-opcion">
+                    <span class="pm-foto pn-foto-26" aria-hidden="true">{{
+                      iniciales(e.nombre)
+                    }}</span>
+                    <strong>{{ e.nombre }}</strong>
+                    @if (e.area) {
+                      <span class="pm-muted">· {{ e.area.nombre }}</span>
+                    }
+                  </span>
+                </ng-template>
+              </p-select>
+            </div>
+            <span class="pn-ayuda">Puedes registrar la solicitud a nombre de otra persona.</span>
+          } @else if (p) {
+            <div class="pn-caja-persona">
+              <span class="pm-foto pn-foto-30" aria-hidden="true">
+                @if (!sinFoto().has(p.id)) {
+                  <img [src]="foto(p.id)" alt="" (error)="sinFotoDe(p.id)" />
+                } @else {
+                  {{ iniciales(p.nombre) }}
+                }
               </span>
-              <span class="text-sm">
-                <span class="font-semibold">RRHH</span>
-                <span class="text-gx-muted"> · aprobacion final</span>
+              <span
+                ><strong>{{ p.nombre }}</strong>
+                @if (p.area) {
+                  <span class="pm-muted"> · {{ p.area }}</span>
+                }
               </span>
-            </span>
-          </div>
-          @if (c.area) {
-            <div class="text-gx-muted mt-2 text-xs">
-              Area: <span class="font-semibold">{{ c.area.nombre }}</span>
             </div>
           }
-        }
-      </div>
+        </div>
 
-      @if (esGestor()) {
-        <label class="flex flex-col gap-1.5">
-          <span class="text-gx-muted text-xs font-semibold">Registrar a nombre de</span>
-          <p-select
-            appendTo="body"
-            formControlName="empleadoId"
-            [options]="empleados()"
-            optionLabel="nombre"
-            optionValue="id"
-            [filter]="true"
-            filterBy="nombre"
-            [showClear]="true"
-            placeholder="Yo mismo"
-            styleClass="w-full"
-            (onChange)="cargarCadena()"
-            (onClear)="cargarCadena()"
-          />
-        </label>
-      }
-
-      <div class="grid gap-4 sm:grid-cols-2">
-        <label class="flex flex-col gap-1.5">
-          <span class="text-gx-muted text-xs font-semibold">Tipo de permiso</span>
-          <p-select
-            appendTo="body"
-            formControlName="tipo"
-            [options]="tipos"
-            optionLabel="label"
-            optionValue="value"
-            styleClass="w-full"
-          />
-        </label>
-
-        <label class="flex flex-col gap-1.5">
-          <span class="text-gx-muted text-xs font-semibold">Dias solicitados</span>
-          <p-datepicker
-            appendTo="body"
-            formControlName="rango"
-            selectionMode="range"
-            dateFormat="dd/mm/yy"
-            [readonlyInput]="true"
-            [showIcon]="true"
-            placeholder="Elegí uno o varios dias"
-            styleClass="w-full"
-          />
-        </label>
-      </div>
-
-      <label class="flex items-center gap-2">
-        <p-checkbox formControlName="medioDia" [binary]="true" inputId="medioDia" />
-        <span class="text-sm">Es medio dia</span>
-      </label>
-
-      <!-- Vacacion: lo que esta solicitud hace con el saldo, antes de enviar (ADR-022) -->
-      @if (esVacacion()) {
-        @if (previa(); as p) {
-          @if (p.aplica) {
-            <div class="border-gx-border-soft bg-gx-surface-soft rounded-lg border p-3 text-sm">
-              <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                <span>
-                  <b class="text-gx-navy text-lg tabular-nums">{{ fmtDias(p.dias ?? 0) }}</b>
-                  {{ p.dias === 1 ? 'dia habil' : 'dias habiles' }}
-                  <span class="text-gx-muted text-xs">(sin feriados ni descansos)</span>
+        <!-- ② Tipo: los mismos tipos de siempre, como tarjetas -->
+        <div class="pn-paso" role="radiogroup" aria-labelledby="pn-t2">
+          <div class="pn-paso-titulo" id="pn-t2"><b>2</b>Tipo de permiso</div>
+          <div class="pn-tipos">
+            @for (t of tarjetas(); track t.value) {
+              <label class="pn-tile" [class.pn-tile-on]="valor().tipo === t.value">
+                <input type="radio" name="tipo" formControlName="tipo" [value]="t.value" />
+                <span class="pn-ti"><i aria-hidden="true" class="pi {{ t.icono }}"></i></span>
+                <span class="pn-tile-texto">
+                  <strong>{{ t.label }}</strong>
+                  <span class="pm-muted">{{ t.linea }}</span>
                 </span>
-                <span class="text-gx-muted">
-                  Saldo: <b class="text-gx-ink tabular-nums">{{ fmtDias(p.saldoActual ?? 0) }}</b>
-                  <i class="pi pi-arrow-right mx-1 text-[0.6rem]"></i>
-                  <b class="tabular-nums" [class.text-gx-danger]="(p.saldoDespues ?? 0) < 0" [class.text-gx-ink]="(p.saldoDespues ?? 0) >= 0">{{ fmtDias(p.saldoDespues ?? 0) }}</b>
-                </span>
-                @if (p.periodo) {
-                  <span class="text-gx-muted">Periodo {{ p.periodo }} de 3 en la gestion</span>
+                <span class="pn-rd" aria-hidden="true"></span>
+              </label>
+            }
+          </div>
+          @if (form.controls.tipo.touched && form.controls.tipo.invalid) {
+            <span class="pn-error">Elige el tipo de permiso.</span>
+          }
+        </div>
+
+        <!-- ③ Dias: un rango (la API guarda desde-hasta) y el medio dia de siempre -->
+        <div class="pn-paso">
+          <div class="pn-paso-titulo">
+            <b>3</b>¿Qué días?<span class="pn-paso-nota">Toca el primer y el último día</span>
+          </div>
+          <div class="pn-dias">
+            @let cal = calendario();
+            <div class="pn-cal">
+              <div class="pn-cal-cab">
+                <button
+                  type="button"
+                  class="pm-ibtn pn-cal-flecha"
+                  aria-label="Mes anterior"
+                  (click)="moverMes(-1)"
+                >
+                  <i aria-hidden="true" class="pi pi-chevron-left"></i>
+                </button>
+                <strong>{{ cal.titulo }}</strong>
+                <button
+                  type="button"
+                  class="pm-ibtn pn-cal-flecha"
+                  aria-label="Mes siguiente"
+                  (click)="moverMes(1)"
+                >
+                  <i aria-hidden="true" class="pi pi-chevron-right"></i>
+                </button>
+              </div>
+              <div class="pn-g7" role="group" [attr.aria-label]="'Días de ' + cal.titulo">
+                @for (d of ['L', 'M', 'M', 'J', 'V', 'S', 'D']; track $index) {
+                  <b aria-hidden="true">{{ d }}</b>
+                }
+                @for (v of cal.vacios; track $index) {
+                  <span class="pn-e"></span>
+                }
+                @for (d of cal.dias; track d.fecha) {
+                  <button
+                    type="button"
+                    [class.pn-finde]="d.finde"
+                    [class.pn-sel]="d.elegido"
+                    [class.pn-hoy]="d.hoy"
+                    [attr.aria-pressed]="d.elegido"
+                    [attr.aria-label]="
+                      diaCorto(d.fecha) + (d.otraAusencia ? ', alguien del área falta' : '')
+                    "
+                    (click)="elegirDia(d.fecha)"
+                  >
+                    {{ d.dia }}
+                    @if (d.otraAusencia) {
+                      <em></em>
+                    }
+                  </button>
                 }
               </div>
-              @for (b of p.bloqueos ?? []; track b) {
-                <div class="text-gx-danger mt-2 flex items-start gap-1.5 text-xs font-semibold">
-                  <i class="pi pi-ban mt-0.5"></i>{{ b }}
+              <div class="pn-cal-leyenda">
+                <span><i class="pn-ley-sel"></i>Elegido</span>
+                @if (otrasAusencias().length) {
+                  <span
+                    ><i class="pn-ley-otra"></i>Alguien de {{ p?.yo === false ? 'su' : 'tu' }} área
+                    falta</span
+                  >
+                }
+              </div>
+            </div>
+
+            <div class="pn-dias-lado">
+              @if (elegidos(); as s) {
+                <div class="pn-chips">
+                  <span class="pn-dchip">
+                    {{ rangoLargo() ? 'Desde ' : '' }}{{ diaCorto(s.desde) }}
+                    <button
+                      type="button"
+                      [attr.aria-label]="'Quitar ' + diaCorto(s.desde)"
+                      (click)="quitar('desde')"
+                    >
+                      ×
+                    </button>
+                  </span>
+                  @if (s.hasta !== s.desde) {
+                    <span class="pn-dchip">
+                      {{ rangoLargo() ? 'Hasta ' : '' }}{{ diaCorto(s.hasta) }}
+                      <button
+                        type="button"
+                        [attr.aria-label]="'Quitar ' + diaCorto(s.hasta)"
+                        (click)="quitar('hasta')"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  }
                 </div>
+              } @else {
+                <span class="pn-ayuda">Todavía no elegiste días.</span>
               }
-              @for (a of p.avisos ?? []; track a) {
-                <div class="text-gx-warn mt-2 flex items-start gap-1.5 text-xs font-semibold">
-                  <i class="pi pi-exclamation-triangle mt-0.5"></i>{{ a }}
-                </div>
-              }
-              @for (s of p.solapamientos ?? []; track s) {
-                <div class="text-gx-muted mt-2 flex items-start gap-1.5 text-xs">
-                  <i class="pi pi-users mt-0.5"></i>{{ s }} tambien esta de vacacion en esas fechas; tu jefe lo va a ver.
-                </div>
+              <label class="pn-sw">
+                <input type="checkbox" formControlName="medioDia" />
+                <span aria-hidden="true"></span>
+                <strong>Es medio día</strong>
+              </label>
+              <span class="pn-ayuda">Cuenta como medio día solo si eliges un día.</span>
+              @if (form.controls.rango.touched && form.controls.rango.invalid) {
+                <span class="pn-error">Elige al menos un día.</span>
               }
             </div>
+          </div>
+        </div>
+
+        <!-- ④ Motivo: el mensaje de siempre (minimo 3 caracteres, sin tope) -->
+        <div class="pn-paso">
+          <label class="pn-paso-titulo" for="pn-motivo"><b>4</b>Motivo</label>
+          <textarea
+            id="pn-motivo"
+            class="pn-ta"
+            formControlName="motivo"
+            rows="5"
+            placeholder="Explica el motivo del permiso…"
+            [class.pn-ta-error]="form.controls.motivo.touched && form.controls.motivo.invalid"
+          ></textarea>
+          <div class="pn-ta-pie">
+            <span class="pn-ayuda"
+              >Sé específico: qué, dónde y por qué no se puede hacer fuera del horario.</span
+            >
+            <span class="pn-ayuda pm-num"
+              >{{ largoMotivo() }} {{ largoMotivo() === 1 ? 'carácter' : 'caracteres' }}</span
+            >
+          </div>
+          @if (form.controls.motivo.touched && form.controls.motivo.invalid) {
+            <span class="pn-error">Escribe el motivo (al menos 3 caracteres).</span>
           }
-        } @else if (calculandoPrevia()) {
-          <div class="text-gx-muted text-xs">Calculando dias habiles y saldo...</div>
+        </div>
+      </section>
+
+      <!-- ============ Resumen: se actualiza con cada cambio ============ -->
+      <aside class="pm-card pn-resumen" aria-label="Resumen de la solicitud">
+        <h2 class="pm-h2">Resumen</h2>
+        @if (p && !p.yo) {
+          <div class="pd-kv">
+            <span>Para</span><strong>{{ p.nombre }}</strong>
+          </div>
+        }
+        <div class="pd-kv">
+          <span>Tipo</span><strong>{{ tipoNombre() }}</strong>
+        </div>
+        <div class="pd-kv">
+          <span>Días</span><strong>{{ diasTexto() ?? '—' }}</strong>
+        </div>
+        <div class="pd-kv pn-total">
+          <span>Total</span>
+          <strong class="pm-num">
+            @if (total(); as t) {
+              <span class="pn-total-n">{{ t.texto }}</span> <small>{{ t.unidad }}</small>
+            } @else {
+              —
+            }
+          </strong>
+        </div>
+        <div class="pd-kv">
+          <span>Vacaciones</span>
+          <strong class="pm-num">
+            @if (esVacacion()) {
+              @if (previa(); as pv) {
+                @if (pv.aplica) {
+                  {{ fmtDias(pv.diasHabiles ?? pv.dias ?? 0) }} hábiles ·
+                  {{ fmtDias(pv.saldoActual ?? 0) }} →
+                  <span class="pd-azul" [class.pm-malo]="(pv.saldoDespues ?? 0) < 0"
+                    >{{ fmtDias(pv.saldoDespues ?? 0) }} días</span
+                  >
+                }
+              } @else if (calculandoPrevia()) {
+                Calculando…
+              } @else {
+                Descuenta{{ saldo() !== null ? ' · saldo ' + fmtDias(saldo() ?? 0) : '' }}
+              }
+            } @else {
+              No descuenta{{ saldo() !== null ? ' · saldo ' + fmtDias(saldo() ?? 0) : '' }}
+            }
+          </strong>
+        </div>
+        @if (esVacacion() && previa()?.aplica) {
+          <span class="pn-ayuda">
+            Días hábiles: sin feriados ni descansos.
+            @if (previa()?.periodo; as periodo) {
+              Período {{ periodo }} de 3 en la gestión.
+            }
+          </span>
+        }
+
+        <!-- Lo que ya avisaba la previa: frenos del saldo, avisos y quien mas falta -->
+        @for (b of previa()?.bloqueos ?? []; track b) {
+          <div class="pn-alerta pn-alerta-mala" role="alert">
+            <i aria-hidden="true" class="pi pi-ban"></i><span>{{ b }}</span>
+          </div>
+        }
+        @for (a of previa()?.avisos ?? []; track a) {
+          <div class="pn-alerta">
+            <i aria-hidden="true" class="pi pi-exclamation-triangle"></i><span>{{ a }}</span>
+          </div>
+        }
+        @for (x of ausentesEnFechas(); track x.id) {
+          <div class="pn-alerta">
+            <i aria-hidden="true" class="pi pi-users"></i
+            ><span
+              ><strong>{{ x.nombre }}</strong> también estará fuera {{ x.cuando }}.</span
+            >
+          </div>
+        } @empty {
+          @for (s of previa()?.solapamientos ?? []; track s) {
+            <div class="pn-alerta">
+              <i aria-hidden="true" class="pi pi-users"></i
+              ><span
+                ><strong>{{ s }}</strong> también está de vacación en esas fechas; el jefe lo va a
+                ver.</span
+              >
+            </div>
+          }
+        }
+
+        <!-- La cadena de siempre: jefe de area (o el de arriba) y RRHH. El alta directa de RRHH no pasa por ella -->
+        @if (altaDirecta()) {
+          <div class="pn-cadena">
+            <span class="pm-lbl">Alta directa de RR.HH.</span>
+            <div class="pn-eslabon">
+              <span class="pn-rh" aria-hidden="true">RH</span>
+              <span class="pn-eslabon-texto"
+                ><strong>Queda aprobada al enviarla</strong
+                ><span class="pm-muted"
+                  >Al registrarla a nombre de otra persona no pasa por su jefe</span
+                ></span
+              >
+            </div>
+          </div>
         } @else {
-          <div class="text-gx-muted text-xs">Elegi las fechas para ver cuantos dias habiles son y como queda tu saldo.</div>
+          <div class="pn-cadena">
+            <span class="pm-lbl">Le va a llegar a</span>
+            @if (primerDestino(); as d) {
+              <div class="pn-eslabon">
+                <span class="pn-cn">1</span>
+                <span class="pm-foto pn-foto-30" aria-hidden="true">{{
+                  inicialesDe(d.quien)
+                }}</span>
+                <span class="pn-eslabon-texto"
+                  ><strong>{{ nombre(d.quien) }}</strong
+                  ><span class="pm-muted">{{ d.etapa }}</span></span
+                >
+              </div>
+            } @else if (cadena()) {
+              <span class="pn-ayuda"
+                >{{ p?.yo === false ? 'Su' : 'Tu' }} área no tiene jefe asignado: va directo a
+                RR.HH.</span
+              >
+            }
+            <div class="pn-eslabon">
+              <span class="pn-cn">{{ primerDestino() ? 2 : 1 }}</span>
+              <span class="pn-rh" aria-hidden="true">RH</span>
+              <span class="pn-eslabon-texto"
+                ><strong>Recursos Humanos</strong
+                ><span class="pm-muted">Aprobación final</span></span
+              >
+            </div>
+          </div>
         }
-      }
+        <p class="pn-ayuda pn-nota">Un día con permiso aprobado no cuenta como falta.</p>
 
-      <label class="flex flex-col gap-1.5">
-        <span class="text-gx-muted text-xs font-semibold">Mensaje</span>
-        <textarea
-          pTextarea
-          formControlName="motivo"
-          rows="7"
-          placeholder="Explicá el motivo del permiso..."
-          class="w-full"
-        ></textarea>
-        @if (form.controls.motivo.touched && form.controls.motivo.invalid) {
-          <span class="text-gx-danger text-xs">Escribí el motivo (al menos 3 caracteres).</span>
-        }
-      </label>
-
-      <div class="border-gx-border-soft flex items-center justify-end gap-2 border-t pt-4">
-        <p-button
-          label="Cancelar"
-          severity="secondary"
-          [text]="true"
-          routerLink="/permisos"
-          type="button"
-        />
-        <p-button
-          label="Enviar solicitud"
-          icon="pi pi-send"
-          type="submit"
-          [loading]="enviando()"
-          [disabled]="enviando() || bloqueada()"
-        />
-      </div>
+        <div class="pn-botones">
+          <button
+            type="submit"
+            class="pm-btn pm-btn-primario pn-enviar"
+            [disabled]="!puedeEnviar()"
+          >
+            <i
+              aria-hidden="true"
+              class="pi"
+              [class.pi-send]="!enviando()"
+              [class.pi-spin]="enviando()"
+              [class.pi-spinner]="enviando()"
+            ></i
+            >Enviar solicitud
+          </button>
+          <a class="pm-btn pm-btn-suave pn-cancelar" routerLink="/permisos">Cancelar</a>
+        </div>
+      </aside>
     </form>
   }
 </div>

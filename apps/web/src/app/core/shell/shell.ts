@@ -325,8 +325,8 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly pantallaCompleta = computed(
     () =>
       ['/agenda', '/inicio', '/configuracion', '/anuncios', '/mi-asistencia'].some((r) => this.rutaActual().startsWith(r)) ||
-      // Permisos v2: la lista y el detalle; el formulario y Vacaciones siguen con su ancho
-      /^\/permisos(\/\d+)?([?#]|$)/.test(this.rutaActual()),
+      // Permisos v2: la lista, el detalle y la nueva solicitud; Vacaciones sigue con su ancho
+      /^\/permisos(\/(\d+|nuevo))?([?#]|$)/.test(this.rutaActual()),
   );
 
   protected readonly bandeja = signal(0);

@@ -1168,3 +1168,57 @@ También se corrige un error: una solicitud cancelada ya no imprime
 **Estilos:** están en `permisos-v2.css`, bajo `.permisos-v2`, con las
 variables compartidas y la fuente de la app. El shell da pantalla completa a
 `/permisos` y `/permisos/<nº>`. El formulario y Vacaciones mantienen su ancho.
+
+## ADR-043 · Nueva solicitud de permiso v2 según maqueta, con la misma API (2026-09-29)
+
+**Contexto.** Se pidió llevar /permisos/nuevo a `maqueta-permiso-nuevo.html`
+sin tocar el backend, la API, las validaciones ni la cadena de aprobación.
+El usuario reiteró: "No cambies nada de la API".
+
+**Decisión.** Hay dos columnas: el formulario en 4 pasos y un resumen fijo a
+la derecha, con "← Permisos / Nueva solicitud" arriba.
+1. **¿Para quién es?**
+   - RR.HH. (`permisos.gestionar`) usa el mismo listado de `/empleados`, con
+     foto o iniciales y área, y al cambiar de persona se recargan su cadena,
+     su saldo y las ausencias.
+   - El resto ve solo su nombre y área, sin desplegable.
+2. **Tipo:** los mismos 6 tipos, como tarjetas radio, con el nombre y el orden
+   de la maqueta y una línea que dice qué descuentan. Vacación y "a cuenta"
+   muestran el saldo (`/vacaciones/mias`, o `/vacaciones/:id` si RR.HH.
+   eligió a otra persona).
+3. **¿Qué días?:** un calendario del mes siempre visible.
+   - **Elige un rango, no días sueltos:** la API guarda desde–hasta. El
+     primer toque marca el día, el segundo cierra el rango y un tercero
+     empieza de nuevo.
+   - Etiquetas con × para quitar un extremo.
+   - Se puede elegir cualquier día, como antes; los fines de semana van en
+     gris claro.
+   - "Es medio día" es el mismo campo, con la ayuda "cuenta como medio día
+     solo si eliges un día", que es como lo cuenta el saldo.
+   - El punto naranja sale de `/agenda/ausencias` (ADR-025), solo para quien
+     tiene esa capa (jefe y RR.HH.).
+4. **Motivo:** textarea grande, con ayuda y contador. No hay tope de
+   caracteres, ni antes ni ahora; el mínimo sigue en 3.
+
+**El resumen:**
+- Muestra tipo, días, total (medio día = 0,5) y el efecto en vacaciones: la
+  previa de siempre con días hábiles, saldo antes → después, período,
+  bloqueos y avisos.
+- Avisa quién más del área falta: con la capa de ausencias, o con los
+  solapamientos de la previa.
+- Muestra "Le va a llegar a" (jefe con nombre y cargo → RR.HH.), la nota de
+  la falta, Enviar (el mismo `POST /permisos`) y Cancelar.
+- **Alta directa:** si RR.HH. registra a otra persona, la API la crea ya
+  aprobada (caso V1). El resumen lo dice en vez de mostrar una cadena por la
+  que no va a pasar.
+
+**Validaciones:** son las de antes (tipo, días, motivo de al menos 3, y los
+bloqueos del saldo). Los errores van en rojo debajo de cada campo, y Enviar
+queda deshabilitado hasta que todo esté completo.
+
+**Celular:** el resumen va debajo y Enviar queda fijo abajo, sobre la barra
+del menú.
+
+**Lo que no se tomó de la maqueta:**
+- **Mañana/Tarde:** el sistema no lo guarda.
+- **Selección de días sueltos:** exigiría varias solicitudes o cambiar la API.
