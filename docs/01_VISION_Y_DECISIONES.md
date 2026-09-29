@@ -1292,3 +1292,49 @@ usuario pidió dos cambios:
     del saldo". Es el mismo criterio que la API.
   - "Volver" cierra sin aprobar.
   - El endpoint y la lógica de aprobación no cambian.
+
+## ADR-046 · Integración con ERPNext: un solo código, quién manda en cada dato (2026-09-29)
+
+**Contexto.** Terminado el frontend v2, el usuario quiere dos versiones: una
+**con ERPNext** y otra **independiente**. Se revisaron los datos reales de los
+dos lados (`19_INTEGRACION_ERPNEXT.md` §9):
+- `gemmatex-dev` tiene los 48 empleados activos con sus datos reales, pero sin
+  ID de biométrico.
+- Nuestro PIN se repite entre sucursales, y una persona puede tener varias
+  fichas.
+- No hay ningún dato común entre los dos sistemas.
+
+**Decisión.**
+- **Un solo código,** en este repositorio: el módulo ERPNext es opcional y
+  está apagado por defecto. Apagado, la app no llama a ERPNext. Se trabaja en
+  la rama `feat/erpnext`; el tag `antes-de-erpnext` marca la versión
+  independiente, y cada fase se mergea a `master` con el módulo apagado.
+- **Quién manda:**
+  - **El ERP,** en los datos de la persona: nombre completo, cargo, fecha de
+    ingreso y baja.
+  - **Nuestra app,** en la asistencia (PIN, sucursal, horario, organigrama,
+    marcas y el cálculo del día), los permisos con sus aprobaciones y el
+    **saldo de vacaciones** según la ley boliviana. Este usa la fecha de
+    ingreso del ERP.
+- **Vínculo:** nuestra app guarda qué ficha corresponde a qué `HR-EMP-…`, en
+  una tabla propia. Varias fichas pueden apuntar a la misma persona. Se arma
+  con propuestas por nombre, desempatadas por sucursal, y confirmación de
+  RRHH. No se usa el PIN como clave.
+- **Qué viaja al ERP:**
+  - **las marcas,** como registro, desde siempre: `Employee Checkin` sin
+    cálculo, con el código `HR-EMP`;
+  - **el día calculado,** que saltea los días con licencia;
+  - **los permisos aprobados,** como `Leave Application`. Licencia médica y
+    "otro" son con goce.
+  - Los usuarios (cuentas) no se sincronizan.
+- **La compañía del ERP es configurable.** "GEMMATEX (Demo)" es la de
+  desarrollo.
+
+**Consecuencias.**
+- **Al tomar la fecha de ingreso del ERP, los saldos de vacaciones cambian.**
+  Todavía no hay producción, así que no hay saldos reales que cuidar.
+- **El orden importa:** la licencia se manda antes que el día calculado,
+  porque el ERP crea la asistencia de la licencia y rechaza una licencia sobre
+  un día "Presente".
+- **Quedan abiertas:** dónde vivirá ERPNext en producción, la planilla y la
+  copia de saldos de vacaciones en el ERP.

@@ -158,12 +158,16 @@ planilla, las ventas y la contabilidad usen la asistencia, los permisos y el
 organigrama de acá. Investigación, plan por fases y decisiones pendientes en
 [`19_INTEGRACION_ERPNEXT.md`](19_INTEGRACION_ERPNEXT.md).
 
-**Propuesta de producto (2026-09-29, a confirmar):**
-- Dos formas de venderla, **independiente** y **con ERPNext**, con **un solo
-  código**. La integración es un módulo que se prende por instalación, no un
-  proyecto aparte.
-- Se trabaja en la rama `feat/erpnext`, con un tag `antes-de-erpnext` y un
-  segundo entorno de dev (ver `19_INTEGRACION_ERPNEXT.md` §8).
+**Decidido (2026-09-29, ADR-046):**
+- **Producto:** dos formas de venderla, **independiente** y **con ERPNext**,
+  con **un solo código**. La integración es un módulo que se prende por
+  instalación.
+- **Datos:** el ERP manda en los datos de la persona y nuestra app en la
+  asistencia, los permisos y el saldo de vacaciones.
+- **Dónde se trabaja:** rama `feat/erpnext` (tag `antes-de-erpnext` = la
+  versión independiente) y un segundo entorno de dev.
+- Decisiones, análisis con datos reales y fases en `19_INTEGRACION_ERPNEXT.md`
+  §0, §5 y §9.
 
 ---
 
