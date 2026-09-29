@@ -1,0 +1,601 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import type { UsuarioSesion } from '@asistencia/shared';
+import {
+  estadoCivilDesdeErp,
+  generoDesdeErp,
+  nombrePropio,
+  separarNombre,
+  sugerirVinculos,
+  tipoContratoDesdeErp,
+} from '@asistencia/domain';
+import { Prisma } from '@asistencia/db';
+import { PrismaService } from '../prisma/prisma.service';
+import { AreasService } from '../config/areas.service';
+import { FichasService } from '../fichas/fichas.service';
+import { config } from '../config';
+import { ErpnextCliente, type EmpleadoErpDto } from './erpnext.cliente';
+
+const CLAVE_AJUSTE = 'integracion.erpnext';
+
+interface AjusteErp {
+  activa: boolean;
+  compania: string | null;
+}
+
+/**
+ * Campos de la ficha que manda el ERP cuando tiene el dato (ADR-047). Los que
+ * vinieron del ERP quedan de solo lectura en la app (`erp_vinculo.campos_erp`).
+ * El cargo no esta: arma el organigrama de la app y se aplica persona por persona.
+ */
+export const CAMPOS_DEL_ERP = [
+  'nombres',
+  'apellidoPaterno',
+  'apellidoMaterno',
+  'fechaNacimiento',
+  'genero',
+  'emailCorporativo',
+  'fechaIngreso',
+  'salarioBasico',
+  'tipoContrato',
+  'banco',
+  'numeroCuenta',
+] as const;
+type CampoErp = (typeof CAMPOS_DEL_ERP)[number];
+
+/** Contacto: se editan en la app; del ERP solo se completan si en la ficha estan vacios. */
+const CAMPOS_CONTACTO = ['telefono', 'emailPersonal', 'direccion', 'estadoCivil'] as const;
+type CampoContacto = (typeof CAMPOS_CONTACTO)[number];
+
+const ETIQUETAS: Record<CampoErp | CampoContacto | 'cargo' | 'contacto' | 'baja', string> = {
+  nombres: 'Nombres',
+  apellidoPaterno: 'Apellido paterno',
+  apellidoMaterno: 'Apellido materno',
+  fechaNacimiento: 'Fecha de nacimiento',
+  genero: 'Genero',
+  emailCorporativo: 'Correo corporativo',
+  fechaIngreso: 'Fecha de ingreso',
+  salarioBasico: 'Salario basico (Bs)',
+  tipoContrato: 'Tipo de contrato',
+  banco: 'Banco',
+  numeroCuenta: 'Numero de cuenta',
+  telefono: 'Telefono',
+  emailPersonal: 'Correo personal',
+  direccion: 'Direccion',
+  estadoCivil: 'Estado civil',
+  cargo: 'Cargo',
+  contacto: 'Contacto de emergencia',
+  baja: 'Baja',
+};
+
+/** Estados del ERP que son una baja. Suspendido no: se avisa, no se desactiva. */
+const ESTADOS_DE_BAJA = new Set(['Left', 'Inactive']);
+
+export type ReglaCambio = 'erp' | 'si_vacio' | 'cargo' | 'baja';
+
+export interface CambioFicha {
+  campo: string;
+  etiqueta: string;
+  regla: ReglaCambio;
+  actual: string | null;
+  delErp: string | null;
+}
+
+type FichaActual = Prisma.EmpleadoFichaGetPayload<{ include: { contactos: true } }> | null;
+
+/**
+ * Integracion con ERPNext, fase 1 (ADR-047): configuracion, prueba de
+ * conexion, emparejar fichas con empleados del ERP y traer sus datos. En el
+ * ERP solo se lee.
+ */
+@Injectable()
+export class IntegracionesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly erp: ErpnextCliente,
+    private readonly areas: AreasService,
+    private readonly fichas: FichasService,
+  ) {}
+
+  // ---------- configuracion ----------
+
+  private async ajuste(empresaId: number): Promise<AjusteErp> {
+    const fila = await this.prisma.client.ajuste.findUnique({
+      where: { empresaId_clave: { empresaId, clave: CLAVE_AJUSTE } },
+    });
+    const v = (fila?.valor ?? {}) as Partial<AjusteErp>;
+    return { activa: v.activa === true, compania: typeof v.compania === 'string' ? v.compania : null };
+  }
+
+  /** La compania elegida en la pantalla, o la del servidor. */
+  private async compania(empresaId: number): Promise<string> {
+    const c = (await this.ajuste(empresaId)).compania || config.erp.compania;
+    if (!c) throw new BadRequestException('Elegi primero la compania del ERP');
+    return c;
+  }
+
+  async estado(empresaId: number) {
+    const a = await this.ajuste(empresaId);
+    return {
+      configurado: this.erp.configurado,
+      host: this.erp.host,
+      activa: a.activa && this.erp.configurado,
+      compania: a.compania || config.erp.compania || null,
+      companiaDelServidor: config.erp.compania || null,
+    };
+  }
+
+  async guardar(u: UsuarioSesion, input: { activa?: boolean; compania?: string | null }) {
+    const previo = await this.ajuste(u.empresaId);
+    const nuevo: AjusteErp = {
+      activa: input.activa ?? previo.activa,
+      compania: input.compania === undefined ? previo.compania : input.compania?.trim() || null,
+    };
+    if (nuevo.activa && !this.erp.configurado) {
+      throw new BadRequestException('Falta la direccion o la clave del ERP en el servidor');
+    }
+    if (nuevo.activa && !(nuevo.compania || config.erp.compania)) {
+      throw new BadRequestException('Elegi la compania del ERP antes de prender la integracion');
+    }
+    await this.prisma.client.ajuste.upsert({
+      where: { empresaId_clave: { empresaId: u.empresaId, clave: CLAVE_AJUSTE } },
+      create: { empresaId: u.empresaId, clave: CLAVE_AJUSTE, valor: { ...nuevo } },
+      update: { valor: { ...nuevo } },
+    });
+    await this.auditar(u, 'integracion.configurar', 'ajuste', CLAVE_AJUSTE, previo, nuevo);
+    return this.estado(u.empresaId);
+  }
+
+  /** Prueba de conexion: quien soy en el ERP, que companias hay y cuantos empleados veo. */
+  async probar(u: UsuarioSesion) {
+    const [usuario, companias] = await Promise.all([this.erp.usuarioConectado(), this.erp.companias()]);
+    const compania = (await this.ajuste(u.empresaId)).compania || config.erp.compania || null;
+    let empleados: number | null = null;
+    let activos: number | null = null;
+    if (compania && companias.includes(compania)) {
+      const lista = await this.erp.empleados(compania);
+      empleados = lista.length;
+      activos = lista.filter((e) => e.status === 'Active').length;
+    }
+    return { usuario, companias, compania, companiaExiste: !!compania && companias.includes(compania), empleados, activos };
+  }
+
+  // ---------- emparejar personas ----------
+
+  private nombreErp(e: EmpleadoErpDto): string {
+    return (e.employee_name || [e.first_name, e.middle_name, e.last_name].filter(Boolean).join(' ') || e.name).trim();
+  }
+
+  /**
+   * Las fichas de la app con su vinculo y la sugerencia del ERP, mas los
+   * empleados del ERP (para elegir a mano y ver los que no tienen ficha).
+   */
+  async personas(u: UsuarioSesion) {
+    const compania = await this.compania(u.empresaId);
+    const [erp, fichas, marcas] = await Promise.all([
+      this.erp.empleados(compania),
+      this.prisma.client.empleado.findMany({
+        where: { empresaId: u.empresaId },
+        select: {
+          id: true,
+          pin: true,
+          nombre: true,
+          activo: true,
+          sucursal: { select: { codigo: true } },
+          ficha: { select: { cargo: true } },
+          erpVinculo: {
+            select: { erpEmpleado: true, erpNombre: true, confirmado: true, datosTraidos: true, confirmadoPorId: true },
+          },
+        },
+        orderBy: [{ activo: 'desc' }, { sucursalId: 'asc' }, { nombre: 'asc' }],
+      }),
+      this.prisma.client.marcacion.groupBy({
+        by: ['empleadoId'],
+        where: { empresaId: u.empresaId, empleadoId: { not: null } },
+        _count: { _all: true },
+      }),
+    ]);
+    const cuantas = new Map(marcas.map((m) => [m.empleadoId, m._count._all]));
+    const porId = new Map(erp.map((e) => [e.name, e]));
+    const sugerencias = new Map(
+      sugerirVinculos(
+        fichas.map((f) => ({ empleadoId: f.id, nombre: f.nombre })),
+        erp.map((e) => ({ id: e.name, nombre: this.nombreErp(e) })),
+      ).map((s) => [s.empleadoId, s]),
+    );
+    const resumenErp = (id: string) => {
+      const e = porId.get(id);
+      return e
+        ? { id, nombre: this.nombreErp(e), cargo: e.designation, area: e.custom_gx_area, estado: e.status }
+        : { id, nombre: id, cargo: null, area: null, estado: null };
+    };
+
+    const filas = fichas.map((f) => {
+      const s = sugerencias.get(f.id);
+      const v = f.erpVinculo;
+      return {
+        empleadoId: f.id,
+        sucursal: f.sucursal.codigo,
+        pin: f.pin,
+        nombre: f.nombre,
+        activo: f.activo,
+        cargo: f.ficha?.cargo ?? null,
+        marcas: cuantas.get(f.id) ?? 0,
+        vinculo: v
+          ? v.erpEmpleado
+            ? { estado: 'vinculada' as const, erp: resumenErp(v.erpEmpleado), confirmado: v.confirmado, datosTraidos: v.datosTraidos }
+            : { estado: 'ignorada' as const, erp: null, confirmado: v.confirmado, datosTraidos: null }
+          : null,
+        sugerencia: s
+          ? {
+              estado: s.estado,
+              sugerido: s.sugerido ? resumenErp(s.sugerido) : null,
+              porDescarte: s.porDescarte,
+              candidatos: s.candidatos.slice(0, 4).map((c) => ({ ...resumenErp(c.id), puntaje: c.puntaje })),
+            }
+          : null,
+      };
+    });
+
+    const vinculados = new Map<string, number>();
+    for (const f of filas) {
+      if (f.vinculo?.estado === 'vinculada' && f.vinculo.erp) {
+        vinculados.set(f.vinculo.erp.id, (vinculados.get(f.vinculo.erp.id) ?? 0) + 1);
+      }
+    }
+    const sinVincular = filas.filter((f) => !f.vinculo);
+    return {
+      compania,
+      resumen: {
+        fichas: filas.length,
+        activas: filas.filter((f) => f.activo).length,
+        vinculadas: filas.filter((f) => f.vinculo?.estado === 'vinculada').length,
+        ignoradas: filas.filter((f) => f.vinculo?.estado === 'ignorada').length,
+        sugeridas: sinVincular.filter((f) => f.sugerencia?.estado === 'unica').length,
+        dudosas: sinVincular.filter((f) => f.sugerencia?.estado === 'dudosa').length,
+        sinPareja: sinVincular.filter((f) => f.sugerencia?.estado === 'sin_pareja').length,
+        erpActivos: erp.filter((e) => e.status === 'Active').length,
+        erpSinFicha: erp.filter((e) => e.status === 'Active' && !vinculados.has(e.name)).length,
+      },
+      fichas: filas,
+      erp: erp.map((e) => ({ ...resumenErp(e.name), fichas: vinculados.get(e.name) ?? 0 })),
+    };
+  }
+
+  private async fichaDeLaEmpresa(u: UsuarioSesion, empleadoId: number) {
+    const f = await this.prisma.client.empleado.findFirst({
+      where: { id: empleadoId, empresaId: u.empresaId },
+      select: { id: true, erpVinculo: true },
+    });
+    if (!f) throw new NotFoundException('Ficha no encontrada');
+    return f;
+  }
+
+  /**
+   * Vincula una ficha a un empleado del ERP, o la marca como "no va al ERP"
+   * (erpEmpleado null). Si cambia de persona, lo que se trajo de la otra deja
+   * de estar bloqueado.
+   */
+  async vincular(u: UsuarioSesion, empleadoId: number, erpEmpleado: string | null) {
+    const f = await this.fichaDeLaEmpresa(u, empleadoId);
+    let erpNombre: string | null = null;
+    if (erpEmpleado) {
+      const e = (await this.erp.empleados(await this.compania(u.empresaId))).find((x) => x.name === erpEmpleado);
+      if (!e) throw new BadRequestException('Ese empleado no existe en la compania del ERP');
+      erpNombre = this.nombreErp(e);
+    }
+    const mismo = f.erpVinculo?.erpEmpleado === erpEmpleado;
+    const datos = {
+      erpEmpleado,
+      erpNombre,
+      confirmadoPorId: u.id,
+      confirmado: new Date(),
+      ...(mismo ? {} : { camposErp: [], datosTraidos: null }),
+    };
+    const v = await this.prisma.client.erpVinculo.upsert({
+      where: { empleadoId },
+      create: { empleadoId, empresaId: u.empresaId, ...datos },
+      update: datos,
+    });
+    await this.auditar(
+      u,
+      erpEmpleado ? 'erp.vincular' : 'erp.ignorar',
+      'empleado',
+      String(empleadoId),
+      f.erpVinculo ? { erpEmpleado: f.erpVinculo.erpEmpleado } : null,
+      { erpEmpleado, erpNombre },
+    );
+    return v;
+  }
+
+  async desvincular(u: UsuarioSesion, empleadoId: number) {
+    const f = await this.fichaDeLaEmpresa(u, empleadoId);
+    if (!f.erpVinculo) return { ok: true };
+    await this.prisma.client.erpVinculo.delete({ where: { empleadoId } });
+    await this.auditar(u, 'erp.desvincular', 'empleado', String(empleadoId), { erpEmpleado: f.erpVinculo.erpEmpleado }, null);
+    return { ok: true };
+  }
+
+  /** Confirma de una vez las sugerencias unicas de las fichas sin vinculo (todas, o las indicadas). */
+  async confirmarSugeridas(u: UsuarioSesion, empleadoIds?: number[]) {
+    const p = await this.personas(u);
+    const filtro = empleadoIds ? new Set(empleadoIds) : null;
+    const aConfirmar = p.fichas.filter(
+      (f) => !f.vinculo && f.sugerencia?.estado === 'unica' && f.sugerencia.sugerido && (!filtro || filtro.has(f.empleadoId)),
+    );
+    for (const f of aConfirmar) {
+      await this.prisma.client.erpVinculo.create({
+        data: {
+          empleadoId: f.empleadoId,
+          empresaId: u.empresaId,
+          erpEmpleado: f.sugerencia!.sugerido!.id,
+          erpNombre: f.sugerencia!.sugerido!.nombre,
+          confirmadoPorId: u.id,
+        },
+      });
+    }
+    if (aConfirmar.length) {
+      await this.auditar(u, 'erp.vincular_sugeridas', 'erp_vinculo', null, null, {
+        fichas: aConfirmar.map((f) => ({ empleadoId: f.empleadoId, erpEmpleado: f.sugerencia!.sugerido!.id })),
+      });
+    }
+    return { confirmadas: aConfirmar.length };
+  }
+
+  // ---------- datos de la persona desde el ERP ----------
+
+  /** Lo que el ERP dice de cada campo, ya en el formato de la ficha. */
+  private valoresDelErp(e: EmpleadoErpDto) {
+    const completo = e.last_name
+      ? [e.first_name, e.middle_name, e.last_name].filter(Boolean).join(' ')
+      : (e.first_name || e.employee_name || '');
+    const sep = separarNombre(completo);
+    const salario = typeof e.custom_gx_basic_salary === 'number' && e.custom_gx_basic_salary > 0 ? e.custom_gx_basic_salary : null;
+    const texto = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
+    const erp: Record<CampoErp, string | number | null> = {
+      nombres: sep.nombres,
+      apellidoPaterno: sep.apellidoPaterno,
+      apellidoMaterno: sep.apellidoMaterno,
+      fechaNacimiento: texto(e.date_of_birth),
+      genero: generoDesdeErp(e.gender),
+      emailCorporativo: texto(e.company_email)?.toLowerCase() ?? null,
+      fechaIngreso: texto(e.date_of_joining),
+      salarioBasico: salario,
+      tipoContrato: tipoContratoDesdeErp(e.employment_type),
+      banco: texto(e.bank_name),
+      numeroCuenta: texto(e.bank_ac_no),
+    };
+    const contacto: Record<CampoContacto, string | null> = {
+      telefono: texto(e.cell_number),
+      emailPersonal: texto(e.personal_email)?.toLowerCase() ?? null,
+      direccion: texto(e.current_address),
+      estadoCivil: estadoCivilDesdeErp(e.marital_status),
+    };
+    return { erp, contacto, cargo: texto(e.designation), baja: !!e.status && ESTADOS_DE_BAJA.has(e.status) };
+  }
+
+  private actual(ficha: FichaActual, campo: CampoErp | CampoContacto): string | null {
+    if (!ficha) return null;
+    const v = (ficha as Record<string, unknown>)[campo];
+    if (v === null || v === undefined || v === '') return null;
+    if (v instanceof Date) return v.toISOString().slice(0, 10);
+    if (Prisma.Decimal.isDecimal(v)) return String(Number(v));
+    return String(v);
+  }
+
+  /** Para mostrar: la cuenta del banco solo con sus ultimos 4. */
+  private mostrar(campo: string, v: string | null): string | null {
+    if (v === null) return null;
+    if (campo === 'numeroCuenta') return v.length > 4 ? `••••${v.slice(-4)}` : '••••';
+    return v;
+  }
+
+  private cambiosDe(
+    e: EmpleadoErpDto,
+    ficha: FichaActual,
+    empleadoActivo: boolean,
+  ): { cambios: CambioFicha[]; camposErp: CampoErp[] } {
+    const v = this.valoresDelErp(e);
+    const cambios: CambioFicha[] = [];
+    const camposErp: CampoErp[] = [];
+    for (const campo of CAMPOS_DEL_ERP) {
+      const delErp = v.erp[campo];
+      if (delErp === null || delErp === '') continue;
+      camposErp.push(campo);
+      const erpTexto = String(delErp);
+      const actual = this.actual(ficha, campo);
+      if (actual !== erpTexto) {
+        cambios.push({ campo, etiqueta: ETIQUETAS[campo], regla: 'erp', actual: this.mostrar(campo, actual), delErp: this.mostrar(campo, erpTexto) });
+      }
+    }
+    for (const campo of CAMPOS_CONTACTO) {
+      const delErp = v.contacto[campo];
+      if (delErp && !this.actual(ficha, campo)) {
+        cambios.push({ campo, etiqueta: ETIQUETAS[campo], regla: 'si_vacio', actual: null, delErp });
+      }
+    }
+    if (e.person_to_be_contacted?.trim() && !(ficha?.contactos.length)) {
+      const partes = [nombrePropio(e.person_to_be_contacted), e.relation?.trim(), e.emergency_phone_number?.trim()].filter(Boolean);
+      cambios.push({ campo: 'contacto', etiqueta: ETIQUETAS.contacto, regla: 'si_vacio', actual: null, delErp: partes.join(' · ') });
+    }
+    if (v.cargo && v.cargo !== (ficha?.cargo ?? null)) {
+      cambios.push({ campo: 'cargo', etiqueta: ETIQUETAS.cargo, regla: 'cargo', actual: ficha?.cargo ?? null, delErp: v.cargo });
+    }
+    if (v.baja && empleadoActivo) {
+      cambios.push({ campo: 'baja', etiqueta: ETIQUETAS.baja, regla: 'baja', actual: 'Activo', delErp: `${e.status}${e.relieving_date ? ` desde ${e.relieving_date}` : ''}` });
+    }
+    return { cambios, camposErp };
+  }
+
+  private async vinculadas(u: UsuarioSesion, empleadoIds?: number[]) {
+    return this.prisma.client.erpVinculo.findMany({
+      where: {
+        empresaId: u.empresaId,
+        erpEmpleado: { not: null },
+        ...(empleadoIds ? { empleadoId: { in: empleadoIds } } : {}),
+      },
+      include: {
+        empleado: {
+          select: {
+            id: true,
+            pin: true,
+            nombre: true,
+            activo: true,
+            sucursal: { select: { codigo: true } },
+            ficha: { include: { contactos: true } },
+          },
+        },
+      },
+      orderBy: { empleadoId: 'asc' },
+    });
+  }
+
+  /** Vista previa: que cambiaria en cada ficha vinculada si se traen los datos del ERP. */
+  async vistaPrevia(u: UsuarioSesion) {
+    const [erp, vinculos] = await Promise.all([this.erp.empleados(await this.compania(u.empresaId)), this.vinculadas(u)]);
+    const porId = new Map(erp.map((e) => [e.name, e]));
+    const fichas = vinculos.map((v) => {
+      const e = porId.get(v.erpEmpleado!);
+      const { cambios } = e ? this.cambiosDe(e, v.empleado.ficha, v.empleado.activo) : { cambios: [] };
+      return {
+        empleadoId: v.empleadoId,
+        sucursal: v.empleado.sucursal.codigo,
+        pin: v.empleado.pin,
+        nombre: v.empleado.nombre,
+        activo: v.empleado.activo,
+        erp: { id: v.erpEmpleado, nombre: e ? this.nombreErp(e) : v.erpNombre, existe: !!e },
+        datosTraidos: v.datosTraidos,
+        cambios,
+      };
+    });
+    const todos = fichas.flatMap((f) => f.cambios);
+    return {
+      fichas,
+      resumen: {
+        vinculadas: fichas.length,
+        conCambios: fichas.filter((f) => f.cambios.some((c) => c.regla !== 'cargo')).length,
+        datos: todos.filter((c) => c.regla === 'erp' || c.regla === 'si_vacio').length,
+        cargos: todos.filter((c) => c.regla === 'cargo').length,
+        bajas: todos.filter((c) => c.regla === 'baja').length,
+        noEstanEnElErp: fichas.filter((f) => !f.erp.existe).length,
+      },
+    };
+  }
+
+  /**
+   * Trae los datos del ERP a las fichas vinculadas (todas o las indicadas):
+   * lo que manda el ERP se escribe y queda bloqueado; el contacto solo si
+   * estaba vacio; la baja desactiva la ficha (nunca reactiva). El cargo no:
+   * va por aplicarCargo, persona por persona.
+   */
+  async aplicar(u: UsuarioSesion, empleadoIds?: number[]) {
+    const [erp, vinculos] = await Promise.all([
+      this.erp.empleados(await this.compania(u.empresaId)),
+      this.vinculadas(u, empleadoIds),
+    ]);
+    const porId = new Map(erp.map((e) => [e.name, e]));
+    let fichasCambiadas = 0;
+    let bajas = 0;
+    for (const v of vinculos) {
+      const e = porId.get(v.erpEmpleado!);
+      if (!e) continue;
+      const { cambios, camposErp } = this.cambiosDe(e, v.empleado.ficha, v.empleado.activo);
+      const valores = this.valoresDelErp(e);
+      const datos: Prisma.EmpleadoFichaUncheckedUpdateInput = {};
+      const antes: Record<string, string | null> = {};
+      for (const c of cambios) {
+        if (c.regla === 'erp') {
+          const campo = c.campo as CampoErp;
+          antes[campo] = this.actual(v.empleado.ficha, campo);
+          const val = valores.erp[campo];
+          (datos as Record<string, unknown>)[campo] =
+            campo === 'fechaNacimiento' || campo === 'fechaIngreso'
+              ? new Date(`${String(val)}T00:00:00Z`)
+              : campo === 'salarioBasico'
+                ? new Prisma.Decimal(Number(val))
+                : val;
+        } else if (c.regla === 'si_vacio' && c.campo !== 'contacto') {
+          const campo = c.campo as CampoContacto;
+          antes[campo] = null;
+          (datos as Record<string, unknown>)[campo] = valores.contacto[campo];
+        }
+      }
+      const traeContacto = cambios.some((c) => c.campo === 'contacto');
+      const daDeBaja = cambios.some((c) => c.regla === 'baja');
+      await this.prisma.client.$transaction(async (tx) => {
+        if (Object.keys(datos).length) {
+          await tx.empleadoFicha.upsert({
+            where: { empleadoId: v.empleadoId },
+            create: { ...(datos as Prisma.EmpleadoFichaUncheckedCreateInput), empleadoId: v.empleadoId, actualizadoPorId: u.id },
+            update: { ...datos, actualizadoPorId: u.id },
+          });
+        }
+        if (traeContacto) {
+          await tx.empleadoFicha.upsert({ where: { empleadoId: v.empleadoId }, create: { empleadoId: v.empleadoId }, update: {} });
+          await tx.contactoEmergencia.create({
+            data: {
+              empleadoId: v.empleadoId,
+              orden: 1,
+              nombre: nombrePropio(e.person_to_be_contacted!),
+              parentesco: e.relation?.trim() || null,
+              telefono: e.emergency_phone_number?.trim() || null,
+            },
+          });
+        }
+        if (daDeBaja) {
+          await tx.empleado.update({ where: { id: v.empleadoId }, data: { activo: false } });
+        }
+        await tx.erpVinculo.update({
+          where: { empleadoId: v.empleadoId },
+          data: { camposErp, datosTraidos: new Date() },
+        });
+      });
+      if (Object.keys(datos).length || traeContacto || daDeBaja) {
+        fichasCambiadas++;
+        await this.auditar(u, 'erp.traer_datos', 'empleado_ficha', String(v.empleadoId), antes, {
+          erpEmpleado: v.erpEmpleado,
+          campos: Object.keys(datos),
+          contacto: traeContacto,
+          baja: daDeBaja,
+        });
+      }
+      if (daDeBaja) bajas++;
+    }
+    // Una baja mueve la cadena de mando: los roles la siguen (ADR-024), como al dar de baja a mano.
+    if (bajas) await this.areas.sincronizarRoles(u.empresaId, u.id);
+    return { fichas: vinculos.length, fichasCambiadas, bajas };
+  }
+
+  /**
+   * El cargo del ERP en la ficha de una persona. Va por la ficha de siempre:
+   * mueve el area y los roles del organigrama como cualquier cambio de cargo.
+   */
+  async aplicarCargo(u: UsuarioSesion, empleadoId: number) {
+    const f = await this.fichaDeLaEmpresa(u, empleadoId);
+    if (!f.erpVinculo?.erpEmpleado) throw new BadRequestException('La ficha no esta vinculada al ERP');
+    const e = (await this.erp.empleados(await this.compania(u.empresaId))).find((x) => x.name === f.erpVinculo!.erpEmpleado);
+    const cargo = e?.designation?.trim();
+    if (!cargo) throw new BadRequestException('El ERP no tiene cargo para esta persona');
+    return this.fichas.guardar(u, empleadoId, { cargo });
+  }
+
+  private async auditar(
+    u: UsuarioSesion,
+    accion: string,
+    entidad: string,
+    entidadId: string | null,
+    antes: unknown,
+    despues: unknown,
+  ) {
+    await this.prisma.client.auditoria.create({
+      data: {
+        empresaId: u.empresaId,
+        usuarioId: u.id,
+        accion,
+        entidad,
+        entidadId,
+        antes: antes === null ? Prisma.JsonNull : JSON.parse(JSON.stringify(antes)),
+        despues: despues === null ? Prisma.JsonNull : JSON.parse(JSON.stringify(despues)),
+      },
+    });
+  }
+}

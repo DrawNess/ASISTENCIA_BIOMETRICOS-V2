@@ -3,6 +3,7 @@ import type { UsuarioSesion } from '@asistencia/shared';
 import { tiene } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AreasService } from '../config/areas.service';
+import { config } from '../config';
 
 export interface ContactoInput {
   orden?: number;
@@ -56,6 +57,9 @@ const CAMPOS_DEL_TRABAJADOR = [
   'titularCuenta',
 ] as const;
 
+/** El ajuste de la integracion con el ERP (lo escribe IntegracionesService, ADR-047). */
+const AJUSTE_ERP = 'integracion.erpnext';
+
 @Injectable()
 export class FichasService {
   constructor(
@@ -90,6 +94,8 @@ export class FichasService {
     if (!empleado) throw new NotFoundException('Empleado no encontrado');
     return {
       ...empleado,
+      // Con la integracion prendida, lo que vino del ERP se ve pero no se edita aca (ADR-047).
+      erp: await this.vinculoErp(u.empresaId, empleadoId),
       // Quien aprueba sus permisos: el primero de la cadena que tiene usuario (ADR-024).
       aprueba: this.areas.describirAprobador(
         await this.areas.aprobadorDe(u.empresaId, empleadoId, empleado.usuario?.id ?? null),
@@ -121,7 +127,10 @@ export class FichasService {
 
     const esStaff = tiene(u, 'fichas.gestionar');
     // El trabajador actualiza sus datos personales; lo laboral es de RRHH.
-    const datos = esStaff ? input : this.soloCamposPropios(input);
+    const datos: FichaInput = { ...(esStaff ? input : this.soloCamposPropios(input)) };
+    // Lo que vino del ERP no se pisa desde aca: manda el ERP (ADR-047).
+    const bloqueados = (await this.vinculoErp(u.empresaId, empleadoId))?.camposBloqueados ?? [];
+    for (const campo of bloqueados) delete (datos as Record<string, unknown>)[campo];
 
     const fecha = (v?: string | null): Date | null | undefined =>
       v === undefined ? undefined : v ? new Date(`${v}T00:00:00Z`) : null;
@@ -223,6 +232,21 @@ export class FichasService {
     // El cargo cambia la cadena de mando: los roles la siguen (ADR-024).
     if (esStaff) await this.areas.sincronizarRoles(u.empresaId, u.id);
     return { ...ficha, areaAsignada };
+  }
+
+  /**
+   * El vinculo de la ficha con el ERP, si la integracion esta prendida: a que
+   * empleado del ERP corresponde y que campos vinieron de alla.
+   */
+  async vinculoErp(empresaId: number, empleadoId: number) {
+    if (!(config.erp.url && config.erp.apiKey && config.erp.apiSecret)) return null;
+    const [ajuste, v] = await Promise.all([
+      this.prisma.client.ajuste.findUnique({ where: { empresaId_clave: { empresaId, clave: AJUSTE_ERP } } }),
+      this.prisma.client.erpVinculo.findUnique({ where: { empleadoId } }),
+    ]);
+    const activa = (ajuste?.valor as { activa?: boolean } | null)?.activa === true;
+    if (!activa || !v?.erpEmpleado) return null;
+    return { empleado: v.erpEmpleado, nombre: v.erpNombre, camposBloqueados: v.camposErp, datosTraidos: v.datosTraidos };
   }
 
   private soloCamposPropios(input: FichaInput): FichaInput {

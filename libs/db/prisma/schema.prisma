@@ -266,6 +266,7 @@ model Empleado {
   permisos            Permiso[]
   vacacionAjustes     VacacionAjuste[]
   jornadas            JornadaCalculada[]
+  erpVinculo          ErpVinculo?
 
   @@unique([empresaId, sucursalId, pin]) // reemplaza el hack 'LLJ-5' de V1
   @@map("empleado")
@@ -725,6 +726,26 @@ model NotificacionOutbox {
   @@index([usuarioId, leida])
   @@index([estado, programadoPara])
   @@map("notificacion_outbox")
+}
+
+/// Que ficha es que empleado del ERP (ADR-047). Varias fichas (una por
+/// sucursal donde se enrolo la persona) pueden apuntar al mismo empleado.
+/// erpEmpleado NULL = RRHH marco la ficha como "no va al ERP".
+model ErpVinculo {
+  empleadoId      Int       @id @map("empleado_id")
+  empresaId       Int       @map("empresa_id")
+  erpEmpleado     String?   @map("erp_empleado") // 'HR-EMP-00001'
+  erpNombre       String?   @map("erp_nombre") // lo que decia el ERP al vincular
+  confirmadoPorId Int?      @map("confirmado_por_id")
+  confirmado      DateTime  @default(now()) @db.Timestamptz(6)
+  datosTraidos    DateTime? @map("datos_traidos") @db.Timestamptz(6) // ultima vez que se aplicaron sus datos
+  /// Campos de la ficha que vinieron del ERP: esos no se editan en la app
+  camposErp       String[]  @default([]) @map("campos_erp")
+
+  empleado Empleado @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
+
+  @@index([empresaId, erpEmpleado])
+  @@map("erp_vinculo")
 }
 
 model Ajuste {

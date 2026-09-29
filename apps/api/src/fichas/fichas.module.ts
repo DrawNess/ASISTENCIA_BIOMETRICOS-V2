@@ -8,5 +8,6 @@ import { ConfigModule } from '../config/config.module';
   imports: [AuthModule, ConfigModule],
   controllers: [FichasController],
   providers: [FichasService],
+  exports: [FichasService],
 })
 export class FichasModule {}

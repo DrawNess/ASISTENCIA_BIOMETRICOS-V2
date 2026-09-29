@@ -1,9 +1,10 @@
 # Integración con ERPNext (RRHH)
 
-> **Estado (2026-09-29, tarde):** decidido. Se hace **en este mismo
-> repositorio**, rama `feat/erpnext` (tag `antes-de-erpnext` = la versión
-> independiente). Las decisiones están en §0 y el análisis con datos reales
-> en §9, que corrigen partes de §1 a §7. Todavía no hay código.
+> **Estado (2026-09-29, noche):** decidido y con la **fase 1 hecha**
+> (ADR-047): conexión, emparejar personas y datos desde el ERP, en la rama
+> `feat/erpnext` (tag `antes-de-erpnext` = la versión independiente). Las
+> decisiones están en §0 y el análisis con datos reales en §9, que corrigen
+> partes de §1 a §7.
 
 Objetivo: tener conectadas las dos apps. La asistencia, los permisos y el
 organigrama viven acá; ERPNext usa esos datos para la planilla, las ventas y
@@ -175,7 +176,7 @@ módulo **apagado** (§8).
   API key. El aprobador de las licencias es ese usuario.
 - **Segundo entorno de dev** en `localhost:8083` (§8).
 
-**Fase 1: conector y personas** (~1 semana)
+**Fase 1: conector y personas** (hecha, ADR-047)
 - **Módulo `integraciones`:**
   - configuración cifrada (dirección, sitio, compañía, credenciales);
   - "Probar conexión";
@@ -187,6 +188,9 @@ módulo **apagado** (§8).
 - **Datos de la persona desde el ERP:** nombre completo, cargo, fecha de
   ingreso y baja. Al cambiar la fecha de ingreso cambia el saldo de
   vacaciones, que se recalcula solo.
+
+**Fase 1b (pendiente): el contacto editado en la app se guarda en el ERP;
+la actualización de datos corre sola.**
 
 **Fase 2: marcas** (~1 semana)
 - **Todo el historial** de las fichas emparejadas, en tandas y sin duplicar.
@@ -292,6 +296,19 @@ opcional**, en este mismo repositorio, no dos copias del proyecto.
      (`docker/compose.erp.yml`); no toca el resto.
 4. **Al terminar el módulo,** se mergea a `master` **apagado por defecto**.
    Los clientes sin ERPNext no notan nada.
+
+**Usar el entorno 8083:**
+- **Levantar:**
+  `docker compose -p asistencia-erp -f docker/compose.yml -f docker/compose.erp.yml --env-file .env.erp up -d --build`.
+  El archivo `.env.erp` (no se sube) tiene `ERP_URL`, `ERP_API_KEY`,
+  `ERP_API_SECRET` y `ERP_COMPANIA`.
+- **Volver a empezar con la base de dev:**
+  1. `docker exec asistencia-v2-db-1 pg_dump -U asistencia -d asistencia -Fc > dev.dump`
+  2. En el proyecto `asistencia-erp`: `stop api`, borrar el schema `public`,
+     `pg_restore` del dump y `start api`. La API aplica las migraciones que
+     falten.
+- **Usuario de integración en `gemmatex-dev`:**
+  `integracion.asistencia@gemmatex.test`, con roles HR User y HR Manager.
 
 ## 9. Análisis con datos reales (2026-09-29, solo lectura)
 

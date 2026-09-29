@@ -155,6 +155,12 @@ export const PERMISOS = [
     label: 'Auditoria',
     descripcion: 'Quien hizo que y cuando.',
   },
+  {
+    clave: 'integraciones.gestionar',
+    grupo: 'Sistema',
+    label: 'Integraciones',
+    descripcion: 'Conectar con el ERP, emparejar personas y traer sus datos.',
+  },
 ] as const satisfies ReadonlyArray<{
   clave: string;
   grupo: 'Equipo' | 'Toda la empresa' | 'Sistema';
@@ -206,6 +212,7 @@ const SISTEMA: PermisoClave[] = [
   'equipos.gestionar',
   'auditoria.ver',
   'marcas.editar',
+  'integraciones.gestionar',
 ];
 
 /** Lo que cada rol tiene de fabrica: exactamente lo que hacia antes de existir esta pantalla. */

@@ -16,6 +16,10 @@ services:
   api:
     environment:
       WEB_ORIGIN: http://localhost:8083
+      ERP_URL: ${ERP_URL:-}
+      ERP_API_KEY: ${ERP_API_KEY:-}
+      ERP_API_SECRET: ${ERP_API_SECRET:-}
+      ERP_COMPANIA: ${ERP_COMPANIA:-}
     ports: !override
       - '127.0.0.1:8085:8080'
     networks:

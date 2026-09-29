@@ -95,16 +95,29 @@
     </p>
   }
 
+  <!-- Con la integracion prendida, lo que vino del ERP se ve con candado y se cambia alla (ADR-047) -->
+  @if (datos()?.erp; as erp) {
+    @if (erp.camposBloqueados.length) {
+      <div class="border-gx-border-soft bg-gx-surface-soft mb-4 flex items-start gap-2 rounded-lg border p-3 text-sm">
+        <i class="pi pi-lock text-gx-muted mt-0.5" aria-hidden="true"></i>
+        <span>
+          Los datos con candado vienen del ERP ({{ erp.empleado }}) y se cambian allá. El contacto, el carnet y los
+          contactos de emergencia se actualizan aquí.
+        </span>
+      </div>
+    }
+  }
+
   <div class="grid gap-4 lg:grid-cols-2">
     <!-- Datos personales -->
     <div class="gx-card">
       <h2 class="mb-3">Datos personales</h2>
       <div class="grid gap-3 sm:grid-cols-2">
         <label class="flex flex-col gap-1">
-          <span class="text-gx-muted text-xs font-semibold">Nombres</span>
+          <span class="text-gx-muted text-xs font-semibold">Nombres@if (delErp('nombres')) {<i class="pi pi-lock ml-1 text-[0.6rem]" title="Viene del ERP" aria-label="viene del ERP"></i>}</span>
           <input
             pInputText
-            [disabled]="!puedeEditar()"
+            [disabled]="!puedeEditar() || delErp('nombres')"
             [ngModel]="f().nombres"
             (ngModelChange)="set('nombres', $event)"
           />
@@ -120,29 +133,29 @@
           />
         </label>
         <label class="flex flex-col gap-1">
-          <span class="text-gx-muted text-xs font-semibold">Apellido paterno</span>
+          <span class="text-gx-muted text-xs font-semibold">Apellido paterno@if (delErp('apellidoPaterno')) {<i class="pi pi-lock ml-1 text-[0.6rem]" title="Viene del ERP" aria-label="viene del ERP"></i>}</span>
           <input
             pInputText
-            [disabled]="!puedeEditar()"
+            [disabled]="!puedeEditar() || delErp('apellidoPaterno')"
             [ngModel]="f().apellidoPaterno"
             (ngModelChange)="set('apellidoPaterno', $event)"
           />
         </label>
         <label class="flex flex-col gap-1">
-          <span class="text-gx-muted text-xs font-semibold">Apellido materno</span>
+          <span class="text-gx-muted text-xs font-semibold">Apellido materno@if (delErp('apellidoMaterno')) {<i class="pi pi-lock ml-1 text-[0.6rem]" title="Viene del ERP" aria-label="viene del ERP"></i>}</span>
           <input
             pInputText
-            [disabled]="!puedeEditar()"
+            [disabled]="!puedeEditar() || delErp('apellidoMaterno')"
             [ngModel]="f().apellidoMaterno"
             (ngModelChange)="set('apellidoMaterno', $event)"
           />
         </label>
         <label class="flex flex-col gap-1">
-          <span class="text-gx-muted text-xs font-semibold">Fecha de nacimiento</span>
+          <span class="text-gx-muted text-xs font-semibold">Fecha de nacimiento@if (delErp('fechaNacimiento')) {<i class="pi pi-lock ml-1 text-[0.6rem]" title="Viene del ERP" aria-label="viene del ERP"></i>}</span>
           <input
             type="date"
             pInputText
-            [disabled]="!puedeEditar()"
+            [disabled]="!puedeEditar() || delErp('fechaNacimiento')"
             [ngModel]="soloFecha(f().fechaNacimiento)"
             (ngModelChange)="set('fechaNacimiento', $event)"
           />
@@ -160,7 +173,7 @@
           />
         </label>
         <label class="flex flex-col gap-1">
-          <span class="text-gx-muted text-xs font-semibold">Genero</span>
+          <span class="text-gx-muted text-xs font-semibold">Genero@if (delErp('genero')) {<i class="pi pi-lock ml-1 text-[0.6rem]" title="Viene del ERP" aria-label="viene del ERP"></i>}</span>
           <p-select
             appendTo="body"
             [options]="generos"
@@ -168,7 +181,7 @@
             optionValue="value"
             [showClear]="true"
             placeholder="Elegir"
-            [disabled]="!puedeEditar()"
+            [disabled]="!puedeEditar() || delErp('genero')"
             [ngModel]="f().genero"
             (ngModelChange)="set('genero', $event)"
           />
@@ -201,13 +214,16 @@
         <label class="flex flex-col gap-1 sm:col-span-2">
           <span class="text-gx-muted text-xs font-semibold">
             Correo corporativo
+            @if (delErp('emailCorporativo')) {
+              <i class="pi pi-lock ml-1 text-[0.6rem]" title="Viene del ERP" aria-label="viene del ERP"></i>
+            }
             @if (!esStaff()) {
               <span class="font-normal">(lo administra RRHH)</span>
             }
           </span>
           <input
             pInputText
-            [disabled]="!esStaff() || !puedeEditar()"
+            [disabled]="!esStaff() || !puedeEditar() || delErp('emailCorporativo')"
             [ngModel]="f().emailCorporativo"
             (ngModelChange)="set('emailCorporativo', $event)"
           />
@@ -277,37 +293,37 @@
           }
         </label>
         <label class="flex flex-col gap-1">
-          <span class="text-gx-muted text-xs font-semibold">Fecha de ingreso</span>
+          <span class="text-gx-muted text-xs font-semibold">Fecha de ingreso@if (delErp('fechaIngreso')) {<i class="pi pi-lock ml-1 text-[0.6rem]" title="Viene del ERP" aria-label="viene del ERP"></i>}</span>
           <input
             type="date"
             pInputText
-            [disabled]="!esStaff() || !puedeEditar()"
+            [disabled]="!esStaff() || !puedeEditar() || delErp('fechaIngreso')"
             [ngModel]="soloFecha(f().fechaIngreso)"
             (ngModelChange)="set('fechaIngreso', $event)"
           />
         </label>
         @if (esStaff()) {
           <label class="flex flex-col gap-1">
-            <span class="text-gx-muted text-xs font-semibold">Salario basico (Bs)</span>
+            <span class="text-gx-muted text-xs font-semibold">Salario basico (Bs)@if (delErp('salarioBasico')) {<i class="pi pi-lock ml-1 text-[0.6rem]" title="Viene del ERP" aria-label="viene del ERP"></i>}</span>
             <input
               type="number"
               min="0"
               step="0.01"
               pInputText
-              [disabled]="!puedeEditar()"
+              [disabled]="!puedeEditar() || delErp('salarioBasico')"
               [ngModel]="f().salarioBasico"
               (ngModelChange)="set('salarioBasico', $event === '' || $event === null ? null : +$event)"
             />
           </label>
         }
         <label class="flex flex-col gap-1 sm:col-span-2">
-          <span class="text-gx-muted text-xs font-semibold">Tipo de contrato</span>
+          <span class="text-gx-muted text-xs font-semibold">Tipo de contrato@if (delErp('tipoContrato')) {<i class="pi pi-lock ml-1 text-[0.6rem]" title="Viene del ERP" aria-label="viene del ERP"></i>}</span>
           <p-select
             appendTo="body"
             [options]="contratos"
             [showClear]="true"
             placeholder="Elegir"
-            [disabled]="!esStaff() || !puedeEditar()"
+            [disabled]="!esStaff() || !puedeEditar() || delErp('tipoContrato')"
             [ngModel]="f().tipoContrato"
             (ngModelChange)="set('tipoContrato', $event)"
           />
@@ -320,19 +336,19 @@
       <h2 class="mb-3">Datos bancarios</h2>
       <div class="grid gap-3 sm:grid-cols-2">
         <label class="flex flex-col gap-1">
-          <span class="text-gx-muted text-xs font-semibold">Banco</span>
+          <span class="text-gx-muted text-xs font-semibold">Banco@if (delErp('banco')) {<i class="pi pi-lock ml-1 text-[0.6rem]" title="Viene del ERP" aria-label="viene del ERP"></i>}</span>
           <input
             pInputText
-            [disabled]="!puedeEditar()"
+            [disabled]="!puedeEditar() || delErp('banco')"
             [ngModel]="f().banco"
             (ngModelChange)="set('banco', $event)"
           />
         </label>
         <label class="flex flex-col gap-1">
-          <span class="text-gx-muted text-xs font-semibold">Numero de cuenta</span>
+          <span class="text-gx-muted text-xs font-semibold">Numero de cuenta@if (delErp('numeroCuenta')) {<i class="pi pi-lock ml-1 text-[0.6rem]" title="Viene del ERP" aria-label="viene del ERP"></i>}</span>
           <input
             pInputText
-            [disabled]="!puedeEditar()"
+            [disabled]="!puedeEditar() || delErp('numeroCuenta')"
             [ngModel]="f().numeroCuenta"
             (ngModelChange)="set('numeroCuenta', $event)"
           />

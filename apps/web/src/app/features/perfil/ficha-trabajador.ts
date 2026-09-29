@@ -56,6 +56,8 @@ interface RespuestaFicha {
   jefeDirecto: { nombres: string; via: string } | null;
   /** Quien aprueba sus permisos: el primero de la cadena que tiene usuario. */
   aprueba?: { nombres: string; via: string } | null;
+  /** Con la integracion con el ERP prendida: a quien corresponde y que campos vinieron de alla (ADR-047). */
+  erp?: { empleado: string; nombre: string | null; camposBloqueados: string[]; datosTraidos: string | null } | null;
 }
 
 const ESTADOS_CIVILES = ['Soltero', 'Casado', 'Divorciado', 'Viudo', 'Union libre'];
@@ -113,6 +115,12 @@ export class FichaTrabajador implements OnInit {
 
   /** RRHH y admin tocan tambien cargo, ingreso, contrato y correo corporativo. */
   readonly esStaff = computed(() => this.auth.tiene('fichas.gestionar'));
+  private readonly bloqueados = computed(() => new Set(this.datos()?.erp?.camposBloqueados ?? []));
+
+  /** El campo vino del ERP: se ve con candado y no se edita aca. */
+  delErp(campo: string): boolean {
+    return this.bloqueados().has(campo);
+  }
   readonly puedeEditar = computed(() => this.datos()?.puedeEditar ?? false);
 
   readonly ruta = computed(() => {

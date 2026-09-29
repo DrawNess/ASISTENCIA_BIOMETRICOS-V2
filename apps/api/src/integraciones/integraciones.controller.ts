@@ -1,0 +1,92 @@
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Put, UseGuards } from '@nestjs/common';
+import { z } from 'zod';
+import type { UsuarioSesion } from '@asistencia/shared';
+import { SessionGuard } from '../auth/session.guard';
+import { Permiso, RolesGuard } from '../auth/roles.guard';
+import { UsuarioActual } from '../auth/usuario.decorator';
+import { IntegracionesService } from './integraciones.service';
+
+const configSchema = z.object({
+  activa: z.boolean().optional(),
+  compania: z.string().trim().max(140).nullable().optional(),
+});
+
+const vinculoSchema = z.object({
+  /** 'HR-EMP-00001', o null para "no va al ERP". */
+  erpEmpleado: z.string().trim().min(1).max(140).nullable(),
+});
+
+const idsSchema = z.object({
+  empleadoIds: z.array(z.number().int().positive()).max(5000).optional(),
+});
+
+function parse<T>(schema: z.ZodType<T>, body: unknown): T {
+  const r = schema.safeParse(body ?? {});
+  if (!r.success) throw new BadRequestException(r.error.issues[0]?.message ?? 'Datos invalidos');
+  return r.data;
+}
+
+/**
+ * Integracion con ERPNext, fase 1 (ADR-047). Solo quien gestiona las
+ * integraciones (admin de fabrica). En el ERP solo se lee.
+ */
+@Controller('integraciones/erpnext')
+@UseGuards(SessionGuard, RolesGuard)
+@Permiso('integraciones.gestionar')
+export class IntegracionesController {
+  constructor(private readonly integraciones: IntegracionesService) {}
+
+  @Get()
+  estado(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.estado(u.empresaId);
+  }
+
+  @Put()
+  guardar(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    return this.integraciones.guardar(u, parse(configSchema, body));
+  }
+
+  @Post('probar')
+  @HttpCode(200)
+  probar(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.probar(u);
+  }
+
+  @Get('personas')
+  personas(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.personas(u);
+  }
+
+  @Put('personas/:empleadoId')
+  vincular(@UsuarioActual() u: UsuarioSesion, @Param('empleadoId', ParseIntPipe) id: number, @Body() body: unknown) {
+    return this.integraciones.vincular(u, id, parse(vinculoSchema, body).erpEmpleado);
+  }
+
+  @Delete('personas/:empleadoId')
+  desvincular(@UsuarioActual() u: UsuarioSesion, @Param('empleadoId', ParseIntPipe) id: number) {
+    return this.integraciones.desvincular(u, id);
+  }
+
+  @Post('personas/confirmar-sugeridas')
+  @HttpCode(200)
+  confirmarSugeridas(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    return this.integraciones.confirmarSugeridas(u, parse(idsSchema, body).empleadoIds);
+  }
+
+  @Get('datos')
+  vistaPrevia(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.vistaPrevia(u);
+  }
+
+  @Post('datos/aplicar')
+  @HttpCode(200)
+  aplicar(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    return this.integraciones.aplicar(u, parse(idsSchema, body).empleadoIds);
+  }
+
+  @Post('datos/cargo/:empleadoId')
+  @HttpCode(200)
+  aplicarCargo(@UsuarioActual() u: UsuarioSesion, @Param('empleadoId', ParseIntPipe) id: number) {
+    return this.integraciones.aplicarCargo(u, id);
+  }
+}

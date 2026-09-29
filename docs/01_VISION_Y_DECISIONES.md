@@ -1338,3 +1338,65 @@ dos lados (`19_INTEGRACION_ERPNEXT.md` §9):
   un día "Presente".
 - **Quedan abiertas:** dónde vivirá ERPNext en producción, la planilla y la
   copia de saldos de vacaciones en el ERP.
+
+## ADR-047 · ERPNext fase 1: conexión, emparejar personas y datos desde el ERP (2026-09-29)
+
+**Contexto.** Primera fase de la integración (ADR-046). El usuario pidió que
+"Mi perfil" muestre los datos reales que tiene el ERP, y acordó un reparto:
+- **Lo laboral, el sueldo, el banco, el nombre, el nacimiento y el género**
+  se editan solo en el ERP.
+- **El contacto** se edita en la app (más adelante se guardará en el ERP).
+- **El carnet y la foto** son de la app.
+
+**Decisión.**
+- **Módulo `integraciones`** (API) y la pestaña **Configuración →
+  Integraciones**, con el permiso nuevo `integraciones.gestionar` (solo admin
+  de fábrica). **En el ERP solo se lee.**
+- **Conexión:**
+  - La dirección y la clave van en variables del servidor (`ERP_URL`,
+    `ERP_API_KEY`, `ERP_API_SECRET`, `ERP_COMPANIA`), nunca en la base ni en
+    la pantalla.
+  - La clave es de un usuario del ERP con rol de RRHH, no System Manager.
+  - La pantalla muestra si están cargadas, deja elegir la compañía, prender o
+    apagar, y "Probar conexión".
+- **Emparejar:**
+  - Tabla `erp_vinculo`: ficha → `HR-EMP-…`, o "no va al ERP". Varias fichas
+    pueden ir a la misma persona.
+  - Las sugerencias salen del cruce de nombres de `libs/domain`
+    (`sugerirVinculos`, con pruebas): tolera errores de tipeo y nombres
+    pegados, y desempata por descarte. RRHH las confirma una por una o todas
+    juntas.
+  - Todo queda en auditoría.
+- **Datos de la persona:** primero una vista previa y después "Aplicar".
+  - **Manda el ERP cuando tiene el dato:** nombres y apellidos, nacimiento,
+    género, correo corporativo, ingreso, salario básico, tipo de contrato,
+    banco y número de cuenta.
+    - El nombre completo viene todo junto en el ERP: se separa con
+      `separarNombre` (las dos últimas partes son los apellidos y las
+      partículas van con el apellido).
+    - Esos campos quedan anotados en `erp_vinculo.campos_erp`, con candado.
+  - **El contacto** (teléfono, correo personal, dirección, estado civil,
+    contacto de emergencia) solo se completa si en la ficha está vacío.
+  - **Una baja** en el ERP (Left o Inactive) desactiva la ficha y reacomoda
+    los roles, como una baja a mano. Nunca reactiva.
+  - **El cargo no se aplica en bloque:** en la app arma el organigrama (de él
+    salen el jefe, quién aprueba y los roles, ADR-024). Se aplica persona por
+    persona, con un aviso.
+  - Al cambiar la fecha de ingreso, el saldo de vacaciones se recalcula solo.
+- **Candado en la ficha:** con la integración prendida, los campos
+  anotados se ven con candado y el guardado los ignora aunque alguien los
+  mande. Apagada, la ficha es editable como siempre.
+
+**Verificado en el entorno 8083 contra `gemmatex-dev`:**
+- Emparejamiento: 46 de 47 activas por sugerencia; "Gerente General" queda
+  como "no va".
+- Datos: 304 aplicados a 55 fichas; el saldo recalculado.
+- Cargo: aplicado persona por persona.
+- Candados en Mi perfil; sin acceso para no-admin; apagada, todo editable.
+- Resultado: 22/22 pruebas con Playwright y 14 pruebas unitarias nuevas.
+
+**Pendiente:**
+- **Cargo:** ¿el organigrama adopta los cargos del ERP? Hoy difieren en 33
+  de 43 personas, la mayoría porque la ficha no tenía cargo.
+- **Fase 1b:** que el contacto editado en la app se guarde en el ERP.
+- **Automático:** que la actualización corra sola (hoy es con botón).

@@ -1,0 +1,342 @@
+<!-- Configuracion → Integraciones: ERPNext, fase 1 (ADR-047). En el ERP solo se lee. -->
+<p-confirmdialog />
+
+@let e = estado();
+<div class="flex flex-col gap-4">
+  <!-- ============ Conexion ============ -->
+  <section class="gx-card">
+    <div class="flex flex-wrap items-center gap-3">
+      <div class="min-w-0 flex-1">
+        <h2 class="flex items-center gap-2">
+          ERPNext
+          @if (e) {
+            @if (!e.configurado) {
+              <span class="bg-gx-border-soft text-gx-muted rounded px-2 py-0.5 text-xs font-bold">Sin configurar</span>
+            } @else if (e.activa) {
+              <span class="bg-gx-success/15 text-gx-success rounded px-2 py-0.5 text-xs font-bold">Prendida</span>
+            } @else {
+              <span class="bg-gx-border-soft text-gx-muted rounded px-2 py-0.5 text-xs font-bold">Apagada</span>
+            }
+          }
+        </h2>
+        <p class="text-gx-muted mt-1 text-sm">
+          Apagada, la app no llama al ERP y funciona sola. Prendida, lo que vino del ERP queda con candado en las fichas
+          y se cambia allá.
+        </p>
+      </div>
+      <p-button
+        label="Probar conexión"
+        icon="pi pi-bolt"
+        severity="secondary"
+        [outlined]="true"
+        [loading]="probando()"
+        [disabled]="!e?.configurado"
+        (onClick)="probar()"
+      />
+    </div>
+
+    @if (e && !e.configurado) {
+      <p class="border-gx-border-soft bg-gx-surface-soft mt-3 rounded-lg border p-3 text-sm">
+        Falta la dirección y la clave del ERP en el servidor (<code>ERP_URL</code>, <code>ERP_API_KEY</code>,
+        <code>ERP_API_SECRET</code>). La clave es de un usuario del ERP con rol de RR.HH., nunca un System Manager.
+      </p>
+    } @else if (e) {
+      <div class="mt-4 grid gap-3 sm:grid-cols-3">
+        <div class="flex flex-col gap-1">
+          <span class="text-gx-muted text-xs font-semibold">Servidor</span>
+          <span class="font-mono text-sm">{{ e.host }}</span>
+        </div>
+        <label class="flex flex-col gap-1">
+          <span class="text-gx-muted text-xs font-semibold">Compañía del ERP</span>
+          @if (companias().length) {
+            <p-select
+              appendTo="body"
+              [options]="companias()"
+              [ngModel]="e.compania"
+              [disabled]="guardando()"
+              (ngModelChange)="guardar({ compania: $event })"
+              styleClass="w-full"
+            />
+          } @else {
+            <span class="text-sm font-semibold">
+              {{ e.compania ?? 'Sin elegir' }}
+              <span class="text-gx-muted font-normal">· "Probar conexión" para ver las demás</span>
+            </span>
+          }
+        </label>
+        <label class="flex items-center gap-2 self-end pb-1">
+          <p-checkbox
+            [binary]="true"
+            inputId="erp-activa"
+            [ngModel]="e.activa"
+            [disabled]="guardando() || !e.compania"
+            (ngModelChange)="guardar({ activa: $event })"
+          />
+          <span class="text-sm font-semibold">Integración prendida</span>
+        </label>
+      </div>
+      @if (prueba(); as p) {
+        <p class="text-gx-muted mt-3 text-sm" role="status">
+          Conectado como <b class="text-gx-ink">{{ p.usuario }}</b>
+          @if (p.companiaExiste) {
+            · {{ p.empleados }} empleados en {{ p.compania }} ({{ p.activos }} activos)
+          } @else if (p.compania) {
+            · la compañía <b>{{ p.compania }}</b> no existe en el ERP
+          }
+        </p>
+      }
+    }
+  </section>
+
+  @if (e?.configurado && e?.compania) {
+    <!-- ============ 1 · Emparejar personas ============ -->
+    <section class="gx-card">
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="min-w-0 flex-1">
+          <h2>1 · Emparejar personas</h2>
+          <p class="text-gx-muted mt-1 text-sm">
+            Cada ficha (sucursal y PIN) va con su persona en el ERP. No hay un dato común: se sugiere por nombre y lo
+            confirma RR.HH. Varias fichas de una misma persona van al mismo empleado del ERP.
+          </p>
+        </div>
+        <p-button
+          label="Actualizar"
+          icon="pi pi-refresh"
+          severity="secondary"
+          [text]="true"
+          [loading]="cargandoPersonas()"
+          (onClick)="cargarPersonas()"
+        />
+      </div>
+
+      @if (personas(); as p) {
+        <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+          <span><b>{{ p.resumen.vinculadas }}</b> de {{ p.resumen.fichas }} fichas vinculadas</span>
+          <span class="text-gx-muted">{{ p.resumen.sugeridas }} con sugerencia</span>
+          <span class="text-gx-muted">{{ p.resumen.dudosas }} dudosas</span>
+          <span class="text-gx-muted">{{ p.resumen.sinPareja }} sin pareja</span>
+          <span class="text-gx-muted">{{ p.resumen.ignoradas }} no van al ERP</span>
+          <button type="button" class="text-gx-primary font-semibold" (click)="verSinFicha.set(!verSinFicha())">
+            {{ erpSinFicha().length }} del ERP sin ficha
+          </button>
+        </div>
+
+        @if (verSinFicha()) {
+          <ul class="border-gx-border-soft mt-2 flex flex-col gap-1 rounded-lg border p-3 text-sm">
+            @for (x of erpSinFicha(); track x.id) {
+              <li>
+                <b>{{ x.nombre }}</b>
+                <span class="text-gx-muted"> · {{ x.cargo ?? 'sin cargo' }} · {{ x.area ?? '—' }} · {{ x.id }}</span>
+              </li>
+            } @empty {
+              <li class="text-gx-muted">Todos los activos del ERP tienen al menos una ficha.</li>
+            }
+          </ul>
+        }
+
+        <div class="mt-4 flex flex-wrap items-center gap-3">
+          <p-select
+            appendTo="body"
+            [options]="filtros"
+            optionLabel="label"
+            optionValue="value"
+            [ngModel]="filtro()"
+            (ngModelChange)="filtro.set($event)"
+            ariaLabel="Qué fichas mostrar"
+          />
+          <span class="flex-1"></span>
+          <p-button
+            [label]="'Confirmar ' + sugeridasVisibles().length + ' sugerencias'"
+            icon="pi pi-check"
+            [disabled]="!sugeridasVisibles().length"
+            (onClick)="confirmarSugeridas()"
+          />
+        </div>
+
+        <div class="mt-3 overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="text-gx-muted border-gx-border-soft border-b text-left text-xs">
+                <th class="py-2 pr-3 font-semibold">Ficha</th>
+                <th class="py-2 pr-3 font-semibold">En el ERP</th>
+                <th class="py-2 text-right font-semibold">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (f of filas(); track f.empleadoId) {
+                @let s = f.sugerencia;
+                <tr class="border-gx-border-soft border-b align-top">
+                  <td class="py-2.5 pr-3">
+                    <div class="font-semibold">{{ f.nombre }}</div>
+                    <div class="text-gx-muted text-xs">
+                      {{ f.sucursal }}-{{ f.pin }} · {{ f.marcas }} marcas
+                      @if (!f.activo) {
+                        · <span class="text-gx-danger font-semibold">inactiva</span>
+                      }
+                    </div>
+                  </td>
+                  <td class="py-2.5 pr-3">
+                    @if (eligiendo() === f.empleadoId) {
+                      <p-select
+                        appendTo="body"
+                        [options]="opcionesErp()"
+                        optionLabel="label"
+                        optionValue="value"
+                        [filter]="true"
+                        filterBy="label"
+                        placeholder="Buscar en el ERP"
+                        (onChange)="vincular(f, $event.value)"
+                        styleClass="w-full max-w-md"
+                        ariaLabel="Elegir la persona en el ERP"
+                      />
+                    } @else if (f.vinculo?.estado === 'vinculada' && f.vinculo?.erp; as v) {
+                      <div class="font-semibold">
+                        <i class="pi pi-link text-gx-success mr-1 text-xs" aria-hidden="true"></i>{{ v.nombre }}
+                      </div>
+                      <div class="text-gx-muted text-xs">
+                        {{ v.id }} · {{ v.cargo ?? 'sin cargo' }} · {{ v.area ?? '—' }}
+                        @if (v.estado !== 'Active') {
+                          · <span class="text-gx-danger font-semibold">{{ v.estado }}</span>
+                        }
+                      </div>
+                    } @else if (f.vinculo?.estado === 'ignorada') {
+                      <span class="text-gx-muted">No va al ERP</span>
+                    } @else if (s && s.estado === 'unica' && s.sugerido; as sug) {
+                      <div>
+                        {{ sug.nombre }}
+                        <span class="text-gx-warn text-xs font-semibold">
+                          sugerida{{ s.porDescarte ? ' (por descarte)' : '' }}
+                        </span>
+                      </div>
+                      <div class="text-gx-muted text-xs">
+                        {{ sug.id }} · {{ sug.cargo ?? 'sin cargo' }} · {{ sug.area ?? '—' }}
+                      </div>
+                    } @else if (s && s.estado === 'dudosa') {
+                      <div class="text-gx-warn text-xs font-semibold">Dudosa: elegir una</div>
+                      @for (c of s.candidatos; track c.id) {
+                        <button type="button" class="text-gx-primary block text-left text-xs font-semibold" (click)="vincular(f, c.id)">
+                          {{ c.nombre }} · {{ c.area ?? '—' }}
+                        </button>
+                      }
+                    } @else {
+                      <span class="text-gx-muted">Sin pareja por nombre</span>
+                    }
+                  </td>
+                  <td class="py-2.5 text-right whitespace-nowrap">
+                    @if (eligiendo() === f.empleadoId) {
+                      <p-button label="Cancelar" size="small" severity="secondary" [text]="true" (onClick)="eligiendo.set(null)" />
+                    } @else {
+                      @if (!f.vinculo && s && s.estado === 'unica' && s.sugerido; as sug) {
+                        <p-button label="Confirmar" size="small" (onClick)="vincular(f, sug.id)" />
+                      }
+                      <p-button
+                        [label]="f.vinculo?.estado === 'vinculada' ? 'Cambiar' : 'Elegir'"
+                        size="small"
+                        severity="secondary"
+                        [text]="true"
+                        (onClick)="eligiendo.set(f.empleadoId)"
+                      />
+                      @if (!f.vinculo) {
+                        <p-button label="No va" size="small" severity="secondary" [text]="true" (onClick)="vincular(f, null)" />
+                      } @else {
+                        <p-button label="Quitar" size="small" severity="danger" [text]="true" (onClick)="quitar(f)" />
+                      }
+                    }
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="3" class="text-gx-muted py-6 text-center">No hay fichas en este filtro.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else if (cargandoPersonas()) {
+        <p class="text-gx-muted mt-3 text-sm">Leyendo los empleados del ERP…</p>
+      }
+    </section>
+
+    <!-- ============ 2 · Datos desde el ERP ============ -->
+    <section class="gx-card">
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="min-w-0 flex-1">
+          <h2>2 · Datos desde el ERP</h2>
+          <p class="text-gx-muted mt-1 text-sm">
+            Nombre, nacimiento, ingreso, salario, contrato y banco los manda el ERP cuando los tiene. El contacto solo se
+            completa si en la ficha está vacío. Una baja en el ERP desactiva la ficha (nunca la reactiva). El cargo arma el
+            organigrama: va persona por persona.
+          </p>
+        </div>
+        <p-button
+          label="Ver qué cambia"
+          icon="pi pi-eye"
+          severity="secondary"
+          [outlined]="true"
+          [loading]="cargandoPrevia()"
+          (onClick)="verPrevia()"
+        />
+        @if (previa()?.resumen?.conCambios) {
+          <p-button label="Aplicar a todas" icon="pi pi-download" [loading]="aplicando()" (onClick)="aplicarTodo()" />
+        }
+      </div>
+
+      @if (previa(); as v) {
+        <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+          <span><b>{{ v.resumen.conCambios }}</b> de {{ v.resumen.vinculadas }} fichas vinculadas con datos para traer</span>
+          <span class="text-gx-muted">{{ v.resumen.datos }} datos</span>
+          <span class="text-gx-muted">{{ v.resumen.bajas }} bajas</span>
+          <span class="text-gx-muted">{{ v.resumen.cargos }} cargos distintos</span>
+          @if (v.resumen.noEstanEnElErp) {
+            <span class="text-gx-danger font-semibold">{{ v.resumen.noEstanEnElErp }} vinculadas ya no están en el ERP</span>
+          }
+        </div>
+
+        <div class="mt-3 flex flex-col gap-3">
+          @for (f of conCambios(); track f.empleadoId) {
+            <div class="border-gx-border-soft rounded-lg border">
+              <div class="bg-gx-surface-soft flex flex-wrap items-center gap-2 rounded-t-lg px-3 py-2">
+                <span class="font-semibold">{{ f.nombre }}</span>
+                <span class="text-gx-muted text-xs">{{ f.sucursal }}-{{ f.pin }} → {{ f.erp.nombre }} ({{ f.erp.id }})</span>
+                @if (f.datosTraidos) {
+                  <span class="text-gx-muted text-xs">· traídos {{ f.datosTraidos | date: 'dd/MM/yyyy HH:mm' }}</span>
+                }
+                <span class="flex-1"></span>
+                @if (tieneDatos(f)) {
+                  <p-button label="Aplicar" size="small" [text]="true" [disabled]="aplicando()" (onClick)="aplicar(f.empleadoId)" />
+                }
+              </div>
+              <table class="w-full text-sm">
+                <tbody>
+                  @for (c of f.cambios; track c.campo) {
+                    <tr class="border-gx-border-soft border-t">
+                      <td class="w-44 px-3 py-1.5 font-semibold">{{ c.etiqueta }}</td>
+                      <td class="text-gx-muted px-3 py-1.5">{{ c.actual ?? '—' }}</td>
+                      <td class="px-3 py-1.5"><i class="pi pi-arrow-right text-gx-muted mr-1 text-[0.6rem]" aria-hidden="true"></i>{{ c.delErp }}</td>
+                      <td class="px-3 py-1.5 text-right">
+                        @if (c.regla === 'cargo') {
+                          <p-button label="Cambiar cargo" size="small" severity="secondary" [text]="true" (onClick)="aplicarCargo(f, c)" />
+                        } @else {
+                          <span
+                            class="text-xs font-semibold"
+                            [class.text-gx-primary]="c.regla === 'erp'"
+                            [class.text-gx-muted]="c.regla === 'si_vacio'"
+                            [class.text-gx-danger]="c.regla === 'baja'"
+                          >
+                            {{ reglas[c.regla] }}
+                          </span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @empty {
+            <p class="text-gx-muted text-sm">Las fichas vinculadas ya tienen los datos del ERP.</p>
+          }
+        </div>
+      }
+    </section>
+  }
+</div>
