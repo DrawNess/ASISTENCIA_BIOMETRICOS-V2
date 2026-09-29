@@ -128,6 +128,16 @@ VPS nuevo en <1 hora.
 
 ---
 
+## Después del frontend — Integración con ERPNext (RRHH)
+
+Cuando se termine el frontend y los arreglos pendientes: conectar esta app con
+el ERPNext de Gemmatex (v16 + Frappe HR) para que la planilla, las ventas y la
+contabilidad usen la asistencia, los permisos y el organigrama de acá.
+Investigación, plan por fases y decisiones pendientes en
+[`19_INTEGRACION_ERPNEXT.md`](19_INTEGRACION_ERPNEXT.md).
+
+---
+
 ## Riesgos y mitigaciones
 
 | Riesgo                                                        | Mitigación                                                                                                                                                                     |
