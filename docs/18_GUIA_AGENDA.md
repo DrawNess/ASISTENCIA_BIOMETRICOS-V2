@@ -1,22 +1,67 @@
 # Guía de la Agenda (qué puede hacer y hasta dónde)
 
-Estado al 2026-09-25, rama `feat/reportes-tablero`. Sirve para revisar en
-dev con las cuentas de prueba (clave de dev para todas).
+Estado al 2026-09-29, `master` 74177b2 (Agenda v2: ADR-036 y ADR-038). Sirve
+para revisar en dev con las cuentas de prueba (clave de dev para todas).
 
 ## 1. Qué hay en la pantalla
 
-- **Calendario** (día, semana, mes, lista) con capas: eventos (azul),
-  citas (verde agua), tareas (color por prioridad), feriados, tus permisos
-  aprobados y, si tenés gente a cargo, **Ausencias de mi equipo** (naranja,
-  con interruptor). "Ver agenda de…" muestra la de un compañero: con
-  detalle si es de tu equipo o tu área, como "Ocupado" si no.
-- **Panel de tareas** a la derecha: tarea rápida con Enter, pendientes,
-  y "del equipo" para jefes, RRHH y admin.
-- Capa **Cumpleaños** (fucsia, con interruptor): la gente de tu área y, si
-  sos jefe, tu equipo; RRHH y admin, toda la empresa. Sale de la fecha de
-  nacimiento de la ficha; solo el nombre, sin la edad.
-- Botones: **En mi celular**, **Mis citas** (si las citas están prendidas) y
-  un solo **Nuevo**: el clic crea un evento; el menú ofrece tarea y cita.
+- **Barra propia:**
+  - ☰ (muestra u oculta el panel izquierdo) y "+ Crear", que aparece cuando el
+    panel está oculto.
+  - Hoy, ‹ ›, el título del mes y una lupa que filtra por título.
+  - **"Ver agenda de…":** superpone la agenda de un compañero, con búsqueda y
+    una × para salir.
+  - El selector de vista: Año, Mes, Semana, Día y Lista.
+- **Panel izquierdo plegable:**
+  - Crear y un mini calendario que lleva a la fecha.
+  - "Buscar personas" (lo mismo que "Ver agenda de…").
+  - **Capas** en lugar de la leyenda:
+    - Mis calendarios: Eventos, Citas, Tareas y Permisos.
+    - Otros calendarios: Ausencias de mi equipo (naranja), Cumpleaños (solo el
+      nombre, sin la edad) y Feriados en Bolivia.
+
+  Las capas y el panel se recuerdan en el navegador. Por debajo de 1280 px el
+  panel arranca oculto. Al pie están **Mis citas** (si las citas están
+  prendidas) y **En mi celular**.
+- **Panel derecho:**
+  - "Mis tareas": tarea rápida con Enter, Pendientes, Hechas y Equipo (jefes,
+    RR.HH. y admin).
+  - "Próximas ausencias" de los próximos 30 días: las del equipo para quien lo
+    tiene; si no, tus permisos aprobados.
+- **Vista Año,** al estilo Google: doce meses chicos.
+  - Cada día con algo va en negrita, con hasta tres puntos de color.
+  - Tocar un día abre un recuadro con lo que hay, más "Ver el día" y
+    "Agendar".
+  - El nombre del mes lleva a ese mes.
+- **Vista Lista,** en tabla y centrada en las tareas:
+  - **"Tareas de la semana":** marcar como hecha, tarea y nota, prioridad,
+    asignada a, asignada por, fecha límite y estado.
+  - **"También esta semana":** ausencias, permisos, eventos, feriados y
+    cumpleaños, una fila por cada uno.
+- **Qué se ve de otro** con "Ver agenda de…":
+  - **Con detalle:**
+    - con "Agenda de todos" (admin y RR.HH.), todo;
+    - con "Agenda de mi equipo" (jefes), su gente y su área;
+    - el resto, los de su misma área.
+  - **Fuera de eso,** los eventos y permisos salen como "Ocupado" y las tareas
+    no se ven.
+
+### 1.1 Enlaces directos (ADR-038)
+
+- `/agenda?evento=ID` va a la fecha del evento y lo abre.
+- `/agenda?tarea=ID` abre la tarea.
+- `/agenda?celular=1` abre el enlace para el teléfono.
+
+Los usan la campanita y los avisos del Inicio. Si el evento o la tarea ya no
+existen, un aviso lo dice.
+
+### 1.2 Eventos que vienen de un anuncio
+
+"Agregar a mi agenda" en un anuncio crea el evento en tu agenda.
+- No se arrastra ni se edita, porque su fecha la pone el anuncio.
+- Dice de dónde viene y tiene "Ver anuncio".
+- Cancelarlo se llama "Quitar de mi agenda", y se puede volver a sumar desde
+  el anuncio.
 
 ## 2. Eventos
 

@@ -52,6 +52,12 @@ desarrollo con hot-reload ver [docs/08_ENTORNO_DEV.md](docs/08_ENTORNO_DEV.md).
 | 13  | [docs/13_PLAN_MARCAJE_GLOBAL.md](docs/13_PLAN_MARCAJE_GLOBAL.md)   | Plan por fases: "enrolar una vez, marcar en cualquier sucursal"     |
 | 14  | [docs/14_TESIS_BIOMETRICOS_ZKTECO.md](docs/14_TESIS_BIOMETRICOS_ZKTECO.md) | Tesis técnica: protocolo push por dentro, formatos reales, versiones del mercado y trampas |
 | 15  | [docs/15_CASO_DESFASE_HORARIO.md](docs/15_CASO_DESFASE_HORARIO.md) | Caso de estudio: el desfase horario de los equipos nuevos, paso a paso |
+| 16  | [docs/16_VACACIONES.md](docs/16_VACACIONES.md)                   | Vacaciones: saldo por gestión, adelanto, días tomados (LGT)          |
+| 17  | [docs/17_GUIA_PERMISOS.md](docs/17_GUIA_PERMISOS.md)             | Guía de Permisos: flujo, pantallas v2, hoja impresa, límites        |
+| 18  | [docs/18_GUIA_AGENDA.md](docs/18_GUIA_AGENDA.md)                 | Guía de la Agenda: vistas, capas, eventos, tareas, citas, celular   |
+| 19  | [docs/19_INTEGRACION_ERPNEXT.md](docs/19_INTEGRACION_ERPNEXT.md) | Integración con ERPNext: plan, dos modos de venta, decisiones        |
+| 20  | [docs/20_GUIA_MI_ASISTENCIA.md](docs/20_GUIA_MI_ASISTENCIA.md)   | Guía de Mi asistencia: estados del día, panel, origen de marcas     |
+| 21  | [docs/21_GUIA_ANUNCIOS.md](docs/21_GUIA_ANUNCIOS.md)             | Guía del tablón de Anuncios: muro, audiencias, fotos, rendimiento   |
 
 ## Referencia obligada
 

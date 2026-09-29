@@ -203,3 +203,57 @@ Las estimaciones son gruesas.
 3. **Planilla:** si se hace en ERPNext o solo se guarda la ficha.
 4. **Vacaciones:** si el saldo sigue en nuestra app (recomendado).
 5. **Opción de conexión:** la 1 (recomendada), la 2 o la 3 de la sección 4.
+6. **Modelo de producto:** confirmar "un solo código con el módulo opcional"
+   (sección 8) en vez de dos proyectos.
+7. **Sitio para desarrollar:** se sugiere `gemmatex-dev` (`127.0.0.1:8090`,
+   con la app propia) y no `frontend`, que está abierto a la red.
+
+## 8. Dos modos de venta, un solo código (propuesta 2026-09-29)
+
+El usuario quiere dos versiones: una que funcione **con ERPNext** y otra
+**independiente**. La propuesta es que sean **la misma app con un módulo
+opcional**, no dos copias del proyecto.
+
+**Por qué no dos copias:**
+- Cada arreglo y cada mejora habría que hacerlos dos veces, y en pocos meses
+  serían dos productos distintos.
+- Se duplican los builds, los despliegues, las pruebas y la documentación.
+
+**Cómo quedaría:**
+- **Modo independiente** (el de hoy, por defecto): el módulo está apagado.
+  - La app no llama a ERPNext para nada.
+  - El menú no cambia.
+  - Las tablas del módulo existen, pero quedan vacías.
+- **Modo con ERPNext:** en Configuración → Integraciones se cargan la
+  dirección, el sitio y las credenciales, y se elige qué se sincroniza. Es la
+  misma imagen de Docker; lo decide la configuración de cada instalación.
+- **Si ERPNext no responde,** la app sigue marcando y calculando igual, y los
+  envíos quedan en cola con reintentos (fase 1).
+- **Para vender:** "independiente" es el producto de hoy, y "con ERPNext" un
+  complemento que se puede cobrar aparte. El módulo se piensa para varios
+  sistemas (`integraciones`), así que más adelante podría sumar otros.
+- **Solo tendría sentido separar** si en la versión con ERPNext cambiara quién
+  manda. Por ejemplo, si los empleados se crearan en ERPNext o los permisos se
+  aprobaran allá. Aun así, se resuelve con un ajuste ("de dónde salen las
+  personas: de la app o de ERPNext"), no con otro proyecto.
+
+**Cómo se organiza el trabajo:**
+1. **Tag `antes-de-erpnext`** sobre `master` (74177b2): la versión
+   independiente tal como quedó el 2026-09-29. Es una foto fija; se puede
+   volver o desplegar desde ahí.
+2. **Rama `feat/erpnext`** desde `master`, en el worktree
+   `ASISTENCIA_BIOMETRICOS-V2-wt`. Mientras tanto, `master` sigue siendo la
+   versión independiente, lista para desplegar, y los arreglos urgentes van a
+   `master` (y se traen a la rama).
+3. **Segundo entorno de dev,** porque la integración agrega tablas
+   (migraciones). Si caen en la base de dev de siempre, al volver a `master`
+   Prisma pediría resetearla, y **nunca se resetea**.
+   - `localhost:8081`: la versión independiente, con su base de siempre
+     (proyecto compose `asistencia-v2`).
+   - `localhost:8083`: la conectada a ERPNext, con proyecto compose aparte
+     (`asistencia-erp`), su propia base (copia de la de dev, en el puerto
+     5433) y el receptor apagado, porque el 8000 lo usa el otro entorno.
+   - Hace falta un archivo chico de Docker para los puertos
+     (`docker/compose.erp.yml`); no toca el resto.
+4. **Al terminar el módulo,** se mergea a `master` **apagado por defecto**.
+   Los clientes sin ERPNext no notan nada.

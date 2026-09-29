@@ -128,13 +128,42 @@ VPS nuevo en <1 hora.
 
 ---
 
+## Estado al 2026-09-29 — Frontend v2
+
+Las páginas principales se rehicieron según las maquetas del usuario, con el
+mismo flujo y casi la misma API (patrón en `05_DESIGN_SYSTEM.md` §8):
+
+| Página | ADR | Guía |
+|---|---|---|
+| Inicio | ADR-033 a ADR-035 | — |
+| Agenda | ADR-036, ADR-038 | [`18_GUIA_AGENDA.md`](18_GUIA_AGENDA.md) |
+| Anuncios | ADR-037, ADR-039 | [`21_GUIA_ANUNCIOS.md`](21_GUIA_ANUNCIOS.md) |
+| Mi asistencia | ADR-040, ADR-041 | [`20_GUIA_MI_ASISTENCIA.md`](20_GUIA_MI_ASISTENCIA.md) |
+| Permisos (lista, detalle, nueva solicitud, hoja impresa) | ADR-042 a ADR-045 | [`17_GUIA_PERMISOS.md`](17_GUIA_PERMISOS.md) |
+
+- **Merge:** todo está en `master` (74177b2, 2026-09-29).
+- **Producción no está actualizada.** Falta el despliegue, que trae una
+  migración; checklist en `10_DESPLIEGUE_VPS_STAGING.md` §10.
+- **Pendientes chicos, ideas sin flujo todavía:**
+  - "Solicitar corrección" y "Exportar" en Mi asistencia;
+  - confirmar "Cancelar solicitud" en Permisos;
+  - razón social y código del formato impreso configurables (hoy van fijos).
+
+---
+
 ## Después del frontend — Integración con ERPNext (RRHH)
 
-Cuando se termine el frontend y los arreglos pendientes: conectar esta app con
-el ERPNext de Gemmatex (v16 + Frappe HR) para que la planilla, las ventas y la
-contabilidad usen la asistencia, los permisos y el organigrama de acá.
-Investigación, plan por fases y decisiones pendientes en
+Conectar esta app con el ERPNext de Gemmatex (v16 + Frappe HR), para que la
+planilla, las ventas y la contabilidad usen la asistencia, los permisos y el
+organigrama de acá. Investigación, plan por fases y decisiones pendientes en
 [`19_INTEGRACION_ERPNEXT.md`](19_INTEGRACION_ERPNEXT.md).
+
+**Propuesta de producto (2026-09-29, a confirmar):**
+- Dos formas de venderla, **independiente** y **con ERPNext**, con **un solo
+  código**. La integración es un módulo que se prende por instalación, no un
+  proyecto aparte.
+- Se trabaja en la rama `feat/erpnext`, con un tag `antes-de-erpnext` y un
+  segundo entorno de dev (ver `19_INTEGRACION_ERPNEXT.md` §8).
 
 ---
 

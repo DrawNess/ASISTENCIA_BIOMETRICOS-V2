@@ -1,0 +1,162 @@
+# Guía de Permisos (qué puede hacer y hasta dónde)
+
+Estado al 2026-09-29, `master` 74177b2 (Permisos v2: ADR-042 a ADR-045).
+Sirve para revisar en dev con las cuentas de prueba, que usan la clave de dev.
+
+## 1. El flujo (no cambió con el rediseño)
+
+```
+Solicitud  →  Jefe de área (etapa 1)  →  RR.HH. (etapa final)  →  Aprobado
+                    ↘ Rechazado (con motivo)     ↘ Rechazado (con motivo)
+Quien pidió puede cancelar mientras está pendiente.
+```
+
+- **Quién aprueba la etapa 1:** queda anotado al crear la solicitud, según la
+  cadena de mando del organigrama (ADR-023, ADR-024). Es quien ocupa el cargo
+  de arriba y tiene usuario; si no hay, el jefe del área; si no, el de más
+  arriba. Si nadie de la cadena tiene usuario, **no hay etapa 1**: la
+  solicitud arranca en RR.HH.
+- **Alta directa:** si RR.HH. o admin registran una solicitud a nombre de
+  otra persona, la API la crea **ya aprobada** (caso V1), sin avisos.
+- **Vacación y "a cuenta de vacación"** descuentan del saldo (ADR-022). Al
+  pedir, la previa calcula días hábiles, saldo antes → después, período de la
+  gestión, avisos y bloqueos. Un bloqueo impide enviar.
+- Un día con permiso aprobado **no cuenta como falta** en la asistencia.
+
+## 2. Pantallas
+
+### 2.1 Lista `/permisos`
+
+- **Pestañas:** Mis solicitudes (n) · Por aprobar (n, en rojo si hay) ·
+  Historial. La pestaña queda en la dirección (`?pestana=bandeja` o
+  `?pestana=historial`) y el detalle vuelve a ella.
+- **Permisos / Vacaciones** (arriba) lleva a otra página
+  (`/permisos/vacaciones`); no filtra esta lista.
+- **Mis solicitudes,** agrupadas en En trámite, Aprobadas, Rechazadas y
+  Canceladas. Solo salen los grupos con algo. Cada fila muestra:
+  - el tipo con su ícono;
+  - las fechas en palabras ("6 – 18 sep 2026 · 13 días");
+  - el motivo;
+  - los pasos reales (Enviado → Jefe → RR.HH.);
+  - "Con Victor Manuel hace 2 días", "Con RR.HH. hace 3 h" o
+    "Aprobado el 26 sep", y la etiqueta de estado;
+  - Imprimir (ícono de impresora; la misma hoja que el detalle), Ver y Cancelar (solo mientras está
+    pendiente).
+
+  Tocar la fila abre el detalle.
+- **Por aprobar,** para jefes, RR.HH. y admin: foto, qué pide, desde cuándo
+  espera y "Te toca". Revisar abre el detalle. Aprobar pide confirmación y
+  Rechazar pide el motivo.
+- **Historial:** el componente de siempre, con sus filtros, a todo el ancho.
+- **Columna derecha:**
+  - "Tus vacaciones": disponibles, ganados, usados y en trámite, con la
+    misma cuenta que la página de Vacaciones.
+  - "¿Cómo funciona?", con el nombre de tu jefe.
+
+### 2.2 Detalle `/permisos/:id`
+
+- **Barra:** "← Permisos / Solicitud Nº X", Imprimir, el menú ⋯ (Corregir y
+  Cancelar solicitud) y, si te toca, Rechazar y Aprobar.
+- **Encabezado:** tipo y duración, estado ("Esperando tu aprobación" si te
+  toca), la persona con foto, área, sucursal e ID, y Desde → Hasta.
+- **Recorrido horizontal:** Enviada → Jefe de área → RR.HH. → Permiso
+  aprobado, con quién y cuándo. Mientras RR.HH. no resuelve, figuran todos
+  sus nombres.
+- **Motivo** como mensaje, el detalle (tipo, fechas, días hábiles, sucursal) y
+  un mini calendario. Los puntos naranjas marcan otras ausencias del área.
+- **"Si la apruebas":** saldo antes → después y quién más falta esas fechas.
+- **Conversación privada:** la ven el solicitante, su jefe y RR.HH. Enter
+  envía y Shift+Enter hace un salto de línea.
+- **Aprobar** abre un modal con el resumen y lo que pasa después ("Pasa a
+  RR.HH." o "Queda aprobada"). Volver no aprueba.
+- **Cancelada o rechazada:** aviso arriba y los días tachados.
+
+### 2.3 Nueva solicitud `/permisos/nuevo`
+
+Cuatro pasos y un resumen fijo a la derecha:
+
+1. **¿Para quién es?** RR.HH. y admin eligen a cualquiera. Los demás ven solo
+   su nombre.
+2. **Tipo:** un desplegable con los 6 tipos, cada uno con su ícono y qué
+   descuenta.
+3. **¿Qué días?:** calendario del mes.
+   - El primer toque marca el día, el segundo cierra el rango y un tercero
+     empieza de nuevo.
+   - Hay etiquetas con × para quitar un extremo.
+   - "Es medio día" cuenta 0,5 solo si se elige un día.
+4. **Motivo:** mínimo 3 caracteres, sin tope, con contador.
+
+El resumen muestra tipo, días, total, vacaciones (la previa), avisos y a quién
+le llega (o "Alta directa de RR.HH."). "Enviar" queda deshabilitado hasta
+completar todo. En el celular el resumen va debajo y "Enviar" queda fijo
+abajo.
+
+### 2.4 Hoja impresa
+
+Se imprime con el botón Imprimir del detalle, el ícono de impresora de la lista o Ctrl+P en
+el detalle. Sigue el formato de RR.HH. (`impresion-permiso.pdf`):
+- **Encabezado en recuadros:** logo, "GEMMATEX TEXBOL S.R.L." y "RRHH-F-01"
+  (texto fijo), Nº y "Página 1 de N".
+- **Secciones:** I. Datos del trabajador · II. Detalle, con la duración en
+  letras y el saldo · III. Motivo y quién lo presentó · Rectificaciones (si
+  hubo) · IV. Cuadro de trámite · V. Firmas.
+- Nota del reglamento y pie con la fecha de impresión.
+- Sale en **A4 o carta** (la que tenga la impresora), en una hoja. Si el motivo
+  es muy largo, pasa a la segunda y el encabezado dice "1 de 2".
+
+## 3. Qué ve cada uno
+
+| | Trabajador | Jefe de área | RR.HH. / admin |
+|---|---|---|---|
+| Mis solicitudes | ✓ | ✓ | ✓ |
+| Historial | Lo suyo | Lo suyo, su gente y lo que le tocó aprobar | Toda la empresa |
+| Por aprobar | — | Lo que le toca (etapa 1) | Etapa final y lo que no tuvo etapa 1 |
+| Registrar a nombre de otro | — | — | ✓ (alta directa) |
+| Corregir una solicitud | — | — | ✓ |
+| Días hábiles y saldo de otra persona | — | — (ver §5) | ✓ |
+| Puntos de "otra ausencia del área" | — | Su gente | Toda la empresa, filtrada al área |
+
+Lo que decide cada permiso es el catálogo de Configuración → Permisos
+(ADR-029), no el nombre del rol.
+
+## 4. Para probar en dev
+
+| Cuenta | Para qué sirve |
+| --- | --- |
+| admin@gemmatex.com.bo | RR.HH./admin, es Jose Luis. Alta directa, corregir, aprobación final, saldo |
+| victor.manuel@gemmatex.com | Jefe de Adm. y Finanzas: aprueba la etapa 1 de Jose Luis |
+| brissa.asturillo@gemmatex.com | Trabajadora. Su jefa es Luz Esperanza (`conta.sinjefe@gemmatex.test`) |
+| rrhh@gemmatex.com.bo | RR.HH. (Monica Ruiz) |
+
+**Recorrido sugerido:**
+1. Como Brissa, pide un permiso con goce de un día, con medio día. Mira el
+   resumen: "Le va a llegar a Luz Esperanza → RR.HH.".
+2. Como Luz Esperanza, entra a Por aprobar, toca Aprobar, lee el modal
+   ("Pasa a RR.HH.") y confirma.
+3. Como admin, abre el detalle, toca Aprobar ("Queda aprobada") e imprime.
+4. Como admin, en Nueva solicitud elige a Brissa: el resumen dice "Alta
+   directa".
+5. Borra tus pruebas desde la base de dev (tablas `permiso`, `auditoria`
+   donde `entidad = 'permiso'`, y `notificacion_outbox` por
+   `payload->>'permisoId'`). **Nunca en producción.**
+
+## 5. Hasta dónde llega (límites hoy)
+
+- **Días sueltos:** no se pueden elegir días no seguidos; la API guarda un
+  rango desde–hasta. Para días sueltos, una solicitud por tramo.
+- **Mañana o tarde:** no se guarda. El medio día es uno solo por solicitud y
+  cuenta 0,5 solo si es un día.
+- **El jefe no ve el saldo de otra persona:** `/vacaciones/previa` calcula para
+  otra persona solo si quien mira gestiona vacaciones. Al jefe no se le
+  muestran días hábiles ni saldo ajenos.
+- **"También fuera esas fechas":** solo cuenta ausencias aprobadas (la capa de
+  ausencias de la agenda, ADR-025). El trabajador no la ve.
+- **Hoja impresa:**
+  - La razón social y el código del formato son texto fijo.
+  - No sabe si quien presentó la solicitud es el mismo trabajador, así que
+    dice solo "Presentado por".
+  - En una solicitud ya aprobada, el saldo que imprime es el del momento de
+    imprimir y lo que descontó, porque el saldo del día de la aprobación no
+    se guarda.
+- **Cancelar solicitud** no pide confirmación (Aprobar sí, ADR-045).
+- **Avisos:** solo dentro de la app, igual que la agenda.

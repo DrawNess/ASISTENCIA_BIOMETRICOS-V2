@@ -1109,7 +1109,8 @@ adaptar la maqueta a lo que ya existe, sin sumar funciones.
     `PermisoCamino`;
   - "Con [jefe] hace X", "Con RR.HH. hace X" o "Aprobado el …", y la etiqueta
     de estado;
-  - 🖨, Ver y Cancelar (solo mientras está pendiente, como antes).
+  - Imprimir (ícono de impresora), Ver y Cancelar (solo mientras está
+    pendiente, como antes).
 - **Tocar la fila** abre el detalle.
 - **Por aprobar:** foto, qué pide, desde cuándo espera y "Te toca". Revisar
   abre el detalle. Aprobar y Rechazar (con motivo) siguen en la fila, como
@@ -1141,7 +1142,7 @@ adaptar la maqueta a lo que ya existe, sin sumar funciones.
 - **Columna derecha:** "Si la apruebas" y la conversación, con el mismo
   endpoint de mensajes. Enter envía.
 - **Cancelada o rechazada:** un aviso arriba y los días tachados.
-- **El 🖨 de la lista:** abre el detalle con `?imprimir=1`, que imprime la
+- **La impresora de la lista:** abre el detalle con `?imprimir=1`, que imprime la
   misma hoja y quita el parámetro.
 
 **Datos que solo se muestran si la API los calcula bien** (sin cambiar la API):

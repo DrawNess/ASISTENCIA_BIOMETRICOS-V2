@@ -276,8 +276,9 @@ tiene un trazo parecido y no pide credito.
 
 ## 7. Reglas de calidad visual
 
-- Tipografía: Inter (self-hosted) — evolución del system stack de V1, misma
-  sensación, mejor consistencia entre SO.
+- Tipografía: la pila del sistema (`--font-sans` en `styles.css`: -apple-system,
+  Segoe UI, Roboto, Helvetica, Arial). Se había planeado Inter; quedó la del
+  sistema, que es la que usan todas las páginas, también las v2 (§8).
 - Densidad: compacta en tablas (RRHH vive en ellas), cómoda en forms.
 - Todos los estados: loading (skeletons), vacío (EmptyState con acción),
   error (Toast + retry). V1 no los tenía y se nota.
@@ -288,3 +289,75 @@ tiene un trazo parecido y no pide credito.
 - **Sin emoticones** en la interfaz, textos del sistema y documentación
   (regla del proyecto). Los estados se comunican con color, iconos Lucide y
   texto.
+
+## 8. Páginas v2 (según maquetas, 2026-09)
+
+Desde el Inicio v2 (ADR-033), las páginas principales se rehicieron siguiendo
+maquetas HTML del usuario: Inicio, Agenda, Anuncios, Mi asistencia y
+Permisos, con lista, detalle, nueva solicitud y hoja impresa (ADR-033 a
+ADR-045). Todas siguen el mismo patrón.
+
+### 8.1 Reglas
+
+- **La maqueta se adapta al flujo y a la API que existen.** Lo que la maqueta
+  muestra y el sistema no tiene se omite, o se adapta a lo que hay, y se avisa.
+  No se agregan funciones "porque están en el dibujo" (ej.: chips de filtro de
+  Permisos, "Mañana/Tarde", "Asistiré").
+- **No se tocan** el menú lateral, el encabezado, el backend, las rutas ni los
+  cálculos, salvo una excepción aprobada, como `GET /mi-asistencia/dia`
+  (ADR-041).
+- **La fuente es la de la app,** no la de la maqueta (Nunito Sans).
+- **Áreas como punto de color, no como pastilla.** El usuario no quiere chips
+  de color para las áreas.
+- **Todo en español,** sin emoticones (§7).
+- **Si un dato no se puede calcular con la API actual para quien mira,** se
+  oculta y se deja escrito en el ADR (ej.: el saldo ajeno para un jefe,
+  ADR-042).
+
+### 8.2 Cómo se arma una página v2
+
+- **Contenedor propio:** cada página cuelga de una clase (`.inicio-v2`,
+  `.agenda-v2`, `.anuncios-v2`, `.asistencia-v2` o `.permisos-v2`), con su
+  hoja de estilos al lado del componente, importada desde `styles.css`. Así no
+  toca a las demás páginas.
+- **Variables compartidas:** los colores y las medidas de las maquetas son
+  variables `--gx-*` (`--gx-azul`, `--gx-texto`, `--gx-gris`, `--gx-borde`,
+  `--gx-fondo`, `--gx-verde`, `--gx-naranja`, `--gx-texto-sm`…) definidas una
+  vez en `inicio-v2.css` para todos los contenedores v2.
+  - Adentro también se redefinen los tokens de Tailwind y de PrimeNG
+    (`--color-gx-primary`, `--p-button-primary-background`…), para que los
+    componentes reutilizados tomen el mismo estilo.
+  - Una página nueva se suma a ese selector.
+- **Prefijo corto por página:**
+  - `iv-` para Inicio, `ag-` para Agenda, `an-` para Anuncios, `as-` para Mi
+    asistencia;
+  - en Permisos, `pm-` para la lista y las piezas comunes, `pd-` para el
+    detalle y `pn-` para la nueva solicitud;
+  - la hoja impresa usa `hoja-*`.
+- **Piezas comunes:**
+  - tarjeta blanca con radio 16 y borde `--gx-borde`;
+  - título de sección (17 px, 800, azul);
+  - etiqueta en mayúsculas de 11 px;
+  - botones de 40 px (primario azul, suave con borde);
+  - pastillas de estado de 26 px (amarillo: espera; verde: aprobado; rojo:
+    rechazado; gris: cancelado).
+- **Pantalla completa:** las páginas v2 van sin el ancho máximo del shell. La
+  lista `pantallaCompleta` está en `core/shell/shell.ts` y en Permisos usa una
+  expresión exacta: `/permisos`, `/permisos/<nº>` y `/permisos/nuevo`, pero no
+  `/permisos/vacaciones`.
+- **Diálogos:** siguen siendo de PrimeNG (`p-dialog`), con utilidades de
+  Tailwind adentro.
+- **Anchos de referencia:** se comparan con la maqueta a 1440 y 1920 px, y se
+  revisan 1100 y 390 px (celular, sin scroll horizontal).
+  - Por debajo de 1100 px la columna derecha pasa abajo.
+  - Por debajo de 768 px todo va en una columna.
+
+### 8.3 Impresión
+
+- **Reportes:** hoja oficio (`@page` general).
+- **Hoja de permiso:** tiene su página con nombre (`@page permiso`, tamaño
+  `auto`), así que sale en A4 o carta. Sus estilos (`hoja-*`) viven fuera de
+  `@media print`, para poder medir una copia y contar las páginas antes de
+  imprimir (ADR-044).
+- En toda impresión se ocultan los avisos flotantes (`p-toast`) y el fondo
+  gris de la app.

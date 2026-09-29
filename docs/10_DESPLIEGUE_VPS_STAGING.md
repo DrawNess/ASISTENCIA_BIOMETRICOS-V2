@@ -276,6 +276,62 @@ Al final imprime el cuadro de validación (conteos V1 vs V2).
 
 ---
 
+## 10. Próximo despliegue: frontend v2 (`master` 74177b2, 2026-09-29)
+
+Producción corre en bare-metal con pm2. `deploy.sh` hace pull de `master`,
+instala dependencias, corre las migraciones, arma API, receptor y web, publica
+la web y reinicia.
+
+**Qué trae** (18 commits desde `ab68c41`):
+- **Páginas:** Agenda v2, Anuncios v2, Mi asistencia v2 y Permisos v2 (lista,
+  detalle, nueva solicitud, hoja impresa y confirmar al aprobar). Guías 17,
+  18, 20 y 21.
+- **API,** solo agregados:
+  - `GET /mi-asistencia/dia`;
+  - en `/anuncios`, el filtro `area`, `porArea` en el resumen, fotos chicas
+    (`?tam=vista`) y la miniatura al publicar;
+  - `anuncioId` en los eventos de la agenda.
+- **Base de datos:** una migración aditiva,
+  `20260928184426_anuncio_foto_miniatura`
+  (`ALTER TABLE anuncio_foto ADD COLUMN miniatura BYTEA`). No cambia ni borra
+  datos, y las fotos viejas se sirven como antes.
+- **Receptor y dependencias:** sin cambios. La ingesta de marcas no se toca.
+
+**Pasos en el VPS** (`/root/Gemmatex/ASISTENCIA_BIOMETRICOS-V2`):
+1. Anotar lo que corre hoy: `git rev-parse --short HEAD`, que sirve para el
+   rollback.
+2. Respaldo de la base: `bash tools/backup/backup-db.sh` (ver
+   `11_BACKUPS.md`). Revisar que el `.dump` nuevo esté en `backups/`.
+3. `bash deploy.sh` y esperar `== OK: prod actualizado a 74177b2 ==`.
+4. Revisar `pm2 status` (con `. $HOME/.nvm/nvm.sh` antes): `asist-api` y
+   `asist-receptor` en línea.
+
+**Verificación después del despliegue:**
+- [ ] Entrar y ver el Inicio.
+- [ ] Agenda: vista Año, vista Lista (tareas de la semana) y "Ver agenda de…".
+- [ ] Anuncios: el muro abre rápido, el filtro por área y publicar una foto.
+      La foto se ve en el muro y el detalle abre la original.
+- [ ] Mi asistencia: el calendario y el panel del día, con el origen de las
+      marcas.
+- [ ] Permisos:
+  - lista y pestañas;
+  - un detalle;
+  - Imprimir (vista previa en A4 o carta, una hoja);
+  - Aprobar pide confirmación;
+  - nueva solicitud con el calendario y el resumen.
+- [ ] Las marcas siguen llegando: hits `/iclock/*` en
+      `/var/log/nginx/access.log` y `asist-receptor-out.log` sin errores.
+
+**Rollback:**
+- **Código:** la migración es aditiva, así que el código anterior funciona con
+  la columna nueva y no hace falta tocar la base. Basta con volver al commit
+  anotado en el paso 1 y rearmar: `git checkout <commit>` y los pasos 2 a 7 de
+  `deploy.sh`, sin el `git pull`.
+- **Base:** restaurar desde el respaldo solo si algo dañó datos (ver
+  `11_BACKUPS.md`, "Restaurar").
+
+---
+
 ## Resumen en una línea
 
 Docker aislado + túnel Cloudflare en `dms-v2.gemmatex.store`, V2 en paralelo a
