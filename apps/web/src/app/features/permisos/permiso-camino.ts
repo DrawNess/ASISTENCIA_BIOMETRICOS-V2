@@ -1,10 +1,56 @@
 import { Component, computed, input } from '@angular/core';
 import type { EstadoPermiso } from './permiso-modelo';
 
-interface Paso {
+export interface Paso {
   etiqueta: string;
   estado: 'hecho' | 'actual' | 'pendiente' | 'cortado';
   icono: string;
+}
+
+/**
+ * Los pasos reales de una solicitud (Enviado, Jefe, RRHH), segun su estado.
+ * Sin jefe de área la etapa 1 no existe; cancelada, el camino termina ahí.
+ * La usan este componente y las filas de la lista de permisos.
+ */
+export function pasosPermiso(
+  estado: EstadoPermiso,
+  etapaRechazo: 'jefe' | 'rrhh' | null,
+  tieneJefe: boolean,
+): Paso[] {
+  const enviado: Paso = { etiqueta: 'Enviado', estado: 'hecho', icono: 'pi-check' };
+
+  if (estado === 'cancelado') {
+    return [enviado, { etiqueta: 'Cancelado', estado: 'cortado', icono: 'pi-ban' }];
+  }
+
+  const rechJefe = estado === 'rechazado' && etapaRechazo === 'jefe';
+  const rechRrhh = estado === 'rechazado' && etapaRechazo === 'rrhh';
+  const pasoJefe = estado === 'aprobado_jefe' || estado === 'aprobado';
+  const pasos: Paso[] = [enviado];
+
+  if (tieneJefe) {
+    pasos.push({
+      etiqueta: 'Jefe',
+      estado: rechJefe ? 'cortado' : pasoJefe ? 'hecho' : 'actual',
+      icono: rechJefe ? 'pi-times' : pasoJefe ? 'pi-check' : 'pi-clock',
+    });
+  }
+
+  // Con el permiso cortado en la etapa 1, RRHH ya no llega a verlo.
+  pasos.push({
+    etiqueta: 'RRHH',
+    estado: rechRrhh
+      ? 'cortado'
+      : estado === 'aprobado'
+        ? 'hecho'
+        : rechJefe
+          ? 'pendiente'
+          : pasoJefe || !tieneJefe
+            ? 'actual'
+            : 'pendiente',
+    icono: rechRrhh ? 'pi-times' : estado === 'aprobado' ? 'pi-check' : 'pi-clock',
+  });
+  return pasos;
 }
 
 /**
@@ -55,43 +101,9 @@ export class PermisoCamino {
   /** Si el área del empleado tiene jefe; si no, el camino salta esa etapa. */
   readonly tieneJefe = input(false);
 
-  readonly pasos = computed<Paso[]>(() => {
-    const estado = this.estado();
-    const enviado: Paso = { etiqueta: 'Enviado', estado: 'hecho', icono: 'pi-check' };
-
-    if (estado === 'cancelado') {
-      return [enviado, { etiqueta: 'Cancelado', estado: 'cortado', icono: 'pi-ban' }];
-    }
-
-    const rechJefe = estado === 'rechazado' && this.etapaRechazo() === 'jefe';
-    const rechRrhh = estado === 'rechazado' && this.etapaRechazo() === 'rrhh';
-    const pasoJefe = estado === 'aprobado_jefe' || estado === 'aprobado';
-    const pasos: Paso[] = [enviado];
-
-    if (this.tieneJefe()) {
-      pasos.push({
-        etiqueta: 'Jefe',
-        estado: rechJefe ? 'cortado' : pasoJefe ? 'hecho' : 'actual',
-        icono: rechJefe ? 'pi-times' : pasoJefe ? 'pi-check' : 'pi-clock',
-      });
-    }
-
-    // Con el permiso cortado en la etapa 1, RRHH ya no llega a verlo.
-    pasos.push({
-      etiqueta: 'RRHH',
-      estado: rechRrhh
-        ? 'cortado'
-        : estado === 'aprobado'
-          ? 'hecho'
-          : rechJefe
-            ? 'pendiente'
-            : pasoJefe || !this.tieneJefe()
-              ? 'actual'
-              : 'pendiente',
-      icono: rechRrhh ? 'pi-times' : estado === 'aprobado' ? 'pi-check' : 'pi-clock',
-    });
-    return pasos;
-  });
+  readonly pasos = computed<Paso[]>(() =>
+    pasosPermiso(this.estado(), this.etapaRechazo(), this.tieneJefe()),
+  );
 
   /** Texto para lectores de pantalla: el diagrama solo no alcanza. */
   readonly resumen = computed(() => {

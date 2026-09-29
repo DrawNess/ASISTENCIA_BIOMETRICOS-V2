@@ -1,18 +1,30 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { DatePipe } from '@angular/common';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
-import { TableModule } from 'primeng/table';
 import { DialogModule } from 'primeng/dialog';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
-import { TabsModule } from 'primeng/tabs';
 import { AuthService } from '../../core/auth.service';
 import { ApiService } from '../../core/api.service';
-import { PermisoCamino } from './permiso-camino';
+import { pasosPermiso, type Paso } from './permiso-camino';
 import { PermisoHistorial } from './permiso-historial';
 import { AusenciasNav } from './ausencias-nav';
+import type { CadenaDto } from './permiso-modelo';
+import {
+  TIPOS_QUE_DESCUENTAN,
+  diaMes,
+  diasCorridos,
+  duracion,
+  estiloTipo,
+  fotoEmpleado,
+  haceCuanto,
+  pillEstado,
+  rangoFechas,
+  type EstiloTipo,
+  type Pill,
+} from './permiso-vista';
+import { dias, iniciales, type DetalleVacacionDto } from '../vacaciones/vacaciones-modelo';
 
 export interface PermisoDto {
   id: number;
@@ -24,52 +36,112 @@ export interface PermisoDto {
   estado: 'solicitado' | 'aprobado_jefe' | 'aprobado' | 'rechazado' | 'cancelado';
   etapaRechazo: 'jefe' | 'rrhh' | null;
   rechazoMotivo: string | null;
+  creado: string;
+  aprobadoJefeEn: string | null;
+  aprobadoRrhhEn: string | null;
+  /** Quienes quedaron anotados para la etapa 1 al crearla (ADR-024). */
+  aprobadorUsuarioIds: number[];
   empleado: { id: number; nombre: string; pin: string; sucursal: { codigo: string } };
   solicitadoPor: { nombreCompleto: string | null; email: string };
   /** Si el area tiene jefe; si no, el camino salta esa etapa. */
   tieneJefe: boolean;
 }
 
-const ESTADO_LABEL: Record<PermisoDto['estado'], string> = {
-  solicitado: 'Esperando al jefe',
-  aprobado_jefe: 'Esperando a RRHH',
-  aprobado: 'Aprobado',
-  rechazado: 'Rechazado',
-  cancelado: 'Cancelado',
-};
+type Pestana = 'mios' | 'bandeja' | 'historial';
 
+/** Una fila de "Mis solicitudes", ya resuelta para pintar. */
+interface Fila {
+  p: PermisoDto;
+  tipo: EstiloTipo;
+  fechas: string;
+  pasos: Paso[];
+  linea: string;
+  pill: Pill;
+  cancelable: boolean;
+}
+
+const GRUPOS: Array<{ titulo: string; estados: PermisoDto['estado'][] }> = [
+  { titulo: 'En trámite', estados: ['solicitado', 'aprobado_jefe'] },
+  { titulo: 'Aprobadas', estados: ['aprobado'] },
+  { titulo: 'Rechazadas', estados: ['rechazado'] },
+  { titulo: 'Canceladas', estados: ['cancelado'] },
+];
+
+/**
+ * Permisos v2 (maqueta-permisos.html): mis solicitudes agrupadas por estado,
+ * lo que me toca aprobar y el historial. Mismo flujo y misma API que antes
+ * (jefe de área -> RRHH); cambia la vista. La pestaña queda en la dirección
+ * (?pestana=) para volver a ella desde el detalle.
+ */
 @Component({
   selector: 'app-permisos',
-  imports: [
-    DatePipe,
-    RouterLink,
-    TableModule,
-    DialogModule,
-    ButtonModule,
-    InputTextModule,
-    TabsModule,
-    PermisoCamino,
-    PermisoHistorial,
-    AusenciasNav,
-  ],
+  imports: [RouterLink, DialogModule, ButtonModule, InputTextModule, PermisoHistorial, AusenciasNav],
   templateUrl: './permisos.html',
 })
 export class Permisos implements OnInit {
   protected readonly auth = inject(AuthService);
   private readonly api = inject(ApiService);
   private readonly toast = inject(MessageService);
+  private readonly router = inject(Router);
+  private readonly ruta = inject(ActivatedRoute);
 
-  readonly estadoLabel = ESTADO_LABEL;
   readonly mios = signal<PermisoDto[]>([]);
   readonly bandeja = signal<PermisoDto[]>([]);
+  readonly cargando = signal(true);
   readonly rechazando = signal<PermisoDto | null>(null);
   readonly motivoRechazo = signal('');
+  /** Mi cadena (quién es mi jefe): para "Con Victor Manuel" y "¿Cómo funciona?". */
+  readonly cadena = signal<CadenaDto | null>(null);
+  readonly vacaciones = signal<DetalleVacacionDto | null>(null);
+  /** Días hábiles de mis vacaciones pendientes; null mientras no se sepa. */
+  readonly enTramite = signal<number | null>(null);
+  /** Empleados sin foto: van las iniciales. */
+  readonly sinFoto = signal<ReadonlySet<number>>(new Set());
 
   readonly esAprobador = computed(() => this.auth.rol() !== 'trabajador');
-  readonly esGestor = computed(() => this.auth.tiene('permisos.gestionar'));
+
+  readonly pestana = signal<Pestana>(pestanaDe(this.ruta.snapshot.queryParamMap.get('pestana')));
+
+  readonly dias = dias;
+  readonly iniciales = iniciales;
+  readonly foto = fotoEmpleado;
+  readonly estiloTipo = estiloTipo;
+
+  readonly grupos = computed(() => {
+    const filas = this.mios().map((p) => this.fila(p));
+    return GRUPOS.map((g) => ({
+      titulo: g.titulo,
+      filas: filas.filter((f) => g.estados.includes(f.p.estado)),
+    })).filter((g) => g.filas.length > 0);
+  });
+
+  /** Tus vacaciones: la misma cuenta que la página de Vacaciones (ganados − usados = disponibles). */
+  readonly saldo = computed(() => {
+    const v = this.vacaciones();
+    if (!v) return null;
+    const r = v.resumen;
+    const ganados = r.ganados + r.ajustesAFavor;
+    const usados = Math.round((r.tomados + r.tomadosPrevios) * 10) / 10;
+    const pct = (n: number) => (ganados > 0 ? Math.min(100, (100 * n) / ganados) : 0);
+    return {
+      disponibles: r.saldo,
+      ganados,
+      usados,
+      pctUsados: pct(usados),
+      pctTramite: Math.min(100 - pct(usados), pct(this.enTramite() ?? 0)),
+    };
+  });
+
+  /** Los nombres de mi jefe de área, para el paso 2 de "¿Cómo funciona?". */
+  readonly misJefes = computed(() =>
+    (this.cadena()?.jefes ?? []).map((j) => j.nombreCompleto?.trim() || j.email).join(' · '),
+  );
 
   async ngOnInit(): Promise<void> {
-    await this.cargar();
+    // La cadena va primero: "Con Victor Manuel" sale de ahí.
+    await Promise.all([this.cargar(), this.cargarCadena()]);
+    this.cargando.set(false);
+    void this.cargarVacaciones();
   }
 
   async cargar(): Promise<void> {
@@ -81,24 +153,125 @@ export class Permisos implements OnInit {
     this.bandeja.set(bandeja);
   }
 
-  label(estado: PermisoDto['estado']): string {
-    return ESTADO_LABEL[estado] ?? estado;
+  private async cargarCadena(): Promise<void> {
+    this.cadena.set(await this.api.get<CadenaDto>('/permisos/cadena').catch(() => null));
   }
 
-  severidad(estado: PermisoDto['estado']): 'success' | 'danger' | 'info' | 'secondary' | 'warn' {
-    if (estado === 'aprobado') return 'success';
-    if (estado === 'rechazado') return 'danger';
-    if (estado === 'cancelado') return 'secondary';
-    return 'warn';
+  /** Mi saldo y lo que tengo en trámite. Sin cuenta vinculada o si falla, la tarjeta no se muestra. */
+  private async cargarVacaciones(): Promise<void> {
+    const v = await this.api
+      .get<{ vinculado: boolean } & DetalleVacacionDto>('/vacaciones/mias')
+      .catch(() => null);
+    if (!v?.vinculado) return;
+    this.vacaciones.set(v);
+    await this.calcularEnTramite();
   }
 
-  async aprobar(p: PermisoDto): Promise<void> {
+  /** Días hábiles de mis solicitudes pendientes que descuentan vacación (la misma previa del formulario). */
+  private async calcularEnTramite(): Promise<void> {
+    const pendientes = this.mios().filter(
+      (p) =>
+        (p.estado === 'solicitado' || p.estado === 'aprobado_jefe') &&
+        TIPOS_QUE_DESCUENTAN.includes(p.tipo),
+    );
+    const previas = await Promise.all(
+      pendientes.map((p) =>
+        this.api
+          .get<{ aplica: boolean; diasHabiles?: number }>('/vacaciones/previa', {
+            tipo: p.tipo,
+            desde: p.fechaDesde.slice(0, 10),
+            hasta: p.fechaHasta.slice(0, 10),
+            medioDia: p.medioDia ? '1' : '',
+          })
+          .catch(() => null),
+      ),
+    );
+    this.enTramite.set(previas.reduce((s, r) => s + (r?.aplica ? (r.diasHabiles ?? 0) : 0), 0));
+  }
+
+  elegir(p: Pestana): void {
+    this.pestana.set(p);
+    void this.router.navigate([], {
+      relativeTo: this.ruta,
+      queryParams: { pestana: p === 'mios' ? null : p },
+      replaceUrl: true,
+    });
+  }
+
+  ver(p: PermisoDto): void {
+    void this.router.navigate(['/permisos', p.id]);
+  }
+
+  /** La misma hoja que el botón Imprimir del detalle: se abre el detalle y se imprime. */
+  imprimir(p: PermisoDto, e: Event): void {
+    e.stopPropagation();
+    void this.router.navigate(['/permisos', p.id], { queryParams: { imprimir: 1 } });
+  }
+
+  sinFotoDe(empleadoId: number): void {
+    this.sinFoto.update((s) => new Set(s).add(empleadoId));
+  }
+
+  /** "Rechazar" de la bandeja: el mismo diálogo con motivo obligatorio. */
+  pedirRechazo(p: PermisoDto, e: Event): void {
+    e.stopPropagation();
+    this.motivoRechazo.set('');
+    this.rechazando.set(p);
+  }
+
+  /** Por aprobar: qué pide. */
+  pedido(p: PermisoDto): string {
+    return `${rangoFechas(p.fechaDesde, p.fechaHasta)} · ${duracion(diasCorridos(p.fechaDesde, p.fechaHasta, p.medioDia))}`;
+  }
+
+  /** Por aprobar: desde cuándo espera en la etapa actual. */
+  esperando(p: PermisoDto): string {
+    return haceCuanto(p.estado === 'aprobado_jefe' ? (p.aprobadoJefeEn ?? p.creado) : p.creado);
+  }
+
+  private fila(p: PermisoDto): Fila {
+    return {
+      p,
+      tipo: estiloTipo(p.tipo),
+      fechas: this.pedido(p),
+      pasos: pasosPermiso(p.estado, p.etapaRechazo, p.tieneJefe).map((x) =>
+        x.etiqueta === 'RRHH' ? { ...x, etiqueta: 'RR.HH.' } : x,
+      ),
+      linea: this.linea(p),
+      pill: pillEstado(p.estado, p.tieneJefe),
+      cancelable: p.estado === 'solicitado' || p.estado === 'aprobado_jefe',
+    };
+  }
+
+  /** "Con Victor Manuel hace 2 días", "Con RR.HH. hace 3 h", "Aprobado el 26 sep"… */
+  private linea(p: PermisoDto): string {
+    switch (p.estado) {
+      case 'solicitado': {
+        if (!p.tieneJefe) return `Con RR.HH. ${haceCuanto(p.creado)}`;
+        const jefes = (this.cadena()?.jefes ?? [])
+          .filter((j) => j.id !== undefined && p.aprobadorUsuarioIds.includes(j.id))
+          .map((j) => j.nombreCompleto?.trim() || j.email);
+        return `Con ${jefes.length ? jefes.join(' / ') : 'tu jefe de área'} ${haceCuanto(p.creado)}`;
+      }
+      case 'aprobado_jefe':
+        return `Con RR.HH. ${haceCuanto(p.aprobadoJefeEn ?? p.creado)}`;
+      case 'aprobado':
+        return p.aprobadoRrhhEn ? `Aprobado el ${diaMes(p.aprobadoRrhhEn)}` : 'Aprobado';
+      case 'rechazado':
+        return `Rechazado por ${p.etapaRechazo === 'jefe' ? 'tu jefe' : 'RR.HH.'}${p.rechazoMotivo ? `: “${p.rechazoMotivo}”` : ''}`;
+      default:
+        return 'Solicitud cancelada';
+    }
+  }
+
+  async aprobar(p: PermisoDto, e?: Event): Promise<void> {
+    e?.stopPropagation();
     try {
       await this.api.post(`/permisos/${p.id}/aprobar`, {});
       this.toast.add({ severity: 'success', summary: 'Aprobado', detail: p.empleado.nombre });
       await this.cargar();
-    } catch (e) {
-      this.toast.add({ severity: 'error', summary: 'Error', detail: mensajeDe(e) });
+    } catch (err) {
+      this.toast.add({ severity: 'error', summary: 'Error', detail: mensajeDe(err) });
     }
   }
 
@@ -111,20 +284,25 @@ export class Permisos implements OnInit {
       this.motivoRechazo.set('');
       this.toast.add({ severity: 'success', summary: 'Rechazado' });
       await this.cargar();
-    } catch (e) {
-      this.toast.add({ severity: 'error', summary: 'Error', detail: mensajeDe(e) });
+    } catch (err) {
+      this.toast.add({ severity: 'error', summary: 'Error', detail: mensajeDe(err) });
     }
   }
 
-  async cancelar(p: PermisoDto): Promise<void> {
+  async cancelar(p: PermisoDto, e?: Event): Promise<void> {
+    e?.stopPropagation();
     try {
       await this.api.post(`/permisos/${p.id}/cancelar`, {});
       this.toast.add({ severity: 'success', summary: 'Cancelado' });
       await this.cargar();
-    } catch (e) {
-      this.toast.add({ severity: 'error', summary: 'Error', detail: mensajeDe(e) });
+    } catch (err) {
+      this.toast.add({ severity: 'error', summary: 'Error', detail: mensajeDe(err) });
     }
   }
+}
+
+function pestanaDe(v: string | null): Pestana {
+  return v === 'bandeja' || v === 'historial' ? v : 'mios';
 }
 
 function mensajeDe(e: unknown): string {

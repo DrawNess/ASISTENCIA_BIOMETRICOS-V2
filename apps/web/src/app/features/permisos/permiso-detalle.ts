@@ -1,17 +1,17 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink, type Params } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
-import { TagModule } from 'primeng/tag';
-import { TimelineModule } from 'primeng/timeline';
 import { TextareaModule } from 'primeng/textarea';
 import { DialogModule } from 'primeng/dialog';
 import { SelectModule } from 'primeng/select';
 import { DatePickerModule } from 'primeng/datepicker';
 import { CheckboxModule } from 'primeng/checkbox';
+import { MenuModule } from 'primeng/menu';
+import type { MenuItem } from 'primeng/api';
 import { AuthService } from '../../core/auth.service';
 import { ApiService } from '../../core/api.service';
 import {
@@ -19,14 +19,30 @@ import {
   ESTADO_LABEL,
   TIPOS_PERMISO,
   TIPO_LABEL,
-  severidadEstado,
   type MensajeDto,
   type PermisoDetalleDto,
   type PersonaDto,
 } from './permiso-modelo';
+import {
+  TIPOS_QUE_DESCUENTAN,
+  diaCorto,
+  diaMesHora,
+  diasCorridos,
+  duracion,
+  estiloTipo,
+  fotoEmpleado,
+  haceCuanto,
+  mesLargo,
+  nombreSucursal,
+  pillEstado,
+  rangoFechas,
+} from './permiso-vista';
+import { dias as diasTexto, iniciales as inicialesDe } from '../vacaciones/vacaciones-modelo';
 
 /** Un escalon del recorrido, ya resuelto para pintar. */
 interface Hito {
+  /** Qué escalón es, para la vista horizontal. */
+  clave: 'enviada' | 'jefe' | 'rrhh' | 'aprobado' | 'cancelado';
   titulo: string;
   quien: string | null;
   cuando: string | null;
@@ -35,10 +51,58 @@ interface Hito {
   detalle?: string;
 }
 
+/** Un escalón del recorrido horizontal (maqueta-permisos-detalle.html). */
+interface Paso {
+  titulo: string;
+  /** Quién: el nombre, o todos los de RRHH mientras nadie lo resolvió. */
+  quien: string;
+  cuando: string;
+  estado: Hito['estado'];
+  /** La solicitud ya llegó al paso siguiente: la línea va en verde. */
+  lineaOk: boolean;
+  detalle?: string;
+  titleAttr?: string;
+}
+
+/** Un día del mini calendario. */
+interface DiaCal {
+  dia: number;
+  fuera: boolean;
+  pedido: boolean;
+  inicio: boolean;
+  fin: boolean;
+  otraAusencia: boolean;
+}
+
+/** GET /agenda/ausencias: permisos aprobados de mi gente (la capa del jefe en la agenda). */
+interface AusenciaDto {
+  meta: {
+    permisoId: number;
+    empleadoId: number;
+    nombre: string;
+    fotoUrl: string | null;
+    area: string | null;
+    tipoEtiqueta: string;
+    desde: string;
+    hasta: string;
+  };
+}
+
+/** GET /vacaciones/previa: la misma cuenta que muestra el formulario al pedir. */
+interface PreviaDto {
+  aplica: boolean;
+  diasHabiles?: number;
+  saldoActual?: number;
+  saldoDespues?: number;
+}
+
 /**
- * Pagina del permiso: la solicitud, por donde va y la conversacion de la
- * cadena. Es el documento que RRHH imprime como respaldo, asi que la hoja
- * impresa incluye el recorrido y el hilo, y esconde los controles (.no-print).
+ * Pagina del permiso (v2, maqueta-permisos-detalle.html): la solicitud, por
+ * donde va y la conversacion de la cadena. Mismo flujo y misma API; los datos
+ * de apoyo (dias habiles, saldo, quien mas falta) salen de endpoints que ya
+ * existen y se ocultan si no se pueden calcular. Es el documento que RRHH
+ * imprime como respaldo: la hoja impresa (.hoja-permiso) va sin controles ni
+ * conversacion, con el recorrido y las firmas.
  */
 @Component({
   selector: 'app-permiso-detalle',
@@ -47,13 +111,12 @@ interface Hito {
     RouterLink,
     FormsModule,
     ButtonModule,
-    TagModule,
-    TimelineModule,
     TextareaModule,
     DialogModule,
     SelectModule,
     DatePickerModule,
     CheckboxModule,
+    MenuModule,
   ],
   templateUrl: './permiso-detalle.html',
 })
@@ -62,6 +125,7 @@ export class PermisoDetalle implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly toast = inject(MessageService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   /**
    * De la ruta /permisos/:id. Se lee con ActivatedRoute como el resto de las
@@ -85,12 +149,24 @@ export class PermisoDetalle implements OnInit {
   readonly nuevoMedioDia = signal(false);
   readonly razonCorreccion = signal('');
 
+  /** Datos de apoyo; null = no se pudo calcular con la API actual y no se muestra. */
+  readonly previa = signal<PreviaDto | null>(null);
+  readonly ausencias = signal<AusenciaDto[]>([]);
+  readonly sinFoto = signal(false);
+  /** Mes que muestra el mini calendario (año, mes 0-11). */
+  readonly mesCal = signal<{ a: number; m: number } | null>(null);
+
+  /**
+   * "← Permisos" vuelve a la pestaña de la que vino: la lista deja la pestaña
+   * en su dirección (?pestana=). Se lee de la navegación que trajo hasta acá.
+   */
+  readonly volverParams: Params | null = volverDesde(this.router);
+
   readonly tipos = TIPOS_PERMISO;
   readonly campoLabel = CAMPO_LABEL;
 
   readonly tipoLabel = TIPO_LABEL;
   readonly estadoLabel = ESTADO_LABEL;
-  readonly severidad = severidadEstado;
 
   private readonly rol = computed(() => this.auth.rol());
   private readonly esGestor = computed(() => this.auth.tiene('permisos.gestionar'));
@@ -156,6 +232,7 @@ export class PermisoDetalle implements OnInit {
 
     const hitos: Hito[] = [
       {
+        clave: 'enviada',
         titulo: 'Solicitud enviada',
         quien: this.nombre(p.solicitadoPor),
         cuando: p.creado,
@@ -166,6 +243,7 @@ export class PermisoDetalle implements OnInit {
 
     if (p.estado === 'cancelado') {
       hitos.push({
+        clave: 'cancelado',
         titulo: 'Cancelado por el solicitante',
         quien: this.nombre(p.solicitadoPor),
         cuando: null,
@@ -177,6 +255,7 @@ export class PermisoDetalle implements OnInit {
 
     if (sinJefe) {
       hitos.push({
+        clave: 'jefe',
         titulo: p.cadena.etapa ?? (p.cadena.apruebaVia ? `Jefe de ${p.cadena.apruebaVia.nombre}` : 'Jefe de area'),
         quien: null,
         cuando: null,
@@ -186,6 +265,7 @@ export class PermisoDetalle implements OnInit {
       });
     } else {
       hitos.push({
+        clave: 'jefe',
         titulo: p.cadena.etapa ?? (p.cadena.apruebaVia ? `Jefe de ${p.cadena.apruebaVia.nombre}` : 'Jefe de area'),
         quien: p.aprobadoJefePor
           ? this.nombre(p.aprobadoJefePor)
@@ -204,6 +284,7 @@ export class PermisoDetalle implements OnInit {
     }
 
     hitos.push({
+      clave: 'rrhh',
       titulo: 'RRHH',
       quien: p.aprobadoRrhhPor
         ? this.nombre(p.aprobadoRrhhPor)
@@ -224,6 +305,7 @@ export class PermisoDetalle implements OnInit {
 
     if (p.estado !== 'rechazado') {
       hitos.push({
+        clave: 'aprobado',
         titulo: 'Permiso aprobado',
         quien: null,
         cuando: p.aprobadoRrhhEn,
@@ -235,8 +317,205 @@ export class PermisoDetalle implements OnInit {
     return hitos;
   });
 
+  /** Vacación · 13 días: ícono, color y nombre del tipo. */
+  readonly tipoVista = computed(() => estiloTipo(this.permiso()?.tipo ?? 'otro'));
+
+  readonly pendiente = computed(() => {
+    const e = this.permiso()?.estado;
+    return e === 'solicitado' || e === 'aprobado_jefe';
+  });
+
+  /** "Esperando tu aprobación" si le toca al que mira; si no, en qué etapa está. */
+  readonly pill = computed(() => {
+    const p = this.permiso();
+    if (!p) return null;
+    const tieneJefe = p.cadena.jefes.length > 0 || !!p.aprobadoJefePor;
+    return pillEstado(p.estado, tieneJefe, this.puedeResolver());
+  });
+
+  readonly duracionTexto = computed(() => duracion(this.dias()));
+
+  /** El recorrido de siempre (hitos), en horizontal y con palabras de la maqueta. */
+  readonly recorrido = computed<Paso[]>(() => {
+    const p = this.permiso();
+    const hitos = this.hitos();
+    if (!p) return [];
+    return hitos.map((h, i) => {
+      const esperandoDesde = h.clave === 'rrhh' ? (p.aprobadoJefeEn ?? p.creado) : p.creado;
+      let cuando = '—';
+      if (h.estado === 'actual') cuando = `Esperando · ${haceCuanto(esperandoDesde)}`;
+      else if (h.estado === 'cortado') cuando = h.clave === 'cancelado' ? 'Cancelada' : 'Rechazada';
+      else if (h.estado === 'pendiente') cuando = h.clave === 'aprobado' ? '—' : 'Pendiente';
+      else if (h.cuando) cuando = diaMesHora(h.cuando);
+      else if (h.clave === 'jefe') cuando = 'Directo a RR.HH.';
+      const titulos: Record<Hito['clave'], string> = {
+        enviada: 'Enviada',
+        jefe: 'Jefe de área',
+        rrhh: 'RR.HH.',
+        aprobado: 'Permiso aprobado',
+        cancelado: 'Cancelada',
+      };
+      return {
+        titulo: titulos[h.clave],
+        quien:
+          h.clave === 'aprobado'
+            ? 'Queda en la agenda'
+            : h.clave === 'jefe' && !h.quien
+              ? 'Sin jefe con usuario'
+              : nombrePropio(h.quien ?? ''),
+        cuando,
+        estado: h.estado,
+        // Verde hasta donde llegó la solicitud (como la maqueta): del paso hecho al que sigue
+        lineaOk: h.estado === 'hecho' && (hitos[i + 1]?.estado === 'hecho' || hitos[i + 1]?.estado === 'actual'),
+        detalle: h.estado === 'cortado' ? h.detalle : undefined,
+        // El cargo real de la etapa 1 ("Jefe de Administración y Finanzas") queda a mano.
+        titleAttr: h.clave === 'jefe' ? h.titulo : undefined,
+      };
+    });
+  });
+
+  /** Días hábiles "10 de 13": solo si la API lo calcula para esta persona (ver cargarApoyo). */
+  readonly habilesTexto = computed(() => {
+    const v = this.previa();
+    if (!v?.aplica || v.diasHabiles === undefined) return null;
+    return `${diasTexto(v.diasHabiles)} de ${diasTexto(this.dias())}`;
+  });
+
+  /** Saldo antes → después: solo mientras está pendiente (aprobada, el saldo ya la descontó). */
+  readonly saldoTexto = computed(() => {
+    const v = this.previa();
+    if (!this.pendiente() || !v?.aplica || v.saldoActual === undefined || v.saldoDespues === undefined) return null;
+    return { antes: diasTexto(v.saldoActual), despues: diasTexto(v.saldoDespues) };
+  });
+
+  /** Quien más de su área falta en esas fechas (permisos aprobados), sin contarla a ella. */
+  readonly tambienFuera = computed(() => {
+    const p = this.permiso();
+    if (!p) return [];
+    const area = p.cadena.area?.nombre ?? null;
+    return this.ausencias()
+      .map((a) => a.meta)
+      .filter((m) => m.empleadoId !== p.empleado.id && (!area || m.area === area));
+  });
+
+  /** El mini calendario del mes: los días pedidos y un punto donde falta alguien más del equipo. */
+  readonly calendario = computed(() => {
+    const p = this.permiso();
+    const mc = this.mesCal();
+    if (!p || !mc) return null;
+    const desde = p.fechaDesde.slice(0, 10);
+    const hasta = p.fechaHasta.slice(0, 10);
+    const otros = this.tambienFuera();
+    const iso = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const primero = new Date(mc.a, mc.m, 1);
+    // Semanas de lunes a domingo, como la maqueta
+    const inicio = new Date(mc.a, mc.m, 1 - ((primero.getDay() + 6) % 7));
+    const ultimo = new Date(mc.a, mc.m + 1, 0);
+    const fin = new Date(mc.a, mc.m, ultimo.getDate() + ((7 - ultimo.getDay()) % 7));
+    const diasCal: DiaCal[] = [];
+    for (const d = new Date(inicio); d <= fin; d.setDate(d.getDate() + 1)) {
+      const f = iso(d);
+      const fuera = d.getMonth() !== mc.m;
+      const pedido = !fuera && f >= desde && f <= hasta;
+      diasCal.push({
+        dia: d.getDate(),
+        fuera,
+        pedido,
+        inicio: pedido && f === desde,
+        fin: pedido && f === hasta,
+        otraAusencia: !fuera && otros.some((o) => f >= o.desde && f <= o.hasta),
+      });
+    }
+    const [a0, m0] = [Number(desde.slice(0, 4)), Number(desde.slice(5, 7)) - 1];
+    const [a1, m1] = [Number(hasta.slice(0, 4)), Number(hasta.slice(5, 7)) - 1];
+    const n = mc.a * 12 + mc.m;
+    return {
+      titulo: mesLargo(mc.a, mc.m),
+      dias: diasCal,
+      // Flechas solo si el permiso cruza de mes
+      anterior: n > a0 * 12 + m0,
+      siguiente: n < a1 * 12 + m1,
+    };
+  });
+
+  /** Corregir y Cancelar van en el menú ⋯, con las mismas condiciones de siempre. */
+  readonly masAcciones = computed<MenuItem[]>(() => {
+    const items: MenuItem[] = [];
+    if (this.puedeCorregir()) {
+      items.push({ label: 'Corregir', icon: 'pi pi-pencil', command: () => this.abrirCorreccion() });
+    }
+    if (this.puedeCancelar()) {
+      items.push({ label: 'Cancelar solicitud', icon: 'pi pi-ban', command: () => void this.cancelar() });
+    }
+    return items;
+  });
+
+  readonly diaCorto = diaCorto;
+  readonly rangoFechas = rangoFechas;
+  readonly diaMesHora = diaMesHora;
+  readonly inicialesDe = inicialesDe;
+  readonly fotoEmpleado = fotoEmpleado;
+  readonly nombreSucursal = nombreSucursal;
+  readonly diasCorridos = diasCorridos;
+  readonly duracion = duracion;
+
   async ngOnInit(): Promise<void> {
     await this.cargar();
+    const p = this.permiso();
+    if (!p) return;
+    this.mesCal.set({ a: Number(p.fechaDesde.slice(0, 4)), m: Number(p.fechaDesde.slice(5, 7)) - 1 });
+    void this.cargarApoyo(p);
+    // El 🖨 de la lista llega con ?imprimir=1: la misma hoja que el botón Imprimir.
+    if (this.route.snapshot.queryParamMap.get('imprimir')) {
+      await this.router.navigate([], { relativeTo: this.route, queryParams: { imprimir: null }, replaceUrl: true });
+      setTimeout(() => this.imprimir(), 300);
+    }
+  }
+
+  /**
+   * Días hábiles, saldo y quién más falta. Todo con la API de siempre:
+   * - /vacaciones/previa calcula para otra persona solo si el que mira gestiona
+   *   vacaciones (RRHH); a un jefe le devolvería su propio saldo, así que no se pide.
+   * - /agenda/ausencias trae los permisos aprobados de la gente del que mira.
+   */
+  private async cargarApoyo(p: PermisoDetalleDto): Promise<void> {
+    const mio = this.esMio();
+    const gestorVacaciones = this.auth.tiene('vacaciones.gestionar');
+    const desde = p.fechaDesde.slice(0, 10);
+    const hasta = p.fechaHasta.slice(0, 10);
+    const [previa, ausencias] = await Promise.all([
+      TIPOS_QUE_DESCUENTAN.includes(p.tipo) && (mio || gestorVacaciones)
+        ? this.api
+            .get<PreviaDto>('/vacaciones/previa', {
+              tipo: p.tipo,
+              desde,
+              hasta,
+              medioDia: p.medioDia ? '1' : '',
+              ...(mio ? {} : { empleadoId: p.empleado.id }),
+            })
+            .catch(() => null)
+        : Promise.resolve(null),
+      this.api.get<AusenciaDto[]>('/agenda/ausencias', { desde, hasta }).catch(() => []),
+    ]);
+    this.previa.set(previa);
+    this.ausencias.set(ausencias);
+  }
+
+  moverMes(delta: number): void {
+    this.mesCal.update((m) => {
+      if (!m) return m;
+      const d = new Date(m.a, m.m + delta, 1);
+      return { a: d.getFullYear(), m: d.getMonth() };
+    });
+  }
+
+  /** Enter manda; Shift+Enter hace un salto de línea. */
+  teclaMensaje(e: KeyboardEvent): void {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      void this.enviarMensaje();
+    }
   }
 
   async cargar(): Promise<void> {
@@ -269,13 +548,6 @@ export class PermisoDetalle implements OnInit {
   /** Marca el mensaje propio para distinguirlo en el hilo. */
   esPropio(m: MensajeDto): boolean {
     return m.usuario.email === this.auth.usuario()?.email;
-  }
-
-  claseHito(h: Hito): string {
-    if (h.estado === 'hecho') return 'bg-gx-success text-white';
-    if (h.estado === 'actual') return 'bg-gx-warn text-white';
-    if (h.estado === 'cortado') return 'bg-gx-danger text-white';
-    return 'bg-gx-border-soft text-gx-muted';
   }
 
   async enviarMensaje(): Promise<void> {
@@ -381,7 +653,7 @@ export class PermisoDetalle implements OnInit {
 
   /** La columna "Resultado" del cuadro de tramite, en lenguaje de documento. */
   resultadoHito(h: Hito): string {
-    if (h.estado === 'cortado') return 'Rechazado';
+    if (h.estado === 'cortado') return h.clave === 'cancelado' ? 'Cancelado' : 'Rechazado';
     if (h.estado === 'hecho') return 'Conforme';
     if (h.estado === 'actual') return 'En revision';
     return 'Pendiente';
@@ -421,6 +693,24 @@ export class PermisoDetalle implements OnInit {
   imprimir(): void {
     window.print();
   }
+}
+
+/** "MONICA RUIZ · Victor Manuel" -> "Monica Ruiz · Victor Manuel": solo los nombres guardados en mayúsculas. */
+function nombrePropio(texto: string): string {
+  return texto.replace(/[^·/]+/g, (n) =>
+    n === n.toUpperCase() && /[A-ZÁÉÍÓÚÑ]{2}/.test(n)
+      ? n.toLowerCase().replace(/(^|\s)(\S)/g, (_, esp: string, l: string) => esp + l.toUpperCase())
+      : n,
+  );
+}
+
+/** Si se llegó desde la lista con una pestaña elegida, "← Permisos" vuelve a ella. */
+function volverDesde(router: Router): Params | null {
+  const previa = router.currentNavigation()?.previousNavigation?.finalUrl;
+  const segmentos = previa?.root.children['primary']?.segments.map((x) => x.path) ?? [];
+  if (!previa || segmentos.length !== 1 || segmentos[0] !== 'permisos') return null;
+  const pestana = previa.queryParams['pestana'];
+  return typeof pestana === 'string' ? { pestana } : null;
 }
 
 function fechaCorta(iso: string): string {

@@ -1,0 +1,150 @@
+/**
+ * Piezas de vista de Permisos v2 (maqueta-permisos.html y
+ * maqueta-permisos-detalle.html), compartidas por la lista y el detalle:
+ * ícono y color de cada tipo, la etiqueta de cada estado y las fechas en
+ * palabras. Solo presentación: los datos son los de la API de siempre.
+ */
+import type { EstadoPermiso } from './permiso-modelo';
+
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const MESES_LARGOS = [
+  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+];
+const DIAS_SEMANA = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+
+export interface EstiloTipo {
+  /** Nombre corto para títulos ("Vacación", "Permiso sin goce"). */
+  nombre: string;
+  icono: string;
+  fondo: string;
+  color: string;
+}
+
+const ESTILO_TIPO: Record<string, EstiloTipo> = {
+  vacacion: { nombre: 'Vacación', icono: 'pi-sun', fondo: '#e3edff', color: '#0b4db5' },
+  a_cuenta_vacacion: { nombre: 'A cuenta de vacación', icono: 'pi-calendar', fondo: '#eee6ff', color: '#5b35b5' },
+  permiso_sin_goce: { nombre: 'Permiso sin goce', icono: 'pi-minus-circle', fondo: '#ffebd6', color: '#a34a00' },
+  permiso_goce: { nombre: 'Permiso con goce', icono: 'pi-check-circle', fondo: '#ddf3dd', color: '#2e7d32' },
+  licencia_medica: { nombre: 'Licencia médica', icono: 'pi-heart', fondo: '#fdecec', color: '#b3261e' },
+  otro: { nombre: 'Otro permiso', icono: 'pi-file', fondo: '#f1f3f7', color: '#44506b' },
+};
+
+export function estiloTipo(tipo: string): EstiloTipo {
+  return ESTILO_TIPO[tipo] ?? ESTILO_TIPO['otro']!;
+}
+
+/** Los tipos que descuentan del saldo de vacaciones (igual que la API). */
+export const TIPOS_QUE_DESCUENTAN = ['vacacion', 'a_cuenta_vacacion'];
+
+export interface Pill {
+  texto: string;
+  fondo: string;
+  color: string;
+}
+
+const AMARILLO = { fondo: '#fff1bf', color: '#7a5600' };
+
+/**
+ * La etiqueta de estado. Sin jefe de área, una solicitud recién enviada ya
+ * está en RRHH; y si al que mira le toca aprobarla, se le dice eso.
+ */
+export function pillEstado(estado: EstadoPermiso, tieneJefe: boolean, meToca = false): Pill {
+  if ((estado === 'solicitado' || estado === 'aprobado_jefe') && meToca) {
+    return { texto: 'Esperando tu aprobación', ...AMARILLO };
+  }
+  switch (estado) {
+    case 'solicitado':
+      return { texto: tieneJefe ? 'Esperando al jefe' : 'Esperando a RR.HH.', ...AMARILLO };
+    case 'aprobado_jefe':
+      return { texto: 'Esperando a RR.HH.', ...AMARILLO };
+    case 'aprobado':
+      return { texto: 'Aprobado', fondo: '#ddf3dd', color: '#2e7d32' };
+    case 'rechazado':
+      return { texto: 'Rechazado', fondo: '#fdecec', color: '#b3261e' };
+    default:
+      return { texto: 'Cancelado', fondo: '#f1f3f7', color: '#6e6d73' };
+  }
+}
+
+/** Las fechas del permiso son días sin hora: se leen del texto, sin pasar por la zona horaria. */
+function partes(iso: string): { a: number; m: number; d: number } {
+  return { a: Number(iso.slice(0, 4)), m: Number(iso.slice(5, 7)), d: Number(iso.slice(8, 10)) };
+}
+
+/** "22 ago 2026", "6 – 18 sep 2026", "28 sep – 3 oct 2026", "28 dic 2026 – 3 ene 2027" */
+export function rangoFechas(desde: string, hasta: string): string {
+  const a = partes(desde);
+  const b = partes(hasta);
+  const mesA = MESES[a.m - 1];
+  const mesB = MESES[b.m - 1];
+  if (desde.slice(0, 10) === hasta.slice(0, 10)) return `${a.d} ${mesA} ${a.a}`;
+  if (a.a === b.a && a.m === b.m) return `${a.d} – ${b.d} ${mesB} ${b.a}`;
+  if (a.a === b.a) return `${a.d} ${mesA} – ${b.d} ${mesB} ${b.a}`;
+  return `${a.d} ${mesA} ${a.a} – ${b.d} ${mesB} ${b.a}`;
+}
+
+/** Días corridos del rango, contando los dos extremos; medio día vale 0,5. */
+export function diasCorridos(desde: string, hasta: string, medioDia: boolean): number {
+  const dias = Math.round((Date.parse(hasta.slice(0, 10)) - Date.parse(desde.slice(0, 10))) / 86_400_000) + 1;
+  return medioDia && dias === 1 ? 0.5 : dias;
+}
+
+/** "medio día", "1 día", "13 días" */
+export function duracion(dias: number): string {
+  if (dias === 0.5) return 'medio día';
+  const n = Number.isInteger(dias) ? String(dias) : dias.toFixed(1).replace('.', ',');
+  return `${n} ${dias === 1 ? 'día' : 'días'}`;
+}
+
+/** "Dom 6 sep" (un día sin hora) */
+export function diaCorto(iso: string): string {
+  const { a, m, d } = partes(iso);
+  return `${DIAS_SEMANA[new Date(a, m - 1, d).getDay()]} ${d} ${MESES[m - 1]}`;
+}
+
+/** "Septiembre 2026" */
+export function mesLargo(anio: number, mes: number): string {
+  return `${MESES_LARGOS[mes]} ${anio}`;
+}
+
+/** "26 sep" (un momento: fecha local) */
+export function diaMes(iso: string): string {
+  const f = new Date(iso);
+  return `${f.getDate()} ${MESES[f.getMonth()]}`;
+}
+
+/** "26 sep · 12:24" */
+export function diaMesHora(iso: string): string {
+  const f = new Date(iso);
+  return `${diaMes(iso)} · ${String(f.getHours()).padStart(2, '0')}:${String(f.getMinutes()).padStart(2, '0')}`;
+}
+
+/** "hace un momento", "hace 5 min", "hace 3 h", "hace 2 días", "hace 3 meses" */
+export function haceCuanto(iso: string, ahora = Date.now()): string {
+  const min = Math.max(0, Math.floor((ahora - Date.parse(iso)) / 60_000));
+  if (min < 1) return 'hace un momento';
+  if (min < 60) return `hace ${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `hace ${h} h`;
+  const d = Math.floor(h / 24);
+  if (d < 31) return `hace ${d} ${d === 1 ? 'día' : 'días'}`;
+  const meses = Math.floor(d / 30);
+  return `hace ${meses} ${meses === 1 ? 'mes' : 'meses'}`;
+}
+
+/** La foto de la ficha: la misma dirección que usa el resto de la app (sin foto, 404 y van las iniciales). */
+export function fotoEmpleado(empleadoId: number): string {
+  return `/api/v1/empleados/${empleadoId}/foto`;
+}
+
+/** "OFICINA_CENTRAL" -> "Oficina Central" */
+export function nombreSucursal(nombre: string | undefined, codigo: string): string {
+  if (!nombre) return codigo;
+  return nombre
+    .toLowerCase()
+    .split(/[_\s]+/)
+    .filter(Boolean)
+    .map((p) => p[0]!.toUpperCase() + p.slice(1))
+    .join(' ');
+}

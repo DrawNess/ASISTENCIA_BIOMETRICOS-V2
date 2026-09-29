@@ -1083,3 +1083,88 @@ listas:
 No cambia `/mi-asistencia`, ni los cálculos, ni las rutas que ya existían.
 La web cruza cada marca del turno con su origen por la hora exacta y guarda
 cada día consultado mientras el panel está abierto.
+
+## ADR-042 · Permisos v2: lista y detalle según maqueta, con la misma API (2026-09-29)
+
+**Contexto.** Se pidió llevar /permisos y el detalle de una solicitud a
+`maqueta-permisos.html` y `maqueta-permisos-detalle.html`, sin tocar el menú,
+el encabezado, el backend, las rutas ni la API. El flujo sigue igual: el jefe
+de área aprueba primero y RR.HH. después (ADR-010, ADR-024). El usuario pidió
+adaptar la maqueta a lo que ya existe, sin sumar funciones.
+
+**Decisión: la lista (/permisos).**
+- **Pestañas:** Mis solicitudes (n), Por aprobar (n, en rojo si hay) e
+  Historial.
+  - La pestaña queda en la dirección (`?pestana=bandeja|historial`), así el
+    detalle puede volver a ella.
+- **Permisos / Vacaciones sigue siendo una pestaña:** el conmutador no filtra
+  la lista, lleva a otra página (`/permisos/vacaciones`). No se agregaron los
+  chips Todos / Vacaciones / Permisos de la maqueta.
+- **Mis solicitudes, agrupadas:** En trámite, Aprobadas, Rechazadas y
+  Canceladas, y solo aparecen los grupos con algo.
+- **Cada fila muestra:**
+  - el tipo con su ícono, las fechas en palabras ("6 – 18 sep 2026 · 13
+    días") y el motivo;
+  - los pasos reales: `pasosPermiso()`, la misma lógica de
+    `PermisoCamino`;
+  - "Con [jefe] hace X", "Con RR.HH. hace X" o "Aprobado el …", y la etiqueta
+    de estado;
+  - 🖨, Ver y Cancelar (solo mientras está pendiente, como antes).
+- **Tocar la fila** abre el detalle.
+- **Por aprobar:** foto, qué pide, desde cuándo espera y "Te toca". Revisar
+  abre el detalle. Aprobar y Rechazar (con motivo) siguen en la fila, como
+  antes.
+- **Historial:** el mismo componente, a todo el ancho.
+- **Columna derecha:**
+  - "Tus vacaciones" (`/vacaciones/mias`, la misma cuenta que la página de
+    Vacaciones). "En trámite" son los días hábiles de lo pendiente, sacados
+    de `/vacaciones/previa`.
+  - "¿Cómo funciona?", con el nombre del jefe según `/permisos/cadena`.
+
+**Decisión: el detalle (/permisos/:id).** Sigue siendo una página.
+- **Barra:**
+  - "← Permisos / Solicitud Nº X", que vuelve a la pestaña de origen.
+  - Imprimir.
+  - Menú ⋯ con Corregir y Cancelar solicitud.
+  - Rechazar y Aprobar.
+  - Las condiciones de cada acción son las de siempre, igual que las
+    confirmaciones: Rechazar pide motivo; Aprobar y Cancelar no piden nada.
+- **Encabezado:** tipo y duración, la etiqueta ("Esperando tu aprobación" si
+  le toca al que mira), la persona con foto, área, sucursal e ID, y Desde →
+  Hasta.
+- **Recorrido horizontal:** sale de los hitos de siempre (Enviada → Jefe de
+  área → RR.HH. → Permiso aprobado), con quién y cuándo. Mientras nadie
+  resuelve la etapa de RR.HH., muestra todos sus nombres.
+- **Motivo:** va como mensaje, con el detalle (tipo, fechas, días hábiles,
+  sucursal) y un mini calendario. Los puntos naranjas marcan otras
+  ausencias del área.
+- **Columna derecha:** "Si la apruebas" y la conversación, con el mismo
+  endpoint de mensajes. Enter envía.
+- **Cancelada o rechazada:** un aviso arriba y los días tachados.
+- **El 🖨 de la lista:** abre el detalle con `?imprimir=1`, que imprime la
+  misma hoja y quita el parámetro.
+
+**Datos que solo se muestran si la API los calcula bien** (sin cambiar la API):
+- **Días hábiles y saldo antes → después:** `/vacaciones/previa` solo calcula
+  para otra persona si el que mira gestiona vacaciones.
+  - A un jefe le devolvería su propio saldo, así que al jefe no se le
+    muestran.
+  - Solo aplican a vacación y "a cuenta de vacación".
+  - El saldo solo va mientras la solicitud está pendiente.
+- **"También fuera esas fechas":** sale de `/agenda/ausencias` (ADR-025).
+  Son permisos aprobados de la gente del que mira, filtrados al área de la
+  persona. Un trabajador no tiene esa capa y no se muestra.
+
+**Impresión:** la hoja (`.hoja-permiso`) queda como estaba, más:
+- el logo;
+- una página con nombre propio (`@page permiso`, tamaño `auto`), que sale en
+  A4 o carta según la impresora, en vez del oficio de los reportes;
+- en toda impresión se ocultan los avisos flotantes (`p-toast`) y el fondo
+  gris.
+
+También se corrige un error: una solicitud cancelada ya no imprime
+"Rechazado" en el cuadro de trámite.
+
+**Estilos:** están en `permisos-v2.css`, bajo `.permisos-v2`, con las
+variables compartidas y la fuente de la app. El shell da pantalla completa a
+`/permisos` y `/permisos/<nº>`. El formulario y Vacaciones mantienen su ancho.

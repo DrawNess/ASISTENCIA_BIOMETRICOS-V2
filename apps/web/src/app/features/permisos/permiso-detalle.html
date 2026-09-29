@@ -1,270 +1,299 @@
+<!-- Detalle de permiso v2 (maqueta-permisos-detalle.html). Estilos en permisos-v2.css, bajo .permisos-v2. -->
 @if (cargando()) {
   <div class="text-gx-muted py-10 text-center text-sm">Cargando...</div>
 } @else if (permiso(); as p) {
-  <div class="mx-auto max-w-[860px]">
-    <!-- Barra de acciones: no va al papel -->
-    <div class="no-print mb-4 flex flex-wrap items-center justify-between gap-2">
-      <p-button
-        label="Volver a permisos"
-        icon="pi pi-arrow-left"
-        severity="secondary"
-        [text]="true"
-        routerLink="/permisos"
-      />
-      <div class="flex flex-wrap items-center gap-2">
-        <p-button
-          label="Imprimir"
-          icon="pi pi-print"
-          severity="secondary"
-          [outlined]="true"
-          (onClick)="imprimir()"
-        />
-        @if (puedeCorregir()) {
-          <p-button
-            label="Corregir"
-            icon="pi pi-pencil"
-            severity="secondary"
-            [outlined]="true"
+  @let t = tipoVista();
+  <div class="permisos-v2 pd">
+    <!-- ============ Pantalla: no va al papel ============ -->
+    <div class="no-print pd-pantalla" [class.pd-cerrada]="p.estado === 'cancelado' || p.estado === 'rechazado'">
+      <!-- Barra: volver y acciones segun lo que puede hacer el que mira -->
+      <div class="pd-barra">
+        <a class="pd-volver" routerLink="/permisos" [queryParams]="volverParams"><i aria-hidden="true" class="pi pi-arrow-left"></i>Permisos</a>
+        <span class="pm-muted">/</span>
+        <span class="pd-folio">Solicitud Nº {{ p.id }}</span>
+        <span class="pd-espacio"></span>
+        <button type="button" class="pm-btn pm-btn-suave pd-btn-alto" (click)="imprimir()"><i aria-hidden="true" class="pi pi-print"></i>Imprimir</button>
+        @if (masAcciones().length) {
+          <button
+            type="button"
+            class="pm-btn pm-btn-suave pd-btn-alto pd-btn-cuadrado"
+            aria-label="Más acciones"
+            title="Más acciones"
+            aria-haspopup="true"
             [disabled]="procesando()"
-            (onClick)="abrirCorreccion()"
-          />
-        }
-        @if (puedeCancelar()) {
-          <p-button
-            label="Cancelar solicitud"
-            icon="pi pi-ban"
-            severity="secondary"
-            [outlined]="true"
-            [disabled]="procesando()"
-            (onClick)="cancelar()"
-          />
+            (click)="menu.toggle($event)"
+          >
+            <i aria-hidden="true" class="pi pi-ellipsis-h"></i>
+          </button>
+          <p-menu #menu [model]="masAcciones()" [popup]="true" appendTo="body" />
         }
         @if (puedeResolver()) {
-          <p-button
-            label="Rechazar"
-            icon="pi pi-times"
-            severity="danger"
-            [outlined]="true"
-            [disabled]="procesando()"
-            (onClick)="rechazando.set(true)"
-          />
-          <p-button
-            label="Aprobar"
-            icon="pi pi-check"
-            [loading]="procesando()"
-            (onClick)="aprobar()"
-          />
+          <span class="pd-sep" aria-hidden="true"></span>
+          <button type="button" class="pm-btn pd-btn-alto pd-btn-rechazar" [disabled]="procesando()" (click)="rechazando.set(true)">
+            <i aria-hidden="true" class="pi pi-times"></i>Rechazar
+          </button>
+          <button type="button" class="pm-btn pm-btn-primario pd-btn-alto pd-btn-aprobar" [disabled]="procesando()" (click)="aprobar()">
+            <i aria-hidden="true" class="pi" [class.pi-check]="!procesando()" [class.pi-spin]="procesando()" [class.pi-spinner]="procesando()"></i>Aprobar
+          </button>
         }
       </div>
-    </div>
 
-    <div class="gx-card p-5 print:hidden">
-      <!-- Encabezado del documento -->
-      <div
-        class="border-gx-report-border flex flex-wrap items-start justify-between gap-4 border-b pb-4"
-      >
-        <div>
-          <div class="text-gx-muted text-[0.62rem] font-semibold tracking-wider uppercase">
-            Solicitud de permiso Nº {{ p.id }}
-          </div>
-          <h1 class="mt-0.5 text-xl">
-            {{ tipoLabel[p.tipo] }}
-            @if (tipoCorregido(); as t) {
-              <span class="text-gx-muted text-sm font-normal">
-                (corregido, antes: {{ tipoLabel[t] }})
-              </span>
-            }
-          </h1>
-          <div class="text-gx-muted mt-1 text-sm">
-            {{ p.empleado.nombre }}
-            <span class="font-mono text-xs">ID {{ p.empleado.pin }}</span>
-            · {{ p.empleado.sucursal.codigo }}
-            @if (p.cadena.area) {
-              · {{ p.cadena.area.nombre }}
+      <!-- Encabezado: tipo, estado, persona y fechas -->
+      <section class="pm-card pd-cab">
+        <span class="pd-tipo" [style.background]="t.fondo" [style.color]="t.color" aria-hidden="true"><i aria-hidden="true" class="pi {{ t.icono }}"></i></span>
+        <div class="pd-cab-texto">
+          <div class="pd-cab-titulo">
+            <h1>{{ t.nombre }} · {{ duracionTexto() }}</h1>
+            @if (pill(); as e) {
+              <span class="pm-pill" [style.background]="e.fondo" [style.color]="e.color">{{ e.texto }}</span>
             }
           </div>
+          @if (tipoCorregido(); as tc) {
+            <span class="pm-muted pd-corregido">Corregido por RR.HH.: antes era {{ tipoLabel[tc] }}</span>
+          }
+          <div class="pd-persona">
+            <span class="pm-foto pd-foto-28" aria-hidden="true">
+              @if (!sinFoto()) {
+                <img [src]="fotoEmpleado(p.empleado.id)" alt="" (error)="sinFoto.set(true)" />
+              } @else {
+                {{ inicialesDe(p.empleado.nombre) }}
+              }
+            </span>
+            <strong>{{ p.empleado.nombre }}</strong>
+            <span class="pm-muted">
+              @if (p.cadena.area) {
+                {{ p.cadena.area.nombre }} ·
+              }
+              {{ p.empleado.sucursal.codigo }} · ID {{ p.empleado.pin }}
+            </span>
+          </div>
         </div>
-        <p-tag [severity]="severidad(p.estado)" [value]="estadoLabel[p.estado]" />
-      </div>
+        <div class="pd-fechas pm-num">
+          @if (p.fechaDesde.slice(0, 10) === p.fechaHasta.slice(0, 10)) {
+            <div><span class="pm-lbl">{{ p.medioDia ? 'Medio día' : 'El día' }}</span><strong>{{ diaCorto(p.fechaDesde) }}</strong></div>
+          } @else {
+            <div><span class="pm-lbl">Desde</span><strong>{{ diaCorto(p.fechaDesde) }}</strong></div>
+            <i class="pi pi-arrow-right pm-muted" aria-hidden="true"></i>
+            <div><span class="pm-lbl">Hasta</span><strong>{{ diaCorto(p.fechaHasta) }}</strong></div>
+          }
+        </div>
+      </section>
 
-      <!-- Datos -->
-      <div class="grid gap-4 py-4 sm:grid-cols-3">
-        <div>
-          <div class="text-gx-muted text-[0.6rem] font-semibold tracking-wider uppercase">
-            Desde
-          </div>
-          <div class="font-semibold">{{ p.fechaDesde | date: 'dd/MM/yyyy' : 'UTC' }}</div>
-        </div>
-        <div>
-          <div class="text-gx-muted text-[0.6rem] font-semibold tracking-wider uppercase">
-            Hasta
-          </div>
-          <div class="font-semibold">{{ p.fechaHasta | date: 'dd/MM/yyyy' : 'UTC' }}</div>
-        </div>
-        <div>
-          <div class="text-gx-muted text-[0.6rem] font-semibold tracking-wider uppercase">
-            Duracion
-          </div>
-          <div class="font-semibold">
-            {{ dias() }} {{ dias() === 1 ? 'dia' : 'dias' }}
-            @if (p.medioDia) {
-              <span class="text-gx-muted text-xs font-normal">(medio dia)</span>
-            }
-          </div>
-        </div>
-      </div>
-
-      <!-- El mensaje original -->
-      <div class="border-gx-border-soft bg-gx-surface-soft rounded-lg border p-4">
-        <div class="mb-2 flex items-center gap-2">
-          <span
-            class="bg-gx-primary flex size-8 items-center justify-center rounded-full text-[0.65rem] font-bold text-white"
-          >
-            {{ iniciales(p.solicitadoPor) }}
-          </span>
+      <!-- Cancelada o rechazada: el aviso va arriba de todo -->
+      @if (p.estado === 'rechazado') {
+        <div class="pd-aviso pd-aviso-malo" role="status">
+          <i aria-hidden="true" class="pi pi-times-circle"></i>
           <div>
-            <div class="text-sm font-semibold">{{ nombre(p.solicitadoPor) }}</div>
-            <div class="text-gx-muted text-xs">{{ p.creado | date: 'dd/MM/yyyy HH:mm' }}</div>
-          </div>
-        </div>
-        <p class="text-sm whitespace-pre-line">{{ p.motivo }}</p>
-      </div>
-
-      <!-- Correcciones de RRHH: parte del respaldo documental, se imprime -->
-      @if (p.correcciones.length > 0) {
-        <div class="border-gx-warn/40 bg-gx-warn/5 mt-4 rounded-lg border p-4">
-          <h2 class="mb-2 flex items-center gap-1.5 text-sm">
-            <i class="pi pi-pencil text-xs"></i>
-            Correcciones de RRHH
-          </h2>
-          <div class="flex flex-col gap-3">
-            @for (c of p.correcciones; track c.id) {
-              <div class="text-sm">
-                <div class="text-gx-muted text-xs">
-                  <span class="font-semibold">{{ nombre(c.por) }}</span>
-                  ·
-                  <span class="tabular-nums">{{ c.cuando | date: 'dd/MM/yyyy HH:mm' }}</span>
-                </div>
-                <ul class="mt-1 ml-4 list-disc">
-                  @for (cambio of c.cambios; track cambio.campo) {
-                    <li>
-                      {{ campoLabel[cambio.campo] }}:
-                      <span class="text-gx-muted line-through">{{ valor(cambio.campo, cambio.antes) }}</span>
-                      <i class="pi pi-arrow-right mx-1 text-[0.6rem]"></i>
-                      <span class="font-semibold">{{ valor(cambio.campo, cambio.despues) }}</span>
-                    </li>
-                  }
-                </ul>
-                <div class="mt-1 text-xs italic">Motivo del cambio: {{ c.razon }}</div>
-              </div>
+            <strong>Rechazada por {{ p.etapaRechazo === 'jefe' ? 'el jefe de área' : 'RR.HH.' }}.</strong>
+            @if (p.rechazoMotivo) {
+              Motivo: “{{ p.rechazoMotivo }}”
             }
           </div>
+        </div>
+      } @else if (p.estado === 'cancelado') {
+        <div class="pd-aviso" role="status">
+          <i aria-hidden="true" class="pi pi-ban"></i>
+          <div><strong>Solicitud cancelada.</strong> Queda solo como registro.</div>
         </div>
       }
 
-      <!-- Recorrido -->
-      <div class="mt-6">
-        <h2 class="mb-3 text-sm">Recorrido de la solicitud</h2>
-        <p-timeline [value]="hitos()" align="left" styleClass="gx-timeline">
-          <ng-template #marker let-h>
-            <span
-              class="flex size-8 items-center justify-center rounded-full {{ claseHito(h) }}"
-              [class.animate-pulse]="h.estado === 'actual'"
-            >
-              <i class="pi {{ h.icono }} text-xs"></i>
-            </span>
-          </ng-template>
-          <ng-template #content let-h>
-            <div class="pb-4">
-              <div class="flex flex-wrap items-baseline gap-x-2">
-                <span class="text-sm font-semibold">{{ h.titulo }}</span>
-                @if (h.estado === 'actual') {
-                  <span class="text-gx-warn text-[0.62rem] font-semibold uppercase">
-                    esperando
-                  </span>
-                }
-              </div>
-              @if (h.quien) {
-                <div class="text-gx-muted text-xs">{{ h.quien }}</div>
-              }
-              @if (h.cuando) {
-                <div class="text-gx-muted text-xs tabular-nums">
-                  {{ h.cuando | date: 'dd/MM/yyyy HH:mm' }}
-                </div>
-              }
-              @if (h.detalle) {
-                <div
-                  class="mt-1 text-xs italic"
-                  [class.text-gx-danger]="h.estado === 'cortado'"
-                  [class.text-gx-muted]="h.estado !== 'cortado'"
-                >
-                  {{ h.detalle }}
-                </div>
-              }
-            </div>
-          </ng-template>
-        </p-timeline>
-      </div>
-
-      <!-- Conversacion privada de la cadena -->
-      <div class="border-gx-border-soft mt-4 border-t pt-4">
-        <h2 class="mb-1 text-sm">Conversacion</h2>
-        <p class="text-gx-muted no-print mb-3 text-xs">
-          Privada: solo la ven {{ p.empleado.nombre }}, el jefe de su area y RRHH.
-        </p>
-
-        @if (p.mensajes.length === 0) {
-          <div class="text-gx-muted py-2 text-sm italic">Todavia no hay mensajes.</div>
-        } @else {
-          <div class="flex flex-col gap-3">
-            @for (m of p.mensajes; track m.id) {
-              <div class="flex gap-2" [class.flex-row-reverse]="esPropio(m)">
-                <span
-                  class="flex size-8 shrink-0 items-center justify-center rounded-full text-[0.6rem] font-bold text-white"
-                  [class.bg-gx-primary]="esPropio(m)"
-                  [class.bg-gx-heading]="!esPropio(m)"
-                >
-                  {{ iniciales(m.usuario) }}
-                </span>
-                <div
-                  class="border-gx-border-soft max-w-[80%] rounded-lg border p-3"
-                  [class.bg-gx-surface-soft]="!esPropio(m)"
-                >
-                  <div class="mb-1 flex flex-wrap items-baseline gap-x-2">
-                    <span class="text-xs font-semibold">{{ nombre(m.usuario) }}</span>
-                    <span class="text-gx-muted text-[0.62rem] tabular-nums">
-                      {{ m.creado | date: 'dd/MM/yyyy HH:mm' }}
+      <div class="pd-grid">
+        <div class="pd-col">
+          <!-- Recorrido horizontal: los pasos reales de la cadena -->
+          <section class="pm-card pd-caja">
+            <h2 class="pm-h2">Recorrido de la solicitud</h2>
+            <ol class="pd-pasos" [style.--pd-n]="recorrido().length">
+              @for (h of recorrido(); track $index; let ultimo = $last) {
+                <li class="pd-paso" [attr.title]="h.titleAttr ?? null">
+                  <div class="pd-paso-top">
+                    <span
+                      class="pd-punto"
+                      [class.pd-punto-ok]="h.estado === 'hecho'"
+                      [class.pd-punto-wait]="h.estado === 'actual'"
+                      [class.pd-punto-pend]="h.estado === 'pendiente'"
+                      [class.pd-punto-x]="h.estado === 'cortado'"
+                    >
+                      @switch (h.estado) {
+                        @case ('hecho') { <i aria-hidden="true" class="pi pi-check"></i> }
+                        @case ('actual') { <i aria-hidden="true" class="pi pi-clock"></i> }
+                        @case ('cortado') { <i aria-hidden="true" class="pi pi-times"></i> }
+                      }
                     </span>
+                    @if (!ultimo) {
+                      <span class="pd-paso-linea" [class.pd-paso-linea-ok]="h.lineaOk"></span>
+                    }
                   </div>
-                  <p class="text-sm whitespace-pre-line">{{ m.cuerpo }}</p>
+                  <strong>{{ h.titulo }}</strong>
+                  <span class="pm-muted pd-paso-quien">{{ h.quien }}</span>
+                  <span class="pd-paso-cuando pm-num" [class.pd-paso-cuando-wait]="h.estado === 'actual'" [class.pd-paso-cuando-x]="h.estado === 'cortado'">{{ h.cuando }}</span>
+                  @if (h.detalle) {
+                    <span class="pd-paso-detalle">“{{ h.detalle }}”</span>
+                  }
+                </li>
+              }
+            </ol>
+          </section>
+
+          <!-- Motivo, detalle y mini calendario -->
+          <section class="pm-card pd-caja pd-motivo-caja">
+            <div class="pd-motivo-col">
+              <h2 class="pm-h2">Motivo</h2>
+              <div class="pd-msj">
+                <span class="pm-foto pd-foto-34" aria-hidden="true">{{ iniciales(p.solicitadoPor) }}</span>
+                <div class="pd-msj-cuerpo">
+                  <div class="pd-burbuja">{{ p.motivo }}</div>
+                  <span class="pd-msj-pie pm-num">{{ nombre(p.solicitadoPor) }} · {{ diaMesHora(p.creado) }}</span>
+                </div>
+              </div>
+
+              <h2 class="pm-h2 pd-h2-detalle">Detalle</h2>
+              <div class="pd-kv"><span>Tipo</span><strong>{{ tipoLabel[p.tipo] ? t.nombre : p.tipo }}</strong></div>
+              <div class="pd-kv"><span>Fechas</span><strong class="pm-num">{{ rangoFechas(p.fechaDesde, p.fechaHasta) }}</strong></div>
+              @if (habilesTexto(); as hab) {
+                <div class="pd-kv"><span>Días hábiles</span><strong class="pm-num">{{ hab }}</strong></div>
+              } @else {
+                <div class="pd-kv"><span>Duración</span><strong class="pm-num">{{ duracionTexto() }}</strong></div>
+              }
+              <div class="pd-kv"><span>Sucursal</span><strong>{{ nombreSucursal(p.empleado.sucursal.nombre, p.empleado.sucursal.codigo) }}</strong></div>
+            </div>
+
+            @if (calendario(); as cal) {
+              <div class="pd-cal-col">
+                <div class="pd-cal-cab">
+                  @if (cal.anterior || cal.siguiente) {
+                    <button type="button" class="pm-ibtn pd-cal-flecha" aria-label="Mes anterior" [disabled]="!cal.anterior" (click)="moverMes(-1)"><i aria-hidden="true" class="pi pi-chevron-left"></i></button>
+                  }
+                  <span class="pm-lbl">{{ cal.titulo }}</span>
+                  @if (cal.anterior || cal.siguiente) {
+                    <button type="button" class="pm-ibtn pd-cal-flecha" aria-label="Mes siguiente" [disabled]="!cal.siguiente" (click)="moverMes(1)"><i aria-hidden="true" class="pi pi-chevron-right"></i></button>
+                  }
+                </div>
+                <div class="pd-cal pm-num" aria-hidden="true">
+                  @for (d of ['L', 'M', 'M', 'J', 'V', 'S', 'D']; track $index) {
+                    <b>{{ d }}</b>
+                  }
+                  @for (d of cal.dias; track $index) {
+                    @if (d.fuera) {
+                      <i>{{ d.dia }}</i>
+                    } @else {
+                      <span [class.pd-in]="d.pedido" [class.pd-st]="d.inicio" [class.pd-en]="d.fin">
+                        {{ d.dia }}
+                        @if (d.otraAusencia) {
+                          <em></em>
+                        }
+                      </span>
+                    }
+                  }
+                </div>
+                <div class="pd-cal-leyenda">
+                  <span><i class="pd-ley-pedido"></i>Días pedidos</span>
+                  @if (tambienFuera().length) {
+                    <span><i class="pd-ley-otra"></i>Otra ausencia del equipo</span>
+                  }
                 </div>
               </div>
             }
-          </div>
-        }
+          </section>
 
-        <div class="no-print mt-4">
-          <textarea
-            pTextarea
-            rows="3"
-            class="w-full"
-            placeholder="Escribí un mensaje para la cadena..."
-            [ngModel]="mensaje()"
-            (ngModelChange)="mensaje.set($event)"
-          ></textarea>
-          <div class="mt-2 flex justify-end">
-            <p-button
-              label="Enviar mensaje"
-              icon="pi pi-send"
-              size="small"
-              [disabled]="!mensaje().trim() || enviandoMensaje()"
-              [loading]="enviandoMensaje()"
-              (onClick)="enviarMensaje()"
-            />
-          </div>
+          <!-- Correcciones de RRHH: parte del respaldo, tambien salen en la hoja -->
+          @if (p.correcciones.length > 0) {
+            <section class="pm-card pd-caja">
+              <h2 class="pm-h2">Correcciones de RR.HH.</h2>
+              <ul class="pd-correcciones">
+                @for (c of p.correcciones; track c.id) {
+                  <li>
+                    <span class="pm-muted pm-num"><strong>{{ nombre(c.por) }}</strong> · {{ c.cuando | date: 'dd/MM/yyyy HH:mm' }}</span>
+                    @for (cambio of c.cambios; track cambio.campo) {
+                      <span>
+                        {{ campoLabel[cambio.campo] }}:
+                        <span class="pm-muted pd-tachado">{{ valor(cambio.campo, cambio.antes) }}</span>
+                        <i aria-hidden="true" class="pi pi-arrow-right pd-flecha-chica"></i>
+                        <strong>{{ valor(cambio.campo, cambio.despues) }}</strong>
+                      </span>
+                    }
+                    <span class="pd-razon">Motivo del cambio: {{ c.razon }}</span>
+                  </li>
+                }
+              </ul>
+            </section>
+          }
+        </div>
+
+        <div class="pd-col">
+          <!-- Lo que pasa si se aprueba: saldo y quien mas falta (solo lo que se puede calcular) -->
+          @if (pendiente() && (saldoTexto() || tambienFuera().length)) {
+            <section class="pm-card pd-caja pd-caja-lateral">
+              <h2 class="pm-h2">{{ puedeResolver() ? 'Si la apruebas' : 'Si se aprueba' }}</h2>
+              @if (saldoTexto(); as s) {
+                <div class="pd-kv"><span>Saldo de vacaciones</span><strong class="pm-num">{{ s.antes }} → <span class="pd-azul">{{ s.despues }} días</span></strong></div>
+              }
+              @if (tambienFuera().length) {
+                <div class="pd-fuera" [class.pd-fuera-borde]="saldoTexto()">
+                  <span class="pm-lbl">También fuera esas fechas</span>
+                  @for (o of tambienFuera(); track o.permisoId) {
+                    <div class="pd-fuera-fila">
+                      <span class="pm-foto pd-foto-30" aria-hidden="true">
+                        @if (o.fotoUrl) {
+                          <img [src]="o.fotoUrl" alt="" />
+                        } @else {
+                          {{ inicialesDe(o.nombre) }}
+                        }
+                      </span>
+                      <span class="pd-fuera-texto">
+                        <strong>{{ o.nombre }}</strong>
+                        <span class="pm-muted pm-num">{{ rangoFechas(o.desde, o.hasta) }} · {{ o.tipoEtiqueta.charAt(0).toUpperCase() + o.tipoEtiqueta.slice(1) }}{{ o.area ? ' · ' + o.area : '' }}</span>
+                      </span>
+                    </div>
+                  }
+                </div>
+              }
+            </section>
+          }
+
+          <!-- Conversacion privada de la cadena (el mismo endpoint de siempre) -->
+          <section class="pm-card pd-caja pd-caja-lateral">
+            <div class="pd-conv-cab">
+              <h2 class="pm-h2">Conversación</h2>
+              <span class="pm-muted pd-privada">Privada</span>
+            </div>
+            <p class="pm-muted pd-conv-quien">Solo la ven {{ p.empleado.nombre }}, su jefe de área y RR.HH.</p>
+            @if (p.mensajes.length === 0) {
+              <div class="pd-conv-vacio pm-muted">Todavía no hay mensajes.<br />Escribe si necesitas más información.</div>
+            } @else {
+              <ol class="pd-hilo">
+                @for (m of p.mensajes; track m.id) {
+                  <li [class.pd-propio]="esPropio(m)">
+                    <span class="pm-foto pd-foto-30" aria-hidden="true">{{ iniciales(m.usuario) }}</span>
+                    <div class="pd-msj-cuerpo">
+                      <div class="pd-burbuja">{{ m.cuerpo }}</div>
+                      <span class="pd-msj-pie pm-num">{{ nombre(m.usuario) }} · {{ diaMesHora(m.creado) }}</span>
+                    </div>
+                  </li>
+                }
+              </ol>
+            }
+            <div class="pd-escribir">
+              <textarea
+                rows="1"
+                aria-label="Escribe un mensaje"
+                placeholder="Escribe un mensaje…"
+                [value]="mensaje()"
+                (input)="mensaje.set($any($event.target).value)"
+                (keydown)="teclaMensaje($event)"
+              ></textarea>
+              <button
+                type="button"
+                class="pm-btn pm-btn-primario pd-enviar"
+                aria-label="Enviar mensaje"
+                [disabled]="!mensaje().trim() || enviandoMensaje()"
+                (click)="enviarMensaje()"
+              >
+                <i aria-hidden="true" class="pi" [class.pi-send]="!enviandoMensaje()" [class.pi-spin]="enviandoMensaje()" [class.pi-spinner]="enviandoMensaje()"></i>
+              </button>
+            </div>
+          </section>
         </div>
       </div>
-
     </div>
 
     <!--
@@ -274,7 +303,8 @@
     -->
     <section class="hoja-permiso hidden print:block">
       <header class="hoja-membrete">
-        <div>
+        <img class="hoja-logo" src="/logo-gemmatex.png" alt="Gemmatex" />
+        <div class="hoja-membrete-texto">
           <div class="hoja-empresa">{{ p.empresa?.nombre ?? 'Gemmatex' }}</div>
           <div class="hoja-subtitulo">Departamento de Recursos Humanos</div>
         </div>

@@ -322,8 +322,11 @@ export class Shell implements OnInit, OnDestroy {
   private readonly rutaActual = signal(this.router.url);
   /** En el Inicio el saludo grande esta en la pagina: la barra no lo repite. */
   protected readonly esInicio = computed(() => this.rutaActual().startsWith('/inicio'));
-  protected readonly pantallaCompleta = computed(() =>
-    ['/agenda', '/inicio', '/configuracion', '/anuncios', '/mi-asistencia'].some((r) => this.rutaActual().startsWith(r)),
+  protected readonly pantallaCompleta = computed(
+    () =>
+      ['/agenda', '/inicio', '/configuracion', '/anuncios', '/mi-asistencia'].some((r) => this.rutaActual().startsWith(r)) ||
+      // Permisos v2: la lista y el detalle; el formulario y Vacaciones siguen con su ancho
+      /^\/permisos(\/\d+)?([?#]|$)/.test(this.rutaActual()),
   );
 
   protected readonly bandeja = signal(0);

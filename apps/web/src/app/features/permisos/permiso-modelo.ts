@@ -1,6 +1,8 @@
 /** Tipos y etiquetas compartidos por las vistas de permisos. */
 
 export interface PersonaDto {
+  /** Id de usuario: viene en la cadena (jefes), no en todas las respuestas. */
+  id?: number;
   nombreCompleto: string | null;
   email: string;
   rol?: string;

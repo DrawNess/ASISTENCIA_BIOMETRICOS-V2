@@ -1,168 +1,211 @@
-<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
-  <div>
-    <h1>Permisos</h1>
-    <p class="text-gx-muted text-sm">
-      Las solicitudes pasan por el jefe de area y terminan en RRHH. Un dia con permiso aprobado no
-      cuenta como falta.
-    </p>
+<!-- Permisos v2 (maqueta-permisos.html). Estilos en permisos-v2.css, todo bajo .permisos-v2. -->
+@let pest = pestana() === 'bandeja' && !esAprobador() ? 'mios' : pestana();
+<div class="permisos-v2">
+  <!-- ============ Encabezado ============ -->
+  <div class="pm-encabezado">
+    <div class="pm-encabezado-texto">
+      <h1>Permisos</h1>
+      <p>{{ esAprobador() ? 'Tus solicitudes y las que te toca aprobar' : 'Tus solicitudes y en qué van' }}</p>
+    </div>
+    <a class="pm-btn pm-btn-primario pm-btn-pildora" routerLink="/permisos/nuevo"><i aria-hidden="true" class="pi pi-plus"></i>Solicitar permiso</a>
   </div>
-  <p-button label="Solicitar permiso" icon="pi pi-plus" routerLink="/permisos/nuevo" />
+
+  <!-- Permisos / Vacaciones: lleva a otra página, no filtra esta lista -->
+  <app-ausencias-nav />
+
+  <!-- El historial es una tabla ancha de auditoria: ocupa todo el ancho, sin la columna derecha -->
+  <div class="pm-grid" [class.pm-grid-ancho]="pest === 'historial'">
+    <section class="pm-card pm-lista">
+      <div class="pm-lista-cab">
+        <div class="pm-seg" role="tablist" aria-label="Solicitudes">
+          <button type="button" role="tab" [attr.aria-selected]="pest === 'mios'" [class.on]="pest === 'mios'" (click)="elegir('mios')">
+            Mis solicitudes <span class="pm-seg-n">{{ mios().length }}</span>
+          </button>
+          @if (esAprobador()) {
+            <button type="button" role="tab" [attr.aria-selected]="pest === 'bandeja'" [class.on]="pest === 'bandeja'" (click)="elegir('bandeja')">
+              Por aprobar
+              @if (bandeja().length > 0) {
+                <span class="pm-bdg" [attr.aria-label]="bandeja().length + ' por aprobar'">{{ bandeja().length }}</span>
+              } @else {
+                <span class="pm-seg-n">0</span>
+              }
+            </button>
+          }
+          <button type="button" role="tab" [attr.aria-selected]="pest === 'historial'" [class.on]="pest === 'historial'" (click)="elegir('historial')">
+            Historial
+          </button>
+        </div>
+      </div>
+
+      @switch (pest) {
+        <!-- ============ Mis solicitudes, agrupadas por estado ============ -->
+        @case ('mios') {
+          @if (cargando()) {
+            <p class="pm-vacio pm-muted">Cargando…</p>
+          } @else {
+            @for (g of grupos(); track g.titulo) {
+              <div class="pm-lbl pm-grupo">{{ g.titulo }}</div>
+              @for (f of g.filas; track f.p.id) {
+                <!-- Toda la fila abre el detalle con el mouse; con teclado, el botón Ver -->
+                <div class="pm-fila" (click)="ver(f.p)">
+                  <span class="pm-tipo" [style.background]="f.tipo.fondo" [style.color]="f.tipo.color" aria-hidden="true">
+                    <i aria-hidden="true" class="pi {{ f.tipo.icono }}"></i>
+                  </span>
+                  <div class="pm-que">
+                    <strong>{{ f.tipo.nombre }}</strong>
+                    <span class="pm-num">{{ f.fechas }}</span>
+                    <span class="pm-muted pm-motivo" [attr.title]="f.p.motivo">“{{ f.p.motivo }}”</span>
+                  </div>
+                  <div class="pm-camino">
+                    <span class="pm-pasos">
+                      @for (s of f.pasos; track s.etiqueta; let i = $index) {
+                        @if (i > 0) {
+                          <span class="pm-sl" [class.pm-sl-ok]="s.estado === 'hecho'" [class.pm-sl-x]="s.estado === 'cortado'"></span>
+                        }
+                        <span class="pm-sp">
+                          <span
+                            class="pm-sd"
+                            [class.pm-sd-ok]="s.estado === 'hecho'"
+                            [class.pm-sd-wait]="s.estado === 'actual'"
+                            [class.pm-sd-pend]="s.estado === 'pendiente'"
+                            [class.pm-sd-x]="s.estado === 'cortado'"
+                          >
+                            @switch (s.estado) {
+                              @case ('hecho') { <i aria-hidden="true" class="pi pi-check"></i> }
+                              @case ('actual') { <i aria-hidden="true" class="pi pi-clock"></i> }
+                              @case ('cortado') { <i aria-hidden="true" class="pi pi-times"></i> }
+                            }
+                          </span>
+                          <span class="pm-spl">{{ s.etiqueta }}</span>
+                        </span>
+                      }
+                    </span>
+                    <span class="pm-linea" [class.pm-linea-mala]="f.p.estado === 'rechazado'" [attr.title]="f.linea">{{ f.linea }}</span>
+                  </div>
+                  <span class="pm-pill" [style.background]="f.pill.fondo" [style.color]="f.pill.color">{{ f.pill.texto }}</span>
+                  <div class="pm-acciones">
+                    <button type="button" class="pm-ibtn" title="Imprimir" [attr.aria-label]="'Imprimir la solicitud Nº ' + f.p.id" (click)="imprimir(f.p, $event)">
+                      <i aria-hidden="true" class="pi pi-print"></i>
+                    </button>
+                    <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" [attr.aria-label]="'Ver la solicitud Nº ' + f.p.id" (click)="$event.stopPropagation(); ver(f.p)">Ver</button>
+                    @if (f.cancelable) {
+                      <button type="button" class="pm-lnk pm-lnk-rojo" (click)="cancelar(f.p, $event)">Cancelar</button>
+                    }
+                  </div>
+                </div>
+              }
+            } @empty {
+              <div class="pm-vacio">
+                <span class="pm-vacio-icono"><i aria-hidden="true" class="pi pi-calendar-plus"></i></span>
+                <p>Todavía no tienes solicitudes.</p>
+                <a class="pm-link" routerLink="/permisos/nuevo">Solicitar permiso</a>
+              </div>
+            }
+          }
+        }
+
+        <!-- ============ Por aprobar: lo que me toca a mí ============ -->
+        @case ('bandeja') {
+          @if (bandeja().length) {
+            <div class="pm-lbl pm-grupo">Esperan tu revisión</div>
+          }
+          @for (p of bandeja(); track p.id) {
+            @let t = estiloTipo(p.tipo);
+            <div class="pm-fila pm-fila-bandeja" (click)="ver(p)">
+              <span class="pm-foto" aria-hidden="true">
+                @if (!sinFoto().has(p.empleado.id)) {
+                  <img [src]="foto(p.empleado.id)" alt="" loading="lazy" (error)="sinFotoDe(p.empleado.id)" />
+                } @else {
+                  {{ iniciales(p.empleado.nombre) }}
+                }
+              </span>
+              <div class="pm-que">
+                <strong>
+                  {{ p.empleado.nombre }}
+                  <span class="pm-muted pm-id">{{ p.empleado.sucursal.codigo }}-{{ p.empleado.pin }}</span>
+                </strong>
+                <span class="pm-pide">
+                  <i class="pi {{ t.icono }}" [style.color]="t.color" aria-hidden="true"></i>
+                  {{ t.nombre }} · <span class="pm-num">{{ pedido(p) }}</span>
+                </span>
+                <span class="pm-muted pm-motivo" [attr.title]="p.motivo">“{{ p.motivo }}”</span>
+              </div>
+              <div class="pm-espera">
+                <span class="pm-toca">Te toca</span>
+                <span class="pm-linea">{{ p.estado === 'aprobado_jefe' ? 'Aprobada por el jefe' : 'Enviada' }} {{ esperando(p) }}</span>
+              </div>
+              <div class="pm-acciones">
+                <button type="button" class="pm-lnk pm-lnk-rojo" (click)="pedirRechazo(p, $event)">Rechazar</button>
+                <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" (click)="aprobar(p, $event)">Aprobar</button>
+                <button type="button" class="pm-btn pm-btn-primario pm-btn-chico" [attr.aria-label]="'Revisar la solicitud de ' + p.empleado.nombre" (click)="$event.stopPropagation(); ver(p)">Revisar</button>
+              </div>
+            </div>
+          } @empty {
+            <div class="pm-vacio">
+              <span class="pm-vacio-icono"><i aria-hidden="true" class="pi pi-check"></i></span>
+              <p>Nada por aprobar. Cuando alguien te pida un permiso, aparece aquí.</p>
+            </div>
+          }
+        }
+
+        <!-- ============ Historial: el mismo de siempre, con sus filtros ============ -->
+        @case ('historial') {
+          <div class="pm-historial">
+            <app-permiso-historial />
+          </div>
+        }
+      }
+    </section>
+
+    <!-- ============ Columna derecha ============ -->
+    <aside class="pm-lateral" [hidden]="pest === 'historial'">
+      @if (saldo(); as s) {
+        <section class="pm-card pm-caja">
+          <h2 class="pm-h2">Tus vacaciones</h2>
+          <div class="pm-saldo">
+            <span class="pm-num pm-saldo-n" [class.pm-malo]="s.disponibles < 0">{{ dias(s.disponibles) }}</span>
+            <span class="pm-muted">{{ s.disponibles === 1 ? 'día disponible' : 'días disponibles' }}</span>
+          </div>
+          <div class="pm-barra" aria-hidden="true">
+            <span class="pm-barra-usados" [style.width.%]="s.pctUsados"></span>
+            <span class="pm-barra-tramite" [style.width.%]="s.pctTramite"></span>
+          </div>
+          <div class="pm-saldo-3 pm-num">
+            <div><span class="pm-muted">Ganados</span><strong>{{ dias(s.ganados) }}</strong></div>
+            <div><span class="pm-muted">Usados</span><strong class="pm-verde">{{ dias(s.usados) }}</strong></div>
+            <div>
+              <span class="pm-muted">En trámite</span>
+              <strong class="pm-amarillo">{{ enTramite() === null ? '…' : dias(enTramite() ?? 0) }}</strong>
+            </div>
+          </div>
+        </section>
+      }
+
+      <section class="pm-card pm-caja">
+        <h2 class="pm-h2">¿Cómo funciona?</h2>
+        <ol class="pm-como">
+          <li>
+            <span>1</span>
+            <div><strong>Tú la envías</strong><span class="pm-muted">Con fechas y motivo</span></div>
+          </li>
+          @if (misJefes()) {
+            <li>
+              <span>2</span>
+              <div><strong>Tu jefe de área la revisa</strong><span class="pm-muted">{{ misJefes() }}</span></div>
+            </li>
+          }
+          <li>
+            <span>{{ misJefes() ? 3 : 2 }}</span>
+            <div><strong>RR.HH. la confirma</strong><span class="pm-muted">Y queda en tu agenda</span></div>
+          </li>
+        </ol>
+        <p class="pm-nota">Un día con permiso aprobado no cuenta como falta.</p>
+      </section>
+    </aside>
+  </div>
 </div>
 
-<app-ausencias-nav />
-
-<p-tabs value="mios">
-  <p-tablist>
-    <p-tab value="mios">Mis solicitudes</p-tab>
-    @if (esAprobador()) {
-      <p-tab value="bandeja">
-        Por aprobar
-        @if (bandeja().length > 0) {
-          <span
-            class="bg-gx-danger ml-1.5 inline-grid size-5 place-items-center rounded-full text-xs font-bold text-white"
-          >
-            {{ bandeja().length }}
-          </span>
-        }
-      </p-tab>
-    }
-    <p-tab value="historial">Historial</p-tab>
-  </p-tablist>
-  <p-tabpanels>
-    <p-tabpanel value="mios">
-      <div class="gx-card mt-4 p-0!">
-        <p-table [value]="mios()">
-          <ng-template #header>
-            <tr>
-              <th>Tipo</th>
-              <th>Fechas</th>
-              <th>Motivo</th>
-              <th>En que va</th>
-              <th></th>
-            </tr>
-          </ng-template>
-          <ng-template #body let-p>
-            <tr>
-              <td class="capitalize">{{ p.tipo.replaceAll('_', ' ') }}</td>
-              <td class="tabular-nums">
-                {{ p.fechaDesde | date: 'dd/MM/yy' : 'UTC' }} -
-                {{ p.fechaHasta | date: 'dd/MM/yy' : 'UTC' }}
-                @if (p.medioDia) {
-                  <span class="text-gx-muted text-xs">(medio dia)</span>
-                }
-              </td>
-              <td class="max-w-56 truncate">{{ p.motivo }}</td>
-              <td>
-                <app-permiso-camino
-                  [estado]="p.estado"
-                  [etapaRechazo]="p.etapaRechazo"
-                  [tieneJefe]="p.tieneJefe"
-                />
-                @if (p.rechazoMotivo) {
-                  <div class="text-gx-danger mt-1.5 max-w-56 text-xs">{{ p.rechazoMotivo }}</div>
-                }
-              </td>
-              <td class="text-right whitespace-nowrap">
-                <p-button
-                  label="Ver"
-                  icon="pi pi-external-link"
-                  size="small"
-                  [text]="true"
-                  [routerLink]="['/permisos', p.id]"
-                />
-                @if (p.estado === 'solicitado' || p.estado === 'aprobado_jefe') {
-                  <p-button
-                    label="Cancelar"
-                    size="small"
-                    severity="danger"
-                    [text]="true"
-                    (onClick)="cancelar(p)"
-                  />
-                }
-              </td>
-            </tr>
-          </ng-template>
-          <ng-template #emptymessage>
-            <tr>
-              <td colspan="5" class="text-gx-muted py-8 text-center">
-                Todavia no tienes solicitudes
-              </td>
-            </tr>
-          </ng-template>
-        </p-table>
-      </div>
-    </p-tabpanel>
-
-    @if (esAprobador()) {
-      <p-tabpanel value="bandeja">
-        <div class="gx-card mt-4 p-0!">
-          <p-table [value]="bandeja()">
-            <ng-template #header>
-              <tr>
-                <th>Empleado</th>
-                <th>Tipo</th>
-                <th>Fechas</th>
-                <th>Motivo</th>
-                <th>En que va</th>
-                <th></th>
-              </tr>
-            </ng-template>
-            <ng-template #body let-p>
-              <tr>
-                <td>
-                  <span class="font-semibold">{{ p.empleado.nombre }}</span>
-                  <span class="text-gx-muted ml-1 text-xs"
-                    >{{ p.empleado.sucursal.codigo }}-{{ p.empleado.pin }}</span
-                  >
-                </td>
-                <td class="capitalize">{{ p.tipo.replaceAll('_', ' ') }}</td>
-                <td class="tabular-nums">
-                  {{ p.fechaDesde | date: 'dd/MM' : 'UTC' }} -
-                  {{ p.fechaHasta | date: 'dd/MM' : 'UTC' }}
-                </td>
-                <td class="max-w-56 truncate">{{ p.motivo }}</td>
-                <td>
-                  <app-permiso-camino
-                    [estado]="p.estado"
-                    [etapaRechazo]="p.etapaRechazo"
-                    [tieneJefe]="p.tieneJefe"
-                  />
-                </td>
-                <td class="text-right whitespace-nowrap">
-                  <p-button
-                    label="Ver"
-                    icon="pi pi-external-link"
-                    size="small"
-                    [text]="true"
-                    [routerLink]="['/permisos', p.id]"
-                  />
-                  <p-button label="Aprobar" size="small" (onClick)="aprobar(p)" />
-                  <p-button
-                    label="Rechazar"
-                    size="small"
-                    severity="danger"
-                    [text]="true"
-                    (onClick)="rechazando.set(p)"
-                  />
-                </td>
-              </tr>
-            </ng-template>
-            <ng-template #emptymessage>
-              <tr>
-                <td colspan="6" class="text-gx-muted py-8 text-center">Nada por aprobar</td>
-              </tr>
-            </ng-template>
-          </p-table>
-        </div>
-      </p-tabpanel>
-    }
-    <p-tabpanel value="historial">
-      <app-permiso-historial />
-    </p-tabpanel>
-  </p-tabpanels>
-</p-tabs>
-
-<!-- Modal de rechazo -->
+<!-- Modal de rechazo (el de siempre: motivo obligatorio) -->
 <p-dialog
   header="Rechazar solicitud"
   [visible]="rechazando() !== null"

@@ -9,6 +9,8 @@
 @import './app/features/anuncios/anuncios-v2.css';
 /* Mi asistencia v2 (maqueta): todo cuelga de .asistencia-v2 */
 @import './app/features/mi-asistencia/mi-asistencia-v2.css';
+/* Permisos v2 (maqueta): lista y detalle, todo cuelga de .permisos-v2 */
+@import './app/features/permisos/permisos-v2.css';
 
 /*
  * Tokens Gemmatex (docs/05_DESIGN_SYSTEM.md).
@@ -210,6 +212,13 @@
   .no-print {
     display: none !important;
   }
+  /* Los avisos flotantes no van al papel, y el fondo gris de la app tampoco. */
+  .p-toast {
+    display: none !important;
+  }
+  html {
+    background: #fff !important;
+  }
   /* El contenido ocupa toda la hoja: sin margenes ni fondo de la app. */
   body,
   .gx-card {
@@ -321,7 +330,18 @@
    * blanco y con tipografia de documento, no de aplicacion. Entra en una
    * carilla oficio dejando el pie libre para las firmas.
    */
+  /*
+   * La hoja de permiso va en A4 o carta (la que tenga elegida la impresora),
+   * no en el oficio de los reportes: pagina con nombre propio.
+   */
+  @page permiso {
+    size: auto;
+    margin: 14mm 16mm;
+  }
   .hoja-permiso {
+    page: permiso;
+    /* En carta el ancho redondeado desborda menos de 1px y se come el borde derecho */
+    padding: 0 1px;
     font-family: Georgia, 'Times New Roman', serif;
     font-size: 10.5pt;
     line-height: 1.35;
@@ -333,6 +353,14 @@
     align-items: flex-start;
     border-bottom: 2px solid #000;
     padding-bottom: 3mm;
+  }
+  .hoja-logo {
+    height: 10mm;
+    width: auto;
+    margin-right: 5mm;
+  }
+  .hoja-membrete-texto {
+    flex-grow: 1;
   }
   .hoja-empresa {
     font-size: 15pt;
