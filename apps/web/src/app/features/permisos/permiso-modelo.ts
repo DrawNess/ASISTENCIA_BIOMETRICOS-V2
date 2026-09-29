@@ -64,6 +64,8 @@ export interface CorreccionDto {
 }
 
 export interface PermisoDetalleDto extends PermisoDto {
+  /** Quienes quedaron anotados para la etapa 1 al crearla (ADR-024); vacío = sin etapa 1. */
+  aprobadorUsuarioIds?: number[];
   /** Membrete de la hoja impresa. */
   empresa: { nombre: string } | null;
   mensajes: MensajeDto[];

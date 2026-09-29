@@ -90,22 +90,44 @@
           }
         </div>
 
-        <!-- ② Tipo: los mismos tipos de siempre, como tarjetas -->
-        <div class="pn-paso" role="radiogroup" aria-labelledby="pn-t2">
+        <!-- ② Tipo: los mismos tipos de siempre, en un desplegable como el de la persona -->
+        <div class="pn-paso">
           <div class="pn-paso-titulo" id="pn-t2"><b>2</b>Tipo de permiso</div>
-          <div class="pn-tipos">
-            @for (t of tarjetas(); track t.value) {
-              <label class="pn-tile" [class.pn-tile-on]="valor().tipo === t.value">
-                <input type="radio" name="tipo" formControlName="tipo" [value]="t.value" />
-                <span class="pn-ti"><i aria-hidden="true" class="pi {{ t.icono }}"></i></span>
-                <span class="pn-tile-texto">
-                  <strong>{{ t.label }}</strong>
-                  <span class="pm-muted">{{ t.linea }}</span>
-                </span>
-                <span class="pn-rd" aria-hidden="true"></span>
-              </label>
+          @let te = tipoElegido();
+          <div class="pn-persona-sel">
+            @if (te) {
+              <span class="pn-tipo-icono" [style.background]="te.fondo" [style.color]="te.color" aria-hidden="true">
+                <i aria-hidden="true" class="pi {{ te.icono }}"></i>
+              </span>
             }
+            <p-select
+              appendTo="body"
+              formControlName="tipo"
+              ariaLabelledBy="pn-t2"
+              [options]="tarjetas()"
+              optionLabel="label"
+              optionValue="value"
+              styleClass="pn-select"
+            >
+              <ng-template #selectedItem let-t>
+                <span class="pn-opcion"><strong>{{ t.label }}</strong></span>
+              </ng-template>
+              <ng-template #item let-t>
+                <span class="pn-opcion pn-opcion-tipo">
+                  <span class="pn-opcion-icono" [style.background]="t.fondo" [style.color]="t.color" aria-hidden="true">
+                    <i aria-hidden="true" class="pi {{ t.icono }}"></i>
+                  </span>
+                  <span class="pn-opcion-texto">
+                    <strong>{{ t.label }}</strong>
+                    <span class="pm-muted">{{ t.linea }}</span>
+                  </span>
+                </span>
+              </ng-template>
+            </p-select>
           </div>
+          @if (te) {
+            <span class="pn-ayuda">{{ te.linea }}</span>
+          }
           @if (form.controls.tipo.touched && form.controls.tipo.invalid) {
             <span class="pn-error">Elige el tipo de permiso.</span>
           }

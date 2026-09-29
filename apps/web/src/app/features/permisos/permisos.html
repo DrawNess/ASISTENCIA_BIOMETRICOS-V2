@@ -136,7 +136,7 @@
               </div>
               <div class="pm-acciones">
                 <button type="button" class="pm-lnk pm-lnk-rojo" (click)="pedirRechazo(p, $event)">Rechazar</button>
-                <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" (click)="aprobar(p, $event)">Aprobar</button>
+                <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" (click)="pedirAprobacion(p, $event)">Aprobar</button>
                 <button type="button" class="pm-btn pm-btn-primario pm-btn-chico" [attr.aria-label]="'Revisar la solicitud de ' + p.empleado.nombre" (click)="$event.stopPropagation(); ver(p)">Revisar</button>
               </div>
             </div>
@@ -225,5 +225,34 @@
   <ng-template #footer>
     <p-button label="Volver" severity="secondary" [text]="true" (onClick)="rechazando.set(null)" />
     <p-button label="Rechazar" severity="danger" (onClick)="rechazar()" />
+  </ng-template>
+</p-dialog>
+
+<!-- Aprobar desde Por aprobar: confirmacion con el resumen y que pasa despues -->
+<p-dialog
+  header="Aprobar solicitud"
+  [visible]="aprobando() !== null"
+  (visibleChange)="!$event && aprobando.set(null)"
+  [modal]="true"
+  [style]="{ width: '28rem' }"
+  [draggable]="false"
+>
+  @if (aprobando(); as p) {
+    <div class="flex flex-col gap-3 text-sm">
+      <div>
+        <div class="text-base font-bold">{{ p.empleado.nombre }}</div>
+        <div class="text-gx-muted">{{ estiloTipo(p.tipo).nombre }} · {{ pedido(p) }}</div>
+      </div>
+      <p class="bg-gx-hover rounded-lg px-3 py-2 whitespace-pre-line italic">“{{ p.motivo }}”</p>
+      <div class="border-gx-border-soft flex items-start gap-2 border-t pt-3">
+        <i aria-hidden="true" class="pi pi-info-circle text-gx-primary mt-0.5"></i>
+        <span>{{ siguientePaso(p) }} {{ p.empleado.nombre }} recibe el aviso.</span>
+      </div>
+      <a class="text-gx-primary text-xs font-semibold" [routerLink]="['/permisos', p.id]">Ver la solicitud completa</a>
+    </div>
+  }
+  <ng-template #footer>
+    <p-button label="Volver" severity="secondary" [text]="true" (onClick)="aprobando.set(null)" />
+    <p-button label="Aprobar" icon="pi pi-check" [loading]="aprobandoAhora()" (onClick)="confirmarAprobacion()" />
   </ng-template>
 </p-dialog>

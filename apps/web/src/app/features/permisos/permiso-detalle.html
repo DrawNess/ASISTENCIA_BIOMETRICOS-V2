@@ -32,7 +32,7 @@
           <button type="button" class="pm-btn pd-btn-alto pd-btn-rechazar" [disabled]="procesando()" (click)="rechazando.set(true)">
             <i aria-hidden="true" class="pi pi-times"></i>Rechazar
           </button>
-          <button type="button" class="pm-btn pm-btn-primario pd-btn-alto pd-btn-aprobar" [disabled]="procesando()" (click)="aprobar()">
+          <button type="button" class="pm-btn pm-btn-primario pd-btn-alto pd-btn-aprobar" [disabled]="procesando()" (click)="confirmandoAprobacion.set(true)">
             <i aria-hidden="true" class="pi" [class.pi-check]="!procesando()" [class.pi-spin]="procesando()" [class.pi-spinner]="procesando()"></i>Aprobar
           </button>
         }
@@ -479,6 +479,46 @@
       </footer>
     </section>
   </div>
+
+  <!-- Aprobar: confirmacion con el resumen de lo que se aprueba y que pasa despues -->
+  <p-dialog
+    header="Aprobar solicitud"
+    [visible]="confirmandoAprobacion()"
+    (visibleChange)="confirmandoAprobacion.set($event)"
+    [modal]="true"
+    [style]="{ width: '28rem' }"
+    [draggable]="false"
+  >
+    <div class="flex flex-col gap-3 text-sm">
+      <div>
+        <div class="text-base font-bold">{{ p.empleado.nombre }}</div>
+        <div class="text-gx-muted">
+          {{ nombreTipo() }} · {{ rangoFechas(p.fechaDesde, p.fechaHasta) }} · {{ duracionTexto() }}
+        </div>
+      </div>
+      <p class="bg-gx-hover rounded-lg px-3 py-2 whitespace-pre-line italic">“{{ p.motivo }}”</p>
+      @if (saldoTexto(); as s) {
+        <div class="flex justify-between gap-3">
+          <span class="text-gx-muted">Saldo de vacaciones</span>
+          <b class="tabular-nums">{{ s.antes }} → {{ s.despues }} días</b>
+        </div>
+      }
+      @if (tambienFuera().length) {
+        <div class="flex justify-between gap-3">
+          <span class="text-gx-muted">También fuera esas fechas</span>
+          <b class="text-right">{{ nombresFuera() }}</b>
+        </div>
+      }
+      <div class="border-gx-border-soft flex items-start gap-2 border-t pt-3">
+        <i aria-hidden="true" class="pi pi-info-circle text-gx-primary mt-0.5"></i>
+        <span>{{ siguientePaso() }} {{ p.empleado.nombre }} recibe el aviso.</span>
+      </div>
+    </div>
+    <ng-template #footer>
+      <p-button label="Volver" severity="secondary" [text]="true" (onClick)="confirmandoAprobacion.set(false)" />
+      <p-button label="Aprobar" icon="pi pi-check" [loading]="procesando()" (onClick)="confirmarAprobacion()" />
+    </ng-template>
+  </p-dialog>
 
   <!-- Rechazo: el motivo es obligatorio y queda en el recorrido -->
   <p-dialog

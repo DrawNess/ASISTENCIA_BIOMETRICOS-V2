@@ -144,6 +144,8 @@ export class PermisoDetalle implements OnInit {
   readonly procesando = signal(false);
   readonly mensaje = signal('');
   readonly rechazando = signal(false);
+  /** Aprobar pide confirmación con el resumen de lo que se aprueba. */
+  readonly confirmandoAprobacion = signal(false);
   readonly motivoRechazo = signal('');
 
   // Correccion de RRHH
@@ -403,6 +405,8 @@ export class PermisoDetalle implements OnInit {
       .filter((m) => m.empleadoId !== p.empleado.id && (!area || m.area === area));
   });
 
+  readonly nombresFuera = computed(() => this.tambienFuera().map((o) => o.nombre).join(', '));
+
   /** El mini calendario del mes: los días pedidos y un punto donde falta alguien más del equipo. */
   readonly calendario = computed(() => {
     const p = this.permiso();
@@ -442,6 +446,20 @@ export class PermisoDetalle implements OnInit {
       anterior: n > a0 * 12 + m0,
       siguiente: n < a1 * 12 + m1,
     };
+  });
+
+  /**
+   * Qué pasa al aprobar: en la etapa del jefe pasa a RRHH; en la de RRHH (o
+   * sin etapa 1) es la aprobación final. Mismo criterio que la API.
+   */
+  readonly siguientePaso = computed(() => {
+    const p = this.permiso();
+    if (!p) return '';
+    const final = p.estado === 'aprobado_jefe' || (p.aprobadorUsuarioIds?.length ?? 1) === 0;
+    if (!final) return 'Pasa a RR.HH. para la aprobación final.';
+    return TIPOS_QUE_DESCUENTAN.includes(p.tipo)
+      ? 'Queda aprobada (es la aprobación final) y se descuenta del saldo de vacaciones.'
+      : 'Queda aprobada: es la aprobación final.';
   });
 
   /** Corregir y Cancelar van en el menú ⋯, con las mismas condiciones de siempre. */
@@ -632,6 +650,11 @@ export class PermisoDetalle implements OnInit {
 
   async aprobar(): Promise<void> {
     await this.accion('aprobar', {}, 'Permiso aprobado');
+  }
+
+  async confirmarAprobacion(): Promise<void> {
+    await this.aprobar();
+    this.confirmandoAprobacion.set(false);
   }
 
   async confirmarRechazo(): Promise<void> {

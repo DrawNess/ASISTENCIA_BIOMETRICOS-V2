@@ -153,7 +153,7 @@ export class PermisoNuevo implements OnInit {
       : null;
   });
 
-  /** Paso 2: las tarjetas de tipo con su ícono y qué descuentan. */
+  /** Paso 2: los tipos con su ícono y qué descuentan (opciones del desplegable). */
   readonly tarjetas = computed(() => {
     const saldo = this.saldo();
     const tuyo = !this.valor().empleadoId;
@@ -165,9 +165,12 @@ export class PermisoNuevo implements OnInit {
       if (t.value === 'a_cuenta_vacacion') {
         linea = `Se descuenta de ${tuyo ? 'tus' : 'sus'} vacaciones${cuanto}`;
       }
-      return { value: t.value, label: NOMBRE_TIPO[t.value] ?? t.label, icono: estiloTipo(t.value).icono, linea };
+      const e = estiloTipo(t.value);
+      return { value: t.value, label: NOMBRE_TIPO[t.value] ?? t.label, icono: e.icono, fondo: e.fondo, color: e.color, linea };
     });
   });
+
+  readonly tipoElegido = computed(() => this.tarjetas().find((t) => t.value === this.valor().tipo) ?? null);
 
   /** Los días elegidos: [desde, hasta] en texto ISO. */
   readonly elegidos = computed(() => {

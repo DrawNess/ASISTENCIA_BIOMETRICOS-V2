@@ -1267,3 +1267,27 @@ la API.
 las dos entra en una hoja, con el pie abajo. Los estilos pasaron de
 `styles.css` a `permisos-v2.css`, fuera de `@media print`, para poder medir
 la copia.
+
+## ADR-045 · Aprobar pide confirmación; el tipo de permiso vuelve a ser un desplegable (2026-09-29)
+
+**Contexto.** Al revisar la nueva solicitud y el flujo de aprobación, el
+usuario pidió dos cambios:
+- que el tipo de permiso se elija "como lo hacíamos antes, como el de elegir
+  al usuario";
+- que al aprobar salga un modal de confirmación.
+
+**Decisión.**
+- **Tipo de permiso (nueva solicitud):** es un desplegable igual al de la
+  persona, con el ícono del tipo elegido. En la lista, cada tipo muestra su
+  línea de qué descuenta, y debajo del campo queda la del tipo elegido.
+  Reemplaza las tarjetas de ADR-043; los tipos y el campo son los mismos.
+- **Confirmar al aprobar:** en el detalle y en "Por aprobar", Aprobar abre un
+  modal con el resumen antes de llamar a la API.
+  - Muestra quién, qué, fechas y días, y el motivo.
+  - En el detalle suma el saldo antes → después, si se puede calcular, y
+    quién más del área falta.
+  - Dice qué pasa después: en la etapa del jefe "pasa a RR.HH."; en la de
+    RR.HH., o sin etapa 1, "queda aprobada", y si es vacación "se descuenta
+    del saldo". Es el mismo criterio que la API.
+  - "Volver" cierra sin aprobar.
+  - El endpoint y la lógica de aprobación no cambian.

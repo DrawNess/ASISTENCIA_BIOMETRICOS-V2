@@ -89,6 +89,9 @@ export class Permisos implements OnInit {
   readonly bandeja = signal<PermisoDto[]>([]);
   readonly cargando = signal(true);
   readonly rechazando = signal<PermisoDto | null>(null);
+  /** Aprobar desde la fila pide confirmación con el resumen. */
+  readonly aprobando = signal<PermisoDto | null>(null);
+  readonly aprobandoAhora = signal(false);
   readonly motivoRechazo = signal('');
   /** Mi cadena (quién es mi jefe): para "Con Victor Manuel" y "¿Cómo funciona?". */
   readonly cadena = signal<CadenaDto | null>(null);
@@ -217,6 +220,33 @@ export class Permisos implements OnInit {
     e.stopPropagation();
     this.motivoRechazo.set('');
     this.rechazando.set(p);
+  }
+
+  /** "Aprobar" de la bandeja: primero el resumen y la confirmación. */
+  pedirAprobacion(p: PermisoDto, e: Event): void {
+    e.stopPropagation();
+    this.aprobando.set(p);
+  }
+
+  async confirmarAprobacion(): Promise<void> {
+    const p = this.aprobando();
+    if (!p) return;
+    this.aprobandoAhora.set(true);
+    try {
+      await this.aprobar(p);
+    } finally {
+      this.aprobandoAhora.set(false);
+      this.aprobando.set(null);
+    }
+  }
+
+  /** Qué pasa al aprobar: en la etapa del jefe pasa a RRHH; en la de RRHH (o sin etapa 1) es la final. */
+  siguientePaso(p: PermisoDto): string {
+    const final = p.estado === 'aprobado_jefe' || p.aprobadorUsuarioIds.length === 0;
+    if (!final) return 'Pasa a RR.HH. para la aprobación final.';
+    return TIPOS_QUE_DESCUENTAN.includes(p.tipo)
+      ? 'Queda aprobada (es la aprobación final) y se descuenta del saldo de vacaciones.'
+      : 'Queda aprobada: es la aprobación final.';
   }
 
   /** Por aprobar: qué pide. */
