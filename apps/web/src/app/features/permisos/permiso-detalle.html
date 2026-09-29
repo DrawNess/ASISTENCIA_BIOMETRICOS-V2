@@ -297,157 +297,185 @@
     </div>
 
     <!--
-      HOJA IMPRESA. Documento formal y ejecutivo: sin la conversacion, con el
-      cuadro de tramite (etapas, responsables y hora de cada firma) y espacio
-      real para firmar. Solo existe en papel (hidden print:block).
+      HOJA IMPRESA (impresion-permiso.pdf). Documento formal de RRHH: sin la
+      conversacion, con los datos, el cuadro de tramite y espacio real para
+      firmar. Solo existe en papel (hidden print:block); estilos en
+      permisos-v2.css (.hoja-*). La razon social y el codigo del formato van
+      fijos: el sistema no los guarda.
     -->
     <section class="hoja-permiso hidden print:block">
-      <header class="hoja-membrete">
-        <img class="hoja-logo" src="/logo-gemmatex.png" alt="Gemmatex" />
-        <div class="hoja-membrete-texto">
-          <div class="hoja-empresa">{{ p.empresa?.nombre ?? 'Gemmatex' }}</div>
-          <div class="hoja-subtitulo">Departamento de Recursos Humanos</div>
-        </div>
-        <div class="hoja-folio">
-          <div class="hoja-folio-num">N&ordm; {{ folio() }}</div>
-          <div class="hoja-folio-estado">{{ estadoLabel[p.estado] }}</div>
-        </div>
-      </header>
-
-      <h1 class="hoja-titulo">Solicitud de permiso / licencia</h1>
-
-      <table class="hoja-tabla">
+      <table class="hoja-membrete">
         <tbody>
           <tr>
-            <th>Trabajador</th>
+            <td class="hoja-logo-celda" rowspan="3"><img class="hoja-logo" src="/logo-gemmatex.png" alt="Gemmatex" /></td>
+            <td class="hoja-titulo-celda" rowspan="3">
+              <div class="hoja-razon">GEMMATEX TEXBOL S.R.L.</div>
+              <div class="hoja-depto">DEPARTAMENTO DE RECURSOS HUMANOS</div>
+              <div class="hoja-titulo">SOLICITUD DE PERMISO / LICENCIA</div>
+            </td>
+            <td class="hoja-dato"><b>N&ordm;:</b> {{ folio() }}</td>
+          </tr>
+          <tr>
+            <td class="hoja-dato"><b>C&oacute;digo:</b> RRHH-F-01</td>
+          </tr>
+          <tr>
+            <td class="hoja-dato"><b>P&aacute;gina:</b> 1 de {{ paginas() }}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="hoja-fecha">
+        <span><b>Fecha de solicitud:</b> {{ p.creado | date: 'dd/MM/yyyy' }} &nbsp; <b>Hora:</b> {{ p.creado | date: 'HH:mm' }}</span>
+        <span class="hoja-estado">ESTADO: {{ estadoLabel[p.estado] }}</span>
+      </div>
+
+      <table class="hoja-tabla">
+        <thead>
+          <tr><th class="hoja-seccion" colspan="4">I. DATOS DEL TRABAJADOR</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th>Nombre completo</th>
             <td>{{ p.empleado.nombre }}</td>
             <th>N&ordm; de registro</th>
             <td>{{ p.empleado.pin }}</td>
           </tr>
           <tr>
             <th>Sucursal</th>
-            <td>{{ p.empleado.sucursal.nombre ?? p.empleado.sucursal.codigo }}</td>
+            <td>{{ nombreSucursal(p.empleado.sucursal.nombre, p.empleado.sucursal.codigo) }}</td>
             <th>&Aacute;rea</th>
-            <td>{{ p.cadena.area?.nombre ?? 'Sin area asignada' }}</td>
+            <td>{{ p.cadena.area?.nombre ?? 'Sin área asignada' }}</td>
           </tr>
         </tbody>
       </table>
 
       <table class="hoja-tabla">
+        <thead>
+          <tr><th class="hoja-seccion" colspan="4">II. DETALLE DEL PERMISO</th></tr>
+        </thead>
         <tbody>
           <tr>
             <th>Tipo de permiso</th>
             <td colspan="3">
-              <strong>{{ tipoLabel[p.tipo] }}</strong>
-              @if (tipoCorregido(); as t) {
-                <span class="hoja-nota">
-                  (rectificado por RRHH; solicitado como {{ tipoLabel[t] }})
-                </span>
+              <b>{{ nombreTipo() }}</b>
+              @if (tipoCorregido(); as tc) {
+                <span class="hoja-nota-chica">(rectificado por RR.HH.; solicitado como {{ tipoLabel[tc] }})</span>
               }
             </td>
           </tr>
           <tr>
             <th>Desde</th>
-            <td>{{ p.fechaDesde | date: 'dd/MM/yyyy' : 'UTC' }}</td>
+            <td>{{ diaLargo(p.fechaDesde) }}</td>
             <th>Hasta</th>
-            <td>{{ p.fechaHasta | date: 'dd/MM/yyyy' : 'UTC' }}</td>
+            <td>{{ diaLargo(p.fechaHasta) }}</td>
           </tr>
           <tr>
             <th>Duraci&oacute;n</th>
-            <td>{{ dias() }} {{ dias() === 1 ? 'dia' : 'dias' }}{{ p.medioDia ? ' (medio dia)' : '' }}</td>
-            <th>Solicitado el</th>
-            <td>{{ p.creado | date: 'dd/MM/yyyy HH:mm' }}</td>
+            <td>{{ duracionImpresa() }}</td>
+            <th>Saldo vacaciones</th>
+            <td>{{ saldoImpreso() }}</td>
           </tr>
         </tbody>
       </table>
 
-      <div class="hoja-bloque">
-        <div class="hoja-bloque-titulo">Motivo declarado por el solicitante</div>
-        <p class="hoja-motivo">{{ p.motivo }}</p>
-        <div class="hoja-pie-bloque">
-          Presentado por {{ nombre(p.solicitadoPor) }}
-        </div>
-      </div>
+      <table class="hoja-tabla">
+        <thead>
+          <tr><th class="hoja-seccion">III. MOTIVO DECLARADO POR EL SOLICITANTE</th></tr>
+        </thead>
+        <tbody>
+          <tr><td class="hoja-motivo">{{ p.motivo }}</td></tr>
+          <tr>
+            <td class="hoja-presentado">
+              Presentado por: {{ nombre(p.solicitadoPor) }}, el {{ p.creado | date: 'dd/MM/yyyy' }} a las {{ p.creado | date: 'HH:mm' }}.
+            </td>
+          </tr>
+        </tbody>
+      </table>
 
       @if (p.correcciones.length > 0) {
-        <div class="hoja-bloque">
-          <div class="hoja-bloque-titulo">Rectificaciones de Recursos Humanos</div>
-          <table class="hoja-tabla hoja-tabla-lista">
-            <thead>
-              <tr>
-                <th>Fecha y hora</th>
-                <th>Responsable</th>
-                <th>Rectificaci&oacute;n</th>
-                <th>Fundamento</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (c of p.correcciones; track c.id) {
-                <tr>
-                  <td class="tabular-nums">{{ c.cuando | date: 'dd/MM/yyyy HH:mm' }}</td>
-                  <td>{{ nombre(c.por) }}</td>
-                  <td>
-                    @for (cambio of c.cambios; track cambio.campo) {
-                      <div>
-                        {{ campoLabel[cambio.campo] }}:
-                        {{ valor(cambio.campo, cambio.antes) }} &rarr;
-                        <strong>{{ valor(cambio.campo, cambio.despues) }}</strong>
-                      </div>
-                    }
-                  </td>
-                  <td>{{ c.razon }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      }
-
-      <div class="hoja-bloque">
-        <div class="hoja-bloque-titulo">Cuadro de tr&aacute;mite</div>
-        <table class="hoja-tabla hoja-tabla-lista">
+        <table class="hoja-tabla hoja-lista">
           <thead>
+            <tr><th class="hoja-seccion" colspan="4">RECTIFICACIONES DE RECURSOS HUMANOS</th></tr>
             <tr>
-              <th class="w-8">#</th>
-              <th>Etapa</th>
-              <th>Responsable</th>
               <th>Fecha y hora</th>
-              <th>Resultado</th>
+              <th>Responsable</th>
+              <th>Rectificaci&oacute;n</th>
+              <th>Fundamento</th>
             </tr>
           </thead>
           <tbody>
-            @for (h of hitos(); track $index) {
+            @for (c of p.correcciones; track c.id) {
               <tr>
-                <td class="tabular-nums">{{ $index + 1 }}</td>
-                <td>{{ h.titulo }}</td>
-                <td>{{ h.quien ?? '—' }}</td>
-                <td class="tabular-nums">
-                  {{ h.cuando ? (h.cuando | date: 'dd/MM/yyyy HH:mm') : '—' }}
+                <td>{{ c.cuando | date: 'dd/MM/yyyy HH:mm' }}</td>
+                <td>{{ nombre(c.por) }}</td>
+                <td>
+                  @for (cambio of c.cambios; track cambio.campo) {
+                    <div>{{ campoLabel[cambio.campo] }}: {{ valor(cambio.campo, cambio.antes) }} &rarr; <b>{{ valor(cambio.campo, cambio.despues) }}</b></div>
+                  }
                 </td>
-                <td>{{ resultadoHito(h) }}</td>
+                <td>{{ c.razon }}</td>
               </tr>
             }
           </tbody>
         </table>
-        @if (p.rechazoMotivo) {
-          <div class="hoja-pie-bloque">Fundamento del rechazo: {{ p.rechazoMotivo }}</div>
-        }
-      </div>
+      }
 
-      <div class="hoja-firmas">
-        @for (f of firmas(); track f.rol) {
-          <div class="hoja-firma">
-            <div class="hoja-firma-linea"></div>
-            <div class="hoja-firma-rol">{{ f.rol }}</div>
-            <div class="hoja-firma-nombre">{{ f.nombre }}</div>
-            <div class="hoja-firma-fecha">{{ f.fecha }}</div>
-          </div>
-        }
-      </div>
+      <table class="hoja-tabla hoja-lista">
+        <thead>
+          <tr><th class="hoja-seccion" colspan="5">IV. CUADRO DE TR&Aacute;MITE</th></tr>
+          <tr>
+            <th class="hoja-n">N&ordm;</th>
+            <th>Etapa</th>
+            <th>Responsable</th>
+            <th>Fecha y hora</th>
+            <th class="hoja-resultado">Resultado</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (f of cuadro(); track f.n) {
+            <tr>
+              <td class="hoja-n">{{ f.n }}</td>
+              <td>{{ f.etapa }}</td>
+              <td>{{ f.responsable }}</td>
+              <td class="hoja-cuando">{{ f.cuando }}</td>
+              <td class="hoja-resultado" [class.hoja-fuerte]="f.fuerte">{{ f.resultado }}</td>
+            </tr>
+          }
+          @if (p.rechazoMotivo) {
+            <tr><td class="hoja-presentado" colspan="5">Fundamento del rechazo: {{ p.rechazoMotivo }}</td></tr>
+          }
+        </tbody>
+      </table>
+
+      <table class="hoja-tabla hoja-firmas-tabla">
+        <thead>
+          <tr><th class="hoja-seccion">V. FIRMAS</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>
+              <div class="hoja-firmas">
+                @for (f of firmas(); track f.rol) {
+                  <div class="hoja-firma">
+                    <div class="hoja-firma-rol">{{ f.rol }}</div>
+                    <div>{{ f.nombre }}</div>
+                    <div>{{ f.fecha }}</div>
+                  </div>
+                }
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <p class="hoja-nota">
+        Nota: De acuerdo al reglamento interno, un día con permiso aprobado no se computa como falta.
+        Este documento debe archivarse en el legajo personal del trabajador.
+      </p>
 
       <footer class="hoja-pie">
-        Documento generado por el sistema de asistencia · Solicitud N&ordm; {{ folio() }} ·
-        Impreso el {{ hoy() | date: 'dd/MM/yyyy HH:mm' }}
+        <span>Documento generado por el sistema de asistencia · Solicitud N&ordm; {{ folio() }}</span>
+        <span>Impreso el {{ hoy() | date: 'dd/MM/yyyy' }} a las {{ hoy() | date: 'HH:mm' }}</span>
       </footer>
     </section>
   </div>

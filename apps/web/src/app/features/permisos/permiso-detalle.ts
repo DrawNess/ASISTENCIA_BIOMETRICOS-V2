@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink, type Params } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -24,8 +24,11 @@ import {
   type PersonaDto,
 } from './permiso-modelo';
 import {
+  NOMBRE_TIPO,
   TIPOS_QUE_DESCUENTAN,
   diaCorto,
+  diaLargo,
+  duracionFormal,
   diaMesHora,
   diasCorridos,
   duracion,
@@ -106,6 +109,7 @@ interface PreviaDto {
  */
 @Component({
   selector: 'app-permiso-detalle',
+  host: { '(window:beforeprint)': 'antesDeImprimir()' },
   imports: [
     DatePipe,
     RouterLink,
@@ -126,6 +130,7 @@ export class PermisoDetalle implements OnInit {
   private readonly toast = inject(MessageService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   /**
    * De la ruta /permisos/:id. Se lee con ActivatedRoute como el resto de las
@@ -451,6 +456,65 @@ export class PermisoDetalle implements OnInit {
     return items;
   });
 
+  // ---------- Hoja impresa (impresion-permiso.pdf) ----------
+
+  /** "Página: 1 de N": se cuenta justo antes de imprimir (antesDeImprimir). */
+  readonly paginas = signal(1);
+  readonly diaLargo = diaLargo;
+  readonly nombreTipo = computed(() => {
+    const t = this.permiso()?.tipo ?? '';
+    return NOMBRE_TIPO[t] ?? this.tipoLabel[t] ?? t;
+  });
+  readonly duracionImpresa = computed(() => duracionFormal(this.dias()));
+
+  /**
+   * El saldo en la hoja. Pendiente: el antes y el después exactos de la previa.
+   * Aprobada: el saldo al imprimir y lo que descontó (el saldo del momento de
+   * la aprobación no se guarda). Sin datos para quien imprime: una raya.
+   */
+  readonly saldoImpreso = computed(() => {
+    const p = this.permiso();
+    if (!p) return '';
+    if (!TIPOS_QUE_DESCUENTAN.includes(p.tipo)) return 'No descuenta vacaciones';
+    if (p.estado === 'rechazado' || p.estado === 'cancelado') return 'No descontó';
+    const v = this.previa();
+    if (!v?.aplica || v.saldoActual === undefined) return '—';
+    if (this.pendiente() && v.saldoDespues !== undefined) {
+      return `Anterior: ${diasTexto(v.saldoActual)} · Posterior: ${diasTexto(v.saldoDespues)} días`;
+    }
+    const habiles = v.diasHabiles ?? 0;
+    const desconto = p.medioDia && habiles <= 1 ? 0.5 : habiles;
+    return `Al imprimir: ${diasTexto(v.saldoActual)} días (descontó ${diasTexto(desconto)})`;
+  });
+
+  /** El cuadro de trámite: los hitos de siempre, en lenguaje de documento. */
+  readonly cuadro = computed(() =>
+    this.hitos().map((h, i) => {
+      const directo = h.clave === 'jefe' && !h.quien;
+      const etapas: Record<Hito['clave'], string> = {
+        enviada: 'Solicitud enviada',
+        jefe: h.titulo,
+        rrhh: 'Recursos Humanos',
+        aprobado: 'Permiso aprobado',
+        cancelado: 'Cancelado por el solicitante',
+      };
+      let resultado = 'Pendiente';
+      if (h.clave === 'enviada') resultado = 'Enviada';
+      else if (directo) resultado = 'Directo a RR.HH.';
+      else if (h.estado === 'cortado') resultado = h.clave === 'cancelado' ? 'Cancelado' : 'Rechazado';
+      else if (h.estado === 'hecho') resultado = h.clave === 'aprobado' ? 'Aprobado' : 'Conforme';
+      else if (h.estado === 'actual') resultado = 'En revisión';
+      return {
+        n: i + 1,
+        etapa: etapas[h.clave],
+        responsable: h.quien ? nombrePropio(h.quien) : '—',
+        cuando: h.cuando && !directo ? fechaHora(h.cuando) : '—',
+        resultado,
+        fuerte: h.clave === 'aprobado' && h.estado === 'hecho',
+      };
+    }),
+  );
+
   readonly diaCorto = diaCorto;
   readonly rangoFechas = rangoFechas;
   readonly diaMesHora = diaMesHora;
@@ -651,14 +715,6 @@ export class PermisoDetalle implements OnInit {
     return new Date();
   }
 
-  /** La columna "Resultado" del cuadro de tramite, en lenguaje de documento. */
-  resultadoHito(h: Hito): string {
-    if (h.estado === 'cortado') return h.clave === 'cancelado' ? 'Cancelado' : 'Rechazado';
-    if (h.estado === 'hecho') return 'Conforme';
-    if (h.estado === 'actual') return 'En revision';
-    return 'Pendiente';
-  }
-
   /**
    * Los casilleros de firma de la hoja. Si una etapa ya se resolvio va el
    * nombre y la fecha impresos; si no, queda el casillero en blanco para
@@ -667,24 +723,27 @@ export class PermisoDetalle implements OnInit {
   firmas(): { rol: string; nombre: string; fecha: string }[] {
     const p = this.permiso();
     if (!p) return [];
-    const f = (d: string | null): string => (d ? fechaCorta(d) : 'Fecha: ____ / ____ / ________');
+    const f = (d: string | null): string => `Fecha: ${d ? fechaCorta(d) : '____ / ____ / ________'}`;
     const casilleros = [
-      { rol: 'Solicitante', nombre: p.empleado.nombre, fecha: fechaCorta(p.creado) },
+      { rol: 'Solicitante', nombre: p.empleado.nombre, fecha: f(p.creado) },
     ];
     // Sin jefe de area esa firma no existe: no se imprime un casillero vacio
     // que nadie va a firmar.
     if (p.cadena.jefes.length > 0 || p.aprobadoJefePor) {
       casilleros.push({
-        rol: p.cadena.etapa ?? 'Jefe de area',
-        nombre: p.aprobadoJefePor
-          ? this.nombre(p.aprobadoJefePor)
-          : p.cadena.jefes.map((j) => this.nombre(j)).join(' / '),
+        // "Jefe de Administración y Finanzas" -> "Jefe de Adm. y Finanzas", como el formato de RRHH
+        rol: (p.cadena.etapa ?? 'Jefe de área').replace(/Administraci[oó]n/g, 'Adm.'),
+        nombre: nombrePropio(
+          p.aprobadoJefePor
+            ? this.nombre(p.aprobadoJefePor)
+            : p.cadena.jefes.map((j) => this.nombre(j)).join(' / '),
+        ),
         fecha: f(p.aprobadoJefeEn),
       });
     }
     casilleros.push({
       rol: 'Recursos Humanos',
-      nombre: p.aprobadoRrhhPor ? this.nombre(p.aprobadoRrhhPor) : '',
+      nombre: p.aprobadoRrhhPor ? nombrePropio(this.nombre(p.aprobadoRrhhPor)) : '',
       fecha: f(p.aprobadoRrhhEn),
     });
     return casilleros;
@@ -692,6 +751,25 @@ export class PermisoDetalle implements OnInit {
 
   imprimir(): void {
     window.print();
+  }
+
+  /**
+   * Antes de imprimir (el botón o Ctrl+P) se cuentan las hojas para
+   * "Página: 1 de N": se mide una copia de la hoja al ancho útil de A4 (el
+   * más angosto) contra el alto útil de carta (el más bajo).
+   */
+  antesDeImprimir(): void {
+    const hoja = document.querySelector<HTMLElement>('.hoja-permiso');
+    if (!hoja) return;
+    const copia = hoja.cloneNode(true) as HTMLElement;
+    copia.classList.add('hoja-medir');
+    document.body.appendChild(copia);
+    const alto = copia.getBoundingClientRect().height;
+    copia.remove();
+    const altoUtil = ((279 - 2 * 14) * 96) / 25.4;
+    this.paginas.set(Math.max(1, Math.ceil((alto - 2) / altoUtil)));
+    // La impresión arma las hojas enseguida: el número tiene que estar ya en la página.
+    this.cdr.detectChanges();
   }
 }
 
@@ -711,6 +789,12 @@ function volverDesde(router: Router): Params | null {
   if (!previa || segmentos.length !== 1 || segmentos[0] !== 'permisos') return null;
   const pestana = previa.queryParams['pestana'];
   return typeof pestana === 'string' ? { pestana } : null;
+}
+
+/** "26/09/2026 12:21" (un momento, en hora local) */
+function fechaHora(iso: string): string {
+  const d = new Date(iso);
+  return `${fechaCorta(iso)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 function fechaCorta(iso: string): string {

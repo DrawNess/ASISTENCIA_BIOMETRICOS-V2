@@ -1222,3 +1222,48 @@ del menú.
 **Lo que no se tomó de la maqueta:**
 - **Mañana/Tarde:** el sistema no lo guarda.
 - **Selección de días sueltos:** exigiría varias solicitudes o cambiar la API.
+
+## ADR-044 · Hoja impresa del permiso según el formato de RRHH (2026-09-29)
+
+**Contexto.** El usuario pasó `impresion-permiso.pdf`, el formato impreso que
+quiere: encabezado en recuadros, secciones I–V, firmas, nota y pie. Pidió
+aplicarlo con **texto fijo para la razón social y el código**, y sin cambiar
+la API.
+
+**Decisión.** La hoja (`.hoja-permiso`, solo en papel) se rehace así:
+- **Letra:** Arial en negro, con barras grises en los títulos de sección.
+- **Encabezado en tres recuadros:**
+  - el logo;
+  - "GEMMATEX TEXBOL S.R.L." y "DEPARTAMENTO DE RECURSOS HUMANOS", fijos,
+    más el título;
+  - Nº, "Código: RRHH-F-01" (fijo) y "Página: 1 de N".
+- Fecha y hora de solicitud, y el recuadro de ESTADO.
+- **I. Datos del trabajador:** nombre, Nº de registro, sucursal y área.
+- **II. Detalle:**
+  - tipo con su nombre formal;
+  - desde y hasta con el día de la semana;
+  - duración en número y letras ("4 (cuatro) días");
+  - saldo de vacaciones.
+- **III. Motivo**, más "Presentado por … el … a las …".
+- **Rectificaciones de RR.HH.**, si hubo.
+- **IV. Cuadro de trámite:** Enviada, Conforme, En revisión, Pendiente,
+  Rechazado/Cancelado y **Aprobado**.
+- **V. Firmas:** Solicitante, Jefe (el cargo abreviado: "Adm.") y Recursos
+  Humanos. Las etapas pendientes quedan con la fecha en blanco para llenar a
+  mano.
+- La nota del reglamento y el pie con el Nº y la hora de impresión.
+
+**Datos que el sistema no guarda:**
+- **Saldo anterior/posterior:** es exacto mientras la solicitud está
+  pendiente (la previa de siempre). Aprobada, se imprime "Al imprimir: X días
+  (descontó N)", porque el saldo del momento de la aprobación no se guarda.
+  Si quien imprime no puede ver el saldo (un jefe), va una raya.
+- **"En nombre del trabajador":** el detalle no dice si quien la presentó es
+  el mismo trabajador, así que se imprime solo "Presentado por".
+- **"Página: 1 de N":** justo antes de imprimir (evento `beforeprint`) se
+  mide una copia de la hoja al ancho útil de A4 contra el alto útil de carta.
+
+**Página:** `@page permiso` con tamaño `auto`, que sale en A4 o carta; en
+las dos entra en una hoja, con el pie abajo. Los estilos pasaron de
+`styles.css` a `permisos-v2.css`, fuera de `@media print`, para poder medir
+la copia.

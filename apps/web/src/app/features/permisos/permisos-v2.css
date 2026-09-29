@@ -1885,6 +1885,199 @@
   }
 }
 
+/* =================== Hoja impresa (impresion-permiso.pdf) ===================
+ * Documento formal de RRHH: Arial, negro sobre blanco, secciones con barra
+ * gris. No cuelga de .permisos-v2 ni de @media print: en pantalla la hoja
+ * esta oculta (hidden print:block), y asi se puede medir una copia para
+ * contar las paginas antes de imprimir (.hoja-medir).
+ */
+.hoja-permiso {
+  box-sizing: border-box;
+  /* En carta el ancho redondeado desborda menos de 1px y se come el borde derecho */
+  padding: 0 1px;
+  font-family: Arial, 'Liberation Sans', Helvetica, sans-serif;
+  font-size: 9.5pt;
+  line-height: 1.3;
+  color: #000;
+  background: #fff;
+}
+.hoja-permiso * {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.hoja-permiso table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.hoja-permiso th,
+.hoja-permiso td {
+  border: 0.75pt solid #000;
+  padding: 1.2mm 2.2mm;
+  text-align: left;
+  vertical-align: top;
+}
+
+/* Membrete: logo | razon social y titulo | Nº, codigo y pagina */
+.hoja-membrete td {
+  vertical-align: middle;
+}
+.hoja-logo-celda {
+  width: 27%;
+  text-align: center !important;
+}
+.hoja-logo {
+  display: block;
+  width: 100%;
+  max-width: 48mm;
+  height: auto;
+  margin: 0 auto;
+}
+.hoja-titulo-celda {
+  width: 49%;
+  text-align: center !important;
+}
+.hoja-razon {
+  font-size: 10.5pt;
+  font-weight: 700;
+}
+.hoja-depto {
+  font-size: 9pt;
+}
+.hoja-titulo {
+  margin-top: 2mm;
+  font-size: 12.5pt;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+.hoja-dato {
+  width: 24%;
+  font-size: 8.5pt;
+  padding: 1.2mm 2mm !important;
+}
+
+.hoja-fecha {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4mm;
+  margin: 3.5mm 0;
+  font-size: 9.5pt;
+}
+.hoja-estado {
+  padding: 0.8mm 3mm;
+  border: 0.75pt solid #000;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Secciones: barra gris con el titulo y celdas de etiqueta en gris claro */
+.hoja-tabla {
+  margin-bottom: 3.5mm;
+  break-inside: avoid;
+}
+.hoja-tabla th.hoja-seccion {
+  width: auto;
+  background: #d9d9d9;
+  font-size: 9.5pt;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: none;
+}
+.hoja-tabla tbody th {
+  width: 21%;
+  background: #ededed;
+  font-size: 8pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.hoja-lista thead tr + tr th {
+  background: #ededed;
+  font-size: 8pt;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.hoja-n {
+  width: 6%;
+  text-align: center !important;
+}
+.hoja-resultado {
+  width: 15%;
+  border-left-width: 1.5pt !important;
+}
+.hoja-cuando {
+  white-space: nowrap;
+}
+.hoja-fuerte {
+  font-weight: 700;
+}
+.hoja-motivo {
+  height: 14mm;
+  white-space: pre-line;
+}
+.hoja-presentado {
+  font-size: 8.5pt;
+}
+.hoja-nota-chica {
+  margin-left: 1.5mm;
+  font-size: 8.5pt;
+  font-style: italic;
+}
+
+/* Firmas: alto real para firmar a mano */
+.hoja-firmas-tabla td {
+  padding: 15mm 4mm 2.5mm;
+}
+.hoja-firmas {
+  display: flex;
+  gap: 8mm;
+}
+.hoja-firma {
+  flex: 1;
+  padding-top: 1mm;
+  border-top: 0.75pt solid #000;
+  text-align: center;
+  font-size: 9pt;
+  line-height: 1.25;
+}
+.hoja-firma-rol {
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.hoja-nota {
+  margin: 0 0 3mm;
+  font-size: 8.5pt;
+  line-height: 1.5;
+}
+.hoja-pie {
+  display: flex;
+  justify-content: space-between;
+  gap: 4mm;
+  margin-top: auto;
+  padding-top: 1.5mm;
+  border-top: 0.75pt solid #000;
+  font-size: 7.5pt;
+}
+@media print {
+  /* Una hoja de alto: el pie queda abajo (240 mm entra en A4 y en carta, 251 mm utiles) */
+  .hoja-permiso {
+    display: flex !important;
+    flex-direction: column;
+    min-height: 240mm;
+  }
+}
+/* Copia para medir el alto antes de imprimir (al ancho util de A4) */
+.hoja-medir {
+  display: block !important;
+  position: absolute;
+  left: -10000px;
+  top: 0;
+  width: 178mm;
+  min-height: 0 !important;
+  visibility: hidden;
+}
+
 /* En papel solo va la hoja (.hoja-permiso): el contenedor no suma margen */
 @media print {
   .permisos-v2 {

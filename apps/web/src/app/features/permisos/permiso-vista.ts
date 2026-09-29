@@ -148,3 +148,49 @@ export function nombreSucursal(nombre: string | undefined, codigo: string): stri
     .map((p) => p[0]!.toUpperCase() + p.slice(1))
     .join(' ');
 }
+
+/** El nombre formal de cada tipo, con tildes (formulario y hoja impresa). */
+export const NOMBRE_TIPO: Record<string, string> = {
+  vacacion: 'Vacación',
+  permiso_goce: 'Permiso con goce de haber',
+  permiso_sin_goce: 'Permiso sin goce de haber',
+  a_cuenta_vacacion: 'A cuenta de vacación',
+  licencia_medica: 'Licencia médica',
+  otro: 'Otro',
+};
+
+const DIAS_LARGOS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
+/** "Domingo 27/09/2026" (un día sin hora) */
+export function diaLargo(iso: string): string {
+  const { a, m, d } = partes(iso);
+  const dos = (n: number) => String(n).padStart(2, '0');
+  return `${DIAS_LARGOS[new Date(a, m - 1, d).getDay()]} ${dos(d)}/${dos(m)}/${a}`;
+}
+
+const UNIDADES = ['', 'un', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve'];
+const DIEZ_A_VEINTINUEVE = [
+  'diez', 'once', 'doce', 'trece', 'catorce', 'quince', 'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve',
+  'veinte', 'veintiún', 'veintidós', 'veintitrés', 'veinticuatro', 'veinticinco', 'veintiséis', 'veintisiete', 'veintiocho', 'veintinueve',
+];
+const DECENAS = ['', '', '', 'treinta', 'cuarenta', 'cincuenta', 'sesenta', 'setenta', 'ochenta', 'noventa'];
+const CENTENAS = ['', 'ciento', 'doscientos', 'trescientos', 'cuatrocientos', 'quinientos', 'seiscientos', 'setecientos', 'ochocientos', 'novecientos'];
+
+/** 4 -> "cuatro", 21 -> "veintiún", 100 -> "cien" (para "4 (cuatro) días", hasta 999). */
+export function enLetras(n: number): string {
+  if (!Number.isInteger(n) || n < 1 || n > 999) return String(n);
+  if (n === 100) return 'cien';
+  const c = Math.floor(n / 100);
+  const resto = n % 100;
+  let texto = '';
+  if (resto >= 10 && resto < 30) texto = DIEZ_A_VEINTINUEVE[resto - 10]!;
+  else if (resto >= 30) texto = DECENAS[Math.floor(resto / 10)]! + (resto % 10 ? ` y ${UNIDADES[resto % 10]}` : '');
+  else texto = UNIDADES[resto]!;
+  return [CENTENAS[c], texto].filter(Boolean).join(' ');
+}
+
+/** "4 (cuatro) días", "1 (un) día", "Medio día" */
+export function duracionFormal(dias: number): string {
+  if (dias === 0.5) return 'Medio día';
+  return `${dias} (${enLetras(dias)}) ${dias === 1 ? 'día' : 'días'}`;
+}

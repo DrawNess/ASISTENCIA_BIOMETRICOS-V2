@@ -10,6 +10,7 @@ import { AuthService } from '../../core/auth.service';
 import { ApiService, type EmpleadoDto } from '../../core/api.service';
 import { TIPOS_PERMISO, type CadenaDto, type PermisoDto } from './permiso-modelo';
 import {
+  NOMBRE_TIPO,
   diaCorto,
   diasCorridos,
   estiloTipo,
@@ -27,15 +28,7 @@ import {
 /** Tipos que descuentan del saldo de vacacion (ADR-022). */
 const TIPOS_VACACION = ['vacacion', 'a_cuenta_vacacion'];
 
-/** Los mismos tipos de siempre, con el nombre y el orden de la maqueta. */
-const NOMBRE_TIPO: Record<string, string> = {
-  vacacion: 'Vacación',
-  permiso_goce: 'Permiso con goce de haber',
-  permiso_sin_goce: 'Permiso sin goce de haber',
-  a_cuenta_vacacion: 'A cuenta de vacación',
-  licencia_medica: 'Licencia médica',
-  otro: 'Otro',
-};
+/** Los mismos tipos de siempre, en el orden de la maqueta. */
 const ORDEN_TIPO = Object.keys(NOMBRE_TIPO);
 
 /** La línea de cada tarjeta de tipo: qué descuenta (maqueta-permiso-nuevo.html). */
