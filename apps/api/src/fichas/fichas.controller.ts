@@ -21,6 +21,14 @@ import { FichasService } from './fichas.service';
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const texto = z.string().trim().max(200).nullish();
 const fecha = z.union([z.string().regex(FECHA), z.literal('')]).nullish();
+/**
+ * El salario se guarda como Decimal y la API lo devuelve como texto ("5700"):
+ * el formulario lo manda de vuelta tal cual, asi que se acepta el texto.
+ */
+const monto = z.preprocess(
+  (v) => (typeof v === 'string' ? (v.trim() === '' ? null : Number(v)) : v),
+  z.number().min(0).max(9_999_999).nullish(),
+);
 
 const contactoSchema = z.object({
   orden: z.number().int().min(1).max(9).optional(),
@@ -48,7 +56,7 @@ const fichaSchema = z.object({
   fechaIngreso: fecha,
   tipoContrato: texto,
   genero: z.enum(['femenino', 'masculino', 'otro']).nullish(),
-  salarioBasico: z.number().min(0).max(9_999_999).nullish(),
+  salarioBasico: monto,
   banco: texto,
   numeroCuenta: texto,
   titularCuenta: texto,
