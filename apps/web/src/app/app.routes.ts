@@ -92,6 +92,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/perfil/mi-perfil').then((m) => m.MiPerfil),
       },
       {
+        // Kardex del trabajador (ADR-054): todo lo de una persona para decidir
+        path: 'empleados/:id/kardex',
+        loadComponent: () => import('./features/kardex/kardex').then((m) => m.Kardex),
+      },
+      {
         path: 'empleados/:id/ficha',
         loadComponent: () =>
           import('./features/perfil/ficha-empleado-rrhh').then((m) => m.FichaEmpleadoRrhh),

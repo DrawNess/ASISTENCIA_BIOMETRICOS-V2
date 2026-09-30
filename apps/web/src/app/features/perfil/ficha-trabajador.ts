@@ -8,6 +8,7 @@ import { SelectModule } from 'primeng/select';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { DatosErpComponent, type DatosErp } from './datos-erp';
+import { LegajoComponent } from '../kardex/legajo';
 
 export interface ContactoDto {
   orden?: number;
@@ -82,7 +83,7 @@ const GENEROS = [
  */
 @Component({
   selector: 'app-ficha-trabajador',
-  imports: [DatosErpComponent, FormsModule, ButtonModule, InputTextModule, SelectModule],
+  imports: [DatosErpComponent, LegajoComponent, FormsModule, ButtonModule, InputTextModule, SelectModule],
   templateUrl: './ficha-trabajador.html',
 })
 export class FichaTrabajador implements OnInit {

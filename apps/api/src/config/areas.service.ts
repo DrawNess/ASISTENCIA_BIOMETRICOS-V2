@@ -611,6 +611,11 @@ export class AreasService {
     const def = cargo ? (await this.cargos(empresaId)).find((c) => c.nombre.toLowerCase() === cargo.toLowerCase()) : undefined;
     const nombreCargo = cargo ? (def?.nombre ?? cargo) : null;
     const nuevaArea = def?.areaId ?? emp.areaId;
+    // El mismo cargo en la misma area no es un cambio: no se escribe ni se audita.
+    if (nombreCargo === (emp.ficha?.cargo ?? null) && nuevaArea === emp.areaId) {
+      const area = nuevaArea !== null ? await db.area.findUnique({ where: { id: nuevaArea }, select: { id: true, nombre: true } }) : null;
+      return { ok: true, cargo: nombreCargo, area, areaCambio: false };
+    }
     await db.$transaction([
       db.empleadoFicha.upsert({
         where: { empleadoId },

@@ -21,7 +21,7 @@ y cómo deshacerlo. Se completa al cerrar cada fase.
 | 3 · Días | 2026-09-30 | `6fcbb80` | El día calculado al ERP, con anular y reemplazar | **Se crearon 9427 asistencias confirmadas** (Attendance), más 5 anuladas por las pruebas |
 | 4a · Permisos | 2026-09-30 | `60527eb` | Los permisos aprobados al ERP, y la preparación del ERP | **Se crearon** 5 tipos de licencia, 6 listas de feriados, 6 asignaciones y 22 licencias (con 57 días "On Leave" o "Half Day") |
 | 1c · Cargo | 2026-09-30 | `80f4853` | El cargo del ERP a la ficha y al organigrama, con candado | **Nada.** Solo lectura |
-| 1d · Sueldo y aportes | 2026-09-30 | `feat(erpnext): sueldo, aportes y otros datos` | Sueldo, aportes y otros datos del ERP en la ficha, ordenados | **Nada.** Solo lectura |
+| 1d · Sueldo y aportes | 2026-09-30 | `5889e0a` | Sueldo, aportes y otros datos del ERP en la ficha, ordenados | **Nada.** Solo lectura |
 
 **Lo que existe hoy en el ERP por esta integración:**
 - el usuario `integracion.asistencia@gemmatex.test` y su clave (fase 0);

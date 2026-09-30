@@ -267,6 +267,7 @@ model Empleado {
   vacacionAjustes     VacacionAjuste[]
   jornadas            JornadaCalculada[]
   erpVinculo          ErpVinculo?
+  legajo              DocumentoEmpleado[]
 
   @@unique([empresaId, sucursalId, pin]) // reemplaza el hack 'LLJ-5' de V1
   @@map("empleado")
@@ -836,6 +837,35 @@ model ErpPermiso {
 
   @@index([empresaId, estado])
   @@map("erp_permiso")
+}
+
+/// Legajo digital: los documentos de cada persona (ADR-054). Distinto de
+/// Documento, que es la biblioteca de la empresa (ADR-030).
+model DocumentoEmpleado {
+  id            Int       @id @default(autoincrement())
+  empresaId     Int       @map("empresa_id")
+  empleadoId    Int       @map("empleado_id")
+  /// contrato | carnet | curriculum | titulo | certificado | memorandum | evaluacion | baja | otro
+  categoria     String
+  titulo        String
+  nota          String?
+  mime          String
+  nombreArchivo String    @map("nombre_archivo")
+  tamano        Int
+  datos         Bytes
+  /// Fecha del documento (firma del contrato, emision del certificado)
+  fecha         DateTime? @db.Date
+  /// Hasta cuando vale: contratos a plazo, certificados, carnet
+  vence         DateTime? @db.Date
+  archivado     Boolean   @default(false)
+  subidoPorId   Int?      @map("subido_por_id")
+  creado        DateTime  @default(now()) @db.Timestamptz(6)
+
+  empleado Empleado @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
+
+  @@index([empleadoId, archivado])
+  @@index([empresaId, vence])
+  @@map("documento_empleado")
 }
 
 model Ajuste {

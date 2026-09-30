@@ -109,6 +109,13 @@ export const PERMISOS = [
     descripcion: 'Abrir, editar o cancelar eventos ajenos, e invitar a toda la empresa o a cualquier area.',
   },
   {
+    clave: 'kardex.ver',
+    grupo: 'Toda la empresa',
+    label: 'Kardex del personal',
+    descripcion:
+      'Ver el kardex de cualquiera para tomar decisiones: datos, asistencia, vacaciones, permisos, sueldo, documentos e historial.',
+  },
+  {
     clave: 'documentos.gestionar',
     grupo: 'Toda la empresa',
     label: 'Documentos de la empresa',
@@ -203,6 +210,7 @@ const EMPRESA: PermisoClave[] = [
   'agenda.todos',
   'eventos.ajenos',
   'documentos.gestionar',
+  'kardex.ver',
 ];
 const SISTEMA: PermisoClave[] = [
   'usuarios.gestionar',

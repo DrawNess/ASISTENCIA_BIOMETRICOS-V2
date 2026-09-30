@@ -373,6 +373,13 @@
     </div>
   }
 
+  <!-- Legajo digital (ADR-054): la persona ve el suyo; RRHH lo ordena -->
+  @if (datos()?.id; as id) {
+    <div class="mt-4">
+      <app-legajo [empleadoId]="id" />
+    </div>
+  }
+
   <!-- Contactos de emergencia -->
   <div class="gx-card mt-4">
     <div class="mb-3 flex items-center justify-between">

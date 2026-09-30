@@ -1788,3 +1788,79 @@ unitarias nuevas):**
   aportes habilitados.
 - **Los montos salen cuando RRHH los cargue en el ERP.** Hasta entonces, la
   tarjeta lo dice.
+
+## ADR-054 · Kardex del trabajador y legajo digital (2026-09-30)
+
+**Contexto.**
+- **Lo que pidió el usuario:** "Para gestión documental también. Un kardex
+  para toma de decisiones".
+- **Lo que había:**
+  - la información de una persona estaba repartida en la ficha, Reportes,
+    vacaciones, permisos y la auditoría;
+  - "Documentos" (ADR-030) es la biblioteca de la empresa, no los papeles de
+    cada persona;
+  - los campos `fotoCiUrl` y `documentosUrl` de la ficha no se usaban;
+  - el ERP tiene un campo "Kardex RRHH" de texto libre, vacío en los 56.
+
+**Decisión.**
+- **Kardex** (`/empleados/:id/kardex`, permiso nuevo `kardex.ver`, de fábrica
+  para RRHH y admin). Junta en una página, sin reglas nuevas, lo que la app
+  ya calcula:
+  - **cabecera:**
+    - nombre completo, cargo, área, sucursal y estado;
+    - ingreso con antigüedad (al fin de mes, 31 de enero + 1 mes = 28 de
+      febrero) y contrato;
+    - a quién reporta y quién aprueba sus permisos (el organigrama);
+    - usuario, vínculo con el ERP, carnet y nacimiento;
+  - **asistencia del período** (por defecto los últimos 12 meses), con el
+    motor de los reportes (`ReportesService.construir`, también para fichas
+    dadas de baja):
+    - asistencia % = días con marca / (días con marca + faltas);
+    - puntualidad % = días sin retraso / días con marca;
+    - salidas tempranas, horas y extras;
+  - **mes a mes:** una llamada al motor por mes, así los números son los de
+    Reportes;
+  - **vacaciones:** saldo, gestiones y alertas (`VacacionesService.detalleDe`,
+    el detalle sin el control de acceso de la pantalla de vacaciones);
+  - **permisos** del período y los que esperan aprobación;
+  - **sueldo y aportes del ERP** (ADR-053) si hay integración; si no, el
+    salario de la ficha;
+  - **legajo;**
+  - **historial:** la auditoría de la persona (cargo, rol, ficha, datos del
+    ERP, marcas a mano, permisos y legajo), en palabras;
+  - **imprimir:** los botones no salen en papel.
+- **Legajo digital** (tabla `documento_empleado`): los documentos de cada
+  persona.
+  - **Qué se guarda:** categoría (contrato, carnet, hoja de vida, título,
+    certificado, memorándum, evaluación, baja u otro), título, nota, fecha
+    del documento y vencimiento. El archivo va en la base: PDF, JPG, PNG o
+    WebP, hasta 10 MB, y el PDF se revisa por su cabecera.
+  - **Quién hace qué:** RRHH (`fichas.gestionar`) sube, edita y archiva. No
+    se borra. La persona ve el suyo, y quien tiene `kardex.ver` ve todos.
+  - **Vencimientos:** se marcan "vencido" o "por vencer" (30 días).
+  - Está en la ficha (Mi perfil y RRHH) y en el kardex. Todo queda en
+    auditoría (`legajo.subir`, `legajo.editar`, `legajo.archivar`).
+- **Enlaces:** "Kardex" en la lista de Empleados y "Ver kardex" en la ficha de
+  RRHH, para quien tiene el permiso.
+- **Un detalle de paso:** asignar el mismo cargo y la misma área ya no deja
+  una línea de auditoría vacía.
+
+**Verificado en 8083 (24/24 con Playwright, 8 pruebas unitarias):**
+- **Cómo se llega:** desde Empleados.
+- **Los números:** faltas y retrasos iguales a los de Reportes, y la suma de
+  los meses da el total.
+- **El historial** muestra el cargo que vino del ERP.
+- **El legajo:** se sube por la API y por la pantalla; el PDF falso y la
+  categoría desconocida se rechazan; se abre el archivo; "por vencer";
+  archivar y recuperar.
+- **El período** "Este año" y la impresión sin botones.
+- **El trabajador** no ve el kardex, ve su legajo solo para mirar, no ve el de
+  otro y no puede subir.
+
+**Consecuencias.**
+- **Funciona sin el ERP:** el kardex y el legajo son de la app. Con la
+  integración suma la tarjeta de sueldo y aportes.
+- **No se mandan al ERP:** los documentos del legajo no se adjuntan a la
+  ficha del ERP. Queda como opción, si se quiere todo allá.
+- **Un jefe no ve el kardex de su gente** salvo que el admin le dé
+  `kardex.ver`, que alcanza a toda la empresa.

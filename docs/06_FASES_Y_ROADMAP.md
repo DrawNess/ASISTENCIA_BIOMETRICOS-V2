@@ -138,6 +138,7 @@ mismo flujo y casi la misma API (patrón en `05_DESIGN_SYSTEM.md` §8):
 | Inicio | ADR-033 a ADR-035 | — |
 | Agenda | ADR-036, ADR-038 | [`18_GUIA_AGENDA.md`](18_GUIA_AGENDA.md) |
 | Anuncios | ADR-037, ADR-039 | [`21_GUIA_ANUNCIOS.md`](21_GUIA_ANUNCIOS.md) |
+| Kardex y legajo | ADR-054 | [`24_GUIA_KARDEX.md`](24_GUIA_KARDEX.md) |
 | Mi asistencia | ADR-040, ADR-041 | [`20_GUIA_MI_ASISTENCIA.md`](20_GUIA_MI_ASISTENCIA.md) |
 | Permisos (lista, detalle, nueva solicitud, hoja impresa) | ADR-042 a ADR-045 | [`17_GUIA_PERMISOS.md`](17_GUIA_PERMISOS.md) |
 

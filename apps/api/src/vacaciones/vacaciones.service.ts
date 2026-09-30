@@ -328,9 +328,14 @@ export class VacacionesService {
     if (!this.esGestor(u) && u.empleadoId !== empleadoId) {
       throw new ForbiddenException('Solo podes ver tus propias vacaciones');
     }
+    return this.detalleDe(u.empresaId, empleadoId);
+  }
+
+  /** El detalle sin revisar quien pregunta: lo usa el kardex, que tiene su propio permiso (ADR-054). */
+  async detalleDe(empresaId: number, empleadoId: number) {
     const db = this.prisma.client;
     const empleado = await db.empleado.findFirst({
-      where: { id: empleadoId, empresaId: u.empresaId },
+      where: { id: empleadoId, empresaId },
       select: {
         id: true,
         pin: true,
@@ -343,11 +348,11 @@ export class VacacionesService {
     if (!empleado) throw new NotFoundException('Empleado no encontrado');
 
     const [resumenes, cfg, permisos, ajustes] = await Promise.all([
-      this.resumenes(u.empresaId, [empleadoId]),
-      this.config(u.empresaId),
+      this.resumenes(empresaId, [empleadoId]),
+      this.config(empresaId),
       db.permiso.findMany({
         where: {
-          empresaId: u.empresaId,
+          empresaId: empresaId,
           empleadoId,
           estado: 'aprobado',
           tipo: { in: TIPOS_QUE_DESCUENTAN },
@@ -364,13 +369,13 @@ export class VacacionesService {
         orderBy: { fechaDesde: 'desc' },
       }),
       db.vacacionAjuste.findMany({
-        where: { empresaId: u.empresaId, empleadoId },
+        where: { empresaId: empresaId, empleadoId },
         include: { usuario: { select: { nombreCompleto: true, email: true } } },
         orderBy: { creado: 'desc' },
       }),
     ]);
     const habiles = await this.reportes.diasHabilesLote(
-      u.empresaId,
+      empresaId,
       permisos.map((p) => ({ empleadoId, desde: iso(p.fechaDesde), hasta: iso(p.fechaHasta) })),
       cfg.diasHabiles,
     );
