@@ -18,6 +18,7 @@ interface EstadoErp {
   automatico: boolean;
   marcas: boolean;
   asistencia: boolean;
+  permisos: boolean;
   ultimaAutomatica: { cuando: string; ok: boolean; fichasCambiadas?: number; bajas?: number; error?: string } | null;
 }
 
@@ -160,6 +161,31 @@ interface AsistenciaErp {
   };
 }
 
+interface PermisosErp {
+  plan: { aprobados: number; porMandar: number; porCambiar: number; porAnular: number };
+  enErp: number;
+  omitidos: number;
+  errores: number;
+  motivos: Array<{ estado: 'error' | 'no_se_anula'; motivo: string | null; cantidad: number }>;
+  preparacion: {
+    cuando: string;
+    tipos: { listos: string[]; creados: string[]; actualizados: string[] };
+    listas: { anios: number[]; creadas: string[]; actualizadas: string[] };
+    asignaciones: { creadas: string[]; anuladas: string[] };
+    lunesViernes: string[];
+  } | null;
+  trabajador: { enCurso: boolean; pausaHasta: string | null; ultimoError: string | null; ultimaVuelta: string | null };
+}
+
+/** Que tipo de licencia del ERP recibe cada tipo de permiso de la app (ADR-051). */
+const TIPOS_A_LICENCIA: Array<{ app: string; erp: string; nota: string }> = [
+  { app: 'Vacación y a cuenta de vacación', erp: 'Vacación', nota: 'con goce' },
+  { app: 'Permiso con goce', erp: 'Permiso con goce', nota: 'con goce' },
+  { app: 'Permiso sin goce', erp: 'Permiso sin goce', nota: 'sin goce, sin saldo' },
+  { app: 'Licencia médica', erp: 'Licencia médica', nota: 'con goce' },
+  { app: 'Otro', erp: 'Otro permiso', nota: 'con goce' },
+];
+
 interface EnvioErp {
   id: number;
   tipo: string;
@@ -211,10 +237,11 @@ const CAMPOS_ERP: Record<string, string> = {
 };
 
 /**
- * Configuracion → Integraciones (ADR-047 a 050): conectar con ERPNext,
+ * Configuracion → Integraciones (ADR-047 a 051): conectar con ERPNext,
  * emparejar las fichas con los empleados del ERP, traer sus datos (a mano o
- * solo), mandar las marcas y el dia calculado, y ver lo que la app escribe en
- * el ERP (el contacto). Apagada, la app no llama al ERP y nada cambia.
+ * solo), mandar las marcas, el dia calculado y los permisos aprobados, y ver
+ * lo que la app escribe en el ERP (el contacto). Apagada, la app no llama al
+ * ERP y nada cambia.
  */
 @Component({
   selector: 'app-integraciones-config',
@@ -244,6 +271,9 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
   readonly marcas = signal<MarcasErp | null>(null);
   readonly cargandoMarcas = signal(false);
   private refresco: ReturnType<typeof setTimeout> | null = null;
+  readonly permisos = signal<PermisosErp | null>(null);
+  readonly cargandoPermisos = signal(false);
+  readonly tiposALicencia = TIPOS_A_LICENCIA;
   readonly asistencia = signal<AsistenciaErp | null>(null);
   readonly cargandoAsistencia = signal(false);
   private refrescoAsistencia: ReturnType<typeof setTimeout> | null = null;
@@ -314,7 +344,13 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     try {
       this.estado.set(await this.api.get<EstadoErp>('/integraciones/erpnext'));
       if (this.estado()?.configurado && this.estado()?.compania) {
-        await Promise.all([this.cargarPersonas(), this.cargarEnvios(), this.cargarMarcas(), this.cargarAsistencia()]);
+        await Promise.all([
+          this.cargarPersonas(),
+          this.cargarEnvios(),
+          this.cargarMarcas(),
+          this.cargarAsistencia(),
+          this.cargarPermisos(),
+        ]);
       }
     } catch (e) {
       this.error(e, 'No se pudo leer la integración');
@@ -340,6 +376,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     automatico?: boolean;
     marcas?: boolean;
     asistencia?: boolean;
+    permisos?: boolean;
   }): Promise<void> {
     this.guardando.set(true);
     try {
@@ -374,6 +411,14 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
           detail: cambio.asistencia ? 'Se mandan los días calculados hasta ayer' : 'No se manda ni se anula nada en el ERP',
         });
       }
+      if (cambio.permisos !== undefined) {
+        this.toast.add({
+          severity: 'success',
+          summary: cambio.permisos ? 'Permisos al ERP prendido' : 'Permisos al ERP apagado',
+          detail: cambio.permisos ? 'Primero se prepara el ERP; después van las licencias' : 'No se manda ni se anula nada en el ERP',
+        });
+      }
+      if (cambio.permisos !== undefined || cambio.activa !== undefined) setTimeout(() => void this.cargarPermisos(), 1500);
       if (cambio.marcas !== undefined || cambio.activa !== undefined) await this.cargarMarcas();
       if (cambio.asistencia !== undefined || cambio.activa !== undefined) await this.cargarAsistencia();
       if (cambio.compania !== undefined) await this.cargarPersonas();
@@ -648,6 +693,48 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
       const r = await this.api.post<{ reintentados: number }>('/integraciones/erpnext/asistencia/reintentar', {});
       this.toast.add({ severity: 'success', summary: `${r.reintentados} ${r.reintentados === 1 ? 'día' : 'días'} otra vez en camino` });
       setTimeout(() => void this.cargarAsistencia(), 2000);
+    } catch (e) {
+      this.error(e, 'No se pudo reintentar');
+    }
+  }
+
+  // ---------- permisos al ERP ----------
+
+  async cargarPermisos(): Promise<void> {
+    this.cargandoPermisos.set(true);
+    try {
+      const p = await this.api.get<PermisosErp>('/integraciones/erpnext/permisos');
+      this.permisos.set(p);
+      if (p.trabajador.enCurso) setTimeout(() => void this.cargarPermisos(), 3000);
+    } catch (e) {
+      this.error(e, 'No se pudo leer el estado de los permisos');
+    } finally {
+      this.cargandoPermisos.set(false);
+    }
+  }
+
+  cambiarPermisos(prender: boolean): void {
+    if (!prender) {
+      void this.guardar({ permisos: false });
+      return;
+    }
+    const p = this.permisos()?.plan;
+    const van = p ? p.porMandar + p.porCambiar : 0;
+    this.confirmar.confirm({
+      header: 'Mandar los permisos al ERP',
+      message: `Van ${this.num(van)} ${van === 1 ? 'permiso aprobado' : 'permisos aprobados'} como licencias aprobadas. Antes se dejan listos en el ERP los tipos de licencia en español y las listas de feriados, y se anulan las asistencias que la app mandó en esos días. Sin correos al trabajador.`,
+      acceptLabel: 'Mandar',
+      rejectLabel: 'Volver',
+      accept: () => void this.guardar({ permisos: true }),
+      reject: () => this.estado.update((e) => (e ? { ...e } : e)),
+    });
+  }
+
+  async reintentarPermisos(): Promise<void> {
+    try {
+      const r = await this.api.post<{ reintentados: number }>('/integraciones/erpnext/permisos/reintentar', {});
+      this.toast.add({ severity: 'success', summary: `${r.reintentados} ${r.reintentados === 1 ? 'permiso' : 'permisos'} otra vez en camino` });
+      setTimeout(() => void this.cargarPermisos(), 2000);
     } catch (e) {
       this.error(e, 'No se pudo reintentar');
     }

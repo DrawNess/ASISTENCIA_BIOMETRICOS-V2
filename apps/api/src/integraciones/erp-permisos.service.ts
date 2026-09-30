@@ -1,0 +1,470 @@
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  diasQueCuentaElErp,
+  feriadosDelAnio,
+  horaParaErp,
+  huellaLicencia,
+  licenciaParaErp,
+  mismosFeriados,
+  nombreListaFeriados,
+  TIPOS_LICENCIA_ERP,
+  type FeriadoErp,
+  type LicenciaErp,
+  type TipoLista,
+} from '@asistencia/domain';
+import { Prisma } from '@asistencia/db';
+import { PrismaService } from '../prisma/prisma.service';
+import { ReportesService } from '../reportes/reportes.service';
+import { config } from '../config';
+import { CLAVE_AJUSTE_ERP, erpConfigurado, leerAjusteErp } from './ajuste-erp';
+import { ErpAsistenciaService } from './erp-asistencia.service';
+import { ErpnextCliente, ErrorDelErp } from './erpnext.cliente';
+
+const CADA_MS = 5 * 60_000;
+const SOLO_LIBRES = 'Todos sus dias son libres o feriados en el ERP: no hace falta licencia';
+const ESPERAS_MIN = [1, 5, 15, 60];
+
+interface LicenciaDeseada {
+  permisoId: number;
+  empleadoId: number;
+  erpEmpleado: string;
+  licencia: LicenciaErp;
+  huella: string;
+}
+
+interface Fila {
+  permisoId: number;
+  erpEmpleado: string;
+  erpLicencia: string | null;
+  huella: string;
+  estado: string;
+}
+
+/** Lo que la ultima preparacion hizo en el ERP (para la pantalla). */
+export interface Preparacion {
+  cuando: Date;
+  tipos: { listos: string[]; creados: string[]; actualizados: string[] };
+  listas: { anios: number[]; creadas: string[]; actualizadas: string[] };
+  asignaciones: { creadas: string[]; anuladas: string[] };
+  /** Personas del ERP con la lista de lunes a viernes (no trabajan los sabados). */
+  lunesViernes: string[];
+}
+
+/**
+ * Los permisos aprobados al ERP (ADR-051), como Leave Application aprobada.
+ * Cada 5 minutos, con la integracion y la opcion prendidas:
+ * 1. Prepara el ERP: los 5 tipos de licencia en espanol, las listas de
+ *    feriados de cada ano (feriados de la app + dias libres) y a quien le
+ *    toca cada una. Solo escribe lo que falta o cambio.
+ * 2. Compara los permisos aprobados de las fichas vinculadas con
+ *    `erp_permiso`: anula las licencias de permisos que ya no estan
+ *    aprobados, se corrigieron o cambiaron de persona; manda las nuevas.
+ * Antes de mandar una licencia, anula las asistencias que la app mando en
+ * esos dias (el ERP rechaza una licencia sobre un dia con asistencia). Corre
+ * con el mismo candado que los dias (fase 3).
+ */
+@Injectable()
+export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
+  private readonly log = new Logger('ERPNext');
+  private temporizador: ReturnType<typeof setInterval> | null = null;
+  private primera: ReturnType<typeof setTimeout> | null = null;
+  private enCurso = false;
+  private fallos = 0;
+  private usuarioErp: string | null = null;
+  private readonly estado: {
+    pausaHasta: Date | null;
+    ultimoError: string | null;
+    ultimaVuelta: Date | null;
+    preparacion: Preparacion | null;
+  } = { pausaHasta: null, ultimoError: null, ultimaVuelta: null, preparacion: null };
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly erp: ErpnextCliente,
+    private readonly asistencia: ErpAsistenciaService,
+    private readonly reportes: ReportesService,
+  ) {}
+
+  onModuleInit(): void {
+    if (!erpConfigurado()) return;
+    this.primera = setTimeout(() => void this.tick(), 120_000);
+    this.temporizador = setInterval(() => void this.tick(), CADA_MS);
+  }
+
+  onModuleDestroy(): void {
+    if (this.primera) clearTimeout(this.primera);
+    if (this.temporizador) clearInterval(this.temporizador);
+  }
+
+  async tick(): Promise<void> {
+    if (this.enCurso || (this.estado.pausaHasta && this.estado.pausaHasta > new Date())) return;
+    this.enCurso = true;
+    try {
+      const ajustes = await this.prisma.client.ajuste.findMany({ where: { clave: CLAVE_AJUSTE_ERP }, select: { empresaId: true } });
+      for (const { empresaId } of ajustes) {
+        const a = await leerAjusteErp(this.prisma, empresaId);
+        if (!a.activa || !a.permisos) continue;
+        const compania = a.compania || config.erp.compania;
+        if (!compania) continue;
+        await this.asistencia.enExclusiva(() => this.sincronizar(empresaId, compania));
+      }
+      this.fallos = 0;
+      this.estado.pausaHasta = null;
+      this.estado.ultimoError = null;
+    } catch (e) {
+      this.fallos++;
+      const espera = ESPERAS_MIN[Math.min(this.fallos, ESPERAS_MIN.length) - 1]!;
+      this.estado.pausaHasta = new Date(Date.now() + espera * 60_000);
+      this.estado.ultimoError = (e as Error).message.slice(0, 300);
+      this.log.warn(`Permisos al ERP en pausa ${espera} min: ${(e as Error).message}`);
+    } finally {
+      this.estado.ultimaVuelta = new Date();
+      this.enCurso = false;
+    }
+  }
+
+  private async sincronizar(empresaId: number, compania: string): Promise<void> {
+    this.estado.preparacion = await this.preparar(empresaId, compania);
+    this.usuarioErp ??= await this.erp.usuarioConectado();
+    const { anular, crear } = await this.planificar(empresaId);
+    if (!anular.length && !crear.length) return;
+
+    const noSeAnularon = new Set<number>();
+    for (const f of anular) {
+      if (f.erpLicencia) {
+        try {
+          await this.erp.anular('Leave Application', f.erpLicencia);
+        } catch (e) {
+          if (!(e instanceof ErrorDelErp && e.permanente)) throw e;
+          await this.prisma.client.erpPermiso.update({
+            where: { permisoId: f.permisoId },
+            data: { estado: 'no_se_anula', ultimoError: limpiar(e.message) },
+          });
+          noSeAnularon.add(f.permisoId);
+          continue;
+        }
+      }
+      await this.prisma.client.erpPermiso.delete({ where: { permisoId: f.permisoId } });
+    }
+
+    // Para saber si un permiso cae entero en dias libres o feriados (el ERP lo rechazaria).
+    const feriados = (await this.prisma.client.feriado.findMany({ where: { empresaId }, select: { fecha: true, nombre: true } })).map((f) => ({
+      fecha: f.fecha.toISOString().slice(0, 10),
+      nombre: f.nombre,
+    }));
+    const lunesViernes = new Set(this.estado.preparacion?.lunesViernes ?? []);
+    let mandadas = 0;
+    for (const d of crear) {
+      if (noSeAnularon.has(d.permisoId)) continue;
+      const lista: TipoLista = lunesViernes.has(d.erpEmpleado) ? 'lunes_viernes' : 'lunes_sabado';
+      if (diasQueCuentaElErp(d.licencia.from_date, d.licencia.to_date, lista, feriados) === 0) {
+        await this.prisma.client.erpPermiso.upsert({
+          where: { permisoId: d.permisoId },
+          create: this.fila(empresaId, d, { erpLicencia: null, estado: 'omitido', ultimoError: SOLO_LIBRES }),
+          update: this.fila(empresaId, d, { erpLicencia: null, estado: 'omitido', ultimoError: SOLO_LIBRES }),
+        });
+        continue;
+      }
+      await this.crearUna(empresaId, compania, d);
+      mandadas++;
+    }
+    this.log.log(`Permisos al ERP: ${mandadas} licencias mandadas, ${anular.length} anuladas`);
+  }
+
+  /** Los permisos aprobados de fichas vinculadas contra lo que ya se mando. */
+  async planificar(empresaId: number) {
+    const [permisos, vinculos, filasDb, empresa] = await Promise.all([
+      this.prisma.client.permiso.findMany({
+        where: { empresaId, estado: 'aprobado' },
+        select: { id: true, empleadoId: true, tipo: true, fechaDesde: true, fechaHasta: true, medioDia: true, motivo: true, aprobadoRrhhEn: true, creado: true },
+      }),
+      this.prisma.client.erpVinculo.findMany({ where: { empresaId, erpEmpleado: { not: null } }, select: { empleadoId: true, erpEmpleado: true } }),
+      this.prisma.client.erpPermiso.findMany({
+        where: { empresaId },
+        select: { permisoId: true, erpEmpleado: true, erpLicencia: true, huella: true, estado: true },
+      }),
+      this.prisma.client.empresa.findUnique({ where: { id: empresaId }, select: { timezone: true } }),
+    ]);
+    const zona = empresa?.timezone ?? 'America/La_Paz';
+    const personaDe = new Map(vinculos.map((v) => [v.empleadoId, v.erpEmpleado!]));
+    const deseados = new Map<number, LicenciaDeseada>();
+    for (const p of permisos) {
+      const erpEmpleado = personaDe.get(p.empleadoId);
+      if (!erpEmpleado) continue;
+      const licencia = licenciaParaErp({
+        id: p.id,
+        tipo: p.tipo,
+        fechaDesde: p.fechaDesde.toISOString().slice(0, 10),
+        fechaHasta: p.fechaHasta.toISOString().slice(0, 10),
+        medioDia: p.medioDia,
+        motivo: p.motivo,
+        aprobado: horaParaErp(p.aprobadoRrhhEn ?? p.creado, zona).slice(0, 10),
+      });
+      deseados.set(p.id, { permisoId: p.id, empleadoId: p.empleadoId, erpEmpleado, licencia, huella: huellaLicencia(licencia) });
+    }
+    const filas: Fila[] = filasDb;
+    const conFila = new Set(filas.map((f) => f.permisoId));
+    const anular: Fila[] = [];
+    const crear: LicenciaDeseada[] = [];
+    let porCambiar = 0;
+    for (const f of filas) {
+      if (f.estado === 'no_se_anula') continue;
+      const d = deseados.get(f.permisoId);
+      if (!d) anular.push(f);
+      else if (d.huella !== f.huella || d.erpEmpleado !== f.erpEmpleado) {
+        // Se corrigio o cambio de persona: se anula lo que hay y se manda de nuevo.
+        anular.push(f);
+        crear.push(d);
+        porCambiar++;
+      }
+    }
+    for (const [id, d] of deseados) if (!conFila.has(id)) crear.push(d);
+    return {
+      anular,
+      crear,
+      plan: {
+        aprobados: deseados.size,
+        porMandar: crear.length - porCambiar,
+        porCambiar,
+        porAnular: anular.length - porCambiar,
+      },
+    };
+  }
+
+  private async crearUna(empresaId: number, compania: string, d: LicenciaDeseada, reintento = false): Promise<void> {
+    const guardar = (datos: { erpLicencia: string | null; estado: string; ultimoError?: string | null }) =>
+      this.prisma.client.erpPermiso.upsert({
+        where: { permisoId: d.permisoId },
+        create: this.fila(empresaId, d, datos),
+        update: this.fila(empresaId, d, datos),
+      });
+    // El ERP no deja una licencia sobre un dia con asistencia: se sacan las que mando la app.
+    await this.asistencia.liberarDias(empresaId, d.erpEmpleado, d.licencia.from_date, d.licencia.to_date);
+    try {
+      const nombre = await this.erp.crear('Leave Application', {
+        employee: d.erpEmpleado,
+        company: compania,
+        ...d.licencia,
+        leave_approver: this.usuarioErp,
+        // Sin correos: el aviso al trabajador lo da la app, y el historial no tiene que llegar a su bandeja.
+        follow_via_email: 0,
+        status: 'Approved',
+        docstatus: 1,
+      });
+      await guardar({ erpLicencia: nombre, estado: 'enviada', ultimoError: null });
+    } catch (e) {
+      if (!(e instanceof ErrorDelErp && e.permanente)) throw e;
+      // Ya estaba (una respuesta que se perdio): si es de la app, se anula y se manda de nuevo.
+      const existentes = await this.erp.lista<{ name: string; owner: string }>(
+        'Leave Application',
+        ['name', 'owner'],
+        [
+          ['employee', '=', d.erpEmpleado],
+          ['from_date', '=', d.licencia.from_date],
+          ['to_date', '=', d.licencia.to_date],
+          ['docstatus', '=', 1],
+        ],
+        1,
+      );
+      const nuestra = existentes.find((x) => x.owner === this.usuarioErp);
+      if (nuestra && !reintento) {
+        await this.erp.anular('Leave Application', nuestra.name);
+        await this.crearUna(empresaId, compania, d, true);
+        return;
+      }
+      await guardar({ erpLicencia: null, estado: 'error', ultimoError: limpiar(e.message) });
+    }
+  }
+
+  private fila(empresaId: number, d: LicenciaDeseada, datos: { erpLicencia: string | null; estado: string; ultimoError?: string | null }) {
+    return {
+      permisoId: d.permisoId,
+      empresaId,
+      empleadoId: d.empleadoId,
+      erpEmpleado: d.erpEmpleado,
+      huella: d.huella,
+      datos: d.licencia as unknown as Prisma.InputJsonObject,
+      ...datos,
+    };
+  }
+
+  /**
+   * Deja el ERP listo para recibir licencias. Idempotente: compara y solo
+   * escribe lo que falta o cambio.
+   */
+  async preparar(empresaId: number, compania: string): Promise<Preparacion> {
+    const r: Preparacion = {
+      cuando: new Date(),
+      tipos: { listos: [], creados: [], actualizados: [] },
+      listas: { anios: [], creadas: [], actualizadas: [] },
+      asignaciones: { creadas: [], anuladas: [] },
+      lunesViernes: [],
+    };
+
+    // 1. Tipos de licencia: los con goce permiten saldo negativo (el saldo lo lleva la app).
+    const tipos = await this.erp.lista<{ name: string; is_lwp: number; allow_negative: number; include_holiday: number }>(
+      'Leave Type',
+      ['name', 'is_lwp', 'allow_negative', 'include_holiday'],
+    );
+    for (const t of TIPOS_LICENCIA_ERP) {
+      const deseado = { is_lwp: t.sinGoce ? 1 : 0, allow_negative: t.sinGoce ? 0 : 1, include_holiday: 0 };
+      const x = tipos.find((y) => y.name === t.nombre);
+      if (!x) {
+        await this.erp.crear('Leave Type', { leave_type_name: t.nombre, max_leaves_allowed: 0, ...deseado });
+        r.tipos.creados.push(t.nombre);
+      } else if (x.is_lwp !== deseado.is_lwp || x.allow_negative !== deseado.allow_negative || x.include_holiday !== deseado.include_holiday) {
+        await this.erp.actualizar('Leave Type', t.nombre, deseado);
+        r.tipos.actualizados.push(t.nombre);
+      }
+      r.tipos.listos.push(t.nombre);
+    }
+
+    // 2. Listas de feriados, una por ano y tipo: desde el ano de la primera marca
+    //    o del primer permiso hasta el del ultimo permiso (o el actual).
+    const [feriados, primeraMarca, rangoPermisos] = await Promise.all([
+      this.prisma.client.feriado.findMany({ where: { empresaId }, select: { fecha: true, nombre: true } }),
+      this.prisma.client.marcacion.aggregate({ where: { empresaId }, _min: { punchLocal: true } }),
+      this.prisma.client.permiso.aggregate({ where: { empresaId, estado: 'aprobado' }, _min: { fechaDesde: true }, _max: { fechaHasta: true } }),
+    ]);
+    const hoy = new Date().getUTCFullYear();
+    const anios = [
+      primeraMarca._min.punchLocal?.getUTCFullYear(),
+      rangoPermisos._min.fechaDesde?.getUTCFullYear(),
+      rangoPermisos._max.fechaHasta?.getUTCFullYear(),
+      hoy,
+    ].filter((x): x is number => typeof x === 'number');
+    const desde = Math.min(...anios);
+    const hasta = Math.max(...anios);
+    const deLaApp = feriados.map((f) => ({ fecha: f.fecha.toISOString().slice(0, 10), nombre: f.nombre }));
+    for (let y = desde; y <= hasta; y++) {
+      r.listas.anios.push(y);
+      for (const tipo of ['lunes_sabado', 'lunes_viernes'] as TipoLista[]) {
+        const nombre = nombreListaFeriados(tipo, y);
+        const dias = feriadosDelAnio(y, tipo, deLaApp);
+        const doc = await this.erp.documento<{ holidays: FeriadoErp[] }>('Holiday List', nombre);
+        if (!doc) {
+          await this.erp.crear('Holiday List', { holiday_list_name: nombre, from_date: `${y}-01-01`, to_date: `${y}-12-31`, holidays: dias });
+          r.listas.creadas.push(nombre);
+        } else if (!mismosFeriados(dias, doc.holidays ?? [])) {
+          await this.erp.actualizar('Holiday List', nombre, { holidays: dias });
+          r.listas.actualizadas.push(nombre);
+        }
+      }
+    }
+
+    // 3. A quien le toca cada lista: la compania, lunes a sabado; quien no
+    //    trabaja los sabados segun su horario en la app, lunes a viernes.
+    r.lunesViernes = await this.personasLunesAViernes(empresaId);
+    const asignaciones = await this.erp.lista<{ name: string; applicable_for: string; assigned_to: string; holiday_list: string; from_date: string; owner: string }>(
+      'Holiday List Assignment',
+      ['name', 'applicable_for', 'assigned_to', 'holiday_list', 'from_date', 'owner'],
+      [['docstatus', '=', 1]],
+    );
+    const asegurar = async (para: 'Company' | 'Employee', a: string, lista: string, fecha: string) => {
+      const misma = asignaciones.find((x) => x.applicable_for === para && x.assigned_to === a && x.from_date === fecha);
+      if (misma?.holiday_list === lista) return;
+      if (misma) {
+        await this.erp.anular('Holiday List Assignment', misma.name);
+        r.asignaciones.anuladas.push(misma.name);
+      }
+      const nombre = await this.erp.crear('Holiday List Assignment', {
+        applicable_for: para,
+        assigned_to: a,
+        holiday_list: lista,
+        from_date: fecha,
+        docstatus: 1,
+      });
+      r.asignaciones.creadas.push(nombre);
+    };
+    for (let y = desde; y <= hasta; y++) {
+      await asegurar('Company', compania, nombreListaFeriados('lunes_sabado', y), `${y}-01-01`);
+      for (const emp of r.lunesViernes) await asegurar('Employee', emp, nombreListaFeriados('lunes_viernes', y), `${y}-01-01`);
+    }
+    // Quien dejo de ser de lunes a viernes vuelve a la lista de la compania.
+    for (const x of asignaciones) {
+      if (x.applicable_for === 'Employee' && x.owner === (this.usuarioErp ??= await this.erp.usuarioConectado()) && !r.lunesViernes.includes(x.assigned_to)) {
+        await this.erp.anular('Holiday List Assignment', x.name);
+        r.asignaciones.anuladas.push(x.name);
+      }
+    }
+    return r;
+  }
+
+  /**
+   * Personas del ERP que no trabajan los sabados, segun su horario en la app:
+   * se mira la ultima semana completa con el motor. Si una persona tiene
+   * varias fichas y en alguna trabaja el sabado, es de lunes a sabado.
+   */
+  private async personasLunesAViernes(empresaId: number): Promise<string[]> {
+    const vinculos = await this.prisma.client.erpVinculo.findMany({
+      where: { empresaId, erpEmpleado: { not: null }, empleado: { activo: true } },
+      select: { empleadoId: true, erpEmpleado: true },
+    });
+    if (!vinculos.length) return [];
+    const hoy = new Date();
+    const dia = hoy.getUTCDay(); // 0 = domingo
+    const lunes = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), hoy.getUTCDate() - ((dia + 6) % 7) - 7));
+    const domingo = new Date(lunes.getTime() + 6 * 86_400_000);
+    const reporte = await this.reportes.construir(empresaId, lunes.toISOString().slice(0, 10), domingo.toISOString().slice(0, 10), {
+      empleadoIds: vinculos.map((v) => v.empleadoId),
+    });
+    const persona = new Map(vinculos.map((v) => [v.empleadoId, v.erpEmpleado!]));
+    const sabado = new Map<string, boolean>();
+    const semana = new Set<string>();
+    for (const e of reporte) {
+      const erp = persona.get(e.empleadoId);
+      if (!erp) continue;
+      // El sabado es el sexto dia (lunes = 0); un feriado en sabado no cuenta como libre.
+      const sab = e.dias[5];
+      const trabajaSabado = !!sab && (sab.laborable || sab.turnoNombre !== null);
+      sabado.set(erp, (sabado.get(erp) ?? false) || trabajaSabado);
+      if (e.dias.slice(0, 5).some((d) => d.laborable || d.turnoNombre !== null)) semana.add(erp);
+    }
+    return [...sabado.entries()].filter(([erp, trabaja]) => !trabaja && semana.has(erp)).map(([erp]) => erp).sort();
+  }
+
+  /** Para la pantalla: el plan, lo que esta en el ERP, los errores por motivo y la ultima preparacion. */
+  async resumen(empresaId: number) {
+    const [{ plan }, porEstado, motivos] = await Promise.all([
+      this.planificar(empresaId),
+      this.prisma.client.erpPermiso.groupBy({ by: ['estado'], where: { empresaId }, _count: { _all: true } }),
+      this.prisma.client.erpPermiso.groupBy({
+        by: ['estado', 'ultimoError'],
+        where: { empresaId, estado: { in: ['error', 'no_se_anula'] } },
+        _count: { _all: true },
+        orderBy: { _count: { permisoId: 'desc' } },
+        take: 20,
+      }),
+    ]);
+    const cuenta = (e: string) => porEstado.find((x) => x.estado === e)?._count._all ?? 0;
+    return {
+      plan,
+      enErp: cuenta('enviada'),
+      /** Permisos que caen enteros en dias libres o feriados: no van. */
+      omitidos: cuenta('omitido'),
+      errores: cuenta('error') + cuenta('no_se_anula'),
+      motivos: motivos.map((m) => ({ estado: m.estado, motivo: m.ultimoError, cantidad: m._count._all })),
+      preparacion: this.estado.preparacion,
+      trabajador: {
+        enCurso: this.enCurso,
+        pausaHasta: this.estado.pausaHasta,
+        ultimoError: this.estado.ultimoError,
+        ultimaVuelta: this.estado.ultimaVuelta,
+      },
+    };
+  }
+
+  async reintentar(empresaId: number): Promise<number> {
+    const [a, b] = await this.prisma.client.$transaction([
+      this.prisma.client.erpPermiso.deleteMany({ where: { empresaId, estado: 'error' } }),
+      this.prisma.client.erpPermiso.updateMany({ where: { empresaId, estado: 'no_se_anula' }, data: { estado: 'enviada', ultimoError: null } }),
+    ]);
+    this.estado.pausaHasta = null;
+    void this.tick();
+    return a.count + b.count;
+  }
+}
+
+function limpiar(mensaje: string): string {
+  return mensaje.replace(/^Error:\s*/, '').slice(0, 500);
+}

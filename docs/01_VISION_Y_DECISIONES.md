@@ -1610,3 +1610,78 @@ unitarias nuevas):**
 - **Los días con permiso quedan vacíos en el ERP** hasta la fase 4.
 - **La tabla `jornada_calculada` sigue sin usarse:** el registro de lo
   mandado vive en `erp_asistencia`.
+
+## ADR-051 · ERPNext fase 4: los permisos aprobados como licencias (2026-09-30)
+
+**Contexto.**
+- **Decisión 7 de ADR-046:** el flujo de permisos sigue en la app, y **solo
+  los aprobados** viajan al ERP, como Leave Application. Licencia médica y
+  "otro" son con goce.
+- **Decisión 9:** el saldo de vacaciones lo lleva la app.
+- **El ERP venía vacío:** sin tipos de licencia en español ni listas de
+  feriados. Con el aprobador obligatorio, confirma los correos al trabajador,
+  y al aprobar una licencia crea la asistencia de esos días. Rechaza la
+  licencia si alguno de esos días ya tiene asistencia "Present", o si todos
+  sus días son libres o feriados.
+- **En la app,** un permiso aprobado se puede anular o corregir (fechas,
+  tipo).
+
+**Decisión.**
+- **La app prepara el ERP** en cada vuelta, sin tocar lo que ya está bien:
+  - **5 tipos de licencia en español:** Vacación (también "a cuenta de
+    vacación"), Permiso con goce, Permiso sin goce, Licencia médica y Otro
+    permiso. Los con goce permiten saldo negativo, porque el saldo lo lleva
+    la app. Sin goce es `is_lwp`. Ninguno cuenta feriados.
+  - **Listas de feriados por año** ("Lunes a sábado 2026", "Lunes a viernes
+    2026"): los días libres más los feriados de la app, que es la dueña. Si
+    cambian en la app, la lista se actualiza.
+  - **A quién le toca cada lista:** a la compañía, lunes a sábado; a quien no
+    trabaja los sábados según su horario en la app (se mira la última semana
+    con el motor), lunes a viernes. Se asigna con "Holiday List Assignment",
+    sin tocar la ficha del empleado.
+- **Cada permiso aprobado de una ficha vinculada va como licencia aprobada y
+  confirmada:**
+  - tipo, fechas y medio día (`half_day_date` = el día);
+  - el aprobador es el usuario de integración;
+  - la fecha es la de la aprobación en la app;
+  - **sin correos** (`follow_via_email = 0`).
+- **Primero se liberan los días:** antes de mandar una licencia se anulan las
+  asistencias que la app mandó en esos días (fase 3). Las dos fases trabajan
+  con el mismo candado. Esos días ya no vuelven por la fase 3, porque tienen
+  permiso.
+- **Comparar, como en las fases 2 y 3:** cada 5 minutos, contra
+  **`erp_permiso`** (sin FK a `permiso`).
+  - **Un permiso anulado, borrado, o de una ficha que ya no va a esa
+    persona:** se anula la licencia. El ERP anula las asistencias "On Leave"
+    que creó, y la fase 3 vuelve a mandar esos días.
+  - **Un permiso corregido** (fechas, tipo o medio día): se anula y se manda
+    de nuevo.
+- **Un permiso que cae entero en días libres o feriados no va:** queda como
+  "no va", con el motivo, sin llamar al ERP. Se ve aparte y no como error.
+- **Errores, como en las otras fases:**
+  - si ya había una licencia de la app (una respuesta que se perdió), se
+    anula y se manda de nuevo;
+  - si el ERP la rechaza por otra cosa, queda en error con el motivo.
+- **Pantalla:** la casilla "Mandar los permisos aprobados al ERP", con
+  confirmación. La sección "5 · Permisos al ERP" muestra cuántos van, la
+  preparación, la correspondencia de tipos y los errores. La cola del
+  contacto pasa a "6".
+
+**Verificado en 8083 contra `gemmatex-dev`:**
+- **Los 23 permisos aprobados:** 22 licencias (10 de vacación, 9 con goce, 2
+  sin goce, 1 médica, 2 de medio día). El que faltaba, una vacación en
+  domingo, "no va".
+- **Asistencias:** el ERP creó 55 días "On Leave" y 2 "Half Day".
+- **Un permiso nuevo sobre un día con asistencia** anula la asistencia de la
+  app y queda "On Leave". Al anular el permiso, la licencia se anula y el día
+  vuelve como "Present".
+- **Sin correos ni avisos** en el ERP.
+- **Pruebas:** 25 comprobaciones con Playwright (los 2 fallos eran de la
+  comparación de la prueba; se verificó aparte que las 22 coinciden) y 9
+  pruebas unitarias.
+
+**Consecuencias.**
+- **La copia de saldos (fase 4b) sigue sin hacer:** el ERP registra las
+  licencias, pero su saldo de licencias no es el de la app.
+- **Producción necesita lo mismo:** tipos, listas y asignaciones. La app los
+  crea sola al prender la casilla (`23_ERPNEXT_PRODUCCION.md`).

@@ -5,7 +5,7 @@ y cómo deshacerlo. Se completa al cerrar cada fase.
 
 - **El plan y las decisiones** están en
   [`19_INTEGRACION_ERPNEXT.md`](19_INTEGRACION_ERPNEXT.md), y el porqué de
-  cada cosa, en los ADR-046 a 050 de
+  cada cosa, en los ADR-046 a 051 de
   [`01_VISION_Y_DECISIONES.md`](01_VISION_Y_DECISIONES.md).
 - **Qué hay que repetir en producción, y por qué:**
   [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
@@ -18,16 +18,21 @@ y cómo deshacerlo. Se completa al cerrar cada fase.
 | 1 · Personas | 2026-09-29 | `d185a4d` | Emparejar personas, datos desde el ERP, candados en la ficha | **Nada.** Solo lectura |
 | 1b · Contacto y automático | 2026-09-30 | `eecc7ed` (arreglo) y `73860e5` | Cola de envíos, contacto hacia el ERP, actualización automática | **Nada cambió.** La app ya puede escribir el contacto, pero el ERP rechazó los dos intentos (falta el género) |
 | 2 · Marcas | 2026-09-30 | `d04e4c4` | Envío de marcas: historial y nuevas, borradas y movidas | **Se crearon 26 062 marcas** (Employee Checkin), todo el historial |
-| 3 · Días | 2026-09-30 | `feat(erpnext): fase 3` | El día calculado al ERP, con anular y reemplazar | **Se crearon 9427 asistencias confirmadas** (Attendance), más 5 anuladas por las pruebas |
+| 3 · Días | 2026-09-30 | `6fcbb80` | El día calculado al ERP, con anular y reemplazar | **Se crearon 9427 asistencias confirmadas** (Attendance), más 5 anuladas por las pruebas |
+| 4a · Permisos | 2026-09-30 | `feat(erpnext): fase 4` | Los permisos aprobados al ERP, y la preparación del ERP | **Se crearon** 5 tipos de licencia, 6 listas de feriados, 6 asignaciones y 22 licencias (con 57 días "On Leave" o "Half Day") |
 
 **Lo que existe hoy en el ERP por esta integración:**
 - el usuario `integracion.asistencia@gemmatex.test` y su clave (fase 0);
 - **26 062 marcas** (Employee Checkin), todas creadas por ese usuario (fase
   2);
 - **9427 asistencias confirmadas** (Attendance), del 2025-05-28 al
-  2026-09-22, y 5 anuladas por las pruebas (fase 3).
+  2026-09-22, y 5 anuladas por las pruebas (fase 3);
+- **5 tipos de licencia** en español, **6 listas de feriados** (2025 a 2027,
+  de lunes a sábado y de lunes a viernes), **6 asignaciones** de esas listas
+  y **22 licencias aprobadas**, con los 57 días que el ERP marcó con ellas
+  (fase 4).
 
-No se creó ni cambió ningún empleado, licencia, feriado ni configuración.
+No se creó ni cambió ningún empleado ni la configuración de RRHH.
 
 ### Cómo ver en el ERP lo que hizo la app
 
@@ -566,6 +571,125 @@ presente (con entrada, salida, horas, retraso y salida temprana) o ausente.
 
 ---
 
+## Fase 4a · Los permisos aprobados al ERP (2026-09-30, ADR-051)
+
+Objetivo: que el ERP tenga cada permiso aprobado en la app como licencia
+aprobada, y que marque esos días. El flujo y el saldo siguen en la app.
+
+### En el ERP
+
+- **Qué hace la app desde esta fase** (solo con la integración y la casilla
+  "Mandar los permisos aprobados al ERP" prendidas):
+  - **Prepara el ERP** en cada vuelta, solo si falta o cambió:
+    - tipos de licencia (`Leave Type`);
+    - listas de feriados (`Holiday List`), cuya tabla de días actualiza si
+      cambian los feriados de la app;
+    - asignaciones (`Holiday List Assignment`, confirmadas). Si una persona
+      deja de ser de lunes a viernes, anula su asignación.
+  - **Crea y confirma** licencias (`Leave Application`, `status = Approved`,
+    `follow_via_email = 0`, aprobador = el usuario de integración). Al
+    confirmarlas, el ERP crea él mismo la asistencia "On Leave" o "Half Day"
+    de cada día.
+  - **Anula** una licencia cuando el permiso se anula, se borra, se corrige o
+    cambia de persona. El ERP anula sus días.
+  - **Anula las asistencias de la fase 3** en los días de una licencia nueva,
+    antes de crearla.
+  - **Nunca** toca empleados, la configuración de RRHH (aprobador
+    obligatorio, correos), asignaciones de vacaciones ni saldos.
+- **Qué se escribió en `gemmatex-dev`:**
+  - **5 tipos de licencia:** Vacación, Permiso con goce, Licencia médica y
+    Otro permiso (con saldo negativo permitido), y Permiso sin goce
+    (`is_lwp`). Ninguno cuenta feriados.
+  - **6 listas de feriados:**
+    - Lunes a sábado 2025, 2026 y 2027 (52, 58 y 58 días);
+    - Lunes a viernes 2025, 2026 y 2027 (104, 110 y 108).
+    - 2025 va sin feriados porque la app no los tiene cargados.
+  - **6 asignaciones:**
+    - la compañía "GEMMATEX (Demo)", con lunes a sábado desde el 1 de enero
+      de cada año;
+    - HR-EMP-00056, que no trabaja los sábados, con lunes a viernes.
+  - **22 licencias aprobadas:**
+    - por tipo: 10 de vacación, 9 con goce, 2 sin goce y 1 médica, 2 de ellas
+      de medio día;
+    - el ERP marcó con ellas 55 días "On Leave" y 2 "Half Day";
+    - 22 movimientos en el libro de licencias (Leave Ledger Entry).
+  - **Por las pruebas:**
+    - 2 licencias anuladas (un permiso de prueba, y la de un error
+      reintentado, que se volvió a crear) con sus 2 días "On Leave";
+    - 1 asistencia de la fase 3 anulada y vuelta a mandar.
+  - **1 permiso que no fue:** una vacación aprobada para un domingo
+    (2026-08-23). Queda como "no va": todos sus días son libres.
+  - **Sin correos:** la cola de correos y los avisos del ERP siguieron
+    iguales (1 y 11).
+
+### Cómo se probó
+
+- **Con Playwright en 8083, contra el ERP de desarrollo (25 bien, 2 mal):**
+  - la preparación: los 5 tipos con sus reglas, las 6 listas con los feriados
+    de la app y las asignaciones;
+  - los 23 permisos: 22 licencias y el domingo;
+  - un permiso nuevo sobre un día con asistencia "Present": la asistencia se
+    anula, el día queda "On Leave" y la fase 3 no lo vuelve a mandar;
+  - anular el permiso anula la licencia, y el día vuelve como "Present";
+  - un error se ve y se reintenta sin duplicar;
+  - al final, todo al día y apagado.
+- **Los 2 "mal" eran de la prueba:** comparaba el medio día con "t" y la base
+  devuelve "true". Se verificó aparte que las 22 licencias coinciden con sus
+  permisos, las 2 de medio día incluidas.
+- **La vacación en domingo** salió primero como error ("son festivos, no es
+  necesario que las solicite"). Se cambió para que la app la detecte antes y
+  la marque "no va"; al reintentar, quedó así.
+- **Datos de prueba en la base 8083,** borrados al terminar: un permiso
+  aprobado cargado directo en la base.
+
+### En nuestra app
+
+- **Base de datos:**
+  - tabla nueva **`erp_permiso`** (migración `20260930230000_erp_permiso`):
+    qué permiso es qué licencia, a quién se mandó, la huella (tipo, fechas y
+    medio día) y el estado (enviada, error, no se pudo anular o no va);
+  - el ajuste `integracion.erpnext` suma `permisos`.
+- **API** (`apps/api/src/integraciones/`):
+  - **`erp-permisos.service.ts`** (nuevo): la preparación del ERP, el plan y
+    el envío. Corre cada 5 minutos, 2 minutos después de arrancar y al
+    prender la casilla;
+  - **`erp-asistencia.service.ts`:** el candado compartido (`enExclusiva`) y
+    `liberarDias`;
+  - **`erpnext.cliente.ts`:** funciones genéricas `lista`, `documento`,
+    `crear`, `actualizar` y `anular`;
+  - **rutas nuevas:** `GET /integraciones/erpnext/permisos` y
+    `POST /integraciones/erpnext/permisos/reintentar`. `PUT
+    /integraciones/erpnext` acepta `permisos`.
+- **Dominio** (`libs/domain/src/integraciones/erp-permisos.ts`, 9 pruebas):
+  - los tipos y su correspondencia;
+  - la licencia de un permiso y su huella;
+  - las listas de feriados de un año;
+  - cuántos días cuenta el ERP.
+- **Pantallas (Integraciones):**
+  - **sección nueva "5 · Permisos al ERP":** la casilla con confirmación,
+    cuántos van, cuántos no van, la última preparación, la correspondencia de
+    tipos y los errores;
+  - la cola del contacto pasa a **"6 · Envíos del contacto"**.
+- **Auditoría:** `erp.reintentar_permisos`.
+
+### Qué quedó en la base de prueba (8083)
+
+- Todo **apagado** (integración, días y permisos).
+- `erp_permiso` con 22 enviadas y 1 que no va, las mismas que tiene el ERP.
+- El permiso de prueba, borrado.
+
+### Cómo deshacer
+
+- **Apagar la casilla:** no se manda ni se anula nada más.
+- **Sacar las licencias de la integración:** las de dueño
+  `integracion.asistencia@gemmatex.test` se anulan (el ERP anula sus días
+  "On Leave") y se vacía `erp_permiso`.
+- **Los tipos, las listas y las asignaciones** son del usuario de
+  integración: se pueden borrar desde el ERP. Primero se anulan las
+  asignaciones, porque están confirmadas.
+
+---
+
 ## Pendiente
 
 - **Decisiones del usuario:**
@@ -576,8 +700,8 @@ presente (con entrada, salida, horas, retraso y salida temprana) o ausente.
     43 personas.
   - Subir la rama `feat/erpnext` y el tag `antes-de-erpnext`.
   - Llevar el arreglo `eecc7ed` a `master`.
-- **Fases que siguen** (doc 19, §5): 4a y 4b (permisos y copia de saldos),
-  5 (planilla) y 6 (control).
+- **Fases que siguen** (doc 19, §5): 4b (copia de saldos, a decidir), 5
+  (planilla) y 6 (control).
 - **Producción:** lo que hay que repetir allá está en
   [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
 - **Para las fases 3 y 4, en `gemmatex-dev`:** tipos de licencia en español

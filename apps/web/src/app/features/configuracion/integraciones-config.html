@@ -1,4 +1,4 @@
-<!-- Configuracion → Integraciones: ERPNext (ADR-047 a 050). En el ERP se escribe el contacto, las marcas y los dias. -->
+<!-- Configuracion → Integraciones: ERPNext (ADR-047 a 051). En el ERP se escribe el contacto, las marcas, los dias y las licencias. -->
 <p-confirmdialog />
 
 @let e = estado();
@@ -600,11 +600,128 @@
       }
     </section>
 
-    <!-- ============ 5 · Envios del contacto ============ -->
+    <!-- ============ 5 · Permisos al ERP ============ -->
     <section class="gx-card">
       <div class="flex flex-wrap items-center gap-3">
         <div class="min-w-0 flex-1">
-          <h2>5 · Envíos del contacto</h2>
+          <h2>5 · Permisos al ERP</h2>
+          <p class="text-gx-muted mt-1 text-sm">
+            Cada permiso aprobado de una ficha vinculada va al ERP como licencia aprobada; el ERP marca esos días. El flujo y el
+            saldo de vacaciones siguen en la app: en el ERP, los tipos con goce permiten saldo negativo. Antes, la app deja
+            listos en el ERP los tipos de licencia y las listas de feriados de cada año (los feriados de la app y los días
+            libres). Si un permiso se corrige o se anula, la licencia se anula en el ERP.
+          </p>
+        </div>
+        <p-button
+          label="Actualizar"
+          icon="pi pi-refresh"
+          severity="secondary"
+          [text]="true"
+          [loading]="cargandoPermisos()"
+          (onClick)="cargarPermisos()"
+        />
+        @if (permisos()?.errores) {
+          <p-button label="Reintentar" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="reintentarPermisos()" />
+        }
+      </div>
+
+      @if (e) {
+        <label class="border-gx-border-soft mt-3 flex items-center gap-2 rounded-lg border px-3 py-2">
+          <p-checkbox
+            [binary]="true"
+            inputId="erp-permisos"
+            [ngModel]="e.permisos"
+            [disabled]="guardando() || !e.activa"
+            (ngModelChange)="cambiarPermisos($event)"
+          />
+          <span class="text-sm font-semibold">Mandar los permisos aprobados al ERP</span>
+          <span class="text-gx-muted text-xs">{{ e.activa ? '· Se revisa cada 5 minutos, sin correos.' : '· Con la integración prendida.' }}</span>
+        </label>
+      }
+
+      @if (permisos(); as pe) {
+        <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+          <span><b>{{ num(pe.enErp) }}</b> de {{ num(pe.plan.aprobados) }} permisos aprobados en el ERP</span>
+          <span class="text-gx-muted">{{ num(pe.plan.porMandar) }} por mandar</span>
+          @if (pe.plan.porCambiar) {
+            <span class="text-gx-muted">{{ num(pe.plan.porCambiar) }} por cambiar</span>
+          }
+          @if (pe.plan.porAnular) {
+            <span class="text-gx-muted">{{ num(pe.plan.porAnular) }} por anular</span>
+          }
+          @if (pe.omitidos) {
+            <span class="text-gx-muted">{{ num(pe.omitidos) }} no van (todos sus días son libres o feriados)</span>
+          }
+          <span [class.text-gx-danger]="pe.errores" [class.font-semibold]="pe.errores">{{ num(pe.errores) }} con error</span>
+        </div>
+        @if (pe.preparacion; as pr) {
+          <p class="text-gx-muted mt-1 text-xs">
+            ERP preparado a las {{ pr.cuando | date: 'HH:mm' }}: {{ pr.tipos.listos.length }} tipos de licencia, listas de feriados
+            {{ pr.listas.anios[0] }}–{{ pr.listas.anios[pr.listas.anios.length - 1] }}{{
+              pr.lunesViernes.length ? ', ' + pr.lunesViernes.length + ' con lunes a viernes (' + pr.lunesViernes.join(', ') + ')' : ''
+            }}.
+            @if (pr.tipos.creados.length || pr.listas.creadas.length || pr.listas.actualizadas.length || pr.asignaciones.creadas.length) {
+              Esta vez: {{ pr.tipos.creados.length }} tipos creados, {{ pr.listas.creadas.length }} listas creadas,
+              {{ pr.listas.actualizadas.length }} actualizadas, {{ pr.asignaciones.creadas.length }} asignaciones.
+            }
+          </p>
+        }
+        @if (pe.trabajador.pausaHasta) {
+          <p class="text-gx-danger mt-2 text-xs font-semibold">
+            El ERP no responde: se vuelve a probar a las {{ pe.trabajador.pausaHasta | date: 'HH:mm' }}
+            ({{ pe.trabajador.ultimoError }}).
+          </p>
+        } @else if (pe.trabajador.enCurso) {
+          <p class="text-gx-muted mt-2 text-xs">Preparando el ERP y mandando…</p>
+        }
+
+        <table class="mt-3 w-full max-w-xl text-sm">
+          <thead>
+            <tr class="text-gx-muted border-gx-border-soft border-b text-left text-xs">
+              <th class="py-2 pr-3 font-semibold">Permiso en la app</th>
+              <th class="py-2 pr-3 font-semibold">Licencia en el ERP</th>
+              <th class="py-2 font-semibold"></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (t of tiposALicencia; track t.app) {
+              <tr class="border-gx-border-soft border-b">
+                <td class="py-1.5 pr-3">{{ t.app }}</td>
+                <td class="py-1.5 pr-3 font-semibold">{{ t.erp }}</td>
+                <td class="text-gx-muted py-1.5 text-xs">{{ t.nota }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+
+        @if (pe.motivos.length) {
+          <table class="mt-3 w-full text-sm">
+            <thead>
+              <tr class="text-gx-muted border-gx-border-soft border-b text-left text-xs">
+                <th class="py-2 pr-3 font-semibold">El ERP no aceptó</th>
+                <th class="py-2 text-right font-semibold">Permisos</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (x of pe.motivos; track $index) {
+                <tr class="border-gx-border-soft border-b">
+                  <td class="py-2 pr-3">
+                    {{ x.estado === 'no_se_anula' ? 'No se pudo anular en el ERP: ' : '' }}{{ x.motivo ?? 'sin motivo' }}
+                  </td>
+                  <td class="py-2 text-right font-semibold">{{ num(x.cantidad) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      }
+    </section>
+
+    <!-- ============ 6 · Envios del contacto ============ -->
+    <section class="gx-card">
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="min-w-0 flex-1">
+          <h2>6 · Envíos del contacto</h2>
           <p class="text-gx-muted mt-1 text-sm">
             El contacto que la app escribe en el ERP sale por esta cola: guardar en la app no espera al ERP. Si el ERP no
             responde, se reintenta solo; si rechaza el dato, queda acá con el motivo.

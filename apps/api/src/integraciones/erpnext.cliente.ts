@@ -106,8 +106,10 @@ export class ErrorDelErp extends BadGatewayException {
  * Cliente de la API REST de ERPNext (Frappe). Se autentica con la clave de un
  * usuario de integracion (`Authorization: token clave:secreto`). Lee
  * empleados y companias; escribe el contacto del empleado (fase 1b, ADR-048),
- * crea o borra sus marcas (Employee Checkin, fase 2, ADR-049) y crea o anula
- * su asistencia de cada dia (Attendance, fase 3, ADR-050).
+ * crea o borra sus marcas (Employee Checkin, fase 2, ADR-049), crea o anula
+ * su asistencia de cada dia (Attendance, fase 3, ADR-050) y sus licencias
+ * (Leave Application, fase 4, ADR-051), con los tipos de licencia y las
+ * listas de feriados que hacen falta.
  */
 @Injectable()
 export class ErpnextCliente {
@@ -246,21 +248,58 @@ export class ErpnextCliente {
   }
 
   /** Anula una asistencia confirmada. Si ya estaba anulada o no existe, no es error. */
-  async anularAsistencia(nombre: string): Promise<void> {
+  anularAsistencia(nombre: string): Promise<void> {
+    return this.anular('Attendance', nombre);
+  }
+
+  // ---------- genericos (fase 4, ADR-051) ----------
+
+  /** Lista de documentos de un tipo, con los campos pedidos. */
+  async lista<T>(doctype: string, campos: string[], filtros: unknown[] = [], limite = 0): Promise<T[]> {
+    const r = await this.pedir<{ data: T[] }>(`/api/resource/${encodeURIComponent(doctype)}`, {
+      fields: JSON.stringify(campos),
+      filters: JSON.stringify(filtros),
+      limit_page_length: String(limite),
+    });
+    return r.data;
+  }
+
+  /** Un documento completo (con sus tablas hijas), o null si no existe. */
+  async documento<T>(doctype: string, nombre: string): Promise<T | null> {
     try {
-      await this.pedir('/api/method/frappe.client.cancel', undefined, {
-        metodo: 'POST',
-        cuerpo: { doctype: 'Attendance', name: nombre },
-      });
+      const r = await this.pedir<{ data: T }>(`/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(nombre)}`);
+      return r.data;
+    } catch (e) {
+      if (e instanceof ErrorDelErp && e.estadoHttp === 404) return null;
+      throw e;
+    }
+  }
+
+  /** Crea un documento (con `docstatus: 1`, lo confirma). Devuelve su nombre. */
+  async crear(doctype: string, doc: Record<string, unknown>): Promise<string> {
+    const r = await this.pedir<{ data: { name: string } }>(`/api/resource/${encodeURIComponent(doctype)}`, undefined, {
+      metodo: 'POST',
+      cuerpo: { ...doc, doctype },
+    });
+    return r.data.name;
+  }
+
+  /** Cambia campos de un documento sin confirmar. Una tabla hija que se manda reemplaza la anterior. */
+  async actualizar(doctype: string, nombre: string, campos: Record<string, unknown>): Promise<void> {
+    await this.pedir(`/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(nombre)}`, undefined, {
+      metodo: 'PUT',
+      cuerpo: campos,
+    });
+  }
+
+  /** Anula un documento confirmado. Si ya estaba anulado o no existe, no es error. */
+  async anular(doctype: string, nombre: string): Promise<void> {
+    try {
+      await this.pedir('/api/method/frappe.client.cancel', undefined, { metodo: 'POST', cuerpo: { doctype, name: nombre } });
     } catch (e) {
       if (!(e instanceof ErrorDelErp && e.permanente)) throw e;
-      const doc = await this.pedir<{ data: { docstatus: number } }>(`/api/resource/Attendance/${encodeURIComponent(nombre)}`).catch(
-        (x: unknown) => {
-          if (x instanceof ErrorDelErp && x.estadoHttp === 404) return null;
-          throw x;
-        },
-      );
-      if (doc && doc.data.docstatus !== 2) throw e;
+      const doc = await this.documento<{ docstatus: number }>(doctype, nombre);
+      if (doc && doc.docstatus !== 2) throw e;
     }
   }
 

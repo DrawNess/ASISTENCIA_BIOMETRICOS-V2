@@ -12,6 +12,7 @@ const configSchema = z.object({
   automatico: z.boolean().optional(),
   marcas: z.boolean().optional(),
   asistencia: z.boolean().optional(),
+  permisos: z.boolean().optional(),
 });
 
 const vinculoSchema = z.object({
@@ -34,9 +35,9 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
 }
 
 /**
- * Integracion con ERPNext (ADR-047 a 050). Solo quien gestiona las
+ * Integracion con ERPNext (ADR-047 a 051). Solo quien gestiona las
  * integraciones (admin de fabrica). En el ERP se escribe el contacto, las
- * marcas y la asistencia de cada dia.
+ * marcas, la asistencia de cada dia y las licencias.
  */
 @Controller('integraciones/erpnext')
 @UseGuards(SessionGuard, RolesGuard)
@@ -118,6 +119,17 @@ export class IntegracionesController {
   @HttpCode(200)
   reintentarAsistencia(@UsuarioActual() u: UsuarioSesion) {
     return this.integraciones.reintentarAsistencia(u);
+  }
+
+  @Get('permisos')
+  permisos(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.resumenPermisos(u);
+  }
+
+  @Post('permisos/reintentar')
+  @HttpCode(200)
+  reintentarPermisos(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.reintentarPermisos(u);
   }
 
   @Get('envios')

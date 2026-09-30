@@ -1,13 +1,14 @@
 # Integración con ERPNext (RRHH)
 
-> **Estado (2026-09-30):** decidido, con las **fases 1, 1b, 2 y 3 hechas**
-> (ADR-047 a 050), en la rama `feat/erpnext` (tag `antes-de-erpnext` = la
-> versión independiente).
+> **Estado (2026-09-30):** decidido, con las **fases 1, 1b, 2, 3 y 4a
+> hechas** (ADR-047 a 051), en la rama `feat/erpnext` (tag `antes-de-erpnext`
+> = la versión independiente).
 > - Fase 1: conexión, emparejar personas y datos desde el ERP.
 > - Fase 1b: el contacto hacia el ERP, por una cola, y la actualización
 >   automática.
 > - Fase 2: las marcas al ERP, todo el historial y las nuevas.
 > - Fase 3: el día calculado al ERP, como asistencia confirmada.
+> - Fase 4a: los permisos aprobados al ERP, como licencias.
 >
 > Las decisiones están en §0 y el análisis con datos reales en §9, que
 > corrigen partes de §1 a §7.
@@ -239,9 +240,15 @@ ADR-048)
   cuenta como faltas, en la app y en el ERP. Hay que recuperar esas marcas o
   cargar los permisos (en dev, LLOJETA en enero de 2026).
 
-**Fase 4: permisos y vacaciones** (1–2 semanas)
-- **4a:** cada permiso aprobado como Leave Application; una corrección anula y
-  rehace.
+**Fase 4: permisos y vacaciones**
+- **4a (hecha, ADR-051):**
+  - **Cada permiso aprobado** va como Leave Application aprobada, con uno de
+    los 5 tipos de licencia en español. Una corrección o anulación anula la
+    licencia y la rehace.
+  - **La app prepara el ERP sola:** tipos, listas de feriados por año con los
+    feriados de la app, y las asignaciones.
+  - **Antes de mandar** anula las asistencias de la fase 3 en esos días.
+  - **No va** el permiso que cae entero en días libres o feriados.
 - **4b (a decidir):** copia de los saldos de vacaciones: una asignación por
   gestión y los ajustes, para los reportes y la contabilidad del ERP.
 

@@ -80,6 +80,8 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
   private enCurso = false;
   private fallos = 0;
   private usuarioErp: string | null = null;
+  /** Los dias y los permisos (fase 4) tocan las mismas fechas: trabajan de a uno. */
+  private cadena: Promise<unknown> = Promise.resolve();
   private readonly estado: {
     pausaHasta: Date | null;
     ultimoError: string | null;
@@ -117,7 +119,7 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
         if (!a.activa || !a.asistencia) continue;
         const compania = a.compania || config.erp.compania;
         if (!compania) continue;
-        await this.sincronizar(empresaId, compania);
+        await this.enExclusiva(() => this.sincronizar(empresaId, compania));
       }
       this.fallos = 0;
       this.estado.pausaHasta = null;
@@ -176,6 +178,36 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
     this.log.log(`Asistencia al ERP: ${aCrear.length} mandadas, ${anular.length} anuladas`);
     // El resumen de la pantalla, al dia despues del trabajo.
     if (n) this.estado.plan = (await this.planificar(empresaId, compania)).plan;
+  }
+
+  /** Corre `fn` cuando no hay otra sincronizacion de dias o permisos en curso. */
+  enExclusiva<T>(fn: () => Promise<T>): Promise<T> {
+    const t = this.cadena.then(fn);
+    this.cadena = t.catch(() => undefined);
+    return t;
+  }
+
+  /**
+   * Antes de mandar una licencia (fase 4): anula en el ERP las asistencias que
+   * la app mando en esos dias, porque el ERP rechaza una licencia sobre un dia
+   * con asistencia. Esos dias ya no van por la fase 3: tienen permiso. Se
+   * llama dentro de `enExclusiva`.
+   */
+  async liberarDias(empresaId: number, erpEmpleado: string, desde: string, hasta: string): Promise<number> {
+    const filas = await this.prisma.client.erpAsistencia.findMany({
+      where: {
+        empresaId,
+        erpEmpleado,
+        fecha: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${hasta}T00:00:00Z`) },
+      },
+    });
+    for (const f of filas) {
+      if (f.erpAsistencia) await this.erp.anularAsistencia(f.erpAsistencia);
+      await this.prisma.client.erpAsistencia.delete({
+        where: { empresaId_erpEmpleado_fecha: { empresaId, erpEmpleado, fecha: f.fecha } },
+      });
+    }
+    return filas.length;
   }
 
   /** Corre el motor y dice que tiene que estar en el ERP, que sobra y que falta. */

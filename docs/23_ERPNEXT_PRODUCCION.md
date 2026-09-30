@@ -20,9 +20,9 @@ viaja con el código**:
 
 | Qué | ¿Llega solo a producción? | Ejemplos |
 |---|---|---|
-| **Código y migraciones** | **Sí**, con el merge a `master` y `deploy.sh` | el módulo `integraciones`, las tablas `erp_vinculo`, `erp_envio`, `erp_marca` y `erp_asistencia`, las pantallas |
+| **Código y migraciones** | **Sí**, con el merge a `master` y `deploy.sh` | el módulo `integraciones`, las tablas `erp_vinculo`, `erp_envio`, `erp_marca`, `erp_asistencia` y `erp_permiso`, las pantallas |
 | **Configuración del servidor de la app** | **No:** se escribe en cada servidor | `ERP_URL`, `ERP_API_KEY`, `ERP_API_SECRET`, `ERP_COMPANIA` |
-| **Configuración del ERP** | **No:** se hace en cada sitio del ERP | el usuario de integración y su clave; el género y las fechas de cada empleado; más adelante, tipos de licencia y feriados |
+| **Configuración del ERP** | **No:** se hace en cada sitio del ERP | el usuario de integración y su clave; el género y las fechas de cada empleado; los tipos de licencia y las listas de feriados, que la app crea sola al prender los permisos |
 | **Datos y decisiones** | **No:** viven en cada base | qué ficha es qué empleado del ERP, los datos traídos, las marcas y los días mandados, la compañía elegida, las casillas prendidas |
 
 **En concreto, lo que hoy está hecho en desarrollo no sirve en producción:**
@@ -94,12 +94,17 @@ desarrollo.
      - Frappe HR los exige para guardar un empleado;
      - sin ellos, el ERP rechaza el contacto que manda la app (fase 1b);
      - lo completa RRHH en el ERP, que es el dueño de esos datos.
-4. **(Para las fases 3 y 4) crear los tipos de licencia en español y las listas
-   de feriados.**
-   - **Por qué:**
+4. **Tipos de licencia y listas de feriados:** no hay que crearlos a mano.
+   La app los deja listos sola al prender "Mandar los permisos aprobados al
+   ERP" (fase 4).
+   - **Por qué hacen falta:**
      - los permisos aprobados van al ERP con su tipo;
      - el ERP cuenta los días según la lista de feriados;
      - sin ellos, el ERP rechaza las licencias.
+   - **Por qué conviene revisarlos:** si en el ERP de producción ya existen
+     tipos con esos nombres o una lista de feriados de la compañía, la app
+     ajusta los tipos (saldo negativo, sin goce) y asigna sus listas desde el
+     1 de enero de cada año. RRHH tiene que estar de acuerdo.
 
 ### Fase 1 · Personas
 
@@ -187,6 +192,29 @@ desarrollo.
    - **Por qué:** esos días los tiene que marcar la licencia. El ERP no deja
      cargar una licencia sobre un día que ya tiene asistencia.
 
+### Fase 4 · Permisos al ERP
+
+1. **Revisar los feriados de la app antes de prender la casilla.**
+   - **Por qué:**
+     - con los feriados de la app se arma la lista de cada año en el ERP, y el
+       ERP cuenta con ella los días de cada licencia;
+     - en desarrollo solo había feriados de 2026 y 2027: la lista de 2025
+       salió solo con los domingos.
+2. **Prender "Mandar los permisos aprobados al ERP"** después de la fase 3.
+   - **Por qué:**
+     - la fase 4 anula las asistencias de la fase 3 en los días con permiso,
+       porque el ERP no acepta una licencia sobre un día con asistencia;
+     - al revés, esos días quedarían vacíos.
+3. **Mirar "no van" y los errores.**
+   - **Por qué:**
+     - un permiso que cae entero en días libres o feriados no va (en
+       desarrollo, una vacación en domingo);
+     - un error con motivo se arregla en el origen y se reintenta.
+4. **Saber que el saldo de vacaciones del ERP no es el de la app.**
+   - **Por qué:** el saldo lo lleva la app (ley boliviana). En el ERP, los
+     tipos con goce permiten saldo negativo y solo registran. La copia de
+     saldos (fase 4b) sigue sin decidir.
+
 ## 4. Qué no se lleva a producción
 
 | Qué | Por qué no |
@@ -205,6 +233,8 @@ desarrollo.
 - **Sacar del ERP las marcas que mandó la app:** todas tienen como dueño al
   usuario de integración, así que se filtran por él y se borran. También se
   puede restaurar la copia del ERP.
+- **Sacar las licencias que mandó la app:** se anulan (el ERP anula sus días
+  "On Leave") y se vacía `erp_permiso`.
 - **Sacar las asistencias que mandó la app:**
   - son las de ese mismo dueño: se anulan y después se borran;
   - después hay que vaciar `erp_asistencia`, para que la app no crea que

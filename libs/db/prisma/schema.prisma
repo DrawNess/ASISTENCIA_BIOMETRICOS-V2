@@ -816,6 +816,26 @@ model ErpAsistencia {
   @@map("erp_asistencia")
 }
 
+/// Que permiso aprobado de la app es que Leave Application del ERP (ADR-051).
+/// Sin FK a permiso: si el permiso se borra, la fila queda para anular la licencia.
+model ErpPermiso {
+  permisoId   Int      @id @map("permiso_id")
+  empresaId   Int      @map("empresa_id")
+  empleadoId  Int      @map("empleado_id")
+  erpEmpleado String   @map("erp_empleado")
+  erpLicencia String?  @map("erp_licencia") // 'HR-LAP-2026-00001'; NULL si el ERP la rechazo
+  /// Tipo, fechas y medio dia mandados: si cambian, se anula y se manda de nuevo
+  huella      String
+  datos       Json
+  /// enviada | error (el ERP no la acepto) | no_se_anula (el ERP no dejo anularla)
+  estado      String
+  ultimoError String?  @map("ultimo_error")
+  enviada     DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([empresaId, estado])
+  @@map("erp_permiso")
+}
+
 model Ajuste {
   empresaId Int    @map("empresa_id")
   clave     String

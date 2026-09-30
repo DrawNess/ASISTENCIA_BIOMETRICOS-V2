@@ -176,6 +176,8 @@ organigrama de acá. Investigación, plan por fases y decisiones pendientes en
 - **Fase 2 (ADR-049):** las marcas al ERP, todo el historial y las nuevas.
 - **Fase 3 (ADR-050):** el día calculado al ERP, como asistencia
   confirmada.
+- **Fase 4a (ADR-051):** los permisos aprobados al ERP, como licencias, con
+  los tipos y las listas de feriados que la app deja listos.
 
 Lo que se cambió en cada fase, en la app y en el ERP:
 [`22_BITACORA_ERPNEXT.md`](22_BITACORA_ERPNEXT.md). Qué hay que repetir en
