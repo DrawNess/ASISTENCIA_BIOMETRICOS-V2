@@ -583,7 +583,8 @@ export class AreasService {
    */
   async sincronizarRoles(
     empresaId: number,
-    actorId: number,
+    /** Quien hizo el cambio; null = la actualizacion automatica desde el ERP (ADR-048). */
+    actorId: number | null,
   ): Promise<Array<{ usuarioId: number; nombre: string; de: string; a: string }>> {
     const supervisores = await this.supervisores(empresaId);
     const usuarios = await this.prisma.client.usuario.findMany({

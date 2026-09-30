@@ -1,9 +1,10 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { tiene } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AreasService } from '../config/areas.service';
-import { config } from '../config';
+import { erpActivo } from '../integraciones/ajuste-erp';
+import { ErpColaService } from '../integraciones/erp-cola.service';
 
 export interface ContactoInput {
   orden?: number;
@@ -57,14 +58,17 @@ const CAMPOS_DEL_TRABAJADOR = [
   'titularCuenta',
 ] as const;
 
-/** El ajuste de la integracion con el ERP (lo escribe IntegracionesService, ADR-047). */
-const AJUSTE_ERP = 'integracion.erpnext';
+/** El contacto: se edita en la app y se guarda tambien en el ERP (ADR-048). */
+const CAMPOS_CONTACTO = ['telefono', 'emailPersonal', 'direccion', 'estadoCivil', 'contactos'] as const;
 
 @Injectable()
 export class FichasService {
+  private readonly log = new Logger('Fichas');
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly areas: AreasService,
+    private readonly colaErp: ErpColaService,
   ) {}
 
   /** rrhh y admin ven cualquier ficha; el resto, solo la propia. */
@@ -231,6 +235,14 @@ export class FichasService {
     }
     // El cargo cambia la cadena de mando: los roles la siguen (ADR-024).
     if (esStaff) await this.areas.sincronizarRoles(u.empresaId, u.id);
+
+    // Con la integracion prendida, el contacto va tambien al ERP (por la cola:
+    // guardar no espera al ERP ni falla si no responde).
+    if (CAMPOS_CONTACTO.some((c) => datos[c] !== undefined)) {
+      await this.colaErp.encolarContacto(u.empresaId, empleadoId).catch((e: Error) => {
+        this.log.warn(`No se pudo anotar el contacto de ${empleadoId} para el ERP: ${e.message}`);
+      });
+    }
     return { ...ficha, areaAsignada };
   }
 
@@ -239,12 +251,10 @@ export class FichasService {
    * empleado del ERP corresponde y que campos vinieron de alla.
    */
   async vinculoErp(empresaId: number, empleadoId: number) {
-    if (!(config.erp.url && config.erp.apiKey && config.erp.apiSecret)) return null;
-    const [ajuste, v] = await Promise.all([
-      this.prisma.client.ajuste.findUnique({ where: { empresaId_clave: { empresaId, clave: AJUSTE_ERP } } }),
+    const [activa, v] = await Promise.all([
+      erpActivo(this.prisma, empresaId),
       this.prisma.client.erpVinculo.findUnique({ where: { empleadoId } }),
     ]);
-    const activa = (ajuste?.valor as { activa?: boolean } | null)?.activa === true;
     if (!activa || !v?.erpEmpleado) return null;
     return { empleado: v.erpEmpleado, nombre: v.erpNombre, camposBloqueados: v.camposErp, datosTraidos: v.datosTraidos };
   }

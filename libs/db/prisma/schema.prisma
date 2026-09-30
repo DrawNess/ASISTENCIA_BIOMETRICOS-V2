@@ -748,6 +748,33 @@ model ErpVinculo {
   @@map("erp_vinculo")
 }
 
+/// Cola de lo que la app escribe en el ERP (ADR-048), con reintentos. Una fila
+/// por clave ('contacto:HR-EMP-00001'): guarda la ultima version de lo que hay
+/// que mandar y, una vez enviado, queda como registro de que se mando.
+model ErpEnvio {
+  id             Int       @id @default(autoincrement())
+  empresaId      Int       @map("empresa_id")
+  tipo           String // 'contacto' (fase 1b)
+  clave          String
+  erpEmpleado    String    @map("erp_empleado")
+  empleadoId     Int?      @map("empleado_id") // la ficha de donde salio
+  datos          Json // lo que hay que dejar en el ERP
+  /// Sube con cada cambio: el envio solo se marca si nadie lo cambio mientras viajaba
+  version        Int       @default(1)
+  estado         String    @default("pendiente") // pendiente | enviado | error
+  intentos       Int       @default(0)
+  ultimoError    String?   @map("ultimo_error")
+  proximoIntento DateTime  @default(now()) @map("proximo_intento") @db.Timestamptz(6)
+  creado         DateTime  @default(now()) @db.Timestamptz(6)
+  enviado        DateTime? @db.Timestamptz(6)
+  /// Que campos cambiaron de verdad en el ERP (los iguales no se escriben)
+  resultado      Json?
+
+  @@unique([empresaId, clave])
+  @@index([estado, proximoIntento])
+  @@map("erp_envio")
+}
+
 model Ajuste {
   empresaId Int    @map("empresa_id")
   clave     String

@@ -15,6 +15,8 @@ interface EstadoErp {
   activa: boolean;
   compania: string | null;
   companiaDelServidor: string | null;
+  automatico: boolean;
+  ultimaAutomatica: { cuando: string; ok: boolean; fichasCambiadas?: number; bajas?: number; error?: string } | null;
 }
 
 interface PruebaErp {
@@ -76,6 +78,13 @@ interface CambioFicha {
   delErp: string | null;
 }
 
+interface ContactoAlErp {
+  campo: string;
+  etiqueta: string;
+  enElErp: string | null;
+  enLaApp: string;
+}
+
 interface PreviaErp {
   fichas: Array<{
     empleadoId: number;
@@ -86,8 +95,41 @@ interface PreviaErp {
     erp: { id: string; nombre: string | null; existe: boolean };
     datosTraidos: string | null;
     cambios: CambioFicha[];
+    alErp: ContactoAlErp[];
+    /** Lo que el ERP exige y le falta a la persona: mientras falte, rechaza el contacto. */
+    faltanEnElErp: string[];
   }>;
-  resumen: { vinculadas: number; conCambios: number; datos: number; cargos: number; bajas: number; noEstanEnElErp: number };
+  resumen: {
+    vinculadas: number;
+    conCambios: number;
+    contactosAlErp: number;
+    contactosQueElErpRechaza: number;
+    datos: number;
+    cargos: number;
+    bajas: number;
+    noEstanEnElErp: number;
+  };
+}
+
+interface EnvioErp {
+  id: number;
+  tipo: string;
+  erpEmpleado: string;
+  ficha: string | null;
+  campos: string[];
+  cambiados: string[] | null;
+  intentos: number;
+  ultimoError: string | null;
+  proximoIntento: string;
+  creado: string;
+  enviado: string | null;
+}
+
+interface EnviosErp {
+  resumen: { pendientes: number; errores: number; enviados: number };
+  errores: EnvioErp[];
+  pendientes: EnvioErp[];
+  enviados: EnvioErp[];
 }
 
 type Filtro = 'pendientes' | 'activas' | 'vinculadas' | 'ignoradas' | 'inactivas' | 'todas';
@@ -108,10 +150,22 @@ const REGLAS: Record<CambioFicha['regla'], string> = {
   baja: 'Baja: se desactiva',
 };
 
+/** Campos del ERP, para mostrar que se escribio. */
+const CAMPOS_ERP: Record<string, string> = {
+  cell_number: 'teléfono',
+  personal_email: 'correo personal',
+  current_address: 'dirección',
+  marital_status: 'estado civil',
+  person_to_be_contacted: 'contacto de emergencia',
+  relation: 'parentesco',
+  emergency_phone_number: 'teléfono de emergencia',
+};
+
 /**
- * Configuracion → Integraciones (ADR-047): conectar con ERPNext, emparejar
- * las fichas con los empleados del ERP y traer sus datos. En el ERP solo se
- * lee. Apagada, la app no llama al ERP y nada cambia.
+ * Configuracion → Integraciones (ADR-047 y 048): conectar con ERPNext,
+ * emparejar las fichas con los empleados del ERP, traer sus datos (a mano o
+ * solo) y ver lo que la app manda al ERP (el contacto). Apagada, la app no
+ * llama al ERP y nada cambia.
  */
 @Component({
   selector: 'app-integraciones-config',
@@ -136,6 +190,8 @@ export class IntegracionesConfig implements OnInit {
   readonly cargandoPrevia = signal(false);
   readonly aplicando = signal(false);
   readonly verSinFicha = signal(false);
+  readonly envios = signal<EnviosErp | null>(null);
+  readonly cargandoEnvios = signal(false);
 
   readonly filtros = FILTROS;
   readonly reglas = REGLAS;
@@ -174,7 +230,9 @@ export class IntegracionesConfig implements OnInit {
     })),
   );
 
-  readonly conCambios = computed(() => (this.previa()?.fichas ?? []).filter((f) => f.cambios.length > 0));
+  readonly conCambios = computed(() =>
+    (this.previa()?.fichas ?? []).filter((f) => f.cambios.length > 0 || f.alErp.length > 0),
+  );
 
   async ngOnInit(): Promise<void> {
     await this.cargar();
@@ -183,7 +241,9 @@ export class IntegracionesConfig implements OnInit {
   async cargar(): Promise<void> {
     try {
       this.estado.set(await this.api.get<EstadoErp>('/integraciones/erpnext'));
-      if (this.estado()?.configurado && this.estado()?.compania) await this.cargarPersonas();
+      if (this.estado()?.configurado && this.estado()?.compania) {
+        await Promise.all([this.cargarPersonas(), this.cargarEnvios()]);
+      }
     } catch (e) {
       this.error(e, 'No se pudo leer la integración');
     }
@@ -202,7 +262,7 @@ export class IntegracionesConfig implements OnInit {
     }
   }
 
-  async guardar(cambio: { activa?: boolean; compania?: string | null }): Promise<void> {
+  async guardar(cambio: { activa?: boolean; compania?: string | null; automatico?: boolean }): Promise<void> {
     this.guardando.set(true);
     try {
       this.estado.set(await this.api.put<EstadoErp>('/integraciones/erpnext', cambio));
@@ -210,7 +270,16 @@ export class IntegracionesConfig implements OnInit {
         this.toast.add({
           severity: 'success',
           summary: cambio.activa ? 'Integración prendida' : 'Integración apagada',
-          detail: cambio.activa ? 'Lo que vino del ERP queda con candado en las fichas' : 'La app no llama al ERP',
+          detail: cambio.activa
+            ? 'Lo que vino del ERP queda con candado y el contacto se guarda también en el ERP'
+            : 'La app no llama al ERP',
+        });
+      }
+      if (cambio.automatico !== undefined) {
+        this.toast.add({
+          severity: 'success',
+          summary: cambio.automatico ? 'Actualización automática prendida' : 'Actualización automática apagada',
+          detail: cambio.automatico ? 'Cada 15 minutos se traen los cambios del ERP' : 'Los datos se traen con el botón',
         });
       }
       if (cambio.compania !== undefined) await this.cargarPersonas();
@@ -296,9 +365,14 @@ export class IntegracionesConfig implements OnInit {
     const r = this.previa()?.resumen;
     if (!r) return;
     const bajas = r.bajas ? ` ${r.bajas} ${r.bajas === 1 ? 'ficha se da' : 'fichas se dan'} de baja.` : '';
+    const contactos = r.contactosAlErp
+      ? this.estado()?.activa
+        ? ` El contacto de ${r.contactosAlErp} ${r.contactosAlErp === 1 ? 'ficha se guarda' : 'fichas se guarda'} en el ERP.`
+        : ` El contacto de ${r.contactosAlErp} ${r.contactosAlErp === 1 ? 'ficha' : 'fichas'} no va al ERP: la integración está apagada.`
+      : '';
     this.confirmar.confirm({
-      header: 'Traer los datos del ERP',
-      message: `Se actualizan ${r.conCambios} fichas con ${r.datos} datos del ERP.${bajas} Los cargos no: van persona por persona. Queda en auditoría.`,
+      header: 'Sincronizar las fichas',
+      message: `Se actualizan las fichas con ${r.datos} datos del ERP.${bajas}${contactos} Los cargos no: van persona por persona. Queda en auditoría.`,
       acceptLabel: 'Aplicar',
       rejectLabel: 'Volver',
       accept: () => void this.aplicar(),
@@ -308,16 +382,22 @@ export class IntegracionesConfig implements OnInit {
   async aplicar(empleadoId?: number): Promise<void> {
     this.aplicando.set(true);
     try {
-      const r = await this.api.post<{ fichasCambiadas: number; bajas: number }>(
+      const r = await this.api.post<{ fichasCambiadas: number; bajas: number; contactosAlErp: number }>(
         '/integraciones/erpnext/datos/aplicar',
         empleadoId ? { empleadoIds: [empleadoId] } : {},
       );
+      const detalle = [
+        r.bajas ? `${r.bajas} dadas de baja` : null,
+        r.contactosAlErp ? `${r.contactosAlErp} ${r.contactosAlErp === 1 ? 'contacto va' : 'contactos van'} al ERP` : null,
+      ].filter(Boolean);
       this.toast.add({
         severity: 'success',
         summary: `${r.fichasCambiadas} ${r.fichasCambiadas === 1 ? 'ficha actualizada' : 'fichas actualizadas'}`,
-        detail: r.bajas ? `${r.bajas} dadas de baja` : undefined,
+        detail: detalle.length ? detalle.join(' · ') : undefined,
       });
       await Promise.all([this.verPrevia(), this.cargarPersonas()]);
+      // El envio sale enseguida: se mira un poco despues como le fue.
+      if (r.contactosAlErp) setTimeout(() => void this.cargarEnvios(), 3000);
     } catch (e) {
       this.error(e, 'No se pudieron traer los datos');
     } finally {
@@ -344,7 +424,36 @@ export class IntegracionesConfig implements OnInit {
   }
 
   tieneDatos(f: PreviaErp['fichas'][number]): boolean {
-    return f.cambios.some((c) => c.regla !== 'cargo');
+    return f.cambios.some((c) => c.regla !== 'cargo') || f.alErp.length > 0;
+  }
+
+  // ---------- envios al ERP ----------
+
+  async cargarEnvios(): Promise<void> {
+    this.cargandoEnvios.set(true);
+    try {
+      this.envios.set(await this.api.get<EnviosErp>('/integraciones/erpnext/envios'));
+    } catch (e) {
+      this.error(e, 'No se pudieron leer los envíos');
+    } finally {
+      this.cargandoEnvios.set(false);
+    }
+  }
+
+  async reintentar(id?: number): Promise<void> {
+    try {
+      const r = await this.api.post<{ reintentados: number }>('/integraciones/erpnext/envios/reintentar', id ? { ids: [id] } : {});
+      this.toast.add({ severity: 'success', summary: `${r.reintentados} ${r.reintentados === 1 ? 'envío' : 'envíos'} en cola otra vez` });
+      await this.cargarEnvios();
+      setTimeout(() => void this.cargarEnvios(), 3000);
+    } catch (e) {
+      this.error(e, 'No se pudo reintentar');
+    }
+  }
+
+  /** Los campos del ERP en palabras: "teléfono, dirección". */
+  campos(lista: string[] | null): string {
+    return (lista ?? []).map((c) => CAMPOS_ERP[c] ?? c).join(', ');
   }
 
   private error(e: unknown, titulo: string): void {

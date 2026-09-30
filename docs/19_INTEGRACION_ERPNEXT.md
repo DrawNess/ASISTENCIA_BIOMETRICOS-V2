@@ -1,10 +1,15 @@
 # Integración con ERPNext (RRHH)
 
-> **Estado (2026-09-29, noche):** decidido y con la **fase 1 hecha**
-> (ADR-047): conexión, emparejar personas y datos desde el ERP, en la rama
-> `feat/erpnext` (tag `antes-de-erpnext` = la versión independiente). Las
-> decisiones están en §0 y el análisis con datos reales en §9, que corrigen
-> partes de §1 a §7.
+> **Estado (2026-09-30):** decidido, con las **fases 1 y 1b hechas**
+> (ADR-047 y 048), en la rama `feat/erpnext` (tag `antes-de-erpnext` = la
+> versión independiente).
+> - Fase 1: conexión, emparejar personas y datos desde el ERP.
+> - Fase 1b: el contacto hacia el ERP, por una cola, y la actualización
+>   automática.
+>
+> Las decisiones están en §0 y el análisis con datos reales en §9, que
+> corrigen partes de §1 a §7. **Qué se cambió en cada fase, en la app y en el
+> ERP, y cómo deshacerlo:** [`22_BITACORA_ERPNEXT.md`](22_BITACORA_ERPNEXT.md).
 
 Objetivo: tener conectadas las dos apps. La asistencia, los permisos y el
 organigrama viven acá; ERPNext usa esos datos para la planilla, las ventas y
@@ -178,9 +183,11 @@ módulo **apagado** (§8).
 
 **Fase 1: conector y personas** (hecha, ADR-047)
 - **Módulo `integraciones`:**
-  - configuración cifrada (dirección, sitio, compañía, credenciales);
+  - la dirección y la clave van en variables del servidor, no en la base; la
+    compañía se elige en la pantalla;
   - "Probar conexión";
-  - cola de envíos con reintentos y registro.
+  - la cola de envíos con reintentos llegó en la fase 1b, con la primera
+    escritura.
 - **Tabla de vínculos** ficha ↔ `HR-EMP-…` y pantalla **Emparejar personas**:
   - propuestas por nombre, desempatadas por sucursal (`custom_gx_area`);
   - RRHH confirma cada una;
@@ -189,8 +196,20 @@ módulo **apagado** (§8).
   ingreso y baja. Al cambiar la fecha de ingreso cambia el saldo de
   vacaciones, que se recalcula solo.
 
-**Fase 1b (pendiente): el contacto editado en la app se guarda en el ERP;
-la actualización de datos corre sola.**
+**Fase 1b: el contacto hacia el ERP y la actualización automática** (hecha,
+ADR-048)
+- **Cola de envíos** (`erp_envio`): lo que la app escribe en el ERP sale por
+  ahí, con reintentos. Se ve en Configuración → Integraciones → "Envíos al
+  ERP".
+- **El contacto** que se edita en la app (Mi perfil o RRHH) va al empleado
+  del ERP. Son 7 campos, solo los distintos, y nunca se borra nada allá.
+- **La vista previa muestra los dos sentidos:** lo que viene del ERP y lo que
+  "Va al ERP".
+- **Actualización automática opcional:** al arrancar y cada 15 minutos, sin
+  cargos ni contacto hacia el ERP.
+- **Bloqueo encontrado:** el ERP exige el género para guardar un empleado, y
+  los 56 de `gemmatex-dev` no lo tienen. Hasta que RRHH lo complete allá, el
+  ERP rechaza el contacto (§6).
 
 **Fase 2: marcas** (~1 semana)
 - **Todo el historial** de las fichas emparejadas, en tandas y sin duplicar.
@@ -237,6 +256,16 @@ la actualización de datos corre sola.**
   cuidar, pero RRHH tiene que verlo al cargar.
 - **Historial de marcas:** unas 30 000 en dev. Van en tandas, con registro de
   lo enviado, para poder retomar.
+- **Datos obligatorios del ERP (encontrado en la fase 1b):**
+  - Frappe HR exige género, fecha de nacimiento y fecha de ingreso para
+    guardar un empleado.
+  - En `gemmatex-dev` faltan el género en los 56 y la fecha de nacimiento o
+    de ingreso en 8.
+  - Mientras falten, el ERP rechaza **cualquier cambio** en ese empleado,
+    como el contacto que manda la app. Crear marcas o licencias no guarda la
+    ficha del empleado, así que en principio no las frena (se confirma en la
+    fase 2).
+  - Se completa en el ERP, que es el dueño de esos datos.
 
 ## 7. Decisiones
 
@@ -309,6 +338,11 @@ opcional**, en este mismo repositorio, no dos copias del proyecto.
      falten.
 - **Usuario de integración en `gemmatex-dev`:**
   `integracion.asistencia@gemmatex.test`, con roles HR User y HR Manager.
+- **Probar escrituras sin tocar el ERP:** la API del 8083 puede apuntar a un
+  intermediario que lee del ERP real y se queda con las escrituras en memoria.
+  Levantarla con `ERP_URL=http://erp-proxy-prueba:8099` delante del mismo
+  `docker compose … up -d api`. Así se probó la fase 1b; cómo armarlo está en
+  la bitácora (22, fase 1b).
 
 ## 9. Análisis con datos reales (2026-09-29, solo lectura)
 

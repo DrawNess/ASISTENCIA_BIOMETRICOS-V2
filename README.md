@@ -58,6 +58,7 @@ desarrollo con hot-reload ver [docs/08_ENTORNO_DEV.md](docs/08_ENTORNO_DEV.md).
 | 19  | [docs/19_INTEGRACION_ERPNEXT.md](docs/19_INTEGRACION_ERPNEXT.md) | Integración con ERPNext: plan, dos modos de venta, decisiones        |
 | 20  | [docs/20_GUIA_MI_ASISTENCIA.md](docs/20_GUIA_MI_ASISTENCIA.md)   | Guía de Mi asistencia: estados del día, panel, origen de marcas     |
 | 21  | [docs/21_GUIA_ANUNCIOS.md](docs/21_GUIA_ANUNCIOS.md)             | Guía del tablón de Anuncios: muro, audiencias, fotos, rendimiento   |
+| 22  | [docs/22_BITACORA_ERPNEXT.md](docs/22_BITACORA_ERPNEXT.md)       | Integración con ERPNext: qué se cambió en cada fase, en la app y en el ERP |
 
 ## Referencia obligada
 

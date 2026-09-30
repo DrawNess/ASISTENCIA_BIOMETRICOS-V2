@@ -1400,3 +1400,68 @@ dos lados (`19_INTEGRACION_ERPNEXT.md` §9):
   de 43 personas, la mayoría porque la ficha no tenía cargo.
 - **Fase 1b:** que el contacto editado en la app se guarde en el ERP.
 - **Automático:** que la actualización corra sola (hoy es con botón).
+
+## ADR-048 · ERPNext fase 1b: el contacto hacia el ERP y la actualización automática (2026-09-30)
+
+**Contexto.** En la fase 1 (ADR-047) quedó acordado que el contacto se edita
+en la app y "más adelante se guarda en el ERP", y que traer los datos del ERP
+era solo con botón. Es la primera vez que la app escribe en el ERP.
+
+**Decisión.**
+- **Cola de envíos (`erp_envio`):** todo lo que la app escribe en el ERP pasa
+  por una cola en la base. Guardar en la app nunca espera al ERP ni falla si
+  el ERP no responde.
+  - Una fila por cosa a mandar (`contacto:HR-EMP-00006`) con la última
+    versión de los datos. Si alguien la cambia mientras viaja, sube la
+    versión y se vuelve a mandar.
+  - Un trabajador en la API la revisa cada 30 segundos, y enseguida después
+    de anotar algo.
+  - Si el ERP no responde (red, 5xx, clave), reintenta a los 1, 5, 15, 60,
+    180, 360 y 720 minutos; después queda en error.
+  - Si el ERP rechaza el dato (4xx: validación, no existe), queda en error
+    al primer intento, con el motivo que da el ERP.
+  - Con la integración apagada no se anota ni se manda nada.
+- **Qué se escribe en el ERP:** solo el contacto del empleado vinculado,
+  7 campos: `cell_number`, `personal_email`, `current_address`,
+  `marital_status`, `person_to_be_contacted`, `relation` y
+  `emergency_phone_number`.
+  - El cliente tiene la lista cerrada: nunca manda `custom_gx_*`, el usuario
+    ni otro campo.
+  - Antes de escribir lee lo que tiene el ERP y manda solo lo distinto. No
+    cuentan como distintos las mayúsculas, las tildes, los espacios ni el
+    +591 de un teléfono.
+  - Un dato vacío en la app no borra el del ERP. Tampoco se mandan un
+    teléfono que el ERP no acepta ni "Unión libre", que no existe en el ERP.
+- **Cuándo se anota:** al guardar la ficha (Mi perfil o RRHH) con algún dato
+  de contacto, y al "Aplicar" en Integraciones cuando la vista previa muestra
+  contacto distinto ("Va al ERP").
+- **Actualización automática (opcional):** una casilla en Integraciones.
+  Prendida, al arrancar la API y cada 15 minutos se hace lo mismo que
+  "Aplicar a todas", pero sin cargos y sin contacto hacia el ERP, para no
+  pisar lo que alguien cambie allá. Queda en auditoría sin usuario
+  (sistema), y la pantalla muestra la última.
+- **Pantalla:** la sección 2 pasa a "Datos de la persona" (los dos
+  sentidos). La nueva sección 3, "Envíos al ERP", muestra lo que está en cola,
+  los errores con su motivo (con "Reintentar") y los últimos enviados.
+
+**Verificado:**
+- **33/33 con Playwright en 8083**, contra un intermediario de prueba: lee del
+  ERP real y se queda con las escrituras en memoria.
+  - Mi perfil → el ERP recibe solo el teléfono.
+  - Apagada no se manda nada.
+  - "Aplicar" lo manda.
+  - Los errores se ven y se reintentan.
+  - La actualización automática corre al arrancar.
+  - 10 pruebas unitarias nuevas.
+- **Contra el ERP real,** el cambio queda en error: el ERP no lo acepta porque
+  al empleado le falta el género. El ERP no cambió.
+
+**Consecuencias.**
+- **Género obligatorio:** en Frappe HR el género es obligatorio, y los 56
+  empleados de `gemmatex-dev` no lo tienen (a 8 les falta además la fecha de
+  nacimiento o de ingreso). El ERP rechaza cualquier cambio en esas fichas
+  hasta que RRHH lo complete allá. La vista previa lo avisa y "Envíos al ERP"
+  muestra el motivo.
+- **Arreglo aparte (`fix(fichas)`):** Mi perfil no guardaba en ninguna ficha
+  con salario. La API devolvía el salario como texto y no lo aceptaba de
+  vuelta. Pasa también en `master`.

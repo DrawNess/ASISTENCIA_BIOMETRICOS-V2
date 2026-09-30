@@ -1,7 +1,12 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
 import {
+  contactoHaciaErp,
+  diferenciasContacto,
   estadoCivilDesdeErp,
+  faltanObligatoriosErp,
+  ETIQUETAS_CONTACTO_ERP,
+  type CampoContactoErp,
   generoDesdeErp,
   nombrePropio,
   separarNombre,
@@ -13,13 +18,18 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AreasService } from '../config/areas.service';
 import { FichasService } from '../fichas/fichas.service';
 import { config } from '../config';
+import { CLAVE_AJUSTE_ERP, erpConfigurado, leerAjusteErp, type AjusteErp } from './ajuste-erp';
+import { ErpColaService } from './erp-cola.service';
 import { ErpnextCliente, type EmpleadoErpDto } from './erpnext.cliente';
 
-const CLAVE_AJUSTE = 'integracion.erpnext';
+/** Como salio la ultima actualizacion automatica (para la pantalla). */
+const CLAVE_ULTIMA = 'integracion.erpnext.ultima';
+const AUTOMATICO_CADA_MS = 15 * 60_000;
 
-interface AjusteErp {
-  activa: boolean;
-  compania: string | null;
+/** Quien hace el cambio: una persona, o la actualizacion automatica (id null). */
+interface Actor {
+  empresaId: number;
+  id: number | null;
 }
 
 /**
@@ -80,30 +90,54 @@ export interface CambioFicha {
   delErp: string | null;
 }
 
+/** Un dato de contacto de la app que el ERP no tiene igual: va al ERP (ADR-048). */
+export interface ContactoAlErp {
+  campo: string;
+  etiqueta: string;
+  enElErp: string | null;
+  enLaApp: string;
+}
+
 type FichaActual = Prisma.EmpleadoFichaGetPayload<{ include: { contactos: true } }> | null;
 
 /**
- * Integracion con ERPNext, fase 1 (ADR-047): configuracion, prueba de
- * conexion, emparejar fichas con empleados del ERP y traer sus datos. En el
- * ERP solo se lee.
+ * Integracion con ERPNext (ADR-047 y 048): configuracion, prueba de conexion,
+ * emparejar fichas con empleados del ERP y traer sus datos, a mano o solo
+ * cada 15 minutos. En el ERP solo se escribe el contacto, por la cola.
  */
 @Injectable()
-export class IntegracionesService {
+export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
+  private readonly log = new Logger('ERPNext');
+  private temporizador: ReturnType<typeof setInterval> | null = null;
+  private primera: ReturnType<typeof setTimeout> | null = null;
+  /** Una actualizacion a la vez: la del boton y la automatica no se pisan. */
+  private cadena: Promise<unknown> = Promise.resolve();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly erp: ErpnextCliente,
     private readonly areas: AreasService,
     private readonly fichas: FichasService,
+    private readonly cola: ErpColaService,
   ) {}
+
+  onModuleInit(): void {
+    // Sin ERP en el servidor (modo independiente) no hay nada que actualizar.
+    if (!erpConfigurado()) return;
+    // Al arrancar se pone al dia (un minuto despues, sin demorar el inicio) y despues cada 15 minutos.
+    this.primera = setTimeout(() => void this.actualizarSolo(), 60_000);
+    this.temporizador = setInterval(() => void this.actualizarSolo(), AUTOMATICO_CADA_MS);
+  }
+
+  onModuleDestroy(): void {
+    if (this.primera) clearTimeout(this.primera);
+    if (this.temporizador) clearInterval(this.temporizador);
+  }
 
   // ---------- configuracion ----------
 
-  private async ajuste(empresaId: number): Promise<AjusteErp> {
-    const fila = await this.prisma.client.ajuste.findUnique({
-      where: { empresaId_clave: { empresaId, clave: CLAVE_AJUSTE } },
-    });
-    const v = (fila?.valor ?? {}) as Partial<AjusteErp>;
-    return { activa: v.activa === true, compania: typeof v.compania === 'string' ? v.compania : null };
+  private ajuste(empresaId: number): Promise<AjusteErp> {
+    return leerAjusteErp(this.prisma, empresaId);
   }
 
   /** La compania elegida en la pantalla, o la del servidor. */
@@ -114,21 +148,29 @@ export class IntegracionesService {
   }
 
   async estado(empresaId: number) {
-    const a = await this.ajuste(empresaId);
+    const [a, ultima] = await Promise.all([
+      this.ajuste(empresaId),
+      this.prisma.client.ajuste.findUnique({ where: { empresaId_clave: { empresaId, clave: CLAVE_ULTIMA } } }),
+    ]);
     return {
       configurado: this.erp.configurado,
       host: this.erp.host,
       activa: a.activa && this.erp.configurado,
       compania: a.compania || config.erp.compania || null,
       companiaDelServidor: config.erp.compania || null,
+      automatico: a.automatico,
+      ultimaAutomatica: (ultima?.valor ?? null) as
+        | { cuando: string; ok: boolean; fichasCambiadas?: number; bajas?: number; error?: string }
+        | null,
     };
   }
 
-  async guardar(u: UsuarioSesion, input: { activa?: boolean; compania?: string | null }) {
+  async guardar(u: UsuarioSesion, input: { activa?: boolean; compania?: string | null; automatico?: boolean }) {
     const previo = await this.ajuste(u.empresaId);
     const nuevo: AjusteErp = {
       activa: input.activa ?? previo.activa,
       compania: input.compania === undefined ? previo.compania : input.compania?.trim() || null,
+      automatico: input.automatico ?? previo.automatico,
     };
     if (nuevo.activa && !this.erp.configurado) {
       throw new BadRequestException('Falta la direccion o la clave del ERP en el servidor');
@@ -137,11 +179,11 @@ export class IntegracionesService {
       throw new BadRequestException('Elegi la compania del ERP antes de prender la integracion');
     }
     await this.prisma.client.ajuste.upsert({
-      where: { empresaId_clave: { empresaId: u.empresaId, clave: CLAVE_AJUSTE } },
-      create: { empresaId: u.empresaId, clave: CLAVE_AJUSTE, valor: { ...nuevo } },
+      where: { empresaId_clave: { empresaId: u.empresaId, clave: CLAVE_AJUSTE_ERP } },
+      create: { empresaId: u.empresaId, clave: CLAVE_AJUSTE_ERP, valor: { ...nuevo } },
       update: { valor: { ...nuevo } },
     });
-    await this.auditar(u, 'integracion.configurar', 'ajuste', CLAVE_AJUSTE, previo, nuevo);
+    await this.auditar(u, 'integracion.configurar', 'ajuste', CLAVE_AJUSTE_ERP, previo, nuevo);
     return this.estado(u.empresaId);
   }
 
@@ -284,6 +326,8 @@ export class IntegracionesService {
       erpNombre = this.nombreErp(e);
     }
     const mismo = f.erpVinculo?.erpEmpleado === erpEmpleado;
+    // Lo que la ficha tenia sin mandar era para la otra persona.
+    if (!mismo) await this.cola.descartarPendientes(empleadoId);
     const datos = {
       erpEmpleado,
       erpNombre,
@@ -311,6 +355,7 @@ export class IntegracionesService {
     const f = await this.fichaDeLaEmpresa(u, empleadoId);
     if (!f.erpVinculo) return { ok: true };
     await this.prisma.client.erpVinculo.delete({ where: { empleadoId } });
+    await this.cola.descartarPendientes(empleadoId);
     await this.auditar(u, 'erp.desvincular', 'empleado', String(empleadoId), { erpEmpleado: f.erpVinculo.erpEmpleado }, null);
     return { ok: true };
   }
@@ -426,7 +471,20 @@ export class IntegracionesService {
     return { cambios, camposErp };
   }
 
-  private async vinculadas(u: UsuarioSesion, empleadoIds?: number[]) {
+  /** El contacto de la ficha que el ERP no tiene igual: es lo que iria al ERP (ADR-048). */
+  private contactoAlErp(e: EmpleadoErpDto, ficha: FichaActual): ContactoAlErp[] {
+    if (!ficha) return [];
+    const principal = [...ficha.contactos].sort((a, b) => a.orden - b.orden)[0] ?? null;
+    const dif = diferenciasContacto(contactoHaciaErp({ ...ficha, emergencia: principal }), e);
+    return (Object.keys(dif) as CampoContactoErp[]).map((campo) => ({
+      campo,
+      etiqueta: ETIQUETAS_CONTACTO_ERP[campo],
+      enElErp: e[campo] ?? null,
+      enLaApp: dif[campo]!,
+    }));
+  }
+
+  private async vinculadas(u: Actor, empleadoIds?: number[]) {
     return this.prisma.client.erpVinculo.findMany({
       where: {
         empresaId: u.empresaId,
@@ -456,6 +514,9 @@ export class IntegracionesService {
     const fichas = vinculos.map((v) => {
       const e = porId.get(v.erpEmpleado!);
       const { cambios } = e ? this.cambiosDe(e, v.empleado.ficha, v.empleado.activo) : { cambios: [] };
+      const alErp = e ? this.contactoAlErp(e, v.empleado.ficha) : [];
+      // Sin estos datos el ERP rechaza cualquier cambio del empleado (el contacto incluido).
+      const faltanEnElErp = e && alErp.length ? faltanObligatoriosErp(e) : [];
       return {
         empleadoId: v.empleadoId,
         sucursal: v.empleado.sucursal.codigo,
@@ -465,6 +526,8 @@ export class IntegracionesService {
         erp: { id: v.erpEmpleado, nombre: e ? this.nombreErp(e) : v.erpNombre, existe: !!e },
         datosTraidos: v.datosTraidos,
         cambios,
+        alErp,
+        faltanEnElErp,
       };
     });
     const todos = fichas.flatMap((f) => f.cambios);
@@ -472,7 +535,9 @@ export class IntegracionesService {
       fichas,
       resumen: {
         vinculadas: fichas.length,
-        conCambios: fichas.filter((f) => f.cambios.some((c) => c.regla !== 'cargo')).length,
+        conCambios: fichas.filter((f) => f.cambios.some((c) => c.regla !== 'cargo') || f.alErp.length > 0).length,
+        contactosAlErp: fichas.filter((f) => f.alErp.length > 0).length,
+        contactosQueElErpRechaza: fichas.filter((f) => f.faltanEnElErp.length > 0).length,
         datos: todos.filter((c) => c.regla === 'erp' || c.regla === 'si_vacio').length,
         cargos: todos.filter((c) => c.regla === 'cargo').length,
         bajas: todos.filter((c) => c.regla === 'baja').length,
@@ -485,9 +550,17 @@ export class IntegracionesService {
    * Trae los datos del ERP a las fichas vinculadas (todas o las indicadas):
    * lo que manda el ERP se escribe y queda bloqueado; el contacto solo si
    * estaba vacio; la baja desactiva la ficha (nunca reactiva). El cargo no:
-   * va por aplicarCargo, persona por persona.
+   * va por aplicarCargo, persona por persona. A mano, ademas, el contacto de
+   * la app que el ERP no tiene igual se anota para mandarlo (ADR-048); la
+   * automatica no, para no pisar lo que alguien cambie en el ERP.
    */
-  async aplicar(u: UsuarioSesion, empleadoIds?: number[]) {
+  aplicar(u: Actor, empleadoIds?: number[], opciones = { contactoAlErp: true }) {
+    const tarea = this.cadena.then(() => this.aplicarAhora(u, empleadoIds, opciones));
+    this.cadena = tarea.catch(() => undefined);
+    return tarea;
+  }
+
+  private async aplicarAhora(u: Actor, empleadoIds: number[] | undefined, opciones: { contactoAlErp: boolean }) {
     const [erp, vinculos] = await Promise.all([
       this.erp.empleados(await this.compania(u.empresaId)),
       this.vinculadas(u, empleadoIds),
@@ -495,10 +568,12 @@ export class IntegracionesService {
     const porId = new Map(erp.map((e) => [e.name, e]));
     let fichasCambiadas = 0;
     let bajas = 0;
+    let contactosAlErp = 0;
     for (const v of vinculos) {
       const e = porId.get(v.erpEmpleado!);
       if (!e) continue;
       const { cambios, camposErp } = this.cambiosDe(e, v.empleado.ficha, v.empleado.activo);
+      const alErp = opciones.contactoAlErp ? this.contactoAlErp(e, v.empleado.ficha) : [];
       const valores = this.valoresDelErp(e);
       const datos: Prisma.EmpleadoFichaUncheckedUpdateInput = {};
       const antes: Record<string, string | null> = {};
@@ -559,10 +634,55 @@ export class IntegracionesService {
         });
       }
       if (daDeBaja) bajas++;
+      if (alErp.length && (await this.cola.encolarContacto(u.empresaId, v.empleadoId))) contactosAlErp++;
     }
     // Una baja mueve la cadena de mando: los roles la siguen (ADR-024), como al dar de baja a mano.
     if (bajas) await this.areas.sincronizarRoles(u.empresaId, u.id);
-    return { fichas: vinculos.length, fichasCambiadas, bajas };
+    return { fichas: vinculos.length, fichasCambiadas, bajas, contactosAlErp };
+  }
+
+  /**
+   * La actualizacion automatica (ADR-048): al arrancar y cada 15 minutos, cada empresa con
+   * la integracion y la opcion prendidas trae los cambios del ERP, como el
+   * boton "Aplicar a todas" pero sin cargos ni contacto hacia el ERP.
+   */
+  async actualizarSolo(): Promise<void> {
+    try {
+      const ajustes = await this.prisma.client.ajuste.findMany({ where: { clave: CLAVE_AJUSTE_ERP }, select: { empresaId: true } });
+      for (const { empresaId } of ajustes) {
+        const a = await this.ajuste(empresaId);
+        if (!a.activa || !a.automatico) continue;
+        const cuando = new Date().toISOString();
+        let valor: Record<string, unknown>;
+        try {
+          const r = await this.aplicar({ empresaId, id: null }, undefined, { contactoAlErp: false });
+          valor = { cuando, ok: true, fichasCambiadas: r.fichasCambiadas, bajas: r.bajas };
+          if (r.fichasCambiadas) this.log.log(`Actualizacion automatica: ${r.fichasCambiadas} fichas cambiadas, ${r.bajas} bajas`);
+        } catch (e) {
+          valor = { cuando, ok: false, error: (e as Error).message };
+          this.log.warn(`La actualizacion automatica fallo: ${(e as Error).message}`);
+        }
+        await this.prisma.client.ajuste.upsert({
+          where: { empresaId_clave: { empresaId, clave: CLAVE_ULTIMA } },
+          create: { empresaId, clave: CLAVE_ULTIMA, valor: valor as Prisma.InputJsonObject },
+          update: { valor: valor as Prisma.InputJsonObject },
+        });
+      }
+    } catch (e) {
+      this.log.error(`La actualizacion automatica no pudo correr: ${(e as Error).message}`);
+    }
+  }
+
+  // ---------- envios al ERP ----------
+
+  envios(u: UsuarioSesion) {
+    return this.cola.resumen(u.empresaId);
+  }
+
+  async reintentar(u: UsuarioSesion, ids?: number[]) {
+    const n = await this.cola.reintentar(u.empresaId, ids);
+    if (n) await this.auditar(u, 'erp.reintentar', 'erp_envio', null, null, { ids: ids ?? 'todos', cantidad: n });
+    return { reintentados: n };
   }
 
   /**
@@ -579,7 +699,7 @@ export class IntegracionesService {
   }
 
   private async auditar(
-    u: UsuarioSesion,
+    u: Actor,
     accion: string,
     entidad: string,
     entidadId: string | null,

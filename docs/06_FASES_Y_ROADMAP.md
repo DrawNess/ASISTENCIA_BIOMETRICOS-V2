@@ -169,6 +169,14 @@ organigrama de acá. Investigación, plan por fases y decisiones pendientes en
 - Decisiones, análisis con datos reales y fases en `19_INTEGRACION_ERPNEXT.md`
   §0, §5 y §9.
 
+**Hecho en `feat/erpnext`:**
+- **Fase 1 (ADR-047):** conexión, emparejar personas y datos desde el ERP.
+- **Fase 1b (ADR-048):** el contacto hacia el ERP, por una cola, y la
+  actualización automática.
+
+Lo que se cambió en cada fase, en la app y en el ERP:
+[`22_BITACORA_ERPNEXT.md`](22_BITACORA_ERPNEXT.md).
+
 ---
 
 ## Riesgos y mitigaciones

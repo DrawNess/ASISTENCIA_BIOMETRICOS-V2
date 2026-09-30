@@ -9,6 +9,7 @@ import { IntegracionesService } from './integraciones.service';
 const configSchema = z.object({
   activa: z.boolean().optional(),
   compania: z.string().trim().max(140).nullable().optional(),
+  automatico: z.boolean().optional(),
 });
 
 const vinculoSchema = z.object({
@@ -20,6 +21,10 @@ const idsSchema = z.object({
   empleadoIds: z.array(z.number().int().positive()).max(5000).optional(),
 });
 
+const envioIdsSchema = z.object({
+  ids: z.array(z.number().int().positive()).max(5000).optional(),
+});
+
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const r = schema.safeParse(body ?? {});
   if (!r.success) throw new BadRequestException(r.error.issues[0]?.message ?? 'Datos invalidos');
@@ -27,8 +32,8 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
 }
 
 /**
- * Integracion con ERPNext, fase 1 (ADR-047). Solo quien gestiona las
- * integraciones (admin de fabrica). En el ERP solo se lee.
+ * Integracion con ERPNext (ADR-047 y 048). Solo quien gestiona las
+ * integraciones (admin de fabrica). En el ERP solo se escribe el contacto.
  */
 @Controller('integraciones/erpnext')
 @UseGuards(SessionGuard, RolesGuard)
@@ -88,5 +93,16 @@ export class IntegracionesController {
   @HttpCode(200)
   aplicarCargo(@UsuarioActual() u: UsuarioSesion, @Param('empleadoId', ParseIntPipe) id: number) {
     return this.integraciones.aplicarCargo(u, id);
+  }
+
+  @Get('envios')
+  envios(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.envios(u);
+  }
+
+  @Post('envios/reintentar')
+  @HttpCode(200)
+  reintentar(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    return this.integraciones.reintentar(u, parse(envioIdsSchema, body).ids);
   }
 }

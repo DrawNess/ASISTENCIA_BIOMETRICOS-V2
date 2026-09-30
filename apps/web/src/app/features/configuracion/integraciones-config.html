@@ -1,4 +1,4 @@
-<!-- Configuracion → Integraciones: ERPNext, fase 1 (ADR-047). En el ERP solo se lee. -->
+<!-- Configuracion → Integraciones: ERPNext (ADR-047 y 048). En el ERP solo se escribe el contacto. -->
 <p-confirmdialog />
 
 @let e = estado();
@@ -21,7 +21,7 @@
         </h2>
         <p class="text-gx-muted mt-1 text-sm">
           Apagada, la app no llama al ERP y funciona sola. Prendida, lo que vino del ERP queda con candado en las fichas
-          y se cambia allá.
+          y se cambia allá, y el contacto que se edita en la app se guarda también en el ERP.
         </p>
       </div>
       <p-button
@@ -257,15 +257,15 @@
       }
     </section>
 
-    <!-- ============ 2 · Datos desde el ERP ============ -->
+    <!-- ============ 2 · Datos de la persona ============ -->
     <section class="gx-card">
       <div class="flex flex-wrap items-center gap-3">
         <div class="min-w-0 flex-1">
-          <h2>2 · Datos desde el ERP</h2>
+          <h2>2 · Datos de la persona</h2>
           <p class="text-gx-muted mt-1 text-sm">
-            Nombre, nacimiento, ingreso, salario, contrato y banco los manda el ERP cuando los tiene. El contacto solo se
-            completa si en la ficha está vacío. Una baja en el ERP desactiva la ficha (nunca la reactiva). El cargo arma el
-            organigrama: va persona por persona.
+            Nombre, nacimiento, ingreso, salario, contrato y banco los manda el ERP cuando los tiene. El contacto se edita
+            en la app: del ERP solo se completa si en la ficha está vacío, y lo que la app tiene distinto va al ERP. Una
+            baja en el ERP desactiva la ficha (nunca la reactiva). El cargo arma el organigrama: va persona por persona.
           </p>
         </div>
         <p-button
@@ -277,14 +277,52 @@
           (onClick)="verPrevia()"
         />
         @if (previa()?.resumen?.conCambios) {
-          <p-button label="Aplicar a todas" icon="pi pi-download" [loading]="aplicando()" (onClick)="aplicarTodo()" />
+          <p-button label="Aplicar a todas" icon="pi pi-sync" [loading]="aplicando()" (onClick)="aplicarTodo()" />
         }
       </div>
 
+      @if (e) {
+        <div class="border-gx-border-soft mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border px-3 py-2">
+          <label class="flex items-center gap-2">
+            <p-checkbox
+              [binary]="true"
+              inputId="erp-automatico"
+              [ngModel]="e.automatico"
+              [disabled]="guardando() || !e.activa"
+              (ngModelChange)="guardar({ automatico: $event })"
+            />
+            <span class="text-sm font-semibold">Traer los cambios del ERP solo, cada 15 minutos</span>
+          </label>
+          <span class="text-gx-muted text-xs">
+            @if (!e.activa) {
+              Con la integración prendida.
+            } @else if (e.ultimaAutomatica; as u) {
+              Última: {{ u.cuando | date: 'dd/MM HH:mm' }} ·
+              @if (u.ok) {
+                @let n = u.fichasCambiadas ?? 0;
+                {{ n }} {{ n === 1 ? 'ficha cambiada' : 'fichas cambiadas' }}{{ u.bajas ? ', ' + u.bajas + (u.bajas === 1 ? ' baja' : ' bajas') : '' }}
+              } @else {
+                <span class="text-gx-danger font-semibold">falló: {{ u.error }}</span>
+              }
+            } @else if (e.automatico) {
+              Todavía no corrió.
+            } @else {
+              Sin cargos ni contacto hacia el ERP: eso sigue siendo con los botones.
+            }
+          </span>
+        </div>
+      }
+
       @if (previa(); as v) {
         <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-          <span><b>{{ v.resumen.conCambios }}</b> de {{ v.resumen.vinculadas }} fichas vinculadas con datos para traer</span>
-          <span class="text-gx-muted">{{ v.resumen.datos }} datos</span>
+          <span><b>{{ v.resumen.conCambios }}</b> de {{ v.resumen.vinculadas }} fichas vinculadas con cambios</span>
+          <span class="text-gx-muted">{{ v.resumen.datos }} datos del ERP</span>
+          <span class="text-gx-muted">{{ v.resumen.contactosAlErp }} contactos al ERP</span>
+          @if (v.resumen.contactosQueElErpRechaza) {
+            <span class="text-gx-danger font-semibold">
+              {{ v.resumen.contactosQueElErpRechaza }} que el ERP no aceptará (le faltan datos obligatorios allá)
+            </span>
+          }
           <span class="text-gx-muted">{{ v.resumen.bajas }} bajas</span>
           <span class="text-gx-muted">{{ v.resumen.cargos }} cargos distintos</span>
           @if (v.resumen.noEstanEnElErp) {
@@ -329,13 +367,126 @@
                       </td>
                     </tr>
                   }
+                  @for (c of f.alErp; track c.campo) {
+                    <tr class="border-gx-border-soft border-t">
+                      <td class="w-44 px-3 py-1.5 font-semibold">{{ c.etiqueta }}</td>
+                      <td class="text-gx-muted px-3 py-1.5">{{ c.enElErp ?? '—' }}</td>
+                      <td class="px-3 py-1.5"><i class="pi pi-arrow-left text-gx-muted mr-1 text-[0.6rem]" aria-hidden="true"></i>{{ c.enLaApp }}</td>
+                      <td class="px-3 py-1.5 text-right">
+                        <span class="text-gx-success text-xs font-semibold">
+                          {{ e?.activa ? 'Va al ERP' : 'Va al ERP con la integración prendida' }}
+                        </span>
+                      </td>
+                    </tr>
+                  }
                 </tbody>
               </table>
+              @if (f.faltanEnElErp.length) {
+                <p class="text-gx-danger border-gx-border-soft border-t px-3 py-1.5 text-xs font-semibold">
+                  El ERP no va a aceptar el contacto: a esta persona le falta {{ f.faltanEnElErp.join(', ') }} en el ERP.
+                  Hay que completarlo allá.
+                </p>
+              }
             </div>
           } @empty {
-            <p class="text-gx-muted text-sm">Las fichas vinculadas ya tienen los datos del ERP.</p>
+            <p class="text-gx-muted text-sm">Las fichas vinculadas y el ERP ya tienen los mismos datos.</p>
           }
         </div>
+      }
+    </section>
+
+    <!-- ============ 3 · Envios al ERP ============ -->
+    <section class="gx-card">
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="min-w-0 flex-1">
+          <h2>3 · Envíos al ERP</h2>
+          <p class="text-gx-muted mt-1 text-sm">
+            Lo que la app escribe en el ERP (hoy, el contacto) sale por esta cola: guardar en la app no espera al ERP. Si
+            el ERP no responde, se reintenta solo; si rechaza el dato, queda acá con el motivo.
+          </p>
+        </div>
+        <p-button
+          label="Actualizar"
+          icon="pi pi-refresh"
+          severity="secondary"
+          [text]="true"
+          [loading]="cargandoEnvios()"
+          (onClick)="cargarEnvios()"
+        />
+        @if (envios()?.resumen?.errores) {
+          <p-button label="Reintentar todos" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="reintentar()" />
+        }
+      </div>
+
+      @if (envios(); as en) {
+        <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+          <span><b>{{ en.resumen.pendientes }}</b> en cola</span>
+          <span [class.text-gx-danger]="en.resumen.errores" [class.font-semibold]="en.resumen.errores">
+            {{ en.resumen.errores }} con error
+          </span>
+          <span class="text-gx-muted">{{ en.resumen.enviados }} enviados</span>
+        </div>
+
+        @if (en.errores.length || en.pendientes.length || en.enviados.length) {
+          <div class="mt-3 overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="text-gx-muted border-gx-border-soft border-b text-left text-xs">
+                  <th class="py-2 pr-3 font-semibold">Ficha</th>
+                  <th class="py-2 pr-3 font-semibold">En el ERP</th>
+                  <th class="py-2 pr-3 font-semibold">Estado</th>
+                  <th class="py-2 text-right font-semibold"></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (x of en.errores; track x.id) {
+                  <tr class="border-gx-border-soft border-b align-top">
+                    <td class="py-2 pr-3">{{ x.ficha ?? '—' }}</td>
+                    <td class="text-gx-muted py-2 pr-3">{{ x.erpEmpleado }}</td>
+                    <td class="py-2 pr-3">
+                      <span class="text-gx-danger font-semibold">Error</span>
+                      <span class="text-gx-muted"> · {{ x.intentos }} {{ x.intentos === 1 ? 'intento' : 'intentos' }}</span>
+                      <div class="text-gx-muted text-xs">{{ x.ultimoError }}</div>
+                    </td>
+                    <td class="py-2 text-right">
+                      <p-button label="Reintentar" size="small" severity="secondary" [text]="true" (onClick)="reintentar(x.id)" />
+                    </td>
+                  </tr>
+                }
+                @for (x of en.pendientes; track x.id) {
+                  <tr class="border-gx-border-soft border-b align-top">
+                    <td class="py-2 pr-3">{{ x.ficha ?? '—' }}</td>
+                    <td class="text-gx-muted py-2 pr-3">{{ x.erpEmpleado }}</td>
+                    <td class="py-2 pr-3" colspan="2">
+                      <span class="text-gx-warn font-semibold">En cola</span>
+                      <span class="text-gx-muted"> · {{ campos(x.campos) }}</span>
+                      @if (x.ultimoError) {
+                        <div class="text-gx-muted text-xs">
+                          Intento {{ x.intentos }}: {{ x.ultimoError }} · de nuevo a las {{ x.proximoIntento | date: 'HH:mm' }}
+                        </div>
+                      }
+                    </td>
+                  </tr>
+                }
+                @for (x of en.enviados; track x.id) {
+                  <tr class="border-gx-border-soft border-b align-top">
+                    <td class="py-2 pr-3">{{ x.ficha ?? '—' }}</td>
+                    <td class="text-gx-muted py-2 pr-3">{{ x.erpEmpleado }}</td>
+                    <td class="py-2 pr-3" colspan="2">
+                      <span class="text-gx-success font-semibold">Enviado</span>
+                      <span class="text-gx-muted">
+                        · {{ x.enviado | date: 'dd/MM HH:mm' }} ·
+                        {{ x.cambiados?.length ? 'cambió ' + campos(x.cambiados) : 'el ERP ya lo tenía igual' }}
+                      </span>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <p class="text-gx-muted mt-3 text-sm">Todavía no se mandó nada al ERP.</p>
+        }
       }
     </section>
   }

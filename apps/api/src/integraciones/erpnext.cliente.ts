@@ -1,4 +1,5 @@
 import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { CAMPOS_CONTACTO_ERP, type CampoContactoErp, type ContactoErp } from '@asistencia/domain';
 import { config } from '../config';
 
 /** Un empleado del ERP con los campos que usa la integracion (ADR-047). */
@@ -61,9 +62,25 @@ const CAMPOS_EMPLEADO: Array<keyof EmpleadoErpDto> = [
 const ESPERA_MS = 15_000;
 
 /**
+ * Un error del ERP. `permanente`: el ERP rechazo el dato (validacion, no
+ * existe): reintentar no sirve. Si no, es de red, del servidor o de la clave,
+ * y se reintenta (ADR-048).
+ */
+export class ErrorDelErp extends BadGatewayException {
+  constructor(
+    mensaje: string,
+    readonly estadoHttp: number | null,
+    readonly permanente: boolean,
+  ) {
+    super(mensaje);
+  }
+}
+
+/**
  * Cliente de la API REST de ERPNext (Frappe). Se autentica con la clave de un
- * usuario de integracion (`Authorization: token clave:secreto`). En esta fase
- * solo lee: no crea ni cambia nada en el ERP.
+ * usuario de integracion (`Authorization: token clave:secreto`). Lee
+ * empleados y companias; lo unico que escribe es el contacto del empleado
+ * (fase 1b, ADR-048).
  */
 @Injectable()
 export class ErpnextCliente {
@@ -108,7 +125,31 @@ export class ErpnextCliente {
     return r.data;
   }
 
-  private async pedir<T>(ruta: string, params?: Record<string, string>): Promise<T> {
+  /** El contacto que tiene hoy un empleado en el ERP, o null si ya no existe. */
+  async contactoDe(empleado: string): Promise<Partial<Record<CampoContactoErp, string | null>> | null> {
+    const r = await this.pedir<{ data: Array<Partial<Record<CampoContactoErp, string | null>>> }>('/api/resource/Employee', {
+      fields: JSON.stringify(CAMPOS_CONTACTO_ERP),
+      filters: JSON.stringify([['name', '=', empleado]]),
+      limit_page_length: '1',
+    });
+    return r.data[0] ?? null;
+  }
+
+  /**
+   * Escribe el contacto en el empleado del ERP. Solo esos campos: nunca los
+   * `custom_gx_*` ni el usuario. El ERP corre sus validaciones al guardar.
+   */
+  async actualizarContacto(empleado: string, datos: ContactoErp): Promise<void> {
+    const permitidos = new Set<string>(CAMPOS_CONTACTO_ERP);
+    const cuerpo = Object.fromEntries(Object.entries(datos).filter(([k]) => permitidos.has(k)));
+    await this.pedir(`/api/resource/Employee/${encodeURIComponent(empleado)}`, undefined, { metodo: 'PUT', cuerpo });
+  }
+
+  private async pedir<T>(
+    ruta: string,
+    params?: Record<string, string>,
+    envio?: { metodo: 'PUT' | 'POST'; cuerpo: unknown },
+  ): Promise<T> {
     if (!this.configurado) {
       throw new ServiceUnavailableException('El ERP no esta configurado en el servidor (ERP_URL, ERP_API_KEY, ERP_API_SECRET)');
     }
@@ -117,23 +158,53 @@ export class ErpnextCliente {
     let res: Response;
     try {
       res = await fetch(url, {
+        method: envio?.metodo ?? 'GET',
         headers: {
           Authorization: `token ${config.erp.apiKey}:${config.erp.apiSecret}`,
           Accept: 'application/json',
+          ...(envio ? { 'Content-Type': 'application/json' } : {}),
         },
+        body: envio ? JSON.stringify(envio.cuerpo) : undefined,
         signal: AbortSignal.timeout(ESPERA_MS),
       });
     } catch (e) {
       this.log.warn(`Sin respuesta del ERP en ${url.pathname}: ${(e as Error).message}`);
-      throw new BadGatewayException('El ERP no responde');
+      throw new ErrorDelErp('El ERP no responde', null, false);
     }
     if (res.status === 401 || res.status === 403) {
-      throw new BadGatewayException('El ERP rechazo la clave de integracion');
+      throw new ErrorDelErp('El ERP rechazo la clave de integracion', res.status, false);
     }
     if (!res.ok) {
-      this.log.warn(`El ERP respondio ${res.status} en ${url.pathname}`);
-      throw new BadGatewayException(`El ERP respondio con error ${res.status}`);
+      const detalle = await this.mensajeDeError(res);
+      this.log.warn(`El ERP respondio ${res.status} en ${envio?.metodo ?? 'GET'} ${url.pathname}: ${detalle ?? '-'}`);
+      // 4xx: el ERP rechazo el pedido (validacion, no existe). 5xx, 408 y 429: se reintenta.
+      const permanente = res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429;
+      throw new ErrorDelErp(detalle ?? `El ERP respondio con error ${res.status}`, res.status, permanente);
     }
     return (await res.json()) as T;
+  }
+
+  /** El mensaje que Frappe manda en `_server_messages` o `exception`, sin HTML. */
+  private async mensajeDeError(res: Response): Promise<string | null> {
+    try {
+      const j = (await res.json()) as { _server_messages?: string; exception?: string; message?: string };
+      let m: string | null = null;
+      if (j._server_messages) {
+        const lista = JSON.parse(j._server_messages) as string[];
+        m = lista
+          .map((x) => {
+            try {
+              return (JSON.parse(x) as { message?: string }).message ?? x;
+            } catch {
+              return x;
+            }
+          })
+          .join(' · ');
+      }
+      m ||= j.exception?.split('\n')[0] ?? (typeof j.message === 'string' ? j.message : null);
+      return m ? m.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 500) : null;
+    } catch {
+      return null;
+    }
   }
 }
