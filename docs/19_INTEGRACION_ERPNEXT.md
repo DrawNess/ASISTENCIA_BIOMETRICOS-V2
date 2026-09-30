@@ -28,7 +28,7 @@ Las tomó el usuario después de revisar los datos reales de los dos lados (§9)
 | # | Tema | Decisión |
 |---|---|---|
 | 1 | Producto | **Una sola app con el módulo ERPNext opcional**, apagado por defecto. Es el mismo repositorio, sin clon ni proyecto aparte (§8) |
-| 2 | Datos de la persona | **Manda el ERP:** nombre completo, cargo, fecha de ingreso y baja. "Todo lo del ERP es el real" |
+| 2 | Datos de la persona | **Manda el ERP:** nombre completo, cargo, fecha de ingreso y baja. "Todo lo del ERP es el real". El cargo también mueve el organigrama (ADR-052, 2026-09-30) |
 | 3 | Asistencia | **Manda nuestra app:** PIN, sucursal, horario, organigrama y jefe, marcas y el cálculo del día |
 | 4 | Usuarios (cuentas para entrar) | **No se sincronizan.** Cada sistema maneja las suyas |
 | 5 | Marcas | Van al ERP **solo como registro** (Employee Checkin con `skip_auto_attendance`), con el código `HR-EMP` y no con el PIN. **Desde siempre** (todo el historial) |
@@ -201,6 +201,12 @@ módulo **apagado** (§8).
 - **Datos de la persona desde el ERP:** nombre completo, cargo, fecha de
   ingreso y baja. Al cambiar la fecha de ingreso cambia el saldo de
   vacaciones, que se recalcula solo.
+
+**Fase 1c: el cargo del ERP** (hecha, ADR-052)
+- **El cargo del ERP es el real:** se aplica como el resto de los datos y
+  mueve el organigrama (área y roles).
+- **Queda con candado:** en la ficha, en el organigrama y en Cargos.
+- **Si no está en el catálogo,** se avisa y no se aplica.
 
 **Fase 1b: el contacto hacia el ERP y la actualización automática** (hecha,
 ADR-048)

@@ -227,3 +227,16 @@ export function tipoContratoDesdeErp(v: string | null | undefined): string | nul
   if (!v) return null;
   return CONTRATO[v.trim().toLowerCase()] ?? null;
 }
+
+/**
+ * El cargo del ERP con el nombre que tiene en el catalogo del organigrama:
+ * se compara sin mayusculas, tildes ni espacios de mas ("LIDER DE
+ * TRANSFORMACION ORGANIZACIONAL" = "Lider de Transformacion Organizacional"
+ * con tildes). null si el catalogo no lo tiene (ADR-052).
+ */
+export function cargoDelCatalogo(cargo: string | null | undefined, catalogo: string[]): string | null {
+  const clave = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  if (!cargo?.trim()) return null;
+  const buscado = clave(cargo);
+  return catalogo.find((c) => clave(c) === buscado) ?? null;
+}

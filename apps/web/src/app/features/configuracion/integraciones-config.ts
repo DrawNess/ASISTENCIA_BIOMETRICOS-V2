@@ -78,7 +78,7 @@ interface PersonasErp {
 interface CambioFicha {
   campo: string;
   etiqueta: string;
-  regla: 'erp' | 'si_vacio' | 'cargo' | 'baja';
+  regla: 'erp' | 'si_vacio' | 'cargo_fuera' | 'baja';
   actual: string | null;
   delErp: string | null;
 }
@@ -107,6 +107,7 @@ interface PreviaErp {
   resumen: {
     vinculadas: number;
     conCambios: number;
+    cargosFuera: number;
     contactosAlErp: number;
     contactosQueElErpRechaza: number;
     datos: number;
@@ -221,7 +222,7 @@ const FILTROS: Array<{ label: string; value: Filtro }> = [
 const REGLAS: Record<CambioFicha['regla'], string> = {
   erp: 'Manda el ERP',
   si_vacio: 'Se completa (estaba vacío)',
-  cargo: 'Cargo: arma el organigrama',
+  cargo_fuera: 'No está en el organigrama: agregarlo en Cargos',
   baja: 'Baja: se desactiva',
 };
 
@@ -537,6 +538,9 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     const r = this.previa()?.resumen;
     if (!r) return;
     const bajas = r.bajas ? ` ${r.bajas} ${r.bajas === 1 ? 'ficha se da' : 'fichas se dan'} de baja.` : '';
+    const cargos = r.cargos
+      ? ` ${r.cargos} ${r.cargos === 1 ? 'cargo cambia' : 'cargos cambian'} al del ERP: mueven el organigrama (área, a quién reporta, quién aprueba sus permisos y quién es jefe).`
+      : '';
     const contactos = r.contactosAlErp
       ? this.estado()?.activa
         ? ` El contacto de ${r.contactosAlErp} ${r.contactosAlErp === 1 ? 'ficha se guarda' : 'fichas se guarda'} en el ERP.`
@@ -544,7 +548,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
       : '';
     this.confirmar.confirm({
       header: 'Sincronizar las fichas',
-      message: `Se actualizan las fichas con ${r.datos} datos del ERP.${bajas}${contactos} Los cargos no: van persona por persona. Queda en auditoría.`,
+      message: `Se actualizan las fichas con ${r.datos} datos del ERP.${cargos}${bajas}${contactos} Queda en auditoría.`,
       acceptLabel: 'Aplicar',
       rejectLabel: 'Volver',
       accept: () => void this.aplicar(),
@@ -554,11 +558,19 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
   async aplicar(empleadoId?: number): Promise<void> {
     this.aplicando.set(true);
     try {
-      const r = await this.api.post<{ fichasCambiadas: number; bajas: number; contactosAlErp: number }>(
+      const r = await this.api.post<{
+        fichasCambiadas: number;
+        bajas: number;
+        cargos: number;
+        rolesCambiados: Array<{ nombre: string; de: string; a: string }>;
+        contactosAlErp: number;
+      }>(
         '/integraciones/erpnext/datos/aplicar',
         empleadoId ? { empleadoIds: [empleadoId] } : {},
       );
       const detalle = [
+        r.cargos ? `${r.cargos} ${r.cargos === 1 ? 'cargo' : 'cargos'} del ERP` : null,
+        ...r.rolesCambiados.map((x) => `${x.nombre}: ${x.de === 'jefe_area' ? 'deja de ser jefe' : 'pasa a jefe'}`),
         r.bajas ? `${r.bajas} dadas de baja` : null,
         r.contactosAlErp ? `${r.contactosAlErp} ${r.contactosAlErp === 1 ? 'contacto va' : 'contactos van'} al ERP` : null,
       ].filter(Boolean);
@@ -566,6 +578,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
         severity: 'success',
         summary: `${r.fichasCambiadas} ${r.fichasCambiadas === 1 ? 'ficha actualizada' : 'fichas actualizadas'}`,
         detail: detalle.length ? detalle.join(' · ') : undefined,
+        life: r.rolesCambiados.length ? 9000 : 3000,
       });
       await Promise.all([this.verPrevia(), this.cargarPersonas()]);
       // El envio sale enseguida: se mira un poco despues como le fue.
@@ -577,26 +590,8 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     }
   }
 
-  aplicarCargo(f: PreviaErp['fichas'][number], c: CambioFicha): void {
-    this.confirmar.confirm({
-      header: 'Cambiar el cargo',
-      message: `${f.nombre} pasa de "${c.actual ?? 'sin cargo'}" a "${c.delErp}". El cargo arma el organigrama: puede cambiar su área, a quién reporta y quién aprueba sus permisos.`,
-      acceptLabel: 'Cambiar cargo',
-      rejectLabel: 'Volver',
-      accept: async () => {
-        try {
-          await this.api.post(`/integraciones/erpnext/datos/cargo/${f.empleadoId}`, {});
-          this.toast.add({ severity: 'success', summary: 'Cargo actualizado', detail: f.nombre });
-          await this.verPrevia();
-        } catch (e) {
-          this.error(e, 'No se pudo cambiar el cargo');
-        }
-      },
-    });
-  }
-
   tieneDatos(f: PreviaErp['fichas'][number]): boolean {
-    return f.cambios.some((c) => c.regla !== 'cargo') || f.alErp.length > 0;
+    return f.cambios.some((c) => c.regla !== 'cargo_fuera') || f.alErp.length > 0;
   }
 
   // ---------- marcas al ERP ----------

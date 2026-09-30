@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
 import {
+  cargoDelCatalogo,
   contactoHaciaErp,
   diferenciasContacto,
   estadoCivilDesdeErp,
@@ -16,7 +17,6 @@ import {
 import { Prisma } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { AreasService } from '../config/areas.service';
-import { FichasService } from '../fichas/fichas.service';
 import { config } from '../config';
 import { CLAVE_AJUSTE_ERP, erpConfigurado, leerAjusteErp, type AjusteErp } from './ajuste-erp';
 import { ErpColaService } from './erp-cola.service';
@@ -38,7 +38,8 @@ interface Actor {
 /**
  * Campos de la ficha que manda el ERP cuando tiene el dato (ADR-047). Los que
  * vinieron del ERP quedan de solo lectura en la app (`erp_vinculo.campos_erp`).
- * El cargo no esta: arma el organigrama de la app y se aplica persona por persona.
+ * El cargo tambien manda el ERP (ADR-052), pero va aparte: se aplica como en
+ * el organigrama (mueve el area y los roles).
  */
 export const CAMPOS_DEL_ERP = [
   'nombres',
@@ -59,7 +60,7 @@ type CampoErp = (typeof CAMPOS_DEL_ERP)[number];
 const CAMPOS_CONTACTO = ['telefono', 'emailPersonal', 'direccion', 'estadoCivil'] as const;
 type CampoContacto = (typeof CAMPOS_CONTACTO)[number];
 
-const ETIQUETAS: Record<CampoErp | CampoContacto | 'cargo' | 'contacto' | 'baja', string> = {
+const ETIQUETAS: Record<CampoErp | CampoContacto | 'cargo' | 'area' | 'contacto' | 'baja', string> = {
   nombres: 'Nombres',
   apellidoPaterno: 'Apellido paterno',
   apellidoMaterno: 'Apellido materno',
@@ -76,6 +77,7 @@ const ETIQUETAS: Record<CampoErp | CampoContacto | 'cargo' | 'contacto' | 'baja'
   direccion: 'Direccion',
   estadoCivil: 'Estado civil',
   cargo: 'Cargo',
+  area: 'Area (por el cargo)',
   contacto: 'Contacto de emergencia',
   baja: 'Baja',
 };
@@ -83,7 +85,15 @@ const ETIQUETAS: Record<CampoErp | CampoContacto | 'cargo' | 'contacto' | 'baja'
 /** Estados del ERP que son una baja. Suspendido no: se avisa, no se desactiva. */
 const ESTADOS_DE_BAJA = new Set(['Left', 'Inactive']);
 
-export type ReglaCambio = 'erp' | 'si_vacio' | 'cargo' | 'baja';
+/** cargo_fuera: el cargo del ERP no esta en el organigrama; no se aplica hasta agregarlo en Cargos. */
+export type ReglaCambio = 'erp' | 'si_vacio' | 'cargo_fuera' | 'baja';
+
+/** El organigrama, para ubicar el cargo del ERP: nombres del catalogo, area de cada cargo y nombres de las areas. */
+interface Organigrama {
+  catalogo: string[];
+  areaDeCargo: Map<string, number | null>;
+  areas: Map<number, string>;
+}
 
 export interface CambioFicha {
   campo: string;
@@ -120,7 +130,6 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly erp: ErpnextCliente,
     private readonly areas: AreasService,
-    private readonly fichas: FichasService,
     private readonly cola: ErpColaService,
     private readonly marcas: ErpMarcasService,
     private readonly asistencia: ErpAsistenciaService,
@@ -462,14 +471,28 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     return v;
   }
 
+  private async organigrama(empresaId: number): Promise<Organigrama> {
+    const [cargos, areas] = await Promise.all([
+      this.areas.cargos(empresaId),
+      this.prisma.client.area.findMany({ where: { empresaId }, select: { id: true, nombre: true } }),
+    ]);
+    return {
+      catalogo: cargos.map((c) => c.nombre),
+      areaDeCargo: new Map(cargos.map((c) => [c.nombre, c.areaId ?? null])),
+      areas: new Map(areas.map((a) => [a.id, a.nombre])),
+    };
+  }
+
   private cambiosDe(
     e: EmpleadoErpDto,
     ficha: FichaActual,
     empleadoActivo: boolean,
-  ): { cambios: CambioFicha[]; camposErp: CampoErp[] } {
+    org: Organigrama,
+    areaActual: number | null,
+  ): { cambios: CambioFicha[]; camposErp: string[]; cargo: string | null } {
     const v = this.valoresDelErp(e);
     const cambios: CambioFicha[] = [];
-    const camposErp: CampoErp[] = [];
+    const camposErp: string[] = [];
     for (const campo of CAMPOS_DEL_ERP) {
       const delErp = v.erp[campo];
       if (delErp === null || delErp === '') continue;
@@ -490,13 +513,33 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       const partes = [nombrePropio(e.person_to_be_contacted), e.relation?.trim(), e.emergency_phone_number?.trim()].filter(Boolean);
       cambios.push({ campo: 'contacto', etiqueta: ETIQUETAS.contacto, regla: 'si_vacio', actual: null, delErp: partes.join(' · ') });
     }
-    if (v.cargo && v.cargo !== (ficha?.cargo ?? null)) {
-      cambios.push({ campo: 'cargo', etiqueta: ETIQUETAS.cargo, regla: 'cargo', actual: ficha?.cargo ?? null, delErp: v.cargo });
+    // El cargo del ERP es el real (ADR-052): con el nombre del catalogo, y con el area que le toca.
+    let cargo: string | null = null;
+    if (v.cargo) {
+      cargo = cargoDelCatalogo(v.cargo, org.catalogo);
+      if (cargo) {
+        camposErp.push('cargo');
+        if (cargo !== (ficha?.cargo ?? null)) {
+          cambios.push({ campo: 'cargo', etiqueta: ETIQUETAS.cargo, regla: 'erp', actual: ficha?.cargo ?? null, delErp: cargo });
+        }
+        const nuevaArea = org.areaDeCargo.get(cargo) ?? null;
+        if (nuevaArea !== null && nuevaArea !== areaActual) {
+          cambios.push({
+            campo: 'area',
+            etiqueta: ETIQUETAS.area,
+            regla: 'erp',
+            actual: areaActual !== null ? (org.areas.get(areaActual) ?? null) : null,
+            delErp: org.areas.get(nuevaArea) ?? null,
+          });
+        }
+      } else if (v.cargo !== (ficha?.cargo ?? null)) {
+        cambios.push({ campo: 'cargo', etiqueta: ETIQUETAS.cargo, regla: 'cargo_fuera', actual: ficha?.cargo ?? null, delErp: v.cargo });
+      }
     }
     if (v.baja && empleadoActivo) {
       cambios.push({ campo: 'baja', etiqueta: ETIQUETAS.baja, regla: 'baja', actual: 'Activo', delErp: `${e.status}${e.relieving_date ? ` desde ${e.relieving_date}` : ''}` });
     }
-    return { cambios, camposErp };
+    return { cambios, camposErp, cargo };
   }
 
   /** El contacto de la ficha que el ERP no tiene igual: es lo que iria al ERP (ADR-048). */
@@ -526,6 +569,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
             pin: true,
             nombre: true,
             activo: true,
+            areaId: true,
             sucursal: { select: { codigo: true } },
             ficha: { include: { contactos: true } },
           },
@@ -537,11 +581,15 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
 
   /** Vista previa: que cambiaria en cada ficha vinculada si se traen los datos del ERP. */
   async vistaPrevia(u: UsuarioSesion) {
-    const [erp, vinculos] = await Promise.all([this.erp.empleados(await this.compania(u.empresaId)), this.vinculadas(u)]);
+    const [erp, vinculos, org] = await Promise.all([
+      this.erp.empleados(await this.compania(u.empresaId)),
+      this.vinculadas(u),
+      this.organigrama(u.empresaId),
+    ]);
     const porId = new Map(erp.map((e) => [e.name, e]));
     const fichas = vinculos.map((v) => {
       const e = porId.get(v.erpEmpleado!);
-      const { cambios } = e ? this.cambiosDe(e, v.empleado.ficha, v.empleado.activo) : { cambios: [] };
+      const { cambios } = e ? this.cambiosDe(e, v.empleado.ficha, v.empleado.activo, org, v.empleado.areaId) : { cambios: [] };
       const alErp = e ? this.contactoAlErp(e, v.empleado.ficha) : [];
       // Sin estos datos el ERP rechaza cualquier cambio del empleado (el contacto incluido).
       const faltanEnElErp = e && alErp.length ? faltanObligatoriosErp(e) : [];
@@ -563,11 +611,14 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       fichas,
       resumen: {
         vinculadas: fichas.length,
-        conCambios: fichas.filter((f) => f.cambios.some((c) => c.regla !== 'cargo') || f.alErp.length > 0).length,
+        conCambios: fichas.filter((f) => f.cambios.some((c) => c.regla !== 'cargo_fuera') || f.alErp.length > 0).length,
         contactosAlErp: fichas.filter((f) => f.alErp.length > 0).length,
         contactosQueElErpRechaza: fichas.filter((f) => f.faltanEnElErp.length > 0).length,
-        datos: todos.filter((c) => c.regla === 'erp' || c.regla === 'si_vacio').length,
-        cargos: todos.filter((c) => c.regla === 'cargo').length,
+        datos: todos.filter((c) => (c.regla === 'erp' || c.regla === 'si_vacio') && c.campo !== 'cargo' && c.campo !== 'area').length,
+        /** Cargos del ERP que cambian en la app (mueven el organigrama). */
+        cargos: todos.filter((c) => c.campo === 'cargo' && c.regla === 'erp').length,
+        /** Cargos del ERP que no estan en el catalogo del organigrama. */
+        cargosFuera: todos.filter((c) => c.regla === 'cargo_fuera').length,
         bajas: todos.filter((c) => c.regla === 'baja').length,
         noEstanEnElErp: fichas.filter((f) => !f.erp.existe).length,
       },
@@ -577,8 +628,9 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
   /**
    * Trae los datos del ERP a las fichas vinculadas (todas o las indicadas):
    * lo que manda el ERP se escribe y queda bloqueado; el contacto solo si
-   * estaba vacio; la baja desactiva la ficha (nunca reactiva). El cargo no:
-   * va por aplicarCargo, persona por persona. A mano, ademas, el contacto de
+   * estaba vacio; la baja desactiva la ficha (nunca reactiva); el cargo se
+   * aplica como en el organigrama (mueve el area) y al final se recalculan
+   * los roles una vez (ADR-052). A mano, ademas, el contacto de
    * la app que el ERP no tiene igual se anota para mandarlo (ADR-048); la
    * automatica no, para no pisar lo que alguien cambie en el ERP.
    */
@@ -589,23 +641,27 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async aplicarAhora(u: Actor, empleadoIds: number[] | undefined, opciones: { contactoAlErp: boolean }) {
-    const [erp, vinculos] = await Promise.all([
+    const [erp, vinculos, org] = await Promise.all([
       this.erp.empleados(await this.compania(u.empresaId)),
       this.vinculadas(u, empleadoIds),
+      this.organigrama(u.empresaId),
     ]);
     const porId = new Map(erp.map((e) => [e.name, e]));
     let fichasCambiadas = 0;
     let bajas = 0;
+    let cargos = 0;
     let contactosAlErp = 0;
     for (const v of vinculos) {
       const e = porId.get(v.erpEmpleado!);
       if (!e) continue;
-      const { cambios, camposErp } = this.cambiosDe(e, v.empleado.ficha, v.empleado.activo);
+      const { cambios, camposErp, cargo } = this.cambiosDe(e, v.empleado.ficha, v.empleado.activo, org, v.empleado.areaId);
       const alErp = opciones.contactoAlErp ? this.contactoAlErp(e, v.empleado.ficha) : [];
       const valores = this.valoresDelErp(e);
       const datos: Prisma.EmpleadoFichaUncheckedUpdateInput = {};
       const antes: Record<string, string | null> = {};
       for (const c of cambios) {
+        // El cargo (y el area que trae) va aparte, como en el organigrama.
+        if (c.campo === 'cargo' || c.campo === 'area') continue;
         if (c.regla === 'erp') {
           const campo = c.campo as CampoErp;
           antes[campo] = this.actual(v.empleado.ficha, campo);
@@ -652,27 +708,34 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
           data: { camposErp, datosTraidos: new Date() },
         });
       });
-      if (Object.keys(datos).length || traeContacto || daDeBaja) {
+      const cambiaCargo = !!cargo && cambios.some((c) => c.campo === 'cargo' && c.regla === 'erp');
+      if (cambiaCargo) {
+        await this.areas.asignarCargo(u.empresaId, u.id, v.empleadoId, cargo, { desdeErp: true });
+        cargos++;
+      }
+      if (Object.keys(datos).length || traeContacto || daDeBaja || cambiaCargo) {
         fichasCambiadas++;
         await this.auditar(u, 'erp.traer_datos', 'empleado_ficha', String(v.empleadoId), antes, {
           erpEmpleado: v.erpEmpleado,
           campos: Object.keys(datos),
           contacto: traeContacto,
           baja: daDeBaja,
+          ...(cambiaCargo ? { cargo } : {}),
         });
       }
       if (daDeBaja) bajas++;
       if (alErp.length && (await this.cola.encolarContacto(u.empresaId, v.empleadoId))) contactosAlErp++;
     }
-    // Una baja mueve la cadena de mando: los roles la siguen (ADR-024), como al dar de baja a mano.
-    if (bajas) await this.areas.sincronizarRoles(u.empresaId, u.id);
-    return { fichas: vinculos.length, fichasCambiadas, bajas, contactosAlErp };
+    // Una baja o un cargo mueven la cadena de mando: los roles la siguen (ADR-024), una vez al final.
+    const rolesCambiados = bajas || cargos ? await this.areas.sincronizarRoles(u.empresaId, u.id) : [];
+    return { fichas: vinculos.length, fichasCambiadas, bajas, cargos, rolesCambiados, contactosAlErp };
   }
 
   /**
    * La actualizacion automatica (ADR-048): al arrancar y cada 15 minutos, cada empresa con
    * la integracion y la opcion prendidas trae los cambios del ERP, como el
-   * boton "Aplicar a todas" pero sin cargos ni contacto hacia el ERP.
+   * boton "Aplicar a todas" (cargos incluidos, ADR-052) pero sin contacto
+   * hacia el ERP.
    */
   async actualizarSolo(): Promise<void> {
     try {
@@ -684,7 +747,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
         let valor: Record<string, unknown>;
         try {
           const r = await this.aplicar({ empresaId, id: null }, undefined, { contactoAlErp: false });
-          valor = { cuando, ok: true, fichasCambiadas: r.fichasCambiadas, bajas: r.bajas };
+          valor = { cuando, ok: true, fichasCambiadas: r.fichasCambiadas, bajas: r.bajas, cargos: r.cargos };
           if (r.fichasCambiadas) this.log.log(`Actualizacion automatica: ${r.fichasCambiadas} fichas cambiadas, ${r.bajas} bajas`);
         } catch (e) {
           valor = { cuando, ok: false, error: (e as Error).message };
@@ -747,19 +810,6 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     const n = await this.cola.reintentar(u.empresaId, ids);
     if (n) await this.auditar(u, 'erp.reintentar', 'erp_envio', null, null, { ids: ids ?? 'todos', cantidad: n });
     return { reintentados: n };
-  }
-
-  /**
-   * El cargo del ERP en la ficha de una persona. Va por la ficha de siempre:
-   * mueve el area y los roles del organigrama como cualquier cambio de cargo.
-   */
-  async aplicarCargo(u: UsuarioSesion, empleadoId: number) {
-    const f = await this.fichaDeLaEmpresa(u, empleadoId);
-    if (!f.erpVinculo?.erpEmpleado) throw new BadRequestException('La ficha no esta vinculada al ERP');
-    const e = (await this.erp.empleados(await this.compania(u.empresaId))).find((x) => x.name === f.erpVinculo!.erpEmpleado);
-    const cargo = e?.designation?.trim();
-    if (!cargo) throw new BadRequestException('El ERP no tiene cargo para esta persona');
-    return this.fichas.guardar(u, empleadoId, { cargo });
   }
 
   private async auditar(

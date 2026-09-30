@@ -265,8 +265,8 @@
       <h2 class="mb-3">Datos laborales</h2>
       <div class="grid gap-3 sm:grid-cols-2">
         <label class="flex flex-col gap-1">
-          <span class="text-gx-muted text-xs font-semibold">Cargo</span>
-          @if (esStaff() && cargos().length > 0) {
+          <span class="text-gx-muted text-xs font-semibold">Cargo@if (delErp('cargo')) {<i class="pi pi-lock ml-1 text-[0.6rem]" title="Viene del ERP" aria-label="viene del ERP"></i>}</span>
+          @if (esStaff() && cargos().length > 0 && !delErp('cargo')) {
             <p-select
               appendTo="body"
               [options]="gruposCargos()"
@@ -286,7 +286,7 @@
           } @else {
             <input
               pInputText
-              [disabled]="!esStaff() || !puedeEditar()"
+              [disabled]="!esStaff() || !puedeEditar() || delErp('cargo')"
               [ngModel]="f().cargo"
               (ngModelChange)="set('cargo', $event)"
             />

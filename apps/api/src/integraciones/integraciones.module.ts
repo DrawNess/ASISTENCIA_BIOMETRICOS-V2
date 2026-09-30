@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { ConfigModule } from '../config/config.module';
-import { FichasModule } from '../fichas/fichas.module';
 import { ErpModule } from './erp.module';
 import { ErpAsistenciaService } from './erp-asistencia.service';
 import { ErpPermisosService } from './erp-permisos.service';
@@ -15,7 +14,7 @@ import { IntegracionesService } from './integraciones.service';
  * usan el motor de los reportes.
  */
 @Module({
-  imports: [AuthModule, ConfigModule, FichasModule, ErpModule, ReportesModule],
+  imports: [AuthModule, ConfigModule, ErpModule, ReportesModule],
   controllers: [IntegracionesController],
   providers: [IntegracionesService, ErpAsistenciaService, ErpPermisosService],
 })

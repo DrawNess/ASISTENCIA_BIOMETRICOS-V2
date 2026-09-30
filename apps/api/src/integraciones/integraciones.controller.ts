@@ -93,12 +93,6 @@ export class IntegracionesController {
     return this.integraciones.aplicar(u, parse(idsSchema, body).empleadoIds);
   }
 
-  @Post('datos/cargo/:empleadoId')
-  @HttpCode(200)
-  aplicarCargo(@UsuarioActual() u: UsuarioSesion, @Param('empleadoId', ParseIntPipe) id: number) {
-    return this.integraciones.aplicarCargo(u, id);
-  }
-
   @Get('marcas')
   marcas(@UsuarioActual() u: UsuarioSesion) {
     return this.integraciones.resumenMarcas(u);

@@ -1685,3 +1685,58 @@ unitarias nuevas):**
   licencias, pero su saldo de licencias no es el de la app.
 - **Producción necesita lo mismo:** tipos, listas y asignaciones. La app los
   crea sola al prender la casilla (`23_ERPNEXT_PRODUCCION.md`).
+
+## ADR-052 · El cargo del ERP es el real, y mueve el organigrama (2026-09-30)
+
+**Contexto.**
+- **Qué decía ADR-047:** el cargo del ERP no se aplicaba en bloque, porque
+  en la app arma el organigrama (el jefe, quién aprueba los permisos y los
+  roles, ADR-024). Se aplicaba persona por persona.
+- **La pregunta abierta:** si el organigrama adoptaba los cargos del ERP. En
+  dev, 30 de 46 fichas vinculadas no tenían cargo en la app y 5 lo tenían
+  distinto.
+- **Lo que decidió el usuario (2026-09-30):** "El del ERP es el real, y hay
+  que actualizar a lo nuestro".
+- **Lo que mostró la revisión:** en 44 de 46 casos, el cargo del ERP ya existe
+  en el catálogo del organigrama con el mismo nombre. Otro difiere solo en
+  mayúsculas y tildes, y uno no tiene cargo en el ERP.
+
+**Decisión.**
+- **El cargo es un dato del ERP,** como el nombre o el ingreso. Se aplica
+  con "Aplicar" y con la actualización automática, y queda con candado en la
+  ficha.
+- **Se busca en el catálogo del organigrama** sin mayúsculas, tildes ni
+  espacios de más (`cargoDelCatalogo`), y se guarda con el nombre del
+  catálogo.
+  - **Si no está,** no se aplica: la vista previa dice "no está en el
+    organigrama: agregarlo en Cargos".
+- **Aplicarlo es lo mismo que moverlo en el organigrama:** la persona pasa al
+  área del cargo, y al final se recalculan los roles una vez. La lógica de
+  "asignar cargo" pasó del controlador de gestión a
+  `AreasService.asignarCargo`, que usan los dos. La vista previa muestra el
+  cambio de área, y la respuesta dice qué roles cambiaron.
+- **Un cargo que vino del ERP no se cambia a mano** con la integración
+  prendida: ni en el organigrama (arrastrar), ni en "Cargos → personas", ni
+  en la ficha. La API responde "El cargo de X viene del ERP (HR-EMP-…): se
+  cambia allá". En "Cargos → personas" no se cambia ninguna si alguna es del
+  ERP, para que no quede a medias.
+- **Sale el botón "Cambiar cargo"** de a una persona, junto con su ruta.
+
+**Verificado en 8083 contra `gemmatex-dev`:**
+- **34 cargos aplicados:** 29 fichas sin cargo y 5 distintos. 31 personas
+  cambiaron de área.
+- **Roles:** 7 personas pasaron a jefe y Victor Manuel dejó de serlo ("Jefe
+  de Administración y Finanzas" → "Contador Interno").
+- **Candado:** las 45 fichas con cargo en el ERP quedaron con el cargo del
+  catálogo, su área y el candado.
+- **Cambios a mano:** el organigrama y "Cargos → personas" responden 400. Al
+  apagar la integración, el cargo vuelve a ser editable.
+- **Pruebas:** 15 comprobaciones con Playwright y 2 pruebas unitarias.
+
+**Consecuencias.**
+- **El organigrama lo decide el ERP** para las personas vinculadas. Si un
+  cargo está mal, se corrige en el ERP.
+- **"Jefe de Administración y Finanzas" quedó vacante en dev:** la cadena
+  salta al cargo de arriba.
+- **En producción hay que revisar antes quién pasa a jefe y quién deja de
+  serlo** (`23_ERPNEXT_PRODUCCION.md`).

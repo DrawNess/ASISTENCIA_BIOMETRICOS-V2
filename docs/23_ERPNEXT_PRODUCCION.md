@@ -125,9 +125,18 @@ desarrollo.
    - **Por qué:** la fecha de ingreso del ERP recalcula el saldo de cada
      persona. RRHH tiene que estar de acuerdo antes de que la gente vea un
      saldo distinto.
-4. **Decidir los cargos** (doc 19, pendiente).
-   - **Por qué:** el cargo arma el organigrama: de él salen el jefe, quién
-     aprueba los permisos y los roles. Por eso no se aplica en bloque.
+4. **Antes de "Aplicar", revisar los cargos:** el del ERP es el real
+   (ADR-052), y al aplicarlo mueve el organigrama.
+   - **Por qué:**
+     - de él salen el área, el jefe, quién aprueba los permisos y quién es
+       jefe en la app;
+     - en desarrollo, aplicarlos cambió de área a 31 personas, hizo jefes a 7 y
+       le sacó el rol a 1;
+     - la vista previa muestra cada cambio de cargo y de área, y al aplicar se
+       ve qué roles cambiaron;
+     - un cargo del ERP que no está en el catálogo del organigrama no se
+       aplica: primero se agrega en Configuración → Cargos (con su área y a
+       quién reporta).
 
 ### Fase 1b · Contacto y actualización automática
 

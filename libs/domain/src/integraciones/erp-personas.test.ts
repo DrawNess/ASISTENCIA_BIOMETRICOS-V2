@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cargoDelCatalogo,
   estadoCivilDesdeErp,
   generoDesdeErp,
   nombrePropio,
@@ -123,5 +124,20 @@ describe('valores del ERP', () => {
     expect(estadoCivilDesdeErp('Otra cosa')).toBeNull();
     expect(tipoContratoDesdeErp('Full-time')).toBe('Indefinido');
     expect(tipoContratoDesdeErp('Commission')).toBeNull();
+  });
+});
+
+describe('cargoDelCatalogo', () => {
+  const catalogo = ['Líder de Transformación Organizacional', 'Contador Interno', 'Jefe de Administración y Finanzas'];
+
+  it('encuentra el cargo del ERP sin importar mayúsculas, tildes ni espacios', () => {
+    expect(cargoDelCatalogo('LIDER DE TRANSFORMACION ORGANIZACIONAL', catalogo)).toBe('Líder de Transformación Organizacional');
+    expect(cargoDelCatalogo('  contador   interno ', catalogo)).toBe('Contador Interno');
+  });
+
+  it('null si el catálogo no lo tiene o el ERP no tiene cargo', () => {
+    expect(cargoDelCatalogo('Contador General', catalogo)).toBeNull();
+    expect(cargoDelCatalogo('', catalogo)).toBeNull();
+    expect(cargoDelCatalogo(null, catalogo)).toBeNull();
   });
 });

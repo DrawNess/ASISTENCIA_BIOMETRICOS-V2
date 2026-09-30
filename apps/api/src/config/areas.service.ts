@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   esNivelOrganizacional,
   esRelacionCargo,
@@ -7,6 +7,7 @@ import {
   tiene,
 } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
+import { erpActivo } from '../integraciones/ajuste-erp';
 
 export interface JefeInfo {
   id: number;
@@ -581,6 +582,68 @@ export class AreasService {
    * RRHH y admin no cambian. Se corre despues de cualquier cambio en el
    * organigrama (jefes, cargos, areas de la gente, usuarios) y queda auditado.
    */
+  /**
+   * Cambia el cargo de una persona. El cargo lleva al area: si el catalogo lo
+   * ubica en un area, la persona pasa ahi y queda con el nombre del catalogo.
+   * Queda auditado; los roles los recalcula quien llama (sincronizarRoles),
+   * una vez al final si cambia a varios. Con la integracion prendida, un
+   * cargo que vino del ERP no se cambia aca: se cambia alla (ADR-052). La
+   * integracion lo aplica con `desdeErp`.
+   */
+  async asignarCargo(
+    empresaId: number,
+    actorId: number | null,
+    empleadoId: number,
+    cargo: string | null,
+    opciones: { desdeErp?: boolean } = {},
+  ) {
+    const db = this.prisma.client;
+    const emp = await db.empleado.findFirst({
+      where: { id: empleadoId, empresaId },
+      select: { id: true, nombre: true, areaId: true, ficha: { select: { cargo: true } }, erpVinculo: true },
+    });
+    if (!emp) throw new NotFoundException('Empleado no encontrado');
+    if (!opciones.desdeErp && emp.erpVinculo?.erpEmpleado && emp.erpVinculo.camposErp.includes('cargo') && (await erpActivo(this.prisma, empresaId))) {
+      throw new BadRequestException(
+        `El cargo de ${emp.nombre} viene del ERP (${emp.erpVinculo.erpEmpleado}): se cambia alla y llega solo a la app`,
+      );
+    }
+    const def = cargo ? (await this.cargos(empresaId)).find((c) => c.nombre.toLowerCase() === cargo.toLowerCase()) : undefined;
+    const nombreCargo = cargo ? (def?.nombre ?? cargo) : null;
+    const nuevaArea = def?.areaId ?? emp.areaId;
+    await db.$transaction([
+      db.empleadoFicha.upsert({
+        where: { empleadoId },
+        create: { empleadoId, cargo: nombreCargo, actualizadoPorId: actorId },
+        update: { cargo: nombreCargo, actualizadoPorId: actorId },
+      }),
+      ...(nuevaArea !== emp.areaId ? [db.empleado.update({ where: { id: empleadoId }, data: { areaId: nuevaArea } })] : []),
+    ]);
+    await db.auditoria.create({
+      data: {
+        empresaId,
+        usuarioId: actorId,
+        accion: 'empleado.cargo',
+        entidad: 'empleado',
+        entidadId: String(empleadoId),
+        antes: { cargo: emp.ficha?.cargo ?? null, areaId: emp.areaId },
+        despues: { cargo: nombreCargo, areaId: nuevaArea, ...(opciones.desdeErp ? { origen: 'erp', erpEmpleado: emp.erpVinculo?.erpEmpleado } : {}) },
+      },
+    });
+    const area = nuevaArea !== null ? await db.area.findUnique({ where: { id: nuevaArea }, select: { id: true, nombre: true } }) : null;
+    return { ok: true, cargo: nombreCargo, area, areaCambio: nuevaArea !== emp.areaId };
+  }
+
+  /** De estas fichas, las que tienen el cargo del ERP (con la integracion prendida): no se cambian a mano. */
+  async conCargoDelErp(empresaId: number, empleadoIds: number[]): Promise<string[]> {
+    if (!empleadoIds.length || !(await erpActivo(this.prisma, empresaId))) return [];
+    const v = await this.prisma.client.erpVinculo.findMany({
+      where: { empresaId, empleadoId: { in: empleadoIds }, erpEmpleado: { not: null }, camposErp: { has: 'cargo' } },
+      select: { empleado: { select: { nombre: true } } },
+    });
+    return v.map((x) => x.empleado.nombre);
+  }
+
   async sincronizarRoles(
     empresaId: number,
     /** Quien hizo el cambio; null = la actualizacion automatica desde el ERP (ADR-048). */

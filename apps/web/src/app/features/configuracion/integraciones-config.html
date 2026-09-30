@@ -263,9 +263,10 @@
         <div class="min-w-0 flex-1">
           <h2>2 · Datos de la persona</h2>
           <p class="text-gx-muted mt-1 text-sm">
-            Nombre, nacimiento, ingreso, salario, contrato y banco los manda el ERP cuando los tiene. El contacto se edita
-            en la app: del ERP solo se completa si en la ficha está vacío, y lo que la app tiene distinto va al ERP. Una
-            baja en el ERP desactiva la ficha (nunca la reactiva). El cargo arma el organigrama: va persona por persona.
+            Nombre, nacimiento, ingreso, cargo, salario, contrato y banco los manda el ERP cuando los tiene. El cargo mueve el
+            organigrama como si se lo cambiara ahí: pasa al área del cargo y se recalculan los roles. El contacto se edita en
+            la app: del ERP solo se completa si en la ficha está vacío, y lo que la app tiene distinto va al ERP. Una baja en
+            el ERP desactiva la ficha (nunca la reactiva).
           </p>
         </div>
         <p-button
@@ -324,7 +325,10 @@
             </span>
           }
           <span class="text-gx-muted">{{ v.resumen.bajas }} bajas</span>
-          <span class="text-gx-muted">{{ v.resumen.cargos }} cargos distintos</span>
+          <span class="text-gx-muted">{{ v.resumen.cargos }} cargos del ERP</span>
+          @if (v.resumen.cargosFuera) {
+            <span class="text-gx-warn font-semibold">{{ v.resumen.cargosFuera }} cargos que no están en el organigrama</span>
+          }
           @if (v.resumen.noEstanEnElErp) {
             <span class="text-gx-danger font-semibold">{{ v.resumen.noEstanEnElErp }} vinculadas ya no están en el ERP</span>
           }
@@ -352,18 +356,15 @@
                       <td class="text-gx-muted px-3 py-1.5">{{ c.actual ?? '—' }}</td>
                       <td class="px-3 py-1.5"><i class="pi pi-arrow-right text-gx-muted mr-1 text-[0.6rem]" aria-hidden="true"></i>{{ c.delErp }}</td>
                       <td class="px-3 py-1.5 text-right">
-                        @if (c.regla === 'cargo') {
-                          <p-button label="Cambiar cargo" size="small" severity="secondary" [text]="true" (onClick)="aplicarCargo(f, c)" />
-                        } @else {
-                          <span
-                            class="text-xs font-semibold"
-                            [class.text-gx-primary]="c.regla === 'erp'"
-                            [class.text-gx-muted]="c.regla === 'si_vacio'"
-                            [class.text-gx-danger]="c.regla === 'baja'"
-                          >
-                            {{ reglas[c.regla] }}
-                          </span>
-                        }
+                        <span
+                          class="text-xs font-semibold"
+                          [class.text-gx-primary]="c.regla === 'erp'"
+                          [class.text-gx-muted]="c.regla === 'si_vacio'"
+                          [class.text-gx-danger]="c.regla === 'baja'"
+                          [class.text-gx-warn]="c.regla === 'cargo_fuera'"
+                        >
+                          {{ c.campo === 'cargo' && c.regla === 'erp' ? 'Manda el ERP: mueve el organigrama' : reglas[c.regla] }}
+                        </span>
                       </td>
                     </tr>
                   }

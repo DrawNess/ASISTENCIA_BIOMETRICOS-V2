@@ -219,6 +219,12 @@ export class GestionController {
       select: { id: true },
     });
     const quedan = new Set(empleadoIds);
+    // Si alguna de las que cambian tiene el cargo del ERP, no se cambia ninguna (no queda a medias).
+    const tocadas = [...actuales.filter((e) => !quedan.has(e.id)).map((e) => e.id), ...empleadoIds.filter((id) => !actuales.some((e) => e.id === id))];
+    const delErp = await this.areasSvc.conCargoDelErp(u.empresaId, tocadas);
+    if (delErp.length) {
+      throw new BadRequestException(`El cargo de ${delErp.join(', ')} viene del ERP: se cambia alla y llega solo a la app`);
+    }
     let cambios = 0;
     for (const e of actuales) {
       if (!quedan.has(e.id)) {
@@ -237,39 +243,9 @@ export class GestionController {
     return { ok: true, cambios };
   }
 
-  private async asignarCargo(u: UsuarioSesion, id: number, cargo: string | null) {
-    const db = this.prisma.client;
-    const emp = await db.empleado.findFirst({
-      where: { id, empresaId: u.empresaId },
-      select: { id: true, areaId: true, ficha: { select: { cargo: true } } },
-    });
-    if (!emp) throw new NotFoundException('Empleado no encontrado');
-    const def = cargo
-      ? (await this.areasSvc.cargos(u.empresaId)).find((c) => c.nombre.toLowerCase() === cargo.toLowerCase())
-      : undefined;
-    const nombreCargo = cargo ? (def?.nombre ?? cargo) : null;
-    const nuevaArea = def?.areaId ?? emp.areaId;
-    await db.$transaction([
-      db.empleadoFicha.upsert({
-        where: { empleadoId: id },
-        create: { empleadoId: id, cargo: nombreCargo, actualizadoPorId: u.id },
-        update: { cargo: nombreCargo, actualizadoPorId: u.id },
-      }),
-      ...(nuevaArea !== emp.areaId ? [db.empleado.update({ where: { id }, data: { areaId: nuevaArea } })] : []),
-    ]);
-    await this.auditar(
-      u,
-      'empleado.cargo',
-      'empleado',
-      id,
-      { cargo: emp.ficha?.cargo ?? null, areaId: emp.areaId },
-      { cargo: nombreCargo, areaId: nuevaArea },
-    );
-    const area =
-      nuevaArea !== null
-        ? await db.area.findUnique({ where: { id: nuevaArea }, select: { id: true, nombre: true } })
-        : null;
-    return { ok: true, cargo: nombreCargo, area };
+  /** El cargo lleva al area; un cargo que vino del ERP no se cambia aca (AreasService, ADR-052). */
+  private asignarCargo(u: UsuarioSesion, id: number, cargo: string | null) {
+    return this.areasSvc.asignarCargo(u.empresaId, u.id, id, cargo);
   }
 
   /** Catalogo de cargos de la empresa, para la ficha y la importacion. */

@@ -5,7 +5,7 @@ y cómo deshacerlo. Se completa al cerrar cada fase.
 
 - **El plan y las decisiones** están en
   [`19_INTEGRACION_ERPNEXT.md`](19_INTEGRACION_ERPNEXT.md), y el porqué de
-  cada cosa, en los ADR-046 a 051 de
+  cada cosa, en los ADR-046 a 052 de
   [`01_VISION_Y_DECISIONES.md`](01_VISION_Y_DECISIONES.md).
 - **Qué hay que repetir en producción, y por qué:**
   [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
@@ -19,7 +19,8 @@ y cómo deshacerlo. Se completa al cerrar cada fase.
 | 1b · Contacto y automático | 2026-09-30 | `eecc7ed` (arreglo) y `73860e5` | Cola de envíos, contacto hacia el ERP, actualización automática | **Nada cambió.** La app ya puede escribir el contacto, pero el ERP rechazó los dos intentos (falta el género) |
 | 2 · Marcas | 2026-09-30 | `d04e4c4` | Envío de marcas: historial y nuevas, borradas y movidas | **Se crearon 26 062 marcas** (Employee Checkin), todo el historial |
 | 3 · Días | 2026-09-30 | `6fcbb80` | El día calculado al ERP, con anular y reemplazar | **Se crearon 9427 asistencias confirmadas** (Attendance), más 5 anuladas por las pruebas |
-| 4a · Permisos | 2026-09-30 | `feat(erpnext): fase 4` | Los permisos aprobados al ERP, y la preparación del ERP | **Se crearon** 5 tipos de licencia, 6 listas de feriados, 6 asignaciones y 22 licencias (con 57 días "On Leave" o "Half Day") |
+| 4a · Permisos | 2026-09-30 | `60527eb` | Los permisos aprobados al ERP, y la preparación del ERP | **Se crearon** 5 tipos de licencia, 6 listas de feriados, 6 asignaciones y 22 licencias (con 57 días "On Leave" o "Half Day") |
+| 1c · Cargo | 2026-09-30 | `feat(erpnext): el cargo del ERP` | El cargo del ERP a la ficha y al organigrama, con candado | **Nada.** Solo lectura |
 
 **Lo que existe hoy en el ERP por esta integración:**
 - el usuario `integracion.asistencia@gemmatex.test` y su clave (fase 0);
@@ -690,14 +691,67 @@ aprobada, y que marque esos días. El flujo y el saldo siguen en la app.
 
 ---
 
+## Fase 1c · El cargo del ERP (2026-09-30, ADR-052)
+
+Objetivo: el cargo del ERP es el real. Pasa a la ficha y al organigrama, y se
+cambia allá.
+
+### En el ERP
+
+**Nada.** El cargo (`designation`) ya se leía en la fase 1.
+
+### En nuestra app
+
+- **`integraciones.service.ts`:**
+  - el cargo del ERP es un dato del ERP más, buscado en el catálogo sin
+    mayúsculas ni tildes;
+  - la vista previa muestra el cambio de cargo y el de área ("mueve el
+    organigrama"), y aparte los cargos que no están en el catálogo;
+  - "Aplicar" y la automática lo aplican con `AreasService.asignarCargo`,
+    recalculan los roles una vez y devuelven qué roles cambiaron;
+  - se quitaron `aplicarCargo` y su ruta `POST datos/cargo/:empleadoId`.
+- **`areas.service.ts`:**
+  - `asignarCargo` (antes privado en `gestion.controller.ts`): cambia el
+    cargo, mueve al área del cargo y deja auditoría (`empleado.cargo`, con
+    `origen: erp` cuando viene del ERP);
+  - con la integración prendida, rechaza un cargo que vino del ERP;
+  - `conCargoDelErp`, para revisar antes de cambiar a varios.
+- **`gestion.controller.ts`:** el organigrama y "Cargos → personas" usan
+  `asignarCargo`. "Cargos → personas" no cambia ninguna si alguna tiene el
+  cargo del ERP.
+- **Dominio** (`erp-personas.ts`): `cargoDelCatalogo`, con 2 pruebas.
+- **Pantallas:**
+  - **Integraciones:** la sección 2 dice que el cargo mueve el organigrama.
+    La confirmación de "Aplicar a todas" dice cuántos cargos cambian, y el
+    aviso final, qué roles cambiaron;
+  - **la ficha y Mi perfil:** el cargo con candado.
+
+### Qué quedó en la base de prueba (8083)
+
+- **34 cargos aplicados, 31 cambios de área y 8 roles recalculados:**
+  - 7 pasaron a jefe: Roger Ramos, William Mamani, Andrés Pampa, Jhon
+    Velásquez, José Mendoza, Yobaldo Melgarejo y la cuenta de prueba
+    "123456789", que es el correo de Joel Laurel;
+  - Victor Manuel dejó de serlo.
+- **Las 45 fichas con cargo en el ERP** tienen el cargo del catálogo, su área
+  y el candado. La restante no tiene cargo en el ERP.
+- **La integración quedó apagada.** El cargo sigue aplicado: es la decisión.
+
+### Cómo deshacer
+
+- **Apagar la integración:** el cargo vuelve a ser editable en el
+  organigrama y en la ficha.
+- **Volver al cargo de antes:** el valor anterior de cada uno está en la
+  auditoría (`empleado.cargo`, con `origen: erp`).
+
+---
+
 ## Pendiente
 
 - **Decisiones del usuario:**
   - **Género en el ERP:** sin él, el ERP no acepta el contacto de nadie.
     ¿Lo completa RRHH en el ERP, o lo cargamos en `gemmatex-dev` para
     probar?
-  - **Cargos:** ¿el organigrama adopta los cargos del ERP? Difieren en 33 de
-    43 personas.
   - Subir la rama `feat/erpnext` y el tag `antes-de-erpnext`.
   - Llevar el arreglo `eecc7ed` a `master`.
 - **Fases que siguen** (doc 19, §5): 4b (copia de saldos, a decidir), 5
