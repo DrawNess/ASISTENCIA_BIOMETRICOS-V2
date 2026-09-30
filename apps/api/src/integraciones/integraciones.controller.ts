@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Put, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { SessionGuard } from '../auth/session.guard';
@@ -11,6 +11,7 @@ const configSchema = z.object({
   compania: z.string().trim().max(140).nullable().optional(),
   automatico: z.boolean().optional(),
   marcas: z.boolean().optional(),
+  asistencia: z.boolean().optional(),
 });
 
 const vinculoSchema = z.object({
@@ -33,8 +34,9 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
 }
 
 /**
- * Integracion con ERPNext (ADR-047, 048 y 049). Solo quien gestiona las
- * integraciones (admin de fabrica). En el ERP se escribe el contacto y las marcas.
+ * Integracion con ERPNext (ADR-047 a 050). Solo quien gestiona las
+ * integraciones (admin de fabrica). En el ERP se escribe el contacto, las
+ * marcas y la asistencia de cada dia.
  */
 @Controller('integraciones/erpnext')
 @UseGuards(SessionGuard, RolesGuard)
@@ -105,6 +107,17 @@ export class IntegracionesController {
   @HttpCode(200)
   reintentarMarcas(@UsuarioActual() u: UsuarioSesion) {
     return this.integraciones.reintentarMarcas(u);
+  }
+
+  @Get('asistencia')
+  asistencia(@UsuarioActual() u: UsuarioSesion, @Query('calcular') calcular?: string) {
+    return this.integraciones.resumenAsistencia(u, calcular === '1');
+  }
+
+  @Post('asistencia/reintentar')
+  @HttpCode(200)
+  reintentarAsistencia(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.reintentarAsistencia(u);
   }
 
   @Get('envios')

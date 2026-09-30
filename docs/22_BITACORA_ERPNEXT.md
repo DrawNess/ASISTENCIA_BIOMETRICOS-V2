@@ -5,7 +5,7 @@ y cómo deshacerlo. Se completa al cerrar cada fase.
 
 - **El plan y las decisiones** están en
   [`19_INTEGRACION_ERPNEXT.md`](19_INTEGRACION_ERPNEXT.md), y el porqué de
-  cada cosa, en los ADR-046 a 049 de
+  cada cosa, en los ADR-046 a 050 de
   [`01_VISION_Y_DECISIONES.md`](01_VISION_Y_DECISIONES.md).
 - **Qué hay que repetir en producción, y por qué:**
   [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
@@ -17,15 +17,17 @@ y cómo deshacerlo. Se completa al cerrar cada fase.
 | 0 · Preparar | 2026-09-29 | `ca1bd54`, `7c20921` | Documentos, segundo entorno de dev (8083) | **Se creó** el usuario de integración con su clave |
 | 1 · Personas | 2026-09-29 | `d185a4d` | Emparejar personas, datos desde el ERP, candados en la ficha | **Nada.** Solo lectura |
 | 1b · Contacto y automático | 2026-09-30 | `eecc7ed` (arreglo) y `73860e5` | Cola de envíos, contacto hacia el ERP, actualización automática | **Nada cambió.** La app ya puede escribir el contacto, pero el ERP rechazó los dos intentos (falta el género) |
-| 2 · Marcas | 2026-09-30 | `feat(erpnext): fase 2` | Envío de marcas: historial y nuevas, borradas y movidas | **Se crearon 26 062 marcas** (Employee Checkin), todo el historial |
+| 2 · Marcas | 2026-09-30 | `d04e4c4` | Envío de marcas: historial y nuevas, borradas y movidas | **Se crearon 26 062 marcas** (Employee Checkin), todo el historial |
+| 3 · Días | 2026-09-30 | `feat(erpnext): fase 3` | El día calculado al ERP, con anular y reemplazar | **Se crearon 9427 asistencias confirmadas** (Attendance), más 5 anuladas por las pruebas |
 
 **Lo que existe hoy en el ERP por esta integración:**
 - el usuario `integracion.asistencia@gemmatex.test` y su clave (fase 0);
 - **26 062 marcas** (Employee Checkin), todas creadas por ese usuario (fase
-  2).
+  2);
+- **9427 asistencias confirmadas** (Attendance), del 2025-05-28 al
+  2026-09-22, y 5 anuladas por las pruebas (fase 3).
 
-No se creó ni cambió ningún empleado, asistencia, licencia, feriado ni
-configuración.
+No se creó ni cambió ningún empleado, licencia, feriado ni configuración.
 
 ### Cómo ver en el ERP lo que hizo la app
 
@@ -442,6 +444,128 @@ registro y desde siempre, y después cada marca nueva.
 
 ---
 
+## Fase 3 · El día calculado al ERP (2026-09-30, ADR-050)
+
+Objetivo: que el ERP tenga, por persona y día, lo que calcula nuestro motor:
+presente (con entrada, salida, horas, retraso y salida temprana) o ausente.
+
+### En el ERP
+
+- **Qué hace la app desde esta fase** (solo con la integración y la casilla
+  "Mandar el día calculado al ERP" prendidas):
+  - **Crea y confirma** Attendance, de a 50 con `frappe.client.insert_many`
+    y `docstatus = 1`, o de a una si una tanda falla. Lleva `employee`,
+    `attendance_date`, `company`, `status` (Present o Absent) y, si está
+    presente, `in_time`, `out_time`, `working_hours`, `late_entry` y
+    `early_exit`.
+  - **Anula** una asistencia (`frappe.client.cancel`) cuando el día cambió
+    (y la manda de nuevo) o ya no va (un permiso aprobado, el vínculo
+    quitado). No la borra: queda anulada como historial.
+  - **Nunca** toca empleados, licencias ni marcas, ni vincula las marcas a
+    la asistencia.
+- **Qué se escribió en `gemmatex-dev`:**
+  - **9427 asistencias confirmadas**, del 2025-05-28 al 2026-09-22, de 44
+    personas, en 45 segundos: **7566 presentes y 1861 ausentes**.
+  - **5 anuladas por las pruebas:**
+    - una ausencia que pasó a presente al agregar marcas;
+    - esa presencia, al borrarlas;
+    - un día al que se le aprobó un permiso;
+    - la de una respuesta perdida;
+    - la de un error reintentado.
+  - Cada día anulado se volvió a mandar, así que quedaron 9427 vigentes.
+  - Ninguna persona con dos asistencias vigentes el mismo día.
+- **Qué no se mandó, y por qué:**
+  - 1882 días de descanso sin marcas;
+  - 1956 anteriores a la fecha de ingreso del ERP;
+  - 146 feriados sin marcas;
+  - 30 con permiso aprobado (los marcará la licencia, fase 4);
+  - del 2026-09-23 en adelante: la base de prueba no recibe marcas desde
+    ese día, y el cálculo llega hasta el día anterior a la última marca.
+
+### Cómo se probó
+
+- **Con Playwright en 8083, contra el ERP de desarrollo (23/23):**
+  - "Calcular" muestra los días sin mandar nada, y avisa del recorte por la
+    última marca;
+  - la confirmación dice cuántos van;
+  - el historial completo, sin errores;
+  - 8 días al azar son iguales en el ERP: estado, entrada, salida, horas,
+    retraso y salida temprana;
+  - un día cambia con marcas nuevas y vuelve al borrarlas (se anula y se
+    reemplaza);
+  - un permiso aprobado anula el día y, al quitarlo, vuelve;
+  - una respuesta perdida no duplica;
+  - un error se ve y se reintenta;
+  - al final todo al día, 9427 vigentes en el ERP y en la app, y apagada.
+- **Para probar los cambios hubo que cargar datos de prueba en la base 8083,
+  y se borraron al terminar:**
+  - dos marcas manuales;
+  - un permiso aprobado cargado directo en la base.
+- **Después, leyendo el ERP directamente:** los números de arriba.
+
+### En nuestra app
+
+- **Base de datos:**
+  - tabla nueva **`erp_asistencia`** (migración
+    `20260930200000_erp_asistencia`): por persona del ERP y día, qué
+    asistencia del ERP es, de qué fichas salió, la huella de lo mandado, lo
+    mandado y el estado (enviada, error o no se pudo anular);
+  - el ajuste `integracion.erpnext` suma `asistencia`.
+- **API:**
+  - **`erp-asistencia.service.ts`** (nuevo, en `IntegracionesModule` porque
+    usa el motor de los reportes):
+    - planifica con `ReportesService.construir` (unos 1,5 s para todo el
+      historial de dev);
+    - anula lo que sobra o cambió y manda lo que falta, en tandas de 50;
+    - corre cada 5 minutos, 90 s después de arrancar y al prender la
+      casilla;
+  - **`reportes.service.ts`:** el filtro `empleadoIds` (varias fichas a la
+    vez). **El motor no cambió;**
+  - **`erpnext.cliente.ts`:** `crearAsistencias`, `crearAsistencia`,
+    `asistenciaDe` y `anularAsistencia`;
+  - **rutas nuevas:** `GET /integraciones/erpnext/asistencia` (con
+    `?calcular=1` corre el motor sin mandar) y
+    `POST /integraciones/erpnext/asistencia/reintentar`. `PUT
+    /integraciones/erpnext` acepta `asistencia`.
+- **Dominio** (`libs/domain/src/integraciones/erp-asistencia.ts`, 11
+  pruebas):
+  - `asistenciaDelDia`: qué va por un día de una ficha;
+  - `combinarDias`: una persona con varias fichas;
+  - `huellaAsistencia`.
+- **Pantallas (Integraciones):**
+  - **sección nueva "4 · Días al ERP":** la casilla (calcula antes y
+    confirma cuántos días van), el cálculo con lo que no va y por qué, el
+    aviso de recorte, el avance y los errores por motivo con "Reintentar";
+  - la cola del contacto pasa a **"5 · Envíos del contacto"**.
+- **Auditoría:** `erp.reintentar_asistencia`. Prender o apagar la casilla
+  queda en `integracion.configurar`.
+
+### Qué quedó en la base de prueba (8083)
+
+- Integración **apagada** y casilla de días **apagada**.
+- `erp_asistencia` con los 9427 días enviados, los mismos que tiene el ERP.
+- Las marcas y el permiso de prueba, borrados.
+
+### Cómo deshacer
+
+- **Apagar la casilla** (o la integración): no se manda ni se anula nada más.
+- **Sacar del ERP las asistencias de la integración:**
+  - son las de dueño `integracion.asistencia@gemmatex.test`: se anulan y,
+    si hace falta, se borran;
+  - después hay que vaciar `erp_asistencia` (`delete from erp_asistencia`)
+    para que la app no crea que siguen allá.
+
+### Para tener en cuenta
+
+- **Un equipo sin conexión deja días sin marcas, y el motor los cuenta como
+  faltas**, en los reportes de la app y en el ERP.
+  - En dev, LLOJETA tiene solo 4 días con marcas en enero de 2026.
+  - Se arregla recuperando las marcas del equipo o cargando permisos, y la
+    app reemplaza esos días sola.
+- **Los días con permiso no están en el ERP** hasta la fase 4.
+
+---
+
 ## Pendiente
 
 - **Decisiones del usuario:**
@@ -452,8 +576,8 @@ registro y desde siempre, y después cada marca nueva.
     43 personas.
   - Subir la rama `feat/erpnext` y el tag `antes-de-erpnext`.
   - Llevar el arreglo `eecc7ed` a `master`.
-- **Fases que siguen** (doc 19, §5): 3 (día calculado), 4a y 4b (permisos y
-  copia de saldos), 5 (planilla) y 6 (control).
+- **Fases que siguen** (doc 19, §5): 4a y 4b (permisos y copia de saldos),
+  5 (planilla) y 6 (control).
 - **Producción:** lo que hay que repetir allá está en
   [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
 - **Para las fases 3 y 4, en `gemmatex-dev`:** tipos de licencia en español

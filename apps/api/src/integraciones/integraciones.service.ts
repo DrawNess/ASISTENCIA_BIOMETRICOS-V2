@@ -21,6 +21,7 @@ import { config } from '../config';
 import { CLAVE_AJUSTE_ERP, erpConfigurado, leerAjusteErp, type AjusteErp } from './ajuste-erp';
 import { ErpColaService } from './erp-cola.service';
 import { ErpMarcasService } from './erp-marcas.service';
+import { ErpAsistenciaService } from './erp-asistencia.service';
 import { ErpnextCliente, type EmpleadoErpDto } from './erpnext.cliente';
 
 /** Como salio la ultima actualizacion automatica (para la pantalla). */
@@ -121,6 +122,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     private readonly fichas: FichasService,
     private readonly cola: ErpColaService,
     private readonly marcas: ErpMarcasService,
+    private readonly asistencia: ErpAsistenciaService,
   ) {}
 
   onModuleInit(): void {
@@ -162,6 +164,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       companiaDelServidor: config.erp.compania || null,
       automatico: a.automatico,
       marcas: a.marcas,
+      asistencia: a.asistencia,
       ultimaAutomatica: (ultima?.valor ?? null) as
         | { cuando: string; ok: boolean; fichasCambiadas?: number; bajas?: number; error?: string }
         | null,
@@ -170,7 +173,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
 
   async guardar(
     u: UsuarioSesion,
-    input: { activa?: boolean; compania?: string | null; automatico?: boolean; marcas?: boolean },
+    input: { activa?: boolean; compania?: string | null; automatico?: boolean; marcas?: boolean; asistencia?: boolean },
   ) {
     const previo = await this.ajuste(u.empresaId);
     const nuevo: AjusteErp = {
@@ -178,6 +181,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       compania: input.compania === undefined ? previo.compania : input.compania?.trim() || null,
       automatico: input.automatico ?? previo.automatico,
       marcas: input.marcas ?? previo.marcas,
+      asistencia: input.asistencia ?? previo.asistencia,
     };
     if (nuevo.activa && !this.erp.configurado) {
       throw new BadRequestException('Falta la direccion o la clave del ERP en el servidor');
@@ -192,6 +196,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     });
     await this.auditar(u, 'integracion.configurar', 'ajuste', CLAVE_AJUSTE_ERP, previo, nuevo);
     if (nuevo.activa && nuevo.marcas) void this.marcas.tick();
+    if (nuevo.activa && nuevo.asistencia) void this.asistencia.tick();
     return this.estado(u.empresaId);
   }
 
@@ -694,6 +699,18 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     const n = await this.marcas.reintentar(u.empresaId);
     if (n) await this.auditar(u, 'erp.reintentar_marcas', 'erp_marca', null, null, { cantidad: n });
     return { reintentadas: n };
+  }
+
+  // ---------- asistencia al ERP (fase 3) ----------
+
+  resumenAsistencia(u: UsuarioSesion, calcular: boolean) {
+    return this.asistencia.resumen(u.empresaId, calcular);
+  }
+
+  async reintentarAsistencia(u: UsuarioSesion) {
+    const n = await this.asistencia.reintentar(u.empresaId);
+    if (n) await this.auditar(u, 'erp.reintentar_asistencia', 'erp_asistencia', null, null, { cantidad: n });
+    return { reintentados: n };
   }
 
   // ---------- envios al ERP ----------

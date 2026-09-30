@@ -63,6 +63,21 @@ const ESPERA_MS = 15_000;
 /** Una tanda de 100 marcas corre las validaciones del ERP una por una: se le da mas tiempo. */
 const ESPERA_TANDA_MS = 90_000;
 
+/** Un dia calculado para el ERP: una Attendance confirmada (ADR-050). */
+export interface AsistenciaDocErp {
+  doctype: 'Attendance';
+  employee: string;
+  attendance_date: string;
+  company: string;
+  status: 'Present' | 'Absent';
+  in_time?: string;
+  out_time?: string;
+  working_hours?: number;
+  late_entry?: 0 | 1;
+  early_exit?: 0 | 1;
+  docstatus: 1;
+}
+
 /** Una marca para el ERP: un Employee Checkin (ADR-049). */
 export interface CheckinErp {
   doctype: 'Employee Checkin';
@@ -90,8 +105,9 @@ export class ErrorDelErp extends BadGatewayException {
 /**
  * Cliente de la API REST de ERPNext (Frappe). Se autentica con la clave de un
  * usuario de integracion (`Authorization: token clave:secreto`). Lee
- * empleados y companias; escribe el contacto del empleado (fase 1b, ADR-048)
- * y crea o borra sus marcas (Employee Checkin, fase 2, ADR-049).
+ * empleados y companias; escribe el contacto del empleado (fase 1b, ADR-048),
+ * crea o borra sus marcas (Employee Checkin, fase 2, ADR-049) y crea o anula
+ * su asistencia de cada dia (Attendance, fase 3, ADR-050).
  */
 @Injectable()
 export class ErpnextCliente {
@@ -196,6 +212,55 @@ export class ErpnextCliente {
     } catch (e) {
       if (e instanceof ErrorDelErp && e.estadoHttp === 404) return false;
       throw e;
+    }
+  }
+
+  /** Crea y confirma hasta 200 asistencias en un pedido. Si una falla, no guarda ninguna. */
+  async crearAsistencias(docs: AsistenciaDocErp[]): Promise<string[]> {
+    const r = await this.pedir<{ message: string[] }>(
+      '/api/method/frappe.client.insert_many',
+      undefined,
+      { metodo: 'POST', cuerpo: { docs } },
+      ESPERA_TANDA_MS,
+    );
+    return r.message;
+  }
+
+  async crearAsistencia(doc: AsistenciaDocErp): Promise<string> {
+    const r = await this.pedir<{ data: { name: string } }>('/api/resource/Attendance', undefined, { metodo: 'POST', cuerpo: doc });
+    return r.data.name;
+  }
+
+  /** La asistencia vigente (no anulada) de un empleado en una fecha, si hay, con quien la creo. */
+  async asistenciaDe(empleado: string, fecha: string): Promise<{ name: string; owner: string; status: string } | null> {
+    const r = await this.pedir<{ data: Array<{ name: string; owner: string; status: string }> }>('/api/resource/Attendance', {
+      fields: JSON.stringify(['name', 'owner', 'status']),
+      filters: JSON.stringify([
+        ['employee', '=', empleado],
+        ['attendance_date', '=', fecha],
+        ['docstatus', '<', 2],
+      ]),
+      limit_page_length: '1',
+    });
+    return r.data[0] ?? null;
+  }
+
+  /** Anula una asistencia confirmada. Si ya estaba anulada o no existe, no es error. */
+  async anularAsistencia(nombre: string): Promise<void> {
+    try {
+      await this.pedir('/api/method/frappe.client.cancel', undefined, {
+        metodo: 'POST',
+        cuerpo: { doctype: 'Attendance', name: nombre },
+      });
+    } catch (e) {
+      if (!(e instanceof ErrorDelErp && e.permanente)) throw e;
+      const doc = await this.pedir<{ data: { docstatus: number } }>(`/api/resource/Attendance/${encodeURIComponent(nombre)}`).catch(
+        (x: unknown) => {
+          if (x instanceof ErrorDelErp && x.estadoHttp === 404) return null;
+          throw x;
+        },
+      );
+      if (doc && doc.data.docstatus !== 2) throw e;
     }
   }
 

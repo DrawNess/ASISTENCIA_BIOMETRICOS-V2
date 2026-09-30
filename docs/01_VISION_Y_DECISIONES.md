@@ -1532,3 +1532,81 @@ borrarlas y todas las de un equipo al eliminarlo.
   marcas se repiten allá (`23_ERPNEXT_PRODUCCION.md`).
 - **El ERP rechaza marcas de empleados "Inactive"** (no las de "Left"). Si
   aparecen, quedan en error con ese motivo.
+
+## ADR-050 · ERPNext fase 3: el día calculado al ERP (2026-09-30)
+
+**Contexto.** Decisión 6 de ADR-046: el día lo calcula **nuestro motor**, y
+el ERP recibe el resultado. El motor no guarda los días: los calcula cuando
+se piden (`ReportesService.construir`, el mismo de los reportes). La tabla
+`jornada_calculada` existe, pero está vacía y nada la usa. En el ERP, la
+asistencia (Attendance) se confirma, y una confirmada no se edita: se anula.
+El usuario de integración puede confirmar y anular, pero no "enmendar".
+
+**Decisión.**
+- **Comparar, como con las marcas:** cada 5 minutos, y un minuto y medio
+  después de arrancar, el trabajador corre el motor para las fichas
+  vinculadas y activas. El cálculo tarda unos 1,5 segundos para todo el
+  historial de dev. Compara el resultado con **`erp_asistencia`**, una fila
+  por persona del ERP y día, con la "huella" de lo mandado.
+- **Qué va, por día:**
+  - **Present** si tiene marcas: entrada y salida de la jornada (o la primera
+    y la última marca), horas trabajadas, `late_entry` si hubo retraso y
+    `early_exit` si salió temprano. En un turno nocturno, la salida es del
+    día siguiente.
+  - **Absent** si era laborable y no tiene marcas.
+  - **No van:**
+    - los días de descanso y los feriados sin marcas (los cubre la lista de
+      feriados del ERP);
+    - **los días con permiso aprobado,** que los marcará la licencia (fase 4:
+      el ERP rechaza una licencia sobre un día que ya tiene asistencia);
+    - los días anteriores a la fecha de ingreso del ERP (el ERP los
+      rechaza).
+- **Desde y hasta:**
+  - **Desde:** la primera marca de cada ficha. Antes, el sistema no la
+    registraba y todo saldría ausente.
+  - **Hasta:** ayer, porque hoy no terminó. Además, nunca después del día
+    anterior a la última marca recibida por la empresa: si el receptor deja
+    de recibir, los días sin datos esperan en lugar de llegar al ERP como
+    faltas de todos.
+- **Varias fichas de una persona:** un solo día en el ERP. Un permiso en
+  cualquiera de ellas cubre el día. Si trabajó en alguna, está presente (la
+  primera entrada, la última salida y la suma de horas); si no, ausente.
+- **Cambios:**
+  - **Un día que cambió** (una marca tardía, una marca manual, otro
+    horario) se anula en el ERP y se manda de nuevo.
+  - **Un día que ya no va** (se aprobó un permiso, se quitó el vínculo) se
+    anula.
+  - **Las fichas dadas de baja** dejan de calcularse, y lo ya mandado queda.
+  - **Las anuladas** quedan en el ERP como historial.
+- **Errores, como en las marcas:**
+  - si el ERP no responde, pausa;
+  - si rechaza una tanda (de 50), se manda de a una para saber cuál falló;
+  - si el día ya tenía una asistencia de la app (una respuesta que se
+    perdió), se anula y se manda de nuevo;
+  - si la tiene de otra persona (alguien la cargó a mano en el ERP), queda
+    en error con ese motivo.
+- **Opcional, aparte:** la casilla "Mandar el día calculado al ERP"
+  (ajuste `asistencia`). Antes de prenderla, "Calcular" muestra cuántos días
+  van y por qué no van los demás, sin mandar nada.
+- **Pantalla:** la sección "4 · Días al ERP" muestra el cálculo, el avance y
+  los errores por motivo. La cola del contacto pasa a "5 · Envíos del
+  contacto".
+
+**Verificado en 8083 contra `gemmatex-dev` (23/23 con Playwright, 11 pruebas
+unitarias nuevas):**
+- **El historial:** 9427 asistencias confirmadas (7566 presentes y 1861
+  ausentes) de 44 personas, en 45 segundos, sin errores ni duplicados.
+- **Muestras al azar:** iguales en el ERP.
+- **Cambios:** un día que cambia se anula y se reemplaza; un permiso aprobado
+  anula el día.
+- **Errores:** una respuesta perdida no duplica.
+- **En la bitácora,** fase 3.
+
+**Consecuencias.**
+- **Equipos sin conexión:** un equipo sin conexión deja días sin marcas que
+  el motor cuenta como faltas, y van al ERP como Absent. Se arregla en el
+  origen (recuperar marcas o cargar permisos), y la app reemplaza los días
+  sola.
+- **Los días con permiso quedan vacíos en el ERP** hasta la fase 4.
+- **La tabla `jornada_calculada` sigue sin usarse:** el registro de lo
+  mandado vive en `erp_asistencia`.

@@ -20,14 +20,15 @@ viaja con el código**:
 
 | Qué | ¿Llega solo a producción? | Ejemplos |
 |---|---|---|
-| **Código y migraciones** | **Sí**, con el merge a `master` y `deploy.sh` | el módulo `integraciones`, las tablas `erp_vinculo`, `erp_envio` y `erp_marca`, las pantallas |
+| **Código y migraciones** | **Sí**, con el merge a `master` y `deploy.sh` | el módulo `integraciones`, las tablas `erp_vinculo`, `erp_envio`, `erp_marca` y `erp_asistencia`, las pantallas |
 | **Configuración del servidor de la app** | **No:** se escribe en cada servidor | `ERP_URL`, `ERP_API_KEY`, `ERP_API_SECRET`, `ERP_COMPANIA` |
 | **Configuración del ERP** | **No:** se hace en cada sitio del ERP | el usuario de integración y su clave; el género y las fechas de cada empleado; más adelante, tipos de licencia y feriados |
-| **Datos y decisiones** | **No:** viven en cada base | qué ficha es qué empleado del ERP, los datos traídos, las marcas mandadas, la compañía elegida, las casillas prendidas |
+| **Datos y decisiones** | **No:** viven en cada base | qué ficha es qué empleado del ERP, los datos traídos, las marcas y los días mandados, la compañía elegida, las casillas prendidas |
 
 **En concreto, lo que hoy está hecho en desarrollo no sirve en producción:**
-- **Las 26 062 marcas** están en `gemmatex-dev`, un sitio de prueba con la
-  compañía "GEMMATEX (Demo)". El ERP de producción no tiene ninguna.
+- **Las 26 062 marcas y las asistencias de cada día** están en
+  `gemmatex-dev`, un sitio de prueba con la compañía "GEMMATEX (Demo)". El
+  ERP de producción no tiene ninguna.
 - **Los 46 vínculos** están en la base 8083, una copia de desarrollo.
   - Apuntan a los códigos `HR-EMP-…` de `gemmatex-dev`, que en el ERP real
     pueden ser otros.
@@ -152,6 +153,40 @@ desarrollo.
    - **Por qué:** es la prueba de que el ERP tiene lo mismo que la app. Desde
      ahí, cada marca nueva llega sola en menos de un minuto.
 
+### Fase 3 · Días al ERP
+
+1. **Antes de prenderla, revisar que no haya huecos de marcas:** un equipo
+   que estuvo sin conexión.
+   - **Por qué:**
+     - un día laborable sin marcas es una falta para el motor, en la app y en
+       el ERP;
+     - en desarrollo, LLOJETA tiene solo 4 días con marcas en enero de 2026:
+       esos días saldrían como faltas;
+     - se arregla recuperando las marcas del equipo o cargando los permisos;
+       si se arregla después, la app anula y reemplaza esos días sola.
+2. **Confirmar que el receptor de producción está recibiendo marcas.**
+   - **Por qué:** el cálculo llega hasta el día anterior a la última marca
+     recibida. Con el receptor caído, los días esperan: no se pierden, pero
+     no llegan.
+3. **Confirmar las fechas de ingreso del ERP.**
+   - **Por qué:**
+     - los días anteriores al ingreso no van, porque el ERP los rechaza (en
+       desarrollo, 1956 días);
+     - si una fecha de ingreso está mal en el ERP, se corrige allá primero.
+4. **Tocar "Calcular"** (Integraciones → "4 · Días al ERP") y revisar
+   cuántos días van, cuántos presentes y ausentes, y por qué no van los demás.
+   - **Por qué:** es lo que va a quedar en el ERP, que no se toca hasta que se
+     prende la casilla.
+5. **Prender "Mandar el día calculado al ERP"** después de la fase 2, fuera de
+   horario y con la copia del ERP recién hecha.
+   - **Por qué:**
+     - son miles de asistencias confirmadas (en desarrollo, 9427);
+     - con la copia, volver atrás es restaurarla.
+6. **Tener en cuenta que los días con permiso quedan vacíos en el ERP hasta
+   la fase 4.**
+   - **Por qué:** esos días los tiene que marcar la licencia. El ERP no deja
+     cargar una licencia sobre un día que ya tiene asistencia.
+
 ## 4. Qué no se lleva a producción
 
 | Qué | Por qué no |
@@ -170,6 +205,11 @@ desarrollo.
 - **Sacar del ERP las marcas que mandó la app:** todas tienen como dueño al
   usuario de integración, así que se filtran por él y se borran. También se
   puede restaurar la copia del ERP.
+- **Sacar las asistencias que mandó la app:**
+  - son las de ese mismo dueño: se anulan y después se borran;
+  - después hay que vaciar `erp_asistencia`, para que la app no crea que
+    siguen allá;
+  - o se restaura la copia del ERP.
 - **Deshacer los datos traídos a las fichas:** el valor anterior de cada
   campo está en la auditoría (`erp.traer_datos`). También se puede restaurar
   la copia de la app.

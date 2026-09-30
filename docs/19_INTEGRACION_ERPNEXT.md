@@ -1,12 +1,13 @@
 # Integración con ERPNext (RRHH)
 
-> **Estado (2026-09-30):** decidido, con las **fases 1, 1b y 2 hechas**
-> (ADR-047, 048 y 049), en la rama `feat/erpnext` (tag `antes-de-erpnext` = la
+> **Estado (2026-09-30):** decidido, con las **fases 1, 1b, 2 y 3 hechas**
+> (ADR-047 a 050), en la rama `feat/erpnext` (tag `antes-de-erpnext` = la
 > versión independiente).
 > - Fase 1: conexión, emparejar personas y datos desde el ERP.
 > - Fase 1b: el contacto hacia el ERP, por una cola, y la actualización
 >   automática.
 > - Fase 2: las marcas al ERP, todo el historial y las nuevas.
+> - Fase 3: el día calculado al ERP, como asistencia confirmada.
 >
 > Las decisiones están en §0 y el análisis con datos reales en §9, que
 > corrigen partes de §1 a §7.
@@ -224,10 +225,19 @@ ADR-048)
   anterior y se mandan a la nueva.
 - Es una casilla aparte en Integraciones, con el avance y los errores.
 
-**Fase 3: asistencia** (~1 semana)
-- El día calculado de cada persona como Attendance confirmada. Los días con
-  licencia aprobada se saltean, porque los marca la licencia.
-- Correcciones: anular y reemplazar.
+**Fase 3: asistencia** (hecha, ADR-050)
+- **El día calculado de cada persona** va como Attendance confirmada: Present
+  (con entrada, salida, horas, retraso y salida temprana) o Absent.
+- **No van:** los días con permiso aprobado (los marca la licencia en la
+  fase 4), el descanso y los feriados sin marcas, y lo anterior al ingreso en
+  el ERP.
+- **Desde y hasta:** desde la primera marca de cada ficha, hasta ayer, y
+  nunca después del día anterior a la última marca recibida.
+- **Correcciones:** un día que cambia se anula y se reemplaza; uno que ya no
+  va, se anula.
+- **Pendiente:** un equipo sin conexión deja días sin marcas que el motor
+  cuenta como faltas, en la app y en el ERP. Hay que recuperar esas marcas o
+  cargar los permisos (en dev, LLOJETA en enero de 2026).
 
 **Fase 4: permisos y vacaciones** (1–2 semanas)
 - **4a:** cada permiso aprobado como Leave Application; una corrección anula y

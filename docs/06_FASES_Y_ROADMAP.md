@@ -174,6 +174,8 @@ organigrama de acá. Investigación, plan por fases y decisiones pendientes en
 - **Fase 1b (ADR-048):** el contacto hacia el ERP, por una cola, y la
   actualización automática.
 - **Fase 2 (ADR-049):** las marcas al ERP, todo el historial y las nuevas.
+- **Fase 3 (ADR-050):** el día calculado al ERP, como asistencia
+  confirmada.
 
 Lo que se cambió en cada fase, en la app y en el ERP:
 [`22_BITACORA_ERPNEXT.md`](22_BITACORA_ERPNEXT.md). Qué hay que repetir en

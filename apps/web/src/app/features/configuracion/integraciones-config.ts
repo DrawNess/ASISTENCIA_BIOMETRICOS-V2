@@ -17,6 +17,7 @@ interface EstadoErp {
   companiaDelServidor: string | null;
   automatico: boolean;
   marcas: boolean;
+  asistencia: boolean;
   ultimaAutomatica: { cuando: string; ok: boolean; fichasCambiadas?: number; bajas?: number; error?: string } | null;
 }
 
@@ -131,6 +132,34 @@ interface MarcasErp {
   };
 }
 
+interface AsistenciaErp {
+  enErp: number;
+  errores: number;
+  motivos: Array<{ estado: 'error' | 'no_se_anula'; motivo: string | null; cantidad: number }>;
+  plan: {
+    calculado: string;
+    desde: string | null;
+    hasta: string;
+    ultimaMarca: string | null;
+    recortado: boolean;
+    dias: number;
+    presentes: number;
+    ausentes: number;
+    omitidos: { permiso: number; feriado: number; descanso: number; antes_del_ingreso: number; inactivo_en_el_erp: number };
+    porMandar: number;
+    porCambiar: number;
+    porAnular: number;
+  } | null;
+  trabajador: {
+    enCurso: boolean;
+    pausaHasta: string | null;
+    ultimoError: string | null;
+    ultimaVuelta: string | null;
+    total: number;
+    hechas: number;
+  };
+}
+
 interface EnvioErp {
   id: number;
   tipo: string;
@@ -182,10 +211,10 @@ const CAMPOS_ERP: Record<string, string> = {
 };
 
 /**
- * Configuracion → Integraciones (ADR-047, 048 y 049): conectar con ERPNext,
+ * Configuracion → Integraciones (ADR-047 a 050): conectar con ERPNext,
  * emparejar las fichas con los empleados del ERP, traer sus datos (a mano o
- * solo), mandar las marcas y ver lo que la app escribe en el ERP (el
- * contacto). Apagada, la app no llama al ERP y nada cambia.
+ * solo), mandar las marcas y el dia calculado, y ver lo que la app escribe en
+ * el ERP (el contacto). Apagada, la app no llama al ERP y nada cambia.
  */
 @Component({
   selector: 'app-integraciones-config',
@@ -215,6 +244,15 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
   readonly marcas = signal<MarcasErp | null>(null);
   readonly cargandoMarcas = signal(false);
   private refresco: ReturnType<typeof setTimeout> | null = null;
+  readonly asistencia = signal<AsistenciaErp | null>(null);
+  readonly cargandoAsistencia = signal(false);
+  private refrescoAsistencia: ReturnType<typeof setTimeout> | null = null;
+
+  /** Avance de la vuelta en curso de la asistencia (0 a 100). */
+  readonly avanceAsistencia = computed(() => {
+    const t = this.asistencia()?.trabajador;
+    return t && t.total ? Math.min(100, Math.round((t.hechas / t.total) * 100)) : 0;
+  });
 
   /** Avance de las marcas: cuantas estan en el ERP de las que tienen que estar (0 a 100). */
   readonly avanceMarcas = computed(() => {
@@ -269,13 +307,14 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     if (this.refresco) clearTimeout(this.refresco);
+    if (this.refrescoAsistencia) clearTimeout(this.refrescoAsistencia);
   }
 
   async cargar(): Promise<void> {
     try {
       this.estado.set(await this.api.get<EstadoErp>('/integraciones/erpnext'));
       if (this.estado()?.configurado && this.estado()?.compania) {
-        await Promise.all([this.cargarPersonas(), this.cargarEnvios(), this.cargarMarcas()]);
+        await Promise.all([this.cargarPersonas(), this.cargarEnvios(), this.cargarMarcas(), this.cargarAsistencia()]);
       }
     } catch (e) {
       this.error(e, 'No se pudo leer la integración');
@@ -295,7 +334,13 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     }
   }
 
-  async guardar(cambio: { activa?: boolean; compania?: string | null; automatico?: boolean; marcas?: boolean }): Promise<void> {
+  async guardar(cambio: {
+    activa?: boolean;
+    compania?: string | null;
+    automatico?: boolean;
+    marcas?: boolean;
+    asistencia?: boolean;
+  }): Promise<void> {
     this.guardando.set(true);
     try {
       this.estado.set(await this.api.put<EstadoErp>('/integraciones/erpnext', cambio));
@@ -322,7 +367,15 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
           detail: cambio.marcas ? 'Empieza por el historial, de la más vieja a la más nueva' : 'No se manda ni se saca nada del ERP',
         });
       }
+      if (cambio.asistencia !== undefined) {
+        this.toast.add({
+          severity: 'success',
+          summary: cambio.asistencia ? 'Días al ERP prendido' : 'Días al ERP apagado',
+          detail: cambio.asistencia ? 'Se mandan los días calculados hasta ayer' : 'No se manda ni se anula nada en el ERP',
+        });
+      }
       if (cambio.marcas !== undefined || cambio.activa !== undefined) await this.cargarMarcas();
+      if (cambio.asistencia !== undefined || cambio.activa !== undefined) await this.cargarAsistencia();
       if (cambio.compania !== undefined) await this.cargarPersonas();
     } catch (e) {
       this.error(e, 'No se pudo guardar');
@@ -544,6 +597,57 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
       const r = await this.api.post<{ reintentadas: number }>('/integraciones/erpnext/marcas/reintentar', {});
       this.toast.add({ severity: 'success', summary: `${r.reintentadas} ${r.reintentadas === 1 ? 'marca' : 'marcas'} otra vez en camino` });
       await this.cargarMarcas();
+    } catch (e) {
+      this.error(e, 'No se pudo reintentar');
+    }
+  }
+
+  // ---------- dias al ERP (asistencia) ----------
+
+  /** `calcular`: corre el motor ahora para ver cuantos dias irian (tarda unos segundos). */
+  async cargarAsistencia(calcular = false): Promise<void> {
+    if (this.refrescoAsistencia) clearTimeout(this.refrescoAsistencia);
+    this.cargandoAsistencia.set(true);
+    try {
+      const a = await this.api.get<AsistenciaErp>('/integraciones/erpnext/asistencia', calcular ? { calcular: 1 } : undefined);
+      this.asistencia.set(a);
+      if (a.trabajador.enCurso) this.refrescoAsistencia = setTimeout(() => void this.cargarAsistencia(), 5000);
+    } catch (e) {
+      this.error(e, 'No se pudo leer el estado de la asistencia');
+    } finally {
+      this.cargandoAsistencia.set(false);
+    }
+  }
+
+  async cambiarAsistencia(prender: boolean): Promise<void> {
+    if (!prender) {
+      void this.guardar({ asistencia: false });
+      return;
+    }
+    // Se calcula antes, para decir cuantos dias van.
+    await this.cargarAsistencia(true);
+    const p = this.asistencia()?.plan;
+    const van = p ? p.porMandar + p.porCambiar : 0;
+    this.confirmar.confirm({
+      header: 'Mandar los días al ERP',
+      message: p
+        ? `Van ${this.num(van)} días calculados (${this.num(p.presentes)} presentes y ${this.num(p.ausentes)} ausentes en total), del ${p.desde ?? '—'} al ${p.hasta}, como asistencias confirmadas. Los días con permiso, descanso o feriado sin marcas no van. La app sigue funcionando mientras tanto; después, cada día se manda al terminar.`
+        : 'Se mandan los días calculados hasta ayer como asistencias confirmadas.',
+      acceptLabel: 'Mandar',
+      rejectLabel: 'Volver',
+      accept: async () => {
+        await this.guardar({ asistencia: true });
+        setTimeout(() => void this.cargarAsistencia(), 2000);
+      },
+      reject: () => this.estado.update((e) => (e ? { ...e } : e)),
+    });
+  }
+
+  async reintentarAsistencia(): Promise<void> {
+    try {
+      const r = await this.api.post<{ reintentados: number }>('/integraciones/erpnext/asistencia/reintentar', {});
+      this.toast.add({ severity: 'success', summary: `${r.reintentados} ${r.reintentados === 1 ? 'día' : 'días'} otra vez en camino` });
+      setTimeout(() => void this.cargarAsistencia(), 2000);
     } catch (e) {
       this.error(e, 'No se pudo reintentar');
     }
