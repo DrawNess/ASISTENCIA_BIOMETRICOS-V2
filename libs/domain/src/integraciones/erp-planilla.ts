@@ -85,6 +85,22 @@ export interface OtrosDatosErp {
 }
 
 const texto = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+
+/**
+ * El kardex del ERP (FORM_RRHH_007 de la app propia) se guarda como JSON:
+ * garante, emergencia, referencia, historiales, requisitos y observaciones.
+ * Aca solo sus observaciones; si no es JSON, el texto tal cual.
+ */
+function notasDelKardex(v: unknown): string | null {
+  const t = texto(v);
+  if (!t) return null;
+  try {
+    const j = JSON.parse(t) as { notes?: unknown };
+    return typeof j === 'object' && j !== null ? texto(j.notes) : t;
+  } catch {
+    return t;
+  }
+}
 const si = (v: unknown) => v === 1 || v === true || v === '1';
 
 const ESTADO: Record<string, string> = { Active: 'Activo', Inactive: 'Inactivo', Suspended: 'Suspendido', Left: 'Dado de baja' };
@@ -102,7 +118,7 @@ export function otrosDatosErp(e: Record<string, unknown>): OtrosDatosErp {
     sip: texto(e['custom_gx_sip']),
     fichaPendiente: si(e['custom_gx_worker_pending']),
     observacionesDeCarga: texto(e['custom_gx_worker_review']),
-    notasKardex: texto(e['custom_gx_kardex']),
+    notasKardex: notasDelKardex(e['custom_gx_kardex']),
     baja: deBaja
       ? {
           motivo: texto(e['custom_gx_termination_reason']),

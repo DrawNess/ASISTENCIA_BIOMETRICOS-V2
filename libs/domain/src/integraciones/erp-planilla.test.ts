@@ -68,3 +68,12 @@ describe('otrosDatosErp', () => {
     });
   });
 });
+
+describe('el kardex del ERP', () => {
+  it('es un JSON: se muestran solo sus observaciones', () => {
+    const kardex = JSON.stringify({ guarantor_name: 'Rosa', history: { memos: [] }, notes: 'Buen desempeño' });
+    expect(otrosDatosErp({ custom_gx_kardex: kardex }).notasKardex).toBe('Buen desempeño');
+    expect(otrosDatosErp({ custom_gx_kardex: JSON.stringify({ notes: '' }) }).notasKardex).toBeNull();
+    expect(otrosDatosErp({ custom_gx_kardex: 'texto viejo' }).notasKardex).toBe('texto viejo');
+  });
+});
