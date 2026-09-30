@@ -125,7 +125,14 @@ desarrollo.
    - **Por qué:** la fecha de ingreso del ERP recalcula el saldo de cada
      persona. RRHH tiene que estar de acuerdo antes de que la gente vea un
      saldo distinto.
-4. **Antes de "Aplicar", revisar los cargos:** el del ERP es el real
+4. **Cargar en el ERP el sueldo, el bono y los aportes que aplican** a cada
+   persona.
+   - **Por qué:**
+     - la app muestra en la ficha el sueldo y los aportes que tiene el ERP
+       (ADR-053), calculados como allá;
+     - en desarrollo casi no había sueldos (1 de 56) y ningún aporte
+       habilitado: la tarjeta dice que falta cargarlos.
+5. **Antes de "Aplicar", revisar los cargos:** el del ERP es el real
    (ADR-052), y al aplicarlo mueve el organigrama.
    - **Por qué:**
      - de él salen el área, el jefe, quién aprueba los permisos y quién es

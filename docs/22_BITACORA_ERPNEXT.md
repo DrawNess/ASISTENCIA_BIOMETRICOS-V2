@@ -5,7 +5,7 @@ y cómo deshacerlo. Se completa al cerrar cada fase.
 
 - **El plan y las decisiones** están en
   [`19_INTEGRACION_ERPNEXT.md`](19_INTEGRACION_ERPNEXT.md), y el porqué de
-  cada cosa, en los ADR-046 a 052 de
+  cada cosa, en los ADR-046 a 053 de
   [`01_VISION_Y_DECISIONES.md`](01_VISION_Y_DECISIONES.md).
 - **Qué hay que repetir en producción, y por qué:**
   [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
@@ -20,7 +20,8 @@ y cómo deshacerlo. Se completa al cerrar cada fase.
 | 2 · Marcas | 2026-09-30 | `d04e4c4` | Envío de marcas: historial y nuevas, borradas y movidas | **Se crearon 26 062 marcas** (Employee Checkin), todo el historial |
 | 3 · Días | 2026-09-30 | `6fcbb80` | El día calculado al ERP, con anular y reemplazar | **Se crearon 9427 asistencias confirmadas** (Attendance), más 5 anuladas por las pruebas |
 | 4a · Permisos | 2026-09-30 | `60527eb` | Los permisos aprobados al ERP, y la preparación del ERP | **Se crearon** 5 tipos de licencia, 6 listas de feriados, 6 asignaciones y 22 licencias (con 57 días "On Leave" o "Half Day") |
-| 1c · Cargo | 2026-09-30 | `feat(erpnext): el cargo del ERP` | El cargo del ERP a la ficha y al organigrama, con candado | **Nada.** Solo lectura |
+| 1c · Cargo | 2026-09-30 | `80f4853` | El cargo del ERP a la ficha y al organigrama, con candado | **Nada.** Solo lectura |
+| 1d · Sueldo y aportes | 2026-09-30 | `feat(erpnext): sueldo, aportes y otros datos` | Sueldo, aportes y otros datos del ERP en la ficha, ordenados | **Nada.** Solo lectura |
 
 **Lo que existe hoy en el ERP por esta integración:**
 - el usuario `integracion.asistencia@gemmatex.test` y su clave (fase 0);
@@ -743,6 +744,46 @@ cambia allá.
   organigrama y en la ficha.
 - **Volver al cargo de antes:** el valor anterior de cada uno está en la
   auditoría (`empleado.cargo`, con `origen: erp`).
+
+---
+
+## Fase 1d · Sueldo, aportes y otros datos del ERP (2026-09-30, ADR-053)
+
+Objetivo: ver en la ficha de la app, ordenados, el sueldo, los aportes y los
+demás datos que tiene la ficha del ERP.
+
+### En el ERP
+
+**Nada.** Solo se leen más campos de `Employee` en el mismo pedido de
+siempre:
+- `custom_gx_seniority_bonus`;
+- el `_enabled` y el `_rate` de los 6 aportes;
+- `custom_gx_main_warehouse`, `custom_gx_can_sell` y `custom_gx_can_collect`;
+- los teléfonos 2 y 3 y el SIP;
+- `custom_gx_worker_pending` y `custom_gx_worker_review`;
+- `custom_gx_kardex`;
+- el motivo y las notas de la baja.
+
+### En nuestra app
+
+- **Base de datos:** columna nueva `erp_vinculo.datos_erp` (JSON, migración
+  `20260930240000_erp_datos`).
+- **API:**
+  - "Aplicar" y la actualización automática guardan ahí la planilla y los
+    otros datos;
+  - la ficha los devuelve en `erp.datos`, solo con la integración prendida.
+- **Dominio** (`erp-planilla.ts`, 5 pruebas):
+  - `planillaDesdeErp`: básico, bono, total, cada aporte con su monto,
+    totales y líquido, al centavo como el ERP;
+  - `otrosDatosErp`.
+- **Web:** el componente `app-datos-erp` ("Sueldo y aportes" y "Otros datos
+  del ERP"), en la ficha debajo de los datos bancarios.
+
+### Qué quedó en la base de prueba (8083)
+
+- **Datos guardados:** las 46 fichas vinculadas tienen sus datos del ERP.
+  Casi todas sin salario, porque el ERP de desarrollo no lo tiene.
+- **La integración quedó apagada.**
 
 ---
 

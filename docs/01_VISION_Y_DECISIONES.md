@@ -1740,3 +1740,51 @@ unitarias nuevas):**
   salta al cargo de arriba.
 - **En producción hay que revisar antes quién pasa a jefe y quién deja de
   serlo** (`23_ERPNEXT_PRODUCCION.md`).
+
+## ADR-053 · Sueldo, aportes y otros datos del ERP en la ficha (2026-09-30)
+
+**Contexto.**
+- **Lo que pidió el usuario:** traer a la app, "ordenados", los aportes y
+  demás datos que tiene el ERP.
+- **Lo que tiene la ficha del ERP** (`custom_gx_*` de la app propia
+  `gemmatex_inventory`):
+  - salario básico y bono de antigüedad;
+  - 6 aportes con porcentaje y una casilla "aplica". Del trabajador:
+    solidario 0,5 % y AFP 12,21 %. Del empleador: caja de salud 10 %,
+    pro-vivienda 2 %, fondo solidario 3 % y riesgos 1,71 %;
+  - sucursal principal, código de área, si vende o cobra, otros teléfonos,
+    SIP, si la ficha está pendiente, observaciones de carga, notas de
+    "Kardex RRHH" y el motivo de la baja.
+- **La app propia calcula** una planilla de referencia
+  (`worker_details.totals`).
+
+**Decisión.**
+- **Se traen como están, solo para mostrar.** Se cambian en el ERP.
+  - Se guardan en `erp_vinculo.datos_erp` (JSON) cada vez que se aplican los
+    datos del ERP, a mano o solos.
+  - Van ordenados en "planilla" y "otros".
+- **El cálculo es el mismo del ERP** (`planillaDesdeErp`):
+  - total ganado = básico + bono;
+  - cada aporte que aplica = total × %, al centavo;
+  - líquido referencial = total − aportes del trabajador;
+  - si el ERP no tiene porcentaje, se usa el de ley.
+- **La ficha (Mi perfil y RRHH) muestra dos tarjetas:**
+  - **"Sueldo y aportes"**, del trabajador y del empleador, con totales y el
+    líquido. Si el ERP no tiene salario, lo dice con palabras;
+  - **"Otros datos del ERP".**
+- **Las ve quien ve la ficha:** el trabajador la suya, RRHH todas. Es el
+  mismo alcance del salario básico.
+- **Es un componente aparte (`app-datos-erp`)** para que lo use el kardex.
+
+**Verificado en 8083:**
+- **Lo guardado:** las 46 fichas vinculadas tienen sus datos del ERP.
+- **La ficha** muestra las dos tarjetas con la integración prendida, y
+  ninguna apagada.
+- **El cálculo,** con 5 pruebas unitarias contra los números del ERP.
+
+**Consecuencias.**
+- **En `gemmatex-dev` casi no hay sueldos:** solo 1 de 56 empleados tiene
+  salario cargado (y no tiene ficha en la app). Ninguno tiene bono ni
+  aportes habilitados.
+- **Los montos salen cuando RRHH los cargue en el ERP.** Hasta entonces, la
+  tarjeta lo dice.

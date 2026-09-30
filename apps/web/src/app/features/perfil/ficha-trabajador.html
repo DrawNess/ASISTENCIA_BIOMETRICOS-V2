@@ -366,6 +366,13 @@
     </div>
   </div>
 
+  <!-- Sueldo, aportes y otros datos del ERP: solo se muestran, se cambian alla (ADR-053) -->
+  @if (datos()?.erp?.datos; as de) {
+    <div class="mt-4">
+      <app-datos-erp [datos]="de" [empleado]="datos()!.erp!.empleado" />
+    </div>
+  }
+
   <!-- Contactos de emergencia -->
   <div class="gx-card mt-4">
     <div class="mb-3 flex items-center justify-between">

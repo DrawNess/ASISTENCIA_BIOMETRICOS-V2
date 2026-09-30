@@ -202,6 +202,14 @@ módulo **apagado** (§8).
   ingreso y baja. Al cambiar la fecha de ingreso cambia el saldo de
   vacaciones, que se recalcula solo.
 
+**Fase 1d: sueldo, aportes y otros datos del ERP en la ficha** (hecha,
+ADR-053)
+- **Qué se trae:** salario, bono, los 6 aportes con su porcentaje y si
+  aplican, y el resto de la ficha del ERP (sucursal principal, ventas,
+  teléfonos, SIP, observaciones, baja).
+- **Cómo se muestra:** ordenado en la ficha, solo para ver, con los montos
+  calculados como en el ERP.
+
 **Fase 1c: el cargo del ERP** (hecha, ADR-052)
 - **El cargo del ERP es el real:** se aplica como el resto de los datos y
   mueve el organigrama (área y roles).

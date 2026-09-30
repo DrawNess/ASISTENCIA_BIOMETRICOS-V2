@@ -10,6 +10,8 @@ import {
   type CampoContactoErp,
   generoDesdeErp,
   nombrePropio,
+  otrosDatosErp,
+  planillaDesdeErp,
   separarNombre,
   sugerirVinculos,
   tipoContratoDesdeErp,
@@ -705,7 +707,15 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
         }
         await tx.erpVinculo.update({
           where: { empleadoId: v.empleadoId },
-          data: { camposErp, datosTraidos: new Date() },
+          data: {
+            camposErp,
+            datosTraidos: new Date(),
+            // Sueldo, aportes y lo demas de la ficha del ERP, ordenados: solo se muestran (ADR-053).
+            datosErp: {
+              planilla: planillaDesdeErp(e as unknown as Record<string, unknown>),
+              otros: otrosDatosErp(e as unknown as Record<string, unknown>),
+            } as unknown as Prisma.InputJsonObject,
+          },
         });
       });
       const cambiaCargo = !!cargo && cambios.some((c) => c.campo === 'cargo' && c.regla === 'erp');

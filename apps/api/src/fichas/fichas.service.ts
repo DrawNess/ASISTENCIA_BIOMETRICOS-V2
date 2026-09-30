@@ -256,7 +256,14 @@ export class FichasService {
       this.prisma.client.erpVinculo.findUnique({ where: { empleadoId } }),
     ]);
     if (!activa || !v?.erpEmpleado) return null;
-    return { empleado: v.erpEmpleado, nombre: v.erpNombre, camposBloqueados: v.camposErp, datosTraidos: v.datosTraidos };
+    return {
+      empleado: v.erpEmpleado,
+      nombre: v.erpNombre,
+      camposBloqueados: v.camposErp,
+      datosTraidos: v.datosTraidos,
+      // Sueldo, aportes y otros datos del ERP, para mostrar (ADR-053).
+      datos: v.datosErp,
+    };
   }
 
   private soloCamposPropios(input: FichaInput): FichaInput {

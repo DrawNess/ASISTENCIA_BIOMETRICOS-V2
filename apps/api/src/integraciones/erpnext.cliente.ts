@@ -29,9 +29,31 @@ export interface EmpleadoErpDto {
   employment_type: string | null;
   custom_gx_basic_salary: number | null;
   custom_gx_area: string | null;
+  /** Planilla y otros datos de la app propia del ERP (ADR-053): ver CAMPOS_PLANILLA. */
+  [campo: `custom_gx_${string}`]: unknown;
 }
 
-const CAMPOS_EMPLEADO: Array<keyof EmpleadoErpDto> = [
+/** Sueldo, aportes y otros datos de la ficha del ERP que la app muestra (ADR-053). */
+const CAMPOS_PLANILLA = [
+  'custom_gx_seniority_bonus',
+  ...['solidarity', 'labor', 'health', 'housing', 'employer_solidarity', 'risk'].flatMap((k) => [
+    `custom_gx_${k}_enabled`,
+    `custom_gx_${k}_rate`,
+  ]),
+  'custom_gx_main_warehouse',
+  'custom_gx_can_sell',
+  'custom_gx_can_collect',
+  'custom_gx_phone_2',
+  'custom_gx_phone_3',
+  'custom_gx_sip',
+  'custom_gx_worker_pending',
+  'custom_gx_worker_review',
+  'custom_gx_kardex',
+  'custom_gx_termination_reason',
+  'custom_gx_termination_notes',
+];
+
+const CAMPOS_EMPLEADO = [
   'name',
   'employee_name',
   'first_name',
@@ -57,7 +79,8 @@ const CAMPOS_EMPLEADO: Array<keyof EmpleadoErpDto> = [
   'employment_type',
   'custom_gx_basic_salary',
   'custom_gx_area',
-];
+  ...CAMPOS_PLANILLA,
+] as Array<keyof EmpleadoErpDto>;
 
 const ESPERA_MS = 15_000;
 /** Una tanda de 100 marcas corre las validaciones del ERP una por una: se le da mas tiempo. */

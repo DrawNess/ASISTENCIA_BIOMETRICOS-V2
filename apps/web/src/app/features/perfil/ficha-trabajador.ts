@@ -7,6 +7,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
+import { DatosErpComponent, type DatosErp } from './datos-erp';
 
 export interface ContactoDto {
   orden?: number;
@@ -57,7 +58,14 @@ interface RespuestaFicha {
   /** Quien aprueba sus permisos: el primero de la cadena que tiene usuario. */
   aprueba?: { nombres: string; via: string } | null;
   /** Con la integracion con el ERP prendida: a quien corresponde y que campos vinieron de alla (ADR-047). */
-  erp?: { empleado: string; nombre: string | null; camposBloqueados: string[]; datosTraidos: string | null } | null;
+  erp?: {
+    empleado: string;
+    nombre: string | null;
+    camposBloqueados: string[];
+    datosTraidos: string | null;
+    /** Sueldo, aportes y otros datos de la ficha del ERP (ADR-053). */
+    datos: DatosErp | null;
+  } | null;
 }
 
 const ESTADOS_CIVILES = ['Soltero', 'Casado', 'Divorciado', 'Viudo', 'Union libre'];
@@ -74,7 +82,7 @@ const GENEROS = [
  */
 @Component({
   selector: 'app-ficha-trabajador',
-  imports: [FormsModule, ButtonModule, InputTextModule, SelectModule],
+  imports: [DatosErpComponent, FormsModule, ButtonModule, InputTextModule, SelectModule],
   templateUrl: './ficha-trabajador.html',
 })
 export class FichaTrabajador implements OnInit {
