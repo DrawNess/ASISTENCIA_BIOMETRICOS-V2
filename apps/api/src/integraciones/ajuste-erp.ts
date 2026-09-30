@@ -1,7 +1,7 @@
 import type { PrismaService } from '../prisma/prisma.service';
 import { config } from '../config';
 
-/** La configuracion de la integracion en la tabla `ajuste` (ADR-047 y 048). */
+/** La configuracion de la integracion en la tabla `ajuste` (ADR-047, 048 y 049). */
 export const CLAVE_AJUSTE_ERP = 'integracion.erpnext';
 
 export interface AjusteErp {
@@ -9,6 +9,8 @@ export interface AjusteErp {
   compania: string | null;
   /** Traer los cambios del ERP solo, cada tanto (fase 1b). */
   automatico: boolean;
+  /** Mandar las marcas al ERP: todo el historial y las nuevas (fase 2). */
+  marcas: boolean;
 }
 
 /** Hay direccion y clave del ERP en el servidor. */
@@ -25,6 +27,7 @@ export async function leerAjusteErp(prisma: PrismaService, empresaId: number): P
     activa: v.activa === true,
     compania: typeof v.compania === 'string' ? v.compania : null,
     automatico: v.automatico === true,
+    marcas: v.marcas === true,
   };
 }
 

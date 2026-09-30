@@ -173,9 +173,11 @@ organigrama de acá. Investigación, plan por fases y decisiones pendientes en
 - **Fase 1 (ADR-047):** conexión, emparejar personas y datos desde el ERP.
 - **Fase 1b (ADR-048):** el contacto hacia el ERP, por una cola, y la
   actualización automática.
+- **Fase 2 (ADR-049):** las marcas al ERP, todo el historial y las nuevas.
 
 Lo que se cambió en cada fase, en la app y en el ERP:
-[`22_BITACORA_ERPNEXT.md`](22_BITACORA_ERPNEXT.md).
+[`22_BITACORA_ERPNEXT.md`](22_BITACORA_ERPNEXT.md). Qué hay que repetir en
+producción y por qué: [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
 
 ---
 

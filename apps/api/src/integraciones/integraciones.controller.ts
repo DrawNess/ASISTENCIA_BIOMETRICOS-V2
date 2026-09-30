@@ -10,6 +10,7 @@ const configSchema = z.object({
   activa: z.boolean().optional(),
   compania: z.string().trim().max(140).nullable().optional(),
   automatico: z.boolean().optional(),
+  marcas: z.boolean().optional(),
 });
 
 const vinculoSchema = z.object({
@@ -32,8 +33,8 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
 }
 
 /**
- * Integracion con ERPNext (ADR-047 y 048). Solo quien gestiona las
- * integraciones (admin de fabrica). En el ERP solo se escribe el contacto.
+ * Integracion con ERPNext (ADR-047, 048 y 049). Solo quien gestiona las
+ * integraciones (admin de fabrica). En el ERP se escribe el contacto y las marcas.
  */
 @Controller('integraciones/erpnext')
 @UseGuards(SessionGuard, RolesGuard)
@@ -93,6 +94,17 @@ export class IntegracionesController {
   @HttpCode(200)
   aplicarCargo(@UsuarioActual() u: UsuarioSesion, @Param('empleadoId', ParseIntPipe) id: number) {
     return this.integraciones.aplicarCargo(u, id);
+  }
+
+  @Get('marcas')
+  marcas(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.resumenMarcas(u);
+  }
+
+  @Post('marcas/reintentar')
+  @HttpCode(200)
+  reintentarMarcas(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.reintentarMarcas(u);
   }
 
   @Get('envios')

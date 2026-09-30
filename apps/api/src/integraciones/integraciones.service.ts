@@ -20,6 +20,7 @@ import { FichasService } from '../fichas/fichas.service';
 import { config } from '../config';
 import { CLAVE_AJUSTE_ERP, erpConfigurado, leerAjusteErp, type AjusteErp } from './ajuste-erp';
 import { ErpColaService } from './erp-cola.service';
+import { ErpMarcasService } from './erp-marcas.service';
 import { ErpnextCliente, type EmpleadoErpDto } from './erpnext.cliente';
 
 /** Como salio la ultima actualizacion automatica (para la pantalla). */
@@ -119,6 +120,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     private readonly areas: AreasService,
     private readonly fichas: FichasService,
     private readonly cola: ErpColaService,
+    private readonly marcas: ErpMarcasService,
   ) {}
 
   onModuleInit(): void {
@@ -159,18 +161,23 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       compania: a.compania || config.erp.compania || null,
       companiaDelServidor: config.erp.compania || null,
       automatico: a.automatico,
+      marcas: a.marcas,
       ultimaAutomatica: (ultima?.valor ?? null) as
         | { cuando: string; ok: boolean; fichasCambiadas?: number; bajas?: number; error?: string }
         | null,
     };
   }
 
-  async guardar(u: UsuarioSesion, input: { activa?: boolean; compania?: string | null; automatico?: boolean }) {
+  async guardar(
+    u: UsuarioSesion,
+    input: { activa?: boolean; compania?: string | null; automatico?: boolean; marcas?: boolean },
+  ) {
     const previo = await this.ajuste(u.empresaId);
     const nuevo: AjusteErp = {
       activa: input.activa ?? previo.activa,
       compania: input.compania === undefined ? previo.compania : input.compania?.trim() || null,
       automatico: input.automatico ?? previo.automatico,
+      marcas: input.marcas ?? previo.marcas,
     };
     if (nuevo.activa && !this.erp.configurado) {
       throw new BadRequestException('Falta la direccion o la clave del ERP en el servidor');
@@ -184,6 +191,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       update: { valor: { ...nuevo } },
     });
     await this.auditar(u, 'integracion.configurar', 'ajuste', CLAVE_AJUSTE_ERP, previo, nuevo);
+    if (nuevo.activa && nuevo.marcas) void this.marcas.tick();
     return this.estado(u.empresaId);
   }
 
@@ -213,7 +221,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
    */
   async personas(u: UsuarioSesion) {
     const compania = await this.compania(u.empresaId);
-    const [erp, fichas, marcas] = await Promise.all([
+    const [erp, fichas, marcas, enErp] = await Promise.all([
       this.erp.empleados(compania),
       this.prisma.client.empleado.findMany({
         where: { empresaId: u.empresaId },
@@ -235,6 +243,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
         where: { empresaId: u.empresaId, empleadoId: { not: null } },
         _count: { _all: true },
       }),
+      this.marcas.enviadasPorFicha(u.empresaId),
     ]);
     const cuantas = new Map(marcas.map((m) => [m.empleadoId, m._count._all]));
     const porId = new Map(erp.map((e) => [e.name, e]));
@@ -262,6 +271,8 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
         activo: f.activo,
         cargo: f.ficha?.cargo ?? null,
         marcas: cuantas.get(f.id) ?? 0,
+        /** Cuantas de sus marcas ya estan en el ERP (fase 2): al cambiar el vinculo, se mueven. */
+        marcasEnErp: enErp.get(f.id) ?? 0,
         vinculo: v
           ? v.erpEmpleado
             ? { estado: 'vinculada' as const, erp: resumenErp(v.erpEmpleado), confirmado: v.confirmado, datosTraidos: v.datosTraidos }
@@ -671,6 +682,18 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     } catch (e) {
       this.log.error(`La actualizacion automatica no pudo correr: ${(e as Error).message}`);
     }
+  }
+
+  // ---------- marcas al ERP (fase 2) ----------
+
+  resumenMarcas(u: UsuarioSesion) {
+    return this.marcas.resumen(u.empresaId);
+  }
+
+  async reintentarMarcas(u: UsuarioSesion) {
+    const n = await this.marcas.reintentar(u.empresaId);
+    if (n) await this.auditar(u, 'erp.reintentar_marcas', 'erp_marca', null, null, { cantidad: n });
+    return { reintentadas: n };
   }
 
   // ---------- envios al ERP ----------

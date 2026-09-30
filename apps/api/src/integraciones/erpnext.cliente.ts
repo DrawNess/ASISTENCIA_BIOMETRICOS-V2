@@ -60,6 +60,17 @@ const CAMPOS_EMPLEADO: Array<keyof EmpleadoErpDto> = [
 ];
 
 const ESPERA_MS = 15_000;
+/** Una tanda de 100 marcas corre las validaciones del ERP una por una: se le da mas tiempo. */
+const ESPERA_TANDA_MS = 90_000;
+
+/** Una marca para el ERP: un Employee Checkin (ADR-049). */
+export interface CheckinErp {
+  doctype: 'Employee Checkin';
+  employee: string;
+  time: string;
+  device_id: string;
+  skip_auto_attendance: 1;
+}
 
 /**
  * Un error del ERP. `permanente`: el ERP rechazo el dato (validacion, no
@@ -79,8 +90,8 @@ export class ErrorDelErp extends BadGatewayException {
 /**
  * Cliente de la API REST de ERPNext (Frappe). Se autentica con la clave de un
  * usuario de integracion (`Authorization: token clave:secreto`). Lee
- * empleados y companias; lo unico que escribe es el contacto del empleado
- * (fase 1b, ADR-048).
+ * empleados y companias; escribe el contacto del empleado (fase 1b, ADR-048)
+ * y crea o borra sus marcas (Employee Checkin, fase 2, ADR-049).
  */
 @Injectable()
 export class ErpnextCliente {
@@ -145,10 +156,54 @@ export class ErpnextCliente {
     await this.pedir(`/api/resource/Employee/${encodeURIComponent(empleado)}`, undefined, { metodo: 'PUT', cuerpo });
   }
 
+  /** Crea hasta 200 marcas en un solo pedido. Si una falla, el ERP no guarda ninguna. Devuelve sus nombres, en orden. */
+  async crearCheckins(docs: CheckinErp[]): Promise<string[]> {
+    const r = await this.pedir<{ message: string[] }>(
+      '/api/method/frappe.client.insert_many',
+      undefined,
+      { metodo: 'POST', cuerpo: { docs } },
+      ESPERA_TANDA_MS,
+    );
+    return r.message;
+  }
+
+  async crearCheckin(doc: CheckinErp): Promise<string> {
+    const r = await this.pedir<{ data: { name: string } }>('/api/resource/Employee%20Checkin', undefined, {
+      metodo: 'POST',
+      cuerpo: doc,
+    });
+    return r.data.name;
+  }
+
+  /** La marca que ya tiene el ERP para ese empleado a esa hora, si hay. */
+  async checkinExistente(empleado: string, hora: string): Promise<string | null> {
+    const r = await this.pedir<{ data: Array<{ name: string }> }>('/api/resource/Employee%20Checkin', {
+      fields: JSON.stringify(['name']),
+      filters: JSON.stringify([
+        ['employee', '=', empleado],
+        ['time', '=', hora],
+      ]),
+      limit_page_length: '1',
+    });
+    return r.data[0]?.name ?? null;
+  }
+
+  /** Borra una marca del ERP. Si ya no estaba, no es error: devuelve false. */
+  async borrarCheckin(nombre: string): Promise<boolean> {
+    try {
+      await this.pedir(`/api/resource/Employee%20Checkin/${encodeURIComponent(nombre)}`, undefined, { metodo: 'DELETE' });
+      return true;
+    } catch (e) {
+      if (e instanceof ErrorDelErp && e.estadoHttp === 404) return false;
+      throw e;
+    }
+  }
+
   private async pedir<T>(
     ruta: string,
     params?: Record<string, string>,
-    envio?: { metodo: 'PUT' | 'POST'; cuerpo: unknown },
+    envio?: { metodo: 'PUT' | 'POST' | 'DELETE'; cuerpo?: unknown },
+    esperaMs = ESPERA_MS,
   ): Promise<T> {
     if (!this.configurado) {
       throw new ServiceUnavailableException('El ERP no esta configurado en el servidor (ERP_URL, ERP_API_KEY, ERP_API_SECRET)');
@@ -162,10 +217,10 @@ export class ErpnextCliente {
         headers: {
           Authorization: `token ${config.erp.apiKey}:${config.erp.apiSecret}`,
           Accept: 'application/json',
-          ...(envio ? { 'Content-Type': 'application/json' } : {}),
+          ...(envio?.cuerpo !== undefined ? { 'Content-Type': 'application/json' } : {}),
         },
-        body: envio ? JSON.stringify(envio.cuerpo) : undefined,
-        signal: AbortSignal.timeout(ESPERA_MS),
+        body: envio?.cuerpo !== undefined ? JSON.stringify(envio.cuerpo) : undefined,
+        signal: AbortSignal.timeout(esperaMs),
       });
     } catch (e) {
       this.log.warn(`Sin respuesta del ERP en ${url.pathname}: ${(e as Error).message}`);

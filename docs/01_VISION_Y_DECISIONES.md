@@ -1465,3 +1465,70 @@ era solo con botón. Es la primera vez que la app escribe en el ERP.
 - **Arreglo aparte (`fix(fichas)`):** Mi perfil no guardaba en ninguna ficha
   con salario. La API devolvía el salario como texto y no lo aceptaba de
   vuelta. Pasa también en `master`.
+
+## ADR-049 · ERPNext fase 2: las marcas al ERP, desde siempre (2026-09-30)
+
+**Contexto.** Decisión 5 de ADR-046: las marcas van al ERP **solo como
+registro** (Employee Checkin), con el código `HR-EMP` y **todo el historial**.
+El día lo sigue calculando nuestro motor. Las marcas entran por el receptor
+(otra app) o a mano, nunca se editan y se borran de verdad: las manuales al
+borrarlas y todas las de un equipo al eliminarlo.
+
+**Decisión.**
+- **Comparar, no avisar:** no hay aviso por marca (el receptor no conoce el
+  ERP). Un trabajador de la API compara cada 30 segundos las marcas con la
+  tabla **`erp_marca`**, que dice qué marca es qué registro del ERP. La tabla
+  no tiene FK a `marcacion`, a propósito: si la marca se borra, la fila queda
+  para sacarla también del ERP.
+  - **Marca de una ficha vinculada sin fila** → se manda. Es lo mismo para el
+    historial y para las nuevas: de la más vieja a la más nueva, en tandas de
+    100 (`frappe.client.insert_many`). Si queda más, sigue enseguida.
+  - **Fila sin marca (se borró), o de una ficha que ya no va a esa persona
+    (se cambió o quitó el vínculo)** → se saca del ERP. Primero se saca y
+    después se manda, así una ficha que cambió de persona nunca queda en las
+    dos.
+- **Cada marca en el ERP:**
+  - `employee` = el `HR-EMP` del vínculo;
+  - `time` = la hora de La Paz, en la zona de la empresa, sin zona, como la
+    guarda el ERP;
+  - `device_id` = sucursal y equipo ("LPZ · Puerta principal", o
+    "LPZ · manual");
+  - `skip_auto_attendance` = 1;
+  - **sin tipo entrada/salida:** la app no lo sabe de verdad (el `status` del
+    equipo es una pista), y el día lo calcula el motor.
+- **Errores:**
+  - **El ERP no responde:** el trabajador se pausa 1, 5, 15 y 60 minutos, y
+    la pantalla lo muestra.
+  - **El ERP rechaza una tanda:** no guarda ninguna, así que se manda de a
+    una para saber cuál falló. Si ya existía (una respuesta que se perdió, u
+    otra ficha de la misma persona a la misma hora), se usa esa y no se
+    duplica. Si no, queda en error con el motivo, sin reintentar sola.
+  - "Reintentar" las vuelve a poner en camino.
+- **Opcional, aparte del resto:** una casilla "Mandar las marcas al ERP"
+  (ajuste `marcas`), con confirmación que dice cuántas van. Apagada, o con la
+  integración apagada, no se manda ni se saca nada. Al prenderla, se ponen
+  al día.
+- **Pantalla:**
+  - sección "3 · Marcas al ERP": cuántas hay, cuántas están en el ERP, cuántas
+    faltan, cuántas sacar, los errores por motivo y el avance;
+  - cambiar o quitar el vínculo de una ficha con marcas en el ERP avisa
+    cuántas se mueven;
+  - la cola del contacto pasa a "4 · Envíos del contacto".
+
+**Verificado en 8083 contra `gemmatex-dev`:**
+- **El historial completo** llegó en 222 segundos: 26 062 marcas de 44
+  personas, sin errores ni repetidos.
+- **Una marca nueva** llega en menos de un minuto, y al borrarla se saca.
+- **Una respuesta perdida** no duplica.
+- **Cambiar el vínculo** mueve las marcas.
+- **Apagado** no manda nada, y al prender se pone al día.
+- **Pruebas:** 33 comprobaciones con Playwright y 5 pruebas unitarias nuevas.
+- El detalle está en `22_BITACORA_ERPNEXT.md`, fase 2.
+
+**Consecuencias.**
+- **El ERP de desarrollo tiene ahora las marcas de la integración,** con el
+  usuario de integración como dueño: se pueden filtrar y borrar todas juntas.
+- **Producción empieza de cero:** vínculos, clave, datos obligatorios y
+  marcas se repiten allá (`23_ERPNEXT_PRODUCCION.md`).
+- **El ERP rechaza marcas de empleados "Inactive"** (no las de "Left"). Si
+  aparecen, quedan en error con ese motivo.

@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -16,6 +16,7 @@ interface EstadoErp {
   compania: string | null;
   companiaDelServidor: string | null;
   automatico: boolean;
+  marcas: boolean;
   ultimaAutomatica: { cuando: string; ok: boolean; fichasCambiadas?: number; bajas?: number; error?: string } | null;
 }
 
@@ -44,6 +45,8 @@ interface FilaPersona {
   activo: boolean;
   cargo: string | null;
   marcas: number;
+  /** Cuantas de sus marcas ya estan en el ERP: al cambiar el vinculo, se mueven. */
+  marcasEnErp: number;
   vinculo: { estado: 'vinculada' | 'ignorada'; erp: ErpResumen | null; confirmado: string; datosTraidos: string | null } | null;
   sugerencia: {
     estado: 'unica' | 'dudosa' | 'sin_pareja';
@@ -111,6 +114,23 @@ interface PreviaErp {
   };
 }
 
+interface MarcasErp {
+  total: number;
+  enviadas: number;
+  errores: number;
+  porMandar: number;
+  porBorrar: number;
+  motivos: Array<{ estado: 'error' | 'no_se_borra'; motivo: string | null; cantidad: number }>;
+  trabajador: {
+    pausaHasta: string | null;
+    ultimoError: string | null;
+    ultimaVuelta: string | null;
+    mandadas: number;
+    borradas: number;
+    enCurso: boolean;
+  };
+}
+
 interface EnvioErp {
   id: number;
   tipo: string;
@@ -162,10 +182,10 @@ const CAMPOS_ERP: Record<string, string> = {
 };
 
 /**
- * Configuracion → Integraciones (ADR-047 y 048): conectar con ERPNext,
+ * Configuracion → Integraciones (ADR-047, 048 y 049): conectar con ERPNext,
  * emparejar las fichas con los empleados del ERP, traer sus datos (a mano o
- * solo) y ver lo que la app manda al ERP (el contacto). Apagada, la app no
- * llama al ERP y nada cambia.
+ * solo), mandar las marcas y ver lo que la app escribe en el ERP (el
+ * contacto). Apagada, la app no llama al ERP y nada cambia.
  */
 @Component({
   selector: 'app-integraciones-config',
@@ -173,7 +193,7 @@ const CAMPOS_ERP: Record<string, string> = {
   providers: [ConfirmationService],
   templateUrl: './integraciones-config.html',
 })
-export class IntegracionesConfig implements OnInit {
+export class IntegracionesConfig implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly toast = inject(MessageService);
   private readonly confirmar = inject(ConfirmationService);
@@ -192,6 +212,15 @@ export class IntegracionesConfig implements OnInit {
   readonly verSinFicha = signal(false);
   readonly envios = signal<EnviosErp | null>(null);
   readonly cargandoEnvios = signal(false);
+  readonly marcas = signal<MarcasErp | null>(null);
+  readonly cargandoMarcas = signal(false);
+  private refresco: ReturnType<typeof setTimeout> | null = null;
+
+  /** Avance de las marcas: cuantas estan en el ERP de las que tienen que estar (0 a 100). */
+  readonly avanceMarcas = computed(() => {
+    const m = this.marcas();
+    return m && m.total ? Math.min(100, Math.round((m.enviadas / m.total) * 100)) : 0;
+  });
 
   readonly filtros = FILTROS;
   readonly reglas = REGLAS;
@@ -238,11 +267,15 @@ export class IntegracionesConfig implements OnInit {
     await this.cargar();
   }
 
+  ngOnDestroy(): void {
+    if (this.refresco) clearTimeout(this.refresco);
+  }
+
   async cargar(): Promise<void> {
     try {
       this.estado.set(await this.api.get<EstadoErp>('/integraciones/erpnext'));
       if (this.estado()?.configurado && this.estado()?.compania) {
-        await Promise.all([this.cargarPersonas(), this.cargarEnvios()]);
+        await Promise.all([this.cargarPersonas(), this.cargarEnvios(), this.cargarMarcas()]);
       }
     } catch (e) {
       this.error(e, 'No se pudo leer la integración');
@@ -262,7 +295,7 @@ export class IntegracionesConfig implements OnInit {
     }
   }
 
-  async guardar(cambio: { activa?: boolean; compania?: string | null; automatico?: boolean }): Promise<void> {
+  async guardar(cambio: { activa?: boolean; compania?: string | null; automatico?: boolean; marcas?: boolean }): Promise<void> {
     this.guardando.set(true);
     try {
       this.estado.set(await this.api.put<EstadoErp>('/integraciones/erpnext', cambio));
@@ -282,6 +315,14 @@ export class IntegracionesConfig implements OnInit {
           detail: cambio.automatico ? 'Cada 15 minutos se traen los cambios del ERP' : 'Los datos se traen con el botón',
         });
       }
+      if (cambio.marcas !== undefined) {
+        this.toast.add({
+          severity: 'success',
+          summary: cambio.marcas ? 'Marcas al ERP prendido' : 'Marcas al ERP apagado',
+          detail: cambio.marcas ? 'Empieza por el historial, de la más vieja a la más nueva' : 'No se manda ni se saca nada del ERP',
+        });
+      }
+      if (cambio.marcas !== undefined || cambio.activa !== undefined) await this.cargarMarcas();
       if (cambio.compania !== undefined) await this.cargarPersonas();
     } catch (e) {
       this.error(e, 'No se pudo guardar');
@@ -304,7 +345,26 @@ export class IntegracionesConfig implements OnInit {
     }
   }
 
-  async vincular(f: FilaPersona, erpEmpleado: string | null): Promise<void> {
+  /** Cambiar o quitar el vinculo de una ficha con marcas en el ERP las saca de esa persona: se avisa antes. */
+  vincular(f: FilaPersona, erpEmpleado: string | null): void {
+    const actual = f.vinculo?.estado === 'vinculada' ? f.vinculo.erp : null;
+    if (!actual || !f.marcasEnErp || actual.id === erpEmpleado) {
+      void this.vincularAhora(f, erpEmpleado);
+      return;
+    }
+    this.confirmar.confirm({
+      header: 'Cambiar el vínculo',
+      message: `Las ${f.marcasEnErp} marcas de ${f.nombre} que están en el ERP se sacan de ${actual.nombre}${
+        erpEmpleado ? ' y se mandan a la persona nueva' : ''
+      }.`,
+      acceptLabel: 'Cambiar',
+      rejectLabel: 'Volver',
+      accept: () => void this.vincularAhora(f, erpEmpleado),
+      reject: () => this.eligiendo.set(null),
+    });
+  }
+
+  private async vincularAhora(f: FilaPersona, erpEmpleado: string | null): Promise<void> {
     try {
       await this.api.put(`/integraciones/erpnext/personas/${f.empleadoId}`, { erpEmpleado });
       this.eligiendo.set(null);
@@ -315,7 +375,21 @@ export class IntegracionesConfig implements OnInit {
     }
   }
 
-  async quitar(f: FilaPersona): Promise<void> {
+  quitar(f: FilaPersona): void {
+    if (!f.marcasEnErp) {
+      void this.quitarAhora(f);
+      return;
+    }
+    this.confirmar.confirm({
+      header: 'Quitar el vínculo',
+      message: `Las ${f.marcasEnErp} marcas de ${f.nombre} que están en el ERP se sacan del ERP.`,
+      acceptLabel: 'Quitar',
+      rejectLabel: 'Volver',
+      accept: () => void this.quitarAhora(f),
+    });
+  }
+
+  private async quitarAhora(f: FilaPersona): Promise<void> {
     try {
       await this.api.del(`/integraciones/erpnext/personas/${f.empleadoId}`);
       this.previa.set(null);
@@ -427,6 +501,54 @@ export class IntegracionesConfig implements OnInit {
     return f.cambios.some((c) => c.regla !== 'cargo') || f.alErp.length > 0;
   }
 
+  // ---------- marcas al ERP ----------
+
+  async cargarMarcas(): Promise<void> {
+    if (this.refresco) clearTimeout(this.refresco);
+    this.cargandoMarcas.set(true);
+    try {
+      const m = await this.api.get<MarcasErp>('/integraciones/erpnext/marcas');
+      this.marcas.set(m);
+      // Mientras manda el historial, el avance se actualiza solo.
+      if (this.estado()?.activa && this.estado()?.marcas && (m.porMandar || m.porBorrar)) {
+        this.refresco = setTimeout(() => void this.cargarMarcas(), 5000);
+      }
+    } catch (e) {
+      this.error(e, 'No se pudo leer el estado de las marcas');
+    } finally {
+      this.cargandoMarcas.set(false);
+    }
+  }
+
+  cambiarMarcas(prender: boolean): void {
+    if (!prender) {
+      void this.guardar({ marcas: false });
+      return;
+    }
+    const m = this.marcas();
+    const faltan = m ? m.porMandar : 0;
+    this.confirmar.confirm({
+      header: 'Mandar las marcas al ERP',
+      message: faltan
+        ? `Se ${faltan === 1 ? 'manda 1 marca' : `mandan ${this.num(faltan)} marcas`} de las fichas vinculadas al ERP (lo que falta del historial), como registros sin calcular. La app sigue funcionando mientras tanto. Después, cada marca nueva va sola.`
+        : 'El ERP ya tiene todas las marcas de las fichas vinculadas. Desde ahora, cada marca nueva va sola.',
+      acceptLabel: 'Mandar',
+      rejectLabel: 'Volver',
+      accept: () => void this.guardar({ marcas: true }),
+      reject: () => this.estado.update((e) => (e ? { ...e } : e)),
+    });
+  }
+
+  async reintentarMarcas(): Promise<void> {
+    try {
+      const r = await this.api.post<{ reintentadas: number }>('/integraciones/erpnext/marcas/reintentar', {});
+      this.toast.add({ severity: 'success', summary: `${r.reintentadas} ${r.reintentadas === 1 ? 'marca' : 'marcas'} otra vez en camino` });
+      await this.cargarMarcas();
+    } catch (e) {
+      this.error(e, 'No se pudo reintentar');
+    }
+  }
+
   // ---------- envios al ERP ----------
 
   async cargarEnvios(): Promise<void> {
@@ -449,6 +571,11 @@ export class IntegracionesConfig implements OnInit {
     } catch (e) {
       this.error(e, 'No se pudo reintentar');
     }
+  }
+
+  /** 26062 → "26.062", como el resto de la app. */
+  num(n: number): string {
+    return n.toLocaleString('es-BO');
   }
 
   /** Los campos del ERP en palabras: "teléfono, dirección". */

@@ -1,15 +1,19 @@
 # Integración con ERPNext (RRHH)
 
-> **Estado (2026-09-30):** decidido, con las **fases 1 y 1b hechas**
-> (ADR-047 y 048), en la rama `feat/erpnext` (tag `antes-de-erpnext` = la
+> **Estado (2026-09-30):** decidido, con las **fases 1, 1b y 2 hechas**
+> (ADR-047, 048 y 049), en la rama `feat/erpnext` (tag `antes-de-erpnext` = la
 > versión independiente).
 > - Fase 1: conexión, emparejar personas y datos desde el ERP.
 > - Fase 1b: el contacto hacia el ERP, por una cola, y la actualización
 >   automática.
+> - Fase 2: las marcas al ERP, todo el historial y las nuevas.
 >
 > Las decisiones están en §0 y el análisis con datos reales en §9, que
-> corrigen partes de §1 a §7. **Qué se cambió en cada fase, en la app y en el
-> ERP, y cómo deshacerlo:** [`22_BITACORA_ERPNEXT.md`](22_BITACORA_ERPNEXT.md).
+> corrigen partes de §1 a §7.
+> - **Qué se cambió en cada fase, en la app y en el ERP, y cómo deshacerlo:**
+>   [`22_BITACORA_ERPNEXT.md`](22_BITACORA_ERPNEXT.md).
+> - **Qué hay que repetir en producción y por qué:**
+>   [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
 
 Objetivo: tener conectadas las dos apps. La asistencia, los permisos y el
 organigrama viven acá; ERPNext usa esos datos para la planilla, las ventas y
@@ -199,8 +203,8 @@ módulo **apagado** (§8).
 **Fase 1b: el contacto hacia el ERP y la actualización automática** (hecha,
 ADR-048)
 - **Cola de envíos** (`erp_envio`): lo que la app escribe en el ERP sale por
-  ahí, con reintentos. Se ve en Configuración → Integraciones → "Envíos al
-  ERP".
+  ahí, con reintentos. Se ve en Configuración → Integraciones → "Envíos del
+  contacto".
 - **El contacto** que se edita en la app (Mi perfil o RRHH) va al empleado
   del ERP. Son 7 campos, solo los distintos, y nunca se borra nada allá.
 - **La vista previa muestra los dos sentidos:** lo que viene del ERP y lo que
@@ -211,10 +215,14 @@ ADR-048)
   los 56 de `gemmatex-dev` no lo tienen. Hasta que RRHH lo complete allá, el
   ERP rechaza el contacto (§6).
 
-**Fase 2: marcas** (~1 semana)
-- **Todo el historial** de las fichas emparejadas, en tandas y sin duplicar.
-- Después, cada marca nueva. Las marcas manuales y las borradas por RRHH
-  también viajan.
+**Fase 2: marcas** (hecha, ADR-049)
+- **Todo el historial** de las fichas emparejadas, en tandas de 100 y sin
+  duplicar. En dev fueron 26 062 marcas en unos 4 minutos.
+- Después, cada marca nueva, en menos de un minuto. Las manuales también
+  van, y las que se borran en la app se sacan del ERP.
+- **Si una ficha cambia de persona,** sus marcas se mueven: se sacan de la
+  anterior y se mandan a la nueva.
+- Es una casilla aparte en Integraciones, con el avance y los errores.
 
 **Fase 3: asistencia** (~1 semana)
 - El día calculado de cada persona como Attendance confirmada. Los días con

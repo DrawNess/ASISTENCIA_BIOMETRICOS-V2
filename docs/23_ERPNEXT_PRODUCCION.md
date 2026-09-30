@@ -1,0 +1,175 @@
+# Llevar la integración con ERPNext a producción
+
+Qué hay que repetir en producción de lo que se hizo en desarrollo, en qué
+orden y **por qué**. Todo lo de las fases 0 a 2 se hizo contra el ERP de
+desarrollo (`gemmatex-dev`) y la base de prueba (8083). **Nada de eso llega
+solo a producción.**
+
+- El plan y las decisiones están en
+  [`19_INTEGRACION_ERPNEXT.md`](19_INTEGRACION_ERPNEXT.md).
+- Lo que se cambió en cada fase está en
+  [`22_BITACORA_ERPNEXT.md`](22_BITACORA_ERPNEXT.md).
+
+> **Estado (2026-09-30):** todavía no hay ERP de producción. Falta decidir
+> dónde vive (doc 19 §7). Este documento es la lista para ese día.
+
+## 1. Por qué hay que repetirlo
+
+Lo que hace funcionar la integración es de cuatro tipos, y **solo el primero
+viaja con el código**:
+
+| Qué | ¿Llega solo a producción? | Ejemplos |
+|---|---|---|
+| **Código y migraciones** | **Sí**, con el merge a `master` y `deploy.sh` | el módulo `integraciones`, las tablas `erp_vinculo`, `erp_envio` y `erp_marca`, las pantallas |
+| **Configuración del servidor de la app** | **No:** se escribe en cada servidor | `ERP_URL`, `ERP_API_KEY`, `ERP_API_SECRET`, `ERP_COMPANIA` |
+| **Configuración del ERP** | **No:** se hace en cada sitio del ERP | el usuario de integración y su clave; el género y las fechas de cada empleado; más adelante, tipos de licencia y feriados |
+| **Datos y decisiones** | **No:** viven en cada base | qué ficha es qué empleado del ERP, los datos traídos, las marcas mandadas, la compañía elegida, las casillas prendidas |
+
+**En concreto, lo que hoy está hecho en desarrollo no sirve en producción:**
+- **Las 26 062 marcas** están en `gemmatex-dev`, un sitio de prueba con la
+  compañía "GEMMATEX (Demo)". El ERP de producción no tiene ninguna.
+- **Los 46 vínculos** están en la base 8083, una copia de desarrollo.
+  - Apuntan a los códigos `HR-EMP-…` de `gemmatex-dev`, que en el ERP real
+    pueden ser otros.
+  - Las fichas de producción también son otras: sus números no coinciden.
+- **La clave del usuario de integración** es de `gemmatex-dev`. No abre otro
+  sitio, y no debe abrirlo: cada sitio tiene su usuario y su clave.
+- **Los datos de prueba no son reales:** el teléfono cambiado o la fecha de
+  ingreso tocada a propósito se hicieron solo para probar.
+
+**Y lo que se aprendió en desarrollo va a pasar igual en producción** si los
+datos están igual:
+- El ERP rechaza cualquier cambio de un empleado sin género, fecha de
+  nacimiento o fecha de ingreso. En desarrollo faltaba el género en los 56.
+- Al traer la fecha de ingreso del ERP, cambian los saldos de vacaciones. En
+  desarrollo, de 4480 a 850 días ganados.
+- El cargo del ERP no coincide con el del organigrama en 33 de 43 personas.
+
+Por eso se repite **paso a paso y revisando**: no se copia nada de
+desarrollo.
+
+## 2. Antes de empezar
+
+1. **Decidir dónde vive el ERP de producción y cómo se conectan** (doc 19 §4
+   y §7).
+   - **Por qué:** la app está en el VPS y hoy el ERP está en una PC detrás
+     del router. **El VPS no llega a la PC:** sin túnel, VPN o un ERP en un
+     servidor accesible, no hay integración.
+2. **Sacar copia de las dos bases:** la de la app (doc 11) y la del ERP
+   (`bench --site <sitio> backup`).
+   - **Por qué:**
+     - la fase 1 cambia datos de las fichas y los saldos;
+     - la fase 2 crea miles de registros en el ERP.
+   - Con copia se vuelve atrás en minutos.
+3. **Llevar el módulo a `master` y desplegar, con la integración apagada.**
+   - **Por qué:**
+     - apagada, la app no llama al ERP y funciona como hoy (modo
+       independiente);
+     - desplegar solo agrega las tablas, vacías;
+     - se prende recién cuando todo lo de abajo está listo.
+
+## 3. Paso a paso, con el porqué de cada uno
+
+### Fase 0 · En el ERP de producción
+
+1. **Crear el usuario de integración**, con roles **HR User y HR Manager**
+   (no System Manager). En desarrollo es
+   `integracion.asistencia@gemmatex.test`.
+   - **Por qué:**
+     - la app entra con su propia cuenta y lo mínimo que necesita;
+     - todo lo que haga queda firmado con ese usuario en el historial del
+       ERP: se puede auditar, y deshacer si hace falta;
+     - la app propia (`gemmatex_inventory`) no deja que alguien sin System
+       Manager toque venta, cobranza, sucursal o usuario de un empleado.
+2. **Generar su clave y cargarla en el servidor de la app** (el `.env` de
+   producción: `ERP_URL`, `ERP_API_KEY`, `ERP_API_SECRET`, `ERP_COMPANIA`).
+   - **Por qué:**
+     - la clave nunca va al repositorio ni a la base;
+     - cada instalación tiene la suya;
+     - sin ella, la app no llama al ERP.
+3. **Completar en el ERP el género, la fecha de nacimiento y la fecha de
+   ingreso de cada empleado.**
+   - **Por qué:**
+     - Frappe HR los exige para guardar un empleado;
+     - sin ellos, el ERP rechaza el contacto que manda la app (fase 1b);
+     - lo completa RRHH en el ERP, que es el dueño de esos datos.
+4. **(Para las fases 3 y 4) crear los tipos de licencia en español y las listas
+   de feriados.**
+   - **Por qué:**
+     - los permisos aprobados van al ERP con su tipo;
+     - el ERP cuenta los días según la lista de feriados;
+     - sin ellos, el ERP rechaza las licencias.
+
+### Fase 1 · Personas
+
+1. **Elegir la compañía y "Probar conexión"** (Configuración →
+   Integraciones).
+   - **Por qué:** en desarrollo era "GEMMATEX (Demo)". En producción es la
+     compañía real, y la prueba confirma que el servidor llega al ERP con la
+     clave nueva.
+2. **Emparejar las personas otra vez.**
+   - **Por qué:**
+     - los vínculos viven en la base de cada instalación;
+     - los de desarrollo apuntan a `gemmatex-dev`;
+     - la app sugiere por nombre (en desarrollo acertó sola en 46 de 47),
+       pero **RRHH confirma cada una**: un vínculo equivocado manda los datos
+       y las marcas de una persona a otra.
+3. **"Ver qué cambia", revisar los saldos de vacaciones y recién después
+   "Aplicar".**
+   - **Por qué:** la fecha de ingreso del ERP recalcula el saldo de cada
+     persona. RRHH tiene que estar de acuerdo antes de que la gente vea un
+     saldo distinto.
+4. **Decidir los cargos** (doc 19, pendiente).
+   - **Por qué:** el cargo arma el organigrama: de él salen el jefe, quién
+     aprueba los permisos y los roles. Por eso no se aplica en bloque.
+
+### Fase 1b · Contacto y actualización automática
+
+1. **Prender la integración** y mirar "Envíos del contacto" los primeros días.
+   - **Por qué:**
+     - es la primera vez que la app escribe en el ERP real;
+     - si el ERP rechaza algo (un dato obligatorio que falta), ahí se ve el
+       motivo y se reintenta después de arreglarlo.
+2. **Decidir si se prende "Traer los cambios del ERP solo".**
+   - **Por qué:**
+     - con la casilla prendida, cada 15 minutos la app toma lo que RRHH
+       cambie en el ERP: nombres, fechas, sueldo, bajas;
+     - una baja en el ERP desactiva la ficha: conviene que RRHH lo sepa
+       antes.
+
+### Fase 2 · Marcas
+
+1. **Prender "Mandar las marcas al ERP"**, fuera del horario de trabajo y con
+   la copia del ERP recién hecha.
+   - **Por qué:**
+     - el ERP de producción no tiene ninguna marca;
+     - "desde siempre" es todo el historial de producción: en desarrollo
+       fueron 26 062 en menos de 4 minutos, y en producción serán más;
+     - si algo sale mal, se vuelve a la copia.
+2. **Al terminar, comparar las cantidades.** En Integraciones, las marcas
+   "en el ERP" tienen que ser todas las de las fichas vinculadas, con 0
+   errores.
+   - **Por qué:** es la prueba de que el ERP tiene lo mismo que la app. Desde
+     ahí, cada marca nueva llega sola en menos de un minuto.
+
+## 4. Qué no se lleva a producción
+
+| Qué | Por qué no |
+|---|---|
+| `.env.erp` y la clave de `gemmatex-dev` | Son de desarrollo; producción tiene su usuario y su clave |
+| La base 8083 (vínculos, datos traídos, marcas mandadas) | Es una copia de desarrollo con datos de prueba |
+| `docker/compose.erp.yml` | Es solo para el segundo entorno de desarrollo |
+| `docker/erp-proxy-prueba.mjs` | Es un intermediario de prueba: no escribe en el ERP |
+| `scripts/dev/*.sql` | Cargan datos de prueba (nunca en producción) |
+| El usuario `integracion.asistencia@gemmatex.test` | Existe solo en `gemmatex-dev` |
+
+## 5. Cómo volver atrás en producción
+
+- **Apagar la integración:** la app sigue sola, como hoy. Lo que estaba en
+  camino queda esperando.
+- **Sacar del ERP las marcas que mandó la app:** todas tienen como dueño al
+  usuario de integración, así que se filtran por él y se borran. También se
+  puede restaurar la copia del ERP.
+- **Deshacer los datos traídos a las fichas:** el valor anterior de cada
+  campo está en la auditoría (`erp.traer_datos`). También se puede restaurar
+  la copia de la app.

@@ -1,4 +1,4 @@
-<!-- Configuracion → Integraciones: ERPNext (ADR-047 y 048). En el ERP solo se escribe el contacto. -->
+<!-- Configuracion → Integraciones: ERPNext (ADR-047, 048 y 049). En el ERP se escribe el contacto y las marcas. -->
 <p-confirmdialog />
 
 @let e = estado();
@@ -395,14 +395,103 @@
       }
     </section>
 
-    <!-- ============ 3 · Envios al ERP ============ -->
+    <!-- ============ 3 · Marcas al ERP ============ -->
     <section class="gx-card">
       <div class="flex flex-wrap items-center gap-3">
         <div class="min-w-0 flex-1">
-          <h2>3 · Envíos al ERP</h2>
+          <h2>3 · Marcas al ERP</h2>
           <p class="text-gx-muted mt-1 text-sm">
-            Lo que la app escribe en el ERP (hoy, el contacto) sale por esta cola: guardar en la app no espera al ERP. Si
-            el ERP no responde, se reintenta solo; si rechaza el dato, queda acá con el motivo.
+            Cada marca de una ficha vinculada va al ERP como registro (Employee Checkin), sin calcular: el día lo calcula
+            la app. Primero todo el historial, de la más vieja a la más nueva; después cada marca nueva, en menos de un
+            minuto. Si una marca se borra en la app o la ficha cambia de persona, se saca del ERP.
+          </p>
+        </div>
+        <p-button
+          label="Actualizar"
+          icon="pi pi-refresh"
+          severity="secondary"
+          [text]="true"
+          [loading]="cargandoMarcas()"
+          (onClick)="cargarMarcas()"
+        />
+        @if (marcas()?.errores) {
+          <p-button label="Reintentar" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="reintentarMarcas()" />
+        }
+      </div>
+
+      @if (e) {
+        <label class="border-gx-border-soft mt-3 flex items-center gap-2 rounded-lg border px-3 py-2">
+          <p-checkbox
+            [binary]="true"
+            inputId="erp-marcas"
+            [ngModel]="e.marcas"
+            [disabled]="guardando() || !e.activa"
+            (ngModelChange)="cambiarMarcas($event)"
+          />
+          <span class="text-sm font-semibold">Mandar las marcas al ERP</span>
+          <span class="text-gx-muted text-xs">{{ e.activa ? '' : '· Con la integración prendida.' }}</span>
+        </label>
+      }
+
+      @if (marcas(); as m) {
+        <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+          <span><b>{{ num(m.enviadas) }}</b> de {{ num(m.total) }} en el ERP</span>
+          <span class="text-gx-muted">{{ num(m.porMandar) }} por mandar</span>
+          @if (m.porBorrar) {
+            <span class="text-gx-muted">{{ num(m.porBorrar) }} por sacar</span>
+          }
+          <span [class.text-gx-danger]="m.errores" [class.font-semibold]="m.errores">{{ num(m.errores) }} con error</span>
+        </div>
+        <div
+          class="bg-gx-border-soft mt-2 h-2 overflow-hidden rounded-full"
+          role="progressbar"
+          aria-label="Marcas en el ERP"
+          [attr.aria-valuenow]="avanceMarcas()"
+          aria-valuemin="0"
+          aria-valuemax="100"
+        >
+          <div class="bg-gx-primary h-full rounded-full transition-all" [style.width.%]="avanceMarcas()"></div>
+        </div>
+        @if (m.trabajador.pausaHasta) {
+          <p class="text-gx-danger mt-2 text-xs font-semibold">
+            El ERP no responde: se vuelve a probar a las {{ m.trabajador.pausaHasta | date: 'HH:mm' }}
+            ({{ m.trabajador.ultimoError }}).
+          </p>
+        } @else if (e?.marcas && (m.porMandar || m.porBorrar)) {
+          <p class="text-gx-muted mt-2 text-xs">Mandando… el avance se actualiza solo.</p>
+        }
+
+        @if (m.motivos.length) {
+          <table class="mt-3 w-full text-sm">
+            <thead>
+              <tr class="text-gx-muted border-gx-border-soft border-b text-left text-xs">
+                <th class="py-2 pr-3 font-semibold">El ERP no aceptó</th>
+                <th class="py-2 text-right font-semibold">Marcas</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (x of m.motivos; track $index) {
+                <tr class="border-gx-border-soft border-b">
+                  <td class="py-2 pr-3">
+                    {{ x.estado === 'no_se_borra' ? 'No se pudo sacar del ERP: ' : '' }}{{ x.motivo ?? 'sin motivo' }}
+                  </td>
+                  <td class="py-2 text-right font-semibold">{{ num(x.cantidad) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      }
+    </section>
+
+    <!-- ============ 4 · Envios del contacto ============ -->
+    <section class="gx-card">
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="min-w-0 flex-1">
+          <h2>4 · Envíos del contacto</h2>
+          <p class="text-gx-muted mt-1 text-sm">
+            El contacto que la app escribe en el ERP sale por esta cola: guardar en la app no espera al ERP. Si el ERP no
+            responde, se reintenta solo; si rechaza el dato, queda acá con el motivo.
           </p>
         </div>
         <p-button

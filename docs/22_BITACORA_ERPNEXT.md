@@ -3,10 +3,12 @@
 Qué se cambió en cada fase, **en nuestra app** y **en el ERP**, cómo se probó
 y cómo deshacerlo. Se completa al cerrar cada fase.
 
-El plan y las decisiones están en
-[`19_INTEGRACION_ERPNEXT.md`](19_INTEGRACION_ERPNEXT.md), y el porqué de cada
-cosa en los ADR-046, 047 y 048 de
-[`01_VISION_Y_DECISIONES.md`](01_VISION_Y_DECISIONES.md).
+- **El plan y las decisiones** están en
+  [`19_INTEGRACION_ERPNEXT.md`](19_INTEGRACION_ERPNEXT.md), y el porqué de
+  cada cosa, en los ADR-046 a 049 de
+  [`01_VISION_Y_DECISIONES.md`](01_VISION_Y_DECISIONES.md).
+- **Qué hay que repetir en producción, y por qué:**
+  [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
 
 ## Resumen
 
@@ -14,11 +16,16 @@ cosa en los ADR-046, 047 y 048 de
 |---|---|---|---|---|
 | 0 · Preparar | 2026-09-29 | `ca1bd54`, `7c20921` | Documentos, segundo entorno de dev (8083) | **Se creó** el usuario de integración con su clave |
 | 1 · Personas | 2026-09-29 | `d185a4d` | Emparejar personas, datos desde el ERP, candados en la ficha | **Nada.** Solo lectura |
-| 1b · Contacto y automático | 2026-09-30 | `eecc7ed` (arreglo) y `feat(erpnext): fase 1b` | Cola de envíos, contacto hacia el ERP, actualización automática | **Nada cambió.** La app ya puede escribir el contacto, pero el ERP rechazó los dos intentos (falta el género) |
+| 1b · Contacto y automático | 2026-09-30 | `eecc7ed` (arreglo) y `73860e5` | Cola de envíos, contacto hacia el ERP, actualización automática | **Nada cambió.** La app ya puede escribir el contacto, pero el ERP rechazó los dos intentos (falta el género) |
+| 2 · Marcas | 2026-09-30 | `feat(erpnext): fase 2` | Envío de marcas: historial y nuevas, borradas y movidas | **Se crearon 26 062 marcas** (Employee Checkin), todo el historial |
 
-**Lo único que existe hoy en el ERP por esta integración** es el usuario
-`integracion.asistencia@gemmatex.test` y su clave (fase 0). No se creó ni
-cambió ningún empleado, licencia, feriado ni configuración.
+**Lo que existe hoy en el ERP por esta integración:**
+- el usuario `integracion.asistencia@gemmatex.test` y su clave (fase 0);
+- **26 062 marcas** (Employee Checkin), todas creadas por ese usuario (fase
+  2).
+
+No se creó ni cambió ningún empleado, asistencia, licencia, feriado ni
+configuración.
 
 ### Cómo ver en el ERP lo que hizo la app
 
@@ -29,9 +36,13 @@ cambió ningún empleado, licencia, feriado ni configuración.
   actividad.
 - Para ver todo junto: la lista **Version** filtrada por
   *Propietario = integracion.asistencia@gemmatex.test*.
-- **Verificado el 2026-09-30:** 0 versiones de ese usuario, y 0 empleados,
-  marcas, asistencias, licencias, tipos de licencia o listas de feriados
-  modificados por él.
+- **Verificado el 2026-09-30, antes de la fase 2:** 0 versiones de ese
+  usuario, y 0 empleados, marcas, asistencias, licencias, tipos de licencia o
+  listas de feriados modificados por él.
+- **Verificado después de la fase 2:**
+  - 26 062 marcas, todas suyas y todas sin calcular;
+  - 24 marcas borradas por él (las de las pruebas, en "Deleted Document");
+  - 0 empleados modificados, 0 asistencias y 0 licencias.
 
 ---
 
@@ -193,8 +204,8 @@ los datos del ERP lleguen solos, sin apretar el botón.
   - Mientras falten, el ERP rechaza cualquier cambio de la app en esas
     personas.
   - La app lo avisa en la vista previa ("el ERP no va a aceptar el
-    contacto…") y en "Envíos al ERP" muestra el motivo. Se completa en el ERP,
-    que es el dueño de esos datos.
+    contacto…"), y en "Envíos al ERP" (hoy "Envíos del contacto") muestra el
+    motivo. Se completa en el ERP, que es el dueño de esos datos.
 
 ### Cómo se probó sin escribir en el ERP
 
@@ -278,7 +289,8 @@ los datos del ERP lleguen solos, sin apretar el botón.
     - la vista previa muestra filas "Va al ERP" y el aviso de datos
       obligatorios;
     - sección nueva **"3 · Envíos al ERP"**: en cola, errores con su motivo y
-      "Reintentar", y los últimos enviados;
+      "Reintentar", y los últimos enviados. Desde la fase 2 se llama "4 ·
+      Envíos del contacto";
   - **Mi perfil:** el aviso dice que el contacto se guarda también en el ERP.
 - **Auditoría:** `erp.reintentar`. `erp.traer_datos` sin usuario es la
   automática.
@@ -319,6 +331,117 @@ los datos del ERP lleguen solos, sin apretar el botón.
 
 ---
 
+## Fase 2 · Las marcas al ERP (2026-09-30, ADR-049)
+
+Objetivo: que el ERP tenga todas las marcas de las fichas vinculadas, como
+registro y desde siempre, y después cada marca nueva.
+
+### En el ERP
+
+- **Qué hace la app desde esta fase** (solo con la integración y la casilla
+  "Mandar las marcas al ERP" prendidas):
+  - **Crea** Employee Checkin, de a 100 con `frappe.client.insert_many`, o de
+    a uno si una tanda falla. Cada una lleva `employee`, `time`, `device_id` y
+    `skip_auto_attendance = 1`.
+  - **Borra** un Employee Checkin (`DELETE`) cuando la marca se borra en la
+    app, o cuando la ficha cambia de persona o se le quita el vínculo.
+  - **Nunca** toca empleados, asistencias ni otra cosa.
+- **Qué se escribió en `gemmatex-dev`:**
+  - **26 062 marcas:** todo el historial de las 46 fichas vinculadas (44
+    personas), del 2025-05-28 al 2026-09-23, en 222 segundos.
+  - **Por equipo:** LPZ · LA_PAZ-ILLAMPU 23 144, LLOJETA · ALMACEN_CENTRAL
+    2114, STCZ · SANTA_CRUZ 412, CBBA · COCHABAMBA 141, SATELITE ·
+    El_ALTO-SATELITE 134 y CEIBO · El_ALTO-CEIBO 117.
+  - **Pruebas que crearon y borraron marcas** (24 borradas en total):
+    - 2 marcas manuales de prueba, creadas y borradas;
+    - las 11 marcas de una ficha, movidas a un empleado del ERP sin ficha
+      (HR-EMP-00018) y devueltas: se borraron 11 de cada lado y se volvieron
+      a crear 11 en su persona.
+  - **Quedaron las 26 062.** HR-EMP-00018 terminó sin marcas.
+
+### Cómo se probó
+
+- **Primera parte, con Playwright en 8083, contra el ERP de desarrollo (18
+  comprobaciones):**
+  - el historial completo, sin errores ni repetidos;
+  - 5 marcas al azar son iguales en el ERP: persona, hora de La Paz, equipo
+    y sin calcular;
+  - una marca manual llega en menos de un minuto, y al borrarla se saca;
+  - una respuesta perdida (se borró a propósito su fila en `erp_marca`) se
+    vuelve a mandar: el ERP dice que ya está y se usa la que había, sin
+    duplicar;
+  - un error se ve con su motivo y se reintenta.
+- **Un fallo, que era de la prueba:** revisó el texto de la confirmación
+  antes de que el diálogo se dibujara.
+- **Segunda parte (15/15):**
+  - la pantalla dice "26.062 de 26.062 en el ERP";
+  - cambiar el vínculo avisa y mueve las 11 marcas, y volverlo las devuelve;
+  - con la casilla apagada no se manda nada;
+  - al prenderla, la confirmación dice "Se manda 1 marca" y se pone al día;
+  - la marca borrada se saca del ERP.
+- **Después, leyendo el ERP directamente:** los números de arriba.
+
+### En nuestra app
+
+- **Base de datos:**
+  - tabla nueva **`erp_marca`** (migración `20260930160000_erp_marca`): qué
+    marca es qué registro del ERP, de qué ficha, a qué persona se mandó y en
+    qué estado está (enviada, error o no se pudo borrar). Sin FK a
+    `marcacion`, a propósito: si la marca se borra, la fila queda para
+    sacarla del ERP;
+  - el ajuste `integracion.erpnext` suma `marcas`.
+- **API** (`apps/api/src/integraciones/`):
+  - **`erp-marcas.service.ts`** (nuevo): el trabajador.
+    - Cada 30 s compara las marcas con `erp_marca`: primero saca lo que
+      sobra en el ERP y después manda lo que falta, en tandas de 100.
+    - Si queda más, sigue enseguida. Si el ERP no responde, se pausa 1, 5, 15
+      y 60 minutos.
+  - **`erpnext.cliente.ts`:** `crearCheckins` (tandas, con 90 s de espera),
+    `crearCheckin`, `checkinExistente` y `borrarCheckin`;
+  - **`integraciones.service.ts`:**
+    - el resumen de marcas y "Reintentar";
+    - en "Emparejar", cuántas marcas de cada ficha están en el ERP;
+    - la casilla nueva en la configuración;
+  - **rutas nuevas:** `GET /integraciones/erpnext/marcas` y
+    `POST /integraciones/erpnext/marcas/reintentar`. `PUT
+    /integraciones/erpnext` acepta `marcas`.
+- **Dominio** (`libs/domain/src/integraciones/erp-marcas.ts`, 5 pruebas): la
+  hora como la guarda el ERP (`horaParaErp`) y el equipo (`equipoParaErp`).
+- **Pantallas (Integraciones):**
+  - **sección nueva "3 · Marcas al ERP":** la casilla (con confirmación de
+    cuántas van), cuántas están en el ERP, cuántas faltan, cuántas sacar,
+    errores por motivo con "Reintentar" y la barra de avance, que se
+    actualiza sola mientras manda;
+  - **cambiar, quitar o "no va"** en una ficha con marcas en el ERP avisa
+    cuántas se mueven;
+  - la cola del contacto pasa a **"4 · Envíos del contacto"**;
+  - los números se muestran como en el resto de la app (26.062).
+- **Auditoría:** `erp.reintentar_marcas`. Prender o apagar la casilla queda en
+  `integracion.configurar`.
+
+### Qué quedó en la base de prueba (8083)
+
+- Integración **apagada** y casilla de marcas **apagada**. El registro
+  `erp_marca` tiene las 26 062 enviadas, y el ERP, las mismas.
+- Las 2 marcas manuales de prueba se borraron, en la app y en el ERP.
+- La ficha que se movió volvió a su persona, con sus datos traídos otra vez.
+- Al prender de nuevo, se pone al día solo: manda lo nuevo y saca lo borrado
+  mientras estuvo apagado.
+
+### Cómo deshacer
+
+- **Apagar la casilla** (o la integración): no se manda ni se saca nada más.
+- **Sacar del ERP todas las marcas de la integración:** son las de dueño
+  `integracion.asistencia@gemmatex.test`. En el ERP: la lista Employee
+  Checkin filtrada por ese dueño, y borrar. Por consola:
+  `bench --site gemmatex-dev execute` con un script que borre los
+  `Employee Checkin` de ese dueño.
+- **Después de sacarlas, vaciar el registro de la app**
+  (`delete from erp_marca`). Si no, la app cree que siguen allá. Con el
+  registro vacío y la casilla prendida, las vuelve a mandar.
+
+---
+
 ## Pendiente
 
 - **Decisiones del usuario:**
@@ -329,8 +452,9 @@ los datos del ERP lleguen solos, sin apretar el botón.
     43 personas.
   - Subir la rama `feat/erpnext` y el tag `antes-de-erpnext`.
   - Llevar el arreglo `eecc7ed` a `master`.
-- **Fases que siguen** (doc 19, §5): 2 (marcas, desde siempre), 3 (día
-  calculado), 4a y 4b (permisos y copia de saldos), 5 (planilla) y 6
-  (control).
+- **Fases que siguen** (doc 19, §5): 3 (día calculado), 4a y 4b (permisos y
+  copia de saldos), 5 (planilla) y 6 (control).
+- **Producción:** lo que hay que repetir allá está en
+  [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
 - **Para las fases 3 y 4, en `gemmatex-dev`:** tipos de licencia en español
   y listas de feriados.

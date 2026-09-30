@@ -775,6 +775,26 @@ model ErpEnvio {
   @@map("erp_envio")
 }
 
+/// Que marca de la app es que Employee Checkin del ERP (ADR-049). Sin FK a
+/// marcacion a proposito: si la marca se borra, la fila queda para borrarla
+/// tambien en el ERP. Una marca sin fila (de una ficha vinculada) = por mandar.
+model ErpMarca {
+  marcacionId Int      @id @map("marcacion_id")
+  empresaId   Int      @map("empresa_id")
+  empleadoId  Int      @map("empleado_id") // la ficha de la marca
+  erpEmpleado String   @map("erp_empleado") // a quien se mando
+  erpCheckin  String?  @map("erp_checkin") // 'EMP-CKIN-09-2026-000001'; NULL si el ERP la rechazo
+  /// enviada | error (el ERP no la acepto) | no_se_borra (el ERP no la dejo borrar)
+  estado      String
+  ultimoError String?  @map("ultimo_error")
+  enviada     DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([empresaId, estado])
+  @@index([empleadoId])
+  @@index([erpCheckin])
+  @@map("erp_marca")
+}
+
 model Ajuste {
   empresaId Int    @map("empresa_id")
   clave     String
