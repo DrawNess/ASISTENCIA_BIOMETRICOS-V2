@@ -1,8 +1,8 @@
 # Integración con ERPNext (RRHH)
 
 > **Estado (2026-10-01):** decidido, con las **fases 1 a 1e, 2, 3 y 4a
-> hechas** (ADR-047 a 055), en la rama `feat/erpnext` (tag `antes-de-erpnext`
-> = la versión independiente).
+> hechas** (ADR-047 a 055). Desde el 2026-10-01 está en `master`, apagada
+> (tag `antes-de-erpnext` = la versión de antes).
 > - Fase 1: conexión, emparejar personas y datos desde el ERP.
 > - Fase 1b: el contacto hacia el ERP, por una cola, y la actualización
 >   automática.

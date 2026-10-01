@@ -64,7 +64,9 @@ desarrollo.
      - la fase 1 cambia datos de las fichas y los saldos;
      - la fase 2 crea miles de registros en el ERP.
    - Con copia se vuelve atrás en minutos.
-3. **Llevar el módulo a `master` y desplegar, con la integración apagada.**
+3. **Desplegar `master` con la integración apagada.** El módulo está en
+   `master` desde el 2026-10-01; el despliegue está en
+   `10_DESPLIEGUE_VPS_STAGING.md` §11.
    - **Por qué:**
      - apagada, la app no llama al ERP y funciona como hoy (modo
        independiente);

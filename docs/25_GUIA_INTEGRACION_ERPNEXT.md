@@ -8,8 +8,8 @@ paso a paso. Es la versión corta. El detalle está en:
   [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
 
 > **Estado (2026-10-01):**
-> - La integración está en la rama `feat/erpnext`, **todavía no en
->   `master`**. Desplegar `master` hoy no la trae.
+> - La integración está en `master` desde el 2026-10-01, **apagada**. El
+>   despliegue está en `10_DESPLIEGUE_VPS_STAGING.md` §11.
 > - Todavía no hay ERP de producción accesible desde el VPS.
 > - Se probó entera contra el ERP de desarrollo (`gemmatex-dev`).
 
@@ -132,7 +132,8 @@ ERP.
    Para probar, desde el VPS:
    `curl -s https://<erp>/api/method/ping` tiene que responder
    `{"message":"pong"}`.
-2. **Llevar la integración a `master` y desplegar con todo apagado.**
+2. **Desplegar `master` con todo apagado** (la integración ya está ahí; ver
+   `10_DESPLIEGUE_VPS_STAGING.md` §11).
    - Apagada, la app funciona como hoy. El despliegue solo agrega las tablas
      de la integración, vacías.
    - Trae 8 migraciones nuevas.
