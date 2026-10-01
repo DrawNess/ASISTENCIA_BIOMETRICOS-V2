@@ -72,11 +72,6 @@ export const routes: Routes = [
           import('./features/vacaciones/vacacion-detalle').then((m) => m.VacacionDetalle),
       },
       {
-        path: 'brecha-salarial',
-        loadComponent: () =>
-          import('./features/vacaciones/brecha-salarial').then((m) => m.BrechaSalarial),
-      },
-      {
         path: 'permisos/nuevo',
         loadComponent: () =>
           import('./features/permisos/permiso-nuevo').then((m) => m.PermisoNuevo),
@@ -90,6 +85,11 @@ export const routes: Routes = [
       {
         path: 'mi-perfil',
         loadComponent: () => import('./features/perfil/mi-perfil').then((m) => m.MiPerfil),
+      },
+      {
+        // Kardex del trabajador (ADR-054): todo lo de una persona para decidir
+        path: 'empleados/:id/kardex',
+        loadComponent: () => import('./features/kardex/kardex').then((m) => m.Kardex),
       },
       {
         path: 'empleados/:id/ficha',

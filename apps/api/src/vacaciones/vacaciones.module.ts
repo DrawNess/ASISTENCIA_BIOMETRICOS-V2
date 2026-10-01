@@ -5,7 +5,7 @@ import { ConfigModule } from '../config/config.module';
 import { VacacionesController } from './vacaciones.controller';
 import { VacacionesService } from './vacaciones.service';
 
-/** Vacaciones (ADR-022): saldo, ajustes de RRHH, importacion y brecha salarial. */
+/** Vacaciones (ADR-022): saldo, ajustes de RRHH e importacion. */
 @Module({
   imports: [AuthModule, ReportesModule, ConfigModule],
   controllers: [VacacionesController],

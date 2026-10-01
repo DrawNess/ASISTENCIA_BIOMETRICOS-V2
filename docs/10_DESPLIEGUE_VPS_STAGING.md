@@ -330,6 +330,61 @@ la web y reinicia.
 - **Base:** restaurar desde el respaldo solo si algo dañó datos (ver
   `11_BACKUPS.md`, "Restaurar").
 
+> **Desplegado el 2026-10-01**, ya en `c358295`. Producción estaba más atrás
+> de lo que decía esta sección: en `9e02c4d`, del 2026-09-16. Por eso fueron
+> 82 commits y 16 migraciones.
+>
+> El repo de producción está hoy en
+> `/srv/gemmatex/apps/ASISTENCIA_BIOMETRICOS-V2`, con el usuario `gemmatex`.
+> Unos cambios hechos a mano en el VPS (en `package.json` y
+> `pnpm-lock.yaml`) trabaron el `git pull --ff-only`. Quedaron guardados en
+> la rama local `respaldo-vps`, y `master` se igualó al de GitHub.
+
+## 11. Próximo despliegue: la integración con ERPNext, apagada (2026-10-01)
+
+**Qué trae:** la rama `feat/erpnext` (ADR-047 a 055), mezclada a `master`.
+La integración llega **apagada**: la app no llama al ERP hasta que se
+configure (`docs/25_GUIA_INTEGRACION_ERPNEXT.md`).
+- **Base de datos:** 8 migraciones.
+  - Crean `erp_vinculo`, `erp_envio`, `erp_marca`, `erp_asistencia`,
+    `erp_permiso` y `empleado_requisito`, todas vacías.
+  - Dos de ellas crean `documento_empleado` y `erp_vinculo.datos_erp`, y la
+    última las borra. Las dos están vacías: no se pierde ningún dato.
+  - Se probaron de corrido sobre una copia de una base al nivel de `master`:
+    sin errores, con los empleados y los permisos intactos.
+- **Dependencias y receptor:** sin cambios.
+- **Cambia para todos, aunque no se conecte el ERP:**
+  - el sueldo lo ven solo la persona y el admin. RRHH deja de verlo, ni
+    aunque se le dé el permiso (`sueldos.ver`, ADR-055);
+  - se quita la brecha salarial. La plantilla de vacaciones ya no lleva
+    carnet, género ni salario;
+  - llega el kardex del trabajador (`kardex.ver`, de fábrica para RRHH y
+    admin), con los documentos como "tiene / no tiene" (docs/24);
+  - aparece Configuración → Integraciones, solo para el admin, que dice
+    "Sin configurar".
+
+**Pasos en el VPS** (`/srv/gemmatex/apps/ASISTENCIA_BIOMETRICOS-V2`):
+1. Anotar lo que corre hoy: `git rev-parse --short HEAD` (`c358295`).
+2. Respaldo de la base: `bash tools/backup/backup-db.sh`.
+3. `bash deploy.sh` y esperar `== OK: prod actualizado a <hash> ==`.
+4. `pm2 status` (con `. $HOME/.nvm/nvm.sh` antes): `asist-api` y
+   `asist-receptor` en línea.
+
+**Verificación después del despliegue:**
+- [ ] Configuración → Integraciones dice "Sin configurar".
+- [ ] Empleados → "Kardex" de una persona: asistencia mes a mes,
+      vacaciones, permisos y documentos.
+- [ ] Mi perfil de un trabajador: ve su salario. RRHH, en la ficha de otra
+      persona, no lo ve.
+- [ ] El menú ya no tiene "Brecha salarial".
+- [ ] Las marcas siguen llegando (`pm2 logs asist-receptor`).
+
+**Rollback:**
+- **Código:** `git checkout c358295` y los pasos 2 a 7 de `deploy.sh`, sin
+  el `git pull`. Las tablas nuevas quedan vacías y el código anterior no las
+  mira.
+- **Base:** restaurar desde el respaldo solo si algo dañó datos.
+
 ---
 
 ## Resumen en una línea

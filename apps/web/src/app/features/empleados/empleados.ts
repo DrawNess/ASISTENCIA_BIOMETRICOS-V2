@@ -11,6 +11,7 @@ import { CheckboxModule } from 'primeng/checkbox';
 import { TagModule } from 'primeng/tag';
 import { ApiService, type AreaDto, type EmpleadoDto } from '../../core/api.service';
 import { AsignarHorario } from './asignar-horario';
+import { AuthService } from '../../core/auth.service';
 
 @Component({
   selector: 'app-empleados',
@@ -30,6 +31,8 @@ import { AsignarHorario } from './asignar-horario';
 })
 export class Empleados implements OnInit {
   private readonly api = inject(ApiService);
+  /** El kardex (ADR-054) lo ve quien tiene su permiso. */
+  readonly verKardex = inject(AuthService).tiene('kardex.ver');
   private readonly toast = inject(MessageService);
   private readonly fb = inject(FormBuilder);
 

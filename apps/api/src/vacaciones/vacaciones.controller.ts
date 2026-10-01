@@ -78,22 +78,6 @@ export class VacacionesController {
     return this.vacaciones.guardarConfig(u, r.data);
   }
 
-  /** Brecha salarial por genero, agrupada por cargo o por area. */
-  @Get('brecha')
-  @Permiso('vacaciones.brecha')
-  brecha(
-    @UsuarioActual() u: UsuarioSesion,
-    @Query('por') por = 'cargo',
-    @Query('sucursalId') sucursalId?: string,
-  ) {
-    const id = sucursalId ? Number.parseInt(sucursalId, 10) : undefined;
-    return this.vacaciones.brecha(
-      u,
-      por === 'area' ? 'area' : 'cargo',
-      Number.isNaN(id) ? undefined : id,
-    );
-  }
-
   /** Plantilla .xlsx con toda la gente ya listada. */
   @Get('plantilla')
   @Permiso('vacaciones.gestionar')

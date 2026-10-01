@@ -1,0 +1,139 @@
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { z } from 'zod';
+import type { UsuarioSesion } from '@asistencia/shared';
+import { SessionGuard } from '../auth/session.guard';
+import { Permiso, RolesGuard } from '../auth/roles.guard';
+import { UsuarioActual } from '../auth/usuario.decorator';
+import { IntegracionesService } from './integraciones.service';
+
+const configSchema = z.object({
+  activa: z.boolean().optional(),
+  compania: z.string().trim().max(140).nullable().optional(),
+  automatico: z.boolean().optional(),
+  marcas: z.boolean().optional(),
+  asistencia: z.boolean().optional(),
+  permisos: z.boolean().optional(),
+});
+
+const vinculoSchema = z.object({
+  /** 'HR-EMP-00001', o null para "no va al ERP". */
+  erpEmpleado: z.string().trim().min(1).max(140).nullable(),
+});
+
+const idsSchema = z.object({
+  empleadoIds: z.array(z.number().int().positive()).max(5000).optional(),
+});
+
+const envioIdsSchema = z.object({
+  ids: z.array(z.number().int().positive()).max(5000).optional(),
+});
+
+function parse<T>(schema: z.ZodType<T>, body: unknown): T {
+  const r = schema.safeParse(body ?? {});
+  if (!r.success) throw new BadRequestException(r.error.issues[0]?.message ?? 'Datos invalidos');
+  return r.data;
+}
+
+/**
+ * Integracion con ERPNext (ADR-047 a 051). Solo quien gestiona las
+ * integraciones (admin de fabrica). En el ERP se escribe el contacto, las
+ * marcas, la asistencia de cada dia y las licencias.
+ */
+@Controller('integraciones/erpnext')
+@UseGuards(SessionGuard, RolesGuard)
+@Permiso('integraciones.gestionar')
+export class IntegracionesController {
+  constructor(private readonly integraciones: IntegracionesService) {}
+
+  @Get()
+  estado(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.estado(u.empresaId);
+  }
+
+  @Put()
+  guardar(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    return this.integraciones.guardar(u, parse(configSchema, body));
+  }
+
+  @Post('probar')
+  @HttpCode(200)
+  probar(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.probar(u);
+  }
+
+  @Get('personas')
+  personas(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.personas(u);
+  }
+
+  @Put('personas/:empleadoId')
+  vincular(@UsuarioActual() u: UsuarioSesion, @Param('empleadoId', ParseIntPipe) id: number, @Body() body: unknown) {
+    return this.integraciones.vincular(u, id, parse(vinculoSchema, body).erpEmpleado);
+  }
+
+  @Delete('personas/:empleadoId')
+  desvincular(@UsuarioActual() u: UsuarioSesion, @Param('empleadoId', ParseIntPipe) id: number) {
+    return this.integraciones.desvincular(u, id);
+  }
+
+  @Post('personas/confirmar-sugeridas')
+  @HttpCode(200)
+  confirmarSugeridas(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    return this.integraciones.confirmarSugeridas(u, parse(idsSchema, body).empleadoIds);
+  }
+
+  @Get('datos')
+  vistaPrevia(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.vistaPrevia(u);
+  }
+
+  @Post('datos/aplicar')
+  @HttpCode(200)
+  aplicar(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    return this.integraciones.aplicar(u, parse(idsSchema, body).empleadoIds);
+  }
+
+  @Get('marcas')
+  marcas(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.resumenMarcas(u);
+  }
+
+  @Post('marcas/reintentar')
+  @HttpCode(200)
+  reintentarMarcas(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.reintentarMarcas(u);
+  }
+
+  @Get('asistencia')
+  asistencia(@UsuarioActual() u: UsuarioSesion, @Query('calcular') calcular?: string) {
+    return this.integraciones.resumenAsistencia(u, calcular === '1');
+  }
+
+  @Post('asistencia/reintentar')
+  @HttpCode(200)
+  reintentarAsistencia(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.reintentarAsistencia(u);
+  }
+
+  @Get('permisos')
+  permisos(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.resumenPermisos(u);
+  }
+
+  @Post('permisos/reintentar')
+  @HttpCode(200)
+  reintentarPermisos(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.reintentarPermisos(u);
+  }
+
+  @Get('envios')
+  envios(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.envios(u);
+  }
+
+  @Post('envios/reintentar')
+  @HttpCode(200)
+  reintentar(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    return this.integraciones.reintentar(u, parse(envioIdsSchema, body).ids);
+  }
+}

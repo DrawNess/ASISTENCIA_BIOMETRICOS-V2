@@ -67,6 +67,10 @@ export interface FiltrosReporte {
   sucursalId?: number;
   areaId?: number;
   empleadoId?: number;
+  /** Varias fichas a la vez (la integracion con el ERP, ADR-050). */
+  empleadoIds?: number[];
+  /** Tambien fichas dadas de baja (el kardex de alguien que ya no esta, ADR-054). */
+  incluirInactivos?: boolean;
   dispositivoId?: number;
   /** Busqueda por nombre o PIN (como el buscador de V1). */
   q?: string;
@@ -160,10 +164,11 @@ export class ReportesService {
         db.empleado.findMany({
           where: {
             empresaId,
-            activo: true,
+            ...(filtros.incluirInactivos ? {} : { activo: true }),
             ...(filtros.sucursalId ? { sucursalId: filtros.sucursalId } : {}),
             ...(filtros.areaId ? { areaId: filtros.areaId } : {}),
             ...(filtros.empleadoId ? { id: filtros.empleadoId } : {}),
+            ...(filtros.empleadoIds ? { id: { in: filtros.empleadoIds } } : {}),
             ...(filtros.dispositivoId ? { dispositivoHabitualId: filtros.dispositivoId } : {}),
             ...(filtros.q?.trim()
               ? {

@@ -1,0 +1,40 @@
+# Segundo entorno de dev: la version conectada a ERPNext (docs/19 §8).
+# Corre al lado del de siempre (8081) sin pisarlo: otro proyecto, otra base
+# (sin puerto afuera), la web en 8083 y el receptor apagado (el 8000 lo usa el
+# otro entorno).
+#
+#   docker compose -p asistencia-erp -f docker/compose.yml -f docker/compose.erp.yml \
+#     --env-file .env.erp up -d --build
+#
+# La API se suma a la red del ERPNext local para llegar al sitio de pruebas
+# por dentro: http://frontend-gemmatex-dev:8080 (sitio gemmatex-dev).
+services:
+  db:
+    # Sin puerto afuera: la API le habla por la red interna (se entra con docker exec)
+    ports: !reset []
+
+  api:
+    environment:
+      WEB_ORIGIN: http://localhost:8083
+      ERP_URL: ${ERP_URL:-}
+      ERP_API_KEY: ${ERP_API_KEY:-}
+      ERP_API_SECRET: ${ERP_API_SECRET:-}
+      ERP_COMPANIA: ${ERP_COMPANIA:-}
+    ports: !override
+      - '127.0.0.1:8085:8080'
+    networks:
+      - default
+      - erpnext
+
+  receptor:
+    # Apagado: solo se levanta con --profile receptor (y cambiando su puerto)
+    profiles: ['receptor']
+
+  web:
+    ports: !override
+      - '8083:80'
+
+networks:
+  erpnext:
+    name: erpnext_frappe_network
+    external: true

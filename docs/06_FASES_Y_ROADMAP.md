@@ -138,6 +138,7 @@ mismo flujo y casi la misma API (patrón en `05_DESIGN_SYSTEM.md` §8):
 | Inicio | ADR-033 a ADR-035 | — |
 | Agenda | ADR-036, ADR-038 | [`18_GUIA_AGENDA.md`](18_GUIA_AGENDA.md) |
 | Anuncios | ADR-037, ADR-039 | [`21_GUIA_ANUNCIOS.md`](21_GUIA_ANUNCIOS.md) |
+| Kardex y documentos (tiene / no tiene) | ADR-054, ADR-055 | [`24_GUIA_KARDEX.md`](24_GUIA_KARDEX.md) |
 | Mi asistencia | ADR-040, ADR-041 | [`20_GUIA_MI_ASISTENCIA.md`](20_GUIA_MI_ASISTENCIA.md) |
 | Permisos (lista, detalle, nueva solicitud, hoja impresa) | ADR-042 a ADR-045 | [`17_GUIA_PERMISOS.md`](17_GUIA_PERMISOS.md) |
 
@@ -158,12 +159,30 @@ planilla, las ventas y la contabilidad usen la asistencia, los permisos y el
 organigrama de acá. Investigación, plan por fases y decisiones pendientes en
 [`19_INTEGRACION_ERPNEXT.md`](19_INTEGRACION_ERPNEXT.md).
 
-**Propuesta de producto (2026-09-29, a confirmar):**
-- Dos formas de venderla, **independiente** y **con ERPNext**, con **un solo
-  código**. La integración es un módulo que se prende por instalación, no un
-  proyecto aparte.
-- Se trabaja en la rama `feat/erpnext`, con un tag `antes-de-erpnext` y un
-  segundo entorno de dev (ver `19_INTEGRACION_ERPNEXT.md` §8).
+**Decidido (2026-09-29, ADR-046):**
+- **Producto:** dos formas de venderla, **independiente** y **con ERPNext**,
+  con **un solo código**. La integración es un módulo que se prende por
+  instalación.
+- **Datos:** el ERP manda en los datos de la persona y nuestra app en la
+  asistencia, los permisos y el saldo de vacaciones.
+- **Dónde se trabaja:** rama `feat/erpnext` (tag `antes-de-erpnext` = la
+  versión independiente) y un segundo entorno de dev.
+- Decisiones, análisis con datos reales y fases en `19_INTEGRACION_ERPNEXT.md`
+  §0, §5 y §9.
+
+**Hecho en `feat/erpnext`:**
+- **Fase 1 (ADR-047):** conexión, emparejar personas y datos desde el ERP.
+- **Fase 1b (ADR-048):** el contacto hacia el ERP, por una cola, y la
+  actualización automática.
+- **Fase 2 (ADR-049):** las marcas al ERP, todo el historial y las nuevas.
+- **Fase 3 (ADR-050):** el día calculado al ERP, como asistencia
+  confirmada.
+- **Fase 4a (ADR-051):** los permisos aprobados al ERP, como licencias, con
+  los tipos y las listas de feriados que la app deja listos.
+
+Lo que se cambió en cada fase, en la app y en el ERP:
+[`22_BITACORA_ERPNEXT.md`](22_BITACORA_ERPNEXT.md). Qué hay que repetir en
+producción y por qué: [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
 
 ---
 

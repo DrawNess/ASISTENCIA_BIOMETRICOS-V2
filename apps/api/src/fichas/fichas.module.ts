@@ -3,10 +3,12 @@ import { FichasController } from './fichas.controller';
 import { FichasService } from './fichas.service';
 import { AuthModule } from '../auth/auth.module';
 import { ConfigModule } from '../config/config.module';
+import { ErpModule } from '../integraciones/erp.module';
 
 @Module({
-  imports: [AuthModule, ConfigModule],
+  imports: [AuthModule, ConfigModule, ErpModule],
   controllers: [FichasController],
   providers: [FichasService],
+  exports: [FichasService],
 })
 export class FichasModule {}

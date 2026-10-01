@@ -1292,3 +1292,697 @@ usuario pidió dos cambios:
     del saldo". Es el mismo criterio que la API.
   - "Volver" cierra sin aprobar.
   - El endpoint y la lógica de aprobación no cambian.
+
+## ADR-046 · Integración con ERPNext: un solo código, quién manda en cada dato (2026-09-29)
+
+**Contexto.** Terminado el frontend v2, el usuario quiere dos versiones: una
+**con ERPNext** y otra **independiente**. Se revisaron los datos reales de los
+dos lados (`19_INTEGRACION_ERPNEXT.md` §9):
+- `gemmatex-dev` tiene los 48 empleados activos con sus datos reales, pero sin
+  ID de biométrico.
+- Nuestro PIN se repite entre sucursales, y una persona puede tener varias
+  fichas.
+- No hay ningún dato común entre los dos sistemas.
+
+**Decisión.**
+- **Un solo código,** en este repositorio: el módulo ERPNext es opcional y
+  está apagado por defecto. Apagado, la app no llama a ERPNext. Se trabaja en
+  la rama `feat/erpnext`; el tag `antes-de-erpnext` marca la versión
+  independiente, y cada fase se mergea a `master` con el módulo apagado.
+- **Quién manda:**
+  - **El ERP,** en los datos de la persona: nombre completo, cargo, fecha de
+    ingreso y baja.
+  - **Nuestra app,** en la asistencia (PIN, sucursal, horario, organigrama,
+    marcas y el cálculo del día), los permisos con sus aprobaciones y el
+    **saldo de vacaciones** según la ley boliviana. Este usa la fecha de
+    ingreso del ERP.
+- **Vínculo:** nuestra app guarda qué ficha corresponde a qué `HR-EMP-…`, en
+  una tabla propia. Varias fichas pueden apuntar a la misma persona. Se arma
+  con propuestas por nombre, desempatadas por sucursal, y confirmación de
+  RRHH. No se usa el PIN como clave.
+- **Qué viaja al ERP:**
+  - **las marcas,** como registro, desde siempre: `Employee Checkin` sin
+    cálculo, con el código `HR-EMP`;
+  - **el día calculado,** que saltea los días con licencia;
+  - **los permisos aprobados,** como `Leave Application`. Licencia médica y
+    "otro" son con goce.
+  - Los usuarios (cuentas) no se sincronizan.
+- **La compañía del ERP es configurable.** "GEMMATEX (Demo)" es la de
+  desarrollo.
+
+**Consecuencias.**
+- **Al tomar la fecha de ingreso del ERP, los saldos de vacaciones cambian.**
+  Todavía no hay producción, así que no hay saldos reales que cuidar.
+- **El orden importa:** la licencia se manda antes que el día calculado,
+  porque el ERP crea la asistencia de la licencia y rechaza una licencia sobre
+  un día "Presente".
+- **Quedan abiertas:** dónde vivirá ERPNext en producción, la planilla y la
+  copia de saldos de vacaciones en el ERP.
+
+## ADR-047 · ERPNext fase 1: conexión, emparejar personas y datos desde el ERP (2026-09-29)
+
+**Contexto.** Primera fase de la integración (ADR-046). El usuario pidió que
+"Mi perfil" muestre los datos reales que tiene el ERP, y acordó un reparto:
+- **Lo laboral, el sueldo, el banco, el nombre, el nacimiento y el género**
+  se editan solo en el ERP.
+- **El contacto** se edita en la app (más adelante se guardará en el ERP).
+- **El carnet y la foto** son de la app.
+
+**Decisión.**
+- **Módulo `integraciones`** (API) y la pestaña **Configuración →
+  Integraciones**, con el permiso nuevo `integraciones.gestionar` (solo admin
+  de fábrica). **En el ERP solo se lee.**
+- **Conexión:**
+  - La dirección y la clave van en variables del servidor (`ERP_URL`,
+    `ERP_API_KEY`, `ERP_API_SECRET`, `ERP_COMPANIA`), nunca en la base ni en
+    la pantalla.
+  - La clave es de un usuario del ERP con rol de RRHH, no System Manager.
+  - La pantalla muestra si están cargadas, deja elegir la compañía, prender o
+    apagar, y "Probar conexión".
+- **Emparejar:**
+  - Tabla `erp_vinculo`: ficha → `HR-EMP-…`, o "no va al ERP". Varias fichas
+    pueden ir a la misma persona.
+  - Las sugerencias salen del cruce de nombres de `libs/domain`
+    (`sugerirVinculos`, con pruebas): tolera errores de tipeo y nombres
+    pegados, y desempata por descarte. RRHH las confirma una por una o todas
+    juntas.
+  - Todo queda en auditoría.
+- **Datos de la persona:** primero una vista previa y después "Aplicar".
+  - **Manda el ERP cuando tiene el dato:** nombres y apellidos, nacimiento,
+    género, correo corporativo, ingreso, salario básico, tipo de contrato,
+    banco y número de cuenta.
+    - El nombre completo viene todo junto en el ERP: se separa con
+      `separarNombre` (las dos últimas partes son los apellidos y las
+      partículas van con el apellido).
+    - Esos campos quedan anotados en `erp_vinculo.campos_erp`, con candado.
+  - **El contacto** (teléfono, correo personal, dirección, estado civil,
+    contacto de emergencia) solo se completa si en la ficha está vacío.
+  - **Una baja** en el ERP (Left o Inactive) desactiva la ficha y reacomoda
+    los roles, como una baja a mano. Nunca reactiva.
+  - **El cargo no se aplica en bloque:** en la app arma el organigrama (de él
+    salen el jefe, quién aprueba y los roles, ADR-024). Se aplica persona por
+    persona, con un aviso.
+  - Al cambiar la fecha de ingreso, el saldo de vacaciones se recalcula solo.
+- **Candado en la ficha:** con la integración prendida, los campos
+  anotados se ven con candado y el guardado los ignora aunque alguien los
+  mande. Apagada, la ficha es editable como siempre.
+
+**Verificado en el entorno 8083 contra `gemmatex-dev`:**
+- Emparejamiento: 46 de 47 activas por sugerencia; "Gerente General" queda
+  como "no va".
+- Datos: 304 aplicados a 55 fichas; el saldo recalculado.
+- Cargo: aplicado persona por persona.
+- Candados en Mi perfil; sin acceso para no-admin; apagada, todo editable.
+- Resultado: 22/22 pruebas con Playwright y 14 pruebas unitarias nuevas.
+
+**Pendiente:**
+- **Cargo:** ¿el organigrama adopta los cargos del ERP? Hoy difieren en 33
+  de 43 personas, la mayoría porque la ficha no tenía cargo.
+- **Fase 1b:** que el contacto editado en la app se guarde en el ERP.
+- **Automático:** que la actualización corra sola (hoy es con botón).
+
+## ADR-048 · ERPNext fase 1b: el contacto hacia el ERP y la actualización automática (2026-09-30)
+
+**Contexto.** En la fase 1 (ADR-047) quedó acordado que el contacto se edita
+en la app y "más adelante se guarda en el ERP", y que traer los datos del ERP
+era solo con botón. Es la primera vez que la app escribe en el ERP.
+
+**Decisión.**
+- **Cola de envíos (`erp_envio`):** todo lo que la app escribe en el ERP pasa
+  por una cola en la base. Guardar en la app nunca espera al ERP ni falla si
+  el ERP no responde.
+  - Una fila por cosa a mandar (`contacto:HR-EMP-00006`) con la última
+    versión de los datos. Si alguien la cambia mientras viaja, sube la
+    versión y se vuelve a mandar.
+  - Un trabajador en la API la revisa cada 30 segundos, y enseguida después
+    de anotar algo.
+  - Si el ERP no responde (red, 5xx, clave), reintenta a los 1, 5, 15, 60,
+    180, 360 y 720 minutos; después queda en error.
+  - Si el ERP rechaza el dato (4xx: validación, no existe), queda en error
+    al primer intento, con el motivo que da el ERP.
+  - Con la integración apagada no se anota ni se manda nada.
+- **Qué se escribe en el ERP:** solo el contacto del empleado vinculado,
+  7 campos: `cell_number`, `personal_email`, `current_address`,
+  `marital_status`, `person_to_be_contacted`, `relation` y
+  `emergency_phone_number`.
+  - El cliente tiene la lista cerrada: nunca manda `custom_gx_*`, el usuario
+    ni otro campo.
+  - Antes de escribir lee lo que tiene el ERP y manda solo lo distinto. No
+    cuentan como distintos las mayúsculas, las tildes, los espacios ni el
+    +591 de un teléfono.
+  - Un dato vacío en la app no borra el del ERP. Tampoco se mandan un
+    teléfono que el ERP no acepta ni "Unión libre", que no existe en el ERP.
+- **Cuándo se anota:** al guardar la ficha (Mi perfil o RRHH) con algún dato
+  de contacto, y al "Aplicar" en Integraciones cuando la vista previa muestra
+  contacto distinto ("Va al ERP").
+- **Actualización automática (opcional):** una casilla en Integraciones.
+  Prendida, al arrancar la API y cada 15 minutos se hace lo mismo que
+  "Aplicar a todas", pero sin cargos y sin contacto hacia el ERP, para no
+  pisar lo que alguien cambie allá. Queda en auditoría sin usuario
+  (sistema), y la pantalla muestra la última.
+- **Pantalla:** la sección 2 pasa a "Datos de la persona" (los dos
+  sentidos). La nueva sección 3, "Envíos al ERP", muestra lo que está en cola,
+  los errores con su motivo (con "Reintentar") y los últimos enviados.
+
+**Verificado:**
+- **33/33 con Playwright en 8083**, contra un intermediario de prueba: lee del
+  ERP real y se queda con las escrituras en memoria.
+  - Mi perfil → el ERP recibe solo el teléfono.
+  - Apagada no se manda nada.
+  - "Aplicar" lo manda.
+  - Los errores se ven y se reintentan.
+  - La actualización automática corre al arrancar.
+  - 10 pruebas unitarias nuevas.
+- **Contra el ERP real,** el cambio queda en error: el ERP no lo acepta porque
+  al empleado le falta el género. El ERP no cambió.
+
+**Consecuencias.**
+- **Género obligatorio:** en Frappe HR el género es obligatorio, y los 56
+  empleados de `gemmatex-dev` no lo tienen (a 8 les falta además la fecha de
+  nacimiento o de ingreso). El ERP rechaza cualquier cambio en esas fichas
+  hasta que RRHH lo complete allá. La vista previa lo avisa y "Envíos al ERP"
+  muestra el motivo.
+- **Arreglo aparte (`fix(fichas)`):** Mi perfil no guardaba en ninguna ficha
+  con salario. La API devolvía el salario como texto y no lo aceptaba de
+  vuelta. Pasa también en `master`.
+
+## ADR-049 · ERPNext fase 2: las marcas al ERP, desde siempre (2026-09-30)
+
+**Contexto.** Decisión 5 de ADR-046: las marcas van al ERP **solo como
+registro** (Employee Checkin), con el código `HR-EMP` y **todo el historial**.
+El día lo sigue calculando nuestro motor. Las marcas entran por el receptor
+(otra app) o a mano, nunca se editan y se borran de verdad: las manuales al
+borrarlas y todas las de un equipo al eliminarlo.
+
+**Decisión.**
+- **Comparar, no avisar:** no hay aviso por marca (el receptor no conoce el
+  ERP). Un trabajador de la API compara cada 30 segundos las marcas con la
+  tabla **`erp_marca`**, que dice qué marca es qué registro del ERP. La tabla
+  no tiene FK a `marcacion`, a propósito: si la marca se borra, la fila queda
+  para sacarla también del ERP.
+  - **Marca de una ficha vinculada sin fila** → se manda. Es lo mismo para el
+    historial y para las nuevas: de la más vieja a la más nueva, en tandas de
+    100 (`frappe.client.insert_many`). Si queda más, sigue enseguida.
+  - **Fila sin marca (se borró), o de una ficha que ya no va a esa persona
+    (se cambió o quitó el vínculo)** → se saca del ERP. Primero se saca y
+    después se manda, así una ficha que cambió de persona nunca queda en las
+    dos.
+- **Cada marca en el ERP:**
+  - `employee` = el `HR-EMP` del vínculo;
+  - `time` = la hora de La Paz, en la zona de la empresa, sin zona, como la
+    guarda el ERP;
+  - `device_id` = sucursal y equipo ("LPZ · Puerta principal", o
+    "LPZ · manual");
+  - `skip_auto_attendance` = 1;
+  - **sin tipo entrada/salida:** la app no lo sabe de verdad (el `status` del
+    equipo es una pista), y el día lo calcula el motor.
+- **Errores:**
+  - **El ERP no responde:** el trabajador se pausa 1, 5, 15 y 60 minutos, y
+    la pantalla lo muestra.
+  - **El ERP rechaza una tanda:** no guarda ninguna, así que se manda de a
+    una para saber cuál falló. Si ya existía (una respuesta que se perdió, u
+    otra ficha de la misma persona a la misma hora), se usa esa y no se
+    duplica. Si no, queda en error con el motivo, sin reintentar sola.
+  - "Reintentar" las vuelve a poner en camino.
+- **Opcional, aparte del resto:** una casilla "Mandar las marcas al ERP"
+  (ajuste `marcas`), con confirmación que dice cuántas van. Apagada, o con la
+  integración apagada, no se manda ni se saca nada. Al prenderla, se ponen
+  al día.
+- **Pantalla:**
+  - sección "3 · Marcas al ERP": cuántas hay, cuántas están en el ERP, cuántas
+    faltan, cuántas sacar, los errores por motivo y el avance;
+  - cambiar o quitar el vínculo de una ficha con marcas en el ERP avisa
+    cuántas se mueven;
+  - la cola del contacto pasa a "4 · Envíos del contacto".
+
+**Verificado en 8083 contra `gemmatex-dev`:**
+- **El historial completo** llegó en 222 segundos: 26 062 marcas de 44
+  personas, sin errores ni repetidos.
+- **Una marca nueva** llega en menos de un minuto, y al borrarla se saca.
+- **Una respuesta perdida** no duplica.
+- **Cambiar el vínculo** mueve las marcas.
+- **Apagado** no manda nada, y al prender se pone al día.
+- **Pruebas:** 33 comprobaciones con Playwright y 5 pruebas unitarias nuevas.
+- El detalle está en `22_BITACORA_ERPNEXT.md`, fase 2.
+
+**Consecuencias.**
+- **El ERP de desarrollo tiene ahora las marcas de la integración,** con el
+  usuario de integración como dueño: se pueden filtrar y borrar todas juntas.
+- **Producción empieza de cero:** vínculos, clave, datos obligatorios y
+  marcas se repiten allá (`23_ERPNEXT_PRODUCCION.md`).
+- **El ERP rechaza marcas de empleados "Inactive"** (no las de "Left"). Si
+  aparecen, quedan en error con ese motivo.
+
+## ADR-050 · ERPNext fase 3: el día calculado al ERP (2026-09-30)
+
+**Contexto.** Decisión 6 de ADR-046: el día lo calcula **nuestro motor**, y
+el ERP recibe el resultado. El motor no guarda los días: los calcula cuando
+se piden (`ReportesService.construir`, el mismo de los reportes). La tabla
+`jornada_calculada` existe, pero está vacía y nada la usa. En el ERP, la
+asistencia (Attendance) se confirma, y una confirmada no se edita: se anula.
+El usuario de integración puede confirmar y anular, pero no "enmendar".
+
+**Decisión.**
+- **Comparar, como con las marcas:** cada 5 minutos, y un minuto y medio
+  después de arrancar, el trabajador corre el motor para las fichas
+  vinculadas y activas. El cálculo tarda unos 1,5 segundos para todo el
+  historial de dev. Compara el resultado con **`erp_asistencia`**, una fila
+  por persona del ERP y día, con la "huella" de lo mandado.
+- **Qué va, por día:**
+  - **Present** si tiene marcas: entrada y salida de la jornada (o la primera
+    y la última marca), horas trabajadas, `late_entry` si hubo retraso y
+    `early_exit` si salió temprano. En un turno nocturno, la salida es del
+    día siguiente.
+  - **Absent** si era laborable y no tiene marcas.
+  - **No van:**
+    - los días de descanso y los feriados sin marcas (los cubre la lista de
+      feriados del ERP);
+    - **los días con permiso aprobado,** que los marcará la licencia (fase 4:
+      el ERP rechaza una licencia sobre un día que ya tiene asistencia);
+    - los días anteriores a la fecha de ingreso del ERP (el ERP los
+      rechaza).
+- **Desde y hasta:**
+  - **Desde:** la primera marca de cada ficha. Antes, el sistema no la
+    registraba y todo saldría ausente.
+  - **Hasta:** ayer, porque hoy no terminó. Además, nunca después del día
+    anterior a la última marca recibida por la empresa: si el receptor deja
+    de recibir, los días sin datos esperan en lugar de llegar al ERP como
+    faltas de todos.
+- **Varias fichas de una persona:** un solo día en el ERP. Un permiso en
+  cualquiera de ellas cubre el día. Si trabajó en alguna, está presente (la
+  primera entrada, la última salida y la suma de horas); si no, ausente.
+- **Cambios:**
+  - **Un día que cambió** (una marca tardía, una marca manual, otro
+    horario) se anula en el ERP y se manda de nuevo.
+  - **Un día que ya no va** (se aprobó un permiso, se quitó el vínculo) se
+    anula.
+  - **Las fichas dadas de baja** dejan de calcularse, y lo ya mandado queda.
+  - **Las anuladas** quedan en el ERP como historial.
+- **Errores, como en las marcas:**
+  - si el ERP no responde, pausa;
+  - si rechaza una tanda (de 50), se manda de a una para saber cuál falló;
+  - si el día ya tenía una asistencia de la app (una respuesta que se
+    perdió), se anula y se manda de nuevo;
+  - si la tiene de otra persona (alguien la cargó a mano en el ERP), queda
+    en error con ese motivo.
+- **Opcional, aparte:** la casilla "Mandar el día calculado al ERP"
+  (ajuste `asistencia`). Antes de prenderla, "Calcular" muestra cuántos días
+  van y por qué no van los demás, sin mandar nada.
+- **Pantalla:** la sección "4 · Días al ERP" muestra el cálculo, el avance y
+  los errores por motivo. La cola del contacto pasa a "5 · Envíos del
+  contacto".
+
+**Verificado en 8083 contra `gemmatex-dev` (23/23 con Playwright, 11 pruebas
+unitarias nuevas):**
+- **El historial:** 9427 asistencias confirmadas (7566 presentes y 1861
+  ausentes) de 44 personas, en 45 segundos, sin errores ni duplicados.
+- **Muestras al azar:** iguales en el ERP.
+- **Cambios:** un día que cambia se anula y se reemplaza; un permiso aprobado
+  anula el día.
+- **Errores:** una respuesta perdida no duplica.
+- **En la bitácora,** fase 3.
+
+**Consecuencias.**
+- **Equipos sin conexión:** un equipo sin conexión deja días sin marcas que
+  el motor cuenta como faltas, y van al ERP como Absent. Se arregla en el
+  origen (recuperar marcas o cargar permisos), y la app reemplaza los días
+  sola.
+- **Los días con permiso quedan vacíos en el ERP** hasta la fase 4.
+- **La tabla `jornada_calculada` sigue sin usarse:** el registro de lo
+  mandado vive en `erp_asistencia`.
+
+## ADR-051 · ERPNext fase 4: los permisos aprobados como licencias (2026-09-30)
+
+**Contexto.**
+- **Decisión 7 de ADR-046:** el flujo de permisos sigue en la app, y **solo
+  los aprobados** viajan al ERP, como Leave Application. Licencia médica y
+  "otro" son con goce.
+- **Decisión 9:** el saldo de vacaciones lo lleva la app.
+- **El ERP venía vacío:** sin tipos de licencia en español ni listas de
+  feriados. Con el aprobador obligatorio, confirma los correos al trabajador,
+  y al aprobar una licencia crea la asistencia de esos días. Rechaza la
+  licencia si alguno de esos días ya tiene asistencia "Present", o si todos
+  sus días son libres o feriados.
+- **En la app,** un permiso aprobado se puede anular o corregir (fechas,
+  tipo).
+
+**Decisión.**
+- **La app prepara el ERP** en cada vuelta, sin tocar lo que ya está bien:
+  - **5 tipos de licencia en español:** Vacación (también "a cuenta de
+    vacación"), Permiso con goce, Permiso sin goce, Licencia médica y Otro
+    permiso. Los con goce permiten saldo negativo, porque el saldo lo lleva
+    la app. Sin goce es `is_lwp`. Ninguno cuenta feriados.
+  - **Listas de feriados por año** ("Lunes a sábado 2026", "Lunes a viernes
+    2026"): los días libres más los feriados de la app, que es la dueña. Si
+    cambian en la app, la lista se actualiza.
+  - **A quién le toca cada lista:** a la compañía, lunes a sábado; a quien no
+    trabaja los sábados según su horario en la app (se mira la última semana
+    con el motor), lunes a viernes. Se asigna con "Holiday List Assignment",
+    sin tocar la ficha del empleado.
+- **Cada permiso aprobado de una ficha vinculada va como licencia aprobada y
+  confirmada:**
+  - tipo, fechas y medio día (`half_day_date` = el día);
+  - el aprobador es el usuario de integración;
+  - la fecha es la de la aprobación en la app;
+  - **sin correos** (`follow_via_email = 0`).
+- **Primero se liberan los días:** antes de mandar una licencia se anulan las
+  asistencias que la app mandó en esos días (fase 3). Las dos fases trabajan
+  con el mismo candado. Esos días ya no vuelven por la fase 3, porque tienen
+  permiso.
+- **Comparar, como en las fases 2 y 3:** cada 5 minutos, contra
+  **`erp_permiso`** (sin FK a `permiso`).
+  - **Un permiso anulado, borrado, o de una ficha que ya no va a esa
+    persona:** se anula la licencia. El ERP anula las asistencias "On Leave"
+    que creó, y la fase 3 vuelve a mandar esos días.
+  - **Un permiso corregido** (fechas, tipo o medio día): se anula y se manda
+    de nuevo.
+- **Un permiso que cae entero en días libres o feriados no va:** queda como
+  "no va", con el motivo, sin llamar al ERP. Se ve aparte y no como error.
+- **Errores, como en las otras fases:**
+  - si ya había una licencia de la app (una respuesta que se perdió), se
+    anula y se manda de nuevo;
+  - si el ERP la rechaza por otra cosa, queda en error con el motivo.
+- **Pantalla:** la casilla "Mandar los permisos aprobados al ERP", con
+  confirmación. La sección "5 · Permisos al ERP" muestra cuántos van, la
+  preparación, la correspondencia de tipos y los errores. La cola del
+  contacto pasa a "6".
+
+**Verificado en 8083 contra `gemmatex-dev`:**
+- **Los 23 permisos aprobados:** 22 licencias (10 de vacación, 9 con goce, 2
+  sin goce, 1 médica, 2 de medio día). El que faltaba, una vacación en
+  domingo, "no va".
+- **Asistencias:** el ERP creó 55 días "On Leave" y 2 "Half Day".
+- **Un permiso nuevo sobre un día con asistencia** anula la asistencia de la
+  app y queda "On Leave". Al anular el permiso, la licencia se anula y el día
+  vuelve como "Present".
+- **Sin correos ni avisos** en el ERP.
+- **Pruebas:** 25 comprobaciones con Playwright (los 2 fallos eran de la
+  comparación de la prueba; se verificó aparte que las 22 coinciden) y 9
+  pruebas unitarias.
+
+**Consecuencias.**
+- **La copia de saldos (fase 4b) sigue sin hacer:** el ERP registra las
+  licencias, pero su saldo de licencias no es el de la app.
+- **Producción necesita lo mismo:** tipos, listas y asignaciones. La app los
+  crea sola al prender la casilla (`23_ERPNEXT_PRODUCCION.md`).
+
+## ADR-052 · El cargo del ERP es el real, y mueve el organigrama (2026-09-30)
+
+**Contexto.**
+- **Qué decía ADR-047:** el cargo del ERP no se aplicaba en bloque, porque
+  en la app arma el organigrama (el jefe, quién aprueba los permisos y los
+  roles, ADR-024). Se aplicaba persona por persona.
+- **La pregunta abierta:** si el organigrama adoptaba los cargos del ERP. En
+  dev, 30 de 46 fichas vinculadas no tenían cargo en la app y 5 lo tenían
+  distinto.
+- **Lo que decidió el usuario (2026-09-30):** "El del ERP es el real, y hay
+  que actualizar a lo nuestro".
+- **Lo que mostró la revisión:** en 44 de 46 casos, el cargo del ERP ya existe
+  en el catálogo del organigrama con el mismo nombre. Otro difiere solo en
+  mayúsculas y tildes, y uno no tiene cargo en el ERP.
+
+**Decisión.**
+- **El cargo es un dato del ERP,** como el nombre o el ingreso. Se aplica
+  con "Aplicar" y con la actualización automática, y queda con candado en la
+  ficha.
+- **Se busca en el catálogo del organigrama** sin mayúsculas, tildes ni
+  espacios de más (`cargoDelCatalogo`), y se guarda con el nombre del
+  catálogo.
+  - **Si no está,** no se aplica: la vista previa dice "no está en el
+    organigrama: agregarlo en Cargos".
+- **Aplicarlo es lo mismo que moverlo en el organigrama:** la persona pasa al
+  área del cargo, y al final se recalculan los roles una vez. La lógica de
+  "asignar cargo" pasó del controlador de gestión a
+  `AreasService.asignarCargo`, que usan los dos. La vista previa muestra el
+  cambio de área, y la respuesta dice qué roles cambiaron.
+- **Un cargo que vino del ERP no se cambia a mano** con la integración
+  prendida: ni en el organigrama (arrastrar), ni en "Cargos → personas", ni
+  en la ficha. La API responde "El cargo de X viene del ERP (HR-EMP-…): se
+  cambia allá". En "Cargos → personas" no se cambia ninguna si alguna es del
+  ERP, para que no quede a medias.
+- **Sale el botón "Cambiar cargo"** de a una persona, junto con su ruta.
+
+**Verificado en 8083 contra `gemmatex-dev`:**
+- **34 cargos aplicados:** 29 fichas sin cargo y 5 distintos. 31 personas
+  cambiaron de área.
+- **Roles:** 7 personas pasaron a jefe y Victor Manuel dejó de serlo ("Jefe
+  de Administración y Finanzas" → "Contador Interno").
+- **Candado:** las 45 fichas con cargo en el ERP quedaron con el cargo del
+  catálogo, su área y el candado.
+- **Cambios a mano:** el organigrama y "Cargos → personas" responden 400. Al
+  apagar la integración, el cargo vuelve a ser editable.
+- **Pruebas:** 15 comprobaciones con Playwright y 2 pruebas unitarias.
+
+**Consecuencias.**
+- **El organigrama lo decide el ERP** para las personas vinculadas. Si un
+  cargo está mal, se corrige en el ERP.
+- **"Jefe de Administración y Finanzas" quedó vacante en dev:** la cadena
+  salta al cargo de arriba.
+- **En producción hay que revisar antes quién pasa a jefe y quién deja de
+  serlo** (`23_ERPNEXT_PRODUCCION.md`).
+
+## ADR-053 · Sueldo, aportes y otros datos del ERP en la ficha (2026-09-30)
+
+> Cambiado por ADR-055: el sueldo se lee del ERP al momento y no se guarda;
+> lo ven la persona y el admin. Los "otros datos" ya no se traen.
+
+**Contexto.**
+- **Lo que pidió el usuario:** traer a la app, "ordenados", los aportes y
+  demás datos que tiene el ERP.
+- **Lo que tiene la ficha del ERP** (`custom_gx_*` de la app propia
+  `gemmatex_inventory`):
+  - salario básico y bono de antigüedad;
+  - 6 aportes con porcentaje y una casilla "aplica". Del trabajador:
+    solidario 0,5 % y AFP 12,21 %. Del empleador: caja de salud 10 %,
+    pro-vivienda 2 %, fondo solidario 3 % y riesgos 1,71 %;
+  - sucursal principal, código de área, si vende o cobra, otros teléfonos,
+    SIP, si la ficha está pendiente, observaciones de carga, notas de
+    "Kardex RRHH" y el motivo de la baja.
+- **La app propia calcula** una planilla de referencia
+  (`worker_details.totals`).
+
+**Decisión.**
+- **Se traen como están, solo para mostrar.** Se cambian en el ERP.
+  - Se guardan en `erp_vinculo.datos_erp` (JSON) cada vez que se aplican los
+    datos del ERP, a mano o solos.
+  - Van ordenados en "planilla" y "otros".
+- **El cálculo es el mismo del ERP** (`planillaDesdeErp`):
+  - total ganado = básico + bono;
+  - cada aporte que aplica = total × %, al centavo;
+  - líquido referencial = total − aportes del trabajador;
+  - si el ERP no tiene porcentaje, se usa el de ley.
+- **La ficha (Mi perfil y RRHH) muestra dos tarjetas:**
+  - **"Sueldo y aportes"**, del trabajador y del empleador, con totales y el
+    líquido. Si el ERP no tiene salario, lo dice con palabras;
+  - **"Otros datos del ERP".**
+- **Las ve quien ve la ficha:** el trabajador la suya, RRHH todas. Es el
+  mismo alcance del salario básico.
+- **Es un componente aparte (`app-datos-erp`)** para que lo use el kardex.
+
+**Verificado en 8083:**
+- **Lo guardado:** las 46 fichas vinculadas tienen sus datos del ERP.
+- **La ficha** muestra las dos tarjetas con la integración prendida, y
+  ninguna apagada.
+- **El cálculo,** con 5 pruebas unitarias contra los números del ERP.
+
+**Consecuencias.**
+- **En `gemmatex-dev` casi no hay sueldos:** solo 1 de 56 empleados tiene
+  salario cargado (y no tiene ficha en la app). Ninguno tiene bono ni
+  aportes habilitados.
+- **Los montos salen cuando RRHH los cargue en el ERP.** Hasta entonces, la
+  tarjeta lo dice.
+
+## ADR-054 · Kardex del trabajador y legajo digital (2026-09-30)
+
+> Cambiado por ADR-055: el legajo con archivos se quitó; queda "tiene / no
+> tiene" de cada documento. El kardex ya no muestra carnet ni contrato, y el
+> sueldo sale solo para el admin.
+
+**Contexto.**
+- **Lo que pidió el usuario:** "Para gestión documental también. Un kardex
+  para toma de decisiones".
+- **Lo que había:**
+  - la información de una persona estaba repartida en la ficha, Reportes,
+    vacaciones, permisos y la auditoría;
+  - "Documentos" (ADR-030) es la biblioteca de la empresa, no los papeles de
+    cada persona;
+  - los campos `fotoCiUrl` y `documentosUrl` de la ficha no se usaban;
+  - el ERP tiene un campo "Kardex RRHH" de texto libre, vacío en los 56.
+
+**Decisión.**
+- **Kardex** (`/empleados/:id/kardex`, permiso nuevo `kardex.ver`, de fábrica
+  para RRHH y admin). Junta en una página, sin reglas nuevas, lo que la app
+  ya calcula:
+  - **cabecera:**
+    - nombre completo, cargo, área, sucursal y estado;
+    - ingreso con antigüedad (al fin de mes, 31 de enero + 1 mes = 28 de
+      febrero) y contrato;
+    - a quién reporta y quién aprueba sus permisos (el organigrama);
+    - usuario, vínculo con el ERP, carnet y nacimiento;
+  - **asistencia del período** (por defecto los últimos 12 meses), con el
+    motor de los reportes (`ReportesService.construir`, también para fichas
+    dadas de baja):
+    - asistencia % = días con marca / (días con marca + faltas);
+    - puntualidad % = días sin retraso / días con marca;
+    - salidas tempranas, horas y extras;
+  - **mes a mes:** una llamada al motor por mes, así los números son los de
+    Reportes;
+  - **vacaciones:** saldo, gestiones y alertas (`VacacionesService.detalleDe`,
+    el detalle sin el control de acceso de la pantalla de vacaciones);
+  - **permisos** del período y los que esperan aprobación;
+  - **sueldo y aportes del ERP** (ADR-053) si hay integración; si no, el
+    salario de la ficha;
+  - **legajo;**
+  - **historial:** la auditoría de la persona (cargo, rol, ficha, datos del
+    ERP, marcas a mano, permisos y legajo), en palabras;
+  - **imprimir:** los botones no salen en papel.
+- **Legajo digital** (tabla `documento_empleado`): los documentos de cada
+  persona.
+  - **Qué se guarda:** categoría (contrato, carnet, hoja de vida, título,
+    certificado, memorándum, evaluación, baja u otro), título, nota, fecha
+    del documento y vencimiento. El archivo va en la base: PDF, JPG, PNG o
+    WebP, hasta 10 MB, y el PDF se revisa por su cabecera.
+  - **Quién hace qué:** RRHH (`fichas.gestionar`) sube, edita y archiva. No
+    se borra. La persona ve el suyo, y quien tiene `kardex.ver` ve todos.
+  - **Vencimientos:** se marcan "vencido" o "por vencer" (30 días).
+  - Está en la ficha (Mi perfil y RRHH) y en el kardex. Todo queda en
+    auditoría (`legajo.subir`, `legajo.editar`, `legajo.archivar`).
+- **Enlaces:** "Kardex" en la lista de Empleados y "Ver kardex" en la ficha de
+  RRHH, para quien tiene el permiso.
+- **Un detalle de paso:** asignar el mismo cargo y la misma área ya no deja
+  una línea de auditoría vacía.
+
+**Verificado en 8083 (24/24 con Playwright, 8 pruebas unitarias):**
+- **Cómo se llega:** desde Empleados.
+- **Los números:** faltas y retrasos iguales a los de Reportes, y la suma de
+  los meses da el total.
+- **El historial** muestra el cargo que vino del ERP.
+- **El legajo:** se sube por la API y por la pantalla; el PDF falso y la
+  categoría desconocida se rechazan; se abre el archivo; "por vencer";
+  archivar y recuperar.
+- **El período** "Este año" y la impresión sin botones.
+- **El trabajador** no ve el kardex, ve su legajo solo para mirar, no ve el de
+  otro y no puede subir.
+
+**Consecuencias.**
+- **Funciona sin el ERP:** el kardex y el legajo son de la app. Con la
+  integración suma la tarjeta de sueldo y aportes.
+- **No se mandan al ERP:** los documentos del legajo no se adjuntan a la
+  ficha del ERP. Queda como opción, si se quiere todo allá.
+- **Un jefe no ve el kardex de su gente** salvo que el admin le dé
+  `kardex.ver`, que alcanza a toda la empresa.
+
+## ADR-055 · Lo sensible queda en el ERP, y cada uno ve solo lo suyo (2026-10-01)
+
+**Contexto.**
+- **Lo que pidió el usuario**, por seguridad de la información:
+  - "Algo de seguridad para no tener todos los datos acá";
+  - de los documentos, "solo mostrar si tiene o no tiene";
+  - el sueldo: "solo el usuario que vea de el usuario. Salvo
+    administradores"; en el kardex y la ficha de otros, "Solo
+    administradores. Nadie más";
+  - la brecha salarial: "Quitemos esta parte";
+  - "no debe pasar que a Antonio por error le muestre datos de otro
+    cliente. Asegurémonos de eso".
+- **Lo que había:**
+  - la app copiaba del ERP carnet, género, estado civil, contrato, salario y
+    banco, y guardaba en `erp_vinculo.datos_erp` una copia de sueldo,
+    aportes y otros datos (ADR-053);
+  - el legajo (ADR-054) guardaba los archivos en la base de la app;
+  - una revisión de seguridad encontró:
+    - la agenda le mostraba a cualquier trabajador el tipo de permiso de sus
+      compañeros;
+    - aprobar o rechazar decía el estado de un permiso ajeno;
+    - un permiso se podía crear para un empleado de otra empresa;
+    - varias pantallas de administración aceptaban ids de otra empresa;
+    - el token del calendario ICS quedaba en los logs.
+
+**Decisión.** Cuatro niveles de datos:
+1. **La app guarda** lo que necesita para la asistencia y el organigrama:
+   nombre, sucursal y PIN, cargo, área y jefe, ingreso, estado, correo
+   corporativo, teléfono, contacto de emergencia, nacimiento (cumpleaños) y
+   foto.
+2. **Se lee del ERP al momento y no se guarda:** el sueldo y los aportes
+   (`GET /mi-ficha/sueldo`, `GET /empleados/:id/sueldo`).
+   - Los ven la persona (el suyo) y el admin; nadie más.
+   - Cuando el admin mira un sueldo ajeno queda `sueldo.ver` en la
+     auditoría.
+3. **Documentos del expediente: tiene / no tiene.** Son los 20 requisitos
+   del kardex del ERP (FORM_RRHH_007).
+   - Con la integración se lee del ERP al momento solo el estado de cada
+     uno; ni notas, ni garante, ni historiales.
+   - Sin ella, RRHH los marca en la app (tabla `empleado_requisito`).
+   - Los archivos no están en la app.
+4. **Solo en el ERP:** carnet, género, estado civil, correo personal,
+   dirección, contrato, salario, banco, cuenta y titular
+   (`CAMPOS_SOLO_EN_EL_ERP`), y todo lo demás de la ficha del ERP (garante,
+   historiales, pedidos de correo a Sistemas).
+   - Con el ERP conectado, la ficha no los muestra ni los guarda.
+   - "Datos de la persona → Aplicar" los borra de la app. La auditoría
+     anota solo qué campos se borraron, no el valor.
+   - Sin el ERP, la app los sigue guardando: así funciona para quien la usa
+     sola.
+
+**Permiso nuevo `sueldos.ver`, del tipo `solo_admin`:**
+- el admin lo tiene siempre;
+- a cualquier otro se le quita aunque se lo den por rol o por persona;
+- la pantalla de Permisos lo muestra bloqueado.
+
+**Se quitó:**
+- la brecha salarial (ruta, pantalla y menú);
+- el género, el salario y el carnet de la plantilla de vacaciones;
+- la copia `datos_erp`;
+- el legajo con archivos (tabla `documento_empleado`).
+
+**Seguridad (lo que encontró la revisión):**
+- **Agenda:** quien arma un evento ve que un invitado no está y las fechas.
+  El tipo de permiso lo ven solo quien tiene `agenda.todos` o el jefe de su
+  equipo. Además:
+  - el aviso no mira más de 62 días;
+  - los invitados tienen que ser de la empresa.
+- **Permisos:**
+  - aprobar o rechazar un permiso en el que uno no interviene responde "no
+    encontrado", sin decir su estado;
+  - crear uno exige que el empleado sea de la empresa;
+  - las búsquedas de solapes y "mis permisos" filtran por empresa.
+- **Ids de otra empresa:** área, sucursal, equipo, horario, patrón y
+  empleado se revisan (`PrismaService.exigirDeLaEmpresa`). Aplica en:
+  - empleados;
+  - sucursales;
+  - equipos;
+  - tolerancias;
+  - asignación de horarios.
+- **Logs:** la ruta del calendario ICS se escribe como
+  `/agenda/ics/[oculto]`.
+
+**Verificado en 8083:**
+- **Seguridad, sin integración: 63/63.** Antonio (trabajador), RRHH, el admin
+  y el admin de una segunda empresa creada solo para la prueba (y borrada
+  al terminar). Se probaron ficha, sueldo, documentos, kardex, vacaciones,
+  permisos, marcas, reportes y agenda. Cada uno ve lo suyo. RRHH no ve
+  sueldos ni aunque el admin se lo dé, y nada cruza entre empresas.
+- **Seguridad, con la integración: 66/66.** Además: lo sensible no está en la
+  app, Antonio ve su sueldo de su propia ficha del ERP (HR-EMP-00005) y la
+  auditoría anota cuando el admin mira uno ajeno.
+- **Pantallas: 24 comprobaciones.** La vista previa avisa 90 datos para
+  borrar sin mostrar los valores, y "Aplicar" los borra de 45 fichas. Una
+  falló por la prueba misma (buscaba un texto que también está en el aviso)
+  y pasó al corregirla. Las pruebas
+  revisaron "Mi perfil", y la ficha y el kardex vistos por RRHH y por el
+  admin.
+- **El ERP:** las escrituras pasaron por el proxy de pruebas y no hubo
+  ninguna.
+
+**Consecuencias.**
+- **Sin el ERP, el sueldo lo cambia solo el admin.** RRHH ya no lo ve ni lo
+  edita en la app.
+- **Si el ERP no responde, no hay sueldo en pantalla** (dice que el ERP no
+  respondió). El resto de la ficha sigue.
+- **Lo visible a propósito:**
+  - la agenda de un compañero de la misma área muestra sus permisos, como
+    antes (ADR-025);
+  - los cumpleaños, los nombres, los correos y las fotos son de toda la
+    empresa;
+  - `reportes.ver` de un jefe alcanza a toda la empresa.
+- **Producción:** hay que correr "Aplicar" con la integración prendida una
+  vez, para borrar lo que la app ya había copiado (docs/23).

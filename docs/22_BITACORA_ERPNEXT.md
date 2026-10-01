@@ -1,0 +1,912 @@
+# Bitácora de la integración con ERPNext
+
+Qué se cambió en cada fase, **en nuestra app** y **en el ERP**, cómo se probó
+y cómo deshacerlo. Se completa al cerrar cada fase.
+
+- **El plan y las decisiones** están en
+  [`19_INTEGRACION_ERPNEXT.md`](19_INTEGRACION_ERPNEXT.md), y el porqué de
+  cada cosa, en los ADR-046 a 053 de
+  [`01_VISION_Y_DECISIONES.md`](01_VISION_Y_DECISIONES.md).
+- **Qué hay que repetir en producción, y por qué:**
+  [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
+
+## Resumen
+
+| Fase | Fecha | Commits (`feat/erpnext`) | En nuestra app | En el ERP (`gemmatex-dev`) |
+|---|---|---|---|---|
+| 0 · Preparar | 2026-09-29 | `ca1bd54`, `7c20921` | Documentos, segundo entorno de dev (8083) | **Se creó** el usuario de integración con su clave |
+| 1 · Personas | 2026-09-29 | `d185a4d` | Emparejar personas, datos desde el ERP, candados en la ficha | **Nada.** Solo lectura |
+| 1b · Contacto y automático | 2026-09-30 | `eecc7ed` (arreglo) y `73860e5` | Cola de envíos, contacto hacia el ERP, actualización automática | **Nada cambió.** La app ya puede escribir el contacto, pero el ERP rechazó los dos intentos (falta el género) |
+| 2 · Marcas | 2026-09-30 | `d04e4c4` | Envío de marcas: historial y nuevas, borradas y movidas | **Se crearon 26 062 marcas** (Employee Checkin), todo el historial |
+| 3 · Días | 2026-09-30 | `6fcbb80` | El día calculado al ERP, con anular y reemplazar | **Se crearon 9427 asistencias confirmadas** (Attendance), más 5 anuladas por las pruebas |
+| 4a · Permisos | 2026-09-30 | `60527eb` | Los permisos aprobados al ERP, y la preparación del ERP | **Se crearon** 5 tipos de licencia, 6 listas de feriados, 6 asignaciones y 22 licencias (con 57 días "On Leave" o "Half Day") |
+| 1c · Cargo | 2026-09-30 | `80f4853` | El cargo del ERP a la ficha y al organigrama, con candado | **Nada.** Solo lectura |
+| 1d · Sueldo y aportes | 2026-09-30 | `5889e0a` | Sueldo, aportes y otros datos del ERP en la ficha, ordenados | **Nada.** Solo lectura |
+
+**Lo que existe hoy en el ERP por esta integración:**
+- el usuario `integracion.asistencia@gemmatex.test` y su clave (fase 0);
+- **26 062 marcas** (Employee Checkin), todas creadas por ese usuario (fase
+  2);
+- **9427 asistencias confirmadas** (Attendance), del 2025-05-28 al
+  2026-09-22, y 5 anuladas por las pruebas (fase 3);
+- **5 tipos de licencia** en español, **6 listas de feriados** (2025 a 2027,
+  de lunes a sábado y de lunes a viernes), **6 asignaciones** de esas listas
+  y **22 licencias aprobadas**, con los 57 días que el ERP marcó con ellas
+  (fase 4).
+
+No se creó ni cambió ningún empleado ni la configuración de RRHH.
+
+### Cómo ver en el ERP lo que hizo la app
+
+- Todo lo que la app hace en el ERP lo hace con el usuario
+  `integracion.asistencia@gemmatex.test`: ni un administrador ni otra cuenta.
+- Frappe guarda cada cambio de un documento en su historial ("Version"), con
+  el usuario que lo hizo. En la ficha del empleado se ve abajo, en la
+  actividad.
+- Para ver todo junto: la lista **Version** filtrada por
+  *Propietario = integracion.asistencia@gemmatex.test*.
+- **Verificado el 2026-09-30, antes de la fase 2:** 0 versiones de ese
+  usuario, y 0 empleados, marcas, asistencias, licencias, tipos de licencia o
+  listas de feriados modificados por él.
+- **Verificado después de la fase 2:**
+  - 26 062 marcas, todas suyas y todas sin calcular;
+  - 24 marcas borradas por él (las de las pruebas, en "Deleted Document");
+  - 0 empleados modificados, 0 asistencias y 0 licencias.
+
+---
+
+## Fase 0 · Preparar (2026-09-29)
+
+Objetivo: tener dónde trabajar sin tocar la versión independiente, y una
+cuenta del ERP para la app.
+
+### En el ERP (`gemmatex-dev`)
+
+- **Se creó el usuario `integracion.asistencia@gemmatex.test`:**
+  - "Integración Asistencia", usuario de sistema, sin correo de bienvenida.
+  - **Roles: HR User y HR Manager**, más los que Frappe da a todo usuario
+    de sistema (All, Guest y Desk User). No es System Manager, así que la app
+    propia (`gemmatex_inventory`) no lo deja cambiar la sucursal, la venta,
+    la cobranza ni el usuario de un empleado.
+  - Se le generó la **clave de API** (api key y secret). Está solo en
+    `.env.erp`, en la PC (ver abajo).
+- **Cómo se hizo:** con `bench --site gemmatex-dev execute` y un script
+  temporal. Se copió al contenedor `erpnext-backend-1` y se borró después.
+- **Lecturas para el análisis** (§9 del doc 19): cantidades, campos de
+  Employee, reglas de Leave Application, vacaciones y usuarios. Fueron scripts
+  de solo lectura, borrados después.
+- **No se creó:** tipos de licencia en español, listas de feriados ni turnos.
+  Se planearon para la fase 0, pero hacen falta recién en las fases 3 y 4
+  (asistencia y permisos). Quedan pendientes.
+
+### En nuestra app
+
+- **Tag local `antes-de-erpnext`** sobre `master` (`ecbdace`): la versión
+  independiente tal como quedó el 2026-09-29.
+- **Rama `feat/erpnext`**, en el worktree `ASISTENCIA_BIOMETRICOS-V2-wt`.
+- **`ca1bd54`: documentos.** Doc 19 (decisiones §0 y análisis §9), ADR-046 y
+  el roadmap.
+- **`7c20921`: `docker/compose.erp.yml`, el segundo entorno de dev.**
+  - Proyecto `asistencia-erp`, con la web en **`localhost:8083`** y la API en
+    `127.0.0.1:8085`, solo para depurar.
+  - **Base propia sin puerto afuera.** Arrancó como copia de la de dev
+    (`pg_dump` de `asistencia-v2-db-1`).
+  - Receptor apagado, porque el 8000 lo usa el entorno de siempre.
+  - **La API se suma a la red `erpnext_frappe_network`** del ERPNext local,
+    para llegar a `http://frontend-gemmatex-dev:8080`. Es una red que ya
+    existía: no se cambió ningún contenedor del ERP.
+- **`.env.erp`** (en la raíz del worktree; **no se sube**, git lo ignora;
+  permisos 600): `WEB_PORT`, `ERP_URL`, `ERP_COMPANIA` ("GEMMATEX (Demo)"),
+  `ERP_API_KEY` y `ERP_API_SECRET`.
+
+### Cómo deshacer
+
+- **En el ERP:** deshabilitar o borrar el usuario de integración. Para cortar
+  el acceso alcanza con regenerar su clave (User → API Access).
+- **En la PC:**
+  - borrar `.env.erp`;
+  - `docker compose -p asistencia-erp -f docker/compose.yml -f docker/compose.erp.yml down -v`
+    borra el entorno 8083 con su base;
+  - `git tag -d antes-de-erpnext` y borrar la rama, si se abandona todo.
+
+---
+
+## Fase 1 · Conexión, emparejar personas y datos desde el ERP (2026-09-29, ADR-047)
+
+Objetivo: saber qué ficha de la app es qué empleado del ERP, y traer a la
+ficha los datos que manda el ERP.
+
+### En el ERP
+
+**Nada.** En esta fase la app solo lee, con la clave de la fase 0:
+
+| Qué lee | Para qué |
+|---|---|
+| `GET /api/method/frappe.auth.get_logged_user` | "Probar conexión": con qué usuario entra |
+| `GET /api/resource/Company` | La lista de compañías, para elegir |
+| `GET /api/resource/Employee` (de la compañía elegida) | Nombre, estado, cargo, fechas, contacto, banco, `custom_gx_basic_salary` y `custom_gx_area` |
+
+### En nuestra app
+
+- **Base de datos:**
+  - tabla nueva **`erp_vinculo`** (migración `20260929220000_erp_vinculo`):
+    ficha → `HR-EMP-…` o "no va al ERP", quién y cuándo lo confirmó, cuándo
+    se trajeron sus datos y qué campos vinieron del ERP (`campos_erp`);
+  - ajuste **`integracion.erpnext`** en la tabla `ajuste`: si está prendida y
+    la compañía.
+- **Permiso nuevo** `integraciones.gestionar` (grupo Sistema, solo admin de
+  fábrica).
+- **Variables del servidor:** `ERP_URL`, `ERP_API_KEY`, `ERP_API_SECRET` y
+  `ERP_COMPANIA`, en `apps/api/src/config.ts`. Documentadas en `.env.example`
+  y pasadas por `compose.erp.yml`. **Sin ellas, la app no llama al ERP.**
+- **API** (`apps/api/src/integraciones/`):
+  - `erpnext.cliente.ts`: el cliente REST, con 15 s de espera como máximo;
+  - `integraciones.service.ts` y `integraciones.controller.ts`: rutas
+    `/api/v1/integraciones/erpnext` para la conexión, las personas y los
+    datos.
+- **Dominio** (`libs/domain/src/integraciones/erp-personas.ts`, 14 pruebas):
+  sugerencias por nombre (`sugerirVinculos`), separar el nombre legal en
+  nombres y apellidos, y traducir género, estado civil y contrato.
+- **Fichas** (`fichas.service.ts`):
+  - la ficha devuelve si vino del ERP y qué campos están bloqueados;
+  - al guardar se ignoran los campos bloqueados, aunque alguien los mande.
+- **Pantallas:**
+  - **Configuración → Integraciones** (pestaña nueva, solo con el permiso):
+    Conexión, "1 · Emparejar personas" y "2 · Datos desde el ERP";
+  - **Mi perfil y la ficha:** candado en los campos que vinieron del ERP y un
+    aviso arriba.
+- **Auditoría:** `integracion.configurar`, `erp.vincular`, `erp.ignorar`,
+  `erp.desvincular`, `erp.vincular_sugeridas` y `erp.traer_datos`. Esta
+  última guarda el valor anterior de cada campo.
+
+### Qué quedó en la base de prueba (8083)
+
+- 46 fichas vinculadas por sugerencia; "Gerente General" marcada "no va al
+  ERP".
+- 304 datos traídos a 55 fichas. Por ejemplo, el saldo de vacaciones de una
+  trabajadora bajó de 15 a 0 días ganados, porque el ERP dice que entró el
+  2026-06-08.
+- Un cargo aplicado persona por persona.
+- La prueba dejó un teléfono inventado en la ficha de una trabajadora. **Se
+  borró el 2026-09-30**, antes de la fase 1b, para que no fuera al ERP.
+
+### Cómo deshacer
+
+- **Apagar la integración** (Configuración → Integraciones): se van los
+  candados y la app no llama al ERP.
+- Los datos traídos quedan en las fichas, porque son datos de la ficha. El
+  valor anterior de cada uno está en la auditoría (`erp.traer_datos`).
+- Un vínculo se quita con "Quitar" en la misma pantalla.
+
+---
+
+## Fase 1b · El contacto hacia el ERP y la actualización automática (2026-09-30, ADR-048)
+
+Objetivo: que el contacto editado en la app quede también en el ERP, y que
+los datos del ERP lleguen solos, sin apretar el botón.
+
+### En el ERP
+
+- **Qué puede escribir la app desde esta fase** (solo con la integración
+  prendida y solo en empleados vinculados):
+  - `PUT /api/resource/Employee/<HR-EMP-…>` con, como mucho, **7 campos**:
+    `cell_number`, `personal_email`, `current_address`, `marital_status`,
+    `person_to_be_contacted`, `relation` y `emergency_phone_number`;
+  - **solo los que difieren** de lo que tiene el ERP. Antes de escribir los
+    lee, y no cuenta mayúsculas, tildes, espacios ni el +591;
+  - nunca borra un dato del ERP;
+  - la lista de campos está cerrada en el cliente (`actualizarContacto`):
+    **nunca** manda `custom_gx_*`, `user_id`, el género, las fechas ni otro
+    campo.
+- **Qué se escribió en `gemmatex-dev` durante esta fase: nada.**
+  - Hubo **dos intentos**, los dos sobre `HR-EMP-00006` y solo el teléfono.
+    Uno salió de la prueba de pantalla y el otro de la comprobación final
+    contra el ERP real.
+  - **El ERP rechazó los dos:** *falta el valor para Empleado: Género*.
+  - Se verificó que el empleado sigue igual: el teléfono no cambió y su
+    fecha de modificación sigue en 2026-09-22 07:02.
+- **Hallazgo:** el ERP exige género, fecha de nacimiento y fecha de ingreso
+  para guardar un empleado.
+  - A los **56** empleados de `gemmatex-dev` les falta el **género**.
+  - A 8 les falta además la fecha de nacimiento o la de ingreso (1 activo
+    sin fecha de ingreso).
+  - Mientras falten, el ERP rechaza cualquier cambio de la app en esas
+    personas.
+  - La app lo avisa en la vista previa ("el ERP no va a aceptar el
+    contacto…"), y en "Envíos al ERP" (hoy "Envíos del contacto") muestra el
+    motivo. Se completa en el ERP, que es el dueño de esos datos.
+
+### Cómo se probó sin escribir en el ERP
+
+- Como el ERP real rechaza todo cambio (por el género), el camino completo se
+  probó con un **intermediario de prueba**: `docker/erp-proxy-prueba.mjs`.
+- **Cómo funciona:** las lecturas van al ERP real; las escrituras se guardan
+  en memoria y se superponen a las lecturas, como si el ERP las hubiera
+  aceptado.
+- **Cómo se usó:**
+  - corrió como contenedor temporal `erp-proxy-prueba`, con la imagen de la
+    API, en las redes del 8083 y del ERP;
+  - la API del 8083 apuntó a él con `ERP_URL=http://erp-proxy-prueba:8099`;
+  - al terminar, se borró el contenedor y la API volvió al ERP real.
+- **Resultado: 33/33 con Playwright**:
+  - Mi perfil → una sola escritura, solo el teléfono;
+  - apagada no se anota nada;
+  - la vista previa muestra "Va al ERP" y el aviso del género;
+  - "Aplicar" lo manda;
+  - un envío rechazado queda en error con el motivo y se reintenta;
+  - la actualización automática corre al arrancar y queda en la auditoría
+    como del sistema;
+  - el trabajador recibe 403;
+  - **el ERP real no se tocó.**
+- **Después, contra el ERP real:** el cambio quedó en error con el motivo del
+  género, y el ERP siguió igual.
+
+### En nuestra app
+
+- **Base de datos:**
+  - tabla nueva **`erp_envio`** (migración `20260930120000_erp_envio`): la
+    cola de lo que va al ERP, una fila por cosa a mandar
+    (`contacto:HR-EMP-00006`), con versión, estado (pendiente, enviado o
+    error), intentos, último error, próximo intento y qué campos cambiaron
+    de verdad;
+  - el ajuste `integracion.erpnext` suma `automatico`;
+  - ajuste nuevo `integracion.erpnext.ultima`: cómo salió la última
+    actualización automática.
+- **API** (`apps/api/src/integraciones/`):
+  - **`erp.module.ts`** (nuevo): el cliente y la cola, aparte, para que las
+    fichas puedan anotar envíos sin depender de la pantalla de
+    integraciones;
+  - **`erp-cola.service.ts`** (nuevo): la cola y su trabajador.
+    - Revisa cada 30 s, y enseguida después de anotar algo.
+    - Si el ERP no responde, reintenta a los 1, 5, 15, 60, 180, 360 y 720
+      minutos. Si el ERP rechaza el dato, queda en error al primer intento.
+    - Sin ERP en el servidor, el trabajador ni arranca.
+  - **`ajuste-erp.ts`** (nuevo): leer el ajuste y saber si la integración
+    corre. Lo usan la cola, las fichas y la pantalla;
+  - **`erpnext.cliente.ts`:**
+    - `contactoDe` y `actualizarContacto`, este último con la lista cerrada
+      de 7 campos;
+    - errores con el motivo que da el ERP, marcados como definitivos (4xx) o
+      para reintentar (red, 5xx, clave);
+  - **`integraciones.service.ts`:**
+    - la vista previa suma "va al ERP" y lo que le falta al empleado en el
+      ERP;
+    - "Aplicar" anota el contacto distinto; las actualizaciones se hacen de a
+      una;
+    - la actualización automática corre al arrancar (+60 s) y cada 15
+      minutos;
+    - al cambiar o quitar un vínculo, se descarta lo que esa ficha tenía sin
+      mandar;
+  - **rutas nuevas:** `GET /integraciones/erpnext/envios` y
+    `POST /integraciones/erpnext/envios/reintentar`. `PUT
+    /integraciones/erpnext` acepta `automatico`;
+  - **`fichas.service.ts`:** al guardar con algún dato de contacto (Mi perfil
+    o RRHH), se anota el envío. Si anotarlo falla, la ficha se guarda igual;
+  - **`areas.service.ts`:** `sincronizarRoles` acepta un actor vacío (la
+    actualización automática), que queda así en la auditoría.
+- **Dominio** (`libs/domain/src/integraciones/erp-contacto.ts`, 10 pruebas):
+  - qué campo de la ficha va a cuál del ERP (`contactoHaciaErp`);
+  - el estado civil al ERP;
+  - qué teléfono y qué correo acepta el ERP;
+  - cuándo dos valores son el mismo dato;
+  - las diferencias;
+  - qué le falta al empleado en el ERP.
+- **Pantallas:**
+  - **Integraciones:**
+    - la sección 2 pasa a "2 · Datos de la persona", con la casilla "Traer
+      los cambios del ERP solo, cada 15 minutos" y la última corrida;
+    - la vista previa muestra filas "Va al ERP" y el aviso de datos
+      obligatorios;
+    - sección nueva **"3 · Envíos al ERP"**: en cola, errores con su motivo y
+      "Reintentar", y los últimos enviados. Desde la fase 2 se llama "4 ·
+      Envíos del contacto";
+  - **Mi perfil:** el aviso dice que el contacto se guarda también en el ERP.
+- **Auditoría:** `erp.reintentar`. `erp.traer_datos` sin usuario es la
+  automática.
+- **Herramienta de prueba:** `docker/erp-proxy-prueba.mjs` (arriba).
+
+### Arreglo aparte: Mi perfil no guardaba con salario (`eecc7ed`)
+
+- **El problema:** la API devuelve el salario como texto (`"5700"`) y el
+  formulario lo manda de vuelta igual; la validación exigía un número y
+  respondía 400.
+  - En la base de dev de siempre (8081), **46 de 48 fichas tienen salario:**
+    casi nadie podía guardar su perfil.
+  - **Pasa también en `master`.**
+- **El arreglo:** en `fichas.controller.ts`, la validación acepta el texto y
+  lo convierte.
+- Está en un commit aparte para poder llevarlo a `master` sin la integración:
+  `git cherry-pick eecc7ed`.
+
+### Qué quedó en la base de prueba (8083)
+
+- Integración **apagada** y actualización automática **apagada**, como
+  estaban.
+- La cola, vacía: se borraron las filas de prueba.
+- El teléfono de la persona de prueba, como estaba en la app y en el ERP.
+- Su fecha de ingreso, que la prueba cambió a propósito, la devolvió la
+  actualización automática.
+- En la auditoría quedan las filas de las pruebas.
+
+### Cómo deshacer
+
+- **Apagar la integración**, o solo la casilla automática. Apagada no se anota
+  ni se manda nada. Lo que quedó en cola espera sin salir.
+- **Descartar lo que está en cola** (no hay botón):
+  `delete from erp_envio where estado <> 'enviado'`.
+- **Si algún día la app escribe en el ERP algo que no debía:** cada cambio
+  está en el historial del empleado en el ERP, con el usuario de integración,
+  y se revierte ahí.
+
+---
+
+## Fase 2 · Las marcas al ERP (2026-09-30, ADR-049)
+
+Objetivo: que el ERP tenga todas las marcas de las fichas vinculadas, como
+registro y desde siempre, y después cada marca nueva.
+
+### En el ERP
+
+- **Qué hace la app desde esta fase** (solo con la integración y la casilla
+  "Mandar las marcas al ERP" prendidas):
+  - **Crea** Employee Checkin, de a 100 con `frappe.client.insert_many`, o de
+    a uno si una tanda falla. Cada una lleva `employee`, `time`, `device_id` y
+    `skip_auto_attendance = 1`.
+  - **Borra** un Employee Checkin (`DELETE`) cuando la marca se borra en la
+    app, o cuando la ficha cambia de persona o se le quita el vínculo.
+  - **Nunca** toca empleados, asistencias ni otra cosa.
+- **Qué se escribió en `gemmatex-dev`:**
+  - **26 062 marcas:** todo el historial de las 46 fichas vinculadas (44
+    personas), del 2025-05-28 al 2026-09-23, en 222 segundos.
+  - **Por equipo:** LPZ · LA_PAZ-ILLAMPU 23 144, LLOJETA · ALMACEN_CENTRAL
+    2114, STCZ · SANTA_CRUZ 412, CBBA · COCHABAMBA 141, SATELITE ·
+    El_ALTO-SATELITE 134 y CEIBO · El_ALTO-CEIBO 117.
+  - **Pruebas que crearon y borraron marcas** (24 borradas en total):
+    - 2 marcas manuales de prueba, creadas y borradas;
+    - las 11 marcas de una ficha, movidas a un empleado del ERP sin ficha
+      (HR-EMP-00018) y devueltas: se borraron 11 de cada lado y se volvieron
+      a crear 11 en su persona.
+  - **Quedaron las 26 062.** HR-EMP-00018 terminó sin marcas.
+
+### Cómo se probó
+
+- **Primera parte, con Playwright en 8083, contra el ERP de desarrollo (18
+  comprobaciones):**
+  - el historial completo, sin errores ni repetidos;
+  - 5 marcas al azar son iguales en el ERP: persona, hora de La Paz, equipo
+    y sin calcular;
+  - una marca manual llega en menos de un minuto, y al borrarla se saca;
+  - una respuesta perdida (se borró a propósito su fila en `erp_marca`) se
+    vuelve a mandar: el ERP dice que ya está y se usa la que había, sin
+    duplicar;
+  - un error se ve con su motivo y se reintenta.
+- **Un fallo, que era de la prueba:** revisó el texto de la confirmación
+  antes de que el diálogo se dibujara.
+- **Segunda parte (15/15):**
+  - la pantalla dice "26.062 de 26.062 en el ERP";
+  - cambiar el vínculo avisa y mueve las 11 marcas, y volverlo las devuelve;
+  - con la casilla apagada no se manda nada;
+  - al prenderla, la confirmación dice "Se manda 1 marca" y se pone al día;
+  - la marca borrada se saca del ERP.
+- **Después, leyendo el ERP directamente:** los números de arriba.
+
+### En nuestra app
+
+- **Base de datos:**
+  - tabla nueva **`erp_marca`** (migración `20260930160000_erp_marca`): qué
+    marca es qué registro del ERP, de qué ficha, a qué persona se mandó y en
+    qué estado está (enviada, error o no se pudo borrar). Sin FK a
+    `marcacion`, a propósito: si la marca se borra, la fila queda para
+    sacarla del ERP;
+  - el ajuste `integracion.erpnext` suma `marcas`.
+- **API** (`apps/api/src/integraciones/`):
+  - **`erp-marcas.service.ts`** (nuevo): el trabajador.
+    - Cada 30 s compara las marcas con `erp_marca`: primero saca lo que
+      sobra en el ERP y después manda lo que falta, en tandas de 100.
+    - Si queda más, sigue enseguida. Si el ERP no responde, se pausa 1, 5, 15
+      y 60 minutos.
+  - **`erpnext.cliente.ts`:** `crearCheckins` (tandas, con 90 s de espera),
+    `crearCheckin`, `checkinExistente` y `borrarCheckin`;
+  - **`integraciones.service.ts`:**
+    - el resumen de marcas y "Reintentar";
+    - en "Emparejar", cuántas marcas de cada ficha están en el ERP;
+    - la casilla nueva en la configuración;
+  - **rutas nuevas:** `GET /integraciones/erpnext/marcas` y
+    `POST /integraciones/erpnext/marcas/reintentar`. `PUT
+    /integraciones/erpnext` acepta `marcas`.
+- **Dominio** (`libs/domain/src/integraciones/erp-marcas.ts`, 5 pruebas): la
+  hora como la guarda el ERP (`horaParaErp`) y el equipo (`equipoParaErp`).
+- **Pantallas (Integraciones):**
+  - **sección nueva "3 · Marcas al ERP":** la casilla (con confirmación de
+    cuántas van), cuántas están en el ERP, cuántas faltan, cuántas sacar,
+    errores por motivo con "Reintentar" y la barra de avance, que se
+    actualiza sola mientras manda;
+  - **cambiar, quitar o "no va"** en una ficha con marcas en el ERP avisa
+    cuántas se mueven;
+  - la cola del contacto pasa a **"4 · Envíos del contacto"**;
+  - los números se muestran como en el resto de la app (26.062).
+- **Auditoría:** `erp.reintentar_marcas`. Prender o apagar la casilla queda en
+  `integracion.configurar`.
+
+### Qué quedó en la base de prueba (8083)
+
+- Integración **apagada** y casilla de marcas **apagada**. El registro
+  `erp_marca` tiene las 26 062 enviadas, y el ERP, las mismas.
+- Las 2 marcas manuales de prueba se borraron, en la app y en el ERP.
+- La ficha que se movió volvió a su persona, con sus datos traídos otra vez.
+- Al prender de nuevo, se pone al día solo: manda lo nuevo y saca lo borrado
+  mientras estuvo apagado.
+
+### Cómo deshacer
+
+- **Apagar la casilla** (o la integración): no se manda ni se saca nada más.
+- **Sacar del ERP todas las marcas de la integración:** son las de dueño
+  `integracion.asistencia@gemmatex.test`. En el ERP: la lista Employee
+  Checkin filtrada por ese dueño, y borrar. Por consola:
+  `bench --site gemmatex-dev execute` con un script que borre los
+  `Employee Checkin` de ese dueño.
+- **Después de sacarlas, vaciar el registro de la app**
+  (`delete from erp_marca`). Si no, la app cree que siguen allá. Con el
+  registro vacío y la casilla prendida, las vuelve a mandar.
+
+---
+
+## Fase 3 · El día calculado al ERP (2026-09-30, ADR-050)
+
+Objetivo: que el ERP tenga, por persona y día, lo que calcula nuestro motor:
+presente (con entrada, salida, horas, retraso y salida temprana) o ausente.
+
+### En el ERP
+
+- **Qué hace la app desde esta fase** (solo con la integración y la casilla
+  "Mandar el día calculado al ERP" prendidas):
+  - **Crea y confirma** Attendance, de a 50 con `frappe.client.insert_many`
+    y `docstatus = 1`, o de a una si una tanda falla. Lleva `employee`,
+    `attendance_date`, `company`, `status` (Present o Absent) y, si está
+    presente, `in_time`, `out_time`, `working_hours`, `late_entry` y
+    `early_exit`.
+  - **Anula** una asistencia (`frappe.client.cancel`) cuando el día cambió
+    (y la manda de nuevo) o ya no va (un permiso aprobado, el vínculo
+    quitado). No la borra: queda anulada como historial.
+  - **Nunca** toca empleados, licencias ni marcas, ni vincula las marcas a
+    la asistencia.
+- **Qué se escribió en `gemmatex-dev`:**
+  - **9427 asistencias confirmadas**, del 2025-05-28 al 2026-09-22, de 44
+    personas, en 45 segundos: **7566 presentes y 1861 ausentes**.
+  - **5 anuladas por las pruebas:**
+    - una ausencia que pasó a presente al agregar marcas;
+    - esa presencia, al borrarlas;
+    - un día al que se le aprobó un permiso;
+    - la de una respuesta perdida;
+    - la de un error reintentado.
+  - Cada día anulado se volvió a mandar, así que quedaron 9427 vigentes.
+  - Ninguna persona con dos asistencias vigentes el mismo día.
+- **Qué no se mandó, y por qué:**
+  - 1882 días de descanso sin marcas;
+  - 1956 anteriores a la fecha de ingreso del ERP;
+  - 146 feriados sin marcas;
+  - 30 con permiso aprobado (los marcará la licencia, fase 4);
+  - del 2026-09-23 en adelante: la base de prueba no recibe marcas desde
+    ese día, y el cálculo llega hasta el día anterior a la última marca.
+
+### Cómo se probó
+
+- **Con Playwright en 8083, contra el ERP de desarrollo (23/23):**
+  - "Calcular" muestra los días sin mandar nada, y avisa del recorte por la
+    última marca;
+  - la confirmación dice cuántos van;
+  - el historial completo, sin errores;
+  - 8 días al azar son iguales en el ERP: estado, entrada, salida, horas,
+    retraso y salida temprana;
+  - un día cambia con marcas nuevas y vuelve al borrarlas (se anula y se
+    reemplaza);
+  - un permiso aprobado anula el día y, al quitarlo, vuelve;
+  - una respuesta perdida no duplica;
+  - un error se ve y se reintenta;
+  - al final todo al día, 9427 vigentes en el ERP y en la app, y apagada.
+- **Para probar los cambios hubo que cargar datos de prueba en la base 8083,
+  y se borraron al terminar:**
+  - dos marcas manuales;
+  - un permiso aprobado cargado directo en la base.
+- **Después, leyendo el ERP directamente:** los números de arriba.
+
+### En nuestra app
+
+- **Base de datos:**
+  - tabla nueva **`erp_asistencia`** (migración
+    `20260930200000_erp_asistencia`): por persona del ERP y día, qué
+    asistencia del ERP es, de qué fichas salió, la huella de lo mandado, lo
+    mandado y el estado (enviada, error o no se pudo anular);
+  - el ajuste `integracion.erpnext` suma `asistencia`.
+- **API:**
+  - **`erp-asistencia.service.ts`** (nuevo, en `IntegracionesModule` porque
+    usa el motor de los reportes):
+    - planifica con `ReportesService.construir` (unos 1,5 s para todo el
+      historial de dev);
+    - anula lo que sobra o cambió y manda lo que falta, en tandas de 50;
+    - corre cada 5 minutos, 90 s después de arrancar y al prender la
+      casilla;
+  - **`reportes.service.ts`:** el filtro `empleadoIds` (varias fichas a la
+    vez). **El motor no cambió;**
+  - **`erpnext.cliente.ts`:** `crearAsistencias`, `crearAsistencia`,
+    `asistenciaDe` y `anularAsistencia`;
+  - **rutas nuevas:** `GET /integraciones/erpnext/asistencia` (con
+    `?calcular=1` corre el motor sin mandar) y
+    `POST /integraciones/erpnext/asistencia/reintentar`. `PUT
+    /integraciones/erpnext` acepta `asistencia`.
+- **Dominio** (`libs/domain/src/integraciones/erp-asistencia.ts`, 11
+  pruebas):
+  - `asistenciaDelDia`: qué va por un día de una ficha;
+  - `combinarDias`: una persona con varias fichas;
+  - `huellaAsistencia`.
+- **Pantallas (Integraciones):**
+  - **sección nueva "4 · Días al ERP":** la casilla (calcula antes y
+    confirma cuántos días van), el cálculo con lo que no va y por qué, el
+    aviso de recorte, el avance y los errores por motivo con "Reintentar";
+  - la cola del contacto pasa a **"5 · Envíos del contacto"**.
+- **Auditoría:** `erp.reintentar_asistencia`. Prender o apagar la casilla
+  queda en `integracion.configurar`.
+
+### Qué quedó en la base de prueba (8083)
+
+- Integración **apagada** y casilla de días **apagada**.
+- `erp_asistencia` con los 9427 días enviados, los mismos que tiene el ERP.
+- Las marcas y el permiso de prueba, borrados.
+
+### Cómo deshacer
+
+- **Apagar la casilla** (o la integración): no se manda ni se anula nada más.
+- **Sacar del ERP las asistencias de la integración:**
+  - son las de dueño `integracion.asistencia@gemmatex.test`: se anulan y,
+    si hace falta, se borran;
+  - después hay que vaciar `erp_asistencia` (`delete from erp_asistencia`)
+    para que la app no crea que siguen allá.
+
+### Para tener en cuenta
+
+- **Un equipo sin conexión deja días sin marcas, y el motor los cuenta como
+  faltas**, en los reportes de la app y en el ERP.
+  - En dev, LLOJETA tiene solo 4 días con marcas en enero de 2026.
+  - Se arregla recuperando las marcas del equipo o cargando permisos, y la
+    app reemplaza esos días sola.
+- **Los días con permiso no están en el ERP** hasta la fase 4.
+
+---
+
+## Fase 4a · Los permisos aprobados al ERP (2026-09-30, ADR-051)
+
+Objetivo: que el ERP tenga cada permiso aprobado en la app como licencia
+aprobada, y que marque esos días. El flujo y el saldo siguen en la app.
+
+### En el ERP
+
+- **Qué hace la app desde esta fase** (solo con la integración y la casilla
+  "Mandar los permisos aprobados al ERP" prendidas):
+  - **Prepara el ERP** en cada vuelta, solo si falta o cambió:
+    - tipos de licencia (`Leave Type`);
+    - listas de feriados (`Holiday List`), cuya tabla de días actualiza si
+      cambian los feriados de la app;
+    - asignaciones (`Holiday List Assignment`, confirmadas). Si una persona
+      deja de ser de lunes a viernes, anula su asignación.
+  - **Crea y confirma** licencias (`Leave Application`, `status = Approved`,
+    `follow_via_email = 0`, aprobador = el usuario de integración). Al
+    confirmarlas, el ERP crea él mismo la asistencia "On Leave" o "Half Day"
+    de cada día.
+  - **Anula** una licencia cuando el permiso se anula, se borra, se corrige o
+    cambia de persona. El ERP anula sus días.
+  - **Anula las asistencias de la fase 3** en los días de una licencia nueva,
+    antes de crearla.
+  - **Nunca** toca empleados, la configuración de RRHH (aprobador
+    obligatorio, correos), asignaciones de vacaciones ni saldos.
+- **Qué se escribió en `gemmatex-dev`:**
+  - **5 tipos de licencia:** Vacación, Permiso con goce, Licencia médica y
+    Otro permiso (con saldo negativo permitido), y Permiso sin goce
+    (`is_lwp`). Ninguno cuenta feriados.
+  - **6 listas de feriados:**
+    - Lunes a sábado 2025, 2026 y 2027 (52, 58 y 58 días);
+    - Lunes a viernes 2025, 2026 y 2027 (104, 110 y 108).
+    - 2025 va sin feriados porque la app no los tiene cargados.
+  - **6 asignaciones:**
+    - la compañía "GEMMATEX (Demo)", con lunes a sábado desde el 1 de enero
+      de cada año;
+    - HR-EMP-00056, que no trabaja los sábados, con lunes a viernes.
+  - **22 licencias aprobadas:**
+    - por tipo: 10 de vacación, 9 con goce, 2 sin goce y 1 médica, 2 de ellas
+      de medio día;
+    - el ERP marcó con ellas 55 días "On Leave" y 2 "Half Day";
+    - 22 movimientos en el libro de licencias (Leave Ledger Entry).
+  - **Por las pruebas:**
+    - 2 licencias anuladas (un permiso de prueba, y la de un error
+      reintentado, que se volvió a crear) con sus 2 días "On Leave";
+    - 1 asistencia de la fase 3 anulada y vuelta a mandar.
+  - **1 permiso que no fue:** una vacación aprobada para un domingo
+    (2026-08-23). Queda como "no va": todos sus días son libres.
+  - **Sin correos:** la cola de correos y los avisos del ERP siguieron
+    iguales (1 y 11).
+
+### Cómo se probó
+
+- **Con Playwright en 8083, contra el ERP de desarrollo (25 bien, 2 mal):**
+  - la preparación: los 5 tipos con sus reglas, las 6 listas con los feriados
+    de la app y las asignaciones;
+  - los 23 permisos: 22 licencias y el domingo;
+  - un permiso nuevo sobre un día con asistencia "Present": la asistencia se
+    anula, el día queda "On Leave" y la fase 3 no lo vuelve a mandar;
+  - anular el permiso anula la licencia, y el día vuelve como "Present";
+  - un error se ve y se reintenta sin duplicar;
+  - al final, todo al día y apagado.
+- **Los 2 "mal" eran de la prueba:** comparaba el medio día con "t" y la base
+  devuelve "true". Se verificó aparte que las 22 licencias coinciden con sus
+  permisos, las 2 de medio día incluidas.
+- **La vacación en domingo** salió primero como error ("son festivos, no es
+  necesario que las solicite"). Se cambió para que la app la detecte antes y
+  la marque "no va"; al reintentar, quedó así.
+- **Datos de prueba en la base 8083,** borrados al terminar: un permiso
+  aprobado cargado directo en la base.
+
+### En nuestra app
+
+- **Base de datos:**
+  - tabla nueva **`erp_permiso`** (migración `20260930230000_erp_permiso`):
+    qué permiso es qué licencia, a quién se mandó, la huella (tipo, fechas y
+    medio día) y el estado (enviada, error, no se pudo anular o no va);
+  - el ajuste `integracion.erpnext` suma `permisos`.
+- **API** (`apps/api/src/integraciones/`):
+  - **`erp-permisos.service.ts`** (nuevo): la preparación del ERP, el plan y
+    el envío. Corre cada 5 minutos, 2 minutos después de arrancar y al
+    prender la casilla;
+  - **`erp-asistencia.service.ts`:** el candado compartido (`enExclusiva`) y
+    `liberarDias`;
+  - **`erpnext.cliente.ts`:** funciones genéricas `lista`, `documento`,
+    `crear`, `actualizar` y `anular`;
+  - **rutas nuevas:** `GET /integraciones/erpnext/permisos` y
+    `POST /integraciones/erpnext/permisos/reintentar`. `PUT
+    /integraciones/erpnext` acepta `permisos`.
+- **Dominio** (`libs/domain/src/integraciones/erp-permisos.ts`, 9 pruebas):
+  - los tipos y su correspondencia;
+  - la licencia de un permiso y su huella;
+  - las listas de feriados de un año;
+  - cuántos días cuenta el ERP.
+- **Pantallas (Integraciones):**
+  - **sección nueva "5 · Permisos al ERP":** la casilla con confirmación,
+    cuántos van, cuántos no van, la última preparación, la correspondencia de
+    tipos y los errores;
+  - la cola del contacto pasa a **"6 · Envíos del contacto"**.
+- **Auditoría:** `erp.reintentar_permisos`.
+
+### Qué quedó en la base de prueba (8083)
+
+- Todo **apagado** (integración, días y permisos).
+- `erp_permiso` con 22 enviadas y 1 que no va, las mismas que tiene el ERP.
+- El permiso de prueba, borrado.
+
+### Cómo deshacer
+
+- **Apagar la casilla:** no se manda ni se anula nada más.
+- **Sacar las licencias de la integración:** las de dueño
+  `integracion.asistencia@gemmatex.test` se anulan (el ERP anula sus días
+  "On Leave") y se vacía `erp_permiso`.
+- **Los tipos, las listas y las asignaciones** son del usuario de
+  integración: se pueden borrar desde el ERP. Primero se anulan las
+  asignaciones, porque están confirmadas.
+
+---
+
+## Fase 1c · El cargo del ERP (2026-09-30, ADR-052)
+
+Objetivo: el cargo del ERP es el real. Pasa a la ficha y al organigrama, y se
+cambia allá.
+
+### En el ERP
+
+**Nada.** El cargo (`designation`) ya se leía en la fase 1.
+
+### En nuestra app
+
+- **`integraciones.service.ts`:**
+  - el cargo del ERP es un dato del ERP más, buscado en el catálogo sin
+    mayúsculas ni tildes;
+  - la vista previa muestra el cambio de cargo y el de área ("mueve el
+    organigrama"), y aparte los cargos que no están en el catálogo;
+  - "Aplicar" y la automática lo aplican con `AreasService.asignarCargo`,
+    recalculan los roles una vez y devuelven qué roles cambiaron;
+  - se quitaron `aplicarCargo` y su ruta `POST datos/cargo/:empleadoId`.
+- **`areas.service.ts`:**
+  - `asignarCargo` (antes privado en `gestion.controller.ts`): cambia el
+    cargo, mueve al área del cargo y deja auditoría (`empleado.cargo`, con
+    `origen: erp` cuando viene del ERP);
+  - con la integración prendida, rechaza un cargo que vino del ERP;
+  - `conCargoDelErp`, para revisar antes de cambiar a varios.
+- **`gestion.controller.ts`:** el organigrama y "Cargos → personas" usan
+  `asignarCargo`. "Cargos → personas" no cambia ninguna si alguna tiene el
+  cargo del ERP.
+- **Dominio** (`erp-personas.ts`): `cargoDelCatalogo`, con 2 pruebas.
+- **Pantallas:**
+  - **Integraciones:** la sección 2 dice que el cargo mueve el organigrama.
+    La confirmación de "Aplicar a todas" dice cuántos cargos cambian, y el
+    aviso final, qué roles cambiaron;
+  - **la ficha y Mi perfil:** el cargo con candado.
+
+### Qué quedó en la base de prueba (8083)
+
+- **34 cargos aplicados, 31 cambios de área y 8 roles recalculados:**
+  - 7 pasaron a jefe: Roger Ramos, William Mamani, Andrés Pampa, Jhon
+    Velásquez, José Mendoza, Yobaldo Melgarejo y la cuenta de prueba
+    "123456789", que es el correo de Joel Laurel;
+  - Victor Manuel dejó de serlo.
+- **Las 45 fichas con cargo en el ERP** tienen el cargo del catálogo, su área
+  y el candado. La restante no tiene cargo en el ERP.
+- **La integración quedó apagada.** El cargo sigue aplicado: es la decisión.
+
+### Cómo deshacer
+
+- **Apagar la integración:** el cargo vuelve a ser editable en el
+  organigrama y en la ficha.
+- **Volver al cargo de antes:** el valor anterior de cada uno está en la
+  auditoría (`empleado.cargo`, con `origen: erp`).
+
+---
+
+## Fase 1d · Sueldo, aportes y otros datos del ERP (2026-09-30, ADR-053)
+
+Objetivo: ver en la ficha de la app, ordenados, el sueldo, los aportes y los
+demás datos que tiene la ficha del ERP.
+
+### En el ERP
+
+**Nada.** Solo se leen más campos de `Employee` en el mismo pedido de
+siempre:
+- `custom_gx_seniority_bonus`;
+- el `_enabled` y el `_rate` de los 6 aportes;
+- `custom_gx_main_warehouse`, `custom_gx_can_sell` y `custom_gx_can_collect`;
+- los teléfonos 2 y 3 y el SIP;
+- `custom_gx_worker_pending` y `custom_gx_worker_review`;
+- `custom_gx_kardex`;
+- el motivo y las notas de la baja.
+
+### En nuestra app
+
+- **Base de datos:** columna nueva `erp_vinculo.datos_erp` (JSON, migración
+  `20260930240000_erp_datos`).
+- **API:**
+  - "Aplicar" y la actualización automática guardan ahí la planilla y los
+    otros datos;
+  - la ficha los devuelve en `erp.datos`, solo con la integración prendida.
+- **Dominio** (`erp-planilla.ts`, 5 pruebas):
+  - `planillaDesdeErp`: básico, bono, total, cada aporte con su monto,
+    totales y líquido, al centavo como el ERP;
+  - `otrosDatosErp`.
+- **Web:** el componente `app-datos-erp` ("Sueldo y aportes" y "Otros datos
+  del ERP"), en la ficha debajo de los datos bancarios.
+
+### Qué quedó en la base de prueba (8083)
+
+- **Datos guardados:** las 46 fichas vinculadas tienen sus datos del ERP.
+  Casi todas sin salario, porque el ERP de desarrollo no lo tiene.
+- **La integración quedó apagada.**
+
+---
+
+## Fase 1e · Lo sensible queda en el ERP (2026-10-01, ADR-055)
+
+Objetivo: que la app no tenga todos los datos de la persona. Lo sensible se
+queda en el ERP; el sueldo se lee al momento y lo ven la persona y el admin;
+los documentos, solo "tiene / no tiene". De paso, cada usuario ve solo lo
+suyo y nada cruza entre empresas.
+
+### En el ERP
+
+**Nada.** Se leen menos campos que antes, y dos lecturas nuevas de un solo
+empleado, al momento:
+- **`planillaDe`:** el salario, el bono y los 6 aportes, para "Sueldo y
+  aportes";
+- **`kardexDe`:** el campo `custom_gx_kardex`, del que se usa solo el estado
+  de cada requisito (`requirements[x].state`).
+
+Ya no se piden el carnet (`employee_number`), el género, el estado civil, el
+correo personal, la dirección, el banco, el contrato ni los "otros datos" de
+la fase 1d.
+
+### En nuestra app
+
+- **Base de datos** (migración `20261001010000_minimizar_datos`):
+  - se borró la columna `erp_vinculo.datos_erp` (la copia de la fase 1d);
+  - se borró la tabla `documento_empleado` (el legajo con archivos);
+  - tabla nueva `empleado_requisito`: el estado de cada requisito cuando la
+    app trabaja sin el ERP.
+- **Lo que queda solo en el ERP** (`CAMPOS_SOLO_EN_EL_ERP`, en
+  `ajuste-erp.ts`):
+  - carnet, género, estado civil y correo personal;
+  - dirección y enlace del mapa;
+  - contrato, salario, banco, cuenta y titular.
+- **"Datos de la persona":**
+  - la vista previa muestra "Se borra de la app: queda solo en el ERP", sin
+    los valores;
+  - "Aplicar" los pone en blanco en la app. La auditoría
+    (`erp.traer_datos`) anota solo `quitados`, los nombres de los campos.
+- **La ficha (API):**
+  - con la integración prendida no devuelve esos campos ni los guarda;
+  - el salario lo devuelve solo a la persona o a quien tiene `sueldos.ver`;
+  - las observaciones, solo a RRHH.
+- **Sueldo al momento:** `GET /mi-ficha/sueldo` y `GET /empleados/:id/sueldo`.
+  El de otro deja `sueldo.ver` en la auditoría.
+- **Documentos:** `GET`/`PUT /empleados/:id/requisitos`
+  (`requisitos.service.ts`). Con el ERP se leen de allá y no se editan en la
+  app.
+- **Permisos:**
+  - `sueldos.ver`, nuevo tipo `solo_admin`: el admin siempre lo tiene, y a
+    los demás se les quita aunque se lo den;
+  - se quitó `vacaciones.brecha`.
+- **Se quitó la brecha salarial:** ruta, servicio, pantalla y menú. La
+  plantilla de vacaciones ya no lleva carnet, género ni salario.
+- **Seguridad** (lo que encontró la revisión):
+  - **agenda:** el tipo de permiso de un invitado, solo para `agenda.todos`
+    o su jefe. Además, el aviso no mira más de 62 días y los invitados se
+    validan;
+  - **permisos:**
+    - el empleado tiene que ser de la empresa;
+    - los solapes y "mis permisos" filtran por empresa;
+    - aprobar o rechazar uno ajeno responde "no encontrado";
+  - **ids de otra empresa:** `PrismaService.exigirDeLaEmpresa` los revisa en
+    empleados, sucursales, equipos, tolerancias y horarios;
+  - **logs:** el token del calendario ICS ya no queda escrito.
+- **Pantallas:**
+  - **la ficha:**
+    - con el ERP, oculta lo que es solo del ERP y lo explica en un aviso;
+    - "Sueldo y aportes" (`app-sueldo-erp`), solo para la persona y el admin;
+    - "Documentos del expediente" (`app-requisitos`);
+  - **el kardex:** sin carnet ni contrato; el sueldo, solo para el admin;
+  - **Integraciones:** la sección 2 y la confirmación de "Aplicar a todas"
+    dicen qué se borra.
+- **Dominio:**
+  - nuevo `erp-expediente.ts`, con sus pruebas;
+  - se quitaron el mapeo de género, estado civil y contrato, `otrosDatosErp`
+    y lo del legajo.
+
+### Cómo se probó
+
+- **Las escrituras:** la API apuntó al proxy de pruebas
+  (`docker/erp-proxy-prueba.mjs`). Las lecturas fueron al ERP real y el
+  proxy no recibió ninguna escritura.
+- **Seguridad:** 63/63 sin la integración y 66/66 con ella. Se probó como
+  Antonio (trabajador), RRHH, el admin y el admin de una segunda empresa
+  creada solo para la prueba (y borrada al terminar).
+- **Pantallas:** 24 comprobaciones.
+
+### Qué quedó en la base de prueba (8083)
+
+- **Aplicar:** se corrió con la integración prendida y borró 90 datos (género
+  y salario) de 45 fichas vinculadas.
+- **Lo que queda:** las fichas sin vínculo con el ERP conservan sus datos,
+  porque para ellas la app trabaja sola.
+- **La integración quedó apagada,** el proxy se quitó y la API volvió a
+  apuntar al ERP.
+
+### Cómo deshacer
+
+- **Los datos borrados no se recuperan desde la app:** a propósito, no
+  quedaron en ningún lado. Están en el ERP, que es de donde venían.
+- **El código:** volver al commit anterior. La migración no se revierte sola:
+  `datos_erp` y `documento_empleado` se recrean con el SQL de sus migraciones
+  originales (vacías).
+
+---
+
+## Pendiente
+
+- **Decisiones del usuario:**
+  - **Género en el ERP:** sin él, el ERP no acepta el contacto de nadie.
+    ¿Lo completa RRHH en el ERP, o lo cargamos en `gemmatex-dev` para
+    probar?
+- **Hecho el 2026-10-01:**
+  - los arreglos que también sirven sin el ERP están en `master`: guardar la
+    ficha con salario (`b89ef60`) y la seguridad de ADR-055 (`c358295`).
+    Se probaron con el código de `master` (35/35). Producción los recibe
+    con el próximo `deploy.sh`;
+  - la rama `feat/erpnext` y el tag `antes-de-erpnext` están subidos.
+- **Fases que siguen** (doc 19, §5): 4b (copia de saldos, a decidir), 5
+  (planilla) y 6 (control).
+- **Producción:** lo que hay que repetir allá está en
+  [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
+- **Para las fases 3 y 4, en `gemmatex-dev`:** tipos de licencia en español
+  y listas de feriados.

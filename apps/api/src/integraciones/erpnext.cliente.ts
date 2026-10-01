@@ -1,0 +1,380 @@
+import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { CAMPOS_CONTACTO_ERP, type CampoContactoErp, type ContactoErp } from '@asistencia/domain';
+import { config } from '../config';
+
+/**
+ * Un empleado del ERP con lo que la app usa (ADR-047, ADR-055). Solo esto se
+ * pide: CI, banco, cuenta, direccion, estado civil, correo personal, genero,
+ * contrato y sueldo se quedan en el ERP. El sueldo y el expediente se leen de
+ * a una persona y al momento (`planillaDe`, `requisitosDe`), sin guardarse.
+ */
+export interface EmpleadoErpDto {
+  name: string;
+  employee_name: string | null;
+  first_name: string | null;
+  middle_name: string | null;
+  last_name: string | null;
+  status: string | null;
+  company: string | null;
+  designation: string | null;
+  date_of_joining: string | null;
+  relieving_date: string | null;
+  date_of_birth: string | null;
+  company_email: string | null;
+  cell_number: string | null;
+  person_to_be_contacted: string | null;
+  emergency_phone_number: string | null;
+  relation: string | null;
+  custom_gx_area: string | null;
+}
+
+const CAMPOS_EMPLEADO: Array<keyof EmpleadoErpDto> = [
+  'name',
+  'employee_name',
+  'first_name',
+  'middle_name',
+  'last_name',
+  'status',
+  'company',
+  'designation',
+  'date_of_joining',
+  'relieving_date',
+  'date_of_birth',
+  'company_email',
+  'cell_number',
+  'person_to_be_contacted',
+  'emergency_phone_number',
+  'relation',
+  'custom_gx_area',
+];
+
+/** Sueldo y aportes: solo para mostrarlos al dueno o al admin, al momento (ADR-055). */
+const CAMPOS_PLANILLA = [
+  'custom_gx_basic_salary',
+  'custom_gx_seniority_bonus',
+  ...['solidarity', 'labor', 'health', 'housing', 'employer_solidarity', 'risk'].flatMap((k) => [
+    `custom_gx_${k}_enabled`,
+    `custom_gx_${k}_rate`,
+  ]),
+];
+
+const ESPERA_MS = 15_000;
+/** Una tanda de 100 marcas corre las validaciones del ERP una por una: se le da mas tiempo. */
+const ESPERA_TANDA_MS = 90_000;
+
+/** Un dia calculado para el ERP: una Attendance confirmada (ADR-050). */
+export interface AsistenciaDocErp {
+  doctype: 'Attendance';
+  employee: string;
+  attendance_date: string;
+  company: string;
+  status: 'Present' | 'Absent';
+  in_time?: string;
+  out_time?: string;
+  working_hours?: number;
+  late_entry?: 0 | 1;
+  early_exit?: 0 | 1;
+  docstatus: 1;
+}
+
+/** Una marca para el ERP: un Employee Checkin (ADR-049). */
+export interface CheckinErp {
+  doctype: 'Employee Checkin';
+  employee: string;
+  time: string;
+  device_id: string;
+  skip_auto_attendance: 1;
+}
+
+/**
+ * Un error del ERP. `permanente`: el ERP rechazo el dato (validacion, no
+ * existe): reintentar no sirve. Si no, es de red, del servidor o de la clave,
+ * y se reintenta (ADR-048).
+ */
+export class ErrorDelErp extends BadGatewayException {
+  constructor(
+    mensaje: string,
+    readonly estadoHttp: number | null,
+    readonly permanente: boolean,
+  ) {
+    super(mensaje);
+  }
+}
+
+/**
+ * Cliente de la API REST de ERPNext (Frappe). Se autentica con la clave de un
+ * usuario de integracion (`Authorization: token clave:secreto`). Lee
+ * empleados y companias; escribe el contacto del empleado (fase 1b, ADR-048),
+ * crea o borra sus marcas (Employee Checkin, fase 2, ADR-049), crea o anula
+ * su asistencia de cada dia (Attendance, fase 3, ADR-050) y sus licencias
+ * (Leave Application, fase 4, ADR-051), con los tipos de licencia y las
+ * listas de feriados que hacen falta.
+ */
+@Injectable()
+export class ErpnextCliente {
+  private readonly log = new Logger('ERPNext');
+
+  /** Hay direccion y clave en el servidor. */
+  get configurado(): boolean {
+    return !!(config.erp.url && config.erp.apiKey && config.erp.apiSecret);
+  }
+
+  /** Solo el host, para mostrar en pantalla sin la clave. */
+  get host(): string | null {
+    if (!config.erp.url) return null;
+    try {
+      return new URL(config.erp.url).host;
+    } catch {
+      return config.erp.url;
+    }
+  }
+
+  async usuarioConectado(): Promise<string> {
+    const r = await this.pedir<{ message: string }>('/api/method/frappe.auth.get_logged_user');
+    return r.message;
+  }
+
+  async companias(): Promise<string[]> {
+    const r = await this.pedir<{ data: Array<{ name: string }> }>('/api/resource/Company', {
+      fields: JSON.stringify(['name']),
+      limit_page_length: '0',
+    });
+    return r.data.map((c) => c.name);
+  }
+
+  /** Todos los empleados de la compania (activos y no), con los datos de la ficha. */
+  async empleados(compania: string): Promise<EmpleadoErpDto[]> {
+    const r = await this.pedir<{ data: EmpleadoErpDto[] }>('/api/resource/Employee', {
+      fields: JSON.stringify(CAMPOS_EMPLEADO),
+      filters: JSON.stringify([['company', '=', compania]]),
+      order_by: 'name asc',
+      limit_page_length: '0',
+    });
+    return r.data;
+  }
+
+  /** Sueldo y aportes de UN empleado, al momento (no se guardan). null si no existe. */
+  async planillaDe(empleado: string): Promise<Record<string, unknown> | null> {
+    const filas = await this.lista<Record<string, unknown>>('Employee', CAMPOS_PLANILLA, [['name', '=', empleado]], 1);
+    return filas[0] ?? null;
+  }
+
+  /** El kardex del ERP de UN empleado (JSON), al momento: de el se usa solo el estado de los requisitos. */
+  async kardexDe(empleado: string): Promise<string | null> {
+    const filas = await this.lista<{ custom_gx_kardex: string | null }>('Employee', ['custom_gx_kardex'], [['name', '=', empleado]], 1);
+    return filas[0]?.custom_gx_kardex ?? null;
+  }
+
+  /** El contacto que tiene hoy un empleado en el ERP, o null si ya no existe. */
+  async contactoDe(empleado: string): Promise<Partial<Record<CampoContactoErp, string | null>> | null> {
+    const r = await this.pedir<{ data: Array<Partial<Record<CampoContactoErp, string | null>>> }>('/api/resource/Employee', {
+      fields: JSON.stringify(CAMPOS_CONTACTO_ERP),
+      filters: JSON.stringify([['name', '=', empleado]]),
+      limit_page_length: '1',
+    });
+    return r.data[0] ?? null;
+  }
+
+  /**
+   * Escribe el contacto en el empleado del ERP. Solo esos campos: nunca los
+   * `custom_gx_*` ni el usuario. El ERP corre sus validaciones al guardar.
+   */
+  async actualizarContacto(empleado: string, datos: ContactoErp): Promise<void> {
+    const permitidos = new Set<string>(CAMPOS_CONTACTO_ERP);
+    const cuerpo = Object.fromEntries(Object.entries(datos).filter(([k]) => permitidos.has(k)));
+    await this.pedir(`/api/resource/Employee/${encodeURIComponent(empleado)}`, undefined, { metodo: 'PUT', cuerpo });
+  }
+
+  /** Crea hasta 200 marcas en un solo pedido. Si una falla, el ERP no guarda ninguna. Devuelve sus nombres, en orden. */
+  async crearCheckins(docs: CheckinErp[]): Promise<string[]> {
+    const r = await this.pedir<{ message: string[] }>(
+      '/api/method/frappe.client.insert_many',
+      undefined,
+      { metodo: 'POST', cuerpo: { docs } },
+      ESPERA_TANDA_MS,
+    );
+    return r.message;
+  }
+
+  async crearCheckin(doc: CheckinErp): Promise<string> {
+    const r = await this.pedir<{ data: { name: string } }>('/api/resource/Employee%20Checkin', undefined, {
+      metodo: 'POST',
+      cuerpo: doc,
+    });
+    return r.data.name;
+  }
+
+  /** La marca que ya tiene el ERP para ese empleado a esa hora, si hay. */
+  async checkinExistente(empleado: string, hora: string): Promise<string | null> {
+    const r = await this.pedir<{ data: Array<{ name: string }> }>('/api/resource/Employee%20Checkin', {
+      fields: JSON.stringify(['name']),
+      filters: JSON.stringify([
+        ['employee', '=', empleado],
+        ['time', '=', hora],
+      ]),
+      limit_page_length: '1',
+    });
+    return r.data[0]?.name ?? null;
+  }
+
+  /** Borra una marca del ERP. Si ya no estaba, no es error: devuelve false. */
+  async borrarCheckin(nombre: string): Promise<boolean> {
+    try {
+      await this.pedir(`/api/resource/Employee%20Checkin/${encodeURIComponent(nombre)}`, undefined, { metodo: 'DELETE' });
+      return true;
+    } catch (e) {
+      if (e instanceof ErrorDelErp && e.estadoHttp === 404) return false;
+      throw e;
+    }
+  }
+
+  /** Crea y confirma hasta 200 asistencias en un pedido. Si una falla, no guarda ninguna. */
+  async crearAsistencias(docs: AsistenciaDocErp[]): Promise<string[]> {
+    const r = await this.pedir<{ message: string[] }>(
+      '/api/method/frappe.client.insert_many',
+      undefined,
+      { metodo: 'POST', cuerpo: { docs } },
+      ESPERA_TANDA_MS,
+    );
+    return r.message;
+  }
+
+  async crearAsistencia(doc: AsistenciaDocErp): Promise<string> {
+    const r = await this.pedir<{ data: { name: string } }>('/api/resource/Attendance', undefined, { metodo: 'POST', cuerpo: doc });
+    return r.data.name;
+  }
+
+  /** La asistencia vigente (no anulada) de un empleado en una fecha, si hay, con quien la creo. */
+  async asistenciaDe(empleado: string, fecha: string): Promise<{ name: string; owner: string; status: string } | null> {
+    const r = await this.pedir<{ data: Array<{ name: string; owner: string; status: string }> }>('/api/resource/Attendance', {
+      fields: JSON.stringify(['name', 'owner', 'status']),
+      filters: JSON.stringify([
+        ['employee', '=', empleado],
+        ['attendance_date', '=', fecha],
+        ['docstatus', '<', 2],
+      ]),
+      limit_page_length: '1',
+    });
+    return r.data[0] ?? null;
+  }
+
+  /** Anula una asistencia confirmada. Si ya estaba anulada o no existe, no es error. */
+  anularAsistencia(nombre: string): Promise<void> {
+    return this.anular('Attendance', nombre);
+  }
+
+  // ---------- genericos (fase 4, ADR-051) ----------
+
+  /** Lista de documentos de un tipo, con los campos pedidos. */
+  async lista<T>(doctype: string, campos: string[], filtros: unknown[] = [], limite = 0): Promise<T[]> {
+    const r = await this.pedir<{ data: T[] }>(`/api/resource/${encodeURIComponent(doctype)}`, {
+      fields: JSON.stringify(campos),
+      filters: JSON.stringify(filtros),
+      limit_page_length: String(limite),
+    });
+    return r.data;
+  }
+
+  /** Un documento completo (con sus tablas hijas), o null si no existe. */
+  async documento<T>(doctype: string, nombre: string): Promise<T | null> {
+    try {
+      const r = await this.pedir<{ data: T }>(`/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(nombre)}`);
+      return r.data;
+    } catch (e) {
+      if (e instanceof ErrorDelErp && e.estadoHttp === 404) return null;
+      throw e;
+    }
+  }
+
+  /** Crea un documento (con `docstatus: 1`, lo confirma). Devuelve su nombre. */
+  async crear(doctype: string, doc: Record<string, unknown>): Promise<string> {
+    const r = await this.pedir<{ data: { name: string } }>(`/api/resource/${encodeURIComponent(doctype)}`, undefined, {
+      metodo: 'POST',
+      cuerpo: { ...doc, doctype },
+    });
+    return r.data.name;
+  }
+
+  /** Cambia campos de un documento sin confirmar. Una tabla hija que se manda reemplaza la anterior. */
+  async actualizar(doctype: string, nombre: string, campos: Record<string, unknown>): Promise<void> {
+    await this.pedir(`/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(nombre)}`, undefined, {
+      metodo: 'PUT',
+      cuerpo: campos,
+    });
+  }
+
+  /** Anula un documento confirmado. Si ya estaba anulado o no existe, no es error. */
+  async anular(doctype: string, nombre: string): Promise<void> {
+    try {
+      await this.pedir('/api/method/frappe.client.cancel', undefined, { metodo: 'POST', cuerpo: { doctype, name: nombre } });
+    } catch (e) {
+      if (!(e instanceof ErrorDelErp && e.permanente)) throw e;
+      const doc = await this.documento<{ docstatus: number }>(doctype, nombre);
+      if (doc && doc.docstatus !== 2) throw e;
+    }
+  }
+
+  private async pedir<T>(
+    ruta: string,
+    params?: Record<string, string>,
+    envio?: { metodo: 'PUT' | 'POST' | 'DELETE'; cuerpo?: unknown },
+    esperaMs = ESPERA_MS,
+  ): Promise<T> {
+    if (!this.configurado) {
+      throw new ServiceUnavailableException('El ERP no esta configurado en el servidor (ERP_URL, ERP_API_KEY, ERP_API_SECRET)');
+    }
+    const url = new URL(config.erp.url + ruta);
+    for (const [k, v] of Object.entries(params ?? {})) url.searchParams.set(k, v);
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        method: envio?.metodo ?? 'GET',
+        headers: {
+          Authorization: `token ${config.erp.apiKey}:${config.erp.apiSecret}`,
+          Accept: 'application/json',
+          ...(envio?.cuerpo !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: envio?.cuerpo !== undefined ? JSON.stringify(envio.cuerpo) : undefined,
+        signal: AbortSignal.timeout(esperaMs),
+      });
+    } catch (e) {
+      this.log.warn(`Sin respuesta del ERP en ${url.pathname}: ${(e as Error).message}`);
+      throw new ErrorDelErp('El ERP no responde', null, false);
+    }
+    if (res.status === 401 || res.status === 403) {
+      throw new ErrorDelErp('El ERP rechazo la clave de integracion', res.status, false);
+    }
+    if (!res.ok) {
+      const detalle = await this.mensajeDeError(res);
+      this.log.warn(`El ERP respondio ${res.status} en ${envio?.metodo ?? 'GET'} ${url.pathname}: ${detalle ?? '-'}`);
+      // 4xx: el ERP rechazo el pedido (validacion, no existe). 5xx, 408 y 429: se reintenta.
+      const permanente = res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429;
+      throw new ErrorDelErp(detalle ?? `El ERP respondio con error ${res.status}`, res.status, permanente);
+    }
+    return (await res.json()) as T;
+  }
+
+  /** El mensaje que Frappe manda en `_server_messages` o `exception`, sin HTML. */
+  private async mensajeDeError(res: Response): Promise<string | null> {
+    try {
+      const j = (await res.json()) as { _server_messages?: string; exception?: string; message?: string };
+      let m: string | null = null;
+      if (j._server_messages) {
+        const lista = JSON.parse(j._server_messages) as string[];
+        m = lista
+          .map((x) => {
+            try {
+              return (JSON.parse(x) as { message?: string }).message ?? x;
+            } catch {
+              return x;
+            }
+          })
+          .join(' · ');
+      }
+      m ||= j.exception?.split('\n')[0] ?? (typeof j.message === 'string' ? j.message : null);
+      return m ? m.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 500) : null;
+    } catch {
+      return null;
+    }
+  }
+}

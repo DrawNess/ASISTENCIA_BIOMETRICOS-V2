@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { FichaTrabajador } from './ficha-trabajador';
+import { AuthService } from '../../core/auth.service';
 
 /** Ficha de un empleado vista por RRHH (desde el listado de Empleados). */
 @Component({
@@ -13,7 +14,12 @@ import { FichaTrabajador } from './ficha-trabajador';
         <h1>Ficha del trabajador</h1>
         <p class="text-gx-muted text-sm">Datos de RRHH: personales, laborales y bancarios.</p>
       </div>
-      <p-button label="Volver" icon="pi pi-arrow-left" [text]="true" (onClick)="volver()" />
+      <div class="flex gap-2">
+        <p-button label="Volver" icon="pi pi-arrow-left" [text]="true" (onClick)="volver()" />
+        @if (verKardex) {
+          <p-button label="Ver kardex" icon="pi pi-chart-bar" severity="secondary" [outlined]="true" (onClick)="kardex()" />
+        }
+      </div>
     </div>
 
     @if (empleadoId()) {
@@ -29,7 +35,14 @@ export class FichaEmpleadoRrhh {
     Number(this.route.snapshot.paramMap.get('id')) || null,
   );
 
+  /** El kardex (ADR-054) lo ve quien tiene su permiso. */
+  readonly verKardex = inject(AuthService).tiene('kardex.ver');
+
   volver(): void {
     void this.router.navigate(['/empleados']);
+  }
+
+  kardex(): void {
+    void this.router.navigate(['/empleados', this.empleadoId(), 'kardex']);
   }
 }

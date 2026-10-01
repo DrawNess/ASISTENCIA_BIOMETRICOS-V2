@@ -1,5 +1,6 @@
 import { ConfiguracionTabs } from './configuracion-tabs.service';
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
+import { AuthService } from '../../core/auth.service';
 import { TabsModule } from 'primeng/tabs';
 import { EmpresaConfig } from './empresa-config';
 import { UsuariosConfig } from './usuarios-config';
@@ -13,6 +14,7 @@ import { FeriadosConfig } from './feriados-config';
 import { ToleranciasConfig } from './tolerancias-config';
 import { TurnosHorarios } from './turnos-horarios';
 import { AuditoriaConfig } from './auditoria-config';
+import { IntegracionesConfig } from './integraciones-config';
 
 @Component({
   selector: 'app-configuracion',
@@ -30,6 +32,7 @@ import { AuditoriaConfig } from './auditoria-config';
     ToleranciasConfig,
     TurnosHorarios,
     AuditoriaConfig,
+    IntegracionesConfig,
   ],
   template: `
     <div class="mb-6">
@@ -53,6 +56,9 @@ import { AuditoriaConfig } from './auditoria-config';
         <p-tab value="feriados">Feriados</p-tab>
         <p-tab value="tolerancias">Tolerancias</p-tab>
         <p-tab value="auditoria">Auditoria</p-tab>
+        @if (verIntegraciones()) {
+          <p-tab value="integraciones">Integraciones</p-tab>
+        }
       </p-tablist>
       <p-tabpanels>
         <p-tabpanel value="empresa"><app-empresa-config /></p-tabpanel>
@@ -67,10 +73,16 @@ import { AuditoriaConfig } from './auditoria-config';
         <p-tabpanel value="feriados"><app-feriados-config /></p-tabpanel>
         <p-tabpanel value="tolerancias"><app-tolerancias-config /></p-tabpanel>
         <p-tabpanel value="auditoria"><app-auditoria-config /></p-tabpanel>
+        @if (verIntegraciones()) {
+          <p-tabpanel value="integraciones"><app-integraciones-config /></p-tabpanel>
+        }
       </p-tabpanels>
     </p-tabs>
   `,
 })
 export class Configuracion {
   protected readonly tabs = inject(ConfiguracionTabs);
+  private readonly auth = inject(AuthService);
+  /** Conectar con el ERP es solo para quien gestiona las integraciones (ADR-047). */
+  protected readonly verIntegraciones = computed(() => this.auth.tiene('integraciones.gestionar'));
 }

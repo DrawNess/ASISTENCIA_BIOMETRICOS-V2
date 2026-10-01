@@ -72,6 +72,9 @@
             [text]="true"
             [routerLink]="['/empleados', emp.id, 'ficha']"
           />
+          @if (verKardex) {
+            <p-button label="Kardex" size="small" [text]="true" [routerLink]="['/empleados', emp.id, 'kardex']" />
+          }
           <p-button label="Horario" size="small" [text]="true" (onClick)="abrirHorario(emp)" />
           <p-button label="Editar" size="small" [text]="true" (onClick)="abrirModal(emp)" />
         </td>

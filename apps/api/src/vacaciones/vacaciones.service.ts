@@ -7,7 +7,7 @@ import {
 import ExcelJS from 'exceljs';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { tiene } from '@asistencia/shared';
-import type { Genero, Prisma, TipoPermiso, VacacionAjusteTipo } from '@asistencia/db';
+import type { Prisma, TipoPermiso, VacacionAjusteTipo } from '@asistencia/db';
 import {
   ESCALA_BOLIVIA,
   calcularSaldoVacaciones,
@@ -19,6 +19,7 @@ import {
   type ResumenVacaciones,
 } from '@asistencia/domain';
 import { PrismaService } from '../prisma/prisma.service';
+import { erpActivo } from '../integraciones/ajuste-erp';
 import { ReportesService } from '../reportes/reportes.service';
 import { AreasService } from '../config/areas.service';
 
@@ -76,16 +77,11 @@ interface FilaImportada {
   error: string | null;
 }
 
-const COLUMNAS_PLANTILLA = [
-  'ID',
-  'Sucursal',
-  'Nombre',
-  'CI',
-  'Cargo',
-  'Fecha de ingreso',
-  'Genero',
-  'Salario basico',
-] as const;
+/**
+ * La plantilla solo trae lo que la app usa (ADR-055): CI, genero y salario
+ * no se cargan aca (con el ERP, viven alla).
+ */
+const COLUMNAS_PLANTILLA = ['ID', 'Sucursal', 'Nombre', 'Cargo', 'Fecha de ingreso'] as const;
 
 /**
  * Vacaciones (ADR-022). El saldo nunca se guarda: se arma con la fecha de
@@ -328,9 +324,14 @@ export class VacacionesService {
     if (!this.esGestor(u) && u.empleadoId !== empleadoId) {
       throw new ForbiddenException('Solo podes ver tus propias vacaciones');
     }
+    return this.detalleDe(u.empresaId, empleadoId);
+  }
+
+  /** El detalle sin revisar quien pregunta: lo usa el kardex, que tiene su propio permiso (ADR-054). */
+  async detalleDe(empresaId: number, empleadoId: number) {
     const db = this.prisma.client;
     const empleado = await db.empleado.findFirst({
-      where: { id: empleadoId, empresaId: u.empresaId },
+      where: { id: empleadoId, empresaId },
       select: {
         id: true,
         pin: true,
@@ -343,11 +344,11 @@ export class VacacionesService {
     if (!empleado) throw new NotFoundException('Empleado no encontrado');
 
     const [resumenes, cfg, permisos, ajustes] = await Promise.all([
-      this.resumenes(u.empresaId, [empleadoId]),
-      this.config(u.empresaId),
+      this.resumenes(empresaId, [empleadoId]),
+      this.config(empresaId),
       db.permiso.findMany({
         where: {
-          empresaId: u.empresaId,
+          empresaId: empresaId,
           empleadoId,
           estado: 'aprobado',
           tipo: { in: TIPOS_QUE_DESCUENTAN },
@@ -364,13 +365,13 @@ export class VacacionesService {
         orderBy: { fechaDesde: 'desc' },
       }),
       db.vacacionAjuste.findMany({
-        where: { empresaId: u.empresaId, empleadoId },
+        where: { empresaId: empresaId, empleadoId },
         include: { usuario: { select: { nombreCompleto: true, email: true } } },
         orderBy: { creado: 'desc' },
       }),
     ]);
     const habiles = await this.reportes.diasHabilesLote(
-      u.empresaId,
+      empresaId,
       permisos.map((p) => ({ empleadoId, desde: iso(p.fechaDesde), hasta: iso(p.fechaHasta) })),
       cfg.diasHabiles,
     );
@@ -527,71 +528,6 @@ export class VacacionesService {
     );
   }
 
-  // ---------- brecha salarial ----------
-
-  /** Salario promedio por genero, agrupado por cargo o por area, con la brecha. */
-  async brecha(u: UsuarioSesion, por: 'cargo' | 'area', sucursalId?: number) {
-    this.exigirGestor(u);
-    const empleados = await this.prisma.client.empleado.findMany({
-      where: {
-        empresaId: u.empresaId,
-        activo: true,
-        ...(sucursalId ? { sucursalId } : {}),
-      },
-      select: {
-        id: true,
-        area: { select: { nombre: true } },
-        ficha: { select: { cargo: true, genero: true, salarioBasico: true } },
-      },
-    });
-    interface Acum {
-      grupo: string;
-      mujeres: number[];
-      hombres: number[];
-      otros: number;
-    }
-    const grupos = new Map<string, Acum>();
-    let sinDatos = 0;
-    const todos: Acum = { grupo: 'Total', mujeres: [], hombres: [], otros: 0 };
-    for (const e of empleados) {
-      const genero = e.ficha?.genero ?? null;
-      const salario = e.ficha?.salarioBasico ? Number(e.ficha.salarioBasico) : null;
-      if (!genero || salario === null) {
-        sinDatos++;
-        continue;
-      }
-      const clave =
-        por === 'cargo' ? e.ficha?.cargo?.trim() || 'Sin cargo' : e.area?.nombre ?? 'Sin area';
-      const g = grupos.get(clave) ?? { grupo: clave, mujeres: [], hombres: [], otros: 0 };
-      for (const acum of [g, todos]) {
-        if (genero === 'femenino') acum.mujeres.push(salario);
-        else if (genero === 'masculino') acum.hombres.push(salario);
-        else acum.otros++;
-      }
-      grupos.set(clave, g);
-    }
-    const fila = (a: Acum) => {
-      const pm = promedio(a.mujeres);
-      const ph = promedio(a.hombres);
-      return {
-        grupo: a.grupo,
-        mujeres: { personas: a.mujeres.length, promedio: pm },
-        hombres: { personas: a.hombres.length, promedio: ph },
-        otros: a.otros,
-        /** Positivo: los hombres ganan mas. Null si falta un lado. */
-        brechaPct: pm !== null && ph !== null && ph > 0 ? redondear(((ph - pm) / ph) * 100) : null,
-      };
-    };
-    return {
-      por,
-      sinDatos,
-      total: fila(todos),
-      filas: [...grupos.values()].map(fila).sort((a, b) => a.grupo.localeCompare(b.grupo)),
-    };
-  }
-
-  // ---------- importacion desde Excel ----------
-
   /** Plantilla con toda la gente activa ya listada: RRHH solo completa. */
   async plantilla(u: UsuarioSesion): Promise<Buffer> {
     this.exigirGestor(u);
@@ -601,7 +537,7 @@ export class VacacionesService {
         pin: true,
         nombre: true,
         sucursal: { select: { codigo: true } },
-        ficha: { select: { ci: true, cargo: true, fechaIngreso: true, genero: true, salarioBasico: true } },
+        ficha: { select: { cargo: true, fechaIngreso: true } },
       },
       orderBy: [{ sucursalId: 'asc' }, { nombre: 'asc' }],
     });
@@ -612,11 +548,8 @@ export class VacacionesService {
       { header: COLUMNAS_PLANTILLA[0], key: 'id', width: 8 },
       { header: COLUMNAS_PLANTILLA[1], key: 'sucursal', width: 12 },
       { header: COLUMNAS_PLANTILLA[2], key: 'nombre', width: 30 },
-      { header: COLUMNAS_PLANTILLA[3], key: 'ci', width: 16 },
-      { header: COLUMNAS_PLANTILLA[4], key: 'cargo', width: 24 },
-      { header: COLUMNAS_PLANTILLA[5], key: 'ingreso', width: 18 },
-      { header: COLUMNAS_PLANTILLA[6], key: 'genero', width: 10 },
-      { header: COLUMNAS_PLANTILLA[7], key: 'salario', width: 16 },
+      { header: COLUMNAS_PLANTILLA[3], key: 'cargo', width: 24 },
+      { header: COLUMNAS_PLANTILLA[4], key: 'ingreso', width: 18 },
     ];
     ws.getRow(1).font = { bold: true, color: { argb: 'FF00123C' } };
     ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF6FF' } };
@@ -626,17 +559,13 @@ export class VacacionesService {
         id: e.pin,
         sucursal: e.sucursal.codigo,
         nombre: e.nombre,
-        ci: e.ficha?.ci ?? '',
         cargo: e.ficha?.cargo ?? '',
         ingreso: e.ficha?.fechaIngreso ? e.ficha.fechaIngreso : null,
-        genero: e.ficha?.genero ? generoCorto(e.ficha.genero) : '',
-        salario: e.ficha?.salarioBasico ? Number(e.ficha.salarioBasico) : null,
       });
       row.getCell('ingreso').numFmt = 'dd/mm/yyyy';
-      row.getCell('salario').numFmt = '#,##0.00';
     }
-    // Listas desplegables en la hoja: genero y el catalogo de cargos de la
-    // empresa. Se ponen celda por celda (exceljs tipa la validacion ahi).
+    // Lista desplegable en la hoja: el catalogo de cargos de la empresa. Se
+    // pone celda por celda (exceljs tipa la validacion ahi).
     const ultima = Math.max(2, empleados.length + 1) + 200;
     const cargos = await this.areas.nombresDeCargos(u.empresaId);
     if (cargos.length > 0) {
@@ -647,16 +576,8 @@ export class VacacionesService {
       });
     }
     for (let fila = 2; fila <= ultima; fila++) {
-      ws.getCell(fila, 7).dataValidation = {
-        type: 'list',
-        allowBlank: true,
-        formulae: ['"F,M,O"'],
-        showErrorMessage: true,
-        errorTitle: 'Genero',
-        error: 'Usa F, M u O',
-      };
       if (cargos.length > 0) {
-        ws.getCell(fila, 5).dataValidation = {
+        ws.getCell(fila, 4).dataValidation = {
           type: 'list',
           allowBlank: true,
           formulae: [`Listas!$A$1:$A$${cargos.length}`],
@@ -672,9 +593,8 @@ export class VacacionesService {
       '',
       'ID y Sucursal identifican a cada persona: no los cambies. Nombre es solo de referencia.',
       'Fecha de ingreso: dia/mes/anio (por ejemplo 15/03/2022). Es la base del saldo de vacaciones.',
-      'Genero: F (femenino), M (masculino) u O (otro). Se usa solo para el reporte de brecha salarial.',
-      'Salario basico: sueldo mensual en bolivianos, solo numeros (por ejemplo 4500).',
-      'CI y Cargo son opcionales. Una celda vacia no borra lo que ya esta cargado.',
+      'Cargo es opcional. Una celda vacia no borra lo que ya esta cargado.',
+      'Con el ERP conectado, el cargo y la fecha de ingreso que vinieron del ERP no se cambian desde aca.',
       '',
       'Al importar, el sistema muestra primero que va a cambiar y recien aplica cuando confirmas.',
     ].forEach((t, i) => {
@@ -718,9 +638,14 @@ export class VacacionesService {
         pin: true,
         nombre: true,
         sucursal: { select: { codigo: true } },
-        ficha: { select: { ci: true, cargo: true, fechaIngreso: true, genero: true, salarioBasico: true } },
+        ficha: { select: { cargo: true, fechaIngreso: true } },
+        erpVinculo: { select: { erpEmpleado: true, camposErp: true } },
       },
     });
+    // Con la integracion prendida, lo que vino del ERP no se pisa desde el Excel (ADR-047).
+    const conErp = await erpActivo(this.prisma, u.empresaId);
+    const delErp = (e: (typeof empleados)[number], campo: string) =>
+      conErp && !!e.erpVinculo?.erpEmpleado && e.erpVinculo.camposErp.includes(campo);
     const porClave = new Map(empleados.map((e) => [`${e.sucursal.codigo}|${e.pin}`.toUpperCase(), e]));
     const porNombre = new Map(empleados.map((e) => [normalizar(e.nombre), e]));
 
@@ -756,14 +681,12 @@ export class VacacionesService {
       fila.nombre = emp.nombre;
       const ficha = emp.ficha;
 
-      const ci = texto(leer('CI'));
-      if (ci && ci !== (ficha?.ci ?? '')) fila.cambios['ci'] = { antes: ficha?.ci ?? null, despues: ci };
       const cargo = texto(leer('Cargo'));
-      if (cargo && cargo !== (ficha?.cargo ?? '')) {
+      if (cargo && cargo !== (ficha?.cargo ?? '') && !delErp(emp, 'cargo')) {
         fila.cambios['cargo'] = { antes: ficha?.cargo ?? null, despues: cargo };
       }
       const celdaIngreso = leer('Fecha de ingreso');
-      if (celdaIngreso && texto(celdaIngreso)) {
+      if (celdaIngreso && texto(celdaIngreso) && !delErp(emp, 'fechaIngreso')) {
         const f = fechaDeCelda(celdaIngreso);
         if (!f) fila.error = `Fecha de ingreso invalida: "${texto(celdaIngreso)}" (usa dia/mes/anio)`;
         else if (f !== (ficha?.fechaIngreso ? iso(ficha.fechaIngreso) : null)) {
@@ -771,24 +694,6 @@ export class VacacionesService {
             antes: ficha?.fechaIngreso ? iso(ficha.fechaIngreso) : null,
             despues: f,
           };
-        }
-      }
-      const g = texto(leer('Genero'));
-      if (g) {
-        const genero = generoDe(g);
-        if (!genero) fila.error = fila.error ?? `Genero invalido: "${g}" (F, M u O)`;
-        else if (genero !== (ficha?.genero ?? null)) {
-          fila.cambios['genero'] = { antes: ficha?.genero ?? null, despues: genero };
-        }
-      }
-      const s = texto(leer('Salario basico'));
-      if (s) {
-        const salario = Number(s.replace(/[^\d.,-]/g, '').replace(',', '.'));
-        if (!Number.isFinite(salario) || salario < 0) {
-          fila.error = fila.error ?? `Salario invalido: "${s}"`;
-        } else {
-          const antes = ficha?.salarioBasico ? Number(ficha.salarioBasico) : null;
-          if (antes !== salario) fila.cambios['salarioBasico'] = { antes, despues: salario };
         }
       }
       filas.push(fila);
@@ -808,11 +713,8 @@ export class VacacionesService {
         for (const f of aplicables) {
           const c = f.cambios;
           const datos: Prisma.EmpleadoFichaUncheckedUpdateInput = { actualizadoPorId: u.id };
-          if (c['ci']) datos.ci = String(c['ci'].despues);
           if (c['cargo']) datos.cargo = String(c['cargo'].despues);
           if (c['fechaIngreso']) datos.fechaIngreso = new Date(`${c['fechaIngreso'].despues}T00:00:00Z`);
-          if (c['genero']) datos.genero = c['genero'].despues as Genero;
-          if (c['salarioBasico']) datos.salarioBasico = Number(c['salarioBasico'].despues);
           await tx.empleadoFicha.upsert({
             where: { empleadoId: f.empleadoId! },
             create: { ...(datos as Prisma.EmpleadoFichaUncheckedCreateInput), empleadoId: f.empleadoId! },
@@ -875,10 +777,6 @@ function redondear(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
-function promedio(lista: number[]): number | null {
-  return lista.length ? Math.round(lista.reduce((s, x) => s + x, 0) / lista.length) : null;
-}
-
 function normalizar(s: string): string {
   return s
     .normalize('NFD')
@@ -917,14 +815,4 @@ function fechaDeCelda(cell: ExcelJS.Cell): string | null {
   return null;
 }
 
-function generoDe(s: string): Genero | null {
-  const t = normalizar(s);
-  if (['f', 'femenino', 'mujer', 'female'].includes(t)) return 'femenino';
-  if (['m', 'masculino', 'hombre', 'male'].includes(t)) return 'masculino';
-  if (['o', 'otro', 'x', 'other'].includes(t)) return 'otro';
-  return null;
-}
 
-function generoCorto(g: Genero): string {
-  return g === 'femenino' ? 'F' : g === 'masculino' ? 'M' : 'O';
-}

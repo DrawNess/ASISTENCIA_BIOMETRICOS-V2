@@ -123,8 +123,6 @@ export class ImportarPersonal {
   private valor(campo: string, v: unknown): string {
     if (v === null || v === undefined || v === '') return '—';
     if (campo === 'fechaIngreso') return fechaCorta(String(v));
-    if (campo === 'genero') return v === 'femenino' ? 'F' : v === 'masculino' ? 'M' : 'O';
-    if (campo === 'salarioBasico') return `Bs ${Number(v).toLocaleString('es-BO')}`;
     return String(v);
   }
 }

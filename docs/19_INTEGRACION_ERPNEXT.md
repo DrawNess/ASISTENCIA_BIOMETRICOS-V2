@@ -1,12 +1,54 @@
 # Integración con ERPNext (RRHH)
 
-> **Estado:** investigación y plan, sin código. Se retoma **cuando se termine el
-> frontend y los arreglos pendientes**. Investigado el 2026-09-29 sobre el
-> ERPNext instalado en la PC de desarrollo (solo lectura: no se tocó nada).
+> **Estado (2026-10-01):** decidido, con las **fases 1 a 1e, 2, 3 y 4a
+> hechas** (ADR-047 a 055). Desde el 2026-10-01 está en `master`, apagada
+> (tag `antes-de-erpnext` = la versión de antes).
+> - Fase 1: conexión, emparejar personas y datos desde el ERP.
+> - Fase 1b: el contacto hacia el ERP, por una cola, y la actualización
+>   automática.
+> - Fase 2: las marcas al ERP, todo el historial y las nuevas.
+> - Fase 3: el día calculado al ERP, como asistencia confirmada.
+> - Fase 4a: los permisos aprobados al ERP, como licencias.
+> - Fase 1e: lo sensible (carnet, sueldo, banco y otros datos personales)
+>   queda solo en el ERP; el sueldo se lee al momento y lo ven la persona y
+>   el admin; los documentos, solo "tiene / no tiene" (ADR-055).
+>
+> Las decisiones están en §0 y el análisis con datos reales en §9, que
+> corrigen partes de §1 a §7.
+> - **Qué se cambió en cada fase, en la app y en el ERP, y cómo deshacerlo:**
+>   [`22_BITACORA_ERPNEXT.md`](22_BITACORA_ERPNEXT.md).
+> - **Qué hay que repetir en producción y por qué:**
+>   [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
+> - **La guía corta (cómo funciona, qué datos usa y cómo conectarla):**
+>   [`25_GUIA_INTEGRACION_ERPNEXT.md`](25_GUIA_INTEGRACION_ERPNEXT.md).
 
 Objetivo: tener conectadas las dos apps. La asistencia, los permisos y el
 organigrama viven acá; ERPNext usa esos datos para la planilla, las ventas y
 la contabilidad.
+
+## 0. Decisiones (2026-09-29)
+
+Las tomó el usuario después de revisar los datos reales de los dos lados (§9).
+
+| # | Tema | Decisión |
+|---|---|---|
+| 1 | Producto | **Una sola app con el módulo ERPNext opcional**, apagado por defecto. Es el mismo repositorio, sin clon ni proyecto aparte (§8) |
+| 2 | Datos de la persona | **Manda el ERP:** nombre completo, cargo, fecha de ingreso y baja. "Todo lo del ERP es el real". El cargo también mueve el organigrama (ADR-052, 2026-09-30) |
+| 3 | Asistencia | **Manda nuestra app:** PIN, sucursal, horario, organigrama y jefe, marcas y el cálculo del día |
+| 4 | Usuarios (cuentas para entrar) | **No se sincronizan.** Cada sistema maneja las suyas |
+| 5 | Marcas | Van al ERP **solo como registro** (Employee Checkin con `skip_auto_attendance`), con el código `HR-EMP` y no con el PIN. **Desde siempre** (todo el historial) |
+| 6 | Día calculado | Lo calcula **nuestro motor** |
+| 7 | Permisos | El flujo sigue en nuestra app. **Solo los aprobados** viajan al ERP como Leave Application |
+| 8 | Licencia médica y "otro" | **Con goce** |
+| 9 | Saldo de vacaciones | Lo calcula **nuestra app** (ley boliviana, ADR-022), con la fecha de ingreso del ERP. El ERP registra las vacaciones aprobadas; la copia de saldos se decide después (§5, fase 4b) |
+| 10 | Compañía | En `gemmatex-dev` es "GEMMATEX (Demo)", que es de desarrollo: la compañía tiene que ser **configurable** |
+| 11 | Sitio de pruebas | `gemmatex-dev` (`127.0.0.1:8090`). Se puede usar para probar: crear tipos de licencia, feriados y un usuario de integración |
+| 12 | Producción | **Todavía no hay producción:** no hay saldos viejos que cuidar |
+
+**Quedan abiertas** (no bloquean empezar):
+- dónde vivirá ERPNext en producción, y con eso la forma de conexión (§4);
+- si la planilla se hace en ERPNext (fase 5);
+- la copia de saldos en el ERP (fase 4b).
 
 ---
 
@@ -17,13 +59,17 @@ la contabilidad.
 | Versión | ERPNext **16.36**, Frappe **16.35**, **Frappe HR 16.20** (el módulo de RRHH) |
 | Cómo corre | Docker, desde `~/frappe_docker`, compose `pwd.yml`, imagen propia `gemmatex/erpnext-gemmatex:v16`. Backend en el contenedor `erpnext-backend-1`, base MariaDB 11.8 |
 | Sitio `frontend` | Default, puerto **8080 abierto a toda la red**. Empresas "Gemmatex" y "Gemmatex (Demo)". Sucursales COCHABAMBA y SANTA CRUZ |
-| Sitio `gemmatex-dev` | `127.0.0.1:8090`, solo desde la PC. Empresa GEMMATEX. Tiene la app propia **gemmatex_inventory** |
+| Sitio `gemmatex-dev` | `127.0.0.1:8090`, solo desde la PC. Empresas GEMMATEX y **GEMMATEX (Demo)** (la de los empleados). Tiene la app propia **gemmatex_inventory** |
 | App propia | `gemmatex_inventory` 0.1.0: POS, tesorería, precios, compras, ventas, CRM |
 | Zona horaria / idioma | America/La_Paz · español (igual que nosotros) |
 
-**El RRHH de ERPNext está vacío en los dos sitios:**
-- 0 empleados, 0 asistencia, 0 marcas, 0 permisos, 0 asignaciones de
-  vacaciones.
+> **Corrección (2026-09-29, tarde):** esto decía que el RRHH estaba vacío
+> en los dos sitios. **En `gemmatex-dev` no es así:** tiene 56 empleados (48
+> activos), cargados el 21 y 22/09. Ver §9. Lo que sigue vale para
+> `frontend` y para todo lo que no son empleados.
+
+**El RRHH de ERPNext, fuera de los empleados, está vacío:**
+- 0 asistencia, 0 marcas, 0 permisos y 0 asignaciones de vacaciones.
 - Sin lista de feriados, sin turnos y sin estructuras salariales. Solo están
   los 4 componentes de sueldo que vienen de fábrica.
 - Tipos de licencia de fábrica, en inglés: Leave Without Pay, Privilege
@@ -32,10 +78,9 @@ la contabilidad.
   No coinciden con el organigrama de 6 áreas.
 - Nadie tiene API key todavía. No hay webhooks creados.
 
-**Hoy todo el RRHH vive en nuestra app:** 48 empleados con PIN, organigrama
-(ADR-024), permisos con aprobaciones, saldo de vacaciones (ADR-022), marcas y
-el motor. Es el mejor momento para decidir quién manda en cada dato, antes de
-que se dupliquen.
+**Nuestra app tiene** 47 empleados activos con PIN, el organigrama (ADR-024),
+los permisos con aprobaciones, el saldo de vacaciones (ADR-022), las marcas y
+el motor. Quién manda en cada dato quedó decidido en §0 y §2.
 
 ### La app propia ya usa la ficha del empleado
 
@@ -82,35 +127,41 @@ que se dupliquen.
 
 ---
 
-## 2. Quién manda en cada dato (propuesta)
+## 2. Quién manda en cada dato (decidido 2026-09-29)
 
 | Dato | Dueño | Hacia dónde viaja |
 |---|---|---|
-| Personas, PIN, área, cargo, jefe (organigrama) | **Nuestra app** | Nuestra app → ERPNext |
-| Venta, cobranza, sucursal de venta, cuentas (`custom_gx_*`) | **ERPNext** | No se tocan desde nuestra app |
-| Bajas con motivo | **ERPNext** (ya tiene el flujo) | ERPNext → nuestra app, por webhook (se desactiva el empleado) |
-| Marcas y día calculado (retraso, horas) | **Nuestra app** (el motor) | Nuestra app → ERPNext (Attendance) |
-| Permisos y aprobaciones | **Nuestra app** | Aprobados → ERPNext (Leave Application) |
-| Saldo de vacaciones | **Nuestra app** (a confirmar) | Nuestra app → ERPNext (Leave Allocation) |
-| Feriados | Nuestra app | Nuestra app → ERPNext (Holiday List) |
+| Nombre completo, cargo, fecha de ingreso, estado y baja | **ERPNext** | ERPNext → nuestra app (la ficha toma esos datos) |
+| Venta, cobranza, sucursal de venta, aportes, salario (`custom_gx_*`) | **ERPNext** | No se tocan desde nuestra app. El sueldo y los aportes se leen al momento, sin guardarlos (ADR-055) |
+| Carnet, género, estado civil, correo personal, dirección, contrato, banco | **ERPNext** | Con la integración, solo allá: la app no los guarda (ADR-055) |
+| Documentos del expediente (`custom_gx_kardex`) | **ERPNext** | La app lee solo si tiene o no cada uno (ADR-055) |
+| PIN y enrolamiento, sucursal, horario, organigrama y jefe | **Nuestra app** | No viajan (el jefe podría ir a `reports_to` más adelante) |
+| Vínculo persona ↔ empleado del ERP | **Nuestra app** (tabla de vínculos) | No viaja: el ERP no se toca para esto |
+| Marcas | **Nuestra app** | → ERPNext como registro (Employee Checkin, sin calcular) |
+| Día calculado (asistencia, retraso, horas) | **Nuestra app** (el motor) | → ERPNext (Attendance), salteando los días con licencia |
+| Permisos y aprobaciones | **Nuestra app** | Solo los aprobados → ERPNext (Leave Application) |
+| Saldo de vacaciones | **Nuestra app** (ley boliviana) | Copia opcional → ERPNext (fase 4b) |
+| Feriados | **Nuestra app** | → ERPNext (Holiday List) |
+| Usuarios (cuentas) | Cada sistema los suyos | No viajan |
 | Planilla | ERPNext, si la usan | Nuestra app manda horas extra y descuentos (Additional Salary) |
 
 ## 3. Correspondencia de datos
 
 | Nuestra app | ERPNext (DocType) | Nota |
 |---|---|---|
-| `empleado.pin` | `Employee.attendance_device_id` | La clave que une las dos apps |
-| Área (6) | `Department` (en la empresa elegida) | Crear las nuestras; las de fábrica no sirven |
-| Cargo | `Designation` | Crear en español |
-| Sucursal | `Branch` | Tabla de equivalencias (OFICINA_CENTRAL…, COCHABAMBA, SANTA CRUZ) |
-| Jefe según el organigrama | `Employee.reports_to` | Misma empresa; nunca el mismo empleado |
-| Marcación | `Employee Checkin` | Opcional, como rastro, con `skip_auto_attendance=1` |
-| Día calculado | `Attendance` (confirmada) | Una vez confirmada no se edita: si cambia, se anula y se reemplaza |
-| Permiso aprobado | `Leave Application` (Approved, confirmada) | Si se cancela acá, se anula allá |
-| Tipos de permiso | `Leave Type` | vacacion → Vacación (Privilege), licencia_medica → Baja médica (Sick), permiso_goce → Con goce (nuevo), permiso_sin_goce → Sin goce (Leave Without Pay), a_cuenta_vacacion → a cuenta de Vacación, otro → Otro permiso |
-| Saldo de vacaciones | `Leave Allocation` | Al comienzo de cada período |
-| Feriados | `Holiday List` (asignada a la empresa) | **Sin ella, los permisos y la asistencia dan error** |
-| Horas extra / descuentos | `Additional Salary` | Hace falta que contabilidad arme los componentes |
+| Ficha de empleado (sucursal + PIN) | `Employee` (`name` = `HR-EMP-00001`) | **Por el vínculo, no por el PIN**: el PIN se repite entre sucursales y una persona puede tener varias fichas (§9.2). `attendance_device_id` queda vacío (o "LPZ-19", solo informativo) |
+| Nombre, cargo, fecha de ingreso | `employee_name`, `designation`, `date_of_joining` | Del ERP a nuestra ficha |
+| Estado y baja | `status`, `relieving_date`, `custom_gx_termination_*` | Del ERP: la baja desactiva la ficha acá |
+| Sucursal | `custom_gx_area` (LPZ-…, SUC-SCZ, EA-CEIBO…) | Sirve para desempatar al emparejar; `Branch` está vacío |
+| Área (6) | `Department` | Vacío en el ERP; no se manda por ahora |
+| Marcación | `Employee Checkin` | `employee` = HR-EMP, `time` en hora de La Paz, `device_id` = equipo y sucursal, `skip_auto_attendance = 1`. El ERP rechaza la misma marca dos veces |
+| Día calculado | `Attendance` (confirmada) | No se manda en días con licencia: la licencia crea la suya. Una vez confirmada no se edita: se anula y se reemplaza |
+| Permiso aprobado | `Leave Application` (Approved, confirmada) | Una corrección de RRHH anula y rehace. Lo pendiente, rechazado o cancelado no viaja |
+| Tipos de permiso | `Leave Type` (crear en español) | Vacación y a cuenta → **Vacación**; con goce → Permiso con goce; sin goce → **Permiso sin goce** (`is_lwp`); licencia médica → Licencia médica (con goce); otro → Otro permiso (con goce). Los con goce y Vacación permiten saldo negativo, porque el saldo lo lleva nuestra app |
+| Medio día | `half_day` + `half_day_date` | |
+| Feriados y días libres | `Holiday List` | "Lunes a sábado" (domingos libres, casi todos) y "Lunes a viernes" (sábados y domingos libres), más los feriados de nuestra app |
+| Saldo de vacaciones | `Leave Allocation` y `Leave Adjustment` | Solo si se hace la copia (fase 4b) |
+| Horas extra / descuentos | `Additional Salary` | Fase 5, si la planilla va en ERPNext |
 
 ## 4. Cómo conectarlas
 
@@ -129,50 +180,108 @@ que se dupliquen.
 3. **En las dos opciones, los avisos de ERPNext viajan por webhook firmado**
    hacia el VPS (bajas, cambios). Esa dirección ya funciona.
 
-## 5. Plan por fases
+## 5. Plan por fases (revisado 2026-09-29)
 
-Las estimaciones son gruesas.
+Las estimaciones son gruesas. Cada fase termina con un merge a `master` con el
+módulo **apagado** (§8).
 
-**Fase 0: decisiones y preparación, sin código** (1–2 días)
-- Decidir dónde vive ERPNext en producción y armar la conexión.
-- Decidir el sitio real.
-- En ERPNext:
-  - Crear las 6 áreas, los cargos y las sucursales.
-  - Crear la lista de feriados de Bolivia.
-  - Renombrar o crear los tipos de licencia.
-- Crear un usuario de integración con rol de RRHH (HR Manager), **no**
-  System Manager, y su API key.
-- Resolver la exigencia de aprobador en los permisos.
-- Cerrar o proteger el puerto 8080 abierto a la red.
+**Fase 0: preparar el ERP de desarrollo** (1 día, en `gemmatex-dev`)
+- **Tipos de licencia en español:** Vacación, Permiso con goce, Permiso sin
+  goce, Licencia médica y Otro permiso (§3).
+- **Listas de feriados:** "Lunes a sábado" y "Lunes a viernes", con los
+  feriados de nuestra app, asignadas a la compañía.
+- **Usuario de integración:** con rol HR Manager (**no** System Manager) y su
+  API key. El aprobador de las licencias es ese usuario.
+- **Segundo entorno de dev** en `localhost:8083` (§8).
 
-**Fase 1: el conector en nuestra app** (~1 semana)
-- Módulo `integraciones` pensado para varios ERP, con ERPNext como el primero.
-- Tabla de vínculos: entidad, id nuestro, `name` en ERPNext, huella y último
-  envío. Así no se duplica nada.
-- Cola de envíos con reintentos (patrón outbox, como las notificaciones) y
-  registro de cada envío.
-- Endpoint de webhooks con verificación de firma.
-- Pantalla **Configuración → Integraciones**:
-  - Dirección y sitio, y credenciales guardadas cifradas.
-  - Qué se sincroniza, y "Probar conexión".
-  - Última sincronización y errores.
+**Fase 1: conector y personas** (hecha, ADR-047)
+- **Módulo `integraciones`:**
+  - la dirección y la clave van en variables del servidor, no en la base; la
+    compañía se elige en la pantalla;
+  - "Probar conexión";
+  - la cola de envíos con reintentos llegó en la fase 1b, con la primera
+    escritura.
+- **Tabla de vínculos** ficha ↔ `HR-EMP-…` y pantalla **Emparejar personas**:
+  - propuestas por nombre, desempatadas por sucursal (`custom_gx_area`);
+  - RRHH confirma cada una;
+  - varias fichas pueden ir a una misma persona.
+- **Datos de la persona desde el ERP:** nombre completo, cargo, fecha de
+  ingreso y baja. Al cambiar la fecha de ingreso cambia el saldo de
+  vacaciones, que se recalcula solo.
 
-**Fase 2: personas** (~1 semana)
-- Carga inicial de los 48 empleados, con el PIN y el jefe según el
-  organigrama, sin tocar `custom_gx_*`.
-- Después, sincronización continua de altas y cambios.
-- Las bajas se hacen en ERPNext y llegan a nuestra app por webhook.
+**Fase 1e: lo sensible queda en el ERP** (hecha, ADR-055)
+- **La app guarda** solo lo que necesita para la asistencia y el
+  organigrama.
+- **El sueldo y los aportes** se leen del ERP al momento y no se guardan. Los
+  ven la persona y el admin.
+- **Los documentos:** "tiene / no tiene" de cada requisito del kardex del
+  ERP.
+- **Solo en el ERP:** carnet, género, estado civil, correo personal,
+  dirección, contrato, salario y banco. "Aplicar" los borra de la app.
 
-**Fase 3: asistencia** (~1 semana)
-- Cada día, el día calculado de cada persona va a ERPNext como Attendance
-  confirmada.
-- Correcciones: anular y reemplazar.
-- Opcional: mandar las marcas como rastro.
+**Fase 1d: sueldo, aportes y otros datos del ERP en la ficha** (hecha,
+ADR-053; cambiada por la 1e: ya no se copian)
+- **Qué se trae:** salario, bono, los 6 aportes con su porcentaje y si
+  aplican, y el resto de la ficha del ERP (sucursal principal, ventas,
+  teléfonos, SIP, observaciones, baja).
+- **Cómo se muestra:** ordenado en la ficha, solo para ver, con los montos
+  calculados como en el ERP.
 
-**Fase 4: permisos y vacaciones** (1–2 semanas)
-- Cada permiso aprobado va a ERPNext como Leave Application aprobada y
-  confirmada; si se cancela, se anula allá.
-- Los saldos se cargan como Leave Allocation.
+**Fase 1c: el cargo del ERP** (hecha, ADR-052)
+- **El cargo del ERP es el real:** se aplica como el resto de los datos y
+  mueve el organigrama (área y roles).
+- **Queda con candado:** en la ficha, en el organigrama y en Cargos.
+- **Si no está en el catálogo,** se avisa y no se aplica.
+
+**Fase 1b: el contacto hacia el ERP y la actualización automática** (hecha,
+ADR-048)
+- **Cola de envíos** (`erp_envio`): lo que la app escribe en el ERP sale por
+  ahí, con reintentos. Se ve en Configuración → Integraciones → "Envíos del
+  contacto".
+- **El contacto** que se edita en la app (Mi perfil o RRHH) va al empleado
+  del ERP. Son 7 campos, solo los distintos, y nunca se borra nada allá.
+- **La vista previa muestra los dos sentidos:** lo que viene del ERP y lo que
+  "Va al ERP".
+- **Actualización automática opcional:** al arrancar y cada 15 minutos, sin
+  cargos ni contacto hacia el ERP.
+- **Bloqueo encontrado:** el ERP exige el género para guardar un empleado, y
+  los 56 de `gemmatex-dev` no lo tienen. Hasta que RRHH lo complete allá, el
+  ERP rechaza el contacto (§6).
+
+**Fase 2: marcas** (hecha, ADR-049)
+- **Todo el historial** de las fichas emparejadas, en tandas de 100 y sin
+  duplicar. En dev fueron 26 062 marcas en unos 4 minutos.
+- Después, cada marca nueva, en menos de un minuto. Las manuales también
+  van, y las que se borran en la app se sacan del ERP.
+- **Si una ficha cambia de persona,** sus marcas se mueven: se sacan de la
+  anterior y se mandan a la nueva.
+- Es una casilla aparte en Integraciones, con el avance y los errores.
+
+**Fase 3: asistencia** (hecha, ADR-050)
+- **El día calculado de cada persona** va como Attendance confirmada: Present
+  (con entrada, salida, horas, retraso y salida temprana) o Absent.
+- **No van:** los días con permiso aprobado (los marca la licencia en la
+  fase 4), el descanso y los feriados sin marcas, y lo anterior al ingreso en
+  el ERP.
+- **Desde y hasta:** desde la primera marca de cada ficha, hasta ayer, y
+  nunca después del día anterior a la última marca recibida.
+- **Correcciones:** un día que cambia se anula y se reemplaza; uno que ya no
+  va, se anula.
+- **Pendiente:** un equipo sin conexión deja días sin marcas que el motor
+  cuenta como faltas, en la app y en el ERP. Hay que recuperar esas marcas o
+  cargar los permisos (en dev, LLOJETA en enero de 2026).
+
+**Fase 4: permisos y vacaciones**
+- **4a (hecha, ADR-051):**
+  - **Cada permiso aprobado** va como Leave Application aprobada, con uno de
+    los 5 tipos de licencia en español. Una corrección o anulación anula la
+    licencia y la rehace.
+  - **La app prepara el ERP sola:** tipos, listas de feriados por año con los
+    feriados de la app, y las asignaciones.
+  - **Antes de mandar** anula las asistencias de la fase 3 en esos días.
+  - **No va** el permiso que cae entero en días libres o feriados.
+- **4b (a decidir):** copia de los saldos de vacaciones: una asignación por
+  gestión y los ajustes, para los reportes y la contabilidad del ERP.
 
 **Fase 5: planilla** (~1 semana, solo si la hacen en ERPNext)
 - Al cerrar el mes: horas extra, descuentos por retraso y faltas como
@@ -194,25 +303,40 @@ Las estimaciones son gruesas.
   - Túnel con acceso restringido.
   - El puerto 8080 hoy está abierto a toda la red.
 - **El motor no cambia:** la integración solo lee sus resultados y los manda.
+- **Licencias y asistencia:** al aprobar una licencia, el ERP crea la
+  asistencia de esos días, y la rechaza si ya hay "Presente". Por eso la
+  licencia va antes que el día calculado, y nunca se manda "Presente" en un
+  día con licencia.
+- **Fecha de ingreso del ERP:** cambia el saldo de vacaciones (en dev, de
+  4480 a 850 días ganados, §9.4). Sin producción todavía no hay saldos que
+  cuidar, pero RRHH tiene que verlo al cargar.
+- **Historial de marcas:** unas 30 000 en dev. Van en tandas, con registro de
+  lo enviado, para poder retomar.
+- **Datos obligatorios del ERP (encontrado en la fase 1b):**
+  - Frappe HR exige género, fecha de nacimiento y fecha de ingreso para
+    guardar un empleado.
+  - En `gemmatex-dev` faltan el género en los 56 y la fecha de nacimiento o
+    de ingreso en 8.
+  - Mientras falten, el ERP rechaza **cualquier cambio** en ese empleado,
+    como el contacto que manda la app. Crear marcas o licencias no guarda la
+    ficha del empleado, así que en principio no las frena (se confirma en la
+    fase 2).
+  - Se completa en el ERP, que es el dueño de esos datos.
 
-## 7. Decisiones pendientes (las toma el usuario antes de empezar)
+## 7. Decisiones
 
+Las tomadas están en §0. Quedan abiertas:
 1. **Dónde vive ERPNext en producción:** esta PC, un servidor en la oficina,
-   Frappe Cloud o el mismo VPS. De eso depende la conexión.
-2. **Sitio real:** `gemmatex-dev` (con la app propia) o `frontend`.
-3. **Planilla:** si se hace en ERPNext o solo se guarda la ficha.
-4. **Vacaciones:** si el saldo sigue en nuestra app (recomendado).
-5. **Opción de conexión:** la 1 (recomendada), la 2 o la 3 de la sección 4.
-6. **Modelo de producto:** confirmar "un solo código con el módulo opcional"
-   (sección 8) en vez de dos proyectos.
-7. **Sitio para desarrollar:** se sugiere `gemmatex-dev` (`127.0.0.1:8090`,
-   con la app propia) y no `frontend`, que está abierto a la red.
+   Frappe Cloud o el mismo VPS. De eso depende la forma de conexión (§4; la
+   recomendada es la 1).
+2. **Planilla:** si se hace en ERPNext (fase 5) o solo se guarda la ficha.
+3. **Copia de saldos de vacaciones en el ERP** (fase 4b).
 
-## 8. Dos modos de venta, un solo código (propuesta 2026-09-29)
+## 8. Dos modos de venta, un solo código (decidido 2026-09-29)
 
 El usuario quiere dos versiones: una que funcione **con ERPNext** y otra
-**independiente**. La propuesta es que sean **la misma app con un módulo
-opcional**, no dos copias del proyecto.
+**independiente**. Se decidió que sean **la misma app con un módulo
+opcional**, en este mismo repositorio, no dos copias del proyecto.
 
 **Por qué no dos copias:**
 - Cada arreglo y cada mejora habría que hacerlos dos veces, y en pocos meses
@@ -238,10 +362,10 @@ opcional**, no dos copias del proyecto.
   personas: de la app o de ERPNext"), no con otro proyecto.
 
 **Cómo se organiza el trabajo:**
-1. **Tag `antes-de-erpnext`** sobre `master` (74177b2): la versión
+1. **Tag `antes-de-erpnext`** sobre `master` (ecbdace, creado): la versión
    independiente tal como quedó el 2026-09-29. Es una foto fija; se puede
    volver o desplegar desde ahí.
-2. **Rama `feat/erpnext`** desde `master`, en el worktree
+2. **Rama `feat/erpnext`** desde `master` (creada), en el worktree
    `ASISTENCIA_BIOMETRICOS-V2-wt`. Mientras tanto, `master` sigue siendo la
    versión independiente, lista para desplegar, y los arreglos urgentes van a
    `master` (y se traen a la rama).
@@ -257,3 +381,157 @@ opcional**, no dos copias del proyecto.
      (`docker/compose.erp.yml`); no toca el resto.
 4. **Al terminar el módulo,** se mergea a `master` **apagado por defecto**.
    Los clientes sin ERPNext no notan nada.
+
+**Usar el entorno 8083:**
+- **Levantar:**
+  `docker compose -p asistencia-erp -f docker/compose.yml -f docker/compose.erp.yml --env-file .env.erp up -d --build`.
+  El archivo `.env.erp` (no se sube) tiene `ERP_URL`, `ERP_API_KEY`,
+  `ERP_API_SECRET` y `ERP_COMPANIA`.
+- **Volver a empezar con la base de dev:**
+  1. `docker exec asistencia-v2-db-1 pg_dump -U asistencia -d asistencia -Fc > dev.dump`
+  2. En el proyecto `asistencia-erp`: `stop api`, borrar el schema `public`,
+     `pg_restore` del dump y `start api`. La API aplica las migraciones que
+     falten.
+- **Usuario de integración en `gemmatex-dev`:**
+  `integracion.asistencia@gemmatex.test`, con roles HR User y HR Manager.
+- **Probar escrituras sin tocar el ERP:** la API del 8083 puede apuntar a un
+  intermediario que lee del ERP real y se queda con las escrituras en memoria.
+  Levantarla con `ERP_URL=http://erp-proxy-prueba:8099` delante del mismo
+  `docker compose … up -d api`. Así se probó la fase 1b; cómo armarlo está en
+  la bitácora (22, fase 1b).
+
+## 9. Análisis con datos reales (2026-09-29, solo lectura)
+
+Se revisaron los dos lados sin tocar nada: `gemmatex-dev` con `bench execute`
+de solo lectura y la base de dev de nuestra app. Van cantidades y casos, sin
+nombres de trabajadores.
+
+### 9.1 El ERP (`gemmatex-dev`)
+
+- **56 empleados** (48 activos, 8 inactivos), **todos de la compañía
+  "GEMMATEX (Demo)"**. Los cargó Administrator el 21 y 22/09 desde capturas.
+  - Tienen nombre completo, cargo (`designation`), fecha de ingreso y un
+    código de área propio, `custom_gx_area`: LPZ-COM, LPZ-CONTA, SUC-SCZ,
+    LPZ-LL, LPZ-SOP, LPZ-GER, EA-SAT, SUC-LPZ, SUC-CBBA, EA-CEIBO, LPZ-MKT y
+    SCZ-GER.
+  - Sin departamento, sucursal (`branch`) ni jefe (`reports_to`).
+- **`attendance_device_id` está vacío en los 56** y el ERP exige que sea
+  **único en todo el sitio**.
+- **Solo 7 tienen usuario vinculado** (`user_id`), con correos que no son los
+  de nuestra app.
+- **No hay clave común:** no hay carnet, y `custom_gx_worker_import_key` es un
+  código al azar de la importación.
+- **La app propia suma a la ficha** datos de planilla (salario básico, bono de
+  antigüedad, caja de salud, aportes, pro-vivienda, riesgos), el flujo de baja
+  (motivo, responsable, fecha, notas), si vende o cobra, teléfonos y sucursal
+  principal. No trae pantallas propias de RRHH.
+- **El sitio `frontend`** no tiene empleados.
+
+### 9.2 Nuestra app (dev)
+
+- **47 empleados activos** en 6 sucursales (LPZ 28, STCZ 5, LLOJETA 5, CEIBO 3,
+  SATELITE 3, CBBA 3) y 48 usuarios, todos con ficha.
+- **El PIN es único solo por sucursal** (`@@unique([empresaId, sucursalId,
+  pin])`): los PIN 1, 2 y 3 son 6 personas distintas cada uno. Por eso **el PIN
+  no puede ser la clave con el ERP.**
+- **Una persona puede tener varias fichas,** una por sucursal donde se enroló.
+  Hay una persona con 4 fichas, y 4 o 5 personas con 2 (en un caso, las dos
+  activas). El marcaje global (doc 13, fase 1) todavía no está implementado.
+- **Las fichas no tienen carnet ni nombre completo:** el nombre es el del
+  biométrico ("Nombre.Apellido").
+
+### 9.3 Emparejamiento de prueba (por nombre)
+
+Se cruzaron las 64 fichas (47 activas) contra los 56 empleados del ERP. El
+cruce tolera puntos, abreviaturas y errores de tipeo.
+
+| Fichas activas | Resultado |
+|---|---|
+| 43 | Una sola candidata |
+| 2 | Dos candidatas; la sucursal (`custom_gx_area`) o descartar la otra lo resuelve |
+| 2 | A mano: una es la segunda ficha de una persona, y la otra una ficha del organigrama sin marcas |
+
+- **Activos del ERP sin ficha nuestra:** 3. Son gerencia o externos, que no
+  marcan.
+- **Fichas inactivas sin pareja:** ex-empleados o pruebas. No hace falta
+  llevarlas.
+- **Conclusión:** el vínculo se hace **por ficha** (varias pueden apuntar al
+  mismo `HR-EMP`), con propuestas automáticas y confirmación de RRHH.
+
+### 9.4 Fecha de ingreso
+
+- **No coincide en 45 de las 47 fichas.** El ERP es el dato real (decisión
+  2).
+- **De esa fecha sale el saldo de vacaciones:** con las fechas de dev, las 43
+  personas emparejadas suman **4480 días ganados**; con las del ERP, **850**.
+  Las de dev eran de prueba.
+- **Sin producción,** no hay saldos reales que cuidar. Al cargar la fecha del
+  ERP, el saldo se recalcula solo.
+
+### 9.5 Usuarios
+
+- **Son cuentas distintas, con fines distintos.**
+  - Nuestra app: 48 usuarios; el rol sale del organigrama (ADR-024/029).
+  - El ERP: 11 usuarios activos, para trabajar en el ERP (ventas, caja,
+    contabilidad).
+- **No se sincronizan (decisión 4).**
+- **`Employee.user_id` no se toca:** la app propia solo deja cambiarlo a un
+  System Manager.
+- Entrar a nuestra app con la cuenta del ERP (OAuth de Frappe) sería un
+  proyecto aparte.
+
+### 9.6 Permisos en el ERP
+
+- **Nada configurado ni en uso:**
+  - 0 licencias, 0 asignaciones, 0 períodos, 0 listas de feriados, 0 turnos;
+  - solo los 5 tipos de fábrica, en inglés;
+  - sin flujos de aprobación;
+  - la app propia no engancha nada en las licencias (sí en `Employee` y
+    `User`).
+- **Reglas de Frappe HR 16 que importan** (leídas en `leave_application.py`):
+  - **Un solo aprobador y un estado** (Open, Approved, Rejected, Cancelled). Se
+    confirma aprobada o rechazada.
+  - **Aprobador obligatorio:** `leave_approver_mandatory_in_leave_application`
+    está activado, y ningún empleado tiene aprobador. Va el usuario de
+    integración.
+  - **Al confirmar aprobada, crea la asistencia** de cada día: "On Leave", o
+    "Half Day" en el medio día. Si el tipo no incluye feriados, los saltea.
+  - **Rechaza la licencia** si alguno de esos días ya tiene asistencia
+    "Present" o "Work From Home".
+  - **Controla el saldo** salvo en tipos sin paga (`is_lwp`) o con saldo
+    negativo permitido (`allow_negative`).
+  - **Necesita la lista de feriados** de la persona o de la compañía para
+    contar los días.
+
+### 9.7 Vacaciones en el ERP
+
+- **Frappe HR trae el control completo, pero está sin usar:**
+  - vacación anual en la fecha de ingreso;
+  - políticas por empleado y arrastre de saldo;
+  - ajustes, pago de vacaciones y bloqueo de fechas;
+  - reportes de saldo y libro de movimientos.
+- **"VACACIONES" en la app propia** son **cuentas contables** del plan de
+  cuentas (PUCT), no control de días.
+
+| Regla boliviana (doc 16) | Nuestra app | Frappe HR |
+|---|---|---|
+| Se gana al cumplir cada año desde el ingreso | ✓ | ✓ |
+| Escala 15 / 20 / 30 según antigüedad | ✓ automática | ✗ (una política por tramo, que se reasigna a mano) |
+| No caduca; alerta con 2 gestiones sin tomar | ✓ | Acumula; sin alerta |
+| Hasta 3 períodos por gestión | ✓ | ✗ |
+| Medias jornadas: máximo 5 días por gestión | ✓ | ✗ |
+| Día hábil según el horario de cada persona | ✓ | Solo por lista de feriados y días libres |
+| Proporcional de la gestión, para liquidación | ✓ | ✗ |
+
+**Decisión 9:** el saldo lo calcula nuestra app. En el ERP, el tipo Vacación
+permite saldo negativo y solo registra. La copia de saldos (fase 4b) se decide
+cuando la pidan contabilidad o los reportes del ERP.
+
+### 9.8 Horarios y días libres
+
+- **Casi todos trabajan de lunes a sábado,** con el sábado corto y el
+  domingo libre: "Horario general", Llojeta, STCZ, CEIBO, SATELITE y CBBA.
+- **Solo el horario "MEDIO DIA"** (1 persona) libra el sábado.
+- **En el ERP bastan dos listas de feriados:** "Lunes a sábado" (domingos
+  libres) y "Lunes a viernes" (sábados y domingos), con los feriados de
+  nuestra app.

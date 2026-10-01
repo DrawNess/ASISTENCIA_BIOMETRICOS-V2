@@ -266,6 +266,8 @@ model Empleado {
   permisos            Permiso[]
   vacacionAjustes     VacacionAjuste[]
   jornadas            JornadaCalculada[]
+  erpVinculo          ErpVinculo?
+  requisitos          EmpleadoRequisito[]
 
   @@unique([empresaId, sucursalId, pin]) // reemplaza el hack 'LLJ-5' de V1
   @@map("empleado")
@@ -725,6 +727,131 @@ model NotificacionOutbox {
   @@index([usuarioId, leida])
   @@index([estado, programadoPara])
   @@map("notificacion_outbox")
+}
+
+/// Que ficha es que empleado del ERP (ADR-047). Varias fichas (una por
+/// sucursal donde se enrolo la persona) pueden apuntar al mismo empleado.
+/// erpEmpleado NULL = RRHH marco la ficha como "no va al ERP".
+model ErpVinculo {
+  empleadoId      Int       @id @map("empleado_id")
+  empresaId       Int       @map("empresa_id")
+  erpEmpleado     String?   @map("erp_empleado") // 'HR-EMP-00001'
+  erpNombre       String?   @map("erp_nombre") // lo que decia el ERP al vincular
+  confirmadoPorId Int?      @map("confirmado_por_id")
+  confirmado      DateTime  @default(now()) @db.Timestamptz(6)
+  datosTraidos    DateTime? @map("datos_traidos") @db.Timestamptz(6) // ultima vez que se aplicaron sus datos
+  /// Campos de la ficha que vinieron del ERP: esos no se editan en la app
+  camposErp       String[]  @default([]) @map("campos_erp")
+
+  empleado Empleado @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
+
+  @@index([empresaId, erpEmpleado])
+  @@map("erp_vinculo")
+}
+
+/// Cola de lo que la app escribe en el ERP (ADR-048), con reintentos. Una fila
+/// por clave ('contacto:HR-EMP-00001'): guarda la ultima version de lo que hay
+/// que mandar y, una vez enviado, queda como registro de que se mando.
+model ErpEnvio {
+  id             Int       @id @default(autoincrement())
+  empresaId      Int       @map("empresa_id")
+  tipo           String // 'contacto' (fase 1b)
+  clave          String
+  erpEmpleado    String    @map("erp_empleado")
+  empleadoId     Int?      @map("empleado_id") // la ficha de donde salio
+  datos          Json // lo que hay que dejar en el ERP
+  /// Sube con cada cambio: el envio solo se marca si nadie lo cambio mientras viajaba
+  version        Int       @default(1)
+  estado         String    @default("pendiente") // pendiente | enviado | error
+  intentos       Int       @default(0)
+  ultimoError    String?   @map("ultimo_error")
+  proximoIntento DateTime  @default(now()) @map("proximo_intento") @db.Timestamptz(6)
+  creado         DateTime  @default(now()) @db.Timestamptz(6)
+  enviado        DateTime? @db.Timestamptz(6)
+  /// Que campos cambiaron de verdad en el ERP (los iguales no se escriben)
+  resultado      Json?
+
+  @@unique([empresaId, clave])
+  @@index([estado, proximoIntento])
+  @@map("erp_envio")
+}
+
+/// Que marca de la app es que Employee Checkin del ERP (ADR-049). Sin FK a
+/// marcacion a proposito: si la marca se borra, la fila queda para borrarla
+/// tambien en el ERP. Una marca sin fila (de una ficha vinculada) = por mandar.
+model ErpMarca {
+  marcacionId Int      @id @map("marcacion_id")
+  empresaId   Int      @map("empresa_id")
+  empleadoId  Int      @map("empleado_id") // la ficha de la marca
+  erpEmpleado String   @map("erp_empleado") // a quien se mando
+  erpCheckin  String?  @map("erp_checkin") // 'EMP-CKIN-09-2026-000001'; NULL si el ERP la rechazo
+  /// enviada | error (el ERP no la acepto) | no_se_borra (el ERP no la dejo borrar)
+  estado      String
+  ultimoError String?  @map("ultimo_error")
+  enviada     DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([empresaId, estado])
+  @@index([empleadoId])
+  @@index([erpCheckin])
+  @@map("erp_marca")
+}
+
+/// Que dia calculado de cada persona es que Attendance del ERP (ADR-050). Una
+/// fila por persona del ERP y dia: las fichas de una misma persona van juntas.
+model ErpAsistencia {
+  empresaId     Int      @map("empresa_id")
+  erpEmpleado   String   @map("erp_empleado")
+  fecha         DateTime @db.Date
+  empleadoIds   Int[]    @map("empleado_ids") // las fichas que lo formaron
+  erpAsistencia String?  @map("erp_asistencia") // 'HR-ATT-2026-00001'; NULL si el ERP lo rechazo
+  /// Lo mandado, en texto: si el dia cambia, se anula en el ERP y se manda de nuevo
+  huella        String
+  datos         Json
+  /// enviada | error (el ERP no lo acepto) | no_se_anula (el ERP no dejo anularlo)
+  estado        String
+  ultimoError   String?  @map("ultimo_error")
+  enviada       DateTime @default(now()) @db.Timestamptz(6)
+
+  @@id([empresaId, erpEmpleado, fecha])
+  @@index([empresaId, estado])
+  @@map("erp_asistencia")
+}
+
+/// Que permiso aprobado de la app es que Leave Application del ERP (ADR-051).
+/// Sin FK a permiso: si el permiso se borra, la fila queda para anular la licencia.
+model ErpPermiso {
+  permisoId   Int      @id @map("permiso_id")
+  empresaId   Int      @map("empresa_id")
+  empleadoId  Int      @map("empleado_id")
+  erpEmpleado String   @map("erp_empleado")
+  erpLicencia String?  @map("erp_licencia") // 'HR-LAP-2026-00001'; NULL si el ERP la rechazo
+  /// Tipo, fechas y medio dia mandados: si cambian, se anula y se manda de nuevo
+  huella      String
+  datos       Json
+  /// enviada | error (el ERP no la acepto) | no_se_anula (el ERP no dejo anularla)
+  estado      String
+  ultimoError String?  @map("ultimo_error")
+  enviada     DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([empresaId, estado])
+  @@map("erp_permiso")
+}
+
+/// Requisitos documentales de cada persona, sin archivos (ADR-055): solo si
+/// se tiene o no. Sin integracion, RRHH los marca aca; con el ERP se leen de
+/// alla al momento y esta tabla no se usa.
+model EmpleadoRequisito {
+  empleadoId       Int      @map("empleado_id")
+  requisito        String
+  /// Pendiente | Recibido | No aplica
+  estado           String
+  actualizadoPorId Int?     @map("actualizado_por_id")
+  actualizado      DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  empleado Empleado @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
+
+  @@id([empleadoId, requisito])
+  @@map("empleado_requisito")
 }
 
 model Ajuste {

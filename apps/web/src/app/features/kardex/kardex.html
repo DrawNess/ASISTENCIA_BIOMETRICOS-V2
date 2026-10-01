@@ -1,0 +1,286 @@
+<!-- Kardex del trabajador (ADR-054): todo lo de una persona para tomar decisiones -->
+<div class="no-print mb-5 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1>Kardex del trabajador</h1>
+    <p class="text-gx-muted text-sm">Datos, asistencia, vacaciones, permisos, documentos e historial en una página.</p>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <p-button label="Volver" icon="pi pi-arrow-left" [text]="true" (onClick)="volver()" />
+    <p-button label="Ver ficha" icon="pi pi-id-card" severity="secondary" [outlined]="true" [routerLink]="['/empleados', empleadoId, 'ficha']" />
+    <p-button label="Imprimir" icon="pi pi-print" [disabled]="!k()" (onClick)="imprimir()" />
+  </div>
+</div>
+
+@if (error(); as err) {
+  <div class="gx-card text-gx-danger py-8 text-center">{{ err }}</div>
+} @else if (!k()) {
+  <div class="gx-card text-gx-muted py-12 text-center">Armando el kardex…</div>
+}
+
+@if (k(); as k) {
+  @let f = k.ficha;
+  <!-- Cabecera -->
+  <div class="gx-card mb-4 flex flex-wrap items-start gap-4">
+    @if (f?.fotoUrl) {
+      <img [src]="f!.fotoUrl" alt="" class="h-20 w-20 rounded-full object-cover" />
+    } @else {
+      <div class="bg-gx-border-soft text-gx-muted flex h-20 w-20 items-center justify-center rounded-full text-xl font-bold">
+        {{ iniciales(k.empleado.nombre) }}
+      </div>
+    }
+    <div class="min-w-0 flex-1">
+      <div class="flex flex-wrap items-baseline gap-x-3">
+        <h2 class="text-xl">{{ f?.nombreCompleto ?? k.empleado.nombre }}</h2>
+        <span class="text-sm font-semibold" [class.text-gx-success]="k.empleado.activo" [class.text-gx-danger]="!k.empleado.activo">
+          {{ k.empleado.activo ? 'Activo' : 'Inactivo' }}
+        </span>
+      </div>
+      <div class="mt-0.5 text-sm">
+        <b>{{ f?.cargo ?? 'Sin cargo' }}</b>
+        · {{ k.empleado.area?.nombre ?? 'Sin área' }} · {{ k.empleado.sucursal.nombre }} ({{ k.empleado.sucursal.codigo }}-{{ k.empleado.pin }})
+      </div>
+      <dl class="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <dt class="text-gx-muted text-xs font-semibold">Ingreso</dt>
+          <dd>
+            {{ f?.fechaIngreso ? (f!.fechaIngreso | date: 'dd/MM/yyyy') : 'Sin fecha' }}
+            @if (k.antiguedad) {
+              <span class="text-gx-muted">· {{ k.antiguedad.texto }}</span>
+            }
+          </dd>
+        </div>
+        <div>
+          <dt class="text-gx-muted text-xs font-semibold">Reporta a</dt>
+          <dd>{{ k.jefeDirecto?.nombres ?? '—' }} <span class="text-gx-muted text-xs">{{ k.jefeDirecto?.via ?? '' }}</span></dd>
+        </div>
+        <div>
+          <dt class="text-gx-muted text-xs font-semibold">Aprueba sus permisos</dt>
+          <dd>{{ k.aprueba?.nombres ?? 'RRHH directo' }}</dd>
+        </div>
+        <div>
+          <dt class="text-gx-muted text-xs font-semibold">Usuario</dt>
+          <dd>{{ k.empleado.usuario ? k.empleado.usuario.email : 'Sin usuario' }}</dd>
+        </div>
+        <div>
+          <dt class="text-gx-muted text-xs font-semibold">En el ERP</dt>
+          <dd>{{ k.erp ? k.erp.empleado : 'Sin vínculo' }}</dd>
+        </div>
+        <div>
+          <dt class="text-gx-muted text-xs font-semibold">Nacimiento</dt>
+          <dd>{{ f?.fechaNacimiento ? (f!.fechaNacimiento | date: 'dd/MM/yyyy') : '—' }}</dd>
+        </div>
+      </dl>
+      @if (k.empleado.observaciones) {
+        <p class="text-gx-muted mt-2 text-xs">{{ k.empleado.observaciones }}</p>
+      }
+    </div>
+  </div>
+
+  <!-- Periodo -->
+  <div class="no-print mb-4 flex flex-wrap items-end gap-3">
+    <label class="flex flex-col gap-1">
+      <span class="text-gx-muted text-xs font-semibold">Período</span>
+      <p-select
+        [options]="rangos"
+        optionLabel="label"
+        optionValue="value"
+        [ngModel]="rango()"
+        (ngModelChange)="elegirRango($event)"
+        ariaLabel="Período del kardex"
+      />
+    </label>
+    @if (rango() === 'personalizado') {
+      <label class="flex flex-col gap-1">
+        <span class="text-gx-muted text-xs font-semibold">Desde</span>
+        <input pInputText type="date" [ngModel]="desde()" (ngModelChange)="desde.set($event)" />
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="text-gx-muted text-xs font-semibold">Hasta</span>
+        <input pInputText type="date" [ngModel]="hasta()" (ngModelChange)="hasta.set($event)" />
+      </label>
+      <p-button label="Ver" icon="pi pi-refresh" [loading]="cargando()" (onClick)="cargar()" />
+    }
+  </div>
+  <p class="text-gx-muted mb-2 text-sm">
+    Asistencia del {{ k.periodo.desde | date: 'dd/MM/yyyy' }} al {{ k.periodo.hasta | date: 'dd/MM/yyyy' }}, con el mismo
+    cálculo de los reportes.
+  </p>
+
+  <!-- Indicadores -->
+  @let r = k.asistencia.resumen;
+  @let ind = k.asistencia.indicadores;
+  <div class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+    <div class="gx-card">
+      <div class="text-gx-muted text-xs font-semibold">Asistencia</div>
+      <div class="text-2xl font-bold">{{ pct(ind?.asistencia) }}</div>
+      <div class="text-gx-muted text-xs">{{ num(r?.diasConMarca) }} días con marca, {{ num(r?.faltas) }} faltas</div>
+    </div>
+    <div class="gx-card">
+      <div class="text-gx-muted text-xs font-semibold">Puntualidad</div>
+      <div class="text-2xl font-bold">{{ pct(ind?.puntualidad) }}</div>
+      <div class="text-gx-muted text-xs">{{ num(r?.retrasoCantidad) }} retrasos, {{ num(r?.retrasoMinutos) }} min</div>
+    </div>
+    <div class="gx-card">
+      <div class="text-gx-muted text-xs font-semibold">Salidas tempranas</div>
+      <div class="text-2xl font-bold">{{ num(r?.salidaTempranoCantidad) }}</div>
+      <div class="text-gx-muted text-xs">{{ num(r?.salidaTempranoMinutos) }} min</div>
+    </div>
+    <div class="gx-card">
+      <div class="text-gx-muted text-xs font-semibold">Horas trabajadas</div>
+      <div class="text-2xl font-bold">{{ num(r?.horasTrabajadas, 1) }}</div>
+      <div class="text-gx-muted text-xs">extras {{ num((r?.extrasLaborables ?? 0) + (r?.extrasFestivos ?? 0), 1) }} h</div>
+    </div>
+    <div class="gx-card">
+      <div class="text-gx-muted text-xs font-semibold">Vacaciones</div>
+      <div class="text-2xl font-bold">{{ num(k.vacaciones.resumen.saldo, 1) }} <span class="text-sm font-normal">días</span></div>
+      <div class="text-gx-muted text-xs">{{ num(r?.permisosDias) }} días con permiso en el período</div>
+    </div>
+  </div>
+
+  <!-- Mes a mes -->
+  <div class="gx-card mb-4 overflow-x-auto">
+    <h2>Mes a mes</h2>
+    <table class="mt-3 w-full text-sm">
+      <thead>
+        <tr class="text-gx-muted border-gx-border-soft border-b text-right text-xs">
+          <th class="py-2 pr-3 text-left font-semibold">Mes</th>
+          <th class="py-2 pr-3 font-semibold">Días con marca</th>
+          <th class="py-2 pr-3 font-semibold">Faltas</th>
+          <th class="py-2 pr-3 font-semibold">Retrasos</th>
+          <th class="py-2 pr-3 font-semibold">Min. retraso</th>
+          <th class="py-2 pr-3 font-semibold">Salidas temprano</th>
+          <th class="py-2 pr-3 font-semibold">Horas</th>
+          <th class="py-2 pr-3 font-semibold">Extras</th>
+          <th class="py-2 pr-3 font-semibold">Permiso</th>
+          <th class="py-2 pr-3 font-semibold">Asistencia</th>
+          <th class="py-2 font-semibold">Puntualidad</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (m of k.asistencia.meses; track m.mes) {
+          @let x = m.resumen;
+          <tr class="border-gx-border-soft border-b text-right">
+            <td class="py-1.5 pr-3 text-left font-semibold">{{ mes(m.mes) }}</td>
+            <td class="py-1.5 pr-3">{{ num(x?.diasConMarca) }}</td>
+            <td class="py-1.5 pr-3" [class.text-gx-danger]="(x?.faltas ?? 0) > 0" [class.font-semibold]="(x?.faltas ?? 0) > 0">{{ num(x?.faltas) }}</td>
+            <td class="py-1.5 pr-3">{{ num(x?.retrasoCantidad) }}</td>
+            <td class="py-1.5 pr-3">{{ num(x?.retrasoMinutos) }}</td>
+            <td class="py-1.5 pr-3">{{ num(x?.salidaTempranoCantidad) }}</td>
+            <td class="py-1.5 pr-3">{{ num(x?.horasTrabajadas, 1) }}</td>
+            <td class="py-1.5 pr-3">{{ num((x?.extrasLaborables ?? 0) + (x?.extrasFestivos ?? 0), 1) }}</td>
+            <td class="py-1.5 pr-3">{{ num(x?.permisosDias) }}</td>
+            <td class="py-1.5 pr-3">{{ pct(m.indicadores?.asistencia) }}</td>
+            <td class="py-1.5">{{ pct(m.indicadores?.puntualidad) }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Vacaciones y permisos -->
+  <div class="mb-4 grid gap-4 lg:grid-cols-2">
+    <div class="gx-card">
+      <h2>Vacaciones</h2>
+      <p class="mt-1 text-sm">
+        Saldo <b>{{ num(k.vacaciones.resumen.saldo, 1) }} días</b>
+        <span class="text-gx-muted">· ganados {{ num(k.vacaciones.resumen.ganados, 1) }}, tomados {{ num(k.vacaciones.resumen.tomados, 1) }}</span>
+      </p>
+      @for (a of alertasVacacion(); track a) {
+        <p class="text-gx-warn mt-1 text-xs font-semibold">{{ a }}</p>
+      }
+      @if (gestiones().length) {
+        <table class="mt-3 w-full text-sm">
+          <thead>
+            <tr class="text-gx-muted border-gx-border-soft border-b text-right text-xs">
+              <th class="py-1.5 pr-2 text-left font-semibold">Gestión</th>
+              <th class="py-1.5 pr-2 font-semibold">Ganados</th>
+              <th class="py-1.5 pr-2 font-semibold">Usados</th>
+              <th class="py-1.5 font-semibold">Quedan</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (g of gestiones(); track g.numero) {
+              <tr class="border-gx-border-soft border-b text-right">
+                <td class="py-1.5 pr-2 text-left">
+                  {{ g.desde | date: 'MM/yyyy' }} – {{ g.hasta | date: 'MM/yyyy' }}
+                  <span class="text-gx-muted text-xs">{{ g.cerrada ? '' : '· en curso' }}</span>
+                </td>
+                <td class="py-1.5 pr-2">{{ num(g.ganados, 1) }}</td>
+                <td class="py-1.5 pr-2">{{ num(g.usados, 1) }}</td>
+                <td class="py-1.5 font-semibold">{{ num(g.quedan, 1) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </div>
+    <div class="gx-card">
+      <h2>Permisos</h2>
+      <p class="text-gx-muted mt-1 text-xs">Los del período y los que están esperando aprobación.</p>
+      @if (k.permisos.length) {
+        <table class="mt-2 w-full text-sm">
+          <tbody>
+            @for (p of k.permisos; track p.id) {
+              <tr class="border-gx-border-soft border-b align-top">
+                <td class="py-1.5 pr-2 whitespace-nowrap">
+                  {{ p.fechaDesde | date: 'dd/MM/yy' }}{{ p.fechaHasta !== p.fechaDesde ? ' – ' + (p.fechaHasta | date: 'dd/MM/yy') : '' }}
+                </td>
+                <td class="py-1.5 pr-2">
+                  {{ tipos[p.tipo] ?? p.tipo }}{{ p.medioDia ? ' (medio día)' : '' }}
+                  <div class="text-gx-muted text-xs">{{ p.motivo }}</div>
+                </td>
+                <td class="py-1.5 text-right text-xs font-semibold" [class.text-gx-muted]="p.estado !== 'aprobado'">
+                  <a class="no-print text-gx-primary" [routerLink]="['/permisos', p.id]">{{ estados[p.estado] ?? p.estado }}</a>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else {
+        <p class="text-gx-muted mt-2 text-sm">Sin permisos en el período.</p>
+      }
+    </div>
+  </div>
+
+  <!-- Sueldo y aportes: solo el admin (ADR-055); con el ERP, leidos al momento -->
+  @if (k.puedeVerSueldo) {
+    @if (k.erp) {
+      <div class="mb-4">
+        <app-sueldo-erp [empleadoId]="empleadoId" />
+      </div>
+    } @else if (k.sueldoApp) {
+      <div class="gx-card mb-4">
+        <h2>Sueldo</h2>
+        <p class="mt-1 text-sm">Salario básico <b>{{ bs(k.sueldoApp) }}</b> <span class="text-gx-muted">· de la ficha de la app; solo lo ve el admin</span></p>
+      </div>
+    }
+  }
+
+  <!-- Documentos del expediente: tiene / no tiene (ADR-055) -->
+  <div class="mb-4">
+    <app-requisitos [empleadoId]="empleadoId" [inicial]="k.requisitos" />
+  </div>
+
+  <!-- Historial -->
+  <div class="gx-card mb-4">
+    <h2>Historial</h2>
+    <p class="text-gx-muted mt-1 text-xs">Lo que quedó en la auditoría: cargo, rol, ficha, datos del ERP, marcas a mano, permisos, documentos y quién miró el sueldo.</p>
+    @if (k.historial.length) {
+      <ul class="mt-3 flex flex-col gap-2">
+        @for (h of k.historial; track h.id) {
+          <li class="border-gx-border-soft border-l-2 pl-3 text-sm">
+            <div>
+              <b>{{ h.texto }}</b>
+              @if (h.detalle) {
+                <span class="text-gx-muted"> · {{ h.detalle }}</span>
+              }
+            </div>
+            <div class="text-gx-muted text-xs">{{ h.cuando | date: 'dd/MM/yyyy HH:mm' }} · {{ h.quien }}</div>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p class="text-gx-muted mt-2 text-sm">Sin movimientos.</p>
+    }
+  </div>
+}

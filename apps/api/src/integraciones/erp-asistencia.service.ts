@@ -1,0 +1,484 @@
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  asistenciaDelDia,
+  combinarDias,
+  horaParaErp,
+  huellaAsistencia,
+  type AsistenciaErp,
+  type MotivoOmitir,
+} from '@asistencia/domain';
+import { Prisma } from '@asistencia/db';
+import { PrismaService } from '../prisma/prisma.service';
+import { ReportesService } from '../reportes/reportes.service';
+import { config } from '../config';
+import { CLAVE_AJUSTE_ERP, erpConfigurado, leerAjusteErp } from './ajuste-erp';
+import { ErpnextCliente, ErrorDelErp, type AsistenciaDocErp } from './erpnext.cliente';
+
+const CADA_MS = 5 * 60_000;
+/** Asistencias por pedido al ERP: cada una se confirma alla, asi que van menos que las marcas. */
+const TANDA = 50;
+const ESPERAS_MIN = [1, 5, 15, 60];
+
+type Presente = Extract<AsistenciaErp, { status: 'Present' }>;
+type Mandable = Presente | Extract<AsistenciaErp, { status: 'Absent' }>;
+
+interface DiaDeseado {
+  erpEmpleado: string;
+  fecha: string;
+  empleadoIds: number[];
+  asistencia: Mandable;
+  huella: string;
+}
+
+interface Fila {
+  erpEmpleado: string;
+  fecha: string;
+  erpAsistencia: string | null;
+  huella: string;
+  estado: string;
+}
+
+export interface PlanAsistencia {
+  calculado: Date;
+  desde: string | null;
+  hasta: string;
+  /** Dia de la ultima marca recibida en la empresa: el calculo llega hasta el dia anterior. */
+  ultimaMarca: string | null;
+  /** El calculo se corto antes de ayer porque no llegan marcas nuevas. */
+  recortado: boolean;
+  /** Dias que tienen que estar en el ERP. */
+  dias: number;
+  presentes: number;
+  ausentes: number;
+  /** Dias que no van, por que. */
+  omitidos: Record<MotivoOmitir | 'antes_del_ingreso' | 'inactivo_en_el_erp', number>;
+  porMandar: number;
+  porCambiar: number;
+  porAnular: number;
+}
+
+const clave = (erpEmpleado: string, fecha: string) => `${erpEmpleado}|${fecha}`;
+
+/**
+ * El dia calculado al ERP (ADR-050), como Attendance confirmada. Cada 5
+ * minutos corre el motor (ReportesService.construir, el mismo de los
+ * reportes) para las fichas vinculadas y activas, desde la primera marca de
+ * cada ficha hasta ayer (o hasta el dia anterior a la ultima marca recibida,
+ * si el receptor dejo de recibir), y lo compara con `erp_asistencia`:
+ * - dia que tiene que estar y no esta → se manda (en tandas de 50);
+ * - dia que cambio (otra marca, otro calculo) → se anula en el ERP y se manda
+ *   de nuevo (el usuario de integracion no puede "enmendar");
+ * - dia que ya no tiene que estar (ahora tiene permiso, se quito el vinculo)
+ *   → se anula.
+ * Hoy no va: el dia no termino. Con la integracion o la opcion apagadas, nada.
+ */
+@Injectable()
+export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
+  private readonly log = new Logger('ERPNext');
+  private temporizador: ReturnType<typeof setInterval> | null = null;
+  private primera: ReturnType<typeof setTimeout> | null = null;
+  private enCurso = false;
+  private fallos = 0;
+  private usuarioErp: string | null = null;
+  /** Los dias y los permisos (fase 4) tocan las mismas fechas: trabajan de a uno. */
+  private cadena: Promise<unknown> = Promise.resolve();
+  private readonly estado: {
+    pausaHasta: Date | null;
+    ultimoError: string | null;
+    ultimaVuelta: Date | null;
+    /** Avance de la vuelta en curso. */
+    total: number;
+    hechas: number;
+    plan: PlanAsistencia | null;
+  } = { pausaHasta: null, ultimoError: null, ultimaVuelta: null, total: 0, hechas: 0, plan: null };
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly erp: ErpnextCliente,
+    private readonly reportes: ReportesService,
+  ) {}
+
+  onModuleInit(): void {
+    if (!erpConfigurado()) return;
+    this.primera = setTimeout(() => void this.tick(), 90_000);
+    this.temporizador = setInterval(() => void this.tick(), CADA_MS);
+  }
+
+  onModuleDestroy(): void {
+    if (this.primera) clearTimeout(this.primera);
+    if (this.temporizador) clearInterval(this.temporizador);
+  }
+
+  async tick(): Promise<void> {
+    if (this.enCurso || (this.estado.pausaHasta && this.estado.pausaHasta > new Date())) return;
+    this.enCurso = true;
+    try {
+      const ajustes = await this.prisma.client.ajuste.findMany({ where: { clave: CLAVE_AJUSTE_ERP }, select: { empresaId: true } });
+      for (const { empresaId } of ajustes) {
+        const a = await leerAjusteErp(this.prisma, empresaId);
+        if (!a.activa || !a.asistencia) continue;
+        const compania = a.compania || config.erp.compania;
+        if (!compania) continue;
+        await this.enExclusiva(() => this.sincronizar(empresaId, compania));
+      }
+      this.fallos = 0;
+      this.estado.pausaHasta = null;
+      this.estado.ultimoError = null;
+    } catch (e) {
+      this.fallos++;
+      const espera = ESPERAS_MIN[Math.min(this.fallos, ESPERAS_MIN.length) - 1]!;
+      this.estado.pausaHasta = new Date(Date.now() + espera * 60_000);
+      this.estado.ultimoError = (e as Error).message.slice(0, 300);
+      this.log.warn(`Asistencia al ERP en pausa ${espera} min: ${(e as Error).message}`);
+    } finally {
+      this.estado.ultimaVuelta = new Date();
+      this.estado.total = 0;
+      this.estado.hechas = 0;
+      this.enCurso = false;
+    }
+  }
+
+  private async sincronizar(empresaId: number, compania: string): Promise<void> {
+    const { plan, anular, crear } = await this.planificar(empresaId, compania);
+    this.estado.plan = plan;
+    if (!anular.length && !crear.length) return;
+    this.estado.total = anular.length + crear.length;
+    this.estado.hechas = 0;
+    this.usuarioErp ??= await this.erp.usuarioConectado();
+
+    // Primero se anula: un dia que cambio se reemplaza, y el ERP no deja dos asistencias el mismo dia.
+    const noSeAnularon = new Set<string>();
+    for (const f of anular) {
+      if (f.erpAsistencia) {
+        try {
+          await this.erp.anularAsistencia(f.erpAsistencia);
+        } catch (e) {
+          if (!(e instanceof ErrorDelErp && e.permanente)) throw e;
+          await this.prisma.client.erpAsistencia.update({
+            where: { empresaId_erpEmpleado_fecha: { empresaId, erpEmpleado: f.erpEmpleado, fecha: new Date(`${f.fecha}T00:00:00Z`) } },
+            data: { estado: 'no_se_anula', ultimoError: limpiar(e.message) },
+          });
+          noSeAnularon.add(clave(f.erpEmpleado, f.fecha));
+          this.estado.hechas++;
+          continue;
+        }
+      }
+      await this.prisma.client.erpAsistencia.delete({
+        where: { empresaId_erpEmpleado_fecha: { empresaId, erpEmpleado: f.erpEmpleado, fecha: new Date(`${f.fecha}T00:00:00Z`) } },
+      });
+      this.estado.hechas++;
+    }
+
+    const aCrear = crear.filter((d) => !noSeAnularon.has(clave(d.erpEmpleado, d.fecha)));
+    for (let i = 0; i < aCrear.length; i += TANDA) {
+      await this.crearTanda(empresaId, compania, aCrear.slice(i, i + TANDA));
+      this.estado.hechas += Math.min(TANDA, aCrear.length - i);
+    }
+    const n = anular.length + aCrear.length;
+    this.log.log(`Asistencia al ERP: ${aCrear.length} mandadas, ${anular.length} anuladas`);
+    // El resumen de la pantalla, al dia despues del trabajo.
+    if (n) this.estado.plan = (await this.planificar(empresaId, compania)).plan;
+  }
+
+  /** Corre `fn` cuando no hay otra sincronizacion de dias o permisos en curso. */
+  enExclusiva<T>(fn: () => Promise<T>): Promise<T> {
+    const t = this.cadena.then(fn);
+    this.cadena = t.catch(() => undefined);
+    return t;
+  }
+
+  /**
+   * Antes de mandar una licencia (fase 4): anula en el ERP las asistencias que
+   * la app mando en esos dias, porque el ERP rechaza una licencia sobre un dia
+   * con asistencia. Esos dias ya no van por la fase 3: tienen permiso. Se
+   * llama dentro de `enExclusiva`.
+   */
+  async liberarDias(empresaId: number, erpEmpleado: string, desde: string, hasta: string): Promise<number> {
+    const filas = await this.prisma.client.erpAsistencia.findMany({
+      where: {
+        empresaId,
+        erpEmpleado,
+        fecha: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${hasta}T00:00:00Z`) },
+      },
+    });
+    for (const f of filas) {
+      if (f.erpAsistencia) await this.erp.anularAsistencia(f.erpAsistencia);
+      await this.prisma.client.erpAsistencia.delete({
+        where: { empresaId_erpEmpleado_fecha: { empresaId, erpEmpleado, fecha: f.fecha } },
+      });
+    }
+    return filas.length;
+  }
+
+  /** Corre el motor y dice que tiene que estar en el ERP, que sobra y que falta. */
+  async planificar(empresaId: number, compania: string) {
+    const empresa = await this.prisma.client.empresa.findUnique({ where: { id: empresaId }, select: { timezone: true } });
+    const zona = empresa?.timezone ?? 'America/La_Paz';
+    const hoy = horaParaErp(new Date(), zona).slice(0, 10);
+    // Hasta ayer (hoy no termino), y nunca despues del dia anterior a la ultima
+    // marca recibida: si el receptor deja de recibir, los dias sin datos no
+    // llegan al ERP como faltas de todos.
+    const ultima = await this.prisma.client.marcacion.aggregate({ where: { empresaId }, _max: { punchLocal: true } });
+    const ultimaMarca = ultima._max.punchLocal?.toISOString().slice(0, 10) ?? null;
+    const hasta = [sumarDias(hoy, -1), ultimaMarca ? sumarDias(ultimaMarca, -1) : sumarDias(hoy, -1)].sort()[0]!;
+
+    const [vinculos, personasErp, filasDb] = await Promise.all([
+      this.prisma.client.erpVinculo.findMany({
+        where: { empresaId, erpEmpleado: { not: null } },
+        select: { empleadoId: true, erpEmpleado: true, empleado: { select: { activo: true } } },
+      }),
+      this.erp.empleados(compania),
+      this.prisma.client.erpAsistencia.findMany({
+        where: { empresaId },
+        select: { erpEmpleado: true, fecha: true, erpAsistencia: true, huella: true, estado: true },
+      }),
+    ]);
+    const personaDe = new Map(vinculos.map((v) => [v.empleadoId, v.erpEmpleado!]));
+    const vinculadas = new Set(vinculos.map((v) => v.erpEmpleado!));
+    const activas = vinculos.filter((v) => v.empleado.activo).map((v) => v.empleadoId);
+    const calculadas = new Set(vinculos.filter((v) => v.empleado.activo).map((v) => v.erpEmpleado!));
+    const erpPor = new Map(personasErp.map((e) => [e.name, e]));
+
+    // Cada ficha desde su primera marca: antes, el sistema no la registraba.
+    const primeras = activas.length
+      ? await this.prisma.client.marcacion.groupBy({
+          by: ['empleadoId'],
+          where: { empresaId, empleadoId: { in: activas } },
+          _min: { punchLocal: true },
+        })
+      : [];
+    const desdeFicha = new Map(primeras.map((p) => [p.empleadoId!, p._min.punchLocal!.toISOString().slice(0, 10)]));
+    const desde = [...desdeFicha.values()].sort()[0] ?? null;
+
+    const omitidos: PlanAsistencia['omitidos'] = {
+      permiso: 0,
+      feriado: 0,
+      descanso: 0,
+      antes_del_ingreso: 0,
+      inactivo_en_el_erp: 0,
+    };
+    const grupos = new Map<string, { erpEmpleado: string; fecha: string; empleadoIds: number[]; dias: AsistenciaErp[] }>();
+    if (desde && desde <= hasta) {
+      const reporte = await this.reportes.construir(empresaId, desde, hasta, { empleadoIds: [...desdeFicha.keys()] });
+      for (const emp of reporte) {
+        const erpEmpleado = personaDe.get(emp.empleadoId);
+        const primera = desdeFicha.get(emp.empleadoId);
+        if (!erpEmpleado || !primera) continue;
+        for (const d of emp.dias) {
+          if (d.fecha < primera) continue;
+          const marcas = [...d.asignaciones.map((a) => a.marca).filter((m): m is string => !!m), ...d.huerfanas];
+          const a = asistenciaDelDia({
+            fecha: d.fecha,
+            laborable: d.laborable,
+            feriado: d.feriadoNombre !== null,
+            permiso: d.permiso,
+            nMarcas: d.nMarcas,
+            entrada: d.asignaciones.find((x) => x.rol === 'entrada_jornada')?.marca ?? null,
+            salida: d.asignaciones.find((x) => x.rol === 'salida_jornada')?.marca ?? null,
+            marcas,
+            horasTrabajadas: d.horasTrabajadas,
+            retrasoMin: d.retrasoMin,
+            saleTempranoMin: d.saleTempranoMin,
+          });
+          const k = clave(erpEmpleado, d.fecha);
+          const g = grupos.get(k) ?? { erpEmpleado, fecha: d.fecha, empleadoIds: [], dias: [] };
+          g.empleadoIds.push(emp.empleadoId);
+          g.dias.push(a);
+          grupos.set(k, g);
+        }
+      }
+    }
+
+    const deseados = new Map<string, DiaDeseado>();
+    let presentes = 0;
+    let ausentes = 0;
+    for (const [k, g] of grupos) {
+      const a = combinarDias(g.dias);
+      if (a.status === 'Omitir') {
+        omitidos[a.motivo]++;
+        continue;
+      }
+      const persona = erpPor.get(g.erpEmpleado);
+      if (persona?.date_of_joining && g.fecha < persona.date_of_joining) {
+        omitidos.antes_del_ingreso++;
+        continue;
+      }
+      if (!persona || persona.status === 'Inactive') {
+        omitidos.inactivo_en_el_erp++;
+        continue;
+      }
+      if (a.status === 'Present') presentes++;
+      else ausentes++;
+      deseados.set(k, { ...g, asistencia: a, huella: huellaAsistencia(a) });
+    }
+
+    const filas: Fila[] = filasDb.map((f) => ({ ...f, fecha: f.fecha.toISOString().slice(0, 10) }));
+    const filaPor = new Map(filas.map((f) => [clave(f.erpEmpleado, f.fecha), f]));
+    const anular: Fila[] = [];
+    const crear: DiaDeseado[] = [];
+    let porCambiar = 0;
+    for (const f of filas) {
+      if (f.estado === 'no_se_anula') continue;
+      const d = deseados.get(clave(f.erpEmpleado, f.fecha));
+      const sobra = !vinculadas.has(f.erpEmpleado) || (calculadas.has(f.erpEmpleado) && !d && f.fecha <= hasta);
+      if (sobra) anular.push(f);
+      else if (d && d.huella !== f.huella) {
+        // Cambio el dia: se anula lo que hay (si se llego a crear) y se manda de nuevo.
+        anular.push(f);
+        crear.push(d);
+        porCambiar++;
+      }
+    }
+    for (const [k, d] of deseados) if (!filaPor.has(k)) crear.push(d);
+
+    const plan: PlanAsistencia = {
+      calculado: new Date(),
+      desde,
+      hasta,
+      ultimaMarca,
+      recortado: hasta < sumarDias(hoy, -1),
+      dias: deseados.size,
+      presentes,
+      ausentes,
+      omitidos,
+      porMandar: crear.length - porCambiar,
+      porCambiar,
+      porAnular: anular.length - porCambiar,
+    };
+    return { plan, deseados, anular, crear };
+  }
+
+  private doc(d: DiaDeseado, compania: string): AsistenciaDocErp {
+    const a = d.asistencia;
+    return {
+      doctype: 'Attendance',
+      employee: d.erpEmpleado,
+      attendance_date: d.fecha,
+      company: compania,
+      status: a.status,
+      ...(a.status === 'Present'
+        ? {
+            in_time: a.in_time,
+            ...(a.out_time ? { out_time: a.out_time } : {}),
+            working_hours: a.working_hours,
+            late_entry: a.late_entry,
+            early_exit: a.early_exit,
+          }
+        : {}),
+      docstatus: 1,
+    };
+  }
+
+  private fila(empresaId: number, d: DiaDeseado) {
+    return {
+      empresaId,
+      erpEmpleado: d.erpEmpleado,
+      fecha: new Date(`${d.fecha}T00:00:00Z`),
+      empleadoIds: d.empleadoIds,
+      huella: d.huella,
+      datos: d.asistencia as unknown as Prisma.InputJsonObject,
+    };
+  }
+
+  private async crearTanda(empresaId: number, compania: string, dias: DiaDeseado[]): Promise<void> {
+    const docs = dias.map((d) => this.doc(d, compania));
+    try {
+      const nombres = await this.erp.crearAsistencias(docs);
+      await this.prisma.client.erpAsistencia.createMany({
+        data: dias.map((d, i) => ({ ...this.fila(empresaId, d), erpAsistencia: nombres[i] ?? null, estado: 'enviada' })),
+        skipDuplicates: true,
+      });
+    } catch (e) {
+      if (!(e instanceof ErrorDelErp && e.permanente)) throw e;
+      // El ERP rechazo alguna y no guardo ninguna: de a una, para saber cual.
+      for (const [i, d] of dias.entries()) await this.crearUna(empresaId, d, docs[i]!);
+    }
+  }
+
+  private async crearUna(empresaId: number, d: DiaDeseado, doc: AsistenciaDocErp, reintento = false): Promise<void> {
+    const guardar = (datos: { erpAsistencia: string | null; estado: string; ultimoError?: string }) =>
+      this.prisma.client.erpAsistencia.upsert({
+        where: { empresaId_erpEmpleado_fecha: { empresaId, erpEmpleado: d.erpEmpleado, fecha: new Date(`${d.fecha}T00:00:00Z`) } },
+        create: { ...this.fila(empresaId, d), ...datos },
+        update: { ...this.fila(empresaId, d), ...datos },
+      });
+    try {
+      await guardar({ erpAsistencia: await this.erp.crearAsistencia(doc), estado: 'enviada' });
+    } catch (e) {
+      if (!(e instanceof ErrorDelErp && e.permanente)) throw e;
+      const existente = await this.erp.asistenciaDe(d.erpEmpleado, d.fecha);
+      if (existente && existente.owner === this.usuarioErp && !reintento) {
+        // Es nuestra (una respuesta que se perdio): se anula y se manda como tiene que quedar.
+        await this.erp.anularAsistencia(existente.name);
+        await this.crearUna(empresaId, d, doc, true);
+        return;
+      }
+      await guardar({
+        erpAsistencia: null,
+        estado: 'error',
+        ultimoError: existente
+          ? `Ya hay una asistencia en el ERP que no creo la app (${existente.name}, ${existente.status})`
+          : limpiar(e.message),
+      });
+    }
+  }
+
+  /**
+   * Para la pantalla: el ultimo calculo, lo que esta en el ERP, los errores
+   * por motivo y el avance. Con `calcular`, corre el motor ahora (sin mandar
+   * nada): sirve para ver cuantos dias irian antes de prender la opcion.
+   */
+  async resumen(empresaId: number, calcular = false) {
+    if (calcular && !this.enCurso && erpConfigurado()) {
+      const a = await leerAjusteErp(this.prisma, empresaId);
+      const compania = a.compania || config.erp.compania;
+      if (compania) this.estado.plan = (await this.planificar(empresaId, compania)).plan;
+    }
+    const [porEstado, motivos] = await Promise.all([
+      this.prisma.client.erpAsistencia.groupBy({ by: ['estado'], where: { empresaId }, _count: { _all: true } }),
+      this.prisma.client.erpAsistencia.groupBy({
+        by: ['estado', 'ultimoError'],
+        where: { empresaId, estado: { in: ['error', 'no_se_anula'] } },
+        _count: { _all: true },
+        orderBy: { _count: { erpEmpleado: 'desc' } },
+        take: 20,
+      }),
+    ]);
+    const cuenta = (e: string) => porEstado.find((x) => x.estado === e)?._count._all ?? 0;
+    return {
+      enErp: cuenta('enviada'),
+      errores: cuenta('error') + cuenta('no_se_anula'),
+      motivos: motivos.map((m) => ({ estado: m.estado, motivo: m.ultimoError, cantidad: m._count._all })),
+      plan: this.estado.plan,
+      trabajador: {
+        enCurso: this.enCurso,
+        pausaHasta: this.estado.pausaHasta,
+        ultimoError: this.estado.ultimoError,
+        ultimaVuelta: this.estado.ultimaVuelta,
+        total: this.estado.total,
+        hechas: this.estado.hechas,
+      },
+    };
+  }
+
+  /** Vuelve a intentar los dias rechazados: sin su fila, la proxima vuelta los manda (o anula) de nuevo. */
+  async reintentar(empresaId: number): Promise<number> {
+    const [a, b] = await this.prisma.client.$transaction([
+      this.prisma.client.erpAsistencia.deleteMany({ where: { empresaId, estado: 'error' } }),
+      this.prisma.client.erpAsistencia.updateMany({ where: { empresaId, estado: 'no_se_anula' }, data: { estado: 'enviada', ultimoError: null } }),
+    ]);
+    this.estado.pausaHasta = null;
+    void this.tick();
+    return a.count + b.count;
+  }
+}
+
+function sumarDias(fecha: string, dias: number): string {
+  const d = new Date(`${fecha}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+}
+
+function limpiar(mensaje: string): string {
+  return mensaje.replace(/^Error:\s*/, '').slice(0, 500);
+}
