@@ -892,12 +892,66 @@ la fase 1d.
 
 ---
 
+## Producción · Despliegue y conexión con el ERP (2026-10-01)
+
+Objetivo: llevar la integración a producción **apagada** y dejarla conectada
+a un ERP, sin emparejar ni mandar nada todavía.
+
+### En el VPS (`gemmatex@2.25.217.127`, `/srv/gemmatex/apps/ASISTENCIA_BIOMETRICOS-V2`)
+
+- **Despliegues** (con `deploy.sh`, cada uno con copia de la base antes):
+  - `c358295`: los arreglos de seguridad y el de guardar la ficha con
+    salario. Producción venía de `9e02c4d` (2026-09-16): fueron 82 commits y
+    16 migraciones;
+  - `c55f229`: la integración, apagada (8 migraciones);
+  - `eec59a8`: el favicon.
+- **Configuración:** en el `.env` se agregaron `ERP_URL`, `ERP_API_KEY`,
+  `ERP_API_SECRET` y `ERP_COMPANIA`, y se reinició la API con
+  `--update-env`. La clave no está en el repositorio ni en este documento.
+
+### En el ERP (`https://erm-dev.gemmatex.store`, compañía `GEMMATEX`)
+
+- **Usuario de integración:** `asistencia@gemmatex.com.bo`.
+- **Roles que quedaron:** "Usuario de recursos humanos" (HR User) y "Gerente
+  de recursos humanos (RRHH)" (HR Manager). Se le sacaron Usuario de Cuentas,
+  Gerente de Cuentas, Expense Approver y Leave Approver: con los de cuentas
+  el usuario veía facturas.
+- **Restricciones borradas:** tenía dos "Permisos de Usuario", "Compañía =
+  GEMMATEX" y "Almacén = Sucursales - GXD", creadas junto con el usuario. Con
+  la del almacén, la app veía **0 empleados**. Cómo se encontró: con la clave,
+  `Employee/HR-EMP-00001` respondía 403 (existe pero no se puede ver) y
+  `HR-EMP-99999` respondía 404.
+- **Resultado:** la clave ve los 56 empleados (48 activos y 8 inactivos), todos
+  de `GEMMATEX`, y ya no ve facturas. "Probar conexión" en la app muestra 56.
+- **No se escribió nada en el ERP.** Todas las pruebas fueron de lectura.
+
+### En la app de producción
+
+- **Integración:** configurada y apagada. Sin vínculos (`erp_vinculo`
+  vacía), nada aplicado y ningún envío prendido.
+- **Organigrama, por consola, a pedido del usuario** (detalle en
+  `10_DESPLIEGUE_VPS_STAGING.md` §12): las 6 áreas y los 30 cargos de
+  desarrollo, sin personas; todos los empleados quedaron sin área, y se
+  borraron las 10 áreas viejas.
+
+### Pendiente antes de seguir
+
+- **Confirmar que `erm-dev` es el ERP de verdad.** Por el nombre y los datos
+  (1 factura, 2 asientos) parece de prueba. Hasta confirmarlo: emparejar y
+  "Ver qué cambia" sí; "Aplicar" y los envíos, no.
+- **Generar un secreto nuevo para la clave:** el actual se compartió por
+  chat. Después, actualizar el `.env` y reiniciar la API.
+- **El género de los empleados en el ERP** (doc 25, paso 10).
+
+---
+
 ## Pendiente
 
 - **Decisiones del usuario:**
   - **Género en el ERP:** sin él, el ERP no acepta el contacto de nadie.
-    ¿Lo completa RRHH en el ERP, o lo cargamos en `gemmatex-dev` para
-    probar?
+    ¿Lo completa RRHH en el ERP, o la app deja de mandar el contacto?
+  - **Confirmar el ERP de producción** (`erm-dev` parece de prueba) y
+    generar un secreto nuevo para la clave.
 - **Hecho el 2026-10-01:**
   - los arreglos que también sirven sin el ERP están en `master`: guardar la
     ficha con salario (`b89ef60`) y la seguridad de ADR-055 (`c358295`).

@@ -340,7 +340,7 @@ la web y reinicia.
 > `pnpm-lock.yaml`) trabaron el `git pull --ff-only`. Quedaron guardados en
 > la rama local `respaldo-vps`, y `master` se igualó al de GitHub.
 
-## 11. Próximo despliegue: la integración con ERPNext, apagada (2026-10-01)
+## 11. Despliegue: la integración con ERPNext, apagada (2026-10-01)
 
 **Qué trae:** la rama `feat/erpnext` (ADR-047 a 055), mezclada a `master`.
 La integración llega **apagada**: la app no llama al ERP hasta que se
@@ -384,6 +384,40 @@ configure (`docs/25_GUIA_INTEGRACION_ERPNEXT.md`).
   el `git pull`. Las tablas nuevas quedan vacías y el código anterior no las
   mira.
 - **Base:** restaurar desde el respaldo solo si algo dañó datos.
+
+> **Desplegado el 2026-10-01** (`c55f229`), y después el favicon con el
+> logo Gx (`eec59a8`, solo web). La conexión con el ERP quedó configurada:
+> `22_BITACORA_ERPNEXT.md`, "Producción".
+
+## 12. Cambios hechos por consola en producción (2026-10-01)
+
+Los pidió el usuario y se hicieron por SSH con `psql`. Cada uno se hizo con
+copia de la base antes, en una sola transacción, y comprobando después que
+no cambiaron los empleados, las fichas, los usuarios, los roles ni los
+permisos (salvo lo pedido). Cada cambio quedó en la auditoría con
+`usuario_id` vacío y un `origen` que dice "por consola".
+
+| Hora | Qué | Copia de la base de antes | Marca en la auditoría |
+|---|---|---|---|
+| 12:17 | **Organigrama de desarrollo, sin personas.** COMERCIAL y OPERACIONES se renombraron a "Comercial" y "Operaciones" (con su gente). Se crearon "Gobierno y Alta Direccion", "Administracion y Finanzas", "Servicio Tecnico" y "Tecnologia y Sistemas". Se cargó el catálogo de 30 cargos (área, jefatura, a quién reporta, nivel y relación), sin suplentes | `backups/asistencia_2026-10-01_121659.dump` | `area.editar` ×2, `area.crear` ×4, `organigrama.cargar` |
+| 12:19 | **Todos los empleados sin área** (42 tenían) | `backups/asistencia_2026-10-01_121952.dump` | `empleado.editar` ×42, con el área de antes en `antes` |
+| 12:24 | **Se borraron las 10 áreas viejas** (Administracion, MARKETING, CONTABILIDAD, SOPORTE, TIENDA, ALMACEN PRINCIPAL, COMERCIAL-CEIBO, COMERCIAL-SATELITE, SANTA-CRUZ y COCHABAMBA). Una tarea completada que apuntaba a CONTABILIDAD quedó sin área | `backups/asistencia_2026-10-01_122448.dump` | `area.borrar` ×10, `tarea.editar` ×1 |
+
+**Cómo quedó:** solo las 6 áreas del organigrama, con sus 30 cargos, y
+ningún empleado con área ni con cargo. Las personas se ordenan desde la
+app: Empleados, o Configuración → Cargos → Personas.
+
+**Antes, en la app:** a las 12:14 el admin editó empleados, y la app
+recalculó los roles. Joel Laurel pasó de "Jefe de área" a "Trabajador",
+porque nadie dependía de él en el organigrama. Vuelve a ser jefe solo, al
+ponerlo en su cargo con gente a cargo.
+
+**Cómo volver atrás:**
+- **Lo más simple:** la auditoría tiene el nombre y el color de cada área
+  borrada, y el área de antes de cada empleado. Se recrean las áreas por
+  nombre y se reasigna cada persona.
+- **Restaurar una de las copias** (`11_BACKUPS.md`) solo si no hubo marcas ni
+  cambios importantes después: la copia vuelve toda la base a esa hora.
 
 ---
 

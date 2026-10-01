@@ -8,9 +8,14 @@ paso a paso. Es la versión corta. El detalle está en:
   [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
 
 > **Estado (2026-10-01):**
-> - La integración está en `master` desde el 2026-10-01, **apagada**. El
->   despliegue está en `10_DESPLIEGUE_VPS_STAGING.md` §11.
-> - Todavía no hay ERP de producción accesible desde el VPS.
+> - La integración está en `master` y desplegada en producción, **apagada**
+>   (`10_DESPLIEGUE_VPS_STAGING.md` §11).
+> - **Producción ya está conectada** a `https://erm-dev.gemmatex.store`,
+>   compañía `GEMMATEX`, con el usuario `asistencia@gemmatex.com.bo`.
+>   "Probar conexión" ve 56 empleados (48 activos). Todavía no se emparejó,
+>   no se aplicó y no se manda nada.
+> - Hay que confirmar que `erm-dev` es el ERP que se va a usar de verdad
+>   antes de "Aplicar" o de prender los envíos.
 > - Se probó entera contra el ERP de desarrollo (`gemmatex-dev`).
 
 ## 1. Cómo funciona
@@ -119,15 +124,51 @@ ERP.
   ERP (fase 4b) está sin decidir.
 - Anuncios, agenda y documentos de la empresa.
 
+### Permisos y vacaciones
+
+**Lo que sigue en la app:**
+- la solicitud, la aprobación del jefe y de RRHH, la hoja impresa y el
+  historial;
+- el saldo de vacaciones (ley boliviana).
+
+**Lo que va al ERP** (sección 5, solo hacia el ERP):
+- **Cada permiso aprobado** va como licencia aprobada (*Leave Application*).
+  El ERP marca esos días "On Leave", o "Half Day" si es de medio día.
+- **El tipo se traduce:**
+
+  | En la app | En el ERP (*Leave Type*) |
+  |---|---|
+  | Vacación y "a cuenta de vacación" | Vacación |
+  | Permiso con goce | Permiso con goce |
+  | Permiso sin goce | Permiso sin goce (sin goce de haber, `is_lwp`) |
+  | Licencia médica | Licencia médica |
+  | Otro | Otro permiso |
+
+- **Al prender la sección 5**, la app crea en el ERP esos tipos, y una lista
+  de feriados por año (*Holiday List*) con los feriados de la app y los días
+  libres, asignada a la compañía.
+- **Quien aprueba en el ERP** es el usuario de integración, y el ERP **no
+  manda correos**: el aviso al trabajador lo da la app.
+- **Si RRHH corrige o anula un permiso**, la licencia se anula en el ERP y,
+  si corresponde, se manda de nuevo.
+
+**Lo que no va:**
+- los permisos pendientes, rechazados o cancelados;
+- los que caen enteros en días libres o feriados: el ERP no necesita
+  licencia para esos días;
+- el saldo de vacaciones. En el ERP, los tipos con goce permiten saldo
+  negativo y solo registran;
+- **nada vuelve del ERP:** una licencia cargada directo en el ERP no llega a
+  la app.
+
 ## 3. Cómo conectarla, paso a paso
 
 ### Antes de empezar
 
-1. **Que el VPS llegue al ERP.** Hoy el ERP está en una PC detrás del router
-   y el VPS no la ve. Hace falta una de tres:
-   - el ERP en un servidor accesible;
-   - un túnel, como el de Cloudflare que ya usan los biométricos;
-   - una VPN.
+1. **Que el VPS llegue al ERP.** El ERP tiene que estar en una dirección que
+   el VPS alcance: un servidor accesible, un túnel (como el de Cloudflare de
+   los biométricos) o una VPN. En producción se usa
+   `https://erm-dev.gemmatex.store`, que se abre desde internet.
 
    Para probar, desde el VPS:
    `curl -s https://<erp>/api/method/ping` tiene que responder
@@ -149,43 +190,91 @@ ERP.
 
 ### En el ERP
 
-4. **Crear el usuario de integración** con los roles **HR User y HR
-   Manager**, sin System Manager.
-5. **Generarle la clave:** en el usuario, sección "API Access", "Generate
-   Keys". El secreto se ve una sola vez: copiarlo en ese momento.
-6. **Completar el género, el nacimiento y el ingreso de cada empleado.** El
-   ERP los exige para guardar un empleado. Sin ellos rechaza el teléfono y el
-   contacto que manda la app. Las marcas, los días y las licencias andan
-   igual.
+Lo hace un administrador del ERP.
+
+4. **Crear el usuario de integración:** Usuarios → Usuario → Nuevo, tipo
+   "Usuario del sistema" (*System User*). En producción es
+   `asistencia@gemmatex.com.bo`. No hace falta que reciba correos.
+5. **Darle solo dos roles** (pestaña "Roles" del usuario):
+
+   | Rol (como se ve en el ERP) | En inglés | ¿Va? | Para qué |
+   |---|---|---|---|
+   | **Usuario de recursos humanos** | HR User | **Sí** | Leer empleados; crear y confirmar marcas, asistencias y licencias; guardar el teléfono y el contacto |
+   | **Gerente de recursos humanos (RRHH)** | HR Manager | **Sí** | Crear tipos de licencia, listas de feriados y su asignación; anular asistencias y licencias |
+   | Usuario de Cuentas, Gerente de Cuentas | Accounts User, Accounts Manager | No | La app no toca la contabilidad. Con ellos el usuario ve facturas |
+   | Expense Approver, Leave Approver | (igual) | No | No hacen falta: en desarrollo las licencias se aprobaron sin ellos |
+   | Administrador del sistema | System Manager | **Nunca** | Con él podría cambiar venta, cobranza, sucursal y usuario de los empleados |
+
+6. **Sin restricciones:** el usuario no tiene que tener ningún "Permiso de
+   Usuario" (*User Permission*).
+   - **Dónde se ven:** Usuarios → Permisos → Permiso de Usuario, filtrando
+     por el usuario, o directo en
+     `https://<erp>/app/user-permission?user=<correo-del-usuario>`.
+   - **Cómo se borran:** marcar las filas y Acciones → Eliminar. O con
+     "Eliminar a granel", eligiendo el usuario y el tipo de documento.
+   - **Lo que pasó en producción:** al crear el usuario aparecieron dos,
+     "Compañía = GEMMATEX" y "Almacén = Sucursales - GXD". Con la del almacén,
+     el usuario solo veía a los empleados de ese almacén, que es un grupo:
+     **"Probar conexión" daba 0 empleados.** Se borraron las dos y pasó a ver
+     los 56.
+7. **Que no sea el "User ID" de ningún empleado.** Si lo es, el ERP lo limita
+   a ese empleado.
+8. **Generar la clave** (*API key* y *API secret*):
+   - **Desde la pantalla:** abrir el usuario, pestaña "Configuración"
+     (*Settings*), sección "Acceso API" (*API Access*), botón "Generar
+     claves" (*Generate Keys*). El ERP muestra el **secreto una sola vez**:
+     copiarlo en ese momento. La **clave** (*API Key*) queda a la vista en el
+     mismo usuario. Los nombres pueden variar un poco según el idioma.
+   - **Por consola, en el servidor del ERP:**
+     ```bash
+     bench --site <sitio> execute frappe.core.doctype.user.user.generate_keys --args "['<correo-del-usuario>']"
+     bench --site <sitio> execute frappe.db.get_value --args "['User', '<correo-del-usuario>', 'api_key']"
+     ```
+     El primero imprime el secreto y el segundo la clave.
+   - **Generar de nuevo invalida la anterior:** hay que actualizar el `.env`
+     del VPS. Hacerlo siempre que el secreto se haya visto en otro lado (un
+     chat, una captura, un correo).
+9. **Anotar la dirección y la compañía:**
+   - **`ERP_URL`:** la dirección con que se abre el ERP en el navegador, solo
+     el dominio, sin `/app` ni barra al final. Ejemplo:
+     `https://erm-dev.gemmatex.store`.
+   - **`ERP_COMPANIA`:** el nombre exacto de la compañía, como figura en
+     Contabilidad → Compañía (`https://<erp>/app/company`). En producción,
+     `GEMMATEX`.
+10. **Completar el género, el nacimiento y el ingreso de cada empleado.** El
+    ERP los exige para guardar un empleado. Sin ellos rechaza el teléfono y
+    el contacto que manda la app. Las marcas, los días y las licencias andan
+    igual.
 
 ### En el VPS
 
-7. **Agregar al `.env`** de la raíz del repo (nunca al repositorio):
-   ```
-   ERP_URL=https://<direccion-del-erp>
-   ERP_API_KEY=<api key>
-   ERP_API_SECRET=<api secret>
-   ERP_COMPANIA=<nombre exacto de la compañía en el ERP>
-   ```
-8. **Reiniciar la API con esos datos:**
-   ```bash
-   cd /root/Gemmatex/ASISTENCIA_BIOMETRICOS-V2
-   . $HOME/.nvm/nvm.sh
-   set -a; . ./.env; set +a
-   pm2 restart asist-api --update-env
-   ```
+11. **Agregar al `.env`** de la raíz del repo (nunca al repositorio):
+    ```
+    ERP_URL=https://<direccion-del-erp>
+    ERP_API_KEY=<api key>
+    ERP_API_SECRET=<api secret>
+    ERP_COMPANIA=<nombre exacto de la compañía en el ERP>
+    ```
+12. **Reiniciar la API con esos datos:**
+    ```bash
+    cd /srv/gemmatex/apps/ASISTENCIA_BIOMETRICOS-V2
+    . $HOME/.nvm/nvm.sh
+    set -a; . ./.env; set +a
+    pm2 restart asist-api --update-env
+    ```
 
 ### En la app: Configuración → Integraciones
 
 Lo hace el admin, o quien tenga el permiso "Integraciones".
 
-9. **"Probar conexión"** y elegir la compañía.
-10. **Sección 1 · Emparejar personas:** "Actualizar". Después revisar cada
+13. **"Probar conexión"** y elegir la compañía. Tiene que mostrar el usuario
+    de integración, la compañía y la cantidad de empleados del ERP.
+14. **Sección 1 · Emparejar personas:** "Actualizar". Después revisar cada
     sugerencia y "Confirmar", o "No va" para quien no está en el ERP.
     - RRHH confirma una por una: un vínculo equivocado manda las marcas de una
       persona a otra.
     - En desarrollo, 46 de 47 se sugirieron bien solas.
-11. **Sección 2 · Datos de la persona:** "Ver qué cambia", revisar y recién
+15. **Sección 2 · Datos de la persona:** "Ver qué cambia", revisar y recién
     después "Aplicar a todas". Hay que mirar:
     - **las fechas de ingreso:** cambian el saldo de vacaciones (en
       desarrollo, de 4480 a 850 días ganados);
@@ -194,18 +283,32 @@ Lo hace el admin, o quien tenga el permiso "Integraciones".
     - **los datos que se borran de la app** porque quedan solo en el ERP.
 
     Opcional: "Traer los cambios del ERP solo, cada 15 minutos".
-12. **Prender "Integración prendida".**
-13. **Sección 3 · "Mandar las marcas al ERP"**, fuera del horario de trabajo.
+16. **Prender "Integración prendida".**
+17. **Sección 3 · "Mandar las marcas al ERP"**, fuera del horario de trabajo.
     - Primero va todo el historial: en desarrollo, 26 062 marcas en menos de
       4 minutos.
     - Al terminar, "en el ERP" tiene que dar todas, con 0 errores.
-14. **Sección 4 · "Mandar el día calculado al ERP"**, después de las marcas.
-15. **Sección 5 · "Mandar los permisos aprobados al ERP"**, después de los
+18. **Sección 4 · "Mandar el día calculado al ERP"**, después de las marcas.
+19. **Sección 5 · "Mandar los permisos aprobados al ERP"**, después de los
     días.
     - Antes, revisar los feriados de la app: con ellos se arma la lista de
       cada año en el ERP.
     - El orden importa: la licencia anula la asistencia de ese día.
-16. **Sección 6 · Envíos del contacto:** mirar los errores los primeros días.
+20. **Sección 6 · Envíos del contacto:** mirar los errores los primeros días.
+
+### Si no anda
+
+| Lo que se ve | Por qué | Qué hacer |
+|---|---|---|
+| Integraciones dice "Sin configurar" | La API no tomó el `.env` nuevo | Paso 12: reiniciar con `--update-env` después de cargar el `.env` |
+| "Probar conexión" da error de clave (401 o 403) | La clave o el secreto están mal, o se generaron de nuevo | Paso 8 y actualizar el `.env` |
+| "La compañía no existe en el ERP" | `ERP_COMPANIA` no es el nombre exacto | Paso 9 |
+| El ERP no responde | El VPS no llega a esa dirección | Paso 1: probar el `ping` desde el VPS |
+| **0 empleados** | Faltan los roles, hay un "Permiso de Usuario" o el usuario es el "User ID" de un empleado | Pasos 5, 6 y 7 |
+
+**Cómo saber si es un tema de permisos:** pedir un empleado con la clave.
+Si el ERP responde "sin permiso" (403), el empleado existe pero el usuario no
+lo puede ver. Si responde "no existe" (404), el código está mal.
 
 **Volver atrás:** apagar la integración y la app sigue sola. Cómo sacar del
 ERP lo que mandó la app está en
@@ -218,14 +321,15 @@ ERP lo que mandó la app está en
   - lo que va al ERP espera en la cola;
   - la tarjeta del sueldo dice que el ERP no respondió.
 - **Lo que no está resuelto:**
-  - el género en el ERP (paso 6);
+  - el género en el ERP (paso 10);
   - la copia de saldos de vacaciones (fase 4b);
   - la planilla (fase 5);
   - el control de que los dos sistemas coinciden (fase 6).
 - **Un hueco conocido:** si una sucursal tiene meses sin marcas (en
   desarrollo, LLOJETA en enero de 2026), esos días van al ERP como faltas.
 - **Seguridad:**
-  - la clave del ERP vive solo en el `.env` del VPS;
+  - la clave del ERP vive solo en el `.env` del VPS. Si el secreto se ve en
+    otro lado, se genera uno nuevo (paso 8);
   - el usuario de integración no tiene System Manager;
   - en la app, cada usuario ve solo lo suyo, y el sueldo solo la persona y
     el admin (ADR-055).

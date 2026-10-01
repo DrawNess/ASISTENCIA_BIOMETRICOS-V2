@@ -12,8 +12,12 @@ solo a producción.**
 - La guía corta, con los datos que usa y los pasos en orden:
   [`25_GUIA_INTEGRACION_ERPNEXT.md`](25_GUIA_INTEGRACION_ERPNEXT.md).
 
-> **Estado (2026-10-01):** todavía no hay ERP de producción. Falta decidir
-> dónde vive (doc 19 §7). Este documento es la lista para ese día.
+> **Estado (2026-10-01):** producción tiene la integración desplegada y
+> apagada, conectada a `https://erm-dev.gemmatex.store` (compañía
+> `GEMMATEX`), que ve 56 empleados. Hechos: §2 pasos 1 a 3 y la fase 0,
+> salvo el género. Falta confirmar que `erm-dev` es el ERP definitivo antes
+> de la fase 1 en adelante. Lo hecho está en `22_BITACORA_ERPNEXT.md`,
+> "Producción".
 
 ## 1. Por qué hay que repetirlo
 
@@ -78,8 +82,16 @@ desarrollo.
 ### Fase 0 · En el ERP de producción
 
 1. **Crear el usuario de integración**, con roles **HR User y HR Manager**
-   (no System Manager). En desarrollo es
-   `integracion.asistencia@gemmatex.test`.
+   ("Usuario de recursos humanos" y "Gerente de recursos humanos (RRHH)")
+   y ningún otro: ni de cuentas, ni aprobadores, ni System Manager. En
+   desarrollo es `integracion.asistencia@gemmatex.test`; en producción,
+   `asistencia@gemmatex.com.bo`.
+   - **Sin "Permisos de Usuario" (User Permission).** En producción el
+     usuario nació con dos ("Compañía" y "Almacén") y con ellas la app veía 0
+     empleados.
+   - **Por qué:** una restricción por almacén o compañía esconde empleados
+     sin dar error, y la app no puede emparejarlos. Cómo revisarlo y cómo
+     sacar la clave: `25_GUIA_INTEGRACION_ERPNEXT.md`, pasos 4 a 9.
    - **Por qué:**
      - la app entra con su propia cuenta y lo mínimo que necesita;
      - todo lo que haga queda firmado con ese usuario en el historial del
