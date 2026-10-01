@@ -88,24 +88,25 @@
     }
   </div>
 
-  @if (!esStaff()) {
+  @if (!esStaff() && !d.erp) {
     <p class="text-gx-muted mb-4 text-xs">
       Podes actualizar tus datos personales, de contacto, bancarios y tus contactos de emergencia.
       El cargo, la fecha de ingreso y el tipo de contrato los administra RRHH.
     </p>
   }
 
-  <!-- Con la integracion prendida, lo que vino del ERP se ve con candado y se cambia alla (ADR-047) -->
-  @if (datos()?.erp; as erp) {
-    @if (erp.camposBloqueados.length) {
-      <div class="border-gx-border-soft bg-gx-surface-soft mb-4 flex items-start gap-2 rounded-lg border p-3 text-sm">
-        <i class="pi pi-lock text-gx-muted mt-0.5" aria-hidden="true"></i>
-        <span>
-          Los datos con candado vienen del ERP ({{ erp.empleado }}) y se cambian allá. El contacto, el carnet y los
-          contactos de emergencia se actualizan aquí; el contacto se guarda también en el ERP.
-        </span>
-      </div>
-    }
+  <!-- Con la integracion prendida: lo que vino del ERP se ve con candado (ADR-047) y los datos
+       sensibles estan solo alla (ADR-055) -->
+  @if (d.erp; as erp) {
+    <div class="border-gx-border-soft bg-gx-surface-soft mb-4 flex items-start gap-2 rounded-lg border p-3 text-sm">
+      <i class="pi pi-lock text-gx-muted mt-0.5" aria-hidden="true"></i>
+      <span>
+        Los datos con candado vienen del ERP ({{ erp.empleado }}) y se cambian allá. El carnet, el estado civil, el
+        género, el correo personal, la dirección, el contrato, el sueldo y los datos bancarios están solo en el ERP:
+        esta app no los guarda. El teléfono y los contactos de emergencia se actualizan aquí; el teléfono y el primer
+        contacto se guardan también en el ERP.
+      </span>
+    </div>
   }
 
   <div class="grid gap-4 lg:grid-cols-2">
@@ -122,16 +123,18 @@
             (ngModelChange)="set('nombres', $event)"
           />
         </label>
-        <label class="flex flex-col gap-1">
-          <span class="text-gx-muted text-xs font-semibold">Carnet de identidad</span>
-          <input
-            pInputText
-            placeholder="9998242-LP"
-            [disabled]="!puedeEditar()"
-            [ngModel]="f().ci"
-            (ngModelChange)="set('ci', $event)"
-          />
-        </label>
+        @if (!enErp('ci')) {
+          <label class="flex flex-col gap-1">
+            <span class="text-gx-muted text-xs font-semibold">Carnet de identidad</span>
+            <input
+              pInputText
+              placeholder="9998242-LP"
+              [disabled]="!puedeEditar()"
+              [ngModel]="f().ci"
+              (ngModelChange)="set('ci', $event)"
+            />
+          </label>
+        }
         <label class="flex flex-col gap-1">
           <span class="text-gx-muted text-xs font-semibold">Apellido paterno@if (delErp('apellidoPaterno')) {<i class="pi pi-lock ml-1 text-[0.6rem]" title="Viene del ERP" aria-label="viene del ERP"></i>}</span>
           <input
@@ -160,32 +163,36 @@
             (ngModelChange)="set('fechaNacimiento', $event)"
           />
         </label>
-        <label class="flex flex-col gap-1">
-          <span class="text-gx-muted text-xs font-semibold">Estado civil</span>
-          <p-select
-            appendTo="body"
-            [options]="estadosCiviles"
-            [showClear]="true"
-            placeholder="Elegir"
-            [disabled]="!puedeEditar()"
-            [ngModel]="f().estadoCivil"
-            (ngModelChange)="set('estadoCivil', $event)"
-          />
-        </label>
-        <label class="flex flex-col gap-1">
-          <span class="text-gx-muted text-xs font-semibold">Genero@if (delErp('genero')) {<i class="pi pi-lock ml-1 text-[0.6rem]" title="Viene del ERP" aria-label="viene del ERP"></i>}</span>
-          <p-select
-            appendTo="body"
-            [options]="generos"
-            optionLabel="label"
-            optionValue="value"
-            [showClear]="true"
-            placeholder="Elegir"
-            [disabled]="!puedeEditar() || delErp('genero')"
-            [ngModel]="f().genero"
-            (ngModelChange)="set('genero', $event)"
-          />
-        </label>
+        @if (!enErp('estadoCivil')) {
+          <label class="flex flex-col gap-1">
+            <span class="text-gx-muted text-xs font-semibold">Estado civil</span>
+            <p-select
+              appendTo="body"
+              [options]="estadosCiviles"
+              [showClear]="true"
+              placeholder="Elegir"
+              [disabled]="!puedeEditar()"
+              [ngModel]="f().estadoCivil"
+              (ngModelChange)="set('estadoCivil', $event)"
+            />
+          </label>
+        }
+        @if (!enErp('genero')) {
+          <label class="flex flex-col gap-1">
+            <span class="text-gx-muted text-xs font-semibold">Genero</span>
+            <p-select
+              appendTo="body"
+              [options]="generos"
+              optionLabel="label"
+              optionValue="value"
+              [showClear]="true"
+              placeholder="Elegir"
+              [disabled]="!puedeEditar()"
+              [ngModel]="f().genero"
+              (ngModelChange)="set('genero', $event)"
+            />
+          </label>
+        }
       </div>
     </div>
 
@@ -202,15 +209,17 @@
             (ngModelChange)="set('telefono', $event)"
           />
         </label>
-        <label class="flex flex-col gap-1">
-          <span class="text-gx-muted text-xs font-semibold">Correo personal</span>
-          <input
-            pInputText
-            [disabled]="!puedeEditar()"
-            [ngModel]="f().emailPersonal"
-            (ngModelChange)="set('emailPersonal', $event)"
-          />
-        </label>
+        @if (!enErp('emailPersonal')) {
+          <label class="flex flex-col gap-1">
+            <span class="text-gx-muted text-xs font-semibold">Correo personal</span>
+            <input
+              pInputText
+              [disabled]="!puedeEditar()"
+              [ngModel]="f().emailPersonal"
+              (ngModelChange)="set('emailPersonal', $event)"
+            />
+          </label>
+        }
         <label class="flex flex-col gap-1 sm:col-span-2">
           <span class="text-gx-muted text-xs font-semibold">
             Correo corporativo
@@ -228,26 +237,30 @@
             (ngModelChange)="set('emailCorporativo', $event)"
           />
         </label>
-        <label class="flex flex-col gap-1 sm:col-span-2">
-          <span class="text-gx-muted text-xs font-semibold">Direccion</span>
-          <input
-            pInputText
-            [disabled]="!puedeEditar()"
-            [ngModel]="f().direccion"
-            (ngModelChange)="set('direccion', $event)"
-          />
-        </label>
-        <label class="flex flex-col gap-1 sm:col-span-2">
-          <span class="text-gx-muted text-xs font-semibold">Enlace de Google Maps</span>
-          <input
-            pInputText
-            placeholder="https://maps.google.com/..."
-            [disabled]="!puedeEditar()"
-            [ngModel]="f().direccionMaps"
-            (ngModelChange)="set('direccionMaps', $event)"
-          />
-        </label>
-        @if (f().direccionMaps) {
+        @if (!enErp('direccion')) {
+          <label class="flex flex-col gap-1 sm:col-span-2">
+            <span class="text-gx-muted text-xs font-semibold">Direccion</span>
+            <input
+              pInputText
+              [disabled]="!puedeEditar()"
+              [ngModel]="f().direccion"
+              (ngModelChange)="set('direccion', $event)"
+            />
+          </label>
+        }
+        @if (!enErp('direccionMaps')) {
+          <label class="flex flex-col gap-1 sm:col-span-2">
+            <span class="text-gx-muted text-xs font-semibold">Enlace de Google Maps</span>
+            <input
+              pInputText
+              placeholder="https://maps.google.com/..."
+              [disabled]="!puedeEditar()"
+              [ngModel]="f().direccionMaps"
+              (ngModelChange)="set('direccionMaps', $event)"
+            />
+          </label>
+        }
+        @if (f().direccionMaps && !enErp('direccionMaps')) {
           <a
             [href]="f().direccionMaps"
             target="_blank"
@@ -302,81 +315,86 @@
             (ngModelChange)="set('fechaIngreso', $event)"
           />
         </label>
-        @if (esStaff()) {
+        <!-- El sueldo lo ven la persona y el admin; lo cambia solo el admin (ADR-055) -->
+        @if (verSueldo() && !enErp('salarioBasico')) {
           <label class="flex flex-col gap-1">
-            <span class="text-gx-muted text-xs font-semibold">Salario basico (Bs)@if (delErp('salarioBasico')) {<i class="pi pi-lock ml-1 text-[0.6rem]" title="Viene del ERP" aria-label="viene del ERP"></i>}</span>
+            <span class="text-gx-muted text-xs font-semibold">Salario basico (Bs)</span>
             <input
               type="number"
               min="0"
               step="0.01"
               pInputText
-              [disabled]="!puedeEditar() || delErp('salarioBasico')"
+              [disabled]="!puedeEditar() || !editaSueldo()"
               [ngModel]="f().salarioBasico"
               (ngModelChange)="set('salarioBasico', $event === '' || $event === null ? null : +$event)"
             />
           </label>
         }
-        <label class="flex flex-col gap-1 sm:col-span-2">
-          <span class="text-gx-muted text-xs font-semibold">Tipo de contrato@if (delErp('tipoContrato')) {<i class="pi pi-lock ml-1 text-[0.6rem]" title="Viene del ERP" aria-label="viene del ERP"></i>}</span>
-          <p-select
-            appendTo="body"
-            [options]="contratos"
-            [showClear]="true"
-            placeholder="Elegir"
-            [disabled]="!esStaff() || !puedeEditar() || delErp('tipoContrato')"
-            [ngModel]="f().tipoContrato"
-            (ngModelChange)="set('tipoContrato', $event)"
-          />
-        </label>
+        @if (!enErp('tipoContrato')) {
+          <label class="flex flex-col gap-1 sm:col-span-2">
+            <span class="text-gx-muted text-xs font-semibold">Tipo de contrato</span>
+            <p-select
+              appendTo="body"
+              [options]="contratos"
+              [showClear]="true"
+              placeholder="Elegir"
+              [disabled]="!esStaff() || !puedeEditar()"
+              [ngModel]="f().tipoContrato"
+              (ngModelChange)="set('tipoContrato', $event)"
+            />
+          </label>
+        }
       </div>
     </div>
 
-    <!-- Bancarios -->
-    <div class="gx-card">
-      <h2 class="mb-3">Datos bancarios</h2>
-      <div class="grid gap-3 sm:grid-cols-2">
-        <label class="flex flex-col gap-1">
-          <span class="text-gx-muted text-xs font-semibold">Banco@if (delErp('banco')) {<i class="pi pi-lock ml-1 text-[0.6rem]" title="Viene del ERP" aria-label="viene del ERP"></i>}</span>
-          <input
-            pInputText
-            [disabled]="!puedeEditar() || delErp('banco')"
-            [ngModel]="f().banco"
-            (ngModelChange)="set('banco', $event)"
-          />
-        </label>
-        <label class="flex flex-col gap-1">
-          <span class="text-gx-muted text-xs font-semibold">Numero de cuenta@if (delErp('numeroCuenta')) {<i class="pi pi-lock ml-1 text-[0.6rem]" title="Viene del ERP" aria-label="viene del ERP"></i>}</span>
-          <input
-            pInputText
-            [disabled]="!puedeEditar() || delErp('numeroCuenta')"
-            [ngModel]="f().numeroCuenta"
-            (ngModelChange)="set('numeroCuenta', $event)"
-          />
-        </label>
-        <label class="flex flex-col gap-1 sm:col-span-2">
-          <span class="text-gx-muted text-xs font-semibold">Nombre del titular</span>
-          <input
-            pInputText
-            [disabled]="!puedeEditar()"
-            [ngModel]="f().titularCuenta"
-            (ngModelChange)="set('titularCuenta', $event)"
-          />
-        </label>
+    <!-- Bancarios: con el ERP conectado estan solo alla (ADR-055) -->
+    @if (!enErp('banco')) {
+      <div class="gx-card">
+        <h2 class="mb-3">Datos bancarios</h2>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label class="flex flex-col gap-1">
+            <span class="text-gx-muted text-xs font-semibold">Banco</span>
+            <input
+              pInputText
+              [disabled]="!puedeEditar()"
+              [ngModel]="f().banco"
+              (ngModelChange)="set('banco', $event)"
+            />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-gx-muted text-xs font-semibold">Numero de cuenta</span>
+            <input
+              pInputText
+              [disabled]="!puedeEditar()"
+              [ngModel]="f().numeroCuenta"
+              (ngModelChange)="set('numeroCuenta', $event)"
+            />
+          </label>
+          <label class="flex flex-col gap-1 sm:col-span-2">
+            <span class="text-gx-muted text-xs font-semibold">Nombre del titular</span>
+            <input
+              pInputText
+              [disabled]="!puedeEditar()"
+              [ngModel]="f().titularCuenta"
+              (ngModelChange)="set('titularCuenta', $event)"
+            />
+          </label>
+        </div>
       </div>
-    </div>
+    }
   </div>
 
-  <!-- Sueldo, aportes y otros datos del ERP: solo se muestran, se cambian alla (ADR-053) -->
-  @if (datos()?.erp?.datos; as de) {
+  <!-- Sueldo y aportes del ERP: se leen al momento; los ven la persona y el admin (ADR-055) -->
+  @if (datos()?.erp && verSueldo()) {
     <div class="mt-4">
-      <app-datos-erp [datos]="de" [empleado]="datos()!.erp!.empleado" />
+      <app-sueldo-erp [empleadoId]="empleadoId()" />
     </div>
   }
 
-  <!-- Legajo digital (ADR-054): la persona ve el suyo; RRHH lo ordena -->
+  <!-- Documentos del expediente: solo tiene / no tiene (ADR-055) -->
   @if (datos()?.id; as id) {
     <div class="mt-4">
-      <app-legajo [empleadoId]="id" />
+      <app-requisitos [empleadoId]="id" />
     </div>
   }
 

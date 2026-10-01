@@ -128,8 +128,9 @@ desarrollo.
 4. **Cargar en el ERP el sueldo, el bono y los aportes que aplican** a cada
    persona.
    - **Por qué:**
-     - la app muestra en la ficha el sueldo y los aportes que tiene el ERP
-       (ADR-053), calculados como allá;
+     - la app muestra el sueldo y los aportes que tiene el ERP, calculados
+       como allá. Los lee al abrir la pantalla y no los guarda; los ven la
+       persona y el admin (ADR-055);
      - en desarrollo casi no había sueldos (1 de 56) y ningún aporte
        habilitado: la tarjeta dice que falta cargarlos.
 5. **Antes de "Aplicar", revisar los cargos:** el del ERP es el real
@@ -155,7 +156,7 @@ desarrollo.
 2. **Decidir si se prende "Traer los cambios del ERP solo".**
    - **Por qué:**
      - con la casilla prendida, cada 15 minutos la app toma lo que RRHH
-       cambie en el ERP: nombres, fechas, sueldo, bajas;
+       cambie en el ERP: nombres, fechas, cargo, bajas;
      - una baja en el ERP desactiva la ficha: conviene que RRHH lo sepa
        antes.
 
@@ -231,6 +232,35 @@ desarrollo.
      tipos con goce permiten saldo negativo y solo registran. La copia de
      saldos (fase 4b) sigue sin decidir.
 
+### Fase 1e · Lo sensible queda en el ERP
+
+1. **Hacer una copia de la base de la app antes.**
+   - **Por qué:** el paso 3 borra datos de la app (carnet, salario, banco y
+     otros). No quedan en ningún lado de la app, ni en la auditoría. Si
+     algo sale mal, la copia es la única forma de volver.
+2. **Revisar que el ERP de producción tenga esos datos** de cada persona
+   vinculada: carnet, contrato, salario, banco y cuenta.
+   - **Por qué:** desde este paso el ERP es el único lugar donde están. Si
+     el ERP no tiene el carnet de alguien y la app sí, RRHH tiene que
+     cargarlo allá primero.
+3. **"Ver qué cambia" y "Aplicar" con la integración prendida.**
+   - **Por qué:**
+     - la app de producción tiene esos datos cargados desde la ficha o la
+       plantilla de vacaciones;
+     - "Aplicar" los borra de las fichas vinculadas. La vista previa dice
+       cuántos son, sin mostrar los valores. En desarrollo fueron 90 en 45
+       fichas;
+     - mientras no se aplique, la ficha ya no los muestra, pero siguen en la
+       base.
+4. **Avisarle a RRHH lo que cambia:**
+   - el sueldo lo ven solo la persona y el admin;
+   - RRHH tampoco puede verlo, ni aunque se le dé el permiso;
+   - los documentos se marcan en el kardex del ERP, y la app solo muestra
+     "tiene / no tiene";
+   - la brecha salarial ya no está.
+   - **Por qué:** es una decisión de seguridad (ADR-055). RRHH va a notar que
+     el salario desapareció de la ficha.
+
 ## 4. Qué no se lleva a producción
 
 | Qué | Por qué no |
@@ -259,3 +289,6 @@ desarrollo.
 - **Deshacer los datos traídos a las fichas:** el valor anterior de cada
   campo está en la auditoría (`erp.traer_datos`). También se puede restaurar
   la copia de la app.
+- **Recuperar lo que se borró por ser solo del ERP** (fase 1e): solo con la
+  copia de la app, o volviéndolo a cargar desde el ERP. A propósito, la
+  auditoría no lo guarda.

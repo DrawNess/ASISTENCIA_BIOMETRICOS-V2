@@ -15,7 +15,7 @@ interface PermisoDef {
   grupo: string;
   label: string;
   descripcion: string;
-  fijo?: 'admin' | 'organigrama';
+  fijo?: 'admin' | 'organigrama' | 'solo_admin';
 }
 
 interface UsuarioPanel {
@@ -250,12 +250,13 @@ export class PermisosConfig implements OnInit {
   }
 
   bloqueado(d: PermisoDef, rol: Rol): boolean {
-    return d.fijo === 'organigrama' || (d.fijo === 'admin' && rol === 'admin');
+    return d.fijo === 'organigrama' || d.fijo === 'solo_admin' || (d.fijo === 'admin' && rol === 'admin');
   }
 
   motivoBloqueo(d: PermisoDef, rol: Rol): string {
     if (d.fijo === 'organigrama') return 'Lo decide el organigrama: quien tiene gente a cargo';
     if (d.fijo === 'admin' && rol === 'admin') return 'El admin no puede quedarse sin esto';
+    if (d.fijo === 'solo_admin') return 'Solo el admin: no se puede dar a nadie mas';
     return '';
   }
 

@@ -8,7 +8,7 @@ import { AreasService } from '../config/areas.service';
 import { ReportesService } from '../reportes/reportes.service';
 import { VacacionesService } from '../vacaciones/vacaciones.service';
 import { erpActivo } from '../integraciones/ajuste-erp';
-import { LegajoService } from './legajo.service';
+import { RequisitosService } from './requisitos.service';
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -33,17 +33,17 @@ const ACCIONES: Record<string, string> = {
   'permiso.rechazar': 'Se rechazó un permiso',
   'permiso.cancelar': 'Se canceló un permiso',
   'permiso.corregir': 'RRHH corrigió un permiso',
-  'legajo.subir': 'Documento agregado al legajo',
-  'legajo.editar': 'Documento del legajo editado',
-  'legajo.archivar': 'Documento del legajo archivado',
+  'requisito.marcar': 'Requisito documental marcado',
+  'sueldo.ver': 'Consulta de su sueldo',
 };
 
 /**
  * Kardex del trabajador (ADR-054): todo lo de una persona en una pagina,
  * para tomar decisiones. Junta lo que la app ya calcula, sin reglas nuevas:
  * la ficha y el organigrama, la asistencia con el motor de los reportes (del
- * periodo y mes por mes), las vacaciones, los permisos, el legajo, los datos
- * del ERP si hay integracion y el historial de la auditoria.
+ * periodo y mes por mes), las vacaciones, los permisos, los documentos
+ * (tiene / no tiene), el vinculo con el ERP y el historial de la auditoria.
+ * El sueldo no viene aca: lo pide aparte solo el admin (ADR-055).
  */
 @Injectable()
 export class KardexService {
@@ -52,7 +52,7 @@ export class KardexService {
     private readonly areas: AreasService,
     private readonly reportes: ReportesService,
     private readonly vacaciones: VacacionesService,
-    private readonly legajo: LegajoService,
+    private readonly requisitos: RequisitosService,
   ) {}
 
   async obtener(u: UsuarioSesion, empleadoId: number, desdeQ?: string, hastaQ?: string) {
@@ -70,23 +70,20 @@ export class KardexService {
         area: { select: { nombre: true, color: true } },
         empresa: { select: { timezone: true } },
         usuario: { select: { id: true, email: true, rol: true } },
+        // Solo lo que la app guarda (ADR-055): ni carnet, ni contrato, ni salario, ni datos personales del ERP.
         ficha: {
           select: {
             nombres: true,
             apellidoPaterno: true,
             apellidoMaterno: true,
-            ci: true,
             fechaNacimiento: true,
-            genero: true,
-            estadoCivil: true,
             telefono: true,
             emailCorporativo: true,
-            emailPersonal: true,
             cargo: true,
             fechaIngreso: true,
-            tipoContrato: true,
-            salarioBasico: true,
             fotoUrl: true,
+            // Sin ERP, el sueldo esta en la ficha de la app: sale solo para el admin.
+            salarioBasico: true,
           },
         },
         erpVinculo: true,
@@ -105,7 +102,7 @@ export class KardexService {
 
     const filtros = { empleadoId, incluirInactivos: true };
     const meses = mesesDelPeriodo(desde, hasta);
-    const [total, porMes, vacaciones, permisos, legajo, superior, aprobador, erp] = await Promise.all([
+    const [total, porMes, vacaciones, permisos, requisitos, superior, aprobador, erp] = await Promise.all([
       this.reportes.construir(u.empresaId, desde, hasta, filtros),
       Promise.all(meses.map((x) => this.reportes.construir(u.empresaId, x.desde, x.hasta, filtros))),
       this.vacaciones.detalleDe(u.empresaId, empleadoId),
@@ -119,17 +116,19 @@ export class KardexService {
         orderBy: { fechaDesde: 'desc' },
         take: 60,
       }),
-      this.legajo.listar(u, empleadoId),
+      this.requisitos.obtener(u, empleadoId).catch(() => null),
       this.areas.superiorInmediato(u.empresaId, empleadoId),
       this.areas.aprobadorDe(u.empresaId, empleadoId, e.usuario?.id ?? null),
       e.erpVinculo?.erpEmpleado && (await erpActivo(this.prisma, u.empresaId))
-        ? { empleado: e.erpVinculo.erpEmpleado, nombre: e.erpVinculo.erpNombre, datos: e.erpVinculo.datosErp, campos: e.erpVinculo.camposErp }
+        ? { empleado: e.erpVinculo.erpEmpleado, nombre: e.erpVinculo.erpNombre }
         : null,
     ]);
 
     const resumen = total[0]?.resumen ?? null;
-    const f = e.ficha;
+    const verSueldo = tiene(u, 'sueldos.ver');
     const iso = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
+    const salarioBasico = e.ficha?.salarioBasico ?? null;
+    const f = e.ficha ? { ...e.ficha, salarioBasico: undefined } : null;
     return {
       empleado: {
         id: e.id,
@@ -147,10 +146,13 @@ export class KardexService {
             nombreCompleto: [f.nombres, f.apellidoPaterno, f.apellidoMaterno].filter(Boolean).join(' ') || null,
             fechaNacimiento: iso(f.fechaNacimiento),
             fechaIngreso: iso(f.fechaIngreso),
-            salarioBasico: f.salarioBasico === null ? null : Number(f.salarioBasico),
           }
         : null,
       antiguedad: antiguedad(iso(f?.fechaIngreso), hoy),
+      // El sueldo lo ve solo el admin (ADR-055): con el ERP se lee al momento
+      // (GET /empleados/:id/sueldo); sin el, es el de la ficha de la app.
+      puedeVerSueldo: verSueldo,
+      sueldoApp: verSueldo && !erp && salarioBasico !== null ? Number(salarioBasico) : null,
       jefeDirecto: this.areas.describirSuperior(superior),
       aprueba: this.areas.describirAprobador(aprobador),
       erp,
@@ -165,12 +167,15 @@ export class KardexService {
       },
       vacaciones: { resumen: vacaciones.resumen, consumos: vacaciones.consumos.slice(0, 10) },
       permisos: permisos.map((p) => ({ ...p, fechaDesde: iso(p.fechaDesde), fechaHasta: iso(p.fechaHasta) })),
-      legajo,
+      requisitos,
       historial: await this.historial(u.empresaId, empleadoId, e.usuario?.id ?? null),
     };
   }
 
-  /** Lo que paso con la persona segun la auditoria: ficha, cargo, rol, marcas a mano, permisos y legajo. */
+  /**
+   * Lo que paso con la persona segun la auditoria: ficha, cargo, rol, marcas
+   * a mano, permisos, documentos y quien miro el sueldo.
+   */
   private async historial(empresaId: number, empleadoId: number, usuarioId: number | null) {
     const permisoIds = (
       await this.prisma.client.permiso.findMany({ where: { empresaId, empleadoId }, select: { id: true } })
@@ -179,7 +184,6 @@ export class KardexService {
     const donde: Prisma.AuditoriaWhereInput[] = [
       { entidad: { in: ['empleado', 'empleado_ficha'] }, entidadId: id },
       { entidad: 'marcacion', despues: { path: ['empleadoId'], equals: empleadoId } },
-      { entidad: 'documento_empleado', despues: { path: ['empleadoId'], equals: empleadoId } },
     ];
     if (permisoIds.length) donde.push({ entidad: 'permiso', entidadId: { in: permisoIds } });
     if (usuarioId) donde.push({ entidad: 'usuario', entidadId: String(usuarioId), accion: 'usuario.rol' });
@@ -212,7 +216,7 @@ export class KardexService {
       return [...campos, ...extra].join(', ') || null;
     }
     if (accion.startsWith('marca.')) return [d['fecha'], d['hora'], d['motivo']].filter(Boolean).map(String).join(' · ') || null;
-    if (accion.startsWith('legajo.')) return d['titulo'] ? String(d['titulo']) : null;
+    if (accion === 'requisito.marcar') return `${t(d['requisito'])}: ${t(d['estado'])}`;
     if (accion === 'permiso.rechazar' && d['motivo']) return String(d['motivo']);
     return null;
   }

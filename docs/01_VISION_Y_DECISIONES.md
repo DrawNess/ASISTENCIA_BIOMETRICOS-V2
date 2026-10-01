@@ -1743,6 +1743,9 @@ unitarias nuevas):**
 
 ## ADR-053 · Sueldo, aportes y otros datos del ERP en la ficha (2026-09-30)
 
+> Cambiado por ADR-055: el sueldo se lee del ERP al momento y no se guarda;
+> lo ven la persona y el admin. Los "otros datos" ya no se traen.
+
 **Contexto.**
 - **Lo que pidió el usuario:** traer a la app, "ordenados", los aportes y
   demás datos que tiene el ERP.
@@ -1790,6 +1793,10 @@ unitarias nuevas):**
   tarjeta lo dice.
 
 ## ADR-054 · Kardex del trabajador y legajo digital (2026-09-30)
+
+> Cambiado por ADR-055: el legajo con archivos se quitó; queda "tiene / no
+> tiene" de cada documento. El kardex ya no muestra carnet ni contrato, y el
+> sueldo sale solo para el admin.
 
 **Contexto.**
 - **Lo que pidió el usuario:** "Para gestión documental también. Un kardex
@@ -1864,3 +1871,118 @@ unitarias nuevas):**
   ficha del ERP. Queda como opción, si se quiere todo allá.
 - **Un jefe no ve el kardex de su gente** salvo que el admin le dé
   `kardex.ver`, que alcanza a toda la empresa.
+
+## ADR-055 · Lo sensible queda en el ERP, y cada uno ve solo lo suyo (2026-10-01)
+
+**Contexto.**
+- **Lo que pidió el usuario**, por seguridad de la información:
+  - "Algo de seguridad para no tener todos los datos acá";
+  - de los documentos, "solo mostrar si tiene o no tiene";
+  - el sueldo: "solo el usuario que vea de el usuario. Salvo
+    administradores"; en el kardex y la ficha de otros, "Solo
+    administradores. Nadie más";
+  - la brecha salarial: "Quitemos esta parte";
+  - "no debe pasar que a Antonio por error le muestre datos de otro
+    cliente. Asegurémonos de eso".
+- **Lo que había:**
+  - la app copiaba del ERP carnet, género, estado civil, contrato, salario y
+    banco, y guardaba en `erp_vinculo.datos_erp` una copia de sueldo,
+    aportes y otros datos (ADR-053);
+  - el legajo (ADR-054) guardaba los archivos en la base de la app;
+  - una revisión de seguridad encontró:
+    - la agenda le mostraba a cualquier trabajador el tipo de permiso de sus
+      compañeros;
+    - aprobar o rechazar decía el estado de un permiso ajeno;
+    - un permiso se podía crear para un empleado de otra empresa;
+    - varias pantallas de administración aceptaban ids de otra empresa;
+    - el token del calendario ICS quedaba en los logs.
+
+**Decisión.** Cuatro niveles de datos:
+1. **La app guarda** lo que necesita para la asistencia y el organigrama:
+   nombre, sucursal y PIN, cargo, área y jefe, ingreso, estado, correo
+   corporativo, teléfono, contacto de emergencia, nacimiento (cumpleaños) y
+   foto.
+2. **Se lee del ERP al momento y no se guarda:** el sueldo y los aportes
+   (`GET /mi-ficha/sueldo`, `GET /empleados/:id/sueldo`).
+   - Los ven la persona (el suyo) y el admin; nadie más.
+   - Cuando el admin mira un sueldo ajeno queda `sueldo.ver` en la
+     auditoría.
+3. **Documentos del expediente: tiene / no tiene.** Son los 20 requisitos
+   del kardex del ERP (FORM_RRHH_007).
+   - Con la integración se lee del ERP al momento solo el estado de cada
+     uno; ni notas, ni garante, ni historiales.
+   - Sin ella, RRHH los marca en la app (tabla `empleado_requisito`).
+   - Los archivos no están en la app.
+4. **Solo en el ERP:** carnet, género, estado civil, correo personal,
+   dirección, contrato, salario, banco, cuenta y titular
+   (`CAMPOS_SOLO_EN_EL_ERP`), y todo lo demás de la ficha del ERP (garante,
+   historiales, pedidos de correo a Sistemas).
+   - Con el ERP conectado, la ficha no los muestra ni los guarda.
+   - "Datos de la persona → Aplicar" los borra de la app. La auditoría
+     anota solo qué campos se borraron, no el valor.
+   - Sin el ERP, la app los sigue guardando: así funciona para quien la usa
+     sola.
+
+**Permiso nuevo `sueldos.ver`, del tipo `solo_admin`:**
+- el admin lo tiene siempre;
+- a cualquier otro se le quita aunque se lo den por rol o por persona;
+- la pantalla de Permisos lo muestra bloqueado.
+
+**Se quitó:**
+- la brecha salarial (ruta, pantalla y menú);
+- el género, el salario y el carnet de la plantilla de vacaciones;
+- la copia `datos_erp`;
+- el legajo con archivos (tabla `documento_empleado`).
+
+**Seguridad (lo que encontró la revisión):**
+- **Agenda:** quien arma un evento ve que un invitado no está y las fechas.
+  El tipo de permiso lo ven solo quien tiene `agenda.todos` o el jefe de su
+  equipo. Además:
+  - el aviso no mira más de 62 días;
+  - los invitados tienen que ser de la empresa.
+- **Permisos:**
+  - aprobar o rechazar un permiso en el que uno no interviene responde "no
+    encontrado", sin decir su estado;
+  - crear uno exige que el empleado sea de la empresa;
+  - las búsquedas de solapes y "mis permisos" filtran por empresa.
+- **Ids de otra empresa:** área, sucursal, equipo, horario, patrón y
+  empleado se revisan (`PrismaService.exigirDeLaEmpresa`). Aplica en:
+  - empleados;
+  - sucursales;
+  - equipos;
+  - tolerancias;
+  - asignación de horarios.
+- **Logs:** la ruta del calendario ICS se escribe como
+  `/agenda/ics/[oculto]`.
+
+**Verificado en 8083:**
+- **Seguridad, sin integración: 63/63.** Antonio (trabajador), RRHH, el admin
+  y el admin de una segunda empresa creada solo para la prueba (y borrada
+  al terminar). Se probaron ficha, sueldo, documentos, kardex, vacaciones,
+  permisos, marcas, reportes y agenda. Cada uno ve lo suyo. RRHH no ve
+  sueldos ni aunque el admin se lo dé, y nada cruza entre empresas.
+- **Seguridad, con la integración: 66/66.** Además: lo sensible no está en la
+  app, Antonio ve su sueldo de su propia ficha del ERP (HR-EMP-00005) y la
+  auditoría anota cuando el admin mira uno ajeno.
+- **Pantallas: 24 comprobaciones.** La vista previa avisa 90 datos para
+  borrar sin mostrar los valores, y "Aplicar" los borra de 45 fichas. Una
+  falló por la prueba misma (buscaba un texto que también está en el aviso)
+  y pasó al corregirla. Las pruebas
+  revisaron "Mi perfil", y la ficha y el kardex vistos por RRHH y por el
+  admin.
+- **El ERP:** las escrituras pasaron por el proxy de pruebas y no hubo
+  ninguna.
+
+**Consecuencias.**
+- **Sin el ERP, el sueldo lo cambia solo el admin.** RRHH ya no lo ve ni lo
+  edita en la app.
+- **Si el ERP no responde, no hay sueldo en pantalla** (dice que el ERP no
+  respondió). El resto de la ficha sigue.
+- **Lo visible a propósito:**
+  - la agenda de un compañero de la misma área muestra sus permisos, como
+    antes (ADR-025);
+  - los cumpleaños, los nombres, los correos y las fotos son de toda la
+    empresa;
+  - `reportes.ver` de un jefe alcanza a toda la empresa.
+- **Producción:** hay que correr "Aplicar" con la integración prendida una
+  vez, para borrar lo que la app ya había copiado (docs/23).

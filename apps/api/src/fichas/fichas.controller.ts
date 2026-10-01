@@ -104,6 +104,18 @@ export class FichasController {
       .send(Buffer.from(foto.datos));
   }
 
+  /** Sueldo y aportes del ERP, al momento: el propio (ADR-055). */
+  @Get('mi-ficha/sueldo')
+  miSueldo(@UsuarioActual() u: UsuarioSesion) {
+    return this.fichas.sueldo(u, u.empleadoId ?? 0);
+  }
+
+  /** Sueldo y aportes del ERP de cualquiera: solo el admin (lo revisa el servicio). */
+  @Get('empleados/:id/sueldo')
+  sueldo(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    return this.fichas.sueldo(u, id);
+  }
+
   @Get('mi-ficha')
   mia(@UsuarioActual() u: UsuarioSesion) {
     return this.fichas.mia(u);

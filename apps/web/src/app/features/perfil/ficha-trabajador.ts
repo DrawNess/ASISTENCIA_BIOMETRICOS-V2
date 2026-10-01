@@ -7,8 +7,8 @@ import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
-import { DatosErpComponent, type DatosErp } from './datos-erp';
-import { LegajoComponent } from '../kardex/legajo';
+import { SueldoErpComponent } from './sueldo-erp';
+import { RequisitosComponent } from '../kardex/requisitos';
 
 export interface ContactoDto {
   orden?: number;
@@ -64,8 +64,8 @@ interface RespuestaFicha {
     nombre: string | null;
     camposBloqueados: string[];
     datosTraidos: string | null;
-    /** Sueldo, aportes y otros datos de la ficha del ERP (ADR-053). */
-    datos: DatosErp | null;
+    /** Datos que con el ERP conectado no se guardan en la app: se ven y se cambian en el ERP (ADR-055). */
+    camposSoloErp: string[];
   } | null;
 }
 
@@ -83,7 +83,7 @@ const GENEROS = [
  */
 @Component({
   selector: 'app-ficha-trabajador',
-  imports: [DatosErpComponent, LegajoComponent, FormsModule, ButtonModule, InputTextModule, SelectModule],
+  imports: [SueldoErpComponent, RequisitosComponent, FormsModule, ButtonModule, InputTextModule, SelectModule],
   templateUrl: './ficha-trabajador.html',
 })
 export class FichaTrabajador implements OnInit {
@@ -130,6 +130,17 @@ export class FichaTrabajador implements OnInit {
   delErp(campo: string): boolean {
     return this.bloqueados().has(campo);
   }
+
+  private readonly soloErp = computed(() => new Set(this.datos()?.erp?.camposSoloErp ?? []));
+
+  /** Con el ERP conectado, el dato esta solo alla: la app no lo guarda ni lo muestra (ADR-055). */
+  enErp(campo: string): boolean {
+    return this.soloErp().has(campo);
+  }
+
+  /** El sueldo lo ve la persona (el suyo) y el admin; nadie mas (ADR-055). */
+  readonly verSueldo = computed(() => this.empleadoId() === null || this.auth.tiene('sueldos.ver'));
+  readonly editaSueldo = computed(() => this.auth.tiene('sueldos.ver'));
   readonly puedeEditar = computed(() => this.datos()?.puedeEditar ?? false);
 
   readonly ruta = computed(() => {

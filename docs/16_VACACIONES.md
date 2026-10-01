@@ -48,8 +48,7 @@ Implementación: `libs/domain/src/vacaciones/saldo.ts` (`calcularSaldoVacaciones
 | Fecha de ingreso | `empleado_ficha.fecha_ingreso` | La edita RRHH en la ficha o la importa desde Excel. Sin ella no hay saldo. |
 | Tipo `a_cuenta_vacacion` | enum `TipoPermiso` | Con goce, descuenta saldo. Reemplaza el uso de «permiso con goce» para evitar descuentos. |
 | Ajustes | tabla `vacacion_ajuste` | `dias` con signo: `tomada_previa` y `compensacion` restan; `saldo_inicial` y `correccion` suman. Cada uno con gestión (opcional), motivo y usuario. |
-| Género y salario básico | `empleado_ficha.genero`, `salario_basico` | Para el reporte de brecha salarial. Salario: solo RRHH lo edita. |
-| Catálogo de cargos | tabla `ajuste`, clave `cargos` | Configuración → Cargos. La ficha (RRHH) y la plantilla de importación ofrecen la lista; la brecha agrupa por ese texto. |
+| Catálogo de cargos | tabla `ajuste`, clave `cargos` | Configuración → Cargos. La ficha (RRHH) y la plantilla de importación ofrecen la lista. |
 | Reglas | tabla `ajuste`, clave `vacaciones` | `diasHabiles`, `permitirAdelanto`, `alertaGestiones`, `cruceAlCumplir`. Admin las cambia desde Vacaciones → Reglas. |
 
 ## 4. API
@@ -64,7 +63,6 @@ Implementación: `libs/domain/src/vacaciones/saldo.ts` (`calcularSaldoVacaciones
 | `GET /vacaciones/config` · `PUT` | rrhh/admin · admin | Reglas por empresa. |
 | `GET /vacaciones/plantilla` | rrhh, admin | Excel con toda la gente activa para completar. |
 | `POST /vacaciones/importar` | rrhh, admin | `{ base64, confirmar }`: vista previa y aplicación. Una celda vacía no borra. |
-| `GET /vacaciones/brecha?por=cargo\|area` | rrhh, admin | Salario promedio por género y brecha %. |
 
 `POST /permisos` valida con `previa` cuando el tipo descuenta vacación: los
 bloqueos rechazan la solicitud; los avisos quedan en auditoría
@@ -79,13 +77,15 @@ bloqueos rechazan la solicitud; los avisos quedan en auditoría
     diálogo «Registrar ajuste» (elige gestión en la línea de tiempo).
   - `/permisos/nuevo?tipo=vacacion` — la solicitud muestra días hábiles, saldo
     resultante, período, avisos y frenos antes de enviar.
-- **Brecha salarial** (`/brecha-salarial`, RRHH/admin): por cargo o por área.
 
 ## 6. Operación
 
 1. RRHH descarga la plantilla desde Vacaciones → Importar datos, la completa
-   (fecha de ingreso, género, salario, CI, cargo) y la sube. Revisa la vista
-   previa y confirma.
+   (cargo y fecha de ingreso) y la sube. Revisa la vista previa y confirma.
+   Con el ERP conectado, lo que manda el ERP (cargo, fecha de ingreso) no se
+   toma de la planilla. El género, el salario y el carnet ya no se importan:
+   el reporte de brecha salarial se quitó (ADR-055) y esos datos, con el ERP,
+   están solo allá.
 2. Para quienes ya tomaron vacaciones antes del sistema: Vacaciones → persona
    → Registrar ajuste → «Días tomados antes del sistema», eligiendo la gestión.
 3. Los «permisos con goce» que en realidad eran a cuenta de vacación se

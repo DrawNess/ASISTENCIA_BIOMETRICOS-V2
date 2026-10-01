@@ -2,7 +2,12 @@ import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } 
 import { CAMPOS_CONTACTO_ERP, type CampoContactoErp, type ContactoErp } from '@asistencia/domain';
 import { config } from '../config';
 
-/** Un empleado del ERP con los campos que usa la integracion (ADR-047). */
+/**
+ * Un empleado del ERP con lo que la app usa (ADR-047, ADR-055). Solo esto se
+ * pide: CI, banco, cuenta, direccion, estado civil, correo personal, genero,
+ * contrato y sueldo se quedan en el ERP. El sueldo y el expediente se leen de
+ * a una persona y al momento (`planillaDe`, `requisitosDe`), sin guardarse.
+ */
 export interface EmpleadoErpDto {
   name: string;
   employee_name: string | null;
@@ -15,45 +20,15 @@ export interface EmpleadoErpDto {
   date_of_joining: string | null;
   relieving_date: string | null;
   date_of_birth: string | null;
-  gender: string | null;
-  marital_status: string | null;
-  cell_number: string | null;
-  personal_email: string | null;
   company_email: string | null;
-  current_address: string | null;
+  cell_number: string | null;
   person_to_be_contacted: string | null;
   emergency_phone_number: string | null;
   relation: string | null;
-  bank_name: string | null;
-  bank_ac_no: string | null;
-  employment_type: string | null;
-  custom_gx_basic_salary: number | null;
   custom_gx_area: string | null;
-  /** Planilla y otros datos de la app propia del ERP (ADR-053): ver CAMPOS_PLANILLA. */
-  [campo: `custom_gx_${string}`]: unknown;
 }
 
-/** Sueldo, aportes y otros datos de la ficha del ERP que la app muestra (ADR-053). */
-const CAMPOS_PLANILLA = [
-  'custom_gx_seniority_bonus',
-  ...['solidarity', 'labor', 'health', 'housing', 'employer_solidarity', 'risk'].flatMap((k) => [
-    `custom_gx_${k}_enabled`,
-    `custom_gx_${k}_rate`,
-  ]),
-  'custom_gx_main_warehouse',
-  'custom_gx_can_sell',
-  'custom_gx_can_collect',
-  'custom_gx_phone_2',
-  'custom_gx_phone_3',
-  'custom_gx_sip',
-  'custom_gx_worker_pending',
-  'custom_gx_worker_review',
-  'custom_gx_kardex',
-  'custom_gx_termination_reason',
-  'custom_gx_termination_notes',
-];
-
-const CAMPOS_EMPLEADO = [
+const CAMPOS_EMPLEADO: Array<keyof EmpleadoErpDto> = [
   'name',
   'employee_name',
   'first_name',
@@ -65,22 +40,23 @@ const CAMPOS_EMPLEADO = [
   'date_of_joining',
   'relieving_date',
   'date_of_birth',
-  'gender',
-  'marital_status',
-  'cell_number',
-  'personal_email',
   'company_email',
-  'current_address',
+  'cell_number',
   'person_to_be_contacted',
   'emergency_phone_number',
   'relation',
-  'bank_name',
-  'bank_ac_no',
-  'employment_type',
-  'custom_gx_basic_salary',
   'custom_gx_area',
-  ...CAMPOS_PLANILLA,
-] as Array<keyof EmpleadoErpDto>;
+];
+
+/** Sueldo y aportes: solo para mostrarlos al dueno o al admin, al momento (ADR-055). */
+const CAMPOS_PLANILLA = [
+  'custom_gx_basic_salary',
+  'custom_gx_seniority_bonus',
+  ...['solidarity', 'labor', 'health', 'housing', 'employer_solidarity', 'risk'].flatMap((k) => [
+    `custom_gx_${k}_enabled`,
+    `custom_gx_${k}_rate`,
+  ]),
+];
 
 const ESPERA_MS = 15_000;
 /** Una tanda de 100 marcas corre las validaciones del ERP una por una: se le da mas tiempo. */
@@ -175,6 +151,18 @@ export class ErpnextCliente {
       limit_page_length: '0',
     });
     return r.data;
+  }
+
+  /** Sueldo y aportes de UN empleado, al momento (no se guardan). null si no existe. */
+  async planillaDe(empleado: string): Promise<Record<string, unknown> | null> {
+    const filas = await this.lista<Record<string, unknown>>('Employee', CAMPOS_PLANILLA, [['name', '=', empleado]], 1);
+    return filas[0] ?? null;
+  }
+
+  /** El kardex del ERP de UN empleado (JSON), al momento: de el se usa solo el estado de los requisitos. */
+  async kardexDe(empleado: string): Promise<string | null> {
+    const filas = await this.lista<{ custom_gx_kardex: string | null }>('Employee', ['custom_gx_kardex'], [['name', '=', empleado]], 1);
+    return filas[0]?.custom_gx_kardex ?? null;
   }
 
   /** El contacto que tiene hoy un empleado en el ERP, o null si ya no existe. */

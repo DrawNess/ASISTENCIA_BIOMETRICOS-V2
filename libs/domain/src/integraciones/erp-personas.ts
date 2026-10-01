@@ -191,42 +191,6 @@ export function separarNombre(completo: string): NombreSeparado {
 
 // ---------- valores del ERP (Frappe HR) a los de la ficha ----------
 
-const GENERO: Record<string, 'femenino' | 'masculino' | 'otro'> = {
-  female: 'femenino',
-  male: 'masculino',
-  femenino: 'femenino',
-  masculino: 'masculino',
-};
-
-export function generoDesdeErp(v: string | null | undefined): 'femenino' | 'masculino' | 'otro' | null {
-  if (!v) return null;
-  return GENERO[v.trim().toLowerCase()] ?? 'otro';
-}
-
-const ESTADO_CIVIL: Record<string, string> = {
-  single: 'Soltero',
-  married: 'Casado',
-  divorced: 'Divorciado',
-  widowed: 'Viudo',
-};
-
-export function estadoCivilDesdeErp(v: string | null | undefined): string | null {
-  if (!v) return null;
-  return ESTADO_CIVIL[v.trim().toLowerCase()] ?? null;
-}
-
-const CONTRATO: Record<string, string> = {
-  'full-time': 'Indefinido',
-  contract: 'Plazo fijo',
-  piecework: 'Por obra',
-  intern: 'Pasantia',
-  apprentice: 'Pasantia',
-};
-
-export function tipoContratoDesdeErp(v: string | null | undefined): string | null {
-  if (!v) return null;
-  return CONTRATO[v.trim().toLowerCase()] ?? null;
-}
 
 /**
  * El cargo del ERP con el nombre que tiene en el catalogo del organigrama:

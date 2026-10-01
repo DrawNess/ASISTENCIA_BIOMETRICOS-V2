@@ -1,7 +1,7 @@
 /**
  * Kardex del trabajador (ADR-054): lo que resume a una persona para tomar
  * decisiones. Aca, lo que se calcula sin base: antiguedad, indicadores de
- * asistencia, meses del periodo y vencimientos del legajo.
+ * asistencia y meses del periodo.
  */
 
 export interface Antiguedad {
@@ -68,33 +68,4 @@ export function mesesDelPeriodo(desde: string, hasta: string): Array<{ mes: stri
     }
   }
   return salida;
-}
-
-/** Categorias del legajo digital. */
-export const CATEGORIAS_LEGAJO = [
-  { clave: 'contrato', nombre: 'Contrato' },
-  { clave: 'carnet', nombre: 'Carnet de identidad' },
-  { clave: 'curriculum', nombre: 'Hoja de vida' },
-  { clave: 'titulo', nombre: 'Título o formación' },
-  { clave: 'certificado', nombre: 'Certificado' },
-  { clave: 'memorandum', nombre: 'Memorándum' },
-  { clave: 'evaluacion', nombre: 'Evaluación' },
-  { clave: 'baja', nombre: 'Baja o finiquito' },
-  { clave: 'otro', nombre: 'Otro' },
-] as const;
-export type CategoriaLegajo = (typeof CATEGORIAS_LEGAJO)[number]['clave'];
-
-export function esCategoriaLegajo(x: unknown): x is CategoriaLegajo {
-  return typeof x === 'string' && CATEGORIAS_LEGAJO.some((c) => c.clave === x);
-}
-
-export type EstadoVencimiento = 'vencido' | 'por_vencer' | 'vigente';
-
-/** Un documento que vence: vencido, por vencer (en los proximos `aviso` dias) o vigente. */
-export function estadoVencimiento(vence: string | null | undefined, hoy: string, aviso = 30): EstadoVencimiento | null {
-  if (!vence) return null;
-  if (vence < hoy) return 'vencido';
-  const limite = new Date(`${hoy}T00:00:00Z`);
-  limite.setUTCDate(limite.getUTCDate() + aviso);
-  return vence <= limite.toISOString().slice(0, 10) ? 'por_vencer' : 'vigente';
 }

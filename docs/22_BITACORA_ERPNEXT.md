@@ -787,6 +787,111 @@ siempre:
 
 ---
 
+## Fase 1e · Lo sensible queda en el ERP (2026-10-01, ADR-055)
+
+Objetivo: que la app no tenga todos los datos de la persona. Lo sensible se
+queda en el ERP; el sueldo se lee al momento y lo ven la persona y el admin;
+los documentos, solo "tiene / no tiene". De paso, cada usuario ve solo lo
+suyo y nada cruza entre empresas.
+
+### En el ERP
+
+**Nada.** Se leen menos campos que antes, y dos lecturas nuevas de un solo
+empleado, al momento:
+- **`planillaDe`:** el salario, el bono y los 6 aportes, para "Sueldo y
+  aportes";
+- **`kardexDe`:** el campo `custom_gx_kardex`, del que se usa solo el estado
+  de cada requisito (`requirements[x].state`).
+
+Ya no se piden el carnet (`employee_number`), el género, el estado civil, el
+correo personal, la dirección, el banco, el contrato ni los "otros datos" de
+la fase 1d.
+
+### En nuestra app
+
+- **Base de datos** (migración `20261001010000_minimizar_datos`):
+  - se borró la columna `erp_vinculo.datos_erp` (la copia de la fase 1d);
+  - se borró la tabla `documento_empleado` (el legajo con archivos);
+  - tabla nueva `empleado_requisito`: el estado de cada requisito cuando la
+    app trabaja sin el ERP.
+- **Lo que queda solo en el ERP** (`CAMPOS_SOLO_EN_EL_ERP`, en
+  `ajuste-erp.ts`):
+  - carnet, género, estado civil y correo personal;
+  - dirección y enlace del mapa;
+  - contrato, salario, banco, cuenta y titular.
+- **"Datos de la persona":**
+  - la vista previa muestra "Se borra de la app: queda solo en el ERP", sin
+    los valores;
+  - "Aplicar" los pone en blanco en la app. La auditoría
+    (`erp.traer_datos`) anota solo `quitados`, los nombres de los campos.
+- **La ficha (API):**
+  - con la integración prendida no devuelve esos campos ni los guarda;
+  - el salario lo devuelve solo a la persona o a quien tiene `sueldos.ver`;
+  - las observaciones, solo a RRHH.
+- **Sueldo al momento:** `GET /mi-ficha/sueldo` y `GET /empleados/:id/sueldo`.
+  El de otro deja `sueldo.ver` en la auditoría.
+- **Documentos:** `GET`/`PUT /empleados/:id/requisitos`
+  (`requisitos.service.ts`). Con el ERP se leen de allá y no se editan en la
+  app.
+- **Permisos:**
+  - `sueldos.ver`, nuevo tipo `solo_admin`: el admin siempre lo tiene, y a
+    los demás se les quita aunque se lo den;
+  - se quitó `vacaciones.brecha`.
+- **Se quitó la brecha salarial:** ruta, servicio, pantalla y menú. La
+  plantilla de vacaciones ya no lleva carnet, género ni salario.
+- **Seguridad** (lo que encontró la revisión):
+  - **agenda:** el tipo de permiso de un invitado, solo para `agenda.todos`
+    o su jefe. Además, el aviso no mira más de 62 días y los invitados se
+    validan;
+  - **permisos:**
+    - el empleado tiene que ser de la empresa;
+    - los solapes y "mis permisos" filtran por empresa;
+    - aprobar o rechazar uno ajeno responde "no encontrado";
+  - **ids de otra empresa:** `PrismaService.exigirDeLaEmpresa` los revisa en
+    empleados, sucursales, equipos, tolerancias y horarios;
+  - **logs:** el token del calendario ICS ya no queda escrito.
+- **Pantallas:**
+  - **la ficha:**
+    - con el ERP, oculta lo que es solo del ERP y lo explica en un aviso;
+    - "Sueldo y aportes" (`app-sueldo-erp`), solo para la persona y el admin;
+    - "Documentos del expediente" (`app-requisitos`);
+  - **el kardex:** sin carnet ni contrato; el sueldo, solo para el admin;
+  - **Integraciones:** la sección 2 y la confirmación de "Aplicar a todas"
+    dicen qué se borra.
+- **Dominio:**
+  - nuevo `erp-expediente.ts`, con sus pruebas;
+  - se quitaron el mapeo de género, estado civil y contrato, `otrosDatosErp`
+    y lo del legajo.
+
+### Cómo se probó
+
+- **Las escrituras:** la API apuntó al proxy de pruebas
+  (`docker/erp-proxy-prueba.mjs`). Las lecturas fueron al ERP real y el
+  proxy no recibió ninguna escritura.
+- **Seguridad:** 63/63 sin la integración y 66/66 con ella. Se probó como
+  Antonio (trabajador), RRHH, el admin y el admin de una segunda empresa
+  creada solo para la prueba (y borrada al terminar).
+- **Pantallas:** 24 comprobaciones.
+
+### Qué quedó en la base de prueba (8083)
+
+- **Aplicar:** se corrió con la integración prendida y borró 90 datos (género
+  y salario) de 45 fichas vinculadas.
+- **Lo que queda:** las fichas sin vínculo con el ERP conservan sus datos,
+  porque para ellas la app trabaja sola.
+- **La integración quedó apagada,** el proxy se quitó y la API volvió a
+  apuntar al ERP.
+
+### Cómo deshacer
+
+- **Los datos borrados no se recuperan desde la app:** a propósito, no
+  quedaron en ningún lado. Están en el ERP, que es de donde venían.
+- **El código:** volver al commit anterior. La migración no se revierte sola:
+  `datos_erp` y `documento_empleado` se recrean con el SQL de sus migraciones
+  originales (vacías).
+
+---
+
 ## Pendiente
 
 - **Decisiones del usuario:**

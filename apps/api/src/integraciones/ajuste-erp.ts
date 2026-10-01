@@ -41,3 +41,37 @@ export async function leerAjusteErp(prisma: PrismaService, empresaId: number): P
 export async function erpActivo(prisma: PrismaService, empresaId: number): Promise<boolean> {
   return erpConfigurado() && (await leerAjusteErp(prisma, empresaId)).activa;
 }
+
+/**
+ * Datos de la ficha que con la integracion viven SOLO en el ERP (ADR-055): la
+ * app no los trae ni los guarda, borra las copias que tenia y no deja
+ * cargarlos. Sin integracion (modo independiente) siguen en la ficha.
+ */
+export const CAMPOS_SOLO_EN_EL_ERP = [
+  'ci',
+  'genero',
+  'estadoCivil',
+  'emailPersonal',
+  'direccion',
+  'direccionMaps',
+  'tipoContrato',
+  'salarioBasico',
+  'banco',
+  'numeroCuenta',
+  'titularCuenta',
+] as const;
+export type CampoSoloErp = (typeof CAMPOS_SOLO_EN_EL_ERP)[number];
+
+export const ETIQUETAS_SOLO_ERP: Record<CampoSoloErp, string> = {
+  ci: 'Carnet',
+  genero: 'Genero',
+  estadoCivil: 'Estado civil',
+  emailPersonal: 'Correo personal',
+  direccion: 'Direccion',
+  direccionMaps: 'Ubicacion en el mapa',
+  tipoContrato: 'Tipo de contrato',
+  salarioBasico: 'Salario basico',
+  banco: 'Banco',
+  numeroCuenta: 'Numero de cuenta',
+  titularCuenta: 'Titular de la cuenta',
+};

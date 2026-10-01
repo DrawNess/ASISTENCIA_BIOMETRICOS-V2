@@ -72,11 +72,6 @@ export const routes: Routes = [
           import('./features/vacaciones/vacacion-detalle').then((m) => m.VacacionDetalle),
       },
       {
-        path: 'brecha-salarial',
-        loadComponent: () =>
-          import('./features/vacaciones/brecha-salarial').then((m) => m.BrechaSalarial),
-      },
-      {
         path: 'permisos/nuevo',
         loadComponent: () =>
           import('./features/permisos/permiso-nuevo').then((m) => m.PermisoNuevo),

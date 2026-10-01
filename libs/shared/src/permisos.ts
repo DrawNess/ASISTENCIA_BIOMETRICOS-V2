@@ -61,12 +61,6 @@ export const PERMISOS = [
     descripcion: 'Saldos, dias tomados, ajustes e importacion de la plantilla.',
   },
   {
-    clave: 'vacaciones.brecha',
-    grupo: 'Toda la empresa',
-    label: 'Brecha salarial',
-    descripcion: 'El reporte de brecha por genero (usa los salarios de las fichas).',
-  },
-  {
     clave: 'fichas.gestionar',
     grupo: 'Toda la empresa',
     label: 'Fichas de todos',
@@ -163,6 +157,13 @@ export const PERMISOS = [
     descripcion: 'Quien hizo que y cuando.',
   },
   {
+    clave: 'sueldos.ver',
+    grupo: 'Sistema',
+    label: 'Sueldos y aportes',
+    descripcion: 'Ver el sueldo y los aportes de cualquiera, leidos del ERP al momento. Solo el admin: no se puede dar a nadie mas.',
+    fijo: 'solo_admin',
+  },
+  {
     clave: 'integraciones.gestionar',
     grupo: 'Sistema',
     label: 'Integraciones',
@@ -174,13 +175,17 @@ export const PERMISOS = [
   label: string;
   descripcion: string;
   /** 'admin': el admin no lo puede perder (evita quedar afuera). 'organigrama': no se edita, lo decide la cadena de mando. */
-  fijo?: 'admin' | 'organigrama';
+  /**
+   * admin: el admin no puede perderlo. organigrama: lo decide la cadena de
+   * mando. solo_admin: lo tiene el admin y nadie mas, ni por ajustes (ADR-055).
+   */
+  fijo?: 'admin' | 'organigrama' | 'solo_admin';
 }>;
 
 export type PermisoClave = (typeof PERMISOS)[number]['clave'];
 export type PermisoDef = (typeof PERMISOS)[number];
 
-export function fijoDe(p: PermisoDef): 'admin' | 'organigrama' | undefined {
+export function fijoDe(p: PermisoDef): 'admin' | 'organigrama' | 'solo_admin' | undefined {
   return 'fijo' in p ? p.fijo : undefined;
 }
 export type GrupoPermiso = (typeof PERMISOS)[number]['grupo'];
@@ -202,7 +207,6 @@ const EQUIPO: PermisoClave[] = [
 const EMPRESA: PermisoClave[] = [
   'permisos.gestionar',
   'vacaciones.gestionar',
-  'vacaciones.brecha',
   'fichas.gestionar',
   'empleados.gestionar',
   'tareas.todas',
@@ -221,6 +225,7 @@ const SISTEMA: PermisoClave[] = [
   'auditoria.ver',
   'marcas.editar',
   'integraciones.gestionar',
+  'sueldos.ver',
 ];
 
 /** Lo que cada rol tiene de fabrica: exactamente lo que hacia antes de existir esta pantalla. */
@@ -233,7 +238,12 @@ export const PERMISOS_POR_ROL: Record<Rol, readonly PermisoClave[]> = {
 };
 
 /** Lo que el admin no puede perder, para no quedar afuera de la configuracion. */
-export const FIJOS_ADMIN: readonly PermisoClave[] = PERMISOS.filter((p) => fijoDe(p) === 'admin').map((p) => p.clave);
+export const FIJOS_ADMIN: readonly PermisoClave[] = PERMISOS.filter((p) => fijoDe(p) === 'admin' || fijoDe(p) === 'solo_admin').map(
+  (p) => p.clave,
+);
+
+/** Lo que tiene solo el admin: no se le da a nadie mas, ni por rol ni por usuario (ADR-055). */
+export const SOLO_ADMIN: readonly PermisoClave[] = PERMISOS.filter((p) => fijoDe(p) === 'solo_admin').map((p) => p.clave);
 
 /** Ajustes guardados por empresa: solo lo que difiere de fabrica. */
 export interface AjustesPermisos {
@@ -264,6 +274,7 @@ export function permisosEfectivos(
   if (u.rol === 'rrhh' && u.canEditMarks) set.add('marcas.editar');
   aplicar(ajustes?.usuarios?.[String(u.id)]);
   if (u.rol === 'admin') for (const c of FIJOS_ADMIN) set.add(c);
+  else for (const c of SOLO_ADMIN) set.delete(c);
   return CLAVES_PERMISO.filter((c) => set.has(c));
 }
 

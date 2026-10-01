@@ -263,10 +263,12 @@
         <div class="min-w-0 flex-1">
           <h2>2 · Datos de la persona</h2>
           <p class="text-gx-muted mt-1 text-sm">
-            Nombre, nacimiento, ingreso, cargo, salario, contrato y banco los manda el ERP cuando los tiene. El cargo mueve el
-            organigrama como si se lo cambiara ahí: pasa al área del cargo y se recalculan los roles. El contacto se edita en
-            la app: del ERP solo se completa si en la ficha está vacío, y lo que la app tiene distinto va al ERP. Una baja en
-            el ERP desactiva la ficha (nunca la reactiva).
+            Nombre, nacimiento, ingreso, correo corporativo y cargo los manda el ERP cuando los tiene. El cargo mueve el
+            organigrama como si se lo cambiara ahí: pasa al área del cargo y se recalculan los roles. El teléfono y el
+            contacto de emergencia se editan en la app: del ERP solo se completan si en la ficha están vacíos, y lo que la
+            app tiene distinto va al ERP. El carnet, el estado civil, el género, el correo personal, la dirección, el
+            contrato, el sueldo y el banco quedan solo en el ERP: si la app los tiene, se borran de ella. Una baja en el ERP
+            desactiva la ficha (nunca la reactiva).
           </p>
         </div>
         <p-button
@@ -319,10 +321,8 @@
           <span><b>{{ v.resumen.conCambios }}</b> de {{ v.resumen.vinculadas }} fichas vinculadas con cambios</span>
           <span class="text-gx-muted">{{ v.resumen.datos }} datos del ERP</span>
           <span class="text-gx-muted">{{ v.resumen.contactosAlErp }} contactos al ERP</span>
-          @if (v.resumen.contactosQueElErpRechaza) {
-            <span class="text-gx-danger font-semibold">
-              {{ v.resumen.contactosQueElErpRechaza }} que el ERP no aceptará (le faltan datos obligatorios allá)
-            </span>
+          @if (v.resumen.aQuitar) {
+            <span class="font-semibold">{{ v.resumen.aQuitar }} datos que se borran de la app (quedan solo en el ERP)</span>
           }
           <span class="text-gx-muted">{{ v.resumen.bajas }} bajas</span>
           <span class="text-gx-muted">{{ v.resumen.cargos }} cargos del ERP</span>
@@ -362,6 +362,7 @@
                           [class.text-gx-muted]="c.regla === 'si_vacio'"
                           [class.text-gx-danger]="c.regla === 'baja'"
                           [class.text-gx-warn]="c.regla === 'cargo_fuera'"
+                          [class.text-gx-ink]="c.regla === 'quitar'"
                         >
                           {{ c.campo === 'cargo' && c.regla === 'erp' ? 'Manda el ERP: mueve el organigrama' : reglas[c.regla] }}
                         </span>
@@ -382,12 +383,6 @@
                   }
                 </tbody>
               </table>
-              @if (f.faltanEnElErp.length) {
-                <p class="text-gx-danger border-gx-border-soft border-t px-3 py-1.5 text-xs font-semibold">
-                  El ERP no va a aceptar el contacto: a esta persona le falta {{ f.faltanEnElErp.join(', ') }} en el ERP.
-                  Hay que completarlo allá.
-                </p>
-              }
             </div>
           } @empty {
             <p class="text-gx-muted text-sm">Las fichas vinculadas y el ERP ya tienen los mismos datos.</p>

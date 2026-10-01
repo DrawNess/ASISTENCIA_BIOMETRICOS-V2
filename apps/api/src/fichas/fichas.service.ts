@@ -3,8 +3,10 @@ import type { UsuarioSesion } from '@asistencia/shared';
 import { tiene } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AreasService } from '../config/areas.service';
-import { erpActivo } from '../integraciones/ajuste-erp';
+import { planillaDesdeErp } from '@asistencia/domain';
+import { CAMPOS_SOLO_EN_EL_ERP, erpActivo } from '../integraciones/ajuste-erp';
 import { ErpColaService } from '../integraciones/erp-cola.service';
+import { ErpnextCliente } from '../integraciones/erpnext.cliente';
 
 export interface ContactoInput {
   orden?: number;
@@ -58,6 +60,9 @@ const CAMPOS_DEL_TRABAJADOR = [
   'titularCuenta',
 ] as const;
 
+/** En la auditoria, de estos datos solo queda que cambiaron, no su valor (ADR-055). */
+const SENSIBLES = ['ci', 'salarioBasico', 'banco', 'numeroCuenta', 'titularCuenta'] as const;
+
 /** El contacto: se edita en la app y se guarda tambien en el ERP (ADR-048). */
 const CAMPOS_CONTACTO = ['telefono', 'emailPersonal', 'direccion', 'estadoCivil', 'contactos'] as const;
 
@@ -69,6 +74,7 @@ export class FichasService {
     private readonly prisma: PrismaService,
     private readonly areas: AreasService,
     private readonly colaErp: ErpColaService,
+    private readonly erp: ErpnextCliente,
   ) {}
 
   /** rrhh y admin ven cualquier ficha; el resto, solo la propia. */
@@ -96,16 +102,26 @@ export class FichasService {
       },
     });
     if (!empleado) throw new NotFoundException('Empleado no encontrado');
+    const erp = await this.vinculoErp(u.empresaId, empleadoId);
+    const ficha = empleado.ficha ? { ...empleado.ficha } : null;
+    if (ficha) {
+      // Con la integracion, lo que vive solo en el ERP no sale de la app (ADR-055).
+      if (erp) for (const c of CAMPOS_SOLO_EN_EL_ERP) (ficha as Record<string, unknown>)[c] = null;
+      // El salario: la persona el suyo y el admin; nadie mas (ADR-055).
+      if (!this.puedeVerSueldo(u, empleadoId)) ficha.salarioBasico = null;
+    }
     return {
       ...empleado,
+      // Las observaciones son notas internas de RRHH: el trabajador no las ve.
+      observaciones: tiene(u, 'fichas.gestionar') ? empleado.observaciones : null,
       // Con la integracion prendida, lo que vino del ERP se ve pero no se edita aca (ADR-047).
-      erp: await this.vinculoErp(u.empresaId, empleadoId),
+      erp,
       // Quien aprueba sus permisos: el primero de la cadena que tiene usuario (ADR-024).
       aprueba: this.areas.describirAprobador(
         await this.areas.aprobadorDe(u.empresaId, empleadoId, empleado.usuario?.id ?? null),
       ),
       // Si nunca se cargo, se devuelve vacia para que el formulario abra igual.
-      ficha: empleado.ficha ?? null,
+      ficha,
       puedeEditar: this.puedeEditar(u, empleadoId),
       // A quien reporta segun el organigrama (cadena de cargos o jefe del area).
       jefeDirecto: this.areas.describirSuperior(
@@ -132,9 +148,14 @@ export class FichasService {
     const esStaff = tiene(u, 'fichas.gestionar');
     // El trabajador actualiza sus datos personales; lo laboral es de RRHH.
     const datos: FichaInput = { ...(esStaff ? input : this.soloCamposPropios(input)) };
-    // Lo que vino del ERP no se pisa desde aca: manda el ERP (ADR-047).
-    const bloqueados = (await this.vinculoErp(u.empresaId, empleadoId))?.camposBloqueados ?? [];
-    for (const campo of bloqueados) delete (datos as Record<string, unknown>)[campo];
+    // Lo que vino del ERP no se pisa desde aca: manda el ERP (ADR-047). Y lo que
+    // vive solo en el ERP no se carga en la app (ADR-055).
+    const vinculo = await this.vinculoErp(u.empresaId, empleadoId);
+    for (const campo of [...(vinculo?.camposBloqueados ?? []), ...(vinculo?.camposSoloErp ?? [])]) {
+      delete (datos as Record<string, unknown>)[campo];
+    }
+    // El salario lo carga solo el admin (ADR-055).
+    if (!tiene(u, 'sueldos.ver')) delete datos.salarioBasico;
 
     const fecha = (v?: string | null): Date | null | undefined =>
       v === undefined ? undefined : v ? new Date(`${v}T00:00:00Z`) : null;
@@ -195,7 +216,16 @@ export class FichasService {
         accion: esStaff ? 'ficha.editar' : 'ficha.actualizar_propia',
         entidad: 'empleado_ficha',
         entidadId: String(empleadoId),
-        despues: JSON.parse(JSON.stringify(campos)),
+        // De lo sensible queda que cambio, no su valor (ADR-055).
+        despues: JSON.parse(
+          JSON.stringify(
+            Object.fromEntries(
+              Object.entries(campos).map(([k, v]) =>
+                (SENSIBLES as readonly string[]).includes(k) && v !== undefined ? [k, '(cambiado)'] : [k, v],
+              ),
+            ),
+          ),
+        ),
       },
     });
 
@@ -261,9 +291,45 @@ export class FichasService {
       nombre: v.erpNombre,
       camposBloqueados: v.camposErp,
       datosTraidos: v.datosTraidos,
-      // Sueldo, aportes y otros datos del ERP, para mostrar (ADR-053).
-      datos: v.datosErp,
+      // Lo que vive solo en el ERP: la app no lo muestra ni lo acepta (ADR-055).
+      camposSoloErp: [...CAMPOS_SOLO_EN_EL_ERP] as string[],
     };
+  }
+
+  /** El salario lo ven la propia persona y el admin (`sueldos.ver`, que no se delega). */
+  private puedeVerSueldo(u: UsuarioSesion, empleadoId: number): boolean {
+    return u.empleadoId === empleadoId || tiene(u, 'sueldos.ver');
+  }
+
+  /**
+   * Sueldo y aportes del ERP, leidos al momento y sin guardarse (ADR-055). Los
+   * ve la propia persona y el admin; si lo mira otro (el admin), queda en la
+   * auditoria quien miro el sueldo de quien.
+   */
+  async sueldo(u: UsuarioSesion, empleadoId: number) {
+    if (!this.puedeVerSueldo(u, empleadoId)) throw new ForbiddenException('El sueldo lo ven la persona y el admin');
+    const e = await this.prisma.client.empleado.findFirst({
+      where: { id: empleadoId, empresaId: u.empresaId },
+      select: { id: true },
+    });
+    if (!e) throw new NotFoundException('Empleado no encontrado');
+    const v = await this.vinculoErp(u.empresaId, empleadoId);
+    if (!v) return { disponible: false as const, motivo: 'Sin integracion con el ERP o sin vinculo' };
+    const fila = await this.erp.planillaDe(v.empleado);
+    if (!fila) return { disponible: false as const, motivo: 'El empleado ya no esta en el ERP' };
+    if (u.empleadoId !== empleadoId) {
+      await this.prisma.client.auditoria.create({
+        data: {
+          empresaId: u.empresaId,
+          usuarioId: u.id,
+          accion: 'sueldo.ver',
+          entidad: 'empleado',
+          entidadId: String(empleadoId),
+          despues: { erpEmpleado: v.empleado },
+        },
+      });
+    }
+    return { disponible: true as const, empleado: v.empleado, planilla: planillaDesdeErp(fila) };
   }
 
   private soloCamposPropios(input: FichaInput): FichaInput {

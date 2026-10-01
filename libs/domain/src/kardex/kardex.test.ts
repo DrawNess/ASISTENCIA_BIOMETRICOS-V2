@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { antiguedad, estadoVencimiento, esCategoriaLegajo, indicadoresAsistencia, mesesDelPeriodo } from './kardex';
+import { antiguedad, indicadoresAsistencia, mesesDelPeriodo } from './kardex';
 
 describe('antiguedad', () => {
   it('años y meses cumplidos desde el ingreso', () => {
@@ -37,19 +37,5 @@ describe('mesesDelPeriodo', () => {
       { mes: '2026-01', desde: '2026-01-01', hasta: '2026-01-31' },
       { mes: '2026-02', desde: '2026-02-01', hasta: '2026-02-10' },
     ]);
-  });
-});
-
-describe('legajo', () => {
-  it('vencido, por vencer (30 días) o vigente', () => {
-    expect(estadoVencimiento('2026-09-29', '2026-09-30')).toBe('vencido');
-    expect(estadoVencimiento('2026-10-30', '2026-09-30')).toBe('por_vencer');
-    expect(estadoVencimiento('2026-12-31', '2026-09-30')).toBe('vigente');
-    expect(estadoVencimiento(null, '2026-09-30')).toBeNull();
-  });
-
-  it('solo categorías conocidas', () => {
-    expect(esCategoriaLegajo('contrato')).toBe(true);
-    expect(esCategoriaLegajo('cualquiera')).toBe(false);
   });
 });

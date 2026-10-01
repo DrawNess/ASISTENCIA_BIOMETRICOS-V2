@@ -78,7 +78,7 @@ interface PersonasErp {
 interface CambioFicha {
   campo: string;
   etiqueta: string;
-  regla: 'erp' | 'si_vacio' | 'cargo_fuera' | 'baja';
+  regla: 'erp' | 'si_vacio' | 'cargo_fuera' | 'baja' | 'quitar';
   actual: string | null;
   delErp: string | null;
 }
@@ -101,16 +101,15 @@ interface PreviaErp {
     datosTraidos: string | null;
     cambios: CambioFicha[];
     alErp: ContactoAlErp[];
-    /** Lo que el ERP exige y le falta a la persona: mientras falte, rechaza el contacto. */
-    faltanEnElErp: string[];
   }>;
   resumen: {
     vinculadas: number;
     conCambios: number;
     cargosFuera: number;
     contactosAlErp: number;
-    contactosQueElErpRechaza: number;
     datos: number;
+    /** Datos que son solo del ERP y la app todavia tiene: se borran de la app (ADR-055). */
+    aQuitar: number;
     cargos: number;
     bajas: number;
     noEstanEnElErp: number;
@@ -224,6 +223,7 @@ const REGLAS: Record<CambioFicha['regla'], string> = {
   si_vacio: 'Se completa (estaba vacío)',
   cargo_fuera: 'No está en el organigrama: agregarlo en Cargos',
   baja: 'Baja: se desactiva',
+  quitar: 'Se borra de la app: queda solo en el ERP',
 };
 
 /** Campos del ERP, para mostrar que se escribio. */
@@ -546,9 +546,12 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
         ? ` El contacto de ${r.contactosAlErp} ${r.contactosAlErp === 1 ? 'ficha se guarda' : 'fichas se guarda'} en el ERP.`
         : ` El contacto de ${r.contactosAlErp} ${r.contactosAlErp === 1 ? 'ficha' : 'fichas'} no va al ERP: la integración está apagada.`
       : '';
+    const quitar = r.aQuitar
+      ? ` Se borran de la app ${r.aQuitar} ${r.aQuitar === 1 ? 'dato que queda' : 'datos que quedan'} solo en el ERP (carnet, sueldo, banco y otros datos personales).`
+      : '';
     this.confirmar.confirm({
       header: 'Sincronizar las fichas',
-      message: `Se actualizan las fichas con ${r.datos} datos del ERP.${cargos}${bajas}${contactos} Queda en auditoría.`,
+      message: `Se actualizan las fichas con ${r.datos} datos del ERP.${cargos}${bajas}${quitar}${contactos} Queda en auditoría.`,
       acceptLabel: 'Aplicar',
       rejectLabel: 'Volver',
       accept: () => void this.aplicar(),

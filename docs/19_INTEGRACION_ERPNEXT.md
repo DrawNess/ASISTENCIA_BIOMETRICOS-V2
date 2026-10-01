@@ -1,7 +1,7 @@
 # Integración con ERPNext (RRHH)
 
-> **Estado (2026-09-30):** decidido, con las **fases 1, 1b, 2, 3 y 4a
-> hechas** (ADR-047 a 051), en la rama `feat/erpnext` (tag `antes-de-erpnext`
+> **Estado (2026-10-01):** decidido, con las **fases 1 a 1e, 2, 3 y 4a
+> hechas** (ADR-047 a 055), en la rama `feat/erpnext` (tag `antes-de-erpnext`
 > = la versión independiente).
 > - Fase 1: conexión, emparejar personas y datos desde el ERP.
 > - Fase 1b: el contacto hacia el ERP, por una cola, y la actualización
@@ -9,6 +9,9 @@
 > - Fase 2: las marcas al ERP, todo el historial y las nuevas.
 > - Fase 3: el día calculado al ERP, como asistencia confirmada.
 > - Fase 4a: los permisos aprobados al ERP, como licencias.
+> - Fase 1e: lo sensible (carnet, sueldo, banco y otros datos personales)
+>   queda solo en el ERP; el sueldo se lee al momento y lo ven la persona y
+>   el admin; los documentos, solo "tiene / no tiene" (ADR-055).
 >
 > Las decisiones están en §0 y el análisis con datos reales en §9, que
 > corrigen partes de §1 a §7.
@@ -127,7 +130,9 @@ el motor. Quién manda en cada dato quedó decidido en §0 y §2.
 | Dato | Dueño | Hacia dónde viaja |
 |---|---|---|
 | Nombre completo, cargo, fecha de ingreso, estado y baja | **ERPNext** | ERPNext → nuestra app (la ficha toma esos datos) |
-| Venta, cobranza, sucursal de venta, aportes, salario (`custom_gx_*`) | **ERPNext** | No se tocan desde nuestra app |
+| Venta, cobranza, sucursal de venta, aportes, salario (`custom_gx_*`) | **ERPNext** | No se tocan desde nuestra app. El sueldo y los aportes se leen al momento, sin guardarlos (ADR-055) |
+| Carnet, género, estado civil, correo personal, dirección, contrato, banco | **ERPNext** | Con la integración, solo allá: la app no los guarda (ADR-055) |
+| Documentos del expediente (`custom_gx_kardex`) | **ERPNext** | La app lee solo si tiene o no cada uno (ADR-055) |
 | PIN y enrolamiento, sucursal, horario, organigrama y jefe | **Nuestra app** | No viajan (el jefe podría ir a `reports_to` más adelante) |
 | Vínculo persona ↔ empleado del ERP | **Nuestra app** (tabla de vínculos) | No viaja: el ERP no se toca para esto |
 | Marcas | **Nuestra app** | → ERPNext como registro (Employee Checkin, sin calcular) |
@@ -202,8 +207,18 @@ módulo **apagado** (§8).
   ingreso y baja. Al cambiar la fecha de ingreso cambia el saldo de
   vacaciones, que se recalcula solo.
 
+**Fase 1e: lo sensible queda en el ERP** (hecha, ADR-055)
+- **La app guarda** solo lo que necesita para la asistencia y el
+  organigrama.
+- **El sueldo y los aportes** se leen del ERP al momento y no se guardan. Los
+  ven la persona y el admin.
+- **Los documentos:** "tiene / no tiene" de cada requisito del kardex del
+  ERP.
+- **Solo en el ERP:** carnet, género, estado civil, correo personal,
+  dirección, contrato, salario y banco. "Aplicar" los borra de la app.
+
 **Fase 1d: sueldo, aportes y otros datos del ERP en la ficha** (hecha,
-ADR-053)
+ADR-053; cambiada por la 1e: ya no se copian)
 - **Qué se trae:** salario, bono, los 6 aportes con su porcentaje y si
   aplican, y el resto de la ficha del ERP (sucursal principal, ventas,
   teléfonos, SIP, observaciones, baja).

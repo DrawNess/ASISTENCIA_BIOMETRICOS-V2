@@ -269,14 +269,6 @@ const NAV_ITEMS: NavItem[] = [
     grupo: 'RRHH',
   },
   { label: 'Empleados', ruta: '/empleados', icon: 'personas', permiso: 'empleados.gestionar', grupo: 'RRHH' },
-  {
-    label: 'Brecha salarial',
-    ruta: '/brecha-salarial',
-    corto: 'Brecha',
-    icon: 'documento',
-    permiso: 'vacaciones.brecha',
-    grupo: 'RRHH',
-  },
 
   // Lo que sostiene el sistema
   { label: 'Equipos', ruta: '/equipos', icon: 'monitor', permiso: 'equipos.gestionar', grupo: 'Sistema' },

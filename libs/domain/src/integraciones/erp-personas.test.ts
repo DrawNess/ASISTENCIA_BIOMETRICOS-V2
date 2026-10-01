@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   cargoDelCatalogo,
-  estadoCivilDesdeErp,
-  generoDesdeErp,
   nombrePropio,
   puntajeNombre,
   separarNombre,
   sugerirVinculos,
-  tipoContratoDesdeErp,
 } from './erp-personas';
 
 // Nombres inventados con los mismos patrones de los datos reales (ADR-047).
@@ -114,18 +111,6 @@ describe('separarNombre', () => {
   });
 });
 
-describe('valores del ERP', () => {
-  it('traduce género, estado civil y contrato', () => {
-    expect(generoDesdeErp('Male')).toBe('masculino');
-    expect(generoDesdeErp('Female')).toBe('femenino');
-    expect(generoDesdeErp('Genderqueer')).toBe('otro');
-    expect(generoDesdeErp('')).toBeNull();
-    expect(estadoCivilDesdeErp('Married')).toBe('Casado');
-    expect(estadoCivilDesdeErp('Otra cosa')).toBeNull();
-    expect(tipoContratoDesdeErp('Full-time')).toBe('Indefinido');
-    expect(tipoContratoDesdeErp('Commission')).toBeNull();
-  });
-});
 
 describe('cargoDelCatalogo', () => {
   const catalogo = ['Líder de Transformación Organizacional', 'Contador Interno', 'Jefe de Administración y Finanzas'];

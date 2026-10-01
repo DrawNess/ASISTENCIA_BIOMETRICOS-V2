@@ -7,8 +7,8 @@ import { ButtonModule } from 'primeng/button';
 import { SelectModule } from 'primeng/select';
 import { InputTextModule } from 'primeng/inputtext';
 import { ApiService } from '../../core/api.service';
-import { DatosErpComponent, type DatosErp } from '../perfil/datos-erp';
-import { LegajoComponent } from './legajo';
+import { SueldoErpComponent } from '../perfil/sueldo-erp';
+import { RequisitosComponent, type Requisitos } from './requisitos';
 
 interface Resumen {
   diasLaborables: number;
@@ -53,25 +53,24 @@ interface KardexDto {
     area: { nombre: string; color: string | null } | null;
     usuario: { email: string; rol: string } | null;
   };
+  /** Solo lo que la app guarda (ADR-055): el carnet, el contrato y los datos personales estan en el ERP. */
   ficha: {
     nombreCompleto: string | null;
-    ci: string | null;
     fechaNacimiento: string | null;
-    genero: string | null;
-    estadoCivil: string | null;
     telefono: string | null;
     emailCorporativo: string | null;
-    emailPersonal: string | null;
     cargo: string | null;
     fechaIngreso: string | null;
-    tipoContrato: string | null;
-    salarioBasico: number | null;
     fotoUrl: string | null;
   } | null;
   antiguedad: { texto: string } | null;
   jefeDirecto: { nombres: string; via: string } | null;
   aprueba: { nombres: string; via: string } | null;
-  erp: { empleado: string; nombre: string | null; datos: DatosErp | null; campos: string[] } | null;
+  erp: { empleado: string; nombre: string | null } | null;
+  /** El sueldo lo ve solo el admin: con el ERP se lee al momento; sin el, viene en sueldoApp. */
+  puedeVerSueldo: boolean;
+  sueldoApp: number | null;
+  requisitos: Requisitos | null;
   periodo: { desde: string; hasta: string; hoy: string };
   asistencia: {
     resumen: Resumen | null;
@@ -120,12 +119,12 @@ const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'o
  * Kardex del trabajador (ADR-054): todo lo de una persona en una pagina para
  * tomar decisiones, y para imprimir. Junta lo que la app ya calcula: ficha y
  * organigrama, asistencia del periodo y mes a mes (el motor de los
- * reportes), vacaciones, permisos, sueldo y aportes del ERP, legajo e
- * historial.
+ * reportes), vacaciones, permisos, documentos del expediente (tiene / no
+ * tiene) e historial. El sueldo sale solo para el admin (ADR-055).
  */
 @Component({
   selector: 'app-kardex',
-  imports: [DatePipe, FormsModule, RouterLink, ButtonModule, SelectModule, InputTextModule, DatosErpComponent, LegajoComponent],
+  imports: [DatePipe, FormsModule, RouterLink, ButtonModule, SelectModule, InputTextModule, SueldoErpComponent, RequisitosComponent],
   templateUrl: './kardex.html',
 })
 export class Kardex implements OnInit {

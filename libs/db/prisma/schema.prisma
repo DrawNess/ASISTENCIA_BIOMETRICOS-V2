@@ -267,7 +267,7 @@ model Empleado {
   vacacionAjustes     VacacionAjuste[]
   jornadas            JornadaCalculada[]
   erpVinculo          ErpVinculo?
-  legajo              DocumentoEmpleado[]
+  requisitos          EmpleadoRequisito[]
 
   @@unique([empresaId, sucursalId, pin]) // reemplaza el hack 'LLJ-5' de V1
   @@map("empleado")
@@ -742,8 +742,6 @@ model ErpVinculo {
   datosTraidos    DateTime? @map("datos_traidos") @db.Timestamptz(6) // ultima vez que se aplicaron sus datos
   /// Campos de la ficha que vinieron del ERP: esos no se editan en la app
   camposErp       String[]  @default([]) @map("campos_erp")
-  /// Sueldo, aportes y otros datos de la ficha del ERP, ordenados (ADR-053): solo se muestran
-  datosErp        Json?     @map("datos_erp")
 
   empleado Empleado @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
 
@@ -839,33 +837,21 @@ model ErpPermiso {
   @@map("erp_permiso")
 }
 
-/// Legajo digital: los documentos de cada persona (ADR-054). Distinto de
-/// Documento, que es la biblioteca de la empresa (ADR-030).
-model DocumentoEmpleado {
-  id            Int       @id @default(autoincrement())
-  empresaId     Int       @map("empresa_id")
-  empleadoId    Int       @map("empleado_id")
-  /// contrato | carnet | curriculum | titulo | certificado | memorandum | evaluacion | baja | otro
-  categoria     String
-  titulo        String
-  nota          String?
-  mime          String
-  nombreArchivo String    @map("nombre_archivo")
-  tamano        Int
-  datos         Bytes
-  /// Fecha del documento (firma del contrato, emision del certificado)
-  fecha         DateTime? @db.Date
-  /// Hasta cuando vale: contratos a plazo, certificados, carnet
-  vence         DateTime? @db.Date
-  archivado     Boolean   @default(false)
-  subidoPorId   Int?      @map("subido_por_id")
-  creado        DateTime  @default(now()) @db.Timestamptz(6)
+/// Requisitos documentales de cada persona, sin archivos (ADR-055): solo si
+/// se tiene o no. Sin integracion, RRHH los marca aca; con el ERP se leen de
+/// alla al momento y esta tabla no se usa.
+model EmpleadoRequisito {
+  empleadoId       Int      @map("empleado_id")
+  requisito        String
+  /// Pendiente | Recibido | No aplica
+  estado           String
+  actualizadoPorId Int?     @map("actualizado_por_id")
+  actualizado      DateTime @default(now()) @updatedAt @db.Timestamptz(6)
 
   empleado Empleado @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
 
-  @@index([empleadoId, archivado])
-  @@index([empresaId, vence])
-  @@map("documento_empleado")
+  @@id([empleadoId, requisito])
+  @@map("empleado_requisito")
 }
 
 model Ajuste {

@@ -158,21 +158,6 @@ export interface ImportacionDto {
   filas: FilaImportadaDto[];
 }
 
-export interface BrechaFilaDto {
-  grupo: string;
-  mujeres: { personas: number; promedio: number | null };
-  hombres: { personas: number; promedio: number | null };
-  otros: number;
-  brechaPct: number | null;
-}
-
-export interface BrechaDto {
-  por: 'cargo' | 'area';
-  sinDatos: number;
-  total: BrechaFilaDto;
-  filas: BrechaFilaDto[];
-}
-
 export const TIPO_AJUSTE: { value: TipoAjuste; label: string; resta: boolean }[] = [
   { value: 'tomada_previa', label: 'Dias tomados (vacacion fuera del sistema)', resta: true },
   { value: 'saldo_inicial', label: 'Saldo a favor con el que arranca', resta: false },
@@ -188,8 +173,6 @@ export const CAMPO_IMPORTADO: Record<string, string> = {
   ci: 'CI',
   cargo: 'Cargo',
   fechaIngreso: 'Fecha de ingreso',
-  genero: 'Genero',
-  salarioBasico: 'Salario basico',
 };
 
 /** Texto corto de una alerta para la tabla y el detalle. */

@@ -4,23 +4,24 @@ import {
   cargoDelCatalogo,
   contactoHaciaErp,
   diferenciasContacto,
-  estadoCivilDesdeErp,
-  faltanObligatoriosErp,
   ETIQUETAS_CONTACTO_ERP,
   type CampoContactoErp,
-  generoDesdeErp,
   nombrePropio,
-  otrosDatosErp,
-  planillaDesdeErp,
   separarNombre,
   sugerirVinculos,
-  tipoContratoDesdeErp,
 } from '@asistencia/domain';
 import { Prisma } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { AreasService } from '../config/areas.service';
 import { config } from '../config';
-import { CLAVE_AJUSTE_ERP, erpConfigurado, leerAjusteErp, type AjusteErp } from './ajuste-erp';
+import {
+  CAMPOS_SOLO_EN_EL_ERP,
+  CLAVE_AJUSTE_ERP,
+  erpConfigurado,
+  ETIQUETAS_SOLO_ERP,
+  leerAjusteErp,
+  type AjusteErp,
+} from './ajuste-erp';
 import { ErpColaService } from './erp-cola.service';
 import { ErpMarcasService } from './erp-marcas.service';
 import { ErpAsistenciaService } from './erp-asistencia.service';
@@ -38,28 +39,25 @@ interface Actor {
 }
 
 /**
- * Campos de la ficha que manda el ERP cuando tiene el dato (ADR-047). Los que
- * vinieron del ERP quedan de solo lectura en la app (`erp_vinculo.campos_erp`).
- * El cargo tambien manda el ERP (ADR-052), pero va aparte: se aplica como en
- * el organigrama (mueve el area y los roles).
+ * Campos de la ficha que manda el ERP y la app SI guarda, porque los usa
+ * (ADR-047, ADR-055): el nombre, el nacimiento (cumpleanos), el correo
+ * corporativo (la cuenta) y el ingreso (vacaciones). Quedan con candado
+ * (`erp_vinculo.campos_erp`). El cargo tambien manda el ERP (ADR-052), pero va
+ * aparte: se aplica como en el organigrama. El resto de la ficha del ERP
+ * (CAMPOS_SOLO_EN_EL_ERP) no se trae.
  */
 export const CAMPOS_DEL_ERP = [
   'nombres',
   'apellidoPaterno',
   'apellidoMaterno',
   'fechaNacimiento',
-  'genero',
   'emailCorporativo',
   'fechaIngreso',
-  'salarioBasico',
-  'tipoContrato',
-  'banco',
-  'numeroCuenta',
 ] as const;
 type CampoErp = (typeof CAMPOS_DEL_ERP)[number];
 
-/** Contacto: se editan en la app; del ERP solo se completan si en la ficha estan vacios. */
-const CAMPOS_CONTACTO = ['telefono', 'emailPersonal', 'direccion', 'estadoCivil'] as const;
+/** Contacto: el telefono se edita en la app; del ERP solo se completa si en la ficha esta vacio. */
+const CAMPOS_CONTACTO = ['telefono'] as const;
 type CampoContacto = (typeof CAMPOS_CONTACTO)[number];
 
 const ETIQUETAS: Record<CampoErp | CampoContacto | 'cargo' | 'area' | 'contacto' | 'baja', string> = {
@@ -67,17 +65,9 @@ const ETIQUETAS: Record<CampoErp | CampoContacto | 'cargo' | 'area' | 'contacto'
   apellidoPaterno: 'Apellido paterno',
   apellidoMaterno: 'Apellido materno',
   fechaNacimiento: 'Fecha de nacimiento',
-  genero: 'Genero',
   emailCorporativo: 'Correo corporativo',
   fechaIngreso: 'Fecha de ingreso',
-  salarioBasico: 'Salario basico (Bs)',
-  tipoContrato: 'Tipo de contrato',
-  banco: 'Banco',
-  numeroCuenta: 'Numero de cuenta',
   telefono: 'Telefono',
-  emailPersonal: 'Correo personal',
-  direccion: 'Direccion',
-  estadoCivil: 'Estado civil',
   cargo: 'Cargo',
   area: 'Area (por el cargo)',
   contacto: 'Contacto de emergencia',
@@ -88,7 +78,11 @@ const ETIQUETAS: Record<CampoErp | CampoContacto | 'cargo' | 'area' | 'contacto'
 const ESTADOS_DE_BAJA = new Set(['Left', 'Inactive']);
 
 /** cargo_fuera: el cargo del ERP no esta en el organigrama; no se aplica hasta agregarlo en Cargos. */
-export type ReglaCambio = 'erp' | 'si_vacio' | 'cargo_fuera' | 'baja';
+/**
+ * quitar: un dato que con la integracion vive solo en el ERP (ADR-055) y la app
+ * todavia tiene: se borra de la app. Su valor nunca se muestra ni se audita.
+ */
+export type ReglaCambio = 'erp' | 'si_vacio' | 'cargo_fuera' | 'baja' | 'quitar';
 
 /** El organigrama, para ubicar el cargo del ERP: nombres del catalogo, area de cada cargo y nombres de las areas. */
 interface Organigrama {
@@ -433,26 +427,17 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       ? [e.first_name, e.middle_name, e.last_name].filter(Boolean).join(' ')
       : (e.first_name || e.employee_name || '');
     const sep = separarNombre(completo);
-    const salario = typeof e.custom_gx_basic_salary === 'number' && e.custom_gx_basic_salary > 0 ? e.custom_gx_basic_salary : null;
     const texto = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
     const erp: Record<CampoErp, string | number | null> = {
       nombres: sep.nombres,
       apellidoPaterno: sep.apellidoPaterno,
       apellidoMaterno: sep.apellidoMaterno,
       fechaNacimiento: texto(e.date_of_birth),
-      genero: generoDesdeErp(e.gender),
       emailCorporativo: texto(e.company_email)?.toLowerCase() ?? null,
       fechaIngreso: texto(e.date_of_joining),
-      salarioBasico: salario,
-      tipoContrato: tipoContratoDesdeErp(e.employment_type),
-      banco: texto(e.bank_name),
-      numeroCuenta: texto(e.bank_ac_no),
     };
     const contacto: Record<CampoContacto, string | null> = {
       telefono: texto(e.cell_number),
-      emailPersonal: texto(e.personal_email)?.toLowerCase() ?? null,
-      direccion: texto(e.current_address),
-      estadoCivil: estadoCivilDesdeErp(e.marital_status),
     };
     return { erp, contacto, cargo: texto(e.designation), baja: !!e.status && ESTADOS_DE_BAJA.has(e.status) };
   }
@@ -464,13 +449,6 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     if (v instanceof Date) return v.toISOString().slice(0, 10);
     if (Prisma.Decimal.isDecimal(v)) return String(Number(v));
     return String(v);
-  }
-
-  /** Para mostrar: la cuenta del banco solo con sus ultimos 4. */
-  private mostrar(campo: string, v: string | null): string | null {
-    if (v === null) return null;
-    if (campo === 'numeroCuenta') return v.length > 4 ? `••••${v.slice(-4)}` : '••••';
-    return v;
   }
 
   private async organigrama(empresaId: number): Promise<Organigrama> {
@@ -502,13 +480,20 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       const erpTexto = String(delErp);
       const actual = this.actual(ficha, campo);
       if (actual !== erpTexto) {
-        cambios.push({ campo, etiqueta: ETIQUETAS[campo], regla: 'erp', actual: this.mostrar(campo, actual), delErp: this.mostrar(campo, erpTexto) });
+        cambios.push({ campo, etiqueta: ETIQUETAS[campo], regla: 'erp', actual, delErp: erpTexto });
       }
     }
     for (const campo of CAMPOS_CONTACTO) {
       const delErp = v.contacto[campo];
       if (delErp && !this.actual(ficha, campo)) {
         cambios.push({ campo, etiqueta: ETIQUETAS[campo], regla: 'si_vacio', actual: null, delErp });
+      }
+    }
+    // Lo que vive solo en el ERP no se queda en la app: se borra la copia, sin mostrar su valor.
+    for (const campo of CAMPOS_SOLO_EN_EL_ERP) {
+      const v = ficha ? (ficha as Record<string, unknown>)[campo] : null;
+      if (v !== null && v !== undefined && v !== '') {
+        cambios.push({ campo, etiqueta: ETIQUETAS_SOLO_ERP[campo], regla: 'quitar', actual: 'Cargado en la app', delErp: 'Queda solo en el ERP' });
       }
     }
     if (e.person_to_be_contacted?.trim() && !(ficha?.contactos.length)) {
@@ -593,8 +578,6 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       const e = porId.get(v.erpEmpleado!);
       const { cambios } = e ? this.cambiosDe(e, v.empleado.ficha, v.empleado.activo, org, v.empleado.areaId) : { cambios: [] };
       const alErp = e ? this.contactoAlErp(e, v.empleado.ficha) : [];
-      // Sin estos datos el ERP rechaza cualquier cambio del empleado (el contacto incluido).
-      const faltanEnElErp = e && alErp.length ? faltanObligatoriosErp(e) : [];
       return {
         empleadoId: v.empleadoId,
         sucursal: v.empleado.sucursal.codigo,
@@ -605,7 +588,6 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
         datosTraidos: v.datosTraidos,
         cambios,
         alErp,
-        faltanEnElErp,
       };
     });
     const todos = fichas.flatMap((f) => f.cambios);
@@ -615,8 +597,9 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
         vinculadas: fichas.length,
         conCambios: fichas.filter((f) => f.cambios.some((c) => c.regla !== 'cargo_fuera') || f.alErp.length > 0).length,
         contactosAlErp: fichas.filter((f) => f.alErp.length > 0).length,
-        contactosQueElErpRechaza: fichas.filter((f) => f.faltanEnElErp.length > 0).length,
         datos: todos.filter((c) => (c.regla === 'erp' || c.regla === 'si_vacio') && c.campo !== 'cargo' && c.campo !== 'area').length,
+        /** Datos que son solo del ERP y la app todavia tiene: se borran de la app (ADR-055). */
+        aQuitar: todos.filter((c) => c.regla === 'quitar').length,
         /** Cargos del ERP que cambian en la app (mueven el organigrama). */
         cargos: todos.filter((c) => c.campo === 'cargo' && c.regla === 'erp').length,
         /** Cargos del ERP que no estan en el catalogo del organigrama. */
@@ -661,6 +644,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       const valores = this.valoresDelErp(e);
       const datos: Prisma.EmpleadoFichaUncheckedUpdateInput = {};
       const antes: Record<string, string | null> = {};
+      const quitados: string[] = [];
       for (const c of cambios) {
         // El cargo (y el area que trae) va aparte, como en el organigrama.
         if (c.campo === 'cargo' || c.campo === 'area') continue;
@@ -669,11 +653,11 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
           antes[campo] = this.actual(v.empleado.ficha, campo);
           const val = valores.erp[campo];
           (datos as Record<string, unknown>)[campo] =
-            campo === 'fechaNacimiento' || campo === 'fechaIngreso'
-              ? new Date(`${String(val)}T00:00:00Z`)
-              : campo === 'salarioBasico'
-                ? new Prisma.Decimal(Number(val))
-                : val;
+            campo === 'fechaNacimiento' || campo === 'fechaIngreso' ? new Date(`${String(val)}T00:00:00Z`) : val;
+        } else if (c.regla === 'quitar') {
+          // Se borra sin guardar el valor en ningun lado (ni en la auditoria).
+          (datos as Record<string, unknown>)[c.campo] = null;
+          quitados.push(c.campo);
         } else if (c.regla === 'si_vacio' && c.campo !== 'contacto') {
           const campo = c.campo as CampoContacto;
           antes[campo] = null;
@@ -707,15 +691,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
         }
         await tx.erpVinculo.update({
           where: { empleadoId: v.empleadoId },
-          data: {
-            camposErp,
-            datosTraidos: new Date(),
-            // Sueldo, aportes y lo demas de la ficha del ERP, ordenados: solo se muestran (ADR-053).
-            datosErp: {
-              planilla: planillaDesdeErp(e as unknown as Record<string, unknown>),
-              otros: otrosDatosErp(e as unknown as Record<string, unknown>),
-            } as unknown as Prisma.InputJsonObject,
-          },
+          data: { camposErp, datosTraidos: new Date() },
         });
       });
       const cambiaCargo = !!cargo && cambios.some((c) => c.campo === 'cargo' && c.regla === 'erp');
@@ -727,7 +703,9 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
         fichasCambiadas++;
         await this.auditar(u, 'erp.traer_datos', 'empleado_ficha', String(v.empleadoId), antes, {
           erpEmpleado: v.erpEmpleado,
-          campos: Object.keys(datos),
+          campos: Object.keys(datos).filter((c) => !quitados.includes(c)),
+          // Solo los nombres: el valor de lo que se borro no se guarda.
+          ...(quitados.length ? { quitados } : {}),
           contacto: traeContacto,
           baja: daDeBaja,
           ...(cambiaCargo ? { cargo } : {}),

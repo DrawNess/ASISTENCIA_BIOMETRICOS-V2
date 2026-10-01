@@ -2,7 +2,7 @@
 <div class="no-print mb-5 flex flex-wrap items-end justify-between gap-3">
   <div>
     <h1>Kardex del trabajador</h1>
-    <p class="text-gx-muted text-sm">Datos, asistencia, vacaciones, permisos, sueldo, documentos e historial en una página.</p>
+    <p class="text-gx-muted text-sm">Datos, asistencia, vacaciones, permisos, documentos e historial en una página.</p>
   </div>
   <div class="flex flex-wrap gap-2">
     <p-button label="Volver" icon="pi pi-arrow-left" [text]="true" (onClick)="volver()" />
@@ -50,10 +50,6 @@
           </dd>
         </div>
         <div>
-          <dt class="text-gx-muted text-xs font-semibold">Contrato</dt>
-          <dd>{{ f?.tipoContrato ?? '—' }}</dd>
-        </div>
-        <div>
           <dt class="text-gx-muted text-xs font-semibold">Reporta a</dt>
           <dd>{{ k.jefeDirecto?.nombres ?? '—' }} <span class="text-gx-muted text-xs">{{ k.jefeDirecto?.via ?? '' }}</span></dd>
         </div>
@@ -68,10 +64,6 @@
         <div>
           <dt class="text-gx-muted text-xs font-semibold">En el ERP</dt>
           <dd>{{ k.erp ? k.erp.empleado : 'Sin vínculo' }}</dd>
-        </div>
-        <div>
-          <dt class="text-gx-muted text-xs font-semibold">Carnet</dt>
-          <dd>{{ f?.ci ?? '—' }}</dd>
         </div>
         <div>
           <dt class="text-gx-muted text-xs font-semibold">Nacimiento</dt>
@@ -250,27 +242,29 @@
     </div>
   </div>
 
-  <!-- Sueldo y aportes -->
-  @if (k.erp?.datos; as de) {
-    <div class="mb-4">
-      <app-datos-erp [datos]="de" [empleado]="k.erp!.empleado" />
-    </div>
-  } @else if (f?.salarioBasico) {
-    <div class="gx-card mb-4">
-      <h2>Sueldo</h2>
-      <p class="mt-1 text-sm">Salario básico <b>{{ bs(f!.salarioBasico) }}</b> <span class="text-gx-muted">· de la ficha de la app</span></p>
-    </div>
+  <!-- Sueldo y aportes: solo el admin (ADR-055); con el ERP, leidos al momento -->
+  @if (k.puedeVerSueldo) {
+    @if (k.erp) {
+      <div class="mb-4">
+        <app-sueldo-erp [empleadoId]="empleadoId" />
+      </div>
+    } @else if (k.sueldoApp) {
+      <div class="gx-card mb-4">
+        <h2>Sueldo</h2>
+        <p class="mt-1 text-sm">Salario básico <b>{{ bs(k.sueldoApp) }}</b> <span class="text-gx-muted">· de la ficha de la app; solo lo ve el admin</span></p>
+      </div>
+    }
   }
 
-  <!-- Legajo -->
+  <!-- Documentos del expediente: tiene / no tiene (ADR-055) -->
   <div class="mb-4">
-    <app-legajo [empleadoId]="empleadoId" />
+    <app-requisitos [empleadoId]="empleadoId" [inicial]="k.requisitos" />
   </div>
 
   <!-- Historial -->
   <div class="gx-card mb-4">
     <h2>Historial</h2>
-    <p class="text-gx-muted mt-1 text-xs">Lo que quedó en la auditoría: cargo, rol, ficha, datos del ERP, marcas a mano, permisos y legajo.</p>
+    <p class="text-gx-muted mt-1 text-xs">Lo que quedó en la auditoría: cargo, rol, ficha, datos del ERP, marcas a mano, permisos, documentos y quién miró el sueldo.</p>
     @if (k.historial.length) {
       <ul class="mt-3 flex flex-col gap-2">
         @for (h of k.historial; track h.id) {
