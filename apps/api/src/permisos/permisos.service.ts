@@ -93,9 +93,13 @@ export class PermisosService {
     if (input.fechaDesde > input.fechaHasta) {
       throw new BadRequestException('El rango de fechas es invalido');
     }
+    // El empleado tiene que ser de la misma empresa: un id de otra no se acepta.
+    const deLaEmpresa = await db.empleado.findFirst({ where: { id: empleadoId, empresaId: u.empresaId }, select: { id: true } });
+    if (!deLaEmpresa) throw new NotFoundException('Empleado no encontrado');
 
     const solape = await db.permiso.findFirst({
       where: {
+        empresaId: u.empresaId,
         empleadoId,
         estado: { in: ['solicitado', 'aprobado_jefe', 'aprobado'] },
         fechaDesde: { lte: fecha(input.fechaHasta) },
@@ -174,7 +178,7 @@ export class PermisosService {
     if (!u.empleadoId) return [];
     return this.conEtapa(
       await this.prisma.client.permiso.findMany({
-        where: { empleadoId: u.empleadoId },
+        where: { empresaId: u.empresaId, empleadoId: u.empleadoId },
         include: INCLUIR,
         orderBy: { id: 'desc' },
         take: 50,
@@ -229,7 +233,7 @@ export class PermisosService {
   }
 
   async aprobar(u: UsuarioSesion, id: number) {
-    const permiso = await this.obtener(u, id);
+    const permiso = await this.obtenerParaResolver(u, id);
     if (permiso.estado === 'solicitado') {
       await this.autorizarEtapaJefe(u, permiso);
       // Sin nadie que apruebe arriba, RRHH es la unica etapa: una sola
@@ -275,7 +279,7 @@ export class PermisosService {
   }
 
   async rechazar(u: UsuarioSesion, id: number, motivo: string) {
-    const permiso = await this.obtener(u, id);
+    const permiso = await this.obtenerParaResolver(u, id);
     if (permiso.estado !== 'solicitado' && permiso.estado !== 'aprobado_jefe') {
       throw new BadRequestException(`El permiso esta en estado ${permiso.estado}`);
     }
@@ -620,6 +624,19 @@ export class PermisosService {
   }
 
   /**
+   * Para aprobar o rechazar: quien no esta en la linea del permiso (RRHH,
+   * el aprobador anotado o la cadena de mando del empleado) recibe "no
+   * encontrado", sin saber en que estado esta ni de quien es.
+   */
+  private async obtenerParaResolver(u: UsuarioSesion, id: number) {
+    const permiso = await this.obtener(u, id);
+    if (tiene(u, 'permisos.gestionar') || permiso.aprobadorUsuarioIds.includes(u.id)) return permiso;
+    const cadena = await this.areas.cadenaDeMando(u.empresaId, permiso.empleadoId);
+    if (!cadena.includes(u.id)) throw new NotFoundException();
+    return permiso;
+  }
+
+  /**
    * El hilo es privado: solo la linea que interviene en el permiso — el
    * empleado, quien lo solicito por el, el jefe de su area y rrhh/admin.
    * Un jefe de OTRA area no lo ve, aunque tenga el rol.
@@ -781,6 +798,7 @@ export class PermisosService {
       const solape = await this.prisma.client.permiso.findFirst({
         where: {
           id: { not: id },
+          empresaId: u.empresaId,
           empleadoId: permiso.empleadoId,
           estado: { in: ['solicitado', 'aprobado_jefe', 'aprobado'] },
           fechaDesde: { lte: fecha(hasta) },

@@ -129,6 +129,10 @@ export class GestionController {
       where: { id, empresaId: u.empresaId },
     });
     if (!previo) throw new NotFoundException();
+    await this.prisma.exigirDeLaEmpresa(u.empresaId, {
+      areaId: data.areaId,
+      dispositivoId: data.dispositivoHabitualId,
+    });
     const actualizado = await this.prisma.client.empleado.update({ where: { id }, data });
     await this.auditar(u, 'empleado.editar', 'empleado', id, previo, actualizado);
     // Cambiar de area o dar de baja mueve la cadena de mando: los roles la siguen (ADR-024).
@@ -384,6 +388,7 @@ export class GestionController {
   @Permiso('configuracion.gestionar')
   async crearSucursal(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
     const data = parse(sucursalCrear, body);
+    await this.prisma.exigirDeLaEmpresa(u.empresaId, { horarioSemanalId: data.horarioSemanalId });
     const codigo = normalizarCodigo(data.codigo);
     if (!codigo) throw new BadRequestException('El codigo debe tener letras o numeros');
     const existe = await this.prisma.client.sucursal.findUnique({
@@ -409,6 +414,7 @@ export class GestionController {
       where: { id, empresaId: u.empresaId },
     });
     if (!previo) throw new NotFoundException();
+    await this.prisma.exigirDeLaEmpresa(u.empresaId, { horarioSemanalId: data.horarioSemanalId });
     const patch: Record<string, unknown> = { ...data };
     if (data.codigo !== undefined) {
       const codigo = normalizarCodigo(data.codigo);
@@ -508,6 +514,10 @@ export class GestionController {
       where: { id, empresaId: u.empresaId },
     });
     if (!previo) throw new NotFoundException();
+    await this.prisma.exigirDeLaEmpresa(u.empresaId, {
+      sucursalId: data.sucursalId,
+      horarioSemanalId: data.horarioSemanalId,
+    });
     const disp = await this.prisma.client.dispositivo.update({ where: { id }, data });
     await this.auditar(u, 'dispositivo.editar', 'dispositivo', id, previo, disp);
 

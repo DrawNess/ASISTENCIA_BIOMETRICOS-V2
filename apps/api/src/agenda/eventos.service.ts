@@ -48,6 +48,9 @@ export interface EditarEventoInput {
   repetir?: Repetir | null;
 }
 
+/** Hasta cuantos dias mira el aviso de invitados de permiso. */
+const MAX_DIAS_AUSENTES = 62;
+
 const INCLUIR_PARTICIPANTES = {
   participantes: {
     include: { usuario: { select: { id: true, nombreCompleto: true, email: true } } },
@@ -104,7 +107,7 @@ export class EventosService {
       invitados: invitados.length,
       grupos: grupo.etiquetas.map((g) => g.etiqueta),
     });
-    const ausentes = await this.ausentesEntre(u.empresaId, invitados, inicia, termina);
+    const ausentes = await this.ausentesEntre(u, invitados, inicia, termina);
     return { ...evento, sinCuenta: grupo.sinCuenta, ausentes };
   }
 
@@ -117,16 +120,29 @@ export class EventosService {
     input: { inicia: string; termina: string; todoElDia?: boolean; participantes?: number[]; grupos?: GrupoRef[] },
   ) {
     const { inicia, termina } = rango(input.inicia, input.termina, input.todoElDia ?? false);
+    // Es un aviso para la fecha de un evento: no sirve para recorrer el
+    // calendario de permisos de la empresa.
+    if (termina.getTime() - inicia.getTime() > MAX_DIAS_AUSENTES * 86_400_000) {
+      throw new BadRequestException(`El rango no puede pasar de ${MAX_DIAS_AUSENTES} dias`);
+    }
     const grupo = await this.areas.expandirGrupos(u.empresaId, u, input.grupos ?? []);
-    const invitados = [...new Set([...(input.participantes ?? []), ...grupo.usuarioIds])].filter((x) => x !== u.id);
-    return this.ausentesEntre(u.empresaId, invitados, inicia, termina);
+    const invitados = await this.validarInvitados(u, [...(input.participantes ?? []), ...grupo.usuarioIds]);
+    return this.ausentesEntre(u, invitados, inicia, termina);
   }
 
-  private async ausentesEntre(empresaId: number, usuarioIds: number[], inicia: Date, termina: Date) {
+  /**
+   * El tipo de permiso (licencia medica, sin goce...) es dato de la persona:
+   * solo lo ve quien ve toda la agenda o el jefe de su equipo. El resto sabe
+   * que no esta disponible y las fechas, que es lo que necesita para el evento.
+   */
+  private async ausentesEntre(u: UsuarioSesion, usuarioIds: number[], inicia: Date, termina: Date) {
     if (usuarioIds.length === 0) return [];
+    const todos = tiene(u, 'agenda.todos');
+    const equipo =
+      !todos && tiene(u, 'agenda.equipo') ? new Set((await this.areas.equipoDe(u.empresaId, u.id)).usuarioIds) : new Set<number>();
     const permisos = await this.prisma.client.permiso.findMany({
       where: {
-        empresaId,
+        empresaId: u.empresaId,
         estado: 'aprobado',
         fechaDesde: { lte: termina },
         fechaHasta: { gte: new Date(inicia.toISOString().slice(0, 10) + 'T00:00:00Z') },
@@ -143,7 +159,7 @@ export class EventosService {
     return permisos.map((p) => ({
       usuarioId: p.empleado.usuario!.id,
       nombre: p.empleado.usuario!.nombreCompleto?.trim() || p.empleado.nombre,
-      tipo: p.tipo,
+      tipo: todos || equipo.has(p.empleado.usuario!.id) ? p.tipo : null,
       desde: p.fechaDesde.toISOString().slice(0, 10),
       hasta: p.fechaHasta.toISOString().slice(0, 10),
       medioDia: p.medioDia,
@@ -275,7 +291,7 @@ export class EventosService {
       { titulo: actualizado.titulo, inicia: actualizado.inicia, invitadosNuevos: nuevos.length },
     );
     const ausentes = await this.ausentesEntre(
-      u.empresaId,
+      u,
       actualizado.participantes.map((p) => p.usuarioId).filter((x) => x !== u.id),
       actualizado.inicia,
       actualizado.termina,
