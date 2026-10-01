@@ -19,6 +19,8 @@
 >   [`22_BITACORA_ERPNEXT.md`](22_BITACORA_ERPNEXT.md).
 > - **Qué hay que repetir en producción y por qué:**
 >   [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
+> - **La guía corta (cómo funciona, qué datos usa y cómo conectarla):**
+>   [`25_GUIA_INTEGRACION_ERPNEXT.md`](25_GUIA_INTEGRACION_ERPNEXT.md).
 
 Objetivo: tener conectadas las dos apps. La asistencia, los permisos y el
 organigrama viven acá; ERPNext usa esos datos para la planilla, las ventas y

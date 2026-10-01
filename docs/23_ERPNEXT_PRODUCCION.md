@@ -9,8 +9,10 @@ solo a producción.**
   [`19_INTEGRACION_ERPNEXT.md`](19_INTEGRACION_ERPNEXT.md).
 - Lo que se cambió en cada fase está en
   [`22_BITACORA_ERPNEXT.md`](22_BITACORA_ERPNEXT.md).
+- La guía corta, con los datos que usa y los pasos en orden:
+  [`25_GUIA_INTEGRACION_ERPNEXT.md`](25_GUIA_INTEGRACION_ERPNEXT.md).
 
-> **Estado (2026-09-30):** todavía no hay ERP de producción. Falta decidir
+> **Estado (2026-10-01):** todavía no hay ERP de producción. Falta decidir
 > dónde vive (doc 19 §7). Este documento es la lista para ese día.
 
 ## 1. Por qué hay que repetirlo
