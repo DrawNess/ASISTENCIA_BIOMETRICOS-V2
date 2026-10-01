@@ -898,8 +898,12 @@ la fase 1d.
   - **Género en el ERP:** sin él, el ERP no acepta el contacto de nadie.
     ¿Lo completa RRHH en el ERP, o lo cargamos en `gemmatex-dev` para
     probar?
-  - Subir la rama `feat/erpnext` y el tag `antes-de-erpnext`.
-  - Llevar el arreglo `eecc7ed` a `master`.
+- **Hecho el 2026-10-01:**
+  - los arreglos que también sirven sin el ERP están en `master`: guardar la
+    ficha con salario (`b89ef60`) y la seguridad de ADR-055 (`c358295`).
+    Se probaron con el código de `master` (35/35). Producción los recibe
+    con el próximo `deploy.sh`;
+  - la rama `feat/erpnext` y el tag `antes-de-erpnext` están subidos.
 - **Fases que siguen** (doc 19, §5): 4b (copia de saldos, a decidir), 5
   (planilla) y 6 (control).
 - **Producción:** lo que hay que repetir allá está en
