@@ -27,6 +27,17 @@ import { PrismaModule } from './prisma/prisma.module';
       pinoHttp: {
         level: 'info',
         redact: ['req.headers.cookie', 'req.headers.authorization'],
+        // El calendario ICS se lee sin sesion: el token de la URL es la llave
+        // y no puede quedar escrito en los logs.
+        serializers: {
+          req: (req: { url?: string; params?: Record<string, unknown> }) => {
+            if (req.url?.includes('/agenda/ics/')) {
+              req.url = req.url.replace(/\/agenda\/ics\/[^/?#]+/, '/agenda/ics/[oculto]');
+              if (req.params && 'archivo' in req.params) req.params = { archivo: '[oculto]' };
+            }
+            return req;
+          },
+        },
         transport:
           config.logFormat === 'pretty'
             ? { target: 'pino-pretty', options: { singleLine: true } }

@@ -105,6 +105,10 @@ export class ConfigService {
 
   async crearTolerancia(u: UsuarioSesion, input: ToleranciaInput) {
     this.validarAmbito(input);
+    await this.prisma.exigirDeLaEmpresa(u.empresaId, {
+      sucursalId: input.ambito === 'sucursal' ? input.sucursalId : null,
+      empleadoId: input.ambito === 'empleado' ? input.empleadoId : null,
+    });
     const regla = await this.prisma.client.reglaTolerancia.create({
       data: this.datosTolerancia(u.empresaId, input),
     });
@@ -114,6 +118,10 @@ export class ConfigService {
 
   async editarTolerancia(u: UsuarioSesion, id: number, input: ToleranciaInput) {
     this.validarAmbito(input);
+    await this.prisma.exigirDeLaEmpresa(u.empresaId, {
+      sucursalId: input.ambito === 'sucursal' ? input.sucursalId : null,
+      empleadoId: input.ambito === 'empleado' ? input.empleadoId : null,
+    });
     const previo = await this.prisma.client.reglaTolerancia.findFirst({
       where: { id, empresaId: u.empresaId },
     });

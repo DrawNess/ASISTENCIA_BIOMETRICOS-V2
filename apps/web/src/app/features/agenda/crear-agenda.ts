@@ -239,7 +239,8 @@ export class CrearAgenda {
     }
   }
 
-  etiquetaPermiso(tipo: string): string {
+  etiquetaPermiso(tipo: string | null): string {
+    if (!tipo) return 'no disponible';
     const e: Record<string, string> = {
       vacacion: 'vacaciones',
       licencia_medica: 'licencia medica',
@@ -629,7 +630,8 @@ function msg(e: unknown): string {
 interface Ausente {
   usuarioId: number;
   nombre: string;
-  tipo: string;
+  /** null: quien arma el evento no puede ver el tipo de permiso de esa persona. */
+  tipo: string | null;
   desde: string;
   hasta: string;
   medioDia: boolean;

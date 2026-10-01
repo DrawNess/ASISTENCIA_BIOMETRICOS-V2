@@ -366,6 +366,10 @@ export class HorariosService {
     if (tienePatron && !input.patronAncla) {
       throw new BadRequestException('El patron rotativo necesita una fecha de inicio (ancla)');
     }
+    await this.prisma.exigirDeLaEmpresa(u.empresaId, {
+      horarioSemanalId: input.horarioId,
+      patronId: input.patronId,
+    });
 
     const desde = new Date(`${input.desde}T00:00:00Z`);
     // cierra la asignacion vigente anterior el dia antes de "desde"
