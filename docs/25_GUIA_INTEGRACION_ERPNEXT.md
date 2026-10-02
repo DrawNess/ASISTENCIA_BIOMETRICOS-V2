@@ -261,7 +261,13 @@ Lo hace un administrador del ERP.
     . $HOME/.nvm/nvm.sh
     set -a; . ./.env; set +a
     pm2 restart asist-api --update-env
+    pm2 save
     ```
+    **`pm2 save` no se puede saltar.** Sin él, si el servidor se reinicia,
+    `pm2` levanta la API con la copia vieja, sin los datos del ERP, y la
+    integración vuelve a decir "Sin configurar". Pasó el 2026-10-01: el
+    servidor se reinició a las 17:16 y la copia de `pm2` era del 21 de
+    septiembre.
 
 ### En la app: Configuración → Integraciones
 
@@ -300,7 +306,7 @@ Lo hace el admin, o quien tenga el permiso "Integraciones".
 
 | Lo que se ve | Por qué | Qué hacer |
 |---|---|---|
-| Integraciones dice "Sin configurar" | La API no tomó el `.env` nuevo | Paso 12: reiniciar con `--update-env` después de cargar el `.env` |
+| Integraciones dice "Sin configurar" | La API no tomó el `.env` nuevo, o el servidor se reinició y `pm2` levantó una copia vieja | Paso 12, con `pm2 save` al final |
 | "Probar conexión" da error de clave (401 o 403) | La clave o el secreto están mal, o se generaron de nuevo | Paso 8 y actualizar el `.env` |
 | "La compañía no existe en el ERP" | `ERP_COMPANIA` no es el nombre exacto | Paso 9 |
 | El ERP no responde | El VPS no llega a esa dirección | Paso 1: probar el `ping` desde el VPS |
