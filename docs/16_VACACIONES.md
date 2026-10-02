@@ -96,3 +96,18 @@ En desarrollo, un script local (`scripts/dev/seed-vacaciones.sql`, fuera del
 repo por `.gitignore`) inventa fechas de ingreso de todo tipo, género, salario
 y algunos movimientos para ver el módulo con números. **No se corre en
 producción.**
+
+## 7. Con el ERP
+
+El saldo lo sigue calculando la app. Con la integración, el ERP lo refleja
+(ADR-051 y ADR-056; guía en
+[`25_GUIA_INTEGRACION_ERPNEXT.md`](25_GUIA_INTEGRACION_ERPNEXT.md)):
+- **Cada vacación aprobada va como licencia de "Vacación"** (sección 5 de
+  Integraciones).
+- **El saldo va como una asignación de "Vacación" por persona** (sección 6),
+  desde su fecha de ingreso, con lo ganado más los ajustes de esta pantalla.
+  Las licencias la consumen, así el ERP muestra el mismo saldo.
+- **Un ajuste o un aniversario nuevo** actualiza la asignación en los
+  siguientes 10 minutos.
+- **La fecha de ingreso viene del ERP:** si cambia allá, cambian lo ganado
+  aquí y la asignación allá.

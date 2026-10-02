@@ -5,6 +5,7 @@ import {
   contactoHaciaErp,
   diferenciasContacto,
   ETIQUETAS_CONTACTO_ERP,
+  horaParaErp,
   type CampoContactoErp,
   nombrePropio,
   separarNombre,
@@ -26,6 +27,7 @@ import { ErpColaService } from './erp-cola.service';
 import { ErpMarcasService } from './erp-marcas.service';
 import { ErpAsistenciaService } from './erp-asistencia.service';
 import { ErpPermisosService } from './erp-permisos.service';
+import { ErpVacacionesService } from './erp-vacaciones.service';
 import { ErpnextCliente, type EmpleadoErpDto } from './erpnext.cliente';
 
 /** Como salio la ultima actualizacion automatica (para la pantalla). */
@@ -130,6 +132,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     private readonly marcas: ErpMarcasService,
     private readonly asistencia: ErpAsistenciaService,
     private readonly permisosErp: ErpPermisosService,
+    private readonly vacacionesErp: ErpVacacionesService,
   ) {}
 
   onModuleInit(): void {
@@ -173,6 +176,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       marcas: a.marcas,
       asistencia: a.asistencia,
       permisos: a.permisos,
+      vacaciones: a.vacaciones,
       ultimaAutomatica: (ultima?.valor ?? null) as
         | { cuando: string; ok: boolean; fichasCambiadas?: number; bajas?: number; error?: string }
         | null,
@@ -188,6 +192,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       marcas?: boolean;
       asistencia?: boolean;
       permisos?: boolean;
+      vacaciones?: boolean;
     },
   ) {
     const previo = await this.ajuste(u.empresaId);
@@ -198,6 +203,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       marcas: input.marcas ?? previo.marcas,
       asistencia: input.asistencia ?? previo.asistencia,
       permisos: input.permisos ?? previo.permisos,
+      vacaciones: input.vacaciones ?? previo.vacaciones,
     };
     if (nuevo.activa && !this.erp.configurado) {
       throw new BadRequestException('Falta la direccion o la clave del ERP en el servidor');
@@ -214,6 +220,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     if (nuevo.activa && nuevo.marcas) void this.marcas.tick();
     if (nuevo.activa && nuevo.asistencia) void this.asistencia.tick();
     if (nuevo.activa && nuevo.permisos) void this.permisosErp.tick();
+    if (nuevo.activa && nuevo.vacaciones) void this.vacacionesErp.tick();
     return this.estado(u.empresaId);
   }
 
@@ -786,6 +793,25 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     const n = await this.permisosErp.reintentar(u.empresaId);
     if (n) await this.auditar(u, 'erp.reintentar_permisos', 'erp_permiso', null, null, { cantidad: n });
     return { reintentados: n };
+  }
+
+  // ---------- saldos de vacaciones al ERP (fase 4b) ----------
+
+  resumenVacaciones(u: UsuarioSesion) {
+    return this.vacacionesErp.resumen(u.empresaId);
+  }
+
+  async reintentarVacaciones(u: UsuarioSesion) {
+    const n = await this.vacacionesErp.reintentar(u.empresaId);
+    if (n) await this.auditar(u, 'erp.reintentar_vacaciones', 'erp_vacacion', null, null, { cantidad: n });
+    return { reintentados: n };
+  }
+
+  /** El saldo de la app contra el del ERP, persona por persona (hoy, en la zona de la empresa). */
+  async compararVacaciones(u: UsuarioSesion) {
+    const empresa = await this.prisma.client.empresa.findUnique({ where: { id: u.empresaId }, select: { timezone: true } });
+    const hoy = horaParaErp(new Date(), empresa?.timezone ?? 'America/La_Paz').slice(0, 10);
+    return this.vacacionesErp.comparar(u.empresaId, hoy);
   }
 
   // ---------- envios al ERP ----------

@@ -13,6 +13,7 @@ const configSchema = z.object({
   marcas: z.boolean().optional(),
   asistencia: z.boolean().optional(),
   permisos: z.boolean().optional(),
+  vacaciones: z.boolean().optional(),
 });
 
 const vinculoSchema = z.object({
@@ -124,6 +125,23 @@ export class IntegracionesController {
   @HttpCode(200)
   reintentarPermisos(@UsuarioActual() u: UsuarioSesion) {
     return this.integraciones.reintentarPermisos(u);
+  }
+
+  @Get('vacaciones')
+  vacaciones(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.resumenVacaciones(u);
+  }
+
+  @Post('vacaciones/reintentar')
+  @HttpCode(200)
+  reintentarVacaciones(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.reintentarVacaciones(u);
+  }
+
+  /** El saldo de la app contra el del ERP: lee el ERP persona por persona. */
+  @Get('vacaciones/comparar')
+  compararVacaciones(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.compararVacaciones(u);
   }
 
   @Get('envios')

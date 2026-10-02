@@ -837,6 +837,28 @@ model ErpPermiso {
   @@map("erp_permiso")
 }
 
+/// Saldo de vacaciones mandado al ERP (fase 4b, ADR-056): una asignacion de
+/// "Vacación" por persona del ERP, con los dias ganados mas los ajustes de la
+/// app. Las licencias de la fase 4a la consumen.
+model ErpVacacion {
+  empresaId     Int      @map("empresa_id")
+  erpEmpleado   String   @map("erp_empleado")
+  erpAsignacion String?  @map("erp_asignacion") // 'HR-LAL-2026-00001'; NULL si no se mando
+  /// Fecha de ingreso (desde cuando vale la asignacion) y dias mandados
+  desde         DateTime? @db.Date
+  dias          Float?
+  /// desde|dias: si cambia, se actualiza en el ERP
+  huella        String?
+  /// enviada | revisar (la app no la manda: sin fecha, fechas distintas o negativa) | error (el ERP no la acepto)
+  estado        String
+  ultimoError   String?  @map("ultimo_error")
+  actualizada   DateTime @default(now()) @db.Timestamptz(6)
+
+  @@id([empresaId, erpEmpleado])
+  @@index([empresaId, estado])
+  @@map("erp_vacacion")
+}
+
 /// Requisitos documentales de cada persona, sin archivos (ADR-055): solo si
 /// se tiene o no. Sin integracion, RRHH los marca aca; con el ERP se leen de
 /// alla al momento y esta tabla no se usa.

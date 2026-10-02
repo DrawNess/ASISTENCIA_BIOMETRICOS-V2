@@ -19,6 +19,7 @@ interface EstadoErp {
   marcas: boolean;
   asistencia: boolean;
   permisos: boolean;
+  vacaciones: boolean;
   ultimaAutomatica: { cuando: string; ok: boolean; fichasCambiadas?: number; bajas?: number; error?: string } | null;
 }
 
@@ -177,6 +178,22 @@ interface PermisosErp {
   trabajador: { enCurso: boolean; pausaHasta: string | null; ultimoError: string | null; ultimaVuelta: string | null };
 }
 
+interface VacacionesErp {
+  plan: { personas: number; conSaldo: number; porMandar: number; porCambiar: number; porAnular: number };
+  enErp: number;
+  revisar: number;
+  errores: number;
+  motivos: Array<{ estado: 'error' | 'revisar'; motivo: string | null; cantidad: number }>;
+  trabajador: { enCurso: boolean; pausaHasta: string | null; ultimoError: string | null; ultimaVuelta: string | null };
+}
+
+interface ComparacionVacaciones {
+  personas: number;
+  iguales: number;
+  distintas: number;
+  detalle: Array<{ erpEmpleado: string; nombre: string; app: number; erp: number | null; diferencia: number | null; error?: string }>;
+}
+
 /** Que tipo de licencia del ERP recibe cada tipo de permiso de la app (ADR-051). */
 const TIPOS_A_LICENCIA: Array<{ app: string; erp: string; nota: string }> = [
   { app: 'Vacación y a cuenta de vacación', erp: 'Vacación', nota: 'con goce' },
@@ -274,6 +291,10 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
   private refresco: ReturnType<typeof setTimeout> | null = null;
   readonly permisos = signal<PermisosErp | null>(null);
   readonly cargandoPermisos = signal(false);
+  readonly vacaciones = signal<VacacionesErp | null>(null);
+  readonly cargandoVacaciones = signal(false);
+  readonly comparacion = signal<ComparacionVacaciones | null>(null);
+  readonly comparando = signal(false);
   readonly tiposALicencia = TIPOS_A_LICENCIA;
   readonly asistencia = signal<AsistenciaErp | null>(null);
   readonly cargandoAsistencia = signal(false);
@@ -351,6 +372,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
           this.cargarMarcas(),
           this.cargarAsistencia(),
           this.cargarPermisos(),
+          this.cargarVacaciones(),
         ]);
       }
     } catch (e) {
@@ -378,6 +400,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     marcas?: boolean;
     asistencia?: boolean;
     permisos?: boolean;
+    vacaciones?: boolean;
   }): Promise<void> {
     this.guardando.set(true);
     try {
@@ -419,7 +442,15 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
           detail: cambio.permisos ? 'Primero se prepara el ERP; después van las licencias' : 'No se manda ni se anula nada en el ERP',
         });
       }
+      if (cambio.vacaciones !== undefined) {
+        this.toast.add({
+          severity: 'success',
+          summary: cambio.vacaciones ? 'Saldos de vacaciones al ERP prendido' : 'Saldos de vacaciones al ERP apagado',
+          detail: cambio.vacaciones ? 'Va una asignación por persona; las licencias ya mandadas la consumen' : 'No se manda ni se cambia nada en el ERP',
+        });
+      }
       if (cambio.permisos !== undefined || cambio.activa !== undefined) setTimeout(() => void this.cargarPermisos(), 1500);
+      if (cambio.vacaciones !== undefined || cambio.activa !== undefined) setTimeout(() => void this.cargarVacaciones(), 1500);
       if (cambio.marcas !== undefined || cambio.activa !== undefined) await this.cargarMarcas();
       if (cambio.asistencia !== undefined || cambio.activa !== undefined) await this.cargarAsistencia();
       if (cambio.compania !== undefined) await this.cargarPersonas();
@@ -738,6 +769,59 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     }
   }
 
+  // ---------- saldos de vacaciones al ERP (fase 4b) ----------
+
+  async cargarVacaciones(): Promise<void> {
+    this.cargandoVacaciones.set(true);
+    try {
+      const v = await this.api.get<VacacionesErp>('/integraciones/erpnext/vacaciones');
+      this.vacaciones.set(v);
+      if (v.trabajador.enCurso) setTimeout(() => void this.cargarVacaciones(), 3000);
+    } catch (e) {
+      this.error(e, 'No se pudo leer el estado de los saldos de vacaciones');
+    } finally {
+      this.cargandoVacaciones.set(false);
+    }
+  }
+
+  cambiarVacaciones(prender: boolean): void {
+    if (!prender) {
+      void this.guardar({ vacaciones: false });
+      return;
+    }
+    const v = this.vacaciones()?.plan;
+    const van = v ? v.porMandar + v.porCambiar : 0;
+    this.confirmar.confirm({
+      header: 'Mandar los saldos de vacaciones al ERP',
+      message: `Va una asignación de "Vacación" para ${this.num(van)} ${van === 1 ? 'persona' : 'personas'}, desde su fecha de ingreso, con los días ganados más los ajustes de la app. Las licencias que ya se mandan la consumen: el saldo del ERP queda igual al de la app. El ERP no calcula nada.`,
+      acceptLabel: 'Mandar',
+      rejectLabel: 'Volver',
+      accept: () => void this.guardar({ vacaciones: true }),
+      reject: () => this.estado.update((e) => (e ? { ...e } : e)),
+    });
+  }
+
+  async reintentarVacaciones(): Promise<void> {
+    try {
+      const r = await this.api.post<{ reintentados: number }>('/integraciones/erpnext/vacaciones/reintentar', {});
+      this.toast.add({ severity: 'success', summary: `${r.reintentados} ${r.reintentados === 1 ? 'persona' : 'personas'} otra vez en camino` });
+      setTimeout(() => void this.cargarVacaciones(), 2000);
+    } catch (e) {
+      this.error(e, 'No se pudo reintentar');
+    }
+  }
+
+  async compararVacaciones(): Promise<void> {
+    this.comparando.set(true);
+    try {
+      this.comparacion.set(await this.api.get<ComparacionVacaciones>('/integraciones/erpnext/vacaciones/comparar'));
+    } catch (e) {
+      this.error(e, 'No se pudieron comparar los saldos');
+    } finally {
+      this.comparando.set(false);
+    }
+  }
+
   // ---------- envios al ERP ----------
 
   async cargarEnvios(): Promise<void> {
@@ -763,8 +847,8 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
   }
 
   /** 26062 → "26.062", como el resto de la app. */
-  num(n: number): string {
-    return n.toLocaleString('es-BO');
+  num(n: number, decimales?: number): string {
+    return decimales === undefined ? n.toLocaleString('es-BO') : n.toLocaleString('es-BO', { maximumFractionDigits: decimales });
   }
 
   /** Los campos del ERP en palabras: "teléfono, dirección". */

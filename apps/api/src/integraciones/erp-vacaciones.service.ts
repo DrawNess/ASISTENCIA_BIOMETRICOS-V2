@@ -1,0 +1,372 @@
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  asignacionVacacionErp,
+  HASTA_ASIGNACION_ERP,
+  huellaAsignacion,
+  PROBLEMAS_VACACION_ERP,
+  TIPO_VACACION_ERP,
+  type AsignacionVacacionErp,
+  type FichaVacacionErp,
+  type ProblemaVacacionErp,
+} from '@asistencia/domain';
+import { PrismaService } from '../prisma/prisma.service';
+import { VacacionesService } from '../vacaciones/vacaciones.service';
+import { config } from '../config';
+import { CLAVE_AJUSTE_ERP, erpConfigurado, leerAjusteErp } from './ajuste-erp';
+import { ErpnextCliente, ErrorDelErp } from './erpnext.cliente';
+
+const CADA_MS = 10 * 60_000;
+const ESPERAS_MIN = [1, 5, 15, 60];
+
+interface Deseada {
+  erpEmpleado: string;
+  nombre: string;
+  asignacion: AsignacionVacacionErp | null;
+  problema: ProblemaVacacionErp | null;
+}
+
+interface Fila {
+  erpEmpleado: string;
+  erpAsignacion: string | null;
+  huella: string | null;
+  desde: Date | null;
+  estado: string;
+}
+
+type Accion =
+  | { tipo: 'crear'; d: Deseada & { asignacion: AsignacionVacacionErp } }
+  | { tipo: 'actualizar'; d: Deseada & { asignacion: AsignacionVacacionErp }; f: Fila }
+  | { tipo: 'recrear'; d: Deseada & { asignacion: AsignacionVacacionErp }; f: Fila }
+  | { tipo: 'anular'; f: Fila }
+  | { tipo: 'revisar'; d: Deseada };
+
+/**
+ * El saldo de vacaciones al ERP (fase 4b, ADR-056), como cuenta corriente.
+ * Cada 10 minutos, con la integracion y la opcion prendidas:
+ * 1. Deja listo el tipo "Vacación" (con saldo negativo permitido: el saldo
+ *    lo lleva la app).
+ * 2. Por cada persona del ERP vinculada calcula su asignacion (ganados +
+ *    ajustes de la app, desde la fecha de ingreso) y la compara con
+ *    `erp_vacacion`: crea la que falta, cambia los dias de la que cambio
+ *    (el ERP lo permite en una asignacion confirmada), y la anula si la
+ *    persona ya no esta vinculada o no tiene nada.
+ * Las licencias de la fase 4a consumen la asignacion: el saldo del ERP es el
+ * de la app. "Comparar saldos" lo verifica persona por persona.
+ */
+@Injectable()
+export class ErpVacacionesService implements OnModuleInit, OnModuleDestroy {
+  private readonly log = new Logger('ERPNext');
+  private temporizador: ReturnType<typeof setInterval> | null = null;
+  private primera: ReturnType<typeof setTimeout> | null = null;
+  private enCurso = false;
+  private fallos = 0;
+  private usuarioErp: string | null = null;
+  private readonly estado: { pausaHasta: Date | null; ultimoError: string | null; ultimaVuelta: Date | null } = {
+    pausaHasta: null,
+    ultimoError: null,
+    ultimaVuelta: null,
+  };
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly erp: ErpnextCliente,
+    private readonly vacaciones: VacacionesService,
+  ) {}
+
+  onModuleInit(): void {
+    if (!erpConfigurado()) return;
+    this.primera = setTimeout(() => void this.tick(), 150_000);
+    this.temporizador = setInterval(() => void this.tick(), CADA_MS);
+  }
+
+  onModuleDestroy(): void {
+    if (this.primera) clearTimeout(this.primera);
+    if (this.temporizador) clearInterval(this.temporizador);
+  }
+
+  async tick(): Promise<void> {
+    if (this.enCurso || (this.estado.pausaHasta && this.estado.pausaHasta > new Date())) return;
+    this.enCurso = true;
+    try {
+      const ajustes = await this.prisma.client.ajuste.findMany({ where: { clave: CLAVE_AJUSTE_ERP }, select: { empresaId: true } });
+      for (const { empresaId } of ajustes) {
+        const a = await leerAjusteErp(this.prisma, empresaId);
+        if (!a.activa || !a.vacaciones) continue;
+        const compania = a.compania || config.erp.compania;
+        if (!compania) continue;
+        await this.sincronizar(empresaId, compania);
+      }
+      this.fallos = 0;
+      this.estado.pausaHasta = null;
+      this.estado.ultimoError = null;
+    } catch (e) {
+      this.fallos++;
+      const espera = ESPERAS_MIN[Math.min(this.fallos, ESPERAS_MIN.length) - 1]!;
+      this.estado.pausaHasta = new Date(Date.now() + espera * 60_000);
+      this.estado.ultimoError = (e as Error).message.slice(0, 300);
+      this.log.warn(`Saldos de vacaciones al ERP en pausa ${espera} min: ${(e as Error).message}`);
+    } finally {
+      this.estado.ultimaVuelta = new Date();
+      this.enCurso = false;
+    }
+  }
+
+  private async sincronizar(empresaId: number, compania: string): Promise<void> {
+    await this.tipoListo();
+    this.usuarioErp ??= await this.erp.usuarioConectado();
+    const { acciones } = await this.planificar(empresaId);
+    let hechas = 0;
+    for (const a of acciones) {
+      if (a.tipo === 'revisar') {
+        await this.guardar(empresaId, a.d.erpEmpleado, {
+          estado: 'revisar',
+          ultimoError: PROBLEMAS_VACACION_ERP[a.d.problema!],
+        });
+        continue;
+      }
+      try {
+        if (a.tipo === 'anular') {
+          if (a.f.erpAsignacion) await this.erp.anular('Leave Allocation', a.f.erpAsignacion);
+          await this.prisma.client.erpVacacion.delete({ where: { empresaId_erpEmpleado: { empresaId, erpEmpleado: a.f.erpEmpleado } } });
+        } else if (a.tipo === 'actualizar') {
+          await this.erp.actualizar('Leave Allocation', a.f.erpAsignacion!, { new_leaves_allocated: a.d.asignacion.dias });
+          await this.guardar(empresaId, a.d.erpEmpleado, this.enviada(a.f.erpAsignacion!, a.d.asignacion));
+        } else {
+          if (a.tipo === 'recrear' && a.f.erpAsignacion) await this.erp.anular('Leave Allocation', a.f.erpAsignacion);
+          const nombre = await this.crearUna(compania, a.d);
+          await this.guardar(empresaId, a.d.erpEmpleado, this.enviada(nombre, a.d.asignacion));
+        }
+        hechas++;
+      } catch (e) {
+        if (!(e instanceof ErrorDelErp && e.permanente)) throw e;
+        await this.guardar(empresaId, a.tipo === 'anular' ? a.f.erpEmpleado : a.d.erpEmpleado, {
+          estado: 'error',
+          ultimoError: limpiar(e.message),
+        });
+      }
+    }
+    if (hechas) this.log.log(`Saldos de vacaciones al ERP: ${hechas} asignaciones creadas, cambiadas o anuladas`);
+  }
+
+  /** El tipo "Vacación" existe y permite saldo negativo (lo mismo que deja la fase 4a). */
+  private async tipoListo(): Promise<void> {
+    const deseado = { is_lwp: 0, allow_negative: 1, include_holiday: 0 };
+    const [x] = await this.erp.lista<{ name: string; is_lwp: number; allow_negative: number; include_holiday: number }>(
+      'Leave Type',
+      ['name', 'is_lwp', 'allow_negative', 'include_holiday'],
+      [['name', '=', TIPO_VACACION_ERP]],
+      1,
+    );
+    if (!x) await this.erp.crear('Leave Type', { leave_type_name: TIPO_VACACION_ERP, max_leaves_allowed: 0, ...deseado });
+    else if (x.is_lwp !== 0 || x.allow_negative !== 1 || x.include_holiday !== 0) {
+      await this.erp.actualizar('Leave Type', TIPO_VACACION_ERP, deseado);
+    }
+  }
+
+  /**
+   * Crea la asignacion. Si el ERP ya tiene una de "Vacación" que se pisa con
+   * el periodo: si la creo la app con las mismas fechas (una respuesta que se
+   * perdio) se adopta; si la cargo otro, es error y RRHH decide.
+   */
+  private async crearUna(compania: string, d: Deseada & { asignacion: AsignacionVacacionErp }): Promise<string> {
+    const a = d.asignacion;
+    const existentes = await this.erp.lista<{ name: string; owner: string; from_date: string; to_date: string }>(
+      'Leave Allocation',
+      ['name', 'owner', 'from_date', 'to_date'],
+      [
+        ['employee', '=', d.erpEmpleado],
+        ['leave_type', '=', TIPO_VACACION_ERP],
+        ['docstatus', '=', 1],
+        ['to_date', '>=', a.desde],
+      ],
+    );
+    const nuestra = existentes.find((x) => x.owner === this.usuarioErp && x.from_date === a.desde && x.to_date === HASTA_ASIGNACION_ERP);
+    if (nuestra) {
+      await this.erp.actualizar('Leave Allocation', nuestra.name, { new_leaves_allocated: a.dias });
+      return nuestra.name;
+    }
+    if (existentes.length) {
+      throw new ErrorDelErp(
+        `Ya hay una asignacion de ${TIPO_VACACION_ERP} en el ERP (${existentes.map((x) => x.name).join(', ')}) cargada a mano: hay que anularla alla o dejarla fuera`,
+        409,
+        true,
+      );
+    }
+    return this.erp.crear('Leave Allocation', {
+      employee: d.erpEmpleado,
+      company: compania,
+      leave_type: TIPO_VACACION_ERP,
+      from_date: a.desde,
+      to_date: HASTA_ASIGNACION_ERP,
+      new_leaves_allocated: a.dias,
+      docstatus: 1,
+    });
+  }
+
+  private enviada(nombre: string, a: AsignacionVacacionErp) {
+    return { erpAsignacion: nombre, desde: new Date(`${a.desde}T00:00:00Z`), dias: a.dias, huella: huellaAsignacion(a), estado: 'enviada', ultimoError: null };
+  }
+
+  private guardar(
+    empresaId: number,
+    erpEmpleado: string,
+    datos: { erpAsignacion?: string | null; desde?: Date; dias?: number; huella?: string; estado: string; ultimoError: string | null },
+  ) {
+    return this.prisma.client.erpVacacion.upsert({
+      where: { empresaId_erpEmpleado: { empresaId, erpEmpleado } },
+      create: { empresaId, erpEmpleado, ...datos, actualizada: new Date() },
+      update: { ...datos, actualizada: new Date() },
+    });
+  }
+
+  /** Lo que tiene que tener cada persona del ERP, segun las fichas vinculadas. */
+  private async deseadas(empresaId: number): Promise<Map<string, Deseada>> {
+    const vinculos = await this.prisma.client.erpVinculo.findMany({
+      where: { empresaId, erpEmpleado: { not: null } },
+      select: { empleadoId: true, erpEmpleado: true, erpNombre: true, empleado: { select: { nombre: true } } },
+    });
+    const resumenes = await this.vacaciones.resumenes(
+      empresaId,
+      vinculos.map((v) => v.empleadoId),
+    );
+    const porPersona = new Map<string, { nombre: string; fichas: FichaVacacionErp[] }>();
+    for (const v of vinculos) {
+      const r = resumenes.get(v.empleadoId);
+      const p = porPersona.get(v.erpEmpleado!) ?? { nombre: v.erpNombre?.trim() || v.empleado.nombre, fichas: [] };
+      p.fichas.push({
+        empleadoId: v.empleadoId,
+        fechaIngreso: r?.fechaIngreso ?? null,
+        ganados: r?.ganados ?? 0,
+        ajustes: r?.ajustes ?? 0,
+        tomados: r?.tomados ?? 0,
+      });
+      porPersona.set(v.erpEmpleado!, p);
+    }
+    const salida = new Map<string, Deseada>();
+    for (const [erpEmpleado, p] of porPersona) {
+      salida.set(erpEmpleado, { erpEmpleado, nombre: p.nombre, ...asignacionVacacionErp(p.fichas) });
+    }
+    return salida;
+  }
+
+  /** Las asignaciones deseadas contra lo que ya se mando. */
+  async planificar(empresaId: number) {
+    const [deseadas, filas] = await Promise.all([
+      this.deseadas(empresaId),
+      this.prisma.client.erpVacacion.findMany({
+        where: { empresaId },
+        select: { erpEmpleado: true, erpAsignacion: true, huella: true, desde: true, estado: true },
+      }),
+    ]);
+    const filaDe = new Map(filas.map((f) => [f.erpEmpleado, f as Fila]));
+    const acciones: Accion[] = [];
+    for (const d of deseadas.values()) {
+      const f = filaDe.get(d.erpEmpleado);
+      // Un error queda hasta "Reintentar": no se insiste solo con lo mismo.
+      if (f?.estado === 'error') continue;
+      if (d.problema) {
+        if (f?.estado !== 'revisar') acciones.push({ tipo: 'revisar', d });
+        continue;
+      }
+      if (!d.asignacion) {
+        // Ya no tiene nada (por ejemplo, se borro su unico ajuste): se anula lo mandado.
+        if (f) acciones.push({ tipo: 'anular', f });
+        continue;
+      }
+      const conAsignacion = d as Deseada & { asignacion: AsignacionVacacionErp };
+      if (!f?.erpAsignacion) acciones.push({ tipo: 'crear', d: conAsignacion });
+      else if (f.huella !== huellaAsignacion(d.asignacion)) {
+        const mismaFecha = f.desde?.toISOString().slice(0, 10) === d.asignacion.desde;
+        acciones.push({ tipo: mismaFecha ? 'actualizar' : 'recrear', d: conAsignacion, f });
+      }
+    }
+    // Personas que ya no estan vinculadas: se anula lo que se les mando.
+    for (const f of filas) if (!deseadas.has(f.erpEmpleado) && f.estado !== 'error') acciones.push({ tipo: 'anular', f });
+    const cuenta = (t: Accion['tipo']) => acciones.filter((a) => a.tipo === t).length;
+    return {
+      acciones,
+      deseadas,
+      plan: {
+        personas: deseadas.size,
+        conSaldo: [...deseadas.values()].filter((d) => d.asignacion).length,
+        porMandar: cuenta('crear'),
+        porCambiar: cuenta('actualizar') + cuenta('recrear'),
+        porAnular: cuenta('anular'),
+      },
+    };
+  }
+
+  /** Para la pantalla: el plan, lo que esta en el ERP y los problemas por motivo. */
+  async resumen(empresaId: number) {
+    const [{ plan }, porEstado, motivos] = await Promise.all([
+      this.planificar(empresaId),
+      this.prisma.client.erpVacacion.groupBy({ by: ['estado'], where: { empresaId }, _count: { _all: true } }),
+      this.prisma.client.erpVacacion.groupBy({
+        by: ['estado', 'ultimoError'],
+        where: { empresaId, estado: { in: ['error', 'revisar'] } },
+        _count: { _all: true },
+        orderBy: { _count: { erpEmpleado: 'desc' } },
+        take: 20,
+      }),
+    ]);
+    const cuenta = (e: string) => porEstado.find((x) => x.estado === e)?._count._all ?? 0;
+    return {
+      plan,
+      enErp: cuenta('enviada'),
+      revisar: cuenta('revisar'),
+      errores: cuenta('error'),
+      motivos: motivos.map((m) => ({ estado: m.estado, motivo: m.ultimoError, cantidad: m._count._all })),
+      trabajador: {
+        enCurso: this.enCurso,
+        pausaHasta: this.estado.pausaHasta,
+        ultimoError: this.estado.ultimoError,
+        ultimaVuelta: this.estado.ultimaVuelta,
+      },
+    };
+  }
+
+  /**
+   * El saldo de la app contra el del ERP, persona por persona (las que ya
+   * tienen su asignacion alla). Una diferencia avisa que algo no coincide:
+   * una licencia que no llego, o dias que el ERP cuenta distinto.
+   */
+  async comparar(empresaId: number, hoy: string) {
+    const [deseadas, filas] = await Promise.all([
+      this.deseadas(empresaId),
+      this.prisma.client.erpVacacion.findMany({ where: { empresaId, estado: 'enviada' }, select: { erpEmpleado: true } }),
+    ]);
+    const salida: Array<{ erpEmpleado: string; nombre: string; app: number; erp: number | null; diferencia: number | null; error?: string }> = [];
+    const cola = filas.map((f) => f.erpEmpleado);
+    const trabajar = async () => {
+      for (let e = cola.shift(); e; e = cola.shift()) {
+        const d = deseadas.get(e);
+        if (!d?.asignacion) continue;
+        try {
+          const erp = Math.round((await this.erp.saldoLicencia(e, TIPO_VACACION_ERP, hoy)) * 100) / 100;
+          salida.push({ erpEmpleado: e, nombre: d.nombre, app: d.asignacion.saldo, erp, diferencia: Math.round((erp - d.asignacion.saldo) * 100) / 100 });
+        } catch (err) {
+          salida.push({ erpEmpleado: e, nombre: d.nombre, app: d.asignacion.saldo, erp: null, diferencia: null, error: limpiar((err as Error).message) });
+        }
+      }
+    };
+    await Promise.all([trabajar(), trabajar(), trabajar(), trabajar()]);
+    salida.sort((a, b) => Math.abs(b.diferencia ?? 999) - Math.abs(a.diferencia ?? 999) || a.nombre.localeCompare(b.nombre));
+    return {
+      personas: salida.length,
+      iguales: salida.filter((x) => x.diferencia === 0).length,
+      distintas: salida.filter((x) => x.diferencia !== 0).length,
+      detalle: salida,
+    };
+  }
+
+  async reintentar(empresaId: number): Promise<number> {
+    const r = await this.prisma.client.erpVacacion.deleteMany({ where: { empresaId, estado: { in: ['error', 'revisar'] } } });
+    this.estado.pausaHasta = null;
+    void this.tick();
+    return r.count;
+  }
+}
+
+function limpiar(mensaje: string): string {
+  return mensaje.replace(/^Error:\s*/, '').slice(0, 500);
+}

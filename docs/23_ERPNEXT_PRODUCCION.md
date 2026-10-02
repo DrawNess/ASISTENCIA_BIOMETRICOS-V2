@@ -243,10 +243,30 @@ desarrollo.
      - un permiso que cae entero en días libres o feriados no va (en
        desarrollo, una vacación en domingo);
      - un error con motivo se arregla en el origen y se reintenta.
-4. **Saber que el saldo de vacaciones del ERP no es el de la app.**
+4. **Saber que, sin la fase 4b, el saldo de vacaciones del ERP no es el de la
+   app.**
    - **Por qué:** el saldo lo lleva la app (ley boliviana). En el ERP, los
-     tipos con goce permiten saldo negativo y solo registran. La copia de
-     saldos (fase 4b) sigue sin decidir.
+     tipos con goce permiten saldo negativo y solo registran.
+
+### Fase 4b · Saldos de vacaciones al ERP
+
+1. **Revisar que el ERP no tenga asignaciones de "Vacación" cargadas a
+   mano.**
+   - **Por qué:** la app crea una asignación por persona desde su fecha de
+     ingreso. Si allá ya hay una que se pisa, el ERP rechaza la nueva y esa
+     persona queda con error.
+2. **Prender "Mandar los saldos de vacaciones al ERP" después de la fase 4a.**
+   - **Por qué:** las licencias que manda la 4a son las que consumen la
+     asignación. Sin ellas, el saldo del ERP sería solo lo ganado.
+3. **"Comparar saldos" y mirar las diferencias.**
+   - **Por qué:** es la prueba de que el ERP muestra lo mismo que la app. Una
+     diferencia suele ser una licencia que no llegó o días que el ERP cuenta
+     distinto (feriados, días libres).
+4. **Mirar "para revisar".**
+   - **Por qué:** sin fecha de ingreso, con fichas de fechas distintas, o con
+     ajustes que restan más de lo ganado, la app no la manda. En producción no
+     hay ajustes de vacaciones, así que solo deberían aparecer los dos
+     primeros casos.
 
 ### Fase 1e · Lo sensible queda en el ERP
 

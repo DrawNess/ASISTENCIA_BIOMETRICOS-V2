@@ -892,6 +892,68 @@ la fase 1d.
 
 ---
 
+## Fase 4b · El saldo de vacaciones al ERP (2026-10-02, ADR-056)
+
+Objetivo: que el ERP muestre el mismo saldo de vacaciones que la app, sin
+calcular nada allá.
+
+### En el ERP
+
+- **Lo que crea la app:** una asignación de "Vacación" (Leave Allocation) por
+  persona, desde su fecha de ingreso hasta 2099-12-31, a nombre del usuario
+  de integración.
+- **Lo que cambia la app:** los días de esa asignación (`new_leaves_allocated`)
+  cuando cambia lo ganado o un ajuste. Si cambia la fecha de ingreso, la anula
+  y crea otra.
+- **El tipo "Vacación":** se revisa que exista y permita saldo negativo (como
+  lo deja la fase 4a).
+- **No toca:** las licencias, las políticas de licencia, ni asignaciones
+  cargadas a mano (si hay una que se pisa, queda como error).
+
+### En nuestra app
+
+- **Base de datos:** tabla `erp_vacacion`, una fila por persona del ERP
+  (migración `20261002120000_erp_vacacion`).
+- **Dominio** (`erp-vacaciones.ts`, 8 pruebas): `asignacionVacacionErp` (de
+  las fichas de una persona, la asignación o el problema) y
+  `huellaAsignacion`.
+- **API:**
+  - `ErpVacacionesService`: cada 10 minutos, con la casilla prendida,
+    compara lo deseado con `erp_vacacion` y crea, cambia o anula;
+  - `ErpnextCliente.saldoLicencia`, para "Comparar saldos";
+  - rutas `GET /integraciones/erpnext/vacaciones`, `POST .../reintentar` y
+    `GET .../comparar`;
+  - la casilla `vacaciones` en el ajuste de la integración.
+- **Pantalla:** sección "6 · Saldos de vacaciones al ERP" en Integraciones,
+  con la casilla, el resumen, los motivos de lo que no se mandó y "Comparar
+  saldos". Los envíos del contacto pasaron a la 7.
+
+### Cómo se probó
+
+- **En 8083, contra `gemmatex-dev`** (17/17), con solo esta casilla prendida
+  (sin marcas, días ni permisos).
+- **15 asignaciones creadas,** con el mismo saldo en la app y en el ERP.
+- **Un ajuste de +2,5 días** cambió la misma asignación (`HR-LAL-2026-00008`,
+  de 3 a 5,5), el saldo siguió igual, y al borrarlo volvió a 3.
+- **25 personas "para revisar":** sus ajustes de prueba restan más de lo
+  ganado (vacaciones tomadas antes del sistema inventadas, de hasta 344
+  días).
+
+### Qué quedó en el ERP de prueba (`gemmatex-dev`)
+
+- **15 asignaciones de "Vacación"** del usuario de integración, hasta
+  2099-12-31. `HR-LAL-2026-00008` tiene dos versiones en su historial (el
+  ajuste de prueba y la vuelta).
+- **La integración de 8083 quedó apagada.**
+
+### Cómo deshacer
+
+- **En el ERP:** anular las asignaciones de "Vacación" del usuario de
+  integración que van hasta 2099-12-31. Las licencias no se tocan.
+- **En la app:** vaciar `erp_vacacion`.
+
+---
+
 ## Producción · Despliegue y conexión con el ERP (2026-10-01)
 
 Objetivo: llevar la integración a producción **apagada** y dejarla conectada
@@ -958,8 +1020,9 @@ a un ERP, sin emparejar ni mandar nada todavía.
     Se probaron con el código de `master` (35/35). Producción los recibe
     con el próximo `deploy.sh`;
   - la rama `feat/erpnext` y el tag `antes-de-erpnext` están subidos.
-- **Fases que siguen** (doc 19, §5): 4b (copia de saldos, a decidir), 5
-  (planilla) y 6 (control).
+- **Fases que siguen** (doc 19, §5): 5 (planilla; la 5a, "Sanciones del
+  mes" según el artículo 45, espera 4 respuestas de RRHH) y 6 (control). La 4b
+  está hecha y falta desplegarla.
 - **Producción:** lo que hay que repetir allá está en
   [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
 - **Para las fases 3 y 4, en `gemmatex-dev`:** tipos de licencia en español

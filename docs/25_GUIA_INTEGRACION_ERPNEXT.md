@@ -7,15 +7,14 @@ paso a paso. Es la versión corta. El detalle está en:
 - **El porqué de cada paso en producción:**
   [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
 
-> **Estado (2026-10-01):**
-> - La integración está en `master` y desplegada en producción, **apagada**
->   (`10_DESPLIEGUE_VPS_STAGING.md` §11).
-> - **Producción ya está conectada** a `https://erm-dev.gemmatex.store`,
+> **Estado (2026-10-02):**
+> - La integración está en `master` y desplegada en producción
+>   (`10_DESPLIEGUE_VPS_STAGING.md` §11). La sección 6 (saldos de
+>   vacaciones, fase 4b) está en `master` y falta desplegarla.
+> - **Producción está conectada** a `https://erm-dev.gemmatex.store`,
 >   compañía `GEMMATEX`, con el usuario `asistencia@gemmatex.com.bo`.
->   "Probar conexión" ve 56 empleados (48 activos). Todavía no se emparejó,
->   no se aplicó y no se manda nada.
-> - Hay que confirmar que `erm-dev` es el ERP que se va a usar de verdad
->   antes de "Aplicar" o de prender los envíos.
+> - **Funcionando en producción:** 45 personas emparejadas, con marcas, días
+>   y permisos prendidos y mandándose al ERP.
 > - Se probó entera contra el ERP de desarrollo (`gemmatex-dev`).
 
 ## 1. Cómo funciona
@@ -92,6 +91,7 @@ ERP.
 | El día calculado | `Attendance` confirmada: presente (entrada, salida, horas, retraso) o ausente | Hasta ayer |
 | Cada permiso aprobado | `Leave Application` aprobada; el ERP marca esos días "On Leave" | Al aprobarse |
 | Tipos de licencia y feriados | `Leave Type`, `Holiday List` y su asignación | Los crea la app sola al prender los permisos |
+| El saldo de vacaciones | Una asignación de "Vacación" (`Leave Allocation`) por persona, desde su fecha de ingreso | Al prender la sección 6; se actualiza al cumplir otro año o con un ajuste |
 
 **Lo que no va al ERP:**
 - los días de descanso o feriado sin marcas;
@@ -120,8 +120,8 @@ ERP.
 - PIN, enrolamiento y huellas.
 - Horarios, tolerancias, organigrama y jefes.
 - Usuarios, contraseñas y permisos de acceso.
-- El saldo de vacaciones: lo calcula la app con la ley boliviana. La copia al
-  ERP (fase 4b) está sin decidir.
+- El cálculo del saldo de vacaciones: lo hace la app con la ley boliviana. Al
+  ERP va solo el resultado (sección 6).
 - Anuncios, agenda y documentos de la empresa.
 
 ### Permisos y vacaciones
@@ -156,10 +156,22 @@ ERP.
 - los permisos pendientes, rechazados o cancelados;
 - los que caen enteros en días libres o feriados: el ERP no necesita
   licencia para esos días;
-- el saldo de vacaciones. En el ERP, los tipos con goce permiten saldo
-  negativo y solo registran;
+- el saldo de vacaciones va aparte, en la sección 6 (ver abajo);
 - **nada vuelve del ERP:** una licencia cargada directo en el ERP no llega a
   la app.
+
+**El saldo de vacaciones** (sección 6, fase 4b):
+- **La app calcula y el ERP refleja.** Cada persona tiene en el ERP una
+  asignación de "Vacación" desde su fecha de ingreso, con los días ganados
+  más los ajustes de RRHH. Las licencias de la sección 5 la consumen, así el
+  saldo del ERP es el de la app.
+- **Se actualiza sola** cuando la persona cumple otro año o RRHH carga un
+  ajuste.
+- **"Comparar saldos"** pone el saldo de la app al lado del del ERP, persona
+  por persona.
+- **No se manda** a quien no tiene fecha de ingreso, tiene fichas con fechas
+  distintas o tiene ajustes que restan más de lo ganado: queda "para
+  revisar".
 
 ## 3. Cómo conectarla, paso a paso
 
@@ -300,7 +312,12 @@ Lo hace el admin, o quien tenga el permiso "Integraciones".
     - Antes, revisar los feriados de la app: con ellos se arma la lista de
       cada año en el ERP.
     - El orden importa: la licencia anula la asistencia de ese día.
-20. **Sección 6 · Envíos del contacto:** mirar los errores los primeros días.
+20. **Sección 6 · "Mandar los saldos de vacaciones al ERP"**, después de los
+    permisos.
+    - Antes, revisar que el ERP no tenga asignaciones de "Vacación" cargadas a
+      mano: la app no las pisa y esa persona queda con error.
+    - Después, "Comparar saldos": la app y el ERP tienen que dar lo mismo.
+21. **Sección 7 · Envíos del contacto:** mirar los errores los primeros días.
 
 ### Si no anda
 
@@ -328,7 +345,6 @@ ERP lo que mandó la app está en
   - la tarjeta del sueldo dice que el ERP no respondió.
 - **Lo que no está resuelto:**
   - el género en el ERP (paso 10);
-  - la copia de saldos de vacaciones (fase 4b);
   - la planilla (fase 5);
   - el control de que los dos sistemas coinciden (fase 6).
 - **Un hueco conocido:** si una sucursal tiene meses sin marcas (en

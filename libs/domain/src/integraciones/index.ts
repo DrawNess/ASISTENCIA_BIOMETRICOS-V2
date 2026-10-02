@@ -5,3 +5,4 @@ export * from './erp-asistencia';
 export * from './erp-permisos';
 export * from './erp-planilla';
 export * from './erp-expediente';
+export * from './erp-vacaciones';

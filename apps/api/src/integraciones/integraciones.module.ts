@@ -4,18 +4,20 @@ import { ConfigModule } from '../config/config.module';
 import { ErpModule } from './erp.module';
 import { ErpAsistenciaService } from './erp-asistencia.service';
 import { ErpPermisosService } from './erp-permisos.service';
+import { ErpVacacionesService } from './erp-vacaciones.service';
+import { VacacionesModule } from '../vacaciones/vacaciones.module';
 import { ReportesModule } from '../reportes/reportes.module';
 import { IntegracionesController } from './integraciones.controller';
 import { IntegracionesService } from './integraciones.service';
 
 /**
- * Integracion con ERPNext (ADR-047 a 051): apagada salvo que el admin la
- * prenda. La asistencia y los permisos viven aca y no en ErpModule porque
- * usan el motor de los reportes.
+ * Integracion con ERPNext (ADR-047 a 056): apagada salvo que el admin la
+ * prenda. La asistencia, los permisos y los saldos de vacaciones viven aca y
+ * no en ErpModule porque usan el motor de los reportes y las vacaciones.
  */
 @Module({
-  imports: [AuthModule, ConfigModule, ErpModule, ReportesModule],
+  imports: [AuthModule, ConfigModule, ErpModule, ReportesModule, VacacionesModule],
   controllers: [IntegracionesController],
-  providers: [IntegracionesService, ErpAsistenciaService, ErpPermisosService],
+  providers: [IntegracionesService, ErpAsistenciaService, ErpPermisosService, ErpVacacionesService],
 })
 export class IntegracionesModule {}

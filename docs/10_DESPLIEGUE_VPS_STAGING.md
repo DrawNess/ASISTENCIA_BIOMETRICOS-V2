@@ -419,6 +419,29 @@ ponerlo en su cargo con gente a cargo.
 - **Restaurar una de las copias** (`11_BACKUPS.md`) solo si no hubo marcas ni
   cambios importantes después: la copia vuelve toda la base a esa hora.
 
+## 13. Próximo despliegue: saldos de vacaciones al ERP, fase 4b (2026-10-02)
+
+**Qué trae:**
+- **Base de datos:** una migración aditiva, `20261002120000_erp_vacacion`.
+  Crea una tabla nueva, vacía, y no toca datos.
+- **Integraciones:** la sección "6 · Saldos de vacaciones al ERP", apagada.
+  Los envíos del contacto pasan a la 7.
+- **Nada cambia hasta prender la casilla.** Marcas, días y permisos siguen
+  igual.
+
+**Pasos en el VPS:**
+1. `git pull --ff-only origin master`.
+2. `bash tools/backup/backup-db.sh`.
+3. `bash deploy.sh`.
+
+**Después, para prenderla** (`25_GUIA_INTEGRACION_ERPNEXT.md`, paso 20):
+1. Revisar que el ERP no tenga asignaciones de "Vacación" cargadas a mano.
+2. Prender "Mandar los saldos de vacaciones al ERP".
+3. "Comparar saldos".
+
+**Rollback:** apagar la casilla. Las asignaciones que se mandaron se anulan en
+el ERP como dice `22_BITACORA_ERPNEXT.md`, fase 4b.
+
 ---
 
 ## Resumen en una línea

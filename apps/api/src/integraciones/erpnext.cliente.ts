@@ -263,6 +263,19 @@ export class ErpnextCliente {
     return this.anular('Attendance', nombre);
   }
 
+  /**
+   * Saldo de un tipo de licencia de UN empleado a una fecha, como lo calcula
+   * el ERP: su asignacion menos todas las licencias del periodo (tambien las
+   * futuras ya aprobadas), igual que el saldo de la app (fase 4b, ADR-056).
+   */
+  async saldoLicencia(empleado: string, tipo: string, fecha: string): Promise<number> {
+    const r = await this.pedir<{ message: number | null }>(
+      '/api/method/hrms.hr.doctype.leave_application.leave_application.get_leave_balance_on',
+      { employee: empleado, leave_type: tipo, date: fecha, consider_all_leaves_in_the_allocation_period: '1' },
+    );
+    return Number(r.message ?? 0);
+  }
+
   // ---------- genericos (fase 4, ADR-051) ----------
 
   /** Lista de documentos de un tipo, con los campos pedidos. */

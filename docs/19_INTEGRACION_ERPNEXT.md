@@ -1,14 +1,17 @@
 # Integración con ERPNext (RRHH)
 
-> **Estado (2026-10-01):** decidido, con las **fases 1 a 1e, 2, 3 y 4a
-> hechas** (ADR-047 a 055). Desde el 2026-10-01 está en `master`, apagada
-> (tag `antes-de-erpnext` = la versión de antes).
+> **Estado (2026-10-02):** decidido, con las **fases 1 a 1e, 2, 3, 4a y 4b
+> hechas** (ADR-047 a 056). En producción desde el 2026-10-01, conectada a
+> `erm-dev.gemmatex.store`, con marcas, días y permisos prendidos. La 4b está
+> en `master` sin desplegar (tag `antes-de-erpnext` = la versión de antes).
 > - Fase 1: conexión, emparejar personas y datos desde el ERP.
 > - Fase 1b: el contacto hacia el ERP, por una cola, y la actualización
 >   automática.
 > - Fase 2: las marcas al ERP, todo el historial y las nuevas.
 > - Fase 3: el día calculado al ERP, como asistencia confirmada.
 > - Fase 4a: los permisos aprobados al ERP, como licencias.
+> - Fase 4b: el saldo de vacaciones al ERP, como una asignación por persona
+>   que las licencias consumen.
 > - Fase 1e: lo sensible (carnet, sueldo, banco y otros datos personales)
 >   queda solo en el ERP; el sueldo se lee al momento y lo ven la persona y
 >   el admin; los documentos, solo "tiene / no tiene" (ADR-055).
@@ -280,12 +283,60 @@ ADR-048)
     feriados de la app, y las asignaciones.
   - **Antes de mandar** anula las asistencias de la fase 3 en esos días.
   - **No va** el permiso que cae entero en días libres o feriados.
-- **4b (a decidir):** copia de los saldos de vacaciones: una asignación por
-  gestión y los ajustes, para los reportes y la contabilidad del ERP.
+- **4b (hecha, ADR-056): el saldo como cuenta corriente.**
+  - **El ERP no calcula nada.** No soporta la ley boliviana (15, 20 o 30
+    días según la antigüedad, gestiones por aniversario de ingreso, medias
+    jornadas).
+  - **Cada persona del ERP tiene UNA asignación de "Vacación"** (Leave
+    Allocation), desde su fecha de ingreso hasta 2099-12-31, con los días
+    ganados más los ajustes de RRHH.
+  - **Las licencias de la 4a la consumen,** así el saldo del ERP es el de la
+    app.
+  - **Se actualiza sola** al cumplir otro año o cuando RRHH carga un ajuste:
+    se cambian los días de la misma asignación.
+  - **Por qué una sola:** el ERP no deja dos asignaciones del mismo tipo que
+    se pisen, ni más de un ajuste (Leave Adjustment) por asignación. Sí deja
+    cambiar los días de una asignación ya confirmada.
+  - **"Comparar saldos"** lee el saldo del ERP persona por persona y lo pone
+    al lado del de la app.
 
-**Fase 5: planilla** (~1 semana, solo si la hacen en ERPNext)
-- Al cerrar el mes: horas extra, descuentos por retraso y faltas como
-  Additional Salary.
+**Fase 5: planilla** (solo la parte del ERP depende de que la hagan en
+ERPNext)
+- **La regla es el reglamento interno, artículo 45** ("Faltas leves con
+  sanción económica"):
+  - **Atrasos:** cuentan los minutos posteriores a los 5 de tolerancia,
+    acumulados en el mes. La app ya los cuenta así, y producción tiene 5
+    minutos de tolerancia.
+
+    | Minutos de atraso en el mes | Sanción en días de haber |
+    |---|---|
+    | 1 a 30 | Sin sanción |
+    | 31 a 45 | Medio día |
+    | 46 a 60 | 1 día |
+    | 61 a 90 | 2 días |
+    | 91 a 120 | 3 días |
+    | 121 o más | 4 días |
+
+  - **Inasistencia:** no ir todo el día sin justificar, o marcar más de 30
+    minutos tarde sin justificar.
+  - **Ausencia en el puesto:** irse sin justificar después de marcar.
+  - **Escala de inasistencia y ausencia:** medio día da 1 día de sanción; un
+    día da 2. La sanción ya incluye el día no trabajado.
+  - **Se comunican por memorándum** del Jefe de Gestión del Talento Humano.
+- **5a, en la app, sin esperar al ERP:** el reporte "Sanciones del mes" por
+  persona (minutos de atraso, inasistencias, días de sanción y el
+  memorándum). RRHH lo puede usar ya para la planilla.
+- **5b, hacia el ERP, cuando hagan la planilla allá:** el descuento del mes
+  como Additional Salary, días × (sueldo ÷ 30). El sueldo se lee del ERP al
+  momento, sin guardarlo.
+- **Falta que RRHH confirme:**
+  - si el regreso tarde del almuerzo cuenta como atraso (el reglamento dice
+    "horarios de ingreso", en plural);
+  - si marcar más de 30 minutos tarde es medio día de inasistencia, y si esos
+    minutos también suman como atraso (sería sancionar dos veces);
+  - qué cuenta como justificación: un permiso aprobado en la app u otra
+    cosa;
+  - si un día de haber es el sueldo mensual ÷ 30.
 
 **Fase 6: control**
 - Conciliación cada noche (cantidades por día, diferencias) y alertas.

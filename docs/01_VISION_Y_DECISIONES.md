@@ -1986,3 +1986,78 @@ unitarias nuevas):**
   - `reportes.ver` de un jefe alcanza a toda la empresa.
 - **Producción:** hay que correr "Aplicar" con la integración prendida una
   vez, para borrar lo que la app ya había copiado (docs/23).
+
+## ADR-056 · ERPNext fase 4b: el saldo de vacaciones como cuenta corriente (2026-10-02)
+
+**Contexto.**
+- **Lo que pidió el usuario:** "Para el 4b acá calculamos y mandamos, pero
+  ¿cómo funciona en el ERP? Sugiéreme lo mejor". Aceptó la propuesta: "Estoy
+  de acuerdo, sigue así".
+- **Cómo lleva el ERP las vacaciones (HRMS 16, revisado en `gemmatex-dev`):**
+  - la asignación (Leave Allocation) da días a una persona para un período,
+    y cada licencia la consume;
+  - no permite dos asignaciones del mismo tipo que se pisen;
+  - permite **un solo** ajuste (Leave Adjustment) por asignación, y un ajuste
+    "Reduce" no puede pasar el saldo;
+  - **permite cambiar los días de una asignación ya confirmada**, y lo deja
+    en su historial;
+  - las políticas de licencia (Leave Policy) calculan solas, pero no
+    soportan la ley boliviana: 15, 20 o 30 días según antigüedad, gestiones
+    por aniversario, medias jornadas.
+
+**Decisión: la app calcula y el ERP refleja, como cuenta corriente.**
+- **Una asignación de "Vacación" por persona del ERP,** desde su fecha de
+  ingreso hasta 2099-12-31.
+  - **Los días son lo ganado en las gestiones cerradas más los ajustes de
+    RRHH** (saldo inicial, corrección, tomada antes del sistema,
+    compensación).
+  - **Las licencias de la fase 4a la consumen,** así el saldo del ERP es el de
+    la app.
+- **Se actualiza sola** cada 10 minutos, con la casilla "Mandar los saldos de
+  vacaciones al ERP" prendida:
+  - cuando cumple otro año o cambia un ajuste, se cambian los días de la
+    misma asignación;
+  - si cambia la fecha de ingreso, se anula y se crea otra;
+  - si la persona deja de estar vinculada o no tiene nada, se anula.
+- **Varias fichas de la misma persona:** lo ganado se cuenta una vez y los
+  ajustes y lo tomado se suman.
+- **No se manda, y queda "para revisar":**
+  - una persona sin fecha de ingreso;
+  - fichas con fechas de ingreso distintas;
+  - los ajustes que restan más de lo ganado, porque el ERP no acepta una
+    asignación negativa.
+- **Si el ERP ya tiene una asignación de "Vacación" cargada a mano,** no se
+  pisa: queda como error, y RRHH decide.
+- **El ERP no calcula nada:** sin políticas de licencia, y el tipo
+  "Vacación" sigue permitiendo saldo negativo, para no rechazar un adelanto
+  que la app aprobó.
+- **"Comparar saldos"** lee el saldo del ERP de cada persona
+  (`get_leave_balance_on`, con todas las licencias del período) y lo pone al
+  lado del de la app.
+- **El detalle por gestión y cada ajuste con su motivo quedan en la app.**
+
+**Implementación:**
+- tabla `erp_vacacion` (migración `20261002120000_erp_vacacion`);
+- dominio `erp-vacaciones.ts`, con 8 pruebas;
+- `ErpVacacionesService`;
+- rutas `GET /integraciones/erpnext/vacaciones`, `POST .../reintentar` y
+  `GET .../comparar`;
+- sección "6 · Saldos de vacaciones al ERP". Los envíos del contacto pasaron
+  a la 7.
+
+**Verificado en 8083 contra `gemmatex-dev` (17/17):**
+- 15 asignaciones creadas, y las 15 con el mismo saldo en la app y en el ERP.
+- Un ajuste de +2,5 días en la app cambió los días de la misma asignación
+  (de 3 a 5,5) y el saldo siguió igual. Al borrarlo, volvió a 3. El ERP
+  guarda las dos versiones en su historial.
+- Las 25 "para revisar" son datos de prueba inventados (vacaciones tomadas
+  antes del sistema de hasta 344 días). Producción no tiene ningún ajuste de
+  vacaciones.
+
+**Consecuencias.**
+- **La fecha de ingreso manda en el saldo:** viene del ERP, y si cambia allá,
+  cambian lo ganado y la asignación.
+- **Una diferencia en "Comparar saldos"** suele ser una licencia que no llegó
+  al ERP (sección 5) o días que el ERP cuenta distinto que la app (feriados,
+  días libres).
+- **Pagar vacaciones al retiro en el ERP** (Leave Encashment) usa este saldo.
