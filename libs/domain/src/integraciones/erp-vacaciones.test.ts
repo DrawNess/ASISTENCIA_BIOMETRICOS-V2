@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asignacionVacacionErp, huellaAsignacion, type FichaVacacionErp } from './erp-vacaciones';
+import { asignacionVacacionErp, deBajaEnErp, huellaAsignacion, type FichaVacacionErp } from './erp-vacaciones';
 
 const ficha = (x: Partial<FichaVacacionErp>): FichaVacacionErp => ({
   empleadoId: 1,
@@ -50,5 +50,14 @@ describe('asignacionVacacionErp', () => {
   it('la huella cambia con la fecha o los dias', () => {
     expect(huellaAsignacion({ desde: '2020-03-15', dias: 70 })).toBe('2020-03-15|70');
     expect(huellaAsignacion({ desde: '2020-03-15', dias: 70.5 })).not.toBe(huellaAsignacion({ desde: '2020-03-15', dias: 70 }));
+  });
+});
+
+describe('deBajaEnErp', () => {
+  it('Left e Inactive son baja: su asignacion no se toca', () => {
+    expect(deBajaEnErp('Left')).toBe(true);
+    expect(deBajaEnErp('Inactive')).toBe(true);
+    expect(deBajaEnErp('Active')).toBe(false);
+    expect(deBajaEnErp(null)).toBe(false);
   });
 });

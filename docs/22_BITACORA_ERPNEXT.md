@@ -1014,6 +1014,50 @@ de integración.
 
 ---
 
+## Corrección · Bajas y datos sensibles (2026-10-02)
+
+Objetivo: que "Aplicar" no pierda datos y que una baja no siga recibiendo
+movimientos. Lo encontró RR.HH. del ERP al limpiar las fichas: ninguna tenía
+género, y por eso el ERP rechazaba el contacto que manda la cola ("falta
+gender").
+
+### En el ERP
+
+**Nada que crear.** Se lee, en un solo pedido y solo para las personas cuya
+ficha de la app todavía tiene alguno, si el ERP tiene el carnet, el género,
+el estado civil, el correo personal, la dirección, el salario, el banco y la
+cuenta. El valor no se guarda ni se muestra.
+
+### En nuestra app
+
+- **"Aplicar" (a mano y en la actualización automática):**
+  - un dato que vive solo en el ERP (ADR-055) se borra de la app **solo si
+    el ERP ya lo tiene**;
+  - antes se borraba siempre, sin guardar el valor: así se perdieron el
+    género y el salario, que el ERP nunca tuvo;
+  - la ubicación en el mapa, el tipo de contrato y el titular de la cuenta no
+    tienen campo en el ERP y se quedan en la app;
+  - el mapa está en `erp-sensibles.ts` (dominio) y `CAMPO_ERP_DE` en
+    `ajuste-erp.ts` comprueba que esté cada campo.
+- **Asistencia del día (fase 3):**
+  - no se manda un día posterior a la fecha de salida (`relieving_date`);
+  - antes solo se saltaba a los `Inactive`, y una baja queda `Left`, a la
+    que el ERP sí acepta días;
+  - los días que ya se mandaron después de la salida se anulan solos en la
+    próxima vuelta;
+  - motivo nuevo en el resumen: "posteriores a la fecha de salida"
+    (`fueraDelErp`, en el dominio).
+- **Saldos de vacaciones (fase 4b):** a una persona de baja en el ERP (`Left`
+  o `Inactive`) no se le toca la asignación; queda el saldo a la fecha de
+  salida (`deBajaEnErp`). El resumen las cuenta como "de baja en el ERP".
+- **Dominio:** 9 pruebas nuevas.
+
+### Deshacer
+
+Revertir el commit. No hay migraciones ni tablas nuevas.
+
+---
+
 ## Producción · Despliegue y conexión con el ERP (2026-10-01)
 
 Objetivo: llevar la integración a producción **apagada** y dejarla conectada

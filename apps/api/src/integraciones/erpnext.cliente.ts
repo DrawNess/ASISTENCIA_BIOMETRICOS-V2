@@ -1,5 +1,5 @@
 import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
-import { CAMPOS_CONTACTO_ERP, type CampoContactoErp, type ContactoErp } from '@asistencia/domain';
+import { CAMPOS_CONTACTO_ERP, CAMPOS_ERP_SENSIBLES, conValorEnErp, type CampoContactoErp, type ContactoErp } from '@asistencia/domain';
 import { config } from '../config';
 
 /**
@@ -157,6 +157,16 @@ export class ErpnextCliente {
   async planillaDe(empleado: string): Promise<Record<string, unknown> | null> {
     const filas = await this.lista<Record<string, unknown>>('Employee', CAMPOS_PLANILLA, [['name', '=', empleado]], 1);
     return filas[0] ?? null;
+  }
+
+  /**
+   * Que datos sensibles tiene el ERP de estas personas (ADR-055): por cada
+   * una, los campos con valor. El valor no sale de aca.
+   */
+  async sensiblesEnErp(empleados: string[]): Promise<Map<string, Set<string>>> {
+    if (!empleados.length) return new Map();
+    const filas = await this.lista<Record<string, unknown>>('Employee', ['name', ...CAMPOS_ERP_SENSIBLES], [['name', 'in', empleados]]);
+    return new Map(filas.map((f) => [String(f.name), conValorEnErp(f)]));
   }
 
   /** El kardex del ERP de UN empleado (JSON), al momento: de el se usa solo el estado de los requisitos. */

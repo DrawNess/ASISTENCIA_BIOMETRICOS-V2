@@ -2,9 +2,11 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import {
   asistenciaDelDia,
   combinarDias,
+  fueraDelErp,
   horaParaErp,
   huellaAsistencia,
   type AsistenciaErp,
+  type MotivoFueraDelErp,
   type MotivoOmitir,
 } from '@asistencia/domain';
 import { Prisma } from '@asistencia/db';
@@ -51,7 +53,7 @@ export interface PlanAsistencia {
   presentes: number;
   ausentes: number;
   /** Dias que no van, por que. */
-  omitidos: Record<MotivoOmitir | 'antes_del_ingreso' | 'inactivo_en_el_erp', number>;
+  omitidos: Record<MotivoOmitir | MotivoFueraDelErp, number>;
   porMandar: number;
   porCambiar: number;
   porAnular: number;
@@ -256,6 +258,7 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
       descanso: 0,
       antes_del_ingreso: 0,
       inactivo_en_el_erp: 0,
+      despues_de_la_baja: 0,
     };
     const grupos = new Map<string, { erpEmpleado: string; fecha: string; empleadoIds: number[]; dias: AsistenciaErp[] }>();
     if (desde && desde <= hasta) {
@@ -298,13 +301,10 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
         omitidos[a.motivo]++;
         continue;
       }
-      const persona = erpPor.get(g.erpEmpleado);
-      if (persona?.date_of_joining && g.fecha < persona.date_of_joining) {
-        omitidos.antes_del_ingreso++;
-        continue;
-      }
-      if (!persona || persona.status === 'Inactive') {
-        omitidos.inactivo_en_el_erp++;
+      // Antes del ingreso, Inactive o despues de la fecha de salida: el dia no va.
+      const fuera = fueraDelErp(erpPor.get(g.erpEmpleado), g.fecha);
+      if (fuera) {
+        omitidos[fuera]++;
         continue;
       }
       if (a.status === 'Present') presentes++;

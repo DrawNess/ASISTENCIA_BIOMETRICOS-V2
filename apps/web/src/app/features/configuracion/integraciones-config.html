@@ -546,7 +546,8 @@
             Calculado a las {{ p.calculado | date: 'HH:mm' }}, del {{ p.desde ?? '—' }} al {{ p.hasta }}. No van:
             {{ num(p.omitidos.permiso) }} con permiso (los marca la licencia), {{ num(p.omitidos.descanso) }} de descanso,
             {{ num(p.omitidos.feriado) }} feriados, {{ num(p.omitidos.antes_del_ingreso) }} anteriores al ingreso en el
-            ERP{{ p.omitidos.inactivo_en_el_erp ? ', ' + num(p.omitidos.inactivo_en_el_erp) + ' de personas inactivas en el ERP' : '' }}.
+            ERP{{ p.omitidos.inactivo_en_el_erp ? ', ' + num(p.omitidos.inactivo_en_el_erp) + ' de personas inactivas en el ERP' : ''
+            }}{{ p.omitidos.despues_de_la_baja ? ', ' + num(p.omitidos.despues_de_la_baja) + ' posteriores a la fecha de salida' : '' }}.
           </p>
           @if (p.recortado) {
             <p class="text-gx-warn mt-1 text-xs font-semibold">
@@ -777,6 +778,9 @@
           }
           @if (va.plan.porAnular) {
             <span class="text-gx-muted">{{ num(va.plan.porAnular) }} por anular</span>
+          }
+          @if (va.plan.deBaja) {
+            <span class="text-gx-muted">{{ num(va.plan.deBaja) }} de baja en el ERP: su asignación no se toca</span>
           }
           @if (va.plan.personas - va.plan.conSaldo - va.revisar > 0) {
             <span class="text-gx-muted">{{ num(va.plan.personas - va.plan.conSaldo - va.revisar) }} todavía sin días ganados</span>

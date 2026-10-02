@@ -1,3 +1,4 @@
+import { CAMPO_ERP_DE_SENSIBLE } from '@asistencia/domain';
 import type { PrismaService } from '../prisma/prisma.service';
 import { config } from '../config';
 
@@ -78,3 +79,6 @@ export const ETIQUETAS_SOLO_ERP: Record<CampoSoloErp, string> = {
   numeroCuenta: 'Numero de cuenta',
   titularCuenta: 'Titular de la cuenta',
 };
+
+/** Donde vive cada uno en el ERP (null: no tiene campo alla). "Aplicar" lo borra de la app solo si el ERP ya lo tiene. */
+export const CAMPO_ERP_DE: Record<CampoSoloErp, string | null> = CAMPO_ERP_DE_SENSIBLE;

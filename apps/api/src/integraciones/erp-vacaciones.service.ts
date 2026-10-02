@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import {
   asignacionVacacionErp,
+  deBajaEnErp,
   HASTA_ASIGNACION_ERP,
   huellaAsignacion,
   PROBLEMAS_VACACION_ERP,
@@ -114,7 +115,7 @@ export class ErpVacacionesService implements OnModuleInit, OnModuleDestroy {
   private async sincronizar(empresaId: number, compania: string): Promise<void> {
     await this.tipoListo();
     this.usuarioErp ??= await this.erp.usuarioConectado();
-    const { acciones } = await this.planificar(empresaId);
+    const { acciones } = await this.planificar(empresaId, await this.deBaja(compania));
     let hechas = 0;
     for (const a of acciones) {
       if (a.tipo === 'revisar') {
@@ -249,8 +250,26 @@ export class ErpVacacionesService implements OnModuleInit, OnModuleDestroy {
     return salida;
   }
 
-  /** Las asignaciones deseadas contra lo que ya se mando. */
-  async planificar(empresaId: number) {
+  /** Las personas dadas de baja en el ERP: su asignacion queda como esta, con el saldo a la salida. */
+  private async deBaja(compania: string): Promise<Set<string>> {
+    const personas = await this.erp.empleados(compania);
+    return new Set(personas.filter((p) => deBajaEnErp(p.status)).map((p) => p.name));
+  }
+
+  /** Para el resumen: las bajas segun el ERP. Si no responde, el resumen sale igual, sin descontarlas. */
+  private async deBajaDe(empresaId: number): Promise<Set<string>> {
+    const a = await leerAjusteErp(this.prisma, empresaId);
+    const compania = a.compania || config.erp.compania;
+    if (!compania) return new Set();
+    try {
+      return await this.deBaja(compania);
+    } catch {
+      return new Set();
+    }
+  }
+
+  /** Las asignaciones deseadas contra lo que ya se mando. Las de las bajas no se tocan. */
+  async planificar(empresaId: number, deBaja: ReadonlySet<string> = new Set()) {
     const [deseadas, filas] = await Promise.all([
       this.deseadas(empresaId),
       this.prisma.client.erpVacacion.findMany({
@@ -260,7 +279,12 @@ export class ErpVacacionesService implements OnModuleInit, OnModuleDestroy {
     ]);
     const filaDe = new Map(filas.map((f) => [f.erpEmpleado, f as Fila]));
     const acciones: Accion[] = [];
+    let bajas = 0;
     for (const d of deseadas.values()) {
+      if (deBaja.has(d.erpEmpleado)) {
+        bajas++;
+        continue;
+      }
       const f = filaDe.get(d.erpEmpleado);
       // Un error queda hasta "Reintentar": no se insiste solo con lo mismo.
       if (f?.estado === 'error') continue;
@@ -292,6 +316,7 @@ export class ErpVacacionesService implements OnModuleInit, OnModuleDestroy {
         porMandar: cuenta('crear'),
         porCambiar: cuenta('actualizar') + cuenta('recrear'),
         porAnular: cuenta('anular'),
+        deBaja: bajas,
       },
     };
   }
@@ -299,7 +324,7 @@ export class ErpVacacionesService implements OnModuleInit, OnModuleDestroy {
   /** Para la pantalla: el plan, lo que esta en el ERP y los problemas por motivo. */
   async resumen(empresaId: number) {
     const [{ plan }, porEstado, motivos] = await Promise.all([
-      this.planificar(empresaId),
+      this.deBajaDe(empresaId).then((bajas) => this.planificar(empresaId, bajas)),
       this.prisma.client.erpVacacion.groupBy({ by: ['estado'], where: { empresaId }, _count: { _all: true } }),
       this.prisma.client.erpVacacion.groupBy({
         by: ['estado', 'ultimoError'],

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asistenciaDelDia, combinarDias, huellaAsistencia, type DiaParaErp } from './erp-asistencia';
+import { asistenciaDelDia, combinarDias, fueraDelErp, huellaAsistencia, type DiaParaErp } from './erp-asistencia';
 
 const dia = (o: Partial<DiaParaErp>): DiaParaErp => ({
   fecha: '2026-09-22',
@@ -98,5 +98,28 @@ describe('combinarDias (una persona con varias fichas)', () => {
 
   it('la huella cambia si cambia el día', () => {
     expect(huellaAsistencia(presente('08:00:00', '17:00:00', 8))).not.toBe(huellaAsistencia(presente('08:00:00', '17:05:00', 8)));
+  });
+});
+
+describe('fueraDelErp', () => {
+  const persona = { status: 'Active', date_of_joining: '2024-03-01', relieving_date: null };
+
+  it('un dia normal va', () => {
+    expect(fueraDelErp(persona, '2026-09-30')).toBeNull();
+  });
+
+  it('antes del ingreso no va', () => {
+    expect(fueraDelErp(persona, '2024-02-29')).toBe('antes_del_ingreso');
+  });
+
+  it('a una persona Inactive o que no esta en el ERP no se le manda nada', () => {
+    expect(fueraDelErp({ ...persona, status: 'Inactive' }, '2026-09-30')).toBe('inactivo_en_el_erp');
+    expect(fueraDelErp(undefined, '2026-09-30')).toBe('inactivo_en_el_erp');
+  });
+
+  it('una baja (Left) recibe sus dias hasta la fecha de salida, no despues', () => {
+    const baja = { ...persona, status: 'Left', relieving_date: '2026-09-15' };
+    expect(fueraDelErp(baja, '2026-09-15')).toBeNull();
+    expect(fueraDelErp(baja, '2026-09-16')).toBe('despues_de_la_baja');
   });
 });

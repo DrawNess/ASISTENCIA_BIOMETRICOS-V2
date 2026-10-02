@@ -147,7 +147,14 @@ interface AsistenciaErp {
     dias: number;
     presentes: number;
     ausentes: number;
-    omitidos: { permiso: number; feriado: number; descanso: number; antes_del_ingreso: number; inactivo_en_el_erp: number };
+    omitidos: {
+      permiso: number;
+      feriado: number;
+      descanso: number;
+      antes_del_ingreso: number;
+      inactivo_en_el_erp: number;
+      despues_de_la_baja: number;
+    };
     porMandar: number;
     porCambiar: number;
     porAnular: number;
@@ -179,7 +186,7 @@ interface PermisosErp {
 }
 
 interface VacacionesErp {
-  plan: { personas: number; conSaldo: number; porMandar: number; porCambiar: number; porAnular: number };
+  plan: { personas: number; conSaldo: number; porMandar: number; porCambiar: number; porAnular: number; deBaja: number };
   enErp: number;
   revisar: number;
   errores: number;

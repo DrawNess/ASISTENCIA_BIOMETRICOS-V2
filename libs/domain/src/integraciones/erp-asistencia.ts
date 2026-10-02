@@ -103,3 +103,26 @@ export function combinarDias(dias: AsistenciaErp[]): AsistenciaErp {
 export function huellaAsistencia(a: AsistenciaErp): string {
   return JSON.stringify(a);
 }
+
+/** Por que un dia no va al ERP por la persona (no por el dia en si). */
+export type MotivoFueraDelErp = 'antes_del_ingreso' | 'inactivo_en_el_erp' | 'despues_de_la_baja';
+
+/** Lo que se mira de la persona del ERP para decidir si recibe un dia. */
+export interface PersonaErpDelDia {
+  status: string | null;
+  date_of_joining: string | null;
+  relieving_date: string | null;
+}
+
+/**
+ * Si el dia no va al ERP por la persona: antes de su ingreso; si esta
+ * Inactive (el ERP le rechaza cualquier movimiento); o despues de su fecha
+ * de salida. Una baja queda Left con fecha de salida y el ERP le sigue
+ * aceptando dias: el corte lo hace la app. Antes de la salida si van.
+ */
+export function fueraDelErp(persona: PersonaErpDelDia | undefined, fecha: string): MotivoFueraDelErp | null {
+  if (persona?.date_of_joining && fecha < persona.date_of_joining) return 'antes_del_ingreso';
+  if (!persona || persona.status === 'Inactive') return 'inactivo_en_el_erp';
+  if (persona.relieving_date && fecha > persona.relieving_date) return 'despues_de_la_baja';
+  return null;
+}

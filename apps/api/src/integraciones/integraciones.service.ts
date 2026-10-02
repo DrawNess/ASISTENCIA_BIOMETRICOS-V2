@@ -9,6 +9,7 @@ import {
   type CampoContactoErp,
   nombrePropio,
   separarNombre,
+  sePuedeQuitarDeLaApp,
   sugerirVinculos,
 } from '@asistencia/domain';
 import { Prisma } from '@asistencia/db';
@@ -478,6 +479,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     empleadoActivo: boolean,
     org: Organigrama,
     areaActual: number | null,
+    enErp: ReadonlySet<string> = new Set(),
   ): { cambios: CambioFicha[]; camposErp: string[]; cargo: string | null } {
     const v = this.valoresDelErp(e);
     const cambios: CambioFicha[] = [];
@@ -499,9 +501,10 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       }
     }
     // Lo que vive solo en el ERP no se queda en la app: se borra la copia, sin mostrar su valor.
+    // Solo si el ERP ya lo tiene; si no, se perderia (asi se perdieron el genero y el salario).
     for (const campo of CAMPOS_SOLO_EN_EL_ERP) {
       const v = ficha ? (ficha as Record<string, unknown>)[campo] : null;
-      if (v !== null && v !== undefined && v !== '') {
+      if (v !== null && v !== undefined && v !== '' && sePuedeQuitarDeLaApp(campo, enErp)) {
         cambios.push({ campo, etiqueta: ETIQUETAS_SOLO_ERP[campo], regla: 'quitar', actual: 'Cargado en la app', delErp: 'Queda solo en el ERP' });
       }
     }
@@ -575,6 +578,25 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /**
+   * Que datos sensibles tiene el ERP de las personas cuya ficha todavia los
+   * tiene en la app: un solo pedido, y solo si hay alguna.
+   */
+  private sensiblesEnErp(
+    vinculos: Array<{ erpEmpleado: string | null; empleado: { ficha: FichaActual } }>,
+    porId: Map<string, EmpleadoErpDto>,
+  ): Promise<Map<string, Set<string>>> {
+    const conCopia = vinculos.filter(
+      (v) =>
+        porId.has(v.erpEmpleado!) &&
+        CAMPOS_SOLO_EN_EL_ERP.some((c) => {
+          const x = v.empleado.ficha ? (v.empleado.ficha as Record<string, unknown>)[c] : null;
+          return x !== null && x !== undefined && x !== '';
+        }),
+    );
+    return this.erp.sensiblesEnErp([...new Set(conCopia.map((v) => v.erpEmpleado!))]);
+  }
+
   /** Vista previa: que cambiaria en cada ficha vinculada si se traen los datos del ERP. */
   async vistaPrevia(u: UsuarioSesion) {
     const [erp, vinculos, org] = await Promise.all([
@@ -583,9 +605,12 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       this.organigrama(u.empresaId),
     ]);
     const porId = new Map(erp.map((e) => [e.name, e]));
+    const enErp = await this.sensiblesEnErp(vinculos, porId);
     const fichas = vinculos.map((v) => {
       const e = porId.get(v.erpEmpleado!);
-      const { cambios } = e ? this.cambiosDe(e, v.empleado.ficha, v.empleado.activo, org, v.empleado.areaId) : { cambios: [] };
+      const { cambios } = e
+        ? this.cambiosDe(e, v.empleado.ficha, v.empleado.activo, org, v.empleado.areaId, enErp.get(v.erpEmpleado!))
+        : { cambios: [] };
       const alErp = e ? this.contactoAlErp(e, v.empleado.ficha) : [];
       return {
         empleadoId: v.empleadoId,
@@ -641,6 +666,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       this.organigrama(u.empresaId),
     ]);
     const porId = new Map(erp.map((e) => [e.name, e]));
+    const enErp = await this.sensiblesEnErp(vinculos, porId);
     let fichasCambiadas = 0;
     let bajas = 0;
     let cargos = 0;
@@ -648,7 +674,14 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     for (const v of vinculos) {
       const e = porId.get(v.erpEmpleado!);
       if (!e) continue;
-      const { cambios, camposErp, cargo } = this.cambiosDe(e, v.empleado.ficha, v.empleado.activo, org, v.empleado.areaId);
+      const { cambios, camposErp, cargo } = this.cambiosDe(
+        e,
+        v.empleado.ficha,
+        v.empleado.activo,
+        org,
+        v.empleado.areaId,
+        enErp.get(v.erpEmpleado!),
+      );
       const alErp = opciones.contactoAlErp ? this.contactoAlErp(e, v.empleado.ficha) : [];
       const valores = this.valoresDelErp(e);
       const datos: Prisma.EmpleadoFichaUncheckedUpdateInput = {};

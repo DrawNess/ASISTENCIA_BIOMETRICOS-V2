@@ -88,3 +88,12 @@ export function asignacionVacacionErp(fichas: FichaVacacionErp[]): {
 export function huellaAsignacion(a: Pick<AsignacionVacacionErp, 'desde' | 'dias'>): string {
   return `${a.desde}|${a.dias}`;
 }
+
+/**
+ * Una persona dada de baja en el ERP (Left o Inactive): su asignacion ya no
+ * se toca. Queda el saldo a la fecha de salida; un aniversario posterior no
+ * suma dias.
+ */
+export function deBajaEnErp(status: string | null | undefined): boolean {
+  return status === 'Left' || status === 'Inactive';
+}
