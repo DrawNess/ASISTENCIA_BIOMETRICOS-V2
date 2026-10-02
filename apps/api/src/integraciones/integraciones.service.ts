@@ -501,7 +501,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       }
     }
     // Lo que vive solo en el ERP no se queda en la app: se borra la copia, sin mostrar su valor.
-    // Solo si el ERP ya lo tiene; si no, se perderia (asi se perdieron el genero y el salario).
+    // Solo si el ERP ya lo tiene; si no, se perderia.
     for (const campo of CAMPOS_SOLO_EN_EL_ERP) {
       const v = ficha ? (ficha as Record<string, unknown>)[campo] : null;
       if (v !== null && v !== undefined && v !== '' && sePuedeQuitarDeLaApp(campo, enErp)) {

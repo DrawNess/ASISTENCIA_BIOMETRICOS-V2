@@ -1033,8 +1033,11 @@ cuenta. El valor no se guarda ni se muestra.
 - **"Aplicar" (a mano y en la actualización automática):**
   - un dato que vive solo en el ERP (ADR-055) se borra de la app **solo si
     el ERP ya lo tiene**;
-  - antes se borraba siempre, sin guardar el valor: así se perdieron el
-    género y el salario, que el ERP nunca tuvo;
+  - antes se borraba siempre, sin guardar el valor. **No se perdió ningún
+    dato real:** el único borrado fue en la copia de prueba (8083), al probar
+    la fase 1e, con datos inventados por `scripts/dev/seed-vacaciones.sql`.
+    En producción las fichas se crearon el 01/10 con los datos del ERP y
+    nunca tuvieron carnet, género ni salario;
   - la ubicación en el mapa, el tipo de contrato y el titular de la cuenta no
     tienen campo en el ERP y se quedan en la app;
   - el mapa está en `erp-sensibles.ts` (dominio) y `CAMPO_ERP_DE` en

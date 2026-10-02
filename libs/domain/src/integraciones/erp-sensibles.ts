@@ -2,9 +2,8 @@
  * Datos que viven solo en el ERP (ADR-055) y su campo alla.
  *
  * La app borra su copia solo cuando el ERP ya tiene el dato: si no, se
- * pierde (asi se perdieron el genero y el salario la primera vez). Lo que no
- * tiene campo en el ERP se queda en la app. Del ERP se pregunta solo si hay
- * valor; el valor no se guarda ni se muestra.
+ * perderia. Lo que no tiene campo en el ERP se queda en la app. Del ERP se
+ * pregunta solo si hay valor; el valor no se guarda ni se muestra.
  */
 export const CAMPO_ERP_DE_SENSIBLE = {
   ci: 'employee_number',
