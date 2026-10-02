@@ -28,6 +28,7 @@ import { ErpMarcasService } from './erp-marcas.service';
 import { ErpAsistenciaService } from './erp-asistencia.service';
 import { ErpPermisosService } from './erp-permisos.service';
 import { ErpVacacionesService } from './erp-vacaciones.service';
+import { ErpControlService } from './erp-control.service';
 import { ErpnextCliente, type EmpleadoErpDto } from './erpnext.cliente';
 
 /** Como salio la ultima actualizacion automatica (para la pantalla). */
@@ -133,6 +134,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     private readonly asistencia: ErpAsistenciaService,
     private readonly permisosErp: ErpPermisosService,
     private readonly vacacionesErp: ErpVacacionesService,
+    private readonly control: ErpControlService,
   ) {}
 
   onModuleInit(): void {
@@ -812,6 +814,22 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     const empresa = await this.prisma.client.empresa.findUnique({ where: { id: u.empresaId }, select: { timezone: true } });
     const hoy = horaParaErp(new Date(), empresa?.timezone ?? 'America/La_Paz').slice(0, 10);
     return this.vacacionesErp.comparar(u.empresaId, hoy);
+  }
+
+  // ---------- control (fase 6) ----------
+
+  /** El ultimo control guardado (el de anoche o el ultimo "Revisar ahora"). */
+  ultimoControl(u: UsuarioSesion) {
+    return this.control.ultimo(u.empresaId);
+  }
+
+  async revisarControl(u: UsuarioSesion) {
+    if (!this.erp.configurado) throw new BadRequestException('Falta la direccion o la clave del ERP en el servidor');
+    try {
+      return await this.control.revisar(u.empresaId, 'manual');
+    } catch (e) {
+      throw new BadRequestException((e as Error).message);
+    }
   }
 
   // ---------- envios al ERP ----------

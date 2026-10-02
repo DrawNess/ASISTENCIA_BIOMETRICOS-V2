@@ -954,6 +954,66 @@ calcular nada allá.
 
 ---
 
+## Fase 6 · El control de cada noche (2026-10-02, ADR-057)
+
+Objetivo: enterarse al día siguiente si el ERP no tiene lo mismo que la app,
+en vez de cuando alguien lo busca. El corte del 2026-10-01 (el servidor se
+reinició y la API quedó sin los datos del ERP hasta el otro día) no lo vio
+nadie hasta que se buscó.
+
+### En el ERP
+
+**Nada.** El control solo lee: cuenta (`frappe.client.get_count`) y lista
+marcas y asistencias de los últimos 14 días, siempre de lo que creó el usuario
+de integración.
+
+### En nuestra app
+
+- **API:**
+  - `ErpControlService`: cada 30 minutos revisa si ya corrió el de la noche;
+    desde las 3:00 de la empresa lo corre una vez por día;
+  - compara marcas, días, permisos, saldos de vacaciones y envíos del
+    contacto;
+  - guarda el resultado en el ajuste `integracion.erpnext.control` y, si hay
+    diferencias, avisa a los admin (plantilla `erp_control`);
+  - `ErpnextCliente.cuenta`;
+  - rutas `GET` y `POST /integraciones/erpnext/control`.
+- **Pantalla:**
+  - sección "8 · Control" en Integraciones: "Revisar ahora", el estado de
+    cada área, qué no coincide y la tabla día por día;
+  - en la conexión, una línea con el último control;
+  - el aviso "Control del ERP" en la campana y en el Inicio, que lleva a
+    `/configuracion?tab=integraciones`. Configuración ahora acepta `?tab=`.
+
+### Cómo se probó
+
+- **En 8083, contra `gemmatex-dev` (15/15).**
+- **Con todo igual:** marcas (26 062), días (9427) y permisos (22)
+  coinciden, en total y día por día.
+- **Para provocar una diferencia** se anuló a mano en el ERP la asistencia
+  `HR-ATT-2026-09277` (22/09). El control dijo "Falta 1 día en el ERP" y
+  marcó el 22/09.
+- **Para reponerla** se borró su fila de `erp_asistencia`, la app la volvió
+  a mandar y el control volvió a coincidir.
+- **El control de la noche:** con la integración prendida y la API recién
+  levantada, corrió solo y dejó el aviso a los 2 admin.
+
+### Qué quedó en el ERP de prueba (`gemmatex-dev`)
+
+- **Asistencias del 22/09 anuladas** por las corridas de la prueba
+  (`HR-ATT-2026-09277`, `09430`, `09490`, `09493`, `09494` y `09495`), cada
+  una repuesta por la app con una nueva. El 22/09 quedó con 44 confirmadas,
+  igual que la app.
+- **La integración de 8083 quedó apagada.**
+
+### Cómo deshacer
+
+- **Nada que deshacer en el ERP.** En la app, el control se apaga solo con la
+  integración. El resultado guardado se borra con el ajuste
+  `integracion.erpnext.control`.
+
+---
+
 ## Producción · Despliegue y conexión con el ERP (2026-10-01)
 
 Objetivo: llevar la integración a producción **apagada** y dejarla conectada
@@ -1020,8 +1080,8 @@ a un ERP, sin emparejar ni mandar nada todavía.
     Se probaron con el código de `master` (35/35). Producción los recibe
     con el próximo `deploy.sh`;
   - la rama `feat/erpnext` y el tag `antes-de-erpnext` están subidos.
-- **Fases que siguen** (doc 19, §5): 5 (planilla; la 5a, "Sanciones del
-  mes" según el artículo 45, espera 4 respuestas de RRHH) y 6 (control). La 4b
+- **Fases que siguen** (doc 19, §5): solo la 5 (planilla). La 5a,
+  "Sanciones del mes" según el artículo 45, espera 4 respuestas de RRHH. La 6
   está hecha y falta desplegarla.
 - **Producción:** lo que hay que repetir allá está en
   [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).

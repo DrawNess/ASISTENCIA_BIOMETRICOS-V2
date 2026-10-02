@@ -194,6 +194,18 @@ interface ComparacionVacaciones {
   detalle: Array<{ erpEmpleado: string; nombre: string; app: number; erp: number | null; diferencia: number | null; error?: string }>;
 }
 
+/** El control de la integracion (fase 6): la app contra lo que hay de verdad en el ERP. */
+interface ResultadoControl {
+  cuando: string;
+  origen: 'noche' | 'manual';
+  ok: boolean;
+  diferencias: number;
+  areas: Array<{ clave: string; titulo: string; estado: 'ok' | 'diferencias' | 'apagada' | 'error'; detalle: string[] }>;
+  desde: string;
+  hasta: string;
+  dias: Array<{ fecha: string; marcasApp: number; marcasErp: number | null; diasApp: number; diasErp: number | null }>;
+}
+
 /** Que tipo de licencia del ERP recibe cada tipo de permiso de la app (ADR-051). */
 const TIPOS_A_LICENCIA: Array<{ app: string; erp: string; nota: string }> = [
   { app: 'Vacación y a cuenta de vacación', erp: 'Vacación', nota: 'con goce' },
@@ -295,6 +307,9 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
   readonly cargandoVacaciones = signal(false);
   readonly comparacion = signal<ComparacionVacaciones | null>(null);
   readonly comparando = signal(false);
+  readonly control = signal<ResultadoControl | null>(null);
+  readonly estadoControl: Record<string, string> = { ok: 'Coincide', diferencias: 'Diferencias', apagada: 'Apagado', error: 'Error' };
+  readonly revisando = signal(false);
   readonly tiposALicencia = TIPOS_A_LICENCIA;
   readonly asistencia = signal<AsistenciaErp | null>(null);
   readonly cargandoAsistencia = signal(false);
@@ -373,6 +388,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
           this.cargarAsistencia(),
           this.cargarPermisos(),
           this.cargarVacaciones(),
+          this.cargarControl(),
         ]);
       }
     } catch (e) {
@@ -822,6 +838,33 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     }
   }
 
+  // ---------- control (fase 6) ----------
+
+  async cargarControl(): Promise<void> {
+    try {
+      this.control.set(await this.api.get<ResultadoControl | null>('/integraciones/erpnext/control'));
+    } catch (e) {
+      this.error(e, 'No se pudo leer el último control');
+    }
+  }
+
+  async revisarControl(): Promise<void> {
+    this.revisando.set(true);
+    try {
+      const r = await this.api.post<ResultadoControl>('/integraciones/erpnext/control', {});
+      this.control.set(r);
+      this.toast.add(
+        r.ok
+          ? { severity: 'success', summary: 'La app y el ERP coinciden' }
+          : { severity: 'warn', summary: 'Hay diferencias entre la app y el ERP', detail: 'Están en la sección 8' },
+      );
+    } catch (e) {
+      this.error(e, 'No se pudo revisar');
+    } finally {
+      this.revisando.set(false);
+    }
+  }
+
   // ---------- envios al ERP ----------
 
   async cargarEnvios(): Promise<void> {
@@ -847,6 +890,12 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
   }
 
   /** 26062 → "26.062", como el resto de la app. */
+  /** '2026-10-02' -> 'vie 02/10'. */
+  diaCorto(fecha: string): string {
+    const dia = new Date(`${fecha}T12:00:00`).toLocaleDateString('es-BO', { weekday: 'short' }).replace('.', '');
+    return `${dia} ${fecha.slice(8, 10)}/${fecha.slice(5, 7)}`;
+  }
+
   num(n: number, decimales?: number): string {
     return decimales === undefined ? n.toLocaleString('es-BO') : n.toLocaleString('es-BO', { maximumFractionDigits: decimales });
   }

@@ -5,6 +5,7 @@ import { ErpModule } from './erp.module';
 import { ErpAsistenciaService } from './erp-asistencia.service';
 import { ErpPermisosService } from './erp-permisos.service';
 import { ErpVacacionesService } from './erp-vacaciones.service';
+import { ErpControlService } from './erp-control.service';
 import { VacacionesModule } from '../vacaciones/vacaciones.module';
 import { ReportesModule } from '../reportes/reportes.module';
 import { IntegracionesController } from './integraciones.controller';
@@ -18,6 +19,6 @@ import { IntegracionesService } from './integraciones.service';
 @Module({
   imports: [AuthModule, ConfigModule, ErpModule, ReportesModule, VacacionesModule],
   controllers: [IntegracionesController],
-  providers: [IntegracionesService, ErpAsistenciaService, ErpPermisosService, ErpVacacionesService],
+  providers: [IntegracionesService, ErpAsistenciaService, ErpPermisosService, ErpVacacionesService, ErpControlService],
 })
 export class IntegracionesModule {}

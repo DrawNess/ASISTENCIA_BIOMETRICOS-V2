@@ -36,7 +36,7 @@ export type ProblemaVacacionErp = 'sin_fecha_ingreso' | 'fechas_distintas' | 'ne
 export const PROBLEMAS_VACACION_ERP: Record<ProblemaVacacionErp, string> = {
   sin_fecha_ingreso: 'La ficha no tiene fecha de ingreso: no se puede calcular el saldo',
   fechas_distintas: 'Sus fichas tienen distinta fecha de ingreso: hay que dejar una sola',
-  negativa: 'Los ajustes restan mas de lo ganado: el ERP no acepta una asignacion negativa',
+  negativa: 'Los ajustes restan más de lo ganado: el ERP no acepta una asignación negativa',
 };
 
 export interface AsignacionVacacionErp {

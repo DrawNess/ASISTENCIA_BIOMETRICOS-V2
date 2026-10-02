@@ -87,6 +87,7 @@ const TITULO_AVISO: Record<string, string> = {
   evento_cancelado: 'Evento cancelado',
   evento_recordatorio: 'Recordatorio',
   anuncio_nuevo: 'Anuncio nuevo',
+  erp_control: 'Control del ERP',
 };
 
 /** Celda del mini calendario de permisos (estilo Bizneo). */

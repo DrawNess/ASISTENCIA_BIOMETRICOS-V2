@@ -1,5 +1,6 @@
 import { ConfiguracionTabs } from './configuracion-tabs.service';
 import { Component, computed, inject } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { TabsModule } from 'primeng/tabs';
 import { EmpresaConfig } from './empresa-config';
@@ -85,4 +86,10 @@ export class Configuracion {
   private readonly auth = inject(AuthService);
   /** Conectar con el ERP es solo para quien gestiona las integraciones (ADR-047). */
   protected readonly verIntegraciones = computed(() => this.auth.tiene('integraciones.gestionar'));
+
+  constructor() {
+    // ?tab=integraciones abre esa pestana (el aviso del control del ERP lleva ahi).
+    const tab = inject(ActivatedRoute).snapshot.queryParamMap.get('tab');
+    if (tab) this.tabs.ir(tab);
+  }
 }

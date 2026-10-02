@@ -15,6 +15,8 @@ paso a paso. Es la versión corta. El detalle está en:
 >   compañía `GEMMATEX`, con el usuario `asistencia@gemmatex.com.bo`.
 > - **Funcionando en producción:** 45 personas emparejadas, con marcas, días
 >   y permisos prendidos y mandándose al ERP.
+> - La sección 8 (control de cada noche, fase 6) está en `master` y falta
+>   desplegarla.
 > - Se probó entera contra el ERP de desarrollo (`gemmatex-dev`).
 
 ## 1. Cómo funciona
@@ -318,6 +320,13 @@ Lo hace el admin, o quien tenga el permiso "Integraciones".
       mano: la app no las pisa y esa persona queda con error.
     - Después, "Comparar saldos": la app y el ERP tienen que dar lo mismo.
 21. **Sección 7 · Envíos del contacto:** mirar los errores los primeros días.
+22. **Sección 8 · Control:** "Revisar ahora" al terminar, y después mirar el
+    aviso de la campana.
+    - Corre solo cada noche desde las 3 y compara la app con lo que hay de
+      verdad en el ERP: marcas y días (en total y día por día, los últimos
+      14), licencias, saldos y lo que quedó en espera o con error.
+    - Si algo no coincide, deja el aviso "Control del ERP" a los admin. No
+      corrige nada.
 
 ### Si no anda
 
@@ -327,6 +336,7 @@ Lo hace el admin, o quien tenga el permiso "Integraciones".
 | "Probar conexión" da error de clave (401 o 403) | La clave o el secreto están mal, o se generaron de nuevo | Paso 8 y actualizar el `.env` |
 | "La compañía no existe en el ERP" | `ERP_COMPANIA` no es el nombre exacto | Paso 9 |
 | El ERP no responde | El VPS no llega a esa dirección | Paso 1: probar el `ping` desde el VPS |
+| El aviso "Control del ERP" en la campana | Anoche algo no coincidía entre la app y el ERP | La sección 8 dice qué área y qué día. Casi siempre se arregla con "Reintentar" en la sección de esa área (3 a 7) |
 | **0 empleados** | Faltan los roles, hay un "Permiso de Usuario" o el usuario es el "User ID" de un empleado | Pasos 5, 6 y 7 |
 
 **Cómo saber si es un tema de permisos:** pedir un empleado con la clave.

@@ -297,6 +297,17 @@ desarrollo.
    - **Por qué:** es una decisión de seguridad (ADR-055). RRHH va a notar que
      el salario desapareció de la ficha.
 
+### Fase 6 · Control
+
+1. **No hay nada que configurar.** Con la integración prendida, corre solo
+   cada noche desde las 3.
+   - **Por qué:** mira lo que hay de verdad en el ERP. Si algo se perdió (un
+     corte, algo anulado allá), avisa a la mañana siguiente en la campana de
+     los admin.
+2. **Después de desplegar, "Revisar ahora"** en la sección 8.
+   - **Por qué:** es la foto de cómo está hoy. Lo que diga ahí (pendientes,
+     diferencias de algún día) es lo que hay que mirar primero.
+
 ## 4. Qué no se lleva a producción
 
 | Qué | Por qué no |

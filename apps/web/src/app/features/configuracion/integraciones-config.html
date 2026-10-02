@@ -23,6 +23,11 @@
           Apagada, la app no llama al ERP y funciona sola. Prendida, lo que vino del ERP queda con candado en las fichas
           y se cambia allá, y el contacto que se edita en la app se guarda también en el ERP.
         </p>
+        @if (control(); as c) {
+          <p class="mt-1 text-xs" [class.text-gx-success]="c.ok" [class.text-gx-warn]="!c.ok">
+            Último control, {{ c.cuando | date: 'dd/MM HH:mm' }}: {{ c.ok ? 'todo coincide' : 'hay diferencias (sección 8)' }}
+          </p>
+        }
       </div>
       <p-button
         label="Probar conexión"
@@ -940,6 +945,100 @@
         } @else {
           <p class="text-gx-muted mt-3 text-sm">Todavía no se mandó nada al ERP.</p>
         }
+      }
+    </section>
+
+    <!-- ============ 8 · Control (fase 6) ============ -->
+    <section class="gx-card">
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="min-w-0 flex-1">
+          <h2>8 · Control</h2>
+          <p class="text-gx-muted mt-1 text-sm">
+            Compara la app con lo que hay de verdad en el ERP: marcas y días (en total y día por día, los últimos 14 días),
+            licencias, saldos de vacaciones y lo que quedó en espera o con error. Corre solo cada noche desde las 3 y avisa a
+            los administradores si algo no coincide. Solo mira: no corrige nada.
+          </p>
+        </div>
+        <p-button
+          label="Revisar ahora"
+          icon="pi pi-check-square"
+          severity="secondary"
+          [outlined]="true"
+          [loading]="revisando()"
+          [disabled]="!e?.configurado"
+          (onClick)="revisarControl()"
+        />
+      </div>
+
+      @if (control(); as c) {
+        <p class="mt-3 text-sm" [class.text-gx-success]="c.ok" [class.text-gx-warn]="!c.ok">
+          <b>{{ c.ok ? 'Todo coincide' : 'Hay diferencias' }}</b>
+          <span class="text-gx-muted">
+            · {{ c.origen === 'noche' ? 'control de la noche' : 'revisado a mano' }}, {{ c.cuando | date: 'dd/MM HH:mm' }}
+          </span>
+        </p>
+        <table class="mt-2 w-full text-sm">
+          <tbody>
+            @for (a of c.areas; track a.clave) {
+              <tr class="border-gx-border-soft border-b align-top">
+                <td class="w-48 py-2 pr-3 font-semibold">{{ a.titulo }}</td>
+                <td class="w-28 py-2 pr-3">
+                  <span
+                    class="text-xs font-semibold"
+                    [class.text-gx-success]="a.estado === 'ok'"
+                    [class.text-gx-warn]="a.estado === 'diferencias'"
+                    [class.text-gx-danger]="a.estado === 'error'"
+                    [class.text-gx-muted]="a.estado === 'apagada'"
+                  >
+                    {{ estadoControl[a.estado] }}
+                  </span>
+                </td>
+                <td class="py-2">
+                  @for (d of a.detalle; track $index) {
+                    <div [class.text-gx-muted]="a.estado === 'ok' || a.estado === 'apagada'">{{ d }}</div>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+
+        @if (c.dias.length) {
+          <details class="mt-3">
+            <summary class="text-gx-primary cursor-pointer text-sm font-semibold">Día por día, del {{ c.desde | date: 'dd/MM' }} al {{ c.hasta | date: 'dd/MM' }}</summary>
+            <table class="mt-2 w-full max-w-xl text-sm">
+              <thead>
+                <tr class="text-gx-muted border-gx-border-soft border-b text-left text-xs">
+                  <th class="py-2 pr-3 font-semibold">Día</th>
+                  <th class="py-2 pr-3 text-right font-semibold">Marcas app</th>
+                  <th class="py-2 pr-3 text-right font-semibold">Marcas ERP</th>
+                  <th class="py-2 pr-3 text-right font-semibold">Días app</th>
+                  <th class="py-2 text-right font-semibold">Días ERP</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (d of c.dias; track d.fecha) {
+                  <tr class="border-gx-border-soft border-b">
+                    <td class="py-1.5 pr-3">{{ diaCorto(d.fecha) }}</td>
+                    <td class="py-1.5 pr-3 text-right">{{ num(d.marcasApp) }}</td>
+                    <td class="py-1.5 pr-3 text-right" [class.text-gx-warn]="d.marcasErp !== null && d.marcasErp !== d.marcasApp" [class.font-semibold]="d.marcasErp !== null && d.marcasErp !== d.marcasApp">
+                      {{ d.marcasErp === null ? '—' : num(d.marcasErp) }}
+                    </td>
+                    <td class="py-1.5 pr-3 text-right">{{ num(d.diasApp) }}</td>
+                    <td class="py-1.5 text-right" [class.text-gx-warn]="d.diasErp !== null && d.diasErp !== d.diasApp" [class.font-semibold]="d.diasErp !== null && d.diasErp !== d.diasApp">
+                      {{ d.diasErp === null ? '—' : num(d.diasErp) }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+            <p class="text-gx-muted mt-1 text-xs">
+              Los días van al ERP uno después: el de hoy y el de ayer pueden aparecer en la app antes que allá.
+            </p>
+          </details>
+        }
+      } @else {
+        <p class="text-gx-muted mt-3 text-sm">Todavía no corrió ningún control. Corre solo esta noche, o con "Revisar ahora".</p>
       }
     </section>
   }

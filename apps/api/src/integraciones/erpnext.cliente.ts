@@ -288,6 +288,15 @@ export class ErpnextCliente {
     return r.data;
   }
 
+  /** Cuantos documentos de un tipo cumplen los filtros (fase 6, control). */
+  async cuenta(doctype: string, filtros: unknown[] = []): Promise<number> {
+    const r = await this.pedir<{ message: number }>('/api/method/frappe.client.get_count', {
+      doctype,
+      filters: JSON.stringify(filtros),
+    });
+    return Number(r.message ?? 0);
+  }
+
   /** Un documento completo (con sus tablas hijas), o null si no existe. */
   async documento<T>(doctype: string, nombre: string): Promise<T | null> {
     try {

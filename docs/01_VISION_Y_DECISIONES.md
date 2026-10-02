@@ -2061,3 +2061,68 @@ unitarias nuevas):**
   al ERP (sección 5) o días que el ERP cuenta distinto que la app (feriados,
   días libres).
 - **Pagar vacaciones al retiro en el ERP** (Leave Encashment) usa este saldo.
+
+## ADR-057 · ERPNext fase 6: el control de cada noche (2026-10-02)
+
+**Contexto.**
+- **Lo que pasó el 2026-10-01:** el servidor se reinició y la API quedó sin
+  los datos del ERP desde las 17:16 hasta las 10:25 del día siguiente. Nadie
+  se enteró hasta que el usuario vio que "no hace push de las asistencias".
+- **Lo que ya había:** cada envío (marcas, días, permisos, saldos) sabe lo
+  que **anotó** que mandó. No miraba lo que **hay de verdad** en el ERP: algo
+  anulado o borrado allá no se notaba.
+- **Lo que pidió el usuario:** "Sí, empieza con la fase 6 de control".
+
+**Decisión: un control que mira el ERP y no corrige nada.**
+- **Cuándo corre:** cada noche, desde las 3:00 (hora de la empresa), una vez
+  por día y solo con la integración prendida. También con "Revisar ahora" en
+  la sección 8 de Integraciones.
+- **Qué mira del ERP:** solo lo que creó el usuario de integración (filtra
+  por `owner`). Lo que carga RRHH allá no cuenta.
+- **Qué compara:**
+
+  | Área | Total | Día por día (14 días) | Además |
+  |---|---|---|---|
+  | Marcas | Employee Checkin del ERP contra las anotadas como mandadas | Marcas de fichas vinculadas contra registros del ERP | Pendientes, por sacar, con error, envío en pausa |
+  | Días calculados | Attendance confirmadas del ERP (sin las de licencias) contra las mandadas | Días mandados contra asistencias del ERP | Días calculados que faltan mandar o actualizar |
+  | Permisos | Leave Application confirmadas contra las mandadas | — | Pendientes, por anular, con error |
+  | Saldos de vacaciones | "Comparar saldos" persona por persona | — | Para revisar, con error |
+  | Contacto | — | — | Envíos con error o esperando |
+
+- **Un área apagada** se muestra como "Apagado" y no se compara.
+- **Dónde queda el resultado:** en el ajuste `integracion.erpnext.control`, y
+  lo muestra la sección 8: estado por área, qué no coincide en palabras, y la
+  tabla día por día.
+- **Aviso:** si el control de la noche encuentra diferencias, deja un aviso
+  "Control del ERP" en la campana de los admin, que lleva a Configuración →
+  Integraciones (`?tab=integraciones`). "Revisar ahora" no avisa: el que lo
+  aprieta ya lo está viendo.
+- **No corrige:** decidir qué hacer (reintentar, reponer, revisar en el ERP)
+  es de quien lo mira. Mandar de nuevo algo que alguien anuló a propósito en
+  el ERP sería peor que avisar.
+
+**Implementación:**
+- `ErpControlService`, que revisa cada 30 minutos si ya corrió el de la
+  noche;
+- `ErpnextCliente.cuenta` (`frappe.client.get_count`);
+- rutas `GET` y `POST /integraciones/erpnext/control`;
+- sección "8 · Control" y la línea del último control en la conexión;
+- la plantilla `erp_control` en la campana y en el Inicio;
+- `?tab=` en Configuración.
+
+**Verificado en 8083 contra `gemmatex-dev`:**
+- **15/15:**
+  - con todo igual, marcas (26 062), días (9427) y permisos (22) coinciden,
+    en total y día por día;
+  - al anular a propósito una asistencia en el ERP, el control dice "Falta 1
+    día en el ERP" y marca el 22/09 (app 44, ERP 43);
+  - cuando la app la vuelve a mandar, vuelve a coincidir;
+  - la pantalla y "Revisar ahora" funcionan.
+- **El control de la noche** corrió solo al arrancar la API (después de las
+  3, sin control nocturno de ese día) y dejó el aviso a los 2 admin.
+
+**Consecuencias.**
+- **Un corte como el del 2026-10-01 se nota al día siguiente,** por la
+  mañana, en vez de cuando alguien lo busca.
+- **Los saldos "para revisar" cuentan como diferencia:** mientras haya, el
+  control avisa. Es a propósito: son personas cuyo saldo no está en el ERP.

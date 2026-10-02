@@ -442,6 +442,25 @@ ponerlo en su cargo con gente a cargo.
 **Rollback:** apagar la casilla. Las asignaciones que se mandaron se anulan en
 el ERP como dice `22_BITACORA_ERPNEXT.md`, fase 4b.
 
+## 14. Próximo despliegue: el control de cada noche, fase 6 (2026-10-02)
+
+**Qué trae:**
+- **Integraciones:** la sección "8 · Control" y una línea con el último
+  control en la conexión.
+- **La campana:** el aviso "Control del ERP" para los admin, cuando el
+  control de la noche encuentra diferencias.
+- **Sin migraciones ni dependencias nuevas.** El control solo lee del ERP.
+
+**Pasos en el VPS:**
+1. `git pull --ff-only origin master`.
+2. `bash deploy.sh`.
+
+**Después:** "Revisar ahora" en la sección 8. Desde esa noche corre solo.
+
+**Rollback:** `git checkout` al commit anterior y los pasos 2 a 7 de
+`deploy.sh`, sin el `git pull`. No hay nada que deshacer en la base ni en el
+ERP.
+
 ---
 
 ## Resumen en una línea

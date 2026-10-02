@@ -1,9 +1,11 @@
 # Integración con ERPNext (RRHH)
 
-> **Estado (2026-10-02):** decidido, con las **fases 1 a 1e, 2, 3, 4a y 4b
-> hechas** (ADR-047 a 056). En producción desde el 2026-10-01, conectada a
-> `erm-dev.gemmatex.store`, con marcas, días y permisos prendidos. La 4b está
-> en `master` sin desplegar (tag `antes-de-erpnext` = la versión de antes).
+> **Estado (2026-10-02):** decidido, con las **fases 1 a 1e, 2, 3, 4a, 4b y 6
+> hechas** (ADR-047 a 057). Falta la 5 (planilla).
+> - **En producción desde el 2026-10-01,** conectada a
+>   `erm-dev.gemmatex.store`, con marcas, días y permisos prendidos.
+> - **La 4b está desplegada** (apagada) y la 6 está en `master` sin desplegar.
+> - El tag `antes-de-erpnext` es la versión de antes.
 > - Fase 1: conexión, emparejar personas y datos desde el ERP.
 > - Fase 1b: el contacto hacia el ERP, por una cola, y la actualización
 >   automática.
@@ -12,6 +14,7 @@
 > - Fase 4a: los permisos aprobados al ERP, como licencias.
 > - Fase 4b: el saldo de vacaciones al ERP, como una asignación por persona
 >   que las licencias consumen.
+> - Fase 6: el control de cada noche, que compara la app con el ERP y avisa.
 > - Fase 1e: lo sensible (carnet, sueldo, banco y otros datos personales)
 >   queda solo en el ERP; el sueldo se lee al momento y lo ven la persona y
 >   el admin; los documentos, solo "tiene / no tiene" (ADR-055).
@@ -338,8 +341,11 @@ ERPNext)
     cosa;
   - si un día de haber es el sueldo mensual ÷ 30.
 
-**Fase 6: control**
-- Conciliación cada noche (cantidades por día, diferencias) y alertas.
+**Fase 6: control** (hecha, ADR-057)
+- **Cada noche desde las 3, y con "Revisar ahora":** compara la app con lo que
+  hay de verdad en el ERP. Marcas y días en total y día por día (14 días),
+  licencias, saldos de vacaciones, y lo que quedó en espera o con error.
+- **Avisa a los admin en la campana** si algo no coincide. No corrige nada.
 
 ## 6. Riesgos
 

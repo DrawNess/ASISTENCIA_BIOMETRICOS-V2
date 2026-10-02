@@ -41,6 +41,9 @@ interface NotifPayload {
   anuncioId?: number;
   eventoId?: number;
   tareaId?: number;
+  /** Control de la integracion con el ERP (fase 6). */
+  diferencias?: number;
+  areas?: string[];
 }
 
 /** Los avisos del tablon abren ese anuncio en su detalle. */
@@ -72,6 +75,14 @@ const AVISOS: Record<
         ? `${p.de ?? 'Alguien'} te asigno: "${p.titulo}".`
         : 'Te asignaron una tarea. Toca para verla.',
     ruta: rutaTarea,
+  },
+  erp_control: {
+    titulo: 'Control del ERP',
+    detalle: (p) =>
+      p.diferencias
+        ? `Anoche, la app y el ERP no coincidieron en ${p.areas?.length ? p.areas.join(', ') : 'algo'}. Toca para ver.`
+        : 'El control de anoche encontró algo para revisar. Toca para ver.',
+    ruta: '/configuracion?tab=integraciones',
   },
   permiso_pendiente: {
     titulo: 'Permiso por aprobar',

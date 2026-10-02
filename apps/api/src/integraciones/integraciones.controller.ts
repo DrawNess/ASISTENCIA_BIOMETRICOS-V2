@@ -144,6 +144,19 @@ export class IntegracionesController {
     return this.integraciones.compararVacaciones(u);
   }
 
+  /** El ultimo control de la integracion (fase 6). */
+  @Get('control')
+  control(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.ultimoControl(u);
+  }
+
+  /** "Revisar ahora": compara la app con el ERP y guarda el resultado. Solo lee. */
+  @Post('control')
+  @HttpCode(200)
+  revisarControl(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.revisarControl(u);
+  }
+
   @Get('envios')
   envios(@UsuarioActual() u: UsuarioSesion) {
     return this.integraciones.envios(u);
