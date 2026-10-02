@@ -1033,8 +1033,14 @@ cuenta. El valor no se guarda ni se muestra.
 - **"Aplicar" (a mano y en la actualización automática):**
   - un dato que vive solo en el ERP (ADR-055) se borra de la app **solo si
     el ERP ya lo tiene**;
-  - antes se borraba siempre, sin guardar el valor: así se perdieron el
-    género y el salario, que el ERP nunca tuvo;
+  - antes se borraba siempre, sin guardar el valor. Si el ERP no lo
+    tenía, el dato se perdía. **Dónde pasó:** solo en la copia de prueba
+    (8083), el 01/10, al probar la fase 1e. Se borraron el género y el
+    salario de 45 fichas, y eran datos inventados por el script de prueba.
+    El original sigue en desarrollo (8081). **En producción no se perdió
+    nada:** sus 45 fichas se crearon el 01/10 a las 13:04 con los datos del
+    ERP, nunca tuvieron carnet, género ni salario, y ese "Aplicar" no borró
+    nada (revisado en la base, la auditoría y las copias);
   - la ubicación en el mapa, el tipo de contrato y el titular de la cuenta no
     tienen campo en el ERP y se quedan en la app;
   - el mapa está en `erp-sensibles.ts` (dominio) y `CAMPO_ERP_DE` en
@@ -1051,6 +1057,24 @@ cuenta. El valor no se guarda ni se muestra.
   o `Inactive`) no se le toca la asignación; queda el saldo a la fecha de
   salida (`deBajaEnErp`). El resumen las cuenta como "de baja en el ERP".
 - **Dominio:** 9 pruebas nuevas.
+
+### Cómo se probó (en 8083, contra `gemmatex-dev`)
+
+- **Datos de prueba:**
+  - la ficha 106 recibió carnet, género, salario, banco y contrato. Su
+    empleado en el ERP tiene carnet, género y salario, pero no banco;
+  - la ficha 92 recibió carnet y género. Su empleado en el ERP no tiene
+    carnet.
+- **La vista previa y "Aplicar"** borraron de la 106 el carnet, el género y
+  el salario, y dejaron el banco y el contrato. De la 92 borraron solo el
+  género, y dejaron el carnet. La auditoría anotó solo esos nombres.
+- **Sin escribir en el ERP:** la integración estuvo apagada (no se mandó el
+  contacto), y las dos fichas quedaron vacías otra vez.
+- **Bajas:** se emparejó un momento la ficha 101 con una baja del ERP (Left,
+  salida el 21/09) y se calculó el plan sin mandar nada. El 22/09 salió como
+  "posterior a la fecha de salida", y su saldo de vacaciones como "de baja,
+  no se toca". Después se volvió a emparejar como estaba.
+- **Las pruebas del dominio:** 135.
 
 ### Deshacer
 

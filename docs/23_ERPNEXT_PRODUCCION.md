@@ -283,9 +283,10 @@ desarrollo.
    - **Por qué:**
      - la app de producción tiene esos datos cargados desde la ficha o la
        plantilla de vacaciones;
-     - "Aplicar" los borra de las fichas vinculadas. La vista previa dice
-       cuántos son, sin mostrar los valores. En desarrollo fueron 90 en 45
-       fichas;
+     - "Aplicar" los borra de las fichas vinculadas, **solo los que el ERP
+       ya tiene**. Lo que el ERP no tiene se queda en la app (sin mostrarse)
+       hasta que RRHH lo cargue allá. La vista previa dice cuántos son, sin
+       mostrar los valores;
      - mientras no se aplique, la ficha ya no los muestra, pero siguen en la
        base.
 4. **Avisarle a RRHH lo que cambia:**

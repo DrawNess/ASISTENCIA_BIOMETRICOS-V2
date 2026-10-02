@@ -223,7 +223,9 @@ módulo **apagado** (§8).
 - **Los documentos:** "tiene / no tiene" de cada requisito del kardex del
   ERP.
 - **Solo en el ERP:** carnet, género, estado civil, correo personal,
-  dirección, contrato, salario y banco. "Aplicar" los borra de la app.
+  dirección, contrato, salario y banco. "Aplicar" los borra de la app
+  solo si el ERP ya los tiene. Si no, se quedan guardados (sin mostrarse)
+  hasta que RRHH los cargue allá.
 
 **Fase 1d: sueldo, aportes y otros datos del ERP en la ficha** (hecha,
 ADR-053; cambiada por la 1e: ya no se copian)

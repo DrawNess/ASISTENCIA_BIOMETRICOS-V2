@@ -107,8 +107,12 @@ ERP.
   - carnet (`employee_number`), género, estado civil, correo personal y
     dirección;
   - contrato, banco, cuenta y titular.
-  - Con la integración, la app no los guarda ni los muestra. Si los tenía,
-    "Aplicar" los borra de la app.
+  - Con la integración, la app no los muestra ni deja cambiarlos. Si los
+    tenía, "Aplicar" los borra de la app **solo cuando el ERP ya los
+    tiene**. Si no, se quedan guardados hasta que RRHH los cargue en el ERP:
+    así no se pierden.
+  - La ubicación en el mapa, el contrato y el titular de la cuenta no tienen
+    campo en el ERP: se quedan en la app.
 - **El resto del kardex del ERP:** garante, referencias, historiales, notas y
   archivos adjuntos.
 - **Otros datos del ERP:**

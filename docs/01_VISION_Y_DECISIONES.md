@@ -1920,6 +1920,11 @@ unitarias nuevas):**
    - Con el ERP conectado, la ficha no los muestra ni los guarda.
    - "Datos de la persona → Aplicar" los borra de la app. La auditoría
      anota solo qué campos se borraron, no el valor.
+   - **Corrección del 2026-10-02:** solo borra lo que el ERP ya tiene (se le
+     pregunta si hay valor, sin traerlo). Lo que el ERP no tiene se queda en
+     la app, para no perderlo. La ubicación en el mapa, el contrato y el
+     titular no tienen campo en el ERP y se quedan. Ver
+     `22_BITACORA_ERPNEXT.md`, "Corrección · Bajas y datos sensibles".
    - Sin el ERP, la app los sigue guardando: así funciona para quien la usa
      sola.
 
