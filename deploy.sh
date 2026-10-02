@@ -45,7 +45,12 @@ echo "== 6/7  publicar web en /var/www/asistencia =="
 rsync -a --delete apps/web/dist/web/browser/ /var/www/asistencia/
 
 echo "== 7/7  restart servicios (pm2) =="
-pm2 restart asist-api asist-receptor
+# --update-env: toman lo que dice el .env cargado arriba (por ejemplo ERP_*).
+# Sin eso, pm2 sigue con el entorno de la ultima vez que se guardo.
+pm2 restart asist-api asist-receptor --update-env
+# Guarda el estado: si el servidor se reinicia, pm2 levanta esto y no una
+# copia vieja (2026-10-01 la API volvio sin los datos del ERP por eso).
+pm2 save
 
 echo ""
 echo "== OK: prod actualizado a $(git rev-parse --short HEAD) =="
