@@ -1084,6 +1084,62 @@ Revertir el commit. No hay migraciones ni tablas nuevas.
 
 ---
 
+## Fase 7a · El finiquito estimado (2026-10-02, ADR-058)
+
+Objetivo: saber cuánto le pagaría la empresa a una persona si renuncia hoy,
+para que lo que deba en adelantos y préstamos nunca pase de eso. Es el primer
+paso de la fase 7 (doc 19).
+
+### En el ERP
+
+**Nada.** Se lee el sueldo y los aportes de la persona (como "Sueldo y
+aportes" del kardex), al momento y sin guardarlos.
+
+### En nuestra app
+
+- **Dominio:** `finiquitoEstimado` (`libs/domain/src/finiquito`):
+  indemnización, aguinaldo proporcional, vacaciones y sueldo del mes; el
+  total y el tope (el menor entre 3 sueldos y el total). 10 pruebas.
+- **API:**
+  - `FiniquitoService`: el sueldo sale del ERP si la persona está emparejada
+    y la integración prendida; si no, del salario de la ficha. Las
+    vacaciones salen del saldo de la app;
+  - rutas `GET /mi-ficha/finiquito` (el suyo), `GET /empleados/:id/finiquito`
+    (solo `sueldos.ver`, queda en la auditoría como `finiquito.ver`) y
+    `GET`/`PUT /config/finiquito` (la casilla, auditada como
+    `finiquito.configurar`).
+- **Pantalla:**
+  - "Finiquito estimado" en el kardex, solo para el admin, con la casilla
+    "Que cada persona vea el suyo en Mi perfil";
+  - en Mi perfil, solo con la casilla prendida. Apagada, no ocupa lugar.
+- **La deuda es 0** hasta que existan los adelantos (fase 7b).
+
+### Cómo se probó (en 8083)
+
+- **Permisos y pantallas (19/19):** el admin lo ve en el kardex; una persona
+  ve el suyo solo con la casilla prendida; RRHH recibe 403 al pedir el de
+  otro; la auditoría anota `finiquito.ver`.
+- **Los montos, a mano,** con la ficha 150 (sin emparejar, sueldo 4550,
+  ingreso 28/03/2022), al 02/10/2026: indemnización 20 525,56; aguinaldo
+  3425,14; vacaciones 10 616,67 (60 + 10 días); sueldo del mes 264,78; total
+  34 832,15; tope 13 650.
+- **Con el ERP no se pudieron ver montos:** en `gemmatex-dev`, los sueldos y
+  el género de casi todos los empleados se vaciaron el 02/10 entre las 15:43
+  y las 18:08 (usuario Administrator, no la integración). Solo queda un
+  sueldo, de una baja sin emparejar. La lectura del ERP es la misma que la de
+  "Sueldo y aportes", que ya estaba probada.
+
+### Qué quedó
+
+- **En 8083,** la casilla quedó apagada y la integración también.
+
+### Cómo deshacer
+
+- **Nada que deshacer en el ERP.** En la app, se borra el ajuste
+  `finiquito`.
+
+---
+
 ## Producción · Despliegue y conexión con el ERP (2026-10-01)
 
 Objetivo: llevar la integración a producción **apagada** y dejarla conectada
@@ -1150,9 +1206,10 @@ a un ERP, sin emparejar ni mandar nada todavía.
     Se probaron con el código de `master` (35/35). Producción los recibe
     con el próximo `deploy.sh`;
   - la rama `feat/erpnext` y el tag `antes-de-erpnext` están subidos.
-- **Fases que siguen** (doc 19, §5): solo la 5 (planilla). La 5a,
-  "Sanciones del mes" según el artículo 45, espera 4 respuestas de RRHH. La 6
-  está hecha y falta desplegarla.
+- **Fases que siguen** (doc 19, §5): la 5 (planilla) y la 7 (adelantos,
+  préstamos y descuentos). La 5a, "Sanciones del mes" según el artículo 45,
+  espera 4 respuestas de RRHH. La 6 y la 7a (finiquito estimado) están
+  hechas y falta desplegarlas.
 - **Producción:** lo que hay que repetir allá está en
   [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
 - **Para las fases 3 y 4, en `gemmatex-dev`:** tipos de licencia en español

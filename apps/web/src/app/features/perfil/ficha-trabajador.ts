@@ -9,6 +9,7 @@ import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { SueldoErpComponent } from './sueldo-erp';
 import { RequisitosComponent } from '../kardex/requisitos';
+import { FiniquitoComponent } from './finiquito';
 
 export interface ContactoDto {
   orden?: number;
@@ -83,7 +84,7 @@ const GENEROS = [
  */
 @Component({
   selector: 'app-ficha-trabajador',
-  imports: [SueldoErpComponent, RequisitosComponent, FormsModule, ButtonModule, InputTextModule, SelectModule],
+  imports: [SueldoErpComponent, RequisitosComponent, FiniquitoComponent, FormsModule, ButtonModule, InputTextModule, SelectModule],
   templateUrl: './ficha-trabajador.html',
 })
 export class FichaTrabajador implements OnInit {

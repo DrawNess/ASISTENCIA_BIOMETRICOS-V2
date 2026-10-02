@@ -2131,3 +2131,78 @@ unitarias nuevas):**
   mañana, en vez de cuando alguien lo busca.
 - **Los saldos "para revisar" cuentan como diferencia:** mientras haya, el
   control avisa. Es a propósito: son personas cuyo saldo no está en el ERP.
+
+## ADR-058 · Fase 7a: el finiquito estimado, base del tope de adelantos (2026-10-02)
+
+**Contexto.**
+- **Lo que pidió el usuario:** adelantos de sueldo y préstamos, que aprueba
+  RRHH, paga Finanzas y quedan registrados, con un tope de "3 sueldos…
+  veamos el finiquito y los descuentos con la realidad boliviana… para que la
+  empresa no pueda perder". Después: "Sí, escríbelo en el plan y empieza con
+  el finiquito".
+- **El riesgo:** si alguien debe más de lo que la empresa le pagaría al irse,
+  la diferencia se pierde. El plan completo está en
+  `19_INTEGRACION_ERPNEXT.md`, fase 7.
+
+**Decisión: la deuda nunca pasa del finiquito.**
+- **Puede pedir** = el menor entre 3 sueldos y el finiquito estimado, menos
+  lo que ya debe. Hasta que existan los adelantos, la deuda es 0.
+- **El finiquito estimado** es lo que la empresa le pagaría si renuncia hoy,
+  que es el peor caso: el desahucio (3 sueldos) solo va en un despido y no
+  entra.
+
+  | Concepto | Cálculo |
+  |---|---|
+  | Indemnización | Un sueldo por año; meses en doceavos y días en 360 avos. Desde los 90 días de trabajo |
+  | Aguinaldo proporcional | Sueldo × meses del año ÷ 12, si trabajó más de 3 meses en el año |
+  | Vacaciones | (saldo + duodécimas de la gestión en curso) × sueldo ÷ 30, con el cálculo de vacaciones de la app (ADR-022). Si tomó de más, resta |
+  | Sueldo del mes | Días trabajados del mes × sueldo ÷ 30, menos los aportes del trabajador |
+
+- **El sueldo:**
+  - con la persona emparejada y la integración prendida, es el total ganado
+    (básico + bono de antigüedad), leído del ERP al momento y sin guardarlo
+    (ADR-055);
+  - los aportes salen de los descuentos del trabajador en el ERP;
+  - sin integración, es el salario de la ficha, con 12,71 % de aportes (AFP y
+    solidario de `APORTES_ERP`);
+  - mientras el ERP no tenga planilla, es el sueldo actual, no el promedio de
+    los últimos 3 meses.
+- **Quién lo ve:**
+  - el admin (`sueldos.ver`), en el kardex de cualquiera. Queda en la
+    auditoría (`finiquito.ver`) y en el historial del kardex;
+  - cada persona el suyo en Mi perfil, **solo si el admin prende la casilla**
+    "Que cada persona vea el suyo". Viene apagada hasta que contabilidad
+    valide el cálculo (ajuste `finiquito`, auditado como
+    `finiquito.configurar`);
+  - RRHH no lo ve (403). Con los adelantos va a ver solo "dentro del límite"
+    o "pasa el límite".
+- **Es un estimado, no un documento oficial,** y la pantalla lo dice. El
+  finiquito de verdad lo calcula contabilidad.
+
+**Implementación:**
+- dominio: `finiquitoEstimado` y `REGLAS_FINIQUITO`
+  (`libs/domain/src/finiquito`), con 10 pruebas;
+- API: `FiniquitoService` y las rutas `GET /mi-ficha/finiquito`,
+  `GET /empleados/:id/finiquito` y `GET`/`PUT /config/finiquito`;
+- pantalla: `app-finiquito`, en el kardex (con la casilla) y en Mi perfil.
+
+**Verificado en 8083:**
+- **19/19 de permisos y pantallas:** el admin lo ve; una persona ve el suyo
+  solo con la casilla prendida; RRHH recibe 403; la auditoría anota
+  `finiquito.ver`.
+- **Los montos, a mano,** con una ficha sin emparejar (sueldo 4550, ingreso
+  28/03/2022, al 02/10/2026):
+  - indemnización 20 525,56 (4 años, 6 meses y 4 días);
+  - aguinaldo 3425,14 (9,03 meses);
+  - vacaciones 10 616,67 (60 días pendientes y 10 en curso);
+  - sueldo del mes 264,78 (2 días, menos 12,71 %);
+  - total 34 832,15, tope 13 650 (3 sueldos).
+
+**Consecuencias.**
+- **Contabilidad tiene que validar el cálculo antes de prender la casilla**
+  y antes de los adelantos. Lo que tiene que confirmar está en el doc 19.
+- **Las reglas son parámetros** (`REGLAS_FINIQUITO`): 90 días, 3 meses, 3
+  sueldos y mes de 30 días. Si contabilidad cambia alguna, se cambia ahí.
+- **Las vacaciones dependen de la escala de la app:** la gestión que cierra a
+  los 5 años da 20 días. Si contabilidad dice que son 15 hasta "5 años y un
+  día", cambia la escala, no el finiquito.

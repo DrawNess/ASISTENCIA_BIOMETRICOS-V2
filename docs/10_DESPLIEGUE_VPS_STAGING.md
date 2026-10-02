@@ -442,20 +442,28 @@ ponerlo en su cargo con gente a cargo.
 **Rollback:** apagar la casilla. Las asignaciones que se mandaron se anulan en
 el ERP como dice `22_BITACORA_ERPNEXT.md`, fase 4b.
 
-## 14. Próximo despliegue: el control de cada noche, fase 6 (2026-10-02)
+## 14. Próximo despliegue: el control de cada noche (fase 6) y el finiquito estimado (fase 7a) (2026-10-02)
 
 **Qué trae:**
 - **Integraciones:** la sección "8 · Control" y una línea con el último
   control en la conexión.
 - **La campana:** el aviso "Control del ERP" para los admin, cuando el
   control de la noche encuentra diferencias.
-- **Sin migraciones ni dependencias nuevas.** El control solo lee del ERP.
+- **"Aplicar"** ya no borra de la app lo que el ERP no tiene, y las bajas no
+  reciben días ni saldos nuevos.
+- **El kardex:** la tarjeta "Finiquito estimado", solo para el admin. La
+  casilla para que cada persona vea el suyo viene apagada (ADR-058).
+- **Sin migraciones ni dependencias nuevas.** El control y el finiquito solo
+  leen del ERP.
 
 **Pasos en el VPS:**
 1. `git pull --ff-only origin master`.
 2. `bash deploy.sh`.
 
-**Después:** "Revisar ahora" en la sección 8. Desde esa noche corre solo.
+**Después:**
+- "Revisar ahora" en la sección 8. Desde esa noche corre solo.
+- **No prender** la casilla del finiquito hasta que contabilidad valide el
+  cálculo.
 
 **Rollback:** `git checkout` al commit anterior y los pasos 2 a 7 de
 `deploy.sh`, sin el `git pull`. No hay nada que deshacer en la base ni en el

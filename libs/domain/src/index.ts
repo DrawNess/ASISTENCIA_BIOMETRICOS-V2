@@ -3,3 +3,4 @@ export * from './motor';
 export * from './vacaciones';
 export * from './integraciones';
 export * from './kardex';
+export * from './finiquito';

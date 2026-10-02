@@ -28,8 +28,9 @@ ADR-055.
 | Vacaciones | Saldo, ganados, tomados, las últimas gestiones y las alertas | El cálculo de vacaciones (ley boliviana) |
 | Permisos | Los del período y los que esperan aprobación, con un enlace a cada uno | Permisos |
 | Sueldo | **Solo para el admin.** Con la integración: "Sueldo y aportes", leído del ERP al abrir la página. Sin ella: el salario de la ficha | El ERP o la ficha |
+| Finiquito estimado | **Solo para el admin.** Lo que le pagaría la empresa si renuncia hoy, y cuánto puede deber como máximo | El sueldo (ERP o ficha) y las vacaciones de la app |
 | Documentos | Los 20 requisitos del expediente: tiene, no tiene o no aplica | El kardex del ERP o la app |
-| Historial | Cambios de cargo y de rol, ficha editada, datos traídos del ERP, marcas a mano, permisos, documentos y quién miró el sueldo, con quién y cuándo | La auditoría |
+| Historial | Cambios de cargo y de rol, ficha editada, datos traídos del ERP, marcas a mano, permisos, documentos y quién miró el sueldo o el finiquito, con quién y cuándo | La auditoría |
 
 - **Cómo se calculan los porcentajes:**
   - **asistencia:** días con marca / (días con marca + faltas). Un día con
@@ -50,6 +51,32 @@ ADR-055.
   de la página sigue.
 - **Auditoría:** cuando el admin mira el sueldo de otra persona queda
   registrado y aparece en el historial del kardex.
+
+## El finiquito estimado
+
+- **Para qué sirve:** es el tope de lo que una persona puede deber en
+  adelantos y préstamos. Si se va, la deuda se descuenta de su finiquito y la
+  empresa no pierde (ADR-058).
+- **Qué suma** (el peor caso para la empresa es la renuncia, así que el
+  desahucio no entra):
+  - **indemnización:** un sueldo por año, desde los 90 días de trabajo;
+  - **aguinaldo proporcional:** si trabajó más de 3 meses en el año;
+  - **vacaciones:** las pendientes más las de la gestión en curso, al haber
+    diario (sueldo ÷ 30). Si tomó de más, resta;
+  - **sueldo del mes:** los días trabajados, menos los aportes.
+- **El tope:** el menor entre 3 sueldos y el finiquito. "Puede pedir" es el
+  tope menos lo que ya debe (hasta que existan los adelantos, 0).
+- **El sueldo:** con la integración, el total ganado (básico + bono), leído
+  del ERP al abrir la página. Sin ella, el salario de la ficha.
+- **Quién lo ve:**
+  - el admin, en el kardex. Queda en el historial ("Consulta de su finiquito
+    estimado");
+  - cada persona el suyo en Mi perfil, solo si el admin marca "Que cada
+    persona vea el suyo en Mi perfil". Viene apagada: se prende cuando
+    contabilidad valide el cálculo;
+  - RRHH no lo ve.
+- **No es un documento oficial:** el finiquito de verdad lo calcula
+  contabilidad.
 
 ## Los documentos del expediente
 

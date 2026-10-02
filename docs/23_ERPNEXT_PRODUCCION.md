@@ -309,6 +309,18 @@ desarrollo.
    - **Por qué:** es la foto de cómo está hoy. Lo que diga ahí (pendientes,
      diferencias de algún día) es lo que hay que mirar primero.
 
+### Fase 7a · Finiquito estimado
+
+1. **No hay nada que configurar en el ERP.** Lee el sueldo y los aportes de
+   la persona, igual que "Sueldo y aportes" del kardex.
+2. **Antes de prender "Que cada persona vea el suyo",** que contabilidad
+   valide el cálculo con dos o tres casos reales (doc 19, fase 7).
+   - **Por qué:** cada persona va a ver un monto. Si está mal, se pierde la
+     confianza en el número, y es la base del tope de los adelantos.
+3. **Para que los montos salgan,** cada persona tiene que tener en el ERP el
+   salario básico (`custom_gx_basic_salary`) y la fecha de ingreso. Sin
+   sueldo, la tarjeta lo dice y los montos quedan en cero.
+
 ## 4. Qué no se lleva a producción
 
 | Qué | Por qué no |

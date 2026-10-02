@@ -1,10 +1,12 @@
 # Integración con ERPNext (RRHH)
 
-> **Estado (2026-10-02):** decidido, con las **fases 1 a 1e, 2, 3, 4a, 4b y 6
-> hechas** (ADR-047 a 057). Falta la 5 (planilla).
+> **Estado (2026-10-02):** decidido, con las **fases 1 a 1e, 2, 3, 4a, 4b, 6
+> y 7a hechas** (ADR-047 a 058). Falta la 5 (planilla) y el resto de la 7
+> (adelantos, préstamos y descuentos).
 > - **En producción desde el 2026-10-01,** conectada a
 >   `erm-dev.gemmatex.store`, con marcas, días y permisos prendidos.
-> - **La 4b está desplegada** (apagada) y la 6 está en `master` sin desplegar.
+> - **La 4b está desplegada** (apagada); la 6 y la 7a están en `master` sin
+>   desplegar.
 > - El tag `antes-de-erpnext` es la versión de antes.
 > - Fase 1: conexión, emparejar personas y datos desde el ERP.
 > - Fase 1b: el contacto hacia el ERP, por una cola, y la actualización
@@ -15,6 +17,8 @@
 > - Fase 4b: el saldo de vacaciones al ERP, como una asignación por persona
 >   que las licencias consumen.
 > - Fase 6: el control de cada noche, que compara la app con el ERP y avisa.
+> - Fase 7a: el finiquito estimado, la base del tope de adelantos y
+>   préstamos (ADR-058).
 > - Fase 1e: lo sensible (carnet, sueldo, banco y otros datos personales)
 >   queda solo en el ERP; el sueldo se lee al momento y lo ven la persona y
 >   el admin; los documentos, solo "tiene / no tiene" (ADR-055).
@@ -348,6 +352,86 @@ ERPNext)
   hay de verdad en el ERP. Marcas y días en total y día por día (14 días),
   licencias, saldos de vacaciones, y lo que quedó en espera o con error.
 - **Avisa a los admin en la campana** si algo no coincide. No corrige nada.
+
+**Fase 7: adelantos de sueldo, préstamos y finiquito** (decidido el
+2026-10-02; contabilidad tiene que validar los cálculos)
+
+- **Lo que decidió el usuario:**
+  - es un **adelanto de sueldo**: se paga antes una parte y se descuenta en la
+    planilla;
+  - **lo aprueba RRHH, Finanzas paga, y todo queda registrado;**
+  - **la planilla se va a hacer en el ERP;**
+  - **el tope:** "3 sueldos… veamos el finiquito y los descuentos con la
+    realidad boliviana… para que la empresa no pueda perder".
+- **Cómo lo lleva el ERP** (revisado en `gemmatex-dev` y `erm-dev`):
+  - **adelanto:** el documento "Adelanto de empleado" (Employee Advance)
+    registra la deuda en la cuenta "1610 - Avances de Empleado". Finanzas lo
+    paga con un pago (Payment Entry) y pasa a "pagado". Se descuenta del
+    sueldo con un pago adicional (Additional Salary) que el ERP arma solo
+    (`create_return_through_additional_salary`);
+  - **préstamo:** el ERP 16 no lo trae (está en la app aparte "Lending", no
+    instalada). Se arma sin instalar nada, como un descuento mensual
+    recurrente (Additional Salary con "es recurrente", desde y hasta);
+  - **no guarda quién aprobó:** el adelanto no tiene campo de aprobador y no
+    hay flujos de aprobación configurados;
+  - **el módulo de tesorería de Gemmatex** son traspasos entre cajas, no
+    pagos a personas.
+- **El flujo de un adelanto:**
+
+  | Paso | Dónde | Qué queda registrado |
+  |---|---|---|
+  | 1. La persona lo pide (monto y motivo) | App | La solicitud |
+  | 2. RRHH aprueba o rechaza | App, como los permisos | Quién y cuándo, en la auditoría |
+  | 3. Aprobado, la app crea el adelanto en el ERP, marcado "descontar del sueldo", con quién lo aprobó | ERP | La deuda (cuenta 1610) |
+  | 4. Finanzas lo paga desde el ERP | ERP | El pago y el movimiento de caja o banco |
+  | 5. La app lee el estado | App | Pedido, aprobado, pagado, descontado |
+  | 6. En la planilla del mes se descuenta | ERP | El descuento en la boleta, ligado al adelanto |
+
+  **El préstamo** sigue el mismo camino, con un plan de cuotas, y se
+  descuenta una cuota fija por mes.
+- **El tope, para que la empresa nunca pierda:** lo que una persona debe
+  nunca pasa de lo que la empresa le tendría que pagar si renuncia hoy. Así,
+  si se va, la deuda se descuenta de su finiquito.
+  - **Puede pedir** = el menor entre **3 sueldos** y su **finiquito
+    estimado**, menos **lo que ya debe** (adelantos sin descontar y lo que le
+    falta del préstamo).
+  - **Finiquito estimado** (el peor caso para la empresa es la renuncia; el
+    desahucio, 3 sueldos, solo va en un despido y no entra):
+
+    | Concepto | Cómo se calcula (a validar) |
+    |---|---|
+    | Indemnización | Un sueldo por año trabajado; los meses en doceavos y los días en 360 avos. Desde los 90 días, también en un retiro voluntario |
+    | Aguinaldo proporcional | Sueldo × meses trabajados del año ÷ 12, si trabajó más de 3 meses en el año |
+    | Vacaciones | Las que le corresponden y no tomó, más las duodécimas de la gestión en curso (las calcula la app), × sueldo ÷ 30. Si tomó de más, resta |
+    | Sueldo del mes | Los días trabajados del mes × sueldo ÷ 30, menos los aportes del trabajador |
+
+    - **"Sueldo"** es el total ganado: básico más bono de antigüedad, leído
+      del ERP en el momento, sin guardarlo.
+    - **Mientras el ERP no tenga planilla,** se usa el total ganado actual,
+      no el promedio de los últimos 3 meses.
+  - **Quién lo ve:** el finiquito y el tope salen del sueldo. Los ven la
+    persona (el suyo) y el admin. RRHH ve solo "dentro del límite" o "pasa el
+    límite", y la deuda de la persona.
+- **Orden:**
+  1. **Finiquito estimado** (hecho, ADR-058): al principio lo ve solo el
+     admin. Con una casilla se muestra a cada persona el suyo, cuando
+     contabilidad valide el cálculo;
+  2. **adelantos;**
+  3. **préstamos;**
+  4. **descuentos del mes** (sanciones del artículo 45, adelantos y cuotas);
+  5. **todo a la boleta del ERP**, cuando contabilidad configure la planilla.
+- **Hace falta en el ERP:**
+  - el rol "Expense Approver" en el usuario de integración, para crear y
+    confirmar adelantos;
+  - que contabilidad configure la planilla: estructuras salariales y los
+    conceptos "Adelanto de sueldo", "Cuota de préstamo" y "Descuento por
+    atrasos".
+- **Lo que tiene que confirmar contabilidad antes de usarlo:**
+  - el cálculo del finiquito (promedio de 3 meses, qué entra en el total
+    ganado, aportes);
+  - **cuánto se puede descontar por mes** según la ley boliviana;
+  - si hace falta una autorización firmada del trabajador para los
+    descuentos.
 
 ## 6. Riesgos
 

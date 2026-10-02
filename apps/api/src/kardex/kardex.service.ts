@@ -35,6 +35,7 @@ const ACCIONES: Record<string, string> = {
   'permiso.corregir': 'RRHH corrigió un permiso',
   'requisito.marcar': 'Requisito documental marcado',
   'sueldo.ver': 'Consulta de su sueldo',
+  'finiquito.ver': 'Consulta de su finiquito estimado',
 };
 
 /**

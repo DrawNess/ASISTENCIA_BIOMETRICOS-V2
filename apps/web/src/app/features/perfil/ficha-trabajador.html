@@ -391,6 +391,11 @@
     </div>
   }
 
+  <!-- Finiquito estimado: la persona ve el suyo si el admin lo prendio (ADR-058) -->
+  @if (empleadoId() === null) {
+    <app-finiquito class="mt-4" />
+  }
+
   <!-- Documentos del expediente: solo tiene / no tiene (ADR-055) -->
   @if (datos()?.id; as id) {
     <div class="mt-4">

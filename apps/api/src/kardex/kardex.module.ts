@@ -6,12 +6,14 @@ import { VacacionesModule } from '../vacaciones/vacaciones.module';
 import { KardexController } from './kardex.controller';
 import { KardexService } from './kardex.service';
 import { RequisitosService } from './requisitos.service';
+import { FiniquitoController } from './finiquito.controller';
+import { FiniquitoService } from './finiquito.service';
 import { ErpModule } from '../integraciones/erp.module';
 
-/** Kardex del trabajador (ADR-054) y requisitos documentales (ADR-055). */
+/** Kardex del trabajador (ADR-054), requisitos documentales (ADR-055) y finiquito estimado (ADR-058). */
 @Module({
   imports: [AuthModule, ConfigModule, ReportesModule, VacacionesModule, ErpModule],
-  controllers: [KardexController],
-  providers: [KardexService, RequisitosService],
+  controllers: [KardexController, FiniquitoController],
+  providers: [KardexService, RequisitosService, FiniquitoService],
 })
 export class KardexModule {}

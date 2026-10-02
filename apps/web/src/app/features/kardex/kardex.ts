@@ -9,6 +9,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { ApiService } from '../../core/api.service';
 import { SueldoErpComponent } from '../perfil/sueldo-erp';
 import { RequisitosComponent, type Requisitos } from './requisitos';
+import { FiniquitoComponent } from '../perfil/finiquito';
 
 interface Resumen {
   diasLaborables: number;
@@ -124,7 +125,7 @@ const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'o
  */
 @Component({
   selector: 'app-kardex',
-  imports: [DatePipe, FormsModule, RouterLink, ButtonModule, SelectModule, InputTextModule, SueldoErpComponent, RequisitosComponent],
+  imports: [DatePipe, FormsModule, RouterLink, ButtonModule, SelectModule, InputTextModule, SueldoErpComponent, RequisitosComponent, FiniquitoComponent],
   templateUrl: './kardex.html',
 })
 export class Kardex implements OnInit {

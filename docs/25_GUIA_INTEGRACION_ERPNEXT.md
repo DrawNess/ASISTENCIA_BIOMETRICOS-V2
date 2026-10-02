@@ -15,8 +15,8 @@ paso a paso. Es la versión corta. El detalle está en:
 >   compañía `GEMMATEX`, con el usuario `asistencia@gemmatex.com.bo`.
 > - **Funcionando en producción:** 45 personas emparejadas, con marcas, días
 >   y permisos prendidos y mandándose al ERP.
-> - La sección 8 (control de cada noche, fase 6) está en `master` y falta
->   desplegarla.
+> - La sección 8 (control de cada noche, fase 6) y el finiquito estimado del
+>   kardex (fase 7a) están en `master` y falta desplegarlos.
 > - Se probó entera contra el ERP de desarrollo (`gemmatex-dev`).
 
 ## 1. Cómo funciona
@@ -360,7 +360,8 @@ ERP lo que mandó la app está en
 - **Lo que no está resuelto:**
   - el género en el ERP (paso 10);
   - la planilla (fase 5);
-  - el control de que los dos sistemas coinciden (fase 6).
+  - los adelantos, los préstamos y los descuentos (fase 7). Por ahora solo
+    está el finiquito estimado, la base del tope.
 - **Un hueco conocido:** si una sucursal tiene meses sin marcas (en
   desarrollo, LLOJETA en enero de 2026), esos días van al ERP como faltas.
 - **Seguridad:**

@@ -256,6 +256,13 @@
     }
   }
 
+  <!-- Finiquito estimado y tope de deuda: solo el admin (ADR-058) -->
+  @if (k.puedeVerSueldo) {
+    <div class="mb-4">
+      <app-finiquito [empleadoId]="empleadoId" [admin]="true" />
+    </div>
+  }
+
   <!-- Documentos del expediente: tiene / no tiene (ADR-055) -->
   <div class="mb-4">
     <app-requisitos [empleadoId]="empleadoId" [inicial]="k.requisitos" />
