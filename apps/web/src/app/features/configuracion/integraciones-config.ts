@@ -20,6 +20,7 @@ interface EstadoErp {
   asistencia: boolean;
   permisos: boolean;
   vacaciones: boolean;
+  adelantos: boolean;
   ultimaAutomatica: { cuando: string; ok: boolean; fichasCambiadas?: number; bajas?: number; error?: string } | null;
 }
 
@@ -229,6 +230,8 @@ interface EnvioErp {
   ficha: string | null;
   campos: string[];
   cambiados: string[] | null;
+  /** El documento que se creo en el ERP (los adelantos). */
+  documento: string | null;
   intentos: number;
   ultimoError: string | null;
   proximoIntento: string;
@@ -305,6 +308,8 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
   readonly verSinFicha = signal(false);
   readonly envios = signal<EnviosErp | null>(null);
   readonly cargandoEnvios = signal(false);
+  readonly enviosAdelantos = signal<EnviosErp | null>(null);
+  readonly cargandoEnviosAdelantos = signal(false);
   readonly marcas = signal<MarcasErp | null>(null);
   readonly cargandoMarcas = signal(false);
   private refresco: ReturnType<typeof setTimeout> | null = null;
@@ -396,6 +401,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
           this.cargarPermisos(),
           this.cargarVacaciones(),
           this.cargarControl(),
+          this.cargarEnviosAdelantos(),
         ]);
       }
     } catch (e) {
@@ -424,6 +430,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     asistencia?: boolean;
     permisos?: boolean;
     vacaciones?: boolean;
+    adelantos?: boolean;
   }): Promise<void> {
     this.guardando.set(true);
     try {
@@ -470,6 +477,15 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
           severity: 'success',
           summary: cambio.vacaciones ? 'Saldos de vacaciones al ERP prendido' : 'Saldos de vacaciones al ERP apagado',
           detail: cambio.vacaciones ? 'Va una asignación por persona; las licencias ya mandadas la consumen' : 'No se manda ni se cambia nada en el ERP',
+        });
+      }
+      if (cambio.adelantos !== undefined) {
+        this.toast.add({
+          severity: 'success',
+          summary: cambio.adelantos ? 'Adelantos al ERP prendido' : 'Adelantos al ERP apagado',
+          detail: cambio.adelantos
+            ? 'Cada adelanto que RRHH apruebe va al ERP para que Finanzas lo pague'
+            : 'Los que se aprueben quedan solo en la app; los que ya están en el ERP no se tocan',
         });
       }
       if (cambio.permisos !== undefined || cambio.activa !== undefined) setTimeout(() => void this.cargarPermisos(), 1500);
@@ -882,6 +898,33 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
       this.error(e, 'No se pudieron leer los envíos');
     } finally {
       this.cargandoEnvios.set(false);
+    }
+  }
+
+  // ---------- adelantos al ERP (fase 7b, ADR-059) ----------
+
+  async cargarEnviosAdelantos(): Promise<void> {
+    this.cargandoEnviosAdelantos.set(true);
+    try {
+      this.enviosAdelantos.set(await this.api.get<EnviosErp>('/integraciones/erpnext/envios', { tipo: 'adelanto' }));
+    } catch (e) {
+      this.error(e, 'No se pudieron leer los adelantos');
+    } finally {
+      this.cargandoEnviosAdelantos.set(false);
+    }
+  }
+
+  async reintentarAdelanto(id?: number): Promise<void> {
+    try {
+      const r = await this.api.post<{ reintentados: number }>(
+        '/integraciones/erpnext/envios/reintentar',
+        id ? { ids: [id] } : { tipo: 'adelanto' },
+      );
+      this.toast.add({ severity: 'success', summary: `${r.reintentados} ${r.reintentados === 1 ? 'adelanto' : 'adelantos'} en cola otra vez` });
+      await this.cargarEnviosAdelantos();
+      setTimeout(() => void this.cargarEnviosAdelantos(), 3000);
+    } catch (e) {
+      this.error(e, 'No se pudo reintentar');
     }
   }
 

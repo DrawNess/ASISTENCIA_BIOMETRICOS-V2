@@ -13,8 +13,9 @@
  * - vacaciones: las que le corresponden y no tomo, mas las duodecimas de la
  *   gestion en curso (las calcula la app, ADR-022), al haber diario;
  * - sueldo del mes ya trabajado, menos los aportes del trabajador.
- * "Sueldo" es el total ganado (basico + bono de antiguedad). Mientras no haya
- * planilla, se usa el actual y no el promedio de los ultimos 3 meses.
+ * "Sueldo" es el total ganado (basico + bono de antiguedad): el promedio de
+ * las 3 ultimas boletas del ERP o, mientras no haya 3, el actual
+ * (`sueldoBase`, en adelantos).
  */
 import { antiguedad } from '../kardex/kardex';
 
@@ -42,6 +43,8 @@ export interface EntradaFiniquito {
   hoy: string;
   /** Sueldo mensual: total ganado (basico + bono de antiguedad). */
   sueldo: number | null;
+  /** De donde sale el sueldo: el promedio de 3 boletas o el actual (por defecto). */
+  baseSueldo?: 'boletas' | 'actual';
   /** Aportes del trabajador, en %, para el sueldo del mes (AFP y solidario). */
   aportesTrabajador: number;
   /** Saldo de vacaciones de la app (dias; negativo si tomo de mas). */
@@ -61,11 +64,18 @@ export interface ConceptoFiniquito {
   monto: number;
 }
 
-export type AvisoFiniquito = 'sin_sueldo' | 'sueldo_actual' | 'sin_indemnizacion' | 'sin_aguinaldo' | 'vacaciones_de_mas';
+export type AvisoFiniquito =
+  | 'sin_sueldo'
+  | 'sueldo_actual'
+  | 'sueldo_promedio'
+  | 'sin_indemnizacion'
+  | 'sin_aguinaldo'
+  | 'vacaciones_de_mas';
 
 export const AVISOS_FINIQUITO: Record<AvisoFiniquito, string> = {
   sin_sueldo: 'No hay sueldo cargado: los montos quedan en cero hasta que se cargue en el ERP',
-  sueldo_actual: 'Usa el sueldo actual; con la planilla en el ERP se usará el promedio de los últimos 3 meses',
+  sueldo_actual: 'Usa el sueldo actual: el ERP todavía no tiene 3 boletas de pago para sacar el promedio',
+  sueldo_promedio: 'Usa el promedio del total ganado de las 3 últimas boletas del ERP',
   sin_indemnizacion: 'Todavía no cumplió 90 días: no le corresponde indemnización',
   sin_aguinaldo: 'Trabajó 3 meses o menos este año: no le corresponde aguinaldo',
   vacaciones_de_mas: 'Tomó más vacaciones de las que le corresponden: se descuentan del finiquito',
@@ -97,7 +107,7 @@ export function finiquitoEstimado(e: EntradaFiniquito): FiniquitoEstimado | null
   const avisos: AvisoFiniquito[] = [];
   const sueldo = e.sueldo && e.sueldo > 0 ? e.sueldo : 0;
   if (!sueldo) avisos.push('sin_sueldo');
-  else avisos.push('sueldo_actual');
+  else avisos.push(e.baseSueldo === 'boletas' ? 'sueldo_promedio' : 'sueldo_actual');
   const diario = sueldo / r.diasMes;
 
   // Indemnizacion: un sueldo por anio; meses en doceavos y dias en 360 avos.

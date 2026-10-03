@@ -24,7 +24,7 @@ import {
   leerAjusteErp,
   type AjusteErp,
 } from './ajuste-erp';
-import { ErpColaService } from './erp-cola.service';
+import { ErpColaService, type TipoEnvio } from './erp-cola.service';
 import { ErpMarcasService } from './erp-marcas.service';
 import { ErpAsistenciaService } from './erp-asistencia.service';
 import { ErpPermisosService } from './erp-permisos.service';
@@ -180,6 +180,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       asistencia: a.asistencia,
       permisos: a.permisos,
       vacaciones: a.vacaciones,
+      adelantos: a.adelantos,
       ultimaAutomatica: (ultima?.valor ?? null) as
         | { cuando: string; ok: boolean; fichasCambiadas?: number; bajas?: number; error?: string }
         | null,
@@ -196,6 +197,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       asistencia?: boolean;
       permisos?: boolean;
       vacaciones?: boolean;
+      adelantos?: boolean;
     },
   ) {
     const previo = await this.ajuste(u.empresaId);
@@ -207,6 +209,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       asistencia: input.asistencia ?? previo.asistencia,
       permisos: input.permisos ?? previo.permisos,
       vacaciones: input.vacaciones ?? previo.vacaciones,
+      adelantos: input.adelantos ?? previo.adelantos,
     };
     if (nuevo.activa && !this.erp.configurado) {
       throw new BadRequestException('Falta la direccion o la clave del ERP en el servidor');
@@ -867,12 +870,12 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
 
   // ---------- envios al ERP ----------
 
-  envios(u: UsuarioSesion) {
-    return this.cola.resumen(u.empresaId);
+  envios(u: UsuarioSesion, tipo: TipoEnvio = 'contacto') {
+    return this.cola.resumen(u.empresaId, tipo);
   }
 
-  async reintentar(u: UsuarioSesion, ids?: number[]) {
-    const n = await this.cola.reintentar(u.empresaId, ids);
+  async reintentar(u: UsuarioSesion, ids?: number[], tipo: TipoEnvio = 'contacto') {
+    const n = await this.cola.reintentar(u.empresaId, ids, tipo);
     if (n) await this.auditar(u, 'erp.reintentar', 'erp_envio', null, null, { ids: ids ?? 'todos', cantidad: n });
     return { reintentados: n };
   }

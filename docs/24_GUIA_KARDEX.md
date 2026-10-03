@@ -65,9 +65,12 @@ ADR-055.
     diario (sueldo ÷ 30). Si tomó de más, resta;
   - **sueldo del mes:** los días trabajados, menos los aportes.
 - **El tope:** el menor entre 3 sueldos y el finiquito. "Puede pedir" es el
-  tope menos lo que ya debe (hasta que existan los adelantos, 0).
-- **El sueldo:** con la integración, el total ganado (básico + bono), leído
-  del ERP al abrir la página. Sin ella, el salario de la ficha.
+  tope menos lo que ya debe en adelantos (ver
+  [`26_GUIA_ADELANTOS.md`](26_GUIA_ADELANTOS.md)).
+- **El sueldo:** con la integración, el promedio del total ganado de las 3
+  últimas boletas del ERP. Mientras el ERP no tenga 3 boletas, el total
+  ganado actual (básico + bono). Se lee al abrir la página. Sin la
+  integración, el salario de la ficha.
 - **Quién lo ve:**
   - el admin, en el kardex. Queda en el historial ("Consulta de su finiquito
     estimado");

@@ -18,6 +18,11 @@ export interface AjusteErp {
   permisos: boolean;
   /** Mandar el saldo de vacaciones al ERP como asignacion (fase 4b). */
   vacaciones: boolean;
+  /**
+   * Mandar los adelantos aprobados al ERP como Employee Advance (fase 7b,
+   * ADR-059). La cuenta es la que contabilidad pone en la compania del ERP.
+   */
+  adelantos: boolean;
 }
 
 /** Hay direccion y clave del ERP en el servidor. */
@@ -38,6 +43,7 @@ export async function leerAjusteErp(prisma: PrismaService, empresaId: number): P
     asistencia: v.asistencia === true,
     permisos: v.permisos === true,
     vacaciones: v.vacaciones === true,
+    adelantos: v.adelantos === true,
   };
 }
 

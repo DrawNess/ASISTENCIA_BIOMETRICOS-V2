@@ -18,8 +18,8 @@ interface NavItem {
   label: string;
   ruta: string;
   icon: NombreIcono;
-  /** Permiso que hace falta para ver este item (ADR-029); sin permiso, lo ven todos. */
-  permiso?: PermisoClave;
+  /** Permiso que hace falta para ver este item (ADR-029), o alguno de varios; sin permiso, lo ven todos. */
+  permiso?: PermisoClave | PermisoClave[];
   grupo: Grupo;
   /** Nombre corto para el riel angosto, donde el espacio es poco. */
   corto?: string;
@@ -83,6 +83,21 @@ const AVISOS: Record<
         ? `Anoche, la app y el ERP no coincidieron en ${p.areas?.length ? p.areas.join(', ') : 'algo'}. Toca para ver.`
         : 'El control de anoche encontró algo para revisar. Toca para ver.',
     ruta: '/configuracion?tab=integraciones',
+  },
+  adelanto_pendiente: {
+    titulo: 'Adelanto por aprobar',
+    detalle: (p) => (p.de ? `${p.de} pide un adelanto de sueldo. Toca para revisar.` : 'Hay un adelanto esperando aprobacion.'),
+    ruta: '/adelantos',
+  },
+  adelanto_aprobado: {
+    titulo: 'Adelanto aprobado',
+    detalle: () => 'RRHH aprobo tu adelanto. Finanzas lo va a pagar.',
+    ruta: '/adelantos',
+  },
+  adelanto_rechazado: {
+    titulo: 'Adelanto rechazado',
+    detalle: () => 'RRHH rechazo tu adelanto. Toca para ver el motivo.',
+    ruta: '/adelantos',
   },
   permiso_pendiente: {
     titulo: 'Permiso por aprobar',
@@ -254,6 +269,14 @@ const NAV_ITEMS: NavItem[] = [
     ruta: '/permisos',
     corto: 'Permisos',
     icon: 'calendario',
+    grupo: 'Mi espacio',
+  },
+  {
+    // Quien puede pedir, y RRHH y el admin, que los ven (ADR-059)
+    label: 'Adelantos',
+    ruta: '/adelantos',
+    icon: 'billetera',
+    permiso: ['adelantos.pedir', 'adelantos.ver', 'adelantos.aprobar'],
     grupo: 'Mi espacio',
   },
 
@@ -442,7 +465,7 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly grupos = computed(() => {
     const usuario = this.auth.usuario();
     if (!usuario) return [];
-    const visibles = NAV_ITEMS.filter((i) => !i.permiso || this.auth.tiene(i.permiso));
+    const visibles = NAV_ITEMS.filter((i) => !i.permiso || [i.permiso].flat().some((p) => this.auth.tiene(p)));
     return GRUPOS.map((nombre) => ({
       nombre,
       items: visibles.filter((i) => i.grupo === nombre),

@@ -88,6 +88,9 @@ const TITULO_AVISO: Record<string, string> = {
   evento_recordatorio: 'Recordatorio',
   anuncio_nuevo: 'Anuncio nuevo',
   erp_control: 'Control del ERP',
+  adelanto_pendiente: 'Adelanto por aprobar',
+  adelanto_aprobado: 'Adelanto aprobado',
+  adelanto_rechazado: 'Adelanto rechazado',
 };
 
 /** Celda del mini calendario de permisos (estilo Bizneo). */
@@ -819,12 +822,15 @@ export class Inicio implements OnInit, OnDestroy {
   }
 
   rutaAviso(a: AvisoLite): string {
+    if (a.plantilla === 'erp_control') return '/configuracion';
+    if (a.plantilla.startsWith('adelanto')) return '/adelantos';
     return a.plantilla.startsWith('permiso') ? '/permisos' : a.plantilla.startsWith('anuncio') ? '/anuncios' : '/agenda';
   }
 
   /** Los avisos del tablon abren ese anuncio (?id=); los de la agenda, ese evento o esa tarea. */
-  paramsAviso(a: AvisoLite): Record<string, number> {
+  paramsAviso(a: AvisoLite): Record<string, number | string> {
     const p = a.payload;
+    if (a.plantilla === 'erp_control') return { tab: 'integraciones' };
     if (a.plantilla.startsWith('anuncio')) return p?.anuncioId ? { id: p.anuncioId } : {};
     if (a.plantilla === 'tarea_asignada') return p?.tareaId ? { tarea: p.tareaId } : {};
     // Un evento cancelado ya no se puede abrir: queda la agenda

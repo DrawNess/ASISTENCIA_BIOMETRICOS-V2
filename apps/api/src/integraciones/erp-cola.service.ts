@@ -4,6 +4,10 @@ import type { ErpEnvio } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { erpActivo, erpConfigurado } from './ajuste-erp';
 import { ErpnextCliente, ErrorDelErp } from './erpnext.cliente';
+import { ErpAdelantosService } from './erp-adelantos.service';
+
+/** Lo que lleva la cola: el contacto (ADR-048) y los adelantos aprobados (ADR-059). */
+export type TipoEnvio = 'contacto' | 'adelanto';
 
 const CADA_MS = 30_000;
 const POR_VUELTA = 50;
@@ -16,6 +20,7 @@ const ESPERAS_MIN = [1, 5, 15, 60, 180, 360, 720];
  * segundos. Si el ERP no responde, reintenta con esperas cada vez mas largas;
  * si el ERP rechaza el dato, queda en error para verlo en Configuracion →
  * Integraciones. Con la integracion apagada no se anota ni se manda nada.
+ * Lleva el contacto (ADR-048) y los adelantos aprobados (ADR-059).
  */
 @Injectable()
 export class ErpColaService implements OnModuleInit, OnModuleDestroy {
@@ -26,6 +31,7 @@ export class ErpColaService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly erp: ErpnextCliente,
+    private readonly adelantos: ErpAdelantosService,
   ) {}
 
   onModuleInit(): void {
@@ -77,10 +83,10 @@ export class ErpColaService implements OnModuleInit, OnModuleDestroy {
     await this.prisma.client.erpEnvio.deleteMany({ where: { empleadoId, estado: { not: 'enviado' } } });
   }
 
-  /** Vuelve a intentar los envios en error (todos, o los indicados). */
-  async reintentar(empresaId: number, ids?: number[]): Promise<number> {
+  /** Vuelve a intentar los envios en error (todos los de un tipo, o los indicados). */
+  async reintentar(empresaId: number, ids?: number[], tipo: TipoEnvio = 'contacto'): Promise<number> {
     const r = await this.prisma.client.erpEnvio.updateMany({
-      where: { empresaId, estado: 'error', ...(ids ? { id: { in: ids } } : {}) },
+      where: { empresaId, estado: 'error', ...(ids ? { id: { in: ids } } : { tipo }) },
       data: { estado: 'pendiente', intentos: 0, ultimoError: null, proximoIntento: new Date() },
     });
     if (r.count) void this.tick();
@@ -111,7 +117,7 @@ export class ErpColaService implements OnModuleInit, OnModuleDestroy {
 
   private async enviar(f: ErpEnvio): Promise<void> {
     try {
-      let resultado: { campos: string[] };
+      let resultado: { campos: string[]; documento?: string };
       if (f.tipo === 'contacto') {
         const actual = await this.erp.contactoDe(f.erpEmpleado);
         if (!actual) throw new ErrorDelErp(`${f.erpEmpleado} ya no existe en el ERP`, 404, true);
@@ -119,6 +125,8 @@ export class ErpColaService implements OnModuleInit, OnModuleDestroy {
         const cambios = diferenciasContacto(f.datos as ContactoErp, actual);
         if (Object.keys(cambios).length) await this.erp.actualizarContacto(f.erpEmpleado, cambios);
         resultado = { campos: Object.keys(cambios) };
+      } else if (f.tipo === 'adelanto') {
+        resultado = { campos: [], documento: await this.adelantos.mandar(f) };
       } else {
         throw new ErrorDelErp(`Tipo de envio desconocido: ${f.tipo}`, null, true);
       }
@@ -149,14 +157,14 @@ export class ErpColaService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** Para la pantalla: cuantos hay en cada estado, los que fallaron, los que esperan y los ultimos enviados. */
-  async resumen(empresaId: number) {
+  /** Para la pantalla, de un tipo: cuantos hay en cada estado, los que fallaron, los que esperan y los ultimos enviados. */
+  async resumen(empresaId: number, tipo: TipoEnvio = 'contacto') {
     const [porEstado, errores, pendientes, enviados] = await Promise.all([
-      this.prisma.client.erpEnvio.groupBy({ by: ['estado'], where: { empresaId }, _count: { _all: true } }),
-      this.prisma.client.erpEnvio.findMany({ where: { empresaId, estado: 'error' }, orderBy: { id: 'asc' }, take: 100 }),
-      this.prisma.client.erpEnvio.findMany({ where: { empresaId, estado: 'pendiente' }, orderBy: { id: 'asc' }, take: 100 }),
+      this.prisma.client.erpEnvio.groupBy({ by: ['estado'], where: { empresaId, tipo }, _count: { _all: true } }),
+      this.prisma.client.erpEnvio.findMany({ where: { empresaId, tipo, estado: 'error' }, orderBy: { id: 'asc' }, take: 100 }),
+      this.prisma.client.erpEnvio.findMany({ where: { empresaId, tipo, estado: 'pendiente' }, orderBy: { id: 'asc' }, take: 100 }),
       this.prisma.client.erpEnvio.findMany({
-        where: { empresaId, estado: 'enviado' },
+        where: { empresaId, tipo, estado: 'enviado' },
         orderBy: { enviado: 'desc' },
         take: 10,
       }),
@@ -177,6 +185,7 @@ export class ErpColaService implements OnModuleInit, OnModuleDestroy {
       ficha: f.empleadoId ? (nombres.get(f.empleadoId) ?? null) : null,
       campos: Object.keys((f.datos ?? {}) as object),
       cambiados: ((f.resultado as { campos?: string[] } | null)?.campos ?? null),
+      documento: (f.resultado as { documento?: string } | null)?.documento ?? null,
       intentos: f.intentos,
       ultimoError: f.ultimoError,
       proximoIntento: f.proximoIntento,

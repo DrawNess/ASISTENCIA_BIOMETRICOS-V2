@@ -8,6 +8,15 @@ import type { Rol } from './roles';
  * organigrama (aprobar a la gente a cargo) no se toca desde aca.
  */
 export const PERMISOS = [
+  // ---- Personal: lo que cada uno pide para si ----
+  {
+    clave: 'adelantos.pedir',
+    grupo: 'Personal',
+    label: 'Pedir adelantos de sueldo',
+    descripcion:
+      'Pedir un adelanto, hasta el tope de lo que se puede deber (ADR-059). De fabrica no lo tiene nadie: se prende cuando contabilidad valide el calculo.',
+  },
+
   // ---- Equipo: lo que hace quien tiene gente a cargo ----
   {
     clave: 'permisos.aprobar',
@@ -110,6 +119,18 @@ export const PERMISOS = [
       'Ver el kardex de cualquiera para tomar decisiones: datos, asistencia, vacaciones, permisos, sueldo, documentos e historial.',
   },
   {
+    clave: 'adelantos.ver',
+    grupo: 'Toda la empresa',
+    label: 'Adelantos de sueldo de todos',
+    descripcion: 'Ver las solicitudes de adelanto de cualquiera, lo que debe cada uno y si esta dentro del limite.',
+  },
+  {
+    clave: 'adelantos.aprobar',
+    grupo: 'Toda la empresa',
+    label: 'Aprobar adelantos de sueldo',
+    descripcion: 'Aprobar o rechazar las solicitudes de adelanto. De fabrica, solo RRHH.',
+  },
+  {
     clave: 'documentos.gestionar',
     grupo: 'Toda la empresa',
     label: 'Documentos de la empresa',
@@ -171,7 +192,7 @@ export const PERMISOS = [
   },
 ] as const satisfies ReadonlyArray<{
   clave: string;
-  grupo: 'Equipo' | 'Toda la empresa' | 'Sistema';
+  grupo: 'Personal' | 'Equipo' | 'Toda la empresa' | 'Sistema';
   label: string;
   descripcion: string;
   /** 'admin': el admin no lo puede perder (evita quedar afuera). 'organigrama': no se edita, lo decide la cadena de mando. */
@@ -215,6 +236,7 @@ const EMPRESA: PermisoClave[] = [
   'eventos.ajenos',
   'documentos.gestionar',
   'kardex.ver',
+  'adelantos.ver',
 ];
 const SISTEMA: PermisoClave[] = [
   'usuarios.gestionar',
@@ -233,7 +255,8 @@ export const PERMISOS_POR_ROL: Record<Rol, readonly PermisoClave[]> = {
   trabajador: [],
   jefe_area: EQUIPO,
   // RRHH edita marcas solo si su usuario tiene la casilla (se suma aparte).
-  rrhh: [...EQUIPO, ...EMPRESA],
+  // Los adelantos los aprueba RRHH; el admin los ve (ADR-059).
+  rrhh: [...EQUIPO, ...EMPRESA, 'adelantos.aprobar'],
   admin: [...EQUIPO, ...EMPRESA, ...SISTEMA],
 };
 

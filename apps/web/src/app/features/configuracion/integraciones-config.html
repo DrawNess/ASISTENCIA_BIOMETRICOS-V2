@@ -1045,5 +1045,111 @@
         <p class="text-gx-muted mt-3 text-sm">Todavía no corrió ningún control. Corre solo esta noche, o con "Revisar ahora".</p>
       }
     </section>
+
+    <!-- ============ 9 · Adelantos al ERP (fase 7b, ADR-059) ============ -->
+    <section class="gx-card">
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="min-w-0 flex-1">
+          <h2>9 · Adelantos al ERP</h2>
+          <p class="text-gx-muted mt-1 text-sm">
+            Cuando RRHH aprueba un adelanto de sueldo, la app lo crea confirmado en el ERP como "Adelanto de empleado",
+            marcado para descontarlo del sueldo. Finanzas lo paga desde el ERP y la app lee si ya se pagó y si ya se
+            descontó. La cuenta es la que contabilidad pone en la compañía del ERP ("Cuenta de anticipo de empleados por
+            defecto").
+          </p>
+          <p class="text-gx-muted mt-1 text-xs">El usuario de integración necesita el rol "Expense Approver" en el ERP.</p>
+        </div>
+        <p-button
+          label="Actualizar"
+          icon="pi pi-refresh"
+          severity="secondary"
+          [text]="true"
+          [loading]="cargandoEnviosAdelantos()"
+          (onClick)="cargarEnviosAdelantos()"
+        />
+        @if (enviosAdelantos()?.resumen?.errores) {
+          <p-button label="Reintentar todos" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="reintentarAdelanto()" />
+        }
+      </div>
+
+      @if (e) {
+        <label class="border-gx-border-soft mt-3 flex items-center gap-2 rounded-lg border px-3 py-2">
+          <p-checkbox
+            [binary]="true"
+            inputId="erp-adelantos"
+            [ngModel]="e.adelantos"
+            [disabled]="guardando() || !e.activa"
+            (ngModelChange)="guardar({ adelantos: $event })"
+          />
+          <span class="text-sm font-semibold">Mandar los adelantos aprobados al ERP</span>
+          <span class="text-gx-muted text-xs">{{ e.activa ? '· Apagado, quedan solo en la app.' : '· Con la integración prendida.' }}</span>
+        </label>
+      }
+
+      @if (enviosAdelantos(); as en) {
+        <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+          <span><b>{{ en.resumen.pendientes }}</b> en cola</span>
+          <span [class.text-gx-danger]="en.resumen.errores" [class.font-semibold]="en.resumen.errores">
+            {{ en.resumen.errores }} con error
+          </span>
+          <span class="text-gx-muted">{{ en.resumen.enviados }} en el ERP</span>
+        </div>
+
+        @if (en.errores.length || en.pendientes.length || en.enviados.length) {
+          <div class="mt-3 overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="text-gx-muted border-gx-border-soft border-b text-left text-xs">
+                  <th class="py-2 pr-3 font-semibold">Ficha</th>
+                  <th class="py-2 pr-3 font-semibold">En el ERP</th>
+                  <th class="py-2 pr-3 font-semibold">Estado</th>
+                  <th class="py-2 text-right font-semibold"></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (x of en.errores; track x.id) {
+                  <tr class="border-gx-border-soft border-b align-top">
+                    <td class="py-2 pr-3">{{ x.ficha ?? '—' }}</td>
+                    <td class="text-gx-muted py-2 pr-3">{{ x.erpEmpleado }}</td>
+                    <td class="py-2 pr-3">
+                      <span class="text-gx-danger font-semibold">Error</span>
+                      <span class="text-gx-muted"> · {{ x.intentos }} {{ x.intentos === 1 ? 'intento' : 'intentos' }}</span>
+                      <div class="text-gx-muted text-xs">{{ x.ultimoError }}</div>
+                    </td>
+                    <td class="py-2 text-right">
+                      <p-button label="Reintentar" size="small" severity="secondary" [text]="true" (onClick)="reintentarAdelanto(x.id)" />
+                    </td>
+                  </tr>
+                }
+                @for (x of en.pendientes; track x.id) {
+                  <tr class="border-gx-border-soft border-b align-top">
+                    <td class="py-2 pr-3">{{ x.ficha ?? '—' }}</td>
+                    <td class="text-gx-muted py-2 pr-3">{{ x.erpEmpleado }}</td>
+                    <td class="py-2 pr-3" colspan="2">
+                      <span class="text-gx-warn font-semibold">En cola</span>
+                      @if (x.ultimoError) {
+                        <div class="text-gx-muted text-xs">
+                          Intento {{ x.intentos }}: {{ x.ultimoError }} · de nuevo a las {{ x.proximoIntento | date: 'HH:mm' }}
+                        </div>
+                      }
+                    </td>
+                  </tr>
+                }
+                @for (x of en.enviados; track x.id) {
+                  <tr class="border-gx-border-soft border-b align-top">
+                    <td class="py-2 pr-3">{{ x.ficha ?? '—' }}</td>
+                    <td class="text-gx-muted py-2 pr-3">{{ x.erpEmpleado }}</td>
+                    <td class="py-2 pr-3" colspan="2">
+                      <span class="text-gx-success font-semibold">En el ERP</span>
+                      <span class="text-gx-muted"> · {{ x.documento ?? '' }} · {{ x.enviado | date: 'dd/MM HH:mm' }}</span>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      }
+    </section>
   }
 </div>

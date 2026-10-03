@@ -2206,3 +2206,114 @@ unitarias nuevas):**
 - **Las vacaciones dependen de la escala de la app:** la gestión que cierra a
   los 5 años da 20 días. Si contabilidad dice que son 15 hasta "5 años y un
   día", cambia la escala, no el finiquito.
+
+## ADR-059 · Fase 7b: adelantos de sueldo, con el tope del finiquito (2026-10-03)
+
+**Contexto.**
+- **El plan:** fase 7 del doc 19. El tope de deuda ya existe (ADR-058).
+- **Lo que decidió el usuario:**
+  - "que solo sea visto entre el RRHH y Admins, pero aprobado por RRHH";
+  - el sueldo de los "3 sueldos" es el **promedio de las últimas 3
+    boletas**;
+  - **recién a los 90 días** de trabajo se puede pedir (el mismo plazo de
+    la indemnización).
+- **Lo que hay en el ERP (revisado el 2026-10-03, también en producción, solo
+  lectura):**
+  - **sin historial de sueldos:** 0 boletas (Salary Slip), 0 planillas y 0
+    estructuras salariales. Solo está el sueldo actual de cada persona;
+  - el "Adelanto de empleado" (Employee Advance) necesita el rol "Expense
+    Approver" en el usuario de integración;
+  - **la cuenta:** el ERP exige una cuenta de tipo "por cobrar". "1010211002
+    - ANTICIPO DE SUELDOS Y SALARIOS" no tiene tipo, y "1610 - Avances de
+    Empleado" es "por pagar". Si no se le da una, el ERP usa la de la
+    compañía al confirmar.
+
+**Decisión: se pide en la app, lo aprueba RRHH y lo paga Finanzas en el ERP.**
+- **Quién hace qué** (permisos del catálogo, ADR-029):
+
+  | Permiso | De fábrica | Qué deja |
+  |---|---|---|
+  | `adelantos.pedir` | Nadie | Pedir un adelanto. El admin lo prende en Configuración → Permisos, por rol o por persona, cuando contabilidad valide el cálculo |
+  | `adelantos.ver` | RRHH y admin | Ver las solicitudes de todos, lo que debe cada uno y si entra en el tope |
+  | `adelantos.aprobar` | Solo RRHH | Aprobar o rechazar. El admin mira, pero no aprueba |
+
+  Un jefe no ve los adelantos de su gente. Nadie aprueba el suyo propio.
+- **El tope** (dominio, `limiteAdelanto`):
+  - **puede pedir** = el tope del finiquito − lo que debe − lo pedido sin
+    aprobar;
+  - lo pedido sin aprobar cuenta: dos pedidos a la vez no pasan el tope
+    entre los dos (además, cada pedido y cada aprobación se hacen con un
+    candado por persona en la base);
+  - **antes de los 90 días, sin fecha de ingreso o sin sueldo, no puede.**
+- **El sueldo de base** (también para el finiquito): el promedio del total
+  ganado de las 3 últimas boletas del ERP; con menos de 3, el sueldo actual.
+  Hoy es siempre el actual, porque el ERP no tiene boletas.
+- **Qué ve cada uno:**
+  - **la persona:** cuánto puede pedir, lo que debe, lo que tiene pedido y
+    sus adelantos;
+  - **RRHH:** cada pedido con "Dentro del límite" o "Pasa el límite" y lo que
+    debe la persona, sin el tope ni el sueldo. "Pasa el límite" no se puede
+    aprobar;
+  - **el admin** (`sueldos.ver`): además, el tope y lo que puede pedir.
+- **El camino de un adelanto:**
+  - pedido → aprobado (o rechazado, o cancelado por quien lo pidió) →
+    pagado → descontado;
+  - **con el ERP** (sección 9 de Integraciones prendida y la persona
+    emparejada): al aprobarlo va por la cola (`erp_envio`, tipo `adelanto`)
+    y se crea confirmado como Employee Advance, marcado "descontar del
+    sueldo". Finanzas lo paga desde el ERP. La app lee su estado: pagado,
+    descontado (devuelto) o anulado. Lo que dice el ERP no se marca a mano;
+  - **sin el ERP:** RRHH marca "pagado" y "descontado" en la app.
+- **La cuenta contable no se elige en la app:** es la que contabilidad pone
+  en la compañía del ERP, porque es una decisión de contabilidad.
+- **Avisos:** a quienes aprueban, cuando llega un pedido; a la persona, cuando
+  se aprueba o se rechaza.
+- **Se guarda en la app** (tabla `adelanto`): el monto, el motivo y el
+  estado. El pedido nace en la app, y sin eso no hay tope. El sueldo sigue sin
+  guardarse (ADR-055). La auditoría queda en `entidad = 'adelanto'`, fuera
+  del historial del kardex: el kardex lo puede ver alguien que no es RRHH.
+
+**Implementación:**
+- **dominio:** `adelantos.ts` (`sueldoBase`, `deudaAdelantos`,
+  `limiteAdelanto`, `dentroDelLimite`), 10 pruebas;
+- **base:** tabla `adelanto` y enum `EstadoAdelanto` (migración
+  `20261003120000_adelanto`);
+- **API:**
+  - `AdelantosService` y las rutas `GET /adelantos/mio`, `POST /adelantos`,
+    `GET /adelantos`, `POST /adelantos/:id/cancelar`, `.../aprobar`,
+    `.../rechazar` y `.../marcar`;
+  - `ErpAdelantosService` (crear en el ERP y leer el estado);
+  - la cola y el control de la noche separan el contacto de los adelantos;
+  - `ErpnextCliente.boletasDe`;
+  - un 403 del ERP ahora dice qué permiso falta, en vez de "rechazó la clave";
+- **pantalla:**
+  - "Adelantos" en Mi espacio, con el ícono de billetera;
+  - la sección "9 · Adelantos al ERP";
+  - los avisos en la campana y en el Inicio.
+
+**Verificado en 8083 (62/62):**
+- de fábrica nadie pide, y RRHH y el admin ven las solicitudes;
+- con el permiso, Luis puede pedir hasta 13 650 (3 × 4550). Lo pedido cuenta,
+  y uno de 9000 ya no entra;
+- RRHH ve "Dentro del límite" sin el tope; el admin ve el tope, pero no
+  aprueba;
+- aprobar, rechazar (con motivo) y cancelar funcionan, con los avisos y la
+  auditoría;
+- al bajarle el sueldo, RRHH ve "Pasa el límite" y no lo puede aprobar;
+- sin ERP, se marca pagado y descontado, y vuelve a poder pedir;
+- con menos de 90 días no puede ("desde el 02/12/2026");
+- **en la cola, sin el rol:** el ERP respondió "Permiso insuficiente para
+  Employee Advance", no se creó nada, y RRHH y la sección 9 lo muestran;
+- **también pasan** las pruebas del finiquito (19/19) y de seguridad
+  (63/63).
+
+**Consecuencias.**
+- **Para usarlo en producción falta:**
+  - contabilidad: validar el finiquito y elegir la cuenta de anticipos de la
+    compañía (de tipo "por cobrar");
+  - el rol "Expense Approver" en el usuario de integración;
+  - prender `adelantos.pedir`.
+- **El descuento en la boleta** espera a la planilla del ERP: el adelanto ya
+  va marcado "descontar del sueldo", pero hasta que exista la planilla,
+  Finanzas registra la devolución a mano en el ERP.
+- **El préstamo** (cuotas mensuales) sigue en el plan.

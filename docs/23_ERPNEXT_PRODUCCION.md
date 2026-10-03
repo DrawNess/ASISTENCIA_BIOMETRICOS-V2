@@ -321,6 +321,31 @@ desarrollo.
    salario básico (`custom_gx_basic_salary`) y la fecha de ingreso. Sin
    sueldo, la tarjeta lo dice y los montos quedan en cero.
 
+### Fase 7b · Adelantos de sueldo
+
+1. **Contabilidad elige la cuenta de los adelantos** y la pone en la compañía
+   del ERP: "Cuenta de anticipo de empleados por defecto", en la pestaña de
+   RRHH y planilla.
+   - **Por qué:** la app no elige la cuenta. El ERP exige que sea "por
+     cobrar".
+   - **Lo que hay hoy:** "1010211002 - ANTICIPO DE SUELDOS Y SALARIOS" no
+     tiene tipo; contabilidad tiene que ponerle "por cobrar". La de la
+     compañía es "1610 - Avances de Empleado", de tipo "por pagar", y viene
+     de fábrica del ERP.
+2. **Darle el rol "Expense Approver" al usuario de integración**
+   (`asistencia@gemmatex.com.bo`).
+   - **Por qué:** sin ese rol, el ERP no deja crear ni leer adelantos. La
+     cola muestra "Al usuario de integración le falta permiso en el ERP".
+3. **Prender "Mandar los adelantos aprobados al ERP"** (sección 9).
+4. **Prender "Pedir adelantos de sueldo"** en Configuración → Permisos, para
+   el rol o para algunas personas.
+   - **Por qué al final:** el tope sale del finiquito estimado, que
+     contabilidad tiene que validar (doc 19, fase 7).
+5. **Finanzas paga desde el ERP:** el adelanto aparece como "Adelanto de
+   empleado", confirmado y sin pagar. Desde ahí hace el pago.
+   - **Por qué:** así queda el movimiento de caja o banco, y la app ve que
+     ya se pagó.
+
 ## 4. Qué no se lleva a producción
 
 | Qué | Por qué no |

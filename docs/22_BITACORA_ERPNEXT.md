@@ -1140,6 +1140,84 @@ aportes" del kardex), al momento y sin guardarlos.
 
 ---
 
+## Fase 7b · Adelantos de sueldo (2026-10-03, ADR-059)
+
+Objetivo: que la persona pida un adelanto hasta lo que puede deber, que RRHH
+lo apruebe y que Finanzas lo pague desde el ERP, con todo registrado.
+
+### En el ERP
+
+- **Nada creado.** Solo un intento en la prueba de la cola, que el ERP
+  rechazó: "Permiso insuficiente para Employee Advance".
+- **Se quiso dar el rol "Expense Approver"** al usuario de integración de
+  `gemmatex-dev`, y no se hizo: es un cambio de permisos y lo hace el
+  usuario. Sin ese rol, la app no puede crear adelantos en el ERP.
+- **Revisado, solo lectura** (en `gemmatex-dev` y en producción):
+  - no hay boletas, planillas ni estructuras salariales;
+  - para un adelanto, el ERP exige una cuenta "por cobrar". Ninguna de las
+    dos candidatas lo es:
+    - "1010211002 - ANTICIPO DE SUELDOS Y SALARIOS" no tiene tipo;
+    - "1610 - Avances de Empleado", la de la compañía, es "por pagar".
+  - Si al adelanto no se le da una cuenta, el ERP usa la de la compañía al
+    confirmarlo.
+
+### En nuestra app
+
+- **Permisos:**
+  - `adelantos.pedir`: de fábrica nadie;
+  - `adelantos.ver`: RRHH y admin;
+  - `adelantos.aprobar`: solo RRHH.
+- **Base:** tabla `adelanto` (migración `20261003120000_adelanto`).
+- **Dominio:** `sueldoBase` (el promedio de 3 boletas o el actual),
+  `deudaAdelantos` y `limiteAdelanto` (90 días y tope − deuda − lo pedido).
+  10 pruebas, 155 en total.
+- **API:**
+  - rutas `/adelantos` (pedir, cancelar, listar, aprobar, rechazar y marcar);
+  - el finiquito usa el promedio de las boletas y la deuda real;
+  - la cola `erp_envio` lleva el tipo `adelanto`, y la sección 7 y el
+    control del contacto ya no lo mezclan;
+  - el control de la noche suma el área "Adelantos";
+  - un 403 del ERP dice qué permiso falta.
+- **Pantalla:**
+  - "Adelantos" en Mi espacio;
+  - "9 · Adelantos al ERP" en Integraciones;
+  - avisos `adelanto_pendiente`, `adelanto_aprobado` y
+    `adelanto_rechazado`;
+  - en el Inicio, el aviso "Control del ERP" ahora lleva a Integraciones
+    (antes iba a la Agenda).
+
+### Cómo se probó (en 8083)
+
+- **`adelantos-7b.js`, 62/62:**
+  - permisos y menú;
+  - el tope con Luis Quispe (ficha 150 sin emparejar, sueldo 4550): hasta
+    13 650, y lo pedido cuenta;
+  - aprobar, rechazar y cancelar, con avisos y auditoría;
+  - "Pasa el límite" al bajarle el sueldo;
+  - pagado y descontado a mano;
+  - menos de 90 días;
+  - las tres pantallas;
+  - la cola al ERP sin el rol.
+- **Se volvieron a correr** `finiquito-7.js` (19/19) y `seguridad.js`
+  (63/63).
+
+### Qué quedó
+
+- **En 8083:**
+  - 5 adelantos de prueba de Luis Quispe;
+  - la integración apagada;
+  - nadie con `adelantos.pedir` (se prende en Configuración → Permisos).
+- **En `gemmatex-dev`:** nada.
+
+### Cómo deshacer
+
+- **En el ERP, nada.**
+- **En la app:**
+  - borrar las filas de `adelanto` y las de `erp_envio` con tipo `adelanto`;
+  - la tabla puede quedar.
+
+---
+
 ## Producción · Despliegue y conexión con el ERP (2026-10-01)
 
 Objetivo: llevar la integración a producción **apagada** y dejarla conectada
@@ -1208,8 +1286,9 @@ a un ERP, sin emparejar ni mandar nada todavía.
   - la rama `feat/erpnext` y el tag `antes-de-erpnext` están subidos.
 - **Fases que siguen** (doc 19, §5): la 5 (planilla) y la 7 (adelantos,
   préstamos y descuentos). La 5a, "Sanciones del mes" según el artículo 45,
-  espera 4 respuestas de RRHH. La 6 y la 7a (finiquito estimado) están
-  hechas y falta desplegarlas.
+  espera 4 respuestas de RRHH. La 6, la 7a (finiquito estimado) y la 7b
+  (adelantos) están hechas y falta desplegarlas. De la 7 quedan los
+  préstamos y los descuentos del mes.
 - **Producción:** lo que hay que repetir allá está en
   [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
 - **Para las fases 3 y 4, en `gemmatex-dev`:** tipos de licencia en español

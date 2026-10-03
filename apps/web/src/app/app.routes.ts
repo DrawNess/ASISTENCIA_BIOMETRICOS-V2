@@ -83,6 +83,11 @@ export const routes: Routes = [
           import('./features/permisos/permiso-detalle').then((m) => m.PermisoDetalle),
       },
       {
+        // Adelantos de sueldo (ADR-059): pedir, y la bandeja de RRHH
+        path: 'adelantos',
+        loadComponent: () => import('./features/adelantos/adelantos').then((m) => m.Adelantos),
+      },
+      {
         path: 'mi-perfil',
         loadComponent: () => import('./features/perfil/mi-perfil').then((m) => m.MiPerfil),
       },

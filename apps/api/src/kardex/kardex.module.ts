@@ -15,5 +15,6 @@ import { ErpModule } from '../integraciones/erp.module';
   imports: [AuthModule, ConfigModule, ReportesModule, VacacionesModule, ErpModule],
   controllers: [KardexController, FiniquitoController],
   providers: [KardexService, RequisitosService, FiniquitoService],
+  exports: [FiniquitoService],
 })
 export class KardexModule {}

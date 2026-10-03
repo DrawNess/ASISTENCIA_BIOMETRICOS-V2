@@ -4,3 +4,4 @@ export * from './vacaciones';
 export * from './integraciones';
 export * from './kardex';
 export * from './finiquito';
+export * from './adelantos';

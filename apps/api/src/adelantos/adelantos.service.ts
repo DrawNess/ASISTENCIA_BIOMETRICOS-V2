@@ -1,0 +1,386 @@
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import type { UsuarioSesion } from '@asistencia/shared';
+import { tiene } from '@asistencia/shared';
+import {
+  ESTADOS_ADELANTO,
+  MOTIVOS_SIN_ADELANTO,
+  dentroDelLimite,
+  deudaAdelantos,
+  limiteAdelanto,
+  type EstadoAdelanto,
+  type LimiteAdelanto,
+} from '@asistencia/domain';
+import type { Prisma } from '@asistencia/db';
+import { PrismaService } from '../prisma/prisma.service';
+import { PermisosAccesoService } from '../auth/permisos-acceso.service';
+import { FiniquitoService } from '../kardex/finiquito.service';
+import { ErpAdelantosService } from '../integraciones/erp-adelantos.service';
+import { ErpColaService } from '../integraciones/erp-cola.service';
+
+const INCLUIR = {
+  empleado: { select: { id: true, nombre: true, area: { select: { nombre: true } }, sucursal: { select: { codigo: true } } } },
+  resueltoPor: { select: { nombreCompleto: true, email: true } },
+} satisfies Prisma.AdelantoInclude;
+
+type Fila = Prisma.AdelantoGetPayload<{ include: typeof INCLUIR }>;
+
+/** Lo que se muestra del tope: a la persona y al admin con numeros; a RRHH, solo si entra. */
+export interface LimiteDto {
+  puede: boolean;
+  motivo: string | null;
+  desde: string | null;
+  disponible: number;
+  debe: number;
+  enTramite: number;
+}
+
+const bs = (n: number) => `Bs ${n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/**
+ * Adelantos de sueldo (fase 7b, ADR-059). La persona lo pide hasta el tope
+ * (el menor entre 3 sueldos y su finiquito estimado, menos lo que debe y lo
+ * que ya pidio) y desde los 90 dias de trabajo. Lo ven RRHH y el admin, y lo
+ * aprueba RRHH. Aprobado, va al ERP para que Finanzas lo pague; sin ERP, RRHH
+ * marca a mano cuando se pago y cuando se desconto.
+ */
+@Injectable()
+export class AdelantosService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly acceso: PermisosAccesoService,
+    private readonly finiquito: FiniquitoService,
+    private readonly adelantosErp: ErpAdelantosService,
+    private readonly cola: ErpColaService,
+  ) {}
+
+  // ---------- la persona ----------
+
+  async mio(u: UsuarioSesion) {
+    const puedePedir = tiene(u, 'adelantos.pedir');
+    if (!u.empleadoId) return { puedePedir: false, limite: null, adelantos: [], sinEmpleado: true };
+    const limite = puedePedir ? this.limiteDto(await this.limite(u.empresaId, u.empleadoId)) : null;
+    const filas = await this.prisma.client.adelanto.findMany({
+      where: { empresaId: u.empresaId, empleadoId: u.empleadoId },
+      include: INCLUIR,
+      orderBy: { id: 'desc' },
+      take: 50,
+    });
+    return { puedePedir, limite, adelantos: await this.dtos(u.empresaId, filas), sinEmpleado: false };
+  }
+
+  async pedir(u: UsuarioSesion, input: { monto: number; motivo: string }) {
+    if (!tiene(u, 'adelantos.pedir')) throw new ForbiddenException('Todavía no tienes habilitado pedir adelantos');
+    const empleadoId = u.empleadoId;
+    if (!empleadoId) throw new BadRequestException('Tu cuenta no está vinculada a un empleado');
+    const monto = Math.round(input.monto * 100) / 100;
+    const base = await this.limite(u.empresaId, empleadoId);
+    const nuevo = await this.prisma.client.$transaction(async (tx) => {
+      // Dos pedidos a la vez no pueden pasar el tope entre los dos.
+      await tx.$queryRaw`SELECT 1 AS ok FROM pg_advisory_xact_lock(59, ${empleadoId}::int)`;
+      const l = await this.recalcular(tx, u.empresaId, empleadoId, base);
+      if (!l.puede) throw new BadRequestException(this.textoMotivo(l));
+      if (!dentroDelLimite(monto, l)) throw new BadRequestException(`Puedes pedir hasta ${bs(l.disponible)}`);
+      return tx.adelanto.create({
+        data: { empresaId: u.empresaId, empleadoId, monto, motivo: input.motivo.trim(), solicitadoPorId: u.id },
+        include: INCLUIR,
+      });
+    });
+    await this.auditar(u, nuevo.id, 'adelanto.pedir', { empleadoId, monto });
+    await this.avisarAprobadores(u.empresaId, nuevo.id, nuevo.empleado.nombre);
+    return (await this.dtos(u.empresaId, [nuevo]))[0]!;
+  }
+
+  async cancelar(u: UsuarioSesion, id: number) {
+    const a = await this.obtener(u.empresaId, id);
+    if (a.empleadoId !== u.empleadoId) throw new ForbiddenException('Solo quien lo pidió puede cancelarlo');
+    if (a.estado !== 'solicitado') throw new BadRequestException('Solo se cancela un pedido que todavía no se aprobó');
+    const r = await this.prisma.client.adelanto.update({ where: { id }, data: { estado: 'cancelado' }, include: INCLUIR });
+    await this.auditar(u, id, 'adelanto.cancelar');
+    return (await this.dtos(u.empresaId, [r]))[0]!;
+  }
+
+  // ---------- RRHH y el admin ----------
+
+  /**
+   * Las solicitudes de todos. RRHH ve si cada pedido entra en el tope, sin el
+   * tope ni el sueldo; el admin (`sueldos.ver`) ve tambien los numeros.
+   */
+  async listar(u: UsuarioSesion, filtro: { estado?: EstadoAdelanto }) {
+    if (!tiene(u, 'adelantos.ver') && !tiene(u, 'adelantos.aprobar')) throw new ForbiddenException('Los adelantos los ven RRHH y el admin');
+    await this.adelantosErp.refrescar(u.empresaId);
+    const filas = await this.prisma.client.adelanto.findMany({
+      where: { empresaId: u.empresaId, ...(filtro.estado ? { estado: filtro.estado } : {}) },
+      include: INCLUIR,
+      orderBy: { id: 'desc' },
+      take: 300,
+    });
+    const dtos = await this.dtos(u.empresaId, filas);
+    const conNumeros = tiene(u, 'sueldos.ver');
+
+    // Lo que debe cada persona, de lo que hay en la app.
+    const ids = [...new Set(filas.map((f) => f.empleadoId))];
+    const todas = await this.prisma.client.adelanto.findMany({
+      where: { empresaId: u.empresaId, empleadoId: { in: ids }, estado: { in: ['aprobado', 'pagado'] } },
+      select: { empleadoId: true, estado: true, monto: true, devuelto: true },
+    });
+    const debePor = new Map<number, number>();
+    for (const id of ids) {
+      debePor.set(id, deudaAdelantos(todas.filter((t) => t.empleadoId === id).map(paraDeuda)).debe);
+    }
+
+    // Si entra en el tope: solo para los pedidos que esperan, uno por persona.
+    const limites = new Map<number, LimiteAdelanto>();
+    for (const id of new Set(filas.filter((f) => f.estado === 'solicitado').map((f) => f.empleadoId))) {
+      limites.set(id, await this.limite(u.empresaId, id).catch(() => sinLimite()));
+    }
+    return dtos.map((d, i) => {
+      const f = filas[i]!;
+      const l = limites.get(f.empleadoId);
+      const entra = f.estado === 'solicitado' && l ? entraSinEste(l, d.monto) : null;
+      return {
+        ...d,
+        debe: debePor.get(f.empleadoId) ?? 0,
+        limite: entra === null ? null : entra ? 'dentro' : 'pasa',
+        motivoLimite: entra === false && l ? this.textoMotivoRrhh(l) : null,
+        ...(conNumeros && l ? { tope: l.tope, disponible: l.disponible } : {}),
+      };
+    });
+  }
+
+  async aprobar(u: UsuarioSesion, id: number) {
+    this.exigirAprobar(u);
+    const a = await this.obtener(u.empresaId, id);
+    if (a.estado !== 'solicitado') throw new BadRequestException(`El adelanto ya está ${ESTADOS_ADELANTO[a.estado].toLowerCase()}`);
+    if (a.empleadoId === u.empleadoId) throw new ForbiddenException('No puedes aprobar tu propio adelanto');
+    const base = await this.limite(u.empresaId, a.empleadoId);
+    const r = await this.prisma.client.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 AS ok FROM pg_advisory_xact_lock(59, ${a.empleadoId}::int)`;
+      const actual = await tx.adelanto.findUnique({ where: { id } });
+      if (actual?.estado !== 'solicitado') throw new BadRequestException('El adelanto ya se resolvió');
+      const l = await this.recalcular(tx, u.empresaId, a.empleadoId, base, id);
+      if (!dentroDelLimite(Number(a.monto), l)) {
+        throw new BadRequestException(`Pasa el límite de lo que puede deber: no se puede aprobar. ${this.textoMotivoRrhh(l)}`);
+      }
+      return tx.adelanto.update({
+        where: { id },
+        data: { estado: 'aprobado', resueltoPorId: u.id, resueltoEn: new Date() },
+        include: INCLUIR,
+      });
+    });
+    await this.auditar(u, id, 'adelanto.aprobar', { empleadoId: a.empleadoId, monto: Number(a.monto) });
+    await this.avisarSolicitante(a.solicitadoPorId, u.empresaId, id, 'adelanto_aprobado');
+    if (await this.adelantosErp.encolar(u.empresaId, id)) void this.cola.tick();
+    return (await this.dtos(u.empresaId, [r]))[0]!;
+  }
+
+  async rechazar(u: UsuarioSesion, id: number, motivo: string) {
+    this.exigirAprobar(u);
+    const a = await this.obtener(u.empresaId, id);
+    if (a.estado !== 'solicitado') throw new BadRequestException(`El adelanto ya está ${ESTADOS_ADELANTO[a.estado].toLowerCase()}`);
+    const r = await this.prisma.client.adelanto.update({
+      where: { id },
+      data: { estado: 'rechazado', rechazoMotivo: motivo.trim(), resueltoPorId: u.id, resueltoEn: new Date() },
+      include: INCLUIR,
+    });
+    await this.auditar(u, id, 'adelanto.rechazar', { motivo });
+    await this.avisarSolicitante(a.solicitadoPorId, u.empresaId, id, 'adelanto_rechazado');
+    return (await this.dtos(u.empresaId, [r]))[0]!;
+  }
+
+  /**
+   * Sin ERP, RRHH marca a mano que se pago y que se desconto. Lo que se mando
+   * al ERP no se marca aca: lo dice el ERP.
+   */
+  async marcar(u: UsuarioSesion, id: number, estado: 'pagado' | 'descontado') {
+    this.exigirAprobar(u);
+    const a = await this.obtener(u.empresaId, id);
+    const envio = await this.prisma.client.erpEnvio.findUnique({
+      where: { empresaId_clave: { empresaId: u.empresaId, clave: `adelanto:${id}` } },
+    });
+    if (a.erpAdelanto || (envio && envio.estado !== 'error')) {
+      throw new BadRequestException('Este adelanto está en el ERP: el pago y el descuento se registran allá');
+    }
+    const ahora = new Date();
+    let data: Prisma.AdelantoUpdateInput;
+    if (estado === 'pagado' && a.estado === 'aprobado') data = { estado, pagadoEn: ahora };
+    else if (estado === 'descontado' && (a.estado === 'pagado' || a.estado === 'aprobado')) {
+      data = { estado, devuelto: a.monto, descontadoEn: ahora, pagadoEn: a.pagadoEn ?? ahora };
+    } else throw new BadRequestException(`No se puede pasar de "${ESTADOS_ADELANTO[a.estado]}" a "${ESTADOS_ADELANTO[estado]}"`);
+    const r = await this.prisma.client.adelanto.update({ where: { id }, data, include: INCLUIR });
+    await this.auditar(u, id, `adelanto.marcar_${estado}`);
+    return (await this.dtos(u.empresaId, [r]))[0]!;
+  }
+
+  // ---------- el tope ----------
+
+  /** El tope de una persona hoy, con el finiquito y lo que debe (leido del ERP si esta conectado). */
+  private async limite(empresaId: number, empleadoId: number): Promise<LimiteAdelanto> {
+    const f = await this.finiquito.estimado(empresaId, empleadoId);
+    const pedidos = await this.prisma.client.adelanto.findMany({
+      where: { empresaId, empleadoId, estado: 'solicitado' },
+      select: { estado: true, monto: true, devuelto: true },
+    });
+    const { enTramite } = deudaAdelantos(pedidos.map(paraDeuda));
+    if (!f.visible) return limiteAdelanto({ fechaIngreso: null, hoy: '', sueldo: 0, tope: 0, debe: 0, enTramite });
+    return limiteAdelanto({ fechaIngreso: f.fechaIngreso, hoy: f.fecha, sueldo: f.sueldo, tope: f.tope, debe: f.deuda, enTramite });
+  }
+
+  /** Dentro de la transaccion: lo que debe y lo pedido, de nuevo, sobre el mismo tope. */
+  private async recalcular(
+    tx: Prisma.TransactionClient,
+    empresaId: number,
+    empleadoId: number,
+    base: LimiteAdelanto,
+    sinContar?: number,
+  ): Promise<LimiteAdelanto> {
+    const filas = await tx.adelanto.findMany({
+      where: { empresaId, empleadoId, estado: { in: ['solicitado', 'aprobado', 'pagado'] }, ...(sinContar ? { id: { not: sinContar } } : {}) },
+      select: { estado: true, monto: true, devuelto: true },
+    });
+    const { debe, enTramite } = deudaAdelantos(filas.map(paraDeuda));
+    if (base.motivo === 'sin_ingreso' || base.motivo === 'antiguedad' || base.motivo === 'sin_sueldo') return base;
+    const disponible = Math.max(0, Math.round((base.tope - debe - enTramite) * 100) / 100);
+    return { ...base, debe, enTramite, disponible, puede: disponible > 0, motivo: disponible > 0 ? null : 'sin_saldo' };
+  }
+
+  private limiteDto(l: LimiteAdelanto): LimiteDto {
+    return {
+      puede: l.puede,
+      motivo: l.motivo ? this.textoMotivo(l) : null,
+      desde: l.desde,
+      disponible: l.disponible,
+      debe: l.debe,
+      enTramite: l.enTramite,
+    };
+  }
+
+  private textoMotivo(l: LimiteAdelanto): string {
+    if (!l.motivo) return '';
+    if (l.motivo === 'antiguedad' && l.desde) {
+      const [y, m, d] = l.desde.split('-');
+      return `Se puede pedir desde los 90 días de trabajo: desde el ${d}/${m}/${y}`;
+    }
+    return MOTIVOS_SIN_ADELANTO[l.motivo];
+  }
+
+  /** Para RRHH, sin numeros del tope. */
+  private textoMotivoRrhh(l: LimiteAdelanto): string {
+    if (l.motivo === 'sin_ingreso') return 'La ficha no tiene fecha de ingreso.';
+    if (l.motivo === 'antiguedad') return 'Todavía no cumple 90 días de trabajo.';
+    if (l.motivo === 'sin_sueldo') return 'No tiene sueldo cargado en el ERP.';
+    return 'Con lo que ya debe y lo que pidió, pasa el tope.';
+  }
+
+  // ---------- apoyo ----------
+
+  private exigirAprobar(u: UsuarioSesion): void {
+    if (!tiene(u, 'adelantos.aprobar')) throw new ForbiddenException('Los adelantos los aprueba RRHH');
+  }
+
+  private async obtener(empresaId: number, id: number) {
+    const a = await this.prisma.client.adelanto.findFirst({ where: { id, empresaId } });
+    if (!a) throw new NotFoundException('Adelanto no encontrado');
+    return a;
+  }
+
+  /** Como se muestra un adelanto, con lo que paso en el ERP. */
+  private async dtos(empresaId: number, filas: Fila[]) {
+    const envios = filas.length
+      ? await this.prisma.client.erpEnvio.findMany({
+          where: { empresaId, clave: { in: filas.map((f) => `adelanto:${f.id}`) } },
+          select: { clave: true, estado: true, ultimoError: true },
+        })
+      : [];
+    const envioDe = new Map(envios.map((e) => [e.clave, e]));
+    return filas.map((a) => {
+      const envio = envioDe.get(`adelanto:${a.id}`);
+      return {
+        id: a.id,
+        empleado: { id: a.empleado.id, nombre: a.empleado.nombre, area: a.empleado.area?.nombre ?? null, sucursal: a.empleado.sucursal.codigo },
+        monto: Number(a.monto),
+        motivo: a.motivo,
+        estado: a.estado,
+        estadoTexto: ESTADOS_ADELANTO[a.estado],
+        creado: a.creado,
+        resueltoPor: a.resueltoPor ? a.resueltoPor.nombreCompleto || a.resueltoPor.email : null,
+        resueltoEn: a.resueltoEn,
+        rechazoMotivo: a.rechazoMotivo,
+        devuelto: Number(a.devuelto),
+        pagadoEn: a.pagadoEn,
+        descontadoEn: a.descontadoEn,
+        erp: a.erpAdelanto
+          ? { documento: a.erpAdelanto, estado: a.erpEstado, envio: 'enviado' as const, error: null }
+          : envio
+            ? { documento: null, estado: null, envio: envio.estado as 'pendiente' | 'error' | 'enviado', error: envio.ultimoError }
+            : null,
+      };
+    });
+  }
+
+  /** A quienes aprueban (`adelantos.aprobar`, RRHH de fabrica), en la campana. */
+  private async avisarAprobadores(empresaId: number, adelantoId: number, de: string): Promise<void> {
+    const usuarios = await this.prisma.client.usuario.findMany({
+      where: { empresaId, activo: true },
+      select: { id: true, empresaId: true, rol: true, canEditMarks: true },
+    });
+    const ids: number[] = [];
+    for (const x of usuarios) if ((await this.acceso.efectivos(x)).includes('adelantos.aprobar')) ids.push(x.id);
+    if (!ids.length) return;
+    await this.prisma.client.notificacionOutbox.createMany({
+      data: ids.map((id) => ({
+        empresaId,
+        canal: 'inapp' as const,
+        usuarioId: id,
+        destinatario: String(id),
+        plantilla: 'adelanto_pendiente',
+        payload: { adelantoId, de },
+        estado: 'enviado' as const,
+        enviadoEn: new Date(),
+      })),
+    });
+  }
+
+  private async avisarSolicitante(usuarioId: number, empresaId: number, adelantoId: number, plantilla: string): Promise<void> {
+    await this.prisma.client.notificacionOutbox.create({
+      data: {
+        empresaId,
+        canal: 'inapp',
+        usuarioId,
+        destinatario: String(usuarioId),
+        plantilla,
+        payload: { adelantoId },
+        estado: 'enviado',
+        enviadoEn: new Date(),
+      },
+    });
+  }
+
+  private auditar(u: UsuarioSesion, id: number, accion: string, detalle?: Record<string, unknown>) {
+    return this.prisma.client.auditoria.create({
+      data: {
+        empresaId: u.empresaId,
+        usuarioId: u.id,
+        accion,
+        entidad: 'adelanto',
+        entidadId: String(id),
+        despues: detalle ? JSON.parse(JSON.stringify(detalle)) : undefined,
+      },
+    });
+  }
+}
+
+function paraDeuda(a: { estado: EstadoAdelanto; monto: Prisma.Decimal; devuelto: Prisma.Decimal }) {
+  return { estado: a.estado, monto: Number(a.monto), devuelto: Number(a.devuelto) };
+}
+
+/** Si un pedido entra en el tope: lo demas que pidio cuenta, el mismo no. */
+function entraSinEste(l: LimiteAdelanto, monto: number): boolean {
+  if (l.motivo && l.motivo !== 'sin_saldo') return false;
+  const disponible = Math.round((l.tope - l.debe - (l.enTramite - monto)) * 100) / 100;
+  return monto > 0 && monto <= disponible;
+}
+
+/** Si el ERP no responde al calcular el tope de alguien, no se sabe si entra. */
+function sinLimite(): LimiteAdelanto {
+  return { tope: 0, debe: 0, enTramite: 0, disponible: 0, puede: false, motivo: 'sin_sueldo', desde: null };
+}

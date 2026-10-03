@@ -14,6 +14,7 @@ const configSchema = z.object({
   asistencia: z.boolean().optional(),
   permisos: z.boolean().optional(),
   vacaciones: z.boolean().optional(),
+  adelantos: z.boolean().optional(),
 });
 
 const vinculoSchema = z.object({
@@ -27,7 +28,9 @@ const idsSchema = z.object({
 
 const envioIdsSchema = z.object({
   ids: z.array(z.number().int().positive()).max(5000).optional(),
+  tipo: z.enum(['contacto', 'adelanto']).optional(),
 });
+const tipoEnvioSchema = z.object({ tipo: z.enum(['contacto', 'adelanto']).optional() });
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const r = schema.safeParse(body ?? {});
@@ -157,14 +160,16 @@ export class IntegracionesController {
     return this.integraciones.revisarControl(u);
   }
 
+  /** La cola de envios de un tipo: el contacto (seccion 7) o los adelantos (seccion 9). */
   @Get('envios')
-  envios(@UsuarioActual() u: UsuarioSesion) {
-    return this.integraciones.envios(u);
+  envios(@UsuarioActual() u: UsuarioSesion, @Query() q: unknown) {
+    return this.integraciones.envios(u, parse(tipoEnvioSchema, q).tipo);
   }
 
   @Post('envios/reintentar')
   @HttpCode(200)
   reintentar(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
-    return this.integraciones.reintentar(u, parse(envioIdsSchema, body).ids);
+    const b = parse(envioIdsSchema, body);
+    return this.integraciones.reintentar(u, b.ids, b.tipo);
   }
 }

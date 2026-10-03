@@ -286,14 +286,33 @@ export class ErpnextCliente {
     return Number(r.message ?? 0);
   }
 
+  /**
+   * El total ganado de las ultimas boletas confirmadas de UN empleado, de la
+   * mas nueva a la mas vieja (fase 7, ADR-059). Al momento, sin guardarse.
+   */
+  async boletasDe(empleado: string, cuantas: number): Promise<number[]> {
+    const filas = await this.lista<{ gross_pay: number | null }>(
+      'Salary Slip',
+      ['gross_pay'],
+      [
+        ['employee', '=', empleado],
+        ['docstatus', '=', 1],
+      ],
+      cuantas,
+      'start_date desc',
+    );
+    return filas.map((f) => Number(f.gross_pay ?? 0));
+  }
+
   // ---------- genericos (fase 4, ADR-051) ----------
 
   /** Lista de documentos de un tipo, con los campos pedidos. */
-  async lista<T>(doctype: string, campos: string[], filtros: unknown[] = [], limite = 0): Promise<T[]> {
+  async lista<T>(doctype: string, campos: string[], filtros: unknown[] = [], limite = 0, orden?: string): Promise<T[]> {
     const r = await this.pedir<{ data: T[] }>(`/api/resource/${encodeURIComponent(doctype)}`, {
       fields: JSON.stringify(campos),
       filters: JSON.stringify(filtros),
       limit_page_length: String(limite),
+      ...(orden ? { order_by: orden } : {}),
     });
     return r.data;
   }
@@ -373,8 +392,14 @@ export class ErpnextCliente {
       this.log.warn(`Sin respuesta del ERP en ${url.pathname}: ${(e as Error).message}`);
       throw new ErrorDelErp('El ERP no responde', null, false);
     }
-    if (res.status === 401 || res.status === 403) {
+    if (res.status === 401) {
       throw new ErrorDelErp('El ERP rechazo la clave de integracion', res.status, false);
+    }
+    if (res.status === 403) {
+      // Clave buena, pero al usuario de integracion le falta un rol (p. ej. "Expense Approver"). Se reintenta igual.
+      const detalle = await this.mensajeDeError(res);
+      this.log.warn(`El ERP no dejo ${envio?.metodo ?? 'GET'} ${url.pathname}: ${detalle ?? '-'}`);
+      throw new ErrorDelErp(`Al usuario de integracion le falta permiso en el ERP${detalle ? `: ${detalle}` : ''}`, res.status, false);
     }
     if (!res.ok) {
       const detalle = await this.mensajeDeError(res);

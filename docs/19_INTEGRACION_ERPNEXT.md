@@ -1,12 +1,12 @@
 # Integración con ERPNext (RRHH)
 
-> **Estado (2026-10-02):** decidido, con las **fases 1 a 1e, 2, 3, 4a, 4b, 6
-> y 7a hechas** (ADR-047 a 058). Falta la 5 (planilla) y el resto de la 7
-> (adelantos, préstamos y descuentos).
+> **Estado (2026-10-03):** decidido, con las **fases 1 a 1e, 2, 3, 4a, 4b, 6,
+> 7a y 7b hechas** (ADR-047 a 059). Falta la 5 (planilla) y el resto de la 7
+> (préstamos y descuentos).
 > - **En producción desde el 2026-10-01,** conectada a
 >   `erm-dev.gemmatex.store`, con marcas, días y permisos prendidos.
-> - **La 4b está desplegada** (apagada); la 6 y la 7a están en `master` sin
->   desplegar.
+> - **La 4b está desplegada** (apagada); la 6, la 7a y la 7b están en
+>   `master` sin desplegar.
 > - El tag `antes-de-erpnext` es la versión de antes.
 > - Fase 1: conexión, emparejar personas y datos desde el ERP.
 > - Fase 1b: el contacto hacia el ERP, por una cola, y la actualización
@@ -19,6 +19,9 @@
 > - Fase 6: el control de cada noche, que compara la app con el ERP y avisa.
 > - Fase 7a: el finiquito estimado, la base del tope de adelantos y
 >   préstamos (ADR-058).
+> - Fase 7b: los adelantos de sueldo. Los pide la persona, los ven RRHH y el
+>   admin, los aprueba RRHH y van al ERP para que Finanzas los pague
+>   (ADR-059).
 > - Fase 1e: lo sensible (carnet, sueldo, banco y otros datos personales)
 >   queda solo en el ERP; el sueldo se lee al momento y lo ven la persona y
 >   el admin; los documentos, solo "tiene / no tiene" (ADR-055).
@@ -416,7 +419,13 @@ ERPNext)
   1. **Finiquito estimado** (hecho, ADR-058): al principio lo ve solo el
      admin. Con una casilla se muestra a cada persona el suyo, cuando
      contabilidad valide el cálculo;
-  2. **adelantos;**
+  2. **adelantos** (hecho, ADR-059). Lo que se decidió el 2026-10-03:
+     - lo ven solo RRHH y el admin, y lo aprueba RRHH;
+     - el sueldo de los 3 sueldos es el promedio de las últimas 3 boletas.
+       El ERP todavía no tiene boletas, así que hoy es el sueldo actual;
+     - se puede pedir desde los 90 días de trabajo;
+     - la cuenta contable es la de la compañía del ERP. La elige
+       contabilidad, y tiene que ser "por cobrar" (doc 23, fase 7b);
   3. **préstamos;**
   4. **descuentos del mes** (sanciones del artículo 45, adelantos y cuotas);
   5. **todo a la boleta del ERP**, cuando contabilidad configure la planilla.

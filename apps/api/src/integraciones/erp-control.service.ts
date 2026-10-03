@@ -20,7 +20,7 @@ const CADA_MS = 30 * 60_000;
 export type EstadoArea = 'ok' | 'diferencias' | 'apagada' | 'error';
 
 export interface AreaControl {
-  clave: 'marcas' | 'dias' | 'permisos' | 'saldos' | 'contacto';
+  clave: 'marcas' | 'dias' | 'permisos' | 'saldos' | 'contacto' | 'adelantos';
   titulo: string;
   estado: EstadoArea;
   /** Que se comparo y que no coincide, en palabras. */
@@ -139,6 +139,7 @@ export class ErpControlService implements OnModuleInit, OnModuleDestroy {
           a.permisos ? await this.controlPermisos(empresaId) : apagada('permisos', 'Permisos'),
           a.vacaciones ? await this.controlSaldos(empresaId, hoy) : apagada('saldos', 'Saldos de vacaciones'),
           await this.controlContacto(empresaId),
+          a.adelantos ? await this.controlAdelantos(empresaId) : apagada('adelantos', 'Adelantos'),
         ];
       } catch (e) {
         areas = [{ clave: 'marcas', titulo: 'El ERP', estado: 'error', detalle: [`No se pudo leer el ERP: ${(e as Error).message}`] }];
@@ -274,12 +275,33 @@ export class ErpControlService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async controlContacto(empresaId: number): Promise<AreaControl> {
-    const porEstado = await this.prisma.client.erpEnvio.groupBy({ by: ['estado'], where: { empresaId }, _count: { _all: true } });
+    const porEstado = await this.prisma.client.erpEnvio.groupBy({ by: ['estado'], where: { empresaId, tipo: 'contacto' }, _count: { _all: true } });
     const cuenta = (e: string) => porEstado.find((x) => x.estado === e)?._count._all ?? 0;
     const detalle: string[] = [];
     if (cuenta('error')) detalle.push(`${cant(cuenta('error'), 'contacto', 'contactos')} que el ERP no aceptó (sección 7)`);
     if (cuenta('pendiente')) detalle.push(`${cant(cuenta('pendiente'), 'contacto', 'contactos')} esperando para ir al ERP`);
     return { clave: 'contacto', titulo: 'Contacto', estado: detalle.length ? 'diferencias' : 'ok', detalle: detalle.length ? detalle : ['Nada pendiente'] };
+  }
+
+  /** Los adelantos aprobados (ADR-059): los confirmados en el ERP contra los que la app anoto, y la cola. */
+  private async controlAdelantos(empresaId: number): Promise<AreaControl> {
+    const [porEstado, app, erp] = await Promise.all([
+      this.prisma.client.erpEnvio.groupBy({ by: ['estado'], where: { empresaId, tipo: 'adelanto' }, _count: { _all: true } }),
+      this.prisma.client.adelanto.count({ where: { empresaId, erpAdelanto: { not: null }, estado: { not: 'anulado' } } }),
+      this.cuenta('Employee Advance', [['docstatus', '=', 1]]),
+    ]);
+    const cuenta = (e: string) => porEstado.find((x) => x.estado === e)?._count._all ?? 0;
+    const detalle: string[] = [];
+    if (erp < app) detalle.push(faltan(app - erp, 'adelanto', 'adelantos', false, true));
+    if (erp > app) detalle.push(`En el ERP hay ${cant(erp - app, 'adelanto', 'adelantos')} de la app que la app no tiene anotados`);
+    if (cuenta('error')) detalle.push(`${cant(cuenta('error'), 'adelanto', 'adelantos')} que el ERP no aceptó (sección 9)`);
+    if (cuenta('pendiente')) detalle.push(`${cant(cuenta('pendiente'), 'adelanto', 'adelantos')} esperando para ir al ERP`);
+    return {
+      clave: 'adelantos',
+      titulo: 'Adelantos',
+      estado: detalle.length ? 'diferencias' : 'ok',
+      detalle: detalle.length ? detalle : [`${cant(app, 'adelanto', 'adelantos')} en los dos`],
+    };
   }
 
   /** Lo que creo el usuario de integracion: lo demas del ERP no es de la app. */

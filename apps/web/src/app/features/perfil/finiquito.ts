@@ -13,6 +13,7 @@ interface Finiquito {
   antiguedad: { anios: number; meses: number; dias: number; texto: string };
   sueldo: number;
   origen: 'erp' | 'app';
+  base: 'boletas' | 'actual';
   conceptos: Array<{ clave: string; nombre: string; detalle: string; monto: number }>;
   total: number;
   tope: number;
@@ -51,7 +52,7 @@ type Respuesta = Finiquito | { visible: false; motivo: string };
             <div>
               <div class="text-gx-muted text-xs font-semibold">Sueldo de base</div>
               <div class="font-semibold">{{ f.sueldo ? bs(f.sueldo) : '—' }}</div>
-              <div class="text-gx-muted text-xs">{{ f.origen === 'erp' ? 'total ganado, del ERP' : 'de la ficha' }}</div>
+              <div class="text-gx-muted text-xs">{{ f.origen === 'app' ? 'de la ficha' : f.base === 'boletas' ? 'promedio de las 3 últimas boletas, del ERP' : 'total ganado, del ERP' }}</div>
             </div>
           </div>
           <table class="mt-4 w-full text-sm">
@@ -80,7 +81,7 @@ type Respuesta = Finiquito | { visible: false; motivo: string };
             <div>
               <div class="text-gx-muted text-xs font-semibold">Debe hoy</div>
               <div class="font-semibold">{{ bs(f.deuda) }}</div>
-              <div class="text-gx-muted text-xs">adelantos y préstamos</div>
+              <div class="text-gx-muted text-xs">adelantos sin descontar</div>
             </div>
             <div>
               <div class="text-gx-muted text-xs font-semibold">Puede pedir</div>
