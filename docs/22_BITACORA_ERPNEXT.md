@@ -1140,6 +1140,52 @@ aportes" del kardex), al momento y sin guardarlos.
 
 ---
 
+## Vacaciones como el kardex: lo que llega al ERP (2026-10-05, ADR-060)
+
+Objetivo: que todo lo de vacaciones quede también en el ERP. Esto incluye lo
+que registra RRHH con su documento, las colectivas y lo registrado sin
+fecha.
+
+### En el ERP (`gemmatex-dev`)
+
+- **Nada nuevo que configurar.** Va por la sección 5 (permisos) y la 6
+  (saldos), que ya estaban.
+- **Creado por la prueba:**
+  - **11 licencias de "Vacación"** del caso del kardex en papel: 7 de Luis
+    Mamani (`HR-EMP-00025`) y las colectivas de CEIBO de Jhon Velasquez
+    (`HR-EMP-00023`) y Joanapaza (`HR-EMP-00012`);
+  - **una colectiva de prueba anulada:** sus 3 licencias quedaron
+    anuladas;
+  - **la asignación de Luis Mamani** pasó a 34 (45 ganados − 11 sin fecha).
+
+### En nuestra app
+
+- **La descripción de la licencia** suma el documento (`documento` de
+  `licenciaParaErp`). No entra en la huella: nada de lo que ya está en el ERP
+  se anula ni se vuelve a mandar.
+
+### Cómo se probó
+
+- **`erp-vacaciones.js`, 22/22:**
+  - las 11 licencias con las mismas fechas;
+  - el ERP cuenta los mismos días hábiles que la app (5, 5, 3, 1, 1, 6 y
+    5);
+  - la descripción dice el formulario o el comunicado;
+  - la asignación es 34 y el saldo del ERP (8) es el "puede pedir ya" de la
+    app;
+  - anular una colectiva anula su licencia en el ERP.
+- **Borrar permisos en la app** (lo hace la prueba de pantallas): la
+  siguiente vuelta anula sus licencias en el ERP y manda las nuevas. No
+  quedaron licencias huérfanas.
+- **Al terminar,** la integración de 8083 quedó apagada.
+
+### Cómo deshacer
+
+- **En el ERP:** anular las licencias de esas personas filtrando por el
+  usuario de integración, como en la fase 4a.
+
+---
+
 ## Fase 7b · Adelantos de sueldo (2026-10-03, ADR-059)
 
 Objetivo: que la persona pida un adelanto hasta lo que puede deber, que RRHH

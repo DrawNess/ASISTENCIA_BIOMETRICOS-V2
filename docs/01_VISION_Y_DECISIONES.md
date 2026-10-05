@@ -2436,6 +2436,23 @@ El papel cuadra en su total (45 + 8,63 − 35 = 18,63), pero con los días
 contados por el calendario el saldo es otro. RRHH tiene que revisar esas
 filas antes de cargarlas.
 
+**Agregado el mismo día (a pedido del usuario):**
+- **Los días de una colectiva se eligen con dos toques** en el calendario,
+  como en la Nueva solicitud, con los fines de semana y los feriados en gris.
+- **Todo lo de vacaciones llega al ERP** (verificado contra `gemmatex-dev`,
+  `erp-vacaciones.js`, 22/22):
+  - lo registrado por RRHH y las colectivas van como licencia de "Vacación".
+    El ERP cuenta los mismos días hábiles que la app;
+  - la descripción de la licencia dice el documento ("Formulario de
+    solicitud de vacaciones: …" o "Comunicado de vacaciones colectivas: …").
+    No entra en la huella: las licencias que ya están no se anulan ni se
+    vuelven a mandar, tampoco en producción;
+  - lo registrado sin fecha entra en la asignación (fase 4b): 45 ganados − 11
+    = 34;
+  - el saldo del ERP es el "puede pedir ya" de la app (las duodécimas no van
+    al ERP);
+  - anular una colectiva anula sus licencias en el ERP.
+
 **Consecuencias.**
 - **Lo que RRHH carga a mano pasa a ser un permiso,** con su documento, y se
   ve igual que lo pedido en la app.

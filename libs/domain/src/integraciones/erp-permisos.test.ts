@@ -33,6 +33,13 @@ describe('licenciaParaErp', () => {
     expect(huellaLicencia(licenciaParaErp({ ...p, fechaHasta: '2026-10-15' }))).not.toBe(huellaLicencia(a));
     expect(huellaLicencia(licenciaParaErp({ ...p, tipo: 'vacacion' }))).not.toBe(huellaLicencia(a));
   });
+
+  it('el documento de una vacación registrada va en la descripción, sin cambiar la huella (ADR-060)', () => {
+    const conDoc = licenciaParaErp({ ...p, documento: 'Comunicado de vacaciones colectivas: Comunicado 015/2025' });
+    expect(conDoc.description).toBe('Trámite · Comunicado de vacaciones colectivas: Comunicado 015/2025 · Permiso 7 de la app de asistencia');
+    expect(huellaLicencia(conDoc)).toBe(huellaLicencia(licenciaParaErp(p)));
+    expect(licenciaParaErp({ ...p, documento: null }).description).toBe('Trámite · Permiso 7 de la app de asistencia');
+  });
 });
 
 describe('feriadosDelAnio', () => {

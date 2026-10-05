@@ -21,33 +21,74 @@
       </div>
     </div>
     <div class="vc-form">
-      <div class="vc-fila-campos">
-        <label class="vc-campo">
-          <span>Desde</span>
-          <p-datepicker inputId="col-desde" dateFormat="dd/mm/yy" [showIcon]="true" appendTo="body" styleClass="w-full" [ngModel]="desde()" (ngModelChange)="cambio(desde, $event)" />
-        </label>
-        <label class="vc-campo">
-          <span>Hasta</span>
-          <p-datepicker
-            inputId="col-hasta"
-            dateFormat="dd/mm/yy"
-            [showIcon]="true"
-            appendTo="body"
-            styleClass="w-full"
-            [minDate]="desde()"
-            [ngModel]="hasta()"
-            (ngModelChange)="cambio(hasta, $event)"
-          />
-        </label>
-        @if (unDia()) {
-          <label class="vc-campo">
-            <span>Jornada</span>
-            <span class="flex h-10 items-center gap-2 text-sm font-normal">
-              <p-checkbox [binary]="true" inputId="col-medio" [ngModel]="medioDia()" (ngModelChange)="cambio(medioDia, $event)" />
-              Medio día
-            </span>
-          </label>
-        }
+      <!-- Los dias, como en la Nueva solicitud: se toca el primero y el ultimo -->
+      <div class="vc-campo">
+        <span>¿Qué días? <span class="pn-paso-nota">Toca el primer y el último día</span></span>
+        <div class="pn-dias">
+          @let cal = calendario();
+          <div class="pn-cal">
+            <div class="pn-cal-cab">
+              <button type="button" class="pm-ibtn pn-cal-flecha" aria-label="Mes anterior" (click)="moverMes(-1)">
+                <i aria-hidden="true" class="pi pi-chevron-left"></i>
+              </button>
+              <strong>{{ cal.titulo }}</strong>
+              <button type="button" class="pm-ibtn pn-cal-flecha" aria-label="Mes siguiente" (click)="moverMes(1)">
+                <i aria-hidden="true" class="pi pi-chevron-right"></i>
+              </button>
+            </div>
+            <div class="pn-g7" role="group" [attr.aria-label]="'Días de ' + cal.titulo">
+              @for (d of ['L', 'M', 'M', 'J', 'V', 'S', 'D']; track $index) {
+                <b aria-hidden="true">{{ d }}</b>
+              }
+              @for (v of cal.vacios; track $index) {
+                <span class="pn-e"></span>
+              }
+              @for (d of cal.dias; track d.fecha) {
+                <button
+                  type="button"
+                  [class.pn-finde]="d.finde || !!d.feriado"
+                  [class.pn-sel]="d.elegido"
+                  [class.pn-hoy]="d.hoy"
+                  [attr.aria-pressed]="d.elegido"
+                  [attr.aria-label]="diaCorto(d.fecha) + (d.feriado ? ', feriado: ' + d.feriado : '')"
+                  [attr.title]="d.feriado"
+                  (click)="elegirDia(d.fecha)"
+                >
+                  {{ d.dia }}
+                </button>
+              }
+            </div>
+            <div class="pn-cal-leyenda">
+              <span><i class="pn-ley-sel"></i>Elegido</span>
+              <span class="pm-muted">En gris, fines de semana y feriados</span>
+            </div>
+          </div>
+
+          <div class="pn-dias-lado">
+            @if (desde(); as d) {
+              <div class="pn-chips">
+                <span class="pn-dchip">
+                  {{ hasta() ? 'Desde ' : '' }}{{ diaCorto(d) }}
+                  <button type="button" [attr.aria-label]="'Quitar ' + diaCorto(d)" (click)="quitar('desde')">×</button>
+                </span>
+                @if (hasta(); as h) {
+                  <span class="pn-dchip">
+                    Hasta {{ diaCorto(h) }}
+                    <button type="button" [attr.aria-label]="'Quitar ' + diaCorto(h)" (click)="quitar('hasta')">×</button>
+                  </span>
+                }
+              </div>
+            } @else {
+              <span class="pn-ayuda">Todavía no elegiste días.</span>
+            }
+            <label class="pn-sw">
+              <input type="checkbox" [disabled]="!unDia()" [checked]="medioDia()" (change)="cambio(medioDia, $any($event.target).checked)" />
+              <span aria-hidden="true"></span>
+              <strong>Es medio día</strong>
+            </label>
+            <span class="pn-ayuda">Cuenta como medio día solo si eliges un día. A cada persona le descuenta los días hábiles de su horario.</span>
+          </div>
+        </div>
       </div>
       <div class="vc-fila-campos">
         <label class="vc-campo">

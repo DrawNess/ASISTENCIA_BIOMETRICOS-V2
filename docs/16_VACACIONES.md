@@ -130,9 +130,11 @@ Todas con el diseño de Permisos v2, a todo el ancho (ADR-060).
 - **`/permisos/vacaciones/:empleadoId/kardex`:** la hoja para imprimir y
   firmar. Tiene los datos del colaborador, el resumen, el detalle y la
   regularización del saldo.
-- **`/permisos/vacaciones/colectivas`:** la nueva (fechas, motivo,
-  comunicado y para quién), con la vista previa de quién entra, y la lista de
-  las registradas con "Anular".
+- **`/permisos/vacaciones/colectivas`:**
+  - la nueva: los días con dos toques en el calendario (como la Nueva
+    solicitud, con fines de semana y feriados en gris), motivo, comunicado y
+    para quién, con la vista previa de quién entra;
+  - la lista de las registradas, con "Anular".
 - **`/permisos/nuevo?tipo=vacacion`:**
   - la solicitud muestra días hábiles, saldo resultante, período, avisos y
     frenos antes de enviar;
@@ -179,7 +181,10 @@ El saldo lo sigue calculando la app. Con la integración, el ERP lo refleja
 [`25_GUIA_INTEGRACION_ERPNEXT.md`](25_GUIA_INTEGRACION_ERPNEXT.md)):
 - **Cada vacación aprobada va como licencia de "Vacación"** (sección 5 de
   Integraciones). También las que registra RRHH y las colectivas (una por
-  persona).
+  persona). La descripción dice el documento ("Comunicado de vacaciones
+  colectivas: Comunicado 015/2025"), y el ERP cuenta los mismos días hábiles
+  que la app.
+- **Anular una colectiva** anula sus licencias en el ERP.
 - **El saldo va como una asignación de "Vacación" por persona** (sección 6),
   desde su fecha de ingreso, con lo ganado más los ajustes de esta pantalla.
   Las licencias la consumen, así el ERP muestra el mismo saldo.

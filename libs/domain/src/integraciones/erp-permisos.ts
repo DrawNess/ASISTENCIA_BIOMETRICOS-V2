@@ -47,6 +47,12 @@ export interface PermisoParaErp {
   motivo: string;
   /** 'YYYY-MM-DD' en que quedo aprobado. */
   aprobado: string;
+  /**
+   * El documento que autorizo una vacacion registrada por RRHH o colectiva
+   * (ADR-060), para que el ERP lo diga. No entra en la huella: sumarlo no
+   * anula ni vuelve a mandar las licencias que ya estan.
+   */
+  documento?: string | null;
 }
 
 export interface LicenciaErp {
@@ -67,7 +73,7 @@ export function licenciaParaErp(p: PermisoParaErp): LicenciaErp {
     half_day: p.medioDia ? 1 : 0,
     ...(p.medioDia ? { half_day_date: p.fechaDesde } : {}),
     posting_date: p.aprobado,
-    description: `${p.motivo.trim()} · Permiso ${p.id} de la app de asistencia`.slice(0, 500),
+    description: `${p.motivo.trim()}${p.documento ? ` · ${p.documento.trim()}` : ''} · Permiso ${p.id} de la app de asistencia`.slice(0, 500),
   };
 }
 

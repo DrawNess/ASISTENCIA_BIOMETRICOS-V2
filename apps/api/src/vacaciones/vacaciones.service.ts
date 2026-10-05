@@ -936,7 +936,8 @@ export class VacacionesService {
   async colectivas(u: UsuarioSesion) {
     this.exigirGestor(u);
     const db = this.prisma.client;
-    const [lista, sucursales] = await Promise.all([
+    const hoy = await this.hoy(u.empresaId);
+    const [lista, sucursales, feriados] = await Promise.all([
       db.vacacionColectiva.findMany({
         where: { empresaId: u.empresaId },
         include: { _count: { select: { permisos: { where: { estado: 'aprobado' } } } } },
@@ -944,9 +945,18 @@ export class VacacionesService {
         take: 100,
       }),
       db.sucursal.findMany({ where: { empresaId: u.empresaId }, select: { id: true, codigo: true } }),
+      // Para marcarlos en el calendario: del anio pasado al que viene.
+      db.feriado.findMany({
+        where: {
+          empresaId: u.empresaId,
+          fecha: { gte: new Date(`${Number(hoy.slice(0, 4)) - 1}-01-01T00:00:00Z`), lte: new Date(`${Number(hoy.slice(0, 4)) + 1}-12-31T00:00:00Z`) },
+        },
+        select: { fecha: true, nombre: true },
+        orderBy: { fecha: 'asc' },
+      }),
     ]);
     const codigo = new Map(sucursales.map((x) => [x.id, x.codigo]));
-    return lista.map((c) => ({
+    const registradas = lista.map((c) => ({
       id: c.id,
       desde: iso(c.fechaDesde),
       hasta: iso(c.fechaHasta),
@@ -958,6 +968,7 @@ export class VacacionesService {
       creado: c.creado,
       anulada: c.anulada,
     }));
+    return { registradas, feriados: feriados.map((f) => ({ fecha: iso(f.fecha), nombre: f.nombre })) };
   }
 
   /** Anula la vacacion colectiva: sus permisos pasan a cancelados (y salen del saldo y del ERP). */

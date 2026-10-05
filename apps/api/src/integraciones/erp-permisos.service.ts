@@ -176,7 +176,20 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
     const [permisos, vinculos, filasDb, empresa] = await Promise.all([
       this.prisma.client.permiso.findMany({
         where: { empresaId, estado: 'aprobado' },
-        select: { id: true, empleadoId: true, tipo: true, fechaDesde: true, fechaHasta: true, medioDia: true, motivo: true, aprobadoRrhhEn: true, creado: true },
+        select: {
+          id: true,
+          empleadoId: true,
+          tipo: true,
+          fechaDesde: true,
+          fechaHasta: true,
+          medioDia: true,
+          motivo: true,
+          aprobadoRrhhEn: true,
+          creado: true,
+          documento: true,
+          documentoDetalle: true,
+          colectiva: { select: { comunicado: true } },
+        },
       }),
       this.prisma.client.erpVinculo.findMany({ where: { empresaId, erpEmpleado: { not: null } }, select: { empleadoId: true, erpEmpleado: true } }),
       this.prisma.client.erpPermiso.findMany({
@@ -199,6 +212,7 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
         medioDia: p.medioDia,
         motivo: p.motivo,
         aprobado: horaParaErp(p.aprobadoRrhhEn ?? p.creado, zona).slice(0, 10),
+        documento: documentoDe(p),
       });
       deseados.set(p.id, { permisoId: p.id, empleadoId: p.empleadoId, erpEmpleado, licencia, huella: huellaLicencia(licencia) });
     }
@@ -467,4 +481,19 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
 
 function limpiar(mensaje: string): string {
   return mensaje.replace(/^Error:\s*/, '').slice(0, 500);
+}
+
+/** Lo que dice la licencia del ERP sobre el documento que autorizo la vacacion (ADR-060). */
+const DOCUMENTO_ERP: Record<string, string> = {
+  formulario: 'Formulario de solicitud de vacaciones',
+  colectiva: 'Comunicado de vacaciones colectivas',
+  cronica: 'Crónica laboral',
+  otro: 'Documento',
+};
+
+function documentoDe(p: { documento: string | null; documentoDetalle: string | null; colectiva: { comunicado: string } | null }): string | null {
+  if (p.colectiva) return `Comunicado de vacaciones colectivas: ${p.colectiva.comunicado}`;
+  if (!p.documento) return null;
+  const nombre = DOCUMENTO_ERP[p.documento] ?? 'Documento';
+  return p.documentoDetalle ? `${nombre}: ${p.documentoDetalle}` : nombre;
 }

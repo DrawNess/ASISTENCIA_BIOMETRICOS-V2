@@ -5,9 +5,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { DatePickerModule } from 'primeng/datepicker';
 import { InputTextModule } from 'primeng/inputtext';
 import { ApiService, type SucursalDto } from '../../core/api.service';
+import { diaCorto, mesLargo } from '../permisos/permiso-vista';
 import { dias, fechaCorta } from './vacaciones-modelo';
 
 interface Colectiva {
@@ -38,7 +38,7 @@ interface Previa {
  */
 @Component({
   selector: 'app-vacaciones-colectivas',
-  imports: [RouterLink, FormsModule, CheckboxModule, ConfirmDialogModule, DatePickerModule, InputTextModule],
+  imports: [RouterLink, FormsModule, CheckboxModule, ConfirmDialogModule, InputTextModule],
   providers: [ConfirmationService],
   templateUrl: './vacaciones-colectivas.html',
 })
@@ -50,14 +50,20 @@ export class VacacionesColectivas implements OnInit {
   readonly dias = dias;
   readonly fechaCorta = fechaCorta;
 
+  readonly diaCorto = diaCorto;
+
   readonly lista = signal<Colectiva[] | null>(null);
   readonly sucursales = signal<SucursalDto[]>([]);
+  readonly feriados = signal<ReadonlyMap<string, string>>(new Map());
 
-  // ---- la nueva ----
-  readonly desde = signal<Date | null>(null);
-  readonly hasta = signal<Date | null>(null);
-  private readonly desdeIso = computed(() => isoDe(this.desde()));
-  private readonly hastaIso = computed(() => isoDe(this.hasta()));
+  // ---- la nueva: los dias se eligen como en la Nueva solicitud, con dos toques ----
+  /** Mes que muestra el calendario (anio, mes 0-11). */
+  readonly mes = signal(mesDe(new Date()));
+  readonly desde = signal<string | null>(null);
+  /** null = un solo dia (el de "desde"). */
+  readonly hasta = signal<string | null>(null);
+  private readonly desdeIso = computed(() => this.desde() ?? '');
+  private readonly hastaIso = computed(() => this.hasta() ?? this.desde() ?? '');
   readonly medioDia = signal(false);
   readonly motivo = signal('');
   readonly comunicado = signal('');
@@ -79,13 +85,76 @@ export class VacacionesColectivas implements OnInit {
       (this.todaLaEmpresa() || this.elegidas().length > 0),
   );
 
+  /** El mes con los dias elegidos, los domingos y los feriados. */
+  readonly calendario = computed(() => {
+    const { a, m } = this.mes();
+    const desde = this.desdeIso();
+    const hasta = this.hastaIso();
+    const hoy = isoDe(new Date());
+    const feriados = this.feriados();
+    const vacios = (new Date(a, m, 1).getDay() + 6) % 7;
+    const ultimo = new Date(a, m + 1, 0).getDate();
+    const dias = [];
+    for (let d = 1; d <= ultimo; d++) {
+      const f = isoDe(new Date(a, m, d));
+      const dow = new Date(a, m, d).getDay();
+      dias.push({
+        fecha: f,
+        dia: d,
+        finde: dow === 0 || dow === 6,
+        feriado: feriados.get(f) ?? null,
+        hoy: f === hoy,
+        elegido: !!desde && f >= desde && f <= hasta,
+      });
+    }
+    return { titulo: mesLargo(a, m), vacios: Array.from({ length: vacios }), dias };
+  });
+
   async ngOnInit(): Promise<void> {
-    const [lista, sucursales] = await Promise.all([
-      this.api.get<Colectiva[]>('/vacaciones/colectivas'),
-      this.api.get<SucursalDto[]>('/sucursales'),
-    ]);
-    this.lista.set(lista);
+    const [r, sucursales] = await Promise.all([this.cargarLista(), this.api.get<SucursalDto[]>('/sucursales')]);
+    this.feriados.set(new Map(r.feriados.map((f) => [f.fecha, f.nombre])));
     this.sucursales.set(sucursales);
+  }
+
+  private async cargarLista() {
+    const r = await this.api.get<{ registradas: Colectiva[]; feriados: Array<{ fecha: string; nombre: string }> }>('/vacaciones/colectivas');
+    this.lista.set(r.registradas);
+    return r;
+  }
+
+  moverMes(delta: number): void {
+    this.mes.update(({ a, m }) => mesDe(new Date(a, m + delta, 1)));
+  }
+
+  /**
+   * Como en la Nueva solicitud: el primer toque marca el dia, el segundo
+   * cierra el rango (hacia adelante o hacia atras) y un tercero empieza de
+   * nuevo. Tocar el unico dia elegido lo quita.
+   */
+  elegirDia(f: string): void {
+    const d = this.desde();
+    if (!d || this.hasta()) {
+      this.desde.set(f);
+      this.hasta.set(null);
+    } else if (f === d) {
+      this.desde.set(null);
+    } else if (f > d) {
+      this.hasta.set(f);
+    } else {
+      this.hasta.set(d);
+      this.desde.set(f);
+    }
+    if (!this.unDia()) this.medioDia.set(false);
+    this.previa.set(null);
+  }
+
+  /** Quitar "desde" deja solo el ultimo dia; quitar "hasta", solo el primero. */
+  quitar(cual: 'desde' | 'hasta'): void {
+    const h = this.hasta();
+    if (!h) this.desde.set(null);
+    else if (cual === 'desde') this.desde.set(h);
+    this.hasta.set(null);
+    this.previa.set(null);
   }
 
   /** Cualquier cambio en el formulario invalida la vista previa. */
@@ -136,7 +205,7 @@ export class VacacionesColectivas implements OnInit {
       this.motivo.set('');
       this.comunicado.set('');
       this.previa.set(null);
-      this.lista.set(await this.api.get<Colectiva[]>('/vacaciones/colectivas'));
+      await this.cargarLista();
     } catch (e) {
       this.error('No se pudo registrar', e);
     } finally {
@@ -157,7 +226,7 @@ export class VacacionesColectivas implements OnInit {
         try {
           await this.api.post(`/vacaciones/colectivas/${c.id}/anular`, {});
           this.toast.add({ severity: 'success', summary: 'Vacación colectiva anulada' });
-          this.lista.set(await this.api.get<Colectiva[]>('/vacaciones/colectivas'));
+          await this.cargarLista();
         } catch (e) {
           this.error('No se pudo anular', e);
         }
@@ -174,6 +243,10 @@ export class VacacionesColectivas implements OnInit {
     const detalle = e instanceof HttpErrorResponse && typeof e.error?.message === 'string' ? e.error.message : undefined;
     this.toast.add({ severity: 'error', summary: titulo, detail: detalle });
   }
+}
+
+function mesDe(d: Date): { a: number; m: number } {
+  return { a: d.getFullYear(), m: d.getMonth() };
 }
 
 /** La fecha del calendario como YYYY-MM-DD, sin pasar por UTC (evita el corrimiento de zona). */
