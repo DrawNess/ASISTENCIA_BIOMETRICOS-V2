@@ -1140,6 +1140,38 @@ aportes" del kardex), al momento y sin guardarlos.
 
 ---
 
+## Revisión · Los datos del ERP para el finiquito y los préstamos (2026-10-05)
+
+Objetivo: ver que la app traiga del ERP todo lo que hace falta para el
+finiquito, los adelantos y los préstamos, y el historial de pagos.
+
+### En el ERP
+
+- **Nada cambió.** En producción solo se leyó, contando personas y sin leer
+  montos. El detalle está en el doc 19, fase 7: "Los datos que hacen falta".
+- **Lo que se encontró:** el usuario de integración lee todos los campos de
+  sueldo, pero en las 48 personas activas están en 0 (salario básico, bono
+  de antigüedad y aportes marcados). No hay boletas, planillas ni estructuras
+  salariales. Las 8 bajas tienen fecha de salida y motivo.
+
+### En nuestra app
+
+- **Historial de pagos:** "Sueldo y aportes" (kardex y Mi perfil) muestra
+  también las boletas del ERP (Salary Slip), leídas al momento y con los
+  mismos permisos: la persona y el admin.
+  - `ErpnextCliente.historialBoletas`.
+  - Si el ERP no deja leerlas, el sueldo se muestra igual.
+
+### Cómo se probó
+
+- **`historial-pagos.js`, 5/5:** el admin y la persona leen el historial;
+  RRHH no puede; el kardex dice que todavía no hay boletas (el ERP de prueba,
+  como producción, no tiene).
+- **Se volvieron a correr** `seguridad.js` (63/63) y `finiquito-7.js`
+  (19/19).
+
+---
+
 ## Fase 7b · El adelanto, camino completo con el ERP (2026-10-05, ADR-059)
 
 Objetivo: probar el adelanto de punta a punta con el ERP: pedido, aprobación,

@@ -435,6 +435,33 @@ ERPNext)
   - que contabilidad configure la planilla: estructuras salariales y los
     conceptos "Adelanto de sueldo", "Cuota de préstamo" y "Descuento por
     atrasos".
+- **Los datos que hacen falta y qué hay en el ERP** (revisado el 2026-10-05
+  en producción, solo lectura, contando personas, sin leer montos):
+
+  | Dato | Para qué | De dónde lo lee la app | En producción (48 activos) |
+  |---|---|---|---|
+  | Fecha de ingreso | Antigüedad, indemnización, aguinaldo, vacaciones | `date_of_joining` (se trae a la ficha) | 47 |
+  | Salario básico | La base de todo | `custom_gx_basic_salary`, al momento | **0** |
+  | Bono de antigüedad | Total ganado | `custom_gx_seniority_bonus`, al momento | **0** |
+  | Aportes del trabajador | Sueldo del mes líquido, capacidad de pago del préstamo | `custom_gx_*_enabled` y `_rate`, al momento | Tasas sí; marcados **0** |
+  | Total ganado de las 3 últimas boletas | Promedio para el finiquito y el tope | Salary Slip, al momento | **No hay boletas** |
+  | Historial de pagos | Lo que cobró cada mes, sus descuentos y el líquido | Salary Slip, al momento (Sueldo y aportes → Historial de pagos) | **No hay boletas** |
+  | Vacaciones pendientes y duodécimas | Finiquito | La app | Sí |
+  | Adelantos que debe | Tope y descuento del finiquito | La app, con el estado del ERP | Sí |
+  | Fecha de salida | Finiquito de una baja | `relieving_date` | 8 de 8 bajas |
+  | Motivo de la baja | El desahucio va solo en un despido | `custom_gx_termination_reason` (Despido, Renuncia, Fin de contrato, Jubilación, Abandono) | 8 de 8 bajas; la app todavía no lo lee |
+  | Cuotas de préstamos vigentes | Que el descuento del mes no pase el límite | Additional Salary recurrente | No hay |
+
+  - **El usuario de integración puede leer todos esos campos:** vienen,
+    pero en 0. El que bloquea es que **RRHH cargue en el ERP el salario
+    básico, el bono de antigüedad y los aportes de cada persona**. Hasta
+    entonces, en producción nadie puede pedir un adelanto ("no hay sueldo
+    cargado en el ERP"), y el finiquito sale en cero.
+  - **El historial de pagos no existe todavía:** el ERP no tiene planilla,
+    boletas ni estructuras salariales. Los pagos de la contabilidad (Journal
+    Entry, Payment Entry) no los puede leer el usuario de integración, y no
+    hace falta: cuando contabilidad haga la planilla en el ERP, las boletas
+    aparecen solas en la app.
 - **Lo que tiene que confirmar contabilidad antes de usarlo:**
   - el cálculo del finiquito (promedio de 3 meses, qué entra en el total
     ganado, aportes);

@@ -315,7 +315,11 @@ export class FichasService {
     if (!e) throw new NotFoundException('Empleado no encontrado');
     const v = await this.vinculoErp(u.empresaId, empleadoId);
     if (!v) return { disponible: false as const, motivo: 'Sin integracion con el ERP o sin vinculo' };
-    const fila = await this.erp.planillaDe(v.empleado);
+    // El historial de pagos (las boletas) va aparte: si falla, el sueldo se muestra igual.
+    const [fila, boletas] = await Promise.all([
+      this.erp.planillaDe(v.empleado),
+      this.erp.historialBoletas(v.empleado).catch((e: Error) => ({ error: e.message })),
+    ]);
     if (!fila) return { disponible: false as const, motivo: 'El empleado ya no esta en el ERP' };
     if (u.empleadoId !== empleadoId) {
       await this.prisma.client.auditoria.create({
@@ -329,7 +333,25 @@ export class FichasService {
         },
       });
     }
-    return { disponible: true as const, empleado: v.empleado, planilla: planillaDesdeErp(fila) };
+    return {
+      disponible: true as const,
+      empleado: v.empleado,
+      planilla: planillaDesdeErp(fila),
+      historial: Array.isArray(boletas)
+        ? {
+            ok: true as const,
+            boletas: boletas.map((b) => ({
+              boleta: b.name,
+              desde: b.start_date,
+              hasta: b.end_date,
+              pagada: b.posting_date,
+              totalGanado: Number(b.gross_pay ?? 0),
+              descuentos: Number(b.total_deduction ?? 0),
+              liquido: Number(b.net_pay ?? 0),
+            })),
+          }
+        : { ok: false as const, motivo: boletas.error },
+    };
   }
 
   private soloCamposPropios(input: FichaInput): FichaInput {

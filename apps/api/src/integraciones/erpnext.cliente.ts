@@ -62,6 +62,19 @@ const ESPERA_MS = 15_000;
 /** Una tanda de 100 marcas corre las validaciones del ERP una por una: se le da mas tiempo. */
 const ESPERA_TANDA_MS = 90_000;
 
+/** Una boleta de pago del ERP (Salary Slip), con lo que muestra el historial de pagos. */
+export interface BoletaErp {
+  name: string;
+  start_date: string;
+  end_date: string;
+  posting_date: string;
+  /** Total ganado. */
+  gross_pay: number;
+  total_deduction: number;
+  /** Liquido pagable. */
+  net_pay: number;
+}
+
 /** Un dia calculado para el ERP: una Attendance confirmada (ADR-050). */
 export interface AsistenciaDocErp {
   doctype: 'Attendance';
@@ -302,6 +315,24 @@ export class ErpnextCliente {
       'start_date desc',
     );
     return filas.map((f) => Number(f.gross_pay ?? 0));
+  }
+
+  /**
+   * El historial de pagos de UN empleado: sus boletas confirmadas (Salary
+   * Slip), de la mas nueva a la mas vieja. Al momento, sin guardarse
+   * (ADR-055): lo ven la persona y el admin.
+   */
+  async historialBoletas(empleado: string, cuantas = 12): Promise<BoletaErp[]> {
+    return this.lista<BoletaErp>(
+      'Salary Slip',
+      ['name', 'start_date', 'end_date', 'posting_date', 'gross_pay', 'total_deduction', 'net_pay'],
+      [
+        ['employee', '=', empleado],
+        ['docstatus', '=', 1],
+      ],
+      cuantas,
+      'start_date desc',
+    );
   }
 
   // ---------- genericos (fase 4, ADR-051) ----------

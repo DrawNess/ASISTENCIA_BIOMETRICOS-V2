@@ -51,6 +51,10 @@ ADR-055.
   de la página sigue.
 - **Auditoría:** cuando el admin mira el sueldo de otra persona queda
   registrado y aparece en el historial del kardex.
+- **Historial de pagos:** debajo, las boletas de la planilla del ERP (total
+  ganado, descuentos y líquido de cada mes), leídas al momento, con el
+  promedio de las 3 últimas. Mientras contabilidad no haga la planilla en el
+  ERP, dice que todavía no hay boletas.
 
 ## El finiquito estimado
 

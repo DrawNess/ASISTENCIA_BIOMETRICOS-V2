@@ -323,6 +323,13 @@ desarrollo.
 
 ### Fase 7b · Adelantos de sueldo
 
+0. **RRHH carga en el ERP el sueldo de cada persona:** salario básico, bono
+   de antigüedad y los aportes que le corresponden (en la ficha laboral del
+   empleado).
+   - **Por qué primero:** revisado el 2026-10-05, las 48 personas activas
+     tienen todo en 0. Sin sueldo, nadie puede pedir un adelanto y el
+     finiquito sale en cero. La app ya los lee; solo falta cargarlos.
+
 1. **Contabilidad elige la cuenta de los adelantos** y la pone en la compañía
    del ERP: "Cuenta de anticipo de empleados por defecto", en la pestaña de
    RRHH y planilla.
