@@ -8,7 +8,6 @@ import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import { CheckboxModule } from 'primeng/checkbox';
-import { TagModule } from 'primeng/tag';
 import { AuthService } from '../../core/auth.service';
 import { ApiService, type SucursalDto } from '../../core/api.service';
 import { AusenciasNav } from '../permisos/ausencias-nav';
@@ -30,9 +29,10 @@ import {
 type OrdenCol = 'nombre' | 'ingreso' | 'saldo' | 'acumuladas';
 
 /**
- * Vacaciones. Para RRHH/admin es el tablero: una fila por persona con su
- * saldo y alertas, mas importacion de datos y reglas. Para el resto es
- * "mis vacaciones": su saldo, sus gestiones y el boton para pedir.
+ * Vacaciones (ADR-060, con el diseño de Permisos). Para RRHH/admin es el
+ * tablero: una fila por persona con su saldo y alertas, mas las vacaciones
+ * colectivas, la importacion de datos y las reglas. Para el resto es "mis
+ * vacaciones": su kardex gestion por gestion y el boton para pedir.
  */
 @Component({
   selector: 'app-vacaciones',
@@ -44,7 +44,6 @@ type OrdenCol = 'nombre' | 'ingreso' | 'saldo' | 'acumuladas';
     InputTextModule,
     SelectModule,
     CheckboxModule,
-    TagModule,
     AusenciasNav,
     ImportarPersonal,
     VacacionResumen,
@@ -92,6 +91,16 @@ export class Vacaciones implements OnInit {
   readonly textoAlerta = textoAlerta;
   readonly severidadAlerta = severidadAlerta;
   readonly textoAntiguedad = textoAntiguedad;
+
+  /** El saldo de todos (con duodecimas), sin restar los adelantos. */
+  readonly totalSaldo = computed(() =>
+    Math.round((this.tablero()?.filas ?? []).reduce((s, f) => s + Math.max(0, f.saldoConDuodecimas), 0) * 100) / 100,
+  );
+
+  pill(a: Parameters<typeof severidadAlerta>[0]): string {
+    const s = severidadAlerta(a);
+    return s === 'danger' ? 'vc-pill-rojo' : s === 'warn' ? 'vc-pill-amarillo' : 'vc-pill-gris';
+  }
 
   readonly filas = computed(() => {
     const t = this.tablero();
@@ -199,10 +208,10 @@ function valor(f: FilaTableroDto, col: OrdenCol): string | number {
     case 'ingreso':
       return f.fechaIngreso ?? '9999';
     case 'saldo':
-      return f.saldo;
+      return f.saldoConDuodecimas;
     case 'acumuladas':
       // Primero lo que RRHH tiene que mirar: acumulacion, luego saldo.
-      return f.gestionesSinTomar * 1000 + f.saldo;
+      return f.gestionesSinTomar * 1000 + f.saldoConDuodecimas;
     default:
       return f.nombre.toLowerCase();
   }

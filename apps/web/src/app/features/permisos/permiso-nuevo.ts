@@ -107,7 +107,16 @@ export class PermisoNuevo implements OnInit {
     rango: this.fb.control<Date[] | null>(null, Validators.required),
     medioDia: this.fb.nonNullable.control(false),
     motivo: this.fb.nonNullable.control('', [Validators.required, Validators.minLength(3)]),
+    // Registro de RRHH (ADR-060): el documento que autorizo la vacacion.
+    documento: this.fb.nonNullable.control<'formulario' | 'cronica' | 'otro'>('formulario'),
+    documentoDetalle: this.fb.nonNullable.control(''),
   });
+
+  readonly documentos = [
+    { value: 'formulario', label: 'Formulario de solicitud de vacaciones' },
+    { value: 'cronica', label: 'Crónica laboral' },
+    { value: 'otro', label: 'Otro documento' },
+  ];
 
   /** El formulario como señal: el resumen se actualiza con cada cambio. */
   readonly valor = signal(this.form.getRawValue());
@@ -135,10 +144,21 @@ export class PermisoNuevo implements OnInit {
     return this.esGestor() && !!id && id !== this.auth.usuario()?.empleadoId;
   });
 
-  /** La solicitud no se puede enviar si el saldo la frena. */
-  readonly bloqueada = computed(() => (this.previa()?.bloqueos?.length ?? 0) > 0);
-
   readonly esVacacion = computed(() => TIPOS_VACACION.includes(this.valor().tipo));
+
+  /**
+   * RRHH registra una vacacion de otra persona (ADR-060): una que ya se tomo
+   * o que ya autorizo en papel. Queda aprobada, con su documento, y el saldo
+   * no la frena (es un hecho); lo que diria la previa queda como aviso.
+   */
+  readonly registro = computed(() => this.altaDirecta() && this.esVacacion());
+
+  /** La solicitud no se puede enviar si el saldo la frena; un registro de RRHH, solo si no hay dias habiles. */
+  readonly bloqueada = computed(() => {
+    const p = this.previa();
+    if (this.registro()) return !!p?.aplica && (p.dias ?? 0) === 0;
+    return (p?.bloqueos?.length ?? 0) > 0;
+  });
 
   /** Paso 1: la persona elegida (o uno mismo), con su área. */
   readonly persona = computed(() => {
@@ -448,10 +468,13 @@ export class PermisoNuevo implements OnInit {
         medioDia: v.medioDia,
         motivo: v.motivo.trim(),
         ...(this.esGestor() && v.empleadoId ? { empleadoId: v.empleadoId } : {}),
+        ...(this.registro()
+          ? { documento: v.documento, ...(v.documentoDetalle.trim() ? { documentoDetalle: v.documentoDetalle.trim() } : {}) }
+          : {}),
       });
       this.toast.add({
         severity: 'success',
-        summary: 'Solicitud enviada',
+        summary: this.registro() ? 'Vacación registrada' : 'Solicitud enviada',
         detail: 'Podes seguir su avance desde acá',
       });
       await this.router.navigate(['/permisos', creado.id]);

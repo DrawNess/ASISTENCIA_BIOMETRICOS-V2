@@ -2317,3 +2317,129 @@ unitarias nuevas):**
   va marcado "descontar del sueldo", pero hasta que exista la planilla,
   Finanzas registra la devolución a mano en el ERP.
 - **El préstamo** (cuotas mensuales) sigue en el plan.
+
+## ADR-060 · Vacaciones como el kardex de RRHH: gestión por gestión, documento y colectivas (2026-10-05)
+
+**Contexto.**
+- **Lo que mostró el usuario:** el "Kardex histórico individual de
+  vacaciones" que RRHH arma en papel:
+  - un resumen por gestión: período, antigüedad, días generados, saldo
+    anterior, total disponible y días gozados;
+  - el detalle de cada vacación: gestión, inicio, finalización,
+    reincorporación, días hábiles y documento de autorización (formulario,
+    comunicado de vacaciones colectivas o crónica laboral);
+  - el saldo pendiente, con las duodécimas de la gestión en curso, que el
+    colaborador firma.
+- **Lo que pidió:** "detalles de gestión a gestión", que el registro de los
+  días tomados es importante, y el diseño de Permisos.
+- **La gestión:** si entró el 03/03/2025, la gestión va del 03/03/2025 al
+  02/03/2026. El cálculo ya era así, pero la pantalla mostraba solo "mar
+  2025 → mar 2026".
+- **Sus decisiones:**
+  - una vacación pasada con fechas se registra como permiso aprobado;
+  - el saldo en grande es con duodécimas, como el papel;
+  - los días que gana al cumplir un año los usa en la gestión siguiente, y
+    los pide por partes;
+  - suman las vacaciones colectivas (también por sucursal) y el kardex para
+    firmar.
+
+**Decisión.**
+- **El kardex gestión por gestión** (`libroVacaciones`, en el dominio):
+  - cada fila es un año de trabajo, de la fecha de ingreso al día anterior
+    al aniversario;
+  - arranca con el saldo que trae, resta lo gozado en ese año (cada vacación
+    por la fecha en que empieza; lo registrado sin fecha, en la gestión que
+    elige RRHH) y suma los días que gana al cumplirlo;
+  - en la fila de la gestión en curso, lo generado son las duodécimas al día
+    de hoy.
+- **Las duodécimas cuentan meses y días:** días de la escala / 12 × (meses +
+  días / 30). Del 01/03 al 28/09 son 6 meses y 27 días: 8,63, como el papel.
+  Antes se contaban solo meses completos (7,5). El finiquito estimado usa el
+  mismo número.
+- **El saldo en grande es el saldo con duodécimas** (`saldoConDuodecimas`).
+  Al lado va "puede pedir ya": el de las gestiones cumplidas, el que miran
+  las reglas de la solicitud. Así se muestra en Vacaciones, Permisos, el
+  Inicio y el kardex del trabajador.
+- **Registrar con fechas = permiso aprobado:**
+  - RRHH usa la Nueva solicitud para otra persona ("Registrar vacación"), con
+    el documento de autorización (formulario, crónica laboral u otro) y su
+    número o fecha;
+  - cuenta los días hábiles como cualquier permiso, esos días dejan de salir
+    como falta y, con el ERP, van como licencia;
+  - el saldo no lo frena: es un hecho. Lo que diría la previa queda como
+    aviso.
+- **Registrar sin fechas:** los ajustes de siempre (crónica laboral, saldo
+  inicial, correcciones, pagados al retiro), ahora con documento.
+- **La reincorporación** se calcula: el primer día que la persona debía
+  trabajar después de la vacación, con su horario y sin feriados. Con medio
+  día, vuelve el mismo día.
+- **Vacaciones colectivas:**
+  - un comunicado de la empresa para toda la gente o algunas sucursales;
+  - primero se mira quién entra: queda fuera quien ya tiene un permiso esos
+    días, quien entró después o quien no trabaja esos días;
+  - crea un permiso de vacación aprobado por persona, con los días hábiles
+    de su horario;
+  - no cuenta como período del trabajador para el fraccionamiento (lo decide
+    la empresa);
+  - anularla anula esos permisos y les devuelve los días.
+- **El kardex para firmar:** una hoja como la de RRHH con los datos del
+  colaborador, el resumen, el detalle, la regularización del saldo y las
+  firmas.
+- **Permisos cuenta las vacaciones en días hábiles:** en la lista y en el
+  detalle, una vacación del 8 al 13 de agosto dice "5 días hábiles", no "6
+  días". Los demás permisos siguen en días corridos.
+- **El diseño de Permisos v2** para todo Vacaciones, a todo el ancho.
+
+**Implementación:**
+- **dominio:** `libro.ts` (`libroVacaciones`), `duodecimas`, `ultimoDia` y
+  `saldoConDuodecimas`; las colectivas no cuentan períodos;
+- **base** (migración `20261005120000_vacaciones_kardex`):
+  - `permiso.documento`, `documento_detalle` y `colectiva_id`;
+  - `vacacion_ajuste.documento`;
+  - la tabla `vacacion_colectiva`;
+- **API:**
+  - el detalle de vacaciones trae `libro`, y cada vacación su gestión,
+    reincorporación y documento;
+  - `ReportesService.reincorporacionLote`;
+  - rutas `GET /vacaciones/colectivas`, `POST .../previa`, `POST` y
+    `POST .../:id/anular`;
+  - la alta directa de permisos acepta `documento` y `documentoDetalle`;
+  - las listas y el detalle de permisos traen `diasHabiles` para las
+    vacaciones;
+- **pantallas:**
+  - Vacaciones (tablero y "mis vacaciones");
+  - el detalle de la persona;
+  - `/permisos/vacaciones/colectivas`;
+  - `/permisos/vacaciones/:id/kardex`;
+  - "Registrar vacación" en la Nueva solicitud.
+
+**Verificado en 8083 (`vac-kardex.js`, 38/38).** Se cargó el caso del papel
+en Luis Mamani, que entró el 01/03/2023 como la persona del papel:
+- las 4 gestiones con sus fechas exactas;
+- 11 días "según crónica laboral" en la gestión 2;
+- las vacaciones con fechas y formulario;
+- tres colectivas de CEIBO;
+- la reincorporación y el documento de cada una;
+- quién lo ve;
+- anular una colectiva;
+- las pantallas.
+
+También pasan las pruebas de seguridad (63/63), adelantos (62/62) y
+finiquito (19/19).
+
+**Diferencias con el papel, por contar con el calendario:**
+- del 31/12 al 03/01, con el 1 de enero feriado, son 3 días hábiles; el
+  papel dice 2;
+- del lunes 06/07 al viernes 10/07 son 5; el papel dice 4.
+
+El papel cuadra en su total (45 + 8,63 − 35 = 18,63), pero con los días
+contados por el calendario el saldo es otro. RRHH tiene que revisar esas
+filas antes de cargarlas.
+
+**Consecuencias.**
+- **Lo que RRHH carga a mano pasa a ser un permiso,** con su documento, y se
+  ve igual que lo pedido en la app.
+- **Una colectiva con el ERP prendido** manda una licencia por persona.
+- **El saldo en grande cambió de significado:** antes eran solo las
+  gestiones cumplidas, ahora suma las duodécimas. Lo que se puede pedir sigue
+  siendo lo cumplido, y lo dice al lado.

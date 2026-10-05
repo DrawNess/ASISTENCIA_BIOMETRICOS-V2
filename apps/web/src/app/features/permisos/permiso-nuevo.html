@@ -9,8 +9,13 @@
   </div>
   <div class="pm-encabezado">
     <div class="pm-encabezado-texto">
-      <h1>Nueva solicitud de permiso</h1>
-      <p>Cuenta el motivo con claridad: queda como respaldo y lo lee quien aprueba.</p>
+      @if (registro()) {
+        <h1>Registrar vacación</h1>
+        <p>Una vacación que ya se tomó o que RR.HH. ya autorizó: queda aprobada, con su documento, y descuenta del saldo.</p>
+      } @else {
+        <h1>Nueva solicitud de permiso</h1>
+        <p>Cuenta el motivo con claridad: queda como respaldo y lo lee quien aprueba.</p>
+      }
     </div>
   </div>
 
@@ -239,6 +244,31 @@
           </div>
         </div>
 
+        <!-- Registro de RRHH (ADR-060): el documento que autorizo la vacacion, para el kardex -->
+        @if (registro()) {
+          <div class="pn-paso">
+            <div class="pn-paso-titulo" id="pn-doc"><b><i aria-hidden="true" class="pi pi-file"></i></b>Documento de autorización</div>
+            <div class="pn-doc">
+              <p-select
+                appendTo="body"
+                formControlName="documento"
+                ariaLabelledBy="pn-doc"
+                [options]="documentos"
+                optionLabel="label"
+                optionValue="value"
+                styleClass="w-full"
+              />
+              <input
+                class="pn-doc-detalle"
+                formControlName="documentoDetalle"
+                maxlength="200"
+                placeholder="Número o fecha (opcional), ej: formulario 0123"
+                aria-label="Número o fecha del documento"
+              />
+            </div>
+          </div>
+        }
+
         <!-- ④ Motivo: el mensaje de siempre (minimo 3 caracteres, sin tope) -->
         <div class="pn-paso">
           <label class="pn-paso-titulo" for="pn-motivo"><b>4</b>Motivo</label>
@@ -247,7 +277,7 @@
             class="pn-ta"
             formControlName="motivo"
             rows="5"
-            placeholder="Explica el motivo del permiso…"
+            [placeholder]="registro() ? 'Ej: vacación de la gestión 2025, tomada antes del sistema' : 'Explica el motivo del permiso…'"
             [class.pn-ta-error]="form.controls.motivo.touched && form.controls.motivo.invalid"
           ></textarea>
           <div class="pn-ta-pie">
@@ -321,8 +351,9 @@
 
         <!-- Lo que ya avisaba la previa: frenos del saldo, avisos y quien mas falta -->
         @for (b of previa()?.bloqueos ?? []; track b) {
-          <div class="pn-alerta pn-alerta-mala" role="alert">
-            <i aria-hidden="true" class="pi pi-ban"></i><span>{{ b }}</span>
+          <!-- En un registro de RRHH el saldo no frena: queda como aviso -->
+          <div class="pn-alerta" [class.pn-alerta-mala]="!registro()" [attr.role]="registro() ? null : 'alert'">
+            <i aria-hidden="true" class="pi" [class.pi-ban]="!registro()" [class.pi-exclamation-triangle]="registro()"></i><span>{{ b }}</span>
           </div>
         }
         @for (a of previa()?.avisos ?? []; track a) {
@@ -408,7 +439,7 @@
               [class.pi-spin]="enviando()"
               [class.pi-spinner]="enviando()"
             ></i
-            >Enviar solicitud
+            >{{ registro() ? 'Registrar vacación' : 'Enviar solicitud' }}
           </button>
           <a class="pm-btn pm-btn-suave pn-cancelar" routerLink="/permisos">Cancelar</a>
         </div>

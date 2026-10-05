@@ -1,211 +1,219 @@
+@let d = datos();
 @let res = r();
+@let l = libro();
 
-<!-- La cuenta: ganados − tomados = disponibles -->
-<div class="gx-card">
-  <div class="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-2 sm:gap-4">
-    <div class="text-center">
-      <div class="text-gx-navy text-3xl font-bold tabular-nums sm:text-4xl">{{ dias(base()) }}</div>
-      <div class="text-gx-muted text-xs font-semibold tracking-wider uppercase">Ganados</div>
-      <div class="text-gx-muted text-xs">
-        {{ res.gestiones.length }} {{ res.gestiones.length === 1 ? 'gestion' : 'gestiones' }}
-        @if (res.ajustesAFavor > 0) {
-          · +{{ dias(res.ajustesAFavor) }} a favor
-        }
-      </div>
-    </div>
-    <div class="text-gx-muted text-2xl font-light">−</div>
-    <div class="text-center">
-      <div class="text-chart-2 text-3xl font-bold tabular-nums sm:text-4xl">{{ dias(tomadosTotal()) }}</div>
-      <div class="text-gx-muted text-xs font-semibold tracking-wider uppercase">Tomados</div>
-      <div class="text-gx-muted text-xs">
-        @if (res.tomadosPrevios > 0) {
-          {{ dias(res.tomados) }} en el sistema · {{ dias(res.tomadosPrevios) }} fuera
-        } @else {
-          {{ datos().consumos.length }} {{ datos().consumos.length === 1 ? 'permiso' : 'permisos' }}
-        }
-      </div>
-    </div>
-    <div class="text-gx-muted text-2xl font-light">=</div>
-    <div class="bg-gx-active -my-2 rounded-lg py-2 text-center">
-      <div class="text-3xl font-bold tabular-nums sm:text-4xl" [class.text-gx-primary]="res.saldo >= 0" [class.text-gx-danger]="res.saldo < 0">
-        {{ dias(res.saldo) }}
-      </div>
-      <div class="text-gx-muted text-xs font-semibold tracking-wider uppercase">Disponibles</div>
-      <div class="text-gx-muted text-xs">
-        @if (res.adelanto > 0) {
-          adelanto de {{ dias(res.adelanto) }}
-        } @else {
-          dias habiles
-        }
-      </div>
-    </div>
-  </div>
-
-  @if (base() > 0) {
-    <div class="bg-gx-border-soft mt-4 flex h-2.5 overflow-hidden rounded-full">
-      <i class="bg-chart-2 block h-full" [style.width.%]="pctPermisos()"></i>
-      <i class="bg-chart-1 block h-full opacity-60" [style.width.%]="pctPrevios()"></i>
-    </div>
-    <div class="text-gx-muted mt-1.5 flex flex-wrap gap-x-4 text-xs">
-      <span><i class="bg-chart-2 mr-1 inline-block size-2 rounded-sm"></i>tomados con permiso del sistema</span>
-      @if (res.tomadosPrevios > 0) {
-        <span><i class="bg-chart-1 mr-1 inline-block size-2 rounded-sm opacity-60"></i>tomados fuera del sistema</span>
-      }
-      <span><i class="bg-gx-border-soft mr-1 inline-block size-2 rounded-sm"></i>disponibles</span>
-    </div>
-  }
-
-  <div class="text-gx-muted mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-    <span>Ingreso <b class="text-gx-ink">{{ fechaCorta(res.fechaIngreso) }}</b> · {{ textoAntiguedad(res.antiguedad) }}</span>
-    @if (res.enCurso) {
-      <span>Proxima gestion cierra el <b class="text-gx-ink">{{ fechaCorta(res.enCurso.hasta) }}</b> y suma +{{ res.enCurso.ganados }}</span>
-    }
-    @for (a of res.alertas; track a) {
-      <p-tag [severity]="severidadAlerta(a)" [value]="textoAlerta(a, res)" />
-    }
-  </div>
-</div>
-
-<!-- Gestiones: cada anio de servicio, con lo usado y lo que queda -->
-@if (linea().length > 0 || res.inicial) {
-  <div class="mt-6 mb-2 flex flex-wrap items-end justify-between gap-2">
+@if (!res.fechaIngreso) {
+  <section class="pm-card pm-caja">
+    <h2 class="pm-h2">Falta la fecha de ingreso</h2>
+    <p class="pm-muted">Sin ella no se pueden contar las gestiones ni el saldo. La carga RRHH en la ficha.</p>
+  </section>
+} @else {
+  <!-- ============ El saldo ============ -->
+  <section class="pm-card vc-saldo">
     <div>
-      <h2>Gestion por gestion</h2>
-      <p class="text-gx-muted text-xs">Los dias tomados se descuentan de la gestion mas antigua primero.</p>
+      <div class="vc-saldo-n" [class.pm-malo]="res.saldoConDuodecimas < 0">
+        {{ dias(res.saldoConDuodecimas) }}<small>{{ res.saldoConDuodecimas === 1 ? 'día' : 'días' }}</small>
+      </div>
+      <div class="vc-saldo-que">
+        Saldo al {{ fechaCorta(l.corte) }}, con las duodécimas de la gestión en curso
+      </div>
     </div>
-    @if (puedeEditar()) {
-      <p-button label="Registrar dias tomados" icon="pi pi-plus" size="small" (onClick)="registrar.emit(null)" />
-    }
-  </div>
-  <div class="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
-    @if (res.inicial; as ini) {
-      <div class="gx-card border-t-[3px]! border-t-chart-1! p-3!">
-        <div class="text-gx-navy font-mono text-xs font-bold">Saldo inicial</div>
-        <div class="text-gx-muted text-xs">antes del sistema</div>
-        <div class="mt-2 flex items-baseline gap-1.5">
-          <span class="text-gx-navy text-xl font-bold tabular-nums">+{{ dias(ini.ganados) }}</span>
-        </div>
-        <div class="bg-gx-border-soft mt-2 flex h-1.5 overflow-hidden rounded-full">
-          <i class="bg-chart-2 block h-full" [style.width.%]="ini.ganados ? (100 * ini.usados) / ini.ganados : 0"></i>
-        </div>
-        <div class="text-gx-muted mt-1 text-xs tabular-nums">usados {{ dias(ini.usados) }} · quedan <b class="text-gx-ink">{{ dias(ini.quedan) }}</b></div>
+    <div class="vc-cuentas">
+      <div class="vc-cuenta">
+        <span>Gestiones cumplidas</span>
+        <strong>{{ dias(cumplidas()) }}</strong>
+        <span>{{ res.gestiones.length }} {{ res.gestiones.length === 1 ? 'gestión' : 'gestiones' }}</span>
       </div>
-    }
-    @for (g of linea(); track g.numero) {
-      <div
-        class="gx-card border-t-[3px]! p-3!"
-        [class.border-t-chart-3!]="g.cerrada && g.quedan > 0"
-        [class.border-t-gx-border!]="!g.cerrada || g.quedan === 0"
-        [class.border-dashed]="!g.cerrada"
-      >
-        <div class="flex items-baseline justify-between">
-          <span class="text-gx-navy font-mono text-xs font-bold">
-            {{ g.cerrada ? 'Gestion ' + g.numero : 'En curso' }}
-          </span>
-          <span class="text-gx-muted text-[0.62rem]">
-            {{ g.cerrada ? g.antiguedad + (g.antiguedad === 1 ? ' anio' : ' anios') : 'cierra ' + fechaCorta(g.hasta, false) + '/' + g.hasta.slice(2, 4) }}
-          </span>
-        </div>
-        <div class="text-gx-muted text-xs">{{ mesAnio(g.desde) }} → {{ mesAnio(g.hasta) }}</div>
-        <div class="mt-2 flex items-baseline gap-1.5">
-          <span class="text-gx-navy text-xl font-bold tabular-nums">{{ g.cerrada ? '+' + g.ganados : '0' }}</span>
-          @if (g.ajustes > 0) {
-            <span class="text-gx-success text-xs font-semibold">+{{ dias(g.ajustes) }}</span>
-          }
-          @if (g.periodos > 0) {
-            <span class="text-gx-muted ml-auto text-[0.62rem]">{{ g.periodos }} {{ g.periodos === 1 ? 'periodo' : 'periodos' }}</span>
-          }
-        </div>
-        @if (g.cerrada) {
-          <div class="bg-gx-border-soft mt-2 flex h-1.5 overflow-hidden rounded-full">
-            <i class="bg-chart-2 block h-full" [style.width.%]="g.usados + g.quedan > 0 ? (100 * g.usados) / (g.usados + g.quedan) : 0"></i>
-          </div>
-          <div class="text-gx-muted mt-1 text-xs tabular-nums">
-            @if (g.usados === 0) {
-              sin usar · quedan <b class="text-gx-ink">{{ dias(g.quedan) }}</b>
-            } @else if (g.quedan === 0) {
-              usados {{ dias(g.usados) }} · completa
-            } @else {
-              usados {{ dias(g.usados) }} · quedan <b class="text-gx-ink">{{ dias(g.quedan) }}</b>
-            }
-          </div>
-          @if (puedeEditar()) {
-            <button type="button" class="text-gx-primary mt-1.5 text-xs font-semibold hover:underline" (click)="registrar.emit(g.numero)">
-              + registrar tomados
-            </button>
-          }
-        } @else {
-          <div class="text-gx-muted mt-2 text-xs">
-            @if (g.tomados > 0) {
-              ya pidio {{ dias(g.tomados) }} de esta gestion
-            } @else {
-              todavia no suma dias
-            }
-          </div>
-        }
+      <div class="vc-cuenta">
+        <span>Duodécimas en curso</span>
+        <strong>{{ dias(res.proporcionalEnCurso) }}</strong>
+        <span>al {{ fechaCorta(l.corte) }}</span>
       </div>
-    }
-  </div>
-  @if (res.enCurso && res.proporcionalEnCurso > 0) {
-    <p class="text-gx-muted mt-2 text-xs">
-      Si la relacion laboral terminara hoy, la gestion en curso se liquidaria proporcionalmente:
-      <b class="text-gx-ink">{{ dias(res.proporcionalEnCurso) }} dias</b> (duodecimas), mas el saldo.
-    </p>
-  }
-}
-
-<!-- Historial: cada permiso y cada dia registrado a mano, en orden -->
-<div class="mt-6 mb-2 flex flex-wrap items-end justify-between gap-2">
-  <div>
-    <h2>Dias tomados</h2>
-    <p class="text-gx-muted text-xs">Permisos aprobados en el sistema y dias registrados por RRHH.</p>
-  </div>
-</div>
-<div class="gx-card p-0! overflow-hidden">
-  <table class="w-full text-sm">
-    <thead>
-      <tr class="text-gx-navy bg-gx-active/40 border-gx-border-soft border-b text-xs uppercase">
-        <th class="px-4 py-2 text-left">Cuando</th>
-        <th class="px-3 py-2 text-left">Que</th>
-        <th class="px-3 py-2 text-left">Gestion</th>
-        <th class="px-3 py-2 text-right">Dias</th>
-        <th class="px-3 py-2 text-left">Registrado por</th>
-        <th class="px-3 py-2"></th>
-      </tr>
-    </thead>
-    <tbody>
-      @for (m of movimientos(); track m.clave) {
-        <tr class="border-gx-border-soft border-b last:border-0">
-          <td class="px-4 py-2 text-xs tabular-nums whitespace-nowrap">{{ fechaCorta(m.cuando) }}</td>
-          <td class="px-3 py-2">
-            <div class="font-semibold">{{ m.titulo }}</div>
-            <div class="text-gx-muted max-w-96 truncate text-xs" [title]="m.detalle">{{ m.detalle }}</div>
-          </td>
-          <td class="text-gx-muted px-3 py-2 text-xs">{{ m.gestion ? 'Gestion ' + m.gestion : (m.permisoId ? 'segun fecha' : 'sin asignar') }}</td>
-          <td class="px-3 py-2 text-right font-bold tabular-nums" [class.text-chart-2]="m.dias < 0" [class.text-gx-success]="m.dias > 0">
-            {{ m.dias > 0 ? '+' : '' }}{{ dias(m.dias) }}
-          </td>
-          <td class="text-gx-muted px-3 py-2 text-xs">{{ m.por ?? 'el sistema' }}</td>
-          <td class="px-3 py-2 text-right whitespace-nowrap">
-            @if (m.permisoId) {
-              <a class="text-gx-primary text-xs font-semibold" [routerLink]="['/permisos', m.permisoId]">Ver permiso ›</a>
-            } @else if (puedeEditar() && m.ajuste) {
-              <button type="button" class="text-gx-danger text-xs font-semibold hover:underline" (click)="eliminarAjuste.emit(m.ajuste)">
-                Deshacer
-              </button>
-            }
-          </td>
-        </tr>
-      } @empty {
-        <tr>
-          <td colspan="6" class="text-gx-muted px-4 py-8 text-center">
-            Todavia no hay dias tomados.
-            @if (puedeEditar()) {
-              Si ya tomo vacaciones antes del sistema, registralas con el boton de arriba.
-            }
-          </td>
-        </tr>
+      <div class="vc-cuenta">
+        <span>Gozados</span>
+        <strong>{{ dias(gozados()) }}</strong>
+        <span>días hábiles</span>
+      </div>
+      <div class="vc-cuenta vc-cuenta-destacada">
+        <span>Puede pedir ya</span>
+        <strong [class.pm-malo]="res.saldo < 0">{{ dias(res.saldo) }}</strong>
+        <span>de gestiones cumplidas</span>
+      </div>
+    </div>
+    <div class="vc-datos">
+      <span>Ingreso <b>{{ fechaCorta(res.fechaIngreso) }}</b> · {{ textoAntiguedad(res.antiguedad) }}</span>
+      @if (res.enCurso; as g) {
+        <span>
+          Gestión en curso <b>{{ fechaCorta(g.desde) }} al {{ fechaCorta(g.ultimoDia) }}</b>: al cumplirla suma
+          <b>{{ g.ganados }}</b> días
+        </span>
       }
-    </tbody>
-  </table>
-</div>
+      @if (alertas().length) {
+        <span class="vc-pills">
+          @for (a of alertas(); track a) {
+            <span class="pm-pill {{ pill(a) }}">{{ textoAlerta(a, res) }}</span>
+          }
+        </span>
+      }
+    </div>
+  </section>
+
+  <!-- ============ Gestion por gestion (el resumen del papel) ============ -->
+  <section class="pm-card vc-seccion">
+    <div class="vc-seccion-cab">
+      <div>
+        <h2 class="pm-h2">Gestión por gestión</h2>
+        <p>
+          Cada fila es un año de trabajo: arranca con el saldo que trae, resta lo que gozó en ese año y suma los días que
+          gana al cumplirlo. Esos días los usa en la gestión siguiente.
+        </p>
+      </div>
+    </div>
+    <div class="vc-scroll">
+      <table class="vc-tabla">
+        <thead>
+          <tr>
+            <th class="vc-n">Nº</th>
+            <th>Gestión</th>
+            <th>Antigüedad</th>
+            <th class="vc-der">Saldo anterior</th>
+            <th class="vc-der">Días generados</th>
+            @if (conAjustes()) {
+              <th class="vc-der">Ajustes</th>
+            }
+            <th class="vc-der">Total disponible</th>
+            <th class="vc-der">Días gozados</th>
+            <th class="vc-der">Saldo</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (f of l.filas; track f.numero) {
+            <tr [class.vc-en-curso]="f.enCurso">
+              <td class="vc-n">{{ f.numero }}</td>
+              <td class="vc-fecha">
+                {{ fechaCorta(f.desde) }} al {{ fechaCorta(f.hasta) }}
+                @if (f.enCurso) {
+                  <span class="vc-sub">En curso, al {{ fechaCorta(l.corte) }}</span>
+                }
+              </td>
+              <td>{{ anios(f.antiguedad) }}</td>
+              <td class="vc-der">{{ f.saldoAnterior ? dias(f.saldoAnterior) : '—' }}</td>
+              <td class="vc-der">
+                {{ dias(f.generados) }}
+                @if (f.enCurso) {
+                  <span class="vc-sub">duodécimas</span>
+                }
+              </td>
+              @if (conAjustes()) {
+                <td class="vc-der" [class.pm-malo]="f.ajustes < 0">{{ f.ajustes ? (f.ajustes > 0 ? '+' : '') + dias(f.ajustes) : '—' }}</td>
+              }
+              <td class="vc-der">{{ dias(f.totalDisponible) }}</td>
+              <td class="vc-der">{{ f.gozados ? dias(f.gozados) : '0' }}</td>
+              <td class="vc-der vc-fuerte" [class.pm-malo]="f.saldo < 0">{{ dias(f.saldo) }}</td>
+            </tr>
+          }
+        </tbody>
+        <tfoot>
+          <tr>
+            <td></td>
+            <td colspan="3">Total al {{ fechaCorta(l.corte) }}</td>
+            <td class="vc-der">{{ dias(totales().generados) }}</td>
+            @if (conAjustes()) {
+              <td class="vc-der">{{ dias(totales().ajustes) }}</td>
+            }
+            <td></td>
+            <td class="vc-der">{{ dias(totales().gozados) }}</td>
+            <td class="vc-der" [class.pm-malo]="l.saldo < 0">{{ dias(l.saldo) }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ Detalle: cada vacacion con su documento ============ -->
+  <section class="pm-card vc-seccion">
+    <div class="vc-seccion-cab">
+      <div>
+        <h2 class="pm-h2">Detalle de vacaciones</h2>
+        <p>Cada vacación con sus fechas, los días hábiles que descontó y el documento que la autorizó.</p>
+      </div>
+      @if (puedeEditar()) {
+        <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" (click)="registrarSinFechas.emit(null)">
+          <i aria-hidden="true" class="pi pi-pencil"></i>Registrar sin fechas
+        </button>
+        <a
+          class="pm-btn pm-btn-primario pm-btn-chico"
+          routerLink="/permisos/nuevo"
+          [queryParams]="{ tipo: 'vacacion', empleadoId: d.empleado.id, registro: 1 }"
+        >
+          <i aria-hidden="true" class="pi pi-plus"></i>Registrar vacación
+        </a>
+      }
+    </div>
+    @if (kardex().length) {
+      <div class="vc-scroll">
+        <table class="vc-tabla">
+          <thead>
+            <tr>
+              <th class="vc-n">Nº</th>
+              <th>Gestión</th>
+              <th>Inicio</th>
+              <th>Finalización</th>
+              <th>Reincorporación</th>
+              <th class="vc-der">Días hábiles</th>
+              <th>Documento de autorización</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (k of kardex(); track k.clave; let i = $index) {
+              <tr [class.vc-clic]="!!k.permisoId" [routerLink]="k.permisoId ? ['/permisos', k.permisoId] : null">
+                <td class="vc-n">{{ i + 1 }}</td>
+                <td class="vc-fecha">
+                  @if (k.gestion; as g) {
+                    {{ fechaCorta(g.desde) }} al {{ fechaCorta(g.hasta) }}
+                  } @else {
+                    —
+                  }
+                </td>
+                <td class="vc-fecha">{{ k.desde ? fechaCorta(k.desde) : '—' }}</td>
+                <td class="vc-fecha">{{ k.hasta ? fechaCorta(k.hasta) : '—' }}</td>
+                <td class="vc-fecha">
+                  {{ k.reincorporacion ? fechaCorta(k.reincorporacion) : '—' }}
+                  @if (k.medioDia) {
+                    <span class="vc-sub">medio día: vuelve por la tarde</span>
+                  }
+                </td>
+                <td class="vc-der vc-fuerte" [class.pm-verde]="k.dias > 0">
+                  {{ k.dias > 0 ? '+' + dias(k.dias) : dias(-k.dias) }}
+                </td>
+                <td>
+                  {{ k.documento }}
+                  @if (k.detalle) {
+                    <span class="vc-sub">{{ k.detalle }}</span>
+                  }
+                </td>
+                <td class="vc-der">
+                  @if (k.permisoId) {
+                    <a class="pm-lnk" [routerLink]="['/permisos', k.permisoId]" (click)="$event.stopPropagation()">Ver</a>
+                  } @else if (k.ajuste && puedeEditar()) {
+                    <button type="button" class="pm-lnk pm-lnk-rojo" (click)="eliminarAjuste.emit(k.ajuste)">Deshacer</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="pm-vacio">
+        <span class="pm-vacio-icono"><i aria-hidden="true" class="pi pi-sun"></i></span>
+        <p>Todavía no hay vacaciones registradas.</p>
+      </div>
+    }
+    <p class="vc-nota">
+      Los días hábiles se cuentan con el horario de la persona, sin feriados ni descansos. La reincorporación es el primer día
+      que le toca trabajar después de la vacación.
+    </p>
+  </section>
+}

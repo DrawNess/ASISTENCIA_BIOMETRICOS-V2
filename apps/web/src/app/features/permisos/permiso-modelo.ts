@@ -17,6 +17,8 @@ export interface PermisoDto {
   fechaDesde: string;
   fechaHasta: string;
   medioDia: boolean;
+  /** Vacaciones: los dias habiles que descuenta (ADR-060). null en los demas tipos. */
+  diasHabiles?: number | null;
   motivo: string;
   estado: EstadoPermiso;
   etapaRechazo: 'jefe' | 'rrhh' | null;

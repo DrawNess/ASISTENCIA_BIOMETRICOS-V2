@@ -534,7 +534,20 @@ export class Inicio implements OnInit, OnDestroy {
         this.api.get<Array<AvisoLite & { leida: string | null }>>('/notificaciones').catch(() => []),
         this.api.get<{ bandeja: number; noLeidas: number }>('/notificaciones/resumen').catch(() => null),
         this.api.get<DocumentoDto[]>('/documentos').catch(() => []),
-        this.api.get<{ vinculado: boolean; resumen?: { ganados: number; tomados: number; tomadosPrevios: number; ajustesAFavor: number; saldo: number } }>('/vacaciones/mias').catch(() => null),
+        this.api
+          .get<{
+            vinculado: boolean;
+            resumen?: {
+              ganados: number;
+              tomados: number;
+              tomadosPrevios: number;
+              ajustesAFavor: number;
+              saldo: number;
+              proporcionalEnCurso: number;
+              saldoConDuodecimas: number;
+            };
+          }>('/vacaciones/mias')
+          .catch(() => null),
         this.api
           .get<{ vinculado?: boolean; ficha: { cargo: string | null } | null; area: { nombre: string; color: string | null } | null; sucursal: { codigo: string } | null; jefeDirecto: { nombres: string; via: string } | null; aprueba: { nombres: string; via: string } | null }>('/mi-ficha')
           .catch(() => null),
@@ -566,10 +579,15 @@ export class Inicio implements OnInit, OnDestroy {
       this.bandeja.set(resumenNotif?.bandeja ?? 0);
       this.noLeidas.set(Math.max(resumenNotif?.noLeidas ?? 0, this.avisos().length));
       this.documentos.set(documentos);
-      // Ganados incluye lo sumado a mano; tomados, lo del sistema mas lo registrado como tomado antes.
+      // Como la pagina de Vacaciones (ADR-060): ganados incluye lo sumado a mano y las
+      // duodecimas de la gestion en curso; tomados, lo del sistema mas lo registrado sin fecha.
       this.saldoVac.set(
         vac?.vinculado && vac.resumen
-          ? { ganados: vac.resumen.ganados + vac.resumen.ajustesAFavor, tomados: vac.resumen.tomados + vac.resumen.tomadosPrevios, saldo: vac.resumen.saldo }
+          ? {
+              ganados: Math.round((vac.resumen.ganados + vac.resumen.ajustesAFavor + vac.resumen.proporcionalEnCurso) * 100) / 100,
+              tomados: vac.resumen.tomados + vac.resumen.tomadosPrevios,
+              saldo: vac.resumen.saldoConDuodecimas,
+            }
           : null,
       );
       this.miLugar.set(

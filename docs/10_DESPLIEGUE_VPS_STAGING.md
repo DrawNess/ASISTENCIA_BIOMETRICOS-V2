@@ -442,7 +442,7 @@ ponerlo en su cargo con gente a cargo.
 **Rollback:** apagar la casilla. Las asignaciones que se mandaron se anulan en
 el ERP como dice `22_BITACORA_ERPNEXT.md`, fase 4b.
 
-## 14. Próximo despliegue: el control de cada noche (fase 6), el finiquito (7a) y los adelantos (7b) (2026-10-03)
+## 14. Próximo despliegue: el control de cada noche (fase 6), el finiquito (7a), los adelantos (7b) y vacaciones como el kardex (2026-10-05)
 
 **Qué trae:**
 - **Integraciones:** la sección "8 · Control" y una línea con el último
@@ -456,8 +456,16 @@ el ERP como dice `22_BITACORA_ERPNEXT.md`, fase 4b.
 - **Adelantos de sueldo (ADR-059):** la opción "Adelantos" para RRHH y el
   admin, y la sección "9 · Adelantos al ERP". Nadie puede pedir hasta que el
   admin prenda el permiso "Pedir adelantos de sueldo".
-- **Una migración nueva:** `20261003120000_adelanto` (la tabla `adelanto`).
-  La aplica `deploy.sh` en el paso 3. Sin dependencias nuevas.
+- **Vacaciones como el kardex de RRHH (ADR-060):**
+  - gestión por gestión con fechas exactas, el saldo con duodécimas y el
+    detalle con reincorporación y documento;
+  - las vacaciones colectivas y el kardex para firmar;
+  - Vacaciones con el diseño de Permisos.
+- **Dos migraciones nuevas,** que aplica `deploy.sh` en el paso 3. Sin
+  dependencias nuevas:
+  - `20261003120000_adelanto` (la tabla `adelanto`);
+  - `20261005120000_vacaciones_kardex` (documento en permisos y ajustes, y la
+    tabla `vacacion_colectiva`).
 
 **Pasos en el VPS:**
 1. `git pull --ff-only origin master`.
@@ -469,6 +477,9 @@ el ERP como dice `22_BITACORA_ERPNEXT.md`, fase 4b.
   sueldo", hasta que contabilidad valide el cálculo.
 - **La sección 9 queda apagada** hasta que el usuario de integración tenga
   el rol "Expense Approver" (doc 23, fase 7b).
+- **Avisarle a RRHH que el saldo grande de Vacaciones ahora suma las
+  duodécimas** de la gestión en curso. Al lado dice cuánto puede pedir ya
+  cada persona.
 
 **Rollback:**
 - `git checkout` al commit anterior y los pasos 2 a 7 de `deploy.sh`, sin el

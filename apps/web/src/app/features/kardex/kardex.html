@@ -132,7 +132,7 @@
     </div>
     <div class="gx-card">
       <div class="text-gx-muted text-xs font-semibold">Vacaciones</div>
-      <div class="text-2xl font-bold">{{ num(k.vacaciones.resumen.saldo, 1) }} <span class="text-sm font-normal">días</span></div>
+      <div class="text-2xl font-bold">{{ num(k.vacaciones.resumen.saldoConDuodecimas, 2) }} <span class="text-sm font-normal">días</span></div>
       <div class="text-gx-muted text-xs">{{ num(r?.permisosDias) }} días con permiso en el período</div>
     </div>
   </div>
@@ -182,8 +182,11 @@
     <div class="gx-card">
       <h2>Vacaciones</h2>
       <p class="mt-1 text-sm">
-        Saldo <b>{{ num(k.vacaciones.resumen.saldo, 1) }} días</b>
-        <span class="text-gx-muted">· ganados {{ num(k.vacaciones.resumen.ganados, 1) }}, tomados {{ num(k.vacaciones.resumen.tomados, 1) }}</span>
+        Saldo <b>{{ num(k.vacaciones.resumen.saldoConDuodecimas, 2) }} días</b>
+        <span class="text-gx-muted"
+          >· con {{ num(k.vacaciones.resumen.proporcionalEnCurso, 2) }} de duodécimas; puede pedir ya {{ num(k.vacaciones.resumen.saldo, 1) }} ·
+          ganados {{ num(k.vacaciones.resumen.ganados, 1) }}, tomados {{ num(k.vacaciones.resumen.tomados, 1) }}</span
+        >
       </p>
       @for (a of alertasVacacion(); track a) {
         <p class="text-gx-warn mt-1 text-xs font-semibold">{{ a }}</p>

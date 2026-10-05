@@ -67,6 +67,17 @@ export const routes: Routes = [
           import('./features/vacaciones/vacaciones').then((m) => m.Vacaciones),
       },
       {
+        // Vacaciones colectivas (ADR-060): antes de :empleadoId para no leerse como un id
+        path: 'permisos/vacaciones/colectivas',
+        loadComponent: () =>
+          import('./features/vacaciones/vacaciones-colectivas').then((m) => m.VacacionesColectivas),
+      },
+      {
+        // El kardex de vacaciones para imprimir y firmar (ADR-060)
+        path: 'permisos/vacaciones/:empleadoId/kardex',
+        loadComponent: () => import('./features/vacaciones/vacacion-kardex').then((m) => m.VacacionKardex),
+      },
+      {
         path: 'permisos/vacaciones/:empleadoId',
         loadComponent: () =>
           import('./features/vacaciones/vacacion-detalle').then((m) => m.VacacionDetalle),

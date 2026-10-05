@@ -158,6 +158,7 @@ model Empresa {
   agendasCitas    AgendaCitas[]
   anuncios        Anuncio[]
   adelantos       Adelanto[]
+  colectivas      VacacionColectiva[]
 
   @@map("empresa")
 }
@@ -556,6 +557,13 @@ model Permiso {
   aprobadoRrhhPorId Int?          @map("aprobado_rrhh_por_id")
   aprobadoRrhhEn    DateTime?     @map("aprobado_rrhh_en") @db.Timestamptz(6)
   creado            DateTime      @default(now()) @db.Timestamptz(6)
+  /// Documento que autorizo la vacacion, cuando RRHH la registra (ADR-060):
+  /// 'formulario' | 'colectiva' | 'cronica' | 'otro'. NULL = la solicitud de la app.
+  documento         String?
+  /// Numero, fecha o nota del documento ("Comunicado 015/2025").
+  documentoDetalle  String?       @map("documento_detalle")
+  /// La vacacion colectiva que lo creo (ADR-060)
+  colectivaId       Int?          @map("colectiva_id")
 
   empresa         Empresa            @relation(fields: [empresaId], references: [id])
   empleado        Empleado           @relation(fields: [empleadoId], references: [id])
@@ -563,6 +571,7 @@ model Permiso {
   solicitadoPor   Usuario            @relation("PermisoSolicitadoPor", fields: [solicitadoPorId], references: [id])
   aprobadoJefePor Usuario?           @relation("PermisoAprobadoJefePor", fields: [aprobadoJefePorId], references: [id])
   aprobadoRrhhPor Usuario?           @relation("PermisoAprobadoRrhhPor", fields: [aprobadoRrhhPorId], references: [id])
+  colectiva       VacacionColectiva? @relation(fields: [colectivaId], references: [id], onDelete: SetNull)
   jornadas        JornadaCalculada[]
   mensajes        PermisoMensaje[]
 
@@ -593,6 +602,32 @@ model PermisoMensaje {
  * (tomada_previa, compensacion), positivo suma (saldo_inicial). Es lo unico
  * del modulo que se escribe a mano; el saldo siempre se recalcula.
  */
+/// Vacacion colectiva (ADR-060): un comunicado de la empresa para toda la
+/// gente o algunas sucursales. Crea un permiso de vacacion aprobado por
+/// persona; anularla anula esos permisos.
+model VacacionColectiva {
+  id           Int       @id @default(autoincrement())
+  empresaId    Int       @map("empresa_id")
+  fechaDesde   DateTime  @map("fecha_desde") @db.Date
+  fechaHasta   DateTime  @map("fecha_hasta") @db.Date
+  medioDia     Boolean   @default(false) @map("medio_dia")
+  motivo       String
+  /// El comunicado: numero, fecha o nota
+  comunicado   String
+  /// Vacio = toda la empresa
+  sucursalIds  Int[]     @default([]) @map("sucursal_ids")
+  creadoPorId  Int       @map("creado_por_id")
+  creado       DateTime  @default(now()) @db.Timestamptz(6)
+  anulada      DateTime? @db.Timestamptz(6)
+  anuladaPorId Int?      @map("anulada_por_id")
+
+  empresa  Empresa   @relation(fields: [empresaId], references: [id])
+  permisos Permiso[]
+
+  @@index([empresaId, fechaDesde])
+  @@map("vacacion_colectiva")
+}
+
 model VacacionAjuste {
   id         Int                @id @default(autoincrement())
   empresaId  Int                @map("empresa_id")
@@ -604,6 +639,8 @@ model VacacionAjuste {
   dias       Decimal            @db.Decimal(5, 1)
   tipo       VacacionAjusteTipo
   motivo     String
+  /// Documento que respalda los dias (ADR-060): 'formulario' | 'colectiva' | 'cronica' | 'otro'
+  documento  String?
   usuarioId  Int                @map("usuario_id")
   creado     DateTime           @default(now()) @db.Timestamptz(6)
 

@@ -1,0 +1,187 @@
+<!-- Kardex historico de vacaciones para firmar (ADR-060). La hoja usa las clases .hoja-* de la hoja de permiso. -->
+@if (datos(); as d) {
+  @let res = d.resumen;
+  @let l = d.libro;
+  <div class="permisos-v2">
+    <div class="pd-barra no-print">
+      <a class="pd-volver" [routerLink]="['/permisos/vacaciones', d.empleado.id]"><i aria-hidden="true" class="pi pi-arrow-left"></i>{{ d.empleado.nombre }}</a>
+      <span class="pm-muted">/</span>
+      <span class="pd-folio">Kardex para firmar</span>
+      <span class="pd-espacio"></span>
+      <button type="button" class="pm-btn pm-btn-primario pd-btn-alto" (click)="imprimir()"><i aria-hidden="true" class="pi pi-print"></i>Imprimir</button>
+    </div>
+
+    <section class="hoja-permiso hoja-kardex">
+      <table class="hoja-membrete">
+        <tbody>
+          <tr>
+            <td class="hoja-logo-celda" rowspan="3"><img class="hoja-logo" src="/logo-gemmatex.png" alt="Gemmatex" /></td>
+            <td class="hoja-titulo-celda" rowspan="3">
+              <div class="hoja-razon">GEMMATEX TEXBOL S.R.L.</div>
+              <div class="hoja-depto">DEPARTAMENTO DE RECURSOS HUMANOS</div>
+              <div class="hoja-titulo">KARDEX HISTÓRICO INDIVIDUAL DE VACACIONES</div>
+            </td>
+            <td class="hoja-dato"><b>Fecha de corte:</b> {{ fechaCorta(l.corte) }}</td>
+          </tr>
+          <tr>
+            <td class="hoja-dato"><b>ID:</b> {{ d.empleado.pin }} · {{ d.empleado.sucursal.codigo }}</td>
+          </tr>
+          <tr>
+            <td class="hoja-dato"><b>Impreso:</b> {{ fechaCorta(impreso.toISOString().slice(0, 10)) }}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <table class="hoja-tabla" style="margin-top: 3.5mm">
+        <tbody>
+          <tr><th class="hoja-seccion" colspan="4">1. DATOS DEL COLABORADOR</th></tr>
+          <tr>
+            <th>Nombre</th>
+            <td colspan="3" class="hoja-fuerte">{{ d.empleado.nombre }}</td>
+          </tr>
+          <tr>
+            <th>Cargo</th>
+            <td>{{ d.empleado.cargo ?? '—' }}</td>
+            <th>Área</th>
+            <td>{{ d.empleado.area?.nombre ?? '—' }}</td>
+          </tr>
+          <tr>
+            <th>Fecha de ingreso</th>
+            <td>{{ fechaCorta(res.fechaIngreso) }}</td>
+            <th>Antigüedad</th>
+            <td>{{ textoAntiguedad(res.antiguedad) }}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <table class="hoja-tabla hoja-lista">
+        <thead>
+          <tr><th class="hoja-seccion" colspan="8">2. RESUMEN GESTIÓN POR GESTIÓN</th></tr>
+          <tr>
+            <th class="hoja-n hoja-col-n">Nº</th>
+            <th class="hoja-col-gestion" style="width: 25%">Período laboral que genera el derecho</th>
+            <th class="hoja-col-num">Antigüedad</th>
+            <th class="hoja-der hoja-col-num" style="width: 12%">Días generados</th>
+            <th class="hoja-der hoja-col-num">Saldo anterior</th>
+            <th class="hoja-der hoja-col-num" style="width: 12%">Total disponible</th>
+            <th class="hoja-der hoja-col-num">Días gozados</th>
+            <th class="hoja-der hoja-col-num">Saldo</th>
+          </tr>
+        </thead>
+        <tbody>
+          <!-- Como en el papel, sin columna de ajustes: lo que resta (pagados al retiro) va con los gozados -->
+          @for (f of l.filas; track f.numero) {
+            <tr>
+              <td class="hoja-n">{{ f.numero }}</td>
+              <td>
+                {{ fechaCorta(f.desde) }} al {{ f.enCurso ? fechaCorta(l.corte) : fechaCorta(f.hasta) }}
+                @if (f.enCurso) {
+                  <span class="hoja-nota-chica">(en curso)</span>
+                }
+              </td>
+              <td>{{ anios(f.antiguedad) }}</td>
+              <td class="hoja-der">
+                {{ dias(f.generados) }}
+                @if (f.enCurso) {
+                  <span class="hoja-nota-chica">duodécimas</span>
+                }
+              </td>
+              <td class="hoja-der">{{ f.saldoAnterior ? dias(f.saldoAnterior) : 'NO' }}</td>
+              <td class="hoja-der">{{ dias(f.totalDisponible + (f.ajustes < 0 ? -f.ajustes : 0)) }}</td>
+              <td class="hoja-der">{{ dias(f.gozados + (f.ajustes < 0 ? -f.ajustes : 0)) }}</td>
+              <td class="hoja-der hoja-fuerte">{{ dias(f.saldo) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+
+      <table class="hoja-tabla hoja-lista">
+        <thead>
+          <tr><th class="hoja-seccion" colspan="7">3. DETALLE DE VACACIONES</th></tr>
+          <tr>
+            <th class="hoja-n hoja-col-n">Nº</th>
+            <th class="hoja-col-gestion">Gestión o período afectado</th>
+            <th class="hoja-col-fecha">Fecha de inicio</th>
+            <th class="hoja-col-fecha">Fecha de finalización</th>
+            <th class="hoja-col-fecha">Fecha de reincorporación</th>
+            <th class="hoja-der hoja-col-num">Días hábiles utilizados</th>
+            <th>Documento de autorización</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (k of kardex(); track k.clave; let i = $index) {
+            <tr>
+              <td class="hoja-n">{{ i + 1 }}</td>
+              <td>
+                @if (k.gestion; as g) {
+                  {{ fechaCorta(g.desde) }} al {{ fechaCorta(g.hasta) }}
+                } @else {
+                  —
+                }
+              </td>
+              <td class="hoja-cuando hoja-centro">{{ k.desde ? fechaCorta(k.desde) : '—' }}</td>
+              <td class="hoja-cuando hoja-centro">{{ k.hasta ? fechaCorta(k.hasta) : '—' }}</td>
+              <td class="hoja-cuando hoja-centro">{{ k.reincorporacion ? fechaCorta(k.reincorporacion) : '—' }}</td>
+              <td class="hoja-der">{{ k.dias > 0 ? '+' + dias(k.dias) : dias(-k.dias) }}</td>
+              <td>
+                {{ k.documento }}
+                @if (k.detalle) {
+                  <span class="hoja-nota-chica">{{ k.detalle }}</span>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7" class="hoja-centro">Sin vacaciones registradas.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+
+      <table class="hoja-tabla">
+        <tbody>
+          <tr><th class="hoja-seccion">4. REGULARIZACIÓN DE VACACIONES YA GOZADAS Y SALDO ACUMULADO</th></tr>
+          <tr>
+            <td>
+              <p class="hoja-saldo">
+                Luego de la revisión del presente Kardex Histórico de Vacaciones, se establece que el colaborador cuenta con un
+                saldo pendiente de <b>{{ dias(res.saldoConDuodecimas) }} días hábiles</b> de vacación acumulada al
+                {{ fechaCorta(l.corte) }}: {{ dias(res.saldo) }} de gestiones cumplidas y {{ dias(res.proporcionalEnCurso) }} de
+                duodécimas de la gestión en curso.
+              </p>
+              <p class="hoja-saldo">El colaborador reconoce el saldo especificado como el correcto.</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <table class="hoja-tabla hoja-firmas-tabla">
+        <tbody>
+          <tr>
+            <td>
+              <div class="hoja-firmas">
+                <div class="hoja-firma">
+                  <div class="hoja-firma-rol">Colaborador</div>
+                  {{ d.empleado.nombre }}
+                </div>
+                <div class="hoja-firma">
+                  <div class="hoja-firma-rol">Recursos Humanos</div>
+                  Firma y sello
+                </div>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="hoja-pie">
+        <span>Días hábiles según el horario de la persona, sin feriados ni descansos (LGT art. 44; DS 4709).</span>
+        <span>Sistema de asistencia · {{ fechaCorta(impreso.toISOString().slice(0, 10)) }}</span>
+      </div>
+    </section>
+  </div>
+} @else if (error()) {
+  <div class="text-gx-muted py-10 text-center text-sm">No se pudo cargar el kardex.</div>
+} @else {
+  <div class="text-gx-muted py-10 text-center text-sm">Cargando…</div>
+}

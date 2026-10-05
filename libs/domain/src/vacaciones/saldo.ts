@@ -34,6 +34,11 @@ export interface ConsumoVacacion {
   tipo: 'vacacion' | 'a_cuenta_vacacion';
   /** Dias habiles del rango segun el calendario de la persona (sin feriados ni descansos). */
   diasHabiles: number;
+  /**
+   * Vacacion colectiva (la decide la empresa, ADR-060): descuenta igual, pero
+   * no cuenta como un periodo del trabajador para el fraccionamiento.
+   */
+  colectiva?: boolean;
 }
 
 export interface AjusteVacacion {
@@ -78,6 +83,8 @@ export interface GestionVacacion {
   desde: string;
   /** Aniversario que la cierra (exclusivo). */
   hasta: string;
+  /** El ultimo dia de la gestion: el anterior al aniversario (como se escribe en el kardex). */
+  ultimoDia: string;
   /** Anios cumplidos al cerrar. */
   antiguedad: number;
   /** Dias que otorga (o va a otorgar, si esta en curso). */
@@ -131,8 +138,14 @@ export interface ResumenVacaciones {
   saldo: number;
   /** Cuantas gestiones enteras (contando desde la ultima) siguen sin usarse. */
   gestionesSinTomar: number;
-  /** Duodecimas de la gestion en curso: lo que se pagaria al retiro hoy. */
+  /**
+   * Duodecimas de la gestion en curso al dia de hoy: dias de la escala / 12
+   * por los meses y dias trabajados (los dias, en 30 avos). Es lo que se
+   * pagaria al retiro hoy.
+   */
   proporcionalEnCurso: number;
+  /** El saldo con las duodecimas de la gestion en curso, como el kardex de RRHH (ADR-060). */
+  saldoConDuodecimas: number;
   alertas: AlertaVacacion[];
 }
 
@@ -166,6 +179,7 @@ export function calcularSaldoVacaciones(entrada: EntradaSaldo): ResumenVacacione
     saldo: 0,
     gestionesSinTomar: 0,
     proporcionalEnCurso: 0,
+    saldoConDuodecimas: 0,
     alertas: [],
   };
   if (!entrada.fechaIngreso || entrada.fechaIngreso > entrada.hoy) {
@@ -185,6 +199,7 @@ export function calcularSaldoVacaciones(entrada: EntradaSaldo): ResumenVacacione
       numero: n,
       desde,
       hasta,
+      ultimoDia: sumarDias(hasta, -1),
       antiguedad: n,
       ganados: diasPorAntiguedad(n, reglas.escala),
       cerrada,
@@ -212,7 +227,7 @@ export function calcularSaldoVacaciones(entrada: EntradaSaldo): ResumenVacacione
     const g = porNumero.get(numeroDe(c.desde));
     if (!g) continue;
     g.tomados += dias;
-    g.periodos += 1;
+    if (!c.colectiva) g.periodos += 1;
     if (c.medioDia && c.diasHabiles <= 1) g.diasMediaJornada += 0.5;
   }
 
@@ -282,8 +297,7 @@ export function calcularSaldoVacaciones(entrada: EntradaSaldo): ResumenVacacione
     alertas.push('medias_jornadas');
   }
 
-  const meses = enCurso ? mesesCompletos(enCurso.desde, hoy) : 0;
-  const proporcionalEnCurso = enCurso ? redondear((enCurso.ganados / 12) * meses) : 0;
+  const proporcionalEnCurso = enCurso ? duodecimas(enCurso.ganados, enCurso.desde, hoy) : 0;
 
   return {
     fechaIngreso: ingreso,
@@ -300,8 +314,21 @@ export function calcularSaldoVacaciones(entrada: EntradaSaldo): ResumenVacacione
     saldo,
     gestionesSinTomar,
     proporcionalEnCurso,
+    saldoConDuodecimas: redondear2(saldo + proporcionalEnCurso),
     alertas,
   };
+}
+
+/**
+ * Duodecimas de una gestion a una fecha: dias de la escala / 12 por los meses
+ * cumplidos, mas los dias sueltos en 30 avos. Del 01/03 al 28/09 son 6 meses
+ * y 27 dias: 15 / 12 x 6,9 = 8,63.
+ */
+export function duodecimas(diasEscala: number, desde: string, hoy: string): number {
+  if (hoy <= desde) return 0;
+  const meses = mesesCompletos(desde, hoy);
+  const dias = Math.round((Date.parse(`${hoy}T00:00:00Z`) - Date.parse(`${sumarMeses(desde, meses)}T00:00:00Z`)) / 86_400_000);
+  return redondear2((diasEscala / 12) * (meses + dias / 30));
 }
 
 /**
@@ -413,6 +440,24 @@ function antiguedadEntre(desde: string, hasta: string): { anios: number; meses: 
 
 function redondear(n: number): number {
   return Math.round(n * 10) / 10;
+}
+
+/** Las duodecimas van con dos decimales, como en el kardex de RRHH. */
+function redondear2(n: number): number {
+  return Math.round(n * 100 + Number.EPSILON * Math.sign(n)) / 100;
+}
+
+export function sumarDias(iso: string, n: number): string {
+  return new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** n meses despues; si el dia no existe en ese mes, cae en el ultimo. */
+function sumarMeses(iso: string, n: number): string {
+  const [a, m, d] = partes(iso);
+  const total = a * 12 + (m - 1) + n;
+  const a2 = Math.floor(total / 12);
+  const m2 = (total % 12) + 1;
+  return aIso(a2, m2, Math.min(d, ultimoDia(a2, m2)));
 }
 
 function fmt(n: number): string {

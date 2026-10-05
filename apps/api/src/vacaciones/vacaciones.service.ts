@@ -11,6 +11,7 @@ import type { Prisma, TipoPermiso, VacacionAjusteTipo } from '@asistencia/db';
 import {
   ESCALA_BOLIVIA,
   calcularSaldoVacaciones,
+  libroVacaciones,
   previaSolicitud,
   type AjusteVacacion,
   type ConsumoVacacion,
@@ -56,6 +57,26 @@ export interface AjusteInput {
   dias: number;
   tipo: VacacionAjusteTipo;
   motivo: string;
+  documento?: DocumentoVacacion | null;
+}
+
+/** El documento que autorizo una vacacion (ADR-060), como lo escribe RRHH en el kardex. */
+export const DOCUMENTOS_VACACION = {
+  formulario: 'Formulario de solicitud de vacaciones',
+  colectiva: 'Comunicado de vacaciones colectivas',
+  cronica: 'Crónica laboral',
+  otro: 'Otro documento',
+} as const;
+export type DocumentoVacacion = keyof typeof DOCUMENTOS_VACACION;
+
+export interface ColectivaInput {
+  desde: string;
+  hasta: string;
+  medioDia: boolean;
+  motivo: string;
+  comunicado: string;
+  /** Vacio = toda la empresa. */
+  sucursalIds: number[];
 }
 
 export interface PreviaInput {
@@ -161,6 +182,7 @@ export class VacacionesService {
           fechaDesde: true,
           fechaHasta: true,
           medioDia: true,
+          colectivaId: true,
         },
         orderBy: { fechaDesde: 'asc' },
       }),
@@ -192,6 +214,7 @@ export class VacacionesService {
         medioDia: p.medioDia,
         tipo: p.tipo as 'vacacion' | 'a_cuenta_vacacion',
         diasHabiles: habiles[i] ?? 0,
+        colectiva: p.colectivaId !== null,
       });
       consumosPor.set(p.empleadoId, lista);
     });
@@ -224,6 +247,25 @@ export class VacacionesService {
       );
     }
     return salida;
+  }
+
+  /**
+   * Dias habiles que descuenta cada permiso (medio dia = 0,5), con el
+   * calendario de cada persona: lo que muestran las listas de permisos para
+   * las vacaciones, igual que el kardex (ADR-060).
+   */
+  async habilesDe(
+    empresaId: number,
+    items: Array<{ empleadoId: number; fechaDesde: Date; fechaHasta: Date; medioDia: boolean }>,
+  ): Promise<number[]> {
+    if (!items.length) return [];
+    const cfg = await this.config(empresaId);
+    const h = await this.reportes.diasHabilesLote(
+      empresaId,
+      items.map((p) => ({ empleadoId: p.empleadoId, desde: iso(p.fechaDesde), hasta: iso(p.fechaHasta) })),
+      cfg.diasHabiles,
+    );
+    return items.map((p, i) => (p.medioDia && (h[i] ?? 0) <= 1 ? Math.min(0.5, h[i] ?? 0) : (h[i] ?? 0)));
   }
 
   /** Tablero de RRHH: una fila por persona activa, con alertas. */
@@ -294,6 +336,8 @@ export class VacacionesService {
         tomadosPrevios: r.tomadosPrevios,
         ajustesAFavor: r.ajustesAFavor,
         saldo: r.saldo,
+        proporcionalEnCurso: r.proporcionalEnCurso,
+        saldoConDuodecimas: r.saldoConDuodecimas,
         gestionesSinTomar: r.gestionesSinTomar,
         proximaGestion: r.enCurso ? { numero: r.enCurso.numero, cierra: r.enCurso.hasta, dias: r.enCurso.ganados } : null,
         deVacacionHoy: deVacacionHoy.has(e.id),
@@ -361,6 +405,12 @@ export class VacacionesService {
           medioDia: true,
           motivo: true,
           aprobadoRrhhEn: true,
+          documento: true,
+          documentoDetalle: true,
+          colectivaId: true,
+          solicitadoPorId: true,
+          aprobadoRrhhPor: { select: { nombreCompleto: true, email: true } },
+          colectiva: { select: { motivo: true, comunicado: true } },
         },
         orderBy: { fechaDesde: 'desc' },
       }),
@@ -370,12 +420,40 @@ export class VacacionesService {
         orderBy: { creado: 'desc' },
       }),
     ]);
-    const habiles = await this.reportes.diasHabilesLote(
-      empresaId,
-      permisos.map((p) => ({ empleadoId, desde: iso(p.fechaDesde), hasta: iso(p.fechaHasta) })),
-      cfg.diasHabiles,
-    );
+    const [habiles, vuelve, hoy] = await Promise.all([
+      this.reportes.diasHabilesLote(
+        empresaId,
+        permisos.map((p) => ({ empleadoId, desde: iso(p.fechaDesde), hasta: iso(p.fechaHasta) })),
+        cfg.diasHabiles,
+      ),
+      this.reportes.reincorporacionLote(
+        empresaId,
+        permisos.map((p) => ({ empleadoId, despuesDe: iso(p.fechaHasta) })),
+        cfg.diasHabiles,
+      ),
+      this.hoy(empresaId),
+    ]);
     const resumen = resumenes.get(empleadoId)!;
+    // El kardex gestion por gestion (ADR-060), con los mismos dias que el saldo.
+    const libro = libroVacaciones(
+      resumen,
+      permisos.map((p, i) => ({
+        id: p.id,
+        desde: iso(p.fechaDesde),
+        hasta: iso(p.fechaHasta),
+        medioDia: p.medioDia,
+        tipo: p.tipo as 'vacacion' | 'a_cuenta_vacacion',
+        diasHabiles: habiles[i] ?? 0,
+        colectiva: p.colectivaId !== null,
+      })),
+      ajustes.map((a) => ({ id: a.id, gestion: a.gestion, dias: Number(a.dias), tipo: a.tipo, motivo: a.motivo, creado: a.creado.toISOString() })),
+      hoy,
+    );
+    const documentoDe = (p: (typeof permisos)[number]): string => {
+      if (p.colectivaId !== null) return DOCUMENTOS_VACACION.colectiva;
+      if (p.documento && p.documento in DOCUMENTOS_VACACION) return DOCUMENTOS_VACACION[p.documento as DocumentoVacacion];
+      return 'Solicitud en la app';
+    };
     return {
       empleado: {
         id: empleado.id,
@@ -388,6 +466,7 @@ export class VacacionesService {
       },
       config: cfg,
       resumen,
+      libro: { filas: libro.filas, corte: libro.corte, saldo: libro.saldo },
       consumos: permisos.map((p, i) => ({
         id: p.id,
         tipo: p.tipo,
@@ -396,15 +475,24 @@ export class VacacionesService {
         medioDia: p.medioDia,
         motivo: p.motivo,
         aprobadoEn: p.aprobadoRrhhEn,
+        aprobadoPor: p.aprobadoRrhhPor ? p.aprobadoRrhhPor.nombreCompleto || p.aprobadoRrhhPor.email : null,
         diasHabiles: habiles[i] ?? 0,
         dias: p.medioDia && (habiles[i] ?? 0) <= 1 ? 0.5 : (habiles[i] ?? 0),
+        gestion: libro.gestionDePermiso.get(p.id) ?? null,
+        // Medio dia: vuelve el mismo dia, por la tarde.
+        reincorporacion: p.medioDia ? iso(p.fechaDesde) : (vuelve[i] ?? null),
+        documento: documentoDe(p),
+        documentoDetalle: p.colectiva ? p.colectiva.comunicado : p.documentoDetalle,
+        colectiva: p.colectiva ? p.colectiva.motivo : null,
       })),
       ajustes: ajustes.map((a) => ({
         id: a.id,
         gestion: a.gestion,
+        gestionLibro: libro.gestionDeAjuste.get(a.id) ?? null,
         dias: Number(a.dias),
         tipo: a.tipo,
         motivo: a.motivo,
+        documento: a.documento && a.documento in DOCUMENTOS_VACACION ? DOCUMENTOS_VACACION[a.documento as DocumentoVacacion] : null,
         creado: a.creado,
         por: a.usuario,
       })),
@@ -431,6 +519,7 @@ export class VacacionesService {
         dias,
         tipo: input.tipo,
         motivo: input.motivo,
+        documento: input.documento ?? null,
         usuarioId: u.id,
       },
     });
@@ -731,6 +820,161 @@ export class VacacionesService {
   }
 
   // ---------- privados ----------
+
+  // ---------- vacaciones colectivas (ADR-060) ----------
+
+  /**
+   * Quienes entran en una vacacion colectiva y cuantos dias le descuenta a
+   * cada uno (con su horario). Quedan afuera los que ya tienen un permiso esos
+   * dias y los que entraron despues.
+   */
+  async previaColectiva(u: UsuarioSesion, input: ColectivaInput) {
+    this.exigirGestor(u);
+    if (input.desde > input.hasta) throw new BadRequestException('El rango de fechas es invalido');
+    const db = this.prisma.client;
+    const desde = new Date(`${input.desde}T00:00:00Z`);
+    const hasta = new Date(`${input.hasta}T00:00:00Z`);
+    const empleados = await db.empleado.findMany({
+      where: { empresaId: u.empresaId, activo: true, ...(input.sucursalIds.length ? { sucursalId: { in: input.sucursalIds } } : {}) },
+      select: {
+        id: true,
+        pin: true,
+        nombre: true,
+        sucursal: { select: { codigo: true } },
+        area: { select: { nombre: true } },
+        ficha: { select: { fechaIngreso: true } },
+        permisos: {
+          where: { estado: { in: ['solicitado', 'aprobado_jefe', 'aprobado'] }, fechaDesde: { lte: hasta }, fechaHasta: { gte: desde } },
+          select: { id: true, tipo: true },
+        },
+      },
+      orderBy: [{ sucursalId: 'asc' }, { nombre: 'asc' }],
+    });
+    const cfg = await this.config(u.empresaId);
+    const habiles = await this.reportes.diasHabilesLote(
+      u.empresaId,
+      empleados.map((e) => ({ empleadoId: e.id, desde: input.desde, hasta: input.hasta })),
+      cfg.diasHabiles,
+    );
+    const personas = empleados.map((e, i) => {
+      const ingreso = e.ficha?.fechaIngreso ? iso(e.ficha.fechaIngreso) : null;
+      const dias = input.medioDia && (habiles[i] ?? 0) <= 1 ? Math.min(0.5, habiles[i] ?? 0) : (habiles[i] ?? 0);
+      let fuera: string | null = null;
+      if (e.permisos.length) fuera = 'Ya tiene un permiso esos días';
+      else if (ingreso && ingreso > input.hasta) fuera = 'Entró después';
+      else if (!dias) fuera = 'No trabaja esos días';
+      return {
+        empleadoId: e.id,
+        nombre: e.nombre,
+        pin: e.pin,
+        sucursal: e.sucursal.codigo,
+        area: e.area?.nombre ?? null,
+        dias,
+        fuera,
+      };
+    });
+    return {
+      personas,
+      entran: personas.filter((p) => !p.fuera).length,
+      quedanFuera: personas.filter((p) => p.fuera).length,
+    };
+  }
+
+  /** Crea la vacacion colectiva: un permiso de vacacion aprobado por persona que entra. */
+  async crearColectiva(u: UsuarioSesion, input: ColectivaInput) {
+    const previa = await this.previaColectiva(u, input);
+    const entran = previa.personas.filter((p) => !p.fuera);
+    if (!entran.length) throw new BadRequestException('Nadie entra en esta vacación colectiva');
+    const db = this.prisma.client;
+    const ahora = new Date();
+    const colectiva = await db.$transaction(async (tx) => {
+      const c = await tx.vacacionColectiva.create({
+        data: {
+          empresaId: u.empresaId,
+          fechaDesde: new Date(`${input.desde}T00:00:00Z`),
+          fechaHasta: new Date(`${input.hasta}T00:00:00Z`),
+          medioDia: input.medioDia,
+          motivo: input.motivo.trim(),
+          comunicado: input.comunicado.trim(),
+          sucursalIds: input.sucursalIds,
+          creadoPorId: u.id,
+        },
+      });
+      await tx.permiso.createMany({
+        data: entran.map((p) => ({
+          empresaId: u.empresaId,
+          empleadoId: p.empleadoId,
+          tipo: 'vacacion' as const,
+          fechaDesde: c.fechaDesde,
+          fechaHasta: c.fechaHasta,
+          medioDia: input.medioDia,
+          motivo: `Vacación colectiva: ${c.motivo}`,
+          estado: 'aprobado' as const,
+          solicitadoPorId: u.id,
+          aprobadoRrhhPorId: u.id,
+          aprobadoRrhhEn: ahora,
+          documento: 'colectiva',
+          documentoDetalle: c.comunicado,
+          colectivaId: c.id,
+        })),
+      });
+      return c;
+    });
+    await this.auditar(u, 'vacaciones.colectiva', 'vacacion_colectiva', String(colectiva.id), {
+      desde: input.desde,
+      hasta: input.hasta,
+      medioDia: input.medioDia,
+      motivo: input.motivo,
+      comunicado: input.comunicado,
+      sucursalIds: input.sucursalIds,
+      personas: entran.length,
+      fuera: previa.personas.filter((p) => p.fuera).map((p) => ({ empleadoId: p.empleadoId, motivo: p.fuera })),
+    });
+    return { id: colectiva.id, personas: entran.length, quedanFuera: previa.quedanFuera };
+  }
+
+  async colectivas(u: UsuarioSesion) {
+    this.exigirGestor(u);
+    const db = this.prisma.client;
+    const [lista, sucursales] = await Promise.all([
+      db.vacacionColectiva.findMany({
+        where: { empresaId: u.empresaId },
+        include: { _count: { select: { permisos: { where: { estado: 'aprobado' } } } } },
+        orderBy: { fechaDesde: 'desc' },
+        take: 100,
+      }),
+      db.sucursal.findMany({ where: { empresaId: u.empresaId }, select: { id: true, codigo: true } }),
+    ]);
+    const codigo = new Map(sucursales.map((x) => [x.id, x.codigo]));
+    return lista.map((c) => ({
+      id: c.id,
+      desde: iso(c.fechaDesde),
+      hasta: iso(c.fechaHasta),
+      medioDia: c.medioDia,
+      motivo: c.motivo,
+      comunicado: c.comunicado,
+      alcance: c.sucursalIds.length ? c.sucursalIds.map((id) => codigo.get(id) ?? `#${id}`) : null,
+      personas: c._count.permisos,
+      creado: c.creado,
+      anulada: c.anulada,
+    }));
+  }
+
+  /** Anula la vacacion colectiva: sus permisos pasan a cancelados (y salen del saldo y del ERP). */
+  async anularColectiva(u: UsuarioSesion, id: number) {
+    this.exigirGestor(u);
+    const db = this.prisma.client;
+    const c = await db.vacacionColectiva.findFirst({ where: { id, empresaId: u.empresaId } });
+    if (!c) throw new NotFoundException('La vacación colectiva no existe');
+    if (c.anulada) throw new BadRequestException('Ya está anulada');
+    const r = await db.$transaction(async (tx) => {
+      const p = await tx.permiso.updateMany({ where: { colectivaId: id, estado: 'aprobado' }, data: { estado: 'cancelado' } });
+      await tx.vacacionColectiva.update({ where: { id }, data: { anulada: new Date(), anuladaPorId: u.id } });
+      return p.count;
+    });
+    await this.auditar(u, 'vacaciones.colectiva_anular', 'vacacion_colectiva', String(id), { permisos: r });
+    return { anulados: r };
+  }
 
   private esGestor(u: UsuarioSesion): boolean {
     return tiene(u, 'vacaciones.gestionar');

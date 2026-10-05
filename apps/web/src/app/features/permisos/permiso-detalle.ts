@@ -340,7 +340,15 @@ export class PermisoDetalle implements OnInit {
     return pillEstado(p.estado, tieneJefe, this.puedeResolver());
   });
 
-  readonly duracionTexto = computed(() => duracion(this.dias()));
+  /** Las vacaciones se cuentan en dias habiles, como el kardex (ADR-060); lo demas, en dias corridos. */
+  readonly habiles = computed(() => {
+    const h = this.permiso()?.diasHabiles;
+    return h === undefined || h === null ? null : h;
+  });
+  readonly duracionTexto = computed(() => {
+    const h = this.habiles();
+    return h === null ? duracion(this.dias()) : `${duracion(h)} ${h === 1 ? 'hábil' : 'hábiles'}`;
+  });
 
   /** El recorrido de siempre (hitos), en horizontal y con palabras de la maqueta. */
   readonly recorrido = computed<Paso[]>(() => {
@@ -483,7 +491,10 @@ export class PermisoDetalle implements OnInit {
     const t = this.permiso()?.tipo ?? '';
     return NOMBRE_TIPO[t] ?? this.tipoLabel[t] ?? t;
   });
-  readonly duracionImpresa = computed(() => duracionFormal(this.dias()));
+  readonly duracionImpresa = computed(() => {
+    const h = this.habiles();
+    return h === null ? duracionFormal(this.dias()) : `${duracionFormal(h)} ${h === 1 ? 'hábil' : 'hábiles'}`;
+  });
 
   /**
    * El saldo en la hoja. Pendiente: el antes y el después exactos de la previa.

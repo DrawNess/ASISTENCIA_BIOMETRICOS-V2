@@ -32,6 +32,8 @@ export interface PermisoDto {
   fechaDesde: string;
   fechaHasta: string;
   medioDia: boolean;
+  /** Vacaciones: los dias habiles que descuenta (ADR-060). null en los demas tipos. */
+  diasHabiles?: number | null;
   motivo: string;
   estado: 'solicitado' | 'aprobado_jefe' | 'aprobado' | 'rechazado' | 'cancelado';
   etapaRechazo: 'jefe' | 'rrhh' | null;
@@ -118,16 +120,20 @@ export class Permisos implements OnInit {
     })).filter((g) => g.filas.length > 0);
   });
 
-  /** Tus vacaciones: la misma cuenta que la página de Vacaciones (ganados − usados = disponibles). */
+  /**
+   * Tus vacaciones: la misma cuenta que la página de Vacaciones (ADR-060):
+   * ganados (con las duodécimas de la gestión en curso) − usados = saldo.
+   */
   readonly saldo = computed(() => {
     const v = this.vacaciones();
     if (!v) return null;
     const r = v.resumen;
-    const ganados = r.ganados + r.ajustesAFavor;
-    const usados = Math.round((r.tomados + r.tomadosPrevios) * 10) / 10;
+    const ganados = Math.round((r.ganados + r.ajustesAFavor + r.proporcionalEnCurso) * 100) / 100;
+    const usados = Math.round((r.tomados + r.tomadosPrevios) * 100) / 100;
     const pct = (n: number) => (ganados > 0 ? Math.min(100, (100 * n) / ganados) : 0);
     return {
-      disponibles: r.saldo,
+      disponibles: r.saldoConDuodecimas,
+      puedePedir: r.saldo,
       ganados,
       usados,
       pctUsados: pct(usados),
@@ -251,6 +257,11 @@ export class Permisos implements OnInit {
 
   /** Por aprobar: qué pide. */
   pedido(p: PermisoDto): string {
+    // Las vacaciones se cuentan en dias habiles, como el kardex (ADR-060); lo demas, en dias corridos.
+    if (p.diasHabiles !== undefined && p.diasHabiles !== null) {
+      const n = p.diasHabiles;
+      return `${rangoFechas(p.fechaDesde, p.fechaHasta)} · ${dias(n)} ${n === 1 ? 'día hábil' : 'días hábiles'}`;
+    }
     return `${rangoFechas(p.fechaDesde, p.fechaHasta)} · ${duracion(diasCorridos(p.fechaDesde, p.fechaHasta, p.medioDia))}`;
   }
 

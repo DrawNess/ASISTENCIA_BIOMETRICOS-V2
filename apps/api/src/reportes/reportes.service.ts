@@ -96,10 +96,43 @@ export class ReportesService {
     modo: 'horario' | 'lunes_viernes' = 'horario',
   ): Promise<number[]> {
     if (items.length === 0) return [];
-    const db = this.prisma.client;
     const min = items.reduce((m, r) => (r.desde < m ? r.desde : m), items[0]!.desde);
     const max = items.reduce((m, r) => (r.hasta > m ? r.hasta : m), items[0]!.hasta);
-    const ids = [...new Set(items.map((i) => i.empleadoId))];
+    const laborable = await this.calendario(empresaId, [...new Set(items.map((i) => i.empleadoId))], min, max, modo);
+    return items.map((it) => {
+      if (it.desde > it.hasta) return 0;
+      return rangoFechas(it.desde, it.hasta).filter((f) => laborable(it.empleadoId, f)).length;
+    });
+  }
+
+  /**
+   * Fecha de reincorporacion de varias vacaciones (ADR-060): el primer dia que
+   * cada persona debia trabajar despues de `despuesDe`, segun su horario y sin
+   * feriados. null si no hay ninguno en los 45 dias siguientes.
+   */
+  async reincorporacionLote(
+    empresaId: number,
+    items: Array<{ empleadoId: number; despuesDe: string }>,
+    modo: 'horario' | 'lunes_viernes' = 'horario',
+  ): Promise<Array<string | null>> {
+    if (items.length === 0) return [];
+    const VENTANA = 45;
+    const desdes = items.map((i) => sumarDiasIso(i.despuesDe, 1));
+    const min = desdes.reduce((m, d) => (d < m ? d : m), desdes[0]!);
+    const max = sumarDiasIso(desdes.reduce((m, d) => (d > m ? d : m), desdes[0]!), VENTANA);
+    const laborable = await this.calendario(empresaId, [...new Set(items.map((i) => i.empleadoId))], min, max, modo);
+    return items.map((it, i) => rangoFechas(desdes[i]!, sumarDiasIso(desdes[i]!, VENTANA)).find((f) => laborable(it.empleadoId, f)) ?? null);
+  }
+
+  /** Si una persona debia trabajar un dia: su horario (cadena ADR-013) y los feriados, entre `min` y `max`. */
+  private async calendario(
+    empresaId: number,
+    ids: number[],
+    min: string,
+    max: string,
+    modo: 'horario' | 'lunes_viernes',
+  ): Promise<(empleadoId: number, fecha: string) => boolean> {
+    const db = this.prisma.client;
     const [empleados, horarios, patrones, defaultHorario, feriados] = await Promise.all([
       db.empleado.findMany({
         where: { id: { in: ids }, empresaId },
@@ -136,15 +169,12 @@ export class ReportesService {
       defaultHorario,
     };
     const feriado = new Set(feriados.map((f) => isoFecha(f.fecha)));
-    return items.map((it) => {
-      const emp = porId.get(it.empleadoId);
-      if (!emp || it.desde > it.hasta) return 0;
-      return rangoFechas(it.desde, it.hasta).filter((f) => {
-        if (feriado.has(f)) return false;
-        if (modo === 'lunes_viernes') return diaSemanaLunes0(f) < 5;
-        return turnoDelDia(emp, f, ctx) !== null;
-      }).length;
-    });
+    return (empleadoId, f) => {
+      const emp = porId.get(empleadoId);
+      if (!emp || feriado.has(f)) return false;
+      if (modo === 'lunes_viernes') return diaSemanaLunes0(f) < 5;
+      return turnoDelDia(emp, f, ctx) !== null;
+    };
   }
 
   /**

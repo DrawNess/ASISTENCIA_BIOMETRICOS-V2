@@ -51,6 +51,12 @@ export interface SolicitudInput {
   motivo: string;
   /** rrhh/admin pueden registrar por otro empleado (alta directa) */
   empleadoId?: number;
+  /**
+   * Alta directa de una vacacion (ADR-060): el documento que la autorizo
+   * ('formulario' | 'cronica' | 'otro') y su numero o fecha.
+   */
+  documento?: 'formulario' | 'cronica' | 'otro';
+  documentoDetalle?: string;
 }
 
 const INCLUIR = {
@@ -113,6 +119,8 @@ export class PermisosService {
     // Vacacion o a cuenta de vacacion: el saldo decide si se puede enviar
     // (ADR-022). Los avisos no frenan, pero quedan en auditoria para que
     // quien aprueba los vea.
+    // Alta directa de RRHH/admin para otro empleado: nace aprobado (caso V1).
+    const altaDirecta = esGestor && !!input.empleadoId && input.empleadoId !== u.empleadoId;
     let avisosVacacion: string[] = [];
     if (TIPOS_QUE_DESCUENTAN.includes(input.tipo)) {
       const previa = await this.vacaciones.previa(u, {
@@ -123,17 +131,23 @@ export class PermisosService {
         medioDia: input.medioDia,
       });
       if (previa.aplica) {
-        if (previa.bloqueos.length > 0) throw new BadRequestException(previa.bloqueos.join(' '));
-        avisosVacacion = [...previa.avisos, ...previa.solapamientos.map((s: string) => `Coincide con ${s}`)];
+        // RRHH que registra una vacacion que ya paso (o ya autorizo en papel)
+        // anota un hecho: el saldo no la frena, queda como aviso (ADR-060).
+        // Sin dias habiles no hay nada que registrar.
+        const frenos = altaDirecta ? previa.bloqueos.filter((b) => previa.dias === 0 && /habil/.test(b)) : previa.bloqueos;
+        if (frenos.length > 0) throw new BadRequestException(frenos.join(' '));
+        avisosVacacion = [
+          ...(altaDirecta ? previa.bloqueos : []),
+          ...previa.avisos,
+          ...previa.solapamientos.map((s: string) => `Coincide con ${s}`),
+        ];
       }
     }
 
-    // Alta directa de RRHH/admin para otro empleado: nace aprobado (caso V1).
-    // Si no, se decide ahora a que area le toca aprobar la etapa 1 (ADR-023):
+    // Si no es alta directa, se decide ahora a que area le toca aprobar la etapa 1 (ADR-023):
     // la propia, o la de arriba si el que pide es el jefe o el area no tiene.
     // Sin nadie en la cadena no hay etapa 1: va directo a RRHH.
-    const estado: EstadoPermiso =
-      esGestor && input.empleadoId && input.empleadoId !== u.empleadoId ? 'aprobado' : 'solicitado';
+    const estado: EstadoPermiso = altaDirecta ? 'aprobado' : 'solicitado';
     // Quien aprueba la etapa 1 sale de la cadena de mando del organigrama (ADR-024):
     // quien ocupa el cargo de arriba (con usuario), si no el jefe del area, si no el de arriba.
     const aprobador =
@@ -154,12 +168,17 @@ export class PermisosService {
         aprobadorUsuarioIds: aprobador?.usuarioIds ?? [],
         aprobadorVia: aprobador?.etiqueta ?? null,
         ...(estado === 'aprobado' ? { aprobadoRrhhPorId: u.id, aprobadoRrhhEn: new Date() } : {}),
+        // El documento solo lo anota RRHH al registrar (alta directa).
+        ...(altaDirecta && input.documento
+          ? { documento: input.documento, documentoDetalle: input.documentoDetalle?.trim() || null }
+          : {}),
       },
       include: INCLUIR,
     });
 
     await this.auditar(u, permiso.id, `permiso.crear_${estado}`, {
       motivo: input.motivo,
+      ...(permiso.documento ? { documento: permiso.documento, documentoDetalle: permiso.documentoDetalle } : {}),
       ...(avisosVacacion.length > 0 ? { avisosVacacion } : {}),
     });
     if (estado === 'solicitado') {
@@ -176,14 +195,30 @@ export class PermisosService {
 
   async mios(u: UsuarioSesion) {
     if (!u.empleadoId) return [];
-    return this.conEtapa(
-      await this.prisma.client.permiso.findMany({
-        where: { empresaId: u.empresaId, empleadoId: u.empleadoId },
-        include: INCLUIR,
-        orderBy: { id: 'desc' },
-        take: 50,
-      }),
+    return this.conHabiles(
+      u.empresaId,
+      this.conEtapa(
+        await this.prisma.client.permiso.findMany({
+          where: { empresaId: u.empresaId, empleadoId: u.empleadoId },
+          include: INCLUIR,
+          orderBy: { id: 'desc' },
+          take: 50,
+        }),
+      ),
     );
+  }
+
+  /**
+   * A las vacaciones les suma los dias habiles que descuentan (ADR-060): la
+   * lista dice "5 dias habiles", como el kardex, y no los dias corridos.
+   */
+  private async conHabiles<
+    T extends { empleadoId: number; tipo: TipoPermiso; fechaDesde: Date; fechaHasta: Date; medioDia: boolean },
+  >(empresaId: number, lista: T[]): Promise<Array<T & { diasHabiles: number | null }>> {
+    const vac = lista.filter((p) => TIPOS_QUE_DESCUENTAN.includes(p.tipo));
+    const h = await this.vacaciones.habilesDe(empresaId, vac);
+    const de = new Map(vac.map((p, i) => [p, h[i] ?? 0]));
+    return lista.map((p) => ({ ...p, diasHabiles: de.get(p) ?? null }));
   }
 
   /**
@@ -200,6 +235,10 @@ export class PermisosService {
 
   /** Bandeja segun rol: jefe = solicitados de sus areas; rrhh/admin = etapa final. */
   async bandeja(u: UsuarioSesion) {
+    return this.conHabiles(u.empresaId, await this.bandejaSinHabiles(u));
+  }
+
+  private async bandejaSinHabiles(u: UsuarioSesion) {
     const db = this.prisma.client;
     if (!tiene(u, 'permisos.gestionar')) {
       // Lo que le toca a el: permisos donde quedo anotado como aprobador de la etapa 1.
@@ -538,8 +577,10 @@ export class PermisosService {
       // Membrete de la hoja impresa.
       db.empresa.findUnique({ where: { id: u.empresaId }, select: { nombre: true } }),
     ]);
+    const [conDias] = await this.conHabiles(u.empresaId, [permiso]);
     return {
       ...permiso,
+      diasHabiles: conDias?.diasHabiles ?? null,
       empresa,
       puedoAprobarEtapa1,
       mensajes,

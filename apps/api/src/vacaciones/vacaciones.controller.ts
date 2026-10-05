@@ -28,6 +28,17 @@ const ajusteSchema = z.object({
   dias: z.number().positive().max(365),
   tipo: z.enum(['tomada_previa', 'saldo_inicial', 'correccion', 'compensacion']),
   motivo: z.string().trim().min(3, 'Explica el motivo (minimo 3 caracteres)').max(500),
+  documento: z.enum(['formulario', 'colectiva', 'cronica', 'otro']).nullable().optional(),
+});
+
+/** Vacacion colectiva (ADR-060): toda la empresa o algunas sucursales. */
+const colectivaSchema = z.object({
+  desde: FECHA,
+  hasta: FECHA,
+  medioDia: z.boolean().default(false),
+  motivo: z.string().trim().min(3, 'Escribe el motivo (por ejemplo, "Fin de año")').max(200),
+  comunicado: z.string().trim().min(3, 'Escribe el comunicado: número o fecha').max(200),
+  sucursalIds: z.array(z.number().int().positive()).max(100).default([]),
 });
 
 const configSchema = z.object({
@@ -120,6 +131,38 @@ export class VacacionesController {
       medioDia: medioDia === '1' || medioDia === 'true',
       empleadoId: Number.isNaN(id) ? undefined : id,
     });
+  }
+
+  @Get('colectivas')
+  @Permiso('vacaciones.gestionar')
+  colectivas(@UsuarioActual() u: UsuarioSesion) {
+    return this.vacaciones.colectivas(u);
+  }
+
+  /** Quienes entran y cuantos dias le descuenta a cada uno, sin guardar nada. */
+  @Post('colectivas/previa')
+  @HttpCode(200)
+  @Permiso('vacaciones.gestionar')
+  previaColectiva(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    const r = colectivaSchema.safeParse(body);
+    if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
+    return this.vacaciones.previaColectiva(u, r.data);
+  }
+
+  @Post('colectivas')
+  @HttpCode(201)
+  @Permiso('vacaciones.gestionar')
+  crearColectiva(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    const r = colectivaSchema.safeParse(body);
+    if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
+    return this.vacaciones.crearColectiva(u, r.data);
+  }
+
+  @Post('colectivas/:id/anular')
+  @HttpCode(200)
+  @Permiso('vacaciones.gestionar')
+  anularColectiva(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    return this.vacaciones.anularColectiva(u, id);
   }
 
   @Delete('ajustes/:id')

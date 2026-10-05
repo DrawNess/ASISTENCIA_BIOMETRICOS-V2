@@ -164,8 +164,9 @@
           <h2 class="pm-h2">Tus vacaciones</h2>
           <div class="pm-saldo">
             <span class="pm-num pm-saldo-n" [class.pm-malo]="s.disponibles < 0">{{ dias(s.disponibles) }}</span>
-            <span class="pm-muted">{{ s.disponibles === 1 ? 'día disponible' : 'días disponibles' }}</span>
+            <span class="pm-muted">{{ s.disponibles === 1 ? 'día de saldo' : 'días de saldo' }}</span>
           </div>
+          <span class="pm-muted text-xs">Con las duodécimas de la gestión en curso. Puedes pedir ya {{ dias(s.puedePedir) }}.</span>
           <div class="pm-barra" aria-hidden="true">
             <span class="pm-barra-usados" [style.width.%]="s.pctUsados"></span>
             <span class="pm-barra-tramite" [style.width.%]="s.pctTramite"></span>

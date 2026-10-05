@@ -79,7 +79,16 @@ interface KardexDto {
     meses: Array<{ mes: string; resumen: Resumen | null; indicadores: Indicadores | null }>;
   };
   vacaciones: {
-    resumen: { saldo: number; ganados: number; tomados: number; gestiones: Gestion[]; alertas: string[]; gestionesSinTomar: number };
+    resumen: {
+      saldo: number;
+      saldoConDuodecimas: number;
+      proporcionalEnCurso: number;
+      ganados: number;
+      tomados: number;
+      gestiones: Gestion[];
+      alertas: string[];
+      gestionesSinTomar: number;
+    };
     consumos: Array<{ id: number; tipo: string; desde: string; hasta: string; dias: number; motivo: string }>;
   };
   permisos: Array<{ id: number; tipo: string; fechaDesde: string; fechaHasta: string; medioDia: boolean; estado: string; motivo: string }>;

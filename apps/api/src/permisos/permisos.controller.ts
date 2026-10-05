@@ -27,6 +27,8 @@ const solicitudSchema = z.object({
   medioDia: z.boolean().default(false),
   motivo: z.string().trim().min(3, 'El motivo es obligatorio (minimo 3 caracteres)'),
   empleadoId: z.number().int().optional(),
+  documento: z.enum(['formulario', 'cronica', 'otro']).optional(),
+  documentoDetalle: z.string().trim().max(200).optional(),
 });
 
 const rechazoSchema = z.object({

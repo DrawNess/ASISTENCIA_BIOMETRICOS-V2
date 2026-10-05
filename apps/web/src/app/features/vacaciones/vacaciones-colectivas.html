@@ -1,0 +1,191 @@
+<!-- Vacaciones colectivas (ADR-060), con el diseño de Permisos v2. -->
+<div class="permisos-v2">
+  <div class="pd-barra">
+    <a class="pd-volver" routerLink="/permisos/vacaciones"><i aria-hidden="true" class="pi pi-arrow-left"></i>Vacaciones</a>
+    <span class="pm-muted">/</span>
+    <span class="pd-folio">Vacaciones colectivas</span>
+  </div>
+  <div class="pm-encabezado">
+    <div class="pm-encabezado-texto">
+      <h1>Vacaciones colectivas</h1>
+      <p>Un comunicado de la empresa para toda la gente o algunas sucursales. A cada persona le descuenta los días hábiles de su horario.</p>
+    </div>
+  </div>
+
+  <!-- ============ La nueva ============ -->
+  <section class="pm-card vc-seccion">
+    <div class="vc-seccion-cab">
+      <div>
+        <h2 class="pm-h2">Nueva vacación colectiva</h2>
+        <p>Primero mira quiénes entran: quien ya tiene un permiso esos días o entró después queda fuera.</p>
+      </div>
+    </div>
+    <div class="vc-form">
+      <div class="vc-fila-campos">
+        <label class="vc-campo">
+          <span>Desde</span>
+          <p-datepicker inputId="col-desde" dateFormat="dd/mm/yy" [showIcon]="true" appendTo="body" styleClass="w-full" [ngModel]="desde()" (ngModelChange)="cambio(desde, $event)" />
+        </label>
+        <label class="vc-campo">
+          <span>Hasta</span>
+          <p-datepicker
+            inputId="col-hasta"
+            dateFormat="dd/mm/yy"
+            [showIcon]="true"
+            appendTo="body"
+            styleClass="w-full"
+            [minDate]="desde()"
+            [ngModel]="hasta()"
+            (ngModelChange)="cambio(hasta, $event)"
+          />
+        </label>
+        @if (unDia()) {
+          <label class="vc-campo">
+            <span>Jornada</span>
+            <span class="flex h-10 items-center gap-2 text-sm font-normal">
+              <p-checkbox [binary]="true" inputId="col-medio" [ngModel]="medioDia()" (ngModelChange)="cambio(medioDia, $event)" />
+              Medio día
+            </span>
+          </label>
+        }
+      </div>
+      <div class="vc-fila-campos">
+        <label class="vc-campo">
+          <span>Motivo</span>
+          <input pInputText id="col-motivo" maxlength="200" placeholder="Ej: Fin de año" [ngModel]="motivo()" (ngModelChange)="cambio(motivo, $event)" />
+        </label>
+        <label class="vc-campo">
+          <span>Comunicado</span>
+          <input pInputText id="col-comunicado" maxlength="200" placeholder="Ej: Comunicado RRHH 015/2025" [ngModel]="comunicado()" (ngModelChange)="cambio(comunicado, $event)" />
+        </label>
+      </div>
+      <div class="vc-campo">
+        <span>Para quién</span>
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="pm-seg" role="tablist" aria-label="Para quién">
+            <button type="button" role="tab" [attr.aria-selected]="todaLaEmpresa()" [class.on]="todaLaEmpresa()" (click)="cambio(todaLaEmpresa, true)">
+              Toda la empresa
+            </button>
+            <button type="button" role="tab" [attr.aria-selected]="!todaLaEmpresa()" [class.on]="!todaLaEmpresa()" (click)="cambio(todaLaEmpresa, false)">
+              Algunas sucursales
+            </button>
+          </div>
+          @if (!todaLaEmpresa()) {
+            @for (s of sucursales(); track s.id) {
+              <label class="flex items-center gap-1.5 text-sm" [title]="s.nombre">
+                <p-checkbox [binary]="true" [inputId]="'col-suc-' + s.id" [ngModel]="elegidas().includes(s.id)" (ngModelChange)="alternarSucursal(s.id, $event)" />
+                {{ s.codigo }}
+              </label>
+            }
+          }
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="pm-btn pm-btn-suave" [disabled]="!completa() || mirando()" (click)="mirar()">
+          <i aria-hidden="true" class="pi" [class.pi-eye]="!mirando()" [class.pi-spin]="mirando()" [class.pi-spinner]="mirando()"></i>Ver quiénes entran
+        </button>
+        @if (previa(); as p) {
+          <button type="button" class="pm-btn pm-btn-primario" [disabled]="!p.entran || guardando()" (click)="registrar()">
+            <i aria-hidden="true" class="pi" [class.pi-check]="!guardando()" [class.pi-spin]="guardando()" [class.pi-spinner]="guardando()"></i>
+            Registrar para {{ p.entran }} {{ p.entran === 1 ? 'persona' : 'personas' }}
+          </button>
+        }
+      </div>
+    </div>
+
+    @if (previa(); as p) {
+      <div class="vc-scroll">
+        <table class="vc-tabla">
+          <thead>
+            <tr>
+              <th>Persona</th>
+              <th>Sucursal</th>
+              <th>Área</th>
+              <th class="vc-der">Días hábiles</th>
+              <th>Queda</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (x of p.personas; track x.empleadoId) {
+              <tr>
+                <td>
+                  <strong>{{ x.nombre }}</strong>
+                  <span class="vc-sub">ID {{ x.pin }}</span>
+                </td>
+                <td>{{ x.sucursal }}</td>
+                <td>{{ x.area ?? '—' }}</td>
+                <td class="vc-der">{{ x.fuera ? '—' : dias(x.dias) }}</td>
+                <td>
+                  @if (x.fuera) {
+                    <span class="pm-pill vc-pill-gris">Fuera: {{ x.fuera }}</span>
+                  } @else {
+                    <span class="pm-pill vc-pill-verde">Entra</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="vc-nota">
+        {{ p.entran }} {{ p.entran === 1 ? 'persona entra' : 'personas entran' }} · {{ p.quedanFuera }}
+        {{ p.quedanFuera === 1 ? 'queda' : 'quedan' }} fuera. A cada una se le crea un permiso de vacación aprobado con este
+        comunicado; con el ERP conectado, va como licencia.
+      </p>
+    }
+  </section>
+
+  <!-- ============ Registradas ============ -->
+  <section class="pm-card vc-seccion">
+    <div class="vc-seccion-cab">
+      <div>
+        <h2 class="pm-h2">Registradas</h2>
+      </div>
+    </div>
+    @if (lista(); as l) {
+      @if (l.length) {
+        <div class="vc-scroll">
+          <table class="vc-tabla">
+            <thead>
+              <tr>
+                <th>Fechas</th>
+                <th>Motivo</th>
+                <th>Comunicado</th>
+                <th>Para quién</th>
+                <th class="vc-der">Personas</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (c of l; track c.id) {
+                <tr>
+                  <td class="vc-fecha" [class.pm-muted]="c.anulada">{{ rango(c) }}</td>
+                  <td [class.pm-muted]="c.anulada">{{ c.motivo }}</td>
+                  <td [class.pm-muted]="c.anulada">{{ c.comunicado }}</td>
+                  <td [class.pm-muted]="c.anulada">{{ c.alcance ? c.alcance.join(', ') : 'Toda la empresa' }}</td>
+                  <td class="vc-der" [class.pm-muted]="c.anulada">{{ c.anulada ? '—' : c.personas }}</td>
+                  <td class="vc-der">
+                    @if (c.anulada) {
+                      <span class="pm-pill vc-pill-gris">Anulada</span>
+                    } @else {
+                      <button type="button" class="pm-lnk pm-lnk-rojo" (click)="anular(c)">Anular</button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <div class="pm-vacio">
+          <span class="pm-vacio-icono"><i aria-hidden="true" class="pi pi-users"></i></span>
+          <p>Todavía no hay vacaciones colectivas.</p>
+        </div>
+      }
+    } @else {
+      <p class="pm-muted px-5 pb-5">Cargando…</p>
+    }
+  </section>
+</div>
+
+<p-confirmdialog [style]="{ width: '28rem' }" />

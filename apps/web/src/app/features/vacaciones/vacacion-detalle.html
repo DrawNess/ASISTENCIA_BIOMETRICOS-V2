@@ -1,66 +1,76 @@
+<!-- Vacaciones de una persona (ADR-060), con el diseño de Permisos v2. -->
 @if (cargando() && !datos()) {
-  <div class="text-gx-muted py-10 text-center text-sm">Calculando...</div>
+  <div class="text-gx-muted py-10 text-center text-sm">Calculando…</div>
 } @else if (datos(); as d) {
-  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-    <p-button label="Volver" icon="pi pi-arrow-left" severity="secondary" [text]="true" (onClick)="volver()" />
-    <div class="flex flex-wrap gap-2">
+  <div class="permisos-v2">
+    <div class="pd-barra">
+      <a class="pd-volver" routerLink="/permisos/vacaciones"><i aria-hidden="true" class="pi pi-arrow-left"></i>Vacaciones</a>
+      <span class="pm-muted">/</span>
+      <span class="pd-folio">{{ d.empleado.nombre }}</span>
+      <span class="pd-espacio"></span>
       @if (esGestor()) {
-        <p-button label="Ficha del empleado" icon="pi pi-id-card" severity="secondary" [text]="true" [routerLink]="['/empleados', d.empleado.id, 'ficha']" />
-        <p-button label="Registrar dias tomados" icon="pi pi-pencil" severity="secondary" [outlined]="true" (onClick)="abrirAjuste()" />
+        <a class="pm-btn pm-btn-suave pd-btn-alto" [routerLink]="['/empleados', d.empleado.id, 'ficha']">
+          <i aria-hidden="true" class="pi pi-id-card"></i>Ficha
+        </a>
+        <a class="pm-btn pm-btn-suave pd-btn-alto" [routerLink]="['/permisos/vacaciones', d.empleado.id, 'kardex']">
+          <i aria-hidden="true" class="pi pi-print"></i>Kardex para firmar
+        </a>
       }
-      <p-button
-        label="Solicitar vacacion"
-        icon="pi pi-plus"
-        routerLink="/permisos/nuevo"
-        [queryParams]="{ tipo: 'vacacion', empleadoId: esGestor() ? d.empleado.id : null }"
-      />
     </div>
-  </div>
 
-  <div class="mb-4 flex items-center gap-3">
-    @if (d.empleado.fotoUrl) {
-      <img [src]="d.empleado.fotoUrl" [alt]="d.empleado.nombre" class="size-12 rounded-full object-cover" />
-    } @else {
-      <span class="bg-gx-active text-gx-primary grid size-12 place-items-center rounded-full text-sm font-bold">
-        {{ iniciales(d.empleado.nombre) }}
+    <!-- La persona -->
+    <section class="pm-card pd-cab">
+      <span class="pm-foto" aria-hidden="true">
+        @if (d.empleado.fotoUrl) {
+          <img [src]="d.empleado.fotoUrl" alt="" />
+        } @else {
+          {{ iniciales(d.empleado.nombre) }}
+        }
       </span>
-    }
-    <div>
-      <h1 class="leading-tight">{{ d.empleado.nombre }}</h1>
-      <div class="text-gx-muted text-sm">
-        <span class="text-gx-primary font-mono text-xs font-bold">ID {{ d.empleado.pin }}</span>
-        · {{ d.empleado.sucursal.nombre }}
-        @if (d.empleado.area) {
-          · {{ d.empleado.area.nombre }}
-        }
-        @if (d.empleado.cargo) {
-          · {{ d.empleado.cargo }}
-        }
+      <div class="pd-cab-texto">
+        <div class="pd-cab-titulo">
+          <h1>{{ d.empleado.nombre }}</h1>
+        </div>
+        <span class="pm-muted">
+          <span class="pm-id">ID {{ d.empleado.pin }}</span>
+          · {{ d.empleado.sucursal.nombre }}
+          @if (d.empleado.area) {
+            · {{ d.empleado.area.nombre }}
+          }
+          @if (d.empleado.cargo) {
+            · {{ d.empleado.cargo }}
+          }
+        </span>
       </div>
-    </div>
-  </div>
+    </section>
 
-  <app-vacacion-resumen
-    [datos]="d"
-    [puedeEditar]="esGestor()"
-    (registrar)="abrirAjuste($event)"
-    (eliminarAjuste)="deshacerAjuste($event)"
-  />
+    <app-vacacion-resumen
+      [datos]="d"
+      [puedeEditar]="esGestor()"
+      (registrarSinFechas)="abrirAjuste($event)"
+      (eliminarAjuste)="deshacerAjuste($event)"
+    />
+  </div>
 
   <p-confirmdialog [style]="{ width: '28rem' }" />
 
-  <!-- Ajuste de RRHH -->
+  <!-- Dias sin fecha: cronica laboral, saldo inicial, correcciones, pagados al retiro -->
   <p-dialog
-    header="Registrar dias tomados"
+    header="Registrar sin fechas"
+    styleClass="vc-dialogo"
     [visible]="ajustando()"
     (visibleChange)="ajustando.set($event)"
     [modal]="true"
-    [style]="{ width: '34rem', maxWidth: '95vw' }"
+    [style]="{ width: '36rem', maxWidth: '95vw' }"
     [draggable]="false"
   >
     <div class="flex flex-col gap-4">
-      <label class="flex flex-col gap-1.5">
-        <span class="text-gx-muted text-xs font-semibold">Que se registra</span>
+      <p class="text-gx-muted m-0 text-sm">
+        Para lo que no tiene fechas, como "según crónica laboral". Si sabe las fechas, mejor "Registrar vacación": cuenta los
+        días hábiles y la reincorporación solo.
+      </p>
+      <label class="vc-campo">
+        <span>Qué se registra</span>
         <p-select
           appendTo="body"
           [options]="tiposAjuste"
@@ -72,65 +82,57 @@
         />
       </label>
 
-      <div>
-        <div class="text-gx-muted mb-1.5 text-xs font-semibold">A que gestion pertenece</div>
-        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          @for (g of gestionesElegibles(); track g.numero) {
-            <button
-              type="button"
-              class="border-gx-border hover:border-gx-primary rounded-lg border p-2 text-left text-xs"
-              [class.ring-2]="gestion() === g.numero"
-              [class.ring-gx-primary]="gestion() === g.numero"
-              [class.bg-gx-active]="gestion() === g.numero"
-              (click)="gestion.set(g.numero)"
-            >
-              <div class="text-gx-navy font-mono font-bold">{{ g.cerrada ? 'Gestion ' + g.numero : 'En curso' }}</div>
-              <div class="text-gx-muted">{{ mesAnio(g.desde) }} → {{ mesAnio(g.hasta) }}</div>
-              <div class="mt-1 tabular-nums">
-                <b>{{ g.cerrada ? '+' + g.ganados : '0' }}</b>
-                @if (g.cerrada) {
-                  <span class="text-gx-muted">· usados {{ dias(g.usados) }} · quedan {{ dias(g.quedan) }}</span>
-                }
-              </div>
-            </button>
-          }
-          <button
-            type="button"
-            class="border-gx-border hover:border-gx-primary rounded-lg border border-dashed p-2 text-left text-xs"
-            [class.ring-2]="gestion() === null"
-            [class.ring-gx-primary]="gestion() === null"
-            [class.bg-gx-active]="gestion() === null"
-            (click)="gestion.set(null)"
-          >
-            <div class="text-gx-navy font-bold">Sin asignar</div>
-            <div class="text-gx-muted">Solo afecta el saldo total</div>
-          </button>
-        </div>
-      </div>
+      <label class="vc-campo">
+        <span>Gestión</span>
+        <p-select
+          appendTo="body"
+          [options]="opcionesGestion()"
+          optionLabel="label"
+          optionValue="value"
+          [ngModel]="gestion()"
+          (ngModelChange)="gestion.set($event)"
+          styleClass="w-full"
+        />
+      </label>
 
-      <div class="grid gap-3 sm:grid-cols-[8rem_1fr]">
-        <label class="flex flex-col gap-1.5">
-          <span class="text-gx-muted text-xs font-semibold">Dias habiles</span>
+      <div class="grid gap-3 sm:grid-cols-[9rem_1fr]">
+        <label class="vc-campo">
+          <span>Días hábiles</span>
           <input type="number" min="0.5" step="0.5" pInputText [ngModel]="cantidad()" (ngModelChange)="cantidad.set($event === '' ? null : +$event)" />
         </label>
         <div class="text-gx-muted self-end pb-2 text-sm">
           @if (cantidad(); as n) {
-            {{ resta() ? 'Descuenta' : 'Suma' }} <b class="text-gx-ink">{{ dias(n) }}</b> dias · el saldo pasa de
-            <b class="text-gx-ink">{{ dias(d.resumen.saldo) }}</b> a
+            {{ resta() ? 'Descuenta' : 'Suma' }} <b class="text-gx-ink">{{ dias(n) }}</b> días · el saldo pasa de
+            <b class="text-gx-ink">{{ dias(d.resumen.saldoConDuodecimas) }}</b> a
             <b [class.text-gx-danger]="saldoDespues() < 0" class="text-gx-ink">{{ dias(saldoDespues()) }}</b>
           } @else {
-            Los dias van siempre en positivo; el tipo decide si suman o descuentan.
+            Los días van en positivo; el tipo decide si suman o descuentan.
           }
         </div>
       </div>
 
-      <label class="flex flex-col gap-1.5">
-        <span class="text-gx-muted text-xs font-semibold">Motivo (obligatorio, queda en auditoria)</span>
+      <label class="vc-campo">
+        <span>Documento de autorización</span>
+        <p-select
+          appendTo="body"
+          [options]="documentos"
+          optionLabel="label"
+          optionValue="value"
+          [showClear]="true"
+          placeholder="Sin documento"
+          [ngModel]="documento()"
+          (ngModelChange)="documento.set($event)"
+          styleClass="w-full"
+        />
+      </label>
+
+      <label class="vc-campo">
+        <span>Detalle (obligatorio, sale en el kardex)</span>
         <textarea
           pTextarea
           rows="3"
           class="w-full"
-          placeholder="Ej: vacacion tomada del 8 al 19 de julio de 2024, antes del sistema"
+          placeholder="Ej: según crónica laboral de 30/05/2025"
           [ngModel]="motivo()"
           (ngModelChange)="motivo.set($event)"
         ></textarea>

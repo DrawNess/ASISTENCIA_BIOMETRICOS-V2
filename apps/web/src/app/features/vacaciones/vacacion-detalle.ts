@@ -1,5 +1,4 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { Location } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -14,20 +13,22 @@ import { AuthService } from '../../core/auth.service';
 import { ApiService } from '../../core/api.service';
 import { VacacionResumen } from './vacacion-resumen';
 import {
+  DOCUMENTOS,
   TIPO_AJUSTE,
   dias,
+  fechaCorta,
   iniciales,
-  mesAnio,
   type AjusteDto,
   type DetalleVacacionDto,
+  type DocumentoVacacion,
   type TipoAjuste,
 } from './vacaciones-modelo';
 
 /**
- * Una persona: su saldo contado gestion por gestion, y el registro de
- * ajustes de RRHH (dias tomados antes del sistema, saldo inicial,
- * correcciones, compensacion al retiro). Cada ajuste pide motivo y queda
- * auditado.
+ * Una persona: su kardex de vacaciones gestion por gestion (ADR-060). RRHH
+ * registra aca lo que no tiene fechas (cronica laboral, saldo inicial,
+ * correcciones, pagados al retiro), con su documento; lo que tiene fechas va
+ * como permiso aprobado, con la Nueva solicitud. Todo queda auditado.
  */
 @Component({
   selector: 'app-vacacion-detalle',
@@ -51,7 +52,6 @@ export class VacacionDetalle implements OnInit {
   private readonly toast = inject(MessageService);
   private readonly confirmar = inject(ConfirmationService);
   private readonly route = inject(ActivatedRoute);
-  private readonly location = inject(Location);
 
   readonly empleadoId = Number(this.route.snapshot.paramMap.get('empleadoId'));
   readonly datos = signal<DetalleVacacionDto | null>(null);
@@ -66,27 +66,29 @@ export class VacacionDetalle implements OnInit {
   readonly gestion = signal<number | null>(null);
   readonly cantidad = signal<number | null>(null);
   readonly motivo = signal('');
+  readonly documento = signal<DocumentoVacacion | null>('cronica');
 
   readonly tiposAjuste = TIPO_AJUSTE;
+  readonly documentos = DOCUMENTOS.filter((x) => x.value !== 'colectiva');
   readonly dias = dias;
   readonly iniciales = iniciales;
-  readonly mesAnio = mesAnio;
 
   /** Si el tipo elegido descuenta o suma, para decirlo antes de guardar. */
   readonly resta = computed(() => TIPO_AJUSTE.find((t) => t.value === this.tipo())?.resta ?? true);
 
-  /** Gestiones a las que se puede asignar el ajuste (cerradas y la actual). */
-  readonly gestionesElegibles = computed(() => {
-    const r = this.datos()?.resumen;
-    if (!r) return [];
-    return r.enCurso ? [...r.gestiones, r.enCurso] : r.gestiones;
-  });
+  /** Las gestiones del kardex, con sus fechas exactas, para elegir donde va. */
+  readonly opcionesGestion = computed(() =>
+    (this.datos()?.libro.filas ?? []).map((f) => ({
+      value: f.numero,
+      label: `${f.numero}. ${fechaCorta(f.desde)} al ${fechaCorta(f.hasta)}${f.enCurso ? ' (en curso)' : ''}`,
+    })),
+  );
 
   readonly saldoDespues = computed(() => {
     const r = this.datos()?.resumen;
     const n = this.cantidad() ?? 0;
     if (!r) return 0;
-    return Math.round((r.saldo + (this.resta() ? -n : n)) * 10) / 10;
+    return Math.round((r.saldoConDuodecimas + (this.resta() ? -n : n)) * 100) / 100;
   });
 
   async ngOnInit(): Promise<void> {
@@ -102,19 +104,13 @@ export class VacacionDetalle implements OnInit {
     }
   }
 
-  volver(): void {
-    if (window.history.length > 1) this.location.back();
-  }
-
-  /** Abre el registro; con `numero` viene desde una tarjeta de gestion. */
+  /** Abre el registro sin fechas; sin gestion elegida, propone la primera (donde suele ir lo historico). */
   abrirAjuste(numero: number | null = null): void {
     this.tipo.set('tomada_previa');
-    // Sin gestion elegida, la mas antigua que todavia tiene dias: es donde
-    // suelen ir los dias historicos.
-    const primera = this.gestionesElegibles().find((g) => g.cerrada && g.quedan > 0);
-    this.gestion.set(numero ?? primera?.numero ?? null);
+    this.gestion.set(numero ?? this.datos()?.libro.filas[0]?.numero ?? null);
     this.cantidad.set(null);
     this.motivo.set('');
+    this.documento.set('cronica');
     this.ajustando.set(true);
   }
 
@@ -122,7 +118,7 @@ export class VacacionDetalle implements OnInit {
   deshacerAjuste(a: AjusteDto): void {
     this.confirmar.confirm({
       header: 'Deshacer este registro',
-      message: `Se quita "${a.motivo}" (${a.dias > 0 ? '+' : ''}${dias(a.dias)} dias). El saldo se recalcula solo.`,
+      message: `Se quita "${a.motivo}" (${a.dias > 0 ? '+' : ''}${dias(a.dias)} días). El saldo se recalcula solo.`,
       icon: 'pi pi-undo',
       acceptLabel: 'Deshacer',
       rejectLabel: 'Cancelar',
@@ -153,8 +149,9 @@ export class VacacionDetalle implements OnInit {
         dias: n,
         tipo: this.tipo(),
         motivo: this.motivo().trim(),
+        documento: this.documento(),
       });
-      this.toast.add({ severity: 'success', summary: 'Ajuste registrado' });
+      this.toast.add({ severity: 'success', summary: 'Registrado' });
       this.ajustando.set(false);
       await this.cargar();
     } catch (e) {

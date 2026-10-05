@@ -1,228 +1,170 @@
-<div class="mb-2 flex flex-wrap items-end justify-between gap-3">
-  <div>
-    <h1>Vacaciones</h1>
-    <p class="text-gx-muted text-sm">
-      @if (esGestor()) {
-        Cuantos dias le corresponden a cada persona, cuantos tomo y a quien le toca programar.
-      } @else {
-        Tus dias ganados, los que ya tomaste y lo que te queda.
-      }
-    </p>
-  </div>
-  <div class="flex flex-wrap gap-2">
-    @if (esGestor()) {
-      @if (esAdmin()) {
-        <p-button label="Reglas" icon="pi pi-sliders-h" severity="secondary" [text]="true" (onClick)="abrirReglas()" />
-      }
-      <p-button
-        label="Importar datos"
-        icon="pi pi-file-excel"
-        severity="secondary"
-        [outlined]="true"
-        (onClick)="importarVisible.set(true)"
-      />
-    }
-    <p-button
-      label="Solicitar vacacion"
-      icon="pi pi-plus"
-      routerLink="/permisos/nuevo"
-      [queryParams]="{ tipo: 'vacacion' }"
-    />
-  </div>
-</div>
-
-<app-ausencias-nav />
-
-@if (cargando()) {
-  <div class="gx-card text-gx-muted py-12 text-center">Calculando saldos...</div>
-} @else if (!esGestor()) {
-  <!-- ======== Mis vacaciones ======== -->
-  @if (sinEmpleado()) {
-    <div class="gx-card text-gx-muted py-12 text-center">
-      Tu cuenta no esta vinculada a un empleado: pedile a RRHH que la vincule para ver tu saldo.
+<!-- Vacaciones v2 (ADR-060): el diseño de Permisos. Estilos en permisos-v2.css y vacaciones-v2.css. -->
+<div class="permisos-v2">
+  <div class="pm-encabezado">
+    <div class="pm-encabezado-texto">
+      <h1>Vacaciones</h1>
+      <p>
+        @if (esGestor()) {
+          El kardex de cada persona: lo que ganó, lo que gozó y lo que le queda.
+        } @else {
+          Tu kardex: lo que ganaste, lo que gozaste y lo que te queda.
+        }
+      </p>
     </div>
-  } @else if (mias(); as m) {
-    <app-vacacion-resumen [datos]="m" />
-  }
-} @else if (tablero(); as t) {
-  <!-- ======== Tablero de RRHH ======== -->
-  <div class="gx-card mb-4 flex flex-wrap items-center gap-x-5 gap-y-3 py-3!">
-    <div class="flex flex-wrap items-center gap-2">
-      <span class="text-gx-muted text-xs font-semibold uppercase">Sucursal</span>
-      <div class="border-gx-border inline-flex flex-wrap overflow-hidden rounded-lg border text-sm">
-        <button
-          type="button"
-          class="hover:bg-gx-hover border-gx-border border-r px-3 py-1.5"
-          [class.bg-gx-active]="sucursalId() === null"
-          [class.text-gx-primary]="sucursalId() === null"
-          [class.font-semibold]="sucursalId() === null"
-          (click)="elegirSucursal(null)"
-        >
+    @if (esGestor()) {
+      <a class="pm-btn pm-btn-suave pm-btn-pildora" routerLink="/permisos/vacaciones/colectivas">
+        <i aria-hidden="true" class="pi pi-users"></i>Vacaciones colectivas
+      </a>
+      <button type="button" class="pm-btn pm-btn-suave pm-btn-pildora" (click)="importarVisible.set(true)">
+        <i aria-hidden="true" class="pi pi-file-excel"></i>Importar datos
+      </button>
+      @if (esAdmin()) {
+        <button type="button" class="pm-btn pm-btn-suave pm-btn-pildora" (click)="abrirReglas()">
+          <i aria-hidden="true" class="pi pi-sliders-h"></i>Reglas
+        </button>
+      }
+    }
+    <a class="pm-btn pm-btn-primario pm-btn-pildora" routerLink="/permisos/nuevo" [queryParams]="{ tipo: 'vacacion' }">
+      <i aria-hidden="true" class="pi pi-plus"></i>Solicitar vacación
+    </a>
+  </div>
+
+  <app-ausencias-nav />
+
+  @if (cargando()) {
+    <p class="pm-muted">Calculando saldos…</p>
+  } @else if (!esGestor()) {
+    <!-- ======== Mis vacaciones ======== -->
+    @if (sinEmpleado()) {
+      <section class="pm-card pm-caja">
+        <p class="pm-muted">Tu cuenta no está vinculada a un empleado: pide a RRHH que la vincule para ver tu saldo.</p>
+      </section>
+    } @else if (mias(); as m) {
+      <app-vacacion-resumen [datos]="m" />
+    }
+  } @else if (tablero(); as t) {
+    <!-- ======== Tablero de RRHH ======== -->
+    <section class="pm-card vc-filtros">
+      <div class="pm-seg" role="tablist" aria-label="Sucursal">
+        <button type="button" role="tab" [attr.aria-selected]="sucursalId() === null" [class.on]="sucursalId() === null" (click)="elegirSucursal(null)">
           Todas
         </button>
-        @for (s of sucursales(); track s.id; let ultima = $last) {
-          <button
-            type="button"
-            class="hover:bg-gx-hover px-3 py-1.5"
-            [class.border-r]="!ultima"
-            [class.border-gx-border]="!ultima"
-            [class.bg-gx-active]="sucursalId() === s.id"
-            [class.text-gx-primary]="sucursalId() === s.id"
-            [class.font-semibold]="sucursalId() === s.id"
-            [title]="s.nombre"
-            (click)="elegirSucursal(s.id)"
-          >
+        @for (s of sucursales(); track s.id) {
+          <button type="button" role="tab" [attr.aria-selected]="sucursalId() === s.id" [class.on]="sucursalId() === s.id" [title]="s.nombre" (click)="elegirSucursal(s.id)">
             {{ s.codigo }}
           </button>
         }
       </div>
-    </div>
-    <label class="flex items-center gap-2 text-sm">
-      <p-checkbox [binary]="true" [ngModel]="soloAlertas()" (ngModelChange)="soloAlertas.set($event)" />
-      Solo con alertas
-    </label>
-    <div class="ml-auto">
-      <input
-        pInputText
-        class="w-52"
-        placeholder="Buscar por nombre o ID"
-        [ngModel]="busqueda()"
-        (ngModelChange)="escribirBusqueda($event)"
-      />
-    </div>
-  </div>
+      <label class="flex items-center gap-2 text-sm">
+        <p-checkbox [binary]="true" [ngModel]="soloAlertas()" (ngModelChange)="soloAlertas.set($event)" />
+        Solo con alertas
+      </label>
+      <input pInputText class="vc-buscar" placeholder="Buscar por nombre o ID" [ngModel]="busqueda()" (ngModelChange)="escribirBusqueda($event)" />
+    </section>
 
-  <div class="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-    <div class="gx-card">
-      <div class="text-gx-muted text-[0.68rem] font-semibold tracking-wider uppercase">Dias pendientes en total</div>
-      <div class="text-2xl font-bold tabular-nums">{{ dias(t.totales.diasPendientes) }} <span class="text-gx-muted text-sm font-normal">dias habiles</span></div>
+    <div class="vc-kpis">
+      <section class="pm-card vc-kpi">
+        <span class="pm-lbl">Saldo de todos</span>
+        <strong>{{ dias(totalSaldo()) }}<small>días, con duodécimas</small></strong>
+      </section>
+      <section class="pm-card vc-kpi">
+        <span class="pm-lbl">2 gestiones o más sin tomar</span>
+        <strong [class.pm-malo]="t.totales.conAcumulacion > 0">{{ t.totales.conAcumulacion }}<small>personas</small></strong>
+      </section>
+      <section class="pm-card vc-kpi">
+        <span class="pm-lbl">De vacación hoy</span>
+        <strong>{{ t.totales.deVacacionHoy }}<small>personas</small></strong>
+      </section>
+      <section class="pm-card vc-kpi">
+        <span class="pm-lbl">Sin fecha de ingreso</span>
+        <strong [class.pm-amarillo]="t.totales.sinFechaIngreso > 0">{{ t.totales.sinFechaIngreso }}<small>por cargar</small></strong>
+      </section>
     </div>
-    <div class="gx-card">
-      <div class="text-gx-muted text-[0.68rem] font-semibold tracking-wider uppercase">Con 2 gestiones o mas sin tomar</div>
-      <div class="text-2xl font-bold tabular-nums" [class.text-gx-danger]="t.totales.conAcumulacion > 0">
-        {{ t.totales.conAcumulacion }} <span class="text-gx-muted text-sm font-normal">personas</span>
-      </div>
-    </div>
-    <div class="gx-card">
-      <div class="text-gx-muted text-[0.68rem] font-semibold tracking-wider uppercase">De vacacion hoy</div>
-      <div class="text-2xl font-bold tabular-nums">{{ t.totales.deVacacionHoy }} <span class="text-gx-muted text-sm font-normal">personas</span></div>
-    </div>
-    <div class="gx-card">
-      <div class="text-gx-muted text-[0.68rem] font-semibold tracking-wider uppercase">Sin fecha de ingreso</div>
-      <div class="text-2xl font-bold tabular-nums" [class.text-gx-warn]="t.totales.sinFechaIngreso > 0">
-        {{ t.totales.sinFechaIngreso }}
-        @if (t.totales.sinFechaIngreso > 0) {
-          <span class="text-gx-muted text-sm font-normal">cargar</span>
-        }
-      </div>
-    </div>
-  </div>
 
-  <div class="gx-card p-0! overflow-hidden">
-    <div class="overflow-x-auto">
-      <table class="w-full text-sm">
-        <thead>
-          <tr class="text-gx-navy bg-gx-active/40 border-gx-border-soft border-b text-xs uppercase">
-            <th class="hover:text-gx-primary cursor-pointer px-4 py-2 text-left" (click)="ordenarPor('nombre')">
-              Persona {{ flecha('nombre') }}
-            </th>
-            <th class="hover:text-gx-primary cursor-pointer px-3 py-2 text-left" (click)="ordenarPor('ingreso')">
-              Ingreso {{ flecha('ingreso') }}
-            </th>
-            <th class="px-3 py-2 text-left">Tomados / ganados</th>
-            <th class="hover:text-gx-primary cursor-pointer px-3 py-2 text-right" (click)="ordenarPor('saldo')">
-              Saldo {{ flecha('saldo') }}
-            </th>
-            <th class="px-3 py-2 text-left">Proxima gestion</th>
-            <th class="hover:text-gx-primary cursor-pointer px-3 py-2 text-left" (click)="ordenarPor('acumuladas')">
-              Estado {{ flecha('acumuladas') }}
-            </th>
-            <th class="px-3 py-2"></th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (f of filas(); track f.empleadoId) {
-            <tr class="border-gx-border-soft hover:bg-gx-hover cursor-pointer border-b last:border-0" [routerLink]="['/permisos/vacaciones', f.empleadoId]">
-              <td class="px-4 py-2">
-                <div class="flex items-center gap-3">
-                  @if (f.fotoUrl) {
-                    <img [src]="f.fotoUrl" [alt]="f.nombre" class="size-9 shrink-0 rounded-full object-cover" />
-                  } @else {
-                    <span class="bg-gx-active text-gx-primary grid size-9 shrink-0 place-items-center rounded-full text-xs font-bold">
-                      {{ iniciales(f.nombre) }}
-                    </span>
-                  }
-                  <div class="min-w-0">
-                    <div class="truncate font-semibold">{{ f.nombre }}</div>
-                    <div class="text-gx-muted text-xs">
-                      <span class="text-gx-primary font-mono font-bold">ID {{ f.pin }}</span>
-                      · {{ f.sucursal }}
-                      @if (f.area) {
-                        · {{ f.area }}
+    <section class="pm-card vc-seccion">
+      <div class="vc-scroll">
+        <table class="vc-tabla">
+          <thead>
+            <tr>
+              <th class="cursor-pointer" (click)="ordenarPor('nombre')">Persona {{ flecha('nombre') }}</th>
+              <th class="cursor-pointer" (click)="ordenarPor('ingreso')">Ingreso {{ flecha('ingreso') }}</th>
+              <th>Próximo aniversario</th>
+              <th class="vc-der">Gozados</th>
+              <th class="vc-der cursor-pointer" (click)="ordenarPor('saldo')">Saldo {{ flecha('saldo') }}</th>
+              <th class="vc-der">Puede pedir ya</th>
+              <th class="cursor-pointer" (click)="ordenarPor('acumuladas')">Estado {{ flecha('acumuladas') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (f of filas(); track f.empleadoId) {
+              <tr class="vc-clic" [routerLink]="['/permisos/vacaciones', f.empleadoId]">
+                <td>
+                  <div class="vc-persona">
+                    <span class="pm-foto" aria-hidden="true">
+                      @if (f.fotoUrl) {
+                        <img [src]="f.fotoUrl" alt="" loading="lazy" />
+                      } @else {
+                        {{ iniciales(f.nombre) }}
                       }
+                    </span>
+                    <div class="min-w-0">
+                      <strong>{{ f.nombre }}</strong>
+                      <span class="vc-sub"><span class="pm-id">ID {{ f.pin }}</span> · {{ f.sucursal }}@if (f.area) { · {{ f.area }} }</span>
                     </div>
                   </div>
-                </div>
-              </td>
-              <td class="px-3 py-2 tabular-nums">
-                @if (f.fechaIngreso) {
-                  <div>{{ fechaCorta(f.fechaIngreso) }}</div>
-                  <div class="text-gx-muted text-xs">{{ textoAntiguedad(f.antiguedad) }}</div>
-                } @else {
-                  <span class="text-gx-danger text-xs font-semibold">Sin cargar</span>
-                }
-              </td>
-              <td class="px-3 py-2">
-                @let usados = f.tomados + f.tomadosPrevios;
-                @let base = f.ganados + f.ajustesAFavor;
-                <div class="text-sm tabular-nums">
-                  <b>{{ dias(usados) }}</b><span class="text-gx-muted"> de {{ dias(base) }}</span>
-                </div>
-                <div class="bg-gx-border-soft mt-1 flex h-1.5 w-28 overflow-hidden rounded-full">
-                  <i class="bg-chart-2 block h-full" [style.width.%]="base > 0 ? Math.min(100, (100 * usados) / base) : 0"></i>
-                </div>
-              </td>
-              <td class="px-3 py-2 text-right text-base font-bold tabular-nums" [class.text-gx-danger]="f.saldo < 0">
-                {{ dias(f.saldo) }}
-              </td>
-              <td class="px-3 py-2 text-xs tabular-nums">
-                @if (f.proximaGestion; as g) {
-                  {{ fechaCorta(g.cierra) }} <span class="text-gx-muted">· +{{ g.dias }}</span>
-                } @else {
-                  <span class="text-gx-muted">—</span>
-                }
-              </td>
-              <td class="px-3 py-2">
-                <div class="flex flex-wrap gap-1">
-                  @if (f.deVacacionHoy) {
-                    <p-tag severity="success" value="De vacacion hoy" />
+                </td>
+                <td class="vc-fecha">
+                  @if (f.fechaIngreso) {
+                    {{ fechaCorta(f.fechaIngreso) }}
+                    <span class="vc-sub">{{ textoAntiguedad(f.antiguedad) }}</span>
+                  } @else {
+                    <span class="pm-malo">Sin cargar</span>
                   }
-                  @for (a of alertasVisibles(f); track a) {
-                    <p-tag [severity]="severidadAlerta(a)" [value]="textoAlerta(a, f)" />
+                </td>
+                <td class="vc-fecha">
+                  @if (f.proximaGestion; as g) {
+                    {{ fechaCorta(g.cierra) }}
+                    <span class="vc-sub">suma {{ g.dias }} días</span>
+                  } @else {
+                    —
                   }
-                  @if (!f.deVacacionHoy && alertasVisibles(f).length === 0) {
-                    <span class="text-gx-muted text-xs">Al dia</span>
+                </td>
+                <td class="vc-der">{{ dias(f.tomados + f.tomadosPrevios) }}</td>
+                <td class="vc-der vc-fuerte" [class.pm-malo]="f.saldoConDuodecimas < 0">
+                  {{ dias(f.saldoConDuodecimas) }}
+                  @if (f.proporcionalEnCurso) {
+                    <span class="vc-sub">{{ dias(f.proporcionalEnCurso) }} en curso</span>
                   }
-                </div>
-              </td>
-              <td class="px-3 py-2 text-right whitespace-nowrap">
-                <p-button label="Ver detalle" icon="pi pi-external-link" size="small" [text]="true" [routerLink]="['/permisos/vacaciones', f.empleadoId]" />
-              </td>
-            </tr>
-          } @empty {
-            <tr>
-              <td colspan="7" class="text-gx-muted px-4 py-8 text-center">Nadie coincide con el filtro.</td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-  </div>
-  <p class="text-gx-muted mt-2 text-xs">
-    Dias habiles segun la ley boliviana: 15 de 1 a 5 anios, 20 de 5 a 10, 30 desde 10 (LGT art. 44). Los
-    permisos «Vacacion» y «A cuenta de vacacion» aprobados descuentan; feriados y descansos no.
-  </p>
-
+                </td>
+                <td class="vc-der" [class.pm-malo]="f.saldo < 0">{{ dias(f.saldo) }}</td>
+                <td>
+                  <div class="vc-pills">
+                    @if (f.deVacacionHoy) {
+                      <span class="pm-pill vc-pill-verde">De vacación hoy</span>
+                    }
+                    @for (a of alertasVisibles(f); track a) {
+                      <span class="pm-pill {{ pill(a) }}">{{ textoAlerta(a, f) }}</span>
+                    }
+                    @if (!f.deVacacionHoy && alertasVisibles(f).length === 0) {
+                      <span class="pm-muted text-xs">Al día</span>
+                    }
+                  </div>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="7" class="pm-muted py-8 text-center">Nadie coincide con el filtro.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="vc-nota">
+        Días hábiles según la ley boliviana: 15 de 1 a 5 años, 20 de 5 a 10 y 30 desde 10 (LGT art. 44). Descuentan las
+        vacaciones y los permisos "A cuenta de vacación" aprobados, y las vacaciones colectivas; los feriados y los descansos no.
+        "Puede pedir ya" es lo de las gestiones cumplidas, sin las duodécimas.
+      </p>
+    </section>
   <app-importar-personal [(visible)]="importarVisible" (importado)="cargarTablero()" />
 
   <!-- Reglas de la empresa (admin) -->
@@ -274,3 +216,4 @@
     </ng-template>
   </p-dialog>
 }
+</div>

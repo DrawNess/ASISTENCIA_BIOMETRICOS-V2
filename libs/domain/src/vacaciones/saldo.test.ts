@@ -112,8 +112,9 @@ describe('calcularSaldoVacaciones', () => {
     expect(r.enCurso?.hasta).toBe('2027-01-10');
     expect(r.saldo).toBe(0);
     expect(r.antiguedad).toEqual({ anios: 0, meses: 8 });
-    // 8 meses cumplidos de 15 dias: 10
-    expect(r.proporcionalEnCurso).toBe(10);
+    // 8 meses y 13 dias de 15 dias: 15 / 12 x (8 + 13/30) = 10,54
+    expect(r.proporcionalEnCurso).toBe(10.54);
+    expect(r.saldoConDuodecimas).toBe(10.54);
     expect(r.alertas).toEqual(['primer_anio']);
   });
 

@@ -1,0 +1,373 @@
+/*
+ * Vacaciones v2 (ADR-060): las piezas de Permisos (.permisos-v2, pm-*) mas lo
+ * propio de vacaciones (vc-*): el saldo, el kardex gestion por gestion, el
+ * detalle de cada vacacion y las colectivas. La hoja para firmar reusa las
+ * clases .hoja-* de la hoja de permiso.
+ */
+
+/* ---------- el saldo ---------- */
+.permisos-v2 .vc-saldo {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr);
+  gap: 18px 28px;
+  align-items: center;
+  padding: 20px 22px;
+}
+.permisos-v2 .vc-saldo-n {
+  font-size: 44px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--gx-azul);
+  font-variant-numeric: tabular-nums;
+}
+.permisos-v2 .vc-saldo-n small {
+  margin-left: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--gx-gris);
+}
+.permisos-v2 .vc-saldo-que {
+  margin-top: 6px;
+  font-size: var(--gx-texto-sm);
+  color: var(--gx-gris);
+}
+.permisos-v2 .vc-cuentas {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.permisos-v2 .vc-cuenta {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--pm-caja-gris);
+}
+.permisos-v2 .vc-cuenta strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 20px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--gx-texto);
+}
+.permisos-v2 .vc-cuenta span {
+  display: block;
+  font-size: var(--gx-texto-xs);
+  color: var(--gx-gris);
+}
+.permisos-v2 .vc-cuenta-destacada {
+  background: #e8f1ff;
+}
+.permisos-v2 .vc-cuenta-destacada strong {
+  color: var(--gx-azul);
+}
+.permisos-v2 .vc-datos {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--pm-borde-suave);
+  font-size: var(--gx-texto-sm);
+  color: var(--pm-gris-texto);
+}
+.permisos-v2 .vc-datos b {
+  color: var(--gx-texto);
+}
+
+/* ---------- secciones con tabla ---------- */
+.permisos-v2 .vc-seccion {
+  overflow: hidden;
+}
+.permisos-v2 .vc-seccion-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 16px 18px 12px;
+}
+.permisos-v2 .vc-seccion-cab > div {
+  flex: 1 1 260px;
+}
+.permisos-v2 .vc-seccion-cab p {
+  margin: 2px 0 0;
+  font-size: var(--gx-texto-sm);
+  color: var(--gx-gris);
+}
+.permisos-v2 .vc-scroll {
+  overflow-x: auto;
+}
+.permisos-v2 .vc-tabla {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--gx-texto-sm);
+}
+.permisos-v2 .vc-tabla th {
+  padding: 9px 12px;
+  border-top: 1px solid var(--pm-borde-suave);
+  border-bottom: 1px solid var(--pm-borde-suave);
+  background: var(--pm-caja-gris);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-align: left;
+  color: var(--gx-gris);
+  white-space: nowrap;
+}
+.permisos-v2 .vc-tabla td {
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--pm-borde-suave);
+  vertical-align: top;
+  color: var(--gx-texto);
+}
+.permisos-v2 .vc-tabla tbody tr:last-child td {
+  border-bottom: 0;
+}
+.permisos-v2 .vc-tabla .vc-n {
+  width: 36px;
+  color: var(--gx-gris);
+  font-variant-numeric: tabular-nums;
+}
+.permisos-v2 .vc-tabla .vc-der {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.permisos-v2 .vc-tabla .vc-fecha {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.permisos-v2 .vc-tabla .vc-fuerte {
+  font-weight: 800;
+}
+.permisos-v2 .vc-tabla tr.vc-clic {
+  cursor: pointer;
+}
+.permisos-v2 .vc-tabla tr.vc-clic:hover td {
+  background: var(--pm-fila-hover);
+}
+/* La gestion en curso: todavia no se cumplio, sus dias son duodecimas */
+.permisos-v2 .vc-tabla tr.vc-en-curso td {
+  background: #f6f9ff;
+}
+.permisos-v2 .vc-tabla tfoot td {
+  border-top: 1px solid var(--gx-borde);
+  border-bottom: 0;
+  font-weight: 800;
+}
+.permisos-v2 .vc-sub {
+  display: block;
+  margin-top: 1px;
+  font-size: var(--gx-texto-xs);
+  color: var(--gx-gris);
+  font-weight: 500;
+}
+.permisos-v2 .vc-nota {
+  margin: 0;
+  padding: 12px 18px 16px;
+  font-size: var(--gx-texto-xs);
+  color: var(--gx-gris);
+  border-top: 1px solid var(--pm-borde-suave);
+}
+
+/* ---------- tablero de RRHH ---------- */
+.permisos-v2 .vc-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 16px;
+}
+.permisos-v2 .vc-filtros .vc-buscar {
+  margin-left: auto;
+  width: 220px;
+}
+.permisos-v2 .vc-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.permisos-v2 .vc-kpi {
+  padding: 14px 16px;
+}
+.permisos-v2 .vc-kpi strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 26px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.permisos-v2 .vc-kpi strong small {
+  margin-left: 4px;
+  font-size: var(--gx-texto-sm);
+  font-weight: 600;
+  color: var(--gx-gris);
+}
+.permisos-v2 .vc-persona {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.permisos-v2 .vc-persona .pm-foto {
+  width: 36px;
+  height: 36px;
+  font-size: 12px;
+}
+.permisos-v2 .vc-persona strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.permisos-v2 .vc-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.permisos-v2 .vc-pill-rojo {
+  background: #fde8e7;
+  color: var(--pm-rojo);
+}
+.permisos-v2 .vc-pill-amarillo {
+  background: var(--pm-espera-fondo);
+  color: var(--pm-espera-texto);
+}
+.permisos-v2 .vc-pill-verde {
+  background: #e3f5e8;
+  color: var(--gx-verde-texto);
+}
+.permisos-v2 .vc-pill-gris {
+  background: #eef0f4;
+  color: var(--pm-gris-texto);
+}
+
+/* ---------- formularios (registro sin fechas, colectiva) ---------- */
+.permisos-v2 .vc-form {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+}
+.permisos-v2 .vc-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.permisos-v2 .vc-campo > span {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--pm-gris-texto);
+}
+.permisos-v2 .vc-fila-campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 14px;
+}
+.vc-dialogo .vc-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.vc-dialogo .vc-campo > span {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-gx-muted);
+}
+
+@media (max-width: 900px) {
+  .permisos-v2 .vc-saldo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .permisos-v2 .vc-cuentas,
+  .permisos-v2 .vc-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .permisos-v2 .vc-filtros .vc-buscar {
+    margin-left: 0;
+    width: 100%;
+  }
+}
+
+/* ---------- la hoja del kardex para firmar ---------- */
+.hoja-kardex .hoja-lista td,
+.hoja-kardex .hoja-lista th {
+  font-size: 8.5pt;
+  padding: 1mm 1.6mm;
+}
+.hoja-kardex .hoja-der {
+  text-align: right !important;
+}
+.hoja-kardex td.hoja-der {
+  white-space: nowrap;
+}
+/* Los titulos de columna se parten en dos lineas: si no, la tabla se sale de la hoja */
+.hoja-kardex .hoja-lista th {
+  white-space: normal;
+  vertical-align: bottom;
+  font-size: 7pt !important;
+  letter-spacing: 0 !important;
+  overflow-wrap: anywhere;
+}
+.hoja-kardex .hoja-lista {
+  table-layout: fixed;
+}
+.hoja-kardex .hoja-col-n {
+  width: 5%;
+}
+.hoja-kardex .hoja-col-gestion {
+  width: 16%;
+}
+.hoja-kardex .hoja-col-fecha {
+  width: 11%;
+}
+.hoja-kardex .hoja-col-num {
+  width: 10%;
+}
+.hoja-kardex .hoja-nota-chica {
+  display: block;
+  margin-left: 0;
+}
+.hoja-kardex .hoja-centro {
+  text-align: center !important;
+}
+.hoja-kardex .hoja-saldo {
+  margin: 3mm 0;
+  font-size: 10pt;
+  line-height: 1.5;
+}
+@media screen {
+  .hoja-kardex {
+    max-width: 190mm;
+    margin: 0 auto;
+    padding: 12mm 10mm !important;
+    border: 1px solid #d9dde5;
+    border-radius: 6px;
+    box-shadow: 0 2px 10px rgba(20, 30, 60, 0.06);
+  }
+}
+
+/* ---------- Nueva solicitud: el documento del registro de RRHH ---------- */
+.permisos-v2 .pn-doc {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.permisos-v2 .pn-doc-detalle {
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--pn-borde-control);
+  border-radius: 12px;
+  font: inherit;
+  font-size: var(--gx-texto-base);
+  color: var(--gx-texto);
+}
+.permisos-v2 .pn-doc-detalle:focus {
+  outline: 2px solid var(--gx-azul);
+  outline-offset: 1px;
+}
+@media (max-width: 640px) {
+  .permisos-v2 .pn-doc {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

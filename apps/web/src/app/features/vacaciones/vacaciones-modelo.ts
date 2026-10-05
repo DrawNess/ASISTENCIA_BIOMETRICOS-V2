@@ -12,6 +12,8 @@ export interface GestionDto {
   numero: number;
   desde: string;
   hasta: string;
+  /** El ultimo dia de la gestion (el anterior al aniversario). */
+  ultimoDia: string;
   antiguedad: number;
   ganados: number;
   cerrada: boolean;
@@ -38,7 +40,24 @@ export interface ResumenVacacionesDto {
   saldo: number;
   gestionesSinTomar: number;
   proporcionalEnCurso: number;
+  /** El saldo con las duodecimas de la gestion en curso: el que se muestra en grande (ADR-060). */
+  saldoConDuodecimas: number;
   alertas: AlertaVacacion[];
+}
+
+/** Una fila del kardex gestion por gestion, como el papel de RRHH (ADR-060). */
+export interface FilaLibroDto {
+  numero: number;
+  desde: string;
+  hasta: string;
+  antiguedad: number;
+  enCurso: boolean;
+  generados: number;
+  saldoAnterior: number;
+  ajustes: number;
+  totalDisponible: number;
+  gozados: number;
+  saldo: number;
 }
 
 export interface ConfigVacacionesDto {
@@ -56,8 +75,16 @@ export interface ConsumoDto {
   medioDia: boolean;
   motivo: string;
   aprobadoEn: string | null;
+  aprobadoPor: string | null;
   diasHabiles: number;
   dias: number;
+  /** Numero de la gestion (fila del kardex) en la que se tomo. */
+  gestion: number | null;
+  reincorporacion: string | null;
+  documento: string;
+  documentoDetalle: string | null;
+  /** El motivo de la vacacion colectiva que lo creo. */
+  colectiva: string | null;
 }
 
 export type TipoAjuste = 'tomada_previa' | 'saldo_inicial' | 'correccion' | 'compensacion';
@@ -65,9 +92,12 @@ export type TipoAjuste = 'tomada_previa' | 'saldo_inicial' | 'correccion' | 'com
 export interface AjusteDto {
   id: number;
   gestion: number | null;
+  /** La fila del kardex donde cae (sin gestion: la primera). */
+  gestionLibro: number | null;
   dias: number;
   tipo: TipoAjuste;
   motivo: string;
+  documento: string | null;
   creado: string;
   por: { nombreCompleto: string | null; email: string };
 }
@@ -84,6 +114,7 @@ export interface DetalleVacacionDto {
   };
   config: ConfigVacacionesDto;
   resumen: ResumenVacacionesDto;
+  libro: { filas: FilaLibroDto[]; corte: string; saldo: number };
   consumos: ConsumoDto[];
   ajustes: AjusteDto[];
 }
@@ -105,6 +136,8 @@ export interface FilaTableroDto {
   tomadosPrevios: number;
   ajustesAFavor: number;
   saldo: number;
+  proporcionalEnCurso: number;
+  saldoConDuodecimas: number;
   gestionesSinTomar: number;
   proximaGestion: { numero: number; cierra: string; dias: number } | null;
   deVacacionHoy: boolean;
@@ -159,11 +192,72 @@ export interface ImportacionDto {
 }
 
 export const TIPO_AJUSTE: { value: TipoAjuste; label: string; resta: boolean }[] = [
-  { value: 'tomada_previa', label: 'Dias tomados (vacacion fuera del sistema)', resta: true },
+  { value: 'tomada_previa', label: 'Días gozados sin fecha (crónica laboral u otro registro)', resta: true },
   { value: 'saldo_inicial', label: 'Saldo a favor con el que arranca', resta: false },
-  { value: 'correccion', label: 'Correccion a favor (suma dias)', resta: false },
-  { value: 'compensacion', label: 'Dias pagados al retiro', resta: true },
+  { value: 'correccion', label: 'Corrección a favor (suma días)', resta: false },
+  { value: 'compensacion', label: 'Días pagados al retiro', resta: true },
 ];
+
+/** El documento que autorizo una vacacion (ADR-060). La colectiva la pone su comunicado. */
+export type DocumentoVacacion = 'formulario' | 'colectiva' | 'cronica' | 'otro';
+export const DOCUMENTOS: { value: DocumentoVacacion; label: string }[] = [
+  { value: 'formulario', label: 'Formulario de solicitud de vacaciones' },
+  { value: 'cronica', label: 'Crónica laboral' },
+  { value: 'colectiva', label: 'Comunicado de vacaciones colectivas' },
+  { value: 'otro', label: 'Otro documento' },
+];
+
+/** Una fila del detalle del kardex: una vacacion con fechas o unos dias registrados sin fecha. */
+export interface FilaKardex {
+  clave: string;
+  gestion: FilaLibroDto | null;
+  desde: string | null;
+  hasta: string | null;
+  reincorporacion: string | null;
+  medioDia: boolean;
+  /** Con signo: negativo resta (gozados), positivo suma. */
+  dias: number;
+  documento: string;
+  detalle: string | null;
+  permisoId: number | null;
+  ajuste: AjusteDto | null;
+}
+
+/** El detalle del kardex en orden: por gestion y, dentro de ella, por fecha (lo sin fecha primero). */
+export function filasKardex(d: DetalleVacacionDto): FilaKardex[] {
+  const fila = (n: number | null) => d.libro.filas.find((f) => f.numero === n) ?? null;
+  const lista: FilaKardex[] = [
+    ...d.consumos.map((c) => ({
+      clave: `p${c.id}`,
+      gestion: fila(c.gestion),
+      desde: c.desde,
+      hasta: c.hasta,
+      reincorporacion: c.reincorporacion,
+      medioDia: c.medioDia,
+      dias: -c.dias,
+      documento: c.documento,
+      detalle: c.colectiva ? `${c.colectiva}${c.documentoDetalle ? ` · ${c.documentoDetalle}` : ''}` : c.documentoDetalle,
+      permisoId: c.id,
+      ajuste: null,
+    })),
+    ...d.ajustes.map((a) => ({
+      clave: `a${a.id}`,
+      gestion: fila(a.gestionLibro),
+      desde: null,
+      hasta: null,
+      reincorporacion: null,
+      medioDia: false,
+      dias: a.dias,
+      documento: a.documento ?? TIPO_AJUSTE_LABEL[a.tipo],
+      detalle: a.motivo,
+      permisoId: null,
+      ajuste: a,
+    })),
+  ];
+  return lista.sort(
+    (x, y) => (x.gestion?.numero ?? 0) - (y.gestion?.numero ?? 0) || (x.desde ?? '').localeCompare(y.desde ?? ''),
+  );
+}
 
 export const TIPO_AJUSTE_LABEL: Record<TipoAjuste, string> = Object.fromEntries(
   TIPO_AJUSTE.map((t) => [t.value, t.label]),
@@ -185,9 +279,9 @@ export function textoAlerta(a: AlertaVacacion, fila?: { gestionesSinTomar: numbe
     case 'saldo_negativo':
       return 'Adelanto (saldo negativo)';
     case 'primer_anio':
-      return 'Primer anio en curso';
+      return 'Primer año en curso';
     case 'fraccionamiento':
-      return 'Mas de 3 periodos en la gestion';
+      return 'Más de 3 períodos en la gestión';
     case 'medias_jornadas':
       return 'Tope de medias jornadas superado';
   }
@@ -203,12 +297,17 @@ export function severidadAlerta(a: AlertaVacacion): 'danger' | 'warn' | 'seconda
 export function textoAntiguedad(a: { anios: number; meses: number } | null): string {
   if (!a) return '—';
   if (a.anios === 0) return `${a.meses} ${a.meses === 1 ? 'mes' : 'meses'}`;
-  return `${a.anios} ${a.anios === 1 ? 'anio' : 'anios'}${a.meses ? ` ${a.meses} m` : ''}`;
+  return `${a.anios} ${a.anios === 1 ? 'año' : 'años'}${a.meses ? ` ${a.meses} m` : ''}`;
 }
 
-/** 12 -> "12", 12.5 -> "12,5" */
+/** 12 -> "12", 12.5 -> "12,5", 18.63 -> "18,63" */
 export function dias(n: number): string {
-  return Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ',');
+  return n.toLocaleString('es-BO', { maximumFractionDigits: 2 });
+}
+
+/** "1 año", "3 años" */
+export function anios(n: number): string {
+  return `${n} ${n === 1 ? 'año' : 'años'}`;
 }
 
 /** "2026-03-15" -> "15/03/2026" sin pasar por Date (evita el corrimiento de zona). */
