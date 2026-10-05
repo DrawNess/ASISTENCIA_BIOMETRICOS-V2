@@ -1256,7 +1256,7 @@ lo apruebe y que Finanzas lo pague desde el ERP, con todo registrado.
 ### En nuestra app
 
 - **Permisos:**
-  - `adelantos.pedir`: de fábrica nadie;
+  - `adelantos.pedir`: de fábrica nadie; desde el 2026-10-05, todos;
   - `adelantos.ver`: RRHH y admin;
   - `adelantos.aprobar`: solo RRHH.
 - **Base:** tabla `adelanto` (migración `20261003120000_adelanto`).
@@ -1298,7 +1298,7 @@ lo apruebe y que Finanzas lo pague desde el ERP, con todo registrado.
 - **En 8083:**
   - 5 adelantos de prueba de Luis Quispe;
   - la integración apagada;
-  - nadie con `adelantos.pedir` (se prende en Configuración → Permisos).
+  - el 2026-10-05, `adelantos.pedir` pasó a venir de fábrica para todos.
 - **En `gemmatex-dev`:** nada.
 
 ### Cómo deshacer

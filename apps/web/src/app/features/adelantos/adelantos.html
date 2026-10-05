@@ -114,6 +114,10 @@
           </table>
         </div>
       </section>
+    } @else if (m.sinEmpleado && !puedeVer) {
+      <div class="gx-card text-gx-muted py-10 text-center text-sm">
+        Tu cuenta no está vinculada a un empleado: pide a RRHH que la vincule para pedir adelantos.
+      </div>
     } @else if (!m.puedePedir && !puedeVer) {
       <div class="gx-card text-gx-muted py-10 text-center text-sm">Todavía no tienes habilitado pedir adelantos.</div>
     }

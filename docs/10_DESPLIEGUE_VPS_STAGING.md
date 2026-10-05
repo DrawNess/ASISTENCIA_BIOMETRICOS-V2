@@ -453,9 +453,10 @@ el ERP como dice `22_BITACORA_ERPNEXT.md`, fase 4b.
   reciben días ni saldos nuevos.
 - **El kardex:** la tarjeta "Finiquito estimado", solo para el admin. La
   casilla para que cada persona vea el suyo viene apagada (ADR-058).
-- **Adelantos de sueldo (ADR-059):** la opción "Adelantos" para RRHH y el
-  admin, y la sección "9 · Adelantos al ERP". Nadie puede pedir hasta que el
-  admin prenda el permiso "Pedir adelantos de sueldo".
+- **Adelantos de sueldo (ADR-059):** la opción "Adelantos" para todos, y la
+  sección "9 · Adelantos al ERP". Desde el despliegue, cualquiera puede
+  pedir. Se apaga por rol en Configuración → Permisos ("Pedir adelantos de
+  sueldo").
 - **Vacaciones como el kardex de RRHH (ADR-060):**
   - gestión por gestión con fechas exactas, el saldo con duodécimas y el
     detalle con reincorporación y documento;
@@ -473,8 +474,11 @@ el ERP como dice `22_BITACORA_ERPNEXT.md`, fase 4b.
 
 **Después:**
 - "Revisar ahora" en la sección 8. Desde esa noche corre solo.
-- **No prender** la casilla del finiquito, ni el permiso "Pedir adelantos de
-  sueldo", hasta que contabilidad valide el cálculo.
+- **No prender** la casilla del finiquito hasta que contabilidad valide el
+  cálculo.
+- **Los adelantos se pueden pedir apenas se despliega.** Con la sección 9
+  apagada, quedan solo en la app y RRHH marca a mano el pago y el
+  descuento.
 - **La sección 9 queda apagada** hasta que el usuario de integración tenga
   el rol "Expense Approver" (doc 23, fase 7b).
 - **Avisarle a RRHH que el saldo grande de Vacaciones ahora suma las

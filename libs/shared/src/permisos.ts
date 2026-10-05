@@ -14,7 +14,7 @@ export const PERMISOS = [
     grupo: 'Personal',
     label: 'Pedir adelantos de sueldo',
     descripcion:
-      'Pedir un adelanto, hasta el tope de lo que se puede deber (ADR-059). De fabrica no lo tiene nadie: se prende cuando contabilidad valide el calculo.',
+      'Pedir un adelanto, hasta el tope de lo que se puede deber (ADR-059). De fabrica lo tienen todos; se puede apagar por rol o por persona.',
   },
 
   // ---- Equipo: lo que hace quien tiene gente a cargo ----
@@ -250,14 +250,17 @@ const SISTEMA: PermisoClave[] = [
   'sueldos.ver',
 ];
 
+/** Lo de cada persona para si: todos pueden pedir adelantos de sueldo (ADR-059). */
+const PERSONAL: PermisoClave[] = ['adelantos.pedir'];
+
 /** Lo que cada rol tiene de fabrica: exactamente lo que hacia antes de existir esta pantalla. */
 export const PERMISOS_POR_ROL: Record<Rol, readonly PermisoClave[]> = {
-  trabajador: [],
-  jefe_area: EQUIPO,
+  trabajador: PERSONAL,
+  jefe_area: [...PERSONAL, ...EQUIPO],
   // RRHH edita marcas solo si su usuario tiene la casilla (se suma aparte).
   // Los adelantos los aprueba RRHH; el admin los ve (ADR-059).
-  rrhh: [...EQUIPO, ...EMPRESA, 'adelantos.aprobar'],
-  admin: [...EQUIPO, ...EMPRESA, ...SISTEMA],
+  rrhh: [...PERSONAL, ...EQUIPO, ...EMPRESA, 'adelantos.aprobar'],
+  admin: [...PERSONAL, ...EQUIPO, ...EMPRESA, ...SISTEMA],
 };
 
 /** Lo que el admin no puede perder, para no quedar afuera de la configuracion. */

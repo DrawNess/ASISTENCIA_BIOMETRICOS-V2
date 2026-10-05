@@ -2233,7 +2233,7 @@ unitarias nuevas):**
 
   | Permiso | De fábrica | Qué deja |
   |---|---|---|
-  | `adelantos.pedir` | Nadie | Pedir un adelanto. El admin lo prende en Configuración → Permisos, por rol o por persona, cuando contabilidad valide el cálculo |
+  | `adelantos.pedir` | Todos (desde el 2026-10-05) | Pedir un adelanto. El admin lo puede apagar en Configuración → Permisos, por rol o por persona |
   | `adelantos.ver` | RRHH y admin | Ver las solicitudes de todos, lo que debe cada uno y si entra en el tope |
   | `adelantos.aprobar` | Solo RRHH | Aprobar o rechazar. El admin mira, pero no aprueba |
 
@@ -2311,8 +2311,11 @@ unitarias nuevas):**
 - **Para usarlo en producción falta:**
   - contabilidad: validar el finiquito y elegir la cuenta de anticipos de la
     compañía (de tipo "por cobrar");
-  - el rol "Expense Approver" en el usuario de integración;
-  - prender `adelantos.pedir`.
+  - el rol "Expense Approver" en el usuario de integración.
+- **Cambio del 2026-10-05:** el usuario pidió "todos deberían poder pedir
+  adelantos". Ahora `adelantos.pedir` viene de fábrica para todos los roles,
+  y se puede apagar por rol o por persona. Después de desplegar, todos ven
+  "Adelantos" en el menú.
 - **El descuento en la boleta** espera a la planilla del ERP: el adelanto ya
   va marcado "descontar del sueldo", pero hasta que exista la planilla,
   Finanzas registra la devolución a mano en el ERP.

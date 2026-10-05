@@ -338,10 +338,10 @@ desarrollo.
    - **Por qué:** sin ese rol, el ERP no deja crear ni leer adelantos. La
      cola muestra "Al usuario de integración le falta permiso en el ERP".
 3. **Prender "Mandar los adelantos aprobados al ERP"** (sección 9).
-4. **Prender "Pedir adelantos de sueldo"** en Configuración → Permisos, para
-   el rol o para algunas personas.
-   - **Por qué al final:** el tope sale del finiquito estimado, que
-     contabilidad tiene que validar (doc 19, fase 7).
+4. **"Pedir adelantos de sueldo" ya viene prendido para todos** (desde el
+   2026-10-05). Si contabilidad todavía no validó el cálculo del tope, se
+   puede apagar por rol en Configuración → Permisos.
+   - **Por qué:** el tope sale del finiquito estimado (doc 19, fase 7).
 5. **Finanzas paga desde el ERP:** el adelanto aparece como "Adelanto de
    empleado", confirmado y sin pagar. Desde ahí hace el pago.
    - **Por qué:** así queda el movimiento de caja o banco, y la app ve que

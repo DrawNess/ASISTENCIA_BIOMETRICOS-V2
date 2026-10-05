@@ -10,16 +10,15 @@ adelantos).
 
 | Quién | Qué hace | Permiso |
 |---|---|---|
-| La persona | Pide, ve cuánto puede pedir y en qué está cada pedido. Cancela un pedido que todavía no se aprobó | "Pedir adelantos de sueldo". De fábrica no lo tiene nadie |
+| La persona | Pide, ve cuánto puede pedir y en qué está cada pedido. Cancela un pedido que todavía no se aprobó | "Pedir adelantos de sueldo". De fábrica lo tienen todos |
 | RRHH | Ve las solicitudes de todos y aprueba o rechaza | "Adelantos de sueldo de todos" y "Aprobar adelantos de sueldo" |
 | El admin | Ve las solicitudes, el tope y cuánto puede pedir cada uno. No aprueba | "Adelantos de sueldo de todos" |
 | Finanzas | Paga desde el ERP | En el ERP |
 
 - **Un jefe no ve** los adelantos de su gente.
 - **Nadie aprueba el suyo.**
-- **Se prende en Configuración → Permisos:** "Pedir adelantos de sueldo",
-  para un rol o para algunas personas. Conviene esperar a que contabilidad
-  valide el cálculo del finiquito.
+- **Todos pueden pedir.** Para apagarlo a un rol o a una persona:
+  Configuración → Permisos → "Pedir adelantos de sueldo".
 
 ## Cuánto puede pedir
 
