@@ -1140,6 +1140,52 @@ aportes" del kardex), al momento y sin guardarlos.
 
 ---
 
+## Fase 7b · El adelanto, camino completo con el ERP (2026-10-05, ADR-059)
+
+Objetivo: probar el adelanto de punta a punta con el ERP: pedido, aprobación,
+pago y devolución.
+
+### En el ERP (`gemmatex-dev`)
+
+- **El usuario de integración tiene el rol "Expense Approver".** Lo agregó el
+  usuario.
+- **Sueldo de prueba:** a Jhammil Nestor (`HR-EMP-00044`) se le puso Bs
+  5.000 durante la prueba, y al terminar se le devolvió a 0, como estaba.
+- **Creado por la prueba:**
+  - el adelanto `HR-EAD-2026-00005` (Bs 1.500), creado por la app y ya
+    devuelto;
+  - el pago `ACC-PAY-2026-00088`: debe "1610 - Avances de Empleado" (a
+    nombre del empleado), haber "Demo Bank Account";
+  - las devoluciones `ACC-JV-2026-00003` (500) y `ACC-JV-2026-00004`
+    (1000): debe "1110 - Efectivo", haber "1610 - Avances de Empleado";
+  - `HR-EAD-2026-00004`, de un intento que no guardó el pago, quedó
+    anulado.
+- **No se tocó** el adelanto `HR-EAD-2026-00001` (Bs 2.000), que creó el
+  usuario Administrator a mano.
+
+### Cómo se probó (`adelanto-erp.js`, 18/18)
+
+- con el sueldo del ERP, la app calcula el tope y Jhammil pide Bs 1.500;
+- RRHH aprueba, y la cola crea el adelanto confirmado, "sin pagar" y marcado
+  "descontar del sueldo", con quién lo aprobó. No hay asiento;
+- el pago deja el asiento esperado, y la app lo ve "Pagado, falta descontar"
+  (debe 1.500, también en el finiquito del kardex);
+- tras una devolución de 500, la app sigue en "pagado", con 1.000 por
+  descontar. Con los otros 1.000 queda "Descontado", y Jhammil vuelve a poder
+  pedir;
+- el control de la noche dice "1 adelanto en los dos";
+- RRHH y la sección 9 lo muestran.
+- **Al terminar,** la integración de 8083 quedó apagada y los permisos, como
+  estaban.
+
+### Lo que no se pudo probar
+
+- **El descuento en la planilla:** el ERP no tiene el concepto "Adelanto de
+  sueldo" ni la planilla armada. La app lee lo mismo (lo devuelto) venga de
+  la planilla o de una devolución.
+
+---
+
 ## Vacaciones como el kardex: lo que llega al ERP (2026-10-05, ADR-060)
 
 Objetivo: que todo lo de vacaciones quede también en el ERP. Esto incluye lo

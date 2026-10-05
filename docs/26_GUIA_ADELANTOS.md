@@ -68,6 +68,32 @@ adelantos).
   - a RRHH, cuando llega un pedido;
   - a la persona, cuando se aprueba o se rechaza.
 
+## En el ERP y en la contabilidad
+
+Verificado contra el ERP de prueba (`gemmatex-dev`) el 2026-10-05.
+
+| Momento | Dónde | Asiento |
+|---|---|---|
+| 1. RRHH lo aprueba | La app crea en el ERP un **Adelanto de empleado** (Recursos Humanos), confirmado, "sin pagar" y marcado "descontar del sueldo", con el motivo y quién lo aprobó | **Ninguno**: solo registra la deuda autorizada |
+| 2. Finanzas lo paga | En el adelanto, botón **"Pago"**: un Pago (Payment Entry) a nombre del empleado | **Debe** cuenta de anticipos (a nombre del empleado) · **Haber** caja o banco |
+| 3a. Se descuenta en la planilla | En el adelanto, **"Deducción del salario"**: un descuento en la boleta | En el asiento de la planilla, **Haber** cuenta de anticipos (a nombre del empleado) por lo descontado |
+| 3b. Lo devuelve en efectivo | En el adelanto, **"Devolución"**: un asiento contable | **Debe** caja o banco · **Haber** cuenta de anticipos (a nombre del empleado) |
+
+- **La app lee el estado del ERP:**
+  - pagado → "Pagado, falta descontar";
+  - devuelto en parte → sigue "Pagado", con lo devuelto y lo que falta;
+  - devuelto todo → "Descontado", y la persona vuelve a poder pedir.
+- **La cuenta de anticipos** es la que la compañía tiene por defecto en el
+  ERP. En `gemmatex-dev` es "1610 - Avances de Empleado", y el pago y la
+  devolución funcionan con ella. Si contabilidad prefiere "1010211002 -
+  ANTICIPO DE SUELDOS Y SALARIOS", primero tiene que darle tipo "Por cobrar"
+  y ponerla como cuenta por defecto de la compañía.
+- **Para descontar en la planilla,** contabilidad tiene que crear el concepto
+  de descuento "Adelanto de sueldo" con esa misma cuenta, y armar la
+  planilla. Mientras no esté, Finanzas registra la devolución (3b).
+- **El usuario de integración** necesita el rol "Expense Approver". En
+  `gemmatex-dev` ya lo tiene; en producción todavía no.
+
 ## Límites
 
 - **El descuento en la boleta** espera a que contabilidad arme la planilla en

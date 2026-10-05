@@ -2316,6 +2316,13 @@ unitarias nuevas):**
 - **El descuento en la boleta** espera a la planilla del ERP: el adelanto ya
   va marcado "descontar del sueldo", pero hasta que exista la planilla,
   Finanzas registra la devolución a mano en el ERP.
+
+**Verificado con el ERP (2026-10-05, `adelanto-erp.js`, 18/18).** Contra
+`gemmatex-dev`, ya con el rol "Expense Approver", se hizo el camino completo:
+pedir, aprobar, el adelanto en el ERP (sin asiento), el pago (debe anticipo,
+haber banco) y la devolución en dos partes (debe caja, haber anticipo). La
+app pasó de "pagado" a "descontado", y el control de la noche coincide.
+Falta probar el descuento por planilla, que necesita la planilla del ERP.
 - **El préstamo** (cuotas mensuales) sigue en el plan.
 
 ## ADR-060 · Vacaciones como el kardex de RRHH: gestión por gestión, documento y colectivas (2026-10-05)

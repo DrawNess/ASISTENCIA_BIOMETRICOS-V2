@@ -333,7 +333,8 @@ desarrollo.
      compañía es "1610 - Avances de Empleado", de tipo "por pagar", y viene
      de fábrica del ERP.
 2. **Darle el rol "Expense Approver" al usuario de integración**
-   (`asistencia@gemmatex.com.bo`).
+   (`asistencia@gemmatex.com.bo`). En `gemmatex-dev` ya está, y con él se
+   probó el camino completo (doc 22, fase 7b).
    - **Por qué:** sin ese rol, el ERP no deja crear ni leer adelantos. La
      cola muestra "Al usuario de integración le falta permiso en el ERP".
 3. **Prender "Mandar los adelantos aprobados al ERP"** (sección 9).

@@ -1082,7 +1082,9 @@
             (ngModelChange)="guardar({ adelantos: $event })"
           />
           <span class="text-sm font-semibold">Mandar los adelantos aprobados al ERP</span>
-          <span class="text-gx-muted text-xs">{{ e.activa ? '· Apagado, quedan solo en la app.' : '· Con la integración prendida.' }}</span>
+          <span class="text-gx-muted text-xs">{{
+            !e.activa ? '· Con la integración prendida.' : e.adelantos ? '· Cada adelanto aprobado va al ERP.' : '· Apagado: quedan solo en la app.'
+          }}</span>
         </label>
       }
 
