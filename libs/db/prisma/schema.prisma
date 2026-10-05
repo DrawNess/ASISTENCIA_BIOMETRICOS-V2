@@ -282,6 +282,7 @@ model Empleado {
   erpVinculo          ErpVinculo?
   requisitos          EmpleadoRequisito[]
   adelantos           Adelanto[]
+  descuentos          DescuentoMes[]
 
   @@unique([empresaId, sucursalId, pin]) // reemplaza el hack 'LLJ-5' de V1
   @@map("empleado")
@@ -787,6 +788,44 @@ model Adelanto {
   @@index([empresaId, estado])
   @@index([empleadoId])
   @@map("adelanto")
+}
+
+/// Un descuento del mes para la planilla del ERP (ADR-061): las sanciones del
+/// articulo 45 (atrasos, inasistencias) y los adelantos pagados por descontar.
+/// Guarda los dias y el ajuste de RRHH, no el monto: el monto sale del sueldo,
+/// que vive en el ERP (ADR-055), y queda en el Salario Adicional que se manda.
+model DescuentoMes {
+  id               Int       @id @default(autoincrement())
+  empresaId        Int       @map("empresa_id")
+  empleadoId       Int       @map("empleado_id")
+  /// 'YYYY-MM'
+  mes              String
+  /// 'atrasos' | 'inasistencias' | 'adelanto'
+  concepto         String
+  adelantoId       Int?      @map("adelanto_id")
+  /// empleadoId:mes:concepto:adelantoId
+  clave            String
+  /// Lo que calcula la app (dias de sancion); null en los adelantos
+  diasCalculados   Decimal?  @map("dias_calculados") @db.Decimal(5, 1)
+  /// RRHH lo cambia (ausencia en el puesto, justificaciones): null = el calculado
+  diasAjuste       Decimal?  @map("dias_ajuste") @db.Decimal(5, 1)
+  motivoAjuste     String?   @map("motivo_ajuste")
+  /// Lo que se mando al ERP la ultima vez (dias, o Bs en un adelanto)
+  enviado          Decimal?  @db.Decimal(12, 2)
+  /// El Salario Adicional del ERP ('HR-ADS-2026-00001')
+  erpDocumento     String?   @map("erp_documento")
+  /// pendiente | enviado | error | anulado
+  estado           String    @default("pendiente")
+  ultimoError      String?   @map("ultimo_error")
+  enviadoEn        DateTime? @map("enviado_en") @db.Timestamptz(6)
+  actualizadoPorId Int?      @map("actualizado_por_id")
+  actualizado      DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+
+  empleado Empleado @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
+
+  @@unique([empresaId, clave])
+  @@index([empresaId, mes])
+  @@map("descuento_mes")
 }
 
 // ============ Notificaciones (outbox) y ajustes ============

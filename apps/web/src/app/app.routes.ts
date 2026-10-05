@@ -99,6 +99,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/adelantos/adelantos').then((m) => m.Adelantos),
       },
       {
+        // Descuentos del mes para la planilla del ERP (ADR-061)
+        path: 'descuentos',
+        loadComponent: () => import('./features/descuentos/descuentos').then((m) => m.Descuentos),
+      },
+      {
         path: 'mi-perfil',
         loadComponent: () => import('./features/perfil/mi-perfil').then((m) => m.MiPerfil),
       },

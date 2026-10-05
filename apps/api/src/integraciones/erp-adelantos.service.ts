@@ -132,12 +132,21 @@ export class ErpAdelantosService {
       return;
     }
     const porNombre = new Map(delErp.map((d) => [d.name, d]));
+    const enBoleta = await this.descontadoEnBoletas(empresaId, filas.map((f) => f.id));
     const ahora = new Date();
     for (const f of filas) {
       const d = porNombre.get(f.erpAdelanto!);
       // Si alla ya no esta (lo borraron), se trata como anulado.
-      const estado: EstadoAdelanto = !d || d.docstatus === 2 ? 'anulado' : estadoDesdeErp(d, Number(f.monto));
-      const devuelto = d ? Number(d.return_amount ?? 0) + Number(d.claimed_amount ?? 0) : Number(f.devuelto);
+      let estado: EstadoAdelanto = !d || d.docstatus === 2 ? 'anulado' : estadoDesdeErp(d, Number(f.monto));
+      let devuelto = d ? Number(d.return_amount ?? 0) + Number(d.claimed_amount ?? 0) : Number(f.devuelto);
+      // La planilla del mes confirma boletas sin Entrada de Nomina, y entonces el
+      // ERP sigue diciendo "Pagado": lo que ya entro en una boleta confirmada
+      // tambien cuenta como descontado (ADR-061).
+      const deBoleta = enBoleta.get(f.id) ?? 0;
+      if (estado === 'pagado' && deBoleta > devuelto) {
+        devuelto = deBoleta;
+        if (devuelto >= Number(f.monto) - 0.005) estado = 'descontado';
+      }
       if (estado === f.estado && devuelto === Number(f.devuelto) && (d?.status ?? null) === f.erpEstado) continue;
       await this.prisma.client.adelanto.update({
         where: { id: f.id },
@@ -151,6 +160,27 @@ export class ErpAdelantosService {
         },
       });
     }
+  }
+
+  /** Por adelanto, cuanto ya se desconto en boletas confirmadas (los Salarios Adicionales que mando la app). */
+  private async descontadoEnBoletas(empresaId: number, adelantoIds: number[]): Promise<Map<number, number>> {
+    const mandados = await this.prisma.client.descuentoMes.findMany({
+      where: { empresaId, concepto: 'adelanto', estado: 'enviado', adelantoId: { in: adelantoIds }, erpDocumento: { not: null } },
+      select: { adelantoId: true, erpDocumento: true, enviado: true },
+    });
+    const total = new Map<number, number>();
+    if (!mandados.length) return total;
+    let enBoleta: Map<string, string>;
+    try {
+      enBoleta = await this.erp.adicionalesEnBoleta(mandados.map((m) => m.erpDocumento!));
+    } catch (e) {
+      this.log.warn(`No se pudo ver si los adelantos ya estan en una boleta: ${(e as Error).message}`);
+      return total;
+    }
+    for (const m of mandados) {
+      if (enBoleta.has(m.erpDocumento!)) total.set(m.adelantoId!, (total.get(m.adelantoId!) ?? 0) + Number(m.enviado ?? 0));
+    }
+    return total;
   }
 }
 

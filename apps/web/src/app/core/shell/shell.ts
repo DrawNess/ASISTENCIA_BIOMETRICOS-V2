@@ -303,6 +303,8 @@ const NAV_ITEMS: NavItem[] = [
     grupo: 'RRHH',
   },
   { label: 'Empleados', ruta: '/empleados', icon: 'personas', permiso: 'empleados.gestionar', grupo: 'RRHH' },
+  // Las sanciones del articulo 45 y los adelantos, a la planilla del ERP (ADR-061)
+  { label: 'Descuentos', ruta: '/descuentos', icon: 'recibo', permiso: 'descuentos.gestionar', grupo: 'RRHH' },
 
   // Lo que sostiene el sistema
   { label: 'Equipos', ruta: '/equipos', icon: 'monitor', permiso: 'equipos.gestionar', grupo: 'Sistema' },
@@ -352,7 +354,8 @@ export class Shell implements OnInit, OnDestroy {
     () =>
       ['/agenda', '/inicio', '/configuracion', '/anuncios', '/mi-asistencia'].some((r) => this.rutaActual().startsWith(r)) ||
       // Permisos y Vacaciones v2 (ADR-060): todo lo de /permisos usa el ancho completo
-      this.rutaActual().startsWith('/permisos'),
+      this.rutaActual().startsWith('/permisos') ||
+      this.rutaActual().startsWith('/descuentos'),
   );
 
   protected readonly bandeja = signal(0);

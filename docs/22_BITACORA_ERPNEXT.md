@@ -1264,6 +1264,102 @@ fecha.
 
 ---
 
+## Fase 5 · Descuentos del mes a la planilla (2026-10-05, ADR-061)
+
+Objetivo: probar octubre de punta a punta. Las sanciones del artículo 45 y
+los adelantos van de la app a la planilla del ERP, y de ahí a la boleta.
+
+### En el ERP (`gemmatex-dev`)
+
+- **Lo que ya estaba:** la app `gemmatex_inventory`, instalada ese día por
+  otra sesión, con la "Planilla del mes" (estructura "Planilla Bolivia -
+  GXD"). La prueba usó esa planilla tal cual, sin cambiarla.
+- **Queda creado por la prueba** (lo necesita la integración): los conceptos
+  de deducción
+  - "Descuento por atrasos" y "Descuento por inasistencias", con cuenta
+    "5020101001 - SUELDOS Y SALARIOS";
+  - "Adelanto de sueldo", con cuenta "1610 - Avances de Empleado".
+- **Se creó y se deshizo:**
+  - una estructura propia de prueba ("Planilla mensual (prueba)"), sus 4
+    asignaciones, una Entrada de Nómina y dos conceptos de aportes. Se
+    borraron al ver que ya estaba la Planilla del mes, porque sus
+    asignaciones le habrían bloqueado octubre a esas 4 personas;
+  - la cuenta "2120 - Nómina por Pagar" se puso "Payable" para esa Entrada
+    de Nómina y se devolvió sin tipo.
+- **Sueldos de prueba:** Jhammil Bs 5.000, Luis Mamani 4.000 y Antonio
+  3.500. Antes de la prueba los tres estaban en 0, según el respaldo del ERP
+  de las 18:20 de ese día; al terminar se devolvieron a 0. Jose Luis
+  (10.000, cargado por el usuario) no se tocó.
+- **Anulado o borrado al terminar:**
+  - las 4 boletas de octubre y sus 4 asignaciones;
+  - los Salarios Adicionales;
+  - la licencia sin goce de Luis;
+  - el pago y el adelanto de Jhammil.
+
+  El ERP quedó como estaba, más los tres conceptos y los documentos
+  anulados de las corridas.
+
+### En nuestra app
+
+- La pantalla Descuentos del mes, `descuento_mes` y las rutas
+  `/descuentos` (ADR-061).
+- **Lo que salió de la prueba y se arregló:**
+  - **Faltaba la asignación salarial.** El ERP no acepta un Salario
+    Adicional sin asignación. La app ahora dice "arma primero los borradores
+    de la Planilla del mes".
+  - **Se podía mandar después de confirmar.** Una corrida mandó descuentos
+    con las boletas ya confirmadas: no habrían entrado a ninguna. Ahora la
+    app no toca a quien tiene la boleta del mes confirmada, y lo dice.
+  - **No se podía anular.** Si el ERP no deja anular, el descuento anterior
+    sigue valiendo (queda "enviado", con "no se pudo cambiar"). Antes quedaba
+    en error y se reintentaba siempre.
+  - **El adelanto seguía "Paid" en el ERP.** La Planilla del mes confirma
+    sin Entrada de Nómina, así que el ERP lo deja así. La app lo da por
+    descontado cuando su Salario Adicional está en una boleta confirmada.
+  - **Los días sin goce:** la Planilla del mes paga 30 días aunque haya
+    licencia sin goce. La app muestra los días sin goce del mes para que
+    RRHH los reste.
+
+### Cómo se probó (`descuentos-octubre.js`, 43/43)
+
+1. Marcas de prueba del 1 al 3/10:
+   - Jose Luis 42 min (el almuerzo no cuenta) → medio día;
+   - Jhammil no vino y llegó 40 min tarde → 3 días;
+   - Luis 50 min tarde → 1 día, y 1 día sin goce;
+   - Antonio puntual.
+2. Adelanto de Jhammil de Bs 800, aprobado por RRHH y pagado en el ERP.
+3. RRHH ajusta a Antonio: 1 día por ausencia en el puesto. RRHH no ve los
+   montos y el admin sí.
+4. Mandar antes de armar la planilla: 5 errores con el mensaje claro.
+5. RRHH arma los borradores. A Luis, la planilla le pone 30 días y RRHH lo
+   baja a 29.
+6. Mandar: 5 Salarios Adicionales del usuario de integración.
+   - Jhammil: 500 de inasistencias y 800 del adelanto.
+   - Jose Luis: 166,67. Luis: 133,33. Antonio: 116,67.
+   - Mandar otra vez no duplica.
+7. Corregir a Antonio (2 días): el ERP no deja anular. La app lo dice y el
+   anterior sigue valiendo. Al volver a 1 queda todo igual.
+8. RRHH confirma. Las 4 boletas traen esos descuentos y cuadran con las
+   reglas de la planilla.
+   - Jhammil: ganado 5.000, descuentos 1.935,50 (Gestora 635,50 + 500 +
+     800), líquido 3.064,50.
+9. La app ve el adelanto "Descontado", la boleta confirmada y el historial
+   de pagos con el líquido de la boleta.
+10. Corregir con la boleta confirmada: la app no toca nada y lo dice.
+
+También pasan `descuentos-ui.js` (la pantalla, con y sin la columna de
+montos), adelantos (58/58), seguridad (63/63) y el dominio (172). La
+integración de 8083 quedó solo "activa", como estaba.
+
+### Cómo deshacerlo
+
+- **En el ERP:** anular los Salarios Adicionales del mes (filtro
+  *Propietario = integracion.asistencia@gemmatex.test*). Hace falta un
+  usuario con permiso para anular (de fábrica, System Manager).
+- **En la app:** las filas de `descuento_mes` del mes.
+
+---
+
 ## Fase 7b · Adelantos de sueldo (2026-10-03, ADR-059)
 
 Objetivo: que la persona pida un adelanto hasta lo que puede deber, que RRHH

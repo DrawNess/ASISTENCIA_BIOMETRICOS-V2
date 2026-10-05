@@ -1,0 +1,147 @@
+/**
+ * Sanciones del mes segun el reglamento interno, articulo 45 ("Faltas leves
+ * con sancion economica por atrasos, inasistencias y ausencias en el puesto
+ * de trabajo"), ADR-061:
+ * - Atrasos: los minutos despues de los 5 de tolerancia en el horario de
+ *   ingreso, acumulados en el mes, con una escala en dias de remuneracion.
+ *   Solo la primera entrada del dia: el regreso del almuerzo no cuenta
+ *   (decidido por el usuario el 2026-10-05).
+ * - Inasistencia: no ir todo el dia sin justificar, o marcar pasados 30
+ *   minutos de la hora fijada para el ingreso sin justificar (medio dia).
+ *   Esos minutos no suman ademas como atraso: no se sanciona dos veces.
+ * - Escala de inasistencia: medio dia = 1 dia de sancion; un dia = 2. La
+ *   sancion ya incluye el dia no trabajado.
+ * - Justifica un permiso aprobado por RRHH (la justificacion es "ante el Jefe
+ *   del Departamento de Gestion del Talento Humano").
+ * - Un dia de sancion = remuneracion mensual / 30 (lo calcula quien manda el
+ *   descuento, con el sueldo del ERP al momento).
+ * La ausencia en el puesto (irse despues de marcar) no se detecta sola: los
+ * dias con marcas incompletas van "para revisar" y RRHH ajusta.
+ */
+
+export interface TramoAtraso {
+  /** Minutos acumulados en el mes, hasta (inclusive). */
+  hasta: number;
+  dias: number;
+}
+
+/** La escala del articulo 45, I. */
+export const ESCALA_ATRASOS: TramoAtraso[] = [
+  { hasta: 30, dias: 0 },
+  { hasta: 45, dias: 0.5 },
+  { hasta: 60, dias: 1 },
+  { hasta: 90, dias: 2 },
+  { hasta: 120, dias: 3 },
+  { hasta: Number.POSITIVE_INFINITY, dias: 4 },
+];
+
+export interface ReglasSancion {
+  escalaAtrasos: TramoAtraso[];
+  /** Pasados estos minutos de la hora fijada, es inasistencia de medio dia. */
+  minutosInasistencia: number;
+  /** Dias de sancion por medio dia de inasistencia. */
+  sancionMedioDia: number;
+  /** Dias de sancion por un dia de inasistencia. */
+  sancionDia: number;
+}
+
+export const REGLAS_SANCION: ReglasSancion = {
+  escalaAtrasos: ESCALA_ATRASOS,
+  minutosInasistencia: 30,
+  sancionMedioDia: 1,
+  sancionDia: 2,
+};
+
+export interface DiaParaSancion {
+  fecha: string;
+  laborable: boolean;
+  feriado: boolean;
+  /** Lo cubre un permiso aprobado: esta justificado. */
+  justificado: boolean;
+  nMarcas: number;
+  /** Minutos tarde de la primera entrada despues de la tolerancia (lo que cuenta el motor). */
+  retrasoMin: number;
+  /** Minutos tarde de la primera entrada contra la hora fijada; null si no marco la entrada. */
+  tardeMin: number | null;
+}
+
+export type TipoSancionDia = 'atraso' | 'inasistencia_medio' | 'inasistencia_dia' | 'revisar';
+
+export interface SancionDia {
+  fecha: string;
+  tipo: TipoSancionDia;
+  /** Atraso: los minutos que suma. Medio dia: los minutos tarde. */
+  minutos?: number;
+}
+
+export interface SancionMes {
+  minutosAtraso: number;
+  diasConAtraso: number;
+  /** Dias de remuneracion por los atrasos (escala). */
+  sancionAtrasos: number;
+  inasistenciasMedioDia: number;
+  inasistenciasDia: number;
+  /** Dias de remuneracion por las inasistencias. */
+  sancionInasistencias: number;
+  totalDias: number;
+  /** Dias con marcas incompletas (no marco la entrada pero si otra cosa): RRHH revisa. */
+  paraRevisar: number;
+  dias: SancionDia[];
+}
+
+/** Los dias de sancion por los minutos de atraso acumulados en el mes. */
+export function sancionPorAtrasos(minutos: number, escala: TramoAtraso[] = ESCALA_ATRASOS): number {
+  if (minutos <= 0) return 0;
+  return [...escala].sort((a, b) => a.hasta - b.hasta).find((t) => minutos <= t.hasta)?.dias ?? 0;
+}
+
+export function sancionesDelMes(dias: DiaParaSancion[], reglas: Partial<ReglasSancion> = {}): SancionMes {
+  const r = { ...REGLAS_SANCION, ...reglas };
+  const detalle: SancionDia[] = [];
+  let minutosAtraso = 0;
+  let diasConAtraso = 0;
+  let medio = 0;
+  let entero = 0;
+  let revisar = 0;
+  for (const d of dias) {
+    if (!d.laborable || d.feriado || d.justificado) continue;
+    if (d.nMarcas === 0) {
+      entero++;
+      detalle.push({ fecha: d.fecha, tipo: 'inasistencia_dia' });
+    } else if (d.tardeMin === null) {
+      revisar++;
+      detalle.push({ fecha: d.fecha, tipo: 'revisar' });
+    } else if (d.tardeMin > r.minutosInasistencia) {
+      medio++;
+      detalle.push({ fecha: d.fecha, tipo: 'inasistencia_medio', minutos: d.tardeMin });
+    } else if (d.retrasoMin > 0) {
+      minutosAtraso += d.retrasoMin;
+      diasConAtraso++;
+      detalle.push({ fecha: d.fecha, tipo: 'atraso', minutos: d.retrasoMin });
+    }
+  }
+  const sancionAtrasos = sancionPorAtrasos(minutosAtraso, r.escalaAtrasos);
+  const sancionInasistencias = medio * r.sancionMedioDia + entero * r.sancionDia;
+  return {
+    minutosAtraso,
+    diasConAtraso,
+    sancionAtrasos,
+    inasistenciasMedioDia: medio,
+    inasistenciasDia: entero,
+    sancionInasistencias,
+    totalDias: sancionAtrasos + sancionInasistencias,
+    paraRevisar: revisar,
+    dias: detalle,
+  };
+}
+
+/** El monto de un descuento en dias de remuneracion: dias x (sueldo / 30), al centavo. */
+export function montoPorDias(dias: number, sueldoMensual: number): number {
+  return Math.round(((dias * sueldoMensual) / 30) * 100 + Number.EPSILON) / 100;
+}
+
+/** "HH:MM" o "HH:MM:SS" -> minutos del dia. */
+export function minutosDeHora(h: string): number {
+  const [hh, mm, ss] = h.split(':').map(Number);
+  return (hh ?? 0) * 60 + (mm ?? 0) + Math.floor((ss ?? 0) / 60);
+}

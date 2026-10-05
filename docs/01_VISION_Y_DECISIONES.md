@@ -2470,3 +2470,115 @@ filas antes de cargarlas.
 - **El saldo en grande cambió de significado:** antes eran solo las
   gestiones cumplidas, ahora suma las duodécimas. Lo que se puede pedir sigue
   siendo lo cumplido, y lo dice al lado.
+
+## ADR-061 · Descuentos del mes: el artículo 45 a la planilla del ERP (2026-10-05)
+
+**Contexto.**
+- **Lo que pidió el usuario:** "Probemos con descuentos con el mes de
+  octubre. Cómo lo manda a la planilla o descuentos del ERP y de la app".
+- **La regla es el reglamento interno, artículo 45** (doc 19, fase 5). Lo
+  que faltaba confirmar quedó así:
+  - el regreso tarde del almuerzo no cuenta: "No, solo la entrada";
+  - llegar más de 30 minutos tarde es medio día de inasistencia, y esos
+    minutos no suman además como atraso;
+  - un permiso aprobado lo justifica;
+  - un día de haber es el sueldo ÷ 30.
+- **El ERP ya tiene planilla.** El 2026-10-05 se instaló en `gemmatex-dev`
+  la app `gemmatex_inventory`, que trae la "Planilla del mes" boliviana
+  (estructura "Planilla Bolivia - GXD"). Cómo trabaja:
+  - el haber básico sale de la ficha y paga sobre un mes de 30 días;
+  - RRHH llena los días pagados en el borrador;
+  - suma a la boleta los Salarios Adicionales del período ("bonos,
+    adelantos, descuentos que manda asistencia", dice su código);
+  - confirma boleta por boleta, sin Entrada de Nómina.
+
+**Decisión.**
+- **Las sanciones las calcula el dominio** (`sancionesDelMes`) con el motor
+  de asistencia:
+  - los minutos de la primera entrada después de los 5 de tolerancia se
+    acumulan en el mes y van por la escala (31 a 45: medio día; 46 a 60: 1;
+    61 a 90: 2; 91 a 120: 3; 121 o más: 4);
+  - más de 30 minutos tarde es medio día de inasistencia (1 día de sanción);
+  - no venir es un día (2), que ya incluye el día no trabajado;
+  - días sin marca de entrada pero con otras marcas van "para revisar" (puede
+    ser un olvido);
+  - no cuentan los descansos, los feriados, los días con permiso aprobado ni
+    los días antes de la fecha de ingreso;
+  - quien no tiene ninguna marca en el mes no se sanciona solo (puede ser
+    alguien que no marca).
+- **La pantalla Descuentos del mes** (RRHH, permiso `descuentos.gestionar`):
+  - el mes que pasó, o el mes en curso hasta ayer;
+  - por persona: atrasos, inasistencias, días de sanción, adelantos por
+    descontar y lo que ya está en el ERP, con el detalle día por día;
+  - RRHH ajusta los días con un motivo, por ejemplo una ausencia en el puesto
+    o una justificación;
+  - los montos los ve solo el admin, porque salen del sueldo;
+  - los días sin goce del mes se muestran aparte, con "en la planilla van N
+    días pagados".
+- **Mandar a la planilla del ERP:** un Salario Adicional (Additional Salary)
+  confirmado por persona y concepto, con fecha del último día del mes:
+  - "Descuento por atrasos" y "Descuento por inasistencias", días × sueldo ÷
+    30. El sueldo se lee del ERP al mandar (básico más bono de la ficha) y no
+    se guarda;
+  - "Adelanto de sueldo" por cada adelanto pagado sin descontar, ligado a su
+    Employee Advance;
+  - lo ya mandado igual no se repite;
+  - si cambiaron los días, se anula y se manda de nuevo. Si el ERP no deja
+    anular, el anterior sigue valiendo y queda "no se pudo cambiar".
+- **El orden con la Planilla del mes:**
+  1. RRHH arma los borradores en el ERP; eso da la asignación salarial;
+  2. la app manda los descuentos;
+  3. RRHH confirma. Al confirmar, cada boleta se recalcula y suma lo
+     mandado.
+
+  El ERP no acepta un Salario Adicional de quien no tiene asignación, y la
+  app lo dice así: "arma primero los borradores de la Planilla del mes". A
+  una boleta ya confirmada la app no le suma ni le quita nada, y lo avisa.
+- **El adelanto queda "Descontado"** en la app cuando su Salario Adicional
+  está en una boleta confirmada. Sin Entrada de Nómina, el ERP lo sigue
+  mostrando "Paid".
+- **Los permisos sin goce no van como descuento:** el ERP los tiene como
+  licencia (ADR-051), pero la Planilla del mes paga 30 días igual. RRHH
+  resta los días sin goce de los días pagados; la app se los muestra.
+
+**Implementación:**
+- **dominio:** `planilla/sanciones.ts` (`sancionesDelMes`,
+  `sancionPorAtrasos`, `montoPorDias`, `ESCALA_ATRASOS`);
+- **base** (migración `20261005200000_descuento_mes`): la tabla
+  `descuento_mes`, una fila por persona, mes y concepto, con el ajuste, lo
+  mandado y el documento del ERP;
+- **API:**
+  - `PlanillaModule`;
+  - `GET /descuentos/:mes`, `PUT /descuentos/:mes/:empleadoId` (ajuste, de
+    a medio día) y `POST /descuentos/:mes/mandar`;
+  - `ErpnextCliente.boletasDelMes` y `adicionalesEnBoleta`;
+  - `ErpAdelantosService.refrescar` cuenta lo descontado en boletas;
+- **pantalla:** `/descuentos`, en el menú de RRHH.
+
+**Verificado en 8083 contra `gemmatex-dev` (`descuentos-octubre.js`,
+43/43).** Octubre, con marcas de prueba del 1 al 3:
+- Jose Luis: 42 minutos (el almuerzo no cuenta) → medio día;
+- Jhammil: no vino (2) y llegó 40 minutos tarde (1) → 3 días, más un
+  adelanto de Bs 800 pagado en el ERP;
+- Luis Mamani: 50 minutos tarde → 1 día, más un día sin goce;
+- Antonio: puntual, con 1 día que ajustó RRHH.
+
+Los 5 Salarios Adicionales entraron en las boletas de la Planilla del mes
+con los montos exactos, y las boletas cuadraron con las reglas de la
+planilla. También pasan `descuentos-ui.js`, adelantos (58/58), seguridad
+(63/63) y el dominio (172).
+
+**Consecuencias y pendientes.**
+- **Corregir después de mandar necesita permiso en el ERP.** En HRMS, de
+  fábrica, solo System Manager puede anular un Salario Adicional. Hay que
+  darle "Cancelar" a HR Manager en "Salario Adicional" (administrador de
+  permisos de rol). Sin eso, la app avisa y deja el anterior.
+- **La base del día:** la app usa el básico más el bono de la ficha
+  (`custom_gx_seniority_bonus`). La Planilla del mes calcula su propio bono
+  de antigüedad: Jose Luis, 10.000 en la ficha y 11.089 de total ganado.
+  Medio día sale 166,67 con lo primero y 184,82 con lo segundo. RRHH y
+  contabilidad tienen que decir cuál vale.
+- **Los días sin goce los resta RRHH a mano** en la Planilla del mes. Para
+  que sea solo, la planilla del ERP tendría que leer las licencias sin goce.
+- **Sin Entrada de Nómina no hay asiento:** el anticipo sigue abierto en la
+  cuenta de avances hasta que contabilidad registre la planilla.

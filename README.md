@@ -63,6 +63,7 @@ desarrollo con hot-reload ver [docs/08_ENTORNO_DEV.md](docs/08_ENTORNO_DEV.md).
 | 24  | [docs/24_GUIA_KARDEX.md](docs/24_GUIA_KARDEX.md)                 | Guía del kardex del trabajador, el sueldo y los documentos          |
 | 25  | [docs/25_GUIA_INTEGRACION_ERPNEXT.md](docs/25_GUIA_INTEGRACION_ERPNEXT.md) | Integración con ERPNext: cómo funciona, qué datos usa y cuáles no, y cómo conectarla |
 | 26  | [docs/26_GUIA_ADELANTOS.md](docs/26_GUIA_ADELANTOS.md) | Adelantos de sueldo: quién pide y aprueba, el tope y el camino hasta el ERP |
+| 27  | [docs/27_GUIA_DESCUENTOS.md](docs/27_GUIA_DESCUENTOS.md) | Descuentos del mes: el artículo 45, los adelantos y cómo llegan a la boleta del ERP |
 
 ## Referencia obligada
 

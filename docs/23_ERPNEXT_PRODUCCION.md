@@ -354,6 +354,38 @@ desarrollo.
    - **Por qué:** así queda el movimiento de caja o banco, y la app ve que
      ya se pagó.
 
+### Fase 5 · Descuentos del mes
+
+0. **Antes, lo de la fase 7b, paso 0:** el sueldo de cada persona en el ERP.
+   Sin sueldo, el descuento de esa persona no se manda ("No tiene sueldo
+   cargado en el ERP").
+1. **La planilla en el ERP de producción.** En `gemmatex-dev` es la "Planilla
+   del mes" de la app `gemmatex_inventory`, con la que se probó (doc 22, fase
+   5).
+   - **Por qué:** el ERP solo acepta un descuento de quien tiene asignación
+     salarial, y esa asignación la crea la planilla al armar los borradores.
+2. **Contabilidad crea tres conceptos** (Componente Salarial, tipo
+   "Deducción"), con estos nombres exactos y su cuenta:
+   - "Descuento por atrasos" y "Descuento por inasistencias": la cuenta de
+     sueldos;
+   - "Adelanto de sueldo": la cuenta de anticipos de la fase 7b, paso 1.
+   - **Por qué:** la app los manda por nombre. En `gemmatex-dev` se usaron
+     "5020101001 - SUELDOS Y SALARIOS" y "1610 - Avances de Empleado".
+3. **Darle "Cancelar" a HR Manager en "Salario Adicional"** (administrador
+   de permisos de rol).
+   - **Por qué:** de fábrica solo System Manager puede anular un Salario
+     Adicional. Sin ese permiso, una corrección de RRHH después de mandar no
+     se aplica: la app lo avisa y deja el anterior. No hace falta darle
+     System Manager al usuario de integración.
+4. **Decidir dos cosas con RRHH y contabilidad** (ADR-061):
+   - la base del día: el básico más el bono de la ficha, como hoy, o el
+     total ganado de la planilla;
+   - los días sin goce: hoy la planilla paga 30 y RRHH los resta a mano.
+5. **Cada mes:**
+   1. borradores de la planilla en el ERP;
+   2. Descuentos del mes → "Mandar a la planilla del ERP";
+   3. confirmar la planilla.
+
 ## 4. Qué no se lleva a producción
 
 | Qué | Por qué no |

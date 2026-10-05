@@ -1,0 +1,84 @@
+# Guía de los descuentos del mes
+
+Cada mes, la app calcula las sanciones del artículo 45 del reglamento
+interno (atrasos e inasistencias) y junta los adelantos pagados que faltan
+descontar. RRHH los revisa, los ajusta si hace falta y los manda a la
+planilla del ERP, donde entran en la boleta. Las decisiones están en el
+ADR-061.
+
+## Quién hace qué
+
+| Quién | Qué hace | Permiso |
+|---|---|---|
+| RRHH | Revisa el mes, ajusta los días con un motivo y manda a la planilla del ERP | "Descuentos del mes" (Configuración → Permisos) |
+| El admin | Lo mismo, y además ve los montos en Bs | Ver sueldos |
+| Contabilidad | Prepara la planilla en el ERP | En el ERP |
+
+- **Los montos los ve solo el admin,** porque salen del sueldo. RRHH ve los
+  días.
+
+## Cómo se calcula
+
+- **Atrasos:** cuentan los minutos de la primera entrada después de los 5 de
+  tolerancia, sumados en el mes. El regreso del almuerzo no cuenta.
+
+  | Minutos de atraso en el mes | Días de sanción |
+  |---|---|
+  | 1 a 30 | Sin sanción |
+  | 31 a 45 | Medio día |
+  | 46 a 60 | 1 |
+  | 61 a 90 | 2 |
+  | 91 a 120 | 3 |
+  | 121 o más | 4 |
+
+- **Más de 30 minutos tarde** es medio día de inasistencia: 1 día de
+  sanción. Esos minutos no suman además como atraso.
+- **No venir** es un día de inasistencia: 2 días de sanción. Ya incluye el
+  día no trabajado.
+- **No cuentan:** los descansos, los feriados, los días con un permiso
+  aprobado y los días antes de la fecha de ingreso.
+- **Para revisar:** un día sin la marca de entrada pero con otras marcas
+  (puede ser un olvido). No se sanciona solo; RRHH decide.
+- **Sin ninguna marca en el mes:** no se sanciona solo, porque puede ser
+  alguien que no marca.
+- **Cada día de sanción** es el sueldo ÷ 30. El sueldo se lee del ERP al
+  mandar: básico más bono de la ficha.
+- **El mes en curso** se cuenta hasta ayer.
+
+## Paso a paso, cada mes
+
+1. **En el ERP, arma los borradores de la Planilla del mes.** Eso le da a
+   cada persona su asignación salarial. Sin ella, el ERP no acepta los
+   descuentos, y la app lo avisa.
+2. **En la app, abre Descuentos** (menú de RRHH) y elige el mes.
+   - "Solo con algo para descontar o revisar" deja a la vista lo que importa.
+   - Toca a una persona para ver el detalle día por día.
+3. **Ajusta lo que haga falta** con "Ajustar": los días de atrasos o de
+   inasistencias, de a medio día, con el motivo. Por ejemplo, una ausencia
+   en el puesto con su memorándum, o una justificación. "Volver a lo
+   calculado" deshace el ajuste.
+4. **Mira los días sin goce.** La planilla del ERP paga 30 días aunque haya
+   un permiso sin goce. La app dice cuántos tiene cada persona ("en la
+   planilla van 29 días pagados"). Esos días se restan en la planilla del
+   ERP, no aquí.
+5. **"Mandar a la planilla del ERP".** Va un descuento por persona y
+   concepto, con fecha del último día del mes:
+   - "Descuento por atrasos";
+   - "Descuento por inasistencias";
+   - "Adelanto de sueldo", uno por cada adelanto pagado.
+
+   Mandar otra vez no duplica nada. Si cambiaste los días, se reemplaza.
+6. **En el ERP, confirma la Planilla del mes.** Cada boleta se recalcula y
+   suma lo que mandaste.
+
+## Después de mandar
+
+- **La columna ERP** dice qué documento quedó en el ERP para cada concepto,
+  y si la boleta está en borrador o confirmada.
+- **El adelanto queda "Descontado"** cuando su descuento entra en una boleta
+  confirmada.
+- **A una boleta confirmada no entra nada.** Si después hay que cambiar algo,
+  va en la del mes siguiente.
+- **Si un cambio no se pudo hacer** ("no se pudo cambiar"), sigue valiendo
+  lo que se mandó antes. Lo normal es que al usuario de integración le falte
+  permiso para anular en el ERP (doc 23, fase 5).

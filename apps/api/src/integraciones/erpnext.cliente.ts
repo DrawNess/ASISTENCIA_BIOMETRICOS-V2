@@ -335,6 +335,38 @@ export class ErpnextCliente {
     );
   }
 
+  /**
+   * Las boletas sin anular de un mes de estos empleados (ADR-061): a una
+   * boleta confirmada ya no se le puede sumar un descuento.
+   */
+  async boletasDelMes(empleados: string[], desde: string, hasta: string): Promise<Array<{ name: string; employee: string; docstatus: number }>> {
+    if (!empleados.length) return [];
+    return this.lista(
+      'Salary Slip',
+      ['name', 'employee', 'docstatus'],
+      [
+        ['employee', 'in', empleados],
+        ['start_date', '<=', hasta],
+        ['end_date', '>=', desde],
+        ['docstatus', '<', 2],
+      ],
+    );
+  }
+
+  /** De estos Salarios Adicionales, los que ya estan en una boleta confirmada: el Salario Adicional y su boleta. */
+  async adicionalesEnBoleta(adicionales: string[]): Promise<Map<string, string>> {
+    if (!adicionales.length) return new Map();
+    const filas = await this.lista<{ name: string; additional_salary: string }>(
+      'Salary Slip',
+      ['name', '`tabSalary Detail`.additional_salary'],
+      [
+        ['Salary Detail', 'additional_salary', 'in', adicionales],
+        ['docstatus', '=', 1],
+      ],
+    );
+    return new Map(filas.map((f) => [f.additional_salary, f.name]));
+  }
+
   // ---------- genericos (fase 4, ADR-051) ----------
 
   /** Lista de documentos de un tipo, con los campos pedidos. */

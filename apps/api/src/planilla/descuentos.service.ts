@@ -1,0 +1,398 @@
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import type { UsuarioSesion } from '@asistencia/shared';
+import { tiene } from '@asistencia/shared';
+import {
+  horaParaErp,
+  minutosDeHora,
+  montoPorDias,
+  planillaDesdeErp,
+  sancionesDelMes,
+  type DiaParaSancion,
+  type SancionMes,
+} from '@asistencia/domain';
+import type { DescuentoMes } from '@asistencia/db';
+import { PrismaService } from '../prisma/prisma.service';
+import { ReportesService } from '../reportes/reportes.service';
+import { config } from '../config';
+import { erpActivo, leerAjusteErp } from '../integraciones/ajuste-erp';
+import { ErpnextCliente, ErrorDelErp } from '../integraciones/erpnext.cliente';
+import { ErpAdelantosService } from '../integraciones/erp-adelantos.service';
+
+/**
+ * Los conceptos de descuento de la planilla del ERP (Componente Salarial, de
+ * tipo deduccion). Los crea contabilidad con estos nombres; el de adelantos
+ * tiene que tener la cuenta de anticipos, asi la planilla cancela el anticipo.
+ */
+export const COMPONENTES_DESCUENTO = {
+  atrasos: 'Descuento por atrasos',
+  inasistencias: 'Descuento por inasistencias',
+  adelanto: 'Adelanto de sueldo',
+} as const;
+
+type Sancion = 'atrasos' | 'inasistencias';
+
+const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
+const r1 = (n: number) => Math.round(n * 10) / 10;
+
+export interface AjusteDescuento {
+  /** Dias de sancion por atrasos que quedan (null = los que calcula la app). */
+  diasAtrasos?: number | null;
+  diasInasistencias?: number | null;
+  motivo: string;
+}
+
+/**
+ * Descuentos del mes (ADR-061): las sanciones del articulo 45 (atrasos e
+ * inasistencias, con el motor de asistencia) y los adelantos pagados por
+ * descontar. RRHH los revisa, los ajusta y los manda a la planilla del ERP
+ * como Salario Adicional (Additional Salary) del mes. El monto (dias x sueldo
+ * / 30) se calcula con el sueldo del ERP al momento de mandar y no se guarda.
+ * Los permisos sin goce no van aca: el ERP los descuenta solo, por la licencia
+ * sin goce que ya manda la app (ADR-051).
+ */
+@Injectable()
+export class DescuentosService {
+  private readonly log = new Logger('Descuentos');
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly reportes: ReportesService,
+    private readonly erp: ErpnextCliente,
+    private readonly adelantosErp: ErpAdelantosService,
+  ) {}
+
+  private exigir(u: UsuarioSesion): void {
+    if (!tiene(u, 'descuentos.gestionar')) throw new ForbiddenException('Los descuentos del mes los maneja RRHH');
+  }
+
+  /** El periodo del mes que ya paso: del 1 al ultimo dia, o hasta ayer si es el mes en curso. */
+  private async periodo(empresaId: number, mes: string) {
+    if (!MES.test(mes)) throw new BadRequestException('El mes va como AAAA-MM');
+    const empresa = await this.prisma.client.empresa.findUnique({ where: { id: empresaId }, select: { timezone: true } });
+    const hoy = horaParaErp(new Date(), empresa?.timezone ?? 'America/La_Paz').slice(0, 10);
+    const [a, m] = mes.split('-').map(Number) as [number, number];
+    const ultimo = new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
+    const ayer = new Date(Date.parse(`${hoy}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    const desde = `${mes}-01`;
+    const hasta = ultimo < ayer ? ultimo : ayer;
+    if (hasta < desde) throw new BadRequestException('Ese mes todavía no empezó');
+    return { desde, hasta, ultimo, completo: hasta === ultimo };
+  }
+
+  /** Las sanciones de cada persona del mes, los adelantos por descontar y lo ya mandado. */
+  async mes(u: UsuarioSesion, mes: string) {
+    this.exigir(u);
+    const { desde, hasta, ultimo, completo } = await this.periodo(u.empresaId, mes);
+    const conErp = await erpActivo(this.prisma, u.empresaId);
+    if (conErp) await this.adelantosErp.refrescar(u.empresaId);
+    const [reporte, fichas, vinculos, filas, sinGoce, adelantosMandados] = await Promise.all([
+      this.reportes.construir(u.empresaId, desde, hasta),
+      this.prisma.client.empleadoFicha.findMany({ where: { empleado: { empresaId: u.empresaId } }, select: { empleadoId: true, fechaIngreso: true } }),
+      this.prisma.client.erpVinculo.findMany({ where: { empresaId: u.empresaId, erpEmpleado: { not: null } }, select: { empleadoId: true, erpEmpleado: true } }),
+      this.prisma.client.descuentoMes.findMany({ where: { empresaId: u.empresaId, mes } }),
+      this.prisma.client.permiso.findMany({
+        where: { empresaId: u.empresaId, estado: 'aprobado', tipo: 'permiso_sin_goce', fechaDesde: { lte: new Date(`${ultimo}T00:00:00Z`) }, fechaHasta: { gte: new Date(`${desde}T00:00:00Z`) } },
+        select: { empleadoId: true, fechaDesde: true, fechaHasta: true, medioDia: true },
+      }),
+      // Un adelanto ya mandado a la planilla (de este mes o de otro) no se vuelve a mandar.
+      this.prisma.client.descuentoMes.findMany({
+        where: { empresaId: u.empresaId, concepto: 'adelanto', estado: 'enviado' },
+        select: { adelantoId: true, mes: true, erpDocumento: true },
+      }),
+    ]);
+    // Los pagados por descontar, y los que ya se mandaron este mes (para seguir viendolos ya descontados).
+    const adelantos = await this.prisma.client.adelanto.findMany({
+      where: {
+        empresaId: u.empresaId,
+        erpAdelanto: { not: null },
+        OR: [{ estado: 'pagado' }, { id: { in: filas.filter((f) => f.concepto === 'adelanto' && f.estado === 'enviado').map((f) => f.adelantoId!) } }],
+      },
+      select: { id: true, empleadoId: true, monto: true, devuelto: true, erpAdelanto: true, pagadoEn: true },
+    });
+    const mandadoDe = new Map(adelantosMandados.map((x) => [x.adelantoId, x]));
+    // La boleta del mes de cada persona en el ERP: confirmada, ya no se le suma nada.
+    const boletaDe = new Map<string, { nombre: string; confirmada: boolean }>();
+    if (conErp) {
+      try {
+        for (const b of await this.erp.boletasDelMes(vinculos.map((v) => v.erpEmpleado!), desde, ultimo)) {
+          if (!boletaDe.has(b.employee) || b.docstatus === 1) boletaDe.set(b.employee, { nombre: b.name, confirmada: b.docstatus === 1 });
+        }
+      } catch (e) {
+        this.log.warn(`No se pudieron leer las boletas de ${mes}: ${(e as Error).message}`);
+      }
+    }
+    const ingreso = new Map(fichas.map((f) => [f.empleadoId, f.fechaIngreso ? f.fechaIngreso.toISOString().slice(0, 10) : null]));
+    const erpDe = new Map(vinculos.map((v) => [v.empleadoId, v.erpEmpleado!]));
+    const fila = (empleadoId: number, concepto: string, adelantoId?: number) =>
+      filas.find((f) => f.empleadoId === empleadoId && f.concepto === concepto && (f.adelantoId ?? undefined) === adelantoId) ?? null;
+
+    const personas = reporte.map((e) => {
+      const desdeIngreso = ingreso.get(e.empleadoId) ?? null;
+      const dias: DiaParaSancion[] = e.dias
+        .filter((d) => !desdeIngreso || d.fecha >= desdeIngreso)
+        .map((d) => {
+          const entrada = d.asignaciones.find((a) => a.rol === 'entrada_jornada');
+          return {
+            fecha: d.fecha,
+            laborable: d.laborable,
+            feriado: !!d.feriadoNombre,
+            justificado: d.permiso,
+            nMarcas: d.nMarcas,
+            retrasoMin: d.retrasoMin,
+            tardeMin: entrada?.marca ? Math.max(0, minutosDeHora(entrada.marca) - minutosDeHora(entrada.esperado)) : null,
+          };
+        });
+      // Sin ninguna marca en el mes no se sanciona solo: puede ser alguien que no marca.
+      const sinMarcas = e.dias.every((d) => d.nMarcas === 0);
+      const s: SancionMes = sancionesDelMes(sinMarcas ? [] : dias);
+      const concepto = (c: Sancion, calculados: number) => {
+        const f = fila(e.empleadoId, c);
+        const ajuste = f?.diasAjuste !== null && f?.diasAjuste !== undefined ? Number(f.diasAjuste) : null;
+        return {
+          calculados,
+          ajuste,
+          final: ajuste ?? calculados,
+          envio: f ? { estado: f.estado, documento: f.erpDocumento, enviado: f.enviado !== null ? Number(f.enviado) : null, error: f.ultimoError } : null,
+        };
+      };
+      const atrasos = concepto('atrasos', s.sancionAtrasos);
+      const inasistencias = concepto('inasistencias', s.sancionInasistencias);
+      const motivo = fila(e.empleadoId, 'atrasos')?.motivoAjuste ?? fila(e.empleadoId, 'inasistencias')?.motivoAjuste ?? null;
+      const suyos = adelantos
+        .filter((a) => a.empleadoId === e.empleadoId)
+        .map((a) => {
+          const f = fila(e.empleadoId, 'adelanto', a.id);
+          const ya = mandadoDe.get(a.id);
+          return {
+            id: a.id,
+            documentoErp: a.erpAdelanto,
+            // Lo mandado este mes se sigue viendo con su monto aunque ya se haya descontado.
+            pendiente: f?.estado === 'enviado' ? Number(f.enviado) : r1(Number(a.monto) - Number(a.devuelto)),
+            envio: ya
+              ? { estado: 'enviado', documento: ya.erpDocumento, error: null, mes: ya.mes }
+              : f
+                ? { estado: f.estado, documento: f.erpDocumento, error: f.ultimoError, mes }
+                : null,
+          };
+        })
+        .filter((a) => a.pendiente > 0);
+      return {
+        empleadoId: e.empleadoId,
+        nombre: e.nombre,
+        pin: e.pin,
+        sucursal: e.sucursal,
+        area: e.area,
+        erpEmpleado: erpDe.get(e.empleadoId) ?? null,
+        sinMarcas,
+        sancion: s,
+        atrasos,
+        inasistencias,
+        motivoAjuste: motivo,
+        adelantos: suyos,
+        // La planilla del ERP (mes de 30) no baja sola los dias sin goce: RRHH los resta de los dias pagados.
+        sinGoce: sinGoce
+          .filter((p) => p.empleadoId === e.empleadoId)
+          .map((p) => {
+            const d = p.fechaDesde.toISOString().slice(0, 10) < desde ? desde : p.fechaDesde.toISOString().slice(0, 10);
+            const h = p.fechaHasta.toISOString().slice(0, 10) > ultimo ? ultimo : p.fechaHasta.toISOString().slice(0, 10);
+            return { desde: d, hasta: h, dias: p.medioDia ? 0.5 : (Date.parse(h) - Date.parse(d)) / 86_400_000 + 1 };
+          }),
+        boleta: boletaDe.get(erpDe.get(e.empleadoId) ?? '') ?? null,
+      };
+    });
+
+    // El admin ve tambien los montos (salen del sueldo, que solo ve el admin).
+    let montos: Map<number, { atrasos: number; inasistencias: number; sueldo: number }> | null = null;
+    if (tiene(u, 'sueldos.ver') && conErp) {
+      montos = new Map();
+      const conDescuento = personas.filter((p) => p.erpEmpleado && (p.atrasos.final > 0 || p.inasistencias.final > 0));
+      for (const p of conDescuento) {
+        const fila = await this.erp.planillaDe(p.erpEmpleado!).catch(() => null);
+        const sueldo = fila ? planillaDesdeErp(fila).totalGanado : 0;
+        montos.set(p.empleadoId, { sueldo, atrasos: montoPorDias(p.atrasos.final, sueldo), inasistencias: montoPorDias(p.inasistencias.final, sueldo) });
+      }
+    }
+    return {
+      mes,
+      desde,
+      hasta,
+      ultimo,
+      completo,
+      conErp,
+      componentes: COMPONENTES_DESCUENTO,
+      personas: personas.map((p) => ({ ...p, montos: montos?.get(p.empleadoId) ?? null })),
+    };
+  }
+
+  /** RRHH cambia los dias de sancion de una persona (una ausencia en el puesto, una justificacion). */
+  async ajustar(u: UsuarioSesion, mes: string, empleadoId: number, input: AjusteDescuento) {
+    this.exigir(u);
+    await this.periodo(u.empresaId, mes);
+    const e = await this.prisma.client.empleado.findFirst({ where: { id: empleadoId, empresaId: u.empresaId }, select: { id: true } });
+    if (!e) throw new NotFoundException('Empleado no encontrado');
+    for (const c of ['atrasos', 'inasistencias'] as Sancion[]) {
+      const valor = c === 'atrasos' ? input.diasAtrasos : input.diasInasistencias;
+      if (valor === undefined) continue;
+      const clave = `${empleadoId}:${mes}:${c}:`;
+      await this.prisma.client.descuentoMes.upsert({
+        where: { empresaId_clave: { empresaId: u.empresaId, clave } },
+        create: { empresaId: u.empresaId, empleadoId, mes, concepto: c, clave, diasAjuste: valor, motivoAjuste: input.motivo.trim(), actualizadoPorId: u.id },
+        update: { diasAjuste: valor, motivoAjuste: input.motivo.trim(), actualizadoPorId: u.id },
+      });
+    }
+    await this.auditar(u, 'descuentos.ajustar', String(empleadoId), { mes, ...input });
+    return { ok: true };
+  }
+
+  /**
+   * Manda el mes a la planilla del ERP: un Salario Adicional por persona y
+   * concepto (atrasos, inasistencias) y uno por cada adelanto pagado sin
+   * descontar, ligado al Avance del Empleado. Lo que ya se mando igual no se
+   * repite; si cambiaron los dias, se anula y se manda de nuevo.
+   */
+  async mandar(u: UsuarioSesion, mes: string) {
+    this.exigir(u);
+    if (!(await erpActivo(this.prisma, u.empresaId))) throw new BadRequestException('La integración con el ERP está apagada');
+    const compania = (await leerAjusteErp(this.prisma, u.empresaId)).compania || config.erp.compania;
+    if (!compania) throw new BadRequestException('Falta elegir la compañía del ERP');
+    const datos = await this.mes(u, mes);
+    const fechaPlanilla = datos.ultimo;
+    const r = { mandados: 0, iguales: 0, anulados: 0, errores: [] as Array<{ nombre: string; concepto: string; error: string }> };
+
+    for (const p of datos.personas) {
+      if (!p.erpEmpleado) continue;
+      // A una boleta confirmada ya no entra nada: lo que falte va en la del mes siguiente.
+      const cerrada = p.boleta?.confirmada ? p.boleta.nombre : null;
+      const bloquear = (concepto: string) => {
+        r.errores.push({ nombre: p.nombre, concepto, error: `La boleta de ${mes} ya está confirmada en el ERP (${cerrada}): no se le puede sumar ni quitar nada` });
+      };
+      let sueldo: number | null = null;
+      for (const c of ['atrasos', 'inasistencias'] as Sancion[]) {
+        const dias = p[c].final;
+        const clave = `${p.empleadoId}:${mes}:${c}:`;
+        const previa = await this.prisma.client.descuentoMes.findUnique({ where: { empresaId_clave: { empresaId: u.empresaId, clave } } });
+        const vigente = previa?.erpDocumento && previa.estado === 'enviado' ? previa.erpDocumento : null;
+        if (vigente && Number(previa!.enviado) === dias) {
+          r.iguales++;
+          // Si antes no se pudo cambiar y ahora volvio a lo mandado, ya no hay nada pendiente.
+          if (previa!.ultimoError) await this.guardar(u, p.empleadoId, mes, c, clave, { ultimoError: null });
+          continue;
+        }
+        if (!dias && !vigente) continue;
+        if (cerrada) {
+          bloquear(c);
+          continue;
+        }
+        if (vigente) {
+          // Si no se puede anular, el anterior sigue valiendo: queda "enviado", con la nota.
+          try {
+            await this.erp.anular('Additional Salary', vigente);
+            r.anulados++;
+          } catch (e) {
+            const error = `No se pudo cambiar ${vigente}: ${mensajeDeMandar(e as Error)}`;
+            r.errores.push({ nombre: p.nombre, concepto: c, error });
+            await this.guardar(u, p.empleadoId, mes, c, clave, { diasCalculados: p[c].calculados, ultimoError: error.slice(0, 500) });
+            continue;
+          }
+        }
+        try {
+          let documento: string | null = null;
+          if (dias > 0) {
+            sueldo ??= await this.sueldo(p.erpEmpleado);
+            if (!sueldo) throw new ErrorDelErp('No tiene sueldo cargado en el ERP', null, true);
+            documento = await this.erp.crear('Additional Salary', {
+              employee: p.erpEmpleado,
+              company: compania,
+              salary_component: COMPONENTES_DESCUENTO[c],
+              amount: montoPorDias(dias, sueldo),
+              payroll_date: fechaPlanilla,
+              overwrite_salary_structure_amount: 1,
+              docstatus: 1,
+            });
+            r.mandados++;
+          }
+          await this.guardar(u, p.empleadoId, mes, c, clave, {
+            diasCalculados: p[c].calculados,
+            enviado: dias,
+            erpDocumento: documento,
+            estado: documento ? 'enviado' : 'anulado',
+            ultimoError: null,
+            enviadoEn: new Date(),
+          });
+        } catch (e) {
+          const error = mensajeDeMandar(e as Error);
+          r.errores.push({ nombre: p.nombre, concepto: c, error });
+          // El anterior (si habia) ya se anulo: no queda nada vigente en el ERP.
+          await this.guardar(u, p.empleadoId, mes, c, clave, { diasCalculados: p[c].calculados, erpDocumento: null, estado: 'error', ultimoError: error.slice(0, 500) });
+        }
+      }
+      for (const a of p.adelantos) {
+        if (a.envio?.estado === 'enviado') {
+          r.iguales++;
+          continue;
+        }
+        const clave = `${p.empleadoId}:${mes}:adelanto:${a.id}`;
+        if (cerrada) {
+          bloquear('adelanto');
+          continue;
+        }
+        try {
+          const documento = await this.erp.crear('Additional Salary', {
+            employee: p.erpEmpleado,
+            company: compania,
+            salary_component: COMPONENTES_DESCUENTO.adelanto,
+            amount: a.pendiente,
+            payroll_date: fechaPlanilla,
+            overwrite_salary_structure_amount: 1,
+            ref_doctype: 'Employee Advance',
+            ref_docname: a.documentoErp,
+            docstatus: 1,
+          });
+          r.mandados++;
+          await this.guardar(u, p.empleadoId, mes, 'adelanto', clave, { adelantoId: a.id, enviado: a.pendiente, erpDocumento: documento, estado: 'enviado', ultimoError: null, enviadoEn: new Date() });
+        } catch (e) {
+          const error = mensajeDeMandar(e as Error);
+          r.errores.push({ nombre: p.nombre, concepto: 'adelanto', error });
+          await this.guardar(u, p.empleadoId, mes, 'adelanto', clave, { adelantoId: a.id, estado: 'error', ultimoError: error.slice(0, 500) });
+        }
+      }
+    }
+    await this.auditar(u, 'descuentos.mandar', mes, { mandados: r.mandados, iguales: r.iguales, anulados: r.anulados, errores: r.errores.length });
+    this.log.log(`Descuentos de ${mes}: ${r.mandados} al ERP, ${r.iguales} iguales, ${r.anulados} anulados, ${r.errores.length} con error`);
+    return r;
+  }
+
+  private async sueldo(erpEmpleado: string): Promise<number> {
+    const fila = await this.erp.planillaDe(erpEmpleado);
+    return fila ? planillaDesdeErp(fila).totalGanado : 0;
+  }
+
+  private guardar(
+    u: UsuarioSesion,
+    empleadoId: number,
+    mes: string,
+    concepto: string,
+    clave: string,
+    datos: Partial<Pick<DescuentoMes, 'adelantoId' | 'erpDocumento' | 'estado' | 'ultimoError' | 'enviadoEn'>> & { diasCalculados?: number; enviado?: number },
+  ) {
+    return this.prisma.client.descuentoMes.upsert({
+      where: { empresaId_clave: { empresaId: u.empresaId, clave } },
+      create: { empresaId: u.empresaId, empleadoId, mes, concepto, clave, actualizadoPorId: u.id, ...datos },
+      update: { actualizadoPorId: u.id, ...datos },
+    });
+  }
+
+  private auditar(u: UsuarioSesion, accion: string, entidadId: string, detalle: Record<string, unknown>) {
+    return this.prisma.client.auditoria.create({
+      data: { empresaId: u.empresaId, usuarioId: u.id, accion, entidad: 'descuento_mes', entidadId, despues: JSON.parse(JSON.stringify(detalle)) },
+    });
+  }
+}
+
+/** El ERP solo acepta un Salario Adicional de quien ya tiene asignacion salarial (la crea la planilla del mes). */
+function mensajeDeMandar(e: Error): string {
+  if (/no Salary Structure assigned|estructura salarial asignada/i.test(e.message)) {
+    return 'Todavía no tiene asignación salarial en el ERP: arma primero los borradores de la Planilla del mes y vuelve a mandar';
+  }
+  return e.message;
+}

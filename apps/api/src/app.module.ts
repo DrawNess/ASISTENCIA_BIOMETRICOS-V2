@@ -17,6 +17,7 @@ import { FichasModule } from './fichas/fichas.module';
 import { IntegracionesModule } from './integraciones/integraciones.module';
 import { KardexModule } from './kardex/kardex.module';
 import { AdelantosModule } from './adelantos/adelantos.module';
+import { PlanillaModule } from './planilla/planilla.module';
 import { VacacionesModule } from './vacaciones/vacaciones.module';
 import { DocumentosModule } from './documentos/documentos.module';
 import { HorariosModule } from './horarios/horarios.module';
@@ -59,6 +60,7 @@ import { PrismaModule } from './prisma/prisma.module';
     IntegracionesModule,
     KardexModule,
     AdelantosModule,
+    PlanillaModule,
     VacacionesModule,
     DocumentosModule,
     AuditoriaModule,

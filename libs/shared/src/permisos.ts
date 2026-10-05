@@ -131,6 +131,13 @@ export const PERMISOS = [
     descripcion: 'Aprobar o rechazar las solicitudes de adelanto. De fabrica, solo RRHH.',
   },
   {
+    clave: 'descuentos.gestionar',
+    grupo: 'Toda la empresa',
+    label: 'Descuentos del mes',
+    descripcion:
+      'Las sanciones del articulo 45 (atrasos e inasistencias) y los adelantos por descontar: revisarlos, ajustarlos y mandarlos a la planilla del ERP.',
+  },
+  {
     clave: 'documentos.gestionar',
     grupo: 'Toda la empresa',
     label: 'Documentos de la empresa',
@@ -237,6 +244,7 @@ const EMPRESA: PermisoClave[] = [
   'documentos.gestionar',
   'kardex.ver',
   'adelantos.ver',
+  'descuentos.gestionar',
 ];
 const SISTEMA: PermisoClave[] = [
   'usuarios.gestionar',

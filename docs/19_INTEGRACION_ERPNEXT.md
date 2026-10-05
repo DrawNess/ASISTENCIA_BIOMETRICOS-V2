@@ -335,20 +335,33 @@ ERPNext)
   - **Escala de inasistencia y ausencia:** medio día da 1 día de sanción; un
     día da 2. La sanción ya incluye el día no trabajado.
   - **Se comunican por memorándum** del Jefe de Gestión del Talento Humano.
-- **5a, en la app, sin esperar al ERP:** el reporte "Sanciones del mes" por
-  persona (minutos de atraso, inasistencias, días de sanción y el
-  memorándum). RRHH lo puede usar ya para la planilla.
-- **5b, hacia el ERP, cuando hagan la planilla allá:** el descuento del mes
-  como Additional Salary, días × (sueldo ÷ 30). El sueldo se lee del ERP al
-  momento, sin guardarlo.
-- **Falta que RRHH confirme:**
-  - si el regreso tarde del almuerzo cuenta como atraso (el reglamento dice
-    "horarios de ingreso", en plural);
-  - si marcar más de 30 minutos tarde es medio día de inasistencia, y si esos
-    minutos también suman como atraso (sería sancionar dos veces);
-  - qué cuenta como justificación: un permiso aprobado en la app u otra
-    cosa;
-  - si un día de haber es el sueldo mensual ÷ 30.
+- **Hecha el 2026-10-05 (ADR-061):** la pantalla Descuentos del mes y el
+  envío a la planilla del ERP.
+  - **Lo que confirmó el usuario:** el regreso tarde del almuerzo no cuenta
+    ("No, solo la entrada"). Más de 30 minutos tarde es medio día de
+    inasistencia y no suma además como atraso. Justifica un permiso
+    aprobado, y un día de haber es el sueldo ÷ 30.
+  - **En la app:** por persona, los minutos de atraso, las inasistencias,
+    los días de sanción, el detalle día por día y el ajuste de RRHH con su
+    motivo (la ausencia en el puesto se carga así).
+  - **Hacia el ERP:** un Salario Adicional (Additional Salary) por persona y
+    concepto ("Descuento por atrasos", "Descuento por inasistencias" y
+    "Adelanto de sueldo"), días × (sueldo ÷ 30), con el sueldo leído al
+    mandar.
+  - **Con la Planilla del mes de `gemmatex_inventory`** (instalada en
+    `gemmatex-dev` el 2026-10-05), el orden es:
+    1. RRHH arma los borradores, que crean la asignación salarial;
+    2. la app manda;
+    3. RRHH confirma.
+
+    A una boleta confirmada no entra nada.
+  - **Falta decidir:**
+    - la base del día: el básico más el bono de la ficha (lo que usa hoy la
+      app) o el total ganado de la planilla, que calcula su propio bono;
+    - que la planilla reste sola los días sin goce. Hoy paga 30 y RRHH los
+      resta a mano;
+    - darle a HR Manager "Cancelar" en Salario Adicional, para corregir
+      después de mandar.
 
 **Fase 6: control** (hecha, ADR-057)
 - **Cada noche desde las 3, y con "Revisar ahora":** compara la app con lo que
@@ -427,7 +440,8 @@ ERPNext)
      - la cuenta contable es la de la compañía del ERP. La elige
        contabilidad, y tiene que ser "por cobrar" (doc 23, fase 7b);
   3. **préstamos;**
-  4. **descuentos del mes** (sanciones del artículo 45, adelantos y cuotas);
+  4. **descuentos del mes** (hecho para sanciones y adelantos, ADR-061;
+     faltan las cuotas de préstamos);
   5. **todo a la boleta del ERP**, cuando contabilidad configure la planilla.
 - **Hace falta en el ERP:**
   - el rol "Expense Approver" en el usuario de integración, para crear y

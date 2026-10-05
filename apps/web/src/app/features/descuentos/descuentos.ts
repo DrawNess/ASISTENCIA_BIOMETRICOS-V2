@@ -1,0 +1,274 @@
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
+import { MessageService } from 'primeng/api';
+import { ButtonModule } from 'primeng/button';
+import { CheckboxModule } from 'primeng/checkbox';
+import { DialogModule } from 'primeng/dialog';
+import { InputNumberModule } from 'primeng/inputnumber';
+import { InputTextModule } from 'primeng/inputtext';
+import { ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
+import { mesLargo } from '../permisos/permiso-vista';
+
+type Estado = 'pendiente' | 'enviado' | 'error' | 'anulado';
+
+interface Envio {
+  estado: Estado;
+  documento: string | null;
+  enviado?: number | null;
+  error: string | null;
+  mes?: string;
+}
+
+interface Concepto {
+  calculados: number;
+  ajuste: number | null;
+  final: number;
+  envio: Envio | null;
+}
+
+interface SancionDia {
+  fecha: string;
+  tipo: 'atraso' | 'inasistencia_medio' | 'inasistencia_dia' | 'revisar';
+  minutos?: number;
+}
+
+interface Persona {
+  empleadoId: number;
+  nombre: string;
+  pin: string;
+  sucursal: string;
+  area: string | null;
+  erpEmpleado: string | null;
+  sinMarcas: boolean;
+  sancion: {
+    minutosAtraso: number;
+    diasConAtraso: number;
+    sancionAtrasos: number;
+    inasistenciasMedioDia: number;
+    inasistenciasDia: number;
+    sancionInasistencias: number;
+    paraRevisar: number;
+    dias: SancionDia[];
+  };
+  atrasos: Concepto;
+  inasistencias: Concepto;
+  motivoAjuste: string | null;
+  adelantos: Array<{ id: number; documentoErp: string; pendiente: number; envio: Envio | null }>;
+  /** Permisos sin goce del mes: la planilla del ERP no los resta sola. */
+  sinGoce: Array<{ desde: string; hasta: string; dias: number }>;
+  /** La boleta del mes en el ERP, si ya se armo. */
+  boleta: { nombre: string; confirmada: boolean } | null;
+  /** Solo para el admin. */
+  montos: { atrasos: number; inasistencias: number; sueldo: number } | null;
+}
+
+interface Mes {
+  mes: string;
+  desde: string;
+  hasta: string;
+  ultimo: string;
+  completo: boolean;
+  conErp: boolean;
+  componentes: { atrasos: string; inasistencias: string; adelanto: string };
+  personas: Persona[];
+}
+
+const TIPO_DIA: Record<SancionDia['tipo'], string> = {
+  atraso: 'Atraso',
+  inasistencia_medio: 'Medio día de inasistencia (más de 30 min tarde)',
+  inasistencia_dia: 'Inasistencia (no vino)',
+  revisar: 'Para revisar: marcas incompletas',
+};
+
+/**
+ * Descuentos del mes (ADR-061): las sanciones del articulo 45 de cada persona
+ * (atrasos e inasistencias) y los adelantos pagados por descontar. RRHH los
+ * revisa, los ajusta con motivo y los manda a la planilla del ERP.
+ */
+@Component({
+  selector: 'app-descuentos',
+  imports: [FormsModule, ButtonModule, CheckboxModule, DialogModule, InputNumberModule, InputTextModule],
+  templateUrl: './descuentos.html',
+})
+export class Descuentos implements OnInit {
+  private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
+  private readonly toast = inject(MessageService);
+
+  /** El admin ve tambien los montos (salen del sueldo). */
+  readonly conMontos = this.auth.tiene('sueldos.ver');
+  readonly tipoDia = TIPO_DIA;
+
+  readonly mes = signal(mesActual());
+  readonly datos = signal<Mes | null>(null);
+  readonly cargando = signal(false);
+  readonly soloConDescuento = signal(true);
+  readonly abierta = signal<number | null>(null);
+
+  readonly ajustando = signal<Persona | null>(null);
+  readonly diasAtrasos = signal<number | null>(null);
+  readonly diasInasistencias = signal<number | null>(null);
+  readonly motivo = signal('');
+  readonly confirmando = signal(false);
+  readonly trabajando = signal(false);
+
+  readonly titulo = computed(() => {
+    const [a, m] = this.mes().split('-').map(Number) as [number, number];
+    return mesLargo(a, m - 1);
+  });
+
+  readonly filas = computed(() => {
+    const d = this.datos();
+    if (!d) return [];
+    return this.soloConDescuento() ? d.personas.filter((p) => this.tieneAlgo(p)) : d.personas;
+  });
+
+  readonly totales = computed(() => {
+    const ps = this.datos()?.personas ?? [];
+    const conSancion = ps.filter((p) => p.atrasos.final + p.inasistencias.final > 0);
+    const adelantos = ps.flatMap((p) => p.adelantos);
+    return {
+      personas: conSancion.length,
+      dias: conSancion.reduce((s, p) => s + p.atrasos.final + p.inasistencias.final, 0),
+      adelantos: Math.round(adelantos.reduce((s, a) => s + a.pendiente, 0) * 100) / 100,
+      enErp: ps.reduce(
+        (s, p) => s + [p.atrasos.envio, p.inasistencias.envio, ...p.adelantos.map((a) => a.envio)].filter((e) => e?.estado === 'enviado').length,
+        0,
+      ),
+      revisar: ps.reduce((s, p) => s + p.sancion.paraRevisar, 0),
+      sinMarcas: ps.filter((p) => p.sinMarcas).length,
+    };
+  });
+
+  async ngOnInit(): Promise<void> {
+    await this.cargar();
+  }
+
+  async cargar(): Promise<void> {
+    this.cargando.set(true);
+    try {
+      this.datos.set(await this.api.get<Mes>(`/descuentos/${this.mes()}`));
+    } catch (e) {
+      this.datos.set(null);
+      this.error('No se pudo calcular el mes', e);
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  moverMes(delta: number): void {
+    const [a, m] = this.mes().split('-').map(Number) as [number, number];
+    const d = new Date(a, m - 1 + delta, 1);
+    this.mes.set(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+    this.abierta.set(null);
+    void this.cargar();
+  }
+
+  esMesActual(): boolean {
+    return this.mes() >= mesActual();
+  }
+
+  tieneAlgo(p: Persona): boolean {
+    return p.atrasos.final + p.inasistencias.final > 0 || p.adelantos.length > 0 || p.sancion.paraRevisar > 0 || p.sinMarcas || !!p.motivoAjuste || p.sinGoce.length > 0;
+  }
+
+  abrirAjuste(p: Persona): void {
+    this.diasAtrasos.set(p.atrasos.final);
+    this.diasInasistencias.set(p.inasistencias.final);
+    this.motivo.set(p.motivoAjuste ?? '');
+    this.ajustando.set(p);
+  }
+
+  async guardarAjuste(volverAlCalculo = false): Promise<void> {
+    const p = this.ajustando();
+    if (!p) return;
+    if (this.motivo().trim().length < 3) {
+      this.toast.add({ severity: 'warn', summary: 'Escribe por qué cambia' });
+      return;
+    }
+    this.trabajando.set(true);
+    try {
+      await this.api.put(`/descuentos/${this.mes()}/${p.empleadoId}`, {
+        diasAtrasos: volverAlCalculo ? null : this.diasAtrasos(),
+        diasInasistencias: volverAlCalculo ? null : this.diasInasistencias(),
+        motivo: this.motivo().trim(),
+      });
+      this.ajustando.set(null);
+      this.toast.add({ severity: 'success', summary: volverAlCalculo ? 'Vuelve a lo calculado' : 'Ajuste guardado', detail: p.nombre });
+      await this.cargar();
+    } catch (e) {
+      this.error('No se pudo guardar', e);
+    } finally {
+      this.trabajando.set(false);
+    }
+  }
+
+  async mandar(): Promise<void> {
+    this.trabajando.set(true);
+    try {
+      const r = await this.api.post<{ mandados: number; iguales: number; anulados: number; errores: Array<{ nombre: string; concepto: string; error: string }> }>(
+        `/descuentos/${this.mes()}/mandar`,
+        {},
+      );
+      this.confirmando.set(false);
+      this.toast.add({
+        severity: r.errores.length ? 'warn' : 'success',
+        summary: `${r.mandados} ${r.mandados === 1 ? 'descuento mandado' : 'descuentos mandados'} a la planilla del ERP`,
+        detail: [
+          r.iguales ? `${r.iguales} ya estaban` : '',
+          r.anulados ? `${r.anulados} reemplazados` : '',
+          r.errores.length ? `${r.errores.length} con error: ${r.errores[0]!.nombre} (${r.errores[0]!.error})` : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        life: 8000,
+      });
+      await this.cargar();
+    } catch (e) {
+      this.error('No se pudo mandar', e);
+    } finally {
+      this.trabajando.set(false);
+    }
+  }
+
+  diasSinGoce(p: Persona): number {
+    return p.sinGoce.reduce((s, x) => s + x.dias, 0);
+  }
+
+  rangosSinGoce(p: Persona): string {
+    return p.sinGoce.map((x) => (x.desde === x.hasta ? this.fecha(x.desde).slice(0, 5) : `${this.fecha(x.desde).slice(0, 5)} al ${this.fecha(x.hasta).slice(0, 5)}`)).join(', ');
+  }
+
+  textoEnvio(e: Envio | null): string {
+    if (!e) return '';
+    if (e.estado === 'enviado') return `${e.documento ?? 'En el ERP'}${e.error ? ' · no se pudo cambiar' : ''}`;
+    if (e.estado === 'error') return 'Error';
+    if (e.estado === 'anulado') return 'Anulado';
+    return '';
+  }
+
+  dias(n: number): string {
+    return n.toLocaleString('es-BO', { maximumFractionDigits: 1 });
+  }
+
+  bs(n: number): string {
+    return `Bs ${n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
+  fecha(iso: string): string {
+    const [y, m, d] = iso.split('-');
+    return `${d}/${m}/${y}`;
+  }
+
+  private error(titulo: string, e: unknown): void {
+    const detalle = e instanceof HttpErrorResponse && typeof e.error?.message === 'string' ? e.error.message : undefined;
+    this.toast.add({ severity: 'error', summary: titulo, detail: detalle });
+  }
+}
+
+function mesActual(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}

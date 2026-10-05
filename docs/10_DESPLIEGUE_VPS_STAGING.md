@@ -442,7 +442,7 @@ ponerlo en su cargo con gente a cargo.
 **Rollback:** apagar la casilla. Las asignaciones que se mandaron se anulan en
 el ERP como dice `22_BITACORA_ERPNEXT.md`, fase 4b.
 
-## 14. Próximo despliegue: el control de cada noche (fase 6), el finiquito (7a), los adelantos (7b) y vacaciones como el kardex (2026-10-05)
+## 14. Próximo despliegue: el control de cada noche (fase 6), el finiquito (7a), los adelantos (7b), vacaciones como el kardex y los descuentos del mes (2026-10-05)
 
 **Qué trae:**
 - **Integraciones:** la sección "8 · Control" y una línea con el último
@@ -462,11 +462,15 @@ el ERP como dice `22_BITACORA_ERPNEXT.md`, fase 4b.
     detalle con reincorporación y documento;
   - las vacaciones colectivas y el kardex para firmar;
   - Vacaciones con el diseño de Permisos.
-- **Dos migraciones nuevas,** que aplica `deploy.sh` en el paso 3. Sin
+- **Descuentos del mes (ADR-061):** la opción "Descuentos" para RRHH, con las
+  sanciones del artículo 45 y los adelantos por descontar. Solo manda al ERP
+  con la integración prendida y cuando RRHH lo pide (doc 23, fase 5).
+- **Tres migraciones nuevas,** que aplica `deploy.sh` en el paso 3. Sin
   dependencias nuevas:
   - `20261003120000_adelanto` (la tabla `adelanto`);
   - `20261005120000_vacaciones_kardex` (documento en permisos y ajustes, y la
-    tabla `vacacion_colectiva`).
+    tabla `vacacion_colectiva`);
+  - `20261005200000_descuento_mes` (la tabla `descuento_mes`).
 
 **Pasos en el VPS:**
 1. `git pull --ff-only origin master`.
