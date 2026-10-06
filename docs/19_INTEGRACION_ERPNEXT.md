@@ -386,8 +386,9 @@ ERPNext)
     sueldo con un pago adicional (Additional Salary) que el ERP arma solo
     (`create_return_through_additional_salary`);
   - **préstamo:** el ERP 16 no lo trae (está en la app aparte "Lending", no
-    instalada). Se arma sin instalar nada, como un descuento mensual
-    recurrente (Additional Salary con "es recurrente", desde y hasta);
+    instalada). Se arma sin instalar nada: el mismo Employee Advance, y una
+    cuota por mes como Additional Salary ligado a él (ADR-062; se descartó
+    el recurrente, que la app no podría cortar);
   - **no guarda quién aprobó:** el adelanto no tiene campo de aprobador y no
     hay flujos de aprobación configurados;
   - **el módulo de tesorería de Gemmatex** son traspasos entre cajas, no
@@ -439,9 +440,11 @@ ERPNext)
      - se puede pedir desde los 90 días de trabajo;
      - la cuenta contable es la de la compañía del ERP. La elige
        contabilidad, y tiene que ser "por cobrar" (doc 23, fase 7b);
-  3. **préstamos;**
-  4. **descuentos del mes** (hecho para sanciones y adelantos, ADR-061;
-     faltan las cuotas de préstamos);
+  3. **préstamos** (hecho, ADR-062): un adelanto en hasta 12 cuotas
+     mensuales. Cada mes, Descuentos del mes manda la cuota que toca, en vez
+     de un Salario Adicional recurrente, que no se podría cortar desde la
+     app;
+  4. **descuentos del mes** (hecho, ADR-061: sanciones, adelantos y cuotas);
   5. **todo a la boleta del ERP**, cuando contabilidad configure la planilla.
 - **Hace falta en el ERP:**
   - el rol "Expense Approver" en el usuario de integración, para crear y

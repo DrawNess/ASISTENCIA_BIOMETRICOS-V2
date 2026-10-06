@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { finiquitoEstimado } from '../finiquito/finiquito';
-import { dentroDelLimite, deudaAdelantos, limiteAdelanto, sueldoBase, type EntradaLimite } from './adelantos';
+import { cuotaDelMes, dentroDelLimite, deudaAdelantos, limiteAdelanto, planDeCuotas, sueldoBase, type EntradaLimite } from './adelantos';
 
 const base = (x: Partial<EntradaLimite>): EntradaLimite => ({
   fechaIngreso: '2024-01-15',
@@ -95,5 +95,29 @@ describe('finiquito con el sueldo promedio', () => {
     };
     expect(finiquitoEstimado({ ...e, baseSueldo: 'boletas' })!.avisos).toContain('sueldo_promedio');
     expect(finiquitoEstimado(e)!.avisos).toContain('sueldo_actual');
+  });
+});
+
+describe('préstamos en cuotas (ADR-062)', () => {
+  it('cuotas iguales al centavo; la última se lleva el redondeo', () => {
+    expect(planDeCuotas(3000, 6)).toEqual({ cuota: 500, ultima: 500 });
+    expect(planDeCuotas(1000, 3)).toEqual({ cuota: 333.33, ultima: 333.34 });
+  });
+
+  it('cada mes la cuota que toca, hasta terminar', () => {
+    const base = { monto: 1000, cuotas: 3, devuelto: 0 };
+    expect(cuotaDelMes({ ...base, programado: 0, meses: 0 })).toEqual({ monto: 333.33, numero: 1 });
+    expect(cuotaDelMes({ ...base, programado: 333.33, meses: 1 })).toEqual({ monto: 333.33, numero: 2 });
+    expect(cuotaDelMes({ ...base, programado: 666.66, meses: 2 })).toEqual({ monto: 333.34, numero: 3 });
+    expect(cuotaDelMes({ ...base, programado: 1000, meses: 3 }).monto).toBe(0);
+  });
+
+  it('un adelanto de una cuota se descuenta entero', () => {
+    expect(cuotaDelMes({ monto: 800, cuotas: 1, programado: 0, meses: 0, devuelto: 0 })).toEqual({ monto: 800, numero: 1 });
+  });
+
+  it('si devolvió por su cuenta, se descuenta solo lo que falta', () => {
+    // 3000 en 6: ya pagó 2800 en caja; queda 200, menos que la cuota
+    expect(cuotaDelMes({ monto: 3000, cuotas: 6, programado: 1000, meses: 2, devuelto: 2800 }).monto).toBe(200);
   });
 });

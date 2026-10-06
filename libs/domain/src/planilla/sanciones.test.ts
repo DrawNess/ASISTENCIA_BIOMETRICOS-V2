@@ -58,6 +58,12 @@ describe('sancionesDelMes', () => {
     expect(s).toMatchObject({ paraRevisar: 1, totalDias: 0 });
   });
 
+  it('si nadie de la sucursal marcó ese día, no es falta: va para revisar (puede ser el equipo)', () => {
+    const s = sancionesDelMes([dia('2026-10-01', { nMarcas: 0, tardeMin: null, sinDatosDelEquipo: true }), tarde('2026-10-02', 12)]);
+    expect(s).toMatchObject({ inasistenciasDia: 0, paraRevisar: 1, totalDias: 0, minutosAtraso: 7 });
+    expect(s.dias[0]).toEqual({ fecha: '2026-10-01', tipo: 'sin_datos' });
+  });
+
   it('atrasos e inasistencias se suman', () => {
     const s = sancionesDelMes([
       tarde('2026-10-01', 40), // medio día de inasistencia

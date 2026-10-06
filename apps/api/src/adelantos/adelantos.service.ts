@@ -4,9 +4,11 @@ import { tiene } from '@asistencia/shared';
 import {
   ESTADOS_ADELANTO,
   MOTIVOS_SIN_ADELANTO,
+  REGLAS_ADELANTO,
   dentroDelLimite,
   deudaAdelantos,
   limiteAdelanto,
+  planDeCuotas,
   type EstadoAdelanto,
   type LimiteAdelanto,
 } from '@asistencia/domain';
@@ -56,8 +58,11 @@ export class AdelantosService {
   // ---------- la persona ----------
 
   async mio(u: UsuarioSesion) {
-    const puedePedir = tiene(u, 'adelantos.pedir');
-    if (!u.empleadoId) return { puedePedir: false, limite: null, adelantos: [], sinEmpleado: true };
+    const puedePedir = tiene(u, 'adelantos.pedir') || tiene(u, 'prestamos.pedir');
+    // Hasta cuantas cuotas: 1 si solo pide adelantos (ADR-062).
+    const cuotasMaximas = tiene(u, 'prestamos.pedir') ? REGLAS_ADELANTO.cuotasMaximas : 1;
+    const soloPrestamos = !tiene(u, 'adelantos.pedir');
+    if (!u.empleadoId) return { puedePedir: false, cuotasMaximas, soloPrestamos, limite: null, adelantos: [], sinEmpleado: true };
     const limite = puedePedir ? this.limiteDto(await this.limite(u.empresaId, u.empleadoId)) : null;
     const filas = await this.prisma.client.adelanto.findMany({
       where: { empresaId: u.empresaId, empleadoId: u.empleadoId },
@@ -65,11 +70,14 @@ export class AdelantosService {
       orderBy: { id: 'desc' },
       take: 50,
     });
-    return { puedePedir, limite, adelantos: await this.dtos(u.empresaId, filas), sinEmpleado: false };
+    return { puedePedir, cuotasMaximas, soloPrestamos, limite, adelantos: await this.dtos(u.empresaId, filas), sinEmpleado: false };
   }
 
-  async pedir(u: UsuarioSesion, input: { monto: number; motivo: string }) {
-    if (!tiene(u, 'adelantos.pedir')) throw new ForbiddenException('Todavía no tienes habilitado pedir adelantos');
+  async pedir(u: UsuarioSesion, input: { monto: number; motivo: string; cuotas?: number }) {
+    const cuotas = input.cuotas ?? 1;
+    if (cuotas > 1 && !tiene(u, 'prestamos.pedir')) throw new ForbiddenException('Todavía no tienes habilitado pedir préstamos en cuotas');
+    if (cuotas === 1 && !tiene(u, 'adelantos.pedir')) throw new ForbiddenException('Todavía no tienes habilitado pedir adelantos');
+    if (cuotas > REGLAS_ADELANTO.cuotasMaximas) throw new BadRequestException(`Hasta ${REGLAS_ADELANTO.cuotasMaximas} cuotas`);
     const empleadoId = u.empleadoId;
     if (!empleadoId) throw new BadRequestException('Tu cuenta no está vinculada a un empleado');
     const monto = Math.round(input.monto * 100) / 100;
@@ -81,11 +89,11 @@ export class AdelantosService {
       if (!l.puede) throw new BadRequestException(this.textoMotivo(l));
       if (!dentroDelLimite(monto, l)) throw new BadRequestException(`Puedes pedir hasta ${bs(l.disponible)}`);
       return tx.adelanto.create({
-        data: { empresaId: u.empresaId, empleadoId, monto, motivo: input.motivo.trim(), solicitadoPorId: u.id },
+        data: { empresaId: u.empresaId, empleadoId, monto, cuotas, motivo: input.motivo.trim(), solicitadoPorId: u.id },
         include: INCLUIR,
       });
     });
-    await this.auditar(u, nuevo.id, 'adelanto.pedir', { empleadoId, monto });
+    await this.auditar(u, nuevo.id, 'adelanto.pedir', { empleadoId, monto, cuotas });
     await this.avisarAprobadores(u.empresaId, nuevo.id, nuevo.empleado.nombre);
     return (await this.dtos(u.empresaId, [nuevo]))[0]!;
   }
@@ -298,6 +306,9 @@ export class AdelantosService {
         id: a.id,
         empleado: { id: a.empleado.id, nombre: a.empleado.nombre, area: a.empleado.area?.nombre ?? null, sucursal: a.empleado.sucursal.codigo },
         monto: Number(a.monto),
+        // Un prestamo: en cuantas cuotas y de cuanto (ADR-062).
+        cuotas: a.cuotas,
+        ...(a.cuotas > 1 ? planDeCuotas(Number(a.monto), a.cuotas) : { cuota: Number(a.monto), ultima: Number(a.monto) }),
         motivo: a.motivo,
         estado: a.estado,
         estadoTexto: ESTADOS_ADELANTO[a.estado],

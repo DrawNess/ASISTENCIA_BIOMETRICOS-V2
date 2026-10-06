@@ -386,6 +386,19 @@ desarrollo.
    2. Descuentos del mes → "Mandar a la planilla del ERP";
    3. confirmar la planilla.
 
+### Fase 7c · Préstamos en cuotas
+
+1. **Contabilidad crea el concepto "Cuota de préstamo"** (Componente Salarial,
+   tipo "Deducción"), con la misma cuenta de anticipos que "Adelanto de
+   sueldo".
+   - **Por qué:** la app manda cada cuota con ese nombre, ligada al adelanto
+     del ERP, así la planilla cancela el anticipo.
+2. **Lo demás es lo de la fase 7b** (rol "Expense Approver", la cuenta de la
+   compañía y la sección 9 prendida) y lo de la fase 5 (la Planilla del mes).
+3. **"Pedir préstamos en cuotas" viene prendido para todos.** Si contabilidad
+   todavía no dijo cuánto se puede descontar por mes, se puede apagar por rol
+   en Configuración → Permisos.
+
 ## 4. Qué no se lleva a producción
 
 | Qué | Por qué no |

@@ -763,6 +763,8 @@ model Adelanto {
   empresaId       Int            @map("empresa_id")
   empleadoId      Int            @map("empleado_id")
   monto           Decimal        @db.Decimal(12, 2)
+  /// 1 = adelanto (se descuenta entero); 2 o mas = prestamo en cuotas mensuales (ADR-062)
+  cuotas          Int            @default(1)
   motivo          String
   estado          EstadoAdelanto @default(solicitado)
   solicitadoPorId Int            @map("solicitado_por_id")

@@ -1,10 +1,12 @@
 <div class="mb-4">
-  <h1>Adelantos de sueldo</h1>
+  <h1>Adelantos y préstamos</h1>
   <p class="text-gx-muted text-sm">
     @if (puedeVer) {
-      Lo pide cada persona, lo aprueba RRHH y lo paga Finanzas. Se descuenta del sueldo.
+      Lo pide cada persona, lo aprueba RRHH y lo paga Finanzas. Se descuenta del sueldo: un adelanto entero, un
+      préstamo en cuotas mensuales.
     } @else {
-      Una parte de tu sueldo antes de fin de mes. Lo aprueba RRHH, lo paga Finanzas y se descuenta de tu sueldo.
+      Una parte de tu sueldo antes de fin de mes, o un préstamo en cuotas. Lo aprueba RRHH, lo paga Finanzas y se
+      descuenta de tu sueldo.
     }
   </p>
 </div>
@@ -16,7 +18,7 @@
     <!-- ======== Pedir ======== -->
     @if (m.puedePedir && m.limite; as l) {
       <section class="gx-card">
-        <h2>Pedir un adelanto</h2>
+        <h2>{{ m.cuotasMaximas > 1 ? 'Pedir un adelanto o un préstamo' : 'Pedir un adelanto' }}</h2>
         @if (l.puede) {
           <p class="mt-2 text-sm">
             Puedes pedir hasta <b class="text-base">{{ bs(l.disponible) }}</b>
@@ -31,7 +33,7 @@
               }
             </p>
           }
-          <div class="mt-3 grid gap-3 sm:grid-cols-[12rem_1fr_auto] sm:items-end">
+          <div class="mt-3 grid gap-3 sm:items-end" [class]="m.cuotasMaximas > 1 ? 'sm:grid-cols-[12rem_14rem_1fr_auto]' : 'sm:grid-cols-[12rem_1fr_auto]'">
             <label class="flex flex-col gap-1.5">
               <span class="text-gx-muted text-xs font-semibold">Cuánto (Bs)</span>
               <p-inputnumber
@@ -47,6 +49,21 @@
                 inputStyleClass="w-full"
               />
             </label>
+            @if (m.cuotasMaximas > 1) {
+              <label class="flex flex-col gap-1.5">
+                <span class="text-gx-muted text-xs font-semibold">Cómo se descuenta</span>
+                <p-select
+                  appendTo="body"
+                  inputId="adelanto-cuotas"
+                  [options]="opcionesCuotas()"
+                  optionLabel="label"
+                  optionValue="value"
+                  [ngModel]="cuotas()"
+                  (ngModelChange)="cuotas.set($event)"
+                  styleClass="w-full"
+                />
+              </label>
+            }
             <label class="flex flex-col gap-1.5">
               <span class="text-gx-muted text-xs font-semibold">Motivo</span>
               <input
@@ -63,9 +80,15 @@
           @if (pasaElTope()) {
             <p class="text-gx-danger mt-2 text-xs">Pasa lo que puedes pedir: hasta {{ bs(l.disponible) }}.</p>
           }
+          @if (planCuotas(); as pc) {
+            <p class="mt-2 text-sm">
+              {{ cuotas() }} cuotas de <b>{{ bs(pc.cuota) }}</b>@if (pc.ultima !== pc.cuota) { (la última {{ bs(pc.ultima) }}) }, una
+              por mes desde la planilla del mes en que se pague.
+            </p>
+          }
           <p class="text-gx-muted mt-3 text-xs">
             El tope es lo máximo que puedes deber: el menor entre 3 sueldos y lo que te correspondería si dejaras la
-            empresa hoy, menos lo que ya debes.
+            empresa hoy, menos lo que ya debes. Un préstamo cuenta entero desde que se pide.
           </p>
         } @else {
           <p class="text-gx-muted mt-2 text-sm">{{ l.motivo }}</p>
@@ -76,7 +99,7 @@
     <!-- ======== Mis adelantos ======== -->
     @if (m.adelantos.length) {
       <section class="gx-card mt-4">
-        <h2>Mis adelantos</h2>
+        <h2>Lo que pedí</h2>
         <div class="mt-3 overflow-x-auto">
           <table class="w-full text-sm">
             <thead>
@@ -92,10 +115,18 @@
               @for (a of m.adelantos; track a.id) {
                 <tr class="border-gx-border-soft border-b align-top">
                   <td class="py-2 pr-3 whitespace-nowrap">{{ a.creado | date: 'dd/MM/yyyy' }}</td>
-                  <td class="py-2 pr-3 text-right whitespace-nowrap">{{ bs(a.monto) }}</td>
+                  <td class="py-2 pr-3 text-right whitespace-nowrap">
+                    {{ bs(a.monto) }}
+                    @if (a.cuotas > 1) {
+                      <div class="text-gx-muted text-xs">{{ textoCuotas(a) }}</div>
+                    }
+                  </td>
                   <td class="py-2 pr-3">{{ a.motivo }}</td>
                   <td class="py-2 pr-3">
                     <div [class.font-semibold]="a.estado === 'solicitado'">{{ a.estadoTexto }}</div>
+                    @if (a.cuotas > 1 && a.estado === 'pagado' && a.devuelto > 0) {
+                      <div class="text-gx-muted text-xs">Descontado {{ bs(a.devuelto) }} de {{ bs(a.monto) }}</div>
+                    }
                     @if (a.rechazoMotivo) {
                       <div class="text-gx-muted text-xs">{{ a.rechazoMotivo }}</div>
                     }
@@ -175,7 +206,12 @@
                       <div class="text-gx-muted text-xs">{{ a.empleado.area ?? a.empleado.sucursal }}</div>
                     </td>
                     <td class="py-2 pr-3 whitespace-nowrap">{{ a.creado | date: 'dd/MM/yyyy' }}</td>
-                    <td class="py-2 pr-3 text-right whitespace-nowrap">{{ bs(a.monto) }}</td>
+                    <td class="py-2 pr-3 text-right whitespace-nowrap">
+                      {{ bs(a.monto) }}
+                      @if (a.cuotas > 1) {
+                        <div class="text-gx-muted text-xs">Préstamo {{ textoCuotas(a) }}</div>
+                      }
+                    </td>
                     <td class="py-2 pr-3">{{ a.motivo }}</td>
                     <td class="py-2 pr-3 text-right whitespace-nowrap">{{ bs(a.debe) }}</td>
                     @if (conNumeros) {
@@ -254,7 +290,7 @@
 
 <!-- Aprobar: confirmacion con lo que pasa despues -->
 <p-dialog
-  header="Aprobar adelanto"
+  [header]="(aprobando()?.cuotas ?? 1) > 1 ? 'Aprobar préstamo' : 'Aprobar adelanto'"
   [visible]="aprobando() !== null"
   (visibleChange)="!$event && aprobando.set(null)"
   [modal]="true"
@@ -263,7 +299,7 @@
 >
   @if (aprobando(); as a) {
     <p class="text-sm">
-      <b>{{ bs(a.monto) }}</b> para <b>{{ a.empleado.nombre }}</b>.
+      <b>{{ bs(a.monto) }}</b> para <b>{{ a.empleado.nombre }}</b>@if (a.cuotas > 1) { , {{ textoCuotas(a) }} }.
     </p>
     <p class="text-gx-muted mt-2 text-sm">
       Con el ERP conectado, queda en el ERP para que Finanzas lo pague, marcado para descontarlo del sueldo. Si no, se

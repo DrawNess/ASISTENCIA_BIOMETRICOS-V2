@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { horaParaErp, type EstadoAdelanto } from '@asistencia/domain';
+import { horaParaErp, planDeCuotas, type EstadoAdelanto } from '@asistencia/domain';
 import type { ErpEnvio } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { config } from '../config';
@@ -91,7 +91,7 @@ export class ErpAdelantosService {
         posting_date: aprobado,
         currency: comp?.default_currency || 'BOB',
         advance_amount: Number(a.monto),
-        purpose: `Adelanto de sueldo. Motivo: ${a.motivo}. Aprobado por ${quien} el ${d}/${m}/${y} en la app de asistencia. ${marca}`,
+        purpose: `${queEs(Number(a.monto), a.cuotas)} Motivo: ${a.motivo}. Aprobado por ${quien} el ${d}/${m}/${y} en la app de asistencia. ${marca}`,
         repay_unclaimed_amount_from_salary: 1,
         docstatus: 1,
       });
@@ -182,6 +182,14 @@ export class ErpAdelantosService {
     }
     return total;
   }
+}
+
+/** Adelanto, o prestamo con su plan de cuotas (ADR-062). */
+function queEs(monto: number, cuotas: number): string {
+  if (cuotas <= 1) return 'Adelanto de sueldo.';
+  const { cuota, ultima } = planDeCuotas(monto, cuotas);
+  const bs = (n: number) => `Bs ${n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `Préstamo en ${cuotas} cuotas mensuales de ${bs(cuota)}${ultima !== cuota ? ` (la última de ${bs(ultima)})` : ''}, que se descuentan en la planilla.`;
 }
 
 /** Pagado si el ERP ya registro el pago; descontado si ya se devolvio todo. */

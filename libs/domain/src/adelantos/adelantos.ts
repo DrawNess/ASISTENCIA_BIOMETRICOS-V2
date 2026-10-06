@@ -10,9 +10,11 @@ export interface ReglasAdelanto {
   diasMinimos: number;
   /** Cuantas boletas se promedian para el sueldo base. */
   boletasPromedio: number;
+  /** Un prestamo se paga en hasta tantas cuotas mensuales (ADR-062). */
+  cuotasMaximas: number;
 }
 
-export const REGLAS_ADELANTO: ReglasAdelanto = { diasMinimos: 90, boletasPromedio: 3 };
+export const REGLAS_ADELANTO: ReglasAdelanto = { diasMinimos: 90, boletasPromedio: 3, cuotasMaximas: 12 };
 
 export type EstadoAdelanto = 'solicitado' | 'aprobado' | 'pagado' | 'descontado' | 'rechazado' | 'cancelado' | 'anulado';
 
@@ -119,4 +121,36 @@ export function limiteAdelanto(e: EntradaLimite): LimiteAdelanto {
 /** Un pedido entra si no pasa lo disponible (al centavo). */
 export function dentroDelLimite(monto: number, limite: Pick<LimiteAdelanto, 'puede' | 'disponible'>): boolean {
   return limite.puede && monto > 0 && centavos(monto) <= limite.disponible;
+}
+
+/**
+ * Prestamos (ADR-062): un adelanto que se descuenta en cuotas mensuales
+ * iguales, al centavo. La ultima se lleva lo que sobre del redondeo.
+ */
+export function planDeCuotas(monto: number, cuotas: number): { cuota: number; ultima: number } {
+  const n = Math.max(1, Math.floor(cuotas));
+  const cuota = centavos(monto / n);
+  return { cuota, ultima: centavos(monto - cuota * (n - 1)) };
+}
+
+export interface CuotaDelMes {
+  /** Lo que se descuenta este mes (0 si ya no queda nada). */
+  monto: number;
+  /** Que cuota es: 1, 2... */
+  numero: number;
+}
+
+/**
+ * La cuota de este mes: un adelanto de una cuota se descuenta entero; un
+ * prestamo, su cuota, y la ultima lo que falte. `programado` es lo ya mandado
+ * a la planilla en otros meses y `meses` en cuantos; `devuelto`, lo que el
+ * ERP ya da por devuelto (cuenta lo que sea mayor, para no descontar de mas).
+ */
+export function cuotaDelMes(p: { monto: number; cuotas: number; programado: number; meses: number; devuelto: number }): CuotaDelMes {
+  const queda = centavos(p.monto - Math.max(p.programado, p.devuelto));
+  const numero = p.meses + 1;
+  if (queda <= 0) return { monto: 0, numero };
+  if (p.cuotas <= 1) return { monto: queda, numero: 1 };
+  const { cuota } = planDeCuotas(p.monto, p.cuotas);
+  return { monto: numero >= p.cuotas ? queda : Math.min(cuota, queda), numero };
 }

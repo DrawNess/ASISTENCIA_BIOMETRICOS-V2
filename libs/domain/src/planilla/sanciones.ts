@@ -17,6 +17,8 @@
  *   descuento, con el sueldo del ERP al momento).
  * La ausencia en el puesto (irse despues de marcar) no se detecta sola: los
  * dias con marcas incompletas van "para revisar" y RRHH ajusta.
+ * Un dia en que nadie de la sucursal marco (el equipo no mando datos, o se
+ * cayo) tampoco se sanciona solo: va "para revisar".
  */
 
 export interface TramoAtraso {
@@ -63,9 +65,11 @@ export interface DiaParaSancion {
   retrasoMin: number;
   /** Minutos tarde de la primera entrada contra la hora fijada; null si no marco la entrada. */
   tardeMin: number | null;
+  /** Nadie de su sucursal marco ese dia: puede ser el equipo, no la persona. */
+  sinDatosDelEquipo?: boolean;
 }
 
-export type TipoSancionDia = 'atraso' | 'inasistencia_medio' | 'inasistencia_dia' | 'revisar';
+export type TipoSancionDia = 'atraso' | 'inasistencia_medio' | 'inasistencia_dia' | 'revisar' | 'sin_datos';
 
 export interface SancionDia {
   fecha: string;
@@ -84,7 +88,7 @@ export interface SancionMes {
   /** Dias de remuneracion por las inasistencias. */
   sancionInasistencias: number;
   totalDias: number;
-  /** Dias con marcas incompletas (no marco la entrada pero si otra cosa): RRHH revisa. */
+  /** Dias con marcas incompletas, o sin marcas de nadie en la sucursal: RRHH revisa. */
   paraRevisar: number;
   dias: SancionDia[];
 }
@@ -105,7 +109,10 @@ export function sancionesDelMes(dias: DiaParaSancion[], reglas: Partial<ReglasSa
   let revisar = 0;
   for (const d of dias) {
     if (!d.laborable || d.feriado || d.justificado) continue;
-    if (d.nMarcas === 0) {
+    if (d.nMarcas === 0 && d.sinDatosDelEquipo) {
+      revisar++;
+      detalle.push({ fecha: d.fecha, tipo: 'sin_datos' });
+    } else if (d.nMarcas === 0) {
       entero++;
       detalle.push({ fecha: d.fecha, tipo: 'inasistencia_dia' });
     } else if (d.tardeMin === null) {

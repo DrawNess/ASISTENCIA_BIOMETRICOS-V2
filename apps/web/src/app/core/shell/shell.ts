@@ -272,11 +272,11 @@ const NAV_ITEMS: NavItem[] = [
     grupo: 'Mi espacio',
   },
   {
-    // Quien puede pedir, y RRHH y el admin, que los ven (ADR-059)
+    // Quien puede pedir (adelantos o prestamos), y RRHH y el admin, que los ven (ADR-059, ADR-062)
     label: 'Adelantos',
     ruta: '/adelantos',
     icon: 'billetera',
-    permiso: ['adelantos.pedir', 'adelantos.ver', 'adelantos.aprobar'],
+    permiso: ['adelantos.pedir', 'prestamos.pedir', 'adelantos.ver', 'adelantos.aprobar'],
     grupo: 'Mi espacio',
   },
 

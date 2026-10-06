@@ -37,8 +37,11 @@ ADR-061.
   día no trabajado.
 - **No cuentan:** los descansos, los feriados, los días con un permiso
   aprobado y los días antes de la fecha de ingreso.
-- **Para revisar:** un día sin la marca de entrada pero con otras marcas
-  (puede ser un olvido). No se sanciona solo; RRHH decide.
+- **Para revisar:** no se sancionan solos, RRHH decide.
+  - Un día sin la marca de entrada pero con otras marcas (puede ser un
+    olvido).
+  - Un día en que nadie de la sucursal marcó: puede ser el equipo (sin luz,
+    sin red, sin sincronizar), no la gente.
 - **Sin ninguna marca en el mes:** no se sanciona solo, porque puede ser
   alguien que no marca.
 - **Cada día de sanción** es el sueldo ÷ 30. El sueldo se lee del ERP al
@@ -65,7 +68,9 @@ ADR-061.
    concepto, con fecha del último día del mes:
    - "Descuento por atrasos";
    - "Descuento por inasistencias";
-   - "Adelanto de sueldo", uno por cada adelanto pagado.
+   - "Adelanto de sueldo", uno por cada adelanto pagado;
+   - "Cuota de préstamo": la cuota del mes de cada préstamo pagado ("cuota 2
+     de 6").
 
    Mandar otra vez no duplica nada. Si cambiaste los días, se reemplaza.
 6. **En el ERP, confirma la Planilla del mes.** Cada boleta se recalcula y

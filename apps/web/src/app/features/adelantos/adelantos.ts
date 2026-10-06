@@ -7,6 +7,7 @@ import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
+import { SelectModule } from 'primeng/select';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
@@ -17,6 +18,10 @@ interface Adelanto {
   id: number;
   empleado: { id: number; nombre: string; area: string | null; sucursal: string };
   monto: number;
+  /** 1 = adelanto; 2 o mas = prestamo en cuotas mensuales (ADR-062). */
+  cuotas: number;
+  cuota: number;
+  ultima: number;
   motivo: string;
   estado: Estado;
   estadoTexto: string;
@@ -50,6 +55,10 @@ interface Limite {
 
 interface Mio {
   puedePedir: boolean;
+  /** 1 si solo puede pedir adelantos. */
+  cuotasMaximas: number;
+  /** Solo prestamos: no puede pedir un adelanto de una cuota. */
+  soloPrestamos: boolean;
   limite: Limite | null;
   adelantos: Adelanto[];
   sinEmpleado: boolean;
@@ -74,7 +83,7 @@ const ESTADO_ERP: Record<string, string> = {
  */
 @Component({
   selector: 'app-adelantos',
-  imports: [DatePipe, FormsModule, ButtonModule, DialogModule, InputNumberModule, InputTextModule, SelectButtonModule],
+  imports: [DatePipe, FormsModule, ButtonModule, DialogModule, InputNumberModule, InputTextModule, SelectModule, SelectButtonModule],
   templateUrl: './adelantos.html',
 })
 export class Adelantos implements OnInit {
@@ -98,7 +107,28 @@ export class Adelantos implements OnInit {
   ];
 
   readonly monto = signal<number | null>(null);
+  readonly cuotas = signal(1);
   readonly motivo = signal('');
+
+  /** 1 = adelanto (se descuenta entero en la planilla del mes); 2 o mas = prestamo. */
+  readonly opcionesCuotas = computed(() => {
+    const m = this.mio();
+    const max = m?.cuotasMaximas ?? 1;
+    const desde = m?.soloPrestamos ? 2 : 1;
+    return Array.from({ length: Math.max(0, max - desde + 1) }, (_, i) => i + desde).map((n) => ({
+      value: n,
+      label: n === 1 ? 'Una vez (adelanto)' : `${n} cuotas mensuales`,
+    }));
+  });
+
+  /** La cuota de cada mes, para mostrarla antes de pedir. */
+  readonly planCuotas = computed(() => {
+    const m = this.monto();
+    const n = this.cuotas();
+    if (!m || m <= 0 || n <= 1) return null;
+    const cuota = Math.round((m / n) * 100) / 100;
+    return { cuota, ultima: Math.round((m - cuota * (n - 1)) * 100) / 100 };
+  });
   readonly enviando = signal(false);
 
   readonly aprobando = signal<FilaRrhh | null>(null);
@@ -115,6 +145,7 @@ export class Adelantos implements OnInit {
   async ngOnInit(): Promise<void> {
     try {
       this.mio.set(await this.api.get<Mio>('/adelantos/mio'));
+      if (this.mio()?.soloPrestamos) this.cuotas.set(2);
     } catch (e) {
       this.error('No se pudo cargar tus adelantos', e);
     } finally {
@@ -147,9 +178,10 @@ export class Adelantos implements OnInit {
     if (this.motivo().trim().length < 3) return this.aviso('Escribe el motivo');
     this.enviando.set(true);
     try {
-      await this.api.post('/adelantos', { monto, motivo: this.motivo().trim() });
-      this.toast.add({ severity: 'success', summary: 'Adelanto pedido', detail: 'RRHH lo va a revisar' });
+      await this.api.post('/adelantos', { monto, cuotas: this.cuotas(), motivo: this.motivo().trim() });
+      this.toast.add({ severity: 'success', summary: this.cuotas() > 1 ? 'Préstamo pedido' : 'Adelanto pedido', detail: 'RRHH lo va a revisar' });
       this.monto.set(null);
+      this.cuotas.set(this.mio()?.soloPrestamos ? 2 : 1);
       this.motivo.set('');
       this.mio.set(await this.api.get<Mio>('/adelantos/mio'));
       if (this.puedeVer) await this.cargarLista();
@@ -229,6 +261,12 @@ export class Adelantos implements OnInit {
     if (a.erp.documento) return `${a.erp.documento} · ${ESTADO_ERP[a.erp.estado ?? ''] ?? a.erp.estado ?? ''}`;
     if (a.erp.envio === 'error') return 'El ERP no lo aceptó';
     return 'En cola para el ERP';
+  }
+
+  /** "en 6 cuotas de Bs 500,00" para un prestamo; nada para un adelanto. */
+  textoCuotas(a: Adelanto): string {
+    if (a.cuotas <= 1) return '';
+    return `en ${a.cuotas} cuotas de ${this.bs(a.cuota)}${a.ultima !== a.cuota ? ` (la última ${this.bs(a.ultima)})` : ''}`;
   }
 
   fecha(iso: string): string {

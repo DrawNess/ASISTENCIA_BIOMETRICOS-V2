@@ -4,6 +4,7 @@ import { tiene } from '@asistencia/shared';
 import {
   horaParaErp,
   minutosDeHora,
+  cuotaDelMes,
   montoPorDias,
   planillaDesdeErp,
   sancionesDelMes,
@@ -20,13 +21,15 @@ import { ErpAdelantosService } from '../integraciones/erp-adelantos.service';
 
 /**
  * Los conceptos de descuento de la planilla del ERP (Componente Salarial, de
- * tipo deduccion). Los crea contabilidad con estos nombres; el de adelantos
- * tiene que tener la cuenta de anticipos, asi la planilla cancela el anticipo.
+ * tipo deduccion). Los crea contabilidad con estos nombres; el de adelantos y
+ * el de prestamos tienen que tener la cuenta de anticipos, asi la planilla
+ * cancela el anticipo.
  */
 export const COMPONENTES_DESCUENTO = {
   atrasos: 'Descuento por atrasos',
   inasistencias: 'Descuento por inasistencias',
   adelanto: 'Adelanto de sueldo',
+  prestamo: 'Cuota de préstamo',
 } as const;
 
 type Sancion = 'atrasos' | 'inasistencias';
@@ -94,10 +97,10 @@ export class DescuentosService {
         where: { empresaId: u.empresaId, estado: 'aprobado', tipo: 'permiso_sin_goce', fechaDesde: { lte: new Date(`${ultimo}T00:00:00Z`) }, fechaHasta: { gte: new Date(`${desde}T00:00:00Z`) } },
         select: { empleadoId: true, fechaDesde: true, fechaHasta: true, medioDia: true },
       }),
-      // Un adelanto ya mandado a la planilla (de este mes o de otro) no se vuelve a mandar.
+      // Lo ya mandado a la planilla, de este mes o de otros: un adelanto va una vez; un prestamo, una cuota por mes.
       this.prisma.client.descuentoMes.findMany({
         where: { empresaId: u.empresaId, concepto: 'adelanto', estado: 'enviado' },
-        select: { adelantoId: true, mes: true, erpDocumento: true },
+        select: { adelantoId: true, mes: true, erpDocumento: true, enviado: true },
       }),
     ]);
     // Los pagados por descontar, y los que ya se mandaron este mes (para seguir viendolos ya descontados).
@@ -107,9 +110,11 @@ export class DescuentosService {
         erpAdelanto: { not: null },
         OR: [{ estado: 'pagado' }, { id: { in: filas.filter((f) => f.concepto === 'adelanto' && f.estado === 'enviado').map((f) => f.adelantoId!) } }],
       },
-      select: { id: true, empleadoId: true, monto: true, devuelto: true, erpAdelanto: true, pagadoEn: true },
+      select: { id: true, empleadoId: true, monto: true, cuotas: true, devuelto: true, erpAdelanto: true, pagadoEn: true },
     });
-    const mandadoDe = new Map(adelantosMandados.map((x) => [x.adelantoId, x]));
+    // Un adelanto pagado despues de este mes no entra en su planilla.
+    const finDelMes = Date.parse(`${ultimo}T23:59:59Z`);
+    const enElMes = adelantos.filter((a) => !a.pagadoEn || a.pagadoEn.getTime() <= finDelMes || filas.some((f) => f.adelantoId === a.id));
     // La boleta del mes de cada persona en el ERP: confirmada, ya no se le suma nada.
     const boletaDe = new Map<string, { nombre: string; confirmada: boolean }>();
     if (conErp) {
@@ -126,6 +131,10 @@ export class DescuentosService {
     const fila = (empleadoId: number, concepto: string, adelantoId?: number) =>
       filas.find((f) => f.empleadoId === empleadoId && f.concepto === concepto && (f.adelantoId ?? undefined) === adelantoId) ?? null;
 
+    // Los dias en que alguien de cada sucursal marco: si nadie marco, puede ser el equipo, no la gente.
+    const conMarcas = new Set<string>();
+    for (const e of reporte) for (const d of e.dias) if (d.nMarcas > 0) conMarcas.add(`${e.sucursal}|${d.fecha}`);
+
     const personas = reporte.map((e) => {
       const desdeIngreso = ingreso.get(e.empleadoId) ?? null;
       const dias: DiaParaSancion[] = e.dias
@@ -140,6 +149,7 @@ export class DescuentosService {
             nMarcas: d.nMarcas,
             retrasoMin: d.retrasoMin,
             tardeMin: entrada?.marca ? Math.max(0, minutosDeHora(entrada.marca) - minutosDeHora(entrada.esperado)) : null,
+            sinDatosDelEquipo: !conMarcas.has(`${e.sucursal}|${d.fecha}`),
           };
         });
       // Sin ninguna marca en el mes no se sanciona solo: puede ser alguien que no marca.
@@ -158,20 +168,33 @@ export class DescuentosService {
       const atrasos = concepto('atrasos', s.sancionAtrasos);
       const inasistencias = concepto('inasistencias', s.sancionInasistencias);
       const motivo = fila(e.empleadoId, 'atrasos')?.motivoAjuste ?? fila(e.empleadoId, 'inasistencias')?.motivoAjuste ?? null;
-      const suyos = adelantos
+      const suyos = enElMes
         .filter((a) => a.empleadoId === e.empleadoId)
         .map((a) => {
           const f = fila(e.empleadoId, 'adelanto', a.id);
-          const ya = mandadoDe.get(a.id);
+          const monto = Number(a.monto);
+          // Un adelanto mandado en otro mes ya no se vuelve a mandar; un prestamo, la cuota que toca segun
+          // las de los meses anteriores (ADR-062).
+          const ya = a.cuotas <= 1 ? adelantosMandados.find((x) => x.adelantoId === a.id && x.mes !== mes) : undefined;
+          const antes = adelantosMandados.filter((x) => x.adelantoId === a.id && x.mes < mes);
+          const cuota = cuotaDelMes({
+            monto,
+            cuotas: a.cuotas,
+            programado: antes.reduce((t, x) => t + Number(x.enviado ?? 0), 0),
+            meses: antes.length,
+            devuelto: Number(a.devuelto),
+          });
           return {
             id: a.id,
             documentoErp: a.erpAdelanto,
+            cuotas: a.cuotas,
+            numero: cuota.numero,
             // Lo mandado este mes se sigue viendo con su monto aunque ya se haya descontado.
-            pendiente: f?.estado === 'enviado' ? Number(f.enviado) : r1(Number(a.monto) - Number(a.devuelto)),
-            envio: ya
-              ? { estado: 'enviado', documento: ya.erpDocumento, error: null, mes: ya.mes }
-              : f
-                ? { estado: f.estado, documento: f.erpDocumento, error: f.ultimoError, mes }
+            pendiente: f?.estado === 'enviado' ? Number(f.enviado) : ya ? r1(monto - Number(a.devuelto)) : cuota.monto,
+            envio: f
+              ? { estado: f.estado, documento: f.erpDocumento, error: f.ultimoError, mes }
+              : ya
+                ? { estado: 'enviado', documento: ya.erpDocumento, error: null, mes: ya.mes }
                 : null,
           };
         })
@@ -332,15 +355,16 @@ export class DescuentosService {
           continue;
         }
         const clave = `${p.empleadoId}:${mes}:adelanto:${a.id}`;
+        const concepto = a.cuotas > 1 ? 'prestamo' : 'adelanto';
         if (cerrada) {
-          bloquear('adelanto');
+          bloquear(concepto);
           continue;
         }
         try {
           const documento = await this.erp.crear('Additional Salary', {
             employee: p.erpEmpleado,
             company: compania,
-            salary_component: COMPONENTES_DESCUENTO.adelanto,
+            salary_component: COMPONENTES_DESCUENTO[concepto],
             amount: a.pendiente,
             payroll_date: fechaPlanilla,
             overwrite_salary_structure_amount: 1,
@@ -352,7 +376,7 @@ export class DescuentosService {
           await this.guardar(u, p.empleadoId, mes, 'adelanto', clave, { adelantoId: a.id, enviado: a.pendiente, erpDocumento: documento, estado: 'enviado', ultimoError: null, enviadoEn: new Date() });
         } catch (e) {
           const error = mensajeDeMandar(e as Error);
-          r.errores.push({ nombre: p.nombre, concepto: 'adelanto', error });
+          r.errores.push({ nombre: p.nombre, concepto, error });
           await this.guardar(u, p.empleadoId, mes, 'adelanto', clave, { adelantoId: a.id, estado: 'error', ultimoError: error.slice(0, 500) });
         }
       }

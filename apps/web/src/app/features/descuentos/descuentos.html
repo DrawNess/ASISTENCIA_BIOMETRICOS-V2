@@ -125,6 +125,9 @@
                 <td class="vc-der">
                   @for (a of p.adelantos; track a.id) {
                     <span class="block">{{ bs(a.pendiente) }}</span>
+                    @if (a.cuotas > 1) {
+                      <span class="vc-sub">Préstamo, cuota {{ a.numero }} de {{ a.cuotas }}</span>
+                    }
                   } @empty {
                     —
                   }
@@ -150,7 +153,7 @@
                   @for (a of p.adelantos; track a.id) {
                     @if (a.envio) {
                       <span class="block" [class.pm-malo]="!!a.envio.error" [title]="a.envio.error ?? ''">
-                        Adelanto: {{ textoEnvio(a.envio) }}@if (a.envio.mes && a.envio.mes !== d.mes) { ({{ a.envio.mes }}) }
+                        {{ a.cuotas > 1 ? 'Cuota ' + a.numero : 'Adelanto' }}: {{ textoEnvio(a.envio) }}@if (a.envio.mes && a.envio.mes !== d.mes) { ({{ a.envio.mes }}) }
                       </span>
                     }
                   }
@@ -198,9 +201,9 @@
         Artículo 45 del reglamento interno: los minutos de atraso de la primera entrada, después de 5 de tolerancia, se
         acumulan en el mes (31 a 45: medio día; 46 a 60: 1; 61 a 90: 2; 91 a 120: 3; 121 o más: 4). Llegar más de 30 minutos
         tarde es medio día de inasistencia (1 día de sanción) y no venir es un día (2), que ya incluyen el día no trabajado.
-        Un permiso aprobado lo justifica. Cada día de sanción es el sueldo ÷ 30. Los permisos sin goce no van aquí: la Planilla
+        Un permiso aprobado lo justifica, y un día en que nadie de la sucursal marcó queda para revisar. Cada día de sanción es el sueldo ÷ 30. Los permisos sin goce no van aquí: la Planilla
         del mes del ERP paga 30 días y RRHH resta los días sin goce de los días pagados. En el ERP van como Salario Adicional: "{{ d.componentes.atrasos }}", "{{ d.componentes.inasistencias }}" y
-        "{{ d.componentes.adelanto }}".
+        "{{ d.componentes.adelanto }}"; cada cuota de un préstamo, como "{{ d.componentes.prestamo }}".
       </p>
     </section>
   }

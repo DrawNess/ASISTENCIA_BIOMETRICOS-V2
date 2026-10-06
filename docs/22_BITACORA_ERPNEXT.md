@@ -1264,6 +1264,98 @@ fecha.
 
 ---
 
+## Fase 7c · Préstamos en cuotas (2026-10-06, ADR-062)
+
+Objetivo: un préstamo pedido en la app, pagado en el ERP y descontado una
+cuota por mes en la Planilla del mes.
+
+### En el ERP (`gemmatex-dev`)
+
+- **Queda creado** (lo necesita la integración): el concepto de deducción
+  "Cuota de préstamo", con cuenta "1610 - Avances de Empleado", la misma de
+  "Adelanto de sueldo".
+- **Sueldo de prueba:** Jhammil, Bs 5.000 durante la prueba y de vuelta a 0.
+- **Anulado o borrado al terminar cada corrida:**
+  - las boletas de septiembre y octubre, y sus asignaciones;
+  - los Salarios Adicionales;
+  - el pago y el adelanto.
+- **Lo que dejó la primera corrida, y se limpió a mano:**
+  - **Una boleta confirmada de septiembre de MADELEIN MURILLO**
+    (`HR-EMP-00019`), con su asignación. La Planilla del mes arma la boleta
+    de todos los que tienen sueldo, y ella tiene Bs 3.500 desde el 02/10.
+    Se anularon y se borraron. Su sueldo no se tocó.
+  - **Un Salario Adicional de Jose Luis** de Bs 8.333,33 (septiembre), del
+    error de los días sin datos.
+
+  Desde entonces, la limpieza de las pruebas anula todo lo creado desde que
+  empiezan, sea de quien sea.
+- **Verificado al final:** ningún Salario Adicional vigente del usuario de
+  integración, ninguna boleta y ninguna asignación.
+
+### En nuestra app
+
+- **Préstamos:** cuotas en el adelanto, la pantalla "Adelantos y
+  préstamos", la cuota del mes en Descuentos y el permiso "Pedir préstamos
+  en cuotas".
+- **Arreglos que salieron de la prueba:**
+  - **Un día sin marcas de nadie en la sucursal ya no es falta:** va "para
+    revisar". Los datos de 8083 se cortan a mediados de septiembre, y la
+    primera corrida le cobró a Jhammil Bs 2.166,67 de inasistencias por esos
+    días.
+  - **La cuota de un mes cuenta solo los meses anteriores.** Mirando
+    septiembre después de octubre, la cuota 1 salía como la 2.
+  - **El menú "Adelantos"** también aparece para quien solo puede pedir
+    préstamos.
+
+### Cómo se probó (`prestamos-erp.js`, 29/29)
+
+1. Jhammil pide Bs 1.000 en 2 cuotas desde la pantalla, que le muestra "2
+   cuotas de Bs 500,00". Más de 12 cuotas no se acepta.
+2. RRHH lo ve "en 2 cuotas de Bs 500, dentro del límite" y lo aprueba. El
+   Employee Advance dice "Préstamo en 2 cuotas mensuales de Bs 500,00".
+   Finanzas lo paga.
+3. Septiembre (el pago se anotó en la app como del 20/09):
+   - los borradores, y Descuentos dice "cuota 1 de 2, Bs 500";
+   - agosto no lo muestra;
+   - se manda "Cuota de préstamo" ligada al adelanto, sin duplicar;
+   - al confirmar, la boleta trae los 500, y la app dice "Descontado Bs 500
+     de 1000".
+4. Octubre: la cuota 2 y la boleta. La app dice "Descontado", aunque el ERP
+   sigue en "Paid" (sin Entrada de Nómina).
+5. Septiembre sigue mostrando la cuota 1 mandada. Jhammil ya no debe nada.
+
+También pasan:
+- adelantos (61/61, con los dos permisos), seguridad (63/63), la pantalla de
+  descuentos (7/7) y el dominio (177);
+- `descuentos-octubre.js` con el arreglo de los días sin datos: 42/43. La
+  que faltaba era una fecha fija de la prueba, que ya se calcula.
+
+### Un choque con la planilla de otra persona (2026-10-06, 09:35)
+
+- **Lo que pasó:**
+  - entre dos corridas de `descuentos-octubre.js`, alguien guardó en el ERP
+    el borrador de octubre de Jose Luis (`Sal Slip/HR-EMP-00016/00001`, 30
+    días, sin extras), con su asignación `HR-SSA-26-10-00003`;
+  - la corrida siguiente le sumó el descuento de atrasos de prueba y
+    confirmó todas las boletas de octubre, también esa;
+  - la limpieza no pudo anular nada, porque los descuentos ya estaban en
+    boletas confirmadas.
+- **Cómo se dejó:**
+  - se anuló y borró todo lo de la prueba: 3 boletas, 3 asignaciones, 5
+    descuentos, la licencia, el pago y el adelanto;
+  - la boleta de Jose Luis se anuló y se volvió a armar como borrador, con
+    los mismos datos y con la Planilla del mes. Quedó con el mismo nombre;
+  - su asignación no se tocó.
+- **Desde entonces, las dos pruebas de planilla no corren** si en el ERP hay
+  boletas o descuentos de esos meses que no son suyos. Lo avisan y salen sin
+  tocar nada.
+- **Hoy no se pueden volver a correr:** el borrador de octubre de Jose Luis
+  sigue en el ERP.
+
+La integración de 8083 quedó solo "activa".
+
+---
+
 ## Fase 5 · Descuentos del mes a la planilla (2026-10-05, ADR-061)
 
 Objetivo: probar octubre de punta a punta. Las sanciones del artículo 45 y

@@ -16,6 +16,13 @@ export const PERMISOS = [
     descripcion:
       'Pedir un adelanto, hasta el tope de lo que se puede deber (ADR-059). De fabrica lo tienen todos; se puede apagar por rol o por persona.',
   },
+  {
+    clave: 'prestamos.pedir',
+    grupo: 'Personal',
+    label: 'Pedir préstamos en cuotas',
+    descripcion:
+      'Pedir un préstamo que se descuenta en cuotas mensuales, con el mismo tope que los adelantos (ADR-062). De fabrica lo tienen todos; se puede apagar por rol o por persona.',
+  },
 
   // ---- Equipo: lo que hace quien tiene gente a cargo ----
   {
@@ -258,8 +265,8 @@ const SISTEMA: PermisoClave[] = [
   'sueldos.ver',
 ];
 
-/** Lo de cada persona para si: todos pueden pedir adelantos de sueldo (ADR-059). */
-const PERSONAL: PermisoClave[] = ['adelantos.pedir'];
+/** Lo de cada persona para si: todos pueden pedir adelantos de sueldo (ADR-059) y prestamos (ADR-062). */
+const PERSONAL: PermisoClave[] = ['adelantos.pedir', 'prestamos.pedir'];
 
 /** Lo que cada rol tiene de fabrica: exactamente lo que hacia antes de existir esta pantalla. */
 export const PERMISOS_POR_ROL: Record<Rol, readonly PermisoClave[]> = {

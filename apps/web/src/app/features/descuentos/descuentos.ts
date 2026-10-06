@@ -30,7 +30,7 @@ interface Concepto {
 
 interface SancionDia {
   fecha: string;
-  tipo: 'atraso' | 'inasistencia_medio' | 'inasistencia_dia' | 'revisar';
+  tipo: 'atraso' | 'inasistencia_medio' | 'inasistencia_dia' | 'revisar' | 'sin_datos';
   minutos?: number;
 }
 
@@ -55,7 +55,8 @@ interface Persona {
   atrasos: Concepto;
   inasistencias: Concepto;
   motivoAjuste: string | null;
-  adelantos: Array<{ id: number; documentoErp: string; pendiente: number; envio: Envio | null }>;
+  /** Adelantos (cuotas 1) y prestamos (la cuota de este mes, ADR-062). */
+  adelantos: Array<{ id: number; documentoErp: string; cuotas: number; numero: number; pendiente: number; envio: Envio | null }>;
   /** Permisos sin goce del mes: la planilla del ERP no los resta sola. */
   sinGoce: Array<{ desde: string; hasta: string; dias: number }>;
   /** La boleta del mes en el ERP, si ya se armo. */
@@ -71,7 +72,7 @@ interface Mes {
   ultimo: string;
   completo: boolean;
   conErp: boolean;
-  componentes: { atrasos: string; inasistencias: string; adelanto: string };
+  componentes: { atrasos: string; inasistencias: string; adelanto: string; prestamo: string };
   personas: Persona[];
 }
 
@@ -80,6 +81,7 @@ const TIPO_DIA: Record<SancionDia['tipo'], string> = {
   inasistencia_medio: 'Medio día de inasistencia (más de 30 min tarde)',
   inasistencia_dia: 'Inasistencia (no vino)',
   revisar: 'Para revisar: marcas incompletas',
+  sin_datos: 'Para revisar: nadie de la sucursal marcó ese día (¿el equipo?)',
 };
 
 /**

@@ -139,7 +139,7 @@ mismo flujo y casi la misma API (patrón en `05_DESIGN_SYSTEM.md` §8):
 | Agenda | ADR-036, ADR-038 | [`18_GUIA_AGENDA.md`](18_GUIA_AGENDA.md) |
 | Anuncios | ADR-037, ADR-039 | [`21_GUIA_ANUNCIOS.md`](21_GUIA_ANUNCIOS.md) |
 | Kardex y documentos (tiene / no tiene) | ADR-054, ADR-055 | [`24_GUIA_KARDEX.md`](24_GUIA_KARDEX.md) |
-| Finiquito estimado y adelantos de sueldo | ADR-058, ADR-059 | [`26_GUIA_ADELANTOS.md`](26_GUIA_ADELANTOS.md) |
+| Finiquito estimado, adelantos de sueldo y préstamos en cuotas | ADR-058, ADR-059, ADR-062 | [`26_GUIA_ADELANTOS.md`](26_GUIA_ADELANTOS.md) |
 | Vacaciones: kardex gestión por gestión, colectivas y hoja para firmar | ADR-022, ADR-060 | [`16_VACACIONES.md`](16_VACACIONES.md) |
 | Descuentos del mes (artículo 45 y adelantos, a la planilla del ERP) | ADR-061 | [`27_GUIA_DESCUENTOS.md`](27_GUIA_DESCUENTOS.md) |
 | Mi asistencia | ADR-040, ADR-041 | [`20_GUIA_MI_ASISTENCIA.md`](20_GUIA_MI_ASISTENCIA.md) |

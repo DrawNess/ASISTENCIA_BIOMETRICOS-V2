@@ -2582,3 +2582,85 @@ planilla. También pasan `descuentos-ui.js`, adelantos (58/58), seguridad
   que sea solo, la planilla del ERP tendría que leer las licencias sin goce.
 - **Sin Entrada de Nómina no hay asiento:** el anticipo sigue abierto en la
   cuenta de avances hasta que contabilidad registre la planilla.
+
+**Agregado el 2026-10-06 (ADR-061): un día sin marcas de nadie no es
+falta.**
+- **Lo que pasó:** probando septiembre en 8083, cuyos datos se cortan a
+  mediados de mes, la app tomó los días siguientes como "no vino" de todos.
+  Jhammil quedó con Bs 2.166,67 de inasistencias, y Jose Luis con 8.333,33.
+  En producción pasaría lo mismo si un equipo se cae o deja de sincronizar.
+- **Ahora:** si nadie de la sucursal marcó un día laborable, ese día va
+  "para revisar" y no se sanciona solo (tipo `sin_datos`). RRHH lo carga
+  con un ajuste si de verdad faltaron.
+- **El costo:** en una sucursal de una o dos personas, una falta de todos
+  el mismo día también queda para revisar.
+
+## ADR-062 · Préstamos: un adelanto en cuotas mensuales (2026-10-06)
+
+**Contexto.**
+- **El plan de la fase 7** (doc 19): el préstamo sigue el camino del
+  adelanto, con un plan de cuotas, y se descuenta una cuota fija por mes.
+  El ERP 16 no trae préstamos (la app "Lending" no está instalada).
+- **El plan decía** armar cada préstamo como un Salario Adicional
+  recurrente, con desde y hasta.
+- **Lo que mostró la prueba de octubre** (ADR-061):
+  - el usuario de integración no puede anular un Salario Adicional;
+  - la Planilla del mes suma lo que hay en el mes, y bloquea lo que llega
+    con la boleta ya confirmada.
+
+  Un recurrente que hay que cortar (si paga antes, se va o se corrige la
+  cuota) habría quedado descontando solo, sin forma de pararlo desde la
+  app.
+
+**Decisión.**
+- **Un préstamo es un adelanto con cuotas** (`adelanto.cuotas`, de 1 a 12;
+  1 es un adelanto):
+  - el mismo pedido, el mismo tope (el préstamo cuenta entero desde que se
+    pide), la misma aprobación de RRHH;
+  - en el ERP, el mismo Employee Advance, que paga Finanzas. Su descripción
+    dice el plan.
+- **Cada mes, Descuentos del mes manda la cuota que toca** como Salario
+  Adicional "Cuota de préstamo", ligado al Employee Advance:
+  - cuotas iguales al centavo, y la última lleva el redondeo
+    (`planDeCuotas`, `cuotaDelMes`);
+  - la cuota sale de lo mandado en los meses anteriores. Si devolvió por su
+    cuenta, se descuenta solo lo que falta;
+  - empieza en la planilla del mes en que se paga. Un mes anterior al pago
+    no lo muestra;
+  - nada queda programado en el ERP para meses que todavía no llegaron.
+- **Queda "Descontado"** cuando las cuotas en boletas confirmadas suman todo
+  (como el adelanto en ADR-061).
+- **Permiso aparte,** `prestamos.pedir` ("Pedir préstamos en cuotas"), de
+  fábrica para todos, como el de adelantos. Con solo uno de los dos, la
+  pantalla ofrece solo eso.
+- **La pantalla** se llama "Adelantos y préstamos". Al pedir se elige "Cómo
+  se descuenta" y se ve la cuota. Las listas dicen "en 6 cuotas de Bs 500".
+
+**Implementación:**
+- **dominio:** `planDeCuotas`, `cuotaDelMes` y `REGLAS_ADELANTO.cuotasMaximas`
+  (12);
+- **base:** migración `20261006120000_adelanto_cuotas`;
+- **API:** `POST /adelantos` acepta `cuotas`; `/adelantos/mio` dice
+  `cuotasMaximas` y `soloPrestamos`. Descuentos del mes trae, por cada
+  adelanto, `cuotas` y `numero`, y manda "Cuota de préstamo";
+- **pantallas:** Adelantos y Descuentos ("Préstamo, cuota 2 de 6").
+
+**Verificado en 8083 contra `gemmatex-dev` (`prestamos-erp.js`, 29/29).**
+- Jhammil pide Bs 1.000 en 2 cuotas desde la pantalla. RRHH lo aprueba y
+  Finanzas lo paga en el ERP.
+- La cuota 1 entra en la boleta de septiembre y la 2 en la de octubre, con
+  la Planilla del mes. Después de la primera dice "Descontado Bs 500 de
+  1000"; después de la segunda, "Descontado".
+- Para tener dos meses cerrados, el pago se anotó en la app como del 20/09.
+- También pasan adelantos (61/61), seguridad (63/63), la pantalla de
+  descuentos (7/7) y el dominio (177). Octubre (`descuentos-octubre.js`) da
+  42/43; la que falta es una fecha fija de la prueba, ya corregida.
+- **Las pruebas de planilla no corren si alguien está usando la Planilla
+  del mes del ERP.** Una corrida confirmó el borrador de octubre que otra
+  persona había armado para Jose Luis. Se dejó como estaba (doc 22, fase 7c).
+
+**Pendiente.**
+- **Contabilidad tiene que decir cuánto se puede descontar por mes** según
+  la ley. Hoy la app limita el total (el tope), no la cuota.
+- **En el ERP, el concepto "Cuota de préstamo"** con la cuenta de anticipos
+  (doc 23, fase 7c).

@@ -1,10 +1,10 @@
-# Guía de los adelantos de sueldo
+# Guía de los adelantos de sueldo y los préstamos
 
 Una persona pide una parte de su sueldo antes de fin de mes. RRHH lo aprueba,
 Finanzas lo paga y se descuenta del sueldo. Lo que una persona debe nunca
 pasa de lo que la empresa le pagaría si se va hoy: así la empresa no pierde.
-Las decisiones están en el ADR-058 (el finiquito) y el ADR-059 (los
-adelantos).
+Las decisiones están en el ADR-058 (el finiquito), el ADR-059 (los
+adelantos) y el ADR-062 (los préstamos en cuotas).
 
 ## Quién hace qué
 
@@ -42,6 +42,27 @@ adelantos).
   - el admin ve también el tope.
 - **"Pasa el límite" no se puede aprobar.** Pasa si, desde que se pidió,
   bajó el sueldo o se aprobó otro adelanto.
+
+## Préstamos en cuotas
+
+- **Un préstamo es un adelanto que se descuenta en cuotas mensuales.** Al
+  pedirlo, la persona elige "Cómo se descuenta": una vez (adelanto) o de 2 a
+  12 cuotas. La pantalla muestra la cuota antes de pedir.
+- **Las cuotas son iguales al centavo;** la última se lleva lo que sobre del
+  redondeo. Bs 1.000 en 3 cuotas: 333,33, 333,33 y 333,34.
+- **El tope es el mismo:** el préstamo cuenta entero desde que se pide, no
+  cuota por cuota.
+- **Lo demás es igual que un adelanto:** lo aprueba RRHH y lo paga Finanzas,
+  y en el ERP es el mismo "Adelanto de empleado". En la descripción dice el
+  plan ("Préstamo en 6 cuotas mensuales de Bs 500,00…").
+- **Cada mes va una cuota** desde Descuentos del mes (ver
+  [`27_GUIA_DESCUENTOS.md`](27_GUIA_DESCUENTOS.md)). Empieza en la planilla
+  del mes en que se paga. Si la persona devuelve una parte por su cuenta,
+  las cuotas que faltan se achican.
+- **Queda "Descontado"** cuando las cuotas en boletas confirmadas suman todo.
+  Mientras tanto dice "Descontado Bs X de Bs Y".
+- **Permiso aparte:** "Pedir préstamos en cuotas". De fábrica lo tienen
+  todos. Para que nadie pida dinero, hay que apagar los dos permisos.
 
 ## El camino de un adelanto
 
@@ -95,8 +116,11 @@ Verificado contra el ERP de prueba (`gemmatex-dev`) el 2026-10-05.
 
 ## Límites
 
-- **El descuento en la boleta** espera a que contabilidad arme la planilla en
-  el ERP. Hasta entonces, Finanzas registra la devolución en el ERP.
-- **Los préstamos** (con cuotas) todavía no están.
+- **El descuento en la boleta** va con la Planilla del mes del ERP
+  (ADR-061). Si la planilla todavía no está, Finanzas registra la devolución
+  en el ERP.
+- **Cuánto se puede descontar por mes** según la ley boliviana lo tiene que
+  confirmar contabilidad: hoy la app no pone un límite a la cuota, solo al
+  total.
 - **Todo queda en la auditoría:** pedir, aprobar, rechazar, cancelar y
   marcar.
