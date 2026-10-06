@@ -26,6 +26,16 @@ import {
   type Pill,
 } from './permiso-vista';
 import { dias, iniciales, type DetalleVacacionDto } from '../vacaciones/vacaciones-modelo';
+import {
+  bs,
+  estiloAdelanto,
+  grupoAdelanto,
+  lineaAdelanto,
+  montoTexto,
+  pasosAdelanto,
+  pillAdelanto,
+  type AdelantoDto,
+} from './adelanto-vista';
 
 export interface PermisoDto {
   id: number;
@@ -56,15 +66,22 @@ export interface PermisoDto {
 
 type Pestana = 'mios' | 'bandeja' | 'historial';
 
-/** Una fila de "Mis solicitudes", ya resuelta para pintar. */
+/** Una fila de "Mis solicitudes", ya resuelta para pintar: un permiso, o un anticipo o préstamo (ADR-063). */
 interface Fila {
-  p: PermisoDto;
+  clave: string;
+  id: number;
   tipo: EstiloTipo;
   fechas: string;
+  motivo: string;
   pasos: Paso[];
   linea: string;
+  rechazado: boolean;
   pill: Pill;
   cancelable: boolean;
+  grupo: string;
+  creado: string;
+  p?: PermisoDto;
+  a?: AdelantoDto;
 }
 
 const GRUPOS: Array<{ titulo: string; estados: PermisoDto['estado'][] }> = [
@@ -73,6 +90,10 @@ const GRUPOS: Array<{ titulo: string; estados: PermisoDto['estado'][] }> = [
   { titulo: 'Rechazadas', estados: ['rechazado'] },
   { titulo: 'Canceladas', estados: ['cancelado'] },
 ];
+
+function grupoPermiso(estado: PermisoDto['estado']): string {
+  return GRUPOS.find((g) => g.estados.includes(estado))?.titulo ?? 'Canceladas';
+}
 
 /**
  * Permisos v2 (maqueta-permisos.html): mis solicitudes agrupadas por estado,
@@ -94,6 +115,17 @@ export class Permisos implements OnInit {
 
   readonly mios = signal<PermisoDto[]>([]);
   readonly bandeja = signal<PermisoDto[]>([]);
+  /** Mis anticipos y préstamos, en la misma lista (ADR-063). */
+  readonly misAdelantos = signal<AdelantoDto[]>([]);
+  /** Los que RRHH tiene que aprobar (el jefe nunca los ve). */
+  readonly bandejaAdelantos = signal<AdelantoDto[]>([]);
+  /** Todos, para el historial de RRHH y el admin. */
+  readonly todosAdelantos = signal<AdelantoDto[] | null>(null);
+  readonly apruebaAdelantos = this.auth.tiene('adelantos.aprobar');
+  readonly veAdelantos = this.auth.tiene('adelantos.ver') || this.auth.tiene('adelantos.aprobar');
+  readonly conNumeros = this.auth.tiene('sueldos.ver');
+  readonly aprobandoAdelanto = signal<AdelantoDto | null>(null);
+  readonly rechazandoAdelanto = signal<AdelantoDto | null>(null);
   readonly cargando = signal(true);
   readonly rechazando = signal<PermisoDto | null>(null);
   /** Aprobar desde la fila pide confirmación con el resumen. */
@@ -110,7 +142,10 @@ export class Permisos implements OnInit {
   /** Empleados sin foto: van las iniciales. */
   readonly sinFoto = signal<ReadonlySet<number>>(new Set());
 
-  readonly esAprobador = computed(() => this.auth.rol() !== 'trabajador');
+  readonly esAprobador = computed(() => this.auth.rol() !== 'trabajador' || this.apruebaAdelantos);
+
+  /** Lo que me toca aprobar: permisos y, para RRHH, anticipos y préstamos. */
+  readonly porAprobar = computed(() => this.bandeja().length + this.bandejaAdelantos().length);
 
   readonly pestana = signal<Pestana>(pestanaDe(this.ruta.snapshot.queryParamMap.get('pestana')));
 
@@ -120,10 +155,12 @@ export class Permisos implements OnInit {
   readonly estiloTipo = estiloTipo;
 
   readonly grupos = computed(() => {
-    const filas = this.mios().map((p) => this.fila(p));
+    const filas = [...this.mios().map((p) => this.fila(p)), ...this.misAdelantos().map((a) => this.filaAdelanto(a))].sort((x, y) =>
+      y.creado.localeCompare(x.creado),
+    );
     return GRUPOS.map((g) => ({
       titulo: g.titulo,
-      filas: filas.filter((f) => g.estados.includes(f.p.estado)),
+      filas: filas.filter((f) => f.grupo === g.titulo),
     })).filter((g) => g.filas.length > 0);
   });
 
@@ -157,16 +194,36 @@ export class Permisos implements OnInit {
     // La cadena va primero: "Con Victor Manuel" sale de ahí.
     await Promise.all([this.cargar(), this.cargarCadena()]);
     this.cargando.set(false);
+    // Abierta directo en el historial (?pestana=historial): los anticipos tambien.
+    if (this.pestana() === 'historial') void this.cargarTodosAdelantos();
     void this.cargarVacaciones();
   }
 
   async cargar(): Promise<void> {
-    const [mios, bandeja] = await Promise.all([
+    const [mios, bandeja, misAdelantos, bandejaAdelantos] = await Promise.all([
       this.api.get<PermisoDto[]>('/permisos/mios'),
       this.esAprobador() ? this.api.get<PermisoDto[]>('/permisos/bandeja') : Promise.resolve([]),
+      this.api
+        .get<{ adelantos: AdelantoDto[] }>('/adelantos/mio')
+        .then((m) => m.adelantos)
+        .catch(() => [] as AdelantoDto[]),
+      this.apruebaAdelantos
+        ? this.api.get<AdelantoDto[]>('/adelantos', { estado: 'solicitado' }).catch(() => [] as AdelantoDto[])
+        : Promise.resolve([] as AdelantoDto[]),
     ]);
     this.mios.set(mios);
     this.bandeja.set(bandeja);
+    this.misAdelantos.set(misAdelantos);
+    // RRHH no aprueba el suyo: no se le muestra para aprobar.
+    const yo = this.auth.usuario()?.empleadoId;
+    this.bandejaAdelantos.set(bandejaAdelantos.filter((a) => a.empleado.id !== yo));
+    if (this.todosAdelantos() !== null) await this.cargarTodosAdelantos();
+  }
+
+  /** El historial de anticipos y préstamos (RRHH y el admin). */
+  async cargarTodosAdelantos(): Promise<void> {
+    if (!this.veAdelantos) return;
+    this.todosAdelantos.set(await this.api.get<AdelantoDto[]>('/adelantos').catch(() => []));
   }
 
   private async cargarCadena(): Promise<void> {
@@ -207,6 +264,7 @@ export class Permisos implements OnInit {
 
   elegir(p: Pestana): void {
     this.pestana.set(p);
+    if (p === 'historial' && this.todosAdelantos() === null) void this.cargarTodosAdelantos();
     void this.router.navigate([], {
       relativeTo: this.ruta,
       queryParams: { pestana: p === 'mios' ? null : p },
@@ -216,6 +274,20 @@ export class Permisos implements OnInit {
 
   ver(p: PermisoDto): void {
     void this.router.navigate(['/permisos', p.id]);
+  }
+
+  verAdelanto(a: AdelantoDto): void {
+    void this.router.navigate(['/permisos', 'adelantos', a.id]);
+  }
+
+  verFila(f: Fila): void {
+    if (f.p) this.ver(f.p);
+    else if (f.a) this.verAdelanto(f.a);
+  }
+
+  cancelarFila(f: Fila, e: Event): void {
+    if (f.p) void this.cancelar(f.p, e);
+    else if (f.a) void this.cancelarAdelanto(f.a, e);
   }
 
   /** La misma hoja que el botón Imprimir del detalle: se abre el detalle y se imprime. */
@@ -289,16 +361,91 @@ export class Permisos implements OnInit {
 
   private fila(p: PermisoDto): Fila {
     return {
+      clave: `p${p.id}`,
+      id: p.id,
       p,
       tipo: estiloTipo(p.tipo),
       fechas: this.pedido(p),
+      motivo: p.motivo,
       pasos: pasosPermiso(p.estado, p.etapaRechazo, p.tieneJefe).map((x) =>
         x.etiqueta === 'RRHH' ? { ...x, etiqueta: 'RR.HH.' } : x,
       ),
       linea: this.linea(p),
+      rechazado: p.estado === 'rechazado',
       pill: pillEstado(p.estado, p.tieneJefe),
       cancelable: p.estado === 'solicitado' || p.estado === 'aprobado_jefe',
+      grupo: grupoPermiso(p.estado),
+      creado: p.creado,
     };
+  }
+
+  private filaAdelanto(a: AdelantoDto): Fila {
+    return {
+      clave: `a${a.id}`,
+      id: a.id,
+      a,
+      tipo: estiloAdelanto(a),
+      fechas: montoTexto(a),
+      motivo: a.motivo,
+      pasos: pasosAdelanto(a.estado),
+      linea: lineaAdelanto(a),
+      rechazado: a.estado === 'rechazado',
+      pill: pillAdelanto(a.estado),
+      cancelable: a.estado === 'solicitado',
+      grupo: grupoAdelanto(a.estado),
+      creado: a.creado,
+    };
+  }
+
+  readonly estiloAdelanto = estiloAdelanto;
+  readonly haceCuanto = haceCuanto;
+
+  cerrarRechazo(): void {
+    this.rechazando.set(null);
+    this.rechazandoAdelanto.set(null);
+  }
+  readonly montoTexto = montoTexto;
+  readonly pillAdelanto = pillAdelanto;
+  readonly bs = bs;
+
+  // ---- anticipos y préstamos: RRHH aprueba o rechaza (ADR-059, ADR-063) ----
+
+  pedirAprobacionAdelanto(a: AdelantoDto, e: Event): void {
+    e.stopPropagation();
+    this.aprobandoAdelanto.set(a);
+  }
+
+  pedirRechazoAdelanto(a: AdelantoDto, e: Event): void {
+    e.stopPropagation();
+    this.motivoRechazo.set('');
+    this.rechazandoAdelanto.set(a);
+  }
+
+  async confirmarAprobacionAdelanto(): Promise<void> {
+    const a = this.aprobandoAdelanto();
+    if (!a) return;
+    this.aprobandoAhora.set(true);
+    try {
+      await this.api.post(`/adelantos/${a.id}/aprobar`, {});
+      this.toast.add({ severity: 'success', summary: a.cuotas > 1 ? 'Préstamo aprobado' : 'Anticipo aprobado', detail: a.empleado.nombre });
+      this.aprobandoAdelanto.set(null);
+      await this.cargar();
+    } catch (err) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo aprobar', detail: mensajeDe(err) });
+    } finally {
+      this.aprobandoAhora.set(false);
+    }
+  }
+
+  async cancelarAdelanto(a: AdelantoDto, e?: Event): Promise<void> {
+    e?.stopPropagation();
+    try {
+      await this.api.post(`/adelantos/${a.id}/cancelar`, {});
+      this.toast.add({ severity: 'success', summary: 'Cancelado' });
+      await this.cargar();
+    } catch (err) {
+      this.toast.add({ severity: 'error', summary: 'Error', detail: mensajeDe(err) });
+    }
   }
 
   /** "Con Victor Manuel hace 2 días", "Con RR.HH. hace 3 h", "Aprobado el 26 sep"… */
@@ -336,10 +483,13 @@ export class Permisos implements OnInit {
 
   async rechazar(): Promise<void> {
     const p = this.rechazando();
-    if (!p || this.motivoRechazo().trim().length < 3) return;
+    const a = this.rechazandoAdelanto();
+    if ((!p && !a) || this.motivoRechazo().trim().length < 3) return;
     try {
-      await this.api.post(`/permisos/${p.id}/rechazar`, { motivo: this.motivoRechazo().trim() });
+      if (a) await this.api.post(`/adelantos/${a.id}/rechazar`, { motivo: this.motivoRechazo().trim() });
+      else await this.api.post(`/permisos/${p!.id}/rechazar`, { motivo: this.motivoRechazo().trim() });
       this.rechazando.set(null);
+      this.rechazandoAdelanto.set(null);
       this.motivoRechazo.set('');
       this.toast.add({ severity: 'success', summary: 'Rechazado' });
       await this.cargar();

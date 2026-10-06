@@ -46,6 +46,12 @@ export class AdelantosController {
     return this.adelantos.listar(u, parse(filtroSchema, q));
   }
 
+  /** El detalle para su pagina en Solicitudes (ADR-063). */
+  @Get(':id')
+  detalle(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    return this.adelantos.detalle(u, id);
+  }
+
   @Post(':id/cancelar')
   @HttpCode(200)
   cancelar(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {

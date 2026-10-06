@@ -1,0 +1,117 @@
+import type { Paso } from './permiso-camino';
+import { diaMes, haceCuanto, type EstiloTipo, type Pill } from './permiso-vista';
+
+/**
+ * Anticipos y préstamos en Solicitudes (ADR-063): lo que cada fila necesita
+ * para pintarse igual que un permiso — su ícono, su camino (Pedido, RR.HH.,
+ * Pagado, Descontado), su estado y una línea de en qué va.
+ */
+
+export type EstadoAdelanto = 'solicitado' | 'aprobado' | 'pagado' | 'descontado' | 'rechazado' | 'cancelado' | 'anulado';
+
+export interface AdelantoDto {
+  id: number;
+  empleado: { id: number; nombre: string; area: string | null; sucursal: string };
+  monto: number;
+  /** 1 = anticipo; 2 o más = préstamo en cuotas mensuales (ADR-062). */
+  cuotas: number;
+  cuota: number;
+  ultima: number;
+  motivo: string;
+  estado: EstadoAdelanto;
+  estadoTexto: string;
+  creado: string;
+  resueltoPor: string | null;
+  resueltoEn: string | null;
+  rechazoMotivo: string | null;
+  devuelto: number;
+  pagadoEn: string | null;
+  descontadoEn: string | null;
+  erp: { documento: string | null; estado: string | null; envio: 'pendiente' | 'error' | 'enviado'; error: string | null } | null;
+  /** Solo en la lista de RRHH: lo que debe hoy y si entra en el tope. */
+  debe?: number;
+  limite?: 'dentro' | 'pasa' | null;
+  motivoLimite?: string | null;
+  tope?: number;
+  disponible?: number;
+}
+
+const ESTILO_ANTICIPO: EstiloTipo = { nombre: 'Anticipo', icono: 'pi-wallet', fondo: '#e6f6ec', color: '#1f7a43' };
+const ESTILO_PRESTAMO: EstiloTipo = { nombre: 'Préstamo', icono: 'pi-money-bill', fondo: '#fff1e0', color: '#a35a00' };
+
+export function estiloAdelanto(a: Pick<AdelantoDto, 'cuotas'>): EstiloTipo {
+  return a.cuotas > 1 ? ESTILO_PRESTAMO : ESTILO_ANTICIPO;
+}
+
+export function bs(n: number): string {
+  return `Bs ${n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** "Bs 800,00" o "Bs 1.000,00 · 2 cuotas de Bs 500,00" */
+export function montoTexto(a: Pick<AdelantoDto, 'monto' | 'cuotas' | 'cuota'>): string {
+  return a.cuotas > 1 ? `${bs(a.monto)} · ${a.cuotas} cuotas de ${bs(a.cuota)}` : bs(a.monto);
+}
+
+/** El camino en chico: Pedido → RR.HH. → Pago → Descuento (el detalle lo dice largo). */
+export function pasosAdelanto(estado: EstadoAdelanto): Paso[] {
+  const pedido: Paso = { etiqueta: 'Pedido', estado: 'hecho', icono: 'pi-check' };
+  if (estado === 'cancelado') return [pedido, { etiqueta: 'Cancelado', estado: 'cortado', icono: 'pi-ban' }];
+  if (estado === 'rechazado') return [pedido, { etiqueta: 'RR.HH.', estado: 'cortado', icono: 'pi-times' }];
+  if (estado === 'anulado') return [pedido, { etiqueta: 'RR.HH.', estado: 'hecho', icono: 'pi-check' }, { etiqueta: 'Anulado', estado: 'cortado', icono: 'pi-ban' }];
+  const orden: EstadoAdelanto[] = ['solicitado', 'aprobado', 'pagado', 'descontado'];
+  const i = orden.indexOf(estado);
+  const paso = (etiqueta: string, n: number): Paso =>
+    i >= n ? { etiqueta, estado: 'hecho', icono: 'pi-check' } : i === n - 1 ? { etiqueta, estado: 'actual', icono: 'pi-clock' } : { etiqueta, estado: 'pendiente', icono: 'pi-clock' };
+  return [pedido, paso('RR.HH.', 1), paso('Pago', 2), paso('Descuento', 3)];
+}
+
+const AMARILLO = { fondo: '#fff1bf', color: '#7a5600' };
+const AZUL = { fondo: '#e3edff', color: '#0b4db5' };
+
+export function pillAdelanto(estado: EstadoAdelanto, meToca = false): Pill {
+  if (estado === 'solicitado' && meToca) return { texto: 'Esperando tu aprobación', ...AMARILLO };
+  switch (estado) {
+    case 'solicitado':
+      return { texto: 'Esperando a RR.HH.', ...AMARILLO };
+    case 'aprobado':
+      return { texto: 'Aprobado, falta pagar', ...AZUL };
+    case 'pagado':
+      return { texto: 'Pagado, falta descontar', ...AZUL };
+    case 'descontado':
+      return { texto: 'Descontado', fondo: '#ddf3dd', color: '#2e7d32' };
+    case 'rechazado':
+      return { texto: 'Rechazado', fondo: '#fdecec', color: '#b3261e' };
+    case 'anulado':
+      return { texto: 'Anulado en el ERP', fondo: '#f1f3f7', color: '#6e6d73' };
+    default:
+      return { texto: 'Cancelado', fondo: '#f1f3f7', color: '#6e6d73' };
+  }
+}
+
+/** "Con RR.HH. hace 2 h", "Aprobado el 6 oct", "Descontado Bs 500,00 de Bs 1.000,00"… */
+export function lineaAdelanto(a: AdelantoDto): string {
+  switch (a.estado) {
+    case 'solicitado':
+      return `Con RR.HH. ${haceCuanto(a.creado)}`;
+    case 'aprobado':
+      return a.resueltoEn ? `Aprobado el ${diaMes(a.resueltoEn)}: lo paga Finanzas` : 'Aprobado: lo paga Finanzas';
+    case 'pagado':
+      return a.devuelto > 0 ? `Descontado ${bs(a.devuelto)} de ${bs(a.monto)}` : 'Se descuenta en la planilla';
+    case 'descontado':
+      return a.descontadoEn ? `Descontado el ${diaMes(a.descontadoEn)}` : 'Descontado';
+    case 'rechazado':
+      return `Rechazado por RR.HH.${a.rechazoMotivo ? `: “${a.rechazoMotivo}”` : ''}`;
+    case 'anulado':
+      return 'Anulado en el ERP';
+    default:
+      return 'Solicitud cancelada';
+  }
+}
+
+/** En qué grupo de "Mis solicitudes" va. */
+export function grupoAdelanto(estado: EstadoAdelanto): 'En trámite' | 'Aprobadas' | 'Rechazadas' | 'Canceladas' {
+  if (estado === 'solicitado') return 'En trámite';
+  if (estado === 'rechazado') return 'Rechazadas';
+  if (estado === 'cancelado' || estado === 'anulado') return 'Canceladas';
+  return 'Aprobadas';
+}

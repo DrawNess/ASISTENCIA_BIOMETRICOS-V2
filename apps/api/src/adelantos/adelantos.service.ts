@@ -107,6 +107,64 @@ export class AdelantosService {
     return (await this.dtos(u.empresaId, [r]))[0]!;
   }
 
+  /**
+   * El detalle de un anticipo o prestamo (ADR-063), para su pagina en
+   * Solicitudes: lo ve quien lo pidio, y RRHH y el admin. Trae lo que se
+   * desconto en cada planilla y, para quien lo resuelve, si entra en el tope.
+   */
+  async detalle(u: UsuarioSesion, id: number) {
+    const gestor = tiene(u, 'adelantos.ver') || tiene(u, 'adelantos.aprobar');
+    const a = await this.prisma.client.adelanto.findFirst({ where: { id, empresaId: u.empresaId }, include: INCLUIR });
+    // Uno ajeno no existe para quien no lo puede ver: no se dice si existe.
+    if (!a || (a.empleadoId !== u.empleadoId && !gestor)) throw new NotFoundException('Solicitud no encontrada');
+    if (a.erpAdelanto) {
+      await this.adelantosErp.refrescar(u.empresaId, [a.empleadoId]);
+    }
+    const fila = (await this.prisma.client.adelanto.findFirst({ where: { id }, include: INCLUIR }))!;
+    const dto = (await this.dtos(u.empresaId, [fila]))[0]!;
+    const descuentos = await this.prisma.client.descuentoMes.findMany({
+      where: { empresaId: u.empresaId, concepto: 'adelanto', adelantoId: id, estado: { in: ['enviado', 'error'] } },
+      select: { mes: true, enviado: true, erpDocumento: true, estado: true },
+      orderBy: { mes: 'asc' },
+    });
+    const propio = fila.empleadoId === u.empleadoId;
+    const aprueba = tiene(u, 'adelantos.aprobar');
+    let limite: { entra: boolean; motivo: string | null; tope?: number; disponible?: number } | null = null;
+    let debe: number | null = null;
+    if (gestor) {
+      const todas = await this.prisma.client.adelanto.findMany({
+        where: { empresaId: u.empresaId, empleadoId: fila.empleadoId, estado: { in: ['aprobado', 'pagado'] } },
+        select: { estado: true, monto: true, devuelto: true },
+      });
+      debe = deudaAdelantos(todas.map(paraDeuda)).debe;
+      if (fila.estado === 'solicitado') {
+        const l = await this.limite(u.empresaId, fila.empleadoId).catch(() => sinLimite());
+        const entra = entraSinEste(l, Number(fila.monto));
+        limite = {
+          entra,
+          motivo: entra ? null : this.textoMotivoRrhh(l),
+          ...(tiene(u, 'sueldos.ver') ? { tope: l.tope, disponible: l.disponible } : {}),
+        };
+      }
+    }
+    const envio = await this.prisma.client.erpEnvio.findUnique({ where: { empresaId_clave: { empresaId: u.empresaId, clave: `adelanto:${id}` } } });
+    const manual = !fila.erpAdelanto && (!envio || envio.estado === 'error');
+    return {
+      ...dto,
+      solicitadoPor: null,
+      debe,
+      limite,
+      descuentos: descuentos.map((d) => ({ mes: d.mes, monto: Number(d.enviado ?? 0), documento: d.erpDocumento, estado: d.estado })),
+      puede: {
+        aprobar: aprueba && fila.estado === 'solicitado' && !propio,
+        rechazar: aprueba && fila.estado === 'solicitado' && !propio,
+        cancelar: propio && fila.estado === 'solicitado',
+        marcarPagado: aprueba && manual && fila.estado === 'aprobado',
+        marcarDescontado: aprueba && manual && (fila.estado === 'aprobado' || fila.estado === 'pagado'),
+      },
+    };
+  }
+
   // ---------- RRHH y el admin ----------
 
   /**

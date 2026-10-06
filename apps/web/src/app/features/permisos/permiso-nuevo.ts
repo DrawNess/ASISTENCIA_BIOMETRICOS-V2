@@ -672,13 +672,13 @@ export class PermisoNuevo implements OnInit {
     const prestamo = this.que() === 'prestamo';
     this.enviando.set(true);
     try {
-      await this.api.post('/adelantos', {
+      const creado = await this.api.post<{ id: number }>('/adelantos', {
         monto: this.monto(),
         cuotas: prestamo ? this.cuotas() : 1,
         motivo: this.form.controls.motivo.value.trim(),
       });
       this.toast.add({ severity: 'success', summary: prestamo ? 'Préstamo pedido' : 'Anticipo pedido', detail: 'RR.HH. lo va a revisar' });
-      await this.router.navigate(['/adelantos']);
+      await this.router.navigate(['/permisos', 'adelantos', creado.id]);
     } catch (e) {
       const msg = e instanceof HttpErrorResponse ? e.error?.message : null;
       this.toast.add({ severity: 'error', summary: 'No se pudo enviar', detail: msg ?? 'Revisá los datos e intentá de nuevo' });

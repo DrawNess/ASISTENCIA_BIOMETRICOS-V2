@@ -64,6 +64,7 @@ desarrollo con hot-reload ver [docs/08_ENTORNO_DEV.md](docs/08_ENTORNO_DEV.md).
 | 25  | [docs/25_GUIA_INTEGRACION_ERPNEXT.md](docs/25_GUIA_INTEGRACION_ERPNEXT.md) | Integración con ERPNext: cómo funciona, qué datos usa y cuáles no, y cómo conectarla |
 | 26  | [docs/26_GUIA_ADELANTOS.md](docs/26_GUIA_ADELANTOS.md) | Adelantos de sueldo y préstamos en cuotas: quién pide y aprueba, el tope y el camino hasta el ERP |
 | 27  | [docs/27_GUIA_DESCUENTOS.md](docs/27_GUIA_DESCUENTOS.md) | Descuentos del mes: el artículo 45, los adelantos y cómo llegan a la boleta del ERP |
+| 28  | [docs/28_GUIA_SOLICITUDES.md](docs/28_GUIA_SOLICITUDES.md) | Solicitudes: permisos, vacaciones, anticipos y préstamos en un lugar; RR.HH. califica los permisos |
 
 ## Referencia obligada
 

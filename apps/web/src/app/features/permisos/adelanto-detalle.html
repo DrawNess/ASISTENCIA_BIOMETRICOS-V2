@@ -1,0 +1,210 @@
+<!-- Anticipo o préstamo en Solicitudes (ADR-063), con el diseño del detalle de permisos (permisos-v2.css). -->
+@if (cargando()) {
+  <div class="text-gx-muted py-10 text-center text-sm">Cargando...</div>
+} @else if (a(); as a) {
+  @let t = estilo();
+  <div class="permisos-v2 pd">
+    <div class="pd-pantalla" [class.pd-cerrada]="a.estado === 'cancelado' || a.estado === 'rechazado'">
+      <div class="pd-barra">
+        <a class="pd-volver" routerLink="/permisos"><i aria-hidden="true" class="pi pi-arrow-left"></i>Solicitudes</a>
+        <span class="pm-muted">/</span>
+        <span class="pd-folio">{{ t.nombre }} Nº {{ a.id }}</span>
+        <span class="pd-espacio"></span>
+        @if (a.puede.cancelar) {
+          <button type="button" class="pm-btn pm-btn-suave pd-btn-alto" [disabled]="procesando()" (click)="cancelar()">
+            <i aria-hidden="true" class="pi pi-ban"></i>Cancelar pedido
+          </button>
+        }
+        @if (a.puede.marcarPagado) {
+          <button type="button" class="pm-btn pm-btn-suave pd-btn-alto" [disabled]="procesando()" (click)="marcar('pagado')">Marcar pagado</button>
+        }
+        @if (a.puede.marcarDescontado) {
+          <button type="button" class="pm-btn pm-btn-suave pd-btn-alto" [disabled]="procesando()" (click)="marcar('descontado')">Marcar descontado</button>
+        }
+        @if (a.puede.aprobar) {
+          <span class="pd-sep" aria-hidden="true"></span>
+          <button type="button" class="pm-btn pd-btn-alto pd-btn-rechazar" [disabled]="procesando()" (click)="motivoRechazo.set(''); rechazando.set(true)">
+            <i aria-hidden="true" class="pi pi-times"></i>Rechazar
+          </button>
+          <button
+            type="button"
+            class="pm-btn pm-btn-primario pd-btn-alto pd-btn-aprobar"
+            [disabled]="procesando() || a.limite?.entra === false"
+            (click)="confirmandoAprobacion.set(true)"
+          >
+            <i aria-hidden="true" class="pi pi-check"></i>Aprobar
+          </button>
+        }
+      </div>
+
+      <section class="pm-card pd-cab">
+        <span class="pd-tipo" [style.background]="t.fondo" [style.color]="t.color" aria-hidden="true"><i aria-hidden="true" class="pi {{ t.icono }}"></i></span>
+        <div class="pd-cab-texto">
+          <div class="pd-cab-titulo">
+            <h1>{{ t.nombre }} · {{ bs(a.monto) }}</h1>
+            @if (pill(); as e) {
+              <span class="pm-pill" [style.background]="e.fondo" [style.color]="e.color">{{ e.texto }}</span>
+            }
+          </div>
+          @if (a.cuotas > 1) {
+            <span class="pm-muted pd-corregido">En {{ a.cuotas }} cuotas mensuales de {{ bs(a.cuota) }}@if (a.ultima !== a.cuota) { (la última {{ bs(a.ultima) }}) }</span>
+          }
+          <div class="pd-persona">
+            <span class="pm-foto pd-foto-28" aria-hidden="true">
+              @if (!sinFoto()) {
+                <img [src]="foto(a.empleado.id)" alt="" (error)="sinFoto.set(true)" />
+              } @else {
+                {{ iniciales(a.empleado.nombre) }}
+              }
+            </span>
+            <strong>{{ a.empleado.nombre }}</strong>
+            <span class="pm-muted">{{ a.empleado.area ? a.empleado.area + ' · ' : '' }}{{ a.empleado.sucursal }}</span>
+          </div>
+        </div>
+      </section>
+
+      @if (a.estado === 'rechazado') {
+        <div class="pd-aviso pd-aviso-malo" role="status">
+          <i aria-hidden="true" class="pi pi-times-circle"></i>
+          <div>
+            <strong>Rechazado por RR.HH.</strong>
+            @if (a.rechazoMotivo) {
+              Motivo: “{{ a.rechazoMotivo }}”
+            }
+          </div>
+        </div>
+      } @else if (a.estado === 'cancelado') {
+        <div class="pd-aviso" role="status">
+          <i aria-hidden="true" class="pi pi-ban"></i>
+          <div><strong>Pedido cancelado.</strong> Queda solo como registro.</div>
+        </div>
+      }
+
+      <div class="pd-grid">
+        <div class="pd-col">
+          <section class="pm-card pd-caja">
+            <h2 class="pm-h2">Recorrido</h2>
+            <ol class="pd-pasos" [style.--pd-n]="recorrido().length">
+              @for (h of recorrido(); track $index; let ultimo = $last) {
+                <li class="pd-paso">
+                  <div class="pd-paso-top">
+                    <span
+                      class="pd-punto"
+                      [class.pd-punto-ok]="h.estado === 'hecho'"
+                      [class.pd-punto-wait]="h.estado === 'actual'"
+                      [class.pd-punto-pend]="h.estado === 'pendiente'"
+                      [class.pd-punto-x]="h.estado === 'cortado'"
+                    >
+                      @switch (h.estado) {
+                        @case ('hecho') { <i aria-hidden="true" class="pi pi-check"></i> }
+                        @case ('actual') { <i aria-hidden="true" class="pi pi-clock"></i> }
+                        @case ('cortado') { <i aria-hidden="true" class="pi pi-times"></i> }
+                      }
+                    </span>
+                    @if (!ultimo) {
+                      <span class="pd-paso-linea" [class.pd-paso-linea-ok]="h.estado === 'hecho'"></span>
+                    }
+                  </div>
+                  <strong>{{ h.titulo }}</strong>
+                  <span class="pm-muted pd-paso-quien">{{ h.quien }}</span>
+                  <span class="pd-paso-cuando pm-num" [class.pd-paso-cuando-wait]="h.estado === 'actual'" [class.pd-paso-cuando-x]="h.estado === 'cortado'">{{ h.cuando }}</span>
+                  @if (h.detalle) {
+                    <span class="pd-paso-detalle">“{{ h.detalle }}”</span>
+                  }
+                </li>
+              }
+            </ol>
+          </section>
+
+          <section class="pm-card pd-caja">
+            <h2 class="pm-h2">Motivo</h2>
+            <div class="pd-msj">
+              <span class="pm-foto pd-foto-34" aria-hidden="true">{{ iniciales(a.empleado.nombre) }}</span>
+              <div class="pd-msj-cuerpo">
+                <div class="pd-burbuja">{{ a.motivo }}</div>
+                <span class="pd-msj-pie pm-num">{{ a.empleado.nombre }}</span>
+              </div>
+            </div>
+            <h2 class="pm-h2 pd-h2-detalle">Detalle</h2>
+            <div class="pd-kv"><span>Monto</span><strong class="pm-num">{{ montoTexto(a) }}</strong></div>
+            <div class="pd-kv"><span>Descontado</span><strong class="pm-num">{{ bs(a.devuelto) }} de {{ bs(a.monto) }}</strong></div>
+            <div class="pd-kv"><span>ERP</span><strong>{{ textoErp() }}</strong></div>
+            @if (a.debe !== null) {
+              <div class="pd-kv"><span>Debe hoy</span><strong class="pm-num">{{ bs(a.debe) }}</strong></div>
+            }
+            @if (a.limite; as l) {
+              <div class="pd-kv">
+                <span>Límite</span>
+                <strong [class.pm-malo]="!l.entra">{{ l.entra ? 'Dentro del límite' : 'Pasa el límite' }}</strong>
+              </div>
+              @if (l.motivo) {
+                <span class="pm-muted text-xs">{{ l.motivo }}</span>
+              }
+              @if (l.tope !== undefined) {
+                <div class="pd-kv"><span>Tope · puede pedir</span><strong class="pm-num">{{ bs(l.tope) }} · {{ bs(l.disponible ?? 0) }}</strong></div>
+              }
+            }
+          </section>
+        </div>
+
+        <div class="pd-col">
+          <section class="pm-card pd-caja">
+            <h2 class="pm-h2">{{ a.cuotas > 1 ? 'Cuotas en la planilla' : 'En la planilla' }}</h2>
+            @for (d of a.descuentos; track d.mes) {
+              <div class="pd-kv">
+                <span>{{ mes(d.mes) }}</span>
+                <strong class="pm-num" [class.pm-malo]="d.estado === 'error'">{{ bs(d.monto) }}@if (d.documento) { · {{ d.documento }} }@if (d.estado === 'error') { · con error }</strong>
+              </div>
+            } @empty {
+              <p class="pm-muted text-sm">
+                @if (a.estado === 'solicitado' || a.estado === 'aprobado') {
+                  Se descuenta en la planilla del mes en que se pague{{ a.cuotas > 1 ? ', una cuota por mes' : '' }}.
+                } @else {
+                  Todavía no se mandó a la planilla.
+                }
+              </p>
+            }
+            <p class="pm-muted mt-2 text-xs">RR.HH. lo manda desde Descuentos del mes; entra en la boleta al confirmar la planilla del ERP.</p>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <p-dialog
+    [header]="a.cuotas > 1 ? 'Aprobar préstamo' : 'Aprobar anticipo'"
+    [visible]="confirmandoAprobacion()"
+    (visibleChange)="confirmandoAprobacion.set($event)"
+    [modal]="true"
+    [style]="{ width: '28rem', maxWidth: '95vw' }"
+    [draggable]="false"
+  >
+    <p class="text-sm"><b>{{ montoTexto(a) }}</b> para <b>{{ a.empleado.nombre }}</b>.</p>
+    <p class="text-gx-muted mt-2 text-sm">
+      Con el ERP conectado, queda allá para que Finanzas lo pague, marcado para descontarlo del sueldo. Si no, se marca acá
+      cuando se pague y cuando se descuente.
+    </p>
+    <ng-template #footer>
+      <p-button label="Volver" severity="secondary" [text]="true" (onClick)="confirmandoAprobacion.set(false)" />
+      <p-button label="Aprobar" icon="pi pi-check" [loading]="procesando()" (onClick)="aprobar()" />
+    </ng-template>
+  </p-dialog>
+
+  <p-dialog header="Rechazar" [visible]="rechazando()" (visibleChange)="rechazando.set($event)" [modal]="true" [style]="{ width: '24rem', maxWidth: '95vw' }" [draggable]="false">
+    <label class="flex flex-col gap-1.5 pt-1">
+      <span class="text-gx-muted text-xs font-semibold">Motivo del rechazo (obligatorio)</span>
+      <input pInputText [value]="motivoRechazo()" (input)="motivoRechazo.set($any($event.target).value)" />
+    </label>
+    <ng-template #footer>
+      <p-button label="Volver" severity="secondary" [text]="true" (onClick)="rechazando.set(false)" />
+      <p-button label="Rechazar" severity="danger" [loading]="procesando()" (onClick)="rechazar()" />
+    </ng-template>
+  </p-dialog>
+} @else if (noEncontrado()) {
+  <div class="permisos-v2">
+    <div class="pm-vacio">
+      <p>No encontramos esa solicitud.</p>
+      <a class="pm-link" routerLink="/permisos">Volver a Solicitudes</a>
+    </div>
+  </div>
+}

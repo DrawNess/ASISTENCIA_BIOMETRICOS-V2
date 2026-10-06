@@ -44,7 +44,12 @@ interface NotifPayload {
   /** Control de la integracion con el ERP (fase 6). */
   diferencias?: number;
   areas?: string[];
+  /** Anticipos y prestamos (ADR-059). */
+  adelantoId?: number;
 }
+
+/** Un anticipo o prestamo abre su pagina en Solicitudes (ADR-063). */
+const rutaAdelanto = (p: NotifPayload): string => (p.adelantoId ? `/permisos/adelantos/${p.adelantoId}` : '/permisos');
 
 /** Los avisos del tablon abren ese anuncio en su detalle. */
 function rutaAnuncio(p: NotifPayload): string {
@@ -86,18 +91,18 @@ const AVISOS: Record<
   },
   adelanto_pendiente: {
     titulo: 'Adelanto por aprobar',
-    detalle: (p) => (p.de ? `${p.de} pide un adelanto de sueldo. Toca para revisar.` : 'Hay un adelanto esperando aprobacion.'),
-    ruta: '/adelantos',
+    detalle: (p) => (p.de ? `${p.de} pide un anticipo o un préstamo. Toca para revisar.` : 'Hay un anticipo esperando aprobacion.'),
+    ruta: rutaAdelanto,
   },
   adelanto_aprobado: {
     titulo: 'Adelanto aprobado',
-    detalle: () => 'RRHH aprobo tu adelanto. Finanzas lo va a pagar.',
-    ruta: '/adelantos',
+    detalle: () => 'RRHH aprobo tu pedido. Finanzas lo va a pagar.',
+    ruta: rutaAdelanto,
   },
   adelanto_rechazado: {
     titulo: 'Adelanto rechazado',
-    detalle: () => 'RRHH rechazo tu adelanto. Toca para ver el motivo.',
-    ruta: '/adelantos',
+    detalle: () => 'RRHH rechazo tu pedido. Toca para ver el motivo.',
+    ruta: rutaAdelanto,
   },
   permiso_pendiente: {
     titulo: 'Permiso por aprobar',
@@ -265,18 +270,11 @@ const NAV_ITEMS: NavItem[] = [
     grupo: 'Mi espacio',
   },
   {
-    label: 'Permisos y vacaciones',
+    // Un solo lugar para pedir y seguir permisos, vacaciones, anticipos y prestamos (ADR-063)
+    label: 'Solicitudes',
     ruta: '/permisos',
-    corto: 'Permisos',
+    corto: 'Solicitudes',
     icon: 'calendario',
-    grupo: 'Mi espacio',
-  },
-  {
-    // Quien puede pedir (adelantos o prestamos), y RRHH y el admin, que los ven (ADR-059, ADR-062)
-    label: 'Adelantos',
-    ruta: '/adelantos',
-    icon: 'billetera',
-    permiso: ['adelantos.pedir', 'prestamos.pedir', 'adelantos.ver', 'adelantos.aprobar'],
     grupo: 'Mi espacio',
   },
 

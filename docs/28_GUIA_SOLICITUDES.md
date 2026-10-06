@@ -1,0 +1,78 @@
+# Guía de Solicitudes
+
+Un solo lugar para pedir y seguir permisos, vacaciones, anticipos y
+préstamos. Se entra por **Solicitudes** en el menú (antes "Permisos y
+vacaciones" y "Adelantos"). Las decisiones están en el ADR-063.
+
+## Qué se pide y quién lo aprueba
+
+| Qué | Cómo se pide | Quién aprueba | Qué decide RR.HH. |
+|---|---|---|---|
+| **Permiso** | Días con dos toques, medio día, motivo y una pista: salud, trámite, familiar o personal | El jefe (por la cadena de mando) y RR.HH. | **El tipo**, al aprobar: con goce, sin goce, licencia médica, a cuenta de vacación u otro |
+| **Vacaciones** | Días con dos toques, con **3 días hábiles de anticipación** | El jefe y RR.HH. | Nada más: es vacación |
+| **Anticipo** | Monto y motivo, hasta el tope | Solo RR.HH. | — |
+| **Préstamo** | Monto, de 2 a 12 cuotas mensuales y motivo, hasta el tope | Solo RR.HH. | — |
+
+- **La persona no elige el tipo del permiso.** Pide "Permiso" y cuenta el
+  motivo. La pista no decide nada: le dice a RR.HH. de qué se trata.
+- **"A cuenta de vacación" lo decide RR.HH.** Lo elige al calificar el
+  permiso, y la app revisa que el saldo alcance.
+- **El jefe aprueba o rechaza el permiso, sin calificarlo.** RR.HH. no puede
+  dar la aprobación final sin elegir el tipo.
+- **El jefe nunca ve anticipos ni préstamos.** Los ven la persona, RR.HH. y
+  el admin.
+
+## Vacaciones: con planificación
+
+- **Se piden con 3 días hábiles de anticipación,** para que el jefe prevea el
+  reemplazo. Si pides el viernes, lo más pronto es el miércoles.
+  - Los días hábiles son los de tu horario: si trabajas los sábados, el
+    sábado cuenta.
+  - En el calendario, los días de antes quedan tachados y no se pueden
+    elegir. La API tampoco los acepta.
+- **Se pueden pedir de a poco:** cada pedido es un período de la gestión. Más
+  de 3 períodos en una gestión avisa a RR.HH.
+- **Lo pedido y todavía sin aprobar cuenta en el saldo.** Dos pedidos a la
+  vez no pueden pasarlo.
+- **RR.HH. que registra una vacación por otra persona** queda libre de la
+  anticipación: son vacaciones que ya pasaron o que ya se autorizaron en
+  papel.
+- **La anticipación se cambia** en Vacaciones → Reglas ("Pedir las vacaciones
+  con estos días hábiles de anticipación"). Con 0 no hay anticipación.
+
+## La pantalla
+
+- **Nueva solicitud:**
+  1. ¿Para quién es? RR.HH. puede elegir a otra persona; en ese caso no hay
+     anticipo ni préstamo, y el permiso se registra ya con su tipo.
+  2. ¿Qué necesitas? Cuatro tarjetas: Permiso, Vacaciones, Anticipo y
+     Préstamo. Cada una dice lo que importa: el saldo de vacaciones, la
+     anticipación o cuánto puedes pedir.
+  3. ¿Qué días? (permiso y vacaciones) o ¿Cuánto? (anticipo y préstamo).
+  4. Motivo.
+
+  Al costado, el resumen y a quién le llega.
+- **Mis solicitudes:** todo junto, agrupado en "En trámite", "Aprobadas",
+  "Rechazadas" y "Canceladas". Cada fila muestra su camino:
+  - permiso y vacaciones: Enviado → Jefe → RR.HH.;
+  - anticipo y préstamo: Pedido → RR.HH. → Pago → Descuento.
+- **Por aprobar:** al jefe, sus permisos y vacaciones; a RR.HH., además los
+  anticipos y préstamos, con "Dentro del límite" o "Pasa el límite".
+  - Al aprobar un permiso, RR.HH. elige la calificación en el mismo diálogo.
+- **Historial:** el de siempre. Debajo, para RR.HH. y el admin, "Anticipos y
+  préstamos".
+- **El detalle de un anticipo o préstamo** tiene el diseño del de los
+  permisos:
+  - el recorrido y el motivo;
+  - lo descontado y lo que se mandó a cada planilla;
+  - para RR.HH., lo que debe y el límite. Sin ERP, también "Marcar pagado" y
+    "Marcar descontado".
+
+## Lo que no cambió
+
+- **Lo ya pedido conserva su tipo.**
+- **Al ERP va el tipo final:** un permiso se manda recién aprobado, y para
+  entonces RR.HH. ya lo calificó.
+- **El sin goce sigue llegando solo a Descuentos del mes.**
+- **Las reglas de anticipos y préstamos** (tope, 90 días, cuotas) son las de
+  [`26_GUIA_ADELANTOS.md`](26_GUIA_ADELANTOS.md).

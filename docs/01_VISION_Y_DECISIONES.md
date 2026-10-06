@@ -2664,3 +2664,90 @@ falta.**
   la ley. Hoy la app limita el total (el tope), no la cuota.
 - **En el ERP, el concepto "Cuota de préstamo"** con la cuenta de anticipos
   (doc 23, fase 7c).
+
+## ADR-063 · Solicitudes: un lugar para permisos, vacaciones, anticipos y préstamos (2026-10-06)
+
+**Contexto.**
+- **Lo que pidió el usuario:** "QUiero poner todo en un lugar. Me refiero a
+  solicitudes. Y ahi poder solicitar ANTICIPO, PRESTAMO, PERMISOS,
+  VACACIONES", cambiando la regla:
+  - los permisos se piden para que RR.HH. los evalúe y corrija si son con
+    goce o no, licencia médica y demás;
+  - no hay "a cuenta de vacación" al pedir: lo decide RR.HH. ("de primera es
+    de permiso");
+  - las vacaciones se planifican con 2 o 3 días de anticipación, para que el
+    jefe lo prevea, y los días dentro de ese plazo quedan bloqueados. Se
+    pueden pedir de a poco;
+  - se queda la estética y el seguimiento de Permisos; las solicitudes nuevas
+    usan lo mismo que vacaciones y permisos.
+- **Sus decisiones (todas las recomendadas):**
+  - 3 días hábiles de anticipación;
+  - RR.HH. califica al aprobar;
+  - una pista sin efecto (salud, trámite, familiar, personal);
+  - una sola lista para el seguimiento.
+
+**Decisión.**
+- **Tipo nuevo "permiso" (sin calificar),** con `pista` y `tipo_pedido`:
+  - la persona solo pide "permiso" o "vacacion" (la API rechaza los demás);
+  - el jefe aprueba o rechaza sin calificar;
+  - RR.HH. no puede dar la aprobación final sin elegir con goce, sin goce,
+    licencia médica, a cuenta de vacación u otro. "A cuenta" revisa el saldo;
+  - corregir a un tipo que descuenta también revisa el saldo;
+  - RR.HH. que registra por otra persona pone el tipo final, nunca "permiso";
+  - al ERP solo va lo aprobado, que ya está calificado (y por las dudas, un
+    "permiso" no viaja).
+- **Vacaciones con anticipación** (`diasAnticipacion`, 3 de fábrica, en
+  Reglas):
+  - lo más pronto es el día hábil número 3 después de hoy, con el horario de
+    la persona (`ReportesService.diaHabilNumero`);
+  - la previa bloquea antes de ese día y `GET /vacaciones/anticipacion` le
+    dice al calendario cuál es. Los días anteriores van tachados y no se
+    pueden tocar;
+  - RR.HH. que registra queda libre.
+- **Lo pedido sin aprobar cuenta en el saldo** de la previa (`enTramite`).
+  Antes, dos pedidos a la vez podían pasarlo.
+- **Nueva solicitud con "¿Qué necesitas?":** Permiso, Vacaciones, Anticipo y
+  Préstamo, en tarjetas.
+  - Anticipo y préstamo piden monto y cuotas con el diseño `pn-*`, y muestran
+    el tope y la cuota.
+  - Para otra persona no hay anticipo ni préstamo.
+- **Seguimiento en una sola lista:**
+  - **Mis solicitudes** junta permisos y anticipos o préstamos, con el mismo
+    diseño y su camino (Pedido → RR.HH. → Pago → Descuento);
+  - **Por aprobar** suma los anticipos y préstamos para quien los aprueba
+    (RR.HH.). El jefe nunca los ve;
+  - el **Historial** suma "Anticipos y préstamos" para RR.HH. y el admin;
+  - cada anticipo o préstamo tiene su detalle (`/permisos/adelantos/:id`,
+    `GET /adelantos/:id`), con el diseño `pd-*`.
+- **Menú:** una sola entrada, "Solicitudes". La página "Adelantos" se quitó,
+  y su dirección lleva a Solicitudes. Los avisos de anticipos abren su
+  detalle.
+
+**Implementación:**
+- **dominio:** `previaSolicitud` con `enTramite` y `primerDia`;
+- **base:** migración `20261006180000_permiso_sin_calificar`;
+- **API:**
+  - `PermisosService.calificar`;
+  - `POST /permisos/:id/aprobar` con `calificacion`;
+  - `GET /vacaciones/anticipacion`;
+  - `AdelantosService.detalle`;
+- **web:** `permiso-nuevo`, `calificacion.ts` (el selector del diálogo de
+  aprobar), `adelanto-vista.ts`, `adelanto-detalle` y la lista de
+  `permisos`.
+
+**Verificado en 8083:**
+- `solicitudes-f1.js` 31/31 (reglas, anticipación, calificación desde la
+  pantalla);
+- `solicitudes-f3.js` 21/21 (préstamo desde la pantalla, lista, el jefe no lo
+  ve, RR.HH. lo aprueba, detalle, historial, menú);
+- también `adelantos-7b.js` (61/61, ya en las pantallas nuevas),
+  `vac-kardex.js` (41/41), `descuentos-ui.js` (7/7) y el dominio (179).
+
+**Consecuencias.**
+- **Para la gente:** ya no elige "con goce" ni "a cuenta de vacación". Las
+  vacaciones de mañana ya no se pueden pedir desde la app: se piden a
+  RR.HH., que las puede registrar.
+- **Para RR.HH.:** califica cada permiso al aprobarlo, y ve en el mismo lugar
+  los anticipos y préstamos por aprobar.
+- **Las solicitudes viejas** conservan su tipo, y las pendientes se aprueban
+  como antes.

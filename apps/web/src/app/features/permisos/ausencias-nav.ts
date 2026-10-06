@@ -2,7 +2,7 @@ import { Component } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 
 /**
- * "Permisos y vacaciones" es una sola entrada del menu con dos pantallas.
+ * "Solicitudes" es una sola entrada del menu con dos pantallas (ADR-063).
  * Este conmutador va arriba de las dos, para pasar de una a otra.
  */
 @Component({
@@ -11,7 +11,7 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
   template: `
     <nav
       class="border-gx-border mb-4 inline-flex overflow-hidden rounded-lg border text-sm"
-      aria-label="Permisos y vacaciones"
+      aria-label="Solicitudes y vacaciones"
     >
       <a
         routerLink="/permisos"
@@ -19,7 +19,7 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
         [routerLinkActiveOptions]="{ exact: true }"
         class="hover:bg-gx-hover border-gx-border text-gx-ink border-r px-4 py-1.5"
       >
-        Permisos
+        Solicitudes
       </a>
       <a
         routerLink="/permisos/vacaciones"

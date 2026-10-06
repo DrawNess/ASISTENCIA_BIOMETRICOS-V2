@@ -442,7 +442,7 @@ ponerlo en su cargo con gente a cargo.
 **Rollback:** apagar la casilla. Las asignaciones que se mandaron se anulan en
 el ERP como dice `22_BITACORA_ERPNEXT.md`, fase 4b.
 
-## 14. Próximo despliegue: el control de cada noche (fase 6), el finiquito (7a), los adelantos (7b), vacaciones como el kardex, los descuentos del mes y los préstamos (2026-10-06)
+## 14. Próximo despliegue: el control de cada noche (fase 6), el finiquito (7a), los adelantos (7b), vacaciones como el kardex, los descuentos del mes, los préstamos y Solicitudes (2026-10-06)
 
 **Qué trae:**
 - **Integraciones:** la sección "8 · Control" y una línea con el último
@@ -467,13 +467,22 @@ el ERP como dice `22_BITACORA_ERPNEXT.md`, fase 4b.
   con la integración prendida y cuando RRHH lo pide (doc 23, fase 5).
 - **Préstamos en cuotas (ADR-062):** se piden en Adelantos ("Cómo se
   descuenta"), y cada cuota va desde Descuentos del mes.
-- **Cuatro migraciones nuevas,** que aplica `deploy.sh` en el paso 3. Sin
+- **Solicitudes (ADR-063):**
+  - el menú pasa a tener una sola entrada, "Solicitudes", con permisos,
+    vacaciones, anticipos y préstamos;
+  - la persona pide "permiso" y RR.HH. lo califica al aprobar;
+  - las vacaciones se piden con 3 días hábiles de anticipación.
+
+  Avisar a la gente y a RR.HH. antes de desplegar (`28_GUIA_SOLICITUDES.md`).
+- **Cinco migraciones nuevas,** que aplica `deploy.sh` en el paso 3. Sin
   dependencias nuevas:
   - `20261003120000_adelanto` (la tabla `adelanto`);
   - `20261005120000_vacaciones_kardex` (documento en permisos y ajustes, y la
     tabla `vacacion_colectiva`);
   - `20261005200000_descuento_mes` (la tabla `descuento_mes`);
-  - `20261006120000_adelanto_cuotas` (las cuotas de un préstamo).
+  - `20261006120000_adelanto_cuotas` (las cuotas de un préstamo);
+  - `20261006180000_permiso_sin_calificar` (el tipo "permiso", la pista y el
+    tipo pedido).
 
 **Pasos en el VPS:**
 1. `git pull --ff-only origin master`.

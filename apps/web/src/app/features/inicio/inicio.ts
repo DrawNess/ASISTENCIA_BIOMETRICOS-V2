@@ -841,7 +841,10 @@ export class Inicio implements OnInit, OnDestroy {
 
   rutaAviso(a: AvisoLite): string {
     if (a.plantilla === 'erp_control') return '/configuracion';
-    if (a.plantilla.startsWith('adelanto')) return '/adelantos';
+    if (a.plantilla.startsWith('adelanto')) {
+      const id = (a.payload as { adelantoId?: number } | null)?.adelantoId;
+      return id ? `/permisos/adelantos/${id}` : '/permisos';
+    }
     return a.plantilla.startsWith('permiso') ? '/permisos' : a.plantilla.startsWith('anuncio') ? '/anuncios' : '/agenda';
   }
 

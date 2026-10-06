@@ -4,10 +4,10 @@
   <!-- ============ Encabezado ============ -->
   <div class="pm-encabezado">
     <div class="pm-encabezado-texto">
-      <h1>Permisos</h1>
-      <p>{{ esAprobador() ? 'Tus solicitudes y las que te toca aprobar' : 'Tus solicitudes y en qué van' }}</p>
+      <h1>Solicitudes</h1>
+      <p>Permisos, vacaciones, anticipos y préstamos: {{ esAprobador() ? 'los tuyos y los que te toca aprobar' : 'en qué va cada uno' }}</p>
     </div>
-    <a class="pm-btn pm-btn-primario pm-btn-pildora" routerLink="/permisos/nuevo"><i aria-hidden="true" class="pi pi-plus"></i>Solicitar permiso</a>
+    <a class="pm-btn pm-btn-primario pm-btn-pildora" routerLink="/permisos/nuevo"><i aria-hidden="true" class="pi pi-plus"></i>Nueva solicitud</a>
   </div>
 
   <!-- Permisos / Vacaciones: lleva a otra página, no filtra esta lista -->
@@ -19,13 +19,13 @@
       <div class="pm-lista-cab">
         <div class="pm-seg" role="tablist" aria-label="Solicitudes">
           <button type="button" role="tab" [attr.aria-selected]="pest === 'mios'" [class.on]="pest === 'mios'" (click)="elegir('mios')">
-            Mis solicitudes <span class="pm-seg-n">{{ mios().length }}</span>
+            Mis solicitudes <span class="pm-seg-n">{{ mios().length + misAdelantos().length }}</span>
           </button>
           @if (esAprobador()) {
             <button type="button" role="tab" [attr.aria-selected]="pest === 'bandeja'" [class.on]="pest === 'bandeja'" (click)="elegir('bandeja')">
               Por aprobar
-              @if (bandeja().length > 0) {
-                <span class="pm-bdg" [attr.aria-label]="bandeja().length + ' por aprobar'">{{ bandeja().length }}</span>
+              @if (porAprobar() > 0) {
+                <span class="pm-bdg" [attr.aria-label]="porAprobar() + ' por aprobar'">{{ porAprobar() }}</span>
               } @else {
                 <span class="pm-seg-n">0</span>
               }
@@ -45,16 +45,16 @@
           } @else {
             @for (g of grupos(); track g.titulo) {
               <div class="pm-lbl pm-grupo">{{ g.titulo }}</div>
-              @for (f of g.filas; track f.p.id) {
+              @for (f of g.filas; track f.clave) {
                 <!-- Toda la fila abre el detalle con el mouse; con teclado, el botón Ver -->
-                <div class="pm-fila" (click)="ver(f.p)">
+                <div class="pm-fila" (click)="verFila(f)">
                   <span class="pm-tipo" [style.background]="f.tipo.fondo" [style.color]="f.tipo.color" aria-hidden="true">
                     <i aria-hidden="true" class="pi {{ f.tipo.icono }}"></i>
                   </span>
                   <div class="pm-que">
                     <strong>{{ f.tipo.nombre }}</strong>
                     <span class="pm-num">{{ f.fechas }}</span>
-                    <span class="pm-muted pm-motivo" [attr.title]="f.p.motivo">“{{ f.p.motivo }}”</span>
+                    <span class="pm-muted pm-motivo" [attr.title]="f.motivo">“{{ f.motivo }}”</span>
                   </div>
                   <div class="pm-camino">
                     <span class="pm-pasos">
@@ -80,16 +80,18 @@
                         </span>
                       }
                     </span>
-                    <span class="pm-linea" [class.pm-linea-mala]="f.p.estado === 'rechazado'" [attr.title]="f.linea">{{ f.linea }}</span>
+                    <span class="pm-linea" [class.pm-linea-mala]="f.rechazado" [attr.title]="f.linea">{{ f.linea }}</span>
                   </div>
                   <span class="pm-pill" [style.background]="f.pill.fondo" [style.color]="f.pill.color">{{ f.pill.texto }}</span>
                   <div class="pm-acciones">
-                    <button type="button" class="pm-ibtn" title="Imprimir" [attr.aria-label]="'Imprimir la solicitud Nº ' + f.p.id" (click)="imprimir(f.p, $event)">
-                      <i aria-hidden="true" class="pi pi-print"></i>
-                    </button>
-                    <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" [attr.aria-label]="'Ver la solicitud Nº ' + f.p.id" (click)="$event.stopPropagation(); ver(f.p)">Ver</button>
+                    @if (f.p; as fp) {
+                      <button type="button" class="pm-ibtn" title="Imprimir" [attr.aria-label]="'Imprimir la solicitud Nº ' + f.id" (click)="imprimir(fp, $event)">
+                        <i aria-hidden="true" class="pi pi-print"></i>
+                      </button>
+                    }
+                    <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" [attr.aria-label]="'Ver la solicitud Nº ' + f.id" (click)="$event.stopPropagation(); verFila(f)">Ver</button>
                     @if (f.cancelable) {
-                      <button type="button" class="pm-lnk pm-lnk-rojo" (click)="cancelar(f.p, $event)">Cancelar</button>
+                      <button type="button" class="pm-lnk pm-lnk-rojo" (click)="cancelarFila(f, $event)">Cancelar</button>
                     }
                   </div>
                 </div>
@@ -98,7 +100,7 @@
               <div class="pm-vacio">
                 <span class="pm-vacio-icono"><i aria-hidden="true" class="pi pi-calendar-plus"></i></span>
                 <p>Todavía no tienes solicitudes.</p>
-                <a class="pm-link" routerLink="/permisos/nuevo">Solicitar permiso</a>
+                <a class="pm-link" routerLink="/permisos/nuevo">Nueva solicitud</a>
               </div>
             }
           }
@@ -106,7 +108,7 @@
 
         <!-- ============ Por aprobar: lo que me toca a mí ============ -->
         @case ('bandeja') {
-          @if (bandeja().length) {
+          @if (porAprobar()) {
             <div class="pm-lbl pm-grupo">Esperan tu revisión</div>
           }
           @for (p of bandeja(); track p.id) {
@@ -140,10 +142,44 @@
                 <button type="button" class="pm-btn pm-btn-primario pm-btn-chico" [attr.aria-label]="'Revisar la solicitud de ' + p.empleado.nombre" (click)="$event.stopPropagation(); ver(p)">Revisar</button>
               </div>
             </div>
-          } @empty {
+          }
+          <!-- Anticipos y préstamos: solo RRHH los aprueba; el jefe nunca los ve (ADR-063) -->
+          @for (a of bandejaAdelantos(); track a.id) {
+            @let t = estiloAdelanto(a);
+            <div class="pm-fila pm-fila-bandeja" (click)="verAdelanto(a)">
+              <span class="pm-foto" aria-hidden="true">
+                @if (!sinFoto().has(a.empleado.id)) {
+                  <img [src]="foto(a.empleado.id)" alt="" loading="lazy" (error)="sinFotoDe(a.empleado.id)" />
+                } @else {
+                  {{ iniciales(a.empleado.nombre) }}
+                }
+              </span>
+              <div class="pm-que">
+                <strong>
+                  {{ a.empleado.nombre }}
+                  <span class="pm-muted pm-id">{{ a.empleado.area ?? a.empleado.sucursal }}</span>
+                </strong>
+                <span class="pm-pide">
+                  <i class="pi {{ t.icono }}" [style.color]="t.color" aria-hidden="true"></i>
+                  {{ t.nombre }} · <span class="pm-num">{{ montoTexto(a) }}</span>
+                </span>
+                <span class="pm-muted pm-motivo" [attr.title]="a.motivo">“{{ a.motivo }}”</span>
+              </div>
+              <div class="pm-espera">
+                <span class="pm-toca" [class.pm-malo]="a.limite === 'pasa'">{{ a.limite === 'pasa' ? 'Pasa el límite' : 'Dentro del límite' }}</span>
+                <span class="pm-linea">Debe hoy {{ bs(a.debe ?? 0) }} · enviada {{ haceCuanto(a.creado) }}</span>
+              </div>
+              <div class="pm-acciones">
+                <button type="button" class="pm-lnk pm-lnk-rojo" (click)="pedirRechazoAdelanto(a, $event)">Rechazar</button>
+                <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" [disabled]="a.limite === 'pasa'" (click)="pedirAprobacionAdelanto(a, $event)">Aprobar</button>
+                <button type="button" class="pm-btn pm-btn-primario pm-btn-chico" [attr.aria-label]="'Revisar el pedido de ' + a.empleado.nombre" (click)="$event.stopPropagation(); verAdelanto(a)">Revisar</button>
+              </div>
+            </div>
+          }
+          @if (!porAprobar()) {
             <div class="pm-vacio">
               <span class="pm-vacio-icono"><i aria-hidden="true" class="pi pi-check"></i></span>
-              <p>Nada por aprobar. Cuando alguien te pida un permiso, aparece aquí.</p>
+              <p>Nada por aprobar. Cuando alguien te pida algo, aparece aquí.</p>
             </div>
           }
         }
@@ -152,6 +188,37 @@
         @case ('historial') {
           <div class="pm-historial">
             <app-permiso-historial />
+            @if (veAdelantos) {
+              <div class="pm-lbl pm-grupo">Anticipos y préstamos</div>
+              @if (todosAdelantos(); as lista) {
+                @for (a of lista; track a.id) {
+                  @let t = estiloAdelanto(a);
+                  @let e = pillAdelanto(a.estado);
+                  <div class="pm-fila" (click)="verAdelanto(a)">
+                    <span class="pm-tipo" [style.background]="t.fondo" [style.color]="t.color" aria-hidden="true">
+                      <i aria-hidden="true" class="pi {{ t.icono }}"></i>
+                    </span>
+                    <div class="pm-que">
+                      <strong>{{ a.empleado.nombre }} · {{ t.nombre }}</strong>
+                      <span class="pm-num">{{ montoTexto(a) }}</span>
+                      <span class="pm-muted pm-motivo" [attr.title]="a.motivo">“{{ a.motivo }}”</span>
+                    </div>
+                    <div class="pm-camino">
+                      <span class="pm-linea">Debe hoy {{ bs(a.debe ?? 0) }}@if (conNumeros && a.tope !== undefined) { · tope {{ bs(a.tope) }} }</span>
+                      <span class="pm-linea pm-muted">{{ a.erp?.documento ?? (a.erp ? 'En cola para el ERP' : 'Solo en la app') }}</span>
+                    </div>
+                    <span class="pm-pill" [style.background]="e.fondo" [style.color]="e.color">{{ e.texto }}</span>
+                    <div class="pm-acciones">
+                      <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" (click)="$event.stopPropagation(); verAdelanto(a)">Ver</button>
+                    </div>
+                  </div>
+                } @empty {
+                  <p class="pm-vacio pm-muted">Todavía no hay anticipos ni préstamos.</p>
+                }
+              } @else {
+                <p class="pm-vacio pm-muted">Cargando…</p>
+              }
+            }
           </div>
         }
       }
@@ -201,6 +268,7 @@
           </li>
         </ol>
         <p class="pm-nota">Un día con permiso aprobado no cuenta como falta.</p>
+        <p class="pm-nota">Anticipos y préstamos: los aprueba RR.HH., los paga Finanzas y se descuentan del sueldo.</p>
       </section>
     </aside>
   </div>
@@ -209,8 +277,8 @@
 <!-- Modal de rechazo (el de siempre: motivo obligatorio) -->
 <p-dialog
   header="Rechazar solicitud"
-  [visible]="rechazando() !== null"
-  (visibleChange)="!$event && rechazando.set(null)"
+  [visible]="rechazando() !== null || rechazandoAdelanto() !== null"
+  (visibleChange)="!$event && cerrarRechazo()"
   [modal]="true"
   [style]="{ width: '24rem' }"
   [draggable]="false"
@@ -224,7 +292,7 @@
     />
   </label>
   <ng-template #footer>
-    <p-button label="Volver" severity="secondary" [text]="true" (onClick)="rechazando.set(null)" />
+    <p-button label="Volver" severity="secondary" [text]="true" (onClick)="cerrarRechazo()" />
     <p-button label="Rechazar" severity="danger" (onClick)="rechazar()" />
   </ng-template>
 </p-dialog>
@@ -258,5 +326,44 @@
   <ng-template #footer>
     <p-button label="Volver" severity="secondary" [text]="true" (onClick)="aprobando.set(null)" />
     <p-button label="Aprobar" icon="pi pi-check" [loading]="aprobandoAhora()" [disabled]="!!aprobando() && faltaCalificar(aprobando()!)" (onClick)="confirmarAprobacion()" />
+  </ng-template>
+</p-dialog>
+
+<!-- Aprobar un anticipo o préstamo: el monto, si entra en el tope y qué pasa después -->
+<p-dialog
+  [header]="(aprobandoAdelanto()?.cuotas ?? 1) > 1 ? 'Aprobar préstamo' : 'Aprobar anticipo'"
+  [visible]="aprobandoAdelanto() !== null"
+  (visibleChange)="!$event && aprobandoAdelanto.set(null)"
+  [modal]="true"
+  [style]="{ width: '28rem', maxWidth: '95vw' }"
+  [draggable]="false"
+>
+  @if (aprobandoAdelanto(); as a) {
+    <div class="flex flex-col gap-3 text-sm">
+      <div>
+        <div class="text-base font-bold">{{ a.empleado.nombre }}</div>
+        <div class="text-gx-muted">{{ estiloAdelanto(a).nombre }} · {{ montoTexto(a) }}</div>
+      </div>
+      <p class="bg-gx-hover rounded-lg px-3 py-2 whitespace-pre-line italic">“{{ a.motivo }}”</p>
+      <div class="flex justify-between gap-3">
+        <span class="text-gx-muted">Debe hoy</span>
+        <b class="tabular-nums">{{ bs(a.debe ?? 0) }}</b>
+      </div>
+      <div class="flex justify-between gap-3">
+        <span class="text-gx-muted">Límite</span>
+        <b [class.text-gx-danger]="a.limite === 'pasa'">{{ a.limite === 'pasa' ? 'Pasa el límite' : 'Dentro del límite' }}</b>
+      </div>
+      @if (a.motivoLimite) {
+        <span class="text-gx-muted text-xs">{{ a.motivoLimite }}</span>
+      }
+      <div class="border-gx-border-soft flex items-start gap-2 border-t pt-3">
+        <i aria-hidden="true" class="pi pi-info-circle text-gx-primary mt-0.5"></i>
+        <span>Con el ERP conectado, queda allá para que Finanzas lo pague, marcado para descontarlo del sueldo. {{ a.empleado.nombre }} recibe el aviso.</span>
+      </div>
+    </div>
+  }
+  <ng-template #footer>
+    <p-button label="Volver" severity="secondary" [text]="true" (onClick)="aprobandoAdelanto.set(null)" />
+    <p-button label="Aprobar" icon="pi pi-check" [loading]="aprobandoAhora()" [disabled]="aprobandoAdelanto()?.limite === 'pasa'" (onClick)="confirmarAprobacionAdelanto()" />
   </ng-template>
 </p-dialog>

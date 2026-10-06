@@ -88,15 +88,20 @@ export const routes: Routes = [
           import('./features/permisos/permiso-nuevo').then((m) => m.PermisoNuevo),
       },
       {
+        // Un anticipo o prestamo en Solicitudes (ADR-063): antes de permisos/:id
+        path: 'permisos/adelantos/:id',
+        loadComponent: () => import('./features/permisos/adelanto-detalle').then((m) => m.AdelantoDetalle),
+      },
+      {
         // Pagina completa: es el documento que RRHH imprime como respaldo
         path: 'permisos/:id',
         loadComponent: () =>
           import('./features/permisos/permiso-detalle').then((m) => m.PermisoDetalle),
       },
       {
-        // Adelantos de sueldo (ADR-059): pedir, y la bandeja de RRHH
+        // Los anticipos y prestamos viven en Solicitudes (ADR-063): la direccion vieja lleva alla
         path: 'adelantos',
-        loadComponent: () => import('./features/adelantos/adelantos').then((m) => m.Adelantos),
+        redirectTo: 'permisos',
       },
       {
         // Descuentos del mes para la planilla del ERP (ADR-061)

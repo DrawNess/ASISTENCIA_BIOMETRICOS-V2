@@ -68,6 +68,18 @@ Como el resumen que RRHH arma en papel (`libroVacaciones`, en
 
 El último saldo es el saldo con duodécimas.
 
+**Al pedir (ADR-063):**
+- **Anticipación:** las vacaciones se piden con 3 días hábiles de
+  anticipación, configurable en Reglas. Antes de ese día, la previa bloquea y
+  el calendario deja los días tachados.
+  - Los días hábiles salen del horario de la persona.
+  - No corre para RR.HH. que registra por otra persona, ni al calificar o
+    corregir.
+- **Pendientes:** las vacaciones pedidas y todavía sin aprobar cuentan en el
+  saldo de la previa (`enTramite`).
+- **"A cuenta de vacación"** ya no lo pide la persona: lo elige RR.HH. al
+  calificar un permiso, con la previa del saldo.
+
 Implementación: `libs/domain/src/vacaciones/saldo.ts` (`calcularSaldoVacaciones`,
 `previaSolicitud`), con tests en `saldo.test.ts`.
 

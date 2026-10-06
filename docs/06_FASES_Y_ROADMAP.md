@@ -142,6 +142,7 @@ mismo flujo y casi la misma API (patrón en `05_DESIGN_SYSTEM.md` §8):
 | Finiquito estimado, adelantos de sueldo y préstamos en cuotas | ADR-058, ADR-059, ADR-062 | [`26_GUIA_ADELANTOS.md`](26_GUIA_ADELANTOS.md) |
 | Vacaciones: kardex gestión por gestión, colectivas y hoja para firmar | ADR-022, ADR-060 | [`16_VACACIONES.md`](16_VACACIONES.md) |
 | Descuentos del mes (artículo 45 y adelantos, a la planilla del ERP) | ADR-061 | [`27_GUIA_DESCUENTOS.md`](27_GUIA_DESCUENTOS.md) |
+| Solicitudes: permisos, vacaciones, anticipos y préstamos en un lugar | ADR-063 | [`28_GUIA_SOLICITUDES.md`](28_GUIA_SOLICITUDES.md) |
 | Mi asistencia | ADR-040, ADR-041 | [`20_GUIA_MI_ASISTENCIA.md`](20_GUIA_MI_ASISTENCIA.md) |
 | Permisos (lista, detalle, nueva solicitud, hoja impresa) | ADR-042 a ADR-045 | [`17_GUIA_PERMISOS.md`](17_GUIA_PERMISOS.md) |
 

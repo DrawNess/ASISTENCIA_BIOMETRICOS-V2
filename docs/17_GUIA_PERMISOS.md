@@ -3,6 +3,13 @@
 Estado al 2026-09-29, `master` 74177b2 (Permisos v2: ADR-042 a ADR-045).
 Sirve para revisar en dev con las cuentas de prueba, que usan la clave de dev.
 
+> **Desde el 2026-10-06 (ADR-063), Permisos es parte de Solicitudes:** la
+> persona pide "permiso" o "vacaciones" y RR.HH. elige el tipo al aprobar.
+> Las vacaciones se piden con 3 días hábiles de anticipación, y anticipos y
+> préstamos se piden y siguen en el mismo lugar. Ver
+> [`28_GUIA_SOLICITUDES.md`](28_GUIA_SOLICITUDES.md); lo de abajo sigue
+> valiendo para el flujo, el detalle y la hoja impresa.
+
 ## 1. El flujo (no cambió con el rediseño)
 
 ```
@@ -77,8 +84,9 @@ Cuatro pasos y un resumen fijo a la derecha:
 
 1. **¿Para quién es?** RR.HH. y admin eligen a cualquiera. Los demás ven solo
    su nombre.
-2. **Tipo:** un desplegable con los 6 tipos, cada uno con su ícono y qué
-   descuenta.
+2. **¿Qué necesitas?** (ADR-063): Permiso, Vacaciones, Anticipo o Préstamo.
+   El tipo del permiso lo elige RR.HH. al aprobar; solo cuando RR.HH.
+   registra por otra persona aparece el desplegable con los tipos.
 3. **¿Qué días?:** calendario del mes.
    - El primer toque marca el día, el segundo cierra el rango y un tercero
      empieza de nuevo.
