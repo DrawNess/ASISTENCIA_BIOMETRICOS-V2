@@ -563,6 +563,7 @@ const ETIQUETA_PERMISO: Record<string, string> = {
   permiso_sin_goce: 'permiso sin goce',
   a_cuenta_vacacion: 'a cuenta de vacacion',
   otro: 'permiso',
+  permiso: 'permiso',
 };
 
 function etiquetaPermiso(tipo: string): string {

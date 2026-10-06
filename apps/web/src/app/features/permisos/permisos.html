@@ -235,7 +235,7 @@
   [visible]="aprobando() !== null"
   (visibleChange)="!$event && aprobando.set(null)"
   [modal]="true"
-  [style]="{ width: '28rem' }"
+  [style]="{ width: aprobando() && califica(aprobando()!) ? '36rem' : '28rem', maxWidth: '95vw' }"
   [draggable]="false"
 >
   @if (aprobando(); as p) {
@@ -245,6 +245,9 @@
         <div class="text-gx-muted">{{ estiloTipo(p.tipo).nombre }} · {{ pedido(p) }}</div>
       </div>
       <p class="bg-gx-hover rounded-lg px-3 py-2 whitespace-pre-line italic">“{{ p.motivo }}”</p>
+      @if (califica(p)) {
+        <app-calificacion [valor]="calificacion()" (valorChange)="calificacion.set($event)" [pista]="p.pista ?? null" [requerida]="p.tipo === 'permiso'" />
+      }
       <div class="border-gx-border-soft flex items-start gap-2 border-t pt-3">
         <i aria-hidden="true" class="pi pi-info-circle text-gx-primary mt-0.5"></i>
         <span>{{ siguientePaso(p) }} {{ p.empleado.nombre }} recibe el aviso.</span>
@@ -254,6 +257,6 @@
   }
   <ng-template #footer>
     <p-button label="Volver" severity="secondary" [text]="true" (onClick)="aprobando.set(null)" />
-    <p-button label="Aprobar" icon="pi pi-check" [loading]="aprobandoAhora()" (onClick)="confirmarAprobacion()" />
+    <p-button label="Aprobar" icon="pi pi-check" [loading]="aprobandoAhora()" [disabled]="!!aprobando() && faltaCalificar(aprobando()!)" (onClick)="confirmarAprobacion()" />
   </ng-template>
 </p-dialog>

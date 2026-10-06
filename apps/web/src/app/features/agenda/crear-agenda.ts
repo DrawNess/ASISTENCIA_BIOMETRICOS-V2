@@ -248,6 +248,7 @@ export class CrearAgenda {
       permiso_sin_goce: 'permiso sin goce',
       a_cuenta_vacacion: 'a cuenta de vacacion',
       otro: 'permiso',
+      permiso: 'permiso',
     };
     return e[tipo] ?? tipo.replace(/_/g, ' ');
   }

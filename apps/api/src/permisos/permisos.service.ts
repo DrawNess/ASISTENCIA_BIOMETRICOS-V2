@@ -43,8 +43,13 @@ export interface HistorialFiltros {
   q?: string;
 }
 
+/** Lo que RRHH puede elegir al calificar un permiso (ADR-063). */
+export type Calificacion = 'permiso_goce' | 'permiso_sin_goce' | 'licencia_medica' | 'a_cuenta_vacacion' | 'otro';
+
 export interface SolicitudInput {
   tipo: TipoPermiso;
+  /** De que se trata el permiso, segun quien pide: orienta a RRHH (ADR-063). */
+  pista?: 'salud' | 'tramite' | 'familiar' | 'personal';
   fechaDesde: string;
   fechaHasta: string;
   medioDia: boolean;
@@ -121,6 +126,14 @@ export class PermisosService {
     // quien aprueba los vea.
     // Alta directa de RRHH/admin para otro empleado: nace aprobado (caso V1).
     const altaDirecta = esGestor && !!input.empleadoId && input.empleadoId !== u.empleadoId;
+    // Quien pide elige permiso o vacacion; el tipo del permiso lo pone RRHH al
+    // aprobar (ADR-063). RRHH que registra por otro ya pone el tipo final.
+    if (!altaDirecta && input.tipo !== 'permiso' && input.tipo !== 'vacacion') {
+      throw new BadRequestException('Pide un permiso o una vacación: si es con goce, sin goce o licencia médica lo decide RRHH al aprobar');
+    }
+    if (altaDirecta && input.tipo === 'permiso') {
+      throw new BadRequestException('Al registrar por otra persona, elige el tipo: con goce, sin goce, licencia médica, a cuenta de vacación u otro');
+    }
     let avisosVacacion: string[] = [];
     if (TIPOS_QUE_DESCUENTAN.includes(input.tipo)) {
       const previa = await this.vacaciones.previa(u, {
@@ -162,6 +175,8 @@ export class PermisosService {
         fechaHasta: fecha(input.fechaHasta),
         medioDia: input.medioDia,
         motivo: input.motivo,
+        pista: input.tipo === 'permiso' ? (input.pista ?? null) : null,
+        tipoPedido: input.tipo,
         estado,
         solicitadoPorId: u.id,
         aprobadorAreaId: aprobador?.areaId ?? null,
@@ -271,20 +286,21 @@ export class PermisosService {
     return [];
   }
 
-  async aprobar(u: UsuarioSesion, id: number) {
+  async aprobar(u: UsuarioSesion, id: number, calificacion?: Calificacion) {
     const permiso = await this.obtenerParaResolver(u, id);
     if (permiso.estado === 'solicitado') {
       await this.autorizarEtapaJefe(u, permiso);
       // Sin nadie que apruebe arriba, RRHH es la unica etapa: una sola
       // aprobacion cierra el permiso.
       if (this.sinEtapaJefe(u, permiso)) {
+        const tipo = await this.calificar(u, permiso, calificacion);
         const r = await this.prisma.client.permiso.update({
           where: { id },
-          data: { estado: 'aprobado', aprobadoRrhhPorId: u.id, aprobadoRrhhEn: new Date() },
+          data: { estado: 'aprobado', tipo, aprobadoRrhhPorId: u.id, aprobadoRrhhEn: new Date() },
           include: INCLUIR,
         });
-        await this.auditar(u, id, 'permiso.aprobar_rrhh', { sinJefe: true });
-        await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_aprobado', permiso.tipo);
+        await this.auditar(u, id, 'permiso.aprobar_rrhh', { sinJefe: true, ...(tipo !== permiso.tipo ? { calificacion: { de: permiso.tipo, a: tipo } } : {}) });
+        await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_aprobado', tipo);
         return r;
       }
       const r = await this.prisma.client.permiso.update({
@@ -300,21 +316,54 @@ export class PermisosService {
     if (permiso.estado === 'aprobado_jefe') {
       if (!tiene(u, 'permisos.gestionar'))
         throw new ForbiddenException('Etapa final: solo RRHH');
+      const tipo = await this.calificar(u, permiso, calificacion);
       const r = await this.prisma.client.permiso.update({
         where: { id },
-        data: { estado: 'aprobado', aprobadoRrhhPorId: u.id, aprobadoRrhhEn: new Date() },
+        data: { estado: 'aprobado', tipo, aprobadoRrhhPorId: u.id, aprobadoRrhhEn: new Date() },
         include: INCLUIR,
       });
-      await this.auditar(u, id, 'permiso.aprobar_rrhh');
-      await this.notificarSolicitante(
-        permiso.solicitadoPorId,
-        id,
-        'permiso_aprobado',
-        permiso.tipo,
-      );
+      await this.auditar(u, id, 'permiso.aprobar_rrhh', tipo !== permiso.tipo ? { calificacion: { de: permiso.tipo, a: tipo } } : undefined);
+      await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_aprobado', tipo);
       return r;
     }
     throw new BadRequestException(`El permiso esta en estado ${permiso.estado}`);
+  }
+
+  /**
+   * El tipo con que queda un permiso en la aprobacion final (ADR-063). Un
+   * permiso sin calificar necesita que RRHH elija; uno ya calificado puede
+   * cambiar de tipo, salvo una vacacion. "A cuenta de vacacion" mira el saldo.
+   */
+  private async calificar(
+    u: UsuarioSesion,
+    permiso: { id: number; tipo: TipoPermiso; empleadoId: number; fechaDesde: Date; fechaHasta: Date; medioDia: boolean },
+    calificacion?: Calificacion,
+  ): Promise<TipoPermiso> {
+    if (permiso.tipo === 'vacacion') {
+      if (calificacion) throw new BadRequestException('Una vacación no se califica: si no corresponde, recházala');
+      return permiso.tipo;
+    }
+    if (!calificacion) {
+      if (permiso.tipo === 'permiso') {
+        throw new BadRequestException('Califica el permiso antes de aprobarlo: con goce, sin goce, licencia médica, a cuenta de vacación u otro');
+      }
+      return permiso.tipo;
+    }
+    if (calificacion === 'a_cuenta_vacacion' && permiso.tipo !== 'a_cuenta_vacacion') {
+      const previa = await this.vacaciones.previa(u, {
+        empleadoId: permiso.empleadoId,
+        tipo: 'a_cuenta_vacacion',
+        desde: iso(permiso.fechaDesde),
+        hasta: iso(permiso.fechaHasta),
+        medioDia: permiso.medioDia,
+        excluirId: permiso.id,
+        sinAnticipacion: true,
+      });
+      if (previa.aplica && previa.bloqueos.length > 0) {
+        throw new BadRequestException(`No se puede tomar a cuenta de vacación: ${previa.bloqueos.join(' ')}`);
+      }
+    }
+    return calificacion;
   }
 
   async rechazar(u: UsuarioSesion, id: number, motivo: string) {
@@ -832,6 +881,21 @@ export class PermisosService {
     anotar('motivo', permiso.motivo, input.motivo);
     if (Object.keys(despues).length === 0) {
       throw new BadRequestException('No hay ningun cambio que guardar');
+    }
+
+    // Pasar a vacacion o a cuenta de vacacion (o mover sus fechas) mira el saldo (ADR-063).
+    const tipoFinal = input.tipo ?? permiso.tipo;
+    if (TIPOS_QUE_DESCUENTAN.includes(tipoFinal) && (despues['tipo'] !== undefined || despues['fechaDesde'] !== undefined || despues['fechaHasta'] !== undefined || despues['medioDia'] !== undefined)) {
+      const previa = await this.vacaciones.previa(u, {
+        empleadoId: permiso.empleadoId,
+        tipo: tipoFinal,
+        desde,
+        hasta,
+        medioDia: input.medioDia ?? permiso.medioDia,
+        excluirId: id,
+        sinAnticipacion: true,
+      });
+      if (previa.aplica && previa.bloqueos.length > 0) throw new BadRequestException(previa.bloqueos.join(' '));
     }
 
     // Mover fechas puede pisar otro permiso del mismo empleado.

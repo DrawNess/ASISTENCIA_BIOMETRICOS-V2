@@ -13,6 +13,7 @@ import { CheckboxModule } from 'primeng/checkbox';
 import { MenuModule } from 'primeng/menu';
 import type { MenuItem } from 'primeng/api';
 import { AuthService } from '../../core/auth.service';
+import { Calificacion, esAprobacionFinal } from './calificacion';
 import { ApiService } from '../../core/api.service';
 import {
   CAMPO_LABEL,
@@ -121,6 +122,7 @@ interface PreviaDto {
     DatePickerModule,
     CheckboxModule,
     MenuModule,
+    Calificacion,
   ],
   templateUrl: './permiso-detalle.html',
 })
@@ -146,6 +148,8 @@ export class PermisoDetalle implements OnInit {
   readonly rechazando = signal(false);
   /** Aprobar pide confirmación con el resumen de lo que se aprueba. */
   readonly confirmandoAprobacion = signal(false);
+  /** Lo que RRHH elige al aprobar un permiso (ADR-063). */
+  readonly calificacion = signal<string | null>(null);
   readonly motivoRechazo = signal('');
 
   // Correccion de RRHH
@@ -211,6 +215,12 @@ export class PermisoDetalle implements OnInit {
   });
 
   /** Si alguna correccion toco el tipo, cual era el original. */
+  /** De que se trata, segun quien pidio (ADR-063). */
+  readonly pistaTexto = computed(() => {
+    const p = this.permiso()?.pista;
+    return p ? ({ salud: 'salud', tramite: 'un trámite', familiar: 'algo familiar', personal: 'algo personal' } as Record<string, string>)[p] ?? p : null;
+  });
+
   readonly tipoCorregido = computed<string | null>(() => {
     for (const c of this.permiso()?.correcciones ?? []) {
       const cambio = c.cambios.find((x) => x.campo === 'tipo');
@@ -659,8 +669,25 @@ export class PermisoDetalle implements OnInit {
     }
   }
 
+  /** La aprobacion final de RRHH de un permiso (no una vacacion) lleva la calificacion (ADR-063). */
+  readonly califica = computed(() => {
+    const p = this.permiso();
+    return !!p && this.esGestor() && p.tipo !== 'vacacion' && esAprobacionFinal(p);
+  });
+
+  /** Un permiso sin calificar no se aprueba sin elegir. */
+  readonly faltaCalificar = computed(() => this.califica() && this.permiso()?.tipo === 'permiso' && !this.calificacion());
+
+  abrirAprobacion(): void {
+    const t = this.permiso()?.tipo ?? '';
+    this.calificacion.set(['permiso_goce', 'permiso_sin_goce', 'licencia_medica', 'a_cuenta_vacacion', 'otro'].includes(t) ? t : null);
+    this.confirmandoAprobacion.set(true);
+  }
+
   async aprobar(): Promise<void> {
-    await this.accion('aprobar', {}, 'Permiso aprobado');
+    if (this.faltaCalificar()) return;
+    const c = this.califica() ? this.calificacion() : null;
+    await this.accion('aprobar', c ? { calificacion: c } : {}, 'Permiso aprobado');
   }
 
   async confirmarAprobacion(): Promise<void> {

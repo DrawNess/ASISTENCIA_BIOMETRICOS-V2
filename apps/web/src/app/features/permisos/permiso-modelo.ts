@@ -20,6 +20,12 @@ export interface PermisoDto {
   /** Vacaciones: los dias habiles que descuenta (ADR-060). null en los demas tipos. */
   diasHabiles?: number | null;
   motivo: string;
+  /** De que se trata, segun quien pide (ADR-063): salud, tramite, familiar o personal. */
+  pista?: string | null;
+  /** Lo que pidio la persona ('permiso' o 'vacacion') antes de que RRHH lo calificara. */
+  tipoPedido?: string | null;
+  /** Quienes aprueban la etapa 1 (vacio = sin etapa 1). */
+  aprobadorUsuarioIds?: number[];
   estado: EstadoPermiso;
   etapaRechazo: 'jefe' | 'rrhh' | null;
   rechazoMotivo: string | null;
@@ -92,6 +98,8 @@ export const TIPOS_PERMISO = [
   { label: 'Permiso a cuenta de vacacion', value: 'a_cuenta_vacacion' },
   { label: 'Licencia medica', value: 'licencia_medica' },
   { label: 'Otro', value: 'otro' },
+  // Lo pide la persona; RRHH lo califica al aprobar (ADR-063).
+  { label: 'Permiso (por calificar)', value: 'permiso' },
 ];
 
 export const TIPO_LABEL: Record<string, string> = Object.fromEntries(

@@ -2,7 +2,7 @@ import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angula
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { debounceTime } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
 import { SelectModule } from 'primeng/select';
@@ -27,6 +27,28 @@ import {
 
 /** Tipos que descuentan del saldo de vacacion (ADR-022). */
 const TIPOS_VACACION = ['vacacion', 'a_cuenta_vacacion'];
+
+/** Lo que se puede pedir en un solo lugar (ADR-063). */
+export type Que = 'permiso' | 'vacacion' | 'anticipo' | 'prestamo';
+
+/** Como califica RRHH un permiso (al registrarlo por otra persona, o al aprobar). */
+const CALIFICACIONES = ['permiso_goce', 'permiso_sin_goce', 'licencia_medica', 'a_cuenta_vacacion', 'otro'];
+
+/** La pista de un permiso: de que se trata, solo orienta a RRHH (ADR-063). */
+export const PISTAS = [
+  { value: 'salud', label: 'Salud' },
+  { value: 'tramite', label: 'Trámite' },
+  { value: 'familiar', label: 'Familiar' },
+  { value: 'personal', label: 'Personal' },
+] as const;
+
+/** GET /adelantos/mio: lo que la persona puede pedir de anticipo o préstamo. */
+interface MioDinero {
+  puedePedir: boolean;
+  cuotasMaximas: number;
+  soloPrestamos: boolean;
+  limite: { puede: boolean; motivo: string | null; desde: string | null; disponible: number; debe: number; enTramite: number } | null;
+}
 
 /** Los mismos tipos de siempre, en el orden de la maqueta. */
 const ORDEN_TIPO = Object.keys(NOMBRE_TIPO);
@@ -54,6 +76,8 @@ interface DiaCal {
   inicio: boolean;
   fin: boolean;
   otraAusencia: boolean;
+  /** Antes de lo que permite la anticipacion de vacaciones (ADR-063): no se puede elegir. */
+  bloqueado: boolean;
 }
 
 /**
@@ -67,7 +91,7 @@ interface DiaCal {
  */
 @Component({
   selector: 'app-permiso-nuevo',
-  imports: [RouterLink, ReactiveFormsModule, SelectModule],
+  imports: [RouterLink, ReactiveFormsModule, FormsModule, SelectModule],
   templateUrl: './permiso-nuevo.html',
 })
 export class PermisoNuevo implements OnInit {
@@ -99,11 +123,24 @@ export class PermisoNuevo implements OnInit {
   /** rrhh/admin pueden registrar el permiso por otra persona. */
   readonly esGestor = computed(() => this.auth.tiene('permisos.gestionar'));
 
+  // ---- ¿Qué necesitas? (ADR-063) ----
+  readonly que = signal<Que>('permiso');
+  readonly puedeAnticipo = this.auth.tiene('adelantos.pedir');
+  readonly puedePrestamo = this.auth.tiene('prestamos.pedir');
+  readonly dinero = signal<MioDinero | null>(null);
+  readonly monto = signal<number | null>(null);
+  readonly cuotas = signal(2);
+  readonly pista = signal<string | null>(null);
+  readonly pistas = PISTAS;
+  /** Lo mas pronto que se puede salir de vacacion (la anticipacion). */
+  readonly anticipacion = signal<{ diasHabiles: number; desde: string | null } | null>(null);
+  readonly esDinero = computed(() => this.que() === 'anticipo' || this.que() === 'prestamo');
+
   // Controles explicitos: el rango es un array y la forma de tupla del
   // FormBuilder lo confunde con [valor, validadores].
   readonly form = this.fb.group({
     empleadoId: this.fb.control<number | null>(null),
-    tipo: this.fb.nonNullable.control('permiso_goce', Validators.required),
+    tipo: this.fb.nonNullable.control('permiso', Validators.required),
     rango: this.fb.control<Date[] | null>(null, Validators.required),
     medioDia: this.fb.nonNullable.control(false),
     motivo: this.fb.nonNullable.control('', [Validators.required, Validators.minLength(3)]),
@@ -144,7 +181,10 @@ export class PermisoNuevo implements OnInit {
     return this.esGestor() && !!id && id !== this.auth.usuario()?.empleadoId;
   });
 
-  readonly esVacacion = computed(() => TIPOS_VACACION.includes(this.valor().tipo));
+  readonly esVacacion = computed(() => !this.esDinero() && TIPOS_VACACION.includes(this.valor().tipo));
+
+  /** La anticipacion corre para quien pide su vacacion; RRHH que registra no la tiene. */
+  readonly conAnticipacion = computed(() => this.que() === 'vacacion' && !this.altaDirecta() && !!this.anticipacion()?.desde);
 
   /**
    * RRHH registra una vacacion de otra persona (ADR-060): una que ya se tomo
@@ -155,6 +195,7 @@ export class PermisoNuevo implements OnInit {
 
   /** La solicitud no se puede enviar si el saldo la frena; un registro de RRHH, solo si no hay dias habiles. */
   readonly bloqueada = computed(() => {
+    if (this.esDinero()) return !this.dineroValido();
     const p = this.previa();
     if (this.registro()) return !!p?.aplica && (p.dias ?? 0) === 0;
     return (p?.bloqueos?.length ?? 0) > 0;
@@ -173,13 +214,80 @@ export class PermisoNuevo implements OnInit {
       : null;
   });
 
-  /** Paso 2: los tipos con su ícono y qué descuentan (opciones del desplegable). */
+  /** Paso 2: lo que se puede pedir, como tarjetas (ADR-063). Anticipo y préstamo son siempre para uno mismo. */
+  readonly opcionesQue = computed(() => {
+    const otra = this.altaDirecta();
+    const saldo = this.saldo();
+    const ant = this.anticipacion();
+    const l = this.dinero()?.limite ?? null;
+    const lp = (fallback: string) => (l ? (l.puede ? `Puedes pedir hasta ${bs(l.disponible)}` : (l.motivo ?? fallback)) : fallback);
+    const ep = estiloTipo('permiso');
+    const ev = estiloTipo('vacacion');
+    const lista: Array<{ value: Que; titulo: string; linea: string; icono: string; fondo: string; color: string }> = [
+      {
+        value: 'permiso',
+        titulo: 'Permiso',
+        linea: otra ? 'Eliges el tipo al registrarlo' : 'RR.HH. decide si es con goce, sin goce o licencia médica',
+        icono: ep.icono,
+        fondo: ep.fondo,
+        color: ep.color,
+      },
+      {
+        value: 'vacacion',
+        titulo: 'Vacaciones',
+        linea:
+          (saldo !== null ? `${otra ? 'Su' : 'Tu'} saldo: ${fmtDias(saldo)} días` : 'Descuenta del saldo') +
+          (!otra && ant?.diasHabiles ? ` · con ${ant.diasHabiles} días hábiles de anticipación` : ''),
+        icono: ev.icono,
+        fondo: ev.fondo,
+        color: ev.color,
+      },
+    ];
+    if (!otra && this.puedeAnticipo && !this.dinero()?.soloPrestamos) {
+      lista.push({ value: 'anticipo', titulo: 'Anticipo', linea: `${lp('Una parte del sueldo')} · se descuenta entero`, icono: 'pi-wallet', fondo: '#e6f6ec', color: '#1f7a43' });
+    }
+    if (!otra && this.puedePrestamo) {
+      lista.push({ value: 'prestamo', titulo: 'Préstamo', linea: `${lp('En cuotas')} · en cuotas mensuales`, icono: 'pi-money-bill', fondo: '#fff1e0', color: '#a35a00' });
+    }
+    return lista;
+  });
+
+  readonly queElegido = computed(() => this.opcionesQue().find((o) => o.value === this.que()) ?? null);
+
+  /** Las cuotas que se pueden elegir en un préstamo. */
+  readonly opcionesCuotas = computed(() => {
+    const max = this.dinero()?.cuotasMaximas ?? 12;
+    return Array.from({ length: Math.max(0, max - 1) }, (_, i) => i + 2).map((n) => ({ value: n, label: `${n} cuotas mensuales` }));
+  });
+
+  /** La cuota de cada mes del préstamo. */
+  readonly planCuotas = computed(() => {
+    const m = this.monto();
+    const n = this.que() === 'prestamo' ? this.cuotas() : 1;
+    if (!m || m <= 0 || n <= 1) return null;
+    const cuota = Math.round((m / n) * 100) / 100;
+    return { n, cuota, ultima: Math.round((m - cuota * (n - 1)) * 100) / 100 };
+  });
+
+  readonly pasaElTope = computed(() => {
+    const l = this.dinero()?.limite;
+    const m = this.monto();
+    return !!l && m !== null && m > l.disponible;
+  });
+
+  readonly dineroValido = computed(() => {
+    const l = this.dinero()?.limite;
+    const m = this.monto();
+    return !!l?.puede && m !== null && m > 0 && m <= l.disponible && this.largoMotivo() >= 3;
+  });
+
+  /** Al registrar un permiso por otra persona, RRHH elige el tipo final (las calificaciones). */
   readonly tarjetas = computed(() => {
     const saldo = this.saldo();
     const tuyo = !this.valor().empleadoId;
     const cuanto = saldo !== null ? ` (${fmtDias(saldo)} días)` : '';
     const orden = (v: string) => (ORDEN_TIPO.indexOf(v) + 1 || 99);
-    return [...this.tipos].sort((x, y) => orden(x.value) - orden(y.value)).map((t) => {
+    return [...this.tipos].filter((t) => CALIFICACIONES.includes(t.value)).sort((x, y) => orden(x.value) - orden(y.value)).map((t) => {
       let linea = EXPLICACION[t.value] ?? '';
       if (t.value === 'vacacion') linea = `Descuenta de ${tuyo ? 'tu' : 'su'} saldo${cuanto}`;
       if (t.value === 'a_cuenta_vacacion') {
@@ -231,6 +339,7 @@ export class PermisoNuevo implements OnInit {
         inicio: elegido && f === sel?.desde,
         fin: elegido && f === sel?.hasta,
         otraAusencia: otros.some((o) => f >= o.desde && f <= o.hasta),
+        bloqueado: this.conAnticipacion() && f < (this.anticipacion()?.desde ?? ''),
       });
     }
     return { titulo: mesLargo(a, m), vacios: Array.from({ length: vacios }), dias };
@@ -281,13 +390,17 @@ export class PermisoNuevo implements OnInit {
   });
 
   readonly tipoNombre = computed(() => {
+    if (this.que() === 'anticipo') return 'Anticipo';
+    if (this.que() === 'prestamo') return 'Préstamo';
     const v = this.valor().tipo;
+    if (v === 'permiso') return 'Permiso (lo califica RR.HH.)';
     return NOMBRE_TIPO[v] ?? this.tipos.find((t) => t.value === v)?.label ?? v;
   });
 
   readonly largoMotivo = computed(() => this.valor().motivo.trim().length);
 
-  readonly puedeEnviar = computed(() => this.valido() && !this.bloqueada() && !this.enviando());
+  readonly puedeEnviar = computed(() => (this.esDinero() ? this.dineroValido() : this.valido() && !this.bloqueada()) && !this.enviando());
+  readonly bs = bs;
 
   readonly diaCorto = diaCorto;
   readonly iniciales = iniciales;
@@ -296,10 +409,12 @@ export class PermisoNuevo implements OnInit {
   async ngOnInit(): Promise<void> {
     // Desde "Vacaciones" se llega con el tipo (y, para RRHH, la persona) ya elegidos.
     const qp = this.route.snapshot.queryParamMap;
-    const tipo = qp.get('tipo');
-    if (tipo && TIPOS_PERMISO.some((t) => t.value === tipo)) this.form.controls.tipo.setValue(tipo);
     const empleadoId = Number(qp.get('empleadoId'));
     if (empleadoId && this.esGestor()) this.form.controls.empleadoId.setValue(empleadoId);
+    // ?que=anticipo|prestamo|vacacion|permiso, o el ?tipo= de antes (desde Vacaciones)
+    const pedido = qp.get('que') ?? (qp.get('tipo') === 'vacacion' ? 'vacacion' : qp.get('tipo') ? 'permiso' : null);
+    if (pedido === 'permiso' || pedido === 'vacacion' || pedido === 'anticipo' || pedido === 'prestamo') this.que.set(pedido);
+    this.ajustarTipo();
     this.sincronizar();
 
     this.form.valueChanges
@@ -315,12 +430,63 @@ export class PermisoNuevo implements OnInit {
       if (this.esGestor()) {
         tareas.push(this.api.get<EmpleadoDto[]>('/empleados').then((e) => this.empleados.set(e)));
       }
+      if (this.puedeAnticipo || this.puedePrestamo) {
+        tareas.push(
+          this.api
+            .get<MioDinero>('/adelantos/mio')
+            .then((d) => this.dinero.set(d))
+            .catch(() => this.dinero.set(null)),
+        );
+      }
       await Promise.all(tareas);
     } finally {
       this.cargando.set(false);
     }
+    // Si lo pedido por la URL no esta (otra persona, o sin permiso para anticipos), vuelve a Permiso.
+    if (!this.opcionesQue().some((o) => o.value === this.que())) this.elegirQue('permiso');
     void this.cargarSaldo();
     void this.cargarAusencias();
+    void this.cargarAnticipacion();
+  }
+
+  /** Paso 2: que se pide. El tipo del formulario sigue a la eleccion (ADR-063). */
+  elegirQue(q: Que): void {
+    this.que.set(q);
+    this.ajustarTipo();
+    // Los dias se piden para permiso y vacacion; anticipo y prestamo van por monto.
+    const rango = this.form.controls.rango;
+    if (this.esDinero()) rango.clearValidators();
+    else rango.setValidators(Validators.required);
+    rango.updateValueAndValidity();
+    // Elegidos antes del primer dia permitido, se quitan.
+    const sel = this.elegidos();
+    if (this.conAnticipacion() && sel && sel.desde < (this.anticipacion()?.desde ?? '')) rango.setValue(null);
+  }
+
+  /** El tipo que va a la API: 'permiso' o 'vacacion' al pedir; la calificacion al registrar por otro. */
+  private ajustarTipo(): void {
+    const c = this.form.controls.tipo;
+    const q = this.que();
+    if (q === 'vacacion') c.setValue('vacacion');
+    else if (q === 'permiso') {
+      if (this.altaDirecta()) {
+        if (!CALIFICACIONES.includes(c.value)) c.setValue('permiso_goce');
+      } else c.setValue('permiso');
+    }
+  }
+
+  elegirPista(v: string): void {
+    this.pista.set(this.pista() === v ? null : v);
+  }
+
+  /** Lo mas pronto que se puede salir de vacacion (solo para uno mismo). */
+  private async cargarAnticipacion(): Promise<void> {
+    const empleadoId = this.form.controls.empleadoId.value;
+    try {
+      this.anticipacion.set(await this.api.get('/vacaciones/anticipacion', empleadoId ? { empleadoId } : undefined));
+    } catch {
+      this.anticipacion.set(null);
+    }
   }
 
   private sincronizar(): void {
@@ -330,9 +496,13 @@ export class PermisoNuevo implements OnInit {
 
   /** Al cambiar de empleado (caso gestor), la cadena, el saldo y las ausencias cambian con el. */
   async cambiarPersona(): Promise<void> {
+    // Para otra persona no hay anticipo ni préstamo, y el permiso se registra ya calificado.
+    if (this.altaDirecta() && this.esDinero()) this.elegirQue('permiso');
+    else this.ajustarTipo();
     await this.cargarCadena();
     void this.cargarSaldo();
     void this.cargarAusencias();
+    void this.cargarAnticipacion();
   }
 
   async cargarCadena(): Promise<void> {
@@ -403,6 +573,7 @@ export class PermisoNuevo implements OnInit {
    * único día elegido lo quita.
    */
   elegirDia(f: string): void {
+    if (this.conAnticipacion() && f < (this.anticipacion()?.desde ?? '')) return;
     const c = this.form.controls.rango;
     const actual = c.value;
     const dia = desdeIso(f);
@@ -448,6 +619,7 @@ export class PermisoNuevo implements OnInit {
   }
 
   async enviar(): Promise<void> {
+    if (this.esDinero()) return this.enviarDinero();
     if (this.bloqueada()) return;
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -467,6 +639,7 @@ export class PermisoNuevo implements OnInit {
         fechaHasta: iso(hasta),
         medioDia: v.medioDia,
         motivo: v.motivo.trim(),
+        ...(v.tipo === 'permiso' && this.pista() ? { pista: this.pista() } : {}),
         ...(this.esGestor() && v.empleadoId ? { empleadoId: v.empleadoId } : {}),
         ...(this.registro()
           ? { documento: v.documento, ...(v.documentoDetalle.trim() ? { documentoDetalle: v.documentoDetalle.trim() } : {}) }
@@ -489,6 +662,34 @@ export class PermisoNuevo implements OnInit {
       this.enviando.set(false);
     }
   }
+
+  /** Anticipo o préstamo: POST /adelantos, como en la página de adelantos (ADR-059, ADR-062). */
+  private async enviarDinero(): Promise<void> {
+    if (!this.dineroValido()) {
+      this.form.controls.motivo.markAsTouched();
+      return;
+    }
+    const prestamo = this.que() === 'prestamo';
+    this.enviando.set(true);
+    try {
+      await this.api.post('/adelantos', {
+        monto: this.monto(),
+        cuotas: prestamo ? this.cuotas() : 1,
+        motivo: this.form.controls.motivo.value.trim(),
+      });
+      this.toast.add({ severity: 'success', summary: prestamo ? 'Préstamo pedido' : 'Anticipo pedido', detail: 'RR.HH. lo va a revisar' });
+      await this.router.navigate(['/adelantos']);
+    } catch (e) {
+      const msg = e instanceof HttpErrorResponse ? e.error?.message : null;
+      this.toast.add({ severity: 'error', summary: 'No se pudo enviar', detail: msg ?? 'Revisá los datos e intentá de nuevo' });
+    } finally {
+      this.enviando.set(false);
+    }
+  }
+}
+
+function bs(n: number): string {
+  return `Bs ${n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 function mesDe(d: Date): { a: number; m: number } {

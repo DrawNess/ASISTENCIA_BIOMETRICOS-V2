@@ -6,6 +6,7 @@ import { DialogModule } from 'primeng/dialog';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { AuthService } from '../../core/auth.service';
+import { Calificacion, esAprobacionFinal } from './calificacion';
 import { ApiService } from '../../core/api.service';
 import { pasosPermiso, type Paso } from './permiso-camino';
 import { PermisoHistorial } from './permiso-historial';
@@ -35,6 +36,10 @@ export interface PermisoDto {
   /** Vacaciones: los dias habiles que descuenta (ADR-060). null en los demas tipos. */
   diasHabiles?: number | null;
   motivo: string;
+  /** De que se trata, segun quien pide (ADR-063). */
+  pista?: string | null;
+  /** Lo que pidio la persona antes de que RRHH lo calificara. */
+  tipoPedido?: string | null;
   estado: 'solicitado' | 'aprobado_jefe' | 'aprobado' | 'rechazado' | 'cancelado';
   etapaRechazo: 'jefe' | 'rrhh' | null;
   rechazoMotivo: string | null;
@@ -77,7 +82,7 @@ const GRUPOS: Array<{ titulo: string; estados: PermisoDto['estado'][] }> = [
  */
 @Component({
   selector: 'app-permisos',
-  imports: [RouterLink, DialogModule, ButtonModule, InputTextModule, PermisoHistorial, AusenciasNav],
+  imports: [RouterLink, DialogModule, ButtonModule, InputTextModule, PermisoHistorial, AusenciasNav, Calificacion],
   templateUrl: './permisos.html',
 })
 export class Permisos implements OnInit {
@@ -93,6 +98,8 @@ export class Permisos implements OnInit {
   readonly rechazando = signal<PermisoDto | null>(null);
   /** Aprobar desde la fila pide confirmación con el resumen. */
   readonly aprobando = signal<PermisoDto | null>(null);
+  /** Lo que RRHH elige al aprobar un permiso (ADR-063). */
+  readonly calificacion = signal<string | null>(null);
   readonly aprobandoAhora = signal(false);
   readonly motivoRechazo = signal('');
   /** Mi cadena (quién es mi jefe): para "Con Victor Manuel" y "¿Cómo funciona?". */
@@ -231,7 +238,17 @@ export class Permisos implements OnInit {
   /** "Aprobar" de la bandeja: primero el resumen y la confirmación. */
   pedirAprobacion(p: PermisoDto, e: Event): void {
     e.stopPropagation();
+    this.calificacion.set(['permiso_goce', 'permiso_sin_goce', 'licencia_medica', 'a_cuenta_vacacion', 'otro'].includes(p.tipo) ? p.tipo : null);
     this.aprobando.set(p);
+  }
+
+  /** La aprobacion final de RRHH de un permiso (no una vacacion) lleva la calificacion (ADR-063). */
+  califica(p: PermisoDto): boolean {
+    return this.auth.tiene('permisos.gestionar') && p.tipo !== 'vacacion' && esAprobacionFinal(p);
+  }
+
+  faltaCalificar(p: PermisoDto): boolean {
+    return this.califica(p) && p.tipo === 'permiso' && !this.calificacion();
   }
 
   async confirmarAprobacion(): Promise<void> {
@@ -307,8 +324,9 @@ export class Permisos implements OnInit {
 
   async aprobar(p: PermisoDto, e?: Event): Promise<void> {
     e?.stopPropagation();
+    const c = this.califica(p) ? this.calificacion() : null;
     try {
-      await this.api.post(`/permisos/${p.id}/aprobar`, {});
+      await this.api.post(`/permisos/${p.id}/aprobar`, c ? { calificacion: c } : {});
       this.toast.add({ severity: 'success', summary: 'Aprobado', detail: p.empleado.nombre });
       await this.cargar();
     } catch (err) {

@@ -2,7 +2,7 @@
 <div class="permisos-v2 pn">
   <div class="pd-barra">
     <a class="pd-volver" routerLink="/permisos"
-      ><i aria-hidden="true" class="pi pi-arrow-left"></i>Permisos</a
+      ><i aria-hidden="true" class="pi pi-arrow-left"></i>Solicitudes</a
     >
     <span class="pm-muted">/</span>
     <span class="pd-folio">Nueva solicitud</span>
@@ -13,8 +13,8 @@
         <h1>Registrar vacación</h1>
         <p>Una vacación que ya se tomó o que RR.HH. ya autorizó: queda aprobada, con su documento, y descuenta del saldo.</p>
       } @else {
-        <h1>Nueva solicitud de permiso</h1>
-        <p>Cuenta el motivo con claridad: queda como respaldo y lo lee quien aprueba.</p>
+        <h1>Nueva solicitud</h1>
+        <p>Permiso, vacaciones, anticipo o préstamo. Cuenta el motivo con claridad: queda como respaldo y lo lee quien aprueba.</p>
       }
     </div>
   </div>
@@ -95,49 +95,126 @@
           }
         </div>
 
-        <!-- ② Tipo: los mismos tipos de siempre, en un desplegable como el de la persona -->
+        <!-- ② ¿Qué necesitas? (ADR-063): permiso, vacaciones, anticipo o préstamo -->
         <div class="pn-paso">
-          <div class="pn-paso-titulo" id="pn-t2"><b>2</b>Tipo de permiso</div>
-          @let te = tipoElegido();
-          <div class="pn-persona-sel">
-            @if (te) {
-              <span class="pn-tipo-icono" [style.background]="te.fondo" [style.color]="te.color" aria-hidden="true">
-                <i aria-hidden="true" class="pi {{ te.icono }}"></i>
-              </span>
-            }
-            <p-select
-              appendTo="body"
-              formControlName="tipo"
-              ariaLabelledBy="pn-t2"
-              [options]="tarjetas()"
-              optionLabel="label"
-              optionValue="value"
-              styleClass="pn-select"
-            >
-              <ng-template #selectedItem let-t>
-                <span class="pn-opcion"><strong>{{ t.label }}</strong></span>
-              </ng-template>
-              <ng-template #item let-t>
-                <span class="pn-opcion pn-opcion-tipo">
-                  <span class="pn-opcion-icono" [style.background]="t.fondo" [style.color]="t.color" aria-hidden="true">
-                    <i aria-hidden="true" class="pi {{ t.icono }}"></i>
-                  </span>
-                  <span class="pn-opcion-texto">
-                    <strong>{{ t.label }}</strong>
-                    <span class="pm-muted">{{ t.linea }}</span>
-                  </span>
+          <div class="pn-paso-titulo" id="pn-t2"><b>2</b>¿Qué necesitas?</div>
+          <div class="pn-que" role="group" aria-labelledby="pn-t2">
+            @for (o of opcionesQue(); track o.value) {
+              <button type="button" class="pn-que-card" [attr.aria-pressed]="que() === o.value" (click)="elegirQue(o.value)">
+                <span class="pn-que-icono" [style.background]="o.fondo" [style.color]="o.color" aria-hidden="true">
+                  <i aria-hidden="true" class="pi {{ o.icono }}"></i>
                 </span>
-              </ng-template>
-            </p-select>
+                <strong>{{ o.titulo }}</strong>
+                <span class="pn-que-linea">{{ o.linea }}</span>
+              </button>
+            }
           </div>
-          @if (te) {
-            <span class="pn-ayuda">{{ te.linea }}</span>
-          }
-          @if (form.controls.tipo.touched && form.controls.tipo.invalid) {
-            <span class="pn-error">Elige el tipo de permiso.</span>
+
+          @if (que() === 'permiso' && altaDirecta()) {
+            <!-- RRHH que registra por otra persona pone el tipo final -->
+            @let te = tipoElegido();
+            <span class="pn-ayuda" id="pn-t2b">Tipo de permiso:</span>
+            <div class="pn-persona-sel">
+              @if (te) {
+                <span class="pn-tipo-icono" [style.background]="te.fondo" [style.color]="te.color" aria-hidden="true">
+                  <i aria-hidden="true" class="pi {{ te.icono }}"></i>
+                </span>
+              }
+              <p-select
+                appendTo="body"
+                formControlName="tipo"
+                ariaLabelledBy="pn-t2b"
+                [options]="tarjetas()"
+                optionLabel="label"
+                optionValue="value"
+                styleClass="pn-select"
+              >
+                <ng-template #selectedItem let-t>
+                  <span class="pn-opcion"><strong>{{ t.label }}</strong></span>
+                </ng-template>
+                <ng-template #item let-t>
+                  <span class="pn-opcion pn-opcion-tipo">
+                    <span class="pn-opcion-icono" [style.background]="t.fondo" [style.color]="t.color" aria-hidden="true">
+                      <i aria-hidden="true" class="pi {{ t.icono }}"></i>
+                    </span>
+                    <span class="pn-opcion-texto">
+                      <strong>{{ t.label }}</strong>
+                      <span class="pm-muted">{{ t.linea }}</span>
+                    </span>
+                  </span>
+                </ng-template>
+              </p-select>
+            </div>
+            @if (te) {
+              <span class="pn-ayuda">{{ te.linea }}</span>
+            }
+          } @else if (que() === 'permiso') {
+            <span class="pn-ayuda" id="pn-pista">¿De qué se trata? Ayuda a RR.HH. a calificarlo (opcional).</span>
+            <div class="pn-pistas" role="group" aria-labelledby="pn-pista">
+              @for (x of pistas; track x.value) {
+                <button type="button" class="pn-pista" [attr.aria-pressed]="pista() === x.value" (click)="elegirPista(x.value)">{{ x.label }}</button>
+              }
+            </div>
           }
         </div>
 
+        @if (esDinero()) {
+          <!-- ③ Anticipo o préstamo: cuánto y en cuántas cuotas -->
+          <div class="pn-paso">
+            <div class="pn-paso-titulo"><b>3</b>¿Cuánto?</div>
+            @if (dinero()?.limite; as l) {
+              @if (l.puede) {
+                <div class="pn-monto">
+                  <label>
+                    Monto (Bs)
+                    <input
+                      id="pn-monto"
+                      type="number"
+                      min="1"
+                      step="0.01"
+                      inputmode="decimal"
+                      [ngModel]="monto()"
+                      (ngModelChange)="monto.set($event === '' || $event === null ? null : +$event)"
+                      [ngModelOptions]="{ standalone: true }"
+                    />
+                  </label>
+                  @if (que() === 'prestamo') {
+                    <label>
+                      Cuotas
+                      <p-select
+                        appendTo="body"
+                        inputId="pn-cuotas"
+                        [options]="opcionesCuotas()"
+                        optionLabel="label"
+                        optionValue="value"
+                        [ngModel]="cuotas()"
+                        (ngModelChange)="cuotas.set($event)"
+                        [ngModelOptions]="{ standalone: true }"
+                        styleClass="pn-select"
+                      />
+                    </label>
+                  }
+                </div>
+                <span class="pn-ayuda">Puedes pedir hasta <strong>{{ bs(l.disponible) }}</strong>.</span>
+                @if (pasaElTope()) {
+                  <span class="pn-error">Pasa lo que puedes pedir: hasta {{ bs(l.disponible) }}.</span>
+                }
+                @if (planCuotas(); as pc) {
+                  <span class="pn-ayuda">
+                    {{ pc.n }} cuotas de <strong>{{ bs(pc.cuota) }}</strong>@if (pc.ultima !== pc.cuota) { (la última {{ bs(pc.ultima) }}) }, una por
+                    mes desde la planilla del mes en que se pague.
+                  </span>
+                }
+              } @else {
+                <div class="pn-alerta pn-alerta-mala" role="alert">
+                  <i aria-hidden="true" class="pi pi-ban"></i><span>{{ l.motivo }}</span>
+                </div>
+              }
+            } @else {
+              <span class="pn-ayuda">Calculando cuánto puedes pedir…</span>
+            }
+          </div>
+        } @else {
         <!-- ③ Dias: un rango (la API guarda desde-hasta) y el medio dia de siempre -->
         <div class="pn-paso">
           <div class="pn-paso-titulo">
@@ -178,6 +255,8 @@
                     [class.pn-finde]="d.finde"
                     [class.pn-sel]="d.elegido"
                     [class.pn-hoy]="d.hoy"
+                    [class.pn-bloq]="d.bloqueado"
+                    [disabled]="d.bloqueado"
                     [attr.aria-pressed]="d.elegido"
                     [attr.aria-label]="
                       diaCorto(d.fecha) + (d.otraAusencia ? ', alguien del área falta' : '')
@@ -193,6 +272,9 @@
               </div>
               <div class="pn-cal-leyenda">
                 <span><i class="pn-ley-sel"></i>Elegido</span>
+                @if (conAnticipacion()) {
+                  <span><i class="pn-ley-bloq"></i>Sin la anticipación</span>
+                }
                 @if (otrasAusencias().length) {
                   <span
                     ><i class="pn-ley-otra"></i>Alguien de {{ p?.yo === false ? 'su' : 'tu' }} área
@@ -240,9 +322,16 @@
               @if (form.controls.rango.touched && form.controls.rango.invalid) {
                 <span class="pn-error">Elige al menos un día.</span>
               }
+              @if (conAnticipacion()) {
+                <span class="pn-ayuda">
+                  Las vacaciones se piden con {{ anticipacion()?.diasHabiles }} días hábiles de anticipación, para que tu jefe
+                  prevea el reemplazo: lo más pronto es el <strong>{{ diaCorto(anticipacion()?.desde ?? '') }}</strong>.
+                </span>
+              }
             </div>
           </div>
         </div>
+        }
 
         <!-- Registro de RRHH (ADR-060): el documento que autorizo la vacacion, para el kardex -->
         @if (registro()) {
@@ -277,7 +366,7 @@
             class="pn-ta"
             formControlName="motivo"
             rows="5"
-            [placeholder]="registro() ? 'Ej: vacación de la gestión 2025, tomada antes del sistema' : 'Explica el motivo del permiso…'"
+            [placeholder]="registro() ? 'Ej: vacación de la gestión 2025, tomada antes del sistema' : esDinero() ? 'Para qué lo necesitas…' : 'Explica el motivo…'"
             [class.pn-ta-error]="form.controls.motivo.touched && form.controls.motivo.invalid"
           ></textarea>
           <div class="pn-ta-pie">
@@ -305,6 +394,42 @@
         <div class="pd-kv">
           <span>Tipo</span><strong>{{ tipoNombre() }}</strong>
         </div>
+        @if (esDinero()) {
+          <div class="pd-kv pn-total">
+            <span>Monto</span>
+            <strong class="pm-num"><span class="pn-total-n">{{ monto() ? bs(monto() ?? 0) : '—' }}</span></strong>
+          </div>
+          @if (planCuotas(); as pc) {
+            <div class="pd-kv">
+              <span>Cuotas</span><strong class="pm-num">{{ pc.n }} de {{ bs(pc.cuota) }}</strong>
+            </div>
+          }
+          @if (dinero()?.limite; as l) {
+            <div class="pd-kv">
+              <span>Puedes pedir</span><strong class="pm-num">{{ l.puede ? bs(l.disponible) : '—' }}</strong>
+            </div>
+            @if (l.debe) {
+              <span class="pn-ayuda">Debes {{ bs(l.debe) }} de anticipos o préstamos sin descontar.</span>
+            }
+          }
+          <span class="pn-ayuda">
+            El tope es lo máximo que puedes deber: el menor entre 3 sueldos y lo que te correspondería si dejaras la empresa
+            hoy. Un préstamo cuenta entero.
+          </span>
+          <div class="pn-cadena">
+            <span class="pm-lbl">Le va a llegar a</span>
+            <div class="pn-eslabon">
+              <span class="pn-cn">1</span>
+              <span class="pn-rh" aria-hidden="true">RH</span>
+              <span class="pn-eslabon-texto"><strong>Recursos Humanos</strong><span class="pm-muted">Lo aprueba</span></span>
+            </div>
+            <div class="pn-eslabon">
+              <span class="pn-cn">2</span>
+              <span class="pn-rh" aria-hidden="true">Bs</span>
+              <span class="pn-eslabon-texto"><strong>Finanzas</strong><span class="pm-muted">Lo paga; se descuenta del sueldo</span></span>
+            </div>
+          </div>
+        } @else {
         <div class="pd-kv">
           <span>Días</span><strong>{{ diasTexto() ?? '—' }}</strong>
         </div>
@@ -424,7 +549,11 @@
             </div>
           </div>
         }
+        @if (que() === 'permiso' && !altaDirecta()) {
+          <p class="pn-ayuda pn-nota">RR.HH. decide al aprobar si es con goce, sin goce, licencia médica o a cuenta de vacación.</p>
+        }
         <p class="pn-ayuda pn-nota">Un día con permiso aprobado no cuenta como falta.</p>
+        }
 
         <div class="pn-botones">
           <button

@@ -32,7 +32,7 @@
           <button type="button" class="pm-btn pd-btn-alto pd-btn-rechazar" [disabled]="procesando()" (click)="rechazando.set(true)">
             <i aria-hidden="true" class="pi pi-times"></i>Rechazar
           </button>
-          <button type="button" class="pm-btn pm-btn-primario pd-btn-alto pd-btn-aprobar" [disabled]="procesando()" (click)="confirmandoAprobacion.set(true)">
+          <button type="button" class="pm-btn pm-btn-primario pd-btn-alto pd-btn-aprobar" [disabled]="procesando()" (click)="abrirAprobacion()">
             <i aria-hidden="true" class="pi" [class.pi-check]="!procesando()" [class.pi-spin]="procesando()" [class.pi-spinner]="procesando()"></i>Aprobar
           </button>
         }
@@ -50,6 +50,13 @@
           </div>
           @if (tipoCorregido(); as tc) {
             <span class="pm-muted pd-corregido">Corregido por RR.HH.: antes era {{ tipoLabel[tc] }}</span>
+          } @else if (p.tipoPedido === 'permiso' && p.tipo !== 'permiso') {
+            <span class="pm-muted pd-corregido">Pedido como permiso; RR.HH. lo calificó al aprobar</span>
+          } @else if (p.tipo === 'permiso') {
+            <span class="pm-muted pd-corregido">RR.HH. lo califica en la aprobación final</span>
+          }
+          @if (pistaTexto(); as pt) {
+            <span class="pm-muted pd-corregido">Se trata de {{ pt }}</span>
           }
           <div class="pd-persona">
             <span class="pm-foto pd-foto-28" aria-hidden="true">
@@ -360,6 +367,8 @@
               <b>{{ nombreTipo() }}</b>
               @if (tipoCorregido(); as tc) {
                 <span class="hoja-nota-chica">(rectificado por RR.HH.; solicitado como {{ tipoLabel[tc] }})</span>
+              } @else if (p.tipoPedido === 'permiso' && p.tipo !== 'permiso') {
+                <span class="hoja-nota-chica">(calificado por RR.HH. al aprobar; solicitado como permiso)</span>
               }
             </td>
           </tr>
@@ -486,7 +495,7 @@
     [visible]="confirmandoAprobacion()"
     (visibleChange)="confirmandoAprobacion.set($event)"
     [modal]="true"
-    [style]="{ width: '28rem' }"
+    [style]="{ width: califica() ? '36rem' : '28rem', maxWidth: '95vw' }"
     [draggable]="false"
   >
     <div class="flex flex-col gap-3 text-sm">
@@ -509,6 +518,11 @@
           <b class="text-right">{{ nombresFuera() }}</b>
         </div>
       }
+      @if (califica()) {
+        <app-calificacion [valor]="calificacion()" (valorChange)="calificacion.set($event)" [pista]="p.pista ?? null" [requerida]="p.tipo === 'permiso'" />
+      } @else if (p.tipo === 'permiso') {
+        <p class="text-gx-muted m-0 text-xs">RR.HH. lo califica en la aprobación final: con goce, sin goce, licencia médica o a cuenta de vacación.</p>
+      }
       <div class="border-gx-border-soft flex items-start gap-2 border-t pt-3">
         <i aria-hidden="true" class="pi pi-info-circle text-gx-primary mt-0.5"></i>
         <span>{{ siguientePaso() }} {{ p.empleado.nombre }} recibe el aviso.</span>
@@ -516,7 +530,7 @@
     </div>
     <ng-template #footer>
       <p-button label="Volver" severity="secondary" [text]="true" (onClick)="confirmandoAprobacion.set(false)" />
-      <p-button label="Aprobar" icon="pi pi-check" [loading]="procesando()" (onClick)="confirmarAprobacion()" />
+      <p-button label="Aprobar" icon="pi pi-check" [loading]="procesando()" [disabled]="faltaCalificar()" (onClick)="confirmarAprobacion()" />
     </ng-template>
   </p-dialog>
 

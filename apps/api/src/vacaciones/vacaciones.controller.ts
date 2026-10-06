@@ -46,6 +46,8 @@ const configSchema = z.object({
   permitirAdelanto: z.boolean(),
   alertaGestiones: z.number().int().min(1).max(10),
   cruceAlCumplir: z.boolean(),
+  /** Dias habiles de anticipacion para pedir vacaciones (ADR-063). */
+  diasAnticipacion: z.number().int().min(0).max(30).default(3),
 });
 
 const importarSchema = z.object({
@@ -131,6 +133,13 @@ export class VacacionesController {
       medioDia: medioDia === '1' || medioDia === 'true',
       empleadoId: Number.isNaN(id) ? undefined : id,
     });
+  }
+
+  /** Lo mas pronto que se puede salir de vacacion, por la anticipacion (ADR-063). */
+  @Get('anticipacion')
+  anticipacion(@UsuarioActual() u: UsuarioSesion, @Query('empleadoId') empleadoId?: string) {
+    const id = empleadoId ? Number.parseInt(empleadoId, 10) : undefined;
+    return this.vacaciones.anticipacion(u, Number.isNaN(id) ? undefined : id);
   }
 
   @Get('colectivas')

@@ -51,8 +51,14 @@ enum TipoPermiso {
   otro
   /**
    * Con goce, descuenta del saldo de vacacion (se usa para evitar descuentos).
+   * Desde ADR-063 solo lo elige RRHH al calificar un permiso.
    */
   a_cuenta_vacacion
+  /**
+   * Permiso sin calificar (ADR-063): lo pide la persona y RRHH elige el tipo
+   * (con goce, sin goce, licencia medica, a cuenta de vacacion u otro) al aprobar.
+   */
+  permiso
 }
 
 enum Genero {
@@ -538,6 +544,10 @@ model Permiso {
   fechaHasta        DateTime      @map("fecha_hasta") @db.Date
   medioDia          Boolean       @default(false) @map("medio_dia")
   motivo            String
+  /// De que se trata, segun quien pide (ADR-063): 'salud' | 'tramite' | 'familiar' | 'personal'. Solo orienta a RRHH.
+  pista             String?
+  /// Lo que pidio la persona ('permiso' o 'vacacion'), antes de que RRHH lo califique.
+  tipoPedido        TipoPermiso?  @map("tipo_pedido")
   estado            EstadoPermiso @default(solicitado)
   etapaRechazo      EtapaRechazo? @map("etapa_rechazo")
   rechazoMotivo     String?       @map("rechazo_motivo")

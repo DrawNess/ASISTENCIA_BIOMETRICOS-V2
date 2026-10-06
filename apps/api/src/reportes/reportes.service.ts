@@ -124,6 +124,24 @@ export class ReportesService {
     return items.map((it, i) => rangoFechas(desdes[i]!, sumarDiasIso(desdes[i]!, VENTANA)).find((f) => laborable(it.empleadoId, f)) ?? null);
   }
 
+  /**
+   * El dia habil numero `n` de una persona despues de `despuesDe` (sin contarlo),
+   * segun su horario y sin feriados: lo mas pronto que puede salir de vacacion
+   * con `n` dias habiles de anticipacion (ADR-063). null si no hay en 60 dias.
+   */
+  async diaHabilNumero(
+    empresaId: number,
+    empleadoId: number,
+    despuesDe: string,
+    n: number,
+    modo: 'horario' | 'lunes_viernes' = 'horario',
+  ): Promise<string | null> {
+    const desde = sumarDiasIso(despuesDe, 1);
+    const hasta = sumarDiasIso(desde, 60);
+    const laborable = await this.calendario(empresaId, [empleadoId], desde, hasta, modo);
+    return rangoFechas(desde, hasta).filter((f) => laborable(empleadoId, f))[n - 1] ?? null;
+  }
+
   /** Si una persona debia trabajar un dia: su horario (cadena ADR-013) y los feriados, entre `min` y `max`. */
   private async calendario(
     empresaId: number,

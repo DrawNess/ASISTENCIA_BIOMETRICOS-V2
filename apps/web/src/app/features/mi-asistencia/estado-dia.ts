@@ -42,6 +42,7 @@ const TIPO_PERMISO: Record<string, string> = {
   permiso_goce: 'Con goce',
   permiso_sin_goce: 'Sin goce',
   a_cuenta_vacacion: 'A cuenta de vacación',
+  permiso: 'Permiso',
 };
 
 /** La linea de detalle de cada dia en el calendario. */

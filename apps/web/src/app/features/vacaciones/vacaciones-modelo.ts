@@ -65,6 +65,8 @@ export interface ConfigVacacionesDto {
   permitirAdelanto: boolean;
   alertaGestiones: number;
   cruceAlCumplir: boolean;
+  /** Dias habiles de anticipacion para pedir vacaciones (ADR-063). */
+  diasAnticipacion: number;
 }
 
 export interface ConsumoDto {

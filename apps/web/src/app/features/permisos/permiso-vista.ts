@@ -28,6 +28,8 @@ const ESTILO_TIPO: Record<string, EstiloTipo> = {
   permiso_goce: { nombre: 'Permiso con goce', icono: 'pi-check-circle', fondo: '#ddf3dd', color: '#2e7d32' },
   licencia_medica: { nombre: 'Licencia médica', icono: 'pi-heart', fondo: '#fdecec', color: '#b3261e' },
   otro: { nombre: 'Otro permiso', icono: 'pi-file', fondo: '#f1f3f7', color: '#44506b' },
+  // Sin calificar (ADR-063): lo pidio la persona; RRHH elige el tipo al aprobar.
+  permiso: { nombre: 'Permiso', icono: 'pi-briefcase', fondo: '#e8eefc', color: '#2c4a8f' },
 };
 
 export function estiloTipo(tipo: string): EstiloTipo {
@@ -157,6 +159,7 @@ export const NOMBRE_TIPO: Record<string, string> = {
   a_cuenta_vacacion: 'A cuenta de vacación',
   licencia_medica: 'Licencia médica',
   otro: 'Otro',
+  permiso: 'Permiso (por calificar)',
 };
 
 const DIAS_LARGOS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];

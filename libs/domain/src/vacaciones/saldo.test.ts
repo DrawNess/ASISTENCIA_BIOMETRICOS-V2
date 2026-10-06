@@ -197,6 +197,21 @@ describe('previaSolicitud', () => {
     expect(conBloqueo.bloqueos.length).toBe(1);
   });
 
+  it('lo pedido sin aprobar cuenta para el saldo (ADR-063)', () => {
+    const p = previaSolicitud(base, { desde: '2026-10-05', medioDia: false, diasHabiles: 10 }, { permitirAdelanto: false, enTramite: 50 });
+    expect(p.enTramite).toBe(50);
+    expect(p.saldoDespues).toBe(-5);
+    expect(p.bloqueos[0]).toContain('ya pediste 50');
+  });
+
+  it('las vacaciones se piden con anticipacion: antes del primer dia, bloquea (ADR-063)', () => {
+    const primerDia = { fecha: '2026-10-14', diasHabiles: 3 };
+    const antes = previaSolicitud(base, { desde: '2026-10-13', medioDia: false, diasHabiles: 2 }, { permitirAdelanto: true, primerDia });
+    expect(antes.bloqueos[0]).toBe('Las vacaciones se piden con 3 dias habiles de anticipacion: lo mas pronto es el mie 14/10.');
+    const justo = previaSolicitud(base, { desde: '2026-10-14', medioDia: false, diasHabiles: 2 }, { permitirAdelanto: true, primerDia });
+    expect(justo.bloqueos).toEqual([]);
+  });
+
   it('el cuarto periodo de la gestion avisa; el rango sin dias habiles bloquea', () => {
     const tres = calcularSaldoVacaciones({
       fechaIngreso: '2022-03-15',

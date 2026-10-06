@@ -37,6 +37,8 @@ export interface ConfigVacaciones {
   alertaGestiones: number;
   /** La gestion que cierra al cumplir 5 (o 10) anios ya da el tramo nuevo. */
   cruceAlCumplir: boolean;
+  /** Las vacaciones se piden con estos dias habiles de anticipacion (ADR-063); 0 = sin anticipacion. */
+  diasAnticipacion: number;
 }
 
 export const CONFIG_DEFAULT: ConfigVacaciones = {
@@ -44,6 +46,7 @@ export const CONFIG_DEFAULT: ConfigVacaciones = {
   permitirAdelanto: true,
   alertaGestiones: 2,
   cruceAlCumplir: true,
+  diasAnticipacion: 3,
 };
 
 export interface FiltrosTablero {
@@ -85,6 +88,10 @@ export interface PreviaInput {
   desde: string;
   hasta: string;
   medioDia: boolean;
+  /** El permiso que se esta revisando (al calificar o corregir): no cuenta como "en tramite". */
+  excluirId?: number;
+  /** RRHH califica o corrige: un hecho que ya se decidio, sin anticipacion. */
+  sinAnticipacion?: boolean;
 }
 
 /** Una fila de la plantilla de importacion ya interpretada. */
@@ -564,21 +571,24 @@ export class VacacionesService {
     if (!empleadoId) throw new BadRequestException('Tu cuenta no esta vinculada a un empleado');
     if (input.desde > input.hasta) throw new BadRequestException('El rango de fechas es invalido');
 
-    const [cfg, resumenes, [diasHabiles]] = await Promise.all([
-      this.config(u.empresaId),
+    const cfg = await this.config(u.empresaId);
+    const [resumenes, [diasHabiles], enTramite] = await Promise.all([
       this.resumenes(u.empresaId, [empleadoId]),
-      this.reportes.diasHabilesLote(
-        u.empresaId,
-        [{ empleadoId, desde: input.desde, hasta: input.hasta }],
-        (await this.config(u.empresaId)).diasHabiles,
-      ),
+      this.reportes.diasHabilesLote(u.empresaId, [{ empleadoId, desde: input.desde, hasta: input.hasta }], cfg.diasHabiles),
+      this.diasEnTramite(u.empresaId, empleadoId, cfg, input.excluirId),
     ]);
+    // La anticipacion es para la persona que pide su vacacion; RRHH que registra, califica o corrige no la tiene.
+    const registro = this.esGestor(u) && !!input.empleadoId && input.empleadoId !== u.empleadoId;
+    const primerDia =
+      input.tipo === 'vacacion' && !registro && !input.sinAnticipacion ? await this.primerDia(u.empresaId, empleadoId, cfg) : null;
     const previa = previaSolicitud(
       resumenes.get(empleadoId)!,
       { desde: input.desde, medioDia: input.medioDia, diasHabiles: diasHabiles ?? 0 },
       {
         permitirAdelanto: cfg.permitirAdelanto,
         reglas: { escala: this.escala(cfg), alertaGestiones: cfg.alertaGestiones },
+        enTramite,
+        primerDia,
       },
     );
     return {
@@ -587,6 +597,46 @@ export class VacacionesService {
       solapamientos: await this.solapamientosEnArea(u.empresaId, empleadoId, input.desde, input.hasta),
       ...previa,
     };
+  }
+
+  /**
+   * Lo mas pronto que una persona puede salir de vacacion (ADR-063): el dia
+   * habil numero N despues de hoy, con su horario. Lo usa el calendario de la
+   * Nueva solicitud para dejar en gris lo de antes.
+   */
+  async anticipacion(u: UsuarioSesion, empleadoIdPedido?: number): Promise<{ diasHabiles: number; desde: string | null }> {
+    const empleadoId = this.esGestor(u) && empleadoIdPedido ? empleadoIdPedido : u.empleadoId;
+    if (!empleadoId) throw new BadRequestException('Tu cuenta no esta vinculada a un empleado');
+    const cfg = await this.config(u.empresaId);
+    const p = await this.primerDia(u.empresaId, empleadoId, cfg);
+    return { diasHabiles: cfg.diasAnticipacion, desde: p?.fecha ?? null };
+  }
+
+  private async primerDia(empresaId: number, empleadoId: number, cfg: ConfigVacaciones): Promise<{ fecha: string; diasHabiles: number } | null> {
+    if (!(cfg.diasAnticipacion > 0)) return null;
+    const fecha = await this.reportes.diaHabilNumero(empresaId, empleadoId, await this.hoy(empresaId), cfg.diasAnticipacion, cfg.diasHabiles);
+    return fecha ? { fecha, diasHabiles: cfg.diasAnticipacion } : null;
+  }
+
+  /** Dias habiles de las vacaciones que la persona ya pidio y todavia no se aprobaron (ADR-063). */
+  private async diasEnTramite(empresaId: number, empleadoId: number, cfg: ConfigVacaciones, excluirId?: number): Promise<number> {
+    const pendientes = await this.prisma.client.permiso.findMany({
+      where: {
+        empresaId,
+        empleadoId,
+        estado: { in: ['solicitado', 'aprobado_jefe'] },
+        tipo: { in: TIPOS_QUE_DESCUENTAN },
+        ...(excluirId ? { id: { not: excluirId } } : {}),
+      },
+      select: { fechaDesde: true, fechaHasta: true, medioDia: true },
+    });
+    if (!pendientes.length) return 0;
+    const habiles = await this.reportes.diasHabilesLote(
+      empresaId,
+      pendientes.map((p) => ({ empleadoId, desde: iso(p.fechaDesde), hasta: iso(p.fechaHasta) })),
+      cfg.diasHabiles,
+    );
+    return pendientes.reduce((s, p, i) => s + (p.medioDia && (habiles[i] ?? 0) <= 1 ? 0.5 : (habiles[i] ?? 0)), 0);
   }
 
   /** Quien mas del area va a estar de vacacion en esas fechas (aviso, no freno). */

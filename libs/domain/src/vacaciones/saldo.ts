@@ -339,6 +339,8 @@ export function duodecimas(diasEscala: number, desde: string, hoy: string): numb
 export interface PreviaSolicitud {
   dias: number;
   saldoActual: number;
+  /** Dias de otras vacaciones pedidas y todavia sin aprobar: cuentan para el saldo (ADR-063). */
+  enTramite: number;
   saldoDespues: number;
   periodo: number;
   diasMediaJornadaDespues: number;
@@ -351,18 +353,32 @@ export interface PreviaSolicitud {
 export function previaSolicitud(
   resumen: ResumenVacaciones,
   solicitud: { desde: string; medioDia: boolean; diasHabiles: number },
-  opciones: { permitirAdelanto: boolean; reglas?: Partial<ReglasVacacion> },
+  opciones: {
+    permitirAdelanto: boolean;
+    reglas?: Partial<ReglasVacacion>;
+    /** Dias de otras vacaciones en tramite (pedidas, sin aprobar todavia). */
+    enTramite?: number;
+    /** Lo mas pronto que se puede salir, por la anticipacion (ADR-063); null = sin anticipacion. */
+    primerDia?: { fecha: string; diasHabiles: number } | null;
+  },
 ): PreviaSolicitud {
   const reglas: ReglasVacacion = { ...REGLAS_DEFAULT, ...opciones.reglas };
   const dias = diasDeConsumo(solicitud);
+  const enTramite = redondear(opciones.enTramite ?? 0);
   const bloqueos: string[] = [];
   const avisos: string[] = [];
-  const saldoDespues = redondear(resumen.saldo - dias);
+  const saldoDespues = redondear(resumen.saldo - enTramite - dias);
 
   if (!resumen.fechaIngreso) {
     bloqueos.push('Tu ficha no tiene fecha de ingreso: RRHH tiene que cargarla antes.');
   }
   if (dias === 0) bloqueos.push('El rango no incluye ningun dia habil.');
+  // Las vacaciones se planifican: el jefe tiene que poder prever el reemplazo (ADR-063).
+  if (opciones.primerDia && solicitud.desde < opciones.primerDia.fecha) {
+    bloqueos.push(
+      `Las vacaciones se piden con ${opciones.primerDia.diasHabiles} dias habiles de anticipacion: lo mas pronto es el ${corta(opciones.primerDia.fecha)}.`,
+    );
+  }
 
   const enCurso =
     resumen.enCurso && solicitud.desde >= resumen.enCurso.desde && solicitud.desde < resumen.enCurso.hasta
@@ -374,12 +390,14 @@ export function previaSolicitud(
   );
 
   if (saldoDespues < 0 && resumen.fechaIngreso) {
+    const tenes = redondear(resumen.saldo - enTramite);
+    const tramite = enTramite > 0 ? ` (ya pediste ${fmt(enTramite)} que esperan aprobacion)` : '';
     if (opciones.permitirAdelanto) {
       avisos.push(
-        `Pedis ${fmt(dias)} dias y tenes ${fmt(resumen.saldo)}: es un adelanto de ${fmt(-saldoDespues)} que RRHH tiene que autorizar.`,
+        `Pedis ${fmt(dias)} dias y tenes ${fmt(tenes)}${tramite}: es un adelanto de ${fmt(-saldoDespues)} que RRHH tiene que autorizar.`,
       );
     } else {
-      bloqueos.push(`Pedis ${fmt(dias)} dias y tenes ${fmt(resumen.saldo)} disponibles.`);
+      bloqueos.push(`Pedis ${fmt(dias)} dias y tenes ${fmt(tenes)} disponibles${tramite}.`);
     }
   }
   if (periodo > reglas.maxPeriodos) {
@@ -396,6 +414,7 @@ export function previaSolicitud(
   return {
     dias,
     saldoActual: resumen.saldo,
+    enTramite,
     saldoDespues,
     periodo,
     diasMediaJornadaDespues,
@@ -462,4 +481,11 @@ function sumarMeses(iso: string, n: number): string {
 
 function fmt(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ',');
+}
+
+/** 'mie 14/10' para los mensajes. */
+function corta(iso: string): string {
+  const [a, m, d] = partes(iso);
+  const dia = ['dom', 'lun', 'mar', 'mie', 'jue', 'vie', 'sab'][new Date(Date.UTC(a, m - 1, d)).getUTCDay()];
+  return `${dia} ${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}`;
 }

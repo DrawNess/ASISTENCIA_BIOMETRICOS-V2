@@ -175,7 +175,8 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
   async planificar(empresaId: number) {
     const [permisos, vinculos, filasDb, empresa] = await Promise.all([
       this.prisma.client.permiso.findMany({
-        where: { empresaId, estado: 'aprobado' },
+        // Un permiso aprobado siempre esta calificado (ADR-063); por las dudas, uno sin calificar no viaja.
+        where: { empresaId, estado: 'aprobado', tipo: { not: 'permiso' } },
         select: {
           id: true,
           empleadoId: true,

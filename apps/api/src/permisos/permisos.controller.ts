@@ -20,8 +20,14 @@ import { ReportesService } from '../reportes/reportes.service';
 
 const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha invalida (YYYY-MM-DD)');
 
+/** Lo que RRHH elige al calificar un permiso (ADR-063). */
+const CALIFICACIONES = ['permiso_goce', 'permiso_sin_goce', 'licencia_medica', 'a_cuenta_vacacion', 'otro'] as const;
+
 const solicitudSchema = z.object({
-  tipo: z.enum(['vacacion', 'licencia_medica', 'permiso_goce', 'permiso_sin_goce', 'otro', 'a_cuenta_vacacion']),
+  /** La persona pide 'permiso' o 'vacacion'; los demas tipos los pone RRHH (ADR-063). */
+  tipo: z.enum(['permiso', 'vacacion', 'licencia_medica', 'permiso_goce', 'permiso_sin_goce', 'otro', 'a_cuenta_vacacion']),
+  /** De que se trata el permiso, para orientar a RRHH. */
+  pista: z.enum(['salud', 'tramite', 'familiar', 'personal']).optional(),
   fechaDesde: FECHA,
   fechaHasta: FECHA,
   medioDia: z.boolean().default(false),
@@ -29,6 +35,11 @@ const solicitudSchema = z.object({
   empleadoId: z.number().int().optional(),
   documento: z.enum(['formulario', 'cronica', 'otro']).optional(),
   documentoDetalle: z.string().trim().max(200).optional(),
+});
+
+const aprobacionSchema = z.object({
+  /** RRHH, al aprobar un permiso sin calificar, elige el tipo (ADR-063). */
+  calificacion: z.enum(CALIFICACIONES).optional(),
 });
 
 const rechazoSchema = z.object({
@@ -164,8 +175,10 @@ export class PermisosController {
 
   @Post('permisos/:id/aprobar')
   @HttpCode(200)
-  aprobar(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
-    return this.permisos.aprobar(u, id);
+  aprobar(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
+    const r = aprobacionSchema.safeParse(body ?? {});
+    if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
+    return this.permisos.aprobar(u, id, r.data.calificacion);
   }
 
   @Post('permisos/:id/rechazar')

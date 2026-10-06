@@ -104,6 +104,7 @@ const TIPOS: Record<string, string> = {
   permiso_sin_goce: 'Permiso sin goce',
   licencia_medica: 'Licencia médica',
   otro: 'Otro',
+  permiso: 'Permiso (por calificar)',
 };
 
 const ESTADOS: Record<string, string> = {
