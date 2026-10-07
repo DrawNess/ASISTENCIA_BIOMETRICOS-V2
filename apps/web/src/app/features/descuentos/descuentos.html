@@ -43,6 +43,43 @@
     <p class="pm-muted">Calculando…</p>
   } @else if (datos(); as d) {
     @let t = totales();
+    <!-- Lo pagado que no se esta cobrando (ADR-064): va arriba de todo -->
+    @if (fuera().length) {
+      <div class="pd-aviso pd-aviso-malo mb-3" role="alert">
+        <i aria-hidden="true" class="pi pi-exclamation-circle"></i>
+        <div>
+          <strong>{{ fuera().length === 1 ? 'Una boleta se confirmó' : fuera().length + ' boletas se confirmaron' }} sin lo que había que descontar.</strong>
+          Lo que no se mandó pasa solo a la planilla siguiente; lo mandado que quedó fuera hay que anularlo en el ERP.
+          <ul class="mt-1 list-disc pl-5">
+            @for (a of fuera(); track a.adelantoId) {
+              <li>
+                <a class="pm-link" [routerLink]="['/permisos', 'adelantos', a.adelantoId]">{{ a.nombre }}</a>: {{ queCobra(a) }}, {{ bs(a.monto) }}
+                @if (a.boleta) {
+                  · boleta {{ a.boleta }}
+                }
+                @if (a.documento) {
+                  · anular {{ a.documento }}
+                }
+              </li>
+            }
+          </ul>
+        </div>
+      </div>
+    }
+    @if (sinMandar().length) {
+      <div class="pd-aviso mb-3" role="status">
+        <i aria-hidden="true" class="pi pi-wallet"></i>
+        <div>
+          <strong>{{ sinMandar().length === 1 ? 'Hay un anticipo o préstamo pagado' : 'Hay ' + sinMandar().length + ' anticipos o préstamos pagados' }} sin mandar a esta planilla.</strong>
+          Mándalos antes de confirmar la planilla en el ERP, o se quedan sin descontar este mes.
+          <ul class="mt-1 list-disc pl-5">
+            @for (a of sinMandar(); track a.adelantoId) {
+              <li><a class="pm-link" [routerLink]="['/permisos', 'adelantos', a.adelantoId]">{{ a.nombre }}</a>: {{ queCobra(a) }}, {{ bs(a.monto) }}</li>
+            }
+          </ul>
+        </div>
+      </div>
+    }
     <div class="vc-kpis">
       <section class="pm-card vc-kpi">
         <span class="pm-lbl">Con sanción</span>

@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { horaParaErp, planDeCuotas, type EstadoAdelanto } from '@asistencia/domain';
-import type { ErpEnvio } from '@asistencia/db';
+import { horaParaErp, instanteDesdeErp, mesTexto, planDeCuotas, type EstadoAdelanto } from '@asistencia/domain';
+import type { ErpEnvio, Prisma } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { config } from '../config';
 import { erpActivo, leerAjusteErp } from './ajuste-erp';
@@ -14,6 +14,8 @@ interface AdelantoErp {
   paid_amount: number | null;
   return_amount: number | null;
   claimed_amount: number | null;
+  /** Cuando cambio por ultima vez (hora del ERP, sin zona). */
+  modified?: string | null;
 }
 
 /** Lo que se mira para saber si ya se pago o se desconto. */
@@ -106,8 +108,9 @@ export class ErpAdelantosService {
 
   /**
    * Lee del ERP como estan los adelantos en curso (de una persona, o de toda
-   * la empresa) y lo deja en la app: pagado, descontado o anulado. Si el ERP
-   * no responde, queda lo ultimo que se supo.
+   * la empresa) y lo deja en la app: pagado, descontado o anulado. De paso
+   * anota en el estado de cuenta lo que vea de nuevo (ADR-064). Si el ERP no
+   * responde, queda lo ultimo que se supo.
    */
   async refrescar(empresaId: number, empleadoIds?: number[]): Promise<void> {
     if (!(await erpActivo(this.prisma, empresaId))) return;
@@ -124,7 +127,7 @@ export class ErpAdelantosService {
     try {
       delErp = await this.erp.lista<AdelantoErp>(
         'Employee Advance',
-        ['name', 'docstatus', 'status', 'paid_amount', 'return_amount', 'claimed_amount'],
+        ['name', 'docstatus', 'status', 'paid_amount', 'return_amount', 'claimed_amount', 'modified'],
         [['name', 'in', filas.map((f) => f.erpAdelanto!)]],
       );
     } catch (e) {
@@ -132,57 +135,153 @@ export class ErpAdelantosService {
       return;
     }
     const porNombre = new Map(delErp.map((d) => [d.name, d]));
-    const enBoleta = await this.descontadoEnBoletas(empresaId, filas.map((f) => f.id));
+    const enBoleta = await this.cuotasEnBoletas(empresaId, filas.map((f) => f.id));
+    if (enBoleta === null) return;
+    const zona = (await this.prisma.client.empresa.findUnique({ where: { id: empresaId }, select: { timezone: true } }))?.timezone ?? 'America/La_Paz';
     const ahora = new Date();
+    const paraLaCuenta: Array<{ f: (typeof filas)[number]; v: DatosCuenta }> = [];
     for (const f of filas) {
       const d = porNombre.get(f.erpAdelanto!);
+      const cuotas = enBoleta.get(f.id) ?? [];
       // Si alla ya no esta (lo borraron), se trata como anulado.
       let estado: EstadoAdelanto = !d || d.docstatus === 2 ? 'anulado' : estadoDesdeErp(d, Number(f.monto));
-      let devuelto = d ? Number(d.return_amount ?? 0) + Number(d.claimed_amount ?? 0) : Number(f.devuelto);
-      // La planilla del mes confirma boletas sin Entrada de Nomina, y entonces el
-      // ERP sigue diciendo "Pagado": lo que ya entro en una boleta confirmada
-      // tambien cuenta como descontado (ADR-061).
-      const deBoleta = enBoleta.get(f.id) ?? 0;
-      if (estado === 'pagado' && deBoleta > devuelto) {
-        devuelto = deBoleta;
-        if (devuelto >= Number(f.monto) - 0.005) estado = 'descontado';
+      // Lo devuelto: lo de caja (lo que el ERP cuenta, menos las boletas con Entrada de
+      // Nomina, que el ERP ya cuenta) mas todo lo descontado en boletas confirmadas.
+      // La planilla del mes confirma sin Entrada de Nomina, y el ERP sigue en "Pagado" (ADR-061).
+      const deErp = d ? Number(d.return_amount ?? 0) + Number(d.claimed_amount ?? 0) : 0;
+      const conNomina = cuotas.filter((c) => c.conNomina).reduce((s, c) => s + c.monto, 0);
+      const enCaja = Math.max(0, redondear(deErp - conNomina));
+      const deBoleta = redondear(cuotas.reduce((s, c) => s + c.monto, 0));
+      const devuelto = d ? redondear(enCaja + deBoleta) : Number(f.devuelto);
+      if (estado === 'pagado' && devuelto >= Number(f.monto) - 0.005) estado = 'descontado';
+      const cuandoErp = d?.modified ? instanteDesdeErp(d.modified, zona) : ahora;
+      const pagadoEn = f.pagadoEn ?? (estado === 'pagado' || estado === 'descontado' ? cuandoErp : null);
+      if (estado !== f.estado || devuelto !== Number(f.devuelto) || (d?.status ?? null) !== f.erpEstado || !f.erpRevisado) {
+        await this.prisma.client.adelanto.update({
+          where: { id: f.id },
+          data: {
+            estado,
+            devuelto,
+            erpEstado: d?.status ?? 'Borrado',
+            erpRevisado: ahora,
+            ...(pagadoEn && !f.pagadoEn ? { pagadoEn } : {}),
+            ...(estado === 'descontado' && !f.descontadoEn ? { descontadoEn: ahora } : {}),
+          },
+        });
       }
-      if (estado === f.estado && devuelto === Number(f.devuelto) && (d?.status ?? null) === f.erpEstado) continue;
-      await this.prisma.client.adelanto.update({
-        where: { id: f.id },
-        data: {
-          estado,
-          devuelto,
-          erpEstado: d?.status ?? 'Borrado',
-          erpRevisado: ahora,
-          ...(estado === 'pagado' && !f.pagadoEn ? { pagadoEn: ahora } : {}),
-          ...(estado === 'descontado' && !f.descontadoEn ? { descontadoEn: ahora, pagadoEn: f.pagadoEn ?? ahora } : {}),
-        },
-      });
+      if (d && pagadoEn) paraLaCuenta.push({ f, v: { pagado: Number(d.paid_amount ?? f.monto), pagadoEn, cuotas, enCaja, cuandoErp } });
     }
+    await this.anotarCuenta(empresaId, paraLaCuenta);
   }
 
-  /** Por adelanto, cuanto ya se desconto en boletas confirmadas (los Salarios Adicionales que mando la app). */
-  private async descontadoEnBoletas(empresaId: number, adelantoIds: number[]): Promise<Map<number, number>> {
+  /**
+   * Lo que el estado de cuenta todavia no tiene (ADR-064): el pago, cada cuota
+   * mandada, cada cuota descontada en una boleta confirmada y lo devuelto en
+   * caja. La clave hace que volver a mirar no anote dos veces.
+   */
+  private async anotarCuenta(
+    empresaId: number,
+    lista: Array<{ f: { id: number; erpAdelanto: string | null }; v: DatosCuenta }>,
+  ): Promise<void> {
+    if (!lista.length) return;
+    const ids = lista.map((x) => x.f.id);
+    const [mandadas, devueltos] = await Promise.all([
+      this.prisma.client.descuentoMes.findMany({
+        where: { empresaId, concepto: 'adelanto', adelantoId: { in: ids }, erpDocumento: { not: null }, estado: { in: ['enviado', 'fuera'] } },
+        select: { adelantoId: true, mes: true, enviado: true, erpDocumento: true, enviadoEn: true },
+      }),
+      this.prisma.client.adelantoMovimiento.groupBy({ by: ['adelantoId'], where: { adelantoId: { in: ids }, tipo: 'devolucion' }, _sum: { monto: true } }),
+    ]);
+    const yaDevuelto = new Map(devueltos.map((x) => [x.adelantoId, Number(x._sum.monto ?? 0)]));
+    const movimientos: Prisma.AdelantoMovimientoCreateManyInput[] = [];
+    for (const { f, v } of lista) {
+      const nuevaCaja = redondear(v.enCaja - (yaDevuelto.get(f.id) ?? 0));
+      movimientos.push(
+        { empresaId, adelantoId: f.id, tipo: 'pago', clave: 'pago', fecha: v.pagadoEn, monto: v.pagado, documento: f.erpAdelanto, detalle: 'Pagado por Finanzas (ERP)' },
+        ...mandadas
+          .filter((m) => m.adelantoId === f.id)
+          .map((m) => ({
+            empresaId,
+            adelantoId: f.id,
+            tipo: 'cuota_mandada',
+            clave: `mandada:${m.erpDocumento}`,
+            fecha: m.enviadoEn ?? new Date(),
+            monto: Number(m.enviado ?? 0),
+            mes: m.mes,
+            documento: m.erpDocumento,
+            detalle: `Mandada a la planilla de ${mesTexto(m.mes)}`,
+          })),
+        ...v.cuotas.map((c) => ({
+          empresaId,
+          adelantoId: f.id,
+          tipo: 'cuota_descontada',
+          clave: `boleta:${c.adicional}`,
+          fecha: new Date(`${c.fecha}T12:00:00Z`),
+          monto: c.monto,
+          mes: c.mes,
+          documento: c.boleta,
+          detalle: `Descontada en la boleta de ${mesTexto(c.mes)}`,
+        })),
+        ...(nuevaCaja > 0.005
+          ? [{ empresaId, adelantoId: f.id, tipo: 'devolucion', clave: `devolucion:${v.enCaja.toFixed(2)}`, fecha: v.cuandoErp, monto: nuevaCaja, documento: f.erpAdelanto, detalle: 'Devuelto en caja o banco (ERP)' }]
+          : []),
+      );
+    }
+    await this.prisma.client.adelantoMovimiento.createMany({ data: movimientos, skipDuplicates: true });
+  }
+
+  /** Anota un movimiento que vio la app (lo marco RRHH sin ERP, o se mando una cuota). Si ya estaba, no lo repite. */
+  async anotar(empresaId: number, adelantoId: number, m: Omit<Prisma.AdelantoMovimientoCreateManyInput, 'empresaId' | 'adelantoId'>): Promise<void> {
+    await this.prisma.client.adelantoMovimiento.createMany({ data: [{ empresaId, adelantoId, ...m }], skipDuplicates: true });
+  }
+
+  /** Por adelanto, las cuotas que la app mando y ya estan en una boleta confirmada; null si el ERP no responde. */
+  private async cuotasEnBoletas(empresaId: number, adelantoIds: number[]): Promise<Map<number, CuotaEnBoleta[]> | null> {
     const mandados = await this.prisma.client.descuentoMes.findMany({
       where: { empresaId, concepto: 'adelanto', estado: 'enviado', adelantoId: { in: adelantoIds }, erpDocumento: { not: null } },
-      select: { adelantoId: true, erpDocumento: true, enviado: true },
+      select: { adelantoId: true, erpDocumento: true, enviado: true, mes: true },
     });
-    const total = new Map<number, number>();
-    if (!mandados.length) return total;
-    let enBoleta: Map<string, string>;
+    const porAdelanto = new Map<number, CuotaEnBoleta[]>();
+    if (!mandados.length) return porAdelanto;
+    let enBoleta: Map<string, { boleta: string; fecha: string; conNomina: boolean }>;
     try {
       enBoleta = await this.erp.adicionalesEnBoleta(mandados.map((m) => m.erpDocumento!));
     } catch (e) {
+      // Sin saber que se desconto, no se toca nada (mejor que dar por pagado de menos).
       this.log.warn(`No se pudo ver si los adelantos ya estan en una boleta: ${(e as Error).message}`);
-      return total;
+      return null;
     }
     for (const m of mandados) {
-      if (enBoleta.has(m.erpDocumento!)) total.set(m.adelantoId!, (total.get(m.adelantoId!) ?? 0) + Number(m.enviado ?? 0));
+      const b = enBoleta.get(m.erpDocumento!);
+      if (!b) continue;
+      const lista = porAdelanto.get(m.adelantoId!) ?? [];
+      lista.push({ adicional: m.erpDocumento!, monto: Number(m.enviado ?? 0), mes: m.mes, ...b });
+      porAdelanto.set(m.adelantoId!, lista);
     }
-    return total;
+    return porAdelanto;
   }
 }
+
+/** Lo que el estado de cuenta necesita saber de un adelanto, al leerlo del ERP. */
+interface DatosCuenta {
+  pagado: number;
+  pagadoEn: Date;
+  cuotas: CuotaEnBoleta[];
+  enCaja: number;
+  cuandoErp: Date;
+}
+
+/** Una cuota que ya entro en una boleta confirmada. */
+interface CuotaEnBoleta {
+  adicional: string;
+  monto: number;
+  mes: string;
+  boleta: string;
+  fecha: string;
+  conNomina: boolean;
+}
+
+const redondear = (n: number) => Math.round(n * 100) / 100;
 
 /** Adelanto, o prestamo con su plan de cuotas (ADR-062). */
 function queEs(monto: number, cuotas: number): string {

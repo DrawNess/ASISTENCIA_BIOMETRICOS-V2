@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { equipoParaErp, horaParaErp } from './erp-marcas';
+import { equipoParaErp, horaParaErp, instanteDesdeErp } from './erp-marcas';
 
 describe('horaParaErp', () => {
   it('escribe la hora de La Paz (UTC-4) sin zona, como la guarda el ERP', () => {
@@ -23,5 +23,16 @@ describe('equipoParaErp', () => {
 
   it('las marcas a mano dicen de dónde son', () => {
     expect(equipoParaErp({ sucursal: 'LPZ', origen: 'manual' })).toBe('LPZ · manual');
+  });
+});
+
+describe('instanteDesdeErp', () => {
+  it('lee la hora del ERP en la zona de la empresa (La Paz es UTC-4)', () => {
+    expect(instanteDesdeErp('2026-10-06 09:14:56.110562', 'America/La_Paz').toISOString()).toBe('2026-10-06T13:14:56.000Z');
+    expect(instanteDesdeErp('2026-10-06', 'America/La_Paz').toISOString()).toBe('2026-10-06T04:00:00.000Z');
+  });
+  it('es la vuelta de horaParaErp', () => {
+    const t = new Date('2026-03-01T02:30:00Z');
+    expect(instanteDesdeErp(horaParaErp(t, 'America/La_Paz'), 'America/La_Paz').toISOString()).toBe(t.toISOString());
   });
 });

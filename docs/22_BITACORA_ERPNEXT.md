@@ -1264,6 +1264,48 @@ fecha.
 
 ---
 
+## Estado de cuenta y avisos de cobro (2026-10-07, ADR-064)
+
+Objetivo: que cada anticipo o préstamo tenga su historial de plata y que
+RR.HH. se entere si algo pagado no se está descontando.
+
+### En el ERP (`gemmatex-dev`)
+
+- **Revisado, sin cambiar nada:** el usuario de integración lee los
+  adelantos, las boletas y los Salarios Adicionales, pero no los pagos ni
+  los asientos. Por eso la fecha del pago es la del cambio del adelanto, y
+  las devoluciones en caja se deducen de lo que el adelanto da por devuelto.
+- **Creado y anulado por la prueba:**
+  - un préstamo de Jhammil con su pago y una devolución de 200;
+  - sus boletas de septiembre y octubre, su asignación y los Salarios
+    Adicionales;
+  - sueldo de prueba de 5.000, devuelto a 0.
+
+  La planilla de octubre de otras personas (el borrador de Jose Luis) no se
+  tocó.
+- **`adelanto-erp.js` ahora anula al empezar lo que dejaron sus corridas
+  anteriores:**
+  - los adelantos `HR-EAD-2026-00005`, `00018` y `00019`;
+  - sus pagos y sus devoluciones.
+
+  Antes la app los borraba y el ERP los guardaba, y el control veía
+  "adelantos que la app no tiene".
+
+### Cómo se probó (`cobros-f1.js`, 23/23)
+
+1. El préstamo pagado: el estado de cuenta tiene el pago y cuadra.
+2. Septiembre: el aviso "sin mandar" en la pantalla y en la campana, que no
+   se repite el mismo día.
+3. El borrador, la cuota mandada (en una planilla sin confirmar) y la
+   confirmada: debe 500.
+4. Devuelve 200 en caja: debe 300; mirar otra vez no lo anota de nuevo.
+5. Octubre: la última cuota se achica a 300. La boleta confirmada sin ella
+   avisa una sola vez, y "Mandar" no la mete.
+6. Las pantallas: el estado de cuenta, y el aviso arriba en Descuentos al
+   entrar desde la campana (`?mes=`).
+
+---
+
 ## Fase 7c · Préstamos en cuotas (2026-10-06, ADR-062)
 
 Objetivo: un préstamo pedido en la app, pagado en el ERP y descontado una

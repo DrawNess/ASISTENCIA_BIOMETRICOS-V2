@@ -5,6 +5,7 @@ import {
   horaParaErp,
   minutosDeHora,
   cuotaDelMes,
+  mesTexto,
   montoPorDias,
   planillaDesdeErp,
   sancionesDelMes,
@@ -33,6 +34,23 @@ export const COMPONENTES_DESCUENTO = {
 } as const;
 
 type Sancion = 'atrasos' | 'inasistencias';
+
+/** Un anticipo o prestamo que no se esta cobrando en un mes (ADR-064). */
+export interface AvisoCobro {
+  tipo: 'sin_mandar' | 'fuera';
+  mes: string;
+  empleadoId: number;
+  nombre: string;
+  adelantoId: number;
+  cuotas: number;
+  numero: number;
+  /** La cuota (o el anticipo) de ese mes. */
+  monto: number;
+  /** La boleta del mes en el ERP, si ya se armo. */
+  boleta: string | null;
+  /** El Salario Adicional que quedo fuera de la boleta (null si no se mando). */
+  documento: string | null;
+}
 
 const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -85,28 +103,37 @@ export class DescuentosService {
   /** Las sanciones de cada persona del mes, los adelantos por descontar y lo ya mandado. */
   async mes(u: UsuarioSesion, mes: string) {
     this.exigir(u);
-    const { desde, hasta, ultimo, completo } = await this.periodo(u.empresaId, mes);
-    const conErp = await erpActivo(this.prisma, u.empresaId);
-    if (conErp) await this.adelantosErp.refrescar(u.empresaId);
+    const datos = await this.calcular(u.empresaId, mes, tiene(u, 'sueldos.ver'));
+    // Lo que no se esta cobrando (ADR-064): pagados sin mandar y cuotas que quedaron fuera de su boleta.
+    const avisos = datos.conErp ? await this.avisos(u.empresaId, datos) : [];
+    await this.registrarFuera(u.empresaId, avisos);
+    return { ...datos, avisos };
+  }
+
+  /** El mes de toda la empresa, sin sesion: lo usan la pantalla, "Mandar" y el control de cobros de cada dia. */
+  async calcular(empresaId: number, mes: string, conMontos: boolean) {
+    const { desde, hasta, ultimo, completo } = await this.periodo(empresaId, mes);
+    const conErp = await erpActivo(this.prisma, empresaId);
+    if (conErp) await this.adelantosErp.refrescar(empresaId);
     const [reporte, fichas, vinculos, filas, sinGoce, adelantosMandados] = await Promise.all([
-      this.reportes.construir(u.empresaId, desde, hasta),
-      this.prisma.client.empleadoFicha.findMany({ where: { empleado: { empresaId: u.empresaId } }, select: { empleadoId: true, fechaIngreso: true } }),
-      this.prisma.client.erpVinculo.findMany({ where: { empresaId: u.empresaId, erpEmpleado: { not: null } }, select: { empleadoId: true, erpEmpleado: true } }),
-      this.prisma.client.descuentoMes.findMany({ where: { empresaId: u.empresaId, mes } }),
+      this.reportes.construir(empresaId, desde, hasta),
+      this.prisma.client.empleadoFicha.findMany({ where: { empleado: { empresaId: empresaId } }, select: { empleadoId: true, fechaIngreso: true } }),
+      this.prisma.client.erpVinculo.findMany({ where: { empresaId: empresaId, erpEmpleado: { not: null } }, select: { empleadoId: true, erpEmpleado: true } }),
+      this.prisma.client.descuentoMes.findMany({ where: { empresaId: empresaId, mes } }),
       this.prisma.client.permiso.findMany({
-        where: { empresaId: u.empresaId, estado: 'aprobado', tipo: 'permiso_sin_goce', fechaDesde: { lte: new Date(`${ultimo}T00:00:00Z`) }, fechaHasta: { gte: new Date(`${desde}T00:00:00Z`) } },
+        where: { empresaId: empresaId, estado: 'aprobado', tipo: 'permiso_sin_goce', fechaDesde: { lte: new Date(`${ultimo}T00:00:00Z`) }, fechaHasta: { gte: new Date(`${desde}T00:00:00Z`) } },
         select: { empleadoId: true, fechaDesde: true, fechaHasta: true, medioDia: true },
       }),
       // Lo ya mandado a la planilla, de este mes o de otros: un adelanto va una vez; un prestamo, una cuota por mes.
       this.prisma.client.descuentoMes.findMany({
-        where: { empresaId: u.empresaId, concepto: 'adelanto', estado: 'enviado' },
+        where: { empresaId: empresaId, concepto: 'adelanto', estado: 'enviado' },
         select: { adelantoId: true, mes: true, erpDocumento: true, enviado: true },
       }),
     ]);
     // Los pagados por descontar, y los que ya se mandaron este mes (para seguir viendolos ya descontados).
     const adelantos = await this.prisma.client.adelanto.findMany({
       where: {
-        empresaId: u.empresaId,
+        empresaId: empresaId,
         erpAdelanto: { not: null },
         OR: [{ estado: 'pagado' }, { id: { in: filas.filter((f) => f.concepto === 'adelanto' && f.estado === 'enviado').map((f) => f.adelantoId!) } }],
       },
@@ -226,7 +253,7 @@ export class DescuentosService {
 
     // El admin ve tambien los montos (salen del sueldo, que solo ve el admin).
     let montos: Map<number, { atrasos: number; inasistencias: number; sueldo: number }> | null = null;
-    if (tiene(u, 'sueldos.ver') && conErp) {
+    if (conMontos && conErp) {
       montos = new Map();
       const conDescuento = personas.filter((p) => p.erpEmpleado && (p.atrasos.final > 0 || p.inasistencias.final > 0));
       for (const p of conDescuento) {
@@ -278,7 +305,7 @@ export class DescuentosService {
     if (!(await erpActivo(this.prisma, u.empresaId))) throw new BadRequestException('La integración con el ERP está apagada');
     const compania = (await leerAjusteErp(this.prisma, u.empresaId)).compania || config.erp.compania;
     if (!compania) throw new BadRequestException('Falta elegir la compañía del ERP');
-    const datos = await this.mes(u, mes);
+    const datos = await this.calcular(u.empresaId, mes, false);
     const fechaPlanilla = datos.ultimo;
     const r = { mandados: 0, iguales: 0, anulados: 0, errores: [] as Array<{ nombre: string; concepto: string; error: string }> };
 
@@ -374,6 +401,16 @@ export class DescuentosService {
           });
           r.mandados++;
           await this.guardar(u, p.empleadoId, mes, 'adelanto', clave, { adelantoId: a.id, enviado: a.pendiente, erpDocumento: documento, estado: 'enviado', ultimoError: null, enviadoEn: new Date() });
+          // Al estado de cuenta (ADR-064): la cuota quedo programada en la planilla del mes.
+          await this.adelantosErp.anotar(u.empresaId, a.id, {
+            tipo: 'cuota_mandada',
+            clave: `mandada:${documento}`,
+            fecha: new Date(),
+            monto: a.pendiente,
+            mes,
+            documento,
+            detalle: a.cuotas > 1 ? `Cuota ${a.numero} de ${a.cuotas}: mandada a la planilla de ${mesTexto(mes)}` : `Mandada a la planilla de ${mesTexto(mes)}`,
+          });
         } catch (e) {
           const error = mensajeDeMandar(e as Error);
           r.errores.push({ nombre: p.nombre, concepto, error });
@@ -384,6 +421,71 @@ export class DescuentosService {
     await this.auditar(u, 'descuentos.mandar', mes, { mandados: r.mandados, iguales: r.iguales, anulados: r.anulados, errores: r.errores.length });
     this.log.log(`Descuentos de ${mes}: ${r.mandados} al ERP, ${r.iguales} iguales, ${r.anulados} anulados, ${r.errores.length} con error`);
     return r;
+  }
+
+  /**
+   * Lo que no se esta cobrando en un mes (ADR-064):
+   * - 'sin_mandar': un anticipo o prestamo pagado cuya cuota del mes no se mando, y la boleta todavia no se confirmo;
+   * - 'fuera': la boleta del mes ya se confirmo sin la cuota (no se mando, o se mando y no entro).
+   * Lo que no se mando pasa solo al mes siguiente; lo mandado que quedo fuera hay que anularlo en el ERP.
+   */
+  async avisos(empresaId: number, datos: Awaited<ReturnType<DescuentosService['calcular']>>): Promise<AvisoCobro[]> {
+    const avisos: AvisoCobro[] = [];
+    const mandadosConBoleta: Array<{ aviso: AvisoCobro; documento: string }> = [];
+    for (const p of datos.personas) {
+      if (!p.erpEmpleado) continue;
+      for (const a of p.adelantos) {
+        const base: AvisoCobro = {
+          tipo: 'sin_mandar',
+          mes: datos.mes,
+          empleadoId: p.empleadoId,
+          nombre: p.nombre,
+          adelantoId: a.id,
+          cuotas: a.cuotas,
+          numero: a.numero,
+          monto: a.pendiente,
+          boleta: p.boleta?.nombre ?? null,
+          documento: null,
+        };
+        const mandado = a.envio?.estado === 'enviado';
+        // Un anticipo de una cuota mandado en otro mes ya se esta cobrando alla.
+        if (mandado && a.envio?.mes !== datos.mes) continue;
+        if (mandado) {
+          if (p.boleta?.confirmada && a.envio?.documento) mandadosConBoleta.push({ aviso: { ...base, tipo: 'fuera' }, documento: a.envio.documento });
+        } else avisos.push(p.boleta?.confirmada ? { ...base, tipo: 'fuera' } : base);
+      }
+    }
+    if (mandadosConBoleta.length) {
+      try {
+        const enBoleta = await this.erp.adicionalesEnBoleta(mandadosConBoleta.map((m) => m.documento));
+        for (const m of mandadosConBoleta) if (!enBoleta.has(m.documento)) avisos.push({ ...m.aviso, documento: m.documento });
+      } catch (e) {
+        this.log.warn(`No se pudo revisar las boletas de ${datos.mes}: ${(e as Error).message}`);
+      }
+    }
+    return avisos;
+  }
+
+  /**
+   * Lo mandado que quedo fuera de una boleta confirmada deja de contar como
+   * cobrado (asi la cuota vuelve al mes siguiente) y queda en el estado de cuenta.
+   */
+  async registrarFuera(empresaId: number, avisos: AvisoCobro[]): Promise<void> {
+    for (const a of avisos.filter((x) => x.tipo === 'fuera' && x.documento)) {
+      await this.prisma.client.descuentoMes.updateMany({
+        where: { empresaId, concepto: 'adelanto', adelantoId: a.adelantoId, mes: a.mes, erpDocumento: a.documento, estado: 'enviado' },
+        data: { estado: 'fuera', ultimoError: `La boleta ${a.boleta ?? ''} se confirmó sin este descuento: hay que anular ${a.documento} en el ERP` },
+      });
+      await this.adelantosErp.anotar(empresaId, a.adelantoId, {
+        tipo: 'cuota_fuera',
+        clave: `fuera:${a.documento}`,
+        fecha: new Date(),
+        monto: a.monto,
+        mes: a.mes,
+        documento: a.documento,
+        detalle: `Quedó fuera de la boleta de ${mesTexto(a.mes)}: va en la planilla siguiente`,
+      });
+    }
   }
 
   private async sueldo(erpEmpleado: string): Promise<number> {

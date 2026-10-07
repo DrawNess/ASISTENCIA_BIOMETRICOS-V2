@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { CheckboxModule } from 'primeng/checkbox';
 import { DialogModule } from 'primeng/dialog';
@@ -11,7 +12,21 @@ import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { mesLargo } from '../permisos/permiso-vista';
 
-type Estado = 'pendiente' | 'enviado' | 'error' | 'anulado';
+type Estado = 'pendiente' | 'enviado' | 'error' | 'anulado' | 'fuera';
+
+/** Un anticipo o prestamo que no se esta cobrando en el mes (ADR-064). */
+interface AvisoCobro {
+  tipo: 'sin_mandar' | 'fuera';
+  mes: string;
+  empleadoId: number;
+  nombre: string;
+  adelantoId: number;
+  cuotas: number;
+  numero: number;
+  monto: number;
+  boleta: string | null;
+  documento: string | null;
+}
 
 interface Envio {
   estado: Estado;
@@ -67,6 +82,8 @@ interface Persona {
 
 interface Mes {
   mes: string;
+  /** Lo pagado que no se esta cobrando (ADR-064). */
+  avisos: AvisoCobro[];
   desde: string;
   hasta: string;
   ultimo: string;
@@ -91,7 +108,7 @@ const TIPO_DIA: Record<SancionDia['tipo'], string> = {
  */
 @Component({
   selector: 'app-descuentos',
-  imports: [FormsModule, ButtonModule, CheckboxModule, DialogModule, InputNumberModule, InputTextModule],
+  imports: [FormsModule, RouterLink, ButtonModule, CheckboxModule, DialogModule, InputNumberModule, InputTextModule],
   templateUrl: './descuentos.html',
 })
 export class Descuentos implements OnInit {
@@ -103,7 +120,11 @@ export class Descuentos implements OnInit {
   readonly conMontos = this.auth.tiene('sueldos.ver');
   readonly tipoDia = TIPO_DIA;
 
-  readonly mes = signal(mesActual());
+  private readonly ruta = inject(ActivatedRoute);
+  // Desde un aviso de la campana se llega con ?mes=AAAA-MM.
+  readonly mes = signal(/^\d{4}-\d{2}$/.test(this.ruta.snapshot.queryParamMap.get('mes') ?? '') ? this.ruta.snapshot.queryParamMap.get('mes')! : mesActual());
+  readonly sinMandar = computed(() => (this.datos()?.avisos ?? []).filter((a) => a.tipo === 'sin_mandar'));
+  readonly fuera = computed(() => (this.datos()?.avisos ?? []).filter((a) => a.tipo === 'fuera'));
   readonly datos = signal<Mes | null>(null);
   readonly cargando = signal(false);
   readonly soloConDescuento = signal(true);
@@ -248,11 +269,17 @@ export class Descuentos implements OnInit {
     if (e.estado === 'enviado') return `${e.documento ?? 'En el ERP'}${e.error ? ' · no se pudo cambiar' : ''}`;
     if (e.estado === 'error') return 'Error';
     if (e.estado === 'anulado') return 'Anulado';
+    if (e.estado === 'fuera') return 'Quedó fuera de la boleta';
     return '';
   }
 
   dias(n: number): string {
     return n.toLocaleString('es-BO', { maximumFractionDigits: 1 });
+  }
+
+  /** "Cuota 2 de 6 del préstamo" o "el anticipo". */
+  queCobra(a: AvisoCobro): string {
+    return a.cuotas > 1 ? `cuota ${a.numero} de ${a.cuotas} del préstamo` : 'el anticipo';
   }
 
   bs(n: number): string {

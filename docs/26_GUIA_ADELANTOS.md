@@ -49,6 +49,21 @@ adelantos) y el ADR-062 (los préstamos en cuotas).
 - **"Pasa el límite" no se puede aprobar.** Pasa si, desde que se pidió,
   bajó el sueldo o se aprobó otro adelanto.
 
+## Estado de cuenta y avisos (ADR-064)
+
+- **Cada anticipo o préstamo tiene su estado de cuenta** en su página:
+  - lo pagado, lo descontado en boletas, lo devuelto en caja, lo que está en
+    una planilla sin confirmar y lo que se debe;
+  - abajo, cada movimiento con su fecha, su documento y el saldo después.
+
+  Lo ven la persona, RR.HH. y el admin.
+- **Si no cuadra con el adelanto,** el detalle lo dice en rojo: hay que
+  revisarlo con el ERP.
+- **Avisos a RR.HH. en la campana,** del control de cobros de cada día:
+  - "Descuentos por mandar": algo pagado sin mandar a la planilla del mes;
+  - "Una boleta salió sin descontar": la boleta se confirmó sin la cuota.
+  Los mismos avisos están arriba en Descuentos del mes.
+
 ## Préstamos en cuotas
 
 - **Un préstamo es un adelanto que se descuenta en cuotas mensuales.** Al

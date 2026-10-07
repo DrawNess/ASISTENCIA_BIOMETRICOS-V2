@@ -91,6 +91,8 @@ const TITULO_AVISO: Record<string, string> = {
   adelanto_pendiente: 'Adelanto por aprobar',
   adelanto_aprobado: 'Adelanto aprobado',
   adelanto_rechazado: 'Adelanto rechazado',
+  cobros_sin_mandar: 'Descuentos por mandar',
+  cobro_fuera: 'Una boleta salió sin descontar',
 };
 
 /** Celda del mini calendario de permisos (estilo Bizneo). */
@@ -841,6 +843,7 @@ export class Inicio implements OnInit, OnDestroy {
 
   rutaAviso(a: AvisoLite): string {
     if (a.plantilla === 'erp_control') return '/configuracion';
+    if (a.plantilla.startsWith('cobro')) return '/descuentos';
     if (a.plantilla.startsWith('adelanto')) {
       const id = (a.payload as { adelantoId?: number } | null)?.adelantoId;
       return id ? `/permisos/adelantos/${id}` : '/permisos';

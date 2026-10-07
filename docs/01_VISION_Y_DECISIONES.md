@@ -2752,3 +2752,98 @@ falta.**
   los anticipos y préstamos por aprobar.
 - **Las solicitudes viejas** conservan su tipo, y las pendientes se aprueban
   como antes.
+
+## ADR-064 · Estado de cuenta y avisos de cobro de anticipos y préstamos (2026-10-07)
+
+**Contexto.**
+- **Lo que preguntó el usuario:** "Tenemos ese control de los pagos? En qué
+  etapa de cobro vamos? … Son cosas delicadas que no deben fallar". Después
+  de la revisión dijo: "arranca por el estado de cuenta y los avisos".
+- **Los huecos que se encontraron:**
+  - no había un historial de cada movimiento de plata, solo un "devuelto"
+    total;
+  - si RRHH no mandaba la cuota antes de confirmar la planilla, nadie se
+    enteraba;
+  - una boleta confirmada sin la cuota no avisaba;
+  - si se devolvía en caja y en boleta, la app tomaba solo la mayor de las
+    dos cantidades, no la suma.
+- **El usuario de integración no lee pagos ni asientos** (Payment Entry,
+  Journal Entry) en el ERP. Sí lee los adelantos, las boletas y los Salarios
+  Adicionales.
+
+**Decisión.**
+- **Estado de cuenta** (tabla `adelanto_movimiento`): cada movimiento con
+  la mejor fecha conocida y una clave que impide anotarlo dos veces.
+  - **Pago:** la fecha en que el ERP cambió el adelanto a "Paid" (su
+    `modified`, leído en la zona de la empresa).
+  - **Cuota mandada:** al mandarla desde Descuentos del mes.
+  - **Cuota descontada:** cuando aparece en una boleta confirmada, con la
+    fecha y el número de la boleta.
+  - **Devolución en caja:** lo que el ERP da por devuelto, menos lo de las
+    boletas con Entrada de Nómina, que el ERP ya cuenta.
+  - **Cuota fuera de la boleta:** se mandó pero la boleta se confirmó sin
+    ella.
+
+  Sin ERP también se anota lo que RRHH marca a mano, con su nombre.
+- **Lo devuelto es caja más boletas.** Antes se tomaba la mayor de las dos
+  cantidades.
+- **El estado de cuenta se compara con el adelanto.** Si no cuadra al
+  centavo, el detalle lo dice en rojo ("No cuadra: … hay que revisarlo con
+  el ERP").
+- **Avisos de cobro** (`DescuentosService.avisos`):
+  - **Sin mandar:** un anticipo o préstamo pagado cuya cuota del mes no se
+    mandó, con la boleta sin confirmar.
+  - **Fuera:** la boleta del mes ya se confirmó sin la cuota.
+    - Si no se mandó, la cuota pasa sola a la planilla siguiente.
+    - Si se mandó y no entró, el registro queda "fuera". Deja de contar como
+      cobrado, así vuelve al mes siguiente, y el aviso dice qué Salario
+      Adicional anular en el ERP.
+  - Se ven arriba en Descuentos del mes.
+- **Control de cobros de cada día** (`CobrosAvisosService`, desde las 8 de
+  la empresa; también `POST /descuentos/cobros/revisar`):
+  - lee el ERP, así los pagos y las devoluciones quedan al día aunque nadie
+    abra la pantalla;
+  - revisa el mes anterior y el actual, y avisa en la campana a quien maneja
+    los descuentos:
+    - **"Descuentos por mandar":** una vez por día, cuando ya hay borradores
+      de la planilla, en los últimos 5 días del mes o si el mes ya pasó;
+    - **"Una boleta salió sin descontar":** una sola vez por cuota.
+  - Los avisos llevan a Descuentos del mes en ese mes (`?mes=`).
+
+**Implementación:**
+- **dominio:** `estadoDeCuenta`, `cuadra` y `mesTexto` (`adelantos/cuenta.ts`),
+  e `instanteDesdeErp`;
+- **base:** migración `20261007120000_adelanto_movimiento`;
+- **API:**
+  - `ErpAdelantosService.refrescar` anota el estado de cuenta en lote;
+  - `ErpnextCliente.adicionalesEnBoleta` trae la fecha de la boleta y si tuvo
+    Entrada de Nómina;
+  - `DescuentosService.calcular` (sin sesión), `avisos` y `registrarFuera`;
+  - `CobrosAvisosService`;
+- **web:**
+  - "Estado de cuenta" en el detalle del anticipo o préstamo;
+  - los avisos en Descuentos del mes;
+  - los avisos `cobros_sin_mandar` y `cobro_fuera` en la campana.
+
+**Verificado en 8083 contra `gemmatex-dev` (`cobros-f1.js`, 23/23).**
+- Un préstamo de 1.000 en 2 cuotas, pagado.
+- **Septiembre:**
+  - el aviso de "sin mandar", que no se repite el mismo día;
+  - el borrador, la cuota mandada (programada) y la confirmada (debe 500).
+- **Una devolución de 200 en caja:** debe 300, cuadra.
+- **Octubre:**
+  - la última cuota se achica a 300;
+  - la boleta confirmada sin ella avisa una sola vez;
+  - "Mandar" no la mete.
+- **Las pantallas:** el estado de cuenta y el aviso arriba en Descuentos.
+- Solo se armaron boletas de Jhammil; el borrador de octubre de Jose Luis no
+  se tocó.
+- También pasan `adelanto-erp.js` (18/18), `adelantos-7b.js` (61/61),
+  `solicitudes-f3.js` (21/21) y el dominio (185).
+
+**Pendiente (de la revisión):**
+- el control de cada noche con montos (hoy cuenta documentos);
+- el aviso de una baja con deuda;
+- llevar las pruebas al repositorio;
+- en el ERP, que la Planilla del mes haga el asiento y el permiso de
+  anular.

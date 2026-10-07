@@ -46,6 +46,16 @@ interface NotifPayload {
   areas?: string[];
   /** Anticipos y prestamos (ADR-059). */
   adelantoId?: number;
+  /** Control de cobros (ADR-064). */
+  mes?: string;
+  mesTexto?: string;
+  cantidad?: number;
+  total?: string;
+  nombres?: string[];
+  monto?: string;
+  prestamo?: boolean;
+  boleta?: string | null;
+  documento?: string | null;
 }
 
 /** Un anticipo o prestamo abre su pagina en Solicitudes (ADR-063). */
@@ -98,6 +108,18 @@ const AVISOS: Record<
     titulo: 'Adelanto aprobado',
     detalle: () => 'RRHH aprobo tu pedido. Finanzas lo va a pagar.',
     ruta: rutaAdelanto,
+  },
+  cobros_sin_mandar: {
+    titulo: 'Descuentos por mandar',
+    detalle: (p) =>
+      `${p.cantidad === 1 ? 'Un anticipo o préstamo pagado' : `${p.cantidad ?? 'Varios'} anticipos o préstamos pagados`} sin mandar a la planilla de ${p.mesTexto ?? 'este mes'} (${p.total ?? ''}). Mándalos antes de confirmarla.`,
+    ruta: (p) => (p.mes ? `/descuentos?mes=${p.mes}` : '/descuentos'),
+  },
+  cobro_fuera: {
+    titulo: 'Una boleta salió sin descontar',
+    detalle: (p) =>
+      `La boleta de ${p.mesTexto ?? ''} de ${p.de ?? 'alguien'} se confirmó sin ${p.prestamo ? 'la cuota del préstamo' : 'el anticipo'} (${p.monto ?? ''}).${p.documento ? ` Hay que anular ${p.documento} en el ERP.` : ' Va en la planilla siguiente.'}`,
+    ruta: (p) => (p.mes ? `/descuentos?mes=${p.mes}` : '/descuentos'),
   },
   adelanto_rechazado: {
     titulo: 'Adelanto rechazado',

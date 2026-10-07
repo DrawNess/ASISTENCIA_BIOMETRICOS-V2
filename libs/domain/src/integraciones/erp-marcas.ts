@@ -27,6 +27,21 @@ export function horaParaErp(instante: Date, zona: string): string {
   return `${p('year')}-${p('month')}-${p('day')} ${p('hour')}:${p('minute')}:${p('second')}`;
 }
 
+/**
+ * Al reves: un instante a partir de la hora que guarda el ERP
+ * ('YYYY-MM-DD HH:mm:ss[.ffffff]', sin zona, en la de la empresa).
+ */
+export function instanteDesdeErp(texto: string, zona: string): Date {
+  const [d, h = '00:00:00'] = texto.trim().split(/[ T]/);
+  const [a, m, dia] = d!.split('-').map(Number) as [number, number, number];
+  const [hh, mm, ss] = h.split(':').map((x) => Math.floor(Number(x))) as [number, number, number];
+  const supuesto = Date.UTC(a, m - 1, dia, hh, mm, ss || 0);
+  // Cuanto se corre la zona en ese momento: la hora local de "supuesto" contra "supuesto".
+  const local = horaParaErp(new Date(supuesto), zona);
+  const comoUtc = Date.parse(`${local.replace(' ', 'T')}Z`);
+  return new Date(supuesto - (comoUtc - supuesto));
+}
+
 export interface OrigenMarcaErp {
   /** Codigo de la sucursal del equipo (o de la persona, si la marca es manual). */
   sucursal: string;

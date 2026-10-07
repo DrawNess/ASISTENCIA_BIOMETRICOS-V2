@@ -66,7 +66,9 @@ vacaciones" y "Adelantos"). Las decisiones están en el ADR-063.
   - el recorrido y el motivo;
   - lo descontado y lo que se mandó a cada planilla;
   - para RR.HH., lo que debe y el límite. Sin ERP, también "Marcar pagado" y
-    "Marcar descontado".
+    "Marcar descontado";
+  - **el estado de cuenta** (ADR-064): cada movimiento de plata con su fecha
+    y lo que se debe después.
 
 ## Lo que no cambió
 

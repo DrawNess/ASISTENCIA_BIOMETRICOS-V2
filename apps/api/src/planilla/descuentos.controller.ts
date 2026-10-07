@@ -5,6 +5,7 @@ import { SessionGuard } from '../auth/session.guard';
 import { Permiso, RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
 import { DescuentosService } from './descuentos.service';
+import { CobrosAvisosService } from './cobros-avisos.service';
 
 const diasSchema = z.number().min(0).max(31).multipleOf(0.5, 'Los días van de medio en medio').nullable().optional();
 const ajusteSchema = z.object({
@@ -18,7 +19,17 @@ const ajusteSchema = z.object({
 @UseGuards(SessionGuard, RolesGuard)
 @Permiso('descuentos.gestionar')
 export class DescuentosController {
-  constructor(private readonly descuentos: DescuentosService) {}
+  constructor(
+    private readonly descuentos: DescuentosService,
+    private readonly cobros: CobrosAvisosService,
+  ) {}
+
+  /** El control de cobros de cada dia, ahora (ADR-064): lee el ERP, revisa el mes anterior y el actual, y avisa. */
+  @Post('cobros/revisar')
+  @HttpCode(200)
+  revisarCobros(@UsuarioActual() u: UsuarioSesion) {
+    return this.cobros.revisar(u.empresaId);
+  }
 
   @Get(':mes')
   mes(@UsuarioActual() u: UsuarioSesion, @Param('mes') mes: string) {

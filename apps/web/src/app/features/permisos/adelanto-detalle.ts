@@ -15,6 +15,26 @@ interface DetalleAdelanto extends Omit<AdelantoDto, 'debe' | 'limite'> {
   debe: number | null;
   limite: { entra: boolean; motivo: string | null; tope?: number; disponible?: number } | null;
   descuentos: Array<{ mes: string; monto: number; documento: string | null; estado: string }>;
+  /** El estado de cuenta (ADR-064). */
+  cuenta: {
+    filas: Array<{
+      tipo: 'pago' | 'cuota_mandada' | 'cuota_descontada' | 'devolucion' | 'cuota_fuera';
+      fecha: string;
+      monto: number;
+      mes: string | null;
+      documento: string | null;
+      detalle: string | null;
+      efecto: number;
+      saldo: number;
+    }>;
+    pagado: number;
+    descontado: number;
+    devueltoEnCaja: number;
+    programado: number;
+    debe: number;
+    /** Si cuadra con lo que dice el adelanto; si no, hay algo que revisar. */
+    cuadra: boolean;
+  };
   puede: { aprobar: boolean; rechazar: boolean; cancelar: boolean; marcarPagado: boolean; marcarDescontado: boolean };
 }
 
@@ -119,6 +139,21 @@ export class AdelantoDetalle implements OnInit {
     });
     return hitos;
   });
+
+  /** Como se llama cada movimiento en el estado de cuenta. */
+  readonly nombreMovimiento: Record<string, string> = {
+    pago: 'Pago',
+    cuota_mandada: 'Cuota mandada a la planilla',
+    cuota_descontada: 'Descontado en la boleta',
+    devolucion: 'Devolución en caja',
+    cuota_fuera: 'Quedó fuera de la boleta',
+  };
+
+  /** "6 oct 2026" (un momento: fecha local). */
+  fechaCorta(iso: string): string {
+    const f = new Date(iso);
+    return `${f.getDate()} ${['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][f.getMonth()]} ${f.getFullYear()}`;
+  }
 
   /** "octubre 2026" */
   mes(m: string): string {

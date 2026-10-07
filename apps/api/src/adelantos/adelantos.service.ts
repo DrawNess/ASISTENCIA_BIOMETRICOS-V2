@@ -5,7 +5,10 @@ import {
   ESTADOS_ADELANTO,
   MOTIVOS_SIN_ADELANTO,
   REGLAS_ADELANTO,
+  cuadra,
   dentroDelLimite,
+  estadoDeCuenta,
+  type TipoMovimiento,
   deudaAdelantos,
   limiteAdelanto,
   planDeCuotas,
@@ -149,11 +152,25 @@ export class AdelantosService {
     }
     const envio = await this.prisma.client.erpEnvio.findUnique({ where: { empresaId_clave: { empresaId: u.empresaId, clave: `adelanto:${id}` } } });
     const manual = !fila.erpAdelanto && (!envio || envio.estado === 'error');
+    // El estado de cuenta (ADR-064): lo que paso con la plata, y si cuadra con el adelanto.
+    const movimientos = await this.prisma.client.adelantoMovimiento.findMany({ where: { adelantoId: id }, orderBy: [{ fecha: 'asc' }, { id: 'asc' }] });
+    const cuenta = estadoDeCuenta(
+      movimientos.map((m) => ({
+        tipo: m.tipo as TipoMovimiento,
+        fecha: m.fecha.toISOString(),
+        monto: Number(m.monto),
+        mes: m.mes,
+        documento: m.documento,
+        detalle: m.detalle,
+      })),
+    );
+    const pagado = ['pagado', 'descontado'].includes(fila.estado);
     return {
       ...dto,
       solicitadoPor: null,
       debe,
       limite,
+      cuenta: { ...cuenta, cuadra: cuadra(cuenta, { monto: Number(fila.monto), devuelto: Number(fila.devuelto), pagado }) },
       descuentos: descuentos.map((d) => ({ mes: d.mes, monto: Number(d.enviado ?? 0), documento: d.erpDocumento, estado: d.estado })),
       puede: {
         aprobar: aprueba && fila.estado === 'solicitado' && !propio,
@@ -273,6 +290,24 @@ export class AdelantosService {
       data = { estado, devuelto: a.monto, descontadoEn: ahora, pagadoEn: a.pagadoEn ?? ahora };
     } else throw new BadRequestException(`No se puede pasar de "${ESTADOS_ADELANTO[a.estado]}" a "${ESTADOS_ADELANTO[estado]}"`);
     const r = await this.prisma.client.adelanto.update({ where: { id }, data, include: INCLUIR });
+    // El estado de cuenta, tambien sin ERP (ADR-064): lo que RRHH marco, con su nombre.
+    const quien = u.nombreCompleto || u.email;
+    await this.adelantosErp.anotar(u.empresaId, id, {
+      tipo: 'pago',
+      clave: 'pago',
+      fecha: a.pagadoEn ?? ahora,
+      monto: a.monto,
+      detalle: `Marcado pagado por ${quien} (sin ERP)`,
+    });
+    if (estado === 'descontado') {
+      await this.adelantosErp.anotar(u.empresaId, id, {
+        tipo: 'cuota_descontada',
+        clave: 'manual',
+        fecha: ahora,
+        monto: Number(a.monto) - Number(a.devuelto),
+        detalle: `Marcado descontado por ${quien} (sin ERP)`,
+      });
+    }
     await this.auditar(u, id, `adelanto.marcar_${estado}`);
     return (await this.dtos(u.empresaId, [r]))[0]!;
   }

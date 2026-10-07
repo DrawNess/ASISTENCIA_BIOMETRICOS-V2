@@ -76,6 +76,18 @@ ADR-061.
 6. **En el ERP, confirma la Planilla del mes.** Cada boleta se recalcula y
    suma lo que mandaste.
 
+## Los avisos (ADR-064)
+
+- **Arriba en la pantalla:**
+  - "Hay N anticipos o préstamos pagados sin mandar a esta planilla":
+    mándalos antes de confirmar la planilla en el ERP;
+  - "Una boleta se confirmó sin lo que había que descontar": lo que no se
+    mandó pasa solo a la planilla siguiente; lo mandado que quedó fuera hay
+    que anularlo en el ERP (el aviso dice cuál).
+- **En la campana, todos los días desde las 8:** los mismos avisos, del mes
+  anterior y del actual. "Por mandar" sale cuando ya hay borradores de la
+  planilla o se acerca el fin de mes.
+
 ## Después de mandar
 
 - **La columna ERP** dice qué documento quedó en el ERP para cada concepto,

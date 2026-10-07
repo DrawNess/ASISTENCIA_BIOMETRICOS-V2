@@ -353,18 +353,22 @@ export class ErpnextCliente {
     );
   }
 
-  /** De estos Salarios Adicionales, los que ya estan en una boleta confirmada: el Salario Adicional y su boleta. */
-  async adicionalesEnBoleta(adicionales: string[]): Promise<Map<string, string>> {
+  /**
+   * De estos Salarios Adicionales, los que ya estan en una boleta confirmada:
+   * la boleta, su fecha y si tuvo Entrada de Nomina (si la tuvo, el ERP ya
+   * cuenta ese descuento como devolucion del anticipo).
+   */
+  async adicionalesEnBoleta(adicionales: string[]): Promise<Map<string, { boleta: string; fecha: string; conNomina: boolean }>> {
     if (!adicionales.length) return new Map();
-    const filas = await this.lista<{ name: string; additional_salary: string }>(
+    const filas = await this.lista<{ name: string; additional_salary: string; posting_date: string; payroll_entry: string | null }>(
       'Salary Slip',
-      ['name', '`tabSalary Detail`.additional_salary'],
+      ['name', '`tabSalary Detail`.additional_salary', 'posting_date', 'payroll_entry'],
       [
         ['Salary Detail', 'additional_salary', 'in', adicionales],
         ['docstatus', '=', 1],
       ],
     );
-    return new Map(filas.map((f) => [f.additional_salary, f.name]));
+    return new Map(filas.map((f) => [f.additional_salary, { boleta: f.name, fecha: f.posting_date, conNomina: !!f.payroll_entry }]));
   }
 
   // ---------- genericos (fase 4, ADR-051) ----------

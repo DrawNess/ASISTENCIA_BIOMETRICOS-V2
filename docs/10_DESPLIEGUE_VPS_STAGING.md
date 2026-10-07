@@ -474,7 +474,9 @@ el ERP como dice `22_BITACORA_ERPNEXT.md`, fase 4b.
   - las vacaciones se piden con 3 días hábiles de anticipación.
 
   Avisar a la gente y a RR.HH. antes de desplegar (`28_GUIA_SOLICITUDES.md`).
-- **Cinco migraciones nuevas,** que aplica `deploy.sh` en el paso 3. Sin
+- **Estado de cuenta y avisos de cobro (ADR-064):** el control de cobros corre
+  solo cada día desde las 8 si la integración está prendida.
+- **Seis migraciones nuevas,** que aplica `deploy.sh` en el paso 3. Sin
   dependencias nuevas:
   - `20261003120000_adelanto` (la tabla `adelanto`);
   - `20261005120000_vacaciones_kardex` (documento en permisos y ajustes, y la
@@ -482,7 +484,8 @@ el ERP como dice `22_BITACORA_ERPNEXT.md`, fase 4b.
   - `20261005200000_descuento_mes` (la tabla `descuento_mes`);
   - `20261006120000_adelanto_cuotas` (las cuotas de un préstamo);
   - `20261006180000_permiso_sin_calificar` (el tipo "permiso", la pista y el
-    tipo pedido).
+    tipo pedido);
+  - `20261007120000_adelanto_movimiento` (el estado de cuenta).
 
 **Pasos en el VPS:**
 1. `git pull --ff-only origin master`.
