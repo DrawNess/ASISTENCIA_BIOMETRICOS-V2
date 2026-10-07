@@ -465,29 +465,39 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
           detail: cambio.asistencia ? 'Se mandan los días calculados hasta ayer' : 'No se manda ni se anula nada en el ERP',
         });
       }
-      if (cambio.permisos !== undefined) {
+      // "Prender todo" de Solicitudes al ERP (ADR-065): un solo aviso, no tres.
+      const todo = cambio.permisos === true && cambio.vacaciones === true && cambio.adelantos === true;
+      if (todo) {
+        this.toast.add({
+          severity: 'success',
+          summary: 'Solicitudes al ERP prendido',
+          detail: 'Permisos y vacaciones, saldos de vacaciones, y anticipos y préstamos van al ERP',
+        });
+      }
+      if (cambio.permisos !== undefined && !todo) {
         this.toast.add({
           severity: 'success',
           summary: cambio.permisos ? 'Permisos al ERP prendido' : 'Permisos al ERP apagado',
           detail: cambio.permisos ? 'Primero se prepara el ERP; después van las licencias' : 'No se manda ni se anula nada en el ERP',
         });
       }
-      if (cambio.vacaciones !== undefined) {
+      if (cambio.vacaciones !== undefined && !todo) {
         this.toast.add({
           severity: 'success',
           summary: cambio.vacaciones ? 'Saldos de vacaciones al ERP prendido' : 'Saldos de vacaciones al ERP apagado',
           detail: cambio.vacaciones ? 'Va una asignación por persona; las licencias ya mandadas la consumen' : 'No se manda ni se cambia nada en el ERP',
         });
       }
-      if (cambio.adelantos !== undefined) {
+      if (cambio.adelantos !== undefined && !todo) {
         this.toast.add({
           severity: 'success',
-          summary: cambio.adelantos ? 'Adelantos al ERP prendido' : 'Adelantos al ERP apagado',
+          summary: cambio.adelantos ? 'Anticipos y préstamos al ERP prendido' : 'Anticipos y préstamos al ERP apagado',
           detail: cambio.adelantos
-            ? 'Cada adelanto que RRHH apruebe va al ERP para que Finanzas lo pague'
+            ? 'Cada anticipo o préstamo que RRHH apruebe va al ERP para que Finanzas lo pague'
             : 'Los que se aprueben quedan solo en la app; los que ya están en el ERP no se tocan',
         });
       }
+      if (cambio.adelantos !== undefined) setTimeout(() => void this.cargarEnviosAdelantos(), 1500);
       if (cambio.permisos !== undefined || cambio.activa !== undefined) setTimeout(() => void this.cargarPermisos(), 1500);
       if (cambio.vacaciones !== undefined || cambio.activa !== undefined) setTimeout(() => void this.cargarVacaciones(), 1500);
       if (cambio.marcas !== undefined || cambio.activa !== undefined) await this.cargarMarcas();
@@ -781,6 +791,29 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     }
   }
 
+  /**
+   * "Prender todo" de Solicitudes al ERP (ADR-065): las tres partes juntas, con
+   * una sola confirmacion que dice lo que va a pasar en cada una.
+   */
+  prenderTodo(): void {
+    const p = this.permisos()?.plan;
+    const v = this.vacaciones()?.plan;
+    const permisos = p ? p.porMandar + p.porCambiar : 0;
+    const personas = v ? v.porMandar + v.porCambiar : 0;
+    this.confirmar.confirm({
+      header: 'Prender Solicitudes al ERP',
+      message: [
+        `Permisos y vacaciones: van ${this.num(permisos)} ${permisos === 1 ? 'permiso aprobado' : 'permisos aprobados'} como licencias (antes se preparan en el ERP los tipos de licencia y los feriados).`,
+        `Saldos de vacaciones: una asignación para ${this.num(personas)} ${personas === 1 ? 'persona' : 'personas'}.`,
+        'Anticipos y préstamos: desde ahora, cada uno que RRHH apruebe va al ERP para que Finanzas lo pague (lo aprobado antes queda en la app).',
+        'Sin correos al trabajador.',
+      ].join(' '),
+      acceptLabel: 'Prender todo',
+      rejectLabel: 'Volver',
+      accept: () => void this.guardar({ permisos: true, vacaciones: true, adelantos: true }),
+    });
+  }
+
   cambiarPermisos(prender: boolean): void {
     if (!prender) {
       void this.guardar({ permisos: false });
@@ -879,7 +912,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
       this.toast.add(
         r.ok
           ? { severity: 'success', summary: 'La app y el ERP coinciden' }
-          : { severity: 'warn', summary: 'Hay diferencias entre la app y el ERP', detail: 'Están en la sección 8' },
+          : { severity: 'warn', summary: 'Hay diferencias entre la app y el ERP', detail: 'Están en la sección 7' },
       );
     } catch (e) {
       this.error(e, 'No se pudo revisar');

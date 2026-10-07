@@ -25,7 +25,7 @@
         </p>
         @if (control(); as c) {
           <p class="mt-1 text-xs" [class.text-gx-success]="c.ok" [class.text-gx-warn]="!c.ok">
-            Último control, {{ c.cuando | date: 'dd/MM HH:mm' }}: {{ c.ok ? 'todo coincide' : 'hay diferencias (sección 8)' }}
+            Último control, {{ c.cuando | date: 'dd/MM HH:mm' }}: {{ c.ok ? 'todo coincide' : 'hay diferencias (sección 7)' }}
           </p>
         }
       </div>
@@ -602,15 +602,35 @@
       }
     </section>
 
-    <!-- ============ 5 · Permisos al ERP ============ -->
+    <!-- ============ 5 · Solicitudes al ERP (ADR-065): permisos, vacaciones, anticipos y préstamos ============ -->
     <section class="gx-card">
       <div class="flex flex-wrap items-center gap-3">
         <div class="min-w-0 flex-1">
-          <h2>5 · Permisos al ERP</h2>
+          <h2>5 · Solicitudes al ERP</h2>
+          <p class="text-gx-muted mt-1 text-sm">
+            Lo que se pide y se aprueba en Solicitudes llega al ERP en tres partes: los permisos y las vacaciones como
+            licencias, el saldo de vacaciones de cada persona, y los anticipos y préstamos para que Finanzas los pague.
+            Cada parte tiene su casilla, porque cada una necesita algo distinto en el ERP.
+          </p>
+        </div>
+        @if (e) {
+          <p-button
+            label="Prender todo"
+            icon="pi pi-power-off"
+            [disabled]="guardando() || !e.activa || (e.permisos && e.vacaciones && e.adelantos)"
+            (onClick)="prenderTodo()"
+          />
+        }
+      </div>
+      <!-- Permisos y vacaciones (fase 4a, ADR-051) -->
+      <div class="mt-5">
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="min-w-0 flex-1">
+          <h3 class="text-gx-heading text-base font-bold">Permisos y vacaciones</h3>
           <p class="text-gx-muted mt-1 text-sm">
             Cada permiso aprobado de una ficha vinculada va al ERP como licencia aprobada; el ERP marca esos días. El flujo y el
-            saldo de vacaciones siguen en la app: en el ERP, los tipos con goce permiten saldo negativo (el saldo va en la
-            sección 6). Antes, la app deja
+            saldo de vacaciones siguen en la app: en el ERP, los tipos con goce permiten saldo negativo (el saldo va en
+            "Saldos de vacaciones", abajo). Antes, la app deja
             listos en el ERP los tipos de licencia y las listas de feriados de cada año (los feriados de la app y los días
             libres). Si un permiso se corrige o se anula, la licencia se anula en el ERP.
           </p>
@@ -718,17 +738,16 @@
           </table>
         }
       }
-    </section>
-
-    <!-- ============ 6 · Saldos de vacaciones al ERP (fase 4b, ADR-056) ============ -->
-    <section class="gx-card">
+          </div>
+      <!-- Saldos de vacaciones (fase 4b, ADR-056) -->
+      <div class="mt-5 border-gx-border-soft border-t pt-5">
       <div class="flex flex-wrap items-center gap-3">
         <div class="min-w-0 flex-1">
-          <h2>6 · Saldos de vacaciones al ERP</h2>
+          <h3 class="text-gx-heading text-base font-bold">Saldos de vacaciones</h3>
           <p class="text-gx-muted mt-1 text-sm">
             El saldo lo calcula la app (ley boliviana); el ERP solo lo refleja. Cada persona del ERP tiene una asignación de
-            "Vacación" desde su fecha de ingreso, con los días ganados más los ajustes de RRHH, y las licencias de la sección 5
-            la consumen: el saldo del ERP es el de la app. Cuando cumple otro año o RRHH carga un ajuste, la asignación se
+            "Vacación" desde su fecha de ingreso, con los días ganados más los ajustes de RRHH, y las licencias de "Permisos y
+            vacaciones" la consumen: el saldo del ERP es el de la app. Cuando cumple otro año o RRHH carga un ajuste, la asignación se
             actualiza sola. El ERP no calcula nada.
           </p>
         </div>
@@ -850,18 +869,127 @@
             </tbody>
           </table>
           <p class="text-gx-muted mt-1 text-xs">
-            Una diferencia suele ser una licencia que no llegó al ERP (sección 5) o días que el ERP cuenta distinto que la app
+            Una diferencia suele ser una licencia que no llegó al ERP (Permisos y vacaciones) o días que el ERP cuenta distinto que la app
             (feriados, días libres).
           </p>
         }
       }
+          </div>
+      <!-- Anticipos y préstamos (fase 7b, ADR-059; ADR-062) -->
+      <div class="mt-5 border-gx-border-soft border-t pt-5">
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="min-w-0 flex-1">
+          <h3 class="text-gx-heading text-base font-bold">Anticipos y préstamos</h3>
+          <p class="text-gx-muted mt-1 text-sm">
+            Cuando RRHH aprueba un anticipo o un préstamo, la app lo crea confirmado en el ERP como "Adelanto de empleado",
+            marcado para descontarlo del sueldo. Finanzas lo paga desde el ERP ("Crear → Pago") y la app lee si ya se pagó
+            y cuánto se descontó; las cuotas van a la planilla desde Descuentos del mes. La cuenta es la que contabilidad
+            pone en la compañía del ERP ("Cuenta de anticipo de empleados por defecto"). Se manda en el momento de
+            aprobar: lo aprobado con esto apagado queda solo en la app.
+          </p>
+          <p class="text-gx-muted mt-1 text-xs">El usuario de integración necesita el rol "Expense Approver" en el ERP.</p>
+        </div>
+        <p-button
+          label="Actualizar"
+          icon="pi pi-refresh"
+          severity="secondary"
+          [text]="true"
+          [loading]="cargandoEnviosAdelantos()"
+          (onClick)="cargarEnviosAdelantos()"
+        />
+        @if (enviosAdelantos()?.resumen?.errores) {
+          <p-button label="Reintentar todos" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="reintentarAdelanto()" />
+        }
+      </div>
+
+      @if (e) {
+        <label class="border-gx-border-soft mt-3 flex items-center gap-2 rounded-lg border px-3 py-2">
+          <p-checkbox
+            [binary]="true"
+            inputId="erp-adelantos"
+            [ngModel]="e.adelantos"
+            [disabled]="guardando() || !e.activa"
+            (ngModelChange)="guardar({ adelantos: $event })"
+          />
+          <span class="text-sm font-semibold">Mandar los anticipos y préstamos aprobados al ERP</span>
+          <span class="text-gx-muted text-xs">{{
+            !e.activa ? '· Con la integración prendida.' : e.adelantos ? '· Cada anticipo o préstamo aprobado va al ERP.' : '· Apagado: lo que se apruebe queda solo en la app.'
+          }}</span>
+        </label>
+      }
+
+      @if (enviosAdelantos(); as en) {
+        <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+          <span><b>{{ en.resumen.pendientes }}</b> en cola</span>
+          <span [class.text-gx-danger]="en.resumen.errores" [class.font-semibold]="en.resumen.errores">
+            {{ en.resumen.errores }} con error
+          </span>
+          <span class="text-gx-muted">{{ en.resumen.enviados }} en el ERP</span>
+        </div>
+
+        @if (en.errores.length || en.pendientes.length || en.enviados.length) {
+          <div class="mt-3 overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="text-gx-muted border-gx-border-soft border-b text-left text-xs">
+                  <th class="py-2 pr-3 font-semibold">Ficha</th>
+                  <th class="py-2 pr-3 font-semibold">En el ERP</th>
+                  <th class="py-2 pr-3 font-semibold">Estado</th>
+                  <th class="py-2 text-right font-semibold"></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (x of en.errores; track x.id) {
+                  <tr class="border-gx-border-soft border-b align-top">
+                    <td class="py-2 pr-3">{{ x.ficha ?? '—' }}</td>
+                    <td class="text-gx-muted py-2 pr-3">{{ x.erpEmpleado }}</td>
+                    <td class="py-2 pr-3">
+                      <span class="text-gx-danger font-semibold">Error</span>
+                      <span class="text-gx-muted"> · {{ x.intentos }} {{ x.intentos === 1 ? 'intento' : 'intentos' }}</span>
+                      <div class="text-gx-muted text-xs">{{ x.ultimoError }}</div>
+                    </td>
+                    <td class="py-2 text-right">
+                      <p-button label="Reintentar" size="small" severity="secondary" [text]="true" (onClick)="reintentarAdelanto(x.id)" />
+                    </td>
+                  </tr>
+                }
+                @for (x of en.pendientes; track x.id) {
+                  <tr class="border-gx-border-soft border-b align-top">
+                    <td class="py-2 pr-3">{{ x.ficha ?? '—' }}</td>
+                    <td class="text-gx-muted py-2 pr-3">{{ x.erpEmpleado }}</td>
+                    <td class="py-2 pr-3" colspan="2">
+                      <span class="text-gx-warn font-semibold">En cola</span>
+                      @if (x.ultimoError) {
+                        <div class="text-gx-muted text-xs">
+                          Intento {{ x.intentos }}: {{ x.ultimoError }} · de nuevo a las {{ x.proximoIntento | date: 'HH:mm' }}
+                        </div>
+                      }
+                    </td>
+                  </tr>
+                }
+                @for (x of en.enviados; track x.id) {
+                  <tr class="border-gx-border-soft border-b align-top">
+                    <td class="py-2 pr-3">{{ x.ficha ?? '—' }}</td>
+                    <td class="text-gx-muted py-2 pr-3">{{ x.erpEmpleado }}</td>
+                    <td class="py-2 pr-3" colspan="2">
+                      <span class="text-gx-success font-semibold">En el ERP</span>
+                      <span class="text-gx-muted"> · {{ x.documento ?? '' }} · {{ x.enviado | date: 'dd/MM HH:mm' }}</span>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      }
+          </div>
     </section>
 
-    <!-- ============ 7 · Envios del contacto ============ -->
+    <!-- ============ 6 · Envios del contacto ============ -->
     <section class="gx-card">
       <div class="flex flex-wrap items-center gap-3">
         <div class="min-w-0 flex-1">
-          <h2>7 · Envíos del contacto</h2>
+          <h2>6 · Envíos del contacto</h2>
           <p class="text-gx-muted mt-1 text-sm">
             El contacto que la app escribe en el ERP sale por esta cola: guardar en la app no espera al ERP. Si el ERP no
             responde, se reintenta solo; si rechaza el dato, queda acá con el motivo.
@@ -952,11 +1080,11 @@
       }
     </section>
 
-    <!-- ============ 8 · Control (fase 6) ============ -->
+    <!-- ============ 7 · Control (fase 6) ============ -->
     <section class="gx-card">
       <div class="flex flex-wrap items-center gap-3">
         <div class="min-w-0 flex-1">
-          <h2>8 · Control</h2>
+          <h2>7 · Control</h2>
           <p class="text-gx-muted mt-1 text-sm">
             Compara la app con lo que hay de verdad en el ERP: marcas y días (en total y día por día, los últimos 14 días),
             licencias, saldos de vacaciones y lo que quedó en espera o con error. Corre solo cada noche desde las 3 y avisa a
@@ -1046,112 +1174,5 @@
       }
     </section>
 
-    <!-- ============ 9 · Adelantos al ERP (fase 7b, ADR-059) ============ -->
-    <section class="gx-card">
-      <div class="flex flex-wrap items-center gap-3">
-        <div class="min-w-0 flex-1">
-          <h2>9 · Adelantos al ERP</h2>
-          <p class="text-gx-muted mt-1 text-sm">
-            Cuando RRHH aprueba un adelanto de sueldo, la app lo crea confirmado en el ERP como "Adelanto de empleado",
-            marcado para descontarlo del sueldo. Finanzas lo paga desde el ERP y la app lee si ya se pagó y si ya se
-            descontó. La cuenta es la que contabilidad pone en la compañía del ERP ("Cuenta de anticipo de empleados por
-            defecto").
-          </p>
-          <p class="text-gx-muted mt-1 text-xs">El usuario de integración necesita el rol "Expense Approver" en el ERP.</p>
-        </div>
-        <p-button
-          label="Actualizar"
-          icon="pi pi-refresh"
-          severity="secondary"
-          [text]="true"
-          [loading]="cargandoEnviosAdelantos()"
-          (onClick)="cargarEnviosAdelantos()"
-        />
-        @if (enviosAdelantos()?.resumen?.errores) {
-          <p-button label="Reintentar todos" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="reintentarAdelanto()" />
-        }
-      </div>
-
-      @if (e) {
-        <label class="border-gx-border-soft mt-3 flex items-center gap-2 rounded-lg border px-3 py-2">
-          <p-checkbox
-            [binary]="true"
-            inputId="erp-adelantos"
-            [ngModel]="e.adelantos"
-            [disabled]="guardando() || !e.activa"
-            (ngModelChange)="guardar({ adelantos: $event })"
-          />
-          <span class="text-sm font-semibold">Mandar los adelantos aprobados al ERP</span>
-          <span class="text-gx-muted text-xs">{{
-            !e.activa ? '· Con la integración prendida.' : e.adelantos ? '· Cada adelanto aprobado va al ERP.' : '· Apagado: quedan solo en la app.'
-          }}</span>
-        </label>
-      }
-
-      @if (enviosAdelantos(); as en) {
-        <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-          <span><b>{{ en.resumen.pendientes }}</b> en cola</span>
-          <span [class.text-gx-danger]="en.resumen.errores" [class.font-semibold]="en.resumen.errores">
-            {{ en.resumen.errores }} con error
-          </span>
-          <span class="text-gx-muted">{{ en.resumen.enviados }} en el ERP</span>
-        </div>
-
-        @if (en.errores.length || en.pendientes.length || en.enviados.length) {
-          <div class="mt-3 overflow-x-auto">
-            <table class="w-full text-sm">
-              <thead>
-                <tr class="text-gx-muted border-gx-border-soft border-b text-left text-xs">
-                  <th class="py-2 pr-3 font-semibold">Ficha</th>
-                  <th class="py-2 pr-3 font-semibold">En el ERP</th>
-                  <th class="py-2 pr-3 font-semibold">Estado</th>
-                  <th class="py-2 text-right font-semibold"></th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (x of en.errores; track x.id) {
-                  <tr class="border-gx-border-soft border-b align-top">
-                    <td class="py-2 pr-3">{{ x.ficha ?? '—' }}</td>
-                    <td class="text-gx-muted py-2 pr-3">{{ x.erpEmpleado }}</td>
-                    <td class="py-2 pr-3">
-                      <span class="text-gx-danger font-semibold">Error</span>
-                      <span class="text-gx-muted"> · {{ x.intentos }} {{ x.intentos === 1 ? 'intento' : 'intentos' }}</span>
-                      <div class="text-gx-muted text-xs">{{ x.ultimoError }}</div>
-                    </td>
-                    <td class="py-2 text-right">
-                      <p-button label="Reintentar" size="small" severity="secondary" [text]="true" (onClick)="reintentarAdelanto(x.id)" />
-                    </td>
-                  </tr>
-                }
-                @for (x of en.pendientes; track x.id) {
-                  <tr class="border-gx-border-soft border-b align-top">
-                    <td class="py-2 pr-3">{{ x.ficha ?? '—' }}</td>
-                    <td class="text-gx-muted py-2 pr-3">{{ x.erpEmpleado }}</td>
-                    <td class="py-2 pr-3" colspan="2">
-                      <span class="text-gx-warn font-semibold">En cola</span>
-                      @if (x.ultimoError) {
-                        <div class="text-gx-muted text-xs">
-                          Intento {{ x.intentos }}: {{ x.ultimoError }} · de nuevo a las {{ x.proximoIntento | date: 'HH:mm' }}
-                        </div>
-                      }
-                    </td>
-                  </tr>
-                }
-                @for (x of en.enviados; track x.id) {
-                  <tr class="border-gx-border-soft border-b align-top">
-                    <td class="py-2 pr-3">{{ x.ficha ?? '—' }}</td>
-                    <td class="text-gx-muted py-2 pr-3">{{ x.erpEmpleado }}</td>
-                    <td class="py-2 pr-3" colspan="2">
-                      <span class="text-gx-success font-semibold">En el ERP</span>
-                      <span class="text-gx-muted"> · {{ x.documento ?? '' }} · {{ x.enviado | date: 'dd/MM HH:mm' }}</span>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        }
-      }
-    </section>
   }
 </div>

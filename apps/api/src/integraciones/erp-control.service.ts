@@ -278,7 +278,7 @@ export class ErpControlService implements OnModuleInit, OnModuleDestroy {
     const porEstado = await this.prisma.client.erpEnvio.groupBy({ by: ['estado'], where: { empresaId, tipo: 'contacto' }, _count: { _all: true } });
     const cuenta = (e: string) => porEstado.find((x) => x.estado === e)?._count._all ?? 0;
     const detalle: string[] = [];
-    if (cuenta('error')) detalle.push(`${cant(cuenta('error'), 'contacto', 'contactos')} que el ERP no aceptó (sección 7)`);
+    if (cuenta('error')) detalle.push(`${cant(cuenta('error'), 'contacto', 'contactos')} que el ERP no aceptó (sección 6)`);
     if (cuenta('pendiente')) detalle.push(`${cant(cuenta('pendiente'), 'contacto', 'contactos')} esperando para ir al ERP`);
     return { clave: 'contacto', titulo: 'Contacto', estado: detalle.length ? 'diferencias' : 'ok', detalle: detalle.length ? detalle : ['Nada pendiente'] };
   }
@@ -294,7 +294,7 @@ export class ErpControlService implements OnModuleInit, OnModuleDestroy {
     const detalle: string[] = [];
     if (erp < app) detalle.push(faltan(app - erp, 'adelanto', 'adelantos', false, true));
     if (erp > app) detalle.push(`En el ERP hay ${cant(erp - app, 'adelanto', 'adelantos')} de la app que la app no tiene anotados`);
-    if (cuenta('error')) detalle.push(`${cant(cuenta('error'), 'adelanto', 'adelantos')} que el ERP no aceptó (sección 9)`);
+    if (cuenta('error')) detalle.push(`${cant(cuenta('error'), 'adelanto', 'adelantos')} que el ERP no aceptó (sección 5, Anticipos y préstamos)`);
     if (cuenta('pendiente')) detalle.push(`${cant(cuenta('pendiente'), 'adelanto', 'adelantos')} esperando para ir al ERP`);
     return {
       clave: 'adelantos',

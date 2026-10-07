@@ -2847,3 +2847,33 @@ falta.**
 - llevar las pruebas al repositorio;
 - en el ERP, que la Planilla del mes haga el asiento y el permiso de
   anular.
+
+## ADR-065 · Integraciones: "Solicitudes al ERP" en una sola sección (2026-10-07)
+
+**Contexto.**
+- El usuario buscó dónde prender el envío de anticipos al ERP y encontró la
+  sección 5 (permisos). La de adelantos era la 9, al final de la pantalla.
+- **Lo que pidió:** "podríamos también poner solicitudes … así englobaría
+  permisos, vacaciones, préstamos y anticipos"; después, "sí, ármala así con
+  el botón prender todo".
+
+**Decisión.**
+- **"5 · Solicitudes al ERP"** junta lo que eran tres secciones, cada parte
+  con su casilla:
+  - **Permisos y vacaciones:** licencias (era la 5);
+  - **Saldos de vacaciones:** la asignación de cada persona (era la 6);
+  - **Anticipos y préstamos:** "Adelanto de empleado" para que Finanzas pague
+    (era la 9).
+- **Una casilla por parte, no una sola:** cada parte necesita algo distinto
+  en el ERP (tipos de licencia; rol "Expense Approver" y cuenta de
+  anticipos). En producción no conviene prender los anticipos antes de que
+  contabilidad los tenga listos.
+- **"Prender todo"** prende las tres con una sola confirmación que dice qué
+  pasa en cada una. Si todo está prendido, el botón queda deshabilitado.
+- **Renumeración:** "Envíos del contacto" pasa a ser la 6 y "Control" la 7.
+  Los textos de la app y las guías dicen los números nuevos.
+- **La configuración guardada no cambia;** las casillas siguen siendo las
+  mismas (`permisos`, `vacaciones`, `adelantos`).
+- **La descripción de "Anticipos y préstamos" aclara** que se manda en el
+  momento de aprobar: lo aprobado con la casilla apagada queda solo en la
+  app. Así le pasó al pedido Nº 85 del usuario en 8083.

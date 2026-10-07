@@ -191,13 +191,13 @@ producción.**
 El saldo lo sigue calculando la app. Con la integración, el ERP lo refleja
 (ADR-051 y ADR-056; guía en
 [`25_GUIA_INTEGRACION_ERPNEXT.md`](25_GUIA_INTEGRACION_ERPNEXT.md)):
-- **Cada vacación aprobada va como licencia de "Vacación"** (sección 5 de
+- **Cada vacación aprobada va como licencia de "Vacación"** (sección 5, "Permisos y vacaciones", de
   Integraciones). También las que registra RRHH y las colectivas (una por
   persona). La descripción dice el documento ("Comunicado de vacaciones
   colectivas: Comunicado 015/2025"), y el ERP cuenta los mismos días hábiles
   que la app.
 - **Anular una colectiva** anula sus licencias en el ERP.
-- **El saldo va como una asignación de "Vacación" por persona** (sección 6),
+- **El saldo va como una asignación de "Vacación" por persona** (sección 5, "Saldos de vacaciones"),
   desde su fecha de ingreso, con lo ganado más los ajustes de esta pantalla.
   Las licencias la consumen, así el ERP muestra el mismo saldo.
 - **Un ajuste o un aniversario nuevo** actualiza la asignación en los

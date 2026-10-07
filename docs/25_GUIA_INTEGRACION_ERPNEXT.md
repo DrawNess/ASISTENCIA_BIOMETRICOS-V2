@@ -7,6 +7,13 @@ paso a paso. Es la versión corta. El detalle está en:
 - **El porqué de cada paso en producción:**
   [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
 
+> **Desde el 2026-10-07 (ADR-065)** las secciones de la pantalla son 7: lo que
+> eran "5 · Permisos", "6 · Saldos de vacaciones" y "9 · Adelantos" es ahora
+> una sola, **"5 · Solicitudes al ERP"**, con tres partes y su casilla cada
+> una (Permisos y vacaciones, Saldos de vacaciones, Anticipos y préstamos) y
+> un botón "Prender todo". "Envíos del contacto" pasa a ser la 6 y "Control"
+> la 7. El estado de abajo es del 2026-10-02.
+>
 > **Estado (2026-10-02):**
 > - La integración está en `master` y desplegada en producción
 >   (`10_DESPLIEGUE_VPS_STAGING.md` §11). La sección 6 (saldos de
@@ -94,7 +101,7 @@ ERP.
 | El día calculado | `Attendance` confirmada: presente (entrada, salida, horas, retraso) o ausente | Hasta ayer |
 | Cada permiso aprobado | `Leave Application` aprobada; el ERP marca esos días "On Leave" | Al aprobarse |
 | Tipos de licencia y feriados | `Leave Type`, `Holiday List` y su asignación | Los crea la app sola al prender los permisos |
-| El saldo de vacaciones | Una asignación de "Vacación" (`Leave Allocation`) por persona, desde su fecha de ingreso | Al prender la sección 6; se actualiza al cumplir otro año o con un ajuste |
+| El saldo de vacaciones | Una asignación de "Vacación" (`Leave Allocation`) por persona, desde su fecha de ingreso | Al prender "Saldos de vacaciones" (sección 5); se actualiza al cumplir otro año o con un ajuste |
 
 **Lo que no va al ERP:**
 - los días de descanso o feriado sin marcas;
@@ -128,7 +135,7 @@ ERP.
 - Horarios, tolerancias, organigrama y jefes.
 - Usuarios, contraseñas y permisos de acceso.
 - El cálculo del saldo de vacaciones: lo hace la app con la ley boliviana. Al
-  ERP va solo el resultado (sección 6).
+  ERP va solo el resultado (sección 5, Saldos de vacaciones).
 - Anuncios, agenda y documentos de la empresa.
 
 ### Permisos y vacaciones
@@ -138,7 +145,7 @@ ERP.
   historial;
 - el saldo de vacaciones (ley boliviana).
 
-**Lo que va al ERP** (sección 5, solo hacia el ERP):
+**Lo que va al ERP** (sección 5, Permisos y vacaciones, solo hacia el ERP):
 - **Cada permiso aprobado** va como licencia aprobada (*Leave Application*).
   El ERP marca esos días "On Leave", o "Half Day" si es de medio día.
 - **El tipo se traduce:**
@@ -151,7 +158,7 @@ ERP.
   | Licencia médica | Licencia médica |
   | Otro | Otro permiso |
 
-- **Al prender la sección 5**, la app crea en el ERP esos tipos, y una lista
+- **Al prender "Permisos y vacaciones"** (sección 5), la app crea en el ERP esos tipos, y una lista
   de feriados por año (*Holiday List*) con los feriados de la app y los días
   libres, asignada a la compañía.
 - **Quien aprueba en el ERP** es el usuario de integración, y el ERP **no
@@ -163,14 +170,14 @@ ERP.
 - los permisos pendientes, rechazados o cancelados;
 - los que caen enteros en días libres o feriados: el ERP no necesita
   licencia para esos días;
-- el saldo de vacaciones va aparte, en la sección 6 (ver abajo);
+- el saldo de vacaciones va aparte, en "Saldos de vacaciones" (ver abajo);
 - **nada vuelve del ERP:** una licencia cargada directo en el ERP no llega a
   la app.
 
-**El saldo de vacaciones** (sección 6, fase 4b):
+**El saldo de vacaciones** (sección 5, Saldos de vacaciones; fase 4b):
 - **La app calcula y el ERP refleja.** Cada persona tiene en el ERP una
   asignación de "Vacación" desde su fecha de ingreso, con los días ganados
-  más los ajustes de RRHH. Las licencias de la sección 5 la consumen, así el
+  más los ajustes de RRHH. Las licencias de "Permisos y vacaciones" la consumen, así el
   saldo del ERP es el de la app.
 - **Se actualiza sola** cuando la persona cumple otro año o RRHH carga un
   ajuste.
@@ -314,18 +321,18 @@ Lo hace el admin, o quien tenga el permiso "Integraciones".
       4 minutos.
     - Al terminar, "en el ERP" tiene que dar todas, con 0 errores.
 18. **Sección 4 · "Mandar el día calculado al ERP"**, después de las marcas.
-19. **Sección 5 · "Mandar los permisos aprobados al ERP"**, después de los
+19. **Sección 5 · Solicitudes al ERP → "Mandar los permisos aprobados al ERP"**, después de los
     días.
     - Antes, revisar los feriados de la app: con ellos se arma la lista de
       cada año en el ERP.
     - El orden importa: la licencia anula la asistencia de ese día.
-20. **Sección 6 · "Mandar los saldos de vacaciones al ERP"**, después de los
+20. **Sección 5 · Solicitudes al ERP → "Mandar los saldos de vacaciones al ERP"**, después de los
     permisos.
     - Antes, revisar que el ERP no tenga asignaciones de "Vacación" cargadas a
       mano: la app no las pisa y esa persona queda con error.
     - Después, "Comparar saldos": la app y el ERP tienen que dar lo mismo.
-21. **Sección 7 · Envíos del contacto:** mirar los errores los primeros días.
-22. **Sección 8 · Control:** "Revisar ahora" al terminar, y después mirar el
+21. **Sección 6 · Envíos del contacto:** mirar los errores los primeros días.
+22. **Sección 7 · Control:** "Revisar ahora" al terminar, y después mirar el
     aviso de la campana.
     - Corre solo cada noche desde las 3 y compara la app con lo que hay de
       verdad en el ERP: marcas y días (en total y día por día, los últimos
@@ -341,7 +348,7 @@ Lo hace el admin, o quien tenga el permiso "Integraciones".
 | "Probar conexión" da error de clave (401 o 403) | La clave o el secreto están mal, o se generaron de nuevo | Paso 8 y actualizar el `.env` |
 | "La compañía no existe en el ERP" | `ERP_COMPANIA` no es el nombre exacto | Paso 9 |
 | El ERP no responde | El VPS no llega a esa dirección | Paso 1: probar el `ping` desde el VPS |
-| El aviso "Control del ERP" en la campana | Anoche algo no coincidía entre la app y el ERP | La sección 8 dice qué área y qué día. Casi siempre se arregla con "Reintentar" en la sección de esa área (3 a 7) |
+| El aviso "Control del ERP" en la campana | Anoche algo no coincidía entre la app y el ERP | La sección 7 dice qué área y qué día. Casi siempre se arregla con "Reintentar" en la sección de esa área (3 a 7) |
 | **0 empleados** | Faltan los roles, hay un "Permiso de Usuario" o el usuario es el "User ID" de un empleado | Pasos 5, 6 y 7 |
 
 **Cómo saber si es un tema de permisos:** pedir un empleado con la clave.
@@ -362,7 +369,7 @@ ERP lo que mandó la app está en
   - el género en el ERP (paso 10);
   - la planilla (fase 5);
   - los préstamos y los descuentos del mes (fase 7). Ya están el finiquito
-    estimado y los adelantos (sección 9: el usuario de integración necesita
+    estimado y los adelantos (sección 5, Anticipos y préstamos: el usuario de integración necesita
     el rol "Expense Approver").
 - **Un hueco conocido:** si una sucursal tiene meses sin marcas (en
   desarrollo, LLOJETA en enero de 2026), esos días van al ERP como faltas.

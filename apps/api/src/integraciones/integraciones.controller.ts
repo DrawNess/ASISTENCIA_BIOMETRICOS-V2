@@ -160,7 +160,7 @@ export class IntegracionesController {
     return this.integraciones.revisarControl(u);
   }
 
-  /** La cola de envios de un tipo: el contacto (seccion 7) o los adelantos (seccion 9). */
+  /** La cola de envios de un tipo: el contacto (seccion 6) o los anticipos y prestamos (seccion 5, ADR-065). */
   @Get('envios')
   envios(@UsuarioActual() u: UsuarioSesion, @Query() q: unknown) {
     return this.integraciones.envios(u, parse(tipoEnvioSchema, q).tipo);

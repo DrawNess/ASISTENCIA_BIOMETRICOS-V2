@@ -445,7 +445,7 @@ el ERP como dice `22_BITACORA_ERPNEXT.md`, fase 4b.
 ## 14. Próximo despliegue: el control de cada noche (fase 6), el finiquito (7a), los adelantos (7b), vacaciones como el kardex, los descuentos del mes, los préstamos y Solicitudes (2026-10-06)
 
 **Qué trae:**
-- **Integraciones:** la sección "8 · Control" y una línea con el último
+- **Integraciones:** la sección "7 · Control" y una línea con el último
   control en la conexión.
 - **La campana:** el aviso "Control del ERP" para los admin, cuando el
   control de la noche encuentra diferencias.
@@ -454,7 +454,7 @@ el ERP como dice `22_BITACORA_ERPNEXT.md`, fase 4b.
 - **El kardex:** la tarjeta "Finiquito estimado", solo para el admin. La
   casilla para que cada persona vea el suyo viene apagada (ADR-058).
 - **Adelantos de sueldo (ADR-059):** la opción "Adelantos" para todos, y la
-  sección "9 · Adelantos al ERP". Desde el despliegue, cualquiera puede
+  parte "Anticipos y préstamos" de la sección "5 · Solicitudes al ERP". Desde el despliegue, cualquiera puede
   pedir. Se apaga por rol en Configuración → Permisos ("Pedir adelantos de
   sueldo").
 - **Vacaciones como el kardex de RRHH (ADR-060):**
@@ -467,6 +467,10 @@ el ERP como dice `22_BITACORA_ERPNEXT.md`, fase 4b.
   con la integración prendida y cuando RRHH lo pide (doc 23, fase 5).
 - **Préstamos en cuotas (ADR-062):** se piden en Adelantos ("Cómo se
   descuenta"), y cada cuota va desde Descuentos del mes.
+- **Integraciones reordenada (ADR-065):** "5 · Solicitudes al ERP" junta lo que
+  eran las secciones 5 (permisos), 6 (saldos de vacaciones) y 9 (adelantos),
+  cada una con su casilla, más "Prender todo". "Envíos del contacto" pasa a
+  ser la 6 y "Control" la 7. Las casillas guardadas no cambian.
 - **Solicitudes (ADR-063):**
   - el menú pasa a tener una sola entrada, "Solicitudes", con permisos,
     vacaciones, anticipos y préstamos;
@@ -492,13 +496,13 @@ el ERP como dice `22_BITACORA_ERPNEXT.md`, fase 4b.
 2. `bash deploy.sh`.
 
 **Después:**
-- "Revisar ahora" en la sección 8. Desde esa noche corre solo.
+- "Revisar ahora" en la sección 7. Desde esa noche corre solo.
 - **No prender** la casilla del finiquito hasta que contabilidad valide el
   cálculo.
-- **Los adelantos se pueden pedir apenas se despliega.** Con la sección 9
+- **Los adelantos se pueden pedir apenas se despliega.** Con "Anticipos y préstamos"
   apagada, quedan solo en la app y RRHH marca a mano el pago y el
   descuento.
-- **La sección 9 queda apagada** hasta que el usuario de integración tenga
+- **"Anticipos y préstamos" queda apagado** hasta que el usuario de integración tenga
   el rol "Expense Approver" (doc 23, fase 7b).
 - **Avisarle a RRHH que el saldo grande de Vacaciones ahora suma las
   duodécimas** de la gestión en curso. Al lado dice cuánto puede pedir ya
@@ -508,7 +512,7 @@ el ERP como dice `22_BITACORA_ERPNEXT.md`, fase 4b.
 - `git checkout` al commit anterior y los pasos 2 a 7 de `deploy.sh`, sin el
   `git pull`;
 - la tabla `adelanto` puede quedar: la versión anterior no la usa;
-- en el ERP no hay nada que deshacer, mientras la sección 9 siga apagada.
+- en el ERP no hay nada que deshacer, mientras "Anticipos y préstamos" siga apagado.
 
 ---
 

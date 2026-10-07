@@ -305,7 +305,7 @@ desarrollo.
    - **Por qué:** mira lo que hay de verdad en el ERP. Si algo se perdió (un
      corte, algo anulado allá), avisa a la mañana siguiente en la campana de
      los admin.
-2. **Después de desplegar, "Revisar ahora"** en la sección 8.
+2. **Después de desplegar, "Revisar ahora"** en la sección 7 (Control).
    - **Por qué:** es la foto de cómo está hoy. Lo que diga ahí (pendientes,
      diferencias de algún día) es lo que hay que mirar primero.
 
@@ -344,7 +344,8 @@ desarrollo.
    probó el camino completo (doc 22, fase 7b).
    - **Por qué:** sin ese rol, el ERP no deja crear ni leer adelantos. La
      cola muestra "Al usuario de integración le falta permiso en el ERP".
-3. **Prender "Mandar los adelantos aprobados al ERP"** (sección 9).
+3. **Prender "Mandar los anticipos y préstamos aprobados al ERP"** (sección 5, Solicitudes al ERP → Anticipos y préstamos).
+   Se manda en el momento de aprobar: lo aprobado antes de prenderla queda solo en la app.
 4. **"Pedir adelantos de sueldo" ya viene prendido para todos** (desde el
    2026-10-05). Si contabilidad todavía no validó el cálculo del tope, se
    puede apagar por rol en Configuración → Permisos.
@@ -394,7 +395,7 @@ desarrollo.
    - **Por qué:** la app manda cada cuota con ese nombre, ligada al adelanto
      del ERP, así la planilla cancela el anticipo.
 2. **Lo demás es lo de la fase 7b** (rol "Expense Approver", la cuenta de la
-   compañía y la sección 9 prendida) y lo de la fase 5 (la Planilla del mes).
+   compañía y "Anticipos y préstamos" prendido en la sección 5) y lo de la fase 5 (la Planilla del mes).
 3. **"Pedir préstamos en cuotas" viene prendido para todos.** Si contabilidad
    todavía no dijo cuánto se puede descontar por mes, se puede apagar por rol
    en Configuración → Permisos.
