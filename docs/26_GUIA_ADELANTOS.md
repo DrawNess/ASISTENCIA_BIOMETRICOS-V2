@@ -7,7 +7,7 @@ Las decisiones están en el ADR-058 (el finiquito), el ADR-059 (los
 adelantos) y el ADR-062 (los préstamos en cuotas).
 
 > **Desde el 2026-10-06 (ADR-063)** se piden y se siguen en **Solicitudes**:
-> en la Nueva solicitud, con las tarjetas "Anticipo" y "Préstamo". Cada uno
+> en la Nueva solicitud, eligiendo "Anticipo" o "Préstamo" en "¿Qué necesitas?". Cada uno
 > tiene su página de detalle, y RR.HH. los aprueba desde "Por aprobar". La
 > página "Adelantos" ya no está: su dirección lleva a Solicitudes. Ver
 > [`28_GUIA_SOLICITUDES.md`](28_GUIA_SOLICITUDES.md).

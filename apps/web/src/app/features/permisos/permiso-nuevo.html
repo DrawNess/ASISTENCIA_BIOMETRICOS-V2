@@ -98,17 +98,45 @@
         <!-- ② ¿Qué necesitas? (ADR-063): permiso, vacaciones, anticipo o préstamo -->
         <div class="pn-paso">
           <div class="pn-paso-titulo" id="pn-t2"><b>2</b>¿Qué necesitas?</div>
-          <div class="pn-que" role="group" aria-labelledby="pn-t2">
-            @for (o of opcionesQue(); track o.value) {
-              <button type="button" class="pn-que-card" [attr.aria-pressed]="que() === o.value" (click)="elegirQue(o.value)">
-                <span class="pn-que-icono" [style.background]="o.fondo" [style.color]="o.color" aria-hidden="true">
-                  <i aria-hidden="true" class="pi {{ o.icono }}"></i>
-                </span>
-                <strong>{{ o.titulo }}</strong>
-                <span class="pn-que-linea">{{ o.linea }}</span>
-              </button>
+          <!-- Un desplegable como el de la persona: el ícono, el nombre y qué implica cada uno -->
+          @let qe = queElegido();
+          <div class="pn-persona-sel">
+            @if (qe) {
+              <span class="pn-tipo-icono" [style.background]="qe.fondo" [style.color]="qe.color" aria-hidden="true">
+                <i aria-hidden="true" class="pi {{ qe.icono }}"></i>
+              </span>
             }
+            <p-select
+              appendTo="body"
+              inputId="pn-que"
+              ariaLabelledBy="pn-t2"
+              [options]="opcionesQue()"
+              optionLabel="titulo"
+              optionValue="value"
+              [ngModel]="que()"
+              (ngModelChange)="elegirQue($event)"
+              [ngModelOptions]="{ standalone: true }"
+              styleClass="pn-select"
+            >
+              <ng-template #selectedItem let-o>
+                <span class="pn-opcion"><strong>{{ o.titulo }}</strong></span>
+              </ng-template>
+              <ng-template #item let-o>
+                <span class="pn-opcion pn-opcion-tipo">
+                  <span class="pn-opcion-icono" [style.background]="o.fondo" [style.color]="o.color" aria-hidden="true">
+                    <i aria-hidden="true" class="pi {{ o.icono }}"></i>
+                  </span>
+                  <span class="pn-opcion-texto">
+                    <strong>{{ o.titulo }}</strong>
+                    <span class="pm-muted">{{ o.linea }}</span>
+                  </span>
+                </span>
+              </ng-template>
+            </p-select>
           </div>
+          @if (qe) {
+            <span class="pn-ayuda">{{ qe.linea }}</span>
+          }
 
           @if (que() === 'permiso' && altaDirecta()) {
             <!-- RRHH que registra por otra persona pone el tipo final -->

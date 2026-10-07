@@ -45,9 +45,9 @@ vacaciones" y "Adelantos"). Las decisiones están en el ADR-063.
 - **Nueva solicitud:**
   1. ¿Para quién es? RR.HH. puede elegir a otra persona; en ese caso no hay
      anticipo ni préstamo, y el permiso se registra ya con su tipo.
-  2. ¿Qué necesitas? Cuatro tarjetas: Permiso, Vacaciones, Anticipo y
-     Préstamo. Cada una dice lo que importa: el saldo de vacaciones, la
-     anticipación o cuánto puedes pedir.
+  2. ¿Qué necesitas? Un desplegable como el de antes, con Permiso,
+     Vacaciones, Anticipo y Préstamo. Cada opción tiene su ícono y dice lo que
+     importa: el saldo de vacaciones, la anticipación o cuánto puedes pedir.
   3. ¿Qué días? (permiso y vacaciones) o ¿Cuánto? (anticipo y préstamo).
   4. Motivo.
 

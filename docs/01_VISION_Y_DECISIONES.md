@@ -2707,7 +2707,8 @@ falta.**
 - **Lo pedido sin aprobar cuenta en el saldo** de la previa (`enTramite`).
   Antes, dos pedidos a la vez podían pasarlo.
 - **Nueva solicitud con "¿Qué necesitas?":** Permiso, Vacaciones, Anticipo y
-  Préstamo, en tarjetas.
+  Préstamo, en un desplegable con su ícono y qué implica cada uno, como el de
+  "Tipo de permiso" de antes (a pedido del usuario).
   - Anticipo y préstamo piden monto y cuotas con el diseño `pn-*`, y muestran
     el tope y la cuota.
   - Para otra persona no hay anticipo ni préstamo.
