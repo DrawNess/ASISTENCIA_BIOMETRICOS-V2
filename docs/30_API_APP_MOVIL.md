@@ -752,7 +752,7 @@ una imagen`, `La foto es muy grande`, `Tu usuario no tiene ficha de empleado`.
 | `POST /marcas-fuera/:id/rechazar` `{ motivo /* 3..500 */ }` | quien la revisa | borra la marca de la asistencia, avisa a la persona (`marca_fuera_rechazada`) |
 
 ```ts
-interface MarcaFueraDto { id; fecha; hora; latitud; longitud; precisionM; mapa: string /* OpenStreetMap */;
+interface MarcaFueraDto { id; fecha; hora; latitud; longitud; precisionM; mapa: string /* Google Maps */;
   alertas: Array<{ codigo; texto }>; estado: 'por_revisar' | 'aceptada' | 'rechazada';
   foto: string | null /* "/marcas-fuera/:id/foto" */; fotoBorrada: boolean; revisadoPor; revisadoEn; motivoRechazo }
 ```

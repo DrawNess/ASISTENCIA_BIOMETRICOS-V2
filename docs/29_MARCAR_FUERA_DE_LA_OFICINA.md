@@ -43,7 +43,7 @@ como celular nuevo (por eso no se usa el IMEI: las apps no lo pueden leer).
   fábrica). Nadie revisa sus propias marcas.
 - **Dónde:** en la web, menú **"Marcas de afuera"**; en la app, **Más →
   Marcas de afuera**. Cada marca muestra la selfie junto a la foto de perfil,
-  la hora, la precisión, el mapa (OpenStreetMap) y las alertas.
+  la hora, la precisión, el mapa (Google Maps) y las alertas.
 - **Aceptar** la deja firme. **Rechazar** pide un motivo, borra la marca (el
   día se recalcula y puede quedar como falta), la saca del ERP y le avisa a la
   persona.

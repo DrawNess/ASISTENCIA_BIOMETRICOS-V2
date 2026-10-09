@@ -103,9 +103,12 @@ export function alertasMarcaMovil(
   return alertas;
 }
 
-/** Enlace al mapa (OpenStreetMap) para ver donde se marco. */
+/**
+ * Enlace a Google Maps para ver donde se marco. No necesita clave: en el
+ * celular abre la app de Google Maps; en la computadora, la web.
+ */
 export function enlaceMapa(p: Punto): string {
   const lat = p.latitud.toFixed(6);
   const lon = p.longitud.toFixed(6);
-  return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=17/${lat}/${lon}`;
+  return `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`;
 }

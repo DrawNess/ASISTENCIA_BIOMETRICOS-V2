@@ -62,7 +62,7 @@ describe('marcas desde el celular (ADR-066)', () => {
 
   it('el enlace al mapa', () => {
     expect(enlaceMapa(plaza)).toBe(
-      'https://www.openstreetmap.org/?mlat=-16.495700&mlon=-68.133600#map=17/-16.495700/-68.133600',
+      'https://www.google.com/maps/search/?api=1&query=-16.495700,-68.133600',
     );
   });
 });

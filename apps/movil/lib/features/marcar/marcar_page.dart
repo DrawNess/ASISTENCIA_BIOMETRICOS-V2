@@ -184,9 +184,7 @@ class _MarcarPageState extends ConsumerState<MarcarPage> {
                       TextButton(
                         style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
                         onPressed: () => launchUrl(
-                          Uri.parse(
-                            'https://www.openstreetmap.org/?mlat=${p.latitude}&mlon=${p.longitude}#map=17/${p.latitude}/${p.longitude}',
-                          ),
+                          Uri.parse('https://www.google.com/maps/search/?api=1&query=${p.latitude},${p.longitude}'),
                           mode: LaunchMode.externalApplication,
                         ),
                         child: const Text('Ver en el mapa'),
