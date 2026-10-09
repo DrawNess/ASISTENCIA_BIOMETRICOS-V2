@@ -273,6 +273,26 @@
             <span class="iv-bandeja-accion">Revisar</span>
           </a>
         }
+        @if (afuera().porRevisar > 0) {
+          <a routerLink="/marcas-fuera" class="iv-bandeja">
+            <span class="iv-bandeja-num iv-num">{{ afuera().porRevisar }}</span>
+            <span class="iv-bandeja-texto">
+              <strong>{{ afuera().porRevisar === 1 ? 'Marca del celular por revisar' : 'Marcas del celular por revisar' }}</strong>
+              <span>Con foto y ubicación</span>
+            </span>
+            <span class="iv-bandeja-accion">Revisar</span>
+          </a>
+        }
+        @if (afuera().celulares > 0) {
+          <a routerLink="/marcas-fuera" [queryParams]="{ tab: 'celulares' }" class="iv-bandeja">
+            <span class="iv-bandeja-num iv-num">{{ afuera().celulares }}</span>
+            <span class="iv-bandeja-texto">
+              <strong>{{ afuera().celulares === 1 ? 'Pide cambiar de celular' : 'Piden cambiar de celular' }}</strong>
+              <span>Para marcar fuera de la oficina</span>
+            </span>
+            <span class="iv-bandeja-accion">Revisar</span>
+          </a>
+        }
         <div class="iv-card">
           @if (noLeidas() > 0) {
             <button type="button" class="iv-notif-cabecera" [attr.aria-expanded]="notifAbiertas()" (click)="notifAbiertas.set(!notifAbiertas())">

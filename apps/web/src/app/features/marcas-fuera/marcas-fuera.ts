@@ -1,31 +1,23 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import { DialogModule } from 'primeng/dialog';
+import { SelectModule } from 'primeng/select';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
-
-type EstadoMarca = 'por_revisar' | 'aceptada' | 'rechazada';
-type EstadoCelular = 'activo' | 'inactivo' | 'pendiente' | 'rechazado' | 'revocado';
+import {
+  ESTADO_CELULAR,
+  ESTADO_MARCA,
+  type CelularDto,
+  type EstadoMarcaFuera,
+  type MarcaFueraFila,
+  type PersonaCelularDto,
+} from './modelo';
 
 /** GET /marcas-fuera: una marca hecha desde el celular, fuera de la oficina (ADR-066). */
-interface MarcaFuera {
-  id: number;
-  fecha: string;
-  hora: string;
-  latitud: number;
-  longitud: number;
-  precisionM: number;
-  mapa: string;
-  alertas: Array<{ codigo: string; texto: string }>;
-  estado: EstadoMarca;
-  foto: string | null;
-  fotoBorrada: boolean;
-  revisadoPor: string | null;
-  revisadoEn: string | null;
-  motivoRechazo: string | null;
+interface MarcaFuera extends MarcaFueraFila {
   empleado: {
     id: number;
     nombre: string;
@@ -34,36 +26,7 @@ interface MarcaFuera {
     sucursal: string;
     fotoPerfil: string | null;
   };
-  celular: string | null;
 }
-
-/** GET /celulares: los celulares desde los que se marca. */
-interface Celular {
-  id: number;
-  estado: EstadoCelular;
-  nombre: string | null;
-  plataforma: string | null;
-  versionApp: string | null;
-  motivo: string | null;
-  creado: string;
-  ultimoUso: string | null;
-  resueltoPor: string | null;
-  resueltoEn: string | null;
-  usuario: { id: number; nombre: string; empleadoId: number | null };
-}
-
-const ESTADO_MARCA: Record<EstadoMarca, string> = {
-  por_revisar: 'Por revisar',
-  aceptada: 'Aceptada',
-  rechazada: 'Rechazada',
-};
-const ESTADO_CELULAR: Record<EstadoCelular, string> = {
-  activo: 'Marca desde este',
-  inactivo: 'Solo entra a la app',
-  pendiente: 'Pide marcar desde este',
-  rechazado: 'Rechazado',
-  revocado: 'Dado de baja',
-};
 
 /**
  * Marcas fuera de la oficina (ADR-066): el jefe revisa las de su gente y RRHH
@@ -72,7 +35,7 @@ const ESTADO_CELULAR: Record<EstadoCelular, string> = {
  */
 @Component({
   selector: 'app-marcas-fuera',
-  imports: [FormsModule, DialogModule],
+  imports: [FormsModule, DialogModule, SelectModule, RouterLink],
   templateUrl: './marcas-fuera.html',
   styles: `
     .mf-grid {
@@ -161,6 +124,59 @@ const ESTADO_CELULAR: Record<EstadoCelular, string> = {
       border-bottom: 1px solid var(--surface-200, #e6e9ef);
       vertical-align: top;
     }
+    .mf-seccion {
+      padding: 16px 18px;
+    }
+    .mf-agregar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    :host ::ng-deep .mf-select {
+      width: 20rem;
+      max-width: 100%;
+    }
+    .mf-si,
+    .mf-no {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      border-radius: 999px;
+      padding: 2px 10px;
+    }
+    .mf-si {
+      background: var(--gx-verde-fondo);
+      color: var(--gx-verde-texto);
+    }
+    .mf-no {
+      background: var(--pm-caja-gris);
+      color: var(--pm-gris-texto);
+    }
+    .mf-cel {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      padding: 4px 0;
+    }
+    .mf-cel + .mf-cel {
+      border-top: 1px dashed var(--pm-borde-suave);
+    }
+    .mf-cel-viejo {
+      opacity: 0.6;
+    }
+    .mf-link {
+      color: var(--gx-azul);
+      font-weight: 700;
+      background: none;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .mf-link:hover {
+      text-decoration: underline;
+    }
     .mf-num {
       display: inline-block;
       min-width: 20px;
@@ -181,7 +197,7 @@ export class MarcasFuera implements OnInit {
   private readonly ruta = inject(ActivatedRoute);
 
   readonly estadoMarca = ESTADO_MARCA;
-  readonly filtros: Array<{ valor: EstadoMarca | 'todas'; texto: string }> = [
+  readonly filtros: Array<{ valor: EstadoMarcaFuera | 'todas'; texto: string }> = [
     { valor: 'por_revisar', texto: 'Por revisar' },
     { valor: 'aceptada', texto: 'Aceptadas' },
     { valor: 'rechazada', texto: 'Rechazadas' },
@@ -191,18 +207,28 @@ export class MarcasFuera implements OnInit {
   readonly esRrhh = computed(() => this.auth.tiene('marcas.fuera.revisar'));
 
   readonly pestana = signal<'marcas' | 'celulares'>('marcas');
-  readonly filtro = signal<EstadoMarca | 'todas'>('por_revisar');
+  readonly filtro = signal<EstadoMarcaFuera | 'todas'>('por_revisar');
   readonly marcas = signal<MarcaFuera[]>([]);
-  readonly celulares = signal<Celular[]>([]);
+  readonly personas = signal<PersonaCelularDto[]>([]);
+  /** La gente con usuario que todavia no marca desde el celular (para habilitar). */
+  readonly otros = signal<Array<{ empleadoId: number; nombre: string; cargo: string | null }>>([]);
+  /** Las personas con todos sus celulares a la vista (los viejos van plegados). */
+  readonly abiertas = signal<ReadonlySet<number>>(new Set());
+  nuevo: number | null = null;
   readonly cargando = signal(false);
   readonly trabajando = signal(false);
   readonly pedidos = computed(
-    () => this.celulares().filter((c) => c.estado === 'pendiente').length,
+    () =>
+      this.personas()
+        .flatMap((p) => p.celulares)
+        .filter((c) => c.estado === 'pendiente').length,
   );
 
   /** Rechazo en curso: una marca o un celular. */
   readonly rechazando = signal<
-    { tipo: 'marca'; m: MarcaFuera } | { tipo: 'celular'; c: Celular } | null
+    | { tipo: 'marca'; m: MarcaFuera }
+    | { tipo: 'celular'; c: CelularDto; p: PersonaCelularDto }
+    | null
   >(null);
   motivo = '';
 
@@ -228,13 +254,52 @@ export class MarcasFuera implements OnInit {
 
   async cargarCelulares(): Promise<void> {
     try {
-      this.celulares.set(await this.api.get<Celular[]>('/celulares'));
+      const r = await this.api.get<{
+        personas: PersonaCelularDto[];
+        otros: Array<{ empleadoId: number; nombre: string; cargo: string | null }>;
+      }>('/celulares/personas');
+      this.personas.set(r.personas);
+      this.otros.set(r.otros);
     } catch (e) {
       this.error(e);
     }
   }
 
-  async filtrar(e: EstadoMarca | 'todas'): Promise<void> {
+  /** Los celulares que cuentan (el activo y los pedidos); el resto, al abrir. */
+  celularesDe(p: PersonaCelularDto): CelularDto[] {
+    if (this.abiertas().has(p.usuarioId)) return p.celulares;
+    const vivos = p.celulares.filter((c) => c.estado === 'activo' || c.estado === 'pendiente');
+    return vivos.length ? vivos : p.celulares.slice(0, 1);
+  }
+
+  abrir(p: PersonaCelularDto): void {
+    this.abiertas.update((s) => new Set([...s, p.usuarioId]));
+  }
+
+  async habilitar(empleadoId: number, si: boolean, nombre: string): Promise<void> {
+    this.trabajando.set(true);
+    try {
+      await this.api.post(`/celulares/personas/${empleadoId}/habilitar`, { habilitado: si });
+      this.toast.add({
+        severity: 'success',
+        summary: si ? 'Ya puede marcar desde el celular' : 'Ya no marca desde el celular',
+        detail: nombre,
+      });
+      this.nuevo = null;
+      await this.cargarCelulares();
+    } catch (e) {
+      this.error(e);
+    } finally {
+      this.trabajando.set(false);
+    }
+  }
+
+  async agregar(): Promise<void> {
+    const o = this.otros().find((x) => x.empleadoId === this.nuevo);
+    if (o) await this.habilitar(o.empleadoId, true, o.nombre);
+  }
+
+  async filtrar(e: EstadoMarcaFuera | 'todas'): Promise<void> {
     this.filtro.set(e);
     await this.cargarMarcas();
   }
@@ -280,7 +345,9 @@ export class MarcasFuera implements OnInit {
     }
   }
 
-  pedirRechazo(r: { tipo: 'marca'; m: MarcaFuera } | { tipo: 'celular'; c: Celular }): void {
+  pedirRechazo(
+    r: { tipo: 'marca'; m: MarcaFuera } | { tipo: 'celular'; c: CelularDto; p: PersonaCelularDto },
+  ): void {
     this.motivo = '';
     this.rechazando.set(r);
   }
@@ -324,14 +391,14 @@ export class MarcasFuera implements OnInit {
     }
   }
 
-  async aprobarCelular(c: Celular): Promise<void> {
+  async aprobarCelular(c: CelularDto, p: PersonaCelularDto): Promise<void> {
     this.trabajando.set(true);
     try {
       await this.api.post(`/celulares/${c.id}/aprobar`, {});
       this.toast.add({
         severity: 'success',
         summary: 'Celular aprobado',
-        detail: `${c.usuario.nombre} ya marca desde ${c.nombre ?? 'el celular nuevo'}.`,
+        detail: `${p.nombre} ya marca desde ${c.nombre ?? 'el celular nuevo'}.`,
       });
       await this.cargarCelulares();
     } catch (e) {

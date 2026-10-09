@@ -4,7 +4,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { tiene, type EstadoCelular, type UsuarioSesion } from '@asistencia/shared';
+import {
+  permisosEfectivos,
+  tiene,
+  type EstadoCelular,
+  type UsuarioSesion,
+} from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { PermisosAccesoService } from '../auth/permisos-acceso.service';
 import type { SesionActual } from '../auth/auth.service';
@@ -17,6 +22,29 @@ const TEXTO_ESTADO: Record<EstadoCelular, string> = {
   pendiente: 'Pediste marcar desde este celular: falta que RRHH lo apruebe.',
   rechazado: 'RRHH no aprobó este celular para marcar.',
   revocado: 'Este celular ya no está habilitado para marcar.',
+};
+
+/** Una persona que marca desde el celular, para la pestaña Celulares de RRHH. */
+export interface PersonaCelularDto {
+  usuarioId: number;
+  empleadoId: number;
+  nombre: string;
+  cargo: string | null;
+  area: string | null;
+  sucursal: string;
+  habilitado: boolean;
+  propio: boolean;
+  celulares: CelularDto[];
+  ultimaMarca: string | null;
+}
+
+/** Los pedidos primero, despues el que marca, y lo dado de baja al final. */
+const ORDEN: Record<EstadoCelular, number> = {
+  pendiente: 0,
+  activo: 1,
+  inactivo: 2,
+  rechazado: 3,
+  revocado: 4,
 };
 
 export interface CelularDto {
@@ -124,15 +152,8 @@ export class CelularesService {
       orderBy: [{ creado: 'desc' }],
       take: 500,
     });
-    const orden: Record<EstadoCelular, number> = {
-      pendiente: 0,
-      activo: 1,
-      inactivo: 2,
-      rechazado: 3,
-      revocado: 4,
-    };
     return filas
-      .sort((a, b) => orden[a.estado] - orden[b.estado])
+      .sort((a, b) => ORDEN[a.estado] - ORDEN[b.estado])
       .map((c) => ({
         ...this.dto(c, c.resueltoPor),
         usuario: {
@@ -141,6 +162,129 @@ export class CelularesService {
           empleadoId: c.usuario.empleado?.id ?? null,
         },
       }));
+  }
+
+  /**
+   * RRHH: quién marca desde el celular, persona por persona. Va quien tiene el
+   * permiso "Marcar fuera de la oficina" o algún celular registrado; los que
+   * piden un cambio, primero. `otros` es el resto de la gente con usuario,
+   * para habilitar a alguien nuevo.
+   */
+  async personas(u: UsuarioSesion) {
+    this.exigirRevisar(u);
+    const [usuarios, celulares, ajustes, ultimas] = await Promise.all([
+      this.prisma.client.usuario.findMany({
+        where: { empresaId: u.empresaId, activo: true, empleado: { activo: true } },
+        select: {
+          id: true,
+          rol: true,
+          canEditMarks: true,
+          empleado: {
+            select: {
+              id: true,
+              nombre: true,
+              ficha: { select: { cargo: true } },
+              area: { select: { nombre: true } },
+              sucursal: { select: { nombre: true } },
+            },
+          },
+        },
+      }),
+      this.prisma.client.celular.findMany({
+        where: { empresaId: u.empresaId },
+        include: { resueltoPor: { select: { nombreCompleto: true, email: true } } },
+        orderBy: { creado: 'desc' },
+      }),
+      this.acceso.ajustes(u.empresaId),
+      this.prisma.client.marcaMovil.groupBy({
+        by: ['empleadoId'],
+        where: { empresaId: u.empresaId },
+        _max: { hora: true },
+      }),
+    ]);
+    const ultima = new Map(ultimas.map((x) => [x.empleadoId, x._max.hora]));
+    const personas: PersonaCelularDto[] = [];
+    const otros: Array<{ empleadoId: number; nombre: string; cargo: string | null }> = [];
+    for (const x of usuarios) {
+      const e = x.empleado;
+      if (!e) continue;
+      const habilitado = permisosEfectivos(x, ajustes).includes('marcas.fuera');
+      const suyos = celulares
+        .filter((c) => c.usuarioId === x.id)
+        .sort((a, b) => ORDEN[a.estado] - ORDEN[b.estado]);
+      if (!habilitado && !suyos.length) {
+        otros.push({ empleadoId: e.id, nombre: e.nombre, cargo: e.ficha?.cargo ?? null });
+        continue;
+      }
+      personas.push({
+        usuarioId: x.id,
+        empleadoId: e.id,
+        nombre: e.nombre,
+        cargo: e.ficha?.cargo ?? null,
+        area: e.area?.nombre ?? null,
+        sucursal: e.sucursal.nombre,
+        habilitado,
+        propio: x.id === u.id,
+        celulares: suyos.map((c) => this.dto(c, c.resueltoPor)),
+        ultimaMarca: ultima.get(e.id)?.toISOString() ?? null,
+      });
+    }
+    const pide = (p: PersonaCelularDto) =>
+      p.celulares.some((c) => c.estado === 'pendiente') ? 0 : p.habilitado ? 1 : 2;
+    personas.sort((a, b) => pide(a) - pide(b) || a.nombre.localeCompare(b.nombre));
+    otros.sort((a, b) => a.nombre.localeCompare(b.nombre));
+    return { personas, otros };
+  }
+
+  /**
+   * RRHH le da o le quita a una persona el permiso "Marcar fuera de la
+   * oficina" (ADR-066). Es el mismo permiso de Configuración → Permisos.
+   */
+  async habilitar(u: UsuarioSesion, empleadoId: number, habilitado: boolean) {
+    this.exigirRevisar(u);
+    const x = await this.prisma.client.usuario.findFirst({
+      where: { empresaId: u.empresaId, empleadoId, activo: true },
+      select: { id: true, empresaId: true, rol: true, canEditMarks: true },
+    });
+    if (!x)
+      throw new BadRequestException(
+        'No tiene usuario para entrar a la app: créalo en Configuración → Usuarios',
+      );
+    if (x.id === u.id)
+      throw new ForbiddenException('Tu permiso para marcar afuera lo cambia otra persona');
+    await this.acceso.fijarDeUsuario(x, 'marcas.fuera', habilitado);
+    const queda = (await this.acceso.efectivos(x)).includes('marcas.fuera');
+    await this.prisma.client.auditoria.create({
+      data: {
+        empresaId: u.empresaId,
+        usuarioId: u.id,
+        accion: queda ? 'marca_fuera.habilitar' : 'marca_fuera.quitar',
+        entidad: 'empleado',
+        entidadId: String(empleadoId),
+        despues: { usuarioId: x.id, habilitado: queda },
+      },
+    });
+    return { habilitado: queda };
+  }
+
+  /** Los celulares de una persona, los pedidos primero (para su ficha). */
+  async deUsuario(usuarioId: number): Promise<CelularDto[]> {
+    const filas = await this.prisma.client.celular.findMany({
+      where: { usuarioId },
+      include: { resueltoPor: { select: { nombreCompleto: true, email: true } } },
+      orderBy: { creado: 'desc' },
+    });
+    return filas
+      .sort((a, b) => ORDEN[a.estado] - ORDEN[b.estado])
+      .map((c) => this.dto(c, c.resueltoPor));
+  }
+
+  /** Cuántos cambios de celular esperan a RRHH (para el menú y el inicio). */
+  async pedidos(u: UsuarioSesion): Promise<number> {
+    if (!tiene(u, 'marcas.fuera.revisar')) return 0;
+    return this.prisma.client.celular.count({
+      where: { empresaId: u.empresaId, estado: 'pendiente' },
+    });
   }
 
   /** RRHH aprueba: este queda activo y el que estaba activo, dado de baja. */
@@ -185,7 +329,7 @@ export class CelularesService {
       u,
       estado === 'revocado' ? 'celular.dar_de_baja' : 'celular.rechazar',
       c.id,
-      { usuarioId: c.usuarioId, motivo },
+      { usuarioId: c.usuarioId, nombre: c.nombre, motivo },
     );
     await avisar(this.prisma, u.empresaId, [c.usuarioId], 'celular_resuelto', {
       celularId: c.id,

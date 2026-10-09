@@ -2,12 +2,13 @@ import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { FichaTrabajador } from './ficha-trabajador';
+import { CelularPersona } from '../marcas-fuera/celular-persona';
 import { AuthService } from '../../core/auth.service';
 
 /** Ficha de un empleado vista por RRHH (desde el listado de Empleados). */
 @Component({
   selector: 'app-ficha-empleado-rrhh',
-  imports: [ButtonModule, FichaTrabajador],
+  imports: [ButtonModule, FichaTrabajador, CelularPersona],
   template: `
     <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
@@ -23,6 +24,10 @@ import { AuthService } from '../../core/auth.service';
     </div>
 
     @if (empleadoId()) {
+      <!-- Las marcas de hoy, las del celular del mes y desde que celular marca (ADR-066) -->
+      <div class="mb-4">
+        <app-celular-persona [empleadoId]="empleadoId()" />
+      </div>
       <app-ficha-trabajador [empleadoId]="empleadoId()" />
     }
   `,

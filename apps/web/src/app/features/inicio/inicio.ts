@@ -93,6 +93,10 @@ const TITULO_AVISO: Record<string, string> = {
   adelanto_rechazado: 'Adelanto rechazado',
   cobros_sin_mandar: 'Descuentos por mandar',
   cobro_fuera: 'Una boleta salió sin descontar',
+  marca_fuera_alerta: 'Marca del celular para mirar',
+  marca_fuera_rechazada: 'Rechazaron tu marca del celular',
+  celular_pedido: 'Pide cambiar de celular',
+  celular_resuelto: 'Tu celular para marcar',
 };
 
 /** Celda del mini calendario de permisos (estilo Bizneo). */
@@ -238,6 +242,8 @@ export class Inicio implements OnInit, OnDestroy {
   readonly ausenciasHoy = signal<Array<{ nombre: string; detalle: string; fotoUrl?: string | null }>>([]);
   readonly avisos = signal<AvisoLite[]>([]);
   readonly bandeja = signal(0);
+  /** Marcas del celular por revisar y cambios de celular por aprobar (ADR-066). */
+  readonly afuera = signal<{ porRevisar: number; celulares: number }>({ porRevisar: 0, celulares: 0 });
   /** Avisos sin leer de la campana (para "Notificaciones · N nuevas"). */
   readonly noLeidas = signal(0);
   readonly notifAbiertas = signal(false);
@@ -511,6 +517,11 @@ export class Inicio implements OnInit, OnDestroy {
 
   private async cargar(): Promise<void> {
     this.cargando.set(true);
+    if (this.auth.tiene('marcas.fuera.revisar') || this.auth.tiene('permisos.aprobar'))
+      void this.api
+        .get<{ porRevisar: number; celulares: number }>('/marcas-fuera/resumen')
+        .then((r) => this.afuera.set(r))
+        .catch(() => undefined);
     try {
       const resumen = await this.api.get<ResumenAgendaDto>('/agenda/resumen');
       this.resumen.set(resumen);
@@ -854,6 +865,10 @@ export class Inicio implements OnInit, OnDestroy {
   rutaAviso(a: AvisoLite): string {
     if (a.plantilla === 'erp_control') return '/configuracion';
     if (a.plantilla.startsWith('cobro')) return '/descuentos';
+    // Lo del celular (ADR-066)
+    if (a.plantilla === 'marca_fuera_alerta' || a.plantilla === 'celular_pedido') return '/marcas-fuera';
+    if (a.plantilla === 'marca_fuera_rechazada') return '/mi-asistencia';
+    if (a.plantilla === 'celular_resuelto') return '/mi-perfil';
     if (a.plantilla.startsWith('adelanto')) {
       const id = (a.payload as { adelantoId?: number } | null)?.adelantoId;
       return id ? `/permisos/adelantos/${id}` : '/permisos';
@@ -865,6 +880,7 @@ export class Inicio implements OnInit, OnDestroy {
   paramsAviso(a: AvisoLite): Record<string, number | string> {
     const p = a.payload;
     if (a.plantilla === 'erp_control') return { tab: 'integraciones' };
+    if (a.plantilla === 'celular_pedido') return { tab: 'celulares' };
     if (a.plantilla.startsWith('anuncio')) return p?.anuncioId ? { id: p.anuncioId } : {};
     if (a.plantilla === 'tarea_asignada') return p?.tareaId ? { tarea: p.tareaId } : {};
     // Un evento cancelado ya no se puede abrir: queda la agenda

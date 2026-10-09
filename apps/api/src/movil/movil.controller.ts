@@ -29,6 +29,7 @@ const motivoSchema = z.object({
   motivo: z.string().trim().min(3, 'Escribe el motivo (min. 3 caracteres)').max(500),
 });
 const motivoOpcional = z.object({ motivo: z.string().trim().max(500).optional() });
+const habilitarSchema = z.object({ habilitado: z.boolean() });
 
 const marcarSchema = z.object({
   latitud: z.number().min(-90).max(90),
@@ -71,6 +72,25 @@ export class CelularesController {
     return this.celulares.pedirCambio(u, s, validar(motivoSchema, body).motivo);
   }
 
+  /** RRHH: quién marca desde el celular, persona por persona, con sus celulares. */
+  @Get('personas')
+  @Permiso('marcas.fuera.revisar')
+  personas(@UsuarioActual() u: UsuarioSesion) {
+    return this.celulares.personas(u);
+  }
+
+  /** RRHH: darle o quitarle a alguien el permiso de marcar fuera de la oficina. */
+  @Post('personas/:empleadoId/habilitar')
+  @HttpCode(200)
+  @Permiso('marcas.fuera.revisar')
+  habilitar(
+    @UsuarioActual() u: UsuarioSesion,
+    @Param('empleadoId', ParseIntPipe) empleadoId: number,
+    @Body() body: unknown,
+  ) {
+    return this.celulares.habilitar(u, empleadoId, validar(habilitarSchema, body).habilitado);
+  }
+
   @Get()
   @Permiso('marcas.fuera.revisar')
   listar(@UsuarioActual() u: UsuarioSesion, @Query('estado') estado?: string) {
@@ -104,7 +124,10 @@ export class CelularesController {
 @Controller('marcas-fuera')
 @UseGuards(SessionGuard, RolesGuard)
 export class MarcasFueraController {
-  constructor(private readonly marcas: MarcasFueraService) {}
+  constructor(
+    private readonly marcas: MarcasFueraService,
+    private readonly celulares: CelularesService,
+  ) {}
 
   @Post()
   @HttpCode(201)
@@ -144,9 +167,27 @@ export class MarcasFueraController {
     return this.marcas.paraRevisar(u, { estado: e, desde, hasta });
   }
 
+  /** Los numeritos del menú y del inicio: marcas por revisar y, para RRHH, cambios de celular. */
   @Get('resumen')
   async resumen(@UsuarioActual() u: UsuarioSesion) {
-    return { porRevisar: await this.marcas.cuantasPorRevisar(u) };
+    const [porRevisar, celulares] = await Promise.all([
+      this.marcas.cuantasPorRevisar(u),
+      this.celulares.pedidos(u),
+    ]);
+    return { porRevisar, celulares };
+  }
+
+  /** Lo del celular de una persona para su ficha: hoy, el periodo, el permiso y sus celulares. */
+  @Get('persona/:empleadoId')
+  persona(
+    @UsuarioActual() u: UsuarioSesion,
+    @Param('empleadoId', ParseIntPipe) empleadoId: number,
+    @Query('desde') desde?: string,
+    @Query('hasta') hasta?: string,
+  ) {
+    if ((desde && !FECHA.test(desde)) || (hasta && !FECHA.test(hasta)))
+      throw new BadRequestException('Fecha invalida');
+    return this.marcas.dePersona(u, empleadoId, { desde, hasta });
   }
 
   /** Una marca con su foto, mapa y revision (la ventana de la web). */

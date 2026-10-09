@@ -41,11 +41,11 @@
               <span class="w-full truncate text-center text-[0.58rem] font-semibold">
                 {{ item.corto ?? item.label }}
               </span>
-              @if (item.ruta === '/permisos' && bandeja() > 0) {
+              @if (numero(item.ruta); as n) {
                 <span
                   class="bg-gx-danger absolute top-1 right-2 grid size-4 place-items-center rounded-full text-[0.6rem] font-bold text-white"
                 >
-                  {{ bandeja() }}
+                  {{ n }}
                 </span>
               }
             </a>
@@ -213,11 +213,11 @@
         <app-icono [nombre]="item.icon" [tamano]="22" />
       </span>
       <span class="text-[0.58rem] font-semibold">{{ item.corto ?? item.label }}</span>
-      @if (item.ruta === '/permisos' && bandeja() > 0) {
+      @if (numero(item.ruta); as n) {
         <span
           class="bg-gx-danger absolute top-1.5 right-1/4 grid size-4 place-items-center rounded-full text-[0.6rem] font-bold text-white"
         >
-          {{ bandeja() }}
+          {{ n }}
         </span>
       }
     </a>

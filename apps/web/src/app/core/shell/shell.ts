@@ -159,7 +159,7 @@ const AVISOS: Record<
         : p.estado === 'revocado'
           ? `${p.nombre ?? 'Tu celular'} ya no está habilitado para marcar.${p.motivo ? ` "${p.motivo}"` : ''}`
           : `RRHH no aprobó ${p.nombre ?? 'el celular'} para marcar.${p.motivo ? ` "${p.motivo}"` : ''}`,
-    ruta: '/mi-asistencia',
+    ruta: '/mi-perfil',
   },
   adelanto_rechazado: {
     titulo: 'Adelanto rechazado',
@@ -428,6 +428,16 @@ export class Shell implements OnInit, OnDestroy {
   );
 
   protected readonly bandeja = signal(0);
+  /** Marcas del celular por revisar y cambios de celular por aprobar (ADR-066). */
+  protected readonly afuera = signal(0);
+
+  /** El numerito rojo de un item del menu. */
+  protected numero(ruta: string): number {
+    if (ruta === '/permisos') return this.bandeja();
+    if (ruta === '/marcas-fuera') return this.afuera();
+    return 0;
+  }
+
   protected readonly noLeidas = signal(0);
   protected readonly cambiarClave = signal(false);
 
@@ -480,6 +490,12 @@ export class Shell implements OnInit, OnDestroy {
       );
       this.bandeja.set(r.bandeja);
       this.noLeidas.set(r.noLeidas);
+      if (this.auth.tiene('marcas.fuera.revisar') || this.auth.tiene('permisos.aprobar')) {
+        const a = await this.api
+          .get<{ porRevisar: number; celulares: number }>('/marcas-fuera/resumen')
+          .catch(() => null);
+        this.afuera.set(a ? a.porRevisar + a.celulares : 0);
+      }
       if (r.noLeidas > 0) await this.avisarNuevas();
     } catch {
       // sin drama: se reintenta en el proximo tick

@@ -8,6 +8,7 @@ import {
   esPermisoClave,
   permisosEfectivos,
   type AjustesPermisos,
+  type PermisoClave,
   type Rol,
   type UsuarioSesion,
 } from '@asistencia/shared';
@@ -44,6 +45,34 @@ export class PermisosAccesoService {
 
   async efectivos(u: { id: number; empresaId: number; rol: Rol; canEditMarks: boolean }): Promise<string[]> {
     return permisosEfectivos(u, await this.ajustes(u.empresaId));
+  }
+
+  /**
+   * Prende o apaga un solo permiso de una persona sin tocar el resto de los
+   * ajustes (RRHH con "Marcar fuera de la oficina", ADR-066). Si queda igual
+   * que lo de su rol, la excepcion se borra. La auditoria la deja quien llama.
+   */
+  async fijarDeUsuario(
+    usuario: { id: number; empresaId: number; rol: Rol; canEditMarks: boolean },
+    clave: PermisoClave,
+    valor: boolean,
+  ): Promise<void> {
+    this.invalidar(usuario.empresaId);
+    const nuevo: AjustesPermisos = JSON.parse(JSON.stringify(await this.ajustes(usuario.empresaId)));
+    const id = String(usuario.id);
+    const propios = { ...(nuevo.usuarios[id] ?? {}) };
+    delete propios[clave];
+    const comoSuRol = permisosEfectivos(usuario, { roles: nuevo.roles, usuarios: {} }).includes(clave);
+    if (valor !== comoSuRol) propios[clave] = valor;
+    if (Object.keys(propios).length) nuevo.usuarios[id] = propios;
+    else delete nuevo.usuarios[id];
+    const valorJson = JSON.parse(JSON.stringify(nuevo));
+    await this.prisma.client.ajuste.upsert({
+      where: { empresaId_clave: { empresaId: usuario.empresaId, clave: CLAVE_AJUSTE } },
+      create: { empresaId: usuario.empresaId, clave: CLAVE_AJUSTE, valor: valorJson },
+      update: { valor: valorJson },
+    });
+    this.invalidar(usuario.empresaId);
   }
 
   /** Lo que ve la pantalla del admin: catalogo, fabrica, ajustes y la gente para excepciones. */

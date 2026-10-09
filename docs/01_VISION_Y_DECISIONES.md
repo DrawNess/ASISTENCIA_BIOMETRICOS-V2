@@ -2937,6 +2937,22 @@ falta.**
 Migración `20261009120000_app_movil`. Guías: `docs/29` (cómo funciona) y
 `docs/30` (la API para la app).
 
+**Ampliación (2026-10-09): la web es la principal.** El usuario pidió que la
+web muestre lo de los celulares y "en las fichas de cada empleado la marca de
+hoy, con foto y ubicación, aprobadas también desde aquí por el jefe. No solo
+en la app".
+- La ficha de cada persona (Reportes y Empleados) abre con "Marcas de hoy y
+  celular": todas las marcas de hoy, las del celular del periodo con su foto
+  y su mapa, y desde qué celular marca. Su jefe y RRHH aceptan o rechazan ahí;
+  la ficha diaria de abajo no cambia y el panel no sale al imprimir.
+- RRHH da o quita el permiso `marcas.fuera` desde la ficha o desde
+  Marcas de afuera → Celulares, que ahora va persona por persona. Es una
+  excepción por usuario de ADR-029, con su auditoría; nadie se cambia la
+  suya.
+- El menú y el Inicio cuentan las marcas por revisar y los cambios de celular
+  pedidos; Mi perfil dice desde qué celular marca la persona; el kardex
+  muestra el permiso, los cambios de celular y las marcas rechazadas.
+
 ## ADR-067 · La app del celular con el diseño de la maqueta (Instagram) (2026-10-09)
 
 **Contexto.** El usuario pidió "la parte de anuncios como Instagram" y pasó

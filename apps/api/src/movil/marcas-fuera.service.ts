@@ -16,12 +16,13 @@ import {
   horaParaErp,
   type AlertaMarcaMovil,
 } from '@asistencia/domain';
-import type { UsuarioSesion } from '@asistencia/shared';
+import { tiene, type UsuarioSesion } from '@asistencia/shared';
 import type { Prisma } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { PermisosAccesoService } from '../auth/permisos-acceso.service';
 import { AreasService } from '../config/areas.service';
 import type { SesionActual } from '../auth/auth.service';
+import { CelularesService } from './celulares.service';
 import { avisar, puedeRevisar, revisoresDe } from './revisores';
 
 const TZ_DEFAULT = process.env.TZ_DEFAULT ?? 'America/La_Paz';
@@ -69,6 +70,7 @@ export class MarcasFueraService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly acceso: PermisosAccesoService,
     private readonly areas: AreasService,
+    private readonly celulares: CelularesService,
   ) {}
 
   onModuleInit(): void {
@@ -362,6 +364,125 @@ export class MarcasFueraService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  /**
+   * Lo del celular de una persona, para su ficha en la web: las marcas de hoy
+   * (de cualquier origen, las del celular con su foto y su mapa), las del
+   * celular del periodo, si puede marcar afuera y sus celulares. Lo ven la
+   * persona y quien la revisa (su cadena de mando y RRHH); el resto, 404.
+   */
+  async dePersona(u: UsuarioSesion, empleadoId: number, rango: { desde?: string; hasta?: string }) {
+    const e = await this.prisma.client.empleado.findFirst({
+      where: { id: empleadoId, empresaId: u.empresaId },
+      select: {
+        id: true,
+        nombre: true,
+        sucursal: { select: { timezone: true, empresa: { select: { timezone: true } } } },
+        usuario: {
+          select: { id: true, empresaId: true, rol: true, canEditMarks: true, activo: true },
+        },
+      },
+    });
+    if (!e) throw new NotFoundException('Empleado no encontrado');
+    const propia = u.empleadoId === empleadoId;
+    const revisa = !propia && (await puedeRevisar(this.areas, u, empleadoId));
+    if (!propia && !revisa) throw new NotFoundException('No revisas las marcas de esta persona');
+
+    const tz = e.sucursal.timezone ?? e.sucursal.empresa.timezone ?? TZ_DEFAULT;
+    const hoy = horaParaErp(new Date(), tz).slice(0, 10);
+    const desde = rango.desde ?? `${hoy.slice(0, 7)}-01`;
+    const hasta = rango.hasta ?? hoy;
+    const DIA = 86_400_000;
+    const inicio = new Date(`${desde < hoy ? desde : hoy}T00:00:00Z`);
+    const fin = new Date(`${hasta > hoy ? hasta : hoy}T00:00:00Z`);
+    const [moviles, deHoy] = await Promise.all([
+      this.prisma.client.marcaMovil.findMany({
+        where: {
+          empleadoId,
+          hora: { gte: new Date(inicio.getTime() - DIA), lt: new Date(fin.getTime() + 2 * DIA) },
+        },
+        orderBy: { hora: 'desc' },
+        omit: { foto: true },
+        include: {
+          revisadoPor: { select: { nombreCompleto: true, email: true } },
+          celular: { select: { nombre: true } },
+        },
+      }),
+      this.prisma.client.marcacion.findMany({
+        where: {
+          empresaId: u.empresaId,
+          empleadoId,
+          punchLocal: {
+            gte: new Date(`${hoy}T00:00:00Z`),
+            lt: new Date(new Date(`${hoy}T00:00:00Z`).getTime() + DIA),
+          },
+        },
+        select: {
+          id: true,
+          punchLocal: true,
+          origen: true,
+          motivo: true,
+          dispositivo: { select: { alias: true, sucursal: { select: { nombre: true } } } },
+        },
+        orderBy: { punchLocal: 'asc' },
+      }),
+    ]);
+    const filas = moviles.map((m) => ({
+      ...this.fila(m, tz),
+      celular: m.celular?.nombre ?? null,
+      marcacionId: m.marcacionId,
+    }));
+    const porMarcacion = new Map(filas.filter((f) => f.marcacionId).map((f) => [f.marcacionId, f]));
+    const hoyMarcas = [
+      ...deHoy.map((x) => ({
+        hora: x.punchLocal.toISOString().slice(11, 16),
+        origen: x.origen,
+        lugar: x.dispositivo
+          ? [x.dispositivo.sucursal.nombre, x.dispositivo.alias].filter(Boolean).join(' · ')
+          : null,
+        motivo: x.motivo,
+        movil: x.origen === 'movil' ? (porMarcacion.get(x.id) ?? null) : null,
+      })),
+      // Las del celular que ya se rechazaron no cuentan, pero se ven
+      ...filas
+        .filter((f) => f.fecha === hoy && f.estado === 'rechazada')
+        .map((f) => ({
+          hora: f.hora,
+          origen: 'movil' as const,
+          lugar: null,
+          motivo: null,
+          movil: f,
+        })),
+    ].sort((a, b) => a.hora.localeCompare(b.hora));
+
+    const usuario = e.usuario?.activo ? e.usuario : null;
+    const habilitado = usuario
+      ? (await this.acceso.efectivos(usuario)).includes('marcas.fuera')
+      : false;
+    const rrhh = tiene(u, 'marcas.fuera.revisar') && !propia;
+    return {
+      empleado: { id: e.id, nombre: e.nombre },
+      hoy,
+      desde,
+      hasta,
+      propia,
+      puedeRevisar: revisa,
+      /** RRHH: dar o quitar el permiso y aprobar los celulares. */
+      gestiona: rrhh,
+      tieneUsuario: !!usuario,
+      habilitado,
+      celulares: usuario ? await this.celulares.deUsuario(usuario.id) : [],
+      hoyMarcas: hoyMarcas.map((x) => ({
+        ...x,
+        movil: x.movil
+          ? { ...x.movil, puedeRevisar: revisa && x.movil.estado !== 'rechazada' }
+          : null,
+      })),
+      marcas: filas
+        .filter((f) => f.fecha >= desde && f.fecha <= hasta)
+        .map((f) => ({ ...f, puedeRevisar: revisa && f.estado !== 'rechazada' })),
+    };
+  }
+
   /** Cuantas tiene por revisar (para la campana y el menu). */
   async cuantasPorRevisar(u: UsuarioSesion): Promise<number> {
     return (await this.paraRevisar(u, { estado: 'por_revisar' })).length;
@@ -425,6 +546,8 @@ export class MarcasFueraService implements OnModuleInit, OnModuleDestroy {
     await this.auditar(u, 'marca_fuera.rechazar', m.id, {
       empleadoId: m.empleadoId,
       marcacionId: m.marcacionId,
+      fecha: local.slice(0, 10),
+      hora: local.slice(11, 16),
       motivo,
     });
     const usuario = await this.prisma.client.usuario.findFirst({

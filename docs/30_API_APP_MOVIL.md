@@ -124,7 +124,7 @@ No hay filtro global: es el formato de NestJS.
 | Módulo | Endpoints |
 |---|---|
 | Auth | `POST /auth/movil/login` (app), `POST /auth/login` (web), `GET /auth/me`, `POST /auth/logout`, `POST /auth/cambiar-password` |
-| Marcar fuera de la oficina | `GET /celulares/mio`, `POST /celulares/mio/pedir`, `POST /marcas-fuera`, `GET /marcas-fuera/mias`; jefe y RRHH: `GET /marcas-fuera`, `GET /marcas-fuera/resumen`, `GET /marcas-fuera/:id/foto`, `POST /marcas-fuera/:id/aceptar\|rechazar`; RRHH: `GET /celulares`, `POST /celulares/:id/aprobar\|rechazar` |
+| Marcar fuera de la oficina | `GET /celulares/mio`, `POST /celulares/mio/pedir`, `POST /marcas-fuera`, `GET /marcas-fuera/mias`; jefe y RRHH: `GET /marcas-fuera`, `GET /marcas-fuera/resumen`, `GET /marcas-fuera/persona/:empleadoId`, `GET /marcas-fuera/:id/foto`, `POST /marcas-fuera/:id/aceptar\|rechazar`; RRHH: `GET /celulares`, `GET /celulares/personas`, `POST /celulares/personas/:empleadoId/habilitar`, `POST /celulares/:id/aprobar\|rechazar` |
 | Inicio | `GET /agenda/resumen`, `GET /tareas/mias`, `POST /tareas`, `POST /tareas/:id/completar`, `GET /mi-asistencia`, `GET /permisos/mios`, `GET /anuncios`, `POST /anuncios/vistos`, `GET /agenda/cumpleanos`, `GET /notificaciones`, `GET /notificaciones/resumen`, `GET /documentos`, `GET /vacaciones/mias`, `GET /mi-ficha`, `GET /anuncios/destinos`; jefe: `GET /dashboard/metricas`, `GET /agenda/ausencias` |
 | Mi asistencia | `GET /mi-asistencia`, `GET /mi-asistencia/dia` |
 | Solicitudes | `GET /permisos/mios`, `GET /adelantos/mio`, `GET /permisos/cadena`, `GET /vacaciones/anticipacion`, `GET /vacaciones/previa`, `POST /permisos`, `POST /adelantos`, `GET /permisos/:id`, `POST /permisos/:id/mensajes`, `GET /adelantos/:id`, `POST /permisos/:id/cancelar`, `POST /adelantos/:id/cancelar`; bandeja: `GET /permisos/bandeja`, `GET /adelantos?estado=solicitado`, `POST /permisos/:id/aprobar`, `POST /permisos/:id/rechazar`, `POST /adelantos/:id/aprobar`, `POST /adelantos/:id/rechazar`, `GET /permisos/historial` |
@@ -714,6 +714,8 @@ Archivos: `apps/api/src/movil/*`, `libs/domain/src/marcas/movil.ts`, `docs/29_MA
 | `GET /celulares/mio` | sesión | `{ celular: CelularDto \| null; puedeMarcar: boolean; marcaFuera: boolean; mensaje: string; otroActivo: { nombre; ultimoUso } \| null }` |
 | `POST /celulares/mio/pedir` `{ motivo /* 3..500 */ }` | sesión de la app | `CelularDto` en `pendiente`; avisa a RRHH (`celular_pedido`). 400 si ya está activo o ya lo pidió. |
 | `GET /celulares[?estado=]` | `marcas.fuera.revisar` | `CelularDto[]` + `usuario: { id; nombre; empleadoId }`, los pendientes primero |
+| `GET /celulares/personas` | `marcas.fuera.revisar` | `{ personas: Array<{ usuarioId; empleadoId; nombre; cargo; area; sucursal; habilitado; propio; celulares: CelularDto[]; ultimaMarca }>; otros: Array<{ empleadoId; nombre; cargo }> }`: quien tiene el permiso o algún celular, los que piden cambio primero; `otros`, el resto de la gente con usuario |
+| `POST /celulares/personas/:empleadoId/habilitar` `{ habilitado: boolean }` | `marcas.fuera.revisar` | `{ habilitado }`: da o quita el permiso `marcas.fuera` a esa persona (una excepción por usuario de ADR-029; aplica sin volver a entrar). 400 si no tiene usuario; 403 sobre uno mismo |
 | `POST /celulares/:id/aprobar` `{}` | `marcas.fuera.revisar` | este queda `activo` y el que estaba activo, `revocado`; avisa a la persona (`celular_resuelto`) |
 | `POST /celulares/:id/rechazar` `{ motivo? }` | `marcas.fuera.revisar` | un pedido queda `rechazado`; el activo, `revocado` |
 
@@ -746,7 +748,8 @@ una imagen`, `La foto es muy grande`, `Tu usuario no tiene ficha de empleado`.
 | Método y ruta | Quién | Respuesta |
 |---|---|---|
 | `GET /marcas-fuera?estado=por_revisar\|aceptada\|rechazada\|todas&desde&hasta` | la cadena de mando de cada persona, o `marcas.fuera.revisar` (todos) | `MarcaFueraDto[]` + `empleado: { id; nombre; cargo; area; sucursal; fotoPerfil }` + `celular`; hasta 300 |
-| `GET /marcas-fuera/resumen` | sesión | `{ porRevisar: number }` |
+| `GET /marcas-fuera/resumen` | sesión | `{ porRevisar: number; celulares: number /* cambios de celular pedidos; 0 sin marcas.fuera.revisar */ }` |
+| `GET /marcas-fuera/persona/:empleadoId?desde&hasta` | la persona o quien la revisa (otro → 404) | para su ficha: `{ empleado; hoy; desde; hasta /* por defecto, el mes en curso */; propia; puedeRevisar; gestiona /* RRHH */; tieneUsuario; habilitado; celulares: CelularDto[]; hoyMarcas: Array<{ hora; origen; lugar; motivo; movil: MarcaFueraDto \| null }> /* todas las de hoy, más las del celular rechazadas */; marcas: MarcaFueraDto[] /* las del celular del periodo */ }`; cada `MarcaFueraDto` trae `puedeRevisar` |
 | `GET /marcas-fuera/:id` | la persona o quien la revisa (otro → 404) | `MarcaFueraDto` + `empleado`, `celular`, `simulada`, `puedeRevisar` (la ventana de la web) |
 | `GET /marcas-fuera/:id/foto` | la persona o quien la revisa (otro → 404) | binario; 404 si se borró a los 90 días |
 | `POST /marcas-fuera/:id/aceptar` `{}` | quien la revisa (las propias no: 403) | `{ id; estado: 'aceptada' }` |

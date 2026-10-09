@@ -33,6 +33,13 @@ const ACCIONES: Record<string, string> = {
   'permiso.rechazar': 'Se rechazó un permiso',
   'permiso.cancelar': 'Se canceló un permiso',
   'permiso.corregir': 'RRHH corrigió un permiso',
+  'marca_fuera.habilitar': 'Puede marcar desde el celular',
+  'marca_fuera.quitar': 'Ya no marca desde el celular',
+  'marca_fuera.rechazar': 'Se rechazó una marca del celular',
+  'celular.pedir': 'Pidió marcar desde otro celular',
+  'celular.aprobar': 'RRHH aprobó su celular para marcar',
+  'celular.rechazar': 'RRHH no aprobó un celular',
+  'celular.dar_de_baja': 'Celular dado de baja',
   'requisito.marcar': 'Requisito documental marcado',
   'sueldo.ver': 'Consulta de su sueldo',
   'finiquito.ver': 'Consulta de su finiquito estimado',
@@ -187,7 +194,13 @@ export class KardexService {
       { entidad: 'marcacion', despues: { path: ['empleadoId'], equals: empleadoId } },
     ];
     if (permisoIds.length) donde.push({ entidad: 'permiso', entidadId: { in: permisoIds } });
-    if (usuarioId) donde.push({ entidad: 'usuario', entidadId: String(usuarioId), accion: 'usuario.rol' });
+    // Del celular (ADR-066): las marcas rechazadas y los cambios de celular; las marcas en si no (serian muchas)
+    donde.push({ entidad: 'marca_movil', accion: 'marca_fuera.rechazar', despues: { path: ['empleadoId'], equals: empleadoId } });
+    if (usuarioId) {
+      donde.push({ entidad: 'usuario', entidadId: String(usuarioId), accion: 'usuario.rol' });
+      donde.push({ entidad: 'celular', accion: 'celular.pedir', usuarioId });
+      donde.push({ entidad: 'celular', despues: { path: ['usuarioId'], equals: usuarioId } });
+    }
     const filas = await this.prisma.client.auditoria.findMany({
       where: { empresaId, OR: donde },
       include: { usuario: { select: { nombreCompleto: true, email: true } } },
@@ -216,6 +229,8 @@ export class KardexService {
       const extra = [d['cargo'] ? `cargo ${String(d['cargo'])}` : null, d['baja'] ? 'baja' : null].filter(Boolean);
       return [...campos, ...extra].join(', ') || null;
     }
+    if (accion === 'marca_fuera.rechazar') return [d['fecha'], d['hora'], d['motivo']].filter(Boolean).map(String).join(' · ') || null;
+    if (accion.startsWith('celular.')) return [d['nombre'], d['motivo']].filter(Boolean).map(String).join(' · ') || null;
     if (accion.startsWith('marca.')) return [d['fecha'], d['hora'], d['motivo']].filter(Boolean).map(String).join(' · ') || null;
     if (accion === 'requisito.marcar') return `${t(d['requisito'])}: ${t(d['estado'])}`;
     if (accion === 'permiso.rechazar' && d['motivo']) return String(d['motivo']);

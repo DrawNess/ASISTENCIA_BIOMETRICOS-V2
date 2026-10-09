@@ -19,8 +19,10 @@ artículo 45, faltas, horas) y su jefe la revisa.
 
 ## 2. Para la persona (en la app)
 
-1. RRHH le da el permiso **"Marcar fuera de la oficina"** en Configuración →
-   Permisos (por persona; de fábrica no lo tiene nadie).
+1. RRHH le da el permiso **"Marcar fuera de la oficina"** (por persona; de
+   fábrica no lo tiene nadie) desde la ficha de la persona ("Dar permiso") o
+   desde **Marcas de afuera → Celulares → "Habilitar a otra persona"**. El
+   admin también lo ve en Configuración → Permisos: es el mismo permiso.
 2. Entra a la app con su correo y su contraseña de siempre. **El primer
    celular desde el que entra queda habilitado para marcar.**
 3. En el Inicio toca **"Marcar"**: la app busca la ubicación, toma la selfie y
@@ -41,8 +43,9 @@ como celular nuevo (por eso no se usa el IMEI: las apps no lo pueden leer).
 - **Quién revisa:** la cadena de mando de la persona (como los permisos) y
   quien tenga "Revisar las marcas de afuera de todos" (RRHH y admin de
   fábrica). Nadie revisa sus propias marcas.
-- **Dónde:** en la web, menú **"Marcas de afuera"**; en la app, **Más →
-  Marcas de afuera**. Cada marca muestra la selfie junto a la foto de perfil,
+- **Dónde:** en la web, menú **"Marcas de afuera"** (con el numerito de lo
+  pendiente) y **la ficha de cada persona** (ver 3b); en la app, **Perfil →
+  Marcas de afuera de mi gente**. Cada marca muestra la selfie junto a la foto de perfil,
   la hora, la precisión, el mapa (Google Maps) y las alertas.
 - **Aceptar** la deja firme. **Rechazar** pide un motivo, borra la marca (el
   día se recalcula y puede quedar como falta), la saca del ERP y le avisa a la
@@ -58,9 +61,12 @@ como celular nuevo (por eso no se usa el IMEI: las apps no lo pueden leer).
   | Salto imposible | desde la marca anterior, más de 150 km/h (descontando la precisión de las dos) |
   | Celular compartido | el mismo celular está habilitado para otra persona |
 
-- **Celulares (RRHH):** pestaña "Celulares" en la web, o Más → Celulares en la
-  app. Los pedidos de cambio van primero; también se puede dar de baja el
-  celular activo de alguien.
+- **Celulares (RRHH):** en la web, **Marcas de afuera → Celulares**, persona
+  por persona: si puede marcar afuera (Dar permiso / Quitar), desde qué
+  celular marca, el último uso y los pedidos de cambio (Aprobar / Rechazar),
+  que van primero. También se puede dar de baja el celular activo. Lo mismo
+  se ve en la ficha de cada persona. En la app, Perfil → Celulares. Nadie se
+  cambia su propio permiso.
 
 ## 3b. Dónde se ve en la web
 
@@ -75,8 +81,12 @@ también puede aceptarla o rechazarla desde ahí.
 | **Dashboard → Últimas marcaciones**: equipo "Celular · fuera de la oficina" y "Ver foto" | Quien ve reportes |
 | **Reportes → ficha de la persona → lápiz del día**: la marca con su miniatura y "Ver foto" (la ficha en sí no cambia) | Quien edita marcas |
 | **Mi asistencia → el día → "Ver todas las marcas"**: "Desde el celular · aceptada" y "Ver foto y ubicación"; las rechazadas aparecen aparte, con el motivo | La persona |
+| **La ficha de cada persona** (Reportes → Ver ficha, y Empleados → ficha): arriba, **"Marcas de hoy y celular"**: todas las marcas de hoy (biométrico, manual y celular, estas con la foto, Google Maps y las alertas), las del celular del periodo, y desde qué celular marca. Aceptar y Rechazar ahí mismo; RRHH además da o quita el permiso y aprueba celulares. No sale al imprimir; la ficha diaria no cambia | Su jefe (cadena de mando) y RRHH |
 | **Inicio → Estado de mi equipo → "Fuera de la oficina"**: lleva a Marcas de afuera | Jefes y RRHH |
-| **Marcas de afuera** (menú): la bandeja para revisar | Jefes y RRHH |
+| **Inicio → Pendiente de mí**: "Marcas del celular por revisar" y "Piden cambiar de celular" | Jefes y RRHH |
+| **Marcas de afuera** (menú, con el numerito de lo pendiente): la bandeja para revisar y la pestaña Celulares | Jefes y RRHH (Celulares, solo RRHH) |
+| **Mi perfil → "Marcar desde el celular"**: si puede marcar afuera y desde qué celular | La persona |
+| **Kardex**: el permiso dado o quitado, los cambios de celular y las marcas rechazadas | Quien ve el kardex |
 
 La foto solo la ven la persona y quien la revisa: para cualquier otro, la
 ventana lo dice y no la muestra.

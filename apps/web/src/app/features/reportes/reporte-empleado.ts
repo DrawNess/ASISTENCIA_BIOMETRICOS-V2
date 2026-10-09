@@ -4,13 +4,14 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { ApiService, type DiaReporteDto, type EmpleadoReporteDto } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
+import { CelularPersona } from '../marcas-fuera/celular-persona';
 import { EditarMarcas } from './editar-marcas';
 import { FichaEmpleado } from './ficha-empleado';
 
 /** Perfil de asistencia de un empleado: su ficha del periodo (estilo V1). */
 @Component({
   selector: 'app-reporte-empleado',
-  imports: [ButtonModule, EditarMarcas, FichaEmpleado],
+  imports: [ButtonModule, CelularPersona, EditarMarcas, FichaEmpleado],
   templateUrl: './reporte-empleado.html',
 })
 export class ReporteEmpleado implements OnInit {

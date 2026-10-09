@@ -10,6 +10,16 @@
     <p-button label="Imprimir / PDF" icon="pi pi-print" [outlined]="true" (onClick)="imprimir()" />
   </div>
 
+  <!-- Las marcas de hoy y lo del celular (ADR-066): su jefe y RRHH las revisan desde aqui -->
+  <div class="no-print mx-auto mb-4 max-w-[860px]">
+    <app-celular-persona
+      [empleadoId]="e.empleadoId"
+      [desde]="desde()"
+      [hasta]="hasta()"
+      (cambio)="recargar()"
+    />
+  </div>
+
   <app-ficha-empleado
     [emp]="e"
     [desde]="desde()"
