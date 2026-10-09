@@ -2936,3 +2936,39 @@ falta.**
 
 Migración `20261009120000_app_movil`. Guías: `docs/29` (cómo funciona) y
 `docs/30` (la API para la app).
+
+## ADR-067 · La app del celular con el diseño de la maqueta (Instagram) (2026-10-09)
+
+**Contexto.** El usuario pidió "la parte de anuncios como Instagram" y pasó
+una maqueta (`maqueta-app-celular.html`: Inicio con historias y feed,
+historia "Mi día" y perfil) "de referencia para el estilo mejorado". Aprobó
+las librerías propuestas, y para abrir el reglamento eligió `path_provider` +
+`open_filex`.
+
+**Decisión.**
+- **Navegación de la maqueta:** Inicio, Agenda, Marcar (botón azul al centro),
+  Solicitudes y Perfil, con íconos sin texto. "Asistencia" pasa a Perfil
+  ("Mis fichajes" y la cuadrícula del mes) y "Más" al menú del perfil. El
+  botón del centro abre Marcar a quien marca afuera; al resto, "Mi día".
+- **Inicio:**
+  - historias (Mi día, Cumpleaños, Eventos, Vacaciones, Mi equipo, Reglamento)
+    con anillo de color hasta que se ven; lo visto se guarda en el celular por
+    su "firma" (si llega algo nuevo, se vuelve a colorear);
+  - "Llegaste 08:52 · 12 min tarde" y lo que espera mi aprobación;
+  - el muro de anuncios como Instagram: carrusel cuadrado con el encuadre del
+    autor, doble toque para el corazón, mantener apretado para las 8
+    reacciones, comentarios en una hoja, compartir y "Asistiré" (lo agrega a
+    la agenda). Un anuncio sin foto se ve como tarjeta de color.
+  - se carga de a 10 y marca como visto lo que aparece en pantalla.
+- **Publicar desde la app ("+")** para quien ya puede en la web, con hasta 4
+  fotos; la app arma la foto chica del muro.
+- **Perfil:** cifras del mes, datos, destacados y pestañas Asistencia
+  (cuadros de colores), Permisos y Vacaciones.
+- **Sin inventar funciones:** el "Guardar" de los anuncios no está (la API no
+  lo tiene); "Contrato" y "Certificados" son "Documentos" (los requisitos del
+  legajo). La API no cambia.
+- **Estilo:** letra Nunito Sans incluida en la app (licencia OFL) y los colores
+  de la maqueta.
+
+Librerías nuevas: `cached_network_image`, `visibility_detector`,
+`flutter_image_compress`, `share_plus`, `path_provider`, `open_filex`.

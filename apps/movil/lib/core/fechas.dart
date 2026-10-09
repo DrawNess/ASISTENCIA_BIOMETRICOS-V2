@@ -75,3 +75,34 @@ String bs(num n) => 'Bs ${NumberFormat('#,##0.00', 'es').format(n)}';
 
 /// 1.5 → "1,5"
 String dias(num n) => n == n.roundToDouble() ? n.toInt().toString() : n.toStringAsFixed(1).replaceAll('.', ',');
+
+/// "Hace 15 horas", "Hace 1 día" (como Instagram).
+String haceLargo(String instante) {
+  final t = DateTime.parse(instante).toLocal();
+  final d = DateTime.now().difference(t);
+  if (d.inMinutes < 1) return 'Recién';
+  if (d.inMinutes < 60) return 'Hace ${d.inMinutes} ${d.inMinutes == 1 ? 'minuto' : 'minutos'}';
+  if (d.inHours < 24) return 'Hace ${d.inHours} ${d.inHours == 1 ? 'hora' : 'horas'}';
+  if (d.inDays < 7) return 'Hace ${d.inDays} ${d.inDays == 1 ? 'día' : 'días'}';
+  return larga(iso(t));
+}
+
+/// "OCT"
+String mesCorto(DateTime d) => _meses[d.month - 1].substring(0, 3).toUpperCase();
+
+/// "Hoy", "Mañana", "jue 9 oct".
+String cuandoDia(DateTime d, DateTime hoy) {
+  final a = DateTime(d.year, d.month, d.day);
+  final b = DateTime(hoy.year, hoy.month, hoy.day);
+  final dif = a.difference(b).inDays;
+  if (dif == 0) return 'Hoy';
+  if (dif == 1) return 'Mañana';
+  if (dif == -1) return 'Ayer';
+  return '${_dias[d.weekday - 1].substring(0, 3)} ${d.day} ${_meses[d.month - 1].substring(0, 3)}';
+}
+
+/// Minutos desde medianoche de "08:40".
+int minutosDe(String hhmm) {
+  final p = hhmm.split(':');
+  return (int.tryParse(p[0]) ?? 0) * 60 + (p.length > 1 ? int.tryParse(p[1]) ?? 0 : 0);
+}

@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../app/shell.dart';
 import '../../app/tema.dart';
 import '../../core/api.dart';
 import '../../core/datos.dart';
@@ -40,7 +39,7 @@ class _AsistenciaPageState extends ConsumerState<AsistenciaPage> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Mi asistencia'), actions: const [Campana(), SizedBox(width: 4)]),
+      appBar: AppBar(title: const Text('Mis fichajes')),
       body: RefreshIndicator(
         onRefresh: () async {
           ref.invalidate(asistenciaMesProvider(mes));
@@ -90,14 +89,17 @@ class _AsistenciaPageState extends ConsumerState<AsistenciaPage> {
     );
   }
 
-  void _verDia(DiaAsistencia d) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _DiaDetalle(d: d),
-    );
-  }
+  void _verDia(DiaAsistencia d) => abrirDia(context, d);
+}
+
+/// El detalle de un día (lo esperado, lo marcado y de dónde salió cada marca), en una hoja.
+void abrirDia(BuildContext context, DiaAsistencia d) {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => _DiaDetalle(d: d),
+  );
 }
 
 class _Resumen extends StatelessWidget {

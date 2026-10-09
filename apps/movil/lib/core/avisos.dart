@@ -10,7 +10,7 @@ import 'modelos.dart';
   final permiso = p['permisoId'] != null ? '/solicitudes/permiso/${entero(p['permisoId'])}' : '/solicitudes';
   final adelanto = p['adelantoId'] != null ? '/solicitudes/adelanto/${entero(p['adelantoId'])}' : '/solicitudes';
   final evento = p['eventoId'] != null ? '/agenda/evento/${entero(p['eventoId'])}' : '/agenda';
-  final anuncio = p['anuncioId'] != null ? '/mas/anuncios/${entero(p['anuncioId'])}' : '/mas/anuncios';
+  final anuncio = p['anuncioId'] != null ? '/inicio/anuncio/${entero(p['anuncioId'])}' : '/inicio';
   String dia() => s('fecha') == null ? '' : ' el ${diaMes(s('fecha')!)}';
 
   return switch (n.plantilla) {
@@ -99,18 +99,18 @@ import 'modelos.dart';
       titulo: 'Marca de afuera para mirar',
       detalle:
           '$de marcó desde el celular${dia()} a las ${s('hora') ?? ''}${textos(p['alertas']).isNotEmpty ? ': ${textos(p['alertas']).join('; ').toLowerCase()}' : ''}.',
-      ruta: '/mas/equipo',
+      ruta: '/perfil/equipo',
     ),
     'marca_fuera_rechazada' => (
       titulo: 'Marca rechazada',
       detalle:
           '${s('por') ?? 'Tu jefe'} rechazó tu marca${dia()} a las ${s('hora') ?? ''}${s('motivo') != null ? ': "${s('motivo')}"' : ''}.',
-      ruta: '/asistencia',
+      ruta: '/perfil/fichajes',
     ),
     'celular_pedido' => (
       titulo: 'Cambio de celular',
       detalle: '$de pide marcar desde ${s('nombre') ?? 'otro celular'}.',
-      ruta: '/mas/celulares',
+      ruta: '/perfil/celulares',
     ),
     'celular_resuelto' => (
       titulo: 'Tu celular',

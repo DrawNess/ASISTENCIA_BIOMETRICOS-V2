@@ -550,25 +550,60 @@ class Tarea {
   final String? creadaPor;
 }
 
+typedef Reaccion = ({String emoji, int total});
+
+/// Un anuncio del muro (GET /anuncios). Se puede copiar con lo que cambia al
+/// reaccionar, comentar o agregarlo a la agenda, sin volver a pedir el feed.
 class Anuncio {
-  Anuncio.desde(Json j)
-    : id = entero(j['id']),
-      titulo = texto(j['titulo']) ?? '',
-      cuerpo = texto(j['cuerpo']) ?? '',
-      fijado = siNo(j['fijado']),
-      creado = texto(j['creado']) ?? '',
-      eventoFecha = texto(j['eventoFecha']),
-      eventoLugar = texto(j['eventoLugar']),
-      autor = texto((j['autor'] as Map?)?['nombreCompleto']) ?? texto((j['autor'] as Map?)?['email']) ?? '',
-      autorFoto = texto((j['autor'] as Map?)?['fotoUrl']),
-      area = texto((j['area'] as Map?)?['nombre']),
-      fotos = (j['fotos'] is List ? (j['fotos'] as List).map(entero).toList() : const <int>[]),
-      comentarios = entero(j['comentarios']),
-      reacciones = lista(j['reacciones'])
-          .map((r) => (emoji: texto(r['emoji']) ?? '', total: entero(r['total'])))
-          .toList(),
-      miReaccion = texto(j['miReaccion']),
-      loVi = siNo(j['loVi']);
+  Anuncio._({
+    required this.id,
+    required this.titulo,
+    required this.cuerpo,
+    required this.fijado,
+    required this.creado,
+    required this.eventoFecha,
+    required this.eventoLugar,
+    required this.autor,
+    required this.autorFoto,
+    required this.area,
+    required this.fotos,
+    required this.encuadres,
+    required this.comentarios,
+    required this.primerComentario,
+    required this.reacciones,
+    required this.miReaccion,
+    required this.meGusta,
+    required this.loVi,
+    required this.enMiAgenda,
+    required this.mio,
+  });
+
+  factory Anuncio.desde(Json j) => Anuncio._(
+    id: entero(j['id']),
+    titulo: texto(j['titulo']) ?? '',
+    cuerpo: texto(j['cuerpo']) ?? '',
+    fijado: siNo(j['fijado']),
+    creado: texto(j['creado']) ?? '',
+    eventoFecha: texto(j['eventoFecha']),
+    eventoLugar: texto(j['eventoLugar']),
+    autor: texto((j['autor'] as Map?)?['nombreCompleto']) ?? texto((j['autor'] as Map?)?['email']) ?? '',
+    autorFoto: texto((j['autor'] as Map?)?['fotoUrl']),
+    area: texto((j['area'] as Map?)?['nombre']),
+    fotos: (j['fotos'] is List ? (j['fotos'] as List).map(entero).toList() : const <int>[]),
+    encuadres: lista(j['encuadres'])
+        .map((e) => (x: numero(e['x']), y: numero(e['y']), zoom: numero(e['zoom'])))
+        .toList(),
+    comentarios: entero(j['comentarios']),
+    primerComentario: j['primerComentario'] is Map
+        ? Comentario.desde(Map<String, dynamic>.from(j['primerComentario']))
+        : null,
+    reacciones: lista(j['reacciones']).map((r) => (emoji: texto(r['emoji']) ?? '', total: entero(r['total']))).toList(),
+    miReaccion: texto(j['miReaccion']),
+    meGusta: entero(j['meGusta']),
+    loVi: siNo(j['loVi']),
+    enMiAgenda: siNo(j['enMiAgenda']),
+    mio: siNo(j['mio']),
+  );
 
   final int id;
   final String titulo;
@@ -581,10 +616,53 @@ class Anuncio {
   final String? autorFoto;
   final String? area;
   final List<int> fotos;
+  final List<({double x, double y, double zoom})> encuadres;
   final int comentarios;
-  final List<({String emoji, int total})> reacciones;
+  final Comentario? primerComentario;
+  final List<Reaccion> reacciones;
   final String? miReaccion;
+
+  /// Cuántas reacciones tiene (cada persona, una).
+  final int meGusta;
   final bool loVi;
+  final bool enMiAgenda;
+  final bool mio;
+
+  bool get esEvento => eventoFecha != null || eventoLugar != null;
+
+  /// Dónde enfocar la foto i (el encuadre que eligió el autor en la web: x, y en %).
+  ({double x, double y, double zoom}) encuadre(int i) => i < encuadres.length ? encuadres[i] : (x: 50, y: 50, zoom: 1);
+
+  Anuncio copiar({
+    List<Reaccion>? reacciones,
+    String? miReaccion,
+    bool quitarReaccion = false,
+    int? meGusta,
+    int? comentarios,
+    bool? loVi,
+    bool? enMiAgenda,
+  }) => Anuncio._(
+    id: id,
+    titulo: titulo,
+    cuerpo: cuerpo,
+    fijado: fijado,
+    creado: creado,
+    eventoFecha: eventoFecha,
+    eventoLugar: eventoLugar,
+    autor: autor,
+    autorFoto: autorFoto,
+    area: area,
+    fotos: fotos,
+    encuadres: encuadres,
+    comentarios: comentarios ?? this.comentarios,
+    primerComentario: primerComentario,
+    reacciones: reacciones ?? this.reacciones,
+    miReaccion: quitarReaccion ? null : (miReaccion ?? this.miReaccion),
+    meGusta: meGusta ?? this.meGusta,
+    loVi: loVi ?? this.loVi,
+    enMiAgenda: enMiAgenda ?? this.enMiAgenda,
+    mio: mio,
+  );
 }
 
 class Comentario {
@@ -592,12 +670,39 @@ class Comentario {
     : id = entero(j['id']),
       cuerpo = texto(j['cuerpo']) ?? '',
       creado = texto(j['creado']) ?? '',
-      de = texto((j['usuario'] as Map?)?['nombreCompleto']) ?? texto((j['usuario'] as Map?)?['email']) ?? '';
+      de = texto((j['usuario'] as Map?)?['nombreCompleto']) ?? texto((j['usuario'] as Map?)?['email']) ?? '',
+      foto = texto((j['usuario'] as Map?)?['fotoUrl']);
 
   final int id;
   final String cuerpo;
   final String creado;
   final String de;
+  final String? foto;
+}
+
+/// Un documento de la empresa (reglamento, manual, política, formulario).
+class Documento {
+  Documento.desde(Json j)
+    : id = entero(j['id']),
+      titulo = texto(j['titulo']) ?? '',
+      descripcion = texto(j['descripcion']),
+      categoria = texto(j['categoria']) ?? 'otro',
+      nombreArchivo = texto(j['nombreArchivo']) ?? 'documento.pdf',
+      tamano = entero(j['tamano']);
+
+  final int id;
+  final String titulo;
+  final String? descripcion;
+  final String categoria;
+  final String nombreArchivo;
+  final int tamano;
+
+  String get categoriaTexto => switch (categoria) {
+    'manual' => 'Manual',
+    'politica' => 'Política',
+    'formulario' => 'Formulario',
+    _ => 'Documento',
+  };
 }
 
 class Notificacion {

@@ -5,17 +5,20 @@ web (`docs/30_API_APP_MOVIL.md`); la administración queda en la web.
 
 ## Qué tiene
 
-| Pestaña | Qué hace |
-|---|---|
-| **Inicio** | Marcar fuera de la oficina (con el permiso), mi día, vacaciones, solicitudes en trámite, lo que espera de mí (si apruebo), agenda y anuncios sin leer |
-| **Asistencia** | Mes por mes: resumen, día por día con las marcas y de dónde salió cada una, y mis marcas desde el celular con lo que dijo el jefe |
-| **Solicitudes** | Mis permisos, vacaciones, anticipos y préstamos; nueva solicitud; detalle con recorrido, conversación y estado de cuenta; **Por aprobar** para jefes y RR.HH. |
-| **Agenda** | Tareas pendientes (completar, agregar) y los próximos 30 días; responder a un evento |
-| **Más** | Avisos, anuncios (reaccionar y comentar), mi perfil (foto, contacto, sueldo y boletas), mis vacaciones, marcas de afuera de mi gente, celulares (RR.HH.), cambiar la contraseña, salir |
+El diseño sigue la maqueta `maqueta-app-celular.html` (2026-10-09): la app
+con forma de Instagram, letra Nunito Sans y los colores de la maqueta.
 
-**Marcar** (`lib/features/marcar`) toma la ubicación (geolocator) y una selfie
-(image_picker, cámara frontal) y las manda a `POST /marcas-fuera`. La hora
-la pone el servidor.
+| Abajo | Qué hace |
+|---|---|
+| **Inicio** | Historias (Mi día, Cumpleaños, Eventos, Vacaciones, Mi equipo, Reglamento), "Llegaste 08:52 · 12 min tarde", lo que espera mi aprobación y el muro de anuncios como Instagram: fotos en carrusel, doble toque para el me gusta, reacciones, comentarios, compartir, "Asistiré" en los eventos. "+" para publicar (quien puede publicar en la web) y la campana |
+| **Agenda** | Tareas pendientes (completar, agregar) y los próximos 30 días; responder a un evento |
+| **Marcar** (botón azul) | Marcar fuera de la oficina con selfie y ubicación; para quien no marca afuera, abre la historia "Mi día" |
+| **Solicitudes** | Mis permisos, vacaciones, anticipos y préstamos; nueva solicitud; detalle con recorrido, conversación y estado de cuenta; **Por aprobar** para jefes y RR.HH. |
+| **Perfil** | Mis cifras (vacación, retraso y permisos del mes), cargo, a quién reporto y turno; destacados (Boletas, Vacaciones, Reglamento, Documentos, Mi gente); pestañas Asistencia (el mes en cuadros de colores), Permisos y Vacaciones; menú con mis datos, marcas de mi gente, celulares, contraseña y salir |
+
+**Adaptado a la API (sin inventar):** el "Guardar" de los anuncios no está
+porque la API no lo tiene; en el perfil, "Contrato" y "Certificados" son
+"Documentos": los requisitos de mi legajo.
 
 ## El celular registrado
 
@@ -29,14 +32,24 @@ celular nuevo y hay que pedir el cambio a RR.HH.). Ver `lib/core/sesion.dart`.
 ```
 lib/
   main.dart            ProviderScope sin reintentos y MaterialApp en español
-  app/                 tema (colores de la web), rutas (go_router) y la barra de abajo
+  app/                 tema (colores y letra de la maqueta), rutas (go_router) y la barra de abajo
   core/                API (dio + Bearer), sesión, modelos, fechas, avisos de la campana, widgets
   features/<modulo>/   una carpeta por pantalla
 test/                  pruebas de modelos, fechas y avisos
 ```
 
 Estado con **riverpod 3** (`FutureProvider` por pantalla, `Notifier` para la
-sesión), como `OPERACIONES/PRODUCTOS_Y_QR/mobile`.
+sesión, `AsyncNotifier` para el muro), como `OPERACIONES/PRODUCTOS_Y_QR/mobile`.
+
+Librerías aprobadas por el usuario (2026-10-09), además de las de base:
+
+| Librería | Para qué |
+|---|---|
+| `cached_network_image` | Las fotos quedan guardadas en el celular (y llevan el token) |
+| `visibility_detector` | Un anuncio queda visto cuando de verdad aparece en pantalla |
+| `flutter_image_compress` | Al publicar, la foto chica (1080 px) del muro |
+| `share_plus` | Compartir un anuncio |
+| `path_provider` + `open_filex` | Bajar el reglamento (PDF protegido) y abrirlo con el visor del celular |
 
 ## Correr y compilar
 
@@ -67,6 +80,7 @@ Por defecto es `https://asistencia.gemmatex.store`.
 - **Firma de release:** el APK de release hoy se firma con la llave de debug.
   Para Play Store hace falta una llave propia (no reutilizar la de otra app).
 - **Ícono:** usa el de Flutter; falta uno cuadrado de Gemmatex.
+- **Kotlin:** algunas librerías avisan que migrarán a "Built-in Kotlin"; hoy compila igual.
 - **Notificaciones push:** la API no tiene; los avisos se consultan cada
   minuto con la app abierta.
 - **iPhone:** el proyecto iOS está, pero se compila en una Mac.

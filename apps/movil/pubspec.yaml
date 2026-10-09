@@ -48,6 +48,13 @@ dependencies:
   uuid: ^4.6.0
   intl: ^0.20.3
   url_launcher: ^6.3.3
+  cached_network_image: ^4.0.4
+  visibility_detector: ^0.4.0+2
+  flutter_image_compress: ^2.5.1
+  share_plus: ^13.3.1
+  path_provider: ^2.1.6
+  open_filex: ^4.7.0
+  cached_network_image_platform_interface: ^5.0.3
 
 dev_dependencies:
   flutter_test:
@@ -73,6 +80,20 @@ flutter:
 
   assets:
     - assets/logo-gemmatex.png
+
+  # Nunito Sans (SIL Open Font License, assets/fonts/OFL.txt), como la maqueta.
+  fonts:
+    - family: NunitoSans
+      fonts:
+        - asset: assets/fonts/NunitoSans-Regular.ttf
+        - asset: assets/fonts/NunitoSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/NunitoSans-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/NunitoSans-ExtraBold.ttf
+          weight: 800
+        - asset: assets/fonts/NunitoSans-Black.ttf
+          weight: 900
 
   # To add assets to your application, add an assets section, like this:
   # assets:

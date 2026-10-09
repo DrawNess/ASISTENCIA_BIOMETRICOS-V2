@@ -1,3 +1,5 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:cached_network_image_platform_interface/cached_network_image_platform_interface.dart' show ImageRenderMethodForWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -131,6 +133,7 @@ class FotoApi extends ConsumerWidget {
     this.ajuste = BoxFit.cover,
     this.radio = 12,
     this.alternativa,
+    this.alineacion = Alignment.center,
   });
   final String? ruta;
   final double? ancho;
@@ -138,6 +141,7 @@ class FotoApi extends ConsumerWidget {
   final BoxFit ajuste;
   final double radio;
   final Widget? alternativa;
+  final Alignment alineacion;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -153,16 +157,135 @@ class FotoApi extends ConsumerWidget {
     if (ruta == null) return ClipRRect(borderRadius: BorderRadius.circular(radio), child: vacio);
     return ClipRRect(
       borderRadius: BorderRadius.circular(radio),
-      child: Image.network(
-        api.url(ruta!),
-        headers: api.encabezados,
+      child: CachedNetworkImage(
+        imageUrl: api.url(ruta!),
+        httpHeaders: api.encabezados,
+        // En el navegador, una <img> no manda el token: se pide por http con los encabezados.
+        imageRenderMethodForWeb: ImageRenderMethodForWeb.HttpGet,
         width: ancho,
         height: alto,
         fit: ajuste,
-        errorBuilder: (_, _, _) => vacio,
+        alignment: alineacion,
+        fadeInDuration: const Duration(milliseconds: 220),
+        placeholder: (_, _) => Container(width: ancho, height: alto, color: const Color(0xFFF1F3F5)),
+        errorWidget: (_, _, _) => vacio,
       ),
     );
   }
+}
+
+/// El círculo de una historia: anillo de color si hay algo nuevo, gris si ya se vio.
+class Anillo extends StatelessWidget {
+  const Anillo({
+    super.key,
+    required this.child,
+    this.visto = false,
+    this.tam = 68,
+    this.grosor = 3,
+    this.fondo = Gx.activo,
+  });
+  final Widget child;
+  final bool visto;
+  final double tam;
+  final double grosor;
+  final Color fondo;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: tam,
+    height: tam,
+    padding: EdgeInsets.all(grosor),
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      gradient: visto ? null : Gx.anillo,
+      color: visto ? Gx.anilloVisto : null,
+    ),
+    child: Container(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: fondo,
+        border: Border.all(color: Colors.white, width: grosor),
+      ),
+      clipBehavior: Clip.antiAlias,
+      alignment: Alignment.center,
+      child: child,
+    ),
+  );
+}
+
+/// Botón gris de la maqueta (Mis fichajes, Solicitar ausencia...).
+class BotonGris extends StatelessWidget {
+  const BotonGris(this.texto, {super.key, required this.alTocar, this.azul = false, this.icono, this.alto = 36});
+  final String texto;
+  final VoidCallback? alTocar;
+  final bool azul;
+  final IconData? icono;
+  final double alto;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: azul ? Gx.primario : Gx.boton,
+    borderRadius: BorderRadius.circular(10),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: alTocar,
+      child: SizedBox(
+        height: alto,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icono != null) ...[
+              Icon(icono, size: 17, color: azul ? Colors.white : Gx.tinta),
+              const SizedBox(width: 6),
+            ],
+            Flexible(
+              child: Text(
+                texto,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: azul ? Colors.white : Gx.tinta),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Etiqueta en mayúsculas chicas ("2 DE 3 · MI LLEGADA").
+class Etiqueta extends StatelessWidget {
+  const Etiqueta(this.texto, {super.key, this.color = Gx.apagado});
+  final String texto;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    texto.toUpperCase(),
+    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.7, color: color),
+  );
+}
+
+/// Un chip de color ("12 min tarde").
+class ChipColor extends StatelessWidget {
+  const ChipColor(this.texto, {super.key, required this.color, required this.fondo, this.alto = 24, this.tam = 12});
+  final String texto;
+  final Color color;
+  final Color fondo;
+  final double alto;
+  final double tam;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: alto,
+    padding: const EdgeInsets.symmetric(horizontal: 10),
+    alignment: Alignment.center,
+    decoration: BoxDecoration(color: fondo, borderRadius: BorderRadius.circular(999)),
+    child: Text(
+      texto,
+      style: TextStyle(color: color, fontSize: tam, fontWeight: FontWeight.w800),
+    ),
+  );
 }
 
 /// Una persona: su foto o sus iniciales.
