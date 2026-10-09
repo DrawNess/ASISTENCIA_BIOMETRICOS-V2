@@ -1,0 +1,288 @@
+<!-- Marcas fuera de la oficina (ADR-066), con el diseño de Solicitudes. -->
+<div class="permisos-v2">
+  <div class="pm-encabezado">
+    <div class="pm-encabezado-texto">
+      <h1>Marcas de afuera</h1>
+      <p>
+        Las marcas hechas desde la app del celular, con foto y ubicación. Ya cuentan para la
+        asistencia: aceptarla la deja firme; rechazarla la borra y el día se recalcula.
+      </p>
+    </div>
+  </div>
+
+  @if (esRrhh()) {
+    <div class="mf-tabs mb-3">
+      <button
+        type="button"
+        class="mf-tab"
+        [class.mf-tab-sel]="pestana() === 'marcas'"
+        (click)="pestana.set('marcas')"
+      >
+        Marcas
+      </button>
+      <button
+        type="button"
+        class="mf-tab"
+        [class.mf-tab-sel]="pestana() === 'celulares'"
+        (click)="pestana.set('celulares')"
+      >
+        Celulares
+        @if (pedidos()) {
+          <span class="mf-num">{{ pedidos() }}</span>
+        }
+      </button>
+    </div>
+  }
+
+  @if (pestana() === 'marcas') {
+    <section class="pm-card vc-filtros mb-3">
+      @for (f of filtros; track f.valor) {
+        <button
+          type="button"
+          class="mf-tab"
+          [class.mf-tab-sel]="filtro() === f.valor"
+          (click)="filtrar(f.valor)"
+        >
+          {{ f.texto }}
+        </button>
+      }
+    </section>
+
+    @if (cargando() && !marcas().length) {
+      <p class="pm-muted">Cargando…</p>
+    } @else if (!marcas().length) {
+      <div class="pm-card pm-vacio">
+        <p class="pm-muted">
+          @if (filtro() === 'por_revisar') {
+            No hay marcas de afuera por revisar.
+          } @else {
+            No hay marcas de afuera en esta lista.
+          }
+        </p>
+      </div>
+    } @else {
+      <div class="mf-grid">
+        @for (m of marcas(); track m.id) {
+          <article class="pm-card mf-card">
+            <div>
+              <strong>{{ m.empleado.nombre }}</strong>
+              <div class="pm-muted text-sm">
+                {{ unir(m.empleado.cargo, m.empleado.area, m.empleado.sucursal) }}
+              </div>
+            </div>
+            <div class="mf-fotos">
+              <div>
+                @if (img(m.foto); as f) {
+                  <img class="mf-foto" [src]="f" alt="Foto al marcar" loading="lazy" />
+                } @else {
+                  <div class="mf-foto mf-foto-vacia pm-muted">
+                    {{ m.fotoBorrada ? 'La foto se borró a los 90 días' : 'Sin foto' }}
+                  </div>
+                }
+                <div class="mf-pie pm-muted">Al marcar</div>
+              </div>
+              <div>
+                @if (img(m.empleado.fotoPerfil); as f) {
+                  <img class="mf-foto" [src]="f" alt="Foto de perfil" loading="lazy" />
+                } @else {
+                  <div class="mf-foto mf-foto-vacia pm-muted">Sin foto de perfil</div>
+                }
+                <div class="mf-pie pm-muted">Foto de perfil</div>
+              </div>
+            </div>
+            <div class="text-sm">
+              <div>
+                <strong>{{ fecha(m.fecha) }} a las {{ m.hora }}</strong>
+              </div>
+              <div class="pm-muted">
+                Ubicación con unos {{ m.precisionM }} m de precisión ·
+                <a class="pm-link" [href]="m.mapa" target="_blank" rel="noopener">Ver en el mapa</a>
+              </div>
+              @if (m.celular) {
+                <div class="pm-muted">Celular: {{ m.celular }}</div>
+              }
+            </div>
+            @if (m.alertas.length) {
+              <div class="mf-chips">
+                @for (a of m.alertas; track a.codigo) {
+                  <span class="mf-alerta"
+                    ><i aria-hidden="true" class="pi pi-exclamation-triangle"></i
+                    >{{ a.texto }}</span
+                  >
+                }
+              </div>
+            }
+            @if (m.estado === 'por_revisar') {
+              <div class="flex gap-2 mt-auto">
+                <button
+                  type="button"
+                  class="pm-btn pm-btn-primario"
+                  [disabled]="trabajando()"
+                  (click)="aceptar(m)"
+                >
+                  <i aria-hidden="true" class="pi pi-check"></i>Aceptar
+                </button>
+                <button
+                  type="button"
+                  class="pm-btn pm-btn-suave"
+                  [disabled]="trabajando()"
+                  (click)="pedirRechazo({ tipo: 'marca', m })"
+                >
+                  <i aria-hidden="true" class="pi pi-times"></i>Rechazar
+                </button>
+              </div>
+            } @else {
+              <div class="text-sm mt-auto">
+                <strong>{{ estadoMarca[m.estado] }}</strong>
+                @if (m.revisadoPor) {
+                  <span class="pm-muted"> por {{ m.revisadoPor }}, {{ cuando(m.revisadoEn) }}</span>
+                }
+                @if (m.motivoRechazo) {
+                  <div class="pm-muted">Motivo: {{ m.motivoRechazo }}</div>
+                }
+              </div>
+              @if (m.estado === 'aceptada') {
+                <button
+                  type="button"
+                  class="pm-btn pm-btn-suave pm-btn-chico"
+                  [disabled]="trabajando()"
+                  (click)="pedirRechazo({ tipo: 'marca', m })"
+                >
+                  Rechazar de todos modos
+                </button>
+              }
+            }
+          </article>
+        }
+      </div>
+    }
+  } @else {
+    <section class="pm-card">
+      <p class="pm-muted text-sm mb-3">
+        Cada persona marca desde un solo celular. El primero queda habilitado solo; si cambia de
+        celular, lo pide desde la app del nuevo y aquí se aprueba: el anterior queda dado de baja.
+      </p>
+      @if (!celulares().length) {
+        <p class="pm-muted">Todavía nadie entró desde la app.</p>
+      } @else {
+        <table class="mf-tabla">
+          <thead>
+            <tr>
+              <th>Persona</th>
+              <th>Celular</th>
+              <th>Estado</th>
+              <th>Motivo</th>
+              <th>Último uso</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (c of celulares(); track c.id) {
+              <tr>
+                <td>
+                  <strong>{{ c.usuario.nombre }}</strong>
+                </td>
+                <td>
+                  {{ c.nombre ?? 'Sin nombre' }}
+                  <div class="pm-muted text-xs">
+                    {{ unir(c.plataforma, c.versionApp ? 'app ' + c.versionApp : null) }}
+                  </div>
+                </td>
+                <td>
+                  {{ estadoCelular[c.estado] }}
+                  @if (c.resueltoPor) {
+                    <div class="pm-muted text-xs">
+                      {{ c.resueltoPor }}, {{ cuando(c.resueltoEn) }}
+                    </div>
+                  }
+                </td>
+                <td>{{ c.motivo ?? '' }}</td>
+                <td>{{ cuando(c.ultimoUso) }}</td>
+                <td class="whitespace-nowrap">
+                  @if (c.estado === 'pendiente') {
+                    <button
+                      type="button"
+                      class="pm-btn pm-btn-primario pm-btn-chico"
+                      [disabled]="trabajando()"
+                      (click)="aprobarCelular(c)"
+                    >
+                      Aprobar
+                    </button>
+                    <button
+                      type="button"
+                      class="pm-btn pm-btn-suave pm-btn-chico ml-1"
+                      [disabled]="trabajando()"
+                      (click)="pedirRechazo({ tipo: 'celular', c })"
+                    >
+                      Rechazar
+                    </button>
+                  } @else if (c.estado === 'activo') {
+                    <button
+                      type="button"
+                      class="pm-btn pm-btn-suave pm-btn-chico"
+                      [disabled]="trabajando()"
+                      (click)="pedirRechazo({ tipo: 'celular', c })"
+                    >
+                      Dar de baja
+                    </button>
+                  } @else if (c.estado !== 'inactivo') {
+                    <button
+                      type="button"
+                      class="pm-btn pm-btn-suave pm-btn-chico"
+                      [disabled]="trabajando()"
+                      (click)="aprobarCelular(c)"
+                    >
+                      Habilitar
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </section>
+  }
+</div>
+
+<p-dialog
+  [visible]="!!rechazando()"
+  (visibleChange)="!$event && rechazando.set(null)"
+  [modal]="true"
+  [style]="{ width: '420px' }"
+  [header]="rechazando()?.tipo === 'marca' ? 'Rechazar la marca' : 'Celular'"
+>
+  @if (rechazando(); as r) {
+    @if (r.tipo === 'marca') {
+      <p class="text-sm mb-2">
+        Se borra la marca de {{ r.m.empleado.nombre }} del {{ fecha(r.m.fecha) }} a las
+        {{ r.m.hora }}: ese día se recalcula sin ella y puede quedar como falta. La persona recibe
+        el motivo.
+      </p>
+    } @else {
+      <p class="text-sm mb-2">
+        {{ r.c.estado === 'activo' ? 'Dar de baja' : 'Rechazar' }}
+        {{ r.c.nombre ?? 'el celular' }} de {{ r.c.usuario.nombre }}: no podrá marcar desde ahí.
+      </p>
+    }
+    <textarea
+      class="w-full p-2 border rounded"
+      rows="3"
+      [(ngModel)]="motivo"
+      placeholder="Motivo"
+    ></textarea>
+    <div class="flex justify-end gap-2 mt-3">
+      <button type="button" class="pm-btn pm-btn-suave" (click)="rechazando.set(null)">
+        Cancelar
+      </button>
+      <button
+        type="button"
+        class="pm-btn pm-btn-primario"
+        [disabled]="trabajando()"
+        (click)="confirmarRechazo()"
+      >
+        {{ r.tipo === 'marca' ? 'Rechazar' : r.c.estado === 'activo' ? 'Dar de baja' : 'Rechazar' }}
+      </button>
+    </div>
+  }
+</p-dialog>

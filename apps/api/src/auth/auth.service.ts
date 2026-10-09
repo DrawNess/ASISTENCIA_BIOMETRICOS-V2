@@ -7,7 +7,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { hash as argonHash, verify } from '@node-rs/argon2';
-import type { LoginInput, UsuarioSesion } from '@asistencia/shared';
+import type { CelularSesion, LoginInput, LoginMovilInput, UsuarioSesion } from '@asistencia/shared';
 import type { Usuario } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { PermisosAccesoService } from './permisos-acceso.service';
@@ -17,6 +17,15 @@ interface LoginMeta {
   ip?: string;
   userAgent?: string;
 }
+
+/** Lo que el guard deja en el request ademas del usuario. */
+export interface SesionActual {
+  cliente: 'web' | 'movil';
+  celularId: number | null;
+}
+
+/** La sesion de la app se renueva con el uso cuando le queda menos de la mitad. */
+const RENOVAR_MOVIL_MS = 60 * 60 * 1000;
 
 /** Rate limit de login: cache efimero en memoria (permitido por ADR-004). */
 const MAX_INTENTOS = 5;
@@ -34,7 +43,13 @@ export class AuthService {
   async login(
     input: LoginInput,
     meta: LoginMeta,
-  ): Promise<{ token: string; expira: Date; usuario: UsuarioSesion }> {
+    movil?: LoginMovilInput['celular'],
+  ): Promise<{
+    token: string;
+    expira: Date;
+    usuario: UsuarioSesion;
+    celular: CelularSesion | null;
+  }> {
     this.checkRateLimit(`${meta.ip ?? '?'}:${input.email}`);
 
     // findFirst: el unique es (empresaId, email); la operacion es single-tenant en F1 (ADR-006)
@@ -55,8 +70,14 @@ export class AuthService {
       });
     }
 
+    // La app entra con su celular (ADR-066): se registra o se reconoce.
+    const celular = movil ? await this.registrarCelular(usuario, movil) : null;
+
     const token = randomBytes(32).toString('base64url');
-    const expira = new Date(Date.now() + config.sessionTtlHours * 3600 * 1000);
+    const expira = new Date(
+      Date.now() +
+        (movil ? config.sessionTtlMovilDias * 86_400_000 : config.sessionTtlHours * 3600 * 1000),
+    );
     await this.prisma.client.$transaction([
       this.prisma.client.sesion.create({
         data: {
@@ -65,6 +86,9 @@ export class AuthService {
           expira,
           ip: meta.ip,
           userAgent: meta.userAgent?.slice(0, 300),
+          ...(celular
+            ? { cliente: 'movil' as const, celularId: celular.id, ultimoUso: new Date() }
+            : {}),
         },
       }),
       this.prisma.client.usuario.update({
@@ -74,17 +98,90 @@ export class AuthService {
     ]);
 
     this.intentos.delete(`${meta.ip ?? '?'}:${input.email}`);
-    return { token, expira, usuario: await this.conPermisos(toUsuarioSesion(usuario)) };
+    return { token, expira, usuario: await this.conPermisos(toUsuarioSesion(usuario)), celular };
+  }
+
+  /**
+   * El celular con el que entra la app. Se reconoce por el identificador y el
+   * secreto que la app guarda al instalarse. El primero de cada persona queda
+   * activo para marcar; los siguientes entran a la app pero no marcan hasta
+   * que la persona lo pida y RRHH lo apruebe. Un celular dado de baja no vuelve
+   * a quedar activo solo.
+   */
+  private async registrarCelular(
+    usuario: Usuario,
+    c: LoginMovilInput['celular'],
+  ): Promise<CelularSesion> {
+    const secretoHash = hashToken(c.secreto);
+    const datos = {
+      nombre: c.nombre ?? null,
+      plataforma: c.plataforma ?? null,
+      versionApp: c.versionApp ?? null,
+      ultimoUso: new Date(),
+    };
+    const ya = await this.prisma.client.celular.findUnique({
+      where: { usuarioId_instalacion: { usuarioId: usuario.id, instalacion: c.instalacion } },
+    });
+    if (ya) {
+      if (!iguales(ya.secretoHash, secretoHash)) {
+        throw new UnauthorizedException(
+          'Este celular no coincide con el registrado. Reinstala la app o pide ayuda a RRHH.',
+        );
+      }
+      const act = await this.prisma.client.celular.update({ where: { id: ya.id }, data: datos });
+      return { id: act.id, estado: act.estado, nombre: act.nombre };
+    }
+    const tuvo = await this.prisma.client.celular.count({
+      where: { usuarioId: usuario.id, estado: { in: ['activo', 'revocado'] } },
+    });
+    const nuevo = await this.prisma.client.celular.create({
+      data: {
+        empresaId: usuario.empresaId,
+        usuarioId: usuario.id,
+        instalacion: c.instalacion,
+        secretoHash,
+        estado: tuvo === 0 ? 'activo' : 'inactivo',
+        ...datos,
+      },
+    });
+    return { id: nuevo.id, estado: nuevo.estado, nombre: nuevo.nombre };
   }
 
   /** Resuelve una sesion valida a su usuario, o null. Usado por SessionGuard. */
   async usuarioDeSesion(token: string): Promise<UsuarioSesion | null> {
+    return (await this.sesionDe(token))?.usuario ?? null;
+  }
+
+  /**
+   * La sesion con su usuario y, en la app, su celular. La de la app se renueva
+   * con el uso: quien la usa seguido no vuelve a escribir la contrasena.
+   */
+  async sesionDe(token: string): Promise<({ usuario: UsuarioSesion } & SesionActual) | null> {
+    const tokenHash = hashToken(token);
     const sesion = await this.prisma.client.sesion.findUnique({
-      where: { tokenHash: hashToken(token) },
+      where: { tokenHash },
       include: { usuario: true },
     });
     if (!sesion || sesion.expira < new Date() || !sesion.usuario.activo) return null;
-    return this.conPermisos(toUsuarioSesion(sesion.usuario));
+    if (
+      sesion.cliente === 'movil' &&
+      (!sesion.ultimoUso || Date.now() - sesion.ultimoUso.getTime() > RENOVAR_MOVIL_MS)
+    ) {
+      await this.prisma.client.sesion
+        .update({
+          where: { tokenHash },
+          data: {
+            ultimoUso: new Date(),
+            expira: new Date(Date.now() + config.sessionTtlMovilDias * 86_400_000),
+          },
+        })
+        .catch(() => undefined);
+    }
+    return {
+      usuario: await this.conPermisos(toUsuarioSesion(sesion.usuario)),
+      cliente: sesion.cliente,
+      celularId: sesion.celularId,
+    };
   }
 
   /** Los permisos efectivos van en la sesion (ADR-029): la API los exige y la pantalla los usa. */
@@ -169,6 +266,12 @@ export class AuthService {
 
 function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
+}
+
+function iguales(a: string, b: string): boolean {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
 }
 
 function toUsuarioSesion(u: Usuario): UsuarioSesion {

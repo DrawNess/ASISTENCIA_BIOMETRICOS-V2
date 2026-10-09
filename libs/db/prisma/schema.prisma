@@ -24,8 +24,8 @@ enum OrigenMarcacion {
   biometrico
   manual
   api
-  /// Reservado para la futura app de vendedores (marcar desde la calle). Nada
-  /// lo genera todavia; el Inicio ya muestra a esa gente como "fuera de la oficina".
+  /// Desde el celular, fuera de la oficina, con foto y ubicacion (ADR-066).
+  /// El respaldo esta en `marca_movil`.
   movil
 }
 
@@ -165,6 +165,8 @@ model Empresa {
   anuncios        Anuncio[]
   adelantos       Adelanto[]
   colectivas      VacacionColectiva[]
+  celulares       Celular[]
+  marcasMoviles   MarcaMovil[]
 
   @@map("empresa")
 }
@@ -289,6 +291,7 @@ model Empleado {
   requisitos          EmpleadoRequisito[]
   adelantos           Adelanto[]
   descuentos          DescuentoMes[]
+  marcasMoviles       MarcaMovil[]
 
   @@unique([empresaId, sucursalId, pin]) // reemplaza el hack 'LLJ-5' de V1
   @@map("empleado")
@@ -386,6 +389,7 @@ model Marcacion {
   dispositivo Dispositivo? @relation(fields: [dispositivoId], references: [id])
   empleado    Empleado?    @relation(fields: [empleadoId], references: [id])
   creadoPor   Usuario?     @relation("MarcacionCreadaPor", fields: [creadoPorId], references: [id])
+  movil       MarcaMovil?
 
   @@unique([dispositivoId, pinRaw, punchTime]) // idempotencia del resync
   @@index([empleadoId, punchLocal])
@@ -727,23 +731,134 @@ model Usuario {
   anunciosComentarios AnuncioComentario[]
   adelantosPedidos    Adelanto[]           @relation("AdelantoSolicitadoPor")
   adelantosResueltos  Adelanto[]           @relation("AdelantoResueltoPor")
+  celulares           Celular[]            @relation("CelularUsuario")
+  celularesResueltos  Celular[]            @relation("CelularResueltoPor")
+  marcasRevisadas     MarcaMovil[]         @relation("MarcaMovilRevisadaPor")
 
   @@unique([empresaId, email])
   @@map("usuario")
 }
 
 model Sesion {
-  tokenHash String   @id @map("token_hash") // sha256 del token de la cookie
-  usuarioId Int      @map("usuario_id")
-  creada    DateTime @default(now()) @db.Timestamptz(6)
-  expira    DateTime @db.Timestamptz(6)
+  tokenHash String        @id @map("token_hash") // sha256 del token (cookie en la web, Bearer en la app)
+  usuarioId Int           @map("usuario_id")
+  creada    DateTime      @default(now()) @db.Timestamptz(6)
+  expira    DateTime      @db.Timestamptz(6)
   ip        String?
-  userAgent String?  @map("user_agent")
+  userAgent String?       @map("user_agent")
+  /// web (cookie, vence a las SESSION_TTL_HOURS) o movil (Bearer, se renueva sola con el uso; ADR-066).
+  cliente   ClienteSesion @default(web)
+  /// El celular desde el que se entro (solo la app).
+  celularId Int?          @map("celular_id")
+  ultimoUso DateTime?     @map("ultimo_uso") @db.Timestamptz(6)
 
-  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  usuario Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  celular Celular? @relation(fields: [celularId], references: [id], onDelete: SetNull)
 
   @@index([usuarioId])
   @@map("sesion")
+}
+
+enum ClienteSesion {
+  web
+  movil
+}
+
+enum EstadoCelular {
+  /// Desde este celular puede marcar fuera de la oficina.
+  activo
+  /// Entra a la app desde aca, pero marca desde otro.
+  inactivo
+  /// Pidio marcar desde este celular: espera a RRHH.
+  pendiente
+  rechazado
+  /// Lo reemplazo otro celular o RRHH lo dio de baja.
+  revocado
+}
+
+/// Un celular con la app instalada, de una persona (ADR-066). No es el IMEI
+/// (las apps no lo pueden leer): al instalarse, la app crea un identificador y
+/// un secreto y los guarda en el almacenamiento seguro del celular. Reinstalar
+/// la app cuenta como celular nuevo. Para marcar fuera de la oficina hace falta
+/// el celular activo: el primero queda activo solo; para cambiarlo, la persona
+/// lo pide desde el celular nuevo y RRHH lo aprueba.
+model Celular {
+  id            Int           @id @default(autoincrement())
+  empresaId     Int           @map("empresa_id")
+  usuarioId     Int           @map("usuario_id")
+  /// Identificador que genero la app al instalarse (UUID).
+  instalacion   String
+  /// sha256 del secreto que guarda la app.
+  secretoHash   String        @map("secreto_hash")
+  /// Marca y modelo, para reconocerlo ("samsung SM-A515F").
+  nombre        String?
+  plataforma    String?
+  versionApp    String?       @map("version_app")
+  estado        EstadoCelular
+  /// Por que pide usar este celular para marcar.
+  motivo        String?
+  creado        DateTime      @default(now()) @db.Timestamptz(6)
+  resueltoPorId Int?          @map("resuelto_por_id")
+  resueltoEn    DateTime?     @map("resuelto_en") @db.Timestamptz(6)
+  ultimoUso     DateTime?     @map("ultimo_uso") @db.Timestamptz(6)
+
+  empresa     Empresa      @relation(fields: [empresaId], references: [id])
+  usuario     Usuario      @relation("CelularUsuario", fields: [usuarioId], references: [id], onDelete: Cascade)
+  resueltoPor Usuario?     @relation("CelularResueltoPor", fields: [resueltoPorId], references: [id])
+  sesiones    Sesion[]
+  marcas      MarcaMovil[]
+
+  @@unique([usuarioId, instalacion])
+  @@index([empresaId, estado])
+  @@index([instalacion])
+  @@map("celular")
+}
+
+enum EstadoMarcaMovil {
+  por_revisar
+  aceptada
+  rechazada
+}
+
+/// El respaldo de una marca hecha desde el celular fuera de la oficina
+/// (ADR-066): foto, ubicacion y alertas. La marca que cuenta para la
+/// asistencia es la `marcacion` (origen movil); si el jefe la rechaza, esa se
+/// borra y esta queda como constancia. La foto se borra a los 90 dias.
+model MarcaMovil {
+  id            Int              @id @default(autoincrement())
+  empresaId     Int              @map("empresa_id")
+  empleadoId    Int              @map("empleado_id")
+  marcacionId   Int?             @unique @map("marcacion_id")
+  celularId     Int?             @map("celular_id")
+  /// Hora del servidor al recibirla (la del celular no se usa).
+  hora          DateTime         @db.Timestamptz(6)
+  latitud       Float
+  longitud      Float
+  precisionM    Float            @map("precision_m")
+  /// Cuando tomo el celular esa ubicacion.
+  ubicacionEn   DateTime         @map("ubicacion_en") @db.Timestamptz(6)
+  /// Android avisa si la ubicacion viene de una app que la inventa.
+  simulada      Boolean          @default(false)
+  foto          Bytes?
+  fotoMime      String?          @map("foto_mime")
+  fotoBorrada   DateTime?        @map("foto_borrada") @db.Timestamptz(6)
+  ip            String?
+  userAgent     String?          @map("user_agent")
+  alertas       String[]         @default([])
+  estado        EstadoMarcaMovil @default(por_revisar)
+  revisadoPorId Int?             @map("revisado_por_id")
+  revisadoEn    DateTime?        @map("revisado_en") @db.Timestamptz(6)
+  motivoRechazo String?          @map("motivo_rechazo")
+
+  empresa     Empresa    @relation(fields: [empresaId], references: [id])
+  empleado    Empleado   @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
+  marcacion   Marcacion? @relation(fields: [marcacionId], references: [id], onDelete: SetNull)
+  celular     Celular?   @relation(fields: [celularId], references: [id], onDelete: SetNull)
+  revisadoPor Usuario?   @relation("MarcaMovilRevisadaPor", fields: [revisadoPorId], references: [id])
+
+  @@index([empresaId, estado])
+  @@index([empleadoId, hora])
+  @@map("marca_movil")
 }
 
 model Auditoria {

@@ -50,8 +50,12 @@ export interface OrigenMarcaErp {
   sn?: string | null;
 }
 
-/** De donde salio la marca, para `device_id` del ERP: 'LPZ · Puerta principal', 'LPZ · manual'. */
+/**
+ * De donde salio la marca, para `device_id` del ERP: 'LPZ · Puerta principal',
+ * 'LPZ · manual', 'LPZ · fuera de la oficina' (desde el celular, ADR-066).
+ */
 export function equipoParaErp(m: OrigenMarcaErp): string {
-  const equipo = m.origen === 'biometrico' ? m.alias?.trim() || m.sn?.trim() || 'biometrico' : m.origen;
+  const equipo =
+    m.origen === 'biometrico' ? m.alias?.trim() || m.sn?.trim() || 'biometrico' : m.origen === 'movil' ? 'fuera de la oficina' : m.origen;
   return `${m.sucursal} · ${equipo}`.slice(0, 140);
 }

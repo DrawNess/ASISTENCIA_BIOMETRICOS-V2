@@ -20,3 +20,36 @@ export interface UsuarioSesion {
   /** Permisos efectivos (ADR-029): lo que la API le deja hacer y la pantalla le muestra. */
   permisos: string[];
 }
+
+/**
+ * Login de la app del celular (ADR-066). Ademas del email y la contrasena,
+ * la app manda su celular: un identificador y un secreto que creo al
+ * instalarse y guarda en el almacenamiento seguro (no es el IMEI, que las
+ * apps no pueden leer). La respuesta trae el token para `Authorization: Bearer`.
+ */
+export const loginMovilSchema = loginSchema.extend({
+  celular: z.object({
+    instalacion: z.string().uuid('Identificador de celular invalido'),
+    secreto: z.string().min(32).max(200),
+    nombre: z.string().trim().max(120).optional(),
+    plataforma: z.enum(['android', 'ios', 'web']).optional(),
+    versionApp: z.string().trim().max(40).optional(),
+  }),
+});
+export type LoginMovilInput = z.infer<typeof loginMovilSchema>;
+
+export type EstadoCelular = 'activo' | 'inactivo' | 'pendiente' | 'rechazado' | 'revocado';
+
+/** El celular de la sesion de la app. */
+export interface CelularSesion {
+  id: number;
+  estado: EstadoCelular;
+  nombre: string | null;
+}
+
+export interface LoginMovilRespuesta {
+  token: string;
+  expira: string;
+  usuario: UsuarioSesion;
+  celular: CelularSesion;
+}

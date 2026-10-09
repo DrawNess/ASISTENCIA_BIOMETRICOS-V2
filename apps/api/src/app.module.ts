@@ -22,6 +22,7 @@ import { VacacionesModule } from './vacaciones/vacaciones.module';
 import { DocumentosModule } from './documentos/documentos.module';
 import { HorariosModule } from './horarios/horarios.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { MovilModule } from './movil/movil.module';
 
 @Module({
   imports: [
@@ -62,6 +63,7 @@ import { PrismaModule } from './prisma/prisma.module';
     AdelantosModule,
     PlanillaModule,
     VacacionesModule,
+    MovilModule,
     DocumentosModule,
     AuditoriaModule,
     AgendaModule,

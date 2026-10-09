@@ -24,6 +24,10 @@ describe('equipoParaErp', () => {
   it('las marcas a mano dicen de dónde son', () => {
     expect(equipoParaErp({ sucursal: 'LPZ', origen: 'manual' })).toBe('LPZ · manual');
   });
+
+  it('las marcas desde el celular dicen que fueron fuera de la oficina (ADR-066)', () => {
+    expect(equipoParaErp({ sucursal: 'LPZ', origen: 'movil' })).toBe('LPZ · fuera de la oficina');
+  });
 });
 
 describe('instanteDesdeErp', () => {

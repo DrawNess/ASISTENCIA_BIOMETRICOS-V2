@@ -4,6 +4,8 @@ export const config = {
   webOrigin: process.env.WEB_ORIGIN ?? 'http://localhost:4200',
   cookieSecure: process.env.COOKIE_SECURE === 'true',
   sessionTtlHours: Number.parseInt(process.env.SESSION_TTL_HOURS ?? '72', 10),
+  /** La sesion de la app del celular (ADR-066): dias sin usarla hasta que pida la contrasena de nuevo. */
+  sessionTtlMovilDias: Number.parseInt(process.env.SESSION_TTL_MOVIL_DIAS ?? '30', 10),
   logFormat: (process.env.LOG_FORMAT ?? 'json') as 'json' | 'pretty',
   /**
    * ERPNext (ADR-047). La direccion y la clave van en el servidor, nunca en la

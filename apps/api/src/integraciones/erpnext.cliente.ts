@@ -97,6 +97,9 @@ export interface CheckinErp {
   time: string;
   device_id: string;
   skip_auto_attendance: 1;
+  /** Solo las marcas de afuera, desde el celular (ADR-066). La foto no va al ERP. */
+  latitude?: number;
+  longitude?: number;
 }
 
 /**

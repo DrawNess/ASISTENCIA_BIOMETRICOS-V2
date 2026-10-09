@@ -23,6 +23,13 @@ export const PERMISOS = [
     descripcion:
       'Pedir un préstamo que se descuenta en cuotas mensuales, con el mismo tope que los adelantos (ADR-062). De fabrica lo tienen todos; se puede apagar por rol o por persona.',
   },
+  {
+    clave: 'marcas.fuera',
+    grupo: 'Personal',
+    label: 'Marcar fuera de la oficina',
+    descripcion:
+      'Marcar entrada y salida desde la app del celular, con foto y ubicacion, para quien trabaja en la calle (ADR-066). De fabrica no lo tiene nadie: se da por persona.',
+  },
 
   // ---- Equipo: lo que hace quien tiene gente a cargo ----
   {
@@ -145,6 +152,13 @@ export const PERMISOS = [
       'Las sanciones del articulo 45 (atrasos e inasistencias) y los adelantos por descontar: revisarlos, ajustarlos y mandarlos a la planilla del ERP.',
   },
   {
+    clave: 'marcas.fuera.revisar',
+    grupo: 'Toda la empresa',
+    label: 'Revisar las marcas de afuera de todos',
+    descripcion:
+      'Aceptar o rechazar las marcas hechas desde el celular de cualquier persona y aprobar los cambios de celular (ADR-066). El jefe revisa las de su gente sin este permiso.',
+  },
+  {
     clave: 'documentos.gestionar',
     grupo: 'Toda la empresa',
     label: 'Documentos de la empresa',
@@ -252,6 +266,7 @@ const EMPRESA: PermisoClave[] = [
   'kardex.ver',
   'adelantos.ver',
   'descuentos.gestionar',
+  'marcas.fuera.revisar',
 ];
 const SISTEMA: PermisoClave[] = [
   'usuarios.gestionar',

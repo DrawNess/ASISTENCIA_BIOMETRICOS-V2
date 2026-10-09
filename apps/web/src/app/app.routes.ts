@@ -104,6 +104,11 @@ export const routes: Routes = [
         redirectTo: 'permisos',
       },
       {
+        // Marcas desde el celular, fuera de la oficina, y los celulares (ADR-066)
+        path: 'marcas-fuera',
+        loadComponent: () => import('./features/marcas-fuera/marcas-fuera').then((m) => m.MarcasFuera),
+      },
+      {
         // Descuentos del mes para la planilla del ERP (ADR-061)
         path: 'descuentos',
         loadComponent: () => import('./features/descuentos/descuentos').then((m) => m.Descuentos),

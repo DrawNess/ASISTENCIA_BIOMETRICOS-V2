@@ -10,9 +10,15 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { cambiarPasswordSchema, loginSchema, type UsuarioSesion } from '@asistencia/shared';
+import {
+  cambiarPasswordSchema,
+  loginMovilSchema,
+  loginSchema,
+  type LoginMovilRespuesta,
+  type UsuarioSesion,
+} from '@asistencia/shared';
 import { AuthService } from './auth.service';
-import { SessionGuard } from './session.guard';
+import { SessionGuard, tokenDeSesion } from './session.guard';
 import { UsuarioActual } from './usuario.decorator';
 import { config, SESSION_COOKIE } from '../config';
 
@@ -45,6 +51,34 @@ export class AuthController {
     return usuario;
   }
 
+  /**
+   * Login de la app del celular (ADR-066): sin cookie; devuelve el token para
+   * `Authorization: Bearer` y el estado del celular (si puede marcar desde ahi).
+   */
+  @Post('movil/login')
+  @HttpCode(200)
+  async loginMovil(
+    @Body() body: unknown,
+    @Req() req: FastifyRequest,
+  ): Promise<LoginMovilRespuesta> {
+    const parsed = loginMovilSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Datos invalidos');
+    }
+    const { email, password, celular } = parsed.data;
+    const r = await this.auth.login(
+      { email, password },
+      { ip: req.ip, userAgent: req.headers['user-agent'] },
+      celular,
+    );
+    return {
+      token: r.token,
+      expira: r.expira.toISOString(),
+      usuario: r.usuario,
+      celular: r.celular!,
+    };
+  }
+
   @Get('me')
   @UseGuards(SessionGuard)
   me(@UsuarioActual() usuario: UsuarioSesion): UsuarioSesion {
@@ -58,7 +92,7 @@ export class AuthController {
     @Req() req: FastifyRequest,
     @Res({ passthrough: true }) res: FastifyReply,
   ): Promise<{ ok: boolean }> {
-    const token = req.cookies?.[SESSION_COOKIE];
+    const token = tokenDeSesion(req);
     if (token) await this.auth.logout(token);
     res.clearCookie(SESSION_COOKIE, { path: '/' });
     return { ok: true };
@@ -80,7 +114,7 @@ export class AuthController {
       usuario.id,
       parsed.data.actual,
       parsed.data.nueva,
-      req.cookies?.[SESSION_COOKIE],
+      tokenDeSesion(req),
     );
     return { ok: true };
   }

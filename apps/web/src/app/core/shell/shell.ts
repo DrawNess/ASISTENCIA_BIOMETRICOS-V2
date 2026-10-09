@@ -56,7 +56,20 @@ interface NotifPayload {
   prestamo?: boolean;
   boleta?: string | null;
   documento?: string | null;
+  /** Marcas fuera de la oficina y celulares (ADR-066). */
+  marcaId?: number;
+  celularId?: number;
+  fecha?: string;
+  hora?: string;
+  alertas?: string[];
+  motivo?: string | null;
+  estado?: string;
+  nombre?: string | null;
+  por?: string;
 }
+
+/** "2026-10-09" → "09/10" */
+const diaMes = (f?: string): string => (f ? `${f.slice(8, 10)}/${f.slice(5, 7)}` : '');
 
 /** Un anticipo o prestamo abre su pagina en Solicitudes (ADR-063). */
 const rutaAdelanto = (p: NotifPayload): string => (p.adelantoId ? `/permisos/adelantos/${p.adelantoId}` : '/permisos');
@@ -120,6 +133,33 @@ const AVISOS: Record<
     detalle: (p) =>
       `La boleta de ${p.mesTexto ?? ''} de ${p.de ?? 'alguien'} se confirmó sin ${p.prestamo ? 'la cuota del préstamo' : 'el anticipo'} (${p.monto ?? ''}).${p.documento ? ` Hay que anular ${p.documento} en el ERP.` : ' Va en la planilla siguiente.'}`,
     ruta: (p) => (p.mes ? `/descuentos?mes=${p.mes}` : '/descuentos'),
+  },
+  marca_fuera_alerta: {
+    titulo: 'Marca de afuera para mirar',
+    detalle: (p) =>
+      `${p.de ?? 'Alguien'} marcó desde el celular el ${diaMes(p.fecha)} a las ${p.hora ?? ''}${p.alertas?.length ? `: ${p.alertas.join('; ').toLowerCase()}` : ''}.`,
+    ruta: '/marcas-fuera',
+  },
+  marca_fuera_rechazada: {
+    titulo: 'Marca rechazada',
+    detalle: (p) =>
+      `${p.por ?? 'Tu jefe'} rechazó tu marca del ${diaMes(p.fecha)} a las ${p.hora ?? ''}${p.motivo ? `: "${p.motivo}"` : ''}. Ese día se recalcula sin ella.`,
+    ruta: '/mi-asistencia',
+  },
+  celular_pedido: {
+    titulo: 'Cambio de celular',
+    detalle: (p) => `${p.de ?? 'Alguien'} pide marcar desde ${p.nombre ?? 'otro celular'}${p.motivo ? `: "${p.motivo}"` : ''}.`,
+    ruta: '/marcas-fuera?tab=celulares',
+  },
+  celular_resuelto: {
+    titulo: 'Tu celular',
+    detalle: (p) =>
+      p.estado === 'activo'
+        ? `Ya puedes marcar desde ${p.nombre ?? 'tu celular nuevo'}.`
+        : p.estado === 'revocado'
+          ? `${p.nombre ?? 'Tu celular'} ya no está habilitado para marcar.${p.motivo ? ` "${p.motivo}"` : ''}`
+          : `RRHH no aprobó ${p.nombre ?? 'el celular'} para marcar.${p.motivo ? ` "${p.motivo}"` : ''}`,
+    ruta: '/mi-asistencia',
   },
   adelanto_rechazado: {
     titulo: 'Adelanto rechazado',
@@ -323,6 +363,15 @@ const NAV_ITEMS: NavItem[] = [
     grupo: 'RRHH',
   },
   { label: 'Empleados', ruta: '/empleados', icon: 'personas', permiso: 'empleados.gestionar', grupo: 'RRHH' },
+  // Las marcas desde el celular las revisan el jefe (su gente) y RRHH (ADR-066)
+  {
+    label: 'Marcas de afuera',
+    ruta: '/marcas-fuera',
+    corto: 'Afuera',
+    icon: 'ubicacion',
+    permiso: ['marcas.fuera.revisar', 'permisos.aprobar'],
+    grupo: 'RRHH',
+  },
   // Las sanciones del articulo 45 y los adelantos, a la planilla del ERP (ADR-061)
   { label: 'Descuentos', ruta: '/descuentos', icon: 'recibo', permiso: 'descuentos.gestionar', grupo: 'RRHH' },
 

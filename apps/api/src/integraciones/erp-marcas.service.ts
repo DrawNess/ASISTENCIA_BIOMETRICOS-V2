@@ -23,6 +23,8 @@ interface MarcaPendiente {
   sucursal: string;
   alias: string | null;
   sn: string | null;
+  latitud: number | null;
+  longitud: number | null;
 }
 
 interface MarcaParaBorrar {
@@ -118,13 +120,14 @@ export class ErpMarcasService implements OnModuleInit, OnModuleDestroy {
   private pendientes(empresaId: number, limite: number) {
     return this.prisma.client.$queryRaw<MarcaPendiente[]>(Prisma.sql`
       SELECT m.id, m.empleado_id, v.erp_empleado, m.punch_time, m.origen::text AS origen,
-             COALESCE(sd.codigo, se.codigo) AS sucursal, d.alias, d.sn
+             COALESCE(sd.codigo, se.codigo) AS sucursal, d.alias, d.sn, mm.latitud, mm.longitud
       FROM marcacion m
       JOIN erp_vinculo v ON v.empleado_id = m.empleado_id AND v.erp_empleado IS NOT NULL
       JOIN empleado e ON e.id = m.empleado_id
       JOIN sucursal se ON se.id = e.sucursal_id
       LEFT JOIN dispositivo d ON d.id = m.dispositivo_id
       LEFT JOIN sucursal sd ON sd.id = d.sucursal_id
+      LEFT JOIN marca_movil mm ON mm.marcacion_id = m.id
       LEFT JOIN erp_marca x ON x.marcacion_id = m.id
       WHERE m.empresa_id = ${empresaId} AND x.marcacion_id IS NULL
       ORDER BY m.punch_time, m.id
@@ -214,6 +217,7 @@ export class ErpMarcasService implements OnModuleInit, OnModuleDestroy {
       time: horaParaErp(m.punch_time, zona),
       device_id: equipoParaErp({ sucursal: m.sucursal, origen: m.origen, alias: m.alias, sn: m.sn }),
       skip_auto_attendance: 1,
+      ...(m.latitud !== null && m.longitud !== null ? { latitude: m.latitud, longitude: m.longitud } : {}),
     };
   }
 
