@@ -83,6 +83,9 @@ export abstract class DashboardBase implements OnInit, OnDestroy {
 
   readonly metricas = signal<MetricasDto | null>(null);
   readonly recientes = signal<MarcacionRecienteDto[]>([]);
+  /** La marca desde el celular abierta en su ventana (foto y ubicación). */
+  readonly marcaAbierta = signal<number | null>(null);
+  readonly verMarca = signal(false);
   readonly cargando = signal(true);
 
   // Filtro por biometrico (null = todos)
@@ -210,6 +213,11 @@ export abstract class DashboardBase implements OnInit, OnDestroy {
     if (!tile.delta || !tile.suben) return 'text-gx-muted';
     const bueno = tile.delta > 0 === (tile.suben === 'bueno');
     return bueno ? 'text-chart-3' : 'text-chart-5';
+  }
+
+  /** Después de aceptar o rechazar una marca desde su ventana. */
+  recargarRecientes(): void {
+    void this.refrescar();
   }
 
   private async refrescar(): Promise<void> {

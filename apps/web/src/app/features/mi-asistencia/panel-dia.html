@@ -78,6 +78,18 @@
                   @if (o.motivo) {
                     <span class="as-motivo">“{{ o.motivo }}”</span>
                   }
+                  @if (o.movilId) {
+                    <button
+                      type="button"
+                      class="flex cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left"
+                      (click)="marcaMovil.set(o.movilId); verMovil.set(true)"
+                    >
+                      @if (o.foto) {
+                        <img [src]="'/api/v1' + o.foto" alt="" class="h-8 w-8 rounded-full object-cover" (error)="$any($event.target).style.display = 'none'" />
+                      }
+                      <span class="text-gx-primary text-xs font-semibold">Ver foto y ubicación</span>
+                    </button>
+                  }
                 } @else if (m.esperada) {
                   <span class="as-muted">Esperada {{ m.esperada }}</span>
                 } @else {
@@ -101,6 +113,25 @@
         </p>
       }
     </section>
+
+    @if (detalle()?.rechazadas?.length) {
+      <section class="as-blk">
+        <span class="as-lbl">Marcas del celular rechazadas</span>
+        <ul class="as-hist">
+          @for (r of detalle()!.rechazadas!; track r.id) {
+            <li>
+              <span><strong>{{ r.hora }}</strong> · la rechazó {{ r.por ?? 'tu jefe' }}: ya no cuenta en el día</span>
+              @if (r.motivo) {
+                <span class="as-motivo">“{{ r.motivo }}”</span>
+              }
+              <button type="button" class="text-gx-primary cursor-pointer border-0 bg-transparent p-0 text-left text-xs font-semibold" (click)="marcaMovil.set(r.id); verMovil.set(true)">
+                Ver foto y ubicación
+              </button>
+            </li>
+          }
+        </ul>
+      </section>
+    }
 
     <section class="as-blk">
       <span class="as-lbl">Historial de cambios</span>
@@ -132,3 +163,5 @@
     <button type="button" class="as-btn as-btn-suave" (click)="corregir.emit(v)">Solicitar corrección</button>
   </div>
 </aside>
+
+<app-marca-fuera-dialog [(visible)]="verMovil" [id]="marcaMovil()" />

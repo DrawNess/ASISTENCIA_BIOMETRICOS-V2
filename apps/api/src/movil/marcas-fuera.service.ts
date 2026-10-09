@@ -316,6 +316,52 @@ export class MarcasFueraService implements OnModuleInit, OnModuleDestroy {
       );
   }
 
+  /**
+   * Una marca de afuera, para la ventana de la web (la foto, el mapa y la
+   * revision): la ve la persona y quien la revisa. `puedeRevisar` dice si
+   * mostrar Aceptar y Rechazar.
+   */
+  async detalle(u: UsuarioSesion, id: number) {
+    const m = await this.prisma.client.marcaMovil.findFirst({
+      where: { id, empresaId: u.empresaId },
+      omit: { foto: true },
+      include: {
+        revisadoPor: { select: { nombreCompleto: true, email: true } },
+        celular: { select: { nombre: true } },
+        empleado: {
+          select: {
+            id: true,
+            nombre: true,
+            foto: { select: { actualizado: true } },
+            ficha: { select: { cargo: true } },
+            area: { select: { nombre: true } },
+            sucursal: { select: { timezone: true, nombre: true } },
+          },
+        },
+      },
+    });
+    if (!m) throw new NotFoundException('Marca no encontrada');
+    const propia = m.empleadoId === u.empleadoId;
+    const revisa = !propia && (await puedeRevisar(this.areas, u, m.empleadoId));
+    if (!propia && !revisa) throw new NotFoundException('Marca no encontrada');
+    return {
+      ...this.fila(m, m.empleado.sucursal.timezone),
+      empleado: {
+        id: m.empleado.id,
+        nombre: m.empleado.nombre,
+        cargo: m.empleado.ficha?.cargo ?? null,
+        area: m.empleado.area?.nombre ?? null,
+        sucursal: m.empleado.sucursal.nombre,
+        fotoPerfil: m.empleado.foto
+          ? `/empleados/${m.empleado.id}/foto?v=${m.empleado.foto.actualizado.getTime()}`
+          : null,
+      },
+      celular: m.celular?.nombre ?? null,
+      simulada: m.simulada,
+      puedeRevisar: revisa && m.estado !== 'rechazada',
+    };
+  }
+
   /** Cuantas tiene por revisar (para la campana y el menu). */
   async cuantasPorRevisar(u: UsuarioSesion): Promise<number> {
     return (await this.paraRevisar(u, { estado: 'por_revisar' })).length;

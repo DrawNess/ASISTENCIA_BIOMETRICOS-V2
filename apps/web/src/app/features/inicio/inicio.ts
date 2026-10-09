@@ -178,7 +178,15 @@ export class Inicio implements OnInit, OnDestroy {
     const aPila = (lista: PersonaTrabajando[], detalle: (p: PersonaTrabajando) => string) =>
       lista.map((p) => ({ nombre: p.nombre, fotoUrl: p.fotoUrl, detalle: detalle(p) }));
     const hora = (p: PersonaTrabajando) => (p.entrada ? ` a las ${p.entrada}` : '');
-    const grupos = [
+    const grupos: Array<{
+      clave: string;
+      titulo: string;
+      icono: string;
+      personas: ReturnType<typeof aPila>;
+      vacio: string;
+      /** A dónde lleva el grupo (por defecto, el Dashboard). */
+      ruta?: string;
+    }> = [
       {
         clave: 'oficina',
         titulo: 'En su oficina',
@@ -197,8 +205,10 @@ export class Inicio implements OnInit, OnDestroy {
         clave: 'fuera',
         titulo: 'Fuera de la oficina',
         icono: 'pi pi-map-marker',
-        personas: aPila(t.fueraDeOficina, (p) => `${p.nombre} · marcó desde la app${hora(p)}`),
-        vacio: 'Cuando esté la app para vendedores, acá vas a ver quién marcó desde la calle.',
+        personas: aPila(t.fueraDeOficina, (p) => `${p.nombre} · marcó desde la app del celular${hora(p)}`),
+        vacio: 'Nadie marcó hoy desde la app del celular.',
+        // Lleva a las marcas de afuera, con la foto y la ubicación (ADR-066).
+        ruta: '/marcas-fuera',
       },
     ];
     if (t.aMano.length > 0) {

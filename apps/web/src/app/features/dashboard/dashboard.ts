@@ -8,6 +8,7 @@ import { ChartModule } from 'primeng/chart';
 import { SelectModule } from 'primeng/select';
 import { DashboardBase } from './dashboard-base';
 import { RankingPuntualidad } from './ranking-puntualidad';
+import { MarcaFueraDialog } from '../marcas-fuera/marca-fuera-dialog';
 
 /** Dashboard completo: todo el analisis detallado (menu Dashboard). */
 @Component({
@@ -21,6 +22,7 @@ import { RankingPuntualidad } from './ranking-puntualidad';
     ChartModule,
     SelectModule,
     RankingPuntualidad,
+    MarcaFueraDialog,
   ],
   templateUrl: './dashboard.html',
   // Mismo borde marcado que en Inicio.

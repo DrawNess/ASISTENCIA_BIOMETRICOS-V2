@@ -149,6 +149,12 @@ export class MarcasFueraController {
     return { porRevisar: await this.marcas.cuantasPorRevisar(u) };
   }
 
+  /** Una marca con su foto, mapa y revision (la ventana de la web). */
+  @Get(':id')
+  detalle(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    return this.marcas.detalle(u, id);
+  }
+
   /** La selfie: la persona y quien la revisa. */
   @Get(':id/foto')
   async foto(

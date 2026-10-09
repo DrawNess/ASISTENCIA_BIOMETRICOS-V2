@@ -27,10 +27,39 @@
             @if (m.motivo) {
               <div class="text-gx-muted mt-0.5 text-xs">{{ m.motivo }}</div>
             }
+          } @else if (m.origen === 'movil') {
+            <p-tag severity="info" value="Celular" icon="pi pi-mobile" styleClass="ml-2" />
+            @if (m.movil) {
+              <div class="text-gx-muted mt-0.5 text-xs">
+                Fuera de la oficina ·
+                {{ m.movil.estado === 'aceptada' ? 'aceptada' : 'por revisar' }}
+                @if (m.movil.alertas.length) {
+                  · <span style="color: #8a3b00">{{ m.movil.alertas.join('; ') }}</span>
+                }
+              </div>
+            }
           } @else {
             <p-tag severity="success" value="Biometrico" styleClass="ml-2" />
           }
         </div>
+        @if (m.origen === 'movil' && m.movil) {
+          <button
+            type="button"
+            class="flex cursor-pointer items-center gap-2 border-0 bg-transparent p-0"
+            title="Ver la foto y la ubicación"
+            (click)="marcaMovil.set(m.movil.id); verMovil.set(true)"
+          >
+            @if (m.movil.foto) {
+              <img
+                [src]="'/api/v1' + m.movil.foto"
+                alt=""
+                class="h-10 w-10 rounded-full object-cover"
+                (error)="$any($event.target).style.display = 'none'"
+              />
+            }
+            <span class="text-gx-primary text-xs font-semibold">Ver foto</span>
+          </button>
+        }
         @if (m.origen === 'manual') {
           <p-button
             icon="pi pi-trash"
@@ -71,3 +100,5 @@
     <p-button label="Cerrar" severity="secondary" [text]="true" (onClick)="visible.set(false)" />
   </ng-template>
 </p-dialog>
+
+<app-marca-fuera-dialog [(visible)]="verMovil" [id]="marcaMovil()" (cambio)="movilCambio()" />

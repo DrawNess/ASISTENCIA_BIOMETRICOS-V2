@@ -8,12 +8,21 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { TagModule } from 'primeng/tag';
 import { ApiService } from '../../core/api.service';
+import { MarcaFueraDialog } from '../marcas-fuera/marca-fuera-dialog';
 
 interface MarcaDia {
   id: number;
   punchLocal: string;
   origen: string;
   motivo: string | null;
+  /** Desde la app del celular (ADR-066): la foto, la ubicación y la revisión del jefe. */
+  movil: {
+    id: number;
+    estado: 'por_revisar' | 'aceptada' | 'rechazada';
+    precisionM: number;
+    alertas: string[];
+    foto: string | null;
+  } | null;
 }
 
 /**
@@ -23,7 +32,15 @@ interface MarcaDia {
  */
 @Component({
   selector: 'app-editar-marcas',
-  imports: [DatePipe, FormsModule, DialogModule, ButtonModule, InputTextModule, TagModule],
+  imports: [
+    DatePipe,
+    FormsModule,
+    DialogModule,
+    ButtonModule,
+    InputTextModule,
+    TagModule,
+    MarcaFueraDialog,
+  ],
   templateUrl: './editar-marcas.html',
 })
 export class EditarMarcas {
@@ -42,6 +59,15 @@ export class EditarMarcas {
   readonly hora = signal('');
   readonly motivo = signal('');
   readonly guardando = signal(false);
+  /** La marca desde el celular abierta en su ventana. */
+  readonly marcaMovil = signal<number | null>(null);
+  readonly verMovil = signal(false);
+
+  /** Después de aceptar o rechazar desde la ventana: el día puede cambiar. */
+  async movilCambio(): Promise<void> {
+    await this.cargar();
+    this.cambio.emit();
+  }
 
   private readonly rolLabel: Record<string, string> = {
     entrada_jornada: 'Entrada',

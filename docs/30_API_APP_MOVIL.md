@@ -747,6 +747,7 @@ una imagen`, `La foto es muy grande`, `Tu usuario no tiene ficha de empleado`.
 |---|---|---|
 | `GET /marcas-fuera?estado=por_revisar\|aceptada\|rechazada\|todas&desde&hasta` | la cadena de mando de cada persona, o `marcas.fuera.revisar` (todos) | `MarcaFueraDto[]` + `empleado: { id; nombre; cargo; area; sucursal; fotoPerfil }` + `celular`; hasta 300 |
 | `GET /marcas-fuera/resumen` | sesión | `{ porRevisar: number }` |
+| `GET /marcas-fuera/:id` | la persona o quien la revisa (otro → 404) | `MarcaFueraDto` + `empleado`, `celular`, `simulada`, `puedeRevisar` (la ventana de la web) |
 | `GET /marcas-fuera/:id/foto` | la persona o quien la revisa (otro → 404) | binario; 404 si se borró a los 90 días |
 | `POST /marcas-fuera/:id/aceptar` `{}` | quien la revisa (las propias no: 403) | `{ id; estado: 'aceptada' }` |
 | `POST /marcas-fuera/:id/rechazar` `{ motivo /* 3..500 */ }` | quien la revisa | borra la marca de la asistencia, avisa a la persona (`marca_fuera_rechazada`) |
@@ -756,6 +757,12 @@ interface MarcaFueraDto { id; fecha; hora; latitud; longitud; precisionM; mapa: 
   alertas: Array<{ codigo; texto }>; estado: 'por_revisar' | 'aceptada' | 'rechazada';
   foto: string | null /* "/marcas-fuera/:id/foto" */; fotoBorrada: boolean; revisadoPor; revisadoEn; motivoRechazo }
 ```
+
+**En otras respuestas:** `GET /marcaciones/recientes`, `GET /marcaciones/dia` y
+`GET /mi-asistencia/dia` traen, en cada marca con origen `movil`, su respaldo
+(`movil: { id, estado, alertas, precisionM?, foto? }`). `GET /mi-asistencia/dia`
+trae además `rechazadas: [{ id, hora, motivo, por }]`: las marcas del celular
+que el jefe rechazó ese día (ya no están en `marcas`).
 
 Avisos nuevos de la campana: `marca_fuera_alerta` (`marcaId, de, fecha, hora, alertas`), `marca_fuera_rechazada` (`marcaId, fecha, hora, motivo, por`), `celular_pedido` (`celularId, de, nombre, motivo`), `celular_resuelto` (`celularId, estado, nombre, motivo?`).
 

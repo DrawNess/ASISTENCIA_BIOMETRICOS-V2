@@ -431,7 +431,7 @@
                 </span>
                 <div class="iv-ubicaciones">
                   @for (g of gruposTrabajando(); track g.clave) {
-                    <a routerLink="/dashboard" class="iv-ubicacion">
+                    <a [routerLink]="g.ruta ?? '/dashboard'" class="iv-ubicacion">
                       <span class="iv-ubicacion-titulo"><i [class]="g.icono"></i>{{ g.titulo }} <span class="iv-gris iv-num">· {{ g.personas.length }}</span></span>
                       @if (g.personas.length > 0) {
                         <ng-container [ngTemplateOutlet]="pila" [ngTemplateOutletContext]="{ $implicit: g.personas }" />

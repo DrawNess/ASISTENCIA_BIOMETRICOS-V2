@@ -321,13 +321,31 @@
           <span class="text-gx-muted font-mono text-xs">{{ m.pinRaw }}</span>
         </td>
         <td>
-          {{ m.dispositivo?.alias || m.dispositivo?.sn || 'Manual' }}
-          @if (m.dispositivo) {
-            <span class="text-gx-muted text-xs">· {{ m.dispositivo.sucursal.codigo }}</span>
+          @if (m.origen === 'movil') {
+            Celular <span class="text-gx-muted text-xs">· fuera de la oficina</span>
+          } @else {
+            {{ m.dispositivo?.alias || m.dispositivo?.sn || 'Manual' }}
+            @if (m.dispositivo) {
+              <span class="text-gx-muted text-xs">· {{ m.dispositivo.sucursal.codigo }}</span>
+            }
           }
         </td>
         <td>
-          @if (m.origen === 'manual') {
+          @if (m.origen === 'movil' && m.movil) {
+            <!-- Desde la app del celular: abre la foto y la ubicación (ADR-066) -->
+            <button
+              type="button"
+              class="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0"
+              title="Ver la foto y la ubicación"
+              (click)="marcaAbierta.set(m.movil.id); verMarca.set(true)"
+            >
+              <p-tag severity="info" value="Celular" icon="pi pi-mobile" />
+              @if (m.movil.alertas.length) {
+                <i class="pi pi-exclamation-triangle text-xs" style="color: #8a3b00" aria-label="Con alertas"></i>
+              }
+              <span class="text-gx-primary text-xs font-semibold">Ver foto</span>
+            </button>
+          } @else if (m.origen === 'manual') {
             <p-tag severity="warn" value="Manual" />
           } @else {
             <p-tag severity="success" value="Biometrico" />
@@ -342,3 +360,5 @@
     </ng-template>
   </p-table>
 </div>
+
+<app-marca-fuera-dialog [(visible)]="verMarca" [id]="marcaAbierta()" (cambio)="recargarRecientes()" />

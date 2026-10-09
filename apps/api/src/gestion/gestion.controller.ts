@@ -624,6 +624,8 @@ export class GestionController {
       include: {
         empleado: { select: { nombre: true, pin: true } },
         dispositivo: { select: { sn: true, alias: true, sucursal: { select: { codigo: true } } } },
+        // Las de la app del celular: para abrir la foto y la ubicacion (ADR-066).
+        movil: { select: { id: true, estado: true, alertas: true, fotoBorrada: true } },
       },
       orderBy: { id: 'desc' },
       take: 30,

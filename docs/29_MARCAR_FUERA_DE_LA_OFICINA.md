@@ -62,6 +62,25 @@ como celular nuevo (por eso no se usa el IMEI: las apps no lo pueden leer).
   app. Los pedidos de cambio van primero; también se puede dar de baja el
   celular activo de alguien.
 
+## 3b. Dónde se ve en la web
+
+Una marca hecha desde la app dice **"Celular"** (no "Biométrico" ni
+"Manual") en todos lados, y cualquiera de estos lugares abre la misma ventana,
+con la foto al marcar junto a la de perfil, Google Maps, la precisión, el
+celular, las alertas y lo que dijo el jefe. Quien revisa a esa persona
+también puede aceptarla o rechazarla desde ahí.
+
+| Dónde | Quién |
+|---|---|
+| **Dashboard → Últimas marcaciones**: equipo "Celular · fuera de la oficina" y "Ver foto" | Quien ve reportes |
+| **Reportes → ficha de la persona → lápiz del día**: la marca con su miniatura y "Ver foto" (la ficha en sí no cambia) | Quien edita marcas |
+| **Mi asistencia → el día → "Ver todas las marcas"**: "Desde el celular · aceptada" y "Ver foto y ubicación"; las rechazadas aparecen aparte, con el motivo | La persona |
+| **Inicio → Estado de mi equipo → "Fuera de la oficina"**: lleva a Marcas de afuera | Jefes y RRHH |
+| **Marcas de afuera** (menú): la bandeja para revisar | Jefes y RRHH |
+
+La foto solo la ven la persona y quien la revisa: para cualquier otro, la
+ventana lo dice y no la muestra.
+
 ## 4. Qué se guarda y quién lo ve
 
 | Dato | Dónde | Quién lo ve | Cuánto dura |

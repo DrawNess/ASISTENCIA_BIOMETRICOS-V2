@@ -1,5 +1,6 @@
 import { afterNextRender, Component, computed, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { ApiService } from '../../core/api.service';
+import { MarcaFueraDialog } from '../marcas-fuera/marca-fuera-dialog';
 import {
   ESTILO,
   MESES,
@@ -22,7 +23,11 @@ interface MiDiaDto {
     equipo: string | null;
     sucursal: string | null;
     agregadaPor: string | null;
+    /** Desde la app del celular (ADR-066). */
+    movil: { id: number; estado: 'por_revisar' | 'aceptada' | 'rechazada'; precisionM: number; alertas: string[]; foto: string | null } | null;
   }>;
+  /** Marcas desde el celular que el jefe rechazó: ya no cuentan en el día. */
+  rechazadas?: Array<{ id: number; hora: string; motivo: string | null; por: string | null }>;
   cambios: Array<{ cuando: string; quien: string | null; accion: 'agrego' | 'borro'; hora: string; motivo: string | null }>;
 }
 
@@ -38,6 +43,7 @@ const HASTA = 20;
  */
 @Component({
   selector: 'app-panel-dia',
+  imports: [MarcaFueraDialog],
   templateUrl: './panel-dia.html',
   host: { '(document:keydown)': 'tecla($event)' },
 })
@@ -54,6 +60,9 @@ export class PanelDia {
   /** Origen de cada marca y correcciones del dia; se piden al cambiar de dia y se guardan. */
   readonly detalle = signal<MiDiaDto | null>(null);
   readonly sinDetalle = signal(false);
+  /** La marca desde el celular abierta en su ventana (foto y ubicación). */
+  readonly marcaMovil = signal<number | null>(null);
+  readonly verMovil = signal(false);
   private readonly detalles = new Map<string, MiDiaDto>();
 
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
@@ -120,7 +129,7 @@ export class PanelDia {
   }
 
   /** De donde salio la marca: "Biometrico · Oficina", "Celular" o "Manual · la agrego RRHH". */
-  origenDe(m: MarcaDia): { texto: string; titulo: string | null; motivo: string | null } | null {
+  origenDe(m: MarcaDia): { texto: string; titulo: string | null; motivo: string | null; movilId?: number; foto?: string | null } | null {
     const d = this.detalle();
     if (!d || !m.horaCompleta) return null;
     const x = d.marcas.find((k) => k.hora === m.horaCompleta) ?? d.marcas.find((k) => k.hora.slice(0, 5) === m.hora);
@@ -129,7 +138,13 @@ export class PanelDia {
       case 'biometrico':
         return { texto: ['Biométrico', x.sucursal].filter(Boolean).join(' · '), titulo: x.equipo ? `Equipo: ${x.equipo}` : null, motivo: null };
       case 'movil':
-        return { texto: ['Celular', x.sucursal].filter(Boolean).join(' · '), titulo: null, motivo: null };
+        return {
+          texto: `Desde el celular · ${x.movil?.estado === 'aceptada' ? 'aceptada' : 'por revisar'}`,
+          titulo: x.movil?.alertas.length ? x.movil.alertas.join('; ') : null,
+          motivo: null,
+          movilId: x.movil?.id,
+          foto: x.movil?.foto ?? null,
+        };
       case 'manual':
         return { texto: `Manual · la agregó ${x.agregadaPor ?? 'RRHH'}`, titulo: null, motivo: x.motivo };
       default:

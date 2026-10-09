@@ -67,6 +67,13 @@ export interface MarcacionRecienteDto {
   origen: string;
   empleado: { nombre: string; pin: string } | null;
   dispositivo: { sn: string; alias: string | null; sucursal: { codigo: string } } | null;
+  /** Hecha desde la app del celular (ADR-066): para abrir la foto y la ubicación. */
+  movil?: {
+    id: number;
+    estado: 'por_revisar' | 'aceptada' | 'rechazada';
+    alertas: string[];
+    fotoBorrada: string | null;
+  } | null;
 }
 
 export interface DiaReporteDto {

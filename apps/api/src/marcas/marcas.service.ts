@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { TZDate } from '@date-fns/tz';
+import { ALERTAS_MARCA_MOVIL, horaParaErp, type AlertaMarcaMovil } from '@asistencia/domain';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { tiene } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
@@ -40,9 +41,9 @@ export class MarcasService {
           lt: new Date(`${fecha}T23:59:59Z`),
         },
       },
-      select: { id: true, punchLocal: true, origen: true, motivo: true },
+      select: { id: true, punchLocal: true, origen: true, motivo: true, movil: { select: SELECT_MOVIL } },
       orderBy: { punchLocal: 'asc' },
-    });
+    }).then((xs) => xs.map((m) => ({ ...m, movil: resumenMovil(m.movil) })));
   }
 
   /**
@@ -50,7 +51,7 @@ export class MarcasService {
    * las correcciones de RRHH (marcas manuales agregadas o borradas) de ese dia.
    */
   async miDia(u: UsuarioSesion, fecha: string) {
-    if (!u.empleadoId) return { marcas: [], cambios: [] };
+    if (!u.empleadoId) return { marcas: [], rechazadas: [], cambios: [] };
     const desde = new Date(`${fecha}T00:00:00Z`);
     const hasta = new Date(desde.getTime() + 86_400_000);
     const nombre = (x: { nombreCompleto: string | null; email: string } | null) => (x ? x.nombreCompleto || x.email : null);
@@ -64,6 +65,7 @@ export class MarcasService {
           motivo: true,
           dispositivo: { select: { alias: true, sucursal: { select: { nombre: true } } } },
           creadoPor: { select: { nombreCompleto: true, email: true } },
+          movil: { select: SELECT_MOVIL },
         },
         orderBy: { punchLocal: 'asc' },
       }),
@@ -92,7 +94,10 @@ export class MarcasService {
         equipo: m.dispositivo?.alias ?? null,
         sucursal: m.dispositivo?.sucursal.nombre ?? null,
         agregadaPor: nombre(m.creadoPor),
+        movil: resumenMovil(m.movil),
       })),
+      // Las marcas desde el celular que el jefe rechazo ya no estan en el dia: se cuentan aparte.
+      rechazadas: await this.rechazadasDelDia(u.empleadoId, fecha),
       cambios: cambios.map((c) => {
         const d = (c.despues ?? {}) as Record<string, unknown>;
         return {
@@ -156,6 +161,24 @@ export class MarcasService {
     return { ok: true };
   }
 
+  private async rechazadasDelDia(empleadoId: number, fecha: string) {
+    const e = await this.prisma.client.empleado.findUnique({
+      where: { id: empleadoId },
+      select: { sucursal: { select: { timezone: true, empresa: { select: { timezone: true } } } } },
+    });
+    const tz = e?.sucursal.timezone ?? e?.sucursal.empresa.timezone ?? TZ_DEFAULT;
+    const base = new Date(`${fecha}T00:00:00Z`).getTime();
+    const filas = await this.prisma.client.marcaMovil.findMany({
+      where: { empleadoId, estado: 'rechazada', hora: { gte: new Date(base - 86_400_000), lt: new Date(base + 2 * 86_400_000) } },
+      select: { id: true, hora: true, motivoRechazo: true, revisadoPor: { select: { nombreCompleto: true, email: true } } },
+      orderBy: { hora: 'asc' },
+    });
+    return filas
+      .map((m) => ({ id: m.id, local: horaParaErp(m.hora, tz), motivo: m.motivoRechazo, por: m.revisadoPor ? m.revisadoPor.nombreCompleto || m.revisadoPor.email : null }))
+      .filter((m) => m.local.startsWith(fecha))
+      .map((m) => ({ id: m.id, hora: m.local.slice(11, 16), motivo: m.motivo, por: m.por }));
+  }
+
   private exigirPermiso(u: UsuarioSesion): void {
     if (tiene(u, 'marcas.editar')) return;
     throw new ForbiddenException('No tienes permiso para editar marcas');
@@ -189,6 +212,22 @@ export class MarcasService {
       },
     });
   }
+}
+
+/** Lo que hace falta del respaldo de una marca hecha desde el celular (ADR-066). */
+const SELECT_MOVIL = { id: true, estado: true, alertas: true, precisionM: true, fotoBorrada: true } as const;
+
+function resumenMovil(
+  m: { id: number; estado: string; alertas: string[]; precisionM: number; fotoBorrada: Date | null } | null,
+) {
+  if (!m) return null;
+  return {
+    id: m.id,
+    estado: m.estado,
+    precisionM: Math.round(m.precisionM),
+    alertas: m.alertas.map((a) => ALERTAS_MARCA_MOVIL[a as AlertaMarcaMovil] ?? a),
+    foto: m.fotoBorrada ? null : `/marcas-fuera/${m.id}/foto`,
+  };
 }
 
 function localAUtc(punchTime: string, tz: string): Date {
