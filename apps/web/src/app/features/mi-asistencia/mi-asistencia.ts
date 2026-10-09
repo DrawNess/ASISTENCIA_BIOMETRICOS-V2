@@ -1,5 +1,6 @@
 import { Component, computed, ElementRef, inject, OnInit, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
+import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import { ApiService, type EmpleadoReporteDto } from '../../core/api.service';
@@ -34,7 +35,7 @@ const HASTA = 22;
  */
 @Component({
   selector: 'app-mi-asistencia',
-  imports: [RouterLink, PanelDia],
+  imports: [RouterLink, NgTemplateOutlet, PanelDia],
   templateUrl: './mi-asistencia.html',
 })
 export class MiAsistencia implements OnInit {
@@ -77,6 +78,8 @@ export class MiAsistencia implements OnInit {
   readonly tituloMes = computed(() => `${mayuscula(this.nombreMes())} ${this.mes().slice(0, 4)}`);
 
   readonly dias = computed<DiaVista[]>(() => (this.reporte()?.dias ?? []).map((d) => vistaDia(d, this.hoy)));
+  /** Si este mes marcaste desde el celular: la tabla lleva la leyenda de los colores (ADR-066). */
+  readonly hayCelular = computed(() => this.dias().some((v) => v.dto.delCelular?.length));
 
   /** Resumen del mes hasta hoy (los dias que vienen no son faltas todavia). */
   readonly resumen = computed(() => calcularResumen(this.dias()));
@@ -314,9 +317,11 @@ export class MiAsistencia implements OnInit {
     return `${v.entrada ?? '—'} – ${v.salida ?? '—'}`;
   }
 
-  almuerzo(v: DiaVista): string {
-    if (!v.almuerzoSalida && !v.almuerzoRegreso) return '—';
-    return `${v.almuerzoSalida ?? '—'} – ${v.almuerzoRegreso ?? '—'}`;
+  /** Si esa hora la marcaste desde el celular (ADR-066): por revisar o aceptada. */
+  cel(v: DiaVista, rol: string): 'revisar' | 'aceptada' | null {
+    const hora = v.dto.asignaciones.find((a) => a.rol === rol)?.marca?.slice(0, 8);
+    const c = hora ? v.dto.delCelular?.find((x) => x.hora === hora) : undefined;
+    return c ? (c.estado === 'por_revisar' ? 'revisar' : 'aceptada') : null;
   }
 
   horasDia(v: DiaVista): string {

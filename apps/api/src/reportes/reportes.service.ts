@@ -22,7 +22,11 @@ interface MarcaMut {
   punchLocal: Date;
   status: number | null;
   consumida: boolean;
+  /** Si vino de la app del celular (ADR-066): su respaldo y si falta revisarla. */
+  movil: { id: number; estado: EstadoCelularMarca } | null;
 }
+
+type EstadoCelularMarca = 'por_revisar' | 'aceptada' | 'rechazada';
 
 export interface DiaReporte {
   fecha: string;
@@ -37,6 +41,12 @@ export interface DiaReporte {
   permisoId: number | null;
   asignaciones: Array<{ rol: string; esperado: string; marca: string | null }>;
   huerfanas: string[];
+  /**
+   * Las marcas del dia hechas desde el celular (ADR-066), por su hora
+   * (HH:MM:SS, como `marca` y `huerfanas`): la ficha las pinta de celeste y
+   * con borde las que falta revisar.
+   */
+  delCelular: Array<{ hora: string; id: number; estado: EstadoCelularMarca }>;
   retrasoMin: number;
   saleTempranoMin: number;
   saleTempranoAlmuerzoMin: number;
@@ -284,14 +294,24 @@ export class ReportesService {
         empleadoId: { in: empleados.map((e) => e.id) },
         punchLocal: { gte: new Date(`${desde}T00:00:00Z`), lt: new Date(`${hastaMas1}T00:00:00Z`) },
       },
-      select: { empleadoId: true, punchLocal: true, status: true },
+      select: {
+        empleadoId: true,
+        punchLocal: true,
+        status: true,
+        movil: { select: { id: true, estado: true } },
+      },
       orderBy: { punchLocal: 'asc' },
     });
     const marcasEmp = new Map<number, MarcaMut[]>();
     for (const m of marcasRaw) {
       if (m.empleadoId === null) continue;
       const lista = marcasEmp.get(m.empleadoId) ?? [];
-      lista.push({ punchLocal: m.punchLocal, status: m.status, consumida: false });
+      lista.push({
+        punchLocal: m.punchLocal,
+        status: m.status,
+        consumida: false,
+        movil: m.movil,
+      });
       marcasEmp.set(m.empleadoId, lista);
     }
 
@@ -326,6 +346,11 @@ export class ReportesService {
         // Asignar marcas a esta jornada por su ventana (soporta cruce de medianoche)
         const base = Date.parse(`${fecha}T00:00:00Z`);
         const marcasDia: MarcaDia[] = [];
+        const delCelular: DiaReporte['delCelular'] = [];
+        const anotar = (m: MarcaMut) => {
+          if (m.movil)
+            delCelular.push({ hora: m.punchLocal.toISOString().slice(11, 19), ...m.movil });
+        };
         if (turno && eventos.length > 0) {
           const ventanaMax = Math.max(...eventos.map((e) => e.ventanaMin));
           const inicio =
@@ -337,6 +362,7 @@ export class ReportesService {
             const t = m.punchLocal.getTime();
             if (t < inicio || t > finV) continue;
             m.consumida = true;
+            anotar(m);
             const offset = Math.round(
               (Date.parse(`${isoFecha(m.punchLocal)}T00:00:00Z`) - base) / 86_400_000,
             );
@@ -351,6 +377,7 @@ export class ReportesService {
           for (const m of marcasDelEmp) {
             if (m.consumida || isoFecha(m.punchLocal) !== fecha) continue;
             m.consumida = true;
+            anotar(m);
             marcasDia.push({ hora: m.punchLocal.toISOString().slice(11, 19), status: m.status });
           }
         }
@@ -380,6 +407,7 @@ export class ReportesService {
             marca: e.marcaHora,
           })),
           huerfanas: calc.huerfanas,
+          delCelular,
           retrasoMin: calc.retrasoMin,
           saleTempranoMin: calc.saleTempranoMin,
           saleTempranoAlmuerzoMin: calc.saleTempranoAlmuerzoMin,

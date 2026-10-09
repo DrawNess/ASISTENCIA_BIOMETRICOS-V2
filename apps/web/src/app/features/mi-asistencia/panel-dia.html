@@ -69,7 +69,14 @@
               <div class="as-tl-cuerpo">
                 <div class="as-tl-fila">
                   <strong>{{ m.etiqueta }}</strong>
-                  <span class="as-tl-hora">{{ m.hora ?? '—' }}</span>
+                  @if (m.hora && origenDe(m)?.movilId) {
+                    <!-- Desde el celular: azul si falta revisarla, celeste si ya se aceptó (ADR-066) -->
+                    <span class="as-tl-hora marca-cel" [class.marca-cel-revisar]="origenDe(m)?.revisar"
+                      ><i aria-hidden="true" class="pi pi-mobile"></i>{{ m.hora }}</span
+                    >
+                  } @else {
+                    <span class="as-tl-hora">{{ m.hora ?? '—' }}</span>
+                  }
                 </div>
                 @if (!m.hora) {
                   <span class="as-muted">Sin marcar{{ m.esperada ? ' · esperada ' + m.esperada : '' }}</span>

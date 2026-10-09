@@ -180,6 +180,23 @@
     </tbody>
   </table>
 
+  <!-- Las horas marcadas desde la app del celular (ADR-066) -->
+  @if (hayCelular()) {
+    <div class="text-gx-muted mb-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs">
+      <span>
+        <span class="marca-cel marca-cel-revisar"
+          ><i aria-hidden="true" class="pi pi-mobile"></i>08:00</span
+        >
+        Desde el celular: falta revisarla y autorizarla
+      </span>
+      <span>
+        <span class="marca-cel"><i aria-hidden="true" class="pi pi-mobile"></i>08:00</span>
+        Desde el celular, aceptada
+      </span>
+      <span class="no-print">Toca la hora para ver la foto y la ubicación.</span>
+    </div>
+  }
+
   <!-- Detalle diario: misma estructura y reglas que el reporte de V1 -->
   @for (mes of meses(); track mes.label) {
     <div class="mes-bloque mb-4">
@@ -263,7 +280,10 @@
                     <div
                       class="text-gx-muted text-[0.6rem] font-normal whitespace-nowrap tabular-nums"
                     >
-                      otras: {{ huerfanasVisibles(dia) }}
+                      otras:
+                      @for (h of huerfanasLista(dia); track $index) {
+                        <ng-container *ngTemplateOutlet="hora; context: { dia: dia, h: h }" />
+                      }
                       @if (huerfanasResto(dia) > 0) {
                         <span
                           class="bg-gx-border-soft text-gx-heading ml-0.5 cursor-help rounded px-1 font-semibold"
@@ -282,7 +302,11 @@
                     class="border-gx-report-border border px-2 py-[5px]"
                     [attr.colspan]="editable() ? 10 : 9"
                   >
-                    <span class="text-gx-heading tabular-nums">{{ huerfanasVisibles(dia) }}</span>
+                    <span class="text-gx-heading tabular-nums">
+                      @for (h of huerfanasLista(dia); track $index) {
+                        <ng-container *ngTemplateOutlet="hora; context: { dia: dia, h: h }" />
+                      }
+                    </span>
                     @if (huerfanasResto(dia) > 0) {
                       <span
                         class="bg-gx-border-soft text-gx-heading ml-1 cursor-help rounded px-1 text-[0.68rem] font-semibold"
@@ -334,20 +358,28 @@
                     [class.text-gx-danger]="dia.retrasoMin > 0"
                     [class.font-bold]="dia.retrasoMin > 0"
                   >
-                    {{ asignacion(dia, 'entrada_jornada') }}
+                    <ng-container
+                      *ngTemplateOutlet="hora; context: { dia: dia, h: asignacion(dia, 'entrada_jornada') }"
+                    />
                   </td>
                   <td class="border-gx-report-border border px-2 py-[5px] tabular-nums">
-                    {{ asignacion(dia, 'salida_descanso') }}
+                    <ng-container
+                      *ngTemplateOutlet="hora; context: { dia: dia, h: asignacion(dia, 'salida_descanso') }"
+                    />
                   </td>
                   <td
                     class="border-gx-report-border border px-2 py-[5px] tabular-nums"
                     [class.text-gx-danger]="dia.regresoTardeAlmuerzoMin > 0"
                     [class.font-bold]="dia.regresoTardeAlmuerzoMin > 0"
                   >
-                    {{ asignacion(dia, 'entrada_descanso') }}
+                    <ng-container
+                      *ngTemplateOutlet="hora; context: { dia: dia, h: asignacion(dia, 'entrada_descanso') }"
+                    />
                   </td>
                   <td class="border-gx-report-border border px-2 py-[5px] tabular-nums">
-                    {{ asignacion(dia, 'salida_jornada') }}
+                    <ng-container
+                      *ngTemplateOutlet="hora; context: { dia: dia, h: asignacion(dia, 'salida_jornada') }"
+                    />
                   </td>
                   <td class="border-gx-report-border border px-2 py-[5px] tabular-nums">
                     {{ dia.horasTrabajadas > 0 ? (dia.horasTrabajadas | number: '1.2-2') : '' }}
@@ -408,3 +440,27 @@
     </div>
   }
 </div>
+
+<!-- Una hora de la ficha. Si vino del celular: azul si falta revisarla, celeste
+     si ya se acepto; tocarla abre la foto y la ubicacion (ADR-066). -->
+<ng-template #hora let-dia="dia" let-h="h">
+  @if (celular(dia, h); as c) {
+    <button
+      type="button"
+      class="marca-cel"
+      [class.marca-cel-revisar]="c.estado === 'por_revisar'"
+      [title]="
+        c.estado === 'por_revisar'
+          ? 'Desde el celular: falta revisarla. Toca para ver la foto y la ubicación'
+          : 'Desde el celular, aceptada. Toca para ver la foto y la ubicación'
+      "
+      (click)="verCelular(c)"
+    >
+      <i aria-hidden="true" class="pi pi-mobile"></i>{{ h }}
+    </button>
+  } @else {
+    {{ h }}
+  }
+</ng-template>
+
+<app-marca-fuera-dialog [(visible)]="verVisible" [id]="verId()" (cambio)="cambio.emit()" />

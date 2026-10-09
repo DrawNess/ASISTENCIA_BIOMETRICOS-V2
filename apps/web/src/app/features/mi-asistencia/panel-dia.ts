@@ -129,7 +129,7 @@ export class PanelDia {
   }
 
   /** De donde salio la marca: "Biometrico · Oficina", "Celular" o "Manual · la agrego RRHH". */
-  origenDe(m: MarcaDia): { texto: string; titulo: string | null; motivo: string | null; movilId?: number; foto?: string | null } | null {
+  origenDe(m: MarcaDia): { texto: string; titulo: string | null; motivo: string | null; movilId?: number; foto?: string | null; revisar?: boolean } | null {
     const d = this.detalle();
     if (!d || !m.horaCompleta) return null;
     const x = d.marcas.find((k) => k.hora === m.horaCompleta) ?? d.marcas.find((k) => k.hora.slice(0, 5) === m.hora);
@@ -144,6 +144,7 @@ export class PanelDia {
           motivo: null,
           movilId: x.movil?.id,
           foto: x.movil?.foto ?? null,
+          revisar: x.movil?.estado !== 'aceptada',
         };
       case 'manual':
         return { texto: `Manual · la agregó ${x.agregadaPor ?? 'RRHH'}`, titulo: null, motivo: x.motivo };

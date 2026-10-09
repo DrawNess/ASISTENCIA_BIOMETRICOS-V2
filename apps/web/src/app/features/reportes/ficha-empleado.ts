@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { TagModule } from 'primeng/tag';
@@ -7,6 +7,7 @@ import { TooltipModule } from 'primeng/tooltip';
 import { MessageService } from 'primeng/api';
 import { ApiService, type DiaReporteDto, type EmpleadoReporteDto } from '../../core/api.service';
 import { TIPO_LABEL } from '../permisos/permiso-modelo';
+import { MarcaFueraDialog } from '../marcas-fuera/marca-fuera-dialog';
 
 /** Un mes del periodo (el reporte de V1 va mes por mes, una hoja cada uno). */
 interface MesReporte {
@@ -51,7 +52,15 @@ const MESES = [
  */
 @Component({
   selector: 'app-ficha-empleado',
-  imports: [DecimalPipe, FormsModule, ButtonModule, TagModule, TooltipModule],
+  imports: [
+    DecimalPipe,
+    NgTemplateOutlet,
+    FormsModule,
+    ButtonModule,
+    TagModule,
+    TooltipModule,
+    MarcaFueraDialog,
+  ],
   templateUrl: './ficha-empleado.html',
 })
 export class FichaEmpleado {
@@ -185,11 +194,8 @@ export class FichaEmpleado {
    */
   private static readonly MAX_HUERFANAS_VISIBLES = 3;
 
-  huerfanasVisibles(dia: DiaReporteDto): string {
-    return dia.huerfanas
-      .slice(0, FichaEmpleado.MAX_HUERFANAS_VISIBLES)
-      .map((h) => h.slice(0, 8))
-      .join('  ');
+  huerfanasLista(dia: DiaReporteDto): string[] {
+    return dia.huerfanas.slice(0, FichaEmpleado.MAX_HUERFANAS_VISIBLES).map((h) => h.slice(0, 8));
   }
 
   huerfanasResto(dia: DiaReporteDto): number {
@@ -198,6 +204,24 @@ export class FichaEmpleado {
 
   huerfanasTodas(dia: DiaReporteDto): string {
     return dia.huerfanas.map((h) => h.slice(0, 8)).join('  ');
+  }
+
+  // ---- Marcas desde el celular (ADR-066) ----
+
+  /** La marca del celular de esa hora, si vino de la app: azul si falta revisarla, celeste si no. */
+  celular(dia: DiaReporteDto, hora: string): { id: number; estado: string } | null {
+    if (!hora) return null;
+    return dia.delCelular?.find((c) => c.hora === hora) ?? null;
+  }
+
+  /** Para mostrar la leyenda solo si en el periodo hay marcas del celular. */
+  readonly hayCelular = computed(() => this.emp().dias.some((d) => d.delCelular?.length));
+  readonly verId = signal<number | null>(null);
+  readonly verVisible = signal(false);
+
+  verCelular(c: { id: number }): void {
+    this.verId.set(c.id);
+    this.verVisible.set(true);
   }
 
   /** Nombre legible del permiso que cubre el dia (para la etiqueta de la ficha). */

@@ -3,7 +3,12 @@ import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { SelectModule } from 'primeng/select';
-import { ApiService, type EmpleadoReporteDto, type SucursalDto } from '../../core/api.service';
+import {
+  ApiService,
+  type DiaReporteDto,
+  type EmpleadoReporteDto,
+  type SucursalDto,
+} from '../../core/api.service';
 
 interface Celda {
   label: string;
@@ -67,6 +72,10 @@ export class Timesheet implements OnInit {
     const fecha = `${this.mes()}-${String(dia).padStart(2, '0')}`;
     const d = emp.dias.find((x) => x.fecha === fecha);
     if (!d) return { label: '', clase: 'bg-gx-bg', titulo: '' };
+    return this.conCelular(d, this.base(d));
+  }
+
+  private base(d: DiaReporteDto): Celda {
     if (d.feriadoNombre)
       return { label: 'F', clase: 'bg-gx-row-feriado text-chart-2', titulo: d.feriadoNombre };
     if (d.permiso) return { label: 'P', clase: 'bg-chart-2-soft text-chart-2', titulo: 'Permiso' };
@@ -82,6 +91,21 @@ export class Timesheet implements OnInit {
         titulo: `Retraso ${d.retrasoMin} min`,
       };
     return { label: '✓', clase: 'bg-chart-3-soft text-chart-3', titulo: 'Puntual' };
+  }
+
+  /**
+   * Si ese dia marco desde el celular (ADR-066): borde azul Gemmatex si falta
+   * revisar alguna marca, celeste si ya se aceptaron.
+   */
+  private conCelular(d: DiaReporteDto, c: Celda): Celda {
+    const cel = d.delCelular ?? [];
+    if (!cel.length) return c;
+    const revisar = cel.some((x) => x.estado === 'por_revisar');
+    return {
+      ...c,
+      clase: `${c.clase} ${revisar ? 'ts-cel ts-cel-revisar' : 'ts-cel'}`,
+      titulo: `${c.titulo} · desde el celular${revisar ? ', falta revisarla' : ''}`,
+    };
   }
 }
 

@@ -315,7 +315,17 @@
     </ng-template>
     <ng-template #body let-m>
       <tr>
-        <td class="tabular-nums">{{ m.punchLocal | date: 'dd/MM HH:mm:ss' : 'UTC' }}</td>
+        <td class="tabular-nums">
+          @if (m.origen === 'movil' && m.movil) {
+            <!-- Desde el celular: azul si falta revisarla, celeste si ya se aceptó (ADR-066) -->
+            <span class="marca-cel" [class.marca-cel-revisar]="m.movil.estado === 'por_revisar'"
+              ><i aria-hidden="true" class="pi pi-mobile"></i
+              >{{ m.punchLocal | date: 'dd/MM HH:mm:ss' : 'UTC' }}</span
+            >
+          } @else {
+            {{ m.punchLocal | date: 'dd/MM HH:mm:ss' : 'UTC' }}
+          }
+        </td>
         <td>
           {{ m.empleado?.nombre ?? 'Desconocido' }}
           <span class="text-gx-muted font-mono text-xs">{{ m.pinRaw }}</span>

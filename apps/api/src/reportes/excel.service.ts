@@ -11,6 +11,9 @@ const SABADO = 'FFFFF2D2';
 const DOMINGO = 'FFF1EFFF';
 const FERIADO = 'FFE0F2FE';
 const GRIS = 'FFF6F8FA';
+/** Hora marcada desde el celular (ADR-066): azul si falta revisarla, celeste si ya se acepto. */
+const AZUL_GEMMATEX = 'FF0B4DB5';
+const CELESTE = 'FFD6E6FF';
 
 const DIAS_ABR = ['DOM', 'LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB'];
 const MESES = [
@@ -304,6 +307,18 @@ export class ExcelService {
       if (d.regresoTardeAlmuerzoMin > 0) {
         ws.getCell(fila, 5).font = { color: { argb: DANGER }, bold: true };
       }
+      // Las horas marcadas desde el celular: azul si falta revisarlas, celeste si ya se aceptaron
+      const roles = ['entrada_jornada', 'salida_descanso', 'entrada_descanso', 'salida_jornada'];
+      roles.forEach((rol, i) => {
+        const cel = d.delCelular.find((x) => x.hora === marca(rol));
+        if (!cel) return;
+        const c = ws.getCell(fila, 3 + i);
+        const revisar = cel.estado === 'por_revisar';
+        const fondoCel = revisar ? AZUL_GEMMATEX : CELESTE;
+        c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fondoCel } };
+        c.font = { bold: true, color: { argb: revisar ? 'FFFFFFFF' : AZUL_GEMMATEX } };
+        c.note = revisar ? 'Desde el celular · falta revisarla' : 'Desde el celular · aceptada';
+      });
     }
 
     for (let c = 1; c <= NCOLS; c++) {

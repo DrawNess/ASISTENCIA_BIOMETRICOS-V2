@@ -108,6 +108,14 @@ const MESES = [
     .cp-rechazada {
       opacity: 0.65;
     }
+    /* La marca del celular: celeste si ya se acepto; con el borde azul Gemmatex si falta revisarla */
+    .cp-marca-cel {
+      background: #eef4ff;
+      border-color: #b9d1fb;
+    }
+    .cp-marca-revisar {
+      border: 2px solid #0b4db5;
+    }
     .cp-mini {
       width: 56px;
       height: 72px;
@@ -238,7 +246,12 @@ const MESES = [
               } @else {
                 <div class="cp-hoy">
                   @for (x of d.hoyMarcas; track $index) {
-                    <div class="cp-marca" [class.cp-rechazada]="x.movil?.estado === 'rechazada'">
+                    <div
+                      class="cp-marca"
+                      [class.cp-marca-cel]="!!x.movil"
+                      [class.cp-marca-revisar]="x.movil?.estado === 'por_revisar'"
+                      [class.cp-rechazada]="x.movil?.estado === 'rechazada'"
+                    >
                       @if (x.movil; as m) {
                         <button
                           type="button"
@@ -254,7 +267,12 @@ const MESES = [
                         </button>
                       }
                       <div class="min-w-0 flex-1">
-                        <div class="cp-hora">{{ x.hora }}</div>
+                        <div class="cp-hora" [style.color]="x.movil ? '#0b4db5' : null">
+                          @if (x.movil) {
+                            <i aria-hidden="true" class="pi pi-mobile" style="font-size: 0.7em"></i>
+                          }
+                          {{ x.hora }}
+                        </div>
                         @if (x.movil; as m) {
                           <div class="text-sm">
                             Celular ·
@@ -329,7 +347,12 @@ const MESES = [
                       @for (m of delPeriodo(); track m.id) {
                         <tr [class.cp-rechazada]="m.estado === 'rechazada'">
                           <td class="whitespace-nowrap">
-                            <strong>{{ fecha(m.fecha) }}</strong> {{ m.hora }}
+                            <strong>{{ fecha(m.fecha) }}</strong>
+                            <span
+                              class="marca-cel ml-1"
+                              [class.marca-cel-revisar]="m.estado === 'por_revisar'"
+                              ><i aria-hidden="true" class="pi pi-mobile"></i>{{ m.hora }}</span
+                            >
                           </td>
                           <td>
                             <button

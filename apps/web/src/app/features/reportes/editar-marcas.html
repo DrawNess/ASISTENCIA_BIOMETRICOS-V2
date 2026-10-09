@@ -21,7 +21,17 @@
         class="border-gx-border-soft flex items-center justify-between rounded-lg border px-3 py-2"
       >
         <div>
-          <span class="font-mono font-semibold">{{ m.punchLocal | date: 'HH:mm' : 'UTC' }}</span>
+          @if (m.movil) {
+            <!-- Desde el celular: azul si falta revisarla, celeste si ya se aceptó (ADR-066) -->
+            <span
+              class="marca-cel font-mono"
+              [class.marca-cel-revisar]="m.movil.estado === 'por_revisar'"
+              ><i aria-hidden="true" class="pi pi-mobile"></i
+              >{{ m.punchLocal | date: 'HH:mm' : 'UTC' }}</span
+            >
+          } @else {
+            <span class="font-mono font-semibold">{{ m.punchLocal | date: 'HH:mm' : 'UTC' }}</span>
+          }
           @if (m.origen === 'manual') {
             <p-tag severity="warn" value="Manual" styleClass="ml-2" />
             @if (m.motivo) {

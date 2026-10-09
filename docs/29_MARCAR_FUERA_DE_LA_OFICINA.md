@@ -70,6 +70,18 @@ como celular nuevo (por eso no se usa el IMEI: las apps no lo pueden leer).
 
 ## 3b. Dónde se ve en la web
 
+**El color de la hora.** Toda hora marcada desde la app lleva el ícono del
+celular y se pinta para distinguirla del biométrico:
+
+- **azul Gemmatex** (fondo azul, letra blanca): falta revisarla y autorizarla;
+- **celeste claro** (letra azul): ya se aceptó.
+
+Así se ve en la ficha de asistencia de Reportes (también impresa, con la
+leyenda arriba del detalle; tocar la hora abre la foto), en Mi asistencia, en
+el Timesheet (el día con borde azul o celeste), en Últimas marcaciones, en las
+marcas del día y en el Excel del reporte (con una nota en la celda). Las
+rechazadas ya no están en la asistencia.
+
 Una marca hecha desde la app dice **"Celular"** (no "Biométrico" ni
 "Manual") en todos lados, y cualquiera de estos lugares abre la misma ventana,
 con la foto al marcar junto a la de perfil, Google Maps, la precisión, el

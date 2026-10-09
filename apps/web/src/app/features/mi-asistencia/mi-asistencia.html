@@ -234,9 +234,9 @@
             <!-- Siempre las mismas filas (con "—" si no aplica): asi la tarjeta no cambia de alto
                  al elegir otro dia y el calendario de al lado tampoco -->
             <div class="as-dl"><span>Entrada esperada</span><strong>{{ v.entradaEsperada ?? '—' }}</strong></div>
-            <div class="as-dl"><span>Entrada</span><strong [class.as-malo]="v.dto.retrasoMin > 0">{{ v.entrada ?? '—' }}</strong></div>
-            <div class="as-dl"><span>Almuerzo</span><strong>{{ almuerzo(v) }}</strong></div>
-            <div class="as-dl"><span>Salida</span><strong>{{ v.salida ?? '—' }}</strong></div>
+            <div class="as-dl"><span>Entrada</span><strong [class.as-malo]="v.dto.retrasoMin > 0"><ng-container *ngTemplateOutlet="horaCel; context: { v: v, rol: 'entrada_jornada', h: v.entrada }" /></strong></div>
+            <div class="as-dl"><span>Almuerzo</span><strong>@if (v.almuerzoSalida || v.almuerzoRegreso) {<ng-container *ngTemplateOutlet="horaCel; context: { v: v, rol: 'salida_descanso', h: v.almuerzoSalida }" /> – <ng-container *ngTemplateOutlet="horaCel; context: { v: v, rol: 'entrada_descanso', h: v.almuerzoRegreso }" />} @else {—}</strong></div>
+            <div class="as-dl"><span>Salida</span><strong><ng-container *ngTemplateOutlet="horaCel; context: { v: v, rol: 'salida_jornada', h: v.salida }" /></strong></div>
             <div class="as-dl as-dl-total"><span>Horas trabajadas</span><strong>{{ horasDia(v) }}</strong></div>
             <div class="as-detalle-pie">
               <button type="button" class="as-link" (click)="abrirPanel(v)">Ver todas las marcas</button>
@@ -261,6 +261,12 @@
           }
         </div>
       </div>
+      @if (hayCelular()) {
+        <p class="as-cel-leyenda">
+          <span><span class="marca-cel marca-cel-revisar"><i aria-hidden="true" class="pi pi-mobile"></i>08:00</span> Desde el celular, tu jefe todavía no la revisó</span>
+          <span><span class="marca-cel"><i aria-hidden="true" class="pi pi-mobile"></i>08:00</span> Desde el celular, aceptada</span>
+        </p>
+      }
       <div class="as-tabla-scroll">
         <table class="as-tb">
           <thead>
@@ -290,9 +296,9 @@
                     <span class="as-pill" [style.background]="estilo[v.estado].fondo" [style.color]="estilo[v.estado].texto">{{ v.etiqueta }}</span>
                   }
                 </td>
-                <td class="as-num">{{ v.entrada ?? '—' }}</td>
-                <td class="as-num">{{ almuerzo(v) }}</td>
-                <td class="as-num">{{ v.salida ?? '—' }}</td>
+                <td class="as-num"><ng-container *ngTemplateOutlet="horaCel; context: { v: v, rol: 'entrada_jornada', h: v.entrada }" /></td>
+                <td class="as-num">@if (v.almuerzoSalida || v.almuerzoRegreso) {<ng-container *ngTemplateOutlet="horaCel; context: { v: v, rol: 'salida_descanso', h: v.almuerzoSalida }" /> – <ng-container *ngTemplateOutlet="horaCel; context: { v: v, rol: 'entrada_descanso', h: v.almuerzoRegreso }" />} @else {—}</td>
+                <td class="as-num"><ng-container *ngTemplateOutlet="horaCel; context: { v: v, rol: 'salida_jornada', h: v.salida }" /></td>
                 <td class="as-num as-r" [class.as-retraso]="v.dto.retrasoMin > 0">{{ v.dto.retrasoMin > 0 ? v.dto.retrasoMin + ' min' : '—' }}</td>
                 <td class="as-num as-r">{{ horasDia(v) }}</td>
               </tr>
@@ -320,3 +326,18 @@
     />
   }
 </div>
+
+<!-- Una hora del dia. Si la marcaste desde el celular (ADR-066): azul si tu jefe
+     todavia no la reviso, celeste si ya la acepto. -->
+<ng-template #horaCel let-v="v" let-rol="rol" let-h="h">
+  @if (h && cel(v, rol); as c) {
+    <span
+      class="marca-cel"
+      [class.marca-cel-revisar]="c === 'revisar'"
+      [title]="c === 'revisar' ? 'Desde el celular: tu jefe todavía no la revisó' : 'Desde el celular, aceptada'"
+      ><i aria-hidden="true" class="pi pi-mobile"></i>{{ h }}</span
+    >
+  } @else {
+    {{ h ?? '—' }}
+  }
+</ng-template>

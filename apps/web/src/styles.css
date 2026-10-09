@@ -205,6 +205,58 @@
 }
 
 /* Impresion (y "imprimir a PDF"): solo el reporte, sin el chrome de la app. */
+/*
+ * Hora marcada desde la app del celular (ADR-066), en todas las pantallas:
+ * azul Gemmatex si falta revisarla y autorizarla, celeste claro si ya se
+ * acepto. Lleva el icono del celular para no confundirse con el celeste de
+ * los feriados. Se imprime con su color.
+ */
+.marca-cel {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: #d6e6ff;
+  color: #0b4db5;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.marca-cel + .marca-cel {
+  margin-left: 3px;
+}
+button.marca-cel {
+  cursor: pointer;
+}
+button.marca-cel:hover {
+  filter: brightness(0.95);
+}
+.marca-cel .pi {
+  font-size: 0.75em;
+}
+.marca-cel-revisar {
+  background: #0b4db5;
+  color: #ffffff;
+}
+/* En el Timesheet, el dia con marcas del celular lleva el borde del mismo color. */
+.ts-cel {
+  box-shadow: inset 0 0 0 2px #8db6f5;
+}
+.ts-cel-revisar {
+  box-shadow: inset 0 0 0 2px #0b4db5;
+}
+.ts-muestra {
+  display: inline-block;
+  min-width: 18px;
+  border-radius: 4px;
+  text-align: center;
+}
+
 @media print {
   /* Hoja oficio, como el reporte de V1. */
   @page {

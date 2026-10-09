@@ -761,6 +761,10 @@ interface MarcaFueraDto { id; fecha; hora; latitud; longitud; precisionM; mapa: 
   foto: string | null /* "/marcas-fuera/:id/foto" */; fotoBorrada: boolean; revisadoPor; revisadoEn; motivoRechazo }
 ```
 
+**En los reportes:** cada día de `GET /reportes` y `GET /mi-asistencia` trae
+`delCelular: Array<{ hora /* HH:MM:SS, como marca y huerfanas */; id; estado }>`:
+las marcas de ese día hechas desde el celular (la web las pinta).
+
 **En otras respuestas:** `GET /marcaciones/recientes`, `GET /marcaciones/dia` y
 `GET /mi-asistencia/dia` traen, en cada marca con origen `movil`, su respaldo
 (`movil: { id, estado, alertas, precisionM?, foto? }`). `GET /mi-asistencia/dia`

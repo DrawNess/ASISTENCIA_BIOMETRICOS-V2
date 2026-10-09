@@ -2952,6 +2952,11 @@ en la app".
 - El menú y el Inicio cuentan las marcas por revisar y los cambios de celular
   pedidos; Mi perfil dice desde qué celular marca la persona; el kardex
   muestra el permiso, los cambios de celular y las marcas rechazadas.
+- "Si marco con la app, que se ponga en celeste claro o azul Gemmatex, para
+  hacer notar que merece revisión y autorización": toda hora del celular
+  lleva el ícono y va en azul Gemmatex mientras falta revisarla y en celeste
+  cuando se aceptó (ficha, impresa y en Excel, Mi asistencia, Timesheet,
+  Últimas marcaciones). El reporte trae `delCelular` por día para eso.
 
 ## ADR-067 · La app del celular con el diseño de la maqueta (Instagram) (2026-10-09)
 

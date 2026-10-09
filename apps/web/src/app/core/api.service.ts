@@ -87,6 +87,8 @@ export interface DiaReporteDto {
   nMarcas: number;
   asignaciones: Array<{ rol: string; esperado: string; marca: string | null }>;
   huerfanas: string[];
+  /** Las marcas del dia hechas desde el celular, por su hora HH:MM:SS (ADR-066). */
+  delCelular?: Array<{ hora: string; id: number; estado: 'por_revisar' | 'aceptada' | 'rechazada' }>;
   retrasoMin: number;
   saleTempranoMin: number;
   saleTempranoAlmuerzoMin: number;

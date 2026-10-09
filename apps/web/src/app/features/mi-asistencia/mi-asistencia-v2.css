@@ -751,6 +751,16 @@
   gap: 12px;
   padding: 16px 18px;
 }
+/* Leyenda de las horas marcadas desde el celular (ADR-066) */
+.asistencia-v2 .as-cel-leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+  padding: 0 18px 12px;
+  font-size: var(--gx-texto-xs);
+  color: var(--gx-gris);
+}
 .asistencia-v2 .as-tabla-cab .as-h2 {
   flex-grow: 1;
 }
