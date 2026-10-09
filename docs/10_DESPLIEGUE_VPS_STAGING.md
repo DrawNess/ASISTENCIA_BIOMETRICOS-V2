@@ -442,7 +442,9 @@ ponerlo en su cargo con gente a cargo.
 **Rollback:** apagar la casilla. Las asignaciones que se mandaron se anulan en
 el ERP como dice `22_BITACORA_ERPNEXT.md`, fase 4b.
 
-## 14. Próximo despliegue: el control de cada noche (fase 6), el finiquito (7a), los adelantos (7b), vacaciones como el kardex, los descuentos del mes, los préstamos y Solicitudes (2026-10-06)
+## 14. Desplegado: el control de cada noche (fase 6), el finiquito (7a), los adelantos (7b), vacaciones como el kardex, los descuentos del mes, los préstamos y Solicitudes (2026-10-06)
+
+> Desplegado: producción estaba en `1c4aff3` el 2026-10-09.
 
 **Qué trae:**
 - **Integraciones:** la sección "7 · Control" y una línea con el último
@@ -513,6 +515,36 @@ el ERP como dice `22_BITACORA_ERPNEXT.md`, fase 4b.
   `git pull`;
 - la tabla `adelanto` puede quedar: la versión anterior no la usa;
 - en el ERP no hay nada que deshacer, mientras "Anticipos y préstamos" siga apagado.
+
+## 15. Próximo despliegue: la app del celular y marcar fuera de la oficina (ADR-066, 2026-10-09)
+
+**Qué trae:**
+- **La API para la app** (`docs/30_API_APP_MOVIL.md`): `POST /auth/movil/login`
+  con token `Authorization: Bearer` y sesión de 30 días que se renueva con
+  el uso. La web sigue igual, con su cookie.
+- **Marcar fuera de la oficina** con selfie y ubicación, desde la app
+  (`docs/29_MARCAR_FUERA_DE_LA_OFICINA.md`). De fábrica no lo puede hacer
+  nadie: RRHH da el permiso "Marcar fuera de la oficina" por persona.
+- **En la web:** el menú "Marcas de afuera" para jefes y RRHH (aceptar o
+  rechazar, y los celulares) y cuatro avisos nuevos en la campana.
+- **Al ERP:** las marcas de afuera van como cualquier marca, con latitud y
+  longitud y `device_id` "SUC · fuera de la oficina".
+- **Una migración nueva:** `20261009120000_app_movil` (tablas `celular` y
+  `marca_movil`, y la sesión con su cliente y su celular). Sin dependencias
+  nuevas en la API.
+- **Opcional en el `.env`:** `SESSION_TTL_MOVIL_DIAS` (por defecto 30).
+
+**Pasos en el VPS:** `bash deploy.sh`, como siempre.
+
+**Después:**
+- La app se instala aparte (APK, `apps/movil/README.md`); por defecto apunta a
+  `https://asistencia.gemmatex.store`.
+- Antes de dar el permiso a la gente: la cláusula del reglamento y el
+  consentimiento (doc 29, punto 7).
+
+**Rollback:** `git checkout` al commit anterior y los pasos 2 a 7 de
+`deploy.sh`. Las tablas nuevas pueden quedar: la versión anterior no las usa.
+Las sesiones de la app dejan de valer (la versión anterior no lee el Bearer).
 
 ---
 

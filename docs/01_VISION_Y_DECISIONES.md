@@ -2877,3 +2877,62 @@ falta.**
 - **La descripción de "Anticipos y préstamos" aclara** que se manda en el
   momento de aprobar: lo aprobado con la casilla apagada queda solo en la
   app. Así le pasó al pedido Nº 85 del usuario en 8083.
+
+## ADR-066 · App del celular y marcar fuera de la oficina con foto y ubicación (2026-10-09)
+
+**Contexto.**
+- Quien trabaja en la calle (asesores comerciales, servicio técnico) no
+  tiene biométrico. El origen `movil` estaba reservado desde ADR-035 y la
+  propuesta quedó en `docs/29_MARCAR_FUERA_DE_LA_OFICINA.md`.
+- **Lo que decidió el usuario:** la marca cuenta al instante; un celular por
+  persona ("¿IMEI? ¿y si cambia de celular?"); sin señal no se marca; la foto
+  se guarda 90 días. Después pidió "prepara para usar la API, para una app
+  [Flutter] con todos los módulos ya hechos y que se pueda navegar fácilmente".
+
+**Decisión.**
+- **Sesión de la app:** `POST /auth/movil/login` devuelve un token para
+  `Authorization: Bearer` (sin cookie). La sesión dura 30 días y se renueva
+  con el uso (`SESSION_TTL_MOVIL_DIAS`). La web sigue con su cookie de 72 h.
+  `SessionGuard` acepta las dos.
+- **Celular registrado, sin IMEI:** las apps no pueden leer el IMEI (Android
+  10+ y iOS). La app crea un identificador y un secreto al instalarse y los
+  guarda en el almacenamiento seguro del celular; el servidor guarda el
+  sha256 del secreto (tabla `celular`). La sesión queda ligada al celular.
+  - El primero de cada persona queda activo solo.
+  - Otro celular entra a la app pero no marca. Para cambiar, la persona lo
+    pide desde el nuevo con un motivo y RRHH lo aprueba: el anterior queda
+    dado de baja. Reinstalar la app es un celular nuevo.
+  - Un celular dado de baja no vuelve a quedar activo solo.
+- **Marcar (`POST /marcas-fuera`), permiso `marcas.fuera` por persona:**
+  - selfie con la cámara, ubicación, precisión y si Android avisa que es
+    simulada; la hora la pone el servidor;
+  - cuenta al instante: crea la `marcacion` (origen `movil`) que usan el
+    motor, los descuentos y el ERP; aparte queda el respaldo en `marca_movil`;
+  - **alertas, sin bloquear:** ubicación simulada, poco precisa (más de
+    200 m), vieja (más de 2 min), salto imposible (más de 150 km/h desde la
+    anterior, descontando la precisión de las dos) y celular compartido.
+    Con alertas se avisa en la campana a quien revisa;
+  - un doble toque (menos de 60 s) no marca dos veces; desde la web no se
+    marca afuera.
+- **Revisión:** la cadena de mando de la persona (como los permisos) y quien
+  tenga `marcas.fuera.revisar` (RRHH y admin de fábrica). Aceptar la deja
+  firme; rechazar con motivo borra la `marcacion` (el día se recalcula y la
+  marca sale del ERP con el mecanismo de siempre) y avisa a la persona. Nadie
+  revisa las suyas. Web: "Marcas de afuera", con la pestaña "Celulares" para
+  RRHH.
+- **Privacidad:** la foto la ven la persona y quien la revisa, y se borra a
+  los 90 días (las ya revisadas). La ubicación se toma solo al marcar. Al ERP
+  van la latitud y la longitud en el Employee Checkin (`device_id`
+  "SUC · fuera de la oficina"); la foto no.
+- **La app (`apps/movil`, Flutter):** riverpod, go_router, dio y
+  almacenamiento seguro, como la app de productos de la empresa. Cinco
+  pestañas: Inicio, Asistencia, Solicitudes (con la bandeja para aprobar),
+  Agenda y Más (anuncios, avisos, perfil, vacaciones, marcas de afuera y
+  celulares). La administración queda en la web. Sin push todavía: los
+  avisos se consultan cada minuto con la app abierta.
+- **Lo que una app no asegura:** una ubicación inventada en un celular que
+  no avisa, o la foto de una foto. Lo cubren las alertas y la revisión del
+  jefe; si aparecen abusos, el paso siguiente es Play Integrity en Android.
+
+Migración `20261009120000_app_movil`. Guías: `docs/29` (cómo funciona) y
+`docs/30` (la API para la app).

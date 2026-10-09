@@ -1,172 +1,123 @@
-# Marcar fuera de la oficina: foto y ubicación (propuesta)
+# Marcar fuera de la oficina: foto y ubicación
 
-> Estado: **propuesta, sin código**. Se escribe antes de programar para
-> decidir lo delicado (ver ADR-035 y la nota "verlo con pinzas" del
-> 2026-09-26). Cuando las decisiones del punto 6 estén tomadas, esto pasa a
-> ser un ADR y una guía.
+> Estado: **hecho** (ADR-066, 2026-10-09). Empezó como propuesta (fa16c47);
+> el usuario decidió lo del punto 6. La API para la app está en
+> `docs/30_API_APP_MOVIL.md` y la app en `apps/movil`.
 
-## 1. Qué se quiere
+## 1. Qué es
 
-Que quien trabaja en la calle (asesores comerciales, servicio técnico)
-marque su entrada y su salida desde el celular, sin biométrico, dejando:
+Quien trabaja en la calle (asesores comerciales, servicio técnico) marca su
+entrada y su salida desde la app del celular, sin biométrico. Cada marca
+lleva:
 
-- **una foto tomada en ese momento** (selfie con la cámara, no de la galería);
+- **una foto tomada en ese momento** (con la cámara, no de la galería);
 - **la ubicación** del celular (latitud, longitud y su precisión en metros);
 - **la hora del servidor**, no la del celular.
 
-Esa marca cuenta para la asistencia como cualquier otra (atrasos del
+La marca cuenta para la asistencia como cualquier otra (atrasos del
 artículo 45, faltas, horas) y su jefe la revisa.
 
-En los datos de prueba hay 12 asesores comerciales y 3 de servicio técnico:
-del orden de 10 a 20 personas.
+## 2. Para la persona (en la app)
 
-## 2. Lo que ya existe
+1. RRHH le da el permiso **"Marcar fuera de la oficina"** en Configuración →
+   Permisos (por persona; de fábrica no lo tiene nadie).
+2. Entra a la app con su correo y su contraseña de siempre. **El primer
+   celular desde el que entra queda habilitado para marcar.**
+3. En el Inicio toca **"Marcar"**: la app busca la ubicación, toma la selfie y
+   manda la marca. Responde "Marcaste a las 08:52".
+4. En **Asistencia** ve sus marcas de afuera con lo que dijo el jefe (por
+   revisar, aceptada, rechazada y el motivo).
 
-| Pieza | Estado |
-|---|---|
-| `OrigenMarcacion.movil` | Reservado (ADR-035). Nada lo genera todavía. |
-| Inicio, "Estado de mi equipo" | Ya agrupa las marcas `movil` como "Fuera de la oficina". |
-| Mis marcas del día (autoservicio) | Muestra el origen de cada marca: aparecerá sola. |
-| Motor de asistencia y descuentos | Usa todas las marcas de la persona, sin mirar el origen. |
-| Fotos | Se guardan en la base (`empleado_foto`, `anuncio_foto`), subidas en base64 desde el navegador, que también las achica. Ese camino funciona en producción. |
-| Foto de perfil | `empleado_foto`: el jefe puede comparar la selfie con ella. |
-| Marcas al ERP | Cada 30 s como Employee Checkin; si una marca se borra, se borra del ERP. El Employee Checkin del ERP v16 tiene `latitude`, `longitude` y `geolocation`. |
-| Permisos por catálogo | ADR-029: se agrega uno nuevo y se da por persona o por rol. |
-| HTTPS | Cámara y ubicación solo funcionan con HTTPS. Producción entra por el túnel de Cloudflare (HTTPS) y 8081 tiene ngrok, así que se puede probar desde un celular. |
-
-Lo que **no** existe: la app no se puede instalar en el celular (no hay
-manifiesto ni service worker) y no hay nada que pida cámara o ubicación.
-
-## 3. Cómo funcionaría
-
-### La persona, en el celular
-
-1. Abre la app (instalada en la pantalla de inicio) y toca **"Marcar"**. El
-   botón aparece solo si tiene el permiso nuevo.
-2. La app pide la ubicación y abre la cámara frontal. Si niega alguno de los
-   dos permisos del navegador, no puede marcar y la pantalla le explica cómo
-   activarlos.
-3. Toma la foto, ve la hora, la precisión de la ubicación ("a unos 15 m") y
-   confirma.
-4. El servidor guarda la marca con **su** hora y le responde "Entrada marcada
-   a las 08:52".
-
-Sin señal no se marca (versión 1): avisa al jefe y RRHH la registra a mano,
+**Sin señal no se marca:** avisa al jefe y RRHH registra la marca a mano,
 como hoy.
 
-### El servidor
+**Cambio de celular:** desde el celular nuevo, el Inicio dice "Marcas desde
+otro celular" y ofrece **"Pedir marcar desde este celular"** con un motivo.
+RRHH lo aprueba y el anterior queda dado de baja. Reinstalar la app cuenta
+como celular nuevo (por eso no se usa el IMEI: las apps no lo pueden leer).
 
-1. Verifica que tenga el permiso y una ficha de empleado.
-2. Guarda la marca de asistencia (`origen = movil`, sin equipo) y, aparte, el
-   respaldo: foto, ubicación, precisión, celular, IP y alertas.
-3. Calcula **alertas** sin bloquear:
-   - precisión mala (más de 200 m, por ejemplo);
-   - **salto imposible**: entre dos marcas, más distancia de la que se puede
-     recorrer en ese tiempo;
-   - celular distinto del registrado;
-   - fuera de su horario.
-4. La marca cuenta para la asistencia desde ese momento (si se decide así,
-   ver punto 6).
+## 3. Para el jefe y RRHH
 
-### El jefe
+- **Quién revisa:** la cadena de mando de la persona (como los permisos) y
+  quien tenga "Revisar las marcas de afuera de todos" (RRHH y admin de
+  fábrica). Nadie revisa sus propias marcas.
+- **Dónde:** en la web, menú **"Marcas de afuera"**; en la app, **Más →
+  Marcas de afuera**. Cada marca muestra la selfie junto a la foto de perfil,
+  la hora, la precisión, el mapa (OpenStreetMap) y las alertas.
+- **Aceptar** la deja firme. **Rechazar** pide un motivo, borra la marca (el
+  día se recalcula y puede quedar como falta), la saca del ERP y le avisa a la
+  persona.
+- **Alertas** (no frenan la marca; si hay alguna, llega un aviso a la
+  campana de quien revisa):
 
-- En la bandeja **"Marcas fuera de la oficina"** ve cada marca de su gente:
-  la selfie junto a la foto de perfil, la hora, la precisión, el lugar (enlace
-  al mapa) y las alertas.
-- **Acepta** o **rechaza con motivo**. Rechazar anula la marca: el día se
-  recalcula (puede quedar como falta) y la marca se borra del ERP con el
-  mecanismo que ya existe.
-- No se avisa por cada marca: un aviso al día con las que tiene por revisar.
-- La ficha diaria de Reportes **no se toca**.
+  | Alerta | Cuándo |
+  |---|---|
+  | Ubicación simulada | Android avisa que la ubicación viene de una app que la inventa |
+  | Ubicación poco precisa | más de 200 m |
+  | La ubicación no es del momento | más de 2 minutos entre la ubicación y la marca |
+  | Salto imposible | desde la marca anterior, más de 150 km/h (descontando la precisión de las dos) |
+  | Celular compartido | el mismo celular está habilitado para otra persona |
 
-### El ERP
+- **Celulares (RRHH):** pestaña "Celulares" en la web, o Más → Celulares en la
+  app. Los pedidos de cambio van primero; también se puede dar de baja el
+  celular activo de alguien.
 
-La marca va como cualquier otra (Employee Checkin), con `device_id`
-"Fuera de la oficina" y, si se decide, la latitud y la longitud. **La foto no
-va al ERP.**
+## 4. Qué se guarda y quién lo ve
 
-## 4. Datos (borrador)
+| Dato | Dónde | Quién lo ve | Cuánto dura |
+|---|---|---|---|
+| La marca (hora) | `marcacion`, origen `movil` | como cualquier marca | siempre |
+| Selfie | `marca_movil.foto` | la persona y quien la revisa | **90 días** (las ya revisadas) |
+| Ubicación y precisión | `marca_movil` | la persona y quien la revisa | siempre |
+| Celular, IP y navegador | `marca_movil`, `celular` | auditoría | siempre |
+| Al ERP | Employee Checkin: hora, `device_id` "SUC · fuera de la oficina", latitud y longitud | ERP | — |
 
-Una tabla nueva, `marca_movil`, al lado de la marca (1 a 1):
+La ubicación se toma **solo al marcar**: no hay seguimiento durante el día.
+La foto no va al ERP.
 
-| Campo | Para qué |
-|---|---|
-| `marcacion_id` | La marca que cuenta para la asistencia |
-| `latitud`, `longitud`, `precision_m` | Dónde, y qué tan seguro |
-| `ubicacion_en` | Cuándo tomó el celular esa ubicación |
-| `foto`, `foto_mime` | JPEG achicado en el navegador (unos 480 px, unos 40 KB) |
-| `celular` | Identificador del celular registrado (no la marca del equipo) |
-| `ip`, `navegador` | Auditoría |
-| `alertas` | Lista: precisión, salto, celular nuevo, fuera de horario |
-| `estado` | `por_revisar`, `aceptada`, `rechazada` |
-| `revisado_por_id`, `revisado_en`, `motivo_rechazo` | La revisión |
+## 5. Lo que una app no puede asegurar
 
-Espacio: 20 personas × 2 marcas × 22 días × 40 KB ≈ 35 MB por mes. Con una
-retención de 90 días, unos 100 MB en la base (y en los respaldos).
+- **Ubicación falsa.** Android avisa cuando una app inventa la ubicación (eso
+  es una alerta), pero no siempre. Mitigación: la selfie, las otras alertas y
+  la revisión del jefe. Si aparecen abusos, el paso siguiente es Play
+  Integrity en Android.
+- **Foto de una foto.** La foto se toma con la cámara, pero alguien podría
+  fotografiar una foto. Mitigación: el jefe la compara con la de perfil. No
+  hay reconocimiento facial automático (dato biométrico sensible).
+- **Marcar por otro.** Con la contraseña de un compañero se entra a la app,
+  pero no se marca: el celular de ese compañero es otro. La selfie también lo
+  delata.
 
-Permisos nuevos en el catálogo:
-- `marcas.fuera`: marcar desde el celular. No viene de fábrica: se da a quien
-  corresponda.
-- La revisión la hace la cadena de mando (como los permisos) y RRHH.
+## 6. Decisiones (2026-10-08)
 
-## 5. Lo que una app web no puede asegurar
-
-Hay que decirlo antes de programar:
-
-- **Ubicación falsa.** Hay aplicaciones que le mienten al celular sobre dónde
-  está, y el navegador no lo puede detectar. Una app nativa de Android sí
-  puede detectarlo en parte. Mitigación en la web: la selfie, las alertas (salto
-  imposible, precisión) y la revisión del jefe.
-- **Foto de una foto.** Se toma en vivo con la cámara (no se puede elegir de
-  la galería), pero alguien podría fotografiar una foto. Mitigación: el jefe
-  la compara con la de perfil. **No** se propone reconocimiento facial
-  automático: es un dato biométrico sensible y pesado de mantener.
-- **Marcar por otro.** Con la contraseña de un compañero se podría marcar por
-  él. Mitigación: la selfie y un celular registrado por persona (RRHH lo
-  puede cambiar).
-
-Por eso se propone empezar con la app web (más rápido, sin tiendas de
-aplicaciones) y pasar a una app nativa solo si aparecen abusos.
-
-## 6. Decisiones antes de programar
-
-| # | Pregunta | Propuesta |
+| # | Pregunta | Decisión |
 |---|---|---|
-| 1 | ¿Quiénes pueden marcar afuera? | Solo quien tenga el permiso `marcas.fuera`, dado por persona. |
-| 2 | ¿La marca cuenta al instante o recién cuando el jefe acepta? | **Al instante**, con revisión del jefe. Si rechaza, se anula. Lo que no se revise antes del cierre del mes va "para revisar" en Descuentos del mes. |
-| 3 | ¿Lugar libre o zonas permitidas? | Lugar libre (visitan clientes en cualquier parte); las sucursales se reconocen por nombre. |
-| 4 | ¿Sin señal? | No se marca; RRHH registra a mano. |
-| 5 | ¿Cuánto se guarda la foto? | 90 días; después se borra la foto y queda el resto. Una marca rechazada o en reclamo la guarda hasta resolverse. |
-| 6 | ¿La ubicación va al ERP? | Sí, latitud y longitud en el Employee Checkin. La foto no. |
-| 7 | ¿Solo entrada y salida, o también visitas a clientes? | Solo entrada y salida en la versión 1. |
-| 8 | ¿Un celular por persona? | Sí, se registra en la primera marca; RRHH lo cambia si pierde el celular. |
-| 9 | ¿Mapa? | Enlace a OpenStreetMap al tocar la ubicación. Sin buscar la dirección en un servicio externo. |
+| 1 | ¿La marca cuenta al instante o cuando el jefe acepta? | **Al instante**, con revisión del jefe. |
+| 2 | ¿Un celular por persona? ¿Cómo? | **Sí**, sin IMEI: identificador y secreto de la app; el cambio lo aprueba RRHH. |
+| 3 | ¿Sin señal? | **No se marca**; RRHH registra a mano. |
+| 4 | ¿Cuánto se guarda la foto? | **90 días.** |
+| 5 | ¿Quiénes marcan afuera? | Quien tenga el permiso, dado por persona. |
+| 6 | ¿La ubicación va al ERP? | Sí, latitud y longitud. La foto no. |
+| 7 | ¿Visitas a clientes? | No: solo entrada y salida. |
 
-## 7. Lo que hay que hacer fuera del código
+## 7. Lo que falta fuera del código
 
-- **RRHH y legal:**
-  - una cláusula en el reglamento interno: quién marca afuera, qué se guarda,
-    por cuánto tiempo, quién lo ve y qué pasa si se marca con engaño;
-  - un consentimiento firmado por cada persona. La ubicación se toma **solo
-    al marcar**: no hay seguimiento durante el día.
-- **Celulares:** probar con los equipos reales de la gente (Android e iPhone,
-  sus navegadores). En iPhone la cámara y la ubicación piden permiso de otra
-  forma.
-- **Comunicación:** una guía de una página para la persona (instalar, dar
-  permisos, marcar) y otra para el jefe (revisar).
-- **Ambiente de prueba:** actualizar 8081 (está en el código del 28/09) para
-  probar desde un celular por ngrok.
+- **RRHH y legal:** una cláusula en el reglamento interno (quién marca afuera,
+  qué se guarda, por cuánto tiempo, quién lo ve, qué pasa si se marca con
+  engaño) y un consentimiento firmado por cada persona.
+- **Celulares reales:** probar con los equipos de la gente (Android e
+  iPhone). La app se instala desde un APK (ver `apps/movil/README.md`); la
+  publicación en Play Store o App Store es otro paso.
+- **El horario:** una marca fuera del horario de la persona (por ejemplo, a
+  medianoche) no entra en ningún día, igual que con el biométrico.
 
-## 8. Plan de trabajo (cuando se decida)
+## 8. Cómo se probó
 
-1. **Dominio:** las reglas de alertas (precisión, salto imposible, celular,
-   horario), con pruebas.
-2. **API:** migración (`marca_movil`, permiso nuevo), `POST /marcas/movil`
-   (foto + ubicación), bandeja del jefe (aceptar/rechazar), foto con acceso
-   restringido, borrado a los 90 días.
-3. **Web:** pantalla "Marcar" con cámara y ubicación, botón en el Inicio
-   para quien tenga el permiso, bandeja del jefe, manifiesto para instalarla.
-4. **ERP:** latitud y longitud en la marca; `device_id` "Fuera de la oficina".
-5. **Pruebas:** de punta a punta con cámara y ubicación simuladas (Chromium
-   lo permite), y después en celulares reales por ngrok.
-6. ADR, guía de la persona y del jefe, actualización de docs/10 (migración).
+- API, de punta a punta contra una copia aislada de la base de 8083 (48
+  pruebas): login de la app, celular registrado y cambio de celular, la
+  marca con foto, el doble toque, las alertas, la revisión del jefe y de
+  RRHH, el rechazo que borra la marca, la latitud y longitud para el ERP, y
+  la web con su cookie.
+- La app: `flutter analyze` sin observaciones, pruebas de los modelos, y un
+  recorrido con capturas de cada pantalla en Chromium (la versión web) contra
+  esa API, incluida una marca con foto y ubicación.

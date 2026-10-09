@@ -1,0 +1,777 @@
+# 30 · API para la app móvil (Flutter)
+
+> Mapa de la API que usa la app del celular (`apps/movil`), sacado del
+> código. Es la **misma API que usa la web**; lo único propio de la app es la
+> sesión con token y el celular registrado, y marcar fuera de la oficina
+> (ADR-066, secciones 0.2 y 10). Lo que todavía falta está al final, en
+> **Huecos**.
+>
+> Alcance: lo del trabajador y del jefe (Inicio, Mi asistencia, Solicitudes,
+> Vacaciones, Agenda, Anuncios, Notificaciones, Mi perfil, Auth). Lo de
+> administración se queda en la web.
+
+## 0. Lo general
+
+### 0.1 Base y transporte
+
+| Tema | Cómo es hoy | Dónde |
+|---|---|---|
+| Prefijo | Todo cuelga de **`/api/v1`**. Única excepción: `GET /healthz` → `{ ok: true }` (sin prefijo ni sesión). | `apps/api/src/main.ts` (`setGlobalPrefix('api/v1', { exclude: ['healthz'] })`) |
+| Servidor | NestJS sobre Fastify. Cuerpo JSON; límite de **15 MB** por pedido (por las fotos en base64). | `main.ts` |
+| POST sin datos | Mandar `{}` como hace la web (aprobar, cancelar, marcar leídas…). Fastify responde 400 a un cuerpo vacío con `Content-Type: application/json`. | `apps/web/src/app/core/api.service.ts` |
+| CORS | Solo `WEB_ORIGIN` con credenciales. No afecta a una app nativa; sí a un build de Flutter web. | `main.ts`, `config.ts` |
+
+En el resto del documento las rutas se escriben **sin** el prefijo: `GET /permisos/mios` es `GET {servidor}/api/v1/permisos/mios`.
+
+### 0.2 Autenticación: cookie en la web, token en la app (ADR-066)
+
+| Paso | Web | App del celular |
+|---|---|---|
+| Entrar | `POST /auth/login` → el usuario y la cookie **`asistencia_sesion`** | `POST /auth/movil/login` → `{ token, expira, usuario, celular }`, sin cookie |
+| Cada pedido | la cookie | `Authorization: Bearer <token>` |
+| Vencimiento | fijo: `SESSION_TTL_HOURS` (72 h) | `SESSION_TTL_MOVIL_DIAS` (30 días) **desde el último uso**: se renueva sola |
+| Salir | `POST /auth/logout` | igual, con el token |
+
+`SessionGuard` toma la cookie y, si no hay, el Bearer. En la base se guarda
+solo el sha256 del token (tabla `sesion`, con `cliente` `web` o `movil` y,
+en la app, el celular). Usuario inactivo o sesión vencida → 401.
+
+**El login de la app** manda además su celular:
+
+```ts
+loginMovilSchema = {
+  email, password,
+  celular: {
+    instalacion: string /* UUID que la app crea al instalarse */,
+    secreto: string /* 32..200, lo crea la app y lo guarda en el almacenamiento seguro */,
+    nombre?: string /* "samsung SM-A515F" */, plataforma?: 'android' | 'ios' | 'web', versionApp?: string,
+  },
+}
+// respuesta
+{ token: string; expira: string; usuario: UsuarioSesion; celular: { id; estado: 'activo' | 'inactivo' | 'pendiente' | 'rechazado' | 'revocado'; nombre } }
+```
+
+No es el IMEI (las apps no lo pueden leer). El primer celular de cada persona
+queda `activo` (puede marcar fuera de la oficina); los siguientes quedan
+`inactivo` (entran a la app pero no marcan). El mismo identificador con otro
+secreto → 401. Cerrar sesión no cambia el celular; reinstalar la app sí.
+
+Los permisos viajan en la sesión (`UsuarioSesion.permisos`) y se recalculan
+en cada pedido: un cambio del admin aplica sin volver a entrar.
+
+Archivos: `apps/api/src/auth/*`, `apps/api/src/config.ts`, `libs/shared/src/auth.ts`.
+
+### 0.3 Permisos del catálogo (ADR-029)
+
+`RolesGuard` exige un permiso solo donde hay `@Permiso(...)`. **Casi todo lo
+del trabajador no tiene `@Permiso`**: la regla vive en el servicio (lo propio
+sale de `u.empleadoId`; lo ajeno, de la cadena de mando del organigrama). Sin
+permiso → `403 { message: 'No tienes permiso para esta accion' }`.
+
+| Permiso (`libs/shared/src/permisos.ts`) | De fábrica | Qué habilita en la app |
+|---|---|---|
+| `adelantos.pedir` | todos | Pedir anticipo (1 cuota) |
+| `prestamos.pedir` | todos | Pedir préstamo (2 a 12 cuotas) |
+| `permisos.aprobar` | jefe_area, rrhh, admin | Etapa 1 de los permisos de su gente. Fijo "organigrama": el rol `jefe_area` lo pone la cadena de mando (ADR-024). |
+| `permisos.gestionar` | rrhh, admin | Aprobación final, calificar, ver todo |
+| `adelantos.aprobar` | rrhh | Aprobar/rechazar anticipos y préstamos |
+| `adelantos.ver` | rrhh, admin | Ver los anticipos de todos |
+| `reportes.ver` | jefe_area, rrhh, admin | "Estado de mi equipo" (`/dashboard/metricas`) |
+| `agenda.equipo` / `agenda.todos` | jefe / rrhh, admin | Ausencias y cumpleaños de su gente / de todos |
+| `tareas.equipo` / `tareas.todas` | jefe / rrhh, admin | Asignar tareas a su gente / a cualquiera |
+| `eventos.grupos` / `eventos.ajenos` | jefe / rrhh, admin | Invitar grupos / tocar eventos ajenos |
+| `anuncios.equipo` / `anuncios.empresa` | jefe / rrhh, admin | Publicar (queda en la web) |
+| `vacaciones.gestionar` | rrhh, admin | Ver vacaciones de otros |
+| `sueldos.ver` | **solo admin** (no se delega) | Sueldo de otros. El propio lo ve cada uno sin este permiso. |
+| `marcas.fuera` | nadie (se da por persona) | Marcar fuera de la oficina desde la app |
+| `marcas.fuera.revisar` | rrhh, admin | Revisar las marcas de afuera de todos y aprobar celulares. El jefe revisa las de su gente sin este permiso. |
+
+La web decide qué mostrar con `usuario.permisos.includes(clave)`; la app debe hacer lo mismo.
+
+### 0.4 Fechas y horas
+
+| Dato | Formato | Ejemplos |
+|---|---|---|
+| Fechas en query y body | `YYYY-MM-DD` (regex `^\d{4}-\d{2}-\d{2}$`) | `desde`, `hasta`, `fecha`, `fechaDesde` |
+| Columnas de solo fecha en respuestas (`@db.Date`) | ISO a medianoche UTC: `"2026-10-09T00:00:00.000Z"`. **Leer los 10 primeros caracteres**; no convertir a hora local. | `permiso.fechaDesde/fechaHasta`, `tarea.fechaLimite`, `ficha.fechaNacimiento/fechaIngreso` |
+| Instantes | ISO 8601 UTC con `Z` | `creado`, `enviadoEn`, `leida`, `aprobadoJefeEn`, `evento.inicia/termina` |
+| Horas de marcas y del turno | Hora local de la sucursal, sin zona: `"HH:MM"` (reporte del día) o `"HH:MM:SS"` (`/mi-asistencia/dia`) | `asignaciones[].esperado`, `marca`, `huerfanas[]`, `marcas[].hora` |
+| Eventos de todo el día | Se guardan `T00:00:00Z` a `T23:59:59Z`: leerlos como fechas | `todoElDia: true` |
+| Eventos con hora (body) | Debe empezar con `YYYY-MM-DDTHH:mm`. La web manda **ISO UTC** (`toISOString()`); sin zona, el servidor lo leería en su propia zona. | `POST /eventos` |
+| "Hoy" | En la zona de la empresa (`America/La_Paz` por defecto). Tomarlo de `GET /agenda/resumen` → `hoy`, no del reloj del celular. | |
+| Montos | `number` en Bs (adelantos). En la ficha, `salarioBasico` es `Decimal` y llega como **texto** (`"5700"`). | |
+
+### 0.5 Errores
+
+No hay filtro global: es el formato de NestJS.
+
+```json
+{ "statusCode": 400, "message": "El rango de fechas es invalido", "error": "Bad Request" }
+```
+
+| Código | Cuándo |
+|---|---|
+| 400 | Validación zod (se devuelve **solo el primer** `issue.message`), reglas de negocio, `:id` no numérico (`"Validation failed (numeric string is expected)"`) |
+| 401 | `Sesion no iniciada` (sin cookie), `Sesion expirada`, `Email o contrasena incorrectos` |
+| 403 | Falta el permiso del catálogo o la regla del servicio (`Solo el solicitante puede cancelar`, etc.) |
+| 404 | No existe o no es visible para quien pregunta (algunos ajenos devuelven 404 a propósito para no revelar que existen). A veces `message` es solo `"Not Found"`. |
+| 429 | `Demasiados intentos. Espera 15 minutos.` (login) |
+
+`message` es texto en español para mostrar tal cual (la web hace `toast(e.error.message)`). No hay códigos de error estables: la app solo puede ramificar por `statusCode`.
+
+### 0.6 Resumen: módulo → endpoints
+
+| Módulo | Endpoints |
+|---|---|
+| Auth | `POST /auth/movil/login` (app), `POST /auth/login` (web), `GET /auth/me`, `POST /auth/logout`, `POST /auth/cambiar-password` |
+| Marcar fuera de la oficina | `GET /celulares/mio`, `POST /celulares/mio/pedir`, `POST /marcas-fuera`, `GET /marcas-fuera/mias`; jefe y RRHH: `GET /marcas-fuera`, `GET /marcas-fuera/resumen`, `GET /marcas-fuera/:id/foto`, `POST /marcas-fuera/:id/aceptar\|rechazar`; RRHH: `GET /celulares`, `POST /celulares/:id/aprobar\|rechazar` |
+| Inicio | `GET /agenda/resumen`, `GET /tareas/mias`, `POST /tareas`, `POST /tareas/:id/completar`, `GET /mi-asistencia`, `GET /permisos/mios`, `GET /anuncios`, `POST /anuncios/vistos`, `GET /agenda/cumpleanos`, `GET /notificaciones`, `GET /notificaciones/resumen`, `GET /documentos`, `GET /vacaciones/mias`, `GET /mi-ficha`, `GET /anuncios/destinos`; jefe: `GET /dashboard/metricas`, `GET /agenda/ausencias` |
+| Mi asistencia | `GET /mi-asistencia`, `GET /mi-asistencia/dia` |
+| Solicitudes | `GET /permisos/mios`, `GET /adelantos/mio`, `GET /permisos/cadena`, `GET /vacaciones/anticipacion`, `GET /vacaciones/previa`, `POST /permisos`, `POST /adelantos`, `GET /permisos/:id`, `POST /permisos/:id/mensajes`, `GET /adelantos/:id`, `POST /permisos/:id/cancelar`, `POST /adelantos/:id/cancelar`; bandeja: `GET /permisos/bandeja`, `GET /adelantos?estado=solicitado`, `POST /permisos/:id/aprobar`, `POST /permisos/:id/rechazar`, `POST /adelantos/:id/aprobar`, `POST /adelantos/:id/rechazar`, `GET /permisos/historial` |
+| Vacaciones | `GET /vacaciones/mias`, `GET /vacaciones/:empleadoId` |
+| Agenda | `GET /agenda`, `GET /agenda/resumen`, `GET /agenda/config`, `GET /agenda/cumpleanos`, `GET /agenda/ausencias`, `GET /agenda/usuarios`, `GET /eventos/:id`, `POST /eventos`, `POST /eventos/:id/respuesta`, `POST /eventos/:id/cancelar`, `GET /tareas/mias`, `POST /tareas`, `POST /tareas/:id/completar\|reabrir\|cancelar`, `GET /citas/agendas`, `GET /citas/agendas/:id/disponibilidad`, `POST /citas/agendas/:id/reservar` |
+| Anuncios | `GET /anuncios`, `GET /anuncios/resumen`, `GET /anuncios/:id`, `GET /anuncios/fotos/:fotoId`, `POST /anuncios/vistos`, `POST /anuncios/:id/reaccion`, `GET /anuncios/:id/comentarios`, `POST /anuncios/:id/comentarios`, `DELETE /anuncios/:id/comentarios/:comentarioId`, `POST /anuncios/:id/agenda` |
+| Notificaciones | `GET /notificaciones`, `GET /notificaciones/resumen`, `POST /notificaciones/leidas` |
+| Mi perfil | `GET /mi-ficha`, `PUT /mi-ficha`, `PUT /mi-ficha/foto`, `DELETE /mi-ficha/foto`, `GET /empleados/:id/foto`, `GET /mi-ficha/sueldo`, `GET /mi-ficha/finiquito`, `GET /empleados/:id/requisitos`, `POST /auth/cambiar-password` |
+
+---
+
+## 1. Auth
+
+Archivos: `apps/api/src/auth/*`, `libs/shared/src/auth.ts`, `libs/shared/src/usuarios.ts`, `apps/web/src/app/core/auth.service.ts`.
+
+| Método y ruta | Permiso | Cuerpo | Respuesta |
+|---|---|---|---|
+| `POST /auth/login` | público | `loginSchema` | `UsuarioSesion` + `Set-Cookie` |
+| `POST /auth/movil/login` | público | `loginMovilSchema` (sección 0.2) | `{ token, expira, usuario, celular }`, sin cookie |
+| `GET /auth/me` | sesión | — | `UsuarioSesion` |
+| `POST /auth/logout` | sesión | `{}` | `{ ok: true }`; borra la sesión y la cookie |
+| `POST /auth/cambiar-password` | sesión | `cambiarPasswordSchema` | `{ ok: true }` |
+
+```ts
+loginSchema = { email: string /* trim, minúsculas, email válido */, password: string /* min 1 */ }
+cambiarPasswordSchema = { actual: string /* min 1 */, nueva: string /* 8..200 */ }
+
+interface UsuarioSesion {
+  id: number; empresaId: number; email: string;
+  rol: 'trabajador' | 'jefe_area' | 'rrhh' | 'admin';
+  nombreCompleto: string | null;
+  empleadoId: number | null;   // null = cuenta sin ficha de empleado (staff): no tiene asistencia ni solicitudes propias
+  canEditMarks: boolean;
+  permisos: string[];          // permisos efectivos (sección 0.3)
+}
+```
+
+Errores: login 400 `Email invalido` / `La contrasena es obligatoria`, 401 `Email o contrasena incorrectos`, 429 tras 5 fallos en 15 min (por IP + email, en memoria). Cambiar contraseña: 400 `La contrasena actual no es correcta`, 400 `La contrasena debe tener al menos 8 caracteres`. **Cambiar la contraseña cierra todas las demás sesiones** del usuario (también la del celular si se cambia desde la web).
+
+---
+
+## 2. Inicio
+
+Archivos: `apps/web/src/app/features/inicio/inicio.ts`, `apps/api/src/dashboard/*`, `apps/api/src/agenda/agenda.service.ts`.
+
+### 2.1 Lo que carga para todos
+
+La web arranca con `GET /agenda/resumen` (para saber `hoy`) y después pide todo junto; cada pedido que falla se ignora (`.catch(() => [])`).
+
+| Bloque | Pedido | Permiso | Respuesta (resumida) |
+|---|---|---|---|
+| Fecha y próximos eventos | `GET /agenda/resumen` | sesión | `{ hoy: string; tareasHoy: number; tareasVencidas: number; pendientesTotal: number; proximosEventos: Array<{ id; titulo; tipo; inicia; lugar: string\|null; todoElDia }> }` (eventos de los próximos 7 días, máx. 5) |
+| Mis tareas | `GET /tareas/mias?estado=pendiente` | sesión | `TareaDto[]` (sección 6) |
+| Nueva tarea rápida | `POST /tareas` `{ titulo }` | sesión | `TareaDto[]` (siempre un array) |
+| Completar tarea | `POST /tareas/:id/completar` `{}` | asignado o creador | `TareaDto` |
+| Mi día y la semana | `GET /mi-asistencia?desde=hoy&hasta=hoy+6` | sesión | `{ vinculado; empleado }` (sección 3). Hoy = el día con `fecha === hoy`. |
+| Mis permisos (mini calendario) | `GET /permisos/mios` | sesión | `PermisoDto[]` (sección 4) |
+| Tablón | `GET /anuncios?filtro=noLeidos&limite=6` y `GET /anuncios?filtro=todos&limite=6` | sesión | `AnuncioDto[]` (sección 7). Se unen, no leídos primero, máx. 6. |
+| Visto | `POST /anuncios/vistos` `{ ids: [id] }` | sesión | `{ ok: true }` (cuando la tarjeta estuvo en pantalla) |
+| Cumpleaños | `GET /agenda/cumpleanos?desde=hoy&hasta=hoy+60` | sesión | `AgendaItem[]` con `meta: { empleadoId; nombre; fotoUrl }`; la web muestra 3. Ve su área y su gente; `agenda.todos`, toda la empresa. |
+| Pendiente de mí | `GET /notificaciones` y `GET /notificaciones/resumen` | sesión | sección 8; la web muestra las 5 no leídas |
+| Documentos | `GET /documentos` | sesión | `DocumentoDto[]`: `{ id; titulo; descripcion; categoria: 'manual'\|'politica'\|'formulario'\|'otro'; nombreArchivo; mime; tamano; ... }`. Archivo: `GET /documentos/:id/archivo[?descargar=1]` (PDF) |
+| Saldo de vacaciones | `GET /vacaciones/mias` | sesión | sección 5. Tarjeta: `ganados = ganados + ajustesAFavor + proporcionalEnCurso`, `tomados = tomados + tomadosPrevios`, `saldo = saldoConDuodecimas` |
+| Mi lugar | `GET /mi-ficha` | sesión | usa `ficha.cargo`, `area`, `sucursal.codigo`, `jefeDirecto`, `aprueba` (sección 9) |
+| Botón "Publicar" | `GET /anuncios/destinos` | sesión | `{ empresa: boolean; areas: Array<{ id; nombre }> }`; puede publicar si `empresa \|\| areas.length > 0` |
+
+### 2.2 "Estado de mi equipo" (jefe, RRHH, admin)
+
+Se muestra si `permisos` incluye `reportes.ver`.
+
+**`GET /dashboard/metricas?dia=YYYY-MM-DD[&sucursalId=&dispositivoId=]`** · permiso `reportes.ver` · 400 `Dia invalido (YYYY-MM-DD)`.
+
+```ts
+// Lo que usa el Inicio (la respuesta trae además ayer, porSucursal, porArea, tendencia, ranking, horas, equiposAlerta...)
+{
+  hoy: { presentes; sinMarcar; conPermiso; ausentes; retrasos; minutosRetraso; horasExtra: number };
+  sinMarcarHoy: Array<{ nombre; sucursal; area: string | null; fotoUrl: string | null }>;   // "No han fichado"
+  trabajandoHoy: {                         // según dónde marcó la primera marca del día
+    enSuOficina: PersonaTrabajando[]; enOtraSucursal: PersonaTrabajando[];
+    fueraDeOficina: PersonaTrabajando[];   // origen 'movil' (nada lo genera todavía)
+    aMano: PersonaTrabajando[];            // cargada a mano por RRHH
+  };
+  retrasosHoy: Array<{ nombre; sucursal; minutos: number }>;
+  permisosPendientes: number;
+}
+interface PersonaTrabajando { nombre: string; sucursal: string; marcoEn: string | null; entrada: string | null /* HH:MM */; fotoUrl: string | null }
+```
+
+**Ojo:** esta métrica es de **toda la empresa** (o de la sucursal del filtro), no de la gente a cargo del jefe. Ver Huecos.
+
+**Ausencias hoy:** `GET /agenda/ausencias?desde=hoy&hasta=hoy` (se pide si tiene `agenda.equipo` o `agenda.todos`; sin ellos devuelve `[]`). Ítems con `meta: { permisoId; empleadoId; nombre; cargo; fotoUrl; area; tipoPermiso; tipoEtiqueta; desde; hasta; medioDia; motivo }`. Este sí se limita a la gente a cargo (cadena de mando); `agenda.todos` ve a todos.
+
+---
+
+## 3. Mi asistencia
+
+Archivos: `apps/api/src/permisos/permisos.controller.ts` (`GET mi-asistencia`), `apps/api/src/marcas/mi-dia.controller.ts`, `apps/api/src/reportes/reportes.service.ts`, `apps/web/src/app/features/mi-asistencia/*`.
+
+| Método y ruta | Permiso | Parámetros | Respuesta |
+|---|---|---|---|
+| `GET /mi-asistencia` | sesión (lo propio) | `desde`, `hasta` (`YYYY-MM-DD`, `desde <= hasta`) | `{ vinculado: false; empleado: null }` o `{ vinculado: true; empleado: EmpleadoReporte \| null }` |
+| `GET /mi-asistencia/dia` | sesión (lo propio) | `fecha` | `MiDiaDto` (sin empleado: `{ marcas: [], cambios: [] }`) |
+
+La web pide **un mes por vez** (`desde = AAAA-MM-01`, `hasta = último día`) y además el mes anterior para comparar. No hay tope de rango en la API. Errores: 400 `Rango de fechas invalido` / `Fecha invalida`.
+
+```ts
+interface EmpleadoReporte {
+  empleadoId; pin; nombre; sucursal: string; sucursalColor; area: string | null; areaColor; fotoUrl: string | null;
+  observaciones: string | null;
+  dias: DiaReporte[];
+  resumen: { diasLaborables; diasConMarca; faltas; permisosDias; horasTrabajadas; retrasoCantidad; retrasoMinutos;
+             salidaTempranoCantidad; salidaTempranoMinutos; almuerzoExcesoMinutos; horasFaltantes;
+             extrasLaborables; extrasFestivos; extrasFestivosPonderados; diasRevisar: number };
+}
+interface DiaReporte {
+  fecha: string; turnoNombre: string | null; laborable: boolean; feriadoNombre: string | null;
+  permiso: boolean; permisoTipo: string | null; permisoId: number | null;   // para abrir /permisos/:id
+  nMarcas: number;
+  asignaciones: Array<{ rol: 'entrada_jornada' | 'salida_descanso' | 'entrada_descanso' | 'salida_jornada';
+                        esperado: string /* HH:MM */; marca: string | null /* HH:MM */ }>;
+  huerfanas: string[];   // marcas que no encajaron en ningún evento esperado
+  retrasoMin; saleTempranoMin; saleTempranoAlmuerzoMin; regresoTardeAlmuerzoMin: number;
+  horasTrabajadas; horasEsperadas; horasFaltantes; extrasHoras: number;
+  revisar: boolean;
+}
+interface MiDiaDto {
+  marcas: Array<{ id: number; hora: string /* HH:MM:SS */; origen: 'biometrico' | 'manual' | 'api' | 'movil';
+                  motivo: string | null; equipo: string | null; sucursal: string | null; agregadaPor: string | null }>;
+  cambios: Array<{ cuando: string; quien: string | null; accion: 'agrego' | 'borro'; hora: string; motivo: string | null }>;
+}
+```
+
+---
+
+## 4. Solicitudes (permisos, vacaciones, anticipos y préstamos)
+
+Archivos: `apps/api/src/permisos/*`, `apps/api/src/adelantos/*`, `apps/api/src/vacaciones/*`, `apps/web/src/app/features/permisos/*` (`permisos.ts`, `permiso-nuevo.ts`, `permiso-detalle.ts`, `adelanto-detalle.ts`, `permiso-modelo.ts`, `adelanto-vista.ts`, `calificacion.ts`).
+
+### 4.1 Mis solicitudes
+
+La web junta dos listas, ordena por `creado` desc y agrupa: En trámite (`solicitado`, `aprobado_jefe`), Aprobadas, Rechazadas, Canceladas.
+
+| Método y ruta | Permiso | Respuesta |
+|---|---|---|
+| `GET /permisos/mios` | sesión | `PermisoDto[]`, últimos 50, `id` desc. Sin empleado: `[]`. |
+| `GET /adelantos/mio` | sesión | `MioDinero` (`.adelantos`: últimos 50) |
+| `GET /permisos/cadena[?empleadoId=]` | sesión | `CadenaDto`: a quién le llega (para "Con <jefe>") |
+
+```ts
+interface PermisoDto {
+  id: number;
+  tipo: 'permiso' | 'vacacion' | 'permiso_goce' | 'permiso_sin_goce' | 'licencia_medica' | 'a_cuenta_vacacion' | 'otro';
+  tipoPedido: 'permiso' | 'vacacion' | null;   // lo que pidió la persona antes de que RRHH calificara
+  pista: 'salud' | 'tramite' | 'familiar' | 'personal' | null;
+  fechaDesde: string; fechaHasta: string; medioDia: boolean;   // fechas @db.Date
+  diasHabiles: number | null;                  // solo vacacion / a_cuenta_vacacion
+  motivo: string;
+  estado: 'solicitado' | 'aprobado_jefe' | 'aprobado' | 'rechazado' | 'cancelado';
+  etapaRechazo: 'jefe' | 'rrhh' | null; rechazoMotivo: string | null;
+  creado: string; aprobadoJefeEn: string | null; aprobadoRrhhEn: string | null;
+  aprobadorUsuarioIds: number[];               // vacío = sin etapa 1: va directo a RRHH
+  tieneJefe: boolean;                          // = aprobadorUsuarioIds.length > 0
+  empleado: { id; nombre; pin; areaId: number | null; sucursal: { codigo; nombre } };
+  solicitadoPor: { nombreCompleto: string | null; email: string };
+  aprobadoJefePor: { nombreCompleto; email } | null; aprobadoRrhhPor: { nombreCompleto; email } | null;
+}
+interface MioDinero {
+  puedePedir: boolean;            // adelantos.pedir || prestamos.pedir
+  cuotasMaximas: number;          // 12 con prestamos.pedir; 1 si solo anticipos
+  soloPrestamos: boolean;         // no tiene adelantos.pedir
+  limite: { puede: boolean; motivo: string | null; desde: string | null; disponible: number; debe: number; enTramite: number } | null;
+  adelantos: AdelantoDto[];
+  sinEmpleado: boolean;
+}
+interface AdelantoDto {
+  id: number; empleado: { id; nombre; area: string | null; sucursal: string };
+  monto: number; cuotas: number /* 1 = anticipo; 2+ = préstamo */; cuota: number; ultima: number;
+  motivo: string;
+  estado: 'solicitado' | 'aprobado' | 'pagado' | 'descontado' | 'rechazado' | 'cancelado' | 'anulado';
+  estadoTexto: string; creado: string;
+  resueltoPor: string | null; resueltoEn: string | null; rechazoMotivo: string | null;
+  devuelto: number; pagadoEn: string | null; descontadoEn: string | null;
+  erp: { documento: string | null; estado: string | null; envio: 'pendiente' | 'error' | 'enviado'; error: string | null } | null;
+}
+interface CadenaDto {
+  empleado: { id; nombre } | null; area: { id; nombre; color } | null;
+  jefes: Array<{ id: number; nombreCompleto: string | null; email: string; esSuplente: boolean; cargo?: string }>;
+  etapa: string | null;           // "Encargado de Almacen" o "Jefe de <area>"
+  apruebaVia: { id; nombre } | null;
+  rrhh: Array<{ nombreCompleto: string | null; email: string }>;
+}
+```
+
+### 4.2 Nueva solicitud
+
+"¿Qué necesitas?": `permiso`, `vacacion`, `anticipo` (si tiene `adelantos.pedir`), `prestamo` (si tiene `prestamos.pedir`).
+
+**Permiso o vacación → `POST /permisos`** · sesión · respuesta: el permiso creado (`PermisoDto` sin `diasHabiles`/`tieneJefe`); la web navega a `/permisos/:id`.
+
+```ts
+solicitudSchema = {
+  tipo: 'permiso' | 'vacacion' /* la persona solo pide estos dos; los demás los pone RRHH */,
+  pista?: 'salud' | 'tramite' | 'familiar' | 'personal'   // solo cuenta si tipo = 'permiso'
+  fechaDesde: 'YYYY-MM-DD', fechaHasta: 'YYYY-MM-DD',
+  medioDia?: boolean /* default false */,
+  motivo: string /* trim, min 3 */,
+  // solo RRHH (permisos.gestionar) registrando por otro: empleadoId, documento, documentoDetalle (max 200)
+}
+```
+
+Errores 400: `Tu cuenta no esta vinculada a un empleado...`, `El rango de fechas es invalido`, `Ya existe un permiso vigente o en tramite para esas fechas`, `Pide un permiso o una vacación: si es con goce...` (si manda otro tipo), y para vacaciones los `bloqueos` de la previa unidos en un texto (saldo insuficiente, sin días hábiles, anticipación, sin fecha de ingreso). Al crear: si hay etapa 1 avisa a los jefes (`permiso_pendiente`); si no, a RRHH (`permiso_pendiente_rrhh`).
+
+**Vacación: antes de enviar**
+
+| Método y ruta | Permiso | Parámetros | Respuesta |
+|---|---|---|---|
+| `GET /vacaciones/anticipacion` | sesión | `empleadoId` solo para `vacaciones.gestionar` | `{ diasHabiles: number; desde: string \| null }`: lo más pronto que se puede salir. La web deja en gris (no elegibles) los días `< desde`. |
+| `GET /vacaciones/previa` | sesión | `tipo` (`vacacion`), `desde`, `hasta`, `medioDia` (`'1'`/`'0'`) | `PreviaDto` |
+| `GET /vacaciones/mias` | sesión | — | saldo para la tarjeta (`resumen.saldo`) |
+| `GET /agenda/ausencias?desde&hasta` | sesión | mes visible | ausencias de la gente (solo jefe/RRHH; trabajador `[]`) para pintar el calendario |
+
+```ts
+type PreviaDto = { aplica: false } | {
+  aplica: true; diasHabiles: number; solapamientos: string[] /* otros del área de vacación esas fechas: aviso */;
+  dias: number; saldoActual: number; enTramite: number; saldoDespues: number;
+  periodo: number; diasMediaJornadaDespues: number;
+  bloqueos: string[];   // si hay alguno, la web no deja enviar y la API devuelve 400
+  avisos: string[];     // se puede enviar; RRHH los ve
+}
+```
+
+La API guarda **un rango** (`fechaDesde`–`fechaHasta`) y un solo `medioDia`, no días sueltos.
+
+**Anticipo o préstamo → `POST /adelantos`** · permiso `adelantos.pedir` (cuotas = 1) o `prestamos.pedir` (cuotas > 1), revisado en el servicio · antes: `GET /adelantos/mio` para `limite.disponible`, `cuotasMaximas` y `limite.motivo`.
+
+```ts
+pedidoSchema = { monto: number /* > 0, <= 1_000_000 */, motivo: string /* 3..500 */, cuotas?: number /* int 1..12, default 1 */ }
+```
+
+Respuesta: `AdelantoDto`; la web navega a `/permisos/adelantos/:id`. Errores: 403 `Todavía no tienes habilitado pedir adelantos` / `...préstamos en cuotas`; 400 `Puedes pedir hasta Bs X`, `Se puede pedir desde los 90 días de trabajo: desde el DD/MM/AAAA`, sin sueldo, sin saldo, `Tu cuenta no está vinculada a un empleado`. Avisa a quienes tienen `adelantos.aprobar` (`adelanto_pendiente`).
+
+### 4.3 Detalle
+
+**`GET /permisos/:id`** · ve: el empleado, quien lo pidió, los aprobadores anotados, la cadena de mando de arriba (con `permisos.aprobar`) y `permisos.gestionar` · 404 si no existe, 403 `Este permiso no es tuyo ni de tu area`.
+
+```ts
+interface PermisoDetalleDto extends PermisoDto {
+  empresa: { nombre: string } | null;
+  puedoAprobarEtapa1: boolean;
+  mensajes: Array<{ id; cuerpo; creado; usuario: { nombreCompleto; email; rol } }>;
+  correcciones: Array<{ id; cuando; por: { nombreCompleto; email } | null; razon: string;
+                        cambios: Array<{ campo: string; antes: unknown; despues: unknown }> }>;
+  cadena: { area; jefes; etapa: string | null; apruebaVia: null; rrhh };
+}
+```
+
+`POST /permisos/:id/mensajes` `{ cuerpo: string /* 1..4000 */ }` → 201 con el mensaje. Mismas reglas de acceso que el detalle.
+
+**`GET /adelantos/:id`** · ve: quien lo pidió, `adelantos.ver` o `adelantos.aprobar`; ajeno → 404 `Solicitud no encontrada`. Si ya está en el ERP, **consulta el ERP en el momento** (puede tardar).
+
+```ts
+interface DetalleAdelanto extends AdelantoDto {
+  debe: number | null;                         // solo para RRHH/admin
+  limite: { entra: boolean; motivo: string | null; tope?: number; disponible?: number } | null;  // tope/disponible solo con sueldos.ver
+  descuentos: Array<{ mes: string; monto: number; documento: string | null; estado: string }>;
+  cuenta: { filas: Array<{ tipo: 'pago' | 'cuota_mandada' | 'cuota_descontada' | 'devolucion' | 'cuota_fuera';
+                           fecha; monto; mes: string | null; documento: string | null; detalle: string | null; efecto; saldo: number }>;
+            pagado; descontado; devueltoEnCaja; programado; debe: number; cuadra: boolean };
+  puede: { aprobar; rechazar; cancelar; marcarPagado; marcarDescontado: boolean };   // usar estas banderas para los botones
+}
+```
+
+### 4.4 Cancelar
+
+| Método y ruta | Quién | Regla | Respuesta |
+|---|---|---|---|
+| `POST /permisos/:id/cancelar` `{}` | solo quien lo solicitó (403 `Solo el solicitante puede cancelar`) | 400 `El permiso ya esta cerrado` si está rechazado o cancelado. **La API también cancela uno aprobado**; la web solo ofrece cancelar en `solicitado` y `aprobado_jefe`. | permiso |
+| `POST /adelantos/:id/cancelar` `{}` | solo el empleado (403 `Solo quien lo pidió puede cancelarlo`) | 400 si no está `solicitado` | `AdelantoDto` |
+
+### 4.5 Bandeja de aprobación (jefe y RRHH)
+
+La web muestra la pestaña si `rol !== 'trabajador'` o tiene `adelantos.aprobar`. El contador de la campana es `GET /notificaciones/resumen` → `bandeja` (solo permisos).
+
+| Método y ruta | Permiso | Respuesta |
+|---|---|---|
+| `GET /permisos/bandeja` | sesión (alcance en el servicio) | `PermisoDto[]`, `id` asc. Sin `permisos.gestionar`: los `solicitado` donde está anotado como aprobador. Con `permisos.gestionar`: los `aprobado_jefe`, los `solicitado` sin etapa 1 y los suyos de etapa 1. |
+| `GET /adelantos?estado=solicitado` | `adelantos.ver` o `adelantos.aprobar` (si no, 403) | Hasta 300, `id` desc; antes refresca lo del ERP. `AdelantoDto[]` + `debe`, `limite: 'dentro' \| 'pasa' \| null`, `motivoLimite`, y `tope`/`disponible` solo con `sueldos.ver`. La web saca de la lista el propio (`empleado.id === usuario.empleadoId`). |
+| `GET /permisos/historial` | sesión; alcance: `permisos.gestionar` todo, `permisos.aprobar` su gente + lo que aprobó + lo propio, el resto lo propio | filtros opcionales `eje` (`permiso\|solicitud\|aprobacion`), `desde`, `hasta`, `estado`, `tipo`, `empleadoId`, `areaId`, `q` (máx. 120). Hasta 500. `PermisoDto` + `mensajes`, `horasHastaJefe`, `horasHastaRrhh`, `horasTotal`. |
+
+**Aprobar permiso: `POST /permisos/:id/aprobar`** `{ calificacion?: 'permiso_goce' | 'permiso_sin_goce' | 'licencia_medica' | 'a_cuenta_vacacion' | 'otro' }`
+
+| Estado | Quién | Resultado |
+|---|---|---|
+| `solicitado` con etapa 1 | aprobador anotado, alguien más arriba en la cadena de mando, o `permisos.gestionar` | pasa a `aprobado_jefe`; avisa a RRHH y al solicitante (`permiso_avanza`) |
+| `solicitado` sin etapa 1 (`aprobadorUsuarioIds` vacío) | `permisos.gestionar` | aprobación final |
+| `aprobado_jefe` | `permisos.gestionar` (si no, 403 `Etapa final: solo RRHH`) | aprobación final; avisa `permiso_aprobado` |
+
+Calificación (mismo criterio que la web, `calificacion.ts`): se pide cuando es la aprobación final (`estado === 'aprobado_jefe' \|\| aprobadorUsuarioIds.length === 0`), quien aprueba tiene `permisos.gestionar` y `tipo !== 'vacacion'`. Es **obligatoria si `tipo === 'permiso'`** (400 `Califica el permiso antes de aprobarlo...`). En una vacación no se manda (400 `Una vacación no se califica...`). `a_cuenta_vacacion` revisa el saldo (400 con los bloqueos). Fuera de su línea → 404; otro estado → 400 `El permiso esta en estado X`.
+
+**Rechazar permiso: `POST /permisos/:id/rechazar`** `{ motivo: string /* trim, min 3 */ }` · mismas reglas de quién; queda `etapaRechazo: 'jefe' | 'rrhh'`; avisa `permiso_rechazado`.
+
+**Anticipos y préstamos** (solo `adelantos.aprobar`, 403 `Los adelantos los aprueba RRHH`):
+
+- `POST /adelantos/:id/aprobar` `{}` → `AdelantoDto`. 403 `No puedes aprobar tu propio adelanto`; 400 si ya se resolvió o si pasa el tope.
+- `POST /adelantos/:id/rechazar` `{ motivo: string /* 3..500 */ }` → `AdelantoDto`.
+
+---
+
+## 5. Vacaciones (lo de la persona)
+
+Archivos: `apps/api/src/vacaciones/*`, `apps/web/src/app/features/vacaciones/vacaciones-modelo.ts`, `vacacion-kardex.ts`.
+
+| Método y ruta | Permiso | Respuesta |
+|---|---|---|
+| `GET /vacaciones/mias` | sesión | `{ vinculado: false }` o `{ vinculado: true } & DetalleVacacionDto` |
+| `GET /vacaciones/:empleadoId` | el propio, o `vacaciones.gestionar` (si no, 403 `Solo podes ver tus propias vacaciones`) | `DetalleVacacionDto` (lo usa la hoja del kardex para imprimir) |
+
+```ts
+interface DetalleVacacionDto {
+  empleado: { id; pin; nombre; sucursal: { codigo; nombre }; area: { nombre; color } | null; fotoUrl; cargo };
+  config: { diasHabiles: 'horario' | 'lunes_viernes'; permitirAdelanto; alertaGestiones; cruceAlCumplir; diasAnticipacion: number };
+  resumen: {
+    fechaIngreso: string | null; antiguedad: { anios; meses } | null;
+    gestiones: GestionDto[]; enCurso: GestionDto | null;
+    ganados; tomados; ajustes; tomadosPrevios; ajustesAFavor: number;
+    saldo: number;               // lo que puede pedir
+    proporcionalEnCurso: number;
+    saldoConDuodecimas: number;  // el número grande (ADR-060)
+    gestionesSinTomar: number; adelanto: number;
+    alertas: Array<'sin_fecha_ingreso' | 'acumulacion' | 'saldo_negativo' | 'primer_anio' | 'fraccionamiento' | 'medias_jornadas'>;
+  };
+  libro: { filas: Array<{ numero; desde; hasta; antiguedad; enCurso: boolean; generados; saldoAnterior; ajustes;
+                          totalDisponible; gozados; saldo: number }>; corte: string; saldo: number };   // el kardex gestión por gestión
+  consumos: Array<{ id; tipo: 'vacacion' | 'a_cuenta_vacacion'; desde; hasta; medioDia; motivo; aprobadoEn; aprobadoPor;
+                    diasHabiles; dias; gestion: number | null; reincorporacion: string | null;
+                    documento: string; documentoDetalle: string | null; colectiva: string | null }>;
+  ajustes: Array<{ id; gestion; gestionLibro; dias; tipo: 'tomada_previa' | 'saldo_inicial' | 'correccion' | 'compensacion';
+                   motivo; documento: string | null; creado; por: { nombreCompleto; email } }>;
+}
+```
+
+Cuentas que hace la web: disponibles = `saldoConDuodecimas`; puede pedir = `saldo`; ganados = `ganados + ajustesAFavor + proporcionalEnCurso`; usados = `tomados + tomadosPrevios`.
+
+---
+
+## 6. Agenda
+
+Archivos: `apps/api/src/agenda/*` (`agenda.controller.ts`, `agenda.service.ts`, `eventos.service.ts`, `tareas.service.ts`, `citas.controller.ts`), `apps/web/src/app/features/agenda/*`.
+
+### 6.1 Lectura
+
+| Método y ruta | Permiso | Parámetros | Respuesta |
+|---|---|---|---|
+| `GET /agenda` | sesión | `desde`, `hasta` | `AgendaItem[]`: mis tareas con fecha límite, eventos donde soy creador o invitado (series ya expandidas), feriados, mis permisos aprobados |
+| `GET /agenda/resumen` | sesión | — | ver 2.1 |
+| `GET /agenda/config` | sesión | — | `{ citas: boolean }` |
+| `GET /agenda/cumpleanos` | sesión | `desde`, `hasta` (obligatorios) | `AgendaItem[]` tipo `cumple` |
+| `GET /agenda/ausencias` | sesión; `[]` sin `agenda.equipo`/`agenda.todos` | `desde`, `hasta` | `AgendaItem[]` tipo `ausencia` |
+| `GET /agenda/de/:usuarioId` | sesión | `desde`, `hasta` | la agenda de otro: detalle si corresponde, si no bloques `ocupado` |
+| `GET /eventos/:id` | invitado o `eventos.ajenos` (403 `No estas invitado a este evento`; 404 si cancelado) | — | evento con `participantes[]`, `creadoPor`, `recordatorios: number[]`, `grupos`, `recurrencia`, `repeticion: string \| null` |
+| `GET /tareas/mias` | sesión | `estado?` (`pendiente\|completada\|cancelada`; sin él, todas menos canceladas) | `TareaDto[]` |
+| `GET /agenda/usuarios` | sesión | — | `Array<{ id; nombreCompleto; email }>` (selector de invitados) |
+
+Errores: 400 `Rango de fechas invalido (YYYY-MM-DD)` / `Falta el rango (desde, hasta)`.
+
+```ts
+interface AgendaItem {
+  id: string;   // 'tarea-12' | 'evento-3' | 'evento-3-2026-10-09' (ocurrencia) | 'cita-7' | 'feriado-5' | 'permiso-9' | 'ausencia-9' | 'cumple-4-2026'
+  tipo: 'tarea' | 'evento' | 'cita' | 'feriado' | 'permiso' | 'ocupado' | 'ausencia' | 'cumple';
+  titulo: string;
+  fecha?: string; fechaFin?: string /* fin EXCLUSIVO en rangos de días */;   // tareas, feriados, permisos, ausencias, cumples
+  inicia?: string; termina?: string;                                          // eventos y citas (ISO UTC)
+  todoElDia: boolean; color: string; editable: boolean;
+  meta: Record<string, unknown>;  // tarea: { tareaId, prioridad, estado }; evento: { eventoId, lugar, descripcion, anuncioId, [fechaOcurrencia, serie, puedeGestionar] }; permiso: { medioDia }
+}
+interface TareaDto {
+  id; titulo; descripcion: string | null; prioridad: 'baja' | 'media' | 'alta' | 'urgente';
+  estado: 'pendiente' | 'completada' | 'cancelada'; fechaLimite: string | null /* @db.Date */;
+  asignadoId; creadaPorId; pomodoros: number; completadaEn: string | null;
+  asignado: { id; nombreCompleto; email }; creadaPor: { id; nombreCompleto; email };
+  area: { id; nombre; color } | null;
+}
+```
+
+### 6.2 Escritura simple
+
+| Método y ruta | Permiso | Cuerpo | Respuesta |
+|---|---|---|---|
+| `POST /eventos` | sesión (grupos según `GET /agenda/grupos`; otro → 403) | `crearEventoSchema` | evento + `participantes` + `sinCuenta: string[]` + `ausentes[]` |
+| `POST /eventos/:id/respuesta` | invitado (404 `No estas invitado a este evento`; 400 si está cancelado) | `{ respuesta: 'acepta' \| 'rechaza' }` | `{ eventoId; usuarioId; respuesta }` |
+| `POST /eventos/:id/cancelar` | creador o `eventos.ajenos` (403 `Este evento no es tuyo`) | `{ soloFecha?: 'YYYY-MM-DD' }` (una ocurrencia de una serie) | el evento; avisa `evento_cancelado` |
+| `POST /tareas` | sesión; a otros con `tareas.equipo` (su gente) o `tareas.todas` | `crearTareaSchema` | `TareaDto[]` (una por asignado) |
+| `POST /tareas/:id/completar` \| `reabrir` \| `cancelar` | asignado o creador (`cancelar`: el creador) o `tareas.todas` | `{}` | `TareaDto` |
+
+```ts
+crearEventoSchema = {
+  titulo: string /* 1..200 */, descripcion?: string | null /* <=2000 */, lugar?: string | null /* <=200 */,
+  inicia: string, termina: string /* empiezan con YYYY-MM-DDTHH:mm; mandar ISO UTC; termina > inicia */,
+  todoElDia?: boolean,
+  participantes?: number[] /* ids de usuario, <=200 */,
+  grupos?: Array<{ tipo: 'equipo' | 'area' | 'cargo' | 'empresa'; areaId?: number; cargo?: string }> /* <=20 */,
+  recordatorios?: number[] /* minutos antes, 0..43200, <=5 */,
+  repetir?: { frecuencia: 'diaria' | 'semanal' | 'quincenal' | 'mensual' | 'mensual_dia_semana' | 'anual'; hasta?: 'YYYY-MM-DD' } | null,
+}
+crearTareaSchema = {
+  titulo: string /* 1..200 */, descripcion?: string | null /* <=2000 */,
+  prioridad?: 'baja' | 'media' | 'alta' | 'urgente' /* default media */, fechaLimite?: 'YYYY-MM-DD' | '' | null,
+  asignadoId?: number, asignadosIds?: number[] /* <=50 */,
+}
+```
+
+Citas (si `GET /agenda/config` → `citas: true`): `GET /citas/agendas` (agendas activas para reservar: `{ id; titulo; descripcion; duracionMin; dueno }`), `GET /citas/agendas/:id/disponibilidad?desde&hasta` (`Array<{ inicia; termina }>`), `POST /citas/agendas/:id/reservar` `{ inicia: 'YYYY-MM-DDTHH:mm...', notas?: string /* <=500 */ }`.
+
+---
+
+## 7. Anuncios
+
+Archivos: `apps/api/src/anuncios/*`, `apps/web/src/app/features/anuncios/anuncio-card.ts`, `apps/web/src/app/features/inicio/tablon-inicio.ts`.
+
+Alcance: se ven los de toda la empresa, los de las áreas de la persona y los propios (`anuncios.empresa` ve todos). Un anuncio fuera de alcance o archivado → 404.
+
+| Método y ruta | Permiso | Parámetros / cuerpo | Respuesta |
+|---|---|---|---|
+| `GET /anuncios` | sesión | `filtro?` (`todos\|noLeidos\|fijados\|eventos\|proximos\|mios\|archivados`), `q?` (<=100), `desde?` (offset 0..10000), `limite?` (1..60, default 50), `area?` (0 = toda la empresa) | `AnuncioDto[]` (fijados primero, `id` desc) |
+| `GET /anuncios/resumen` | sesión | — | `{ todos; noLeidos; fijados; eventos; mios; archivados: number; porArea: Array<{ id; nombre; color; total }> }` |
+| `GET /anuncios/:id` | sesión | — | `AnuncioDto` + `quienReacciono: Array<{ emoji; nombres: string[] }>` |
+| `GET /anuncios/fotos/:fotoId[?tam=vista]` | sesión (cookie) | `tam=vista`: miniatura JPEG ~1080 px si existe | **binario** con su `Content-Type`; `Cache-Control: private, max-age=31536000, immutable` |
+| `POST /anuncios/vistos` | sesión | `{ ids: number[] /* 1..100 */ }` | `{ ok: true }` (ignora ajenos y repetidos) |
+| `POST /anuncios/:id/reaccion` | sesión | `{ emoji: string /* 1..8 */ }` de la lista fija `EMOJIS` (8 emojis, en `anuncios.service.ts`); el mismo la quita, otro la cambia | `{ reacciones: Array<{ emoji; total }>; miReaccion: string \| null; meGusta: number; yoMeGusta: boolean }` |
+| `POST /anuncios/:id/megusta` | sesión | `{}` | igual que reacción con el pulgar (compatibilidad) |
+| `GET /anuncios/:id/comentarios` | sesión | — | `ComentarioDto[]` (hasta 200, `id` asc) |
+| `POST /anuncios/:id/comentarios` | sesión | `{ cuerpo: string /* 1..1000 */ }` | `ComentarioDto`; avisa al autor (`anuncio_comentario`) |
+| `DELETE /anuncios/:id/comentarios/:comentarioId` | quien lo escribió, el autor del anuncio o `anuncios.empresa` | — | `{ ok: true }` |
+| `POST /anuncios/:id/agenda` | sesión | `{}` | crea un evento en mi agenda desde un anuncio con `eventoFecha` (400 si no tiene) |
+
+```ts
+interface AnuncioDto {
+  id; titulo; cuerpo: string; fijado: boolean; archivado: boolean; creado: string; actualizado: string;
+  eventoFecha: string | null; eventoLugar: string | null;
+  autor: { id; nombreCompleto: string | null; email: string; fotoUrl: string | null };
+  area: { id; nombre; color } | null;           // null = toda la empresa
+  fotos: number[];                              // ids para GET /anuncios/fotos/:fotoId (hasta 4)
+  encuadres: Array<{ x: number; y: number; zoom: number }>;   // alineado con fotos
+  vistosTotal: number; meGusta: number; comentarios: number;
+  primerComentario: ComentarioDto | null;
+  yoMeGusta: boolean; reacciones: Array<{ emoji: string; total: number }>; miReaccion: string | null;
+  loVi: boolean; mio: boolean; enMiAgenda: boolean;
+  lectura: { vieron: number; audiencia: number } | null;   // solo si lo gestiono
+}
+interface ComentarioDto { id; cuerpo; creado; anuncioId; usuarioId; usuario: { id; nombreCompleto; email; fotoUrl: string | null } }
+```
+
+Publicar y editar (`POST /anuncios`, `PATCH /anuncios/:id`, fotos en base64) quedan en la web.
+
+---
+
+## 8. Notificaciones (campana)
+
+Archivos: `apps/api/src/permisos/permisos.controller.ts` y `permisos.service.ts` (sección "Notificaciones in-app"), `apps/web/src/app/core/shell/shell.ts`.
+
+| Método y ruta | Permiso | Respuesta |
+|---|---|---|
+| `GET /notificaciones` | sesión | las **últimas 20** filas del outbox `inapp` ya `enviado` del usuario, `enviadoEn` desc (los recordatorios no aparecen antes de su hora) |
+| `GET /notificaciones/resumen` | sesión | `{ bandeja: number /* permisos por aprobar */; noLeidas: number }` |
+| `POST /notificaciones/leidas` | sesión | `{ ok: true }`; marca **todas** como leídas |
+
+```ts
+interface NotifDto {          // fila de notificacion_outbox
+  id: number; plantilla: string; payload: Record<string, unknown> | null;
+  leida: string | null;       // null = sin leer
+  creado: string; enviadoEn: string | null;   // en un recordatorio, enviadoEn es la hora del aviso; creado, cuándo se programó
+  // además: empresaId, canal ('inapp'), usuarioId, destinatario, estado, intentos, ultimoError, programadoPara
+}
+```
+
+Cómo la usa la web: cada 30 s pide `/notificaciones/resumen`; si `noLeidas > 0` pide la lista y muestra como emergentes las no leídas con `id` mayor al último visto (guardado en `localStorage`). Al abrir el panel, llama a `POST /notificaciones/leidas`.
+
+### Plantillas
+
+Payload según quien la emite en la API; título y destino según `AVISOS` de `shell.ts` (rutas de la **web**: la app las mapea a sus pantallas).
+
+| Plantilla | Título web | Payload | Ruta web | Para |
+|---|---|---|---|---|
+| `tarea_asignada` | Nueva tarea | `tareaId, titulo, de` | `/agenda?tarea={tareaId}` | todos |
+| `permiso_pendiente` | Permiso por aprobar | `permisoId, tipo, de` | `/permisos` (bandeja) | jefe |
+| `permiso_pendiente_rrhh` | Permiso espera a RRHH | `permisoId, tipo, de` | `/permisos` | RRHH |
+| `permiso_avanza` | Tu permiso avanza | `permisoId, tipo` | `/permisos` | solicitante |
+| `permiso_aprobado` | Permiso aprobado | `permisoId, tipo` | `/permisos` | solicitante |
+| `permiso_rechazado` | Permiso rechazado | `permisoId, tipo` | `/permisos` | solicitante |
+| `adelanto_pendiente` | Adelanto por aprobar | `adelantoId, de` | `/permisos/adelantos/{adelantoId}` | `adelantos.aprobar` |
+| `adelanto_aprobado` | Adelanto aprobado | `adelantoId` | `/permisos/adelantos/{adelantoId}` | solicitante |
+| `adelanto_rechazado` | Adelanto rechazado | `adelantoId` | `/permisos/adelantos/{adelantoId}` | solicitante |
+| `cita_reservada` | Cita reservada | `eventoId, titulo, de, inicia` | `/agenda?evento={eventoId}` | dueño de la agenda de citas |
+| `evento_invitacion` | Invitacion a evento | `eventoId, titulo, de` | `/agenda?evento={eventoId}` | invitados |
+| `evento_actualizado` | Evento actualizado | `eventoId, titulo[, de]` | `/agenda?evento={eventoId}` | invitados |
+| `evento_cancelado` | Evento cancelado | `eventoId, titulo[, de]` | `/agenda` | invitados |
+| `evento_recordatorio` | Recordatorio | `eventoId, titulo, inicia, todoElDia, minutos` | `/agenda?evento={eventoId}` | participantes que no rechazaron |
+| `anuncio_nuevo` | Nuevo anuncio | `anuncioId, titulo, de` | `/anuncios?id={anuncioId}` | audiencia |
+| `anuncio_comentario` | Comentario nuevo | `anuncioId, titulo, de` | `/anuncios?id={anuncioId}` | autor |
+| `anuncio_recordatorio` | Anuncio sin leer | `anuncioId, titulo, de` | `/anuncios?id={anuncioId}` | quienes no lo vieron |
+| `erp_control` | Control del ERP | `diferencias, areas` | `/configuracion?tab=integraciones` | admin (no va en la app) |
+| `cobros_sin_mandar` | Descuentos por mandar | `mes, mesTexto, cantidad, total, nombres...` | `/descuentos?mes={mes}` | `descuentos.gestionar` (no va) |
+| `cobro_fuera` | Una boleta salió sin descontar | `mes, mesTexto, de, monto, prestamo, boleta, documento` | `/descuentos?mes={mes}` | `descuentos.gestionar` (no va) |
+
+Detalle de texto: `tipo` se muestra cambiando `_` por espacio; `evento_recordatorio` arma "empieza en N minutos / horas / es mañana" con `minutos`. Plantilla desconocida → "Notificacion" y `/permisos`. Las `permiso_*` traen `permisoId` aunque la web no lo use: la app puede abrir el detalle directo.
+
+---
+
+## 9. Mi perfil
+
+Archivos: `apps/api/src/fichas/*`, `apps/api/src/kardex/finiquito.controller.ts`, `apps/api/src/kardex/kardex.controller.ts` (requisitos), `apps/web/src/app/features/perfil/*`.
+
+| Método y ruta | Permiso | Cuerpo | Respuesta |
+|---|---|---|---|
+| `GET /mi-ficha` | sesión | — | `{ vinculado: false }` o `{ vinculado: true } & RespuestaFicha` |
+| `PUT /mi-ficha` | sesión (lo propio) | `fichaSchema` | la fila de la ficha + `areaAsignada` (null para el trabajador) |
+| `PUT /mi-ficha/foto` | sesión (lo propio) | `{ mime, base64 }` | `{ fotoUrl: string }` |
+| `DELETE /mi-ficha/foto` | sesión | — | `{ fotoUrl: null }` |
+| `GET /empleados/:id/foto` | sesión (cualquiera de la empresa) | — | binario; 404 `Sin foto` |
+| `GET /mi-ficha/sueldo` | **solo la persona** (y el admin con `sueldos.ver` por `/empleados/:id/sueldo`) | — | `Sueldo` |
+| `GET /mi-ficha/finiquito` | la persona, si el admin prendió "mostrar a la persona" | — | `{ visible: false; motivo }` o `Finiquito` |
+| `GET /empleados/{miEmpleadoId}/requisitos` | la persona, `fichas.gestionar` o `kardex.ver` | — | `{ requisitos: Array<{ requisito; estado: 'Recibido' \| 'Pendiente' \| 'No aplica' }>; recibidos; pendientes; noAplica; total; origen: 'erp' \| 'app'; editable }` |
+| `POST /auth/cambiar-password` | sesión | ver sección 1 | `{ ok: true }` |
+
+```ts
+interface RespuestaFicha {
+  id: number /* empleadoId */; pin; nombre; activo: boolean;
+  observaciones: null;          // notas internas de RRHH: al trabajador siempre null
+  sucursal: { codigo; nombre }; area: { nombre; color } | null;
+  usuario: { id } | null;
+  ficha: FichaDto | null;       // null si nunca se cargó
+  puedeEditar: boolean;
+  jefeDirecto: { nombres: string; via: string } | null;
+  aprueba: { nombres: string; via: string } | null;   // quién aprueba sus permisos
+  erp: { empleado: string; nombre: string | null; camposBloqueados: string[]; datosTraidos: string | null; camposSoloErp: string[] } | null;
+}
+interface FichaDto {
+  nombres; apellidoPaterno; apellidoMaterno; ci; fechaNacimiento; estadoCivil; emailPersonal; emailCorporativo;
+  telefono; direccion; direccionMaps; cargo; fechaIngreso; tipoContrato: string | null;
+  genero: 'femenino' | 'masculino' | 'otro' | null;
+  salarioBasico: string | null;   // Decimal como texto; solo la persona y el admin; null con ERP conectado
+  banco; numeroCuenta; titularCuenta: string | null;
+  fotoUrl: string | null;         // "/api/v1/empleados/{id}/foto?v=<ms>": ruta relativa al servidor, con prefijo
+  contactos: Array<{ orden; nombre; parentesco; telefono; telefonoAlt; direccion; observacion }>;
+}
+```
+
+**Guardar (`PUT /mi-ficha`).** Esquema (todo opcional; textos `trim`, máx. 200 salvo `direccion` 400 y `direccionMaps` 600; fechas `YYYY-MM-DD` o `''`):
+
+```ts
+fichaSchema = { nombres, apellidoPaterno, apellidoMaterno, ci, fechaNacimiento, estadoCivil, emailPersonal, emailCorporativo,
+  telefono, direccion, direccionMaps, cargo, fechaIngreso, tipoContrato, genero, salarioBasico, banco, numeroCuenta, titularCuenta,
+  contactos?: Array<{ orden?: 1..9; nombre: string /* 1..120 */; parentesco?; telefono?; telefonoAlt?; direccion?; observacion? }> /* <=5 */ }
+```
+
+Del trabajador **solo se aplican**: `nombres`, `apellidoPaterno`, `apellidoMaterno`, `ci`, `fechaNacimiento`, `estadoCivil`, `genero`, `emailPersonal`, `telefono`, `direccion`, `direccionMaps`, `banco`, `numeroCuenta`, `titularCuenta` y `contactos`. El resto se descarta **sin error**. Con el ERP conectado también se descartan `erp.camposBloqueados` y `erp.camposSoloErp` (ci, género, estado civil, email personal, dirección, mapa, tipo de contrato, salario, banco, cuenta, titular): la app debe mostrarlos de solo lectura. Si viene `contactos`, **reemplaza la lista entera** (se borran y se crean). Teléfono y contactos se encolan para el ERP. Sin empleado vinculado: 403 `No puedes editar esta ficha`.
+
+**Foto.** `{ mime: 'image/jpeg' | 'image/png' | 'image/webp', base64: string /* sin el prefijo "data:...;base64,"; máx. 3.000.000 caracteres */ }`. Decodificada, hasta **2 MB** (400 `La foto puede pesar hasta 2 MB`; 400 `La foto tiene que ser JPG, PNG o WebP`). La web la recorta al centro en cuadrado de 512 px y la manda como JPEG. La respuesta trae la nueva `fotoUrl` (con `?v=` nuevo, cacheable).
+
+**Sueldo (`GET /mi-ficha/sueldo`).** Se lee del ERP en el momento y no se guarda. La web lo muestra solo si `ficha.erp` no es null.
+
+```ts
+type Sueldo =
+  | { disponible: false; motivo: string }   // 'Sin integracion con el ERP o sin vinculo' | 'El empleado ya no esta en el ERP'
+  | { disponible: true; empleado: string;
+      planilla: { salarioBasico; bonoAntiguedad; totalGanado: number;
+                  aportes: Array<{ clave; nombre; de: 'trabajador' | 'empleador'; porcentaje; aplica: boolean; monto: number }>;
+                  descuentosTrabajador; aportesEmpleador; liquidoReferencial: number };
+      historial: { ok: true; boletas: Array<{ boleta; desde; hasta; pagada: string; totalGanado; descuentos; liquido: number }> }
+               | { ok: false; motivo: string } };
+```
+
+403 `El sueldo lo ven la persona y el admin` si se pide el de otro. Cuando el admin mira el de otro queda en auditoría.
+
+**Finiquito (`GET /mi-ficha/finiquito`).** `{ visible: false; motivo: 'Todavia no esta disponible' | 'Tu cuenta no esta vinculada a un empleado' }` o `{ visible: true; fecha; fechaIngreso; antiguedad: { anios; meses; dias; texto }; sueldo; origen: 'erp' | 'app'; base: 'boletas' | 'actual'; conceptos: Array<{ clave; nombre; detalle; monto }>; total; tope; deuda; disponible; avisosTexto: string[] }`.
+
+---
+
+## 10. Marcar fuera de la oficina (ADR-066)
+
+Archivos: `apps/api/src/movil/*`, `libs/domain/src/marcas/movil.ts`, `docs/29_MARCAR_FUERA_DE_LA_OFICINA.md`.
+
+### 10.1 El celular
+
+| Método y ruta | Permiso | Respuesta |
+|---|---|---|
+| `GET /celulares/mio` | sesión | `{ celular: CelularDto \| null; puedeMarcar: boolean; marcaFuera: boolean; mensaje: string; otroActivo: { nombre; ultimoUso } \| null }` |
+| `POST /celulares/mio/pedir` `{ motivo /* 3..500 */ }` | sesión de la app | `CelularDto` en `pendiente`; avisa a RRHH (`celular_pedido`). 400 si ya está activo o ya lo pidió. |
+| `GET /celulares[?estado=]` | `marcas.fuera.revisar` | `CelularDto[]` + `usuario: { id; nombre; empleadoId }`, los pendientes primero |
+| `POST /celulares/:id/aprobar` `{}` | `marcas.fuera.revisar` | este queda `activo` y el que estaba activo, `revocado`; avisa a la persona (`celular_resuelto`) |
+| `POST /celulares/:id/rechazar` `{ motivo? }` | `marcas.fuera.revisar` | un pedido queda `rechazado`; el activo, `revocado` |
+
+```ts
+interface CelularDto { id; estado: 'activo' | 'inactivo' | 'pendiente' | 'rechazado' | 'revocado'; nombre; plataforma; versionApp; motivo; creado; ultimoUso; resueltoPor; resueltoEn }
+```
+
+### 10.2 Marcar
+
+**`POST /marcas-fuera`** · permiso `marcas.fuera` · sesión de la app con el celular `activo` (desde la web → 403 `Fuera de la oficina se marca desde la app del celular`).
+
+```ts
+{ latitud: number /* -90..90 */, longitud: number /* -180..180 */, precisionM: number /* 0..100000 */,
+  ubicacionEn: string /* ISO con zona: cuándo tomó el celular la ubicación */,
+  simulada?: boolean /* Position.isMocked de Android */,
+  foto: { mime: 'image/jpeg' | 'image/png' | 'image/webp', base64: string /* la app la achica: hasta ~700 KB */ } }
+// 201
+{ id; fecha: 'YYYY-MM-DD'; hora: 'HH:MM' /* del servidor, en la zona de su sucursal */; marcasDelDia: number;
+  alertas: Array<{ codigo: 'precision_baja' | 'ubicacion_simulada' | 'ubicacion_vieja' | 'salto_imposible' | 'celular_compartido'; texto }> }
+```
+
+Errores: 403 por el estado del celular (el `message` dice qué hacer), 400
+`Ya marcaste hace un momento` (menos de 60 s), `Falta la foto`, `La foto no es
+una imagen`, `La foto es muy grande`, `Tu usuario no tiene ficha de empleado`.
+
+**`GET /marcas-fuera/mias?mes=YYYY-MM`** → `MarcaFueraDto[]` (las mías, la más nueva primero).
+
+### 10.3 Revisar (jefe y RRHH)
+
+| Método y ruta | Quién | Respuesta |
+|---|---|---|
+| `GET /marcas-fuera?estado=por_revisar\|aceptada\|rechazada\|todas&desde&hasta` | la cadena de mando de cada persona, o `marcas.fuera.revisar` (todos) | `MarcaFueraDto[]` + `empleado: { id; nombre; cargo; area; sucursal; fotoPerfil }` + `celular`; hasta 300 |
+| `GET /marcas-fuera/resumen` | sesión | `{ porRevisar: number }` |
+| `GET /marcas-fuera/:id/foto` | la persona o quien la revisa (otro → 404) | binario; 404 si se borró a los 90 días |
+| `POST /marcas-fuera/:id/aceptar` `{}` | quien la revisa (las propias no: 403) | `{ id; estado: 'aceptada' }` |
+| `POST /marcas-fuera/:id/rechazar` `{ motivo /* 3..500 */ }` | quien la revisa | borra la marca de la asistencia, avisa a la persona (`marca_fuera_rechazada`) |
+
+```ts
+interface MarcaFueraDto { id; fecha; hora; latitud; longitud; precisionM; mapa: string /* OpenStreetMap */;
+  alertas: Array<{ codigo; texto }>; estado: 'por_revisar' | 'aceptada' | 'rechazada';
+  foto: string | null /* "/marcas-fuera/:id/foto" */; fotoBorrada: boolean; revisadoPor; revisadoEn; motivoRechazo }
+```
+
+Avisos nuevos de la campana: `marca_fuera_alerta` (`marcaId, de, fecha, hora, alertas`), `marca_fuera_rechazada` (`marcaId, fecha, hora, motivo, por`), `celular_pedido` (`celularId, de, nombre, motivo`), `celular_resuelto` (`celularId, estado, nombre, motivo?`).
+
+## 11. Huecos
+
+Lo que la app necesitaría y hoy no existe en `apps/api`:
+
+1. ~~Solo cookie~~, ~~sesión de 72 h~~, ~~sin dispositivo~~ y ~~no se puede marcar desde el celular~~: resueltos por ADR-066 (secciones 0.2 y 10). Falta una pantalla para listar y cerrar las sesiones de cada persona.
+5. **No hay notificaciones push.** No hay endpoint para registrar un token de FCM/APNs ni quien las mande: la web consulta `/notificaciones/resumen` cada 30 s. Sin push, la app solo puede consultar con la app abierta o en segundo plano.
+6. **Notificaciones limitadas:** solo las últimas 20, sin paginar, sin filtro de no leídas y sin marcar **una** como leída (`POST /notificaciones/leidas` marca todas). Las rutas de destino son de la web; la app las arma con `plantilla` y `payload`.
+7. **"Estado de mi equipo" no es del equipo.** `GET /dashboard/metricas` calcula sobre **toda la empresa** (o una sucursal), no sobre la gente a cargo del jefe, y arma 14 días de reportes de todos en cada llamada (pesado para un celular). Falta un endpoint liviano del día filtrado por la cadena de mando. Las ausencias (`/agenda/ausencias`) sí están filtradas.
+8. **Las imágenes piden la sesión.** `GET /anuncios/fotos/:id` y `GET /empleados/:id/foto` están detrás de `SessionGuard`: la app las pide con `Authorization: Bearer` (en Flutter, `Image.network(url, headers: ...)`). Las `fotoUrl` vienen como ruta relativa que ya incluye `/api/v1` (`/api/v1/empleados/12/foto?v=...`): se les antepone el origen del servidor, no la base de la API. Lo mismo para los PDF de `/documentos/:id/archivo`.
+9. **Errores sin código.** Solo `statusCode` y un `message` en texto (a veces sin tildes). La app no puede distinguir, por ejemplo, "sin saldo" de "anticipación" salvo leyendo el texto. Para validar antes de enviar están `GET /vacaciones/previa` (`bloqueos`) y `GET /adelantos/mio` (`limite`).
+10. **Cancelar un permiso aprobado.** La API lo permite (solo frena rechazados y cancelados); la web solo ofrece cancelar en `solicitado` y `aprobado_jefe`. La app debería seguir a la web.
+11. **`PUT /mi-ficha` ignora en silencio** los campos que el trabajador no puede tocar o que viven en el ERP, y `contactos` reemplaza la lista entera. La app tiene que mandar la lista completa y deshabilitar lo bloqueado con `erp.camposSoloErp` y `erp.camposBloqueados`.
+12. **Sin rangos máximos en `/mi-asistencia` y `/agenda`.** Un rango grande es caro (el motor recalcula cada día). Pedir por mes, como la web.
+13. **Horas de eventos sin zona.** `POST /eventos` acepta `YYYY-MM-DDTHH:mm` sin zona y lo interpreta en la zona del **servidor**. La app debe mandar ISO UTC como la web.
+14. **Sin versión mínima de app.** No hay endpoint para avisar al celular que se actualice si cambia el contrato de la API.
+15. **Los anticipos consultan el ERP en el momento**: `GET /adelantos/:id` refresca el Employee Advance si existe y `GET /adelantos` refresca todos antes de listar. Puede tardar o fallar si el ERP no responde.

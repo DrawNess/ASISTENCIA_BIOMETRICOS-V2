@@ -6,3 +6,5 @@ pnpm-lock.yaml
 libs/db/generated
 docs
 README.md
+# La app del celular es Flutter: dart format (ADR-066)
+apps/movil

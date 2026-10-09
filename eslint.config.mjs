@@ -12,6 +12,8 @@ export default tseslint.config(
       'libs/db/generated/**',
       // apps/web usa la config de eslint de Angular (angular-eslint) propia
       'apps/web/**',
+      // La app del celular es Flutter (Dart): se revisa con flutter analyze (ADR-066)
+      'apps/movil/**',
     ],
   },
   js.configs.recommended,
