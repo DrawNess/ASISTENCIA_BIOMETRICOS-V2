@@ -19,7 +19,7 @@ adelantos) y el ADR-062 (los préstamos en cuotas).
 | La persona | Pide, ve cuánto puede pedir y en qué está cada pedido. Cancela un pedido que todavía no se aprobó | "Pedir adelantos de sueldo". De fábrica lo tienen todos |
 | RRHH | Ve las solicitudes de todos y aprueba o rechaza | "Adelantos de sueldo de todos" y "Aprobar adelantos de sueldo" |
 | El admin | Ve las solicitudes, el tope y cuánto puede pedir cada uno. No aprueba | "Adelantos de sueldo de todos" |
-| Finanzas | Paga desde el ERP | En el ERP |
+| Contabilidad | En el ERP, Gastos y Presupuestos → Solicitudes de pago: lo acepta, lo observa o lo rechaza, y lo paga (ADR-068) | En el ERP |
 
 - **Un jefe no ve** los adelantos de su gente.
 - **Nadie aprueba el suyo.**
@@ -91,6 +91,8 @@ adelantos) y el ADR-062 (los préstamos en cuotas).
 |---|---|---|
 | Pedido, espera a RRHH | La persona lo pidió | La persona (o lo cancela) |
 | Aprobado, falta pagar | RRHH lo aprobó | RRHH |
+| Espera a Contabilidad / Observado por Contabilidad / Aceptado, falta pagar | Lo que decidió contabilidad en el ERP (ADR-068); la nota se ve en el detalle | Contabilidad, en el ERP |
+| Rechazado por Contabilidad | Contabilidad lo rechazó con un motivo: queda anulado | Contabilidad, en el ERP |
 | Pagado, falta descontar | Finanzas lo pagó | El ERP, o RRHH a mano sin ERP |
 | Descontado | Ya se devolvió todo | El ERP, o RRHH a mano sin ERP |
 | Rechazado | RRHH lo rechazó, con el motivo | RRHH |
@@ -110,6 +112,13 @@ adelantos) y el ADR-062 (los préstamos en cuotas).
   - a la persona, cuando se aprueba o se rechaza.
 
 ## En el ERP y en la contabilidad
+
+> **Desde el 2026-10-10 (ADR-068)** contabilidad acepta y paga desde la app
+> del ERP: **Gastos y Presupuestos → Solicitudes de pago**. El adelanto va a
+> **1010211002 ANTICIPO DE SUELDOS Y SALARIOS** y el préstamo a **1010205001
+> CUENTAS POR COBRAR AL PERSONAL**, con el trabajador como tercero; el pago es
+> Debe esa cuenta · Haber la caja o el banco elegido. Nada se paga sin que
+> contabilidad lo acepte. Lo de abajo es como funcionaba antes, desde el Desk.
 
 Verificado contra el ERP de prueba (`gemmatex-dev`) el 2026-10-05.
 

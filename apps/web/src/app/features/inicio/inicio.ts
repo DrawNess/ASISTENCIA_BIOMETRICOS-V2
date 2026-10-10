@@ -91,6 +91,7 @@ const TITULO_AVISO: Record<string, string> = {
   adelanto_pendiente: 'Adelanto por aprobar',
   adelanto_aprobado: 'Adelanto aprobado',
   adelanto_rechazado: 'Adelanto rechazado',
+  adelanto_contabilidad: 'Contabilidad revisó un anticipo',
   cobros_sin_mandar: 'Descuentos por mandar',
   cobro_fuera: 'Una boleta salió sin descontar',
   marca_fuera_alerta: 'Marca del celular para mirar',

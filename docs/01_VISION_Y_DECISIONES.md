@@ -2993,3 +2993,47 @@ las librerías propuestas, y para abrir el reglamento eligió `path_provider` +
 
 Librerías nuevas: `cached_network_image`, `visibility_detector`,
 `flutter_image_compress`, `share_plus`, `path_provider`, `open_filex`.
+
+## ADR-068 · Contabilidad acepta y paga los anticipos en el ERP (2026-10-10)
+
+**Contexto.**
+- **Lo que pidió el usuario:** "que contabilidad realice y acepte los pagos
+  desde el ERP", con "los asientos de nuestro plan de cuentas", en la app del
+  ERP (`erp-gemmatex`, `gemmatex_inventory`). Primero en Contabilidad; después
+  lo movió a **Gastos y Presupuestos → Solicitudes de pago**.
+- En `main` del ERP el Desk de ERPNext quedó cerrado salvo para dos cuentas:
+  Finanzas ya no podía pagar con el botón "Pago" del adelanto.
+- Plan previo en el ERP: `docs/ANTICIPOS_PRESTAMOS.md` y el informe para
+  contabilidad del 07/10.
+
+**Decisión (del usuario).**
+- Cuentas separadas, con el trabajador como tercero: adelanto **1010211002
+  ANTICIPO DE SUELDOS Y SALARIOS**, préstamo **1010205001 CUENTAS POR COBRAR AL
+  PERSONAL**, las dos "Por cobrar". Se deja la 1610.
+- Contabilidad **acepta** (u observa con nota, o rechaza con motivo: se anula) y
+  **después paga**, solo desde las cajas y bancos que ella define.
+- **En el ERP** (commits `df053a3` y `dd8988a` en `rrhh-completo`): campos en el
+  Employee Advance, cuenta por tipo, aceptar, pagar (Payment Entry entero, una
+  vez), devolución, estado de cuenta, y el bloqueo de pagar lo no aceptado.
+- **En asistencia (C1 y C1b):**
+  - al aprobar se mandan `custom_gx_kind`, `custom_gx_installments`,
+    `custom_gx_installment` y `custom_gx_request`;
+  - se leen `custom_gx_finance_status`, `custom_gx_finance_note` y
+    `custom_gx_paid_on`, que es la fecha real del pago;
+  - columnas `erp_contabilidad` y `erp_contabilidad_nota` (migración
+    `20261010120000_adelanto_contabilidad`);
+  - Solicitudes, el detalle, la campana (`adelanto_contabilidad`) y la app del
+    celular dicen "Espera a Contabilidad", "Observado por Contabilidad",
+    "Aceptado, falta pagar" o "Rechazado por Contabilidad";
+  - un ERP sin esos campos sigue funcionando como antes: la lectura reintenta
+    sin ellos.
+- **Reparto con la app de RRHH del ERP** (sesión ERP-CAMBIOS):
+  - lo suyo: el pago de sueldos y las cargas, y los descuentos de inventario
+    (cruces y faltantes, con plan de pagos);
+  - lo nuestro: anticipos y préstamos, atrasos, faltas y sin goce.
+
+**Pendiente.**
+- Fase 3: el asiento de la planilla, con una línea por anticipo que lo cite.
+  Tiene que salir junto con el cambio de asistencia que lee el saldo del ERP.
+- El usuario de integración en el ERP: gemmatex-dev se reemplazó el
+  2026-10-10 por una copia de producción y lo perdió.

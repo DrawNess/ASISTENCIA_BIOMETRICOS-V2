@@ -193,7 +193,7 @@
               @if (todosAdelantos(); as lista) {
                 @for (a of lista; track a.id) {
                   @let t = estiloAdelanto(a);
-                  @let e = pillAdelanto(a.estado);
+                  @let e = pillAdelanto(a.estado, false, a.erp?.contabilidad);
                   <div class="pm-fila" (click)="verAdelanto(a)">
                     <span class="pm-tipo" [style.background]="t.fondo" [style.color]="t.color" aria-hidden="true">
                       <i aria-hidden="true" class="pi {{ t.icono }}"></i>

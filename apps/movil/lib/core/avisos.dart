@@ -45,6 +45,15 @@ import 'modelos.dart';
       detalle: 'RR.HH. aprobó tu pedido. Finanzas lo va a pagar.',
       ruta: adelanto,
     ),
+    'adelanto_contabilidad' => (
+      titulo: 'Contabilidad y tu anticipo',
+      detalle: switch (s('estado')) {
+        'Aprobado' => 'Contabilidad aceptó el anticipo o préstamo: falta el pago.',
+        'Observado' => 'Contabilidad lo observó${s('nota') != null ? ': "${s('nota')}"' : ''}.',
+        _ => 'Contabilidad lo rechazó${s('nota') != null ? ': "${s('nota')}"' : ''}. Quedó anulado.',
+      },
+      ruta: adelanto,
+    ),
     'adelanto_rechazado' => (
       titulo: 'Adelanto rechazado',
       detalle: 'RR.HH. rechazó tu pedido. Toca para ver el motivo.',

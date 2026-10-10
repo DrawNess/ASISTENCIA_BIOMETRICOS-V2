@@ -906,6 +906,10 @@ model Adelanto {
   /// Como lo dice el ERP (Unpaid, Paid, Returned...), la ultima vez que se miro
   erpEstado       String?        @map("erp_estado")
   erpRevisado     DateTime?      @map("erp_revisado") @db.Timestamptz(6)
+  /// Lo que dijo contabilidad en el ERP (ADR-068): 'Por aprobar', 'Aprobado', 'Observado' o 'Rechazado'
+  erpContabilidad     String?    @map("erp_contabilidad")
+  /// Su nota al observarlo o el motivo al rechazarlo
+  erpContabilidadNota String?    @map("erp_contabilidad_nota")
 
   empresa       Empresa              @relation(fields: [empresaId], references: [id])
   empleado      Empleado             @relation(fields: [empleadoId], references: [id])

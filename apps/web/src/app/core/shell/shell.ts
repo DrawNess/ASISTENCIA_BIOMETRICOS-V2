@@ -66,6 +66,8 @@ interface NotifPayload {
   estado?: string;
   nombre?: string | null;
   por?: string;
+  /** Lo que escribió contabilidad al observar o rechazar un anticipo (ADR-068). */
+  nota?: string | null;
 }
 
 /** "2026-10-09" → "09/10" */
@@ -115,6 +117,17 @@ const AVISOS: Record<
   adelanto_pendiente: {
     titulo: 'Adelanto por aprobar',
     detalle: (p) => (p.de ? `${p.de} pide un anticipo o un préstamo. Toca para revisar.` : 'Hay un anticipo esperando aprobacion.'),
+    ruta: rutaAdelanto,
+  },
+  // Lo que decidió contabilidad en el ERP antes de pagar (ADR-068)
+  adelanto_contabilidad: {
+    titulo: 'Contabilidad y tu anticipo',
+    detalle: (p) =>
+      p.estado === 'Aprobado'
+        ? 'Contabilidad aceptó el anticipo o préstamo: falta el pago.'
+        : p.estado === 'Observado'
+          ? `Contabilidad observó el anticipo o préstamo${p.nota ? `: "${p.nota}"` : ''}.`
+          : `Contabilidad rechazó el anticipo o préstamo${p.nota ? `: "${p.nota}"` : ''}. Quedó anulado.`,
     ruta: rutaAdelanto,
   },
   adelanto_aprobado: {

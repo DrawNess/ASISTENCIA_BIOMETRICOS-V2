@@ -28,6 +28,18 @@ export const ESTADOS_ADELANTO: Record<EstadoAdelanto, string> = {
   anulado: 'Anulado en el ERP',
 };
 
+/**
+ * El estado en palabras, con lo que dijo contabilidad en el ERP mientras falta
+ * pagar (ADR-068). Sin esa decision, el de siempre.
+ */
+export function estadoAdelantoTexto(estado: EstadoAdelanto, contabilidad?: string | null): string {
+  if (estado === 'aprobado' && contabilidad === 'Por aprobar') return 'Espera a Contabilidad';
+  if (estado === 'aprobado' && contabilidad === 'Observado') return 'Observado por Contabilidad';
+  if (estado === 'aprobado' && contabilidad === 'Aprobado') return 'Aceptado, falta pagar';
+  if (estado === 'anulado' && contabilidad === 'Rechazado') return 'Rechazado por Contabilidad';
+  return ESTADOS_ADELANTO[estado];
+}
+
 /** Los que cuentan como deuda: ya aprobados y sin descontar del todo. */
 export const ESTADOS_CON_DEUDA: readonly EstadoAdelanto[] = ['aprobado', 'pagado'];
 

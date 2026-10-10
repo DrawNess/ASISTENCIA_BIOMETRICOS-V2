@@ -16,7 +16,18 @@ interface AdelantoErp {
   claimed_amount: number | null;
   /** Cuando cambio por ultima vez (hora del ERP, sin zona). */
   modified?: string | null;
+  /** Lo que dijo contabilidad en el ERP (ADR-068); no esta en un ERP sin la pantalla de anticipos. */
+  custom_gx_finance_status?: string | null;
+  custom_gx_finance_note?: string | null;
+  /** La fecha real del pago, cuando lo paga contabilidad desde su pantalla. */
+  custom_gx_paid_on?: string | null;
 }
+
+/** Los campos de contabilidad (ADR-068): un ERP sin la pantalla de anticipos no los tiene. */
+const CAMPOS_CONTABILIDAD = ['custom_gx_finance_status', 'custom_gx_finance_note', 'custom_gx_paid_on'];
+
+/** Lo que se le avisa a la persona y a RRHH cuando contabilidad decide (ADR-068). */
+const AVISO_CONTABILIDAD: Record<string, 'persona' | 'ambos'> = { Aprobado: 'persona', Observado: 'ambos', Rechazado: 'ambos' };
 
 /** Lo que se mira para saber si ya se pago o se desconto. */
 const SIGUE_EN_CURSO: EstadoAdelanto[] = ['aprobado', 'pagado'];
@@ -95,6 +106,12 @@ export class ErpAdelantosService {
         advance_amount: Number(a.monto),
         purpose: `${queEs(Number(a.monto), a.cuotas)} Motivo: ${a.motivo}. Aprobado por ${quien} el ${d}/${m}/${y} en la app de asistencia. ${marca}`,
         repay_unclaimed_amount_from_salary: 1,
+        // Para que el ERP elija la cuenta del tipo y contabilidad vea el plan (ADR-068).
+        // Un ERP sin esos campos los ignora.
+        custom_gx_kind: a.cuotas > 1 ? 'Préstamo' : 'Adelanto',
+        custom_gx_installments: a.cuotas,
+        custom_gx_installment: a.cuotas > 1 ? planDeCuotas(Number(a.monto), a.cuotas).cuota : Number(a.monto),
+        custom_gx_request: String(a.id),
         docstatus: 1,
       });
     }
@@ -125,11 +142,7 @@ export class ErpAdelantosService {
     if (!filas.length) return;
     let delErp: AdelantoErp[];
     try {
-      delErp = await this.erp.lista<AdelantoErp>(
-        'Employee Advance',
-        ['name', 'docstatus', 'status', 'paid_amount', 'return_amount', 'claimed_amount', 'modified'],
-        [['name', 'in', filas.map((f) => f.erpAdelanto!)]],
-      );
+      delErp = await this.leer(filas.map((f) => f.erpAdelanto!));
     } catch (e) {
       this.log.warn(`No se pudo leer el estado de los adelantos: ${(e as Error).message}`);
       return;
@@ -155,8 +168,13 @@ export class ErpAdelantosService {
       const devuelto = d ? redondear(enCaja + deBoleta) : Number(f.devuelto);
       if (estado === 'pagado' && devuelto >= Number(f.monto) - 0.005) estado = 'descontado';
       const cuandoErp = d?.modified ? instanteDesdeErp(d.modified, zona) : ahora;
-      const pagadoEn = f.pagadoEn ?? (estado === 'pagado' || estado === 'descontado' ? cuandoErp : null);
-      if (estado !== f.estado || devuelto !== Number(f.devuelto) || (d?.status ?? null) !== f.erpEstado || !f.erpRevisado) {
+      // La fecha real del pago si la pantalla de contabilidad la dejo; si no, cuando cambio el adelanto.
+      const fechaPago = d?.custom_gx_paid_on ? instanteDesdeErp(`${d.custom_gx_paid_on} 12:00:00`, zona) : cuandoErp;
+      const pagadoEn = f.pagadoEn ?? (estado === 'pagado' || estado === 'descontado' ? fechaPago : null);
+      const contabilidad = d?.custom_gx_finance_status || null;
+      const nota = d?.custom_gx_finance_note || null;
+      const cambioContabilidad = contabilidad !== f.erpContabilidad || nota !== f.erpContabilidadNota;
+      if (estado !== f.estado || devuelto !== Number(f.devuelto) || (d?.status ?? null) !== f.erpEstado || !f.erpRevisado || cambioContabilidad) {
         await this.prisma.client.adelanto.update({
           where: { id: f.id },
           data: {
@@ -164,14 +182,68 @@ export class ErpAdelantosService {
             devuelto,
             erpEstado: d?.status ?? 'Borrado',
             erpRevisado: ahora,
+            erpContabilidad: contabilidad,
+            erpContabilidadNota: nota,
             ...(pagadoEn && !f.pagadoEn ? { pagadoEn } : {}),
             ...(estado === 'descontado' && !f.descontadoEn ? { descontadoEn: ahora } : {}),
           },
         });
       }
+      if (contabilidad && contabilidad !== f.erpContabilidad && AVISO_CONTABILIDAD[contabilidad])
+        await this.avisarContabilidad(f, contabilidad, nota);
       if (d && pagadoEn) paraLaCuenta.push({ f, v: { pagado: Number(d.paid_amount ?? f.monto), pagadoEn, cuotas, enCaja, cuandoErp } });
     }
     await this.anotarCuenta(empresaId, paraLaCuenta);
+  }
+
+  /** Los adelantos del ERP, con lo de contabilidad si ese ERP ya lo tiene (ADR-068). */
+  private async leer(nombres: string[]): Promise<AdelantoErp[]> {
+    const base = ['name', 'docstatus', 'status', 'paid_amount', 'return_amount', 'claimed_amount', 'modified'];
+    const filtro: Array<[string, string, unknown]> = [['name', 'in', nombres]];
+    if (this.conContabilidad !== false) {
+      try {
+        const filas = await this.erp.lista<AdelantoErp>('Employee Advance', [...base, ...CAMPOS_CONTABILIDAD], filtro);
+        this.conContabilidad = true;
+        return filas;
+      } catch (e) {
+        // Un ERP sin la pantalla de contabilidad no conoce esos campos: se lee lo de siempre.
+        if (!(e instanceof ErrorDelErp) || !/custom_gx_|field|column|campo/i.test(e.message)) throw e;
+        this.conContabilidad = false;
+        this.log.log('El ERP no tiene la aceptación de contabilidad de los anticipos: se lee solo el pago');
+      }
+    }
+    return this.erp.lista<AdelantoErp>('Employee Advance', base, filtro);
+  }
+
+  /** Si el ERP tiene los campos de contabilidad; null mientras no se sepa. */
+  private conContabilidad: boolean | null = null;
+
+  /**
+   * Avisa en la campana lo que decidio contabilidad (ADR-068): a la persona,
+   * y si lo observo o lo rechazo, tambien a quien lo aprobo en RRHH.
+   */
+  private async avisarContabilidad(
+    f: { id: number; empresaId: number; empleadoId: number; solicitadoPorId: number; resueltoPorId: number | null },
+    contabilidad: string,
+    nota: string | null,
+  ): Promise<void> {
+    const persona = await this.prisma.client.usuario.findFirst({ where: { empleadoId: f.empleadoId, activo: true }, select: { id: true } });
+    const ids = new Set<number>();
+    if (persona) ids.add(persona.id);
+    else ids.add(f.solicitadoPorId);
+    if (AVISO_CONTABILIDAD[contabilidad] === 'ambos' && f.resueltoPorId) ids.add(f.resueltoPorId);
+    await this.prisma.client.notificacionOutbox.createMany({
+      data: [...ids].map((usuarioId) => ({
+        empresaId: f.empresaId,
+        canal: 'inapp' as const,
+        usuarioId,
+        destinatario: String(usuarioId),
+        plantilla: 'adelanto_contabilidad',
+        payload: { adelantoId: f.id, estado: contabilidad, nota },
+        estado: 'enviado' as const,
+        enviadoEn: new Date(),
+      })),
+    });
   }
 
   /**

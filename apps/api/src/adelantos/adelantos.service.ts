@@ -3,6 +3,7 @@ import type { UsuarioSesion } from '@asistencia/shared';
 import { tiene } from '@asistencia/shared';
 import {
   ESTADOS_ADELANTO,
+  estadoAdelantoTexto,
   MOTIVOS_SIN_ADELANTO,
   REGLAS_ADELANTO,
   cuadra,
@@ -404,7 +405,7 @@ export class AdelantosService {
         ...(a.cuotas > 1 ? planDeCuotas(Number(a.monto), a.cuotas) : { cuota: Number(a.monto), ultima: Number(a.monto) }),
         motivo: a.motivo,
         estado: a.estado,
-        estadoTexto: ESTADOS_ADELANTO[a.estado],
+        estadoTexto: estadoAdelantoTexto(a.estado, a.erpContabilidad),
         creado: a.creado,
         resueltoPor: a.resueltoPor ? a.resueltoPor.nombreCompleto || a.resueltoPor.email : null,
         resueltoEn: a.resueltoEn,
@@ -413,9 +414,17 @@ export class AdelantosService {
         pagadoEn: a.pagadoEn,
         descontadoEn: a.descontadoEn,
         erp: a.erpAdelanto
-          ? { documento: a.erpAdelanto, estado: a.erpEstado, envio: 'enviado' as const, error: null }
+          ? {
+              documento: a.erpAdelanto,
+              estado: a.erpEstado,
+              envio: 'enviado' as const,
+              error: null,
+              // Lo que dijo contabilidad en el ERP (ADR-068): por aprobar, aprobado, observado o rechazado
+              contabilidad: a.erpContabilidad,
+              nota: a.erpContabilidadNota,
+            }
           : envio
-            ? { documento: null, estado: null, envio: envio.estado as 'pendiente' | 'error' | 'enviado', error: envio.ultimoError }
+            ? { documento: null, estado: null, envio: envio.estado as 'pendiente' | 'error' | 'enviado', error: envio.ultimoError, contabilidad: null, nota: null }
             : null,
       };
     });

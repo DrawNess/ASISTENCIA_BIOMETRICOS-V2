@@ -91,7 +91,7 @@ export class AdelantoDetalle implements OnInit {
   readonly estilo = computed(() => estiloAdelanto(this.a() ?? { cuotas: 1 }));
   readonly pill = computed(() => {
     const a = this.a();
-    return a ? pillAdelanto(a.estado, a.puede.aprobar) : null;
+    return a ? pillAdelanto(a.estado, a.puede.aprobar, a.erp?.contabilidad) : null;
   });
 
   /** Pedido → RR.HH. → Pagado → Descontado, con quién y cuándo. */
@@ -113,16 +113,30 @@ export class AdelantoDetalle implements OnInit {
         ? { titulo: 'RR.HH.', quien: 'Lo revisa', cuando: 'Esperando', estado: 'actual' }
         : { titulo: 'Aprobado', quien: a.resueltoPor ?? 'RR.HH.', cuando: resuelto, estado: 'hecho' },
     );
+    // Contabilidad lo acepta, lo observa o lo rechaza en el ERP antes de pagarlo (ADR-068)
+    const c = a.erp?.contabilidad;
     if (a.estado === 'anulado') {
-      hitos.push({ titulo: 'Anulado', quien: 'En el ERP', cuando: '', estado: 'cortado' });
+      hitos.push(
+        c === 'Rechazado'
+          ? { titulo: 'Rechazado', quien: 'Contabilidad', cuando: '', estado: 'cortado', detalle: a.erp?.nota ?? undefined }
+          : { titulo: 'Anulado', quien: 'En el ERP', cuando: '', estado: 'cortado' },
+      );
       return hitos;
     }
     const pagado = a.estado === 'pagado' || a.estado === 'descontado';
+    if (c && !pagado)
+      hitos.push(
+        c === 'Aprobado'
+          ? { titulo: 'Aceptado', quien: 'Contabilidad', cuando: '', estado: 'hecho' }
+          : c === 'Observado'
+            ? { titulo: 'Observado', quien: 'Contabilidad', cuando: 'Esperando', estado: 'actual', detalle: a.erp?.nota ?? undefined }
+            : { titulo: 'Contabilidad', quien: 'Lo revisa', cuando: 'Esperando', estado: 'actual' },
+      );
     hitos.push({
       titulo: 'Pagado',
       quien: a.erp?.documento ? `Finanzas · ${a.erp.documento}` : 'Finanzas',
-      cuando: pagado ? (a.pagadoEn ? diaMesHora(a.pagadoEn) : 'Pagado') : a.estado === 'aprobado' ? 'Falta pagar' : '',
-      estado: pagado ? 'hecho' : a.estado === 'aprobado' ? 'actual' : 'pendiente',
+      cuando: pagado ? (a.pagadoEn ? diaMesHora(a.pagadoEn) : 'Pagado') : a.estado === 'aprobado' && (!c || c === 'Aprobado') ? 'Falta pagar' : '',
+      estado: pagado ? 'hecho' : a.estado === 'aprobado' && (!c || c === 'Aprobado') ? 'actual' : 'pendiente',
     });
     hitos.push({
       titulo: 'Descontado',
