@@ -1,0 +1,80 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../core/data/sesion.dart';
+import '../features/agenda/agenda_page.dart';
+import '../features/anuncios/anuncios_page.dart';
+import '../features/buscar/buscar_page.dart';
+import '../features/cuenta/config_page.dart';
+import '../features/inicio/inicio_page.dart';
+import '../features/login/login_page.dart';
+import '../features/perfil/perfil_page.dart';
+import '../features/registro/registro_page.dart';
+import '../features/shell/shell_page.dart';
+import '../features/solicitudes/nueva_solicitud_page.dart';
+
+final _raiz = GlobalKey<NavigatorState>();
+
+/// go_router + StatefulShellRoute con 4 ramas (la quinta posicion de la barra,
+/// Marcar, no es una pantalla: abre una hoja). Rutas de la seccion 5 del brief.
+final routerProvider = Provider<GoRouter>((ref) {
+  final avisador = _Avisador(ref);
+  ref.onDispose(avisador.dispose);
+  return GoRouter(
+    navigatorKey: _raiz,
+    initialLocation: '/inicio',
+    refreshListenable: avisador,
+    redirect: (context, state) {
+      final s = ref.read(sesionProvider);
+      if (s.iniciando) return null;
+      final enLogin = state.matchedLocation == '/login';
+      if (!s.conectado) return enLogin ? null : '/login';
+      if (enLogin) return '/inicio';
+      return null;
+    },
+    routes: [
+      GoRoute(path: '/login', builder: (_, _) => const LoginPage()),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, shell) => ShellPage(shell: shell),
+        branches: [
+          StatefulShellBranch(routes: [GoRoute(path: '/inicio', builder: (_, _) => const InicioPage())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/anuncios', builder: (_, s) => AnunciosPage(abrirId: s.uri.queryParameters['id']))]),
+          StatefulShellBranch(
+            routes: [GoRoute(path: '/agenda', builder: (_, s) => AgendaPage(dia: s.uri.queryParameters['dia'], calendario: s.uri.queryParameters['cal']))],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(path: '/registro', redirect: (_, _) => '/registro/asistencia'),
+              GoRoute(
+                path: '/registro/asistencia',
+                builder: (_, s) => RegistroPage(pestana: 0, abrirDia: s.uri.queryParameters['dia']),
+              ),
+              GoRoute(
+                path: '/registro/permisos',
+                builder: (_, s) => RegistroPage(pestana: 1, subpestana: s.uri.queryParameters['tab']),
+              ),
+            ],
+          ),
+        ],
+      ),
+      GoRoute(path: '/registro/permisos/nueva', parentNavigatorKey: _raiz, builder: (_, s) => NuevaSolicitudPage(tipo: s.uri.queryParameters['tipo'])),
+      GoRoute(path: '/perfil', parentNavigatorKey: _raiz, builder: (_, s) => PerfilPage(pestana: s.uri.queryParameters['tab'])),
+      GoRoute(path: '/config', parentNavigatorKey: _raiz, builder: (_, _) => const ConfigPage()),
+      GoRoute(path: '/buscar', parentNavigatorKey: _raiz, builder: (_, _) => const BuscarPage()),
+    ],
+  );
+});
+
+/// Avisa al router cuando cambia la sesion (para redirigir al login o al inicio).
+class _Avisador extends ChangeNotifier {
+  _Avisador(Ref ref) {
+    _sub = ref.listen(sesionProvider.select((s) => (s.iniciando, s.conectado)), (_, _) => notifyListeners());
+  }
+  late final ProviderSubscription _sub;
+  @override
+  void dispose() {
+    _sub.close();
+    super.dispose();
+  }
+}

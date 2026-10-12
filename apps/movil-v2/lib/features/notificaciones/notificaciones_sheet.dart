@@ -1,0 +1,147 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../app/theme.dart';
+import '../../core/data/modelos.dart';
+import '../../core/data/repos.dart';
+import '../../core/data/sesion.dart';
+import '../../core/utils/fechas.dart';
+import '../../core/widgets/widgets.dart';
+
+/// Notificaciones (seccion 7.12): hoja desde la campana con puntos de color,
+/// titulo y hace cuanto; cada item lleva a su pantalla. Al abrirla se marcan leidas.
+Future<void> mostrarNotificaciones(BuildContext context, WidgetRef ref) async {
+  ref.invalidate(notificacionesProvider);
+  await mostrarHoja<void>(context, titulo: 'Notificaciones', constructor: (_) => const _Lista());
+  try {
+    await ref.read(apiProvider).post('/notificaciones/leidas');
+  } catch (_) {}
+  ref.invalidate(resumenAvisosProvider);
+}
+
+/// Texto, color y destino de cada aviso, por plantilla (docs/30, seccion 8).
+({String titulo, String detalle, Color color, String? ruta}) avisoDe(Notificacion n) {
+  final p = n.payload;
+  String? s(String k) => texto(p[k]);
+  final de = s('de') ?? 'Alguien';
+  final tipo = tiposPermiso[s('tipo')] ?? s('tipo')?.replaceAll('_', ' ');
+  final permisos = '/registro/permisos';
+  final bandeja = '/registro/permisos?tab=equipo';
+  final agenda = p['eventoId'] != null ? '/agenda' : '/agenda';
+  final anuncio = p['anuncioId'] != null ? '/anuncios?id=${entero(p['anuncioId'])}' : '/anuncios';
+  return switch (n.plantilla) {
+    'permiso_pendiente' => (titulo: 'Permiso por aprobar', detalle: '$de pide ${tipo ?? 'un permiso'}.', color: AppColors.ora, ruta: bandeja),
+    'permiso_pendiente_rrhh' => (titulo: 'Permiso espera a RR.HH.', detalle: 'La solicitud de $de (${tipo ?? 'permiso'}) espera la revisión final.', color: AppColors.ora, ruta: bandeja),
+    'permiso_avanza' => (titulo: 'Tu permiso avanza', detalle: 'Tu solicitud${tipo != null ? ' de $tipo' : ''} pasó a la siguiente etapa.', color: AppColors.blue, ruta: permisos),
+    'permiso_aprobado' => (titulo: 'Permiso aprobado', detalle: 'Tu solicitud${tipo != null ? ' de $tipo' : ''} fue aprobada.', color: AppColors.grn, ruta: permisos),
+    'permiso_rechazado' => (titulo: 'Permiso rechazado', detalle: 'Tu solicitud${tipo != null ? ' de $tipo' : ''} fue rechazada. Mira el motivo.', color: AppColors.ora, ruta: permisos),
+    'adelanto_pendiente' => (titulo: 'Anticipo por aprobar', detalle: '$de pide un anticipo o un préstamo.', color: AppColors.ora, ruta: bandeja),
+    'adelanto_aprobado' => (titulo: 'Anticipo aprobado', detalle: 'RR.HH. aprobó tu pedido. Lo revisa contabilidad y lo paga Tesorería.', color: AppColors.grn, ruta: permisos),
+    'adelanto_rechazado' => (titulo: 'Anticipo rechazado', detalle: 'RR.HH. rechazó tu pedido. Mira el motivo.', color: AppColors.ora, ruta: permisos),
+    'adelanto_contabilidad' => (
+      titulo: 'Contabilidad y tu anticipo',
+      detalle: switch (s('estado')) {
+        'Aprobado' => 'Contabilidad aceptó el anticipo o préstamo: falta el pago.',
+        'Observado' => 'Contabilidad lo observó${s('nota') != null ? ': "${s('nota')}"' : ''}.',
+        _ => 'Contabilidad lo rechazó${s('nota') != null ? ': "${s('nota')}"' : ''}.',
+      },
+      color: AppColors.blue,
+      ruta: permisos,
+    ),
+    'adelanto_movimiento' => (
+      titulo: 'Tu anticipo o préstamo',
+      detalle: switch (s('tipo')) {
+        'pago' => 'Contabilidad te pagó ${s('monto') ?? ''}. Si no lo recibiste, avisa a RR.HH.',
+        'devolucion' => 'Se registró tu devolución de ${s('monto') ?? ''}.',
+        _ => 'Se descontaron ${s('monto') ?? ''} de tu boleta de ${s('mesTexto') ?? 'este mes'}.',
+      },
+      color: AppColors.grn,
+      ruta: permisos,
+    ),
+    'tarea_asignada' => (titulo: 'Nueva tarea', detalle: '$de te asignó: "${s('titulo') ?? ''}".', color: AppColors.calTarea, ruta: agenda),
+    'evento_invitacion' => (titulo: 'Invitación a evento', detalle: '$de te invitó a "${s('titulo') ?? ''}".', color: AppColors.blue, ruta: agenda),
+    'evento_actualizado' => (titulo: 'Evento actualizado', detalle: '"${s('titulo') ?? ''}" cambió.', color: AppColors.blue, ruta: agenda),
+    'evento_cancelado' => (titulo: 'Evento cancelado', detalle: '"${s('titulo') ?? ''}" se canceló.', color: AppColors.mute, ruta: agenda),
+    'evento_recordatorio' => (titulo: 'Recordatorio', detalle: '"${s('titulo') ?? ''}" ${_cuanto(p)}.', color: AppColors.pur, ruta: agenda),
+    'cita_reservada' => (titulo: 'Cita reservada', detalle: '$de reservó "${s('titulo') ?? ''}".', color: AppColors.pur, ruta: agenda),
+    'anuncio_nuevo' => (titulo: 'Nuevo anuncio', detalle: '$de publicó "${s('titulo') ?? ''}".', color: AppColors.blue, ruta: anuncio),
+    'anuncio_comentario' => (titulo: 'Comentario nuevo', detalle: '$de comentó "${s('titulo') ?? ''}".', color: AppColors.blue, ruta: anuncio),
+    'anuncio_recordatorio' => (titulo: 'Anuncio sin leer', detalle: 'Todavía no viste "${s('titulo') ?? ''}".', color: AppColors.blue, ruta: anuncio),
+    'marca_fuera_alerta' => (titulo: 'Marca del celular para mirar', detalle: '$de marcó desde el celular${s('fecha') != null ? ' el ${diaMes(s('fecha')!)}' : ''} a las ${s('hora') ?? ''}.', color: AppColors.ora, ruta: null),
+    'marca_fuera_rechazada' => (titulo: 'Rechazaron tu marca', detalle: '${s('por') ?? 'Tu jefe'} rechazó tu marca de las ${s('hora') ?? ''}${s('motivo') != null ? ': "${s('motivo')}"' : ''}.', color: AppColors.red, ruta: '/registro/asistencia'),
+    'celular_pedido' => (titulo: 'Pide cambiar de celular', detalle: '$de pide marcar desde ${s('nombre') ?? 'otro celular'}.', color: AppColors.pur, ruta: null),
+    'celular_resuelto' => (
+      titulo: 'Tu celular',
+      detalle: s('estado') == 'activo' ? 'Ya puedes marcar desde ${s('nombre') ?? 'tu celular nuevo'}.' : '${s('nombre') ?? 'El celular'} no quedó habilitado para marcar.',
+      color: AppColors.blue,
+      ruta: '/config',
+    ),
+    _ => (titulo: 'Aviso', detalle: 'Tienes un aviso nuevo.', color: AppColors.mute, ruta: null),
+  };
+}
+
+String _cuanto(Json p) {
+  final m = entero(p['minutos']);
+  if (siNo(p['todoElDia'])) return 'es mañana';
+  if (m <= 0) return 'empieza ahora';
+  if (m < 60) return 'empieza en $m minutos';
+  if (m < 1440) return 'empieza en ${(m / 60).round()} horas';
+  return 'es en ${(m / 1440).round()} días';
+}
+
+class _Lista extends ConsumerWidget {
+  const _Lista();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lista = ref.watch(notificacionesProvider);
+    return lista.when(
+      loading: () => const Cargando(),
+      error: (e, _) => ErrorConReintento(e, alReintentar: () => ref.invalidate(notificacionesProvider)),
+      data: (items) => items.isEmpty
+          ? const Vacio('No tienes avisos nuevos.', margin: EdgeInsets.zero)
+          : Column(
+              children: [
+                for (var i = 0; i < items.length; i++)
+                  () {
+                    final n = items[i];
+                    final a = avisoDe(n);
+                    return InkWell(
+                      onTap: a.ruta == null
+                          ? null
+                          : () {
+                              Navigator.of(context).pop();
+                              context.go(a.ruta!);
+                            },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 9),
+                        decoration: BoxDecoration(border: i < items.length - 1 ? const Border(bottom: BorderSide(color: AppColors.line)) : null),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Container(width: 12, height: 12, decoration: BoxDecoration(color: a.color, shape: BoxShape.circle)),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(a.titulo, style: TextStyle(fontSize: 14, fontWeight: n.leida ? FontWeight.w700 : FontWeight.w900)),
+                                  Text(a.detalle, style: const TextStyle(fontSize: 13, color: AppColors.ink2, height: 1.35)),
+                                  Text(n.cuando.isEmpty ? '' : haceLargo(n.cuando), style: AppText.pie),
+                                ],
+                              ),
+                            ),
+                            if (a.ruta != null) const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.faint),
+                          ],
+                        ),
+                      ),
+                    );
+                  }(),
+              ],
+            ),
+    );
+  }
+}

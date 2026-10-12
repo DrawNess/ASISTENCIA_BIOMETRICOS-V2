@@ -3136,3 +3136,66 @@ Librerías nuevas: `cached_network_image`, `visibility_detector`,
 - Los textos de la app dejan de decir "Finanzas lo paga": contabilidad lo
   acepta y Tesorería lo paga.
 
+
+## ADR-069 · La app del celular nueva, con el prototipo "Agua" (2026-10-12)
+
+**Contexto.** El usuario entregó un brief (`GEMMATEX_APP_FLUTTER.md`) y un
+prototipo navegable (`prototipo_gemmatex_asistencia.html`) para "crear la
+app móvil Gemmatex Asistencia en Flutter, igual al prototipo": barra
+inferior "Agua + Marcar" con una gota líquida, Inicio con el hero "Mi día",
+historias, muro estilo red social, Registro (Asistencia y Permisos), Nueva
+solicitud en 4 pasos, Agenda, Perfil con credencial y QR, Mi cuenta y
+Configuración. El brief pedía arrancar con datos de mentira ("mock") y una
+capa "api" con rutas inventadas.
+
+**Decisiones (AskUserQuestion del 2026-10-12).**
+- **App nueva, pero con nuestra API.** Un proyecto aparte, `apps/movil-v2`,
+  que reemplaza a `apps/movil` cuando esté completa. Sin mock: cada
+  pantalla lee los endpoints de docs/30 (`/api/v1`, token Bearer, celular
+  registrado), igual que la app actual. Mismo `applicationId`
+  (`bo.com.gemmatex.gemmatex_asistencia`): al instalarla reemplaza a la
+  anterior en el celular.
+- **Lo que el backend no tiene, afuera** salvo lo que no necesita backend:
+  se incluyen la **huella** (al marcar y al abrir la app, `local_auth`),
+  los **recordatorios locales** de entrada y salida
+  (`flutter_local_notifications` + `timezone`, en la zona de la empresa) y
+  el **QR de la credencial** (`qr_flutter`, con el código del empleado).
+  Quedan pendientes: cola de marcas sin internet, justificar un retraso,
+  exportar el mes a PDF, saludos de cumpleaños, boletas y contrato en
+  Documentos, "Para alguien de mi equipo", guardados del muro, sesiones
+  activas, "Comunicados" como filtro propio (hoy usa los fijados).
+- **Paquetes:** solo los de la sección 2 del brief que esta versión usa;
+  `url_launcher` (ya aprobado para la app actual) abre los PDF de
+  Documentos en el navegador; `timezone` es dependencia de las
+  notificaciones. Nunito Sans empaquetada. Los calendarios y el gráfico de
+  barras se dibujan a mano para que queden iguales al prototipo.
+
+**Cómo se adaptó al flujo real.**
+- **Marcar** = la marca desde el celular (ADR-066): foto + ubicación, la
+  hora la pone el servidor, y el jefe la revisa. No hay geocerca de la
+  oficina en la API: la tarjeta de ubicación muestra la precisión. El botón
+  dice qué marca toca (entrada, salida almuerzo, regreso, salida) según las
+  asignaciones del día.
+- **Nueva solicitud:** permiso, vacaciones, anticipo o préstamo (según
+  permisos). El calendario de rango usa la anticipación de la API; el
+  resumen de vacaciones sale de `/vacaciones/previa`; el máximo de un
+  anticipo es `limite.disponible`. Sin "mes del primer descuento": la
+  primera cuota va en la planilla del mes en que se paga (ADR-068).
+- **Permisos:** una sola lista con permisos y anticipos; los pasos de un
+  anticipo son Enviada → RR.HH. → Contab. → Listo.
+- **Anuncios:** historias por área (`/anuncios/resumen`), filtros Para ti ·
+  Comunicados (fijados) · Eventos · Míos; "Asistiré" = `POST
+  /anuncios/:id/agenda`; publicar desde la app con `POST /anuncios`.
+- **Agenda:** `/agenda` + cumpleaños + ausencias (jefes); crear evento o
+  tarea.
+- **Perfil:** credencial con QR (`GEMMATEX|empleadoId|código|nombre`),
+  Resumen (vacaciones, retraso por día), Asistencia y Documentos (los PDF
+  de la empresa + datos laborales).
+- **Configuración:** datos personales (`PUT /mi-ficha`: correo personal,
+  celular, contacto de emergencia), recordatorios, huella, tema (el modo
+  oscuro queda para después), tamaño de letra.
+
+**Estado.** Se construyó entero el 2026-10-12 y se revisó pantalla por
+pantalla en el navegador a 390 de ancho contra el prototipo, con la API de
+prueba. `flutter analyze` sin errores. Falta probarla en un celular real
+(huella, recordatorios, cámara y ubicación no corren en el navegador).

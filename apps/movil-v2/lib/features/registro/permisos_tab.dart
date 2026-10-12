@@ -1,0 +1,444 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../app/theme.dart';
+import '../../core/data/api.dart';
+import '../../core/data/modelos.dart';
+import '../../core/data/repos.dart';
+import '../../core/data/sesion.dart';
+import '../../core/utils/fechas.dart';
+import '../../core/widgets/widgets.dart';
+import 'registro_page.dart';
+
+/// Registro: Permisos (seccion 7.7). Tarjeta de saldo, selector Mis
+/// solicitudes | Por aprobar, filtros y tarjetas con pasos.
+class PermisosTab extends ConsumerStatefulWidget {
+  const PermisosTab({super.key, this.subpestana});
+  final String? subpestana;
+  @override
+  ConsumerState<PermisosTab> createState() => _PermisosTabState();
+}
+
+/// Una solicitud, sea permiso o anticipo, como se pinta en la lista.
+class _Solicitud {
+  _Solicitud({required this.id, required this.tipo, required this.icono, required this.tono, required this.fechas, required this.sub, required this.estado, required this.chip, required this.paso, required this.pasos, required this.motivo, required this.creado, this.alCancelar, this.rechazo});
+  final int id;
+  final String tipo;
+  final IconData icono;
+  final TonoChip tono;
+  final String fechas;
+  final String sub;
+  final String estado;
+  final TonoChip chip;
+  final int paso;
+  final List<String> pasos;
+  final String motivo;
+  final String creado;
+  final Future<void> Function()? alCancelar;
+  final String? rechazo;
+
+  bool get pendiente => estado == 'Pendiente';
+  bool get aprobada => estado == 'Aprobado';
+}
+
+class _PermisosTabState extends ConsumerState<PermisosTab> {
+  late int _pestana = widget.subpestana == 'equipo' ? 1 : 0;
+  String _filtro = 'todas';
+
+  _Solicitud _dePermiso(Permiso p) {
+    final estado = switch (p.estado) {
+      'aprobado' => 'Aprobado',
+      'rechazado' => 'Rechazado',
+      'cancelado' => 'Cancelado',
+      _ => 'Pendiente',
+    };
+    final chip = switch (estado) {
+      'Aprobado' => TonoChip.grn,
+      'Rechazado' => TonoChip.ora,
+      'Cancelado' => TonoChip.gry,
+      _ => TonoChip.yel,
+    };
+    final (icono, tono) = p.esVacacion
+        ? (Icons.wb_sunny_outlined, TonoChip.grn)
+        : p.tipo == 'licencia_medica' || p.pista == 'salud'
+            ? (Icons.favorite_border_rounded, TonoChip.pnk)
+            : (Icons.work_outline_rounded, TonoChip.blu);
+    final fechas = p.medioDia ? '${diaCortoMayus(p.desde)} · medio día' : rangoCorto(p.desde, p.hasta);
+    return _Solicitud(
+      id: p.id,
+      tipo: p.tipoTexto,
+      icono: icono,
+      tono: tono,
+      fechas: fechas,
+      sub: '${dias(p.dias)} ${p.dias == 1 ? 'día' : 'días'}',
+      estado: estado,
+      chip: chip,
+      paso: p.paso,
+      pasos: p.tieneJefe ? const ['Enviada', 'Jefe', 'RR.HH.', 'Listo'] : const ['Enviada', 'RR.HH.', 'Listo'],
+      motivo: p.motivo,
+      creado: p.creado,
+      rechazo: p.rechazoMotivo,
+      alCancelar: p.enTramite ? () => _cancelar('/permisos/${p.id}/cancelar', p.id) : null,
+    );
+  }
+
+  _Solicitud _deAdelanto(Adelanto a) {
+    final estado = a.rechazado
+        ? 'Rechazado'
+        : a.cancelado
+            ? 'Cancelado'
+            : a.aprobado
+                ? 'Aprobado'
+                : 'Pendiente';
+    final chip = switch (estado) {
+      'Aprobado' => TonoChip.grn,
+      'Rechazado' => TonoChip.ora,
+      'Cancelado' => TonoChip.gry,
+      _ => TonoChip.yel,
+    };
+    // Un anticipo pasa por RR.HH. y Contabilidad; "Listo" cuando se paga.
+    var paso = a.paso;
+    if (a.estado == 'aprobado' && a.contabilidad == null) paso = 3;
+    return _Solicitud(
+      id: a.id,
+      tipo: a.tipoTexto,
+      icono: a.esPrestamo ? Icons.payments_outlined : Icons.account_balance_wallet_outlined,
+      tono: a.esPrestamo ? TonoChip.ora : TonoChip.grn,
+      fechas: a.esPrestamo ? '${bs(a.monto)} en ${a.cuotas} cuotas' : bs(a.monto),
+      sub: a.esPrestamo ? '${bs(a.cuota)} por mes' : a.estadoTexto,
+      estado: estado,
+      chip: chip,
+      paso: paso,
+      pasos: const ['Enviada', 'RR.HH.', 'Contab.', 'Listo'],
+      motivo: a.motivo,
+      creado: a.creado,
+      rechazo: a.rechazoMotivo,
+      alCancelar: a.puedeCancelar ? () => _cancelar('/adelantos/${a.id}/cancelar', a.id) : null,
+    );
+  }
+
+  Future<void> _cancelar(String ruta, int id) async {
+    try {
+      await ref.read(apiProvider).post(ruta);
+      refrescarTodo(ref);
+      if (mounted) mostrarToast(context, 'Solicitud Nº ${id.toString().padLeft(6, '0')} cancelada');
+    } catch (e) {
+      if (mounted) mostrarToast(context, describirError(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final u = ref.watch(usuarioProvider);
+    final vac = ref.watch(vacacionesProvider).value;
+    final bandeja = ref.watch(bandejaProvider).value;
+    final porAprobar = (bandeja?.permisos.length ?? 0) + (bandeja?.adelantos.length ?? 0);
+    final esJefe = u != null && u.esJefe;
+    return RefreshIndicator(
+      color: AppColors.blue,
+      onRefresh: () async {
+        refrescarTodo(ref);
+        await Future.wait([ref.read(misPermisosProvider.future), ref.read(mioDineroProvider.future)]).catchError((_) => <Object>[]);
+      },
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 84 + 40),
+        children: [
+          // Saldo
+          Container(
+            margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(color: AppColors.grnBg, borderRadius: BorderRadius.circular(20)),
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 14,
+              runSpacing: 12,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(12)),
+                  child: const Icon(Icons.wb_sunny_outlined, color: AppColors.grn, size: 22),
+                ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 140),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('Saldo de vacaciones', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.grnInk)),
+                      Text(vac == null ? '— días' : '${dias(vac.saldo)} días', style: AppText.num(30, FontWeight.w900, height: 1.2)),
+                      Text(
+                        vac == null ? 'cargando…' : '${dias(vac.ganados)} ganados · ${dias(vac.usados)} usados',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF3D6B40)),
+                      ),
+                    ],
+                  ),
+                ),
+                Boton('Nueva solicitud', primario: true, icono: const Icon(Icons.add_box_outlined), alTocar: () => context.push('/registro/permisos/nueva')),
+              ],
+            ),
+          ),
+          if (esJefe)
+            Segmentado(
+              margin: const EdgeInsets.fromLTRB(16, 18, 16, 6),
+              opciones: ['Mis solicitudes', 'Por aprobar${porAprobar > 0 ? ' · $porAprobar' : ''}'],
+              indice: _pestana,
+              alElegir: (i) => setState(() => _pestana = i),
+            )
+          else
+            const SizedBox(height: 14),
+          if (_pestana == 0) _misSolicitudes() else _porAprobar(bandeja),
+        ],
+      ),
+    );
+  }
+
+  Widget _misSolicitudes() {
+    final permisos = ref.watch(misPermisosProvider);
+    final dinero = ref.watch(mioDineroProvider);
+    if (permisos.isLoading && dinero.isLoading) return const Column(children: [SizedBox(height: 14), Esqueleto(alto: 150), SizedBox(height: 14), Esqueleto(alto: 150)]);
+    if (permisos.hasError && dinero.hasError) return ErrorConReintento(permisos.error!, alReintentar: () => refrescarTodo(ref));
+    final todas = [
+      ...(permisos.value ?? const <Permiso>[]).map(_dePermiso),
+      ...(dinero.value?.adelantos ?? const <Adelanto>[]).map(_deAdelanto),
+    ]..sort((a, b) => b.creado.compareTo(a.creado));
+    final lista = switch (_filtro) {
+      'pend' => todas.where((s) => s.pendiente).toList(),
+      'apr' => todas.where((s) => s.aprobada).toList(),
+      _ => todas,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final f in const [('todas', 'Todas'), ('pend', 'Pendientes'), ('apr', 'Aprobadas')])
+                ChipElegible(f.$2, elegida: _filtro == f.$1, alTocar: () => setState(() => _filtro = f.$1)),
+            ],
+          ),
+        ),
+        if (lista.isEmpty)
+          const Vacio('No hay solicitudes con este filtro.')
+        else
+          for (final s in lista) _TarjetaSolicitud(s: s),
+      ],
+    );
+  }
+
+  Widget _porAprobar(({List<Permiso> permisos, List<Adelanto> adelantos})? b) {
+    if (b == null) return const Column(children: [SizedBox(height: 14), Esqueleto(alto: 120)]);
+    final ap = Aprobaciones(ref);
+    if (b.permisos.isEmpty && b.adelantos.isEmpty) return const Vacio('No tienes solicitudes por aprobar.');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final p in b.permisos)
+          _TarjetaAprobar(
+            nombre: p.empleadoNombre,
+            detalle: '${p.tipoTexto} · ${p.medioDia ? '${diaCortoMayus(p.desde)} · medio día' : rangoCorto(p.desde, p.hasta)}',
+            chip: '${dias(p.dias)} d',
+            motivo: p.motivo,
+            alRechazar: () => ap.rechazarPermiso(context, p),
+            alAprobar: () => ap.aprobarPermiso(context, p),
+          ),
+        for (final a in b.adelantos)
+          _TarjetaAprobar(
+            nombre: a.empleadoNombre,
+            detalle: '${a.tipoTexto} · ${a.esPrestamo ? '${bs(a.monto)} en ${a.cuotas} cuotas' : bs(a.monto)}',
+            chip: a.limite == 'pasa' ? 'Pasa el tope' : (a.limite == 'dentro' ? 'En el tope' : bs(a.monto)),
+            chipTono: a.limite == 'pasa' ? TonoChip.ora : TonoChip.yel,
+            motivo: a.motivo,
+            alRechazar: () => ap.rechazarAdelanto(context, a),
+            alAprobar: () => ap.aprobarAdelanto(context, a),
+          ),
+      ],
+    );
+  }
+}
+
+/// `.rq`: icono del tipo, tipo en negrita, fechas o monto, "Nº 000033 · 0,5 días", chip, motivo y pasos.
+class _TarjetaSolicitud extends StatelessWidget {
+  const _TarjetaSolicitud({required this.s});
+  final _Solicitud s;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, ink) = StatusChip.colores(s.tono);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: AppColors.line)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+                child: Icon(s.icono, size: 21, color: ink),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(s.tipo, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+                    Text(s.fechas, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.ink2)),
+                    Text('Nº ${s.id.toString().padLeft(6, '0')} · ${s.sub}', style: AppText.num(12, FontWeight.w700, color: AppColors.mute)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              StatusChip(s.estado, tono: s.chip),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(s.motivo.isEmpty ? 'Sin motivo.' : s.motivo, style: const TextStyle(fontSize: 13, color: AppColors.ink2)),
+          if (s.rechazo != null) ...[
+            const SizedBox(height: 6),
+            Text('Motivo del rechazo: ${s.rechazo}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.oraInk)),
+          ],
+          const SizedBox(height: 10),
+          Pasos(etiquetas: s.pasos, hechos: s.estado == 'Cancelado' ? -1 : (s.estado == 'Rechazado' ? -2 : s.paso)),
+          if (s.alCancelar != null) ...[
+            const SizedBox(height: 10),
+            Align(alignment: Alignment.centerLeft, child: Boton('Cancelar', mini: true, alTocar: s.alCancelar)),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// `.steps`: Enviada — Jefe — RR.HH. — Listo, con circulos verdes ✓ para los cumplidos y grises numerados para los que faltan.
+class Pasos extends StatelessWidget {
+  const Pasos({super.key, required this.etiquetas, required this.hechos});
+  final List<String> etiquetas;
+
+  /// Cuantos pasos estan hechos; -1 cancelada, -2 rechazada.
+  final int hechos;
+
+  @override
+  Widget build(BuildContext context) {
+    if (hechos == -1 || hechos == -2) {
+      return Row(
+        children: [
+          Container(
+            width: 18,
+            height: 18,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(color: Color(0xFFB9BBC3), shape: BoxShape.circle),
+            child: const Text('✕', style: TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.w900)),
+          ),
+          const SizedBox(width: 6),
+          Text(hechos == -1 ? 'Cancelada por el solicitante' : 'Rechazada', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: AppColors.mute)),
+        ],
+      );
+    }
+    final n = etiquetas.length;
+    final hechosReal = hechos >= 4 ? n : (hechos > n ? n : hechos);
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        for (var i = 0; i < n; i++) ...[
+          if (i > 0) Container(width: 14, height: 2, decoration: BoxDecoration(color: AppColors.line, borderRadius: BorderRadius.circular(1))),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 18,
+                height: 18,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: i < hechosReal ? AppColors.grn : const Color(0xFFC9CCD6), shape: BoxShape.circle),
+                child: i < hechosReal
+                    ? const Icon(Icons.check_rounded, size: 11, color: Colors.white)
+                    : Text('${i + 1}', style: const TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.w800)),
+              ),
+              const SizedBox(width: 6),
+              Text(etiquetas[i], style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: AppColors.mute)),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Por aprobar: avatar, nombre, tipo y fechas, chip con los dias, Rechazar y Aprobar.
+class _TarjetaAprobar extends StatefulWidget {
+  const _TarjetaAprobar({required this.nombre, required this.detalle, required this.chip, required this.motivo, required this.alRechazar, required this.alAprobar, this.chipTono = TonoChip.yel});
+  final String nombre;
+  final String detalle;
+  final String chip;
+  final TonoChip chipTono;
+  final String motivo;
+  final Future<bool> Function() alRechazar;
+  final Future<bool> Function() alAprobar;
+  @override
+  State<_TarjetaAprobar> createState() => _TarjetaAprobarState();
+}
+
+class _TarjetaAprobarState extends State<_TarjetaAprobar> {
+  bool _ocupado = false;
+  bool _fuera = false;
+
+  Future<void> _hacer(Future<bool> Function() f) async {
+    setState(() => _ocupado = true);
+    final ok = await f();
+    if (!mounted) return;
+    setState(() {
+      _ocupado = false;
+      _fuera = ok;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_fuera) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: AppColors.line)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              InitialsAvatar(widget.nombre, tam: 40),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(widget.nombre, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(widget.detalle, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.ink2)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              StatusChip(widget.chip, tono: widget.chipTono),
+            ],
+          ),
+          if (widget.motivo.isNotEmpty) ...[const SizedBox(height: 8), Text(widget.motivo, style: const TextStyle(fontSize: 13, color: AppColors.ink2))],
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(child: Boton('Rechazar', mini: true, alTocar: _ocupado ? null : () => _hacer(widget.alRechazar))),
+              const SizedBox(width: 8),
+              Expanded(child: Boton('Aprobar', mini: true, primario: true, cargando: _ocupado, alTocar: _ocupado ? null : () => _hacer(widget.alAprobar))),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
