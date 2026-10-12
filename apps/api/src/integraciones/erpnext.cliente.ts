@@ -102,11 +102,16 @@ export interface CheckinErp {
   longitude?: number;
 }
 
-/**
- * Un error del ERP. `permanente`: el ERP rechazo el dato (validacion, no
- * existe): reintentar no sirve. Si no, es de red, del servidor o de la clave,
- * y se reintenta (ADR-048).
- */
+/** El valor del dia de una persona en la boleta del mes (ADR-068). */
+export interface ValorDiaErp {
+  /** Haber basico mensual. */
+  basic: number;
+  /** Bono de antiguedad del mes completo. */
+  seniority: number;
+  /** (basico + antiguedad) / 30, al centavo. */
+  day_value: number;
+}
+
 /** Un anticipo como lo cuenta el ERP (ADR-068, contrato E2). */
 export interface EstadoAdelantoErp {
   docstatus: number;
@@ -129,6 +134,11 @@ export interface EstadoAdelantoErp {
   balance: number;
 }
 
+/**
+ * Un error del ERP. `permanente`: el ERP rechazo el dato (validacion, no
+ * existe): reintentar no sirve. Si no, es de red, del servidor o de la clave,
+ * y se reintenta (ADR-048).
+ */
 export class ErrorDelErp extends BadGatewayException {
   constructor(
     mensaje: string,
@@ -137,6 +147,17 @@ export class ErrorDelErp extends BadGatewayException {
   ) {
     super(mensaje);
   }
+}
+
+/**
+ * Si el ERP respondio que no tiene ese metodo (un ERP sin esa parte de
+ * gemmatex_inventory). Cualquier otro error, aunque venga con el mismo 417
+ * (una validacion dentro del metodo), no lo es: con plata de por medio no se
+ * cae callado a la cuenta de antes (ADR-068).
+ */
+export function sinMetodo(e: unknown): boolean {
+  if (!(e instanceof ErrorDelErp) || (e.estadoHttp !== 404 && e.estadoHttp !== 417)) return false;
+  return /failed to get method|fallo al obtener el m[eé]todo|has no attribute|no module named/i.test(e.message);
 }
 
 /**
@@ -399,7 +420,7 @@ export class ErpnextCliente {
       );
       return r.message ?? [];
     } catch (e) {
-      if (e instanceof ErrorDelErp && (e.estadoHttp === 404 || e.estadoHttp === 417)) return [];
+      if (sinMetodo(e)) return [];
       throw e;
     }
   }
@@ -423,10 +444,29 @@ export class ErpnextCliente {
   }
 
   /**
+   * El valor del dia de cada persona en la boleta del mes (ADR-068), con el
+   * bono de antiguedad del mes completo como lo paga la planilla:
+   * `gemmatex_inventory.rrhh.payroll.api.integration_day_values`. Quien no
+   * esta no tiene boleta ese mes. null si ese ERP no tiene el metodo.
+   */
+  async valoresDelDia(anio: number, mes: number): Promise<Map<string, ValorDiaErp> | null> {
+    try {
+      const r = await this.pedir<{ message: Record<string, ValorDiaErp> | null }>(
+        '/api/method/gemmatex_inventory.rrhh.payroll.api.integration_day_values',
+        { year: String(anio), month: String(mes) },
+      );
+      return new Map(Object.entries(r.message ?? {}));
+    } catch (e) {
+      if (sinMetodo(e)) return null;
+      throw e;
+    }
+  }
+
+  /**
    * El estado de los anticipos segun el ERP (ADR-068, contrato E2 con
    * `gemmatex_inventory.staff_advances.integration_status`): lo pagado, cada
    * devolucion en caja y cada cuota descontada en una boleta confirmada, y el
-   * saldo. Un ERP sin ese metodo responde 404 o 417.
+   * saldo. Con un ERP sin ese metodo, `sinMetodo(error)`.
    */
   async estadoAdelantos(nombres: string[]): Promise<Record<string, EstadoAdelantoErp>> {
     if (!nombres.length) return {};

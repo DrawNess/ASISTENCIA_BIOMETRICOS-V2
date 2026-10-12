@@ -147,6 +147,15 @@ export function montoPorDias(dias: number, sueldoMensual: number): number {
   return Math.round(((dias * sueldoMensual) / 30) * 100 + Number.EPSILON) / 100;
 }
 
+/**
+ * Lo mismo con el valor del dia de la boleta (ADR-068): dias x valor del dia,
+ * al centavo y el medio centavo para arriba, como lo redondea el ERP. Se
+ * cuenta en centavos para que 0,5 x 100,01 no quede en 50,00.
+ */
+export function montoPorValorDia(dias: number, valorDia: number): number {
+  return Math.round(dias * Math.round(valorDia * 100) + 1e-6) / 100;
+}
+
 /** "HH:MM" o "HH:MM:SS" -> minutos del dia. */
 export function minutosDeHora(h: string): number {
   const [hh, mm, ss] = h.split(':').map(Number);

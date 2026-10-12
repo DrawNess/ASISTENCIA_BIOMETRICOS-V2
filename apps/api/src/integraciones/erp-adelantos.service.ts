@@ -4,7 +4,7 @@ import type { ErpEnvio, Prisma } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { config } from '../config';
 import { erpActivo, leerAjusteErp } from './ajuste-erp';
-import { ErpnextCliente, ErrorDelErp, type EstadoAdelantoErp } from './erpnext.cliente';
+import { ErpnextCliente, ErrorDelErp, sinMetodo, type EstadoAdelantoErp } from './erpnext.cliente';
 import { AvisosPlataService, bs } from './avisos-plata.service';
 
 /** Lo que la app lee de un Employee Advance. */
@@ -157,7 +157,9 @@ export class ErpAdelantosService {
     const seguras = filas.filter((f) => propios.has(f.id));
     if (!seguras.length) return;
     // Con el estado del ERP (contrato E2, ADR-068) no se deduce nada: se lee. Sin el, se deduce como antes.
-    const lecturas = (await this.leerEstado(seguras, zona, ahora)) ?? (await this.deducir(empresaId, seguras, zona, ahora));
+    const leido = await this.leerEstado(seguras, zona, ahora);
+    if (leido === false) return;
+    const lecturas = leido ?? (await this.deducir(empresaId, seguras, zona, ahora));
     if (!lecturas) return;
     const paraLaCuenta: Array<{ f: (typeof filas)[number]; v: DatosCuenta }> = [];
     for (const f of seguras) {
@@ -249,20 +251,23 @@ export class ErpAdelantosService {
    * Como lo cuenta el ERP (contrato E2, ADR-068): lo pagado y su fecha, cada
    * devolucion en caja y cada cuota descontada en una boleta, y el saldo. Da lo
    * mismo antes y despues de que el asiento de la planilla cite el anticipo.
-   * null si ese ERP no tiene el metodo (se deduce como antes) o no responde.
+   * null si ese ERP no tiene el metodo (se deduce como antes); false si el
+   * ERP fallo (no se toca nada: deducir podria contar dos veces).
    */
-  private async leerEstado(filas: FilaAdelanto[], zona: string, ahora: Date): Promise<Map<number, Lectura> | null> {
+  private async leerEstado(filas: FilaAdelanto[], zona: string, ahora: Date): Promise<Map<number, Lectura> | null | false> {
     if (Date.now() < this.sinEstadoHasta) return null;
     let estados: Record<string, EstadoAdelantoErp>;
     try {
       estados = await this.erp.estadoAdelantos(filas.map((f) => f.erpAdelanto!));
     } catch (e) {
-      if (e instanceof ErrorDelErp && (e.estadoHttp === 404 || e.estadoHttp === 417)) {
+      if (sinMetodo(e)) {
         // Se vuelve a preguntar en una hora: el ERP puede actualizarse sin reiniciar la app.
         this.sinEstadoHasta = Date.now() + 3_600_000;
         this.log.log('El ERP no tiene el estado de los anticipos (E2): se deduce de las boletas');
-      } else this.log.warn(`No se pudo leer el estado de los anticipos: ${(e as Error).message}`);
-      return null;
+        return null;
+      }
+      this.log.warn(`No se pudo leer el estado de los anticipos: ${(e as Error).message}`);
+      return false;
     }
     const dia = (fecha: string) => instanteDesdeErp(`${fecha} 12:00:00`, zona);
     const lecturas = new Map<number, Lectura>();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { montoPorDias, sancionPorAtrasos, sancionesDelMes, type DiaParaSancion } from './sanciones';
+import { montoPorDias, montoPorValorDia, sancionPorAtrasos, sancionesDelMes, type DiaParaSancion } from './sanciones';
 
 const dia = (fecha: string, x: Partial<DiaParaSancion> = {}): DiaParaSancion => ({
   fecha,
@@ -89,5 +89,19 @@ describe('montoPorDias', () => {
     expect(montoPorDias(0.5, 4500)).toBe(75);
     expect(montoPorDias(2, 3700)).toBe(246.67);
     expect(montoPorDias(0, 3700)).toBe(0);
+  });
+});
+
+describe('montoPorValorDia', () => {
+  it('días × valor del día de la boleta, al centavo', () => {
+    expect(montoPorValorDia(2, 123.33)).toBe(246.66);
+    expect(montoPorValorDia(1.5, 150)).toBe(225);
+    expect(montoPorValorDia(0, 123.33)).toBe(0);
+  });
+
+  it('el medio centavo va para arriba, como en el ERP', () => {
+    expect(montoPorValorDia(0.5, 100.01)).toBe(50.01);
+    expect(montoPorValorDia(0.5, 246.67)).toBe(123.34);
+    expect(montoPorValorDia(3.5, 41.15)).toBe(144.03);
   });
 });

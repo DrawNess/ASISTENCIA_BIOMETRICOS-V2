@@ -9,8 +9,8 @@
       <button
         type="button"
         class="pm-btn pm-btn-primario pm-btn-pildora"
-        [disabled]="!d.conErp || trabajando()"
-        [title]="d.conErp ? '' : 'Con la integración con el ERP prendida'"
+        [disabled]="!d.conErp || !!d.sinLeer?.length || trabajando()"
+        [title]="!d.conErp ? 'Con la integración con el ERP prendida' : d.sinLeer?.length ? 'Falta leer del ERP ' + d.sinLeer.join(' y ') : ''"
         (click)="confirmando.set(true)"
       >
         <i aria-hidden="true" class="pi pi-send"></i>Mandar a la planilla del ERP
@@ -43,6 +43,16 @@
     <p class="pm-muted">Calculando…</p>
   } @else if (datos(); as d) {
     @let t = totales();
+    <!-- Sin las boletas o las suspensiones del ERP no se manda (ADR-068) -->
+    @if (d.sinLeer?.length) {
+      <div class="pd-aviso pd-aviso-malo mb-3" role="alert">
+        <i aria-hidden="true" class="pi pi-exclamation-circle"></i>
+        <div>
+          <strong>No se pudo leer del ERP {{ d.sinLeer.join(' ni ') }}.</strong>
+          Sin eso los días pueden estar mal (una suspensión contaría como falta): no se puede mandar hasta leerlo. Vuelve a cargar en un momento.
+        </div>
+      </div>
+    }
     <!-- Lo pagado que no se esta cobrando (ADR-064): va arriba de todo -->
     @if (fuera().length) {
       <div class="pd-aviso pd-aviso-malo mb-3" role="alert">

@@ -3101,4 +3101,14 @@ Librerías nuevas: `cached_network_image`, `visibility_detector`,
     se mandaron, o se mandaron y no entraron (`sanciones_fuera`);
   - boletas con otros días sin goce que la app (`boleta_dias_distintos`).
 - Los avisos los manda `AvisosPlataService` (en `ErpModule`).
+- **El valor del día como la boleta:** cada día de sanción vale el
+  `day_value` de `gemmatex_inventory.rrhh.payroll.api.integration_day_values`
+  (básico más antigüedad del mes completo, ÷ 30, medio centavo para arriba;
+  `montoPorValorDia`). Quien no está en la respuesta no tiene boleta ese mes,
+  y no se le manda nada. Un ERP sin el método: sueldo de la ficha ÷ 30.
+- **Solo se cae a lo de antes si el ERP no tiene el método** (`sinMetodo`:
+  el texto de Frappe "Failed to get method…"). Cualquier otro error, aunque
+  sea el mismo 417:
+  - el estado de los anticipos no se deduce: no se toca nada;
+  - las boletas o las suspensiones sin leer frenan "Mandar a la planilla".
 

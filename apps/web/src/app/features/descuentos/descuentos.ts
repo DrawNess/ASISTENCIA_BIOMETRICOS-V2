@@ -92,6 +92,8 @@ interface Mes {
   ultimo: string;
   completo: boolean;
   conErp: boolean;
+  /** Lo que no se pudo leer del ERP (las boletas, las suspensiones): sin eso no se manda (ADR-068). */
+  sinLeer: string[];
   componentes: { atrasos: string; inasistencias: string; adelanto: string; prestamo: string };
   personas: Persona[];
 }

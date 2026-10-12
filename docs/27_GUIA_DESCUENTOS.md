@@ -44,8 +44,12 @@ ADR-061.
     sin red, sin sincronizar), no la gente.
 - **Sin ninguna marca en el mes:** no se sanciona solo, porque puede ser
   alguien que no marca.
-- **Cada día de sanción** es el sueldo ÷ 30. El sueldo se lee del ERP al
-  mandar: básico más bono de la ficha.
+- **Cada día de sanción vale lo que el día en la boleta** (ADR-068): básico
+  más el bono de antigüedad del mes, ÷ 30, al centavo. El ERP lo da al
+  mandar. Un ERP que todavía no lo da: el sueldo de la ficha ÷ 30.
+- **Si no se pudo leer del ERP** las boletas o las suspensiones, la pantalla
+  lo dice en rojo y no deja mandar: sin las suspensiones, un día de
+  suspensión contaría como falta.
 - **El mes en curso** se cuenta hasta ayer.
 
 ## Paso a paso, cada mes

@@ -7,6 +7,7 @@ import {
   cuotaDelMes,
   mesTexto,
   montoPorDias,
+  montoPorValorDia,
   planillaDesdeErp,
   sancionesDelMes,
   type DiaParaSancion,
@@ -19,7 +20,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ReportesService } from '../reportes/reportes.service';
 import { config } from '../config';
 import { erpActivo, leerAjusteErp } from '../integraciones/ajuste-erp';
-import { ErpnextCliente, ErrorDelErp } from '../integraciones/erpnext.cliente';
+import { ErpnextCliente, ErrorDelErp, type ValorDiaErp } from '../integraciones/erpnext.cliente';
 import { ErpAdelantosService } from '../integraciones/erp-adelantos.service';
 
 /**
@@ -68,8 +69,9 @@ export interface AjusteDescuento {
  * Descuentos del mes (ADR-061): las sanciones del articulo 45 (atrasos e
  * inasistencias, con el motor de asistencia) y los adelantos pagados por
  * descontar. RRHH los revisa, los ajusta y los manda a la planilla del ERP
- * como Salario Adicional (Additional Salary) del mes. El monto (dias x sueldo
- * / 30) se calcula con el sueldo del ERP al momento de mandar y no se guarda.
+ * como Salario Adicional (Additional Salary) del mes. El monto (dias x valor
+ * del dia) se calcula con el valor del dia de la boleta del ERP al momento de
+ * mandar (ADR-068) y no se guarda; un ERP sin ese dato usa el sueldo / 30.
  * Los permisos sin goce no van aca: el ERP los descuenta solo, por la licencia
  * sin goce que ya manda la app (ADR-051).
  */
@@ -148,6 +150,8 @@ export class DescuentosService {
     const boletaDe = new Map<string, { nombre: string; confirmada: boolean; diasPagados: number | null; diasSinGoce: number | null }>();
     // Las suspensiones del ERP (su modulo de disciplina): dias sin goce que no son falta (ADR-068).
     const suspensionesDe = new Map<string, Array<{ desde: string; hasta: string }>>();
+    // Lo que no se pudo leer del ERP: sin eso no se manda nada (ADR-068).
+    const sinLeer: string[] = [];
     if (conErp) {
       try {
         for (const b of await this.erp.boletasDelMes(vinculos.map((v) => v.erpEmpleado!), desde, ultimo)) {
@@ -161,6 +165,7 @@ export class DescuentosService {
         }
       } catch (e) {
         this.log.warn(`No se pudieron leer las boletas de ${mes}: ${(e as Error).message}`);
+        sinLeer.push('las boletas del mes');
       }
       try {
         for (const x of await this.erp.suspensiones(desde, ultimo)) {
@@ -169,7 +174,9 @@ export class DescuentosService {
           suspensionesDe.set(x.employee, lista);
         }
       } catch (e) {
+        // Sin ellas, un dia de suspension contaria como falta.
         this.log.warn(`No se pudieron leer las suspensiones de ${mes}: ${(e as Error).message}`);
+        sinLeer.push('las suspensiones');
       }
     }
     const ingreso = new Map(fichas.map((f) => [f.empleadoId, f.fechaIngreso ? f.fechaIngreso.toISOString().slice(0, 10) : null]));
@@ -277,15 +284,16 @@ export class DescuentosService {
       };
     });
 
-    // El admin ve tambien los montos (salen del sueldo, que solo ve el admin).
+    // El admin ve tambien los montos (salen del sueldo, que solo ve el admin), con el mismo valor del dia que se manda.
     let montos: Map<number, { atrasos: number; inasistencias: number; sueldo: number }> | null = null;
     if (conMontos && conErp) {
       montos = new Map();
       const conDescuento = personas.filter((p) => p.erpEmpleado && (p.atrasos.final > 0 || p.inasistencias.final > 0));
+      const valores = conDescuento.length ? await this.valoresDelDia(mes).catch(() => null) : null;
       for (const p of conDescuento) {
-        const fila = await this.erp.planillaDe(p.erpEmpleado!).catch(() => null);
-        const sueldo = fila ? planillaDesdeErp(fila).totalGanado : 0;
-        montos.set(p.empleadoId, { sueldo, atrasos: montoPorDias(p.atrasos.final, sueldo), inasistencias: montoPorDias(p.inasistencias.final, sueldo) });
+        const base = await this.baseDelDia(p.erpEmpleado!, valores).catch(() => null);
+        if (!base) continue;
+        montos.set(p.empleadoId, { sueldo: base.sueldo, atrasos: base.monto(p.atrasos.final), inasistencias: base.monto(p.inasistencias.final) });
       }
     }
     return {
@@ -295,6 +303,7 @@ export class DescuentosService {
       ultimo,
       completo,
       conErp,
+      sinLeer,
       componentes: COMPONENTES_DESCUENTO,
       personas: personas.map((p) => ({ ...p, montos: montos?.get(p.empleadoId) ?? null })),
     };
@@ -332,7 +341,12 @@ export class DescuentosService {
     const compania = (await leerAjusteErp(this.prisma, u.empresaId)).compania || config.erp.compania;
     if (!compania) throw new BadRequestException('Falta elegir la compañía del ERP');
     const datos = await this.calcular(u.empresaId, mes, false);
+    if (datos.sinLeer.length) {
+      throw new BadRequestException(`No se pudo leer del ERP ${datos.sinLeer.join(' ni ')}: no se manda nada hasta poder leerlo. Prueba de nuevo en un momento.`);
+    }
     const fechaPlanilla = datos.ultimo;
+    // El valor del dia de cada boleta del mes (ADR-068); null con un ERP que no lo da.
+    const valores = await this.valoresDelDia(mes);
     const r = { mandados: 0, iguales: 0, anulados: 0, errores: [] as Array<{ nombre: string; concepto: string; error: string }> };
     // Un anticipo cuyo estado de cuenta no cuadra con el ERP no se descuenta hasta revisarlo (ADR-068).
     const sinCuadrar = await this.adelantosErp.sinCuadrar(datos.personas.flatMap((p) => p.adelantos.map((a) => a.id)));
@@ -344,7 +358,7 @@ export class DescuentosService {
       const bloquear = (concepto: string) => {
         r.errores.push({ nombre: p.nombre, concepto, error: `La boleta de ${mes} ya está confirmada en el ERP (${cerrada}): no se le puede sumar ni quitar nada` });
       };
-      let sueldo: number | null = null;
+      let base: BaseDelDia | null = null;
       for (const c of ['atrasos', 'inasistencias'] as Sancion[]) {
         const dias = p[c].final;
         const clave = `${p.empleadoId}:${mes}:${c}:`;
@@ -376,13 +390,19 @@ export class DescuentosService {
         try {
           let documento: string | null = null;
           if (dias > 0) {
-            sueldo ??= await this.sueldo(p.erpEmpleado);
-            if (!sueldo) throw new ErrorDelErp('No tiene sueldo cargado en el ERP', null, true);
+            base ??= await this.baseDelDia(p.erpEmpleado, valores);
+            if (!base.sueldo) {
+              throw new ErrorDelErp(
+                valores ? 'El ERP no le arma boleta este mes: le falta el haber básico o la fecha de ingreso, o no trabajó ningún día' : 'No tiene sueldo cargado en el ERP',
+                null,
+                true,
+              );
+            }
             documento = await this.erp.crear('Additional Salary', {
               employee: p.erpEmpleado,
               company: compania,
               salary_component: COMPONENTES_DESCUENTO[c],
-              amount: montoPorDias(dias, sueldo),
+              amount: base.monto(dias),
               payroll_date: fechaPlanilla,
               overwrite_salary_structure_amount: 1,
               docstatus: 1,
@@ -522,9 +542,26 @@ export class DescuentosService {
     }
   }
 
-  private async sueldo(erpEmpleado: string): Promise<number> {
+  /** El valor del dia de cada boleta del mes, del ERP (ADR-068); null si ese ERP no lo da. */
+  private valoresDelDia(mes: string): Promise<Map<string, ValorDiaErp> | null> {
+    const [a, m] = mes.split('-').map(Number) as [number, number];
+    return this.erp.valoresDelDia(a, m);
+  }
+
+  /**
+   * Con que se calcula el monto de un dia de sancion: el valor del dia de la
+   * boleta (basico + antiguedad del mes, / 30), como la planilla del ERP. Un
+   * ERP que no lo da: el sueldo de la ficha / 30, como antes. Sueldo 0 si no
+   * tiene boleta o sueldo.
+   */
+  private async baseDelDia(erpEmpleado: string, valores: Map<string, ValorDiaErp> | null): Promise<BaseDelDia> {
+    if (valores) {
+      const v = valores.get(erpEmpleado);
+      return { sueldo: v ? v.basic + v.seniority : 0, monto: (dias) => (v ? montoPorValorDia(dias, v.day_value) : 0) };
+    }
     const fila = await this.erp.planillaDe(erpEmpleado);
-    return fila ? planillaDesdeErp(fila).totalGanado : 0;
+    const sueldo = fila ? planillaDesdeErp(fila).totalGanado : 0;
+    return { sueldo, monto: (dias) => montoPorDias(dias, sueldo) };
   }
 
   private guardar(
@@ -547,6 +584,12 @@ export class DescuentosService {
       data: { empresaId: u.empresaId, usuarioId: u.id, accion, entidad: 'descuento_mes', entidadId, despues: JSON.parse(JSON.stringify(detalle)) },
     });
   }
+}
+
+/** El sueldo del mes y como sale el monto de N dias de sancion. */
+interface BaseDelDia {
+  sueldo: number;
+  monto: (dias: number) => number;
 }
 
 /** El ERP solo acepta un Salario Adicional de quien ya tiene asignacion salarial (la crea la planilla del mes). */
