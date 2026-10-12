@@ -3069,3 +3069,36 @@ Librerías nuevas: `cached_network_image`, `visibility_detector`,
     (`rrhh.discipline.integration_suspensions`) y no las toma como falta;
   - avisa si la boleta restó otros días.
 
+**Agregado el 2026-10-12: avisos de cada movimiento de plata.**
+- **Lo que pidió el usuario:** "Revisar y tener alertas de cada pago y
+  descuento. Estamos manejando dinero aquí, mucho cuidado."
+- **Antes de creerle al ERP,** la app revisa cada documento:
+  - tiene que ser de la misma persona (la que recibió el envío) y tener en
+    el motivo la marca de la misma solicitud;
+  - si no coincide, o el documento ya no está, la app no toca nada: no lo
+    da por anulado ni toma pagos de ahí;
+  - avisa a RR.HH. y a los admin (`adelanto_erp_distinto`).
+  Hace falta porque el ERP local se restauró de una copia y volvió a
+  numerar los anticipos: otro documento con el mismo nombre no puede mover
+  la plata de nadie.
+- **Cada pago, devolución y cuota descontada nueva** se avisa:
+  - a la persona (`adelanto_movimiento`), con lo que le queda por devolver.
+    El aviso del pago le pide avisar a RR.HH. si no lo recibió;
+  - a RR.HH. (`adelanto_movimiento_rrhh`); las cuotas de un mes van en un
+    solo aviso.
+  Se avisa solo lo que se anotó en ese momento (`createManyAndReturn`), así
+  dos lecturas a la vez no avisan dos veces.
+- **Si el estado de cuenta no cuadra** con el anticipo (lo pagado menos lo
+  devuelto, al centavo):
+  - se avisa a RR.HH. y a los admin (`adelanto_no_cuadra`), una vez por
+    cada diferencia;
+  - Descuentos del mes no manda su cuota hasta revisarlo.
+- **El control de cobros de cada día** suma tres avisos a RR.HH., una vez
+  por mes y grupo de personas:
+  - descuentos que no llegaron al ERP o no se pudieron cambiar, de quien
+    tiene la boleta abierta (`descuentos_con_error`);
+  - sanciones por atrasos o faltas que una boleta confirmada no tiene: no
+    se mandaron, o se mandaron y no entraron (`sanciones_fuera`);
+  - boletas con otros días sin goce que la app (`boleta_dias_distintos`).
+- Los avisos los manda `AvisosPlataService` (en `ErpModule`).
+

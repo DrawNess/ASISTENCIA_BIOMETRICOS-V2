@@ -63,6 +63,17 @@ adelantos) y el ADR-062 (los préstamos en cuotas).
   - "Descuentos por mandar": algo pagado sin mandar a la planilla del mes;
   - "Una boleta salió sin descontar": la boleta se confirmó sin la cuota.
   Los mismos avisos están arriba en Descuentos del mes.
+- **Avisos de cada movimiento de plata (ADR-068):**
+  - la persona recibe uno cuando contabilidad le paga, cuando se le
+    descuenta una cuota y cuando devuelve en caja, con lo que le queda por
+    devolver. Si le avisan un pago que no recibió, tiene que decírselo a
+    RR.HH.;
+  - RR.HH. recibe los mismos (las cuotas de un mes en un solo aviso);
+  - si un estado de cuenta no cuadra, RR.HH. y el admin reciben un aviso,
+    y su cuota no se manda a la planilla hasta revisarlo.
+- **Si el documento del ERP no es el que mandó la app** (es de otra persona,
+  de otra solicitud o ya no está), la app no toca el anticipo y avisa a
+  RR.HH. y al admin. Pasa si el ERP se restaura de una copia vieja.
 
 ## Préstamos en cuotas
 

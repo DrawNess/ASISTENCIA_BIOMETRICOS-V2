@@ -68,6 +68,11 @@ interface NotifPayload {
   por?: string;
   /** Lo que escribió contabilidad al observar o rechazar un anticipo (ADR-068). */
   nota?: string | null;
+  /** Avisos de plata (ADR-068): lo que queda por devolver y lo que no cuadra. */
+  debe?: string;
+  saldado?: boolean;
+  esperado?: string;
+  pagado?: string;
 }
 
 /** "2026-10-09" → "09/10" */
@@ -75,6 +80,20 @@ const diaMes = (f?: string): string => (f ? `${f.slice(8, 10)}/${f.slice(5, 7)}`
 
 /** Un anticipo o prestamo abre su pagina en Solicitudes (ADR-063). */
 const rutaAdelanto = (p: NotifPayload): string => (p.adelantoId ? `/permisos/adelantos/${p.adelantoId}` : '/permisos');
+
+/** Los avisos de un mes de la planilla abren Descuentos del mes. */
+const rutaDescuentos = (p: NotifPayload): string => (p.mes ? `/descuentos?mes=${p.mes}` : '/descuentos');
+
+/** "la boleta de Ana" / "las boletas de 4 personas (Ana, Luis, Eva...)". */
+function boletasDe(p: NotifPayload): string {
+  const nombres = p.nombres ?? [];
+  if (p.cantidad === 1 && nombres[0]) return `la boleta de ${nombres[0]}`;
+  const lista = nombres.length ? ` (${nombres.join(', ')}${(p.cantidad ?? 0) > nombres.length ? '...' : ''})` : '';
+  return `las boletas de ${p.cantidad ?? 'varias'} personas${lista}`;
+}
+
+/** "el anticipo" / "el préstamo". */
+const queAdelanto = (p: NotifPayload): string => (p.prestamo ? 'el préstamo' : 'el anticipo');
 
 /** Los avisos del tablon abren ese anuncio en su detalle. */
 function rutaAnuncio(p: NotifPayload): string {
@@ -130,6 +149,41 @@ const AVISOS: Record<
           : `Contabilidad rechazó el anticipo o préstamo${p.nota ? `: "${p.nota}"` : ''}. Quedó anulado.`,
     ruta: rutaAdelanto,
   },
+  // Cada movimiento de plata que se ve en el ERP (ADR-068): a la persona y a RRHH
+  adelanto_movimiento: {
+    titulo: 'Tu anticipo o préstamo',
+    detalle: (p) => {
+      const queda = p.saldado ? ' Ya no debes nada.' : p.debe ? ` Te quedan ${p.debe} por devolver.` : '';
+      if (p.tipo === 'pago') return `Contabilidad te pagó ${queAdelanto(p)} de ${p.monto ?? ''}. Si no lo recibiste, avisa a RRHH.`;
+      if (p.tipo === 'devolucion') return `Se registró tu devolución de ${p.monto ?? ''} en caja o banco.${queda}`;
+      return `Se descontaron ${p.monto ?? ''} de tu boleta de ${p.mesTexto ?? 'este mes'}.${queda}`;
+    },
+    ruta: rutaAdelanto,
+  },
+  adelanto_movimiento_rrhh: {
+    titulo: 'Anticipos y préstamos',
+    detalle: (p) => {
+      if (p.tipo === 'pago') return `Contabilidad pagó ${queAdelanto(p)} de ${p.de ?? 'alguien'}: ${p.monto ?? ''}.`;
+      if (p.tipo === 'devolucion') return `${p.de ?? 'Alguien'} devolvió ${p.monto ?? ''} de ${queAdelanto(p)} en caja o banco.`;
+      if (p.cantidad === 1) return `Se descontó la cuota de ${p.nombres?.[0] ?? 'alguien'} en la boleta de ${p.mesTexto ?? ''} (${p.total ?? ''}).`;
+      return `Se descontaron ${p.cantidad ?? 'varias'} cuotas en las boletas de ${p.mesTexto ?? ''} (${p.total ?? ''}).`;
+    },
+    ruta: (p) => (p.adelantoId ? rutaAdelanto(p) : rutaDescuentos(p)),
+  },
+  adelanto_no_cuadra: {
+    titulo: 'Un estado de cuenta no cuadra',
+    detalle: (p) =>
+      `${queAdelanto(p).replace(/^e/, 'E')} de ${p.de ?? 'alguien'} no cuadra: por sus movimientos debe ${p.debe ?? ''} y por lo que dice el ERP, ${p.esperado ?? ''}${p.pagado && p.monto && p.pagado !== p.monto ? ` (se pagaron ${p.pagado} de ${p.monto} aprobados)` : ''}. Revísalo antes de descontar o pagar.`,
+    ruta: rutaAdelanto,
+  },
+  adelanto_erp_distinto: {
+    titulo: 'Un anticipo no coincide con el ERP',
+    detalle: (p) =>
+      p.motivo === 'no_esta'
+        ? `${queAdelanto(p).replace(/^e/, 'E')} de ${p.de ?? 'alguien'} (${p.documento ?? ''}) ya no está en el ERP. La app no lo tocó: revísalo con contabilidad.`
+        : `${p.documento ?? 'El documento'} del ERP es de ${p.motivo === 'otra_persona' ? 'otra persona' : 'otra solicitud'}, no ${queAdelanto(p)} de ${p.de ?? 'alguien'}. La app no tomó nada de ahí: revísalo con sistemas.`,
+    ruta: rutaAdelanto,
+  },
   adelanto_aprobado: {
     titulo: 'Adelanto aprobado',
     detalle: () => 'RRHH aprobo tu pedido. Finanzas lo va a pagar.',
@@ -145,7 +199,26 @@ const AVISOS: Record<
     titulo: 'Una boleta salió sin descontar',
     detalle: (p) =>
       `La boleta de ${p.mesTexto ?? ''} de ${p.de ?? 'alguien'} se confirmó sin ${p.prestamo ? 'la cuota del préstamo' : 'el anticipo'} (${p.monto ?? ''}).${p.documento ? ` Hay que anular ${p.documento} en el ERP.` : ' Va en la planilla siguiente.'}`,
-    ruta: (p) => (p.mes ? `/descuentos?mes=${p.mes}` : '/descuentos'),
+    ruta: rutaDescuentos,
+  },
+  // El control de cada dia sobre las sanciones y las boletas (ADR-068)
+  descuentos_con_error: {
+    titulo: 'Descuentos que no llegaron al ERP',
+    detalle: (p) =>
+      `Hay descuentos de ${p.mesTexto ?? 'este mes'} que no llegaron al ERP o no se pudieron cambiar, en ${boletasDe(p)}. Vuelve a mandarlos antes de confirmar la planilla.`,
+    ruta: rutaDescuentos,
+  },
+  sanciones_fuera: {
+    titulo: 'Una boleta salió sin la sanción',
+    detalle: (p) =>
+      `${boletasDe(p).replace(/^l/, 'L')} de ${p.mesTexto ?? ''} se ${p.cantidad === 1 ? 'confirmó' : 'confirmaron'} sin el descuento por atrasos o faltas que decidió RRHH.`,
+    ruta: rutaDescuentos,
+  },
+  boleta_dias_distintos: {
+    titulo: 'Días sin goce distintos',
+    detalle: (p) =>
+      `${boletasDe(p).replace(/^l/, 'L')} de ${p.mesTexto ?? ''} no ${p.cantidad === 1 ? 'tiene' : 'tienen'} los mismos días sin goce que la app. Revísalo antes de confirmar la planilla.`,
+    ruta: rutaDescuentos,
   },
   marca_fuera_alerta: {
     titulo: 'Marca de afuera para mirar',

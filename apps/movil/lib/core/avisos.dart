@@ -138,6 +138,50 @@ import 'modelos.dart';
       detalle: 'Se revisa en Descuentos del mes, en la web.',
       ruta: null,
     ),
+    // Cada movimiento de plata que se ve en el ERP (ADR-068)
+    'adelanto_movimiento' => (
+      titulo: 'Tu anticipo o préstamo',
+      detalle: switch (s('tipo')) {
+        'pago' => 'Contabilidad te pagó ${siNo(p['prestamo']) ? 'el préstamo' : 'el anticipo'} de ${s('monto') ?? ''}. Si no lo recibiste, avisa a RR.HH.',
+        'devolucion' => 'Se registró tu devolución de ${s('monto') ?? ''} en caja o banco.${_queda(p)}',
+        _ => 'Se descontaron ${s('monto') ?? ''} de tu boleta de ${s('mesTexto') ?? 'este mes'}.${_queda(p)}',
+      },
+      ruta: adelanto,
+    ),
+    'adelanto_movimiento_rrhh' => (
+      titulo: 'Anticipos y préstamos',
+      detalle: switch (s('tipo')) {
+        'pago' => 'Contabilidad pagó el anticipo o préstamo de $de: ${s('monto') ?? ''}.',
+        'devolucion' => '$de devolvió ${s('monto') ?? ''} en caja o banco.',
+        _ => 'Se descontaron cuotas en las boletas de ${s('mesTexto') ?? 'este mes'} (${s('total') ?? ''}).',
+      },
+      ruta: p['adelantoId'] != null ? adelanto : null,
+    ),
+    'adelanto_no_cuadra' => (
+      titulo: 'Un estado de cuenta no cuadra',
+      detalle: 'El anticipo o préstamo de $de no cuadra con el ERP. Se revisa en la web.',
+      ruta: adelanto,
+    ),
+    'adelanto_erp_distinto' => (
+      titulo: 'Un anticipo no coincide con el ERP',
+      detalle: 'La app no tocó el anticipo o préstamo de $de. Se revisa en la web.',
+      ruta: adelanto,
+    ),
+    'descuentos_con_error' => (
+      titulo: 'Descuentos que no llegaron al ERP',
+      detalle: 'Se revisa en Descuentos del mes, en la web.',
+      ruta: null,
+    ),
+    'sanciones_fuera' => (
+      titulo: 'Una boleta salió sin la sanción',
+      detalle: 'Se revisa en Descuentos del mes, en la web.',
+      ruta: null,
+    ),
+    'boleta_dias_distintos' => (
+      titulo: 'Días sin goce distintos',
+      detalle: 'Se revisa en Descuentos del mes, en la web.',
+      ruta: null,
+    ),
     'erp_control' => (
       titulo: 'Control del ERP',
       detalle: 'El control de anoche encontró algo para revisar. Se ve en la web.',
@@ -145,6 +189,13 @@ import 'modelos.dart';
     ),
     _ => (titulo: 'Aviso', detalle: 'Tienes un aviso nuevo.', ruta: null),
   };
+}
+
+/// Lo que le queda por devolver, despues de un movimiento de su anticipo.
+String _queda(Map<String, dynamic> p) {
+  if (siNo(p['saldado'])) return ' Ya no debes nada.';
+  final debe = texto(p['debe']);
+  return debe == null ? '' : ' Te quedan $debe por devolver.';
 }
 
 String _cuanto(Map<String, dynamic> p) {

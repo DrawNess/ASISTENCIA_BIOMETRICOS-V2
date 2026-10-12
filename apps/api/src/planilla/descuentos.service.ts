@@ -334,6 +334,8 @@ export class DescuentosService {
     const datos = await this.calcular(u.empresaId, mes, false);
     const fechaPlanilla = datos.ultimo;
     const r = { mandados: 0, iguales: 0, anulados: 0, errores: [] as Array<{ nombre: string; concepto: string; error: string }> };
+    // Un anticipo cuyo estado de cuenta no cuadra con el ERP no se descuenta hasta revisarlo (ADR-068).
+    const sinCuadrar = await this.adelantosErp.sinCuadrar(datos.personas.flatMap((p) => p.adelantos.map((a) => a.id)));
 
     for (const p of datos.personas) {
       if (!p.erpEmpleado) continue;
@@ -411,6 +413,12 @@ export class DescuentosService {
         const concepto = a.cuotas > 1 ? 'prestamo' : 'adelanto';
         if (cerrada) {
           bloquear(concepto);
+          continue;
+        }
+        if (sinCuadrar.has(a.id)) {
+          const error = 'Su estado de cuenta no cuadra con el ERP: revísalo en la solicitud antes de descontar';
+          r.errores.push({ nombre: p.nombre, concepto, error });
+          await this.guardar(u, p.empleadoId, mes, 'adelanto', clave, { adelantoId: a.id, estado: 'error', ultimoError: error });
           continue;
         }
         try {

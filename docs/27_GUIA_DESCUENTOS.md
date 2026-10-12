@@ -94,6 +94,16 @@ ADR-061.
 - **En la campana, todos los días desde las 8:** los mismos avisos, del mes
   anterior y del actual. "Por mandar" sale cuando ya hay borradores de la
   planilla o se acerca el fin de mes.
+- **También en la campana (ADR-068),** una vez por mes y grupo de
+  personas:
+  - "Descuentos que no llegaron al ERP": hubo un error al mandar, o un
+    cambio no se pudo hacer, y la boleta sigue abierta. Vuelve a mandar;
+  - "Una boleta salió sin la sanción": la boleta se confirmó sin el
+    descuento por atrasos o faltas que decidió RR.HH.;
+  - "Días sin goce distintos": la boleta restó otros días sin goce que la
+    app. Revísalo antes de confirmar la planilla.
+- **Un anticipo cuyo estado de cuenta no cuadra** no se manda: queda con
+  error hasta revisarlo en su página.
 
 ## Después de mandar
 
