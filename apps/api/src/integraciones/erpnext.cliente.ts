@@ -107,6 +107,28 @@ export interface CheckinErp {
  * existe): reintentar no sirve. Si no, es de red, del servidor o de la clave,
  * y se reintenta (ADR-048).
  */
+/** Un anticipo como lo cuenta el ERP (ADR-068, contrato E2). */
+export interface EstadoAdelantoErp {
+  docstatus: number;
+  status: string | null;
+  amount: number;
+  /** Lo que dijo contabilidad: 'Por aprobar', 'Aprobado', 'Observado' o 'Rechazado'. */
+  finance: string | null;
+  note: string | null;
+  paid: number;
+  /** Fecha real del pago (YYYY-MM-DD). */
+  paid_on: string | null;
+  payment: string | null;
+  /** Devoluciones en caja o banco, cada una con su comprobante. */
+  returns: Array<{ document: string; date: string; amount: number }>;
+  returned: number;
+  /** Cuotas descontadas en boletas confirmadas; `posted` si el asiento de la planilla ya la cobro. */
+  payroll: Array<{ slip: string; additional_salary: string; month: string; date: string; amount: number; posted: boolean }>;
+  discounted: number;
+  claimed: number;
+  balance: number;
+}
+
 export class ErrorDelErp extends BadGatewayException {
   constructor(
     mensaje: string,
@@ -342,18 +364,44 @@ export class ErpnextCliente {
    * Las boletas sin anular de un mes de estos empleados (ADR-061): a una
    * boleta confirmada ya no se le puede sumar un descuento.
    */
-  async boletasDelMes(empleados: string[], desde: string, hasta: string): Promise<Array<{ name: string; employee: string; docstatus: number }>> {
+  async boletasDelMes(
+    empleados: string[],
+    desde: string,
+    hasta: string,
+  ): Promise<Array<{ name: string; employee: string; docstatus: number; custom_gx_days_paid?: number | null; custom_gx_unpaid_days?: number | null }>> {
     if (!empleados.length) return [];
-    return this.lista(
-      'Salary Slip',
-      ['name', 'employee', 'docstatus'],
-      [
-        ['employee', 'in', empleados],
-        ['start_date', '<=', hasta],
-        ['end_date', '>=', desde],
-        ['docstatus', '<', 2],
-      ],
-    );
+    const filtros = [
+      ['employee', 'in', empleados],
+      ['start_date', '<=', hasta],
+      ['end_date', '>=', desde],
+      ['docstatus', '<', 2],
+    ];
+    try {
+      // Los dias pagados y los sin goce que resto la planilla (ADR-068), para compararlos con los de la app.
+      return await this.lista('Salary Slip', ['name', 'employee', 'docstatus', 'custom_gx_days_paid', 'custom_gx_unpaid_days'], filtros);
+    } catch (e) {
+      // Un ERP sin esos campos: solo la boleta.
+      if (e instanceof ErrorDelErp && e.permanente) return this.lista('Salary Slip', ['name', 'employee', 'docstatus'], filtros);
+      throw e;
+    }
+  }
+
+  /**
+   * Las suspensiones del modulo de disciplina del ERP que se cruzan con el
+   * periodo (ADR-068, `gemmatex_inventory.rrhh.discipline.integration_suspensions`):
+   * dias sin goce que no son falta. Un ERP sin ese metodo no tiene ninguna.
+   */
+  async suspensiones(desde: string, hasta: string): Promise<Array<{ employee: string; from_date: string; to_date: string; name: string }>> {
+    try {
+      const r = await this.pedir<{ message: Array<{ employee: string; from_date: string; to_date: string; name: string }> | null }>(
+        '/api/method/gemmatex_inventory.rrhh.discipline.integration_suspensions',
+        { start: desde, end: hasta },
+      );
+      return r.message ?? [];
+    } catch (e) {
+      if (e instanceof ErrorDelErp && (e.estadoHttp === 404 || e.estadoHttp === 417)) return [];
+      throw e;
+    }
   }
 
   /**
@@ -372,6 +420,21 @@ export class ErpnextCliente {
       ],
     );
     return new Map(filas.map((f) => [f.additional_salary, { boleta: f.name, fecha: f.posting_date, conNomina: !!f.payroll_entry }]));
+  }
+
+  /**
+   * El estado de los anticipos segun el ERP (ADR-068, contrato E2 con
+   * `gemmatex_inventory.staff_advances.integration_status`): lo pagado, cada
+   * devolucion en caja y cada cuota descontada en una boleta confirmada, y el
+   * saldo. Un ERP sin ese metodo responde 404 o 417.
+   */
+  async estadoAdelantos(nombres: string[]): Promise<Record<string, EstadoAdelantoErp>> {
+    if (!nombres.length) return {};
+    const r = await this.pedir<{ message: Record<string, EstadoAdelantoErp> | null }>(
+      '/api/method/gemmatex_inventory.staff_advances.integration_status',
+      { names: JSON.stringify(nombres) },
+    );
+    return r.message ?? {};
   }
 
   // ---------- genericos (fase 4, ADR-051) ----------

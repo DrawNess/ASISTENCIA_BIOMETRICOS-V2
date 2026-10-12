@@ -11,6 +11,8 @@ import {
   sancionesDelMes,
   type DiaParaSancion,
   type SancionMes,
+  DIAS_MES_COMERCIAL,
+  diasSinGoceMes30,
 } from '@asistencia/domain';
 import type { DescuentoMes } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
@@ -143,14 +145,31 @@ export class DescuentosService {
     const finDelMes = Date.parse(`${ultimo}T23:59:59Z`);
     const enElMes = adelantos.filter((a) => !a.pagadoEn || a.pagadoEn.getTime() <= finDelMes || filas.some((f) => f.adelantoId === a.id));
     // La boleta del mes de cada persona en el ERP: confirmada, ya no se le suma nada.
-    const boletaDe = new Map<string, { nombre: string; confirmada: boolean }>();
+    const boletaDe = new Map<string, { nombre: string; confirmada: boolean; diasPagados: number | null; diasSinGoce: number | null }>();
+    // Las suspensiones del ERP (su modulo de disciplina): dias sin goce que no son falta (ADR-068).
+    const suspensionesDe = new Map<string, Array<{ desde: string; hasta: string }>>();
     if (conErp) {
       try {
         for (const b of await this.erp.boletasDelMes(vinculos.map((v) => v.erpEmpleado!), desde, ultimo)) {
-          if (!boletaDe.has(b.employee) || b.docstatus === 1) boletaDe.set(b.employee, { nombre: b.name, confirmada: b.docstatus === 1 });
+          if (!boletaDe.has(b.employee) || b.docstatus === 1)
+            boletaDe.set(b.employee, {
+              nombre: b.name,
+              confirmada: b.docstatus === 1,
+              diasPagados: b.custom_gx_days_paid ?? null,
+              diasSinGoce: b.custom_gx_unpaid_days ?? null,
+            });
         }
       } catch (e) {
         this.log.warn(`No se pudieron leer las boletas de ${mes}: ${(e as Error).message}`);
+      }
+      try {
+        for (const x of await this.erp.suspensiones(desde, ultimo)) {
+          const lista = suspensionesDe.get(x.employee) ?? [];
+          lista.push({ desde: x.from_date < desde ? desde : x.from_date, hasta: x.to_date > ultimo ? ultimo : x.to_date });
+          suspensionesDe.set(x.employee, lista);
+        }
+      } catch (e) {
+        this.log.warn(`No se pudieron leer las suspensiones de ${mes}: ${(e as Error).message}`);
       }
     }
     const ingreso = new Map(fichas.map((f) => [f.empleadoId, f.fechaIngreso ? f.fechaIngreso.toISOString().slice(0, 10) : null]));
@@ -164,6 +183,8 @@ export class DescuentosService {
 
     const personas = reporte.map((e) => {
       const desdeIngreso = ingreso.get(e.empleadoId) ?? null;
+      const suspensiones = suspensionesDe.get(erpDe.get(e.empleadoId) ?? '') ?? [];
+      const suspendido = (fecha: string) => suspensiones.some((x) => x.desde <= fecha && fecha <= x.hasta);
       const dias: DiaParaSancion[] = e.dias
         .filter((d) => !desdeIngreso || d.fecha >= desdeIngreso)
         .map((d) => {
@@ -172,7 +193,8 @@ export class DescuentosService {
             fecha: d.fecha,
             laborable: d.laborable,
             feriado: !!d.feriadoNombre,
-            justificado: d.permiso,
+            // Un dia de suspension no es falta: ya es sin goce en la planilla del ERP.
+            justificado: d.permiso || suspendido(d.fecha),
             nMarcas: d.nMarcas,
             retrasoMin: d.retrasoMin,
             tardeMin: entrada?.marca ? Math.max(0, minutosDeHora(entrada.marca) - minutosDeHora(entrada.esperado)) : null,
@@ -239,14 +261,18 @@ export class DescuentosService {
         inasistencias,
         motivoAjuste: motivo,
         adelantos: suyos,
-        // La planilla del ERP (mes de 30) no baja sola los dias sin goce: RRHH los resta de los dias pagados.
-        sinGoce: sinGoce
-          .filter((p) => p.empleadoId === e.empleadoId)
-          .map((p) => {
-            const d = p.fechaDesde.toISOString().slice(0, 10) < desde ? desde : p.fechaDesde.toISOString().slice(0, 10);
-            const h = p.fechaHasta.toISOString().slice(0, 10) > ultimo ? ultimo : p.fechaHasta.toISOString().slice(0, 10);
-            return { desde: d, hasta: h, dias: p.medioDia ? 0.5 : (Date.parse(h) - Date.parse(d)) / 86_400_000 + 1 };
-          }),
+        // Los dias sin goce, contados como la planilla del ERP (mes de 30, ADR-068): permisos y suspensiones.
+        ...sinGoceDe(
+          [
+            ...sinGoce
+              .filter((p) => p.empleadoId === e.empleadoId)
+              .map((p) => ({ desde: p.fechaDesde.toISOString().slice(0, 10), hasta: p.fechaHasta.toISOString().slice(0, 10), medioDia: p.medioDia, tipo: 'permiso' as const })),
+            ...suspensiones.map((x) => ({ ...x, medioDia: false, tipo: 'suspension' as const })),
+          ],
+          mes,
+          desde,
+          ultimo,
+        ),
         boleta: boletaDe.get(erpDe.get(e.empleadoId) ?? '') ?? null,
       };
     });
@@ -522,3 +548,24 @@ function mensajeDeMandar(e: Error): string {
   }
   return e.message;
 }
+
+/** Los periodos sin goce del mes y su cuenta en el mes de 30, como la planilla del ERP (ADR-068). */
+function sinGoceDe(
+  periodos: Array<{ desde: string; hasta: string; medioDia: boolean; tipo: 'permiso' | 'suspension' }>,
+  mes: string,
+  desde: string,
+  ultimo: string,
+) {
+  const total = diasSinGoceMes30(periodos, mes);
+  return {
+    sinGoce: periodos.map((p) => ({
+      desde: p.desde < desde ? desde : p.desde,
+      hasta: p.hasta > ultimo ? ultimo : p.hasta,
+      dias: diasSinGoceMes30([p], mes),
+      tipo: p.tipo,
+    })),
+    diasSinGoce: total,
+    diasPagados: DIAS_MES_COMERCIAL - total,
+  };
+}
+

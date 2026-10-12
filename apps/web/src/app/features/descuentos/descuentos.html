@@ -130,8 +130,11 @@
                   }
                   @if (diasSinGoce(p); as n) {
                     <span class="vc-sub">
-                      {{ dias(n) }} {{ n === 1 ? 'día' : 'días' }} sin goce ({{ rangosSinGoce(p) }}): en la planilla van {{ dias(30 - n) }} días pagados
+                      {{ dias(n) }} {{ n === 1 ? 'día' : 'días' }} sin goce ({{ rangosSinGoce(p) }}): en la planilla van {{ dias(p.diasPagados) }} días pagados
                     </span>
+                  }
+                  @if (boletaNoCoincide(p)) {
+                    <span class="pm-pill vc-pill-amarillo mt-1">La boleta del ERP resta {{ dias(p.boleta!.diasSinGoce!) }} días sin goce y aquí van {{ dias(p.diasSinGoce) }}: revisa los permisos</span>
                   }
                 </td>
                 <td class="vc-der">
@@ -238,8 +241,8 @@
         Artículo 45 del reglamento interno: los minutos de atraso de la primera entrada, después de 5 de tolerancia, se
         acumulan en el mes (31 a 45: medio día; 46 a 60: 1; 61 a 90: 2; 91 a 120: 3; 121 o más: 4). Llegar más de 30 minutos
         tarde es medio día de inasistencia (1 día de sanción) y no venir es un día (2), que ya incluyen el día no trabajado.
-        Un permiso aprobado lo justifica, y un día en que nadie de la sucursal marcó queda para revisar. Cada día de sanción es el sueldo ÷ 30. Los permisos sin goce no van aquí: la Planilla
-        del mes del ERP paga 30 días y RRHH resta los días sin goce de los días pagados. En el ERP van como Salario Adicional: "{{ d.componentes.atrasos }}", "{{ d.componentes.inasistencias }}" y
+        Un permiso aprobado o una suspensión del ERP lo justifica, y un día en que nadie de la sucursal marcó queda para revisar. Cada día de sanción es el sueldo ÷ 30. Los permisos sin goce no van aquí: la Planilla
+        del mes del ERP cuenta un mes de 30 y resta sola los días sin goce y las suspensiones; con un ERP que todavía no lo hace, los resta RRHH. En el ERP van como Salario Adicional: "{{ d.componentes.atrasos }}", "{{ d.componentes.inasistencias }}" y
         "{{ d.componentes.adelanto }}"; cada cuota de un préstamo, como "{{ d.componentes.prestamo }}".
       </p>
     </section>

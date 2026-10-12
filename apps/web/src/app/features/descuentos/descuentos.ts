@@ -73,9 +73,12 @@ interface Persona {
   /** Adelantos (cuotas 1) y prestamos (la cuota de este mes, ADR-062). */
   adelantos: Array<{ id: number; documentoErp: string; cuotas: number; numero: number; pendiente: number; envio: Envio | null }>;
   /** Permisos sin goce del mes: la planilla del ERP no los resta sola. */
-  sinGoce: Array<{ desde: string; hasta: string; dias: number }>;
-  /** La boleta del mes en el ERP, si ya se armo. */
-  boleta: { nombre: string; confirmada: boolean } | null;
+  /** Permisos sin goce y suspensiones del ERP, contados como la planilla (mes de 30, ADR-068). */
+  sinGoce: Array<{ desde: string; hasta: string; dias: number; tipo: 'permiso' | 'suspension' }>;
+  diasSinGoce: number;
+  diasPagados: number;
+  /** La boleta del mes en el ERP, si ya se armo, con lo que ella resto. */
+  boleta: { nombre: string; confirmada: boolean; diasPagados: number | null; diasSinGoce: number | null } | null;
   /** Solo para el admin. */
   montos: { atrasos: number; inasistencias: number; sueldo: number } | null;
 }
@@ -257,11 +260,18 @@ export class Descuentos implements OnInit {
   }
 
   diasSinGoce(p: Persona): number {
-    return p.sinGoce.reduce((s, x) => s + x.dias, 0);
+    return p.diasSinGoce;
   }
 
   rangosSinGoce(p: Persona): string {
-    return p.sinGoce.map((x) => (x.desde === x.hasta ? this.fecha(x.desde).slice(0, 5) : `${this.fecha(x.desde).slice(0, 5)} al ${this.fecha(x.hasta).slice(0, 5)}`)).join(', ');
+    return p.sinGoce
+      .map((x) => (x.desde === x.hasta ? this.fecha(x.desde).slice(0, 5) : `${this.fecha(x.desde).slice(0, 5)} al ${this.fecha(x.hasta).slice(0, 5)}`) + (x.tipo === 'suspension' ? ' suspensión' : ''))
+      .join(', ');
+  }
+
+  /** Si la boleta del ERP resto otros dias sin goce que los de la app (ADR-068). */
+  boletaNoCoincide(p: Persona): boolean {
+    return p.boleta?.diasSinGoce !== null && p.boleta?.diasSinGoce !== undefined && Math.abs(p.boleta.diasSinGoce - p.diasSinGoce) > 0.001;
   }
 
   textoEnvio(e: Envio | null): string {

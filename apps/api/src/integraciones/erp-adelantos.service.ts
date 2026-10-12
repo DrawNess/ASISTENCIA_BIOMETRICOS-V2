@@ -4,7 +4,7 @@ import type { ErpEnvio, Prisma } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { config } from '../config';
 import { erpActivo, leerAjusteErp } from './ajuste-erp';
-import { ErpnextCliente, ErrorDelErp } from './erpnext.cliente';
+import { ErpnextCliente, ErrorDelErp, type EstadoAdelantoErp } from './erpnext.cliente';
 
 /** Lo que la app lee de un Employee Advance. */
 interface AdelantoErp {
@@ -140,19 +140,107 @@ export class ErpAdelantosService {
       },
     });
     if (!filas.length) return;
+    const zona = (await this.prisma.client.empresa.findUnique({ where: { id: empresaId }, select: { timezone: true } }))?.timezone ?? 'America/La_Paz';
+    const ahora = new Date();
+    // Con el estado del ERP (contrato E2, ADR-068) no se deduce nada: se lee. Sin el, se deduce como antes.
+    const lecturas = (await this.leerEstado(filas, zona, ahora)) ?? (await this.deducir(empresaId, filas, zona, ahora));
+    if (!lecturas) return;
+    const paraLaCuenta: Array<{ f: (typeof filas)[number]; v: DatosCuenta }> = [];
+    for (const f of filas) {
+      const l = lecturas.get(f.id)!;
+      const cambioContabilidad = l.contabilidad !== f.erpContabilidad || l.nota !== f.erpContabilidadNota;
+      if (l.estado !== f.estado || l.devuelto !== Number(f.devuelto) || l.erpEstado !== f.erpEstado || !f.erpRevisado || cambioContabilidad) {
+        await this.prisma.client.adelanto.update({
+          where: { id: f.id },
+          data: {
+            estado: l.estado,
+            devuelto: l.devuelto,
+            erpEstado: l.erpEstado,
+            erpRevisado: ahora,
+            erpContabilidad: l.contabilidad,
+            erpContabilidadNota: l.nota,
+            ...(l.pagadoEn && !f.pagadoEn ? { pagadoEn: l.pagadoEn } : {}),
+            ...(l.estado === 'descontado' && !f.descontadoEn ? { descontadoEn: ahora } : {}),
+          },
+        });
+      }
+      if (l.contabilidad && l.contabilidad !== f.erpContabilidad && AVISO_CONTABILIDAD[l.contabilidad])
+        await this.avisarContabilidad(f, l.contabilidad, l.nota);
+      if (l.cuenta) paraLaCuenta.push({ f, v: l.cuenta });
+    }
+    await this.anotarCuenta(empresaId, paraLaCuenta);
+  }
+
+  /**
+   * Como lo cuenta el ERP (contrato E2, ADR-068): lo pagado y su fecha, cada
+   * devolucion en caja y cada cuota descontada en una boleta, y el saldo. Da lo
+   * mismo antes y despues de que el asiento de la planilla cite el anticipo.
+   * null si ese ERP no tiene el metodo (se deduce como antes) o no responde.
+   */
+  private async leerEstado(filas: FilaAdelanto[], zona: string, ahora: Date): Promise<Map<number, Lectura> | null> {
+    if (Date.now() < this.sinEstadoHasta) return null;
+    let estados: Record<string, EstadoAdelantoErp>;
+    try {
+      estados = await this.erp.estadoAdelantos(filas.map((f) => f.erpAdelanto!));
+    } catch (e) {
+      if (e instanceof ErrorDelErp && (e.estadoHttp === 404 || e.estadoHttp === 417)) {
+        // Se vuelve a preguntar en una hora: el ERP puede actualizarse sin reiniciar la app.
+        this.sinEstadoHasta = Date.now() + 3_600_000;
+        this.log.log('El ERP no tiene el estado de los anticipos (E2): se deduce de las boletas');
+      } else this.log.warn(`No se pudo leer el estado de los anticipos: ${(e as Error).message}`);
+      return null;
+    }
+    const dia = (fecha: string) => instanteDesdeErp(`${fecha} 12:00:00`, zona);
+    const lecturas = new Map<number, Lectura>();
+    for (const f of filas) {
+      const d = estados[f.erpAdelanto!];
+      const pagado = d && d.docstatus !== 2 && d.paid > 0.005;
+      // Si alla ya no esta (lo borraron), se trata como anulado.
+      const estado: EstadoAdelanto = !d || d.docstatus === 2 ? 'anulado' : pagado ? (d.balance <= 0.005 ? 'descontado' : 'pagado') : 'aprobado';
+      const pagadoEn = f.pagadoEn ?? (pagado ? (d.paid_on ? dia(d.paid_on) : ahora) : null);
+      const ultima = d?.returns.at(-1);
+      lecturas.set(f.id, {
+        estado,
+        devuelto: pagado ? redondear(d.paid - d.balance) : Number(f.devuelto),
+        erpEstado: d?.status ?? 'Borrado',
+        pagadoEn,
+        contabilidad: d?.finance || null,
+        nota: d?.note || null,
+        cuenta:
+          d && pagadoEn && pagado
+            ? {
+                pagado: d.paid,
+                pagadoEn,
+                cuotas: d.payroll.map((c) => ({ adicional: c.additional_salary, monto: c.amount, mes: c.month, boleta: c.slip, fecha: c.date, conNomina: c.posted })),
+                enCaja: d.returned,
+                cuandoErp: ultima ? dia(ultima.date) : ahora,
+              }
+            : null,
+      });
+    }
+    return lecturas;
+  }
+
+  /** Hasta cuando no se pregunta el estado al ERP (no lo tiene). */
+  private sinEstadoHasta = 0;
+
+  /**
+   * Sin el estado del ERP (antes de ADR-068): se deduce de lo que el ERP dice
+   * del adelanto y de las cuotas mandadas que ya estan en boletas confirmadas.
+   * null si el ERP no responde.
+   */
+  private async deducir(empresaId: number, filas: FilaAdelanto[], zona: string, ahora: Date): Promise<Map<number, Lectura> | null> {
     let delErp: AdelantoErp[];
     try {
       delErp = await this.leer(filas.map((f) => f.erpAdelanto!));
     } catch (e) {
       this.log.warn(`No se pudo leer el estado de los adelantos: ${(e as Error).message}`);
-      return;
+      return null;
     }
     const porNombre = new Map(delErp.map((d) => [d.name, d]));
     const enBoleta = await this.cuotasEnBoletas(empresaId, filas.map((f) => f.id));
-    if (enBoleta === null) return;
-    const zona = (await this.prisma.client.empresa.findUnique({ where: { id: empresaId }, select: { timezone: true } }))?.timezone ?? 'America/La_Paz';
-    const ahora = new Date();
-    const paraLaCuenta: Array<{ f: (typeof filas)[number]; v: DatosCuenta }> = [];
+    if (enBoleta === null) return null;
+    const lecturas = new Map<number, Lectura>();
     for (const f of filas) {
       const d = porNombre.get(f.erpAdelanto!);
       const cuotas = enBoleta.get(f.id) ?? [];
@@ -171,29 +259,17 @@ export class ErpAdelantosService {
       // La fecha real del pago si la pantalla de contabilidad la dejo; si no, cuando cambio el adelanto.
       const fechaPago = d?.custom_gx_paid_on ? instanteDesdeErp(`${d.custom_gx_paid_on} 12:00:00`, zona) : cuandoErp;
       const pagadoEn = f.pagadoEn ?? (estado === 'pagado' || estado === 'descontado' ? fechaPago : null);
-      const contabilidad = d?.custom_gx_finance_status || null;
-      const nota = d?.custom_gx_finance_note || null;
-      const cambioContabilidad = contabilidad !== f.erpContabilidad || nota !== f.erpContabilidadNota;
-      if (estado !== f.estado || devuelto !== Number(f.devuelto) || (d?.status ?? null) !== f.erpEstado || !f.erpRevisado || cambioContabilidad) {
-        await this.prisma.client.adelanto.update({
-          where: { id: f.id },
-          data: {
-            estado,
-            devuelto,
-            erpEstado: d?.status ?? 'Borrado',
-            erpRevisado: ahora,
-            erpContabilidad: contabilidad,
-            erpContabilidadNota: nota,
-            ...(pagadoEn && !f.pagadoEn ? { pagadoEn } : {}),
-            ...(estado === 'descontado' && !f.descontadoEn ? { descontadoEn: ahora } : {}),
-          },
-        });
-      }
-      if (contabilidad && contabilidad !== f.erpContabilidad && AVISO_CONTABILIDAD[contabilidad])
-        await this.avisarContabilidad(f, contabilidad, nota);
-      if (d && pagadoEn) paraLaCuenta.push({ f, v: { pagado: Number(d.paid_amount ?? f.monto), pagadoEn, cuotas, enCaja, cuandoErp } });
+      lecturas.set(f.id, {
+        estado,
+        devuelto,
+        erpEstado: d?.status ?? 'Borrado',
+        pagadoEn,
+        contabilidad: d?.custom_gx_finance_status || null,
+        nota: d?.custom_gx_finance_note || null,
+        cuenta: d && pagadoEn ? { pagado: Number(d.paid_amount ?? f.monto), pagadoEn, cuotas, enCaja, cuandoErp } : null,
+      });
     }
-    await this.anotarCuenta(empresaId, paraLaCuenta);
+    return lecturas;
   }
 
   /** Los adelantos del ERP, con lo de contabilidad si ese ERP ya lo tiene (ADR-068). */
@@ -332,6 +408,20 @@ export class ErpAdelantosService {
     }
     return porAdelanto;
   }
+}
+
+/** Un adelanto en curso, como esta en la app. */
+type FilaAdelanto = Prisma.AdelantoGetPayload<Record<string, never>>;
+
+/** Como quedo un adelanto despues de mirar el ERP. */
+interface Lectura {
+  estado: EstadoAdelanto;
+  devuelto: number;
+  erpEstado: string;
+  pagadoEn: Date | null;
+  contabilidad: string | null;
+  nota: string | null;
+  cuenta: DatosCuenta | null;
 }
 
 /** Lo que el estado de cuenta necesita saber de un adelanto, al leerlo del ERP. */

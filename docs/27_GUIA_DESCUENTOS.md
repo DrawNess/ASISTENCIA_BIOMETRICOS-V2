@@ -60,10 +60,17 @@ ADR-061.
    inasistencias, de a medio día, con el motivo. Por ejemplo, una ausencia
    en el puesto con su memorándum, o una justificación. "Volver a lo
    calculado" deshace el ajuste.
-4. **Mira los días sin goce.** La planilla del ERP paga 30 días aunque haya
-   un permiso sin goce. La app dice cuántos tiene cada persona ("en la
-   planilla van 29 días pagados"). Esos días se restan en la planilla del
-   ERP, no aquí.
+4. **Mira los días sin goce.** No van como descuento: la planilla del ERP
+   los resta de los días pagados (ADR-068). La app dice cuántos tiene cada
+   persona ("en la planilla van 29 días pagados"), contados como la planilla:
+   - sobre un mes de 30: el día 31 no cuenta, y febrero que termina sin goce
+     se completa hasta el 30;
+   - los que se solapan cuentan una vez, y el medio día vale 0,5;
+   - también las **suspensiones** del módulo de disciplina del ERP. Un día de
+     suspensión no es falta: no se sanciona.
+
+   Si la boleta del ERP restó otros días, la app lo avisa en amarillo. Con
+   un ERP que todavía no los resta solo, los resta RRHH en la planilla.
 5. **"Mandar a la planilla del ERP".** Va un descuento por persona y
    concepto, con fecha del último día del mes:
    - "Descuento por atrasos";

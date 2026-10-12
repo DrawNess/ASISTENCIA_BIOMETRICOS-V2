@@ -3037,3 +3037,35 @@ Librerías nuevas: `cached_network_image`, `visibility_detector`,
   Tiene que salir junto con el cambio de asistencia que lee el saldo del ERP.
 - El usuario de integración en el ERP: gemmatex-dev se reemplazó el
   2026-10-10 por una copia de producción y lo perdió.
+
+**Agregado el 2026-10-12: la sincronización con la planilla del ERP.**
+- **Lo que pidió el usuario:** "que contabilidad tenga listo todo para
+  aprobar … todo con descuentos, faltas y demás"; después, "no aceptes a
+  ciegas". Se repasó lo decidido:
+  - los descuentos los decide RRHH (ADR-061);
+  - contabilidad aprueba el pago de los anticipos y el asiento de la
+    planilla;
+  - una falta son 2 días de sanción con el día no trabajado incluido
+    (art. 45).
+  Se descartó que contabilidad apruebe los descuentos.
+- **Reparto con ERP-CAMBIOS** (el plan lo revisó asistencia):
+  - el asiento de la planilla separa una línea por cuota (a nombre del
+    trabajador, citando el anticipo) y las multas (cuenta "Multas al
+    personal", la elige contabilidad);
+  - la planilla resta sola los días sin goce y las suspensiones
+    (`custom_gx_unpaid_days`);
+  - su setup crea los 4 componentes y el permiso de anular un Salario
+    Adicional;
+  - la lista de feriados la sigue creando asistencia.
+- **Asistencia:**
+  - lee el estado de cada anticipo del ERP
+    (`staff_advances.integration_status`, contrato E2): pagado y fecha,
+    devoluciones, cuotas en boletas y saldo. Así no cuenta dos veces cuando
+    el asiento de la planilla cite el anticipo;
+  - con un ERP sin ese método, deduce como antes;
+  - cuenta los días sin goce con la regla del mes de 30
+    (`diasSinGoceMes30`);
+  - lee las suspensiones
+    (`rrhh.discipline.integration_suspensions`) y no las toma como falta;
+  - avisa si la boleta restó otros días.
+
