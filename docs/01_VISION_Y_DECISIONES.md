@@ -3112,3 +3112,27 @@ Librerías nuevas: `cached_network_image`, `visibility_detector`,
   - el estado de los anticipos no se deduce: no se toca nada;
   - las boletas o las suspensiones sin leer frenan "Mandar a la planilla".
 
+**Agregado el 2026-10-12: quién paga, la observación y el recibo.**
+- **Dónde se paga:** el usuario confirmó que solo en Tesorería y Cajas →
+  Pagos ("Anticipos al personal"). Gastos y Presupuestos → Solicitudes de
+  pago queda para aceptar, observar, rechazar y ver el estado de cuenta. Así
+  nadie lo hace todo: RRHH aprueba, contabilidad acepta, Tesorería paga.
+- **"Observado" ya no queda colgado:** RRHH lo responde desde la solicitud
+  (`POST /adelantos/:id/responder`, no el suyo). La respuesta va al ERP por
+  el contrato E3 (`staff_advances.integration_answer(name, request, answer,
+  by)`) y vuelve a "Por aprobar". El ERP revisa que sea la misma solicitud;
+  la misma respuesta otra vez no cambia nada, y si contabilidad ya decidió o
+  ya se respondió otra cosa, lo rechaza con un mensaje que RRHH ve. La
+  respuesta queda en el adelanto (`rrhh_respuesta`, migración
+  `20261012180000_adelanto_respuesta_rrhh`) y en la auditoría; si
+  contabilidad lo vuelve a observar, se borra para responder de nuevo.
+- **El recibo:** con el anticipo aceptado (o ya pagado, como copia), la
+  persona y RRHH imprimen desde la solicitud la hoja "Recibo de anticipo de
+  sueldo" o "de préstamo al personal": monto en letras (`montoEnLetras`),
+  cuotas, la autorización de descuento por planilla y de lo que falte en la
+  liquidación, y las firmas de quien recibe y de Tesorería. Tesorería la
+  exige como adjunto para pagar un anticipo (lo hace el ERP). El texto de la
+  autorización lo tiene que revisar RRHH.
+- Los textos de la app dejan de decir "Finanzas lo paga": contabilidad lo
+  acepta y Tesorería lo paga.
+

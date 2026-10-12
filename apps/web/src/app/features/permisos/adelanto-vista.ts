@@ -35,6 +35,8 @@ export interface AdelantoDto {
     /** Lo que dijo contabilidad en el ERP (ADR-068); null en un ERP sin esa pantalla. */
     contabilidad: 'Por aprobar' | 'Aprobado' | 'Observado' | 'Rechazado' | null;
     nota: string | null;
+    /** Lo que RRHH le respondió a contabilidad cuando lo observó. */
+    respuesta: { texto: string; por: string; en: string | null } | null;
   } | null;
   /** Solo en la lista de RRHH: lo que debe hoy y si entra en el tope. */
   debe?: number;
@@ -110,9 +112,10 @@ export function lineaAdelanto(a: AdelantoDto): string {
       return `Con RR.HH. ${haceCuanto(a.creado)}`;
     case 'aprobado':
       if (a.erp?.contabilidad === 'Observado') return `Contabilidad lo observó${a.erp.nota ? `: “${a.erp.nota}”` : ''}`;
-      if (a.erp?.contabilidad === 'Aprobado') return 'Contabilidad lo aceptó: falta el pago';
+      if (a.erp?.contabilidad === 'Aprobado') return 'Contabilidad lo aceptó: falta el pago en Tesorería';
+      if (a.erp?.contabilidad === 'Por aprobar' && a.erp.respuesta) return 'RR.HH. respondió: lo revisa Contabilidad de nuevo';
       if (a.erp?.contabilidad === 'Por aprobar') return 'Aprobado por RR.HH.: lo revisa Contabilidad';
-      return a.resueltoEn ? `Aprobado el ${diaMes(a.resueltoEn)}: lo paga Finanzas` : 'Aprobado: lo paga Finanzas';
+      return a.resueltoEn ? `Aprobado el ${diaMes(a.resueltoEn)}: falta pagar` : 'Aprobado: falta pagar';
     case 'pagado':
       return a.devuelto > 0 ? `Descontado ${bs(a.devuelto)} de ${bs(a.monto)}` : 'Se descuenta en la planilla';
     case 'descontado':

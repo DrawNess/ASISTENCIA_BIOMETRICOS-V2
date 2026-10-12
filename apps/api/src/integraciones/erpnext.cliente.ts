@@ -444,6 +444,19 @@ export class ErpnextCliente {
   }
 
   /**
+   * RRHH responde lo que contabilidad observo en un anticipo (ADR-068,
+   * contrato E3): el anticipo vuelve a "Por aprobar" con la respuesta. Lo
+   * revisa por la solicitud; la misma respuesta otra vez no cambia nada. Con
+   * un ERP sin el metodo, `sinMetodo(error)`.
+   */
+  async responderObservacion(nombre: string, solicitud: number, respuesta: string, quien: string): Promise<void> {
+    await this.pedir('/api/method/gemmatex_inventory.staff_advances.integration_answer', undefined, {
+      metodo: 'POST',
+      cuerpo: { name: nombre, request: String(solicitud), answer: respuesta, by: quien.slice(0, 140) },
+    });
+  }
+
+  /**
    * El valor del dia de cada persona en la boleta del mes (ADR-068), con el
    * bono de antiguedad del mes completo como lo paga la planilla:
    * `gemmatex_inventory.rrhh.payroll.api.integration_day_values`. Quien no

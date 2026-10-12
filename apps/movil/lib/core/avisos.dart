@@ -42,7 +42,7 @@ import 'modelos.dart';
     ),
     'adelanto_aprobado' => (
       titulo: 'Adelanto aprobado',
-      detalle: 'RR.HH. aprobó tu pedido. Finanzas lo va a pagar.',
+      detalle: 'RR.HH. aprobó tu pedido. Ahora lo revisa contabilidad y lo paga Tesorería.',
       ruta: adelanto,
     ),
     'adelanto_contabilidad' => (

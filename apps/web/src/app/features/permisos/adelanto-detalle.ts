@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
@@ -35,7 +36,19 @@ interface DetalleAdelanto extends Omit<AdelantoDto, 'debe' | 'limite'> {
     /** Si cuadra con lo que dice el adelanto; si no, hay algo que revisar. */
     cuadra: boolean;
   };
-  puede: { aprobar: boolean; rechazar: boolean; cancelar: boolean; marcarPagado: boolean; marcarDescontado: boolean };
+  puede: {
+    aprobar: boolean;
+    rechazar: boolean;
+    cancelar: boolean;
+    marcarPagado: boolean;
+    marcarDescontado: boolean;
+    /** RR.HH. responde lo que observó contabilidad (ADR-068). */
+    responder: boolean;
+    /** El recibo para firmar al recibir la plata. */
+    recibo: boolean;
+  };
+  /** Lo que el recibo necesita de la ficha; el carnet va en blanco (vive en el ERP). */
+  recibo: { pin: string; sucursal: string; cargo: string | null; montoLetras: string } | null;
 }
 
 interface Hito {
@@ -61,12 +74,15 @@ const ESTADO_ERP: Record<string, string> = {
 
 /**
  * Un anticipo o préstamo en Solicitudes (ADR-063), con el diseño del detalle
- * de permisos: el recorrido (pedido, RR.HH., pagado, descontado), el motivo,
- * lo que se descontó en cada planilla y, para RR.HH., si entra en el tope.
+ * de permisos: el recorrido (pedido, RR.HH., contabilidad, pagado,
+ * descontado), el motivo, lo que se descontó en cada planilla y, para RR.HH.,
+ * si entra en el tope. RR.HH. responde aquí lo que observó contabilidad, y
+ * cuando ya se puede pagar sale el recibo que se firma al recibir la plata
+ * (ADR-068).
  */
 @Component({
   selector: 'app-adelanto-detalle',
-  imports: [RouterLink, ButtonModule, DialogModule, InputTextModule],
+  imports: [RouterLink, DatePipe, ButtonModule, DialogModule, InputTextModule],
   templateUrl: './adelanto-detalle.html',
 })
 export class AdelantoDetalle implements OnInit {
@@ -81,6 +97,8 @@ export class AdelantoDetalle implements OnInit {
   readonly confirmandoAprobacion = signal(false);
   readonly rechazando = signal(false);
   readonly motivoRechazo = signal('');
+  readonly respondiendo = signal(false);
+  readonly respuesta = signal('');
   readonly sinFoto = signal(false);
 
   readonly bs = bs;
@@ -124,17 +142,26 @@ export class AdelantoDetalle implements OnInit {
       return hitos;
     }
     const pagado = a.estado === 'pagado' || a.estado === 'descontado';
-    if (c && !pagado)
+    const r = a.erp?.respuesta;
+    if (c && !pagado) {
+      // Lo observó y RR.HH. ya respondió: la observación y la respuesta quedan en el camino
+      if (c === 'Por aprobar' && r) {
+        hitos.push(
+          { titulo: 'Observado', quien: 'Contabilidad', cuando: '', estado: 'hecho', detalle: a.erp?.nota ?? undefined },
+          { titulo: 'Respondido', quien: r.por, cuando: r.en ? diaMesHora(r.en) : '', estado: 'hecho', detalle: r.texto },
+        );
+      }
       hitos.push(
         c === 'Aprobado'
           ? { titulo: 'Aceptado', quien: 'Contabilidad', cuando: '', estado: 'hecho' }
           : c === 'Observado'
-            ? { titulo: 'Observado', quien: 'Contabilidad', cuando: 'Esperando', estado: 'actual', detalle: a.erp?.nota ?? undefined }
-            : { titulo: 'Contabilidad', quien: 'Lo revisa', cuando: 'Esperando', estado: 'actual' },
+            ? { titulo: 'Observado', quien: 'Contabilidad', cuando: 'Responde RR.HH.', estado: 'actual', detalle: a.erp?.nota ?? undefined }
+            : { titulo: 'Contabilidad', quien: r ? 'Lo revisa de nuevo' : 'Lo revisa', cuando: 'Esperando', estado: 'actual' },
       );
+    }
     hitos.push({
       titulo: 'Pagado',
-      quien: a.erp?.documento ? `Finanzas · ${a.erp.documento}` : 'Finanzas',
+      quien: a.erp?.documento ? `Tesorería · ${a.erp.documento}` : 'Tesorería',
       cuando: pagado ? (a.pagadoEn ? diaMesHora(a.pagadoEn) : 'Pagado') : a.estado === 'aprobado' && (!c || c === 'Aprobado') ? 'Falta pagar' : '',
       estado: pagado ? 'hecho' : a.estado === 'aprobado' && (!c || c === 'Aprobado') ? 'actual' : 'pendiente',
     });
@@ -233,5 +260,43 @@ export class AdelantoDetalle implements OnInit {
 
   marcar(estado: 'pagado' | 'descontado'): Promise<void> {
     return this.accion('marcar', { estado }, estado === 'pagado' ? 'Marcado como pagado' : 'Marcado como descontado');
+  }
+
+  async responder(): Promise<void> {
+    if (this.respuesta().trim().length < 5) {
+      this.toast.add({ severity: 'warn', summary: 'Escribe la respuesta para contabilidad' });
+      return;
+    }
+    await this.accion('responder', { respuesta: this.respuesta().trim() }, 'Respuesta enviada a contabilidad');
+    if (this.a()?.erp?.contabilidad !== 'Observado') this.respondiendo.set(false);
+  }
+
+  // ---------- el recibo (ADR-068) ----------
+
+  hoy(): Date {
+    return new Date();
+  }
+
+  imprimirRecibo(): void {
+    window.print();
+  }
+
+  /** "Anticipo de sueldo" / "Préstamo al personal en 3 cuotas". */
+  queEs(a: DetalleAdelanto): string {
+    return a.cuotas > 1 ? `Préstamo al personal en ${a.cuotas} cuotas mensuales` : 'Anticipo de sueldo';
+  }
+
+  /** La fila "Contabilidad" del recibo. */
+  textoContabilidad(a: DetalleAdelanto): string {
+    if (!a.erp?.documento) return 'Sin ERP: lo marca RR.HH.';
+    if (a.estado === 'aprobado') return `Aceptado en el ERP (${a.erp.documento})`;
+    return `Aceptado y pagado en el ERP (${a.erp.documento}): copia`;
+  }
+
+  /** Cómo se descuenta, en palabras del recibo. */
+  comoSeDescuenta(a: DetalleAdelanto): string {
+    if (a.cuotas <= 1) return 'entero, en la planilla del mes en que lo recibo';
+    const ultima = a.ultima !== a.cuota ? ` (la última de ${bs(a.ultima)})` : '';
+    return `en ${a.cuotas} cuotas mensuales de ${bs(a.cuota)}${ultima}, desde la planilla del mes en que lo recibo`;
   }
 }

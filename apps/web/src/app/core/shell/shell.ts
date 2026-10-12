@@ -186,7 +186,7 @@ const AVISOS: Record<
   },
   adelanto_aprobado: {
     titulo: 'Adelanto aprobado',
-    detalle: () => 'RRHH aprobo tu pedido. Finanzas lo va a pagar.',
+    detalle: () => 'RRHH aprobó tu pedido. Ahora lo revisa contabilidad y lo paga Tesorería.',
     ruta: rutaAdelanto,
   },
   cobros_sin_mandar: {

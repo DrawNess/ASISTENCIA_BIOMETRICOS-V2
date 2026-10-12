@@ -42,8 +42,8 @@ const SE_AVISA: TipoMovimiento[] = ['pago', 'devolucion', 'cuota_descontada'];
 /**
  * Adelantos de sueldo en el ERP (fase 7b, ADR-059). Un adelanto aprobado va
  * por la cola (`erp_envio`, tipo 'adelanto') y se crea confirmado como
- * Employee Advance, marcado "descontar del sueldo", para que Finanzas lo pague
- * desde el ERP. Despues la app solo lee su estado: pagado, descontado o
+ * Employee Advance, marcado "descontar del sueldo": contabilidad lo acepta y
+ * Tesoreria lo paga desde el ERP (ADR-068). Despues la app solo lee su estado: pagado, descontado o
  * anulado. La cuenta contable es la que contabilidad pone en la compania.
  */
 @Injectable()
@@ -177,6 +177,8 @@ export class ErpAdelantosService {
             erpRevisado: ahora,
             erpContabilidad: l.contabilidad,
             erpContabilidadNota: l.nota,
+            // Lo vuelve a observar: la respuesta anterior ya no es la que vale (queda en la auditoria y en el ERP).
+            ...(l.contabilidad === 'Observado' && f.erpContabilidad !== 'Observado' ? { rrhhRespuesta: null, rrhhRespuestaEn: null, rrhhRespuestaPorId: null } : {}),
             ...(l.pagadoEn && !f.pagadoEn ? { pagadoEn: l.pagadoEn } : {}),
             ...(l.estado === 'descontado' && !f.descontadoEn ? { descontadoEn: ahora } : {}),
           },
@@ -427,7 +429,7 @@ export class ErpAdelantosService {
     for (const { f, v } of lista) {
       const nuevaCaja = redondear(v.enCaja - (yaDevuelto.get(f.id) ?? 0));
       movimientos.push(
-        { empresaId, adelantoId: f.id, tipo: 'pago', clave: 'pago', fecha: v.pagadoEn, monto: v.pagado, documento: f.erpAdelanto, detalle: 'Pagado por Finanzas (ERP)' },
+        { empresaId, adelantoId: f.id, tipo: 'pago', clave: 'pago', fecha: v.pagadoEn, monto: v.pagado, documento: f.erpAdelanto, detalle: 'Pagado por Tesorería (ERP)' },
         ...mandadas
           .filter((m) => m.adelantoId === f.id)
           .map((m) => ({

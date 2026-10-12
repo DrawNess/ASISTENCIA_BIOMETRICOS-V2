@@ -609,7 +609,7 @@
           <h2>5 · Solicitudes al ERP</h2>
           <p class="text-gx-muted mt-1 text-sm">
             Lo que se pide y se aprueba en Solicitudes llega al ERP en tres partes: los permisos y las vacaciones como
-            licencias, el saldo de vacaciones de cada persona, y los anticipos y préstamos para que Finanzas los pague.
+            licencias, el saldo de vacaciones de cada persona, y los anticipos y préstamos para que contabilidad los acepte y Tesorería los pague.
             Cada parte tiene su casilla, porque cada una necesita algo distinto en el ERP.
           </p>
         </div>
@@ -882,10 +882,11 @@
           <h3 class="text-gx-heading text-base font-bold">Anticipos y préstamos</h3>
           <p class="text-gx-muted mt-1 text-sm">
             Cuando RRHH aprueba un anticipo o un préstamo, la app lo crea confirmado en el ERP como "Adelanto de empleado",
-            marcado para descontarlo del sueldo. Finanzas lo paga desde el ERP ("Crear → Pago") y la app lee si ya se pagó
-            y cuánto se descontó; las cuotas van a la planilla desde Descuentos del mes. La cuenta es la que contabilidad
-            pone en la compañía del ERP ("Cuenta de anticipo de empleados por defecto"). Se manda en el momento de
-            aprobar: lo aprobado con esto apagado queda solo en la app.
+            marcado para descontarlo del sueldo. Contabilidad lo acepta, lo observa o lo rechaza en Gastos y Presupuestos →
+            Solicitudes de pago, y Tesorería lo paga en Tesorería y Cajas → Pagos con el recibo firmado. La app lee si ya se
+            pagó y cuánto se descontó; las cuotas van a la planilla desde Descuentos del mes. Las cuentas (anticipo o
+            préstamo) las configura contabilidad en el ERP. Se manda en el momento de aprobar: lo aprobado con esto apagado
+            queda solo en la app.
           </p>
           <p class="text-gx-muted mt-1 text-xs">El usuario de integración necesita el rol "Expense Approver" en el ERP.</p>
         </div>

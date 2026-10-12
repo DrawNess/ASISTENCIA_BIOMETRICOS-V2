@@ -4,7 +4,7 @@
 } @else if (a(); as a) {
   @let t = estilo();
   <div class="permisos-v2 pd">
-    <div class="pd-pantalla" [class.pd-cerrada]="a.estado === 'cancelado' || a.estado === 'rechazado'">
+    <div class="no-print pd-pantalla" [class.pd-cerrada]="a.estado === 'cancelado' || a.estado === 'rechazado'">
       <div class="pd-barra">
         <a class="pd-volver" routerLink="/permisos"><i aria-hidden="true" class="pi pi-arrow-left"></i>Solicitudes</a>
         <span class="pm-muted">/</span>
@@ -20,6 +20,16 @@
         }
         @if (a.puede.marcarDescontado) {
           <button type="button" class="pm-btn pm-btn-suave pd-btn-alto" [disabled]="procesando()" (click)="marcar('descontado')">Marcar descontado</button>
+        }
+        @if (a.puede.recibo) {
+          <button type="button" class="pm-btn pm-btn-suave pd-btn-alto" (click)="imprimirRecibo()">
+            <i aria-hidden="true" class="pi pi-print"></i>Imprimir recibo
+          </button>
+        }
+        @if (a.puede.responder) {
+          <button type="button" class="pm-btn pm-btn-primario pd-btn-alto" [disabled]="procesando()" (click)="respuesta.set(''); respondiendo.set(true)">
+            <i aria-hidden="true" class="pi pi-reply"></i>Responder a contabilidad
+          </button>
         }
         @if (a.puede.aprobar) {
           <span class="pd-sep" aria-hidden="true"></span>
@@ -77,6 +87,27 @@
         <div class="pd-aviso" role="status">
           <i aria-hidden="true" class="pi pi-ban"></i>
           <div><strong>Pedido cancelado.</strong> Queda solo como registro.</div>
+        </div>
+      } @else if (a.estado === 'aprobado' && a.erp?.contabilidad === 'Observado') {
+        <!-- Lo observó contabilidad: lo responde RR.HH. y vuelve a contabilidad (ADR-068) -->
+        <div class="pd-aviso pd-aviso-malo" role="status">
+          <i aria-hidden="true" class="pi pi-question-circle"></i>
+          <div>
+            <strong>Contabilidad lo observó:</strong>
+            “{{ a.erp?.nota ?? 'sin nota' }}”.
+            @if (a.puede.responder) {
+              Respóndele con “Responder a contabilidad”: vuelve a contabilidad para que lo acepte o lo rechace.
+            } @else {
+              Lo responde RR.HH.; después contabilidad lo acepta o lo rechaza.
+            }
+          </div>
+        </div>
+      } @else if (a.puede.recibo && a.estado === 'aprobado') {
+        <div class="pd-aviso" role="status">
+          <i aria-hidden="true" class="pi pi-print"></i>
+          <div>
+            <strong>Ya se puede pagar.</strong> Imprime el recibo y llévalo a Tesorería: se firma al recibir la plata y Tesorería lo adjunta al pago.
+          </div>
         </div>
       }
 
@@ -220,6 +251,153 @@
 
       </div>
     </div>
+
+    <!--
+      RECIBO IMPRESO (ADR-068): lo firma el trabajador al recibir la plata y
+      Tesorería lo adjunta al pago en el ERP. Solo existe en papel (hidden
+      print:block), con la hoja de los permisos (permisos-v2.css, .hoja-*). El
+      carnet vive en el ERP: va en blanco para llenarlo a mano.
+    -->
+    @if (a.puede.recibo && a.recibo; as r) {
+      <section class="hoja-permiso hidden print:block">
+        <table class="hoja-membrete">
+          <tbody>
+            <tr>
+              <td class="hoja-logo-celda" rowspan="3"><img class="hoja-logo" src="/logo-gemmatex.png" alt="Gemmatex" /></td>
+              <td class="hoja-titulo-celda" rowspan="3">
+                <div class="hoja-razon">GEMMATEX TEXBOL S.R.L.</div>
+                <div class="hoja-depto">DEPARTAMENTO DE RECURSOS HUMANOS</div>
+                <div class="hoja-titulo">{{ a.cuotas > 1 ? 'RECIBO DE PRÉSTAMO AL PERSONAL' : 'RECIBO DE ANTICIPO DE SUELDO' }}</div>
+              </td>
+              <td class="hoja-dato"><b>Solicitud N&ordm;:</b> {{ a.id }}</td>
+            </tr>
+            <tr>
+              <td class="hoja-dato"><b>ERP:</b> {{ a.erp?.documento ?? '—' }}</td>
+            </tr>
+            <tr>
+              <td class="hoja-dato"><b>P&aacute;gina:</b> 1 de 1</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="hoja-fecha">
+          <span><b>Fecha de entrega:</b> ____ / ____ / ________</span>
+          <span class="hoja-estado">{{ a.cuotas > 1 ? 'PRÉSTAMO' : 'ANTICIPO' }}: {{ bs(a.monto) }}</span>
+        </div>
+
+        <table class="hoja-tabla">
+          <thead>
+            <tr><th class="hoja-seccion" colspan="4">I. DATOS DEL TRABAJADOR</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th>Nombre completo</th>
+              <td>{{ a.empleado.nombre }}</td>
+              <th>N&ordm; de registro</th>
+              <td>{{ r.pin }}</td>
+            </tr>
+            <tr>
+              <th>Sucursal</th>
+              <td>{{ r.sucursal }}</td>
+              <th>&Aacute;rea</th>
+              <td>{{ a.empleado.area ?? 'Sin área asignada' }}</td>
+            </tr>
+            <tr>
+              <th>Cargo</th>
+              <td>{{ r.cargo ?? '' }}</td>
+              <th>C.I.</th>
+              <td></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <table class="hoja-tabla">
+          <thead>
+            <tr><th class="hoja-seccion" colspan="4">II. DETALLE</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th>Tipo</th>
+              <td colspan="3"><b>{{ queEs(a) }}</b></td>
+            </tr>
+            <tr>
+              <th>Monto</th>
+              <td colspan="3"><b>{{ bs(a.monto) }}</b> &nbsp; (Son: {{ r.montoLetras }})</td>
+            </tr>
+            @if (a.cuotas > 1) {
+              <tr>
+                <th>Cuotas</th>
+                <td colspan="3">{{ a.cuotas }} cuotas mensuales de {{ bs(a.cuota) }}@if (a.ultima !== a.cuota) { (la última de {{ bs(a.ultima) }}) }</td>
+              </tr>
+            }
+            <tr>
+              <th>Motivo</th>
+              <td colspan="3">{{ a.motivo }}</td>
+            </tr>
+            <tr>
+              <th>Aprobado por RR.HH.</th>
+              <td>{{ a.resueltoPor ?? '' }}</td>
+              <th>Fecha</th>
+              <td>{{ a.resueltoEn ? (a.resueltoEn | date: 'dd/MM/yyyy') : '' }}</td>
+            </tr>
+            <tr>
+              <th>Contabilidad</th>
+              <td colspan="3">{{ textoContabilidad(a) }}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <table class="hoja-tabla">
+          <thead>
+            <tr><th class="hoja-seccion">III. RECIBO Y AUTORIZACI&Oacute;N DE DESCUENTO</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="hoja-declaracion">
+                Recibí de GEMMATEX TEXBOL S.R.L. la suma de <b>{{ bs(a.monto) }}</b> ({{ r.montoLetras }}) como
+                {{ a.cuotas > 1 ? 'préstamo' : 'anticipo de mi sueldo' }}. Autorizo que se descuente de mi remuneración
+                {{ comoSeDescuenta(a) }}. Si dejo de trabajar en la empresa antes de terminar de devolverlo, autorizo que el saldo se
+                descuente de mi liquidación.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <table class="hoja-tabla hoja-firmas-tabla">
+          <thead>
+            <tr><th class="hoja-seccion">IV. FIRMAS</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <div class="hoja-firmas">
+                  <div class="hoja-firma">
+                    <div class="hoja-firma-rol">Recibí conforme</div>
+                    <div>{{ a.empleado.nombre }}</div>
+                    <div>C.I.: ____________________</div>
+                  </div>
+                  <div class="hoja-firma">
+                    <div class="hoja-firma-rol">Entregué (Tesorería)</div>
+                    <div>Nombre: ____________________</div>
+                    <div>Fecha: ____ / ____ / ________</div>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <p class="hoja-nota">
+          Nota: Tesorería adjunta este recibo firmado al registrar el pago en el ERP (Tesorería y Cajas → Pagos). El original se archiva en
+          el legajo personal del trabajador.
+        </p>
+
+        <footer class="hoja-pie">
+          <span>Documento generado por el sistema de asistencia · Solicitud N&ordm; {{ a.id }}</span>
+          <span>Impreso el {{ hoy() | date: 'dd/MM/yyyy' }} a las {{ hoy() | date: 'HH:mm' }}</span>
+        </footer>
+      </section>
+    }
   </div>
 
   <p-dialog
@@ -232,12 +410,38 @@
   >
     <p class="text-sm"><b>{{ montoTexto(a) }}</b> para <b>{{ a.empleado.nombre }}</b>.</p>
     <p class="text-gx-muted mt-2 text-sm">
-      Con el ERP conectado, queda allá para que Finanzas lo pague, marcado para descontarlo del sueldo. Si no, se marca acá
-      cuando se pague y cuando se descuente.
+      Con el ERP conectado, va allá: contabilidad lo acepta y Tesorería lo paga, marcado para descontarlo del sueldo. Si no, se
+      marca acá cuando se pague y cuando se descuente.
     </p>
     <ng-template #footer>
       <p-button label="Volver" severity="secondary" [text]="true" (onClick)="confirmandoAprobacion.set(false)" />
       <p-button label="Aprobar" icon="pi pi-check" [loading]="procesando()" (onClick)="aprobar()" />
+    </ng-template>
+  </p-dialog>
+
+  <p-dialog
+    header="Responder a contabilidad"
+    [visible]="respondiendo()"
+    (visibleChange)="respondiendo.set($event)"
+    [modal]="true"
+    [style]="{ width: '30rem', maxWidth: '95vw' }"
+    [draggable]="false"
+  >
+    <p class="text-sm">Contabilidad observó: <i>“{{ a.erp?.nota ?? 'sin nota' }}”</i></p>
+    <label class="flex flex-col gap-1.5 pt-3">
+      <span class="text-gx-muted text-xs font-semibold">Tu respuesta (la ve contabilidad en el ERP)</span>
+      <textarea
+        pInputText
+        rows="4"
+        maxlength="1000"
+        [value]="respuesta()"
+        (input)="respuesta.set($any($event.target).value)"
+      ></textarea>
+    </label>
+    <p class="text-gx-muted mt-2 text-xs">Vuelve a “Espera a Contabilidad”. Si hay que cambiar el monto o las cuotas, contabilidad lo rechaza y se pide de nuevo.</p>
+    <ng-template #footer>
+      <p-button label="Volver" severity="secondary" [text]="true" (onClick)="respondiendo.set(false)" />
+      <p-button label="Responder" icon="pi pi-reply" [loading]="procesando()" (onClick)="responder()" />
     </ng-template>
   </p-dialog>
 

@@ -731,6 +731,7 @@ model Usuario {
   anunciosComentarios AnuncioComentario[]
   adelantosPedidos    Adelanto[]           @relation("AdelantoSolicitadoPor")
   adelantosResueltos  Adelanto[]           @relation("AdelantoResueltoPor")
+  adelantosRespondidos Adelanto[]          @relation("AdelantoRespuestaPor")
   celulares           Celular[]            @relation("CelularUsuario")
   celularesResueltos  Celular[]            @relation("CelularResueltoPor")
   marcasRevisadas     MarcaMovil[]         @relation("MarcaMovilRevisadaPor")
@@ -910,11 +911,16 @@ model Adelanto {
   erpContabilidad     String?    @map("erp_contabilidad")
   /// Su nota al observarlo o el motivo al rechazarlo
   erpContabilidadNota String?    @map("erp_contabilidad_nota")
+  /// Lo que RRHH le respondio a contabilidad cuando lo observo (ADR-068); se borra si lo vuelve a observar
+  rrhhRespuesta       String?    @map("rrhh_respuesta")
+  rrhhRespuestaEn     DateTime?  @map("rrhh_respuesta_en") @db.Timestamptz(6)
+  rrhhRespuestaPorId  Int?       @map("rrhh_respuesta_por_id")
 
   empresa       Empresa              @relation(fields: [empresaId], references: [id])
   empleado      Empleado             @relation(fields: [empleadoId], references: [id])
   solicitadoPor Usuario              @relation("AdelantoSolicitadoPor", fields: [solicitadoPorId], references: [id])
   resueltoPor   Usuario?             @relation("AdelantoResueltoPor", fields: [resueltoPorId], references: [id])
+  rrhhRespuestaPor Usuario?          @relation("AdelantoRespuestaPor", fields: [rrhhRespuestaPorId], references: [id])
   movimientos   AdelantoMovimiento[]
 
   @@index([empresaId, estado])

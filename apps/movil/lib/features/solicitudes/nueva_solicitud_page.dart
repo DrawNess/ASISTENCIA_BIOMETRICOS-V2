@@ -277,7 +277,7 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
     if (_cuotas > maxCuotas) _cuotas = maxCuotas;
     return [
       Aviso(
-        'Puedes pedir hasta ${bs(d.disponible)}. Lo aprueba RR.HH. y Finanzas lo paga; se descuenta de tu sueldo${_que == 'prestamo' ? ' en cuotas mensuales' : ' del mes'}.',
+        'Puedes pedir hasta ${bs(d.disponible)}. Lo aprueba RR.HH., lo acepta contabilidad y lo paga Tesorería; se descuenta de tu sueldo${_que == 'prestamo' ? ' en cuotas mensuales' : ' del mes'}.',
       ),
       const SizedBox(height: 14),
       TextField(

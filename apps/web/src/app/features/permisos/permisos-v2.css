@@ -2059,6 +2059,12 @@
 .hoja-presentado {
   font-size: 8.5pt;
 }
+/* El texto del recibo del anticipo (ADR-068): parrafo corrido, con aire para leerlo antes de firmar */
+.hoja-declaracion {
+  padding: 2.5mm 3mm !important;
+  line-height: 1.5;
+  text-align: justify;
+}
 .hoja-nota-chica {
   margin-left: 1.5mm;
   font-size: 8.5pt;
