@@ -393,7 +393,7 @@ export class DescuentosService {
             base ??= await this.baseDelDia(p.erpEmpleado, valores);
             if (!base.sueldo) {
               throw new ErrorDelErp(
-                valores ? 'El ERP no le arma boleta este mes: le falta el haber básico o la fecha de ingreso, o no trabajó ningún día' : 'No tiene sueldo cargado en el ERP',
+                valores ? 'El ERP no le da valor del día este mes: no trabajó ningún día, o en el ERP le falta el haber básico, la fecha de ingreso o un dato de la planilla (como el salario mínimo del año)' : 'No tiene sueldo cargado en el ERP',
                 null,
                 true,
               );
