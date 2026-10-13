@@ -13,6 +13,7 @@ import { CargosConfig } from './cargos-config';
 import { FlujoPermisos } from './flujo-permisos';
 import { FeriadosConfig } from './feriados-config';
 import { ToleranciasConfig } from './tolerancias-config';
+import { HorasExtraConfig } from './horas-extra-config';
 import { TurnosHorarios } from './turnos-horarios';
 import { AuditoriaConfig } from './auditoria-config';
 import { IntegracionesConfig } from './integraciones-config';
@@ -31,6 +32,7 @@ import { IntegracionesConfig } from './integraciones-config';
     FlujoPermisos,
     FeriadosConfig,
     ToleranciasConfig,
+    HorasExtraConfig,
     TurnosHorarios,
     AuditoriaConfig,
     IntegracionesConfig,
@@ -56,6 +58,7 @@ import { IntegracionesConfig } from './integraciones-config';
         <p-tab value="flujo">3 · Organigrama</p-tab>
         <p-tab value="feriados">Feriados</p-tab>
         <p-tab value="tolerancias">Tolerancias</p-tab>
+        <p-tab value="horas-extra">Horas extra</p-tab>
         <p-tab value="auditoria">Auditoria</p-tab>
         @if (verIntegraciones()) {
           <p-tab value="integraciones">Integraciones</p-tab>
@@ -73,6 +76,7 @@ import { IntegracionesConfig } from './integraciones-config';
         <p-tabpanel value="flujo"><app-flujo-permisos /></p-tabpanel>
         <p-tabpanel value="feriados"><app-feriados-config /></p-tabpanel>
         <p-tabpanel value="tolerancias"><app-tolerancias-config /></p-tabpanel>
+        <p-tabpanel value="horas-extra"><app-horas-extra-config /></p-tabpanel>
         <p-tabpanel value="auditoria"><app-auditoria-config /></p-tabpanel>
         @if (verIntegraciones()) {
           <p-tabpanel value="integraciones"><app-integraciones-config /></p-tabpanel>

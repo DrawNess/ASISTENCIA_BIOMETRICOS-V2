@@ -1,6 +1,8 @@
 import { afterNextRender, Component, computed, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { MarcaFueraDialog } from '../marcas-fuera/marca-fuera-dialog';
+import { horasTexto } from '../permisos/hora-extra-vista';
 import {
   ESTILO,
   MESES,
@@ -43,7 +45,7 @@ const HASTA = 20;
  */
 @Component({
   selector: 'app-panel-dia',
-  imports: [MarcaFueraDialog],
+  imports: [MarcaFueraDialog, RouterLink],
   templateUrl: './panel-dia.html',
   host: { '(document:keydown)': 'tecla($event)' },
 })
@@ -69,6 +71,8 @@ export class PanelDia {
   private readonly previo = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
 
   readonly horas = [7, 9, 11, 13, 15, 17, 19];
+  /** Lo trabajado de mas ese dia, para pedir su pago (ADR-070). */
+  readonly horasExtraTexto = computed(() => horasTexto(this.dia().dto.extrasHoras));
   readonly estilo = ESTILO;
   readonly marcas = computed(() => marcasDelDia(this.dia()));
   readonly trabajados = computed(() => tramosTrabajados(this.dia(), DESDE, HASTA));

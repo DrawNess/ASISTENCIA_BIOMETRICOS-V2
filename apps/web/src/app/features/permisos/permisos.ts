@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
 import { DialogModule } from 'primeng/dialog';
@@ -14,6 +15,7 @@ import { AusenciasNav } from './ausencias-nav';
 import type { CadenaDto } from './permiso-modelo';
 import {
   TIPOS_QUE_DESCUENTAN,
+  diaCorto,
   diaMes,
   diasCorridos,
   duracion,
@@ -36,6 +38,16 @@ import {
   pillAdelanto,
   type AdelantoDto,
 } from './adelanto-vista';
+import {
+  ESTILO_HORA_EXTRA,
+  grupoHoraExtra,
+  horasTexto,
+  lineaHoraExtra,
+  lineaHoras,
+  pasosHoraExtra,
+  pillHoraExtra,
+  type HoraExtraDto,
+} from './hora-extra-vista';
 
 export interface PermisoDto {
   id: number;
@@ -82,6 +94,7 @@ interface Fila {
   creado: string;
   p?: PermisoDto;
   a?: AdelantoDto;
+  h?: HoraExtraDto;
 }
 
 const GRUPOS: Array<{ titulo: string; estados: PermisoDto['estado'][] }> = [
@@ -103,7 +116,7 @@ function grupoPermiso(estado: PermisoDto['estado']): string {
  */
 @Component({
   selector: 'app-permisos',
-  imports: [RouterLink, DialogModule, ButtonModule, InputTextModule, PermisoHistorial, AusenciasNav, Calificacion],
+  imports: [RouterLink, FormsModule, DialogModule, ButtonModule, InputTextModule, PermisoHistorial, AusenciasNav, Calificacion],
   templateUrl: './permisos.html',
 })
 export class Permisos implements OnInit {
@@ -121,6 +134,19 @@ export class Permisos implements OnInit {
   readonly bandejaAdelantos = signal<AdelantoDto[]>([]);
   /** Todos, para el historial de RRHH y el admin. */
   readonly todosAdelantos = signal<AdelantoDto[] | null>(null);
+  /** Mis horas extra pedidas (ADR-070), en la misma lista. */
+  readonly misHoras = signal<HoraExtraDto[]>([]);
+  /** Las horas extra que RRHH tiene que aprobar (solo RRHH las aprueba). */
+  readonly bandejaHoras = signal<HoraExtraDto[]>([]);
+  /** Todas, para el historial de RRHH. */
+  readonly todasHoras = signal<HoraExtraDto[] | null>(null);
+  readonly apruebaHoras = this.auth.tiene('permisos.gestionar');
+  readonly aprobandoHora = signal<HoraExtraDto | null>(null);
+  readonly horasAprobar = signal<number | null>(null);
+  readonly notaAprobar = signal('');
+  readonly rechazandoHora = signal<HoraExtraDto | null>(null);
+  /** El detalle de una solicitud de horas extra (no tiene página propia). */
+  readonly viendoHora = signal<HoraExtraDto | null>(null);
   readonly apruebaAdelantos = this.auth.tiene('adelantos.aprobar');
   readonly veAdelantos = this.auth.tiene('adelantos.ver') || this.auth.tiene('adelantos.aprobar');
   readonly conNumeros = this.auth.tiene('sueldos.ver');
@@ -145,7 +171,7 @@ export class Permisos implements OnInit {
   readonly esAprobador = computed(() => this.auth.rol() !== 'trabajador' || this.apruebaAdelantos);
 
   /** Lo que me toca aprobar: permisos y, para RRHH, anticipos y préstamos. */
-  readonly porAprobar = computed(() => this.bandeja().length + this.bandejaAdelantos().length);
+  readonly porAprobar = computed(() => this.bandeja().length + this.bandejaAdelantos().length + this.bandejaHoras().length);
 
   readonly pestana = signal<Pestana>(pestanaDe(this.ruta.snapshot.queryParamMap.get('pestana')));
 
@@ -155,9 +181,11 @@ export class Permisos implements OnInit {
   readonly estiloTipo = estiloTipo;
 
   readonly grupos = computed(() => {
-    const filas = [...this.mios().map((p) => this.fila(p)), ...this.misAdelantos().map((a) => this.filaAdelanto(a))].sort((x, y) =>
-      y.creado.localeCompare(x.creado),
-    );
+    const filas = [
+      ...this.mios().map((p) => this.fila(p)),
+      ...this.misAdelantos().map((a) => this.filaAdelanto(a)),
+      ...this.misHoras().map((h) => this.filaHoraExtra(h)),
+    ].sort((x, y) => y.creado.localeCompare(x.creado));
     return GRUPOS.map((g) => ({
       titulo: g.titulo,
       filas: filas.filter((f) => f.grupo === g.titulo),
@@ -217,11 +245,27 @@ export class Permisos implements OnInit {
     // RRHH no aprueba el suyo: no se le muestra para aprobar.
     const yo = this.auth.usuario()?.empleadoId;
     this.bandejaAdelantos.set(bandejaAdelantos.filter((a) => a.empleado.id !== yo));
+    await this.cargarHoras();
     if (this.todosAdelantos() !== null) await this.cargarTodosAdelantos();
   }
 
-  /** El historial de anticipos y préstamos (RRHH y el admin). */
+  /** Mis horas extra y, para RRHH, las que esperan aprobación (ADR-070). */
+  private async cargarHoras(): Promise<void> {
+    const yo = this.auth.usuario()?.empleadoId;
+    const [mias, bandeja] = await Promise.all([
+      this.api.get<HoraExtraDto[]>('/horas-extra/mias').catch(() => [] as HoraExtraDto[]),
+      this.apruebaHoras
+        ? this.api.get<HoraExtraDto[]>('/horas-extra/bandeja', { estado: 'solicitada' }).catch(() => [] as HoraExtraDto[])
+        : Promise.resolve([] as HoraExtraDto[]),
+    ]);
+    this.misHoras.set(mias);
+    // RRHH no se aprueba a sí mismo: lo suyo no se le muestra para aprobar.
+    this.bandejaHoras.set(bandeja.filter((h) => h.empleadoId !== yo));
+  }
+
+  /** El historial de anticipos, préstamos y horas extra (RRHH y el admin). */
   async cargarTodosAdelantos(): Promise<void> {
+    if (this.apruebaHoras) this.todasHoras.set(await this.api.get<HoraExtraDto[]>('/horas-extra/bandeja').catch(() => []));
     if (!this.veAdelantos) return;
     this.todosAdelantos.set(await this.api.get<AdelantoDto[]>('/adelantos').catch(() => []));
   }
@@ -283,11 +327,13 @@ export class Permisos implements OnInit {
   verFila(f: Fila): void {
     if (f.p) this.ver(f.p);
     else if (f.a) this.verAdelanto(f.a);
+    else if (f.h) this.viendoHora.set(f.h);
   }
 
   cancelarFila(f: Fila, e: Event): void {
     if (f.p) void this.cancelar(f.p, e);
     else if (f.a) void this.cancelarAdelanto(f.a, e);
+    else if (f.h) void this.cancelarHora(f.h, e);
   }
 
   /** La misma hoja que el botón Imprimir del detalle: se abre el detalle y se imprime. */
@@ -397,12 +443,90 @@ export class Permisos implements OnInit {
     };
   }
 
+  private filaHoraExtra(h: HoraExtraDto): Fila {
+    return {
+      clave: `h${h.id}`,
+      id: h.id,
+      h,
+      tipo: ESTILO_HORA_EXTRA,
+      fechas: lineaHoras(h),
+      motivo: h.motivo,
+      pasos: pasosHoraExtra(h.estado),
+      linea: lineaHoraExtra(h),
+      rechazado: h.estado === 'rechazada',
+      pill: pillHoraExtra(h.estado),
+      cancelable: h.estado === 'solicitada',
+      grupo: grupoHoraExtra(h.estado),
+      creado: h.creado,
+    };
+  }
+
   readonly estiloAdelanto = estiloAdelanto;
   readonly haceCuanto = haceCuanto;
+  readonly estiloHoraExtra = ESTILO_HORA_EXTRA;
+  readonly horasTexto = horasTexto;
+  readonly diaCorto = diaCorto;
+  readonly lineaHoras = lineaHoras;
+  readonly pillHoraExtra = pillHoraExtra;
 
   cerrarRechazo(): void {
     this.rechazando.set(null);
     this.rechazandoAdelanto.set(null);
+    this.rechazandoHora.set(null);
+  }
+
+  // ---- horas extra: RRHH aprueba (puede bajar las horas, con nota) o rechaza (ADR-070) ----
+
+  pedirAprobacionHora(h: HoraExtraDto, e: Event): void {
+    e.stopPropagation();
+    this.horasAprobar.set(h.horasPedidas);
+    this.notaAprobar.set('');
+    this.aprobandoHora.set(h);
+  }
+
+  pedirRechazoHora(h: HoraExtraDto, e: Event): void {
+    e.stopPropagation();
+    this.motivoRechazo.set('');
+    this.rechazandoHora.set(h);
+  }
+
+  /** Aprobar con menos horas que las pedidas exige una nota. */
+  readonly faltaNotaHora = computed(() => {
+    const h = this.aprobandoHora();
+    const n = this.horasAprobar();
+    return !!h && n !== null && n < h.horasPedidas && this.notaAprobar().trim().length < 3;
+  });
+
+  async confirmarAprobacionHora(): Promise<void> {
+    const h = this.aprobandoHora();
+    const horas = this.horasAprobar();
+    if (!h || horas === null || horas <= 0 || this.faltaNotaHora()) return;
+    this.aprobandoAhora.set(true);
+    try {
+      await this.api.post(`/horas-extra/${h.id}/aprobar`, {
+        ...(horas < h.horasPedidas ? { horas } : {}),
+        ...(this.notaAprobar().trim() ? { nota: this.notaAprobar().trim() } : {}),
+      });
+      this.toast.add({ severity: 'success', summary: 'Horas extra aprobadas', detail: `${h.empleado.nombre} · ${horasTexto(horas)}` });
+      this.aprobandoHora.set(null);
+      await this.cargar();
+    } catch (err) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo aprobar', detail: mensajeDe(err) });
+    } finally {
+      this.aprobandoAhora.set(false);
+    }
+  }
+
+  async cancelarHora(h: HoraExtraDto, e?: Event): Promise<void> {
+    e?.stopPropagation();
+    try {
+      await this.api.post(`/horas-extra/${h.id}/cancelar`, {});
+      this.toast.add({ severity: 'success', summary: 'Cancelado' });
+      this.viendoHora.set(null);
+      await this.cargar();
+    } catch (err) {
+      this.toast.add({ severity: 'error', summary: 'Error', detail: mensajeDe(err) });
+    }
   }
   readonly montoTexto = montoTexto;
   readonly pillAdelanto = pillAdelanto;
@@ -484,12 +608,15 @@ export class Permisos implements OnInit {
   async rechazar(): Promise<void> {
     const p = this.rechazando();
     const a = this.rechazandoAdelanto();
-    if ((!p && !a) || this.motivoRechazo().trim().length < 3) return;
+    const h = this.rechazandoHora();
+    if ((!p && !a && !h) || this.motivoRechazo().trim().length < 3) return;
     try {
-      if (a) await this.api.post(`/adelantos/${a.id}/rechazar`, { motivo: this.motivoRechazo().trim() });
+      if (h) await this.api.post(`/horas-extra/${h.id}/rechazar`, { motivo: this.motivoRechazo().trim() });
+      else if (a) await this.api.post(`/adelantos/${a.id}/rechazar`, { motivo: this.motivoRechazo().trim() });
       else await this.api.post(`/permisos/${p!.id}/rechazar`, { motivo: this.motivoRechazo().trim() });
       this.rechazando.set(null);
       this.rechazandoAdelanto.set(null);
+      this.rechazandoHora.set(null);
       this.motivoRechazo.set('');
       this.toast.add({ severity: 'success', summary: 'Rechazado' });
       await this.cargar();

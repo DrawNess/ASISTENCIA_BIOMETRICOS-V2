@@ -371,3 +371,71 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---------- Descuentos y horas extra: la explicacion de la pantalla (ADR-070) ---------- */
+.permisos-v2 .vc-explica {
+  padding: 14px 18px 12px;
+  margin-bottom: 12px;
+}
+.permisos-v2 .vc-explica-cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.permisos-v2 .vc-explica-cab .pm-h2 {
+  margin: 0;
+}
+.permisos-v2 .pm-como.vc-como {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 18px;
+  margin: 10px 0 0;
+}
+.permisos-v2 .pm-como.vc-como li {
+  align-items: flex-start;
+}
+.permisos-v2 .pm-como.vc-como li > span {
+  flex-shrink: 0;
+}
+.permisos-v2 .pm-como.vc-como li div > span {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--gx-texto-sm);
+  line-height: 1.4;
+}
+.permisos-v2 .vc-explica-mas {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--pm-borde-suave);
+  display: grid;
+  gap: 6px;
+  font-size: var(--gx-texto-sm);
+  color: var(--gx-gris);
+}
+.permisos-v2 .vc-explica-mas p {
+  margin: 0;
+  line-height: 1.45;
+}
+.permisos-v2 .vc-explica-mas strong {
+  color: var(--gx-texto);
+}
+.permisos-v2 .vc-kpis.vc-kpis-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.permisos-v2 .vc-kpi-nota {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--gx-gris);
+}
+@media (max-width: 1100px) {
+  .permisos-v2 .vc-kpis.vc-kpis-5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .permisos-v2 .pm-como.vc-como {
+    grid-template-columns: 1fr;
+  }
+}

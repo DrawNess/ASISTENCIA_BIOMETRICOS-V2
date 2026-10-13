@@ -61,6 +61,8 @@ interface NotifPayload {
   celularId?: number;
   fecha?: string;
   hora?: string;
+  /** Horas extra (ADR-070): las horas pedidas o aprobadas del aviso. */
+  horas?: number;
   alertas?: string[];
   motivo?: string | null;
   estado?: string;
@@ -106,6 +108,20 @@ function rutaEvento(p: NotifPayload): string {
 }
 function rutaTarea(p: NotifPayload): string {
   return p.tareaId ? `/agenda?tarea=${p.tareaId}` : '/agenda';
+}
+
+/** "13/10" desde una fecha ISO del payload, o "día" si no vino. */
+function diaDe(f: unknown): string {
+  return typeof f === 'string' && f.length >= 10 ? `${f.slice(8, 10)}/${f.slice(5, 7)}` : 'día';
+}
+/** "1 h 30 min" desde las horas del payload. */
+function horasDe(h: unknown): string {
+  const n = typeof h === 'number' ? h : Number(h);
+  if (!Number.isFinite(n) || n <= 0) return 'horas extra';
+  const min = Math.round(n * 60);
+  const hh = Math.floor(min / 60);
+  const mm = min % 60;
+  return hh === 0 ? `${mm} min` : mm ? `${hh} h ${mm} min` : `${hh} h`;
 }
 
 /**
@@ -188,6 +204,23 @@ const AVISOS: Record<
     titulo: 'Adelanto aprobado',
     detalle: () => 'RRHH aprobó tu pedido. Ahora lo revisa contabilidad y lo paga Tesorería.',
     ruta: rutaAdelanto,
+  },
+  // Horas extra (ADR-070): las pide la persona por dia, las aprueba RRHH
+  hora_extra_pendiente: {
+    titulo: 'Horas extra por aprobar',
+    detalle: (p) =>
+      p.de ? `${p.de} pide el pago de ${horasDe(p.horas)} del ${diaDe(p.fecha)}. Toca para revisar.` : 'Hay horas extra esperando aprobación.',
+    ruta: '/permisos?pestana=bandeja',
+  },
+  hora_extra_aprobada: {
+    titulo: 'Horas extra aprobadas',
+    detalle: (p) => `RRHH aprobó ${horasDe(p.horas)} del ${diaDe(p.fecha)}: van a la planilla del mes.`,
+    ruta: '/permisos',
+  },
+  hora_extra_rechazada: {
+    titulo: 'Horas extra rechazadas',
+    detalle: (p) => `RRHH no aprobó las horas extra del ${diaDe(p.fecha)}${p.motivo ? `: "${p.motivo}"` : ''}.`,
+    ruta: '/permisos',
   },
   cobros_sin_mandar: {
     titulo: 'Descuentos por mandar',

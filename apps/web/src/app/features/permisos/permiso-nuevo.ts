@@ -24,12 +24,20 @@ import {
   type DetalleVacacionDto,
   type PreviaDto,
 } from '../vacaciones/vacaciones-modelo';
+import {
+  ESTILO_HORA_EXTRA,
+  bsHoras,
+  factorTexto,
+  horasTexto,
+  type DiaHoraExtraDto,
+  type ReglasHorasExtra,
+} from './hora-extra-vista';
 
 /** Tipos que descuentan del saldo de vacacion (ADR-022). */
 const TIPOS_VACACION = ['vacacion', 'a_cuenta_vacacion'];
 
 /** Lo que se puede pedir en un solo lugar (ADR-063). */
-export type Que = 'permiso' | 'vacacion' | 'anticipo' | 'prestamo';
+export type Que = 'permiso' | 'vacacion' | 'anticipo' | 'prestamo' | 'horas_extra';
 
 /** Como califica RRHH un permiso (al registrarlo por otra persona, o al aprobar). */
 const CALIFICACIONES = ['permiso_goce', 'permiso_sin_goce', 'licencia_medica', 'a_cuenta_vacacion', 'otro'];
@@ -136,6 +144,39 @@ export class PermisoNuevo implements OnInit {
   readonly anticipacion = signal<{ diasHabiles: number; desde: string | null } | null>(null);
   readonly esDinero = computed(() => this.que() === 'anticipo' || this.que() === 'prestamo');
 
+  // ---- Horas extra (ADR-070): un dia del mes, lo que marco el reloj, lo aprueba RRHH ----
+  readonly puedeHorasExtra = this.auth.tiene('horas_extra.pedir');
+  readonly esHorasExtra = computed(() => this.que() === 'horas_extra');
+  /** GET /horas-extra/dias del mes elegido. */
+  readonly extra = signal<{ reglas: ReglasHorasExtra; sueldo: number | null; dias: DiaHoraExtraDto[] } | null>(null);
+  readonly cargandoExtra = signal(false);
+  readonly mesExtra = signal(mesIso(new Date()));
+  readonly diaExtra = signal<string | null>(null);
+  /** Las horas que se piden del dia; de fabrica, todo lo que se puede. */
+  readonly horasExtra = signal<number | null>(null);
+  readonly diaExtraElegido = computed(() => this.extra()?.dias.find((d) => d.fecha === this.diaExtra()) ?? null);
+  readonly mesExtraTexto = computed(() => {
+    const [a, m] = this.mesExtra().split('-').map(Number) as [number, number];
+    return mesLargo(a, m - 1);
+  });
+  readonly esMesExtraActual = computed(() => this.mesExtra() >= mesIso(new Date()));
+  /** Cuanto saldria, con las reglas: valor hora x factor x horas. */
+  readonly montoExtra = computed(() => {
+    const x = this.extra();
+    const d = this.diaExtraElegido();
+    const h = this.horasExtra();
+    if (!x || !d || !x.sueldo || !h) return null;
+    const valorHora = x.sueldo / x.reglas.diasMes / x.reglas.horasDia;
+    return Math.round(valorHora * d.factor * h * 100) / 100;
+  });
+  readonly extraValida = computed(() => {
+    const d = this.diaExtraElegido();
+    const h = this.horasExtra();
+    return !!d && d.puedePedir && h !== null && h > 0 && h <= d.horasPedibles + 1e-9 && this.largoMotivo() >= 3;
+  });
+  readonly horasTexto = horasTexto;
+  readonly factorTexto = factorTexto;
+
   // Controles explicitos: el rango es un array y la forma de tupla del
   // FormBuilder lo confunde con [valor, validadores].
   readonly form = this.fb.group({
@@ -196,6 +237,7 @@ export class PermisoNuevo implements OnInit {
   /** La solicitud no se puede enviar si el saldo la frena; un registro de RRHH, solo si no hay dias habiles. */
   readonly bloqueada = computed(() => {
     if (this.esDinero()) return !this.dineroValido();
+    if (this.esHorasExtra()) return !this.extraValida();
     const p = this.previa();
     if (this.registro()) return !!p?.aplica && (p.dias ?? 0) === 0;
     return (p?.bloqueos?.length ?? 0) > 0;
@@ -248,6 +290,16 @@ export class PermisoNuevo implements OnInit {
     }
     if (!otra && this.puedePrestamo) {
       lista.push({ value: 'prestamo', titulo: 'Préstamo', linea: `${lp('En cuotas')} · en cuotas mensuales`, icono: 'pi-money-bill', fondo: '#fff1e0', color: '#a35a00' });
+    }
+    if (!otra && this.puedeHorasExtra) {
+      lista.push({
+        value: 'horas_extra',
+        titulo: 'Horas extra',
+        linea: 'Lo que marcaste de más, por día · lo aprueba RR.HH. y va a la planilla',
+        icono: ESTILO_HORA_EXTRA.icono,
+        fondo: ESTILO_HORA_EXTRA.fondo,
+        color: ESTILO_HORA_EXTRA.color,
+      });
     }
     return lista;
   });
@@ -392,6 +444,7 @@ export class PermisoNuevo implements OnInit {
   readonly tipoNombre = computed(() => {
     if (this.que() === 'anticipo') return 'Anticipo';
     if (this.que() === 'prestamo') return 'Préstamo';
+    if (this.que() === 'horas_extra') return 'Horas extra';
     const v = this.valor().tipo;
     if (v === 'permiso') return 'Permiso (lo califica RR.HH.)';
     return NOMBRE_TIPO[v] ?? this.tipos.find((t) => t.value === v)?.label ?? v;
@@ -399,7 +452,9 @@ export class PermisoNuevo implements OnInit {
 
   readonly largoMotivo = computed(() => this.valor().motivo.trim().length);
 
-  readonly puedeEnviar = computed(() => (this.esDinero() ? this.dineroValido() : this.valido() && !this.bloqueada()) && !this.enviando());
+  readonly puedeEnviar = computed(
+    () => (this.esDinero() ? this.dineroValido() : this.esHorasExtra() ? this.extraValida() : this.valido() && !this.bloqueada()) && !this.enviando(),
+  );
   readonly bs = bs;
 
   readonly diaCorto = diaCorto;
@@ -413,7 +468,13 @@ export class PermisoNuevo implements OnInit {
     if (empleadoId && this.esGestor()) this.form.controls.empleadoId.setValue(empleadoId);
     // ?que=anticipo|prestamo|vacacion|permiso, o el ?tipo= de antes (desde Vacaciones)
     const pedido = qp.get('que') ?? (qp.get('tipo') === 'vacacion' ? 'vacacion' : qp.get('tipo') ? 'permiso' : null);
-    if (pedido === 'permiso' || pedido === 'vacacion' || pedido === 'anticipo' || pedido === 'prestamo') this.que.set(pedido);
+    if (pedido === 'permiso' || pedido === 'vacacion' || pedido === 'anticipo' || pedido === 'prestamo' || pedido === 'horas_extra') this.que.set(pedido);
+    // Desde la ficha diaria se llega con el dia ya elegido (?fecha=AAAA-MM-DD).
+    const fecha = qp.get('fecha');
+    if (pedido === 'horas_extra' && fecha && /^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+      this.mesExtra.set(fecha.slice(0, 7));
+      this.diaExtra.set(fecha);
+    }
     this.ajustarTipo();
     this.sincronizar();
 
@@ -444,6 +505,11 @@ export class PermisoNuevo implements OnInit {
     }
     // Si lo pedido por la URL no esta (otra persona, o sin permiso para anticipos), vuelve a Permiso.
     if (!this.opcionesQue().some((o) => o.value === this.que())) this.elegirQue('permiso');
+    if (this.esHorasExtra()) {
+      this.form.controls.rango.clearValidators();
+      this.form.controls.rango.updateValueAndValidity();
+      void this.cargarDiasExtra();
+    }
     void this.cargarSaldo();
     void this.cargarAusencias();
     void this.cargarAnticipacion();
@@ -453,11 +519,12 @@ export class PermisoNuevo implements OnInit {
   elegirQue(q: Que): void {
     this.que.set(q);
     this.ajustarTipo();
-    // Los dias se piden para permiso y vacacion; anticipo y prestamo van por monto.
+    // Los dias se piden para permiso y vacacion; anticipo y prestamo van por monto; horas extra, por un dia.
     const rango = this.form.controls.rango;
-    if (this.esDinero()) rango.clearValidators();
+    if (this.esDinero() || this.esHorasExtra()) rango.clearValidators();
     else rango.setValidators(Validators.required);
     rango.updateValueAndValidity();
+    if (this.esHorasExtra() && !this.extra()) void this.cargarDiasExtra();
     // Elegidos antes del primer dia permitido, se quitan.
     const sel = this.elegidos();
     if (this.conAnticipacion() && sel && sel.desde < (this.anticipacion()?.desde ?? '')) rango.setValue(null);
@@ -620,6 +687,7 @@ export class PermisoNuevo implements OnInit {
 
   async enviar(): Promise<void> {
     if (this.esDinero()) return this.enviarDinero();
+    if (this.esHorasExtra()) return this.enviarHorasExtra();
     if (this.bloqueada()) return;
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -663,6 +731,72 @@ export class PermisoNuevo implements OnInit {
     }
   }
 
+  // ---- horas extra (ADR-070) ----
+
+  /** Los dias del mes con horas de mas, con lo que se puede pedir de cada uno. */
+  async cargarDiasExtra(): Promise<void> {
+    this.cargandoExtra.set(true);
+    try {
+      const x = await this.api.get<{ reglas: ReglasHorasExtra; sueldo: number | null; dias: DiaHoraExtraDto[] }>('/horas-extra/dias', { mes: this.mesExtra() });
+      this.extra.set(x);
+      // El dia que vino de la URL, o el primero que se puede pedir.
+      const elegido = x.dias.find((d) => d.fecha === this.diaExtra() && d.puedePedir) ?? x.dias.find((d) => d.puedePedir) ?? null;
+      this.elegirDiaExtra(elegido);
+    } catch {
+      this.extra.set({ reglas: { diasMes: 30, horasDia: 8, recargoExtra: 100, recargoDescanso: 100, topeDiaHoras: 2, topeAplicaFestivos: false, minimoMin: 30, redondeoMin: 15, plazoDias: 30 }, sueldo: null, dias: [] });
+    } finally {
+      this.cargandoExtra.set(false);
+    }
+  }
+
+  moverMesExtra(delta: number): void {
+    const [a, m] = this.mesExtra().split('-').map(Number) as [number, number];
+    const d = new Date(a, m - 1 + delta, 1);
+    this.mesExtra.set(mesIso(d));
+    this.diaExtra.set(null);
+    void this.cargarDiasExtra();
+  }
+
+  elegirDiaExtra(d: DiaHoraExtraDto | null): void {
+    if (!d || !d.puedePedir) {
+      this.diaExtra.set(null);
+      this.horasExtra.set(null);
+      return;
+    }
+    this.diaExtra.set(d.fecha);
+    this.horasExtra.set(d.horasPedibles);
+  }
+
+  /** Lo que marco, redondeado al paso de las reglas, para el aviso del formulario. */
+  pasoHorasExtra(): number {
+    const r = this.extra()?.reglas;
+    return r && r.redondeoMin > 0 ? r.redondeoMin / 60 : 1 / 60;
+  }
+
+  private async enviarHorasExtra(): Promise<void> {
+    const d = this.diaExtraElegido();
+    const h = this.horasExtra();
+    if (!this.extraValida() || !d || h === null) {
+      this.form.controls.motivo.markAsTouched();
+      return;
+    }
+    this.enviando.set(true);
+    try {
+      await this.api.post<{ id: number }>('/horas-extra', {
+        fecha: d.fecha,
+        ...(h < d.horasPedibles ? { horas: h } : {}),
+        motivo: this.form.controls.motivo.value.trim(),
+      });
+      this.toast.add({ severity: 'success', summary: 'Horas extra pedidas', detail: `${horasTexto(h)} del ${diaCorto(d.fecha)}: RR.HH. lo va a revisar` });
+      await this.router.navigate(['/permisos']);
+    } catch (e) {
+      const msg = e instanceof HttpErrorResponse ? e.error?.message : null;
+      this.toast.add({ severity: 'error', summary: 'No se pudo enviar', detail: msg ?? 'Revisá los datos e intentá de nuevo' });
+    } finally {
+      this.enviando.set(false);
+    }
+  }
+
   /** Anticipo o préstamo: POST /adelantos, como en la página de adelantos (ADR-059, ADR-062). */
   private async enviarDinero(): Promise<void> {
     if (!this.dineroValido()) {
@@ -694,6 +828,10 @@ function bs(n: number): string {
 
 function mesDe(d: Date): { a: number; m: number } {
   return { a: d.getFullYear(), m: d.getMonth() };
+}
+
+function mesIso(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
 /** Fecha local sin desplazar por zona horaria (el rango es de calendario). */

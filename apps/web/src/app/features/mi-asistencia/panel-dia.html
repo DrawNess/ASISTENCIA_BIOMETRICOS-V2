@@ -58,6 +58,14 @@
       <div><span class="as-lbl">Retraso</span><strong [class.as-malo]="v.dto.retrasoMin > 0">{{ v.dto.retrasoMin }} min</strong></div>
       <div><span class="as-lbl">Salida antes</span><strong [class.as-malo]="v.dto.saleTempranoMin > 0">{{ v.dto.saleTempranoMin }} min</strong></div>
     </div>
+    <!-- Horas de mas: se piden por dia y las aprueba RRHH (ADR-070) -->
+    @if (v.dto.extrasHoras > 0) {
+      <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <span class="as-lbl">Horas de más</span>
+        <strong>{{ horasExtraTexto() }}</strong>
+        <a class="text-gx-primary font-semibold hover:underline" routerLink="/permisos/nuevo" [queryParams]="{ que: 'horas_extra', fecha: v.fecha }">Pedir el pago de horas extra</a>
+      </div>
+    }
 
     <section class="as-blk">
       <span class="as-lbl">Marcas del día</span>

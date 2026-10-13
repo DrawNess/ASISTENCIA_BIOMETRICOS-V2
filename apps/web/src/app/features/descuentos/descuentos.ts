@@ -11,6 +11,8 @@ import { InputTextModule } from 'primeng/inputtext';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { mesLargo } from '../permisos/permiso-vista';
+import { horasTexto, type HoraExtraDto } from '../permisos/hora-extra-vista';
+import { HorasExtraConfig } from '../configuracion/horas-extra-config';
 
 type Estado = 'pendiente' | 'enviado' | 'error' | 'anulado' | 'fuera';
 
@@ -72,6 +74,8 @@ interface Persona {
   motivoAjuste: string | null;
   /** Adelantos (cuotas 1) y prestamos (la cuota de este mes, ADR-062). */
   adelantos: Array<{ id: number; documentoErp: string; cuotas: number; numero: number; pendiente: number; envio: Envio | null }>;
+  /** Horas extra del mes (ADR-070): aprobadas (van a la planilla) y las que esperan a RRHH. */
+  horasExtra: { aprobadas: number; ponderadas: number; dias: number; pendientes: number };
   /** Permisos sin goce del mes: la planilla del ERP no los resta sola. */
   /** Permisos sin goce y suspensiones del ERP, contados como la planilla (mes de 30, ADR-068). */
   sinGoce: Array<{ desde: string; hasta: string; dias: number; tipo: 'permiso' | 'suspension' }>;
@@ -113,7 +117,7 @@ const TIPO_DIA: Record<SancionDia['tipo'], string> = {
  */
 @Component({
   selector: 'app-descuentos',
-  imports: [FormsModule, RouterLink, ButtonModule, CheckboxModule, DialogModule, InputNumberModule, InputTextModule],
+  imports: [FormsModule, RouterLink, ButtonModule, CheckboxModule, DialogModule, InputNumberModule, InputTextModule, HorasExtraConfig],
   templateUrl: './descuentos.html',
 })
 export class Descuentos implements OnInit {
@@ -124,6 +128,17 @@ export class Descuentos implements OnInit {
   /** El admin ve tambien los montos (salen del sueldo). */
   readonly conMontos = this.auth.tiene('sueldos.ver');
   readonly tipoDia = TIPO_DIA;
+  readonly horasTexto = horasTexto;
+
+  // ---- horas extra (ADR-070): se aprueban aca mismo, sin cambiar de pantalla ----
+  readonly apruebaHoras = this.auth.tiene('permisos.gestionar');
+  readonly puedeReglas = this.auth.tiene('horas_extra.reglas');
+  readonly reglasAbiertas = signal(false);
+  readonly revisandoHoras = signal<Persona | null>(null);
+  readonly pendientesHoras = signal<HoraExtraDto[]>([]);
+  readonly cargandoHoras = signal(false);
+  readonly rechazandoHoraId = signal<number | null>(null);
+  readonly motivoHora = signal('');
 
   private readonly ruta = inject(ActivatedRoute);
   // Desde un aviso de la campana se llega con ?mes=AAAA-MM.
@@ -167,6 +182,9 @@ export class Descuentos implements OnInit {
       ),
       revisar: ps.reduce((s, p) => s + p.sancion.paraRevisar, 0),
       sinMarcas: ps.filter((p) => p.sinMarcas).length,
+      horasExtra: Math.round(ps.reduce((s, p) => s + p.horasExtra.aprobadas, 0) * 100) / 100,
+      horasPendientes: ps.reduce((s, p) => s + p.horasExtra.pendientes, 0),
+      personasConHoras: ps.filter((p) => p.horasExtra.aprobadas > 0).length,
     };
   });
 
@@ -199,7 +217,75 @@ export class Descuentos implements OnInit {
   }
 
   tieneAlgo(p: Persona): boolean {
-    return p.atrasos.final + p.inasistencias.final > 0 || p.adelantos.length > 0 || p.sancion.paraRevisar > 0 || p.sinMarcas || !!p.motivoAjuste || p.sinGoce.length > 0;
+    return (
+      p.atrasos.final + p.inasistencias.final > 0 ||
+      p.adelantos.length > 0 ||
+      p.sancion.paraRevisar > 0 ||
+      p.sinMarcas ||
+      !!p.motivoAjuste ||
+      p.sinGoce.length > 0 ||
+      p.horasExtra.aprobadas > 0 ||
+      p.horasExtra.pendientes > 0
+    );
+  }
+
+  /** Las horas extra de una persona que esperan a RRHH, para aprobarlas o rechazarlas aca. */
+  async abrirHoras(p: Persona, e?: Event): Promise<void> {
+    e?.stopPropagation();
+    this.revisandoHoras.set(p);
+    this.rechazandoHoraId.set(null);
+    this.motivoHora.set('');
+    this.cargandoHoras.set(true);
+    try {
+      const lista = await this.api.get<HoraExtraDto[]>('/horas-extra/bandeja', { mes: this.mes(), estado: 'solicitada' });
+      this.pendientesHoras.set(lista.filter((h) => h.empleadoId === p.empleadoId));
+    } catch (err) {
+      this.pendientesHoras.set([]);
+      this.error('No se pudieron leer las horas extra', err);
+    } finally {
+      this.cargandoHoras.set(false);
+    }
+  }
+
+  async aprobarHora(h: HoraExtraDto): Promise<void> {
+    this.trabajando.set(true);
+    try {
+      await this.api.post(`/horas-extra/${h.id}/aprobar`, {});
+      this.toast.add({ severity: 'success', summary: 'Horas extra aprobadas', detail: `${h.empleado.nombre} · ${horasTexto(h.horasPedidas)}` });
+      await this.refrescarHoras();
+    } catch (err) {
+      this.error('No se pudo aprobar', err);
+    } finally {
+      this.trabajando.set(false);
+    }
+  }
+
+  async rechazarHora(h: HoraExtraDto): Promise<void> {
+    if (this.motivoHora().trim().length < 3) {
+      this.toast.add({ severity: 'warn', summary: 'Escribe por qué se rechaza' });
+      return;
+    }
+    this.trabajando.set(true);
+    try {
+      await this.api.post(`/horas-extra/${h.id}/rechazar`, { motivo: this.motivoHora().trim() });
+      this.toast.add({ severity: 'success', summary: 'Rechazado', detail: h.empleado.nombre });
+      this.rechazandoHoraId.set(null);
+      this.motivoHora.set('');
+      await this.refrescarHoras();
+    } catch (err) {
+      this.error('No se pudo rechazar', err);
+    } finally {
+      this.trabajando.set(false);
+    }
+  }
+
+  private async refrescarHoras(): Promise<void> {
+    const p = this.revisandoHoras();
+    await this.cargar();
+    if (!p) return;
+    const actual = this.datos()?.personas.find((x) => x.empleadoId === p.empleadoId) ?? null;
+    this.revisandoHoras.set(actual);
+    if (actual) await this.abrirHoras(actual);
   }
 
   abrirAjuste(p: Persona): void {
@@ -274,6 +360,30 @@ export class Descuentos implements OnInit {
   /** Si la boleta del ERP resto otros dias sin goce que los de la app (ADR-068). */
   boletaNoCoincide(p: Persona): boolean {
     return p.boleta?.diasSinGoce !== null && p.boleta?.diasSinGoce !== undefined && Math.abs(p.boleta.diasSinGoce - p.diasSinGoce) > 0.001;
+  }
+
+  /** "¿Qué es esta pantalla?": las reglas en detalle, plegadas. */
+  readonly explicar = signal(false);
+
+  /** Si la persona tiene algo que mandar a su boleta este mes. */
+  mandable(p: Persona): boolean {
+    return p.atrasos.final + p.inasistencias.final > 0 || p.adelantos.length > 0 || p.horasExtra.aprobadas > 0;
+  }
+
+  /** La pildora de cada concepto en la columna del ERP. */
+  claseEnvio(e: Envio): string {
+    if (e.estado === 'enviado') return e.error ? 'vc-pill-amarillo' : 'vc-pill-verde';
+    if (e.estado === 'error') return 'vc-pill-rojo';
+    if (e.estado === 'fuera') return 'vc-pill-amarillo';
+    return 'vc-pill-gris';
+  }
+
+  etiquetaEnvio(e: Envio): string {
+    if (e.estado === 'enviado') return e.error ? 'en la boleta, no se pudo cambiar' : 'en la boleta';
+    if (e.estado === 'error') return 'error al mandar';
+    if (e.estado === 'anulado') return 'anulado';
+    if (e.estado === 'fuera') return 'quedó fuera de la boleta';
+    return 'por mandar';
   }
 
   textoEnvio(e: Envio | null): string {

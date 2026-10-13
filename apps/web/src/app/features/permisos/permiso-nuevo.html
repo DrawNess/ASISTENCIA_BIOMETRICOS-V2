@@ -14,7 +14,7 @@
         <p>Una vacación que ya se tomó o que RR.HH. ya autorizó: queda aprobada, con su documento, y descuenta del saldo.</p>
       } @else {
         <h1>Nueva solicitud</h1>
-        <p>Permiso, vacaciones, anticipo o préstamo. Cuenta el motivo con claridad: queda como respaldo y lo lee quien aprueba.</p>
+        <p>Permiso, vacaciones, anticipo, préstamo u horas extra. Cuenta el motivo con claridad: queda como respaldo y lo lee quien aprueba.</p>
       }
     </div>
   </div>
@@ -242,6 +242,77 @@
               <span class="pn-ayuda">Calculando cuánto puedes pedir…</span>
             }
           </div>
+        } @else if (esHorasExtra()) {
+          <!-- ③ Horas extra (ADR-070): un dia del mes con horas de mas, y cuantas se piden -->
+          <div class="pn-paso">
+            <div class="pn-paso-titulo"><b>3</b>¿Qué día?<span class="pn-paso-nota">Solo los días en que marcaste de más</span></div>
+            <div class="pn-mes-nav">
+              <button type="button" class="pm-ibtn" aria-label="Mes anterior" (click)="moverMesExtra(-1)"><i aria-hidden="true" class="pi pi-chevron-left"></i></button>
+              <strong>{{ mesExtraTexto() }}</strong>
+              <button type="button" class="pm-ibtn" aria-label="Mes siguiente" [disabled]="esMesExtraActual()" (click)="moverMesExtra(1)"><i aria-hidden="true" class="pi pi-chevron-right"></i></button>
+            </div>
+            @if (cargandoExtra()) {
+              <span class="pn-ayuda">Buscando tus horas de más…</span>
+            } @else if (extra(); as x) {
+              @if (x.dias.length) {
+                <div class="pn-dias-extra" role="radiogroup" aria-label="Día">
+                  @for (d of x.dias; track d.fecha) {
+                    <button
+                      type="button"
+                      class="pn-dia-extra"
+                      role="radio"
+                      [attr.aria-checked]="diaExtra() === d.fecha"
+                      [attr.aria-pressed]="diaExtra() === d.fecha"
+                      [disabled]="!d.puedePedir"
+                      (click)="elegirDiaExtra(d)"
+                    >
+                      <span class="pn-dia-extra-fecha">{{ diaCorto(d.fecha) }}<small>{{ d.tipoTexto }}</small></span>
+                      <span class="pn-dia-extra-texto">
+                        <strong>Marcaste {{ horasTexto(d.horasMarcadas) }} de más</strong>
+                        @if (d.puedePedir) {
+                          <span>Puedes pedir {{ horasTexto(d.horasPedibles) }}, {{ factorTexto(d.factor) }}@if (d.montoEstimado !== null) { · aprox. {{ bs(d.montoEstimado) }} }</span>
+                        } @else if (d.solicitud) {
+                          <span>{{ d.motivoNo }}: {{ horasTexto(d.solicitud.horas) }}@if (d.solicitud.estado === 'aprobada') { aprobadas }</span>
+                        } @else {
+                          <span>{{ d.motivoNo }}</span>
+                        }
+                      </span>
+                      <span class="pn-dia-extra-horas">{{ d.puedePedir ? horasTexto(d.horasPedibles) : '—' }}</span>
+                    </button>
+                  }
+                </div>
+              } @else {
+                <div class="pn-alerta" role="status">
+                  <i aria-hidden="true" class="pi pi-info-circle"></i>
+                  <span>Este mes no tienes días con horas de más (menos de {{ x.reglas.minimoMin }} minutos no cuentan).</span>
+                </div>
+              }
+              @if (diaExtraElegido(); as d) {
+                <div class="pn-horas-extra">
+                  <label for="pn-horas"><strong>Horas a pedir</strong></label>
+                  <input
+                    id="pn-horas"
+                    type="number"
+                    inputmode="decimal"
+                    [min]="pasoHorasExtra()"
+                    [max]="d.horasPedibles"
+                    [step]="pasoHorasExtra()"
+                    [ngModel]="horasExtra()"
+                    (ngModelChange)="horasExtra.set($event === '' || $event === null ? null : +$event)"
+                    [ngModelOptions]="{ standalone: true }"
+                  />
+                  <span class="pn-ayuda">de {{ horasTexto(d.horasPedibles) }} que puedes pedir ese día</span>
+                </div>
+                @if ((horasExtra() ?? 0) > d.horasPedibles) {
+                  <span class="pn-error">Pasa lo que puedes pedir ese día: hasta {{ horasTexto(d.horasPedibles) }}.</span>
+                }
+              }
+              <span class="pn-ayuda">
+                Reglas: hasta {{ x.reglas.topeDiaHoras || 'sin tope de' }} h por día@if (!x.reglas.topeAplicaFestivos) { (sin tope en domingos y feriados) }, menos de {{ x.reglas.minimoMin }} min no
+                cuentan, se redondea a {{ x.reglas.redondeoMin }} min y se puede pedir hasta {{ x.reglas.plazoDias }} días después.
+              </span>
+            }
+          </div>
         } @else {
         <!-- ③ Dias: un rango (la API guarda desde-hasta) y el medio dia de siempre -->
         <div class="pn-paso">
@@ -394,7 +465,7 @@
             class="pn-ta"
             formControlName="motivo"
             rows="5"
-            [placeholder]="registro() ? 'Ej: vacación de la gestión 2025, tomada antes del sistema' : esDinero() ? 'Para qué lo necesitas…' : 'Explica el motivo…'"
+            [placeholder]="registro() ? 'Ej: vacación de la gestión 2025, tomada antes del sistema' : esDinero() ? 'Para qué lo necesitas…' : esHorasExtra() ? 'Qué hiciste en esas horas y quién lo pidió…' : 'Explica el motivo…'"
             [class.pn-ta-error]="form.controls.motivo.touched && form.controls.motivo.invalid"
           ></textarea>
           <div class="pn-ta-pie">
@@ -455,6 +526,44 @@
               <span class="pn-cn">2</span>
               <span class="pn-rh" aria-hidden="true">Bs</span>
               <span class="pn-eslabon-texto"><strong>Contabilidad y Tesorería</strong><span class="pm-muted">Lo aceptan y lo pagan; se descuenta del sueldo</span></span>
+            </div>
+          </div>
+        } @else if (esHorasExtra()) {
+          @let dx = diaExtraElegido();
+          <div class="pd-kv">
+            <span>Día</span><strong>{{ dx ? diaCorto(dx.fecha) + ' · ' + dx.tipoTexto.toLowerCase() : '—' }}</strong>
+          </div>
+          <div class="pd-kv pn-total">
+            <span>Horas</span>
+            <strong class="pm-num"><span class="pn-total-n">{{ horasExtra() ? horasTexto(horasExtra() ?? 0) : '—' }}</span></strong>
+          </div>
+          @if (dx) {
+            <div class="pd-kv">
+              <span>Se pagan</span><strong>{{ factorTexto(dx.factor) }}</strong>
+            </div>
+          }
+          @if (montoExtra(); as m) {
+            <div class="pd-kv">
+              <span>Aprox.</span><strong class="pm-num">{{ bs(m) }}</strong>
+            </div>
+          } @else if (extra() && !extra()!.sueldo) {
+            <span class="pn-ayuda">Sin el sueldo en la ficha no se puede estimar el monto; lo calcula la planilla.</span>
+          }
+          <span class="pn-ayuda">
+            Valor hora = sueldo ÷ {{ extra()?.reglas?.diasMes ?? 30 }} ÷ {{ extra()?.reglas?.horasDia ?? 8 }}, con el recargo del día. La planilla del ERP es la que paga; esto es una
+            estimación.
+          </span>
+          <div class="pn-cadena">
+            <span class="pm-lbl">Le va a llegar a</span>
+            <div class="pn-eslabon">
+              <span class="pn-cn">1</span>
+              <span class="pn-rh" aria-hidden="true">RH</span>
+              <span class="pn-eslabon-texto"><strong>Recursos Humanos</strong><span class="pm-muted">Lo aprueba (puede ajustar las horas)</span></span>
+            </div>
+            <div class="pn-eslabon">
+              <span class="pn-cn">2</span>
+              <span class="pn-rh" aria-hidden="true">Bs</span>
+              <span class="pn-eslabon-texto"><strong>Planilla del mes</strong><span class="pm-muted">Se paga con el sueldo, al doble</span></span>
             </div>
           </div>
         } @else {

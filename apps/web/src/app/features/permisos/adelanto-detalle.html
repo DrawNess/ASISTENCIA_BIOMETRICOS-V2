@@ -115,6 +115,11 @@
         <div class="pd-col">
           <section class="pm-card pd-caja">
             <h2 class="pm-h2">Recorrido</h2>
+            <p class="pm-nota" style="margin: 0 0 10px">
+              RR.HH. lo aprueba acá. En el ERP, contabilidad lo acepta (Gastos y Presupuestos → Solicitudes de pago; si lo observa, RR.HH. le
+              responde desde esta pantalla) y Tesorería lo paga (Tesorería y Cajas → Pagos, con el recibo firmado). Después se descuenta del
+              sueldo en la planilla: entero si es anticipo, una cuota por mes si es préstamo.
+            </p>
             <ol class="pd-pasos" [style.--pd-n]="recorrido().length">
               @for (h of recorrido(); track $index; let ultimo = $last) {
                 <li class="pd-paso">

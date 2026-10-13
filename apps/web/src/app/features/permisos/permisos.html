@@ -5,7 +5,7 @@
   <div class="pm-encabezado">
     <div class="pm-encabezado-texto">
       <h1>Solicitudes</h1>
-      <p>Permisos, vacaciones, anticipos y préstamos: {{ esAprobador() ? 'los tuyos y los que te toca aprobar' : 'en qué va cada uno' }}</p>
+      <p>Permisos, vacaciones, anticipos, préstamos y horas extra: {{ esAprobador() ? 'los tuyos y los que te toca aprobar' : 'en qué va cada uno' }}</p>
     </div>
     <a class="pm-btn pm-btn-primario pm-btn-pildora" routerLink="/permisos/nuevo"><i aria-hidden="true" class="pi pi-plus"></i>Nueva solicitud</a>
   </div>
@@ -19,7 +19,7 @@
       <div class="pm-lista-cab">
         <div class="pm-seg" role="tablist" aria-label="Solicitudes">
           <button type="button" role="tab" [attr.aria-selected]="pest === 'mios'" [class.on]="pest === 'mios'" (click)="elegir('mios')">
-            Mis solicitudes <span class="pm-seg-n">{{ mios().length + misAdelantos().length }}</span>
+            Mis solicitudes <span class="pm-seg-n">{{ mios().length + misAdelantos().length + misHoras().length }}</span>
           </button>
           @if (esAprobador()) {
             <button type="button" role="tab" [attr.aria-selected]="pest === 'bandeja'" [class.on]="pest === 'bandeja'" (click)="elegir('bandeja')">
@@ -176,6 +176,39 @@
               </div>
             </div>
           }
+          <!-- Horas extra: solo RRHH las aprueba, y puede bajar las horas con una nota (ADR-070) -->
+          @for (h of bandejaHoras(); track h.id) {
+            <div class="pm-fila pm-fila-bandeja" (click)="viendoHora.set(h)">
+              <span class="pm-foto" aria-hidden="true">
+                @if (!sinFoto().has(h.empleadoId)) {
+                  <img [src]="foto(h.empleadoId)" alt="" loading="lazy" (error)="sinFotoDe(h.empleadoId)" />
+                } @else {
+                  {{ iniciales(h.empleado.nombre) }}
+                }
+              </span>
+              <div class="pm-que">
+                <strong>
+                  {{ h.empleado.nombre }}
+                  <span class="pm-muted pm-id">{{ h.empleado.area ?? h.empleado.sucursal }}</span>
+                </strong>
+                <span class="pm-pide">
+                  <i class="pi {{ estiloHoraExtra.icono }}" [style.color]="estiloHoraExtra.color" aria-hidden="true"></i>
+                  Horas extra · <span class="pm-num">{{ lineaHoras(h) }}</span>
+                  <span class="pm-muted">({{ h.tipoTexto.toLowerCase() }}, marcó {{ horasTexto(h.horasMarcadas) }} de más)</span>
+                </span>
+                <span class="pm-muted pm-motivo" [attr.title]="h.motivo">“{{ h.motivo }}”</span>
+              </div>
+              <div class="pm-espera">
+                <span class="pm-toca">Esperando tu aprobación</span>
+                <span class="pm-linea">Enviada {{ haceCuanto(h.creado) }}@if (h.montoEstimado !== null) { · aprox. {{ bs(h.montoEstimado) }} }</span>
+              </div>
+              <div class="pm-acciones">
+                <button type="button" class="pm-lnk pm-lnk-rojo" (click)="pedirRechazoHora(h, $event)">Rechazar</button>
+                <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" (click)="pedirAprobacionHora(h, $event)">Aprobar</button>
+                <button type="button" class="pm-btn pm-btn-primario pm-btn-chico" [attr.aria-label]="'Revisar las horas extra de ' + h.empleado.nombre" (click)="$event.stopPropagation(); viendoHora.set(h)">Revisar</button>
+              </div>
+            </div>
+          }
           @if (!porAprobar()) {
             <div class="pm-vacio">
               <span class="pm-vacio-icono"><i aria-hidden="true" class="pi pi-check"></i></span>
@@ -214,6 +247,36 @@
                   </div>
                 } @empty {
                   <p class="pm-vacio pm-muted">Todavía no hay anticipos ni préstamos.</p>
+                }
+              } @else {
+                <p class="pm-vacio pm-muted">Cargando…</p>
+              }
+            }
+            @if (apruebaHoras) {
+              <div class="pm-lbl pm-grupo">Horas extra</div>
+              @if (todasHoras(); as lista) {
+                @for (h of lista; track h.id) {
+                  @let e = pillHoraExtra(h.estado);
+                  <div class="pm-fila" (click)="viendoHora.set(h)">
+                    <span class="pm-tipo" [style.background]="estiloHoraExtra.fondo" [style.color]="estiloHoraExtra.color" aria-hidden="true">
+                      <i aria-hidden="true" class="pi {{ estiloHoraExtra.icono }}"></i>
+                    </span>
+                    <div class="pm-que">
+                      <strong>{{ h.empleado.nombre }} · Horas extra</strong>
+                      <span class="pm-num">{{ lineaHoras(h) }} · {{ h.tipoTexto.toLowerCase() }}</span>
+                      <span class="pm-muted pm-motivo" [attr.title]="h.motivo">“{{ h.motivo }}”</span>
+                    </div>
+                    <div class="pm-camino">
+                      <span class="pm-linea">{{ h.resueltoPor ? 'Resolvió ' + h.resueltoPor : 'Pedida por ' + h.solicitadoPor }}</span>
+                      <span class="pm-linea pm-muted">{{ h.montoEstimado !== null ? 'Aprox. ' + bs(h.montoEstimado) : 'Sin sueldo para estimar' }}</span>
+                    </div>
+                    <span class="pm-pill" [style.background]="e.fondo" [style.color]="e.color">{{ e.texto }}</span>
+                    <div class="pm-acciones">
+                      <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" (click)="$event.stopPropagation(); viendoHora.set(h)">Ver</button>
+                    </div>
+                  </div>
+                } @empty {
+                  <p class="pm-vacio pm-muted">Todavía nadie pidió horas extra.</p>
                 }
               } @else {
                 <p class="pm-vacio pm-muted">Cargando…</p>
@@ -277,7 +340,7 @@
 <!-- Modal de rechazo (el de siempre: motivo obligatorio) -->
 <p-dialog
   header="Rechazar solicitud"
-  [visible]="rechazando() !== null || rechazandoAdelanto() !== null"
+  [visible]="rechazando() !== null || rechazandoAdelanto() !== null || rechazandoHora() !== null"
   (visibleChange)="!$event && cerrarRechazo()"
   [modal]="true"
   [style]="{ width: '24rem' }"
@@ -365,5 +428,101 @@
   <ng-template #footer>
     <p-button label="Volver" severity="secondary" [text]="true" (onClick)="aprobandoAdelanto.set(null)" />
     <p-button label="Aprobar" icon="pi pi-check" [loading]="aprobandoAhora()" [disabled]="aprobandoAdelanto()?.limite === 'pasa'" (onClick)="confirmarAprobacionAdelanto()" />
+  </ng-template>
+</p-dialog>
+
+<!-- Aprobar horas extra: las horas (se pueden bajar, con nota) y qué pasa después (ADR-070) -->
+<p-dialog
+  header="Aprobar horas extra"
+  [visible]="aprobandoHora() !== null"
+  (visibleChange)="!$event && aprobandoHora.set(null)"
+  [modal]="true"
+  [style]="{ width: '30rem', maxWidth: '95vw' }"
+  [draggable]="false"
+>
+  @if (aprobandoHora(); as h) {
+    <div class="pm-fila-detalle">
+      <div class="pd-kv"><span>Persona</span><strong>{{ h.empleado.nombre }}</strong></div>
+      <div class="pd-kv"><span>Día</span><strong>{{ diaCorto(h.fecha) }} · {{ h.tipoTexto.toLowerCase() }}</strong></div>
+      <div class="pd-kv"><span>Marcó de más</span><strong class="pm-num">{{ horasTexto(h.horasMarcadas) }}</strong></div>
+      <div class="pd-kv"><span>Pide</span><strong class="pm-num">{{ horasTexto(h.horasPedidas) }}</strong></div>
+      <div class="pd-kv"><span>Motivo</span><strong>“{{ h.motivo }}”</strong></div>
+    </div>
+    <div class="mt-4 grid gap-3 sm:grid-cols-[10rem_1fr]">
+      <label class="flex flex-col gap-1 text-sm">
+        <span class="font-semibold">Horas (hasta {{ h.horasPedidas }})</span>
+        <input
+          type="number"
+          pInputText
+          class="w-full"
+          inputmode="decimal"
+          [min]="0.25"
+          [max]="h.horasPedidas"
+          step="0.25"
+          [ngModel]="horasAprobar()"
+          (ngModelChange)="horasAprobar.set($event === '' || $event === null ? null : +$event)"
+        />
+      </label>
+      <label class="flex flex-col gap-1 text-sm">
+        <span class="font-semibold">Nota {{ faltaNotaHora() ? '(obligatoria si apruebas menos horas)' : '(opcional)' }}</span>
+        <input pInputText class="w-full" [ngModel]="notaAprobar()" (ngModelChange)="notaAprobar.set($event)" placeholder="Ej: media hora fue almuerzo" />
+      </label>
+    </div>
+    <p class="pm-muted mt-3 text-sm">Queda aprobada y entra en la planilla del mes desde Descuentos y horas extra. A la persona le llega el aviso.</p>
+  }
+  <ng-template #footer>
+    <p-button label="Volver" severity="secondary" [text]="true" (onClick)="aprobandoHora.set(null)" />
+    <p-button label="Aprobar" icon="pi pi-check" [loading]="aprobandoAhora()" [disabled]="faltaNotaHora() || !horasAprobar()" (onClick)="confirmarAprobacionHora()" />
+  </ng-template>
+</p-dialog>
+
+<!-- El detalle de una solicitud de horas extra -->
+<p-dialog
+  header="Horas extra"
+  [visible]="viendoHora() !== null"
+  (visibleChange)="!$event && viendoHora.set(null)"
+  [modal]="true"
+  [style]="{ width: '30rem', maxWidth: '95vw' }"
+  [draggable]="false"
+>
+  @if (viendoHora(); as h) {
+    @let e = pillHoraExtra(h.estado);
+    <span class="pm-pill" [style.background]="e.fondo" [style.color]="e.color">{{ e.texto }}</span>
+    <div class="pm-fila-detalle mt-3">
+      <div class="pd-kv"><span>Persona</span><strong>{{ h.empleado.nombre }}</strong></div>
+      <div class="pd-kv"><span>Día</span><strong>{{ diaCorto(h.fecha) }} · {{ h.tipoTexto.toLowerCase() }}</strong></div>
+      <div class="pd-kv"><span>Marcó de más</span><strong class="pm-num">{{ horasTexto(h.horasMarcadas) }}</strong></div>
+      <div class="pd-kv"><span>Pidió</span><strong class="pm-num">{{ horasTexto(h.horasPedidas) }}</strong></div>
+      @if (h.horasAprobadas !== null) {
+        <div class="pd-kv"><span>Aprobado</span><strong class="pm-num">{{ horasTexto(h.horasAprobadas) }}</strong></div>
+      }
+      <div class="pd-kv"><span>Se paga</span><strong>{{ h.factor === 2 ? 'Al doble' : h.factor === 3 ? 'Al triple' : '×' + h.factor }}{{ h.montoEstimado !== null ? ' · aprox. ' + bs(h.montoEstimado) : '' }}</strong></div>
+      <div class="pd-kv"><span>Motivo</span><strong>“{{ h.motivo }}”</strong></div>
+      @if (h.nota) {
+        <div class="pd-kv"><span>Nota de RR.HH.</span><strong>“{{ h.nota }}”</strong></div>
+      }
+      @if (h.rechazoMotivo) {
+        <div class="pd-kv"><span>Rechazo</span><strong>“{{ h.rechazoMotivo }}”</strong></div>
+      }
+      <div class="pd-kv"><span>Pedida por</span><strong>{{ h.solicitadoPor }} · {{ haceCuanto(h.creado) }}</strong></div>
+      @if (h.resueltoPor) {
+        <div class="pd-kv"><span>Resolvió</span><strong>{{ h.resueltoPor }}</strong></div>
+      }
+    </div>
+  }
+  <ng-template #footer>
+    @if (viendoHora(); as h) {
+      @if (h.puede.cancelar) {
+        <p-button label="Cancelar el pedido" severity="danger" [text]="true" (onClick)="cancelarHora(h)" />
+      }
+      @if (h.puede.rechazar) {
+        <p-button label="Rechazar" severity="danger" [text]="true" (onClick)="viendoHora.set(null); pedirRechazoHora(h, $event)" />
+      }
+      @if (h.puede.aprobar) {
+        <p-button label="Aprobar" icon="pi pi-check" (onClick)="viendoHora.set(null); pedirAprobacionHora(h, $event)" />
+      } @else {
+        <p-button label="Cerrar" severity="secondary" [text]="true" (onClick)="viendoHora.set(null)" />
+      }
+    }
   </ng-template>
 </p-dialog>

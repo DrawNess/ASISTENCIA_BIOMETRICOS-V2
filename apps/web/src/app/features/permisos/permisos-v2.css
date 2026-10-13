@@ -2131,3 +2131,98 @@
     padding: 0;
   }
 }
+
+/* ---------- Horas extra (ADR-070): los días del mes para pedir ---------- */
+.permisos-v2 .pn-mes-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+.permisos-v2 .pn-mes-nav strong {
+  min-width: 10rem;
+  text-align: center;
+  text-transform: capitalize;
+}
+.permisos-v2 .pn-dias-extra {
+  display: grid;
+  gap: 8px;
+}
+.permisos-v2 .pn-dia-extra {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1.5px solid var(--pm-borde, #e8ebf2);
+  border-radius: 14px;
+  background: #fff;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.permisos-v2 .pn-dia-extra:hover:not(:disabled) {
+  border-color: #b9c8ea;
+}
+.permisos-v2 .pn-dia-extra[aria-pressed='true'] {
+  border-color: #0b4db5;
+  background: #edf3ff;
+}
+.permisos-v2 .pn-dia-extra:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.permisos-v2 .pn-dia-extra-fecha {
+  display: flex;
+  flex-direction: column;
+  min-width: 4rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+.permisos-v2 .pn-dia-extra-fecha small {
+  font-weight: 600;
+  color: #7a7c85;
+  text-transform: capitalize;
+}
+.permisos-v2 .pn-dia-extra-texto {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+.permisos-v2 .pn-dia-extra-texto span {
+  font-size: 12.5px;
+  color: #7a7c85;
+}
+.permisos-v2 .pn-dia-extra-horas {
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.permisos-v2 .pn-horas-extra {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.permisos-v2 .pn-horas-extra input {
+  width: 7rem;
+  height: 40px;
+  padding: 0 12px;
+  border: 1.5px solid var(--pm-borde, #e8ebf2);
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.permisos-v2 .pm-fila-detalle {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.permisos-v2 .pm-fila-detalle .pd-kv {
+  margin: 0;
+}
