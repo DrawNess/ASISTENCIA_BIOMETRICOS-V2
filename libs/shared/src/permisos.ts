@@ -24,6 +24,13 @@ export const PERMISOS = [
       'Pedir un préstamo que se descuenta en cuotas mensuales, con el mismo tope que los adelantos (ADR-062). De fabrica lo tienen todos; se puede apagar por rol o por persona.',
   },
   {
+    clave: 'horas_extra.pedir',
+    grupo: 'Personal',
+    label: 'Pedir el pago de horas extra',
+    descripcion:
+      'Pedir, por día y con las marcas del reloj o del celular, que se paguen las horas trabajadas de más (ADR-070). Las aprueba RRHH. De fabrica lo tienen todos; se puede apagar por rol o por persona.',
+  },
+  {
     clave: 'marcas.fuera',
     grupo: 'Personal',
     label: 'Marcar fuera de la oficina',
@@ -152,6 +159,13 @@ export const PERMISOS = [
       'Las sanciones del articulo 45 (atrasos e inasistencias) y los adelantos por descontar: revisarlos, ajustarlos y mandarlos a la planilla del ERP.',
   },
   {
+    clave: 'horas_extra.reglas',
+    grupo: 'Toda la empresa',
+    label: 'Reglas de horas extra',
+    descripcion:
+      'Configuración → Horas extra: el valor hora (sueldo ÷ 30 ÷ 8), los recargos, el tope por día, el mínimo, el redondeo y el plazo para pedir (ADR-070). De fabrica, RRHH y el admin.',
+  },
+  {
     clave: 'marcas.fuera.revisar',
     grupo: 'Toda la empresa',
     label: 'Revisar las marcas de afuera de todos',
@@ -267,6 +281,7 @@ const EMPRESA: PermisoClave[] = [
   'adelantos.ver',
   'descuentos.gestionar',
   'marcas.fuera.revisar',
+  'horas_extra.reglas',
 ];
 const SISTEMA: PermisoClave[] = [
   'usuarios.gestionar',
@@ -281,7 +296,7 @@ const SISTEMA: PermisoClave[] = [
 ];
 
 /** Lo de cada persona para si: todos pueden pedir adelantos de sueldo (ADR-059) y prestamos (ADR-062). */
-const PERSONAL: PermisoClave[] = ['adelantos.pedir', 'prestamos.pedir'];
+const PERSONAL: PermisoClave[] = ['adelantos.pedir', 'prestamos.pedir', 'horas_extra.pedir'];
 
 /** Lo que cada rol tiene de fabrica: exactamente lo que hacia antes de existir esta pantalla. */
 export const PERMISOS_POR_ROL: Record<Rol, readonly PermisoClave[]> = {

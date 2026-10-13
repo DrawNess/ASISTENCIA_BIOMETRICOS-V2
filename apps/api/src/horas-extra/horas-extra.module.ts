@@ -1,0 +1,15 @@
+import { Module } from '@nestjs/common';
+import { AuthModule } from '../auth/auth.module';
+import { ErpModule } from '../integraciones/erp.module';
+import { ReportesModule } from '../reportes/reportes.module';
+import { HorasExtraController } from './horas-extra.controller';
+import { HorasExtraService } from './horas-extra.service';
+
+/** Horas extra (ADR-070): se piden por dia desde las marcas, las aprueba RRHH, y van a la planilla del ERP. */
+@Module({
+  imports: [AuthModule, ReportesModule, ErpModule],
+  controllers: [HorasExtraController],
+  providers: [HorasExtraService],
+  exports: [HorasExtraService],
+})
+export class HorasExtraModule {}

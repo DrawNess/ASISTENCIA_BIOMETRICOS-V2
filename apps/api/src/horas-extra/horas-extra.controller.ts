@@ -1,0 +1,111 @@
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { z } from 'zod';
+import type { UsuarioSesion } from '@asistencia/shared';
+import { SessionGuard } from '../auth/session.guard';
+import { Permiso, RolesGuard } from '../auth/roles.guard';
+import { UsuarioActual } from '../auth/usuario.decorator';
+import { HorasExtraService } from './horas-extra.service';
+
+const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida (YYYY-MM-DD)');
+const MES = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Mes inválido (YYYY-MM)');
+
+const reglasSchema = z.object({
+  diasMes: z.number().int().min(1).max(31),
+  horasDia: z.number().min(1).max(24),
+  recargoExtra: z.number().min(0).max(300),
+  recargoDescanso: z.number().min(0).max(300),
+  topeDiaHoras: z.number().min(0).max(16),
+  topeAplicaFestivos: z.boolean(),
+  minimoMin: z.number().int().min(0).max(240),
+  redondeoMin: z.number().int().min(0).max(60),
+  plazoDias: z.number().int().min(0).max(365),
+});
+const pedidoSchema = z.object({
+  fecha: FECHA,
+  horas: z.number().positive('Las horas tienen que ser más de cero').max(24).optional(),
+  motivo: z.string().trim().min(3, 'Escribe el motivo: qué hiciste en esas horas').max(500),
+});
+const aprobarSchema = z.object({
+  horas: z.number().positive().max(24).optional(),
+  nota: z.string().trim().max(500).optional(),
+});
+const rechazoSchema = z.object({ motivo: z.string().trim().min(3, 'Escribe por qué se rechaza').max(500) });
+const filtroSchema = z.object({
+  estado: z.enum(['solicitada', 'aprobada', 'rechazada', 'cancelada']).optional(),
+  mes: MES.optional(),
+});
+
+function parse<T>(schema: z.ZodType<T>, body: unknown): T {
+  const r = schema.safeParse(body ?? {});
+  if (!r.success) throw new BadRequestException(r.error.issues[0]?.message ?? 'Datos inválidos');
+  return r.data;
+}
+
+/** Horas extra (ADR-070). Los permisos finos se revisan en el servicio. */
+@Controller('horas-extra')
+@UseGuards(SessionGuard, RolesGuard)
+export class HorasExtraController {
+  constructor(private readonly horas: HorasExtraService) {}
+
+  /** Las reglas vigentes: las ve cualquiera (la pantalla de pedir las muestra). */
+  @Get('reglas')
+  reglas(@UsuarioActual() u: UsuarioSesion) {
+    return this.horas.reglas(u.empresaId);
+  }
+
+  @Put('reglas')
+  @Permiso('horas_extra.reglas')
+  guardarReglas(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    return this.horas.guardarReglas(u, parse(reglasSchema, body));
+  }
+
+  /** Los dias de un mes con horas de mas, y lo que se puede pedir de cada uno. */
+  @Get('dias')
+  dias(@UsuarioActual() u: UsuarioSesion, @Query('mes') mes?: string) {
+    const m = MES.safeParse(mes);
+    if (!m.success) throw new BadRequestException(m.error.issues[0]?.message);
+    return this.horas.diasDelMes(u, m.data);
+  }
+
+  @Post()
+  pedir(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    return this.horas.pedir(u, parse(pedidoSchema, body));
+  }
+
+  @Get('mias')
+  mias(@UsuarioActual() u: UsuarioSesion) {
+    return this.horas.mias(u);
+  }
+
+  /** RRHH: lo pendiente (o lo que se filtre) de toda la empresa. */
+  @Get('bandeja')
+  @Permiso('permisos.gestionar')
+  bandeja(@UsuarioActual() u: UsuarioSesion, @Query('estado') estado?: string, @Query('mes') mes?: string) {
+    return this.horas.bandeja(u, parse(filtroSchema, { estado, mes }));
+  }
+
+  @Get(':id')
+  detalle(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    return this.horas.detalle(u, id);
+  }
+
+  @Post(':id/cancelar')
+  @HttpCode(200)
+  cancelar(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    return this.horas.cancelar(u, id);
+  }
+
+  @Post(':id/aprobar')
+  @HttpCode(200)
+  @Permiso('permisos.gestionar')
+  aprobar(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
+    return this.horas.aprobar(u, id, parse(aprobarSchema, body));
+  }
+
+  @Post(':id/rechazar')
+  @HttpCode(200)
+  @Permiso('permisos.gestionar')
+  rechazar(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
+    return this.horas.rechazar(u, id, parse(rechazoSchema, body).motivo);
+  }
+}

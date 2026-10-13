@@ -20,6 +20,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ReportesService } from '../reportes/reportes.service';
 import { config } from '../config';
 import { erpActivo, leerAjusteErp } from '../integraciones/ajuste-erp';
+import { HorasExtraService } from '../horas-extra/horas-extra.service';
 import { ErpnextCliente, ErrorDelErp, type ValorDiaErp } from '../integraciones/erpnext.cliente';
 import { ErpAdelantosService } from '../integraciones/erp-adelantos.service';
 
@@ -84,6 +85,7 @@ export class DescuentosService {
     private readonly reportes: ReportesService,
     private readonly erp: ErpnextCliente,
     private readonly adelantosErp: ErpAdelantosService,
+    private readonly horasExtra: HorasExtraService,
   ) {}
 
   private exigir(u: UsuarioSesion): void {
@@ -146,6 +148,16 @@ export class DescuentosService {
     // Un adelanto pagado despues de este mes no entra en su planilla.
     const finDelMes = Date.parse(`${ultimo}T23:59:59Z`);
     const enElMes = adelantos.filter((a) => !a.pagadoEn || a.pagadoEn.getTime() <= finDelMes || filas.some((f) => f.adelantoId === a.id));
+    // Las horas extra aprobadas del mes, y las que todavia esperan a RRHH (ADR-070).
+    const [horasAprobadas, horasPendientes] = await Promise.all([
+      this.horasExtra.aprobadasDelMes(empresaId, mes),
+      this.prisma.client.horaExtra.groupBy({
+        by: ['empleadoId'],
+        where: { empresaId, estado: 'solicitada', fecha: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${ultimo}T00:00:00Z`) } },
+        _count: { _all: true },
+      }),
+    ]);
+    const horasPendientesDe = new Map(horasPendientes.map((x) => [x.empleadoId, x._count._all]));
     // La boleta del mes de cada persona en el ERP: confirmada, ya no se le suma nada.
     const boletaDe = new Map<string, { nombre: string; confirmada: boolean; diasPagados: number | null; diasSinGoce: number | null }>();
     // Las suspensiones del ERP (su modulo de disciplina): dias sin goce que no son falta (ADR-068).
@@ -268,6 +280,13 @@ export class DescuentosService {
         inasistencias,
         motivoAjuste: motivo,
         adelantos: suyos,
+        // Horas extra (ADR-070): las aprobadas van a la planilla; las pendientes esperan a RRHH.
+        horasExtra: {
+          aprobadas: horasAprobadas.get(e.empleadoId)?.horasReales ?? 0,
+          ponderadas: horasAprobadas.get(e.empleadoId)?.horasPonderadas ?? 0,
+          dias: horasAprobadas.get(e.empleadoId)?.lineas.length ?? 0,
+          pendientes: horasPendientesDe.get(e.empleadoId) ?? 0,
+        },
         // Los dias sin goce, contados como la planilla del ERP (mes de 30, ADR-068): permisos y suspensiones.
         ...sinGoceDe(
           [

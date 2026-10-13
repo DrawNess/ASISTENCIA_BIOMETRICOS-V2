@@ -94,6 +94,14 @@ enum EstadoPermiso {
   cancelado // por el solicitante
 }
 
+/// Horas extra (ADR-070): las pide la persona por dia, las aprueba RRHH, y lo aprobado va a la planilla del ERP.
+enum EstadoHoraExtra {
+  solicitada // espera a RRHH
+  aprobada // va a la planilla del mes
+  rechazada
+  cancelada // por el solicitante
+}
+
 /// Adelanto de sueldo (ADR-059). pagado y descontado los dice el ERP (o RRHH a mano, sin ERP).
 enum EstadoAdelanto {
   solicitado // espera a RRHH
@@ -164,6 +172,7 @@ model Empresa {
   agendasCitas    AgendaCitas[]
   anuncios        Anuncio[]
   adelantos       Adelanto[]
+  horasExtra      HoraExtra[]
   colectivas      VacacionColectiva[]
   celulares       Celular[]
   marcasMoviles   MarcaMovil[]
@@ -274,10 +283,10 @@ model Empleado {
   creado                DateTime @default(now()) @db.Timestamptz(6)
   actualizado           DateTime @updatedAt @db.Timestamptz(6)
 
-  empresa             Empresa            @relation(fields: [empresaId], references: [id])
-  sucursal            Sucursal           @relation(fields: [sucursalId], references: [id])
-  area                Area?              @relation(fields: [areaId], references: [id])
-  dispositivoHabitual Dispositivo?       @relation("EmpleadoDispositivoHabitual", fields: [dispositivoHabitualId], references: [id])
+  empresa             Empresa             @relation(fields: [empresaId], references: [id])
+  sucursal            Sucursal            @relation(fields: [sucursalId], references: [id])
+  area                Area?               @relation(fields: [areaId], references: [id])
+  dispositivoHabitual Dispositivo?        @relation("EmpleadoDispositivoHabitual", fields: [dispositivoHabitualId], references: [id])
   usuario             Usuario?
   ficha               EmpleadoFicha?
   foto                EmpleadoFoto?
@@ -290,6 +299,7 @@ model Empleado {
   erpVinculo          ErpVinculo?
   requisitos          EmpleadoRequisito[]
   adelantos           Adelanto[]
+  horasExtra          HoraExtra[]
   descuentos          DescuentoMes[]
   marcasMoviles       MarcaMovil[]
 
@@ -540,45 +550,45 @@ model Feriado {
 
 // Flujo de dos etapas (ADR-010): trabajador -> jefe de area -> RRHH
 model Permiso {
-  id                Int           @id @default(autoincrement())
-  empresaId         Int           @map("empresa_id")
-  empleadoId        Int           @map("empleado_id")
-  tipo              TipoPermiso
-  fechaDesde        DateTime      @map("fecha_desde") @db.Date
-  fechaHasta        DateTime      @map("fecha_hasta") @db.Date
-  medioDia          Boolean       @default(false) @map("medio_dia")
-  motivo            String
+  id                  Int           @id @default(autoincrement())
+  empresaId           Int           @map("empresa_id")
+  empleadoId          Int           @map("empleado_id")
+  tipo                TipoPermiso
+  fechaDesde          DateTime      @map("fecha_desde") @db.Date
+  fechaHasta          DateTime      @map("fecha_hasta") @db.Date
+  medioDia            Boolean       @default(false) @map("medio_dia")
+  motivo              String
   /// De que se trata, segun quien pide (ADR-063): 'salud' | 'tramite' | 'familiar' | 'personal'. Solo orienta a RRHH.
-  pista             String?
+  pista               String?
   /// Lo que pidio la persona ('permiso' o 'vacacion'), antes de que RRHH lo califique.
-  tipoPedido        TipoPermiso?  @map("tipo_pedido")
-  estado            EstadoPermiso @default(solicitado)
-  etapaRechazo      EtapaRechazo? @map("etapa_rechazo")
-  rechazoMotivo     String?       @map("rechazo_motivo")
-  solicitadoPorId   Int           @map("solicitado_por_id")
+  tipoPedido          TipoPermiso?  @map("tipo_pedido")
+  estado              EstadoPermiso @default(solicitado)
+  etapaRechazo        EtapaRechazo? @map("etapa_rechazo")
+  rechazoMotivo       String?       @map("rechazo_motivo")
+  solicitadoPorId     Int           @map("solicitado_por_id")
   /**
    * Area cuyos jefes aprueban la etapa 1 (ADR-023): la propia, o la de arriba
    * si el que pide es el jefe o el area no tiene. Se decide al crear y queda
    * escrito; null = sin etapa 1, va directo a RRHH.
    */
-  aprobadorAreaId   Int?          @map("aprobador_area_id")
+  aprobadorAreaId     Int?          @map("aprobador_area_id")
   /// Quienes aprueban la etapa 1, decidido al crear por la cadena de mando del
   /// organigrama (ADR-024): quien ocupa el cargo de arriba, o el jefe del area.
-  aprobadorUsuarioIds Int[]       @default([]) @map("aprobador_usuario_ids")
+  aprobadorUsuarioIds Int[]         @default([]) @map("aprobador_usuario_ids")
   /// Por donde llega, para mostrarlo: "Encargado de Almacen" o "Jefe de Comercial".
-  aprobadorVia      String?       @map("aprobador_via")
-  aprobadoJefePorId Int?          @map("aprobado_jefe_por_id")
-  aprobadoJefeEn    DateTime?     @map("aprobado_jefe_en") @db.Timestamptz(6)
-  aprobadoRrhhPorId Int?          @map("aprobado_rrhh_por_id")
-  aprobadoRrhhEn    DateTime?     @map("aprobado_rrhh_en") @db.Timestamptz(6)
-  creado            DateTime      @default(now()) @db.Timestamptz(6)
+  aprobadorVia        String?       @map("aprobador_via")
+  aprobadoJefePorId   Int?          @map("aprobado_jefe_por_id")
+  aprobadoJefeEn      DateTime?     @map("aprobado_jefe_en") @db.Timestamptz(6)
+  aprobadoRrhhPorId   Int?          @map("aprobado_rrhh_por_id")
+  aprobadoRrhhEn      DateTime?     @map("aprobado_rrhh_en") @db.Timestamptz(6)
+  creado              DateTime      @default(now()) @db.Timestamptz(6)
   /// Documento que autorizo la vacacion, cuando RRHH la registra (ADR-060):
   /// 'formulario' | 'colectiva' | 'cronica' | 'otro'. NULL = la solicitud de la app.
-  documento         String?
+  documento           String?
   /// Numero, fecha o nota del documento ("Comunicado 015/2025").
-  documentoDetalle  String?       @map("documento_detalle")
+  documentoDetalle    String?       @map("documento_detalle")
   /// La vacacion colectiva que lo creo (ADR-060)
-  colectivaId       Int?          @map("colectiva_id")
+  colectivaId         Int?          @map("colectiva_id")
 
   empresa         Empresa            @relation(fields: [empresaId], references: [id])
   empleado        Empleado           @relation(fields: [empleadoId], references: [id])
@@ -706,35 +716,37 @@ model Usuario {
   /// Enlace privado para suscribir la agenda al celular (ADR-027); NULL hasta que lo pide.
   icsToken       String?    @unique @map("ics_token")
 
-  empresa             Empresa              @relation(fields: [empresaId], references: [id])
-  empleado            Empleado?            @relation(fields: [empleadoId], references: [id])
-  sesiones            Sesion[]
-  areasJefe           AreaJefe[]
-  documentosSubidos   Documento[]         @relation("DocumentoSubidoPor")
-  marcacionesCreadas  Marcacion[]          @relation("MarcacionCreadaPor")
-  permisosSolicitados Permiso[]            @relation("PermisoSolicitadoPor")
-  permisosAprobJefe   Permiso[]            @relation("PermisoAprobadoJefePor")
-  permisosAprobRrhh   Permiso[]            @relation("PermisoAprobadoRrhhPor")
-  permisosMensajes    PermisoMensaje[]     @relation("PermisoMensajeAutor")
-  vacacionAjustes     VacacionAjuste[]     @relation("VacacionAjusteAutor")
-  comandosCreados     ComandoDispositivo[] @relation("ComandoCreadoPor")
-  auditorias          Auditoria[]
-  notificaciones      NotificacionOutbox[]
-  tareasAsignadas     Tarea[]              @relation("TareaAsignado")
-  tareasCreadas       Tarea[]              @relation("TareaCreadaPor")
-  eventosCreados      Evento[]             @relation("EventoCreadoPor")
-  eventosParticipa    EventoParticipante[]
-  agendasCitas        AgendaCitas[]        @relation("CitasDueno")
-  anuncios            Anuncio[]            @relation("AnuncioAutor")
-  anunciosVistos      AnuncioVisto[]
-  anunciosMeGusta     AnuncioMeGusta[]
-  anunciosComentarios AnuncioComentario[]
-  adelantosPedidos    Adelanto[]           @relation("AdelantoSolicitadoPor")
-  adelantosResueltos  Adelanto[]           @relation("AdelantoResueltoPor")
-  adelantosRespondidos Adelanto[]          @relation("AdelantoRespuestaPor")
-  celulares           Celular[]            @relation("CelularUsuario")
-  celularesResueltos  Celular[]            @relation("CelularResueltoPor")
-  marcasRevisadas     MarcaMovil[]         @relation("MarcaMovilRevisadaPor")
+  empresa              Empresa              @relation(fields: [empresaId], references: [id])
+  empleado             Empleado?            @relation(fields: [empleadoId], references: [id])
+  sesiones             Sesion[]
+  areasJefe            AreaJefe[]
+  documentosSubidos    Documento[]          @relation("DocumentoSubidoPor")
+  marcacionesCreadas   Marcacion[]          @relation("MarcacionCreadaPor")
+  permisosSolicitados  Permiso[]            @relation("PermisoSolicitadoPor")
+  permisosAprobJefe    Permiso[]            @relation("PermisoAprobadoJefePor")
+  permisosAprobRrhh    Permiso[]            @relation("PermisoAprobadoRrhhPor")
+  permisosMensajes     PermisoMensaje[]     @relation("PermisoMensajeAutor")
+  vacacionAjustes      VacacionAjuste[]     @relation("VacacionAjusteAutor")
+  comandosCreados      ComandoDispositivo[] @relation("ComandoCreadoPor")
+  auditorias           Auditoria[]
+  notificaciones       NotificacionOutbox[]
+  tareasAsignadas      Tarea[]              @relation("TareaAsignado")
+  tareasCreadas        Tarea[]              @relation("TareaCreadaPor")
+  eventosCreados       Evento[]             @relation("EventoCreadoPor")
+  eventosParticipa     EventoParticipante[]
+  agendasCitas         AgendaCitas[]        @relation("CitasDueno")
+  anuncios             Anuncio[]            @relation("AnuncioAutor")
+  anunciosVistos       AnuncioVisto[]
+  anunciosMeGusta      AnuncioMeGusta[]
+  anunciosComentarios  AnuncioComentario[]
+  adelantosPedidos     Adelanto[]           @relation("AdelantoSolicitadoPor")
+  adelantosResueltos   Adelanto[]           @relation("AdelantoResueltoPor")
+  adelantosRespondidos Adelanto[]           @relation("AdelantoRespuestaPor")
+  horasExtraPedidas    HoraExtra[]          @relation("HoraExtraSolicitadoPor")
+  horasExtraResueltas  HoraExtra[]          @relation("HoraExtraResueltoPor")
+  celulares            Celular[]            @relation("CelularUsuario")
+  celularesResueltos   Celular[]            @relation("CelularResueltoPor")
+  marcasRevisadas      MarcaMovil[]         @relation("MarcaMovilRevisadaPor")
 
   @@unique([empresaId, email])
   @@map("usuario")
@@ -885,43 +897,43 @@ model Auditoria {
 /// lo pague y se descuente del sueldo. Lo que debe nunca pasa del tope del
 /// finiquito (ADR-058).
 model Adelanto {
-  id              Int            @id @default(autoincrement())
-  empresaId       Int            @map("empresa_id")
-  empleadoId      Int            @map("empleado_id")
-  monto           Decimal        @db.Decimal(12, 2)
+  id                  Int            @id @default(autoincrement())
+  empresaId           Int            @map("empresa_id")
+  empleadoId          Int            @map("empleado_id")
+  monto               Decimal        @db.Decimal(12, 2)
   /// 1 = adelanto (se descuenta entero); 2 o mas = prestamo en cuotas mensuales (ADR-062)
-  cuotas          Int            @default(1)
-  motivo          String
-  estado          EstadoAdelanto @default(solicitado)
-  solicitadoPorId Int            @map("solicitado_por_id")
-  creado          DateTime       @default(now()) @db.Timestamptz(6)
-  resueltoPorId   Int?           @map("resuelto_por_id")
-  resueltoEn      DateTime?      @map("resuelto_en") @db.Timestamptz(6)
-  rechazoMotivo   String?        @map("rechazo_motivo")
+  cuotas              Int            @default(1)
+  motivo              String
+  estado              EstadoAdelanto @default(solicitado)
+  solicitadoPorId     Int            @map("solicitado_por_id")
+  creado              DateTime       @default(now()) @db.Timestamptz(6)
+  resueltoPorId       Int?           @map("resuelto_por_id")
+  resueltoEn          DateTime?      @map("resuelto_en") @db.Timestamptz(6)
+  rechazoMotivo       String?        @map("rechazo_motivo")
   /// Lo ya descontado del sueldo (o devuelto), en Bs
-  devuelto        Decimal        @default(0) @db.Decimal(12, 2)
-  pagadoEn        DateTime?      @map("pagado_en") @db.Timestamptz(6)
-  descontadoEn    DateTime?      @map("descontado_en") @db.Timestamptz(6)
+  devuelto            Decimal        @default(0) @db.Decimal(12, 2)
+  pagadoEn            DateTime?      @map("pagado_en") @db.Timestamptz(6)
+  descontadoEn        DateTime?      @map("descontado_en") @db.Timestamptz(6)
   /// El Employee Advance del ERP ('HR-EAD-2026-00001'); NULL si no se mando
-  erpAdelanto     String?        @map("erp_adelanto")
+  erpAdelanto         String?        @map("erp_adelanto")
   /// Como lo dice el ERP (Unpaid, Paid, Returned...), la ultima vez que se miro
-  erpEstado       String?        @map("erp_estado")
-  erpRevisado     DateTime?      @map("erp_revisado") @db.Timestamptz(6)
+  erpEstado           String?        @map("erp_estado")
+  erpRevisado         DateTime?      @map("erp_revisado") @db.Timestamptz(6)
   /// Lo que dijo contabilidad en el ERP (ADR-068): 'Por aprobar', 'Aprobado', 'Observado' o 'Rechazado'
-  erpContabilidad     String?    @map("erp_contabilidad")
+  erpContabilidad     String?        @map("erp_contabilidad")
   /// Su nota al observarlo o el motivo al rechazarlo
-  erpContabilidadNota String?    @map("erp_contabilidad_nota")
+  erpContabilidadNota String?        @map("erp_contabilidad_nota")
   /// Lo que RRHH le respondio a contabilidad cuando lo observo (ADR-068); se borra si lo vuelve a observar
-  rrhhRespuesta       String?    @map("rrhh_respuesta")
-  rrhhRespuestaEn     DateTime?  @map("rrhh_respuesta_en") @db.Timestamptz(6)
-  rrhhRespuestaPorId  Int?       @map("rrhh_respuesta_por_id")
+  rrhhRespuesta       String?        @map("rrhh_respuesta")
+  rrhhRespuestaEn     DateTime?      @map("rrhh_respuesta_en") @db.Timestamptz(6)
+  rrhhRespuestaPorId  Int?           @map("rrhh_respuesta_por_id")
 
-  empresa       Empresa              @relation(fields: [empresaId], references: [id])
-  empleado      Empleado             @relation(fields: [empleadoId], references: [id])
-  solicitadoPor Usuario              @relation("AdelantoSolicitadoPor", fields: [solicitadoPorId], references: [id])
-  resueltoPor   Usuario?             @relation("AdelantoResueltoPor", fields: [resueltoPorId], references: [id])
-  rrhhRespuestaPor Usuario?          @relation("AdelantoRespuestaPor", fields: [rrhhRespuestaPorId], references: [id])
-  movimientos   AdelantoMovimiento[]
+  empresa          Empresa              @relation(fields: [empresaId], references: [id])
+  empleado         Empleado             @relation(fields: [empleadoId], references: [id])
+  solicitadoPor    Usuario              @relation("AdelantoSolicitadoPor", fields: [solicitadoPorId], references: [id])
+  resueltoPor      Usuario?             @relation("AdelantoResueltoPor", fields: [resueltoPorId], references: [id])
+  rrhhRespuestaPor Usuario?             @relation("AdelantoRespuestaPor", fields: [rrhhRespuestaPorId], references: [id])
+  movimientos      AdelantoMovimiento[]
 
   @@index([empresaId, estado])
   @@index([empleadoId])
@@ -997,21 +1009,21 @@ model DescuentoMes {
 // ============ Notificaciones (outbox) y ajustes ============
 
 model NotificacionOutbox {
-  id           Int                @id @default(autoincrement())
-  empresaId    Int                @map("empresa_id")
-  canal        CanalNotificacion
-  usuarioId    Int?               @map("usuario_id") // destinatario si canal=inapp
-  destinatario String // email/telefono/url segun canal; userId como string si inapp
-  plantilla    String // 'retraso', 'ausencia', 'equipo_offline', 'permiso_pendiente'
-  payload      Json
-  estado       EstadoNotificacion @default(pendiente)
-  intentos     Int                @default(0)
-  creado       DateTime           @default(now()) @db.Timestamptz(6)
-  enviadoEn    DateTime?          @map("enviado_en") @db.Timestamptz(6)
-  leida        DateTime?          @db.Timestamptz(6) // solo canal=inapp
-  ultimoError  String?            @map("ultimo_error")
+  id             Int                @id @default(autoincrement())
+  empresaId      Int                @map("empresa_id")
+  canal          CanalNotificacion
+  usuarioId      Int?               @map("usuario_id") // destinatario si canal=inapp
+  destinatario   String // email/telefono/url segun canal; userId como string si inapp
+  plantilla      String // 'retraso', 'ausencia', 'equipo_offline', 'permiso_pendiente'
+  payload        Json
+  estado         EstadoNotificacion @default(pendiente)
+  intentos       Int                @default(0)
+  creado         DateTime           @default(now()) @db.Timestamptz(6)
+  enviadoEn      DateTime?          @map("enviado_en") @db.Timestamptz(6)
+  leida          DateTime?          @db.Timestamptz(6) // solo canal=inapp
+  ultimoError    String?            @map("ultimo_error")
   /// Recordatorios (ADR-026): queda 'pendiente' hasta esta hora; el planificador lo pasa a 'enviado'.
-  programadoPara DateTime?        @map("programado_para") @db.Timestamptz(6)
+  programadoPara DateTime?          @map("programado_para") @db.Timestamptz(6)
 
   empresa Empresa  @relation(fields: [empresaId], references: [id])
   usuario Usuario? @relation(fields: [usuarioId], references: [id])
@@ -1134,9 +1146,9 @@ model ErpPermiso {
 /// "Vacación" por persona del ERP, con los dias ganados mas los ajustes de la
 /// app. Las licencias de la fase 4a la consumen.
 model ErpVacacion {
-  empresaId     Int      @map("empresa_id")
-  erpEmpleado   String   @map("erp_empleado")
-  erpAsignacion String?  @map("erp_asignacion") // 'HR-LAL-2026-00001'; NULL si no se mando
+  empresaId     Int       @map("empresa_id")
+  erpEmpleado   String    @map("erp_empleado")
+  erpAsignacion String?   @map("erp_asignacion") // 'HR-LAL-2026-00001'; NULL si no se mando
   /// Fecha de ingreso (desde cuando vale la asignacion) y dias mandados
   desde         DateTime? @db.Date
   dias          Float?
@@ -1144,8 +1156,8 @@ model ErpVacacion {
   huella        String?
   /// enviada | revisar (la app no la manda: sin fecha, fechas distintas o negativa) | error (el ERP no la acepto)
   estado        String
-  ultimoError   String?  @map("ultimo_error")
-  actualizada   DateTime @default(now()) @db.Timestamptz(6)
+  ultimoError   String?   @map("ultimo_error")
+  actualizada   DateTime  @default(now()) @db.Timestamptz(6)
 
   @@id([empresaId, erpEmpleado])
   @@index([empresaId, estado])
@@ -1495,4 +1507,48 @@ model EmpleadoFoto {
   empleado Empleado @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
 
   @@map("empleado_foto")
+}
+
+// ============ Horas extra (ADR-070) ============
+
+/// Una fila por persona y dia: lo que marco el reloj, lo que pidio (ya con las
+/// reglas), lo que RRHH aprobo, y como cuenta el dia para el recargo. Solo una
+/// vigente (solicitada o aprobada) por persona y dia; lo revisa el servicio.
+model HoraExtra {
+  id              Int             @id @default(autoincrement())
+  empresaId       Int             @map("empresa_id")
+  empleadoId      Int             @map("empleado_id")
+  fecha           DateTime        @db.Date
+  /// 'laborable' | 'descanso' | 'feriado'
+  tipo            String
+  /// Por cuanto se multiplica el valor hora ese dia (2,00 = 100 % de recargo).
+  factor          Decimal         @db.Decimal(4, 2)
+  /// Lo que calculo el motor para el dia al momento de pedir.
+  horasMarcadas   Decimal         @map("horas_marcadas") @db.Decimal(5, 2)
+  /// Lo pedido, ya con minimo, redondeo y tope.
+  horasPedidas    Decimal         @map("horas_pedidas") @db.Decimal(5, 2)
+  /// Lo que aprobo RRHH (puede bajar las pedidas).
+  horasAprobadas  Decimal?        @map("horas_aprobadas") @db.Decimal(5, 2)
+  motivo          String
+  /// Nota de RRHH al aprobar con menos horas.
+  nota            String?
+  estado          EstadoHoraExtra @default(solicitada)
+  rechazoMotivo   String?         @map("rechazo_motivo")
+  /// Sueldo y monto estimado con las reglas del momento (para mostrar; la planilla del ERP es la que paga).
+  sueldoBase      Decimal?        @map("sueldo_base") @db.Decimal(12, 2)
+  montoEstimado   Decimal?        @map("monto_estimado") @db.Decimal(12, 2)
+  solicitadoPorId Int             @map("solicitado_por_id")
+  resueltoPorId   Int?            @map("resuelto_por_id")
+  resueltoEn      DateTime?       @map("resuelto_en") @db.Timestamptz(6)
+  creado          DateTime        @default(now()) @db.Timestamptz(6)
+
+  empresa       Empresa  @relation(fields: [empresaId], references: [id])
+  empleado      Empleado @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
+  solicitadoPor Usuario  @relation("HoraExtraSolicitadoPor", fields: [solicitadoPorId], references: [id])
+  resueltoPor   Usuario? @relation("HoraExtraResueltoPor", fields: [resueltoPorId], references: [id])
+
+  @@index([empresaId, fecha])
+  @@index([empleadoId, fecha])
+  @@index([empresaId, estado])
+  @@map("hora_extra")
 }

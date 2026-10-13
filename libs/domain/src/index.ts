@@ -6,4 +6,5 @@ export * from './kardex';
 export * from './finiquito';
 export * from './adelantos';
 export * from './planilla';
+export * from './horas-extra';
 export * from './marcas';
