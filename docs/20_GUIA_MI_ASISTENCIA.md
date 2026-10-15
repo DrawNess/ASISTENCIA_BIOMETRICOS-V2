@@ -48,7 +48,10 @@ En la computadora sale desde la derecha y en el celular sube desde abajo.
 - **Navegación:** ‹ › y las flechas del teclado cambian de día. Se cierra con
   ✕, Esc o tocando el fondo.
 - **Línea de tiempo de 07 a 20 h:** el horario esperado punteado y lo
-  trabajado en verde. Debajo, horas, retraso y salida antes.
+  trabajado en verde. Debajo, horas, retraso y salida antes, y "Horas de
+  más" cuando se trabajó por encima del horario, con "Pedir el pago de horas
+  extra" que abre la solicitud con ese día elegido (ADR-070, guía
+  [`31_GUIA_HORAS_EXTRA.md`](31_GUIA_HORAS_EXTRA.md)).
 - **Marcas del día:** entrada, almuerzo y salida. Las que faltan dicen "Sin
   marcar · esperada 08:30", y las de sobra también aparecen.
 - **Origen de cada marca:** "Biométrico · Oficina Central" (el equipo va en la

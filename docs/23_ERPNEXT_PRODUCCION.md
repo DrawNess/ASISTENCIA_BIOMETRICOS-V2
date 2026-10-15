@@ -400,6 +400,30 @@ desarrollo.
    todavía no dijo cuánto se puede descontar por mes, se puede apagar por rol
    en Configuración → Permisos.
 
+### Fase 8 · Horas extra (ADR-070)
+
+1. **El ERP de producción con la versión de `gemmatex_inventory` que tiene
+   el contrato E6** (`main` de ERP-CAMBIOS del 2026-10-13 o posterior):
+   el método `rrhh.payroll.api.integration_overtime` y el doctype
+   "Gemmatex Overtime". Después de actualizar, `bench --site <sitio>
+   migrate`; si el doctype no aparece, correr `overtime.install()` desde
+   la consola del bench.
+   - **Por qué:** sin esa parte, "Mandar a la planilla" manda los
+     descuentos y avisa "Este ERP todavía no recibe horas extra". No se
+     pierde nada: se vuelve a mandar cuando esté.
+2. **El usuario de integración con el rol "HR Manager"** (ya lo tiene desde
+   la fase 5).
+   - **Por qué:** el método lo exige.
+3. **La migración de la app** (`20261013170000_horas_extra`, la tabla
+   `hora_extra`) la aplica `deploy.sh` como siempre.
+4. **Revisar las reglas en Configuración → Horas extra** con RRHH: valor
+   hora (básico ÷ 30 ÷ 8), recargos, tope de 2 h, mínimo de 30 min,
+   redondeo de 15 y plazo de 30 días vienen de fábrica.
+5. **Cada mes, antes de que contabilidad confirme la planilla:** resolver
+   los pedidos que esperan y mandar. Lo que llegue después de confirmar la
+   boleta queda "fuera" y se carga a mano en Nómina del mes siguiente (doc
+   31).
+
 ## 4. Qué no se lleva a producción
 
 | Qué | Por qué no |

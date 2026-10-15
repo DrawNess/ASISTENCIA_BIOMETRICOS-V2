@@ -3199,3 +3199,74 @@ capa "api" con rutas inventadas.
 pantalla en el navegador a 390 de ancho contra el prototipo, con la API de
 prueba. `flutter analyze` sin errores. Falta probarla en un celular real
 (huella, recordatorios, cámara y ubicación no corren en el navegador).
+
+---
+
+## ADR-070 · Horas extra: se piden por día desde las marcas, las aprueba RR.HH. y las paga la planilla del ERP (2026-10-13)
+
+**Contexto.** Con las marcas del reloj y las del celular (ADR-066) la app
+sabe cuánto trabajó cada persona de más cada día, pero nada se pagaba:
+RR.HH. cargaba las horas a mano en la planilla del ERP, sin pedido ni
+constancia. El usuario pidió un flujo con control en la misma app: "no se
+pagan hasta que se solicitan". La Ley General del Trabajo pone el marco:
+las horas extra se pagan con el 100 % de recargo (art. 55), con tope de 2
+por día (art. 50), y el trabajo en domingo o feriado con su recargo.
+
+**Decisiones (AskUserQuestion del 2026-10-13).**
+- **Se piden después, por día, desde las marcas.** La persona no escribe
+  horas libres: elige un día del mes en que marcó de más y la app propone
+  las horas pedibles (lo marcado, con el mínimo, el redondeo hacia abajo y
+  el tope). Puede pedir menos, nunca más. Sin pedido no hay pago.
+- **Aprueba solo RR.HH.** ("las solicitudes de horas extra las aprobamos
+  acá"), sin etapa del jefe. Puede aprobar menos horas que las pedidas, con
+  una nota. Nadie se aprueba a sí mismo.
+- **Reglas y fórmula configurables** en Configuración → Horas extra, para
+  admin y RR.HH. (permiso `horas_extra.reglas`): valor hora = haber básico
+  ÷ días del mes (30) ÷ horas de la jornada (8); recargo en día laborable
+  (100 %) y en descanso (100 %); el feriado usa el recargo propio del
+  feriado; tope por día (2 h, sin tope en descanso y feriado salvo que se
+  marque); mínimo que cuenta (30 min); redondeo (15 min); plazo para pedir
+  (30 días). El monto que ve la persona es estimado: el ERP paga con su
+  propia fórmula.
+- **Al ERP con "Mandar a la planilla" de Descuentos**, no al momento de
+  aprobar: RR.HH. cierra el mes en un solo lugar, que pasa a llamarse
+  "Descuentos y horas extra". Van solo las aprobadas.
+- **Contrato E6 con el ERP** (`gemmatex_inventory.rrhh.payroll.api.integration_overtime(year,
+  month, hours)`): por persona, `hours` ponderadas para la fórmula del ERP
+  (que paga cada hora al doble: laborables × 1, descanso y feriado ×
+  recargo / 2), `real_hours` para la planilla del Ministerio y `lines` con
+  el detalle por día (fecha, horas, tipo, factor, motivo). El ERP las guarda
+  en un registro propio por persona y mes ("Gemmatex Overtime"), Nómina las
+  toma como las horas extra del mes, recalcula una boleta en borrador y no
+  toca una confirmada. Cada envío reemplaza el mes de esa persona. Un dato
+  inválido rechaza el envío entero, por eso la app manda de a una persona.
+- **Boleta confirmada: a mano en la planilla siguiente.** El contrato no
+  acepta días de otro mes, así que las horas que llegan después de
+  confirmar la boleta quedan "fuera" con el aviso de cargarlas a mano en la
+  Nómina del mes siguiente. Si hace falta que pasen solas, hay que extender
+  el contrato (pendiente con ERP-CAMBIOS).
+- **Afuera por ahora:** recargo nocturno, autorización previa del jefe,
+  horas extra cargadas por RR.HH. en nombre de otro.
+
+**Cómo quedó.**
+- Dominio `libs/domain/src/horas-extra` (tipos de día, factor, horas
+  pedibles, valor hora, monto, horas ponderadas, plazo), permisos
+  `horas_extra.pedir` (Personal) y `horas_extra.reglas` (Toda la empresa),
+  tabla `hora_extra` (una fila por persona y día, con las horas marcadas,
+  pedidas y aprobadas, el factor y el sueldo base del momento), módulo
+  `/horas-extra` en la API.
+- Web: Solicitudes → Nueva → "Horas extra" (los días del mes con horas de
+  más), Mis solicitudes y la bandeja de RR.HH. con aprobar, ajustar y
+  rechazar; la ficha diaria de Mi asistencia muestra "Horas de más" y
+  "Pedir el pago"; "Descuentos y horas extra" con la columna, el KPI, la
+  aprobación ahí mismo y las reglas; Configuración → Horas extra.
+- "Mandar a la planilla" manda también las horas: `descuento_mes` con
+  concepto `horas_extra` (horas ponderadas enviadas, registro del ERP
+  `HR-EMP-xxxxx-AAAA-MM`), igual → "ya estaba", cambió → se reemplaza,
+  boleta confirmada → "quedó fuera", sin haber básico en el ERP → "en el
+  ERP, le falta el sueldo".
+- App del celular (movil-v2): Nueva solicitud → Horas extra con los días
+  del mes, atajo "Pedir el pago" desde un día con horas de más en
+  Asistencia, tarjetas en Mis solicitudes y los avisos. No aprueba: eso es
+  de la web.
+- Guía: [`31_GUIA_HORAS_EXTRA.md`](../docs/31_GUIA_HORAS_EXTRA.md).

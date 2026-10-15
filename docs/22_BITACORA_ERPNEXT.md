@@ -1625,6 +1625,46 @@ a un ERP, sin emparejar ni mandar nada todavía.
 
 ---
 
+## Horas extra · contrato E6 (2026-10-13 al 2026-10-15)
+
+### En el ERP (`gemmatex_inventory`, lo hizo ERP-CAMBIOS, en dev el 13 y en su `main` el 13)
+
+- Método `rrhh.payroll.api.integration_overtime(year, month, hours)`
+  (POST, HR Manager o System Manager): `hours = {empleado: {hours
+  (ponderadas), real_hours, lines[{date, hours, kind, factor, reason}]}}`.
+  Responde `{empleado: ok | boleta_confirmada | sin_estructura}`.
+- Doctype nuevo **"Gemmatex Overtime"** (uno por persona y mes,
+  `HR-EMP-xxxxx-AAAA-MM`, con historial): lo crea `overtime.install()`.
+  Nómina lo muestra como "Horas extra · de asistencia" con el detalle, lo
+  copia a la boleta al guardar los borradores (`custom_gx_overtime_hours` y
+  `custom_gx_overtime_detail`), recalcula una boleta en borrador (y avisa el
+  líquido antes y después) y no toca una confirmada. El Excel del
+  Ministerio usa `real_hours`, salvo que RRHH haya editado las horas a mano.
+- Validaciones que rechazan el envío entero: días fuera del mes, horas
+  fuera de rango (0 a 200 por mes, 0 a 24 por día), persona de otra
+  empresa. `verify_overtime` 12/12.
+
+### En la app (commit `84f6908`)
+
+- `ErpnextCliente.mandarHorasExtra` y, en "Mandar a la planilla", un envío
+  por persona después de los adelantos (doc 27 y 31). Se registra en
+  `descuento_mes` con concepto `horas_extra`.
+- Probado en 8083 contra `gemmatex-dev`: envío normal (registro
+  `HR-EMP-00044-2026-09`, 2,25 h), reenvío igual ("ya estaba"), boleta
+  confirmada de octubre ("quedó fuera"), persona sin haber básico en el ERP
+  (`sin_estructura`: guardado con aviso).
+
+### Qué quedó pendiente con ERP-CAMBIOS
+
+- **Horas de un mes con boleta confirmada.** El contrato no acepta `lines`
+  con días de otro mes, así que la app no puede arrastrarlas sola a la
+  planilla siguiente: quedan "fuera" y RRHH las carga a mano en Nómina.
+  Propuesta: aceptar líneas de un mes anterior cuya boleta esté confirmada
+  (marcadas, por ejemplo, `kind: 'atrasado'`), para que viajen con el mes
+  siguiente.
+
+---
+
 ## Pendiente
 
 - **Decisiones del usuario:**

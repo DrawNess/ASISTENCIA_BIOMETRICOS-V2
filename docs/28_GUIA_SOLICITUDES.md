@@ -1,8 +1,9 @@
 # Guía de Solicitudes
 
-Un solo lugar para pedir y seguir permisos, vacaciones, anticipos y
-préstamos. Se entra por **Solicitudes** en el menú (antes "Permisos y
-vacaciones" y "Adelantos"). Las decisiones están en el ADR-063.
+Un solo lugar para pedir y seguir permisos, vacaciones, anticipos,
+préstamos y horas extra. Se entra por **Solicitudes** en el menú (antes
+"Permisos y vacaciones" y "Adelantos"). Las decisiones están en el ADR-063
+(y el ADR-070 para las horas extra).
 
 ## Qué se pide y quién lo aprueba
 
@@ -12,6 +13,7 @@ vacaciones" y "Adelantos"). Las decisiones están en el ADR-063.
 | **Vacaciones** | Días con dos toques, con **3 días hábiles de anticipación** | El jefe y RR.HH. | Nada más: es vacación |
 | **Anticipo** | Monto y motivo, hasta el tope | Solo RR.HH. | — |
 | **Préstamo** | Monto, de 2 a 12 cuotas mensuales y motivo, hasta el tope | Solo RR.HH. | — |
+| **Horas extra** | Un día del mes en que marcó de más (la app propone las horas), cuántas pide y qué hizo | Solo RR.HH. | Las horas que aprueba (puede ser menos, con una nota) |
 
 - **La persona no elige el tipo del permiso.** Pide "Permiso" y cuenta el
   motivo. La pista no decide nada: le dice a RR.HH. de qué se trata.
@@ -21,6 +23,10 @@ vacaciones" y "Adelantos"). Las decisiones están en el ADR-063.
   dar la aprobación final sin elegir el tipo.
 - **El jefe nunca ve anticipos ni préstamos.** Los ven la persona, RR.HH. y
   el admin.
+- **Las horas extra tampoco pasan por el jefe:** son un pedido de pago. Se
+  piden después de trabajarlas, por día, con las reglas de Configuración →
+  Horas extra (mínimo, redondeo, tope, plazo). Guía
+  [`31_GUIA_HORAS_EXTRA.md`](31_GUIA_HORAS_EXTRA.md).
 
 ## Vacaciones: con planificación
 
@@ -46,19 +52,26 @@ vacaciones" y "Adelantos"). Las decisiones están en el ADR-063.
   1. ¿Para quién es? RR.HH. puede elegir a otra persona; en ese caso no hay
      anticipo ni préstamo, y el permiso se registra ya con su tipo.
   2. ¿Qué necesitas? Un desplegable como el de antes, con Permiso,
-     Vacaciones, Anticipo y Préstamo. Cada opción tiene su ícono y dice lo que
-     importa: el saldo de vacaciones, la anticipación o cuánto puedes pedir.
-  3. ¿Qué días? (permiso y vacaciones) o ¿Cuánto? (anticipo y préstamo).
+     Vacaciones, Anticipo, Préstamo y Horas extra. Cada opción tiene su ícono
+     y dice lo que importa: el saldo de vacaciones, la anticipación o cuánto
+     puedes pedir.
+  3. ¿Qué días? (permiso y vacaciones), ¿Cuánto? (anticipo y préstamo) o
+     ¿Qué día? (horas extra: el mes con flechas y solo los días en que
+     marcaste de más, con las horas que puedes pedir).
   4. Motivo.
 
   Al costado, el resumen y a quién le llega.
 - **Mis solicitudes:** todo junto, agrupado en "En trámite", "Aprobadas",
   "Rechazadas" y "Canceladas". Cada fila muestra su camino:
   - permiso y vacaciones: Enviado → Jefe → RR.HH.;
-  - anticipo y préstamo: Pedido → RR.HH. → Pago → Descuento.
+  - anticipo y préstamo: Pedido → RR.HH. → Pago → Descuento;
+  - horas extra: Enviado → RR.HH. → A la planilla.
 - **Por aprobar:** al jefe, sus permisos y vacaciones; a RR.HH., además los
   anticipos y préstamos, con "Dentro del límite" o "Pasa el límite".
   - Al aprobar un permiso, RR.HH. elige la calificación en el mismo diálogo.
+  - Las horas extra que esperan también están aquí: aprobar (con las horas,
+    por si aprueba menos) o rechazar con motivo. Lo mismo se puede hacer
+    desde Descuentos y horas extra.
 - **Historial:** el de siempre. Debajo, para RR.HH. y el admin, "Anticipos y
   préstamos".
 - **El detalle de un anticipo o préstamo** tiene el diseño del de los

@@ -1,16 +1,18 @@
-# Guía de los descuentos del mes
+# Guía de los descuentos del mes (y las horas extra)
 
 Cada mes, la app calcula las sanciones del artículo 45 del reglamento
-interno (atrasos e inasistencias) y junta los adelantos pagados que faltan
-descontar. RRHH los revisa, los ajusta si hace falta y los manda a la
-planilla del ERP, donde entran en la boleta. Las decisiones están en el
-ADR-061.
+interno (atrasos e inasistencias), junta los adelantos pagados que faltan
+descontar y las horas extra que RRHH aprobó (ADR-070). RRHH los revisa, los
+ajusta si hace falta y los manda a la planilla del ERP, donde entran en la
+boleta. La pantalla se llama "Descuentos y horas extra" y arriba explica
+en tres pasos qué hace; "¿Qué es esta pantalla?" despliega las reglas. Las
+decisiones están en el ADR-061.
 
 ## Quién hace qué
 
 | Quién | Qué hace | Permiso |
 |---|---|---|
-| RRHH | Revisa el mes, ajusta los días con un motivo y manda a la planilla del ERP | "Descuentos del mes" (Configuración → Permisos) |
+| RRHH | Revisa el mes, ajusta los días con un motivo, aprueba las horas extra que esperan y manda a la planilla del ERP | "Descuentos del mes" (Configuración → Permisos) |
 | El admin | Lo mismo, y además ve los montos en Bs | Ver sueldos |
 | Contabilidad | Prepara la planilla en el ERP | En el ERP |
 
@@ -51,6 +53,11 @@ ADR-061.
   lo dice en rojo y no deja mandar: sin las suspensiones, un día de
   suspensión contaría como falta.
 - **El mes en curso** se cuenta hasta ayer.
+- **Horas extra:** no se calculan aquí. Cada persona las pide por día y
+  RRHH las aprueba (guía [`31_GUIA_HORAS_EXTRA.md`](31_GUIA_HORAS_EXTRA.md)).
+  La columna "Horas extra" muestra las aprobadas del mes (y "al doble" las
+  ponderadas, si hay domingos o feriados) y "N por aprobar" abre el diálogo
+  para resolverlas ahí mismo.
 
 ## Paso a paso, cada mes
 
@@ -84,6 +91,12 @@ ADR-061.
      de 6").
 
    Mandar otra vez no duplica nada. Si cambiaste los días, se reemplaza.
+
+   **Y las horas extra aprobadas** van aparte, no como descuento: el mes
+   entero de cada persona (horas ponderadas, horas reales y el detalle por
+   día) al registro de horas extra del ERP, que Nómina toma como las horas
+   del mes. Lo que todavía espera a RRHH no viaja: el diálogo avisa cuántos
+   pedidos faltan resolver.
 6. **En el ERP, confirma la Planilla del mes.** Cada boleta se recalcula y
    suma lo que mandaste.
 
@@ -120,3 +133,9 @@ ADR-061.
 - **Si un cambio no se pudo hacer** ("no se pudo cambiar"), sigue valiendo
   lo que se mandó antes. Lo normal es que al usuario de integración le falte
   permiso para anular en el ERP (doc 23, fase 5).
+- **Las horas extra** tienen su propia píldora: "en la boleta (2h 15m)",
+  "en el ERP, le falta el sueldo" (el ERP las guardó pero a la persona le
+  falta el haber básico o la fecha de ingreso allá), o "quedó fuera de la
+  boleta" (la boleta ya estaba confirmada: esas horas se cargan a mano en
+  la Nómina del mes siguiente del ERP, no pasan solas). Detalle en la guía
+  31.

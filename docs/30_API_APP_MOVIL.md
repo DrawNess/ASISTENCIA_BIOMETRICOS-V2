@@ -128,6 +128,7 @@ No hay filtro global: es el formato de NestJS.
 | Inicio | `GET /agenda/resumen`, `GET /tareas/mias`, `POST /tareas`, `POST /tareas/:id/completar`, `GET /mi-asistencia`, `GET /permisos/mios`, `GET /anuncios`, `POST /anuncios/vistos`, `GET /agenda/cumpleanos`, `GET /notificaciones`, `GET /notificaciones/resumen`, `GET /documentos`, `GET /vacaciones/mias`, `GET /mi-ficha`, `GET /anuncios/destinos`; jefe: `GET /dashboard/metricas`, `GET /agenda/ausencias` |
 | Mi asistencia | `GET /mi-asistencia`, `GET /mi-asistencia/dia` |
 | Solicitudes | `GET /permisos/mios`, `GET /adelantos/mio`, `GET /permisos/cadena`, `GET /vacaciones/anticipacion`, `GET /vacaciones/previa`, `POST /permisos`, `POST /adelantos`, `GET /permisos/:id`, `POST /permisos/:id/mensajes`, `GET /adelantos/:id`, `POST /permisos/:id/cancelar`, `POST /adelantos/:id/cancelar`; bandeja: `GET /permisos/bandeja`, `GET /adelantos?estado=solicitado`, `POST /permisos/:id/aprobar`, `POST /permisos/:id/rechazar`, `POST /adelantos/:id/aprobar`, `POST /adelantos/:id/rechazar`, `GET /permisos/historial` |
+| Horas extra (ADR-070) | `GET /horas-extra/dias?mes=`, `POST /horas-extra`, `GET /horas-extra/mias`, `GET /horas-extra/:id`, `POST /horas-extra/:id/cancelar`, `GET /horas-extra/reglas`; RRHH: `GET /horas-extra/bandeja`, `POST /horas-extra/:id/aprobar\|rechazar`; admin y RRHH: `PUT /horas-extra/reglas` |
 | Vacaciones | `GET /vacaciones/mias`, `GET /vacaciones/:empleadoId` |
 | Agenda | `GET /agenda`, `GET /agenda/resumen`, `GET /agenda/config`, `GET /agenda/cumpleanos`, `GET /agenda/ausencias`, `GET /agenda/usuarios`, `GET /eventos/:id`, `POST /eventos`, `POST /eventos/:id/respuesta`, `POST /eventos/:id/cancelar`, `GET /tareas/mias`, `POST /tareas`, `POST /tareas/:id/completar\|reabrir\|cancelar`, `GET /citas/agendas`, `GET /citas/agendas/:id/disponibilidad`, `POST /citas/agendas/:id/reservar` |
 | Anuncios | `GET /anuncios`, `GET /anuncios/resumen`, `GET /anuncios/:id`, `GET /anuncios/fotos/:fotoId`, `POST /anuncios/vistos`, `POST /anuncios/:id/reaccion`, `GET /anuncios/:id/comentarios`, `POST /anuncios/:id/comentarios`, `DELETE /anuncios/:id/comentarios/:comentarioId`, `POST /anuncios/:id/agenda` |
@@ -259,9 +260,9 @@ interface MiDiaDto {
 
 ---
 
-## 4. Solicitudes (permisos, vacaciones, anticipos y préstamos)
+## 4. Solicitudes (permisos, vacaciones, anticipos, préstamos y horas extra)
 
-Archivos: `apps/api/src/permisos/*`, `apps/api/src/adelantos/*`, `apps/api/src/vacaciones/*`, `apps/web/src/app/features/permisos/*` (`permisos.ts`, `permiso-nuevo.ts`, `permiso-detalle.ts`, `adelanto-detalle.ts`, `permiso-modelo.ts`, `adelanto-vista.ts`, `calificacion.ts`).
+Archivos: `apps/api/src/permisos/*`, `apps/api/src/adelantos/*`, `apps/api/src/vacaciones/*`, `apps/api/src/horas-extra/*`, `apps/web/src/app/features/permisos/*` (`permisos.ts`, `permiso-nuevo.ts`, `permiso-detalle.ts`, `adelanto-detalle.ts`, `permiso-modelo.ts`, `adelanto-vista.ts`, `hora-extra-vista.ts`, `calificacion.ts`).
 
 ### 4.1 Mis solicitudes
 
@@ -430,6 +431,66 @@ Calificación (mismo criterio que la web, `calificacion.ts`): se pide cuando es 
 
 - `POST /adelantos/:id/aprobar` `{}` → `AdelantoDto`. 403 `No puedes aprobar tu propio adelanto`; 400 si ya se resolvió o si pasa el tope.
 - `POST /adelantos/:id/rechazar` `{ motivo: string /* 3..500 */ }` → `AdelantoDto`.
+
+### 4.6 Horas extra (ADR-070)
+
+Se piden **por día, después de trabajarlo**, desde las marcas: la API dice qué días del mes tienen horas de más y cuántas se pueden pedir. Las aprueba solo RRHH (`permisos.gestionar`). Las aprobadas del mes van al ERP con "Mandar a la planilla" de Descuentos (no hay endpoint en la app para eso). La app muestra el tipo "Horas extra" solo con `horas_extra.pedir`.
+
+| Método y ruta | Permiso | Respuesta |
+|---|---|---|
+| `GET /horas-extra/dias?mes=YYYY-MM` | sesión (vinculada a un empleado) | `MesHorasExtraDto`: los días del mes **con horas de más**, del más nuevo al más viejo, y las reglas. Sin `mes`: el mes en curso. |
+| `POST /horas-extra` | `horas_extra.pedir` | el pedido creado (`HoraExtraDto`). Avisa a RRHH (`hora_extra_pendiente`). |
+| `GET /horas-extra/mias` | sesión | `HoraExtraDto[]`, últimos 50, `id` desc |
+| `GET /horas-extra/:id` | el dueño o `permisos.gestionar` | `HoraExtraDto` (404 si no es suyo) |
+| `POST /horas-extra/:id/cancelar` `{}` | el dueño, solo en `solicitada` | `HoraExtraDto` |
+| `GET /horas-extra/reglas` | sesión | `ReglasHorasExtra` |
+| `GET /horas-extra/bandeja?estado=&mes=` | `permisos.gestionar` | `HoraExtraDto[]` (por defecto las `solicitada`) |
+| `POST /horas-extra/:id/aprobar` `{ horas?, nota? }` | `permisos.gestionar`, no las propias | `HoraExtraDto`. `horas` menor a lo pedido exige `nota`; más de lo pedido → 400. |
+| `POST /horas-extra/:id/rechazar` `{ motivo /* 3..500 */ }` | `permisos.gestionar` | `HoraExtraDto` |
+| `PUT /horas-extra/reglas` | `horas_extra.reglas` | `ReglasHorasExtra` |
+
+```ts
+pedidoSchema = {
+  fecha: 'YYYY-MM-DD',          // un día del mes con horas de más, ya pasado y dentro del plazo
+  horas?: number,               // > 0, <= lo pedible del día; sin `horas`, todo lo pedible. Se redondea hacia abajo al paso de las reglas
+  motivo: string /* 3..500: qué hizo en esas horas */,
+}
+interface MesHorasExtraDto {
+  mes: string; dias: DiaHoraExtraDto[]; reglas: ReglasHorasExtra;
+  sueldo: number | null;        // haber básico con que se estima el monto (ficha, o el ERP)
+}
+interface DiaHoraExtraDto {
+  fecha: string;
+  tipo: 'laborable' | 'descanso' | 'feriado'; tipoTexto: string;
+  factor: number;               // 2 = al doble; en feriado, el recargo del feriado
+  horasTrabajadas: number;      // según las marcas
+  horasMarcadas: number;        // de más respecto del horario (todo, en descanso o feriado)
+  horasPedibles: number;        // con el mínimo, el redondeo hacia abajo y el tope del día
+  montoEstimado: number | null; // por las horas pedibles; proporcional si se piden menos
+  motivoNo: string | null;      // por qué no se puede pedir ("Menos de 30 minutos no cuentan", "Venció el plazo...", "Ya pedido, espera a RRHH"...)
+  puedePedir: boolean;          // = motivoNo === null
+  solicitud: HoraExtraDto | null;   // el pedido vigente de ese día, si lo hay
+}
+interface HoraExtraDto {
+  id: number; empleadoId: number; empleado: { nombre; area: string | null; sucursal: string };
+  fecha: string; tipo; tipoTexto; factor: number;
+  horasMarcadas: number; horasPedidas: number; horasAprobadas: number | null;
+  horas: number;                // las que valen: aprobadas si ya se resolvió, pedidas mientras espera
+  motivo: string; nota: string | null;   // la nota de RRHH al aprobar menos
+  estado: 'solicitada' | 'aprobada' | 'rechazada' | 'cancelada'; estadoTexto: string;
+  rechazoMotivo: string | null; montoEstimado: number | null;
+  solicitadoPor: string; resueltoPor: string | null; resueltoEn: string | null; creado: string;
+  puede: { cancelar: boolean; aprobar: boolean; rechazar: boolean };   // usar estas banderas para los botones
+}
+interface ReglasHorasExtra {
+  diasMes: number; horasDia: number;              // valor hora = básico / diasMes / horasDia (30 y 8)
+  recargoExtra: number; recargoDescanso: number;  // % (100 = al doble)
+  topeDiaHoras: number; topeAplicaFestivos: boolean;   // 2 h; por defecto sin tope en descanso y feriado
+  minimoMin: number; redondeoMin: number; plazoDias: number;   // 30, 15, 30
+}
+```
+
+Errores 400 al pedir: `Ese día no tiene horas de más`, `Menos de N minutos no cuentan`, `Venció el plazo de N días para pedirlo`, `Ese día todavía no llega`, `Ese día ya está pedido...`, `Puedes pedir hasta X h ese día`. Cómo lo usa la app: Nueva solicitud → Horas extra lista `dias` del mes elegido (flechas, no más allá del mes en curso), deja elegir solo `puedePedir`, propone `horasPedibles` en la casilla y manda `POST /horas-extra`. "Pedir el pago" en Asistencia abre lo mismo con `?tipo=horas_extra&fecha=`.
 
 ---
 
@@ -617,6 +678,9 @@ Payload según quien la emite en la API; título y destino según `AVISOS` de `s
 | `adelanto_pendiente` | Adelanto por aprobar | `adelantoId, de` | `/permisos/adelantos/{adelantoId}` | `adelantos.aprobar` |
 | `adelanto_aprobado` | Adelanto aprobado | `adelantoId` | `/permisos/adelantos/{adelantoId}` | solicitante |
 | `adelanto_rechazado` | Adelanto rechazado | `adelantoId` | `/permisos/adelantos/{adelantoId}` | solicitante |
+| `hora_extra_pendiente` | Horas extra por aprobar | `horaExtraId, de, fecha, horas` | `/permisos` (bandeja) | `permisos.gestionar` (la app no aprueba: lo dice) |
+| `hora_extra_aprobada` | Horas extra aprobadas | `horaExtraId, fecha, horas` (las aprobadas) | `/permisos` | solicitante |
+| `hora_extra_rechazada` | Horas extra rechazadas | `horaExtraId, fecha, horas, motivo` | `/permisos` | solicitante |
 | `cita_reservada` | Cita reservada | `eventoId, titulo, de, inicia` | `/agenda?evento={eventoId}` | dueño de la agenda de citas |
 | `evento_invitacion` | Invitacion a evento | `eventoId, titulo, de` | `/agenda?evento={eventoId}` | invitados |
 | `evento_actualizado` | Evento actualizado | `eventoId, titulo[, de]` | `/agenda?evento={eventoId}` | invitados |

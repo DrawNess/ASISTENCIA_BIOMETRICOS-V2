@@ -102,6 +102,8 @@ ERP.
 | Cada permiso aprobado | `Leave Application` aprobada; el ERP marca esos días "On Leave" | Al aprobarse |
 | Tipos de licencia y feriados | `Leave Type`, `Holiday List` y su asignación | Los crea la app sola al prender los permisos |
 | El saldo de vacaciones | Una asignación de "Vacación" (`Leave Allocation`) por persona, desde su fecha de ingreso | Al prender "Saldos de vacaciones" (sección 5); se actualiza al cumplir otro año o con un ajuste |
+| Los descuentos del mes y las cuotas de anticipos | `Additional Salary` por persona y concepto (doc 27) | Cuando RRHH toca "Mandar a la planilla" |
+| Las horas extra aprobadas del mes | El registro "Gemmatex Overtime" de esa persona y mes (horas ponderadas, reales y detalle por día); Nómina las toma como las horas del mes (doc 31) | Con el mismo "Mandar a la planilla"; cada envío reemplaza el mes |
 
 **Lo que no va al ERP:**
 - los días de descanso o feriado sin marcas;
