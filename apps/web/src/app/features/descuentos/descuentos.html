@@ -81,7 +81,7 @@
         <p><strong>Días sin goce.</strong> No van aquí: la Planilla del ERP cuenta un mes de 30 y resta sola los días sin goce y las suspensiones. Si la boleta restó otros días, la fila lo avisa.</p>
         <p><strong>Anticipos y préstamos.</strong> Lo que Tesorería ya pagó se descuenta: el anticipo entero ("{{ datos()?.componentes?.adelanto }}") y el préstamo una cuota por mes ("{{ datos()?.componentes?.prestamo }}"), desde la planilla del mes del pago.</p>
         <p><strong>Horas extra.</strong> Cada persona las pide por día desde sus marcas y RR.HH. las aprueba (aquí o en Solicitudes). Las aprobadas del mes van a "Horas extras" de la boleta, que las paga al doble (valor hora = básico ÷ 30 ÷ 8). Domingos y feriados van ponderados por su recargo.</p>
-        <p><strong>Mandar.</strong> Lo que ya se mandó igual no se repite; si cambió algo, se reemplaza. Lo que queda fuera de una boleta confirmada pasa solo al mes siguiente.</p>
+        <p><strong>Mandar.</strong> Lo que ya se mandó igual no se repite; si cambió algo, se reemplaza. Un anticipo o una cuota que queda fuera de una boleta confirmada pasa solo al mes siguiente; las horas extra que quedan fuera se cargan a mano en la Nómina del mes siguiente del ERP.</p>
       </div>
     }
   </section>
@@ -289,6 +289,13 @@
                         </span>
                       }
                     }
+                    @if (p.horasExtra.envio; as e) {
+                      @if (e.estado !== 'pendiente') {
+                        <span class="pm-pill {{ claseEnvio(e) }}" [title]="(e.documento ?? '') + (e.error ? ' · ' + e.error : '')">
+                          Horas extra: {{ etiquetaHoras(e) }}@if (e.estado === 'enviado' && e.enviado) { ({{ horasTexto(e.enviado) }}) }
+                        </span>
+                      }
+                    }
                   </div>
                   @if (!mandable(p)) {
                     —
@@ -405,8 +412,10 @@
     </p>
   }
   <p class="text-gx-muted mt-2 text-sm">
-    Va un Salario Adicional por persona y concepto, con fecha del último día del mes. Lo que ya se mandó igual no se repite;
-    si cambiaron los días, se reemplaza. Revisa antes los días "para revisar".
+    Cada descuento va como un Salario Adicional por persona y concepto, con fecha del último día del mes. Las horas extra
+    aprobadas van como las horas del mes de cada persona, ya ponderadas (las de descanso y feriado cuentan más): el ERP las
+    paga con su fórmula y las muestra en Nómina. Lo que ya se mandó igual no se repite; si cambió, se reemplaza. Revisa
+    antes los días "para revisar".
   </p>
   <p class="text-gx-muted mt-2 text-sm">
     En el ERP, primero se arman los borradores de la Planilla del mes (dan la asignación salarial); al confirmarla, las

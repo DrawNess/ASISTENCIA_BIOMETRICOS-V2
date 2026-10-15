@@ -978,7 +978,7 @@ model DescuentoMes {
   empleadoId       Int       @map("empleado_id")
   /// 'YYYY-MM'
   mes              String
-  /// 'atrasos' | 'inasistencias' | 'adelanto'
+  /// 'atrasos' | 'inasistencias' | 'adelanto' | 'horas_extra' (ADR-070: el mes de horas extra de la persona)
   concepto         String
   adelantoId       Int?      @map("adelanto_id")
   /// empleadoId:mes:concepto:adelantoId
@@ -988,9 +988,9 @@ model DescuentoMes {
   /// RRHH lo cambia (ausencia en el puesto, justificaciones): null = el calculado
   diasAjuste       Decimal?  @map("dias_ajuste") @db.Decimal(5, 1)
   motivoAjuste     String?   @map("motivo_ajuste")
-  /// Lo que se mando al ERP la ultima vez (dias, o Bs en un adelanto)
+  /// Lo que se mando al ERP la ultima vez (dias, Bs en un adelanto, horas ponderadas en horas extra)
   enviado          Decimal?  @db.Decimal(12, 2)
-  /// El Salario Adicional del ERP ('HR-ADS-2026-00001')
+  /// El Salario Adicional del ERP ('HR-ADS-2026-00001'), o el registro de horas extra ('HR-EMP-00016-2026-10')
   erpDocumento     String?   @map("erp_documento")
   /// pendiente | enviado | error | anulado
   estado           String    @default("pendiente")

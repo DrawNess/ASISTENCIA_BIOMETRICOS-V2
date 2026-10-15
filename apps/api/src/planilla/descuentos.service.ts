@@ -39,6 +39,9 @@ export const COMPONENTES_DESCUENTO = {
 
 type Sancion = 'atrasos' | 'inasistencias';
 
+/** Un ERP sin la parte de horas extra de gemmatex_inventory (contrato E6). */
+const SIN_HORAS_EN_ERP = 'Este ERP todavía no recibe horas extra: le falta esa parte de gemmatex_inventory. Los descuentos sí se mandaron';
+
 /** Un anticipo o prestamo que no se esta cobrando en un mes (ADR-064). */
 export interface AvisoCobro {
   tipo: 'sin_mandar' | 'fuera';
@@ -223,6 +226,8 @@ export class DescuentosService {
       // Sin ninguna marca en el mes no se sanciona solo: puede ser alguien que no marca.
       const sinMarcas = e.dias.every((d) => d.nMarcas === 0);
       const s: SancionMes = sancionesDelMes(sinMarcas ? [] : dias);
+      const envioDe = (f: DescuentoMes | null) =>
+        f ? { estado: f.estado, documento: f.erpDocumento, enviado: f.enviado !== null ? Number(f.enviado) : null, error: f.ultimoError } : null;
       const concepto = (c: Sancion, calculados: number) => {
         const f = fila(e.empleadoId, c);
         const ajuste = f?.diasAjuste !== null && f?.diasAjuste !== undefined ? Number(f.diasAjuste) : null;
@@ -230,7 +235,7 @@ export class DescuentosService {
           calculados,
           ajuste,
           final: ajuste ?? calculados,
-          envio: f ? { estado: f.estado, documento: f.erpDocumento, enviado: f.enviado !== null ? Number(f.enviado) : null, error: f.ultimoError } : null,
+          envio: envioDe(f),
         };
       };
       const atrasos = concepto('atrasos', s.sancionAtrasos);
@@ -286,6 +291,7 @@ export class DescuentosService {
           ponderadas: horasAprobadas.get(e.empleadoId)?.horasPonderadas ?? 0,
           dias: horasAprobadas.get(e.empleadoId)?.lineas.length ?? 0,
           pendientes: horasPendientesDe.get(e.empleadoId) ?? 0,
+          envio: envioDe(fila(e.empleadoId, 'horas_extra')),
         },
         // Los dias sin goce, contados como la planilla del ERP (mes de 30, ADR-068): permisos y suspensiones.
         ...sinGoceDe(
@@ -352,7 +358,10 @@ export class DescuentosService {
    * Manda el mes a la planilla del ERP: un Salario Adicional por persona y
    * concepto (atrasos, inasistencias) y uno por cada adelanto pagado sin
    * descontar, ligado al Avance del Empleado. Lo que ya se mando igual no se
-   * repite; si cambiaron los dias, se anula y se manda de nuevo.
+   * repite; si cambiaron los dias, se anula y se manda de nuevo. Las horas
+   * extra aprobadas (ADR-070) van aparte, como las horas del mes de cada
+   * persona (contrato E6): el ERP las paga con su formula y cada envio
+   * reemplaza el mes.
    */
   async mandar(u: UsuarioSesion, mes: string) {
     this.exigir(u);
@@ -366,7 +375,12 @@ export class DescuentosService {
     const fechaPlanilla = datos.ultimo;
     // El valor del dia de cada boleta del mes (ADR-068); null con un ERP que no lo da.
     const valores = await this.valoresDelDia(mes);
-    const r = { mandados: 0, iguales: 0, anulados: 0, errores: [] as Array<{ nombre: string; concepto: string; error: string }> };
+    const r = { mandados: 0, horas: 0, iguales: 0, anulados: 0, errores: [] as Array<{ nombre: string; concepto: string; error: string }> };
+    // Las horas extra aprobadas del mes, por persona, con su detalle por dia (ADR-070).
+    const horasDelMes = await this.horasExtra.aprobadasDelMes(u.empresaId, mes);
+    const [anio, mesNumero] = mes.split('-').map(Number) as [number, number];
+    // Un ERP sin la parte de horas extra: se avisa una vez por persona y no se insiste.
+    let erpSinHoras = false;
     // Un anticipo cuyo estado de cuenta no cuadra con el ERP no se descuenta hasta revisarlo (ADR-068).
     const sinCuadrar = await this.adelantosErp.sinCuadrar(datos.personas.flatMap((p) => p.adelantos.map((a) => a.id)));
 
@@ -490,9 +504,68 @@ export class DescuentosService {
           await this.guardar(u, p.empleadoId, mes, 'adelanto', clave, { adelantoId: a.id, estado: 'error', ultimoError: error.slice(0, 500) });
         }
       }
+      // Horas extra aprobadas (ADR-070): el mes entero de la persona, ponderado como lo paga la boleta.
+      const h = horasDelMes.get(p.empleadoId);
+      const ponderadas = h?.horasPonderadas ?? 0;
+      const claveHoras = `${p.empleadoId}:${mes}:horas_extra:`;
+      const previaHoras = await this.prisma.client.descuentoMes.findUnique({ where: { empresaId_clave: { empresaId: u.empresaId, clave: claveHoras } } });
+      const mandadas = previaHoras?.estado === 'enviado' ? Number(previaHoras.enviado) : null;
+      if (mandadas !== null && mandadas === ponderadas) {
+        r.iguales++;
+        if (previaHoras!.ultimoError) await this.guardar(u, p.empleadoId, mes, 'horas_extra', claveHoras, { ultimoError: null });
+      } else if (ponderadas > 0 || mandadas !== null) {
+        // Con la boleta confirmada el ERP no las toma: se pagan en la planilla siguiente, a mano en el ERP.
+        const fuera = async () => {
+          const error = `La boleta de ${mesTexto(mes)} ya está confirmada en el ERP${cerrada ? ` (${cerrada})` : ''}: estas horas no entraron. Se pagan en la planilla siguiente: cárgalas a mano en el ERP (RR.HH. → Nómina, horas extra)`;
+          r.errores.push({ nombre: p.nombre, concepto: 'horas extra', error });
+          await this.guardar(u, p.empleadoId, mes, 'horas_extra', claveHoras, { estado: 'fuera', ultimoError: error.slice(0, 500) });
+        };
+        if (cerrada) await fuera();
+        else if (erpSinHoras) r.errores.push({ nombre: p.nombre, concepto: 'horas extra', error: SIN_HORAS_EN_ERP });
+        else {
+          try {
+            const respuesta = await this.erp.mandarHorasExtra(anio, mesNumero, {
+              [p.erpEmpleado]: {
+                hours: ponderadas,
+                real_hours: h?.horasReales ?? 0,
+                lines: (h?.lineas ?? []).map((l) => ({ date: l.fecha, hours: l.horas, kind: l.tipo, factor: l.factor, reason: l.motivo })),
+              },
+            });
+            if (!respuesta) {
+              erpSinHoras = true;
+              throw new ErrorDelErp(SIN_HORAS_EN_ERP, null, true);
+            }
+            if (respuesta[p.erpEmpleado] === 'boleta_confirmada') await fuera();
+            else {
+              if (ponderadas > 0) {
+                r.mandados++;
+                r.horas++;
+              } else r.anulados++;
+              // El ERP las guardo igual; sin haber basico o fecha de ingreso, la boleta no puede calcular el monto.
+              const aviso =
+                respuesta[p.erpEmpleado] === 'sin_estructura'
+                  ? 'En el ERP le falta el haber básico o la fecha de ingreso: la boleta no puede calcular el monto hasta cargarlos'
+                  : null;
+              if (aviso) r.errores.push({ nombre: p.nombre, concepto: 'horas extra', error: aviso });
+              await this.guardar(u, p.empleadoId, mes, 'horas_extra', claveHoras, {
+                enviado: ponderadas,
+                // El registro del ERP se llama como la persona y el mes ('HR-EMP-00016-2026-10').
+                erpDocumento: ponderadas > 0 ? `${p.erpEmpleado}-${mes}` : null,
+                estado: ponderadas > 0 ? 'enviado' : 'anulado',
+                ultimoError: aviso,
+                enviadoEn: new Date(),
+              });
+            }
+          } catch (e) {
+            const error = mensajeDeMandar(e as Error);
+            r.errores.push({ nombre: p.nombre, concepto: 'horas extra', error });
+            await this.guardar(u, p.empleadoId, mes, 'horas_extra', claveHoras, { estado: 'error', ultimoError: error.slice(0, 500) });
+          }
+        }
+      }
     }
-    await this.auditar(u, 'descuentos.mandar', mes, { mandados: r.mandados, iguales: r.iguales, anulados: r.anulados, errores: r.errores.length });
-    this.log.log(`Descuentos de ${mes}: ${r.mandados} al ERP, ${r.iguales} iguales, ${r.anulados} anulados, ${r.errores.length} con error`);
+    await this.auditar(u, 'descuentos.mandar', mes, { mandados: r.mandados, horas: r.horas, iguales: r.iguales, anulados: r.anulados, errores: r.errores.length });
+    this.log.log(`Descuentos de ${mes}: ${r.mandados} al ERP (${r.horas} de horas extra), ${r.iguales} iguales, ${r.anulados} anulados, ${r.errores.length} con error`);
     return r;
   }
 

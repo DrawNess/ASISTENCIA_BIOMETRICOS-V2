@@ -139,6 +139,18 @@ export interface EstadoAdelantoErp {
  * existe): reintentar no sirve. Si no, es de red, del servidor o de la clave,
  * y se reintenta (ADR-048).
  */
+/** Las horas extra aprobadas de una persona en un mes, como las recibe el ERP (ADR-070, contrato E6). */
+export interface HorasExtraErp {
+  /** Horas ponderadas para la boleta: laborables x1, descanso y feriados x recargo / 2 (el ERP paga al doble). */
+  hours: number;
+  /** Horas reales, para la planilla del Ministerio. */
+  real_hours: number;
+  lines: Array<{ date: string; hours: number; kind: string; factor: number; reason: string }>;
+}
+
+/** Lo que el ERP responde por persona al recibir horas extra (contrato E6). */
+export type RespuestaHorasExtraErp = 'ok' | 'boleta_confirmada' | 'sin_estructura';
+
 export class ErrorDelErp extends BadGatewayException {
   constructor(
     mensaje: string,
@@ -469,6 +481,30 @@ export class ErpnextCliente {
         { year: String(anio), month: String(mes) },
       );
       return new Map(Object.entries(r.message ?? {}));
+    } catch (e) {
+      if (sinMetodo(e)) return null;
+      throw e;
+    }
+  }
+
+  /**
+   * Las horas extra aprobadas de un mes, por persona (ADR-070, contrato E6,
+   * `gemmatex_inventory.rrhh.payroll.api.integration_overtime`). Cada envio
+   * reemplaza el mes de esa persona en el ERP (su registro "Gemmatex
+   * Overtime"); una boleta en borrador se recalcula sola y una confirmada no
+   * se toca ('boleta_confirmada'). 'sin_estructura': el ERP las guardo, pero
+   * a la persona le falta el haber basico o la fecha de ingreso. Un dato
+   * invalido (dia fuera del mes, horas fuera de rango) rechaza todo el
+   * envio, por eso se manda de a una persona. null si ese ERP no tiene el metodo.
+   */
+  async mandarHorasExtra(anio: number, mes: number, horas: Record<string, HorasExtraErp>): Promise<Record<string, RespuestaHorasExtraErp> | null> {
+    try {
+      const r = await this.pedir<{ message: Record<string, RespuestaHorasExtraErp> | null }>(
+        '/api/method/gemmatex_inventory.rrhh.payroll.api.integration_overtime',
+        undefined,
+        { metodo: 'POST', cuerpo: { year: anio, month: mes, hours: horas } },
+      );
+      return r.message ?? {};
     } catch (e) {
       if (sinMetodo(e)) return null;
       throw e;

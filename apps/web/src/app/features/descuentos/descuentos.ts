@@ -74,8 +74,8 @@ interface Persona {
   motivoAjuste: string | null;
   /** Adelantos (cuotas 1) y prestamos (la cuota de este mes, ADR-062). */
   adelantos: Array<{ id: number; documentoErp: string; cuotas: number; numero: number; pendiente: number; envio: Envio | null }>;
-  /** Horas extra del mes (ADR-070): aprobadas (van a la planilla) y las que esperan a RRHH. */
-  horasExtra: { aprobadas: number; ponderadas: number; dias: number; pendientes: number };
+  /** Horas extra del mes (ADR-070): aprobadas (van a la planilla), las que esperan a RRHH, y como fue el envio del mes al ERP. */
+  horasExtra: { aprobadas: number; ponderadas: number; dias: number; pendientes: number; envio: Envio | null };
   /** Permisos sin goce del mes: la planilla del ERP no los resta sola. */
   /** Permisos sin goce y suspensiones del ERP, contados como la planilla (mes de 30, ADR-068). */
   sinGoce: Array<{ desde: string; hasta: string; dias: number; tipo: 'permiso' | 'suspension' }>;
@@ -177,7 +177,8 @@ export class Descuentos implements OnInit {
       dias: conSancion.reduce((s, p) => s + p.atrasos.final + p.inasistencias.final, 0),
       adelantos: Math.round(adelantos.reduce((s, a) => s + a.pendiente, 0) * 100) / 100,
       enErp: ps.reduce(
-        (s, p) => s + [p.atrasos.envio, p.inasistencias.envio, ...p.adelantos.map((a) => a.envio)].filter((e) => e?.estado === 'enviado').length,
+        (s, p) =>
+          s + [p.atrasos.envio, p.inasistencias.envio, ...p.adelantos.map((a) => a.envio), p.horasExtra.envio].filter((e) => e?.estado === 'enviado').length,
         0,
       ),
       revisar: ps.reduce((s, p) => s + p.sancion.paraRevisar, 0),
@@ -322,15 +323,20 @@ export class Descuentos implements OnInit {
   async mandar(): Promise<void> {
     this.trabajando.set(true);
     try {
-      const r = await this.api.post<{ mandados: number; iguales: number; anulados: number; errores: Array<{ nombre: string; concepto: string; error: string }> }>(
-        `/descuentos/${this.mes()}/mandar`,
-        {},
-      );
+      const r = await this.api.post<{
+        mandados: number;
+        horas: number;
+        iguales: number;
+        anulados: number;
+        errores: Array<{ nombre: string; concepto: string; error: string }>;
+      }>(`/descuentos/${this.mes()}/mandar`, {});
       this.confirmando.set(false);
+      const descuentos = r.mandados - (r.horas ?? 0);
       this.toast.add({
         severity: r.errores.length ? 'warn' : 'success',
-        summary: `${r.mandados} ${r.mandados === 1 ? 'descuento mandado' : 'descuentos mandados'} a la planilla del ERP`,
+        summary: `${r.mandados} ${r.mandados === 1 ? 'concepto mandado' : 'conceptos mandados'} a la planilla del ERP`,
         detail: [
+          r.horas ? `${descuentos} de descuentos y ${r.horas} de horas extra` : '',
           r.iguales ? `${r.iguales} ya estaban` : '',
           r.anulados ? `${r.anulados} reemplazados` : '',
           r.errores.length ? `${r.errores.length} con error: ${r.errores[0]!.nombre} (${r.errores[0]!.error})` : '',
@@ -376,6 +382,12 @@ export class Descuentos implements OnInit {
     if (e.estado === 'error') return 'vc-pill-rojo';
     if (e.estado === 'fuera') return 'vc-pill-amarillo';
     return 'vc-pill-gris';
+  }
+
+  /** La pildora de las horas extra del mes: el ERP las guarda aunque le falte el sueldo de la persona (ADR-070). */
+  etiquetaHoras(e: Envio): string {
+    if (e.estado === 'enviado') return e.error ? 'en el ERP, le falta el sueldo' : 'en la boleta';
+    return this.etiquetaEnvio(e);
   }
 
   etiquetaEnvio(e: Envio): string {
