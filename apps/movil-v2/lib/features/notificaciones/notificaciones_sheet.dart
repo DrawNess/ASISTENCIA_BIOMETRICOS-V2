@@ -59,6 +59,9 @@ Future<void> mostrarNotificaciones(BuildContext context, WidgetRef ref) async {
       color: AppColors.grn,
       ruta: permisos,
     ),
+    'hora_extra_pendiente' => (titulo: 'Horas extra por aprobar', detalle: '$de pide el pago de ${_horas(p)} del ${s('fecha') != null ? diaMes(s('fecha')!) : 'un día'}. Se aprueban en la web.', color: AppColors.ora, ruta: null),
+    'hora_extra_aprobada' => (titulo: 'Horas extra aprobadas', detalle: 'RR.HH. aprobó ${_horas(p)} del ${s('fecha') != null ? diaMes(s('fecha')!) : 'día que pediste'}. Van a tu boleta del mes.', color: AppColors.grn, ruta: permisos),
+    'hora_extra_rechazada' => (titulo: 'Horas extra rechazadas', detalle: 'RR.HH. no aprobó las horas del ${s('fecha') != null ? diaMes(s('fecha')!) : 'día que pediste'}${s('motivo') != null ? ': "${s('motivo')}"' : '.'}', color: AppColors.ora, ruta: permisos),
     'tarea_asignada' => (titulo: 'Nueva tarea', detalle: '$de te asignó: "${s('titulo') ?? ''}".', color: AppColors.calTarea, ruta: agenda),
     'evento_invitacion' => (titulo: 'Invitación a evento', detalle: '$de te invitó a "${s('titulo') ?? ''}".', color: AppColors.blue, ruta: agenda),
     'evento_actualizado' => (titulo: 'Evento actualizado', detalle: '"${s('titulo') ?? ''}" cambió.', color: AppColors.blue, ruta: agenda),
@@ -80,6 +83,8 @@ Future<void> mostrarNotificaciones(BuildContext context, WidgetRef ref) async {
     _ => (titulo: 'Aviso', detalle: 'Tienes un aviso nuevo.', color: AppColors.mute, ruta: null),
   };
 }
+
+String _horas(Json p) => horasTexto(numero(p['horas']));
 
 String _cuanto(Json p) {
   final m = entero(p['minutos']);

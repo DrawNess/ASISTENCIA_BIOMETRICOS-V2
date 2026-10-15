@@ -118,6 +118,41 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
     );
   }
 
+  /// Un pedido de horas extra (ADR-070): lo aprueba RR.HH. y va a la boleta del mes.
+  _Solicitud _deHoraExtra(HoraExtra h) {
+    final estado = switch (h.estado) {
+      'aprobada' => 'Aprobado',
+      'rechazada' => 'Rechazado',
+      'cancelada' => 'Cancelado',
+      _ => 'Pendiente',
+    };
+    final chip = switch (estado) {
+      'Aprobado' => TonoChip.grn,
+      'Rechazado' => TonoChip.ora,
+      'Cancelado' => TonoChip.gry,
+      _ => TonoChip.yel,
+    };
+    final sub = h.recortada
+        ? '${horasTexto(h.horasAprobadas!)} aprobadas de ${horasTexto(h.horasPedidas)}'
+        : '${horasTexto(h.horas)} · ${h.tipoTexto.toLowerCase()}';
+    return _Solicitud(
+      id: h.id,
+      tipo: 'Horas extra',
+      icono: Icons.more_time_rounded,
+      tono: TonoChip.pur,
+      fechas: diaCortoMayus(h.fecha),
+      sub: sub,
+      estado: estado,
+      chip: chip,
+      paso: h.aprobada ? 4 : 1,
+      pasos: const ['Enviada', 'RR.HH.', 'Listo'],
+      motivo: h.nota != null && h.nota!.isNotEmpty ? '${h.motivo}\nRR.HH.: ${h.nota}' : h.motivo,
+      creado: h.creado,
+      rechazo: h.rechazoMotivo,
+      alCancelar: h.puedeCancelar ? () => _cancelar('/horas-extra/${h.id}/cancelar', h.id) : null,
+    );
+  }
+
   Future<void> _cancelar(String ruta, int id) async {
     try {
       await ref.read(apiProvider).post(ruta);
@@ -139,7 +174,7 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
       color: AppColors.blue,
       onRefresh: () async {
         refrescarTodo(ref);
-        await Future.wait([ref.read(misPermisosProvider.future), ref.read(mioDineroProvider.future)]).catchError((_) => <Object>[]);
+        await Future.wait([ref.read(misPermisosProvider.future), ref.read(mioDineroProvider.future), ref.read(misHorasExtraProvider.future)]).catchError((_) => <Object>[]);
       },
       child: ListView(
         padding: const EdgeInsets.only(bottom: 84 + 40),
@@ -197,11 +232,13 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
   Widget _misSolicitudes() {
     final permisos = ref.watch(misPermisosProvider);
     final dinero = ref.watch(mioDineroProvider);
+    final horas = ref.watch(misHorasExtraProvider);
     if (permisos.isLoading && dinero.isLoading) return const Column(children: [SizedBox(height: 14), Esqueleto(alto: 150), SizedBox(height: 14), Esqueleto(alto: 150)]);
     if (permisos.hasError && dinero.hasError) return ErrorConReintento(permisos.error!, alReintentar: () => refrescarTodo(ref));
     final todas = [
       ...(permisos.value ?? const <Permiso>[]).map(_dePermiso),
       ...(dinero.value?.adelantos ?? const <Adelanto>[]).map(_deAdelanto),
+      ...(horas.value ?? const <HoraExtra>[]).map(_deHoraExtra),
     ]..sort((a, b) => b.creado.compareTo(a.creado));
     final lista = switch (_filtro) {
       'pend' => todas.where((s) => s.pendiente).toList(),

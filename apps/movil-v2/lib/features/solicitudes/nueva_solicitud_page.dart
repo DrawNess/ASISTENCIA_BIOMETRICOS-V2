@@ -16,13 +16,16 @@ import '../../core/widgets/widgets.dart';
 import '../shell/shell_page.dart';
 
 /// Nueva solicitud (seccion 7.8): los pasos aparecen de a poco. "¿Que
-/// necesitas?" con los 4 tipos; al elegir uno, la lista se cierra y recien
+/// necesitas?" con los tipos; al elegir uno, la lista se cierra y recien
 /// entonces aparecen los detalles y el resumen. "Enviar" se habilita con un
-/// tipo elegido. Las reglas las dice la API (previa de vacaciones y limite de
-/// anticipos); no se muestra el error antes de que la persona toque algo.
+/// tipo elegido. Las reglas las dice la API (previa de vacaciones, limite de
+/// anticipos, dias con horas de mas); no se muestra el error antes de que la
+/// persona toque algo. Las horas extra (ADR-070) se piden por un dia del mes
+/// en que se marco de mas; `fecha` lo preelige (desde Asistencia).
 class NuevaSolicitudPage extends ConsumerStatefulWidget {
-  const NuevaSolicitudPage({super.key, this.tipo});
+  const NuevaSolicitudPage({super.key, this.tipo, this.fecha});
   final String? tipo;
+  final String? fecha;
   @override
   ConsumerState<NuevaSolicitudPage> createState() => _NuevaSolicitudPageState();
 }
@@ -35,7 +38,11 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
   String? _pista;
   final _motivo = TextEditingController();
   final _monto = TextEditingController(text: '1000');
+  final _horas = TextEditingController();
   int _cuotas = 6;
+  /// Horas extra: el mes que se mira (YYYY-MM) y el dia elegido.
+  String? _mesExtra;
+  String? _diaExtra;
   bool _toco = false;
   bool _enviando = false;
   PreviaVacacion? _previa;
@@ -45,6 +52,11 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
   void initState() {
     super.initState();
     if (widget.tipo != null) _tipo = widget.tipo;
+    if (widget.fecha != null && widget.fecha!.length >= 10) {
+      _tipo = 'horas_extra';
+      _diaExtra = widget.fecha!.substring(0, 10);
+      _mesExtra = _diaExtra!.substring(0, 7);
+    }
   }
 
   @override
@@ -52,10 +64,12 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
     _debounce?.cancel();
     _motivo.dispose();
     _monto.dispose();
+    _horas.dispose();
     super.dispose();
   }
 
   bool get _esDias => _tipo == 'permiso' || _tipo == 'vacacion';
+  bool get _esHoras => _tipo == 'horas_extra';
   bool get _unDia => _desde != null && (_hasta == null || _hasta == _desde);
 
   void _elegirTipo(String? t) {
@@ -66,10 +80,36 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
       _medio = false;
       _previa = null;
       _toco = false;
+      _diaExtra = null;
+      _horas.text = '';
       if (t == 'anticipo') _monto.text = '1000';
       if (t == 'prestamo') _monto.text = '5000';
+      if (t == 'horas_extra') _mesExtra ??= (ref.read(hoyProvider).value ?? iso(DateTime.now())).substring(0, 7);
     });
   }
+
+  /// Horas extra: elegir un dia propone todo lo que se puede pedir de el.
+  void _elegirDiaExtra(DiaHoraExtra d) {
+    setState(() {
+      _diaExtra = d.fecha;
+      _horas.text = _horasTexto(d.horasPedibles);
+      _toco = false;
+    });
+  }
+
+  void _moverMesExtra(int delta) {
+    final m = deIso('${_mesExtra ?? isoMes(DateTime.now())}-01');
+    setState(() {
+      _mesExtra = isoMes(DateTime(m.year, m.month + delta));
+      _diaExtra = null;
+      _horas.text = '';
+    });
+  }
+
+  /// 1.25 → "1,25"; 2 → "2" (para la casilla de horas).
+  static String _horasTexto(double h) => h == h.roundToDouble() ? h.toInt().toString() : h.toStringAsFixed(2).replaceAll(RegExp(r'0+$'), '').replaceAll('.', ',');
+
+  double get _horasNum => double.tryParse(_horas.text.replaceAll(',', '.')) ?? 0;
 
   void _fechas(String? a, String? b) {
     setState(() {
@@ -102,9 +142,25 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
   double get _montoNum => double.tryParse(_monto.text.replaceAll('.', '').replaceAll(',', '.')) ?? 0;
 
   /// El resumen y, si algo no cumple, el error (solo despues de tocar).
-  ({List<(String, String)> filas, String? error, bool ok}) _calcular(MioDinero? dinero, Vacaciones? vac) {
+  ({List<(String, String)> filas, String? error, bool ok}) _calcular(MioDinero? dinero, Vacaciones? vac, MesHorasExtra? extra) {
     final filas = <(String, String)>[];
     String? error;
+    if (_esHoras) {
+      final d = extra?.dias.where((x) => x.fecha == _diaExtra).firstOrNull;
+      if (d == null) return (filas: [('Día', 'Sin elegir')], error: null, ok: false);
+      final h = _horasNum;
+      filas.add(('Día', '${diaCorto(d.fecha)} · ${d.tipoTexto}'));
+      filas.add(('Marcaste de más', horasTexto(d.horasMarcadas)));
+      filas.add(('Pides', h > 0 ? '${horasTexto(h)} · ${d.factorTexto}' : '—'));
+      if (d.montoEstimado != null && h > 0 && d.horasPedibles > 0) filas.add(('Pago aproximado', bs(d.montoEstimado! * h / d.horasPedibles)));
+      if (h <= 0) {
+        error = 'Escribe cuántas horas pides.';
+      } else if (h > d.horasPedibles + 1e-9) {
+        error = 'Ese día puedes pedir hasta ${horasTexto(d.horasPedibles)}.';
+      }
+      if (_motivo.text.trim().length < 3 && _toco) error ??= 'Cuenta qué hiciste en esas horas.';
+      return (filas: filas, error: error, ok: error == null);
+    }
     if (_esDias) {
       if (_desde == null) return (filas: [('Fechas', 'Sin elegir')], error: null, ok: false);
       final hasta = _hasta ?? _desde!;
@@ -149,8 +205,8 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
     return (filas: filas, error: error, ok: error == null);
   }
 
-  Future<void> _enviar(MioDinero? dinero, Vacaciones? vac) async {
-    final r = _calcular(dinero, vac);
+  Future<void> _enviar(MioDinero? dinero, Vacaciones? vac, MesHorasExtra? extra) async {
+    final r = _calcular(dinero, vac, extra);
     if (!r.ok) {
       setState(() => _toco = true);
       mostrarToast(context, r.error ?? 'Revisa los datos');
@@ -160,7 +216,10 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
     try {
       final api = ref.read(apiProvider);
       int id;
-      if (_esDias) {
+      if (_esHoras) {
+        final j = await api.post<Json>('/horas-extra', {'fecha': _diaExtra, 'horas': _horasNum, 'motivo': _motivo.text.trim()});
+        id = entero(j['id']);
+      } else if (_esDias) {
         final j = await api.post<Json>('/permisos', {
           'tipo': _tipo,
           if (_tipo == 'permiso' && _pista != null) 'pista': _pista,
@@ -182,7 +241,7 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
       if (!mounted) return;
       final cadena = ref.read(cadenaProvider).value;
       final aQuien = _esDias ? (cadena != null && cadena.jefes.isNotEmpty ? 'a tu jefe' : 'a RR.HH.') : 'a RR.HH.';
-      mostrarToast(context, 'Solicitud Nº ${id.toString().padLeft(6, '0')} enviada $aQuien');
+      mostrarToast(context, '${_esHoras ? 'Pedido' : 'Solicitud'} Nº ${id.toString().padLeft(6, '0')} ${_esHoras ? 'enviado' : 'enviada'} $aQuien');
       context.go('/registro/permisos');
     } catch (e) {
       if (mounted) {
@@ -202,14 +261,16 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
     final vac = ref.watch(vacacionesProvider).value;
     final cadena = ref.watch(cadenaProvider).value;
     final anticipacion = ref.watch(_anticipacionProvider).value;
+    final extra = _esHoras && _mesExtra != null ? ref.watch(diasHorasExtraProvider(_mesExtra!)) : null;
     final tipos = <_Tipo>[
       _Tipo('permiso', 'Permiso', 'RR.HH. decide si es con goce, sin goce o licencia médica', Icons.work_outline_rounded, TonoChip.blu),
       _Tipo('vacacion', 'Vacaciones', 'Tu saldo: ${vac == null ? '—' : dias(vac.puedePedir)} días · con ${anticipacion?.dias ?? 3} días hábiles de anticipación', Icons.wb_sunny_outlined, TonoChip.blu),
       if (u == null || u.tiene('adelantos.pedir')) _Tipo('anticipo', 'Anticipo', 'Una parte del sueldo · se descuenta entero', Icons.account_balance_wallet_outlined, TonoChip.grn),
       if (u == null || u.tiene('prestamos.pedir')) _Tipo('prestamo', 'Préstamo', 'En cuotas · se descuenta en cuotas mensuales', Icons.payments_outlined, TonoChip.ora),
+      if (u == null || u.tiene('horas_extra.pedir')) _Tipo('horas_extra', 'Horas extra', 'Un día que marcaste de más · RR.HH. aprueba y lo paga la boleta', Icons.more_time_rounded, TonoChip.pur),
     ];
     final elegido = tipos.where((t) => t.k == _tipo).firstOrNull;
-    final r = _tipo == null ? null : _calcular(dinero, vac);
+    final r = _tipo == null ? null : _calcular(dinero, vac, extra?.value);
     final aQuien = _esDias && cadena != null && cadena.jefes.isNotEmpty ? cadena.jefes.first : null;
     final rrhh = cadena != null && cadena.rrhh.isNotEmpty ? cadena.rrhh.first : 'RR.HH.';
     var paso = 1;
@@ -246,8 +307,8 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _Paso(n: paso++, titulo: _esDias ? '¿Qué días?' : '¿Cuánto necesitas?'),
-                  if (_esDias) ..._camposDias(hoy, vac, anticipacion?.desde) else ..._camposDinero(dinero),
+                  _Paso(n: paso++, titulo: _esHoras ? '¿Qué día?' : (_esDias ? '¿Qué días?' : '¿Cuánto necesitas?')),
+                  if (_esHoras) ..._camposHoras(hoy, extra) else if (_esDias) ..._camposDias(hoy, vac, anticipacion?.desde) else ..._camposDinero(dinero),
                 ],
               ),
             ),
@@ -297,8 +358,8 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
                                 TextSpan(text: nombreCorto(aQuien), style: const TextStyle(fontWeight: FontWeight.w900)),
                                 const TextSpan(text: ' (jefe inmediato) y luego a '),
                               ],
-                              TextSpan(text: _esDias ? 'RR.HH.' : (dinero != null ? 'RR.HH. y Contabilidad' : rrhh), style: const TextStyle(fontWeight: FontWeight.w900)),
-                              const TextSpan(text: '. Te avisaremos cada respuesta.'),
+                              TextSpan(text: _esDias || _esHoras ? 'RR.HH.' : (dinero != null ? 'RR.HH. y Contabilidad' : rrhh), style: const TextStyle(fontWeight: FontWeight.w900)),
+                              TextSpan(text: _esHoras ? '. Si lo aprueba, se paga en tu boleta del mes.' : '. Te avisaremos cada respuesta.'),
                             ],
                           ),
                           style: const TextStyle(fontSize: 13, height: 1.45, color: AppColors.ink2),
@@ -324,7 +385,7 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
                     alto: 50,
                     ancho: double.infinity,
                     cargando: _enviando,
-                    alTocar: elegido == null || _enviando ? null : () => _enviar(dinero, vac),
+                    alTocar: elegido == null || _enviando ? null : () => _enviar(dinero, vac, extra?.value),
                   ),
                 ),
               ],
@@ -428,6 +489,86 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
     ];
   }
 
+  /// Horas extra: el mes con flechas, los dias con horas de mas (solo se eligen los pedibles), las horas y el motivo.
+  List<Widget> _camposHoras(String hoy, AsyncValue<MesHorasExtra>? extra) {
+    final mes = deIso('${_mesExtra ?? hoy.substring(0, 7)}-01');
+    final esActual = _mesExtra == hoy.substring(0, 7);
+    final datos = extra?.value;
+    final elegido = datos?.dias.where((d) => d.fecha == _diaExtra).firstOrNull;
+    return [
+      const CajaInfo(
+        '',
+        icono: Icons.more_time_rounded,
+        rico: TextSpan(
+          children: [
+            TextSpan(text: 'Solo los días en que '),
+            TextSpan(text: 'marcaste de más', style: TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
+            TextSpan(text: '. RR.HH. aprueba y se paga en la boleta del mes, '),
+            TextSpan(text: 'al doble', style: TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
+            TextSpan(text: ' (domingos y feriados con su recargo).'),
+          ],
+        ),
+      ),
+      const SizedBox(height: 6),
+      Row(
+        children: [
+          Expanded(child: Text(mesTexto(mes), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900))),
+          BotonIcono(Icons.chevron_left_rounded, etiqueta: 'Mes anterior', tam: 26, alTocar: () => _moverMesExtra(-1)),
+          Opacity(
+            opacity: esActual ? .35 : 1,
+            child: BotonIcono(Icons.chevron_right_rounded, etiqueta: 'Mes siguiente', tam: 26, alTocar: esActual ? null : () => _moverMesExtra(1)),
+          ),
+        ],
+      ),
+      if (extra == null || extra.isLoading)
+        const Esqueleto(alto: 120, margin: EdgeInsets.zero)
+      else if (extra.hasError)
+        ErrorConReintento(extra.error!, alReintentar: () => ref.invalidate(diasHorasExtraProvider(_mesExtra!)))
+      else if (datos!.dias.isEmpty)
+        Vacio('Este mes no tienes días con horas de más (menos de ${datos.minimoMin} minutos no cuentan).', margin: EdgeInsets.zero)
+      else
+        Container(
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.line)),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (var i = 0; i < datos.dias.length; i++)
+                Container(
+                  decoration: BoxDecoration(border: i > 0 ? const Border(top: BorderSide(color: AppColors.line)) : null),
+                  child: _FilaDiaExtra(dia: datos.dias[i], elegido: _diaExtra == datos.dias[i].fecha, alTocar: datos.dias[i].puedePedir ? () => _elegirDiaExtra(datos.dias[i]) : null),
+                ),
+            ],
+          ),
+        ),
+      if (elegido != null) ...[
+        const SizedBox(height: 14),
+        Campo(
+          etiqueta: 'Horas a pedir (de ${horasTexto(elegido.horasPedibles)} que puedes pedir ese día)',
+          child: Entrada(
+            controlador: _horas,
+            grande: true,
+            teclado: const TextInputType.numberWithOptions(decimal: true),
+            formateadores: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+            alCambiar: (_) => setState(() => _toco = true),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Campo(
+          etiqueta: 'Motivo',
+          child: Entrada(controlador: _motivo, lineas: 2, hint: 'Qué hiciste en esas horas', alCambiar: (_) => setState(() => _toco = true)),
+        ),
+      ],
+      if (datos != null) ...[
+        const SizedBox(height: 8),
+        Text(
+          'Reglas: ${datos.topeDiaHoras > 0 ? 'hasta ${horasTexto(datos.topeDiaHoras)} por día${datos.topeAplicaFestivos ? '' : ' (sin tope en domingos y feriados)'}' : 'sin tope por día'}, '
+          'menos de ${datos.minimoMin} min no cuentan, se redondea a ${datos.redondeoMin} min y se puede pedir hasta ${datos.plazoDias} días después.',
+          style: AppText.pie.copyWith(fontWeight: FontWeight.w600, height: 1.4),
+        ),
+      ],
+    ];
+  }
+
   List<Widget> _camposDinero(MioDinero? dinero) {
     final prestamo = _tipo == 'prestamo';
     final maximo = dinero?.disponible;
@@ -498,6 +639,66 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
       const SizedBox(height: 14),
       Campo(etiqueta: 'Motivo', child: Entrada(controlador: _motivo, lineas: 2, hint: 'Opcional')),
     ];
+  }
+}
+
+/// Un dia con horas de mas: fecha, cuanto se marco, cuanto se puede pedir (o por que no) y las horas a la derecha.
+class _FilaDiaExtra extends StatelessWidget {
+  const _FilaDiaExtra({required this.dia, required this.elegido, required this.alTocar});
+  final DiaHoraExtra dia;
+  final bool elegido;
+  final VoidCallback? alTocar;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = deIso(dia.fecha);
+    final s = dia.solicitud;
+    final detalle = dia.puedePedir
+        ? 'Puedes pedir ${horasTexto(dia.horasPedibles)}, ${dia.factorTexto}${dia.montoEstimado != null ? ' · aprox. ${bs(dia.montoEstimado!)}' : ''}'
+        : s != null
+            ? '${dia.motivoNo ?? 'Ya pedido'}: ${horasTexto(s.horas)}${s.aprobada ? ' aprobadas' : ''}'
+            : (dia.motivoNo ?? 'No se puede pedir');
+    return Semantics(
+      button: alTocar != null,
+      selected: elegido,
+      label: '${diaCorto(dia.fecha)}, ${dia.tipoTexto}',
+      child: InkWell(
+        onTap: alTocar,
+        child: Opacity(
+          opacity: alTocar == null ? .55 : 1,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            color: elegido ? AppColors.blueBg : null,
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 52,
+                  child: Column(
+                    children: [
+                      Text(dowCorto(d), style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.mute)),
+                      Text('${d.day}', style: AppText.num(20, FontWeight.w900, height: 1.1)),
+                      Text(dia.tipoTexto.replaceFirst('Día ', ''), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.mute), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Marcaste ${horasTexto(dia.horasMarcadas)} de más', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
+                      Text(detalle, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.mute, height: 1.3)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text(dia.puedePedir ? horasTexto(dia.horasPedibles) : '—', style: AppText.num(14, FontWeight.w900, color: elegido ? AppColors.blue : AppColors.ink)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

@@ -16,8 +16,10 @@ asistencia (`apps/api`, `/api/v1`), sin datos de mentira. Reemplaza a
   jefe) y las marcas de hoy; huella opcional antes de marcar.
 - **Registro:** Asistencia (mes, 4 recuadros, calendario de colores, mis
   fichajes) y Permisos (saldo, mis solicitudes con pasos, por aprobar).
-- **Nueva solicitud:** permiso, vacaciones, anticipo o préstamo, con el
-  calendario de rango y las reglas que dice la API.
+- **Nueva solicitud:** permiso, vacaciones, anticipo, préstamo u horas
+  extra (un día del mes en que marcaste de más, con las horas que propone
+  la API), con el calendario de rango y las reglas que dice la API. Desde
+  un día de Asistencia con horas de más, "Pedir el pago" abre lo mismo.
 - **Agenda:** mes con puntos, filtros por calendario, lista por día, crear
   evento o tarea.
 - **Anuncios:** muro estilo red social, historias por área, me gusta,

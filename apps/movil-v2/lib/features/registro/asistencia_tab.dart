@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
 import '../../core/data/modelos.dart';
 import '../../core/data/repos.dart';
+import '../../core/data/sesion.dart';
 import '../../core/utils/fechas.dart';
 import '../../core/widgets/widgets.dart';
 import 'registro_page.dart';
@@ -78,6 +80,7 @@ class _AsistenciaTabState extends ConsumerState<AsistenciaTab> {
 
   Widget _cuerpo(MiAsistencia m, DateTime mes, String hoy) {
     final r = m.resumen;
+    final puedePedirHoras = ref.watch(usuarioProvider)?.tiene('horas_extra.pedir') ?? false;
     final conMarca = m.dias.where((d) => d.nMarcas > 0).toList()..sort((a, b) => b.fecha.compareTo(a.fecha));
     final habilesHastaHoy = m.dias.where((d) => d.laborable && d.feriado == null && d.fecha.compareTo(hoy) <= 0).length;
     final esperadasHastaHoy = m.dias.where((d) => d.fecha.compareTo(hoy) <= 0).fold<double>(0, (s, d) => s + d.horasEsperadas);
@@ -175,6 +178,7 @@ class _AsistenciaTabState extends ConsumerState<AsistenciaTab> {
               dia: d,
               hoy: hoy,
               abierto: _abierto == d.fecha,
+              puedePedirHoras: puedePedirHoras,
               alTocar: () => setState(() => _abierto = _abierto == d.fecha ? null : d.fecha),
             ),
       ],
@@ -318,11 +322,15 @@ class _Calendario extends StatelessWidget {
 
 /// `.drow`: el dia (DOW + numero), "entrada → salida", el turno y el chip; al tocar, las 4 marcas.
 class _FilaDia extends StatelessWidget {
-  const _FilaDia({super.key, required this.dia, required this.hoy, required this.abierto, required this.alTocar});
+  const _FilaDia({super.key, required this.dia, required this.hoy, required this.abierto, required this.alTocar, this.puedePedirHoras = false});
   final DiaAsistencia dia;
   final String hoy;
   final bool abierto;
   final VoidCallback alTocar;
+  final bool puedePedirHoras;
+
+  /// Marco al menos media hora mas que el horario (o trabaje un dia libre): se puede pedir el pago (ADR-070).
+  bool get conHorasDeMas => dia.nMarcas > 1 && dia.fecha != hoy && dia.horasTrabajadas - dia.horasEsperadas >= .5;
 
   @override
   Widget build(BuildContext context) {
@@ -374,7 +382,7 @@ class _FilaDia extends StatelessWidget {
               ),
             ),
           ),
-          if (abierto)
+          if (abierto) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(80, 0, 16, 14),
               child: Row(
@@ -398,6 +406,24 @@ class _FilaDia extends StatelessWidget {
                 ],
               ),
             ),
+            if (puedePedirHoras && conHorasDeMas)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(80, 0, 16, 14),
+                child: Row(
+                  children: [
+                    const Icon(Icons.more_time_rounded, size: 16, color: AppColors.blue),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Marcaste ${horasTexto(dia.horasTrabajadas - dia.horasEsperadas)} de más.',
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.ink2),
+                      ),
+                    ),
+                    Enlace('Pedir el pago', tam: 13, alTocar: () => context.push('/registro/permisos/nueva?tipo=horas_extra&fecha=${dia.fecha}')),
+                  ],
+                ),
+              ),
+          ],
         ],
       ),
     );

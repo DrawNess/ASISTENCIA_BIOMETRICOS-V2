@@ -58,7 +58,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
-      GoRoute(path: '/registro/permisos/nueva', parentNavigatorKey: _raiz, builder: (_, s) => NuevaSolicitudPage(tipo: s.uri.queryParameters['tipo'])),
+      GoRoute(path: '/registro/permisos/nueva', parentNavigatorKey: _raiz, builder: (_, s) => NuevaSolicitudPage(tipo: s.uri.queryParameters['tipo'], fecha: s.uri.queryParameters['fecha'])),
       GoRoute(path: '/perfil', parentNavigatorKey: _raiz, builder: (_, s) => PerfilPage(pestana: s.uri.queryParameters['tab'])),
       GoRoute(path: '/config', parentNavigatorKey: _raiz, builder: (_, _) => const ConfigPage()),
       GoRoute(path: '/buscar', parentNavigatorKey: _raiz, builder: (_, _) => const BuscarPage()),
