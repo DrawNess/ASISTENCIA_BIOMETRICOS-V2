@@ -173,10 +173,11 @@
 
           <a
             routerLink="/mi-perfil"
-            class="bg-gx-active text-gx-primary hover:bg-gx-primary ml-1 grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold transition hover:text-white"
+            class="bg-gx-active text-gx-primary hover:bg-gx-primary ml-1 grid size-10 shrink-0 place-items-center overflow-hidden rounded-full text-sm font-bold transition hover:text-white"
             [attr.title]="auth.usuario()?.nombreCompleto || auth.usuario()?.email || 'Mi perfil'"
           >
-            {{ iniciales() }}
+            <!-- Su foto de perfil; sin foto, las iniciales con el color del boton -->
+            <app-avatar [nombre]="nombreUsuario()" [fotoUrl]="auth.usuario()?.fotoUrl" [tam]="40" fondo="transparent" tinta="inherit" />
           </a>
         </div>
       </div>

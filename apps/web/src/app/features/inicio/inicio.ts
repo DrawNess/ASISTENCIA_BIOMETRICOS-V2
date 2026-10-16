@@ -11,12 +11,15 @@ import { ApiService, type DiaReporteDto, type EmpleadoReporteDto } from '../../c
 import { AuthService } from '../../core/auth.service';
 import { BrandingService } from '../../core/branding.service';
 import { PomodoroService, SONIDOS, type FasePomodoro } from '../../core/pomodoro.service';
+import { AvisosService } from '../../core/avisos.service';
+import { enlaceAviso, resolverAviso } from '../../core/avisos';
 import type { TareaDto } from '../agenda/agenda.types';
 import type { AnuncioDto } from '../anuncios/anuncio-card';
 import { AnuncioDialogo } from '../anuncios/anuncio-dialogo';
 import { TablonInicio } from './tablon-inicio';
 import type { KpiDia } from '../dashboard/dashboard-base';
 import { etiquetaCategoria, tamanoLegible, type DocumentoDto } from '../configuracion/documentos-config';
+import { Avatar } from '../../core/avatar';
 
 interface ResumenAgendaDto {
   hoy: string;
@@ -43,19 +46,24 @@ interface PermisoLite {
 }
 
 /** Alguien que cumple anios pronto (capa de cumpleanos de la agenda). */
-interface CumpleLite {
-  empleadoId: number;
+/** Un cumpleanos o un aniversario en la empresa (Proximas celebraciones). */
+interface CelebracionLite {
+  id: string;
+  tipo: 'cumple' | 'aniversario';
   nombre: string;
   fecha: string;
   fotoUrl: string | null;
+  /** Solo los aniversarios: cuantos años cumple en la empresa. */
+  anios: number | null;
 }
 
-/** Un aviso de la campana, para "Pendiente de mi". */
-interface AvisoLite {
-  id: number;
-  plantilla: string;
-  payload: { titulo?: string; de?: string; tipo?: string; anuncioId?: number; eventoId?: number; tareaId?: number } | null;
-  creado: string;
+/** Lo que devuelve /agenda/celebraciones (items del calendario). */
+interface ItemCelebracion {
+  id: string;
+  tipo: 'cumple' | 'aniversario' | 'feriado';
+  titulo: string;
+  fecha?: string;
+  meta: { nombre?: string; fotoUrl?: string | null; anios?: number };
 }
 
 /** Alguien que trabaja hoy y donde marco la entrada (dashboard/metricas). */
@@ -73,39 +81,6 @@ interface TrabajandoHoy {
   fueraDeOficina: PersonaTrabajando[];
   aMano: PersonaTrabajando[];
 }
-
-const TITULO_AVISO: Record<string, string> = {
-  tarea_asignada: 'Nueva tarea',
-  permiso_pendiente: 'Permiso por aprobar',
-  permiso_pendiente_rrhh: 'Permiso espera a RRHH',
-  permiso_avanza: 'Tu permiso avanza',
-  permiso_aprobado: 'Permiso aprobado',
-  permiso_rechazado: 'Permiso rechazado',
-  cita_reservada: 'Cita reservada',
-  evento_invitacion: 'Invitacion a evento',
-  evento_actualizado: 'Evento actualizado',
-  evento_cancelado: 'Evento cancelado',
-  evento_recordatorio: 'Recordatorio',
-  anuncio_nuevo: 'Anuncio nuevo',
-  erp_control: 'Control del ERP',
-  adelanto_pendiente: 'Adelanto por aprobar',
-  adelanto_aprobado: 'Adelanto aprobado',
-  adelanto_rechazado: 'Adelanto rechazado',
-  adelanto_contabilidad: 'Contabilidad revisó un anticipo',
-  cobros_sin_mandar: 'Descuentos por mandar',
-  cobro_fuera: 'Una boleta salió sin descontar',
-  adelanto_movimiento: 'Movimiento en tu anticipo',
-  adelanto_movimiento_rrhh: 'Movimiento en anticipos',
-  adelanto_no_cuadra: 'Un estado de cuenta no cuadra',
-  adelanto_erp_distinto: 'Un anticipo no coincide con el ERP',
-  descuentos_con_error: 'Descuentos sin llegar al ERP',
-  sanciones_fuera: 'Una boleta salió sin la sanción',
-  boleta_dias_distintos: 'Días sin goce distintos',
-  marca_fuera_alerta: 'Marca del celular para mirar',
-  marca_fuera_rechazada: 'Rechazaron tu marca del celular',
-  celular_pedido: 'Pide cambiar de celular',
-  celular_resuelto: 'Tu celular para marcar',
-};
 
 /** Celda del mini calendario de permisos (estilo Bizneo). */
 interface DiaMini {
@@ -144,6 +119,7 @@ const MESES = [
 @Component({
   selector: 'app-inicio',
   imports: [
+    Avatar,
     DatePipe,
     NgTemplateOutlet,
     FormsModule,
@@ -165,6 +141,8 @@ export class Inicio implements OnInit, OnDestroy {
   protected readonly marca = inject(BrandingService);
   private readonly toast = inject(MessageService);
   private readonly router = inject(Router);
+  /** Los numeritos y la lista de la campana: los trae el menu cada 30 s, aca solo se leen. */
+  private readonly notif = inject(AvisosService);
 
   readonly resumen = signal<ResumenAgendaDto | null>(null);
   readonly tareas = signal<TareaDto[]>([]);
@@ -179,7 +157,10 @@ export class Inicio implements OnInit, OnDestroy {
   readonly sinMarcarHoy = signal<Array<{ nombre: string; sucursal: string; fotoUrl?: string | null }>>([]);
   /** Hoy y los seis dias siguientes, con horario y marcas: las fichas de la semana en "Mi dia". */
   readonly semana = signal<DiaReporteDto[]>([]);
-  readonly cumples = signal<CumpleLite[]>([]);
+  /** Proximas celebraciones (B, elegida el 2026-10-16): las tres que vienen, el feriado y cuantas mas. */
+  readonly celebraciones = signal<CelebracionLite[]>([]);
+  readonly feriadoProximo = signal<{ nombre: string; fecha: string } | null>(null);
+  readonly celebracionesMas = signal(0);
   /** Quienes trabajan hoy, segun donde marcaron (su oficina, otra sucursal, fuera, a mano). */
   readonly trabajandoHoy = signal<TrabajandoHoy | null>(null);
 
@@ -248,14 +229,29 @@ export class Inicio implements OnInit, OnDestroy {
   }
 
   readonly ausenciasHoy = signal<Array<{ nombre: string; detalle: string; fotoUrl?: string | null }>>([]);
-  readonly avisos = signal<AvisoLite[]>([]);
-  readonly bandeja = signal(0);
+  /** Permisos y horas extra que esperan mi aprobacion. */
+  readonly bandeja = this.notif.bandeja;
   /** Marcas del celular por revisar y cambios de celular por aprobar (ADR-066). */
-  readonly afuera = signal<{ porRevisar: number; celulares: number }>({ porRevisar: 0, celulares: 0 });
+  readonly afuera = this.notif.afuera;
   /** Avisos sin leer de la campana (para "Notificaciones · N nuevas"). */
-  readonly noLeidas = signal(0);
+  readonly noLeidas = this.notif.noLeidas;
+  /** Los 5 sin leer mas nuevos, con el mismo titulo, detalle y destino que la campana. */
+  readonly avisos = computed(() =>
+    this.notif
+      .lista()
+      .filter((n) => !n.leida)
+      .slice(0, 5)
+      .map((n) => {
+        const r = resolverAviso(n);
+        const e = enlaceAviso(r.ruta);
+        return { id: n.id, creado: n.creado, titulo: r.titulo, detalle: r.detalle, ruta: e.ruta, params: e.params };
+      }),
+  );
   readonly notifAbiertas = signal(false);
-  readonly cargando = signal(true);
+  /** Cada bloque aparece cuando llega lo suyo: la pagina no espera al mas lento. */
+  readonly tareasListas = signal(false);
+  readonly anunciosListos = signal(false);
+  readonly equipoListo = signal(false);
 
   /** Saldo de vacaciones (ADR-022): ganados, tomados y lo que queda. */
   readonly saldoVac = signal<{ ganados: number; tomados: number; saldo: number } | null>(null);
@@ -273,14 +269,8 @@ export class Inicio implements OnInit, OnDestroy {
 
   /** Marca leidos los avisos de la campana; lo que requiere accion (la bandeja) se queda. */
   async marcarAvisosLeidos(): Promise<void> {
-    try {
-      await this.api.post('/notificaciones/leidas', {});
-      this.avisos.set([]);
-      this.noLeidas.set(0);
-      this.notifAbiertas.set(false);
-    } catch {
-      // sin drama: la campana lo hace igual
-    }
+    await this.notif.marcarLeidas();
+    this.notifAbiertas.set(false);
   }
 
   /** Manuales, politicas y formularios que me tocan (ADR-030). */
@@ -434,7 +424,7 @@ export class Inicio implements OnInit, OnDestroy {
     if (this.auth.tiene('configuracion.gestionar')) accesos.push({ clave: 'organigrama', texto: 'Organigrama', detalle: 'Áreas, cargos y quién reporta a quién', href: null, ruta: '/configuracion', color: 'azul', icono: 'pi pi-sitemap' });
     // ?celular=1: la agenda abre directo el enlace para suscribirse desde el telefono
     accesos.push({ clave: 'celular', texto: 'Agenda en mi celular', detalle: 'Tu agenda en el calendario del teléfono', href: null, ruta: '/agenda', params: { celular: 1 }, color: 'verde', icono: 'pi pi-mobile' });
-    if (this.auth.tiene('reportes.ver')) accesos.push({ clave: 'reportes', texto: 'Reportes de mi gente', detalle: 'Asistencia de tu equipo', href: null, ruta: '/reportes', color: 'violeta', icono: 'pi pi-chart-bar' });
+    if (this.auth.tiene('reportes.ver')) accesos.push({ clave: 'reportes', texto: 'Reportes de mi equipo', detalle: 'Asistencia de tu equipo', href: null, ruta: '/reportes', color: 'violeta', icono: 'pi pi-chart-bar' });
     accesos.push({ clave: 'ficha', texto: 'Mi ficha', detalle: 'Tus datos personales y de contacto', href: null, ruta: '/mi-perfil', color: 'azul', icono: 'pi pi-id-card' });
     return [...docs, ...accesos];
   });
@@ -483,35 +473,70 @@ export class Inicio implements OnInit, OnDestroy {
   // ---------- carrusel del tablon ----------
 
   private readonly tablon = viewChild<ElementRef<HTMLDivElement>>('tablon');
-  /** Cual anuncio esta a la vista (para las flechas y los puntos). */
+  /** Cual anuncio esta a la vista (para los puntos y para saber cuales asoman). */
   readonly indiceTablon = signal(0);
+  /** Arrastre con el mouse (el dedo y el touchpad ya deslizan solos con scroll-snap). */
+  readonly arrastrandoTablon = signal(false);
+  private arrastre: { id: number; x: number; scroll: number; desde: number; movio: boolean } | null = null;
 
-  /** Ancho de una tarjeta mas el hueco entre tarjetas, medido en el DOM. */
-  private pasoTablon(): number {
-    const el = this.tablon()?.nativeElement;
-    const primera = el?.firstElementChild as HTMLElement | null;
-    if (!el || !primera) return 0;
-    const gap = Number.parseFloat(getComputedStyle(el).columnGap || '16') || 16;
-    return primera.offsetWidth + gap;
-  }
-
+  /** Centra la tarjeta i; la primera y la ultima quedan pegadas al borde (como scroll-snap "center"). */
   irAlAnuncio(i: number): void {
     const el = this.tablon()?.nativeElement;
-    if (!el) return;
-    el.scrollTo({ left: i * this.pasoTablon(), behavior: 'smooth' });
+    const tarjeta = el?.children.item(i) as HTMLElement | null;
+    if (!el || !tarjeta) return;
+    el.scrollTo({ left: tarjeta.offsetLeft - (el.clientWidth - tarjeta.offsetWidth) / 2, behavior: 'smooth' });
     this.indiceTablon.set(i);
   }
 
-  moverTablon(paso: number): void {
-    const max = this.anuncios().length - 1;
-    this.irAlAnuncio(Math.min(max, Math.max(0, this.indiceTablon() + paso)));
-  }
-
+  /** La tarjeta cuyo centro esta mas cerca del centro del carrusel. */
   alScrollTablon(): void {
     const el = this.tablon()?.nativeElement;
-    const paso = this.pasoTablon();
-    if (!el || paso === 0) return;
-    this.indiceTablon.set(Math.round(el.scrollLeft / paso));
+    if (!el || el.children.length === 0) return;
+    const centro = el.scrollLeft + el.clientWidth / 2;
+    let mejor = 0;
+    let distancia = Number.POSITIVE_INFINITY;
+    Array.from(el.children).forEach((c, i) => {
+      const t = c as HTMLElement;
+      const d = Math.abs(t.offsetLeft + t.offsetWidth / 2 - centro);
+      if (d < distancia) {
+        distancia = d;
+        mejor = i;
+      }
+    });
+    this.indiceTablon.set(mejor);
+  }
+
+  arrastreInicio(e: PointerEvent): void {
+    const el = this.tablon()?.nativeElement;
+    if (!el || e.pointerType !== 'mouse' || e.button !== 0 || this.anuncios().length < 2) return;
+    this.arrastre = { id: e.pointerId, x: e.clientX, scroll: el.scrollLeft, desde: this.indiceTablon(), movio: false };
+  }
+
+  arrastreMover(e: PointerEvent): void {
+    const a = this.arrastre;
+    const el = this.tablon()?.nativeElement;
+    if (!a || !el || e.pointerId !== a.id) return;
+    const dx = e.clientX - a.x;
+    if (!a.movio) {
+      if (Math.abs(dx) < 6) return;
+      // Recien aca se captura el puntero: un clic sin mover sigue llegando a la tarjeta
+      a.movio = true;
+      el.setPointerCapture(a.id);
+      window.getSelection()?.removeAllRanges();
+      this.arrastrandoTablon.set(true);
+    }
+    el.scrollLeft = a.scroll - dx;
+  }
+
+  /** Al soltar: si se arrastro mas de 60 px pasa al vecino, si no vuelve al que estaba. */
+  arrastreFin(e: PointerEvent): void {
+    const a = this.arrastre;
+    this.arrastre = null;
+    if (!a?.movio) return;
+    this.arrastrandoTablon.set(false);
+    const dx = e.clientX - a.x;
+    const destino = Math.abs(dx) > 60 ? a.desde + (dx < 0 ? 1 : -1) : a.desde;
+    this.irAlAnuncio(Math.min(this.anuncios().length - 1, Math.max(0, destino)));
   }
 
   /** Editar se hace en la pagina del tablon: llega con el editor abierto. */
@@ -523,112 +548,115 @@ export class Inicio implements OnInit, OnDestroy {
     if (this.reloj !== null) clearInterval(this.reloj);
   }
 
+  /**
+   * Primero el resumen de la agenda (dice que dia es hoy en la zona de la
+   * empresa) y despues todo lo demas a la vez, cada bloque por su cuenta:
+   * lo que llega se muestra, sin esperar al mas lento. Lo que falla deja su
+   * bloque vacio. Los avisos y la bandeja los trae el menu (AvisosService).
+   */
   private async cargar(): Promise<void> {
-    this.cargando.set(true);
-    if (this.auth.tiene('marcas.fuera.revisar') || this.auth.tiene('permisos.aprobar'))
-      void this.api
-        .get<{ porRevisar: number; celulares: number }>('/marcas-fuera/resumen')
-        .then((r) => this.afuera.set(r))
-        .catch(() => undefined);
+    const resumen = await this.api.get<ResumenAgendaDto>('/agenda/resumen').catch(() => null);
+    if (!resumen) {
+      this.tareasListas.set(true);
+      this.anunciosListos.set(true);
+      this.equipoListo.set(true);
+      return;
+    }
+    this.resumen.set(resumen);
+    const hoy = resumen.hoy;
+    const hasta = sumarDias(hoy, 6);
+    const veEquipo = this.auth.tiene('agenda.equipo') || this.auth.tiene('agenda.todos');
+    await Promise.allSettled([
+      this.api
+        .get<TareaDto[]>('/tareas/mias', { estado: 'pendiente' })
+        .then((t) => this.tareas.set(t))
+        .finally(() => this.tareasListas.set(true)),
+      this.api
+        .get<{ vinculado: boolean; empleado: EmpleadoReporteDto | null }>('/mi-asistencia', { desde: hoy, hasta })
+        .then((a) => {
+          this.vinculado.set(a.vinculado);
+          const dias = a.empleado?.dias ?? [];
+          this.miDia.set(dias.find((d) => d.fecha === hoy) ?? null);
+          this.semana.set(dias.slice(0, 7));
+        })
+        .catch(() => this.vinculado.set(false)),
+      this.api.get<PermisoLite[]>('/permisos/mios').then((p) => this.permisos.set(p)),
+      this.cargarAnuncios().finally(() => this.anunciosListos.set(true)),
+      this.esGestion() ? this.cargarEquipo(hoy) : Promise.resolve(this.equipoListo.set(true)),
+      this.api.get<ItemCelebracion[]>('/agenda/celebraciones', { desde: hoy, hasta: sumarDias(hoy, 60) }).then((items) => {
+        const gente: CelebracionLite[] = [];
+        for (const i of items) {
+          if (i.tipo === 'feriado') continue;
+          gente.push({
+            id: i.id,
+            tipo: i.tipo,
+            nombre: i.meta.nombre ?? i.titulo,
+            fecha: i.fecha ?? hoy,
+            fotoUrl: i.meta.fotoUrl ?? null,
+            anios: i.meta.anios ?? null,
+          });
+        }
+        const feriado = items.find((i) => i.tipo === 'feriado');
+        this.celebraciones.set(gente.slice(0, 3));
+        this.celebracionesMas.set(Math.max(0, gente.length - 3));
+        this.feriadoProximo.set(feriado ? { nombre: feriado.titulo, fecha: feriado.fecha ?? hoy } : null);
+      }),
+      veEquipo
+        ? this.api
+            .get<Array<{ meta: { nombre: string; tipoEtiqueta: string; medioDia: boolean; fotoUrl?: string | null } }>>('/agenda/ausencias', { desde: hoy, hasta: hoy })
+            .then((ausencias) =>
+              this.ausenciasHoy.set(
+                ausencias.map((a) => ({ nombre: a.meta.nombre, detalle: a.meta.tipoEtiqueta + (a.meta.medioDia ? ' (medio día)' : ''), fotoUrl: a.meta.fotoUrl ?? null })),
+              ),
+            )
+        : Promise.resolve(),
+      this.api.get<DocumentoDto[]>('/documentos').then((d) => this.documentos.set(d)),
+      this.api
+        .get<{
+          vinculado: boolean;
+          resumen?: { ganados: number; tomados: number; tomadosPrevios: number; ajustesAFavor: number; saldo: number; proporcionalEnCurso: number; saldoConDuodecimas: number };
+        }>('/vacaciones/mias')
+        .then((vac) =>
+          // Como la pagina de Vacaciones (ADR-060): ganados incluye lo sumado a mano y las
+          // duodecimas de la gestion en curso; tomados, lo del sistema mas lo registrado sin fecha.
+          this.saldoVac.set(
+            vac.vinculado && vac.resumen
+              ? {
+                  ganados: Math.round((vac.resumen.ganados + vac.resumen.ajustesAFavor + vac.resumen.proporcionalEnCurso) * 100) / 100,
+                  tomados: vac.resumen.tomados + vac.resumen.tomadosPrevios,
+                  saldo: vac.resumen.saldoConDuodecimas,
+                }
+              : null,
+          ),
+        ),
+      this.api
+        .get<{ vinculado?: boolean; ficha: { cargo: string | null } | null; area: { nombre: string; color: string | null } | null; sucursal: { codigo: string } | null; jefeDirecto: { nombres: string; via: string } | null; aprueba: { nombres: string; via: string } | null }>('/mi-ficha')
+        .then((ficha) =>
+          this.miLugar.set(
+            ficha.vinculado !== false
+              ? { cargo: ficha.ficha?.cargo ?? null, area: ficha.area, sucursal: ficha.sucursal?.codigo ?? null, jefeDirecto: ficha.jefeDirecto, aprueba: ficha.aprueba }
+              : null,
+          ),
+        ),
+      this.puedoVerSalud()
+        ? this.api
+            .get<{ sinUsuarioConGente: Array<{ nombre: string; aCargo: number }>; rolJefeSinGente: Array<{ nombreCompleto: string | null; email: string }>; sinCargo: unknown[] }>('/config/flujo-permisos')
+            .then((salud) => this.saludOrg.set({ sinUsuarioConGente: salud.sinUsuarioConGente, rolJefeSinGente: salud.rolJefeSinGente, sinCargo: salud.sinCargo.length }))
+        : Promise.resolve(),
+    ]);
+  }
+
+  /** "Estado de mi equipo": solo hoy, con el endpoint liviano (no los 14 dias del dashboard). */
+  private async cargarEquipo(hoy: string): Promise<void> {
     try {
-      const resumen = await this.api.get<ResumenAgendaDto>('/agenda/resumen');
-      this.resumen.set(resumen);
-      const hoy = resumen.hoy;
-      const hasta = sumarDias(hoy, 6);
-      const veEquipo = this.auth.tiene('agenda.equipo') || this.auth.tiene('agenda.todos');
-      const [tareas, asistencia, permisos, , metricas, cumples, ausencias, avisos, resumenNotif, documentos, vac, ficha, salud] = await Promise.all([
-        this.api.get<TareaDto[]>('/tareas/mias', { estado: 'pendiente' }).catch(() => []),
-        this.api
-          .get<{ vinculado: boolean; empleado: EmpleadoReporteDto | null }>('/mi-asistencia', {
-            desde: hoy,
-            hasta,
-          })
-          .catch(() => null),
-        this.api.get<PermisoLite[]>('/permisos/mios').catch(() => []),
-        this.cargarAnuncios().then(() => null),
-        this.esGestion()
-          ? this.api
-              .get<{ hoy: KpiDia & { horasExtra: number }; sinMarcarHoy?: Array<{ nombre: string; sucursal: string; fotoUrl?: string | null }>; trabajandoHoy?: TrabajandoHoy; retrasosHoy?: Array<{ nombre: string; sucursal: string; minutos: number }> }>('/dashboard/metricas', { dia: hoy })
-              .catch(() => null)
-          : Promise.resolve(null),
-        this.api
-          .get<Array<{ fecha?: string; meta: { empleadoId: number; nombre: string; fotoUrl?: string | null } }>>('/agenda/cumpleanos', {
-            desde: hoy,
-            hasta: sumarDias(hoy, 60),
-          })
-          .catch(() => []),
-        veEquipo
-          ? this.api
-              .get<Array<{ meta: { nombre: string; tipoEtiqueta: string; medioDia: boolean; fotoUrl?: string | null } }>>('/agenda/ausencias', { desde: hoy, hasta: hoy })
-              .catch(() => [])
-          : Promise.resolve([]),
-        this.api.get<Array<AvisoLite & { leida: string | null }>>('/notificaciones').catch(() => []),
-        this.api.get<{ bandeja: number; noLeidas: number }>('/notificaciones/resumen').catch(() => null),
-        this.api.get<DocumentoDto[]>('/documentos').catch(() => []),
-        this.api
-          .get<{
-            vinculado: boolean;
-            resumen?: {
-              ganados: number;
-              tomados: number;
-              tomadosPrevios: number;
-              ajustesAFavor: number;
-              saldo: number;
-              proporcionalEnCurso: number;
-              saldoConDuodecimas: number;
-            };
-          }>('/vacaciones/mias')
-          .catch(() => null),
-        this.api
-          .get<{ vinculado?: boolean; ficha: { cargo: string | null } | null; area: { nombre: string; color: string | null } | null; sucursal: { codigo: string } | null; jefeDirecto: { nombres: string; via: string } | null; aprueba: { nombres: string; via: string } | null }>('/mi-ficha')
-          .catch(() => null),
-        this.puedoVerSalud()
-          ? this.api.get<{ sinUsuarioConGente: Array<{ nombre: string; aCargo: number }>; rolJefeSinGente: Array<{ nombreCompleto: string | null; email: string }>; sinCargo: unknown[] }>('/config/flujo-permisos').catch(() => null)
-          : Promise.resolve(null),
-      ]);
-      this.tareas.set(tareas);
-      this.vinculado.set(asistencia?.vinculado ?? false);
-      const dias = asistencia?.empleado?.dias ?? [];
-      this.miDia.set(dias.find((d) => d.fecha === hoy) ?? null);
-      this.semana.set(dias.slice(0, 7));
-      this.permisos.set(permisos);
-      this.equipoHoy.set(metricas?.hoy ?? null);
-      this.sinMarcarHoy.set(metricas?.sinMarcarHoy ?? []);
-      this.trabajandoHoy.set(metricas?.trabajandoHoy ?? null);
-      this.cumples.set(
-        cumples.slice(0, 3).map((c) => ({
-          empleadoId: c.meta.empleadoId,
-          nombre: c.meta.nombre,
-          fecha: c.fecha ?? hoy,
-          fotoUrl: c.meta.fotoUrl ?? null,
-        })),
-      );
-      this.ausenciasHoy.set(
-        ausencias.map((a) => ({ nombre: a.meta.nombre, detalle: a.meta.tipoEtiqueta + (a.meta.medioDia ? ' (medio día)' : ''), fotoUrl: a.meta.fotoUrl ?? null })),
-      );
-      this.avisos.set(avisos.filter((n) => !n.leida).slice(0, 5));
-      this.bandeja.set(resumenNotif?.bandeja ?? 0);
-      this.noLeidas.set(Math.max(resumenNotif?.noLeidas ?? 0, this.avisos().length));
-      this.documentos.set(documentos);
-      // Como la pagina de Vacaciones (ADR-060): ganados incluye lo sumado a mano y las
-      // duodecimas de la gestion en curso; tomados, lo del sistema mas lo registrado sin fecha.
-      this.saldoVac.set(
-        vac?.vinculado && vac.resumen
-          ? {
-              ganados: Math.round((vac.resumen.ganados + vac.resumen.ajustesAFavor + vac.resumen.proporcionalEnCurso) * 100) / 100,
-              tomados: vac.resumen.tomados + vac.resumen.tomadosPrevios,
-              saldo: vac.resumen.saldoConDuodecimas,
-            }
-          : null,
-      );
-      this.miLugar.set(
-        ficha && ficha.vinculado !== false
-          ? { cargo: ficha.ficha?.cargo ?? null, area: ficha.area, sucursal: ficha.sucursal?.codigo ?? null, jefeDirecto: ficha.jefeDirecto, aprueba: ficha.aprueba }
-          : null,
-      );
-      this.saludOrg.set(salud ? { sinUsuarioConGente: salud.sinUsuarioConGente, rolJefeSinGente: salud.rolJefeSinGente, sinCargo: salud.sinCargo.length } : null);
+      const m = await this.api.get<{ hoy: KpiDia & { horasExtra: number }; sinMarcarHoy: Array<{ nombre: string; sucursal: string; fotoUrl?: string | null }>; trabajandoHoy: TrabajandoHoy }>('/dashboard/hoy', { dia: hoy });
+      this.equipoHoy.set(m.hoy);
+      this.sinMarcarHoy.set(m.sinMarcarHoy);
+      this.trabajandoHoy.set(m.trabajandoHoy);
+    } catch {
+      this.equipoHoy.set(null);
     } finally {
-      this.cargando.set(false);
+      this.equipoListo.set(true);
     }
   }
 
@@ -738,12 +766,33 @@ export class Inicio implements OnInit, OnDestroy {
       case 'sin_entrada':
         return { texto: 'Aún no marcaste entrada', punto: 'naranja' };
       case 'trabajando':
-        return { texto: `Trabajando desde las ${j.entrada}`, punto: 'verde' };
+        return { texto: 'Trabajando', punto: 'verde' };
       case 'descanso':
         return { texto: 'En descanso', punto: 'naranja' };
       default:
         return { texto: 'Jornada cerrada', punto: 'gris' };
     }
+  });
+
+  /**
+   * Debajo del reloj: a que hora entraste y cuanto falta para completar la
+   * jornada; sin entrada, a que hora es. El estado en si (trabajando, en
+   * descanso...) va en el recuadro del final del panel.
+   */
+  readonly pieReloj = computed<string | null>(() => {
+    const dia = this.miDia();
+    const j = this.jornada();
+    if (!dia || !j) return null;
+    if (j.estado === 'sin_entrada') {
+      const e = dia.asignaciones.find((a) => a.rol === 'entrada_jornada')?.esperado;
+      return e ? `Tu entrada es a las ${e.slice(0, 5)}` : null;
+    }
+    const entro = `Entraste a las ${j.entrada}`;
+    if (j.estado === 'cerrada') return entro;
+    const esperados = this.minutosEsperados(dia);
+    const falta = esperados === null ? null : esperados - Math.floor(j.ms / 60000);
+    if (falta === null) return entro;
+    return `${entro} · ${falta > 0 ? `te faltan ${duracionTexto(falta)}` : 'ya completaste tu jornada'}`;
   });
 
   /**
@@ -780,16 +829,30 @@ export class Inicio implements OnInit, OnDestroy {
 
   readonly horasLinea = ['06', '08', '10', '12', '14', '16', '18', '20'];
 
-  /** Ficha de un dia de la semana: "HOY · SÁB 26" o "DOM 27", y que mostrar. */
-  fichaDia(d: DiaReporteDto): { nombre: string; valor: string; tipo: 'hoy' | 'libre' | 'especial' | 'normal' } {
+  /**
+   * Ficha de un dia de la semana. El nombre viene en tres largos y la ficha
+   * muestra el que entra (2026-10-16: nunca cortado): "Viernes 16", "Vie 16";
+   * hoy, "Hoy · Viernes 16", "Hoy · Vie 16" o "Hoy". Libre, feriado y permiso
+   * se distinguen entre si y de un dia con turno.
+   */
+  fichaDia(d: DiaReporteDto): {
+    largo: string;
+    medio: string;
+    corto: string;
+    valor: string;
+    tipo: 'hoy' | 'libre' | 'feriado' | 'permiso' | 'normal';
+  } {
     const fecha = new Date(`${d.fecha}T12:00:00`);
-    const corto = `${DIAS_CORTOS[fecha.getDay()]} ${fecha.getDate()}`;
+    const largoDia = `${capitalizar(DIAS_SEMANA[fecha.getDay()] ?? '')} ${fecha.getDate()}`;
+    const cortoDia = `${DIAS_CORTOS[fecha.getDay()]} ${fecha.getDate()}`;
     const esHoy = d.fecha === (this.resumen()?.hoy ?? '');
-    const nombre = esHoy ? `Hoy · ${corto}` : corto;
-    if (d.feriadoNombre) return { nombre, valor: 'Feriado', tipo: esHoy ? 'hoy' : 'especial' };
-    if (d.permiso) return { nombre, valor: 'Permiso', tipo: esHoy ? 'hoy' : 'especial' };
-    if (!d.laborable) return { nombre, valor: 'Libre', tipo: esHoy ? 'hoy' : 'libre' };
-    return { nombre, valor: this.horasEsperadas(d) ?? 'Sin horario', tipo: esHoy ? 'hoy' : 'normal' };
+    const n = esHoy
+      ? { largo: `Hoy · ${largoDia}`, medio: `Hoy · ${cortoDia}`, corto: 'Hoy' }
+      : { largo: largoDia, medio: cortoDia, corto: cortoDia };
+    if (d.feriadoNombre) return { ...n, valor: 'Feriado', tipo: esHoy ? 'hoy' : 'feriado' };
+    if (d.permiso) return { ...n, valor: 'Permiso', tipo: esHoy ? 'hoy' : 'permiso' };
+    if (!d.laborable) return { ...n, valor: 'Libre', tipo: esHoy ? 'hoy' : 'libre' };
+    return { ...n, valor: this.horasEsperadas(d) ?? 'Sin horario', tipo: esHoy ? 'hoy' : 'normal' };
   }
 
   formatoHms(ms: number): string {
@@ -813,6 +876,13 @@ export class Inicio implements OnInit, OnDestroy {
 
   /** Horas de jornada esperada, sin contar el descanso marcado en el turno. */
   horasEsperadas(dia: DiaReporteDto): string | null {
+    const total = this.minutosEsperados(dia);
+    if (total === null) return null;
+    return total % 60 === 0 ? `${total / 60}h` : `${Math.floor(total / 60)}h ${total % 60}m`;
+  }
+
+  /** Los minutos de la jornada esperada, sin el descanso; null si no hay turno. */
+  minutosEsperados(dia: DiaReporteDto): number | null {
     const min = (rol: string) => {
       const v = dia.asignaciones.find((a) => a.rol === rol)?.esperado;
       if (!v) return null;
@@ -823,8 +893,7 @@ export class Inicio implements OnInit, OnDestroy {
     if (e1 === null || s2 === null) return null;
     const s1 = min('salida_descanso'), e2 = min('entrada_descanso');
     const total = s2 - e1 - (s1 !== null && e2 !== null ? e2 - s1 : 0);
-    if (total <= 0) return null;
-    return total % 60 === 0 ? `${total / 60}h` : `${Math.floor(total / 60)}h ${total % 60}m`;
+    return total > 0 ? total : null;
   }
 
   // ---------- celebraciones y avisos ----------
@@ -858,51 +927,31 @@ export class Inicio implements OnInit, OnDestroy {
     return fecha === (this.resumen()?.hoy ?? '');
   }
 
-  tituloAviso(a: AvisoLite): string {
-    return TITULO_AVISO[a.plantilla] ?? 'Aviso';
+  /** "Hoy", "Mañana" o "20 oct". */
+  cuandoCelebra(fecha: string): string {
+    const hoy = this.resumen()?.hoy;
+    if (fecha === hoy) return 'Hoy';
+    if (hoy && fecha === sumarDias(hoy, 1)) return 'Mañana';
+    return this.fechaCortaMin(fecha);
   }
 
-  detalleAviso(a: AvisoLite): string {
-    const p = a.payload ?? {};
-    if (p.titulo && p.de) return `${p.de}: "${p.titulo}"`;
-    if (p.titulo) return `"${p.titulo}"`;
-    if (p.de) return p.de;
-    return '';
+  /** "Cumpleaños" o "3 años aquí". */
+  queCelebra(c: CelebracionLite): string {
+    if (c.tipo === 'cumple') return 'Cumpleaños';
+    return c.anios === 1 ? '1 año aquí' : `${c.anios ?? ''} años aquí`;
   }
 
-  rutaAviso(a: AvisoLite): string {
-    if (a.plantilla === 'erp_control') return '/configuracion';
-    if (a.plantilla.startsWith('cobro')) return '/descuentos';
-    // Lo del celular (ADR-066)
-    if (a.plantilla === 'marca_fuera_alerta' || a.plantilla === 'celular_pedido') return '/marcas-fuera';
-    if (a.plantilla === 'marca_fuera_rechazada') return '/mi-asistencia';
-    if (a.plantilla === 'celular_resuelto') return '/mi-perfil';
-    if (a.plantilla.startsWith('adelanto')) {
-      const id = (a.payload as { adelantoId?: number } | null)?.adelantoId;
-      return id ? `/permisos/adelantos/${id}` : '/permisos';
-    }
-    return a.plantilla.startsWith('permiso') ? '/permisos' : a.plantilla.startsWith('anuncio') ? '/anuncios' : '/agenda';
-  }
-
-  /** Los avisos del tablon abren ese anuncio (?id=); los de la agenda, ese evento o esa tarea. */
-  paramsAviso(a: AvisoLite): Record<string, number | string> {
-    const p = a.payload;
-    if (a.plantilla === 'erp_control') return { tab: 'integraciones' };
-    if (a.plantilla === 'celular_pedido') return { tab: 'celulares' };
-    if (a.plantilla.startsWith('anuncio')) return p?.anuncioId ? { id: p.anuncioId } : {};
-    if (a.plantilla === 'tarea_asignada') return p?.tareaId ? { tarea: p.tareaId } : {};
-    // Un evento cancelado ya no se puede abrir: queda la agenda
-    if (a.plantilla !== 'evento_cancelado' && p?.eventoId) return { evento: p.eventoId };
-    return {};
+  /** "hoy", "mañana" o "lunes 2 de noviembre" (el feriado que viene). */
+  fechaFeriado(fecha: string): string {
+    const hoy = this.resumen()?.hoy;
+    if (fecha === hoy) return 'hoy';
+    if (hoy && fecha === sumarDias(hoy, 1)) return 'mañana';
+    const d = new Date(`${fecha}T12:00:00`);
+    return `${DIAS_SEMANA[d.getDay()]} ${d.getDate()} de ${MESES[d.getMonth()]}`;
   }
 
   nombresDe(lista: Array<{ nombre: string }>): string {
     return lista.slice(0, 3).map((x) => x.nombre).join(', ');
-  }
-
-  nombreCorto(): string {
-    const n = this.auth.usuario()?.nombreCompleto?.trim();
-    return n ? n.split(/\s+/)[0]! : (this.auth.usuario()?.email ?? '');
   }
 
   // ---------- pomodoro ----------
@@ -916,7 +965,7 @@ export class Inicio implements OnInit, OnDestroy {
     return `${DIAS_SEMANA[d.getDay()]} ${d.getDate()} de ${MESES[d.getMonth()]}`;
   }
 
-  /** "Sábado 26 de septiembre" para el saludo. */
+  /** "Sábado 26 de septiembre", arriba del reloj de Mi día. */
   fechaSaludo(): string {
     const f = this.fechaLarga();
     return f.charAt(0).toUpperCase() + f.slice(1);
@@ -945,6 +994,19 @@ function mesDeHoy(): { anio: number; mes: number } {
 }
 
 /** 'HH:MM' de hoy -> timestamp en ms (null si no hay marca). */
+/** "viernes" -> "Viernes". */
+function capitalizar(t: string): string {
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/** 224 -> "3 h 44 min"; 40 -> "40 min"; 120 -> "2 h". */
+function duracionTexto(min: number): string {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  if (h === 0) return `${m} min`;
+  return m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+
 function horaDeHoy(hhmm: string | null): number | null {
   if (!hhmm) return null;
   const [h, m] = hhmm.split(':').map(Number);

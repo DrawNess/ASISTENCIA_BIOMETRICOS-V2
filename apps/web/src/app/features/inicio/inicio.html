@@ -1,23 +1,20 @@
 <!-- Inicio v2 (maqueta-inicio (2).html): todos los estilos cuelgan de .inicio-v2 (inicio-v2.css) -->
 <div class="inicio-v2">
-  <!-- Saludo -->
-  <header class="iv-saludo">
-    <h1>Hola, {{ nombreCorto() }} 👋</h1>
-    <p>{{ fechaSaludo() }} · ¡Que tengas buen día!</p>
-  </header>
-
-  <!-- Mi dia: reloj de la jornada con Pomodoro, y el turno de hoy con la semana -->
+  <!-- Mi dia (elegido el 2026-10-16): fondo celeste; el reloj en un panel azul a la izquierda; a la derecha
+       el turno (la linea amarilla de siempre) y la semana en una franja azul -->
   <section class="iv-card iv-midia" aria-label="Mi día">
     <div class="iv-reloj">
-      @let er = estadoReloj();
-      <span class="iv-estado"><span class="iv-punto" [class.iv-punto-verde]="er.punto === 'verde'" [class.iv-punto-gris]="er.punto === 'gris'"></span>{{ er.texto }}</span>
+      <!-- Arriba la fecha (sin saludo); el estado de la jornada va arriba de "Tu turno de hoy" -->
+      <span class="iv-fecha-reloj">{{ fechaSaludo() }}</span>
       @let j = jornada();
       @let hms = formatoHms(j?.ms ?? 0);
       <div class="iv-tiempo iv-num" [attr.aria-label]="'Tiempo trabajado hoy ' + hms">{{ hms.slice(0, 5) }}<span>{{ hms.slice(5) }}</span></div>
+      @if (pieReloj(); as pie) {
+        <p class="iv-tiempo-pie">{{ pie }}</p>
+      }
       <!-- Las marcas vienen del biometrico: desde aca se ven, no se marcan -->
-      <a routerLink="/mi-asistencia" class="iv-btn iv-btn-primario"><i class="pi pi-list-check"></i>Ver mis fichajes</a>
+      <a routerLink="/mi-asistencia" class="iv-btn iv-btn-blanco iv-ancho"><i class="pi pi-list-check"></i>Ver mis marcas</a>
       <div class="iv-pomo" [attr.data-fase]="pomo.fase()">
-        <span class="iv-pomo-icono"><i class="pi pi-stopwatch"></i></span>
         <span class="iv-pomo-texto">
           <span class="iv-pomo-fase">Pomodoro · {{ pomo.fase() === 'foco' ? 'Foco' : pomo.fase() === 'descanso' ? 'Descanso' : 'Descanso largo' }}</span>
           <span class="iv-pomo-tiempo iv-num">{{ pomo.restanteTexto() }}</span>
@@ -32,16 +29,23 @@
     </div>
 
     <div class="iv-turno">
+      <!-- El estado de la jornada, en un recuadro con borde de su color (sin punto): verde trabajando,
+           naranja sin entrada o en descanso, gris al terminar (2026-10-16) -->
+      @let er = estadoReloj();
+      <div class="iv-estado-caja" role="status" [class.iv-estado-verde]="er.punto === 'verde'" [class.iv-estado-gris]="er.punto === 'gris'">{{ er.texto }}</div>
       @let lt = lineaTurno();
       <div class="iv-turno-cabecera">
         <span class="iv-turno-titulo">Tu turno de hoy</span>
-        <span class="iv-turno-rango iv-num">
-          @if (lt.rango) {
-            {{ lt.rango }} · <strong>{{ lt.horas }}</strong> ·
-          } @else if (vinculado()) {
-            Hoy no tenés turno ·
-          }
-          <a routerLink="/mi-asistencia">Mis fichajes</a>
+        <span class="iv-turno-der">
+          <span class="iv-turno-rango iv-num">
+            @if (lt.rango) {
+              {{ lt.rango }} · <strong>{{ lt.horas }}</strong>
+            } @else if (vinculado()) {
+              Hoy no tienes turno
+            }
+          </span>
+          <!-- Mis marcas a la vista (2026-10-16): un boton propio, sin pastilla -->
+          <a routerLink="/mi-asistencia" class="iv-turno-marcas"><i class="pi pi-list-check" aria-hidden="true"></i>Mis marcas<i class="pi pi-arrow-right iv-turno-marcas-flecha" aria-hidden="true"></i></a>
         </span>
       </div>
       <div class="iv-linea" aria-hidden="true">
@@ -63,8 +67,16 @@
         <div class="iv-semana">
           @for (d of semana(); track d.fecha) {
             @let fd = fichaDia(d);
-            <div class="iv-dia" [class.iv-dia-hoy]="fd.tipo === 'hoy'" [class.iv-dia-libre]="fd.tipo === 'libre'" [class.iv-dia-especial]="fd.tipo === 'especial'" [title]="d.feriadoNombre || d.permisoTipo || d.turnoNombre || ''">
-              <span class="iv-dia-nombre">{{ fd.nombre }}</span>
+            <div
+              class="iv-dia"
+              [class.iv-dia-hoy]="fd.tipo === 'hoy'"
+              [class.iv-dia-libre]="fd.tipo === 'libre'"
+              [class.iv-dia-feriado]="fd.tipo === 'feriado'"
+              [class.iv-dia-permiso]="fd.tipo === 'permiso'"
+              [title]="d.feriadoNombre || d.permisoTipo || d.turnoNombre || ''"
+            >
+              <!-- El nombre que entra en la ficha: largo, medio o corto (container queries en inicio-v2.css) -->
+              <span class="iv-dia-nombre"><span class="iv-dn-largo">{{ fd.largo }}</span><span class="iv-dn-medio">{{ fd.medio }}</span><span class="iv-dn-corto">{{ fd.corto }}</span></span>
               <span class="iv-dia-valor iv-num">{{ fd.valor }}</span>
             </div>
           }
@@ -134,6 +146,7 @@
   <div class="iv-cols">
     <!-- ================= Izquierda ================= -->
     <div class="iv-col iv-col-izquierda">
+      <!-- Mis vacaciones (elegido el 2026-10-16): tarjeta verde y el calendario con circulos -->
       <section class="iv-card iv-vac" aria-labelledby="iv-t-vac">
         <div class="iv-cabecera">
           <h2 class="iv-h2" id="iv-t-vac">Mis vacaciones</h2>
@@ -143,28 +156,27 @@
         @if (saldoVac(); as v) {
           <div class="iv-vac-saldo">
             <strong class="iv-num">{{ numeroDias(v.saldo) }}</strong>
-            <span class="iv-gris">{{ v.saldo === 1 ? 'día disponible' : 'días disponibles' }}</span>
+            <span>{{ v.saldo === 1 ? 'día disponible' : 'días disponibles' }}</span>
           </div>
           <div class="iv-vac-barra" aria-hidden="true">
-            <div [style.width.%]="pctVac(rp.aprobado, v.ganados)" style="background: var(--gx-verde)"></div>
-            <div [style.width.%]="pctVac(rp.pendiente, v.ganados)" style="background: var(--gx-naranja)"></div>
-          </div>
-          <div class="iv-vac-cifras iv-num">
-            <div><span class="iv-gris">Ganados</span><strong>{{ numeroDias(v.ganados) }}</strong></div>
-            <div><span class="iv-gris">Aprobados</span><strong style="color: var(--gx-verde-texto)">{{ numeroDias(rp.aprobado) }}</strong></div>
-            <div><span class="iv-gris">Pendientes</span><strong>{{ numeroDias(rp.pendiente) }}</strong></div>
-          </div>
-        } @else {
-          <div class="iv-vac-cifras iv-num">
-            <div><span class="iv-gris">Aprobados</span><strong style="color: var(--gx-verde-texto)">{{ numeroDias(rp.aprobado) }}</strong></div>
-            <div><span class="iv-gris">Pendientes</span><strong>{{ numeroDias(rp.pendiente) }}</strong></div>
+            <div class="iv-vac-aprobado" [style.width.%]="pctVac(rp.aprobado, v.ganados)"></div>
+            <div class="iv-vac-pendiente" [style.width.%]="pctVac(rp.pendiente, v.ganados)"></div>
           </div>
         }
+        <div class="iv-vac-cifras iv-num">
+          @if (saldoVac(); as v) {
+            <div><span>Ganados</span><strong>{{ numeroDias(v.ganados) }}</strong></div>
+          }
+          <div><span><i class="iv-marca-aprobado" aria-hidden="true"></i>Aprobados</span><strong>{{ numeroDias(rp.aprobado) }}</strong></div>
+          <div><span><i class="iv-marca-pendiente" aria-hidden="true"></i>En trámite</span><strong>{{ numeroDias(rp.pendiente) }}</strong></div>
+        </div>
         <div class="iv-cal-bloque">
           <div class="iv-cal-mes">
-            <button type="button" class="iv-btn iv-btn-suave" aria-label="Mes anterior" (click)="moverMesMini(-1)"><i class="pi pi-chevron-left text-xs"></i></button>
             <span>{{ tituloMesMayus() }}</span>
-            <button type="button" class="iv-btn iv-btn-suave" aria-label="Mes siguiente" (click)="moverMesMini(1)"><i class="pi pi-chevron-right text-xs"></i></button>
+            <span class="iv-cal-flechas">
+              <button type="button" class="iv-cal-flecha" aria-label="Mes anterior" (click)="moverMesMini(-1)"><i class="pi pi-chevron-left iv-t11"></i></button>
+              <button type="button" class="iv-cal-flecha" aria-label="Mes siguiente" (click)="moverMesMini(1)"><i class="pi pi-chevron-right iv-t11"></i></button>
+            </span>
           </div>
           <div class="iv-cal iv-num">
             @for (d of diasSemanaMini; track $index) {
@@ -181,12 +193,8 @@
               >{{ c.dia }}</span>
             }
           </div>
-          <div class="iv-leyenda">
-            <span><i style="background: var(--gx-verde)"></i>Aprobado</span>
-            <span><i style="background: var(--gx-naranja)"></i>En trámite</span>
-          </div>
         </div>
-        <a routerLink="/permisos/nuevo" class="iv-btn iv-btn-primario" style="width: 100%"><i class="pi pi-plus text-xs"></i>Solicitar ausencia</a>
+        <a routerLink="/permisos/nuevo" class="iv-btn iv-btn-verde iv-ancho"><i class="pi pi-plus iv-t12"></i>Solicitar ausencia</a>
       </section>
 
       <section class="iv-card iv-recursos iv-estirar" aria-labelledby="iv-t-rec">
@@ -216,35 +224,43 @@
 
     <!-- ================= Centro ================= -->
     <div class="iv-col iv-col-centro">
-      <!-- Tablon de anuncios: un anuncio a la vez, el siguiente asoma a la derecha -->
-      <section class="iv-seccion" aria-labelledby="iv-t-tablon">
+      <!-- Tablon de anuncios (H2, elegido el 2026-10-16): sin tarjeta grande, cada anuncio es su tarjeta y
+           asoman los vecinos, como en Apple; sin flechas: se desliza, se arrastra con el mouse o se toca el
+           que asoma; abajo los puntos con la raya del que se ve -->
+      <section class="iv-seccion iv-tablon" aria-labelledby="iv-t-tablon" aria-roledescription="carrusel">
         <div class="iv-cabecera">
           <h2 class="iv-h2" id="iv-t-tablon">Tablón de anuncios</h2>
           <div class="iv-tablon-acciones">
             <a routerLink="/anuncios" class="iv-link">Ver todos</a>
-            @if (anuncios().length > 1) {
-              <button type="button" class="iv-btn iv-btn-suave iv-btn-icono iv-flecha" aria-label="Anuncio anterior" [disabled]="indiceTablon() === 0" (click)="moverTablon(-1)"><i class="pi pi-arrow-left text-xs"></i></button>
-              <button type="button" class="iv-btn iv-btn-suave iv-btn-icono iv-flecha" aria-label="Anuncio siguiente" [disabled]="indiceTablon() >= anuncios().length - 1" (click)="moverTablon(1)"><i class="pi pi-arrow-right text-xs"></i></button>
-            }
             @if (puedoPublicar()) {
               <a routerLink="/anuncios" [queryParams]="{ nuevo: 1 }" class="iv-btn iv-btn-primario iv-publicar"><i class="pi pi-plus text-xs"></i>Publicar</a>
             }
           </div>
         </div>
-        @if (cargando() && anuncios().length === 0) {
+        @if (!anunciosListos() && anuncios().length === 0) {
           <div class="iv-vacio">Cargando el tablón…</div>
         } @else if (anuncios().length === 0) {
           <div class="iv-vacio">Todavía no hay anuncios en el tablón.@if (puedoPublicar()) { <a routerLink="/anuncios" [queryParams]="{ nuevo: 1 }">Publicar el primero</a> }</div>
         } @else {
           <div class="iv-carrusel">
-            <div #tablon class="iv-pista" (scroll)="alScrollTablon()">
+            <div
+              #tablon
+              class="iv-pista"
+              [class.iv-arrastrando]="arrastrandoTablon()"
+              (scroll)="alScrollTablon()"
+              (pointerdown)="arrastreInicio($event)"
+              (pointermove)="arrastreMover($event)"
+              (pointerup)="arrastreFin($event)"
+              (pointercancel)="arrastreFin($event)"
+            >
               @for (a of anuncios(); track a.id; let i = $index) {
                 <app-tablon-inicio
                   class="iv-card iv-anuncio"
                   [class.iv-anuncio-solo]="anuncios().length === 1"
                   [anuncio]="a"
                   [nuevo]="nuevosAnuncios().has(a.id)"
-                  [activo]="i === indiceTablon() || i === indiceTablon() + 1"
+                  [lado]="i !== indiceTablon()"
+                  (elegir)="irAlAnuncio(i)"
                   (abrir)="anuncioAbierto.set($event.id)"
                 />
               }
@@ -296,30 +312,28 @@
         <div class="iv-card">
           @if (noLeidas() > 0) {
             <button type="button" class="iv-notif-cabecera" [attr.aria-expanded]="notifAbiertas()" (click)="notifAbiertas.set(!notifAbiertas())">
-              <strong>Notificaciones <span class="iv-gris iv-num" style="font-weight: 600">· {{ noLeidas() }} {{ noLeidas() === 1 ? 'nueva' : 'nuevas' }}</span></strong>
+              <strong>Notificaciones <span class="iv-gris iv-num iv-w600">· {{ noLeidas() }} {{ noLeidas() === 1 ? 'nueva' : 'nuevas' }}</span></strong>
               <i class="pi pi-chevron-down"></i>
             </button>
             @if (notifAbiertas()) {
               <div class="iv-notif-lista">
                 @for (n of avisos(); track n.id) {
-                  <a class="iv-fila" [routerLink]="rutaAviso(n)" [queryParams]="paramsAviso(n)">
-                    <span class="iv-icono iv-icono-azul" style="width: 32px; height: 32px"><i class="pi pi-bell" style="font-size: 14px"></i></span>
-                    <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column">
-                      <strong style="font-weight: 700">{{ tituloAviso(n) }}</strong>
-                      @if (detalleAviso(n)) {
-                        <span class="iv-gris" style="font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ detalleAviso(n) }}</span>
-                      }
+                  <a class="iv-fila" [routerLink]="n.ruta" [queryParams]="n.params">
+                    <span class="iv-icono iv-icono-azul iv-icono-32"><i class="pi pi-bell iv-t14"></i></span>
+                    <span class="iv-notif-texto">
+                      <strong class="iv-w700">{{ n.titulo }}</strong>
+                      <span class="iv-gris iv-notif-detalle">{{ n.detalle }}</span>
                     </span>
-                    <span class="iv-gris iv-num" style="font-size: 12px; flex-shrink: 0">{{ n.creado | date: 'dd/MM HH:mm' }}</span>
+                    <span class="iv-gris iv-num iv-notif-hora">{{ n.creado | date: 'dd/MM HH:mm' }}</span>
                   </a>
                 }
                 <div class="iv-notif-pie"><button type="button" class="iv-link" (click)="marcarAvisosLeidos()">Marcar como leídas</button></div>
               </div>
             }
           } @else {
-            <div class="iv-notif-cabecera" style="cursor: default">
-              <strong>Notificaciones <span class="iv-gris" style="font-weight: 600">· al día</span></strong>
-              <i class="pi pi-check" style="color: var(--gx-verde)"></i>
+            <div class="iv-notif-cabecera iv-sin-cursor">
+              <strong>Notificaciones <span class="iv-gris iv-w600">· al día</span></strong>
+              <i class="pi pi-check iv-verde"></i>
             </div>
           }
         </div>
@@ -329,15 +343,15 @@
       <section class="iv-seccion" aria-labelledby="iv-t-tareas">
         <div class="iv-cabecera">
           <h2 class="iv-h2" id="iv-t-tareas">Mis tareas</h2>
-          <div class="iv-tablon-acciones" style="gap: 12px">
+          <div class="iv-tablon-acciones iv-gap12">
             <a routerLink="/agenda" class="iv-link">Ver todas</a>
-            <button type="button" class="iv-btn iv-btn-suave iv-btn-chico" style="color: var(--gx-azul)" [attr.aria-expanded]="creandoTarea()" (click)="abrirNuevaTarea()"><i class="pi pi-plus" style="font-size: 11px"></i>Nueva</button>
+            <button type="button" class="iv-btn iv-btn-suave iv-btn-chico iv-azul" [attr.aria-expanded]="creandoTarea()" (click)="abrirNuevaTarea()"><i class="pi pi-plus iv-t11"></i>Nueva</button>
           </div>
         </div>
         <div class="iv-card iv-tareas">
           @if (creandoTarea()) {
             <div class="iv-tarea iv-nueva">
-              <input #nuevaTarea type="text" maxlength="200" placeholder="¿Qué tenés que hacer? Enter para guardar" aria-label="Nueva tarea" [(ngModel)]="quickTitulo" (keydown.enter)="quickAdd()" (keydown.escape)="creandoTarea.set(false)" />
+              <input #nuevaTarea type="text" maxlength="200" placeholder="¿Qué tienes que hacer? Enter para guardar" aria-label="Nueva tarea" [(ngModel)]="quickTitulo" (keydown.enter)="quickAdd()" (keydown.escape)="creandoTarea.set(false)" />
               <button type="button" class="iv-btn iv-btn-primario iv-btn-chico" [disabled]="!quickTitulo.trim() || creandoQuick()" (click)="quickAdd()">Agregar</button>
             </div>
           }
@@ -346,13 +360,13 @@
               <button type="button" class="iv-check" [attr.aria-label]="'Marcar como hecha: ' + t.titulo" (click)="completar(t)"><i class="pi pi-check"></i></button>
               <span class="iv-tarea-titulo" [title]="t.titulo">{{ t.titulo }}</span>
               @if (chipTarea(t); as ch) {
-                <span class="iv-chip" [class]="'iv-chip-' + ch.color" style="height: 24px; font-size: 11px">{{ ch.texto }}</span>
+                <span class="iv-chip iv-chip-chico" [class]="'iv-chip-' + ch.color">{{ ch.texto }}</span>
               }
-              <button type="button" class="iv-btn iv-btn-suave iv-btn-chico" (click)="completar(t)"><i class="pi pi-check" style="font-size: 11px"></i>Completar</button>
+              <button type="button" class="iv-btn iv-btn-suave iv-btn-chico" (click)="completar(t)"><i class="pi pi-check iv-t11"></i>Completar</button>
             </div>
           } @empty {
             @if (!creandoTarea()) {
-              <div class="iv-tarea iv-gris" style="font-size: 13px">{{ cargando() ? 'Cargando…' : 'Sin tareas pendientes. Buen momento para un pomodoro.' }}</div>
+              <div class="iv-tarea iv-gris iv-t13">{{ tareasListas() ? 'Sin tareas pendientes. Buen momento para un pomodoro.' : 'Cargando…' }}</div>
             }
           }
         </div>
@@ -361,30 +375,52 @@
 
     <!-- ================= Derecha ================= -->
     <div class="iv-col iv-col-derecha">
-      <!-- Proximas celebraciones: solo cumpleanios -->
+      <!-- Proximas celebraciones (B, elegida el 2026-10-16): cumpleanos y aniversarios en la empresa con una
+           insignia en la foto, el feriado que viene aparte y cuantas mas hay en los dos meses -->
       <section class="iv-seccion" aria-labelledby="iv-t-cumples">
         <div class="iv-cabecera">
           <h2 class="iv-h2" id="iv-t-cumples">Próximas celebraciones</h2>
           <a routerLink="/agenda" class="iv-link">Ver todas</a>
         </div>
-        @if (cumples().length > 0) {
+        @if (celebraciones().length > 0) {
           <div class="iv-cumples">
-            @for (c of cumples(); track c.empleadoId + c.fecha) {
+            @for (c of celebraciones(); track c.id) {
               <div class="iv-card iv-cumple" [class.iv-cumple-hoy]="esHoyCumple(c.fecha)">
-                <span class="iv-avatar" style="width: 56px; height: 56px; font-size: 18px" [style.background]="c.fotoUrl ? null : colorAvatar(c.nombre)">
-                  @if (c.fotoUrl) {
-                    <img [src]="c.fotoUrl" [alt]="c.nombre" />
+                <span class="iv-cumple-foto">
+                  <span class="iv-avatar iv-avatar-56" [style.background]="c.fotoUrl ? null : colorAvatar(c.nombre)">
+                    @if (c.fotoUrl) {
+                      <img [src]="c.fotoUrl" [alt]="c.nombre" />
+                    } @else {
+                      {{ iniciales(c.nombre) }}
+                    }
+                  </span>
+                  @if (c.tipo === 'cumple') {
+                    <span class="iv-insignia iv-insignia-cumple" title="Cumpleaños"><i class="pi pi-gift" aria-hidden="true"></i></span>
                   } @else {
-                    {{ iniciales(c.nombre) }}
+                    <span class="iv-insignia iv-insignia-aniversario" title="Aniversario en la empresa"><i class="pi pi-star-fill" aria-hidden="true"></i></span>
                   }
                 </span>
                 <strong>{{ c.nombre }}</strong>
-                <span class="iv-chip iv-chip-naranja"><i class="pi pi-gift" style="font-size: 10px"></i>{{ esHoyCumple(c.fecha) ? 'Hoy' : fechaCortaMin(c.fecha) }}</span>
+                <span class="iv-cumple-que" [class.iv-cumple-que-aniversario]="c.tipo === 'aniversario'">{{ queCelebra(c) }}</span>
+                <span class="iv-cumple-cuando" [class.iv-cumple-cuando-hoy]="esHoyCumple(c.fecha)">{{ cuandoCelebra(c.fecha) }}</span>
               </div>
             }
           </div>
-        } @else {
-          <div class="iv-vacio">Sin cumpleaños en los próximos dos meses.</div>
+        }
+        @if (feriadoProximo(); as f) {
+          <div class="iv-card iv-feriado">
+            <span class="iv-feriado-icono"><i class="pi pi-flag" aria-hidden="true"></i></span>
+            <span class="iv-feriado-texto">
+              <strong>{{ f.nombre }}</strong>
+              <span>Feriado · {{ fechaFeriado(f.fecha) }}</span>
+            </span>
+          </div>
+        }
+        @if (celebracionesMas() > 0) {
+          <a routerLink="/agenda" class="iv-link iv-celebraciones-mas">Y {{ celebracionesMas() }} {{ celebracionesMas() === 1 ? 'celebración' : 'celebraciones' }} más en los próximos dos meses</a>
+        }
+        @if (celebraciones().length === 0 && !feriadoProximo()) {
+          <div class="iv-vacio">Sin celebraciones en los próximos dos meses.</div>
         }
       </section>
 
@@ -405,7 +441,7 @@
         <div class="iv-vacio">{{ eventos.length ? 'Nada más en los próximos 7 días.' : 'Nada agendado en los próximos 7 días.' }} <a routerLink="/agenda">Agendar</a></div>
       </section>
 
-      <!-- Estado de mi equipo (jefes, RRHH y admin), como en Bizneo: quien no ficho,
+      <!-- Estado de mi equipo (jefes, RRHH y admin), como en Bizneo: quien no marcó,
            quien esta ausente y donde marco la entrada quien trabaja hoy -->
       @if (esGestion()) {
         <section class="iv-seccion" aria-labelledby="iv-t-equipo">
@@ -415,16 +451,16 @@
           </div>
           <div class="iv-card iv-equipo">
             @if (equipoHoy(); as k) {
-              <!-- No han fichado -->
+              <!-- Sin marcar -->
               <a routerLink="/dashboard" class="iv-equipo-bloque">
                 <span class="iv-cabecera">
-                  <strong class="iv-equipo-titulo"><i class="pi pi-user-minus"></i>No han fichado</strong>
+                  <strong class="iv-equipo-titulo"><i class="pi pi-user-minus"></i>Sin marcar</strong>
                   <span class="iv-chip iv-chip-naranja iv-num">{{ k.sinMarcar }}</span>
                 </span>
                 @if (sinMarcarHoy().length > 0) {
                   <ng-container [ngTemplateOutlet]="pila" [ngTemplateOutletContext]="{ $implicit: pilaDe(sinMarcarHoy(), 'sinmarcar') }" />
                 } @else {
-                  <span class="iv-gris" style="font-size: 13px">Todos marcaron.</span>
+                  <span class="iv-gris iv-t13">Todos marcaron.</span>
                 }
               </a>
 
@@ -437,7 +473,7 @@
                 @if (ausenciasHoy().length > 0) {
                   <ng-container [ngTemplateOutlet]="pila" [ngTemplateOutletContext]="{ $implicit: pilaDe(ausenciasHoy(), 'ausencia') }" />
                 } @else {
-                  <span class="iv-gris" style="font-size: 13px">Nadie de permiso hoy.</span>
+                  <span class="iv-gris iv-t13">Nadie de permiso hoy.</span>
                 }
               </div>
 
@@ -445,8 +481,8 @@
               <div>
                 <span class="iv-cabecera">
                   <strong class="iv-equipo-titulo"><i class="pi pi-briefcase"></i>Trabajando</strong>
-                  <span class="iv-gris iv-num" style="font-size: 12px">
-                    {{ k.presentes }}@if (k.retrasos > 0) { · <span style="color: var(--gx-naranja-texto); font-weight: 700" [title]="k.minutosRetraso + ' min de retraso en total'">{{ k.retrasos }} con retraso</span> }
+                  <span class="iv-gris iv-num iv-t12">
+                    {{ k.presentes }}@if (k.retrasos > 0) { · <span class="iv-naranja-texto iv-w700" [title]="k.minutosRetraso + ' min de retraso en total'">{{ k.retrasos }} con retraso</span> }
                   </span>
                 </span>
                 <div class="iv-ubicaciones">
@@ -456,7 +492,7 @@
                       @if (g.personas.length > 0) {
                         <ng-container [ngTemplateOutlet]="pila" [ngTemplateOutletContext]="{ $implicit: g.personas }" />
                       } @else {
-                        <span class="iv-gris" style="font-size: 12px">{{ g.vacio }}</span>
+                        <span class="iv-gris iv-t12">{{ g.vacio }}</span>
                       }
                       <i class="pi pi-chevron-right iv-ubicacion-flecha"></i>
                     </a>
@@ -464,7 +500,7 @@
                 </div>
               </div>
             } @else {
-              <div class="iv-gris" style="font-size: 13px">{{ cargando() ? 'Cargando…' : 'Sin datos del día.' }}</div>
+              <div class="iv-gris iv-t13">{{ equipoListo() ? 'Sin datos del día.' : 'Cargando…' }}</div>
             }
           </div>
         </section>
@@ -474,7 +510,7 @@
       <ng-template #pila let-personas>
         <span class="iv-pila">
           @for (p of personas.slice(0, 6); track $index) {
-            <span class="iv-avatar" style="width: 34px; height: 34px; font-size: 11px" [style.background]="p.fotoUrl ? null : colorAvatar(p.nombre)" [title]="p.detalle">
+            <span class="iv-avatar iv-avatar-34" [style.background]="p.fotoUrl ? null : colorAvatar(p.nombre)" [title]="p.detalle">
               @if (p.fotoUrl) {
                 <img [src]="p.fotoUrl" [alt]="p.nombre" />
               } @else {
@@ -503,14 +539,20 @@
             <div>
               <span class="iv-lbl">Reporto a</span><br />
               @if (yo.jefeDirecto; as jd) {
-                <strong>{{ jd.nombres }}</strong> · {{ jd.via }}
+                <!-- Con una sola persona arriba, su cara (la API manda la foto solo en ese caso) -->
+                <span class="iv-milugar-jefe">
+                  @if (jd.fotoUrl) {
+                    <app-avatar [nombre]="jd.nombres" [fotoUrl]="jd.fotoUrl" [tam]="28" />
+                  }
+                  <span><strong>{{ jd.nombres }}</strong> · {{ jd.via }}</span>
+                </span>
               } @else {
                 <span class="iv-gris">Nadie por encima en el organigrama</span>
               }
             </div>
           </div>
         } @else {
-          <div class="iv-gris" style="font-size: 13px">Tu cuenta no está vinculada a una ficha de empleado.</div>
+          <div class="iv-gris iv-t13">Tu cuenta no está vinculada a una ficha de empleado.</div>
         }
         @if (saludOrg(); as so) {
           @if (so.sinCargo > 0) {
@@ -539,11 +581,12 @@
     </div>
   </div>
 
-  <!-- Detalle de un anuncio sin salir del Inicio: fotos, video, reacciones y comentarios -->
+  <!-- Detalle de un anuncio sin salir del Inicio: fotos, video, reacciones y comentarios.
+       Al cerrarlo se recarga el tablon, para que la tarjeta cuente los comentarios nuevos -->
   <app-anuncio-dialogo
     [anuncioId]="anuncioAbierto()"
     [nuevo]="anuncioAbierto() !== null && nuevosAnuncios().has(anuncioAbierto()!)"
-    (cerrar)="anuncioAbierto.set(null)"
+    (cerrar)="anuncioAbierto.set(null); recargarAnuncios()"
     (editar)="irAlTablon($event)"
     (cambio)="recargarAnuncios()"
   />

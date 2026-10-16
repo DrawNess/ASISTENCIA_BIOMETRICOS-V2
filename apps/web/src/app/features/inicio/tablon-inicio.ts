@@ -1,52 +1,39 @@
-import {
-  afterNextRender,
-  Component,
-  DestroyRef,
-  effect,
-  ElementRef,
-  inject,
-  input,
-  output,
-  signal,
-  untracked,
-} from '@angular/core';
+import { afterNextRender, Component, DestroyRef, ElementRef, inject, input, output, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
 import { ApiService } from '../../core/api.service';
-import { AuthService } from '../../core/auth.service';
-import { EMOJIS, type AnuncioDto, type ComentarioDto } from '../anuncios/anuncio-card';
-import { estiloEncuadre, partesTexto } from '../anuncios/formato-anuncio';
+import { EMOJIS, type AnuncioDto } from '../anuncios/anuncio-card';
+import { estiloEncuadre, partesTexto, urlFotoAnuncio } from '../anuncios/formato-anuncio';
 
 const YOUTUBE = /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]{11})/;
 const PALETA = ['#0b4db5', '#29a8e0', '#21b0a0', '#c98a00', '#e0782f', '#3fa34d', '#6a3fd1', '#d1435b'];
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
 /**
- * Tarjeta del carrusel del tablon en el Inicio v2 (maqueta): titulo, autor,
- * chips del evento, texto, foto apaisada, reacciones, contadores y abajo el
- * ultimo comentario con la caja para comentar, que publica directo. "Ver
- * detalle" (y el titulo o la foto) abren el dialogo completo. Usa los mismos
+ * Tarjeta del carrusel del tablon en el Inicio v2: la foto (o el texto) arriba,
+ * autor, titulo, evento, reacciones y contadores. Los comentarios no estan en
+ * la tarjeta (2026-10-16): el contador, "Ver detalle", el titulo o la foto
+ * abren el dialogo completo, donde se leen y se escriben. Usa los mismos
  * endpoints que la tarjeta de /anuncios; el "visto" se marca cuando la
- * tarjeta estuvo un segundo en pantalla.
+ * tarjeta estuvo un segundo en pantalla (no cuenta si solo asoma al costado).
  */
 @Component({
   selector: 'app-tablon-inicio',
-  imports: [DatePipe, FormsModule],
+  imports: [DatePipe],
   templateUrl: './tablon-inicio.html',
 })
 export class TablonInicio {
   private readonly api = inject(ApiService);
-  private readonly auth = inject(AuthService);
   private readonly toast = inject(MessageService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly anuncio = input.required<AnuncioDto>();
   readonly nuevo = input(false);
-  /** Esta a la vista en el carrusel: recien ahi se traen los comentarios. */
-  readonly activo = input(false);
+  /** Asoma al costado del carrusel: tocarla la trae al centro en vez de abrir el detalle. */
+  readonly lado = input(false);
+  readonly elegir = output<void>();
   readonly abrir = output<AnuncioDto>();
   readonly visto = output<number>();
 
@@ -57,21 +44,9 @@ export class TablonInicio {
   readonly selectorAbierto = signal(false);
   readonly reaccionesLocal = signal<Array<{ emoji: string; total: number }> | null>(null);
   readonly miReaccionLocal = signal<string | null | undefined>(undefined);
-  readonly comentarios = signal<ComentarioDto[]>([]);
-  readonly totalLocal = signal<number | null>(null);
-  readonly enviando = signal(false);
   readonly vistoLocal = signal(false);
-  nuevoComentario = '';
-  private cargados = false;
 
   constructor() {
-    // Los comentarios se traen cuando la tarjeta queda a la vista (no las seis de golpe).
-    effect(() => {
-      const activo = this.activo();
-      const a = this.anuncio();
-      if (!activo || a.comentarios === 0) return;
-      untracked(() => void this.cargarComentarios(a.id));
-    });
     afterNextRender(() => this.observarVisto());
   }
 
@@ -83,7 +58,9 @@ export class TablonInicio {
     const observador = new IntersectionObserver(
       ([e]) => {
         if (!e) return;
-        const alcanza = e.intersectionRatio >= 0.6 || e.intersectionRect.height >= window.innerHeight * 0.5;
+        // Las que solo asoman al costado no cuentan: tiene que verse al menos el 60 % del ancho
+        const ancho = e.intersectionRect.width >= e.boundingClientRect.width * 0.6;
+        const alcanza = ancho && (e.intersectionRatio >= 0.6 || e.intersectionRect.height >= window.innerHeight * 0.5);
         if (e.isIntersecting && alcanza) {
           espera ??= setTimeout(() => {
             observador.disconnect();
@@ -94,7 +71,7 @@ export class TablonInicio {
           espera = undefined;
         }
       },
-      { threshold: [0, 0.3, 0.6, 1] },
+      { threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] },
     );
     observador.observe(this.host.nativeElement);
     this.destroyRef.onDestroy(() => {
@@ -116,8 +93,9 @@ export class TablonInicio {
 
   // ---------- contenido ----------
 
-  urlFoto(id: number): string {
-    return `/api/v1/anuncios/fotos/${id}`;
+  /** La version liviana (1080 px): la tarjeta no necesita la original. */
+  urlVista(id: number): string {
+    return urlFotoAnuncio(id, this.anuncio().creado, true);
   }
 
   miniaturaVideo(): string | null {
@@ -179,11 +157,6 @@ export class TablonInicio {
     return PALETA[Math.abs(h) % PALETA.length]!;
   }
 
-  yo(): { nombreCompleto: string | null; email: string } {
-    const u = this.auth.usuario();
-    return { nombreCompleto: u?.nombreCompleto ?? null, email: u?.email ?? '' };
-  }
-
   ver(): void {
     this.abrir.emit(this.anuncio());
   }
@@ -230,51 +203,9 @@ export class TablonInicio {
 
   // ---------- comentarios ----------
 
+  /** Cuantos tiene (se leen y se escriben en el detalle). */
   total(): number {
-    return this.totalLocal() ?? this.anuncio().comentarios;
-  }
-
-  /** Comentarios desplegados en la tarjeta ("Ver N comentarios mas"). */
-  readonly expandido = signal(false);
-
-  /** Plegado se ve el primero; desplegado, todos en orden. */
-  visibles(): ComentarioDto[] {
-    const lista = this.comentarios();
-    return this.expandido() ? lista : lista.slice(0, 1);
-  }
-
-  restantes(): number {
-    return Math.max(0, this.comentarios().length - 1);
-  }
-
-  private async cargarComentarios(id: number): Promise<void> {
-    if (this.cargados) return;
-    this.cargados = true;
-    try {
-      const lista = await this.api.get<ComentarioDto[]>(`/anuncios/${id}/comentarios`);
-      this.comentarios.set(lista);
-      this.totalLocal.set(lista.length);
-    } catch {
-      this.cargados = false;
-    }
-  }
-
-  async comentar(): Promise<void> {
-    const cuerpo = this.nuevoComentario.trim();
-    if (!cuerpo || this.enviando()) return;
-    this.enviando.set(true);
-    try {
-      const c = await this.api.post<ComentarioDto>(`/anuncios/${this.anuncio().id}/comentarios`, { cuerpo });
-      this.comentarios.update((l) => [...l, c]);
-      this.totalLocal.set(this.total() + 1);
-      this.nuevoComentario = '';
-      // Que se vea lo que acabo de escribir aunque haya otros antes
-      if (this.comentarios().length > 1) this.expandido.set(true);
-    } catch (e) {
-      this.toast.add({ severity: 'error', summary: 'No se pudo comentar', detail: msg(e) });
-    } finally {
-      this.enviando.set(false);
-    }
+    return this.anuncio().comentarios;
   }
 }
 
