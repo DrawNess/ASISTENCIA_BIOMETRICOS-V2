@@ -135,7 +135,7 @@ export class VacacionesService {
   }
 
   async guardarConfig(u: UsuarioSesion, cfg: ConfigVacaciones): Promise<ConfigVacaciones> {
-    if (!tiene(u, 'vacaciones.reglas')) throw new ForbiddenException('No podes cambiar las reglas');
+    if (!tiene(u, 'vacaciones.reglas')) throw new ForbiddenException('No puedes cambiar las reglas');
     await this.prisma.client.ajuste.upsert({
       where: { empresaId_clave: { empresaId: u.empresaId, clave: 'vacaciones' } },
       create: { empresaId: u.empresaId, clave: 'vacaciones', valor: cfg as object },
@@ -373,7 +373,7 @@ export class VacacionesService {
   /** Detalle de una persona: gestiones, cada permiso que desconto y cada ajuste. */
   async detalle(u: UsuarioSesion, empleadoId: number) {
     if (!this.esGestor(u) && u.empleadoId !== empleadoId) {
-      throw new ForbiddenException('Solo podes ver tus propias vacaciones');
+      throw new ForbiddenException('Solo puedes ver tus propias vacaciones');
     }
     return this.detalleDe(u.empresaId, empleadoId);
   }
@@ -1042,7 +1042,7 @@ export class VacacionesService {
   }
 
   private exigirGestor(u: UsuarioSesion): void {
-    if (!this.esGestor(u)) throw new ForbiddenException('Solo RRHH');
+    if (!this.esGestor(u)) throw new ForbiddenException('Solo RR.HH.');
   }
 
   /** Fecha de hoy en la zona horaria de la empresa. */

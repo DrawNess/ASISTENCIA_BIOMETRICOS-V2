@@ -413,9 +413,7 @@ export class Permisos implements OnInit {
       tipo: estiloTipo(p.tipo),
       fechas: this.pedido(p),
       motivo: p.motivo,
-      pasos: pasosPermiso(p.estado, p.etapaRechazo, p.tieneJefe).map((x) =>
-        x.etiqueta === 'RRHH' ? { ...x, etiqueta: 'RR.HH.' } : x,
-      ),
+      pasos: pasosPermiso(p.estado, p.etapaRechazo, p.tieneJefe),
       linea: this.linea(p),
       rechazado: p.estado === 'rechazado',
       pill: pillEstado(p.estado, p.tieneJefe),

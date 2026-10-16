@@ -177,7 +177,7 @@ export class FichaTrabajador implements OnInit {
       const r = await this.api.get<RespuestaFicha & { vinculado?: boolean }>(this.ruta());
       if (r.vinculado === false) {
         this.error.set(
-          'Tu cuenta no esta vinculada a un empleado, asi que todavia no tenes ficha.',
+          'Tu cuenta no está vinculada a un empleado, así que todavía no tienes ficha.',
         );
         return;
       }
@@ -233,7 +233,7 @@ export class FichaTrabajador implements OnInit {
     input.value = '';
     if (!archivo) return;
     if (!archivo.type.startsWith('image/')) {
-      this.toast.add({ severity: 'warn', summary: 'Elegí una imagen (JPG, PNG o WebP)' });
+      this.toast.add({ severity: 'warn', summary: 'Elige una imagen (JPG, PNG o WebP)' });
       return;
     }
     this.subiendoFoto.set(true);

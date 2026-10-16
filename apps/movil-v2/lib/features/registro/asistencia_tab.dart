@@ -11,7 +11,7 @@ import '../../core/widgets/widgets.dart';
 import 'registro_page.dart';
 
 /// Registro: Asistencia (seccion 7.6). Mes con flechas, 4 recuadros de color,
-/// calendario de colores y "Mis fichajes" con las 4 marcas al tocar una fila.
+/// calendario de colores y "Mis marcas" con las 4 marcas al tocar una fila.
 class AsistenciaTab extends ConsumerStatefulWidget {
   const AsistenciaTab({super.key, this.abrirDia});
   final String? abrirDia;
@@ -167,8 +167,8 @@ class _AsistenciaTabState extends ConsumerState<AsistenciaTab> {
           ),
         ),
         const SizedBox(height: 28),
-        // Mis fichajes
-        const SectionHeader('Mis fichajes', padding: EdgeInsets.fromLTRB(16, 0, 16, 0)),
+        // Mis marcas
+        const SectionHeader('Mis marcas', padding: EdgeInsets.fromLTRB(16, 0, 16, 0)),
         if (conMarca.isEmpty)
           const Vacio('Todavía no hay marcas este mes.')
         else

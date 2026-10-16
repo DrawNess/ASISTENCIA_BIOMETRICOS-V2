@@ -28,7 +28,7 @@ export const PERMISOS = [
     grupo: 'Personal',
     label: 'Pedir el pago de horas extra',
     descripcion:
-      'Pedir, por día y con las marcas del reloj o del celular, que se paguen las horas trabajadas de más (ADR-070). Las aprueba RRHH. De fabrica lo tienen todos; se puede apagar por rol o por persona.',
+      'Pedir, por día y con las marcas del reloj o del celular, que se paguen las horas trabajadas de más (ADR-070). Las aprueba RR.HH. De fabrica lo tienen todos; se puede apagar por rol o por persona.',
   },
   {
     clave: 'marcas.fuera',
@@ -149,7 +149,7 @@ export const PERMISOS = [
     clave: 'adelantos.aprobar',
     grupo: 'Toda la empresa',
     label: 'Aprobar adelantos de sueldo',
-    descripcion: 'Aprobar o rechazar las solicitudes de adelanto. De fabrica, solo RRHH.',
+    descripcion: 'Aprobar o rechazar las solicitudes de adelanto. De fabrica, solo RR.HH.',
   },
   {
     clave: 'descuentos.gestionar',
@@ -163,7 +163,7 @@ export const PERMISOS = [
     grupo: 'Toda la empresa',
     label: 'Reglas de horas extra',
     descripcion:
-      'Configuración → Horas extra: el valor hora (sueldo ÷ 30 ÷ 8), los recargos, el tope por día, el mínimo, el redondeo y el plazo para pedir (ADR-070). De fabrica, RRHH y el admin.',
+      'Configuración → Horas extra: el valor hora (sueldo ÷ 30 ÷ 8), los recargos, el tope por día, el mínimo, el redondeo y el plazo para pedir (ADR-070). De fabrica, RR.HH. y el admin.',
   },
   {
     clave: 'marcas.fuera.revisar',

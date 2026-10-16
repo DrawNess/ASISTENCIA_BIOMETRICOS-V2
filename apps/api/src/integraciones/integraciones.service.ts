@@ -160,7 +160,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
   /** La compania elegida en la pantalla, o la del servidor. */
   private async compania(empresaId: number): Promise<string> {
     const c = (await this.ajuste(empresaId)).compania || config.erp.compania;
-    if (!c) throw new BadRequestException('Elegi primero la compania del ERP');
+    if (!c) throw new BadRequestException('Elige primero la compañía del ERP');
     return c;
   }
 
@@ -215,7 +215,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       throw new BadRequestException('Falta la direccion o la clave del ERP en el servidor');
     }
     if (nuevo.activa && !(nuevo.compania || config.erp.compania)) {
-      throw new BadRequestException('Elegi la compania del ERP antes de prender la integracion');
+      throw new BadRequestException('Elige la compañía del ERP antes de prender la integración');
     }
     await this.prisma.client.ajuste.upsert({
       where: { empresaId_clave: { empresaId: u.empresaId, clave: CLAVE_AJUSTE_ERP } },

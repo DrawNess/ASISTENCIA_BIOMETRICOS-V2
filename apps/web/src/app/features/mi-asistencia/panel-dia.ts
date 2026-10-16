@@ -151,7 +151,7 @@ export class PanelDia {
           revisar: x.movil?.estado !== 'aceptada',
         };
       case 'manual':
-        return { texto: `Manual · la agregó ${x.agregadaPor ?? 'RRHH'}`, titulo: null, motivo: x.motivo };
+        return { texto: `Manual · la agregó ${x.agregadaPor ?? 'RR.HH.'}`, titulo: null, motivo: x.motivo };
       default:
         return { texto: 'Cargada por el sistema', titulo: null, motivo: null };
     }

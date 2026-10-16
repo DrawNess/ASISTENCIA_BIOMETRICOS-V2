@@ -70,7 +70,7 @@ describe('libroVacaciones (el kardex en papel)', () => {
     expect(resumen.proporcionalEnCurso).toBe(8.63);
   });
 
-  it('cada vacacion va a la gestion en la que se tomo, y lo registrado sin fecha a la que eligio RRHH', () => {
+  it('cada vacacion va a la gestion en la que se tomo, y lo registrado sin fecha a la que eligio RR.HH.', () => {
     expect(libro.gestionDePermiso.get(3)).toBe(3);
     expect(libro.gestionDePermiso.get(5)).toBe(3); // 31/12/2025: gestion 01/03/2025 al 28/02/2026
     expect(libro.gestionDePermiso.get(6)).toBe(4);

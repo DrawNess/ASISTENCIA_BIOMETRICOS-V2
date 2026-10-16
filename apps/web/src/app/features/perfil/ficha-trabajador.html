@@ -4,7 +4,7 @@
   <div class="gx-card py-12 text-center">
     <p class="text-gx-ink font-semibold">{{ error() || 'No se pudo cargar la ficha.' }}</p>
     <p class="text-gx-muted mt-1 text-sm">
-      Tu cuenta tiene que estar vinculada a un empleado para tener ficha. Pedile a RRHH que la
+      Tu cuenta tiene que estar vinculada a un empleado para tener ficha. Pídele a RR.HH. que la
       vincule desde Configuracion / Usuarios.
     </p>
   </div>
@@ -39,7 +39,7 @@
           @if (f().fotoUrl) {
             <button type="button" class="text-gx-muted hover:text-gx-danger cursor-pointer text-xs font-semibold" (click)="quitarFoto()">Quitar foto</button>
           } @else {
-            <span class="text-gx-muted text-xs font-normal">Sumá tu foto corporativa con la cámara: se ve en el Inicio y en el tablón.</span>
+            <span class="text-gx-muted text-xs font-normal">Suma tu foto corporativa con la cámara: se ve en el Inicio y en el tablón.</span>
           }
         }
       </div>
@@ -90,8 +90,8 @@
 
   @if (!esStaff() && !d.erp) {
     <p class="text-gx-muted mb-4 text-xs">
-      Podes actualizar tus datos personales, de contacto, bancarios y tus contactos de emergencia.
-      El cargo, la fecha de ingreso y el tipo de contrato los administra RRHH.
+      Puedes actualizar tus datos personales, de contacto, bancarios y tus contactos de emergencia.
+      El cargo, la fecha de ingreso y el tipo de contrato los administra RR.HH.
     </p>
   }
 
@@ -227,7 +227,7 @@
               <i class="pi pi-lock ml-1 text-[0.6rem]" title="Viene del ERP" aria-label="viene del ERP"></i>
             }
             @if (!esStaff()) {
-              <span class="font-normal">(lo administra RRHH)</span>
+              <span class="font-normal">(lo administra RR.HH.)</span>
             }
           </span>
           <input

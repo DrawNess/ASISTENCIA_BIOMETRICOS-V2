@@ -117,7 +117,7 @@ export class CobrosAvisosService implements OnModuleInit, OnModuleDestroy {
       create: { empresaId, clave: CLAVE, valor: { dia: hoy, avisos: todos.length, avisados } },
       update: { valor: { dia: hoy, avisos: todos.length, avisados } },
     });
-    if (todos.length) this.log.log(`Control de cobros: ${todos.length} por revisar, ${avisados} avisos a RRHH`);
+    if (todos.length) this.log.log(`Control de cobros: ${todos.length} por revisar, ${avisados} avisos a RR.HH.`);
     return { dia: hoy, avisos: todos, avisados };
   }
 

@@ -745,13 +745,13 @@ export class AnunciosService {
       return areaId;
     }
     if (!tiene(u, 'anuncios.equipo')) {
-      throw new ForbiddenException('No podes publicar anuncios');
+      throw new ForbiddenException('No puedes publicar anuncios');
     }
     if (areaId === null) {
       throw new ForbiddenException('Como jefe publicas para tu area, no para toda la empresa');
     }
     const alcance = (await this.areas.equipoDe(u.empresaId, u.id)).areaIds;
-    if (!alcance.includes(areaId)) throw new ForbiddenException('En esa area no tenes gente a cargo');
+    if (!alcance.includes(areaId)) throw new ForbiddenException('En esa área no tienes gente a cargo');
     return areaId;
   }
 

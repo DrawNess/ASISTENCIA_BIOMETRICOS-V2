@@ -16,7 +16,7 @@ const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const ACCIONES: Record<string, string> = {
   'empleado.cargo': 'Cambio de cargo',
   'empleado.editar': 'Cambio de área, sucursal o datos del empleado',
-  'ficha.editar': 'RRHH editó la ficha',
+  'ficha.editar': 'RR.HH. editó la ficha',
   'ficha.actualizar_propia': 'Actualizó sus datos',
   'ficha.foto': 'Foto de perfil',
   'erp.traer_datos': 'Datos traídos del ERP',
@@ -27,18 +27,18 @@ const ACCIONES: Record<string, string> = {
   'marca.crear_manual': 'Marca agregada a mano',
   'marca.borrar_manual': 'Marca borrada',
   'permiso.crear_solicitado': 'Pidió un permiso',
-  'permiso.crear_aprobado': 'RRHH cargó un permiso aprobado',
+  'permiso.crear_aprobado': 'RR.HH. cargó un permiso aprobado',
   'permiso.aprobar_jefe': 'Su jefe aprobó un permiso',
-  'permiso.aprobar_rrhh': 'RRHH aprobó un permiso',
+  'permiso.aprobar_rrhh': 'RR.HH. aprobó un permiso',
   'permiso.rechazar': 'Se rechazó un permiso',
   'permiso.cancelar': 'Se canceló un permiso',
-  'permiso.corregir': 'RRHH corrigió un permiso',
+  'permiso.corregir': 'RR.HH. corrigió un permiso',
   'marca_fuera.habilitar': 'Puede marcar desde el celular',
   'marca_fuera.quitar': 'Ya no marca desde el celular',
   'marca_fuera.rechazar': 'Se rechazó una marca del celular',
   'celular.pedir': 'Pidió marcar desde otro celular',
-  'celular.aprobar': 'RRHH aprobó su celular para marcar',
-  'celular.rechazar': 'RRHH no aprobó un celular',
+  'celular.aprobar': 'RR.HH. aprobó su celular para marcar',
+  'celular.rechazar': 'RR.HH. no aprobó un celular',
   'celular.dar_de_baja': 'Celular dado de baja',
   'requisito.marcar': 'Requisito documental marcado',
   'sueldo.ver': 'Consulta de su sueldo',
@@ -64,7 +64,7 @@ export class KardexService {
   ) {}
 
   async obtener(u: UsuarioSesion, empleadoId: number, desdeQ?: string, hastaQ?: string) {
-    if (!tiene(u, 'kardex.ver')) throw new ForbiddenException('No tenes acceso al kardex');
+    if (!tiene(u, 'kardex.ver')) throw new ForbiddenException('No tienes acceso al kardex');
     const db = this.prisma.client;
     const e = await db.empleado.findFirst({
       where: { id: empleadoId, empresaId: u.empresaId },

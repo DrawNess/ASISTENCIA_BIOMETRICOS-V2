@@ -19,8 +19,8 @@ import { avisar, conPermisoRevisar } from './revisores';
 const TEXTO_ESTADO: Record<EstadoCelular, string> = {
   activo: 'Desde este celular puedes marcar fuera de la oficina.',
   inactivo: 'Marcas desde otro celular. Si cambiaste de celular, pide usar este.',
-  pendiente: 'Pediste marcar desde este celular: falta que RRHH lo apruebe.',
-  rechazado: 'RRHH no aprobó este celular para marcar.',
+  pendiente: 'Pediste marcar desde este celular: falta que RR.HH. lo apruebe.',
+  rechazado: 'RR.HH. no aprobó este celular para marcar.',
   revocado: 'Este celular ya no está habilitado para marcar.',
 };
 
@@ -112,7 +112,7 @@ export class CelularesService {
     if (c.estado === 'activo')
       throw new BadRequestException('Este celular ya está habilitado para marcar');
     if (c.estado === 'pendiente')
-      throw new BadRequestException('Ya lo pediste: falta que RRHH lo apruebe');
+      throw new BadRequestException('Ya lo pediste: falta que RR.HH. lo apruebe');
     const act = await this.prisma.client.celular.update({
       where: { id: c.id },
       data: { estado: 'pendiente', motivo, resueltoPorId: null, resueltoEn: null },
@@ -342,7 +342,7 @@ export class CelularesService {
 
   private exigirRevisar(u: UsuarioSesion): void {
     if (!tiene(u, 'marcas.fuera.revisar'))
-      throw new ForbiddenException('Los celulares los aprueba RRHH');
+      throw new ForbiddenException('Los celulares los aprueba RR.HH.');
   }
 
   private dto(

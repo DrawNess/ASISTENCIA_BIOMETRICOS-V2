@@ -3270,3 +3270,32 @@ por día (art. 50), y el trabajo en domingo o feriado con su recargo.
   Asistencia, tarjetas en Mis solicitudes y los avisos. No aprueba: eso es
   de la web.
 - Guía: [`31_GUIA_HORAS_EXTRA.md`](../docs/31_GUIA_HORAS_EXTRA.md).
+
+---
+
+## ADR-071 · Un solo lenguaje en lo que ve la persona (2026-10-16)
+
+**Contexto.** Al ordenar el Inicio aparecieron textos de distintas épocas y
+maquetas: "Mis fichajes" y "No han fichado" (de las maquetas inspiradas en
+Bizneo, que es español de España) junto a "Marcar" y "Marcas de afuera";
+"mi gente" y "mi equipo"; "vos" en algunos mensajes y "tú" en el resto;
+"RRHH" y "RR.HH." mezclados; y el menú "Equipos" para los relojes, que choca
+con "mi equipo".
+
+**Decisión (del usuario, 2026-10-16).**
+- **Marcas, no fichajes:** es como se habla en Bolivia ("¿ya marcaste?") y
+  como ya decía casi toda la app.
+- **Mi equipo** para la gente a cargo.
+- **Biométricos** en el menú para los relojes; la página sigue siendo
+  "Equipos biométricos".
+- **"Tú"** en todo lo que se ve, incluidos los mensajes de error de la API.
+- **"RR.HH."** con puntos en todo lo que se ve.
+
+**Cómo quedó.** Cambiados en la web, la app nueva del celular, los mensajes
+de la API y los textos del dominio (por ejemplo, el aviso de saldo de
+vacaciones). Para "RR.HH." se cambió solo el texto visible: el nombre del
+rol, las claves y las comparaciones del código no se tocaron, y se revisó
+que ningún dato guardado se compare con el texto viejo. La app vieja
+(`apps/movil`) no se tocó: la reemplaza `movil-v2`. Las ADR y guías
+anteriores conservan sus palabras. Las reglas están en
+[`05_DESIGN_SYSTEM.md`](05_DESIGN_SYSTEM.md), sección 9.

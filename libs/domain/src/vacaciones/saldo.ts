@@ -370,7 +370,7 @@ export function previaSolicitud(
   const saldoDespues = redondear(resumen.saldo - enTramite - dias);
 
   if (!resumen.fechaIngreso) {
-    bloqueos.push('Tu ficha no tiene fecha de ingreso: RRHH tiene que cargarla antes.');
+    bloqueos.push('Tu ficha no tiene fecha de ingreso: RR.HH. tiene que cargarla antes.');
   }
   if (dias === 0) bloqueos.push('El rango no incluye ningun dia habil.');
   // Las vacaciones se planifican: el jefe tiene que poder prever el reemplazo (ADR-063).
@@ -390,19 +390,19 @@ export function previaSolicitud(
   );
 
   if (saldoDespues < 0 && resumen.fechaIngreso) {
-    const tenes = redondear(resumen.saldo - enTramite);
-    const tramite = enTramite > 0 ? ` (ya pediste ${fmt(enTramite)} que esperan aprobacion)` : '';
+    const tienes = redondear(resumen.saldo - enTramite);
+    const tramite = enTramite > 0 ? ` (ya pediste ${fmt(enTramite)} que esperan aprobación)` : '';
     if (opciones.permitirAdelanto) {
       avisos.push(
-        `Pedis ${fmt(dias)} dias y tenes ${fmt(tenes)}${tramite}: es un adelanto de ${fmt(-saldoDespues)} que RRHH tiene que autorizar.`,
+        `Pides ${fmt(dias)} días y tienes ${fmt(tienes)}${tramite}: es un adelanto de ${fmt(-saldoDespues)} que RR.HH. tiene que autorizar.`,
       );
     } else {
-      bloqueos.push(`Pedis ${fmt(dias)} dias y tenes ${fmt(tenes)} disponibles${tramite}.`);
+      bloqueos.push(`Pides ${fmt(dias)} días y tienes ${fmt(tienes)} disponibles${tramite}.`);
     }
   }
   if (periodo > reglas.maxPeriodos) {
     avisos.push(
-      `Seria el periodo ${periodo} de esta gestion; la ley permite ${reglas.maxPeriodos}. RRHH tiene que autorizarlo.`,
+      `Seria el periodo ${periodo} de esta gestion; la ley permite ${reglas.maxPeriodos}. RR.HH. tiene que autorizarlo.`,
     );
   }
   if (diasMediaJornadaDespues > reglas.maxDiasMediaJornada) {

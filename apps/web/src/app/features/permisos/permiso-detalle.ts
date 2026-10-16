@@ -278,7 +278,7 @@ export class PermisoDetalle implements OnInit {
         cuando: null,
         estado: 'hecho',
         icono: 'pi-forward',
-        detalle: 'Nadie arriba con usuario para aprobar: pasa directo a RRHH',
+        detalle: 'Nadie arriba con usuario para aprobar: pasa directo a RR.HH.',
       });
     } else {
       hitos.push({
@@ -302,7 +302,7 @@ export class PermisoDetalle implements OnInit {
 
     hitos.push({
       clave: 'rrhh',
-      titulo: 'RRHH',
+      titulo: 'RR.HH.',
       quien: p.aprobadoRrhhPor
         ? this.nombre(p.aprobadoRrhhPor)
         : p.cadena.rrhh.map((r) => this.nombre(r)).join(' · '),

@@ -5,7 +5,7 @@ export type Rol = (typeof ROLES)[number];
 export const ROL_LABEL: Record<Rol, string> = {
   trabajador: 'Trabajador',
   jefe_area: 'Jefe de area',
-  rrhh: 'RRHH',
+  rrhh: 'RR.HH.',
   admin: 'Administrador',
 };
 

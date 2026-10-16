@@ -19,7 +19,7 @@ export const REGLAS_ADELANTO: ReglasAdelanto = { diasMinimos: 90, boletasPromedi
 export type EstadoAdelanto = 'solicitado' | 'aprobado' | 'pagado' | 'descontado' | 'rechazado' | 'cancelado' | 'anulado';
 
 export const ESTADOS_ADELANTO: Record<EstadoAdelanto, string> = {
-  solicitado: 'Pedido, espera a RRHH',
+  solicitado: 'Pedido, espera a RR.HH.',
   aprobado: 'Aprobado, falta pagar',
   pagado: 'Pagado, falta descontar',
   descontado: 'Descontado',
@@ -88,9 +88,9 @@ export function deudaAdelantos(lista: readonly AdelantoParaDeuda[]): { debe: num
 export type MotivoSinAdelanto = 'sin_ingreso' | 'antiguedad' | 'sin_sueldo' | 'sin_saldo';
 
 export const MOTIVOS_SIN_ADELANTO: Record<MotivoSinAdelanto, string> = {
-  sin_ingreso: 'Tu ficha no tiene fecha de ingreso: la tiene que cargar RRHH',
+  sin_ingreso: 'Tu ficha no tiene fecha de ingreso: la tiene que cargar RR.HH.',
   antiguedad: 'Se puede pedir desde los 90 días de trabajo',
-  sin_sueldo: 'No hay sueldo cargado en el ERP: lo tiene que cargar RRHH',
+  sin_sueldo: 'No hay sueldo cargado en el ERP: lo tiene que cargar RR.HH.',
   sin_saldo: 'Ya llegaste al tope: lo que debes y lo que pediste suman lo máximo que se puede deber',
 };
 

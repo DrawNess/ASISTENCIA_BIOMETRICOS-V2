@@ -45,7 +45,7 @@ export const REGLAS_HORAS_EXTRA_DEFAULT: ReglasHorasExtra = {
 export type EstadoHoraExtra = 'solicitada' | 'aprobada' | 'rechazada' | 'cancelada';
 
 export const ESTADOS_HORA_EXTRA: Record<EstadoHoraExtra, string> = {
-  solicitada: 'Pedida, espera a RRHH',
+  solicitada: 'Pedida, espera a RR.HH.',
   aprobada: 'Aprobada',
   rechazada: 'Rechazada',
   cancelada: 'Cancelada',

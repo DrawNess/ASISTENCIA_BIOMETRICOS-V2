@@ -280,7 +280,7 @@ Future<void> mostrarHistoriaMiDia(BuildContext context, WidgetRef ref, MiDia md,
       const SizedBox(width: 10),
       Expanded(
         child: Boton(
-          'Ver mis fichajes',
+          'Ver mis marcas',
           primario: true,
           alTocar: () {
             Navigator.of(context, rootNavigator: true).maybePop();

@@ -106,9 +106,9 @@ export class TareasService {
   async equipo(u: UsuarioSesion, areaId?: number, estado?: string) {
     let equipo: number[] | null = null; // usuarios a cargo; null = sin restriccion
     if (!tiene(u, 'tareas.todas')) {
-      if (!tiene(u, 'tareas.equipo')) throw new ForbiddenException('No podes ver las tareas del equipo');
+      if (!tiene(u, 'tareas.equipo')) throw new ForbiddenException('No puedes ver las tareas del equipo');
       equipo = (await this.areas.equipoDe(u.empresaId, u.id)).usuarioIds;
-      if (equipo.length === 0) throw new ForbiddenException('No tenes gente a cargo en el organigrama');
+      if (equipo.length === 0) throw new ForbiddenException('No tienes gente a cargo en el organigrama');
     }
     return this.prisma.client.tarea.findMany({
       where: {
@@ -249,9 +249,9 @@ export class TareasService {
     if (tiene(u, 'tareas.equipo')) {
       const equipo = (await this.areas.equipoDe(u.empresaId, u.id)).usuarioIds;
       if (equipo.includes(asignadoId)) return;
-      throw new ForbiddenException('Solo podes asignar tareas a tu equipo');
+      throw new ForbiddenException('Solo puedes asignar tareas a tu equipo');
     }
-    throw new ForbiddenException('No podes asignar tareas a otros');
+    throw new ForbiddenException('No puedes asignar tareas a otros');
   }
 
   /** Area del asignado (snapshot para "tareas de mi equipo"). */

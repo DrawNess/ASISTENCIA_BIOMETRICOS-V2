@@ -37,7 +37,7 @@
     <!-- ======== Mis vacaciones ======== -->
     @if (sinEmpleado()) {
       <section class="pm-card pm-caja">
-        <p class="pm-muted">Tu cuenta no está vinculada a un empleado: pide a RRHH que la vincule para ver tu saldo.</p>
+        <p class="pm-muted">Tu cuenta no está vinculada a un empleado: pide a RR.HH. que la vincule para ver tu saldo.</p>
       </section>
     } @else if (mias(); as m) {
       <app-vacacion-resumen [datos]="m" />
@@ -194,7 +194,7 @@
           <p-checkbox [binary]="true" [ngModel]="r.permitirAdelanto" (ngModelChange)="setRegla('permitirAdelanto', $event)" />
           <span class="text-sm">
             Permitir adelanto
-            <span class="text-gx-muted block text-xs">Pedir mas dias de los que se tienen; RRHH lo aprueba y el saldo queda negativo.</span>
+            <span class="text-gx-muted block text-xs">Pedir mas dias de los que se tienen; RR.HH. lo aprueba y el saldo queda negativo.</span>
           </span>
         </label>
         <label class="flex items-start gap-2">
@@ -207,7 +207,7 @@
         <label class="flex flex-col gap-1.5">
           <span class="text-gx-muted text-xs font-semibold">Pedir las vacaciones con estos días hábiles de anticipación</span>
           <input type="number" min="0" max="30" pInputText class="w-24" [ngModel]="r.diasAnticipacion" (ngModelChange)="setRegla('diasAnticipacion', +$event)" />
-          <span class="text-gx-muted text-xs">Para que el jefe prevea el reemplazo. Los días antes quedan bloqueados; RRHH puede registrar igual. 0 = sin anticipación.</span>
+          <span class="text-gx-muted text-xs">Para que el jefe prevea el reemplazo. Los días antes quedan bloqueados; RR.HH. puede registrar igual. 0 = sin anticipación.</span>
         </label>
         <label class="flex flex-col gap-1.5">
           <span class="text-gx-muted text-xs font-semibold">Avisar con esta cantidad de gestiones sin tomar</span>

@@ -255,7 +255,7 @@
       <label class="text-gx-muted flex justify-between text-xs font-semibold" for="anCuerpo">
         Contenido <span class="font-normal tabular-nums">{{ cuerpo.length }}/5000</span>
       </label>
-      <textarea pTextarea id="anCuerpo" maxlength="5000" [(ngModel)]="cuerpo" rows="7" placeholder="Escribi el comunicado. Los enlaces se pueden tocar y un link de YouTube se muestra como video."></textarea>
+      <textarea pTextarea id="anCuerpo" maxlength="5000" [(ngModel)]="cuerpo" rows="7" placeholder="Escribe el comunicado. Los enlaces se pueden tocar y un link de YouTube se muestra como video."></textarea>
       @if (pistaVideo() && !tieneVideo()) {
         <span class="text-gx-primary flex items-center gap-1.5 text-xs font-semibold"><i class="pi pi-video"></i> Pega el enlace del video de YouTube en el contenido: se muestra como video en el tablón.</span>
       }
@@ -319,7 +319,7 @@
         }
       </div>
       @if (totalFotos() > 0) {
-        <span class="text-gx-muted text-[0.7rem]">Las tarjetas del tablón son horizontales: tocá una foto para elegir qué parte se ve. En el detalle se ve entera.</span>
+        <span class="text-gx-muted text-[0.7rem]">Las tarjetas del tablón son horizontales: toca una foto para elegir qué parte se ve. En el detalle se ve entera.</span>
       }
     </div>
 
@@ -380,7 +380,7 @@
   [style]="{ width: '42rem', maxWidth: '96vw' }"
 >
   @if (encuadrando(); as en) {
-    <p class="text-gx-muted mb-3 text-sm">Así se ve en el tablón. Arrastrá la foto para elegir qué parte queda a la vista y acercala si hace falta; en el detalle se muestra entera.</p>
+    <p class="text-gx-muted mb-3 text-sm">Así se ve en el tablón. Arrastra la foto para elegir qué parte queda a la vista y acércala si hace falta; en el detalle se muestra entera.</p>
     <app-encuadre-foto [src]="en.src" [(valor)]="valorEncuadre" />
   }
   <ng-template #footer>

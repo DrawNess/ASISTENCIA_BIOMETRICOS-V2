@@ -366,7 +366,7 @@
       @if (confirmandoArchivo()) {
         <div class="border-gx-danger/30 bg-gx-danger/5 mx-5 mt-3 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-sm">
           <i class="pi pi-inbox text-gx-danger"></i>
-          <span class="min-w-0 flex-1">Archivar este anuncio? Deja de verse en el tablon y lo podes restaurar desde Archivados.</span>
+          <span class="min-w-0 flex-1">Archivar este anuncio? Deja de verse en el tablon y lo puedes restaurar desde Archivados.</span>
           <p-button label="Cancelar" size="small" [text]="true" severity="secondary" (onClick)="confirmandoArchivo.set(false)" />
           <p-button label="Archivar" size="small" severity="danger" (onClick)="archivar()" />
         </div>
@@ -613,7 +613,7 @@
         <button type="button" class="cursor-pointer rounded-full px-3 py-1.5 text-xs font-semibold transition" [class]="pestanaLectores() === 'vieron' ? 'bg-gx-primary text-white' : 'bg-gx-bg text-gx-muted hover:bg-gx-hover'" (click)="pestanaLectores.set('vieron')">Lo vieron · {{ l.vieron.length }}</button>
         <button type="button" class="cursor-pointer rounded-full px-3 py-1.5 text-xs font-semibold transition" [class]="pestanaLectores() === 'faltan' ? 'bg-gx-primary text-white' : 'bg-gx-bg text-gx-muted hover:bg-gx-hover'" (click)="pestanaLectores.set('faltan')">Faltan · {{ l.faltan.length }}</button>
         @if (l.otros.length > 0) {
-          <button type="button" class="cursor-pointer rounded-full px-3 py-1.5 text-xs font-semibold transition" [class]="pestanaLectores() === 'otros' ? 'bg-gx-primary text-white' : 'bg-gx-bg text-gx-muted hover:bg-gx-hover'" title="Lo vieron aunque no era para ellos (jefes de arriba, RRHH)" (click)="pestanaLectores.set('otros')">Otros · {{ l.otros.length }}</button>
+          <button type="button" class="cursor-pointer rounded-full px-3 py-1.5 text-xs font-semibold transition" [class]="pestanaLectores() === 'otros' ? 'bg-gx-primary text-white' : 'bg-gx-bg text-gx-muted hover:bg-gx-hover'" title="Lo vieron aunque no era para ellos (jefes de arriba, RR.HH.)" (click)="pestanaLectores.set('otros')">Otros · {{ l.otros.length }}</button>
         }
       </div>
       <input pInputText class="mb-2 w-full" placeholder="Buscar por nombre, cargo o area" [ngModel]="buscarLector()" (ngModelChange)="buscarLector.set($event)" aria-label="Buscar persona" />

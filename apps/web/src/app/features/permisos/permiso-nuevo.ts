@@ -716,7 +716,7 @@ export class PermisoNuevo implements OnInit {
       this.toast.add({
         severity: 'success',
         summary: this.registro() ? 'Vacación registrada' : 'Solicitud enviada',
-        detail: 'Podes seguir su avance desde acá',
+        detail: 'Puedes seguir su avance desde aquí',
       });
       await this.router.navigate(['/permisos', creado.id]);
     } catch (e) {
@@ -724,7 +724,7 @@ export class PermisoNuevo implements OnInit {
       this.toast.add({
         severity: 'error',
         summary: 'No se pudo enviar',
-        detail: msg ?? 'Revisá los datos e intentá de nuevo',
+        detail: msg ?? 'Revisa los datos e intenta de nuevo',
       });
     } finally {
       this.enviando.set(false);
@@ -791,7 +791,7 @@ export class PermisoNuevo implements OnInit {
       await this.router.navigate(['/permisos']);
     } catch (e) {
       const msg = e instanceof HttpErrorResponse ? e.error?.message : null;
-      this.toast.add({ severity: 'error', summary: 'No se pudo enviar', detail: msg ?? 'Revisá los datos e intentá de nuevo' });
+      this.toast.add({ severity: 'error', summary: 'No se pudo enviar', detail: msg ?? 'Revisa los datos e intenta de nuevo' });
     } finally {
       this.enviando.set(false);
     }
@@ -815,7 +815,7 @@ export class PermisoNuevo implements OnInit {
       await this.router.navigate(['/permisos', 'adelantos', creado.id]);
     } catch (e) {
       const msg = e instanceof HttpErrorResponse ? e.error?.message : null;
-      this.toast.add({ severity: 'error', summary: 'No se pudo enviar', detail: msg ?? 'Revisá los datos e intentá de nuevo' });
+      this.toast.add({ severity: 'error', summary: 'No se pudo enviar', detail: msg ?? 'Revisa los datos e intenta de nuevo' });
     } finally {
       this.enviando.set(false);
     }

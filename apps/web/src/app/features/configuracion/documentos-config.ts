@@ -99,7 +99,7 @@ interface Borrador {
           @if (cargando()) {
             <tr><td colspan="5" class="text-gx-muted px-4 py-8 text-center">Cargando...</td></tr>
           } @else if (lista().length === 0) {
-            <tr><td colspan="5" class="text-gx-muted px-4 py-8 text-center">Todavia no hay documentos. Subi el primero.</td></tr>
+            <tr><td colspan="5" class="text-gx-muted px-4 py-8 text-center">Todavía no hay documentos. Sube el primero.</td></tr>
           }
           @for (d of lista(); track d.id) {
             <tr class="border-gx-border-soft border-b last:border-0" [class.opacity-50]="d.archivado">
@@ -265,7 +265,7 @@ export class DocumentosConfig implements OnInit {
     const archivo = (ev.target as HTMLInputElement).files?.[0];
     if (!archivo) return;
     if (archivo.type !== 'application/pdf') {
-      this.toast.add({ severity: 'warn', summary: 'Solo PDF', detail: 'Elegi un archivo .pdf' });
+      this.toast.add({ severity: 'warn', summary: 'Solo PDF', detail: 'Elige un archivo .pdf' });
       return;
     }
     if (archivo.size > 10 * 1024 * 1024) {

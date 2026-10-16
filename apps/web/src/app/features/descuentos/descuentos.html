@@ -346,9 +346,9 @@
         acumulan en el mes (31 a 45: medio día; 46 a 60: 1; 61 a 90: 2; 91 a 120: 3; 121 o más: 4). Llegar más de 30 minutos
         tarde es medio día de inasistencia (1 día de sanción) y no venir es un día (2), que ya incluyen el día no trabajado.
         Un permiso aprobado o una suspensión del ERP lo justifica, y un día en que nadie de la sucursal marcó queda para revisar. Cada día de sanción es el sueldo ÷ 30. Los permisos sin goce no van aquí: la Planilla
-        del mes del ERP cuenta un mes de 30 y resta sola los días sin goce y las suspensiones; con un ERP que todavía no lo hace, los resta RRHH. En el ERP van como Salario Adicional: "{{ d.componentes.atrasos }}", "{{ d.componentes.inasistencias }}" y
+        del mes del ERP cuenta un mes de 30 y resta sola los días sin goce y las suspensiones; con un ERP que todavía no lo hace, los resta RR.HH. En el ERP van como Salario Adicional: "{{ d.componentes.atrasos }}", "{{ d.componentes.inasistencias }}" y
         "{{ d.componentes.adelanto }}"; cada cuota de un préstamo, como "{{ d.componentes.prestamo }}". Las horas extra las pide cada persona por día desde
-        sus marcas y las aprueba RRHH (acá o en Solicitudes); las aprobadas del mes van a "Horas extras" de la boleta, que las paga al doble (valor hora
+        sus marcas y las aprueba RR.HH. (acá o en Solicitudes); las aprobadas del mes van a "Horas extras" de la boleta, que las paga al doble (valor hora
         = básico ÷ 30 ÷ 8). Domingos y feriados van ponderados por su recargo.
       </p>
     </section>
@@ -465,7 +465,7 @@
             </div>
           }
           @if (!h.puede.aprobar) {
-            <span class="text-gx-muted block text-xs">Tus propias horas extra las aprueba otra persona de RRHH.</span>
+            <span class="text-gx-muted block text-xs">Tus propias horas extra las aprueba otra persona de RR.HH.</span>
           }
         </div>
       } @empty {

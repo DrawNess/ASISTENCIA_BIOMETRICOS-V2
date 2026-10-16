@@ -45,8 +45,8 @@ export type EstadoMarcaFuera = 'por_revisar' | 'aceptada' | 'rechazada';
 const TEXTO_CELULAR: Record<string, string> = {
   inactivo:
     'Este celular no está habilitado para marcar. Si cambiaste de celular, pide usar este desde la app.',
-  pendiente: 'Pediste marcar desde este celular: falta que RRHH lo apruebe.',
-  rechazado: 'RRHH no aprobó este celular para marcar.',
+  pendiente: 'Pediste marcar desde este celular: falta que RR.HH. lo apruebe.',
+  rechazado: 'RR.HH. no aprobó este celular para marcar.',
   revocado: 'Este celular ya no está habilitado para marcar.',
 };
 

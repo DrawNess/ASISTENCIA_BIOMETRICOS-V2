@@ -104,7 +104,7 @@ export class ErpAdelantosService {
       if (!compania) throw new ErrorDelErp('Falta elegir la compania del ERP', null, true);
       const comp = await this.erp.documento<{ default_currency: string | null }>('Company', compania);
       const aprobado = horaParaErp(a.resueltoEn ?? new Date(), a.empresa.timezone).slice(0, 10);
-      const quien = a.resueltoPor?.nombreCompleto || a.resueltoPor?.email || 'RRHH';
+      const quien = a.resueltoPor?.nombreCompleto || a.resueltoPor?.email || 'RR.HH.';
       const [y, m, d] = aprobado.split('-');
       nombre = await this.erp.crear('Employee Advance', {
         employee: f.erpEmpleado,

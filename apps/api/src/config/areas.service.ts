@@ -544,7 +544,7 @@ export class AreasService {
           (g.tipo !== 'area' || p.areaId === g.areaId) &&
           (g.tipo !== 'cargo' || clave(p.cargo ?? '') === clave(g.cargo ?? '')),
       );
-      if (!ok) throw new ForbiddenException(`No podes invitar a ese grupo (${g.tipo})`);
+      if (!ok) throw new ForbiddenException(`No puedes invitar a ese grupo (${g.tipo})`);
       etiquetas.push({ ...g, cargo: ok.cargo, areaId: ok.areaId, etiqueta: ok.etiqueta });
       if (g.tipo === 'equipo') {
         sumar(ctx.empleados.filter((e) => equipo.empleadoIds.includes(e.id)));

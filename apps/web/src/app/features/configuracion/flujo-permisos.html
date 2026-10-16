@@ -17,7 +17,7 @@
           @for (s of flujo()!.sinUsuarioConGente; track s.empleadoId) {
             <strong>{{ s.nombre }}</strong> ({{ s.cargo || 'sin cargo' }}, {{ s.aCargo }} a cargo){{ $last ? '.' : ', ' }}
           }
-          Crealos en Usuarios y vinculalos a su registro; mientras tanto sus permisos suben al
+          Créalos en Usuarios y vincúlalos a su registro; mientras tanto sus permisos suben al
           siguiente de la cadena.
         </span>
       </div>
@@ -40,7 +40,7 @@
           @for (c of fueraDeCatalogo(); track c.nombre) {
             <strong class="text-gx-heading">{{ c.nombre }}</strong> ({{ c.personas.length }}){{ $last ? '.' : ', ' }}
           }
-          Sumalos en "Cargos" o arrastra a esa gente a su cargo real.
+          Súmalos en "Cargos" o arrastra a esa gente a su cargo real.
         </span>
       </div>
     }
@@ -298,7 +298,7 @@
           }
           @if (apruebaDe(c); as ap) {
             <div class="text-gx-muted mt-0.5 text-xs">
-              Los permisos de esta gente los aprueba <span class="text-gx-ink">{{ ap.nombres }}</span> ({{ ap.via }}) y despues RRHH.
+              Los permisos de esta gente los aprueba <span class="text-gx-ink">{{ ap.nombres }}</span> ({{ ap.via }}) y despues RR.HH.
             </div>
           }
         </div>
@@ -308,12 +308,12 @@
           @if (apruebaDe(c); as ap) {
             Los permisos de esta gente los aprueba {{ ap.nombres }} ({{ ap.via }}).
           } @else if (!c.vacante) {
-            Los permisos de esta gente van directo a RRHH.
+            Los permisos de esta gente van directo a RR.HH.
           }
         </div>
       } @else {
         <div class="text-gx-muted">
-          Este cargo no esta en el catalogo, asi que no tiene cadena. Sumalo en "Cargos" o mueve a
+          Este cargo no esta en el catalogo, asi que no tiene cadena. Súmalo en "Cargos" o mueve a
           esta gente a su cargo real.
           @if (apruebaDe(c); as ap) {
             Mientras tanto sus permisos los aprueba {{ ap.nombres }} ({{ ap.via }}).

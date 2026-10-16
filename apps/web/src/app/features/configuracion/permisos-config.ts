@@ -84,7 +84,7 @@ type Herencia = 'hereda' | 'si' | 'no';
                     <div class="font-medium">{{ d.label }}</div>
                     <div class="text-gx-muted text-xs">{{ d.descripcion }}</div>
                     @if (d.clave === 'marcas.editar') {
-                      <div class="text-gx-muted mt-0.5 text-xs">RRHH: ademas, la casilla "edita marcas" de cada usuario lo habilita.</div>
+                      <div class="text-gx-muted mt-0.5 text-xs">RR.HH.: ademas, la casilla "edita marcas" de cada usuario lo habilita.</div>
                     }
                   </td>
                   @for (r of p.roles; track r) {

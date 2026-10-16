@@ -493,7 +493,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
           severity: 'success',
           summary: cambio.adelantos ? 'Anticipos y préstamos al ERP prendido' : 'Anticipos y préstamos al ERP apagado',
           detail: cambio.adelantos
-            ? 'Cada anticipo o préstamo que RRHH apruebe va al ERP: contabilidad lo acepta y Tesorería lo paga'
+            ? 'Cada anticipo o préstamo que RR.HH. apruebe va al ERP: contabilidad lo acepta y Tesorería lo paga'
             : 'Los que se aprueben quedan solo en la app; los que ya están en el ERP no se tocan',
         });
       }
@@ -805,7 +805,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
       message: [
         `Permisos y vacaciones: van ${this.num(permisos)} ${permisos === 1 ? 'permiso aprobado' : 'permisos aprobados'} como licencias (antes se preparan en el ERP los tipos de licencia y los feriados).`,
         `Saldos de vacaciones: una asignación para ${this.num(personas)} ${personas === 1 ? 'persona' : 'personas'}.`,
-        'Anticipos y préstamos: desde ahora, cada uno que RRHH apruebe va al ERP: contabilidad lo acepta y Tesorería lo paga (lo aprobado antes queda en la app).',
+        'Anticipos y préstamos: desde ahora, cada uno que RR.HH. apruebe va al ERP: contabilidad lo acepta y Tesorería lo paga (lo aprobado antes queda en la app).',
         'Sin correos al trabajador.',
       ].join(' '),
       acceptLabel: 'Prender todo',

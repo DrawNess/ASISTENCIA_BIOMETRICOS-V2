@@ -187,7 +187,7 @@
           @if (p.aprobadoRrhhEn) {
             <div class="mt-0.5" [class.text-gx-danger]="p.etapaRechazo === 'rrhh'">
               <span class="text-gx-muted">
-                {{ p.etapaRechazo === 'rrhh' ? 'Rechazado por:' : 'RRHH:' }}
+                {{ p.etapaRechazo === 'rrhh' ? 'Rechazado por:' : 'RR.HH.:' }}
               </span>
               <span class="font-semibold">{{ nombre(p.aprobadoRrhhPor) }}</span>
               <span class="tabular-nums">{{ p.aprobadoRrhhEn | date: 'dd/MM HH:mm' }}</span>

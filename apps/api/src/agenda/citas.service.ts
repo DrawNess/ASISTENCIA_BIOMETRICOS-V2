@@ -161,7 +161,7 @@ export class CitasService {
     const dia = inicia.slice(0, 10);
     const libres = await this.disponibilidad(u, agendaId, dia, dia);
     const hueco = libres.find((h) => h.inicia === new Date(inicia).toISOString());
-    if (!hueco) throw new BadRequestException('Ese horario ya no esta libre. Elegi otro.');
+    if (!hueco) throw new BadRequestException('Ese horario ya no está libre. Elige otro.');
 
     const reservante = await this.prisma.client.usuario.findUnique({
       where: { id: u.id },

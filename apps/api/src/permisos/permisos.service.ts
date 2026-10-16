@@ -98,7 +98,7 @@ export class PermisosService {
     const empleadoId = esGestor && input.empleadoId ? input.empleadoId : u.empleadoId;
     if (!empleadoId) {
       throw new BadRequestException(
-        'Tu cuenta no esta vinculada a un empleado. Pide a RRHH que la vincule.',
+        'Tu cuenta no esta vinculada a un empleado. Pide a RR.HH. que la vincule.',
       );
     }
     if (input.fechaDesde > input.fechaHasta) {
@@ -129,7 +129,7 @@ export class PermisosService {
     // Quien pide elige permiso o vacacion; el tipo del permiso lo pone RRHH al
     // aprobar (ADR-063). RRHH que registra por otro ya pone el tipo final.
     if (!altaDirecta && input.tipo !== 'permiso' && input.tipo !== 'vacacion') {
-      throw new BadRequestException('Pide un permiso o una vacación: si es con goce, sin goce o licencia médica lo decide RRHH al aprobar');
+      throw new BadRequestException('Pide un permiso o una vacación: si es con goce, sin goce o licencia médica lo decide RR.HH. al aprobar');
     }
     if (altaDirecta && input.tipo === 'permiso') {
       throw new BadRequestException('Al registrar por otra persona, elige el tipo: con goce, sin goce, licencia médica, a cuenta de vacación u otro');
@@ -315,7 +315,7 @@ export class PermisosService {
     }
     if (permiso.estado === 'aprobado_jefe') {
       if (!tiene(u, 'permisos.gestionar'))
-        throw new ForbiddenException('Etapa final: solo RRHH');
+        throw new ForbiddenException('Etapa final: solo RR.HH.');
       const tipo = await this.calificar(u, permiso, calificacion);
       const r = await this.prisma.client.permiso.update({
         where: { id },
@@ -379,7 +379,7 @@ export class PermisosService {
         : 'rrhh';
     if (etapa === 'jefe') await this.autorizarEtapaJefe(u, permiso);
     else if (!tiene(u, 'permisos.gestionar'))
-      throw new ForbiddenException('Etapa final: solo RRHH');
+      throw new ForbiddenException('Etapa final: solo RR.HH.');
 
     const r = await this.prisma.client.permiso.update({
       where: { id },
@@ -768,7 +768,7 @@ export class PermisosService {
     if (tiene(u, 'permisos.gestionar')) return; // pueden destrabar la etapa 1
     const cadena = await this.areas.cadenaDeMando(u.empresaId, p.empleadoId);
     if (!cadena.includes(u.id)) {
-      throw new ForbiddenException('Este permiso no te toca aprobarlo a vos');
+      throw new ForbiddenException('No te toca aprobar este permiso');
     }
   }
 
@@ -852,7 +852,7 @@ export class PermisosService {
    */
   async corregir(u: UsuarioSesion, id: number, input: CorreccionInput) {
     if (!tiene(u, 'permisos.gestionar')) {
-      throw new ForbiddenException('Solo RRHH puede corregir una solicitud');
+      throw new ForbiddenException('Solo RR.HH. puede corregir una solicitud');
     }
     const permiso = await this.obtener(u, id);
     if (permiso.estado === 'cancelado' || permiso.estado === 'rechazado') {

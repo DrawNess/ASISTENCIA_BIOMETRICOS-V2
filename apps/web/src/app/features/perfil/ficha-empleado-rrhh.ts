@@ -13,7 +13,7 @@ import { AuthService } from '../../core/auth.service';
     <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
         <h1>Ficha del trabajador</h1>
-        <p class="text-gx-muted text-sm">Datos de RRHH: personales, laborales y bancarios.</p>
+        <p class="text-gx-muted text-sm">Datos de RR.HH.: personales, laborales y bancarios.</p>
       </div>
       <div class="flex gap-2">
         <p-button label="Volver" icon="pi pi-arrow-left" [text]="true" (onClick)="volver()" />

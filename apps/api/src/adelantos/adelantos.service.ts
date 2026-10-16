@@ -207,7 +207,7 @@ export class AdelantosService {
    * tope ni el sueldo; el admin (`sueldos.ver`) ve tambien los numeros.
    */
   async listar(u: UsuarioSesion, filtro: { estado?: EstadoAdelanto }) {
-    if (!tiene(u, 'adelantos.ver') && !tiene(u, 'adelantos.aprobar')) throw new ForbiddenException('Los adelantos los ven RRHH y el admin');
+    if (!tiene(u, 'adelantos.ver') && !tiene(u, 'adelantos.aprobar')) throw new ForbiddenException('Los adelantos los ven RR.HH. y el admin');
     await this.adelantosErp.refrescar(u.empresaId);
     const filas = await this.prisma.client.adelanto.findMany({
       where: { empresaId: u.empresaId, ...(filtro.estado ? { estado: filtro.estado } : {}) },
@@ -296,7 +296,7 @@ export class AdelantosService {
   async responder(u: UsuarioSesion, id: number, respuesta: string) {
     this.exigirAprobar(u);
     const a = await this.obtener(u.empresaId, id);
-    if (a.empleadoId === u.empleadoId) throw new ForbiddenException('No respondes por tu propio anticipo: lo responde otra persona de RRHH');
+    if (a.empleadoId === u.empleadoId) throw new ForbiddenException('No respondes por tu propio anticipo: lo responde otra persona de RR.HH.');
     if (!a.erpAdelanto) throw new BadRequestException('Este anticipo no está en el ERP');
     // Lo ultimo que dijo contabilidad, antes de responder
     await this.adelantosErp.refrescar(u.empresaId, [a.empleadoId]);
@@ -424,7 +424,7 @@ export class AdelantosService {
   // ---------- apoyo ----------
 
   private exigirAprobar(u: UsuarioSesion): void {
-    if (!tiene(u, 'adelantos.aprobar')) throw new ForbiddenException('Los adelantos los aprueba RRHH');
+    if (!tiene(u, 'adelantos.aprobar')) throw new ForbiddenException('Los adelantos los aprueba RR.HH.');
   }
 
   private async obtener(empresaId: number, id: number) {
@@ -472,7 +472,7 @@ export class AdelantosService {
               nota: a.erpContabilidadNota,
               // Lo que le respondio RRHH cuando lo observo
               respuesta: a.rrhhRespuesta
-                ? { texto: a.rrhhRespuesta, por: a.rrhhRespuestaPor?.nombreCompleto || a.rrhhRespuestaPor?.email || 'RRHH', en: a.rrhhRespuestaEn }
+                ? { texto: a.rrhhRespuesta, por: a.rrhhRespuestaPor?.nombreCompleto || a.rrhhRespuestaPor?.email || 'RR.HH.', en: a.rrhhRespuestaEn }
                 : null,
             }
           : envio

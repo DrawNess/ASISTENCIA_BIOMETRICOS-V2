@@ -250,7 +250,7 @@ export class MiAsistencia implements OnInit {
       this.previo.set(p?.empleado ?? null);
       if (!r.vinculado) {
         this.error.set(
-          'Tu cuenta no está vinculada a un empleado, así que todavía no hay asistencia para mostrar. Pídele a RRHH que la vincule desde Configuración → Usuarios.',
+          'Tu cuenta no está vinculada a un empleado, así que todavía no hay asistencia para mostrar. Pídele a RR.HH. que la vincule desde Configuración → Usuarios.',
         );
       }
     } catch (e) {
@@ -301,7 +301,7 @@ export class MiAsistencia implements OnInit {
     this.toast.add({
       severity: 'info',
       summary: 'Todavía no disponible',
-      detail: 'Por ahora, pide la corrección de la marca a RRHH o a tu jefe.',
+      detail: 'Por ahora, pide la corrección de la marca a RR.HH. o a tu jefe.',
       life: 6000,
     });
   }

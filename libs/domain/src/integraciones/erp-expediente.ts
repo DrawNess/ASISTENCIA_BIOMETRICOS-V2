@@ -22,7 +22,7 @@ export const REQUISITOS_EXPEDIENTE = [
   'Compromiso del trabajador',
   'CI del garante',
   'Compromiso del garante',
-  'Firma del garante en RRHH',
+  'Firma del garante en RR.HH.',
   'Antecedentes policiales',
   'Antecedentes penales',
   'Certificado médico',

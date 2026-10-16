@@ -81,7 +81,7 @@ const num = (d: Prisma.Decimal | number | null | undefined) => (d == null ? null
 
 /** "Ya está …", con el estado bien escrito para un mensaje. */
 const YA_ESTA: Record<EstadoHoraExtra, string> = {
-  solicitada: 'ya está pedido y espera a RRHH',
+  solicitada: 'ya está pedido y espera a RR.HH.',
   aprobada: 'ya está aprobado',
   rechazada: 'ya está rechazado',
   cancelada: 'ya está cancelado',
@@ -111,7 +111,7 @@ export class HorasExtraService {
   }
 
   async guardarReglas(u: UsuarioSesion, entrada: Partial<ReglasHorasExtra>): Promise<ReglasHorasExtra> {
-    if (!tiene(u, 'horas_extra.reglas')) throw new ForbiddenException('Las reglas de horas extra las cambian RRHH o el admin');
+    if (!tiene(u, 'horas_extra.reglas')) throw new ForbiddenException('Las reglas de horas extra las cambian RR.HH. o el admin');
     const reglas = limpiarReglasHorasExtra(entrada);
     const previo = await this.reglas(u.empresaId);
     await this.prisma.client.ajuste.upsert({
@@ -288,7 +288,7 @@ export class HorasExtraService {
     this.exigirGestionar(u);
     const h = await this.obtener(u.empresaId, id);
     if (h.estado !== 'solicitada') throw new BadRequestException(`El pedido ${YA_ESTA[h.estado]}`);
-    if (h.empleadoId === u.empleadoId) throw new ForbiddenException('Tus horas extra las aprueba otra persona de RRHH');
+    if (h.empleadoId === u.empleadoId) throw new ForbiddenException('Tus horas extra las aprueba otra persona de RR.HH.');
     const reglas = await this.reglas(u.empresaId);
     const pedidas = Number(h.horasPedidas);
     let horas = input.horas != null ? redondearHoras(input.horas, reglas) : pedidas;
@@ -373,7 +373,7 @@ export class HorasExtraService {
     const pedible = horasPedibles(d.extrasHoras, tipo, reglas);
     const plazo = dentroDelPlazo(d.fecha, hoy, reglas);
     let motivoNo: string | null = null;
-    if (sol && this.vigente(sol)) motivoNo = sol.estado === 'aprobada' ? 'Ya aprobado' : 'Ya pedido, espera a RRHH';
+    if (sol && this.vigente(sol)) motivoNo = sol.estado === 'aprobada' ? 'Ya aprobado' : 'Ya pedido, espera a RR.HH.';
     else if (!puedePedir) motivoNo = 'No tienes habilitado pedir horas extra';
     else if (pedible.horas <= 0) motivoNo = pedible.motivo;
     else if (!plazo.ok) motivoNo = plazo.motivo;
@@ -436,7 +436,7 @@ export class HorasExtraService {
   }
 
   private exigirGestionar(u: UsuarioSesion): void {
-    if (!tiene(u, 'permisos.gestionar')) throw new ForbiddenException('Las horas extra las aprueba RRHH');
+    if (!tiene(u, 'permisos.gestionar')) throw new ForbiddenException('Las horas extra las aprueba RR.HH.');
   }
 
   private async obtener(empresaId: number, id: number): Promise<Fila> {

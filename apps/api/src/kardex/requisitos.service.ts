@@ -37,7 +37,7 @@ export class RequisitosService {
   }
 
   async obtener(u: UsuarioSesion, empleadoId: number) {
-    if (!this.puedeVer(u, empleadoId)) throw new ForbiddenException('No podes ver estos requisitos');
+    if (!this.puedeVer(u, empleadoId)) throw new ForbiddenException('No puedes ver estos requisitos');
     const e = await this.empleado(u, empleadoId);
     if (e.erpEmpleado) {
       const kardex = await this.erp.kardexDe(e.erpEmpleado);
@@ -56,7 +56,7 @@ export class RequisitosService {
 
   /** Sin integracion: RRHH marca un requisito como recibido, pendiente o "no aplica". */
   async marcar(u: UsuarioSesion, empleadoId: number, requisito: string, estado: string) {
-    if (!tiene(u, 'fichas.gestionar')) throw new ForbiddenException('Solo RRHH marca los requisitos');
+    if (!tiene(u, 'fichas.gestionar')) throw new ForbiddenException('Solo RR.HH. marca los requisitos');
     if (!esRequisito(requisito)) throw new BadRequestException('Requisito desconocido');
     if (!esEstadoRequisito(estado)) throw new BadRequestException('Estado invalido');
     const e = await this.empleado(u, empleadoId);

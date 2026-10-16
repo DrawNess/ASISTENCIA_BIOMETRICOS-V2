@@ -361,3 +361,24 @@ ADR-045). Todas siguen el mismo patrón.
   imprimir (ADR-044).
 - En toda impresión se ocultan los avisos flotantes (`p-toast`) y el fondo
   gris de la app.
+
+## 9. Cómo escribimos (ADR-071)
+
+Lo que la persona ve en la web, la app del celular y los mensajes de la API
+sigue estas reglas. El código y los comentarios pueden seguir como están.
+
+| Regla | Sí | No |
+|---|---|---|
+| Trato de "tú" | tienes, puedes, revisa, elige, súbela | tenés, podés, revisá, elegí, subila, "vos" |
+| Marcar y marcas | Mis marcas, Ver mis marcas, Sin marcar, ¿ya marcaste? | fichar, fichaje, Mis fichajes, No han fichado |
+| La gente a cargo es el equipo | Mi equipo, Estado de mi equipo, Reportes de mi equipo | mi gente |
+| Los relojes son los biométricos | Biométricos (menú), Equipos biométricos (página), Biométrico · Oficina Central | Equipos, a secas, en el menú |
+| Recursos Humanos con puntos | RR.HH. | RRHH |
+| Con tildes | área, día, período, está | area, dia, periodo, esta |
+
+- **"Gente a cargo"** se queda en el organigrama (Configuración), donde
+  "equipo" sería ambiguo con los equipos biométricos.
+- **El rol en el código sigue siendo `rrhh`:** la regla es solo para el texto
+  que se ve.
+- **Si "RR.HH." cierra la frase,** no se agrega otro punto: "lo aprueba
+  RR.HH."

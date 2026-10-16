@@ -510,13 +510,13 @@ export class AnuncioCard {
     return this.anuncio().miReaccion ?? (this.anuncio().yoMeGusta ? '👍' : null);
   }
 
-  /** Quien reacciono con ese emoji (en el detalle), con "Vos" si fui yo. */
+  /** Quien reacciono con ese emoji (en el detalle), con "Tú" si fui yo. */
   quienes(emoji: string): string {
     const lista = this.anuncio().quienReacciono;
     const base = (lista?.find((r) => r.emoji === emoji)?.nombres ?? []).filter(
       (n) => n !== this.nombreDe(this.yo()),
     );
-    const nombres = this.miReaccion() === emoji ? ['Vos', ...base] : base;
+    const nombres = this.miReaccion() === emoji ? ['Tú', ...base] : base;
     if (!lista) return this.miReaccion() === emoji ? 'Quitar mi reaccion' : `Reaccionar con ${emoji}`;
     return nombres.length ? nombres.join(', ') : `Reaccionar con ${emoji}`;
   }

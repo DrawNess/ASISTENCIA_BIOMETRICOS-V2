@@ -108,7 +108,7 @@ export const TIPO_LABEL: Record<string, string> = Object.fromEntries(
 
 export const ESTADO_LABEL: Record<EstadoPermiso, string> = {
   solicitado: 'Esperando al jefe de area',
-  aprobado_jefe: 'Esperando a RRHH',
+  aprobado_jefe: 'Esperando a RR.HH.',
   aprobado: 'Aprobado',
   rechazado: 'Rechazado',
   cancelado: 'Cancelado',

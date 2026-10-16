@@ -105,7 +105,7 @@ class _PerfilPageState extends ConsumerState<PerfilPage> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: Row(
               children: [
-                Expanded(child: _BotonChico('Mis fichajes', alTocar: () => context.go('/registro/asistencia'))),
+                Expanded(child: _BotonChico('Mis marcas', alTocar: () => context.go('/registro/asistencia'))),
                 const SizedBox(width: 6),
                 Expanded(child: _BotonChico('Nueva solicitud', alTocar: () => context.push('/registro/permisos/nueva'))),
                 const SizedBox(width: 6),
@@ -593,7 +593,7 @@ class _Asistencia extends StatelessWidget {
                   padding: const EdgeInsets.all(12),
                   decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppColors.line))),
                   alignment: Alignment.center,
-                  child: const Text('Ver todos mis fichajes', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppColors.blue)),
+                  child: const Text('Ver todas mis marcas', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppColors.blue)),
                 ),
               ),
             ],

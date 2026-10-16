@@ -92,7 +92,7 @@ export class DescuentosService {
   ) {}
 
   private exigir(u: UsuarioSesion): void {
-    if (!tiene(u, 'descuentos.gestionar')) throw new ForbiddenException('Los descuentos del mes los maneja RRHH');
+    if (!tiene(u, 'descuentos.gestionar')) throw new ForbiddenException('Los descuentos del mes los maneja RR.HH.');
   }
 
   /** El periodo del mes que ya paso: del 1 al ultimo dia, o hasta ayer si es el mes en curso. */

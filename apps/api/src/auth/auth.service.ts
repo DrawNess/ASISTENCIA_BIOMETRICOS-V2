@@ -125,7 +125,7 @@ export class AuthService {
     if (ya) {
       if (!iguales(ya.secretoHash, secretoHash)) {
         throw new UnauthorizedException(
-          'Este celular no coincide con el registrado. Reinstala la app o pide ayuda a RRHH.',
+          'Este celular no coincide con el registrado. Reinstala la app o pide ayuda a RR.HH.',
         );
       }
       const act = await this.prisma.client.celular.update({ where: { id: ya.id }, data: datos });

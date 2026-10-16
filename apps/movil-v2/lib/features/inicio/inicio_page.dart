@@ -97,7 +97,7 @@ class _Hero extends ConsumerWidget {
               Row(
                 children: [
                   Expanded(child: Etiqueta('${largaMayusculas(hoy)} · Mi día', color: AppColors.ink2)),
-                  Enlace('Mis fichajes', tam: 12.5, alTocar: () => context.go('/registro/asistencia')),
+                  Enlace('Mis marcas', tam: 12.5, alTocar: () => context.go('/registro/asistencia')),
                 ],
               ),
               const SizedBox(height: 14),
@@ -276,7 +276,7 @@ class _Semana extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionHeader('Mi semana', accion: 'Mis fichajes', alTocar: () => context.go('/registro/asistencia')),
+          SectionHeader('Mi semana', accion: 'Mis marcas', alTocar: () => context.go('/registro/asistencia')),
           semana.when(
             loading: () => const Esqueleto(alto: 54),
             error: (e, _) => Vacio(describirError(e)),
@@ -593,7 +593,7 @@ class _Par extends ConsumerWidget {
                       children: [
                         const Text('Mi equipo hoy', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: AppColors.purInk)),
                         const SizedBox(height: 5),
-                        _Kv('No fichó', equipo?.sinMarcar),
+                        _Kv('Sin marcar', equipo?.sinMarcar),
                         _Kv('En oficina', equipo?.presentes),
                         _Kv('Con retraso', equipo?.retrasos, color: AppColors.oraInk),
                         _Kv('De permiso', equipo?.conPermiso),

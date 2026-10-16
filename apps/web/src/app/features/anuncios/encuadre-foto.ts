@@ -13,7 +13,7 @@ import { CENTRADO, estiloEncuadre, type Encuadre } from './formato-anuncio';
       class="bg-gx-navy focus-visible:ring-gx-primary/50 relative aspect-video w-full cursor-grab touch-none overflow-hidden rounded-xl outline-none select-none focus-visible:ring-4 active:cursor-grabbing"
       tabindex="0"
       role="application"
-      aria-label="Encuadre de la foto. Arrastrá la foto o usá las flechas para moverla, y más o menos para acercarla."
+      aria-label="Encuadre de la foto. Arrastra la foto o usa las flechas para moverla, y más o menos para acercarla."
       (pointerdown)="empezar($event)"
       (pointermove)="mover($event)"
       (pointerup)="soltar($event)"
@@ -28,7 +28,7 @@ import { CENTRADO, estiloEncuadre, type Encuadre } from './formato-anuncio';
         }
       </span>
       <span class="pointer-events-none absolute bottom-2 left-2 rounded-full bg-black/55 px-2.5 py-1 text-xs font-semibold text-white">
-        <i class="pi pi-arrows-alt mr-1 text-[0.7rem]"></i>Arrastrá para encuadrar
+        <i class="pi pi-arrows-alt mr-1 text-[0.7rem]"></i>Arrastra para encuadrar
       </span>
     </div>
     <div class="mt-3 flex items-center gap-3">

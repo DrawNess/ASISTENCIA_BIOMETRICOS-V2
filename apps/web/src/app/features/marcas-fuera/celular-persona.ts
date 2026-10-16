@@ -516,7 +516,7 @@ const MESES = [
                 @if (d.propia) {
                   <p class="pm-muted mt-2 text-xs">
                     Si cambias de celular, entra a la app desde el nuevo y toca "Pedir marcar desde
-                    este celular". RRHH lo aprueba.
+                    este celular". RR.HH. lo aprueba.
                   </p>
                 }
               }

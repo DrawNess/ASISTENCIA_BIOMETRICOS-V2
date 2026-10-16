@@ -518,11 +518,11 @@ export class CrearAgenda {
 
   private async reservarCita(): Promise<void> {
     if (!this.citaAgendaId) {
-      this.toast.add({ severity: 'warn', summary: 'Elegi con quien es la cita' });
+      this.toast.add({ severity: 'warn', summary: 'Elige con quién es la cita' });
       return;
     }
     if (!this.citaInicia) {
-      this.toast.add({ severity: 'warn', summary: 'Elegi un horario libre' });
+      this.toast.add({ severity: 'warn', summary: 'Elige un horario libre' });
       return;
     }
     this.guardando.set(true);

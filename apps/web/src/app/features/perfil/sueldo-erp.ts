@@ -57,7 +57,7 @@ type Sueldo =
           </h2>
           @if (!p.totalGanado) {
             <p class="border-gx-border-soft bg-gx-surface-soft mt-3 rounded-lg border p-3 text-sm">
-              La ficha del ERP no tiene el salario cargado: los montos salen cuando RRHH lo cargue allá. Abajo están los
+              La ficha del ERP no tiene el salario cargado: los montos salen cuando RR.HH. lo cargue allá. Abajo están los
               aportes que tiene configurados.
             </p>
           }
@@ -183,7 +183,7 @@ export class SueldoErpComponent implements OnInit {
     try {
       this.s.set(await this.api.get<Sueldo>(id ? `/empleados/${id}/sueldo` : '/mi-ficha/sueldo'));
     } catch {
-      this.error.set('el ERP no respondió; probá de nuevo en un rato.');
+      this.error.set('el ERP no respondió; prueba de nuevo en un rato.');
     }
   }
 

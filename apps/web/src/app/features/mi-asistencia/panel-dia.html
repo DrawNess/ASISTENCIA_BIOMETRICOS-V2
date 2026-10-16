@@ -155,7 +155,7 @@
           <ul class="as-hist">
             @for (c of d.cambios; track $index) {
               <li>
-                <span><strong>{{ c.quien ?? 'RRHH' }}</strong> {{ c.accion === 'agrego' ? 'agregó' : 'borró' }} la marca de las {{ c.hora }}</span>
+                <span><strong>{{ c.quien ?? 'RR.HH.' }}</strong> {{ c.accion === 'agrego' ? 'agregó' : 'borró' }} la marca de las {{ c.hora }}</span>
                 <span class="as-muted">{{ cuando(c.cuando) }}</span>
                 @if (c.motivo) {
                   <span class="as-motivo">“{{ c.motivo }}”</span>

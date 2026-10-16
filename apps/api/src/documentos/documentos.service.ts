@@ -83,7 +83,7 @@ export class DocumentosService {
     if (!doc) throw new NotFoundException('Documento no encontrado');
     if (!tiene(u, 'documentos.gestionar')) {
       if (doc.archivado || !this.meToca(doc, u, await this.perfilDe(u))) {
-        throw new ForbiddenException('Este documento no es para vos');
+        throw new ForbiddenException('Este documento no es para ti');
       }
     }
     return doc;
