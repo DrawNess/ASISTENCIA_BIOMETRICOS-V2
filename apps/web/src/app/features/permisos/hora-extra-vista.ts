@@ -13,7 +13,8 @@ export type TipoDiaExtra = 'laborable' | 'descanso' | 'feriado';
 export interface HoraExtraDto {
   id: number;
   empleadoId: number;
-  empleado: { nombre: string; area: string | null; sucursal: string };
+  /** fotoUrl: la foto de perfil (con ?v=); null si no tiene. */
+  empleado: { nombre: string; area: string | null; sucursal: string; fotoUrl?: string | null };
   fecha: string;
   tipo: TipoDiaExtra;
   tipoTexto: string;

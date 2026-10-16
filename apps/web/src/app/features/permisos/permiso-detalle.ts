@@ -15,6 +15,7 @@ import type { MenuItem } from 'primeng/api';
 import { AuthService } from '../../core/auth.service';
 import { Calificacion, esAprobacionFinal } from './calificacion';
 import { ApiService } from '../../core/api.service';
+import { Avatar, fotoDe } from '../../core/avatar';
 import {
   CAMPO_LABEL,
   ESTADO_LABEL,
@@ -34,14 +35,13 @@ import {
   diasCorridos,
   duracion,
   estiloTipo,
-  fotoEmpleado,
   haceCuanto,
   mesLargo,
   nombreSucursal,
   pillEstado,
   rangoFechas,
 } from './permiso-vista';
-import { dias as diasTexto, iniciales as inicialesDe } from '../vacaciones/vacaciones-modelo';
+import { dias as diasTexto } from '../vacaciones/vacaciones-modelo';
 
 /** Un escalon del recorrido, ya resuelto para pintar. */
 interface Hito {
@@ -123,6 +123,7 @@ interface PreviaDto {
     CheckboxModule,
     MenuModule,
     Calificacion,
+    Avatar,
   ],
   templateUrl: './permiso-detalle.html',
 })
@@ -163,7 +164,6 @@ export class PermisoDetalle implements OnInit {
   /** Datos de apoyo; null = no se pudo calcular con la API actual y no se muestra. */
   readonly previa = signal<PreviaDto | null>(null);
   readonly ausencias = signal<AusenciaDto[]>([]);
-  readonly sinFoto = signal(false);
   /** Mes que muestra el mini calendario (año, mes 0-11). */
   readonly mesCal = signal<{ a: number; m: number } | null>(null);
 
@@ -557,8 +557,7 @@ export class PermisoDetalle implements OnInit {
   readonly diaCorto = diaCorto;
   readonly rangoFechas = rangoFechas;
   readonly diaMesHora = diaMesHora;
-  readonly inicialesDe = inicialesDe;
-  readonly fotoEmpleado = fotoEmpleado;
+  readonly fotoDe = fotoDe;
   readonly nombreSucursal = nombreSucursal;
   readonly diasCorridos = diasCorridos;
   readonly duracion = duracion;
@@ -639,13 +638,6 @@ export class PermisoDetalle implements OnInit {
   nombre(u: PersonaDto | null): string {
     if (!u) return '';
     return u.nombreCompleto?.trim() || u.email;
-  }
-
-  iniciales(u: PersonaDto | null): string {
-    const partes = this.nombre(u)
-      .split(/[\s.@]+/)
-      .filter(Boolean);
-    return ((partes[0]?.[0] ?? '') + (partes[1]?.[0] ?? '')).toUpperCase() || '?';
   }
 
   /** Marca el mensaje propio para distinguirlo en el hilo. */

@@ -11,7 +11,8 @@ export type EstadoAdelanto = 'solicitado' | 'aprobado' | 'pagado' | 'descontado'
 
 export interface AdelantoDto {
   id: number;
-  empleado: { id: number; nombre: string; area: string | null; sucursal: string };
+  /** fotoUrl: la foto de perfil (con ?v=); null si no tiene. */
+  empleado: { id: number; nombre: string; area: string | null; sucursal: string; fotoUrl?: string | null };
   monto: number;
   /** 1 = anticipo; 2 o más = préstamo en cuotas mensuales (ADR-062). */
   cuotas: number;

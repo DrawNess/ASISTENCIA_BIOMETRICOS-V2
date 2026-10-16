@@ -26,6 +26,7 @@ import { ApiService } from '../../core/api.service';
 import { ActivatedRoute, Router, RouterLink, type ParamMap } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../core/auth.service';
+import { Avatar, fotoDe } from '../../core/avatar';
 import { colorPrioridad, nombreDe, PRIORIDADES, type TareaDto, type UsuarioMinDto } from './agenda.types';
 import { TareaForm } from './tarea-form';
 import { CrearAgenda, type EventoEdicion, type RangoSeleccion } from './crear-agenda';
@@ -95,6 +96,8 @@ interface FilaTarea {
   nota: string | null;
   prioridad: { texto: string; color: string; orden: number } | null;
   para: string | null;
+  /** A quien esta asignada, para su circulo: nombre (iniciales) y foto de perfil. */
+  paraPersona: { nombre: string; fotoUrl: string | null };
   por: string | null;
   fechaIso: string;
   /** "Hoy · lun 28 sep", "Mañana · mar 29 sep", "jue 1 oct" */
@@ -161,7 +164,7 @@ const COLOR_PUNTO: Record<string, string> = {
  */
 @Component({
   selector: 'app-agenda',
-  imports: [DatePipe, FormsModule, RouterLink, ButtonModule, DialogModule, MenuModule, SelectModule, FullCalendarModule, TareaForm, CrearAgenda, MisCitas],
+  imports: [DatePipe, FormsModule, RouterLink, ButtonModule, DialogModule, MenuModule, SelectModule, FullCalendarModule, TareaForm, CrearAgenda, MisCitas, Avatar],
   templateUrl: './agenda.html',
   host: {
     '(document:click)': 'alClickDocumento($event)',
@@ -330,6 +333,7 @@ export class Agenda implements OnInit {
 
   readonly colorPrioridad = colorPrioridad;
   readonly nombreDe = nombreDe;
+  readonly fotoDe = fotoDe;
 
   readonly esGestor = computed(() => {
     const rol = this.auth.usuario()?.rol;
@@ -586,11 +590,19 @@ export class Agenda implements OnInit {
     // La de otro llega como "ajena-tarea-N"; si es de mi equipo, ya tengo su detalle
     const id = ajena ? Number(/tarea-(\d+)$/.exec(String(ev.id))?.[1]) : Number(p['tareaId']);
     const t = detalle.get(id) ?? null;
-    const yo = this.auth.usuario()?.id;
+    const sesion = this.auth.usuario();
+    const yo = sesion?.id;
     const fechaIso = t?.fechaLimite?.slice(0, 10) ?? isoDe(ev.start!);
     const prioridad = (t?.prioridad ?? p['prioridad']) as TareaDto['prioridad'] | undefined;
     const hecha = (t?.estado ?? p['estado']) === 'completada';
     const otro = this.viendoA();
+    // De quien es: la persona de la tarea; si no hay detalle, la agenda que estoy viendo o yo
+    const mia = t ? t.asignadoId === yo : !(ajena && otro);
+    const paraPersona = mia
+      ? { nombre: sesion?.nombreCompleto || sesion?.email || 'Tú', fotoUrl: sesion?.fotoUrl ?? null }
+      : t
+        ? { nombre: nombreDe(t.asignado), fotoUrl: fotoDe(t.asignado) }
+        : { nombre: nombreDe(otro), fotoUrl: fotoDe(otro) };
     return {
       clave,
       ev,
@@ -602,6 +614,7 @@ export class Agenda implements OnInit {
         ? { texto: this.etiquetaPrioridad(prioridad), color: colorPrioridad(prioridad), orden: ORDEN_PRIORIDAD[prioridad] ?? 3 }
         : null,
       para: t ? (t.asignadoId === yo ? 'Tú' : nombreDe(t.asignado)) : ajena && otro ? otro.nombreCompleto || otro.email : 'Tú',
+      paraPersona,
       por: t ? (t.creadaPorId === yo ? 'Tú' : nombreDe(t.creadaPor)) : null,
       fechaIso,
       fecha: this.fechaCortaDia(fechaIso),
@@ -894,7 +907,7 @@ export class Agenda implements OnInit {
         .map((p) => ({
           clave: String(p.id),
           nombre: yo?.nombreCompleto || yo?.email || 'Yo',
-          fotoUrl: null,
+          fotoUrl: yo?.fotoUrl ?? null,
           desde: p.fechaDesde.slice(0, 10),
           hasta: p.fechaHasta.slice(0, 10),
           medioDia: p.medioDia,
@@ -918,18 +931,6 @@ export class Agenda implements OnInit {
     if (desde === hasta) return `${d.getDate()} ${mes(d)}`;
     if (d.getMonth() === h.getMonth()) return `${d.getDate()} – ${h.getDate()} ${mes(h)}`;
     return `${d.getDate()} ${mes(d)} – ${h.getDate()} ${mes(h)}`;
-  }
-
-  iniciales(nombre: string): string {
-    const partes = nombre.split(/[\s.,_@-]+/).filter(Boolean);
-    return ((partes[0]?.[0] ?? '') + (partes[1]?.[0] ?? '')).toUpperCase() || '?';
-  }
-
-  colorAvatar(nombre: string): string {
-    const paleta = ['#0b4db5', '#29a8e0', '#21b0a0', '#c98a00', '#e0782f', '#3fa34d', '#6a3fd1', '#d1435b'];
-    let h = 0;
-    for (const c of nombre) h = (h * 31 + c.charCodeAt(0)) | 0;
-    return paleta[Math.abs(h) % paleta.length]!;
   }
 
   // ---------- panel derecho: tareas ----------

@@ -10,6 +10,7 @@ import type { EstadoPermiso, Prisma, TipoPermiso } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { TIPOS_QUE_DESCUENTAN, VacacionesService } from '../vacaciones/vacaciones.service';
 import { AreasService } from '../config/areas.service';
+import { EMPLEADO_FOTO, FICHA_FOTO, fotoDeEmpleado } from '../fichas/foto-perfil';
 
 /** Filtros del historial. Todo opcional: sin filtros trae lo ultimo. */
 /**
@@ -72,11 +73,12 @@ const INCLUIR = {
       pin: true,
       areaId: true,
       sucursal: { select: { codigo: true, nombre: true } },
+      ...FICHA_FOTO,
     },
   },
-  solicitadoPor: { select: { nombreCompleto: true, email: true } },
-  aprobadoJefePor: { select: { nombreCompleto: true, email: true } },
-  aprobadoRrhhPor: { select: { nombreCompleto: true, email: true } },
+  solicitadoPor: { select: { nombreCompleto: true, email: true, ...EMPLEADO_FOTO } },
+  aprobadoJefePor: { select: { nombreCompleto: true, email: true, ...EMPLEADO_FOTO } },
+  aprobadoRrhhPor: { select: { nombreCompleto: true, email: true, ...EMPLEADO_FOTO } },
 } satisfies Prisma.PermisoInclude;
 
 /**
@@ -546,13 +548,14 @@ export class PermisosService {
         nombre: true,
         areaId: true,
         area: { select: { id: true, nombre: true, color: true } },
+        ...FICHA_FOTO,
       },
     });
     if (!empleado) throw new NotFoundException('Empleado no encontrado');
     // Quien la recibe: la cadena de mando del organigrama (ADR-024).
     const aprobador = await this.areas.aprobadorDe(u.empresaId, empleado.id, u.id);
     return {
-      empleado: { id: empleado.id, nombre: empleado.nombre },
+      empleado: { id: empleado.id, nombre: empleado.nombre, fotoUrl: fotoDeEmpleado(empleado) },
       area: empleado.area,
       jefes: (aprobador?.personas ?? []).map((p) => ({
         id: p.usuarioId!,
@@ -560,6 +563,7 @@ export class PermisosService {
         email: '',
         esSuplente: false,
         cargo: p.cargo,
+        fotoUrl: p.fotoUrl ?? null,
       })),
       // Como se llama la etapa: el cargo de arriba, o "Jefe de <area>".
       etapa: aprobador?.etiqueta ?? null,
@@ -597,7 +601,7 @@ export class PermisosService {
       db.permisoMensaje.findMany({
         where: { permisoId: id },
         orderBy: { creado: 'asc' },
-        include: { usuario: { select: { nombreCompleto: true, email: true, rol: true } } },
+        include: { usuario: { select: { nombreCompleto: true, email: true, rol: true, ...EMPLEADO_FOTO } } },
       }),
       permiso.empleado.areaId
         ? db.area.findUnique({
@@ -671,7 +675,7 @@ export class PermisosService {
     );
     const mensaje = await this.prisma.client.permisoMensaje.create({
       data: { permisoId: id, usuarioId: u.id, cuerpo },
-      include: { usuario: { select: { nombreCompleto: true, email: true, rol: true } } },
+      include: { usuario: { select: { nombreCompleto: true, email: true, rol: true, ...EMPLEADO_FOTO } } },
     });
     await this.auditar(u, id, 'permiso.mensaje');
     return mensaje;

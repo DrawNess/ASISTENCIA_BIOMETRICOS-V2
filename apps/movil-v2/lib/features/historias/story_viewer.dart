@@ -406,13 +406,7 @@ Future<void> mostrarHistoriaCelebraciones(BuildContext context, WidgetRef ref, L
         return Historia(
           cabecera: Row(
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-                alignment: Alignment.center,
-                child: Text(iniciales(nombre), style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
-              ),
+              InitialsAvatar(nombre, tam: 36, fotoUrl: c.fotoUrl, api: api, fondo: color, tinta: Colors.white),
               const SizedBox(width: 10),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

@@ -7,6 +7,7 @@ import {
 import type { UsuarioSesion } from '@asistencia/shared';
 import { tiene } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
+import { USUARIO_CON_FOTO } from '../fichas/foto-perfil';
 
 /** Ventana semanal de atencion: dia 0=lunes..6=domingo, horas HH:MM. */
 export interface VentanaCita {
@@ -86,7 +87,7 @@ export class CitasService {
   activas(u: UsuarioSesion) {
     return this.prisma.client.agendaCitas.findMany({
       where: { empresaId: u.empresaId, activa: true },
-      include: { dueno: { select: { id: true, nombreCompleto: true, email: true } } },
+      include: { dueno: { select: USUARIO_CON_FOTO } },
       orderBy: { titulo: 'asc' },
     });
   }
@@ -149,7 +150,7 @@ export class CitasService {
     await this.exigirHabilitadas(u.empresaId);
     const agenda = await this.prisma.client.agendaCitas.findFirst({
       where: { id: agendaId, empresaId: u.empresaId, activa: true },
-      include: { dueno: { select: { id: true, nombreCompleto: true, email: true } } },
+      include: { dueno: { select: USUARIO_CON_FOTO } },
     });
     if (!agenda) throw new NotFoundException('Agenda de citas no encontrada');
     if (agenda.duenoId === u.id) {

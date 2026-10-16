@@ -43,12 +43,12 @@ export interface MetricasDto {
   }>;
   llegadasPorHora: Array<{ hora: number; cantidad: number }>;
   ranking: {
-    masRetraso: Array<{ nombre: string; sucursal: string; minutos: number }>;
-    masPuntuales: Array<{ nombre: string; sucursal: string; diasPuntual: number }>;
+    masRetraso: Array<{ nombre: string; sucursal: string; fotoUrl?: string | null; minutos: number }>;
+    masPuntuales: Array<{ nombre: string; sucursal: string; fotoUrl?: string | null; diasPuntual: number }>;
   };
   horas: { trabajadas: number; esperadas: number; extras: number };
   dispositivos: Array<{ id: number; nombre: string; sucursal: string }>;
-  sinMarcarHoy: Array<{ nombre: string; sucursal: string; area: string | null }>;
+  sinMarcarHoy: Array<{ nombre: string; sucursal: string; area: string | null; fotoUrl?: string | null }>;
   permisosPendientes: number;
   equiposAlerta: Array<{
     nombre: string;

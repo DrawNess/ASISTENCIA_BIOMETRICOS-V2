@@ -221,6 +221,13 @@ export class FichaTrabajador implements OnInit {
 
   readonly subiendoFoto = signal(false);
 
+  /** Si es mi propia ficha, la barra de arriba muestra la foto nueva sin recargar. */
+  private alCambiarMiFoto(fotoUrl: string | null): void {
+    const id = this.empleadoId();
+    if (id !== null && id !== this.auth.usuario()?.empleadoId) return;
+    this.auth.usuario.update((u) => (u ? { ...u, fotoUrl } : u));
+  }
+
   private rutaFoto(): string {
     const id = this.empleadoId();
     return id ? `/empleados/${id}/foto` : '/mi-ficha/foto';
@@ -244,6 +251,7 @@ export class FichaTrabajador implements OnInit {
         base64: dataUrl.split(',')[1] ?? '',
       });
       this.f.update((f) => ({ ...f, fotoUrl: r.fotoUrl }));
+      this.alCambiarMiFoto(r.fotoUrl);
       this.toast.add({ severity: 'success', summary: 'Foto actualizada', detail: 'Ya se ve en el Inicio y en el tablón.' });
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'No se pudo subir la foto', detail: msg(e) });
@@ -256,6 +264,7 @@ export class FichaTrabajador implements OnInit {
     try {
       await this.api.del(this.rutaFoto());
       this.f.update((f) => ({ ...f, fotoUrl: null }));
+      this.alCambiarMiFoto(null);
       this.toast.add({ severity: 'success', summary: 'Foto quitada' });
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'No se pudo quitar', detail: msg(e) });

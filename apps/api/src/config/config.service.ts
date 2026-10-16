@@ -184,7 +184,7 @@ export class ConfigService {
             pin: true,
             areaId: true,
             sucursal: { select: { codigo: true } },
-            ficha: { select: { cargo: true } },
+            ficha: { select: { cargo: true, fotoUrl: true } },
             usuario: { select: { id: true } },
           },
           orderBy: { nombre: 'asc' },
@@ -198,8 +198,11 @@ export class ConfigService {
     const areaDe = new Map(areas.map((a) => [a.id, a]));
     const clave = (x: string) => x.trim().toLowerCase();
     const cargoDeUsuario = new Map<number, string | null>();
+    const fotoDeUsuario = new Map<number, string | null>();
     for (const e of personas) {
-      if (e.usuario) cargoDeUsuario.set(e.usuario.id, e.ficha?.cargo?.trim() || null);
+      if (!e.usuario) continue;
+      cargoDeUsuario.set(e.usuario.id, e.ficha?.cargo?.trim() || null);
+      fotoDeUsuario.set(e.usuario.id, e.ficha?.fotoUrl ?? null);
     }
     const personaDe = (e: (typeof personas)[number]) => ({
       id: e.id,
@@ -209,6 +212,7 @@ export class ConfigService {
       areaId: e.areaId,
       areaNombre: e.areaId !== null ? (areaDe.get(e.areaId)?.nombre ?? null) : null,
       usuarioId: e.usuario?.id ?? null,
+      fotoUrl: e.ficha?.fotoUrl ?? null,
       jefeDirecto: this.areas.describirSuperior(jefesDirectos.get(e.id) ?? null),
       aprueba: this.areas.describirAprobador(aprobadores.get(e.id) ?? null),
     });
@@ -263,7 +267,7 @@ export class ConfigService {
     }
     return {
       empresa: empresa?.nombre ?? '',
-      rrhh: rrhh.map((r) => ({ ...r, cargo: cargoDeUsuario.get(r.id) ?? null })),
+      rrhh: rrhh.map((r) => ({ ...r, cargo: cargoDeUsuario.get(r.id) ?? null, fotoUrl: fotoDeUsuario.get(r.id) ?? null })),
       areas,
       cargos,
       sinCargo,

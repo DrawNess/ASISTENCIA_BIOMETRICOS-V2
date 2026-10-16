@@ -9,11 +9,13 @@ import { SelectModule } from 'primeng/select';
 import { DashboardBase } from './dashboard-base';
 import { RankingPuntualidad } from './ranking-puntualidad';
 import { MarcaFueraDialog } from '../marcas-fuera/marca-fuera-dialog';
+import { Avatar } from '../../core/avatar';
 
 /** Dashboard completo: todo el analisis detallado (menu Dashboard). */
 @Component({
   selector: 'app-dashboard',
   imports: [
+    Avatar,
     DatePipe,
     RouterLink,
     FormsModule,

@@ -9,6 +9,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { AuthService } from '../../core/auth.service';
 import { Calificacion, esAprobacionFinal } from './calificacion';
 import { ApiService } from '../../core/api.service';
+import { Avatar, fotoDe } from '../../core/avatar';
 import { pasosPermiso, type Paso } from './permiso-camino';
 import { PermisoHistorial } from './permiso-historial';
 import { AusenciasNav } from './ausencias-nav';
@@ -20,14 +21,13 @@ import {
   diasCorridos,
   duracion,
   estiloTipo,
-  fotoEmpleado,
   haceCuanto,
   pillEstado,
   rangoFechas,
   type EstiloTipo,
   type Pill,
 } from './permiso-vista';
-import { dias, iniciales, type DetalleVacacionDto } from '../vacaciones/vacaciones-modelo';
+import { dias, type DetalleVacacionDto } from '../vacaciones/vacaciones-modelo';
 import {
   bs,
   estiloAdelanto,
@@ -70,7 +70,7 @@ export interface PermisoDto {
   aprobadoRrhhEn: string | null;
   /** Quienes quedaron anotados para la etapa 1 al crearla (ADR-024). */
   aprobadorUsuarioIds: number[];
-  empleado: { id: number; nombre: string; pin: string; sucursal: { codigo: string } };
+  empleado: { id: number; nombre: string; pin: string; sucursal: { codigo: string }; ficha?: { fotoUrl?: string | null } | null };
   solicitadoPor: { nombreCompleto: string | null; email: string };
   /** Si el area tiene jefe; si no, el camino salta esa etapa. */
   tieneJefe: boolean;
@@ -116,7 +116,7 @@ function grupoPermiso(estado: PermisoDto['estado']): string {
  */
 @Component({
   selector: 'app-permisos',
-  imports: [RouterLink, FormsModule, DialogModule, ButtonModule, InputTextModule, PermisoHistorial, AusenciasNav, Calificacion],
+  imports: [RouterLink, FormsModule, DialogModule, ButtonModule, InputTextModule, PermisoHistorial, AusenciasNav, Calificacion, Avatar],
   templateUrl: './permisos.html',
 })
 export class Permisos implements OnInit {
@@ -165,8 +165,6 @@ export class Permisos implements OnInit {
   readonly vacaciones = signal<DetalleVacacionDto | null>(null);
   /** Días hábiles de mis vacaciones pendientes; null mientras no se sepa. */
   readonly enTramite = signal<number | null>(null);
-  /** Empleados sin foto: van las iniciales. */
-  readonly sinFoto = signal<ReadonlySet<number>>(new Set());
 
   readonly esAprobador = computed(() => this.auth.rol() !== 'trabajador' || this.apruebaAdelantos);
 
@@ -176,8 +174,7 @@ export class Permisos implements OnInit {
   readonly pestana = signal<Pestana>(pestanaDe(this.ruta.snapshot.queryParamMap.get('pestana')));
 
   readonly dias = dias;
-  readonly iniciales = iniciales;
-  readonly foto = fotoEmpleado;
+  readonly fotoDe = fotoDe;
   readonly estiloTipo = estiloTipo;
 
   readonly grupos = computed(() => {
@@ -340,10 +337,6 @@ export class Permisos implements OnInit {
   imprimir(p: PermisoDto, e: Event): void {
     e.stopPropagation();
     void this.router.navigate(['/permisos', p.id], { queryParams: { imprimir: 1 } });
-  }
-
-  sinFotoDe(empleadoId: number): void {
-    this.sinFoto.update((s) => new Set(s).add(empleadoId));
   }
 
   /** "Rechazar" de la bandeja: el mismo diálogo con motivo obligatorio. */

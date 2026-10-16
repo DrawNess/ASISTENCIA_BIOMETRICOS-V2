@@ -277,6 +277,8 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
         for (final p in b.permisos)
           _TarjetaAprobar(
             nombre: p.empleadoNombre,
+            foto: p.empleadoFoto,
+            api: ref.watch(apiProvider),
             detalle: '${p.tipoTexto} · ${p.medioDia ? '${diaCortoMayus(p.desde)} · medio día' : rangoCorto(p.desde, p.hasta)}',
             chip: '${dias(p.dias)} d',
             motivo: p.motivo,
@@ -286,6 +288,8 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
         for (final a in b.adelantos)
           _TarjetaAprobar(
             nombre: a.empleadoNombre,
+            foto: a.empleadoFoto,
+            api: ref.watch(apiProvider),
             detalle: '${a.tipoTexto} · ${a.esPrestamo ? '${bs(a.monto)} en ${a.cuotas} cuotas' : bs(a.monto)}',
             chip: a.limite == 'pasa' ? 'Pasa el tope' : (a.limite == 'dentro' ? 'En el tope' : bs(a.monto)),
             chipTono: a.limite == 'pasa' ? TonoChip.ora : TonoChip.yel,
@@ -412,8 +416,10 @@ class Pasos extends StatelessWidget {
 
 /// Por aprobar: avatar, nombre, tipo y fechas, chip con los dias, Rechazar y Aprobar.
 class _TarjetaAprobar extends StatefulWidget {
-  const _TarjetaAprobar({required this.nombre, required this.detalle, required this.chip, required this.motivo, required this.alRechazar, required this.alAprobar, this.chipTono = TonoChip.yel});
+  const _TarjetaAprobar({required this.nombre, required this.detalle, required this.chip, required this.motivo, required this.alRechazar, required this.alAprobar, required this.api, this.foto, this.chipTono = TonoChip.yel});
   final String nombre;
+  final String? foto;
+  final Api api;
   final String detalle;
   final String chip;
   final TonoChip chipTono;
@@ -450,7 +456,7 @@ class _TarjetaAprobarState extends State<_TarjetaAprobar> {
         children: [
           Row(
             children: [
-              InitialsAvatar(widget.nombre, tam: 40),
+              InitialsAvatar(widget.nombre, tam: 40, fotoUrl: widget.foto, api: widget.api),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

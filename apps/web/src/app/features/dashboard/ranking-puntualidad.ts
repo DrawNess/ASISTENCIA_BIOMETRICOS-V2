@@ -1,4 +1,5 @@
 import { Component, computed, input } from '@angular/core';
+import { Avatar } from '../../core/avatar';
 import type { MetricasDto } from './dashboard-base';
 
 const PALETA = ['#004ab1', '#29a8e0', '#21b0a0', '#f5c33b', '#f28c38', '#6abf69', '#8b7fd4', '#e05d5d'];
@@ -6,6 +7,7 @@ const PALETA = ['#004ab1', '#29a8e0', '#21b0a0', '#f5c33b', '#f28c38', '#6abf69'
 /** Leaderboard de puntualidad (mas retraso / mas puntuales) con barras + avatares. */
 @Component({
   selector: 'app-ranking-puntualidad',
+  imports: [Avatar],
   templateUrl: './ranking-puntualidad.html',
 })
 export class RankingPuntualidad {
@@ -21,15 +23,6 @@ export class RankingPuntualidad {
   /** Ancho de la barra en % (minimo 6% para que siempre se vea). */
   pct(valor: number, max: number): number {
     return Math.max(6, Math.round((valor / max) * 100));
-  }
-
-  iniciales(nombre: string): string {
-    return nombre
-      .split(/[\s.,_]+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((p) => p[0]?.toUpperCase() ?? '')
-      .join('');
   }
 
   /** Color estable por nombre (variedad tipo leaderboard). */

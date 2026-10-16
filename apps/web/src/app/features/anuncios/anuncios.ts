@@ -19,6 +19,7 @@ import { AnuncioDialogo } from './anuncio-dialogo';
 import { EncuadreFoto } from './encuadre-foto';
 import { CENTRADO, estiloEncuadre, type Encuadre } from './formato-anuncio';
 import { pleno } from '../../core/colores';
+import { Avatar } from '../../core/avatar';
 
 const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -71,6 +72,7 @@ interface FotoLista {
 @Component({
   selector: 'app-anuncios',
   imports: [
+    Avatar,
     DatePipe,
     FormsModule,
     ButtonModule,
@@ -346,15 +348,8 @@ export class Anuncios implements OnInit {
     return u?.nombreCompleto || u?.email || '';
   }
 
-  misIniciales(): string {
-    return (
-      this.miNombre()
-        .split(/[\s@.]+/)
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((p) => p[0]?.toUpperCase() ?? '')
-        .join('') || '?'
-    );
+  miFoto(): string | null {
+    return this.auth.usuario()?.fotoUrl ?? null;
   }
 
   miColor(): string {

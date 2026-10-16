@@ -24,9 +24,10 @@ import { FiniquitoService } from '../kardex/finiquito.service';
 import { ErpAdelantosService } from '../integraciones/erp-adelantos.service';
 import { ErpColaService } from '../integraciones/erp-cola.service';
 import { ErpnextCliente, ErrorDelErp, sinMetodo } from '../integraciones/erpnext.cliente';
+import { FICHA_FOTO, fotoDeEmpleado } from '../fichas/foto-perfil';
 
 const INCLUIR = {
-  empleado: { select: { id: true, nombre: true, area: { select: { nombre: true } }, sucursal: { select: { codigo: true } } } },
+  empleado: { select: { id: true, nombre: true, area: { select: { nombre: true } }, sucursal: { select: { codigo: true } }, ...FICHA_FOTO } },
   resueltoPor: { select: { nombreCompleto: true, email: true } },
   rrhhRespuestaPor: { select: { nombreCompleto: true, email: true } },
 } satisfies Prisma.AdelantoInclude;
@@ -446,7 +447,13 @@ export class AdelantosService {
       const envio = envioDe.get(`adelanto:${a.id}`);
       return {
         id: a.id,
-        empleado: { id: a.empleado.id, nombre: a.empleado.nombre, area: a.empleado.area?.nombre ?? null, sucursal: a.empleado.sucursal.codigo },
+        empleado: {
+          id: a.empleado.id,
+          nombre: a.empleado.nombre,
+          area: a.empleado.area?.nombre ?? null,
+          sucursal: a.empleado.sucursal.codigo,
+          fotoUrl: fotoDeEmpleado(a.empleado),
+        },
         monto: Number(a.monto),
         // Un prestamo: en cuantas cuotas y de cuanto (ADR-062).
         cuotas: a.cuotas,

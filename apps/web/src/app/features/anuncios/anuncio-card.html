@@ -501,8 +501,8 @@
       @if (!anuncio().archivado) {
         <!-- Escribir: siempre a la vista (abajo de la columna en el modo Instagram) -->
         <div class="border-gx-border-soft bg-gx-surface flex items-center gap-2 border-t px-5 py-3" [class.sticky]="dos" [class.bottom-0]="dos">
-          <span class="grid size-8 shrink-0 place-items-center rounded-full text-[0.6rem] font-bold text-white" [style.background]="colorDe(yo())">{{ iniciales(yo()) }}</span>
-          <input pInputText class="min-w-0 flex-1 rounded-full!" placeholder="Escribi un comentario..." maxlength="1000" [(ngModel)]="nuevoComentario" (keyup.enter)="comentar()" aria-label="Escribi un comentario" />
+          <app-avatar [nombre]="nombreDe(yo())" [fotoUrl]="yo().fotoUrl" [tam]="32" [fondo]="colorDe(yo())" />
+          <input pInputText class="min-w-0 flex-1 rounded-full!" placeholder="Escribe un comentario…" maxlength="1000" [(ngModel)]="nuevoComentario" (keyup.enter)="comentar()" aria-label="Escribe un comentario" />
           <button type="button" class="bg-gx-primary grid size-9 shrink-0 cursor-pointer place-items-center rounded-full text-white transition disabled:cursor-default disabled:opacity-40" aria-label="Enviar comentario" [disabled]="!nuevoComentario.trim() || enviandoComentario()" (click)="comentar()">
             <i class="pi pi-send text-sm"></i>
           </button>

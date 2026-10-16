@@ -19,6 +19,8 @@ export interface UsuarioSesion {
   canEditMarks: boolean;
   /** Permisos efectivos (ADR-029): lo que la API le deja hacer y la pantalla le muestra. */
   permisos: string[];
+  /** Foto de perfil (la de su ficha); viene en /auth/me y en el login, no en cada pedido. */
+  fotoUrl?: string | null;
 }
 
 /**

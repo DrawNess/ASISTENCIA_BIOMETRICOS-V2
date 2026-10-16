@@ -135,11 +135,6 @@ export function haceCuanto(iso: string, ahora = Date.now()): string {
   return `hace ${meses} ${meses === 1 ? 'mes' : 'meses'}`;
 }
 
-/** La foto de la ficha: la misma dirección que usa el resto de la app (sin foto, 404 y van las iniciales). */
-export function fotoEmpleado(empleadoId: number): string {
-  return `/api/v1/empleados/${empleadoId}/foto`;
-}
-
 /** "OFICINA_CENTRAL" -> "Oficina Central" */
 export function nombreSucursal(nombre: string | undefined, codigo: string): string {
   if (!nombre) return codigo;

@@ -65,10 +65,13 @@
         @for (m of marcas(); track m.id) {
           <article class="pm-card mf-card">
             <div class="flex items-start justify-between gap-2">
-              <div>
-                <strong>{{ m.empleado.nombre }}</strong>
-                <div class="pm-muted text-sm">
-                  {{ unir(m.empleado.cargo, m.empleado.area, m.empleado.sucursal) }}
+              <div class="flex min-w-0 items-start gap-2.5">
+                <app-avatar [nombre]="m.empleado.nombre" [fotoUrl]="img(m.empleado.fotoPerfil)" [tam]="36" />
+                <div class="min-w-0">
+                  <strong>{{ m.empleado.nombre }}</strong>
+                  <div class="pm-muted text-sm">
+                    {{ unir(m.empleado.cargo, m.empleado.area, m.empleado.sucursal) }}
+                  </div>
                 </div>
               </div>
               <a
@@ -221,8 +224,13 @@
               @for (p of personas(); track p.usuarioId) {
                 <tr>
                   <td>
-                    <strong>{{ p.nombre }}</strong>
-                    <div class="pm-muted text-xs">{{ unir(p.cargo, p.area, p.sucursal) }}</div>
+                    <div class="flex items-center gap-2.5">
+                      <app-avatar [nombre]="p.nombre" [fotoUrl]="p.fotoUrl" [tam]="32" />
+                      <div class="min-w-0">
+                        <strong>{{ p.nombre }}</strong>
+                        <div class="pm-muted text-xs">{{ unir(p.cargo, p.area, p.sucursal) }}</div>
+                      </div>
+                    </div>
                   </td>
                   <td class="whitespace-nowrap">
                     @if (p.habilitado) {

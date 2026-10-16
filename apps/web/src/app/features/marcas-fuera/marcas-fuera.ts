@@ -15,6 +15,7 @@ import {
   type MarcaFueraFila,
   type PersonaCelularDto,
 } from './modelo';
+import { Avatar } from '../../core/avatar';
 
 /** GET /marcas-fuera: una marca hecha desde el celular, fuera de la oficina (ADR-066). */
 interface MarcaFuera extends MarcaFueraFila {
@@ -35,7 +36,7 @@ interface MarcaFuera extends MarcaFueraFila {
  */
 @Component({
   selector: 'app-marcas-fuera',
-  imports: [FormsModule, DialogModule, SelectModule, RouterLink],
+  imports: [Avatar, FormsModule, DialogModule, SelectModule, RouterLink],
   templateUrl: './marcas-fuera.html',
   styles: `
     .mf-grid {

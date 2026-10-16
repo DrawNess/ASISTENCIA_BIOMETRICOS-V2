@@ -7,9 +7,9 @@ import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { ApiService } from '../../core/api.service';
+import { Avatar } from '../../core/avatar';
 import { bs, estiloAdelanto, montoTexto, pillAdelanto, type AdelantoDto } from './adelanto-vista';
-import { diaMesHora, fotoEmpleado } from './permiso-vista';
-import { iniciales } from '../vacaciones/vacaciones-modelo';
+import { diaMesHora } from './permiso-vista';
 
 /** GET /adelantos/:id */
 interface DetalleAdelanto extends Omit<AdelantoDto, 'debe' | 'limite'> {
@@ -82,7 +82,7 @@ const ESTADO_ERP: Record<string, string> = {
  */
 @Component({
   selector: 'app-adelanto-detalle',
-  imports: [RouterLink, DatePipe, ButtonModule, DialogModule, InputTextModule],
+  imports: [RouterLink, DatePipe, ButtonModule, DialogModule, InputTextModule, Avatar],
   templateUrl: './adelanto-detalle.html',
 })
 export class AdelantoDetalle implements OnInit {
@@ -99,12 +99,9 @@ export class AdelantoDetalle implements OnInit {
   readonly motivoRechazo = signal('');
   readonly respondiendo = signal(false);
   readonly respuesta = signal('');
-  readonly sinFoto = signal(false);
 
   readonly bs = bs;
   readonly montoTexto = montoTexto;
-  readonly foto = fotoEmpleado;
-  readonly iniciales = iniciales;
 
   readonly estilo = computed(() => estiloAdelanto(this.a() ?? { cuotas: 1 }));
   readonly pill = computed(() => {

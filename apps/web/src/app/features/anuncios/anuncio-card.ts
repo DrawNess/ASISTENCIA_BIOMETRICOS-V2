@@ -26,6 +26,7 @@ import { ApiService } from '../../core/api.service';
 import { pleno, suave } from '../../core/colores';
 import { estiloEncuadre, partesTexto } from './formato-anuncio';
 import { AuthService } from '../../core/auth.service';
+import { Avatar } from '../../core/avatar';
 
 export interface AnuncioDto {
   id: number;
@@ -106,7 +107,7 @@ const DIAS = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 's
  */
 @Component({
   selector: 'app-anuncio-card',
-  imports: [DatePipe, NgTemplateOutlet, FormsModule, ButtonModule, DialogModule, InputTextModule, MenuModule],
+  imports: [Avatar, DatePipe, NgTemplateOutlet, FormsModule, ButtonModule, DialogModule, InputTextModule, MenuModule],
   templateUrl: './anuncio-card.html',
   // El host ocupa el alto que le da el contenedor (cuadrado en el carrusel y la grilla)
   host: { class: 'block h-full min-h-0' },
@@ -485,9 +486,9 @@ export class AnuncioCard {
     return PALETA[Math.abs(h) % PALETA.length]!;
   }
 
-  yo(): { nombreCompleto: string | null; email: string } {
+  yo(): { nombreCompleto: string | null; email: string; fotoUrl: string | null } {
     const u = this.auth.usuario();
-    return { nombreCompleto: u?.nombreCompleto ?? null, email: u?.email ?? '' };
+    return { nombreCompleto: u?.nombreCompleto ?? null, email: u?.email ?? '', fotoUrl: u?.fotoUrl ?? null };
   }
 
   miComentario(c: ComentarioDto): boolean {

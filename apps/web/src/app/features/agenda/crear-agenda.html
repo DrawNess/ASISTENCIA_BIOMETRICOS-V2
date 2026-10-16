@@ -75,12 +75,7 @@
           >
             <ng-template #item let-u>
               <span class="flex items-center gap-2">
-                <span
-                  class="grid size-7 shrink-0 place-items-center rounded-full text-[0.65rem] font-bold text-white"
-                  [style.background]="colorDe(u)"
-                >
-                  {{ iniciales(u) }}
-                </span>
+                <app-avatar [nombre]="nombre(u)" [fotoUrl]="fotoDe(u)" [tam]="28" [fondo]="colorDe(u)" />
                 <span class="min-w-0">
                   <span class="block text-sm leading-tight">{{ nombre(u) }}</span>
                   <span class="text-gx-muted block text-xs leading-tight">{{ u.email }}</span>
@@ -121,12 +116,7 @@
             </ng-template>
             <ng-template #item let-a>
               <span class="flex items-center gap-2">
-                <span
-                  class="grid size-7 shrink-0 place-items-center rounded-full text-[0.65rem] font-bold text-white"
-                  [style.background]="colorDe(a.dueno)"
-                >
-                  {{ iniciales(a.dueno) }}
-                </span>
+                <app-avatar [nombre]="nombre(a.dueno)" [fotoUrl]="fotoDe(a.dueno)" [tam]="28" [fondo]="colorDe(a.dueno)" />
                 <span class="min-w-0">
                   <span class="block text-sm leading-tight">{{ a.titulo }}</span>
                   <span class="text-gx-muted block text-xs leading-tight">
@@ -341,12 +331,7 @@
         >
           <ng-template #item let-u>
             <span class="flex items-center gap-2">
-              <span
-                class="grid size-7 shrink-0 place-items-center rounded-full text-[0.65rem] font-bold text-white"
-                [style.background]="colorDe(u)"
-              >
-                {{ iniciales(u) }}
-              </span>
+              <app-avatar [nombre]="nombre(u)" [fotoUrl]="fotoDe(u)" [tam]="28" [fondo]="colorDe(u)" />
               <span class="min-w-0">
                 <span class="block text-sm leading-tight">{{ nombre(u) }}</span>
                 <span class="text-gx-muted block text-xs leading-tight">{{ u.email }}</span>
@@ -360,12 +345,7 @@
       @if (detalle(); as d) {
         <div class="border-gx-border-soft flex flex-col gap-1.5 rounded-lg border p-2.5">
           <div class="flex items-center gap-2">
-            <span
-              class="grid size-7 shrink-0 place-items-center rounded-full text-[0.65rem] font-bold text-white"
-              [style.background]="colorDe(d.creadoPor)"
-            >
-              {{ iniciales(d.creadoPor) }}
-            </span>
+            <app-avatar [nombre]="nombre(d.creadoPor)" [fotoUrl]="fotoDe(d.creadoPor)" [tam]="28" [fondo]="colorDe(d.creadoPor)" />
             <span class="min-w-0 flex-1">
               <span class="block text-sm leading-tight font-semibold">
                 {{ nombre(d.creadoPor) }}
@@ -386,12 +366,7 @@
           @for (p of d.participantes; track p.usuarioId) {
             @if (p.usuarioId !== d.creadoPorId) {
               <div class="flex items-center gap-2">
-                <span
-                  class="grid size-7 shrink-0 place-items-center rounded-full text-[0.65rem] font-bold text-white"
-                  [style.background]="colorDe(p.usuario)"
-                >
-                  {{ iniciales(p.usuario) }}
-                </span>
+                <app-avatar [nombre]="nombre(p.usuario)" [fotoUrl]="fotoDe(p.usuario)" [tam]="28" [fondo]="colorDe(p.usuario)" />
                 <span class="min-w-0 flex-1 truncate text-sm">{{ nombre(p.usuario) }}</span>
                 <span
                   class="rounded px-1.5 py-0.5 text-[0.65rem] font-bold uppercase"

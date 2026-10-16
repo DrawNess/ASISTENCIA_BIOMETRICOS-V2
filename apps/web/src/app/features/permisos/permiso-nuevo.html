@@ -30,13 +30,7 @@
           @let p = persona();
           @if (esGestor()) {
             <div class="pn-persona-sel">
-              <span class="pm-foto pn-foto-30" aria-hidden="true">
-                @if (p && !sinFoto().has(p.id)) {
-                  <img [src]="foto(p.id)" alt="" (error)="sinFotoDe(p.id)" />
-                } @else {
-                  {{ iniciales(p?.nombre ?? '?') }}
-                }
-              </span>
+              <app-avatar class="pm-foto pn-foto-30" [nombre]="p?.nombre ?? '?'" [fotoUrl]="p?.fotoUrl" [tam]="30" fondo="#d6e6ff" tinta="#0b4db5" />
               <p-select
                 appendTo="body"
                 formControlName="empleadoId"
@@ -64,9 +58,7 @@
                 </ng-template>
                 <ng-template #item let-e>
                   <span class="pn-opcion">
-                    <span class="pm-foto pn-foto-26" aria-hidden="true">{{
-                      iniciales(e.nombre)
-                    }}</span>
+                    <app-avatar class="pn-foto-26" [nombre]="e.nombre" [fotoUrl]="e.fotoUrl" [tam]="26" fondo="#d6e6ff" tinta="#0b4db5" />
                     <strong>{{ e.nombre }}</strong>
                     @if (e.area) {
                       <span class="pm-muted">· {{ e.area.nombre }}</span>
@@ -78,13 +70,7 @@
             <span class="pn-ayuda">Puedes registrar la solicitud a nombre de otra persona.</span>
           } @else if (p) {
             <div class="pn-caja-persona">
-              <span class="pm-foto pn-foto-30" aria-hidden="true">
-                @if (!sinFoto().has(p.id)) {
-                  <img [src]="foto(p.id)" alt="" (error)="sinFotoDe(p.id)" />
-                } @else {
-                  {{ iniciales(p.nombre) }}
-                }
-              </span>
+              <app-avatar class="pm-foto pn-foto-30" [nombre]="p.nombre" [fotoUrl]="p.fotoUrl" [tam]="30" fondo="#d6e6ff" tinta="#0b4db5" />
               <span
                 ><strong>{{ p.nombre }}</strong>
                 @if (p.area) {
@@ -662,9 +648,7 @@
             @if (primerDestino(); as d) {
               <div class="pn-eslabon">
                 <span class="pn-cn">1</span>
-                <span class="pm-foto pn-foto-30" aria-hidden="true">{{
-                  inicialesDe(d.quien)
-                }}</span>
+                <app-avatar class="pm-foto pn-foto-30" [nombre]="nombre(d.quien)" [fotoUrl]="d.quien.fotoUrl" [tam]="30" fondo="#d6e6ff" tinta="#0b4db5" />
                 <span class="pn-eslabon-texto"
                   ><strong>{{ nombre(d.quien) }}</strong
                   ><span class="pm-muted">{{ d.etapa }}</span></span

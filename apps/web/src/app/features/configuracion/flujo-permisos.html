@@ -72,16 +72,14 @@
           </div>
           <div class="bg-gx-surface px-4 py-2.5">
             <div class="text-gx-muted text-[0.58rem] font-semibold tracking-wider uppercase">
-              RRHH · aprobacion final de permisos
+              RR.HH. · aprobacion final de permisos
             </div>
             @if (node.data.rrhh.length === 0) {
-              <div class="text-gx-danger mt-1 text-xs font-semibold">Sin nadie con rol RRHH</div>
+              <div class="text-gx-danger mt-1 text-xs font-semibold">Sin nadie con rol RR.HH.</div>
             } @else {
               @for (r of node.data.rrhh; track r.id) {
                 <div class="mt-1 flex items-center justify-center gap-1.5">
-                  <span class="bg-gx-navy flex size-5 shrink-0 items-center justify-center rounded-full text-[0.55rem] font-bold text-white">
-                    {{ iniciales(r) }}
-                  </span>
+                  <app-avatar [nombre]="nombre(r)" [fotoUrl]="r.fotoUrl" [tam]="24" fondo="var(--color-gx-navy)" />
                   <span class="text-xs font-semibold">{{ nombre(r) }}</span>
                   @if (r.cargo) {
                     <span class="text-gx-muted text-[0.62rem]">· {{ r.cargo }}</span>
@@ -161,13 +159,7 @@
                     (dragend)="onDragEnd()"
                     [title]="p.nombre + ' · ' + p.sucursal + '-' + p.pin + ' · arrastra a otro cargo para cambiarlo'"
                   >
-                    <span
-                      class="flex size-5 shrink-0 items-center justify-center rounded-full text-[0.55rem] font-bold"
-                      [style.background]="suave(c.color, 35)"
-                      [style.color]="pleno(c.color)"
-                    >
-                      {{ iniciales(p) }}
-                    </span>
+                    <app-avatar [nombre]="p.nombre" [fotoUrl]="p.fotoUrl" [tam]="24" [fondo]="suave(c.color, 35)" [tinta]="pleno(c.color)" />
                     <span class="text-gx-ink min-w-0 flex-1 truncate text-[0.72rem] font-medium">{{ p.nombre }}</span>
                     @if (enOtraArea(p, c)) {
                       <i class="pi pi-exclamation-triangle text-gx-warn text-[0.55rem]" [title]="'Su registro esta en ' + (p.areaNombre || 'sin area')"></i>
@@ -227,9 +219,7 @@
                   (dragend)="onDragEnd()"
                   [title]="p.nombre + ' · ' + (p.areaNombre || 'sin area')"
                 >
-                  <span class="bg-gx-warn/25 text-gx-warn flex size-5 shrink-0 items-center justify-center rounded-full text-[0.55rem] font-bold">
-                    {{ iniciales(p) }}
-                  </span>
+                  <app-avatar [nombre]="p.nombre" [fotoUrl]="p.fotoUrl" [tam]="24" fondo="color-mix(in srgb, var(--color-gx-warn) 25%, transparent)" tinta="var(--color-gx-warn)" />
                   <span class="text-gx-ink min-w-0 flex-1 truncate text-[0.72rem] font-medium">{{ p.nombre }}</span>
                   <span
                     class="text-gx-muted hover:text-gx-primary shrink-0 opacity-0 group-hover:opacity-100"
@@ -334,9 +324,7 @@
       <div class="max-h-64 overflow-y-auto">
         @for (p of c.personas; track p.id) {
           <div class="border-gx-border-soft flex items-center gap-2 border-b py-1.5 last:border-0">
-            <span class="bg-gx-active text-gx-primary flex size-7 shrink-0 items-center justify-center rounded-full text-[0.6rem] font-bold">
-              {{ iniciales(p) }}
-            </span>
+            <app-avatar [nombre]="p.nombre" [fotoUrl]="p.fotoUrl" [tam]="32" fondo="var(--color-gx-active)" tinta="var(--color-gx-primary)" />
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5">
                 <span class="truncate text-sm">{{ p.nombre }}</span>

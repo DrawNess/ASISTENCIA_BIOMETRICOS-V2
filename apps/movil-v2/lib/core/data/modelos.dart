@@ -358,6 +358,7 @@ class Permiso {
           : (j['aprobadorUsuarioIds'] is List && (j['aprobadorUsuarioIds'] as List).isNotEmpty),
       empleadoId = entero(mapa(j['empleado'])?['id']),
       empleadoNombre = texto(mapa(j['empleado'])?['nombre']) ?? '',
+      empleadoFoto = texto(mapa(mapa(j['empleado'])?['ficha'])?['fotoUrl']),
       puedoAprobarEtapa1 = siNo(j['puedoAprobarEtapa1']),
       aprobadoJefePor = _nombre(j['aprobadoJefePor']),
       aprobadoRrhhPor = _nombre(j['aprobadoRrhhPor']),
@@ -389,6 +390,8 @@ class Permiso {
   final bool tieneJefe;
   final int empleadoId;
   final String empleadoNombre;
+  /// Foto de perfil (la de su ficha), para la tarjeta de Por aprobar.
+  final String? empleadoFoto;
   final bool puedoAprobarEtapa1;
   final String? aprobadoJefePor;
   final String? aprobadoRrhhPor;
@@ -434,6 +437,7 @@ class Adelanto {
       creado = texto(j['creado']) ?? '',
       rechazoMotivo = texto(j['rechazoMotivo']),
       empleadoNombre = texto(mapa(j['empleado'])?['nombre']) ?? '',
+      empleadoFoto = texto(mapa(j['empleado'])?['fotoUrl']),
       empleadoId = entero(mapa(j['empleado'])?['id']),
       devuelto = numero(j['devuelto']),
       limite = texto(j['limite'] is String ? j['limite'] : null),
@@ -450,6 +454,8 @@ class Adelanto {
   final String creado;
   final String? rechazoMotivo;
   final String empleadoNombre;
+  /// Foto de perfil (la de su ficha), para la tarjeta de Por aprobar.
+  final String? empleadoFoto;
   final int empleadoId;
   final double devuelto;
   final String? limite;

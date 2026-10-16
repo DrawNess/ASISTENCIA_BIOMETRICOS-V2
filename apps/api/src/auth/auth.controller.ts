@@ -81,8 +81,8 @@ export class AuthController {
 
   @Get('me')
   @UseGuards(SessionGuard)
-  me(@UsuarioActual() usuario: UsuarioSesion): UsuarioSesion {
-    return usuario;
+  me(@UsuarioActual() usuario: UsuarioSesion): Promise<UsuarioSesion> {
+    return this.auth.conFotoPerfil(usuario);
   }
 
   @Post('logout')

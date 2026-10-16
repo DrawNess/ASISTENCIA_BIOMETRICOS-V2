@@ -12,6 +12,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AreasService } from '../config/areas.service';
 import { EventosService } from '../agenda/eventos.service';
 import { RecordatoriosService } from '../agenda/recordatorios.service';
+import { conFoto, USUARIO_CON_FOTO } from '../fichas/foto-perfil';
 
 export interface Encuadre {
   x: number;
@@ -818,23 +819,6 @@ export class AnunciosService {
       },
     });
   }
-}
-
-/** Usuario con su foto corporativa (de la ficha del empleado), para autores y comentarios. */
-const USUARIO_CON_FOTO = {
-  id: true,
-  nombreCompleto: true,
-  email: true,
-  empleado: { select: { ficha: { select: { fotoUrl: true } } } },
-} as const;
-
-function conFoto(u: {
-  id: number;
-  nombreCompleto: string | null;
-  email: string;
-  empleado: { ficha: { fotoUrl: string | null } | null } | null;
-}) {
-  return { id: u.id, nombreCompleto: u.nombreCompleto, email: u.email, fotoUrl: u.empleado?.ficha?.fotoUrl ?? null };
 }
 
 const INCLUIR = {

@@ -202,7 +202,7 @@ Se muestra si `permisos` incluye `reportes.ver`.
 // Lo que usa el Inicio (la respuesta trae además ayer, porSucursal, porArea, tendencia, ranking, horas, equiposAlerta...)
 {
   hoy: { presentes; sinMarcar; conPermiso; ausentes; retrasos; minutosRetraso; horasExtra: number };
-  sinMarcarHoy: Array<{ nombre; sucursal; area: string | null; fotoUrl: string | null }>;   // "No han fichado"
+  sinMarcarHoy: Array<{ nombre; sucursal; area: string | null; fotoUrl: string | null }>;   // "Sin marcar"
   trabajandoHoy: {                         // según dónde marcó la primera marca del día
     enSuOficina: PersonaTrabajando[]; enOtraSucursal: PersonaTrabajando[];
     fueraDeOficina: PersonaTrabajando[];   // origen 'movil' (nada lo genera todavía)

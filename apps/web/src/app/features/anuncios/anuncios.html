@@ -61,7 +61,7 @@
         <!-- Publicar: como en una red social -->
         <section class="an-card an-composer">
           <div class="an-composer-fila">
-            <span class="an-avatar" [style.background]="miColor()" aria-hidden="true">{{ misIniciales() }}</span>
+            <app-avatar [nombre]="miNombre()" [fotoUrl]="miFoto()" [tam]="42" [fondo]="miColor()" />
             <button type="button" class="an-composer-input" (click)="nuevo()">¿Qué le quieres contar al equipo, {{ primerNombre() }}?</button>
           </div>
           <div class="an-composer-acciones">

@@ -61,7 +61,10 @@
     <div class="max-h-52 min-h-24 flex-1 overflow-y-auto">
       @for (e of metricas()?.sinMarcarHoy ?? []; track e.nombre) {
         <div class="border-gx-border-soft flex items-center justify-between gap-2 border-b py-1.5 text-sm last:border-0">
-          <span class="truncate">{{ e.nombre }}</span>
+          <span class="flex min-w-0 items-center gap-2">
+            <app-avatar [nombre]="e.nombre" [fotoUrl]="e.fotoUrl" [tam]="26" />
+            <span class="truncate">{{ e.nombre }}</span>
+          </span>
           <span class="text-gx-muted shrink-0 text-xs">
             {{ e.sucursal }}{{ e.area ? ' · ' + e.area : '' }}
           </span>

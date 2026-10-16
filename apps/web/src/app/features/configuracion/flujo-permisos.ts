@@ -21,6 +21,7 @@ import { RELACIONES_CARGO, etiquetaNivel, type Rol } from '@asistencia/shared';
 import { ApiService, type EmpleadoDto } from '../../core/api.service';
 import { ConfiguracionTabs } from './configuracion-tabs.service';
 import { COLOR_SIN_AREA, contraste, pleno, suave } from '../../core/colores';
+import { Avatar } from '../../core/avatar';
 
 export interface UsuarioFlujo {
   id: number;
@@ -29,6 +30,8 @@ export interface UsuarioFlujo {
   rol?: Rol;
   cargo?: string | null;
   empleadoId?: number | null;
+  /** Foto de perfil (la de su ficha). */
+  fotoUrl?: string | null;
 }
 
 export interface PersonaFlujo {
@@ -39,6 +42,8 @@ export interface PersonaFlujo {
   areaId: number | null;
   areaNombre: string | null;
   usuarioId: number | null;
+  /** Foto de perfil (la de su ficha): el organigrama muestra la cara de cada uno. */
+  fotoUrl: string | null;
   /** A quien reporta segun el organigrama (el cargo de arriba, o el jefe del area). */
   jefeDirecto: { nombres: string; via: string } | null;
   /** Quien aprueba sus permisos: el primero de la cadena que tiene usuario. */
@@ -107,6 +112,7 @@ const MAX_NOMBRES = 6;
     SelectModule,
     MultiSelectModule,
     CheckboxModule,
+    Avatar,
   ],
   templateUrl: './flujo-permisos.html',
 })
@@ -302,13 +308,6 @@ export class FlujoPermisos implements OnInit {
 
   nombresDe(lista: UsuarioFlujo[]): string {
     return lista.map((u) => this.nombre(u)).join(', ');
-  }
-
-  /** Iniciales para el avatar del nodo. */
-  iniciales(u: UsuarioFlujo | { nombre: string }): string {
-    const texto = 'nombre' in u ? u.nombre : this.nombre(u);
-    const partes = texto.split(/[\s.@]+/).filter(Boolean);
-    return ((partes[0]?.[0] ?? '') + (partes[1]?.[0] ?? '')).toUpperCase() || '?';
   }
 
   /** Los primeros nombres de una caja; el resto se resume. */

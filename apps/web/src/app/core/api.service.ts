@@ -35,6 +35,8 @@ export interface EmpleadoDto {
   dispositivoHabitual: { id: number; sn: string; alias: string | null } | null;
   /** Cargo de la ficha (lo manda /empleados para ordenar a la gente por cargo). */
   cargo?: string | null;
+  /** Foto de perfil de la ficha (con ?v=); null si no tiene. */
+  fotoUrl?: string | null;
 }
 
 export interface DispositivoDto {

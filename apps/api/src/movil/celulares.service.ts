@@ -30,6 +30,7 @@ export interface PersonaCelularDto {
   empleadoId: number;
   nombre: string;
   cargo: string | null;
+  fotoUrl: string | null;
   area: string | null;
   sucursal: string;
   habilitado: boolean;
@@ -183,7 +184,7 @@ export class CelularesService {
             select: {
               id: true,
               nombre: true,
-              ficha: { select: { cargo: true } },
+              ficha: { select: { cargo: true, fotoUrl: true } },
               area: { select: { nombre: true } },
               sucursal: { select: { nombre: true } },
             },
@@ -204,7 +205,7 @@ export class CelularesService {
     ]);
     const ultima = new Map(ultimas.map((x) => [x.empleadoId, x._max.hora]));
     const personas: PersonaCelularDto[] = [];
-    const otros: Array<{ empleadoId: number; nombre: string; cargo: string | null }> = [];
+    const otros: Array<{ empleadoId: number; nombre: string; cargo: string | null; fotoUrl: string | null }> = [];
     for (const x of usuarios) {
       const e = x.empleado;
       if (!e) continue;
@@ -213,7 +214,7 @@ export class CelularesService {
         .filter((c) => c.usuarioId === x.id)
         .sort((a, b) => ORDEN[a.estado] - ORDEN[b.estado]);
       if (!habilitado && !suyos.length) {
-        otros.push({ empleadoId: e.id, nombre: e.nombre, cargo: e.ficha?.cargo ?? null });
+        otros.push({ empleadoId: e.id, nombre: e.nombre, cargo: e.ficha?.cargo ?? null, fotoUrl: e.ficha?.fotoUrl ?? null });
         continue;
       }
       personas.push({
@@ -221,6 +222,7 @@ export class CelularesService {
         empleadoId: e.id,
         nombre: e.nombre,
         cargo: e.ficha?.cargo ?? null,
+        fotoUrl: e.ficha?.fotoUrl ?? null,
         area: e.area?.nombre ?? null,
         sucursal: e.sucursal.nombre,
         habilitado,

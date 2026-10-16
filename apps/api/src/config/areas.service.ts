@@ -46,6 +46,8 @@ export interface PersonaCadena {
   usuarioId: number | null;
   empleadoId: number | null;
   cargo: string | null;
+  /** Foto de perfil (la de su ficha). */
+  fotoUrl?: string | null;
   /** Cubre el cargo sin ocuparlo (suplente del catalogo). */
   suplente?: boolean;
 }
@@ -79,6 +81,7 @@ interface EmpleadoCadena {
   areaId: number | null;
   cargo: string | null;
   usuarioId: number | null;
+  fotoUrl: string | null;
 }
 
 interface CtxCadena {
@@ -89,6 +92,10 @@ interface CtxCadena {
   porUsuario: Map<number, EmpleadoCadena>;
   /** Usuarios activos, para nombrar a un suplente que no tiene registro del biometrico. */
   usuarios: Map<number, { nombreCompleto: string | null; email: string }>;
+}
+
+function fotoDeUnico(personas: PersonaCadena[]): string | null {
+  return personas.length === 1 ? (personas[0]!.fotoUrl ?? null) : null;
 }
 
 function nombresDe(personas: PersonaCadena[]): string {
@@ -254,7 +261,7 @@ export class AreasService {
           id: true,
           nombre: true,
           areaId: true,
-          ficha: { select: { cargo: true } },
+          ficha: { select: { cargo: true, fotoUrl: true } },
           usuario: { select: { id: true } },
         },
       }),
@@ -265,6 +272,7 @@ export class AreasService {
       areaId: e.areaId,
       cargo: e.ficha?.cargo?.trim() || null,
       usuarioId: e.usuario?.id ?? null,
+      fotoUrl: e.ficha?.fotoUrl ?? null,
     }));
     const porArea = new Map<number, EmpleadoCadena[]>();
     for (const e of empleados) {
@@ -295,6 +303,7 @@ export class AreasService {
       usuarioId: x.usuarioId,
       empleadoId: x.id,
       cargo: x.cargo,
+      fotoUrl: x.fotoUrl,
     });
     const suplente = (id: number): PersonaCadena => {
       const x = ctx.porUsuario.get(id);
@@ -304,6 +313,7 @@ export class AreasService {
         usuarioId: id,
         empleadoId: x?.id ?? null,
         cargo: x?.cargo ?? null,
+        fotoUrl: x?.fotoUrl ?? null,
         suplente: true,
       };
     };
@@ -566,14 +576,15 @@ export class AreasService {
   }
 
   /** Texto corto para pantallas: "Maria Perez" + "Encargado de Almacen" / "Jefe de Comercial". */
-  describirSuperior(s: SuperiorInmediato | null): { nombres: string; via: string } | null {
+  /** Con una sola persona arriba va tambien su foto (con varias, solo los nombres). */
+  describirSuperior(s: SuperiorInmediato | null): { nombres: string; via: string; fotoUrl: string | null } | null {
     if (!s) return null;
-    return { nombres: nombresDe(s.personas), via: etiquetaVia(s.via) };
+    return { nombres: nombresDe(s.personas), via: etiquetaVia(s.via), fotoUrl: fotoDeUnico(s.personas) };
   }
 
-  describirAprobador(a: Aprobador | null): { nombres: string; via: string } | null {
+  describirAprobador(a: Aprobador | null): { nombres: string; via: string; fotoUrl: string | null } | null {
     if (!a) return null;
-    return { nombres: nombresDe(a.personas), via: a.etiqueta };
+    return { nombres: nombresDe(a.personas), via: a.etiqueta, fotoUrl: fotoDeUnico(a.personas) };
   }
 
   /**

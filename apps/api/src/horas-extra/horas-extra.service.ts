@@ -22,12 +22,13 @@ import { PermisosAccesoService } from '../auth/permisos-acceso.service';
 import { ReportesService, type DiaReporte } from '../reportes/reportes.service';
 import { ErpnextCliente } from '../integraciones/erpnext.cliente';
 import { erpActivo } from '../integraciones/ajuste-erp';
+import { FICHA_FOTO, fotoDeEmpleado } from '../fichas/foto-perfil';
 
 /** Clave del ajuste con las reglas de la empresa. */
 const CLAVE_REGLAS = 'horas_extra';
 
 const INCLUIR = {
-  empleado: { select: { id: true, nombre: true, area: { select: { nombre: true } }, sucursal: { select: { codigo: true } } } },
+  empleado: { select: { id: true, nombre: true, area: { select: { nombre: true } }, sucursal: { select: { codigo: true } }, ...FICHA_FOTO } },
   solicitadoPor: { select: { nombreCompleto: true, email: true } },
   resueltoPor: { select: { nombreCompleto: true, email: true } },
 } satisfies Prisma.HoraExtraInclude;
@@ -37,7 +38,7 @@ type Fila = Prisma.HoraExtraGetPayload<{ include: typeof INCLUIR }>;
 export interface HoraExtraDto {
   id: number;
   empleadoId: number;
-  empleado: { nombre: string; area: string | null; sucursal: string };
+  empleado: { nombre: string; area: string | null; sucursal: string; fotoUrl: string | null };
   fecha: string;
   tipo: TipoDiaExtra;
   tipoTexto: string;
@@ -399,7 +400,12 @@ export class HorasExtraService {
     return {
       id: f.id,
       empleadoId: f.empleadoId,
-      empleado: { nombre: f.empleado.nombre, area: f.empleado.area?.nombre ?? null, sucursal: f.empleado.sucursal.codigo },
+      empleado: {
+        nombre: f.empleado.nombre,
+        area: f.empleado.area?.nombre ?? null,
+        sucursal: f.empleado.sucursal.codigo,
+        fotoUrl: fotoDeEmpleado(f.empleado),
+      },
       fecha: ISO(f.fecha),
       tipo: f.tipo as TipoDiaExtra,
       tipoTexto: TIPOS_DIA_EXTRA[f.tipo as TipoDiaExtra] ?? f.tipo,

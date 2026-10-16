@@ -75,7 +75,7 @@
       <div class="ag-personas">
         @if (viendoA(); as u) {
           <div class="ag-viendo">
-            <span class="ag-avatar" [style.background]="colorAvatar(nombreDe(u))">{{ iniciales(nombreDe(u)) }}</span>
+            <app-avatar class="ag-avatar" [nombre]="nombreDe(u)" [fotoUrl]="fotoDe(u)" [tam]="28" />
             <span class="ag-viendo-texto">Viendo la agenda de <strong>{{ nombreDe(u) }}</strong></span>
             <button type="button" class="ag-ibtn ag-ibtn-chico" aria-label="Dejar de ver esta agenda" title="Dejar de ver esta agenda" (click)="quitarPersona()"><i class="pi pi-times"></i></button>
           </div>
@@ -97,7 +97,7 @@
           <div class="ag-sugerencias" role="listbox">
             @for (u of sugerenciasPersona(); track u.id) {
               <button type="button" role="option" (mousedown)="$event.preventDefault()" (click)="elegirPersona(u)">
-                <span class="ag-avatar ag-avatar-chico" [style.background]="colorAvatar(nombreDe(u))">{{ iniciales(nombreDe(u)) }}</span>
+                <app-avatar class="ag-avatar ag-avatar-chico" [nombre]="nombreDe(u)" [fotoUrl]="fotoDe(u)" [tam]="24" />
                 {{ nombreDe(u) }}
               </button>
             }
@@ -207,7 +207,7 @@
                     <td data-label="Asignada a">
                       @if (f.para) {
                         <span class="ag-tabla-persona">
-                          <span class="ag-tabla-ini" [style.background]="f.para === 'Tú' ? 'var(--gx-azul)' : colorAvatar(f.para)" aria-hidden="true">{{ f.para === 'Tú' ? 'Tú' : iniciales(f.para) }}</span>
+                          <app-avatar class="ag-tabla-ini" [nombre]="f.paraPersona.nombre" [fotoUrl]="f.paraPersona.fotoUrl" [tam]="24" [fondo]="f.para === 'Tú' ? 'var(--gx-azul)' : null" />
                           {{ f.para }}
                         </span>
                       }
@@ -249,11 +249,7 @@
                     <td class="ag-col-tarea">
                       <button type="button" class="ag-tabla-titulo ag-tabla-persona">
                         @if (o.persona) {
-                          @if (o.persona.fotoUrl) {
-                            <img class="ag-tabla-ini" [src]="o.persona.fotoUrl" alt="" />
-                          } @else {
-                            <span class="ag-tabla-ini" [style.background]="colorAvatar(o.persona.nombre)" aria-hidden="true">{{ iniciales(o.persona.nombre) }}</span>
-                          }
+                          <app-avatar class="ag-tabla-ini" [nombre]="o.persona.nombre" [fotoUrl]="o.persona.fotoUrl" [tam]="24" />
                         }
                         {{ o.titulo }}
                       </button>
@@ -425,13 +421,7 @@
         </div>
         @for (a of proximasAusencias(); track a.clave) {
           <button type="button" class="ag-ausencia" (click)="abrirAusencia(a)">
-            <span class="ag-avatar ag-avatar-grande" [style.background]="a.fotoUrl ? null : colorAvatar(a.nombre)">
-              @if (a.fotoUrl) {
-                <img [src]="a.fotoUrl" [alt]="a.nombre" />
-              } @else {
-                {{ iniciales(a.nombre) }}
-              }
-            </span>
+            <app-avatar class="ag-avatar ag-avatar-grande" [nombre]="a.nombre" [fotoUrl]="a.fotoUrl" [tam]="36" />
             <span class="ag-ausencia-texto">
               <strong>{{ a.nombre }}</strong>
               <span>{{ rangoCorto(a.desde, a.hasta) }} · {{ a.medioDia ? 'Medio día' : a.etiqueta }}</span>

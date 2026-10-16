@@ -3,10 +3,17 @@
 export type PrioridadTarea = 'baja' | 'media' | 'alta' | 'urgente';
 export type EstadoTarea = 'pendiente' | 'completada' | 'cancelada';
 
+/**
+ * Un usuario en la agenda. La foto llega plana (`fotoUrl`, en las listas para
+ * elegir personas) o anidada como la trae Prisma (`empleado.ficha.fotoUrl`, en
+ * tareas, eventos y citas): se lee con `fotoDe()` de core/avatar.
+ */
 export interface UsuarioMinDto {
   id: number;
   nombreCompleto: string | null;
   email: string;
+  fotoUrl?: string | null;
+  empleado?: { ficha?: { fotoUrl?: string | null } | null } | null;
 }
 
 export interface TareaDto {

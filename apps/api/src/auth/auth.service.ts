@@ -98,7 +98,8 @@ export class AuthService {
     ]);
 
     this.intentos.delete(`${meta.ip ?? '?'}:${input.email}`);
-    return { token, expira, usuario: await this.conPermisos(toUsuarioSesion(usuario)), celular };
+    const sesion = await this.conPermisos(toUsuarioSesion(usuario));
+    return { token, expira, usuario: await this.conFotoPerfil(sesion), celular };
   }
 
   /**
@@ -156,6 +157,16 @@ export class AuthService {
    * La sesion con su usuario y, en la app, su celular. La de la app se renueva
    * con el uso: quien la usa seguido no vuelve a escribir la contrasena.
    */
+  /** La sesion con su foto de perfil: solo para /auth/me y el login (no hace falta en cada pedido). */
+  async conFotoPerfil(u: UsuarioSesion): Promise<UsuarioSesion> {
+    if (u.empleadoId === null) return { ...u, fotoUrl: null };
+    const ficha = await this.prisma.client.empleadoFicha.findUnique({
+      where: { empleadoId: u.empleadoId },
+      select: { fotoUrl: true },
+    });
+    return { ...u, fotoUrl: ficha?.fotoUrl ?? null };
+  }
+
   async sesionDe(token: string): Promise<({ usuario: UsuarioSesion } & SesionActual) | null> {
     const tokenHash = hashToken(token);
     const sesion = await this.prisma.client.sesion.findUnique({

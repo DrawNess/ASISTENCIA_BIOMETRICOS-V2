@@ -59,13 +59,7 @@
             <span class="pm-muted pd-corregido">Se trata de {{ pt }}</span>
           }
           <div class="pd-persona">
-            <span class="pm-foto pd-foto-28" aria-hidden="true">
-              @if (!sinFoto()) {
-                <img [src]="fotoEmpleado(p.empleado.id)" alt="" (error)="sinFoto.set(true)" />
-              } @else {
-                {{ inicialesDe(p.empleado.nombre) }}
-              }
-            </span>
+            <app-avatar class="pm-foto pd-foto-28" [nombre]="p.empleado.nombre" [fotoUrl]="fotoDe(p.empleado)" [tam]="28" fondo="#d6e6ff" tinta="#0b4db5" />
             <strong>{{ p.empleado.nombre }}</strong>
             <span class="pm-muted">
               @if (p.cadena.area) {
@@ -146,7 +140,7 @@
             <div class="pd-motivo-col">
               <h2 class="pm-h2">Motivo</h2>
               <div class="pd-msj">
-                <span class="pm-foto pd-foto-34" aria-hidden="true">{{ iniciales(p.solicitadoPor) }}</span>
+                <app-avatar class="pm-foto pd-foto-34" [nombre]="nombre(p.solicitadoPor)" [fotoUrl]="fotoDe(p.solicitadoPor)" [tam]="34" fondo="#d6e6ff" tinta="#0b4db5" />
                 <div class="pd-msj-cuerpo">
                   <div class="pd-burbuja">{{ p.motivo }}</div>
                   <span class="pd-msj-pie pm-num">{{ nombre(p.solicitadoPor) }} · {{ diaMesHora(p.creado) }}</span>
@@ -239,13 +233,7 @@
                   <span class="pm-lbl">También fuera esas fechas</span>
                   @for (o of tambienFuera(); track o.permisoId) {
                     <div class="pd-fuera-fila">
-                      <span class="pm-foto pd-foto-30" aria-hidden="true">
-                        @if (o.fotoUrl) {
-                          <img [src]="o.fotoUrl" alt="" />
-                        } @else {
-                          {{ inicialesDe(o.nombre) }}
-                        }
-                      </span>
+                      <app-avatar class="pm-foto pd-foto-30" [nombre]="o.nombre" [fotoUrl]="o.fotoUrl" [tam]="30" fondo="#d6e6ff" tinta="#0b4db5" />
                       <span class="pd-fuera-texto">
                         <strong>{{ o.nombre }}</strong>
                         <span class="pm-muted pm-num">{{ rangoFechas(o.desde, o.hasta) }} · {{ o.tipoEtiqueta.charAt(0).toUpperCase() + o.tipoEtiqueta.slice(1) }}{{ o.area ? ' · ' + o.area : '' }}</span>
@@ -269,8 +257,16 @@
             } @else {
               <ol class="pd-hilo">
                 @for (m of p.mensajes; track m.id) {
-                  <li [class.pd-propio]="esPropio(m)">
-                    <span class="pm-foto pd-foto-30" aria-hidden="true">{{ iniciales(m.usuario) }}</span>
+                  @let propio = esPropio(m);
+                  <li [class.pd-propio]="propio">
+                    <app-avatar
+                      class="pm-foto pd-foto-30"
+                      [nombre]="nombre(m.usuario)"
+                      [fotoUrl]="fotoDe(m.usuario)"
+                      [tam]="30"
+                      [fondo]="propio ? '#0b4db5' : '#d6e6ff'"
+                      [tinta]="propio ? '#ffffff' : '#0b4db5'"
+                    />
                     <div class="pd-msj-cuerpo">
                       <div class="pd-burbuja">{{ m.cuerpo }}</div>
                       <span class="pd-msj-pie pm-num">{{ nombre(m.usuario) }} · {{ diaMesHora(m.creado) }}</span>

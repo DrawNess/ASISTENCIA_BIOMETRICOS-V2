@@ -7,6 +7,10 @@ export interface PersonaDto {
   email: string;
   rol?: string;
   esSuplente?: boolean;
+  /** Foto de perfil plana: viene en la cadena (jefes). */
+  fotoUrl?: string | null;
+  /** Foto de perfil de su empleado: viene en solicitadoPor, aprobadores y mensajes. */
+  empleado?: { ficha?: { fotoUrl?: string | null } | null } | null;
 }
 
 export type EstadoPermiso = 'solicitado' | 'aprobado_jefe' | 'aprobado' | 'rechazado' | 'cancelado';
@@ -38,6 +42,8 @@ export interface PermisoDto {
     pin: string;
     areaId: number | null;
     sucursal: { codigo: string; nombre?: string };
+    /** Foto de perfil (con ?v=); null si no tiene. */
+    ficha?: { fotoUrl?: string | null } | null;
   };
   solicitadoPor: PersonaDto;
   aprobadoJefePor: PersonaDto | null;
@@ -52,7 +58,7 @@ export interface MensajeDto {
 }
 
 export interface CadenaDto {
-  empleado: { id: number; nombre: string } | null;
+  empleado: { id: number; nombre: string; fotoUrl?: string | null } | null;
   area: { id: number; nombre: string; color: string | null } | null;
   jefes: PersonaDto[];
   /** Si aprueba el jefe de otra area (la de arriba), cual (ADR-023). */

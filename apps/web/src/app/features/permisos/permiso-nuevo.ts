@@ -8,19 +8,18 @@ import { MessageService } from 'primeng/api';
 import { SelectModule } from 'primeng/select';
 import { AuthService } from '../../core/auth.service';
 import { ApiService, type EmpleadoDto } from '../../core/api.service';
+import { Avatar } from '../../core/avatar';
 import { TIPOS_PERMISO, type CadenaDto, type PermisoDto } from './permiso-modelo';
 import {
   NOMBRE_TIPO,
   diaCorto,
   diasCorridos,
   estiloTipo,
-  fotoEmpleado,
   mesLargo,
   rangoFechas,
 } from './permiso-vista';
 import {
   dias as fmtDias,
-  iniciales,
   type DetalleVacacionDto,
   type PreviaDto,
 } from '../vacaciones/vacaciones-modelo';
@@ -99,7 +98,7 @@ interface DiaCal {
  */
 @Component({
   selector: 'app-permiso-nuevo',
-  imports: [RouterLink, ReactiveFormsModule, FormsModule, SelectModule],
+  imports: [RouterLink, ReactiveFormsModule, FormsModule, SelectModule, Avatar],
   templateUrl: './permiso-nuevo.html',
 })
 export class PermisoNuevo implements OnInit {
@@ -124,7 +123,6 @@ export class PermisoNuevo implements OnInit {
   readonly saldo = signal<number | null>(null);
   /** Permisos aprobados de la gente del que pide (solo jefe/RRHH tienen esa capa). */
   readonly ausencias = signal<AusenciaDto[]>([]);
-  readonly sinFoto = signal<ReadonlySet<number>>(new Set());
   /** Mes que muestra el calendario (año, mes 0-11). */
   readonly mes = signal(mesDe(new Date()));
 
@@ -248,11 +246,11 @@ export class PermisoNuevo implements OnInit {
     const id = this.valor().empleadoId;
     if (id) {
       const e = this.empleados().find((x) => x.id === id);
-      if (e) return { id: e.id, nombre: e.nombre, area: e.area?.nombre ?? null, yo: false };
+      if (e) return { id: e.id, nombre: e.nombre, area: e.area?.nombre ?? null, fotoUrl: e.fotoUrl ?? null, yo: false };
     }
     const c = this.cadena();
     return c?.empleado
-      ? { id: c.empleado.id, nombre: c.empleado.nombre, area: c.area?.nombre ?? null, yo: true }
+      ? { id: c.empleado.id, nombre: c.empleado.nombre, area: c.area?.nombre ?? null, fotoUrl: c.empleado.fotoUrl ?? null, yo: true }
       : null;
   });
 
@@ -458,8 +456,6 @@ export class PermisoNuevo implements OnInit {
   readonly bs = bs;
 
   readonly diaCorto = diaCorto;
-  readonly iniciales = iniciales;
-  readonly foto = fotoEmpleado;
 
   async ngOnInit(): Promise<void> {
     // Desde "Vacaciones" se llega con el tipo (y, para RRHH, la persona) ya elegidos.
@@ -670,19 +666,8 @@ export class PermisoNuevo implements OnInit {
     this.form.controls.tipo.setValue(valor);
   }
 
-  sinFotoDe(id: number): void {
-    this.sinFoto.update((s) => new Set(s).add(id));
-  }
-
   nombre(u: { nombreCompleto: string | null; email: string }): string {
     return u.nombreCompleto?.trim() || u.email;
-  }
-
-  inicialesDe(u: { nombreCompleto: string | null; email: string }): string {
-    const partes = this.nombre(u)
-      .split(/[\s.@]+/)
-      .filter(Boolean);
-    return ((partes[0]?.[0] ?? '') + (partes[1]?.[0] ?? '')).toUpperCase() || '?';
   }
 
   async enviar(): Promise<void> {

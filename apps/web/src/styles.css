@@ -204,6 +204,25 @@
   }
 }
 
+/* El circulo de una persona (app-avatar, core/avatar.ts): foto de perfil o iniciales */
+.gx-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  overflow: hidden;
+  color: #ffffff;
+  font-weight: 700;
+  line-height: 1;
+  user-select: none;
+}
+.gx-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
 /* Impresion (y "imprimir a PDF"): solo el reporte, sin el chrome de la app. */
 /*
  * Hora marcada desde la app del celular (ADR-066), en todas las pantallas:

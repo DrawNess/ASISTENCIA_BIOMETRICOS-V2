@@ -114,13 +114,7 @@
           @for (p of bandeja(); track p.id) {
             @let t = estiloTipo(p.tipo);
             <div class="pm-fila pm-fila-bandeja" (click)="ver(p)">
-              <span class="pm-foto" aria-hidden="true">
-                @if (!sinFoto().has(p.empleado.id)) {
-                  <img [src]="foto(p.empleado.id)" alt="" loading="lazy" (error)="sinFotoDe(p.empleado.id)" />
-                } @else {
-                  {{ iniciales(p.empleado.nombre) }}
-                }
-              </span>
+              <app-avatar class="pm-foto" [nombre]="p.empleado.nombre" [fotoUrl]="fotoDe(p.empleado)" [tam]="44" fondo="#d6e6ff" tinta="#0b4db5" />
               <div class="pm-que">
                 <strong>
                   {{ p.empleado.nombre }}
@@ -147,13 +141,7 @@
           @for (a of bandejaAdelantos(); track a.id) {
             @let t = estiloAdelanto(a);
             <div class="pm-fila pm-fila-bandeja" (click)="verAdelanto(a)">
-              <span class="pm-foto" aria-hidden="true">
-                @if (!sinFoto().has(a.empleado.id)) {
-                  <img [src]="foto(a.empleado.id)" alt="" loading="lazy" (error)="sinFotoDe(a.empleado.id)" />
-                } @else {
-                  {{ iniciales(a.empleado.nombre) }}
-                }
-              </span>
+              <app-avatar class="pm-foto" [nombre]="a.empleado.nombre" [fotoUrl]="a.empleado.fotoUrl" [tam]="44" fondo="#d6e6ff" tinta="#0b4db5" />
               <div class="pm-que">
                 <strong>
                   {{ a.empleado.nombre }}
@@ -179,13 +167,7 @@
           <!-- Horas extra: solo RRHH las aprueba, y puede bajar las horas con una nota (ADR-070) -->
           @for (h of bandejaHoras(); track h.id) {
             <div class="pm-fila pm-fila-bandeja" (click)="viendoHora.set(h)">
-              <span class="pm-foto" aria-hidden="true">
-                @if (!sinFoto().has(h.empleadoId)) {
-                  <img [src]="foto(h.empleadoId)" alt="" loading="lazy" (error)="sinFotoDe(h.empleadoId)" />
-                } @else {
-                  {{ iniciales(h.empleado.nombre) }}
-                }
-              </span>
+              <app-avatar class="pm-foto" [nombre]="h.empleado.nombre" [fotoUrl]="h.empleado.fotoUrl" [tam]="44" fondo="#d6e6ff" tinta="#0b4db5" />
               <div class="pm-que">
                 <strong>
                   {{ h.empleado.nombre }}

@@ -13,6 +13,7 @@ import { CheckboxModule } from 'primeng/checkbox';
 import { MultiSelectModule } from 'primeng/multiselect';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
+import { Avatar, fotoDe } from '../../core/avatar';
 import { PRIORIDADES, type PrioridadTarea, type UsuarioMinDto } from './agenda.types';
 
 /** Rango que viene de arrastrar en el calendario. */
@@ -134,6 +135,7 @@ const PALETA = ['#004ab1', '#29a8e0', '#21b0a0', '#f5c33b', '#f28c38', '#6abf69'
     SelectButtonModule,
     CheckboxModule,
     MultiSelectModule,
+    Avatar,
   ],
   templateUrl: './crear-agenda.html',
 })
@@ -427,17 +429,8 @@ export class CrearAgenda {
     return u?.nombreCompleto || u?.email || '';
   }
 
-  iniciales(u: UsuarioMinDto): string {
-    const n = this.nombre(u);
-    return (
-      n
-        .split(/[\s@.]+/)
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((p) => p[0]?.toUpperCase() ?? '')
-        .join('') || '?'
-    );
-  }
+  /** La foto de perfil (plana en las listas, anidada en eventos y citas). */
+  readonly fotoDe = fotoDe;
 
   colorDe(u: UsuarioMinDto): string {
     let h = 0;

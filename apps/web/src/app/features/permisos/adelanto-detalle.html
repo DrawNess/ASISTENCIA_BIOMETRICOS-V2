@@ -60,13 +60,7 @@
             <span class="pm-muted pd-corregido">En {{ a.cuotas }} cuotas mensuales de {{ bs(a.cuota) }}@if (a.ultima !== a.cuota) { (la última {{ bs(a.ultima) }}) }</span>
           }
           <div class="pd-persona">
-            <span class="pm-foto pd-foto-28" aria-hidden="true">
-              @if (!sinFoto()) {
-                <img [src]="foto(a.empleado.id)" alt="" (error)="sinFoto.set(true)" />
-              } @else {
-                {{ iniciales(a.empleado.nombre) }}
-              }
-            </span>
+            <app-avatar class="pm-foto pd-foto-28" [nombre]="a.empleado.nombre" [fotoUrl]="a.empleado.fotoUrl" [tam]="28" fondo="#d6e6ff" tinta="#0b4db5" />
             <strong>{{ a.empleado.nombre }}</strong>
             <span class="pm-muted">{{ a.empleado.area ? a.empleado.area + ' · ' : '' }}{{ a.empleado.sucursal }}</span>
           </div>
@@ -226,7 +220,7 @@
           <section class="pm-card pd-caja">
             <h2 class="pm-h2">Motivo</h2>
             <div class="pd-msj">
-              <span class="pm-foto pd-foto-34" aria-hidden="true">{{ iniciales(a.empleado.nombre) }}</span>
+              <app-avatar class="pm-foto pd-foto-34" [nombre]="a.empleado.nombre" [fotoUrl]="a.empleado.fotoUrl" [tam]="34" fondo="#d6e6ff" tinta="#0b4db5" />
               <div class="pd-msj-cuerpo">
                 <div class="pd-burbuja">{{ a.motivo }}</div>
                 <span class="pd-msj-pie pm-num">{{ a.empleado.nombre }}</span>

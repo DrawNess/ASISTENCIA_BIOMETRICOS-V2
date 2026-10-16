@@ -66,6 +66,8 @@ export interface PersonaCelularDto {
   empleadoId: number;
   nombre: string;
   cargo: string | null;
+  /** Foto de perfil (la de su ficha). */
+  fotoUrl?: string | null;
   area: string | null;
   sucursal: string;
   habilitado: boolean;

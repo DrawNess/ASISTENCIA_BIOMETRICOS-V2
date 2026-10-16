@@ -8,6 +8,7 @@ import type { UsuarioSesion } from '@asistencia/shared';
 import { tiene } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AreasService } from '../config/areas.service';
+import { conFoto, USUARIO_CON_FOTO } from '../fichas/foto-perfil';
 
 export interface CrearTareaInput {
   titulo: string;
@@ -30,8 +31,8 @@ export interface EditarTareaInput {
 }
 
 const INCLUIR = {
-  asignado: { select: { id: true, nombreCompleto: true, email: true } },
-  creadaPor: { select: { id: true, nombreCompleto: true, email: true } },
+  asignado: { select: USUARIO_CON_FOTO },
+  creadaPor: { select: USUARIO_CON_FOTO },
   area: { select: { id: true, nombre: true, color: true } },
 } as const;
 
@@ -125,21 +126,23 @@ export class TareasService {
   /** A quienes puedo asignarles tareas (para el select del formulario). */
   async asignables(u: UsuarioSesion) {
     if (tiene(u, 'tareas.todas')) {
-      return this.prisma.client.usuario.findMany({
+      const todos = await this.prisma.client.usuario.findMany({
         where: { empresaId: u.empresaId, activo: true },
-        select: { id: true, nombreCompleto: true, email: true },
+        select: USUARIO_CON_FOTO,
         orderBy: { nombreCompleto: 'asc' },
       });
+      return todos.map(conFoto);
     }
     if (tiene(u, 'tareas.equipo')) {
       // Su gente a cargo segun el organigrama (ADR-024).
       const equipo = (await this.areas.equipoDe(u.empresaId, u.id)).usuarioIds;
       if (equipo.length === 0) return [];
-      return this.prisma.client.usuario.findMany({
+      const suyos = await this.prisma.client.usuario.findMany({
         where: { empresaId: u.empresaId, activo: true, id: { in: equipo } },
-        select: { id: true, nombreCompleto: true, email: true },
+        select: USUARIO_CON_FOTO,
         orderBy: { nombreCompleto: 'asc' },
       });
+      return suyos.map(conFoto);
     }
     return [];
   }

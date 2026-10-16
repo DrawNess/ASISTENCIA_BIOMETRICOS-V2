@@ -4,11 +4,12 @@ import { tiene } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { ocurrencias } from './recurrencia';
 import { AreasService } from '../config/areas.service';
+import { conFoto, USUARIO_CON_FOTO } from '../fichas/foto-perfil';
 
 /** Un item del calendario, listo para pintar (cualquiera de las capas). */
 export interface AgendaItem {
   id: string; // 'tarea-12' | 'evento-3' | 'cita-7' | 'feriado-5' | 'permiso-9'
-  tipo: 'tarea' | 'evento' | 'cita' | 'feriado' | 'permiso' | 'ocupado' | 'ausencia' | 'cumple';
+  tipo: 'tarea' | 'evento' | 'cita' | 'feriado' | 'permiso' | 'ocupado' | 'ausencia' | 'cumple' | 'aniversario';
   titulo: string;
   /** Date-only (tareas, feriados, permisos): YYYY-MM-DD. */
   fecha?: string;
@@ -524,13 +525,14 @@ export class AgendaService {
     return false;
   }
 
-  /** Todos los usuarios activos: la lista para invitar, como en Google. */
-  usuarios(u: UsuarioSesion) {
-    return this.prisma.client.usuario.findMany({
+  /** Todos los usuarios activos con su foto: la lista para invitar, como en Google. */
+  async usuarios(u: UsuarioSesion) {
+    const filas = await this.prisma.client.usuario.findMany({
       where: { empresaId: u.empresaId, activo: true },
-      select: { id: true, nombreCompleto: true, email: true },
+      select: USUARIO_CON_FOTO,
       orderBy: [{ nombreCompleto: 'asc' }, { email: 'asc' }],
     });
+    return filas.map(conFoto);
   }
 
   /** "Hoy" segun la zona horaria de la empresa, no la del servidor. */

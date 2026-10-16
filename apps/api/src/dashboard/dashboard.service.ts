@@ -45,8 +45,8 @@ export interface MetricasDashboard {
   }>;
   llegadasPorHora: Array<{ hora: number; cantidad: number }>;
   ranking: {
-    masRetraso: Array<{ nombre: string; sucursal: string; minutos: number }>;
-    masPuntuales: Array<{ nombre: string; sucursal: string; diasPuntual: number }>;
+    masRetraso: Array<{ nombre: string; sucursal: string; fotoUrl: string | null; minutos: number }>;
+    masPuntuales: Array<{ nombre: string; sucursal: string; fotoUrl: string | null; diasPuntual: number }>;
   };
   horas: { trabajadas: number; esperadas: number; extras: number };
   dispositivos: Array<{ id: number; nombre: string; sucursal: string }>;
@@ -74,6 +74,9 @@ export interface MetricasDashboard {
     ultimaVez: string | null;
   }>;
 }
+
+/** Lo de hoy para el Inicio de un jefe: el dia solo, sin los 14 dias del dashboard. */
+export type HoyDashboard = Pick<MetricasDashboard, 'dia' | 'hoy' | 'sinMarcarHoy' | 'trabajandoHoy' | 'retrasosHoy'>;
 
 export interface PersonaTrabajando {
   nombre: string;
@@ -154,7 +157,7 @@ export class DashboardService {
     const llegadas = new Array<number>(24).fill(0);
     const ranking = new Map<
       number,
-      { nombre: string; sucursal: string; minutos: number; diasPuntual: number }
+      { nombre: string; sucursal: string; fotoUrl: string | null; minutos: number; diasPuntual: number }
     >();
     const horas = { trabajadas: 0, esperadas: 0, extras: 0 };
     const sinMarcarHoy: MetricasDashboard['sinMarcarHoy'] = [];
@@ -166,6 +169,7 @@ export class DashboardService {
       const rk = ranking.get(emp.empleadoId) ?? {
         nombre: emp.nombre,
         sucursal: emp.sucursal,
+        fotoUrl: emp.fotoUrl ?? null,
         minutos: 0,
         diasPuntual: 0,
       };
@@ -312,12 +316,12 @@ export class DashboardService {
           .filter((r) => r.minutos > 0)
           .sort((a, b) => b.minutos - a.minutos)
           .slice(0, 5)
-          .map((r) => ({ nombre: r.nombre, sucursal: r.sucursal, minutos: r.minutos })),
+          .map((r) => ({ nombre: r.nombre, sucursal: r.sucursal, fotoUrl: r.fotoUrl, minutos: r.minutos })),
         masPuntuales: rk
           .filter((r) => r.diasPuntual > 0)
           .sort((a, b) => b.diasPuntual - a.diasPuntual)
           .slice(0, 5)
-          .map((r) => ({ nombre: r.nombre, sucursal: r.sucursal, diasPuntual: r.diasPuntual })),
+          .map((r) => ({ nombre: r.nombre, sucursal: r.sucursal, fotoUrl: r.fotoUrl, diasPuntual: r.diasPuntual })),
       },
       horas: {
         trabajadas: round1(horas.trabajadas),
@@ -340,6 +344,58 @@ export class DashboardService {
         offsetS: d.clockOffsetS,
         ultimaVez: d.ultimaVez ? d.ultimaVez.toISOString() : null,
       })),
+    };
+  }
+
+  /**
+   * Solo el dia pedido, para "Estado de mi equipo" del Inicio: quien no
+   * marco, quien esta de permiso, quien trabaja y donde marco la entrada, y
+   * los retrasos. Calcula un dia en vez de los 14 de `metricas`.
+   */
+  async hoy(empresaId: number, dia: string): Promise<HoyDashboard> {
+    const empleados = await this.reportes.construir(empresaId, dia, dia);
+    const hoy = { presentes: 0, sinMarcar: 0, conPermiso: 0, ausentes: 0, retrasos: 0, minutosRetraso: 0, horasExtra: 0 };
+    const sinMarcarHoy: MetricasDashboard['sinMarcarHoy'] = [];
+    const presentesHoy: Array<Omit<PersonaTrabajando, 'marcoEn'> & { empleadoId: number }> = [];
+    const retrasosHoy: MetricasDashboard['retrasosHoy'] = [];
+    for (const emp of empleados) {
+      const d = emp.dias.find((x) => x.fecha === dia);
+      if (!d) continue;
+      hoy.horasExtra += d.extrasHoras;
+      const tieneEntrada = d.asignaciones.some((a) => a.rol === 'entrada_jornada' && a.marca);
+      if (!d.laborable) {
+        if (d.permiso) hoy.conPermiso += 1;
+        continue;
+      }
+      if (tieneEntrada) {
+        presentesHoy.push({
+          empleadoId: emp.empleadoId,
+          nombre: emp.nombre,
+          sucursal: emp.sucursal,
+          fotoUrl: emp.fotoUrl ?? null,
+          entrada: d.asignaciones.find((a) => a.rol === 'entrada_jornada')?.marca?.slice(0, 5) ?? null,
+        });
+        hoy.presentes += 1;
+      } else if (d.permiso) {
+        hoy.conPermiso += 1;
+      } else {
+        hoy.ausentes += 1;
+        hoy.sinMarcar += 1;
+        sinMarcarHoy.push({ nombre: emp.nombre, sucursal: emp.sucursal, area: emp.area, fotoUrl: emp.fotoUrl ?? null });
+      }
+      if (d.retrasoMin > 0) {
+        hoy.retrasos += 1;
+        retrasosHoy.push({ nombre: emp.nombre, sucursal: emp.sucursal, minutos: d.retrasoMin });
+      }
+      hoy.minutosRetraso += d.retrasoMin;
+    }
+    hoy.horasExtra = round1(hoy.horasExtra);
+    return {
+      dia,
+      hoy,
+      sinMarcarHoy,
+      trabajandoHoy: await this.dondeTrabajan(empresaId, dia, presentesHoy),
+      retrasosHoy: retrasosHoy.sort((a, b) => b.minutos - a.minutos),
     };
   }
 

@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AreasService, type GrupoRef } from '../config/areas.service';
 import { RecordatoriosService } from './recordatorios.service';
 import { construirRegla, describir, ocurrenciaDe, type Repetir } from './recurrencia';
+import { USUARIO_CON_FOTO } from '../fichas/foto-perfil';
 
 export interface CrearEventoInput {
   titulo: string;
@@ -53,7 +54,7 @@ const MAX_DIAS_AUSENTES = 62;
 
 const INCLUIR_PARTICIPANTES = {
   participantes: {
-    include: { usuario: { select: { id: true, nombreCompleto: true, email: true } } },
+    include: { usuario: { select: USUARIO_CON_FOTO } },
   },
 } as const;
 
@@ -172,7 +173,7 @@ export class EventosService {
       where: { id, empresaId: u.empresaId, cancelado: false },
       include: {
         ...INCLUIR_PARTICIPANTES,
-        creadoPor: { select: { id: true, nombreCompleto: true, email: true } },
+        creadoPor: { select: USUARIO_CON_FOTO },
       },
     });
     if (!evento) throw new NotFoundException('Evento no encontrado');
