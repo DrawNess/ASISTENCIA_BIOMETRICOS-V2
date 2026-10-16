@@ -154,6 +154,24 @@ export class AgendaController {
     return this.agenda.cumpleanos(u, desde, hasta);
   }
 
+  /** Aniversarios en la empresa de la gente cercana en el rango (capa del calendario). */
+  @Get('agenda/aniversarios')
+  aniversarios(@UsuarioActual() u: UsuarioSesion, @Query('desde') desde?: string, @Query('hasta') hasta?: string) {
+    if (!desde || !FECHA.test(desde) || !hasta || !FECHA.test(hasta)) {
+      throw new BadRequestException('Falta el rango (desde, hasta)');
+    }
+    return this.agenda.aniversarios(u, desde, hasta);
+  }
+
+  /** Proximas celebraciones del Inicio: cumpleanos, aniversarios y feriados del rango. */
+  @Get('agenda/celebraciones')
+  celebraciones(@UsuarioActual() u: UsuarioSesion, @Query('desde') desde?: string, @Query('hasta') hasta?: string) {
+    if (!desde || !FECHA.test(desde) || !hasta || !FECHA.test(hasta)) {
+      throw new BadRequestException('Falta el rango (desde, hasta)');
+    }
+    return this.agenda.celebraciones(u, desde, hasta);
+  }
+
   /** Quien de mi gente falta cada dia del rango: permisos aprobados del equipo (capa del jefe). */
   @Get('agenda/ausencias')
   ausencias(@UsuarioActual() u: UsuarioSesion, @Query('desde') desde?: string, @Query('hasta') hasta?: string) {

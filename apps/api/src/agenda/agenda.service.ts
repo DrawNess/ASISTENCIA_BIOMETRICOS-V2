@@ -57,28 +57,30 @@ export class AgendaService {
   }
 
   /**
-   * Cumpleanos de la gente cercana: mi area y, si soy jefe, mi equipo; RRHH y
-   * admin ven toda la empresa. Solo el dia y el nombre, sin la edad.
+   * La gente cercana para cumpleanos y aniversarios: mi area y, si soy jefe,
+   * mi equipo; RRHH y admin ven toda la empresa.
    */
+  private async genteCercana(u: UsuarioSesion): Promise<number[] | 'todos'> {
+    if (tiene(u, 'agenda.todos')) return 'todos';
+    const db = this.prisma.client;
+    const yo = await db.usuario.findUnique({
+      where: { id: u.id },
+      select: { empleado: { select: { areaId: true } } },
+    });
+    const [deMiArea, equipo] = await Promise.all([
+      yo?.empleado?.areaId
+        ? db.empleado.findMany({ where: { empresaId: u.empresaId, activo: true, areaId: yo.empleado.areaId }, select: { id: true } })
+        : Promise.resolve([]),
+      tiene(u, 'agenda.equipo') ? this.areas.equipoDe(u.empresaId, u.id) : Promise.resolve({ empleadoIds: [] as number[] }),
+    ]);
+    return [...new Set([...deMiArea.map((e) => e.id), ...equipo.empleadoIds])];
+  }
+
+  /** Cumpleanos de la gente cercana. Solo el dia y el nombre, sin la edad. */
   async cumpleanos(u: UsuarioSesion, desde: string, hasta: string): Promise<AgendaItem[]> {
     const db = this.prisma.client;
-    let empleadoIds: number[] | 'todos' = [];
-    if (tiene(u, 'agenda.todos')) {
-      empleadoIds = 'todos';
-    } else {
-      const yo = await db.usuario.findUnique({
-        where: { id: u.id },
-        select: { empleado: { select: { areaId: true } } },
-      });
-      const [deMiArea, equipo] = await Promise.all([
-        yo?.empleado?.areaId
-          ? db.empleado.findMany({ where: { empresaId: u.empresaId, activo: true, areaId: yo.empleado.areaId }, select: { id: true } })
-          : Promise.resolve([]),
-        tiene(u, 'agenda.equipo') ? this.areas.equipoDe(u.empresaId, u.id) : Promise.resolve({ empleadoIds: [] as number[] }),
-      ]);
-      empleadoIds = [...new Set([...deMiArea.map((e) => e.id), ...equipo.empleadoIds])];
-      if (empleadoIds.length === 0) return [];
-    }
+    const empleadoIds = await this.genteCercana(u);
+    if (empleadoIds !== 'todos' && empleadoIds.length === 0) return [];
     const gente = await db.empleado.findMany({
       where: {
         empresaId: u.empresaId,
@@ -114,6 +116,83 @@ export class AgendaService {
       }
     }
     return items.sort((a, b) => (a.fecha! < b.fecha! ? -1 : 1));
+  }
+
+  /**
+   * Aniversarios en la empresa de la gente cercana: el dia que se cumple un
+   * año mas desde la fecha de ingreso de la ficha (el dia que entro no cuenta).
+   */
+  async aniversarios(u: UsuarioSesion, desde: string, hasta: string): Promise<AgendaItem[]> {
+    const db = this.prisma.client;
+    const empleadoIds = await this.genteCercana(u);
+    if (empleadoIds !== 'todos' && empleadoIds.length === 0) return [];
+    const gente = await db.empleado.findMany({
+      where: {
+        empresaId: u.empresaId,
+        activo: true,
+        ficha: { fechaIngreso: { not: null } },
+        ...(empleadoIds === 'todos' ? {} : { id: { in: empleadoIds } }),
+      },
+      select: { id: true, nombre: true, ficha: { select: { fechaIngreso: true, fotoUrl: true } } },
+    });
+    const items: AgendaItem[] = [];
+    const anioDesde = Number(desde.slice(0, 4));
+    const anioHasta = Number(hasta.slice(0, 4));
+    for (const e of gente) {
+      const ingreso = e.ficha!.fechaIngreso!;
+      const mes = ingreso.getUTCMonth();
+      const dia = ingreso.getUTCDate();
+      for (let anio = anioDesde; anio <= anioHasta; anio++) {
+        const anios = anio - ingreso.getUTCFullYear();
+        if (anios < 1) continue;
+        // entro un 29 de febrero y el anio no es bisiesto: se festeja el 28
+        const fecha = new Date(Date.UTC(anio, mes, dia));
+        if (fecha.getUTCMonth() !== mes) fecha.setUTCDate(fecha.getUTCDate() - 1);
+        const f = fecha.toISOString().slice(0, 10);
+        if (f < desde || f > hasta) continue;
+        items.push({
+          id: `aniversario-${e.id}-${anio}`,
+          tipo: 'aniversario',
+          titulo: `${e.nombre}: ${anios} ${anios === 1 ? 'año' : 'años'} en la empresa`,
+          fecha: f,
+          todoElDia: true,
+          color: COLOR_ANIVERSARIO,
+          editable: false,
+          meta: { empleadoId: e.id, nombre: e.nombre, fotoUrl: e.ficha!.fotoUrl ?? null, anios },
+        });
+      }
+    }
+    return items.sort((a, b) => (a.fecha! < b.fecha! ? -1 : 1));
+  }
+
+  /**
+   * Proximas celebraciones del Inicio: cumpleanos y aniversarios de la gente
+   * cercana y los feriados de la empresa, todo en orden de fecha.
+   */
+  async celebraciones(u: UsuarioSesion, desde: string, hasta: string): Promise<AgendaItem[]> {
+    const [cumples, aniversarios, feriados] = await Promise.all([
+      this.cumpleanos(u, desde, hasta),
+      this.aniversarios(u, desde, hasta),
+      this.prisma.client.feriado.findMany({
+        where: { empresaId: u.empresaId, fecha: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${hasta}T23:59:59Z`) } },
+        select: { id: true, fecha: true, nombre: true },
+      }),
+    ]);
+    const deFeriados: AgendaItem[] = feriados.map((f) => ({
+      id: `feriado-${f.id}`,
+      tipo: 'feriado',
+      titulo: f.nombre,
+      fecha: iso(f.fecha),
+      todoElDia: true,
+      color: COLOR_FERIADO,
+      editable: false,
+      meta: {},
+    }));
+    // el mismo dia: primero el feriado, despues los cumpleanos y los aniversarios
+    const orden: Record<string, number> = { feriado: 0, cumple: 1, aniversario: 2 };
+    return [...deFeriados, ...cumples, ...aniversarios].sort((a, b) =>
+      a.fecha === b.fecha ? (orden[a.tipo] ?? 9) - (orden[b.tipo] ?? 9) : a.fecha! < b.fecha! ? -1 : 1,
+    );
   }
 
   /**
@@ -557,6 +636,7 @@ function sumarDia(d: Date): Date {
 
 const COLOR_AUSENCIA = '#c2410c';
 const COLOR_CUMPLE = '#c026d3';
+const COLOR_ANIVERSARIO = '#c98a00';
 
 const ETIQUETA_PERMISO: Record<string, string> = {
   vacacion: 'vacaciones',

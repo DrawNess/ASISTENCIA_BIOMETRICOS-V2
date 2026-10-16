@@ -35,7 +35,7 @@ import { MisCitas } from './mis-citas';
 /** Item del calendario tal como lo manda la API. */
 interface AgendaItem {
   id: string;
-  tipo: 'tarea' | 'evento' | 'cita' | 'feriado' | 'permiso' | 'ocupado' | 'ausencia' | 'cumple';
+  tipo: 'tarea' | 'evento' | 'cita' | 'feriado' | 'permiso' | 'ocupado' | 'ausencia' | 'cumple' | 'aniversario';
   titulo: string;
   fecha?: string;
   fechaFin?: string;
@@ -48,7 +48,7 @@ interface AgendaItem {
 }
 
 /** Capas del calendario que se prenden y apagan desde el panel izquierdo. */
-type Capa = 'evento' | 'cita' | 'tarea' | 'permiso' | 'ausencia' | 'cumple' | 'feriado';
+type Capa = 'evento' | 'cita' | 'tarea' | 'permiso' | 'ausencia' | 'cumple' | 'aniversario' | 'feriado';
 
 /** Una ausencia que viene (panel derecho). */
 interface ProximaAusencia {
@@ -121,10 +121,11 @@ interface FilaOtro {
 }
 
 /** Orden de lo que no es tarea: primero lo que afecta a todos. */
-const ORDEN_TIPO: Record<string, number> = { feriado: 0, cumple: 1, ausencia: 2, permiso: 3, evento: 4, cita: 5, tarea: 6, ocupado: 7 };
+const ORDEN_TIPO: Record<string, number> = { feriado: 0, cumple: 1, aniversario: 2, ausencia: 3, permiso: 4, evento: 5, cita: 6, tarea: 7, ocupado: 8 };
 const TIPO_TEXTO: Record<string, string> = {
   feriado: 'Feriado',
   cumple: 'Cumpleaños',
+  aniversario: 'Aniversario',
   ausencia: 'Ausencia',
   permiso: 'Permiso',
   evento: 'Evento',
@@ -150,6 +151,7 @@ const COLOR_PUNTO: Record<string, string> = {
   cita: '#0e9f8e',
   feriado: '#1c8fc6',
   cumple: '#d13b96',
+  aniversario: '#c98a00',
   ausencia: '#e8710a',
   permiso: '#7a5ae0',
   ocupado: '#94a3b8',
@@ -224,6 +226,7 @@ export class Agenda implements OnInit {
   /** Que capas se ven. Se recuerdan en el navegador. */
   readonly capas = signal<Record<Capa, boolean>>(leerCapas());
   readonly verCumples = computed(() => this.capas().cumple);
+  readonly verAniversarios = computed(() => this.capas().aniversario);
   readonly verAusencias = computed(() => this.capas().ausencia);
 
   /** Panel izquierdo oculto (boton ☰). Se recuerda en el navegador. */
@@ -444,14 +447,18 @@ export class Agenda implements OnInit {
       const cumples = this.verCumples()
         ? this.api.get<AgendaItem[]>('/agenda/cumpleanos', rango).catch(() => [])
         : Promise.resolve([] as AgendaItem[]);
-      Promise.all([propios, ajenos, ausencias, cumples])
-        .then(([mios, otros, faltan, festejan]) =>
+      const aniversarios = this.verAniversarios()
+        ? this.api.get<AgendaItem[]>('/agenda/aniversarios', rango).catch(() => [])
+        : Promise.resolve([] as AgendaItem[]);
+      Promise.all([propios, ajenos, ausencias, cumples, aniversarios])
+        .then(([mios, otros, faltan, festejan, cumplenAnios]) =>
           exito(
             [
               ...mios.map(aEvento),
               ...otros.map((i) => ({ ...aEvento(i), classNames: ['ajeno'], editable: false })),
               ...faltan.map((i) => ({ ...aEvento(i), classNames: ['ausencia'], editable: false })),
               ...festejan.map((i) => ({ ...aEvento(i), classNames: ['cumple'], editable: false })),
+              ...cumplenAnios.map((i) => ({ ...aEvento(i), classNames: ['aniversario'], editable: false })),
             ].filter((e) => this.seVe(e)),
           ),
         )
@@ -649,6 +656,13 @@ export class Agenda implements OnInit {
         titulo = String(p['nombre'] ?? ev.title.replace(/^Cumple /, ''));
         persona = { nombre: titulo, fotoUrl: (p['fotoUrl'] as string | null) ?? null };
         break;
+      case 'aniversario': {
+        const anios = Number(p['anios'] ?? 0);
+        titulo = String(p['nombre'] ?? ev.title);
+        persona = { nombre: titulo, fotoUrl: (p['fotoUrl'] as string | null) ?? null };
+        detalle = [anios === 1 ? 'Cumple 1 año en la empresa' : `Cumple ${anios} años en la empresa`];
+        break;
+      }
       case 'permiso':
         titulo = mayuscula(ev.title.replace(/^Permiso: /, 'Permiso de '));
         detalle = ['Aprobado', p['medioDia'] ? 'Medio día' : null];
@@ -1110,7 +1124,10 @@ export class Agenda implements OnInit {
         this.ausenciaDetalle.set(props as Record<string, unknown>);
         break;
       case 'cumple':
-        this.toast.add({ severity: 'info', summary: 'Cumpleanos', detail: ev.title, life: 4000 });
+        this.toast.add({ severity: 'info', summary: 'Cumpleaños', detail: ev.title, life: 4000 });
+        break;
+      case 'aniversario':
+        this.toast.add({ severity: 'info', summary: 'Aniversario en la empresa', detail: ev.title, life: 4000 });
         break;
       case 'feriado':
         this.toast.add({ severity: 'info', summary: 'Feriado', detail: ev.title });
@@ -1339,6 +1356,7 @@ function leerCapas(): Record<Capa, boolean> {
     permiso: true,
     ausencia: leerPreferencia('agenda.ausencias', true),
     cumple: leerPreferencia('agenda.cumples', true),
+    aniversario: true,
     feriado: true,
   };
   try {
