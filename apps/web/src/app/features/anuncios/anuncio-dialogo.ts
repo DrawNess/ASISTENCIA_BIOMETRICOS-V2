@@ -66,10 +66,13 @@ export class AnuncioDialogo {
   readonly anuncio = signal<AnuncioDto | null>(null);
   readonly error = signal<string | null>(null);
 
-  /** Con foto o video se abre ancho (media a la izquierda); solo texto, angosto y legible. */
+  /**
+   * Con foto o video el dialogo toma el tamano de la tarjeta, que se acomoda a la forma de
+   * la foto (2026-10-16); solo texto, angosto y legible.
+   */
   readonly ancho = computed(() => {
     const a = this.anuncio();
-    return a && (a.fotos.length > 0 || YOUTUBE.test(a.cuerpo)) ? '76rem' : '46rem';
+    return a && (a.fotos.length > 0 || YOUTUBE.test(a.cuerpo)) ? 'auto' : '46rem';
   });
 
   constructor() {

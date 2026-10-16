@@ -767,6 +767,14 @@ class Anuncio {
     mio: siNo(j['mio']),
   );
 
+  /// Ruta de la version liviana de una foto. Las fotos quedan en el cache del celular por su
+  /// URL y el id se repite si la base se reemplaza por una copia: la fecha del anuncio en la
+  /// URL evita mostrar una foto vieja con el mismo id (igual que la web, 2026-10-16).
+  String rutaFoto(int fotoId) {
+    final v = DateTime.tryParse(creado)?.millisecondsSinceEpoch.toRadixString(36) ?? '0';
+    return '/anuncios/fotos/$fotoId?tam=vista&v=$v';
+  }
+
   final int id;
   final String titulo;
   final String cuerpo;

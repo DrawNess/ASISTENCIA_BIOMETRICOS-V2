@@ -317,9 +317,15 @@
        grande a la izquierda y el texto, reacciones y comentarios a la derecha (con su
        propio scroll). Si no, todo en una columna: autor, titulo, evento, texto, media. -->
   @let dos = dosColumnas();
-  <article class="inicio-card overflow-hidden p-0!" [class]="dos ? 'grid h-[82vh] grid-cols-[minmax(0,1fr)_25rem]' : ''">
+  <!-- El detalle toma la forma de la foto: el marco lo calcula marco() (en una columna, el ancho del dialogo) -->
+  <article
+    class="inicio-card overflow-hidden p-0!"
+    [class]="dos ? 'grid grid-cols-[auto_25rem]' : ''"
+    [style.height.px]="marco()?.alto ?? null"
+    [style.width]="amplio() && !dos ? 'min(calc(96vw - 1rem), 46rem)' : null"
+  >
     @if (dos) {
-      <div class="bg-gx-navy relative min-h-0">
+      <div class="bg-gx-navy relative min-h-0" [style.width.px]="marco()?.ancho ?? null">
         <ng-container [ngTemplateOutlet]="media" />
       </div>
     }
@@ -518,9 +524,9 @@
       @let fotos = anuncio().fotos;
       @let actual = fotoActual();
       <div [class]="dos ? 'h-full' : 'px-5 pt-3'">
-        <div class="group relative overflow-hidden" [class]="dos ? 'h-full bg-black' : 'bg-gx-navy/5 aspect-[4/3] rounded-xl'">
-          <img [src]="urlVista(actual)" class="absolute inset-0 h-full w-full scale-110 object-cover blur-xl" [class]="dos ? 'opacity-40' : 'opacity-60'" alt="" aria-hidden="true" />
-          <img [src]="urlFoto(actual)" class="absolute inset-0 h-full w-full cursor-zoom-in object-contain" alt="Foto del anuncio" (click)="visorAbierto.set(true)" />
+        <div class="group relative overflow-hidden" [class]="dos ? 'h-full bg-black' : 'bg-gx-navy/5 rounded-xl'" [style.aspect-ratio]="dos ? null : proporcionColumna()">
+          <img [src]="urlVista(actual)" class="absolute inset-0 h-full w-full scale-110 object-cover blur-xl" [class]="dos ? 'opacity-40' : 'opacity-60'" alt="" aria-hidden="true" (load)="medirFoto($event)" />
+          <img [src]="urlFoto(actual)" class="absolute inset-0 h-full w-full cursor-zoom-in object-contain" alt="Foto del anuncio" (load)="medirFoto($event)" (click)="visorAbierto.set(true)" />
           @if (fotos.length > 1) {
             <button type="button" class="text-gx-navy absolute top-1/2 left-3 grid size-9 -translate-y-1/2 cursor-pointer place-items-center rounded-full bg-white/85 shadow transition hover:bg-white" aria-label="Foto anterior" (click)="moverFoto(-1)"><i class="pi pi-chevron-left"></i></button>
             <button type="button" class="text-gx-navy absolute top-1/2 right-3 grid size-9 -translate-y-1/2 cursor-pointer place-items-center rounded-full bg-white/85 shadow transition hover:bg-white" aria-label="Foto siguiente" (click)="moverFoto(1)"><i class="pi pi-chevron-right"></i></button>

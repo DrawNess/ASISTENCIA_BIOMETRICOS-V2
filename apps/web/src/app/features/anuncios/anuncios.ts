@@ -17,7 +17,7 @@ import { AuthService } from '../../core/auth.service';
 import { AnuncioCard, type AnuncioDto } from './anuncio-card';
 import { AnuncioDialogo } from './anuncio-dialogo';
 import { EncuadreFoto } from './encuadre-foto';
-import { CENTRADO, estiloEncuadre, type Encuadre } from './formato-anuncio';
+import { CENTRADO, estiloEncuadre, urlFotoAnuncio, type Encuadre } from './formato-anuncio';
 import { pleno } from '../../core/colores';
 import { Avatar } from '../../core/avatar';
 
@@ -468,8 +468,9 @@ export class Anuncios implements OnInit {
     this.fotosQuitar = s;
   }
 
-  urlFoto(fotoId: number): string {
-    return `/api/v1/anuncios/fotos/${fotoId}`;
+  /** Fotos que ya tiene el anuncio que se edita. */
+  urlFoto(fotoId: number, vista = false): string {
+    return urlFotoAnuncio(fotoId, this.editando()?.creado ?? '', vista);
   }
 
   tieneVideo(): boolean {

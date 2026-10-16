@@ -42,3 +42,15 @@ export function partesTexto(cuerpo: string): { lead: string | null; resto: strin
   const resto = limpio.slice(salto + 1).trim();
   return primera.length <= 90 ? { lead: primera, resto, corto: false } : { lead: null, resto: limpio, corto: false };
 }
+
+/**
+ * URL de una foto del anuncio (vista = la version liviana de 1080 px). La API la deja en el
+ * navegador un ano porque una foto nunca cambia, pero el id se repite cuando la base de dev se
+ * reemplaza por una copia (o se restaura un respaldo): la fecha del anuncio en la URL evita que
+ * se muestre una foto vieja guardada con el mismo id (2026-10-16).
+ */
+export function urlFotoAnuncio(fotoId: number, creado: string, vista = false): string {
+  const t = Date.parse(creado);
+  const v = Number.isNaN(t) ? '0' : t.toString(36);
+  return `/api/v1/anuncios/fotos/${fotoId}?${vista ? 'tam=vista&' : ''}v=${v}`;
+}

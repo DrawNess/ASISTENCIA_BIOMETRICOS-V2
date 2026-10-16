@@ -24,7 +24,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { MenuModule } from 'primeng/menu';
 import { ApiService } from '../../core/api.service';
 import { pleno, suave } from '../../core/colores';
-import { estiloEncuadre, partesTexto } from './formato-anuncio';
+import { estiloEncuadre, partesTexto, urlFotoAnuncio } from './formato-anuncio';
 import { AuthService } from '../../core/auth.service';
 import { Avatar } from '../../core/avatar';
 
@@ -148,6 +148,30 @@ export class AnuncioCard {
   readonly dosColumnas = computed(
     () => this.amplio() && this.esAncho() && (this.anuncio().fotos.length > 0 || YOUTUBE.test(this.anuncio().cuerpo)),
   );
+  /** Proporcion (ancho/alto) de la primera foto: el detalle se acomoda a ella. */
+  readonly proporcion = signal<number | null>(null);
+  /** Tamano de la ventana, para que el detalle quepa. */
+  readonly ventana = signal(
+    typeof window === 'undefined' ? { ancho: 1440, alto: 900 } : { ancho: window.innerWidth, alto: window.innerHeight },
+  );
+  /**
+   * El marco de la media en dos columnas, con la forma de la foto (o 16:9 el video): sin pasar
+   * del 82% del alto ni del ancho que deja el panel de 25rem. Si la foto es muy apaisada el alto
+   * no baja de 440 px (el panel necesita lugar) y si es muy vertical el ancho no baja de 320 px;
+   * ese sobrante lo llena la misma foto difuminada (2026-10-16).
+   */
+  readonly marco = computed(() => {
+    if (!this.dosColumnas()) return null;
+    const { ancho, alto } = this.ventana();
+    const r = this.anuncio().fotos.length > 0 ? (this.proporcion() ?? 4 / 3) : 16 / 9;
+    const maxAncho = Math.min(ancho * 0.96 - 16, 1216) - 400;
+    const maxAlto = alto * 0.82;
+    const w = Math.max(Math.min(maxAncho, maxAlto * r), 320);
+    const h = Math.min(Math.max(w / r, Math.min(440, maxAlto)), maxAlto);
+    return { ancho: Math.round(w), alto: Math.round(h) };
+  });
+  /** En una columna (celular): la foto con su forma, entre 4:5 y 1.91:1. */
+  readonly proporcionColumna = computed(() => Math.min(Math.max(this.proporcion() ?? 4 / 3, 0.8), 1.91));
 
   // interaccion local (optimista, sin recargar todo el feed)
   readonly reaccionesLocal = signal<Array<{ emoji: string; total: number }> | null>(null);
@@ -202,6 +226,11 @@ export class AnuncioCard {
     afterNextRender(() => {
       this.observarVisto();
       if (this.feed()) this.observarComentarios();
+      if (this.amplio()) {
+        const medir = () => this.ventana.set({ ancho: window.innerWidth, alto: window.innerHeight });
+        window.addEventListener('resize', medir);
+        this.destroyRef.onDestroy(() => window.removeEventListener('resize', medir));
+      }
       if (typeof matchMedia !== 'function') return;
       const consulta = matchMedia('(min-width: 1024px)');
       const cambio = (e: MediaQueryListEvent) => this.esAncho.set(e.matches);
@@ -340,12 +369,12 @@ export class AnuncioCard {
   // ---------- media ----------
 
   urlFoto(fotoId: number): string {
-    return `/api/v1/anuncios/fotos/${fotoId}`;
+    return urlFotoAnuncio(fotoId, this.anuncio().creado);
   }
 
   /** La version liviana (1080 px): muro, tarjetas y miniaturas. El detalle y el visor usan la original. */
   urlVista(fotoId: number): string {
-    return `/api/v1/anuncios/fotos/${fotoId}?tam=vista`;
+    return urlFotoAnuncio(fotoId, this.anuncio().creado, true);
   }
 
   videoDe(): SafeResourceUrl | null {
@@ -388,6 +417,13 @@ export class AnuncioCard {
     }
     if (ultimo < texto.length) partes.push({ t: texto.slice(ultimo) });
     return partes;
+  }
+
+  /** Mide la primera foto al cargar: con su forma se arma el marco del detalle. */
+  medirFoto(e: Event): void {
+    if (this.proporcion() !== null || this.fotoIndice() !== 0) return;
+    const img = e.target as HTMLImageElement;
+    if (img.naturalWidth > 0 && img.naturalHeight > 0) this.proporcion.set(img.naturalWidth / img.naturalHeight);
   }
 
   /** La foto que muestra la galeria (o la primera si el indice quedo fuera). */

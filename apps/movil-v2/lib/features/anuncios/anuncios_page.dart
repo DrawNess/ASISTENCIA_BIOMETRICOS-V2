@@ -258,7 +258,7 @@ class _PostCardState extends ConsumerState<PostCard> with SingleTickerProviderSt
                             PageView.builder(
                               itemCount: x.fotos.length,
                               onPageChanged: (i) => setState(() => _foto = i),
-                              itemBuilder: (_, i) => FotoRed(api: api, ruta: '/anuncios/fotos/${x.fotos[i]}?tam=vista'),
+                              itemBuilder: (_, i) => FotoRed(api: api, ruta: x.rutaFoto(x.fotos[i])),
                             ),
                             if (x.fotos.length > 1)
                               Positioned(

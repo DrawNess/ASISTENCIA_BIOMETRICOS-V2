@@ -165,7 +165,7 @@ class _TablonCardState extends ConsumerState<TablonCard> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    FotoRed(api: api, ruta: '/anuncios/fotos/${a.fotos.first}?tam=vista'),
+                    FotoRed(api: api, ruta: a.rutaFoto(a.fotos.first)),
                     if (a.fotos.length > 1)
                       Positioned(
                         right: 8,
