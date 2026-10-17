@@ -233,6 +233,13 @@ export const PERMISOS = [
     descripcion: 'Conectar con el ERP, emparejar personas y traer sus datos.',
   },
   {
+    clave: 'finanzas.reglas',
+    grupo: 'Sistema',
+    label: 'Reglas de anticipos y prestamos',
+    descripcion:
+      'La pantalla de reglas de RR.HH. para anticipos y prestamos (ADR-074): abierto o cerrado, dias del mes, antiguedad, cuotas, topes y bloqueos por persona. Nadie la tiene hasta que el admin la da.',
+  },
+  {
     clave: 'uso.ver',
     grupo: 'Sistema',
     label: 'Uso de la app y la web',

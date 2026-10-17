@@ -25,6 +25,7 @@ import { HorariosModule } from './horarios/horarios.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { MovilModule } from './movil/movil.module';
 import { UsoModule } from './uso/uso.module';
+import { EquipoModule } from './equipo/equipo.module';
 
 @Module({
   imports: [
@@ -72,6 +73,7 @@ import { UsoModule } from './uso/uso.module';
     AgendaModule,
     AnunciosModule,
     UsoModule,
+    EquipoModule,
   ],
   controllers: [HealthController],
 })

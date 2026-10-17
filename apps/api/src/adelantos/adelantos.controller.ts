@@ -1,7 +1,6 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import type { UsuarioSesion } from '@asistencia/shared';
-import { REGLAS_ADELANTO } from '@asistencia/domain';
 import { SessionGuard } from '../auth/session.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
@@ -10,8 +9,8 @@ import { AdelantosService } from './adelantos.service';
 const pedidoSchema = z.object({
   monto: z.number().positive('El monto tiene que ser mayor a cero').max(1_000_000),
   motivo: z.string().trim().min(3, 'Escribe el motivo').max(500),
-  /** 1 = adelanto; 2 o mas = prestamo en cuotas mensuales (ADR-062). */
-  cuotas: z.number().int('Las cuotas van en números enteros').min(1).max(REGLAS_ADELANTO.cuotasMaximas, `Hasta ${REGLAS_ADELANTO.cuotasMaximas} cuotas`).default(1),
+  /** 1 = adelanto; 2 o mas = prestamo en cuotas mensuales (ADR-062). El tope de cuotas lo revisa el servicio (las reglas de RR.HH. pueden subirlo, ADR-074). */
+  cuotas: z.number().int('Las cuotas van en números enteros').min(1).max(36, 'Hasta 36 cuotas').default(1),
 });
 const rechazoSchema = z.object({ motivo: z.string().trim().min(3, 'Escribe por qué se rechaza').max(500) });
 const marcaSchema = z.object({ estado: z.enum(['pagado', 'descontado']) });

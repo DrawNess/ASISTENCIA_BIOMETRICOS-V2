@@ -63,6 +63,23 @@ export interface AnuncioDto {
   quienReacciono?: Array<{ emoji: string; nombres: string[] }>;
   /** El primer comentario (el muro lo muestra sin pedir la lista). */
   primerComentario?: ComentarioDto | null;
+  /** Lectura obligatoria (ADR-075): si ya confirme y leido por X de Y. */
+  lecturaObligatoria?: boolean;
+  lecturaConfirmada?: { yoLei: boolean; leidos: number; total: number } | null;
+  /** Encuesta (ADR-075). */
+  encuesta?: EncuestaDto | null;
+  /** Lo guarde para despues. */
+  guardado?: boolean;
+  /** Cuantos sumaron el evento a su agenda. */
+  van?: number;
+}
+
+export interface EncuestaDto {
+  opciones: Array<{ id: number; texto: string; votos: number; porcentaje: number }>;
+  miVoto: number | null;
+  total: number;
+  cierra: string | null;
+  cerrada: boolean;
 }
 
 /** Los emojis del selector, en el mismo orden que la API. */
@@ -215,6 +232,77 @@ export class AnuncioCard {
 
   private video?: SafeResourceUrl | null;
   private videoDeId?: number;
+
+  // ---------- encuesta, lectura obligatoria y guardados (ADR-075) ----------
+  readonly encuestaLocal = signal<EncuestaDto | null>(null);
+  readonly votando = signal(false);
+  readonly lecturaLocal = signal<{ yoLei: boolean; leidos: number; total: number } | null>(null);
+  readonly confirmandoLectura = signal(false);
+  readonly guardadoLocal = signal<boolean | null>(null);
+
+  encuesta(): EncuestaDto | null {
+    return this.encuestaLocal() ?? this.anuncio().encuesta ?? null;
+  }
+
+  lecturaConfirmada(): { yoLei: boolean; leidos: number; total: number } | null {
+    return this.lecturaLocal() ?? this.anuncio().lecturaConfirmada ?? null;
+  }
+
+  guardado(): boolean {
+    return this.guardadoLocal() ?? this.anuncio().guardado ?? false;
+  }
+
+  /** Votar (o cambiar el voto) y ver las barras. */
+  async votar(opcionId: number): Promise<void> {
+    if (this.votando()) return;
+    this.votando.set(true);
+    try {
+      this.encuestaLocal.set(await this.api.post<EncuestaDto>(`/anuncios/${this.anuncio().id}/voto`, { opcionId }));
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo votar', detail: msg(e) });
+    } finally {
+      this.votando.set(false);
+    }
+  }
+
+  async confirmarLectura(): Promise<void> {
+    if (this.confirmandoLectura()) return;
+    this.confirmandoLectura.set(true);
+    try {
+      this.lecturaLocal.set(await this.api.post<{ yoLei: boolean; leidos: number; total: number }>(`/anuncios/${this.anuncio().id}/lectura`, {}));
+      this.toast.add({ severity: 'success', summary: 'Confirmaste la lectura' });
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo confirmar', detail: msg(e) });
+    } finally {
+      this.confirmandoLectura.set(false);
+    }
+  }
+
+  async guardar(): Promise<void> {
+    const antes = this.guardado();
+    this.guardadoLocal.set(!antes);
+    try {
+      const r = await this.api.post<{ guardado: boolean }>(`/anuncios/${this.anuncio().id}/guardar`, {});
+      this.guardadoLocal.set(r.guardado);
+      this.toast.add({ severity: 'success', summary: r.guardado ? 'Guardado' : 'Ya no está en Guardados', detail: r.guardado ? 'Lo encuentras en el filtro Guardados.' : undefined });
+    } catch (e) {
+      this.guardadoLocal.set(antes);
+      this.toast.add({ severity: 'error', summary: 'No se pudo guardar', detail: msg(e) });
+    }
+  }
+
+  porcentajeLecturaObligatoria(): number {
+    const l = this.lecturaConfirmada();
+    return l && l.total > 0 ? Math.round((l.leidos / l.total) * 100) : 0;
+  }
+
+  /** "cierra el viernes 24" o "cerró". */
+  cierreEncuesta(e: EncuestaDto): string {
+    if (!e.cierra) return '';
+    if (e.cerrada) return 'cerrada';
+    const d = new Date(e.cierra);
+    return `cierra el ${DIAS[d.getDay()]} ${d.getDate()}`;
+  }
 
   constructor() {
     // El detalle trae los comentarios de una.

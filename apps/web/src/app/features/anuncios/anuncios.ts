@@ -28,7 +28,7 @@ const POR_PAGINA = 24;
 const MAX_FOTOS = 4;
 const YOUTUBE = /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]{11})/;
 
-type Filtro = 'todos' | 'noLeidos' | 'fijados' | 'eventos' | 'mios' | 'archivados';
+type Filtro = 'todos' | 'noLeidos' | 'fijados' | 'eventos' | 'guardados' | 'mios' | 'archivados';
 
 interface ResumenDto {
   todos: number;
@@ -37,6 +37,8 @@ interface ResumenDto {
   eventos: number;
   mios: number;
   archivados: number;
+  /** Los que guarde para despues (ADR-075). */
+  guardados?: number;
   /** Cuantos hay por area (id 0 = toda la empresa). */
   porArea?: Array<{ id: number; nombre: string; color: string | null; total: number }>;
 }
@@ -155,6 +157,25 @@ export class Anuncios implements OnInit {
   eventoFecha = '';
   eventoHora = '19:00';
   eventoLugar = '';
+  /** Lectura obligatoria y encuesta (ADR-075). */
+  lecturaObligatoria = false;
+  esEncuesta = false;
+  opciones: string[] = ['', ''];
+  encuestaCierra = '';
+  /** Al editar: si el anuncio ya tenia encuesta (para avisar que se quita). */
+  private teniaEncuesta = false;
+
+  agregarOpcion(): void {
+    if (this.opciones.length < 5) this.opciones = [...this.opciones, ''];
+  }
+
+  quitarOpcion(i: number): void {
+    if (this.opciones.length > 2) this.opciones = this.opciones.filter((_, k) => k !== i);
+  }
+
+  trackOpcion(i: number): number {
+    return i;
+  }
 
   readonly puedePublicar = computed(() => this.destinos().empresa || this.destinos().areas.length > 0);
 
@@ -165,6 +186,7 @@ export class Anuncios implements OnInit {
       { value: 'noLeidos', label: 'Sin leer', n: r?.noLeidos ?? null, icono: 'pi-circle-fill' },
       { value: 'fijados', label: 'Fijados', n: r?.fijados ?? null, icono: 'pi-thumbtack' },
       { value: 'eventos', label: 'Eventos', n: r?.eventos ?? null, icono: 'pi-calendar' },
+      { value: 'guardados', label: 'Guardados', n: r?.guardados ?? null, icono: 'pi-bookmark' },
     ];
     if (this.puedePublicar() || (r?.mios ?? 0) > 0) {
       lista.push({ value: 'mios', label: 'Mis publicaciones', n: r?.mios ?? null, icono: 'pi-user' });
@@ -411,7 +433,18 @@ export class Anuncios implements OnInit {
     this.eventoFecha = '';
     this.eventoHora = '19:00';
     this.eventoLugar = '';
+    this.lecturaObligatoria = false;
+    this.esEncuesta = false;
+    this.opciones = ['', ''];
+    this.encuestaCierra = '';
+    this.teniaEncuesta = false;
     this.modal.set(true);
+  }
+
+  /** Atajo del composer: una encuesta. */
+  nuevaEncuesta(): void {
+    this.nuevo();
+    this.esEncuesta = true;
   }
 
   editar(a: AnuncioDto): void {
@@ -436,6 +469,11 @@ export class Anuncios implements OnInit {
       this.eventoHora = '19:00';
     }
     this.eventoLugar = a.eventoLugar ?? '';
+    this.lecturaObligatoria = a.lecturaObligatoria ?? false;
+    this.teniaEncuesta = !!a.encuesta;
+    this.esEncuesta = !!a.encuesta;
+    this.opciones = a.encuesta ? a.encuesta.opciones.map((o) => o.texto) : ['', ''];
+    this.encuestaCierra = a.encuesta?.cierra ? a.encuesta.cierra.slice(0, 10) : '';
     this.modal.set(true);
   }
 
@@ -558,6 +596,11 @@ export class Anuncios implements OnInit {
       this.toast.add({ severity: 'warn', summary: 'Al evento le falta la fecha o el lugar' });
       return;
     }
+    const opciones = this.opciones.map((o) => o.trim()).filter(Boolean);
+    if (this.esEncuesta && opciones.length < 2) {
+      this.toast.add({ severity: 'warn', summary: 'La encuesta necesita al menos 2 opciones' });
+      return;
+    }
     this.guardando.set(true);
     // hora local del navegador -> ISO UTC, como en la agenda (sin hora = todo el dia)
     const conEvento = this.esEvento && this.eventoFecha;
@@ -567,6 +610,13 @@ export class Anuncios implements OnInit {
       cuerpo: this.cuerpo.trim(),
       areaId: this.destinoId === 0 ? null : this.destinoId,
       fijado: this.fijado,
+      lecturaObligatoria: this.lecturaObligatoria,
+      // La encuesta va si la hay; al editar, null la quita (si nadie voto)
+      ...(this.esEncuesta
+        ? { encuesta: { opciones, cierra: this.encuestaCierra ? new Date(`${this.encuestaCierra}T23:59:00`).toISOString() : null } }
+        : a && this.teniaEncuesta
+          ? { encuesta: null }
+          : {}),
       eventoFecha: conEvento
         ? new Date(`${this.eventoFecha}T${this.eventoHora || '00:00'}:00`).toISOString()
         : null,

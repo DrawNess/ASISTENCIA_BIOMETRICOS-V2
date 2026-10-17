@@ -369,6 +369,12 @@ const AVISOS: Record<
         : 'Comentaron un anuncio tuyo.',
     ruta: rutaAnuncio,
   },
+  // El jefe o RR.HH. le recuerda marcar desde la app (Equipo, brief 7.13)
+  recordar_marcar: {
+    titulo: 'Recuerda marcar',
+    detalle: (p) => (p.de ? `${p.de} te recuerda marcar tu asistencia de hoy.` : 'Todavía no marcaste hoy.'),
+    ruta: '/mi-asistencia',
+  },
   anuncio_recordatorio: {
     titulo: 'Anuncio sin leer',
     detalle: (p) =>

@@ -13,7 +13,9 @@ import {
   deudaAdelantos,
   limiteAdelanto,
   montoEnLetras,
+  motivoPedidoFinanzas,
   planDeCuotas,
+  type Elegibilidad,
   type EstadoAdelanto,
   type LimiteAdelanto,
 } from '@asistencia/domain';
@@ -25,6 +27,15 @@ import { ErpAdelantosService } from '../integraciones/erp-adelantos.service';
 import { ErpColaService } from '../integraciones/erp-cola.service';
 import { ErpnextCliente, ErrorDelErp, sinMetodo } from '../integraciones/erpnext.cliente';
 import { FICHA_FOTO, fotoDeEmpleado } from '../fichas/foto-perfil';
+import { ReglasFinanzasService } from './reglas-finanzas.service';
+
+/** El tope de hoy con lo que hace falta para las reglas de RR.HH. (ADR-074). */
+interface ContextoLimite {
+  limite: LimiteAdelanto;
+  hoy: string;
+  fechaIngreso: string | null;
+  sueldo: number | null;
+}
 
 const INCLUIR = {
   empleado: { select: { id: true, nombre: true, area: { select: { nombre: true } }, sucursal: { select: { codigo: true } }, ...FICHA_FOTO } },
@@ -62,35 +73,57 @@ export class AdelantosService {
     private readonly adelantosErp: ErpAdelantosService,
     private readonly cola: ErpColaService,
     private readonly erp: ErpnextCliente,
+    private readonly reglas: ReglasFinanzasService,
   ) {}
 
   // ---------- la persona ----------
 
   async mio(u: UsuarioSesion) {
     const puedePedir = tiene(u, 'adelantos.pedir') || tiene(u, 'prestamos.pedir');
-    // Hasta cuantas cuotas: 1 si solo pide adelantos (ADR-062).
-    const cuotasMaximas = tiene(u, 'prestamos.pedir') ? REGLAS_ADELANTO.cuotasMaximas : 1;
     const soloPrestamos = !tiene(u, 'adelantos.pedir');
-    if (!u.empleadoId) return { puedePedir: false, cuotasMaximas, soloPrestamos, limite: null, adelantos: [], sinEmpleado: true };
-    const limite = puedePedir ? this.limiteDto(await this.limite(u.empresaId, u.empleadoId)) : null;
+    if (!u.empleadoId) return { puedePedir: false, cuotasMaximas: 1, soloPrestamos, limite: null, elegibilidad: null, adelantos: [], sinEmpleado: true };
+    let limite: LimiteDto | null = null;
+    let elegibilidad: Elegibilidad | null = null;
+    if (puedePedir) {
+      const ctx = await this.contextoLimite(u.empresaId, u.empleadoId);
+      limite = this.limiteDto(ctx.limite);
+      elegibilidad = await this.elegibilidadDe(u.empresaId, u.empleadoId, ctx);
+    }
+    // Hasta cuantas cuotas: 1 si solo pide adelantos (ADR-062); si las reglas de RR.HH. mandan, las suyas (ADR-074).
+    const cuotasMaximas = !tiene(u, 'prestamos.pedir') ? 1 : (elegibilidad?.conReglas ? elegibilidad.prestamo.cuotasMaximas : REGLAS_ADELANTO.cuotasMaximas);
     const filas = await this.prisma.client.adelanto.findMany({
       where: { empresaId: u.empresaId, empleadoId: u.empleadoId },
       include: INCLUIR,
       orderBy: { id: 'desc' },
       take: 50,
     });
-    return { puedePedir, cuotasMaximas, soloPrestamos, limite, adelantos: await this.dtos(u.empresaId, filas), sinEmpleado: false };
+    return { puedePedir, cuotasMaximas, soloPrestamos, limite, elegibilidad, adelantos: await this.dtos(u.empresaId, filas), sinEmpleado: false };
+  }
+
+  /** Que puede pedir hoy la persona conectada (brief 7.8, ADR-074). */
+  async elegibilidad(u: UsuarioSesion): Promise<Elegibilidad | null> {
+    if (!u.empleadoId) return null;
+    const ctx = await this.contextoLimite(u.empresaId, u.empleadoId);
+    return this.elegibilidadDe(u.empresaId, u.empleadoId, ctx);
   }
 
   async pedir(u: UsuarioSesion, input: { monto: number; motivo: string; cuotas?: number }) {
     const cuotas = input.cuotas ?? 1;
     if (cuotas > 1 && !tiene(u, 'prestamos.pedir')) throw new ForbiddenException('Todavía no tienes habilitado pedir préstamos en cuotas');
     if (cuotas === 1 && !tiene(u, 'adelantos.pedir')) throw new ForbiddenException('Todavía no tienes habilitado pedir adelantos');
-    if (cuotas > REGLAS_ADELANTO.cuotasMaximas) throw new BadRequestException(`Hasta ${REGLAS_ADELANTO.cuotasMaximas} cuotas`);
     const empleadoId = u.empleadoId;
     if (!empleadoId) throw new BadRequestException('Tu cuenta no está vinculada a un empleado');
     const monto = Math.round(input.monto * 100) / 100;
-    const base = await this.limite(u.empresaId, empleadoId);
+    const ctx = await this.contextoLimite(u.empresaId, empleadoId);
+    const base = ctx.limite;
+    // Las reglas de RR.HH. (ADR-074) se revisan de nuevo al recibir el pedido; apagadas, las de siempre.
+    const el = await this.elegibilidadDe(u.empresaId, empleadoId, ctx);
+    if (el.conReglas) {
+      const porQueNo = motivoPedidoFinanzas(el, monto, cuotas);
+      if (porQueNo) throw new BadRequestException(porQueNo);
+    } else if (cuotas > REGLAS_ADELANTO.cuotasMaximas) {
+      throw new BadRequestException(`Hasta ${REGLAS_ADELANTO.cuotasMaximas} cuotas`);
+    }
     const nuevo = await this.prisma.client.$transaction(async (tx) => {
       // Dos pedidos a la vez no pueden pasar el tope entre los dos.
       await tx.$queryRaw`SELECT 1 AS ok FROM pg_advisory_xact_lock(59, ${empleadoId}::int)`;
@@ -366,14 +399,36 @@ export class AdelantosService {
 
   /** El tope de una persona hoy, con el finiquito y lo que debe (leido del ERP si esta conectado). */
   private async limite(empresaId: number, empleadoId: number): Promise<LimiteAdelanto> {
+    return (await this.contextoLimite(empresaId, empleadoId)).limite;
+  }
+
+  /** El tope y, para las reglas de RR.HH., la fecha de hoy, el ingreso y el sueldo. */
+  private async contextoLimite(empresaId: number, empleadoId: number): Promise<ContextoLimite> {
     const f = await this.finiquito.estimado(empresaId, empleadoId);
     const pedidos = await this.prisma.client.adelanto.findMany({
       where: { empresaId, empleadoId, estado: 'solicitado' },
       select: { estado: true, monto: true, devuelto: true },
     });
     const { enTramite } = deudaAdelantos(pedidos.map(paraDeuda));
-    if (!f.visible) return limiteAdelanto({ fechaIngreso: null, hoy: '', sueldo: 0, tope: 0, debe: 0, enTramite });
-    return limiteAdelanto({ fechaIngreso: f.fechaIngreso, hoy: f.fecha, sueldo: f.sueldo, tope: f.tope, debe: f.deuda, enTramite });
+    const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
+    if (!f.visible) {
+      return { limite: limiteAdelanto({ fechaIngreso: null, hoy: '', sueldo: 0, tope: 0, debe: 0, enTramite }), hoy, fechaIngreso: null, sueldo: null };
+    }
+    return {
+      limite: limiteAdelanto({ fechaIngreso: f.fechaIngreso, hoy: f.fecha, sueldo: f.sueldo, tope: f.tope, debe: f.deuda, enTramite }),
+      hoy: f.fecha || hoy,
+      fechaIngreso: f.fechaIngreso,
+      sueldo: f.sueldo,
+    };
+  }
+
+  private elegibilidadDe(empresaId: number, empleadoId: number, ctx: ContextoLimite): Promise<Elegibilidad> {
+    return this.reglas.elegibilidad(empresaId, empleadoId, {
+      hoy: ctx.hoy,
+      fechaIngreso: ctx.fechaIngreso,
+      sueldo: ctx.sueldo,
+      disponibleFiniquito: ctx.limite.disponible,
+    });
   }
 
   /** Dentro de la transaccion: lo que debe y lo pedido, de nuevo, sobre el mismo tope. */

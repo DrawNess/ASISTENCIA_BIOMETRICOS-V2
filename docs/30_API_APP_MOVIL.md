@@ -844,7 +844,7 @@ Lo que la app necesitaría y hoy no existe en `apps/api`:
 1. ~~Solo cookie~~, ~~sesión de 72 h~~, ~~sin dispositivo~~ y ~~no se puede marcar desde el celular~~: resueltos por ADR-066 (secciones 0.2 y 10). Falta una pantalla para listar y cerrar las sesiones de cada persona.
 5. **No hay notificaciones push.** No hay endpoint para registrar un token de FCM/APNs ni quien las mande: la web consulta `/notificaciones/resumen` cada 30 s. Sin push, la app solo puede consultar con la app abierta o en segundo plano.
 6. **Notificaciones limitadas:** solo las últimas 20, sin paginar, sin filtro de no leídas y sin marcar **una** como leída (`POST /notificaciones/leidas` marca todas). Las rutas de destino son de la web; la app las arma con `plantilla` y `payload`.
-7. **"Estado de mi equipo" no es del equipo.** `GET /dashboard/metricas` calcula sobre **toda la empresa** (o una sucursal), no sobre la gente a cargo del jefe, y arma 14 días de reportes de todos en cada llamada (pesado para un celular). Falta un endpoint liviano del día filtrado por la cadena de mando. Las ausencias (`/agenda/ausencias`) sí están filtradas.
+7. ~~"Estado de mi equipo" no es del equipo.~~ Resuelto con `/equipo/*` (sección 13, 2026-10-17): el día y la semana de la gente a cargo, filtrados por la cadena de mando; RR.HH. ve a todos.
 8. **Las imágenes piden la sesión.** `GET /anuncios/fotos/:id` y `GET /empleados/:id/foto` están detrás de `SessionGuard`: la app las pide con `Authorization: Bearer` (en Flutter, `Image.network(url, headers: ...)`). Las `fotoUrl` vienen como ruta relativa que ya incluye `/api/v1` (`/api/v1/empleados/12/foto?v=...`): se les antepone el origen del servidor, no la base de la API. Lo mismo para los PDF de `/documentos/:id/archivo`.
 9. **Errores sin código.** Solo `statusCode` y un `message` en texto (a veces sin tildes). La app no puede distinguir, por ejemplo, "sin saldo" de "anticipación" salvo leyendo el texto. Para validar antes de enviar están `GET /vacaciones/previa` (`bloqueos`) y `GET /adelantos/mio` (`limite`).
 10. **Cancelar un permiso aprobado.** La API lo permite (solo frena rechazados y cancelados); la web solo ofrece cancelar en `solicitado` y `aprobado_jefe`. La app debería seguir a la web.
@@ -853,3 +853,115 @@ Lo que la app necesitaría y hoy no existe en `apps/api`:
 13. **Horas de eventos sin zona.** `POST /eventos` acepta `YYYY-MM-DDTHH:mm` sin zona y lo interpreta en la zona del **servidor**. La app debe mandar ISO UTC como la web.
 14. **Sin versión mínima de app.** No hay endpoint para avisar al celular que se actualice si cambia el contrato de la API.
 15. **Los anticipos consultan el ERP en el momento**: `GET /adelantos/:id` refresca el Employee Advance si existe y `GET /adelantos` refresca todos antes de listar. Puede tardar o fallar si el ERP no responde.
+
+## 12. Medición de uso (ADR-072)
+
+La app manda por lotes qué pantalla abrió la persona, qué hizo y qué error
+vio. Lo mira solo el admin en Configuración → Uso.
+
+```
+POST /uso          Bearer de la app (o cookie de la web)
+{
+  "versionApp": "2.5.0",                       // solo la app
+  "eventos": [                                 // hasta 200 por lote
+    { "tipo": "pantalla", "nombre": "/inicio", "en": "2026-10-17T13:02:11Z" },
+    { "tipo": "accion",   "nombre": "marcar", "detalle": "Entrada", "en": "..." },
+    { "tipo": "error",    "nombre": "GET /agenda", "detalle": "HTTP 503", "en": "..." }
+  ]
+}
+-> { "recibidos": 3 }
+```
+
+- `tipo`: `pantalla` (la ruta de go_router sin ids: `/permisos/:id`),
+  `accion` (`marcar`, `solicitud.enviar`, `solicitud.aprobar`,
+  `solicitud.rechazar`, `anuncio.reaccion`, `anuncio.comentar`,
+  `historia.ver`, `tarea.completar`, `perfil.qr`) o `error` (un pedido que
+  falló por el servidor o la red; los 4xx no se mandan).
+- `en` es cuando pasó en el celular (ISO). Si falta o es rara (más de 5 min
+  en el futuro o 30 días en el pasado), vale la hora en que llegó.
+- La app acumula en memoria, manda cada minuto, al llegar a 50 eventos y al
+  irse a segundo plano (antes guarda la cola en `shared_preferences`). Si el
+  envío falla, se reintenta en el siguiente; la cola no pasa de 500.
+- `GET /uso/resumen?dias=7|30|90` y `GET /uso/personas?dias=` son del admin
+  (`uso.ver`): los usa la web.
+
+## 13. Equipo / Mi equipo (brief 7.13, ADR-073)
+
+La asistencia de la gente a cargo. Pasa quien tiene `reportes.ver` (RR.HH.:
+toda la empresa) o `agenda.equipo` / `permisos.aprobar` (jefe: solo su
+equipo según el organigrama, igual que la Agenda). Todo sale del motor de
+reportes: los mismos números que la web.
+
+```
+GET /equipo/hoy?dia=YYYY-MM-DD
+-> { dia, alcance: 'empresa'|'equipo', total, enOficina, aTiempo, tarde, sinMarcar, ausentes }
+   (la tarjeta de equipo del Inicio; `total` = con turno ese día)
+
+GET /equipo/asistencia?fecha=YYYY-MM-DD
+-> { fecha, hoy, ahora: 'HH:MM', alcance, etiqueta: 'Toda la empresa · 18 personas',
+     resumen: { conTurno, marcaron, tarde, sinMarcar, ausentes, minutosTrabajados },
+     areas: [{ nombre, personas: [{
+        empleadoId, nombre, cargo, area, fotoUrl,
+        turno: [['08:40','13:00'],['14:00','18:30']],
+        marcas: { entrada, salidaAlmuerzo, regreso, salida },   // HH:MM o null
+        estado: aTiempo|tarde|salio|sinMarcar|permiso|vacacion|programado|libre,
+        minutosRetraso, minutosTrabajados, motivo }] }] }
+
+GET /equipo/semana?desde=YYYY-MM-DD          (cualquier día: se toma su semana de lunes a domingo)
+-> { desde, hasta, hoy, dias: [7 fechas], etiqueta,
+     areas: [{ nombre, personas: [{ empleadoId, nombre, cargo,
+        dias: [{ fecha, llegada, estado, minutosRetraso, entradaEsperada }] }] }] }
+
+POST /equipo/:empleadoId/recordatorio        -> { ok: true }
+   Deja el aviso `recordar_marcar` ({ de }) en la campana de esa persona (sin push).
+```
+
+- `estado`: `programado` es un día futuro, o hoy antes de la hora de entrada;
+  `sinMarcar` es con turno, sin entrada y ya pasó la hora; `salio` tiene la
+  marca de salida; `libre` no tiene turno (o es feriado).
+- `minutosTrabajados`: los tramos marcados; el que sigue abierto cuenta hasta
+  `ahora` solo si la fecha es hoy.
+- La app no descarga el Excel del día (el enlace necesita la sesión); está en
+  la web, Reportes.
+
+## 14. Reglas de anticipos y préstamos (ADR-074)
+
+```
+GET /solicitudes/elegibilidad            cualquier sesión (también viene en GET /adelantos/mio como `elegibilidad`)
+-> { conReglas,                           // si las reglas de RR.HH. están mandando
+     anticipo: { permitido, motivo, maxBs, diaDesde, diaHasta },
+     prestamo: { permitido, motivo, maxBs, cuotasMaximas, cuotaMaxBs } }
+
+GET /config/finanzas                      permiso finanzas.reglas
+PUT /config/finanzas                      { activas, anticipo{...}, prestamo{...}, mensajeBloqueo, bloqueados:[{empleadoId, motivo}] }
+```
+
+La app muestra el tipo "Bloqueado" con `motivo` cuando `conReglas` y no está
+permitido, y en el recuadro de la regla "Máximo Bs X. Puedes pedirlo del D1
+al D2 de cada mes" / "Máximo Bs X y hasta N cuotas, con cuotas de hasta Bs Y
+al mes". `POST /adelantos` responde 400 con el mismo motivo si el pedido no
+entra.
+
+## 15. Anuncios: encuesta, lectura obligatoria y guardados (ADR-075)
+
+Campos nuevos en cada anuncio de `GET /anuncios`:
+
+```
+lecturaObligatoria: boolean
+lecturaConfirmada:  { yoLei, leidos, total } | null     // solo si es obligatoria
+encuesta:           { opciones: [{ id, texto, votos, porcentaje }], miVoto, total, cierra, cerrada } | null
+guardado:           boolean
+van:                number                                // cuántos sumaron el evento a su agenda
+```
+
+```
+POST /anuncios/:id/voto      { opcionId }  -> la encuesta actualizada
+POST /anuncios/:id/lectura                 -> { yoLei: true, leidos, total }
+POST /anuncios/:id/guardar                 -> { guardado: true|false }  (alterna)
+GET  /anuncios?filtro=guardados
+POST /anuncios                 acepta ademas lecturaObligatoria y encuesta: { opciones: [2..5], cierra?: ISO }
+```
+
+El video sigue siendo el enlace de YouTube dentro del texto: la app lo saca
+con la misma expresión que la web (`youtu.be/…`, `watch?v=…`, `/embed/…`),
+muestra `https://img.youtube.com/vi/ID/hqdefault.jpg` y abre YouTube.

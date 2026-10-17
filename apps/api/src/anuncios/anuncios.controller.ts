@@ -43,7 +43,17 @@ const anuncioSchema = z.object({
   fotos: z.array(fotoSchema).max(4).optional(),
   eventoFecha: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/).nullish(),
   eventoLugar: z.string().trim().max(200).nullish(),
+  /** Lectura obligatoria y encuesta (ADR-075). */
+  lecturaObligatoria: z.boolean().optional(),
+  encuesta: z
+    .object({
+      opciones: z.array(z.string().trim().min(1).max(120)).min(2, 'Una encuesta necesita al menos 2 opciones').max(5, 'Hasta 5 opciones'),
+      cierra: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/).nullish(),
+    })
+    .nullish(),
 });
+
+const votoSchema = z.object({ opcionId: z.number().int().positive() });
 
 const comentarioSchema = z.object({
   cuerpo: z.string().trim().min(1).max(1000),
@@ -165,6 +175,27 @@ export class AnunciosController {
   @HttpCode(200)
   megusta(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
     return this.anuncios.alternarMeGusta(u, id);
+  }
+
+  /** Votar en la encuesta (ADR-075): un voto por persona; se cambia hasta el cierre. */
+  @Post(':id/voto')
+  @HttpCode(200)
+  votar(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
+    return this.anuncios.votar(u, id, parse(votoSchema, body).opcionId);
+  }
+
+  /** "Confirmar lectura" de un anuncio de lectura obligatoria (ADR-075). */
+  @Post(':id/lectura')
+  @HttpCode(200)
+  lectura(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    return this.anuncios.confirmarLectura(u, id);
+  }
+
+  /** Guardar para despues; de nuevo lo quita (ADR-075). */
+  @Post(':id/guardar')
+  @HttpCode(200)
+  guardar(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    return this.anuncios.alternarGuardado(u, id);
   }
 
   /** Reaccionar con un emoji (ADR-031): el mismo la quita, otro la cambia. */

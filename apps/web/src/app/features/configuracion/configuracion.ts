@@ -18,6 +18,7 @@ import { TurnosHorarios } from './turnos-horarios';
 import { AuditoriaConfig } from './auditoria-config';
 import { IntegracionesConfig } from './integraciones-config';
 import { UsoConfig } from './uso-config';
+import { FinanzasConfig } from './finanzas-config';
 
 @Component({
   selector: 'app-configuracion',
@@ -38,6 +39,7 @@ import { UsoConfig } from './uso-config';
     AuditoriaConfig,
     IntegracionesConfig,
     UsoConfig,
+    FinanzasConfig,
   ],
   template: `
     <div class="mb-6">
@@ -61,6 +63,9 @@ import { UsoConfig } from './uso-config';
         <p-tab value="feriados">Feriados</p-tab>
         <p-tab value="tolerancias">Tolerancias</p-tab>
         <p-tab value="horas-extra">Horas extra</p-tab>
+        @if (verFinanzas()) {
+          <p-tab value="finanzas">Préstamos y anticipos</p-tab>
+        }
         <p-tab value="auditoria">Auditoria</p-tab>
         @if (verIntegraciones()) {
           <p-tab value="integraciones">Integraciones</p-tab>
@@ -82,6 +87,9 @@ import { UsoConfig } from './uso-config';
         <p-tabpanel value="feriados"><app-feriados-config /></p-tabpanel>
         <p-tabpanel value="tolerancias"><app-tolerancias-config /></p-tabpanel>
         <p-tabpanel value="horas-extra"><app-horas-extra-config /></p-tabpanel>
+        @if (verFinanzas()) {
+          <p-tabpanel value="finanzas"><app-finanzas-config /></p-tabpanel>
+        }
         <p-tabpanel value="auditoria"><app-auditoria-config /></p-tabpanel>
         @if (verIntegraciones()) {
           <p-tabpanel value="integraciones"><app-integraciones-config /></p-tabpanel>
@@ -100,6 +108,8 @@ export class Configuracion {
   protected readonly verIntegraciones = computed(() => this.auth.tiene('integraciones.gestionar'));
   /** El uso de la app y la web lo mira solo el admin (ADR-072). */
   protected readonly verUso = computed(() => this.auth.tiene('uso.ver'));
+  /** Las reglas de anticipos y prestamos (ADR-074): nadie las ve hasta que el admin da el permiso. */
+  protected readonly verFinanzas = computed(() => this.auth.tiene('finanzas.reglas'));
 
   constructor() {
     // ?tab=integraciones abre esa pestana (el aviso del control del ERP lleva ahi).

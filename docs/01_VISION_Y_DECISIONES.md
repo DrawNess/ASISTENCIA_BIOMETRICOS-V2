@@ -3338,3 +3338,123 @@ nueva aparece en el cuadro con su ruta cruda, falta ponerle nombre en
 `uso-config.ts`. Las acciones de la web todavía no se registran (solo
 pantallas y errores); se suman cuando haga falta. Guía de la API para la app
 en [`30_API_APP_MOVIL.md`](30_API_APP_MOVIL.md), sección 12.
+
+## ADR-073 · La app del celular v2.5: la sesión no se pierde, saludo, Inicio del prototipo V2 y Equipo por rol (2026-10-17)
+
+**Contexto.** El usuario pasó la especificación V2 (`~/Documents/APP-ASISTENCIA/V2/`)
+con dos quejas de fondo: "al salir de la app se pierde la sesión y hay que
+volver a escribir usuario y contraseña" y que el jefe y RR.HH. no tienen
+dónde ver a su gente desde el celular. Además pidió la huella al abrir, el
+saludo del día, el Inicio centrado con la jornada en vivo, Mis vacaciones con
+calendario, la credencial con brillo y "marcas" en todo lo nuevo (ADR-071).
+
+**Decisión.**
+- **La sesión queda guardada en el celular** (token y lo que la API dijo del
+  usuario). Se entra al instante, aunque no haya internet, y `/auth/me` se
+  relee por detrás. Solo un **401** del servidor pide la contraseña; un
+  reinicio, un 502 o un certificado raro ya no cierran la sesión (eso era lo
+  que la "perdía": la app borraba el token con cualquier error). No hace
+  falta refresh token: la sesión de la app ya se renueva sola con el uso
+  (30 días, ADR-066).
+- **La puerta de entrada** (`features/bienvenida`): con la sesión guardada,
+  al abrir la app o al volver después de 5 minutos en segundo plano se pide
+  la huella (o el PIN / patrón del celular; prendida por defecto y se
+  pregunta tras el primer ingreso); después el saludo del día (hora, "Buenas
+  tardes, Nombre", "Llegaste a las… tienes N solicitudes por aprobar…",
+  olas de agua) y recién la app. Mientras la tapa está puesta la app de abajo
+  no anima, así el Inicio entra suave y sus números suben cuando se ve.
+- **Inicio** como el prototipo V2: hero centrado, la hora de llegada cuenta
+  hacia arriba, retraso en una frase, jornada en vivo con anillo, Mis
+  vacaciones con el calendario del mes, tarjeta de equipo por rol, entrada
+  suave de cada sección y ondas azules al tocar.
+- **Equipo / Mi equipo** (`/equipo/*`, módulo `equipo`): RR.HH.
+  (`reportes.ver`) ve a toda la empresa desde el botón central "Equipo"; un
+  jefe ve solo a su equipo según el organigrama (como la Agenda), en la
+  pestaña "Mi equipo" de Registro. En vivo, Por día y Semana, con la hoja de
+  cada persona y "Recordarle marcar" (aviso en la campana; no hay push). Los
+  números salen del motor de reportes: los mismos que la web. Sin "fichajes":
+  Marcaron, Sin marcar, Ver marcas.
+- **Credencial** con brillo e inclinación y la hoja "Código de acceso" con un
+  QR que se renueva cada 10 s. Es visual: portería todavía no lo valida; si
+  hace falta, el código pasa a firmarlo la API.
+- **Anticipos y préstamos** en Nueva solicitud: el tipo que no se puede pedir
+  se ve al 60 % con "Bloqueado" y el motivo (de `/adelantos/mio` y, con
+  ADR-074, de las reglas de RR.HH.).
+- Los videos de YouTube de los anuncios se abren en la app de YouTube (sin
+  librería nueva, decisión del usuario).
+
+**Consecuencias.** Lo que la app todavía no hace: descargar el Excel del día
+(está en la web), "Ver marcas" y "Editar horario" de otra persona (web), la
+fuente Nunito Sans Light para el reloj del saludo (va en 400 hasta que se
+baje). Guía de la API en [`30_API_APP_MOVIL.md`](30_API_APP_MOVIL.md),
+secciones 12 y 13.
+
+## ADR-074 · Reglas de RR.HH. para anticipos y préstamos, detrás de un permiso apagado (2026-10-17)
+
+**Contexto.** La especificación V2 pide que RR.HH. configure anticipos y
+préstamos (abierto o cerrado, días del mes, antigüedad, cuotas, topes,
+bloqueos por persona) y que la app muestre "Bloqueado" con el motivo. Hoy
+las reglas están fijas en el código (90 días, 12 cuotas) y el tope lo da el
+finiquito (ADR-059, ADR-062). El usuario pidió "adaptar al flujo actual y
+como el prototipo, las dos; de esto hablamos más; que se vea con cierto
+permiso y no; cuando esté listo poder habilitarlo".
+
+**Decisión.**
+- Las reglas **se suman** al tope del finiquito, no lo reemplazan
+  (`ReglasFinanzas` en `libs/domain`, guardadas en `ajuste.finanzas`).
+  Anticipo: abierto, días del mes, cuántos por mes, antigüedad, máximo como
+  % del sueldo y tope en Bs. Préstamo: abierto, cuotas máximas, antigüedad,
+  cuota máxima como % del sueldo, monto máximo, solo uno activo. Mensaje
+  cuando está cerrado y bloqueos por persona con motivo.
+- **Dos llaves:** el permiso `finanzas.reglas` (Sistema) muestra la pantalla
+  —web Configuración → Préstamos y anticipos, app Configuración— y **nadie lo
+  tiene** hasta que el admin lo dé en Permisos; y dentro, "Aplicar estas
+  reglas" (`activas`) hace que manden. Apagadas, todo sigue como siempre.
+- `GET /solicitudes/elegibilidad` (y `elegibilidad` en `/adelantos/mio`)
+  dice qué puede pedir cada persona y por qué no; la app y la web lo muestran
+  antes de pedir y la API lo vuelve a revisar al recibir el pedido.
+- Cada cambio queda en la auditoría (`finanzas.reglas`).
+
+**Consecuencias.** Hasta que se prenda, no cambia nada para nadie. Cuando se
+converse, falta decidir los valores de arranque y quién tiene el permiso. El
+porcentaje del sueldo usa el sueldo del ERP (el mismo del finiquito); sin ERP
+esos dos límites no aplican.
+
+## ADR-075 · Anuncios con encuesta, lectura obligatoria y guardados, en la web y en la app (2026-10-17)
+
+**Contexto.** La especificación V2 de la app pide el muro "Hilos + Actual"
+con cinco tipos de anuncio (texto, foto, video de YouTube, evento, encuesta),
+anuncio fijado con lectura obligatoria, "Nuevo", reacciones al mantener,
+comentarios en hoja, eventos completos y guardados. El usuario decidió
+"todo ahora", y como la web es la principal (ADR-067), lo que se suma a la
+app se suma también a la web.
+
+**Decisión.**
+- **"Fijado" y "lectura obligatoria" no son tipos**: son opciones de cualquier
+  anuncio. `Anuncio.lecturaObligatoria` + tabla `anuncio_lectura` ("confirmo
+  que lo leí"); el anuncio muestra "Leído por X de Y" y "Confirmar lectura".
+  La audiencia es la misma de "quién lo vio": toda la empresa o el área.
+- **Encuesta**: tablas `anuncio_opcion` (2 a 5) y `anuncio_voto` (un voto por
+  persona, se cambia hasta el cierre; `encuestaCierra` opcional). Las
+  opciones se pueden editar mientras nadie haya votado. Se vota con
+  `POST /anuncios/:id/voto`; la respuesta trae las barras (%).
+- **Guardados**: tabla `anuncio_guardado`, `POST /anuncios/:id/guardar`
+  (alterna) y el filtro `guardados`.
+- **Video**: sigue siendo el enlace de YouTube en el texto (como ya hacía la
+  web): la app muestra la miniatura 16:9 y abre YouTube con `url_launcher`;
+  sin librería nueva (decisión del usuario). No hay `tipo` en la base: lo
+  que tiene cada anuncio sale de sus datos (fotos, evento, encuesta, enlace).
+- **"N van"**: cuántos sumaron el evento a su agenda (`van` en el DTO).
+- La app pasa al muro "Hilos + Actual": cabecera con "Nuevo", cuerpo con
+  sangría, "Ver más", medio redondeado (foto 4:3, video 16:9), evento con
+  cuenta regresiva, encuesta, ♥ 💬 ➤ 🔖, "N reacciones · N respuestas", la
+  última respuesta colgando, la píldora "↑ N anuncios nuevos", el separador
+  "Ya viste los nuevos", reacciones al mantener el corazón y el corazón del
+  doble toque.
+
+**Consecuencias.** La web muestra lo mismo en la tarjeta del muro (bloque de
+lectura obligatoria, encuesta, botón Guardar, filtro Guardados) y el editor
+las crea. El tablón del Inicio (web y app) solo señala que hay encuesta y
+manda al muro. Migración `20261017180000_anuncios_tipos`. Guía en
+[`21_GUIA_ANUNCIOS.md`](21_GUIA_ANUNCIOS.md) y, para la app,
+[`30_API_APP_MOVIL.md`](30_API_APP_MOVIL.md) sección 15.

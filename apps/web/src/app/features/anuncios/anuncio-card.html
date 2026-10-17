@@ -193,6 +193,41 @@
       }
     </div>
 
+    @if (a.lecturaObligatoria && lecturaConfirmada(); as lc) {
+      <!-- Lectura obligatoria (ADR-075): cada persona confirma que lo leyó -->
+      <div class="an-lectura-ob">
+        <span class="an-lectura-ob-k"><i class="pi pi-thumbtack"></i> Lectura obligatoria</span>
+        <div class="an-lectura-ob-barra" [title]="porcentajeLecturaObligatoria() + '% ya confirmó'">
+          <div [style.width.%]="porcentajeLecturaObligatoria()"></div>
+        </div>
+        <span class="an-lectura-ob-n">Leído por {{ lc.leidos }} de {{ lc.total }}</span>
+        @if (lc.yoLei) {
+          <span class="an-lectura-ob-ok"><i class="pi pi-check"></i> Confirmaste la lectura</span>
+        } @else {
+          <p-button label="Confirmar lectura" size="small" [loading]="confirmandoLectura()" (onClick)="confirmarLectura()" />
+        }
+      </div>
+    }
+
+    @if (encuesta(); as enc) {
+      <!-- Encuesta (ADR-075): se vota tocando una opción; después, las barras -->
+      <div class="an-encuesta">
+        <span class="an-encuesta-k"><i class="pi pi-chart-bar"></i> Encuesta</span>
+        @for (o of enc.opciones; track o.id) {
+          @if (enc.miVoto === null && !enc.cerrada) {
+            <button type="button" class="an-encuesta-op" [disabled]="votando()" (click)="votar(o.id)">{{ o.texto }}</button>
+          } @else {
+            <button type="button" class="an-encuesta-res" [class.an-encuesta-mia]="enc.miVoto === o.id" [disabled]="enc.cerrada || votando()" [title]="enc.cerrada ? 'La encuesta cerró' : 'Cambiar mi voto'" (click)="!enc.cerrada && votar(o.id)">
+              <i [style.width.%]="o.porcentaje"></i>
+              <span>{{ o.texto }}@if (enc.miVoto === o.id) { ✓ }</span>
+              <b>{{ o.porcentaje }}%</b>
+            </button>
+          }
+        }
+        <small>{{ enc.total }} {{ enc.total === 1 ? 'voto' : 'votos' }}@if (enc.miVoto === null && !enc.cerrada) { · toca una opción }@if (cierreEncuesta(enc); as c) { · {{ c }} }</small>
+      </div>
+    }
+
     @if (a.eventoFecha || a.eventoLugar) {
       <!-- El evento: fecha grande, hora y lugar, y sumarlo a la agenda -->
       <div class="an-evento">
@@ -266,6 +301,7 @@
           }
         </button>
         <button type="button" class="an-act" (click)="enfocarComentario()"><i class="pi pi-comment"></i> Comentar</button>
+        <button type="button" class="an-act" [class.an-act-on]="guardado()" [attr.aria-pressed]="guardado()" (click)="guardar()"><i class="pi" [class.pi-bookmark]="!guardado()" [class.pi-bookmark-fill]="guardado()"></i> {{ guardado() ? 'Guardado' : 'Guardar' }}</button>
         <span class="an-act-caja">
           <button type="button" class="an-act" [attr.aria-expanded]="selectorAbierto()" (click)="selectorAbierto.set(!selectorAbierto())"><i class="pi pi-face-smile"></i> Reaccionar</button>
           @if (selectorAbierto()) {

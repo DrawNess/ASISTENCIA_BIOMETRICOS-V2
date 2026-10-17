@@ -84,3 +84,20 @@ Los permisos se ajustan por rol o por usuario en Configuración → Permisos
   pendiente.
 - **Avisos de la campanita:** se acumulan (uno por persona por anuncio).
   Conviene limpiar los leídos viejos.
+
+## 6. Encuesta, lectura obligatoria y guardados (ADR-075, 2026-10-17)
+
+- **Encuesta:** al publicar, "Es una encuesta" con 2 a 5 opciones y, si se
+  quiere, hasta qué día se vota. Cada persona vota una opción (y la puede
+  cambiar hasta el cierre); después ve las barras con el %. Las opciones se
+  pueden editar mientras nadie haya votado. El tablón del Inicio solo señala
+  "Encuesta · N votos": se vota en el muro.
+- **Lectura obligatoria:** una casilla junto a "Fijar arriba". El anuncio
+  muestra "Leído por X de Y" y el botón "Confirmar lectura"; quien publica
+  sigue viendo quién lo vio y quién falta. En la app, el de lectura
+  obligatoria sin confirmar va arriba del muro hasta que se confirma.
+- **Guardados:** el botón "Guardar" en cada publicación y el filtro
+  "Guardados" (solo los de uno).
+- **Video:** sigue siendo el enlace de YouTube en el texto. La app muestra la
+  miniatura y abre YouTube.
+- **"N van":** cuántos sumaron el evento a su agenda (lo muestra la app).

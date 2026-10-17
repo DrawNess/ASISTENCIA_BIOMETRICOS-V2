@@ -43,9 +43,13 @@ export interface AnuncioInput {
   /** Anuncio de evento: fecha ISO y lugar (opcionales). */
   eventoFecha?: string | null;
   eventoLugar?: string | null;
+  /** Lectura obligatoria (ADR-075): cada persona confirma que lo leyo. */
+  lecturaObligatoria?: boolean;
+  /** Encuesta (ADR-075): 2 a 5 opciones y hasta cuando se vota (ISO, opcional). Solo al crear. */
+  encuesta?: { opciones: string[]; cierra?: string | null } | null;
 }
 
-export const FILTROS_ANUNCIOS = ['todos', 'noLeidos', 'fijados', 'eventos', 'proximos', 'mios', 'archivados'] as const;
+export const FILTROS_ANUNCIOS = ['todos', 'noLeidos', 'fijados', 'eventos', 'proximos', 'mios', 'archivados', 'guardados'] as const;
 export type FiltroAnuncios = (typeof FILTROS_ANUNCIOS)[number];
 
 export interface ListarAnunciosOpciones {
@@ -97,9 +101,14 @@ export class AnunciosService {
         fijado: input.fijado ?? false,
         eventoFecha: input.eventoFecha ? new Date(input.eventoFecha) : null,
         eventoLugar: input.eventoLugar ?? null,
+        lecturaObligatoria: input.lecturaObligatoria ?? false,
+        encuestaCierra: input.encuesta?.cierra ? new Date(input.encuesta.cierra) : null,
         fotos: {
           create: fotos.map((f, orden) => ({ mime: f.mime, datos: f.datos, miniatura: f.miniatura, orden, ...columnasEncuadre(f.encuadre) })),
         },
+        ...(input.encuesta
+          ? { opciones: { create: input.encuesta.opciones.map((texto, orden) => ({ texto: texto.trim(), orden })) } }
+          : {}),
       },
       include: INCLUIR,
     });
@@ -108,8 +117,73 @@ export class AnunciosService {
       titulo: anuncio.titulo,
       areaId,
       fotos: fotos.length,
+      ...(input.encuesta ? { encuesta: input.encuesta.opciones.length } : {}),
+      ...(input.lecturaObligatoria ? { lecturaObligatoria: true } : {}),
     });
     return anuncio;
+  }
+
+  // ---------- encuesta, lectura obligatoria y guardados (ADR-075) ----------
+
+  /** Votar en la encuesta: un voto por persona; se puede cambiar hasta el cierre. */
+  async votar(u: UsuarioSesion, anuncioId: number, opcionId: number) {
+    const a = await this.visibleParaMi(u, anuncioId, false);
+    const opcion = await this.prisma.client.anuncioOpcion.findFirst({ where: { id: opcionId, anuncioId } });
+    if (!opcion) throw new BadRequestException('Esa opción no es de esta encuesta');
+    if (a.encuestaCierra && a.encuestaCierra < new Date()) throw new BadRequestException('La encuesta ya cerró');
+    await this.prisma.client.anuncioVoto.upsert({
+      where: { anuncioId_usuarioId: { anuncioId, usuarioId: u.id } },
+      create: { anuncioId, usuarioId: u.id, opcionId },
+      update: { opcionId, cuando: new Date() },
+    });
+    return this.encuestaDe(anuncioId, u.id);
+  }
+
+  /** "Confirmar lectura" de un anuncio de lectura obligatoria. */
+  async confirmarLectura(u: UsuarioSesion, anuncioId: number) {
+    const a = await this.visibleParaMi(u, anuncioId, false);
+    if (!a.lecturaObligatoria) throw new BadRequestException('Este anuncio no pide confirmar la lectura');
+    await this.prisma.client.anuncioLectura.upsert({
+      where: { anuncioId_usuarioId: { anuncioId, usuarioId: u.id } },
+      create: { anuncioId, usuarioId: u.id },
+      update: {},
+    });
+    await this.marcarVistos(u, [anuncioId]);
+    const [leidos, total] = await Promise.all([
+      this.prisma.client.anuncioLectura.count({ where: { anuncioId } }),
+      this.audienciaDe(u.empresaId, a.autorId, a.areaId),
+    ]);
+    return { yoLei: true, leidos, total };
+  }
+
+  /** Guardar para despues; de nuevo lo quita. */
+  async alternarGuardado(u: UsuarioSesion, anuncioId: number) {
+    await this.visibleParaMi(u, anuncioId, true);
+    const clave = { anuncioId_usuarioId: { anuncioId, usuarioId: u.id } };
+    const ya = await this.prisma.client.anuncioGuardado.findUnique({ where: clave });
+    if (ya) {
+      await this.prisma.client.anuncioGuardado.delete({ where: clave });
+      return { guardado: false };
+    }
+    await this.prisma.client.anuncioGuardado.create({ data: { anuncioId, usuarioId: u.id } });
+    return { guardado: true };
+  }
+
+  private async encuestaDe(anuncioId: number, usuarioId: number) {
+    const [a, opciones, votos, mio] = await Promise.all([
+      this.prisma.client.anuncio.findUnique({ where: { id: anuncioId }, select: { encuestaCierra: true } }),
+      this.prisma.client.anuncioOpcion.findMany({ where: { anuncioId }, orderBy: { orden: 'asc' } }),
+      this.prisma.client.anuncioVoto.groupBy({ by: ['opcionId'], where: { anuncioId }, _count: { _all: true } }),
+      this.prisma.client.anuncioVoto.findUnique({ where: { anuncioId_usuarioId: { anuncioId, usuarioId } } }),
+    ]);
+    return armarEncuesta(opciones, votos.map((v) => ({ opcionId: v.opcionId, n: v._count._all })), mio?.opcionId ?? null, a?.encuestaCierra ?? null);
+  }
+
+  /** A cuantos les toca un anuncio (sin el autor): toda la empresa o su area. */
+  private async audienciaDe(empresaId: number, autorId: number, areaId: number | null): Promise<number> {
+    return this.prisma.client.usuario.count({
+      where: { empresaId, activo: true, id: { not: autorId }, ...(areaId === null ? {} : { empleado: { areaId } }) },
+    });
   }
 
   async editar(u: UsuarioSesion, id: number, input: Partial<AnuncioInput> & { archivado?: boolean }) {
@@ -129,6 +203,19 @@ export class AnunciosService {
       data.eventoFecha = input.eventoFecha ? new Date(input.eventoFecha) : null;
     }
     if (input.eventoLugar !== undefined) data.eventoLugar = input.eventoLugar;
+    if (input.lecturaObligatoria !== undefined) data.lecturaObligatoria = input.lecturaObligatoria;
+    if (input.encuesta !== undefined) {
+      // La encuesta se puede cambiar mientras nadie haya votado; el cierre, siempre.
+      const votos = await this.prisma.client.anuncioVoto.count({ where: { anuncioId: id } });
+      if (input.encuesta === null) {
+        if (votos > 0) throw new BadRequestException('La encuesta ya tiene votos: no se puede quitar');
+        data.opciones = { deleteMany: {} };
+        data.encuestaCierra = null;
+      } else {
+        if (votos === 0) data.opciones = { deleteMany: {}, create: input.encuesta.opciones.map((texto, orden) => ({ texto: texto.trim(), orden })) };
+        data.encuestaCierra = input.encuesta.cierra ? new Date(input.encuesta.cierra) : null;
+      }
+    }
     if (input.areaId !== undefined) {
       const areaId = await this.validarDestino(u, input.areaId);
       data.area = areaId === null ? { disconnect: true } : { connect: { id: areaId } };
@@ -204,13 +291,14 @@ export class AnunciosService {
     const alcance = await this.alcance(u);
     const contar = async (filtro: FiltroAnuncios) =>
       this.prisma.client.anuncio.count({ where: await this.whereListado(u, filtro, undefined, alcance) });
-    const [todos, noLeidos, fijados, eventos, mios, archivados, grupos] = await Promise.all([
+    const [todos, noLeidos, fijados, eventos, mios, archivados, guardados, grupos] = await Promise.all([
       contar('todos'),
       contar('noLeidos'),
       contar('fijados'),
       contar('eventos'),
       contar('mios'),
       contar('archivados'),
+      contar('guardados'),
       this.whereListado(u, 'todos', undefined, alcance).then((where) =>
         this.prisma.client.anuncio.groupBy({ by: ['areaId'], where, _count: { _all: true } }),
       ),
@@ -225,7 +313,7 @@ export class AnunciosService {
         return { id: g.areaId ?? 0, nombre: a?.nombre ?? 'Toda la empresa', color: a?.color ?? null, total: g._count._all };
       })
       .sort((a, b) => (a.id === 0 ? -1 : b.id === 0 ? 1 : a.nombre.localeCompare(b.nombre)));
-    return { todos, noLeidos, fijados, eventos, mios, archivados, porArea };
+    return { todos, noLeidos, fijados, eventos, mios, archivados, guardados, porArea };
   }
 
   /** Un anuncio con todo: para el detalle y los enlaces directos (?id=). */
@@ -544,6 +632,7 @@ export class AnunciosService {
     if (filtro === 'eventos') y.push({ OR: [{ eventoFecha: { not: null } }, { eventoLugar: { not: null } }] });
     if (filtro === 'proximos') y.push({ eventoFecha: { gte: inicioDeHoy(await this.zona(u.empresaId)) } });
     if (filtro === 'mios') y.push({ autorId: u.id });
+    if (filtro === 'guardados') y.push({ guardados: { some: { usuarioId: u.id } } });
     const texto = q?.trim();
     if (texto) {
       y.push({
@@ -561,7 +650,9 @@ export class AnunciosService {
     const ids = anuncios.map((a) => a.id);
     if (ids.length === 0) return [];
     const gestionables = anuncios.filter((a) => this.puedoGestionar(u, a));
-    const [vistos, reacciones, enAgenda, vistosAjenos, usuarios, vistasPorAnuncio, comentariosPorAnuncio, primeros] = await Promise.all([
+    // La audiencia se necesita para lo que gestiono y para lo de lectura obligatoria (leido por X de Y).
+    const conAudiencia = gestionables.length > 0 || anuncios.some((a) => a.lecturaObligatoria);
+    const [vistos, reacciones, enAgenda, vistosAjenos, usuarios, vistasPorAnuncio, comentariosPorAnuncio, primeros, votos, misVotos, lecturas, misLecturas, guardados, van] = await Promise.all([
       this.prisma.client.anuncioVisto.findMany({
         where: { usuarioId: u.id, anuncioId: { in: ids } },
         select: { anuncioId: true },
@@ -580,7 +671,7 @@ export class AnunciosService {
             select: { anuncioId: true, usuarioId: true },
           })
         : Promise.resolve([]),
-      gestionables.length
+      conAudiencia
         ? this.prisma.client.usuario.findMany({
             where: { empresaId: u.empresaId, activo: true },
             select: { id: true, empleado: { select: { areaId: true } } },
@@ -595,7 +686,23 @@ export class AnunciosService {
         orderBy: [{ anuncioId: 'asc' }, { id: 'asc' }],
         include: { usuario: { select: USUARIO_CON_FOTO } },
       }),
+      // Encuestas, lectura obligatoria, guardados y cuantos van al evento (ADR-075)
+      this.prisma.client.anuncioVoto.groupBy({ by: ['anuncioId', 'opcionId'], where: { anuncioId: { in: ids } }, _count: { _all: true } }),
+      this.prisma.client.anuncioVoto.findMany({ where: { anuncioId: { in: ids }, usuarioId: u.id }, select: { anuncioId: true, opcionId: true } }),
+      this.prisma.client.anuncioLectura.groupBy({ by: ['anuncioId'], where: { anuncioId: { in: ids } }, _count: { _all: true } }),
+      this.prisma.client.anuncioLectura.findMany({ where: { anuncioId: { in: ids }, usuarioId: u.id }, select: { anuncioId: true } }),
+      this.prisma.client.anuncioGuardado.findMany({ where: { anuncioId: { in: ids }, usuarioId: u.id }, select: { anuncioId: true } }),
+      this.prisma.client.evento.groupBy({ by: ['anuncioId'], where: { anuncioId: { in: ids }, cancelado: false }, _count: { _all: true } }),
     ]);
+    const votosDe = new Map<number, Array<{ opcionId: number; n: number }>>();
+    for (const v of votos) (votosDe.get(v.anuncioId) ?? votosDe.set(v.anuncioId, []).get(v.anuncioId)!).push({ opcionId: v.opcionId, n: v._count._all });
+    const miVotoDe = new Map(misVotos.map((v) => [v.anuncioId, v.opcionId]));
+    const lecturasDe = new Map(lecturas.map((l) => [l.anuncioId, l._count._all]));
+    const leiIds = new Set(misLecturas.map((l) => l.anuncioId));
+    const guardadosIds = new Set(guardados.map((g) => g.anuncioId));
+    const vanDe = new Map(van.map((v) => [v.anuncioId, v._count._all]));
+    const audienciaDe = (a: AnuncioLista) =>
+      usuarios.filter((x) => x.id !== a.autorId && (a.areaId === null || x.empleado?.areaId === a.areaId)).length;
     const vistasDe = new Map(vistasPorAnuncio.map((v) => [v.anuncioId, v._count._all]));
     const comentariosDe = new Map(comentariosPorAnuncio.map((c) => [c.anuncioId, c._count._all]));
     const primeroDe = new Map(primeros.map((c) => [c.anuncioId, { ...c, usuario: conFoto(c.usuario) }]));
@@ -652,6 +759,16 @@ export class AnunciosService {
       mio: this.puedoGestionar(u, a),
       enMiAgenda: agendaIds.has(a.id),
       lectura: lectura(a),
+      /** Lectura obligatoria (ADR-075): si lo pide, si ya confirme y leido por X de Y. */
+      lecturaObligatoria: a.lecturaObligatoria,
+      lecturaConfirmada: a.lecturaObligatoria
+        ? { yoLei: leiIds.has(a.id) || a.autorId === u.id, leidos: lecturasDe.get(a.id) ?? 0, total: audienciaDe(a) }
+        : null,
+      /** Encuesta (ADR-075): opciones con votos, mi voto y el cierre. */
+      encuesta: a.opciones.length > 0 ? armarEncuesta(a.opciones, votosDe.get(a.id) ?? [], miVotoDe.get(a.id) ?? null, a.encuestaCierra) : null,
+      guardado: guardadosIds.has(a.id),
+      /** Cuantos sumaron el evento a su agenda ("N van"). */
+      van: vanDe.get(a.id) ?? 0,
     }));
   }
 
@@ -831,9 +948,30 @@ const INCLUIR = {
 const INCLUIR_LISTA = {
   ...INCLUIR,
   fotos: { select: { id: true, encuadreX: true, encuadreY: true, zoom: true }, orderBy: { orden: 'asc' } },
+  opciones: { select: { id: true, texto: true, orden: true }, orderBy: { orden: 'asc' } },
 } satisfies Prisma.AnuncioInclude;
 
 type AnuncioLista = Prisma.AnuncioGetPayload<{ include: typeof INCLUIR_LISTA }>;
+
+/** La encuesta como la ve la persona: cada opcion con sus votos y %, mi voto, el total y si cerro. */
+function armarEncuesta(
+  opciones: Array<{ id: number; texto: string; orden: number }>,
+  votos: Array<{ opcionId: number; n: number }>,
+  miVoto: number | null,
+  cierra: Date | null,
+) {
+  const porOpcion = new Map(votos.map((v) => [v.opcionId, v.n]));
+  const total = votos.reduce((s, v) => s + v.n, 0);
+  return {
+    opciones: [...opciones]
+      .sort((a, b) => a.orden - b.orden)
+      .map((o) => ({ id: o.id, texto: o.texto, votos: porOpcion.get(o.id) ?? 0, porcentaje: total > 0 ? Math.round(((porOpcion.get(o.id) ?? 0) / total) * 100) : 0 })),
+    miVoto,
+    total,
+    cierra,
+    cerrada: cierra !== null && cierra < new Date(),
+  };
+}
 
 /** base64 -> Buffer validando cantidad, formato y peso. */
 function decodificarFotos(fotos: FotoInput[]): Array<{ mime: string; datos: Buffer; miniatura: Buffer | null; encuadre?: Encuadre }> {

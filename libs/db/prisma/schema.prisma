@@ -741,6 +741,9 @@ model Usuario {
   anunciosVistos       AnuncioVisto[]
   anunciosMeGusta      AnuncioMeGusta[]
   anunciosComentarios  AnuncioComentario[]
+  anunciosVotos        AnuncioVoto[]
+  anunciosLecturas     AnuncioLectura[]
+  anunciosGuardados    AnuncioGuardado[]
   adelantosPedidos     Adelanto[]           @relation("AdelantoSolicitadoPor")
   adelantosResueltos   Adelanto[]           @relation("AdelantoResueltoPor")
   adelantosRespondidos Adelanto[]           @relation("AdelantoRespuestaPor")
@@ -1408,6 +1411,10 @@ model Anuncio {
   // Anuncio de evento (como el tablon de Bizneo): fecha y lugar opcionales
   eventoFecha DateTime? @map("evento_fecha") @db.Timestamptz(6)
   eventoLugar String?   @map("evento_lugar")
+  /// Lectura obligatoria (ADR-075): cada persona confirma que lo leyo (AnuncioLectura).
+  lecturaObligatoria Boolean @default(false) @map("lectura_obligatoria")
+  /// Encuesta (ADR-075): tiene opciones; `encuestaCierra` dice hasta cuando se vota (null = sin cierre).
+  encuestaCierra DateTime? @map("encuesta_cierra") @db.Timestamptz(6)
   creado      DateTime  @default(now()) @db.Timestamptz(6)
   actualizado DateTime  @updatedAt @db.Timestamptz(6)
 
@@ -1418,11 +1425,72 @@ model Anuncio {
   fotos       AnuncioFoto[]
   meGusta     AnuncioMeGusta[]
   comentarios AnuncioComentario[]
+  opciones    AnuncioOpcion[]
+  votos       AnuncioVoto[]
+  lecturas    AnuncioLectura[]
+  guardados   AnuncioGuardado[]
   /// Eventos que la gente sumo a su agenda desde este anuncio.
   eventos     Evento[]
 
   @@index([empresaId, archivado, fijado])
   @@map("anuncio")
+}
+
+/// Una opcion de la encuesta de un anuncio (ADR-075).
+model AnuncioOpcion {
+  id        Int    @id @default(autoincrement())
+  anuncioId Int    @map("anuncio_id")
+  texto     String
+  orden     Int    @default(0)
+
+  anuncio Anuncio       @relation(fields: [anuncioId], references: [id], onDelete: Cascade)
+  votos   AnuncioVoto[]
+
+  @@index([anuncioId])
+  @@map("anuncio_opcion")
+}
+
+/// El voto de una persona en una encuesta: uno por anuncio; se puede cambiar hasta el cierre.
+model AnuncioVoto {
+  anuncioId Int      @map("anuncio_id")
+  usuarioId Int      @map("usuario_id")
+  opcionId  Int      @map("opcion_id")
+  cuando    DateTime @default(now()) @db.Timestamptz(6)
+
+  anuncio Anuncio       @relation(fields: [anuncioId], references: [id], onDelete: Cascade)
+  usuario Usuario       @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  opcion  AnuncioOpcion @relation(fields: [opcionId], references: [id], onDelete: Cascade)
+
+  @@id([anuncioId, usuarioId])
+  @@index([opcionId])
+  @@map("anuncio_voto")
+}
+
+/// "Confirmo que lo lei" de un anuncio de lectura obligatoria (ADR-075).
+model AnuncioLectura {
+  anuncioId Int      @map("anuncio_id")
+  usuarioId Int      @map("usuario_id")
+  cuando    DateTime @default(now()) @db.Timestamptz(6)
+
+  anuncio Anuncio @relation(fields: [anuncioId], references: [id], onDelete: Cascade)
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@id([anuncioId, usuarioId])
+  @@map("anuncio_lectura")
+}
+
+/// Un anuncio que la persona guardo para despues (ADR-075).
+model AnuncioGuardado {
+  anuncioId Int      @map("anuncio_id")
+  usuarioId Int      @map("usuario_id")
+  cuando    DateTime @default(now()) @db.Timestamptz(6)
+
+  anuncio Anuncio @relation(fields: [anuncioId], references: [id], onDelete: Cascade)
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@id([anuncioId, usuarioId])
+  @@index([usuarioId])
+  @@map("anuncio_guardado")
 }
 
 model AnuncioVisto {
