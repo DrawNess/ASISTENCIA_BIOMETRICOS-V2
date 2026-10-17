@@ -1,0 +1,23 @@
+<section class="iv-card iv-recursos iv-estirar" aria-labelledby="iv-t-rec">
+  <div class="iv-cabecera">
+    <h2 class="iv-h2" id="iv-t-rec">Recursos</h2>
+    @if (puedoSubirDocs()) {
+      <a routerLink="/configuracion" class="iv-link">Administrar</a>
+    }
+  </div>
+  @for (r of recursos(); track r.clave) {
+    @if (r.href) {
+      <a class="iv-fila" [href]="r.href" target="_blank" rel="noopener" [title]="r.detalle">
+        <span class="iv-icono" [class]="'iv-icono-' + r.color"><i [class]="r.icono"></i></span>
+        <span class="iv-fila-texto">{{ r.texto }}</span>
+        <i class="pi pi-chevron-right iv-fila-flecha"></i>
+      </a>
+    } @else {
+      <a class="iv-fila" [routerLink]="r.ruta" [queryParams]="r.params ?? null" [title]="r.detalle">
+        <span class="iv-icono" [class]="'iv-icono-' + r.color"><i [class]="r.icono"></i></span>
+        <span class="iv-fila-texto">{{ r.texto }}</span>
+        <i class="pi pi-chevron-right iv-fila-flecha"></i>
+      </a>
+    }
+  }
+</section>

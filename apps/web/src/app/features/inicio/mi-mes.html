@@ -1,0 +1,34 @@
+<!-- Mi mes: cómo va el mes hasta hoy; los números en color solo cuando hay algo que mirar -->
+@if (cifras(); as c) {
+  <section class="iv-card iv-mes" aria-labelledby="iv-t-mes">
+    <div class="iv-cabecera">
+      <h2 class="iv-h2" id="iv-t-mes">Mi mes · {{ nombreMes() }}</h2>
+      <a routerLink="/mi-asistencia" class="iv-link">Mis marcas</a>
+    </div>
+    <div class="iv-mes-cifras iv-num">
+      <div>
+        <strong
+          >{{ c.conMarca }} <small>de {{ c.laborables }}</small></strong
+        >
+        <span>{{ c.laborables === 1 ? 'día con marca' : 'días con marca' }}</span>
+      </div>
+      <div [class.iv-mes-alerta]="c.atrasos > 0">
+        <strong>{{ c.atrasos }}</strong>
+        <span
+          >{{ c.atrasos === 1 ? 'atraso' : 'atrasos' }}
+          @if (c.atrasos > 0) {
+            · {{ c.atrasoMin }} min
+          }
+        </span>
+      </div>
+      <div [class.iv-mes-falta]="c.faltas > 0">
+        <strong>{{ c.faltas }}</strong>
+        <span>{{ c.faltas === 1 ? 'falta' : 'faltas' }}</span>
+      </div>
+      <div [class.iv-mes-extra]="c.hayExtras">
+        <strong>{{ c.extras }} <small>h</small></strong>
+        <span>de más</span>
+      </div>
+    </div>
+  </section>
+}

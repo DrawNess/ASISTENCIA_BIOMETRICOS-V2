@@ -25,6 +25,7 @@ import { MenuModule } from 'primeng/menu';
 import { ApiService } from '../../core/api.service';
 import { pleno, suave } from '../../core/colores';
 import { estiloEncuadre, partesTexto, urlFotoAnuncio } from './formato-anuncio';
+import { ReaccionesAnuncio, type Reaccion } from './reacciones';
 import { AuthService } from '../../core/auth.service';
 import { Avatar } from '../../core/avatar';
 
@@ -174,10 +175,10 @@ export class AnuncioCard {
   readonly proporcionColumna = computed(() => Math.min(Math.max(this.proporcion() ?? 4 / 3, 0.8), 1.91));
 
   // interaccion local (optimista, sin recargar todo el feed)
-  readonly reaccionesLocal = signal<Array<{ emoji: string; total: number }> | null>(null);
-  readonly miReaccionLocal = signal<string | null | undefined>(undefined);
   readonly selectorAbierto = signal(false);
   readonly emojis = EMOJIS;
+  /** Reacciones (ADR-031): la misma logica que la tarjeta del tablon del Inicio. */
+  private readonly reaccion = new ReaccionesAnuncio(this.anuncio, this.api, this.toast);
   readonly listaComentarios = signal<ComentarioDto[]>([]);
   readonly cargandoComentarios = signal(false);
   readonly totalComentarios = signal<number | null>(null);
@@ -533,18 +534,12 @@ export class AnuncioCard {
 
   // ---------- reacciones ----------
 
-  reacciones(): Array<{ emoji: string; total: number }> {
-    return (
-      this.reaccionesLocal() ??
-      this.anuncio().reacciones ??
-      (this.anuncio().meGusta > 0 ? [{ emoji: '👍', total: this.anuncio().meGusta }] : [])
-    );
+  reacciones(): Reaccion[] {
+    return this.reaccion.lista();
   }
 
   miReaccion(): string | null {
-    const local = this.miReaccionLocal();
-    if (local !== undefined) return local;
-    return this.anuncio().miReaccion ?? (this.anuncio().yoMeGusta ? '👍' : null);
+    return this.reaccion.mia();
   }
 
   /** Quien reacciono con ese emoji (en el detalle), con "Tú" si fui yo. */
@@ -558,33 +553,10 @@ export class AnuncioCard {
     return nombres.length ? nombres.join(', ') : `Reaccionar con ${emoji}`;
   }
 
-  /** Reaccionar: optimista; el mismo emoji quita, otro cambia. */
+  /** Reaccionar: optimista; el mismo emoji quita, otro cambia (la logica, en reacciones.ts). */
   async reaccionar(emoji: string): Promise<void> {
     this.selectorAbierto.set(false);
-    const antes = { lista: this.reacciones().map((r) => ({ ...r })), mia: this.miReaccion() };
-    const conteo = new Map(antes.lista.map((r) => [r.emoji, r.total]));
-    if (antes.mia) conteo.set(antes.mia, (conteo.get(antes.mia) ?? 1) - 1);
-    const nueva = antes.mia === emoji ? null : emoji;
-    if (nueva) conteo.set(nueva, (conteo.get(nueva) ?? 0) + 1);
-    this.reaccionesLocal.set(
-      [...conteo.entries()]
-        .filter(([, t]) => t > 0)
-        .map(([e, total]) => ({ emoji: e, total }))
-        .sort((a, b) => b.total - a.total),
-    );
-    this.miReaccionLocal.set(nueva);
-    try {
-      const r = await this.api.post<{ reacciones: Array<{ emoji: string; total: number }>; miReaccion: string | null }>(
-        `/anuncios/${this.anuncio().id}/reaccion`,
-        { emoji },
-      );
-      this.reaccionesLocal.set(r.reacciones);
-      this.miReaccionLocal.set(r.miReaccion);
-    } catch (e) {
-      this.reaccionesLocal.set(antes.lista);
-      this.miReaccionLocal.set(antes.mia);
-      this.toast.add({ severity: 'error', summary: 'No se pudo reaccionar', detail: msg(e) });
-    }
+    await this.reaccion.reaccionar(emoji);
   }
 
   // ---------- comentarios ----------

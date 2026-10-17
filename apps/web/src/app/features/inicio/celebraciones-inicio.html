@@ -1,0 +1,74 @@
+<!-- Proximas celebraciones (B, elegida el 2026-10-16): cumpleanos, aniversarios en la empresa y bienvenidas
+     con una insignia en la foto, el feriado que viene aparte y cuantas mas hay en los dos meses -->
+<section class="iv-seccion" aria-labelledby="iv-t-cumples">
+  <div class="iv-cabecera">
+    <h2 class="iv-h2" id="iv-t-cumples">Próximas celebraciones</h2>
+    <a routerLink="/agenda" class="iv-link">Ver todas</a>
+  </div>
+  @if (celebraciones().length > 0) {
+    <div class="iv-cumples">
+      @for (c of celebraciones(); track c.id) {
+        <div class="iv-card iv-cumple" [class.iv-cumple-hoy]="esHoyCumple(c.fecha)">
+          <span class="iv-cumple-foto">
+            <span
+              class="iv-avatar iv-avatar-56"
+              [style.background]="c.fotoUrl ? null : colorAvatar(c.nombre)"
+            >
+              @if (c.fotoUrl) {
+                <img [src]="c.fotoUrl" [alt]="c.nombre" />
+              } @else {
+                {{ iniciales(c.nombre) }}
+              }
+            </span>
+            @switch (c.tipo) {
+              @case ('cumple') {
+                <span class="iv-insignia iv-insignia-cumple" title="Cumpleaños"
+                  ><i class="pi pi-gift" aria-hidden="true"></i
+                ></span>
+              }
+              @case ('bienvenida') {
+                <span class="iv-insignia iv-insignia-bienvenida" title="Bienvenida"
+                  ><i class="pi pi-user-plus" aria-hidden="true"></i
+                ></span>
+              }
+              @default {
+                <span class="iv-insignia iv-insignia-aniversario" title="Aniversario en la empresa"
+                  ><i class="pi pi-star-fill" aria-hidden="true"></i
+                ></span>
+              }
+            }
+          </span>
+          <strong>{{ c.nombre }}</strong>
+          <span
+            class="iv-cumple-que"
+            [class.iv-cumple-que-aniversario]="c.tipo === 'aniversario'"
+            [class.iv-cumple-que-bienvenida]="c.tipo === 'bienvenida'"
+            >{{ queCelebra(c) }}</span
+          >
+          <span class="iv-cumple-cuando" [class.iv-cumple-cuando-hoy]="esHoyCumple(c.fecha)">{{
+            cuandoCelebra(c)
+          }}</span>
+        </div>
+      }
+    </div>
+  }
+  @if (feriadoProximo(); as f) {
+    <div class="iv-card iv-feriado">
+      <span class="iv-feriado-icono"><i class="pi pi-flag" aria-hidden="true"></i></span>
+      <span class="iv-feriado-texto">
+        <strong>{{ f.nombre }}</strong>
+        <span>Feriado · {{ fechaFeriado(f.fecha) }}</span>
+      </span>
+    </div>
+  }
+  @if (celebracionesMas() > 0) {
+    <a routerLink="/agenda" class="iv-link iv-celebraciones-mas"
+      >Y {{ celebracionesMas() }}
+      {{ celebracionesMas() === 1 ? 'celebración' : 'celebraciones' }} más en los próximos dos
+      meses</a
+    >
+  }
+  @if (celebraciones().length === 0 && !feriadoProximo()) {
+    <div class="iv-vacio">Sin celebraciones en los próximos dos meses.</div>
+  }
+</section>

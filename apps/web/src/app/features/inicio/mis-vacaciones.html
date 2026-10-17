@@ -1,0 +1,81 @@
+<!-- Mis vacaciones (elegido el 2026-10-16): tarjeta verde y el calendario con circulos -->
+<section class="iv-card iv-vac" aria-labelledby="iv-t-vac">
+  <div class="iv-cabecera">
+    <h2 class="iv-h2" id="iv-t-vac">Mis vacaciones</h2>
+    <a routerLink="/permisos/vacaciones" class="iv-link">Detalle</a>
+  </div>
+  @let rp = resumenPermisos();
+  @if (saldoVac(); as v) {
+    <div class="iv-vac-saldo">
+      <strong class="iv-num">{{ numeroDias(v.saldo) }}</strong>
+      <span>{{ v.saldo === 1 ? 'día disponible' : 'días disponibles' }}</span>
+    </div>
+    <div class="iv-vac-barra" aria-hidden="true">
+      <div class="iv-vac-aprobado" [style.width.%]="pctVac(rp.aprobado, v.ganados)"></div>
+      <div class="iv-vac-pendiente" [style.width.%]="pctVac(rp.pendiente, v.ganados)"></div>
+    </div>
+  }
+  <div class="iv-vac-cifras iv-num">
+    @if (saldoVac(); as v) {
+      <div>
+        <span>Ganados</span><strong>{{ numeroDias(v.ganados) }}</strong>
+      </div>
+    }
+    <div>
+      <span><i class="iv-marca-aprobado" aria-hidden="true"></i>Aprobados</span
+      ><strong>{{ numeroDias(rp.aprobado) }}</strong>
+    </div>
+    <div>
+      <span><i class="iv-marca-pendiente" aria-hidden="true"></i>En trámite</span
+      ><strong>{{ numeroDias(rp.pendiente) }}</strong>
+    </div>
+  </div>
+  <div class="iv-cal-bloque">
+    <div class="iv-cal-mes">
+      <span>{{ tituloMesMayus() }}</span>
+      <span class="iv-cal-flechas">
+        <button
+          type="button"
+          class="iv-cal-flecha"
+          aria-label="Mes anterior"
+          (click)="moverMesMini(-1)"
+        >
+          <i class="pi pi-chevron-left iv-t11"></i>
+        </button>
+        <button
+          type="button"
+          class="iv-cal-flecha"
+          aria-label="Mes siguiente"
+          (click)="moverMesMini(1)"
+        >
+          <i class="pi pi-chevron-right iv-t11"></i>
+        </button>
+      </span>
+    </div>
+    <div class="iv-cal iv-num">
+      @for (d of diasSemanaMini; track $index) {
+        <span class="iv-cal-dia-semana">{{ d }}</span>
+      }
+      @for (c of diasMiniVisibles(); track c.fecha; let i = $index) {
+        <span
+          [class.iv-cal-fuera]="!c.delMes"
+          [class.iv-cal-finde]="c.delMes && i % 7 === 6 && !c.estado"
+          [class.iv-cal-aprobado]="c.delMes && c.estado === 'aprobado'"
+          [class.iv-cal-pendiente]="c.delMes && c.estado === 'pendiente'"
+          [class.iv-cal-hoy]="c.esHoy"
+          [title]="
+            c.estado === 'aprobado'
+              ? 'Permiso aprobado'
+              : c.estado === 'pendiente'
+                ? 'Permiso en trámite'
+                : ''
+          "
+          >{{ c.dia }}</span
+        >
+      }
+    </div>
+  </div>
+  <a routerLink="/permisos/nuevo" class="iv-btn iv-btn-verde iv-ancho"
+    ><i class="pi pi-plus iv-t12"></i>Solicitar ausencia</a
+  >
+</section>

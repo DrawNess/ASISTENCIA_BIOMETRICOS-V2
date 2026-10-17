@@ -1,0 +1,246 @@
+<!-- Mi dia (elegido el 2026-10-16): fondo celeste; el reloj en un panel azul a la izquierda; a la derecha
+     el turno (la linea amarilla de siempre) y la semana en una franja azul -->
+<section class="iv-card iv-midia" aria-label="Mi día">
+  <div class="iv-reloj">
+    <!-- Arriba la fecha (sin saludo); el estado de la jornada va arriba de "Tu turno de hoy" -->
+    <span class="iv-fecha-reloj">{{ fechaSaludo() }}</span>
+    @let j = jornada();
+    @let hms = formatoHms(j?.ms ?? 0);
+    <div class="iv-tiempo iv-num" [attr.aria-label]="'Tiempo trabajado hoy ' + hms">
+      {{ hms.slice(0, 5) }}<span>{{ hms.slice(5) }}</span>
+    </div>
+    @if (pieReloj(); as pie) {
+      <p class="iv-tiempo-pie">{{ pie }}</p>
+    }
+    <!-- Las marcas vienen del biometrico: desde aca se ven, no se marcan -->
+    <a routerLink="/mi-asistencia" class="iv-btn iv-btn-blanco iv-ancho"
+      ><i class="pi pi-list-check"></i>Ver mis marcas</a
+    >
+    <div class="iv-pomo" [attr.data-fase]="pomo.fase()">
+      <span class="iv-pomo-texto">
+        <span class="iv-pomo-fase"
+          >Pomodoro ·
+          {{
+            pomo.fase() === 'foco'
+              ? 'Foco'
+              : pomo.fase() === 'descanso'
+                ? 'Descanso'
+                : 'Descanso largo'
+          }}</span
+        >
+        <span class="iv-pomo-tiempo iv-num">{{ pomo.restanteTexto() }}</span>
+      </span>
+      <button
+        type="button"
+        class="iv-btn iv-pomo-play"
+        [attr.aria-label]="pomo.estado() === 'corriendo' ? 'Pausar Pomodoro' : 'Iniciar Pomodoro'"
+        (click)="pomo.estado() === 'corriendo' ? pomo.pausar() : pomo.iniciar()"
+      >
+        <i
+          class="pi text-xs"
+          [class.pi-pause]="pomo.estado() === 'corriendo'"
+          [class.pi-play]="pomo.estado() !== 'corriendo'"
+        ></i>
+      </button>
+      <button
+        type="button"
+        class="iv-btn iv-pomo-mas"
+        aria-label="Opciones de Pomodoro"
+        (click)="opcionesPomo.toggle($event)"
+      >
+        <i class="pi pi-chevron-down text-xs"></i>
+      </button>
+    </div>
+  </div>
+
+  <div class="iv-turno">
+    <!-- El estado de la jornada, en un recuadro con borde de su color (sin punto): verde trabajando,
+         naranja sin entrada o en descanso, gris al terminar (2026-10-16) -->
+    @let er = estadoReloj();
+    <div
+      class="iv-estado-caja"
+      role="status"
+      [class.iv-estado-verde]="er.punto === 'verde'"
+      [class.iv-estado-gris]="er.punto === 'gris'"
+    >
+      {{ er.texto }}
+    </div>
+    @let lt = lineaTurno();
+    <div class="iv-turno-cabecera">
+      <span class="iv-turno-titulo">Tu turno de hoy</span>
+      <span class="iv-turno-der">
+        <span class="iv-turno-rango iv-num">
+          @if (lt.rango) {
+            {{ lt.rango }} · <strong>{{ lt.horas }}</strong>
+          } @else if (vinculado()) {
+            Hoy no tienes turno
+          }
+        </span>
+        <!-- Mis marcas a la vista (2026-10-16): un boton propio, sin pastilla -->
+        <a routerLink="/mi-asistencia" class="iv-turno-marcas"
+          ><i class="pi pi-list-check" aria-hidden="true"></i>Mis marcas<i
+            class="pi pi-arrow-right iv-turno-marcas-flecha"
+            aria-hidden="true"
+          ></i
+        ></a>
+      </span>
+    </div>
+    <div class="iv-linea" aria-hidden="true">
+      <div class="iv-linea-pista"></div>
+      @for (t of lt.tramos; track $index) {
+        <div class="iv-linea-tramo" [style.left.%]="t.izq" [style.width.%]="t.ancho"></div>
+      }
+      @if (lt.ahora !== null) {
+        <div class="iv-linea-ahora" [style.left.%]="lt.ahora"></div>
+        <span class="iv-linea-ahora-texto" [style.left.%]="lt.ahora">AHORA</span>
+      }
+      <div class="iv-linea-horas iv-num">
+        @for (h of horasLinea; track h) {
+          <span>{{ h }}</span>
+        }
+      </div>
+    </div>
+    @if (vinculado() && semana().length > 0) {
+      <div class="iv-semana">
+        @for (d of semana(); track d.fecha) {
+          @let fd = fichaDia(d);
+          <div
+            class="iv-dia"
+            [class.iv-dia-hoy]="fd.tipo === 'hoy'"
+            [class.iv-dia-libre]="fd.tipo === 'libre'"
+            [class.iv-dia-feriado]="fd.tipo === 'feriado'"
+            [class.iv-dia-permiso]="fd.tipo === 'permiso'"
+            [title]="d.feriadoNombre || d.permisoTipo || d.turnoNombre || ''"
+          >
+            <!-- El nombre que entra en la ficha: largo, medio o corto (container queries en inicio-v2.css) -->
+            <span class="iv-dia-nombre"
+              ><span class="iv-dn-largo">{{ fd.largo }}</span
+              ><span class="iv-dn-medio">{{ fd.medio }}</span
+              ><span class="iv-dn-corto">{{ fd.corto }}</span></span
+            >
+            <span class="iv-dia-valor iv-num">{{ fd.valor }}</span>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</section>
+
+<!-- Opciones del Pomodoro: fase, duraciones, sonido -->
+<p-popover #opcionesPomo styleClass="w-80 max-w-[92vw]">
+  <div class="flex flex-col gap-3">
+    <div class="flex flex-wrap gap-1">
+      @for (f of fases; track f.value) {
+        <button
+          type="button"
+          class="cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold transition"
+          [class]="
+            pomo.fase() === f.value
+              ? 'border-gx-primary bg-gx-active text-gx-primary'
+              : 'border-gx-border-soft text-gx-muted hover:border-gx-primary'
+          "
+          (click)="elegirFase(f.value)"
+        >
+          {{ f.label }}
+        </button>
+      }
+    </div>
+    <div class="grid grid-cols-3 gap-2">
+      <label class="flex flex-col gap-1">
+        <span class="text-gx-muted text-xs font-semibold">Foco</span>
+        <p-select
+          appendTo="body"
+          size="small"
+          [options]="duracionesFoco"
+          [ngModel]="pomo.config().foco"
+          (ngModelChange)="pomo.cambiarConfig('foco', $event)"
+        >
+          <ng-template #selectedItem let-m>{{ m }} min</ng-template>
+          <ng-template #item let-m>{{ m }} min</ng-template>
+        </p-select>
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="text-gx-muted text-xs font-semibold">Descanso</span>
+        <p-select
+          appendTo="body"
+          size="small"
+          [options]="duracionesDescanso"
+          [ngModel]="pomo.config().descanso"
+          (ngModelChange)="pomo.cambiarConfig('descanso', $event)"
+        >
+          <ng-template #selectedItem let-m>{{ m }} min</ng-template>
+          <ng-template #item let-m>{{ m }} min</ng-template>
+        </p-select>
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="text-gx-muted text-xs font-semibold">Largo</span>
+        <p-select
+          appendTo="body"
+          size="small"
+          [options]="duracionesDescanso"
+          [ngModel]="pomo.config().descansoLargo"
+          (ngModelChange)="pomo.cambiarConfig('descansoLargo', $event)"
+        >
+          <ng-template #selectedItem let-m>{{ m }} min</ng-template>
+          <ng-template #item let-m>{{ m }} min</ng-template>
+        </p-select>
+      </label>
+    </div>
+    <div class="grid grid-cols-3 items-end gap-2">
+      <label class="col-span-1 flex flex-col gap-1">
+        <span class="text-gx-muted text-xs font-semibold">Sonido</span>
+        <p-select
+          appendTo="body"
+          size="small"
+          [options]="sonidos"
+          optionLabel="label"
+          optionValue="value"
+          [ngModel]="pomo.sonido()"
+          (ngModelChange)="pomo.cambiarSonido($event)"
+        />
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="text-gx-muted text-xs font-semibold">Volumen</span>
+        <p-select
+          appendTo="body"
+          size="small"
+          [options]="volumenes"
+          [ngModel]="pomo.volumen()"
+          (ngModelChange)="pomo.cambiarVolumen($event)"
+        >
+          <ng-template #selectedItem let-v>{{ v }}%</ng-template>
+          <ng-template #item let-v>{{ v }}%</ng-template>
+        </p-select>
+      </label>
+      <p-button
+        label="Probar"
+        icon="pi pi-volume-up"
+        size="small"
+        severity="secondary"
+        [outlined]="true"
+        (onClick)="pomo.probarSonido()"
+      />
+    </div>
+    <div class="text-gx-muted flex items-center justify-between gap-2 text-xs">
+      <span>Ciclo {{ pomo.ciclo() }} de 4 · hoy {{ pomo.hechos() }} pomodoros</span>
+      <span class="flex gap-1">
+        @if (pomo.estado() !== 'parado') {
+          <p-button
+            label="Saltar"
+            size="small"
+            [text]="true"
+            severity="secondary"
+            (onClick)="pomo.saltar()"
+          />
+        }
+        <p-button
+          label="Reiniciar"
+          size="small"
+          [text]="true"
+          severity="secondary"
+          (onClick)="pomo.reiniciar()"
+        />
+      </span>
+    </div>
+  </div>
+</p-popover>

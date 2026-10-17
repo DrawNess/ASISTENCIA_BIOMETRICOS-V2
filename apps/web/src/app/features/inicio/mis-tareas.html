@@ -1,0 +1,68 @@
+<!-- Mis tareas -->
+<section class="iv-seccion" aria-labelledby="iv-t-tareas">
+  <div class="iv-cabecera">
+    <h2 class="iv-h2" id="iv-t-tareas">Mis tareas</h2>
+    <div class="iv-tablon-acciones iv-gap12">
+      <a routerLink="/agenda" class="iv-link">Ver todas</a>
+      <button
+        type="button"
+        class="iv-btn iv-btn-suave iv-btn-chico iv-azul"
+        [attr.aria-expanded]="creandoTarea()"
+        (click)="abrirNuevaTarea()"
+      >
+        <i class="pi pi-plus iv-t11"></i>Nueva
+      </button>
+    </div>
+  </div>
+  <div class="iv-card iv-tareas">
+    @if (creandoTarea()) {
+      <div class="iv-tarea iv-nueva">
+        <input
+          #nuevaTarea
+          type="text"
+          maxlength="200"
+          placeholder="¿Qué tienes que hacer? Enter para guardar"
+          aria-label="Nueva tarea"
+          [(ngModel)]="quickTitulo"
+          (keydown.enter)="quickAdd()"
+          (keydown.escape)="creandoTarea.set(false)"
+        />
+        <button
+          type="button"
+          class="iv-btn iv-btn-primario iv-btn-chico"
+          [disabled]="!quickTitulo.trim() || creandoQuick()"
+          (click)="quickAdd()"
+        >
+          Agregar
+        </button>
+      </div>
+    }
+    @for (t of tareasDelDia().slice(0, 4); track t.id) {
+      <div class="iv-tarea">
+        <button
+          type="button"
+          class="iv-check"
+          [attr.aria-label]="'Marcar como hecha: ' + t.titulo"
+          (click)="completar(t)"
+        >
+          <i class="pi pi-check"></i>
+        </button>
+        <span class="iv-tarea-titulo" [title]="t.titulo">{{ t.titulo }}</span>
+        @if (chipTarea(t); as ch) {
+          <span class="iv-chip iv-chip-chico" [class]="'iv-chip-' + ch.color">{{ ch.texto }}</span>
+        }
+        <button type="button" class="iv-btn iv-btn-suave iv-btn-chico" (click)="completar(t)">
+          <i class="pi pi-check iv-t11"></i>Completar
+        </button>
+      </div>
+    } @empty {
+      @if (!creandoTarea()) {
+        <div class="iv-tarea iv-gris iv-t13">
+          {{
+            tareasListas() ? 'Sin tareas pendientes. Buen momento para un pomodoro.' : 'Cargando…'
+          }}
+        </div>
+      }
+    }
+  </div>
+</section>

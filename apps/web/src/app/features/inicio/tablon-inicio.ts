@@ -1,9 +1,9 @@
 import { afterNextRender, Component, DestroyRef, ElementRef, inject, input, output, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
 import { ApiService } from '../../core/api.service';
 import { EMOJIS, type AnuncioDto } from '../anuncios/anuncio-card';
+import { ReaccionesAnuncio, type Reaccion } from '../anuncios/reacciones';
 import { estiloEncuadre, partesTexto, urlFotoAnuncio } from '../anuncios/formato-anuncio';
 
 const YOUTUBE = /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]{11})/;
@@ -42,9 +42,9 @@ export class TablonInicio {
   readonly estiloEncuadre = estiloEncuadre;
   readonly partesTexto = partesTexto;
   readonly selectorAbierto = signal(false);
-  readonly reaccionesLocal = signal<Array<{ emoji: string; total: number }> | null>(null);
-  readonly miReaccionLocal = signal<string | null | undefined>(undefined);
   readonly vistoLocal = signal(false);
+  /** Las mismas reacciones que la tarjeta de /anuncios (ADR-031). */
+  private readonly reaccion = new ReaccionesAnuncio(this.anuncio, this.api, this.toast);
 
   constructor() {
     afterNextRender(() => this.observarVisto());
@@ -163,42 +163,18 @@ export class TablonInicio {
 
   // ---------- reacciones ----------
 
-  reacciones(): Array<{ emoji: string; total: number }> {
-    return this.reaccionesLocal() ?? this.anuncio().reacciones ?? [];
+  reacciones(): Reaccion[] {
+    return this.reaccion.lista();
   }
 
   miReaccion(): string | null {
-    const local = this.miReaccionLocal();
-    return local !== undefined ? local : (this.anuncio().miReaccion ?? null);
+    return this.reaccion.mia();
   }
 
   /** Optimista: el mismo emoji quita, otro cambia (ADR-031). */
-  async reaccionar(emoji: string): Promise<void> {
+  reaccionar(emoji: string): void {
     this.selectorAbierto.set(false);
-    const antes = { lista: this.reacciones().map((r) => ({ ...r })), mia: this.miReaccion() };
-    const conteo = new Map(antes.lista.map((r) => [r.emoji, r.total]));
-    if (antes.mia) conteo.set(antes.mia, (conteo.get(antes.mia) ?? 1) - 1);
-    const nueva = antes.mia === emoji ? null : emoji;
-    if (nueva) conteo.set(nueva, (conteo.get(nueva) ?? 0) + 1);
-    this.reaccionesLocal.set(
-      [...conteo.entries()]
-        .filter(([, t]) => t > 0)
-        .map(([e, total]) => ({ emoji: e, total }))
-        .sort((a, b) => b.total - a.total),
-    );
-    this.miReaccionLocal.set(nueva);
-    try {
-      const r = await this.api.post<{ reacciones: Array<{ emoji: string; total: number }>; miReaccion: string | null }>(
-        `/anuncios/${this.anuncio().id}/reaccion`,
-        { emoji },
-      );
-      this.reaccionesLocal.set(r.reacciones);
-      this.miReaccionLocal.set(r.miReaccion);
-    } catch (e) {
-      this.reaccionesLocal.set(antes.lista);
-      this.miReaccionLocal.set(antes.mia);
-      this.toast.add({ severity: 'error', summary: 'No se pudo reaccionar', detail: msg(e) });
-    }
+    void this.reaccion.reaccionar(emoji);
   }
 
   // ---------- comentarios ----------
@@ -207,8 +183,4 @@ export class TablonInicio {
   total(): number {
     return this.anuncio().comentarios;
   }
-}
-
-function msg(e: unknown): string {
-  return e instanceof HttpErrorResponse && typeof e.error?.message === 'string' ? e.error.message : 'Algo salió mal';
 }

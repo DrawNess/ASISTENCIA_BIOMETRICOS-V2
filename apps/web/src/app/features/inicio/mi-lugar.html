@@ -1,0 +1,64 @@
+<!-- Mi lugar en el equipo, con la salud del organigrama para quien lo administra -->
+<section class="iv-card iv-milugar iv-estirar" aria-labelledby="iv-t-lugar">
+  <div class="iv-cabecera">
+    <h2 class="iv-h2" id="iv-t-lugar">Mi lugar en el equipo</h2>
+    <a routerLink="/mi-perfil" class="iv-link">Mi ficha</a>
+  </div>
+  @if (lugar(); as yo) {
+    <div class="iv-milugar-datos">
+      <div>
+        <span class="iv-lbl">Cargo</span><br />
+        <strong>{{ yo.cargo || 'Sin cargo asignado' }}</strong> ·
+        {{ yo.area?.nombre || 'Sin área' }}
+        @if (yo.sucursal) {
+          , {{ yo.sucursal }}
+        }
+      </div>
+      <div>
+        <span class="iv-lbl">Reporto a</span><br />
+        @if (yo.jefeDirecto; as jd) {
+          <!-- Con una sola persona arriba, su cara (la API manda la foto solo en ese caso) -->
+          <span class="iv-milugar-jefe">
+            @if (jd.fotoUrl) {
+              <app-avatar [nombre]="jd.nombres" [fotoUrl]="jd.fotoUrl" [tam]="28" />
+            }
+            <span
+              ><strong>{{ jd.nombres }}</strong> · {{ jd.via }}</span
+            >
+          </span>
+        } @else {
+          <span class="iv-gris">Nadie por encima en el organigrama</span>
+        }
+      </div>
+    </div>
+  } @else {
+    <div class="iv-gris iv-t13">Tu cuenta no está vinculada a una ficha de empleado.</div>
+  }
+  @if (saludOrg(); as so) {
+    @if (so.sinCargo > 0) {
+      <a routerLink="/configuracion" class="iv-salud">
+        <strong class="iv-num">{{ so.sinCargo }}</strong>
+        <span>{{
+          so.sinCargo === 1
+            ? 'persona sin cargo en el organigrama'
+            : 'personas sin cargo en el organigrama'
+        }}</span>
+        <span>Configurar</span>
+      </a>
+    }
+    @if (so.sinUsuarioConGente.length > 0) {
+      <a routerLink="/configuracion" class="iv-salud" [title]="nombresDe(so.sinUsuarioConGente)">
+        <strong class="iv-num">{{ so.sinUsuarioConGente.length }}</strong>
+        <span>con gente a cargo y sin cuenta</span>
+        <span>Configurar</span>
+      </a>
+    }
+    @if (so.rolJefeSinGente.length > 0) {
+      <a routerLink="/configuracion" class="iv-salud">
+        <strong class="iv-num">{{ so.rolJefeSinGente.length }}</strong>
+        <span>con rol de jefe y nadie a cargo</span>
+        <span>Configurar</span>
+      </a>
+    }
+  }
+</section>

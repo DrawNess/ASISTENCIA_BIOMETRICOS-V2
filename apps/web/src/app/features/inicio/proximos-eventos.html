@@ -1,0 +1,29 @@
+<!-- Proximos eventos de mi agenda -->
+<section class="iv-seccion" aria-labelledby="iv-t-eventos">
+  <h2 class="iv-h2" id="iv-t-eventos">Próximos eventos</h2>
+  @let eventos = proximos().slice(0, 3);
+  @for (e of eventos; track e.id) {
+    @let bf = bloqueFecha(e.inicia);
+    <a routerLink="/agenda" class="iv-card iv-evento">
+      <span class="iv-fecha"
+        ><span>{{ bf.mes }}</span
+        ><span class="iv-num">{{ bf.dia }}</span></span
+      >
+      <span class="iv-evento-texto">
+        <strong [title]="e.titulo">{{ e.titulo }}</strong>
+        <span
+          >{{ e.todoElDia ? 'Todo el día' : (e.inicia | date: 'HH:mm') }}
+          @if (e.lugar) {
+            · {{ e.lugar }}
+          }
+        </span>
+      </span>
+    </a>
+  }
+  <div class="iv-vacio">
+    {{
+      eventos.length ? 'Nada más en los próximos 7 días.' : 'Nada agendado en los próximos 7 días.'
+    }}
+    <a routerLink="/agenda">Agendar</a>
+  </div>
+</section>

@@ -1,0 +1,77 @@
+<!-- Tablon de anuncios (H2, elegido el 2026-10-16): sin tarjeta grande, cada anuncio es su tarjeta y
+     asoman los vecinos, como en Apple; sin flechas: se desliza, se arrastra con el mouse o se toca el
+     que asoma; abajo los puntos con la raya del que se ve -->
+<section class="iv-seccion iv-tablon" aria-labelledby="iv-t-tablon" aria-roledescription="carrusel">
+  <div class="iv-cabecera">
+    <h2 class="iv-h2" id="iv-t-tablon">Tablón de anuncios</h2>
+    <div class="iv-tablon-acciones">
+      <a routerLink="/anuncios" class="iv-link">Ver todos</a>
+      @if (puedoPublicar()) {
+        <a
+          routerLink="/anuncios"
+          [queryParams]="{ nuevo: 1 }"
+          class="iv-btn iv-btn-primario iv-publicar"
+          ><i class="pi pi-plus text-xs"></i>Publicar</a
+        >
+      }
+    </div>
+  </div>
+  @if (!anunciosListos() && anuncios().length === 0) {
+    <div class="iv-vacio">Cargando el tablón…</div>
+  } @else if (anuncios().length === 0) {
+    <div class="iv-vacio">
+      Todavía no hay anuncios en el tablón.
+      @if (puedoPublicar()) {
+        <a routerLink="/anuncios" [queryParams]="{ nuevo: 1 }">Publicar el primero</a>
+      }
+    </div>
+  } @else {
+    <div class="iv-carrusel">
+      <div
+        #tablon
+        class="iv-pista"
+        [class.iv-arrastrando]="arrastrandoTablon()"
+        (scroll)="alScrollTablon()"
+        (pointerdown)="arrastreInicio($event)"
+        (pointermove)="arrastreMover($event)"
+        (pointerup)="arrastreFin($event)"
+        (pointercancel)="arrastreFin($event)"
+      >
+        @for (a of anuncios(); track a.id; let i = $index) {
+          <app-tablon-inicio
+            class="iv-card iv-anuncio"
+            [class.iv-anuncio-solo]="anuncios().length === 1"
+            [anuncio]="a"
+            [nuevo]="nuevosAnuncios().has(a.id)"
+            [lado]="i !== indiceTablon()"
+            (elegir)="irAlAnuncio(i)"
+            (abrir)="anuncioAbierto.set($event.id)"
+          />
+        }
+      </div>
+    </div>
+    @if (anuncios().length > 1) {
+      <div class="iv-puntos">
+        @for (a of anuncios(); track a.id; let i = $index) {
+          <button
+            type="button"
+            [class.iv-activo]="i === indiceTablon()"
+            [attr.aria-label]="'Ir al anuncio ' + (i + 1)"
+            [attr.aria-current]="i === indiceTablon()"
+            (click)="irAlAnuncio(i)"
+          ></button>
+        }
+      </div>
+    }
+  }
+</section>
+
+<!-- Detalle de un anuncio sin salir del Inicio: fotos, video, reacciones y comentarios.
+     Al cerrarlo se recarga el tablon, para que la tarjeta cuente los comentarios nuevos -->
+<app-anuncio-dialogo
+  [anuncioId]="anuncioAbierto()"
+  [nuevo]="anuncioAbierto() !== null && nuevosAnuncios().has(anuncioAbierto()!)"
+  (cerrar)="anuncioAbierto.set(null); recargarAnuncios()"
+  (editar)="irAlTablon($event)"
+  (cambio)="recargarAnuncios()"
+/>

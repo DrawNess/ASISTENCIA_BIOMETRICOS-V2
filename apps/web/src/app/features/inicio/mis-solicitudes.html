@@ -1,0 +1,24 @@
+<!-- Mis solicitudes en curso: lo que pedí y todavía espera a alguien; sin nada en curso no aparece -->
+@if (filas().length > 0) {
+  <section class="iv-seccion" aria-labelledby="iv-t-solicitudes">
+    <div class="iv-cabecera">
+      <h2 class="iv-h2" id="iv-t-solicitudes">Mis solicitudes en curso</h2>
+      <a routerLink="/permisos" class="iv-link">Ver todas</a>
+    </div>
+    <div class="iv-card iv-solicitudes">
+      @for (s of filas(); track s.clave) {
+        <a class="iv-fila" [routerLink]="s.ruta" [queryParams]="s.params">
+          <span class="iv-icono" [class]="'iv-icono-' + s.color"
+            ><i [class]="s.icono" aria-hidden="true"></i
+          ></span>
+          <span class="iv-solicitud-texto">
+            <strong>{{ s.titulo }}</strong>
+            <span>{{ s.detalle }}</span>
+          </span>
+          <span class="iv-solicitud-espera" [title]="s.espera">{{ s.espera }}</span>
+          <i class="pi pi-chevron-right iv-fila-flecha" aria-hidden="true"></i>
+        </a>
+      }
+    </div>
+  </section>
+}

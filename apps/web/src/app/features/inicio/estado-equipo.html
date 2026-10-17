@@ -1,0 +1,108 @@
+<!-- Estado de mi equipo (jefes, RRHH y admin), como en Bizneo: quien no marcó,
+     quien esta ausente y donde marco la entrada quien trabaja hoy -->
+<section class="iv-seccion" aria-labelledby="iv-t-equipo">
+  <div class="iv-cabecera">
+    <h2 class="iv-h2" id="iv-t-equipo">Estado de mi equipo</h2>
+    <a routerLink="/dashboard" class="iv-link">Ver todos</a>
+  </div>
+  <div class="iv-card iv-equipo">
+    @if (equipoHoy(); as k) {
+      <!-- Sin marcar -->
+      <a routerLink="/dashboard" class="iv-equipo-bloque">
+        <span class="iv-cabecera">
+          <strong class="iv-equipo-titulo"><i class="pi pi-user-minus"></i>Sin marcar</strong>
+          <span class="iv-chip iv-chip-naranja iv-num">{{ k.sinMarcar }}</span>
+        </span>
+        @if (sinMarcarHoy().length > 0) {
+          <ng-container
+            [ngTemplateOutlet]="pila"
+            [ngTemplateOutletContext]="{ $implicit: pilaDe(sinMarcarHoy(), 'sinmarcar') }"
+          />
+        } @else {
+          <span class="iv-gris iv-t13">Todos marcaron.</span>
+        }
+      </a>
+
+      <!-- Ausencias de hoy -->
+      <div>
+        <span class="iv-cabecera">
+          <strong class="iv-equipo-titulo"
+            ><i class="pi pi-calendar-times"></i>Ausencias hoy</strong
+          >
+          <span class="iv-chip iv-chip-gris iv-num">{{ ausenciasHoy().length }}</span>
+        </span>
+        @if (ausenciasHoy().length > 0) {
+          <ng-container
+            [ngTemplateOutlet]="pila"
+            [ngTemplateOutletContext]="{ $implicit: pilaDe(ausenciasHoy(), 'ausencia') }"
+          />
+        } @else {
+          <span class="iv-gris iv-t13">Nadie de permiso hoy.</span>
+        }
+      </div>
+
+      <!-- Trabajando: segun donde marcaron la entrada -->
+      <div>
+        <span class="iv-cabecera">
+          <strong class="iv-equipo-titulo"><i class="pi pi-briefcase"></i>Trabajando</strong>
+          <span class="iv-gris iv-num iv-t12">
+            {{ k.presentes }}
+            @if (k.retrasos > 0) {
+              ·
+              <span
+                class="iv-naranja-texto iv-w700"
+                [title]="k.minutosRetraso + ' min de retraso en total'"
+                >{{ k.retrasos }} con retraso</span
+              >
+            }
+          </span>
+        </span>
+        <div class="iv-ubicaciones">
+          @for (g of gruposTrabajando(); track g.clave) {
+            <a [routerLink]="g.ruta ?? '/dashboard'" class="iv-ubicacion">
+              <span class="iv-ubicacion-titulo"
+                ><i [class]="g.icono"></i>{{ g.titulo }}
+                <span class="iv-gris iv-num">· {{ g.personas.length }}</span></span
+              >
+              @if (g.personas.length > 0) {
+                <ng-container
+                  [ngTemplateOutlet]="pila"
+                  [ngTemplateOutletContext]="{ $implicit: g.personas }"
+                />
+              } @else {
+                <span class="iv-gris iv-t12">{{ g.vacio }}</span>
+              }
+              <i class="pi pi-chevron-right iv-ubicacion-flecha"></i>
+            </a>
+          }
+        </div>
+      </div>
+    } @else {
+      <div class="iv-gris iv-t13">{{ equipoListo() ? 'Sin datos del día.' : 'Cargando…' }}</div>
+    }
+  </div>
+</section>
+
+<!-- Pila de caras: hasta 6 y "+N"; al pasar el mouse dice quien es y donde marco -->
+<ng-template #pila let-personas>
+  <span class="iv-pila">
+    @for (p of personas.slice(0, 6); track $index) {
+      <span
+        class="iv-avatar iv-avatar-34"
+        [style.background]="p.fotoUrl ? null : colorAvatar(p.nombre)"
+        [title]="p.detalle"
+      >
+        @if (p.fotoUrl) {
+          <img [src]="p.fotoUrl" [alt]="p.nombre" />
+        } @else {
+          {{ iniciales(p.nombre) }}
+        }
+      </span>
+    }
+    @if (personas.length > 6) {
+      <span class="iv-pila-mas iv-num" [title]="personas.length - 6 + ' más'"
+        >+{{ personas.length - 6 }}</span
+      >
+    }
+  </span>
+</ng-template>

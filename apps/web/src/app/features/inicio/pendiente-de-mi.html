@@ -1,0 +1,86 @@
+<!-- Pendiente de mi: lo que pide accion y los avisos de la campana -->
+<section class="iv-seccion iv-al-pie" aria-labelledby="iv-t-pend">
+  <h2 class="iv-h2" id="iv-t-pend">Pendiente de mí</h2>
+  @if (bandeja() > 0) {
+    <a routerLink="/permisos" [queryParams]="{ pestana: 'bandeja' }" class="iv-bandeja">
+      <span class="iv-bandeja-num iv-num">{{ bandeja() }}</span>
+      <span class="iv-bandeja-texto">
+        <strong>{{
+          bandeja() === 1 ? 'Solicitud espera tu aprobación' : 'Solicitudes esperan tu aprobación'
+        }}</strong>
+        <span>{{ detalleBandeja() }}</span>
+      </span>
+      <span class="iv-bandeja-accion">Revisar</span>
+    </a>
+  }
+  @if (afuera().porRevisar > 0) {
+    <a routerLink="/marcas-fuera" class="iv-bandeja">
+      <span class="iv-bandeja-num iv-num">{{ afuera().porRevisar }}</span>
+      <span class="iv-bandeja-texto">
+        <strong>{{
+          afuera().porRevisar === 1
+            ? 'Marca del celular por revisar'
+            : 'Marcas del celular por revisar'
+        }}</strong>
+        <span>Con foto y ubicación</span>
+      </span>
+      <span class="iv-bandeja-accion">Revisar</span>
+    </a>
+  }
+  @if (afuera().celulares > 0) {
+    <a routerLink="/marcas-fuera" [queryParams]="{ tab: 'celulares' }" class="iv-bandeja">
+      <span class="iv-bandeja-num iv-num">{{ afuera().celulares }}</span>
+      <span class="iv-bandeja-texto">
+        <strong>{{
+          afuera().celulares === 1 ? 'Pide cambiar de celular' : 'Piden cambiar de celular'
+        }}</strong>
+        <span>Para marcar fuera de la oficina</span>
+      </span>
+      <span class="iv-bandeja-accion">Revisar</span>
+    </a>
+  }
+  <div class="iv-card">
+    @if (noLeidas() > 0) {
+      <button
+        type="button"
+        class="iv-notif-cabecera"
+        [attr.aria-expanded]="notifAbiertas()"
+        (click)="notifAbiertas.set(!notifAbiertas())"
+      >
+        <strong
+          >Notificaciones
+          <span class="iv-gris iv-num iv-w600"
+            >· {{ noLeidas() }} {{ noLeidas() === 1 ? 'nueva' : 'nuevas' }}</span
+          ></strong
+        >
+        <i class="pi pi-chevron-down"></i>
+      </button>
+      @if (notifAbiertas()) {
+        <div class="iv-notif-lista">
+          @for (n of avisos(); track n.id) {
+            <a class="iv-fila" [routerLink]="n.ruta" [queryParams]="n.params">
+              <span class="iv-icono iv-icono-azul iv-icono-32"
+                ><i class="pi pi-bell iv-t14"></i
+              ></span>
+              <span class="iv-notif-texto">
+                <strong class="iv-w700">{{ n.titulo }}</strong>
+                <span class="iv-gris iv-notif-detalle">{{ n.detalle }}</span>
+              </span>
+              <span class="iv-gris iv-num iv-notif-hora">{{ n.creado | date: 'dd/MM HH:mm' }}</span>
+            </a>
+          }
+          <div class="iv-notif-pie">
+            <button type="button" class="iv-link" (click)="marcarAvisosLeidos()">
+              Marcar como leídas
+            </button>
+          </div>
+        </div>
+      }
+    } @else {
+      <div class="iv-notif-cabecera iv-sin-cursor">
+        <strong>Notificaciones <span class="iv-gris iv-w600">· al día</span></strong>
+        <i class="pi pi-check iv-verde"></i>
+      </div>
+    }
+  </div>
+</section>
