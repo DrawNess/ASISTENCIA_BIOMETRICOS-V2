@@ -21,6 +21,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   String? _error;
   bool _verClave = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // El ultimo correo con el que se entro, para escribir solo la contrasena.
+    ultimoEmail().then((e) {
+      if (e != null && mounted && _email.text.isEmpty) setState(() => _email.text = e);
+    });
+  }
+
   Future<void> _entrar() async {
     if (_email.text.trim().isEmpty || _clave.text.isEmpty) {
       setState(() => _error = 'Escribe tu correo y tu contraseña.');

@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,16 +11,20 @@ import '../../core/data/modelos.dart';
 import '../../core/data/repos.dart';
 import '../../core/data/sesion.dart';
 import '../../core/preferencias.dart';
+import '../../core/uso.dart';
 import '../../core/utils/fechas.dart';
+import '../../core/widgets/animaciones.dart';
 import '../../core/widgets/widgets.dart';
+import '../agenda/agenda_page.dart' show calendarioDe;
 import '../anuncios/anuncios_repo.dart';
 import '../anuncios/tablon_card.dart';
 import '../historias/story_viewer.dart';
 import 'linea_tiempo.dart';
 
-/// Inicio (seccion 7.1): el hero "Mi dia", Pendiente de mi, Mi semana,
-/// Proximas celebraciones, Mis tareas, Mis vacaciones y Mi equipo hoy,
-/// Proximos eventos, Recursos y el Tablon de anuncios.
+/// Inicio (seccion 7.1): el hero "Mi dia", Pendiente de mi y la tarjeta de
+/// equipo, Mi semana, Mis vacaciones con calendario, Proximas celebraciones,
+/// Mis tareas, Proximos eventos, Recursos y el Tablon de anuncios. Cada
+/// seccion entra suave (seccion 10).
 class InicioPage extends ConsumerStatefulWidget {
   const InicioPage({super.key});
   @override
@@ -38,22 +45,24 @@ class _InicioPageState extends ConsumerState<InicioPage> {
   Widget build(BuildContext context) {
     final u = ref.watch(usuarioProvider);
     final avisos = ref.watch(resumenAvisosProvider).value;
+    final secciones = <Widget>[
+      const _Hero(),
+      if (u != null && u.esJefe && (avisos?.bandeja ?? 0) > 0) _Pendiente(n: avisos!.bandeja),
+      if (u != null && u.veEquipo) const _EquipoHoy(),
+      const _Semana(),
+      const _Vacaciones(),
+      const _Celebraciones(),
+      const _Tareas(),
+      const _ProximoEvento(),
+      const _Recursos(),
+      const _Tablon(),
+    ];
     return RefreshIndicator(
       color: AppColors.blue,
       onRefresh: _refrescar,
       child: ListView(
         padding: const EdgeInsets.only(bottom: 84 + 40),
-        children: [
-          const _Hero(),
-          if (u != null && u.esJefe && (avisos?.bandeja ?? 0) > 0) _Pendiente(n: avisos!.bandeja),
-          const _Semana(),
-          const _Celebraciones(),
-          const _Tareas(),
-          const _Par(),
-          const _ProximoEvento(),
-          const _Recursos(),
-          const _Tablon(),
-        ],
+        children: [for (final (i, s) in secciones.indexed) EntradaSuave(indice: i, child: s)],
       ),
     );
   }
@@ -61,11 +70,31 @@ class _InicioPageState extends ConsumerState<InicioPage> {
 
 // ---------------------------------------------------------------- hero
 
-class _Hero extends ConsumerWidget {
+/// `.hero.hac`: todo centrado. La hora de llegada cuenta hacia arriba, el
+/// retraso va en una frase, la jornada en vivo se actualiza cada minuto.
+class _Hero extends ConsumerStatefulWidget {
   const _Hero();
+  @override
+  ConsumerState<_Hero> createState() => _HeroState();
+}
+
+class _HeroState extends ConsumerState<_Hero> {
+  Timer? _cadaMinuto;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  void initState() {
+    super.initState();
+    _cadaMinuto = Timer.periodic(const Duration(minutes: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _cadaMinuto?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final md = ref.watch(miDiaProvider);
     final semana = ref.watch(semanaProvider).value ?? const <DiaAsistencia>[];
     final hoy = ref.watch(hoyProvider).value ?? iso(DateTime.now());
@@ -74,6 +103,20 @@ class _Hero extends ConsumerWidget {
     final llegada = md.value?.llegada;
     final retraso = md.value?.retraso ?? 0;
     final entrada = md.value?.entradaEsperada;
+    final ahora = DateTime.now();
+    final minAhora = ahora.hour * 60 + ahora.minute;
+    final cabecera = md.isLoading
+        ? ' '
+        : llegada != null
+        ? 'Hoy llegaste a las'
+        : md.value?.laborable == true
+        ? 'Hoy todavía no marcaste'
+        : md.value?.vinculado == false
+        ? 'Tu cuenta no tiene ficha'
+        : 'Hoy no tienes turno';
+    // clamp(84px, 26cqw, 104px): el ancho del telefono manda.
+    final tamGrande = (MediaQuery.sizeOf(context).width * .26).clamp(84.0, 104.0);
+    final estiloGrande = AppText.num(tamGrande, FontWeight.w900, height: .88, spacing: -tamGrande * .035);
     return Semantics(
       button: true,
       label: 'Abrir Mi día',
@@ -91,73 +134,37 @@ class _Hero extends ConsumerWidget {
             borderRadius: BorderRadius.vertical(bottom: Radius.circular(30)),
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              // Fila 1
-              Row(
-                children: [
-                  Expanded(child: Etiqueta('${largaMayusculas(hoy)} · Mi día', color: AppColors.ink2)),
-                  Enlace('Mis marcas', tam: 12.5, alTocar: () => context.go('/registro/asistencia')),
-                ],
-              ),
+              Etiqueta('${largaMayusculas(hoy)} · Mi día', color: AppColors.ink2),
               const SizedBox(height: 14),
+              // `.cap3`
               Text(
-                md.isLoading
-                    ? ' '
-                    : llegada != null
-                        ? 'Hoy llegaste a las'
-                        : md.value?.laborable == true
-                            ? 'Hoy todavía no marcaste'
-                            : md.value?.vinculado == false
-                                ? 'Tu cuenta no tiene ficha'
-                                : 'Hoy no tienes turno',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.ink2),
+                cabecera.toUpperCase(),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: .96, color: AppColors.mute),
               ),
-              const SizedBox(height: 4),
-              // clamp(84px, 26cqw, 104px): el ancho del telefono manda.
-              Builder(
-                builder: (context) {
-                  final t = (MediaQuery.sizeOf(context).width * .26).clamp(84.0, 104.0);
-                  return Text(llegada ?? (md.isLoading ? '' : '—'), style: AppText.num(t, FontWeight.w900, height: .88, spacing: -t * .035));
-                },
-              ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 10,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (llegada != null)
-                    StatusChip(retraso > 0 ? '$retraso min tarde' : 'A tiempo', tono: retraso > 0 ? TonoChip.ora : TonoChip.grn, alto: 28, tam: 13.5),
-                  if (entrada != null) Text('Tu entrada: $entrada', style: AppText.num(13.5, FontWeight.w700, color: AppColors.ink2)),
-                ],
-              ),
+              const SizedBox(height: 6),
+              if (llegada != null) ContadorHora(llegada, estilo: estiloGrande) else Text(md.isLoading ? '' : '—', style: estiloGrande),
+              const SizedBox(height: 12),
+              _FraseRetraso(llegada: llegada, retraso: retraso, entrada: entrada),
               const SizedBox(height: 20),
-              // Marcas de hoy
               _MarcasHoy(dia: d),
-              const SizedBox(height: 18),
-              // Tu turno y linea de tiempo
+              const SizedBox(height: 16),
               if (d != null && d.tramos.isNotEmpty) ...[
-                Row(
-                  children: [
-                    const Text('Tu turno', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.ink2)),
-                    const Spacer(),
-                    Text(d.turnoTexto ?? '', style: AppText.num(12.5, FontWeight.w800, color: AppColors.ink2)),
-                  ],
-                ),
+                _Jornada(dia: d, minAhora: minAhora, esHoy: d.fecha == iso(ahora)),
                 const SizedBox(height: 4),
                 LineaTiempo(dia: d, hoy: hoy),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
               ],
               Row(
                 children: [
                   Expanded(
                     child: Tile(
                       titulo: 'Retraso este mes',
-                      valor: '${r?.retrasoMinutos ?? 0} min',
-                      colorValor: AppColors.oraInk,
                       pie: r == null || r.retrasoCantidad == 0 ? 'ninguno' : 'en ${r.retrasoCantidad} ${r.retrasoCantidad == 1 ? 'día' : 'días'}',
                       alTocar: () => context.go('/registro/asistencia'),
+                      child: ContadorNumero(r?.retrasoMinutos ?? 0, estilo: AppText.num(24, FontWeight.w900, color: AppColors.oraInk, height: 1.15), sufijo: ' min'),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -174,6 +181,104 @@ class _Hero extends ConsumerWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// `.lt-fr`: punto de 8 con halo y "12 min después de tu entrada · 08:40";
+/// a tiempo, el punto es verde: "A tiempo · tu entrada 08:40".
+class _FraseRetraso extends StatelessWidget {
+  const _FraseRetraso({required this.llegada, required this.retraso, required this.entrada});
+  final String? llegada;
+  final int retraso;
+  final String? entrada;
+
+  @override
+  Widget build(BuildContext context) {
+    if (llegada == null && entrada == null) return const SizedBox(height: 20);
+    final tarde = llegada != null && retraso > 0;
+    final color = llegada == null ? AppColors.faint : (tarde ? AppColors.ora : AppColors.grn);
+    const fuerte = TextStyle(color: AppColors.oraInk, fontWeight: FontWeight.w900);
+    const gris = TextStyle(color: AppColors.mute);
+    return Text.rich(
+      TextSpan(
+        children: [
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Container(
+              width: 8,
+              height: 8,
+              margin: const EdgeInsets.only(right: 8),
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle, boxShadow: [BoxShadow(color: color.withValues(alpha: .16), spreadRadius: 4)]),
+            ),
+          ),
+          if (tarde) ...[
+            TextSpan(text: '$retraso min', style: fuerte),
+            const TextSpan(text: ' después de tu entrada'),
+            if (entrada != null) TextSpan(text: ' · $entrada', style: gris),
+          ] else if (llegada != null) ...[
+            const TextSpan(text: 'A tiempo'),
+            if (entrada != null) TextSpan(text: ' · tu entrada $entrada', style: gris),
+          ] else ...[
+            const TextSpan(text: 'Tu entrada es a las '),
+            TextSpan(text: entrada, style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
+          ],
+        ],
+      ),
+      textAlign: TextAlign.center,
+      style: AppText.num(14.5, FontWeight.w600, color: AppColors.ink2),
+    );
+  }
+}
+
+/// `.hturn.jr`: anillo de 20 y "Jornada 84 %" a la izquierda; "faltan 1h 14m" a la derecha.
+/// Lo trabajado es lo que va de cada tramo del turno desde la llegada.
+class _Jornada extends StatelessWidget {
+  const _Jornada({required this.dia, required this.minAhora, required this.esHoy});
+  final DiaAsistencia dia;
+  final int minAhora;
+  final bool esHoy;
+
+  @override
+  Widget build(BuildContext context) {
+    final tramos = dia.tramos;
+    final llegada = dia.llegada == null ? null : minutosDe(dia.llegada!);
+    var trabajado = 0;
+    var total = 0;
+    for (final t in tramos) {
+      total += t.$2 - t.$1;
+      if (llegada != null && esHoy) trabajado += math.max(0, math.min(minAhora, t.$2) - math.max(llegada, t.$1));
+    }
+    final pct = total == 0 ? 0.0 : (trabajado / total).clamp(0.0, 1.0);
+    final salida = tramos.last.$2;
+    final faltan = salida - minAhora;
+    final derecha = !esHoy
+        ? ''
+        : llegada == null
+        ? (minAhora < tramos.first.$1 ? 'empieza a las ${horaDeMinutos(tramos.first.$1)}' : 'sin marcar')
+        : faltan > 0
+        ? 'faltan ${faltan ~/ 60}h ${(faltan % 60).toString().padLeft(2, '0')}m'
+        : 'jornada completa';
+    const estilo = TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.ink2);
+    return Semantics(
+      label: 'Jornada ${(pct * 100).round()} %, $derecha',
+      child: Row(
+        children: [
+          AnilloProgreso(pct),
+          const SizedBox(width: 6),
+          Text.rich(
+            TextSpan(
+              children: [
+                const TextSpan(text: 'Jornada '),
+                TextSpan(text: '${(pct * 100).round()} %', style: AppText.num(12.5, FontWeight.w800, color: AppColors.blue)),
+              ],
+            ),
+            style: estilo,
+          ),
+          const Spacer(),
+          Text(derecha, style: AppText.num(12.5, FontWeight.w800, color: AppColors.blue)),
+        ],
       ),
     );
   }
@@ -263,6 +368,124 @@ class _Pendiente extends StatelessWidget {
   );
 }
 
+// ---------------------------------------------------------------- equipo hoy
+
+/// `.eqc`: tarjeta blanca con "3 /4 en oficina", la barra apilada (a tiempo,
+/// tarde, sin marcar, ausentes) y la leyenda en dos columnas. Jefe: "Mi equipo
+/// hoy"; RR.HH.: "Equipo hoy · toda la empresa".
+class _EquipoHoy extends ConsumerWidget {
+  const _EquipoHoy();
+
+  static const _rojo = Color(0xFFE5484D);
+  static const _lila = Color(0xFFB9A7F0);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final u = ref.watch(usuarioProvider);
+    final equipo = ref.watch(equipoHoyProvider);
+    final e = equipo.value;
+    if (equipo.hasError || (equipo.hasValue && e == null)) return const SizedBox.shrink();
+    final todaLaEmpresa = e?.todaLaEmpresa ?? u?.veTodaLaEmpresa ?? false;
+    final total = e?.total ?? 0;
+    final partes = [
+      (e?.aTiempo ?? 0, AppColors.grn, 'A tiempo'),
+      (e?.tarde ?? 0, AppColors.ora, 'Tarde'),
+      (e?.sinMarcar ?? 0, _rojo, 'Sin marcar'),
+      (e?.ausentes ?? 0, _lila, 'Ausentes'),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+      child: Semantics(
+        button: true,
+        label: todaLaEmpresa ? 'Equipo hoy, toda la empresa' : 'Mi equipo hoy',
+        child: Material(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(22),
+          child: InkWell(
+            onTap: () => todaLaEmpresa ? context.push('/equipo') : context.go('/registro/equipo'),
+            borderRadius: BorderRadius.circular(22),
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), border: Border.all(color: AppColors.line)),
+              child: e == null
+                  ? const Esqueleto(alto: 96, margin: EdgeInsets.zero)
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            Expanded(child: Text(todaLaEmpresa ? 'Equipo hoy · toda la empresa' : 'Mi equipo hoy', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900))),
+                            Text(todaLaEmpresa ? 'Horario de todos' : 'Ver asistencia', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: AppColors.blue)),
+                            const Icon(Icons.chevron_right_rounded, size: 15, color: AppColors.blue),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            ContadorNumero(e.enOficina, estilo: AppText.num(36, FontWeight.w900, height: 1)),
+                            const SizedBox(width: 6),
+                            Text('/$total en oficina', style: AppText.num(14, FontWeight.w700, color: AppColors.mute)),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: SizedBox(
+                            height: 8,
+                            child: ColoredBox(
+                              color: AppColors.soft,
+                              child: Row(
+                                children: [
+                                  for (final p in partes)
+                                    if (p.$1 > 0) Expanded(flex: p.$1, child: Container(color: p.$2, margin: const EdgeInsets.only(right: 2))),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        for (var i = 0; i < partes.length; i += 2)
+                          Padding(
+                            padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
+                            child: Row(
+                              children: [
+                                for (final p in partes.sublist(i, math.min(i + 2, partes.length))) Expanded(child: _Leyenda(color: p.$2, texto: p.$3, n: p.$1)),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Leyenda extends StatelessWidget {
+  const _Leyenda({required this.color, required this.texto, required this.n});
+  final Color color;
+  final String texto;
+  final int n;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: 12),
+    child: Row(
+      children: [
+        Container(width: 8, height: 8, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3))),
+        const SizedBox(width: 6),
+        Expanded(child: Text(texto, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.ink2))),
+        Text('$n', style: AppText.num(12.5, FontWeight.w900)),
+      ],
+    ),
+  );
+}
+
 // ---------------------------------------------------------------- mi semana
 
 class _Semana extends ConsumerWidget {
@@ -285,6 +508,259 @@ class _Semana extends ConsumerWidget {
                 : FilaDeslizable(children: [for (final d in dias) TarjetaDiaSemana(dia: d, hoy: hoy)]),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- mis vacaciones
+
+/// `.vac2` (brief 3b): tarjeta verde con los dias disponibles en grande, la
+/// barra (aprobados y en tramite sobre ganados), los tres datos, el calendario
+/// del mes con los dias de vacacion y los puntitos de la agenda, y el boton.
+class _Vacaciones extends ConsumerWidget {
+  const _Vacaciones();
+
+  static const _tinta = Color(0xFF17213A);
+  static const _verdeTexto = Color(0xFF3E5A44);
+  static const _verde = Color(0xFF2E8B3E);
+  static const _naranja = Color(0xFFE58A0E);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final vac = ref.watch(vacacionesProvider).value;
+    final permisos = ref.watch(misPermisosProvider).value ?? const <Permiso>[];
+    final hoy = ref.watch(hoyProvider).value ?? iso(DateTime.now());
+    final mes = hoy.substring(0, 7);
+    final agenda = ref.watch(agendaMesProvider(mes)).value ?? const <ItemAgenda>[];
+    if (vac != null && !vac.vinculado) return const SizedBox.shrink();
+
+    // Dias de vacacion aprobados y en tramite, y cuantos dias esperan.
+    final aprobados = <String>{};
+    final enTramite = <String>{};
+    var diasEnTramite = 0.0;
+    for (final p in permisos) {
+      if (!p.esVacacion || !(p.aprobado || p.enTramite)) continue;
+      for (var d = deIso(p.desde); !d.isAfter(deIso(p.hasta)); d = d.add(const Duration(days: 1))) {
+        (p.aprobado ? aprobados : enTramite).add(iso(d));
+      }
+      if (p.enTramite) diasEnTramite += p.dias;
+    }
+    // Hasta 3 puntitos por dia con lo que hay en la agenda.
+    final puntos = <String, List<Color>>{};
+    for (final it in agenda) {
+      for (var d = it.dia; !d.isAfter(it.diaFin); d = d.add(const Duration(days: 1))) {
+        final k = iso(d);
+        if (k.startsWith(mes)) (puntos[k] ??= []).add(calendarioDe(it.tipo).$1);
+      }
+    }
+    final hoyD = deIso(hoy);
+    final primero = DateTime(hoyD.year, hoyD.month, 1);
+    final inicio = primero.subtract(Duration(days: primero.weekday - 1));
+    final celdas = <DateTime>[];
+    for (var i = 0; i < 42; i++) {
+      final real = inicio.add(Duration(days: i));
+      if (i == 35 && real.month != hoyD.month) break;
+      celdas.add(real);
+    }
+    final ganados = vac?.ganados ?? 0;
+    final g = ganados > 0 ? ((vac?.usados ?? 0) / ganados).clamp(0.0, 1.0) : 0.0;
+    final o = ganados > 0 ? (diasEnTramite / ganados).clamp(0.0, 1 - g) : 0.0;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+        decoration: BoxDecoration(color: const Color(0xFFEAF6EA), borderRadius: BorderRadius.circular(26)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                const Expanded(child: Text('Mis vacaciones', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: _tinta))),
+                Enlace('Detalle', tam: 15, alTocar: () => context.go('/registro/permisos')),
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (vac == null)
+              Text('—', style: AppText.num(64, FontWeight.w900, height: .95, color: _tinta))
+            else
+              ContadorNumero(vac.saldo, estilo: AppText.num(64, FontWeight.w900, height: .95, spacing: -2.56, color: _tinta), formato: dias),
+            const SizedBox(height: 6),
+            const Text('días disponibles', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: _verdeTexto)),
+            const SizedBox(height: 22),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(5),
+              child: SizedBox(
+                height: 10,
+                child: ColoredBox(
+                  color: Colors.white,
+                  child: Row(
+                    children: [
+                      if (g > 0) Expanded(flex: (g * 1000).round(), child: Container(color: _verde, margin: const EdgeInsets.only(right: 3))),
+                      if (o > 0) Expanded(flex: (o * 1000).round(), child: Container(color: _naranja)),
+                      if (1 - g - o > 0) Expanded(flex: ((1 - g - o) * 1000).round(), child: const SizedBox.shrink()),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                Expanded(child: _Dato('Ganados', vac == null ? '—' : dias(vac.ganados))),
+                Expanded(child: _Dato('Aprobados', vac == null ? '—' : dias(vac.usados))),
+                Expanded(child: _Dato('En trámite', dias(diasEnTramite))),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                for (final l in const ['L', 'M', 'M', 'J', 'V', 'S', 'D'])
+                  Expanded(child: Center(child: Text(l, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF7E9682))))),
+              ],
+            ),
+            const SizedBox(height: 4),
+            for (var fila = 0; fila < celdas.length; fila += 7)
+              Padding(
+                padding: EdgeInsets.only(top: fila == 0 ? 0 : 4),
+                child: Row(
+                  children: [
+                    for (final real in celdas.sublist(fila, math.min(fila + 7, celdas.length)))
+                      Expanded(
+                        child: _DiaVacacion(
+                          dia: real,
+                          fuera: real.month != hoyD.month,
+                          hoy: iso(real) == hoy,
+                          aprobado: aprobados.contains(iso(real)),
+                          enTramite: enTramite.contains(iso(real)),
+                          puntos: puntos[iso(real)] ?? const [],
+                          alTocar: real.month != hoyD.month ? null : () => context.go('/agenda?dia=${iso(real)}'),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 16),
+            Semantics(
+              button: true,
+              label: 'Solicitar ausencia',
+              child: Material(
+                color: const Color(0xFF1F6B2A),
+                borderRadius: BorderRadius.circular(20),
+                child: InkWell(
+                  onTap: () => context.push('/registro/permisos/nueva'),
+                  borderRadius: BorderRadius.circular(20),
+                  child: const SizedBox(
+                    height: 58,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.add_rounded, size: 20, color: Colors.white),
+                        SizedBox(width: 10),
+                        Text('Solicitar ausencia', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: Colors.white)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// `.vkv2 span`: etiqueta chica y numero.
+class _Dato extends StatelessWidget {
+  const _Dato(this.k, this.v);
+  final String k;
+  final String v;
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(k, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _Vacaciones._verdeTexto)),
+      const SizedBox(height: 4),
+      Text(v, style: AppText.num(20, FontWeight.w900, color: _Vacaciones._tinta)),
+    ],
+  );
+}
+
+/// `.vd2`: circulo de 38. Aprobado: verde relleno; en tramite: aro naranja;
+/// hoy: azul relleno; fin de semana mas claro; otro mes muy claro.
+class _DiaVacacion extends StatelessWidget {
+  const _DiaVacacion({
+    required this.dia,
+    required this.fuera,
+    required this.hoy,
+    required this.aprobado,
+    required this.enTramite,
+    required this.puntos,
+    required this.alTocar,
+  });
+  final DateTime dia;
+  final bool fuera;
+  final bool hoy;
+  final bool aprobado;
+  final bool enTramite;
+  final List<Color> puntos;
+  final VoidCallback? alTocar;
+
+  @override
+  Widget build(BuildContext context) {
+    final finDeSemana = dia.weekday >= DateTime.saturday;
+    final ap = aprobado && !fuera;
+    final tr = enTramite && !fuera;
+    final fondo = hoy ? AppColors.blue : (ap ? _Vacaciones._verde : null);
+    final color = hoy || ap
+        ? Colors.white
+        : tr
+        ? const Color(0xFF8A4500)
+        : fuera
+        ? const Color(0xFFB7C6B9)
+        : finDeSemana
+        ? const Color(0xFF7E9682)
+        : _Vacaciones._tinta;
+    final fuerte = hoy || ap || tr;
+    return Semantics(
+      button: alTocar != null,
+      label: '${dia.day} de ${mesNombre(dia)}${ap ? ', vacación aprobada' : tr ? ', vacación en trámite' : ''}${puntos.isNotEmpty ? ', ${puntos.length} en agenda' : ''}',
+      child: InkWell(
+        onTap: alTocar,
+        customBorder: const CircleBorder(),
+        child: SizedBox(
+          height: 46,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: fondo,
+                  shape: BoxShape.circle,
+                  border: tr && !hoy && !ap ? Border.all(color: _Vacaciones._naranja, width: 2.5) : null,
+                ),
+                child: Text('${dia.day}', style: AppText.num(16, fuerte ? FontWeight.w900 : FontWeight.w600, color: color)),
+              ),
+              SizedBox(
+                height: 6,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (final c in puntos.take(3))
+                      Container(width: 4, height: 4, margin: const EdgeInsets.symmetric(horizontal: 1), decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(2))),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -436,6 +912,7 @@ class _Tareas extends ConsumerWidget {
   Future<void> _completar(BuildContext context, WidgetRef ref, Tarea t) async {
     try {
       await ref.read(apiProvider).post('/tareas/${t.id}/completar');
+      ref.read(usoProvider).accion('tarea.completar');
       ref.invalidate(tareasProvider);
       ref.invalidate(agendaMesProvider);
       if (context.mounted) mostrarToast(context, 'Tarea completada');
@@ -545,133 +1022,6 @@ class _FilaTareaState extends State<_FilaTarea> {
       ),
     );
   }
-}
-
-// ---------------------------------------------------------------- vacaciones y equipo
-
-class _Par extends ConsumerWidget {
-  const _Par();
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final vac = ref.watch(vacacionesProvider).value;
-    final equipo = ref.watch(equipoHoyProvider).value;
-    final u = ref.watch(usuarioProvider);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 36, 16, 0),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: _Pc(
-              color: AppColors.grnBg,
-              alTocar: () => context.go('/registro/permisos'),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Mis vacaciones', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: AppColors.grnInk)),
-                  const SizedBox(height: 5),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text(vac == null ? '—' : dias(vac.saldo), style: AppText.num(34, FontWeight.w900, height: 1.05)),
-                      const SizedBox(width: 5),
-                      const Text('días', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF3D6B40))),
-                    ],
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    vac == null ? 'saldo' : '${dias(vac.ganados)} ganados · ${dias(vac.usados)} usados',
-                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF3D6B40)),
-                  ),
-                  const SizedBox(height: 6),
-                  Boton('Solicitar', primario: true, alto: 34, mini: true, alTocar: () => context.push('/registro/permisos/nueva?tipo=vacacion')),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: u != null && u.veEquipo
-                ? _Pc(
-                    color: AppColors.purBg,
-                    alTocar: () => context.go('/registro/permisos?tab=equipo'),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Mi equipo hoy', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: AppColors.purInk)),
-                        const SizedBox(height: 5),
-                        _Kv('Sin marcar', equipo?.sinMarcar),
-                        _Kv('En oficina', equipo?.presentes),
-                        _Kv('Con retraso', equipo?.retrasos, color: AppColors.oraInk),
-                        _Kv('De permiso', equipo?.conPermiso),
-                      ],
-                    ),
-                  )
-                : _Pc(
-                    color: AppColors.purBg,
-                    alTocar: () => context.go('/registro/asistencia'),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Mi asistencia', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: AppColors.purInk)),
-                        const SizedBox(height: 5),
-                        Consumer(
-                          builder: (_, ref, _) {
-                            final r = ref.watch(miDiaProvider).value?.resumen;
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _Kv('Días trabajados', r?.diasConMarca),
-                                _Kv('Faltas', r?.faltas),
-                                _Kv('Con retraso', r?.retrasoCantidad, color: AppColors.oraInk),
-                                _Kv('Permisos', r?.permisosDias.round()),
-                              ],
-                            );
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Pc extends StatelessWidget {
-  const _Pc({required this.color, required this.child, this.alTocar});
-  final Color color;
-  final Widget child;
-  final VoidCallback? alTocar;
-  @override
-  Widget build(BuildContext context) => Material(
-    color: color,
-    borderRadius: BorderRadius.circular(18),
-    child: InkWell(
-      onTap: alTocar,
-      borderRadius: BorderRadius.circular(18),
-      child: Padding(padding: const EdgeInsets.all(14), child: child),
-    ),
-  );
-}
-
-class _Kv extends StatelessWidget {
-  const _Kv(this.k, this.v, {this.color});
-  final String k;
-  final int? v;
-  final Color? color;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 2.5),
-    child: Row(
-      children: [
-        Expanded(child: Text(k, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700))),
-        Text(v == null ? '—' : '$v', style: AppText.num(12.5, FontWeight.w700, color: color ?? AppColors.ink)),
-      ],
-    ),
-  );
 }
 
 // ---------------------------------------------------------------- proximo evento
@@ -852,14 +1202,7 @@ class _Tablon extends ConsumerStatefulWidget {
 }
 
 class _TablonState extends ConsumerState<_Tablon> {
-  final _ctrl = PageController(viewportFraction: 1);
   int _pagina = 0;
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -910,18 +1253,11 @@ class _TablonState extends ConsumerState<_Tablon> {
           else if (anuncios.isEmpty)
             const Vacio('Todavía no hay anuncios.')
           else ...[
-            LayoutBuilder(
-              builder: (context, c) {
-                // Cada tarjeta mide el ancho menos 40, para que asome la siguiente.
-                final fraccion = (c.maxWidth - 40) / c.maxWidth;
-                return _Carrusel(
-                  anuncios: anuncios,
-                  fraccion: fraccion,
-                  alCambiar: (i) {
-                    setState(() => _pagina = i);
-                    ref.read(feedProvider.notifier).vistos([anuncios[i].id]);
-                  },
-                );
+            _Carrusel(
+              anuncios: anuncios,
+              alCambiar: (i) {
+                setState(() => _pagina = i);
+                ref.read(feedProvider.notifier).vistos([anuncios[i].id]);
               },
             ),
             Padding(
@@ -947,17 +1283,22 @@ class _TablonState extends ConsumerState<_Tablon> {
   }
 }
 
+/// El carrusel del tablon (H2 de la web): cada tarjeta mide el ancho menos 40
+/// para que asome la siguiente, todas con el alto de la mas alta (sin espacio
+/// en blanco debajo) y se acomodan solas a la mas cercana al soltar.
 class _Carrusel extends StatefulWidget {
-  const _Carrusel({required this.anuncios, required this.fraccion, required this.alCambiar});
+  const _Carrusel({required this.anuncios, required this.alCambiar});
   final List<Anuncio> anuncios;
-  final double fraccion;
   final ValueChanged<int> alCambiar;
   @override
   State<_Carrusel> createState() => _CarruselState();
 }
 
 class _CarruselState extends State<_Carrusel> {
-  late final PageController _c = PageController(viewportFraction: widget.fraccion);
+  static const _separacion = 12.0;
+  final _c = ScrollController();
+  int _indice = 0;
+  double _paso = 0;
 
   @override
   void initState() {
@@ -971,21 +1312,49 @@ class _CarruselState extends State<_Carrusel> {
     super.dispose();
   }
 
+  bool _alMover(ScrollNotification n) {
+    if (_paso <= 0 || !_c.hasClients) return false;
+    final i = (_c.offset / _paso).round().clamp(0, widget.anuncios.length - 1);
+    if (n is ScrollEndNotification) {
+      final destino = (i * _paso).clamp(0.0, _c.position.maxScrollExtent);
+      if ((_c.offset - destino).abs() > 1) {
+        Future.microtask(() => _c.animateTo(destino, duration: const Duration(milliseconds: 260), curve: AppCurves.ease));
+      }
+    }
+    if (i != _indice) {
+      _indice = i;
+      widget.alCambiar(i);
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
-    // Alto fijo para el carrusel: las tarjetas se recortan si son muy largas.
-    return SizedBox(
-      height: 560,
-      child: PageView.builder(
-        controller: _c,
-        padEnds: false,
-        onPageChanged: widget.alCambiar,
-        itemCount: widget.anuncios.length,
-        itemBuilder: (_, i) => Padding(
-          padding: EdgeInsets.only(left: i == 0 ? 16 : 6, right: 6),
-          child: Align(alignment: Alignment.topCenter, child: SingleChildScrollView(physics: const NeverScrollableScrollPhysics(), child: TablonCard(anuncio: widget.anuncios[i]))),
-        ),
-      ),
+    return LayoutBuilder(
+      builder: (context, c) {
+        final tarjeta = c.maxWidth - 40;
+        _paso = tarjeta + _separacion;
+        return NotificationListener<ScrollNotification>(
+          onNotification: _alMover,
+          child: SingleChildScrollView(
+            controller: _c,
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < widget.anuncios.length; i++)
+                    Padding(
+                      padding: EdgeInsets.only(right: i == widget.anuncios.length - 1 ? 0 : _separacion),
+                      child: SizedBox(width: tarjeta, child: TablonCard(anuncio: widget.anuncios[i])),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

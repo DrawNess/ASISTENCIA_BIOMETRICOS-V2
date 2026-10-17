@@ -132,7 +132,9 @@ ThemeData temaGemmatex() {
     ),
     scaffoldBackgroundColor: AppColors.surface,
     fontFamily: AppText.familia,
-    splashFactory: InkSparkle.splashFactory,
+    // Ondas al tocar (seccion 10): una onda azul al 14 % desde el punto tocado.
+    splashFactory: InkRipple.splashFactory,
+    splashColor: AppColors.blue.withValues(alpha: .14),
   );
   return base.copyWith(
     textTheme: base.textTheme.apply(bodyColor: AppColors.ink, displayColor: AppColors.ink, fontFamily: AppText.familia),

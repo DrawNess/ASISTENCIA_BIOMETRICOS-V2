@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/data/modelos.dart';
 import '../../core/data/sesion.dart';
+import '../../core/uso.dart';
 
 /// El muro y el tablon comparten los anuncios: una lista por filtro, y las
 /// acciones (reaccionar, comentar, marcar vistos, anotarse a un evento) se
@@ -44,6 +45,7 @@ class Feed extends Notifier<Map<String, List<Anuncio>>> {
   /// La misma reaccion la quita; otra la cambia.
   Future<void> reaccionar(Anuncio a, String emoji) async {
     final r = await ref.read(apiProvider).post<Json>('/anuncios/${a.id}/reaccion', {'emoji': emoji});
+    ref.read(usoProvider).accion('anuncio.reaccion', detalle: emoji);
     final mia = texto(r['miReaccion']);
     _reemplazar(
       a.copiar(
@@ -57,6 +59,7 @@ class Feed extends Notifier<Map<String, List<Anuncio>>> {
 
   Future<Comentario> comentar(Anuncio a, String cuerpo) async {
     final r = await ref.read(apiProvider).post<Json>('/anuncios/${a.id}/comentarios', {'cuerpo': cuerpo});
+    ref.read(usoProvider).accion('anuncio.comentar');
     final c = Comentario.desde(r);
     final actual = _buscar(a.id) ?? a;
     _reemplazar(actual.copiar(comentarios: actual.comentarios + 1, primerComentario: actual.primerComentario ?? c));
@@ -70,7 +73,36 @@ class Feed extends Notifier<Map<String, List<Anuncio>>> {
 
   Future<void> agendar(Anuncio a) async {
     await ref.read(apiProvider).post('/anuncios/${a.id}/agenda');
-    _reemplazar((_buscar(a.id) ?? a).copiar(enMiAgenda: true));
+    final actual = _buscar(a.id) ?? a;
+    _reemplazar(actual.copiar(enMiAgenda: true, van: actual.enMiAgenda ? actual.van : actual.van + 1));
+  }
+
+  // ---------- encuesta, lectura obligatoria y guardados (ADR-075) ----------
+
+  /// Votar (o cambiar el voto): la API devuelve la encuesta con las barras.
+  Future<void> votar(Anuncio a, int opcionId) async {
+    final r = await ref.read(apiProvider).post<Json>('/anuncios/${a.id}/voto', {'opcionId': opcionId});
+    ref.read(usoProvider).accion('anuncio.votar');
+    _reemplazar((_buscar(a.id) ?? a).copiar(encuesta: Encuesta.desde(r)));
+  }
+
+  Future<void> confirmarLectura(Anuncio a) async {
+    final r = await ref.read(apiProvider).post<Json>('/anuncios/${a.id}/lectura');
+    ref.read(usoProvider).accion('anuncio.lectura');
+    _reemplazar((_buscar(a.id) ?? a).copiar(lectura: LecturaConfirmada.desde(r), loVi: true));
+  }
+
+  /// Guardar para despues; de nuevo lo quita (y sale de la lista "Guardados").
+  Future<bool> guardar(Anuncio a) async {
+    final r = await ref.read(apiProvider).post<Json>('/anuncios/${a.id}/guardar');
+    final g = siNo(r['guardado']);
+    _reemplazar((_buscar(a.id) ?? a).copiar(guardado: g));
+    if (!g) {
+      state = {
+        for (final e in state.entries) e.key: e.key == 'guardados' ? e.value.where((x) => x.id != a.id).toList() : e.value,
+      };
+    }
+    return g;
   }
 
   /// Marca como vistos los que estuvieron en pantalla (sin repetir).

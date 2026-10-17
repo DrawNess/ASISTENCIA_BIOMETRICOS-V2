@@ -9,6 +9,7 @@ import '../../app/theme.dart';
 import '../../core/data/api.dart';
 import '../../core/data/modelos.dart';
 import '../../core/data/repos.dart';
+import '../../core/uso.dart';
 import '../../core/data/sesion.dart';
 import '../../core/utils/fechas.dart';
 import '../../core/widgets/range_calendar.dart';
@@ -182,20 +183,25 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
       }
     } else if (_tipo == 'anticipo') {
       final m = _montoNum;
+      final max = dinero?.maximo(prestamo: false);
       if (m <= 0) {
         error = 'Escribe el monto que necesitas.';
-      } else if (dinero != null && m > dinero.disponible) {
-        error = 'Puedes pedir hasta ${bs(dinero.disponible)}.';
+      } else if (max != null && m > max) {
+        error = 'Puedes pedir hasta ${bs(max)}.';
       }
       filas.add(('Monto', bs(m)));
       filas.add(('Se descuenta', 'Completo en la planilla del mes en que se pague'));
-      if (dinero != null) filas.add(('Puedes pedir hasta', bs(dinero.disponible)));
+      if (max != null) filas.add(('Puedes pedir hasta', bs(max)));
     } else if (_tipo == 'prestamo') {
       final m = _montoNum;
+      final max = dinero?.maximo(prestamo: true);
+      final cuotaMax = dinero?.elegibilidad?.conReglas == true ? dinero!.elegibilidad!.prestamo.cuotaMaxBs : null;
       if (m <= 0) {
         error = 'Escribe el monto del préstamo.';
-      } else if (dinero != null && m > dinero.disponible) {
-        error = 'Puedes pedir hasta ${bs(dinero.disponible)}.';
+      } else if (max != null && m > max) {
+        error = 'Puedes pedir hasta ${bs(max)}.';
+      } else if (cuotaMax != null && m / _cuotas > cuotaMax) {
+        error = 'La cuota no puede pasar ${bs(cuotaMax)} al mes. Sube el número de cuotas.';
       }
       filas.add(('Monto', bs(m)));
       filas.add(('Cuota mensual', '${bs(m / _cuotas)} × $_cuotas'));
@@ -239,6 +245,7 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
       }
       refrescarTodo(ref);
       if (!mounted) return;
+      ref.read(usoProvider).accion('solicitud.enviar', detalle: _tipo);
       final cadena = ref.read(cadenaProvider).value;
       final aQuien = _esDias ? (cadena != null && cadena.jefes.isNotEmpty ? 'a tu jefe' : 'a RR.HH.') : 'a RR.HH.';
       mostrarToast(context, '${_esHoras ? 'Pedido' : 'Solicitud'} Nº ${id.toString().padLeft(6, '0')} ${_esHoras ? 'enviado' : 'enviada'} $aQuien');
@@ -265,10 +272,11 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
     final tipos = <_Tipo>[
       _Tipo('permiso', 'Permiso', 'RR.HH. decide si es con goce, sin goce o licencia médica', Icons.work_outline_rounded, TonoChip.blu),
       _Tipo('vacacion', 'Vacaciones', 'Tu saldo: ${vac == null ? '—' : dias(vac.puedePedir)} días · con ${anticipacion?.dias ?? 3} días hábiles de anticipación', Icons.wb_sunny_outlined, TonoChip.blu),
-      if (u == null || u.tiene('adelantos.pedir')) _Tipo('anticipo', 'Anticipo', 'Una parte del sueldo · se descuenta entero', Icons.account_balance_wallet_outlined, TonoChip.grn),
-      if (u == null || u.tiene('prestamos.pedir')) _Tipo('prestamo', 'Préstamo', 'En cuotas · se descuenta en cuotas mensuales', Icons.payments_outlined, TonoChip.ora),
+      _Tipo('anticipo', 'Anticipo', 'Una parte del sueldo · se descuenta entero', Icons.account_balance_wallet_outlined, TonoChip.grn, bloqueo: _bloqueoDinero(u, dinero, prestamo: false)),
+      _Tipo('prestamo', 'Préstamo', 'En cuotas · se descuenta en cuotas mensuales', Icons.payments_outlined, TonoChip.ora, bloqueo: _bloqueoDinero(u, dinero, prestamo: true)),
       if (u == null || u.tiene('horas_extra.pedir')) _Tipo('horas_extra', 'Horas extra', 'Un día que marcaste de más · RR.HH. aprueba y lo paga la boleta', Icons.more_time_rounded, TonoChip.pur),
     ];
+    final bloqueados = tipos.where((t) => t.bloqueo != null).toList();
     final elegido = tipos.where((t) => t.k == _tipo).firstOrNull;
     final r = _tipo == null ? null : _calcular(dinero, vac, extra?.value);
     final aQuien = _esDias && cadena != null && cadena.jefes.isNotEmpty ? cadena.jefes.first : null;
@@ -292,11 +300,26 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
                   for (var i = 0; i < tipos.length; i++)
                     Container(
                       decoration: BoxDecoration(border: i > 0 ? const Border(top: BorderSide(color: AppColors.line)) : null),
-                      child: _FilaTipo(tipo: tipos[i], alTocar: () => _elegirTipo(tipos[i].k)),
+                      child: _FilaTipo(tipo: tipos[i], alTocar: tipos[i].bloqueo == null ? () => _elegirTipo(tipos[i].k) : null),
                     ),
                 ],
               ),
             ),
+          // Debajo de la lista, por que esta bloqueado cada tipo (7.8).
+          if (elegido == null)
+            for (final t in bloqueados)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(text: '${t.t}: ', style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink2)),
+                      TextSpan(text: t.bloqueo),
+                    ],
+                  ),
+                  style: AppText.secundario.copyWith(fontSize: 12.5, fontWeight: FontWeight.w600, height: 1.4),
+                ),
+              ),
           if (elegido == null)
             Padding(
               padding: const EdgeInsets.only(top: 18),
@@ -571,8 +594,11 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
 
   List<Widget> _camposDinero(MioDinero? dinero) {
     final prestamo = _tipo == 'prestamo';
-    final maximo = dinero?.disponible;
-    final cuotas = [2, 3, 4, 6, 10, 12].where((c) => c <= (dinero?.cuotasMaximas ?? 12)).toList();
+    final maximo = dinero?.maximo(prestamo: prestamo);
+    final cuotas = [2, 3, 4, 6, 10, 12, 18, 24].where((c) => c <= (dinero?.cuotasMaximas ?? 12)).toList();
+    // Con las reglas de RR.HH. (ADR-074): los dias del mes y la cuota maxima tambien se dicen.
+    final el = dinero?.elegibilidad?.conReglas == true ? dinero!.elegibilidad! : null;
+    const fuerte = TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink);
     return [
       CajaInfo(
         '',
@@ -581,23 +607,27 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
           children: prestamo
               ? [
                   const TextSpan(text: 'Se descuenta en '),
-                  const TextSpan(text: 'cuotas mensuales', style: TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
+                  const TextSpan(text: 'cuotas mensuales', style: fuerte),
                   const TextSpan(text: ' de tu sueldo. '),
                   if (maximo != null) ...[
                     const TextSpan(text: 'Máximo '),
-                    TextSpan(text: bs(maximo), style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
-                    TextSpan(text: ' y hasta ${dinero!.cuotasMaximas} cuotas.'),
+                    TextSpan(text: bs(maximo), style: fuerte),
+                    TextSpan(text: ' y hasta ${dinero!.cuotasMaximas} cuotas'),
+                    if (el?.prestamo.cuotaMaxBs != null) ...[const TextSpan(text: ', con cuotas de hasta '), TextSpan(text: bs(el!.prestamo.cuotaMaxBs!), style: fuerte), const TextSpan(text: ' al mes')],
+                    const TextSpan(text: '.'),
                   ],
                 ]
               : [
                   const TextSpan(text: 'Es una parte de tu sueldo del mes. Se '),
-                  const TextSpan(text: 'descuenta entero', style: TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
+                  const TextSpan(text: 'descuenta entero', style: fuerte),
                   const TextSpan(text: ' en la próxima planilla. '),
                   if (maximo != null) ...[
                     const TextSpan(text: 'Máximo '),
-                    TextSpan(text: bs(maximo), style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
+                    TextSpan(text: bs(maximo), style: fuerte),
                     const TextSpan(text: '.'),
                   ],
+                  if (el != null && (el.anticipo.diaDesde > 1 || el.anticipo.diaHasta < 31))
+                    TextSpan(text: ' Puedes pedirlo del ${el.anticipo.diaDesde} al ${el.anticipo.diaHasta} de cada mes.'),
                 ],
         ),
       ),
@@ -709,12 +739,32 @@ final _anticipacionProvider = FutureProvider<({int dias, String? desde})>((ref) 
 });
 
 class _Tipo {
-  _Tipo(this.k, this.t, this.d, this.icono, this.tono);
+  _Tipo(this.k, this.t, this.d, this.icono, this.tono, {this.bloqueo});
   final String k;
   final String t;
   final String d;
   final IconData icono;
   final TonoChip tono;
+
+  /// Por que no se puede elegir (RR.HH. lo bloqueo o la persona no cumple), o null.
+  final String? bloqueo;
+}
+
+/// Anticipos y prestamos (7.8): bloqueado si RR.HH. apago el permiso o si
+/// la persona no entra en las reglas que ya dice `/adelantos/mio`.
+String? _bloqueoDinero(Usuario? u, MioDinero? d, {required bool prestamo}) {
+  final tipo = prestamo ? 'préstamos' : 'anticipos';
+  if (u != null && !u.tiene(prestamo ? 'prestamos.pedir' : 'adelantos.pedir')) return 'RR.HH. no está recibiendo solicitudes de $tipo por ahora.';
+  if (d == null) return null;
+  if (prestamo && d.cuotasMaximas <= 1) return 'Todavía no tienes habilitado pedir préstamos en cuotas.';
+  if (!prestamo && d.soloPrestamos) return 'Solo puedes pedir préstamos en cuotas.';
+  // Las reglas de RR.HH. (ADR-074) mandan cuando estan prendidas.
+  final el = d.elegibilidad;
+  if (el != null && el.conReglas) {
+    final t = prestamo ? el.prestamo : el.anticipo;
+    return t.permitido ? null : (t.motivo ?? 'Por ahora no puedes pedir.');
+  }
+  return d.porQueNo;
 }
 
 /// `.nvst h3`: numero en circulo azul claro + titulo 16 w900.
@@ -741,35 +791,54 @@ class _Paso extends StatelessWidget {
   );
 }
 
+/// Una fila de tipo. Bloqueado: al 60 %, sin tocar y con la etiqueta "Bloqueado" (`.lockb`).
 class _FilaTipo extends StatelessWidget {
   const _FilaTipo({required this.tipo, required this.alTocar});
   final _Tipo tipo;
-  final VoidCallback alTocar;
+  final VoidCallback? alTocar;
   @override
   Widget build(BuildContext context) {
     final (bg, ink) = StatusChip.colores(tipo.tono);
+    final bloqueado = tipo.bloqueo != null;
     return Semantics(
-      button: true,
-      label: tipo.t,
-      child: InkWell(
-        onTap: alTocar,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              Container(width: 38, height: 38, decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)), child: Icon(tipo.icono, size: 20, color: ink)),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(tipo.t, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
-                    Text(tipo.d, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.mute, height: 1.3)),
-                  ],
+      button: !bloqueado,
+      label: bloqueado ? '${tipo.t}, bloqueado: ${tipo.bloqueo}' : tipo.t,
+      child: Opacity(
+        opacity: bloqueado ? .6 : 1,
+        child: InkWell(
+          onTap: alTocar,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                Container(width: 38, height: 38, decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)), child: Icon(tipo.icono, size: 20, color: ink)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(tipo.t, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+                      Text(tipo.d, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.mute, height: 1.3)),
+                    ],
+                  ),
                 ),
-              ),
-              const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.faint),
-            ],
+                if (bloqueado)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(color: AppColors.oraBg, borderRadius: BorderRadius.circular(999)),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.lock_rounded, size: 12, color: AppColors.oraInk),
+                        SizedBox(width: 4),
+                        Text('Bloqueado', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: AppColors.oraInk)),
+                      ],
+                    ),
+                  )
+                else
+                  const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.faint),
+              ],
+            ),
           ),
         ),
       ),

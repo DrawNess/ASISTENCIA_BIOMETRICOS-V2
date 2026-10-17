@@ -71,7 +71,13 @@ class Usuario {
 
   /// Ve la bandeja de aprobación (jefe, RRHH o quien aprueba anticipos).
   bool get esJefe => rol != 'trabajador' || tiene('permisos.aprobar') || tiene('adelantos.aprobar');
-  bool get veEquipo => tiene('reportes.ver');
+
+  /// Ve la asistencia de su equipo (jefe) o de toda la empresa (RR.HH.).
+  bool get veEquipo => tiene('reportes.ver') || tiene('agenda.equipo') || tiene('agenda.todos');
+
+  /// Ve a toda la empresa, no solo a su área: lo que el brief llama RR.HH.
+  /// (botón central "Equipo", "Equipo hoy · toda la empresa").
+  bool get veTodaLaEmpresa => tiene('reportes.ver');
 }
 
 /// El celular de la sesión: si puede marcar desde aquí.
@@ -478,25 +484,91 @@ class Adelanto {
   };
 }
 
+/// Lo que RR.HH. deja pedir de un tipo segun sus reglas (ADR-074, brief 7.8).
+class ElegibleTipo {
+  ElegibleTipo.desde(Json j)
+    : permitido = siNo(j['permitido']),
+      motivo = texto(j['motivo']),
+      maxBs = numero(j['maxBs']),
+      diaDesde = entero(j['diaDesde']),
+      diaHasta = entero(j['diaHasta']),
+      cuotasMaximas = entero(j['cuotasMaximas']),
+      cuotaMaxBs = j['cuotaMaxBs'] == null ? null : numero(j['cuotaMaxBs']);
+
+  final bool permitido;
+  final String? motivo;
+  final double maxBs;
+  final int diaDesde;
+  final int diaHasta;
+  final int cuotasMaximas;
+  final double? cuotaMaxBs;
+}
+
+class Elegibilidad {
+  Elegibilidad.desde(Json j)
+    : conReglas = siNo(j['conReglas']),
+      anticipo = ElegibleTipo.desde(mapa(j['anticipo']) ?? const {}),
+      prestamo = ElegibleTipo.desde(mapa(j['prestamo']) ?? const {});
+
+  /// Si las reglas de RR.HH. estan mandando (si no, solo el tope del finiquito).
+  final bool conReglas;
+  final ElegibleTipo anticipo;
+  final ElegibleTipo prestamo;
+}
+
 class MioDinero {
   MioDinero.desde(Json j)
     : puedePedir = siNo(j['puedePedir']),
+      sinEmpleado = siNo(j['sinEmpleado']),
       cuotasMaximas = entero(j['cuotasMaximas']),
       soloPrestamos = siNo(j['soloPrestamos']),
       puede = siNo(mapa(j['limite'])?['puede']),
       motivo = texto(mapa(j['limite'])?['motivo']),
+      desde = fechaDe(mapa(j['limite'])?['desde']),
       disponible = numero(mapa(j['limite'])?['disponible']),
       debe = numero(mapa(j['limite'])?['debe']),
+      elegibilidad = mapa(j['elegibilidad']) == null ? null : Elegibilidad.desde(mapa(j['elegibilidad'])!),
       adelantos = lista(j['adelantos']).map(Adelanto.desde).toList();
 
   final bool puedePedir;
+  final bool sinEmpleado;
   final int cuotasMaximas;
   final bool soloPrestamos;
   final bool puede;
+
+  /// Las reglas de RR.HH. aplicadas a mi (null si la API no las manda).
+  final Elegibilidad? elegibilidad;
+
+  /// Hasta cuanto puedo pedir de cada tipo: con las reglas de RR.HH., lo suyo; si no, el tope del finiquito.
+  double maximo({required bool prestamo}) {
+    final e = elegibilidad;
+    if (e != null && e.conReglas) return prestamo ? e.prestamo.maxBs : e.anticipo.maxBs;
+    return disponible;
+  }
+
+  /// Por que no entra en el tope: sin_ingreso, antiguedad, sin_sueldo, sin_saldo.
   final String? motivo;
+
+  /// Con motivo `antiguedad`: desde cuando va a poder pedir.
+  final String? desde;
   final double disponible;
   final double debe;
   final List<Adelanto> adelantos;
+
+  /// El motivo del bloqueo en palabras, o null si puede pedir.
+  String? get porQueNo {
+    if (sinEmpleado) return 'Tu cuenta no tiene ficha de empleado.';
+    if (puede) return null;
+    return switch (motivo) {
+      'antiguedad' => desde != null ? 'Puedes pedir a partir del ${_fechaCorta(desde!)}.' : 'Todavía no cumples los días de trabajo que piden.',
+      'sin_saldo' => 'Con lo que ya debes y lo que pediste, pasas el tope.',
+      'sin_sueldo' => 'No hay un sueldo cargado para calcular tu tope.',
+      'sin_ingreso' => 'Tu ficha no tiene fecha de ingreso.',
+      _ => puedePedir ? null : 'Por ahora no puedes pedir.',
+    };
+  }
+
+  static String _fechaCorta(String f) => f.length >= 10 ? '${f.substring(8, 10)}/${f.substring(5, 7)}/${f.substring(0, 4)}' : f;
 }
 
 class PreviaVacacion {
@@ -728,6 +800,49 @@ class Comentario {
 
 typedef Reaccion = ({String emoji, int total});
 
+/// Una opcion de la encuesta de un anuncio (ADR-075), con sus votos.
+class OpcionEncuesta {
+  OpcionEncuesta.desde(Json j)
+    : id = entero(j['id']),
+      texto = textoDe(j['texto']) ?? '',
+      votos = entero(j['votos']),
+      porcentaje = entero(j['porcentaje']);
+  final int id;
+  final String texto;
+  final int votos;
+  final int porcentaje;
+}
+
+class Encuesta {
+  Encuesta.desde(Json j)
+    : opciones = lista(j['opciones']).map(OpcionEncuesta.desde).toList(),
+      miVoto = j['miVoto'] == null ? null : entero(j['miVoto']),
+      total = entero(j['total']),
+      cierra = textoDe(j['cierra']),
+      cerrada = siNo(j['cerrada']);
+  final List<OpcionEncuesta> opciones;
+  final int? miVoto;
+  final int total;
+  final String? cierra;
+  final bool cerrada;
+
+  /// Ya vote o cerro: se ven las barras.
+  bool get conResultados => miVoto != null || cerrada;
+}
+
+/// "Confirmo que lo lei" de un anuncio de lectura obligatoria (ADR-075).
+class LecturaConfirmada {
+  LecturaConfirmada.desde(Json j)
+    : yoLei = siNo(j['yoLei']),
+      leidos = entero(j['leidos']),
+      total = entero(j['total']);
+  final bool yoLei;
+  final int leidos;
+  final int total;
+}
+
+final _youtube = RegExp(r'(?:youtube\.com/watch\?v=|youtu\.be/|youtube\.com/embed/|youtube\.com/shorts/)([\w-]{11})');
+
 /// Un anuncio del muro (GET /anuncios).
 class Anuncio {
   Anuncio._({
@@ -752,6 +867,11 @@ class Anuncio {
     required this.loVi,
     required this.enMiAgenda,
     required this.mio,
+    required this.lecturaObligatoria,
+    required this.lectura,
+    required this.encuesta,
+    required this.guardado,
+    required this.van,
   });
 
   factory Anuncio.desde(Json j) => Anuncio._(
@@ -776,7 +896,20 @@ class Anuncio {
     loVi: siNo(j['loVi']),
     enMiAgenda: siNo(j['enMiAgenda']),
     mio: siNo(j['mio']),
+    lecturaObligatoria: siNo(j['lecturaObligatoria']),
+    lectura: mapa(j['lecturaConfirmada']) == null ? null : LecturaConfirmada.desde(mapa(j['lecturaConfirmada'])!),
+    encuesta: mapa(j['encuesta']) == null ? null : Encuesta.desde(mapa(j['encuesta'])!),
+    guardado: siNo(j['guardado']),
+    van: entero(j['van']),
   );
+
+  /// El video de YouTube del texto, si hay (como la web).
+  String? get videoId => _youtube.firstMatch(cuerpo)?.group(1);
+
+  /// El texto sin la linea del enlace del video (ya se ve la miniatura).
+  String get cuerpoSinVideo => videoId == null ? cuerpo : cuerpo.split('\n').where((l) => !_youtube.hasMatch(l)).join('\n').trim();
+
+  bool get esEncuesta => encuesta != null;
 
   /// Ruta de la version liviana de una foto. Las fotos quedan en el cache del celular por su
   /// URL y el id se repite si la base se reemplaza por una copia: la fecha del anuncio en la
@@ -807,6 +940,13 @@ class Anuncio {
   final bool loVi;
   final bool enMiAgenda;
   final bool mio;
+  final bool lecturaObligatoria;
+  final LecturaConfirmada? lectura;
+  final Encuesta? encuesta;
+  final bool guardado;
+
+  /// Cuantos sumaron el evento a su agenda.
+  final int van;
 
   bool get esEvento => eventoFecha != null || eventoLugar != null;
   String get areaTexto => area ?? 'Toda la empresa';
@@ -820,6 +960,10 @@ class Anuncio {
     Comentario? primerComentario,
     bool? loVi,
     bool? enMiAgenda,
+    LecturaConfirmada? lectura,
+    Encuesta? encuesta,
+    bool? guardado,
+    int? van,
   }) => Anuncio._(
     id: id,
     titulo: titulo,
@@ -842,8 +986,16 @@ class Anuncio {
     loVi: loVi ?? this.loVi,
     enMiAgenda: enMiAgenda ?? this.enMiAgenda,
     mio: mio,
+    lecturaObligatoria: lecturaObligatoria,
+    lectura: lectura ?? this.lectura,
+    encuesta: encuesta ?? this.encuesta,
+    guardado: guardado ?? this.guardado,
+    van: van ?? this.van,
   );
 }
+
+/// `texto()` con otro nombre, para usarlo dentro de clases que tienen un campo `texto`.
+String? textoDe(dynamic v) => texto(v);
 
 /// Un documento de la empresa (reglamento, manual, política, formulario).
 class Documento {
@@ -944,18 +1096,160 @@ class Vacaciones {
   final int gestionEnCurso;
 }
 
-/// "Mi equipo hoy" (GET /dashboard/metricas).
+/// La tarjeta de equipo del Inicio (GET /equipo/hoy): quienes tenian turno
+/// hoy y como estan. Un jefe ve a su equipo; RR.HH., a toda la empresa.
 class EquipoHoy {
   EquipoHoy.desde(Json j)
-    : presentes = entero(mapa(j['hoy'])?['presentes']),
-      sinMarcar = entero(mapa(j['hoy'])?['sinMarcar']),
-      conPermiso = entero(mapa(j['hoy'])?['conPermiso']),
-      retrasos = entero(mapa(j['hoy'])?['retrasos']),
-      permisosPendientes = entero(j['permisosPendientes']);
+    : total = entero(j['total']),
+      enOficina = entero(j['enOficina']),
+      aTiempo = entero(j['aTiempo']),
+      tarde = entero(j['tarde']),
+      sinMarcar = entero(j['sinMarcar']),
+      ausentes = entero(j['ausentes']),
+      todaLaEmpresa = texto(j['alcance']) == 'empresa';
 
-  final int presentes;
+  final int total;
+  final int enOficina;
+  final int aTiempo;
+  final int tarde;
   final int sinMarcar;
-  final int conPermiso;
-  final int retrasos;
-  final int permisosPendientes;
+  final int ausentes;
+  final bool todaLaEmpresa;
+}
+
+// ---------------------------------------------------------------- equipo (brief 7.13)
+
+/// Una persona del equipo en un dia (GET /equipo/asistencia).
+class PersonaEquipo {
+  PersonaEquipo.desde(Json j)
+    : empleadoId = entero(j['empleadoId']),
+      nombre = texto(j['nombre']) ?? '',
+      cargo = texto(j['cargo']),
+      area = texto(j['area']),
+      fotoUrl = texto(j['fotoUrl']),
+      turno = [
+        for (final t in (j['turno'] is List ? j['turno'] as List : const []))
+          if (t is List && t.length >= 2) (texto(t[0]) ?? '', texto(t[1]) ?? ''),
+      ],
+      entrada = texto(mapa(j['marcas'])?['entrada']),
+      salidaAlmuerzo = texto(mapa(j['marcas'])?['salidaAlmuerzo']),
+      regreso = texto(mapa(j['marcas'])?['regreso']),
+      salida = texto(mapa(j['marcas'])?['salida']),
+      estado = texto(j['estado']) ?? 'libre',
+      minutosRetraso = entero(j['minutosRetraso']),
+      minutosTrabajados = entero(j['minutosTrabajados']),
+      motivo = texto(j['motivo']);
+
+  final int empleadoId;
+  final String nombre;
+  final String? cargo;
+  final String? area;
+  final String? fotoUrl;
+  final List<(String, String)> turno;
+  final String? entrada;
+  final String? salidaAlmuerzo;
+  final String? regreso;
+  final String? salida;
+
+  /// aTiempo | tarde | salio | sinMarcar | permiso | vacacion | programado | libre
+  final String estado;
+  final int minutosRetraso;
+  final int minutosTrabajados;
+  final String? motivo;
+
+  List<String?> get marcas => [entrada, salidaAlmuerzo, regreso, salida];
+  bool get marco => entrada != null;
+  bool get ausente => estado == 'permiso' || estado == 'vacacion';
+  bool get conTurno => estado != 'libre';
+  String? get turnoTexto => turno.isEmpty ? null : turno.map((t) => '${t.$1} – ${t.$2}').join(' · ');
+
+  /// El chip: texto y tono ('grn', 'ora', 'red', 'pur', 'gry').
+  (String, String) get chip => switch (estado) {
+    'permiso' => (motivo ?? 'Permiso', 'pur'),
+    'vacacion' => ('Vacación', 'grn'),
+    'sinMarcar' => ('Sin marcar', 'red'),
+    'salio' => ('Salió ${salida ?? ''}', 'gry'),
+    'tarde' => ('+$minutosRetraso min', 'ora'),
+    'programado' => ('Programado', 'gry'),
+    'libre' => ('Libre', 'gry'),
+    _ => ('A tiempo', 'grn'),
+  };
+}
+
+/// Un dia del equipo: resumen y las personas por area.
+class AsistenciaEquipo {
+  AsistenciaEquipo.desde(Json j)
+    : fecha = texto(j['fecha']) ?? '',
+      hoy = texto(j['hoy']) ?? '',
+      ahora = texto(j['ahora']) ?? '',
+      todaLaEmpresa = texto(j['alcance']) == 'empresa',
+      etiqueta = texto(j['etiqueta']) ?? '',
+      conTurno = entero(mapa(j['resumen'])?['conTurno']),
+      marcaron = entero(mapa(j['resumen'])?['marcaron']),
+      tarde = entero(mapa(j['resumen'])?['tarde']),
+      sinMarcar = entero(mapa(j['resumen'])?['sinMarcar']),
+      ausentes = entero(mapa(j['resumen'])?['ausentes']),
+      minutosTrabajados = entero(mapa(j['resumen'])?['minutosTrabajados']),
+      areas = lista(j['areas']).map((a) => (nombre: texto(a['nombre']) ?? '', personas: lista(a['personas']).map(PersonaEquipo.desde).toList())).toList();
+
+  final String fecha;
+  final String hoy;
+  final String ahora;
+  final bool todaLaEmpresa;
+  final String etiqueta;
+  final int conTurno;
+  final int marcaron;
+  final int tarde;
+  final int sinMarcar;
+  final int ausentes;
+  final int minutosTrabajados;
+  final List<({String nombre, List<PersonaEquipo> personas})> areas;
+
+  Iterable<PersonaEquipo> get personas => areas.expand((a) => a.personas);
+}
+
+/// Un dia de la semana de una persona (GET /equipo/semana).
+class DiaSemanaEquipo {
+  DiaSemanaEquipo.desde(Json j)
+    : fecha = texto(j['fecha']) ?? '',
+      llegada = texto(j['llegada']),
+      estado = texto(j['estado']) ?? 'libre',
+      minutosRetraso = entero(j['minutosRetraso']),
+      entradaEsperada = texto(j['entradaEsperada']);
+
+  final String fecha;
+  final String? llegada;
+  final String estado;
+  final int minutosRetraso;
+  final String? entradaEsperada;
+}
+
+class PersonaSemana {
+  PersonaSemana.desde(Json j)
+    : empleadoId = entero(j['empleadoId']),
+      nombre = texto(j['nombre']) ?? '',
+      cargo = texto(j['cargo']),
+      dias = lista(j['dias']).map(DiaSemanaEquipo.desde).toList();
+
+  final int empleadoId;
+  final String nombre;
+  final String? cargo;
+  final List<DiaSemanaEquipo> dias;
+}
+
+class SemanaEquipo {
+  SemanaEquipo.desde(Json j)
+    : desde = texto(j['desde']) ?? '',
+      hasta = texto(j['hasta']) ?? '',
+      hoy = texto(j['hoy']) ?? '',
+      dias = textos(j['dias']),
+      etiqueta = texto(j['etiqueta']) ?? '',
+      areas = lista(j['areas']).map((a) => (nombre: texto(a['nombre']) ?? '', personas: lista(a['personas']).map(PersonaSemana.desde).toList())).toList();
+
+  final String desde;
+  final String hasta;
+  final String hoy;
+  final List<String> dias;
+  final String etiqueta;
+  final List<({String nombre, List<PersonaSemana> personas})> areas;
 }

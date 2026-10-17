@@ -14,9 +14,11 @@ import 'modelos.dart';
 
 const _almacen = FlutterSecureStorage();
 const _kToken = 'sesion.token';
+const _kUsuario = 'sesion.usuario';
 const _kInstalacion = 'celular.instalacion';
 const _kSecreto = 'celular.secreto';
 const _kServidor = 'servidor';
+const _kEmail = 'sesion.email';
 
 /// Lo que la app sabe de la sesión.
 class EstadoSesion {
@@ -87,6 +89,14 @@ Future<String> nombreDelCelular() async {
   return 'Celular';
 }
 
+/// El último correo con el que se entró (para no volver a escribirlo).
+Future<String?> ultimoEmail() async => (await SharedPreferences.getInstance()).getString(_kEmail);
+
+/// La sesión queda guardada en el celular (7.0a): el token y lo que la API
+/// dijo del usuario. Al abrir la app se entra con eso, sin esperar al
+/// servidor, y se vuelve a pedir `/auth/me` por detrás. Solo un 401 del
+/// servidor (la sesión venció o la cerraron) obliga a escribir la contraseña:
+/// un corte de internet, un reinicio del servidor o un error cualquiera no.
 class Sesion extends Notifier<EstadoSesion> {
   @override
   EstadoSesion build() {
@@ -106,16 +116,29 @@ class Sesion extends Notifier<EstadoSesion> {
       state = state.copiar(iniciando: false);
       return;
     }
+    // Lo guardado del usuario: entra al instante, aunque no haya internet.
+    final guardado = await _almacen.read(key: _kUsuario);
+    if (guardado != null) {
+      try {
+        state = state.copiar(iniciando: false, usuario: Usuario.desde(Map<String, dynamic>.from(jsonDecode(guardado) as Map)));
+      } catch (_) {}
+    }
+    await _releerUsuario(obligatorio: state.usuario == null);
+  }
+
+  /// Vuelve a pedir `/auth/me`. Si la sesión ya no vale (401), se cierra; con
+  /// cualquier otro error se sigue con lo guardado (salvo que no haya nada).
+  Future<void> _releerUsuario({required bool obligatorio}) async {
     try {
       final me = await api.get<Json>('/auth/me');
+      await _almacen.write(key: _kUsuario, value: jsonEncode(me));
       state = state.copiar(iniciando: false, usuario: Usuario.desde(me));
     } catch (e) {
-      // Sin conexión se queda con el token y vuelve a probar al entrar; si venció, a iniciar sesión.
-      if (esSinConexion(e)) {
-        state = state.copiar(iniciando: false);
-      } else {
-        await _almacen.delete(key: _kToken);
+      if (codigoDe(e) == 401 || (obligatorio && !esSinConexion(e) && codigoDe(e) != null && codigoDe(e)! < 500)) {
+        await _borrar();
         state = state.copiar(iniciando: false, limpiar: true);
+      } else {
+        state = state.copiar(iniciando: false);
       }
     }
   }
@@ -135,11 +158,14 @@ class Sesion extends Notifier<EstadoSesion> {
       'celular': celular,
     });
     final token = texto(r['token'])!;
+    final usuario = Map<String, dynamic>.from(r['usuario'] as Map);
     await _almacen.write(key: _kToken, value: token);
+    await _almacen.write(key: _kUsuario, value: jsonEncode(usuario));
+    (await SharedPreferences.getInstance()).setString(_kEmail, email.trim().toLowerCase());
     state = state.copiar(
       iniciando: false,
       token: token,
-      usuario: Usuario.desde(Map<String, dynamic>.from(r['usuario'] as Map)),
+      usuario: Usuario.desde(usuario),
       estadoCelular: texto((r['celular'] as Map?)?['estado']),
     );
   }
@@ -147,22 +173,24 @@ class Sesion extends Notifier<EstadoSesion> {
   /// Vuelve a leer el usuario (permisos que cambió el admin).
   Future<void> refrescar() async {
     if (state.token == null) return;
-    try {
-      final me = await api.get<Json>('/auth/me');
-      state = state.copiar(usuario: Usuario.desde(me));
-    } catch (_) {}
+    await _releerUsuario(obligatorio: false);
   }
 
   Future<void> salir() async {
     try {
       await api.post('/auth/logout');
     } catch (_) {}
-    await _almacen.delete(key: _kToken);
+    await _borrar();
     state = state.copiar(limpiar: true, iniciando: false);
   }
 
+  Future<void> _borrar() async {
+    await _almacen.delete(key: _kToken);
+    await _almacen.delete(key: _kUsuario);
+  }
+
   void _sesionPerdida() {
-    _almacen.delete(key: _kToken);
+    _borrar();
     state = state.copiar(limpiar: true, iniciando: false);
   }
 }

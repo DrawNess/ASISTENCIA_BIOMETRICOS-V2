@@ -8,9 +8,16 @@ asistencia (`apps/api`, `/api/v1`), sin datos de mentira. Reemplaza a
 
 ## Qué hace
 
-- **Inicio:** "Mi día" (llegada, retraso, marcas de hoy, turno y línea de
-  tiempo), Pendiente de mí (jefes), Mi semana, celebraciones, tareas,
-  vacaciones, Mi equipo hoy, próximo evento, recursos y el tablón.
+- **Al abrir:** la sesión queda guardada en el celular; se entra con la
+  huella o el rostro (o el PIN del celular) y después viene el saludo del
+  día con la hora, "Llegaste a las…" y lo que espera aprobación. Si falla
+  la huella, "Usar contraseña". Solo un 401 del servidor pide la contraseña
+  de nuevo.
+- **Inicio:** "Mi día" centrado (la hora de llegada cuenta hacia arriba, el
+  retraso en una frase, marcas de hoy, jornada en vivo con anillo y línea
+  de tiempo), Pendiente de mí y la tarjeta de equipo (jefes y RR.HH.), Mi
+  semana, Mis vacaciones con el calendario del mes, celebraciones, tareas,
+  próximo evento, recursos y el tablón. Cada sección entra suave.
 - **Historias:** Mi día, celebraciones y anuncios por área.
 - **Marcar:** la hoja con el reloj en vivo, la ubicación, la foto (la ve el
   jefe) y las marcas de hoy; huella opcional antes de marcar.
@@ -22,11 +29,28 @@ asistencia (`apps/api`, `/api/v1`), sin datos de mentira. Reemplaza a
   un día de Asistencia con horas de más, "Pedir el pago" abre lo mismo.
 - **Agenda:** mes con puntos, filtros por calendario, lista por día, crear
   evento o tarea.
-- **Anuncios:** muro estilo red social, historias por área, me gusta,
-  comentarios, "Asistiré", publicar.
-- **Perfil:** credencial con QR, Resumen, Asistencia y Documentos.
-  **Mi cuenta** y **Configuración** (datos personales, recordatorios
-  locales de entrada y salida, huella, tema y tamaño de letra).
+- **Anuncios ("Hilos + Actual", ADR-075):** historias por área, el cuadro
+  para publicar, filtros Para ti · Comunicados · Eventos · Guardados, "N
+  anuncios nuevos", el de lectura obligatoria arriba, y cada publicación con
+  "Nuevo", "Ver más", foto 4:3 o video de YouTube (abre YouTube), evento con
+  cuánto falta y "N van", encuesta, reacciones (mantener el corazón para más),
+  comentarios en hoja, guardar y la última respuesta colgando. Doble toque en
+  la foto = me gusta. Publicar admite evento, encuesta y lectura obligatoria.
+- **Equipo / Mi equipo (brief 7.13):** RR.HH. lo abre desde el botón central
+  "Equipo" (toda la empresa); un jefe, desde la pestaña "Mi equipo" de
+  Registro (su gente). En vivo, Por día y Semana, la hoja de cada persona y
+  "Recordarle marcar".
+- **Reglas de anticipos y préstamos (ADR-074):** la sección de Configuración
+  aparece solo con el permiso `finanzas.reglas`; "Bloqueado" y el motivo en
+  Nueva solicitud.
+- **Perfil:** credencial con brillo (se inclina con el dedo) y la hoja
+  "Código de acceso" con un QR que se renueva cada 10 s; Resumen,
+  Asistencia y Documentos. **Mi cuenta** y **Configuración** (datos
+  personales, recordatorios locales de entrada y salida, huella, tema y
+  tamaño de letra).
+- **Medición de uso (ADR-072):** la app manda a `POST /uso` qué pantallas
+  abre cada persona, qué hace y qué errores ve; el admin lo mira en la web
+  (Configuración → Uso). Nunca lo que la persona escribe ni su ubicación.
 
 ## Correr
 
@@ -68,14 +92,17 @@ flutter analyze
 
 ```
 lib/
-  main.dart                 arranque, locale es_BO, tamaño de letra, candado con huella
+  main.dart                 arranque, locale es_BO, tamaño de letra, la puerta de entrada
   app/router.dart           go_router: 4 ramas (Inicio, Anuncios, Agenda, Registro) + perfil, config, buscar, nueva
   app/theme.dart            AppColors, AppText, curvas spring/ease, ThemeData
-  core/data/                api (dio), sesion (token + celular), modelos, repos (providers)
+  core/data/                api (dio), sesion (token + usuario guardados + celular), modelos, repos (providers)
+  core/uso.dart             medición de uso: cola de eventos y envío por lotes
   core/utils/fechas.dart    fechas, horas y montos en español de Bolivia
   core/widgets/             chips, tarjetas, hoja inferior, toast, avatar, calendario de rango
+  core/widgets/animaciones.dart  números que suben, entrada suave, anillo de progreso
   core/preferencias.dart    recordatorios, huella, tema, letra; historias vistas
   core/notificaciones_locales.dart
+  features/bienvenida/      desbloqueo con huella y el saludo con olas (7.0a y 7.0)
   features/shell/           cabecera con el logo, barra "Agua" (CustomPainter) y cascarón
   features/<pantalla>/      inicio, historias, marcar, registro, solicitudes, agenda, anuncios, perfil, cuenta, notificaciones, buscar, login
 ```
@@ -85,8 +112,9 @@ lib/
 Se dejó afuera, a propósito, lo que necesita trabajo en el backend:
 cola de marcas sin internet, justificar un retraso, exportar el mes a PDF,
 saludos de cumpleaños, boletas y contrato en Documentos, "Para alguien de
-mi equipo" en Nueva solicitud, guardados y filtro "Comunicados" propio en
-Anuncios, sesiones activas. Están anotados en el ADR de la app.
+mi equipo" en Nueva solicitud, sesiones activas, descargar el Excel del día
+del equipo (está en la web), "Ver marcas" y "Editar horario" de otra persona
+(web). Están anotados en los ADR de la app (069 y 073).
 
 ## Paquetes
 

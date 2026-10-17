@@ -9,6 +9,7 @@ import '../../core/data/modelos.dart';
 import '../../core/data/repos.dart';
 import '../../core/data/sesion.dart';
 import '../../core/preferencias.dart';
+import '../../core/uso.dart';
 import '../../core/utils/fechas.dart';
 import '../../core/widgets/widgets.dart';
 import '../inicio/linea_tiempo.dart';
@@ -234,6 +235,7 @@ Widget _lbl(String t) => Etiqueta(t, color: AppColors.ink2);
 
 /// Las 3 historias de "Mi dia": Mi llegada, Este mes y Tu semana.
 Future<void> mostrarHistoriaMiDia(BuildContext context, WidgetRef ref, MiDia md, List<DiaAsistencia> semana) {
+  ref.read(usoProvider).accion('historia.ver', detalle: 'mi-dia');
   final resumen = md.resumen;
   final hoy = md.hoy;
   final d = md.dia;
@@ -412,6 +414,7 @@ TonoChip _tonoCelebracion(String tipo) => switch (tipo) {
 /// Una historia por celebracion: circulo grande de 120 en su color (bandera si es feriado), chip, nombre,
 /// fecha larga y area.
 Future<void> mostrarHistoriaCelebraciones(BuildContext context, WidgetRef ref, List<ItemAgenda> celebraciones, {int desde = 0}) {
+  ref.read(usoProvider).accion('historia.ver', detalle: 'celebraciones');
   final api = ref.read(apiProvider);
   final hoy = ref.read(hoyProvider).value ?? iso(DateTime.now());
   final historias = [
@@ -506,6 +509,7 @@ Future<void> mostrarHistoriaCelebraciones(BuildContext context, WidgetRef ref, L
 
 /// Historias de un area del muro: tarjeta de color 4:5 con el titulo del anuncio.
 Future<void> mostrarHistoriaArea(BuildContext context, WidgetRef ref, String area, List<Anuncio> anuncios, {VoidCallback? alVerMuro}) {
+  ref.read(usoProvider).accion('historia.ver', detalle: 'area');
   final (bg, ink) = AppColors.pastelDe(area);
   final historias = [
     for (var i = 0; i < anuncios.length; i++)
@@ -635,14 +639,15 @@ class CirculoHistoria extends StatelessWidget {
   );
 }
 
-/// `.tile`: recuadro blanco con titulo chico, numero grande y pie.
+/// `.tile`: recuadro blanco con titulo chico, numero grande (o `child`, p. ej. un numero que sube) y pie.
 class Tile extends StatelessWidget {
-  const Tile({super.key, required this.titulo, required this.valor, this.pie, this.colorValor, this.alTocar});
+  const Tile({super.key, required this.titulo, this.valor = '', this.pie, this.colorValor, this.alTocar, this.child});
   final String titulo;
   final String valor;
   final String? pie;
   final Color? colorValor;
   final VoidCallback? alTocar;
+  final Widget? child;
   @override
   Widget build(BuildContext context) => Material(
     color: Colors.white.withValues(alpha: .9),
@@ -656,7 +661,7 @@ class Tile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(titulo, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.mute)),
-            Text(valor, style: AppText.num(24, FontWeight.w900, color: colorValor ?? AppColors.ink, height: 1.15)),
+            child ?? Text(valor, style: AppText.num(24, FontWeight.w900, color: colorValor ?? AppColors.ink, height: 1.15)),
             if (pie != null) Text(pie!, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.mute)),
           ],
         ),
@@ -665,7 +670,8 @@ class Tile extends StatelessWidget {
   );
 }
 
-/// `.wd`: un dia de "Mi semana" (88 de ancho; hoy 104 con fondo amarillo; domingo rayado).
+/// `.wd`: un dia de "Mi semana" (88 de ancho; hoy 104 con fondo amarillo; domingo
+/// rayado; vacacion o permiso aprobado en verde).
 class TarjetaDiaSemana extends StatelessWidget {
   const TarjetaDiaSemana({super.key, required this.dia, required this.hoy});
   final DiaAsistencia dia;
@@ -675,26 +681,32 @@ class TarjetaDiaSemana extends StatelessWidget {
   Widget build(BuildContext context) {
     final esHoy = dia.fecha == hoy;
     final d = deIso(dia.fecha);
-    final libre = dia.libre;
+    final permiso = dia.permiso && !esHoy;
+    final libre = dia.libre && !permiso;
     final titulo = esHoy ? 'HOY · ${dowCorto(d)} ${d.day}' : '${dowCorto(d)} ${d.day}';
+    final texto = permiso
+        ? (dia.permisoTipo == 'vacacion' || dia.permisoTipo == 'a_cuenta_vacacion' ? 'Vacación' : 'Permiso')
+        : libre
+        ? 'Libre'
+        : horasTexto(dia.horasEsperadas);
     return Container(
       width: esHoy ? 104 : 88,
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
       decoration: BoxDecoration(
-        color: esHoy ? AppColors.yelBg : (libre ? null : AppColors.surface),
+        color: esHoy ? AppColors.yelBg : (permiso ? AppColors.grnBg : (libre ? null : AppColors.surface)),
         gradient: libre && !esHoy ? const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, tileMode: TileMode.repeated, colors: [Color(0xFFFFF4D1), Color(0xFFFFF4D1), Colors.white, Colors.white], stops: [0, .5, .5, 1]) : null,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: esHoy ? const Color(0xFFF2CF5B) : (libre ? const Color(0xFFF3DE96) : AppColors.line)),
+        border: Border.all(color: esHoy ? const Color(0xFFF2CF5B) : (permiso ? const Color(0xFFBFE3BF) : (libre ? const Color(0xFFF3DE96) : AppColors.line))),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: esHoy ? AppColors.yelInk : AppColors.mute)),
+          Text(titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: esHoy ? AppColors.yelInk : (permiso ? AppColors.grnInk : AppColors.mute))),
           const SizedBox(height: 1),
           Text(
-            libre ? 'Libre' : horasTexto(dia.horasEsperadas),
+            texto,
             maxLines: 1,
-            style: AppText.num(14.5, FontWeight.w800, color: libre ? AppColors.faint : AppColors.ink),
+            style: AppText.num(permiso ? 13.5 : 14.5, FontWeight.w800, color: permiso ? AppColors.grnInk : (libre ? AppColors.faint : AppColors.ink)),
           ),
         ],
       ),

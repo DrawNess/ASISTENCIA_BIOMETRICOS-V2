@@ -7,12 +7,15 @@ import '../../core/data/api.dart';
 import '../../core/data/modelos.dart';
 import '../../core/data/repos.dart';
 import '../../core/data/sesion.dart';
+import '../../core/uso.dart';
 import '../../core/utils/fechas.dart';
 import '../../core/widgets/widgets.dart';
+import '../equipo/equipo_page.dart';
 import 'asistencia_tab.dart';
 import 'permisos_tab.dart';
 
-/// Registro (secciones 7.6 y 7.7): arriba el selector Asistencia | Permisos.
+/// Registro (secciones 7.6 y 7.7): arriba el selector Asistencia | Permisos y,
+/// para un jefe, "Mi equipo" (7.13). RR.HH. tiene el equipo en el boton central.
 class RegistroPage extends ConsumerWidget {
   const RegistroPage({super.key, required this.pestana, this.abrirDia, this.subpestana});
   final int pestana;
@@ -21,15 +24,24 @@ class RegistroPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final u = ref.watch(usuarioProvider);
+    final conEquipo = u != null && u.veEquipo && !u.veTodaLaEmpresa;
+    const rutas = ['/registro/asistencia', '/registro/permisos', '/registro/equipo'];
     return Column(
       children: [
         Segmentado(
           margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          opciones: const ['Asistencia', 'Permisos'],
-          indice: pestana,
-          alElegir: (i) => context.go(i == 0 ? '/registro/asistencia' : '/registro/permisos'),
+          opciones: ['Asistencia', 'Permisos', if (conEquipo) 'Mi equipo'],
+          indice: pestana.clamp(0, conEquipo ? 2 : 1),
+          alElegir: (i) => context.go(rutas[i]),
         ),
-        Expanded(child: pestana == 0 ? AsistenciaTab(abrirDia: abrirDia) : PermisosTab(subpestana: subpestana)),
+        Expanded(
+          child: switch (pestana) {
+            0 => AsistenciaTab(abrirDia: abrirDia),
+            1 => PermisosTab(subpestana: subpestana),
+            _ => const EquipoPage(embebida: true),
+          },
+        ),
       ],
     );
   }
@@ -71,6 +83,7 @@ class Aprobaciones {
     }
     try {
       await ref.read(apiProvider).post('/permisos/${p.id}/aprobar', {'calificacion': ?calificacion});
+      ref.read(usoProvider).accion('solicitud.aprobar', detalle: 'permiso');
       refrescarTodo(ref);
       if (context.mounted) mostrarToast(context, 'Aprobaste el permiso de ${nombreCorto(p.empleadoNombre)}');
       return true;
@@ -85,6 +98,7 @@ class Aprobaciones {
     if (motivo == null) return false;
     try {
       await ref.read(apiProvider).post('/permisos/${p.id}/rechazar', {'motivo': motivo});
+      ref.read(usoProvider).accion('solicitud.rechazar', detalle: 'permiso');
       refrescarTodo(ref);
       if (context.mounted) mostrarToast(context, 'Rechazaste el permiso de ${nombreCorto(p.empleadoNombre)}');
       return true;
@@ -97,6 +111,7 @@ class Aprobaciones {
   Future<bool> aprobarAdelanto(BuildContext context, Adelanto a) async {
     try {
       await ref.read(apiProvider).post('/adelantos/${a.id}/aprobar');
+      ref.read(usoProvider).accion('solicitud.aprobar', detalle: 'adelanto');
       refrescarTodo(ref);
       if (context.mounted) mostrarToast(context, 'Aprobaste el ${a.tipoTexto.toLowerCase()} de ${nombreCorto(a.empleadoNombre)}');
       return true;
@@ -111,6 +126,7 @@ class Aprobaciones {
     if (motivo == null) return false;
     try {
       await ref.read(apiProvider).post('/adelantos/${a.id}/rechazar', {'motivo': motivo});
+      ref.read(usoProvider).accion('solicitud.rechazar', detalle: 'adelanto');
       refrescarTodo(ref);
       if (context.mounted) mostrarToast(context, 'Rechazaste el ${a.tipoTexto.toLowerCase()} de ${nombreCorto(a.empleadoNombre)}');
       return true;

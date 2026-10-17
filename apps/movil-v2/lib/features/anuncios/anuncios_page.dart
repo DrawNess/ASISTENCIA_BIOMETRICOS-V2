@@ -1,25 +1,32 @@
+import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/theme.dart';
 import '../../core/data/api.dart';
 import '../../core/data/modelos.dart';
+import '../../core/data/repos.dart';
 import '../../core/data/sesion.dart';
 import '../../core/preferencias.dart';
+import '../../core/uso.dart';
 import '../../core/utils/fechas.dart';
 import '../../core/widgets/widgets.dart';
 import '../historias/story_viewer.dart';
 import 'anuncios_repo.dart';
 import 'tablon_card.dart';
 
-/// Anuncios (seccion 7.3), estilo red social: circulos de historias por area
-/// (con "+" Publicar si puedo), filtros Para ti · Comunicados · Eventos, y las
-/// publicaciones con foto o tarjeta de color, me gusta (tambien con doble
-/// toque), comentar, compartir y "Asistire".
+/// Anuncios (brief 7.3, "Hilos + Actual", ADR-075): circulos de historias por
+/// area, el cuadro "Cuentale algo al equipo…", los filtros Para ti ·
+/// Comunicados · Eventos · Guardados, la pildora "N anuncios nuevos", el
+/// anuncio de lectura obligatoria arriba y las publicaciones: cabecera con
+/// "Nuevo", texto con "Ver mas", foto 4:3 o video 16:9, evento, encuesta,
+/// reacciones (mantener para mas), comentarios, guardar y la ultima respuesta
+/// colgando. Doble toque en la foto = me gusta.
 class AnunciosPage extends ConsumerStatefulWidget {
   const AnunciosPage({super.key, this.abrirId});
   final String? abrirId;
@@ -31,7 +38,7 @@ class _AnunciosPageState extends ConsumerState<AnunciosPage> {
   String _filtro = 'todos';
   final _claves = <int, GlobalKey>{};
 
-  static const _filtros = [('todos', 'Para ti'), ('fijados', 'Comunicados'), ('eventos', 'Eventos'), ('mios', 'Míos')];
+  static const _filtros = [('todos', 'Para ti'), ('fijados', 'Comunicados'), ('eventos', 'Eventos'), ('guardados', 'Guardados')];
 
   @override
   void initState() {
@@ -54,7 +61,7 @@ class _AnunciosPageState extends ConsumerState<AnunciosPage> {
         mostrarPublicar(context, ref);
         return;
       }
-      // Lo busca en el feed cargado y hace scroll; si no esta, lo pide.
+      // Lo busca en el feed cargado y hace scroll; si no esta, se queda arriba.
       await Future<void>.delayed(const Duration(milliseconds: 300));
       final k = _claves[int.tryParse(id)];
       if (k?.currentContext != null) {
@@ -71,6 +78,9 @@ class _AnunciosPageState extends ConsumerState<AnunciosPage> {
     final puedePublicar = destinos != null && (destinos.empresa || destinos.areas.isNotEmpty);
     final vistas = ref.watch(historiasVistasProvider);
     final todos = ref.watch(feedProvider)['todos'] ?? const <Anuncio>[];
+    final u = ref.watch(usuarioProvider);
+    final ficha = ref.watch(miFichaProvider).value;
+    final api = ref.watch(apiProvider);
     return RefreshIndicator(
       color: AppColors.blue,
       onRefresh: () async {
@@ -82,74 +92,87 @@ class _AnunciosPageState extends ConsumerState<AnunciosPage> {
         padding: const EdgeInsets.only(bottom: 84 + 24),
         children: [
           // Historias por area
-          FilaDeslizable(
-            gap: 6,
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
-            children: [
-              if (puedePublicar)
-                CirculoHistoria(
-                  etiqueta: 'Publicar',
-                  visto: true,
-                  punteado: true,
-                  alTocar: () => mostrarPublicar(context, ref),
-                  child: Container(color: AppColors.soft, child: const Icon(Icons.add_rounded, size: 26, color: AppColors.blue)),
-                ),
-              for (final a in areas)
-                () {
-                  final (bg, ink) = AppColors.pastelDe(a.nombre);
-                  final deArea = todos.where((x) => x.area == a.nombre).toList();
-                  final firma = deArea.map((x) => x.id).join(',');
-                  final visto = deArea.isNotEmpty && vistas['area:${a.nombre}'] == firma;
-                  return CirculoHistoria(
-                    etiqueta: a.nombre,
-                    visto: visto,
-                    alTocar: () async {
-                      var lista = deArea;
-                      if (lista.isEmpty) {
-                        lista = await ref.read(feedProvider.notifier).cargar('todos', area: a.id, limite: 10).catchError((_) => <Anuncio>[]);
-                      }
-                      if (!context.mounted) return;
-                      if (lista.isEmpty) {
-                        mostrarToast(context, 'Sin anuncios de ${a.nombre}');
-                        return;
-                      }
-                      mostrarHistoriaArea(context, ref, a.nombre, lista.take(5).toList(), alVerMuro: () {
-                        final k = _claves[lista.first.id];
-                        if (k?.currentContext != null) Scrollable.ensureVisible(k!.currentContext!, duration: const Duration(milliseconds: 350));
-                      });
-                    },
-                    child: Container(
-                      color: bg,
-                      alignment: Alignment.center,
-                      child: Text(iniciales(a.nombre), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: ink)),
-                    ),
-                  );
-                }(),
-            ],
-          ),
-          // Filtros
-          Container(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.line))),
-            child: Row(
+          if (areas.isNotEmpty)
+            FilaDeslizable(
+              gap: 6,
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
               children: [
-                for (final f in _filtros) ...[
-                  FiltroPildora(f.$2, elegido: _filtro == f.$1, alTocar: () => setState(() => _filtro = f.$1)),
-                  const SizedBox(width: 6),
-                ],
+                for (final a in areas)
+                  () {
+                    final (bg, ink) = AppColors.pastelDe(a.nombre);
+                    final deArea = todos.where((x) => x.area == a.nombre).toList();
+                    final firma = deArea.map((x) => x.id).join(',');
+                    final visto = deArea.isNotEmpty && vistas['area:${a.nombre}'] == firma;
+                    return CirculoHistoria(
+                      etiqueta: a.nombre,
+                      visto: visto,
+                      alTocar: () async {
+                        var lista = deArea;
+                        if (lista.isEmpty) {
+                          lista = await ref.read(feedProvider.notifier).cargar('todos', area: a.id, limite: 10).catchError((_) => <Anuncio>[]);
+                        }
+                        if (!context.mounted) return;
+                        if (lista.isEmpty) {
+                          mostrarToast(context, 'Sin anuncios de ${a.nombre}');
+                          return;
+                        }
+                        mostrarHistoriaArea(context, ref, a.nombre, lista.take(5).toList(), alVerMuro: () {
+                          final k = _claves[lista.first.id];
+                          if (k?.currentContext != null) Scrollable.ensureVisible(k!.currentContext!, duration: const Duration(milliseconds: 350));
+                        });
+                      },
+                      child: Container(
+                        color: bg,
+                        alignment: Alignment.center,
+                        child: Text(iniciales(a.nombre), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: ink)),
+                      ),
+                    );
+                  }(),
               ],
+            ),
+          // `.mxc`: el cuadro para publicar
+          if (puedePublicar)
+            Semantics(
+              button: true,
+              label: 'Publicar un anuncio',
+              child: InkWell(
+                onTap: () => mostrarPublicar(context, ref),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
+                  decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppColors.line))),
+                  child: Row(
+                    children: [
+                      InitialsAvatar(u?.nombre ?? '', tam: 38, fotoUrl: ficha?.fotoUrl, api: api, fondo: AppColors.blueBg, tinta: AppColors.blue),
+                      const SizedBox(width: 10),
+                      const Expanded(child: Text('Cuéntale algo al equipo…', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.mute))),
+                      BotonIcono(Icons.image_outlined, etiqueta: 'Publicar con foto', tam: 20, color: AppColors.faint, alTocar: () => mostrarPublicar(context, ref, conFoto: true)),
+                      BotonIcono(Icons.calendar_today_outlined, etiqueta: 'Publicar un evento', tam: 20, color: AppColors.faint, alTocar: () => mostrarPublicar(context, ref, evento: true)),
+                      BotonIcono(Icons.bar_chart_rounded, etiqueta: 'Publicar una encuesta', tam: 20, color: AppColors.faint, alTocar: () => mostrarPublicar(context, ref, encuesta: true)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          // Filtros (`.igtabs`)
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.line))),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final f in _filtros) ...[
+                    FiltroPildora(f.$2, elegido: _filtro == f.$1, alTocar: () => setState(() => _filtro = f.$1)),
+                    const SizedBox(width: 6),
+                  ],
+                ],
+              ),
             ),
           ),
           anuncios.when(
             loading: () => const Column(children: [SizedBox(height: 12), Esqueleto(alto: 420, margin: EdgeInsets.zero, radio: 0)]),
             error: (e, _) => ErrorConReintento(e, alReintentar: () => ref.invalidate(anunciosDeProvider(_filtro))),
-            data: (lista) => Column(
-              children: [
-                if (lista.isEmpty) const Vacio('No hay anuncios con este filtro.'),
-                for (final a in lista) PostCard(key: _claves.putIfAbsent(a.id, GlobalKey.new), anuncio: a),
-                const Vacio('Estás al día. Ya viste todos los anuncios de esta semana.', margin: EdgeInsets.all(16)),
-              ],
-            ),
+            data: (lista) => _Feed(lista: lista, filtro: _filtro, claves: _claves),
           ),
         ],
       ),
@@ -157,17 +180,186 @@ class _AnunciosPageState extends ConsumerState<AnunciosPage> {
   }
 }
 
-/// Una publicacion estilo red social (`.post`).
-class PostCard extends ConsumerStatefulWidget {
-  const PostCard({super.key, required this.anuncio});
-  final Anuncio anuncio;
+/// El muro: la pildora de nuevos, el de lectura obligatoria arriba, las
+/// publicaciones y el separador "Ya viste los nuevos".
+class _Feed extends ConsumerWidget {
+  const _Feed({required this.lista, required this.filtro, required this.claves});
+  final List<Anuncio> lista;
+  final String filtro;
+  final Map<int, GlobalKey> claves;
+
   @override
-  ConsumerState<PostCard> createState() => _PostCardState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (lista.isEmpty) {
+      return Vacio(filtro == 'guardados' ? 'Todavía no guardaste anuncios.' : 'No hay anuncios con este filtro.');
+    }
+    final nuevos = lista.where((a) => !a.loVi).length;
+    final ultimoNuevo = lista.lastIndexWhere((a) => !a.loVi);
+    final conSeparador = filtro == 'todos' && ultimoNuevo >= 0 && ultimoNuevo < lista.length - 1;
+    final obligatorio = filtro == 'todos' ? lista.where((a) => a.lecturaObligatoria && a.lectura?.yoLei == false).firstOrNull : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (filtro == 'todos' && nuevos > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(color: AppColors.blue, borderRadius: BorderRadius.circular(999)),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.arrow_upward_rounded, size: 13, color: Colors.white),
+                    const SizedBox(width: 5),
+                    Text('$nuevos ${nuevos == 1 ? 'anuncio nuevo' : 'anuncios nuevos'}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Colors.white)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (obligatorio != null) _LecturaObligatoriaArriba(anuncio: obligatorio),
+        for (var i = 0; i < lista.length; i++) ...[
+          PostHilo(key: claves.putIfAbsent(lista[i].id, GlobalKey.new), anuncio: lista[i]),
+          if (conSeparador && i == ultimoNuevo)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.line))),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.check_rounded, size: 15, color: AppColors.grnInk),
+                  SizedBox(width: 6),
+                  Text('Ya viste los nuevos', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.grnInk)),
+                ],
+              ),
+            ),
+        ],
+        const Vacio('Estás al día. Ya viste todos los anuncios de esta semana.', margin: EdgeInsets.all(16)),
+      ],
+    );
+  }
 }
 
-class _PostCardState extends ConsumerState<PostCard> with SingleTickerProviderStateMixin {
-  late final AnimationController _corazon = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
+/// `.pin2`: el anuncio de lectura obligatoria arriba del muro, hasta que se confirma.
+class _LecturaObligatoriaArriba extends ConsumerWidget {
+  const _LecturaObligatoriaArriba({required this.anuncio});
+  final Anuncio anuncio;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final a = ref.watch(feedProvider).values.expand((l) => l).where((x) => x.id == anuncio.id).firstOrNull ?? anuncio;
+    final l = a.lectura;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: AppColors.sky,
+        borderRadius: BorderRadius.circular(16),
+        border: const Border(left: BorderSide(color: AppColors.blue, width: 3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.push_pin_rounded, size: 13, color: AppColors.blue),
+              SizedBox(width: 6),
+              Text('LECTURA OBLIGATORIA', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: .66, color: AppColors.blue)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(a.titulo, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 4),
+          Text(a.cuerpoSinVideo, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, height: 1.45, color: AppColors.ink2)),
+          if (l != null) ...[const SizedBox(height: 10), _BarraLectura(l: l)],
+          const SizedBox(height: 10),
+          _BotonConfirmarLectura(anuncio: a),
+        ],
+      ),
+    );
+  }
+}
+
+class _BarraLectura extends StatelessWidget {
+  const _BarraLectura({required this.l});
+  final LecturaConfirmada l;
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: SizedBox(
+            height: 6,
+            child: ColoredBox(
+              color: AppColors.blue.withValues(alpha: .12),
+              child: Align(alignment: Alignment.centerLeft, child: FractionallySizedBox(widthFactor: l.total > 0 ? (l.leidos / l.total).clamp(0.0, 1.0) : 0, child: const ColoredBox(color: AppColors.blue))),
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(width: 10),
+      Text('Leído por ${l.leidos} de ${l.total}', style: AppText.num(12, FontWeight.w800, color: AppColors.ink2)),
+    ],
+  );
+}
+
+class _BotonConfirmarLectura extends ConsumerStatefulWidget {
+  const _BotonConfirmarLectura({required this.anuncio});
+  final Anuncio anuncio;
+  @override
+  ConsumerState<_BotonConfirmarLectura> createState() => _BotonConfirmarLecturaState();
+}
+
+class _BotonConfirmarLecturaState extends ConsumerState<_BotonConfirmarLectura> {
+  bool _enviando = false;
+
+  Future<void> _confirmar() async {
+    setState(() => _enviando = true);
+    try {
+      await ref.read(feedProvider.notifier).confirmarLectura(widget.anuncio);
+      if (mounted) mostrarToast(context, 'Confirmaste la lectura');
+    } catch (e) {
+      if (mounted) mostrarToast(context, describirError(e));
+    } finally {
+      if (mounted) setState(() => _enviando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.anuncio.lectura?.yoLei == true) {
+      return const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.check_rounded, size: 15, color: AppColors.grnInk),
+          SizedBox(width: 6),
+          Text('Confirmaste la lectura', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: AppColors.grnInk)),
+        ],
+      );
+    }
+    return Align(alignment: Alignment.centerLeft, child: Boton('Confirmar lectura', primario: true, mini: true, cargando: _enviando, alTocar: _enviando ? null : _confirmar));
+  }
+}
+
+// ---------------------------------------------------------------- la publicacion
+
+/// `mxPost`: una publicacion del muro "Hilos + Actual".
+class PostHilo extends ConsumerStatefulWidget {
+  const PostHilo({super.key, required this.anuncio});
+  final Anuncio anuncio;
+  @override
+  ConsumerState<PostHilo> createState() => _PostHiloState();
+}
+
+class _PostHiloState extends ConsumerState<PostHilo> with SingleTickerProviderStateMixin {
+  late final AnimationController _corazon = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
   int _foto = 0;
+  bool _verMas = false;
+  bool _barra = false;
+  Timer? _cerrarBarra;
 
   Anuncio get a => ref.watch(feedProvider).values.expand((l) => l).where((x) => x.id == widget.anuncio.id).firstOrNull ?? widget.anuncio;
 
@@ -180,232 +372,280 @@ class _PostCardState extends ConsumerState<PostCard> with SingleTickerProviderSt
   @override
   void dispose() {
     _corazon.dispose();
+    _cerrarBarra?.cancel();
     super.dispose();
   }
 
-  bool get _meGusta => a.miReaccion != null;
-
-  Future<void> _gustar({bool soloPoner = false}) async {
-    if (soloPoner && _meGusta) return;
+  Future<void> _reaccionar(String emoji) async {
+    _ocultarBarra();
     try {
-      await ref.read(feedProvider.notifier).reaccionar(a, a.miReaccion ?? '❤️');
+      await ref.read(feedProvider.notifier).reaccionar(a, emoji);
     } catch (e) {
       if (mounted) mostrarToast(context, describirError(e));
     }
   }
 
+  /// Un toque corto: me gusta (o quitar lo que haya).
+  void _gustar() => _reaccionar(a.miReaccion ?? '❤️');
+
+  /// Mantener 420 ms: la barra con las cinco reacciones.
+  void _mostrarBarra() {
+    HapticFeedback.selectionClick();
+    setState(() => _barra = true);
+    _cerrarBarra?.cancel();
+    _cerrarBarra = Timer(const Duration(seconds: 5), _ocultarBarra);
+  }
+
+  void _ocultarBarra() {
+    _cerrarBarra?.cancel();
+    if (_barra && mounted) setState(() => _barra = false);
+  }
+
   void _dobleToque() {
     _corazon.forward(from: 0);
-    _gustar(soloPoner: true);
+    if (a.miReaccion == null) _reaccionar('❤️');
   }
 
   Future<void> _agendar() async {
     try {
       await ref.read(feedProvider.notifier).agendar(a);
-      if (mounted) mostrarToast(context, 'Te anotamos para ${a.titulo}');
+      if (mounted) mostrarToast(context, 'Agregado a tu Agenda · te avisamos antes');
     } catch (e) {
       if (mounted) mostrarToast(context, describirError(e));
     }
+  }
+
+  Future<void> _guardar() async {
+    try {
+      final g = await ref.read(feedProvider.notifier).guardar(a);
+      if (mounted) mostrarToast(context, g ? 'Guardado · lo encuentras en Guardados' : 'Ya no está en Guardados');
+    } catch (e) {
+      if (mounted) mostrarToast(context, describirError(e));
+    }
+  }
+
+  Future<void> _compartir() async {
+    final enlace = '${ref.read(sesionProvider).servidor}/anuncios?id=${a.id}';
+    await Clipboard.setData(ClipboardData(text: enlace));
+    if (mounted) mostrarToast(context, 'Enlace copiado');
+  }
+
+  Future<void> _abrirVideo() async {
+    final id = a.videoId;
+    if (id == null) return;
+    ref.read(usoProvider).accion('anuncio.video');
+    final ok = await launchUrl(Uri.parse('https://www.youtube.com/watch?v=$id'), mode: LaunchMode.externalApplication);
+    if (!ok && mounted) mostrarToast(context, 'No se pudo abrir el video');
   }
 
   @override
   Widget build(BuildContext context) {
     final api = ref.watch(apiProvider);
     final x = a;
-    final (bg, ink) = AppColors.pastelDe(x.area ?? 'Gemmatex');
     final sub = [
       if (x.eventoLugar != null) x.eventoLugar!,
-      if (x.eventoFecha != null) '${diaMes(iso(DateTime.parse(x.eventoFecha!).toLocal()))}, ${hora(x.eventoFecha!)}',
-      if (x.eventoLugar == null && x.eventoFecha == null) x.areaTexto,
+      if (x.eventoLugar == null) x.areaTexto,
+      hace(x.creado),
     ].join(' · ');
+    final texto = x.cuerpoSinVideo;
+    final largo = texto.length > 180 && !_verMas;
+    final respuesta = x.primerComentario;
+    final reacciones = x.reacciones.fold<int>(0, (s, r) => s + r.total);
     return Container(
       decoration: const BoxDecoration(color: AppColors.surface, border: Border(bottom: BorderSide(color: AppColors.line))),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Stack(
         children: [
-          // Cabecera
+          // `.mxp.hasr::before`: la linea que une el avatar con la ultima respuesta
+          if (respuesta != null) Positioned(left: 35, top: 62, bottom: 42, child: Container(width: 2, decoration: BoxDecoration(color: const Color(0xFFDDE3EE), borderRadius: BorderRadius.circular(1)))),
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
-            child: Row(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                InitialsAvatar(x.autor, tam: 34, fotoUrl: x.autorFoto, api: api),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(x.autor, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800), maxLines: 1, overflow: TextOverflow.ellipsis),
-                      Text(sub, style: const TextStyle(fontSize: 12, color: AppColors.mute), maxLines: 1, overflow: TextOverflow.ellipsis),
-                    ],
-                  ),
-                ),
-                BotonIcono(Icons.more_horiz_rounded, etiqueta: 'Más opciones', tam: 22, alTocar: () => _opciones(context)),
-              ],
-            ),
-          ),
-          // Medio
-          GestureDetector(
-            onDoubleTap: _dobleToque,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                AspectRatio(
-                  aspectRatio: 1,
-                  child: x.fotos.isNotEmpty
-                      ? Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            PageView.builder(
-                              itemCount: x.fotos.length,
-                              onPageChanged: (i) => setState(() => _foto = i),
-                              itemBuilder: (_, i) => FotoRed(api: api, ruta: x.rutaFoto(x.fotos[i])),
-                            ),
-                            if (x.fotos.length > 1)
-                              Positioned(
-                                top: 12,
-                                right: 12,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: .92), borderRadius: BorderRadius.circular(999)),
-                                  child: Text('${_foto + 1}/${x.fotos.length}', style: AppText.num(12, FontWeight.w800)),
-                                ),
-                              ),
-                          ],
-                        )
-                      : Container(
-                          padding: const EdgeInsets.fromLTRB(30, 32, 30, 32),
-                          color: bg,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                // Cabecera
+                Row(
+                  children: [
+                    InitialsAvatar(x.autor, tam: 40, fotoUrl: x.autorFoto, api: api),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
                             children: [
-                              Container(
-                                height: 24,
-                                padding: const EdgeInsets.symmetric(horizontal: 10),
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(color: Colors.white.withValues(alpha: .85), borderRadius: BorderRadius.circular(999)),
-                                child: Text(x.fijado ? 'Comunicado' : (x.esEvento ? 'Evento' : x.areaTexto), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: ink)),
-                              ),
-                              LayoutBuilder(
-                                builder: (_, c) => Text(
-                                  x.titulo,
-                                  maxLines: 5,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: (c.maxWidth * .074).clamp(24, 34), fontWeight: FontWeight.w900, height: 1.15, color: ink),
+                              Flexible(child: Text(x.autor, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                              if (!x.loVi) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                  decoration: BoxDecoration(color: AppColors.blue, borderRadius: BorderRadius.circular(6)),
+                                  child: const Text('Nuevo', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: Colors.white)),
                                 ),
-                              ),
-                              Text(
-                                x.eventoFecha != null ? '${largaMayus(iso(DateTime.parse(x.eventoFecha!).toLocal()))}${x.eventoLugar != null ? ' · ${x.eventoLugar}' : ''}' : x.areaTexto,
-                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: ink.withValues(alpha: .8)),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                              ],
                             ],
                           ),
-                        ),
+                          Text(sub, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.mute), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ],
+                      ),
+                    ),
+                    BotonIcono(Icons.more_horiz_rounded, etiqueta: 'Más opciones', tam: 22, alTocar: () => _opciones(context)),
+                  ],
                 ),
-                // El corazon del doble toque
-                IgnorePointer(
-                  child: AnimatedBuilder(
-                    animation: _corazon,
-                    builder: (_, _) {
-                      final t = _corazon.value;
-                      if (t == 0 || t == 1) return const SizedBox.shrink();
-                      final s = t < .3 ? AppCurves.spring.transform(t / .3) : 1 - (t - .3) / .7 * .2;
-                      return Opacity(
-                        opacity: t < .6 ? 1 : 1 - (t - .6) / .4,
-                        child: Transform.scale(scale: s, child: const Icon(Icons.favorite_rounded, size: 96, color: Colors.white)),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // Acciones
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 4, 6, 0),
-            child: Row(
-              children: [
-                BotonIcono(
-                  _meGusta ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                  etiqueta: 'Me gusta',
-                  tam: 26,
-                  color: _meGusta ? AppColors.red : AppColors.ink,
-                  alTocar: _gustar,
-                ),
-                BotonIcono(Icons.chat_bubble_outline_rounded, etiqueta: 'Comentar', tam: 26, alTocar: () => mostrarComentarios(context, ref, x)),
-                BotonIcono(Icons.send_outlined, etiqueta: 'Compartir', tam: 26, alTocar: () => mostrarToast(context, 'Enlace copiado')),
-                const Spacer(),
-                if (x.esEvento)
-                  BotonIcono(
-                    x.enMiAgenda ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-                    etiqueta: x.enMiAgenda ? 'En tu agenda' : 'Guardar en la agenda',
-                    tam: 26,
-                    alTocar: x.enMiAgenda ? () => mostrarToast(context, 'Ya está en tu agenda') : _agendar,
-                  ),
-              ],
-            ),
-          ),
-          // Cuerpo
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 2, 14, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('${x.meGusta} me gusta', style: AppText.num(14, FontWeight.w800)),
-                const SizedBox(height: 6),
-                Text.rich(
-                  TextSpan(
+                // Cuerpo con sangria de 50
+                Padding(
+                  padding: const EdgeInsets.only(left: 50, top: 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      TextSpan(text: '${x.autor} ', style: const TextStyle(fontWeight: FontWeight.w800)),
-                      if (x.fotos.isNotEmpty) TextSpan(text: '${x.titulo}. ', style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.blue)),
-                      TextSpan(text: x.cuerpo),
+                      if (x.fijado && !x.lecturaObligatoria)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Row(children: const [Icon(Icons.push_pin_outlined, size: 12, color: AppColors.blue), SizedBox(width: 4), Text('Fijado', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: AppColors.blue))]),
+                        ),
+                      Text(x.titulo, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, height: 1.3)),
+                      if (texto.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(texto, maxLines: largo ? 4 : null, overflow: largo ? TextOverflow.ellipsis : null, style: const TextStyle(fontSize: 14.5, height: 1.45)),
+                        if (largo) Align(alignment: Alignment.centerLeft, child: Enlace('Ver más', tam: 13.5, alTocar: () => setState(() => _verMas = true))),
+                      ],
+                      if (x.videoId != null) ...[const SizedBox(height: 8), _Video(id: x.videoId!, titulo: x.titulo, alTocar: _abrirVideo)],
+                      if (x.fotos.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        GestureDetector(
+                          onDoubleTap: _dobleToque,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(16),
+                            child: AspectRatio(
+                              aspectRatio: 4 / 3,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                alignment: Alignment.center,
+                                children: [
+                                  PageView.builder(
+                                    itemCount: x.fotos.length,
+                                    onPageChanged: (i) => setState(() => _foto = i),
+                                    itemBuilder: (_, i) => FotoRed(api: api, ruta: x.rutaFoto(x.fotos[i])),
+                                  ),
+                                  if (x.fotos.length > 1)
+                                    Positioned(
+                                      top: 10,
+                                      right: 10,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                                        decoration: BoxDecoration(color: Colors.white.withValues(alpha: .92), borderRadius: BorderRadius.circular(999)),
+                                        child: Text('${_foto + 1}/${x.fotos.length}', style: AppText.num(11.5, FontWeight.w800)),
+                                      ),
+                                    ),
+                                  _CorazonGrande(animacion: _corazon),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (x.lecturaObligatoria) ...[const SizedBox(height: 8), _BloqueLectura(anuncio: x)],
+                      if (x.encuesta != null) ...[const SizedBox(height: 8), _BloqueEncuesta(anuncio: x)],
+                      if (x.esEvento && x.eventoFecha != null) ...[const SizedBox(height: 8), _CajaEvento(anuncio: x, alAsistir: _agendar)],
+                      // Acciones ♥ 💬 ➤ … 🔖
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Row(
+                              children: [
+                                Transform.translate(
+                                  offset: const Offset(-8, 0),
+                                  child: Semantics(
+                                    button: true,
+                                    label: 'Me gusta (mantén para más reacciones)',
+                                    child: GestureDetector(
+                                      onLongPress: _mostrarBarra,
+                                      child: BotonIcono(
+                                        x.miReaccion == null ? Icons.favorite_border_rounded : Icons.favorite_rounded,
+                                        etiqueta: 'Me gusta',
+                                        tam: 24,
+                                        color: x.miReaccion == null ? AppColors.ink : AppColors.red,
+                                        alTocar: _gustar,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                if (x.miReaccion != null && x.miReaccion != '❤️')
+                                  Transform.translate(offset: const Offset(-12, 0), child: Text(x.miReaccion!, style: const TextStyle(fontSize: 17))),
+                                BotonIcono(Icons.chat_bubble_outline_rounded, etiqueta: 'Comentar', tam: 24, alTocar: () => mostrarComentarios(context, ref, x)),
+                                BotonIcono(Icons.send_outlined, etiqueta: 'Compartir', tam: 24, alTocar: _compartir),
+                                const Spacer(),
+                                BotonIcono(x.guardado ? Icons.bookmark_rounded : Icons.bookmark_border_rounded, etiqueta: x.guardado ? 'Guardado' : 'Guardar', tam: 24, color: x.guardado ? AppColors.blue : AppColors.ink, alTocar: _guardar),
+                              ],
+                            ),
+                          ),
+                          if (_barra) Positioned(left: -4, bottom: 44, child: _BarraReacciones(mia: x.miReaccion, alElegir: _reaccionar)),
+                        ],
+                      ),
+                      // Meta
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(text: '$reacciones ${reacciones == 1 ? 'reacción' : 'reacciones'}'),
+                              if (x.comentarios > 0) ...[
+                                const TextSpan(text: ' · '),
+                                WidgetSpan(
+                                  alignment: PlaceholderAlignment.baseline,
+                                  baseline: TextBaseline.alphabetic,
+                                  child: InkWell(
+                                    onTap: () => mostrarComentarios(context, ref, x),
+                                    child: Text('${x.comentarios} ${x.comentarios == 1 ? 'respuesta' : 'respuestas'}', style: AppText.num(12.5, FontWeight.w800, color: AppColors.mute)),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          style: AppText.num(12.5, FontWeight.w700, color: AppColors.mute),
+                        ),
+                      ),
                     ],
                   ),
-                  style: const TextStyle(fontSize: 14, height: 1.45),
                 ),
-                if (x.esEvento && x.eventoFecha != null) ...[
-                  const SizedBox(height: 6),
-                  _CajaEvento(anuncio: x, alAsistir: _agendar),
-                ],
-                if (x.comentarios > 0) ...[
-                  const SizedBox(height: 6),
+                // `.mxr`: la ultima respuesta colgando
+                if (respuesta != null)
                   InkWell(
                     onTap: () => mostrarComentarios(context, ref, x),
-                    child: Text('Ver ${x.comentarios == 1 ? 'el comentario' : 'los ${x.comentarios} comentarios'}', style: const TextStyle(fontSize: 14, color: AppColors.mute)),
-                  ),
-                ],
-                if (x.primerComentario != null) ...[
-                  const SizedBox(height: 6),
-                  Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(text: '${x.primerComentario!.de} ', style: const TextStyle(fontWeight: FontWeight.w800)),
-                        TextSpan(text: x.primerComentario!.cuerpo),
-                      ],
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(7, 10, 0, 0),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          InitialsAvatar(respuesta.de, tam: 26, fotoUrl: respuesta.foto, api: api),
+                          const SizedBox(width: 17),
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 3),
+                              child: Text.rich(
+                                TextSpan(
+                                  children: [
+                                    TextSpan(text: '${respuesta.de} ', style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
+                                    TextSpan(text: respuesta.cuerpo),
+                                  ],
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 13.5, height: 1.45, color: AppColors.ink2),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    style: const TextStyle(fontSize: 14, height: 1.45),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                   ),
-                ],
-                const SizedBox(height: 6),
-                Text(haceLargo(x.creado), style: const TextStyle(fontSize: 11.5, color: AppColors.mute)),
               ],
             ),
           ),
         ],
       ),
     );
-  }
-
-  Future<void> _reaccionarCon(String e) async {
-    try {
-      await ref.read(feedProvider.notifier).reaccionar(a, e);
-    } catch (err) {
-      if (mounted) mostrarToast(context, describirError(err));
-    }
   }
 
   Future<void> _opciones(BuildContext context) async {
@@ -430,9 +670,23 @@ class _PostCardState extends ConsumerState<PostCard> with SingleTickerProviderSt
                   elegida: x.miReaccion == e,
                   alTocar: () {
                     Navigator.of(ctx).pop();
-                    _reaccionarCon(e);
+                    _reaccionar(e);
                   },
                 ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: Boton(x.guardado ? 'Quitar de Guardados' : 'Guardar', icono: Icon(x.guardado ? Icons.bookmark_rounded : Icons.bookmark_border_rounded), alTocar: () {
+                Navigator.of(ctx).pop();
+                _guardar();
+              })),
+              const SizedBox(width: 8),
+              Expanded(child: Boton('Copiar enlace', icono: const Icon(Icons.link_rounded), alTocar: () {
+                Navigator.of(ctx).pop();
+                _compartir();
+              })),
             ],
           ),
         ],
@@ -441,14 +695,306 @@ class _PostCardState extends ConsumerState<PostCard> with SingleTickerProviderSt
   }
 }
 
-/// `.evbox`: la mini hoja de calendario, "Mañana · 11:30", el lugar y "Asistiré / ✓ Asistirás".
+/// `.rxbar`: la barra flotante con las cinco reacciones; cada una entra con resorte.
+class _BarraReacciones extends StatelessWidget {
+  const _BarraReacciones({required this.mia, required this.alElegir});
+  final String? mia;
+  final ValueChanged<String> alElegir;
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(999),
+    elevation: 10,
+    shadowColor: const Color(0x3814285A),
+    child: Container(
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(999), border: Border.all(color: AppColors.line)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (i, e) in emojisRapidos.indexed)
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: Duration(milliseconds: 350 + i * 40),
+              curve: AppCurves.spring,
+              builder: (_, t, child) => Opacity(opacity: t.clamp(0.0, 1.0), child: Transform.translate(offset: Offset(0, 12 * (1 - t)), child: Transform.scale(scale: .4 + .6 * t, child: child))),
+              child: Semantics(
+                button: true,
+                label: 'Reaccionar con $e',
+                child: InkWell(
+                  onTap: () => alElegir(e),
+                  customBorder: const CircleBorder(),
+                  child: Container(
+                    width: 42,
+                    height: 42,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: mia == e ? AppColors.blueBg : null),
+                    child: Text(e, style: const TextStyle(fontSize: 26)),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// `bh`: el corazon de 110 del doble toque, 0,9 s.
+class _CorazonGrande extends StatelessWidget {
+  const _CorazonGrande({required this.animacion});
+  final Animation<double> animacion;
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: AnimatedBuilder(
+      animation: animacion,
+      builder: (_, _) {
+        final t = animacion.value;
+        if (t == 0 || t == 1) return const SizedBox.shrink();
+        double escala;
+        double opacidad = 1;
+        double dy = 0;
+        if (t < .15) {
+          escala = 1.15 * (t / .15);
+          opacidad = t / .15;
+        } else if (t < .35) {
+          escala = 1.15 - .2 * ((t - .15) / .2);
+        } else if (t < .6) {
+          escala = .95 + .05 * ((t - .35) / .25);
+        } else {
+          escala = 1;
+          final k = (t - .6) / .4;
+          dy = -30 * k;
+          opacidad = 1 - k;
+        }
+        return Opacity(
+          opacity: opacidad.clamp(0.0, 1.0),
+          child: Transform.translate(offset: Offset(0, dy), child: Transform.scale(scale: escala, child: const Icon(Icons.favorite_rounded, size: 110, color: Colors.white))),
+        );
+      },
+    ),
+  );
+}
+
+/// `.ytv`: la miniatura 16:9 del video de YouTube con el boton de reproducir; abre YouTube.
+class _Video extends StatelessWidget {
+  const _Video({required this.id, required this.titulo, required this.alTocar});
+  final String id;
+  final String titulo;
+  final VoidCallback alTocar;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: 'Reproducir video: $titulo',
+    child: GestureDetector(
+      onTap: alTocar,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: AspectRatio(
+          aspectRatio: 16 / 9,
+          child: Stack(
+            fit: StackFit.expand,
+            alignment: Alignment.center,
+            children: [
+              const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF123C86), AppColors.blue, Color(0xFF2F6FDB)], stops: [0, .55, 1]))),
+              Image.network('https://img.youtube.com/vi/$id/hqdefault.jpg', fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+              const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0x73000000)], stops: [.5, 1]))),
+              Center(
+                child: Container(
+                  width: 64,
+                  height: 64,
+                  padding: const EdgeInsets.only(left: 4),
+                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: .95), shape: BoxShape.circle, boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 24, offset: Offset(0, 8))]),
+                  child: const Icon(Icons.play_arrow_rounded, size: 34, color: Color(0xFFE5252A)),
+                ),
+              ),
+              Positioned(
+                left: 12,
+                right: 64,
+                bottom: 10,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('YOUTUBE', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: .6, color: Colors.white70)),
+                    Text(titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Colors.white)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// `.pin`-dentro de la publicacion: lectura obligatoria con "Leido por X de Y" y el boton.
+class _BloqueLectura extends StatelessWidget {
+  const _BloqueLectura({required this.anuncio});
+  final Anuncio anuncio;
+  @override
+  Widget build(BuildContext context) {
+    final l = anuncio.lectura;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(color: AppColors.sky, borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFFCFDDF8))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.push_pin_rounded, size: 12, color: AppColors.blue),
+              SizedBox(width: 5),
+              Text('FIJADO · LECTURA OBLIGATORIA', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: .66, color: AppColors.blue)),
+            ],
+          ),
+          if (l != null) ...[const SizedBox(height: 8), _BarraLectura(l: l)],
+          const SizedBox(height: 8),
+          _BotonConfirmarLectura(anuncio: anuncio),
+        ],
+      ),
+    );
+  }
+}
+
+/// `.poll`: la encuesta; antes de votar, botones; despues, barras con % y mi voto con ✓.
+class _BloqueEncuesta extends ConsumerStatefulWidget {
+  const _BloqueEncuesta({required this.anuncio});
+  final Anuncio anuncio;
+  @override
+  ConsumerState<_BloqueEncuesta> createState() => _BloqueEncuestaState();
+}
+
+class _BloqueEncuestaState extends ConsumerState<_BloqueEncuesta> {
+  bool _votando = false;
+
+  Future<void> _votar(int opcionId) async {
+    if (_votando) return;
+    setState(() => _votando = true);
+    try {
+      await ref.read(feedProvider.notifier).votar(widget.anuncio, opcionId);
+    } catch (e) {
+      if (mounted) mostrarToast(context, describirError(e));
+    } finally {
+      if (mounted) setState(() => _votando = false);
+    }
+  }
+
+  String _cierre(Encuesta e) {
+    if (e.cierra == null) return '';
+    if (e.cerrada) return ' · cerrada';
+    final d = DateTime.parse(e.cierra!).toLocal();
+    return ' · cierra el ${diasSemana[d.weekday - 1]} ${d.day}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final e = widget.anuncio.encuesta!;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: AppColors.soft, borderRadius: BorderRadius.circular(18)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Align(alignment: Alignment.centerLeft, child: StatusChip('Encuesta', tono: TonoChip.pur, icono: Icon(Icons.bar_chart_rounded))),
+          const SizedBox(height: 10),
+          for (final o in e.opciones)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: e.conResultados
+                  ? _Resultado(opcion: o, mia: e.miVoto == o.id, alTocar: e.cerrada || _votando ? null : () => _votar(o.id))
+                  : Semantics(
+                      button: true,
+                      label: 'Votar: ${o.texto}',
+                      child: Material(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(10),
+                        child: InkWell(
+                          onTap: _votando ? null : () => _votar(o.id),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            height: 40,
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            alignment: Alignment.centerLeft,
+                            decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: AppColors.line)),
+                            child: Text(o.texto, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+                          ),
+                        ),
+                      ),
+                    ),
+            ),
+          Text(
+            '${e.total} ${e.total == 1 ? 'voto' : 'votos'}${e.conResultados ? '' : ' · toca una opción'}${_cierre(e)}',
+            style: AppText.num(12, FontWeight.w700, color: AppColors.mute),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// `.po.res`: una opcion con su barra y %; la mia con ✓ (tocar otra cambia el voto).
+class _Resultado extends StatelessWidget {
+  const _Resultado({required this.opcion, required this.mia, required this.alTocar});
+  final OpcionEncuesta opcion;
+  final bool mia;
+  final VoidCallback? alTocar;
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: alTocar,
+    borderRadius: BorderRadius.circular(10),
+    child: Container(
+      height: 40,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(10), border: Border.all(color: mia ? AppColors.blue : AppColors.line)),
+      child: Stack(
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: opcion.porcentaje / 100),
+              duration: const Duration(milliseconds: 500),
+              curve: AppCurves.ease,
+              builder: (_, v, _) => FractionallySizedBox(widthFactor: v.clamp(0.0, 1.0), child: ColoredBox(color: AppColors.blue.withValues(alpha: mia ? .2 : .1), child: const SizedBox.expand())),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                Expanded(child: Text('${opcion.texto}${mia ? ' ✓' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: mia ? AppColors.blue : AppColors.ink))),
+                Text('${opcion.porcentaje}%', style: AppText.num(13, FontWeight.w900, color: mia ? AppColors.blue : AppColors.ink)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// `.evm`: la mini hoja de calendario, "Mañana · 11:30", el lugar, cuanto falta, "N van" y "Asistiré / ✓ Asistirás".
 class _CajaEvento extends StatelessWidget {
   const _CajaEvento({required this.anuncio, required this.alAsistir});
   final Anuncio anuncio;
   final VoidCallback alAsistir;
+
+  String? _faltan(DateTime d) {
+    final dif = d.difference(DateTime.now());
+    if (dif.isNegative) return null;
+    if (dif.inMinutes < 60) return 'faltan ${dif.inMinutes} min';
+    if (dif.inHours < 48) return 'faltan ${dif.inHours} h';
+    return 'faltan ${dif.inDays} días';
+  }
+
   @override
   Widget build(BuildContext context) {
     final d = DateTime.parse(anuncio.eventoFecha!).toLocal();
+    final detalles = [
+      ?anuncio.eventoLugar,
+      ?_faltan(d),
+      if (anuncio.van > 0) '${anuncio.van} ${anuncio.van == 1 ? 'va' : 'van'}',
+    ].join(' · ');
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(color: AppColors.soft, borderRadius: BorderRadius.circular(12)),
@@ -471,7 +1017,7 @@ class _CajaEvento extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('${cuandoDia(d, DateTime.now())} · ${hora(anuncio.eventoFecha!)}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
-                if (anuncio.eventoLugar != null) Text(anuncio.eventoLugar!, style: const TextStyle(fontSize: 12.5, color: AppColors.mute), maxLines: 1, overflow: TextOverflow.ellipsis),
+                if (detalles.isNotEmpty) Text(detalles, style: const TextStyle(fontSize: 12.5, color: AppColors.mute), maxLines: 2, overflow: TextOverflow.ellipsis),
               ],
             ),
           ),
@@ -560,11 +1106,15 @@ class _ComentariosState extends State<_Comentarios> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text.rich(
-                          TextSpan(children: [TextSpan(text: '${c.de} ', style: const TextStyle(fontWeight: FontWeight.w800)), TextSpan(text: c.cuerpo)]),
-                          style: const TextStyle(fontSize: 13.5, height: 1.45),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(color: AppColors.soft, borderRadius: BorderRadius.circular(14)),
+                          child: Text.rich(
+                            TextSpan(children: [TextSpan(text: '${c.de}\n', style: const TextStyle(fontWeight: FontWeight.w800)), TextSpan(text: c.cuerpo)]),
+                            style: const TextStyle(fontSize: 13.5, height: 1.45),
+                          ),
                         ),
-                        Text(hace(c.creado), style: AppText.pie),
+                        Padding(padding: const EdgeInsets.only(left: 4, top: 3), child: Text(hace(c.creado), style: AppText.pie)),
                       ],
                     ),
                   ),
@@ -584,14 +1134,19 @@ class _ComentariosState extends State<_Comentarios> {
   }
 }
 
-/// Publicar un anuncio (hoja): titulo, texto, para quien, evento opcional y fotos.
-Future<void> mostrarPublicar(BuildContext context, WidgetRef ref) {
-  return mostrarHoja<void>(context, titulo: 'Publicar', constructor: (_) => _Publicar(ref: ref));
+// ---------------------------------------------------------------- publicar
+
+/// Publicar un anuncio (hoja): titulo, texto, para quien, evento, encuesta, lectura obligatoria y fotos.
+Future<void> mostrarPublicar(BuildContext context, WidgetRef ref, {bool evento = false, bool encuesta = false, bool conFoto = false}) {
+  return mostrarHoja<void>(context, titulo: 'Publicar', constructor: (_) => _Publicar(ref: ref, evento: evento, encuesta: encuesta, conFoto: conFoto));
 }
 
 class _Publicar extends StatefulWidget {
-  const _Publicar({required this.ref});
+  const _Publicar({required this.ref, required this.evento, required this.encuesta, required this.conFoto});
   final WidgetRef ref;
+  final bool evento;
+  final bool encuesta;
+  final bool conFoto;
   @override
   State<_Publicar> createState() => _PublicarState();
 }
@@ -602,11 +1157,21 @@ class _PublicarState extends State<_Publicar> {
   final _lugar = TextEditingController();
   int? _areaId;
   bool _empresa = true;
-  bool _evento = false;
+  late bool _evento = widget.evento;
   DateTime? _fecha;
   TimeOfDay _hora = const TimeOfDay(hour: 10, minute: 0);
+  late bool _encuesta = widget.encuesta;
+  final _opciones = [TextEditingController(), TextEditingController()];
+  DateTime? _cierra;
+  bool _lecturaObligatoria = false;
   final _fotos = <Uint8List>[];
   bool _enviando = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.conFoto) WidgetsBinding.instance.addPostFrameCallback((_) => _foto());
+  }
 
   Future<void> _foto() async {
     final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 80);
@@ -620,6 +1185,11 @@ class _PublicarState extends State<_Publicar> {
       mostrarToast(context, 'Escribe el título y el texto');
       return;
     }
+    final opciones = _opciones.map((c) => c.text.trim()).where((t) => t.isNotEmpty).toList();
+    if (_encuesta && opciones.length < 2) {
+      mostrarToast(context, 'La encuesta necesita al menos 2 opciones');
+      return;
+    }
     setState(() => _enviando = true);
     try {
       DateTime? cuando;
@@ -628,10 +1198,17 @@ class _PublicarState extends State<_Publicar> {
         'titulo': _titulo.text.trim(),
         'cuerpo': _cuerpo.text.trim(),
         'areaId': _empresa ? null : _areaId,
+        'lecturaObligatoria': _lecturaObligatoria,
         if (_fotos.isNotEmpty) 'fotos': [for (final f in _fotos) {'mime': 'image/jpeg', 'base64': base64Encode(f)}],
         if (cuando != null) 'eventoFecha': cuando.toUtc().toIso8601String(),
         if (_evento && _lugar.text.trim().isNotEmpty) 'eventoLugar': _lugar.text.trim(),
+        if (_encuesta)
+          'encuesta': {
+            'opciones': opciones,
+            'cierra': _cierra == null ? null : DateTime(_cierra!.year, _cierra!.month, _cierra!.day, 23, 59).toUtc().toIso8601String(),
+          },
       });
+      widget.ref.read(usoProvider).accion('anuncio.publicar', detalle: _encuesta ? 'encuesta' : (_evento ? 'evento' : (_fotos.isNotEmpty ? 'foto' : 'texto')));
       widget.ref.invalidate(feedProvider);
       widget.ref.invalidate(areasAnunciosProvider);
       if (mounted) {
@@ -658,7 +1235,7 @@ class _PublicarState extends State<_Publicar> {
       children: [
         Campo(etiqueta: 'Título', child: Entrada(controlador: _titulo, hint: 'De qué se trata', autofocus: true)),
         const SizedBox(height: 14),
-        Campo(etiqueta: 'Texto', child: Entrada(controlador: _cuerpo, lineas: 4, hint: 'Cuéntale al equipo…')),
+        Campo(etiqueta: 'Texto', child: Entrada(controlador: _cuerpo, lineas: 4, hint: 'Cuéntale al equipo… (pega un enlace de YouTube para un video)')),
         const SizedBox(height: 14),
         Campo(
           etiqueta: 'Para quién',
@@ -710,6 +1287,54 @@ class _PublicarState extends State<_Publicar> {
           const SizedBox(height: 10),
           Campo(etiqueta: 'Lugar', child: Entrada(controlador: _lugar, hint: 'Sala de reuniones')),
         ],
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            const Expanded(child: Text('Es una encuesta', style: TextStyle(fontWeight: FontWeight.w800))),
+            Interruptor(valor: _encuesta, etiqueta: 'Es una encuesta', alCambiar: (v) => setState(() => _encuesta = v)),
+          ],
+        ),
+        if (_encuesta) ...[
+          const SizedBox(height: 8),
+          for (final (i, c) in _opciones.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  Expanded(child: Entrada(controlador: c, hint: 'Opción ${i + 1}')),
+                  if (_opciones.length > 2) BotonIcono(Icons.close_rounded, etiqueta: 'Quitar opción', tam: 18, alTocar: () => setState(() => _opciones.removeAt(i))),
+                ],
+              ),
+            ),
+          Row(
+            children: [
+              if (_opciones.length < 5) Enlace('+ Otra opción', alTocar: () => setState(() => _opciones.add(TextEditingController()))),
+              const Spacer(),
+              Enlace(
+                _cierra == null ? 'Sin cierre' : 'Cierra el ${diaCorto(iso(_cierra!))}',
+                alTocar: () async {
+                  final d = await showDatePicker(context: context, initialDate: DateTime.now().add(const Duration(days: 3)), firstDate: DateTime.now(), lastDate: DateTime(2035));
+                  if (d != null) setState(() => _cierra = d);
+                },
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Lectura obligatoria', style: TextStyle(fontWeight: FontWeight.w800)),
+                  Text('Cada persona confirma que lo leyó', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.mute)),
+                ],
+              ),
+            ),
+            Interruptor(valor: _lecturaObligatoria, etiqueta: 'Lectura obligatoria', alCambiar: (v) => setState(() => _lecturaObligatoria = v)),
+          ],
+        ),
         const SizedBox(height: 14),
         Row(
           children: [

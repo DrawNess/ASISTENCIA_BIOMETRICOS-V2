@@ -14,6 +14,7 @@ import '../../core/preferencias.dart';
 import '../../core/widgets/widgets.dart';
 import '../shell/shell_page.dart';
 import 'cuenta_sheet.dart';
+import 'finanzas_config.dart';
 
 /// Configuracion (seccion 7.11), por secciones: foto, datos personales,
 /// notificaciones, asistencia, seguridad, preferencias y acerca de.
@@ -203,7 +204,7 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
           const _H3('Seguridad'),
           _Caja(
             children: [
-              _Sw('Ingresar con huella o rostro', 'Al abrir la app', prefs.huellaAlEntrar, (v) async {
+              _Sw('Ingresar con huella o rostro', 'Al abrir la app y al volver después de 5 minutos', prefs.huellaAlEntrar, (v) async {
                 if (v && !await _puedeHuella()) {
                   if (context.mounted) mostrarToast(context, 'Este celular no tiene huella ni rostro configurados');
                   return;
@@ -217,6 +218,11 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
               }),
             ],
           ),
+          // Prestamos y anticipos (RR.HH. con el permiso finanzas.reglas, ADR-074)
+          if (u != null && u.tiene('finanzas.reglas')) ...[
+            const _H3('Préstamos y anticipos · RR.HH.'),
+            const ReglasFinanzasSeccion(),
+          ],
           // Preferencias
           const _H3('Preferencias'),
           _Caja(

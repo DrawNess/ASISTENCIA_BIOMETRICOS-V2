@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
 import '../../core/data/repos.dart';
+import '../../core/data/sesion.dart';
 import '../../core/notificaciones_locales.dart';
+import '../bienvenida/bienvenida.dart';
 import '../marcar/marcar_sheet.dart';
 import 'agua_nav_bar.dart';
 import 'app_header.dart';
@@ -22,9 +24,17 @@ class ShellPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final posicion = _posicionDeRama[shell.currentIndex];
+    // Para RR.HH. el boton central es "Equipo" (brief 5): abre el horario de todos.
+    final equipo = ref.watch(usuarioProvider)?.veTodaLaEmpresa ?? false;
     // Cada vez que llega la semana (al abrir, al refrescar), se reprograman los recordatorios.
     ref.listen(semanaProvider, (_, s) {
       if (s.hasValue) programarRecordatorios(ref);
+    });
+    // Despues del primer ingreso con contrasena: "¿Quieres entrar con tu huella la proxima vez?".
+    ref.listen(preguntarHuellaProvider, (_, v) {
+      if (!v) return;
+      ref.read(preguntarHuellaProvider.notifier).set(false);
+      preguntarHuella(context, ref);
     });
     return Scaffold(
       backgroundColor: AppColors.surface,
@@ -43,11 +53,12 @@ class ShellPage extends ConsumerWidget {
                     bottom: 0,
                     child: AguaNavBar(
                       indice: posicion,
+                      equipo: equipo,
                       alElegir: (i) {
                         final rama = _ramaDePosicion[i];
                         if (rama != null) shell.goBranch(rama, initialLocation: rama == shell.currentIndex);
                       },
-                      alMarcar: () => abrirMarcar(context, ref),
+                      alMarcar: () => equipo ? context.push('/equipo') : abrirMarcar(context, ref),
                     ),
                   ),
                 ],
@@ -61,15 +72,18 @@ class ShellPage extends ConsumerWidget {
 }
 
 /// Las pantallas fuera de las pestanas (perfil, configuracion, nueva solicitud,
-/// buscar): cabecera con flecha y titulo, y la barra "Agua" sin gota.
+/// buscar): cabecera con flecha y titulo, y la barra "Agua" sin gota (o con la
+/// gota en `indice`: Equipo, para RR.HH., la lleva al centro).
 class PaginaConBarra extends ConsumerWidget {
-  const PaginaConBarra({super.key, required this.titulo, required this.child, this.acciones = const []});
+  const PaginaConBarra({super.key, required this.titulo, required this.child, this.acciones = const [], this.indice = -1});
   final String titulo;
   final Widget child;
   final List<Widget> acciones;
+  final int indice;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final equipo = ref.watch(usuarioProvider)?.veTodaLaEmpresa ?? false;
     return Scaffold(
       backgroundColor: AppColors.surface,
       body: SafeArea(
@@ -100,9 +114,10 @@ class PaginaConBarra extends ConsumerWidget {
                     right: 0,
                     bottom: 0,
                     child: AguaNavBar(
-                      indice: -1,
+                      indice: indice,
+                      equipo: equipo,
                       alElegir: (i) => context.go(posicionesNav[i].ruta == '/registro' ? '/registro/asistencia' : posicionesNav[i].ruta),
-                      alMarcar: () => abrirMarcar(context, ref),
+                      alMarcar: () => equipo ? (indice == 2 ? null : context.push('/equipo')) : abrirMarcar(context, ref),
                     ),
                   ),
                 ],

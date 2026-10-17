@@ -10,8 +10,11 @@ import '../../core/utils/fechas.dart';
 import '../../core/widgets/widgets.dart';
 import 'anuncios_repo.dart';
 
-/// Las reacciones que acepta la API (anuncios.service.ts).
-const emojisReaccion = ['👍', '❤️', '🎉', '🙌', '😂', '😮', '😢', '☕'];
+/// Las reacciones que acepta la API (anuncios.service.ts, EMOJIS).
+const emojisReaccion = ['👍', '❤️', '🎉', '👏', '😂', '😄', '🙌', '☕'];
+
+/// Las cinco de la barra que sale al mantener el corazon (brief 7.3).
+const emojisRapidos = ['👍', '❤️', '🎉', '👏', '😂'];
 
 /// La tarjeta del tablon de Inicio (`.an`, formato de la web): titulo azul con
 /// chinche, autor y hace cuanto, chips de fecha y lugar, texto, foto con "+N",
@@ -155,7 +158,19 @@ class _TablonCardState extends ConsumerState<TablonCard> {
             ),
           ],
           const SizedBox(height: 10),
-          Text(a.cuerpo, style: const TextStyle(fontSize: 14, height: 1.55), maxLines: 6, overflow: TextOverflow.ellipsis),
+          Text(a.cuerpoSinVideo.isEmpty ? a.cuerpo : a.cuerpoSinVideo, style: const TextStyle(fontSize: 14, height: 1.55), maxLines: 6, overflow: TextOverflow.ellipsis),
+          // Encuesta y lectura obligatoria (ADR-075): el tablon solo lo señala; se vota y se confirma en Anuncios.
+          if (a.esEncuesta || a.lecturaObligatoria) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                if (a.esEncuesta) StatusChip('Encuesta · ${a.encuesta!.total} ${a.encuesta!.total == 1 ? 'voto' : 'votos'}', tono: TonoChip.pur, icono: const Icon(Icons.bar_chart_rounded)),
+                if (a.lecturaObligatoria) StatusChip(a.lectura?.yoLei == true ? 'Lectura confirmada' : 'Lectura obligatoria', tono: a.lectura?.yoLei == true ? TonoChip.grn : TonoChip.blu, icono: const Icon(Icons.push_pin_outlined)),
+              ],
+            ),
+          ],
           if (a.fotos.isNotEmpty) ...[
             const SizedBox(height: 10),
             ClipRRect(

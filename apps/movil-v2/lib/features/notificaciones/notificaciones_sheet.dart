@@ -32,6 +32,7 @@ Future<void> mostrarNotificaciones(BuildContext context, WidgetRef ref) async {
   final anuncio = p['anuncioId'] != null ? '/anuncios?id=${entero(p['anuncioId'])}' : '/anuncios';
   return switch (n.plantilla) {
     'permiso_pendiente' => (titulo: 'Permiso por aprobar', detalle: '$de pide ${tipo ?? 'un permiso'}.', color: AppColors.ora, ruta: bandeja),
+    'recordar_marcar' => (titulo: 'Recuerda marcar', detalle: '$de te recuerda marcar tu asistencia de hoy.', color: AppColors.ora, ruta: '/registro/asistencia'),
     'permiso_pendiente_rrhh' => (titulo: 'Permiso espera a RR.HH.', detalle: 'La solicitud de $de (${tipo ?? 'permiso'}) espera la revisión final.', color: AppColors.ora, ruta: bandeja),
     'permiso_avanza' => (titulo: 'Tu permiso avanza', detalle: 'Tu solicitud${tipo != null ? ' de $tipo' : ''} pasó a la siguiente etapa.', color: AppColors.blue, ruta: permisos),
     'permiso_aprobado' => (titulo: 'Permiso aprobado', detalle: 'Tu solicitud${tipo != null ? ' de $tipo' : ''} fue aprobada.', color: AppColors.grn, ruta: permisos),

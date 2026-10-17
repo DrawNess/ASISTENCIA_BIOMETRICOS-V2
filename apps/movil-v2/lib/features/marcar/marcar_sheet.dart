@@ -12,6 +12,7 @@ import '../../app/theme.dart';
 import '../../core/data/api.dart';
 import '../../core/data/modelos.dart';
 import '../../core/data/repos.dart';
+import '../../core/uso.dart';
 import '../../core/data/sesion.dart';
 import '../../core/preferencias.dart';
 import '../../core/utils/fechas.dart';
@@ -170,6 +171,7 @@ class _HojaMarcarState extends ConsumerState<_HojaMarcar> {
         'foto': {'mime': _mime(f), 'base64': base64Encode(f)},
       });
       refrescarTodo(ref);
+      ref.read(usoProvider).accion('marcar', detalle: _queMarco());
       if (mounted) {
         setState(() => _hecho = r);
         mostrarToast(context, '${_queMarco()} marcada a las ${texto(r['hora']) ?? ''}');

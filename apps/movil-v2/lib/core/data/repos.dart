@@ -161,12 +161,27 @@ final celebracionesProvider = FutureProvider<List<ItemAgenda>>((ref) async {
   return items;
 });
 
-/// "Mi equipo hoy" (solo con reportes.ver).
+/// La tarjeta de equipo del Inicio (brief 7.13): los numeros de hoy de mi equipo (jefe) o de toda la empresa (RR.HH.).
 final equipoHoyProvider = FutureProvider<EquipoHoy?>((ref) async {
   final u = ref.watch(usuarioProvider);
   if (u == null || !u.veEquipo) return null;
   final hoy = await ref.watch(hoyProvider.future);
-  return EquipoHoy.desde(await ref.watch(apiProvider).get<Json>('/dashboard/metricas', query: {'dia': hoy}));
+  return EquipoHoy.desde(await ref.watch(apiProvider).get<Json>('/equipo/hoy', query: {'dia': hoy}));
+});
+
+/// Un dia del equipo, persona por persona (En vivo y Por dia). Hoy se vuelve a pedir cada minuto.
+final equipoAsistenciaProvider = FutureProvider.family<AsistenciaEquipo, String>((ref, fecha) async {
+  final hoy = await ref.watch(hoyProvider.future);
+  if (fecha == hoy) {
+    final t = Timer(const Duration(seconds: 60), ref.invalidateSelf);
+    ref.onDispose(t.cancel);
+  }
+  return AsistenciaEquipo.desde(await ref.watch(apiProvider).get<Json>('/equipo/asistencia', query: {'fecha': fecha}));
+});
+
+/// La semana del equipo que contiene `desde`: la llegada de cada persona por dia.
+final equipoSemanaProvider = FutureProvider.family<SemanaEquipo, String>((ref, desde) async {
+  return SemanaEquipo.desde(await ref.watch(apiProvider).get<Json>('/equipo/semana', query: {'desde': desde}));
 });
 
 final documentosProvider = FutureProvider<List<Documento>>((ref) async {
@@ -221,4 +236,6 @@ void refrescarTodo(WidgetRef ref) {
   ref.invalidate(tareasProvider);
   ref.invalidate(agendaMesProvider);
   ref.invalidate(equipoHoyProvider);
+  ref.invalidate(equipoAsistenciaProvider);
+  ref.invalidate(equipoSemanaProvider);
 }

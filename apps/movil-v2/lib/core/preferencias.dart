@@ -8,7 +8,8 @@ class Preferencias {
     this.recordarEntrada = true,
     this.recordarSalida = true,
     this.huellaAlMarcar = false,
-    this.huellaAlEntrar = false,
+    this.huellaAlEntrar = true,
+    this.huellaPreguntada = false,
     this.tema = 'Sistema',
     this.letra = 'Normal',
     this.cargadas = false,
@@ -17,7 +18,12 @@ class Preferencias {
   final bool recordarEntrada;
   final bool recordarSalida;
   final bool huellaAlMarcar;
+
+  /// "Ingresar con huella o rostro" (7.0a): prendido por defecto.
   final bool huellaAlEntrar;
+
+  /// Si ya se pregunto, despues del primer ingreso, si quiere entrar con la huella.
+  final bool huellaPreguntada;
   final String tema;
   final String letra;
   final bool cargadas;
@@ -33,6 +39,7 @@ class Preferencias {
     bool? recordarSalida,
     bool? huellaAlMarcar,
     bool? huellaAlEntrar,
+    bool? huellaPreguntada,
     String? tema,
     String? letra,
     bool? cargadas,
@@ -41,6 +48,7 @@ class Preferencias {
     recordarSalida: recordarSalida ?? this.recordarSalida,
     huellaAlMarcar: huellaAlMarcar ?? this.huellaAlMarcar,
     huellaAlEntrar: huellaAlEntrar ?? this.huellaAlEntrar,
+    huellaPreguntada: huellaPreguntada ?? this.huellaPreguntada,
     tema: tema ?? this.tema,
     letra: letra ?? this.letra,
     cargadas: cargadas ?? this.cargadas,
@@ -60,19 +68,29 @@ class PreferenciasNotifier extends Notifier<Preferencias> {
       recordarEntrada: p.getBool('pref.recordarEntrada') ?? true,
       recordarSalida: p.getBool('pref.recordarSalida') ?? true,
       huellaAlMarcar: p.getBool('pref.huellaAlMarcar') ?? false,
-      huellaAlEntrar: p.getBool('pref.huellaAlEntrar') ?? false,
+      huellaAlEntrar: p.getBool('pref.huellaAlEntrar') ?? true,
+      huellaPreguntada: p.getBool('pref.huellaPreguntada') ?? false,
       tema: p.getString('pref.tema') ?? 'Sistema',
       letra: p.getString('pref.letra') ?? 'Normal',
       cargadas: true,
     );
   }
 
-  Future<void> fijar({bool? recordarEntrada, bool? recordarSalida, bool? huellaAlMarcar, bool? huellaAlEntrar, String? tema, String? letra}) async {
+  Future<void> fijar({
+    bool? recordarEntrada,
+    bool? recordarSalida,
+    bool? huellaAlMarcar,
+    bool? huellaAlEntrar,
+    bool? huellaPreguntada,
+    String? tema,
+    String? letra,
+  }) async {
     state = state.copiar(
       recordarEntrada: recordarEntrada,
       recordarSalida: recordarSalida,
       huellaAlMarcar: huellaAlMarcar,
       huellaAlEntrar: huellaAlEntrar,
+      huellaPreguntada: huellaPreguntada,
       tema: tema,
       letra: letra,
     );
@@ -81,6 +99,7 @@ class PreferenciasNotifier extends Notifier<Preferencias> {
     await p.setBool('pref.recordarSalida', state.recordarSalida);
     await p.setBool('pref.huellaAlMarcar', state.huellaAlMarcar);
     await p.setBool('pref.huellaAlEntrar', state.huellaAlEntrar);
+    await p.setBool('pref.huellaPreguntada', state.huellaPreguntada);
     await p.setString('pref.tema', state.tema);
     await p.setString('pref.letra', state.letra);
   }

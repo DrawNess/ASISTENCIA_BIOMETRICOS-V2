@@ -14,7 +14,7 @@ import '../data/modelos.dart';
 
 // ---------------------------------------------------------------- chips
 
-enum TonoChip { ora, grn, blu, yel, pur, gry, pnk }
+enum TonoChip { ora, grn, blu, yel, pur, gry, pnk, red }
 
 /// `.chip`: pildora de 24 de alto, 12 w800.
 class StatusChip extends StatelessWidget {
@@ -33,6 +33,7 @@ class StatusChip extends StatelessWidget {
     TonoChip.pur => (AppColors.purBg, AppColors.purInk),
     TonoChip.pnk => (AppColors.pnkBg, AppColors.pnk),
     TonoChip.gry => (AppColors.gryBg, AppColors.gryInk),
+    TonoChip.red => (const Color(0xFFFDECEC), const Color(0xFFC62828)),
   };
 
   @override

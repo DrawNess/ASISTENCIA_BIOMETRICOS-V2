@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/data/sesion.dart';
+import '../core/uso.dart';
 import '../features/agenda/agenda_page.dart';
 import '../features/anuncios/anuncios_page.dart';
 import '../features/buscar/buscar_page.dart';
 import '../features/cuenta/config_page.dart';
+import '../features/equipo/equipo_page.dart';
 import '../features/inicio/inicio_page.dart';
 import '../features/login/login_page.dart';
 import '../features/perfil/perfil_page.dart';
@@ -21,6 +23,14 @@ final _raiz = GlobalKey<NavigatorState>();
 final routerProvider = Provider<GoRouter>((ref) {
   final avisador = _Avisador(ref);
   ref.onDispose(avisador.dispose);
+  final uso = ref.read(usoProvider);
+  final router = _armar(ref, avisador);
+  // Cada pantalla que se abre queda en la medicion de uso (ADR-072).
+  router.routerDelegate.addListener(() => uso.pantalla(router.routerDelegate.currentConfiguration.uri.path));
+  return router;
+});
+
+GoRouter _armar(Ref ref, Listenable avisador) {
   return GoRouter(
     navigatorKey: _raiz,
     initialLocation: '/inicio',
@@ -54,17 +64,21 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: '/registro/permisos',
                 builder: (_, s) => RegistroPage(pestana: 1, subpestana: s.uri.queryParameters['tab']),
               ),
+              // "Mi equipo" (jefe): la asistencia de su gente, dentro de Registro (brief 7.13).
+              GoRoute(path: '/registro/equipo', builder: (_, _) => const RegistroPage(pestana: 2)),
             ],
           ),
         ],
       ),
+      // Equipo / Horario de todos (RR.HH. desde el boton central; el jefe tambien puede entrar).
+      GoRoute(path: '/equipo', parentNavigatorKey: _raiz, builder: (_, _) => const EquipoPage()),
       GoRoute(path: '/registro/permisos/nueva', parentNavigatorKey: _raiz, builder: (_, s) => NuevaSolicitudPage(tipo: s.uri.queryParameters['tipo'], fecha: s.uri.queryParameters['fecha'])),
       GoRoute(path: '/perfil', parentNavigatorKey: _raiz, builder: (_, s) => PerfilPage(pestana: s.uri.queryParameters['tab'])),
       GoRoute(path: '/config', parentNavigatorKey: _raiz, builder: (_, _) => const ConfigPage()),
       GoRoute(path: '/buscar', parentNavigatorKey: _raiz, builder: (_, _) => const BuscarPage()),
     ],
   );
-});
+}
 
 /// Avisa al router cuando cambia la sesion (para redirigir al login o al inicio).
 class _Avisador extends ChangeNotifier {

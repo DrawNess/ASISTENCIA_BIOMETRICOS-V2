@@ -31,12 +31,15 @@ const posicionesNav = [
 /// boton Marcar en el centro respira, y al tocarlo la gota viaja al centro,
 /// el boton pasa a azul y salen dos ondas.
 class AguaNavBar extends ConsumerStatefulWidget {
-  const AguaNavBar({super.key, required this.indice, required this.alElegir, required this.alMarcar});
+  const AguaNavBar({super.key, required this.indice, required this.alElegir, required this.alMarcar, this.equipo = false});
 
   /// 0..4, o -1 si la pantalla no es una pestana (la gota se esconde).
   final int indice;
   final ValueChanged<int> alElegir;
   final VoidCallback alMarcar;
+
+  /// Para RR.HH. el boton central es "Equipo" (icono de personas) y abre el horario de todos.
+  final bool equipo;
 
   @override
   ConsumerState<AguaNavBar> createState() => _AguaNavBarState();
@@ -231,7 +234,7 @@ class _AguaNavBarState extends ConsumerState<AguaNavBar> with TickerProviderStat
 
   Widget _celdaMarcar(bool marcando) => Semantics(
     button: true,
-    label: 'Marcar asistencia',
+    label: widget.equipo ? 'Equipo' : 'Marcar asistencia',
     child: InkWell(
       onTap: _tocarMarcar,
       splashColor: Colors.white24,
@@ -241,8 +244,8 @@ class _AguaNavBarState extends ConsumerState<AguaNavBar> with TickerProviderStat
         child: Align(
           alignment: Alignment.bottomCenter,
           child: Text(
-            'Marcar',
-            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: Colors.white.withValues(alpha: marcando ? 1 : .75)),
+            widget.equipo ? 'Equipo' : 'Marcar',
+            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: Colors.white.withValues(alpha: marcando || widget.indice == 2 ? 1 : .75)),
           ),
         ),
       ),
@@ -250,12 +253,14 @@ class _AguaNavBarState extends ConsumerState<AguaNavBar> with TickerProviderStat
   );
 
   Widget _fab(bool marcando, bool reducir) {
-    final respira = marcando || reducir ? 1.0 : 1 + .06 * (.5 - .5 * math.cos(_respira.value * 2 * math.pi));
+    // En Equipo (RR.HH.) el boton queda azul, como cuando se esta marcando.
+    final activo = marcando || (widget.equipo && widget.indice == 2);
+    final respira = activo || reducir ? 1.0 : 1 + .06 * (.5 - .5 * math.cos(_respira.value * 2 * math.pi));
     return Transform.scale(
       scale: respira,
       child: Semantics(
         button: true,
-        label: 'Marcar asistencia',
+        label: widget.equipo ? 'Equipo' : 'Marcar asistencia',
         child: Material(
           color: Colors.transparent,
           shape: const CircleBorder(),
@@ -266,14 +271,14 @@ class _AguaNavBarState extends ConsumerState<AguaNavBar> with TickerProviderStat
               duration: reducir ? Duration.zero : const Duration(milliseconds: 350),
               curve: AppCurves.ease,
               decoration: BoxDecoration(
-                color: marcando ? AppColors.blue : Colors.white,
+                color: activo ? AppColors.blue : Colors.white,
                 shape: BoxShape.circle,
                 boxShadow: const [
                   BoxShadow(color: AppColors.blue, spreadRadius: 4),
                   BoxShadow(color: Color(0x590B4DB5), blurRadius: 18, offset: Offset(0, 8)),
                 ],
               ),
-              child: Icon(Icons.access_time_rounded, size: 24, color: marcando ? Colors.white : AppColors.blue),
+              child: Icon(widget.equipo ? Icons.groups_rounded : Icons.access_time_rounded, size: 24, color: activo ? Colors.white : AppColors.blue),
             ),
           ),
         ),
