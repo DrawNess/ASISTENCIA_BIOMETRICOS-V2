@@ -1,0 +1,208 @@
+<p class="text-gx-muted mb-4 text-sm">
+  Quién entra a la app del celular y a la web, a qué pantallas, qué hace y qué errores ve. Sirve para saber
+  cuánto se usa y qué tanto está funcionando. Solo lo ve el admin.
+</p>
+
+<div class="mb-4 flex flex-wrap items-center gap-2">
+  <span class="text-gx-muted text-xs font-semibold">Período</span>
+  @for (d of periodos; track d) {
+    <p-button [label]="d + ' días'" size="small" [outlined]="dias() !== d" (onClick)="cargar(d)" />
+  }
+  @if (resumen(); as r) {
+    <span class="text-gx-muted ml-auto text-xs">
+      Desde el {{ r.desde | date: 'dd/MM/yy' }} · lo guardado dura un año
+    </span>
+  }
+</div>
+
+@if (cargando() && !resumen()) {
+  <p class="text-gx-muted py-8 text-center text-sm">Cargando…</p>
+}
+
+@if (resumen(); as r) {
+  <div class="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+    <div class="gx-card p-4">
+      <div class="text-gx-muted text-xs font-semibold">Personas activas hoy</div>
+      <div class="text-2xl font-bold tabular-nums">{{ r.activos.todos.hoy }}</div>
+      <div class="text-gx-muted text-xs tabular-nums">app {{ r.activos.app.hoy }} · web {{ r.activos.web.hoy }}</div>
+    </div>
+    <div class="gx-card p-4">
+      <div class="text-gx-muted text-xs font-semibold">Últimos 7 días</div>
+      <div class="text-2xl font-bold tabular-nums">{{ r.activos.todos.semana }}</div>
+      <div class="text-gx-muted text-xs tabular-nums">app {{ r.activos.app.semana }} · web {{ r.activos.web.semana }}</div>
+    </div>
+    <div class="gx-card p-4">
+      <div class="text-gx-muted text-xs font-semibold">Últimos 30 días</div>
+      <div class="text-2xl font-bold tabular-nums">{{ r.activos.todos.mes }}</div>
+      <div class="text-gx-muted text-xs tabular-nums">app {{ r.activos.app.mes }} · web {{ r.activos.web.mes }}</div>
+    </div>
+    <div class="gx-card p-4">
+      <div class="text-gx-muted text-xs font-semibold">Con la app en el celular</div>
+      <div class="text-2xl font-bold tabular-nums">{{ r.conApp }} <span class="text-gx-muted text-base font-semibold">de {{ r.personal }}</span></div>
+      <div class="text-gx-muted text-xs tabular-nums">{{ porcentajeApp() }} % de las cuentas activas</div>
+    </div>
+  </div>
+
+  <div class="gx-card mb-4 p-4">
+    <h3 class="mb-2 text-sm font-semibold">Personas por día</h3>
+    <div style="height: 260px">
+      <p-chart type="line" [data]="grafico()" [options]="opciones" height="260px" />
+    </div>
+  </div>
+
+  <div class="mb-4 grid gap-4 lg:grid-cols-2">
+    <div class="gx-card p-0! overflow-x-auto">
+      <h3 class="px-4 pt-4 pb-2 text-sm font-semibold">Pantallas más abiertas</h3>
+      <p-table [value]="r.pantallas">
+        <ng-template #header>
+          <tr>
+            <th>Pantalla</th>
+            <th style="width: 5rem">Dónde</th>
+            <th class="text-right" style="width: 6rem">Veces</th>
+            <th class="text-right" style="width: 6rem">Personas</th>
+          </tr>
+        </ng-template>
+        <ng-template #body let-p>
+          <tr>
+            <td>{{ pantalla(p.nombre) }}</td>
+            <td>{{ cliente(p.cliente) }}</td>
+            <td class="text-right tabular-nums">{{ p.veces }}</td>
+            <td class="text-right tabular-nums">{{ p.personas }}</td>
+          </tr>
+        </ng-template>
+        <ng-template #emptymessage>
+          <tr>
+            <td colspan="4" class="text-gx-muted py-6 text-center">Todavía no hay nada en este período</td>
+          </tr>
+        </ng-template>
+      </p-table>
+    </div>
+
+    <div class="gx-card p-0! overflow-x-auto">
+      <h3 class="px-4 pt-4 pb-2 text-sm font-semibold">Qué hacen</h3>
+      <p-table [value]="r.acciones">
+        <ng-template #header>
+          <tr>
+            <th>Acción</th>
+            <th style="width: 5rem">Dónde</th>
+            <th class="text-right" style="width: 6rem">Veces</th>
+            <th class="text-right" style="width: 6rem">Personas</th>
+          </tr>
+        </ng-template>
+        <ng-template #body let-a>
+          <tr>
+            <td>{{ accion(a.nombre) }}</td>
+            <td>{{ cliente(a.cliente) }}</td>
+            <td class="text-right tabular-nums">{{ a.veces }}</td>
+            <td class="text-right tabular-nums">{{ a.personas }}</td>
+          </tr>
+        </ng-template>
+        <ng-template #emptymessage>
+          <tr>
+            <td colspan="4" class="text-gx-muted py-6 text-center">Sin acciones registradas en este período</td>
+          </tr>
+        </ng-template>
+      </p-table>
+    </div>
+
+    <div class="gx-card p-0! overflow-x-auto">
+      <h3 class="px-4 pt-4 pb-2 text-sm font-semibold">Errores que vieron</h3>
+      <p-table [value]="r.errores">
+        <ng-template #header>
+          <tr>
+            <th>Pedido</th>
+            <th style="width: 7rem">Qué pasó</th>
+            <th style="width: 5rem">Dónde</th>
+            <th class="text-right" style="width: 5rem">Veces</th>
+            <th style="width: 8rem">Último</th>
+          </tr>
+        </ng-template>
+        <ng-template #body let-e>
+          <tr>
+            <td><span class="font-mono text-xs">{{ e.nombre }}</span></td>
+            <td class="text-xs">{{ e.detalle ?? '—' }}</td>
+            <td>{{ cliente(e.cliente) }}</td>
+            <td class="text-right tabular-nums">{{ e.veces }}</td>
+            <td class="tabular-nums whitespace-nowrap text-xs">{{ e.ultimo | date: 'dd/MM/yy HH:mm' }}</td>
+          </tr>
+        </ng-template>
+        <ng-template #emptymessage>
+          <tr>
+            <td colspan="5" class="text-gx-muted py-6 text-center">Ningún error en este período</td>
+          </tr>
+        </ng-template>
+      </p-table>
+    </div>
+
+    <div class="gx-card p-0! overflow-x-auto">
+      <h3 class="px-4 pt-4 pb-2 text-sm font-semibold">Por área</h3>
+      <p-table [value]="r.porArea">
+        <ng-template #header>
+          <tr>
+            <th>Área</th>
+            <th class="text-right" style="width: 6rem">Cuentas</th>
+            <th class="text-right" style="width: 6rem">Activas</th>
+            <th class="text-right" style="width: 6rem">Con la app</th>
+          </tr>
+        </ng-template>
+        <ng-template #body let-a>
+          <tr>
+            <td>{{ a.area }}</td>
+            <td class="text-right tabular-nums">{{ a.personal }}</td>
+            <td class="text-right tabular-nums">{{ a.activos }}</td>
+            <td class="text-right tabular-nums">{{ a.app }}</td>
+          </tr>
+        </ng-template>
+      </p-table>
+      @if (r.versiones.length) {
+        <div class="border-gx-line border-t px-4 py-3 text-xs">
+          <span class="text-gx-muted font-semibold">Versiones de la app (30 días):</span>
+          @for (v of r.versiones; track v.version) {
+            <span class="bg-gx-active text-gx-primary ml-2 rounded px-2 py-0.5 font-mono">{{ v.version }} · {{ v.personas }}</span>
+          }
+        </div>
+      }
+    </div>
+  </div>
+
+  <h3 class="mb-2 text-sm font-semibold">Persona por persona</h3>
+  <div class="gx-card p-0! overflow-x-auto">
+    <p-table [value]="personas()" [loading]="cargando()" sortMode="single" [scrollable]="true">
+      <ng-template #header>
+        <tr>
+          <th pSortableColumn="nombre">Persona <p-sortIcon field="nombre" /></th>
+          <th pSortableColumn="area">Área <p-sortIcon field="area" /></th>
+          <th pSortableColumn="ultimoApp" style="width: 9rem">Última vez en la app <p-sortIcon field="ultimoApp" /></th>
+          <th pSortableColumn="ultimoWeb" style="width: 9rem">Última vez en la web <p-sortIcon field="ultimoWeb" /></th>
+          <th pSortableColumn="diasActivos" class="text-right" style="width: 6rem">Días activos <p-sortIcon field="diasActivos" /></th>
+          <th pSortableColumn="pantallas" class="text-right" style="width: 6rem">Pantallas <p-sortIcon field="pantallas" /></th>
+          <th pSortableColumn="acciones" class="text-right" style="width: 6rem">Acciones <p-sortIcon field="acciones" /></th>
+          <th pSortableColumn="errores" class="text-right" style="width: 5rem">Errores <p-sortIcon field="errores" /></th>
+          <th>Lo que más abre</th>
+          <th style="width: 6rem">Versión</th>
+          <th>Celular</th>
+        </tr>
+      </ng-template>
+      <ng-template #body let-p>
+        <tr>
+          <td class="whitespace-nowrap">{{ p.nombre }}</td>
+          <td class="text-gx-muted text-xs">{{ p.area ?? '—' }}</td>
+          <td class="tabular-nums whitespace-nowrap text-xs">{{ p.ultimoApp ? (p.ultimoApp | date: 'dd/MM/yy HH:mm') : '—' }}</td>
+          <td class="tabular-nums whitespace-nowrap text-xs">{{ p.ultimoWeb ? (p.ultimoWeb | date: 'dd/MM/yy HH:mm') : '—' }}</td>
+          <td class="text-right tabular-nums">{{ p.diasActivos }}</td>
+          <td class="text-right tabular-nums">{{ p.pantallas }}</td>
+          <td class="text-right tabular-nums">{{ p.acciones }}</td>
+          <td class="text-right tabular-nums" [class.text-red-700]="p.errores > 0">{{ p.errores }}</td>
+          <td class="text-xs">{{ pantalla(p.pantallaTop) }}</td>
+          <td class="font-mono text-xs">{{ p.versionApp ?? '—' }}</td>
+          <td class="text-gx-muted text-xs">{{ p.celular ?? '—' }}</td>
+        </tr>
+      </ng-template>
+      <ng-template #emptymessage>
+        <tr>
+          <td colspan="11" class="text-gx-muted py-8 text-center">No hay cuentas activas</td>
+        </tr>
+      </ng-template>
+    </p-table>
+  </div>
+}

@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { UsoService } from './uso.service';
 
 const API = '/api/v1';
 
@@ -134,27 +135,36 @@ export interface EmpleadoReporteDto {
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private readonly http = inject(HttpClient);
+  private readonly uso = inject(UsoService);
 
   get<T>(ruta: string, params?: Record<string, string | number | undefined>): Promise<T> {
     const limpio = Object.fromEntries(
       Object.entries(params ?? {}).filter(([, v]) => v !== undefined && v !== ''),
     ) as Record<string, string | number>;
-    return firstValueFrom(this.http.get<T>(`${API}${ruta}`, { params: limpio }));
+    return this.vigilado('GET', ruta, firstValueFrom(this.http.get<T>(`${API}${ruta}`, { params: limpio })));
   }
 
   post<T>(ruta: string, body: unknown): Promise<T> {
-    return firstValueFrom(this.http.post<T>(`${API}${ruta}`, body));
+    return this.vigilado('POST', ruta, firstValueFrom(this.http.post<T>(`${API}${ruta}`, body)));
   }
 
   patch<T>(ruta: string, body: unknown): Promise<T> {
-    return firstValueFrom(this.http.patch<T>(`${API}${ruta}`, body));
+    return this.vigilado('PATCH', ruta, firstValueFrom(this.http.patch<T>(`${API}${ruta}`, body)));
   }
 
   put<T>(ruta: string, body: unknown): Promise<T> {
-    return firstValueFrom(this.http.put<T>(`${API}${ruta}`, body));
+    return this.vigilado('PUT', ruta, firstValueFrom(this.http.put<T>(`${API}${ruta}`, body)));
   }
 
   del<T>(ruta: string): Promise<T> {
-    return firstValueFrom(this.http.delete<T>(`${API}${ruta}`));
+    return this.vigilado('DELETE', ruta, firstValueFrom(this.http.delete<T>(`${API}${ruta}`)));
+  }
+
+  /** Si el pedido falla por el servidor o la red, queda en la medicion de uso (ADR-072). */
+  private vigilado<T>(metodo: string, ruta: string, pedido: Promise<T>): Promise<T> {
+    return pedido.catch((e: unknown) => {
+      this.uso.fallo(metodo, ruta, e instanceof HttpErrorResponse ? e.status : 0);
+      throw e;
+    });
   }
 }

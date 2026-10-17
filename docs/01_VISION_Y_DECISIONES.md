@@ -3299,3 +3299,42 @@ que ningún dato guardado se compare con el texto viejo. La app vieja
 (`apps/movil`) no se tocó: la reemplaza `movil-v2`. Las ADR y guías
 anteriores conservan sus palabras. Las reglas están en
 [`05_DESIGN_SYSTEM.md`](05_DESIGN_SYSTEM.md), sección 9.
+
+## ADR-072 · Medición de uso de la app y la web (2026-10-17)
+
+**Contexto.** El usuario pidió (2026-10-17) "medir el uso por usuario, para
+nosotros; en la web solo para administradores: para medir uso y qué tanto está
+funcionando, en qué lugar entran más, para revisión e indicadores de
+desempeño". Hasta hoy solo quedaba `Usuario.ultimoLogin`, la sesión del
+celular (`ultimoUso`, una vez por hora) y la auditoría de acciones de
+negocio: no se sabía quién abre la app, qué pantallas usa ni qué errores ve.
+
+**Decisión.**
+- Una tabla `uso_evento` (persona, web o app, versión de la app, tipo,
+  nombre, detalle, cuándo pasó y cuándo llegó). Tres tipos: `pantalla` (la
+  ruta sin ids: `/permisos/:id`), `accion` (`marcar`, `solicitud.enviar`,
+  `solicitud.aprobar`, `anuncio.reaccion`, `historia.ver`...) y `error` (un
+  pedido a la API que falló por el servidor o la red: `GET /agenda` ·
+  `HTTP 503` o `sin conexión`; los 4xx son del usuario y no cuentan).
+- Cada cliente acumula y manda por lotes a `POST /uso`: la app cada minuto,
+  al llegar a 50 y al irse a segundo plano (antes guarda la cola por si el
+  sistema la cierra); la web cada minuto, al esconder la pestaña y al
+  cerrarla (`sendBeacon`). La sesión dice si es web o app; la app agrega su
+  versión.
+- Se guarda un año; un job diario borra lo más viejo.
+- Permiso nuevo `uso.ver`, fijo solo para el admin (como `sueldos.ver`):
+  nadie más puede verlo ni por ajustes. Pantalla: Configuración → Uso, con
+  el período (7, 30 o 90 días), personas activas hoy / 7 días / 30 días (app
+  y web), cuántas cuentas tienen la app en el celular, personas por día,
+  pantallas más abiertas, qué hacen, errores que vieron, por área, versiones
+  de la app y persona por persona (último acceso en la app y en la web, días
+  activos, lo que más abre, versión y celular).
+- Solo se guarda el nombre de la pantalla o de la acción: nunca lo que la
+  persona escribió, ni su ubicación, ni el contenido de lo que miró.
+
+**Consecuencias.** Un evento por pantalla abierta y por acción: unos miles
+de filas por mes, con índices por empresa y por persona. Si una pantalla
+nueva aparece en el cuadro con su ruta cruda, falta ponerle nombre en
+`uso-config.ts`. Las acciones de la web todavía no se registran (solo
+pantallas y errores); se suman cuando haga falta. Guía de la API para la app
+en [`30_API_APP_MOVIL.md`](30_API_APP_MOVIL.md), sección 12.

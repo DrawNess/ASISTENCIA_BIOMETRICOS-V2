@@ -17,6 +17,7 @@ import { HorasExtraConfig } from './horas-extra-config';
 import { TurnosHorarios } from './turnos-horarios';
 import { AuditoriaConfig } from './auditoria-config';
 import { IntegracionesConfig } from './integraciones-config';
+import { UsoConfig } from './uso-config';
 
 @Component({
   selector: 'app-configuracion',
@@ -36,6 +37,7 @@ import { IntegracionesConfig } from './integraciones-config';
     TurnosHorarios,
     AuditoriaConfig,
     IntegracionesConfig,
+    UsoConfig,
   ],
   template: `
     <div class="mb-6">
@@ -63,6 +65,9 @@ import { IntegracionesConfig } from './integraciones-config';
         @if (verIntegraciones()) {
           <p-tab value="integraciones">Integraciones</p-tab>
         }
+        @if (verUso()) {
+          <p-tab value="uso">Uso</p-tab>
+        }
       </p-tablist>
       <p-tabpanels>
         <p-tabpanel value="empresa"><app-empresa-config /></p-tabpanel>
@@ -81,6 +86,9 @@ import { IntegracionesConfig } from './integraciones-config';
         @if (verIntegraciones()) {
           <p-tabpanel value="integraciones"><app-integraciones-config /></p-tabpanel>
         }
+        @if (verUso()) {
+          <p-tabpanel value="uso"><app-uso-config /></p-tabpanel>
+        }
       </p-tabpanels>
     </p-tabs>
   `,
@@ -90,6 +98,8 @@ export class Configuracion {
   private readonly auth = inject(AuthService);
   /** Conectar con el ERP es solo para quien gestiona las integraciones (ADR-047). */
   protected readonly verIntegraciones = computed(() => this.auth.tiene('integraciones.gestionar'));
+  /** El uso de la app y la web lo mira solo el admin (ADR-072). */
+  protected readonly verUso = computed(() => this.auth.tiene('uso.ver'));
 
   constructor() {
     // ?tab=integraciones abre esa pestana (el aviso del control del ERP lleva ahi).

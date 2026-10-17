@@ -13,6 +13,7 @@ import { ApiService } from '../api.service';
 import { BrandingService } from '../branding.service';
 import { PomodoroService } from '../pomodoro.service';
 import { AvisosService } from '../avisos.service';
+import { UsoService } from '../uso.service';
 import { resolverAviso, type NotifDto } from '../avisos';
 import { CambiarPassword } from '../cambiar-password/cambiar-password';
 import { Avatar } from '../avatar';
@@ -179,6 +180,8 @@ export class Shell implements OnInit, OnDestroy {
     this.router.events.subscribe((e) => {
       if (e instanceof NavigationEnd) this.rutaActual.set(e.urlAfterRedirects);
     });
+    // Que pantallas abre cada persona (ADR-072): empieza con la sesion y sigue mientras dure.
+    inject(UsoService).iniciar();
     void this.marca.cargar();
     await this.refrescarBadges();
     this.timer = setInterval(() => void this.refrescarBadges(), 30_000);

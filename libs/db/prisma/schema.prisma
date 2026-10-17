@@ -163,6 +163,7 @@ model Empresa {
   vacacionAjustes VacacionAjuste[]
   usuarios        Usuario[]
   auditorias      Auditoria[]
+  usoEventos      UsoEvento[]
   documentos      Documento[]
   notificaciones  NotificacionOutbox[]
   ajustes         Ajuste[]
@@ -729,6 +730,7 @@ model Usuario {
   vacacionAjustes      VacacionAjuste[]     @relation("VacacionAjusteAutor")
   comandosCreados      ComandoDispositivo[] @relation("ComandoCreadoPor")
   auditorias           Auditoria[]
+  usoEventos           UsoEvento[]
   notificaciones       NotificacionOutbox[]
   tareasAsignadas      Tarea[]              @relation("TareaAsignado")
   tareasCreadas        Tarea[]              @relation("TareaCreadaPor")
@@ -890,6 +892,34 @@ model Auditoria {
 
   @@index([empresaId, cuando])
   @@map("auditoria")
+}
+
+/// Un uso de la app del celular o de la web (ADR-072): que pantalla abrio
+/// quien, que hizo (marcar, pedir, aprobar...) o que error vio, y cuando. Lo
+/// manda cada cliente por lotes; se guarda un anio y se mira en
+/// Configuracion → Uso (solo el admin).
+model UsoEvento {
+  id         Int           @id @default(autoincrement())
+  empresaId  Int           @map("empresa_id")
+  usuarioId  Int           @map("usuario_id")
+  cliente    ClienteSesion @default(web)
+  versionApp String?       @map("version_app")
+  /// pantalla | accion | error
+  tipo       String
+  /// La pantalla ('/inicio'), la accion ('marcar', 'solicitud.enviar') o la llamada que fallo ('GET /agenda').
+  nombre     String
+  detalle    String?
+  duracionMs Int?          @map("duracion_ms")
+  /// Cuando paso en el celular o el navegador.
+  en         DateTime      @db.Timestamptz(6)
+  recibido   DateTime      @default(now()) @db.Timestamptz(6)
+
+  empresa Empresa @relation(fields: [empresaId], references: [id])
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([empresaId, en])
+  @@index([usuarioId, en])
+  @@map("uso_evento")
 }
 
 /// Adelanto de sueldo (fase 7b, ADR-059): lo pide la persona, lo aprueba RRHH

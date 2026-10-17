@@ -232,6 +232,14 @@ export const PERMISOS = [
     label: 'Integraciones',
     descripcion: 'Conectar con el ERP, emparejar personas y traer sus datos.',
   },
+  {
+    clave: 'uso.ver',
+    grupo: 'Sistema',
+    label: 'Uso de la app y la web',
+    descripcion:
+      'Quien entra, desde donde, a que pantallas y que hace; y los errores que ve la app (ADR-072). Solo el admin: no se puede dar a nadie mas.',
+    fijo: 'solo_admin',
+  },
 ] as const satisfies ReadonlyArray<{
   clave: string;
   grupo: 'Personal' | 'Equipo' | 'Toda la empresa' | 'Sistema';
@@ -293,6 +301,7 @@ const SISTEMA: PermisoClave[] = [
   'marcas.editar',
   'integraciones.gestionar',
   'sueldos.ver',
+  'uso.ver',
 ];
 
 /** Lo de cada persona para si: todos pueden pedir adelantos de sueldo (ADR-059) y prestamos (ADR-062). */

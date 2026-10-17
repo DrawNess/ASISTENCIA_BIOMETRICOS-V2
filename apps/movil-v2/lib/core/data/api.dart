@@ -41,6 +41,16 @@ bool esSinConexion(Object error) =>
 
 int? codigoDe(Object error) => error is DioException ? error.response?.statusCode : null;
 
+/// "/permisos/123?x=1" -> "/permisos/:id": lo que se mide es la pantalla o el pedido, no el registro.
+String rutaGenerica(String ruta) {
+  final sinQuery = ruta.split(RegExp(r'[?#]')).first;
+  return sinQuery.split('/').map((p) => RegExp(r'^\d+$').hasMatch(p) ? ':id' : p).join('/');
+}
+
+/// A donde avisar un pedido que fallo por el servidor o la red (medicion de
+/// uso, ADR-072). Lo pone `Uso` al arrancar; los 4xx son del usuario y no cuentan.
+void Function(String nombre, String detalle)? usoAlError;
+
 /// Cliente de la API de asistencia: `/api/v1`, con el token de la app en
 /// `Authorization: Bearer` (docs/30_API_APP_MOVIL.md). Si el servidor dice
 /// 401, avisa para volver al inicio de sesión.
@@ -63,10 +73,23 @@ class Api {
         },
         onError: (e, h) {
           if (e.response?.statusCode == 401 && !e.requestOptions.path.contains('/auth/')) alPerderSesion();
+          _avisarFallo(e);
           h.next(e);
         },
       ),
     );
+  }
+
+  static void _avisarFallo(DioException e) {
+    final ruta = e.requestOptions.path;
+    final codigo = e.response?.statusCode;
+    if (ruta.startsWith('/uso') || (codigo != null && codigo >= 400 && codigo < 500)) return;
+    final detalle = codigo != null
+        ? 'HTTP $codigo'
+        : esSinConexion(e)
+        ? 'sin conexión'
+        : e.type.name;
+    usoAlError?.call('${e.requestOptions.method} ${rutaGenerica(ruta)}', detalle);
   }
 
   final String servidor;
