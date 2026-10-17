@@ -249,7 +249,7 @@ class _Pendiente extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text('Pendiente de mí', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
-                    Text('$n ${n == 1 ? 'permiso espera' : 'permisos esperan'} tu aprobación',
+                    Text('$n ${n == 1 ? 'solicitud espera' : 'solicitudes esperan'} tu aprobación',
                         style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.oraInk)),
                   ],
                 ),
@@ -332,7 +332,8 @@ class _Celebraciones extends ConsumerWidget {
   }
 }
 
-/// `.k1.kh`: tarjeta "Horizontal" de 250: circulo de 46 con borde del color, nombre, motivo y fecha; punto si no se vio.
+/// `.k1.kh`: tarjeta "Horizontal" de 250: circulo de 46 con borde del color (bandera si es feriado), nombre, que se
+/// festeja y fecha; punto si no se vio.
 class _TarjetaCelebracion extends StatelessWidget {
   const _TarjetaCelebracion({required this.item, required this.hoy, required this.api, required this.vista, required this.alTocar});
   final ItemAgenda item;
@@ -344,11 +345,13 @@ class _TarjetaCelebracion extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final nombre = item.nombre ?? item.titulo;
-    final c = AppColors.fuerteDe(nombre);
+    final c = colorCelebracion(item);
     final en = item.dia.difference(deIso(hoy)).inDays;
+    final feriado = item.tipo == 'feriado';
+    final inicial = Text(iniciales(nombre), style: TextStyle(color: c, fontSize: 16, fontWeight: FontWeight.w900));
     return Semantics(
       button: true,
-      label: 'Ver cumpleaños de $nombre',
+      label: 'Ver ${item.queCelebra.toLowerCase()}: $nombre',
       child: Material(
         color: Color.alphaBlend(c.withValues(alpha: .14), Colors.white),
         borderRadius: BorderRadius.circular(16),
@@ -368,9 +371,11 @@ class _TarjetaCelebracion extends StatelessWidget {
                       decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, border: Border.all(color: c, width: 2)),
                       clipBehavior: Clip.antiAlias,
                       alignment: Alignment.center,
-                      child: item.fotoUrl != null
-                          ? FotoRed(api: api, ruta: item.fotoUrl!, alFallar: Text(iniciales(nombre), style: TextStyle(color: c, fontSize: 16, fontWeight: FontWeight.w900)))
-                          : Text(iniciales(nombre), style: TextStyle(color: c, fontSize: 16, fontWeight: FontWeight.w900)),
+                      child: feriado
+                          ? Icon(Icons.flag_rounded, color: c, size: 22)
+                          : item.fotoUrl != null
+                          ? FotoRed(api: api, ruta: item.fotoUrl!, alFallar: inicial)
+                          : inicial,
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -382,13 +387,16 @@ class _TarjetaCelebracion extends StatelessWidget {
                             child: Text(nombre, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
                           ),
                           const SizedBox(height: 2),
-                          const Text('Cumpleaños', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.ink2)),
+                          Text(item.queCelebra, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.ink2)),
                           const SizedBox(height: 2),
                           Row(
                             children: [
-                              Icon(Icons.card_giftcard_rounded, size: 13, color: c),
+                              Icon(iconoCelebracion(item.tipo), size: 13, color: c),
                               const SizedBox(width: 4),
-                              Text('${diaMes(iso(item.dia))} · ${enDias(en)}', style: AppText.num(11, FontWeight.w800, color: c)),
+                              Text(
+                                item.tipo == 'bienvenida' && en < 0 ? 'Entró el ${diaMes(iso(item.dia))}' : '${diaMes(iso(item.dia))} · ${enDias(en)}',
+                                style: AppText.num(11, FontWeight.w800, color: c),
+                              ),
                             ],
                           ),
                         ],

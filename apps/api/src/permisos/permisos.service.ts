@@ -681,13 +681,32 @@ export class PermisosService {
     return mensaje;
   }
 
-  /** Contadores para badges del shell. */
-  async resumen(u: UsuarioSesion): Promise<{ bandeja: number; noLeidas: number }> {
-    const bandeja = (await this.bandeja(u)).length;
-    const noLeidas = await this.prisma.client.notificacionOutbox.count({
-      where: { usuarioId: u.id, canal: 'inapp', leida: null, estado: 'enviado' },
-    });
-    return { bandeja, noLeidas };
+  /**
+   * Los numeritos del menu, la campana y "Pendiente de mi": todo lo que espera
+   * mi aprobacion, sin lo mio (permisos y vacaciones; anticipos y prestamos si
+   * los apruebo; horas extra si las aprueba mi rol), por tipo, y los avisos
+   * sin leer.
+   */
+  async resumen(u: UsuarioSesion): Promise<{
+    bandeja: number;
+    porTipo: { permisos: number; adelantos: number; horasExtra: number };
+    noLeidas: number;
+  }> {
+    const db = this.prisma.client;
+    const noEsMio = u.empleadoId ? { empleadoId: { not: u.empleadoId } } : {};
+    const [permisos, adelantos, horasExtra, noLeidas] = await Promise.all([
+      this.bandeja(u).then((b) => b.length),
+      tiene(u, 'adelantos.aprobar')
+        ? db.adelanto.count({ where: { empresaId: u.empresaId, estado: 'solicitado', ...noEsMio } })
+        : Promise.resolve(0),
+      tiene(u, 'permisos.gestionar')
+        ? db.horaExtra.count({ where: { empresaId: u.empresaId, estado: 'solicitada', ...noEsMio } })
+        : Promise.resolve(0),
+      db.notificacionOutbox.count({
+        where: { usuarioId: u.id, canal: 'inapp', leida: null, estado: 'enviado' },
+      }),
+    ]);
+    return { bandeja: permisos + adelantos + horasExtra, porTipo: { permisos, adelantos, horasExtra }, noLeidas };
   }
 
   async notificaciones(u: UsuarioSesion) {

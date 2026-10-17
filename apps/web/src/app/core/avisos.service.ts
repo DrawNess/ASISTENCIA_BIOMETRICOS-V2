@@ -15,8 +15,10 @@ export class AvisosService {
   private readonly auth = inject(AuthService);
 
   readonly noLeidas = signal(0);
-  /** Permisos (y horas extra) que esperan mi aprobacion. */
+  /** Todo lo que espera mi aprobacion: permisos y vacaciones, anticipos y prestamos, horas extra. */
   readonly bandeja = signal(0);
+  /** La bandeja por tipo, para decir que es lo que espera. */
+  readonly bandejaPorTipo = signal({ permisos: 0, adelantos: 0, horasExtra: 0 });
   /** Marcas del celular por revisar y cambios de celular por aprobar (ADR-066). */
   readonly afuera = signal<{ porRevisar: number; celulares: number }>({
     porRevisar: 0,
@@ -32,8 +34,13 @@ export class AvisosService {
    * recargar la pagina.
    */
   async refrescar(): Promise<NotifDto[]> {
-    const r = await this.api.get<{ bandeja: number; noLeidas: number }>('/notificaciones/resumen');
+    const r = await this.api.get<{
+      bandeja: number;
+      porTipo?: { permisos: number; adelantos: number; horasExtra: number };
+      noLeidas: number;
+    }>('/notificaciones/resumen');
     this.bandeja.set(r.bandeja);
+    this.bandejaPorTipo.set(r.porTipo ?? { permisos: r.bandeja, adelantos: 0, horasExtra: 0 });
     this.noLeidas.set(r.noLeidas);
     if (this.auth.tiene('marcas.fuera.revisar') || this.auth.tiene('permisos.aprobar')) {
       const a = await this.api

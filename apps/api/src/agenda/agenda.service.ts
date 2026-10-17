@@ -9,7 +9,7 @@ import { conFoto, USUARIO_CON_FOTO } from '../fichas/foto-perfil';
 /** Un item del calendario, listo para pintar (cualquiera de las capas). */
 export interface AgendaItem {
   id: string; // 'tarea-12' | 'evento-3' | 'cita-7' | 'feriado-5' | 'permiso-9'
-  tipo: 'tarea' | 'evento' | 'cita' | 'feriado' | 'permiso' | 'ocupado' | 'ausencia' | 'cumple' | 'aniversario';
+  tipo: 'tarea' | 'evento' | 'cita' | 'feriado' | 'permiso' | 'ocupado' | 'ausencia' | 'cumple' | 'aniversario' | 'bienvenida';
   titulo: string;
   /** Date-only (tareas, feriados, permisos): YYYY-MM-DD. */
   fecha?: string;
@@ -166,13 +166,45 @@ export class AgendaService {
   }
 
   /**
-   * Proximas celebraciones del Inicio: cumpleanos y aniversarios de la gente
-   * cercana y los feriados de la empresa, todo en orden de fecha.
+   * Bienvenidas: la gente cercana que entro a la empresa en los ultimos 30
+   * dias o que entra dentro del rango. La fecha es la de ingreso.
+   */
+  private async bienvenidas(u: UsuarioSesion, desde: string, hasta: string): Promise<AgendaItem[]> {
+    const empleadoIds = await this.genteCercana(u);
+    if (empleadoIds !== 'todos' && empleadoIds.length === 0) return [];
+    const inicio = new Date(`${desde}T00:00:00Z`);
+    inicio.setUTCDate(inicio.getUTCDate() - 30);
+    const gente = await this.prisma.client.empleado.findMany({
+      where: {
+        empresaId: u.empresaId,
+        activo: true,
+        ficha: { fechaIngreso: { gte: inicio, lte: new Date(`${hasta}T00:00:00Z`) } },
+        ...(empleadoIds === 'todos' ? {} : { id: { in: empleadoIds } }),
+      },
+      select: { id: true, nombre: true, area: { select: { nombre: true } }, ficha: { select: { fechaIngreso: true, fotoUrl: true } } },
+    });
+    return gente.map((e) => ({
+      id: `bienvenida-${e.id}`,
+      tipo: 'bienvenida' as const,
+      titulo: `Bienvenida a ${e.nombre}`,
+      fecha: iso(e.ficha!.fechaIngreso!),
+      todoElDia: true,
+      color: COLOR_BIENVENIDA,
+      editable: false,
+      meta: { empleadoId: e.id, nombre: e.nombre, fotoUrl: e.ficha!.fotoUrl ?? null, area: e.area?.nombre ?? null },
+    }));
+  }
+
+  /**
+   * Proximas celebraciones del Inicio: cumpleanos, aniversarios y bienvenidas
+   * de la gente cercana y los feriados de la empresa, todo en orden de fecha
+   * (las bienvenidas de los ultimos 30 dias van primero).
    */
   async celebraciones(u: UsuarioSesion, desde: string, hasta: string): Promise<AgendaItem[]> {
-    const [cumples, aniversarios, feriados] = await Promise.all([
+    const [cumples, aniversarios, bienvenidas, feriados] = await Promise.all([
       this.cumpleanos(u, desde, hasta),
       this.aniversarios(u, desde, hasta),
+      this.bienvenidas(u, desde, hasta),
       this.prisma.client.feriado.findMany({
         where: { empresaId: u.empresaId, fecha: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${hasta}T23:59:59Z`) } },
         select: { id: true, fecha: true, nombre: true },
@@ -188,9 +220,9 @@ export class AgendaService {
       editable: false,
       meta: {},
     }));
-    // el mismo dia: primero el feriado, despues los cumpleanos y los aniversarios
-    const orden: Record<string, number> = { feriado: 0, cumple: 1, aniversario: 2 };
-    return [...deFeriados, ...cumples, ...aniversarios].sort((a, b) =>
+    // el mismo dia: primero el feriado, despues bienvenidas, cumpleanos y aniversarios
+    const orden: Record<string, number> = { feriado: 0, bienvenida: 1, cumple: 2, aniversario: 3 };
+    return [...deFeriados, ...bienvenidas, ...cumples, ...aniversarios].sort((a, b) =>
       a.fecha === b.fecha ? (orden[a.tipo] ?? 9) - (orden[b.tipo] ?? 9) : a.fecha! < b.fecha! ? -1 : 1,
     );
   }
@@ -637,6 +669,7 @@ function sumarDia(d: Date): Date {
 const COLOR_AUSENCIA = '#c2410c';
 const COLOR_CUMPLE = '#c026d3';
 const COLOR_ANIVERSARIO = '#c98a00';
+const COLOR_BIENVENIDA = '#3fa34d';
 
 const ETIQUETA_PERMISO: Record<string, string> = {
   vacacion: 'vacaciones',

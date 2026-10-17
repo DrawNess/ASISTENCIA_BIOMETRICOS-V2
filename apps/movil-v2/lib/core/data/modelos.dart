@@ -679,6 +679,17 @@ class ItemAgenda {
   int? get empleadoId => meta['empleadoId'] == null ? null : entero(meta['empleadoId']);
   String? get nombre => texto(meta['nombre']);
   String? get fotoUrl => texto(meta['fotoUrl']);
+
+  /// Celebraciones: que se festeja ("Cumpleaños", "2 años en la empresa", "Bienvenida" o "Feriado").
+  String get queCelebra {
+    if (tipo == 'aniversario') {
+      final n = entero(meta['anios']);
+      return n == 1 ? '1 año en la empresa' : '$n años en la empresa';
+    }
+    if (tipo == 'bienvenida') return 'Bienvenida';
+    if (tipo == 'feriado') return 'Feriado';
+    return 'Cumpleaños';
+  }
 }
 
 class Tarea {

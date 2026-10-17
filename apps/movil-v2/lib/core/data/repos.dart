@@ -9,10 +9,13 @@ import 'sesion.dart';
 /// Lo que la app lee de la API, un provider por bloque (docs/30_API_APP_MOVIL.md).
 /// Todo sale de endpoints que ya existen; lo que no existe no se muestra.
 
-/// Los numeritos: avisos sin leer y permisos por aprobar. Se vuelve a pedir cada minuto.
+/// Los numeritos: avisos sin leer y lo que espera mi aprobación. Se vuelve a pedir cada minuto.
 class ResumenAvisos {
   const ResumenAvisos({this.noLeidas = 0, this.bandeja = 0});
   final int noLeidas;
+
+  /// Lo que se aprueba desde la app: permisos, vacaciones, anticipos y préstamos
+  /// (las horas extra se aprueban en la web).
   final int bandeja;
 }
 
@@ -22,7 +25,9 @@ final resumenAvisosProvider = FutureProvider<ResumenAvisos>((ref) async {
   final t = Timer(const Duration(seconds: 60), ref.invalidateSelf);
   ref.onDispose(t.cancel);
   final r = await api.get<Json>('/notificaciones/resumen');
-  return ResumenAvisos(noLeidas: entero(r['noLeidas']), bandeja: entero(r['bandeja']));
+  final porTipo = mapa(r['porTipo']);
+  final enApp = porTipo == null ? entero(r['bandeja']) : entero(porTipo['permisos']) + entero(porTipo['adelantos']);
+  return ResumenAvisos(noLeidas: entero(r['noLeidas']), bandeja: enApp);
 });
 
 /// "Hoy" en la zona de la empresa (no el reloj del celular) y lo próximo de la agenda.
@@ -145,12 +150,13 @@ final tareasProvider = FutureProvider<List<Tarea>>((ref) async {
   return lista(r).map(Tarea.desde).toList();
 });
 
-/// Cumpleaños de los próximos 60 días (lo que el prototipo llama celebraciones).
+/// Próximas celebraciones de 60 días: cumpleaños, aniversarios en la empresa, bienvenidas
+/// (quien entró hace poco) y feriados, como en el Inicio de la web.
 final celebracionesProvider = FutureProvider<List<ItemAgenda>>((ref) async {
   final hoy = deIso(await ref.watch(hoyProvider.future));
   final r = await ref
       .watch(apiProvider)
-      .get<List<dynamic>>('/agenda/cumpleanos', query: {'desde': iso(hoy), 'hasta': iso(hoy.add(const Duration(days: 60)))});
+      .get<List<dynamic>>('/agenda/celebraciones', query: {'desde': iso(hoy), 'hasta': iso(hoy.add(const Duration(days: 60)))});
   final items = lista(r).map(ItemAgenda.desde).toList()..sort((a, b) => a.dia.compareTo(b.dia));
   return items;
 });

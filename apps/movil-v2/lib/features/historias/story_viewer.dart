@@ -392,7 +392,25 @@ Future<void> mostrarHistoriaMiDia(BuildContext context, WidgetRef ref, MiDia md,
   });
 }
 
-/// Una historia por cumpleanos: circulo grande de 120 en su color, chip, nombre, fecha larga y area.
+/// El icono de cada celebracion: regalo, estrella, saludo o bandera.
+IconData iconoCelebracion(String tipo) => switch (tipo) {
+      'aniversario' => Icons.star_rounded,
+      'bienvenida' => Icons.waving_hand_rounded,
+      'feriado' => Icons.flag_rounded,
+      _ => Icons.card_giftcard_rounded,
+    };
+
+/// El color de la tarjeta: el de la persona; los feriados, verde.
+Color colorCelebracion(ItemAgenda c) => c.tipo == 'feriado' ? AppColors.grn : AppColors.fuerteDe(c.nombre ?? c.titulo);
+
+TonoChip _tonoCelebracion(String tipo) => switch (tipo) {
+      'aniversario' => TonoChip.blu,
+      'bienvenida' || 'feriado' => TonoChip.grn,
+      _ => TonoChip.ora,
+    };
+
+/// Una historia por celebracion: circulo grande de 120 en su color (bandera si es feriado), chip, nombre,
+/// fecha larga y area.
 Future<void> mostrarHistoriaCelebraciones(BuildContext context, WidgetRef ref, List<ItemAgenda> celebraciones, {int desde = 0}) {
   final api = ref.read(apiProvider);
   final hoy = ref.read(hoyProvider).value ?? iso(DateTime.now());
@@ -401,12 +419,22 @@ Future<void> mostrarHistoriaCelebraciones(BuildContext context, WidgetRef ref, L
       () {
         final c = celebraciones[i];
         final nombre = c.nombre ?? c.titulo;
-        final color = AppColors.fuerteDe(nombre);
+        final color = colorCelebracion(c);
         final area = texto(c.meta['area']);
+        final feriado = c.tipo == 'feriado';
+        final en = c.dia.difference(deIso(hoy)).inDays;
         return Historia(
           cabecera: Row(
             children: [
-              InitialsAvatar(nombre, tam: 36, fotoUrl: c.fotoUrl, api: api, fondo: color, tinta: Colors.white),
+              if (feriado)
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                  child: const Icon(Icons.flag_rounded, color: Colors.white, size: 18),
+                )
+              else
+                InitialsAvatar(nombre, tam: 36, fotoUrl: c.fotoUrl, api: api, fondo: color, tinta: Colors.white),
               const SizedBox(width: 10),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -429,19 +457,24 @@ Future<void> mostrarHistoriaCelebraciones(BuildContext context, WidgetRef ref, L
                 ),
                 clipBehavior: Clip.antiAlias,
                 alignment: Alignment.center,
-                child: c.fotoUrl != null
+                child: feriado
+                    ? const Icon(Icons.flag_rounded, color: Colors.white, size: 52)
+                    : c.fotoUrl != null
                     ? FotoRed(api: api, ruta: c.fotoUrl!, alFallar: Text(iniciales(nombre), style: const TextStyle(color: Colors.white, fontSize: 42, fontWeight: FontWeight.w800)))
                     : Text(iniciales(nombre), style: const TextStyle(color: Colors.white, fontSize: 42, fontWeight: FontWeight.w800)),
               ),
               const SizedBox(height: 14),
-              const StatusChip('Cumpleaños', tono: TonoChip.ora, alto: 30, tam: 13.5, icono: Icon(Icons.card_giftcard_rounded)),
+              StatusChip(c.queCelebra, tono: _tonoCelebracion(c.tipo), alto: 30, tam: 13.5, icono: Icon(iconoCelebracion(c.tipo))),
               const SizedBox(height: 14),
               Text(nombre, textAlign: TextAlign.center, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w900, height: 1.15)),
               const SizedBox(height: 14),
               Text(largaMayus(iso(c.dia)), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.ink2)),
               if (area != null) ...[const SizedBox(height: 8), Text(area, style: AppText.secundario.copyWith(fontSize: 13.5))],
               const SizedBox(height: 8),
-              Text(enDias(c.dia.difference(deIso(hoy)).inDays), style: AppText.secundario.copyWith(fontSize: 13.5)),
+              Text(
+                c.tipo == 'bienvenida' && en < 0 ? 'Entró hace ${-en} ${en == -1 ? 'día' : 'días'}' : enDias(en),
+                style: AppText.secundario.copyWith(fontSize: 13.5),
+              ),
             ],
           ),
           pie: Row(
@@ -452,7 +485,7 @@ Future<void> mostrarHistoriaCelebraciones(BuildContext context, WidgetRef ref, L
                   primario: true,
                   alTocar: () {
                     Navigator.of(context, rootNavigator: true).maybePop();
-                    context.go('/agenda?dia=${iso(c.dia)}&cal=cumple');
+                    context.go(c.tipo == 'cumple' ? '/agenda?dia=${iso(c.dia)}&cal=cumple' : '/agenda?dia=${iso(c.dia)}');
                   },
                 ),
               ),
