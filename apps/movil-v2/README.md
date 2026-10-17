@@ -103,7 +103,7 @@ lib/
   core/preferencias.dart    recordatorios, huella, tema, letra; historias vistas
   core/notificaciones_locales.dart
   features/bienvenida/      desbloqueo con huella y el saludo con olas (7.0a y 7.0)
-  features/shell/           cabecera con el logo, barra "Agua" (CustomPainter) y cascarón
+  features/shell/           cabecera con el logo, barra "Agua" (CustomPainter), cascarón y las pestañas que se pasan deslizando
   features/<pantalla>/      inicio, historias, marcar, registro, solicitudes, agenda, anuncios, perfil, cuenta, notificaciones, buscar, login
 ```
 

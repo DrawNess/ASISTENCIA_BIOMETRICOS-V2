@@ -13,6 +13,7 @@ import '../features/inicio/inicio_page.dart';
 import '../features/login/login_page.dart';
 import '../features/perfil/perfil_page.dart';
 import '../features/registro/registro_page.dart';
+import '../features/shell/ramas_deslizables.dart';
 import '../features/shell/shell_page.dart';
 import '../features/solicitudes/nueva_solicitud_page.dart';
 
@@ -45,8 +46,10 @@ GoRouter _armar(Ref ref, Listenable avisador) {
     },
     routes: [
       GoRoute(path: '/login', builder: (_, _) => const LoginPage()),
-      StatefulShellRoute.indexedStack(
+      StatefulShellRoute(
         builder: (context, state, shell) => ShellPage(shell: shell),
+        // Las pestanas se pasan deslizando con el dedo (y cada rama queda viva).
+        navigatorContainerBuilder: (context, shell, ramas) => RamasDeslizables(shell: shell, ramas: ramas),
         branches: [
           StatefulShellBranch(routes: [GoRoute(path: '/inicio', builder: (_, _) => const InicioPage())]),
           StatefulShellBranch(routes: [GoRoute(path: '/anuncios', builder: (_, s) => AnunciosPage(abrirId: s.uri.queryParameters['id']))]),
