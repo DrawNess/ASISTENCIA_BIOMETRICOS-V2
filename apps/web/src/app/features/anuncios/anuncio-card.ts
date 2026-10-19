@@ -665,19 +665,19 @@ export class AnuncioCard {
 
   // ---------- fechas ----------
 
-  /** "hace 5 min", "hace 3 h", "ayer", "hace 4 dias" o la fecha. */
+  /** "hace 5 min", "hace 3 h", "ayer", "hace 4 días" o la fecha. */
   haceCuanto(iso: string | null | undefined): string {
     if (!iso) return '';
     const d = new Date(iso);
     const seg = (Date.now() - d.getTime()) / 1000;
-    if (seg < 60) return 'recien';
+    if (seg < 60) return 'recién';
     const min = Math.floor(seg / 60);
     if (min < 60) return `hace ${min} min`;
     const h = Math.floor(min / 60);
     if (h < 24) return `hace ${h} h`;
     const dias = Math.floor(h / 24);
     if (dias === 1) return 'ayer';
-    if (dias < 7) return `hace ${dias} dias`;
+    if (dias < 7) return `hace ${dias} días`;
     const anio = d.getFullYear() !== new Date().getFullYear() ? ` ${d.getFullYear()}` : '';
     return `${d.getDate()} ${MESES[d.getMonth()]!.slice(0, 3)}${anio}`;
   }
@@ -914,7 +914,7 @@ export class AnuncioCard {
     if (a.archivado) {
       return [
         { label: 'Restaurar al tablon', icon: 'pi pi-replay', command: () => void this.archivar(false) },
-        { label: 'Quien lo vio', icon: 'pi pi-eye', command: () => void this.abrirLectores() },
+        { label: 'Quién lo vio', icon: 'pi pi-eye', command: () => void this.abrirLectores() },
       ];
     }
     return [
@@ -924,7 +924,7 @@ export class AnuncioCard {
         command: () => void this.fijar(),
       },
       { label: 'Editar', icon: 'pi pi-pencil', command: () => this.editar.emit(a) },
-      { label: 'Quien lo vio', icon: 'pi pi-eye', command: () => void this.abrirLectores() },
+      { label: 'Quién lo vio', icon: 'pi pi-eye', command: () => void this.abrirLectores() },
       { separator: true },
       { label: 'Archivar', icon: 'pi pi-inbox', command: () => this.confirmandoArchivo.set(true) },
     ];
@@ -933,7 +933,7 @@ export class AnuncioCard {
   async fijar(): Promise<void> {
     try {
       await this.api.patch(`/anuncios/${this.anuncio().id}`, { fijado: !this.anuncio().fijado });
-      this.toast.add({ severity: 'success', summary: this.anuncio().fijado ? 'Anuncio desfijado' : 'Fijado arriba del tablon' });
+      this.toast.add({ severity: 'success', summary: this.anuncio().fijado ? 'Anuncio desfijado' : 'Fijado arriba del tablón' });
       this.cambio.emit();
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'No se pudo cambiar', detail: msg(e) });

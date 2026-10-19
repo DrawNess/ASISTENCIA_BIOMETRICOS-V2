@@ -1,5 +1,6 @@
 @let d = datos();
-<!-- La encuesta: pildoras para votar; despues, cada una se llena con su porcentaje -->
+<!-- La encuesta: opciones como barras redondeadas (sin pildoras, 2026-10-19) con el circulo a la
+     izquierda; despues de votar, cada una se llena de izquierda a derecha con su porcentaje -->
 <div class="enc" [class.enc-compacta]="compacto()" [class.enc-cerrada]="d.cerrada" role="group" aria-label="Encuesta">
   <div class="enc-cab">
     <span><i class="pi pi-chart-bar" aria-hidden="true"></i> Encuesta</span>
@@ -11,8 +12,8 @@
   @for (o of d.opciones; track o.id) {
     @if (!conResultados()) {
       <button type="button" class="enc-op" [disabled]="votando()" (click)="votar(o.id)">
-        <span class="enc-texto">{{ o.texto }}</span>
         <i class="pi pi-circle enc-radio" aria-hidden="true"></i>
+        <span class="enc-texto">{{ o.texto }}</span>
       </button>
     } @else {
       <button

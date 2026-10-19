@@ -178,13 +178,13 @@ export class Anuncios implements OnInit {
   // ---------- "¿Qué quieres publicar?" (plan de Anuncios, fase 3; ADR-078) ----------
   /** El tipo elegido; null = todavía no eligió (se ve la grilla). */
   tipo: TipoPublicacion | null = null;
-  readonly tipos: Array<{ valor: TipoPublicacion; nombre: string; icono: string; detalle: string }> = [
-    { valor: 'texto', nombre: 'Texto', icono: 'pi-align-left', detalle: 'Un comunicado con título y texto' },
-    { valor: 'fondo', nombre: 'Texto con fondo', icono: 'pi-palette', detalle: 'Un mensaje corto sobre un color de la marca' },
-    { valor: 'fotos', nombre: 'Fotos', icono: 'pi-images', detalle: 'Hasta 4 fotos, con su texto' },
-    { valor: 'video', nombre: 'Video', icono: 'pi-youtube', detalle: 'Un enlace de YouTube que se reproduce en el muro' },
-    { valor: 'evento', nombre: 'Evento', icono: 'pi-calendar', detalle: 'Fecha y lugar; la gente dice "Asistiré"' },
-    { valor: 'encuesta', nombre: 'Encuesta', icono: 'pi-chart-bar', detalle: 'De 2 a 5 opciones, un voto por persona' },
+  readonly tipos: Array<{ valor: TipoPublicacion; nombre: string; icono: string; color: string; detalle: string }> = [
+    { valor: 'texto', nombre: 'Texto', icono: 'pi-align-left', color: '#101a2e', detalle: 'Un comunicado con título y texto' },
+    { valor: 'fondo', nombre: 'Texto con fondo', icono: 'pi-palette', color: 'linear-gradient(135deg, #0b4db5, #3fa34d)', detalle: 'Un mensaje corto sobre un color de la marca' },
+    { valor: 'fotos', nombre: 'Fotos', icono: 'pi-images', color: '#3fa34d', detalle: 'Hasta 4 fotos, con su texto' },
+    { valor: 'video', nombre: 'Video', icono: 'pi-youtube', color: '#e53935', detalle: 'Un enlace de YouTube que se reproduce en el muro' },
+    { valor: 'evento', nombre: 'Evento', icono: 'pi-calendar', color: '#0b4db5', detalle: 'Fecha y lugar; la gente dice "Asistiré"' },
+    { valor: 'encuesta', nombre: 'Encuesta', icono: 'pi-chart-bar', color: '#6a4fc9', detalle: 'De 2 a 5 opciones, un voto por persona' },
   ];
   /** "Texto con fondo": un fondo de la marca (nombre) o un color propio (#rrggbb), y el color del texto. */
   fondo: string = 'azul';

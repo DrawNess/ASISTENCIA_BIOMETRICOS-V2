@@ -11,9 +11,10 @@ import 'anuncios_repo.dart';
 const _morado = Color(0xFF4A3796);
 
 /// La encuesta de un anuncio (ADR-075), la misma pieza en el muro y en el
-/// tablon del Inicio (igual que `app-encuesta` en la web): antes de votar,
-/// pildoras; al tocar una, cada opcion se llena de izquierda a derecha con su
-/// porcentaje y la mia queda marcada (se puede cambiar hasta el cierre).
+/// tablon del Inicio (igual que `app-encuesta` en la web): las opciones son
+/// barras redondeadas con el circulo a la izquierda (sin pildoras, 2026-10-19);
+/// al tocar una, cada opcion se llena de izquierda a derecha con su porcentaje
+/// y la mia queda marcada (se puede cambiar hasta el cierre).
 class EncuestaBloque extends ConsumerStatefulWidget {
   const EncuestaBloque({super.key, required this.anuncio, this.compacto = false});
   final Anuncio anuncio;
@@ -74,7 +75,7 @@ class _EncuestaBloqueState extends ConsumerState<EncuestaBloque> {
       padding: EdgeInsets.fromLTRB(c ? 10 : 14, c ? 10 : 14, c ? 10 : 14, c ? 8 : 12),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(c ? 14 : 18),
+        borderRadius: BorderRadius.circular(c ? 12 : 14),
         border: Border.all(color: const Color(0xFFE2E6EE)),
       ),
       child: Column(
@@ -122,7 +123,7 @@ class _EncuestaBloqueState extends ConsumerState<EncuestaBloque> {
   }
 }
 
-/// Una opcion: pildora para votar o, con resultados, la barra que se llena y el %.
+/// Una opcion: barra redondeada para votar o, con resultados, la que se llena y el %.
 class _Opcion extends StatelessWidget {
   const _Opcion({required this.opcion, required this.conResultados, required this.mia, required this.lider, required this.compacta, required this.alTocar});
   final OpcionEncuesta opcion;
@@ -148,7 +149,7 @@ class _Opcion extends StatelessWidget {
       label: conResultados ? '${opcion.texto}: ${opcion.porcentaje}%${mia ? ', tu voto' : ''}' : 'Votar: ${opcion.texto}',
       child: Material(
         color: AppColors.surface,
-        shape: StadiumBorder(side: BorderSide(color: mia ? AppColors.blue : const Color(0xFFD9DEE8), width: 1.5)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(compacta ? 10 : 12), side: BorderSide(color: mia ? AppColors.blue : const Color(0xFFD9DEE8), width: 1.5)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: alTocar,
@@ -176,6 +177,10 @@ class _Opcion extends StatelessWidget {
                   padding: EdgeInsets.symmetric(horizontal: compacta ? 12 : 16),
                   child: Row(
                     children: [
+                      if (!conResultados) ...[
+                        Icon(Icons.circle_outlined, size: tam + 3, color: const Color(0xFFC3CAD6)),
+                        const SizedBox(width: 10),
+                      ],
                       Expanded(
                         child: Text(opcion.texto, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: tam, fontWeight: FontWeight.w700, color: tinta)),
                       ),
@@ -183,10 +188,7 @@ class _Opcion extends StatelessWidget {
                         Icon(Icons.check_circle_rounded, size: tam + 3, color: AppColors.blue),
                         const SizedBox(width: 8),
                       ],
-                      if (conResultados)
-                        Text('${opcion.porcentaje}%', style: AppText.num(tam, FontWeight.w900, color: tinta))
-                      else
-                        Icon(Icons.circle_outlined, size: tam + 2, color: const Color(0xFFC3CAD6)),
+                      if (conResultados) Text('${opcion.porcentaje}%', style: AppText.num(tam, FontWeight.w900, color: tinta)),
                     ],
                   ),
                 ),

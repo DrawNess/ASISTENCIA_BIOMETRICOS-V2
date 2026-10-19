@@ -1367,6 +1367,29 @@
 .inicio-v2 .iv-anuncio-encuesta {
   display: block;
 }
+/* La encuesta va en el marco 16:9 como la foto o el texto (2026-10-19): el mismo fondo suave,
+   sin la comilla ni el desvanecido, centrada, y se vota ahi mismo */
+.inicio-v2 .iv-encuesta-marco {
+  justify-content: center;
+  padding: 16px 20px;
+  overflow: visible;
+  cursor: default;
+}
+.inicio-v2 .iv-encuesta-marco::before,
+.inicio-v2 .iv-encuesta-marco::after {
+  display: none;
+}
+.inicio-v2 .iv-encuesta-marco .enc {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+/* En el carrusel todas las tarjetas miden lo mismo (la mas alta manda): el marco toma el
+   espacio que sobra, asi ninguna queda con un hueco entre las reacciones y el pie */
+.inicio-v2 .iv-tablon .iv-anuncio-media,
+.inicio-v2 .iv-tablon .iv-texto-marco {
+  flex: 1 0 auto;
+}
 .inicio-v2 .iv-anuncio-evento {
   display: flex;
   gap: 14px;

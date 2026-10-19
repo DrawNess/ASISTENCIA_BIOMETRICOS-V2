@@ -26,7 +26,12 @@
   <div class="iv-anuncio-media" role="button" tabindex="0" [attr.aria-label]="'Leer ' + a.titulo" (click)="ver()" (keydown.enter)="ver()">
     <app-texto-fondo [texto]="texto" [fondo]="a.fondo" [colorTexto]="a.colorTexto ?? null" [compacto]="true" />
   </div>
-} @else if (texto && !a.encuesta) {
+} @else if (a.encuesta; as enc) {
+  <!-- La encuesta en el mismo marco (2026-10-19): se vota desde el tablon (ADR-075) -->
+  <div class="iv-texto-marco iv-encuesta-marco">
+    <app-encuesta class="iv-anuncio-encuesta" [anuncioId]="a.id" [encuesta]="enc" [compacto]="true" />
+  </div>
+} @else if (texto) {
   @let pt = partesTexto(texto);
   <!-- Solo texto: el mismo marco, con un fondo suave de la marca; corto va centrado y grande,
        largo arranca arriba y se desvanece abajo (2026-10-19) -->
@@ -80,11 +85,6 @@
 
 @if ((conMedia || a.encuesta) && texto && !a.fondo) {
   <p class="iv-anuncio-cuerpo">{{ texto }}</p>
-}
-
-<!-- La encuesta se vota desde el tablon (ADR-075) -->
-@if (a.encuesta; as enc) {
-  <app-encuesta class="iv-anuncio-encuesta" [anuncioId]="a.id" [encuesta]="enc" [compacto]="true" />
 }
 
 <!-- Reacciones: agregar (selector) y las que hay; la mia resaltada -->

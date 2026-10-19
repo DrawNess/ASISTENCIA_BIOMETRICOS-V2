@@ -1608,12 +1608,22 @@
   background: #eef4ff;
   transform: translateY(-1px);
 }
-.an-tipo .pi {
-  font-size: 22px;
-  color: var(--gx-azul);
+/* El icono de cada tipo con su color, el mismo de los atajos del composer (2026-10-19) */
+.an-tipo-ico {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--gx-azul);
+  color: #ffffff;
+  box-shadow: 0 4px 10px -4px rgba(16, 26, 46, 0.35);
+}
+.an-tipo-ico .pi {
+  font-size: 18px;
 }
 .an-tipo strong {
-  margin-top: 4px;
+  margin-top: 6px;
   font-size: 14px;
   font-weight: 900;
   color: var(--gx-texto);

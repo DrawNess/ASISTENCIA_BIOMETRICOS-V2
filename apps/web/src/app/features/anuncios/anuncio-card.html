@@ -387,12 +387,12 @@
           <div class="flex flex-wrap items-center gap-1.5">
             <span class="text-gx-ink truncate text-sm font-bold">{{ nombreDe(anuncio().autor) }}</span>
             @if (anuncio().fijado && !anuncio().archivado) {
-              <span class="text-gx-primary bg-gx-active flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.6rem] font-bold uppercase"><i class="pi pi-thumbtack text-[0.55rem]"></i> Fijado</span>
+              <span class="text-gx-primary flex items-center gap-1 text-[0.7rem] font-black"><i class="pi pi-thumbtack text-[0.6rem]"></i> Fijado</span>
             }
             @if (anuncio().archivado) {
-              <span class="bg-gx-muted/15 text-gx-muted rounded-full px-2 py-0.5 text-[0.6rem] font-bold uppercase">Archivado</span>
+              <span class="bg-gx-muted/15 text-gx-muted rounded-md px-1.5 py-0.5 text-[0.65rem] font-bold">Archivado</span>
             } @else if (nuevo()) {
-              <span class="bg-gx-primary rounded-full px-2 py-0.5 text-[0.6rem] font-bold text-white uppercase">Nuevo</span>
+              <span class="bg-gx-primary rounded-md px-1.5 py-0.5 text-[0.65rem] font-black text-white">Nuevo</span>
             }
           </div>
           <div class="text-gx-muted flex items-center gap-1 text-xs">
@@ -416,7 +416,7 @@
       @if (confirmandoArchivo()) {
         <div class="border-gx-danger/30 bg-gx-danger/5 mx-4 mt-3 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-sm">
           <i class="pi pi-inbox text-gx-danger"></i>
-          <span class="min-w-0 flex-1">Archivar este anuncio? Deja de verse en el tablon y lo puedes restaurar desde Archivados.</span>
+          <span class="min-w-0 flex-1">¿Archivar este anuncio? Deja de verse en el tablón y lo puedes restaurar desde Archivados.</span>
           <p-button label="Cancelar" size="small" [text]="true" severity="secondary" (onClick)="confirmandoArchivo.set(false)" />
           <p-button label="Archivar" size="small" severity="danger" (onClick)="archivar()" />
         </div>
@@ -432,7 +432,7 @@
         <div class="flex items-start gap-3 px-4 pt-4">
           <app-avatar [nombre]="nombreDe(anuncio().autor)" [fotoUrl]="anuncio().autor.fotoUrl" [tam]="32" [fondo]="colorDe(anuncio().autor)" />
           <div class="min-w-0 flex-1">
-            <h2 class="text-sm leading-relaxed font-normal"><span class="text-gx-ink font-bold">{{ nombreDe(anuncio().autor) }}</span> <span class="text-gx-navy font-bold">{{ anuncio().titulo }}</span></h2>
+            <h2 class="text-sm leading-relaxed font-normal"><span class="text-gx-ink font-bold">{{ nombreDe(anuncio().autor) }}</span>&ngsp;<span class="text-gx-navy font-bold">{{ anuncio().titulo }}</span></h2>
             @let cuerpo = cuerpoVisible();
             @if (anuncio().fondo && cuerpo) {
               <div class="mt-2"><app-texto-fondo [texto]="cuerpo" [fondo]="anuncio().fondo!" [colorTexto]="anuncio().colorTexto ?? null" /></div>
@@ -453,7 +453,7 @@
                     <span class="text-gx-navy block text-sm font-bold">{{ fechaLargaEvento() }}</span>
                     <span class="text-gx-muted block text-xs">
                       <i class="pi text-[0.6rem]" [class.pi-clock]="conHora(fev)" [class.pi-sun]="!conHora(fev)"></i>
-                      {{ conHora(fev) ? (fev | date: 'HH:mm') : 'Todo el dia' }}@if (anuncio().eventoLugar; as lugar) { · <i class="pi pi-map-marker text-[0.6rem]"></i> {{ lugar }} }@if (estadoEvento(); as est) { · {{ est }} }
+                      {{ conHora(fev) ? (fev | date: 'HH:mm') : 'Todo el día' }}@if (anuncio().eventoLugar; as lugar) { · <i class="pi pi-map-marker text-[0.6rem]"></i> {{ lugar }} }@if (estadoEvento(); as est) { · {{ est }} }
                     </span>
                   </span>
                   @if (eventoPorVenir(anuncio().eventoHasta ?? fev) && !anuncio().archivado) {
@@ -649,7 +649,7 @@
 
   <!-- Quien lo vio: para quien lo publico o gestiona el tablon -->
   <p-dialog
-    header="Quien lo vio"
+    header="Quién lo vio"
     [visible]="lectoresAbierto()"
     (visibleChange)="lectoresAbierto.set($event)"
     [modal]="true"
@@ -696,7 +696,7 @@
           </div>
         } @empty {
           <div class="text-gx-muted py-6 text-center text-sm">
-            {{ buscarLector() ? 'Nadie coincide con la busqueda.' : pestanaLectores() === 'faltan' ? 'Ya lo vieron todos 🎉' : 'Todavia nadie.' }}
+            {{ buscarLector() ? 'Nadie coincide con la búsqueda.' : pestanaLectores() === 'faltan' ? 'Ya lo vieron todos 🎉' : 'Todavía nadie.' }}
           </div>
         }
       </div>
@@ -704,7 +704,7 @@
         <div class="border-gx-border-soft mt-3 flex flex-wrap items-center gap-2 border-t pt-3">
           <span class="text-gx-muted min-w-0 flex-1 text-xs">
             @if (l.ultimoRecordatorio) {
-              Ultimo recordatorio {{ haceCuanto(l.ultimoRecordatorio) }}.
+              Último recordatorio {{ haceCuanto(l.ultimoRecordatorio) }}.
             }
             @if (!l.puedoRecordar) {
               Se puede recordar una vez por hora.

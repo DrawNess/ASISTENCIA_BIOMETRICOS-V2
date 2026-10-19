@@ -28,8 +28,9 @@ y funcionar igual. Lo que ya había está en
 ## Fases
 
 1. **Encuesta como Instagram** — hecha el 2026-10-19. Una sola pieza
-   (`<app-encuesta>` en la web, `EncuestaBloque` en la app): píldoras para
-   votar; al votar, cada opción se llena de izquierda a derecha con su
+   (`<app-encuesta>` en la web, `EncuestaBloque` en la app): barras
+   redondeadas con el círculo a la izquierda para votar (eran píldoras hasta
+   el pulido del 2026-10-19); al votar, cada opción se llena de izquierda a derecha con su
    porcentaje (degradado azul → verde de la marca), la mía con borde azul y
    ✓, la que va ganando un poco más fuerte; pie "N votos · votaste X ·
    cierra el lunes 19". Está en el muro, en el detalle (antes no estaba) y en

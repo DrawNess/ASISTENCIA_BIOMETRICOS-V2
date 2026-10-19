@@ -107,8 +107,10 @@ Los permisos se ajustan por rol o por usuario en Configuración → Permisos
 - **Encuesta:** al publicar, "Es una encuesta" con 2 a 5 opciones y, si se
   quiere, hasta qué día se vota. Cada persona vota una opción (y la puede
   cambiar hasta el cierre); después ve las barras con el %. Las opciones se
-  pueden editar mientras nadie haya votado. El tablón del Inicio solo señala
-  "Encuesta · N votos": se vota en el muro.
+  pueden editar mientras nadie haya votado. En la web, la encuesta del
+  tablón del Inicio va en el mismo marco 16:9 que la foto o el texto y se
+  vota ahí (2026-10-19); en la app el tablón solo señala "Encuesta · N
+  votos" y se vota en el muro.
 - **Lectura obligatoria:** una casilla junto a "Fijar arriba". El anuncio
   muestra "Leído por X de Y" y el botón "Confirmar lectura"; quien publica
   sigue viendo quién lo vio y quién falta. En la app, el de lectura
@@ -130,7 +132,7 @@ Al tocar **Publicar**, lo primero es **"¿Qué quieres publicar?"**:
 | **Fotos** | hasta 4 fotos, con su texto | foto 16:9 con contador y flechas; doble clic = ❤️ |
 | **Video** | el enlace de YouTube en el texto | miniatura con el botón rojo; se reproduce ahí mismo (en la app abre YouTube) |
 | **Evento** | un día o el primero y el último (el mismo calendario de Solicitudes), hora y lugar | mini hoja de calendario, "Viernes 23" o "23 – 25 oct", "faltan N días" / "en curso", "N van", Asistiré |
-| **Encuesta** | de 2 a 5 opciones y, si se quiere, el cierre | píldoras; al votar, las barras con % |
+| **Encuesta** | de 2 a 5 opciones y, si se quiere, el cierre | barras redondeadas con el círculo a la izquierda (sin píldoras); al votar, se llenan con el % |
 
 Lectura obligatoria y "Fijar arriba" son marcas que se le ponen a cualquiera
 (menos las fotos, el evento y la encuesta al texto con fondo, que no los

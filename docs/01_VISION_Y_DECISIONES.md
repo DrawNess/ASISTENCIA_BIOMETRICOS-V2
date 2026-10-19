@@ -3597,6 +3597,20 @@ de Anuncios, fase 3, `31_PLAN_ANUNCIOS_RED_SOCIAL.md`).
   días corridos), se muestra "23 – 25 oct" / "Del viernes 23 al domingo 25 de
   octubre", dice "en curso" mientras dura, el filtro Próximos lo incluye
   hasta que termina y la agenda de quienes lo sumaron abarca todos los días.
+- **Pulido estético (la misma noche, "revisa bien, a nivel estética"):** en
+  el tablón del Inicio la **encuesta va en el mismo marco 16:9** que la foto
+  o el texto (fondo suave de la marca, centrada, se vota ahí) y **los marcos
+  toman el espacio que sobra** de la tarjeta (en el carrusel todas miden lo
+  que la más alta), así ninguna queda con un hueco entre las reacciones y el
+  pie, que era la queja. Las opciones de la encuesta dejan de ser píldoras:
+  barras redondeadas (12 px) con el círculo a la izquierda, iguales en la
+  web y en la app (APK 2.5.7). En el detalle faltaba el espacio entre el
+  autor y el título (Angular quita los espacios entre etiquetas: `&ngsp;`) y
+  "Fijado" era una pastilla. En "¿Qué quieres publicar?" cada tipo lleva su
+  ícono de color, el mismo de los atajos del composer. Y tildes que
+  faltaban: "hace N días", "recién", "Todo el día", "Quién lo vio",
+  "búsqueda", "Todavía", "Último", "tablón", "Para quién", y "Suelta las
+  fotos" (era voseo).
 
 **Consecuencias.** La guía es por tipo, pero lo que ya se publicó no cambia.
 Los avisos por tipo ("X publicó un evento…") son la fase 5. Una app vieja

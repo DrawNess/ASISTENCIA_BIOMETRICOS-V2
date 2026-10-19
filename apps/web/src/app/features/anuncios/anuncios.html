@@ -243,7 +243,7 @@
   >
     @if (arrastrando()) {
       <div class="border-gx-primary bg-gx-active/90 text-gx-primary pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl border-2 border-dashed text-sm font-bold">
-        <span class="flex items-center gap-2"><i class="pi pi-images text-xl"></i> Solta las fotos para sumarlas</span>
+        <span class="flex items-center gap-2"><i class="pi pi-images text-xl"></i> Suelta las fotos para sumarlas</span>
       </div>
     }
     @if (!tipo) {
@@ -253,7 +253,7 @@
         <div class="an-tipos-grilla">
           @for (t of tipos; track t.valor) {
             <button type="button" class="an-tipo" (click)="elegirTipo(t.valor)">
-              <i class="pi {{ t.icono }}"></i>
+              <span class="an-tipo-ico" [style.background]="t.color" aria-hidden="true"><i class="pi {{ t.icono }}"></i></span>
               <strong>{{ t.nombre }}</strong>
               <span>{{ t.detalle }}</span>
             </button>
@@ -442,13 +442,13 @@
 
     <div class="grid items-end gap-3 sm:grid-cols-2">
       <div class="flex flex-col gap-1.5">
-        <span class="text-gx-muted text-xs font-semibold">Para quien</span>
+        <span class="text-gx-muted text-xs font-semibold">Para quién</span>
         <p-select appendTo="body" [(ngModel)]="destinoId" [options]="opcionesDestino()" optionLabel="label" optionValue="value" />
       </div>
       <div class="flex flex-col gap-2 pb-1">
         <label class="flex items-center gap-2 text-sm">
           <p-checkbox [(ngModel)]="fijado" [binary]="true" inputId="anFijado" />
-          Fijar arriba del tablon
+          Fijar arriba del tablón
         </label>
         <label class="flex items-center gap-2 text-sm" title="Cada persona tiene que confirmar que lo leyó; se ve quién falta">
           <p-checkbox [(ngModel)]="lecturaObligatoria" [binary]="true" inputId="anLectura" />
