@@ -210,22 +210,8 @@
     }
 
     @if (encuesta(); as enc) {
-      <!-- Encuesta (ADR-075): se vota tocando una opción; después, las barras -->
-      <div class="an-encuesta">
-        <span class="an-encuesta-k"><i class="pi pi-chart-bar"></i> Encuesta</span>
-        @for (o of enc.opciones; track o.id) {
-          @if (enc.miVoto === null && !enc.cerrada) {
-            <button type="button" class="an-encuesta-op" [disabled]="votando()" (click)="votar(o.id)">{{ o.texto }}</button>
-          } @else {
-            <button type="button" class="an-encuesta-res" [class.an-encuesta-mia]="enc.miVoto === o.id" [disabled]="enc.cerrada || votando()" [title]="enc.cerrada ? 'La encuesta cerró' : 'Cambiar mi voto'" (click)="!enc.cerrada && votar(o.id)">
-              <i [style.width.%]="o.porcentaje"></i>
-              <span>{{ o.texto }}@if (enc.miVoto === o.id) { ✓ }</span>
-              <b>{{ o.porcentaje }}%</b>
-            </button>
-          }
-        }
-        <small>{{ enc.total }} {{ enc.total === 1 ? 'voto' : 'votos' }}@if (enc.miVoto === null && !enc.cerrada) { · toca una opción }@if (cierreEncuesta(enc); as c) { · {{ c }} }</small>
-      </div>
+      <!-- Encuesta (ADR-075): la pieza <app-encuesta>, la misma del detalle y del Inicio -->
+      <div class="an-encuesta-marco"><app-encuesta [anuncioId]="a.id" [encuesta]="enc" (cambio)="encuestaLocal.set($event)" /></div>
     }
 
     @if (a.eventoFecha || a.eventoLugar) {
@@ -453,6 +439,10 @@
       @if (cuerpo) {
         <!-- Los enlaces se pueden tocar; el texto va tal cual (sin HTML) -->
         <p class="px-5 pt-3 text-[0.95rem] leading-relaxed break-words whitespace-pre-line">@for (s of segmentos(cuerpo); track $index) {@if (s.url) {<a [href]="s.url" target="_blank" rel="noopener noreferrer" class="text-gx-primary font-medium underline-offset-2 hover:underline">{{ s.t }}</a>} @else {{{ s.t }}}}</p>
+      }
+
+      @if (encuesta(); as enc) {
+        <div class="px-5 pt-3"><app-encuesta [anuncioId]="anuncio().id" [encuesta]="enc" (cambio)="encuestaLocal.set($event)" /></div>
       }
 
       @if (!dos) {

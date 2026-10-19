@@ -28,6 +28,7 @@ import { estiloEncuadre, partesTexto, urlFotoAnuncio } from './formato-anuncio';
 import { ReaccionesAnuncio, type Reaccion } from './reacciones';
 import { AuthService } from '../../core/auth.service';
 import { Avatar } from '../../core/avatar';
+import { Encuesta, type EncuestaDto } from './encuesta';
 
 export interface AnuncioDto {
   id: number;
@@ -74,13 +75,7 @@ export interface AnuncioDto {
   van?: number;
 }
 
-export interface EncuestaDto {
-  opciones: Array<{ id: number; texto: string; votos: number; porcentaje: number }>;
-  miVoto: number | null;
-  total: number;
-  cierra: string | null;
-  cerrada: boolean;
-}
+export type { EncuestaDto } from './encuesta';
 
 /** Los emojis del selector, en el mismo orden que la API. */
 export const EMOJIS = ['👍', '❤️', '🎉', '👏', '😂', '😄', '🙌', '☕'];
@@ -125,7 +120,7 @@ const DIAS = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 's
  */
 @Component({
   selector: 'app-anuncio-card',
-  imports: [Avatar, DatePipe, NgTemplateOutlet, FormsModule, ButtonModule, DialogModule, InputTextModule, MenuModule],
+  imports: [Avatar, DatePipe, NgTemplateOutlet, FormsModule, ButtonModule, DialogModule, InputTextModule, MenuModule, Encuesta],
   templateUrl: './anuncio-card.html',
   // El host ocupa el alto que le da el contenedor (cuadrado en el carrusel y la grilla)
   host: { class: 'block h-full min-h-0' },
@@ -234,8 +229,8 @@ export class AnuncioCard {
   private videoDeId?: number;
 
   // ---------- encuesta, lectura obligatoria y guardados (ADR-075) ----------
+  /** La encuesta tal como quedó después de votar (la pieza <app-encuesta> avisa). */
   readonly encuestaLocal = signal<EncuestaDto | null>(null);
-  readonly votando = signal(false);
   readonly lecturaLocal = signal<{ yoLei: boolean; leidos: number; total: number } | null>(null);
   readonly confirmandoLectura = signal(false);
   readonly guardadoLocal = signal<boolean | null>(null);
@@ -250,19 +245,6 @@ export class AnuncioCard {
 
   guardado(): boolean {
     return this.guardadoLocal() ?? this.anuncio().guardado ?? false;
-  }
-
-  /** Votar (o cambiar el voto) y ver las barras. */
-  async votar(opcionId: number): Promise<void> {
-    if (this.votando()) return;
-    this.votando.set(true);
-    try {
-      this.encuestaLocal.set(await this.api.post<EncuestaDto>(`/anuncios/${this.anuncio().id}/voto`, { opcionId }));
-    } catch (e) {
-      this.toast.add({ severity: 'error', summary: 'No se pudo votar', detail: msg(e) });
-    } finally {
-      this.votando.set(false);
-    }
   }
 
   async confirmarLectura(): Promise<void> {
@@ -294,14 +276,6 @@ export class AnuncioCard {
   porcentajeLecturaObligatoria(): number {
     const l = this.lecturaConfirmada();
     return l && l.total > 0 ? Math.round((l.leidos / l.total) * 100) : 0;
-  }
-
-  /** "cierra el viernes 24" o "cerró". */
-  cierreEncuesta(e: EncuestaDto): string {
-    if (!e.cierra) return '';
-    if (e.cerrada) return 'cerrada';
-    const d = new Date(e.cierra);
-    return `cierra el ${DIAS[d.getDay()]} ${d.getDate()}`;
   }
 
   constructor() {

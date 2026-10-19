@@ -80,10 +80,13 @@ class Feed extends Notifier<Map<String, List<Anuncio>>> {
   // ---------- encuesta, lectura obligatoria y guardados (ADR-075) ----------
 
   /// Votar (o cambiar el voto): la API devuelve la encuesta con las barras.
-  Future<void> votar(Anuncio a, int opcionId) async {
+  /// Vota (o cambia el voto) y devuelve la encuesta como quedo; el muro se actualiza solo.
+  Future<Encuesta> votar(Anuncio a, int opcionId) async {
     final r = await ref.read(apiProvider).post<Json>('/anuncios/${a.id}/voto', {'opcionId': opcionId});
     ref.read(usoProvider).accion('anuncio.votar');
-    _reemplazar((_buscar(a.id) ?? a).copiar(encuesta: Encuesta.desde(r)));
+    final encuesta = Encuesta.desde(r);
+    _reemplazar((_buscar(a.id) ?? a).copiar(encuesta: encuesta));
+    return encuesta;
   }
 
   Future<void> confirmarLectura(Anuncio a) async {

@@ -21,7 +21,7 @@
     <img class="iv-foto iv-foto-cubre" [src]="mini" alt="Video del anuncio" loading="lazy" draggable="false" />
     <span class="iv-play"><i class="pi pi-play-circle"></i></span>
   </div>
-} @else if (texto) {
+} @else if (texto && !a.encuesta) {
   @let pt = partesTexto(texto);
   <div class="iv-texto-marco" [class.iv-texto-corto]="pt.corto" role="button" tabindex="0" [attr.aria-label]="'Leer ' + a.titulo" (click)="ver()" (keydown.enter)="ver()">
     @if (pt.lead) {
@@ -69,8 +69,13 @@
   </div>
 }
 
-@if (conMedia && texto) {
+@if ((conMedia || a.encuesta) && texto) {
   <p class="iv-anuncio-cuerpo">{{ texto }}</p>
+}
+
+<!-- La encuesta se vota desde el tablon (ADR-075) -->
+@if (a.encuesta; as enc) {
+  <app-encuesta class="iv-anuncio-encuesta" [anuncioId]="a.id" [encuesta]="enc" [compacto]="true" />
 }
 
 <!-- Reacciones: agregar (selector) y las que hay; la mia resaltada -->

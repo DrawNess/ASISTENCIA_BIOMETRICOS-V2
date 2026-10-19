@@ -9,6 +9,7 @@ import '../../core/data/sesion.dart';
 import '../../core/utils/fechas.dart';
 import '../../core/widgets/widgets.dart';
 import 'anuncios_repo.dart';
+import 'encuesta_bloque.dart';
 
 /// Las reacciones que acepta la API (anuncios.service.ts, EMOJIS).
 const emojisReaccion = ['👍', '❤️', '🎉', '👏', '😂', '😄', '🙌', '☕'];
@@ -159,16 +160,14 @@ class _TablonCardState extends ConsumerState<TablonCard> {
           ],
           const SizedBox(height: 10),
           Text(a.cuerpoSinVideo.isEmpty ? a.cuerpo : a.cuerpoSinVideo, style: const TextStyle(fontSize: 14, height: 1.55), maxLines: 6, overflow: TextOverflow.ellipsis),
-          // Encuesta y lectura obligatoria (ADR-075): el tablon solo lo señala; se vota y se confirma en Anuncios.
-          if (a.esEncuesta || a.lecturaObligatoria) ...[
+          // Encuesta (ADR-075): se vota desde el tablon, con la misma pieza del muro.
+          if (a.esEncuesta) ...[const SizedBox(height: 10), EncuestaBloque(anuncio: a, compacto: true)],
+          // Lectura obligatoria: el tablon solo lo señala; se confirma en Anuncios.
+          if (a.lecturaObligatoria) ...[
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                if (a.esEncuesta) StatusChip('Encuesta · ${a.encuesta!.total} ${a.encuesta!.total == 1 ? 'voto' : 'votos'}', tono: TonoChip.pur, icono: const Icon(Icons.bar_chart_rounded)),
-                if (a.lecturaObligatoria) StatusChip(a.lectura?.yoLei == true ? 'Lectura confirmada' : 'Lectura obligatoria', tono: a.lectura?.yoLei == true ? TonoChip.grn : TonoChip.blu, icono: const Icon(Icons.push_pin_outlined)),
-              ],
+            Align(
+              alignment: Alignment.centerLeft,
+              child: StatusChip(a.lectura?.yoLei == true ? 'Lectura confirmada' : 'Lectura obligatoria', tono: a.lectura?.yoLei == true ? TonoChip.grn : TonoChip.blu, icono: const Icon(Icons.push_pin_outlined)),
             ),
           ],
           if (a.fotos.isNotEmpty) ...[

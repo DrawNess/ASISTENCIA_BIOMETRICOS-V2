@@ -18,6 +18,7 @@ import '../../core/utils/fechas.dart';
 import '../../core/widgets/widgets.dart';
 import '../historias/story_viewer.dart';
 import 'anuncios_repo.dart';
+import 'encuesta_bloque.dart';
 import 'tablon_card.dart';
 
 /// Anuncios (brief 7.3, "Hilos + Actual", ADR-075): circulos de historias por
@@ -544,7 +545,7 @@ class _PostHiloState extends ConsumerState<PostHilo> with SingleTickerProviderSt
                         ),
                       ],
                       if (x.lecturaObligatoria) ...[const SizedBox(height: 8), _BloqueLectura(anuncio: x)],
-                      if (x.encuesta != null) ...[const SizedBox(height: 8), _BloqueEncuesta(anuncio: x)],
+                      if (x.encuesta != null) ...[const SizedBox(height: 8), EncuestaBloque(anuncio: x)],
                       if (x.esEvento && x.eventoFecha != null) ...[const SizedBox(height: 8), _CajaEvento(anuncio: x, alAsistir: _agendar)],
                       // Acciones ♥ 💬 ➤ … 🔖
                       Stack(
@@ -855,122 +856,6 @@ class _BloqueLectura extends StatelessWidget {
       ),
     );
   }
-}
-
-/// `.poll`: la encuesta; antes de votar, botones; despues, barras con % y mi voto con ✓.
-class _BloqueEncuesta extends ConsumerStatefulWidget {
-  const _BloqueEncuesta({required this.anuncio});
-  final Anuncio anuncio;
-  @override
-  ConsumerState<_BloqueEncuesta> createState() => _BloqueEncuestaState();
-}
-
-class _BloqueEncuestaState extends ConsumerState<_BloqueEncuesta> {
-  bool _votando = false;
-
-  Future<void> _votar(int opcionId) async {
-    if (_votando) return;
-    setState(() => _votando = true);
-    try {
-      await ref.read(feedProvider.notifier).votar(widget.anuncio, opcionId);
-    } catch (e) {
-      if (mounted) mostrarToast(context, describirError(e));
-    } finally {
-      if (mounted) setState(() => _votando = false);
-    }
-  }
-
-  String _cierre(Encuesta e) {
-    if (e.cierra == null) return '';
-    if (e.cerrada) return ' · cerrada';
-    final d = DateTime.parse(e.cierra!).toLocal();
-    return ' · cierra el ${diasSemana[d.weekday - 1]} ${d.day}';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final e = widget.anuncio.encuesta!;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: AppColors.soft, borderRadius: BorderRadius.circular(18)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Align(alignment: Alignment.centerLeft, child: StatusChip('Encuesta', tono: TonoChip.pur, icono: Icon(Icons.bar_chart_rounded))),
-          const SizedBox(height: 10),
-          for (final o in e.opciones)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: e.conResultados
-                  ? _Resultado(opcion: o, mia: e.miVoto == o.id, alTocar: e.cerrada || _votando ? null : () => _votar(o.id))
-                  : Semantics(
-                      button: true,
-                      label: 'Votar: ${o.texto}',
-                      child: Material(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(10),
-                        child: InkWell(
-                          onTap: _votando ? null : () => _votar(o.id),
-                          borderRadius: BorderRadius.circular(10),
-                          child: Container(
-                            height: 40,
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            alignment: Alignment.centerLeft,
-                            decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: AppColors.line)),
-                            child: Text(o.texto, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
-                          ),
-                        ),
-                      ),
-                    ),
-            ),
-          Text(
-            '${e.total} ${e.total == 1 ? 'voto' : 'votos'}${e.conResultados ? '' : ' · toca una opción'}${_cierre(e)}',
-            style: AppText.num(12, FontWeight.w700, color: AppColors.mute),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// `.po.res`: una opcion con su barra y %; la mia con ✓ (tocar otra cambia el voto).
-class _Resultado extends StatelessWidget {
-  const _Resultado({required this.opcion, required this.mia, required this.alTocar});
-  final OpcionEncuesta opcion;
-  final bool mia;
-  final VoidCallback? alTocar;
-  @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: alTocar,
-    borderRadius: BorderRadius.circular(10),
-    child: Container(
-      height: 40,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(10), border: Border.all(color: mia ? AppColors.blue : AppColors.line)),
-      child: Stack(
-        children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: opcion.porcentaje / 100),
-              duration: const Duration(milliseconds: 500),
-              curve: AppCurves.ease,
-              builder: (_, v, _) => FractionallySizedBox(widthFactor: v.clamp(0.0, 1.0), child: ColoredBox(color: AppColors.blue.withValues(alpha: mia ? .2 : .1), child: const SizedBox.expand())),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              children: [
-                Expanded(child: Text('${opcion.texto}${mia ? ' ✓' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: mia ? AppColors.blue : AppColors.ink))),
-                Text('${opcion.porcentaje}%', style: AppText.num(13, FontWeight.w900, color: mia ? AppColors.blue : AppColors.ink)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 /// `.evm`: la mini hoja de calendario, "Mañana · 11:30", el lugar, cuanto falta, "N van" y "Asistiré / ✓ Asistirás".

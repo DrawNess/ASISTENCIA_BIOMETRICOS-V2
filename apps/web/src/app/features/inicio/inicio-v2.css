@@ -1323,6 +1323,10 @@
   border-radius: 50%;
   background: var(--gx-azul);
 }
+/* La encuesta dentro de la tarjeta del tablon (la pieza <app-encuesta>, compacta) */
+.inicio-v2 .iv-anuncio-encuesta {
+  display: block;
+}
 .inicio-v2 .iv-anuncio-evento {
   display: flex;
   gap: 14px;

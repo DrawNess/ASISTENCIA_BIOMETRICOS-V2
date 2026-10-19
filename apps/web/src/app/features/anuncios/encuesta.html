@@ -1,0 +1,48 @@
+@let d = datos();
+<!-- La encuesta: pildoras para votar; despues, cada una se llena con su porcentaje -->
+<div class="enc" [class.enc-compacta]="compacto()" [class.enc-cerrada]="d.cerrada" role="group" aria-label="Encuesta">
+  <div class="enc-cab">
+    <span><i class="pi pi-chart-bar" aria-hidden="true"></i> Encuesta</span>
+    @if (cierre(); as c) {
+      <span class="enc-cierre">{{ c }}</span>
+    }
+  </div>
+
+  @for (o of d.opciones; track o.id) {
+    @if (!conResultados()) {
+      <button type="button" class="enc-op" [disabled]="votando()" (click)="votar(o.id)">
+        <span class="enc-texto">{{ o.texto }}</span>
+        <i class="pi pi-circle enc-radio" aria-hidden="true"></i>
+      </button>
+    } @else {
+      <button
+        type="button"
+        class="enc-op enc-res"
+        [class.enc-mia]="d.miVoto === o.id"
+        [class.enc-lider]="lider() === o.id"
+        [disabled]="d.cerrada || votando()"
+        [attr.aria-pressed]="d.miVoto === o.id"
+        [title]="d.cerrada ? 'La encuesta cerró' : d.miVoto === o.id ? 'Tu voto' : 'Cambiar mi voto'"
+        (click)="votar(o.id)"
+      >
+        <i class="enc-barra" aria-hidden="true" [style.width.%]="o.porcentaje"></i>
+        <span class="enc-texto">
+          {{ o.texto }}
+          @if (d.miVoto === o.id) {
+            <i class="pi pi-check-circle enc-check" aria-label="Tu voto"></i>
+          }
+        </span>
+        <b class="enc-pct">{{ o.porcentaje }}%</b>
+      </button>
+    }
+  }
+
+  <div class="enc-pie">
+    <span>{{ d.total }} {{ d.total === 1 ? 'voto' : 'votos' }}</span>
+    @if (!conResultados()) {
+      <span>· elige una opción</span>
+    } @else if (miTexto(); as mio) {
+      <span>· votaste <b>{{ mio }}</b></span>
+    }
+  </div>
+</div>
