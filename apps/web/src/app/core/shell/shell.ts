@@ -1,7 +1,7 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { BellIcon, KeyIcon, LucideAngularModule } from 'lucide-angular';
+import { BellIcon, ClockIcon, KeyIcon, LogOutIcon, LucideAngularModule, SettingsIcon, UserIcon, UsersIcon } from 'lucide-angular';
 import { Icono } from '../icono';
 import type { NombreIcono } from '../iconos';
 import { MessageService, type ToastMessageOptions } from 'primeng/api';
@@ -111,7 +111,7 @@ const NAV_ITEMS: NavItem[] = [
   // Lo que sostiene el sistema
   { label: 'Biométricos', ruta: '/equipos', icon: 'monitor', permiso: 'equipos.gestionar', grupo: 'Sistema' },
   {
-    label: 'Configuracion',
+    label: 'Configuración',
     ruta: '/configuracion',
     corto: 'Config',
     icon: 'ajustes',
@@ -149,6 +149,18 @@ export class Shell implements OnInit, OnDestroy {
 
   protected readonly BellIcon = BellIcon;
   protected readonly KeyIcon = KeyIcon;
+  protected readonly UserIcon = UserIcon;
+  protected readonly UsersIcon = UsersIcon;
+  protected readonly ClockIcon = ClockIcon;
+  protected readonly SettingsIcon = SettingsIcon;
+  protected readonly LogOutIcon = LogOutIcon;
+
+  /** El menu de la cuenta, detras del avatar (2026-10-19). */
+  protected readonly menuAbierto = signal(false);
+  /** Mi equipo / Horario de todos: quien ve a toda la empresa o tiene gente a cargo (como la API de /equipo). */
+  protected readonly puedeVerEquipo = computed(() => this.auth.tiene('reportes.ver') || this.auth.tiene('agenda.equipo') || this.auth.tiene('permisos.aprobar'));
+  protected readonly veTodaLaEmpresa = computed(() => this.auth.tiene('reportes.ver'));
+  protected readonly puedeConfigurar = computed(() => this.auth.tiene('configuracion.gestionar'));
 
   /** Agenda, Inicio y Configuracion (el organigrama es ancho) usan la pantalla completa. */
   private readonly rutaActual = signal(this.router.url);
@@ -282,17 +294,26 @@ export class Shell implements OnInit, OnDestroy {
     return rol ? ROL_LABEL[rol] : '';
   });
 
-  /** Solo el primer nombre, para el saludo de la barra superior. */
+  /** Solo el primer nombre, para el saludo de la barra superior ("Jhammil", aunque la ficha lo tenga en mayúsculas). */
   protected readonly primerNombre = computed(() => {
     const u = this.auth.usuario();
     const nombre = u?.nombreCompleto?.trim() || u?.email?.split('@')[0] || '';
-    return nombre.split(/[\s.]+/)[0] ?? '';
+    return conMayusculaInicial(nombre.split(/[\s.]+/)[0] ?? '');
   });
 
   protected readonly nombreUsuario = computed(() => this.auth.usuario()?.nombreCompleto || this.auth.usuario()?.email || '');
+  /** El nombre completo como se escribe, para el menu de la cuenta. */
+  protected readonly nombreBonito = computed(() => this.nombreUsuario().split(/\s+/).map(conMayusculaInicial).join(' '));
 
   protected async cerrarSesion(): Promise<void> {
     await this.auth.logout();
     await this.router.navigateByUrl('/login');
   }
+}
+
+/** "JHAMMIL" → "Jhammil"; deja como esta lo que ya viene bien escrito ("de", "McGregor"). */
+function conMayusculaInicial(palabra: string): string {
+  if (!palabra) return '';
+  if (palabra !== palabra.toUpperCase()) return palabra;
+  return palabra.charAt(0).toLocaleUpperCase('es') + palabra.slice(1).toLocaleLowerCase('es');
 }

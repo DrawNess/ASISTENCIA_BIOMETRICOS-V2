@@ -5,6 +5,9 @@ import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
+import { DialogModule } from 'primeng/dialog';
+import { EncuadreFoto } from '../anuncios/encuadre-foto';
+import { CENTRADO, type Encuadre } from '../anuncios/formato-anuncio';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { SueldoErpComponent } from './sueldo-erp';
@@ -84,7 +87,7 @@ const GENEROS = [
  */
 @Component({
   selector: 'app-ficha-trabajador',
-  imports: [SueldoErpComponent, RequisitosComponent, FiniquitoComponent, FormsModule, ButtonModule, InputTextModule, SelectModule],
+  imports: [SueldoErpComponent, RequisitosComponent, FiniquitoComponent, FormsModule, ButtonModule, InputTextModule, SelectModule, DialogModule, EncuadreFoto],
   templateUrl: './ficha-trabajador.html',
 })
 export class FichaTrabajador implements OnInit {
@@ -233,7 +236,11 @@ export class FichaTrabajador implements OnInit {
     return id ? `/empleados/${id}/foto` : '/mi-ficha/foto';
   }
 
-  /** Elegir foto: se recorta al centro en cuadrado y se achica a 512 px antes de subirla. */
+  /** La foto elegida, esperando el encuadre (2026-10-19): se centra y acerca a mano antes de subirla. */
+  readonly encuadrando = signal<{ imagen: HTMLImageElement; src: string } | null>(null);
+  valorEncuadre: Encuadre = CENTRADO;
+
+  /** Elegir foto: se abre el encuadre (el círculo, como se ve en la barra y el muro). */
   async elegirFoto(evento: Event): Promise<void> {
     const input = evento.target as HTMLInputElement;
     const archivo = input.files?.[0];
@@ -243,21 +250,41 @@ export class FichaTrabajador implements OnInit {
       this.toast.add({ severity: 'warn', summary: 'Elige una imagen (JPG, PNG o WebP)' });
       return;
     }
+    try {
+      const imagen = await cargarImagen(archivo);
+      this.valorEncuadre = CENTRADO;
+      this.encuadrando.set({ imagen, src: imagen.src });
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo leer la imagen', detail: msg(e) });
+    }
+  }
+
+  /** "Listo" en el encuadre: se recorta lo que se ve, en cuadrado de 512 px, y se sube. */
+  async aplicarEncuadre(): Promise<void> {
+    const en = this.encuadrando();
+    if (!en || this.subiendoFoto()) return;
     this.subiendoFoto.set(true);
     try {
-      const dataUrl = await recortarCuadrado(archivo, 512);
+      const dataUrl = recortarConEncuadre(en.imagen, this.valorEncuadre, 512);
       const r = await this.api.put<{ fotoUrl: string }>(this.rutaFoto(), {
         mime: 'image/jpeg',
         base64: dataUrl.split(',')[1] ?? '',
       });
       this.f.update((f) => ({ ...f, fotoUrl: r.fotoUrl }));
       this.alCambiarMiFoto(r.fotoUrl);
-      this.toast.add({ severity: 'success', summary: 'Foto actualizada', detail: 'Ya se ve en el Inicio y en el tablón.' });
+      this.cancelarEncuadre();
+      this.toast.add({ severity: 'success', summary: 'Foto actualizada', detail: 'Ya se ve en la barra, el Inicio y el tablón.' });
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'No se pudo subir la foto', detail: msg(e) });
     } finally {
       this.subiendoFoto.set(false);
     }
+  }
+
+  cancelarEncuadre(): void {
+    const en = this.encuadrando();
+    if (en) URL.revokeObjectURL(en.src);
+    this.encuadrando.set(null);
   }
 
   async quitarFoto(): Promise<void> {
@@ -301,34 +328,49 @@ function msg(e: unknown): string {
     : 'Algo salio mal';
 }
 
-/** Recorta la imagen al centro en un cuadrado de `lado` px y la devuelve como JPEG (dataURL). */
-function recortarCuadrado(archivo: File, lado: number): Promise<string> {
+/** Carga el archivo como imagen (sin subirla todavía), para encuadrarla. */
+function cargarImagen(archivo: File): Promise<HTMLImageElement> {
   return new Promise((resolver, rechazar) => {
     const url = URL.createObjectURL(archivo);
     const imagen = new Image();
-    imagen.onload = () => {
-      URL.revokeObjectURL(url);
-      const corte = Math.min(imagen.width, imagen.height);
-      const sx = (imagen.width - corte) / 2;
-      const sy = (imagen.height - corte) / 2;
-      const destino = Math.min(lado, corte);
-      const lienzo = document.createElement('canvas');
-      lienzo.width = destino;
-      lienzo.height = destino;
-      const ctx = lienzo.getContext('2d');
-      if (!ctx) {
-        rechazar(new Error('Tu navegador no pudo procesar la imagen'));
-        return;
-      }
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, destino, destino);
-      ctx.drawImage(imagen, sx, sy, corte, corte, 0, 0, destino, destino);
-      resolver(lienzo.toDataURL('image/jpeg', 0.86));
-    };
+    imagen.onload = () => resolver(imagen);
     imagen.onerror = () => {
       URL.revokeObjectURL(url);
       rechazar(new Error('No se pudo leer la imagen'));
     };
     imagen.src = url;
   });
+}
+
+/**
+ * Recorta de la imagen exactamente lo que se ve en el encuadre cuadrado
+ * (object-fit: cover + object-position x% y% + scale(zoom) con origen en el
+ * mismo punto) y lo deja en un cuadrado de `lado` px, JPEG.
+ */
+function recortarConEncuadre(imagen: HTMLImageElement, e: Encuadre, lado: number): string {
+  const W = imagen.naturalWidth;
+  const H = imagen.naturalHeight;
+  // El marco mide 1 × 1: todo es proporcional, da igual su tamaño en pantalla
+  const s0 = Math.max(1 / W, 1 / H); // cover
+  const ox = (1 - W * s0) * (e.x / 100); // object-position
+  const oy = (1 - H * s0) * (e.y / 100);
+  const px = e.x / 100; // el origen del zoom
+  const py = e.y / 100;
+  // La esquina (0,0) del marco antes del zoom: P + (q − P) / zoom
+  const q0x = px - px / e.zoom;
+  const q0y = py - py / e.zoom;
+  const tam = 1 / e.zoom; // lo que ocupa el marco antes del zoom
+  const sx = (q0x - ox) / s0;
+  const sy = (q0y - oy) / s0;
+  const sw = tam / s0;
+  const destino = Math.min(lado, Math.max(64, Math.round(sw)));
+  const lienzo = document.createElement('canvas');
+  lienzo.width = destino;
+  lienzo.height = destino;
+  const ctx = lienzo.getContext('2d');
+  if (!ctx) throw new Error('Tu navegador no pudo procesar la imagen');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, destino, destino);
+  ctx.drawImage(imagen, sx, sy, sw, sw, 0, 0, destino, destino);
+  return lienzo.toDataURL('image/jpeg', 0.86);
 }

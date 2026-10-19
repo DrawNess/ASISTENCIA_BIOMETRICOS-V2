@@ -3,7 +3,7 @@ import { ROLES } from './roles';
 
 /** Contratos de gestion de usuarios y contrasenas (los usan web y api). */
 
-const passwordFuerte = z.string().min(8, 'La contrasena debe tener al menos 8 caracteres').max(200);
+const passwordFuerte = z.string().min(8, 'La contraseña debe tener al menos 8 caracteres').max(200);
 
 export const crearUsuarioSchema = z.object({
   email: z.string().trim().toLowerCase().email('Email invalido'),
@@ -29,7 +29,7 @@ export const resetPasswordSchema = z.object({
 });
 
 export const cambiarPasswordSchema = z.object({
-  actual: z.string().min(1, 'Ingresa tu contrasena actual'),
+  actual: z.string().min(1, 'Ingresa tu contraseña actual'),
   nueva: passwordFuerte,
 });
 export type CambiarPasswordInput = z.infer<typeof cambiarPasswordSchema>;

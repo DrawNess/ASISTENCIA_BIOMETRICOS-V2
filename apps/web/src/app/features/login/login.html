@@ -5,8 +5,8 @@
 
   <section class="auth-form-panel">
     <div class="auth-form-card gx-card">
-      <h1 class="mb-1">Iniciar sesion</h1>
-      <p class="text-gx-muted mb-6 text-sm">Sistema de asistencia biometrica</p>
+      <h1 class="mb-1">Iniciar sesión</h1>
+      <p class="text-gx-muted mb-6 text-sm">Sistema de asistencia biométrica</p>
 
       <form class="flex flex-col gap-4" [formGroup]="form" (ngSubmit)="entrar()">
         <label class="flex flex-col gap-1.5">
@@ -21,7 +21,7 @@
         </label>
 
         <label class="flex flex-col gap-1.5">
-          <span class="text-gx-muted text-xs font-semibold">Contrasena</span>
+          <span class="text-gx-muted text-xs font-semibold">Contraseña</span>
           <p-password
             formControlName="password"
             [feedback]="false"

@@ -2,15 +2,22 @@ import { Component, computed, input, model } from '@angular/core';
 import { CENTRADO, estiloEncuadre, type Encuadre } from './formato-anuncio';
 
 /**
- * Encuadrar una foto en el marco 16:9 de las tarjetas: se arrastra la foto
- * (o se usan las flechas) para elegir que parte se ve, y el control de abajo
- * la acerca. Lo que se ve aca es exactamente lo que se ve en el tablon.
+ * Encuadrar una foto en el marco 16:9 de las tarjetas (o en el círculo de la
+ * foto de perfil, con `cuadrado`): se arrastra la foto (o se usan las flechas)
+ * para elegir que parte se ve, y el control de abajo la acerca. Lo que se ve
+ * aca es exactamente lo que se ve en el tablon.
  */
 @Component({
   selector: 'app-encuadre-foto',
   template: `
     <div
-      class="bg-gx-navy focus-visible:ring-gx-primary/50 relative aspect-video w-full cursor-grab touch-none overflow-hidden rounded-xl outline-none select-none focus-visible:ring-4 active:cursor-grabbing"
+      class="bg-gx-navy focus-visible:ring-gx-primary/50 relative w-full cursor-grab touch-none overflow-hidden outline-none select-none focus-visible:ring-4 active:cursor-grabbing"
+      [class.aspect-video]="!cuadrado()"
+      [class.aspect-square]="cuadrado()"
+      [class.rounded-xl]="!cuadrado()"
+      [class.rounded-full]="cuadrado()"
+      [class.mx-auto]="cuadrado()"
+      [class.max-w-80]="cuadrado()"
       tabindex="0"
       role="application"
       aria-label="Encuadre de la foto. Arrastra la foto o usa las flechas para moverla, y más o menos para acercarla."
@@ -27,7 +34,7 @@ import { CENTRADO, estiloEncuadre, type Encuadre } from './formato-anuncio';
           <span class="border border-white/20"></span>
         }
       </span>
-      <span class="pointer-events-none absolute bottom-2 left-2 rounded-full bg-black/55 px-2.5 py-1 text-xs font-semibold text-white">
+      <span class="pointer-events-none absolute bottom-2 rounded-full bg-black/55 px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-white" [class]="cuadrado() ? 'bottom-6 left-1/2 -translate-x-1/2' : 'left-2'">
         <i class="pi pi-arrows-alt mr-1 text-[0.7rem]"></i>Arrastra para encuadrar
       </span>
     </div>
@@ -52,6 +59,8 @@ import { CENTRADO, estiloEncuadre, type Encuadre } from './formato-anuncio';
 })
 export class EncuadreFoto {
   readonly src = input.required<string>();
+  /** Para la foto de perfil (2026-10-19): el marco es un círculo, como se ve en la barra y el muro. */
+  readonly cuadrado = input(false);
   readonly valor = model<Encuadre>(CENTRADO);
   readonly centrado = CENTRADO;
   readonly guias = [1, 2, 3, 4, 5, 6, 7, 8, 9];

@@ -5,7 +5,7 @@
     <p class="text-gx-ink font-semibold">{{ error() || 'No se pudo cargar la ficha.' }}</p>
     <p class="text-gx-muted mt-1 text-sm">
       Tu cuenta tiene que estar vinculada a un empleado para tener ficha. Pídele a RR.HH. que la
-      vincule desde Configuracion / Usuarios.
+      vincule desde Configuración / Usuarios.
     </p>
   </div>
 } @else {
@@ -32,6 +32,18 @@
         </label>
       }
     </div>
+
+    <!-- Encuadre de la foto de perfil (2026-10-19): se centra y acerca a mano, en el circulo que se ve en la barra -->
+    <p-dialog header="Encuadrar la foto" [visible]="encuadrando() !== null" (visibleChange)="!$event && cancelarEncuadre()" [modal]="true" [draggable]="false" appendTo="body" [style]="{ width: '26rem', maxWidth: '94vw' }">
+      @if (encuadrando(); as en) {
+        <p class="text-gx-muted mb-3 text-sm">Arrastra la foto para centrar tu cara y acércala si hace falta. Así se va a ver en la barra, el Inicio y el tablón.</p>
+        <app-encuadre-foto [src]="en.src" [(valor)]="valorEncuadre" [cuadrado]="true" />
+      }
+      <ng-template #footer>
+        <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="cancelarEncuadre()" />
+        <p-button label="Usar esta foto" icon="pi pi-check" [loading]="subiendoFoto()" (onClick)="aplicarEncuadre()" />
+      </ng-template>
+    </p-dialog>
     <div class="min-w-0 flex-1">
       <div class="text-gx-navy flex flex-wrap items-baseline gap-x-3 text-xl leading-tight font-bold">
         {{ d.nombre }}

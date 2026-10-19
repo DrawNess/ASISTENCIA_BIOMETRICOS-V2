@@ -60,7 +60,7 @@ export class AuthService {
       usuario !== null && (await this.verificarPassword(usuario.passwordHash, input.password));
     if (!usuario || !passwordOk) {
       this.registrarFallo(`${meta.ip ?? '?'}:${input.email}`);
-      throw new UnauthorizedException('Email o contrasena incorrectos');
+      throw new UnauthorizedException('Email o contraseña incorrectos');
     }
     // Hash legado de V1 (scrypt): re-hashear a argon2id en el primer login OK
     if (usuario.passwordHash.startsWith('scrypt$')) {
@@ -227,7 +227,7 @@ export class AuthService {
     const usuario = await this.prisma.client.usuario.findUnique({ where: { id: usuarioId } });
     if (!usuario) throw new UnauthorizedException();
     if (!(await this.verificarPassword(usuario.passwordHash, actual))) {
-      throw new BadRequestException('La contrasena actual no es correcta');
+      throw new BadRequestException('La contraseña actual no es correcta');
     }
     await this.prisma.client.$transaction([
       this.prisma.client.usuario.update({

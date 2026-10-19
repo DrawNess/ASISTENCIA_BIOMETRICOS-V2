@@ -128,6 +128,11 @@ export const routes: Routes = [
           import('./features/perfil/ficha-empleado-rrhh').then((m) => m.FichaEmpleadoRrhh),
       },
       {
+        // Mi equipo / Horario de todos (2026-10-19): la asistencia de la gente a cargo, como en la app
+        path: 'mi-equipo',
+        loadComponent: () => import('./features/mi-equipo/mi-equipo').then((m) => m.MiEquipo),
+      },
+      {
         path: 'mi-asistencia',
         loadComponent: () =>
           import('./features/mi-asistencia/mi-asistencia').then((m) => m.MiAsistencia),

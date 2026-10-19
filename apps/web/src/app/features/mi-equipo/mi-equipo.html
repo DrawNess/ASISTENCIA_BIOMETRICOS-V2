@@ -1,0 +1,281 @@
+<!-- Mi equipo / Horario de todos (2026-10-19): la misma anatomia que la app (brief 7.13) -->
+<div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1>{{ veTodaLaEmpresa() ? 'Horario de todos' : 'Mi equipo' }}</h1>
+    <p class="text-gx-muted text-sm">
+      @if (etiqueta()) {
+        <span class="text-gx-primary font-semibold">{{ etiqueta() }}</span> ·
+      }
+      La asistencia de tu gente, en vivo, por día y por semana.
+    </p>
+  </div>
+  <!-- Las tres vistas -->
+  <div class="bg-gx-active flex rounded-xl p-1" role="tablist" aria-label="Vista">
+    @for (v of [['vivo', 'En vivo'], ['dia', 'Por día'], ['semana', 'Semana']]; track v[0]) {
+      <button
+        type="button"
+        role="tab"
+        class="cursor-pointer rounded-lg px-4 py-1.5 text-sm font-bold transition"
+        [class]="vista() === v[0] ? 'bg-gx-surface text-gx-primary shadow-sm' : 'text-gx-muted hover:text-gx-ink'"
+        [attr.aria-selected]="vista() === v[0]"
+        (click)="elegirVista($any(v[0]))"
+      >
+        {{ v[1] }}
+      </button>
+    }
+  </div>
+</div>
+
+<!-- La fecha, la tira de dias (Por dia) o la semana, el buscador y los filtros -->
+<div class="gx-card mb-4 flex flex-col gap-3">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-2">
+      @if (vista() !== 'vivo') {
+        <button type="button" class="text-gx-muted hover:bg-gx-hover hover:text-gx-primary grid size-8 cursor-pointer place-items-center rounded-lg transition" aria-label="Semana anterior" (click)="moverSemana(-1)"><i class="pi pi-chevron-left text-xs"></i></button>
+      }
+      <span class="text-gx-navy text-base font-bold">
+        @if (vista() === 'semana' && semana(); as s) {
+          Semana del {{ rangoSemana(s) }}
+        } @else {
+          {{ fechaLarga(dia()) }}
+        }
+      </span>
+      @if (vista() !== 'vivo') {
+        <button type="button" class="text-gx-muted hover:bg-gx-hover hover:text-gx-primary grid size-8 cursor-pointer place-items-center rounded-lg transition" aria-label="Semana siguiente" (click)="moverSemana(1)"><i class="pi pi-chevron-right text-xs"></i></button>
+      }
+      @if (vista() === 'vivo' && asistencia(); as a) {
+        <span class="text-gx-muted text-sm font-semibold tabular-nums">{{ a.ahora }} · en vivo</span>
+      } @else if (esHoy()) {
+        <span class="text-gx-muted text-sm font-semibold">hoy</span>
+      } @else if (vista() !== 'vivo') {
+        <button type="button" class="text-gx-primary cursor-pointer text-sm font-bold hover:underline" (click)="irAHoy()">Hoy</button>
+      }
+    </div>
+    <label class="border-gx-border focus-within:border-gx-primary flex h-9 w-72 max-w-full items-center gap-2 rounded-xl border px-3">
+      <i class="pi pi-search text-gx-muted text-xs"></i>
+      <input type="search" class="min-w-0 flex-1 bg-transparent text-sm outline-none" placeholder="Buscar persona o cargo" aria-label="Buscar persona o cargo" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)" />
+    </label>
+  </div>
+
+  @if (vista() === 'dia') {
+    <!-- Los 7 dias de la semana del dia elegido; hoy lleva un punto -->
+    <div class="grid grid-cols-7 gap-1.5">
+      @for (d of tiraDias(); track d.fecha) {
+        <button
+          type="button"
+          class="flex cursor-pointer flex-col items-center rounded-xl border py-1.5 transition"
+          [class]="d.fecha === dia() ? 'bg-gx-primary border-gx-primary text-white' : 'border-gx-border-soft bg-gx-surface hover:border-gx-primary text-gx-ink'"
+          [attr.aria-pressed]="d.fecha === dia()"
+          [attr.aria-label]="fechaLarga(d.fecha)"
+          (click)="elegirDia(d.fecha)"
+        >
+          <span class="text-[0.65rem] font-bold" [class.text-gx-muted]="d.fecha !== dia()">{{ d.letra }}</span>
+          <span class="text-base font-bold tabular-nums">{{ d.numero }}</span>
+          <span class="mt-0.5 size-1 rounded-full" [class]="d.fecha === hoy() ? (d.fecha === dia() ? 'bg-white' : 'bg-gx-primary') : 'bg-transparent'"></span>
+        </button>
+      }
+    </div>
+  }
+
+  @if (vista() !== 'semana' && !esFuturo()) {
+    <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filtro">
+      @for (f of filtros; track f.valor) {
+        <button
+          type="button"
+          class="cursor-pointer rounded-lg border px-3 py-1 text-xs font-bold transition"
+          [class]="filtro() === f.valor ? 'bg-gx-primary border-gx-primary text-white' : 'border-gx-border text-gx-ink hover:border-gx-primary bg-gx-surface'"
+          [attr.aria-pressed]="filtro() === f.valor"
+          (click)="filtro.set(f.valor)"
+        >
+          {{ f.label }} <span class="tabular-nums" [class.opacity-70]="filtro() !== f.valor">{{ cuentas()[f.valor] }}</span>
+        </button>
+      }
+    </div>
+  }
+</div>
+
+@if (error(); as e) {
+  <div class="gx-card py-10 text-center">
+    <p class="text-gx-ink font-semibold">{{ e }}</p>
+    <p class="text-gx-muted mt-1 text-sm">Esta pantalla es para quien tiene gente a cargo o ve a toda la empresa.</p>
+  </div>
+} @else if (cargando() && !asistencia() && !semana()) {
+  <div class="gx-card text-gx-muted py-10 text-center text-sm">Cargando…</div>
+} @else if (vista() === 'semana') {
+  <!-- ======== Semana: la llegada de cada persona por dia ======== -->
+  @if (semana(); as s) {
+    @if (gruposSemana().length === 0) {
+      <div class="gx-card text-gx-muted py-10 text-center text-sm">Nadie coincide con la búsqueda.</div>
+    }
+    @for (g of gruposSemana(); track g.nombre) {
+      <h2 class="text-gx-ink mt-4 mb-2 px-0.5 text-sm font-bold">{{ g.nombre }} <span class="text-gx-muted font-semibold tabular-nums">· {{ g.personas.length }}</span></h2>
+      <div class="gx-card overflow-x-auto p-0!">
+        <table class="w-full min-w-[720px] border-collapse text-sm">
+          <thead>
+            <tr class="border-gx-border-soft border-b">
+              <th class="text-gx-muted px-4 py-2 text-left text-xs font-bold">Persona</th>
+              @for (d of tiraDias(); track d.fecha) {
+                <th class="px-1 py-2 text-center">
+                  <button type="button" class="hover:text-gx-primary cursor-pointer rounded-lg px-2 py-0.5 text-xs font-bold transition" [class]="d.fecha === s.hoy ? 'text-gx-primary' : 'text-gx-muted'" [title]="'Ver el ' + fechaLarga(d.fecha)" (click)="elegirDia(d.fecha)">
+                    {{ d.letra }} <span class="tabular-nums">{{ d.numero }}</span>
+                  </button>
+                </th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (p of g.personas; track p.empleadoId) {
+              <tr class="border-gx-border-soft border-b last:border-0">
+                <td class="px-4 py-2">
+                  <div class="flex items-center gap-2.5">
+                    <app-avatar [nombre]="p.nombre" [fotoUrl]="p.fotoUrl" [tam]="30" />
+                    <div class="min-w-0">
+                      <div class="text-gx-ink truncate font-bold">{{ p.nombre }}</div>
+                      @if (p.cargo) {
+                        <div class="text-gx-muted truncate text-xs">{{ p.cargo }}</div>
+                      }
+                    </div>
+                  </div>
+                </td>
+                @for (d of p.dias; track d.fecha) {
+                  @let c = celdaSemana(d);
+                  <td class="px-1 py-2 text-center">
+                    <span class="inline-block min-w-14 rounded-lg px-1.5 py-1 text-xs font-bold tabular-nums" [style.color]="c.color" [style.background]="c.fondo">{{ c.texto || '·' }}</span>
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+} @else if (asistencia(); as a) {
+  @if (vista() === 'dia') {
+    <!-- ======== Por dia: el resumen del dia ======== -->
+    <div class="bg-gx-active mb-2 rounded-2xl p-4">
+      <div class="text-gx-navy font-bold">{{ fechaLarga(a.fecha) }}{{ esHoy() ? ' · hoy' : '' }}</div>
+      @if (a.resumen.conTurno === 0) {
+        <div class="text-gx-muted mt-1 text-sm font-semibold">Nadie tiene turno</div>
+      } @else if (esFuturo()) {
+        <div class="text-gx-muted mt-1 text-sm font-semibold">Día programado · {{ a.resumen.conTurno }} con turno</div>
+      } @else {
+        <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div><div class="text-gx-navy text-xl font-bold tabular-nums">{{ a.resumen.marcaron }}</div><div class="text-gx-muted text-xs font-semibold">Marcaron</div></div>
+          <div class="border-gx-primary/10 border-l pl-3"><div class="text-xl font-bold text-[#b45309] tabular-nums">{{ a.resumen.tarde }}</div><div class="text-gx-muted text-xs font-semibold">Tarde</div></div>
+          <div class="border-gx-primary/10 border-l pl-3"><div class="text-xl font-bold text-[#b42318] tabular-nums">{{ a.resumen.sinMarcar }}</div><div class="text-gx-muted text-xs font-semibold">Sin marcar</div></div>
+          <div class="border-gx-primary/10 border-l pl-3"><div class="text-gx-navy text-xl font-bold tabular-nums">{{ duracion(a.resumen.minutosTrabajados) }}</div><div class="text-gx-muted text-xs font-semibold">Horas del equipo</div></div>
+        </div>
+      }
+    </div>
+  } @else {
+    <!-- ======== En vivo: el eje de horas, una vez arriba ======== -->
+    <div class="text-gx-muted mt-1 mb-1 flex justify-between px-4 text-[0.65rem] font-bold tabular-nums">
+      @for (h of horas; track h) {
+        <span>{{ h }}</span>
+      }
+    </div>
+  }
+
+  @if (grupos().length === 0) {
+    <div class="gx-card text-gx-muted py-10 text-center text-sm">Nadie con este filtro.</div>
+  }
+
+  @for (g of grupos(); track g.nombre) {
+    <h2 class="text-gx-ink mt-4 mb-2 px-0.5 text-sm font-bold">
+      {{ g.nombre }}
+      <span class="text-gx-muted font-semibold tabular-nums">· {{ g.personas.length }}@if (vista() === 'dia' && g.minutos > 0) { · {{ duracion(g.minutos) }}}</span>
+    </h2>
+    <div class="gx-card divide-gx-border-soft divide-y p-0!">
+      @for (p of g.personas; track p.empleadoId) {
+        @let est = estado(p);
+        <button type="button" class="hover:bg-gx-hover flex w-full cursor-pointer flex-col gap-2 px-4 py-3 text-left transition" (click)="abrir(p)">
+          <div class="flex items-center gap-3">
+            <app-avatar [nombre]="p.nombre" [fotoUrl]="p.fotoUrl" [tam]="36" />
+            <div class="min-w-0 flex-1">
+              <div class="text-gx-ink truncate text-sm font-bold">{{ p.nombre }}</div>
+              <div class="text-gx-muted truncate text-xs">{{ vista() === 'vivo' ? subtitulo(p) : (p.cargo ?? '') }}</div>
+            </div>
+            <span class="flex shrink-0 items-center gap-1.5 text-xs font-bold" [style.color]="est.color">
+              <span class="size-2 rounded-full" [style.background]="est.color"></span>{{ est.texto }}
+            </span>
+          </div>
+
+          @if (vista() === 'vivo') {
+            <!-- La barra del dia: el turno, lo trabajado en azul, la llegada y la linea de ahora -->
+            @let b = barra(p);
+            <div class="relative ml-12 h-2.5">
+              <span class="absolute inset-y-0.5 right-0 left-0 rounded-full bg-[#eef1f6]"></span>
+              @for (t of b.turno; track $index) {
+                <span class="absolute inset-y-0.5 rounded-full" [style.left.%]="t.x" [style.width.%]="t.w" [style.background]="b.colorTurno"></span>
+              }
+              @for (t of b.trabajado; track $index) {
+                <span class="bg-gx-primary/90 absolute inset-y-0.5 rounded-full" [style.left.%]="t.x" [style.width.%]="t.w"></span>
+              }
+              @if (b.llegada !== null) {
+                <span class="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-white" [style.left.%]="b.llegada" [style.border-color]="p.minutosRetraso > 0 ? '#e0782f' : '#0149b2'"></span>
+              }
+              @if (ahoraX(); as ax) {
+                <span class="bg-gx-ink/55 absolute -inset-y-0.5 w-0.5 -translate-x-1/2 rounded-full" [style.left.%]="ax"></span>
+              }
+            </div>
+          } @else if (p.marcas.entrada || p.estado === 'sinMarcar') {
+            <!-- Entrada · Alm. · Regreso · Salida · Horas -->
+            <div class="ml-12 grid grid-cols-5 rounded-xl bg-[#eef1f6] py-1.5">
+              @for (c of celdas(p); track c.k) {
+                <div class="border-gx-border-soft text-center first:border-0" [class.border-l]="!$first">
+                  <div class="text-gx-muted text-[0.6rem] font-bold">{{ c.k }}</div>
+                  <div class="text-sm font-bold tabular-nums" [style.color]="c.v === null ? '#9aa4b2' : (c.color ?? '#233451')">{{ c.v ?? '—' }}</div>
+                </div>
+              }
+            </div>
+          } @else {
+            <div class="text-gx-muted ml-12 text-xs font-semibold">{{ sinMarcasTexto(p) }}</div>
+          }
+        </button>
+      }
+    </div>
+  }
+
+  @if (vista() === 'vivo') {
+    <div class="text-gx-muted mt-4 flex flex-wrap gap-4 text-xs font-semibold">
+      <span class="flex items-center gap-1.5"><span class="h-1.5 w-4 rounded-full bg-[#fbe7a6]"></span>Turno</span>
+      <span class="flex items-center gap-1.5"><span class="bg-gx-primary h-1.5 w-4 rounded-full"></span>En oficina</span>
+      <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full border-2 border-[#e0782f] bg-white"></span>Llegó tarde</span>
+      <span class="flex items-center gap-1.5"><span class="bg-gx-ink/55 h-3 w-0.5 rounded-full"></span>Ahora</span>
+    </div>
+  }
+}
+
+<!-- La hoja de una persona: su dia y "Recordarle marcar" -->
+<p-dialog [visible]="persona() !== null" (visibleChange)="!$event && persona.set(null)" [modal]="true" [dismissableMask]="true" [draggable]="false" [showHeader]="false" [style]="{ width: '26rem', maxWidth: '94vw' }">
+  @if (persona(); as p) {
+    @let est = estado(p);
+    <div class="flex items-center gap-3 pt-2">
+      <app-avatar [nombre]="p.nombre" [fotoUrl]="p.fotoUrl" [tam]="48" />
+      <div class="min-w-0 flex-1">
+        <div class="text-gx-navy truncate font-bold">{{ p.nombre }}</div>
+        <div class="text-gx-muted truncate text-xs">{{ [p.cargo, p.area].join(' · ') }}</div>
+      </div>
+      <span class="flex shrink-0 items-center gap-1.5 text-xs font-bold" [style.color]="est.color"><span class="size-2 rounded-full" [style.background]="est.color"></span>{{ est.texto }}</span>
+    </div>
+    <div class="text-gx-muted mt-4 text-xs font-semibold">{{ fechaLarga(dia()) }}@if (p.turno.length) { · Turno {{ turnoTexto(p) }}}</div>
+    <div class="mt-2 grid grid-cols-5 rounded-xl bg-[#eef1f6] py-2">
+      @for (c of celdas(p); track c.k) {
+        <div class="border-gx-border-soft text-center" [class.border-l]="!$first">
+          <div class="text-gx-muted text-[0.6rem] font-bold">{{ c.k }}</div>
+          <div class="text-sm font-bold tabular-nums" [style.color]="c.v === null ? '#9aa4b2' : (c.color ?? '#233451')">{{ c.v ?? '—' }}</div>
+        </div>
+      }
+    </div>
+    @if (p.motivo) {
+      <p class="text-gx-muted mt-3 text-sm">{{ p.motivo }}</p>
+    }
+    <div class="mt-4 flex justify-end gap-2">
+      <p-button label="Cerrar" severity="secondary" [text]="true" (onClick)="persona.set(null)" />
+      @if (esHoy() && p.estado === 'sinMarcar') {
+        <p-button label="Recordarle marcar" icon="pi pi-bell" [loading]="recordando()" (onClick)="recordar(p)" />
+      }
+    </div>
+  }
+</p-dialog>

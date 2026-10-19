@@ -1,6 +1,7 @@
 import { ConfiguracionTabs } from './configuracion-tabs.service';
-import { Component, computed, inject } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { Component, computed, effect, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { TabsModule } from 'primeng/tabs';
 import { EmpresaConfig } from './empresa-config';
@@ -43,9 +44,9 @@ import { FinanzasConfig } from './finanzas-config';
   ],
   template: `
     <div class="mb-6">
-      <h1>Configuracion</h1>
+      <h1>Configuración</h1>
       <p class="text-gx-muted text-sm">
-        Empresa, usuarios, sucursales, turnos y horarios, organigrama (areas, cargos y gente), feriados y tolerancias.
+        Empresa, usuarios, sucursales, turnos y horarios, organigrama (áreas, cargos y gente), feriados y tolerancias.
       </p>
     </div>
 
@@ -57,7 +58,7 @@ import { FinanzasConfig } from './finanzas-config';
         <p-tab value="documentos">Documentos</p-tab>
         <p-tab value="sucursales">Sucursales</p-tab>
         <p-tab value="turnos">Turnos y horarios</p-tab>
-        <p-tab value="areas">1 · Areas</p-tab>
+        <p-tab value="areas">1 · Áreas</p-tab>
         <p-tab value="cargos">2 · Cargos</p-tab>
         <p-tab value="flujo">3 · Organigrama</p-tab>
         <p-tab value="feriados">Feriados</p-tab>
@@ -66,7 +67,7 @@ import { FinanzasConfig } from './finanzas-config';
         @if (verFinanzas()) {
           <p-tab value="finanzas">Préstamos y anticipos</p-tab>
         }
-        <p-tab value="auditoria">Auditoria</p-tab>
+        <p-tab value="auditoria">Auditoría</p-tab>
         @if (verIntegraciones()) {
           <p-tab value="integraciones">Integraciones</p-tab>
         }
@@ -112,8 +113,18 @@ export class Configuracion {
   protected readonly verFinanzas = computed(() => this.auth.tiene('finanzas.reglas'));
 
   constructor() {
-    // ?tab=integraciones abre esa pestana (el aviso del control del ERP lleva ahi).
-    const tab = inject(ActivatedRoute).snapshot.queryParamMap.get('tab');
-    if (tab) this.tabs.ir(tab);
+    // La pestaña vive en la URL (?tab=feriados, 2026-10-19): al actualizar sigue en la misma,
+    // el botón de volver del navegador recorre las que visitó y los avisos (el del control del
+    // ERP, por ejemplo) pueden abrir una directo. Los pasos del organigrama cambian la señal y
+    // el efecto la lleva a la URL.
+    const ruta = inject(ActivatedRoute);
+    const router = inject(Router);
+    ruta.queryParamMap.pipe(takeUntilDestroyed()).subscribe((q) => this.tabs.ir(q.get('tab') ?? undefined));
+    effect(() => {
+      const tab = this.tabs.activa();
+      const enUrl = ruta.snapshot.queryParamMap.get('tab') ?? 'empresa';
+      if (tab === enUrl) return;
+      void router.navigate([], { relativeTo: ruta, queryParams: { tab: tab === 'empresa' ? null : tab }, queryParamsHandling: 'merge' });
+    });
   }
 }

@@ -38,6 +38,8 @@ export class EstadoEquipo {
   private readonly auth = inject(AuthService);
 
   readonly hoy = input<string | null>(null);
+  /** "Ver todos": el Dashboard para quien ve toda la empresa; Mi equipo (2026-10-19) para un jefe. */
+  readonly rutaEquipo = computed(() => (this.auth.tiene('reportes.ver') ? '/dashboard' : '/mi-equipo'));
 
   readonly equipoHoy = signal<(KpiDia & { horasExtra: number }) | null>(null);
   readonly equipoListo = signal(false);

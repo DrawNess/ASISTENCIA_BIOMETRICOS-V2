@@ -6,7 +6,7 @@
   -->
   <aside
     class="border-gx-border-soft bg-gx-active no-print sticky top-0 z-30 hidden h-dvh w-22 shrink-0 flex-col overflow-hidden border-r md:flex"
-    aria-label="Navegacion principal"
+    aria-label="Navegación principal"
   >
     <a
       routerLink="/inicio"
@@ -58,7 +58,7 @@
       <button
         type="button"
         class="text-gx-danger group flex w-full cursor-pointer flex-col items-center gap-1 py-1.5"
-        title="Cerrar sesion"
+        title="Cerrar sesión"
         (click)="cerrarSesion()"
       >
         <span class="grid size-10 place-items-center rounded-xl transition group-hover:bg-black/5">
@@ -72,15 +72,13 @@
   <div class="flex min-w-0 flex-1 flex-col">
     <header class="no-print sticky top-0 z-20">
       <div class="bg-gx-bg/95 flex min-h-16 items-center gap-4 px-5 backdrop-blur md:px-8">
+        <!-- Saludo con el primer nombre; el rol y la cuenta viven en el menu del avatar (2026-10-19) -->
         <div class="flex min-w-0 items-center gap-2">
           @if (esInicio()) {
             <span class="text-gx-navy truncate text-lg font-bold">{{ marca.nombre() }}</span>
           } @else {
             <span class="text-gx-navy truncate text-lg font-bold">Hola, {{ primerNombre() }}</span>
           }
-          <span class="gx-role-pill gx-role-{{ auth.rol() }} align-middle">
-            {{ rolLabel() }}
-          </span>
         </div>
 
         <div class="ml-auto flex items-center gap-1.5">
@@ -154,31 +152,61 @@
                   </button>
                 } @empty {
                   <div class="text-gx-muted py-6 text-center text-sm">
-                    Sin notificaciones todavia.
+                    Sin notificaciones todavía.
                   </div>
                 }
               </div>
             }
           </p-popover>
 
+          <!-- El avatar abre el menu de la cuenta: perfil, asistencia, equipo, contrasena, configuracion y salir -->
           <button
             type="button"
-            class="text-gx-muted hover:text-gx-primary hover:bg-gx-hover grid size-10 cursor-pointer place-items-center rounded-lg transition"
-            aria-label="Cambiar mi contrasena"
-            title="Cambiar mi contrasena"
-            (click)="cambiarClave.set(true)"
+            class="ring-gx-border hover:ring-gx-primary focus-visible:ring-gx-primary ml-1.5 grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-white shadow-sm ring-2 transition outline-none hover:shadow"
+            [class.ring-gx-primary]="menuAbierto()"
+            [attr.aria-label]="'Mi cuenta: ' + nombreUsuario()"
+            [attr.aria-expanded]="menuAbierto()"
+            title="Mi cuenta"
+            (click)="menuUsuario.toggle($event)"
           >
-            <lucide-icon [img]="KeyIcon" [size]="18" />
+            <app-avatar [nombre]="nombreUsuario()" [fotoUrl]="auth.usuario()?.fotoUrl" [tam]="36" fondo="#eef6ff" tinta="#0149b2" />
           </button>
 
-          <a
-            routerLink="/mi-perfil"
-            class="bg-gx-active text-gx-primary hover:bg-gx-primary ml-1 grid size-10 shrink-0 place-items-center overflow-hidden rounded-full text-sm font-bold transition hover:text-white"
-            [attr.title]="auth.usuario()?.nombreCompleto || auth.usuario()?.email || 'Mi perfil'"
-          >
-            <!-- Su foto de perfil; sin foto, las iniciales con el color del boton -->
-            <app-avatar [nombre]="nombreUsuario()" [fotoUrl]="auth.usuario()?.fotoUrl" [tam]="40" fondo="transparent" tinta="inherit" />
-          </a>
+          <p-popover #menuUsuario styleClass="w-72 max-w-[92vw] p-0!" (onShow)="menuAbierto.set(true)" (onHide)="menuAbierto.set(false)">
+            <div class="border-gx-border-soft flex items-center gap-3 border-b px-4 py-3.5">
+              <app-avatar [nombre]="nombreUsuario()" [fotoUrl]="auth.usuario()?.fotoUrl" [tam]="46" fondo="#eef6ff" tinta="#0149b2" />
+              <div class="min-w-0">
+                <div class="text-gx-navy truncate text-sm font-bold">{{ nombreBonito() }}</div>
+                <div class="text-gx-muted truncate text-xs">{{ auth.usuario()?.email }}</div>
+                <div class="text-gx-primary mt-0.5 text-[0.7rem] font-bold">{{ rolLabel() }}</div>
+              </div>
+            </div>
+            <nav class="flex flex-col py-1.5" aria-label="Mi cuenta">
+              <a routerLink="/mi-perfil" class="text-gx-ink hover:bg-gx-hover flex items-center gap-3 px-4 py-2.5 text-sm font-semibold no-underline" (click)="menuUsuario.hide()">
+                <lucide-icon [img]="UserIcon" [size]="18" class="text-gx-muted" /> Mi perfil
+              </a>
+              <a routerLink="/mi-asistencia" class="text-gx-ink hover:bg-gx-hover flex items-center gap-3 px-4 py-2.5 text-sm font-semibold no-underline" (click)="menuUsuario.hide()">
+                <lucide-icon [img]="ClockIcon" [size]="18" class="text-gx-muted" /> Mi asistencia
+              </a>
+              @if (puedeVerEquipo()) {
+                <a routerLink="/mi-equipo" class="text-gx-ink hover:bg-gx-hover flex items-center gap-3 px-4 py-2.5 text-sm font-semibold no-underline" (click)="menuUsuario.hide()">
+                  <lucide-icon [img]="UsersIcon" [size]="18" class="text-gx-muted" /> {{ veTodaLaEmpresa() ? 'Horario de todos' : 'Mi equipo' }}
+                </a>
+              }
+              <button type="button" class="text-gx-ink hover:bg-gx-hover flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold" (click)="menuUsuario.hide(); cambiarClave.set(true)">
+                <lucide-icon [img]="KeyIcon" [size]="18" class="text-gx-muted" /> Cambiar mi contraseña
+              </button>
+              @if (puedeConfigurar()) {
+                <a routerLink="/configuracion" class="text-gx-ink hover:bg-gx-hover flex items-center gap-3 px-4 py-2.5 text-sm font-semibold no-underline" (click)="menuUsuario.hide()">
+                  <lucide-icon [img]="SettingsIcon" [size]="18" class="text-gx-muted" /> Configuración
+                </a>
+              }
+              <div class="border-gx-border-soft my-1.5 border-t"></div>
+              <button type="button" class="text-gx-danger hover:bg-gx-danger-bg flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold" (click)="menuUsuario.hide(); cerrarSesion()">
+                <lucide-icon [img]="LogOutIcon" [size]="18" /> Cerrar sesión
+              </button>
+            </nav>
+          </p-popover>
         </div>
       </div>
     </header>
@@ -200,7 +228,7 @@
 <!-- Celular: navegacion abajo, al alcance del pulgar -->
 <nav
   class="border-gx-border-soft bg-gx-active no-print fixed inset-x-0 bottom-0 z-40 flex border-t md:hidden"
-  aria-label="Navegacion"
+  aria-label="Navegación"
 >
   @for (item of grupoPrincipal(); track item.ruta) {
     <a
@@ -231,7 +259,7 @@
       (click)="panelMovil.set(!panelMovil())"
     >
       <app-icono nombre="ajustes" [tamano]="22" />
-      <span class="text-[0.58rem] font-semibold">Mas</span>
+      <span class="text-[0.58rem] font-semibold">Más</span>
     </button>
   }
 </nav>
@@ -264,7 +292,7 @@
       (click)="cerrarSesion()"
     >
       <app-icono nombre="salir" [tamano]="22" />
-      Cerrar sesion
+      Cerrar sesión
     </button>
   </div>
 }

@@ -3,12 +3,12 @@
 <section class="iv-seccion" aria-labelledby="iv-t-equipo">
   <div class="iv-cabecera">
     <h2 class="iv-h2" id="iv-t-equipo">Estado de mi equipo</h2>
-    <a routerLink="/dashboard" class="iv-link">Ver todos</a>
+    <a [routerLink]="rutaEquipo()" class="iv-link">Ver todos</a>
   </div>
   <div class="iv-card iv-equipo">
     @if (equipoHoy(); as k) {
       <!-- Sin marcar -->
-      <a routerLink="/dashboard" class="iv-equipo-bloque">
+      <a [routerLink]="rutaEquipo()" class="iv-equipo-bloque">
         <span class="iv-cabecera">
           <strong class="iv-equipo-titulo"><i class="pi pi-user-minus"></i>Sin marcar</strong>
           <span class="iv-chip iv-chip-naranja iv-num">{{ k.sinMarcar }}</span>
@@ -59,7 +59,7 @@
         </span>
         <div class="iv-ubicaciones">
           @for (g of gruposTrabajando(); track g.clave) {
-            <a [routerLink]="g.ruta ?? '/dashboard'" class="iv-ubicacion">
+            <a [routerLink]="g.ruta ?? rutaEquipo()" class="iv-ubicacion">
               <span class="iv-ubicacion-titulo"
                 ><i [class]="g.icono"></i>{{ g.titulo }}
                 <span class="iv-gris iv-num">· {{ g.personas.length }}</span></span

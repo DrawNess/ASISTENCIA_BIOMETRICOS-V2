@@ -3615,3 +3615,54 @@ de Anuncios, fase 3, `31_PLAN_ANUNCIOS_RED_SOCIAL.md`).
 **Consecuencias.** La guía es por tipo, pero lo que ya se publicó no cambia.
 Los avisos por tipo ("X publicó un evento…") son la fase 5. Una app vieja
 muestra el texto con fondo como texto común (lee `cuerpo`).
+
+## ADR-079 · La barra de arriba con el menú de la cuenta, y "Mi equipo" en la web (2026-10-19)
+
+**Contexto.** El usuario pidió mejorar la barra superior: "ahí donde está la
+foto de perfil, que hay que mejorar y centrar; poner perfil y demás
+configuraciones; en Configuración poder volver atrás, porque al actualizar
+se va al primer menú; que cambiar contraseña sea mejor; y poner Mi equipo".
+
+**Decisión.**
+
+- **La barra:** a la izquierda "Hola, Jhammil" (el primer nombre con
+  mayúscula inicial aunque la ficha esté en mayúsculas) y en el Inicio el
+  nombre de la empresa; sin la pastilla del rol. A la derecha el Pomodoro
+  (si corre), la campana y **el avatar, que abre el menú de la cuenta**:
+  foto, nombre, correo y rol; Mi perfil, Mi asistencia, **Mi equipo** (u
+  "Horario de todos" para quien ve toda la empresa; solo con `reportes.ver`,
+  `agenda.equipo` o `permisos.aprobar`, como la API de `/equipo`), Cambiar
+  mi contraseña, Configuración (con `configuracion.gestionar`) y Cerrar
+  sesión. La llave suelta de la barra desaparece: vive en el menú.
+- **La foto de perfil se encuadra antes de subirla:** al elegirla se abre
+  "Encuadrar la foto" con el círculo tal como se ve en la barra y el muro
+  (`<app-encuadre-foto [cuadrado]>`, el mismo del tablón); se arrastra para
+  centrar la cara y se acerca; se recorta exactamente lo que se ve
+  (`recortarConEncuadre`, 512 px) y recién ahí se sube. Antes se recortaba
+  al centro sin preguntar.
+- **Configuración guarda la pestaña en la URL** (`?tab=feriados`): al
+  actualizar sigue en la misma, el botón de volver del navegador recorre
+  las que se visitaron y los avisos siguen pudiendo abrir una directo. Los
+  pasos del organigrama cambian la señal y un efecto la lleva a la URL.
+- **Cambiar mi contraseña:** la actual, la nueva con medidor (Débil /
+  Aceptable / Fuerte) y repetida; tres reglas que se marcan mientras
+  escribe (8 caracteres, distinta de la actual, las dos coinciden); el
+  botón se habilita solo cuando se cumplen; Enter envía; se avisa que se
+  cierran las otras sesiones. Mensajes con tildes también en la API y en
+  el login.
+- **Mi equipo / Horario de todos en la web** (`/mi-equipo`): la misma
+  anatomía que en la app (brief 7.13, ADR-073) con los endpoints de
+  `/equipo`: En vivo (la barra del día de 06 a 20 con el turno, lo
+  trabajado, la llegada y la línea de ahora), Por día (la tira de la semana
+  y Entrada · Alm. · Regreso · Salida · Horas de cada persona) y Semana (la
+  llegada de cada día, en una tabla; tocar un día lleva a Por día). Buscador
+  y filtros con conteo (Todos, Marcaron, Tarde, Sin marcar, Ausentes),
+  agrupado por área. Tocar a alguien abre su hoja con "Recordarle marcar"
+  (hoy, si no marcó). El estado va como punto de color con texto, sin
+  pastillas. En el Inicio, "Estado de mi equipo → Ver todos" lleva al
+  Dashboard a quien ve toda la empresa y a Mi equipo a un jefe.
+
+**Consecuencias.** El rol ya no se ve en la barra (está en el menú). Un
+jefe tiene por fin en la web lo que tenía en la app para su gente. Queda
+para después: Mi equipo en el menú lateral y en el panel "Más" del celular,
+y las preferencias de la app (tema, letra) no tienen equivalente web.
