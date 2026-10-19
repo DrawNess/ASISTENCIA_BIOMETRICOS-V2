@@ -19,6 +19,7 @@ import '../../core/widgets/widgets.dart';
 import '../historias/story_viewer.dart';
 import 'anuncios_repo.dart';
 import 'encuesta_bloque.dart';
+import 'texto_fondo.dart';
 import 'tablon_card.dart';
 
 /// Anuncios (brief 7.3, "Hilos + Actual", ADR-075): circulos de historias por
@@ -504,7 +505,11 @@ class _PostHiloState extends ConsumerState<PostHilo> with SingleTickerProviderSt
                           child: Row(children: const [Icon(Icons.push_pin_outlined, size: 12, color: AppColors.blue), SizedBox(width: 4), Text('Fijado', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: AppColors.blue))]),
                         ),
                       Text(x.titulo, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, height: 1.3)),
-                      if (texto.isNotEmpty) ...[
+                      if (x.fondo != null && texto.isNotEmpty) ...[
+                        // "Texto con fondo" (ADR-078): el mensaje sobre el color
+                        const SizedBox(height: 8),
+                        TextoFondo(texto: texto, fondo: x.fondo!, colorTexto: x.colorTexto),
+                      ] else if (texto.isNotEmpty) ...[
                         const SizedBox(height: 6),
                         Text(texto, maxLines: largo ? 4 : null, overflow: largo ? TextOverflow.ellipsis : null, style: const TextStyle(fontSize: 14.5, height: 1.45)),
                         if (largo) Align(alignment: Alignment.centerLeft, child: Enlace('Ver más', tam: 13.5, alTocar: () => setState(() => _verMas = true))),
@@ -1051,11 +1056,39 @@ class _PublicarState extends State<_Publicar> {
   bool _lecturaObligatoria = false;
   final _fotos = <Uint8List>[];
   bool _enviando = false;
+  /// "¿Qué quieres publicar?" (plan de Anuncios, fase 3): texto, fondo, fotos, video, evento o encuesta.
+  late String _tipo = widget.encuesta ? 'encuesta' : widget.evento ? 'evento' : widget.conFoto ? 'fotos' : 'texto';
+  /// "Texto con fondo" (ADR-078): un fondo de la marca (nombre) o un color propio (#rrggbb), y el color del texto.
+  String _fondo = 'azul';
+  String _colorTexto = '#ffffff';
+
+  static const _tipos = [
+    ('texto', 'Texto', Icons.notes_rounded),
+    ('fondo', 'Con fondo', Icons.palette_outlined),
+    ('fotos', 'Fotos', Icons.image_outlined),
+    ('video', 'Video', Icons.play_circle_outline_rounded),
+    ('evento', 'Evento', Icons.event_outlined),
+    ('encuesta', 'Encuesta', Icons.bar_chart_rounded),
+  ];
 
   @override
   void initState() {
     super.initState();
     if (widget.conFoto) WidgetsBinding.instance.addPostFrameCallback((_) => _foto());
+  }
+
+  void _elegirTipo(String t) {
+    setState(() {
+      _tipo = t;
+      if (t == 'evento') _evento = true;
+      if (t == 'encuesta') _encuesta = true;
+      if (t == 'fondo') {
+        _evento = false;
+        _encuesta = false;
+        _fotos.clear();
+      }
+    });
+    if (t == 'fotos' && _fotos.isEmpty) _foto();
   }
 
   Future<void> _foto() async {
@@ -1066,8 +1099,16 @@ class _PublicarState extends State<_Publicar> {
   }
 
   Future<void> _publicar() async {
-    if (_titulo.text.trim().isEmpty || _cuerpo.text.trim().isEmpty) {
-      mostrarToast(context, 'Escribe el título y el texto');
+    final conFondo = _tipo == 'fondo';
+    final mensaje = _cuerpo.text.trim();
+    // El texto con fondo no necesita título: se arma con el principio del mensaje.
+    final titulo = _titulo.text.trim().isNotEmpty ? _titulo.text.trim() : (conFondo ? mensaje.replaceAll(RegExp(r'\s+'), ' ').substring(0, mensaje.length.clamp(0, 60)) : '');
+    if (titulo.isEmpty || mensaje.isEmpty) {
+      mostrarToast(context, conFondo ? 'Escribe el mensaje' : 'Escribe el título y el texto');
+      return;
+    }
+    if (conFondo && mensaje.length > 280) {
+      mostrarToast(context, 'El texto con fondo va hasta 280 letras');
       return;
     }
     final opciones = _opciones.map((c) => c.text.trim()).where((t) => t.isNotEmpty).toList();
@@ -1080,10 +1121,12 @@ class _PublicarState extends State<_Publicar> {
       DateTime? cuando;
       if (_evento && _fecha != null) cuando = DateTime(_fecha!.year, _fecha!.month, _fecha!.day, _hora.hour, _hora.minute);
       await widget.ref.read(apiProvider).post('/anuncios', {
-        'titulo': _titulo.text.trim(),
-        'cuerpo': _cuerpo.text.trim(),
+        'titulo': titulo,
+        'cuerpo': mensaje,
         'areaId': _empresa ? null : _areaId,
         'lecturaObligatoria': _lecturaObligatoria,
+        if (conFondo) 'fondo': _fondo,
+        if (conFondo) 'colorTexto': _colorTexto,
         if (_fotos.isNotEmpty) 'fotos': [for (final f in _fotos) {'mime': 'image/jpeg', 'base64': base64Encode(f)}],
         if (cuando != null) 'eventoFecha': cuando.toUtc().toIso8601String(),
         if (_evento && _lugar.text.trim().isNotEmpty) 'eventoLugar': _lugar.text.trim(),
@@ -1093,12 +1136,12 @@ class _PublicarState extends State<_Publicar> {
             'cierra': _cierra == null ? null : DateTime(_cierra!.year, _cierra!.month, _cierra!.day, 23, 59).toUtc().toIso8601String(),
           },
       });
-      widget.ref.read(usoProvider).accion('anuncio.publicar', detalle: _encuesta ? 'encuesta' : (_evento ? 'evento' : (_fotos.isNotEmpty ? 'foto' : 'texto')));
+      widget.ref.read(usoProvider).accion('anuncio.publicar', detalle: conFondo ? 'fondo' : _encuesta ? 'encuesta' : (_evento ? 'evento' : (_fotos.isNotEmpty ? 'foto' : 'texto')));
       widget.ref.invalidate(feedProvider);
       widget.ref.invalidate(areasAnunciosProvider);
       if (mounted) {
         Navigator.of(context).pop();
-        mostrarToast(context, '“${_titulo.text.trim()}” publicado');
+        mostrarToast(context, '“$titulo” publicado');
       }
     } catch (e) {
       if (mounted) mostrarToast(context, describirError(e));
@@ -1118,10 +1161,54 @@ class _PublicarState extends State<_Publicar> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Campo(etiqueta: 'Título', child: Entrada(controlador: _titulo, hint: 'De qué se trata', autofocus: true)),
+        // Paso 1: que quieres publicar
+        Campo(
+          etiqueta: '¿Qué quieres publicar?',
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [for (final (k, n, _) in _tipos) ChipElegible(n, elegida: _tipo == k, alTocar: () => _elegirTipo(k))],
+          ),
+        ),
         const SizedBox(height: 14),
-        Campo(etiqueta: 'Texto', child: Entrada(controlador: _cuerpo, lineas: 4, hint: 'Cuéntale al equipo… (pega un enlace de YouTube para un video)')),
+        Campo(etiqueta: _tipo == 'fondo' ? 'Título (opcional)' : 'Título', child: Entrada(controlador: _titulo, hint: _tipo == 'fondo' ? 'Si no, va el principio del mensaje' : 'De qué se trata', autofocus: _tipo != 'fondo')),
         const SizedBox(height: 14),
+        Campo(
+          etiqueta: _tipo == 'fondo' ? 'Mensaje (hasta 280 letras)' : 'Texto',
+          child: Entrada(
+            controlador: _cuerpo,
+            lineas: _tipo == 'fondo' ? 3 : 4,
+            hint: _tipo == 'fondo' ? 'Corto y claro: se lee de un vistazo' : _tipo == 'video' ? 'Pega el enlace de YouTube y, si quieres, un texto' : 'Cuéntale al equipo… (pega un enlace de YouTube para un video)',
+            alCambiar: (_) => setState(() {}),
+          ),
+        ),
+        const SizedBox(height: 14),
+        if (_tipo == 'fondo') ...[
+          // "Texto con fondo" (ADR-078): los fondos de la marca, colores propios, el color del texto y como se va a ver
+          Campo(
+            etiqueta: 'Fondo',
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final f in fondosAnuncio.entries) _Muestra(fondo: f.key, elegida: _fondo == f.key, etiqueta: f.value.nombre, alTocar: () => setState(() => _fondo = f.key)),
+                for (final c in coloresPropios) _Muestra(fondo: c, elegida: _fondo == c, etiqueta: 'Color $c', alTocar: () => setState(() => _fondo = c)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Campo(
+            etiqueta: 'Color del texto',
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [for (final c in coloresTexto) _Muestra(fondo: c, elegida: _colorTexto == c, etiqueta: 'Texto $c', chica: true, alTocar: () => setState(() => _colorTexto = c))],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Campo(etiqueta: 'Así se va a ver', child: TextoFondo(texto: _cuerpo.text.trim().isEmpty ? 'Tu mensaje, corto y claro' : _cuerpo.text.trim(), fondo: _fondo, colorTexto: _colorTexto)),
+          const SizedBox(height: 14),
+        ],
         Campo(
           etiqueta: 'Para quién',
           child: Wrap(
@@ -1138,6 +1225,7 @@ class _PublicarState extends State<_Publicar> {
           ),
         ),
         const SizedBox(height: 14),
+        if (_tipo != 'fondo') ...[
         Row(
           children: [
             const Expanded(child: Text('Es un evento', style: TextStyle(fontWeight: FontWeight.w800))),
@@ -1205,6 +1293,7 @@ class _PublicarState extends State<_Publicar> {
             ],
           ),
         ],
+        ],
         const SizedBox(height: 12),
         Row(
           children: [
@@ -1221,6 +1310,7 @@ class _PublicarState extends State<_Publicar> {
           ],
         ),
         const SizedBox(height: 14),
+        if (_tipo != 'fondo' && _tipo != 'encuesta') ...[
         Row(
           children: [
             for (final f in _fotos)
@@ -1231,9 +1321,43 @@ class _PublicarState extends State<_Publicar> {
             if (_fotos.length < 4) Boton('Foto', mini: true, icono: const Icon(Icons.image_outlined), alTocar: _foto),
           ],
         ),
+        ],
         const SizedBox(height: 18),
         Boton('Publicar', primario: true, alto: 50, ancho: double.infinity, cargando: _enviando, alTocar: _enviando ? null : _publicar),
       ],
+    );
+  }
+}
+
+/// Una muestra de fondo o de color para elegir, con el tilde en la elegida.
+class _Muestra extends StatelessWidget {
+  const _Muestra({required this.fondo, required this.elegida, required this.etiqueta, required this.alTocar, this.chica = false});
+  final String fondo;
+  final bool elegida;
+  final String etiqueta;
+  final VoidCallback alTocar;
+  final bool chica;
+  @override
+  Widget build(BuildContext context) {
+    final tam = chica ? 30.0 : 38.0;
+    return Semantics(
+      button: true,
+      selected: elegida,
+      label: etiqueta,
+      child: InkWell(
+        onTap: alTocar,
+        customBorder: const CircleBorder(),
+        child: Container(
+          width: tam,
+          height: tam,
+          decoration: decoracionFondo(fondo).copyWith(
+            shape: BoxShape.circle,
+            borderRadius: null,
+            border: Border.all(color: elegida ? AppColors.blue : AppColors.line, width: elegida ? 3 : 1),
+          ),
+          child: elegida ? Icon(Icons.check_rounded, size: chica ? 14 : 18, color: colorDeHex(fondo) == const Color(0xFFF6F9FF) || fondo == '#ffffff' ? AppColors.ink : Colors.white) : null,
+        ),
+      ),
     );
   }
 }

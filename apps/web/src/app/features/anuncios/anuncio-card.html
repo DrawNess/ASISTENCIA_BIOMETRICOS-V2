@@ -181,7 +181,10 @@
       }
       <h3 class="an-titulo"><button type="button" (click)="abrir.emit(a)">{{ a.titulo }}</button></h3>
       @let texto = cuerpoVisible();
-      @if (texto) {
+      @if (a.fondo && texto) {
+        <!-- "Texto con fondo" (ADR-078): el mensaje sobre el color, en el marco 16:9 -->
+        <app-texto-fondo class="an-fondo-marco" [texto]="texto" [fondo]="a.fondo" [colorTexto]="a.colorTexto ?? null" />
+      } @else if (texto) {
         @let largo = textoLargo(texto);
         <p class="an-texto" [class.an-texto-corto]="largo && !textoAbierto()">@for (sg of segmentos(texto); track $index) {@if (sg.url) {<a [href]="sg.url" target="_blank" rel="noopener noreferrer">{{ sg.t }}</a>} @else {{{ sg.t }}}}</p>
         @if (largo && !textoAbierto()) {
@@ -460,7 +463,9 @@
       }
 
       @let cuerpo = cuerpoVisible();
-      @if (cuerpo) {
+      @if (anuncio().fondo && cuerpo) {
+        <div class="px-5 pt-3"><app-texto-fondo [texto]="cuerpo" [fondo]="anuncio().fondo!" [colorTexto]="anuncio().colorTexto ?? null" /></div>
+      } @else if (cuerpo) {
         <!-- Los enlaces se pueden tocar; el texto va tal cual (sin HTML) -->
         <p class="px-5 pt-3 text-[0.95rem] leading-relaxed break-words whitespace-pre-line">@for (s of segmentos(cuerpo); track $index) {@if (s.url) {<a [href]="s.url" target="_blank" rel="noopener noreferrer" class="text-gx-primary font-medium underline-offset-2 hover:underline">{{ s.t }}</a>} @else {{{ s.t }}}}</p>
       }

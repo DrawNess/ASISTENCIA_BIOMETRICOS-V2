@@ -37,7 +37,10 @@ asistencia (`apps/api`, `/api/v1`), sin datos de mentira. Reemplaza a
   "Nuevo", "Ver más", foto 4:3 o video de YouTube (abre YouTube), evento con
   cuánto falta y "N van", encuesta, reacciones (mantener el corazón para más),
   comentarios en hoja, guardar y la última respuesta colgando. Doble toque en
-  la foto = me gusta. Publicar admite evento, encuesta y lectura obligatoria.
+  la foto = me gusta. Publicar empieza por "¿Qué quieres publicar?" (texto,
+  texto con fondo, fotos, video, evento, encuesta; ADR-078) y admite lectura
+  obligatoria; el texto con fondo lleva los fondos de la marca, colores
+  propios y vista previa.
 - **Equipo / Mi equipo (brief 7.13):** RR.HH. lo abre desde el botón central
   "Equipo" (toda la empresa); un jefe, desde la pestaña "Mi equipo" de
   Registro (su gente). En vivo, Por día y Semana, la hoja de cada persona y

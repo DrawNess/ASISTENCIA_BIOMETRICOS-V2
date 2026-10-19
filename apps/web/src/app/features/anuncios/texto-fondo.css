@@ -1,0 +1,45 @@
+/* "Texto con fondo" (ADR-078): el mensaje centrado sobre el color; la letra baja con el largo */
+:host {
+  display: block;
+}
+.tf {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  padding: 24px 28px;
+  border-radius: 16px;
+  box-sizing: border-box;
+  text-align: center;
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+.tf-m {
+  font-size: 22px;
+}
+.tf-l {
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+/* Dentro del marco del tablon del Inicio: ocupa el marco, sin bordes propios */
+.tf-compacto {
+  height: 100%;
+  aspect-ratio: auto;
+  padding: 14px 18px;
+  border-radius: 0;
+  font-size: 22px;
+}
+.tf-compacto.tf-m {
+  font-size: 18px;
+}
+.tf-compacto.tf-l {
+  font-size: 15px;
+}

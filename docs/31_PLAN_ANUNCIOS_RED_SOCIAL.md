@@ -45,6 +45,8 @@ y funcionar igual. Lo que ya había está en
    (colores de la marca + personalizados, vista previa), Fotos, Video,
    Evento, Encuesta; lectura obligatoria como marca sobre cualquiera. Mismo
    listado en web y app, con "¿qué quieres publicar?" paso a paso.
+   **Hecha el 2026-10-19** (ADR-078): grilla/chips de tipos, texto con fondo
+   con fondos de la marca, color propio, color del texto y vista previa.
 4. **Empleados publican + Configuración → Anuncios:** permiso
    `anuncios.publicar` y una pestaña con cada cosa que se puede o no hacer
    (empleados publican texto/fotos, destino, aprobación de RR.HH.,

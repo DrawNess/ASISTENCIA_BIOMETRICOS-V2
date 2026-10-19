@@ -1421,6 +1421,9 @@ model Anuncio {
   lecturaObligatoria Boolean @default(false) @map("lectura_obligatoria")
   /// Encuesta (ADR-075): tiene opciones; `encuestaCierra` dice hasta cuando se vota (null = sin cierre).
   encuestaCierra DateTime? @map("encuesta_cierra") @db.Timestamptz(6)
+  /// "Texto con fondo" (ADR-078): el nombre de un fondo de la marca o un color #rrggbb; null = publicacion normal.
+  fondo       String?
+  colorTexto  String?   @map("color_texto")
   creado      DateTime  @default(now()) @db.Timestamptz(6)
   actualizado DateTime  @updatedAt @db.Timestamptz(6)
 

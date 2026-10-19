@@ -979,3 +979,11 @@ POST /anuncios                 acepta ademas lecturaObligatoria y encuesta: { op
 El video sigue siendo el enlace de YouTube dentro del texto: la app lo saca
 con la misma expresión que la web (`youtu.be/…`, `watch?v=…`, `/embed/…`),
 muestra `https://img.youtube.com/vi/ID/hqdefault.jpg` y abre YouTube.
+
+## 16. Anuncios: qué se puede publicar y el texto con fondo (ADR-078)
+
+`AnuncioDto` suma `fondo: string | null` (un fondo de la marca: `azul`, `mar`, `verde`, `noche`, `morado`, `calido`; o un color `#rrggbb`) y `colorTexto: string | null`. La app pinta el degradado por nombre (`fondosAnuncio` en `texto_fondo.dart`, igual que `FONDOS_ANUNCIO` en `libs/shared`).
+
+`POST /anuncios` y `PATCH /anuncios/:id` aceptan `fondo` y `colorTexto` (al editar, `fondo: null` lo quita). Reglas: con fondo no van fotos (400 `Un texto con fondo no lleva fotos`) ni enlace de YouTube (400 `Un texto con fondo no lleva video`), y el cuerpo va hasta 280 letras (400 `El texto con fondo va hasta 280 letras`); `fondo` tiene que ser uno de la marca o `#rrggbb` y `colorTexto` un `#rrggbb` (400). El título sigue siendo obligatorio para la API: la app y la web lo arman con el principio del mensaje si la persona no lo escribe.
+
+No hay columna `tipo`: el tipo de un anuncio se deduce (fondo → texto con fondo; opciones → encuesta; fecha o lugar → evento; enlace de YouTube → video; fotos → fotos; si no, texto). Migración `20261019170000_anuncio_fondo`.

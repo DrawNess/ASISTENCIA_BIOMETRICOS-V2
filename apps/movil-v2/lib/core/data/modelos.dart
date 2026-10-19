@@ -873,6 +873,8 @@ class Anuncio {
     required this.encuesta,
     required this.guardado,
     required this.van,
+    required this.fondo,
+    required this.colorTexto,
   });
 
   factory Anuncio.desde(Json j) => Anuncio._(
@@ -902,6 +904,8 @@ class Anuncio {
     encuesta: mapa(j['encuesta']) == null ? null : Encuesta.desde(mapa(j['encuesta'])!),
     guardado: siNo(j['guardado']),
     van: entero(j['van']),
+    fondo: textoDe(j['fondo']),
+    colorTexto: textoDe(j['colorTexto']),
   );
 
   /// El video de YouTube del texto, si hay (como la web).
@@ -948,6 +952,9 @@ class Anuncio {
 
   /// Cuantos sumaron el evento a su agenda.
   final int van;
+  /// "Texto con fondo" (ADR-078): un fondo de la marca o #rrggbb, y el color del texto.
+  final String? fondo;
+  final String? colorTexto;
 
   bool get esEvento => eventoFecha != null || eventoLugar != null;
   String get areaTexto => area ?? 'Toda la empresa';
@@ -992,6 +999,8 @@ class Anuncio {
     encuesta: encuesta ?? this.encuesta,
     guardado: guardado ?? this.guardado,
     van: van ?? this.van,
+    fondo: fondo,
+    colorTexto: colorTexto,
   );
 }
 

@@ -12,9 +12,11 @@ import { InputTextModule } from 'primeng/inputtext';
 import { TextareaModule } from 'primeng/textarea';
 import { SelectModule } from 'primeng/select';
 import { CheckboxModule } from 'primeng/checkbox';
+import { FONDOS_ANUNCIO, MAX_TEXTO_FONDO, NOMBRES_FONDO, cssFondoAnuncio } from '@asistencia/shared';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { AnuncioCard, type AnuncioDto } from './anuncio-card';
+import { TextoFondo } from './texto-fondo';
 import { AnuncioDialogo } from './anuncio-dialogo';
 import { EncuadreFoto } from './encuadre-foto';
 import { CENTRADO, estiloEncuadre, urlFotoAnuncio, type Encuadre } from './formato-anuncio';
@@ -27,6 +29,9 @@ const PALETA = ['#004ab1', '#29a8e0', '#21b0a0', '#f5c33b', '#f28c38', '#6abf69'
 const POR_PAGINA = 24;
 const MAX_FOTOS = 4;
 const YOUTUBE = /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]{11})/;
+
+/** Lo que se puede publicar (plan de Anuncios, fase 3). */
+type TipoPublicacion = 'texto' | 'fondo' | 'fotos' | 'video' | 'evento' | 'encuesta';
 
 type Filtro = 'todos' | 'noLeidos' | 'fijados' | 'eventos' | 'guardados' | 'mios' | 'archivados';
 
@@ -86,6 +91,7 @@ interface FotoLista {
     AnuncioCard,
     AnuncioDialogo,
     EncuadreFoto,
+    TextoFondo,
   ],
   templateUrl: './anuncios.html',
 })
@@ -164,6 +170,61 @@ export class Anuncios implements OnInit {
   encuestaCierra = '';
   /** Al editar: si el anuncio ya tenia encuesta (para avisar que se quita). */
   private teniaEncuesta = false;
+
+  // ---------- "¿Qué quieres publicar?" (plan de Anuncios, fase 3; ADR-078) ----------
+  /** El tipo elegido; null = todavía no eligió (se ve la grilla). */
+  tipo: TipoPublicacion | null = null;
+  readonly tipos: Array<{ valor: TipoPublicacion; nombre: string; icono: string; detalle: string }> = [
+    { valor: 'texto', nombre: 'Texto', icono: 'pi-align-left', detalle: 'Un comunicado con título y texto' },
+    { valor: 'fondo', nombre: 'Texto con fondo', icono: 'pi-palette', detalle: 'Un mensaje corto sobre un color de la marca' },
+    { valor: 'fotos', nombre: 'Fotos', icono: 'pi-images', detalle: 'Hasta 4 fotos, con su texto' },
+    { valor: 'video', nombre: 'Video', icono: 'pi-youtube', detalle: 'Un enlace de YouTube que se reproduce en el muro' },
+    { valor: 'evento', nombre: 'Evento', icono: 'pi-calendar', detalle: 'Fecha y lugar; la gente dice "Asistiré"' },
+    { valor: 'encuesta', nombre: 'Encuesta', icono: 'pi-chart-bar', detalle: 'De 2 a 5 opciones, un voto por persona' },
+  ];
+  /** "Texto con fondo": un fondo de la marca (nombre) o un color propio (#rrggbb), y el color del texto. */
+  fondo: string = 'azul';
+  colorTexto = '#ffffff';
+  fondoPersonal = '#0b4db5';
+  readonly fondos = NOMBRES_FONDO.map((n) => ({ valor: n, nombre: FONDOS_ANUNCIO[n].nombre, css: cssFondoAnuncio(n) }));
+  readonly maxTextoFondo = MAX_TEXTO_FONDO;
+
+  elegirTipo(t: TipoPublicacion): void {
+    this.tipo = t;
+    if (t === 'evento') this.esEvento = true;
+    if (t === 'encuesta') this.esEncuesta = true;
+    if (t === 'video') this.pistaVideo.set(true);
+  }
+
+  cambiarTipo(): void {
+    this.tipo = null;
+  }
+
+  nombreTipo(): string {
+    return this.tipos.find((t) => t.valor === this.tipo)?.nombre ?? '';
+  }
+
+  iconoTipo(): string {
+    return this.tipos.find((t) => t.valor === this.tipo)?.icono ?? 'pi-align-left';
+  }
+
+  /** Las fotos van con todo menos con el texto con fondo y la encuesta. */
+  conFotos(): boolean {
+    return this.tipo !== 'fondo' && this.tipo !== 'encuesta';
+  }
+
+  esFondoPersonal(): boolean {
+    return this.fondo.startsWith('#');
+  }
+
+  /** El tipo que se deduce de un anuncio que ya existe (al editar). */
+  private tipoDe(a: AnuncioDto): TipoPublicacion {
+    if (a.fondo) return 'fondo';
+    if (a.encuesta) return 'encuesta';
+    if (a.eventoFecha || a.eventoLugar) return 'evento';
+    if (YOUTUBE.test(a.cuerpo)) return 'video';
+    return a.fotos.length > 0 ? 'fotos' : 'texto';
+  }
 
   agregarOpcion(): void {
     if (this.opciones.length < 5) this.opciones = [...this.opciones, ''];
@@ -394,13 +455,13 @@ export class Anuncios implements OnInit {
   /** Atajo del composer: publicar directamente como evento. */
   nuevoEvento(): void {
     this.nuevo();
-    this.esEvento = true;
+    this.elegirTipo('evento');
   }
 
   /** "Video" del composer: el editor con la pista de donde va el enlace de YouTube. */
   nuevoVideo(): void {
     this.nuevo();
-    this.pistaVideo.set(true);
+    this.elegirTipo('video');
   }
 
   /** "Foto" del composer: las fotos elegidas ya entran al editor. */
@@ -410,6 +471,7 @@ export class Anuncios implements OnInit {
     input.value = '';
     if (archivos.length === 0) return;
     this.nuevo();
+    this.elegirTipo('fotos');
     void this.sumarFotos(archivos);
   }
 
@@ -438,13 +500,16 @@ export class Anuncios implements OnInit {
     this.opciones = ['', ''];
     this.encuestaCierra = '';
     this.teniaEncuesta = false;
+    this.tipo = null;
+    this.fondo = 'azul';
+    this.colorTexto = '#ffffff';
     this.modal.set(true);
   }
 
   /** Atajo del composer: una encuesta. */
   nuevaEncuesta(): void {
     this.nuevo();
-    this.esEncuesta = true;
+    this.elegirTipo('encuesta');
   }
 
   editar(a: AnuncioDto): void {
@@ -474,6 +539,10 @@ export class Anuncios implements OnInit {
     this.esEncuesta = !!a.encuesta;
     this.opciones = a.encuesta ? a.encuesta.opciones.map((o) => o.texto) : ['', ''];
     this.encuestaCierra = a.encuesta?.cierra ? a.encuesta.cierra.slice(0, 10) : '';
+    this.tipo = this.tipoDe(a);
+    this.fondo = a.fondo ?? 'azul';
+    this.colorTexto = a.colorTexto ?? '#ffffff';
+    if (a.fondo?.startsWith('#')) this.fondoPersonal = a.fondo;
     this.modal.set(true);
   }
 
@@ -588,8 +657,19 @@ export class Anuncios implements OnInit {
   }
 
   async publicar(): Promise<void> {
-    if (!this.titulo.trim() || !this.cuerpo.trim()) {
-      this.toast.add({ severity: 'warn', summary: 'Ponele titulo y contenido' });
+    if (!this.tipo) {
+      this.toast.add({ severity: 'warn', summary: 'Elige qué quieres publicar' });
+      return;
+    }
+    const conFondo = this.tipo === 'fondo';
+    // El texto con fondo no necesita título: se arma con el principio del mensaje.
+    const titulo = this.titulo.trim() || (conFondo ? this.cuerpo.trim().replace(/\s+/g, ' ').slice(0, 60) : '');
+    if (!titulo || !this.cuerpo.trim()) {
+      this.toast.add({ severity: 'warn', summary: conFondo ? 'Escribe el mensaje' : 'Ponle título y contenido' });
+      return;
+    }
+    if (conFondo && this.cuerpo.trim().length > this.maxTextoFondo) {
+      this.toast.add({ severity: 'warn', summary: `El texto con fondo va hasta ${this.maxTextoFondo} letras` });
       return;
     }
     if (this.esEvento && !this.eventoFecha && !this.eventoLugar.trim()) {
@@ -606,10 +686,13 @@ export class Anuncios implements OnInit {
     const conEvento = this.esEvento && this.eventoFecha;
     const a = this.editando();
     const cuerpo = {
-      titulo: this.titulo.trim(),
+      titulo,
       cuerpo: this.cuerpo.trim(),
       areaId: this.destinoId === 0 ? null : this.destinoId,
       fijado: this.fijado,
+      // "Texto con fondo" (ADR-078); al editar, null lo quita
+      fondo: conFondo ? this.fondo : null,
+      colorTexto: conFondo ? this.colorTexto : null,
       lecturaObligatoria: this.lecturaObligatoria,
       // La encuesta va si la hay; al editar, null la quita (si nadie voto)
       ...(this.esEncuesta

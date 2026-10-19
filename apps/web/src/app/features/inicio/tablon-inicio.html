@@ -21,6 +21,11 @@
     <img class="iv-foto iv-foto-cubre" [src]="mini" alt="Video del anuncio" loading="lazy" draggable="false" />
     <span class="iv-play"><i class="pi pi-play-circle"></i></span>
   </div>
+} @else if (a.fondo && texto) {
+  <!-- "Texto con fondo" (ADR-078): el mensaje sobre el color llena el marco -->
+  <div class="iv-anuncio-media" role="button" tabindex="0" [attr.aria-label]="'Leer ' + a.titulo" (click)="ver()" (keydown.enter)="ver()">
+    <app-texto-fondo [texto]="texto" [fondo]="a.fondo" [colorTexto]="a.colorTexto ?? null" [compacto]="true" />
+  </div>
 } @else if (texto && !a.encuesta) {
   @let pt = partesTexto(texto);
   <div class="iv-texto-marco" [class.iv-texto-corto]="pt.corto" role="button" tabindex="0" [attr.aria-label]="'Leer ' + a.titulo" (click)="ver()" (keydown.enter)="ver()">
@@ -69,7 +74,7 @@
   </div>
 }
 
-@if ((conMedia || a.encuesta) && texto) {
+@if ((conMedia || a.encuesta) && texto && !a.fondo) {
   <p class="iv-anuncio-cuerpo">{{ texto }}</p>
 }
 

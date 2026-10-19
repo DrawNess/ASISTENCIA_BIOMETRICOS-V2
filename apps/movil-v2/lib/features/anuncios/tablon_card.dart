@@ -10,6 +10,7 @@ import '../../core/utils/fechas.dart';
 import '../../core/widgets/widgets.dart';
 import 'anuncios_repo.dart';
 import 'encuesta_bloque.dart';
+import 'texto_fondo.dart';
 
 /// Las reacciones que acepta la API (anuncios.service.ts, EMOJIS).
 const emojisReaccion = ['👍', '❤️', '🎉', '👏', '😂', '😄', '🙌', '☕'];
@@ -159,7 +160,11 @@ class _TablonCardState extends ConsumerState<TablonCard> {
             ),
           ],
           const SizedBox(height: 10),
-          Text(a.cuerpoSinVideo.isEmpty ? a.cuerpo : a.cuerpoSinVideo, style: const TextStyle(fontSize: 14, height: 1.55), maxLines: 6, overflow: TextOverflow.ellipsis),
+          if (a.fondo != null)
+            // "Texto con fondo" (ADR-078): el mensaje sobre el color
+            ClipRRect(borderRadius: BorderRadius.circular(14), child: AspectRatio(aspectRatio: 16 / 9, child: TextoFondo(texto: a.cuerpoSinVideo.isEmpty ? a.cuerpo : a.cuerpoSinVideo, fondo: a.fondo!, colorTexto: a.colorTexto, compacto: true)))
+          else
+            Text(a.cuerpoSinVideo.isEmpty ? a.cuerpo : a.cuerpoSinVideo, style: const TextStyle(fontSize: 14, height: 1.55), maxLines: 6, overflow: TextOverflow.ellipsis),
           // Encuesta (ADR-075): se vota desde el tablon, con la misma pieza del muro.
           if (a.esEncuesta) ...[const SizedBox(height: 10), EncuestaBloque(anuncio: a, compacto: true)],
           // Lectura obligatoria: el tablon solo lo señala; se confirma en Anuncios.

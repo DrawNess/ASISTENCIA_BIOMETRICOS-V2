@@ -111,3 +111,21 @@ Los permisos se ajustan por rol o por usuario en Configuración → Permisos
 - **Video:** sigue siendo el enlace de YouTube en el texto. La app muestra la
   miniatura y abre YouTube.
 - **"N van":** cuántos sumaron el evento a su agenda (lo muestra la app).
+
+## 7. Qué se puede publicar y el texto con fondo (ADR-078, 2026-10-19)
+
+Al tocar **Publicar**, lo primero es **"¿Qué quieres publicar?"**:
+
+| Tipo | Qué lleva | Cómo se ve |
+|---|---|---|
+| **Texto** | título y texto (los enlaces se tocan) | título, texto con "Ver más" |
+| **Texto con fondo** | un mensaje de hasta 280 letras sobre un fondo de la marca (Azul, Azul y verde, Verde, Noche, Morado, Cálido) o un color propio, con el color del texto a elección; el título es opcional | el mensaje centrado y grande en el marco 16:9, igual en el muro, el detalle, el tablón del Inicio y la app; vista previa antes de publicar |
+| **Fotos** | hasta 4 fotos, con su texto | foto 16:9 con contador y flechas; doble clic = ❤️ |
+| **Video** | el enlace de YouTube en el texto | miniatura con el botón rojo; se reproduce ahí mismo (en la app abre YouTube) |
+| **Evento** | fecha, hora y lugar | mini hoja de calendario, "faltan N días", "N van", Asistiré |
+| **Encuesta** | de 2 a 5 opciones y, si se quiere, el cierre | píldoras; al votar, las barras con % |
+
+Lectura obligatoria y "Fijar arriba" son marcas que se le ponen a cualquiera
+(menos las fotos, el evento y la encuesta al texto con fondo, que no los
+lleva). Los atajos del composer (Foto, Video, Evento, Encuesta) saltan ese
+paso. Al editar, el tipo ya viene elegido.

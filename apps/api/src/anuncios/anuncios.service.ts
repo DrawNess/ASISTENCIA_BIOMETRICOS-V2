@@ -7,7 +7,7 @@ import {
 import { TZDate } from '@date-fns/tz';
 import type { Prisma } from '@asistencia/db';
 import type { UsuarioSesion } from '@asistencia/shared';
-import { tiene } from '@asistencia/shared';
+import { tiene, MAX_TEXTO_FONDO } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AreasService } from '../config/areas.service';
 import { EventosService } from '../agenda/eventos.service';
@@ -45,6 +45,9 @@ export interface AnuncioInput {
   eventoLugar?: string | null;
   /** Lectura obligatoria (ADR-075): cada persona confirma que lo leyo. */
   lecturaObligatoria?: boolean;
+  /** "Texto con fondo" (ADR-078): fondo de la marca o #rrggbb, y color del texto; null lo quita. */
+  fondo?: string | null;
+  colorTexto?: string | null;
   /** Encuesta (ADR-075): 2 a 5 opciones y hasta cuando se vota (ISO, opcional). Solo al crear. */
   encuesta?: { opciones: string[]; cierra?: string | null } | null;
 }
@@ -91,6 +94,7 @@ export class AnunciosService {
     const areaId = await this.validarDestino(u, input.areaId ?? null);
     const fotos = decodificarFotos(input.fotos ?? []);
     if (fotos.length > MAX_FOTOS) throw new BadRequestException('Hasta 4 fotos por anuncio');
+    validarFondo(input.fondo ?? null, input.cuerpo, fotos.length);
     const anuncio = await this.prisma.client.anuncio.create({
       data: {
         empresaId: u.empresaId,
@@ -99,6 +103,8 @@ export class AnunciosService {
         autorId: u.id,
         areaId,
         fijado: input.fijado ?? false,
+        fondo: input.fondo ?? null,
+        colorTexto: input.fondo ? (input.colorTexto ?? null) : null,
         eventoFecha: input.eventoFecha ? new Date(input.eventoFecha) : null,
         eventoLugar: input.eventoLugar ?? null,
         lecturaObligatoria: input.lecturaObligatoria ?? false,
@@ -204,6 +210,15 @@ export class AnunciosService {
     }
     if (input.eventoLugar !== undefined) data.eventoLugar = input.eventoLugar;
     if (input.lecturaObligatoria !== undefined) data.lecturaObligatoria = input.lecturaObligatoria;
+    if (input.fondo !== undefined) {
+      // Con fondo no van fotos ni video, y el mensaje es corto (ADR-078).
+      const quedanFotos = anuncio.fotos.filter((f) => !(input.fotosQuitar ?? []).includes(f.id)).length + (input.fotos?.length ?? 0);
+      validarFondo(input.fondo, input.cuerpo ?? anuncio.cuerpo, quedanFotos);
+      data.fondo = input.fondo;
+      data.colorTexto = input.fondo ? (input.colorTexto ?? null) : null;
+    } else if (input.colorTexto !== undefined && anuncio.fondo) {
+      data.colorTexto = input.colorTexto;
+    }
     if (input.encuesta !== undefined) {
       // La encuesta se puede cambiar mientras nadie haya votado; el cierre, siempre.
       const votos = await this.prisma.client.anuncioVoto.count({ where: { anuncioId: id } });
@@ -743,6 +758,9 @@ export class AnunciosService {
       actualizado: a.actualizado,
       eventoFecha: a.eventoFecha,
       eventoLugar: a.eventoLugar,
+      /** "Texto con fondo" (ADR-078). */
+      fondo: a.fondo,
+      colorTexto: a.colorTexto,
       autor: conFoto(a.autor),
       area: a.area,
       fotos: a.fotos.map((f) => f.id),
@@ -1043,4 +1061,14 @@ function ordenarReacciones(conteo: Map<string, number> | undefined): Array<{ emo
     .filter(([, total]) => total > 0)
     .map(([emoji, total]) => ({ emoji, total }))
     .sort((a, b) => b.total - a.total || EMOJIS.indexOf(a.emoji) - EMOJIS.indexOf(b.emoji));
+}
+
+const YOUTUBE_EN_TEXTO = /(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)/i;
+
+/** "Texto con fondo" (ADR-078): un mensaje corto, sin fotos ni video; el fondo ya se valido en el controller. */
+function validarFondo(fondo: string | null, cuerpo: string, fotos: number): void {
+  if (!fondo) return;
+  if (fotos > 0) throw new BadRequestException('Un texto con fondo no lleva fotos');
+  if (YOUTUBE_EN_TEXTO.test(cuerpo)) throw new BadRequestException('Un texto con fondo no lleva video');
+  if (cuerpo.length > MAX_TEXTO_FONDO) throw new BadRequestException(`El texto con fondo va hasta ${MAX_TEXTO_FONDO} letras`);
 }

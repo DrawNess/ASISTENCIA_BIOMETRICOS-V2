@@ -246,17 +246,48 @@
         <span class="flex items-center gap-2"><i class="pi pi-images text-xl"></i> Solta las fotos para sumarlas</span>
       </div>
     }
+    @if (!tipo) {
+      <!-- Paso 1 (plan de Anuncios, fase 3): que quieres publicar -->
+      <div class="an-tipos">
+        <p class="an-tipos-t">¿Qué quieres publicar?</p>
+        <div class="an-tipos-grilla">
+          @for (t of tipos; track t.valor) {
+            <button type="button" class="an-tipo" (click)="elegirTipo(t.valor)">
+              <i class="pi {{ t.icono }}"></i>
+              <strong>{{ t.nombre }}</strong>
+              <span>{{ t.detalle }}</span>
+            </button>
+          }
+        </div>
+      </div>
+    } @else {
+    <div class="an-tipo-elegido">
+      <i class="pi {{ iconoTipo() }}"></i>
+      <strong>{{ nombreTipo() }}</strong>
+      @if (!editando()) {
+        <button type="button" class="an-link" (click)="cambiarTipo()">Cambiar</button>
+      }
+    </div>
     <div class="flex flex-col gap-1.5">
       <label class="text-gx-muted flex justify-between text-xs font-semibold" for="anTitulo">
-        Titulo <span class="font-normal tabular-nums" [class.text-gx-danger]="titulo.length > 150">{{ titulo.length }}/150</span>
+        {{ tipo === 'fondo' ? 'Título (opcional: si no, va el principio del mensaje)' : 'Título' }}
+        <span class="font-normal tabular-nums" [class.text-gx-danger]="titulo.length > 150">{{ titulo.length }}/150</span>
       </label>
-      <input pInputText id="anTitulo" maxlength="150" [(ngModel)]="titulo" placeholder="Ej. Cambio de horario de invierno" />
+      <input pInputText id="anTitulo" maxlength="150" [(ngModel)]="titulo" [placeholder]="tipo === 'fondo' ? 'Ej. Feliz día' : 'Ej. Cambio de horario de invierno'" />
     </div>
     <div class="flex flex-col gap-1.5">
       <label class="text-gx-muted flex justify-between text-xs font-semibold" for="anCuerpo">
-        Contenido <span class="font-normal tabular-nums">{{ cuerpo.length }}/5000</span>
+        {{ tipo === 'fondo' ? 'Mensaje' : 'Contenido' }}
+        <span class="font-normal tabular-nums" [class.text-gx-danger]="tipo === 'fondo' && cuerpo.length > maxTextoFondo">{{ cuerpo.length }}/{{ tipo === 'fondo' ? maxTextoFondo : 5000 }}</span>
       </label>
-      <textarea pTextarea id="anCuerpo" maxlength="5000" [(ngModel)]="cuerpo" rows="7" placeholder="Escribe el comunicado. Los enlaces se pueden tocar y un link de YouTube se muestra como video."></textarea>
+      <textarea
+        pTextarea
+        id="anCuerpo"
+        [maxlength]="tipo === 'fondo' ? maxTextoFondo : 5000"
+        [(ngModel)]="cuerpo"
+        [rows]="tipo === 'fondo' ? 3 : 7"
+        [placeholder]="tipo === 'fondo' ? 'Corto y claro: se lee de un vistazo' : tipo === 'video' ? 'Pega el enlace del video de YouTube y, si quieres, un texto' : 'Escribe el comunicado. Los enlaces se pueden tocar y un link de YouTube se muestra como video.'"
+      ></textarea>
       @if (pistaVideo() && !tieneVideo()) {
         <span class="text-gx-primary flex items-center gap-1.5 text-xs font-semibold"><i class="pi pi-video"></i> Pega el enlace del video de YouTube en el contenido: se muestra como video en el tablón.</span>
       }
@@ -265,6 +296,30 @@
       }
     </div>
 
+    @if (tipo === 'fondo') {
+      <!-- "Texto con fondo" (ADR-078): los fondos de la marca, un color propio, el color del texto y como se va a ver -->
+      <div class="an-fondo-editor">
+        <span class="text-gx-muted text-xs font-semibold">Fondo</span>
+        <div class="an-paleta">
+          @for (f of fondos; track f.valor) {
+            <button type="button" class="an-muestra" [class.an-muestra-on]="fondo === f.valor" [style.background]="f.css" [title]="f.nombre" [attr.aria-label]="f.nombre" (click)="fondo = f.valor"></button>
+          }
+          <label class="an-muestra an-muestra-propio" [class.an-muestra-on]="esFondoPersonal()" [style.background]="fondoPersonal" title="Un color propio">
+            <input type="color" [(ngModel)]="fondoPersonal" (ngModelChange)="fondo = $event" aria-label="Elegir un color de fondo propio" />
+            <i class="pi pi-pencil"></i>
+          </label>
+          <label class="an-color-texto" title="El color del texto">
+            <span class="an-muestra an-muestra-chica" [style.background]="colorTexto"></span>
+            <input type="color" [(ngModel)]="colorTexto" aria-label="Elegir el color del texto" />
+            Texto
+          </label>
+        </div>
+        <span class="text-gx-muted text-xs font-semibold">Así se va a ver</span>
+        <app-texto-fondo [texto]="cuerpo || 'Tu mensaje, corto y claro'" [fondo]="fondo" [colorTexto]="colorTexto" />
+      </div>
+    }
+
+    @if (conFotos()) {
     <!-- Fotos: hasta 4, se comprimen solas; se pueden arrastrar o pegar. Todas las tarjetas
          usan el mismo formato 16:9: tocando una foto se elige que parte se ve (encuadre). -->
     <div class="flex flex-col gap-1.5">
@@ -324,6 +379,9 @@
       }
     </div>
 
+    }
+
+    @if (tipo !== 'fondo') {
     <!-- Anuncio de evento: fecha y lugar -->
     <div class="border-gx-border-soft rounded-xl border p-3" [class.bg-gx-active]="esEvento" [class.border-gx-primary/30]="esEvento">
       <div class="flex items-center gap-2">
@@ -380,6 +438,7 @@
         </div>
       }
     </div>
+    }
 
     <div class="grid items-end gap-3 sm:grid-cols-2">
       <div class="flex flex-col gap-1.5">
@@ -400,10 +459,13 @@
     @if (!editando()) {
       <p class="text-gx-muted -mt-1 text-xs"><i class="pi pi-bell text-[0.65rem]"></i> A quienes les llega se les avisa en la campanita.</p>
     }
+    }
   </div>
   <ng-template #footer>
     <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="modal.set(false)" />
-    <p-button [label]="editando() ? 'Guardar cambios' : 'Publicar'" [icon]="editando() ? 'pi pi-check' : 'pi pi-send'" [loading]="guardando()" (onClick)="publicar()" />
+    @if (tipo) {
+      <p-button [label]="editando() ? 'Guardar cambios' : 'Publicar'" [icon]="editando() ? 'pi pi-check' : 'pi pi-send'" [loading]="guardando()" (onClick)="publicar()" />
+    }
   </ng-template>
 </p-dialog>
 

@@ -3544,3 +3544,39 @@ credencial no cambia nada. `firebase_messaging` 17 trae el registro por FID
 ("direct send"); se usa el token clásico mientras la API HTTP v1 mande por
 `token`. Queda para la fase 5 del plan de Anuncios: los textos por tipo de
 anuncio (evento, encuesta, fotos, video, lectura obligatoria).
+
+## ADR-078 · Qué se puede publicar, guiado, y el "Texto con fondo" (2026-10-19)
+
+**Contexto.** El usuario pidió un listado de todos los tipos de anuncio que
+se pueden subir ("con solo texto y su título, o video, el fondo, la imagen")
+y que el editor guíe cada uno; y aceptó el tipo "Texto con fondo" con fondos
+de la marca, colores de fondo y de texto personalizables y vista previa (plan
+de Anuncios, fase 3, `31_PLAN_ANUNCIOS_RED_SOCIAL.md`).
+
+**Decisión.**
+- **Seis tipos, los mismos en la web y en la app:** Texto, Texto con fondo,
+  Fotos, Video (enlace de YouTube), Evento y Encuesta. Lectura obligatoria y
+  fijar siguen siendo marcas sobre cualquiera. No hay columna `tipo`: el
+  tipo se deduce de lo que trae el anuncio (fondo, fotos, enlace, fecha,
+  opciones), como hasta ahora.
+- **El editor empieza por "¿Qué quieres publicar?":** en la web, una grilla
+  de seis tarjetas; en la app, chips arriba de la hoja. Elegido el tipo, el
+  formulario muestra solo lo que corresponde (las fotos no van con el texto
+  con fondo ni con la encuesta; el evento y la encuesta no van con el texto
+  con fondo). Los atajos del composer (Foto, Video, Evento, Encuesta) eligen
+  el tipo directo. Al editar, el tipo ya viene elegido.
+- **Texto con fondo:** `anuncio.fondo` guarda el nombre de un fondo de la
+  marca (`azul`, `mar`, `verde`, `noche`, `morado`, `calido`, en
+  `libs/shared/src/anuncios.ts`, los mismos degradados en web y app) o un
+  color `#rrggbb` propio; `anuncio.color_texto`, el color del texto. El
+  mensaje va hasta 280 letras, sin fotos ni video (la API lo rechaza con
+  400); el título es opcional y, si falta, se arma con el principio del
+  mensaje. Se ve igual en el muro, el detalle, el tablón del Inicio y la
+  vista previa del editor (`<app-texto-fondo>` / `TextoFondo`): centrado,
+  grande, y la letra baja con el largo. En la web los colores propios se
+  eligen con el selector del navegador; en la app, con muestras.
+- Migración `20261019170000_anuncio_fondo`.
+
+**Consecuencias.** La guía es por tipo, pero lo que ya se publicó no cambia.
+Los avisos por tipo ("X publicó un evento…") son la fase 5. Una app vieja
+muestra el texto con fondo como texto común (lee `cuerpo`).

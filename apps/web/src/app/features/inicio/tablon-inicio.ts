@@ -4,6 +4,7 @@ import { MessageService } from 'primeng/api';
 import { ApiService } from '../../core/api.service';
 import { EMOJIS, type AnuncioDto } from '../anuncios/anuncio-card';
 import { Encuesta } from '../anuncios/encuesta';
+import { TextoFondo } from '../anuncios/texto-fondo';
 import { ReaccionesAnuncio, type Reaccion } from '../anuncios/reacciones';
 import { estiloEncuadre, partesTexto, urlFotoAnuncio } from '../anuncios/formato-anuncio';
 
@@ -21,7 +22,7 @@ const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'o
  */
 @Component({
   selector: 'app-tablon-inicio',
-  imports: [DatePipe, Encuesta],
+  imports: [DatePipe, Encuesta, TextoFondo],
   templateUrl: './tablon-inicio.html',
 })
 export class TablonInicio {

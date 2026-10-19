@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
+import { COLOR_RE, FONDO_RE } from '@asistencia/shared';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { SessionGuard } from '../auth/session.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -51,6 +52,9 @@ const anuncioSchema = z.object({
       cierra: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/).nullish(),
     })
     .nullish(),
+  /** "Texto con fondo" (ADR-078): un fondo de la marca o un color, y el color del texto. */
+  fondo: z.string().regex(FONDO_RE, 'El fondo tiene que ser uno de la marca o un color #rrggbb').nullish(),
+  colorTexto: z.string().regex(COLOR_RE, 'El color del texto tiene que ser #rrggbb').nullish(),
 });
 
 const votoSchema = z.object({ opcionId: z.number().int().positive() });

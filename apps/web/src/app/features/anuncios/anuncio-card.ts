@@ -29,6 +29,7 @@ import { ReaccionesAnuncio, type Reaccion } from './reacciones';
 import { AuthService } from '../../core/auth.service';
 import { Avatar } from '../../core/avatar';
 import { Encuesta, type EncuestaDto } from './encuesta';
+import { TextoFondo } from './texto-fondo';
 
 export interface AnuncioDto {
   id: number;
@@ -73,6 +74,9 @@ export interface AnuncioDto {
   guardado?: boolean;
   /** Cuantos sumaron el evento a su agenda. */
   van?: number;
+  /** "Texto con fondo" (ADR-078): un fondo de la marca o #rrggbb, y el color del texto. */
+  fondo?: string | null;
+  colorTexto?: string | null;
 }
 
 export type { EncuestaDto } from './encuesta';
@@ -120,7 +124,7 @@ const DIAS = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 's
  */
 @Component({
   selector: 'app-anuncio-card',
-  imports: [Avatar, DatePipe, NgTemplateOutlet, FormsModule, ButtonModule, DialogModule, InputTextModule, MenuModule, Encuesta],
+  imports: [Avatar, DatePipe, NgTemplateOutlet, FormsModule, ButtonModule, DialogModule, InputTextModule, MenuModule, Encuesta, TextoFondo],
   templateUrl: './anuncio-card.html',
   // El host ocupa el alto que le da el contenedor (cuadrado en el carrusel y la grilla)
   host: { class: 'block h-full min-h-0' },
