@@ -38,6 +38,10 @@ services:
       TZ: ${TZ_DEFAULT:-America/La_Paz}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@gemmatex.com.bo}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-cambiar-ya}
+      # Push con Firebase (ADR-077): la credencial vive fuera del repo y se monta en /secretos
+      FIREBASE_CREDENCIALES: ${FIREBASE_CREDENCIALES:-}
+    volumes:
+      - ../../secretos:/secretos:ro
     ports:
       # Solo para depurar la api directo: la web le habla por la red interna
       # (docker/Caddyfile). 8080 lo suele ocupar otra app en la maquina de dev.

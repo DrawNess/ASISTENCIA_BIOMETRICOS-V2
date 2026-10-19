@@ -3505,3 +3505,42 @@ jefe de área en Permisos y todo vuelve a verse. Una app vieja (v2.5.0)
 contra la API nueva mostraría "0 días disponibles": hay que instalar la
 v2.5.1. Una persona que ya tenía un ajuste por usuario no cambia: los
 ajustes son sobre la fábrica del rol.
+
+## ADR-077 · Push al celular con Firebase (2026-10-19)
+
+**Contexto.** Los avisos de la campanita (anuncio nuevo, permiso aprobado,
+"recuérdale marcar"…) solo se veían con la app abierta; los recordatorios de
+marcar que ya sonaban son alarmas locales del propio celular. El usuario pidió
+que los avisos lleguen con la app cerrada y preguntó qué cambia con Firebase:
+en Android, la única vía confiable es Firebase Cloud Messaging (nuestra API le
+entrega el mensaje a Google y Google despierta el celular).
+
+**Decisión.**
+- **Firebase solo para mensajes:** proyecto `gemmatex-asistencia`, sin
+  Analytics, plan gratis. `google-services.json` va en
+  `apps/movil-v2/android/app/` pero **fuera del repo** (`.gitignore`; copia
+  en `~/Documents/APP-ASISTENCIA/firebase/`). La cuenta de servicio (la
+  credencial con la que la API manda) vive fuera del repo y la apunta
+  `FIREBASE_CREDENCIALES` en el `.env`; vacía = push apagado y todo sigue
+  como antes.
+- **API sin librerías nuevas:** `apps/api/src/push/fcm.ts` firma el JWT con
+  la clave de la cuenta de servicio, lo cambia por un token de acceso (una
+  hora) y manda por la API HTTP v1. Un planificador (`PushService`, cada
+  10 s) toma los avisos de `notificacion_outbox` (canal inapp, estado
+  enviado, `push_enviado` null) y los manda a los celulares de esa persona
+  con `push_token` (no revocados); después marca `push_enviado`. Un token
+  que Google rechaza (UNREGISTERED) se borra. Así no hay que tocar cada
+  servicio que crea avisos. La migración `20261019120000_push_firebase`
+  marca lo que ya estaba en la campanita para no reenviarlo al estrenar.
+  Los textos salen de `textos-aviso.ts`, los mismos que arma la app.
+- **App:** `firebase_core` + `firebase_messaging` (aprobadas el
+  2026-10-19). Al entrar registra el token (`PUT /celulares/mio/push`); con
+  la app abierta muestra el aviso como notificación local (canal `avisos`)
+  y refresca la campanita; al tocarlo, abierta o cerrada, abre la `ruta`
+  que trae. Al cerrar sesión, la API borra el token de ese celular.
+
+**Consecuencias.** Solo Android (iPhone necesita cuenta de Apple). Sin la
+credencial no cambia nada. `firebase_messaging` 17 trae el registro por FID
+("direct send"); se usa el token clásico mientras la API HTTP v1 mande por
+`token`. Queda para la fase 5 del plan de Anuncios: los textos por tipo de
+anuncio (evento, encuesta, fotos, video, lectura obligatoria).

@@ -12,9 +12,16 @@ import 'utils/fechas.dart';
 /// Recordatorios locales (seccion 10): marcar entrada 5 minutos antes del
 /// turno y marcar salida a la hora de salida si no se marco. Se programan con
 /// la semana de /mi-asistencia cada vez que se abre Inicio o cambia la
-/// preferencia. No hay push: son avisos del propio celular, en la zona de la
-/// empresa (America/La_Paz).
+/// preferencia. Son avisos del propio celular, en la zona de la empresa
+/// (America/La_Paz). Los avisos de la API que llegan por push con la app
+/// abierta tambien se muestran desde aca (`mostrarAviso`, ADR-077).
 final _plugin = FlutterLocalNotificationsPlugin();
+
+/// Al tocar una notificacion (un aviso de la API en primer plano): la ruta de la app.
+void Function(String? ruta)? alTocarAviso;
+
+/// El canal de los avisos de la API; Firebase usa el mismo id con la app cerrada.
+const _canalAvisos = AndroidNotificationChannel('avisos', 'Avisos', description: 'Anuncios, permisos, tareas y lo que llega de la empresa', importance: Importance.high);
 bool _listo = false;
 
 Future<bool> _iniciar() async {
@@ -28,8 +35,11 @@ Future<bool> _iniciar() async {
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
         iOS: DarwinInitializationSettings(requestAlertPermission: false, requestBadgePermission: false, requestSoundPermission: false),
       ),
+      onDidReceiveNotificationResponse: (r) => alTocarAviso?.call(r.payload),
     );
-    await _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestNotificationsPermission();
+    final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    await android?.createNotificationChannel(_canalAvisos);
+    await android?.requestNotificationsPermission();
     await _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()?.requestPermissions(alert: true, sound: true);
     _listo = true;
     return true;
@@ -74,6 +84,19 @@ Future<void> programarRecordatorios(WidgetRef ref) async {
       if (t.isAfter(ahora)) await _programar(id++, t, 'Marca tu salida', 'Son las $salida: no olvides marcar.');
     }
   }
+}
+
+/// Muestra un aviso de la API que llego por push con la app abierta (ADR-077).
+Future<void> mostrarAviso(String titulo, String cuerpo, {String? ruta}) async {
+  if (!await _iniciar()) return;
+  try {
+    const detalles = NotificationDetails(
+      android: AndroidNotificationDetails('avisos', 'Avisos', channelDescription: 'Anuncios, permisos, tareas y lo que llega de la empresa', importance: Importance.high, priority: Priority.high),
+      iOS: DarwinNotificationDetails(),
+    );
+    // Un id distinto por aviso, lejos de los de los recordatorios (1..n).
+    await _plugin.show(1000 + DateTime.now().millisecondsSinceEpoch ~/ 1000 % 1000000, titulo, cuerpo, detalles, payload: ruta);
+  } catch (_) {}
 }
 
 Future<void> _programar(int id, tz.TZDateTime cuando, String titulo, String cuerpo) async {

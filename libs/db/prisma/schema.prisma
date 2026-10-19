@@ -819,6 +819,9 @@ model Celular {
   resueltoPorId Int?          @map("resuelto_por_id")
   resueltoEn    DateTime?     @map("resuelto_en") @db.Timestamptz(6)
   ultimoUso     DateTime?     @map("ultimo_uso") @db.Timestamptz(6)
+  /// Token de Firebase Cloud Messaging de este celular (ADR-077); null = sin push (sesion cerrada o sin permiso).
+  pushToken     String?       @map("push_token")
+  pushActualizado DateTime?   @map("push_actualizado") @db.Timestamptz(6)
 
   empresa     Empresa      @relation(fields: [empresaId], references: [id])
   usuario     Usuario      @relation("CelularUsuario", fields: [usuarioId], references: [id], onDelete: Cascade)
@@ -1057,6 +1060,8 @@ model NotificacionOutbox {
   ultimoError    String?            @map("ultimo_error")
   /// Recordatorios (ADR-026): queda 'pendiente' hasta esta hora; el planificador lo pasa a 'enviado'.
   programadoPara DateTime?          @map("programado_para") @db.Timestamptz(6)
+  /// Push (ADR-077): cuando salio por Firebase a los celulares de la persona (null = todavia no, o sin celular).
+  pushEnviado    DateTime?          @map("push_enviado") @db.Timestamptz(6)
 
   empresa Empresa  @relation(fields: [empresaId], references: [id])
   usuario Usuario? @relation(fields: [usuarioId], references: [id])
@@ -1064,6 +1069,7 @@ model NotificacionOutbox {
   @@index([estado])
   @@index([usuarioId, leida])
   @@index([estado, programadoPara])
+  @@index([canal, estado, pushEnviado])
   @@map("notificacion_outbox")
 }
 

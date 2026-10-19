@@ -2,11 +2,13 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
   ParseIntPipe,
   Post,
+  Put,
   Query,
   Req,
   Res,
@@ -30,6 +32,7 @@ const motivoSchema = z.object({
 });
 const motivoOpcional = z.object({ motivo: z.string().trim().max(500).optional() });
 const habilitarSchema = z.object({ habilitado: z.boolean() });
+const pushSchema = z.object({ token: z.string().trim().min(20).max(4096) });
 
 const marcarSchema = z.object({
   latitud: z.number().min(-90).max(90),
@@ -70,6 +73,17 @@ export class CelularesController {
     @Body() body: unknown,
   ) {
     return this.celulares.pedirCambio(u, s, validar(motivoSchema, body).motivo);
+  }
+
+  /** El token de Firebase de este celular, para los avisos con la app cerrada (ADR-077). */
+  @Put('mio/push')
+  registrarPush(@SesionDelRequest() s: SesionActual, @Body() body: unknown) {
+    return this.celulares.registrarPush(s, validar(pushSchema, body).token);
+  }
+
+  @Delete('mio/push')
+  quitarPush(@SesionDelRequest() s: SesionActual) {
+    return this.celulares.quitarPush(s);
   }
 
   /** RRHH: quién marca desde el celular, persona por persona, con sus celulares. */

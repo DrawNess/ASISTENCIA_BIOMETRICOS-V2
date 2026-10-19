@@ -7,10 +7,12 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'app/router.dart';
 import 'app/theme.dart';
 import 'core/preferencias.dart';
+import 'core/push.dart';
 import 'features/bienvenida/bienvenida.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await iniciarFirebase();
   await initializeDateFormatting('es');
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(

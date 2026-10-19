@@ -1,0 +1,144 @@
+/**
+ * El texto de cada aviso de la campanita, para mandarlo por push (ADR-077).
+ * Es el mismo que arma la app en `notificaciones_sheet.dart` (`avisoDe`): si
+ * se cambia uno, se cambia el otro. La ruta es la de la app, que es donde se
+ * abre al tocar la notificacion.
+ */
+export interface TextoAviso {
+  titulo: string;
+  cuerpo: string;
+  ruta: string | null;
+}
+
+type Payload = Record<string, unknown>;
+
+const TIPOS_PERMISO: Record<string, string> = {
+  permiso: 'Permiso',
+  vacacion: 'Vacaciones',
+  permiso_goce: 'Permiso con goce',
+  permiso_sin_goce: 'Permiso sin goce',
+  licencia_medica: 'Licencia médica',
+  a_cuenta_vacacion: 'A cuenta de vacación',
+  otro: 'Otro',
+};
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+/** "2026-10-19..." → "19 oct". */
+function diaMes(f: string): string {
+  const [, m, d] = f.slice(0, 10).split('-');
+  return `${Number(d)} ${MESES[Number(m) - 1] ?? ''}`.trim();
+}
+
+function horasTexto(h: number): string {
+  const n = Math.round(h * 100) / 100;
+  return `${n % 1 ? n.toFixed(1) : n} ${n === 1 ? 'hora' : 'horas'}`;
+}
+
+/** "empieza en 15 minutos", "es mañana", "es en 2 días". */
+function cuanto(p: Payload): string {
+  const m = Number(p['minutos']) || 0;
+  if (p['todoElDia'] === true) return 'es mañana';
+  if (m <= 0) return 'empieza ahora';
+  if (m < 60) return `empieza en ${m} minutos`;
+  if (m < 1440) return `empieza en ${Math.round(m / 60)} horas`;
+  return `es en ${Math.round(m / 1440)} días`;
+}
+
+export function textoDeAviso(plantilla: string, payload: unknown): TextoAviso {
+  const p = (payload && typeof payload === 'object' ? payload : {}) as Payload;
+  const s = (k: string): string | null => {
+    const v = p[k];
+    return typeof v === 'string' ? v : typeof v === 'number' ? String(v) : null;
+  };
+  const de = s('de') ?? 'Alguien';
+  const tipoCrudo = s('tipo');
+  const tipo = tipoCrudo ? (TIPOS_PERMISO[tipoCrudo] ?? tipoCrudo.replace(/_/g, ' ')) : null;
+  const titulo = s('titulo') ?? '';
+  const permisos = '/registro/permisos';
+  const bandeja = '/registro/permisos?tab=equipo';
+  const agenda = '/agenda';
+  const anuncio = s('anuncioId') ? `/anuncios?id=${s('anuncioId')}` : '/anuncios';
+  const fecha = s('fecha');
+  const horas = horasTexto(Number(p['horas']) || 0);
+  const t = (titulo: string, cuerpo: string, ruta: string | null): TextoAviso => ({ titulo, cuerpo, ruta });
+
+  switch (plantilla) {
+    case 'permiso_pendiente':
+      return t('Permiso por aprobar', `${de} pide ${tipo ?? 'un permiso'}.`, bandeja);
+    case 'recordar_marcar':
+      return t('Recuerda marcar', `${de} te recuerda marcar tu asistencia de hoy.`, '/registro/asistencia');
+    case 'permiso_pendiente_rrhh':
+      return t('Permiso espera a RR.HH.', `La solicitud de ${de} (${tipo ?? 'permiso'}) espera la revisión final.`, bandeja);
+    case 'permiso_avanza':
+      return t('Tu permiso avanza', `Tu solicitud${tipo ? ` de ${tipo}` : ''} pasó a la siguiente etapa.`, permisos);
+    case 'permiso_aprobado':
+      return t('Permiso aprobado', `Tu solicitud${tipo ? ` de ${tipo}` : ''} fue aprobada.`, permisos);
+    case 'permiso_rechazado':
+      return t('Permiso rechazado', `Tu solicitud${tipo ? ` de ${tipo}` : ''} fue rechazada. Mira el motivo.`, permisos);
+    case 'adelanto_pendiente':
+      return t('Anticipo por aprobar', `${de} pide un anticipo o un préstamo.`, bandeja);
+    case 'adelanto_aprobado':
+      return t('Anticipo aprobado', 'RR.HH. aprobó tu pedido. Lo revisa contabilidad y lo paga Tesorería.', permisos);
+    case 'adelanto_rechazado':
+      return t('Anticipo rechazado', 'RR.HH. rechazó tu pedido. Mira el motivo.', permisos);
+    case 'adelanto_contabilidad': {
+      const nota = s('nota') ? `: "${s('nota')}"` : '';
+      const estado = s('estado');
+      const cuerpo =
+        estado === 'Aprobado'
+          ? 'Contabilidad aceptó el anticipo o préstamo: falta el pago.'
+          : estado === 'Observado'
+            ? `Contabilidad lo observó${nota}.`
+            : `Contabilidad lo rechazó${nota}.`;
+      return t('Contabilidad y tu anticipo', cuerpo, permisos);
+    }
+    case 'adelanto_movimiento': {
+      const monto = s('monto') ?? '';
+      const cuerpo =
+        tipoCrudo === 'pago'
+          ? `Contabilidad te pagó ${monto}. Si no lo recibiste, avisa a RR.HH.`
+          : tipoCrudo === 'devolucion'
+            ? `Se registró tu devolución de ${monto}.`
+            : `Se descontaron ${monto} de tu boleta de ${s('mesTexto') ?? 'este mes'}.`;
+      return t('Tu anticipo o préstamo', cuerpo, permisos);
+    }
+    case 'hora_extra_pendiente':
+      return t('Horas extra por aprobar', `${de} pide el pago de ${horas} del ${fecha ? diaMes(fecha) : 'un día'}. Se aprueban en la web.`, null);
+    case 'hora_extra_aprobada':
+      return t('Horas extra aprobadas', `RR.HH. aprobó ${horas} del ${fecha ? diaMes(fecha) : 'día que pediste'}. Van a tu boleta del mes.`, permisos);
+    case 'hora_extra_rechazada':
+      return t('Horas extra rechazadas', `RR.HH. no aprobó las horas del ${fecha ? diaMes(fecha) : 'día que pediste'}${s('motivo') ? `: "${s('motivo')}"` : '.'}`, permisos);
+    case 'tarea_asignada':
+      return t('Nueva tarea', `${de} te asignó: "${titulo}".`, agenda);
+    case 'evento_invitacion':
+      return t('Invitación a evento', `${de} te invitó a "${titulo}".`, agenda);
+    case 'evento_actualizado':
+      return t('Evento actualizado', `"${titulo}" cambió.`, agenda);
+    case 'evento_cancelado':
+      return t('Evento cancelado', `"${titulo}" se canceló.`, agenda);
+    case 'evento_recordatorio':
+      return t('Recordatorio', `"${titulo}" ${cuanto(p)}.`, agenda);
+    case 'cita_reservada':
+      return t('Cita reservada', `${de} reservó "${titulo}".`, agenda);
+    case 'anuncio_nuevo':
+      return t('Nuevo anuncio', `${de} publicó "${titulo}".`, anuncio);
+    case 'anuncio_comentario':
+      return t('Comentario nuevo', `${de} comentó "${titulo}".`, anuncio);
+    case 'anuncio_recordatorio':
+      return t('Anuncio sin leer', `Todavía no viste "${titulo}".`, anuncio);
+    case 'marca_fuera_alerta':
+      return t('Marca del celular para mirar', `${de} marcó desde el celular${fecha ? ` el ${diaMes(fecha)}` : ''} a las ${s('hora') ?? ''}.`, null);
+    case 'marca_fuera_rechazada':
+      return t('Rechazaron tu marca', `${s('por') ?? 'Tu jefe'} rechazó tu marca de las ${s('hora') ?? ''}${s('motivo') ? `: "${s('motivo')}"` : ''}.`, '/registro/asistencia');
+    case 'celular_pedido':
+      return t('Pide cambiar de celular', `${de} pide marcar desde ${s('nombre') ?? 'otro celular'}.`, null);
+    case 'celular_resuelto':
+      return t(
+        'Tu celular',
+        s('estado') === 'activo' ? `Ya puedes marcar desde ${s('nombre') ?? 'tu celular nuevo'}.` : `${s('nombre') ?? 'El celular'} no quedó habilitado para marcar.`,
+        '/config',
+      );
+    default:
+      return t('Aviso', 'Tienes un aviso nuevo.', null);
+  }
+}

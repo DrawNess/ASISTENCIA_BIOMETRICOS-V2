@@ -26,6 +26,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { MovilModule } from './movil/movil.module';
 import { UsoModule } from './uso/uso.module';
 import { EquipoModule } from './equipo/equipo.module';
+import { PushModule } from './push/push.module';
 
 @Module({
   imports: [
@@ -74,6 +75,7 @@ import { EquipoModule } from './equipo/equipo.module';
     AnunciosModule,
     UsoModule,
     EquipoModule,
+    PushModule,
   ],
   controllers: [HealthController],
 })

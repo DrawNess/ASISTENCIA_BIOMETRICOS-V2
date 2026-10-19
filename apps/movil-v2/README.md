@@ -53,6 +53,11 @@ asistencia (`apps/api`, `/api/v1`), sin datos de mentira. Reemplaza a
 - **Medición de uso (ADR-072):** la app manda a `POST /uso` qué pantallas
   abre cada persona, qué hace y qué errores ve; el admin lo mira en la web
   (Configuración → Uso). Nunca lo que la persona escribe ni su ubicación.
+- **Avisos en el celular (ADR-077):** cada aviso de la campanita llega
+  también por Firebase con la app cerrada; al tocarlo se abre la pantalla
+  que corresponde. Hace falta `android/app/google-services.json` (no está en
+  el repo: copia en `~/Documents/APP-ASISTENCIA/firebase/`); sin él la app
+  compila y funciona, solo sin push.
 
 ## Correr
 
@@ -124,6 +129,7 @@ Solo los de la sección 2 del brief que esta versión usa: flutter_riverpod,
 go_router, dio, flutter_secure_storage, shared_preferences, intl,
 geolocator, image_picker, local_auth, flutter_local_notifications (+
 timezone, que es su dependencia para programar la hora), qr_flutter,
-cached_network_image, device_info_plus, package_info_plus, uuid y
-url_launcher (abre los PDF de Documentos). Nunito Sans va empaquetada en
+cached_network_image, device_info_plus, package_info_plus, uuid,
+url_launcher (abre los PDF de Documentos) y firebase_core + firebase_messaging
+(push, ADR-077). Nunito Sans va empaquetada en
 `assets/fonts` (licencia OFL).

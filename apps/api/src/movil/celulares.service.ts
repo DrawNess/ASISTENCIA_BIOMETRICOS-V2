@@ -387,4 +387,18 @@ export class CelularesService {
       },
     });
   }
+
+  /** Guarda el token de Firebase del celular de esta sesion (ADR-077). Desde la web no hay celular. */
+  async registrarPush(s: SesionActual, token: string) {
+    if (!s.celularId) throw new BadRequestException('El push es solo para la app del celular');
+    await this.prisma.client.celular.update({ where: { id: s.celularId }, data: { pushToken: token, pushActualizado: new Date() } });
+    return { ok: true };
+  }
+
+  async quitarPush(s: SesionActual) {
+    if (s.celularId) {
+      await this.prisma.client.celular.update({ where: { id: s.celularId }, data: { pushToken: null, pushActualizado: new Date() } });
+    }
+    return { ok: true };
+  }
 }

@@ -6,6 +6,7 @@ import '../../app/theme.dart';
 import '../../core/data/repos.dart';
 import '../../core/data/sesion.dart';
 import '../../core/notificaciones_locales.dart';
+import '../../core/push.dart';
 import '../bienvenida/bienvenida.dart';
 import '../marcar/marcar_sheet.dart';
 import 'agua_nav_bar.dart';
@@ -30,6 +31,8 @@ class ShellPage extends ConsumerWidget {
     ref.listen(semanaProvider, (_, s) {
       if (s.hasValue) programarRecordatorios(ref);
     });
+    // El token de Firebase va a la API al entrar; no hace nada si ya esta (ADR-077).
+    ref.read(pushProvider).iniciar();
     // Despues del primer ingreso con contrasena: "¿Quieres entrar con tu huella la proxima vez?".
     ref.listen(preguntarHuellaProvider, (_, v) {
       if (!v) return;

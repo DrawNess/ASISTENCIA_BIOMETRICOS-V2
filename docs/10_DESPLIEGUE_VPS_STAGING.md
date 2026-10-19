@@ -548,6 +548,30 @@ Las sesiones de la app dejan de valer (la versión anterior no lee el Bearer).
 
 ---
 
+## 16. Próximo despliegue: push al celular con Firebase (ADR-077, 2026-10-19)
+
+**Qué trae:** los avisos de la campanita llegan al celular con la app cerrada
+(Firebase Cloud Messaging). La API no suma librerías; la app suma
+`firebase_core` y `firebase_messaging` (APK 2.5.3 en adelante).
+
+- **Una migración nueva:** `20261019120000_push_firebase` (`celular.push_token`,
+  `notificacion_outbox.push_enviado`; lo viejo queda marcado para no reenviarse).
+- **La credencial (una sola vez, fuera del repo):**
+  1. En la consola de Firebase, Configuración del proyecto → Cuentas de
+     servicio → Generar nueva clave privada (un `.json`).
+  2. En el VPS: `mkdir -p /srv/gemmatex/secrets && chmod 700 /srv/gemmatex/secrets`,
+     copiar el archivo como `/srv/gemmatex/secrets/firebase-asistencia.json`
+     y `chmod 600`. Nunca dentro del repo ni en el chat.
+  3. En el `.env` de la API: `FIREBASE_CREDENCIALES=/srv/gemmatex/secrets/firebase-asistencia.json`.
+     Vacío = push apagado (todo sigue igual).
+- **Pasos en el VPS:** `bash deploy.sh`, como siempre. En el log de `asist-api`
+  tiene que aparecer `Push prendido (proyecto gemmatex-asistencia)`; si dice
+  `Push apagado: …`, es la ruta o el archivo.
+- **La app:** `google-services.json` va en `apps/movil-v2/android/app/` al
+  compilar (copia en `~/Documents/APP-ASISTENCIA/firebase/`), no en el repo.
+- **En dev (Docker):** la carpeta `~/Projects/Asistencia/secretos` se monta en
+  `/secretos`; en el `.env`, `FIREBASE_CREDENCIALES=/secretos/firebase-asistencia.json`.
+
 ## Resumen en una línea
 
 Docker aislado + túnel Cloudflare en `dms-v2.gemmatex.store`, V2 en paralelo a

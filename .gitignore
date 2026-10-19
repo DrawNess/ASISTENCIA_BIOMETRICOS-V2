@@ -29,3 +29,6 @@ scripts/dev/
 .DS_Store
 *.log
 backups/
+# Firebase: la configuracion de la app y la credencial de la API no van al repo (copias en ~/Documents/APP-ASISTENCIA/firebase)
+apps/movil-v2/android/app/google-services.json
+*firebase-adminsdk*.json

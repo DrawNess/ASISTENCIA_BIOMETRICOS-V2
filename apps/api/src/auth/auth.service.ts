@@ -201,9 +201,17 @@ export class AuthService {
   }
 
   async logout(token: string): Promise<void> {
-    await this.prisma.client.sesion
-      .delete({ where: { tokenHash: hashToken(token) } })
-      .catch(() => undefined); // sesion ya inexistente: logout idempotente
+    const sesion = await this.prisma.client.sesion
+      .findUnique({ where: { tokenHash: hashToken(token) }, select: { tokenHash: true, celularId: true } })
+      .catch(() => null);
+    if (!sesion) return; // sesion ya inexistente: logout idempotente
+    // Al salir, ese celular deja de recibir push (ADR-077).
+    if (sesion.celularId) {
+      await this.prisma.client.celular
+        .update({ where: { id: sesion.celularId }, data: { pushToken: null, pushActualizado: new Date() } })
+        .catch(() => undefined);
+    }
+    await this.prisma.client.sesion.delete({ where: { tokenHash: sesion.tokenHash } }).catch(() => undefined);
   }
 
   /**

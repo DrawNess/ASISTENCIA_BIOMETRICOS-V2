@@ -126,7 +126,7 @@ No hay filtro global: es el formato de NestJS.
 | Módulo | Endpoints |
 |---|---|
 | Auth | `POST /auth/movil/login` (app), `POST /auth/login` (web), `GET /auth/me`, `POST /auth/logout`, `POST /auth/cambiar-password` |
-| Marcar fuera de la oficina | `GET /celulares/mio`, `POST /celulares/mio/pedir`, `POST /marcas-fuera`, `GET /marcas-fuera/mias`; jefe y RRHH: `GET /marcas-fuera`, `GET /marcas-fuera/resumen`, `GET /marcas-fuera/persona/:empleadoId`, `GET /marcas-fuera/:id/foto`, `POST /marcas-fuera/:id/aceptar\|rechazar`; RRHH: `GET /celulares`, `GET /celulares/personas`, `POST /celulares/personas/:empleadoId/habilitar`, `POST /celulares/:id/aprobar\|rechazar` |
+| Marcar fuera de la oficina | `GET /celulares/mio`, `POST /celulares/mio/pedir`, `PUT\|DELETE /celulares/mio/push`, `POST /marcas-fuera`, `GET /marcas-fuera/mias`; jefe y RRHH: `GET /marcas-fuera`, `GET /marcas-fuera/resumen`, `GET /marcas-fuera/persona/:empleadoId`, `GET /marcas-fuera/:id/foto`, `POST /marcas-fuera/:id/aceptar\|rechazar`; RRHH: `GET /celulares`, `GET /celulares/personas`, `POST /celulares/personas/:empleadoId/habilitar`, `POST /celulares/:id/aprobar\|rechazar` |
 | Inicio | `GET /agenda/resumen`, `GET /tareas/mias`, `POST /tareas`, `POST /tareas/:id/completar`, `GET /mi-asistencia`, `GET /permisos/mios`, `GET /anuncios`, `POST /anuncios/vistos`, `GET /agenda/cumpleanos`, `GET /notificaciones`, `GET /notificaciones/resumen`, `GET /documentos`, `GET /vacaciones/mias`, `GET /mi-ficha`, `GET /anuncios/destinos`; jefe: `GET /dashboard/metricas`, `GET /agenda/ausencias` |
 | Mi asistencia | `GET /mi-asistencia`, `GET /mi-asistencia/dia` |
 | Solicitudes | `GET /permisos/mios`, `GET /adelantos/mio`, `GET /permisos/cadena`, `GET /vacaciones/anticipacion`, `GET /vacaciones/previa`, `POST /permisos`, `POST /adelantos`, `GET /permisos/:id`, `POST /permisos/:id/mensajes`, `GET /adelantos/:id`, `POST /permisos/:id/cancelar`, `POST /adelantos/:id/cancelar`; bandeja: `GET /permisos/bandeja`, `GET /adelantos?estado=solicitado`, `POST /permisos/:id/aprobar`, `POST /permisos/:id/rechazar`, `POST /adelantos/:id/aprobar`, `POST /adelantos/:id/rechazar`, `GET /permisos/historial` |
@@ -665,6 +665,17 @@ interface NotifDto {          // fila de notificacion_outbox
 
 Cómo la usa la web: cada 30 s pide `/notificaciones/resumen`; si `noLeidas > 0` pide la lista y muestra como emergentes las no leídas con `id` mayor al último visto (guardado en `localStorage`). Al abrir el panel, llama a `POST /notificaciones/leidas`.
 
+### Push al celular (ADR-077)
+
+Cada fila `inapp` que pasa a `enviado` sale también por Firebase Cloud Messaging a los celulares de esa persona que tienen `push_token` (un planificador de la API cada 10 s; `push_enviado` marca las que ya salieron). El mensaje lleva `notification: { title, body }` (los textos de `apps/api/src/push/textos-aviso.ts`, iguales a los de `avisoDe` en la app) y `data: { plantilla, avisoId, ruta? }`; la app abre `ruta` al tocarlo. Con la app abierta, la app lo muestra como notificación local en el canal `avisos` y refresca la campanita. La app registra el token al entrar y la API lo borra al cerrar sesión:
+
+| Método y ruta | Permiso | Respuesta |
+|---|---|---|
+| `PUT /celulares/mio/push` `{ token /* 20..4096 */ }` | sesión de la app (400 desde la web) | `{ ok: true }` |
+| `DELETE /celulares/mio/push` | sesión de la app | `{ ok: true }` |
+
+Sin `FIREBASE_CREDENCIALES` en el `.env` de la API no se manda nada (y nada falla).
+
 ### Plantillas
 
 Payload según quien la emite en la API; título y destino según `AVISOS` de `shell.ts` (rutas de la **web**: la app las mapea a sus pantallas).
@@ -779,6 +790,7 @@ Archivos: `apps/api/src/movil/*`, `libs/domain/src/marcas/movil.ts`, `docs/29_MA
 |---|---|---|
 | `GET /celulares/mio` | sesión | `{ celular: CelularDto \| null; puedeMarcar: boolean; marcaFuera: boolean; mensaje: string; otroActivo: { nombre; ultimoUso } \| null }` |
 | `POST /celulares/mio/pedir` `{ motivo /* 3..500 */ }` | sesión de la app | `CelularDto` en `pendiente`; avisa a RRHH (`celular_pedido`). 400 si ya está activo o ya lo pidió. |
+| `PUT /celulares/mio/push` `{ token }` / `DELETE /celulares/mio/push` | sesión de la app | el token de Firebase de este celular (sección 8, Push) |
 | `GET /celulares[?estado=]` | `marcas.fuera.revisar` | `CelularDto[]` + `usuario: { id; nombre; empleadoId }`, los pendientes primero |
 | `GET /celulares/personas` | `marcas.fuera.revisar` | `{ personas: Array<{ usuarioId; empleadoId; nombre; cargo; area; sucursal; habilitado; propio; celulares: CelularDto[]; ultimaMarca }>; otros: Array<{ empleadoId; nombre; cargo }> }`: quien tiene el permiso o algún celular, los que piden cambio primero; `otros`, el resto de la gente con usuario |
 | `POST /celulares/personas/:empleadoId/habilitar` `{ habilitado: boolean }` | `marcas.fuera.revisar` | `{ habilitado }`: da o quita el permiso `marcas.fuera` a esa persona (una excepción por usuario de ADR-029; aplica sin volver a entrar). 400 si no tiene usuario; 403 sobre uno mismo |
