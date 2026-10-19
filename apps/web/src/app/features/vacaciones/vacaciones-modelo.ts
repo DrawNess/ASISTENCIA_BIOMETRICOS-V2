@@ -121,6 +121,30 @@ export interface DetalleVacacionDto {
   ajustes: AjusteDto[];
 }
 
+/** Lo propio sin `vacaciones.saldo` (ADR-076): las vacaciones gozadas, sin ningun numero del saldo ni el libro. */
+export interface VacacionesSinSaldoDto {
+  saldoVisible: false;
+  empleado: DetalleVacacionDto['empleado'];
+  config: ConfigVacacionesDto;
+  resumen: Pick<ResumenVacacionesDto, 'fechaIngreso' | 'antiguedad' | 'tomados' | 'tomadosPrevios'> & {
+    gestiones: Pick<GestionDto, 'numero' | 'desde' | 'hasta' | 'ultimoDia'>[];
+    enCurso: Pick<GestionDto, 'numero' | 'desde' | 'hasta' | 'ultimoDia'> | null;
+  };
+  consumos: ConsumoDto[];
+  ajustes: AjusteDto[];
+}
+
+/** El detalle de una persona: completo (RR.HH., o uno mismo con `vacaciones.saldo`) o sin el saldo. */
+export type VacacionesDto = (DetalleVacacionDto & { saldoVisible?: true }) | VacacionesSinSaldoDto;
+
+/** `GET /vacaciones/mias`. */
+export type MisVacacionesDto = { vinculado: false } | ({ vinculado: true } & VacacionesDto);
+
+/** Si el detalle trae el saldo (y con el, el libro gestion por gestion). */
+export function conSaldo(d: VacacionesDto): d is DetalleVacacionDto & { saldoVisible?: true } {
+  return d.saldoVisible !== false;
+}
+
 export interface FilaTableroDto {
   empleadoId: number;
   pin: string;
@@ -226,8 +250,9 @@ export interface FilaKardex {
 }
 
 /** El detalle del kardex en orden: por gestion y, dentro de ella, por fecha (lo sin fecha primero). */
-export function filasKardex(d: DetalleVacacionDto): FilaKardex[] {
-  const fila = (n: number | null) => d.libro.filas.find((f) => f.numero === n) ?? null;
+export function filasKardex(d: Pick<VacacionesDto, 'consumos' | 'ajustes'> & { libro?: DetalleVacacionDto['libro'] }): FilaKardex[] {
+  // Sin el libro (quien no ve su saldo, ADR-076) las filas quedan sin gestion.
+  const fila = (n: number | null) => d.libro?.filas.find((f) => f.numero === n) ?? null;
   const lista: FilaKardex[] = [
     ...d.consumos.map((c) => ({
       clave: `p${c.id}`,

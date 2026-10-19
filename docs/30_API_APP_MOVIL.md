@@ -82,6 +82,8 @@ permiso → `403 { message: 'No tienes permiso para esta accion' }`.
 | `eventos.grupos` / `eventos.ajenos` | jefe / rrhh, admin | Invitar grupos / tocar eventos ajenos |
 | `anuncios.equipo` / `anuncios.empresa` | jefe / rrhh, admin | Publicar (queda en la web) |
 | `vacaciones.gestionar` | rrhh, admin | Ver vacaciones de otros |
+| `vacaciones.saldo` | rrhh, admin | Ver el saldo propio de vacaciones; sin él `/vacaciones/mias` llega con `saldoVisible: false` y sin números (ADR-076) |
+| `asistencia.historial` | rrhh, admin | Ver la asistencia propia de meses anteriores; sin él `/mi-asistencia` recorta al mes en curso (ADR-076) |
 | `sueldos.ver` | **solo admin** (no se delega) | Sueldo de otros. El propio lo ve cada uno sin este permiso. |
 | `marcas.fuera` | nadie (se da por persona) | Marcar fuera de la oficina desde la app |
 | `marcas.fuera.revisar` | rrhh, admin | Revisar las marcas de afuera de todos y aprobar celulares. El jefe revisa las de su gente sin este permiso. |
@@ -188,7 +190,7 @@ La web arranca con `GET /agenda/resumen` (para saber `hoy`) y después pide todo
 | Cumpleaños | `GET /agenda/cumpleanos?desde=hoy&hasta=hoy+60` | sesión | `AgendaItem[]` con `meta: { empleadoId; nombre; fotoUrl }`; la web muestra 3. Ve su área y su gente; `agenda.todos`, toda la empresa. |
 | Pendiente de mí | `GET /notificaciones` y `GET /notificaciones/resumen` | sesión | sección 8; la web muestra las 5 no leídas |
 | Documentos | `GET /documentos` | sesión | `DocumentoDto[]`: `{ id; titulo; descripcion; categoria: 'manual'\|'politica'\|'formulario'\|'otro'; nombreArchivo; mime; tamano; ... }`. Archivo: `GET /documentos/:id/archivo[?descargar=1]` (PDF) |
-| Saldo de vacaciones | `GET /vacaciones/mias` | sesión | sección 5. Tarjeta: `ganados = ganados + ajustesAFavor + proporcionalEnCurso`, `tomados = tomados + tomadosPrevios`, `saldo = saldoConDuodecimas` |
+| Saldo de vacaciones | `GET /vacaciones/mias` | sesión | sección 5. Tarjeta: `ganados = ganados + ajustesAFavor + proporcionalEnCurso`, `tomados = tomados + tomadosPrevios`, `saldo = saldoConDuodecimas`. Con `saldoVisible: false` (ADR-076) la tarjeta va sin número ni barra: "El saldo lo informa RR.HH." |
 | Mi lugar | `GET /mi-ficha` | sesión | usa `ficha.cargo`, `area`, `sucursal.codigo`, `jefeDirecto`, `aprueba` (sección 9) |
 | Botón "Publicar" | `GET /anuncios/destinos` | sesión | `{ empresa: boolean; areas: Array<{ id; nombre }> }`; puede publicar si `empresa \|\| areas.length > 0` |
 
@@ -226,8 +228,8 @@ Archivos: `apps/api/src/permisos/permisos.controller.ts` (`GET mi-asistencia`), 
 
 | Método y ruta | Permiso | Parámetros | Respuesta |
 |---|---|---|---|
-| `GET /mi-asistencia` | sesión (lo propio) | `desde`, `hasta` (`YYYY-MM-DD`, `desde <= hasta`) | `{ vinculado: false; empleado: null }` o `{ vinculado: true; empleado: EmpleadoReporte \| null }` |
-| `GET /mi-asistencia/dia` | sesión (lo propio) | `fecha` | `MiDiaDto` (sin empleado: `{ marcas: [], cambios: [] }`) |
+| `GET /mi-asistencia` | sesión (lo propio) | `desde`, `hasta` (`YYYY-MM-DD`, `desde <= hasta`) | `{ vinculado: false; empleado: null; desdeVisible: null }` o `{ vinculado: true; empleado: EmpleadoReporte \| null; desdeVisible: string \| null }`. **Sin `asistencia.historial` (ADR-076)** `desdeVisible` es el 1 del mes en curso (zona horaria de la empresa): `desde` se recorta a esa fecha y un rango entero anterior vuelve con `empleado: null`. La app apaga la flecha "Mes anterior" sin el permiso. |
+| `GET /mi-asistencia/dia` | sesión (lo propio) | `fecha` | `MiDiaDto` (sin empleado: `{ marcas: [], cambios: [] }`). Un día anterior a `desdeVisible`: 403 `Los días de meses anteriores los ve RR.HH.` |
 
 La web pide **un mes por vez** (`desde = AAAA-MM-01`, `hasta = último día`) y además el mes anterior para comparar. No hay tope de rango en la API. Errores: 400 `Rango de fechas invalido` / `Fecha invalida`.
 
@@ -350,7 +352,7 @@ Errores 400: `Tu cuenta no esta vinculada a un empleado...`, `El rango de fechas
 ```ts
 type PreviaDto = { aplica: false } | {
   aplica: true; diasHabiles: number; solapamientos: string[] /* otros del área de vacación esas fechas: aviso */;
-  dias: number; saldoActual: number; enTramite: number; saldoDespues: number;
+  dias: number; saldoActual?: number; enTramite?: number; saldoDespues?: number;   // los tres solo con vacaciones.saldo (ADR-076)
   periodo: number; diasMediaJornadaDespues: number;
   bloqueos: string[];   // si hay alguno, la web no deja enviar y la API devuelve 400
   avisos: string[];     // se puede enviar; RRHH los ve
@@ -500,8 +502,8 @@ Archivos: `apps/api/src/vacaciones/*`, `apps/web/src/app/features/vacaciones/vac
 
 | Método y ruta | Permiso | Respuesta |
 |---|---|---|
-| `GET /vacaciones/mias` | sesión | `{ vinculado: false }` o `{ vinculado: true } & DetalleVacacionDto` |
-| `GET /vacaciones/:empleadoId` | el propio, o `vacaciones.gestionar` (si no, 403 `Solo podes ver tus propias vacaciones`) | `DetalleVacacionDto` (lo usa la hoja del kardex para imprimir) |
+| `GET /vacaciones/mias` | sesión | `{ vinculado: false }` o `{ vinculado: true; saldoVisible: true } & DetalleVacacionDto`. **Sin `vacaciones.saldo` (ADR-076):** `{ vinculado: true; saldoVisible: false; empleado; config; resumen: { fechaIngreso; antiguedad; gestiones; enCurso; tomados; tomadosPrevios }; consumos; ajustes }` (solo los `tomada_previa`): ningún número del saldo ni el libro. La app muestra lo gozado y "El saldo lo informa RR.HH." |
+| `GET /vacaciones/:empleadoId` | el propio, o `vacaciones.gestionar` (si no, 403 `Solo podes ver tus propias vacaciones`) | `DetalleVacacionDto` con `saldoVisible` (lo usa la hoja del kardex para imprimir); el propio sin `vacaciones.saldo`, la forma recortada de arriba |
 
 ```ts
 interface DetalleVacacionDto {

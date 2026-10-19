@@ -2,6 +2,7 @@ import { Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
   anios,
+  conSaldo,
   dias,
   fechaCorta,
   filasKardex,
@@ -9,7 +10,7 @@ import {
   textoAlerta,
   textoAntiguedad,
   type AjusteDto,
-  type DetalleVacacionDto,
+  type VacacionesDto,
 } from './vacaciones-modelo';
 
 /**
@@ -20,7 +21,9 @@ import {
  *   al cumplirlo;
  * - el detalle: cada vacacion con sus fechas, la reincorporacion, los dias
  *   habiles y el documento que la autorizo.
- * Lo usan el detalle de RRHH y "Mis vacaciones".
+ * Lo usan el detalle de RRHH y "Mis vacaciones". Quien no puede ver su saldo
+ * (sin `vacaciones.saldo`, ADR-076) ve solo el detalle: la API no manda el
+ * saldo ni el libro.
  */
 @Component({
   selector: 'app-vacacion-resumen',
@@ -28,7 +31,7 @@ import {
   templateUrl: './vacacion-resumen.html',
 })
 export class VacacionResumen {
-  readonly datos = input.required<DetalleVacacionDto>();
+  readonly datos = input.required<VacacionesDto>();
   /** RRHH: registra vacaciones y deshace lo registrado sin fecha. */
   readonly puedeEditar = input(false);
   /** Pide registrar dias gozados sin fecha en una gestion (null = la que elija). */
@@ -42,24 +45,33 @@ export class VacacionResumen {
   readonly severidadAlerta = severidadAlerta;
   readonly textoAntiguedad = textoAntiguedad;
 
-  readonly r = computed(() => this.datos().resumen);
-  readonly libro = computed(() => this.datos().libro);
+  /** El detalle con el saldo y el libro; null cuando la persona no puede ver su saldo (ADR-076). */
+  readonly completo = computed(() => {
+    const d = this.datos();
+    return conSaldo(d) ? d : null;
+  });
   readonly kardex = computed(() => filasKardex(this.datos()));
 
   /** Si alguna gestion tiene ajustes de RRHH (saldo inicial, correcciones): solo entonces va la columna. */
-  readonly conAjustes = computed(() => this.libro().filas.some((f) => f.ajustes !== 0));
+  readonly conAjustes = computed(() => this.completo()?.libro.filas.some((f) => f.ajustes !== 0) ?? false);
 
   readonly totales = computed(() => {
-    const f = this.libro().filas;
+    const f = this.completo()?.libro.filas ?? [];
     const suma = (k: 'generados' | 'gozados' | 'ajustes') => Math.round(f.reduce((s, x) => s + x[k], 0) * 100) / 100;
     return { generados: suma('generados'), gozados: suma('gozados'), ajustes: suma('ajustes') };
   });
 
   /** Lo ganado al cumplir cada gestion (sin las duodecimas), mas lo sumado a favor. */
-  readonly cumplidas = computed(() => this.r().ganados + this.r().ajustesAFavor);
-  readonly gozados = computed(() => Math.round((this.r().tomados + this.r().tomadosPrevios) * 100) / 100);
+  readonly cumplidas = computed(() => {
+    const c = this.completo();
+    return c ? c.resumen.ganados + c.resumen.ajustesAFavor : 0;
+  });
+  readonly gozados = computed(() => {
+    const r = this.datos().resumen;
+    return Math.round((r.tomados + r.tomadosPrevios) * 100) / 100;
+  });
 
-  readonly alertas = computed(() => this.r().alertas.filter((a) => a !== 'sin_fecha_ingreso'));
+  readonly alertas = computed(() => (this.completo()?.resumen.alertas ?? []).filter((a) => a !== 'sin_fecha_ingreso'));
 
   pill(a: Parameters<typeof severidadAlerta>[0]): string {
     const s = severidadAlerta(a);

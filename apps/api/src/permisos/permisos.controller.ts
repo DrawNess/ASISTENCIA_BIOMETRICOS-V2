@@ -17,6 +17,8 @@ import { RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
 import { PermisosService } from './permisos.service';
 import { ReportesService } from '../reportes/reportes.service';
+import { primerDiaVisible } from '../reportes/historial-propio';
+import { PrismaService } from '../prisma/prisma.service';
 
 const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha invalida (YYYY-MM-DD)');
 
@@ -106,6 +108,7 @@ export class PermisosController {
   constructor(
     private readonly permisos: PermisosService,
     private readonly reportes: ReportesService,
+    private readonly prisma: PrismaService,
   ) {}
 
   @Post('permisos')
@@ -211,11 +214,14 @@ export class PermisosController {
       throw new BadRequestException('Rango de fechas invalido');
     }
     // Una cuenta de staff sin empleado es un estado valido, no un error.
-    if (!u.empleadoId) return { vinculado: false as const, empleado: null };
-    const empleados = await this.reportes.construir(u.empresaId, desde, hasta, {
+    if (!u.empleadoId) return { vinculado: false as const, empleado: null, desdeVisible: null };
+    // Sin permiso para el historial (ADR-076) se ve del 1 del mes en curso en adelante.
+    const desdeVisible = await primerDiaVisible(this.prisma, u);
+    if (desdeVisible && hasta < desdeVisible) return { vinculado: true as const, empleado: null, desdeVisible };
+    const empleados = await this.reportes.construir(u.empresaId, desdeVisible && desde < desdeVisible ? desdeVisible : desde, hasta, {
       empleadoId: u.empleadoId,
     });
-    return { vinculado: true as const, empleado: empleados[0] ?? null };
+    return { vinculado: true as const, empleado: empleados[0] ?? null, desdeVisible };
   }
 
   // ---------- Notificaciones in-app ----------

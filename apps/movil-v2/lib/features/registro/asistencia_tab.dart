@@ -49,6 +49,9 @@ class _AsistenciaTabState extends ConsumerState<AsistenciaTab> {
     final clave = isoMes(mes);
     final datos = ref.watch(asistenciaMesProvider(clave));
     final esActual = mes.year == hoyD.year && mes.month == hoyD.month;
+    // Los meses anteriores los ve RR.HH. (ADR-076): sin el permiso, la flecha hacia atras se apaga.
+    final veHistorial = ref.watch(usuarioProvider)?.tiene('asistencia.historial') ?? false;
+    final hayMasAtras = veHistorial || mes.isAfter(DateTime(hoyD.year, hoyD.month));
     return RefreshIndicator(
       color: AppColors.blue,
       onRefresh: () async {
@@ -61,6 +64,7 @@ class _AsistenciaTabState extends ConsumerState<AsistenciaTab> {
           CabeceraMes(
             mes: mes,
             hayMasAdelante: !esActual,
+            hayMasAtras: hayMasAtras,
             alMover: (d) => setState(() {
               _mes = DateTime(mes.year, mes.month + d);
               _abierto = null;

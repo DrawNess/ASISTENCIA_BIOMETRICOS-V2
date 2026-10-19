@@ -27,7 +27,7 @@ import {
   type EstiloTipo,
   type Pill,
 } from './permiso-vista';
-import { dias, type DetalleVacacionDto } from '../vacaciones/vacaciones-modelo';
+import { conSaldo, dias, type MisVacacionesDto, type VacacionesDto } from '../vacaciones/vacaciones-modelo';
 import {
   bs,
   estiloAdelanto,
@@ -162,7 +162,7 @@ export class Permisos implements OnInit {
   readonly motivoRechazo = signal('');
   /** Mi cadena (quién es mi jefe): para "Con Victor Manuel" y "¿Cómo funciona?". */
   readonly cadena = signal<CadenaDto | null>(null);
-  readonly vacaciones = signal<DetalleVacacionDto | null>(null);
+  readonly vacaciones = signal<VacacionesDto | null>(null);
   /** Días hábiles de mis vacaciones pendientes; null mientras no se sepa. */
   readonly enTramite = signal<number | null>(null);
 
@@ -195,7 +195,7 @@ export class Permisos implements OnInit {
    */
   readonly saldo = computed(() => {
     const v = this.vacaciones();
-    if (!v) return null;
+    if (!v || !conSaldo(v)) return null;
     const r = v.resumen;
     const ganados = Math.round((r.ganados + r.ajustesAFavor + r.proporcionalEnCurso) * 100) / 100;
     const usados = Math.round((r.tomados + r.tomadosPrevios) * 100) / 100;
@@ -208,6 +208,16 @@ export class Permisos implements OnInit {
       pctUsados: pct(usados),
       pctTramite: Math.min(100 - pct(usados), pct(this.enTramite() ?? 0)),
     };
+  });
+
+  /** Sin permiso para ver el saldo (ADR-076): la tarjeta va con lo gozado y lo en trámite, sin el número. */
+  readonly sinSaldo = computed(() => {
+    const v = this.vacaciones();
+    return !!v && !conSaldo(v);
+  });
+  readonly gozados = computed(() => {
+    const r = this.vacaciones()?.resumen;
+    return r ? Math.round((r.tomados + r.tomadosPrevios) * 100) / 100 : 0;
   });
 
   /** Los nombres de mi jefe de área, para el paso 2 de "¿Cómo funciona?". */
@@ -273,9 +283,7 @@ export class Permisos implements OnInit {
 
   /** Mi saldo y lo que tengo en trámite. Sin cuenta vinculada o si falla, la tarjeta no se muestra. */
   private async cargarVacaciones(): Promise<void> {
-    const v = await this.api
-      .get<{ vinculado: boolean } & DetalleVacacionDto>('/vacaciones/mias')
-      .catch(() => null);
+    const v = await this.api.get<MisVacacionesDto>('/vacaciones/mias').catch(() => null);
     if (!v?.vinculado) return;
     this.vacaciones.set(v);
     await this.calcularEnTramite();

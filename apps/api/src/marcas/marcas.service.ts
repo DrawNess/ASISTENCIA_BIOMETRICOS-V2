@@ -9,6 +9,7 @@ import { ALERTAS_MARCA_MOVIL, horaParaErp, type AlertaMarcaMovil } from '@asiste
 import type { UsuarioSesion } from '@asistencia/shared';
 import { tiene } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
+import { SOLO_RRHH_VE_ANTERIORES, primerDiaVisible } from '../reportes/historial-propio';
 
 const TZ_DEFAULT = process.env.TZ_DEFAULT ?? 'America/La_Paz';
 
@@ -52,6 +53,9 @@ export class MarcasService {
    */
   async miDia(u: UsuarioSesion, fecha: string) {
     if (!u.empleadoId) return { marcas: [], rechazadas: [], cambios: [] };
+    // Los dias de meses anteriores, solo con `asistencia.historial` (ADR-076).
+    const desdeVisible = await primerDiaVisible(this.prisma, u);
+    if (desdeVisible && fecha < desdeVisible) throw new ForbiddenException(SOLO_RRHH_VE_ANTERIORES);
     const desde = new Date(`${fecha}T00:00:00Z`);
     const hasta = new Date(desde.getTime() + 86_400_000);
     const nombre = (x: { nombreCompleto: string | null; email: string } | null) => (x ? x.nombreCompleto || x.email : null);

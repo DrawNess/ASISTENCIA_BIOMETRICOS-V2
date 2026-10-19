@@ -14,6 +14,11 @@
       <div class="iv-vac-aprobado" [style.width.%]="pctVac(rp.aprobado, v.ganados)"></div>
       <div class="iv-vac-pendiente" [style.width.%]="pctVac(rp.pendiente, v.ganados)"></div>
     </div>
+  } @else if (sinSaldo()) {
+    <!-- Sin permiso para ver el saldo (ADR-076) -->
+    <div class="iv-vac-saldo">
+      <span>El saldo de vacaciones lo informa RR.HH.</span>
+    </div>
   }
   <div class="iv-vac-cifras iv-num">
     @if (saldoVac(); as v) {

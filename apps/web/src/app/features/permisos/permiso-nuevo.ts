@@ -20,7 +20,9 @@ import {
 } from './permiso-vista';
 import {
   dias as fmtDias,
-  type DetalleVacacionDto,
+  conSaldo,
+  type MisVacacionesDto,
+  type VacacionesDto,
   type PreviaDto,
 } from '../vacaciones/vacaciones-modelo';
 import {
@@ -579,10 +581,15 @@ export class PermisoNuevo implements OnInit {
   private async cargarSaldo(): Promise<void> {
     const empleadoId = this.form.controls.empleadoId.value;
     try {
-      const d = empleadoId
-        ? await this.api.get<DetalleVacacionDto>(`/vacaciones/${empleadoId}`)
-        : await this.api.get<{ vinculado: boolean } & DetalleVacacionDto>('/vacaciones/mias');
-      this.saldo.set('vinculado' in d && !d.vinculado ? null : d.resumen.saldo);
+      let v: VacacionesDto | null;
+      if (empleadoId) {
+        v = await this.api.get<VacacionesDto>(`/vacaciones/${empleadoId}`);
+      } else {
+        const m = await this.api.get<MisVacacionesDto>('/vacaciones/mias');
+        v = m.vinculado ? m : null;
+      }
+      // Sin permiso para ver el saldo (ADR-076) la tarjeta no dice cuantos dias hay.
+      this.saldo.set(v && conSaldo(v) ? v.resumen.saldo : null);
     } catch {
       this.saldo.set(null);
     }

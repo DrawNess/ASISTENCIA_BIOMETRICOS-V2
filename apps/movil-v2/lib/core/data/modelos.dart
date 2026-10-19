@@ -575,17 +575,18 @@ class PreviaVacacion {
   PreviaVacacion.desde(Json j)
     : aplica = siNo(j['aplica']),
       diasHabiles = numero(j['diasHabiles']),
-      saldoActual = numero(j['saldoActual']),
+      // El antes y el despues solo llegan a quien puede ver su saldo (ADR-076).
+      saldoActual = j['saldoActual'] is num ? numero(j['saldoActual']) : null,
       enTramite = numero(j['enTramite']),
-      saldoDespues = numero(j['saldoDespues']),
+      saldoDespues = j['saldoDespues'] is num ? numero(j['saldoDespues']) : null,
       bloqueos = textos(j['bloqueos']),
       avisos = [...textos(j['avisos']), ...textos(j['solapamientos']).map((s) => 'Coincide con $s')];
 
   final bool aplica;
   final double diasHabiles;
-  final double saldoActual;
+  final double? saldoActual;
   final double enTramite;
-  final double saldoDespues;
+  final double? saldoDespues;
   final List<String> bloqueos;
   final List<String> avisos;
 }
@@ -1077,6 +1078,7 @@ class MiFicha {
 class Vacaciones {
   Vacaciones.desde(Json j)
     : vinculado = siNo(j['vinculado']),
+      saldoVisible = j['saldoVisible'] != false,
       saldo = numero(mapa(j['resumen'])?['saldoConDuodecimas']),
       puedePedir = numero(mapa(j['resumen'])?['saldo']),
       ganados =
@@ -1088,6 +1090,9 @@ class Vacaciones {
       gestionEnCurso = entero(mapa(mapa(j['resumen'])?['enCurso'])?['numero']);
 
   final bool vinculado;
+  /// Si la API mando el saldo. Sin el permiso `vacaciones.saldo` (ADR-076)
+  /// viene en falso: saldo, puedePedir y ganados no sirven; usados si.
+  final bool saldoVisible;
   final double saldo;
   final double puedePedir;
   final double ganados;

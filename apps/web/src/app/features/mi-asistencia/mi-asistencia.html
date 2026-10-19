@@ -7,7 +7,16 @@
       <p>Tus marcas, retrasos y permisos del mes</p>
     </div>
     <div class="as-mes" role="group" aria-label="Mes">
-      <button type="button" class="as-ibtn" aria-label="Mes anterior" (click)="cambiarMes(-1)"><i class="pi pi-chevron-left"></i></button>
+      <button
+        type="button"
+        class="as-ibtn"
+        aria-label="Mes anterior"
+        [disabled]="!puedeIrAtras()"
+        [title]="puedeIrAtras() ? '' : 'Los meses anteriores los ve RR.HH.'"
+        (click)="cambiarMes(-1)"
+      >
+        <i class="pi pi-chevron-left"></i>
+      </button>
       <span class="as-mes-texto">{{ tituloMes() }}</span>
       <button type="button" class="as-ibtn" aria-label="Mes siguiente" (click)="cambiarMes(1)"><i class="pi pi-chevron-right"></i></button>
     </div>

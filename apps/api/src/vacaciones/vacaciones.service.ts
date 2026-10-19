@@ -370,12 +370,16 @@ export class VacacionesService {
     return { vinculado: true as const, ...(await this.detalle(u, u.empleadoId)) };
   }
 
-  /** Detalle de una persona: gestiones, cada permiso que desconto y cada ajuste. */
+  /**
+   * Detalle de una persona: gestiones, cada permiso que desconto y cada ajuste.
+   * Lo propio sin `vacaciones.saldo` va sin los numeros del saldo (ADR-076).
+   */
   async detalle(u: UsuarioSesion, empleadoId: number) {
     if (!this.esGestor(u) && u.empleadoId !== empleadoId) {
       throw new ForbiddenException('Solo puedes ver tus propias vacaciones');
     }
-    return this.detalleDe(u.empresaId, empleadoId);
+    const d = await this.detalleDe(u.empresaId, empleadoId);
+    return this.veSaldo(u, empleadoId) ? { saldoVisible: true as const, ...d } : sinSaldo(d);
   }
 
   /** El detalle sin revisar quien pregunta: lo usa el kardex, que tiene su propio permiso (ADR-054). */
@@ -560,11 +564,13 @@ export class VacacionesService {
 
   /**
    * Lo que una solicitud haria con el saldo, para mostrarlo antes de enviar
-   * y para frenar al crear. Solo aplica a los tipos que descuentan.
+   * y para frenar al crear. Solo aplica a los tipos que descuentan. Quien no
+   * puede ver su saldo (ADR-076) recibe los frenos y avisos sin numeros.
    */
   async previa(u: UsuarioSesion, input: PreviaInput): Promise<
     | { aplica: false }
-    | ({ aplica: true; diasHabiles: number; solapamientos: string[] } & PreviaSolicitud)
+    | ({ aplica: true; diasHabiles: number; solapamientos: string[] } & Omit<PreviaSolicitud, NumerosDelSaldo> &
+        Partial<Pick<PreviaSolicitud, NumerosDelSaldo>>)
   > {
     if (!TIPOS_QUE_DESCUENTAN.includes(input.tipo)) return { aplica: false };
     const empleadoId = this.esGestor(u) && input.empleadoId ? input.empleadoId : u.empleadoId;
@@ -581,6 +587,7 @@ export class VacacionesService {
     const registro = this.esGestor(u) && !!input.empleadoId && input.empleadoId !== u.empleadoId;
     const primerDia =
       input.tipo === 'vacacion' && !registro && !input.sinAnticipacion ? await this.primerDia(u.empresaId, empleadoId, cfg) : null;
+    const conSaldo = this.veSaldo(u, empleadoId);
     const previa = previaSolicitud(
       resumenes.get(empleadoId)!,
       { desde: input.desde, medioDia: input.medioDia, diasHabiles: diasHabiles ?? 0 },
@@ -589,13 +596,16 @@ export class VacacionesService {
         reglas: { escala: this.escala(cfg), alertaGestiones: cfg.alertaGestiones },
         enTramite,
         primerDia,
+        sinSaldo: !conSaldo,
       },
     );
+    const { saldoActual, enTramite: pedidos, saldoDespues, ...sinNumeros } = previa;
     return {
       aplica: true,
       diasHabiles: diasHabiles ?? 0,
       solapamientos: await this.solapamientosEnArea(u.empresaId, empleadoId, input.desde, input.hasta),
-      ...previa,
+      ...sinNumeros,
+      ...(conSaldo ? { saldoActual, enTramite: pedidos, saldoDespues } : {}),
     };
   }
 
@@ -1041,6 +1051,11 @@ export class VacacionesService {
     return tiene(u, 'vacaciones.gestionar');
   }
 
+  /** Quien ve el saldo de esa persona: RR.HH., o la propia persona con `vacaciones.saldo` (ADR-076). */
+  private veSaldo(u: UsuarioSesion, empleadoId: number): boolean {
+    return this.esGestor(u) || (u.empleadoId === empleadoId && tiene(u, 'vacaciones.saldo'));
+  }
+
   private exigirGestor(u: UsuarioSesion): void {
     if (!this.esGestor(u)) throw new ForbiddenException('Solo RR.HH.');
   }
@@ -1121,3 +1136,32 @@ function fechaDeCelda(cell: ExcelJS.Cell): string | null {
 }
 
 
+
+/** Los numeros de la previa que solo ve quien puede ver su saldo (ADR-076). */
+type NumerosDelSaldo = 'saldoActual' | 'enTramite' | 'saldoDespues';
+
+/**
+ * Lo propio sin permiso para ver el saldo (ADR-076): las vacaciones gozadas
+ * (cada una con sus fechas y su documento), la fecha de ingreso y la gestion
+ * en curso, pero ningun numero del saldo: ni ganados, ni duodecimas, ni el
+ * libro, ni los ajustes que lo mueven.
+ */
+function sinSaldo(d: Awaited<ReturnType<VacacionesService['detalleDe']>>) {
+  const { fechaIngreso, antiguedad, tomados, tomadosPrevios } = d.resumen;
+  const gestion = (g: NonNullable<typeof d.resumen.enCurso>) => ({ numero: g.numero, desde: g.desde, hasta: g.hasta, ultimoDia: g.ultimoDia });
+  return {
+    saldoVisible: false as const,
+    empleado: d.empleado,
+    config: d.config,
+    resumen: {
+      fechaIngreso,
+      antiguedad,
+      tomados,
+      tomadosPrevios,
+      gestiones: d.resumen.gestiones.map(gestion),
+      enCurso: d.resumen.enCurso ? gestion(d.resumen.enCurso) : null,
+    },
+    consumos: d.consumos,
+    ajustes: d.ajustes.filter((a) => a.tipo === 'tomada_previa'),
+  };
+}

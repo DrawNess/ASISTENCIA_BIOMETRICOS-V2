@@ -170,9 +170,10 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
       filas.add(('Días hábiles', dias(_previa?.aplica == true ? _previa!.diasHabiles : n)));
       if (_tipo == 'vacacion') {
         if (_previa != null && _previa!.aplica) {
-          filas.add(('Saldo después', '${dias(_previa!.saldoDespues)} días'));
+          // Sin permiso para ver el saldo (ADR-076) la previa no trae los numeros.
+          if (_previa!.saldoDespues != null) filas.add(('Saldo después', '${dias(_previa!.saldoDespues!)} días'));
           if (_previa!.bloqueos.isNotEmpty) error = _previa!.bloqueos.join(' ');
-        } else if (vac != null) {
+        } else if (vac != null && vac.saldoVisible) {
           filas.add(('Saldo después', '${dias(vac.puedePedir - n)} días'));
         }
         if (n <= 0) error = 'Elige al menos un día hábil.';
@@ -271,7 +272,15 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
     final extra = _esHoras && _mesExtra != null ? ref.watch(diasHorasExtraProvider(_mesExtra!)) : null;
     final tipos = <_Tipo>[
       _Tipo('permiso', 'Permiso', 'RR.HH. decide si es con goce, sin goce o licencia médica', Icons.work_outline_rounded, TonoChip.blu),
-      _Tipo('vacacion', 'Vacaciones', 'Tu saldo: ${vac == null ? '—' : dias(vac.puedePedir)} días · con ${anticipacion?.dias ?? 3} días hábiles de anticipación', Icons.wb_sunny_outlined, TonoChip.blu),
+      _Tipo(
+        'vacacion',
+        'Vacaciones',
+        vac != null && !vac.saldoVisible
+            ? 'Con ${anticipacion?.dias ?? 3} días hábiles de anticipación · el saldo lo informa RR.HH.'
+            : 'Tu saldo: ${vac == null ? '—' : dias(vac.puedePedir)} días · con ${anticipacion?.dias ?? 3} días hábiles de anticipación',
+        Icons.wb_sunny_outlined,
+        TonoChip.blu,
+      ),
       _Tipo('anticipo', 'Anticipo', 'Una parte del sueldo · se descuenta entero', Icons.account_balance_wallet_outlined, TonoChip.grn, bloqueo: _bloqueoDinero(u, dinero, prestamo: false)),
       _Tipo('prestamo', 'Préstamo', 'En cuotas · se descuenta en cuotas mensuales', Icons.payments_outlined, TonoChip.ora, bloqueo: _bloqueoDinero(u, dinero, prestamo: true)),
       if (u == null || u.tiene('horas_extra.pedir')) _Tipo('horas_extra', 'Horas extra', 'Un día que marcaste de más · RR.HH. aprueba y lo paga la boleta', Icons.more_time_rounded, TonoChip.pur),
@@ -429,9 +438,14 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
           icono: Icons.wb_sunny_outlined,
           rico: TextSpan(
             children: [
-              const TextSpan(text: 'Tu saldo es '),
-              TextSpan(text: '${vac == null ? '—' : dias(vac.puedePedir)} días', style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
-              const TextSpan(text: '. Las vacaciones se piden con '),
+              // Sin permiso para ver el saldo (ADR-076) no se dice cuantos dias hay.
+              if (vac != null && !vac.saldoVisible)
+                const TextSpan(text: 'Cuántos días te quedan lo informa RR.HH. Las vacaciones se piden con ')
+              else ...[
+                const TextSpan(text: 'Tu saldo es '),
+                TextSpan(text: '${vac == null ? '—' : dias(vac.puedePedir)} días', style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
+                const TextSpan(text: '. Las vacaciones se piden con '),
+              ],
               const TextSpan(text: 'anticipación', style: TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
               TextSpan(text: minimoVacacion != null ? ' (desde el ${diaCorto(minimoVacacion)}).' : '.'),
             ],

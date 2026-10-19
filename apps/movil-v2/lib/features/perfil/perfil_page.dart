@@ -78,7 +78,12 @@ class _PerfilPageState extends ConsumerState<PerfilPage> {
                 Expanded(
                   child: Row(
                     children: [
-                      Expanded(child: _Stat(valor: vac == null ? '—' : dias(vac.saldo), etiqueta: 'días vacación')),
+                      // Sin permiso para ver el saldo (ADR-076) va lo gozado.
+                      Expanded(
+                        child: vac != null && !vac.saldoVisible
+                            ? _Stat(valor: dias(vac.usados), etiqueta: 'días gozados')
+                            : _Stat(valor: vac == null ? '—' : dias(vac.saldo), etiqueta: 'días vacación'),
+                      ),
                       Expanded(child: _Stat(valor: '${r?.retrasoMinutos ?? 0} min', etiqueta: 'retraso mes', color: AppColors.oraInk)),
                       Expanded(child: _Stat(valor: dias(r?.permisosDias ?? 0), etiqueta: 'permisos mes')),
                     ],
@@ -563,26 +568,33 @@ class _Resumen extends ConsumerWidget {
               Text.rich(
                 TextSpan(
                   children: [
-                    TextSpan(text: vac == null ? '—' : dias(vac!.saldo), style: AppText.num(32, FontWeight.w900)),
-                    const TextSpan(text: ' días disponibles', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.mute)),
+                    // Sin permiso para ver el saldo (ADR-076): lo gozado, sin la barra de ganados.
+                    TextSpan(text: vac == null ? '—' : dias(vac!.saldoVisible ? vac!.saldo : vac!.usados), style: AppText.num(32, FontWeight.w900)),
+                    TextSpan(
+                      text: vac != null && !vac!.saldoVisible ? ' días gozados' : ' días disponibles',
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.mute),
+                    ),
                   ],
                 ),
               ),
               const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: vac == null || vac!.ganados <= 0 ? 0 : (vac!.usados / vac!.ganados).clamp(.015, 1),
-                  minHeight: 8,
-                  backgroundColor: const Color(0xFFEEF0F4),
-                  color: AppColors.blue,
+              if (vac != null && !vac!.saldoVisible)
+                Text('El saldo lo informa RR.HH.', style: AppText.secundarioChico)
+              else
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: vac == null || vac!.ganados <= 0 ? 0 : (vac!.usados / vac!.ganados).clamp(.015, 1),
+                    minHeight: 8,
+                    backgroundColor: const Color(0xFFEEF0F4),
+                    color: AppColors.blue,
+                  ),
                 ),
-              ),
               const SizedBox(height: 12),
               Row(
                 children: [
-                  Expanded(child: _Mini('Ganados', vac == null ? '—' : dias(vac!.ganados))),
-                  Expanded(child: _Mini('Usados', vac == null ? '—' : dias(vac!.usados))),
+                  if (vac == null || vac!.saldoVisible) Expanded(child: _Mini('Ganados', vac == null ? '—' : dias(vac!.ganados))),
+                  Expanded(child: _Mini(vac != null && !vac!.saldoVisible ? 'Gozados' : 'Usados', vac == null ? '—' : dias(vac!.usados))),
                   Expanded(child: _Mini('Pendientes', dias(pendientesVac))),
                 ],
               ),

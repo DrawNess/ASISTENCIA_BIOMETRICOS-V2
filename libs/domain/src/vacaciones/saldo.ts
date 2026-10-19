@@ -360,6 +360,8 @@ export function previaSolicitud(
     enTramite?: number;
     /** Lo mas pronto que se puede salir, por la anticipacion (ADR-063); null = sin anticipacion. */
     primerDia?: { fecha: string; diasHabiles: number } | null;
+    /** Quien pide no puede ver su saldo (ADR-076): los textos dicen que no alcanza, no cuantos dias tiene. */
+    sinSaldo?: boolean;
   },
 ): PreviaSolicitud {
   const reglas: ReglasVacacion = { ...REGLAS_DEFAULT, ...opciones.reglas };
@@ -392,7 +394,14 @@ export function previaSolicitud(
   if (saldoDespues < 0 && resumen.fechaIngreso) {
     const tienes = redondear(resumen.saldo - enTramite);
     const tramite = enTramite > 0 ? ` (ya pediste ${fmt(enTramite)} que esperan aprobación)` : '';
-    if (opciones.permitirAdelanto) {
+    if (opciones.sinSaldo) {
+      // Sin ver el saldo, se dice que no alcanza, nunca cuanto hay (ADR-076).
+      if (opciones.permitirAdelanto) {
+        avisos.push(`Pides más días de los que tienes disponibles${tramite}: sería un adelanto que RR.HH. tiene que autorizar.`);
+      } else {
+        bloqueos.push(`Pides más días de los que tienes disponibles${tramite}. Cuántos te quedan, lo informa RR.HH.`);
+      }
+    } else if (opciones.permitirAdelanto) {
       avisos.push(
         `Pides ${fmt(dias)} días y tienes ${fmt(tienes)}${tramite}: es un adelanto de ${fmt(-saldoDespues)} que RR.HH. tiene que autorizar.`,
       );

@@ -138,11 +138,14 @@ class Aprobaciones {
 }
 
 /// Cabecera de mes con flechas (`.agh`): "Octubre 2026", anterior y siguiente.
+/// Una flecha apagada no va: hacia adelante, mas alla de hoy; hacia atras,
+/// los meses que la persona no puede ver (ADR-076).
 class CabeceraMes extends StatelessWidget {
-  const CabeceraMes({super.key, required this.mes, required this.alMover, required this.hayMasAdelante, this.extra});
+  const CabeceraMes({super.key, required this.mes, required this.alMover, required this.hayMasAdelante, this.hayMasAtras = true, this.extra});
   final DateTime mes;
   final void Function(int delta) alMover;
   final bool hayMasAdelante;
+  final bool hayMasAtras;
   final Widget? extra;
   @override
   Widget build(BuildContext context) => Padding(
@@ -151,7 +154,10 @@ class CabeceraMes extends StatelessWidget {
       children: [
         Expanded(child: Text(mesTexto(mes), style: AppText.pantalla)),
         ?extra,
-        BotonIcono(Icons.chevron_left_rounded, etiqueta: 'Mes anterior', tam: 26, alTocar: () => alMover(-1)),
+        Opacity(
+          opacity: hayMasAtras ? 1 : .35,
+          child: BotonIcono(Icons.chevron_left_rounded, etiqueta: 'Mes anterior', tam: 26, alTocar: hayMasAtras ? () => alMover(-1) : null),
+        ),
         Opacity(
           opacity: hayMasAdelante ? 1 : .35,
           child: BotonIcono(Icons.chevron_right_rounded, etiqueta: 'Mes siguiente', tam: 26, alTocar: hayMasAdelante ? () => alMover(1) : null),

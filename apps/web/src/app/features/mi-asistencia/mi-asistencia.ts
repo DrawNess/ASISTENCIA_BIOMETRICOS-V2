@@ -4,6 +4,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import { ApiService, type EmpleadoReporteDto } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
 import { ESTILO, MESES, detalleCelda, horasCortas, posicion, tramo, tramosTrabajados, vistaDia, type DiaVista, type Estado } from './estado-dia';
 import { PanelDia } from './panel-dia';
 
@@ -40,8 +41,13 @@ const HASTA = 22;
 })
 export class MiAsistencia implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
   private readonly toast = inject(MessageService);
   private readonly tabla = viewChild<ElementRef<HTMLElement>>('tabla');
+
+  /** Los meses anteriores los ve RR.HH. (ADR-076): sin `asistencia.historial`, solo el mes en curso. */
+  readonly veHistorial = this.auth.tiene('asistencia.historial');
+  readonly puedeIrAtras = computed(() => this.veHistorial || this.mes() > mesActual());
 
   readonly reporte = signal<EmpleadoReporteDto | null>(null);
   /** El mes anterior, solo para la variacion del porcentaje. */
@@ -228,6 +234,7 @@ export class MiAsistencia implements OnInit {
   }
 
   async cambiarMes(delta: number): Promise<void> {
+    if (delta < 0 && !this.puedeIrAtras()) return;
     this.mes.set(mesVecino(this.mes(), delta));
     this.seleccion.set(null);
     this.filtro.set('todos');
@@ -238,12 +245,14 @@ export class MiAsistencia implements OnInit {
     this.cargando.set(true);
     this.error.set(null);
     const mes = this.mes();
+    const mesPrevio = mesVecino(mes, -1);
     try {
       const [r, p] = await Promise.all([
         this.api.get<{ vinculado: boolean; empleado: EmpleadoReporteDto | null }>('/mi-asistencia', rangoDe(mes)),
-        this.api
-          .get<{ vinculado: boolean; empleado: EmpleadoReporteDto | null }>('/mi-asistencia', rangoDe(mesVecino(mes, -1)))
-          .catch(() => null),
+        // El mes anterior (para la variacion) solo si se puede ver (ADR-076).
+        this.veHistorial || mesPrevio >= mesActual()
+          ? this.api.get<{ vinculado: boolean; empleado: EmpleadoReporteDto | null }>('/mi-asistencia', rangoDe(mesPrevio)).catch(() => null)
+          : Promise.resolve(null),
       ]);
       if (this.mes() !== mes) return; // cambio de mes mientras cargaba
       this.reporte.set(r.empleado);

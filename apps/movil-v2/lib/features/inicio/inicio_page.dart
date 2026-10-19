@@ -584,33 +584,40 @@ class _Vacaciones extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 14),
-            if (vac == null)
-              Text('—', style: AppText.num(64, FontWeight.w900, height: .95, color: _tinta))
-            else
-              ContadorNumero(vac.saldo, estilo: AppText.num(64, FontWeight.w900, height: .95, spacing: -2.56, color: _tinta), formato: dias),
-            const SizedBox(height: 6),
-            const Text('días disponibles', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: _verdeTexto)),
-            const SizedBox(height: 22),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(5),
-              child: SizedBox(
-                height: 10,
-                child: ColoredBox(
-                  color: Colors.white,
-                  child: Row(
-                    children: [
-                      if (g > 0) Expanded(flex: (g * 1000).round(), child: Container(color: _verde, margin: const EdgeInsets.only(right: 3))),
-                      if (o > 0) Expanded(flex: (o * 1000).round(), child: Container(color: _naranja)),
-                      if (1 - g - o > 0) Expanded(flex: ((1 - g - o) * 1000).round(), child: const SizedBox.shrink()),
-                    ],
+            if (vac != null && !vac.saldoVisible) ...[
+              // Sin permiso para ver el saldo (ADR-076): ni el numero ni la barra.
+              const Text('El saldo lo informa RR.HH.', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: _tinta)),
+              const SizedBox(height: 6),
+              const Text('Aquí ves lo aprobado y lo que está en trámite', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _verdeTexto)),
+            ] else ...[
+              if (vac == null)
+                Text('—', style: AppText.num(64, FontWeight.w900, height: .95, color: _tinta))
+              else
+                ContadorNumero(vac.saldo, estilo: AppText.num(64, FontWeight.w900, height: .95, spacing: -2.56, color: _tinta), formato: dias),
+              const SizedBox(height: 6),
+              const Text('días disponibles', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: _verdeTexto)),
+              const SizedBox(height: 22),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(5),
+                child: SizedBox(
+                  height: 10,
+                  child: ColoredBox(
+                    color: Colors.white,
+                    child: Row(
+                      children: [
+                        if (g > 0) Expanded(flex: (g * 1000).round(), child: Container(color: _verde, margin: const EdgeInsets.only(right: 3))),
+                        if (o > 0) Expanded(flex: (o * 1000).round(), child: Container(color: _naranja)),
+                        if (1 - g - o > 0) Expanded(flex: ((1 - g - o) * 1000).round(), child: const SizedBox.shrink()),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
             const SizedBox(height: 18),
             Row(
               children: [
-                Expanded(child: _Dato('Ganados', vac == null ? '—' : dias(vac.ganados))),
+                if (vac == null || vac.saldoVisible) Expanded(child: _Dato('Ganados', vac == null ? '—' : dias(vac.ganados))),
                 Expanded(child: _Dato('Aprobados', vac == null ? '—' : dias(vac.usados))),
                 Expanded(child: _Dato('En trámite', dias(diasEnTramite))),
               ],

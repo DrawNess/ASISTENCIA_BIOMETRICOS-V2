@@ -11,3 +11,4 @@ libs/db/generated
 docs/ref
 # La app del celular (Flutter) no va en las imagenes de la API ni de la web
 apps/movil
+apps/movil-v2

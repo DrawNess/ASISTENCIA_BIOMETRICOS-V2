@@ -37,6 +37,20 @@ export const PERMISOS = [
     descripcion:
       'Marcar entrada y salida desde la app del celular, con foto y ubicacion, para quien trabaja en la calle (ADR-066). De fabrica no lo tiene nadie: se da por persona.',
   },
+  {
+    clave: 'vacaciones.saldo',
+    grupo: 'Personal',
+    label: 'Ver mi saldo de vacaciones',
+    descripcion:
+      'Cuántos días de vacación le quedan (con las duodécimas): en el Inicio, Permisos y vacaciones, Nueva solicitud y la app. De fabrica solo RR.HH. y el admin, hasta que los saldos estén regularizados (ADR-076); se da por rol o por persona.',
+  },
+  {
+    clave: 'asistencia.historial',
+    grupo: 'Personal',
+    label: 'Ver mi asistencia de meses anteriores',
+    descripcion:
+      'Mi asistencia de los meses pasados, en la web y en la app. De fabrica solo RR.HH. y el admin: los demás ven el mes en curso (ADR-076); se da por rol o por persona.',
+  },
 
   // ---- Equipo: lo que hace quien tiene gente a cargo ----
   {
@@ -313,6 +327,8 @@ const SISTEMA: PermisoClave[] = [
 
 /** Lo de cada persona para si: todos pueden pedir adelantos de sueldo (ADR-059) y prestamos (ADR-062). */
 const PERSONAL: PermisoClave[] = ['adelantos.pedir', 'prestamos.pedir', 'horas_extra.pedir'];
+/** Lo que una persona ve de si misma solo cuando RR.HH. lo abre (ADR-076): de fabrica, RR.HH. y el admin. */
+const DE_SI_MISMO_CERRADO: PermisoClave[] = ['vacaciones.saldo', 'asistencia.historial'];
 
 /** Lo que cada rol tiene de fabrica: exactamente lo que hacia antes de existir esta pantalla. */
 export const PERMISOS_POR_ROL: Record<Rol, readonly PermisoClave[]> = {
@@ -320,8 +336,8 @@ export const PERMISOS_POR_ROL: Record<Rol, readonly PermisoClave[]> = {
   jefe_area: [...PERSONAL, ...EQUIPO],
   // RRHH edita marcas solo si su usuario tiene la casilla (se suma aparte).
   // Los adelantos los aprueba RRHH; el admin los ve (ADR-059).
-  rrhh: [...PERSONAL, ...EQUIPO, ...EMPRESA, 'adelantos.aprobar'],
-  admin: [...PERSONAL, ...EQUIPO, ...EMPRESA, ...SISTEMA],
+  rrhh: [...PERSONAL, ...EQUIPO, ...EMPRESA, 'adelantos.aprobar', ...DE_SI_MISMO_CERRADO],
+  admin: [...PERSONAL, ...EQUIPO, ...EMPRESA, ...SISTEMA, ...DE_SI_MISMO_CERRADO],
 };
 
 /** Lo que el admin no puede perder, para no quedar afuera de la configuracion. */

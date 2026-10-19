@@ -3458,3 +3458,50 @@ las crea. El tablón del Inicio (web y app) solo señala que hay encuesta y
 manda al muro. Migración `20261017180000_anuncios_tipos`. Guía en
 [`21_GUIA_ANUNCIOS.md`](21_GUIA_ANUNCIOS.md) y, para la app,
 [`30_API_APP_MOVIL.md`](30_API_APP_MOVIL.md) sección 15.
+
+## ADR-076 · Lo que cada persona ve de sí misma mientras se regulariza: ni el saldo de vacaciones ni los meses anteriores de asistencia (2026-10-19)
+
+**Contexto.** El saldo de vacaciones se calcula con duodécimas (ADR-060) y
+los saldos cargados todavía no están regularizados con RR.HH.: mostrarle a
+cada persona un número que después puede cambiar es un problema legal. El
+usuario pidió que "el saldo solo sea visto por admins y RR.HH., hasta que
+esté regularizado", y lo mismo con la asistencia: "solo admin y RR.HH.
+pueden ver anteriores; trabajadores que vean solo el mes actual; agenda
+todo normal".
+
+**Decisión.**
+- **Dos permisos nuevos del grupo Personal** (ADR-029), de fábrica solo para
+  RR.HH. y el admin, que se abren por rol o por persona desde Configuración
+  → Permisos, sin desplegar nada:
+  - `vacaciones.saldo` — ver el saldo propio. Sin él, `GET /vacaciones/mias`
+    (y `/vacaciones/:id` del propio) llega con `saldoVisible: false` y sin
+    ningún número del saldo: ni `saldo`, `saldoConDuodecimas`, `ganados`,
+    `proporcionalEnCurso`, las alertas, el libro gestión por gestión ni los
+    ajustes que lo mueven. Quedan las vacaciones gozadas (cada una con sus
+    fechas y su documento), `tomados`, la fecha de ingreso y la gestión en
+    curso. La previa (`GET /vacaciones/previa`) sigue frenando por saldo,
+    pero sin `saldoActual`/`saldoDespues` y con el texto "Pides más días de
+    los que tienes disponibles… Cuántos te quedan, lo informa RR.HH." (el
+    dominio recibe `sinSaldo`). RR.HH. (`vacaciones.gestionar`) ve todo de
+    todos, como siempre.
+  - `asistencia.historial` — ver la asistencia propia de meses anteriores.
+    Sin él, `GET /mi-asistencia` recorta `desde` al 1 del mes en curso (en
+    la zona horaria de la empresa) y devuelve `desdeVisible`; un rango
+    entero anterior vuelve con `empleado: null`; `GET /mi-asistencia/dia` de
+    un día anterior da 403 "Los días de meses anteriores los ve RR.HH.".
+- **Web:** Inicio (Mis vacaciones), Permisos y vacaciones (Tus vacaciones y
+  Mis vacaciones), Nueva solicitud y la hoja del kardex muestran "El saldo
+  de vacaciones lo informa RR.HH." y solo lo gozado; Mi asistencia apaga la
+  flecha "Mes anterior" y no pide el mes previo para la variación.
+- **App:** las mismas pantallas (Inicio, Perfil, Registro → Permisos, Nueva
+  solicitud) leen `saldoVisible`, y la flecha hacia atrás de Registro →
+  Asistencia se apaga sin `asistencia.historial`.
+- **Sin cambios:** Reportes y Equipo de los jefes (ven a su gente con
+  `reportes.ver`, cualquier mes), la Agenda y lo que RR.HH. ve de todos.
+
+**Consecuencias.** Cuando los saldos estén regularizados, el admin prende
+`vacaciones.saldo` (y `asistencia.historial`, si quiere) para trabajador y
+jefe de área en Permisos y todo vuelve a verse. Una app vieja (v2.5.0)
+contra la API nueva mostraría "0 días disponibles": hay que instalar la
+v2.5.1. Una persona que ya tenía un ajuste por usuario no cambia: los
+ajustes son sobre la fábrica del rol.

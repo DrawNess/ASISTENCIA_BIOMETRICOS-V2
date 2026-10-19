@@ -16,13 +16,15 @@ asistencia (`apps/api`, `/api/v1`), sin datos de mentira. Reemplaza a
 - **Inicio:** "Mi día" centrado (la hora de llegada cuenta hacia arriba, el
   retraso en una frase, marcas de hoy, jornada en vivo con anillo y línea
   de tiempo), Pendiente de mí y la tarjeta de equipo (jefes y RR.HH.), Mi
-  semana, Mis vacaciones con el calendario del mes, celebraciones, tareas,
-  próximo evento, recursos y el tablón. Cada sección entra suave.
+  semana, Mis vacaciones con el calendario del mes (el saldo solo con el
+  permiso `vacaciones.saldo`, ADR-076), celebraciones, tareas, próximo
+  evento, recursos y el tablón. Cada sección entra suave.
 - **Historias:** Mi día, celebraciones y anuncios por área.
 - **Marcar:** la hoja con el reloj en vivo, la ubicación, la foto (la ve el
   jefe) y las marcas de hoy; huella opcional antes de marcar.
-- **Registro:** Asistencia (mes, 4 recuadros, calendario de colores, mis
-  marcas) y Permisos (saldo, mis solicitudes con pasos, por aprobar).
+- **Registro:** Asistencia (el mes en curso con 4 recuadros, calendario de
+  colores y mis marcas; los meses anteriores solo con `asistencia.historial`,
+  ADR-076) y Permisos (saldo, mis solicitudes con pasos, por aprobar).
 - **Nueva solicitud:** permiso, vacaciones, anticipo, préstamo u horas
   extra (un día del mes en que marcaste de más, con las horas que propone
   la API), con el calendario de rango y las reglas que dice la API. Desde

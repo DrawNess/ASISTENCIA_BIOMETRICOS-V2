@@ -1,13 +1,13 @@
 @let d = datos();
-@let res = r();
-@let l = libro();
 
-@if (!res.fechaIngreso) {
+@if (!d.resumen.fechaIngreso) {
   <section class="pm-card pm-caja">
     <h2 class="pm-h2">Falta la fecha de ingreso</h2>
     <p class="pm-muted">Sin ella no se pueden contar las gestiones ni el saldo. La carga RR.HH. en la ficha.</p>
   </section>
-} @else {
+} @else if (completo(); as c) {
+  @let res = c.resumen;
+  @let l = c.libro;
   <!-- ============ El saldo ============ -->
   <section class="pm-card vc-saldo">
     <div>
@@ -129,7 +129,32 @@
       </table>
     </div>
   </section>
+} @else {
+  <!-- ============ Sin permiso para ver el saldo (ADR-076): solo lo gozado ============ -->
+  <section class="pm-card vc-saldo">
+    <div>
+      <div class="vc-saldo-que">
+        <b>El saldo de vacaciones lo informa RR.HH.</b> Aquí están tus vacaciones gozadas; cuántos días te quedan,
+        consúltalo con RR.HH.
+      </div>
+    </div>
+    <div class="vc-cuentas">
+      <div class="vc-cuenta">
+        <span>Gozados</span>
+        <strong>{{ dias(gozados()) }}</strong>
+        <span>días hábiles</span>
+      </div>
+    </div>
+    <div class="vc-datos">
+      <span>Ingreso <b>{{ fechaCorta(d.resumen.fechaIngreso) }}</b> · {{ textoAntiguedad(d.resumen.antiguedad) }}</span>
+      @if (d.resumen.enCurso; as g) {
+        <span>Gestión en curso <b>{{ fechaCorta(g.desde) }} al {{ fechaCorta(g.ultimoDia) }}</b></span>
+      }
+    </div>
+  </section>
+}
 
+@if (d.resumen.fechaIngreso) {
   <!-- ============ Detalle: cada vacacion con su documento ============ -->
   <section class="pm-card vc-seccion">
     <div class="vc-seccion-cab">
@@ -156,7 +181,9 @@
           <thead>
             <tr>
               <th class="vc-n">Nº</th>
-              <th>Gestión</th>
+              @if (completo()) {
+                <th>Gestión</th>
+              }
               <th>Inicio</th>
               <th>Finalización</th>
               <th>Reincorporación</th>
@@ -169,13 +196,15 @@
             @for (k of kardex(); track k.clave; let i = $index) {
               <tr [class.vc-clic]="!!k.permisoId" [routerLink]="k.permisoId ? ['/permisos', k.permisoId] : null">
                 <td class="vc-n">{{ i + 1 }}</td>
-                <td class="vc-fecha">
-                  @if (k.gestion; as g) {
-                    {{ fechaCorta(g.desde) }} al {{ fechaCorta(g.hasta) }}
-                  } @else {
-                    —
-                  }
-                </td>
+                @if (completo()) {
+                  <td class="vc-fecha">
+                    @if (k.gestion; as g) {
+                      {{ fechaCorta(g.desde) }} al {{ fechaCorta(g.hasta) }}
+                    } @else {
+                      —
+                    }
+                  </td>
+                }
                 <td class="vc-fecha">{{ k.desde ? fechaCorta(k.desde) : '—' }}</td>
                 <td class="vc-fecha">{{ k.hasta ? fechaCorta(k.hasta) : '—' }}</td>
                 <td class="vc-fecha">

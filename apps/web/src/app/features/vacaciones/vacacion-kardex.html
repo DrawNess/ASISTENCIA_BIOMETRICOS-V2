@@ -180,6 +180,8 @@
       </div>
     </section>
   </div>
+} @else if (sinSaldo()) {
+  <div class="text-gx-muted py-10 text-center text-sm">El kardex con el saldo de vacaciones lo imprime RR.HH.</div>
 } @else if (error()) {
   <div class="text-gx-muted py-10 text-center text-sm">No se pudo cargar el kardex.</div>
 } @else {

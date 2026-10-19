@@ -292,6 +292,19 @@
             </div>
           </div>
         </section>
+      } @else if (sinSaldo()) {
+        <!-- Sin permiso para ver el saldo (ADR-076): lo gozado y lo en tramite, sin el numero -->
+        <section class="pm-card pm-caja">
+          <h2 class="pm-h2">Tus vacaciones</h2>
+          <span class="pm-muted text-xs">El saldo de vacaciones lo informa RR.HH.</span>
+          <div class="pm-saldo-3 pm-num">
+            <div><span class="pm-muted">Gozados</span><strong class="pm-verde">{{ dias(gozados()) }}</strong></div>
+            <div>
+              <span class="pm-muted">En trámite</span>
+              <strong class="pm-amarillo">{{ enTramite() === null ? '…' : dias(enTramite() ?? 0) }}</strong>
+            </div>
+          </div>
+        </section>
       }
 
       <section class="pm-card pm-caja">

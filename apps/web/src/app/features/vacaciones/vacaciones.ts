@@ -21,9 +21,10 @@ import {
   textoAlerta,
   textoAntiguedad,
   type ConfigVacacionesDto,
-  type DetalleVacacionDto,
   type FilaTableroDto,
+  type MisVacacionesDto,
   type TableroDto,
+  type VacacionesDto,
 } from './vacaciones-modelo';
 
 type OrdenCol = 'nombre' | 'ingreso' | 'saldo' | 'acumuladas';
@@ -81,7 +82,7 @@ export class Vacaciones implements OnInit {
   ];
 
   // ---- mis vacaciones (trabajador) ----
-  readonly mias = signal<DetalleVacacionDto | null>(null);
+  readonly mias = signal<VacacionesDto | null>(null);
   readonly sinEmpleado = signal(false);
 
   readonly dias = dias;
@@ -139,7 +140,7 @@ export class Vacaciones implements OnInit {
   }
 
   async cargarMias(): Promise<void> {
-    const r = await this.api.get<{ vinculado: boolean } & DetalleVacacionDto>('/vacaciones/mias');
+    const r = await this.api.get<MisVacacionesDto>('/vacaciones/mias');
     if (!r.vinculado) {
       this.sinEmpleado.set(true);
       return;
