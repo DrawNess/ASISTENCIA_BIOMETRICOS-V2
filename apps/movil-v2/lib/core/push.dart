@@ -62,18 +62,20 @@ class Push {
       // ignore: deprecated_member_use
       final token = await fm.getToken();
       if (token == null) return;
-      await _registrar(token);
-      _sesionRegistrada = sesion;
+      // Si la API no lo tomo (sin internet, servidor viejo), se vuelve a intentar en la proxima pantalla.
+      if (await _registrar(token)) _sesionRegistrada = sesion;
     } catch (e) {
       debugPrint('push: $e');
     }
   }
 
-  Future<void> _registrar(String token) async {
+  Future<bool> _registrar(String token) async {
     try {
       await ref.read(apiProvider).put<Object?>('/celulares/mio/push', {'token': token});
+      return true;
     } catch (e) {
       debugPrint('push: no se pudo registrar el token: $e');
+      return false;
     }
   }
 
