@@ -42,8 +42,15 @@ estilo red social.
 - **Derecha:** próximos eventos, "¿Quién leyó lo mío?" y cumpleaños de los
   próximos 30 días.
 - **Detalle en grande:** se abre con el título o la foto y tiene enlace propio
-  (`/anuncios?id=ID`), el mismo que usan los avisos de la campanita. Muestra
-  la galería completa y quién reaccionó. Además:
+  (`/anuncios?id=ID`), el mismo que usan los avisos de la campanita. Tiene la
+  anatomía del detalle de Instagram (2026-10-19): con foto o video ocupa casi
+  toda la ventana, la media va sobre negro a la izquierda (la galería completa,
+  con flechas y puntos) y a la derecha la conversación: cabecera con el menú
+  "…", el anuncio como primera entrada, los comentarios, y abajo las acciones
+  (♥ con las reacciones al pasar el mouse y quién reaccionó, comentar, copiar
+  el enlace, guardar), "N reacciones · Visto por X de Y", la fecha y el cuadro
+  "Agrega un comentario…". La X queda afuera, arriba a la derecha; tocar afuera
+  o Escape cierra. Sin media, lo mismo en una columna. Además:
   - `/anuncios?nuevo=1` abre el composer.
   - `/anuncios?editar=ID` abre la edición.
 

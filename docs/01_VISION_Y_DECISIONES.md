@@ -3580,8 +3580,16 @@ de Anuncios, fase 3, `31_PLAN_ANUNCIOS_RED_SOCIAL.md`).
   del Inicio el texto con fondo llena el marco (antes quedaba como una
   franja) y el solo texto va sobre un fondo suave de la marca con una
   comilla de adorno: corto, centrado y grande; largo, desde arriba y se
-  desvanece abajo. El detalle con foto o video es más grande (hasta el 94 %
-  del ancho y el 88 % del alto de la ventana). Y el **evento puede ir entre
+  desvanece abajo. El detalle toma la anatomía del de Instagram: con foto o
+  video, el diálogo ocupa casi toda la ventana (94 % del alto), la media va
+  sobre negro a la izquierda con la forma de la foto (franjas si no entra) y
+  la columna derecha (29rem) es la conversación: cabecera con el menú, el
+  anuncio como primera entrada (autor, título, texto, evento, encuesta,
+  lectura obligatoria), los comentarios como entradas, y abajo las acciones
+  (♥ con las reacciones al pasar el mouse, comentar, copiar el enlace,
+  guardar), "N reacciones · Visto por X de Y", la fecha y "Agrega un
+  comentario… Publicar". La X queda afuera, arriba a la derecha, sobre el
+  fondo oscuro (tocar afuera o Escape cierra). Y el **evento puede ir entre
   dos fechas**: `anuncio.evento_hasta` (migración
   `20261019200000_anuncio_evento_hasta`; null = el mismo día; la API rechaza
   un "hasta" anterior al inicio), el editor usa el calendario de Solicitudes

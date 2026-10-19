@@ -174,21 +174,19 @@ export class AnuncioCard {
     typeof window === 'undefined' ? { ancho: 1440, alto: 900 } : { ancho: window.innerWidth, alto: window.innerHeight },
   );
   /**
-   * El marco de la media en dos columnas, con la forma de la foto (o 16:9 el video): grande como
-   * el detalle de Instagram, hasta el 94 % del ancho de la ventana (tope 1760 px, menos el panel
-   * de 25rem) y el 88 % del alto. Si la foto es muy apaisada el alto no baja de 560 px (el panel
-   * necesita lugar) y si es muy vertical el ancho no baja de 360 px; ese sobrante lo llena la
-   * misma foto difuminada (2026-10-16; agrandado el 2026-10-19).
+   * El marco de la media en dos columnas, como el detalle de Instagram (2026-10-19): el dialogo
+   * toma casi todo el alto de la ventana (94 %); la media mide ese alto por la forma de la foto
+   * (entre 4:5 y 1.91:1; el video, 16:9) y, si no entra a lo ancho junto al panel de 29rem, se
+   * achica y la foto queda sobre negro con franjas (object-fit contain).
    */
   readonly marco = computed(() => {
     if (!this.dosColumnas()) return null;
     const { ancho, alto } = this.ventana();
     const r = this.anuncio().fotos.length > 0 ? (this.proporcion() ?? 4 / 3) : 16 / 9;
-    const maxAncho = Math.min(ancho * 0.94, 1760) - 400;
-    const maxAlto = alto * 0.88;
-    const w = Math.max(Math.min(maxAncho, maxAlto * r), 360);
-    const h = Math.min(Math.max(w / r, Math.min(560, maxAlto)), maxAlto);
-    return { ancho: Math.round(w), alto: Math.round(h) };
+    const h = Math.round(alto * 0.94);
+    const maxAncho = Math.round(ancho * 0.96) - 464;
+    const w = Math.max(Math.min(h * Math.min(Math.max(r, 0.8), 1.91), maxAncho), 420);
+    return { ancho: Math.round(w), alto: h };
   });
   /** En una columna (celular): la foto con su forma, entre 4:5 y 1.91:1. */
   readonly proporcionColumna = computed(() => Math.min(Math.max(this.proporcion() ?? 4 / 3, 0.8), 1.91));
@@ -387,7 +385,7 @@ export class AnuncioCard {
 
   /** "Comentar": lleva a la caja de escribir de esta publicacion. */
   enfocarComentario(): void {
-    this.host.nativeElement.querySelector<HTMLInputElement>('.an-escribir input')?.focus();
+    this.host.nativeElement.querySelector<HTMLInputElement>('.an-escribir input, input.an-escribir-detalle')?.focus();
   }
 
   /** Texto que se corta con "Ver mas" (mas de 6 renglones o ~420 letras). */
@@ -549,6 +547,26 @@ export class AnuncioCard {
     ];
     return this.anuncio().mio ? [...this.acciones(), { separator: true }, ...comunes] : comunes;
   });
+
+  /** Menu "..." del detalle: lo de siempre para quien lo publico; copiar el enlace para todos. */
+  readonly accionesDetalle = computed<MenuItem[]>(() => {
+    const copiar: MenuItem = { label: 'Copiar enlace', icon: 'pi pi-link', command: () => void this.copiarEnlace() };
+    return this.anuncio().mio ? [...this.acciones(), { separator: true }, copiar] : [copiar];
+  });
+
+  /** "19 de octubre" (con el año si no es este), como la fecha al pie del detalle de Instagram. */
+  fechaPublicacion(): string {
+    const d = new Date(this.anuncio().creado);
+    const base = `${d.getDate()} de ${MESES[d.getMonth()]}`;
+    return d.getFullYear() === new Date().getFullYear() ? base : `${base} de ${d.getFullYear()}`;
+  }
+
+  /** Quien reacciono, emoji por emoji, para el titulo del total. */
+  quienesTodos(): string {
+    return this.reacciones()
+      .map((r) => `${r.emoji} ${this.quienes(r.emoji)}`)
+      .join('\n');
+  }
 
   private marcarVisto(): void {
     if (this.anuncio().loVi || this.vistoLocal()) return;

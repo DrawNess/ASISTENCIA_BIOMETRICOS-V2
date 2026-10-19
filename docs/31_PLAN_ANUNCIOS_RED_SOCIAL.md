@@ -49,8 +49,9 @@ y funcionar igual. Lo que ya había está en
    con fondos de la marca, color propio, color del texto y vista previa.
    Ajustes tras la revisión del usuario (mismo día): el tablón del Inicio
    (el texto con fondo llena el marco; el solo texto, sobre un fondo suave
-   de la marca), el detalle con foto o video más grande, y el evento entre
-   dos fechas con el calendario de Solicitudes (web y app).
+   de la marca), el detalle con la anatomía del de Instagram (media sobre
+   negro a casi toda la ventana, la conversación a la derecha, la X afuera),
+   y el evento entre dos fechas con el calendario de Solicitudes (web y app).
 4. **Empleados publican + Configuración → Anuncios:** permiso
    `anuncios.publicar` y una pestaña con cada cosa que se puede o no hacer
    (empleados publican texto/fotos, destino, aprobación de RR.HH.,

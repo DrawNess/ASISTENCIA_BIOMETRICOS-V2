@@ -25,8 +25,9 @@ const YOUTUBE = /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([
       [blockScroll]="true"
       [style]="{ width: ancho(), maxWidth: '96vw' }"
       styleClass="inicio-detalle"
+      maskStyleClass="inicio-detalle-mask"
     >
-      <div class="pt-2">
+      <div>
         @if (anuncio(); as a) {
           <app-anuncio-card
             [anuncio]="a"
@@ -68,7 +69,7 @@ export class AnuncioDialogo {
 
   /**
    * Con foto o video el dialogo toma el tamano de la tarjeta, que se acomoda a la forma de
-   * la foto (2026-10-16); solo texto, angosto y legible.
+   * la foto y a la ventana, como Instagram (2026-10-19); solo texto, angosto y legible.
    */
   readonly ancho = computed(() => {
     const a = this.anuncio();

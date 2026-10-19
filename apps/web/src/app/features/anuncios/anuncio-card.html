@@ -362,28 +362,30 @@
     }
   </article>
 } @else {
-  <!-- Detalle completo. Con foto o video y pantalla ancha, estilo Instagram: la media
-       grande a la izquierda y el texto, reacciones y comentarios a la derecha (con su
-       propio scroll). Si no, todo en una columna: autor, titulo, evento, texto, media. -->
+  <!-- Detalle completo, con la anatomia de Instagram (2026-10-19): con foto o video y pantalla
+       ancha, la media sobre negro a la izquierda, tomando casi toda la ventana, y a la derecha la
+       conversacion: la cabecera, el anuncio como primera entrada, los comentarios, las acciones y
+       el cuadro para comentar. Sin media o en pantalla angosta, lo mismo en una columna (la media
+       arriba, de borde a borde). La X va afuera, sobre el fondo oscuro: la pinta el dialogo. -->
   @let dos = dosColumnas();
-  <!-- El detalle toma la forma de la foto: el marco lo calcula marco() (en una columna, el ancho del dialogo) -->
   <article
     class="inicio-card overflow-hidden p-0!"
-    [class]="dos ? 'grid grid-cols-[auto_25rem]' : ''"
+    [class]="dos ? 'grid grid-cols-[auto_29rem]' : ''"
     [style.height.px]="marco()?.alto ?? null"
     [style.width]="amplio() && !dos ? 'min(calc(96vw - 1rem), 46rem)' : null"
   >
     @if (dos) {
-      <div class="bg-gx-navy relative min-h-0" [style.width.px]="marco()?.ancho ?? null">
+      <div class="relative min-h-0 bg-black" [style.width.px]="marco()?.ancho ?? null">
         <ng-container [ngTemplateOutlet]="media" />
       </div>
     }
-    <div class="flex min-h-0 flex-col" [class.overflow-y-auto]="dos" [class.border-l]="dos" [class.border-gx-border-soft]="dos">
-      <header class="flex items-start gap-3 px-5 pt-5">
-        @if (anuncio().autor.fotoUrl; as fu) {<img [src]="fu" [alt]="nombreDe(anuncio().autor)" class="size-10 shrink-0 rounded-full object-cover" />} @else {<span class="grid size-10 shrink-0 place-items-center rounded-full text-xs font-bold text-white" [style.background]="colorDe(anuncio().autor)">{{ iniciales(anuncio().autor) }}</span>}
+    <div class="flex min-h-0 flex-col" [class.border-l]="dos" [class.border-gx-border-soft]="dos">
+      <!-- Cabecera: quien lo publico, para quien, y el menu "..." -->
+      <header class="border-gx-border-soft flex shrink-0 items-center gap-3 border-b px-4 py-3">
+        <app-avatar [nombre]="nombreDe(anuncio().autor)" [fotoUrl]="anuncio().autor.fotoUrl" [tam]="34" [fondo]="colorDe(anuncio().autor)" />
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-1.5">
-            <span class="text-gx-ink text-sm font-bold">{{ nombreDe(anuncio().autor) }}</span>
+            <span class="text-gx-ink truncate text-sm font-bold">{{ nombreDe(anuncio().autor) }}</span>
             @if (anuncio().fijado && !anuncio().archivado) {
               <span class="text-gx-primary bg-gx-active flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.6rem] font-bold uppercase"><i class="pi pi-thumbtack text-[0.55rem]"></i> Fijado</span>
             }
@@ -393,33 +395,26 @@
               <span class="bg-gx-primary rounded-full px-2 py-0.5 text-[0.6rem] font-bold text-white uppercase">Nuevo</span>
             }
           </div>
-          <div class="text-gx-muted mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
-            <span [title]="anuncio().creado | date: 'dd/MM/yyyy HH:mm'">{{ haceCuanto(anuncio().creado) }}</span>
-            <span>·</span>
+          <div class="text-gx-muted flex items-center gap-1 text-xs">
             @if (anuncio().area; as area) {
-              <span class="rounded-full border px-2 py-0.5 text-[0.65rem] font-semibold" [style.background]="suave(area.color)" [style.border-color]="pleno(area.color)" [style.color]="pleno(area.color)">{{ area.nombre }}</span>
+              <i class="pi pi-users text-[0.6rem]"></i> {{ area.nombre }}
             } @else {
-              <span class="flex items-center gap-1"><i class="pi pi-globe text-[0.6rem]"></i> Toda la empresa</span>
+              <i class="pi pi-globe text-[0.6rem]"></i> Toda la empresa
             }
           </div>
         </div>
-        <span class="-mt-1 -mr-2 flex shrink-0 items-center">
-          @if (anuncio().mio) {
-            <button type="button" class="text-gx-muted hover:bg-gx-hover hover:text-gx-primary grid size-9 cursor-pointer place-items-center rounded-full transition" aria-label="Acciones del anuncio" title="Acciones" (click)="menu.toggle($event)">
-              <i class="pi pi-ellipsis-h"></i>
-            </button>
-            <p-menu #menu [popup]="true" [model]="acciones()" appendTo="body" />
-          }
-          @if (cerrable()) {
-            <button type="button" class="text-gx-muted hover:bg-gx-hover hover:text-gx-primary grid size-9 cursor-pointer place-items-center rounded-full transition" aria-label="Cerrar" title="Cerrar" (click)="cerrar.emit()">
-              <i class="pi pi-times"></i>
-            </button>
-          }
-        </span>
+        <button type="button" class="text-gx-muted hover:bg-gx-hover hover:text-gx-primary grid size-9 shrink-0 cursor-pointer place-items-center rounded-full transition" aria-label="Acciones del anuncio" title="Acciones" (click)="menu.toggle($event)">
+          <i class="pi pi-ellipsis-h"></i>
+        </button>
+        <p-menu #menu [popup]="true" [model]="accionesDetalle()" appendTo="body" />
+        @if (cerrable()) {
+          <!-- La X que se ve es la del fondo oscuro (tocar afuera cierra); esta es para el teclado y el lector de pantalla -->
+          <button type="button" class="sr-only" (click)="cerrar.emit()">Cerrar</button>
+        }
       </header>
 
       @if (confirmandoArchivo()) {
-        <div class="border-gx-danger/30 bg-gx-danger/5 mx-5 mt-3 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-sm">
+        <div class="border-gx-danger/30 bg-gx-danger/5 mx-4 mt-3 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-sm">
           <i class="pi pi-inbox text-gx-danger"></i>
           <span class="min-w-0 flex-1">Archivar este anuncio? Deja de verse en el tablon y lo puedes restaurar desde Archivados.</span>
           <p-button label="Cancelar" size="small" [text]="true" severity="secondary" (onClick)="confirmandoArchivo.set(false)" />
@@ -427,193 +422,198 @@
         </div>
       }
 
-      <h2 class="text-gx-navy px-5 pt-3 text-xl leading-snug font-bold">{{ anuncio().titulo }}</h2>
-
-      @if (anuncio().eventoFecha || anuncio().eventoLugar) {
-        <!-- El evento: fecha grande, hora y lugar, y sumarlo a la agenda -->
-        <div class="border-gx-primary/25 bg-gx-active mx-5 mt-3 flex flex-wrap items-center gap-3 rounded-xl border px-3 py-2.5">
-          @if (anuncio().eventoFecha; as fev) {
-            <span class="border-gx-primary/30 bg-gx-surface flex w-12 shrink-0 flex-col items-center rounded-lg border">
-              <span class="bg-gx-primary w-full rounded-t-[7px] py-0.5 text-center text-[0.55rem] font-bold tracking-wider text-white uppercase">{{ mesCorto(fev) }}</span>
-              <span class="text-gx-navy py-0.5 text-lg leading-tight font-bold">{{ diaDe(fev) }}</span>
-            </span>
-            <span class="min-w-0 flex-1">
-              <span class="text-gx-navy block text-sm font-bold">{{ fechaLargaEvento() }}</span>
-              <span class="text-gx-muted block text-xs">
-                <i class="pi text-[0.6rem]" [class.pi-clock]="conHora(fev)" [class.pi-sun]="!conHora(fev)"></i>
-                {{ conHora(fev) ? (fev | date: 'HH:mm') : 'Todo el dia' }}@if (anuncio().eventoLugar; as lugar) { · <i class="pi pi-map-marker text-[0.6rem]"></i> {{ lugar }} }
-              </span>
-            </span>
-            @if (eventoPorVenir(anuncio().eventoHasta ?? fev) && !anuncio().archivado) {
-              <!-- En la columna angosta (modo Instagram) el boton va en su propia fila -->
-              <span class="flex" [class.basis-full]="dos" [class.justify-end]="dos">
-                @if (enAgenda()) {
-                  <button type="button" class="text-gx-success hover:bg-gx-success-bg flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold transition" title="Ver en mi agenda" (click)="irAgenda()">
-                    <i class="pi pi-check-circle"></i> En tu agenda
-                  </button>
-                } @else {
-                  <p-button label="Agregar a mi agenda" icon="pi pi-calendar-plus" size="small" [loading]="agregandoAgenda()" (onClick)="agregarAgenda()" />
-                }
-              </span>
-            }
-          } @else if (anuncio().eventoLugar; as lugar) {
-            <span class="text-gx-primary flex items-center gap-1.5 text-sm font-semibold"><i class="pi pi-map-marker"></i> {{ lugar }}</span>
-          }
-        </div>
-      }
-
-      @let cuerpo = cuerpoVisible();
-      @if (anuncio().fondo && cuerpo) {
-        <div class="px-5 pt-3"><app-texto-fondo [texto]="cuerpo" [fondo]="anuncio().fondo!" [colorTexto]="anuncio().colorTexto ?? null" /></div>
-      } @else if (cuerpo) {
-        <!-- Los enlaces se pueden tocar; el texto va tal cual (sin HTML) -->
-        <p class="px-5 pt-3 text-[0.95rem] leading-relaxed break-words whitespace-pre-line">@for (s of segmentos(cuerpo); track $index) {@if (s.url) {<a [href]="s.url" target="_blank" rel="noopener noreferrer" class="text-gx-primary font-medium underline-offset-2 hover:underline">{{ s.t }}</a>} @else {{{ s.t }}}}</p>
-      }
-
-      @if (encuesta(); as enc) {
-        <div class="px-5 pt-3"><app-encuesta [anuncioId]="anuncio().id" [encuesta]="enc" (cambio)="encuestaLocal.set($event)" /></div>
-      }
-
       @if (!dos) {
+        <!-- En una columna la media va arriba, de borde a borde, como en el celular -->
         <ng-container [ngTemplateOutlet]="media" />
-      } @else if (anuncio().fotos.length > 0 && videoDe(); as v) {
-        <!-- Fotos a la izquierda: el video va aca -->
-        <div class="px-5 pt-3">
-          <iframe class="aspect-video w-full rounded-xl border-0" [src]="v" title="Video del anuncio" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen></iframe>
-        </div>
       }
 
-      <!-- Reacciones (con quien reacciono al pasar el mouse) y lectura -->
-      <div class="flex flex-wrap items-center gap-1.5 px-5 pt-4">
-        @for (r of reacciones(); track r.emoji) {
-          <button
-            type="button"
-            class="flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition"
-            [class]="miReaccion() === r.emoji ? 'border-gx-primary bg-gx-active text-gx-primary font-semibold' : 'border-gx-border text-gx-muted hover:border-gx-primary'"
-            [title]="quienes(r.emoji)"
-            (click)="reaccionar(r.emoji)"
-          >
-            <span class="text-base leading-none">{{ r.emoji }}</span>{{ r.total }}
-          </button>
-        }
-        @if (!anuncio().archivado) {
-          <span class="relative">
-            <button type="button" class="border-gx-border text-gx-muted hover:border-gx-primary hover:text-gx-primary flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition" title="Reaccionar" (click)="selectorAbierto.set(!selectorAbierto())">
-              <i class="pi pi-face-smile"></i>
-              @if (reacciones().length === 0) { Reaccionar }
-            </button>
-            @if (selectorAbierto()) {
-              <span class="border-gx-border-soft bg-gx-surface absolute bottom-10 left-0 z-10 flex gap-0.5 rounded-full border px-1.5 py-1 shadow-lg">
-                @for (e of emojis; track e) {
-                  <button type="button" class="hover:bg-gx-hover grid size-9 cursor-pointer place-items-center rounded-full text-xl transition hover:scale-125" [class.bg-gx-active]="miReaccion() === e" (click)="reaccionar(e)">{{ e }}</button>
-                }
-              </span>
+      <!-- La conversacion: el anuncio como primera entrada y despues los comentarios -->
+      <div class="min-h-0 flex-1" [class.overflow-y-auto]="dos">
+        <div class="flex items-start gap-3 px-4 pt-4">
+          <app-avatar [nombre]="nombreDe(anuncio().autor)" [fotoUrl]="anuncio().autor.fotoUrl" [tam]="32" [fondo]="colorDe(anuncio().autor)" />
+          <div class="min-w-0 flex-1">
+            <h2 class="text-sm leading-relaxed font-normal"><span class="text-gx-ink font-bold">{{ nombreDe(anuncio().autor) }}</span> <span class="text-gx-navy font-bold">{{ anuncio().titulo }}</span></h2>
+            @let cuerpo = cuerpoVisible();
+            @if (anuncio().fondo && cuerpo) {
+              <div class="mt-2"><app-texto-fondo [texto]="cuerpo" [fondo]="anuncio().fondo!" [colorTexto]="anuncio().colorTexto ?? null" /></div>
+            } @else if (cuerpo) {
+              <!-- Los enlaces se pueden tocar; el texto va tal cual (sin HTML) -->
+              <p class="mt-1 text-sm leading-relaxed break-words whitespace-pre-line">@for (s of segmentos(cuerpo); track $index) {@if (s.url) {<a [href]="s.url" target="_blank" rel="noopener noreferrer" class="text-gx-primary font-medium underline-offset-2 hover:underline">{{ s.t }}</a>} @else {{{ s.t }}}}</p>
             }
-          </span>
-        }
-        <span class="text-gx-muted ml-auto flex items-center gap-2 text-xs">
-          @if (anuncio().lectura; as l) {
-            <button type="button" class="text-gx-primary hover:bg-gx-active flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 font-semibold transition" title="Ver quien lo vio y quien falta" (click)="abrirLectores()">
-              <i class="pi pi-eye"></i> Visto por {{ l.vieron }} de {{ l.audiencia }}
-            </button>
-          } @else {
-            <span class="flex items-center gap-1" title="Vistas"><i class="pi pi-eye"></i>{{ vistos() }}</span>
-          }
-        </span>
-      </div>
-      @if (anuncio().lectura) {
-        <div class="bg-gx-primary/10 mx-5 mt-2 h-1.5 shrink-0 overflow-hidden rounded-full" [title]="porcentajeLectura() + '% de su audiencia lo vio'">
-          <div class="bg-gx-primary h-full rounded-full transition-all" [style.width.%]="porcentajeLectura()"></div>
-        </div>
-      }
 
-      <!-- Comentarios: abiertos en el detalle -->
-      <section class="border-gx-border-soft bg-gx-bg/60 mt-4 border-t px-5 pt-3 pb-4" [class.flex-1]="dos">
-        <div class="text-gx-navy mb-2.5 flex items-center gap-2 text-sm font-bold">
-          <i class="pi pi-comments text-gx-primary"></i> Comentarios
-          @if (cantidadComentarios() > 0) {
-            <span class="text-gx-muted font-normal">· {{ cantidadComentarios() }}</span>
-          }
-        </div>
-        @if (cargandoComentarios()) {
-          <div class="text-gx-muted py-3 text-center text-xs">Cargando comentarios...</div>
-        } @else {
-          <div class="flex flex-col gap-2.5">
-            @for (c of listaComentarios(); track c.id) {
-              <div class="flex items-start gap-2">
-                @if (c.usuario.fotoUrl; as fu) {<img [src]="fu" [alt]="nombreDe(c.usuario)" class="size-8 shrink-0 rounded-full object-cover" />} @else {<span class="grid size-8 shrink-0 place-items-center rounded-full text-[0.6rem] font-bold text-white" [style.background]="colorDe(c.usuario)">{{ iniciales(c.usuario) }}</span>}
-                <div class="bg-gx-surface border-gx-border-soft min-w-0 flex-1 rounded-2xl rounded-tl-sm border px-3 py-2">
-                  <div class="flex items-baseline gap-2">
-                    <span class="text-xs font-bold">{{ nombreDe(c.usuario) }}</span>
-                    <span class="text-gx-muted text-[0.65rem]" [title]="c.creado | date: 'dd/MM/yyyy HH:mm'">{{ haceCuanto(c.creado) }}</span>
-                    @if (miComentario(c) || anuncio().mio) {
-                      <button type="button" class="text-gx-muted hover:text-gx-danger ml-auto cursor-pointer text-[0.7rem]" title="Borrar comentario" (click)="borrarComentario(c)"><i class="pi pi-trash"></i></button>
-                    }
-                  </div>
-                  <p class="text-sm break-words whitespace-pre-line">{{ c.cuerpo }}</p>
+            @if (anuncio().eventoFecha || anuncio().eventoLugar) {
+              <!-- El evento: fecha grande, hora y lugar, y sumarlo a la agenda -->
+              <div class="border-gx-primary/25 bg-gx-active mt-3 flex flex-wrap items-center gap-3 rounded-xl border px-3 py-2.5">
+                @if (anuncio().eventoFecha; as fev) {
+                  <span class="border-gx-primary/30 bg-gx-surface flex w-12 shrink-0 flex-col items-center rounded-lg border">
+                    <span class="bg-gx-primary w-full rounded-t-[7px] py-0.5 text-center text-[0.55rem] font-bold tracking-wider text-white uppercase">{{ mesCorto(fev) }}</span>
+                    <span class="text-gx-navy py-0.5 text-lg leading-tight font-bold">{{ diaDe(fev) }}</span>
+                  </span>
+                  <span class="min-w-0 flex-1">
+                    <span class="text-gx-navy block text-sm font-bold">{{ fechaLargaEvento() }}</span>
+                    <span class="text-gx-muted block text-xs">
+                      <i class="pi text-[0.6rem]" [class.pi-clock]="conHora(fev)" [class.pi-sun]="!conHora(fev)"></i>
+                      {{ conHora(fev) ? (fev | date: 'HH:mm') : 'Todo el dia' }}@if (anuncio().eventoLugar; as lugar) { · <i class="pi pi-map-marker text-[0.6rem]"></i> {{ lugar }} }@if (estadoEvento(); as est) { · {{ est }} }
+                    </span>
+                  </span>
+                  @if (eventoPorVenir(anuncio().eventoHasta ?? fev) && !anuncio().archivado) {
+                    <span class="flex basis-full justify-end">
+                      @if (enAgenda()) {
+                        <button type="button" class="text-gx-success hover:bg-gx-success-bg flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold transition" title="Ver en mi agenda" (click)="irAgenda()">
+                          <i class="pi pi-check-circle"></i> En tu agenda
+                        </button>
+                      } @else {
+                        <p-button label="Agregar a mi agenda" icon="pi pi-calendar-plus" size="small" [loading]="agregandoAgenda()" (onClick)="agregarAgenda()" />
+                      }
+                    </span>
+                  }
+                } @else if (anuncio().eventoLugar; as lugar) {
+                  <span class="text-gx-primary flex items-center gap-1.5 text-sm font-semibold"><i class="pi pi-map-marker"></i> {{ lugar }}</span>
+                }
+              </div>
+            }
+
+            @if (encuesta(); as enc) {
+              <div class="mt-3"><app-encuesta [anuncioId]="anuncio().id" [encuesta]="enc" (cambio)="encuestaLocal.set($event)" /></div>
+            }
+
+            @if (anuncio().lecturaObligatoria && lecturaConfirmada(); as lc) {
+              <!-- Lectura obligatoria (ADR-075): tambien se confirma desde el detalle -->
+              <div class="border-gx-primary/25 bg-gx-active mt-3 rounded-xl border px-3 py-2.5 text-xs">
+                <div class="text-gx-primary flex items-center gap-1.5 text-[0.65rem] font-bold tracking-wide uppercase"><i class="pi pi-thumbtack"></i> Lectura obligatoria</div>
+                <div class="bg-gx-primary/10 mt-2 h-1.5 overflow-hidden rounded-full" [title]="porcentajeLecturaObligatoria() + '% ya confirmó'">
+                  <div class="bg-gx-primary h-full rounded-full" [style.width.%]="porcentajeLecturaObligatoria()"></div>
+                </div>
+                <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-gx-muted">Leído por {{ lc.leidos }} de {{ lc.total }}</span>
+                  @if (lc.yoLei) {
+                    <span class="text-gx-success font-semibold"><i class="pi pi-check"></i> Confirmaste la lectura</span>
+                  } @else {
+                    <p-button label="Confirmar lectura" size="small" [loading]="confirmandoLectura()" (onClick)="confirmarLectura()" />
+                  }
                 </div>
               </div>
-            } @empty {
-              <div class="text-gx-muted py-1 text-xs">Nadie comento todavia. Se el primero.</div>
+            }
+
+            @if (anuncio().fotos.length > 0 && videoDe(); as v) {
+              <!-- Con fotos, el video va en la conversacion -->
+              <div class="mt-3"><iframe class="aspect-video w-full rounded-xl border-0" [src]="v" title="Video del anuncio" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
+            }
+
+            <div class="text-gx-muted mt-2 text-xs" [title]="anuncio().creado | date: 'dd/MM/yyyy HH:mm'">{{ haceCuanto(anuncio().creado) }}</div>
+          </div>
+        </div>
+
+        <!-- Comentarios, como entradas de la conversacion -->
+        <div class="flex flex-col gap-3.5 px-4 pt-5 pb-3">
+          @for (c of listaComentarios(); track c.id) {
+            <div class="flex items-start gap-3">
+              <app-avatar [nombre]="nombreDe(c.usuario)" [fotoUrl]="c.usuario.fotoUrl" [tam]="32" [fondo]="colorDe(c.usuario)" />
+              <div class="min-w-0 flex-1">
+                <div class="text-sm leading-relaxed break-words whitespace-pre-line"><span class="text-gx-ink font-bold">{{ nombreDe(c.usuario) }}</span> {{ c.cuerpo }}</div>
+                <div class="text-gx-muted mt-0.5 flex items-center gap-3 text-[0.7rem]">
+                  <span [title]="c.creado | date: 'dd/MM/yyyy HH:mm'">{{ haceCuanto(c.creado) }}</span>
+                  @if (miComentario(c) || anuncio().mio) {
+                    <button type="button" class="hover:text-gx-danger cursor-pointer font-semibold" (click)="borrarComentario(c)">Borrar</button>
+                  }
+                </div>
+              </div>
+            </div>
+          } @empty {
+            @if (cargandoComentarios()) {
+              <div class="text-gx-muted py-2 text-xs">Cargando comentarios…</div>
+            } @else {
+              <div class="text-gx-muted py-2 text-xs">Nadie comentó todavía. Sé el primero.</div>
+            }
+          }
+        </div>
+      </div>
+
+      <!-- Abajo: las acciones, cuantos reaccionaron y lo vieron, la fecha y el cuadro para comentar -->
+      <div class="border-gx-border-soft bg-gx-surface shrink-0 border-t">
+        @let rx = resumenReacciones();
+        <div class="flex items-center gap-0.5 px-2.5 pt-1.5">
+          @if (!anuncio().archivado) {
+            <!-- El corazon; al dejar el mouse salen las reacciones (quien reacciono, al pasar por cada una) -->
+            <span class="group relative">
+              <button type="button" class="hover:bg-gx-hover grid size-10 cursor-pointer place-items-center rounded-full transition" [class]="miReaccion() === '❤️' ? 'text-gx-danger' : 'text-gx-ink'" [attr.aria-pressed]="!!miReaccion()" [attr.aria-label]="miReaccion() ? 'Quitar mi reacción' : 'Me gusta'" title="Me gusta · deja el mouse para más reacciones" (click)="gustar()">
+                @if (miReaccion(); as mr) {
+                  @if (mr === '❤️') {
+                    <i class="pi pi-heart-fill text-xl"></i>
+                  } @else {
+                    <span class="text-xl leading-none">{{ mr }}</span>
+                  }
+                } @else {
+                  <i class="pi pi-heart text-xl"></i>
+                }
+              </button>
+              <span class="border-gx-border-soft bg-gx-surface invisible absolute bottom-11 left-0 z-10 flex gap-0.5 rounded-full border px-1.5 py-1 shadow-lg group-focus-within:visible group-hover:visible" role="menu" aria-label="Reacciones">
+                @for (e of emojis; track e) {
+                  <button type="button" role="menuitem" class="hover:bg-gx-hover grid size-9 cursor-pointer place-items-center rounded-full text-xl transition hover:scale-125" [class.bg-gx-active]="miReaccion() === e" [title]="quienes(e)" [attr.aria-label]="'Reaccionar con ' + e" (click)="reaccionar(e)">{{ e }}</button>
+                }
+              </span>
+            </span>
+            <button type="button" class="text-gx-ink hover:bg-gx-hover grid size-10 cursor-pointer place-items-center rounded-full transition" aria-label="Comentar" title="Comentar" (click)="enfocarComentario()"><i class="pi pi-comment text-xl"></i></button>
+          }
+          <button type="button" class="text-gx-ink hover:bg-gx-hover grid size-10 cursor-pointer place-items-center rounded-full transition" aria-label="Copiar el enlace" title="Copiar el enlace" (click)="copiarEnlace()"><i class="pi pi-send text-xl"></i></button>
+          <span class="flex-1"></span>
+          <button type="button" class="hover:bg-gx-hover grid size-10 cursor-pointer place-items-center rounded-full transition" [class]="guardado() ? 'text-gx-primary' : 'text-gx-ink'" [attr.aria-pressed]="guardado()" [attr.aria-label]="guardado() ? 'Quitar de Guardados' : 'Guardar'" [title]="guardado() ? 'Guardado' : 'Guardar'" (click)="guardar()"><i class="pi text-xl" [class.pi-bookmark]="!guardado()" [class.pi-bookmark-fill]="guardado()"></i></button>
+        </div>
+        <div class="px-4 pb-3">
+          <div class="flex flex-wrap items-center gap-x-2 text-sm">
+            @if (rx.total > 0) {
+              <span aria-hidden="true">{{ rx.emojis }}</span>
+            }
+            <span class="font-bold" [title]="quienesTodos()">{{ rx.total }} {{ rx.total === 1 ? 'reacción' : 'reacciones' }}</span>
+            <span class="text-gx-muted">·</span>
+            @if (anuncio().lectura; as l) {
+              <button type="button" class="text-gx-primary flex cursor-pointer items-center gap-1 font-semibold hover:underline" title="Ver quién lo vio y quién falta" (click)="abrirLectores()"><i class="pi pi-eye text-xs"></i> Visto por {{ l.vieron }} de {{ l.audiencia }}</button>
+            } @else {
+              <span class="text-gx-muted flex items-center gap-1" title="Vistas"><i class="pi pi-eye text-xs"></i> {{ vistos() }} {{ vistos() === 1 ? 'vista' : 'vistas' }}</span>
             }
           </div>
-        }
-      </section>
-      @if (!anuncio().archivado) {
-        <!-- Escribir: siempre a la vista (abajo de la columna en el modo Instagram) -->
-        <div class="border-gx-border-soft bg-gx-surface flex items-center gap-2 border-t px-5 py-3" [class.sticky]="dos" [class.bottom-0]="dos">
-          <app-avatar [nombre]="nombreDe(yo())" [fotoUrl]="yo().fotoUrl" [tam]="32" [fondo]="colorDe(yo())" />
-          <input pInputText class="min-w-0 flex-1 rounded-full!" placeholder="Escribe un comentario…" maxlength="1000" [(ngModel)]="nuevoComentario" (keyup.enter)="comentar()" aria-label="Escribe un comentario" />
-          <button type="button" class="bg-gx-primary grid size-9 shrink-0 cursor-pointer place-items-center rounded-full text-white transition disabled:cursor-default disabled:opacity-40" aria-label="Enviar comentario" [disabled]="!nuevoComentario.trim() || enviandoComentario()" (click)="comentar()">
-            <i class="pi pi-send text-sm"></i>
-          </button>
+          <div class="text-gx-muted mt-0.5 text-[0.7rem] tracking-wide uppercase">{{ fechaPublicacion() }}</div>
         </div>
-      }
+        @if (!anuncio().archivado) {
+          <div class="border-gx-border-soft flex items-center gap-2.5 border-t px-4 py-2.5">
+            <app-avatar [nombre]="nombreDe(yo())" [fotoUrl]="yo().fotoUrl" [tam]="28" [fondo]="colorDe(yo())" />
+            <input type="text" class="an-escribir-detalle placeholder:text-gx-muted min-w-0 flex-1 bg-transparent text-sm outline-none" placeholder="Agrega un comentario…" maxlength="1000" [(ngModel)]="nuevoComentario" (keyup.enter)="comentar()" aria-label="Agrega un comentario" />
+            <button type="button" class="text-gx-primary cursor-pointer text-sm font-bold transition disabled:cursor-default disabled:opacity-40" [disabled]="!nuevoComentario.trim() || enviandoComentario()" (click)="comentar()">Publicar</button>
+          </div>
+        }
+      </div>
     </div>
   </article>
 
-  <!-- La media del anuncio: galeria (sin recortes, flechas, miniaturas) o video.
-       En el modo Instagram llena la columna izquierda; si no, va en el cuerpo. -->
+  <!-- La media del anuncio: galeria (sin recortes, flechas, puntos) o video. En dos columnas llena
+       la columna izquierda sobre negro; en una, va arriba de borde a borde (con la foto difuminada
+       de fondo). -->
   <ng-template #media>
     @if (anuncio().fotos.length > 0) {
       @let fotos = anuncio().fotos;
       @let actual = fotoActual();
-      <div [class]="dos ? 'h-full' : 'px-5 pt-3'">
-        <div class="group relative overflow-hidden" [class]="dos ? 'h-full bg-black' : 'bg-gx-navy/5 rounded-xl'" [style.aspect-ratio]="dos ? null : proporcionColumna()">
-          <img [src]="urlVista(actual)" class="absolute inset-0 h-full w-full scale-110 object-cover blur-xl" [class]="dos ? 'opacity-40' : 'opacity-60'" alt="" aria-hidden="true" (load)="medirFoto($event)" />
+      <div [class]="dos ? 'h-full' : ''">
+        <div class="group relative overflow-hidden bg-black" [class.h-full]="dos" [style.aspect-ratio]="dos ? null : proporcionColumna()">
+          @if (!dos) {
+            <img [src]="urlVista(actual)" class="absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-xl" alt="" aria-hidden="true" />
+          }
           <img [src]="urlFoto(actual)" class="absolute inset-0 h-full w-full cursor-zoom-in object-contain" alt="Foto del anuncio" (load)="medirFoto($event)" (click)="visorAbierto.set(true)" />
           @if (fotos.length > 1) {
             <button type="button" class="text-gx-navy absolute top-1/2 left-3 grid size-9 -translate-y-1/2 cursor-pointer place-items-center rounded-full bg-white/85 shadow transition hover:bg-white" aria-label="Foto anterior" (click)="moverFoto(-1)"><i class="pi pi-chevron-left"></i></button>
             <button type="button" class="text-gx-navy absolute top-1/2 right-3 grid size-9 -translate-y-1/2 cursor-pointer place-items-center rounded-full bg-white/85 shadow transition hover:bg-white" aria-label="Foto siguiente" (click)="moverFoto(1)"><i class="pi pi-chevron-right"></i></button>
             <span class="absolute top-3 right-3 rounded-full bg-black/60 px-2 py-0.5 text-xs font-semibold text-white">{{ fotoIndice() + 1 }} / {{ fotos.length }}</span>
-            @if (dos) {
-              <span class="absolute bottom-4 left-1/2 flex -translate-x-1/2 gap-1.5">
-                @for (f of fotos; track f; let i = $index) {
-                  <button type="button" class="h-1.5 cursor-pointer rounded-full transition-all" [class]="i === fotoIndice() ? 'w-5 bg-white' : 'w-1.5 bg-white/50 hover:bg-white/80'" [attr.aria-label]="'Ver foto ' + (i + 1)" (click)="fotoIndice.set(i)"></button>
-                }
-              </span>
-            }
+            <span class="absolute bottom-4 left-1/2 flex -translate-x-1/2 gap-1.5">
+              @for (f of fotos; track f; let i = $index) {
+                <button type="button" class="h-1.5 cursor-pointer rounded-full transition-all" [class]="i === fotoIndice() ? 'w-5 bg-white' : 'w-1.5 bg-white/50 hover:bg-white/80'" [attr.aria-label]="'Ver foto ' + (i + 1)" (click)="fotoIndice.set(i)"></button>
+              }
+            </span>
           }
-          <button type="button" class="absolute bottom-3 right-3 grid size-8 cursor-pointer place-items-center rounded-full bg-black/55 text-white opacity-0 transition group-hover:opacity-100" aria-label="Ver en grande" title="Ver en grande" (click)="visorAbierto.set(true)"><i class="pi pi-expand text-xs"></i></button>
+          <button type="button" class="absolute right-3 bottom-3 grid size-8 cursor-pointer place-items-center rounded-full bg-black/55 text-white opacity-0 transition group-hover:opacity-100" aria-label="Ver en grande" title="Ver en grande" (click)="visorAbierto.set(true)"><i class="pi pi-expand text-xs"></i></button>
         </div>
-        @if (fotos.length > 1 && !dos) {
-          <div class="mt-2 flex gap-2">
-            @for (f of fotos; track f; let i = $index) {
-              <button type="button" class="size-14 cursor-pointer overflow-hidden rounded-lg border-2 transition" [class]="i === fotoIndice() ? 'border-gx-primary' : 'border-transparent opacity-60 hover:opacity-100'" [attr.aria-label]="'Ver foto ' + (i + 1)" (click)="fotoIndice.set(i)">
-                <img [src]="urlVista(f)" class="h-full w-full object-cover" alt="" />
-              </button>
-            }
-          </div>
-        }
       </div>
     } @else if (videoDe(); as v) {
-      <div [class]="dos ? 'flex h-full items-center bg-black' : 'px-5 pt-3'">
-        <iframe class="aspect-video w-full border-0" [class.rounded-xl]="!dos" [src]="v" title="Video del anuncio" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen></iframe>
-      </div>
-    }
-    @if (!dos && anuncio().fotos.length > 0 && videoDe(); as v) {
-      <div class="px-5 pt-3">
-        <iframe class="aspect-video w-full rounded-xl border-0" [src]="v" title="Video del anuncio" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+      <div class="flex items-center bg-black" [class.h-full]="dos">
+        <iframe class="aspect-video w-full border-0" [src]="v" title="Video del anuncio" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen></iframe>
       </div>
     }
   </ng-template>
