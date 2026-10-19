@@ -1,7 +1,7 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { BellIcon, ClockIcon, KeyIcon, LogOutIcon, LucideAngularModule, SettingsIcon, UserIcon, UsersIcon } from 'lucide-angular';
+import { BellIcon, ClockIcon, KeyIcon, LogOutIcon, LucideAngularModule, SettingsIcon, UserIcon, UserRoundPlusIcon, UsersIcon } from 'lucide-angular';
 import { Icono } from '../icono';
 import type { NombreIcono } from '../iconos';
 import { MessageService, type ToastMessageOptions } from 'primeng/api';
@@ -154,6 +154,7 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly ClockIcon = ClockIcon;
   protected readonly SettingsIcon = SettingsIcon;
   protected readonly LogOutIcon = LogOutIcon;
+  protected readonly UserRoundPlusIcon = UserRoundPlusIcon;
 
   /** El menu de la cuenta, detras del avatar (2026-10-19). */
   protected readonly menuAbierto = signal(false);
@@ -308,6 +309,12 @@ export class Shell implements OnInit, OnDestroy {
   protected async cerrarSesion(): Promise<void> {
     await this.auth.logout();
     await this.router.navigateByUrl('/login');
+  }
+
+  /** "Cambiar de cuenta": sale y va al login, que ofrece las cuentas usadas en este navegador. */
+  protected async cambiarDeCuenta(): Promise<void> {
+    await this.auth.logout();
+    await this.router.navigate(['/login'], { queryParams: { otra: 1 } });
   }
 }
 

@@ -172,40 +172,47 @@
             <app-avatar [nombre]="nombreUsuario()" [fotoUrl]="auth.usuario()?.fotoUrl" [tam]="36" fondo="#eef6ff" tinta="#0149b2" />
           </button>
 
-          <p-popover #menuUsuario styleClass="w-72 max-w-[92vw] p-0!" (onShow)="menuAbierto.set(true)" (onHide)="menuAbierto.set(false)">
-            <div class="border-gx-border-soft flex items-center gap-3 border-b px-4 py-3.5">
-              <app-avatar [nombre]="nombreUsuario()" [fotoUrl]="auth.usuario()?.fotoUrl" [tam]="46" fondo="#eef6ff" tinta="#0149b2" />
-              <div class="min-w-0">
-                <div class="text-gx-navy truncate text-sm font-bold">{{ nombreBonito() }}</div>
-                <div class="text-gx-muted truncate text-xs">{{ auth.usuario()?.email }}</div>
-                <div class="text-gx-primary mt-0.5 text-[0.7rem] font-bold">{{ rolLabel() }}</div>
+          <p-popover #menuUsuario styleClass="w-[24rem] max-w-[94vw] p-0! overflow-hidden" (onShow)="menuAbierto.set(true)" (onHide)="menuAbierto.set(false)">
+            <!-- La cuenta, como en cualquier servicio: la foto grande, quien es, "Mi cuenta",
+                 lo propio, y abajo cambiar de cuenta o salir -->
+            <div class="flex items-start gap-4 px-5 pt-5 pb-4">
+              <app-avatar [nombre]="nombreUsuario()" [fotoUrl]="auth.usuario()?.fotoUrl" [tam]="64" fondo="#eef6ff" tinta="#0149b2" />
+              <div class="min-w-0 flex-1">
+                <div class="text-gx-navy truncate text-base leading-tight font-bold">{{ nombreBonito() }}</div>
+                <div class="text-gx-primary truncate text-sm">{{ auth.usuario()?.email }}</div>
+                <div class="text-gx-muted mt-1.5 text-xs">Rol: <b class="text-gx-ink">{{ rolLabel() }}</b></div>
+                <a routerLink="/mi-perfil" class="text-gx-primary mt-2 inline-block text-sm font-bold no-underline hover:underline" (click)="menuUsuario.hide()">Mi cuenta</a>
               </div>
             </div>
-            <nav class="flex flex-col py-1.5" aria-label="Mi cuenta">
-              <a routerLink="/mi-perfil" class="text-gx-ink hover:bg-gx-hover flex items-center gap-3 px-4 py-2.5 text-sm font-semibold no-underline" (click)="menuUsuario.hide()">
+            <nav class="border-gx-border-soft flex flex-col border-y py-1.5" aria-label="Mi cuenta">
+              <a routerLink="/mi-perfil" class="text-gx-ink hover:bg-gx-hover flex items-center gap-3 px-5 py-2.5 text-sm font-semibold no-underline" (click)="menuUsuario.hide()">
                 <lucide-icon [img]="UserIcon" [size]="18" class="text-gx-muted" /> Mi perfil
               </a>
-              <a routerLink="/mi-asistencia" class="text-gx-ink hover:bg-gx-hover flex items-center gap-3 px-4 py-2.5 text-sm font-semibold no-underline" (click)="menuUsuario.hide()">
+              <a routerLink="/mi-asistencia" class="text-gx-ink hover:bg-gx-hover flex items-center gap-3 px-5 py-2.5 text-sm font-semibold no-underline" (click)="menuUsuario.hide()">
                 <lucide-icon [img]="ClockIcon" [size]="18" class="text-gx-muted" /> Mi asistencia
               </a>
               @if (puedeVerEquipo()) {
-                <a routerLink="/mi-equipo" class="text-gx-ink hover:bg-gx-hover flex items-center gap-3 px-4 py-2.5 text-sm font-semibold no-underline" (click)="menuUsuario.hide()">
+                <a routerLink="/mi-equipo" class="text-gx-ink hover:bg-gx-hover flex items-center gap-3 px-5 py-2.5 text-sm font-semibold no-underline" (click)="menuUsuario.hide()">
                   <lucide-icon [img]="UsersIcon" [size]="18" class="text-gx-muted" /> {{ veTodaLaEmpresa() ? 'Horario de todos' : 'Mi equipo' }}
                 </a>
               }
-              <button type="button" class="text-gx-ink hover:bg-gx-hover flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold" (click)="menuUsuario.hide(); cambiarClave.set(true)">
+              <button type="button" class="text-gx-ink hover:bg-gx-hover flex w-full cursor-pointer items-center gap-3 px-5 py-2.5 text-left text-sm font-semibold" (click)="menuUsuario.hide(); cambiarClave.set(true)">
                 <lucide-icon [img]="KeyIcon" [size]="18" class="text-gx-muted" /> Cambiar mi contraseña
               </button>
               @if (puedeConfigurar()) {
-                <a routerLink="/configuracion" class="text-gx-ink hover:bg-gx-hover flex items-center gap-3 px-4 py-2.5 text-sm font-semibold no-underline" (click)="menuUsuario.hide()">
+                <a routerLink="/configuracion" class="text-gx-ink hover:bg-gx-hover flex items-center gap-3 px-5 py-2.5 text-sm font-semibold no-underline" (click)="menuUsuario.hide()">
                   <lucide-icon [img]="SettingsIcon" [size]="18" class="text-gx-muted" /> Configuración
                 </a>
               }
-              <div class="border-gx-border-soft my-1.5 border-t"></div>
-              <button type="button" class="text-gx-danger hover:bg-gx-danger-bg flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold" (click)="menuUsuario.hide(); cerrarSesion()">
-                <lucide-icon [img]="LogOutIcon" [size]="18" /> Cerrar sesión
-              </button>
             </nav>
+            <div class="bg-gx-bg flex items-center justify-between gap-2 px-4 py-3">
+              <button type="button" class="border-gx-border text-gx-ink hover:border-gx-primary hover:text-gx-primary bg-gx-surface flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm font-bold whitespace-nowrap transition" title="Salir y entrar con otra cuenta" (click)="menuUsuario.hide(); cambiarDeCuenta()">
+                <lucide-icon [img]="UserRoundPlusIcon" [size]="16" /> Cambiar de cuenta
+              </button>
+              <button type="button" class="bg-gx-primary hover:bg-gx-primary-dark flex cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-bold whitespace-nowrap text-white transition" (click)="menuUsuario.hide(); cerrarSesion()">
+                <lucide-icon [img]="LogOutIcon" [size]="16" /> Cerrar sesión
+              </button>
+            </div>
           </p-popover>
         </div>
       </div>

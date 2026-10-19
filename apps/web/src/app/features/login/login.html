@@ -5,39 +5,68 @@
 
   <section class="auth-form-panel">
     <div class="auth-form-card gx-card">
-      <h1 class="mb-1">Iniciar sesión</h1>
-      <p class="text-gx-muted mb-6 text-sm">Sistema de asistencia biométrica</p>
+      @if (eligiendo()) {
+        <!-- Las cuentas usadas en este navegador: se elige una y se escribe solo la contraseña -->
+        <h1 class="mb-1">Elige tu cuenta</h1>
+        <p class="text-gx-muted mb-5 text-sm">Con las que entraste desde este navegador.</p>
+        <div class="border-gx-border-soft divide-gx-border-soft -mx-2 flex flex-col divide-y rounded-xl border">
+          @for (c of cuentas(); track c.email) {
+            <div class="hover:bg-gx-hover flex items-center gap-3 px-3 py-2.5 transition first:rounded-t-xl last:rounded-b-xl">
+              <button type="button" class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left" (click)="elegir(c)">
+                <app-avatar [nombre]="c.nombre || c.email" [tam]="38" />
+                <span class="min-w-0">
+                  <span class="text-gx-navy block truncate text-sm font-bold">{{ nombreDe(c) }}</span>
+                  <span class="text-gx-muted block truncate text-xs">{{ c.email }}</span>
+                </span>
+              </button>
+              <button type="button" class="text-gx-muted hover:text-gx-danger hover:bg-gx-danger-bg grid size-7 shrink-0 cursor-pointer place-items-center rounded-full transition" [attr.aria-label]="'Quitar ' + c.email + ' de este navegador'" title="Quitar de este navegador" (click)="olvidar(c, $event)">
+                <i class="pi pi-times text-xs"></i>
+              </button>
+            </div>
+          }
+          <button type="button" class="text-gx-primary hover:bg-gx-hover flex cursor-pointer items-center gap-3 rounded-b-xl px-3 py-2.5 text-left text-sm font-bold transition" (click)="otraCuenta()">
+            <span class="border-gx-border grid size-[38px] place-items-center rounded-full border border-dashed"><i class="pi pi-user-plus text-sm"></i></span>
+            Usar otra cuenta
+          </button>
+        </div>
+      } @else {
+        <h1 class="mb-1">Iniciar sesión</h1>
+        <p class="text-gx-muted mb-6 text-sm">Sistema de asistencia biométrica</p>
 
-      <form class="flex flex-col gap-4" [formGroup]="form" (ngSubmit)="entrar()">
-        <label class="flex flex-col gap-1.5">
-          <span class="text-gx-muted text-xs font-semibold">Email corporativo</span>
-          <input
-            pInputText
-            type="email"
-            formControlName="email"
-            autocomplete="email"
-            placeholder="nombre@gemmatex.com.bo"
-          />
-        </label>
+        <form class="flex flex-col gap-4" [formGroup]="form" (ngSubmit)="entrar()">
+          @if (elegida(); as c) {
+            <!-- La cuenta elegida, en vez del campo de correo -->
+            <div class="border-gx-border-soft bg-gx-bg flex items-center gap-3 rounded-xl border px-3 py-2.5">
+              <app-avatar [nombre]="c.nombre || c.email" [tam]="36" />
+              <span class="min-w-0 flex-1">
+                <span class="text-gx-navy block truncate text-sm font-bold">{{ nombreDe(c) }}</span>
+                <span class="text-gx-muted block truncate text-xs">{{ c.email }}</span>
+              </span>
+              <button type="button" class="text-gx-primary shrink-0 cursor-pointer text-xs font-bold hover:underline" (click)="volverAElegir()">Cambiar</button>
+            </div>
+          } @else {
+            <label class="flex flex-col gap-1.5">
+              <span class="text-gx-muted text-xs font-semibold">Email corporativo</span>
+              <input pInputText type="email" formControlName="email" autocomplete="email" placeholder="nombre@gemmatex.com.bo" />
+            </label>
+          }
 
-        <label class="flex flex-col gap-1.5">
-          <span class="text-gx-muted text-xs font-semibold">Contraseña</span>
-          <p-password
-            formControlName="password"
-            [feedback]="false"
-            [toggleMask]="true"
-            autocomplete="current-password"
-            styleClass="w-full"
-            inputStyleClass="w-full"
-          />
-        </label>
+          <label class="flex flex-col gap-1.5">
+            <span class="text-gx-muted text-xs font-semibold">Contraseña</span>
+            <p-password formControlName="password" [feedback]="false" [toggleMask]="true" autocomplete="current-password" styleClass="w-full" inputStyleClass="w-full" />
+          </label>
 
-        @if (error(); as mensaje) {
-          <p-message severity="error" [text]="mensaje" />
-        }
+          @if (error(); as mensaje) {
+            <p-message severity="error" [text]="mensaje" />
+          }
 
-        <p-button type="submit" label="Entrar" styleClass="w-full" [loading]="cargando()" />
-      </form>
+          <p-button type="submit" label="Entrar" styleClass="w-full" [loading]="cargando()" />
+
+          @if (!elegida() && cuentas().length > 0) {
+            <button type="button" class="text-gx-primary cursor-pointer self-center text-sm font-bold hover:underline" (click)="volverAElegir()">Elegir una cuenta de este navegador</button>
+          }
+        </form>
+      }
     </div>
   </section>
 </main>

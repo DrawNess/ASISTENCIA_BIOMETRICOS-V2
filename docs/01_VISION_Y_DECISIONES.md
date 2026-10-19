@@ -3628,12 +3628,21 @@ se va al primer menú; que cambiar contraseña sea mejor; y poner Mi equipo".
 - **La barra:** a la izquierda "Hola, Jhammil" (el primer nombre con
   mayúscula inicial aunque la ficha esté en mayúsculas) y en el Inicio el
   nombre de la empresa; sin la pastilla del rol. A la derecha el Pomodoro
-  (si corre), la campana y **el avatar, que abre el menú de la cuenta**:
-  foto, nombre, correo y rol; Mi perfil, Mi asistencia, **Mi equipo** (u
-  "Horario de todos" para quien ve toda la empresa; solo con `reportes.ver`,
-  `agenda.equipo` o `permisos.aprobar`, como la API de `/equipo`), Cambiar
-  mi contraseña, Configuración (con `configuracion.gestionar`) y Cerrar
-  sesión. La llave suelta de la barra desaparece: vive en el menú.
+  (si corre), la campana y **el avatar, que abre el menú de la cuenta**,
+  "el típico" (el usuario mostró el de Zoho): arriba la foto grande, el
+  nombre, el correo, el rol y el enlace "Mi cuenta"; en el medio Mi perfil,
+  Mi asistencia, **Mi equipo** (u "Horario de todos" para quien ve toda la
+  empresa; solo con `reportes.ver`, `agenda.equipo` o `permisos.aprobar`,
+  como la API de `/equipo`), Cambiar mi contraseña y Configuración (con
+  `configuracion.gestionar`); abajo los botones **Cambiar de cuenta** y
+  **Cerrar sesión**. La llave suelta de la barra desaparece: vive en el menú.
+- **Cambiar de cuenta y las cuentas recordadas:** el navegador recuerda
+  (localStorage, solo correo y nombre, hasta 4) con qué cuentas se entró. El
+  login empieza con "Elige tu cuenta": se toca una y se escribe solo la
+  contraseña (la cuenta elegida se muestra en vez del campo de correo, con
+  "Cambiar"), cada una se puede quitar con la ×, y "Usar otra cuenta" abre
+  el formulario completo. "Cambiar de cuenta" en el menú cierra la sesión y
+  lleva ahí.
 - **La foto de perfil se encuadra antes de subirla:** al elegirla se abre
   "Encuadrar la foto" con el círculo tal como se ve en la barra y el muro
   (`<app-encuadre-foto [cuadrado]>`, el mismo del tablón); se arrastra para
