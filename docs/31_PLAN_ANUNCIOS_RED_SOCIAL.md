@@ -39,7 +39,8 @@ y funcionar igual. Lo que ya había está en
    que se reproduce ahí), caja de evento con "N van" y "Asistiré", encuesta,
    lectura obligatoria, fila de acciones con las reacciones al pasar el
    mouse, "quién reaccionó", y la última respuesta colgando en vez del cuadro
-   de comentar siempre abierto.
+   de comentar siempre abierto. **Hecha el 2026-10-19** (en revisión del
+   usuario en dev).
 3. **Tipos de publicación completos y guiados:** Texto, Texto con fondo
    (colores de la marca + personalizados, vista previa), Fotos, Video,
    Evento, Encuesta; lectura obligatoria como marca sobre cualquiera. Mismo

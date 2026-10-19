@@ -16,17 +16,27 @@ estilo red social.
 - **Centro:**
   - **Composer:** Foto (las fotos elegidas entran directo al editor), Video
     (enlace de YouTube), Evento y a quién le llega.
-  - **Cada publicación:**
-    - autor con foto, hace cuánto y el área como punto de color;
-    - "Nuevo" si no la leíste;
-    - título y texto con "Ver más";
-    - foto 16:9 con su encuadre y "+N", o el video, que se reproduce ahí
-      mismo.
-  - **Eventos:** "Agregar a mi agenda" crea el evento en tu agenda (ADR-038).
-    No se edita desde ahí, porque su fecha la pone el anuncio.
-  - **Reacciones y lectura:** los emojis con el total, "Visto por X de Y",
-    Me gusta (reacciona con el pulgar arriba y, si ya reaccionaste, lo quita), Comentar y Reaccionar.
-  - **Comentarios:** el primero a la vista y "Ver N comentarios más".
+  - **Cada publicación, como "Hilos" (plan de Anuncios fase 2, 2026-10-19;
+    la misma anatomía que la app, ADR-075):**
+    - cabecera: autor con foto, "Nuevo" en azul si no la leíste, y debajo
+      "lugar o área · hace cuánto"; el cuerpo va con la sangría del avatar;
+    - "Fijado" chico, título, texto con "Ver más" (4 renglones);
+    - el video como miniatura con el botón rojo y "YouTube"; al tocar se
+      reproduce ahí mismo; la foto 16:9 con su encuadre, contador "1/3" y
+      flechas al pasar el mouse; **doble clic en la foto = ❤️**;
+    - lectura obligatoria ("Fijado · Lectura obligatoria", barra y
+      Confirmar), la encuesta (ver §6) y el evento como mini hoja de
+      calendario: "Viernes 23 · 12:30", lugar, "faltan 4 días", "N van" y
+      **Asistiré / ✓ Asistirás** (es lo mismo que agregarlo a tu agenda,
+      ADR-038);
+    - los íconos ♥ 💬 ➤ … 🔖: el corazón reacciona con ❤️ (o quita lo que
+      haya) y, si dejas el mouse encima, salen las ocho reacciones; 💬 abre
+      las respuestas; ➤ copia el enlace; 🔖 guarda;
+    - la línea "12 reacciones · 3 respuestas · Visto por X de Y" (lo último
+      solo para quien publicó);
+    - **la última respuesta cuelga del hilo** (avatar chico unido al tuyo
+      por una línea); tocarla abre todas las respuestas y la caja para
+      escribir, que ya no está siempre abierta.
   - **Menú "…":** editar, fijar, archivar o borrar, para quien publicó.
     "Abrir en grande" y "Copiar enlace" están para todos.
 - **Derecha:** próximos eventos, "¿Quién leyó lo mío?" y cumpleaños de los

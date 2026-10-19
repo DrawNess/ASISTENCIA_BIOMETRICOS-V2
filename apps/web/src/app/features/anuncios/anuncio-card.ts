@@ -399,6 +399,95 @@ export class AnuncioCard {
     void this.reaccionar(this.miReaccion() ?? '👍');
   }
 
+  // ---------- el muro como "Hilos" (fase 2 del plan de Anuncios) ----------
+  readonly fotoFeed = signal(0);
+  /** El corazon grande del doble clic en la foto (0,9 s). */
+  readonly corazon = signal(false);
+  private clicFotoTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** "Comedor · hace 2 min" o "Toda la empresa · ayer", como la cabecera de la app. */
+  subtitulo(): string {
+    const a = this.anuncio();
+    const donde = a.eventoLugar ?? a.area?.nombre ?? 'Toda la empresa';
+    return `${donde} · ${this.haceCuanto(a.creado)}`;
+  }
+
+  /** "Hoy", "Mañana" o "Viernes 23". */
+  cuandoDia(iso: string): string {
+    const d = new Date(iso);
+    const hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
+    const dia = new Date(d);
+    dia.setHours(0, 0, 0, 0);
+    const dif = Math.round((dia.getTime() - hoy.getTime()) / 86_400_000);
+    if (dif === 0) return 'Hoy';
+    if (dif === 1) return 'Mañana';
+    const n = DIAS[d.getDay()]!;
+    return `${n[0]!.toUpperCase()}${n.slice(1)} ${d.getDate()}`;
+  }
+
+  /** "Comedor · faltan 4 días · 3 van". */
+  detalleEvento(): string {
+    const a = this.anuncio();
+    const partes: string[] = [];
+    if (a.eventoLugar) partes.push(a.eventoLugar);
+    const falta = a.eventoFecha ? this.faltan(new Date(a.eventoFecha)) : null;
+    if (falta) partes.push(falta);
+    const van = a.van ?? 0;
+    if (van > 0) partes.push(`${van} ${van === 1 ? 'va' : 'van'}`);
+    return partes.join(' · ');
+  }
+
+  private faltan(d: Date): string | null {
+    const min = Math.round((d.getTime() - Date.now()) / 60_000);
+    if (min < 0) return null;
+    if (min < 60) return `faltan ${min} min`;
+    if (min < 48 * 60) return `faltan ${Math.round(min / 60)} h`;
+    return `faltan ${Math.round(min / 1440)} días`;
+  }
+
+  /** La respuesta que cuelga del hilo: la ultima cargada o la primera que trajo el anuncio. */
+  ultimaRespuesta(): ComentarioDto | null {
+    const lista = this.listaComentarios();
+    return lista.length ? lista[lista.length - 1]! : (this.anuncio().primerComentario ?? null);
+  }
+
+  /** El corazon: ❤️, o quitar lo que haya. */
+  gustar(): void {
+    void this.reaccionar(this.miReaccion() ?? '❤️');
+  }
+
+  /** Un clic en la foto abre el detalle, salvo que venga un segundo clic (doble = me gusta). */
+  clicFoto(): void {
+    if (this.clicFotoTimer) clearTimeout(this.clicFotoTimer);
+    this.clicFotoTimer = setTimeout(() => {
+      this.clicFotoTimer = null;
+      this.abrir.emit(this.anuncio());
+    }, 260);
+  }
+
+  dobleClic(): void {
+    if (this.clicFotoTimer) {
+      clearTimeout(this.clicFotoTimer);
+      this.clicFotoTimer = null;
+    }
+    this.corazon.set(true);
+    setTimeout(() => this.corazon.set(false), 900);
+    if (!this.miReaccion()) void this.reaccionar('❤️');
+  }
+
+  moverFotoFeed(paso: number): void {
+    const n = this.anuncio().fotos.length;
+    if (n < 2) return;
+    this.fotoFeed.set((this.fotoFeed() + paso + n) % n);
+  }
+
+  /** Abre las respuestas (las trae si hacen falta) y deja el cursor para escribir. */
+  abrirComentarios(): void {
+    this.verComentarios();
+    setTimeout(() => this.enfocarComentario(), 50);
+  }
+
   async copiarEnlace(): Promise<void> {
     const url = `${window.location.origin}/anuncios?id=${this.anuncio().id}`;
     try {
