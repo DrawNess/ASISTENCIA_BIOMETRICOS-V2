@@ -122,7 +122,7 @@ Al tocar **Publicar**, lo primero es **"¿Qué quieres publicar?"**:
 | **Texto con fondo** | un mensaje de hasta 280 letras sobre un fondo de la marca (Azul, Azul y verde, Verde, Noche, Morado, Cálido) o un color propio, con el color del texto a elección; el título es opcional | el mensaje centrado y grande en el marco 16:9, igual en el muro, el detalle, el tablón del Inicio y la app; vista previa antes de publicar |
 | **Fotos** | hasta 4 fotos, con su texto | foto 16:9 con contador y flechas; doble clic = ❤️ |
 | **Video** | el enlace de YouTube en el texto | miniatura con el botón rojo; se reproduce ahí mismo (en la app abre YouTube) |
-| **Evento** | fecha, hora y lugar | mini hoja de calendario, "faltan N días", "N van", Asistiré |
+| **Evento** | un día o el primero y el último (el mismo calendario de Solicitudes), hora y lugar | mini hoja de calendario, "Viernes 23" o "23 – 25 oct", "faltan N días" / "en curso", "N van", Asistiré |
 | **Encuesta** | de 2 a 5 opciones y, si se quiere, el cierre | píldoras; al votar, las barras con % |
 
 Lectura obligatoria y "Fijar arriba" son marcas que se le ponen a cualquiera

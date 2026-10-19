@@ -47,6 +47,10 @@ y funcionar igual. Lo que ya había está en
    listado en web y app, con "¿qué quieres publicar?" paso a paso.
    **Hecha el 2026-10-19** (ADR-078): grilla/chips de tipos, texto con fondo
    con fondos de la marca, color propio, color del texto y vista previa.
+   Ajustes tras la revisión del usuario (mismo día): el tablón del Inicio
+   (el texto con fondo llena el marco; el solo texto, sobre un fondo suave
+   de la marca), el detalle con foto o video más grande, y el evento entre
+   dos fechas con el calendario de Solicitudes (web y app).
 4. **Empleados publican + Configuración → Anuncios:** permiso
    `anuncios.publicar` y una pestaña con cada cosa que se puede o no hacer
    (empleados publican texto/fotos, destino, aprobación de RR.HH.,

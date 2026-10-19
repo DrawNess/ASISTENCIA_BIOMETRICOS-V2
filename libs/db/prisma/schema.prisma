@@ -1417,6 +1417,8 @@ model Anuncio {
   // Anuncio de evento (como el tablon de Bizneo): fecha y lugar opcionales
   eventoFecha DateTime? @map("evento_fecha") @db.Timestamptz(6)
   eventoLugar String?   @map("evento_lugar")
+  /// El evento puede ir entre dos fechas: termina ese dia (null = el mismo dia de eventoFecha).
+  eventoHasta DateTime? @map("evento_hasta") @db.Timestamptz(6)
   /// Lectura obligatoria (ADR-075): cada persona confirma que lo leyo (AnuncioLectura).
   lecturaObligatoria Boolean @default(false) @map("lectura_obligatoria")
   /// Encuesta (ADR-075): tiene opciones; `encuestaCierra` dice hasta cuando se vota (null = sin cierre).

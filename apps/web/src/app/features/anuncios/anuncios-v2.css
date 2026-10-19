@@ -1710,3 +1710,22 @@
   height: 24px;
   box-shadow: 0 0 0 1px var(--gx-borde-control) inset;
 }
+
+/* El evento en el editor: el calendario de Solicitudes a la izquierda, hora y lugar a la derecha (2026-10-19) */
+.an-evento-editor {
+  display: grid;
+  grid-template-columns: minmax(250px, 330px) minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 12px;
+}
+.an-evento-datos {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .an-evento-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

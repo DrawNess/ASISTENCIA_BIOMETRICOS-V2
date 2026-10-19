@@ -44,6 +44,8 @@ const anuncioSchema = z.object({
   fotos: z.array(fotoSchema).max(4).optional(),
   eventoFecha: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/).nullish(),
   eventoLugar: z.string().trim().max(200).nullish(),
+  /** El evento puede ir entre dos fechas: el ultimo dia (opcional). */
+  eventoHasta: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/).nullish(),
   /** Lectura obligatoria y encuesta (ADR-075). */
   lecturaObligatoria: z.boolean().optional(),
   encuesta: z

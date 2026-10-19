@@ -1,0 +1,129 @@
+/* El calendario de Solicitudes (permisos-v2 .pn-cal), como pieza suelta */
+:host {
+  display: block;
+}
+.cr {
+  border: 1px solid #e2e6ee;
+  border-radius: 14px;
+  padding: 12px;
+  background: #ffffff;
+}
+.cr-cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.cr-cab strong {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--gx-texto, #1b1b1f);
+}
+.cr-flecha {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--gx-texto, #1b1b1f);
+  cursor: pointer;
+}
+.cr-flecha:hover {
+  background: #eef2f8;
+}
+.cr-g7 {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+  text-align: center;
+}
+.cr-g7 b {
+  height: 22px;
+  line-height: 22px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--gx-gris, #6b6a70);
+}
+.cr-g7 button,
+.cr-g7 .cr-e {
+  position: relative;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gx-texto, #1b1b1f);
+}
+.cr-g7 button {
+  cursor: pointer;
+}
+.cr-g7 button:hover {
+  background: #eef2f8;
+}
+.cr-g7 button:disabled {
+  color: #c3c5cc;
+  cursor: default;
+  background: transparent;
+}
+.cr-g7 .cr-finde {
+  color: #a3a8b4;
+}
+.cr-g7 .cr-hoy {
+  box-shadow: inset 0 0 0 1.5px var(--gx-azul-borde, #bfd4fb);
+}
+.cr-g7 .cr-sel {
+  background: var(--gx-azul-suave, #e3edff);
+  color: var(--gx-azul, #0b4db5);
+  border-radius: 0;
+}
+.cr-g7 .cr-inicio {
+  border-radius: 10px 0 0 10px;
+}
+.cr-g7 .cr-fin {
+  border-radius: 0 10px 10px 0;
+}
+.cr-g7 .cr-inicio.cr-fin {
+  border-radius: 10px;
+}
+.cr-g7 .cr-inicio,
+.cr-g7 .cr-fin {
+  background: var(--gx-azul, #0b4db5);
+  color: #ffffff;
+}
+.cr-g7 .cr-inicio:hover,
+.cr-g7 .cr-fin:hover {
+  background: var(--gx-azul-hover, #083a8a);
+}
+.cr-pie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  min-height: 24px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gx-gris, #6b6a70);
+}
+.cr-elegido {
+  color: var(--gx-azul, #0b4db5);
+  font-size: 13px;
+  font-weight: 800;
+}
+.cr-borrar {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--gx-gris, #6b6a70);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cr-borrar:hover {
+  color: var(--gx-azul, #0b4db5);
+  text-decoration: underline;
+}

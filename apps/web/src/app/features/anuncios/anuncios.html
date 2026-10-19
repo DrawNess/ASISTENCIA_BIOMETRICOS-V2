@@ -154,7 +154,7 @@
               <span class="an-evento-fecha an-evento-fecha-chica" aria-hidden="true"><span>{{ mesDe(fev) }}</span><strong>{{ diaDe(fev) }}</strong></span>
               <span class="an-prox-texto">
                 <strong>{{ e.titulo }}</strong>
-                <span>{{ conHora(fev) ? (fev | date: 'HH:mm') : 'Todo el día' }}@if (e.eventoLugar) { · {{ e.eventoLugar }} }</span>
+                <span>@if (e.eventoHasta; as h) { hasta el {{ diaDe(h) }} {{ mesDe(h) }} · }{{ conHora(fev) ? (fev | date: 'HH:mm') : 'Todo el día' }}@if (e.eventoLugar) { · {{ e.eventoLugar }} }</span>
               </span>
               @if (e.enMiAgenda) {
                 <i class="pi pi-check-circle an-en-agenda" title="Ya está en tu agenda"></i>
@@ -390,21 +390,21 @@
         <span class="text-gx-muted text-xs">(la gente lo puede sumar a su agenda)</span>
       </div>
       @if (esEvento) {
-        <div class="mt-3 grid gap-3 sm:grid-cols-[1fr_8rem_1.4fr]">
-          <div class="flex flex-col gap-1.5">
-            <label class="text-gx-muted text-xs font-semibold" for="anEvFecha">Fecha</label>
-            <input type="date" pInputText id="anEvFecha" [(ngModel)]="eventoFecha" />
-          </div>
-          <div class="flex flex-col gap-1.5">
-            <label class="text-gx-muted text-xs font-semibold" for="anEvHora">Hora</label>
-            <input type="time" pInputText id="anEvHora" [(ngModel)]="eventoHora" />
-          </div>
-          <div class="flex flex-col gap-1.5">
-            <label class="text-gx-muted text-xs font-semibold" for="anEvLugar">Lugar</label>
-            <input pInputText id="anEvLugar" maxlength="200" [(ngModel)]="eventoLugar" placeholder="Ej. Sala grande" />
+        <!-- El calendario de Solicitudes: un día, o el primero y el último si dura más (2026-10-19) -->
+        <div class="an-evento-editor">
+          <app-calendario-rango [desde]="eventoFecha || null" [hasta]="eventoHasta || null" (cambio)="cambiarFechasEvento($event)" />
+          <div class="an-evento-datos">
+            <div class="flex flex-col gap-1.5">
+              <label class="text-gx-muted text-xs font-semibold" for="anEvHora">Hora</label>
+              <input type="time" pInputText id="anEvHora" [(ngModel)]="eventoHora" />
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <label class="text-gx-muted text-xs font-semibold" for="anEvLugar">Lugar</label>
+              <input pInputText id="anEvLugar" maxlength="200" [(ngModel)]="eventoLugar" placeholder="Ej. Sala grande" />
+            </div>
+            <p class="text-gx-muted text-[0.7rem]">Si dura más de un día, toca el primero y el último. Sin hora es de todo el día. Si después cambias la fecha, la agenda de quienes lo sumaron se actualiza sola.</p>
           </div>
         </div>
-        <p class="text-gx-muted mt-1.5 text-[0.7rem]">Sin hora es de todo el dia. Si despues cambias la fecha, la agenda de quienes lo sumaron se actualiza sola.</p>
       }
     </div>
 

@@ -54,3 +54,28 @@ export function urlFotoAnuncio(fotoId: number, creado: string, vista = false): s
   const v = Number.isNaN(t) ? '0' : t.toString(36);
   return `/api/v1/anuncios/fotos/${fotoId}?${vista ? 'tam=vista&' : ''}v=${v}`;
 }
+
+const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+/** La misma fecha de calendario (en la hora local). */
+export function mismoDia(a: string, b: string): boolean {
+  const x = new Date(a);
+  const y = new Date(b);
+  return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate();
+}
+
+/** Los días del evento: "23 oct"; entre dos fechas, "23 – 25 oct" o "30 oct – 2 nov". */
+export function diasEvento(desde: string, hasta?: string | null): string {
+  const d = new Date(desde);
+  const dm = (x: Date) => `${x.getDate()} ${MESES_CORTOS[x.getMonth()]}`;
+  if (!hasta || mismoDia(desde, hasta)) return dm(d);
+  const h = new Date(hasta);
+  return d.getMonth() === h.getMonth() && d.getFullYear() === h.getFullYear() ? `${d.getDate()} – ${dm(h)}` : `${dm(d)} – ${dm(h)}`;
+}
+
+/** El final del último día del evento (o del único): hasta ahí está "en curso". */
+export function finDeEvento(desde: string, hasta?: string | null): Date {
+  const f = new Date(hasta ?? desde);
+  f.setHours(23, 59, 59, 999);
+  return f;
+}

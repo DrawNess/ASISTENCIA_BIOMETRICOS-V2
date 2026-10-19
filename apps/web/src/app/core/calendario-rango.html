@@ -1,0 +1,44 @@
+@let cal = calendario();
+<div class="cr">
+  <div class="cr-cab">
+    <button type="button" class="cr-flecha" aria-label="Mes anterior" (click)="moverMes(-1)">
+      <i aria-hidden="true" class="pi pi-chevron-left"></i>
+    </button>
+    <strong>{{ cal.titulo }}</strong>
+    <button type="button" class="cr-flecha" aria-label="Mes siguiente" (click)="moverMes(1)">
+      <i aria-hidden="true" class="pi pi-chevron-right"></i>
+    </button>
+  </div>
+  <div class="cr-g7" role="group" [attr.aria-label]="'Días de ' + cal.titulo">
+    @for (d of ['L', 'M', 'M', 'J', 'V', 'S', 'D']; track $index) {
+      <b aria-hidden="true">{{ d }}</b>
+    }
+    @for (v of cal.vacios; track $index) {
+      <span class="cr-e"></span>
+    }
+    @for (d of cal.dias; track d.fecha) {
+      <button
+        type="button"
+        [class.cr-finde]="d.finde"
+        [class.cr-sel]="d.elegido"
+        [class.cr-inicio]="d.inicio"
+        [class.cr-fin]="d.fin"
+        [class.cr-hoy]="d.hoy"
+        [disabled]="d.bloqueado"
+        [attr.aria-pressed]="d.elegido"
+        [attr.aria-label]="etiqueta(d.fecha)"
+        (click)="elegir(d.fecha)"
+      >
+        {{ d.dia }}
+      </button>
+    }
+  </div>
+  <div class="cr-pie">
+    @if (desde()) {
+      <span class="cr-elegido">{{ resumen() }}</span>
+      <button type="button" class="cr-borrar" (click)="borrar()">Borrar</button>
+    } @else {
+      <span class="cr-ayuda">Toca el primer y el último día; si es uno solo, tócalo una vez.</span>
+    }
+  </div>
+</div>

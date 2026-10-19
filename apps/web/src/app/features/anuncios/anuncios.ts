@@ -22,6 +22,7 @@ import { EncuadreFoto } from './encuadre-foto';
 import { CENTRADO, estiloEncuadre, urlFotoAnuncio, type Encuadre } from './formato-anuncio';
 import { pleno } from '../../core/colores';
 import { Avatar } from '../../core/avatar';
+import { CalendarioRango } from '../../core/calendario-rango';
 
 const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -80,6 +81,7 @@ interface FotoLista {
   selector: 'app-anuncios',
   imports: [
     Avatar,
+    CalendarioRango,
     DatePipe,
     FormsModule,
     ButtonModule,
@@ -162,6 +164,8 @@ export class Anuncios implements OnInit {
   esEvento = false;
   eventoFecha = '';
   eventoHora = '19:00';
+  /** El evento puede ir entre dos fechas (YYYY-MM-DD); vacío = el mismo día. */
+  eventoHasta = '';
   eventoLugar = '';
   /** Lectura obligatoria y encuesta (ADR-075). */
   lecturaObligatoria = false;
@@ -452,6 +456,12 @@ export class Anuncios implements OnInit {
     ...this.destinos().areas.map((a) => ({ label: a.nombre, value: a.id })),
   ]);
 
+  /** El calendario del evento (el de Solicitudes): primer toque "desde", segundo "hasta". */
+  cambiarFechasEvento(e: { desde: string | null; hasta: string | null }): void {
+    this.eventoFecha = e.desde ?? '';
+    this.eventoHasta = e.hasta ?? '';
+  }
+
   /** Atajo del composer: publicar directamente como evento. */
   nuevoEvento(): void {
     this.nuevo();
@@ -493,6 +503,7 @@ export class Anuncios implements OnInit {
     this.encuadresExistentes = {};
     this.esEvento = false;
     this.eventoFecha = '';
+    this.eventoHasta = '';
     this.eventoHora = '19:00';
     this.eventoLugar = '';
     this.lecturaObligatoria = false;
@@ -527,10 +538,12 @@ export class Anuncios implements OnInit {
     if (a.eventoFecha) {
       const d = new Date(a.eventoFecha);
       const dos = (n: number) => String(n).padStart(2, '0');
-      this.eventoFecha = `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
+      this.eventoFecha = diaIso(d);
+      this.eventoHasta = a.eventoHasta ? diaIso(new Date(a.eventoHasta)) : '';
       this.eventoHora = d.getHours() || d.getMinutes() ? `${dos(d.getHours())}:${dos(d.getMinutes())}` : '';
     } else {
       this.eventoFecha = '';
+      this.eventoHasta = '';
       this.eventoHora = '19:00';
     }
     this.eventoLugar = a.eventoLugar ?? '';
@@ -703,6 +716,9 @@ export class Anuncios implements OnInit {
       eventoFecha: conEvento
         ? new Date(`${this.eventoFecha}T${this.eventoHora || '00:00'}:00`).toISOString()
         : null,
+      // Entre dos fechas: el ultimo dia, a la misma hora (la API lo guarda como null si es el mismo dia)
+      eventoHasta:
+        conEvento && this.eventoHasta ? new Date(`${this.eventoHasta}T${this.eventoHora || '00:00'}:00`).toISOString() : null,
       eventoLugar: this.esEvento ? this.eventoLugar.trim() || null : null,
       ...(this.fotos.length ? { fotos: this.fotos.map((f) => ({ mime: f.mime, base64: f.base64, miniatura: f.mini || undefined, encuadre: f.encuadre })) } : {}),
       ...(a && this.fotosQuitar.size ? { fotosQuitar: [...this.fotosQuitar] } : {}),
@@ -789,4 +805,10 @@ function msg(e: unknown): string {
   return e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
     ? e.error.message
     : 'Algo salio mal';
+}
+
+/** Fecha local YYYY-MM-DD (de calendario, sin desplazar por zona horaria). */
+function diaIso(d: Date): string {
+  const dos = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
 }

@@ -7,7 +7,9 @@ import 'widgets.dart';
 /// `RangeCalendar` (seccion 7.9): resumen arriba, mes con flechas (de hoy
 /// hasta 3 meses adelante), dias de 38 con inicio y fin azules y franja
 /// `blueBg` entre medio. Primer toque: inicio; segundo: fin (si es anterior,
-/// pasa a ser el inicio); tercero: reinicia.
+/// pasa a ser el inicio); tercero: reinicia. Lo usan las solicitudes (dias
+/// habiles, sin fines de semana) y el evento de un anuncio (`permitirFinde`,
+/// dias corridos).
 class RangeCalendar extends StatefulWidget {
   const RangeCalendar({
     super.key,
@@ -18,6 +20,8 @@ class RangeCalendar extends StatefulWidget {
     this.minimo,
     this.medioDia = false,
     this.mesesAdelante = 3,
+    this.permitirFinde = false,
+    this.cuentaHabiles = true,
   });
 
   /// YYYY-MM-DD en la zona de la empresa.
@@ -29,6 +33,10 @@ class RangeCalendar extends StatefulWidget {
   final String? minimo;
   final bool medioDia;
   final int mesesAdelante;
+  /// Los sabados y domingos tambien se eligen (un evento puede caer en finde).
+  final bool permitirFinde;
+  /// El resumen cuenta dias habiles (solicitudes) o dias corridos (evento).
+  final bool cuentaHabiles;
   final void Function(String? desde, String? hasta) alCambiar;
 
   @override
@@ -60,6 +68,7 @@ class _RangeCalendarState extends State<RangeCalendar> {
     final a = widget.desde;
     final b = widget.hasta ?? widget.desde;
     final h = a == null ? -1 : habiles(a, b!);
+    final corridos = a == null ? 0 : deIso(b!).difference(deIso(a)).inDays + 1;
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
       decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: AppColors.line)),
@@ -97,7 +106,11 @@ class _RangeCalendarState extends State<RangeCalendar> {
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                         decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(999)),
                         child: Text(
-                          widget.medioDia ? 'medio día' : '$h ${h == 1 ? 'día hábil' : 'días hábiles'}',
+                          widget.medioDia
+                              ? 'medio día'
+                              : widget.cuentaHabiles
+                                  ? '$h ${h == 1 ? 'día hábil' : 'días hábiles'}'
+                                  : '$corridos ${corridos == 1 ? 'día' : 'días'}',
                           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.ink2),
                         ),
                       ),
@@ -137,7 +150,7 @@ class _RangeCalendarState extends State<RangeCalendar> {
                   final fecha = DateTime(base.year, base.month, d);
                   final ds = iso(fecha);
                   final we = esFinDeSemana(fecha);
-                  final dis = we || ds.compareTo(minD) < 0;
+                  final dis = (we && !widget.permitirFinde) || ds.compareTo(minD) < 0;
                   final esA = ds == a;
                   final esB = a != null && ds == b;
                   final enRango = a != null && b != null && ds.compareTo(a) > 0 && ds.compareTo(b) < 0;

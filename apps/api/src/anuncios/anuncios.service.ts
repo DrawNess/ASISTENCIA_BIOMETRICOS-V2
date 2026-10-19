@@ -43,6 +43,8 @@ export interface AnuncioInput {
   /** Anuncio de evento: fecha ISO y lugar (opcionales). */
   eventoFecha?: string | null;
   eventoLugar?: string | null;
+  /** El evento puede ir entre dos fechas: el ultimo dia (ISO, opcional). */
+  eventoHasta?: string | null;
   /** Lectura obligatoria (ADR-075): cada persona confirma que lo leyo. */
   lecturaObligatoria?: boolean;
   /** "Texto con fondo" (ADR-078): fondo de la marca o #rrggbb, y color del texto; null lo quita. */
@@ -105,7 +107,7 @@ export class AnunciosService {
         fijado: input.fijado ?? false,
         fondo: input.fondo ?? null,
         colorTexto: input.fondo ? (input.colorTexto ?? null) : null,
-        eventoFecha: input.eventoFecha ? new Date(input.eventoFecha) : null,
+        ...fechasDeEvento(input.eventoFecha ?? null, input.eventoHasta ?? null),
         eventoLugar: input.eventoLugar ?? null,
         lecturaObligatoria: input.lecturaObligatoria ?? false,
         encuestaCierra: input.encuesta?.cierra ? new Date(input.encuesta.cierra) : null,
@@ -205,8 +207,11 @@ export class AnunciosService {
     if (input.cuerpo !== undefined) data.cuerpo = input.cuerpo;
     if (input.fijado !== undefined) data.fijado = input.fijado;
     if (input.archivado !== undefined) data.archivado = input.archivado;
-    if (input.eventoFecha !== undefined) {
-      data.eventoFecha = input.eventoFecha ? new Date(input.eventoFecha) : null;
+    if (input.eventoFecha !== undefined || input.eventoHasta !== undefined) {
+      // Las dos fechas se validan juntas: la que no viene se conserva.
+      const fecha = input.eventoFecha !== undefined ? input.eventoFecha : anuncio.eventoFecha?.toISOString();
+      const hasta = input.eventoHasta !== undefined ? input.eventoHasta : anuncio.eventoHasta?.toISOString();
+      Object.assign(data, fechasDeEvento(fecha ?? null, hasta ?? null));
     }
     if (input.eventoLugar !== undefined) data.eventoLugar = input.eventoLugar;
     if (input.lecturaObligatoria !== undefined) data.lecturaObligatoria = input.lecturaObligatoria;
@@ -450,7 +455,7 @@ export class AnunciosService {
       titulo: anuncio.titulo,
       descripcion: resumenDe(anuncio.cuerpo),
       lugar: anuncio.eventoLugar,
-      ...rangoDeEvento(anuncio.eventoFecha, tz),
+      ...rangoDeEvento(anuncio.eventoFecha, anuncio.eventoHasta, tz),
       participantes: [],
       anuncioId: id,
     });
@@ -645,7 +650,11 @@ export class AnunciosService {
     if (filtro === 'noLeidos') y.push({ vistos: { none: { usuarioId: u.id } } }, { autorId: { not: u.id } });
     if (filtro === 'fijados') y.push({ fijado: true });
     if (filtro === 'eventos') y.push({ OR: [{ eventoFecha: { not: null } }, { eventoLugar: { not: null } }] });
-    if (filtro === 'proximos') y.push({ eventoFecha: { gte: inicioDeHoy(await this.zona(u.empresaId)) } });
+    if (filtro === 'proximos') {
+      // Tambien el que ya empezo y todavia no termina (evento entre dos fechas)
+      const hoy = inicioDeHoy(await this.zona(u.empresaId));
+      y.push({ OR: [{ eventoFecha: { gte: hoy } }, { eventoHasta: { gte: hoy } }] });
+    }
     if (filtro === 'mios') y.push({ autorId: u.id });
     if (filtro === 'guardados') y.push({ guardados: { some: { usuarioId: u.id } } });
     const texto = q?.trim();
@@ -758,6 +767,8 @@ export class AnunciosService {
       actualizado: a.actualizado,
       eventoFecha: a.eventoFecha,
       eventoLugar: a.eventoLugar,
+      /** El evento termina ese dia (null = el mismo dia). */
+      eventoHasta: a.eventoHasta,
       /** "Texto con fondo" (ADR-078). */
       fondo: a.fondo,
       colorTexto: a.colorTexto,
@@ -797,10 +808,12 @@ export class AnunciosService {
    */
   private async sincronizarAgendas(
     u: UsuarioSesion,
-    antes: { id: number; titulo: string; eventoFecha: Date | null; eventoLugar: string | null },
-    despues: { titulo: string; eventoFecha: Date | null; eventoLugar: string | null },
+    antes: { id: number; titulo: string; eventoFecha: Date | null; eventoHasta: Date | null; eventoLugar: string | null },
+    despues: { titulo: string; eventoFecha: Date | null; eventoHasta: Date | null; eventoLugar: string | null },
   ): Promise<void> {
-    const cambioFecha = (antes.eventoFecha?.getTime() ?? null) !== (despues.eventoFecha?.getTime() ?? null);
+    const cambioFecha =
+      (antes.eventoFecha?.getTime() ?? null) !== (despues.eventoFecha?.getTime() ?? null) ||
+      (antes.eventoHasta?.getTime() ?? null) !== (despues.eventoHasta?.getTime() ?? null);
     if (!cambioFecha && antes.eventoLugar === despues.eventoLugar && antes.titulo === despues.titulo) return;
     const vinculados = await this.prisma.client.evento.findMany({
       where: { anuncioId: antes.id, cancelado: false },
@@ -816,7 +829,7 @@ export class AnunciosService {
       return;
     }
     const tz = await this.zona(u.empresaId);
-    const r = rangoDeEvento(despues.eventoFecha, tz);
+    const r = rangoDeEvento(despues.eventoFecha, despues.eventoHasta, tz);
     for (const e of vinculados) {
       await this.prisma.client.evento.update({
         where: { id: e.id },
@@ -1025,18 +1038,41 @@ function columnasEncuadre(e?: Encuadre): { encuadreX: number; encuadreY: number;
  * La fecha del anuncio como evento de agenda: a las 00:00 de la empresa es
  * "todo el dia"; con hora, dura una hora.
  */
-function rangoDeEvento(fecha: Date, tz: string): { inicia: string; termina: string; todoElDia: boolean } {
+function rangoDeEvento(fecha: Date, hasta: Date | null, tz: string): { inicia: string; termina: string; todoElDia: boolean } {
   const local = new TZDate(fecha.getTime(), tz);
-  if (local.getHours() === 0 && local.getMinutes() === 0) {
-    const dos = (n: number) => String(n).padStart(2, '0');
-    const dia = `${local.getFullYear()}-${dos(local.getMonth() + 1)}-${dos(local.getDate())}`;
-    return { inicia: `${dia}T00:00:00Z`, termina: `${dia}T23:59:59Z`, todoElDia: true };
+  const dos = (n: number) => String(n).padStart(2, '0');
+  const diaDe = (d: TZDate) => `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
+  const todoElDia = local.getHours() === 0 && local.getMinutes() === 0;
+  if (todoElDia) {
+    // De dia entero: del primer dia al ultimo (o el mismo)
+    const fin = hasta ? new TZDate(hasta.getTime(), tz) : local;
+    return { inicia: `${diaDe(local)}T00:00:00Z`, termina: `${diaDe(fin)}T23:59:59Z`, todoElDia: true };
+  }
+  if (hasta) {
+    // Con hora y entre dos fechas: empieza a esa hora y termina al final del ultimo dia
+    const fin = new TZDate(hasta.getTime(), tz);
+    fin.setHours(23, 59, 59, 0);
+    return { inicia: fecha.toISOString(), termina: new Date(fin.getTime()).toISOString(), todoElDia: false };
   }
   return {
     inicia: fecha.toISOString(),
     termina: new Date(fecha.getTime() + 60 * 60 * 1000).toISOString(),
     todoElDia: false,
   };
+}
+
+/**
+ * Las fechas del evento para guardar: sin fecha de inicio no hay "hasta"; el
+ * "hasta" del mismo dia se guarda como null; antes del inicio, 400.
+ */
+function fechasDeEvento(fecha: string | null, hasta: string | null): { eventoFecha: Date | null; eventoHasta: Date | null } {
+  if (!fecha) return { eventoFecha: null, eventoHasta: null };
+  const inicio = new Date(fecha);
+  if (!hasta) return { eventoFecha: inicio, eventoHasta: null };
+  const fin = new Date(hasta);
+  if (fin.getTime() < inicio.getTime()) throw new BadRequestException('El evento no puede terminar antes de empezar');
+  // Los clientes mandan el "hasta" con la misma hora que el inicio: iguales = un solo dia
+  return { eventoFecha: inicio, eventoHasta: fin.getTime() === inicio.getTime() ? null : fin };
 }
 
 /** Las 00:00 de hoy en la zona de la empresa. */

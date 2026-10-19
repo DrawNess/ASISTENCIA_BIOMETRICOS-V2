@@ -3576,6 +3576,19 @@ de Anuncios, fase 3, `31_PLAN_ANUNCIOS_RED_SOCIAL.md`).
   grande, y la letra baja con el largo. En la web los colores propios se
   eligen con el selector del navegador; en la app, con muestras.
 - Migración `20261019170000_anuncio_fondo`.
+- **Ajustes tras la revisión del usuario (la misma tarde):** en el tablón
+  del Inicio el texto con fondo llena el marco (antes quedaba como una
+  franja) y el solo texto va sobre un fondo suave de la marca con una
+  comilla de adorno: corto, centrado y grande; largo, desde arriba y se
+  desvanece abajo. El detalle con foto o video es más grande (hasta el 94 %
+  del ancho y el 88 % del alto de la ventana). Y el **evento puede ir entre
+  dos fechas**: `anuncio.evento_hasta` (migración
+  `20261019200000_anuncio_evento_hasta`; null = el mismo día; la API rechaza
+  un "hasta" anterior al inicio), el editor usa el calendario de Solicitudes
+  (web `<app-calendario-rango>`, app `RangeCalendar` con fines de semana y
+  días corridos), se muestra "23 – 25 oct" / "Del viernes 23 al domingo 25 de
+  octubre", dice "en curso" mientras dura, el filtro Próximos lo incluye
+  hasta que termina y la agenda de quienes lo sumaron abarca todos los días.
 
 **Consecuencias.** La guía es por tipo, pero lo que ya se publicó no cambia.
 Los avisos por tipo ("X publicó un evento…") son la fase 5. Una app vieja

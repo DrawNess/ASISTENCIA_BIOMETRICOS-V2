@@ -6,7 +6,7 @@ import { EMOJIS, type AnuncioDto } from '../anuncios/anuncio-card';
 import { Encuesta } from '../anuncios/encuesta';
 import { TextoFondo } from '../anuncios/texto-fondo';
 import { ReaccionesAnuncio, type Reaccion } from '../anuncios/reacciones';
-import { estiloEncuadre, partesTexto, urlFotoAnuncio } from '../anuncios/formato-anuncio';
+import { diasEvento, estiloEncuadre, partesTexto, urlFotoAnuncio } from '../anuncios/formato-anuncio';
 
 const YOUTUBE = /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]{11})/;
 const PALETA = ['#0b4db5', '#29a8e0', '#21b0a0', '#c98a00', '#e0782f', '#3fa34d', '#6a3fd1', '#d1435b'];
@@ -116,10 +116,10 @@ export class TablonInicio {
       .trim();
   }
 
-  /** "9 oct · 11:30" (sin hora si es de todo el dia). */
-  fechaEvento(iso: string): string {
+  /** "9 oct · 11:30" (sin hora si es de todo el dia); entre dos fechas, "9 – 11 oct". */
+  fechaEvento(iso: string, hasta: string | null): string {
     const d = new Date(iso);
-    const base = `${d.getDate()} ${MESES[d.getMonth()]}`;
+    const base = diasEvento(iso, hasta);
     if (d.getHours() === 0 && d.getMinutes() === 0) return base;
     return `${base} · ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   }

@@ -88,11 +88,19 @@ class _TablonCardState extends ConsumerState<TablonCard> {
     }
   }
 
+  /// "23 oct · 11:30"; entre dos fechas, "23 – 25 oct · 11:30"; sin hora si es de todo el dia.
+  String _fechaEvento() {
+    final d = DateTime.parse(a.eventoFecha!).toLocal();
+    final h = a.eventoHasta == null ? d : DateTime.parse(a.eventoHasta!).toLocal();
+    final dias = iso(h) != iso(d) ? rangoCorto(iso(d), iso(h)) : diaMes(iso(d));
+    return d.hour != 0 || d.minute != 0 ? '$dias · ${hora(a.eventoFecha!)}' : dias;
+  }
+
   @override
   Widget build(BuildContext context) {
     final api = ref.watch(apiProvider);
     final chips = <(IconData, String)>[
-      if (a.eventoFecha != null) (Icons.calendar_today_outlined, '${diaMes(iso(DateTime.parse(a.eventoFecha!).toLocal()))} · ${hora(a.eventoFecha!)}'),
+      if (a.eventoFecha != null) (Icons.calendar_today_outlined, _fechaEvento()),
       if (a.eventoLugar != null) (Icons.place_outlined, a.eventoLugar!),
       if (a.area != null) (Icons.groups_outlined, a.area!),
     ];

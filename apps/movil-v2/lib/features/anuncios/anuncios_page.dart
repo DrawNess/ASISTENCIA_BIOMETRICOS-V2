@@ -15,6 +15,7 @@ import '../../core/data/sesion.dart';
 import '../../core/preferencias.dart';
 import '../../core/uso.dart';
 import '../../core/utils/fechas.dart';
+import '../../core/widgets/range_calendar.dart';
 import '../../core/widgets/widgets.dart';
 import '../historias/story_viewer.dart';
 import 'anuncios_repo.dart';
@@ -869,12 +870,27 @@ class _CajaEvento extends StatelessWidget {
   final Anuncio anuncio;
   final VoidCallback alAsistir;
 
-  String? _faltan(DateTime d) {
-    final dif = d.difference(DateTime.now());
-    if (dif.isNegative) return null;
-    if (dif.inMinutes < 60) return 'faltan ${dif.inMinutes} min';
-    if (dif.inHours < 48) return 'faltan ${dif.inHours} h';
-    return 'faltan ${dif.inDays} días';
+  /// El ultimo dia del evento (o el unico), en hora local.
+  DateTime _ultimoDia(DateTime d) => anuncio.eventoHasta == null ? d : DateTime.parse(anuncio.eventoHasta!).toLocal();
+
+  /// "faltan 4 días", "en curso" (ya empezo y no termino) o nada si ya paso.
+  String? _estado(DateTime d) {
+    final ahora = DateTime.now();
+    if (ahora.isBefore(d)) {
+      final dif = d.difference(ahora);
+      if (dif.inMinutes < 60) return 'faltan ${dif.inMinutes} min';
+      if (dif.inHours < 48) return 'faltan ${dif.inHours} h';
+      return 'faltan ${dif.inDays} días';
+    }
+    final h = _ultimoDia(d);
+    return ahora.isAfter(DateTime(h.year, h.month, h.day, 23, 59, 59)) ? null : 'en curso';
+  }
+
+  /// "Hoy · 11:30"; entre dos fechas, "23 – 25 oct · 11:30"; sin hora si es de todo el dia.
+  String _cuando(DateTime d) {
+    final h = _ultimoDia(d);
+    final dias = iso(h) != iso(d) ? rangoCorto(iso(d), iso(h)) : cuandoDia(d, DateTime.now());
+    return d.hour != 0 || d.minute != 0 ? '$dias · ${hora(anuncio.eventoFecha!)}' : dias;
   }
 
   @override
@@ -882,7 +898,7 @@ class _CajaEvento extends StatelessWidget {
     final d = DateTime.parse(anuncio.eventoFecha!).toLocal();
     final detalles = [
       ?anuncio.eventoLugar,
-      ?_faltan(d),
+      ?_estado(d),
       if (anuncio.van > 0) '${anuncio.van} ${anuncio.van == 1 ? 'va' : 'van'}',
     ].join(' · ');
     return Container(
@@ -906,7 +922,7 @@ class _CajaEvento extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('${cuandoDia(d, DateTime.now())} · ${hora(anuncio.eventoFecha!)}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                Text(_cuando(d), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
                 if (detalles.isNotEmpty) Text(detalles, style: const TextStyle(fontSize: 12.5, color: AppColors.mute), maxLines: 2, overflow: TextOverflow.ellipsis),
               ],
             ),
@@ -1048,7 +1064,9 @@ class _PublicarState extends State<_Publicar> {
   int? _areaId;
   bool _empresa = true;
   late bool _evento = widget.evento;
-  DateTime? _fecha;
+  /// Las fechas del evento (YYYY-MM-DD): el primer dia y, si dura mas, el ultimo.
+  String? _desde;
+  String? _hasta;
   TimeOfDay _hora = const TimeOfDay(hour: 10, minute: 0);
   late bool _encuesta = widget.encuesta;
   final _opciones = [TextEditingController(), TextEditingController()];
@@ -1119,7 +1137,16 @@ class _PublicarState extends State<_Publicar> {
     setState(() => _enviando = true);
     try {
       DateTime? cuando;
-      if (_evento && _fecha != null) cuando = DateTime(_fecha!.year, _fecha!.month, _fecha!.day, _hora.hour, _hora.minute);
+      DateTime? hastaCuando;
+      if (_evento && _desde != null) {
+        final d = deIso(_desde!);
+        cuando = DateTime(d.year, d.month, d.day, _hora.hour, _hora.minute);
+        if (_hasta != null) {
+          // El ultimo dia, a la misma hora (la API lo guarda como null si es el mismo dia)
+          final h = deIso(_hasta!);
+          hastaCuando = DateTime(h.year, h.month, h.day, _hora.hour, _hora.minute);
+        }
+      }
       await widget.ref.read(apiProvider).post('/anuncios', {
         'titulo': titulo,
         'cuerpo': mensaje,
@@ -1129,6 +1156,7 @@ class _PublicarState extends State<_Publicar> {
         if (conFondo) 'colorTexto': _colorTexto,
         if (_fotos.isNotEmpty) 'fotos': [for (final f in _fotos) {'mime': 'image/jpeg', 'base64': base64Encode(f)}],
         if (cuando != null) 'eventoFecha': cuando.toUtc().toIso8601String(),
+        if (hastaCuando != null) 'eventoHasta': hastaCuando.toUtc().toIso8601String(),
         if (_evento && _lugar.text.trim().isNotEmpty) 'eventoLugar': _lugar.text.trim(),
         if (_encuesta)
           'encuesta': {
@@ -1234,28 +1262,29 @@ class _PublicarState extends State<_Publicar> {
         ),
         if (_evento) ...[
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: Boton(
-                  _fecha == null ? 'Fecha' : diaCortoMayus(iso(_fecha!)),
-                  alTocar: () async {
-                    final d = await showDatePicker(context: context, initialDate: DateTime.now(), firstDate: DateTime.now().subtract(const Duration(days: 1)), lastDate: DateTime(2035));
-                    if (d != null) setState(() => _fecha = d);
-                  },
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Boton(
-                  '${_hora.hour.toString().padLeft(2, '0')}:${_hora.minute.toString().padLeft(2, '0')}',
-                  alTocar: () async {
-                    final h = await showTimePicker(context: context, initialTime: _hora);
-                    if (h != null) setState(() => _hora = h);
-                  },
-                ),
-              ),
-            ],
+          // El calendario de Solicitudes: un dia, o el primero y el ultimo si dura mas (2026-10-19)
+          RangeCalendar(
+            hoy: iso(DateTime.now()),
+            desde: _desde,
+            hasta: _hasta,
+            permitirFinde: true,
+            cuentaHabiles: false,
+            mesesAdelante: 12,
+            alCambiar: (a, b) => setState(() {
+              _desde = a;
+              _hasta = b;
+            }),
+          ),
+          const SizedBox(height: 10),
+          Campo(
+            etiqueta: 'Hora',
+            child: Boton(
+              '${_hora.hour.toString().padLeft(2, '0')}:${_hora.minute.toString().padLeft(2, '0')}',
+              alTocar: () async {
+                final h = await showTimePicker(context: context, initialTime: _hora);
+                if (h != null) setState(() => _hora = h);
+              },
+            ),
           ),
           const SizedBox(height: 10),
           Campo(etiqueta: 'Lugar', child: Entrada(controlador: _lugar, hint: 'Sala de reuniones')),

@@ -854,6 +854,7 @@ class Anuncio {
     required this.creado,
     required this.eventoFecha,
     required this.eventoLugar,
+    required this.eventoHasta,
     required this.autor,
     required this.autorFoto,
     required this.area,
@@ -885,6 +886,7 @@ class Anuncio {
     creado: texto(j['creado']) ?? '',
     eventoFecha: texto(j['eventoFecha']),
     eventoLugar: texto(j['eventoLugar']),
+    eventoHasta: texto(j['eventoHasta']),
     autor: texto(mapa(j['autor'])?['nombreCompleto']) ?? texto(mapa(j['autor'])?['email']) ?? '',
     autorFoto: texto(mapa(j['autor'])?['fotoUrl']),
     area: texto(mapa(j['area'])?['nombre']),
@@ -931,6 +933,8 @@ class Anuncio {
   final String creado;
   final String? eventoFecha;
   final String? eventoLugar;
+  /// El evento termina ese dia (null = el mismo dia).
+  final String? eventoHasta;
   final String autor;
   final String? autorFoto;
   final String? area;
@@ -980,6 +984,7 @@ class Anuncio {
     creado: creado,
     eventoFecha: eventoFecha,
     eventoLugar: eventoLugar,
+    eventoHasta: eventoHasta,
     autor: autor,
     autorFoto: autorFoto,
     area: area,

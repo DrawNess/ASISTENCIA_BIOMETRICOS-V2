@@ -28,13 +28,17 @@
   </div>
 } @else if (texto && !a.encuesta) {
   @let pt = partesTexto(texto);
+  <!-- Solo texto: el mismo marco, con un fondo suave de la marca; corto va centrado y grande,
+       largo arranca arriba y se desvanece abajo (2026-10-19) -->
   <div class="iv-texto-marco" [class.iv-texto-corto]="pt.corto" role="button" tabindex="0" [attr.aria-label]="'Leer ' + a.titulo" (click)="ver()" (keydown.enter)="ver()">
-    @if (pt.lead) {
-      <p class="iv-texto-lead">{{ pt.lead }}</p>
-    }
-    @if (pt.resto) {
-      <p class="iv-texto-resto">{{ pt.resto }}</p>
-    }
+    <div class="iv-texto-cuerpo">
+      @if (pt.lead) {
+        <p class="iv-texto-lead">{{ pt.lead }}</p>
+      }
+      @if (pt.resto) {
+        <p class="iv-texto-resto">{{ pt.resto }}</p>
+      }
+    </div>
   </div>
 }
 
@@ -66,7 +70,7 @@
 @if (a.eventoFecha || a.eventoLugar) {
   <div class="iv-anuncio-evento">
     @if (a.eventoFecha; as fev) {
-      <span><i class="pi pi-calendar"></i>{{ fechaEvento(fev) }}</span>
+      <span><i class="pi pi-calendar"></i>{{ fechaEvento(fev, a.eventoHasta ?? null) }}</span>
     }
     @if (a.eventoLugar; as lugar) {
       <span><i class="pi pi-map-marker"></i>{{ lugar }}</span>

@@ -24,7 +24,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { MenuModule } from 'primeng/menu';
 import { ApiService } from '../../core/api.service';
 import { pleno, suave } from '../../core/colores';
-import { estiloEncuadre, partesTexto, urlFotoAnuncio } from './formato-anuncio';
+import { estiloEncuadre, partesTexto, urlFotoAnuncio, diasEvento, finDeEvento, mismoDia } from './formato-anuncio';
 import { ReaccionesAnuncio, type Reaccion } from './reacciones';
 import { AuthService } from '../../core/auth.service';
 import { Avatar } from '../../core/avatar';
@@ -41,6 +41,8 @@ export interface AnuncioDto {
   actualizado?: string;
   eventoFecha: string | null;
   eventoLugar: string | null;
+  /** El evento termina ese día (null = el mismo día). */
+  eventoHasta?: string | null;
   /** fotoUrl: la foto corporativa del autor, si la subio. */
   autor: { id: number; nombreCompleto: string | null; email: string; fotoUrl?: string | null };
   area: { id: number; nombre: string; color: string | null } | null;
@@ -172,19 +174,20 @@ export class AnuncioCard {
     typeof window === 'undefined' ? { ancho: 1440, alto: 900 } : { ancho: window.innerWidth, alto: window.innerHeight },
   );
   /**
-   * El marco de la media en dos columnas, con la forma de la foto (o 16:9 el video): sin pasar
-   * del 82% del alto ni del ancho que deja el panel de 25rem. Si la foto es muy apaisada el alto
-   * no baja de 440 px (el panel necesita lugar) y si es muy vertical el ancho no baja de 320 px;
-   * ese sobrante lo llena la misma foto difuminada (2026-10-16).
+   * El marco de la media en dos columnas, con la forma de la foto (o 16:9 el video): grande como
+   * el detalle de Instagram, hasta el 94 % del ancho de la ventana (tope 1760 px, menos el panel
+   * de 25rem) y el 88 % del alto. Si la foto es muy apaisada el alto no baja de 560 px (el panel
+   * necesita lugar) y si es muy vertical el ancho no baja de 360 px; ese sobrante lo llena la
+   * misma foto difuminada (2026-10-16; agrandado el 2026-10-19).
    */
   readonly marco = computed(() => {
     if (!this.dosColumnas()) return null;
     const { ancho, alto } = this.ventana();
     const r = this.anuncio().fotos.length > 0 ? (this.proporcion() ?? 4 / 3) : 16 / 9;
-    const maxAncho = Math.min(ancho * 0.96 - 16, 1216) - 400;
-    const maxAlto = alto * 0.82;
-    const w = Math.max(Math.min(maxAncho, maxAlto * r), 320);
-    const h = Math.min(Math.max(w / r, Math.min(440, maxAlto)), maxAlto);
+    const maxAncho = Math.min(ancho * 0.94, 1760) - 400;
+    const maxAlto = alto * 0.88;
+    const w = Math.max(Math.min(maxAncho, maxAlto * r), 360);
+    const h = Math.min(Math.max(w / r, Math.min(560, maxAlto)), maxAlto);
     return { ancho: Math.round(w), alto: Math.round(h) };
   });
   /** En una columna (celular): la foto con su forma, entre 4:5 y 1.91:1. */
@@ -430,12 +433,48 @@ export class AnuncioCard {
     return `${n[0]!.toUpperCase()}${n.slice(1)} ${d.getDate()}`;
   }
 
+  /** "Viernes 23"; entre dos fechas, "Viernes 23 – Domingo 25". */
+  cuandoEvento(): string {
+    const a = this.anuncio();
+    if (!a.eventoFecha) return '';
+    const h = a.eventoHasta;
+    return h && !mismoDia(a.eventoFecha, h) ? `${this.cuandoDia(a.eventoFecha)} – ${this.cuandoDia(h)}` : this.cuandoDia(a.eventoFecha);
+  }
+
+  /** "23 oct"; entre dos fechas, "23 – 25 oct" o "30 oct – 2 nov". */
+  diasEvento(): string {
+    const a = this.anuncio();
+    return a.eventoFecha ? diasEvento(a.eventoFecha, a.eventoHasta) : '';
+  }
+
+  /** "Viernes 23 de octubre"; entre dos fechas, "Del viernes 23 al domingo 25 de octubre". */
+  fechaLargaEvento(): string {
+    const a = this.anuncio();
+    if (!a.eventoFecha) return '';
+    const h = a.eventoHasta;
+    if (!h || mismoDia(a.eventoFecha, h)) return this.fechaLarga(a.eventoFecha);
+    const d = new Date(a.eventoFecha);
+    const f = new Date(h);
+    const diaDe = (x: Date) => `${DIAS[x.getDay()]} ${x.getDate()}`;
+    if (d.getMonth() === f.getMonth() && d.getFullYear() === f.getFullYear()) return `Del ${diaDe(d)} al ${diaDe(f)} de ${MESES[f.getMonth()]}`;
+    return `Del ${diaDe(d)} de ${MESES[d.getMonth()]} al ${diaDe(f)} de ${MESES[f.getMonth()]}`;
+  }
+
+  /** "faltan 4 días", "en curso" (ya empezó y no terminó) o nada si ya pasó. */
+  estadoEvento(): string | null {
+    const a = this.anuncio();
+    if (!a.eventoFecha) return null;
+    const inicio = new Date(a.eventoFecha);
+    if (Date.now() < inicio.getTime()) return this.faltan(inicio);
+    return Date.now() <= finDeEvento(a.eventoFecha, a.eventoHasta).getTime() ? 'en curso' : null;
+  }
+
   /** "Comedor · faltan 4 días · 3 van". */
   detalleEvento(): string {
     const a = this.anuncio();
     const partes: string[] = [];
     if (a.eventoLugar) partes.push(a.eventoLugar);
-    const falta = a.eventoFecha ? this.faltan(new Date(a.eventoFecha)) : null;
+    const falta = this.estadoEvento();
     if (falta) partes.push(falta);
     const van = a.van ?? 0;
     if (van > 0) partes.push(`${van} ${van === 1 ? 'va' : 'van'}`);

@@ -39,7 +39,7 @@
         @if (anuncio().eventoFecha; as fechaEv) {
           <span class="border-gx-primary/30 text-gx-primary bg-gx-primary/5 flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold">
             <i class="pi pi-calendar text-[0.7rem]"></i>
-            {{ diaDe(fechaEv) }} {{ mesCorto(fechaEv) }}@if (conHora(fechaEv)) { · {{ fechaEv | date: 'HH:mm' }} }
+            {{ diasEvento() }}@if (conHora(fechaEv)) { · {{ fechaEv | date: 'HH:mm' }} }
           </span>
         }
         @if (anuncio().eventoLugar; as lugarEv) {
@@ -248,12 +248,12 @@
         <div class="an-evm">
           <span class="an-evm-cal" aria-hidden="true"><span>{{ mesCorto(fev) }}</span><strong>{{ diaDe(fev) }}</strong></span>
           <span class="an-evm-texto">
-            <strong>{{ cuandoDia(fev) }}@if (conHora(fev)) { · {{ fev | date: 'HH:mm' }}}</strong>
+            <strong>{{ cuandoEvento() }}@if (conHora(fev)) { · {{ fev | date: 'HH:mm' }}}</strong>
             @if (detalleEvento(); as det) {
               <small>{{ det }}</small>
             }
           </span>
-          @if (eventoPorVenir(fev) && !a.archivado) {
+          @if (eventoPorVenir(a.eventoHasta ?? fev) && !a.archivado) {
             @if (enAgenda()) {
               <button type="button" class="an-btn an-btn-hecho an-btn-mini" title="Ver en mi agenda" (click)="irAgenda()"><i class="pi pi-check"></i> Asistirás</button>
             } @else {
@@ -438,13 +438,13 @@
               <span class="text-gx-navy py-0.5 text-lg leading-tight font-bold">{{ diaDe(fev) }}</span>
             </span>
             <span class="min-w-0 flex-1">
-              <span class="text-gx-navy block text-sm font-bold">{{ fechaLarga(fev) }}</span>
+              <span class="text-gx-navy block text-sm font-bold">{{ fechaLargaEvento() }}</span>
               <span class="text-gx-muted block text-xs">
                 <i class="pi text-[0.6rem]" [class.pi-clock]="conHora(fev)" [class.pi-sun]="!conHora(fev)"></i>
                 {{ conHora(fev) ? (fev | date: 'HH:mm') : 'Todo el dia' }}@if (anuncio().eventoLugar; as lugar) { · <i class="pi pi-map-marker text-[0.6rem]"></i> {{ lugar }} }
               </span>
             </span>
-            @if (eventoPorVenir(fev) && !anuncio().archivado) {
+            @if (eventoPorVenir(anuncio().eventoHasta ?? fev) && !anuncio().archivado) {
               <!-- En la columna angosta (modo Instagram) el boton va en su propia fila -->
               <span class="flex" [class.basis-full]="dos" [class.justify-end]="dos">
                 @if (enAgenda()) {
