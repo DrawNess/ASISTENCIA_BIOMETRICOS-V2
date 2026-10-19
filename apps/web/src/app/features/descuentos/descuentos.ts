@@ -13,6 +13,7 @@ import { AuthService } from '../../core/auth.service';
 import { mesLargo } from '../permisos/permiso-vista';
 import { horasTexto, type HoraExtraDto } from '../permisos/hora-extra-vista';
 import { HorasExtraConfig } from '../configuracion/horas-extra-config';
+import { Avatar } from '../../core/avatar';
 
 type Estado = 'pendiente' | 'enviado' | 'error' | 'anulado' | 'fuera';
 
@@ -57,6 +58,9 @@ interface Persona {
   pin: string;
   sucursal: string;
   area: string | null;
+  /** Para la tarjeta del directorio (2026-10-19). */
+  cargo?: string | null;
+  fotoUrl?: string | null;
   erpEmpleado: string | null;
   sinMarcas: boolean;
   sancion: {
@@ -117,7 +121,7 @@ const TIPO_DIA: Record<SancionDia['tipo'], string> = {
  */
 @Component({
   selector: 'app-descuentos',
-  imports: [FormsModule, RouterLink, ButtonModule, CheckboxModule, DialogModule, InputNumberModule, InputTextModule, HorasExtraConfig],
+  imports: [FormsModule, RouterLink, ButtonModule, CheckboxModule, DialogModule, InputNumberModule, InputTextModule, HorasExtraConfig, Avatar],
   templateUrl: './descuentos.html',
 })
 export class Descuentos implements OnInit {
@@ -149,6 +153,10 @@ export class Descuentos implements OnInit {
   readonly cargando = signal(false);
   readonly soloConDescuento = signal(true);
   readonly abierta = signal<number | null>(null);
+  /** El buscador del directorio (nombre, cargo, área o sucursal). */
+  readonly busqueda = signal('');
+  /** La persona abierta en el detalle (el modal del directorio). */
+  readonly detalle = signal<Persona | null>(null);
 
   readonly ajustando = signal<Persona | null>(null);
   readonly diasAtrasos = signal<number | null>(null);
@@ -165,8 +173,73 @@ export class Descuentos implements OnInit {
   readonly filas = computed(() => {
     const d = this.datos();
     if (!d) return [];
-    return this.soloConDescuento() ? d.personas.filter((p) => this.tieneAlgo(p)) : d.personas;
+    const q = this.busqueda().trim().toLowerCase();
+    const base = this.soloConDescuento() ? d.personas.filter((p) => this.tieneAlgo(p)) : d.personas;
+    if (!q) return base;
+    return base.filter((p) => [p.nombre, p.cargo, p.area, p.sucursal, p.pin].some((x) => (x ?? '').toLowerCase().includes(q)));
   });
+
+  // ---------- el directorio y el detalle (2026-10-19) ----------
+
+  abrirDetalle(p: Persona): void {
+    this.detalle.set(p);
+  }
+
+  /** "JHAMMIL NESTOR" → "Jhammil Nestor". */
+  nombreBonito(p: Persona): string {
+    return p.nombre
+      .split(/\s+/)
+      .map((x) => (x === x.toUpperCase() ? x.charAt(0) + x.slice(1).toLocaleLowerCase('es') : x))
+      .join(' ');
+  }
+
+  /** "Cajero · Comercial · LPZ". */
+  subtituloDe(p: Persona): string {
+    return [p.cargo, p.area, p.sucursal].filter(Boolean).join(' · ');
+  }
+
+  seDescuenta(p: Persona): number {
+    return p.atrasos.final + p.inasistencias.final;
+  }
+
+  totalAdelantos(p: Persona): number {
+    return Math.round(p.adelantos.reduce((s, a) => s + a.pendiente, 0) * 100) / 100;
+  }
+
+  /** El estado en el ERP para la tarjeta: un punto con texto. */
+  estadoErp(p: Persona): { texto: string; clase: string } {
+    if (!this.mandable(p)) return { texto: 'Nada que mandar', clase: '' };
+    if (!p.erpEmpleado) return { texto: 'Sin emparejar con el ERP', clase: 'dc-estado-malo' };
+    const envios = this.enviosDe(p);
+    const conError = envios.some((e) => e.envio.estado === 'error');
+    const fuera = envios.some((e) => e.envio.estado === 'fuera');
+    const enviados = envios.filter((e) => e.envio.estado === 'enviado').length;
+    if (conError) return { texto: 'Con error al mandar', clase: 'dc-estado-malo' };
+    if (fuera) return { texto: 'Algo quedó fuera de la boleta', clase: 'dc-estado-aviso' };
+    if (envios.length > 0 && enviados === envios.length) return { texto: p.boleta?.confirmada ? 'En la boleta, confirmada' : 'En la planilla del ERP', clase: 'dc-estado-ok' };
+    if (enviados > 0) return { texto: `${enviados} de ${envios.length} en el ERP`, clase: 'dc-estado-aviso' };
+    if (p.boleta?.confirmada) return { texto: 'Boleta confirmada: ya no entra', clase: 'dc-estado-malo' };
+    return { texto: 'Por mandar a la planilla', clase: '' };
+  }
+
+  /** Cada concepto con su envío, para el detalle. */
+  enviosDe(p: Persona): Array<{ concepto: string; envio: Envio; detalle: string }> {
+    const lista: Array<{ concepto: string; envio: Envio; detalle: string }> = [];
+    if (p.atrasos.envio && p.atrasos.envio.estado !== 'pendiente') lista.push({ concepto: 'Atrasos', envio: p.atrasos.envio, detalle: this.textoEnvio(p.atrasos.envio) });
+    if (p.inasistencias.envio && p.inasistencias.envio.estado !== 'pendiente') lista.push({ concepto: 'Inasistencias', envio: p.inasistencias.envio, detalle: this.textoEnvio(p.inasistencias.envio) });
+    for (const a of p.adelantos) {
+      if (a.envio) lista.push({ concepto: a.cuotas > 1 ? `Préstamo, cuota ${a.numero} de ${a.cuotas}` : 'Anticipo', envio: a.envio, detalle: this.textoEnvio(a.envio) + (a.envio.mes && a.envio.mes !== this.mes() ? ` (${a.envio.mes})` : '') });
+    }
+    if (p.horasExtra.envio && p.horasExtra.envio.estado !== 'pendiente') lista.push({ concepto: 'Horas extra', envio: p.horasExtra.envio, detalle: this.etiquetaHoras(p.horasExtra.envio) + (p.horasExtra.envio.enviado ? ` (${horasTexto(p.horasExtra.envio.enviado)})` : '') });
+    return lista;
+  }
+
+  claseEnvioPunto(e: Envio): string {
+    if (e.estado === 'enviado') return e.error ? 'dc-envio-aviso' : 'dc-envio-ok';
+    if (e.estado === 'error') return 'dc-envio-malo';
+    if (e.estado === 'fuera') return 'dc-envio-aviso';
+    return '';
+  }
 
   readonly totales = computed(() => {
     const ps = this.datos()?.personas ?? [];
@@ -197,6 +270,9 @@ export class Descuentos implements OnInit {
     this.cargando.set(true);
     try {
       this.datos.set(await this.api.get<Mes>(`/descuentos/${this.mes()}`));
+      // El detalle abierto sigue apuntando a la persona ya recalculada
+      const abierto = this.detalle();
+      if (abierto) this.detalle.set(this.datos()?.personas.find((x) => x.empleadoId === abierto.empleadoId) ?? null);
     } catch (e) {
       this.datos.set(null);
       this.error('No se pudo calcular el mes', e);

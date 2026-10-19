@@ -165,195 +165,228 @@
       </section>
     </div>
 
-    <section class="pm-card vc-seccion">
-      <div class="vc-seccion-cab">
-        <div>
-          <h2 class="pm-h2">Por persona</h2>
-          <p>
-            Lo que se descuenta (atrasos, inasistencias, adelantos) y lo que se suma (horas extra). "En la planilla del ERP" dice qué ya llegó a su
-            boleta. Toca una fila para ver el detalle día por día; "Ajustar" cambia los días con un motivo.
-          </p>
-        </div>
+    <!-- Por persona, como un directorio (2026-10-19): la foto, el nombre, cargo · área · sucursal y el
+         resumen del mes; tocar la tarjeta abre el detalle completo -->
+    <section class="vc-seccion-cab" style="margin-bottom: -6px">
+      <div>
+        <h2 class="pm-h2">Por persona</h2>
+        <p>Toca a alguien para ver su mes completo: día por día, adelantos, horas extra y qué llegó a su boleta.</p>
       </div>
-      <div class="vc-scroll">
-        <table class="vc-tabla">
-          <thead>
-            <tr>
-              <th>Persona</th>
-              <th class="vc-der" title="Minutos de atraso acumulados en el mes y los días de sanción que generan (artículo 45)">Atrasos</th>
-              <th class="vc-der" title="Medios días (más de 30 min tarde) y días enteros sin venir, con sus días de sanción">Inasistencias</th>
-              <th class="vc-der" title="Días de sueldo que se descuentan este mes: atrasos + inasistencias, con el ajuste de RR.HH. si lo hay">Se descuenta</th>
-              <th class="vc-der" title="Anticipos pagados y la cuota del mes de cada préstamo, que se restan de la boleta">Adelantos</th>
-              <th class="vc-der" title="Horas extra aprobadas por RR.HH.: se suman a la boleta, al doble">Horas extra</th>
-              @if (conMontos) {
-                <th class="vc-der" title="Solo el admin: cuánto es en bolivianos, con el valor del día de la boleta">Monto</th>
-              }
-              <th title="Qué conceptos ya llegaron a la boleta de la persona en el ERP, y si esa boleta sigue en borrador">En la planilla del ERP</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (p of filas(); track p.empleadoId) {
-              @let s = p.sancion;
-              <tr class="vc-clic" (click)="abierta.set(abierta() === p.empleadoId ? null : p.empleadoId)">
-                <td>
-                  <strong>{{ p.nombre }}</strong>
-                  <span class="vc-sub">ID {{ p.pin }} · {{ p.sucursal }}@if (p.area) { · {{ p.area }} }</span>
-                  @if (p.sinMarcas) {
-                    <span class="pm-pill vc-pill-amarillo mt-1">Sin marcas en el mes: no se sanciona solo</span>
-                  } @else if (s.paraRevisar) {
-                    <span class="pm-pill vc-pill-amarillo mt-1">{{ s.paraRevisar }} {{ s.paraRevisar === 1 ? 'día' : 'días' }} para revisar</span>
-                  }
-                  @if (diasSinGoce(p); as n) {
-                    <span class="vc-sub">
-                      {{ dias(n) }} {{ n === 1 ? 'día' : 'días' }} sin goce ({{ rangosSinGoce(p) }}): en la planilla van {{ dias(p.diasPagados) }} días pagados
-                    </span>
-                  }
-                  @if (boletaNoCoincide(p)) {
-                    <span class="pm-pill vc-pill-amarillo mt-1">La boleta del ERP resta {{ dias(p.boleta!.diasSinGoce!) }} días sin goce y aquí van {{ dias(p.diasSinGoce) }}: revisa los permisos</span>
-                  }
-                </td>
-                <td class="vc-der">
-                  {{ s.minutosAtraso ? s.minutosAtraso + ' min' : '—' }}
-                  @if (s.minutosAtraso) {
-                    <span class="vc-sub">{{ s.diasConAtraso }} {{ s.diasConAtraso === 1 ? 'día' : 'días' }} · {{ dias(p.atrasos.calculados) }} de sanción</span>
-                  }
-                </td>
-                <td class="vc-der">
-                  @if (s.inasistenciasDia || s.inasistenciasMedioDia) {
-                    @if (s.inasistenciasDia) {
-                      {{ s.inasistenciasDia }} {{ s.inasistenciasDia === 1 ? 'día' : 'días' }}
-                    }
-                    @if (s.inasistenciasMedioDia) {
-                      <span class="block">{{ s.inasistenciasMedioDia }} medio{{ s.inasistenciasMedioDia === 1 ? '' : 's' }} día{{ s.inasistenciasMedioDia === 1 ? '' : 's' }}</span>
-                    }
-                    <span class="vc-sub">{{ dias(p.inasistencias.calculados) }} de sanción</span>
-                  } @else {
-                    —
-                  }
-                </td>
-                <td class="vc-der vc-fuerte">
-                  {{ dias(p.atrasos.final + p.inasistencias.final) }}
-                  @if (p.atrasos.ajuste !== null || p.inasistencias.ajuste !== null) {
-                    <span class="vc-sub" [title]="p.motivoAjuste ?? ''">ajustado: {{ p.motivoAjuste }}</span>
-                  }
-                </td>
-                <td class="vc-der">
-                  @for (a of p.adelantos; track a.id) {
-                    <span class="block">{{ bs(a.pendiente) }}</span>
-                    @if (a.cuotas > 1) {
-                      <span class="vc-sub">Préstamo, cuota {{ a.numero }} de {{ a.cuotas }}</span>
-                    }
-                  } @empty {
-                    —
-                  }
-                </td>
-                <td class="vc-der">
-                  @if (p.horasExtra.aprobadas) {
-                    <span class="block">{{ horasTexto(p.horasExtra.aprobadas) }}</span>
-                    <span class="vc-sub">{{ p.horasExtra.dias }} {{ p.horasExtra.dias === 1 ? 'día' : 'días' }}@if (p.horasExtra.ponderadas !== p.horasExtra.aprobadas) { · {{ horasTexto(p.horasExtra.ponderadas) }} al doble }</span>
-                  } @else if (!p.horasExtra.pendientes) {
-                    —
-                  }
-                  @if (p.horasExtra.pendientes) {
-                    @if (apruebaHoras) {
-                      <button type="button" class="pm-lnk block" (click)="abrirHoras(p, $event)">{{ p.horasExtra.pendientes }} por aprobar</button>
-                    } @else {
-                      <span class="pm-pill vc-pill-amarillo mt-1">{{ p.horasExtra.pendientes }} por aprobar</span>
-                    }
-                  }
-                </td>
-                @if (conMontos) {
-                  <td class="vc-der">
-                    @if (p.montos; as m) {
-                      {{ bs(m.atrasos + m.inasistencias) }}
-                      <span class="vc-sub">sueldo {{ bs(m.sueldo) }}</span>
-                    } @else {
-                      —
-                    }
-                  </td>
-                }
-                <td>
-                  <div class="vc-pills">
-                    @for (e of [p.atrasos.envio, p.inasistencias.envio]; track $index) {
-                      @if (e && e.estado !== 'pendiente') {
-                        <span class="pm-pill {{ claseEnvio(e) }}" [title]="(e.documento ?? '') + (e.error ? ' · ' + e.error : '')">
-                          {{ $index === 0 ? 'Atrasos' : 'Inasistencias' }}: {{ etiquetaEnvio(e) }}
-                        </span>
-                      }
-                    }
-                    @for (a of p.adelantos; track a.id) {
-                      @if (a.envio) {
-                        <span class="pm-pill {{ claseEnvio(a.envio) }}" [title]="(a.envio.documento ?? '') + (a.envio.error ? ' · ' + a.envio.error : '')">
-                          {{ a.cuotas > 1 ? 'Cuota ' + a.numero : 'Adelanto' }}: {{ etiquetaEnvio(a.envio) }}@if (a.envio.mes && a.envio.mes !== d.mes) { ({{ a.envio.mes }}) }
-                        </span>
-                      }
-                    }
-                    @if (p.horasExtra.envio; as e) {
-                      @if (e.estado !== 'pendiente') {
-                        <span class="pm-pill {{ claseEnvio(e) }}" [title]="(e.documento ?? '') + (e.error ? ' · ' + e.error : '')">
-                          Horas extra: {{ etiquetaHoras(e) }}@if (e.estado === 'enviado' && e.enviado) { ({{ horasTexto(e.enviado) }}) }
-                        </span>
-                      }
-                    }
-                  </div>
-                  @if (!mandable(p)) {
-                    —
-                  } @else if (!p.erpEmpleado) {
-                    <span class="vc-sub">Sin emparejar con el ERP: no se le puede mandar nada</span>
-                  } @else if (p.boleta) {
-                    <span class="vc-sub" [title]="p.boleta.nombre">
-                      {{ p.boleta.confirmada ? 'Boleta confirmada: ya no cambia' : 'Boleta en borrador: recibe lo que se mande' }}
-                    </span>
-                  } @else {
-                    <span class="vc-sub">Sin boleta todavía: contabilidad arma la planilla en el ERP</span>
-                  }
-                </td>
-                <td class="vc-der">
-                  <button type="button" class="pm-lnk" (click)="$event.stopPropagation(); abrirAjuste(p)">Ajustar</button>
-                </td>
-              </tr>
-              @if (abierta() === p.empleadoId) {
-                <tr>
-                  <td [attr.colspan]="conMontos ? 9 : 8" class="bg-gx-surface-soft">
-                    @if (s.dias.length) {
-                      <ul class="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
-                        @for (x of s.dias; track x.fecha) {
-                          <li>
-                            <b class="tabular-nums">{{ fecha(x.fecha) }}</b> · {{ tipoDia[x.tipo] }}
-                            @if (x.minutos) {
-                              <span class="pm-muted">({{ x.minutos }} min)</span>
-                            }
-                          </li>
-                        }
-                      </ul>
-                    } @else {
-                      <span class="pm-muted text-sm">Ningún día con sanción.</span>
-                    }
-                  </td>
-                </tr>
-              }
-            } @empty {
-              <tr>
-                <td [attr.colspan]="conMontos ? 9 : 8" class="pm-muted py-8 text-center">Nadie tiene descuentos ni horas extra este mes.</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-      <p class="vc-nota" hidden>
-        Artículo 45 del reglamento interno: los minutos de atraso de la primera entrada, después de 5 de tolerancia, se
-        acumulan en el mes (31 a 45: medio día; 46 a 60: 1; 61 a 90: 2; 91 a 120: 3; 121 o más: 4). Llegar más de 30 minutos
-        tarde es medio día de inasistencia (1 día de sanción) y no venir es un día (2), que ya incluyen el día no trabajado.
-        Un permiso aprobado o una suspensión del ERP lo justifica, y un día en que nadie de la sucursal marcó queda para revisar. Cada día de sanción es el sueldo ÷ 30. Los permisos sin goce no van aquí: la Planilla
-        del mes del ERP cuenta un mes de 30 y resta sola los días sin goce y las suspensiones; con un ERP que todavía no lo hace, los resta RR.HH. En el ERP van como Salario Adicional: "{{ d.componentes.atrasos }}", "{{ d.componentes.inasistencias }}" y
-        "{{ d.componentes.adelanto }}"; cada cuota de un préstamo, como "{{ d.componentes.prestamo }}". Las horas extra las pide cada persona por día desde
-        sus marcas y las aprueba RR.HH. (acá o en Solicitudes); las aprobadas del mes van a "Horas extras" de la boleta, que las paga al doble (valor hora
-        = básico ÷ 30 ÷ 8). Domingos y feriados van ponderados por su recargo.
-      </p>
+      <label class="dc-buscar">
+        <i aria-hidden="true" class="pi pi-search"></i>
+        <input type="search" placeholder="Buscar por nombre, cargo, área o sucursal" aria-label="Buscar persona" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)" />
+      </label>
     </section>
+    <div class="dc-grilla">
+      @for (p of filas(); track p.empleadoId) {
+        @let s = p.sancion;
+        @let est = estadoErp(p);
+        <button type="button" class="dc-card" (click)="abrirDetalle(p)">
+          <div class="dc-card-cab">
+            <app-avatar [nombre]="p.nombre" [fotoUrl]="p.fotoUrl ?? null" [tam]="56" />
+            <div class="dc-quien">
+              <span class="dc-nombre">{{ nombreBonito(p) }}</span>
+              <span class="dc-sub">{{ subtituloDe(p) || 'ID ' + p.pin }}</span>
+            </div>
+          </div>
+          <div class="dc-resumen">
+            <div class="dc-cifra">
+              <b [class.dc-cero]="seDescuenta(p) === 0">{{ dias(seDescuenta(p)) }}</b>
+              <span>{{ seDescuenta(p) === 1 ? 'día' : 'días' }} de descuento@if (p.atrasos.ajuste !== null || p.inasistencias.ajuste !== null) { · ajustado}</span>
+            </div>
+            <div class="dc-lineas">
+              @if (s.minutosAtraso) {
+                <span>Atrasos <b>{{ s.minutosAtraso }} min</b> · {{ s.diasConAtraso }} {{ s.diasConAtraso === 1 ? 'día' : 'días' }}</span>
+              }
+              @if (s.inasistenciasDia || s.inasistenciasMedioDia) {
+                <span>Inasistencias <b>{{ s.inasistenciasDia ? s.inasistenciasDia + (s.inasistenciasDia === 1 ? ' día' : ' días') : '' }}{{ s.inasistenciasDia && s.inasistenciasMedioDia ? ' + ' : '' }}{{ s.inasistenciasMedioDia ? s.inasistenciasMedioDia + ' medio' + (s.inasistenciasMedioDia === 1 ? '' : 's') : '' }}</b></span>
+              }
+              @if (p.adelantos.length) {
+                <span>Adelantos <b>{{ bs(totalAdelantos(p)) }}</b></span>
+              }
+              @if (p.horasExtra.aprobadas) {
+                <span class="dc-verde">Horas extra <b>{{ horasTexto(p.horasExtra.aprobadas) }}</b></span>
+              }
+              @if (p.horasExtra.pendientes) {
+                <span class="dc-malo">{{ p.horasExtra.pendientes }} {{ p.horasExtra.pendientes === 1 ? 'hora extra por aprobar' : 'horas extra por aprobar' }}</span>
+              }
+              @if (p.sinMarcas) {
+                <span class="dc-malo">Sin marcas en el mes</span>
+              } @else if (s.paraRevisar) {
+                <span class="dc-malo">{{ s.paraRevisar }} {{ s.paraRevisar === 1 ? 'día' : 'días' }} para revisar</span>
+              }
+              @if (p.diasSinGoce) {
+                <span>{{ dias(p.diasSinGoce) }} {{ p.diasSinGoce === 1 ? 'día' : 'días' }} sin goce</span>
+              }
+              @if (conMontos && p.montos; as m) {
+                <span>Monto <b>{{ bs(m.atrasos + m.inasistencias) }}</b></span>
+              }
+            </div>
+          </div>
+          <span class="dc-estado {{ est.clase }}"><i aria-hidden="true"></i>{{ est.texto }}</span>
+        </button>
+      } @empty {
+        <div class="dc-vacio">{{ busqueda().trim() ? 'Nadie coincide con la búsqueda.' : 'Nadie tiene descuentos ni horas extra este mes.' }}</div>
+      }
+    </div>
   }
 </div>
+
+<!-- El detalle de una persona (2026-10-19): su mes completo, y desde aquí se ajusta y se aprueban horas -->
+<p-dialog
+  styleClass="vc-dialogo"
+  [visible]="detalle() !== null"
+  (visibleChange)="!$event && detalle.set(null)"
+  [modal]="true"
+  [dismissableMask]="true"
+  [showHeader]="false"
+  [style]="{ width: '46rem', maxWidth: '96vw' }"
+  [draggable]="false"
+>
+  @if (detalle(); as p) {
+    @let s = p.sancion;
+    @let est = estadoErp(p);
+    <div class="dc-detalle-cab" style="padding-top: 6px">
+      <app-avatar [nombre]="p.nombre" [fotoUrl]="p.fotoUrl ?? null" [tam]="64" />
+      <div style="min-width: 0">
+        <h2 class="dc-detalle-nombre">{{ nombreBonito(p) }}</h2>
+        <p class="dc-detalle-sub">{{ subtituloDe(p) }}@if (subtituloDe(p)) { · }ID {{ p.pin }}@if (p.erpEmpleado) { · ERP {{ p.erpEmpleado }}}</p>
+        <span class="dc-estado {{ est.clase }}" style="margin-top: 4px"><i aria-hidden="true"></i>{{ est.texto }}</span>
+      </div>
+      <div class="dc-detalle-mes"><b>{{ titulo() }}</b>{{ datos()?.completo ? 'mes completo' : 'en curso, hasta ayer' }}</div>
+    </div>
+
+    <div class="dc-tiles">
+      <div class="dc-tile dc-tile-fuerte">
+        <span>Se descuenta</span>
+        <b>{{ dias(seDescuenta(p)) }} {{ seDescuenta(p) === 1 ? 'día' : 'días' }}</b>
+        <small>{{ p.atrasos.ajuste !== null || p.inasistencias.ajuste !== null ? 'ajustado por RR.HH.' : 'de sueldo, calculado' }}@if (conMontos && p.montos; as m) { · {{ bs(m.atrasos + m.inasistencias) }}}</small>
+      </div>
+      <div class="dc-tile">
+        <span>Atrasos</span>
+        <b>{{ s.minutosAtraso ? s.minutosAtraso + ' min' : '—' }}</b>
+        <small>{{ s.minutosAtraso ? s.diasConAtraso + (s.diasConAtraso === 1 ? ' día' : ' días') + ' · ' + dias(p.atrasos.calculados) + ' de sanción' : 'sin atrasos' }}</small>
+      </div>
+      <div class="dc-tile">
+        <span>Inasistencias</span>
+        <b>{{ s.inasistenciasDia || s.inasistenciasMedioDia ? (s.inasistenciasDia ? s.inasistenciasDia + (s.inasistenciasDia === 1 ? ' día' : ' días') : '') + (s.inasistenciasDia && s.inasistenciasMedioDia ? ' + ' : '') + (s.inasistenciasMedioDia ? s.inasistenciasMedioDia + ' medio' + (s.inasistenciasMedioDia === 1 ? '' : 's') : '') : '—' }}</b>
+        <small>{{ s.inasistenciasDia || s.inasistenciasMedioDia ? dias(p.inasistencias.calculados) + ' de sanción' : 'sin faltas' }}</small>
+      </div>
+      <div class="dc-tile">
+        <span>Horas extra</span>
+        <b>{{ p.horasExtra.aprobadas ? horasTexto(p.horasExtra.aprobadas) : '—' }}</b>
+        <small>{{ p.horasExtra.aprobadas ? p.horasExtra.dias + (p.horasExtra.dias === 1 ? ' día' : ' días') + (p.horasExtra.ponderadas !== p.horasExtra.aprobadas ? ' · ' + horasTexto(p.horasExtra.ponderadas) + ' al doble' : '') : 'ninguna aprobada' }}</small>
+      </div>
+    </div>
+
+    @if (p.sinMarcas) {
+      <p class="dc-nota dc-nota-aviso">Sin marcas en todo el mes: no se sanciona solo. Revisa si marcó en otro equipo o si hay que cargar sus marcas.</p>
+    }
+    @if (s.paraRevisar) {
+      <p class="dc-nota dc-nota-aviso">{{ s.paraRevisar }} {{ s.paraRevisar === 1 ? 'día' : 'días' }} para revisar: marcas incompletas o nadie de la sucursal marcó ese día. No se descuentan hasta que RR.HH. decida.</p>
+    }
+    @if (boletaNoCoincide(p)) {
+      <p class="dc-nota dc-nota-malo">La boleta del ERP resta {{ dias(p.boleta!.diasSinGoce!) }} días sin goce y aquí van {{ dias(p.diasSinGoce) }}: revisa los permisos.</p>
+    }
+
+    <!-- Día por día -->
+    <div class="dc-bloque">
+      <div class="dc-bloque-cab">
+        <h3>Día por día</h3>
+        <button type="button" class="pm-lnk" (click)="abrirAjuste(p)"><i aria-hidden="true" class="pi pi-pencil"></i> Ajustar la sanción</button>
+      </div>
+      @if (s.dias.length) {
+        <ul class="dc-lista">
+          @for (x of s.dias; track x.fecha) {
+            <li>
+              <span><span class="dc-fecha">{{ fecha(x.fecha) }}</span> · {{ tipoDia[x.tipo] }}</span>
+              @if (x.minutos) {
+                <span class="dc-gris">{{ x.minutos }} min</span>
+              }
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="dc-nota" style="margin: 0">Ningún día con sanción.</p>
+      }
+      @if (p.motivoAjuste) {
+        <p class="dc-nota"><b>Ajuste de RR.HH.:</b> {{ p.motivoAjuste }} ({{ dias(p.atrasos.final) }} por atrasos y {{ dias(p.inasistencias.final) }} por inasistencias)</p>
+      }
+    </div>
+
+    <!-- Adelantos y préstamos -->
+    @if (p.adelantos.length) {
+      <div class="dc-bloque">
+        <div class="dc-bloque-cab"><h3>Anticipos y préstamos</h3><b style="font-size: 14px">{{ bs(totalAdelantos(p)) }}</b></div>
+        <ul class="dc-lista">
+          @for (a of p.adelantos; track a.id) {
+            <li>
+              <span><b>{{ bs(a.pendiente) }}</b> · {{ a.cuotas > 1 ? 'préstamo, cuota ' + a.numero + ' de ' + a.cuotas : 'anticipo' }} <span class="dc-gris">· {{ a.documentoErp }}</span></span>
+              <a class="pm-link" [routerLink]="['/permisos', 'adelantos', a.id]" (click)="detalle.set(null)">Ver</a>
+            </li>
+          }
+        </ul>
+      </div>
+    }
+
+    <!-- Horas extra: las aprobadas y las que esperan -->
+    @if (p.horasExtra.aprobadas || p.horasExtra.pendientes) {
+      <div class="dc-bloque">
+        <div class="dc-bloque-cab">
+          <h3>Horas extra</h3>
+          @if (p.horasExtra.pendientes && apruebaHoras) {
+            <button type="button" class="pm-lnk" (click)="abrirHoras(p)">Revisar {{ p.horasExtra.pendientes }} por aprobar</button>
+          }
+        </div>
+        <p class="dc-nota" style="margin: 0">
+          @if (p.horasExtra.aprobadas) {
+            {{ horasTexto(p.horasExtra.aprobadas) }} aprobadas en {{ p.horasExtra.dias }} {{ p.horasExtra.dias === 1 ? 'día' : 'días' }}@if (p.horasExtra.ponderadas !== p.horasExtra.aprobadas) {, {{ horasTexto(p.horasExtra.ponderadas) }} ponderadas}: van a "Horas extras" de la boleta, al doble.
+          }
+          @if (p.horasExtra.pendientes) {
+            <span class="dc-malo">{{ p.horasExtra.pendientes }} {{ p.horasExtra.pendientes === 1 ? 'pedido espera' : 'pedidos esperan' }} a RR.HH.: lo no aprobado no viaja.</span>
+          }
+        </p>
+      </div>
+    }
+
+    <!-- Días sin goce -->
+    @if (p.sinGoce.length) {
+      <div class="dc-bloque">
+        <div class="dc-bloque-cab"><h3>Días sin goce</h3><b style="font-size: 14px">{{ dias(p.diasSinGoce) }} {{ p.diasSinGoce === 1 ? 'día' : 'días' }}</b></div>
+        <p class="dc-nota" style="margin: 0">{{ rangosSinGoce(p) }}. La planilla del ERP los resta sola: van {{ dias(p.diasPagados) }} días pagados.</p>
+      </div>
+    }
+
+    <!-- En la planilla del ERP -->
+    <div class="dc-bloque">
+      <div class="dc-bloque-cab"><h3>En la planilla del ERP</h3></div>
+      @if (enviosDe(p).length) {
+        <div class="dc-envios">
+          @for (e of enviosDe(p); track $index) {
+            <div class="dc-envio {{ claseEnvioPunto(e.envio) }}" [title]="e.envio.error ?? ''"><i aria-hidden="true"></i><b>{{ e.concepto }}</b><span>· {{ etiquetaEnvio(e.envio) }}</span>@if (e.detalle) {<small>· {{ e.detalle }}</small>}</div>
+          }
+        </div>
+      }
+      <p class="dc-nota" [style.margin-top.px]="enviosDe(p).length ? 8 : 0">
+        @if (!mandable(p)) {
+          Nada que mandar este mes.
+        } @else if (!p.erpEmpleado) {
+          Sin emparejar con el ERP: no se le puede mandar nada. Se empareja desde Configuración → Integraciones.
+        } @else if (p.boleta; as b) {
+          {{ b.confirmada ? 'Boleta confirmada en el ERP: ya no cambia.' : 'Boleta en borrador: recibe lo que se mande.' }} <span class="dc-gris">({{ b.nombre }})</span>
+        } @else {
+          Sin boleta todavía: contabilidad arma la planilla en el ERP.
+        }
+      </p>
+    </div>
+  }
+  <ng-template #footer>
+    <p-button label="Cerrar" severity="secondary" [text]="true" (onClick)="detalle.set(null)" />
+    @if (detalle(); as p) {
+      <p-button label="Ajustar la sanción" icon="pi pi-pencil" [outlined]="true" (onClick)="abrirAjuste(p)" />
+    }
+  </ng-template>
+</p-dialog>
 
 <!-- Ajustar: una ausencia en el puesto, una justificacion -->
 <p-dialog

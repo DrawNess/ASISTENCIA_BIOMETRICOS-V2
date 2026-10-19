@@ -1,0 +1,447 @@
+/*
+ * Mi perfil / la ficha de una persona con la estética del Inicio (ADR-079, 2026-10-19): todo el
+ * ancho, la foto grande, una cabecera con quién es y los datos clave, y cada sección como una
+ * tarjeta que se lee y se edita de a una ("Editar" → Guardar / Cancelar). Los tokens --gx-*
+ * son los de inicio-v2.css (.perfil-v2 está en su lista).
+ */
+.perfil-v2 {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gx-gap);
+  padding: 8px 20px 24px;
+}
+.perfil-v2 .pf-titulo h1 {
+  margin: 0;
+  font-size: var(--gx-h1);
+  font-weight: 800;
+  color: var(--gx-azul);
+}
+.perfil-v2 .pf-titulo p {
+  margin: 2px 0 0;
+  font-size: var(--gx-texto-base);
+  color: var(--gx-gris);
+}
+.perfil-v2 .pf-card {
+  background: var(--gx-superficie);
+  border: 1px solid var(--gx-borde);
+  border-radius: var(--gx-radio-card);
+}
+
+/* ---------- cabecera ---------- */
+.perfil-v2 .pf-cabecera {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 24px;
+  align-items: start;
+  padding: 24px 26px;
+}
+.perfil-v2 .pf-foto {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.perfil-v2 .pf-foto-marco {
+  position: relative;
+}
+.perfil-v2 .pf-foto-marco .gx-avatar {
+  box-shadow:
+    0 0 0 4px #ffffff,
+    0 0 0 5px var(--gx-azul-borde);
+}
+.perfil-v2 .pf-camara {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--gx-azul);
+  color: #ffffff;
+  box-shadow: 0 0 0 3px #ffffff;
+  cursor: pointer;
+  transition: filter 0.15s;
+}
+.perfil-v2 .pf-camara:hover {
+  filter: brightness(1.1);
+}
+.perfil-v2 .pf-camara .pi {
+  font-size: 14px;
+}
+.perfil-v2 .pf-link-gris {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--gx-texto-xs);
+  font-weight: 600;
+  color: var(--gx-gris);
+  cursor: pointer;
+}
+.perfil-v2 .pf-link-gris:hover {
+  color: var(--gx-rojo);
+}
+.perfil-v2 .pf-quien {
+  min-width: 0;
+}
+.perfil-v2 .pf-nombre {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: #00123c;
+}
+.perfil-v2 .pf-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 6px;
+  font-size: 14.5px;
+  color: var(--gx-texto-2);
+}
+.perfil-v2 .pf-sub strong {
+  font-weight: 700;
+  color: var(--gx-texto);
+}
+.perfil-v2 .pf-area {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.perfil-v2 .pf-area i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.perfil-v2 .pf-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 8px;
+  font-size: var(--gx-texto-sm);
+  color: var(--gx-gris);
+}
+.perfil-v2 .pf-meta b {
+  font-weight: 700;
+  color: var(--gx-texto);
+}
+.perfil-v2 .pf-meta .pi {
+  margin-right: 4px;
+  font-size: 11px;
+  color: var(--gx-azul);
+}
+.perfil-v2 .pf-atajos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.perfil-v2 .pf-atajo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--gx-borde-control);
+  border-radius: var(--gx-radio-sm);
+  background: var(--gx-superficie);
+  font-size: var(--gx-texto-sm);
+  font-weight: 700;
+  color: var(--gx-texto);
+  text-decoration: none;
+  transition:
+    border-color 0.15s,
+    background 0.15s,
+    color 0.15s;
+}
+.perfil-v2 .pf-atajo .pi {
+  font-size: 15px;
+  color: var(--gx-azul);
+}
+.perfil-v2 .pf-atajo:hover {
+  border-color: var(--gx-azul);
+  background: var(--gx-azul-fondo);
+  color: var(--gx-azul);
+}
+.perfil-v2 .pf-clave {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 230px;
+  max-width: 300px;
+  padding-left: 24px;
+  border-left: 1px solid var(--gx-linea);
+  font-size: var(--gx-texto-sm);
+}
+.perfil-v2 .pf-estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+  font-weight: 800;
+  color: var(--gx-verde-texto);
+}
+.perfil-v2 .pf-estado i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gx-verde);
+}
+.perfil-v2 .pf-estado-off {
+  color: var(--gx-pomo-texto);
+}
+.perfil-v2 .pf-estado-off i {
+  background: var(--gx-rojo);
+}
+.perfil-v2 .pf-clave .pf-k {
+  margin-top: 6px;
+}
+.perfil-v2 .pf-clave .pf-v small {
+  font-weight: 600;
+  color: var(--gx-gris);
+}
+.perfil-v2 .pf-mail {
+  margin-top: 8px;
+  font-weight: 600;
+  color: var(--gx-azul);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.perfil-v2 .pf-mail:hover {
+  text-decoration: underline;
+}
+
+/* ---------- avisos ---------- */
+.perfil-v2 .pf-nota {
+  margin: -8px 0 0;
+  font-size: var(--gx-texto-sm);
+  color: var(--gx-gris);
+}
+.perfil-v2 .pf-aviso {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--gx-azul-fondo-borde);
+  border-radius: var(--gx-radio-caja);
+  background: var(--gx-azul-fondo);
+  font-size: var(--gx-texto-sm);
+  color: var(--gx-texto);
+}
+.perfil-v2 .pf-aviso .pi {
+  margin-top: 2px;
+  color: var(--gx-azul);
+}
+
+/* ---------- secciones ---------- */
+.perfil-v2 .pf-seccion {
+  padding: 18px 26px 22px;
+}
+.perfil-v2 .pf-seccion-cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.perfil-v2 .pf-h2 {
+  margin: 0;
+  font-size: var(--gx-h2);
+  font-weight: 800;
+  color: var(--gx-azul);
+}
+.perfil-v2 .pf-editar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--gx-radio-xs);
+  background: transparent;
+  font: inherit;
+  font-size: var(--gx-texto-sm);
+  font-weight: 700;
+  color: var(--gx-azul);
+  cursor: pointer;
+}
+.perfil-v2 .pf-editar:hover:not(:disabled) {
+  background: var(--gx-azul-fondo);
+}
+.perfil-v2 .pf-editar:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.perfil-v2 .pf-seccion-btns {
+  display: flex;
+  gap: 8px;
+}
+.perfil-v2 .pf-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--gx-borde-control);
+  border-radius: var(--gx-radio-sm);
+  background: var(--gx-superficie);
+  font: inherit;
+  font-size: var(--gx-texto-sm);
+  font-weight: 700;
+  color: var(--gx-texto);
+  cursor: pointer;
+}
+.perfil-v2 .pf-btn:hover:not(:disabled) {
+  background: var(--gx-fondo);
+}
+.perfil-v2 .pf-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.perfil-v2 .pf-btn-primario {
+  border-color: var(--gx-azul);
+  background: var(--gx-azul);
+  color: #ffffff;
+}
+.perfil-v2 .pf-btn-primario:hover:not(:disabled) {
+  background: var(--gx-azul-hover);
+}
+.perfil-v2 .pf-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px 24px;
+}
+.perfil-v2 .pf-ancho-2 {
+  grid-column: span 2;
+}
+.perfil-v2 .pf-dato,
+.perfil-v2 .pf-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.perfil-v2 .pf-k {
+  font-size: var(--gx-texto-xs);
+  font-weight: 600;
+  color: var(--gx-gris);
+}
+.perfil-v2 .pf-k .pi {
+  margin-left: 4px;
+  font-size: 10px;
+}
+.perfil-v2 .pf-v {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--gx-texto);
+  overflow-wrap: anywhere;
+}
+.perfil-v2 .pf-v a {
+  color: var(--gx-azul);
+}
+.perfil-v2 .pf-v-vacio {
+  font-weight: 500;
+  color: var(--gx-gris-claro);
+}
+/* Contactos de emergencia, leyendo */
+.perfil-v2 .pf-contactos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+.perfil-v2 .pf-contacto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--gx-linea);
+  border-radius: var(--gx-radio-caja);
+  background: var(--gx-fondo);
+}
+.perfil-v2 .pf-contacto strong {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--gx-texto);
+}
+.perfil-v2 .pf-contacto span {
+  font-size: var(--gx-texto-sm);
+  color: var(--gx-gris);
+}
+.perfil-v2 .pf-contacto-edit {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  gap: 12px;
+  align-items: end;
+  padding: 12px 14px;
+  border: 1px solid var(--gx-linea);
+  border-radius: var(--gx-radio-caja);
+}
+.perfil-v2 .pf-vacio {
+  padding: 48px 16px;
+  text-align: center;
+  color: var(--gx-gris);
+}
+.perfil-v2 .pf-vacio-t {
+  margin: 0;
+  font-weight: 700;
+  color: var(--gx-texto);
+}
+.perfil-v2 .pf-vacio-s {
+  margin: 4px 0 0;
+  font-size: var(--gx-texto-sm);
+}
+/* Lo que ya existía con sus tarjetas (sueldo del ERP, finiquito, documentos) toma el mismo marco */
+.perfil-v2 .gx-card {
+  border-color: var(--gx-borde);
+  border-radius: var(--gx-radio-card);
+  box-shadow: none;
+}
+
+@media (max-width: 1100px) {
+  .perfil-v2 .pf-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .perfil-v2 .pf-contacto-edit {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  }
+}
+@media (max-width: 900px) {
+  .perfil-v2 .pf-cabecera {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .perfil-v2 .pf-clave {
+    grid-column: 1 / -1;
+    max-width: none;
+    padding-left: 0;
+    padding-top: 14px;
+    border-left: 0;
+    border-top: 1px solid var(--gx-linea);
+  }
+}
+@media (max-width: 600px) {
+  .perfil-v2 {
+    padding: 8px 4px 24px;
+  }
+  .perfil-v2 .pf-cabecera {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
+  }
+  .perfil-v2 .pf-sub,
+  .perfil-v2 .pf-meta,
+  .perfil-v2 .pf-atajos {
+    justify-content: center;
+  }
+  .perfil-v2 .pf-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .perfil-v2 .pf-ancho-2 {
+    grid-column: auto;
+  }
+  .perfil-v2 .pf-contacto-edit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

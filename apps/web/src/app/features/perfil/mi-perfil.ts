@@ -1,36 +1,25 @@
 import { Component, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { ButtonModule } from 'primeng/button';
 import { FichaTrabajador } from './ficha-trabajador';
 import { CelularPersona } from '../marcas-fuera/celular-persona';
 import { AuthService } from '../../core/auth.service';
 
-/** Mi perfil: el trabajador ve y actualiza su propia ficha. */
+/** Mi perfil (ADR-079): la ficha propia con la estética del Inicio, a todo el ancho. */
 @Component({
   selector: 'app-mi-perfil',
-  imports: [RouterLink, ButtonModule, FichaTrabajador, CelularPersona],
+  imports: [FichaTrabajador, CelularPersona],
   template: `
-    <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
-      <div>
+    <div class="perfil-v2">
+      <div class="pf-titulo">
         <h1>Mi perfil</h1>
-        <p class="text-gx-muted text-sm">Tus datos personales y de contacto.</p>
+        <p>Tus datos personales, de contacto y laborales. Lo que puedes cambiar lleva "Editar".</p>
       </div>
-      <p-button
-        label="Mi asistencia"
-        icon="pi pi-clock"
-        [outlined]="true"
-        routerLink="/mi-asistencia"
-      />
+      <app-ficha-trabajador>
+        <!-- Si marca desde el celular: desde cuál y si hay un cambio pedido (ADR-066) -->
+        @if (empleadoId) {
+          <app-celular-persona despuesDeCabecera [empleadoId]="empleadoId" modo="propio" />
+        }
+      </app-ficha-trabajador>
     </div>
-
-    <!-- Si marca desde el celular: desde cual y si hay un cambio pedido (ADR-066) -->
-    @if (empleadoId) {
-      <div class="mb-4">
-        <app-celular-persona [empleadoId]="empleadoId" modo="propio" />
-      </div>
-    }
-
-    <app-ficha-trabajador />
   `,
 })
 export class MiPerfil {

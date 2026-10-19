@@ -126,7 +126,7 @@ export class DescuentosService {
     if (conErp) await this.adelantosErp.refrescar(empresaId);
     const [reporte, fichas, vinculos, filas, sinGoce, adelantosMandados] = await Promise.all([
       this.reportes.construir(empresaId, desde, hasta),
-      this.prisma.client.empleadoFicha.findMany({ where: { empleado: { empresaId: empresaId } }, select: { empleadoId: true, fechaIngreso: true } }),
+      this.prisma.client.empleadoFicha.findMany({ where: { empleado: { empresaId: empresaId } }, select: { empleadoId: true, fechaIngreso: true, cargo: true } }),
       this.prisma.client.erpVinculo.findMany({ where: { empresaId: empresaId, erpEmpleado: { not: null } }, select: { empleadoId: true, erpEmpleado: true } }),
       this.prisma.client.descuentoMes.findMany({ where: { empresaId: empresaId, mes } }),
       this.prisma.client.permiso.findMany({
@@ -195,6 +195,8 @@ export class DescuentosService {
       }
     }
     const ingreso = new Map(fichas.map((f) => [f.empleadoId, f.fechaIngreso ? f.fechaIngreso.toISOString().slice(0, 10) : null]));
+    // El cargo, para la tarjeta de cada persona en la pantalla (directorio, 2026-10-19).
+    const cargoDe = new Map(fichas.map((f) => [f.empleadoId, f.cargo ?? null]));
     const erpDe = new Map(vinculos.map((v) => [v.empleadoId, v.erpEmpleado!]));
     const fila = (empleadoId: number, concepto: string, adelantoId?: number) =>
       filas.find((f) => f.empleadoId === empleadoId && f.concepto === concepto && (f.adelantoId ?? undefined) === adelantoId) ?? null;
@@ -278,6 +280,8 @@ export class DescuentosService {
         pin: e.pin,
         sucursal: e.sucursal,
         area: e.area,
+        cargo: cargoDe.get(e.empleadoId) ?? null,
+        fotoUrl: e.fotoUrl,
         erpEmpleado: erpDe.get(e.empleadoId) ?? null,
         sinMarcas,
         sancion: s,

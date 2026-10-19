@@ -10,26 +10,27 @@ import { AuthService } from '../../core/auth.service';
   selector: 'app-ficha-empleado-rrhh',
   imports: [ButtonModule, FichaTrabajador, CelularPersona],
   template: `
-    <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1>Ficha del trabajador</h1>
-        <p class="text-gx-muted text-sm">Datos de RR.HH.: personales, laborales y bancarios.</p>
+    <div class="perfil-v2">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div class="pf-titulo">
+          <h1>Ficha del trabajador</h1>
+          <p>Datos de RR.HH.: personales, laborales y bancarios.</p>
+        </div>
+        <div class="flex gap-2">
+          <p-button label="Volver" icon="pi pi-arrow-left" [text]="true" (onClick)="volver()" />
+          @if (verKardex) {
+            <p-button label="Ver kardex" icon="pi pi-chart-bar" severity="secondary" [outlined]="true" (onClick)="kardex()" />
+          }
+        </div>
       </div>
-      <div class="flex gap-2">
-        <p-button label="Volver" icon="pi pi-arrow-left" [text]="true" (onClick)="volver()" />
-        @if (verKardex) {
-          <p-button label="Ver kardex" icon="pi pi-chart-bar" severity="secondary" [outlined]="true" (onClick)="kardex()" />
-        }
-      </div>
-    </div>
 
-    @if (empleadoId()) {
-      <!-- Las marcas de hoy, las del celular del mes y desde que celular marca (ADR-066) -->
-      <div class="mb-4">
-        <app-celular-persona [empleadoId]="empleadoId()" />
-      </div>
-      <app-ficha-trabajador [empleadoId]="empleadoId()" />
-    }
+      @if (empleadoId()) {
+        <app-ficha-trabajador [empleadoId]="empleadoId()">
+          <!-- Las marcas de hoy, las del celular del mes y desde qué celular marca (ADR-066) -->
+          <app-celular-persona despuesDeCabecera [empleadoId]="empleadoId()" />
+        </app-ficha-trabajador>
+      }
+    </div>
   `,
 })
 export class FichaEmpleadoRrhh {

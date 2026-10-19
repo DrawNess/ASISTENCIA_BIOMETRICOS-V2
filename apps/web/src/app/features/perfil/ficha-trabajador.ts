@@ -1,5 +1,8 @@
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { NgTemplateOutlet } from '@angular/common';
+import { RouterLink } from '@angular/router';
+import { Avatar } from '../../core/avatar';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
@@ -87,7 +90,7 @@ const GENEROS = [
  */
 @Component({
   selector: 'app-ficha-trabajador',
-  imports: [SueldoErpComponent, RequisitosComponent, FiniquitoComponent, FormsModule, ButtonModule, InputTextModule, SelectModule, DialogModule, EncuadreFoto],
+  imports: [SueldoErpComponent, RequisitosComponent, FiniquitoComponent, FormsModule, ButtonModule, InputTextModule, SelectModule, DialogModule, EncuadreFoto, NgTemplateOutlet, RouterLink, Avatar],
   templateUrl: './ficha-trabajador.html',
 })
 export class FichaTrabajador implements OnInit {
@@ -146,6 +149,99 @@ export class FichaTrabajador implements OnInit {
   readonly verSueldo = computed(() => this.empleadoId() === null || this.auth.tiene('sueldos.ver'));
   readonly editaSueldo = computed(() => this.auth.tiene('sueldos.ver'));
   readonly puedeEditar = computed(() => this.datos()?.puedeEditar ?? false);
+  /** Mi equipo en los atajos: quien tiene gente a cargo o ve a toda la empresa (ADR-079). */
+  readonly veEquipo = computed(() => this.auth.tiene('reportes.ver') || this.auth.tiene('agenda.equipo') || this.auth.tiene('permisos.aprobar'));
+
+  // ---------- leer y editar de a una seccion (ADR-079) ----------
+
+  readonly editando = signal<Seccion | null>(null);
+  /** Los contactos con nombre, para leerlos (editando se ve uno vacio para completar). */
+  readonly contactosCargados = computed(() => this.contactos().filter((c) => c.nombre?.trim()));
+
+  empezarEdicion(seccion: Seccion): void {
+    if (this.editando() !== null) return;
+    this.editando.set(seccion);
+  }
+
+  /** Vuelve a lo guardado y cierra la seccion. */
+  cancelarEdicion(): void {
+    const r = this.datos();
+    if (r) this.tomarDe(r);
+    this.editando.set(null);
+  }
+
+  async guardarSeccion(): Promise<void> {
+    if (await this.guardar()) this.editando.set(null);
+  }
+
+  private tomarDe(r: RespuestaFicha): void {
+    this.f.set({ ...(r.ficha ?? {}) });
+    const contactos = (r.ficha?.contactos ?? []).map((c) => ({ ...c }));
+    this.contactos.set(contactos.length ? contactos : [{ nombre: '', parentesco: '', telefono: '' }]);
+  }
+
+  // ---------- formato para leer ----------
+
+  /** "JHAMMIL NESTOR CALLE CANAVIRI" → "Jhammil Nestor Calle Canaviri". */
+  readonly nombreBonito = computed(() =>
+    (this.datos()?.nombre ?? '')
+      .split(/\s+/)
+      .map((p) => (p === p.toUpperCase() ? p.charAt(0) + p.slice(1).toLocaleLowerCase('es') : p))
+      .join(' '),
+  );
+
+  texto(v: string | number | null | undefined): string {
+    return v === null || v === undefined || String(v).trim() === '' ? '—' : String(v);
+  }
+
+  /** "18 de diciembre de 2024". */
+  fechaLarga(iso: string): string {
+    const d = new Date(`${iso.slice(0, 10)}T12:00:00`);
+    return isNaN(d.getTime()) ? iso : d.toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' });
+  }
+
+  /** "1 año y 10 meses", "8 meses", "12 días". */
+  antiguedad(iso: string): string {
+    const desde = new Date(`${iso.slice(0, 10)}T12:00:00`);
+    const hoy = new Date();
+    let meses = (hoy.getFullYear() - desde.getFullYear()) * 12 + (hoy.getMonth() - desde.getMonth());
+    if (hoy.getDate() < desde.getDate()) meses--;
+    if (meses <= 0) {
+      const dias = Math.max(0, Math.floor((hoy.getTime() - desde.getTime()) / 86_400_000));
+      return `${dias} ${dias === 1 ? 'día' : 'días'}`;
+    }
+    const anios = Math.floor(meses / 12);
+    const resto = meses % 12;
+    const partes = [];
+    if (anios > 0) partes.push(`${anios} ${anios === 1 ? 'año' : 'años'}`);
+    if (resto > 0) partes.push(`${resto} ${resto === 1 ? 'mes' : 'meses'}`);
+    return partes.join(' y ');
+  }
+
+  /** "27 años". */
+  edad(iso: string): string {
+    const n = new Date(`${iso.slice(0, 10)}T12:00:00`);
+    const hoy = new Date();
+    let anios = hoy.getFullYear() - n.getFullYear();
+    if (hoy.getMonth() < n.getMonth() || (hoy.getMonth() === n.getMonth() && hoy.getDate() < n.getDate())) anios--;
+    return `${anios} años`;
+  }
+
+  /** "75685855 · 2345678" o "Sin teléfono". */
+  telefonosDe(c: ContactoDto): string {
+    return [c.telefono, c.telefonoAlt].filter((t) => !!t?.trim()).join(' · ') || 'Sin teléfono';
+  }
+
+  generoTexto(v: string | null | undefined): string {
+    return GENEROS.find((g) => g.value === v)?.label ?? '—';
+  }
+
+  /** "Bs 3.500,00". */
+  salarioTexto(v: number | string | null | undefined): string {
+    if (v === null || v === undefined || v === '') return '—';
+    const n = Number(v);
+    return isNaN(n) ? String(v) : `Bs ${n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
 
   readonly ruta = computed(() => {
     const id = this.empleadoId();
@@ -185,12 +281,7 @@ export class FichaTrabajador implements OnInit {
         return;
       }
       this.datos.set(r);
-      this.f.set({ ...(r.ficha ?? {}) });
-      this.contactos.set(
-        (r.ficha?.contactos ?? []).map((c) => ({ ...c })).length
-          ? (r.ficha?.contactos ?? []).map((c) => ({ ...c }))
-          : [{ nombre: '', parentesco: '', telefono: '' }],
-      );
+      this.tomarDe(r);
     } catch (e) {
       // 404 en /mi-ficha = el usuario no esta vinculado a ningun empleado
       this.error.set(msg(e));
@@ -298,7 +389,8 @@ export class FichaTrabajador implements OnInit {
     }
   }
 
-  async guardar(): Promise<void> {
+  /** Guarda toda la ficha (la API recibe todo); true si salió bien. */
+  async guardar(): Promise<boolean> {
     this.guardando.set(true);
     try {
       const r = await this.api.put<{ areaAsignada?: { id: number; nombre: string } | null }>(this.ruta(), {
@@ -314,18 +406,23 @@ export class FichaTrabajador implements OnInit {
         life: r.areaAsignada ? 6000 : 3000,
       });
       await this.cargar();
+      return true;
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'No se pudo guardar', detail: msg(e) });
+      return false;
     } finally {
       this.guardando.set(false);
     }
   }
 }
 
+/** Las secciones de la ficha que se editan de a una. */
+type Seccion = 'personales' | 'contacto' | 'laboral' | 'bancario' | 'emergencia';
+
 function msg(e: unknown): string {
   return e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
     ? e.error.message
-    : 'Algo salio mal';
+    : 'Algo salió mal';
 }
 
 /** Carga el archivo como imagen (sin subirla todavía), para encuadrarla. */

@@ -58,13 +58,6 @@ const NAV_ITEMS: NavItem[] = [
     grupo: 'Mi espacio',
   },
   {
-    label: 'Mi perfil',
-    ruta: '/mi-perfil',
-    corto: 'Perfil',
-    icon: 'usuario',
-    grupo: 'Mi espacio',
-  },
-  {
     // Un solo lugar para pedir y seguir permisos, vacaciones, anticipos y prestamos (ADR-063)
     label: 'Solicitudes',
     ruta: '/permisos',
@@ -109,15 +102,8 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Descuentos', ruta: '/descuentos', icon: 'recibo', permiso: 'descuentos.gestionar', grupo: 'RR.HH.' },
 
   // Lo que sostiene el sistema
+  // Configuración, Mi perfil y Cerrar sesión viven en el menú de la cuenta (ADR-079); acá no se repiten
   { label: 'Biométricos', ruta: '/equipos', icon: 'monitor', permiso: 'equipos.gestionar', grupo: 'Sistema' },
-  {
-    label: 'Configuración',
-    ruta: '/configuracion',
-    corto: 'Config',
-    icon: 'ajustes',
-    permiso: 'configuracion.gestionar',
-    grupo: 'Sistema',
-  },
 ];
 
 @Component({
@@ -169,7 +155,9 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly esInicio = computed(() => this.rutaActual().startsWith('/inicio'));
   protected readonly pantallaCompleta = computed(
     () =>
-      ['/agenda', '/inicio', '/configuracion', '/anuncios', '/mi-asistencia'].some((r) => this.rutaActual().startsWith(r)) ||
+      ['/agenda', '/inicio', '/configuracion', '/anuncios', '/mi-asistencia', '/mi-perfil', '/mi-equipo'].some((r) => this.rutaActual().startsWith(r)) ||
+      // La ficha de una persona (Mi perfil y la de RR.HH.) usa todo el ancho (ADR-079)
+      /^\/empleados\/\d+\/ficha/.test(this.rutaActual()) ||
       // Permisos y Vacaciones v2 (ADR-060): todo lo de /permisos usa el ancho completo
       this.rutaActual().startsWith('/permisos') ||
       this.rutaActual().startsWith('/descuentos'),

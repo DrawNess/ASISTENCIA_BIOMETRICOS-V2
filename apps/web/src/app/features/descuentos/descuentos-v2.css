@@ -1,0 +1,353 @@
+/*
+ * Descuentos y horas extra como un directorio de personas (2026-10-19, ADR-079): tarjetas con la
+ * foto, el nombre, cargo · área · sucursal y el resumen del mes; tocar una abre el detalle completo.
+ * Cuelga de .permisos-v2 (los tokens --gx-* y las piezas pm-* / vc-* ya existen).
+ */
+.permisos-v2 .dc-buscar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  min-width: 260px;
+  padding: 0 12px;
+  border: 1px solid var(--gx-borde-control);
+  border-radius: 12px;
+  background: var(--gx-superficie);
+  color: var(--gx-gris);
+}
+.permisos-v2 .dc-buscar:focus-within {
+  border-color: var(--gx-azul);
+  box-shadow: 0 0 0 3px var(--gx-azul-suave);
+}
+.permisos-v2 .dc-buscar input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  outline: none;
+  font: inherit;
+  color: var(--gx-texto);
+}
+.permisos-v2 .dc-grilla {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+@media (max-width: 1200px) {
+  .permisos-v2 .dc-grilla {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .permisos-v2 .dc-grilla {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* La tarjeta de una persona, como el directorio de Bizneo */
+.permisos-v2 .dc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 18px 16px;
+  border: 1px solid var(--gx-borde);
+  border-radius: 16px;
+  background: var(--gx-superficie);
+  text-align: left;
+  font: inherit;
+  color: var(--gx-texto);
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    transform 0.15s;
+}
+.permisos-v2 .dc-card:hover {
+  border-color: var(--gx-azul-borde);
+  box-shadow: 0 10px 24px -18px rgba(16, 26, 46, 0.35);
+  transform: translateY(-1px);
+}
+.permisos-v2 .dc-card:focus-visible {
+  outline: 2px solid var(--gx-azul);
+  outline-offset: 2px;
+}
+.permisos-v2 .dc-card-cab {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.permisos-v2 .dc-card-cab .gx-avatar {
+  box-shadow: 0 0 0 3px var(--gx-azul-fondo);
+}
+.permisos-v2 .dc-quien {
+  min-width: 0;
+  flex: 1;
+}
+.permisos-v2 .dc-nombre {
+  display: block;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #00123c;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.permisos-v2 .dc-sub {
+  display: block;
+  margin-top: 3px;
+  font-size: var(--gx-texto-sm);
+  color: var(--gx-gris);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* El resumen del mes: lo que se descuenta grande, y lo demás en una lista corta */
+.permisos-v2 .dc-resumen {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--gx-linea);
+}
+.permisos-v2 .dc-cifra {
+  display: flex;
+  flex-direction: column;
+}
+.permisos-v2 .dc-cifra b {
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--gx-texto);
+}
+.permisos-v2 .dc-cifra b.dc-cero {
+  color: var(--gx-gris-claro);
+}
+.permisos-v2 .dc-cifra span {
+  font-size: var(--gx-texto-xs);
+  font-weight: 700;
+  color: var(--gx-gris);
+}
+.permisos-v2 .dc-lineas {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: flex-end;
+  font-size: var(--gx-texto-xs);
+  font-weight: 700;
+  color: var(--gx-gris);
+  text-align: right;
+}
+.permisos-v2 .dc-lineas b {
+  font-weight: 800;
+  color: var(--gx-texto);
+}
+.permisos-v2 .dc-malo {
+  color: var(--gx-naranja-texto);
+}
+.permisos-v2 .dc-rojo {
+  color: var(--gx-pomo-texto);
+}
+.permisos-v2 .dc-verde {
+  color: var(--gx-verde-texto);
+}
+/* El estado en el ERP, abajo de la tarjeta: un punto con texto, sin pastilla */
+.permisos-v2 .dc-estado {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--gx-texto-xs);
+  font-weight: 700;
+  color: var(--gx-gris);
+}
+.permisos-v2 .dc-estado i {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--gx-gris-claro);
+}
+.permisos-v2 .dc-estado-ok i {
+  background: var(--gx-verde);
+}
+.permisos-v2 .dc-estado-aviso i {
+  background: var(--gx-naranja);
+}
+.permisos-v2 .dc-estado-malo i {
+  background: var(--gx-rojo);
+}
+.permisos-v2 .dc-vacio {
+  grid-column: 1 / -1;
+  padding: 48px 16px;
+  text-align: center;
+  color: var(--gx-gris);
+}
+
+/* ---------- el detalle de una persona (el modal) ---------- */
+.dc-detalle-cab {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #eae8e3;
+}
+.dc-detalle-cab .gx-avatar {
+  box-shadow: 0 0 0 3px #edf3ff;
+}
+.dc-detalle-nombre {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #00123c;
+}
+.dc-detalle-sub {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: #6e6d73;
+}
+.dc-detalle-mes {
+  margin-left: auto;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 700;
+  color: #6e6d73;
+}
+.dc-detalle-mes b {
+  display: block;
+  font-size: 14px;
+  color: #25262b;
+}
+.dc-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+@media (max-width: 640px) {
+  .dc-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.dc-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f4f6fa;
+}
+.dc-tile-fuerte {
+  background: #edf3ff;
+}
+.dc-tile span {
+  font-size: 11px;
+  font-weight: 700;
+  color: #6e6d73;
+}
+.dc-tile b {
+  font-size: 17px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: #25262b;
+}
+.dc-tile small {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #6e6d73;
+}
+.dc-bloque {
+  padding: 12px 0;
+  border-top: 1px solid #f0eee9;
+}
+.dc-bloque-cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.dc-bloque h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #0b4db5;
+}
+.dc-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+}
+.dc-lista li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.dc-lista .dc-fecha {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #25262b;
+}
+.dc-lista .dc-gris {
+  color: #6e6d73;
+}
+.dc-envios {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.dc-envio {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dc-envio i {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: #c3cad6;
+}
+.dc-envio-ok i {
+  background: #3fa34d;
+}
+.dc-envio-aviso i {
+  background: #f29d1f;
+}
+.dc-envio-malo i {
+  background: #e53935;
+}
+.dc-envio b {
+  font-weight: 800;
+}
+.dc-envio small {
+  color: #6e6d73;
+}
+.dc-nota {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: #6e6d73;
+}
+.dc-nota-aviso {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #ffebd6;
+  color: #7a3d00;
+}
+.dc-nota-malo {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #fdecec;
+  color: #b3261e;
+}

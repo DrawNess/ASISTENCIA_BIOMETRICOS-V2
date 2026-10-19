@@ -3671,7 +3671,42 @@ se va al primer menú; que cambiar contraseña sea mejor; y poner Mi equipo".
   pastillas. En el Inicio, "Estado de mi equipo → Ver todos" lleva al
   Dashboard a quien ve toda la empresa y a Mi equipo a un jefe.
 
+- **El riel izquierdo no repite lo del menú de la cuenta** (pedido la misma
+  noche): se fueron Perfil, Configuración y Salir del riel y del panel "Más"
+  del celular; viven en el avatar.
+- **Mi perfil con la estética del Inicio** (el usuario mostró la ficha de
+  Bizneo: "parecido pero mejor, tenemos todo el ancho"): `/mi-perfil` y la
+  ficha de RR.HH. usan todo el ancho (`.perfil-v2`, con los tokens de
+  inicio-v2.css). La cabecera lleva la foto grande (112 px, con la cámara
+  para cambiarla y el encuadre), el nombre con mayúscula inicial, cargo ·
+  área · sucursal, "Reporta a", los atajos (Mi asistencia, Agenda,
+  Solicitudes, Mi equipo) y a la derecha los datos clave (Activo, ID
+  biométrico, cuándo ingresó y la antigüedad, el contrato, el correo).
+  Cada sección (Datos personales, Contacto, Datos laborales, Datos
+  bancarios, Contactos de emergencia) es una tarjeta que **se lee** (etiqueta
+  y valor en cuatro columnas, fechas largas, edad, "Bs 3.500,00") y **se
+  edita de a una** con "Editar" → Guardar / Cancelar; la API sigue
+  recibiendo la ficha entera. Lo de siempre (candados del ERP, sueldo del
+  ERP, finiquito, documentos) sigue igual, abajo. "Marcar desde el celular"
+  se proyecta después de la cabecera (`despuesDeCabecera`).
+- **Descuentos como un directorio de personas** (el usuario mostró el
+  "People Directory" de Bizneo: "con fotos de perfil que cada uno se ponga,
+  y un mejor modal, más detallado"): en vez de la tabla, tarjetas en tres
+  columnas con la foto, el nombre, cargo · área · sucursal, los días de
+  descuento en grande, las líneas del mes (atrasos, inasistencias,
+  adelantos, horas extra, para revisar, sin goce, monto para el admin) y el
+  estado en el ERP como punto con texto. Buscador por nombre, cargo, área o
+  sucursal. Tocar la tarjeta abre **el detalle de la persona**: cabecera con
+  foto y estado, cuatro cifras (se descuenta, atrasos, inasistencias, horas
+  extra), los avisos (sin marcas, para revisar, boleta que no coincide), día
+  por día, anticipos y préstamos (con enlace), horas extra (con "Revisar N
+  por aprobar"), días sin goce y qué llegó a la planilla del ERP concepto
+  por concepto; desde ahí "Ajustar la sanción". La API de `/descuentos/:mes`
+  manda ahora `cargo` y `fotoUrl` de cada persona.
+
 **Consecuencias.** El rol ya no se ve en la barra (está en el menú). Un
-jefe tiene por fin en la web lo que tenía en la app para su gente. Queda
-para después: Mi equipo en el menú lateral y en el panel "Más" del celular,
-y las preferencias de la app (tema, letra) no tienen equivalente web.
+jefe tiene por fin en la web lo que tenía en la app para su gente. Las
+tres pantallas (perfil, Mi equipo, Descuentos) comparten los tokens v2.
+Queda para después: Mi equipo en el panel "Más" del celular, las
+preferencias de la app (tema, letra) sin equivalente web, y una vista de
+lista (tabla) opcional en Descuentos si RR.HH. la extraña.

@@ -7,12 +7,14 @@
 @import './app/features/agenda/agenda-v2.css';
 /* Anuncios v2 (maqueta): todo cuelga de .anuncios-v2 */
 @import './app/features/anuncios/anuncios-v2.css';
+@import './app/features/perfil/perfil-v2.css';
 /* Mi asistencia v2 (maqueta): todo cuelga de .asistencia-v2 */
 @import './app/features/mi-asistencia/mi-asistencia-v2.css';
 /* Permisos v2 (maqueta): lista y detalle, todo cuelga de .permisos-v2 */
 @import './app/features/permisos/permisos-v2.css';
 /* Vacaciones v2 (ADR-060): sobre las piezas de Permisos, lo propio cuelga de vc-* */
 @import './app/features/vacaciones/vacaciones-v2.css';
+@import './app/features/descuentos/descuentos-v2.css';
 
 /*
  * Tokens Gemmatex (docs/05_DESIGN_SYSTEM.md).
