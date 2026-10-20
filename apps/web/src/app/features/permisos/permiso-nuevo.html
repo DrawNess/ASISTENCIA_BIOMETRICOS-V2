@@ -1,11 +1,11 @@
 <!-- Nueva solicitud v2 (maqueta-permiso-nuevo.html). Estilos en permisos-v2.css, bajo .permisos-v2. -->
 <div class="permisos-v2 pn">
   <div class="pd-barra">
-    <a class="pd-volver" routerLink="/permisos"
-      ><i aria-hidden="true" class="pi pi-arrow-left"></i>Solicitudes</a
+    <a class="pd-volver" [routerLink]="volver() ?? '/permisos'"
+      ><i aria-hidden="true" class="pi pi-arrow-left"></i>{{ volver() ? 'Ficha del trabajador' : 'Solicitudes' }}</a
     >
     <span class="pm-muted">/</span>
-    <span class="pd-folio">Nueva solicitud</span>
+    <span class="pd-folio">{{ registro() ? 'Registrar vacación' : 'Nueva solicitud' }}</span>
   </div>
   <div class="pm-encabezado">
     <div class="pm-encabezado-texto">
@@ -692,7 +692,7 @@
             ></i
             >{{ registro() ? 'Registrar vacación' : 'Enviar solicitud' }}
           </button>
-          <a class="pm-btn pm-btn-suave pn-cancelar" routerLink="/permisos">Cancelar</a>
+          <a class="pm-btn pm-btn-suave pn-cancelar" [routerLink]="volver() ?? '/permisos'">Cancelar</a>
         </div>
       </aside>
     </form>

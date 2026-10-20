@@ -3735,14 +3735,17 @@ se va al primer menú; que cambiar contraseña sea mejor; y poner Mi equipo".
     **gestión por gestión** y el **detalle de vacaciones** (cada una con
     sus fechas, reincorporación, días hábiles y documento; lo sin fecha
     también, con "Deshacer"), iguales a las del detalle de vacaciones.
-    Arriba: **"Registrar vacación"** (nuevo diálogo `app-registrar-vacacion`,
-    con `permisos.gestionar`: desde, hasta, medio día, a cuenta,
-    documento y detalle; la previa cuenta los días hábiles con el horario
-    de la persona y avisa lo que diría el saldo sin frenar; `POST
-    /permisos` con `empleadoId` y `documento` la crea ya aprobada, como
-    el registro de RR.HH. de ADR-060), **"Registrar sin fechas"** (el
-    mismo diálogo del detalle de vacaciones, ahora el componente
-    compartido `app-ajuste-vacacion`) y **"Kardex para firmar"**. **La
+    Arriba: **"Registrar vacación"** (con `permisos.gestionar`; el usuario
+    probó un diálogo corto y pidió que "debe hacerse como planteamos en
+    la parte de Solicitudes, con todos los requerimientos que quedamos":
+    abre el flujo completo de "Registrar vacación" de Nueva solicitud,
+    `/permisos/nuevo?tipo=vacacion&empleadoId=…&registro=1&volver=/empleados/:id/ficha`,
+    con la persona ya elegida, el calendario, la previa con el saldo, el
+    documento y el resumen de alta directa; al registrar o cancelar
+    vuelve a la ficha por `?volver=`, que Nueva solicitud acepta solo
+    para rutas internas), **"Registrar sin fechas"** (el mismo diálogo
+    del detalle de vacaciones, ahora el componente compartido
+    `app-ajuste-vacacion`) y **"Kardex para firmar"**. **La
     fecha de ingreso se corrige en "Datos laborales"** de la misma ficha,
     no en dos lugares: al guardar, la ficha avisa (`guardada`) y la
     sección recalcula el saldo. Nueva solicitud queda para la gente.

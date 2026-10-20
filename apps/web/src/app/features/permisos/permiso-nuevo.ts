@@ -234,6 +234,9 @@ export class PermisoNuevo implements OnInit {
    */
   readonly registro = computed(() => this.altaDirecta() && this.esVacacion());
 
+  /** A dónde volver al terminar o cancelar (la ficha de la persona); sin él, a Solicitudes. */
+  readonly volver = signal<string | null>(null);
+
   /** La solicitud no se puede enviar si el saldo la frena; un registro de RRHH, solo si no hay dias habiles. */
   readonly bloqueada = computed(() => {
     if (this.esDinero()) return !this.dineroValido();
@@ -462,6 +465,10 @@ export class PermisoNuevo implements OnInit {
   async ngOnInit(): Promise<void> {
     // Desde "Vacaciones" se llega con el tipo (y, para RRHH, la persona) ya elegidos.
     const qp = this.route.snapshot.queryParamMap;
+    // Desde la ficha de una persona (2026-10-20) se llega con ?volver=/empleados/:id/ficha: al
+    // registrar o cancelar se vuelve ahí. Solo rutas internas.
+    const volver = qp.get('volver');
+    if (volver && /^\/[^/]/.test(volver)) this.volver.set(volver);
     const empleadoId = Number(qp.get('empleadoId'));
     if (empleadoId && this.esGestor()) this.form.controls.empleadoId.setValue(empleadoId);
     // ?que=anticipo|prestamo|vacacion|permiso, o el ?tipo= de antes (desde Vacaciones)
@@ -708,9 +715,10 @@ export class PermisoNuevo implements OnInit {
       this.toast.add({
         severity: 'success',
         summary: this.registro() ? 'Vacación registrada' : 'Solicitud enviada',
-        detail: 'Puedes seguir su avance desde aquí',
+        detail: this.volver() ? 'Ya está en su kardex' : 'Puedes seguir su avance desde aquí',
       });
-      await this.router.navigate(['/permisos', creado.id]);
+      const volver = this.volver();
+      await (volver ? this.router.navigateByUrl(volver) : this.router.navigate(['/permisos', creado.id]));
     } catch (e) {
       const msg = e instanceof HttpErrorResponse ? e.error?.message : null;
       this.toast.add({

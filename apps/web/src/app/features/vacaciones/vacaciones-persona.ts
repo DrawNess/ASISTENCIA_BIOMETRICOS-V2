@@ -6,7 +6,6 @@ import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { AjusteVacacion } from './ajuste-vacacion';
-import { RegistrarVacacion } from './registrar-vacacion';
 import {
   anios,
   dias,
@@ -21,13 +20,14 @@ import {
  * Las vacaciones de una persona dentro de su ficha de RR.HH. (2026-10-20, ADR-079), como su kardex:
  * el saldo con duodécimas, lo que puede pedir, lo gozado y la gestión en curso, las alertas, la
  * tabla gestión por gestión y el detalle de cada vacación con su documento. Desde aquí RR.HH.
- * registra una vacación con fechas (sin pasar por Solicitudes, que es para la gente) o días sin
- * fecha, deshace un registro equivocado e imprime el kardex para firmar. La fecha de ingreso se
+ * registra una vacación con fechas (el flujo completo de "Registrar vacación" de Solicitudes, con
+ * la persona ya elegida y volviendo a la ficha) o días sin fecha, deshace un registro equivocado
+ * e imprime el kardex para firmar. La fecha de ingreso se
  * corrige en "Datos laborales" de la misma ficha: cuando se guarda, el padre llama a `recargar()`.
  */
 @Component({
   selector: 'app-vacaciones-persona',
-  imports: [RouterLink, ConfirmDialogModule, AjusteVacacion, RegistrarVacacion],
+  imports: [RouterLink, ConfirmDialogModule, AjusteVacacion],
   providers: [ConfirmationService],
   template: `
     <section class="pf-card pf-seccion">
@@ -38,7 +38,10 @@ import {
           @if (datos()?.resumen?.fechaIngreso) {
             <button type="button" class="pf-btn" (click)="ajuste()?.abrir(null)"><i class="pi pi-pencil"></i> Registrar sin fechas</button>
             @if (registraPermisos) {
-              <button type="button" class="pf-btn pf-btn-primario" (click)="registro()?.abrir()"><i class="pi pi-plus"></i> Registrar vacación</button>
+              <!-- El registro con fechas es el flujo completo de Solicitudes (persona, calendario, documento, resumen), con la persona ya elegida; vuelve aquí -->
+              <a class="pf-btn pf-btn-primario" [routerLink]="['/permisos/nuevo']" [queryParams]="{ tipo: 'vacacion', empleadoId: empleadoId(), registro: 1, volver: '/empleados/' + empleadoId() + '/ficha' }">
+                <i class="pi pi-plus"></i> Registrar vacación
+              </a>
             }
           }
         </div>
@@ -209,9 +212,6 @@ import {
         }
 
         <app-ajuste-vacacion [empleadoId]="empleadoId()" [datos]="v" (guardado)="recargar()" />
-        @if (registraPermisos) {
-          <app-registrar-vacacion [empleadoId]="empleadoId()" (guardado)="recargar()" />
-        }
       } @else if (cargando()) {
         <p class="pf-nota" style="margin: 0">Calculando el saldo…</p>
       } @else {
@@ -230,7 +230,6 @@ export class VacacionesPersona implements OnInit {
   readonly datos = signal<DetalleVacacionDto | null>(null);
   readonly cargando = signal(true);
   protected readonly ajuste = viewChild(AjusteVacacion);
-  protected readonly registro = viewChild(RegistrarVacacion);
   /** Registrar una vacación con fechas a otra persona crea un permiso aprobado: pide gestionar permisos. */
   readonly registraPermisos = inject(AuthService).tiene('permisos.gestionar');
 
