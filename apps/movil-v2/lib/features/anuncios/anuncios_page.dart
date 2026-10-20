@@ -733,6 +733,117 @@ class _PostHiloState extends ConsumerState<PostHilo> with SingleTickerProviderSt
   }
 }
 
+/// "Para quién" de Publicar, como el selector de tipo de Solicitudes (2026-10-20): una barra
+/// con el ícono (el mundo para toda la empresa, la gente con el color del área) y la flecha;
+/// tocarla abre la lista con cada destino y lo que significa.
+class _SelectorDestino extends StatelessWidget {
+  const _SelectorDestino({required this.empresa, required this.areaId, required this.puedeEmpresa, required this.areas, required this.colores, required this.alElegir});
+  final bool empresa;
+  final int? areaId;
+  final bool puedeEmpresa;
+  final List<({int id, String nombre})> areas;
+  /// El color de cada área (de `areasAnunciosProvider`), si ya se cargó.
+  final Map<int, String?> colores;
+  final void Function(bool empresa, int? areaId) alElegir;
+
+  Color _colorArea(int id) => colorDeHex(colores[id]) ?? AppColors.blue;
+
+  Widget _icono({int? areaId, bool elegido = false}) {
+    final esEmpresa = areaId == null;
+    final tinta = esEmpresa ? AppColors.blue : _colorArea(areaId);
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(color: elegido ? AppColors.surface : (esEmpresa ? AppColors.blueBg : tinta.withValues(alpha: .14)), borderRadius: BorderRadius.circular(10)),
+      child: Icon(esEmpresa ? Icons.public_rounded : Icons.groups_rounded, size: 19, color: tinta),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final area = areas.where((a) => a.id == areaId).firstOrNull;
+    final esEmpresa = empresa || area == null;
+    final etiqueta = esEmpresa ? 'Toda la empresa' : area.nombre;
+    final detalle = esEmpresa ? 'Lo ven todos' : 'Solo quienes están en el área';
+    return Semantics(
+      button: true,
+      label: 'Para quién: $etiqueta',
+      child: Material(
+        color: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: AppColors.line)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _abrir(context),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            child: Row(
+              children: [
+                _icono(areaId: esEmpresa ? null : area.id),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(etiqueta, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      Text(detalle, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.mute)),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.expand_more_rounded, size: 22, color: AppColors.mute),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _fila(BuildContext ctx, {int? areaId, required String titulo, required String detalle, required bool elegido, required bool primera}) => Container(
+    decoration: BoxDecoration(color: elegido ? AppColors.blueBg : null, border: primera ? null : const Border(top: BorderSide(color: AppColors.line))),
+    child: InkWell(
+      onTap: () => Navigator.of(ctx).pop((areaId == null, areaId)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            _icono(areaId: areaId, elegido: elegido),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(titulo, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: elegido ? AppColors.blue : AppColors.ink)),
+                  Text(detalle, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.mute, height: 1.3)),
+                ],
+              ),
+            ),
+            Icon(elegido ? Icons.check_rounded : Icons.chevron_right_rounded, size: 18, color: elegido ? AppColors.blue : AppColors.faint),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Future<void> _abrir(BuildContext context) async {
+    final r = await mostrarHoja<(bool, int?)>(
+      context,
+      titulo: 'Para quién',
+      constructor: (ctx) => Container(
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.line)),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            if (puedeEmpresa) _fila(ctx, titulo: 'Toda la empresa', detalle: 'Lo ven todos', elegido: empresa, primera: true),
+            for (final (i, a) in areas.indexed)
+              _fila(ctx, areaId: a.id, titulo: a.nombre, detalle: 'Solo quienes están en el área', elegido: !empresa && areaId == a.id, primera: !puedeEmpresa && i == 0),
+          ],
+        ),
+      ),
+    );
+    if (r != null) alElegir(r.$1, r.$2);
+  }
+}
+
 /// `.rxbar`: la barra flotante con las cinco reacciones; cada una entra con resorte.
 class _BarraReacciones extends StatelessWidget {
   const _BarraReacciones({required this.mia, required this.alElegir});
@@ -1268,19 +1379,20 @@ class _PublicarState extends State<_Publicar> {
           Campo(etiqueta: 'Así se va a ver', child: TextoFondo(texto: _cuerpo.text.trim().isEmpty ? 'Tu mensaje, corto y claro' : _cuerpo.text.trim(), fondo: _fondo, colorTexto: _colorTexto)),
           const SizedBox(height: 14),
         ],
+        // "Para quién" como el selector de Solicitudes (2026-10-20): una barra con ícono y flecha
+        // que abre la lista; sin pastillas
         Campo(
           etiqueta: 'Para quién',
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              if (destinos?.empresa ?? false) ChipElegible('Toda la empresa', elegida: _empresa, alTocar: () => setState(() => _empresa = true)),
-              for (final a in areas)
-                ChipElegible(a.nombre, elegida: !_empresa && _areaId == a.id, alTocar: () => setState(() {
-                  _empresa = false;
-                  _areaId = a.id;
-                })),
-            ],
+          child: _SelectorDestino(
+            empresa: _empresa,
+            areaId: _areaId,
+            puedeEmpresa: destinos?.empresa ?? false,
+            areas: areas,
+            colores: {for (final a in widget.ref.read(areasAnunciosProvider).value ?? const []) a.id: a.color},
+            alElegir: (empresa, areaId) => setState(() {
+              _empresa = empresa;
+              if (areaId != null) _areaId = areaId;
+            }),
           ),
         ),
         const SizedBox(height: 14),

@@ -3846,6 +3846,19 @@ se va al primer menú; que cambiar contraseña sea mejor; y poner Mi equipo".
   `rutaFotoOriginal`), con pellizco para acercar y deslizando entre
   fotos; el doble toque sigue siendo "me gusta". Queda medido como
   `anuncio.fotos` (ADR-072).
+- **"Para quién" como barra desplegable (APK v2.5.11):** en Publicar de la
+  app, las pastillas de toda la empresa y las áreas se vuelven una barra
+  como el selector de tipo de Solicitudes (el usuario: "en barra
+  desplegable, como el de Solicitudes, con algún ícono al lado"): el
+  ícono (el mundo para toda la empresa, la gente con el color del área),
+  el destino, qué significa ("Lo ven todos" / "Solo quienes están en el
+  área") y la flecha; tocarla abre la lista en una hoja con cada destino
+  y una marca en el elegido (`_SelectorDestino`).
+- **Producción:** el usuario corrió `deploy.sh` el 2026-10-20 a las 15:08;
+  quedó en 1362663 con las 47 migraciones y la API reiniciada. El
+  anuncio 19 ("prueba cel") se había publicado antes contra la API
+  vieja, que descartó el fondo: quedó sin color y hay que publicarlo de
+  nuevo; los que siguen ya lo guardan.
 
 **Consecuencias.** El rol ya no se ve en la barra (está en el menú). Un
 jefe tiene por fin en la web lo que tenía en la app para su gente. Las
