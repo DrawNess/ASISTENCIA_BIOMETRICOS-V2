@@ -3784,9 +3784,18 @@ se va al primer menú; que cambiar contraseña sea mejor; y poner Mi equipo".
     marcas, para revisar, boleta que no coincide), **día por día** (fecha,
     qué pasó, minutos tarde), anticipos y préstamos (con enlace), horas
     extra (con "Revisar N por aprobar" hacia Descuentos), días sin goce y
-    qué llegó a la planilla del ERP; **"Ajustar la sanción"** ahí mismo
-    (el mismo `PUT /descuentos/:mes/:empleadoId`). Los tipos y textos de
-    Descuentos pasaron a `descuentos-modelo.ts` para compartirlos.
+    qué llegó a la planilla del ERP; **"Ajustar la sanción"** ahí mismo.
+    El diálogo del ajuste es ahora uno solo (`app-ajuste-sancion`, el
+    usuario: "arregla el modal"), en Descuentos y en esta pestaña: lo
+    calculado y lo que queda concepto por concepto (atrasos e
+    inasistencias, con los minutos y las faltas que lo explican), la
+    diferencia respecto de lo calculado, el total antes y después (con el
+    monto y el valor del día para quien ve sueldos), la lista de los días
+    con sanción o para revisar, el ajuste vigente y el motivo; "Guardar el
+    ajuste" solo con motivo y si algo cambia, "Volver a lo calculado"
+    solo cuando hay ajuste (el mismo `PUT /descuentos/:mes/:empleadoId`).
+    Los tipos y textos de Descuentos pasaron a `descuentos-modelo.ts`
+    para compartirlos.
   - **Kardex** (ADR-054, `kardex.ver`): la misma página, sin "Volver" ni
     "Ver ficha" (sobran dentro de la pestaña), con "Imprimir".
   - **Horario** (`HorarioPersona`, con `empleados.gestionar`): las

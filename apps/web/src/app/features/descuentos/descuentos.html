@@ -388,41 +388,8 @@
   </ng-template>
 </p-dialog>
 
-<!-- Ajustar: una ausencia en el puesto, una justificacion -->
-<p-dialog
-  header="Ajustar la sanción"
-  styleClass="vc-dialogo"
-  [visible]="ajustando() !== null"
-  (visibleChange)="!$event && ajustando.set(null)"
-  [modal]="true"
-  [style]="{ width: '30rem', maxWidth: '95vw' }"
-  [draggable]="false"
->
-  @if (ajustando(); as p) {
-    <p class="m-0 mb-3 text-sm">
-      <b>{{ p.nombre }}</b> · calculado: {{ dias(p.atrasos.calculados) }} por atrasos y {{ dias(p.inasistencias.calculados) }} por
-      inasistencias.
-    </p>
-    <div class="grid grid-cols-2 gap-3">
-      <label class="vc-campo">
-        <span>Días por atrasos</span>
-        <p-inputnumber [ngModel]="diasAtrasos()" (ngModelChange)="diasAtrasos.set($event)" [min]="0" [max]="31" [step]="0.5" [minFractionDigits]="0" [maxFractionDigits]="1" locale="es-BO" [showButtons]="true" class="w-full" styleClass="w-full" inputStyleClass="w-full" />
-      </label>
-      <label class="vc-campo">
-        <span>Días por inasistencias</span>
-        <p-inputnumber [ngModel]="diasInasistencias()" (ngModelChange)="diasInasistencias.set($event)" [min]="0" [max]="31" [step]="0.5" [minFractionDigits]="0" [maxFractionDigits]="1" locale="es-BO" [showButtons]="true" class="w-full" styleClass="w-full" inputStyleClass="w-full" />
-      </label>
-    </div>
-    <label class="vc-campo mt-3">
-      <span>Motivo (obligatorio, queda en la auditoría)</span>
-      <input pInputText [ngModel]="motivo()" (ngModelChange)="motivo.set($event)" placeholder="Ej: ausencia en el puesto el 14/10, memorándum 032" />
-    </label>
-  }
-  <ng-template #footer>
-    <p-button label="Volver a lo calculado" severity="secondary" [text]="true" (onClick)="guardarAjuste(true)" />
-    <p-button label="Guardar" icon="pi pi-check" [loading]="trabajando()" (onClick)="guardarAjuste()" />
-  </ng-template>
-</p-dialog>
+<!-- Ajustar la sanción: el diálogo compartido con la página de la persona -->
+<app-ajuste-sancion [mes]="mes()" [conMontos]="conMontos" (guardado)="cargar()" />
 
 <!-- Mandar: confirmacion -->
 <p-dialog

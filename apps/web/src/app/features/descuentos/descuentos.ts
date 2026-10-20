@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
@@ -14,6 +14,7 @@ import { mesLargo } from '../permisos/permiso-vista';
 import { horasTexto, type HoraExtraDto } from '../permisos/hora-extra-vista';
 import { HorasExtraConfig } from '../configuracion/horas-extra-config';
 import { Avatar } from '../../core/avatar';
+import { AjusteSancion } from './ajuste-sancion';
 
 import { TIPO_DIA, type AvisoCobro, type Envio, type Mes, type Persona } from './descuentos-modelo';
 
@@ -24,7 +25,7 @@ import { TIPO_DIA, type AvisoCobro, type Envio, type Mes, type Persona } from '.
  */
 @Component({
   selector: 'app-descuentos',
-  imports: [FormsModule, RouterLink, ButtonModule, CheckboxModule, DialogModule, InputNumberModule, InputTextModule, HorasExtraConfig, Avatar],
+  imports: [FormsModule, RouterLink, ButtonModule, CheckboxModule, DialogModule, InputNumberModule, InputTextModule, HorasExtraConfig, Avatar, AjusteSancion],
   templateUrl: './descuentos.html',
 })
 export class Descuentos implements OnInit {
@@ -61,10 +62,8 @@ export class Descuentos implements OnInit {
   /** La persona abierta en el detalle (el modal del directorio). */
   readonly detalle = signal<Persona | null>(null);
 
-  readonly ajustando = signal<Persona | null>(null);
-  readonly diasAtrasos = signal<number | null>(null);
-  readonly diasInasistencias = signal<number | null>(null);
-  readonly motivo = signal('');
+  /** "Ajustar la sanción" vive en su propio diálogo (lo comparte con la página de la persona). */
+  private readonly ajuste = viewChild(AjusteSancion);
   readonly confirmando = signal(false);
   readonly trabajando = signal(false);
 
@@ -269,34 +268,7 @@ export class Descuentos implements OnInit {
   }
 
   abrirAjuste(p: Persona): void {
-    this.diasAtrasos.set(p.atrasos.final);
-    this.diasInasistencias.set(p.inasistencias.final);
-    this.motivo.set(p.motivoAjuste ?? '');
-    this.ajustando.set(p);
-  }
-
-  async guardarAjuste(volverAlCalculo = false): Promise<void> {
-    const p = this.ajustando();
-    if (!p) return;
-    if (this.motivo().trim().length < 3) {
-      this.toast.add({ severity: 'warn', summary: 'Escribe por qué cambia' });
-      return;
-    }
-    this.trabajando.set(true);
-    try {
-      await this.api.put(`/descuentos/${this.mes()}/${p.empleadoId}`, {
-        diasAtrasos: volverAlCalculo ? null : this.diasAtrasos(),
-        diasInasistencias: volverAlCalculo ? null : this.diasInasistencias(),
-        motivo: this.motivo().trim(),
-      });
-      this.ajustando.set(null);
-      this.toast.add({ severity: 'success', summary: volverAlCalculo ? 'Vuelve a lo calculado' : 'Ajuste guardado', detail: p.nombre });
-      await this.cargar();
-    } catch (e) {
-      this.error('No se pudo guardar', e);
-    } finally {
-      this.trabajando.set(false);
-    }
+    this.ajuste()?.abrir(p);
   }
 
   async mandar(): Promise<void> {

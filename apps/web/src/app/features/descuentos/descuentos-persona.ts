@@ -1,16 +1,11 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { MessageService } from 'primeng/api';
-import { ButtonModule } from 'primeng/button';
-import { DialogModule } from 'primeng/dialog';
-import { InputNumberModule } from 'primeng/inputnumber';
-import { InputTextModule } from 'primeng/inputtext';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { mesLargo } from '../permisos/permiso-vista';
 import { horasTexto } from '../permisos/hora-extra-vista';
+import { AjusteSancion } from './ajuste-sancion';
 import {
   TIPO_DIA,
   boletaNoCoincide,
@@ -35,7 +30,7 @@ import {
  */
 @Component({
   selector: 'app-descuentos-persona',
-  imports: [FormsModule, RouterLink, ButtonModule, DialogModule, InputNumberModule, InputTextModule],
+  imports: [FormsModule, RouterLink, AjusteSancion],
   template: `
     <div class="ep-cuerpo">
       <section class="pf-card pf-seccion">
@@ -208,46 +203,12 @@ import {
       }
     </div>
 
-    <!-- Ajustar: una ausencia en el puesto, una justificación -->
-    <p-dialog
-      header="Ajustar la sanción"
-      styleClass="vc-dialogo"
-      [visible]="ajustando() !== null"
-      (visibleChange)="!$event && ajustando.set(null)"
-      [modal]="true"
-      [style]="{ width: '30rem', maxWidth: '95vw' }"
-      [draggable]="false"
-    >
-      @if (ajustando(); as p) {
-        <p class="m-0 mb-3 text-sm">
-          Calculado: {{ dias(p.atrasos.calculados) }} por atrasos y {{ dias(p.inasistencias.calculados) }} por inasistencias.
-        </p>
-        <div class="grid grid-cols-2 gap-3">
-          <label class="vc-campo">
-            <span>Días por atrasos</span>
-            <p-inputnumber [ngModel]="diasAtrasos()" (ngModelChange)="diasAtrasos.set($event)" [min]="0" [max]="31" [step]="0.5" [minFractionDigits]="0" [maxFractionDigits]="1" locale="es-BO" [showButtons]="true" class="w-full" styleClass="w-full" inputStyleClass="w-full" />
-          </label>
-          <label class="vc-campo">
-            <span>Días por inasistencias</span>
-            <p-inputnumber [ngModel]="diasInasistencias()" (ngModelChange)="diasInasistencias.set($event)" [min]="0" [max]="31" [step]="0.5" [minFractionDigits]="0" [maxFractionDigits]="1" locale="es-BO" [showButtons]="true" class="w-full" styleClass="w-full" inputStyleClass="w-full" />
-          </label>
-        </div>
-        <label class="vc-campo mt-3">
-          <span>Motivo (obligatorio, queda en la auditoría)</span>
-          <input pInputText [ngModel]="motivo()" (ngModelChange)="motivo.set($event)" placeholder="Ej: ausencia en el puesto el 14/10, memorándum 032" />
-        </label>
-      }
-      <ng-template #footer>
-        <p-button label="Volver a lo calculado" severity="secondary" [text]="true" (onClick)="guardarAjuste(true)" />
-        <p-button label="Guardar" icon="pi pi-check" [loading]="trabajando()" (onClick)="guardarAjuste()" />
-      </ng-template>
-    </p-dialog>
+    <app-ajuste-sancion [mes]="mes()" [conMontos]="conMontos" (guardado)="cargar()" />
   `,
 })
 export class DescuentosPersona implements OnInit {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
-  private readonly toast = inject(MessageService);
   private readonly ruta = inject(ActivatedRoute);
 
   /** El :id de la ruta padre (/empleados/:id/descuentos). */
@@ -270,12 +231,8 @@ export class DescuentosPersona implements OnInit {
   });
   readonly esMesActual = computed(() => this.mes() >= mesActual());
 
-  // ---- ajuste ----
-  readonly ajustando = signal<Persona | null>(null);
-  readonly diasAtrasos = signal(0);
-  readonly diasInasistencias = signal(0);
-  readonly motivo = signal('');
-  readonly trabajando = signal(false);
+  /** "Ajustar la sanción": el mismo diálogo que en Descuentos. */
+  private readonly ajuste = viewChild(AjusteSancion);
 
   readonly tipoDia = TIPO_DIA;
   readonly dias = diasTexto;
@@ -329,34 +286,6 @@ export class DescuentosPersona implements OnInit {
   }
 
   abrirAjuste(p: Persona): void {
-    this.diasAtrasos.set(p.atrasos.final);
-    this.diasInasistencias.set(p.inasistencias.final);
-    this.motivo.set(p.motivoAjuste ?? '');
-    this.ajustando.set(p);
-  }
-
-  async guardarAjuste(volverAlCalculo = false): Promise<void> {
-    const p = this.ajustando();
-    if (!p) return;
-    if (this.motivo().trim().length < 3) {
-      this.toast.add({ severity: 'warn', summary: 'Escribe por qué cambia' });
-      return;
-    }
-    this.trabajando.set(true);
-    try {
-      await this.api.put(`/descuentos/${this.mes()}/${p.empleadoId}`, {
-        diasAtrasos: volverAlCalculo ? null : this.diasAtrasos(),
-        diasInasistencias: volverAlCalculo ? null : this.diasInasistencias(),
-        motivo: this.motivo().trim(),
-      });
-      this.ajustando.set(null);
-      this.toast.add({ severity: 'success', summary: volverAlCalculo ? 'Vuelve a lo calculado' : 'Ajuste guardado' });
-      await this.cargar();
-    } catch (e) {
-      const detalle = e instanceof HttpErrorResponse && typeof e.error?.message === 'string' ? e.error.message : undefined;
-      this.toast.add({ severity: 'error', summary: 'No se pudo guardar', detail: detalle });
-    } finally {
-      this.trabajando.set(false);
-    }
+    this.ajuste()?.abrir(p);
   }
 }
