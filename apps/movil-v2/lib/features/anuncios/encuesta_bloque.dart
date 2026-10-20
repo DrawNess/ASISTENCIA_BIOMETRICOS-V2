@@ -155,7 +155,10 @@ class _Opcion extends StatelessWidget {
           onTap: alTocar,
           child: SizedBox(
             height: alto,
+            // expand: la fila con el circulo y el texto ocupa todo el alto y queda centrada
+            // (sin esto se apilaba arriba y la opcion se veia con un hueco abajo, 2026-10-20)
             child: Stack(
+              fit: StackFit.expand,
               children: [
                 if (conResultados)
                   Align(

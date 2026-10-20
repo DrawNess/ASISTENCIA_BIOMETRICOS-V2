@@ -3816,6 +3816,17 @@ se va al primer menú; que cambiar contraseña sea mejor; y poner Mi equipo".
     del ERP, Descuentos muestra montos, horas extra y lo que llegó a la
     boleta.
 
+- **La app, como la web (2026-10-20, APK v2.5.8):** el usuario mostró la
+  encuesta en el celular con el texto de cada opción pegado arriba y un
+  hueco abajo (el `Stack` de la opción no estiraba la fila: `StackFit.expand`)
+  y pidió que "los textos normales, y con fondo de color, deberían estar
+  como en web o más o menos". En el tablón del Inicio de la app, un anuncio
+  de solo texto va ahora en el mismo marco que la web (`MarcoTexto`: el
+  marco de las fotos con el fondo suave de la marca y la comilla grande;
+  corto centrado y grande, largo desde arriba y desvanecido abajo, con el
+  mismo `partesTexto`), y el texto con fondo llena ese marco (508 / 290).
+  El muro ya era igual a la web.
+
 **Consecuencias.** El rol ya no se ve en la barra (está en el menú). Un
 jefe tiene por fin en la web lo que tenía en la app para su gente. Las
 cuatro pantallas (perfil, Mi equipo, Descuentos, Empleados) comparten los

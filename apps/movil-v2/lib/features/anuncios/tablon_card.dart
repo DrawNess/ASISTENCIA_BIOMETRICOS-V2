@@ -169,9 +169,12 @@ class _TablonCardState extends ConsumerState<TablonCard> {
           ],
           const SizedBox(height: 10),
           if (a.fondo != null)
-            // "Texto con fondo" (ADR-078): el mensaje sobre el color
-            ClipRRect(borderRadius: BorderRadius.circular(14), child: AspectRatio(aspectRatio: 16 / 9, child: TextoFondo(texto: a.cuerpoSinVideo.isEmpty ? a.cuerpo : a.cuerpoSinVideo, fondo: a.fondo!, colorTexto: a.colorTexto, compacto: true)))
-          else
+            // "Texto con fondo" (ADR-078): el mensaje sobre el color llena el marco de las fotos
+            ClipRRect(borderRadius: BorderRadius.circular(14), child: AspectRatio(aspectRatio: 508 / 290, child: TextoFondo(texto: a.cuerpoSinVideo.isEmpty ? a.cuerpo : a.cuerpoSinVideo, fondo: a.fondo!, colorTexto: a.colorTexto, compacto: true)))
+          else if (a.fotos.isEmpty && a.videoId == null && !a.esEncuesta && (a.cuerpoSinVideo.isEmpty ? a.cuerpo : a.cuerpoSinVideo).trim().isNotEmpty)
+            // Solo texto: el mismo marco con el fondo suave de la marca, como en la web (2026-10-20)
+            MarcoTexto(texto: a.cuerpoSinVideo.isEmpty ? a.cuerpo : a.cuerpoSinVideo)
+          else if ((a.cuerpoSinVideo.isEmpty ? a.cuerpo : a.cuerpoSinVideo).trim().isNotEmpty)
             Text(a.cuerpoSinVideo.isEmpty ? a.cuerpo : a.cuerpoSinVideo, style: const TextStyle(fontSize: 14, height: 1.55), maxLines: 6, overflow: TextOverflow.ellipsis),
           // Encuesta (ADR-075): se vota desde el tablon, con la misma pieza del muro.
           if (a.esEncuesta) ...[const SizedBox(height: 10), EncuestaBloque(anuncio: a, compacto: true)],

@@ -67,3 +67,103 @@ class TextoFondo extends StatelessWidget {
     return compacto ? cuerpo : AspectRatio(aspectRatio: 16 / 9, child: cuerpo);
   }
 }
+
+/// Lo mismo que `partesTexto` de la web (formato-anuncio.ts): el primer renglon
+/// corto es el lead; sin saltos y hasta 140 letras, va centrado y grande.
+({String? lead, String resto, bool corto}) partesTexto(String cuerpo) {
+  final limpio = cuerpo.trim();
+  final salto = limpio.indexOf('\n');
+  if (salto == -1) {
+    final corto = limpio.length <= 140;
+    return corto ? (lead: limpio, resto: '', corto: true) : (lead: null, resto: limpio, corto: false);
+  }
+  final primera = limpio.substring(0, salto).trim();
+  final resto = limpio.substring(salto + 1).trim();
+  return primera.length <= 90 ? (lead: primera, resto: resto, corto: false) : (lead: null, resto: limpio, corto: false);
+}
+
+/// Solo texto en el tablon del Inicio, como en la web (2026-10-20): el mismo
+/// marco de las fotos con un fondo suave de la marca y una comilla grande;
+/// corto va centrado y grande, largo arranca arriba y se desvanece abajo.
+class MarcoTexto extends StatelessWidget {
+  const MarcoTexto({super.key, required this.texto});
+  final String texto;
+
+  static const _fondoFinal = Color(0xFFFBFCFF);
+
+  @override
+  Widget build(BuildContext context) {
+    final p = partesTexto(texto);
+    final cuerpo = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: p.corto ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+      children: [
+        if (p.lead != null)
+          Text(
+            p.lead!,
+            textAlign: p.corto ? TextAlign.center : TextAlign.start,
+            maxLines: p.corto ? 5 : 3,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: p.corto ? 21 : 17, fontWeight: FontWeight.w700, height: 1.3, color: const Color(0xFF00123C)),
+          ),
+        if (p.lead != null && p.resto.isNotEmpty) const SizedBox(height: 8),
+        if (p.resto.isNotEmpty)
+          Text(p.resto, maxLines: 8, overflow: TextOverflow.clip, style: const TextStyle(fontSize: 14, height: 1.5, color: Color(0xFF25262B))),
+      ],
+    );
+    return AspectRatio(
+      aspectRatio: 508 / 290,
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFDBE6FB)),
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFFE6EFFF), Color(0xFFF3F7FF), _fondoFinal],
+            stops: [0, .55, 1],
+          ),
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // La comilla grande, apenas visible, como en la web
+            Positioned(
+              left: 10,
+              top: -18,
+              child: Text(
+                '“',
+                style: TextStyle(fontFamily: 'serif', fontSize: 96, fontWeight: FontWeight.w700, height: 1, color: AppColorsTexto.azul.withValues(alpha: .1)),
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(p.corto ? 26 : 20, 18, p.corto ? 26 : 20, 16),
+              child: Align(alignment: p.corto ? Alignment.center : Alignment.topLeft, child: cuerpo),
+            ),
+            if (!p.corto)
+              // Lo largo se desvanece abajo: se termina de leer al tocar
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 48,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_fondoFinal.withValues(alpha: 0), _fondoFinal], stops: const [0, .85]),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// El azul de la marca para la comilla (sin depender del tema).
+abstract final class AppColorsTexto {
+  static const azul = Color(0xFF0B4DB5);
+}
