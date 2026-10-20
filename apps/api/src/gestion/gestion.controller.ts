@@ -113,14 +113,24 @@ export class GestionController {
       },
       orderBy: [{ sucursalId: 'asc' }, { nombre: 'asc' }],
     });
-    // El cargo de la ficha va plano: Cargos y Organigrama ordenan a la gente por el. La foto y el
-    // correo corporativo, igual: el directorio de Empleados los muestra en cada tarjeta.
-    return filas.map(({ ficha, ...e }) => ({
-      ...e,
-      cargo: ficha?.cargo ?? null,
-      fotoUrl: ficha?.fotoUrl ?? null,
-      emailCorporativo: ficha?.emailCorporativo ?? null,
-    }));
+    return filas.map(aplanarFicha);
+  }
+
+  /** Una persona con la misma forma que la lista: la pagina de la persona (2026-10-20) edita lo del equipo. */
+  @Get('empleados/:id')
+  @Permiso('empleados.gestionar')
+  async empleado(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    const e = await this.prisma.client.empleado.findFirst({
+      where: { id, empresaId: u.empresaId },
+      include: {
+        sucursal: { select: { codigo: true, nombre: true, color: true } },
+        area: { select: { id: true, nombre: true, color: true } },
+        dispositivoHabitual: { select: { id: true, sn: true, alias: true } },
+        ficha: { select: { cargo: true, fotoUrl: true, emailCorporativo: true } },
+      },
+    });
+    if (!e) throw new NotFoundException();
+    return aplanarFicha(e);
   }
 
   @Patch('empleados/:id')
@@ -665,4 +675,20 @@ function resumirMarca(empresa: { branding?: unknown } | null): unknown {
   if (!empresa) return null;
   const marca = (empresa.branding ?? {}) as Record<string, unknown>;
   return { ...empresa, branding: Object.keys(marca).join(', ') || 'sin imagenes' };
+}
+
+/**
+ * El cargo de la ficha va plano: Cargos y Organigrama ordenan a la gente por el. La foto y el
+ * correo corporativo, igual: el directorio de Empleados los muestra en cada tarjeta.
+ */
+function aplanarFicha<T extends { ficha: { cargo: string | null; fotoUrl: string | null; emailCorporativo: string | null } | null }>({
+  ficha,
+  ...e
+}: T) {
+  return {
+    ...e,
+    cargo: ficha?.cargo ?? null,
+    fotoUrl: ficha?.fotoUrl ?? null,
+    emailCorporativo: ficha?.emailCorporativo ?? null,
+  };
 }

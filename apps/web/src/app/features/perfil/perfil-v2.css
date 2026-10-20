@@ -445,3 +445,205 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---------- las secciones de RR.HH. en la ficha (2026-10-20): Vacaciones y En el equipo biométrico ---------- */
+.perfil-v2 .pf-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+@media (max-width: 900px) {
+  .perfil-v2 .pf-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.perfil-v2 .pf-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: var(--gx-radio-btn);
+  background: var(--gx-fondo);
+}
+.perfil-v2 .pf-tile-fuerte {
+  background: var(--gx-azul-fondo);
+}
+.perfil-v2 .pf-tile span {
+  font-size: var(--gx-texto-xs);
+  font-weight: 700;
+  color: var(--gx-gris);
+}
+.perfil-v2 .pf-tile b {
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: var(--gx-texto);
+}
+.perfil-v2 .pf-tile b.pf-malo {
+  color: var(--gx-pomo-texto);
+}
+.perfil-v2 .pf-tile small {
+  font-size: var(--gx-texto-xs);
+  font-weight: 600;
+  color: var(--gx-gris);
+}
+.perfil-v2 .pf-aviso-suave {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--gx-radio-sm);
+  background: var(--gx-naranja-fondo);
+  font-size: var(--gx-texto-sm);
+  color: var(--gx-naranja-texto-2);
+}
+.perfil-v2 .pf-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--gx-texto-base);
+}
+.perfil-v2 .pf-lista li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.perfil-v2 .pf-lista .pf-gris {
+  color: var(--gx-gris);
+}
+.perfil-v2 .pf-lnk {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--gx-texto-sm);
+  font-weight: 700;
+  color: var(--gx-azul);
+  text-decoration: none;
+  cursor: pointer;
+}
+.perfil-v2 .pf-lnk:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.perfil-v2 .pf-lnk:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.perfil-v2 .pf-lnk-rojo {
+  color: var(--gx-pomo-texto);
+}
+.perfil-v2 .pf-lnk .pi {
+  font-size: 12px;
+}
+.perfil-v2 .pf-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 14px;
+}
+.perfil-v2 .pf-punto {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--gx-gris-claro);
+  vertical-align: 0;
+}
+.perfil-v2 .pf-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: end;
+  min-height: 40px;
+  font-size: var(--gx-texto-sm);
+  font-weight: 600;
+}
+.perfil-v2 .pf-cab-btns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+/* Las tablas del kardex de vacaciones dentro de la ficha (mismas reglas que vc-tabla) */
+.perfil-v2 .pf-h3 {
+  margin: 0 0 8px;
+  font-size: var(--gx-texto-sm);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--gx-azul);
+}
+.perfil-v2 .pf-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--gx-linea);
+  border-radius: var(--gx-radio-sm);
+}
+.perfil-v2 .pf-tabla {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--gx-texto-sm);
+}
+.perfil-v2 .pf-tabla th {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--gx-linea);
+  background: var(--gx-fondo);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-align: left;
+  color: var(--gx-gris);
+  white-space: nowrap;
+}
+.perfil-v2 .pf-tabla td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--gx-linea);
+  vertical-align: top;
+  color: var(--gx-texto);
+}
+.perfil-v2 .pf-tabla tbody tr:last-child td {
+  border-bottom: 0;
+}
+.perfil-v2 .pf-tabla .pf-n {
+  width: 36px;
+  color: var(--gx-gris);
+  font-variant-numeric: tabular-nums;
+}
+.perfil-v2 .pf-tabla .pf-der {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.perfil-v2 .pf-tabla .pf-fecha {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.perfil-v2 .pf-tabla .pf-fuerte {
+  font-weight: 800;
+}
+.perfil-v2 .pf-tabla tr.pf-en-curso td {
+  background: #f6f9ff;
+}
+/* La segunda línea de una celda ("duodécimas", "medio día"); .pf-sub es la línea bajo el nombre */
+.perfil-v2 .pf-nota-fila {
+  display: block;
+  margin-top: 1px;
+  font-size: var(--gx-texto-xs);
+  font-weight: 500;
+  color: var(--gx-gris);
+}
+.perfil-v2 .pf-malo {
+  color: var(--gx-pomo-texto);
+}
+.perfil-v2 .pf-verde {
+  color: var(--gx-verde-texto);
+}

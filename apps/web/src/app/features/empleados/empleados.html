@@ -1,11 +1,11 @@
-<!-- Empleados como un directorio de personas (2026-10-20, ADR-079), con las tarjetas de Bizneo. -->
+<!-- Empleados como un directorio de personas (2026-10-20, ADR-079), con las piezas de Descuentos. -->
 <div class="permisos-v2">
   <div class="pm-encabezado">
     <div class="pm-encabezado-texto">
       <h1>Empleados</h1>
       <p>
-        Se crean solos al marcar por primera vez; el equipo manda el nombre. Toca a alguien para ver sus datos, cambiarle el
-        área, arreglar sus vacaciones, asignarle horario o abrir su ficha.
+        Se crean solos al marcar por primera vez; el equipo manda el nombre. Toca a alguien para abrir su página: sus datos,
+        sus vacaciones, lo del equipo biométrico y su horario.
       </p>
     </div>
   </div>
@@ -45,11 +45,11 @@
   @if (cargando()) {
     <div class="dc-vacio">Cargando a la gente…</div>
   } @else {
-    <div class="em-grilla">
+    <div class="dc-grilla">
       @for (e of filas(); track e.id) {
         <!-- div y no button: adentro va el enlace del correo -->
         <div
-          class="dc-card em-card"
+          class="dc-card"
           role="button"
           tabindex="0"
           [class.em-inactivo]="!e.activo"
@@ -57,19 +57,30 @@
           (keydown.enter)="abrir(e)"
           (keydown.space)="abrir(e); $event.preventDefault()"
         >
-          <app-avatar [nombre]="e.nombre" [fotoUrl]="e.fotoUrl ?? null" [tam]="48" />
-          <div class="em-card-texto">
-            <span class="dc-nombre">
-              @if (!e.activo) {
-                <span class="em-card-estado">Inactivo</span>
-              }
-              {{ nombreBonito(e) }}
+          <div class="dc-card-cab">
+            <app-avatar [nombre]="e.nombre" [fotoUrl]="e.fotoUrl ?? null" [tam]="56" />
+            <div class="dc-quien">
+              <span class="dc-nombre">{{ nombreBonito(e) }}</span>
+              <span class="dc-sub">{{ e.cargo || 'Sin cargo en la ficha' }}</span>
+            </div>
+          </div>
+          <div class="em-datos">
+            <span class="em-dato">
+              <i aria-hidden="true" class="em-punto" [style.background]="e.area?.color ?? '#c3cad6'"></i>
+              <b>{{ e.area?.nombre ?? 'Sin área' }}</b>&ngsp;· {{ sucursalDe(e) }}
             </span>
-            <span class="em-card-sub">{{ lineaDe(e) || 'Sin cargo ni área todavía' }}</span>
+            <span class="em-dato"><i aria-hidden="true" class="pi pi-id-card"></i>ID biométrico&ngsp;<b>{{ e.pin }}</b>&ngsp;· {{ equipoDe(e) }}</span>
             @if (e.emailCorporativo) {
-              <a class="em-card-mail" [href]="'mailto:' + e.emailCorporativo" (click)="$event.stopPropagation()">{{ e.emailCorporativo }}</a>
-            } @else {
-              <span class="em-card-id">ID biométrico {{ e.pin }} · {{ equipoDe(e) }}</span>
+              <span class="em-dato">
+                <i aria-hidden="true" class="pi pi-envelope"></i>
+                <a class="em-mail" [href]="'mailto:' + e.emailCorporativo" (click)="$event.stopPropagation()">{{ e.emailCorporativo }}</a>
+              </span>
+            }
+          </div>
+          <div class="em-pie">
+            <span class="dc-estado" [class.dc-estado-ok]="e.activo"><i aria-hidden="true"></i>{{ e.activo ? 'Activo' : 'Inactivo' }}</span>
+            @if (e.observaciones) {
+              <span class="em-obs" [title]="e.observaciones">{{ e.observaciones }}</span>
             }
           </div>
         </div>
@@ -87,311 +98,3 @@
     </div>
   }
 </div>
-
-<!-- El detalle de una persona: lo que sabemos de ella, y desde aquí se edita lo del equipo, sus vacaciones, el horario, la ficha y el kardex -->
-<p-dialog
-  styleClass="vc-dialogo"
-  [visible]="detalle() !== null"
-  (visibleChange)="!$event && cerrar()"
-  [modal]="true"
-  [dismissableMask]="!editando() && !ingresoEditando()"
-  [showHeader]="false"
-  [style]="{ width: '42rem', maxWidth: '96vw' }"
-  [draggable]="false"
->
-  @if (detalle(); as e) {
-    @let f = ficha();
-    <div class="dc-detalle-cab" style="padding-top: 6px">
-      <app-avatar [nombre]="e.nombre" [fotoUrl]="e.fotoUrl ?? null" [tam]="72" />
-      <div style="min-width: 0">
-        <h2 class="dc-detalle-nombre">{{ nombreBonito(e) }}</h2>
-        <p class="dc-detalle-sub">{{ subtituloDe(e) || 'Sin cargo ni área todavía' }}</p>
-        <span class="em-estado" [class.em-estado-ok]="e.activo" style="margin-top: 5px">
-          <i aria-hidden="true"></i>{{ e.activo ? 'Activo' : 'Inactivo' }}@if (f?.erp; as erp) { · En el ERP: {{ erp.empleado }}}
-        </span>
-      </div>
-      <div class="dc-detalle-mes em-id"><b>{{ e.pin }}</b>ID biométrico</div>
-    </div>
-
-    <div class="dc-tiles em-tiles">
-      <div class="dc-tile dc-tile-fuerte">
-        <span>Área</span>
-        <b>{{ e.area?.nombre ?? 'Sin área' }}</b>
-        <small>{{ sucursalDe(e) }}</small>
-      </div>
-      <div class="dc-tile">
-        <span>Ingresó</span>
-        @if (f?.ficha?.fechaIngreso; as fi) {
-          <b>{{ fechaCortaMes(fi) }}</b>
-          <small>hace {{ antiguedad(fi) }}</small>
-        } @else {
-          <b>—</b>
-          <small>{{ fichaCargando() ? 'cargando…' : 'sin fecha en la ficha' }}</small>
-        }
-      </div>
-      <div class="dc-tile">
-        <span>Contrato</span>
-        <b>{{ f?.ficha?.tipoContrato || '—' }}</b>
-        <small>{{ f?.ficha?.tipoContrato ? 'según la ficha' : fichaCargando() ? 'cargando…' : 'sin dato en la ficha' }}</small>
-      </div>
-      <div class="dc-tile">
-        <span>Equipo habitual</span>
-        <b>{{ e.dispositivoHabitual ? equipoDe(e) : '—' }}</b>
-        <small>{{ e.dispositivoHabitual ? 'donde suele marcar' : 'sin equipo fijo' }}</small>
-      </div>
-    </div>
-
-    <!-- En la empresa: lo que dice la ficha y el organigrama -->
-    <div class="dc-bloque">
-      <div class="dc-bloque-cab"><h3>En la empresa</h3></div>
-      <div class="em-kv">
-        <div>
-          <span>Cargo</span>
-          <b [class.em-vacio]="!e.cargo">{{ e.cargo || 'Sin cargo en la ficha' }}</b>
-        </div>
-        <div>
-          <span>Reporta a</span>
-          @if (f?.jefeDirecto; as j) {
-            <b>{{ j.nombres }}</b>
-            <small>{{ j.via }}</small>
-          } @else {
-            <b class="em-vacio">{{ fichaCargando() ? 'cargando…' : 'Nadie según el organigrama' }}</b>
-          }
-        </div>
-        <div>
-          <span>Le aprueba los permisos</span>
-          @if (f?.aprueba; as a) {
-            <b>{{ a.nombres }}</b>
-            <small>{{ a.via }}</small>
-          } @else {
-            <b class="em-vacio">{{ fichaCargando() ? 'cargando…' : 'Nadie todavía' }}</b>
-          }
-        </div>
-        <div>
-          <span>Sucursal</span>
-          <b>{{ sucursalDe(e) }}</b>
-          <small>{{ e.sucursal.codigo }}</small>
-        </div>
-      </div>
-    </div>
-
-    <!-- Contacto -->
-    <div class="dc-bloque">
-      <div class="dc-bloque-cab"><h3>Contacto</h3></div>
-      <div class="em-kv">
-        <div>
-          <span>Celular</span>
-          <b [class.em-vacio]="!f?.ficha?.telefono">{{ f?.ficha?.telefono || (fichaCargando() ? 'cargando…' : 'Sin celular') }}</b>
-        </div>
-        <div>
-          <span>Correo corporativo</span>
-          <b [class.em-vacio]="!f?.ficha?.emailCorporativo">{{ f?.ficha?.emailCorporativo || (fichaCargando() ? 'cargando…' : 'Sin correo') }}</b>
-        </div>
-        @if (f?.ficha?.emailPersonal; as m) {
-          <div>
-            <span>Correo personal</span>
-            <b>{{ m }}</b>
-          </div>
-        }
-      </div>
-    </div>
-
-    <!-- Vacaciones (ADR-060): aquí RR.HH. arregla la fecha de ingreso y lo registrado sin fecha -->
-    @if (puedeVacaciones) {
-      <div class="dc-bloque">
-        <div class="dc-bloque-cab">
-          <h3>Vacaciones</h3>
-          <a class="em-lnk" [routerLink]="['/permisos/vacaciones', e.id]" (click)="cerrar()">Kardex completo <i aria-hidden="true" class="pi pi-arrow-right"></i></a>
-        </div>
-        @if (vac(); as v) {
-          @let r = v.resumen;
-          @if (!r.fechaIngreso) {
-            <p class="dc-nota dc-nota-aviso" style="margin: 0 0 10px">Falta la fecha de ingreso: sin ella no se cuentan las gestiones ni el saldo. Cárgala aquí abajo.</p>
-          } @else {
-            <div class="dc-tiles" style="margin: 0 0 12px">
-              <div class="dc-tile dc-tile-fuerte">
-                <span>Saldo hoy</span>
-                <b [style.color]="r.saldoConDuodecimas < 0 ? '#b3261e' : null">{{ dias(r.saldoConDuodecimas) }} {{ r.saldoConDuodecimas === 1 ? 'día' : 'días' }}</b>
-                <small>con las duodécimas al {{ fechaCorta(v.libro.corte) }}</small>
-              </div>
-              <div class="dc-tile">
-                <span>Puede pedir ya</span>
-                <b [style.color]="r.saldo < 0 ? '#b3261e' : null">{{ dias(r.saldo) }}</b>
-                <small>de gestiones cumplidas</small>
-              </div>
-              <div class="dc-tile">
-                <span>Gozados</span>
-                <b>{{ dias(gozados(v)) }}</b>
-                <small>{{ r.tomadosPrevios ? dias(r.tomadosPrevios) + ' sin fecha' : 'días hábiles' }}</small>
-              </div>
-              <div class="dc-tile">
-                <span>Gestión en curso</span>
-                @if (r.enCurso; as g) {
-                  <b>{{ g.numero }}.ª · {{ fechaCorta(g.desde, false) }} al {{ fechaCorta(g.ultimoDia) }}</b>
-                  <small>al cumplirla suma {{ g.ganados }} días</small>
-                } @else {
-                  <b>—</b>
-                  <small>sin gestión abierta</small>
-                }
-              </div>
-            </div>
-            @for (a of r.alertas; track a) {
-              @if (a !== 'primer_anio') {
-                <p class="dc-nota dc-nota-aviso" style="margin: 0 0 8px">{{ textoAlerta(a, r) }}</p>
-              }
-            }
-          }
-        } @else if (vacCargando()) {
-          <p class="dc-nota" style="margin: 0 0 10px">Calculando el saldo…</p>
-        } @else {
-          <p class="dc-nota" style="margin: 0 0 10px">No se pudo cargar el saldo.</p>
-        }
-
-        <div class="em-kv">
-          <div [class.em-ancho]="ingresoEditando()">
-            <span>Fecha de ingreso</span>
-            @if (ingresoEditando()) {
-              <div class="em-ingreso">
-                <input type="date" [ngModel]="ingresoNuevo()" (ngModelChange)="ingresoNuevo.set($event)" aria-label="Fecha de ingreso" />
-                <p-button label="Guardar" size="small" [loading]="ingresoGuardando()" (onClick)="guardarIngreso()" />
-                <p-button label="Cancelar" size="small" severity="secondary" [text]="true" [disabled]="ingresoGuardando()" (onClick)="ingresoEditando.set(false)" />
-              </div>
-            } @else if (f?.ficha?.fechaIngreso; as fi) {
-              <b>{{ fechaLarga(fi) }}</b>
-              <small>
-                hace {{ antiguedad(fi) }}
-                @if (ingresoBloqueado()) {
-                  · la manda el ERP
-                } @else if (puedeFicha) {
-                  · <button type="button" class="em-lnk" style="padding: 0" (click)="corregirIngreso()">Corregir</button>
-                }
-              </small>
-            } @else {
-              <b class="em-vacio">{{ fichaCargando() ? 'cargando…' : 'Sin fecha' }}</b>
-              @if (!fichaCargando() && puedeFicha && !ingresoBloqueado()) {
-                <small><button type="button" class="em-lnk" style="padding: 0" (click)="corregirIngreso()">Cargar la fecha</button></small>
-              }
-            }
-          </div>
-          <div>
-            <span>Registrado sin fecha</span>
-            @if (vac(); as v) {
-              <b [class.em-vacio]="!v.ajustes.length">{{ v.ajustes.length ? v.ajustes.length + (v.ajustes.length === 1 ? ' registro' : ' registros') : 'Nada todavía' }}</b>
-              @if (v.resumen.tomadosPrevios || v.resumen.ajustesAFavor) {
-                <small>{{ v.resumen.ajustesAFavor ? '+' + dias(v.resumen.ajustesAFavor) + ' a favor' : '' }}{{ v.resumen.ajustesAFavor && v.resumen.tomadosPrevios ? ' · ' : '' }}{{ v.resumen.tomadosPrevios ? '−' + dias(v.resumen.tomadosPrevios) + ' gozados' : '' }}</small>
-              }
-            } @else {
-              <b class="em-vacio">…</b>
-            }
-          </div>
-        </div>
-
-        @if (vac(); as v) {
-          @if (v.ajustes.length) {
-            <ul class="dc-lista" style="margin-top: 12px">
-              @for (a of v.ajustes; track a.id) {
-                <li>
-                  <span>
-                    <b [style.color]="a.dias < 0 ? '#b3261e' : '#2e7d32'">{{ a.dias > 0 ? '+' : '' }}{{ dias(a.dias) }}</b>
-                    · {{ tipoAjuste[a.tipo] }}
-                    <span class="dc-gris">· {{ a.motivo }}@if (a.gestionLibro) { · gestión {{ a.gestionLibro }}}</span>
-                  </span>
-                  <button type="button" class="em-lnk em-lnk-rojo" (click)="deshacerAjuste(a)">Deshacer</button>
-                </li>
-              }
-            </ul>
-          }
-          <div class="em-vac-acciones">
-            <button type="button" class="em-lnk" style="padding: 0" [disabled]="!v.resumen.fechaIngreso" (click)="abrirAjuste()">
-              <i aria-hidden="true" class="pi pi-plus"></i> Registrar días sin fecha
-            </button>
-            <a class="em-lnk" style="padding: 0" [routerLink]="['/permisos/nuevo']" [queryParams]="{ empleadoId: e.id, tipo: 'vacacion' }" (click)="cerrar()">
-              <i aria-hidden="true" class="pi pi-calendar-plus"></i> Registrar vacación con fechas
-            </a>
-          </div>
-        }
-      </div>
-    }
-
-    <!-- Lo que manda el equipo: se corrige aquí -->
-    <div class="dc-bloque">
-      <div class="dc-bloque-cab">
-        <h3>En el equipo biométrico</h3>
-        @if (!editando()) {
-          <button type="button" class="em-lnk" (click)="empezarEdicion()"><i aria-hidden="true" class="pi pi-pencil"></i> Editar</button>
-        }
-      </div>
-      @if (editando()) {
-        <form class="em-form" [formGroup]="form" (ngSubmit)="guardar()">
-          <label class="vc-campo">
-            <span>Nombre</span>
-            <input pInputText formControlName="nombre" />
-          </label>
-          <label class="vc-campo">
-            <span>Área</span>
-            <p-select
-              appendTo="body"
-              formControlName="areaId"
-              [options]="areas()"
-              optionLabel="nombre"
-              optionValue="id"
-              [showClear]="true"
-              placeholder="Sin área"
-              styleClass="w-full"
-            />
-          </label>
-          <label class="vc-campo">
-            <span>Observaciones</span>
-            <input pInputText formControlName="observaciones" placeholder="Ej: marca en ambas sucursales" />
-          </label>
-          <label class="em-check">
-            <p-checkbox formControlName="activo" [binary]="true" inputId="empActivo" />
-            <span>Sigue en la empresa (activo)</span>
-          </label>
-          <button type="submit" hidden></button>
-        </form>
-      } @else {
-        <div class="em-kv">
-          <div>
-            <span>Nombre en el equipo</span>
-            <b>{{ e.nombre }}</b>
-          </div>
-          <div>
-            <span>Equipo habitual</span>
-            <b [class.em-vacio]="!e.dispositivoHabitual">{{ equipoDe(e) }}</b>
-            @if (e.dispositivoHabitual?.alias && e.dispositivoHabitual?.sn) {
-              <small>{{ e.dispositivoHabitual?.sn }}</small>
-            }
-          </div>
-          <div class="em-ancho">
-            <span>Observaciones</span>
-            <b [class.em-vacio]="!e.observaciones">{{ e.observaciones || 'Sin observaciones' }}</b>
-          </div>
-        </div>
-      }
-    </div>
-  }
-  <ng-template #footer>
-    @if (detalle(); as e) {
-      @if (editando()) {
-        <p-button label="Cancelar" severity="secondary" [text]="true" [disabled]="guardando()" (onClick)="editando.set(false)" />
-        <p-button label="Guardar" icon="pi pi-check" [loading]="guardando()" (onClick)="guardar()" />
-      } @else {
-        <p-button label="Cerrar" severity="secondary" [text]="true" (onClick)="cerrar()" />
-        <p-button label="Horario" icon="pi pi-clock" [outlined]="true" (onClick)="abrirHorario(e)" />
-        @if (verKardex) {
-          <p-button label="Kardex" icon="pi pi-book" [outlined]="true" [routerLink]="['/empleados', e.id, 'kardex']" />
-        }
-        <p-button label="Ver la ficha" icon="pi pi-user" [routerLink]="['/empleados', e.id, 'ficha']" />
-      }
-    }
-  </ng-template>
-</p-dialog>
-
-<p-confirmdialog [style]="{ width: '28rem' }" />
-
-@if (puedeVacaciones && detalle(); as e) {
-  <app-ajuste-vacacion [empleadoId]="e.id" [datos]="vac()" (guardado)="recargarVacaciones()" />
-}
-
-<app-asignar-horario [(visible)]="horarioVisible" [empleadoId]="horarioEmpId()" [nombre]="horarioEmpNombre()" />

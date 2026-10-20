@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -100,6 +100,8 @@ export class FichaTrabajador implements OnInit {
 
   /** null = la ficha del usuario logueado (/mi-ficha). */
   readonly empleadoId = input<number | null>(null);
+  /** Avisa cuando guardó: la sección de vacaciones de RR.HH. recalcula el saldo si cambió la fecha de ingreso. */
+  readonly guardada = output<void>();
 
   readonly datos = signal<RespuestaFicha | null>(null);
   readonly cargando = signal(true);
@@ -406,6 +408,7 @@ export class FichaTrabajador implements OnInit {
         life: r.areaAsignada ? 6000 : 3000,
       });
       await this.cargar();
+      this.guardada.emit();
       return true;
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'No se pudo guardar', detail: msg(e) });
