@@ -24,10 +24,13 @@ export class ActasController {
     @Query('desde') desde?: string,
     @Query('hasta') hasta?: string,
     @Query('formato') formato?: string,
+    @Query('ids') ids?: string,
   ) {
     if (!desde || !MES.test(desde)) throw new BadRequestException('Mes "desde" inválido (YYYY-MM)');
     const h = hasta && MES.test(hasta) ? hasta : desde;
-    const acta = await this.actas.actaHorasExtra(u, empleadoId, desde, h);
+    // Las solicitudes puntuales que entran al acta (2026-10-20); sin ids, todas las aprobadas del periodo
+    const elegidas = ids === undefined ? undefined : ids.split(',').map((x) => Number(x)).filter((x) => Number.isInteger(x) && x > 0);
+    const acta = await this.actas.actaHorasExtra(u, empleadoId, desde, h, elegidas);
     if (formato !== 'docx') return acta;
     const buf = await this.actas.docxHorasExtra(acta);
     res.header('Content-Type', DOCX).header('Content-Disposition', `attachment; filename="Acta horas extras ${desde}${h !== desde ? ` a ${h}` : ''} - ${nombreArchivo(acta.trabajador.nombre)}.docx"`);

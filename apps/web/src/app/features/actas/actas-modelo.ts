@@ -13,8 +13,22 @@ export interface FilaActaHoras {
   documento: string;
 }
 
+export interface SolicitudActa {
+  id: number;
+  fecha: string;
+  diaTexto: string;
+  estado: string;
+  estadoTexto: string;
+  horas: number;
+  horasTexto: string;
+  motivo: string;
+  aprobada: boolean;
+  incluida: boolean;
+}
+
 export interface ActaHorasExtraDto {
   titulo: string;
+  solicitudes: SolicitudActa[];
   lugarFecha: string;
   mesRegularizado: string;
   periodo: string;

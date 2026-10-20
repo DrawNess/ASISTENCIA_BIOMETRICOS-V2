@@ -75,6 +75,94 @@
   color: #6e6d73;
   font-size: 14px;
 }
+/* Elegir qué horas extra entran al acta (2026-10-20) */
+.acta-elegir {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 21.5cm;
+  margin: 0 auto;
+  padding: 16px 20px;
+  border: 1px solid #eae8e3;
+  border-radius: 14px;
+  background: #ffffff;
+}
+.acta-elegir-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-bottom: 8px;
+}
+.acta-elegir-cab h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: #0b4db5;
+}
+.acta-elegir-cab span {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #6e6d73;
+}
+.acta-lista {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.acta-lista li {
+  border-top: 1px solid #f0eee9;
+}
+.acta-lista label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 0;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.acta-lista input {
+  width: 16px;
+  height: 16px;
+  accent-color: #0b4db5;
+}
+.acta-lista b {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.acta-horas {
+  font-weight: 700;
+  color: #0b4db5;
+}
+.acta-motivo {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #6e6d73;
+}
+.acta-estado {
+  font-size: 12px;
+  font-weight: 700;
+  color: #2e7d32;
+}
+.acta-pendiente .acta-estado {
+  color: #a34a00;
+}
+.acta-pendiente label {
+  cursor: default;
+  opacity: 0.8;
+}
+.acta-aviso {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: #6e6d73;
+}
+
 /* La hoja: oficio (21,5 cm), margenes de 2,5 x 3 cm, Courier New 11 */
 .acta {
   box-sizing: border-box;

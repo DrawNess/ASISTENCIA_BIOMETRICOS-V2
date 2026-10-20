@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
-import { factorPago, valorHora, type ReglasHorasExtra } from '@asistencia/domain';
+import { ESTADOS_HORA_EXTRA, factorPago, valorHora, type EstadoHoraExtra, type ReglasHorasExtra } from '@asistencia/domain';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReportesService, type DiaReporte } from '../reportes/reportes.service';
 import { HorasExtraService } from '../horas-extra/horas-extra.service';
@@ -23,8 +23,25 @@ export interface FilaActaHoras {
   documento: string;
 }
 
+/** Una solicitud de horas extra del periodo, para elegir cuales entran al acta (2026-10-20). */
+export interface SolicitudActa {
+  id: number;
+  fecha: string;
+  diaTexto: string;
+  estado: EstadoHoraExtra;
+  estadoTexto: string;
+  horas: number;
+  horasTexto: string;
+  motivo: string;
+  /** Solo las aprobadas pueden ir al acta. */
+  aprobada: boolean;
+  incluida: boolean;
+}
+
 export interface ActaHorasExtraDto {
   titulo: string;
+  /** Todo lo pedido en el periodo (menos lo cancelado), con lo que esta en el acta marcado. */
+  solicitudes: SolicitudActa[];
   lugarFecha: string;
   mesRegularizado: string;
   periodo: string;
@@ -135,15 +152,15 @@ export class ActasService {
   // ---------- horas extra ----------
 
   /** El informe de un periodo de meses (desde y hasta como YYYY-MM): solo las horas aprobadas. */
-  async actaHorasExtra(u: UsuarioSesion, empleadoId: number, desde: string, hasta: string): Promise<ActaHorasExtraDto> {
+  async actaHorasExtra(u: UsuarioSesion, empleadoId: number, desde: string, hasta: string, ids?: number[]): Promise<ActaHorasExtraDto> {
     if (hasta < desde) throw new BadRequestException('El mes "hasta" es anterior al "desde"');
     const { e, f, nombre } = await this.persona(u.empresaId, empleadoId);
     const reglas = await this.horas.reglas(u.empresaId);
     const primerDia = `${desde}-01`;
     const ultimoDia = ultimoDeMes(hasta);
-    const [aprobadas, reporte, sueldo, gerente, hoy] = await Promise.all([
+    const [todas, reporte, sueldo, gerente, hoy] = await Promise.all([
       this.prisma.client.horaExtra.findMany({
-        where: { empresaId: u.empresaId, empleadoId, estado: 'aprobada', fecha: { gte: new Date(`${primerDia}T00:00:00Z`), lte: new Date(`${ultimoDia}T00:00:00Z`) } },
+        where: { empresaId: u.empresaId, empleadoId, estado: { not: 'cancelada' }, fecha: { gte: new Date(`${primerDia}T00:00:00Z`), lte: new Date(`${ultimoDia}T00:00:00Z`) } },
         orderBy: { fecha: 'asc' },
       }),
       this.reportes.construir(u.empresaId, primerDia, ultimoDia, { empleadoId }),
@@ -152,6 +169,24 @@ export class ActasService {
       this.hoy(u.empresaId),
     ]);
     const dias = new Map((reporte[0]?.dias ?? []).map((d) => [d.fecha, d]));
+    // Entran las aprobadas; si se eligieron puntuales (ids), solo esas
+    const aprobadas = todas.filter((h) => h.estado === 'aprobada' && (!ids || ids.includes(h.id)));
+    const solicitudes: SolicitudActa[] = todas.map((h) => {
+      const fecha = h.fecha.toISOString().slice(0, 10);
+      const horas = Number(h.horasAprobadas ?? h.horasPedidas);
+      return {
+        id: h.id,
+        fecha,
+        diaTexto: `${DIAS[new Date(`${fecha}T12:00:00Z`).getUTCDay()]} ${fechaCorta(fecha)}`,
+        estado: h.estado as EstadoHoraExtra,
+        estadoTexto: ESTADOS_HORA_EXTRA[h.estado as EstadoHoraExtra] ?? h.estado,
+        horas,
+        horasTexto: horasEnPalabras(horas),
+        motivo: h.motivo,
+        aprobada: h.estado === 'aprobada',
+        incluida: aprobadas.some((a) => a.id === h.id),
+      };
+    });
     const filas: FilaActaHoras[] = aprobadas.map((h) => {
       const fecha = h.fecha.toISOString().slice(0, 10);
       const d = dias.get(fecha);
@@ -183,6 +218,7 @@ export class ActasService {
     const anio = hasta.slice(0, 4);
     return {
       titulo: `ACTA - INFORME PARA EL PAGO DE HORAS EXTRAS ${mesesTexto} ${anio}`,
+      solicitudes,
       lugarFecha: `${this.ciudad(e.sucursal)}, ${fechaLarga(hoy)}`,
       mesRegularizado: `${mesesTexto} – ${anio}`,
       periodo: desde === hasta ? `Del 1 al ${Number(ultimoDia.slice(8, 10))} de ${MESES[Number(desde.slice(5, 7)) - 1]} de ${anio}` : `Del 1 de ${MESES[Number(desde.slice(5, 7)) - 1]} al ${Number(ultimoDia.slice(8, 10))} de ${MESES[Number(hasta.slice(5, 7)) - 1]} de ${anio}`,

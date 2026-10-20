@@ -17,15 +17,42 @@ import { bs, descargarDocx, mesActual, num, type ActaHorasExtraDto } from './act
     <div class="acta-pagina">
       <div class="acta-barra no-print">
         <a class="acta-volver" [routerLink]="['/empleados', empleadoId, 'descuentos']" [queryParams]="{ mes: desde() }"><i class="pi pi-arrow-left"></i> Descuentos de la persona</a>
-        <label class="acta-mes">Desde <input type="month" [ngModel]="desde()" (ngModelChange)="desde.set($event); cargar()" /></label>
-        <label class="acta-mes">Hasta <input type="month" [ngModel]="hasta()" (ngModelChange)="hasta.set($event); cargar()" /></label>
+        <label class="acta-mes">Desde <input type="month" [ngModel]="desde()" (ngModelChange)="desde.set($event); cambiarMeses()" /></label>
+        <label class="acta-mes">Hasta <input type="month" [ngModel]="hasta()" (ngModelChange)="hasta.set($event); cambiarMeses()" /></label>
         <span class="acta-espacio"></span>
-        <button type="button" class="acta-btn" [disabled]="!acta() || bajando()" (click)="word()"><i class="pi pi-file-word"></i> Word</button>
+        <button type="button" class="acta-btn" [disabled]="!acta() || bajando() || !elegidas().length" (click)="word()"><i class="pi pi-file-word"></i> Word</button>
         <button type="button" class="acta-btn acta-btn-primario" [disabled]="!acta()" (click)="imprimir()"><i class="pi pi-print"></i> Imprimir / PDF</button>
       </div>
 
       @if (acta(); as a) {
         @let c = a.calculo;
+        <!-- Las horas extra que se están solicitando en el período: se elige cuáles entran al acta (2026-10-20) -->
+        <section class="acta-elegir no-print">
+          <div class="acta-elegir-cab">
+            <h2>Horas extra del período</h2>
+            <span>{{ elegidas().length }} de {{ aprobadasDe(a).length }} aprobadas en el acta</span>
+          </div>
+          @if (a.solicitudes.length) {
+            <ul class="acta-lista">
+              @for (s of a.solicitudes; track s.id) {
+                <li [class.acta-pendiente]="!s.aprobada">
+                  <label>
+                    <input type="checkbox" [checked]="s.incluida" [disabled]="!s.aprobada" (change)="alternar(s.id, $any($event.target).checked)" />
+                    <b>{{ s.diaTexto }}</b>
+                    <span class="acta-horas">{{ s.horasTexto }}</span>
+                    <span class="acta-motivo">“{{ s.motivo }}”</span>
+                    <span class="acta-estado">{{ s.aprobada ? 'Aprobada' : s.estadoTexto }}</span>
+                  </label>
+                </li>
+              }
+            </ul>
+            @if (pendientesDe(a).length) {
+              <p class="acta-aviso">{{ pendientesDe(a).length }} {{ pendientesDe(a).length === 1 ? 'pedido todavía no está aprobado: entra al acta cuando RR.HH. lo apruebe' : 'pedidos todavía no están aprobados: entran al acta cuando RR.HH. los apruebe' }}.</p>
+            }
+          } @else {
+            <p class="acta-aviso">Nadie pidió horas extra en este período. Cambia los meses arriba.</p>
+          }
+        </section>
         <article class="acta">
           <h1>{{ a.titulo }}</h1>
           <p>Lugar y fecha: {{ a.lugarFecha }}</p>
@@ -119,6 +146,11 @@ export class ActaHorasExtra implements OnInit {
   readonly acta = signal<ActaHorasExtraDto | null>(null);
   readonly error = signal<string | null>(null);
   readonly bajando = signal(false);
+  /** Las solicitudes elegidas para el acta; null = todas las aprobadas del período. */
+  readonly ids = signal<number[] | null>(this.route.snapshot.queryParamMap.get('ids')?.split(',').map(Number).filter((n) => n > 0) ?? null);
+  readonly elegidas = () => this.acta()?.solicitudes.filter((s) => s.incluida) ?? [];
+  readonly aprobadasDe = (a: ActaHorasExtraDto) => a.solicitudes.filter((s) => s.aprobada);
+  readonly pendientesDe = (a: ActaHorasExtraDto) => a.solicitudes.filter((s) => !s.aprobada && s.estado !== 'rechazada');
   readonly bs = bs;
   readonly num = num;
 
@@ -131,12 +163,30 @@ export class ActaHorasExtra implements OnInit {
     if (this.hasta() < this.desde()) this.hasta.set(this.desde());
     this.error.set(null);
     try {
-      this.acta.set(await this.api.get<ActaHorasExtraDto>(`/actas/horas-extra/${this.empleadoId}`, { desde: this.desde(), hasta: this.hasta() }));
-      void this.router.navigate([], { relativeTo: this.route, queryParams: { desde: this.desde(), hasta: this.hasta() }, replaceUrl: true });
+      const ids = this.ids();
+      this.acta.set(await this.api.get<ActaHorasExtraDto>(`/actas/horas-extra/${this.empleadoId}`, { desde: this.desde(), hasta: this.hasta(), ...(ids ? { ids: ids.join(',') } : {}) }));
+      void this.router.navigate([], { relativeTo: this.route, queryParams: { desde: this.desde(), hasta: this.hasta(), ids: ids ? ids.join(',') : null }, replaceUrl: true });
     } catch {
       this.acta.set(null);
       this.error.set('No se pudo armar el acta.');
     }
+  }
+
+  /** Marca o desmarca una solicitud aprobada: el acta se rearma con las elegidas. */
+  alternar(id: number, entra: boolean): void {
+    const a = this.acta();
+    if (!a) return;
+    const actuales = new Set((this.ids() ?? this.aprobadasDe(a).map((s) => s.id)).filter((x) => a.solicitudes.some((s) => s.id === x && s.aprobada)));
+    if (entra) actuales.add(id);
+    else actuales.delete(id);
+    this.ids.set([...actuales]);
+    void this.cargar();
+  }
+
+  /** Al cambiar de meses se vuelve a todas las aprobadas del período. */
+  cambiarMeses(): void {
+    this.ids.set(null);
+    void this.cargar();
   }
 
   recargo(factor: number): string {
@@ -150,7 +200,8 @@ export class ActaHorasExtra implements OnInit {
   async word(): Promise<void> {
     this.bajando.set(true);
     try {
-      await descargarDocx(`/api/v1/actas/horas-extra/${this.empleadoId}?desde=${this.desde()}&hasta=${this.hasta()}&formato=docx`, `Acta horas extras ${this.desde()}.docx`);
+      const ids = this.ids();
+      await descargarDocx(`/api/v1/actas/horas-extra/${this.empleadoId}?desde=${this.desde()}&hasta=${this.hasta()}${ids ? `&ids=${ids.join(',')}` : ''}&formato=docx`, `Acta horas extras ${this.desde()}.docx`);
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'No se pudo bajar el Word', detail: e instanceof Error ? e.message : undefined });
     } finally {
