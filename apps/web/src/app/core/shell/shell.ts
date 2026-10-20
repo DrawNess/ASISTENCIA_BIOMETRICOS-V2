@@ -156,9 +156,9 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly pantallaCompleta = computed(
     () =>
       ['/agenda', '/inicio', '/configuracion', '/anuncios', '/mi-asistencia', '/mi-perfil', '/mi-equipo'].some((r) => this.rutaActual().startsWith(r)) ||
-      // El directorio de Empleados y la ficha de una persona (Mi perfil y la de RR.HH.) usan todo el ancho (ADR-079)
+      // El directorio de Empleados y la página de cada persona (pestañas) usan todo el ancho (ADR-079)
       /^\/empleados(\?|$)/.test(this.rutaActual()) ||
-      /^\/empleados\/\d+\/ficha/.test(this.rutaActual()) ||
+      /^\/empleados\/\d+/.test(this.rutaActual()) ||
       // Permisos y Vacaciones v2 (ADR-060): todo lo de /permisos usa el ancho completo
       this.rutaActual().startsWith('/permisos') ||
       this.rutaActual().startsWith('/descuentos'),

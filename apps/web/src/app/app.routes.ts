@@ -118,14 +118,42 @@ export const routes: Routes = [
         loadComponent: () => import('./features/perfil/mi-perfil').then((m) => m.MiPerfil),
       },
       {
-        // Kardex del trabajador (ADR-054): todo lo de una persona para decidir
-        path: 'empleados/:id/kardex',
-        loadComponent: () => import('./features/kardex/kardex').then((m) => m.Kardex),
-      },
-      {
-        path: 'empleados/:id/ficha',
-        loadComponent: () =>
-          import('./features/perfil/ficha-empleado-rrhh').then((m) => m.FichaEmpleadoRrhh),
+        // La página de una persona para RR.HH. (2026-10-20, ADR-079): una cabecera y pestañas.
+        // Las pestañas leen el :id del padre (paramsInheritanceStrategy 'always').
+        path: 'empleados/:id',
+        loadComponent: () => import('./features/empleados/empleado-pagina').then((m) => m.EmpleadoPagina),
+        children: [
+          { path: '', redirectTo: 'resumen', pathMatch: 'full' },
+          {
+            path: 'resumen',
+            loadComponent: () => import('./features/empleados/resumen-persona').then((m) => m.ResumenPersona),
+          },
+          {
+            path: 'ficha',
+            loadComponent: () => import('./features/perfil/ficha-empleado-rrhh').then((m) => m.FichaEmpleadoRrhh),
+          },
+          {
+            path: 'vacaciones',
+            loadComponent: () => import('./features/vacaciones/vacaciones-persona').then((m) => m.VacacionesPersona),
+          },
+          {
+            path: 'descuentos',
+            loadComponent: () => import('./features/descuentos/descuentos-persona').then((m) => m.DescuentosPersona),
+          },
+          {
+            // Kardex del trabajador (ADR-054): todo lo de una persona para decidir
+            path: 'kardex',
+            loadComponent: () => import('./features/kardex/kardex').then((m) => m.Kardex),
+          },
+          {
+            path: 'horario',
+            loadComponent: () => import('./features/empleados/horario-persona').then((m) => m.HorarioPersona),
+          },
+          {
+            path: 'equipo',
+            loadComponent: () => import('./features/empleados/equipo-persona').then((m) => m.EquipoPersona),
+          },
+        ],
       },
       {
         // Mi equipo / Horario de todos (2026-10-19): la asistencia de la gente a cargo, como en la app

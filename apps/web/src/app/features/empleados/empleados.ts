@@ -93,9 +93,9 @@ export class Empleados implements OnInit {
     }
   }
 
-  /** La página de la persona: la ficha de RR.HH. con sus vacaciones y lo del equipo. */
+  /** La página de la persona (ficha, vacaciones, descuentos, kardex, horario, equipo). */
   abrir(e: EmpleadoDto): void {
-    void this.router.navigate(['/empleados', e.id, 'ficha']);
+    void this.router.navigate(['/empleados', e.id]);
   }
 
   // ---- textos ----

@@ -1,5 +1,5 @@
-import { Component, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
@@ -17,13 +17,12 @@ import {
 } from './vacaciones-modelo';
 
 /**
- * Las vacaciones de una persona dentro de su ficha de RR.HH. (2026-10-20, ADR-079), como su kardex:
- * el saldo con duodécimas, lo que puede pedir, lo gozado y la gestión en curso, las alertas, la
- * tabla gestión por gestión y el detalle de cada vacación con su documento. Desde aquí RR.HH.
- * registra una vacación con fechas (el flujo completo de "Registrar vacación" de Solicitudes, con
- * la persona ya elegida y volviendo a la ficha) o días sin fecha, deshace un registro equivocado
- * e imprime el kardex para firmar. La fecha de ingreso se
- * corrige en "Datos laborales" de la misma ficha: cuando se guarda, el padre llama a `recargar()`.
+ * La pestaña "Vacaciones" de la página de una persona (2026-10-20, ADR-079), como su kardex: el
+ * saldo con duodécimas, lo que puede pedir, lo gozado y la gestión en curso, las alertas, la tabla
+ * gestión por gestión y el detalle de cada vacación con su documento. Desde aquí RR.HH. registra
+ * una vacación con fechas (el flujo completo de "Registrar vacación" de Solicitudes, con la persona
+ * ya elegida y volviendo aquí) o días sin fecha, deshace un registro equivocado e imprime el kardex
+ * para firmar. La fecha de ingreso se corrige en la pestaña Ficha (Datos laborales).
  */
 @Component({
   selector: 'app-vacaciones-persona',
@@ -34,12 +33,12 @@ import {
       <header class="pf-seccion-cab">
         <h2 class="pf-h2">Vacaciones</h2>
         <div class="pf-cab-btns">
-          <a class="pf-btn" [routerLink]="['/permisos/vacaciones', empleadoId(), 'kardex']"><i class="pi pi-print"></i> Kardex para firmar</a>
+          <a class="pf-btn" [routerLink]="['/permisos/vacaciones', empleadoId, 'kardex']"><i class="pi pi-print"></i> Kardex para firmar</a>
           @if (datos()?.resumen?.fechaIngreso) {
             <button type="button" class="pf-btn" (click)="ajuste()?.abrir(null)"><i class="pi pi-pencil"></i> Registrar sin fechas</button>
             @if (registraPermisos) {
               <!-- El registro con fechas es el flujo completo de Solicitudes (persona, calendario, documento, resumen), con la persona ya elegida; vuelve aquí -->
-              <a class="pf-btn pf-btn-primario" [routerLink]="['/permisos/nuevo']" [queryParams]="{ tipo: 'vacacion', empleadoId: empleadoId(), registro: 1, volver: '/empleados/' + empleadoId() + '/ficha' }">
+              <a class="pf-btn pf-btn-primario" [routerLink]="['/permisos/nuevo']" [queryParams]="{ tipo: 'vacacion', empleadoId: empleadoId, registro: 1, volver: '/empleados/' + empleadoId + '/vacaciones' }">
                 <i class="pi pi-plus"></i> Registrar vacación
               </a>
             }
@@ -211,7 +210,7 @@ import {
           }
         }
 
-        <app-ajuste-vacacion [empleadoId]="empleadoId()" [datos]="v" (guardado)="recargar()" />
+        <app-ajuste-vacacion [empleadoId]="empleadoId" [datos]="v" (guardado)="recargar()" />
       } @else if (cargando()) {
         <p class="pf-nota" style="margin: 0">Calculando el saldo…</p>
       } @else {
@@ -226,7 +225,8 @@ export class VacacionesPersona implements OnInit {
   private readonly toast = inject(MessageService);
   private readonly confirmar = inject(ConfirmationService);
 
-  readonly empleadoId = input.required<number>();
+  /** El :id de la ruta padre (/empleados/:id/vacaciones). */
+  readonly empleadoId = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
   readonly datos = signal<DetalleVacacionDto | null>(null);
   readonly cargando = signal(true);
   protected readonly ajuste = viewChild(AjusteVacacion);
@@ -250,7 +250,7 @@ export class VacacionesPersona implements OnInit {
   async recargar(): Promise<void> {
     this.cargando.set(true);
     try {
-      this.datos.set(await this.api.get<DetalleVacacionDto>(`/vacaciones/${this.empleadoId()}`));
+      this.datos.set(await this.api.get<DetalleVacacionDto>(`/vacaciones/${this.empleadoId}`));
     } catch {
       this.datos.set(null);
     } finally {

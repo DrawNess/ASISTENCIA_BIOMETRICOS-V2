@@ -3721,47 +3721,95 @@ se va al primer menú; que cambiar contraseña sea mejor; y poner Mi equipo".
   `dc-grilla`, `dc-card`) más las suyas en `empleados-v2.css`.
 - **Tocar la tarjeta abre la página de la persona, no un modal** (el
   usuario: "que al momento de hacer click NO muestre en modal, sino en
-  otra página mejor ordenado"). Es la ficha de RR.HH. de siempre
-  (`/empleados/:id/ficha`), ordenada así: la cabecera (foto, nombre,
-  cargo · área · sucursal, estado, ID, ingreso, contrato, correo) y, antes
-  de los datos personales, lo operativo:
-  - **Vacaciones, como su kardex** (`app-vacaciones-persona`, solo con
-    `vacaciones.gestionar`; el usuario: "cada ficha de empleado que se
-    vea con más detalles, es como su kardex, y poder añadir sus
-    vacaciones en lugar de hacerlo en Solicitudes, que eso es más para
-    empleados"): saldo hoy con duodécimas, lo que puede pedir ya, lo
-    gozado y la gestión en curso, las alertas, el ingreso, la antigüedad,
-    las gestiones cumplidas y cuántas vacaciones con fechas; la tabla
+  otra página mejor ordenado", y después: "así tenemos más ordenado por
+  pestañas… acá sí sería bien el perfil de cada empleado, a nivel de
+  RR.HH.", con la página de empleado del ERP como referencia: "algo como
+  esto pero con lo nuestro"). Es `/empleados/:id` (`EmpleadoPagina`), con
+  rutas hijas por pestaña; las hijas leen el `:id` del padre
+  (`paramsInheritanceStrategy: 'always'` en el router). Las URLs viejas
+  `/empleados/:id/ficha` y `/empleados/:id/kardex` siguen valiendo.
+  - **La cabecera, como la del ERP:** la foto (96 px, con "Cambiar foto" y
+    el encuadre para quien gestiona fichas), el nombre, una línea en
+    texto con puntos (sin pastillas): estado · CI · ID biométrico · ERP
+    (el `HR-EMP-…` con la integración) · "Datos por completar" si falta
+    CI, nacimiento, ingreso, cargo o teléfono; cargo · área · sucursal ·
+    "Reporta a"; cuatro columnas Ingreso (con "4 años, 9 meses, 7 días"),
+    Teléfono, Correo y Vacación (el saldo con duodécimas); a la derecha el
+    anillo del expediente ("35 % · 7 de 20 requisitos recibidos", de
+    `/empleados/:id/requisitos`, que con el ERP se lee del kardex de allá)
+    y los accesos "Kardex" e "Kardex de vacaciones" (el que se imprime y
+    firma). Debajo, las pestañas.
+  - **Resumen** (`ResumenPersona`, la primera): "Datos personales y
+    laborales" de un vistazo (nacimiento y edad, ingreso y antigüedad,
+    cargo, contrato, área, sucursal, a quién reporta, quién le aprueba,
+    CI, teléfono, dirección, correos, banco y cuenta salvo que vivan solo
+    en el ERP, el equipo donde marca; "se cambian en la pestaña Ficha; lo
+    que manda el ERP se cambia allá"), **"Para completar el expediente"**
+    (foto, datos personales que faltan, contacto, contacto de emergencia,
+    datos laborales, bancarios, requisitos documentales pendientes, sin
+    horario propio; cada uno con "Completar" a su pestaña) y
+    **Observaciones** (las del empleado del equipo biométrico, que ya
+    existían: `PATCH /empleados/:id` con solo `observaciones`).
+  - **Ficha** (`FichaEmpleadoRrhh`): la ficha de RR.HH. de siempre sin su
+    cabecera (`sinCabecera`, la pone la página): marcas del celular y las
+    secciones personales, contacto, laborales, bancarios, emergencia,
+    documentos, sueldo del ERP, finiquito. **La fecha de ingreso se
+    corrige aquí**, en Datos laborales.
+  - **Vacaciones** (`VacacionesPersona`, con `vacaciones.gestionar`),
+    como su kardex (el usuario: "cada ficha de empleado que se vea con
+    más detalles, es como su kardex, y poder añadir sus vacaciones en
+    lugar de hacerlo en Solicitudes, que eso es más para empleados"):
+    saldo hoy con duodécimas, lo que puede pedir ya, lo gozado y la
+    gestión en curso, las alertas, el ingreso, la antigüedad, las
+    gestiones cumplidas y cuántas vacaciones con fechas; la tabla
     **gestión por gestión** y el **detalle de vacaciones** (cada una con
     sus fechas, reincorporación, días hábiles y documento; lo sin fecha
-    también, con "Deshacer"), iguales a las del detalle de vacaciones.
-    Arriba: **"Registrar vacación"** (con `permisos.gestionar`; el usuario
-    probó un diálogo corto y pidió que "debe hacerse como planteamos en
-    la parte de Solicitudes, con todos los requerimientos que quedamos":
-    abre el flujo completo de "Registrar vacación" de Nueva solicitud,
-    `/permisos/nuevo?tipo=vacacion&empleadoId=…&registro=1&volver=/empleados/:id/ficha`,
+    también, con "Deshacer"). Arriba: **"Registrar vacación"** (con
+    `permisos.gestionar`; el usuario probó un diálogo corto y pidió que
+    "debe hacerse como planteamos en la parte de Solicitudes, con todos
+    los requerimientos que quedamos": abre el flujo completo de
+    "Registrar vacación" de Nueva solicitud,
+    `/permisos/nuevo?tipo=vacacion&empleadoId=…&registro=1&volver=/empleados/:id/vacaciones`,
     con la persona ya elegida, el calendario, la previa con el saldo, el
-    documento y el resumen de alta directa; al registrar o cancelar
-    vuelve a la ficha por `?volver=`, que Nueva solicitud acepta solo
-    para rutas internas), **"Registrar sin fechas"** (el mismo diálogo
-    del detalle de vacaciones, ahora el componente compartido
-    `app-ajuste-vacacion`) y **"Kardex para firmar"**. **La
-    fecha de ingreso se corrige en "Datos laborales"** de la misma ficha,
-    no en dos lugares: al guardar, la ficha avisa (`guardada`) y la
-    sección recalcula el saldo. Nueva solicitud queda para la gente.
-  - **En el equipo biométrico** (`app-equipo-persona`, con
-    `empleados.gestionar`): el nombre como lo manda el equipo, el equipo
-    habitual con su serie, el área asignada, el estado y las
-    observaciones; "Editar" ahí mismo (lo que antes era el modal "Editar
-    empleado") y "Asignar horario". Al guardar, la cabecera de la ficha se
-    vuelve a leer.
-  - Luego las marcas del celular (ADR-066) y las secciones de RR.HH.
-  Arriba a la derecha: "Empleados" (volver) y "Kardex". El modal del
-  directorio y el botón "Editar" de la tabla desaparecen.
+    documento y el resumen de alta directa; al registrar o cancelar vuelve
+    aquí por `?volver=`, que Nueva solicitud acepta solo para rutas
+    internas), **"Registrar sin fechas"** (el mismo diálogo del detalle de
+    vacaciones, ahora el componente compartido `app-ajuste-vacacion`) y
+    **"Kardex para firmar"**.
+  - **Descuentos** (`DescuentosPersona`, con `descuentos.gestionar`; el
+    usuario: "los descuentos de cada uno viendo los registros por atraso
+    o para un ajuste más detallado"): el mes de la persona (mes anterior
+    y siguiente), las cuatro cifras (se descuenta, atrasos,
+    inasistencias, horas extra; el admin ve el monto), los avisos (sin
+    marcas, para revisar, boleta que no coincide), **día por día** (fecha,
+    qué pasó, minutos tarde), anticipos y préstamos (con enlace), horas
+    extra (con "Revisar N por aprobar" hacia Descuentos), días sin goce y
+    qué llegó a la planilla del ERP; **"Ajustar la sanción"** ahí mismo
+    (el mismo `PUT /descuentos/:mes/:empleadoId`). Los tipos y textos de
+    Descuentos pasaron a `descuentos-modelo.ts` para compartirlos.
+  - **Kardex** (ADR-054, `kardex.ver`): la misma página, sin "Volver" ni
+    "Ver ficha" (sobran dentro de la pestaña), con "Imprimir".
+  - **Horario** (`HorarioPersona`, con `empleados.gestionar`): las
+    asignaciones de horario semanal o patrón rotativo con vigencia, y
+    "Asignar horario" (el diálogo de siempre, F3).
+  - **Equipo biométrico** (`EquipoPersona`): el nombre como lo manda el
+    equipo, el equipo habitual con su serie, el área asignada, el estado y
+    las observaciones; "Editar" ahí mismo (lo que era el modal "Editar
+    empleado" de la tabla). Al guardar, la cabecera se vuelve a leer.
+  - **Margen:** el usuario vio la ficha pegada a los bordes en pantallas
+    anchas ("la ficha del empleado es el margen"): `.perfil-v2` tiene
+    ahora un ancho tope de 1560 px centrado y 32 px a los lados (Mi perfil
+    también).
+  - **Con la integración (8083):** verificado el 2026-10-20. La cabecera
+    muestra el `HR-EMP-…` y el correo que manda el ERP, el Resumen no
+    pide datos bancarios (viven solo en el ERP, ADR-055) y dice que lo
+    del ERP se cambia allá, el anillo cuenta los requisitos del kardex
+    del ERP, Descuentos muestra montos, horas extra y lo que llegó a la
+    boleta.
 
 **Consecuencias.** El rol ya no se ve en la barra (está en el menú). Un
 jefe tiene por fin en la web lo que tenía en la app para su gente. Las
 cuatro pantallas (perfil, Mi equipo, Descuentos, Empleados) comparten los
-tokens v2, y la ficha de RR.HH. es la página de cada persona. Queda para después: Mi equipo en el panel "Más" del celular, las
+tokens v2, y la página de cada persona (con pestañas) es el perfil de RR.HH. Queda para después: Mi equipo en el panel "Más" del celular, las
 preferencias de la app (tema, letra) sin equivalente web, y una vista de
 lista (tabla) opcional en Descuentos y Empleados si RR.HH. la extraña.

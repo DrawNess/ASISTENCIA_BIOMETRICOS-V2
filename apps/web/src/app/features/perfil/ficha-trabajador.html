@@ -11,6 +11,7 @@
   @let d = datos()!;
 
   <!-- ================= Cabecera: quién es, de un vistazo ================= -->
+  @if (!sinCabecera()) {
   <section class="pf-card pf-cabecera">
     <div class="pf-foto">
       <div class="pf-foto-marco">
@@ -81,6 +82,8 @@
       }
     </div>
   </section>
+  }
+
 
   <ng-content select="[despuesDeCabecera]" />
 

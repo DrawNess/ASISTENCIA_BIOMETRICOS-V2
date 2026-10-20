@@ -1,4 +1,5 @@
-import { Component, OnInit, inject, input, output, signal } from '@angular/core';
+import { Component, OnInit, inject, output, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
@@ -9,8 +10,7 @@ import { ApiService, type AreaDto, type EmpleadoDto } from '../../core/api.servi
 import { AsignarHorario } from './asignar-horario';
 
 /**
- * Lo que el equipo biométrico sabe de la persona, dentro de su ficha de RR.HH. (2026-10-20,
- * ADR-079): el nombre como lo manda el equipo, el equipo donde marca, el área asignada, si sigue
+ * La pestaña "Equipo biométrico" de la página de una persona (2026-10-20, ADR-079): el nombre como lo manda el equipo, el equipo donde marca, el área asignada, si sigue
  * activa y las observaciones. Se edita aquí mismo y desde aquí se le asigna el horario.
  */
 @Component({
@@ -96,8 +96,9 @@ export class EquipoPersona implements OnInit {
   private readonly toast = inject(MessageService);
   private readonly fb = inject(FormBuilder);
 
-  readonly empleadoId = input.required<number>();
-  /** Avisa cuando guardó (área, estado): la cabecera de la ficha se vuelve a leer. */
+  /** El :id de la ruta padre (/empleados/:id/equipo). */
+  readonly empleadoId = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
+  /** Avisa cuando guardó (área, estado): la cabecera de la página se vuelve a leer. */
   readonly cambiado = output<void>();
 
   readonly empleado = signal<EmpleadoDto | null>(null);
@@ -116,7 +117,7 @@ export class EquipoPersona implements OnInit {
   async ngOnInit(): Promise<void> {
     try {
       const [e, areas] = await Promise.all([
-        this.api.get<EmpleadoDto>(`/empleados/${this.empleadoId()}`),
+        this.api.get<EmpleadoDto>(`/empleados/${this.empleadoId}`),
         this.api.get<AreaDto[]>('/areas'),
       ]);
       this.empleado.set(e);

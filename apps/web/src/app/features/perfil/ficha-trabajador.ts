@@ -100,7 +100,9 @@ export class FichaTrabajador implements OnInit {
 
   /** null = la ficha del usuario logueado (/mi-ficha). */
   readonly empleadoId = input<number | null>(null);
-  /** Avisa cuando guardó: la sección de vacaciones de RR.HH. recalcula el saldo si cambió la fecha de ingreso. */
+  /** En la página de una persona (pestaña Ficha) la cabecera la pone la página: aquí solo las secciones. */
+  readonly sinCabecera = input(false);
+  /** Avisa cuando guardó: la página de la persona vuelve a leer su cabecera. */
   readonly guardada = output<void>();
 
   readonly datos = signal<RespuestaFicha | null>(null);
@@ -429,7 +431,7 @@ function msg(e: unknown): string {
 }
 
 /** Carga el archivo como imagen (sin subirla todavía), para encuadrarla. */
-function cargarImagen(archivo: File): Promise<HTMLImageElement> {
+export function cargarImagen(archivo: File): Promise<HTMLImageElement> {
   return new Promise((resolver, rechazar) => {
     const url = URL.createObjectURL(archivo);
     const imagen = new Image();
@@ -447,7 +449,7 @@ function cargarImagen(archivo: File): Promise<HTMLImageElement> {
  * (object-fit: cover + object-position x% y% + scale(zoom) con origen en el
  * mismo punto) y lo deja en un cuadrado de `lado` px, JPEG.
  */
-function recortarConEncuadre(imagen: HTMLImageElement, e: Encuadre, lado: number): string {
+export function recortarConEncuadre(imagen: HTMLImageElement, e: Encuadre, lado: number): string {
   const W = imagen.naturalWidth;
   const H = imagen.naturalHeight;
   // El marco mide 1 × 1: todo es proporcional, da igual su tamaño en pantalla

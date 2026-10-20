@@ -8,7 +8,18 @@
   display: flex;
   flex-direction: column;
   gap: var(--gx-gap);
-  padding: 8px 20px 24px;
+  /* Con margen a los lados y un ancho tope: en pantallas grandes no se pega a los bordes (2026-10-20) */
+  width: 100%;
+  max-width: 1560px;
+  margin: 0 auto;
+  padding: 8px 32px 32px;
+}
+/* La ficha y las pestañas apilan sus secciones con el mismo aire que la página */
+.perfil-v2 app-ficha-trabajador,
+.perfil-v2 .ep-cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gx-gap);
 }
 .perfil-v2 .pf-titulo h1 {
   margin: 0;
@@ -646,4 +657,321 @@
 }
 .perfil-v2 .pf-verde {
   color: var(--gx-verde-texto);
+}
+
+/* ---------- la página de una persona por pestañas (2026-10-20): la cabecera como la del ERP ---------- */
+.perfil-v2 .ep-volver {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  margin-bottom: -8px;
+  font-size: var(--gx-texto-sm);
+  font-weight: 700;
+  color: var(--gx-azul);
+  text-decoration: none;
+}
+.perfil-v2 .ep-volver:hover {
+  text-decoration: underline;
+}
+.perfil-v2 .ep-cab {
+  padding: 22px 26px 0;
+}
+.perfil-v2 .ep-arriba {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 22px 26px;
+  align-items: start;
+  padding-bottom: 18px;
+}
+@media (max-width: 900px) {
+  .perfil-v2 .ep-arriba {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .perfil-v2 .ep-lado {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    justify-content: flex-start;
+  }
+}
+.perfil-v2 .ep-foto {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.perfil-v2 .ep-foto .gx-avatar {
+  box-shadow: 0 0 0 4px var(--gx-azul-fondo);
+}
+.perfil-v2 .ep-cambiar-foto {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--gx-texto-xs);
+  font-weight: 700;
+  color: var(--gx-azul);
+  cursor: pointer;
+}
+.perfil-v2 .ep-cambiar-foto:hover {
+  text-decoration: underline;
+}
+.perfil-v2 .ep-texto {
+  min-width: 0;
+}
+.perfil-v2 .ep-nombre {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: #00123c;
+}
+/* Estado · CI · ID biométrico · ERP, en texto con puntos (sin pastillas) */
+.perfil-v2 .ep-linea {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 0;
+  margin-top: 6px;
+  font-size: var(--gx-texto-sm);
+  color: var(--gx-gris);
+}
+.perfil-v2 .ep-linea > * + *::before {
+  content: '·';
+  margin: 0 8px;
+  color: var(--gx-gris-claro);
+}
+.perfil-v2 .ep-linea b {
+  font-weight: 700;
+  color: var(--gx-texto);
+}
+.perfil-v2 .ep-aviso {
+  font-weight: 700;
+  color: var(--gx-naranja-texto);
+}
+.perfil-v2 .ep-estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+.perfil-v2 .ep-estado i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gx-gris-claro);
+}
+.perfil-v2 .ep-estado-ok {
+  color: var(--gx-verde-texto);
+}
+.perfil-v2 .ep-estado-ok i {
+  background: var(--gx-verde);
+}
+.perfil-v2 .ep-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin-top: 6px;
+  font-size: 14.5px;
+  color: var(--gx-texto-2);
+}
+.perfil-v2 .ep-sub strong {
+  font-weight: 700;
+  color: var(--gx-texto);
+}
+.perfil-v2 .ep-jefe {
+  color: var(--gx-gris);
+}
+.perfil-v2 .ep-jefe b {
+  color: var(--gx-texto);
+}
+/* Ingreso · Teléfono · Correo · Vacación, en columnas como el ERP */
+.perfil-v2 .ep-datos {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 20px;
+  margin-top: 16px;
+}
+@media (max-width: 700px) {
+  .perfil-v2 .ep-datos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.perfil-v2 .ep-dato {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.perfil-v2 .ep-dato > span {
+  font-size: var(--gx-texto-mini);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--gx-gris);
+}
+.perfil-v2 .ep-dato b,
+.perfil-v2 .ep-dato a {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--gx-texto);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.perfil-v2 .ep-dato a {
+  color: var(--gx-azul);
+  text-decoration: none;
+}
+.perfil-v2 .ep-dato a:hover {
+  text-decoration: underline;
+}
+.perfil-v2 .ep-dato small {
+  font-size: var(--gx-texto-xs);
+  color: var(--gx-gris);
+}
+.perfil-v2 .ep-vacio {
+  font-weight: 500 !important;
+  color: var(--gx-gris-claro) !important;
+}
+/* A la derecha: el anillo del expediente y los accesos para imprimir */
+.perfil-v2 .ep-lado {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 190px;
+}
+.perfil-v2 .ep-anillo {
+  position: relative;
+  width: 88px;
+  height: 88px;
+}
+.perfil-v2 .ep-anillo svg {
+  width: 100%;
+  height: 100%;
+}
+.perfil-v2 .ep-anillo-texto {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.1;
+}
+.perfil-v2 .ep-anillo-texto b {
+  font-size: 18px;
+  font-weight: 900;
+  color: var(--gx-texto);
+}
+.perfil-v2 .ep-anillo-texto span {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--gx-gris);
+}
+.perfil-v2 .ep-lado-nota {
+  font-size: var(--gx-texto-xs);
+  color: var(--gx-gris);
+  text-align: center;
+}
+.perfil-v2 .ep-lado-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  margin-top: 4px;
+}
+.perfil-v2 .ep-lado-btns .pf-btn {
+  justify-content: center;
+}
+.perfil-v2 .ep-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0 -26px;
+  padding: 0 14px;
+  border-top: 1px solid var(--gx-linea);
+}
+.perfil-v2 .ep-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 13px 14px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  font-size: var(--gx-texto-sm);
+  font-weight: 700;
+  color: var(--gx-gris);
+  text-decoration: none;
+  transition: color 0.15s, border-color 0.15s;
+}
+.perfil-v2 .ep-tab .pi {
+  font-size: 13px;
+}
+.perfil-v2 .ep-tab:hover {
+  color: var(--gx-texto);
+}
+.perfil-v2 .ep-tab-activa {
+  color: var(--gx-azul);
+  border-bottom-color: var(--gx-azul);
+}
+
+/* ---------- la pestaña Resumen ---------- */
+.perfil-v2 .rs-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: var(--gx-gap);
+  align-items: start;
+}
+@media (max-width: 1000px) {
+  .perfil-v2 .rs-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.perfil-v2 .rs-columna {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gx-gap);
+}
+.perfil-v2 .rs-datos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+}
+.perfil-v2 .rs-datos .pf-k:first-child {
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: var(--gx-texto-mini);
+}
+.perfil-v2 .rs-lista {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.perfil-v2 .rs-lista li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--gx-linea);
+  font-size: var(--gx-texto-base);
+  color: var(--gx-texto);
+}
+.perfil-v2 .rs-lista li:last-child {
+  border-bottom: 0;
+}
+.perfil-v2 .rs-lista li span {
+  flex: 1;
+  min-width: 0;
+}
+.perfil-v2 .rs-punto {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--gx-naranja);
 }

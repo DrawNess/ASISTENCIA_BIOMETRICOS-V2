@@ -5,8 +5,6 @@
     <p class="text-gx-muted text-sm">Datos, asistencia, vacaciones, permisos, documentos e historial en una página.</p>
   </div>
   <div class="flex flex-wrap gap-2">
-    <p-button label="Volver" icon="pi pi-arrow-left" [text]="true" (onClick)="volver()" />
-    <p-button label="Ver ficha" icon="pi pi-id-card" severity="secondary" [outlined]="true" [routerLink]="['/empleados', empleadoId, 'ficha']" />
     <p-button label="Imprimir" icon="pi pi-print" [disabled]="!k()" (onClick)="imprimir()" />
   </div>
 </div>
