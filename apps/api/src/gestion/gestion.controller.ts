@@ -109,12 +109,18 @@ export class GestionController {
         sucursal: { select: { codigo: true, nombre: true, color: true } },
         area: { select: { id: true, nombre: true, color: true } },
         dispositivoHabitual: { select: { id: true, sn: true, alias: true } },
-        ficha: { select: { cargo: true, fotoUrl: true } },
+        ficha: { select: { cargo: true, fotoUrl: true, emailCorporativo: true } },
       },
       orderBy: [{ sucursalId: 'asc' }, { nombre: 'asc' }],
     });
-    // El cargo de la ficha va plano: Cargos y Organigrama ordenan a la gente por el. La foto, igual.
-    return filas.map(({ ficha, ...e }) => ({ ...e, cargo: ficha?.cargo ?? null, fotoUrl: ficha?.fotoUrl ?? null }));
+    // El cargo de la ficha va plano: Cargos y Organigrama ordenan a la gente por el. La foto y el
+    // correo corporativo, igual: el directorio de Empleados los muestra en cada tarjeta.
+    return filas.map(({ ficha, ...e }) => ({
+      ...e,
+      cargo: ficha?.cargo ?? null,
+      fotoUrl: ficha?.fotoUrl ?? null,
+      emailCorporativo: ficha?.emailCorporativo ?? null,
+    }));
   }
 
   @Patch('empleados/:id')

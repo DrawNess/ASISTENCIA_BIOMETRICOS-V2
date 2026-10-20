@@ -3720,10 +3720,26 @@ se va al primer menú; que cambiar contraseña sea mejor; y poner Mi equipo".
   Kardex (con permiso) y "Ver la ficha". Lo que viene del equipo o de la
   configuración en mayúsculas y con puntos o guiones bajos ("OFICINA_CENTRAL",
   "Alejandro.Larrea") se muestra como nombre ("Oficina Central", "Alejandro
-  Larrea"); el dato crudo se ve en "Nombre en el equipo". La API de
-  `/empleados` ya mandaba `cargo` y `fotoUrl`; no cambió. Reusa las piezas
-  del directorio de Descuentos (`dc-buscar`, `dc-grilla`, `dc-card`, el
-  modal) más las suyas en `empleados-v2.css`.
+  Larrea"); el dato crudo se ve en "Nombre en el equipo". Reusa las piezas
+  del directorio de Descuentos (`dc-buscar`, el modal) más las suyas en
+  `empleados-v2.css`.
+  - **La tarjeta como la de Bizneo** (el usuario mostró una: foto chica a la
+    izquierda, nombre, "departamento - cargo - sede" y el correo): cuatro
+    por fila, con la foto de 48 px, el nombre, área · cargo · sucursal y el
+    correo corporativo como enlace; sin correo, el ID biométrico y el
+    equipo. Los inactivos van apagados con "Inactivo" arriba a la derecha.
+    `/empleados` manda ahora también `emailCorporativo`.
+  - **"Que acá se arreglen los datos de vacaciones":** el modal tiene el
+    bloque **Vacaciones** (solo con `vacaciones.gestionar`): saldo hoy con
+    duodécimas, lo que puede pedir ya, lo gozado y la gestión en curso, las
+    alertas, y debajo la **fecha de ingreso** con "Corregir" (guarda solo
+    ese campo en la ficha con `PUT /empleados/:id/ficha`, que deja el resto
+    como está; con el ERP mandando la fecha, solo se mira) y **lo registrado
+    sin fecha** (cada registro con "Deshacer"). "Registrar días sin fecha"
+    abre el mismo diálogo del detalle de vacaciones, que pasó a ser un
+    componente compartido (`app-ajuste-vacacion`); "Registrar vacación con
+    fechas" lleva a Nueva solicitud con la persona y el tipo elegidos;
+    "Kardex completo" abre el detalle de vacaciones.
 
 **Consecuencias.** El rol ya no se ve en la barra (está en el menú). Un
 jefe tiene por fin en la web lo que tenía en la app para su gente. Las

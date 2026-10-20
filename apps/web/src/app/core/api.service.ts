@@ -38,6 +38,8 @@ export interface EmpleadoDto {
   cargo?: string | null;
   /** Foto de perfil de la ficha (con ?v=); null si no tiene. */
   fotoUrl?: string | null;
+  /** Correo corporativo de la ficha; el directorio de Empleados lo muestra en la tarjeta. */
+  emailCorporativo?: string | null;
 }
 
 export interface DispositivoDto {

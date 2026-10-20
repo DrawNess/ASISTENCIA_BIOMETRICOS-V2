@@ -66,6 +66,85 @@
   }
 }
 
+/* ---------- la tarjeta, como el directorio de Bizneo (2026-10-20): foto chica a la izquierda,
+   el nombre, área · cargo · sucursal y el correo; cuatro por fila ---------- */
+.permisos-v2 .em-grilla {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+@media (max-width: 1400px) {
+  .permisos-v2 .em-grilla {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1000px) {
+  .permisos-v2 .em-grilla {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .permisos-v2 .em-grilla {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.permisos-v2 .dc-card.em-card {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+}
+.permisos-v2 .em-card .gx-avatar {
+  flex: none;
+  margin-top: 2px;
+  box-shadow: 0 0 0 3px var(--gx-azul-fondo);
+}
+.permisos-v2 .em-card-texto {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+.permisos-v2 .em-card-texto .dc-nombre {
+  font-size: 15px;
+}
+.permisos-v2 .em-card-sub {
+  font-size: var(--gx-texto-xs);
+  line-height: 1.35;
+  color: var(--gx-gris);
+}
+.permisos-v2 .em-card-mail,
+.permisos-v2 .em-card-id {
+  display: block;
+  font-size: var(--gx-texto-xs);
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.permisos-v2 .em-card-mail {
+  font-weight: 700;
+  color: var(--gx-azul);
+  text-decoration: none;
+}
+.permisos-v2 .em-card-mail:hover {
+  text-decoration: underline;
+}
+.permisos-v2 .em-card-id {
+  color: var(--gx-gris-claro);
+}
+.permisos-v2 .em-card-estado {
+  float: right;
+  margin-left: 8px;
+  font-size: var(--gx-texto-mini);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--gx-gris-claro);
+}
+
 /* ---------- las líneas de la tarjeta ---------- */
 .permisos-v2 .em-datos {
   display: flex;
@@ -213,6 +292,34 @@
 }
 .em-lnk:hover {
   text-decoration: underline;
+}
+.em-lnk-rojo {
+  color: #c62828;
+}
+.em-lnk .pi {
+  font-size: 12px;
+}
+/* Corregir la fecha de ingreso ahí mismo */
+.em-ingreso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.em-ingreso input[type='date'] {
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid #e2dfd8;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  color: #25262b;
+}
+.em-vac-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 10px;
 }
 .em-form {
   display: grid;
