@@ -60,10 +60,7 @@ class _TablonCardState extends ConsumerState<TablonCard> {
                 width: 52,
                 height: 52,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: a.miReaccion == e ? AppColors.blueBg : AppColors.soft,
-                  borderRadius: BorderRadius.circular(12),
-                ),
+                decoration: BoxDecoration(color: a.miReaccion == e ? AppColors.blueBg : AppColors.soft, borderRadius: BorderRadius.circular(12)),
                 child: Text(e, style: const TextStyle(fontSize: 26)),
               ),
             ),
@@ -120,130 +117,153 @@ class _TablonCardState extends ConsumerState<TablonCard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-          // Titulo con chinche
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(padding: EdgeInsets.only(top: 3), child: Icon(Icons.push_pin_outlined, size: 15, color: AppColors.blue)),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  a.titulo,
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.blue, height: 1.3),
+                // Titulo con chinche
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 3),
+                      child: Icon(Icons.push_pin_outlined, size: 15, color: AppColors.blue),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        a.titulo,
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.blue, height: 1.3),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          // Autor y hace cuanto
-          Row(
-            children: [
-              InitialsAvatar(a.autor, tam: 26, fotoUrl: a.autorFoto, api: api),
-              const SizedBox(width: 8),
-              Flexible(child: Text(a.autor, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800), overflow: TextOverflow.ellipsis)),
-              Text(' · ${hace(a.creado)}', style: const TextStyle(fontSize: 12.5, color: AppColors.mute)),
-            ],
-          ),
-          if (chips.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final c in chips)
-                  Container(
-                    height: 26,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(999), border: Border.all(color: AppColors.line)),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(c.$1, size: 12, color: AppColors.ink),
-                        const SizedBox(width: 5),
-                        Text(c.$2, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
-                      ],
+                const SizedBox(height: 10),
+                // Autor y hace cuanto
+                Row(
+                  children: [
+                    InitialsAvatar(a.autor, tam: 26, fotoUrl: a.autorFoto, api: api),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        a.autor,
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Text(' · ${hace(a.creado)}', style: const TextStyle(fontSize: 12.5, color: AppColors.mute)),
+                  ],
+                ),
+                if (chips.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final c in chips)
+                        Container(
+                          height: 26,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: AppColors.line),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(c.$1, size: 12, color: AppColors.ink),
+                              const SizedBox(width: 5),
+                              Text(c.$2, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 10),
+                if (a.fondo != null)
+                  // "Texto con fondo" (ADR-078): el mensaje sobre el color llena el marco de las fotos
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: AspectRatio(
+                      aspectRatio: 508 / 290,
+                      child: TextoFondo(texto: a.cuerpoSinVideo.isEmpty ? a.cuerpo : a.cuerpoSinVideo, fondo: a.fondo!, colorTexto: a.colorTexto, compacto: true),
+                    ),
+                  )
+                else if (a.fotos.isEmpty && a.videoId == null && !a.esEncuesta && (a.cuerpoSinVideo.isEmpty ? a.cuerpo : a.cuerpoSinVideo).trim().isNotEmpty)
+                  // Solo texto: el mismo marco con el fondo suave de la marca, como en la web (2026-10-20)
+                  MarcoTexto(texto: a.cuerpoSinVideo.isEmpty ? a.cuerpo : a.cuerpoSinVideo)
+                else if ((a.cuerpoSinVideo.isEmpty ? a.cuerpo : a.cuerpoSinVideo).trim().isNotEmpty)
+                  Text(a.cuerpoSinVideo.isEmpty ? a.cuerpo : a.cuerpoSinVideo, style: const TextStyle(fontSize: 14, height: 1.55), maxLines: 6, overflow: TextOverflow.ellipsis),
+                // Encuesta (ADR-075): se vota desde el tablon, con la misma pieza del muro.
+                if (a.esEncuesta) ...[const SizedBox(height: 10), EncuestaBloque(anuncio: a, compacto: true)],
+                // Lectura obligatoria: el tablon solo lo señala; se confirma en Anuncios.
+                if (a.lecturaObligatoria) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: StatusChip(
+                      a.lectura?.yoLei == true ? 'Lectura confirmada' : 'Lectura obligatoria',
+                      tono: a.lectura?.yoLei == true ? TonoChip.grn : TonoChip.blu,
+                      icono: const Icon(Icons.push_pin_outlined),
                     ),
                   ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 10),
-          if (a.fondo != null)
-            // "Texto con fondo" (ADR-078): el mensaje sobre el color llena el marco de las fotos
-            ClipRRect(borderRadius: BorderRadius.circular(14), child: AspectRatio(aspectRatio: 508 / 290, child: TextoFondo(texto: a.cuerpoSinVideo.isEmpty ? a.cuerpo : a.cuerpoSinVideo, fondo: a.fondo!, colorTexto: a.colorTexto, compacto: true)))
-          else if (a.fotos.isEmpty && a.videoId == null && !a.esEncuesta && (a.cuerpoSinVideo.isEmpty ? a.cuerpo : a.cuerpoSinVideo).trim().isNotEmpty)
-            // Solo texto: el mismo marco con el fondo suave de la marca, como en la web (2026-10-20)
-            MarcoTexto(texto: a.cuerpoSinVideo.isEmpty ? a.cuerpo : a.cuerpoSinVideo)
-          else if ((a.cuerpoSinVideo.isEmpty ? a.cuerpo : a.cuerpoSinVideo).trim().isNotEmpty)
-            Text(a.cuerpoSinVideo.isEmpty ? a.cuerpo : a.cuerpoSinVideo, style: const TextStyle(fontSize: 14, height: 1.55), maxLines: 6, overflow: TextOverflow.ellipsis),
-          // Encuesta (ADR-075): se vota desde el tablon, con la misma pieza del muro.
-          if (a.esEncuesta) ...[const SizedBox(height: 10), EncuestaBloque(anuncio: a, compacto: true)],
-          // Lectura obligatoria: el tablon solo lo señala; se confirma en Anuncios.
-          if (a.lecturaObligatoria) ...[
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: StatusChip(a.lectura?.yoLei == true ? 'Lectura confirmada' : 'Lectura obligatoria', tono: a.lectura?.yoLei == true ? TonoChip.grn : TonoChip.blu, icono: const Icon(Icons.push_pin_outlined)),
-            ),
-          ],
-          if (a.fotos.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: AspectRatio(
-                aspectRatio: 508 / 290,
-                child: Stack(
-                  fit: StackFit.expand,
+                ],
+                if (a.fotos.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  // Tocar la foto la abre entera, con zoom (2026-10-20)
+                  GestureDetector(
+                    onTap: () => abrirFotos(context, api: api, rutas: a.fotos.map(a.rutaFotoOriginal).toList()),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: AspectRatio(
+                        aspectRatio: 508 / 290,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            FotoRed(api: api, ruta: a.rutaFoto(a.fotos.first)),
+                            if (a.fotos.length > 1) Positioned(right: 8, bottom: 8, child: StatusChip('+${a.fotos.length - 1}', alto: 22, tam: 11)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                // Reacciones
+                Wrap(
+                  spacing: 5,
+                  runSpacing: 5,
                   children: [
-                    FotoRed(api: api, ruta: a.rutaFoto(a.fotos.first)),
-                    if (a.fotos.length > 1)
-                      Positioned(
-                        right: 8,
-                        bottom: 8,
-                        child: StatusChip('+${a.fotos.length - 1}', alto: 22, tam: 11),
+                    _Rx(
+                      alTocar: _elegirReaccion,
+                      compacto: true,
+                      child: const Icon(Icons.add_reaction_outlined, size: 15, color: AppColors.mute),
+                    ),
+                    for (final r in a.reacciones)
+                      _Rx(
+                        activa: a.miReaccion == r.emoji,
+                        alTocar: () => _reaccionar(r.emoji),
+                        child: Text('${r.emoji} ${r.total}', style: AppText.num(12.5, FontWeight.w800, color: a.miReaccion == r.emoji ? AppColors.blue : AppColors.ink)),
                       ),
                   ],
                 ),
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-          // Reacciones
-          Wrap(
-            spacing: 5,
-            runSpacing: 5,
-            children: [
-              _Rx(
-                alTocar: _elegirReaccion,
-                compacto: true,
-                child: const Icon(Icons.add_reaction_outlined, size: 15, color: AppColors.mute),
-              ),
-              for (final r in a.reacciones)
-                _Rx(
-                  activa: a.miReaccion == r.emoji,
-                  alTocar: () => _reaccionar(r.emoji),
-                  child: Text('${r.emoji} ${r.total}', style: AppText.num(12.5, FontWeight.w800, color: a.miReaccion == r.emoji ? AppColors.blue : AppColors.ink)),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.only(top: 10),
+                  decoration: const BoxDecoration(
+                    border: Border(top: BorderSide(color: Color(0xFFF0EEE9))),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.chat_bubble_outline_rounded, size: 14, color: AppColors.mute),
+                      const SizedBox(width: 4),
+                      Text('${a.comentarios}', style: AppText.num(12, FontWeight.w400, color: AppColors.mute)),
+                      const SizedBox(width: 12),
+                      const Icon(Icons.remove_red_eye_outlined, size: 14, color: AppColors.mute),
+                      const SizedBox(width: 4),
+                      Text('${a.vistos}', style: AppText.num(12, FontWeight.w400, color: AppColors.mute)),
+                      const Spacer(),
+                      Enlace('Ver detalle', alTocar: () => context.go('/anuncios?id=${a.id}')),
+                    ],
+                  ),
                 ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.only(top: 10),
-            decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0xFFF0EEE9)))),
-            child: Row(
-              children: [
-                const Icon(Icons.chat_bubble_outline_rounded, size: 14, color: AppColors.mute),
-                const SizedBox(width: 4),
-                Text('${a.comentarios}', style: AppText.num(12, FontWeight.w400, color: AppColors.mute)),
-                const SizedBox(width: 12),
-                const Icon(Icons.remove_red_eye_outlined, size: 14, color: AppColors.mute),
-                const SizedBox(width: 4),
-                Text('${a.vistos}', style: AppText.num(12, FontWeight.w400, color: AppColors.mute)),
-                const Spacer(),
-                Enlace('Ver detalle', alTocar: () => context.go('/anuncios?id=${a.id}')),
-              ],
-            ),
-          ),
               ],
             ),
           ),
@@ -272,17 +292,15 @@ class _TablonCardState extends ConsumerState<TablonCard> {
                               decoration: BoxDecoration(
                                 color: AppColors.surface,
                                 border: Border.all(color: AppColors.line),
-                                borderRadius: const BorderRadius.only(
-                                  topLeft: Radius.circular(4),
-                                  topRight: Radius.circular(14),
-                                  bottomLeft: Radius.circular(14),
-                                  bottomRight: Radius.circular(14),
-                                ),
+                                borderRadius: const BorderRadius.only(topLeft: Radius.circular(4), topRight: Radius.circular(14), bottomLeft: Radius.circular(14), bottomRight: Radius.circular(14)),
                               ),
                               child: Text.rich(
                                 TextSpan(
                                   children: [
-                                    TextSpan(text: '${primero.de}\n', style: const TextStyle(fontWeight: FontWeight.w800)),
+                                    TextSpan(
+                                      text: '${primero.de}\n',
+                                      style: const TextStyle(fontWeight: FontWeight.w800),
+                                    ),
                                     TextSpan(text: primero.cuerpo),
                                   ],
                                 ),

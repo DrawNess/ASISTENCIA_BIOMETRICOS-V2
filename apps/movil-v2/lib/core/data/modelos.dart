@@ -926,6 +926,12 @@ class Anuncio {
     return '/anuncios/fotos/$fotoId?tam=vista&v=$v';
   }
 
+  /// La foto como se subio (sin achicar): para verla a pantalla completa con zoom (2026-10-20).
+  String rutaFotoOriginal(int fotoId) {
+    final v = DateTime.tryParse(creado)?.millisecondsSinceEpoch.toRadixString(36) ?? '0';
+    return '/anuncios/fotos/$fotoId?v=$v';
+  }
+
   final int id;
   final String titulo;
   final String cuerpo;

@@ -207,6 +207,100 @@ class FotoRed extends StatelessWidget {
   );
 }
 
+/// Una foto entera, con el alto que le toca por su proporcion (como Instagram): nada se
+/// recorta. Con un tope de alto para las muy altas y un alto de espera para no saltar.
+class FotoEntera extends StatelessWidget {
+  const FotoEntera({super.key, required this.api, required this.ruta, this.altoMax = 480, this.altoEspera = 220});
+  final Api api;
+  final String ruta;
+  final double altoMax;
+  final double altoEspera;
+
+  @override
+  Widget build(BuildContext context) => CachedNetworkImage(
+    imageUrl: api.url(ruta),
+    httpHeaders: api.encabezados,
+    imageRenderMethodForWeb: ImageRenderMethodForWeb.HttpGet,
+    fadeInDuration: const Duration(milliseconds: 150),
+    imageBuilder: (_, imagen) => Container(
+      width: double.infinity,
+      color: AppColors.soft,
+      constraints: BoxConstraints(maxHeight: altoMax),
+      child: Image(image: imagen, fit: BoxFit.contain, width: double.infinity, alignment: Alignment.center),
+    ),
+    placeholder: (_, _) => Container(height: altoEspera, color: AppColors.soft),
+    errorWidget: (_, _, _) => Container(height: altoEspera, color: AppColors.soft, alignment: Alignment.center, child: const Icon(Icons.broken_image_outlined, color: AppColors.faint)),
+  );
+}
+
+/// Las fotos de un anuncio a pantalla completa (2026-10-20): enteras, en su tamano original,
+/// con pellizco para acercar y deslizando entre ellas. "Si son pequenas no las puedo ver".
+class VisorFotos extends StatefulWidget {
+  const VisorFotos({super.key, required this.api, required this.rutas, this.inicial = 0});
+  final Api api;
+  final List<String> rutas;
+  final int inicial;
+
+  @override
+  State<VisorFotos> createState() => _VisorFotosState();
+}
+
+class _VisorFotosState extends State<VisorFotos> {
+  late final PageController _paginas = PageController(initialPage: widget.inicial);
+  late int _actual = widget.inicial;
+
+  @override
+  void dispose() {
+    _paginas.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.black,
+    body: Stack(
+      children: [
+        PageView.builder(
+          controller: _paginas,
+          itemCount: widget.rutas.length,
+          onPageChanged: (i) => setState(() => _actual = i),
+          itemBuilder: (_, i) => InteractiveViewer(
+            minScale: 1,
+            maxScale: 6,
+            child: Center(
+              child: CachedNetworkImage(
+                imageUrl: widget.api.url(widget.rutas[i]),
+                httpHeaders: widget.api.encabezados,
+                imageRenderMethodForWeb: ImageRenderMethodForWeb.HttpGet,
+                fit: BoxFit.contain,
+                placeholder: (_, _) => const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white)),
+                errorWidget: (_, _, _) => const Icon(Icons.broken_image_outlined, color: Colors.white70, size: 40),
+              ),
+            ),
+          ),
+        ),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(6, 4, 14, 0),
+            child: Row(
+              children: [
+                BotonIcono(Icons.close_rounded, etiqueta: 'Cerrar', tam: 26, color: Colors.white, alTocar: () => Navigator.of(context).pop()),
+                const Spacer(),
+                if (widget.rutas.length > 1)
+                  Text('${_actual + 1} de ${widget.rutas.length}', style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Colors.white)),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Abre el visor de fotos sobre toda la app.
+Future<void> abrirFotos(BuildContext context, {required Api api, required List<String> rutas, int inicial = 0}) =>
+    Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => VisorFotos(api: api, rutas: rutas, inicial: inicial)));
+
 // ---------------------------------------------------------------- botones
 
 /// `.btn`: 44 de alto, radio 22; `.btn.p` azul; `mini`: 32 de alto.

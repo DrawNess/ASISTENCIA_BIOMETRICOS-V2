@@ -441,6 +441,13 @@ class _PostHiloState extends ConsumerState<PostHilo> with SingleTickerProviderSt
     if (mounted) mostrarToast(context, 'Enlace copiado');
   }
 
+  /// Las fotos a pantalla completa, en su tamaño original y con zoom.
+  Future<void> _verFotos(int inicial) {
+    final x = a;
+    ref.read(usoProvider).accion('anuncio.fotos');
+    return abrirFotos(context, api: ref.read(apiProvider), rutas: x.fotos.map(x.rutaFotoOriginal).toList(), inicial: inicial);
+  }
+
   Future<void> _abrirVideo() async {
     final id = a.videoId;
     if (id == null) return;
@@ -527,8 +534,23 @@ class _PostHiloState extends ConsumerState<PostHilo> with SingleTickerProviderSt
             // "Texto con fondo" (ADR-078): el mensaje sobre el color, en 16:9 como en la web
             AspectRatio(aspectRatio: 16 / 9, child: TextoFondo(texto: texto, fondo: x.fondo!, colorTexto: x.colorTexto, compacto: true)),
           if (x.videoId != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: _Video(id: x.videoId!, titulo: x.titulo, alTocar: _abrirVideo)),
-          if (x.fotos.isNotEmpty)
+          if (x.fotos.length == 1)
+            // Una foto: entera, con el alto que le toca (nada se recorta); tocar la abre con zoom
             GestureDetector(
+              onTap: () => _verFotos(0),
+              onDoubleTap: _dobleToque,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  FotoEntera(api: api, ruta: x.rutaFoto(x.fotos.first)),
+                  Positioned.fill(child: Center(child: _CorazonGrande(animacion: _corazon))),
+                ],
+              ),
+            )
+          else if (x.fotos.length > 1)
+            // Varias: carrusel 4:3 con cada foto entera; tocar abre la que se ve
+            GestureDetector(
+              onTap: () => _verFotos(_foto),
               onDoubleTap: _dobleToque,
               child: AspectRatio(
                 aspectRatio: 4 / 3,
@@ -536,10 +558,13 @@ class _PostHiloState extends ConsumerState<PostHilo> with SingleTickerProviderSt
                   fit: StackFit.expand,
                   alignment: Alignment.center,
                   children: [
-                    PageView.builder(
-                      itemCount: x.fotos.length,
-                      onPageChanged: (i) => setState(() => _foto = i),
-                      itemBuilder: (_, i) => FotoRed(api: api, ruta: x.rutaFoto(x.fotos[i])),
+                    ColoredBox(
+                      color: AppColors.soft,
+                      child: PageView.builder(
+                        itemCount: x.fotos.length,
+                        onPageChanged: (i) => setState(() => _foto = i),
+                        itemBuilder: (_, i) => FotoRed(api: api, ruta: x.rutaFoto(x.fotos[i]), fit: BoxFit.contain),
+                      ),
                     ),
                     if (x.fotos.length > 1)
                       Positioned(

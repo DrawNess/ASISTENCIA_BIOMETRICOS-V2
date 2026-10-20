@@ -3835,6 +3835,17 @@ se va al primer menú; que cambiar contraseña sea mejor; y poner Mi equipo".
   acciones ♥ 💬 ➤ 🔖 con el número al lado del ícono, "N reacciones · N
   respuestas" en palabras, la última respuesta como pie y "hace 23 h" al
   final. La línea que unía el avatar con la respuesta (Hilos) se fue.
+- **Las fotos enteras y con zoom (APK v2.5.10):** el usuario mostró una
+  captura ancha recortada al 4:3 ("no se ve bien, con las fotos más; si
+  son pequeñas no las puedo ver"). En el muro, una foto sola va entera
+  con el alto que le toca por su proporción (`FotoEntera`, tope de 480
+  px, nada se recorta); con varias, el carrusel 4:3 muestra cada una
+  entera sobre fondo suave. Tocar una foto (en el muro o en el tablón
+  del Inicio) abre el **visor a pantalla completa** (`VisorFotos`): la
+  foto original (`/anuncios/fotos/:id` sin `tam=vista`,
+  `rutaFotoOriginal`), con pellizco para acercar y deslizando entre
+  fotos; el doble toque sigue siendo "me gusta". Queda medido como
+  `anuncio.fotos` (ADR-072).
 
 **Consecuencias.** El rol ya no se ve en la barra (está en el menú). Un
 jefe tiene por fin en la web lo que tenía en la app para su gente. Las
