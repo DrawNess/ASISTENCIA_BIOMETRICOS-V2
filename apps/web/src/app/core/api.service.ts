@@ -31,6 +31,7 @@ export interface EmpleadoDto {
   activo: boolean;
   observaciones: string | null;
   areaId: number | null;
+  sucursalId?: number;
   sucursal: { codigo: string; nombre: string; color: string | null };
   area: { id: number; nombre: string; color: string | null } | null;
   dispositivoHabitual: { id: number; sn: string; alias: string | null } | null;

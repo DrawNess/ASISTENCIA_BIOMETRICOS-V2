@@ -3,9 +3,11 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
+import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
-import { ApiService } from '../../core/api.service';
+import { SelectModule } from 'primeng/select';
+import { ApiService, type AreaDto, type EmpleadoDto, type SucursalDto } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { Avatar } from '../../core/avatar';
 import { EncuadreFoto } from '../anuncios/encuadre-foto';
@@ -31,11 +33,15 @@ interface Pestana {
  */
 @Component({
   selector: 'app-empleado-pagina',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, ButtonModule, DialogModule, Avatar, EncuadreFoto],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, FormsModule, ButtonModule, DialogModule, SelectModule, Avatar, EncuadreFoto],
   template: `
     <div class="perfil-v2">
       <a class="ep-volver" routerLink="/empleados"><i class="pi pi-arrow-left"></i> Empleados</a>
       <section class="pf-card ep-cab">
+        @if (gestiona) {
+          <!-- Lo rápido (2026-10-20): estado, sucursal y área sin entrar a las pestañas -->
+          <button type="button" class="ep-rapido" title="Editar datos rápidos: estado, sucursal y área" aria-label="Editar datos rápidos" (click)="abrirRapido()"><i class="pi pi-pencil"></i></button>
+        }
         @if (ficha(); as d) {
           @let f = d.ficha;
           <div class="ep-arriba">
@@ -152,6 +158,31 @@ interface Pestana {
       <router-outlet (activate)="alActivar($event)" />
     </div>
 
+    <!-- Datos rápidos: lo que manda el equipo y RR.HH. corrige a menudo -->
+    <p-dialog header="Datos rápidos" styleClass="vc-dialogo" [visible]="rapido() !== null" (visibleChange)="!$event && rapido.set(null)" [modal]="true" [draggable]="false" appendTo="body" [style]="{ width: '26rem', maxWidth: '94vw' }">
+      @if (rapido(); as r) {
+        <div class="flex flex-col gap-4">
+          <label class="vc-campo">
+            <span>Estado</span>
+            <p-select appendTo="body" [options]="estados" optionLabel="label" optionValue="value" [ngModel]="r.activo" (ngModelChange)="r.activo = $event" styleClass="w-full" />
+          </label>
+          <label class="vc-campo">
+            <span>Sucursal</span>
+            <p-select appendTo="body" [options]="sucursales()" optionLabel="nombre" optionValue="id" [ngModel]="r.sucursalId" (ngModelChange)="r.sucursalId = $event" placeholder="Elegir" styleClass="w-full" />
+          </label>
+          <label class="vc-campo">
+            <span>Área</span>
+            <p-select appendTo="body" [options]="areas()" optionLabel="nombre" optionValue="id" [showClear]="true" [ngModel]="r.areaId" (ngModelChange)="r.areaId = $event" placeholder="Sin área" styleClass="w-full" />
+          </label>
+          <p class="text-gx-muted m-0 text-xs">Lo demás (nombre en el equipo, equipo habitual, observaciones) está en la pestaña Equipo biométrico; lo de la ficha, en Ficha.</p>
+        </div>
+      }
+      <ng-template #footer>
+        <p-button label="Cancelar" severity="secondary" [text]="true" [disabled]="guardandoRapido()" (onClick)="rapido.set(null)" />
+        <p-button label="Guardar" icon="pi pi-check" [loading]="guardandoRapido()" (onClick)="guardarRapido()" />
+      </ng-template>
+    </p-dialog>
+
     <p-dialog header="Encuadrar la foto" [visible]="encuadrando() !== null" (visibleChange)="!$event && cancelarEncuadre()" [modal]="true" [draggable]="false" appendTo="body" [style]="{ width: '26rem', maxWidth: '94vw' }">
       @if (encuadrando(); as en) {
         <p class="text-gx-muted mb-3 text-sm">Arrastra la foto para centrar la cara y acércala si hace falta. Así se va a ver en la barra, el Inicio y el tablón.</p>
@@ -178,6 +209,18 @@ export class EmpleadoPagina {
 
   readonly verVacaciones = this.auth.tiene('vacaciones.gestionar');
   readonly verKardex = this.auth.tiene('kardex.ver');
+  /** Estado, sucursal y área los cambia quien gestiona empleados. */
+  readonly gestiona = this.auth.tiene('empleados.gestionar');
+
+  // ---- datos rápidos ----
+  readonly rapido = signal<{ activo: boolean; sucursalId: number | undefined; areaId: number | null } | null>(null);
+  readonly guardandoRapido = signal(false);
+  readonly sucursales = signal<SucursalDto[]>([]);
+  readonly areas = signal<AreaDto[]>([]);
+  readonly estados = [
+    { label: 'Activo: sigue en la empresa', value: true },
+    { label: 'Inactivo: ya no está', value: false },
+  ];
   /** La foto de otra persona la cambia quien gestiona fichas. */
   readonly puedeFoto = this.auth.tiene('fichas.gestionar');
 
@@ -246,6 +289,38 @@ export class EmpleadoPagina {
       .get<Requisitos>(`/empleados/${id}/requisitos`)
       .then((r) => this.requisitos.set(r))
       .catch(() => this.requisitos.set(null));
+  }
+
+  async abrirRapido(): Promise<void> {
+    const id = this.id();
+    try {
+      const [e, sucursales, areas] = await Promise.all([
+        this.api.get<EmpleadoDto>(`/empleados/${id}`),
+        this.sucursales().length ? Promise.resolve(this.sucursales()) : this.api.get<SucursalDto[]>('/sucursales'),
+        this.areas().length ? Promise.resolve(this.areas()) : this.api.get<AreaDto[]>('/areas'),
+      ]);
+      this.sucursales.set(sucursales);
+      this.areas.set(areas);
+      this.rapido.set({ activo: e.activo, sucursalId: e.sucursalId ?? sucursales.find((s) => s.codigo === e.sucursal.codigo)?.id, areaId: e.area?.id ?? null });
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo abrir', detail: mensaje(e) });
+    }
+  }
+
+  async guardarRapido(): Promise<void> {
+    const r = this.rapido();
+    if (!r || this.guardandoRapido()) return;
+    this.guardandoRapido.set(true);
+    try {
+      await this.api.patch(`/empleados/${this.id()}`, { activo: r.activo, sucursalId: r.sucursalId, areaId: r.areaId });
+      this.rapido.set(null);
+      this.toast.add({ severity: 'success', summary: 'Guardado', detail: r.activo ? 'Sigue activo' : 'Marcado como inactivo' });
+      await this.cargar();
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo guardar', detail: mensaje(e) });
+    } finally {
+      this.guardandoRapido.set(false);
+    }
   }
 
   /** La pestaña del equipo cambia área y estado: la cabecera se vuelve a leer. */

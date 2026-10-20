@@ -25,6 +25,8 @@ import { AreasService } from '../config/areas.service';
 const empleadoPatch = z.object({
   nombre: z.string().trim().min(1).optional(),
   areaId: z.number().int().nullable().optional(),
+  /** La sucursal se corrige desde la pagina de la persona (2026-10-20): el equipo la pone al crear. */
+  sucursalId: z.number().int().optional(),
   activo: z.boolean().optional(),
   observaciones: z.string().nullable().optional(),
   dispositivoHabitualId: z.number().int().nullable().optional(),
@@ -147,6 +149,7 @@ export class GestionController {
     if (!previo) throw new NotFoundException();
     await this.prisma.exigirDeLaEmpresa(u.empresaId, {
       areaId: data.areaId,
+      sucursalId: data.sucursalId,
       dispositivoId: data.dispositivoHabitualId,
     });
     const actualizado = await this.prisma.client.empleado.update({ where: { id }, data });

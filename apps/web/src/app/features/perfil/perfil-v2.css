@@ -675,7 +675,34 @@
   text-decoration: underline;
 }
 .perfil-v2 .ep-cab {
+  position: relative;
   padding: 22px 26px 0;
+}
+/* El lápiz de la esquina: estado, sucursal y área de un toque (2026-10-20) */
+.perfil-v2 .ep-rapido {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--gx-borde-control);
+  border-radius: 50%;
+  background: var(--gx-superficie);
+  color: var(--gx-azul);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.perfil-v2 .ep-rapido:hover {
+  background: var(--gx-azul-fondo);
+  border-color: var(--gx-azul-borde);
+}
+.perfil-v2 .ep-rapido .pi {
+  font-size: 14px;
+}
+.perfil-v2 .ep-lado {
+  padding-top: 26px;
 }
 .perfil-v2 .ep-arriba {
   display: grid;

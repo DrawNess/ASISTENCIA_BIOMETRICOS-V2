@@ -6,7 +6,7 @@ import { MessageService } from 'primeng/api';
 import { CheckboxModule } from 'primeng/checkbox';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
-import { ApiService, type AreaDto, type EmpleadoDto } from '../../core/api.service';
+import { ApiService, type AreaDto, type EmpleadoDto, type SucursalDto } from '../../core/api.service';
 import { AsignarHorario } from './asignar-horario';
 
 /**
@@ -43,6 +43,10 @@ import { AsignarHorario } from './asignar-horario';
             <label class="pf-campo">
               <span class="pf-k">Área asignada</span>
               <p-select appendTo="body" formControlName="areaId" [options]="areas()" optionLabel="nombre" optionValue="id" [showClear]="true" placeholder="Sin área" styleClass="w-full" />
+            </label>
+            <label class="pf-campo">
+              <span class="pf-k">Sucursal</span>
+              <p-select appendTo="body" formControlName="sucursalId" [options]="sucursales()" optionLabel="nombre" optionValue="id" placeholder="Elegir" styleClass="w-full" />
             </label>
             <label class="pf-campo">
               <span class="pf-k">Observaciones</span>
@@ -103,6 +107,7 @@ export class EquipoPersona implements OnInit {
 
   readonly empleado = signal<EmpleadoDto | null>(null);
   readonly areas = signal<AreaDto[]>([]);
+  readonly sucursales = signal<SucursalDto[]>([]);
   readonly cargando = signal(true);
   readonly editando = signal(false);
   readonly guardando = signal(false);
@@ -110,18 +115,21 @@ export class EquipoPersona implements OnInit {
   readonly form = this.fb.nonNullable.group({
     nombre: '',
     areaId: null as number | null,
+    sucursalId: null as number | null,
     activo: true,
     observaciones: '',
   });
 
   async ngOnInit(): Promise<void> {
     try {
-      const [e, areas] = await Promise.all([
+      const [e, areas, sucursales] = await Promise.all([
         this.api.get<EmpleadoDto>(`/empleados/${this.empleadoId}`),
         this.api.get<AreaDto[]>('/areas'),
+        this.api.get<SucursalDto[]>('/sucursales'),
       ]);
       this.empleado.set(e);
       this.areas.set(areas);
+      this.sucursales.set(sucursales);
     } catch {
       this.empleado.set(null);
     } finally {
@@ -135,6 +143,7 @@ export class EquipoPersona implements OnInit {
     this.form.setValue({
       nombre: e.nombre,
       areaId: e.area?.id ?? null,
+      sucursalId: e.sucursalId ?? this.sucursales().find((s) => s.codigo === e.sucursal.codigo)?.id ?? null,
       activo: e.activo,
       observaciones: e.observaciones ?? '',
     });
@@ -150,6 +159,7 @@ export class EquipoPersona implements OnInit {
       await this.api.patch(`/empleados/${e.id}`, {
         nombre: v.nombre.trim(),
         areaId: v.areaId,
+        ...(v.sucursalId ? { sucursalId: v.sucursalId } : {}),
         activo: v.activo,
         observaciones: v.observaciones.trim() || null,
       });

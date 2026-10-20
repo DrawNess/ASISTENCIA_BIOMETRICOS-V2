@@ -3863,6 +3863,14 @@ se va al primer menú; que cambiar contraseña sea mejor; y poner Mi equipo".
   grande del login y la bienvenida** (`assets/img/logo_gx.png`). La barra
   de arriba conserva el logo horizontal con el eslogan. El ícono de la
   web ya era el emblema.
+- **El lápiz de la esquina (datos rápidos):** el usuario pidió "una opción
+  rápida en la esquina superior derecha para editar datos rápidos, como
+  inactividad y sucursal". En la cabecera de la página de la persona, un
+  botón redondo con el lápiz (con `empleados.gestionar`) abre "Datos
+  rápidos": estado (activo / inactivo), sucursal y área, y guarda con
+  `PATCH /empleados/:id`, que ahora acepta también `sucursalId`
+  (validado como de la empresa). La pestaña Equipo biométrico suma la
+  sucursal a su edición.
 - **Cuatro por fila:** Empleados y Descuentos muestran cuatro tarjetas
   por fila (tres hasta 1400 px, dos hasta 1000, una en el celular).
 - **Producción:** el usuario corrió `deploy.sh` el 2026-10-20 a las 15:08;
