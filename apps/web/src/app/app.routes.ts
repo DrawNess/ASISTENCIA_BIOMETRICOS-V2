@@ -34,8 +34,9 @@ export const routes: Routes = [
         loadComponent: () => import('./features/empleados/empleados').then((m) => m.Empleados),
       },
       {
+        // Los equipos biométricos viven en Configuración (2026-10-20); el enlace viejo sigue valiendo
         path: 'equipos',
-        loadComponent: () => import('./features/equipos/equipos').then((m) => m.Equipos),
+        redirectTo: () => '/configuracion?tab=biometricos',
       },
       {
         path: 'reportes',

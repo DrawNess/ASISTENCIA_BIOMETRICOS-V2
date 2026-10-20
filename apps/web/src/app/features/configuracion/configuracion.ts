@@ -20,6 +20,7 @@ import { AuditoriaConfig } from './auditoria-config';
 import { IntegracionesConfig } from './integraciones-config';
 import { UsoConfig } from './uso-config';
 import { FinanzasConfig } from './finanzas-config';
+import { Equipos } from '../equipos/equipos';
 
 @Component({
   selector: 'app-configuracion',
@@ -41,12 +42,13 @@ import { FinanzasConfig } from './finanzas-config';
     IntegracionesConfig,
     UsoConfig,
     FinanzasConfig,
+    Equipos,
   ],
   template: `
     <div class="mb-6">
       <h1>Configuración</h1>
       <p class="text-gx-muted text-sm">
-        Empresa, usuarios, sucursales, turnos y horarios, organigrama (áreas, cargos y gente), feriados y tolerancias.
+        Empresa, usuarios, sucursales, equipos biométricos, turnos y horarios, organigrama (áreas, cargos y gente), feriados y tolerancias.
       </p>
     </div>
 
@@ -57,6 +59,9 @@ import { FinanzasConfig } from './finanzas-config';
         <p-tab value="permisos">Permisos</p-tab>
         <p-tab value="documentos">Documentos</p-tab>
         <p-tab value="sucursales">Sucursales</p-tab>
+        @if (verEquipos()) {
+          <p-tab value="biometricos">Biométricos</p-tab>
+        }
         <p-tab value="turnos">Turnos y horarios</p-tab>
         <p-tab value="areas">1 · Áreas</p-tab>
         <p-tab value="cargos">2 · Cargos</p-tab>
@@ -81,6 +86,9 @@ import { FinanzasConfig } from './finanzas-config';
         <p-tabpanel value="permisos"><app-permisos-config /></p-tabpanel>
         <p-tabpanel value="documentos"><app-documentos-config /></p-tabpanel>
         <p-tabpanel value="sucursales"><app-sucursales-config /></p-tabpanel>
+        @if (verEquipos()) {
+          <p-tabpanel value="biometricos"><app-equipos /></p-tabpanel>
+        }
         <p-tabpanel value="turnos"><app-turnos-horarios /></p-tabpanel>
         <p-tabpanel value="areas"><app-areas-config /></p-tabpanel>
         <p-tabpanel value="cargos"><app-cargos-config /></p-tabpanel>
@@ -109,6 +117,8 @@ export class Configuracion {
   protected readonly verIntegraciones = computed(() => this.auth.tiene('integraciones.gestionar'));
   /** El uso de la app y la web lo mira solo el admin (ADR-072). */
   protected readonly verUso = computed(() => this.auth.tiene('uso.ver'));
+  /** Los equipos biométricos (antes en el riel, 2026-10-20): quien los gestiona. */
+  protected readonly verEquipos = computed(() => this.auth.tiene('equipos.gestionar'));
   /** Las reglas de anticipos y prestamos (ADR-074): nadie las ve hasta que el admin da el permiso. */
   protected readonly verFinanzas = computed(() => this.auth.tiene('finanzas.reglas'));
 

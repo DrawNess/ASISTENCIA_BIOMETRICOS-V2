@@ -3871,6 +3871,11 @@ se va al primer menú; que cambiar contraseña sea mejor; y poner Mi equipo".
   `PATCH /empleados/:id`, que ahora acepta también `sucursalId`
   (validado como de la empresa). La pestaña Equipo biométrico suma la
   sucursal a su edición.
+- **Biométricos en Configuración** (el usuario: "Biométricos debería ir
+  en ajustes"): el riel pierde "Biométricos"; los equipos viven en
+  Configuración → Biométricos (pestaña `biometricos`, con
+  `equipos.gestionar`, después de Sucursales). `/equipos` redirige a
+  `/configuracion?tab=biometricos`.
 - **Cuatro por fila:** Empleados y Descuentos muestran cuatro tarjetas
   por fila (tres hasta 1400 px, dos hasta 1000, una en el celular).
 - **Producción:** el usuario corrió `deploy.sh` el 2026-10-20 a las 15:08;

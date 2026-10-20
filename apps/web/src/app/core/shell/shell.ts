@@ -103,7 +103,7 @@ const NAV_ITEMS: NavItem[] = [
 
   // Lo que sostiene el sistema
   // Configuración, Mi perfil y Cerrar sesión viven en el menú de la cuenta (ADR-079); acá no se repiten
-  { label: 'Biométricos', ruta: '/equipos', icon: 'monitor', permiso: 'equipos.gestionar', grupo: 'Sistema' },
+  // Biométricos vive en Configuración → Biométricos (2026-10-20)
 ];
 
 @Component({
