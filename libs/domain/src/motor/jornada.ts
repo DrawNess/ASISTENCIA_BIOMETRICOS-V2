@@ -196,6 +196,15 @@ export function calcularDia(input: CalcularDiaInput): DiaCalculado {
     extrasHoras = horasTrabajadas;
   }
 
+  // Solo despues de la salida del horario (2026-10-20): lo que la marca de salida real pasa de
+  // la salida esperada. La manana temprano y el mediodia no cuentan como horas extra.
+  let extrasSalidaHoras = 0;
+  if (laborable && salida?.marcaMin != null && salidaEsp) {
+    extrasSalidaHoras = round2(Math.max(0, salida.marcaMin - salidaEsp.esperadoMin) / 60);
+  } else if (!laborable && horasTrabajadas > 0) {
+    extrasSalidaHoras = horasTrabajadas;
+  }
+
   const revisar =
     laborable && !feriado && marcas.length >= 1 && (entrada === null || entrada.marcaMin === null);
 
@@ -216,6 +225,7 @@ export function calcularDia(input: CalcularDiaInput): DiaCalculado {
     horasEsperadas: round2(horasEsperadas),
     horasFaltantes,
     extrasHoras,
+    extrasSalidaHoras,
     recargo,
     revisar,
   };

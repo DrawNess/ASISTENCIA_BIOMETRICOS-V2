@@ -19,6 +19,8 @@ const reglasSchema = z.object({
   minimoMin: z.number().int().min(0).max(240),
   redondeoMin: z.number().int().min(0).max(60),
   plazoDias: z.number().int().min(0).max(365),
+  soloDespuesSalida: z.boolean(),
+  aprobacionJefe: z.boolean(),
 });
 const pedidoSchema = z.object({
   fecha: FECHA,
@@ -31,7 +33,7 @@ const aprobarSchema = z.object({
 });
 const rechazoSchema = z.object({ motivo: z.string().trim().min(3, 'Escribe por qué se rechaza').max(500) });
 const filtroSchema = z.object({
-  estado: z.enum(['solicitada', 'aprobada', 'rechazada', 'cancelada']).optional(),
+  estado: z.enum(['pendiente', 'solicitada', 'aprobada_jefe', 'aprobada', 'rechazada', 'cancelada']).optional(),
   mes: MES.optional(),
 });
 
@@ -84,9 +86,29 @@ export class HorasExtraController {
     return this.horas.bandeja(u, parse(filtroSchema, { estado, mes }));
   }
 
+  /** El jefe de area: lo que su gente pidio y espera su autorizacion (2026-10-20). */
+  @Get('bandeja-jefe')
+  bandejaJefe(@UsuarioActual() u: UsuarioSesion, @Query('mes') mes?: string) {
+    const m = mes ? MES.safeParse(mes) : null;
+    if (m && !m.success) throw new BadRequestException(m.error.issues[0]?.message);
+    return this.horas.bandejaJefe(u, m?.success ? m.data : undefined);
+  }
+
   @Get(':id')
   detalle(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
     return this.horas.detalle(u, id);
+  }
+
+  @Post(':id/aprobar-jefe')
+  @HttpCode(200)
+  aprobarJefe(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    return this.horas.aprobarJefe(u, id);
+  }
+
+  @Post(':id/rechazar-jefe')
+  @HttpCode(200)
+  rechazarJefe(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
+    return this.horas.rechazarJefe(u, id, parse(rechazoSchema, body).motivo);
   }
 
   @Post(':id/cancelar')

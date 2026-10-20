@@ -138,6 +138,8 @@ export class Permisos implements OnInit {
   readonly misHoras = signal<HoraExtraDto[]>([]);
   /** Las horas extra que RRHH tiene que aprobar (solo RRHH las aprueba). */
   readonly bandejaHoras = signal<HoraExtraDto[]>([]);
+  /** Lo que mi gente pidió y espera mi autorización como jefe de área (2026-10-20). */
+  readonly bandejaHorasJefe = signal<HoraExtraDto[]>([]);
   /** Todas, para el historial de RRHH. */
   readonly todasHoras = signal<HoraExtraDto[] | null>(null);
   readonly apruebaHoras = this.auth.tiene('permisos.gestionar');
@@ -169,7 +171,7 @@ export class Permisos implements OnInit {
   readonly esAprobador = computed(() => this.auth.rol() !== 'trabajador' || this.apruebaAdelantos);
 
   /** Lo que me toca aprobar: permisos y, para RRHH, anticipos y préstamos. */
-  readonly porAprobar = computed(() => this.bandeja().length + this.bandejaAdelantos().length + this.bandejaHoras().length);
+  readonly porAprobar = computed(() => this.bandeja().length + this.bandejaAdelantos().length + this.bandejaHoras().length + this.bandejaHorasJefe().length);
 
   readonly pestana = signal<Pestana>(pestanaDe(this.ruta.snapshot.queryParamMap.get('pestana')));
 
@@ -259,15 +261,17 @@ export class Permisos implements OnInit {
   /** Mis horas extra y, para RRHH, las que esperan aprobación (ADR-070). */
   private async cargarHoras(): Promise<void> {
     const yo = this.auth.usuario()?.empleadoId;
-    const [mias, bandeja] = await Promise.all([
+    const [mias, bandeja, jefe] = await Promise.all([
       this.api.get<HoraExtraDto[]>('/horas-extra/mias').catch(() => [] as HoraExtraDto[]),
       this.apruebaHoras
-        ? this.api.get<HoraExtraDto[]>('/horas-extra/bandeja', { estado: 'solicitada' }).catch(() => [] as HoraExtraDto[])
+        ? this.api.get<HoraExtraDto[]>('/horas-extra/bandeja', { estado: 'pendiente' }).catch(() => [] as HoraExtraDto[])
         : Promise.resolve([] as HoraExtraDto[]),
+      this.api.get<HoraExtraDto[]>('/horas-extra/bandeja-jefe').catch(() => [] as HoraExtraDto[]),
     ]);
     this.misHoras.set(mias);
-    // RRHH no se aprueba a sí mismo: lo suyo no se le muestra para aprobar.
-    this.bandejaHoras.set(bandeja.filter((h) => h.empleadoId !== yo));
+    // RRHH no se aprueba a sí mismo: lo suyo no se le muestra para aprobar. Lo que espera al jefe no se repite si soy ese jefe.
+    this.bandejaHorasJefe.set(jefe);
+    this.bandejaHoras.set(bandeja.filter((h) => h.empleadoId !== yo && !jefe.some((j) => j.id === h.id)));
   }
 
   /** El historial de anticipos, préstamos y horas extra (RRHH y el admin). */
@@ -489,6 +493,19 @@ export class Permisos implements OnInit {
     this.rechazandoHora.set(h);
   }
 
+  /** El jefe de área autoriza: pasa a RR.HH. tal como se pidió (2026-10-20). */
+  async autorizarHora(h: HoraExtraDto, e?: Event): Promise<void> {
+    e?.stopPropagation();
+    try {
+      await this.api.post(`/horas-extra/${h.id}/aprobar-jefe`, {});
+      this.toast.add({ severity: 'success', summary: 'Horas extra autorizadas', detail: `${h.empleado.nombre} · ${horasTexto(h.horasPedidas)} · ahora las aprueba RR.HH.` });
+      this.viendoHora.set(null);
+      await this.cargar();
+    } catch (err) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo autorizar', detail: mensajeDe(err) });
+    }
+  }
+
   /** Aprobar con menos horas que las pedidas exige una nota. */
   readonly faltaNotaHora = computed(() => {
     const h = this.aprobandoHora();
@@ -610,7 +627,7 @@ export class Permisos implements OnInit {
     const h = this.rechazandoHora();
     if ((!p && !a && !h) || this.motivoRechazo().trim().length < 3) return;
     try {
-      if (h) await this.api.post(`/horas-extra/${h.id}/rechazar`, { motivo: this.motivoRechazo().trim() });
+      if (h) await this.api.post(`/horas-extra/${h.id}/${h.puede.rechazarJefe && !h.puede.rechazar ? 'rechazar-jefe' : 'rechazar'}`, { motivo: this.motivoRechazo().trim() });
       else if (a) await this.api.post(`/adelantos/${a.id}/rechazar`, { motivo: this.motivoRechazo().trim() });
       else await this.api.post(`/permisos/${p!.id}/rechazar`, { motivo: this.motivoRechazo().trim() });
       this.rechazando.set(null);

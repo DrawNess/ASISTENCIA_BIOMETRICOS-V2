@@ -20,9 +20,13 @@ import type { Prisma } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { PermisosAccesoService } from '../auth/permisos-acceso.service';
 import { ReportesService, type DiaReporte } from '../reportes/reportes.service';
+import { AreasService } from '../config/areas.service';
 import { ErpnextCliente } from '../integraciones/erpnext.cliente';
 import { erpActivo } from '../integraciones/ajuste-erp';
 import { FICHA_FOTO, fotoDeEmpleado } from '../fichas/foto-perfil';
+
+/** Lo marcado de mas de un dia segun la regla: solo despues de la salida, o todo lo que pase de la jornada. */
+const marcadasDe = (d: DiaReporte, reglas: ReglasHorasExtra): number => (reglas.soloDespuesSalida ? d.extrasSalidaHoras : marcadasDe(d, reglas));
 
 /** Clave del ajuste con las reglas de la empresa. */
 const CLAVE_REGLAS = 'horas_extra';
@@ -30,6 +34,7 @@ const CLAVE_REGLAS = 'horas_extra';
 const INCLUIR = {
   empleado: { select: { id: true, nombre: true, area: { select: { nombre: true } }, sucursal: { select: { codigo: true } }, ...FICHA_FOTO } },
   solicitadoPor: { select: { nombreCompleto: true, email: true } },
+  aprobadaJefePor: { select: { nombreCompleto: true, email: true } },
   resueltoPor: { select: { nombreCompleto: true, email: true } },
 } satisfies Prisma.HoraExtraInclude;
 
@@ -58,7 +63,11 @@ export interface HoraExtraDto {
   resueltoPor: string | null;
   resueltoEn: string | null;
   creado: string;
-  puede: { cancelar: boolean; aprobar: boolean; rechazar: boolean };
+  /** Pedida y todavia sin la autorizacion del jefe de area (2026-10-20). */
+  esperaJefe: boolean;
+  aprobadaJefePor: string | null;
+  aprobadaJefeEn: string | null;
+  puede: { cancelar: boolean; aprobar: boolean; rechazar: boolean; aprobarJefe: boolean; rechazarJefe: boolean };
 }
 
 /** Un dia del mes, para la pantalla de pedir: lo que marco y lo que se puede pedir. */
@@ -82,7 +91,8 @@ const num = (d: Prisma.Decimal | number | null | undefined) => (d == null ? null
 
 /** "Ya está …", con el estado bien escrito para un mensaje. */
 const YA_ESTA: Record<EstadoHoraExtra, string> = {
-  solicitada: 'ya está pedido y espera a RR.HH.',
+  solicitada: 'ya está pedido y espera autorización',
+  aprobada_jefe: 'ya lo autorizó el jefe de área y espera a RR.HH.',
   aprobada: 'ya está aprobado',
   rechazada: 'ya está rechazado',
   cancelada: 'ya está cancelado',
@@ -100,6 +110,7 @@ export class HorasExtraService {
     private readonly acceso: PermisosAccesoService,
     private readonly reportes: ReportesService,
     private readonly erp: ErpnextCliente,
+    private readonly areas: AreasService,
   ) {}
 
   // ---------- reglas ----------
@@ -165,7 +176,7 @@ export class HorasExtraService {
     const diasReporte = reporte[0]?.dias ?? [];
     for (const d of diasReporte) {
       const sol = porFecha.get(d.fecha) ?? null;
-      if (!(d.extrasHoras > 0) && !sol) continue;
+      if (!(marcadasDe(d, reglas) > 0) && !sol) continue;
       dias.push(this.diaDto(u, d, reglas, recargos, sueldo, hoy, sol, puedePedir));
     }
     // Pedidos de dias que el reporte ya no muestra (p. ej. un dia futuro corregido): igual se listan.
@@ -198,7 +209,7 @@ export class HorasExtraService {
     const plazo = dentroDelPlazo(input.fecha, hoy, reglas);
     if (!plazo.ok) throw new BadRequestException(plazo.motivo);
     const vigente = await this.prisma.client.horaExtra.findFirst({
-      where: { empleadoId, fecha: new Date(`${input.fecha}T00:00:00Z`), estado: { in: ['solicitada', 'aprobada'] } },
+      where: { empleadoId, fecha: new Date(`${input.fecha}T00:00:00Z`), estado: { in: ['solicitada', 'aprobada_jefe', 'aprobada'] } },
     });
     if (vigente) throw new BadRequestException(`Ese día ${YA_ESTA[vigente.estado]}`);
 
@@ -211,7 +222,7 @@ export class HorasExtraService {
     if (!d) throw new BadRequestException('No se pudo calcular ese día');
     const tipo = tipoDiaExtra({ laborable: d.laborable, feriado: d.feriadoNombre !== null });
     const factor = factorPago(tipo, reglas, recargos.get(input.fecha));
-    const pedible = horasPedibles(d.extrasHoras, tipo, reglas);
+    const pedible = horasPedibles(marcadasDe(d, reglas), tipo, reglas);
     if (pedible.horas <= 0) throw new BadRequestException(pedible.motivo ?? 'Ese día no tiene horas de más');
     let horas = input.horas != null ? redondearHoras(input.horas, reglas) : pedible.horas;
     if (!(horas > 0)) throw new BadRequestException('Las horas tienen que ser más de cero');
@@ -224,7 +235,7 @@ export class HorasExtraService {
         fecha: new Date(`${input.fecha}T00:00:00Z`),
         tipo,
         factor,
-        horasMarcadas: d.extrasHoras,
+        horasMarcadas: marcadasDe(d, reglas),
         horasPedidas: horas,
         motivo: input.motivo.trim(),
         sueldoBase: sueldo,
@@ -234,7 +245,10 @@ export class HorasExtraService {
       include: INCLUIR,
     });
     await this.auditar(u, nuevo.id, 'horas_extra.pedir', { empleadoId, fecha: input.fecha, horas, tipo, factor });
-    await this.avisarRrhh(u.empresaId, nuevo);
+    // Con la autorizacion del jefe prendida avisa al jefe de area; sin jefe (o sin la regla), a RR.HH.
+    const jefes = reglas.aprobacionJefe ? await this.jefesDe(u.empresaId, empleadoId, u.id) : [];
+    if (jefes.length) await this.avisar(jefes, u.empresaId, nuevo, 'hora_extra_pendiente');
+    else await this.avisarRrhh(u.empresaId, nuevo);
     return this.dto(u, nuevo);
   }
 
@@ -252,7 +266,7 @@ export class HorasExtraService {
   async cancelar(u: UsuarioSesion, id: number): Promise<HoraExtraDto> {
     const h = await this.obtener(u.empresaId, id);
     if (h.solicitadoPorId !== u.id && h.empleadoId !== u.empleadoId) throw new ForbiddenException('Solo quien pidió puede cancelar');
-    if (h.estado !== 'solicitada') throw new BadRequestException(`El pedido ${YA_ESTA[h.estado]}`);
+    if (h.estado !== 'solicitada' && h.estado !== 'aprobada_jefe') throw new BadRequestException(`El pedido ${YA_ESTA[h.estado]}`);
     const r = await this.prisma.client.horaExtra.update({ where: { id }, data: { estado: 'cancelada' }, include: INCLUIR });
     await this.auditar(u, id, 'horas_extra.cancelar');
     return this.dto(u, r);
@@ -260,10 +274,11 @@ export class HorasExtraService {
 
   // ---------- RRHH ----------
 
-  async bandeja(u: UsuarioSesion, filtro: { estado?: EstadoHoraExtra; mes?: string }): Promise<HoraExtraDto[]> {
+  async bandeja(u: UsuarioSesion, filtro: { estado?: EstadoHoraExtra | 'pendiente'; mes?: string }): Promise<HoraExtraDto[]> {
     this.exigirGestionar(u);
     const where: Prisma.HoraExtraWhereInput = { empresaId: u.empresaId };
-    if (filtro.estado) where.estado = filtro.estado;
+    if (filtro.estado === 'pendiente') where.estado = { in: ['solicitada', 'aprobada_jefe'] };
+    else if (filtro.estado) where.estado = filtro.estado;
     if (filtro.mes) {
       const desde = `${filtro.mes}-01`;
       const hasta = ISO(new Date(Date.UTC(Number(filtro.mes.slice(0, 4)), Number(filtro.mes.slice(5, 7)), 0)));
@@ -272,10 +287,76 @@ export class HorasExtraService {
     const filas = await this.prisma.client.horaExtra.findMany({
       where,
       include: INCLUIR,
-      orderBy: filtro.estado === 'solicitada' || !filtro.estado ? [{ creado: 'asc' }] : [{ fecha: 'desc' }, { id: 'desc' }],
+      orderBy: filtro.estado === 'solicitada' || filtro.estado === 'pendiente' || !filtro.estado ? [{ creado: 'asc' }] : [{ fecha: 'desc' }, { id: 'desc' }],
       take: 500,
     });
-    return filas.map((f) => this.dto(u, f));
+    const reglas = await this.reglas(u.empresaId);
+    const jefes = reglas.aprobacionJefe ? await this.areas.aprobadoresPorEmpleado(u.empresaId) : null;
+    return filas.map((f) => this.dto(u, f, { esperaJefe: f.estado === 'solicitada' && !!jefes?.get(f.empleadoId)?.usuarioIds.length }));
+  }
+
+  // ---------- el jefe de area (2026-10-20) ----------
+
+  /** Lo que la gente a cargo de quien pregunta pidió y espera su autorización. */
+  async bandejaJefe(u: UsuarioSesion, mes?: string): Promise<HoraExtraDto[]> {
+    const reglas = await this.reglas(u.empresaId);
+    if (!reglas.aprobacionJefe) return [];
+    const jefes = await this.areas.aprobadoresPorEmpleado(u.empresaId);
+    const mios = [...jefes.entries()].filter(([, a]) => a?.usuarioIds.includes(u.id)).map(([id]) => id);
+    if (!mios.length) return [];
+    const where: Prisma.HoraExtraWhereInput = { empresaId: u.empresaId, estado: 'solicitada', empleadoId: { in: mios } };
+    if (mes) {
+      const desde = `${mes}-01`;
+      const hasta = ISO(new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)));
+      where.fecha = { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${hasta}T00:00:00Z`) };
+    }
+    const filas = await this.prisma.client.horaExtra.findMany({ where, include: INCLUIR, orderBy: [{ creado: 'asc' }], take: 300 });
+    return filas.filter((f) => f.empleadoId !== u.empleadoId).map((f) => this.dto(u, f, { esperaJefe: true, soyJefe: true }));
+  }
+
+  /** El jefe de area autoriza: pasa a RR.HH. con las horas tal como se pidieron. */
+  async aprobarJefe(u: UsuarioSesion, id: number): Promise<HoraExtraDto> {
+    const h = await this.obtener(u.empresaId, id);
+    if (h.estado !== 'solicitada') throw new BadRequestException(`El pedido ${YA_ESTA[h.estado]}`);
+    await this.exigirJefe(u, h);
+    const r = await this.prisma.client.horaExtra.update({
+      where: { id },
+      data: { estado: 'aprobada_jefe', aprobadaJefePorId: u.id, aprobadaJefeEn: new Date() },
+      include: INCLUIR,
+    });
+    await this.auditar(u, id, 'horas_extra.aprobar_jefe', { empleadoId: h.empleadoId, fecha: ISO(h.fecha), horas: Number(h.horasPedidas) });
+    await this.avisarRrhh(u.empresaId, r);
+    await this.avisarSolicitante(h.solicitadoPorId, u.empresaId, r, 'hora_extra_autorizada');
+    return this.dto(u, r);
+  }
+
+  async rechazarJefe(u: UsuarioSesion, id: number, motivo: string): Promise<HoraExtraDto> {
+    const h = await this.obtener(u.empresaId, id);
+    if (h.estado !== 'solicitada') throw new BadRequestException(`El pedido ${YA_ESTA[h.estado]}`);
+    await this.exigirJefe(u, h);
+    const r = await this.prisma.client.horaExtra.update({
+      where: { id },
+      data: { estado: 'rechazada', rechazoMotivo: motivo.trim(), resueltoPorId: u.id, resueltoEn: new Date() },
+      include: INCLUIR,
+    });
+    await this.auditar(u, id, 'horas_extra.rechazar_jefe', { motivo });
+    await this.avisarSolicitante(h.solicitadoPorId, u.empresaId, r, 'hora_extra_rechazada');
+    return this.dto(u, r);
+  }
+
+  /** Quien autoriza: el aprobador de la persona segun el organigrama, o alguien de mas arriba en su cadena. */
+  private async exigirJefe(u: UsuarioSesion, h: Fila): Promise<void> {
+    if (h.empleadoId === u.empleadoId) throw new ForbiddenException('Tus horas extra las autoriza tu jefe');
+    const jefes = await this.jefesDe(u.empresaId, h.empleadoId, h.solicitadoPorId);
+    if (jefes.includes(u.id)) return;
+    const cadena = await this.areas.cadenaDeMando(u.empresaId, h.empleadoId);
+    if (cadena.includes(u.id)) return;
+    throw new ForbiddenException('Solo el jefe de área de la persona puede autorizar sus horas extra');
+  }
+
+  private async jefesDe(empresaId: number, empleadoId: number, solicitanteId: number | null): Promise<number[]> {
+    const ap = await this.areas.aprobadorDe(empresaId, empleadoId, solicitanteId);
+    return ap?.usuarioIds ?? [];
   }
 
   async detalle(u: UsuarioSesion, id: number): Promise<HoraExtraDto> {
@@ -288,9 +369,13 @@ export class HorasExtraService {
   async aprobar(u: UsuarioSesion, id: number, input: { horas?: number; nota?: string }): Promise<HoraExtraDto> {
     this.exigirGestionar(u);
     const h = await this.obtener(u.empresaId, id);
-    if (h.estado !== 'solicitada') throw new BadRequestException(`El pedido ${YA_ESTA[h.estado]}`);
+    if (h.estado !== 'solicitada' && h.estado !== 'aprobada_jefe') throw new BadRequestException(`El pedido ${YA_ESTA[h.estado]}`);
     if (h.empleadoId === u.empleadoId) throw new ForbiddenException('Tus horas extra las aprueba otra persona de RR.HH.');
     const reglas = await this.reglas(u.empresaId);
+    // Previa autorizacion del jefe de area (2026-10-20): RR.HH. aprueba despues, salvo que la persona no tenga jefe
+    if (h.estado === 'solicitada' && reglas.aprobacionJefe && (await this.jefesDe(u.empresaId, h.empleadoId, h.solicitadoPorId)).length) {
+      throw new BadRequestException('Falta la autorización del jefe de área');
+    }
     const pedidas = Number(h.horasPedidas);
     let horas = input.horas != null ? redondearHoras(input.horas, reglas) : pedidas;
     if (!(horas > 0)) throw new BadRequestException('Para aprobar con cero horas, mejor rechaza con el motivo');
@@ -317,7 +402,7 @@ export class HorasExtraService {
   async rechazar(u: UsuarioSesion, id: number, motivo: string): Promise<HoraExtraDto> {
     this.exigirGestionar(u);
     const h = await this.obtener(u.empresaId, id);
-    if (h.estado !== 'solicitada') throw new BadRequestException(`El pedido ${YA_ESTA[h.estado]}`);
+    if (h.estado !== 'solicitada' && h.estado !== 'aprobada_jefe') throw new BadRequestException(`El pedido ${YA_ESTA[h.estado]}`);
     const r = await this.prisma.client.horaExtra.update({
       where: { id },
       data: { estado: 'rechazada', rechazoMotivo: motivo.trim(), resueltoPorId: u.id, resueltoEn: new Date() },
@@ -371,7 +456,7 @@ export class HorasExtraService {
   ): DiaHoraExtraDto {
     const tipo = tipoDiaExtra({ laborable: d.laborable, feriado: d.feriadoNombre !== null });
     const factor = factorPago(tipo, reglas, recargos.get(d.fecha));
-    const pedible = horasPedibles(d.extrasHoras, tipo, reglas);
+    const pedible = horasPedibles(marcadasDe(d, reglas), tipo, reglas);
     const plazo = dentroDelPlazo(d.fecha, hoy, reglas);
     let motivoNo: string | null = null;
     if (sol && this.vigente(sol)) motivoNo = sol.estado === 'aprobada' ? 'Ya aprobado' : 'Ya pedido, espera a RR.HH.';
@@ -384,7 +469,7 @@ export class HorasExtraService {
       tipoTexto: TIPOS_DIA_EXTRA[tipo],
       factor,
       horasTrabajadas: d.horasTrabajadas,
-      horasMarcadas: d.extrasHoras,
+      horasMarcadas: marcadasDe(d, reglas),
       horasPedibles: pedible.horas,
       montoEstimado: sueldo && pedible.horas > 0 ? montoHorasExtra(sueldo, pedible.horas, factor, reglas) : null,
       motivoNo,
@@ -393,10 +478,12 @@ export class HorasExtraService {
     };
   }
 
-  private dto(u: UsuarioSesion, f: Fila): HoraExtraDto {
+  private dto(u: UsuarioSesion, f: Fila, extra: { esperaJefe?: boolean; soyJefe?: boolean } = {}): HoraExtraDto {
     const gestor = tiene(u, 'permisos.gestionar');
     const mio = f.empleadoId === u.empleadoId || f.solicitadoPorId === u.id;
     const horasAprobadas = num(f.horasAprobadas);
+    const esperaJefe = extra.esperaJefe ?? false;
+    const pendienteRrhh = f.estado === 'aprobada_jefe' || (f.estado === 'solicitada' && !esperaJefe);
     return {
       id: f.id,
       empleadoId: f.empleadoId,
@@ -424,16 +511,21 @@ export class HorasExtraService {
       resueltoPor: f.resueltoPor ? f.resueltoPor.nombreCompleto || f.resueltoPor.email : null,
       resueltoEn: f.resueltoEn?.toISOString() ?? null,
       creado: f.creado.toISOString(),
+      esperaJefe,
+      aprobadaJefePor: f.aprobadaJefePor ? f.aprobadaJefePor.nombreCompleto || f.aprobadaJefePor.email : null,
+      aprobadaJefeEn: f.aprobadaJefeEn?.toISOString() ?? null,
       puede: {
-        cancelar: mio && f.estado === 'solicitada',
-        aprobar: gestor && f.estado === 'solicitada' && f.empleadoId !== u.empleadoId,
-        rechazar: gestor && f.estado === 'solicitada',
+        cancelar: mio && (f.estado === 'solicitada' || f.estado === 'aprobada_jefe'),
+        aprobar: gestor && pendienteRrhh && f.empleadoId !== u.empleadoId,
+        rechazar: gestor && (f.estado === 'solicitada' || f.estado === 'aprobada_jefe'),
+        aprobarJefe: !!extra.soyJefe && f.estado === 'solicitada',
+        rechazarJefe: !!extra.soyJefe && f.estado === 'solicitada',
       },
     };
   }
 
   private vigente(f: { estado: EstadoHoraExtra }): boolean {
-    return f.estado === 'solicitada' || f.estado === 'aprobada';
+    return f.estado === 'solicitada' || f.estado === 'aprobada_jefe' || f.estado === 'aprobada';
   }
 
   private exigirEmpleado(u: UsuarioSesion): number {
@@ -462,7 +554,7 @@ export class HorasExtraService {
    * dice la planilla del ERP para la persona vinculada (integration_day_values).
    * Es solo una estimacion: la planilla del ERP es la que paga.
    */
-  private async sueldoDe(empresaId: number, empleadoId: number): Promise<number | null> {
+  async sueldoDe(empresaId: number, empleadoId: number): Promise<number | null> {
     const e = await this.prisma.client.empleado.findFirst({
       where: { id: empleadoId, empresaId },
       select: { ficha: { select: { salarioBasico: true } }, erpVinculo: { select: { erpEmpleado: true } } },
@@ -496,6 +588,10 @@ export class HorasExtraService {
     });
     const ids: number[] = [];
     for (const x of usuarios) if ((await this.acceso.efectivos(x)).includes('permisos.gestionar')) ids.push(x.id);
+    await this.avisar(ids, empresaId, h, 'hora_extra_pendiente');
+  }
+
+  private async avisar(ids: number[], empresaId: number, h: Fila, plantilla: string): Promise<void> {
     if (!ids.length) return;
     await this.prisma.client.notificacionOutbox.createMany({
       data: ids.map((id) => ({
@@ -503,7 +599,7 @@ export class HorasExtraService {
         canal: 'inapp' as const,
         usuarioId: id,
         destinatario: String(id),
-        plantilla: 'hora_extra_pendiente',
+        plantilla,
         payload: { horaExtraId: h.id, de: h.empleado.nombre, fecha: ISO(h.fecha), horas: Number(h.horasPedidas) },
         estado: 'enviado' as const,
         enviadoEn: new Date(),

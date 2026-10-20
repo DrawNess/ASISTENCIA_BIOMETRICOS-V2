@@ -7,7 +7,7 @@ import { diaMes, haceCuanto, type EstiloTipo, type Pill } from './permiso-vista'
  * RR.HH., Planilla), su estado y una línea de en qué va.
  */
 
-export type EstadoHoraExtra = 'solicitada' | 'aprobada' | 'rechazada' | 'cancelada';
+export type EstadoHoraExtra = 'solicitada' | 'aprobada_jefe' | 'aprobada' | 'rechazada' | 'cancelada';
 export type TipoDiaExtra = 'laborable' | 'descanso' | 'feriado';
 
 export interface HoraExtraDto {
@@ -34,7 +34,11 @@ export interface HoraExtraDto {
   resueltoPor: string | null;
   resueltoEn: string | null;
   creado: string;
-  puede: { cancelar: boolean; aprobar: boolean; rechazar: boolean };
+  /** Pedida y todavía sin la autorización del jefe de área (2026-10-20). */
+  esperaJefe: boolean;
+  aprobadaJefePor: string | null;
+  aprobadaJefeEn: string | null;
+  puede: { cancelar: boolean; aprobar: boolean; rechazar: boolean; aprobarJefe: boolean; rechazarJefe: boolean };
 }
 
 /** GET /horas-extra/dias: un día del mes con horas de más, y qué se puede pedir. */
@@ -62,6 +66,8 @@ export interface ReglasHorasExtra {
   minimoMin: number;
   redondeoMin: number;
   plazoDias: number;
+  soloDespuesSalida: boolean;
+  aprobacionJefe: boolean;
 }
 
 export const ESTILO_HORA_EXTRA: EstiloTipo = { nombre: 'Horas extra', icono: 'pi-clock', fondo: '#e3edff', color: '#0b4db5' };
@@ -97,24 +103,33 @@ export function lineaHoras(h: HoraExtraDto): string {
   return base;
 }
 
-/** El camino en chico: Pedido → RR.HH. → Planilla. */
-export function pasosHoraExtra(estado: EstadoHoraExtra): Paso[] {
+/** El camino en chico: Pedido → Jefe (si autoriza antes, 2026-10-20) → RR.HH. → Planilla. */
+export function pasosHoraExtra(estado: EstadoHoraExtra, conJefe = false): Paso[] {
   const pedido: Paso = { etiqueta: 'Pedido', estado: 'hecho', icono: 'pi-check' };
+  const jefeHecho: Paso = { etiqueta: 'Jefe', estado: 'hecho', icono: 'pi-check' };
   if (estado === 'cancelada') return [pedido, { etiqueta: 'Cancelado', estado: 'cortado', icono: 'pi-ban' }];
-  if (estado === 'rechazada') return [pedido, { etiqueta: 'RR.HH.', estado: 'cortado', icono: 'pi-times' }];
+  if (estado === 'rechazada') return [pedido, { etiqueta: conJefe ? 'Jefe' : 'RR.HH.', estado: 'cortado', icono: 'pi-times' }];
   if (estado === 'aprobada') {
-    return [pedido, { etiqueta: 'RR.HH.', estado: 'hecho', icono: 'pi-check' }, { etiqueta: 'Planilla', estado: 'actual', icono: 'pi-clock' }];
+    return [pedido, ...(conJefe ? [jefeHecho] : []), { etiqueta: 'RR.HH.', estado: 'hecho', icono: 'pi-check' }, { etiqueta: 'Planilla', estado: 'actual', icono: 'pi-clock' }];
+  }
+  if (estado === 'aprobada_jefe') {
+    return [pedido, jefeHecho, { etiqueta: 'RR.HH.', estado: 'actual', icono: 'pi-clock' }, { etiqueta: 'Planilla', estado: 'pendiente', icono: 'pi-circle' }];
+  }
+  if (conJefe) {
+    return [pedido, { etiqueta: 'Jefe', estado: 'actual', icono: 'pi-clock' }, { etiqueta: 'RR.HH.', estado: 'pendiente', icono: 'pi-circle' }, { etiqueta: 'Planilla', estado: 'pendiente', icono: 'pi-circle' }];
   }
   return [pedido, { etiqueta: 'RR.HH.', estado: 'actual', icono: 'pi-clock' }, { etiqueta: 'Planilla', estado: 'pendiente', icono: 'pi-circle' }];
 }
 
 const AMARILLO = { fondo: '#fff1bf', color: '#7a5600' };
 
-export function pillHoraExtra(estado: EstadoHoraExtra, meToca = false): Pill {
-  if (estado === 'solicitada' && meToca) return { texto: 'Esperando tu aprobación', ...AMARILLO };
+export function pillHoraExtra(estado: EstadoHoraExtra, meToca = false, esperaJefe = false): Pill {
+  if ((estado === 'solicitada' || estado === 'aprobada_jefe') && meToca) return { texto: 'Esperando tu aprobación', ...AMARILLO };
   switch (estado) {
     case 'solicitada':
-      return { texto: 'Esperando a RR.HH.', ...AMARILLO };
+      return { texto: esperaJefe ? 'Esperando al jefe de área' : 'Esperando a RR.HH.', ...AMARILLO };
+    case 'aprobada_jefe':
+      return { texto: 'Autorizada por el jefe: con RR.HH.', ...AMARILLO };
     case 'aprobada':
       return { texto: 'Aprobada: va a la planilla', fondo: '#ddf3dd', color: '#2e7d32' };
     case 'rechazada':
@@ -128,7 +143,9 @@ export function pillHoraExtra(estado: EstadoHoraExtra, meToca = false): Pill {
 export function lineaHoraExtra(h: HoraExtraDto): string {
   switch (h.estado) {
     case 'solicitada':
-      return `Con RR.HH. ${haceCuanto(h.creado)}`;
+      return h.esperaJefe ? `Con el jefe de área ${haceCuanto(h.creado)}` : `Con RR.HH. ${haceCuanto(h.creado)}`;
+    case 'aprobada_jefe':
+      return `Autorizada por ${h.aprobadaJefePor ?? 'el jefe'}${h.aprobadaJefeEn ? ` el ${diaMes(h.aprobadaJefeEn)}` : ''}: con RR.HH.`;
     case 'aprobada':
       return `${h.resueltoEn ? `Aprobada el ${diaMes(h.resueltoEn)}` : 'Aprobada'}${h.nota ? `: “${h.nota}”` : ': va a la planilla del mes'}`;
     case 'rechazada':
@@ -140,7 +157,7 @@ export function lineaHoraExtra(h: HoraExtraDto): string {
 
 /** En qué grupo de "Mis solicitudes" va. */
 export function grupoHoraExtra(estado: EstadoHoraExtra): 'En trámite' | 'Aprobadas' | 'Rechazadas' | 'Canceladas' {
-  if (estado === 'solicitada') return 'En trámite';
+  if (estado === 'solicitada' || estado === 'aprobada_jefe') return 'En trámite';
   if (estado === 'rechazada') return 'Rechazadas';
   if (estado === 'cancelada') return 'Canceladas';
   return 'Aprobadas';

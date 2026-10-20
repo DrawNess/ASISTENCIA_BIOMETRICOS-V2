@@ -65,6 +65,14 @@ import type { ReglasHorasExtra } from '../permisos/hora-extra-vista';
             <p-checkbox [(ngModel)]="r.topeAplicaFestivos" [binary]="true" [disabled]="!puedeGuardar()" />
             El tope también corta las horas de domingos y feriados
           </label>
+          <label class="mt-2 flex items-center gap-2 text-sm">
+            <p-checkbox [(ngModel)]="r.soloDespuesSalida" [binary]="true" [disabled]="!puedeGuardar()" />
+            Solo cuenta lo trabajado después de la salida del horario (llegar temprano o acortar el almuerzo no es hora extra)
+          </label>
+          <label class="mt-2 flex items-center gap-2 text-sm">
+            <p-checkbox [(ngModel)]="r.aprobacionJefe" [binary]="true" [disabled]="!puedeGuardar()" />
+            El jefe de área autoriza antes de que RR.HH. apruebe (sin jefe en la cadena, va directo a RR.HH.)
+          </label>
           <p class="text-gx-muted m-0 mt-3 text-xs">
             Un tope de 0 es sin tope; un redondeo de 0 cuenta minuto a minuto; un plazo de 0 no vence.
           </p>

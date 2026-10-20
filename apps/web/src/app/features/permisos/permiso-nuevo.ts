@@ -743,7 +743,7 @@ export class PermisoNuevo implements OnInit {
       const elegido = x.dias.find((d) => d.fecha === this.diaExtra() && d.puedePedir) ?? x.dias.find((d) => d.puedePedir) ?? null;
       this.elegirDiaExtra(elegido);
     } catch {
-      this.extra.set({ reglas: { diasMes: 30, horasDia: 8, recargoExtra: 100, recargoDescanso: 100, topeDiaHoras: 2, topeAplicaFestivos: false, minimoMin: 30, redondeoMin: 15, plazoDias: 30 }, sueldo: null, dias: [] });
+      this.extra.set({ reglas: { diasMes: 30, horasDia: 8, recargoExtra: 100, recargoDescanso: 100, topeDiaHoras: 2, topeAplicaFestivos: false, minimoMin: 30, redondeoMin: 15, plazoDias: 30 , soloDespuesSalida: true, aprobacionJefe: true }, sueldo: null, dias: [] });
     } finally {
       this.cargandoExtra.set(false);
     }

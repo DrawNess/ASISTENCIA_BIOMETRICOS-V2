@@ -3890,3 +3890,86 @@ cuatro pantallas (perfil, Mi equipo, Descuentos, Empleados) comparten los
 tokens v2, y la página de cada persona (con pestañas) es el perfil de RR.HH. Queda para después: Mi equipo en el panel "Más" del celular, las
 preferencias de la app (tema, letra) sin equivalente web, y una vista de
 lista (tabla) opcional en Descuentos y Empleados si RR.HH. la extraña.
+
+---
+
+## ADR-080 · Horas extra solo después de la salida, con el jefe antes de RR.HH., sin redondeo, y las dos actas de RR.HH. generadas por la app (2026-10-20)
+
+**Contexto.** RR.HH. arma a mano dos actas en Word por persona: el
+"Acta - Informe para el pago de horas extras" de un mes y el "Acta de
+regularización y actualización de kardex histórico individual de
+vacaciones". El usuario las pasó ("tengo 2 kardex que se deberían
+generar automáticamente… quisiera que se mantuviera el mismo formato") y
+pidió tres cambios de regla: "para las horas extra solo tienen que valer
+después de las 6:30, no los de la mañana o mediodía", "previa
+autorización de su jefe de área", y "en los kardex se redondea la hora
+por temas monetarios; sería bueno que no se redondee". Preguntado
+(AskUserQuestion), eligió que **la persona pide y el jefe aprueba antes
+que RR.HH.** (no días autorizados por adelantado) y **los dos formatos,
+PDF y Word**.
+
+**Decisión.**
+- **Solo después de la salida.** El motor calcula además
+  `extrasSalidaHoras` (`libs/domain/motor/jornada.ts`): en día laborable,
+  lo que la marca de salida real pasa de la salida esperada del horario;
+  llegar temprano o acortar el almuerzo no cuenta. En día no laborable,
+  todo lo trabajado. La regla `soloDespuesSalida` (prendida de fábrica,
+  Configuración → Horas extra) decide si se pide eso o todo lo que pase
+  de la jornada, como antes.
+- **El jefe de área autoriza antes de RR.HH.** Estado nuevo
+  `aprobada_jefe` (migración `20261020210000_hora_extra_jefe`, con quién
+  y cuándo). Flujo: la persona pide → el jefe de área (el aprobador del
+  organigrama, o alguien de más arriba en su cadena) autoriza o rechaza
+  (`POST /horas-extra/:id/aprobar-jefe` y `rechazar-jefe`, su bandeja en
+  `GET /horas-extra/bandeja-jefe`) → RR.HH. aprueba (puede bajar las
+  horas) o rechaza. Sin jefe en la cadena, o con la regla
+  `aprobacionJefe` apagada, va directo a RR.HH.; RR.HH. no puede saltarse
+  al jefe cuando hay uno ("Falta la autorización del jefe de área"). La
+  bandeja de RR.HH. pide `estado=pendiente` y muestra "Esperando al jefe
+  de área" sin botón de aprobar. Web: Solicitudes → Por aprobar tiene las
+  filas del jefe ("Autorizar"); el camino es Pedido → Jefe → RR.HH. →
+  Planilla; aviso `hora_extra_autorizada` al que pidió. La app muestra el
+  estado y lo cancela; la aprobación sigue siendo de la web.
+- **Sin redondeo y domingo al triple, de fábrica:** `redondeoMin: 0`
+  (minuto a minuto) y `recargoDescanso: 200` (valor hora × 3, como el
+  acta). Las empresas con reglas guardadas conservan las suyas: en dev se
+  cambiaron; en producción hay que ponerlas en Configuración → Horas
+  extra.
+- **Las dos actas, generadas por la app** (módulo `apps/api/src/actas`):
+  `GET /actas/horas-extra/:empleadoId?desde=YYYY-MM&hasta=YYYY-MM` (con
+  `permisos.gestionar`) y `GET /actas/vacaciones/:empleadoId` (con
+  `vacaciones.gestionar`) devuelven el acta como datos; con
+  `formato=docx`, el Word. El Word se arma a mano en OOXML con **jszip**
+  (ya venía con exceljs; ahora dependencia directa de la API): Courier
+  New, hoja oficio, márgenes 2,5 × 3 cm, las mismas secciones y textos.
+  La web tiene las páginas `/empleados/:id/actas/horas-extra` y
+  `/empleados/:id/actas/vacaciones` con el mismo contenido para imprimir
+  o guardar como PDF, y el botón Word; se llega desde la página de la
+  persona (Vacaciones → "Acta de kardex", Descuentos → "Acta del mes",
+  la cabecera → "Acta de vacaciones").
+  - *Horas extra:* solo las aprobadas del período; por día, el día de la
+    semana y la fecha, el horario regular (los bloques del turno), el
+    horario trabajado (de la salida del horario a la marca real de
+    salida; en domingo, de la primera a la última marca), las horas en
+    horas y minutos **sin redondear**, el motivo y el documento; totales
+    de días laborables y de domingos/libres/feriados por separado; valor
+    hora = haber básico ÷ días ÷ horas (reglas), hora extra al factor
+    laborable y la de domingo al factor de descanso, montos con los
+    minutos exactos y la sumatoria; la cuenta bancaria de la ficha; la
+    declaración y las firmas (el trabajador y quien tiene el cargo
+    "Gerente General" en el organigrama). El haber básico sale del ERP o
+    de la ficha; si no está, queda en blanco para llenar.
+  - *Vacaciones:* código `RRHH-KV-<id>`, los datos del colaborador (CI,
+    cargo, área, sucursal como ciudad, ingreso, antigüedad, contrato,
+    estado), antecedentes, la tabla gestión por gestión con la
+    antigüedad al cierre de cada gestión, los totales, el detalle de cada
+    vacación (y lo registrado sin fecha) con su documento, el saldo con
+    duodécimas, los documentos de respaldo y la conformidad.
+
+**Consecuencias.** Lo pedido con las reglas viejas (horas de la mañana,
+redondeadas) sigue valiendo como se aprobó; el acta lo muestra con el
+tramo "hasta donde alcanzan las horas". Las actas reemplazan al "Kardex
+para firmar" como salida de RR.HH. (la página vieja sigue existiendo).
+Pendiente: el número correlativo del acta de vacaciones (hoy es el id de
+la persona), el tipo de cuenta bancaria (siempre "Caja de ahorros") y la
+ciudad de la sucursal como dato propio en vez de deducirla del nombre.

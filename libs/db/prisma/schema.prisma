@@ -96,7 +96,8 @@ enum EstadoPermiso {
 
 /// Horas extra (ADR-070): las pide la persona por dia, las aprueba RRHH, y lo aprobado va a la planilla del ERP.
 enum EstadoHoraExtra {
-  solicitada // espera a RRHH
+  solicitada // espera al jefe de area (o a RRHH si no tiene jefe)
+  aprobada_jefe // el jefe de area la autorizo; espera a RRHH (2026-10-20)
   aprobada // va a la planilla del mes
   rechazada
   cancelada // por el solicitante
@@ -748,6 +749,7 @@ model Usuario {
   adelantosResueltos   Adelanto[]           @relation("AdelantoResueltoPor")
   adelantosRespondidos Adelanto[]           @relation("AdelantoRespuestaPor")
   horasExtraPedidas    HoraExtra[]          @relation("HoraExtraSolicitadoPor")
+  horasExtraAutorizadas HoraExtra[]         @relation("HoraExtraAprobadaJefePor")
   horasExtraResueltas  HoraExtra[]          @relation("HoraExtraResueltoPor")
   celulares            Celular[]            @relation("CelularUsuario")
   celularesResueltos   Celular[]            @relation("CelularResueltoPor")
@@ -1647,14 +1649,18 @@ model HoraExtra {
   sueldoBase      Decimal?        @map("sueldo_base") @db.Decimal(12, 2)
   montoEstimado   Decimal?        @map("monto_estimado") @db.Decimal(12, 2)
   solicitadoPorId Int             @map("solicitado_por_id")
+  /// El jefe de area que la autorizo antes de RRHH (2026-10-20).
+  aprobadaJefePorId Int?          @map("aprobada_jefe_por_id")
+  aprobadaJefeEn    DateTime?     @map("aprobada_jefe_en") @db.Timestamptz(6)
   resueltoPorId   Int?            @map("resuelto_por_id")
   resueltoEn      DateTime?       @map("resuelto_en") @db.Timestamptz(6)
   creado          DateTime        @default(now()) @db.Timestamptz(6)
 
-  empresa       Empresa  @relation(fields: [empresaId], references: [id])
-  empleado      Empleado @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
-  solicitadoPor Usuario  @relation("HoraExtraSolicitadoPor", fields: [solicitadoPorId], references: [id])
-  resueltoPor   Usuario? @relation("HoraExtraResueltoPor", fields: [resueltoPorId], references: [id])
+  empresa         Empresa  @relation(fields: [empresaId], references: [id])
+  empleado        Empleado @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
+  solicitadoPor   Usuario  @relation("HoraExtraSolicitadoPor", fields: [solicitadoPorId], references: [id])
+  aprobadaJefePor Usuario? @relation("HoraExtraAprobadaJefePor", fields: [aprobadaJefePorId], references: [id])
+  resueltoPor     Usuario? @relation("HoraExtraResueltoPor", fields: [resueltoPorId], references: [id])
 
   @@index([empresaId, fecha])
   @@index([empleadoId, fecha])

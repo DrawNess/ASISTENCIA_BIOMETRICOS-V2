@@ -12,10 +12,13 @@ import {
   valorHora,
 } from './horas-extra';
 
+/** Las reglas con redondeo a cuartos de hora (de fabrica va minuto a minuto desde 2026-10-20). */
+const R15 = { ...R, redondeoMin: 15 };
+
 describe('horas extra: que se puede pedir de un dia', () => {
   it('redondea hacia abajo a cuartos de hora y corta en el tope de 2 h (art. 50)', () => {
-    expect(horasPedibles(1.4, 'laborable', R)).toEqual({ horas: 1.25, motivo: null });
-    expect(horasPedibles(2.9, 'laborable', R)).toEqual({ horas: 2, motivo: null });
+    expect(horasPedibles(1.4, 'laborable', R15)).toEqual({ horas: 1.25, motivo: null });
+    expect(horasPedibles(2.9, 'laborable', R15)).toEqual({ horas: 2, motivo: null });
   });
   it('menos de 30 minutos no cuenta', () => {
     expect(horasPedibles(0.4, 'laborable', R).horas).toBe(0);
@@ -38,11 +41,14 @@ describe('horas extra: cuanto se paga', () => {
     expect(factorPago('laborable', R)).toBe(2);
     expect(montoHorasExtra(2400, 1.5, factorPago('laborable', R), R)).toBe(30);
   });
-  it('domingo y feriado al doble; el feriado usa su propio recargo', () => {
-    expect(factorPago('descanso', R)).toBe(2);
+  it('domingo al triple de fabrica (como el acta), el feriado usa su propio recargo', () => {
+    expect(factorPago('descanso', R)).toBe(3);
+    expect(factorPago('descanso', { ...R, recargoDescanso: 100 })).toBe(2);
     expect(factorPago('feriado', R, 2)).toBe(2);
     expect(factorPago('feriado', R, 3)).toBe(3);
-    expect(factorPago('feriado', R, null)).toBe(2);
+    // Un feriado sin recargo propio paga como el descanso (al triple de fabrica)
+    expect(factorPago('feriado', R, null)).toBe(3);
+    expect(factorPago('feriado', { ...R, recargoDescanso: 100 }, null)).toBe(2);
   });
   it('para el ERP, que multiplica por 2, las horas van ponderadas', () => {
     expect(horasPonderadasErp(4, 2)).toBe(4);
@@ -64,7 +70,7 @@ describe('horas extra: plazo y reglas', () => {
     expect(dentroDelPlazo('2026-09-01', '2026-10-13', { ...R, plazoDias: 0 }).ok).toBe(true);
   });
   it('redondearHoras deja lo pedido en el paso de las reglas', () => {
-    expect(redondearHoras(1.9, R)).toBe(1.75);
+    expect(redondearHoras(1.9, R15)).toBe(1.75);
     expect(redondearHoras(1.9, { ...R, redondeoMin: 0 })).toBe(1.9);
   });
   it('limpiarReglasHorasExtra completa con lo de fabrica y respeta rangos', () => {

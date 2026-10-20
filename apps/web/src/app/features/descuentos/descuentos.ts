@@ -216,7 +216,7 @@ export class Descuentos implements OnInit {
     this.motivoHora.set('');
     this.cargandoHoras.set(true);
     try {
-      const lista = await this.api.get<HoraExtraDto[]>('/horas-extra/bandeja', { mes: this.mes(), estado: 'solicitada' });
+      const lista = await this.api.get<HoraExtraDto[]>('/horas-extra/bandeja', { mes: this.mes(), estado: 'pendiente' });
       this.pendientesHoras.set(lista.filter((h) => h.empleadoId === p.empleadoId));
     } catch (err) {
       this.pendientesHoras.set([]);

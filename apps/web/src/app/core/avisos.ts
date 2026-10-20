@@ -208,6 +208,11 @@ const AVISOS: Record<
         : 'Hay horas extra esperando aprobación.',
     ruta: '/permisos?pestana=bandeja',
   },
+  hora_extra_autorizada: {
+    titulo: 'Horas extra autorizadas por tu jefe',
+    detalle: (p) => `Tu jefe autorizó ${horasDe(p.horas)} del ${diaDe(p.fecha)}: ahora las aprueba RR.HH.`,
+    ruta: '/permisos',
+  },
   hora_extra_aprobada: {
     titulo: 'Horas extra aprobadas',
     detalle: (p) =>

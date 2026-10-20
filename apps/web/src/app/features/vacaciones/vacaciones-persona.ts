@@ -33,7 +33,7 @@ import {
       <header class="pf-seccion-cab">
         <h2 class="pf-h2">Vacaciones</h2>
         <div class="pf-cab-btns">
-          <a class="pf-btn" [routerLink]="['/permisos/vacaciones', empleadoId, 'kardex']"><i class="pi pi-print"></i> Kardex para firmar</a>
+          <a class="pf-btn" [routerLink]="['/empleados', empleadoId, 'actas', 'vacaciones']"><i class="pi pi-file"></i> Acta de kardex (PDF / Word)</a>
           @if (datos()?.resumen?.fechaIngreso) {
             <button type="button" class="pf-btn" (click)="ajuste()?.abrir(null)"><i class="pi pi-pencil"></i> Registrar sin fechas</button>
             @if (registraPermisos) {

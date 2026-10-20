@@ -61,6 +61,7 @@ Future<void> mostrarNotificaciones(BuildContext context, WidgetRef ref) async {
       ruta: permisos,
     ),
     'hora_extra_pendiente' => (titulo: 'Horas extra por aprobar', detalle: '$de pide el pago de ${_horas(p)} del ${s('fecha') != null ? diaMes(s('fecha')!) : 'un día'}. Se aprueban en la web.', color: AppColors.ora, ruta: null),
+    'hora_extra_autorizada' => (titulo: 'Horas extra autorizadas por tu jefe', detalle: 'Tu jefe autorizó ${_horas(p)} del ${s('fecha') != null ? diaMes(s('fecha')!) : 'día que pediste'}. Ahora las aprueba RR.HH.', color: AppColors.blue, ruta: permisos),
     'hora_extra_aprobada' => (titulo: 'Horas extra aprobadas', detalle: 'RR.HH. aprobó ${_horas(p)} del ${s('fecha') != null ? diaMes(s('fecha')!) : 'día que pediste'}. Van a tu boleta del mes.', color: AppColors.grn, ruta: permisos),
     'hora_extra_rechazada' => (titulo: 'Horas extra rechazadas', detalle: 'RR.HH. no aprobó las horas del ${s('fecha') != null ? diaMes(s('fecha')!) : 'día que pediste'}${s('motivo') != null ? ': "${s('motivo')}"' : '.'}', color: AppColors.ora, ruta: permisos),
     'tarea_asignada' => (titulo: 'Nueva tarea', detalle: '$de te asignó: "${s('titulo') ?? ''}".', color: AppColors.calTarea, ruta: agenda),

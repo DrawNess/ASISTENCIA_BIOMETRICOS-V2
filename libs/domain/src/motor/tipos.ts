@@ -79,6 +79,11 @@ export interface DiaCalculado {
   horasFaltantes: number;
   /** horas por encima de lo esperado (laborable) o todo lo trabajado (no laborable) */
   extrasHoras: number;
+  /**
+   * Solo lo trabajado despues de la salida del horario (2026-10-20): llegar temprano o
+   * acortar el almuerzo no cuenta. En un dia no laborable, todo lo trabajado.
+   */
+  extrasSalidaHoras: number;
   /** multiplicador de pago que aplica a las extras de este dia (feriado = recargo) */
   recargo: number;
   revisar: boolean;

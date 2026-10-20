@@ -164,7 +164,33 @@
               </div>
             </div>
           }
-          <!-- Horas extra: solo RRHH las aprueba, y puede bajar las horas con una nota (ADR-070) -->
+          <!-- Horas extra que mi gente pidió: como jefe de área las autorizo antes de RR.HH. (2026-10-20) -->
+          @for (h of bandejaHorasJefe(); track h.id) {
+            <div class="pm-fila pm-fila-bandeja" (click)="viendoHora.set(h)">
+              <app-avatar class="pm-foto" [nombre]="h.empleado.nombre" [fotoUrl]="h.empleado.fotoUrl" [tam]="44" fondo="#d6e6ff" tinta="#0b4db5" />
+              <div class="pm-que">
+                <strong>
+                  {{ h.empleado.nombre }}
+                  <span class="pm-muted pm-id">{{ h.empleado.area ?? h.empleado.sucursal }}</span>
+                </strong>
+                <span class="pm-pide">
+                  <i class="pi {{ estiloHoraExtra.icono }}" [style.color]="estiloHoraExtra.color" aria-hidden="true"></i>
+                  Horas extra · <span class="pm-num">{{ lineaHoras(h) }}</span>
+                  <span class="pm-muted">({{ h.tipoTexto.toLowerCase() }}, marcó {{ horasTexto(h.horasMarcadas) }} después de la salida)</span>
+                </span>
+                <span class="pm-muted pm-motivo" [attr.title]="h.motivo">“{{ h.motivo }}”</span>
+              </div>
+              <div class="pm-espera">
+                <span class="pm-toca">Esperando tu autorización</span>
+                <span class="pm-linea">Enviada {{ haceCuanto(h.creado) }} · después pasa a RR.HH.</span>
+              </div>
+              <div class="pm-acciones">
+                <button type="button" class="pm-lnk pm-lnk-rojo" (click)="pedirRechazoHora(h, $event)">Rechazar</button>
+                <button type="button" class="pm-btn pm-btn-primario pm-btn-chico" (click)="autorizarHora(h, $event)">Autorizar</button>
+              </div>
+            </div>
+          }
+          <!-- Horas extra: RRHH las aprueba (puede bajar las horas con una nota, ADR-070), con la autorizacion del jefe antes -->
           @for (h of bandejaHoras(); track h.id) {
             <div class="pm-fila pm-fila-bandeja" (click)="viendoHora.set(h)">
               <app-avatar class="pm-foto" [nombre]="h.empleado.nombre" [fotoUrl]="h.empleado.fotoUrl" [tam]="44" fondo="#d6e6ff" tinta="#0b4db5" />
@@ -181,12 +207,14 @@
                 <span class="pm-muted pm-motivo" [attr.title]="h.motivo">“{{ h.motivo }}”</span>
               </div>
               <div class="pm-espera">
-                <span class="pm-toca">Esperando tu aprobación</span>
-                <span class="pm-linea">Enviada {{ haceCuanto(h.creado) }}@if (h.montoEstimado !== null) { · aprox. {{ bs(h.montoEstimado) }} }</span>
+                <span class="pm-toca">{{ h.esperaJefe ? 'Esperando al jefe de área' : 'Esperando tu aprobación' }}</span>
+                <span class="pm-linea">{{ h.aprobadaJefePor ? 'Autorizada por ' + h.aprobadaJefePor : 'Enviada ' + haceCuanto(h.creado) }}@if (h.montoEstimado !== null) { · aprox. {{ bs(h.montoEstimado) }} }</span>
               </div>
               <div class="pm-acciones">
                 <button type="button" class="pm-lnk pm-lnk-rojo" (click)="pedirRechazoHora(h, $event)">Rechazar</button>
-                <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" (click)="pedirAprobacionHora(h, $event)">Aprobar</button>
+                @if (h.puede.aprobar) {
+                  <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" (click)="pedirAprobacionHora(h, $event)">Aprobar</button>
+                }
                 <button type="button" class="pm-btn pm-btn-primario pm-btn-chico" [attr.aria-label]="'Revisar las horas extra de ' + h.empleado.nombre" (click)="$event.stopPropagation(); viendoHora.set(h)">Revisar</button>
               </div>
             </div>
@@ -481,7 +509,7 @@
   [draggable]="false"
 >
   @if (viendoHora(); as h) {
-    @let e = pillHoraExtra(h.estado);
+    @let e = pillHoraExtra(h.estado, h.puede.aprobarJefe || h.puede.aprobar, h.esperaJefe);
     <span class="pm-pill" [style.background]="e.fondo" [style.color]="e.color">{{ e.texto }}</span>
     <div class="pm-fila-detalle mt-3">
       <div class="pd-kv"><span>Persona</span><strong>{{ h.empleado.nombre }}</strong></div>

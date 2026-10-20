@@ -1,0 +1,179 @@
+/*
+ * Las actas de RR.HH. en pantalla y en papel (2026-10-20): la letra y las secciones de los
+ * documentos de la empresa (Courier New, hoja oficio); se imprimen o se guardan como PDF desde el
+ * navegador. El Word lo arma la API con el mismo contenido.
+ */
+.acta-pagina {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 8px 20px 32px;
+}
+.acta-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+.acta-volver {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0b4db5;
+  text-decoration: none;
+}
+.acta-volver:hover {
+  text-decoration: underline;
+}
+.acta-mes {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #6e6d73;
+}
+.acta-mes input {
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid #e2dfd8;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  color: #25262b;
+}
+.acta-espacio {
+  flex: 1;
+}
+.acta-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 16px;
+  border: 1px solid #e2dfd8;
+  border-radius: 11px;
+  background: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: #25262b;
+  cursor: pointer;
+}
+.acta-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.acta-btn-primario {
+  border-color: #0b4db5;
+  background: #0b4db5;
+  color: #ffffff;
+}
+.acta-nota {
+  color: #6e6d73;
+  font-size: 14px;
+}
+/* La hoja: oficio (21,5 cm), margenes de 2,5 x 3 cm, Courier New 11 */
+.acta {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 21.5cm;
+  margin: 0 auto;
+  padding: 2.5cm 3cm;
+  background: #ffffff;
+  border: 1px solid #eae8e3;
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 11pt;
+  line-height: 1.3;
+  color: #000000;
+}
+.acta h1 {
+  margin: 0 0 12pt;
+  font-size: 12pt;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: underline;
+}
+.acta h2 {
+  margin: 10pt 0 6pt;
+  font-size: 11pt;
+  font-weight: 700;
+}
+.acta p {
+  margin: 0 0 6pt;
+  text-align: justify;
+  overflow-wrap: anywhere;
+}
+.acta ul {
+  margin: 0 0 6pt;
+  padding-left: 1.4em;
+}
+.acta li {
+  margin-bottom: 2pt;
+}
+.acta .acta-linea {
+  margin-bottom: 2pt;
+  text-align: left;
+}
+.acta .acta-total {
+  font-size: 11.5pt;
+}
+.acta-tabla {
+  width: 100%;
+  margin: 4pt 0 8pt;
+  border-collapse: collapse;
+  font-size: 9pt;
+  table-layout: fixed;
+}
+.acta-tabla th,
+.acta-tabla td {
+  padding: 3pt 4pt;
+  border: 1px solid #000000;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.acta-tabla th {
+  font-weight: 700;
+  text-align: center;
+}
+.acta-tabla .acta-centro {
+  text-align: center;
+}
+.acta-firmas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24pt;
+  margin-top: 36pt;
+}
+.acta-firma {
+  display: flex;
+  flex-direction: column;
+  gap: 2pt;
+  font-size: 10pt;
+}
+.acta-raya {
+  height: 0;
+  margin-bottom: 4pt;
+  border-top: 1px dashed #000000;
+}
+@media (max-width: 760px) {
+  .acta {
+    padding: 16px;
+  }
+}
+@media print {
+  .acta-pagina {
+    padding: 0;
+  }
+  .acta {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .acta-tabla tr {
+    break-inside: avoid;
+  }
+}

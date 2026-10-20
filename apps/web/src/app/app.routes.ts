@@ -119,6 +119,15 @@ export const routes: Routes = [
         loadComponent: () => import('./features/perfil/mi-perfil').then((m) => m.MiPerfil),
       },
       {
+        // Las actas de RR.HH. (2026-10-20): van antes de la página de la persona para no caer en sus pestañas
+        path: 'empleados/:id/actas/horas-extra',
+        loadComponent: () => import('./features/actas/acta-horas-extra').then((m) => m.ActaHorasExtra),
+      },
+      {
+        path: 'empleados/:id/actas/vacaciones',
+        loadComponent: () => import('./features/actas/acta-vacaciones').then((m) => m.ActaVacaciones),
+      },
+      {
         // La página de una persona para RR.HH. (2026-10-20, ADR-079): una cabecera y pestañas.
         // Las pestañas leen el :id del padre (paramsInheritanceStrategy 'always').
         path: 'empleados/:id',

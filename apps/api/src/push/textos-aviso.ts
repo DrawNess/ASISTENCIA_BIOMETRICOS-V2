@@ -104,6 +104,8 @@ export function textoDeAviso(plantilla: string, payload: unknown): TextoAviso {
     }
     case 'hora_extra_pendiente':
       return t('Horas extra por aprobar', `${de} pide el pago de ${horas} del ${fecha ? diaMes(fecha) : 'un día'}. Se aprueban en la web.`, null);
+    case 'hora_extra_autorizada':
+      return t('Horas extra autorizadas por tu jefe', `Tu jefe autorizó ${horas} del ${fecha ? diaMes(fecha) : 'día que pediste'}. Ahora las aprueba RR.HH.`, permisos);
     case 'hora_extra_aprobada':
       return t('Horas extra aprobadas', `RR.HH. aprobó ${horas} del ${fecha ? diaMes(fecha) : 'día que pediste'}. Van a tu boleta del mes.`, permisos);
     case 'hora_extra_rechazada':

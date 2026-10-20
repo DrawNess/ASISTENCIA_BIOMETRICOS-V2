@@ -16,6 +16,7 @@
 @import './app/features/vacaciones/vacaciones-v2.css';
 @import './app/features/descuentos/descuentos-v2.css';
 @import './app/features/empleados/empleados-v2.css';
+@import './app/features/actas/actas.css';
 
 /*
  * Tokens Gemmatex (docs/05_DESIGN_SYSTEM.md).

@@ -55,6 +55,8 @@ export interface DiaReporte {
   horasEsperadas: number;
   horasFaltantes: number;
   extrasHoras: number;
+  /** Solo lo trabajado despues de la salida del horario (2026-10-20). */
+  extrasSalidaHoras: number;
   revisar: boolean;
 }
 
@@ -416,6 +418,7 @@ export class ReportesService {
           horasEsperadas: calc.horasEsperadas,
           horasFaltantes: calc.horasFaltantes,
           extrasHoras: calc.extrasHoras,
+          extrasSalidaHoras: calc.extrasSalidaHoras,
           revisar: calc.revisar,
         });
       }

@@ -18,6 +18,7 @@ import { IntegracionesModule } from './integraciones/integraciones.module';
 import { KardexModule } from './kardex/kardex.module';
 import { AdelantosModule } from './adelantos/adelantos.module';
 import { HorasExtraModule } from './horas-extra/horas-extra.module';
+import { ActasModule } from './actas/actas.module';
 import { PlanillaModule } from './planilla/planilla.module';
 import { VacacionesModule } from './vacaciones/vacaciones.module';
 import { DocumentosModule } from './documentos/documentos.module';
@@ -66,6 +67,7 @@ import { PushModule } from './push/push.module';
     KardexModule,
     AdelantosModule,
     HorasExtraModule,
+    ActasModule,
     PlanillaModule,
     VacacionesModule,
     MovilModule,

@@ -151,9 +151,14 @@ import {
           <section class="pf-card pf-seccion">
             <header class="pf-seccion-cab">
               <h2 class="pf-h2">Horas extra</h2>
-              @if (p.horasExtra.pendientes && apruebaHoras) {
-                <a class="pf-lnk" [routerLink]="['/descuentos']" [queryParams]="{ mes: mes() }">Revisar {{ p.horasExtra.pendientes }} por aprobar <i class="pi pi-arrow-right"></i></a>
-              }
+              <div class="pf-cab-btns">
+                @if (p.horasExtra.pendientes && apruebaHoras) {
+                  <a class="pf-lnk" [routerLink]="['/descuentos']" [queryParams]="{ mes: mes() }">Revisar {{ p.horasExtra.pendientes }} por aprobar <i class="pi pi-arrow-right"></i></a>
+                }
+                @if (p.horasExtra.aprobadas && apruebaHoras) {
+                  <a class="pf-btn" [routerLink]="['/empleados', empleadoId, 'actas', 'horas-extra']" [queryParams]="{ desde: mes(), hasta: mes() }"><i class="pi pi-file"></i> Acta del mes (PDF / Word)</a>
+                }
+              </div>
             </header>
             <p class="pf-nota" style="margin: 0">
               @if (p.horasExtra.aprobadas) {

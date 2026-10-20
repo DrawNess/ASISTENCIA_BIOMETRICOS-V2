@@ -28,24 +28,36 @@ export interface ReglasHorasExtra {
   redondeoMin: number;
   /** Hasta cuantos dias despues del dia trabajado se puede pedir. */
   plazoDias: number;
+  /**
+   * Solo cuenta lo trabajado despues de la salida del horario (2026-10-20): llegar temprano o
+   * acortar el almuerzo no son horas extra. Apagado, cuenta todo lo que pase de la jornada.
+   */
+  soloDespuesSalida: boolean;
+  /** El jefe de area autoriza antes de que RR.HH. apruebe (2026-10-20). Sin jefe en la cadena, va directo a RR.HH. */
+  aprobacionJefe: boolean;
 }
 
 export const REGLAS_HORAS_EXTRA_DEFAULT: ReglasHorasExtra = {
   diasMes: 30,
   horasDia: 8,
   recargoExtra: 100,
-  recargoDescanso: 100,
+  // El domingo al triple, como el acta de RR.HH. (valor hora x 3)
+  recargoDescanso: 200,
   topeDiaHoras: 2,
   topeAplicaFestivos: false,
   minimoMin: 30,
-  redondeoMin: 15,
+  // Minuto a minuto (2026-10-20): "seria bueno que no se redondee"
+  redondeoMin: 0,
   plazoDias: 30,
+  soloDespuesSalida: true,
+  aprobacionJefe: true,
 };
 
-export type EstadoHoraExtra = 'solicitada' | 'aprobada' | 'rechazada' | 'cancelada';
+export type EstadoHoraExtra = 'solicitada' | 'aprobada_jefe' | 'aprobada' | 'rechazada' | 'cancelada';
 
 export const ESTADOS_HORA_EXTRA: Record<EstadoHoraExtra, string> = {
-  solicitada: 'Pedida, espera a RR.HH.',
+  solicitada: 'Pedida, espera autorización',
+  aprobada_jefe: 'Autorizada por el jefe, espera a RR.HH.',
   aprobada: 'Aprobada',
   rechazada: 'Rechazada',
   cancelada: 'Cancelada',
@@ -156,5 +168,7 @@ export function limpiarReglasHorasExtra(x: Partial<ReglasHorasExtra> | null | un
     minimoMin: num(x?.minimoMin, d.minimoMin, 0, 240),
     redondeoMin: num(x?.redondeoMin, d.redondeoMin, 0, 60),
     plazoDias: num(x?.plazoDias, d.plazoDias, 0, 365),
+    soloDespuesSalida: typeof x?.soloDespuesSalida === 'boolean' ? x.soloDespuesSalida : d.soloDespuesSalida,
+    aprobacionJefe: typeof x?.aprobacionJefe === 'boolean' ? x.aprobacionJefe : d.aprobacionJefe,
   };
 }

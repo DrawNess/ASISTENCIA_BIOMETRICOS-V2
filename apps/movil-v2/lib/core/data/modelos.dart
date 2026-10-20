@@ -636,7 +636,7 @@ class HoraExtra {
 
   /// Las horas que valen: las aprobadas si ya se resolvio, las pedidas mientras espera.
   double get horas => horasAprobadas ?? horasPedidas;
-  bool get enTramite => estado == 'solicitada';
+  bool get enTramite => estado == 'solicitada' || estado == 'aprobada_jefe';
   bool get aprobada => estado == 'aprobada';
   bool get rechazada => estado == 'rechazada';
   bool get cancelada => estado == 'cancelada';

@@ -139,7 +139,7 @@ interface Pestana {
                   <a class="pf-btn" [routerLink]="['kardex']"><i class="pi pi-print"></i> Kardex</a>
                 }
                 @if (verVacaciones) {
-                  <a class="pf-btn" [routerLink]="['/permisos/vacaciones', id(), 'kardex']"><i class="pi pi-file"></i> Kardex de vacaciones</a>
+                  <a class="pf-btn" [routerLink]="['actas', 'vacaciones']"><i class="pi pi-file"></i> Acta de vacaciones</a>
                 }
               </div>
             </div>
