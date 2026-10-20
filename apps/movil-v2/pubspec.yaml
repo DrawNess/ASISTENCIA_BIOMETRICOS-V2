@@ -1,7 +1,7 @@
 name: gemmatex_asistencia
 description: "Gemmatex Asistencia: la app del celular para marcar, pedir permisos y ver la agenda y los anuncios."
 publish_to: 'none'
-version: 2.5.11+13
+version: 2.5.12+14
 
 environment:
   sdk: ^3.13.2
@@ -49,6 +49,7 @@ flutter:
 
   assets:
     - assets/img/logo_gemmatex.png
+    - assets/img/logo_gx.png
 
   # Nunito Sans (SIL Open Font License, assets/fonts/OFL.txt), la tipografia del prototipo.
   fonts:

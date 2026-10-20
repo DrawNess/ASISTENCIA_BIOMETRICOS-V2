@@ -29,17 +29,23 @@
   font: inherit;
   color: var(--gx-texto);
 }
+/* Cuatro por fila (2026-10-20); tres, dos y una a medida que se achica la pantalla */
 .permisos-v2 .dc-grilla {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
 }
-@media (max-width: 1200px) {
+@media (max-width: 1400px) {
+  .permisos-v2 .dc-grilla {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1000px) {
   .permisos-v2 .dc-grilla {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (max-width: 700px) {
+@media (max-width: 640px) {
   .permisos-v2 .dc-grilla {
     grid-template-columns: minmax(0, 1fr);
   }

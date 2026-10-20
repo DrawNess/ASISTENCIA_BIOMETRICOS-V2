@@ -104,7 +104,7 @@ class _PuertaDeEntradaState extends ConsumerState<PuertaDeEntrada> {
       if (!prefs.cargadas || sesion.iniciando) {
         return const Material(
           color: AppColors.surface,
-          child: Center(child: Image(image: AssetImage('assets/img/logo_gemmatex.png'), height: 38)),
+          child: Center(child: Image(image: AssetImage('assets/img/logo_gx.png'), height: 84)),
         );
       }
       _etapa = !sesion.conectado ? _Etapa.lista : (prefs.huellaAlEntrar ? _Etapa.bloqueo : _Etapa.saludo);
@@ -260,7 +260,7 @@ class _PantallaDesbloqueoState extends ConsumerState<PantallaDesbloqueo> with Si
                   top: 56,
                   left: 0,
                   right: 0,
-                  child: Center(child: Image.asset('assets/img/logo_gemmatex.png', height: 36, fit: BoxFit.contain)),
+                  child: Center(child: Image.asset('assets/img/logo_gx.png', height: 72, fit: BoxFit.contain)),
                 ),
                 Center(
                   child: Transform.translate(

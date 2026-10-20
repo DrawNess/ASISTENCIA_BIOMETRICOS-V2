@@ -3854,6 +3854,17 @@ se va al primer menú; que cambiar contraseña sea mejor; y poner Mi equipo".
   el destino, qué significa ("Lo ven todos" / "Solo quienes están en el
   área") y la flecha; tocarla abre la lista en una hoja con cada destino
   y una marca en el elegido (`_SelectorDestino`).
+- **El logo de la marca en la app (APK v2.5.12):** el usuario pasó el logo
+  oficial (`img.gemmatex.com/uploads/LOGOS/logo2.png`: el emblema GX con
+  GEMMATEX debajo, fondo transparente). De ahí salen el **ícono de
+  Android** (adaptativo: el emblema sobre blanco en `mipmap-anydpi-v26`,
+  con el clásico para Android viejo; antes era el de Flutter), la
+  **pantalla de arranque** (el emblema centrado sobre blanco) y el **logo
+  grande del login y la bienvenida** (`assets/img/logo_gx.png`). La barra
+  de arriba conserva el logo horizontal con el eslogan. El ícono de la
+  web ya era el emblema.
+- **Cuatro por fila:** Empleados y Descuentos muestran cuatro tarjetas
+  por fila (tres hasta 1400 px, dos hasta 1000, una en el celular).
 - **Producción:** el usuario corrió `deploy.sh` el 2026-10-20 a las 15:08;
   quedó en 1362663 con las 47 migraciones y la API reiniciada. El
   anuncio 19 ("prueba cel") se había publicado antes contra la API

@@ -84,7 +84,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 children: [
                   GestureDetector(
                     onLongPress: _cambiarServidor,
-                    child: Image.asset('assets/img/logo_gemmatex.png', height: 56, fit: BoxFit.contain),
+                    // El logo de la marca (GX + GEMMATEX, 2026-10-20); el horizontal con eslogan queda en la barra
+                    child: Image.asset('assets/img/logo_gx.png', height: 120, fit: BoxFit.contain),
                   ),
                   const SizedBox(height: 28),
                   const Text('Gemmatex Asistencia', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
