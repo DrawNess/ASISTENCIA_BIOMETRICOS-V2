@@ -141,6 +141,9 @@ interface Pestana {
                 @if (verVacaciones) {
                   <a class="pf-btn" [routerLink]="['actas', 'vacaciones']"><i class="pi pi-file"></i> Acta de vacaciones</a>
                 }
+                @if (apruebaHoras) {
+                  <a class="pf-btn" [routerLink]="['actas', 'horas-extra']" [queryParams]="{ desde: mesActual, hasta: mesActual }"><i class="pi pi-file"></i> Acta de horas extra</a>
+                }
               </div>
             </div>
           </div>
@@ -223,6 +226,9 @@ export class EmpleadoPagina {
   ];
   /** La foto de otra persona la cambia quien gestiona fichas. */
   readonly puedeFoto = this.auth.tiene('fichas.gestionar');
+  /** El acta de horas extra la arma quien las aprueba (RR.HH.). */
+  readonly apruebaHoras = this.auth.tiene('permisos.gestionar');
+  readonly mesActual = new Date().toISOString().slice(0, 7);
 
   readonly pestanas = computed<Pestana[]>(() =>
     [
