@@ -65,14 +65,39 @@
   }
 }
 
+/* ---------- la tarjeta: la foto grande centrada a la izquierda, los datos a la derecha ---------- */
+.permisos-v2 .dc-card.em-card {
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
+}
+.permisos-v2 .em-card .gx-avatar {
+  flex: none;
+  box-shadow: 0 0 0 3px var(--gx-azul-fondo);
+}
+.permisos-v2 .em-cuerpo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.permisos-v2 .em-card .dc-nombre {
+  font-size: 15px;
+}
+.permisos-v2 .em-card .dc-sub {
+  margin-top: 2px;
+}
+
 /* ---------- las líneas de la tarjeta ---------- */
 .permisos-v2 .em-datos {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding-top: 12px;
+  gap: 5px;
+  padding-top: 8px;
   border-top: 1px solid var(--gx-linea);
-  font-size: var(--gx-texto-sm);
+  font-size: var(--gx-texto-xs);
   color: var(--gx-gris);
 }
 .permisos-v2 .em-dato {
@@ -87,7 +112,7 @@
 .permisos-v2 .em-dato > .pi {
   width: 16px;
   flex: none;
-  font-size: 13px;
+  font-size: 12px;
   text-align: center;
   color: var(--gx-gris-claro);
 }

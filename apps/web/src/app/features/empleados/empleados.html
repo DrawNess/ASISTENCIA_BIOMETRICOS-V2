@@ -48,8 +48,9 @@
     <div class="dc-grilla">
       @for (e of filas(); track e.id) {
         <!-- div y no button: adentro va el enlace del correo -->
+        <!-- La foto grande, centrada a la izquierda; los datos a la derecha (2026-10-20) -->
         <div
-          class="dc-card"
+          class="dc-card em-card"
           role="button"
           tabindex="0"
           [class.em-inactivo]="!e.activo"
@@ -57,14 +58,13 @@
           (keydown.enter)="abrir(e)"
           (keydown.space)="abrir(e); $event.preventDefault()"
         >
-          <div class="dc-card-cab">
-            <app-avatar [nombre]="e.nombre" [fotoUrl]="e.fotoUrl ?? null" [tam]="56" />
+          <app-avatar [nombre]="e.nombre" [fotoUrl]="e.fotoUrl ?? null" [tam]="76" />
+          <div class="em-cuerpo">
             <div class="dc-quien">
               <span class="dc-nombre">{{ nombreBonito(e) }}</span>
               <span class="dc-sub">{{ e.cargo || 'Sin cargo en la ficha' }}</span>
             </div>
-          </div>
-          <div class="em-datos">
+            <div class="em-datos">
             <span class="em-dato">
               <i aria-hidden="true" class="em-punto" [style.background]="e.area?.color ?? '#c3cad6'"></i>
               <b>{{ e.area?.nombre ?? 'Sin área' }}</b>&ngsp;· {{ sucursalDe(e) }}
@@ -77,11 +77,12 @@
               </span>
             }
           </div>
-          <div class="em-pie">
-            <span class="dc-estado" [class.dc-estado-ok]="e.activo"><i aria-hidden="true"></i>{{ e.activo ? 'Activo' : 'Inactivo' }}</span>
-            @if (e.observaciones) {
-              <span class="em-obs" [title]="e.observaciones">{{ e.observaciones }}</span>
-            }
+            <div class="em-pie">
+              <span class="dc-estado" [class.dc-estado-ok]="e.activo"><i aria-hidden="true"></i>{{ e.activo ? 'Activo' : 'Inactivo' }}</span>
+              @if (e.observaciones) {
+                <span class="em-obs" [title]="e.observaciones">{{ e.observaciones }}</span>
+              }
+            </div>
           </div>
         </div>
       } @empty {
