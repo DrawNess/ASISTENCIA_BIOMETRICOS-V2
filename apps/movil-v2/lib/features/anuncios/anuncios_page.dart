@@ -203,9 +203,10 @@ class _Feed extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const SizedBox(height: 12),
         if (filtro == 'todos' && nuevos > 0)
           Padding(
-            padding: const EdgeInsets.only(top: 12),
+            padding: const EdgeInsets.only(bottom: 12),
             child: Center(
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -226,9 +227,8 @@ class _Feed extends ConsumerWidget {
           PostHilo(key: claves.putIfAbsent(lista[i].id, GlobalKey.new), anuncio: lista[i]),
           if (conSeparador && i == ultimoNuevo)
             Container(
-              padding: const EdgeInsets.symmetric(vertical: 10),
+              padding: const EdgeInsets.fromLTRB(0, 2, 0, 14),
               alignment: Alignment.center,
-              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.line))),
               child: const Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -349,6 +349,14 @@ class _BotonConfirmarLecturaState extends ConsumerState<_BotonConfirmarLectura> 
 
 // ---------------------------------------------------------------- la publicacion
 
+/// "JHAMMIL NESTOR CALLE" → "Jhammil Nestor Calle"; "Alejandro.Larrea" → "Alejandro Larrea".
+String _nombreBonito(String nombre) => nombre
+    .replaceAll(RegExp(r'[._]+'), ' ')
+    .trim()
+    .split(RegExp(r'\s+'))
+    .map((x) => x == x.toUpperCase() && x.isNotEmpty ? '${x[0]}${x.substring(1).toLowerCase()}' : x)
+    .join(' ');
+
 /// `mxPost`: una publicacion del muro "Hilos + Actual".
 class PostHilo extends ConsumerStatefulWidget {
   const PostHilo({super.key, required this.anuncio});
@@ -445,210 +453,208 @@ class _PostHiloState extends ConsumerState<PostHilo> with SingleTickerProviderSt
   Widget build(BuildContext context) {
     final api = ref.watch(apiProvider);
     final x = a;
-    final sub = [
-      if (x.eventoLugar != null) x.eventoLugar!,
-      if (x.eventoLugar == null) x.areaTexto,
-      hace(x.creado),
-    ].join(' · ');
+    final sub = x.eventoLugar ?? x.areaTexto;
     final texto = x.cuerpoSinVideo;
     final largo = texto.length > 180 && !_verMas;
     final respuesta = x.primerComentario;
     final reacciones = x.reacciones.fold<int>(0, (s, r) => s + r.total);
+    final conFondo = x.fondo != null && texto.isNotEmpty;
+    final conMedia = conFondo || x.fotos.isNotEmpty || x.videoId != null;
+    // Cada publicacion es una tarjeta con aire alrededor (2026-10-20, "inspirado en Instagram, con
+    // lo nuestro"): la cabecera arriba, el titulo y el texto sin sangria, las fotos y el texto con
+    // fondo de borde a borde, las acciones con sus numeros y la fecha al pie.
     return Container(
-      decoration: const BoxDecoration(color: AppColors.surface, border: Border(bottom: BorderSide(color: AppColors.line))),
-      child: Stack(
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: AppColors.line)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // `.mxp.hasr::before`: la linea que une el avatar con la ultima respuesta
-          if (respuesta != null) Positioned(left: 35, top: 62, bottom: 42, child: Container(width: 2, decoration: BoxDecoration(color: const Color(0xFFDDE3EE), borderRadius: BorderRadius.circular(1)))),
+          // Cabecera: quien y para quien
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            padding: const EdgeInsets.fromLTRB(14, 12, 6, 10),
+            child: Row(
+              children: [
+                InitialsAvatar(x.autor, tam: 38, fotoUrl: x.autorFoto, api: api),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(child: Text(_nombreBonito(x.autor), style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                          if (!x.loVi) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                              decoration: BoxDecoration(color: AppColors.blue, borderRadius: BorderRadius.circular(6)),
+                              child: const Text('Nuevo', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: Colors.white)),
+                            ),
+                          ],
+                        ],
+                      ),
+                      Text(sub, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.mute), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ],
+                  ),
+                ),
+                BotonIcono(Icons.more_horiz_rounded, etiqueta: 'Más opciones', tam: 22, alTocar: () => _opciones(context)),
+              ],
+            ),
+          ),
+          // Titulo y texto, con aire y sin sangria
+          Padding(
+            padding: EdgeInsets.fromLTRB(14, 0, 14, conMedia ? 10 : 2),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Cabecera
-                Row(
+                if (x.fijado && !x.lecturaObligatoria)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(children: const [Icon(Icons.push_pin_outlined, size: 12, color: AppColors.blue), SizedBox(width: 4), Text('Fijado', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: AppColors.blue))]),
+                  ),
+                Text(x.titulo, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, height: 1.3)),
+                if (!conFondo && texto.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  Text(texto, maxLines: largo ? 4 : null, overflow: largo ? TextOverflow.ellipsis : null, style: const TextStyle(fontSize: 14.5, height: 1.5)),
+                  if (largo) Align(alignment: Alignment.centerLeft, child: Enlace('Ver más', tam: 13.5, alTocar: () => setState(() => _verMas = true))),
+                ],
+              ],
+            ),
+          ),
+          // Lo visual, de borde a borde
+          if (conFondo)
+            // "Texto con fondo" (ADR-078): el mensaje sobre el color, en 16:9 como en la web
+            AspectRatio(aspectRatio: 16 / 9, child: TextoFondo(texto: texto, fondo: x.fondo!, colorTexto: x.colorTexto, compacto: true)),
+          if (x.videoId != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: _Video(id: x.videoId!, titulo: x.titulo, alTocar: _abrirVideo)),
+          if (x.fotos.isNotEmpty)
+            GestureDetector(
+              onDoubleTap: _dobleToque,
+              child: AspectRatio(
+                aspectRatio: 4 / 3,
+                child: Stack(
+                  fit: StackFit.expand,
+                  alignment: Alignment.center,
                   children: [
-                    InitialsAvatar(x.autor, tam: 40, fotoUrl: x.autorFoto, api: api),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(child: Text(x.autor, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900), maxLines: 1, overflow: TextOverflow.ellipsis)),
-                              if (!x.loVi) ...[
-                                const SizedBox(width: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                  decoration: BoxDecoration(color: AppColors.blue, borderRadius: BorderRadius.circular(6)),
-                                  child: const Text('Nuevo', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: Colors.white)),
-                                ),
-                              ],
-                            ],
-                          ),
-                          Text(sub, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.mute), maxLines: 1, overflow: TextOverflow.ellipsis),
-                        ],
-                      ),
+                    PageView.builder(
+                      itemCount: x.fotos.length,
+                      onPageChanged: (i) => setState(() => _foto = i),
+                      itemBuilder: (_, i) => FotoRed(api: api, ruta: x.rutaFoto(x.fotos[i])),
                     ),
-                    BotonIcono(Icons.more_horiz_rounded, etiqueta: 'Más opciones', tam: 22, alTocar: () => _opciones(context)),
+                    if (x.fotos.length > 1)
+                      Positioned(
+                        top: 10,
+                        right: 10,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                          decoration: BoxDecoration(color: Colors.white.withValues(alpha: .92), borderRadius: BorderRadius.circular(999)),
+                          child: Text('${_foto + 1}/${x.fotos.length}', style: AppText.num(11.5, FontWeight.w800)),
+                        ),
+                      ),
+                    _CorazonGrande(animacion: _corazon),
                   ],
                 ),
-                // Cuerpo con sangria de 50
-                Padding(
-                  padding: const EdgeInsets.only(left: 50, top: 4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (x.fijado && !x.lecturaObligatoria)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Row(children: const [Icon(Icons.push_pin_outlined, size: 12, color: AppColors.blue), SizedBox(width: 4), Text('Fijado', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: AppColors.blue))]),
+              ),
+            ),
+          // Los bloques: lectura obligatoria, encuesta, evento
+          if (x.lecturaObligatoria) Padding(padding: const EdgeInsets.fromLTRB(14, 10, 14, 0), child: _BloqueLectura(anuncio: x)),
+          if (x.encuesta != null) Padding(padding: const EdgeInsets.fromLTRB(14, 10, 14, 0), child: EncuestaBloque(anuncio: x)),
+          if (x.esEvento && x.eventoFecha != null) Padding(padding: const EdgeInsets.fromLTRB(14, 10, 14, 0), child: _CajaEvento(anuncio: x, alAsistir: _agendar)),
+          // Acciones ♥ 💬 ➤ 🔖, con sus numeros al lado
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 4, 6, 0),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Row(
+                  children: [
+                    Semantics(
+                      button: true,
+                      label: 'Me gusta (mantén para más reacciones)',
+                      child: GestureDetector(
+                        onLongPress: _mostrarBarra,
+                        child: BotonIcono(
+                          x.miReaccion == null ? Icons.favorite_border_rounded : Icons.favorite_rounded,
+                          etiqueta: 'Me gusta',
+                          tam: 24,
+                          color: x.miReaccion == null ? AppColors.ink : AppColors.red,
+                          alTocar: _gustar,
                         ),
-                      Text(x.titulo, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, height: 1.3)),
-                      if (x.fondo != null && texto.isNotEmpty) ...[
-                        // "Texto con fondo" (ADR-078): el mensaje sobre el color
-                        const SizedBox(height: 8),
-                        TextoFondo(texto: texto, fondo: x.fondo!, colorTexto: x.colorTexto),
-                      ] else if (texto.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Text(texto, maxLines: largo ? 4 : null, overflow: largo ? TextOverflow.ellipsis : null, style: const TextStyle(fontSize: 14.5, height: 1.45)),
-                        if (largo) Align(alignment: Alignment.centerLeft, child: Enlace('Ver más', tam: 13.5, alTocar: () => setState(() => _verMas = true))),
-                      ],
-                      if (x.videoId != null) ...[const SizedBox(height: 8), _Video(id: x.videoId!, titulo: x.titulo, alTocar: _abrirVideo)],
-                      if (x.fotos.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        GestureDetector(
-                          onDoubleTap: _dobleToque,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(16),
-                            child: AspectRatio(
-                              aspectRatio: 4 / 3,
-                              child: Stack(
-                                fit: StackFit.expand,
-                                alignment: Alignment.center,
-                                children: [
-                                  PageView.builder(
-                                    itemCount: x.fotos.length,
-                                    onPageChanged: (i) => setState(() => _foto = i),
-                                    itemBuilder: (_, i) => FotoRed(api: api, ruta: x.rutaFoto(x.fotos[i])),
-                                  ),
-                                  if (x.fotos.length > 1)
-                                    Positioned(
-                                      top: 10,
-                                      right: 10,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                                        decoration: BoxDecoration(color: Colors.white.withValues(alpha: .92), borderRadius: BorderRadius.circular(999)),
-                                        child: Text('${_foto + 1}/${x.fotos.length}', style: AppText.num(11.5, FontWeight.w800)),
-                                      ),
-                                    ),
-                                  _CorazonGrande(animacion: _corazon),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                      if (x.lecturaObligatoria) ...[const SizedBox(height: 8), _BloqueLectura(anuncio: x)],
-                      if (x.encuesta != null) ...[const SizedBox(height: 8), EncuestaBloque(anuncio: x)],
-                      if (x.esEvento && x.eventoFecha != null) ...[const SizedBox(height: 8), _CajaEvento(anuncio: x, alAsistir: _agendar)],
-                      // Acciones ♥ 💬 ➤ … 🔖
-                      Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Row(
-                              children: [
-                                Transform.translate(
-                                  offset: const Offset(-8, 0),
-                                  child: Semantics(
-                                    button: true,
-                                    label: 'Me gusta (mantén para más reacciones)',
-                                    child: GestureDetector(
-                                      onLongPress: _mostrarBarra,
-                                      child: BotonIcono(
-                                        x.miReaccion == null ? Icons.favorite_border_rounded : Icons.favorite_rounded,
-                                        etiqueta: 'Me gusta',
-                                        tam: 24,
-                                        color: x.miReaccion == null ? AppColors.ink : AppColors.red,
-                                        alTocar: _gustar,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                if (x.miReaccion != null && x.miReaccion != '❤️')
-                                  Transform.translate(offset: const Offset(-12, 0), child: Text(x.miReaccion!, style: const TextStyle(fontSize: 17))),
-                                BotonIcono(Icons.chat_bubble_outline_rounded, etiqueta: 'Comentar', tam: 24, alTocar: () => mostrarComentarios(context, ref, x)),
-                                BotonIcono(Icons.send_outlined, etiqueta: 'Compartir', tam: 24, alTocar: _compartir),
-                                const Spacer(),
-                                BotonIcono(x.guardado ? Icons.bookmark_rounded : Icons.bookmark_border_rounded, etiqueta: x.guardado ? 'Guardado' : 'Guardar', tam: 24, color: x.guardado ? AppColors.blue : AppColors.ink, alTocar: _guardar),
-                              ],
-                            ),
-                          ),
-                          if (_barra) Positioned(left: -4, bottom: 44, child: _BarraReacciones(mia: x.miReaccion, alElegir: _reaccionar)),
-                        ],
                       ),
-                      // Meta
-                      Padding(
+                    ),
+                    if (x.miReaccion != null && x.miReaccion != '❤️') Transform.translate(offset: const Offset(-8, 0), child: Text(x.miReaccion!, style: const TextStyle(fontSize: 17))),
+                    if (reacciones > 0) Transform.translate(offset: const Offset(-6, 0), child: Text('$reacciones', style: AppText.num(13.5, FontWeight.w800))),
+                    const SizedBox(width: 4),
+                    BotonIcono(Icons.chat_bubble_outline_rounded, etiqueta: 'Comentar', tam: 24, alTocar: () => mostrarComentarios(context, ref, x)),
+                    if (x.comentarios > 0) Transform.translate(offset: const Offset(-6, 0), child: Text('${x.comentarios}', style: AppText.num(13.5, FontWeight.w800))),
+                    const SizedBox(width: 4),
+                    BotonIcono(Icons.send_outlined, etiqueta: 'Compartir', tam: 24, alTocar: _compartir),
+                    const Spacer(),
+                    BotonIcono(x.guardado ? Icons.bookmark_rounded : Icons.bookmark_border_rounded, etiqueta: x.guardado ? 'Guardado' : 'Guardar', tam: 24, color: x.guardado ? AppColors.blue : AppColors.ink, alTocar: _guardar),
+                  ],
+                ),
+                if (_barra) Positioned(left: 4, bottom: 44, child: _BarraReacciones(mia: x.miReaccion, alElegir: _reaccionar)),
+              ],
+            ),
+          ),
+          // Reacciones y respuestas, en palabras
+          if (reacciones > 0 || x.comentarios > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    if (reacciones > 0) TextSpan(text: '$reacciones ${reacciones == 1 ? 'reacción' : 'reacciones'}'),
+                    if (reacciones > 0 && x.comentarios > 0) const TextSpan(text: ' · '),
+                    if (x.comentarios > 0)
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.baseline,
+                        baseline: TextBaseline.alphabetic,
+                        child: InkWell(
+                          onTap: () => mostrarComentarios(context, ref, x),
+                          child: Text('${x.comentarios} ${x.comentarios == 1 ? 'respuesta' : 'respuestas'}', style: AppText.num(12.5, FontWeight.w800, color: AppColors.mute)),
+                        ),
+                      ),
+                  ],
+                ),
+                style: AppText.num(12.5, FontWeight.w700, color: AppColors.mute),
+              ),
+            ),
+          // La ultima respuesta, como el pie de Instagram
+          if (respuesta != null)
+            InkWell(
+              onTap: () => mostrarComentarios(context, ref, x),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    InitialsAvatar(respuesta.de, tam: 22, fotoUrl: respuesta.foto, api: api),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Padding(
                         padding: const EdgeInsets.only(top: 2),
                         child: Text.rich(
                           TextSpan(
                             children: [
-                              TextSpan(text: '$reacciones ${reacciones == 1 ? 'reacción' : 'reacciones'}'),
-                              if (x.comentarios > 0) ...[
-                                const TextSpan(text: ' · '),
-                                WidgetSpan(
-                                  alignment: PlaceholderAlignment.baseline,
-                                  baseline: TextBaseline.alphabetic,
-                                  child: InkWell(
-                                    onTap: () => mostrarComentarios(context, ref, x),
-                                    child: Text('${x.comentarios} ${x.comentarios == 1 ? 'respuesta' : 'respuestas'}', style: AppText.num(12.5, FontWeight.w800, color: AppColors.mute)),
-                                  ),
-                                ),
-                              ],
+                              TextSpan(text: '${_nombreBonito(respuesta.de)} ', style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
+                              TextSpan(text: respuesta.cuerpo),
                             ],
                           ),
-                          style: AppText.num(12.5, FontWeight.w700, color: AppColors.mute),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13.5, height: 1.45, color: AppColors.ink2),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                // `.mxr`: la ultima respuesta colgando
-                if (respuesta != null)
-                  InkWell(
-                    onTap: () => mostrarComentarios(context, ref, x),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(7, 10, 0, 0),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          InitialsAvatar(respuesta.de, tam: 26, fotoUrl: respuesta.foto, api: api),
-                          const SizedBox(width: 17),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.only(top: 3),
-                              child: Text.rich(
-                                TextSpan(
-                                  children: [
-                                    TextSpan(text: '${respuesta.de} ', style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
-                                    TextSpan(text: respuesta.cuerpo),
-                                  ],
-                                ),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 13.5, height: 1.45, color: AppColors.ink2),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
-                  ),
-              ],
+                  ],
+                ),
+              ),
             ),
+          // Cuando, al pie
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+            child: Text(hace(x.creado), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.faint)),
           ),
         ],
       ),

@@ -3825,7 +3825,16 @@ se va al primer menú; que cambiar contraseña sea mejor; y poner Mi equipo".
   marco de las fotos con el fondo suave de la marca y la comilla grande;
   corto centrado y grande, largo desde arriba y desvanecido abajo, con el
   mismo `partesTexto`), y el texto con fondo llena ese marco (508 / 290).
-  El muro ya era igual a la web.
+- **El muro de la app con aire (APK v2.5.9):** el usuario mostró un muro
+  de Instagram ("no quiero algo así, pero inspirado con lo nuestro, como
+  lo íbamos planteando"): cada publicación es ahora una tarjeta con 12 px
+  de aire alrededor, la cabecera arriba (foto, el nombre como nombre,
+  "Nuevo", para quién), el título y el texto sin la sangría de Hilos, las
+  fotos (4:3) y el texto con fondo (16:9) de borde a borde de la tarjeta,
+  los bloques (lectura obligatoria, encuesta, evento) con su margen, las
+  acciones ♥ 💬 ➤ 🔖 con el número al lado del ícono, "N reacciones · N
+  respuestas" en palabras, la última respuesta como pie y "hace 23 h" al
+  final. La línea que unía el avatar con la respuesta (Hilos) se fue.
 
 **Consecuencias.** El rol ya no se ve en la barra (está en el menú). Un
 jefe tiene por fin en la web lo que tenía en la app para su gente. Las
