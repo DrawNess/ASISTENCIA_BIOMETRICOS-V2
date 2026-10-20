@@ -1,136 +1,271 @@
-<div class="mb-6">
-  <h1>Empleados</h1>
-  <p class="text-gx-muted text-sm">
-    Se crean solos al marcar por primera vez; el equipo manda el nombre. Aqui se asigna area y se
-    corrige lo que haga falta.
-  </p>
-</div>
+<!-- Empleados como un directorio de personas (2026-10-20, ADR-079), con las piezas de Descuentos. -->
+<div class="permisos-v2">
+  <div class="pm-encabezado">
+    <div class="pm-encabezado-texto">
+      <h1>Empleados</h1>
+      <p>
+        Se crean solos al marcar por primera vez; el equipo manda el nombre. Toca a alguien para ver sus datos, cambiarle el
+        área, asignarle horario o abrir su ficha.
+      </p>
+    </div>
+  </div>
 
-<div class="gx-card p-0!">
-  <p-table
-    [value]="empleados()"
-    [loading]="cargando()"
-    [paginator]="true"
-    [rows]="15"
-    [globalFilterFields]="['nombre', 'pin']"
-    #tabla
-  >
-    <ng-template #caption>
+  <section class="pm-card em-filtros">
+    <div class="em-grupo" role="group" aria-label="Estado">
+      @for (f of filtros; track f.valor) {
+        <button type="button" class="em-filtro" [attr.aria-pressed]="filtro() === f.valor" (click)="filtro.set(f.valor)">
+          {{ f.label }}<b>{{ cuentas()[f.valor] }}</b>
+        </button>
+      }
+    </div>
+    @if (sucursales().length > 1) {
+      <div class="em-grupo" role="group" aria-label="Sucursal">
+        <button type="button" class="em-filtro" [attr.aria-pressed]="sucursal() === null" (click)="sucursal.set(null)">
+          Todas las sucursales
+        </button>
+        @for (s of sucursales(); track s.codigo) {
+          <button type="button" class="em-filtro" [attr.aria-pressed]="sucursal() === s.codigo" (click)="sucursal.set(s.codigo)">
+            <i aria-hidden="true" class="em-punto" [style.background]="s.color ?? '#c3cad6'"></i>{{ s.nombre }}<b>{{ s.total }}</b>
+          </button>
+        }
+      </div>
+    }
+    <label class="dc-buscar">
+      <i aria-hidden="true" class="pi pi-search"></i>
       <input
-        pInputText
-        placeholder="Buscar por nombre o PIN..."
-        class="w-64"
-        (input)="tabla.filterGlobal($any($event.target).value, 'contains')"
+        type="search"
+        placeholder="Buscar por nombre, cargo, área, sucursal o ID"
+        aria-label="Buscar persona"
+        [ngModel]="busqueda()"
+        (ngModelChange)="busqueda.set($event)"
       />
-    </ng-template>
-    <ng-template #header>
-      <tr>
-        <th pSortableColumn="pin">PIN <p-sortIcon field="pin" /></th>
-        <th pSortableColumn="nombre">Nombre <p-sortIcon field="nombre" /></th>
-        <th>Sucursal</th>
-        <th>Area</th>
-        <th>Equipo habitual</th>
-        <th>Estado</th>
-        <th></th>
-      </tr>
-    </ng-template>
-    <ng-template #body let-emp>
-      <tr>
-        <td class="font-mono">{{ emp.pin }}</td>
-        <td>{{ emp.nombre }}</td>
-        <td>
-          <span
-            class="mr-1.5 inline-block size-2.5 rounded-full align-middle"
-            [style.background]="emp.sucursal.color ?? '#d8dee4'"
-          ></span>
-          {{ emp.sucursal.codigo }}
-        </td>
-        <td>
-          @if (emp.area) {
-            <span
-              class="mr-1.5 inline-block size-2.5 rounded-full align-middle"
-              [style.background]="emp.area.color ?? '#d8dee4'"
-            ></span>
-            {{ emp.area.nombre }}
+    </label>
+  </section>
+
+  @if (cargando()) {
+    <div class="dc-vacio">Cargando a la gente…</div>
+  } @else {
+    <div class="dc-grilla">
+      @for (e of filas(); track e.id) {
+        <button type="button" class="dc-card" [class.em-inactivo]="!e.activo" (click)="abrir(e)">
+          <div class="dc-card-cab">
+            <app-avatar [nombre]="e.nombre" [fotoUrl]="e.fotoUrl ?? null" [tam]="56" />
+            <div class="dc-quien">
+              <span class="dc-nombre">{{ nombreBonito(e) }}</span>
+              <span class="dc-sub">{{ e.cargo || 'Sin cargo en la ficha' }}</span>
+            </div>
+          </div>
+          <div class="em-datos">
+            <span class="em-dato">
+              <i aria-hidden="true" class="em-punto" [style.background]="e.area?.color ?? '#c3cad6'"></i>
+              <b>{{ e.area?.nombre ?? 'Sin área' }}</b>&ngsp;· {{ sucursalDe(e) }}
+            </span>
+            <span class="em-dato"><i aria-hidden="true" class="pi pi-id-card"></i>ID biométrico&ngsp;<b>{{ e.pin }}</b></span>
+            <span class="em-dato"><i aria-hidden="true" class="pi pi-desktop"></i>{{ equipoDe(e) }}</span>
+          </div>
+          <div class="em-pie">
+            <span class="dc-estado" [class.dc-estado-ok]="e.activo"><i aria-hidden="true"></i>{{ e.activo ? 'Activo' : 'Inactivo' }}</span>
+            @if (e.observaciones) {
+              <span class="em-obs" [title]="e.observaciones">{{ e.observaciones }}</span>
+            }
+          </div>
+        </button>
+      } @empty {
+        <div class="dc-vacio">
+          @if (busqueda().trim()) {
+            Nadie coincide con la búsqueda.
+          } @else if (filtro() === 'inactivos') {
+            No hay personas inactivas.
           } @else {
-            <span class="text-gx-muted">Sin area</span>
+            Todavía nadie marcó en los equipos.
           }
-        </td>
-        <td class="text-gx-muted text-xs">
-          {{ emp.dispositivoHabitual?.alias || emp.dispositivoHabitual?.sn || '-' }}
-        </td>
-        <td>
-          <p-tag
-            [severity]="emp.activo ? 'success' : 'secondary'"
-            [value]="emp.activo ? 'Activo' : 'Inactivo'"
-          />
-        </td>
-        <td class="text-right whitespace-nowrap">
-          <p-button
-            label="Ficha"
-            size="small"
-            [text]="true"
-            [routerLink]="['/empleados', emp.id, 'ficha']"
-          />
-          @if (verKardex) {
-            <p-button label="Kardex" size="small" [text]="true" [routerLink]="['/empleados', emp.id, 'kardex']" />
-          }
-          <p-button label="Horario" size="small" [text]="true" (onClick)="abrirHorario(emp)" />
-          <p-button label="Editar" size="small" [text]="true" (onClick)="abrirModal(emp)" />
-        </td>
-      </tr>
-    </ng-template>
-  </p-table>
+        </div>
+      }
+    </div>
+  }
 </div>
 
+<!-- El detalle de una persona: lo que sabemos de ella, y desde aquí se edita lo del equipo, el horario, la ficha y el kardex -->
 <p-dialog
-  [header]="'Editar empleado ' + (editando()?.pin ?? '')"
-  [visible]="modalAbierto()"
-  (visibleChange)="modalAbierto.set($event)"
+  styleClass="vc-dialogo"
+  [visible]="detalle() !== null"
+  (visibleChange)="!$event && cerrar()"
   [modal]="true"
-  [style]="{ width: '26rem' }"
+  [dismissableMask]="!editando()"
+  [showHeader]="false"
+  [style]="{ width: '42rem', maxWidth: '96vw' }"
   [draggable]="false"
 >
-  <form class="flex flex-col gap-4 pt-1" [formGroup]="form" (ngSubmit)="guardar()">
-    <label class="flex flex-col gap-1.5">
-      <span class="text-gx-muted text-xs font-semibold">Nombre</span>
-      <input pInputText formControlName="nombre" />
-    </label>
-    <label class="flex flex-col gap-1.5">
-      <span class="text-gx-muted text-xs font-semibold">Area</span>
-      <p-select
-        appendTo="body"
-        formControlName="areaId"
-        [options]="areas()"
-        optionLabel="nombre"
-        optionValue="id"
-        [showClear]="true"
-        placeholder="Sin area"
-        styleClass="w-full"
-      />
-    </label>
-    <label class="flex flex-col gap-1.5">
-      <span class="text-gx-muted text-xs font-semibold">Observaciones</span>
-      <input pInputText formControlName="observaciones" />
-    </label>
-    <label class="flex items-center gap-2">
-      <p-checkbox formControlName="activo" [binary]="true" inputId="empActivo" />
-      <span class="text-sm">Empleado activo</span>
-    </label>
-  </form>
+  @if (detalle(); as e) {
+    @let f = ficha();
+    <div class="dc-detalle-cab" style="padding-top: 6px">
+      <app-avatar [nombre]="e.nombre" [fotoUrl]="e.fotoUrl ?? null" [tam]="72" />
+      <div style="min-width: 0">
+        <h2 class="dc-detalle-nombre">{{ nombreBonito(e) }}</h2>
+        <p class="dc-detalle-sub">{{ subtituloDe(e) || 'Sin cargo ni área todavía' }}</p>
+        <span class="em-estado" [class.em-estado-ok]="e.activo" style="margin-top: 5px">
+          <i aria-hidden="true"></i>{{ e.activo ? 'Activo' : 'Inactivo' }}@if (f?.erp; as erp) { · En el ERP: {{ erp.empleado }}}
+        </span>
+      </div>
+      <div class="dc-detalle-mes em-id"><b>{{ e.pin }}</b>ID biométrico</div>
+    </div>
+
+    <div class="dc-tiles em-tiles">
+      <div class="dc-tile dc-tile-fuerte">
+        <span>Área</span>
+        <b>{{ e.area?.nombre ?? 'Sin área' }}</b>
+        <small>{{ sucursalDe(e) }}</small>
+      </div>
+      <div class="dc-tile">
+        <span>Ingresó</span>
+        @if (f?.ficha?.fechaIngreso; as fi) {
+          <b>{{ fechaCorta(fi) }}</b>
+          <small>hace {{ antiguedad(fi) }}</small>
+        } @else {
+          <b>—</b>
+          <small>{{ fichaCargando() ? 'cargando…' : 'sin fecha en la ficha' }}</small>
+        }
+      </div>
+      <div class="dc-tile">
+        <span>Contrato</span>
+        <b>{{ f?.ficha?.tipoContrato || '—' }}</b>
+        <small>{{ f?.ficha?.tipoContrato ? 'según la ficha' : fichaCargando() ? 'cargando…' : 'sin dato en la ficha' }}</small>
+      </div>
+      <div class="dc-tile">
+        <span>Equipo habitual</span>
+        <b>{{ e.dispositivoHabitual ? equipoDe(e) : '—' }}</b>
+        <small>{{ e.dispositivoHabitual ? 'donde suele marcar' : 'sin equipo fijo' }}</small>
+      </div>
+    </div>
+
+    <!-- En la empresa: lo que dice la ficha y el organigrama -->
+    <div class="dc-bloque">
+      <div class="dc-bloque-cab"><h3>En la empresa</h3></div>
+      <div class="em-kv">
+        <div>
+          <span>Cargo</span>
+          <b [class.em-vacio]="!e.cargo">{{ e.cargo || 'Sin cargo en la ficha' }}</b>
+        </div>
+        <div>
+          <span>Reporta a</span>
+          @if (f?.jefeDirecto; as j) {
+            <b>{{ j.nombres }}</b>
+            <small>{{ j.via }}</small>
+          } @else {
+            <b class="em-vacio">{{ fichaCargando() ? 'cargando…' : 'Nadie según el organigrama' }}</b>
+          }
+        </div>
+        <div>
+          <span>Le aprueba los permisos</span>
+          @if (f?.aprueba; as a) {
+            <b>{{ a.nombres }}</b>
+            <small>{{ a.via }}</small>
+          } @else {
+            <b class="em-vacio">{{ fichaCargando() ? 'cargando…' : 'Nadie todavía' }}</b>
+          }
+        </div>
+        <div>
+          <span>Sucursal</span>
+          <b>{{ sucursalDe(e) }}</b>
+          <small>{{ e.sucursal.codigo }}</small>
+        </div>
+      </div>
+    </div>
+
+    <!-- Contacto -->
+    <div class="dc-bloque">
+      <div class="dc-bloque-cab"><h3>Contacto</h3></div>
+      <div class="em-kv">
+        <div>
+          <span>Celular</span>
+          <b [class.em-vacio]="!f?.ficha?.telefono">{{ f?.ficha?.telefono || (fichaCargando() ? 'cargando…' : 'Sin celular') }}</b>
+        </div>
+        <div>
+          <span>Correo corporativo</span>
+          <b [class.em-vacio]="!f?.ficha?.emailCorporativo">{{ f?.ficha?.emailCorporativo || (fichaCargando() ? 'cargando…' : 'Sin correo') }}</b>
+        </div>
+        @if (f?.ficha?.emailPersonal; as m) {
+          <div>
+            <span>Correo personal</span>
+            <b>{{ m }}</b>
+          </div>
+        }
+      </div>
+    </div>
+
+    <!-- Lo que manda el equipo: se corrige aquí -->
+    <div class="dc-bloque">
+      <div class="dc-bloque-cab">
+        <h3>En el equipo biométrico</h3>
+        @if (!editando()) {
+          <button type="button" class="em-lnk" (click)="empezarEdicion()"><i aria-hidden="true" class="pi pi-pencil"></i> Editar</button>
+        }
+      </div>
+      @if (editando()) {
+        <form class="em-form" [formGroup]="form" (ngSubmit)="guardar()">
+          <label class="vc-campo">
+            <span>Nombre</span>
+            <input pInputText formControlName="nombre" />
+          </label>
+          <label class="vc-campo">
+            <span>Área</span>
+            <p-select
+              appendTo="body"
+              formControlName="areaId"
+              [options]="areas()"
+              optionLabel="nombre"
+              optionValue="id"
+              [showClear]="true"
+              placeholder="Sin área"
+              styleClass="w-full"
+            />
+          </label>
+          <label class="vc-campo">
+            <span>Observaciones</span>
+            <input pInputText formControlName="observaciones" placeholder="Ej: marca en ambas sucursales" />
+          </label>
+          <label class="em-check">
+            <p-checkbox formControlName="activo" [binary]="true" inputId="empActivo" />
+            <span>Sigue en la empresa (activo)</span>
+          </label>
+          <button type="submit" hidden></button>
+        </form>
+      } @else {
+        <div class="em-kv">
+          <div>
+            <span>Nombre en el equipo</span>
+            <b>{{ e.nombre }}</b>
+          </div>
+          <div>
+            <span>Equipo habitual</span>
+            <b [class.em-vacio]="!e.dispositivoHabitual">{{ equipoDe(e) }}</b>
+            @if (e.dispositivoHabitual?.alias && e.dispositivoHabitual?.sn) {
+              <small>{{ e.dispositivoHabitual?.sn }}</small>
+            }
+          </div>
+          <div class="em-ancho">
+            <span>Observaciones</span>
+            <b [class.em-vacio]="!e.observaciones">{{ e.observaciones || 'Sin observaciones' }}</b>
+          </div>
+        </div>
+      }
+    </div>
+  }
   <ng-template #footer>
-    <p-button
-      label="Cancelar"
-      severity="secondary"
-      [text]="true"
-      (onClick)="modalAbierto.set(false)"
-    />
-    <p-button label="Guardar" (onClick)="guardar()" />
+    @if (detalle(); as e) {
+      @if (editando()) {
+        <p-button label="Cancelar" severity="secondary" [text]="true" [disabled]="guardando()" (onClick)="editando.set(false)" />
+        <p-button label="Guardar" icon="pi pi-check" [loading]="guardando()" (onClick)="guardar()" />
+      } @else {
+        <p-button label="Cerrar" severity="secondary" [text]="true" (onClick)="cerrar()" />
+        <p-button label="Horario" icon="pi pi-clock" [outlined]="true" (onClick)="abrirHorario(e)" />
+        @if (verKardex) {
+          <p-button label="Kardex" icon="pi pi-book" [outlined]="true" [routerLink]="['/empleados', e.id, 'kardex']" />
+        }
+        <p-button label="Ver la ficha" icon="pi pi-user" [routerLink]="['/empleados', e.id, 'ficha']" />
+      }
+    }
   </ng-template>
 </p-dialog>
 
-<app-asignar-horario
-  [(visible)]="horarioVisible"
-  [empleadoId]="horarioEmpId()"
-  [nombre]="horarioEmpNombre()"
-/>
+<app-asignar-horario [(visible)]="horarioVisible" [empleadoId]="horarioEmpId()" [nombre]="horarioEmpNombre()" />

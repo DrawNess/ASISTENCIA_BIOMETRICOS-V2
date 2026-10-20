@@ -3703,10 +3703,31 @@ se va al primer menú; que cambiar contraseña sea mejor; y poner Mi equipo".
   por aprobar"), días sin goce y qué llegó a la planilla del ERP concepto
   por concepto; desde ahí "Ajustar la sanción". La API de `/descuentos/:mes`
   manda ahora `cargo` y `fotoUrl` de cada persona.
+- **Empleados como el mismo directorio** (2026-10-20, "ahora haz lo mismo
+  con Empleados"): la tabla con PIN, nombre, sucursal, área, equipo y
+  estado se vuelve tarjetas con la foto, el nombre, el cargo, el área y la
+  sucursal con su color, el ID biométrico, el equipo donde marca y el
+  estado (los inactivos se ven apagados). Arriba, filtros por estado
+  (Activos · Inactivos · Todos, con cuentas), por sucursal (solo si hay
+  más de una) y el buscador (nombre, cargo, área, sucursal, ID o equipo,
+  sin importar tildes). Tocar la tarjeta abre **el detalle de la persona**:
+  cabecera con foto, estado e ID; cuatro cajas (área, cuándo ingresó con
+  la antigüedad, contrato, equipo habitual); "En la empresa" (cargo, a
+  quién reporta, quién le aprueba los permisos, sucursal), "Contacto"
+  (celular y correos) y "En el equipo biométrico" (el nombre como lo manda
+  el equipo, el equipo habitual con su serie, observaciones) con "Editar"
+  en el mismo modal (nombre, área, observaciones, activo). Abajo: Horario,
+  Kardex (con permiso) y "Ver la ficha". Lo que viene del equipo o de la
+  configuración en mayúsculas y con puntos o guiones bajos ("OFICINA_CENTRAL",
+  "Alejandro.Larrea") se muestra como nombre ("Oficina Central", "Alejandro
+  Larrea"); el dato crudo se ve en "Nombre en el equipo". La API de
+  `/empleados` ya mandaba `cargo` y `fotoUrl`; no cambió. Reusa las piezas
+  del directorio de Descuentos (`dc-buscar`, `dc-grilla`, `dc-card`, el
+  modal) más las suyas en `empleados-v2.css`.
 
 **Consecuencias.** El rol ya no se ve en la barra (está en el menú). Un
 jefe tiene por fin en la web lo que tenía en la app para su gente. Las
-tres pantallas (perfil, Mi equipo, Descuentos) comparten los tokens v2.
-Queda para después: Mi equipo en el panel "Más" del celular, las
+cuatro pantallas (perfil, Mi equipo, Descuentos, Empleados) comparten los
+tokens v2. Queda para después: Mi equipo en el panel "Más" del celular, las
 preferencias de la app (tema, letra) sin equivalente web, y una vista de
-lista (tabla) opcional en Descuentos si RR.HH. la extraña.
+lista (tabla) opcional en Descuentos y Empleados si RR.HH. la extraña.

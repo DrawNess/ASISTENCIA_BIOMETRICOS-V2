@@ -1,7 +1,8 @@
 /*
  * Descuentos y horas extra como un directorio de personas (2026-10-19, ADR-079): tarjetas con la
  * foto, el nombre, cargo · área · sucursal y el resumen del mes; tocar una abre el detalle completo.
- * Cuelga de .permisos-v2 (los tokens --gx-* y las piezas pm-* / vc-* ya existen).
+ * Cuelga de .permisos-v2 (los tokens --gx-* y las piezas pm-* / vc-* ya existen). El directorio de
+ * Empleados (2026-10-20) reusa estas mismas piezas: dc-buscar, dc-grilla, dc-card y el modal.
  */
 .permisos-v2 .dc-buscar {
   display: flex;

@@ -1,0 +1,234 @@
+/*
+ * Empleados como un directorio de personas (2026-10-20, ADR-079): tarjetas con la foto, el nombre,
+ * el cargo, el área y la sucursal con su color, el ID biométrico y el equipo donde marca. Tocar una
+ * abre el detalle con lo que sabemos de la persona (cuándo ingresó, a quién reporta, contacto) y
+ * desde ahí se edita lo del equipo, se le asigna horario o se va a la ficha y al kardex.
+ * Cuelga de .permisos-v2 y reusa las piezas del directorio de Descuentos (dc-buscar, dc-grilla,
+ * dc-card, dc-tiles...).
+ */
+
+/* ---------- los filtros: estado, sucursal y el buscador ---------- */
+.permisos-v2 .em-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  padding: 12px 16px;
+}
+.permisos-v2 .em-grupo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.permisos-v2 .em-filtro {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--gx-borde-control);
+  border-radius: 10px;
+  background: var(--gx-superficie);
+  font-size: var(--gx-texto-xs);
+  font-weight: 700;
+  color: var(--gx-texto);
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.permisos-v2 .em-filtro:hover {
+  border-color: var(--gx-azul);
+}
+.permisos-v2 .em-filtro b {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.6;
+}
+.permisos-v2 .em-filtro[aria-pressed='true'] {
+  background: var(--gx-azul);
+  border-color: var(--gx-azul);
+  color: #ffffff;
+}
+.permisos-v2 .em-filtro[aria-pressed='true'] b {
+  opacity: 0.85;
+}
+.permisos-v2 .em-filtros .dc-buscar {
+  margin-left: auto;
+  width: 300px;
+}
+@media (max-width: 900px) {
+  .permisos-v2 .em-filtros .dc-buscar {
+    margin-left: 0;
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+/* ---------- las líneas de la tarjeta ---------- */
+.permisos-v2 .em-datos {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 12px;
+  border-top: 1px solid var(--gx-linea);
+  font-size: var(--gx-texto-sm);
+  color: var(--gx-gris);
+}
+.permisos-v2 .em-dato {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.permisos-v2 .em-dato > .pi {
+  width: 16px;
+  flex: none;
+  font-size: 13px;
+  text-align: center;
+  color: var(--gx-gris-claro);
+}
+.permisos-v2 .em-dato b {
+  font-weight: 700;
+  color: var(--gx-texto);
+}
+.permisos-v2 .em-punto {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--gx-gris-claro);
+}
+/* En la tarjeta el punto del área ocupa el lugar del ícono (16px) para que las líneas alineen */
+.permisos-v2 .em-dato > .em-punto {
+  margin: 0 3.5px;
+}
+.permisos-v2 .em-pie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+.permisos-v2 .em-obs {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--gx-texto-xs);
+  color: var(--gx-gris);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Los inactivos se ven, pero apagados */
+.permisos-v2 .dc-card.em-inactivo {
+  background: #fbfbfa;
+}
+.permisos-v2 .em-inactivo .gx-avatar {
+  filter: grayscale(1);
+  opacity: 0.75;
+}
+.permisos-v2 .em-inactivo .dc-nombre {
+  color: var(--gx-gris);
+}
+
+/* ---------- el detalle de una persona (el modal vive fuera de .permisos-v2) ---------- */
+.em-estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #6e6d73;
+}
+.em-estado i {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: #c3cad6;
+}
+.em-estado-ok i {
+  background: #3fa34d;
+}
+.em-id {
+  white-space: nowrap;
+}
+/* Los nombres de área y de equipo son largos: en estas cuatro cajas van un poco más chicos */
+.em-tiles .dc-tile b {
+  font-size: 15px;
+  line-height: 1.25;
+}
+.em-kv {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+}
+@media (max-width: 560px) {
+  .em-kv {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.em-kv > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.em-kv span {
+  font-size: 11px;
+  font-weight: 700;
+  color: #6e6d73;
+}
+.em-kv b {
+  font-size: 14px;
+  font-weight: 700;
+  color: #25262b;
+  overflow-wrap: anywhere;
+}
+.em-kv small {
+  font-size: 12px;
+  color: #6e6d73;
+}
+.em-kv .em-vacio {
+  font-weight: 500;
+  color: #aaa9ae;
+}
+.em-ancho {
+  grid-column: 1 / -1;
+}
+.em-lnk {
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #0b4db5;
+  cursor: pointer;
+}
+.em-lnk:hover {
+  text-decoration: underline;
+}
+.em-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+@media (max-width: 560px) {
+  .em-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.em-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: end;
+  min-height: 40px;
+  font-size: 13.5px;
+}

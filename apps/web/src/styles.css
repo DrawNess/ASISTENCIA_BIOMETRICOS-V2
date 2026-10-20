@@ -15,6 +15,7 @@
 /* Vacaciones v2 (ADR-060): sobre las piezas de Permisos, lo propio cuelga de vc-* */
 @import './app/features/vacaciones/vacaciones-v2.css';
 @import './app/features/descuentos/descuentos-v2.css';
+@import './app/features/empleados/empleados-v2.css';
 
 /*
  * Tokens Gemmatex (docs/05_DESIGN_SYSTEM.md).
