@@ -1,15 +1,15 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
-import { ChartModule } from 'primeng/chart';
 import { ApiService, type DiaReporteDto, type EmpleadoReporteDto } from '../../core/api.service';
 import { Avatar } from '../../core/avatar';
 import { TIPO_LABEL } from '../permisos/permiso-modelo';
 import { bonito } from '../empleados/persona-modelo';
+import type { DetalleVacacionDto } from '../vacaciones/vacaciones-modelo';
 import { MarcaFueraDialog } from '../marcas-fuera/marca-fuera-dialog';
 
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
@@ -22,11 +22,14 @@ const ROL: Record<string, string> = {
   entrada_descanso: 'Entrada almuerzo',
   salida_jornada: 'Salida',
 };
-const AZUL = '#0b4db5';
-const NARANJA = '#f29d1f';
-const VERDE = '#2e7d32';
-const ROJO = '#b3261e';
-const GRIS = '#8c8b91';
+/** El color de cada tipo de ausencia en el calendario y en las listas (clase CSS). */
+const CLASE_TIPO: Record<string, string> = {
+  vacacion: 'vacacion',
+  a_cuenta_vacacion: 'acuenta',
+  permiso_goce: 'goce',
+  permiso_sin_goce: 'singoce',
+  licencia_medica: 'licencia',
+};
 
 type TipoFila = 'laborable' | 'libre' | 'feriado' | 'permiso' | 'falta' | 'futuro' | 'revisar';
 
@@ -37,12 +40,6 @@ interface Celda {
   celular: boolean;
   /** "12 min tarde", "5 min antes"… para el title. */
   nota: string;
-}
-
-/** Un tramo de la jornada dibujado en la línea de tiempo del día, en % del eje. */
-interface Tramo {
-  ini: number;
-  fin: number;
 }
 
 interface FilaDia {
@@ -58,13 +55,8 @@ interface FilaDia {
   atraso: number;
   temprano: number;
   almuerzoTarde: number;
-  almuerzoAntes: number;
   celular: number;
   extras: number;
-  /** La jornada en miniatura: lo esperado como banda y lo trabajado como barra. */
-  bandas: Tramo[];
-  trabajo: Tramo[];
-  ticks: number[];
 }
 
 interface MarcaCel {
@@ -84,24 +76,42 @@ interface Lectura {
   texto: string;
 }
 
+/** Un día del calendario anual de ausencias. */
+interface DiaCal {
+  fecha: string;
+  numero: number;
+  clase: string;
+  titulo: string;
+  hoy: boolean;
+  libre: boolean;
+}
+
+interface MesCal {
+  nombre: string;
+  /** Casillas vacías antes del día 1 (la semana empieza en lunes). */
+  huecos: number[];
+  dias: DiaCal[];
+}
+
 /**
- * La ficha de asistencia de una persona en pantalla (2026-10-21, ADR-081): a todo el ancho, el
- * desempeño del mes en asistencia y puntualidad. Arriba quién es y el mes; las cifras del mes
- * comparadas con el mes anterior; dos gráficas (horas por día y a qué hora llega y sale respecto
- * al horario); el día por día con las cuatro marcas y la jornada en miniatura; y al lado la
- * lectura del mes en palabras, los días con observaciones, las ausencias, dónde marcó y el
- * patrón por día de la semana. Tocar un día abre el detalle con las marcas, las del celular con
- * su foto y el mapa, y "Editar marcas". La hoja para imprimir es la ficha de siempre
+ * La ficha de asistencia de una persona en pantalla (2026-10-21, ADR-081), limpia como el
+ * timesheet de Bizneo pero con lo nuestro: a la izquierda quién es y los resúmenes; a la derecha
+ * el mes, la tira de cifras, el día por día con las cuatro marcas y el atraso, y abajo el informe
+ * rápido en palabras. Un segundo apartado, "Vacaciones", muestra el saldo y el calendario del año
+ * con las ausencias por tipo. Tocar un día de asistencia abre el detalle con las marcas, las del
+ * celular con su foto y el mapa, y "Editar marcas". La hoja para imprimir es la ficha de siempre
  * (`app-ficha-empleado`), en otra página.
  */
 @Component({
   selector: 'app-ficha-asistencia',
-  imports: [FormsModule, RouterLink, ButtonModule, DialogModule, ChartModule, Avatar, MarcaFueraDialog],
+  imports: [FormsModule, RouterLink, ButtonModule, DialogModule, Avatar, MarcaFueraDialog],
   templateUrl: './ficha-asistencia.html',
 })
 export class FichaAsistencia {
   private readonly api = inject(ApiService);
   private readonly toast = inject(MessageService);
+  private readonly ruta = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   readonly emp = input.required<EmpleadoReporteDto>();
   readonly desde = input.required<string>();
@@ -110,15 +120,29 @@ export class FichaAsistencia {
   readonly editable = input(false);
   /** Puede editar las observaciones del empleado. */
   readonly puedeEditarDatos = input(false);
+  /** Puede registrar vacaciones y ver el kardex (vacaciones.gestionar). */
+  readonly gestionaVacaciones = input(false);
   readonly editar = output<DiaReporteDto>();
   readonly cambio = output<void>();
+  readonly imprimir = output<void>();
+  /** El apartado que se está viendo, para que el padre esconda lo que es solo de asistencia. */
+  readonly cambioVista = output<'asistencia' | 'vacaciones'>();
   /** Cambio de mes desde las flechas: el padre vuelve a cargar. */
   readonly rango = output<{ desde: string; hasta: string }>();
 
   readonly hoy = hoyIso();
-  readonly Math = Math;
   readonly ROL = ROL;
   readonly ROLES = ['entrada_jornada', 'salida_descanso', 'entrada_descanso', 'salida_jornada'];
+
+  // ---------- el apartado: asistencia o vacaciones ----------
+
+  readonly vista = signal<'asistencia' | 'vacaciones'>(this.ruta.snapshot.queryParamMap.get('vista') === 'vacaciones' ? 'vacaciones' : 'asistencia');
+
+  cambiarVista(v: 'asistencia' | 'vacaciones'): void {
+    this.vista.set(v);
+    this.cambioVista.emit(v);
+    void this.router.navigate([], { relativeTo: this.ruta, queryParams: { vista: v === 'vacaciones' ? v : null }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
 
   // ---------- el mes ----------
 
@@ -129,6 +153,14 @@ export class FichaAsistencia {
     return `${fechaCorta(d)} al ${fechaCorta(h)}`;
   });
   readonly esMesActual = computed(() => this.desde().slice(0, 7) >= this.hoy.slice(0, 7));
+  /** "1 – 21 de octubre de 2026" */
+  readonly periodoTexto = computed(() => {
+    const d = this.desde();
+    const h = this.hasta();
+    const mes = MESES[Number(h.slice(5, 7)) - 1]!;
+    if (d.slice(0, 7) === h.slice(0, 7)) return `${Number(d.slice(8, 10))} – ${Number(h.slice(8, 10))} de ${mes} de ${h.slice(0, 4)}`;
+    return `${Number(d.slice(8, 10))} de ${MESES[Number(d.slice(5, 7)) - 1]} – ${Number(h.slice(8, 10))} de ${mes} de ${h.slice(0, 4)}`;
+  });
   /** "septiembre": el mes anterior, para las comparaciones. */
   readonly nombreMesAnterior = computed(() => MESES[Number(mesAnterior(this.desde()).slice(5, 7)) - 1]!);
 
@@ -161,21 +193,6 @@ export class FichaAsistencia {
   });
 
   // ---------- las filas ----------
-
-  /** El eje de la jornada en miniatura (minutos del día): desde una hora antes de la entrada más temprana. */
-  readonly eje = computed(() => {
-    let ini = 7 * 60;
-    let fin = 20 * 60;
-    for (const d of this.emp().dias) {
-      for (const a of d.asignaciones) {
-        const e = minutos(a.esperado);
-        const m = a.marca ? minutos(a.marca) : e;
-        ini = Math.min(ini, e, m);
-        fin = Math.max(fin, e, m);
-      }
-    }
-    return { ini: Math.floor(ini / 60) * 60, fin: Math.ceil(fin / 60) * 60 };
-  });
 
   readonly filas = computed<FilaDia[]>(() => this.emp().dias.map((dia) => this.fila(dia)));
 
@@ -228,7 +245,6 @@ export class FichaAsistencia {
     }
 
     const esperadas = dia.horasEsperadas ?? 0;
-    const { bandas, trabajo, ticks } = this.jornada(dia);
     return {
       dia,
       numero: dia.fecha.slice(8, 10),
@@ -242,12 +258,8 @@ export class FichaAsistencia {
       atraso: dia.retrasoMin,
       temprano: dia.saleTempranoMin,
       almuerzoTarde: dia.regresoTardeAlmuerzoMin,
-      almuerzoAntes: dia.saleTempranoAlmuerzoMin,
       celular: dia.delCelular?.length ?? 0,
       extras: dia.extrasSalidaHoras ?? dia.extrasHoras,
-      bandas,
-      trabajo,
-      ticks,
     };
   }
 
@@ -259,46 +271,15 @@ export class FichaAsistencia {
     return { minutos: dia.saleTempranoMin, tarde: false };
   }
 
-  /** La jornada en miniatura: las bandas del horario y los tramos trabajados, en % del eje. */
-  private jornada(dia: DiaReporteDto): { bandas: Tramo[]; trabajo: Tramo[]; ticks: number[] } {
-    const { ini, fin } = this.eje();
-    const pct = (m: number) => Math.max(0, Math.min(100, ((m - ini) / (fin - ini)) * 100));
-    const esp = (rol: string) => {
-      const a = dia.asignaciones.find((x) => x.rol === rol);
-      return a ? minutos(a.esperado) : null;
-    };
-    const marca = (rol: string) => {
-      const a = dia.asignaciones.find((x) => x.rol === rol);
-      return a?.marca ? minutos(a.marca) : null;
-    };
-    const bandas: Tramo[] = [];
-    const trabajo: Tramo[] = [];
-    const ticks: number[] = [];
-    const eE = esp('entrada_jornada');
-    const eSD = esp('salida_descanso');
-    const eED = esp('entrada_descanso');
-    const eS = esp('salida_jornada');
-    if (eE !== null && eS !== null) {
-      if (eSD !== null && eED !== null) bandas.push({ ini: pct(eE), fin: pct(eSD) }, { ini: pct(eED), fin: pct(eS) });
-      else bandas.push({ ini: pct(eE), fin: pct(eS) });
-    }
-    const mE = marca('entrada_jornada');
-    const mSD = marca('salida_descanso');
-    const mED = marca('entrada_descanso');
-    const mS = marca('salida_jornada');
-    if (mE !== null && mSD !== null) trabajo.push({ ini: pct(mE), fin: pct(mSD) });
-    if (mED !== null && mS !== null) trabajo.push({ ini: pct(mED), fin: pct(mS) });
-    if (mE !== null && mS !== null && mSD === null && mED === null) trabajo.push({ ini: pct(mE), fin: pct(mS) });
-    for (const m of [mE, mSD, mED, mS]) if (m !== null) ticks.push(pct(m));
-    for (const h of dia.huerfanas) ticks.push(pct(minutos(h)));
-    return { bandas, trabajo, ticks };
-  }
-
   /** "Vacacion", "Permiso con goce de haber", "Licencia medica"… y "Permiso · Otro" cuando el tipo no lo dice. */
-  etiquetaPermiso(dia: DiaReporteDto): string {
+  etiquetaPermiso(dia: { permisoTipo: string | null }): string {
     const t = TIPO_LABEL[dia.permisoTipo ?? ''];
     if (!t) return 'Permiso aprobado';
     return /^(Permiso|Vacacion|Licencia)/.test(t) ? t : `Permiso · ${t}`;
+  }
+
+  claseTipo(tipo: string | null): string {
+    return CLASE_TIPO[tipo ?? ''] ?? 'otro';
   }
 
   // ---------- las cifras del mes ----------
@@ -311,11 +292,7 @@ export class FichaAsistencia {
     const atrasos = conMarca.filter((d) => d.retrasoMin > 0);
     const esperadas = redondear(laborables.reduce((s, d) => s + (d.horasEsperadas ?? 0), 0));
     const trabajadas = redondear(dias.reduce((s, d) => s + d.horasTrabajadas, 0));
-    const perdidos = dias.reduce((s, d) => s + d.retrasoMin + d.saleTempranoMin + d.regresoTardeAlmuerzoMin + d.saleTempranoAlmuerzoMin, 0);
-    const entradas = dias.map((d) => this.desvioMarca(d, 'entrada_jornada')).filter((x): x is number => x !== null);
-    const salidas = dias.map((d) => this.desvioMarca(d, 'salida_jornada')).filter((x): x is number => x !== null);
-    // El horario de siempre es el más repetido (no el promedio: los sábados cortos lo corrían);
-    // la hora a la que llega y sale se promedia sobre los días con ese horario
+    // El horario de siempre es el más repetido (no el promedio: los sábados cortos lo corrían)
     const espEntrada = moda(dias.map((d) => this.minutosEsperado(d, 'entrada_jornada')).filter((x): x is number => x !== null));
     const espSalida = moda(dias.map((d) => this.minutosEsperado(d, 'salida_jornada')).filter((x): x is number => x !== null));
     const horaEntrada = promedio(dias.filter((d) => this.minutosEsperado(d, 'entrada_jornada') === espEntrada).map((d) => this.minutosMarca(d, 'entrada_jornada')).filter((x): x is number => x !== null));
@@ -331,15 +308,11 @@ export class FichaAsistencia {
       balance: redondear(trabajadas - esperadas),
       atrasoMin: dias.reduce((s, d) => s + d.retrasoMin, 0),
       atrasoDias: atrasos.length,
-      perdidos,
       extras: redondear(dias.reduce((s, d) => s + (d.extrasSalidaHoras ?? d.extrasHoras), 0)),
-      entradaDesvio: promedio(entradas),
-      salidaDesvio: promedio(salidas),
       horaEntrada,
       horaSalida,
       espEntrada,
       espSalida,
-      horasPorDia: conMarca.length ? redondear(conMarca.reduce((s, d) => s + d.horasTrabajadas, 0) / conMarca.length) : null,
     };
   }
 
@@ -347,19 +320,6 @@ export class FichaAsistencia {
   readonly cifrasAnterior = computed(() => {
     const a = this.anterior();
     return a ? this.medir(a, this.hoy) : null;
-  });
-
-  /** Diferencias con el mes anterior, solo cuando los dos meses tienen con qué compararse. */
-  readonly contraAnterior = computed(() => {
-    const c = this.cifras();
-    const a = this.cifrasAnterior();
-    if (!a || a.conMarca < 3 || c.conMarca < 3) return null;
-    return {
-      puntualidad: c.puntualidad !== null && a.puntualidad !== null ? c.puntualidad - a.puntualidad : null,
-      horasPorDia: c.horasPorDia !== null && a.horasPorDia !== null ? redondear(c.horasPorDia - a.horasPorDia) : null,
-      entrada: c.entradaDesvio !== null && a.entradaDesvio !== null ? Math.round(c.entradaDesvio - a.entradaDesvio) : null,
-      perdidosPorDia: c.conMarca && a.conMarca ? Math.round(c.perdidos / c.conMarca - a.perdidos / a.conMarca) : null,
-    };
   });
 
   private minutosMarca(d: DiaReporteDto, rol: string): number | null {
@@ -370,156 +330,39 @@ export class FichaAsistencia {
     const a = d.asignaciones.find((x) => x.rol === rol);
     return a?.marca ? minutos(a.esperado) : null;
   }
-  /** Minutos de desvío de la marca respecto al horario (positivo = después). */
-  private desvioMarca(d: DiaReporteDto, rol: string): number | null {
-    const a = d.asignaciones.find((x) => x.rol === rol);
-    return a?.marca ? minutos(a.marca) - minutos(a.esperado) : null;
-  }
 
-  // ---------- las gráficas ----------
-
-  readonly opcionesHoras = {
-    maintainAspectRatio: false,
-    animation: { duration: 300 },
-    plugins: {
-      legend: { display: false },
-      tooltip: {
-        callbacks: {
-          title: (items: Array<{ dataIndex: number }>) => this.tituloDia(items[0]?.dataIndex ?? 0),
-          label: (item: { dataset: { label: string }; raw: unknown }) => ` ${item.dataset.label}: ${this.horas(Number(item.raw ?? 0))}`,
-        },
-      },
-    },
-    scales: {
-      x: { grid: { display: false }, ticks: { font: { size: 10 }, color: GRIS, maxRotation: 0, autoSkip: false } },
-      y: { beginAtZero: true, grid: { color: '#f0eee9' }, ticks: { font: { size: 10 }, color: GRIS, stepSize: 2, callback: (v: number) => `${v} h` } },
-    },
-  };
-
-  readonly datosHoras = computed(() => {
-    const filas = this.filas();
-    return {
-      labels: filas.map((f) => f.numero),
-      datasets: [
-        {
-          type: 'bar',
-          label: 'Trabajadas',
-          data: filas.map((f) => (f.tipo === 'futuro' ? null : redondear(f.horas))),
-          backgroundColor: filas.map((f) => (f.tipo === 'revisar' ? NARANJA : f.balance !== null && f.balance < -0.25 ? '#8fb0e6' : AZUL)),
-          borderRadius: 3,
-          barPercentage: 0.7,
-          categoryPercentage: 0.9,
-        },
-        {
-          type: 'line',
-          label: 'Esperadas',
-          data: filas.map((f) => (f.tipo === 'futuro' ? null : (f.dia.laborable && !f.dia.permiso ? redondear(f.dia.horasEsperadas ?? 0) : 0))),
-          borderColor: GRIS,
-          borderDash: [4, 3],
-          borderWidth: 1.5,
-          pointRadius: 0,
-          stepped: 'middle',
-          fill: false,
-        },
-      ],
-    };
-  });
-
-  readonly opcionesLlegada = {
-    maintainAspectRatio: false,
-    animation: { duration: 300 },
-    plugins: {
-      legend: { display: true, position: 'bottom' as const, labels: { font: { size: 11 }, boxWidth: 10, usePointStyle: true } },
-      tooltip: {
-        callbacks: {
-          title: (items: Array<{ dataIndex: number }>) => this.tituloDia(items[0]?.dataIndex ?? 0),
-          label: (item: { dataset: { label: string }; raw: unknown }) => {
-            const v = Number(item.raw ?? 0);
-            return ` ${item.dataset.label}: ${v === 0 ? 'a la hora' : `${Math.abs(v)} min ${v > 0 ? 'después' : 'antes'}`}`;
-          },
-        },
-      },
-    },
-    scales: {
-      // Esta gráfica es más angosta: se saltan etiquetas para que no se pisen
-      x: { grid: { display: false }, ticks: { font: { size: 10 }, color: GRIS, maxRotation: 0, autoSkip: true, maxTicksLimit: 16 } },
-      y: {
-        suggestedMin: -30,
-        suggestedMax: 30,
-        grid: { color: (ctx: { tick: { value: number } }) => (ctx.tick.value === 0 ? '#9a9aa0' : '#f0eee9') },
-        ticks: { font: { size: 10 }, color: GRIS, callback: (v: number) => (v === 0 ? 'horario' : `${v > 0 ? '+' : ''}${v}`) },
-      },
-    },
-  };
-
-  readonly datosLlegada = computed(() => {
-    const filas = this.filas();
-    const tope = (v: number | null) => (v === null ? null : Math.max(-60, Math.min(60, v)));
-    const entradas = filas.map((f) => (f.tipo === 'futuro' ? null : tope(this.desvioMarca(f.dia, 'entrada_jornada'))));
-    const salidas = filas.map((f) => (f.tipo === 'futuro' ? null : tope(this.desvioMarca(f.dia, 'salida_jornada'))));
-    return {
-      labels: filas.map((f) => f.numero),
-      datasets: [
-        {
-          label: 'Entrada',
-          data: entradas,
-          showLine: false,
-          pointRadius: 4,
-          pointHoverRadius: 5,
-          pointBackgroundColor: filas.map((f) => (f.atraso > 0 ? ROJO : VERDE)),
-          pointBorderColor: filas.map((f) => (f.atraso > 0 ? ROJO : VERDE)),
-          pointStyle: 'circle',
-        },
-        {
-          label: 'Salida',
-          data: salidas,
-          showLine: false,
-          pointRadius: 4,
-          pointHoverRadius: 5,
-          pointBackgroundColor: '#ffffff',
-          pointBorderColor: filas.map((f) => (f.temprano > 0 ? ROJO : AZUL)),
-          pointBorderWidth: 2,
-          pointStyle: 'circle',
-        },
-      ],
-    };
-  });
-
-  private tituloDia(i: number): string {
-    const f = this.filas()[i];
-    return f ? `${f.semana} ${f.numero}` : '';
-  }
-
-  // ---------- la lectura del mes ----------
+  // ---------- los resúmenes del lado ----------
 
   /** "Días con observaciones", como Bizneo, con lo nuestro: también el almuerzo. */
   readonly observaciones = computed(() => {
     const f = this.filas().filter((x) => x.dia.fecha <= this.hoy);
     return [
-      { clave: 'atrasos', texto: 'Llegó tarde', n: f.filter((x) => x.atraso > 0).length, tono: 'amarillo' },
-      { clave: 'temprano', texto: 'Salió antes', n: f.filter((x) => x.temprano > 0).length, tono: 'amarillo' },
-      { clave: 'almuerzo', texto: 'Volvió tarde del almuerzo', n: f.filter((x) => x.almuerzoTarde > 0).length, tono: 'amarillo' },
-      { clave: 'extras', texto: 'Se quedó después de la salida', n: f.filter((x) => x.extras > 0).length, tono: 'verde' },
-      { clave: 'faltas', texto: 'Sin marcas', n: f.filter((x) => x.tipo === 'falta').length, tono: 'rojo' },
-      { clave: 'revisar', texto: 'Para revisar', n: f.filter((x) => x.tipo === 'revisar').length, tono: 'naranja' },
+      { clave: 'atrasos', texto: 'Llegó tarde', n: f.filter((x) => x.atraso > 0).length, icono: 'pi-clock', tono: 'amarillo' },
+      { clave: 'temprano', texto: 'Salió antes', n: f.filter((x) => x.temprano > 0).length, icono: 'pi-sign-out', tono: 'amarillo' },
+      { clave: 'almuerzo', texto: 'Volvió tarde del almuerzo', n: f.filter((x) => x.almuerzoTarde > 0).length, icono: 'pi-stopwatch', tono: 'amarillo' },
+      { clave: 'extras', texto: 'Se quedó después de la salida', n: f.filter((x) => x.extras > 0).length, icono: 'pi-plus-circle', tono: 'verde' },
+      { clave: 'faltas', texto: 'Sin marcas', n: f.filter((x) => x.tipo === 'falta').length, icono: 'pi-times-circle', tono: 'rojo' },
+      { clave: 'revisar', texto: 'Para revisar', n: f.filter((x) => x.tipo === 'revisar').length, icono: 'pi-exclamation-triangle', tono: 'naranja' },
     ];
   });
 
-  readonly ausencias = computed(() => {
-    const dias = this.emp().dias;
-    const porPermiso = new Map<string, number>();
+  readonly ausencias = computed(() => this.ausenciasDe(this.emp().dias));
+
+  /** Las ausencias por tipo de un conjunto de días (el mes o el año). */
+  private ausenciasDe(dias: DiaReporteDto[]) {
+    const porPermiso = new Map<string, { texto: string; n: number; clase: string }>();
     for (const d of dias) {
       if (!d.permiso) continue;
       const t = this.etiquetaPermiso(d);
-      porPermiso.set(t, (porPermiso.get(t) ?? 0) + 1);
+      const x = porPermiso.get(t) ?? { texto: t, n: 0, clase: this.claseTipo(d.permisoTipo) };
+      x.n++;
+      porPermiso.set(t, x);
     }
-    const lista = [...porPermiso.entries()].map(([texto, n]) => ({ texto, n, tono: 'azul' }));
+    const lista = [...porPermiso.values()];
     const feriados = dias.filter((d) => d.feriadoNombre && d.nMarcas === 0).length;
-    const libres = dias.filter((d) => !d.laborable && !d.feriadoNombre && !d.permiso).length;
-    if (feriados) lista.push({ texto: 'Feriados', n: feriados, tono: 'gris' });
-    if (libres) lista.push({ texto: 'Días libres', n: libres, tono: 'gris' });
+    if (feriados) lista.push({ texto: 'Feriados', n: feriados, clase: 'feriado' });
     return lista;
-  });
+  }
 
   readonly dondeMarco = computed(() => {
     const dias = this.emp().dias;
@@ -529,39 +372,26 @@ export class FichaAsistencia {
     return { biometrico: Math.max(0, total - celular), celular, porRevisar };
   });
 
-  /** Cómo le va cada día de la semana: días, a tiempo, atrasos, sin marcas y a qué hora llega. */
-  readonly porSemana = computed(() => {
+  /** Cómo le va cada día de la semana (para el informe: el día flojo). */
+  private readonly porSemana = computed(() => {
     const filas = this.filas().filter((f) => f.dia.fecha <= this.hoy && f.dia.laborable && !f.dia.permiso);
-    const orden = [1, 2, 3, 4, 5, 6, 0];
-    return orden
+    return [1, 2, 3, 4, 5, 6, 0]
       .map((ds) => {
         const del = filas.filter((f) => diaSemana(f.dia.fecha) === ds);
         const conMarca = del.filter((f) => f.dia.nMarcas > 0);
         const atrasos = conMarca.filter((f) => f.atraso > 0).length;
-        const faltas = del.length - conMarca.length;
-        const llegada = promedio(conMarca.map((f) => this.minutosMarca(f.dia, 'entrada_jornada')).filter((x): x is number => x !== null));
-        return {
-          ds,
-          nombre: DIAS[ds]!,
-          dias: del.length,
-          aTiempo: conMarca.length - atrasos,
-          atrasos,
-          faltas,
-          llegada: llegada === null ? '' : horaDeMinutos(llegada),
-          pct: conMarca.length ? Math.round(((conMarca.length - atrasos) / conMarca.length) * 100) : null,
-        };
+        return { ds, dias: del.length, atrasos, faltas: del.length - conMarca.length };
       })
       .filter((x) => x.dias > 0);
   });
 
-  /** La lectura del mes en palabras: lo que RR.HH. miraría primero. */
+  /** El informe rápido: lo que RR.HH. miraría primero, en palabras. */
   readonly lecturas = computed<Lectura[]>(() => {
     const c = this.cifras();
     const filas = this.filas().filter((f) => f.dia.fecha <= this.hoy);
     const laborables = filas.filter((f) => f.dia.laborable && !f.dia.permiso);
     const out: Lectura[] = [];
 
-    // Sin marcas seguidas hasta el último día laborable: lo más urgente
     let seguidos = 0;
     for (let i = laborables.length - 1; i >= 0; i--) {
       if (laborables[i]!.tipo === 'falta') seguidos++;
@@ -575,22 +405,21 @@ export class FichaAsistencia {
     const revisar = filas.filter((f) => f.tipo === 'revisar').length;
     if (revisar) out.push({ tono: 'naranja', icono: 'pi-exclamation-triangle', texto: `${revisar} ${revisar === 1 ? 'día para revisar' : 'días para revisar'}: marcas incompletas o fuera de lo normal.` });
 
-    // El almuerzo
+    if (c.atrasoMin > 0) out.push({ tono: 'amarillo', icono: 'pi-clock', texto: `${c.atrasoMin} minutos de atraso en ${c.atrasoDias} ${c.atrasoDias === 1 ? 'día' : 'días'}.` });
+
     const conAlmuerzo = filas.filter((f) => f.celdas['entrada_descanso']);
     const tardeAlmuerzo = conAlmuerzo.filter((f) => f.almuerzoTarde > 0);
     if (tardeAlmuerzo.length >= 3 && tardeAlmuerzo.length * 2 >= conAlmuerzo.length) {
       const prom = Math.round(tardeAlmuerzo.reduce((s, f) => s + f.almuerzoTarde, 0) / tardeAlmuerzo.length);
-      out.push({ tono: 'amarillo', icono: 'pi-clock', texto: `Vuelve tarde del almuerzo ${tardeAlmuerzo.length} de ${conAlmuerzo.length} días, ${prom} min en promedio.` });
+      out.push({ tono: 'amarillo', icono: 'pi-stopwatch', texto: `Vuelve tarde del almuerzo ${tardeAlmuerzo.length} de ${conAlmuerzo.length} días, ${prom} min en promedio.` });
     }
 
-    // El día flojo de la semana
     const semana = this.porSemana().filter((s) => s.dias >= 2);
     const flojo = [...semana].sort((a, b) => b.atrasos + b.faltas - (a.atrasos + a.faltas))[0];
     if (flojo && flojo.atrasos + flojo.faltas >= 2 && (flojo.atrasos + flojo.faltas) * 2 >= flojo.dias) {
       out.push({ tono: 'amarillo', icono: 'pi-calendar', texto: `${capitalizar(DIAS_PLURAL[flojo.ds]!)} son el día flojo: ${flojo.atrasos + flojo.faltas} de ${flojo.dias} con atraso o sin marcas.` });
     }
 
-    // A qué hora llega y sale
     if (c.horaEntrada !== null && c.espEntrada !== null) {
       const d = Math.round(c.horaEntrada - c.espEntrada);
       out.push({
@@ -608,7 +437,6 @@ export class FichaAsistencia {
       });
     }
 
-    // Racha a tiempo
     let racha = 0;
     for (let i = laborables.length - 1; i >= 0; i--) {
       const f = laborables[i]!;
@@ -617,10 +445,9 @@ export class FichaAsistencia {
     }
     if (racha >= 5) out.push({ tono: 'verde', icono: 'pi-check-circle', texto: `Lleva ${racha} días laborables seguidos llegando a tiempo.` });
 
-    // Contra el mes anterior
-    const ca = this.contraAnterior();
-    if (ca?.puntualidad !== null && ca?.puntualidad !== undefined && c.puntualidad !== null) {
-      const d = ca.puntualidad;
+    const a = this.cifrasAnterior();
+    if (a && a.conMarca >= 3 && c.conMarca >= 3 && a.puntualidad !== null && c.puntualidad !== null) {
+      const d = c.puntualidad - a.puntualidad;
       out.push({
         tono: d < 0 ? 'amarillo' : 'azul',
         icono: 'pi-chart-line',
@@ -633,6 +460,121 @@ export class FichaAsistencia {
 
     return out.slice(0, 6);
   });
+
+  // ---------- vacaciones: el saldo y el calendario del año ----------
+
+  readonly anioHoy = Number(this.hoy.slice(0, 4));
+  readonly anio = signal(this.anioHoy);
+  readonly anual = signal<EmpleadoReporteDto | null>(null);
+  readonly vac = signal<DetalleVacacionDto | null>(null);
+  readonly pendientes = signal<number | null>(null);
+  readonly cargandoVac = signal(false);
+
+  private readonly cargaVacaciones = effect(() => {
+    if (this.vista() !== 'vacaciones') return;
+    const id = this.emp().empleadoId;
+    const anio = this.anio();
+    untracked(() => void this.cargarVacaciones(id, anio));
+  });
+
+  private async cargarVacaciones(id: number, anio: number): Promise<void> {
+    this.cargandoVac.set(true);
+    try {
+      const [anual, vac, sol, jefe] = await Promise.all([
+        this.api.get<{ empleados: EmpleadoReporteDto[] }>('/reportes', { desde: `${anio}-01-01`, hasta: `${anio}-12-31`, empleadoId: id }),
+        this.api.get<DetalleVacacionDto>(`/vacaciones/${id}`).catch(() => null),
+        this.api.get<unknown[]>('/permisos/historial', { empleadoId: id, estado: 'solicitado' }).catch(() => []),
+        this.api.get<unknown[]>('/permisos/historial', { empleadoId: id, estado: 'aprobado_jefe' }).catch(() => []),
+      ]);
+      if (this.emp().empleadoId !== id || this.anio() !== anio) return;
+      this.anual.set(anual.empleados[0] ?? null);
+      this.vac.set(vac);
+      this.pendientes.set(sol.length + jefe.length);
+    } finally {
+      this.cargandoVac.set(false);
+    }
+  }
+
+  moverAnio(delta: number): void {
+    this.anio.update((a) => a + delta);
+  }
+
+  readonly esAnioActual = computed(() => this.anio() === this.anioHoy);
+
+  /** Las cifras de vacaciones: el saldo con duodécimas, lo de la gestión en curso, lo tomado y lo pendiente. */
+  readonly cifrasVac = computed(() => {
+    const v = this.vac();
+    if (!v) return null;
+    const r = v.resumen;
+    return {
+      saldo: r.saldoConDuodecimas,
+      gestion: r.enCurso?.ganados ?? null,
+      tomadosGestion: r.enCurso?.tomados ?? null,
+      tomados: r.tomados,
+      ganados: r.ganados,
+      ingreso: r.fechaIngreso,
+      antiguedad: r.antiguedad,
+      enCurso: r.enCurso,
+    };
+  });
+
+  readonly ausenciasAnio = computed(() => {
+    const a = this.anual();
+    return a ? this.ausenciasDe(a.dias) : [];
+  });
+
+  /** El calendario del año, mes por mes, con cada día pintado por su tipo de ausencia. */
+  readonly calendario = computed<MesCal[]>(() => {
+    const a = this.anual();
+    if (!a) return [];
+    const porFecha = new Map(a.dias.map((d) => [d.fecha, d]));
+    const anio = this.anio();
+    return MESES.map((nombre, m) => {
+      const ultimo = new Date(Date.UTC(anio, m + 1, 0)).getUTCDate();
+      const primero = new Date(Date.UTC(anio, m, 1)).getUTCDay();
+      const huecos = Array.from({ length: (primero + 6) % 7 }, (_, i) => i);
+      const dias: DiaCal[] = [];
+      for (let n = 1; n <= ultimo; n++) {
+        const fecha = `${anio}-${String(m + 1).padStart(2, '0')}-${String(n).padStart(2, '0')}`;
+        const d = porFecha.get(fecha);
+        let clase = '';
+        let titulo = '';
+        if (d?.permiso) {
+          clase = this.claseTipo(d.permisoTipo);
+          titulo = this.etiquetaPermiso(d);
+        } else if (d?.feriadoNombre) {
+          clase = 'feriado';
+          titulo = `Feriado · ${d.feriadoNombre}`;
+        }
+        dias.push({ fecha, numero: n, clase, titulo, hoy: fecha === this.hoy, libre: !!d && !d.laborable && !d.feriadoNombre && !d.permiso });
+      }
+      return { nombre: capitalizar(nombre), huecos, dias };
+    });
+  });
+
+  /** Las ausencias del año como tramos: "12 – 15 oct · Permiso a cuenta de vacación · 4 días". */
+  readonly tramos = computed(() => {
+    const a = this.anual();
+    if (!a) return [];
+    const out: Array<{ desde: string; hasta: string; texto: string; clase: string; dias: number }> = [];
+    for (const d of a.dias) {
+      if (!d.permiso) continue;
+      const ultimo = out[out.length - 1];
+      const texto = this.etiquetaPermiso(d);
+      if (ultimo && ultimo.texto === texto && diasEntre(ultimo.hasta, d.fecha) <= 3 && !hayPermisoDistinto(a.dias, ultimo.hasta, d.fecha)) {
+        ultimo.hasta = d.fecha;
+        ultimo.dias++;
+      } else out.push({ desde: d.fecha, hasta: d.fecha, texto, clase: this.claseTipo(d.permisoTipo), dias: 1 });
+    }
+    return out.reverse();
+  });
+
+  tramoTexto(t: { desde: string; hasta: string }): string {
+    const d = `${Number(t.desde.slice(8, 10))} de ${MESES[Number(t.desde.slice(5, 7)) - 1]}`;
+    if (t.desde === t.hasta) return d;
+    if (t.desde.slice(0, 7) === t.hasta.slice(0, 7)) return `${Number(t.desde.slice(8, 10))} – ${Number(t.hasta.slice(8, 10))} de ${MESES[Number(t.hasta.slice(5, 7)) - 1]}`;
+    return `${d} – ${Number(t.hasta.slice(8, 10))} de ${MESES[Number(t.hasta.slice(5, 7)) - 1]}`;
+  }
 
   // ---------- el detalle de un día ----------
 
@@ -730,13 +672,10 @@ export class FichaAsistencia {
     return `${n > 0 ? '+' : n < 0 ? '−' : ''}${this.horas(n)}`;
   }
 
-  /** "+5", "−3", "0" con el signo tipográfico. */
-  signo(n: number): string {
-    return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}`;
-  }
-
-  horaDe(min: number | null): string {
-    return min === null ? '—' : horaDeMinutos(min);
+  /** "126" o "126,5": los días con medio día cuando hace falta. */
+  dias(n: number | null): string {
+    if (n === null) return '—';
+    return Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ',');
   }
 
   fechaLarga(iso: string): string {
@@ -744,13 +683,12 @@ export class FichaAsistencia {
     return capitalizar(d.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' }));
   }
 
-  nombreBonito(): string {
-    return bonito(this.emp().nombre);
+  fechaCorta(iso: string | null): string {
+    return iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—';
   }
 
-  /** El mes en formato YYYY-MM para el enlace a Descuentos. */
-  mesParam(): string {
-    return this.desde().slice(0, 7);
+  nombreBonito(): string {
+    return bonito(this.emp().nombre);
   }
 }
 
@@ -761,6 +699,13 @@ function hoyIso(): string {
 }
 function diaSemana(fecha: string): number {
   return new Date(`${fecha}T12:00:00`).getDay();
+}
+function diasEntre(a: string, b: string): number {
+  return Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
+}
+/** Entre dos fechas (sin contarlas) hay algún día con un permiso de otro tipo. */
+function hayPermisoDistinto(dias: DiaReporteDto[], a: string, b: string): boolean {
+  return dias.some((d) => d.fecha > a && d.fecha < b && d.permiso);
 }
 function hhmm(h: string): string {
   return h ? h.slice(0, 5) : '';

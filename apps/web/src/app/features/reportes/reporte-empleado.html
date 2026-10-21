@@ -5,9 +5,8 @@
 } @else {
   @let e = emp()!;
 
-  <div class="no-print mb-4 flex flex-wrap items-center justify-between gap-3">
+  <div class="no-print mb-3">
     <p-button label="Volver" icon="pi pi-arrow-left" [text]="true" (onClick)="volver()" />
-    <p-button label="Imprimir / PDF" icon="pi pi-print" [outlined]="true" (onClick)="imprimir()" />
   </div>
 
   <!-- La ficha nueva (2026-10-21, ADR-081): desempeño del mes, día por día, el día con sus marcas y fotos -->
@@ -17,12 +16,16 @@
     [hasta]="hasta()"
     [editable]="puedeEditar()"
     [puedeEditarDatos]="puedeEditarDatos()"
+    [gestionaVacaciones]="gestionaVacaciones()"
+    (imprimir)="imprimir()"
+    (cambioVista)="vista.set($event)"
     (editar)="abrirEditar($event)"
     (cambio)="recargar()"
     (rango)="cambiarRango($event)"
   />
 
   <!-- Las marcas de hoy y lo del celular (ADR-066): su jefe y RRHH las revisan desde aqui -->
+  @if (vista() === 'asistencia') {
   <div class="no-print mt-5">
     <app-celular-persona
       [empleadoId]="e.empleadoId"
@@ -31,6 +34,7 @@
       (cambio)="recargar()"
     />
   </div>
+  }
 
   <app-editar-marcas
     [(visible)]="editarVisible"

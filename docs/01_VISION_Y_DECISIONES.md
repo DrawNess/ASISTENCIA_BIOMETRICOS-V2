@@ -4057,3 +4057,25 @@ y sale, racha a tiempo, contra el mes anterior, marcas del celular),
 (días, a tiempo, tarde, sin marcas, hora de llegada), ausencias, dónde
 marcó y observaciones. El horario "de siempre" es el más repetido del
 mes, no el promedio, para que los sábados cortos no lo corran.
+
+**Addendum 2 (2026-10-21, noche).** Al verla, el usuario la encontró
+"llenísima" y pidió volver a lo limpio del timesheet de Bizneo, sin
+gráficas, con el tiempo de atraso y con el análisis abajo "tipo informe
+rápido"; y un apartado para cambiar a vacaciones, como el calendario de
+ausencias de Bizneo. Quedó así: a la izquierda la persona, "Días con
+observaciones", "Ausencias", "Dónde marcó" y las observaciones; a la
+derecha el apartado (Asistencia | Vacaciones), el mes con flechas, la
+tira de cifras en un solo marco (puntualidad, trabajadas, esperadas y
+atraso), el período en una línea con "Imprimir / PDF", la tabla con las
+cuatro marcas, horas, balance y **atraso en minutos**, y debajo el
+"Informe rápido" con las frases por reglas. Las gráficas y la jornada
+en miniatura se quitaron. El apartado **Vacaciones** muestra, con los
+datos que ya teníamos (`GET /vacaciones/:id`, el reporte del año y el
+historial de solicitudes), la tira con días disponibles (saldo con
+duodécimas), los de la gestión en curso, los tomados y las solicitudes
+pendientes; el calendario del año con cada día pintado por tipo de
+ausencia (vacación, a cuenta, con goce, sin goce, licencia, otro,
+feriado); la lista de ausencias del año por tramos; y, para quien
+gestiona vacaciones, "Kardex" y "Registrar vacación" (el flujo de
+Solicitudes con `registro=1` y vuelta a esta pantalla). El apartado
+queda en la URL (`?vista=vacaciones`).

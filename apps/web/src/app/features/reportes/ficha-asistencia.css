@@ -1,16 +1,17 @@
 /*
  * La ficha de asistencia en pantalla (2026-10-21, ADR-081) y la hoja para imprimir (.fi-*).
- * Cuelga de .asistencia-v2 para usar los tokens --gx-*. A todo el ancho: cabecera, cifras,
- * gráficas, y abajo la tabla con la lectura del mes al lado.
+ * Cuelga de .asistencia-v2 para usar los tokens --gx-*. Limpia, como el timesheet de Bizneo:
+ * a la izquierda la persona y los resúmenes; a la derecha el apartado, el período, la tira de
+ * cifras y el contenido (la tabla del mes o el calendario del año).
  */
 .asistencia-v2.fa {
   display: grid;
-  grid-template-columns: 320px minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 16px;
   align-items: start;
   min-width: 0;
 }
-@media (max-width: 1100px) {
+@media (max-width: 1000px) {
   .asistencia-v2.fa {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -18,6 +19,7 @@
     order: 2;
   }
 }
+.asistencia-v2 .fa-lado,
 .asistencia-v2 .fa-principal {
   display: flex;
   flex-direction: column;
@@ -42,17 +44,17 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
 }
 .asistencia-v2 .fa-card-cab h3 {
   margin-bottom: 8px;
 }
-/* La persona, arriba de la columna izquierda */
+/* La persona */
 .asistencia-v2 .fa-persona {
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
+  padding-top: 20px;
 }
 .asistencia-v2 .fa-persona .gx-avatar {
   box-shadow: 0 0 0 4px var(--gx-azul-fondo);
@@ -60,25 +62,12 @@
 }
 .asistencia-v2 .fa-persona h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 800;
   color: #00123c;
 }
 .asistencia-v2 .fa-persona p {
   margin: 4px 0 8px;
-  font-size: var(--gx-texto-sm);
-  color: var(--gx-gris);
-}
-/* La barra del mes */
-.asistencia-v2 .fa-barra {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.asistencia-v2 .fa-resumen {
-  margin: 0;
   font-size: var(--gx-texto-sm);
   color: var(--gx-gris);
 }
@@ -102,189 +91,11 @@
 .asistencia-v2 .fa-lnk .pi {
   font-size: 12px;
 }
-.asistencia-v2 .fa-mes {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  border: 1px solid var(--gx-borde);
-  border-radius: var(--gx-radio-caja);
-  background: var(--gx-superficie);
-}
-.asistencia-v2 .fa-mes strong {
-  min-width: 150px;
-  text-align: center;
-  font-size: 15px;
-  font-weight: 800;
-  color: #00123c;
-}
-.asistencia-v2 .fa-ibtn {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--gx-gris);
-  cursor: pointer;
-}
-.asistencia-v2 .fa-ibtn:hover:not(:disabled) {
-  background: var(--gx-fondo);
-}
-.asistencia-v2 .fa-ibtn:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-.asistencia-v2 .fa-btn {
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--gx-borde-control);
-  border-radius: var(--gx-radio-sm);
-  background: var(--gx-superficie);
-  font: inherit;
-  font-size: var(--gx-texto-xs);
-  font-weight: 700;
-  color: var(--gx-texto);
-  cursor: pointer;
-}
-.asistencia-v2 .fa-btn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-/* Las cifras del mes */
-.asistencia-v2 .fa-kpis {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 12px;
-}
-@media (max-width: 1500px) {
-  .asistencia-v2 .fa-kpis {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-@media (max-width: 760px) {
-  .asistencia-v2 .fa-kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-.asistencia-v2 .fa-kpi {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 12px 16px;
-  border: 1px solid var(--gx-borde);
-  border-radius: var(--gx-radio-card);
-  background: var(--gx-superficie);
-  min-width: 0;
-}
-.asistencia-v2 .fa-kpi span {
-  font-size: var(--gx-texto-mini);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--gx-gris);
-}
-.asistencia-v2 .fa-kpi b {
-  font-size: 21px;
-  font-weight: 900;
-  font-variant-numeric: tabular-nums;
-  color: var(--gx-texto);
-  white-space: nowrap;
-}
-.asistencia-v2 .fa-kpi small {
-  font-size: var(--gx-texto-xs);
-  color: var(--gx-gris);
-}
-.asistencia-v2 .fa-kpi em {
-  margin-top: 4px;
-  font-size: var(--gx-texto-xs);
-  font-style: normal;
-  font-weight: 700;
-  color: var(--gx-gris);
-}
-.asistencia-v2 .fa-kpi .fa-lnk {
-  margin-top: 4px;
-  font-size: var(--gx-texto-xs);
-}
-.asistencia-v2 .fa-barra-kpi {
-  display: block;
-  height: 5px;
-  margin-top: 8px;
-  border-radius: 3px;
-  background: var(--gx-fondo);
-  overflow: hidden;
-}
-.asistencia-v2 .fa-barra-kpi > i {
-  display: block;
-  height: 100%;
-  border-radius: 3px;
-  background: var(--gx-azul);
-}
-.asistencia-v2 .fa-pos {
-  color: var(--gx-verde-texto) !important;
-}
-.asistencia-v2 .fa-neg {
-  color: var(--gx-pomo-texto) !important;
-}
-/* Las gráficas */
-.asistencia-v2 .fa-medio {
-  display: grid;
-  grid-template-columns: 3fr 2fr;
-  gap: 14px;
-}
-@media (max-width: 1250px) {
-  .asistencia-v2 .fa-medio {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.asistencia-v2 .fa-grafica {
-  padding-bottom: 10px;
-}
-.asistencia-v2 .fa-leyenda {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  font-size: var(--gx-texto-xs);
-  color: var(--gx-gris);
-}
-.asistencia-v2 .fa-sw {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-left: 6px;
-  border-radius: 3px;
-}
-.asistencia-v2 .fa-sw:first-child {
-  margin-left: 0;
-}
-.asistencia-v2 .fa-sw-azul {
-  background: #0b4db5;
-}
-.asistencia-v2 .fa-sw-claro {
-  background: #8fb0e6;
-}
-.asistencia-v2 .fa-sw-naranja {
-  background: var(--gx-naranja);
-}
-.asistencia-v2 .fa-sw-linea {
-  height: 0;
-  border-top: 2px dashed var(--gx-gris-claro);
-  border-radius: 0;
-}
-/* La columna izquierda */
-.asistencia-v2 .fa-lado {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-width: 0;
-}
-/* Listas con punto, texto y número */
+/* Listas: ícono o cuadro de color, texto y número */
 .asistencia-v2 .fa-lista {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 9px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -303,45 +114,68 @@
 .asistencia-v2 .fa-lista li b {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .asistencia-v2 .fa-lista .fa-apagado span,
 .asistencia-v2 .fa-lista .fa-apagado b,
 .asistencia-v2 .fa-lista .fa-apagado .fa-ico {
-  color: var(--gx-gris-claro);
-}
-.asistencia-v2 .fa-lista .fa-apagado .fa-punto {
-  opacity: 0.35;
-}
-.asistencia-v2 .fa-punto {
-  width: 10px;
-  height: 10px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--gx-gris-claro);
-}
-.asistencia-v2 .fa-punto-amarillo {
-  background: var(--gx-amarillo);
-}
-.asistencia-v2 .fa-punto-naranja {
-  background: var(--gx-naranja);
-}
-.asistencia-v2 .fa-punto-rojo {
-  background: var(--gx-rojo);
-}
-.asistencia-v2 .fa-punto-verde {
-  background: var(--gx-verde);
-}
-.asistencia-v2 .fa-punto-azul {
-  background: var(--gx-azul);
-}
-.asistencia-v2 .fa-punto-gris {
-  background: var(--gx-gris-claro);
+  color: var(--gx-gris-claro) !important;
 }
 .asistencia-v2 .fa-ico {
-  width: 10px;
+  width: 16px;
   flex: none;
-  font-size: 13px;
+  text-align: center;
+  font-size: 14px;
   color: var(--gx-gris);
+}
+.asistencia-v2 .fa-ico-amarillo {
+  color: var(--gx-amarillo-icono);
+}
+.asistencia-v2 .fa-ico-naranja {
+  color: var(--gx-naranja);
+}
+.asistencia-v2 .fa-ico-rojo {
+  color: var(--gx-rojo);
+}
+.asistencia-v2 .fa-ico-verde {
+  color: var(--gx-verde);
+}
+.asistencia-v2 .fa-ico-azul {
+  color: var(--gx-azul);
+}
+.asistencia-v2 .fa-ico-gris {
+  color: var(--gx-gris-claro);
+}
+/* Los tipos de ausencia: un cuadro de color (en las listas, la leyenda y el calendario) */
+.asistencia-v2 .fa-cuadro {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 4px;
+  border: 1px solid rgb(0 0 0 / 0.08);
+  background: #e9e7e2;
+}
+.asistencia-v2 .fa-tipo-vacacion {
+  background: #d6f1dc;
+}
+.asistencia-v2 .fa-tipo-acuenta {
+  background: #d2edef;
+}
+.asistencia-v2 .fa-tipo-goce {
+  background: #dbe6fa;
+}
+.asistencia-v2 .fa-tipo-singoce {
+  background: #fde6c6;
+}
+.asistencia-v2 .fa-tipo-licencia {
+  background: #fadadd;
+}
+.asistencia-v2 .fa-tipo-otro {
+  background: #e9e7e2;
+}
+.asistencia-v2 .fa-tipo-feriado {
+  background: #fff1bf;
 }
 .asistencia-v2 .fa-nota {
   margin: 0;
@@ -366,16 +200,180 @@
   gap: 6px;
   margin-top: 8px;
 }
-/* La lectura del mes en palabras */
-.asistencia-v2 .fa-lecturas {
+/* La barra: el apartado, el mes y la tira de cifras */
+.asistencia-v2 .fa-barra {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.asistencia-v2 .fa-barra-izq {
+  display: flex;
+  align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
+}
+.asistencia-v2 .fa-apartados {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--gx-borde);
+  border-radius: 12px;
+  background: var(--gx-superficie);
+}
+.asistencia-v2 .fa-apartados button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font: inherit;
+  font-size: var(--gx-texto-sm);
+  font-weight: 700;
+  color: var(--gx-gris);
+  cursor: pointer;
+}
+.asistencia-v2 .fa-apartados button .pi {
+  font-size: 13px;
+}
+.asistencia-v2 .fa-apartados button.fa-activo {
+  background: #00123c;
+  color: #ffffff;
+}
+.asistencia-v2 .fa-mes {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px;
+  border: 1px solid var(--gx-borde);
+  border-radius: 12px;
+  background: var(--gx-superficie);
+}
+.asistencia-v2 .fa-mes strong {
+  min-width: 140px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 800;
+  color: #00123c;
+}
+.asistencia-v2 .fa-ibtn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--gx-gris);
+  cursor: pointer;
+}
+.asistencia-v2 .fa-ibtn:hover:not(:disabled) {
+  background: var(--gx-fondo);
+}
+.asistencia-v2 .fa-ibtn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.asistencia-v2 .fa-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--gx-borde);
+  border-radius: 12px;
+  background: var(--gx-superficie);
+  font: inherit;
+  font-size: var(--gx-texto-sm);
+  font-weight: 700;
+  color: var(--gx-texto);
+  text-decoration: none;
+  cursor: pointer;
+}
+.asistencia-v2 .fa-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.asistencia-v2 .fa-btn-primario {
+  border-color: #00123c;
+  background: #00123c;
+  color: #ffffff;
+}
+.asistencia-v2 .fa-btn .pi {
+  font-size: 13px;
+}
+/* La tira de cifras, como la de Bizneo: un solo marco con segmentos */
+.asistencia-v2 .fa-tira {
+  display: flex;
+  border: 1px solid var(--gx-borde);
+  border-radius: 12px;
+  background: var(--gx-superficie);
+}
+.asistencia-v2 .fa-tira > div {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 8px 16px;
+  border-left: 1px solid var(--gx-linea);
+  white-space: nowrap;
+}
+.asistencia-v2 .fa-tira > div:first-child {
+  border-left: 0;
+}
+.asistencia-v2 .fa-tira b {
+  font-size: 17px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--gx-texto);
+}
+.asistencia-v2 .fa-tira span {
+  font-size: var(--gx-texto-xs);
+  color: var(--gx-gris);
+}
+.asistencia-v2 .fa-pos {
+  color: var(--gx-verde-texto) !important;
+}
+.asistencia-v2 .fa-neg {
+  color: var(--gx-pomo-texto) !important;
+}
+/* El período y las acciones */
+.asistencia-v2 .fa-periodo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 38px;
+}
+.asistencia-v2 .fa-periodo p {
+  margin: 0;
+  font-size: var(--gx-texto-sm);
+  font-weight: 700;
+  color: var(--gx-texto);
+}
+.asistencia-v2 .fa-acciones {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* El informe rápido */
+.asistencia-v2 .fa-lecturas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 24px;
   margin: 0;
   padding: 0;
   list-style: none;
   font-size: var(--gx-texto-sm);
   color: var(--gx-texto);
+}
+@media (max-width: 1250px) {
+  .asistencia-v2 .fa-lecturas {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .asistencia-v2 .fa-lecturas li {
   display: flex;
@@ -388,50 +386,6 @@
   margin-top: 2px;
   font-size: 14px;
 }
-.asistencia-v2 .fa-lectura-rojo .pi {
-  color: var(--gx-rojo);
-}
-.asistencia-v2 .fa-lectura-naranja .pi {
-  color: var(--gx-naranja);
-}
-.asistencia-v2 .fa-lectura-amarillo .pi {
-  color: var(--gx-amarillo-icono);
-}
-.asistencia-v2 .fa-lectura-verde .pi {
-  color: var(--gx-verde);
-}
-.asistencia-v2 .fa-lectura-azul .pi {
-  color: var(--gx-azul);
-}
-.asistencia-v2 .fa-lectura-gris .pi {
-  color: var(--gx-gris-claro);
-}
-/* Por día de la semana */
-.asistencia-v2 .fa-semana {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--gx-texto-xs);
-}
-.asistencia-v2 .fa-semana th {
-  padding: 0 4px 6px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  text-align: center;
-  color: var(--gx-gris);
-}
-.asistencia-v2 .fa-semana td {
-  padding: 4px;
-  border-top: 1px solid var(--gx-linea);
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  color: var(--gx-texto);
-}
-.asistencia-v2 .fa-semana .fa-semana-dia {
-  text-align: left;
-  font-weight: 800;
-}
 /* La tabla del mes */
 .asistencia-v2 .fa-card-tabla {
   padding: 0;
@@ -443,19 +397,16 @@
   font-size: var(--gx-texto-sm);
 }
 .asistencia-v2 .fa-tabla th {
-  padding: 8px 10px;
+  padding: 10px 12px;
   border-bottom: 1px solid var(--gx-linea);
-  background: var(--gx-fondo);
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: 0.05em;
+  font-size: 12px;
+  font-weight: 700;
   line-height: 1.2;
-  text-transform: uppercase;
   text-align: left;
   color: var(--gx-gris);
 }
 .asistencia-v2 .fa-tabla td {
-  padding: 7px 10px;
+  padding: 9px 12px;
   border-bottom: 1px solid var(--gx-linea);
   color: var(--gx-texto);
   vertical-align: middle;
@@ -471,15 +422,14 @@
 }
 .asistencia-v2 .fa-tabla .fa-num {
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
   white-space: nowrap;
 }
 .asistencia-v2 .fa-tabla .fa-vacio {
   color: var(--gx-gris-claro);
-  font-weight: 400;
 }
 .asistencia-v2 .fa-tabla .fa-cel {
   color: var(--gx-azul);
+  font-weight: 700;
 }
 .asistencia-v2 .fa-tabla .fa-cel .pi {
   margin-left: 4px;
@@ -491,31 +441,19 @@
   color: var(--gx-gris);
 }
 .asistencia-v2 .fa-col-dia b {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 800;
   color: var(--gx-texto);
   margin-right: 4px;
 }
 .asistencia-v2 .fa-col-ico {
-  width: 104px;
+  width: 96px;
   text-align: right;
   white-space: nowrap;
 }
 .asistencia-v2 .fa-col-ico .pi {
   margin-left: 7px;
   font-size: 14px;
-}
-.asistencia-v2 .fa-ico-amarillo {
-  color: var(--gx-amarillo-icono);
-}
-.asistencia-v2 .fa-ico-naranja {
-  color: var(--gx-naranja);
-}
-.asistencia-v2 .fa-ico-azul {
-  color: var(--gx-azul);
-}
-.asistencia-v2 .fa-ico-verde {
-  color: var(--gx-verde);
 }
 .asistencia-v2 .fa-sub {
   display: block;
@@ -524,68 +462,21 @@
 }
 .asistencia-v2 .fa-nota-fila {
   color: var(--gx-gris);
-  font-weight: 600;
-}
-/* La jornada en miniatura: la banda del horario y lo trabajado */
-.asistencia-v2 .fa-col-linea {
-  width: 150px;
-  min-width: 110px;
-}
-.asistencia-v2 .fa-linea {
-  position: relative;
-  height: 10px;
-  border-radius: 5px;
-  background: var(--gx-fondo);
-}
-.asistencia-v2 .fa-banda,
-.asistencia-v2 .fa-trabajo,
-.asistencia-v2 .fa-tick {
-  position: absolute;
-  top: 0;
-  display: block;
-}
-.asistencia-v2 .fa-banda {
-  height: 10px;
-  border-radius: 5px;
-  background: #dbe6fa;
-}
-.asistencia-v2 .fa-trabajo {
-  top: 2px;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--gx-azul);
-  opacity: 0.85;
-}
-.asistencia-v2 .fa-tick {
-  top: -1px;
-  width: 2px;
-  height: 12px;
-  margin-left: -1px;
-  border-radius: 1px;
-  background: #00123c;
-  opacity: 0.6;
 }
 .asistencia-v2 .fa-fila-libre td,
 .asistencia-v2 .fa-fila-feriado td,
 .asistencia-v2 .fa-fila-permiso td,
 .asistencia-v2 .fa-fila-futuro td {
-  background: #fbfbfa;
+  background: #fafaf8;
 }
 .asistencia-v2 .fa-fila-libre .fa-col-dia b,
-.asistencia-v2 .fa-fila-futuro .fa-col-dia b {
-  color: var(--gx-gris-claro);
+.asistencia-v2 .fa-fila-futuro .fa-col-dia b,
+.asistencia-v2 .fa-fila-feriado .fa-col-dia b,
+.asistencia-v2 .fa-fila-permiso .fa-col-dia b {
+  color: var(--gx-gris);
 }
-.asistencia-v2 .fa-fila-feriado td {
-  background: #fff8e6;
-}
-.asistencia-v2 .fa-fila-permiso td {
-  background: #f1ecff;
-}
-.asistencia-v2 .fa-fila-falta td {
-  background: #fff5f5;
-}
-.asistencia-v2 .fa-fila-revisar td {
-  background: #fff4e8;
+.asistencia-v2 .fa-fila-falta .fa-nota-fila {
+  font-weight: 700;
 }
 .asistencia-v2 .fa-clic {
   cursor: pointer;
@@ -596,6 +487,111 @@
 .asistencia-v2 .fa-clic:focus-visible {
   outline: 2px solid var(--gx-azul);
   outline-offset: -2px;
+}
+/* El calendario del año */
+.asistencia-v2 .fa-card-cal {
+  padding: 20px 22px;
+}
+.asistencia-v2 .fa-anio {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px 32px;
+}
+@media (max-width: 1250px) {
+  .asistencia-v2 .fa-anio {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .asistencia-v2 .fa-anio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.asistencia-v2 .fa-mes-cal h4 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #00123c;
+}
+.asistencia-v2 .fa-cal-grilla {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px 2px;
+}
+.asistencia-v2 .fa-cal-sem {
+  padding-bottom: 2px;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--gx-gris-claro);
+}
+.asistencia-v2 .fa-cal-dia {
+  display: grid;
+  place-items: center;
+  height: 28px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--gx-texto);
+}
+.asistencia-v2 .fa-cal-dia.fa-cal-libre {
+  color: var(--gx-gris-claro);
+}
+.asistencia-v2 .fa-cal-dia.fa-cal-hoy {
+  box-shadow: inset 0 0 0 2px #00123c;
+  font-weight: 800;
+}
+.asistencia-v2 .fa-cal-dia[class*='fa-tipo-'] {
+  font-weight: 700;
+  color: var(--gx-texto);
+}
+.asistencia-v2 .fa-cal-leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--gx-linea);
+  font-size: var(--gx-texto-xs);
+  color: var(--gx-gris);
+}
+.asistencia-v2 .fa-cal-leyenda span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* Las ausencias del año como tramos */
+.asistencia-v2 .fa-tramos {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--gx-texto-sm);
+}
+.asistencia-v2 .fa-tramos li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--gx-linea);
+}
+.asistencia-v2 .fa-tramos li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.asistencia-v2 .fa-tramo-fecha {
+  min-width: 150px;
+  font-weight: 700;
+  color: var(--gx-texto);
+}
+.asistencia-v2 .fa-tramo-texto {
+  flex: 1;
+  color: var(--gx-gris);
+}
+.asistencia-v2 .fa-tramos b {
+  font-weight: 800;
+  white-space: nowrap;
 }
 /* El día (el modal) */
 .fa-dia {
