@@ -5,6 +5,7 @@
 } @else {
   @let e = emp()!;
 
+  <div class="fa-pagina">
   <div class="no-print mb-3">
     <p-button label="Volver" icon="pi pi-arrow-left" [text]="true" (onClick)="volver()" />
   </div>
@@ -44,4 +45,5 @@
     [esperados]="editEsperados()"
     (cambio)="recargar()"
   />
+  </div>
 }

@@ -4,6 +4,11 @@
  * a la izquierda la persona y los resúmenes; a la derecha el apartado, el período, la tira de
  * cifras y el contenido (la tabla del mes o el calendario del año).
  */
+/* En pantallas muy anchas la ficha no se estira: hasta 1400 px, centrada (igual que Mi perfil) */
+.fa-pagina {
+  max-width: 1400px;
+  margin: 0 auto;
+}
 .asistencia-v2.fa {
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr);

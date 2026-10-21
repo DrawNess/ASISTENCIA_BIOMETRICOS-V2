@@ -27,6 +27,7 @@ import { FichaAsistencia } from '../reportes/ficha-asistencia';
         <app-ficha-trabajador />
       </div>
     } @else if (emp(); as e) {
+      <div class="fa-pagina">
       <app-ficha-asistencia
         modo="propio"
         [conDatos]="true"
@@ -45,6 +46,7 @@ import { FichaAsistencia } from '../reportes/ficha-asistencia';
           </app-ficha-trabajador>
         </div>
       </app-ficha-asistencia>
+      </div>
     } @else if (cargando()) {
       <div class="gx-card text-gx-muted py-12 text-center">Cargando…</div>
     } @else {
