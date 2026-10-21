@@ -158,6 +158,8 @@ export class Shell implements OnInit, OnDestroy {
       ['/agenda', '/inicio', '/configuracion', '/anuncios', '/mi-asistencia', '/mi-perfil', '/mi-equipo'].some((r) => this.rutaActual().startsWith(r)) ||
       // El directorio de Empleados y la página de cada persona (pestañas) usan todo el ancho (ADR-079)
       /^\/empleados(\?|$)/.test(this.rutaActual()) ||
+      // La ficha de asistencia de una persona en Reportes usa todo el ancho (ADR-081)
+      /^\/reportes\/empleado\/\d+(\?|$)/.test(this.rutaActual()) ||
       /^\/empleados\/\d+/.test(this.rutaActual()) ||
       // Permisos y Vacaciones v2 (ADR-060): todo lo de /permisos usa el ancho completo
       this.rutaActual().startsWith('/permisos') ||

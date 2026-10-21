@@ -4031,3 +4031,29 @@ tiempo" cuando `retrasoMin` es 0); si algún día se quiere la cifra en el
 Inicio o en el ERP, habrá que moverla al motor. Las fotos del celular se
 piden una por una (`GET /marcas-fuera/:id`) al abrir el día, nunca al
 cargar el mes.
+
+**Addendum (2026-10-21, misma tarde).** El usuario pidió usar toda la
+pantalla, las cuatro marcas en la tabla ("entrada almuerzo y salida
+almuerzo, como nosotros tenemos") y "datos buenos, capaz una gráfica",
+con análisis que sirvan. La ficha en pantalla quedó a todo el ancho
+(`pantallaCompleta` en el shell): una cabecera con la persona y el mes;
+seis cifras (puntualidad, horas trabajadas sobre esperadas con barra,
+balance, atraso acumulado, minutos perdidos con enlace a Descuentos, y a
+qué hora llega y sale respecto a su horario de siempre), cada una
+comparada con el mes anterior cuando los dos meses tienen al menos tres
+días marcados (la web pide el mes anterior aparte); dos gráficas con el
+chart.js que ya usa el Dashboard: "Horas por día" (barras contra la
+línea punteada de lo esperado; en naranja los días para revisar) y "A
+qué hora llega y sale" (puntos de minutos respecto al horario, entrada
+llena y salida hueca, rojo cuando el motor contó atraso o salida
+temprana); la tabla con Entrada, Salida almuerzo, Entrada almuerzo y
+Salida (en rojo la marca que se desvió, en azul la del celular), horas,
+balance y la **jornada en miniatura** (la banda del horario y encima lo
+trabajado, con una raya por marca); y al lado "Lo que se ve este mes":
+frases armadas con reglas (días seguidos sin marcas, días para revisar,
+vuelve tarde del almuerzo, el día flojo de la semana, a qué hora llega
+y sale, racha a tiempo, contra el mes anterior, marcas del celular),
+"Días con observaciones" (también el almuerzo), "Por día de la semana"
+(días, a tiempo, tarde, sin marcas, hora de llegada), ausencias, dónde
+marcó y observaciones. El horario "de siempre" es el más repetido del
+mes, no el promedio, para que los sábados cortos no lo corran.
