@@ -84,6 +84,7 @@ interface MiFichaDto {
             <a class="fa-btn" routerLink="/agenda"><i class="pi pi-calendar"></i> Agenda</a>
             <a class="fa-btn" routerLink="/permisos"><i class="pi pi-inbox"></i> Solicitudes</a>
             <a class="fa-btn fa-btn-verde" href="#celular"><i class="pi pi-mobile"></i> Celular para marcar</a>
+            <a class="fa-btn" routerLink="/app"><i class="pi pi-download"></i> Instalar la app</a>
           </div>
         </section>
 

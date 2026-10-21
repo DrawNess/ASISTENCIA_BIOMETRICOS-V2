@@ -10,6 +10,16 @@
 	handle /iclock/* {
 		reverse_proxy receptor:8000
 	}
+	# La app del celular (APK) y su app.json, para instalarla desde /app (ADR-083).
+	# Los archivos viven fuera de la imagen, en el volumen /srv/descargas.
+	handle_path /descargas/* {
+		root * /srv/descargas
+		@apk path *.apk
+		header @apk Content-Type application/vnd.android.package-archive
+		header @apk Content-Disposition "attachment"
+		header Cache-Control "no-cache, must-revalidate"
+		file_server
+	}
 	handle {
 		root * /srv
 		try_files {path} /index.html

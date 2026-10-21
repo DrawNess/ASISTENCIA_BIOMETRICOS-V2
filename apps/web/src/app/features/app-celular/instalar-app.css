@@ -1,0 +1,287 @@
+/* /app · instalar la app del celular (ADR-083). Página pública, sin el shell. */
+.ia {
+  --azul: #0b4db5;
+  --marino: #00123c;
+  --tinta: #25262b;
+  --gris: #6e6d73;
+  --borde: #e8e6e1;
+  --fondo: #f4f6fa;
+  min-height: 100dvh;
+  padding: 20px clamp(16px, 4vw, 48px) 32px;
+  background: var(--fondo);
+  color: var(--tinta);
+  font-family: 'Nunito Sans', system-ui, sans-serif;
+}
+.ia-cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+.ia-cab img {
+  width: 224px;
+  height: auto;
+}
+.ia-lnk {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--azul);
+  cursor: pointer;
+}
+.ia-lnk:hover {
+  text-decoration: underline;
+}
+.ia-portada {
+  max-width: 1180px;
+  margin: 36px auto 24px;
+}
+.ia-eti {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--azul);
+}
+.ia h1 {
+  margin: 0;
+  font-size: clamp(30px, 4vw, 44px);
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  color: var(--marino);
+}
+.ia-sub {
+  margin: 12px 0 0;
+  max-width: 720px;
+  font-size: 17px;
+  line-height: 1.5;
+  color: var(--gris);
+}
+.ia-cuerpo {
+  display: grid;
+  grid-template-columns: 400px minmax(0, 1fr);
+  gap: 20px;
+  max-width: 1180px;
+  margin: 0 auto;
+  align-items: start;
+}
+.ia-card {
+  background: #fff;
+  border: 1px solid var(--borde);
+  border-radius: 18px;
+  padding: 22px 24px 24px;
+}
+.ia h2 {
+  margin: 0 0 14px;
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--marino);
+}
+.ia-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 54px;
+  border-radius: 14px;
+  background: var(--azul);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 800;
+  text-decoration: none;
+}
+.ia-btn:hover {
+  background: #083a8a;
+}
+.ia-btn .pi {
+  font-size: 22px;
+}
+.ia-datos {
+  margin: 12px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--gris);
+}
+.ia-novedades-t {
+  margin: 16px 0 4px;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gris);
+}
+.ia-novedades {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.ia-qr {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--borde);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--gris);
+}
+.ia-qr img {
+  flex: none;
+  width: 132px;
+  height: 132px;
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  padding: 6px;
+  background: #fff;
+}
+.ia-qr p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ia-qr b {
+  color: var(--tinta);
+}
+.ia-iphone {
+  margin: 18px 0 0;
+  font-size: 14px;
+  color: var(--gris);
+}
+.ia-iphone .pi {
+  margin-right: 4px;
+}
+.ia-aviso {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fff1bf;
+  color: #4a3a00;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.ia-pasos ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: paso;
+}
+.ia-pasos li {
+  position: relative;
+  padding: 12px 0 12px 48px;
+  border-top: 1px solid var(--borde);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.ia-pasos li::before {
+  counter-increment: paso;
+  content: counter(paso);
+  position: absolute;
+  left: 0;
+  top: 12px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #e3edff;
+  color: var(--azul);
+  font-size: 15px;
+  font-weight: 900;
+}
+.ia-pasos li > b:first-child {
+  display: block;
+  color: var(--marino);
+  font-weight: 900;
+}
+.ia-pasos q {
+  font-style: italic;
+  quotes: '“' '”';
+}
+.ia-ayuda {
+  margin: 14px 0 0;
+  font-size: 14px;
+  color: var(--gris);
+}
+.ia-ayuda a {
+  color: var(--azul);
+  font-weight: 700;
+}
+.ia-pie {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  max-width: 1180px;
+  margin: 28px auto 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(0, 18, 60, 0.4);
+}
+.ia-pie .ia-lnk {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+@media (max-width: 900px) {
+  .ia-cuerpo {
+    grid-template-columns: 1fr;
+  }
+  /* en el celular ya estás en la página: el QR no hace falta */
+  .ia-qr {
+    display: none;
+  }
+}
+
+@media print {
+  .ia {
+    padding: 0;
+    background: #fff;
+  }
+  .ia-no-print {
+    display: none;
+  }
+  .ia-portada {
+    margin: 18px auto 14px;
+  }
+  .ia-cuerpo {
+    grid-template-columns: 300px 1fr;
+    gap: 14px;
+  }
+  .ia-card {
+    border-color: #ccc;
+    padding: 14px 16px;
+  }
+  .ia-btn {
+    height: 40px;
+    font-size: 14px;
+    color: #fff !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .ia-aviso,
+  .ia-pasos li::before,
+  .ia-btn {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .ia-pasos li {
+    font-size: 12.5px;
+    padding: 8px 0 8px 40px;
+  }
+  .ia-qr {
+    display: flex;
+  }
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+}

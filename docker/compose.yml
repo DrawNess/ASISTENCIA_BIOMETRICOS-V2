@@ -89,6 +89,10 @@ services:
     restart: unless-stopped
     ports:
       - '${WEB_PORT:-8081}:80'
+    volumes:
+      # El APK de la app y su app.json (ADR-083): una carpeta fuera del repo,
+      # servida en /descargas/. Por defecto ../../descargas (al lado del repo).
+      - ${DESCARGAS_DIR:-../../descargas}:/srv/descargas:ro
     depends_on:
       api:
         condition: service_healthy

@@ -1,0 +1,77 @@
+<main class="ia">
+  <header class="ia-cab">
+    <img src="/logo-gemmatex.png" alt="Gemmatex" width="224" height="42" />
+    <a routerLink="/login" class="ia-lnk ia-no-print">Iniciar sesión en la web</a>
+  </header>
+
+  <section class="ia-portada">
+    <div>
+      <p class="ia-eti">Gemmatex Asistencia · la app del celular</p>
+      <h1>Instala la app en tu celular</h1>
+      <p class="ia-sub">Marca tu asistencia, mira tu día, pide permisos y vacaciones, y entérate de los anuncios. Es la misma cuenta que usas en la web.</p>
+    </div>
+  </section>
+
+  <div class="ia-cuerpo">
+    <!-- Descargar -->
+    <section class="ia-card ia-descarga">
+      <h2>1 · Descarga</h2>
+      <a class="ia-btn" [href]="archivo()" download>
+        <i class="pi pi-android"></i>
+        Descargar para Android
+      </a>
+      @if (info(); as i) {
+        <p class="ia-datos">
+          Versión {{ i.version }}@if (i.tamanoMb) { · {{ i.tamanoMb }} MB}@if (i.fecha) { · {{ fechaBonita(i.fecha) }}}@if (i.android) {<br />Para Android {{ i.android }}}
+        </p>
+        @if (i.novedades?.length) {
+          <p class="ia-novedades-t">Qué tiene de nuevo</p>
+          <ul class="ia-novedades">
+            @for (n of i.novedades; track n) {
+              <li>{{ n }}</li>
+            }
+          </ul>
+        }
+      }
+      <div class="ia-qr">
+        <img src="/qr-app.svg" alt="Código QR con el enlace a esta página" width="132" height="132" />
+        <p>Desde la computadora: apunta la cámara del celular a este código y abre el enlace.<br /><b>{{ enlace }}</b></p>
+      </div>
+      <p class="ia-iphone"><i class="pi pi-apple"></i> <b>iPhone:</b> en preparación. Te avisamos por un anuncio cuando esté.</p>
+    </section>
+
+    <!-- Pasos -->
+    <section class="ia-card ia-pasos">
+      <h2>2 · Instala</h2>
+      <p class="ia-aviso">Android muestra avisos de seguridad porque la app no viene de Play Store. Son normales: es la app de Gemmatex. Sigue estos pasos una sola vez.</p>
+      <ol>
+        <li>
+          <b>Abre el archivo descargado.</b>
+          Toca la descarga en la notificación, o entra a <i>Archivos → Descargas</i> y toca <i>gemmatex-asistencia.apk</i>. Si el navegador pregunta <q>¿Descargar de todos modos?</q>, toca <b>Descargar</b>.
+        </li>
+        <li>
+          <b>Permite instalar desde esta fuente.</b>
+          La primera vez aparece <q>Por tu seguridad, tu teléfono no puede instalar aplicaciones desconocidas de esta fuente</q>. Toca <b>Configuración</b> (o <b>Ajustes</b>), activa <b>Permitir de esta fuente</b> y vuelve atrás.
+        </li>
+        <li>
+          <b>Toca Instalar.</b>
+          Si Play Protect dice <q>¿Instalar app desconocida?</q> o <q>Esta app no se verificó</q>, toca <b>Más detalles</b> y después <b>Instalar de todos modos</b>.
+        </li>
+        <li>
+          <b>Entra con tu cuenta.</b>
+          Abre <i>Gemmatex Asistencia</i> y escribe tu correo y tu contraseña, los mismos de la web. Cuando te pida <b>ubicación</b> y <b>cámara</b>, acepta: se usan solo cuando marcas fuera de la oficina.
+        </li>
+        <li>
+          <b>Para actualizar.</b>
+          Cuando te avisemos de una versión nueva, vuelve a esta página, descarga e instala encima. No hace falta desinstalar y no pierdes nada.
+        </li>
+      </ol>
+      <p class="ia-ayuda">¿Algo no salió? Escríbele a Sistemas: <a href="mailto:sistemas@gemmatex.com.bo">sistemas&#64;gemmatex.com.bo</a></p>
+    </section>
+  </div>
+
+  <footer class="ia-pie">
+    <span>Gemmatex · Asistencia</span>
+    <button type="button" class="ia-lnk ia-no-print" (click)="imprimir()"><i class="pi pi-print"></i> Imprimir esta guía</button>
+  </footer>
+</main>

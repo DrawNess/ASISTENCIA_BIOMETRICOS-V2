@@ -8,6 +8,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/login/login').then((m) => m.Login),
   },
   {
+    // Pública: instalar la app del celular (descarga el APK y explica los pasos; ADR-083)
+    path: 'app',
+    loadComponent: () => import('./features/app-celular/instalar-app').then((m) => m.InstalarApp),
+  },
+  {
     path: '',
     canActivate: [authGuard],
     loadComponent: () => import('./core/shell/shell').then((m) => m.Shell),

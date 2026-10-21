@@ -4152,3 +4152,32 @@ persona para el admin.
 **Consecuencias.** ADR-055 y ADR-058 quedan corregidos en esto. Si RR.HH.
 (sin ser admin) tuviera que ver sueldos, habría que cambiar el permiso
 `sueldos.ver` de "solo admin" a delegable: es otra decisión.
+
+## ADR-083 · La app del celular se instala por APK desde nuestra web, con la guía de las pantallas de seguridad (2026-10-21)
+
+**Contexto.** La app Android se repartía como archivo APK por mensaje. Al instalarla,
+Android muestra "no puede instalar aplicaciones desconocidas de esta fuente" y Play
+Protect pregunta "¿Instalar app desconocida?"; cada persona tropezaba con esas
+pantallas sin saber qué tocar. Se evaluaron Firebase App Distribution (gratis, pero
+las pantallas siguen), Google Play con cuenta de organización (USD 25, pruebas
+internas y después producción, sin pantallas) y, para el iPhone, TestFlight o App
+Store no listado (USD 99/año). El usuario decidió seguir con el APK por ahora.
+
+**Decisión.**
+- Una página pública en la web, `/app`, con el botón de descarga, la versión
+  (`/descargas/app.json`), el código QR del enlace y los pasos con el texto exacto
+  de cada pantalla de seguridad; se imprime como afiche. Enlace desde Mi perfil.
+- Caddy sirve `/descargas/*` desde el volumen `/srv/descargas` (carpeta fuera del
+  repo, `DESCARGAS_DIR`, por defecto `../../descargas`): el APK no entra en la imagen
+  ni en git, y publicar una versión es copiar dos archivos (docs/32).
+- El nombre del APK no cambia (`gemmatex-asistencia.apk`) para que el enlace y el
+  QR sirvan siempre; la versión se lee de `app.json`.
+
+**Consecuencias.** Las pantallas de seguridad siguen (son de Android, no de la
+app), pero cada persona sabe qué tocar y por qué. Cuando se quiera quitarlas, el
+camino es Play Console (organización, pruebas internas → producción con inicio de
+sesión) y, para el iPhone, el Apple Developer Program; Firebase App Distribution
+queda solo para probar versiones antes de publicarlas. Google anunció desarrollador
+verificado también fuera de la tienda (2026 en algunos países, 2027 en el resto):
+la cuenta de Play será necesaria igual.
+
