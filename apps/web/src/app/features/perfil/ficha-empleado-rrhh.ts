@@ -13,10 +13,16 @@ import { CelularPersona } from '../marcas-fuera/celular-persona';
   selector: 'app-ficha-empleado-rrhh',
   imports: [FichaTrabajador, CelularPersona],
   template: `
-    <app-ficha-trabajador [empleadoId]="empleadoId" [sinCabecera]="true">
-      <!-- Las marcas de hoy, las del celular del mes y desde qué celular marca (ADR-066) -->
-      <app-celular-persona despuesDeCabecera [empleadoId]="empleadoId" />
-    </app-ficha-trabajador>
+    <!-- Compacta como en Mi perfil (propuesta A, 2026-10-21): dos columnas y filas "dato · valor" -->
+    <div class="fa-datos">
+      <div class="perfil-v2">
+        <app-ficha-trabajador [empleadoId]="empleadoId" [sinCabecera]="true" />
+        <!-- Las marcas de hoy, las del celular del mes y desde qué celular marca (ADR-066) -->
+        <div class="fa-card fa-celular">
+          <app-celular-persona [empleadoId]="empleadoId" />
+        </div>
+      </div>
+    </div>
   `,
 })
 export class FichaEmpleadoRrhh {

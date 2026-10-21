@@ -7,7 +7,8 @@
   <!-- Columna izquierda: la persona y los resúmenes -->
   <aside class="fa-lado">
     <section class="fa-card fa-persona">
-      <app-avatar [nombre]="e.nombre" [fotoUrl]="e.fotoUrl" [tam]="76" />
+      <app-avatar [nombre]="e.nombre" [fotoUrl]="e.fotoUrl" [tam]="84" />
+      <ng-content select="[bajoFoto]" />
       <h2>{{ nombreBonito() }}</h2>
       @if (cargo()) {<p class="fa-cargo">{{ cargo() }}</p>}
       <p>{{ e.area ?? 'Sin área' }} · {{ e.sucursal }} · ID {{ e.pin }}</p>
@@ -18,10 +19,8 @@
     </section>
 
     @if (v === 'datos') {
-      <section class="fa-card">
-        <h3>Tu perfil</h3>
-        <p class="fa-nota">Tus datos personales, de contacto y laborales. Lo que puedes cambiar lleva "Editar"; el cargo, la fecha de ingreso y el contrato los administra RR.HH.</p>
-      </section>
+      <!-- Lo que el padre quiera al lado de los datos: "De un vistazo", accesos… -->
+      <ng-content select="[ladoDatos]" />
     } @else if (v === 'asistencia') {
       <section class="fa-card">
         <h3>Días con observaciones</h3>
@@ -186,6 +185,9 @@
     }
 
     @if (v === 'datos') {
+      @if (notaDatos()) {
+        <div class="fa-periodo"><p class="fa-nota-datos">{{ notaDatos() }}</p></div>
+      }
       <div class="fa-datos"><ng-content /></div>
     } @else if (v === 'asistencia') {
       <section class="fa-card fa-card-tabla">

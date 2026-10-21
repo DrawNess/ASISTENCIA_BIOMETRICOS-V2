@@ -35,130 +35,95 @@ interface Pestana {
   selector: 'app-empleado-pagina',
   imports: [RouterLink, RouterLinkActive, RouterOutlet, FormsModule, ButtonModule, DialogModule, SelectModule, Avatar, EncuadreFoto],
   template: `
-    <div class="perfil-v2">
+    <!-- Propuesta A (2026-10-21, ADR-081): la persona y lo de un vistazo a la izquierda, las pestañas a la derecha -->
+    <div class="fa-pagina perfil-v2">
       <a class="ep-volver" routerLink="/empleados"><i class="pi pi-arrow-left"></i> Empleados</a>
-      <section class="pf-card ep-cab">
-        @if (gestiona) {
-          <!-- Lo rápido (2026-10-20): estado, sucursal y área sin entrar a las pestañas -->
-          <button type="button" class="ep-rapido" title="Editar datos rápidos: estado, sucursal y área" aria-label="Editar datos rápidos" (click)="abrirRapido()"><i class="pi pi-pencil"></i></button>
-        }
-        @if (ficha(); as d) {
-          @let f = d.ficha;
-          <div class="ep-arriba">
-            <div class="ep-foto">
-              <app-avatar [nombre]="d.nombre" [fotoUrl]="f?.fotoUrl ?? null" [tam]="96" />
+      <div class="asistencia-v2 fa">
+        <aside class="fa-lado">
+          @if (ficha(); as d) {
+            @let f = d.ficha;
+            <section class="fa-card fa-persona">
+              <app-avatar [nombre]="d.nombre" [fotoUrl]="f?.fotoUrl ?? null" [tam]="84" />
               @if (puedeFoto) {
-                <label class="ep-cambiar-foto">
+                <label class="fa-lnk fa-cambiar-foto">
                   <i class="pi" [class.pi-camera]="!subiendoFoto()" [class.pi-spinner]="subiendoFoto()" [class.pi-spin]="subiendoFoto()"></i>
                   {{ f?.fotoUrl ? 'Cambiar foto' : 'Subir foto' }}
                   <input type="file" accept="image/jpeg,image/png,image/webp" class="hidden" aria-label="Subir foto" (change)="elegirFoto($event)" [disabled]="subiendoFoto()" />
                 </label>
               }
-            </div>
-            <div class="ep-texto">
-              <h1 class="ep-nombre">{{ bonito(d.nombre) }}</h1>
-              <div class="ep-linea">
-                <span class="ep-estado" [class.ep-estado-ok]="d.activo"><i></i>{{ d.activo ? 'Activo' : 'Inactivo' }}</span>
-                @if (f?.ci) {
-                  <span>CI <b>{{ f?.ci }}</b></span>
-                }
-                <span>ID biométrico <b>{{ d.pin }}</b></span>
-                @if (d.erp?.empleado; as erp) {
-                  <span>ERP <b>{{ erp }}</b></span>
-                }
-                @if (porValidar().length) {
-                  <span class="ep-aviso" [title]="'Falta: ' + porValidar().join(', ')">Datos por completar</span>
+              <h2>{{ bonito(d.nombre) }}</h2>
+              @if (f?.cargo) {<p class="fa-cargo">{{ f?.cargo }}</p>}
+              <p>{{ d.area?.nombre ?? 'Sin área' }} · {{ bonito(d.sucursal.nombre || d.sucursal.codigo) }} · ID {{ d.pin }}</p>
+              @if (d.jefeDirecto; as jd) {<p class="fa-reporta"><i class="pi pi-arrow-up"></i> Reporta a {{ jd.nombres }}</p>}
+            </section>
+
+            <section class="fa-card">
+              <div class="fa-card-cab">
+                <h3>De un vistazo</h3>
+                @if (gestiona) {
+                  <button type="button" class="fa-lnk" title="Editar datos rápidos: estado, sucursal y área" (click)="abrirRapido()"><i class="pi pi-pencil"></i> Editar</button>
                 }
               </div>
-              <div class="ep-sub">
-                @if (f?.cargo) {
-                  <strong>{{ f?.cargo }}</strong>
+              <ul class="fa-lista">
+                <li><i class="pi pi-circle-fill fa-ico" [class.fa-ico-verde]="d.activo" [class.fa-ico-gris]="!d.activo" style="font-size: 9px"></i><span>Estado</span><b>{{ d.activo ? 'Activo' : 'Inactivo' }}</b></li>
+                @if (f?.ci) {<li><i class="pi pi-id-card fa-ico"></i><span>Carnet</span><b>{{ f?.ci }}</b></li>}
+                @if (d.erp?.empleado; as erp) {<li><i class="pi pi-link fa-ico"></i><span>ERP</span><b>{{ erp }}</b></li>}
+                @if (f?.fechaIngreso; as fi) {
+                  <li><i class="pi pi-calendar fa-ico"></i><span>Ingreso</span><b>{{ fechaCorta(fi) }}</b></li>
+                  <li><i class="pi pi-history fa-ico"></i><span>Antigüedad</span><b>{{ antiguedadCorta(fi) }}</b></li>
+                } @else {
+                  <li class="fa-apagado"><i class="pi pi-calendar fa-ico"></i><span>Ingreso</span><b>Sin registrar</b></li>
                 }
-                @if (d.area) {
-                  <span class="pf-area"><i [style.background]="d.area.color ?? '#d8dee4'"></i>{{ d.area.nombre }}</span>
+                <li [class.fa-apagado]="!f?.telefono"><i class="pi pi-phone fa-ico"></i><span>Teléfono</span><b>{{ f?.telefono || 'Sin registrar' }}</b></li>
+                @if (f?.emailCorporativo || f?.emailPersonal; as mail) {
+                  <li><i class="pi pi-envelope fa-ico"></i><span>Correo</span><b class="fa-mail"><a [href]="'mailto:' + mail">{{ mail }}</a></b></li>
+                } @else {
+                  <li class="fa-apagado"><i class="pi pi-envelope fa-ico"></i><span>Correo</span><b>Sin registrar</b></li>
                 }
-                <span>{{ bonito(d.sucursal.nombre || d.sucursal.codigo) }}</span>
-                @if (d.jefeDirecto; as jd) {
-                  <span class="ep-jefe">Reporta a <b>{{ jd.nombres }}</b></span>
-                }
-              </div>
-              <div class="ep-datos">
-                <div class="ep-dato">
-                  <span>Ingreso</span>
-                  @if (f?.fechaIngreso; as fi) {
-                    <b>{{ fechaCorta(fi) }}</b>
-                    <small>{{ antiguedad(fi) }}</small>
-                  } @else {
-                    <b class="ep-vacio">Sin registrar</b>
-                  }
-                </div>
-                <div class="ep-dato">
-                  <span>Teléfono</span>
-                  <b [class.ep-vacio]="!f?.telefono">{{ f?.telefono || 'Sin registrar' }}</b>
-                </div>
-                <div class="ep-dato">
-                  <span>Correo</span>
-                  @if (f?.emailCorporativo || f?.emailPersonal; as mail) {
-                    <a [href]="'mailto:' + mail">{{ mail }}</a>
-                  } @else {
-                    <b class="ep-vacio">Sin registrar</b>
-                  }
-                </div>
                 @if (verVacaciones) {
-                  <div class="ep-dato">
-                    <span>Vacación</span>
-                    @if (vac(); as v) {
-                      @if (v.resumen.fechaIngreso) {
-                        <b [class.pf-malo]="v.resumen.saldoConDuodecimas < 0">{{ dias(v.resumen.saldoConDuodecimas) }} {{ v.resumen.saldoConDuodecimas === 1 ? 'día' : 'días' }}</b>
-                        <small>saldo con duodécimas</small>
-                      } @else {
-                        <b class="ep-vacio">Sin fecha de ingreso</b>
-                      }
-                    } @else {
-                      <b class="ep-vacio">…</b>
+                  @if (vac(); as v) {
+                    @if (v.resumen.fechaIngreso) {
+                      <li><i class="pi pi-sun fa-ico"></i><span>Vacación</span><b [class.fa-neg]="v.resumen.saldoConDuodecimas < 0">{{ dias(v.resumen.saldoConDuodecimas) }} {{ v.resumen.saldoConDuodecimas === 1 ? 'día' : 'días' }}</b></li>
                     }
-                  </div>
+                  }
                 }
-              </div>
-            </div>
-            <div class="ep-lado">
+                @if (requisitos(); as r) {
+                  <li><i class="pi pi-folder fa-ico"></i><span>Expediente</span><b>{{ r.recibidos }} de {{ r.total }}</b></li>
+                }
+              </ul>
               @if (requisitos(); as r) {
-                <div class="ep-anillo" [attr.aria-label]="'Expediente al ' + porcentaje(r) + '%'">
-                  <svg viewBox="0 0 36 36" aria-hidden="true">
-                    <circle cx="18" cy="18" r="15.5" fill="none" stroke="#e6ebf3" stroke-width="3.5" />
-                    @if (porcentaje(r) > 0) {
-                      <circle cx="18" cy="18" r="15.5" fill="none" [attr.stroke]="porcentaje(r) >= 100 ? '#3fa34d' : '#0b4db5'" stroke-width="3.5" stroke-linecap="round" [attr.stroke-dasharray]="porcentaje(r) * 0.9738 + ' 97.38'" transform="rotate(-90 18 18)" />
-                    }
-                  </svg>
-                  <div class="ep-anillo-texto"><b>{{ porcentaje(r) }}%</b><span>expediente</span></div>
-                </div>
-                <span class="ep-lado-nota">{{ r.recibidos }} de {{ r.total }} {{ r.total === 1 ? 'requisito recibido' : 'requisitos recibidos' }}</span>
+                <i class="fa-barra-kpi" [title]="'Expediente al ' + porcentaje(r) + ' %'"><i [style.width.%]="porcentaje(r)" [style.background]="porcentaje(r) >= 100 ? '#3fa34d' : null"></i></i>
               }
-              <div class="ep-lado-btns">
-                @if (verKardex) {
-                  <a class="pf-btn" [routerLink]="['kardex']"><i class="pi pi-print"></i> Kardex</a>
-                }
-                @if (verVacaciones) {
-                  <a class="pf-btn" [routerLink]="['actas', 'vacaciones']"><i class="pi pi-file"></i> Acta de vacaciones</a>
-                }
-                @if (apruebaHoras) {
-                  <a class="pf-btn" [routerLink]="['actas', 'horas-extra']" [queryParams]="{ desde: mesActual, hasta: mesActual }"><i class="pi pi-file"></i> Acta de horas extra</a>
-                }
-              </div>
-            </div>
-          </div>
-        } @else {
-          <div class="ep-arriba">
-            <div class="ep-texto"><h1 class="ep-nombre">{{ cargando() ? 'Cargando…' : 'No se encontró a la persona' }}</h1></div>
-          </div>
-        }
-        <nav class="ep-tabs" aria-label="Secciones de la persona">
-          @for (t of pestanas(); track t.ruta) {
-            <a class="ep-tab" [routerLink]="[t.ruta]" routerLinkActive="ep-tab-activa"><i class="pi {{ t.icono }}"></i>{{ t.label }}</a>
+              @if (porValidar().length) {
+                <p class="fa-nota fa-nota-falta"><i class="pi pi-exclamation-circle fa-ico-naranja"></i> Falta: {{ porValidar().join(', ') }}</p>
+              }
+            </section>
+
+            @if (verKardex || verVacaciones || apruebaHoras) {
+              <section class="fa-card">
+                <h3>Accesos</h3>
+                <div class="fa-accesos">
+                  @if (verKardex) {<a class="fa-btn" [routerLink]="['kardex']"><i class="pi pi-print"></i> Kardex</a>}
+                  @if (verVacaciones) {<a class="fa-btn" [routerLink]="['actas', 'vacaciones']"><i class="pi pi-file"></i> Acta de vacaciones</a>}
+                  @if (apruebaHoras) {<a class="fa-btn" [routerLink]="['actas', 'horas-extra']" [queryParams]="{ desde: mesActual, hasta: mesActual }"><i class="pi pi-file"></i> Acta de horas extra</a>}
+                </div>
+              </section>
+            }
+          } @else {
+            <section class="fa-card fa-persona"><h2>{{ cargando() ? 'Cargando…' : 'No se encontró a la persona' }}</h2></section>
           }
-        </nav>
-      </section>
-      <router-outlet (activate)="alActivar($event)" />
+        </aside>
+        <div class="fa-principal">
+          <div class="fa-barra">
+            <nav class="fa-apartados" aria-label="Secciones de la persona">
+              @for (t of pestanas(); track t.ruta) {
+                <a [routerLink]="[t.ruta]" routerLinkActive="fa-activo"><i class="pi {{ t.icono }}"></i>{{ t.label }}</a>
+              }
+            </nav>
+          </div>
+          <router-outlet (activate)="alActivar($event)" />
+        </div>
+      </div>
     </div>
 
     <!-- Datos rápidos: lo que manda el equipo y RR.HH. corrige a menudo -->
@@ -349,6 +314,11 @@ export class EmpleadoPagina {
   }
 
   /** "4 años, 9 meses, 7 días", como lo muestra el ERP. */
+  /** "7 años y 6 meses": sin los días, para la columna de un vistazo. */
+  antiguedadCorta(iso: string): string {
+    return this.antiguedad(iso).replace(/,\s*\d+\s+d[ií]as?$/, '').replace(/^(\d+ años?), (\d+ mes(?:es)?)$/, '$1 y $2');
+  }
+
   antiguedad(iso: string): string {
     const desde = new Date(`${iso.slice(0, 10)}T12:00:00`);
     const hoy = new Date();

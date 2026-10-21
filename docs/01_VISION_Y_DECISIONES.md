@@ -4099,3 +4099,25 @@ sin domingos) y los feriados solo desde el mes visible; los domingos de
 los meses cerrados se muestran como libres. No se ven observaciones de
 RR.HH. ni "Imprimir / PDF" ni "Editar marcas". La página vieja
 "Mi asistencia" (`/mi-asistencia`, ADR-040) sigue existiendo tal cual.
+
+**Addendum 4 (2026-10-21, noche): el perfil con la propuesta A.** La
+primera versión de Mi perfil con este estilo no gustó ("tampoco tanto,
+no se ve bien"): en una pantalla ancha todo se estiraba y el apartado
+Datos quedaba descolgado. Se presentaron tres propuestas en un lienzo
+(A columna fija como Bizneo, B cabecera y pestañas como Empleados, C la
+ficha en la columna izquierda) y el usuario eligió **A**. Quedó así, en
+Mi perfil y en la página de cada empleado de RR.HH.: todo centrado hasta
+1400 px; a la izquierda la persona (foto con "Cambiar foto", nombre,
+cargo, área · sucursal · ID, a quién reporta), "De un vistazo" (estado,
+carnet, ERP, ingreso, antigüedad, teléfono, correo, vacación, expediente
+con su barra, y "Falta: …" cuando hay datos por completar; con el lápiz
+de los datos rápidos para quien gestiona) y "Accesos" (Agenda y
+Solicitudes para uno mismo; Kardex y las dos actas para RR.HH.); a la
+derecha el selector de apartados (Datos | Asistencia | Vacaciones en Mi
+perfil; Resumen, Ficha, Vacaciones, Descuentos, Kardex, Horario y Equipo
+en la página de RR.HH., ahora como el mismo selector en vez de la
+cabecera ancha con pestañas). El apartado Datos y la pestaña Ficha
+muestran la ficha de siempre pero compacta: las secciones en dos
+columnas y cada dato como una fila "dato · valor"; al editar vuelve la
+cuadrícula de campos. El bloque del celular va al final. La cabecera
+estilo ERP de la página de la persona (ADR-079) se retira.

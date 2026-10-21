@@ -140,6 +140,8 @@ export class FichaAsistencia {
   /** Para la tarjeta de la persona: el cargo y a quién reporta, si se saben. */
   readonly cargo = input<string | null>(null);
   readonly reportaA = input<string | null>(null);
+  /** La línea que acompaña al apartado Datos ("Lo que puedes cambiar lleva Editar…"). */
+  readonly notaDatos = input<string>('');
   /** No se puede ir antes de esta fecha (sin `asistencia.historial`, el 1 del mes en curso). */
   readonly desdeMinimo = input<string | null>(null);
   /** Puede editar las marcas (abre el editor desde el día). */

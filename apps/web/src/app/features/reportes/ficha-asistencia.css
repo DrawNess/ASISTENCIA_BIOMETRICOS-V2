@@ -76,6 +76,34 @@
   font-size: var(--gx-texto-sm);
   color: var(--gx-gris);
 }
+.asistencia-v2 .fa-cambiar-foto {
+  margin: -2px 0 6px;
+  font-size: var(--gx-texto-xs);
+  cursor: pointer;
+}
+.asistencia-v2 .fa-cambiar-foto .pi {
+  font-size: 11px;
+}
+.asistencia-v2 .fa-accesos {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+.asistencia-v2 .fa-accesos .fa-btn {
+  justify-content: flex-start;
+}
+.asistencia-v2 .fa-btn-verde {
+  border-color: #d4ead9;
+  background: #e9f6ec;
+  color: #1f6b2e;
+}
+.asistencia-v2 .fa-lista .fa-mail {
+  font-size: var(--gx-texto-xs);
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: right;
+}
 .asistencia-v2 .fa-persona .fa-cargo {
   margin: 4px 0 0;
   font-weight: 700;
@@ -88,12 +116,98 @@
 .asistencia-v2 .fa-persona .fa-reporta .pi {
   font-size: 10px;
 }
-/* El apartado "Datos" de Mi perfil: la ficha de siempre, proyectada */
+/* El apartado "Datos" (propuesta A, 2026-10-21): la ficha de siempre, proyectada, pero compacta:
+   las secciones en dos columnas y cada dato como una fila "dato · valor" */
 .asistencia-v2 .fa-datos {
   min-width: 0;
 }
-.asistencia-v2 .fa-datos .perfil-v2 > .pf-intro {
+.asistencia-v2 .fa-nota-datos {
+  margin: 0;
+  font-size: var(--gx-texto-sm);
+  color: var(--gx-gris);
+}
+.asistencia-v2 .fa-datos .perfil-v2 {
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.asistencia-v2 .fa-datos app-ficha-trabajador {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 1250px) {
+  .asistencia-v2 .fa-datos app-ficha-trabajador {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.asistencia-v2 .fa-datos app-ficha-trabajador > .pf-nota {
   display: none;
+}
+.asistencia-v2 .fa-datos app-ficha-trabajador > .pf-aviso,
+.asistencia-v2 .fa-datos app-ficha-trabajador > app-sueldo-erp,
+.asistencia-v2 .fa-datos app-ficha-trabajador > app-finiquito,
+.asistencia-v2 .fa-datos app-ficha-trabajador > app-requisitos,
+.asistencia-v2 .fa-datos app-ficha-trabajador > .pf-vacio {
+  grid-column: 1 / -1;
+}
+.asistencia-v2 .fa-datos app-ficha-trabajador > p-dialog,
+.asistencia-v2 .fa-datos app-ficha-trabajador > ng-component {
+  display: contents;
+}
+.asistencia-v2 .fa-datos .pf-aviso {
+  margin: 0;
+}
+.asistencia-v2 .fa-datos .pf-seccion {
+  padding: 16px 18px;
+}
+.asistencia-v2 .fa-datos .pf-seccion-cab {
+  margin-bottom: 6px;
+}
+.asistencia-v2 .fa-datos .pf-h2 {
+  font-size: 14px;
+  color: #00123c;
+}
+/* Leyendo: filas; editando (hay campos): la cuadrícula de siempre, en dos columnas */
+.asistencia-v2 .fa-datos .pf-grid:not(:has(.pf-campo)) {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.asistencia-v2 .fa-datos .pf-grid:has(.pf-campo) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+.asistencia-v2 .fa-datos .pf-grid:not(:has(.pf-campo)) .pf-dato {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--gx-linea);
+}
+.asistencia-v2 .fa-datos .pf-grid:not(:has(.pf-campo)) .pf-dato:first-child {
+  border-top: 0;
+  padding-top: 2px;
+}
+.asistencia-v2 .fa-datos .pf-grid:not(:has(.pf-campo)) .pf-k {
+  flex: none;
+  font-size: var(--gx-texto-sm);
+  font-weight: 600;
+}
+.asistencia-v2 .fa-datos .pf-grid:not(:has(.pf-campo)) .pf-v {
+  font-size: var(--gx-texto-sm);
+  font-weight: 700;
+  text-align: right;
+}
+.asistencia-v2 .fa-datos .pf-contactos {
+  gap: 10px;
+}
+/* El bloque del celular, al final y a todo el ancho */
+.asistencia-v2 .fa-datos .fa-celular {
+  scroll-margin-top: 16px;
 }
 .asistencia-v2 .fa-lnk {
   display: inline-flex;
@@ -138,7 +252,8 @@
 .asistencia-v2 .fa-lista li b {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 .asistencia-v2 .fa-lista .fa-apagado span,
 .asistencia-v2 .fa-lista .fa-apagado b,
@@ -245,7 +360,8 @@
   border-radius: 12px;
   background: var(--gx-superficie);
 }
-.asistencia-v2 .fa-apartados button {
+.asistencia-v2 .fa-apartados button,
+.asistencia-v2 .fa-apartados a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -260,12 +376,33 @@
   color: var(--gx-gris);
   cursor: pointer;
 }
-.asistencia-v2 .fa-apartados button .pi {
+.asistencia-v2 .fa-apartados button .pi,
+.asistencia-v2 .fa-apartados a .pi {
   font-size: 13px;
 }
-.asistencia-v2 .fa-apartados button.fa-activo {
+.asistencia-v2 .fa-apartados button.fa-activo,
+.asistencia-v2 .fa-apartados a.fa-activo {
   background: #00123c;
   color: #ffffff;
+}
+.asistencia-v2 .fa-apartados a {
+  text-decoration: none;
+}
+.asistencia-v2 .fa-nota-falta {
+  margin-top: 10px;
+  font-size: var(--gx-texto-xs);
+}
+.asistencia-v2 .fa-nota-falta .pi {
+  margin-right: 2px;
+  font-size: 12px;
+}
+/* La página de la persona (RR.HH.) también va en columna: el contenido de las pestañas usa lo suyo */
+.fa-pagina.perfil-v2 {
+  max-width: 1400px;
+}
+.asistencia-v2 .fa-principal > .pf-card,
+.asistencia-v2 .fa-principal > * > .pf-card {
+  min-width: 0;
 }
 .asistencia-v2 .fa-mes {
   display: flex;
