@@ -100,8 +100,12 @@ export interface DiaReporteDto {
   saleTempranoAlmuerzoMin: number;
   regresoTardeAlmuerzoMin: number;
   horasTrabajadas: number;
+  /** La jornada del horario de ese dia (0 si no es laborable). */
+  horasEsperadas: number;
   horasFaltantes: number;
   extrasHoras: number;
+  /** Solo lo trabajado despues de la salida del horario (ADR-080). */
+  extrasSalidaHoras?: number;
   revisar: boolean;
 }
 

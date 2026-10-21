@@ -1,0 +1,227 @@
+<!-- La ficha de asistencia en pantalla (2026-10-21, ADR-081): quién es, el mes y el día por día -->
+@let e = emp();
+@let c = cifras();
+<div class="asistencia-v2 fa">
+  <!-- Columna izquierda: la persona y los resúmenes -->
+  <aside class="fa-lado">
+    <section class="fa-card fa-persona">
+      <app-avatar [nombre]="e.nombre" [fotoUrl]="e.fotoUrl" [tam]="84" />
+      <h2>{{ nombreBonito() }}</h2>
+      <p>{{ e.area ?? 'Sin área' }} · {{ e.sucursal }} · ID {{ e.pin }}</p>
+      <a class="fa-lnk" [routerLink]="['/empleados', e.empleadoId]">Ver su página <i class="pi pi-arrow-right"></i></a>
+    </section>
+
+    <section class="fa-card">
+      <h3>Días con observaciones</h3>
+      <ul class="fa-lista">
+        @for (o of observaciones(); track o.clave) {
+          <li [class.fa-apagado]="!o.n"><i class="fa-punto fa-punto-{{ o.tono }}"></i><span>{{ o.texto }}</span><b>{{ o.n }}</b></li>
+        }
+      </ul>
+    </section>
+
+    <section class="fa-card">
+      <h3>Ausencias</h3>
+      @if (ausencias().length) {
+        <ul class="fa-lista">
+          @for (a of ausencias(); track a.texto) {
+            <li><i class="fa-punto fa-punto-{{ a.tono }}"></i><span>{{ a.texto }}</span><b>{{ a.n }} {{ a.n === 1 ? 'día' : 'días' }}</b></li>
+          }
+        </ul>
+      } @else {
+        <p class="fa-nota">Ninguna en el período.</p>
+      }
+    </section>
+
+    <section class="fa-card">
+      <h3>Dónde marcó</h3>
+      @let d = dondeMarco();
+      <ul class="fa-lista">
+        <li><i class="pi pi-desktop fa-ico"></i><span>En el biométrico</span><b>{{ d.biometrico }} {{ d.biometrico === 1 ? 'marca' : 'marcas' }}</b></li>
+        <li [class.fa-apagado]="!d.celular"><i class="pi pi-mobile fa-ico"></i><span>Desde el celular</span><b>{{ d.celular }} {{ d.celular === 1 ? 'marca' : 'marcas' }}</b></li>
+        @if (d.porRevisar) {
+          <li><i class="fa-punto fa-punto-naranja"></i><span>Del celular por revisar</span><b>{{ d.porRevisar }}</b></li>
+        }
+      </ul>
+    </section>
+
+    <section class="fa-card">
+      <div class="fa-card-cab">
+        <h3>Observaciones</h3>
+        @if (puedeEditarDatos() && !editandoObs()) {
+          <button type="button" class="fa-lnk" (click)="abrirObs()"><i class="pi pi-pencil"></i> Editar</button>
+        }
+      </div>
+      @if (editandoObs()) {
+        <textarea class="fa-textarea" rows="4" placeholder="Notas sobre esta persona en el período" [ngModel]="textoObs()" (ngModelChange)="textoObs.set($event)"></textarea>
+        <div class="fa-btns">
+          <p-button label="Cancelar" size="small" severity="secondary" [text]="true" (onClick)="editandoObs.set(false)" />
+          <p-button label="Guardar" size="small" [loading]="guardandoObs()" (onClick)="guardarObs()" />
+        </div>
+      } @else {
+        <p class="fa-nota fa-obs">{{ e.observaciones || 'Sin observaciones.' }}</p>
+      }
+    </section>
+  </aside>
+
+  <!-- El mes: las cifras y el día por día -->
+  <div class="fa-principal">
+    <div class="fa-barra">
+      <div class="fa-mes">
+        <button type="button" class="fa-ibtn" aria-label="Mes anterior" (click)="mover(-1)"><i class="pi pi-chevron-left"></i></button>
+        <strong>{{ tituloMes() }}</strong>
+        <button type="button" class="fa-ibtn" aria-label="Mes siguiente" [disabled]="esMesActual()" (click)="mover(1)"><i class="pi pi-chevron-right"></i></button>
+        <button type="button" class="fa-btn" [disabled]="esMesActual()" (click)="irAHoy()">Hoy</button>
+      </div>
+      <div class="fa-kpis">
+        <div class="fa-kpi">
+          <span>Puntualidad</span>
+          <b [class.fa-neg]="c.puntualidad !== null && c.puntualidad < 80" [class.fa-pos]="c.puntualidad !== null && c.puntualidad >= 95">{{ c.puntualidad === null ? '—' : c.puntualidad + ' %' }}</b>
+          <small>{{ c.conMarca ? c.aTiempo + ' de ' + c.conMarca + ' días a tiempo' : 'sin días marcados' }}</small>
+        </div>
+        <div class="fa-kpi">
+          <span>Horas trabajadas</span>
+          <b>{{ horas(c.trabajadas) }}</b>
+          <small>de {{ horas(c.esperadas) }} esperadas</small>
+        </div>
+        <div class="fa-kpi">
+          <span>Balance</span>
+          <b [class.fa-neg]="c.balance < 0" [class.fa-pos]="c.balance > 0">{{ balanceTexto(c.balance) }}</b>
+          <small>{{ c.extras ? horas(c.extras) + ' después de la salida' : 'horas de más o de menos' }}</small>
+        </div>
+        <div class="fa-kpi">
+          <span>Atraso acumulado</span>
+          <b [class.fa-neg]="c.atrasoMin > 0">{{ c.atrasoMin }} min</b>
+          <small>{{ c.atrasoDias }} {{ c.atrasoDias === 1 ? 'día con atraso' : 'días con atraso' }}</small>
+        </div>
+      </div>
+    </div>
+
+    <section class="fa-card fa-card-tabla">
+      <table class="fa-tabla">
+        <thead>
+          <tr>
+            <th class="fa-col-dia">Día</th>
+            <th>Turno</th>
+            <th class="fa-der">Entrada</th>
+            <th class="fa-der">Salida</th>
+            <th class="fa-der">Horas</th>
+            <th class="fa-der">Balance</th>
+            <th class="fa-col-ico"></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (f of filas(); track f.dia.fecha) {
+            <tr class="fa-fila fa-fila-{{ f.tipo }}" [class.fa-clic]="f.tipo !== 'futuro'" [attr.tabindex]="f.tipo !== 'futuro' ? 0 : null" (click)="abrir(f)" (keydown.enter)="abrir(f)">
+              <td class="fa-col-dia"><b>{{ f.numero }}</b> {{ f.semana }}</td>
+              @if (f.tipo === 'futuro') {
+                <td colspan="6" class="fa-nota-fila">—</td>
+              } @else if (f.tipo === 'libre' || f.tipo === 'feriado' || f.tipo === 'permiso') {
+                <td colspan="6" class="fa-nota-fila">{{ f.nota }}</td>
+              } @else if (f.tipo === 'falta') {
+                <td>{{ f.turno }}</td>
+                <td colspan="5" class="fa-nota-fila fa-neg">{{ f.nota }}</td>
+              } @else {
+                <td>{{ f.turno }}@if (f.nota) {<span class="fa-sub">{{ f.nota }}</span>}</td>
+                <td class="fa-der fa-num">{{ f.entrada || '—' }}</td>
+                <td class="fa-der fa-num">{{ f.salida || '—' }}</td>
+                <td class="fa-der fa-num">{{ f.horas ? horas(f.horas) : '—' }}</td>
+                <td class="fa-der fa-num" [class.fa-pos]="f.balance !== null && f.balance > 0" [class.fa-neg]="f.balance !== null && f.balance < 0">{{ f.balance === null ? '—' : balanceTexto(f.balance) }}</td>
+                <td class="fa-col-ico">
+                  @if (f.atraso > 0) {<i class="pi pi-clock fa-ico-amarillo" [title]="'Llegó ' + f.atraso + ' min tarde'"></i>}
+                  @if (f.temprano > 0) {<i class="pi pi-sign-out fa-ico-amarillo" [title]="'Salió ' + f.temprano + ' min antes'"></i>}
+                  @if (f.tipo === 'revisar') {<i class="pi pi-exclamation-triangle fa-ico-naranja" title="Para revisar"></i>}
+                  @if (f.celular) {<i class="pi pi-mobile fa-ico-azul" [title]="f.celular + ' desde el celular'"></i>}
+                  @if (f.extras > 0) {<i class="pi pi-plus-circle fa-ico-verde" [title]="horas(f.extras) + ' después de la salida'"></i>}
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  </div>
+</div>
+
+<!-- El día: las marcas, las del celular con su foto y el mapa, y editar -->
+<p-dialog
+  styleClass="vc-dialogo"
+  [visible]="verDia() !== null"
+  (visibleChange)="!$event && cerrar()"
+  [modal]="true"
+  [dismissableMask]="true"
+  [showHeader]="false"
+  [draggable]="false"
+  [style]="{ width: '40rem', maxWidth: '96vw' }"
+>
+  @if (verDia(); as f) {
+    <div class="asistencia-v2 fa-dia">
+      <div class="fa-dia-cab">
+        <div>
+          <h2>{{ fechaLarga(f.dia.fecha) }}</h2>
+          <p>{{ f.turno || 'Sin horario' }}@if (f.nota) { · {{ f.nota }}}</p>
+        </div>
+        <button type="button" class="fa-ibtn" aria-label="Cerrar" (click)="cerrar()"><i class="pi pi-times"></i></button>
+      </div>
+
+      <div class="fa-dia-cifras">
+        <div><span>Horas</span><b>{{ f.horas ? horas(f.horas) : '—' }}</b></div>
+        <div><span>Balance</span><b [class.fa-pos]="f.balance !== null && f.balance > 0" [class.fa-neg]="f.balance !== null && f.balance < 0">{{ f.balance === null ? '—' : balanceTexto(f.balance) }}</b></div>
+        <div><span>Atraso</span><b [class.fa-neg]="f.atraso > 0">{{ f.atraso ? f.atraso + ' min' : '—' }}</b></div>
+        <div><span>Salió antes</span><b [class.fa-neg]="f.temprano > 0">{{ f.temprano ? f.temprano + ' min' : '—' }}</b></div>
+      </div>
+
+      @if (f.dia.asignaciones.length) {
+        <h3>Las marcas del horario</h3>
+        <ul class="fa-marcas">
+          @for (m of marcasDelDia(f.dia); track m.rol) {
+            <li>
+              <span class="fa-marca-rol">{{ m.etiqueta }}</span>
+              <span class="fa-marca-esp">{{ m.esperado }}</span>
+              <span class="fa-marca-real" [class.fa-neg]="m.mal">{{ m.marca || '—' }}@if (m.celular) {<i class="pi pi-mobile fa-ico-azul" title="Desde el celular"></i>}</span>
+              <span class="fa-marca-dif" [class.fa-neg]="m.mal">{{ m.diff }}</span>
+            </li>
+          }
+        </ul>
+      }
+      @if (f.dia.huerfanas.length) {
+        <p class="fa-nota">Otras marcas del día: {{ f.dia.huerfanas.join(' · ') }}</p>
+      }
+
+      @if (f.dia.delCelular?.length) {
+        <h3>Desde el celular</h3>
+        @if (cargandoCel()) {
+          <p class="fa-nota">Buscando las fotos…</p>
+        }
+        <div class="fa-cel-lista">
+          @for (m of marcasCel(); track m.id) {
+            <div class="fa-cel fa-cel-{{ m.estado }}">
+              <button type="button" class="fa-cel-foto" [attr.aria-label]="'Ver la foto de las ' + m.hora" (click)="verFoto(m.id)">
+                @if (fotoDe(m); as src) {
+                  <img [src]="src" alt="" loading="lazy" />
+                } @else {
+                  <i class="pi pi-camera"></i>
+                }
+              </button>
+              <div class="fa-cel-texto">
+                <b>{{ m.hora.slice(0, 5) }}</b>
+                <span>{{ m.estado === 'por_revisar' ? 'Falta revisarla' : m.estado === 'aceptada' ? 'Aceptada' : 'Rechazada' }}@if (m.celular) { · {{ m.celular }}}</span>
+                <span>Precisión {{ m.precisionM }} m</span>
+                <a [href]="m.mapa" target="_blank" rel="noopener noreferrer" class="fa-lnk"><i class="pi pi-map-marker"></i> Ver en el mapa</a>
+              </div>
+            </div>
+          }
+        </div>
+      }
+
+      <div class="fa-dia-pie">
+        @if (editable()) {
+          <p-button label="Editar marcas" icon="pi pi-pencil" [outlined]="true" (onClick)="editarDia()" />
+        }
+        <p-button label="Cerrar" severity="secondary" [text]="true" (onClick)="cerrar()" />
+      </div>
+    </div>
+  }
+</p-dialog>
+
+<app-marca-fuera-dialog [(visible)]="fotoVisible" [id]="fotoId()" (cambio)="cambio.emit()" />

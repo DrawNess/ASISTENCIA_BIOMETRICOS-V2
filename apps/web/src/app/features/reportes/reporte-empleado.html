@@ -1,7 +1,7 @@
-@if (cargando()) {
+@if (cargando() && !emp()) {
   <div class="gx-card text-gx-muted py-12 text-center">Cargando...</div>
 } @else if (!emp()) {
-  <div class="gx-card text-gx-muted py-12 text-center">No se encontro el empleado en el periodo.</div>
+  <div class="gx-card text-gx-muted py-12 text-center">No se encontró a la persona en el período.</div>
 } @else {
   @let e = emp()!;
 
@@ -10,17 +10,8 @@
     <p-button label="Imprimir / PDF" icon="pi pi-print" [outlined]="true" (onClick)="imprimir()" />
   </div>
 
-  <!-- Las marcas de hoy y lo del celular (ADR-066): su jefe y RRHH las revisan desde aqui -->
-  <div class="no-print mx-auto mb-4 max-w-[860px]">
-    <app-celular-persona
-      [empleadoId]="e.empleadoId"
-      [desde]="desde()"
-      [hasta]="hasta()"
-      (cambio)="recargar()"
-    />
-  </div>
-
-  <app-ficha-empleado
+  <!-- La ficha nueva (2026-10-21, ADR-081): desempeño del mes, día por día, el día con sus marcas y fotos -->
+  <app-ficha-asistencia
     [emp]="e"
     [desde]="desde()"
     [hasta]="hasta()"
@@ -28,7 +19,18 @@
     [puedeEditarDatos]="puedeEditarDatos()"
     (editar)="abrirEditar($event)"
     (cambio)="recargar()"
+    (rango)="cambiarRango($event)"
   />
+
+  <!-- Las marcas de hoy y lo del celular (ADR-066): su jefe y RRHH las revisan desde aqui -->
+  <div class="no-print mt-5">
+    <app-celular-persona
+      [empleadoId]="e.empleadoId"
+      [desde]="desde()"
+      [hasta]="hasta()"
+      (cambio)="recargar()"
+    />
+  </div>
 
   <app-editar-marcas
     [(visible)]="editarVisible"

@@ -48,6 +48,11 @@ export const routes: Routes = [
           import('./features/reportes/reporte-empleado').then((m) => m.ReporteEmpleado),
       },
       {
+        // La hoja de asistencia de una persona para imprimir (2026-10-21, ADR-081)
+        path: 'reportes/empleado/:id/imprimir',
+        loadComponent: () => import('./features/reportes/reporte-empleado-imprimir').then((m) => m.ReporteEmpleadoImprimir),
+      },
+      {
         path: 'reportes/imprimir',
         loadComponent: () =>
           import('./features/reportes/reporte-imprimir').then((m) => m.ReporteImprimir),

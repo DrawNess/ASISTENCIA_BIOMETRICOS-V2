@@ -3973,3 +3973,61 @@ para firmar" como salida de RR.HH. (la página vieja sigue existiendo).
 Pendiente: el número correlativo del acta de vacaciones (hoy es el id de
 la persona), el tipo de cuenta bancaria (siempre "Caja de ahorros") y la
 ciudad de la sucursal como dato propio en vez de deducirla del nombre.
+
+## ADR-081 · La ficha de asistencia en pantalla muestra el desempeño; la de siempre se imprime con membrete y firmas (2026-10-21)
+
+**Contexto.** En Reportes, al entrar a una persona se veía la ficha de
+V1: una tabla de marcas con fondo tipo formulario, pensada para
+imprimirse. Servía para el papel, pero no para leer de un vistazo cómo
+le fue a la persona en el mes (puntualidad, horas, dónde marcó). Y las
+marcas del celular quedaban escondidas: un número junto a la hora, sin
+la foto, que es justamente lo que RR.HH. quiere ver cuando revisa un día.
+El usuario pidió dos cosas: que la ficha actual sea la versión para
+imprimir (en oficio y con firmas) y una ficha nueva en pantalla con más
+información del desempeño, como el timesheet de Bizneo; y que la marca
+del celular con su foto se vea "específicamente en el día, o con un
+click y un modal".
+
+**Decisión.**
+
+- **La ficha en pantalla** (`reportes/empleado/:id`, componente
+  `app-ficha-asistencia`) se arma con los mismos datos de `GET /reportes`
+  (el motor no cambia): a la izquierda la persona (foto, área, sucursal,
+  enlace a su página), *Días con observaciones* (llegó tarde, salió
+  temprano, horas de más después de la salida, sin marcas, para revisar),
+  *Ausencias* (permisos por tipo, feriados, días libres), *Dónde marcó*
+  (biométrico vs. celular, y cuántas del celular faltan revisar) y las
+  Observaciones editables. Arriba el mes con flechas (la URL recuerda el
+  período) y cuatro cifras: puntualidad (días a tiempo sobre días
+  marcados), horas trabajadas sobre las esperadas, balance y atraso
+  acumulado. Abajo el día por día: número y día de la semana, turno,
+  entrada y salida del horario (sin horario, la primera y la última
+  marca), horas, balance y los íconos del día (atraso, salió antes, para
+  revisar, celular, horas de más). Los días libres, feriados y permisos
+  van en gris con su nombre; los días sin marcas en rojo "Sin marcas".
+  Nada de pastillas ni colores de fondo fuertes.
+- **El día** se abre con un clic: las cuatro marcas del horario con lo
+  esperado, lo marcado y la diferencia en minutos; las otras marcas del
+  día; y **las marcas desde el celular con su foto** (miniatura, hora,
+  estado, celular, precisión y "Ver en el mapa"). Tocar la foto abre el
+  diálogo de siempre de la marca desde afuera (`app-marca-fuera-dialog`),
+  con la foto grande y la de perfil, para revisarla. "Editar marcas"
+  abre el editor que ya existía.
+- **La hoja para imprimir** (`reportes/empleado/:id/imprimir`) es la ficha
+  de V1 tal cual, con membrete (logo, razón social, departamento, título
+  "Ficha de asistencia y puntualidad", fecha de impresión y período) y
+  tres firmas: trabajador, jefe de área y Recursos Humanos. Se imprime en
+  oficio (`@page` global, 216 × 330 mm). "Imprimir / PDF" en la ficha en
+  pantalla lleva a esta hoja.
+- `horasEsperadas` y `extrasSalidaHoras`, que la API ya mandaba por día,
+  entran al DTO de la web: el balance del día es trabajadas menos
+  esperadas, y las "horas de más" son solo las de después de la salida
+  (ADR-080).
+
+**Consecuencias.** La pantalla de Reportes por persona cambia de cara;
+la tabla vieja sigue existiendo solo para el papel. La puntualidad se
+calcula en la web con lo que manda el motor (un día cuenta como "a
+tiempo" cuando `retrasoMin` es 0); si algún día se quiere la cifra en el
+Inicio o en el ERP, habrá que moverla al motor. Las fotos del celular se
+piden una por una (`GET /marcas-fuera/:id`) al abrir el día, nunca al
+cargar el mes.

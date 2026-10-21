@@ -6,12 +6,12 @@ import { ApiService, type DiaReporteDto, type EmpleadoReporteDto } from '../../c
 import { AuthService } from '../../core/auth.service';
 import { CelularPersona } from '../marcas-fuera/celular-persona';
 import { EditarMarcas } from './editar-marcas';
-import { FichaEmpleado } from './ficha-empleado';
+import { FichaAsistencia } from './ficha-asistencia';
 
-/** Perfil de asistencia de un empleado: su ficha del periodo (estilo V1). */
+/** Perfil de asistencia de un empleado (2026-10-21, ADR-081): la ficha nueva en pantalla; la de V1 se imprime aparte. */
 @Component({
   selector: 'app-reporte-empleado',
-  imports: [ButtonModule, CelularPersona, EditarMarcas, FichaEmpleado],
+  imports: [ButtonModule, CelularPersona, EditarMarcas, FichaAsistencia],
   templateUrl: './reporte-empleado.html',
 })
 export class ReporteEmpleado implements OnInit {
@@ -76,13 +76,27 @@ export class ReporteEmpleado implements OnInit {
     this.editarVisible.set(true);
   }
 
+  /** La hoja para imprimir, en su propia página (la ficha de V1 con membrete y firmas). */
   imprimir(): void {
-    window.print();
+    const e = this.emp();
+    if (!e) return;
+    void this.router.navigate(['/reportes/empleado', e.empleadoId, 'imprimir'], { queryParams: { desde: this.desde(), hasta: this.hasta() } });
+  }
+
+  /** Las flechas del mes: se vuelve a cargar y la URL recuerda el período. */
+  async cambiarRango(r: { desde: string; hasta: string }): Promise<void> {
+    this.desde.set(r.desde);
+    this.hasta.set(r.hasta);
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { desde: r.desde, hasta: r.hasta }, queryParamsHandling: 'merge', replaceUrl: true });
+    const e = this.emp();
+    if (e) await this.cargar(e.empleadoId);
   }
 }
 
+/** La fecha local, no la UTC (de noche cambiaría de día antes de tiempo). */
 function hoy(): string {
-  return new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function primerDiaDelMes(): string {
