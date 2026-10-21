@@ -244,12 +244,15 @@
   align-items: center;
   gap: 10px;
 }
+/* La etiqueta conserva su ancho; el valor largo (un correo) se parte en vez de pisarla */
 .asistencia-v2 .fa-lista li span {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   color: var(--gx-texto);
 }
 .asistencia-v2 .fa-lista li b {
+  flex: 0 1 auto;
+  max-width: 66%;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   text-align: right;
