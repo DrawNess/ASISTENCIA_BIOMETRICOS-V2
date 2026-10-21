@@ -4,9 +4,10 @@
  * a la izquierda la persona y los resúmenes; a la derecha el apartado, el período, la tira de
  * cifras y el contenido (la tabla del mes o el calendario del año).
  */
-/* En pantallas muy anchas la ficha no se estira: hasta 1400 px, centrada (igual que Mi perfil) */
+/* Se usa toda la pantalla (2026-10-21): sin tope de ancho; el contenido se reparte en más columnas
+   cuando hay espacio (datos en tres, el informe al lado de la tabla, cuatro meses por fila) */
 .fa-pagina {
-  max-width: 1400px;
+  max-width: none;
   margin: 0 auto;
 }
 .asistencia-v2.fa {
@@ -15,6 +16,34 @@
   gap: 16px;
   align-items: start;
   min-width: 0;
+}
+@media (min-width: 1600px) {
+  .asistencia-v2.fa {
+    grid-template-columns: 310px minmax(0, 1fr);
+    gap: 20px;
+  }
+}
+/* La tabla del mes con el informe rápido al lado cuando cabe */
+.asistencia-v2 .fa-asistencia {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+@media (min-width: 1650px) {
+  .asistencia-v2 .fa-asistencia {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 400px;
+    gap: 16px;
+    align-items: start;
+  }
+  .asistencia-v2 .fa-asistencia > .fa-card:not(.fa-card-tabla) {
+    position: sticky;
+    top: 16px;
+  }
+  .asistencia-v2 .fa-asistencia .fa-lecturas {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @media (max-width: 1000px) {
   .asistencia-v2.fa {
@@ -134,14 +163,9 @@
 }
 .asistencia-v2 .fa-datos app-ficha-trabajador {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
   gap: 14px;
   align-items: start;
-}
-@media (max-width: 1250px) {
-  .asistencia-v2 .fa-datos app-ficha-trabajador {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 .asistencia-v2 .fa-datos app-ficha-trabajador > .pf-nota {
   display: none;
@@ -401,7 +425,9 @@
 }
 /* La página de la persona (RR.HH.) también va en columna: el contenido de las pestañas usa lo suyo */
 .fa-pagina.perfil-v2 {
-  max-width: 1400px;
+  max-width: none;
+  padding-left: 0;
+  padding-right: 0;
 }
 .asistencia-v2 .fa-principal > .pf-card,
 .asistencia-v2 .fa-principal > * > .pf-card {
@@ -658,18 +684,8 @@
 }
 .asistencia-v2 .fa-anio {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 22px 32px;
-}
-@media (max-width: 1250px) {
-  .asistencia-v2 .fa-anio {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 640px) {
-  .asistencia-v2 .fa-anio {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 .asistencia-v2 .fa-mes-cal h4 {
   margin: 0 0 8px;

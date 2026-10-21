@@ -190,6 +190,8 @@
       }
       <div class="fa-datos"><ng-content /></div>
     } @else if (v === 'asistencia') {
+      <!-- Con pantalla ancha el informe rápido va al lado de la tabla (2026-10-21): se usa todo el espacio -->
+      <div class="fa-asistencia">
       <section class="fa-card fa-card-tabla">
         <table class="fa-tabla">
           <thead>
@@ -255,6 +257,7 @@
           <p class="fa-nota">Todavía no hay días marcados en el período.</p>
         }
       </section>
+      </div>
     } @else {
       <!-- El calendario del año con las ausencias -->
       <section class="fa-card fa-card-cal">

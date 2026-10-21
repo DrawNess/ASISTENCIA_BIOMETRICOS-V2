@@ -4121,3 +4121,12 @@ muestran la ficha de siempre pero compacta: las secciones en dos
 columnas y cada dato como una fila "dato · valor"; al editar vuelve la
 cuadrícula de campos. El bloque del celular va al final. La cabecera
 estilo ERP de la página de la persona (ADR-079) se retira.
+
+**Addendum 5 (2026-10-21, noche): toda la pantalla.** "Recuerda que
+tenemos espacio, usa todo el espacio de la pantalla": se quitó el tope de
+1400 px. Para que el ancho no se note como estiramiento, el contenido se
+reparte cuando hay sitio: la columna izquierda pasa a 310 px desde 1600
+px; en Asistencia el informe rápido va al lado de la tabla (400 px, fijo
+al hacer scroll) desde 1650 px; los datos de la ficha van en tantas
+columnas como quepan de 400 px (tres en su pantalla); el calendario del
+año pone tantos meses por fila como quepan de 300 px (cuatro).
