@@ -342,13 +342,13 @@
     }
   </section>
 
-  <!-- Sueldo y aportes del ERP: se leen al momento; los ven la persona y el admin (ADR-055) -->
+  <!-- Sueldo y aportes del ERP: se leen al momento; solo el admin (ADR-082) -->
   @if (datos()?.erp && verSueldo()) {
     <app-sueldo-erp [empleadoId]="empleadoId()" />
   }
 
-  <!-- Finiquito estimado: la persona ve el suyo si el admin lo prendió (ADR-058) -->
-  @if (empleadoId() === null) {
+  <!-- Finiquito estimado: solo el admin, también en su propio perfil (ADR-082) -->
+  @if (empleadoId() === null && verSueldo()) {
     <app-finiquito />
   }
 

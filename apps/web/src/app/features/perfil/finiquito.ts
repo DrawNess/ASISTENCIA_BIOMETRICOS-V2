@@ -1,9 +1,6 @@
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
-import { MessageService } from 'primeng/api';
-import { CheckboxModule } from 'primeng/checkbox';
 import { ApiService } from '../../core/api.service';
 
 interface Finiquito {
@@ -27,13 +24,13 @@ type Respuesta = Finiquito | { visible: false; motivo: string };
 /**
  * Finiquito estimado (fase 7, ADR-058): lo que la empresa le pagaria si
  * renuncia hoy, y el tope de lo que puede deber en adelantos y prestamos.
- * Lo ve el admin (en el kardex) y, si el admin lo prende, cada persona el
- * suyo en Mi perfil. Los calculos los tiene que validar contabilidad.
+ * Lo ve solo el admin: en el kardex de cada persona y en su propio perfil
+ * (ADR-082). Los calculos los tiene que validar contabilidad.
  */
 @Component({
   selector: 'app-finiquito',
-  imports: [DatePipe, FormsModule, CheckboxModule],
-  // Sin nada que mostrar (Mi perfil con la opcion apagada) no ocupa lugar.
+  imports: [DatePipe],
+  // Sin nada que mostrar no ocupa lugar.
   host: { '[style.display]': "hayAlgo() ? 'block' : 'none'" },
   template: `
     @if (f(); as f) {
@@ -99,13 +96,6 @@ type Respuesta = Finiquito | { visible: false; motivo: string };
             Es un estimado para el tope de adelantos y préstamos, no un documento oficial. El desahucio no entra: solo va en
             un despido. Los cálculos los tiene que validar contabilidad.
           </p>
-          @if (admin()) {
-            <label class="border-gx-border-soft no-print mt-3 flex items-center gap-2 border-t pt-3 text-sm">
-              <p-checkbox [binary]="true" inputId="finiquito-persona" [ngModel]="mostrarAPersona()" (ngModelChange)="cambiar($event)" />
-              <span class="font-semibold">Que cada persona vea el suyo en Mi perfil</span>
-              <span class="text-gx-muted text-xs">· prenderlo cuando contabilidad valide el cálculo</span>
-            </label>
-          }
         </div>
       } @else if (admin()) {
         <div class="gx-card text-gx-muted text-sm">Finiquito estimado: {{ f.motivo }}.</div>
@@ -117,41 +107,25 @@ type Respuesta = Finiquito | { visible: false; motivo: string };
 })
 export class FiniquitoComponent implements OnInit {
   private readonly api = inject(ApiService);
-  private readonly toast = inject(MessageService);
 
   /** null = el de quien mira (Mi perfil). */
   readonly empleadoId = input<number | null>(null);
-  /** El admin, en el kardex: ve la opcion de mostrarlo a cada persona. */
+  /** El admin, en el kardex: si no se puede calcular, igual ve el motivo. */
   readonly admin = input(false);
 
   readonly f = signal<Respuesta | null>(null);
   readonly error = signal('');
-  readonly mostrarAPersona = signal(false);
   readonly hayAlgo = computed(() => !!this.error() || this.admin() || this.f()?.visible === true);
 
   async ngOnInit(): Promise<void> {
     const id = this.empleadoId();
     try {
       this.f.set(await this.api.get<Respuesta>(id ? `/empleados/${id}/finiquito` : '/mi-ficha/finiquito'));
-      if (this.admin()) this.mostrarAPersona.set((await this.api.get<{ mostrarAPersona: boolean }>('/config/finiquito')).mostrarAPersona);
     } catch (e) {
       this.error.set(mensaje(e) ?? 'no se pudo calcular (¿el ERP responde?)');
     }
   }
 
-  async cambiar(valor: boolean): Promise<void> {
-    try {
-      const r = await this.api.put<{ mostrarAPersona: boolean }>('/config/finiquito', { mostrarAPersona: valor });
-      this.mostrarAPersona.set(r.mostrarAPersona);
-      this.toast.add({
-        severity: 'success',
-        summary: r.mostrarAPersona ? 'Cada persona ve su finiquito estimado' : 'Solo el admin ve el finiquito estimado',
-      });
-    } catch (e) {
-      this.mostrarAPersona.set(!valor);
-      this.toast.add({ severity: 'error', summary: 'No se pudo guardar', detail: mensaje(e) });
-    }
-  }
 
   bs(n: number): string {
     return `Bs ${n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

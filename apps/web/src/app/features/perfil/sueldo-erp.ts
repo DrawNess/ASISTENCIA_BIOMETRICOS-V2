@@ -53,7 +53,7 @@ type Sueldo =
         <div class="gx-card">
           <h2 class="flex flex-wrap items-baseline gap-x-2">
             Sueldo y aportes
-            <span class="text-gx-muted text-xs font-normal">del ERP ({{ s.empleado }}), solo lo ven la persona y el admin</span>
+            <span class="text-gx-muted text-xs font-normal">del ERP ({{ s.empleado }}), solo lo ve el admin</span>
           </h2>
           @if (!p.totalGanado) {
             <p class="border-gx-border-soft bg-gx-surface-soft mt-3 rounded-lg border p-3 text-sm">

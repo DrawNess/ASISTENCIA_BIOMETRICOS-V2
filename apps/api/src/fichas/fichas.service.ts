@@ -296,9 +296,9 @@ export class FichasService {
     };
   }
 
-  /** El salario lo ven la propia persona y el admin (`sueldos.ver`, que no se delega). */
-  private puedeVerSueldo(u: UsuarioSesion, empleadoId: number): boolean {
-    return u.empleadoId === empleadoId || tiene(u, 'sueldos.ver');
+  /** El salario lo ve solo el admin (`sueldos.ver`, que no se delega), también el suyo (ADR-082). */
+  private puedeVerSueldo(u: UsuarioSesion, _empleadoId: number): boolean {
+    return tiene(u, 'sueldos.ver');
   }
 
   /**
@@ -307,7 +307,7 @@ export class FichasService {
    * auditoria quien miro el sueldo de quien.
    */
   async sueldo(u: UsuarioSesion, empleadoId: number) {
-    if (!this.puedeVerSueldo(u, empleadoId)) throw new ForbiddenException('El sueldo lo ven la persona y el admin');
+    if (!this.puedeVerSueldo(u, empleadoId)) throw new ForbiddenException('El sueldo lo ve el admin');
     const e = await this.prisma.client.empleado.findFirst({
       where: { id: empleadoId, empresaId: u.empresaId },
       select: { id: true },

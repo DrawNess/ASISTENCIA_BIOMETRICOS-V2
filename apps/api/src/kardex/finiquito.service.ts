@@ -18,16 +18,8 @@ import { erpActivo } from '../integraciones/ajuste-erp';
 import { ErpnextCliente } from '../integraciones/erpnext.cliente';
 import { ErpAdelantosService } from '../integraciones/erp-adelantos.service';
 
-/** Donde queda si cada persona ve el suyo (ADR-058). */
-const CLAVE_AJUSTE = 'finiquito';
-
 /** Aportes del trabajador por defecto (AFP y solidario), si el ERP no los tiene. */
 const APORTES_TRABAJADOR = APORTES_ERP.filter((a) => a.de === 'trabajador').reduce((s, a) => s + a.porDefecto, 0);
-
-export interface AjusteFiniquito {
-  /** Cada persona ve el suyo en Mi perfil. Apagado hasta que contabilidad valide el calculo. */
-  mostrarAPersona: boolean;
-}
 
 export type RespuestaFiniquito =
   | { visible: false; motivo: string }
@@ -47,8 +39,8 @@ export type RespuestaFiniquito =
 /**
  * Finiquito estimado (fase 7, ADR-058): lo que la empresa le tendria que pagar
  * a una persona si renuncia hoy, y el tope de lo que puede deber. Sale del
- * sueldo, asi que lo ven el admin (`sueldos.ver`) y, si se prende la opcion,
- * la persona el suyo. El sueldo se lee del ERP al momento y no se guarda.
+ * sueldo, asi que lo ve solo el admin (`sueldos.ver`), tambien el suyo
+ * (ADR-082). El sueldo se lee del ERP al momento y no se guarda.
  */
 @Injectable()
 export class FiniquitoService {
@@ -59,32 +51,12 @@ export class FiniquitoService {
     private readonly adelantosErp: ErpAdelantosService,
   ) {}
 
-  async ajuste(empresaId: number): Promise<AjusteFiniquito> {
-    const fila = await this.prisma.client.ajuste.findUnique({ where: { empresaId_clave: { empresaId, clave: CLAVE_AJUSTE } } });
-    return { mostrarAPersona: (fila?.valor as Partial<AjusteFiniquito> | null)?.mostrarAPersona === true };
-  }
 
-  async guardarAjuste(u: UsuarioSesion, input: AjusteFiniquito): Promise<AjusteFiniquito> {
-    if (!tiene(u, 'sueldos.ver')) throw new ForbiddenException('Solo el admin');
-    const previo = await this.ajuste(u.empresaId);
-    const valor = { mostrarAPersona: input.mostrarAPersona };
-    await this.prisma.client.ajuste.upsert({
-      where: { empresaId_clave: { empresaId: u.empresaId, clave: CLAVE_AJUSTE } },
-      create: { empresaId: u.empresaId, clave: CLAVE_AJUSTE, valor },
-      update: { valor },
-    });
-    await this.prisma.client.auditoria.create({
-      data: { empresaId: u.empresaId, usuarioId: u.id, accion: 'finiquito.configurar', entidad: 'ajuste', entidadId: CLAVE_AJUSTE, antes: { ...previo }, despues: valor },
-    });
-    return valor;
-  }
 
-  /** El de quien mira (Mi perfil): solo si el admin lo prendio. */
+  /** El de quien mira (Mi perfil): solo el admin (ADR-082). */
   async mio(u: UsuarioSesion): Promise<RespuestaFiniquito> {
+    if (!tiene(u, 'sueldos.ver')) throw new ForbiddenException('El finiquito lo ve el admin');
     if (!u.empleadoId) return { visible: false, motivo: 'Tu cuenta no esta vinculada a un empleado' };
-    if (!tiene(u, 'sueldos.ver') && !(await this.ajuste(u.empresaId)).mostrarAPersona) {
-      return { visible: false, motivo: 'Todavia no esta disponible' };
-    }
     return this.calcular(u.empresaId, u.empleadoId);
   }
 

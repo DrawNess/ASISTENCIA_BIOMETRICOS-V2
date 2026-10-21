@@ -4130,3 +4130,25 @@ px; en Asistencia el informe rápido va al lado de la tabla (400 px, fijo
 al hacer scroll) desde 1650 px; los datos de la ficha van en tantas
 columnas como quepan de 400 px (tres en su pantalla); el calendario del
 año pone tantos meses por fila como quepan de 300 px (cuatro).
+
+## ADR-082 · El sueldo y el finiquito son del admin: la persona no ve los suyos (2026-10-21)
+
+**Contexto.** ADR-055 dejaba que cada persona viera su "Sueldo y aportes"
+del ERP en Mi perfil, y ADR-058 ponía un interruptor para que el admin
+decidiera si cada persona veía su "Finiquito estimado". Al revisar Mi
+perfil de un trabajador el usuario fue claro: "No está bien que aparezca
+Sueldos y aportes, Finiquito estimado, porque son datos de admin y
+RR.HH.".
+
+**Decisión.** Las dos secciones se ven solo con `sueldos.ver` (hoy, solo
+el admin: el permiso es fijo y no se delega), también cuando el admin mira
+su propio perfil. La API acompaña: `GET /mi-ficha/sueldo` y
+`GET /mi-ficha/finiquito` responden 403 sin ese permiso. El interruptor
+"que cada persona vea el suyo" desaparece, con sus rutas
+`GET/PUT /config/finiquito`; la fila `ajuste` con clave `finiquito` que
+pueda existir queda sin efecto. El finiquito sigue en el kardex de cada
+persona para el admin.
+
+**Consecuencias.** ADR-055 y ADR-058 quedan corregidos en esto. Si RR.HH.
+(sin ser admin) tuviera que ver sueldos, habría que cambiar el permiso
+`sueldos.ver` de "solo admin" a delegable: es otra decisión.

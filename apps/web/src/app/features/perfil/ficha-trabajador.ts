@@ -150,7 +150,8 @@ export class FichaTrabajador implements OnInit {
   }
 
   /** El sueldo lo ve la persona (el suyo) y el admin; nadie mas (ADR-055). */
-  readonly verSueldo = computed(() => this.empleadoId() === null || this.auth.tiene('sueldos.ver'));
+  /** El sueldo y el finiquito son del admin (ADR-082): la persona no ve el suyo. */
+  readonly verSueldo = computed(() => this.auth.tiene('sueldos.ver'));
   readonly editaSueldo = computed(() => this.auth.tiene('sueldos.ver'));
   readonly puedeEditar = computed(() => this.datos()?.puedeEditar ?? false);
   /** Mi equipo en los atajos: quien tiene gente a cargo o ve a toda la empresa (ADR-079). */
