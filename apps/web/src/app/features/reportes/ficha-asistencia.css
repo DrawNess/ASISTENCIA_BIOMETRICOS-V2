@@ -71,6 +71,25 @@
   font-size: var(--gx-texto-sm);
   color: var(--gx-gris);
 }
+.asistencia-v2 .fa-persona .fa-cargo {
+  margin: 4px 0 0;
+  font-weight: 700;
+  color: var(--gx-texto);
+}
+.asistencia-v2 .fa-persona .fa-reporta {
+  margin: 0 0 8px;
+  font-size: var(--gx-texto-xs);
+}
+.asistencia-v2 .fa-persona .fa-reporta .pi {
+  font-size: 10px;
+}
+/* El apartado "Datos" de Mi perfil: la ficha de siempre, proyectada */
+.asistencia-v2 .fa-datos {
+  min-width: 0;
+}
+.asistencia-v2 .fa-datos .perfil-v2 > .pf-intro {
+  display: none;
+}
 .asistencia-v2 .fa-lnk {
   display: inline-flex;
   align-items: center;

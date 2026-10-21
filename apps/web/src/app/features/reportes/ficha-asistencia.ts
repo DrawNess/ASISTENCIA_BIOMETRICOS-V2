@@ -9,7 +9,7 @@ import { ApiService, type DiaReporteDto, type EmpleadoReporteDto } from '../../c
 import { Avatar } from '../../core/avatar';
 import { TIPO_LABEL } from '../permisos/permiso-modelo';
 import { bonito } from '../empleados/persona-modelo';
-import type { DetalleVacacionDto } from '../vacaciones/vacaciones-modelo';
+import { conSaldo, type MisVacacionesDto, type VacacionesDto } from '../vacaciones/vacaciones-modelo';
 import { MarcaFueraDialog } from '../marcas-fuera/marca-fuera-dialog';
 
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
@@ -93,6 +93,23 @@ interface MesCal {
   dias: DiaCal[];
 }
 
+/** Un día con ausencia del año (permiso aprobado o feriado), de donde salga. */
+interface DiaAusencia {
+  fecha: string;
+  permisoTipo: string | null;
+  feriadoNombre: string | null;
+}
+
+/** Una solicitud propia (`GET /permisos/mios`): lo que hace falta para el calendario y los pendientes. */
+interface SolicitudMia {
+  tipo: string;
+  fechaDesde: string;
+  fechaHasta: string;
+  estado: string;
+}
+
+type Vista = 'datos' | 'asistencia' | 'vacaciones';
+
 /**
  * La ficha de asistencia de una persona en pantalla (2026-10-21, ADR-081), limpia como el
  * timesheet de Bizneo pero con lo nuestro: a la izquierda quién es y los resúmenes; a la derecha
@@ -116,6 +133,15 @@ export class FichaAsistencia {
   readonly emp = input.required<EmpleadoReporteDto>();
   readonly desde = input.required<string>();
   readonly hasta = input.required<string>();
+  /** 'rrhh' mira a otra persona (Reportes); 'propio' es la persona viendo lo suyo (Mi perfil), con lo que la API deja ver (ADR-076). */
+  readonly modo = input<'rrhh' | 'propio'>('rrhh');
+  /** Con el apartado "Datos" (lo que se proyecta adentro): Mi perfil. */
+  readonly conDatos = input(false);
+  /** Para la tarjeta de la persona: el cargo y a quién reporta, si se saben. */
+  readonly cargo = input<string | null>(null);
+  readonly reportaA = input<string | null>(null);
+  /** No se puede ir antes de esta fecha (sin `asistencia.historial`, el 1 del mes en curso). */
+  readonly desdeMinimo = input<string | null>(null);
   /** Puede editar las marcas (abre el editor desde el día). */
   readonly editable = input(false);
   /** Puede editar las observaciones del empleado. */
@@ -126,7 +152,7 @@ export class FichaAsistencia {
   readonly cambio = output<void>();
   readonly imprimir = output<void>();
   /** El apartado que se está viendo, para que el padre esconda lo que es solo de asistencia. */
-  readonly cambioVista = output<'asistencia' | 'vacaciones'>();
+  readonly cambioVista = output<Vista>();
   /** Cambio de mes desde las flechas: el padre vuelve a cargar. */
   readonly rango = output<{ desde: string; hasta: string }>();
 
@@ -136,13 +162,25 @@ export class FichaAsistencia {
 
   // ---------- el apartado: asistencia o vacaciones ----------
 
-  readonly vista = signal<'asistencia' | 'vacaciones'>(this.ruta.snapshot.queryParamMap.get('vista') === 'vacaciones' ? 'vacaciones' : 'asistencia');
+  readonly vista = signal<Vista>(vistaInicial(this.ruta.snapshot.queryParamMap.get('vista'), this.ruta.snapshot.queryParamMap.has('vista')));
+  private readonly vistaPorDefecto = effect(() => {
+    // Mi perfil abre en "Datos" cuando la URL no dice otra cosa
+    if (this.conDatos() && !this.ruta.snapshot.queryParamMap.has('vista')) untracked(() => this.vista.set('datos'));
+  });
 
-  cambiarVista(v: 'asistencia' | 'vacaciones'): void {
+  cambiarVista(v: Vista): void {
     this.vista.set(v);
     this.cambioVista.emit(v);
-    void this.router.navigate([], { relativeTo: this.ruta, queryParams: { vista: v === 'vacaciones' ? v : null }, queryParamsHandling: 'merge', replaceUrl: true });
+    const porDefecto: Vista = this.conDatos() ? 'datos' : 'asistencia';
+    void this.router.navigate([], { relativeTo: this.ruta, queryParams: { vista: v === porDefecto ? null : v }, queryParamsHandling: 'merge', replaceUrl: true });
   }
+
+  readonly esPropio = computed(() => this.modo() === 'propio');
+  /** La flecha al mes anterior se apaga cuando no hay historial para ver (ADR-076). */
+  readonly puedeIrAtras = computed(() => {
+    const min = this.desdeMinimo();
+    return !min || this.desde() > min;
+  });
 
   // ---------- el mes ----------
 
@@ -180,17 +218,30 @@ export class FichaAsistencia {
   private readonly cargaAnterior = effect(() => {
     const id = this.emp().empleadoId;
     const mes = mesAnterior(this.desde());
+    const propio = this.esPropio();
+    const min = this.desdeMinimo();
     untracked(() => {
       this.anterior.set(null);
       const r = rangoDeMes(mes, '9999-12-31');
-      void this.api
-        .get<{ empleados: EmpleadoReporteDto[] }>('/reportes', { desde: r.desde, hasta: r.hasta, empleadoId: id })
-        .then((res) => {
-          if (this.emp().empleadoId === id && mesAnterior(this.desde()) === mes) this.anterior.set(res.empleados[0] ?? null);
+      // Sin historial no hay mes anterior que comparar
+      if (min && r.hasta < min) return;
+      void this.reporteDe(propio, id, r.desde, r.hasta)
+        .then((e) => {
+          if (this.emp().empleadoId === id && mesAnterior(this.desde()) === mes) this.anterior.set(e);
         })
         .catch(() => undefined);
     });
   });
+
+  /** El reporte de un período: por Reportes (RR.HH.) o por /mi-asistencia (lo propio). */
+  private async reporteDe(propio: boolean, id: number, desde: string, hasta: string): Promise<EmpleadoReporteDto | null> {
+    if (propio) {
+      const r = await this.api.get<{ vinculado: boolean; empleado: EmpleadoReporteDto | null }>('/mi-asistencia', { desde, hasta });
+      return r.empleado;
+    }
+    const r = await this.api.get<{ empleados: EmpleadoReporteDto[] }>('/reportes', { desde, hasta, empleadoId: id });
+    return r.empleados[0] ?? null;
+  }
 
   // ---------- las filas ----------
 
@@ -466,7 +517,9 @@ export class FichaAsistencia {
   readonly anioHoy = Number(this.hoy.slice(0, 4));
   readonly anio = signal(this.anioHoy);
   readonly anual = signal<EmpleadoReporteDto | null>(null);
-  readonly vac = signal<DetalleVacacionDto | null>(null);
+  readonly vac = signal<VacacionesDto | null>(null);
+  /** Las solicitudes propias (modo propio): pintan el año entero aunque la asistencia pasada esté cerrada. */
+  readonly mias = signal<SolicitudMia[]>([]);
   readonly pendientes = signal<number | null>(null);
   readonly cargandoVac = signal(false);
 
@@ -480,14 +533,28 @@ export class FichaAsistencia {
   private async cargarVacaciones(id: number, anio: number): Promise<void> {
     this.cargandoVac.set(true);
     try {
+      const propio = this.esPropio();
+      if (propio) {
+        const [anual, vac, mias] = await Promise.all([
+          this.reporteDe(true, id, `${anio}-01-01`, `${anio}-12-31`).catch(() => null),
+          this.api.get<MisVacacionesDto>('/vacaciones/mias').catch(() => null),
+          this.api.get<SolicitudMia[]>('/permisos/mios').catch(() => [] as SolicitudMia[]),
+        ]);
+        if (this.emp().empleadoId !== id || this.anio() !== anio) return;
+        this.anual.set(anual);
+        this.vac.set(vac && vac.vinculado ? vac : null);
+        this.mias.set(mias.map((m) => ({ tipo: m.tipo, fechaDesde: m.fechaDesde.slice(0, 10), fechaHasta: m.fechaHasta.slice(0, 10), estado: m.estado })));
+        this.pendientes.set(mias.filter((m) => m.estado === 'solicitado' || m.estado === 'aprobado_jefe').length);
+        return;
+      }
       const [anual, vac, sol, jefe] = await Promise.all([
-        this.api.get<{ empleados: EmpleadoReporteDto[] }>('/reportes', { desde: `${anio}-01-01`, hasta: `${anio}-12-31`, empleadoId: id }),
-        this.api.get<DetalleVacacionDto>(`/vacaciones/${id}`).catch(() => null),
+        this.reporteDe(false, id, `${anio}-01-01`, `${anio}-12-31`),
+        this.api.get<VacacionesDto>(`/vacaciones/${id}`).catch(() => null),
         this.api.get<unknown[]>('/permisos/historial', { empleadoId: id, estado: 'solicitado' }).catch(() => []),
         this.api.get<unknown[]>('/permisos/historial', { empleadoId: id, estado: 'aprobado_jefe' }).catch(() => []),
       ]);
       if (this.emp().empleadoId !== id || this.anio() !== anio) return;
-      this.anual.set(anual.empleados[0] ?? null);
+      this.anual.set(anual);
       this.vac.set(vac);
       this.pendientes.set(sol.length + jefe.length);
     } finally {
@@ -506,28 +573,61 @@ export class FichaAsistencia {
     const v = this.vac();
     if (!v) return null;
     const r = v.resumen;
+    // Sin `vacaciones.saldo` (ADR-076) la API no manda ningún número del saldo: se muestra lo demás
+    const saldo = conSaldo(v);
     return {
-      saldo: r.saldoConDuodecimas,
-      gestion: r.enCurso?.ganados ?? null,
-      tomadosGestion: r.enCurso?.tomados ?? null,
+      conSaldo: saldo,
+      saldo: saldo ? v.resumen.saldoConDuodecimas : null,
+      gestion: saldo ? (v.resumen.enCurso?.ganados ?? null) : null,
       tomados: r.tomados,
-      ganados: r.ganados,
+      ganados: saldo ? v.resumen.ganados : null,
       ingreso: r.fechaIngreso,
       antiguedad: r.antiguedad,
       enCurso: r.enCurso,
     };
   });
 
+  /** Los días con ausencia del año: del reporte y, en lo propio, también de las solicitudes aprobadas. */
+  readonly diasAusencia = computed<DiaAusencia[]>(() => {
+    const porFecha = new Map<string, DiaAusencia>();
+    for (const d of this.anual()?.dias ?? []) if (d.permiso || d.feriadoNombre) porFecha.set(d.fecha, { fecha: d.fecha, permisoTipo: d.permiso ? d.permisoTipo : null, feriadoNombre: d.feriadoNombre });
+    const anio = String(this.anio());
+    for (const m of this.mias()) {
+      if (m.estado !== 'aprobado') continue;
+      for (let f = m.fechaDesde; f <= m.fechaHasta; f = sumarDia(f)) {
+        if (!f.startsWith(anio)) continue;
+        const d = porFecha.get(f);
+        if (d?.permisoTipo) continue;
+        // Los domingos no se pintan: el pedido los cruza pero no se toman
+        if (diaSemana(f) === 0) continue;
+        porFecha.set(f, { fecha: f, permisoTipo: m.tipo, feriadoNombre: d?.feriadoNombre ?? null });
+      }
+    }
+    return [...porFecha.values()].sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
+  });
+
   readonly ausenciasAnio = computed(() => {
-    const a = this.anual();
-    return a ? this.ausenciasDe(a.dias) : [];
+    const porPermiso = new Map<string, { texto: string; n: number; clase: string }>();
+    let feriados = 0;
+    for (const d of this.diasAusencia()) {
+      if (d.permisoTipo) {
+        const t = this.etiquetaPermiso(d);
+        const x = porPermiso.get(t) ?? { texto: t, n: 0, clase: this.claseTipo(d.permisoTipo) };
+        x.n++;
+        porPermiso.set(t, x);
+      } else if (d.feriadoNombre) feriados++;
+    }
+    const lista = [...porPermiso.values()];
+    if (feriados) lista.push({ texto: 'Feriados', n: feriados, clase: 'feriado' });
+    return lista;
   });
 
   /** El calendario del año, mes por mes, con cada día pintado por su tipo de ausencia. */
   readonly calendario = computed<MesCal[]>(() => {
     const a = this.anual();
-    if (!a) return [];
-    const porFecha = new Map(a.dias.map((d) => [d.fecha, d]));
+    if (!a && !this.mias().length) return [];
+    const laborable = new Map((a?.dias ?? []).map((d) => [d.fecha, d.laborable]));
+    const porFecha = new Map(this.diasAusencia().map((d) => [d.fecha, d]));
     const anio = this.anio();
     return MESES.map((nombre, m) => {
       const ultimo = new Date(Date.UTC(anio, m + 1, 0)).getUTCDate();
@@ -539,14 +639,17 @@ export class FichaAsistencia {
         const d = porFecha.get(fecha);
         let clase = '';
         let titulo = '';
-        if (d?.permiso) {
+        if (d?.permisoTipo) {
           clase = this.claseTipo(d.permisoTipo);
           titulo = this.etiquetaPermiso(d);
         } else if (d?.feriadoNombre) {
           clase = 'feriado';
           titulo = `Feriado · ${d.feriadoNombre}`;
         }
-        dias.push({ fecha, numero: n, clase, titulo, hoy: fecha === this.hoy, libre: !!d && !d.laborable && !d.feriadoNombre && !d.permiso });
+        const lab = laborable.get(fecha);
+        // Sin datos del día (meses cerrados, ADR-076) el domingo se muestra como libre, que es lo normal
+        const libre = !d && (lab === false || (lab === undefined && diaSemana(fecha) === 0));
+        dias.push({ fecha, numero: n, clase, titulo, hoy: fecha === this.hoy, libre });
       }
       return { nombre: capitalizar(nombre), huecos, dias };
     });
@@ -554,14 +657,12 @@ export class FichaAsistencia {
 
   /** Las ausencias del año como tramos: "12 – 15 oct · Permiso a cuenta de vacación · 4 días". */
   readonly tramos = computed(() => {
-    const a = this.anual();
-    if (!a) return [];
+    const dias = this.diasAusencia().filter((d) => d.permisoTipo);
     const out: Array<{ desde: string; hasta: string; texto: string; clase: string; dias: number }> = [];
-    for (const d of a.dias) {
-      if (!d.permiso) continue;
+    for (const d of dias) {
       const ultimo = out[out.length - 1];
       const texto = this.etiquetaPermiso(d);
-      if (ultimo && ultimo.texto === texto && diasEntre(ultimo.hasta, d.fecha) <= 3 && !hayPermisoDistinto(a.dias, ultimo.hasta, d.fecha)) {
+      if (ultimo && ultimo.texto === texto && diasEntre(ultimo.hasta, d.fecha) <= 3 && !hayPermisoDistinto(dias, ultimo.hasta, d.fecha)) {
         ultimo.hasta = d.fecha;
         ultimo.dias++;
       } else out.push({ desde: d.fecha, hasta: d.fecha, texto, clase: this.claseTipo(d.permisoTipo), dias: 1 });
@@ -621,6 +722,11 @@ export class FichaAsistencia {
   verFoto(id: number): void {
     this.fotoId.set(id);
     this.fotoVisible.set(true);
+  }
+
+  /** "15:39 (falta revisarla)": la marca del celular cuando no se pudo traer su foto. */
+  mc(c: { hora: string; estado: string }): string {
+    return `${c.hora.slice(0, 5)}${c.estado === 'por_revisar' ? ' (falta revisarla)' : c.estado === 'rechazada' ? ' (rechazada)' : ''}`;
   }
 
   fotoDe(m: MarcaCel): string | null {
@@ -704,8 +810,15 @@ function diasEntre(a: string, b: string): number {
   return Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
 }
 /** Entre dos fechas (sin contarlas) hay algún día con un permiso de otro tipo. */
-function hayPermisoDistinto(dias: DiaReporteDto[], a: string, b: string): boolean {
-  return dias.some((d) => d.fecha > a && d.fecha < b && d.permiso);
+function hayPermisoDistinto(dias: DiaAusencia[], a: string, b: string): boolean {
+  return dias.some((d) => d.fecha > a && d.fecha < b && d.permisoTipo);
+}
+function sumarDia(f: string): string {
+  return new Date(Date.parse(`${f}T12:00:00Z`) + 86400000).toISOString().slice(0, 10);
+}
+function vistaInicial(v: string | null, hayParam: boolean): Vista {
+  if (v === 'vacaciones' || v === 'asistencia' || v === 'datos') return v;
+  return hayParam ? 'asistencia' : 'asistencia';
 }
 function hhmm(h: string): string {
   return h ? h.slice(0, 5) : '';

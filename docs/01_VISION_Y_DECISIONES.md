@@ -4079,3 +4079,23 @@ feriado); la lista de ausencias del año por tramos; y, para quien
 gestiona vacaciones, "Kardex" y "Registrar vacación" (el flujo de
 Solicitudes con `registro=1` y vuelta a esta pantalla). El apartado
 queda en la URL (`?vista=vacaciones`).
+
+**Addendum 3 (2026-10-21, noche): Mi perfil con el mismo estilo.** El
+usuario pidió "este mismo estilo en mi perfil, o perfil para cada
+trabajador". `app-ficha-asistencia` ganó un modo `propio` y un apartado
+"Datos" que se proyecta desde afuera, y **Mi perfil** (`/mi-perfil`) se
+arma con él: a la izquierda quién soy (foto, cargo, área · sucursal · ID,
+a quién reporto) y los resúmenes; a la derecha los apartados Datos
+(la ficha de siempre con "Editar" y el bloque de marcar desde el
+celular), Asistencia (el mes, la tira, las cuatro marcas, el atraso y el
+informe rápido) y Vacaciones (el calendario del año, "Mis solicitudes" y
+"Solicitar vacación"). Lo propio respeta ADR-076: sin
+`asistencia.historial` la flecha al mes anterior se apaga y no hay
+comparación con el mes pasado; sin `vacaciones.saldo` la tira muestra la
+gestión en curso, los tomados y los pendientes, sin números del saldo.
+Como la asistencia pasada está cerrada, el calendario propio pinta las
+ausencias del año con las solicitudes aprobadas (`GET /permisos/mios`,
+sin domingos) y los feriados solo desde el mes visible; los domingos de
+los meses cerrados se muestran como libres. No se ven observaciones de
+RR.HH. ni "Imprimir / PDF" ni "Editar marcas". La página vieja
+"Mi asistencia" (`/mi-asistencia`, ADR-040) sigue existiendo tal cual.

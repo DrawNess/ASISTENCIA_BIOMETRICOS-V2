@@ -9,11 +9,20 @@
     <section class="fa-card fa-persona">
       <app-avatar [nombre]="e.nombre" [fotoUrl]="e.fotoUrl" [tam]="76" />
       <h2>{{ nombreBonito() }}</h2>
+      @if (cargo()) {<p class="fa-cargo">{{ cargo() }}</p>}
       <p>{{ e.area ?? 'Sin área' }} · {{ e.sucursal }} · ID {{ e.pin }}</p>
-      <a class="fa-lnk" [routerLink]="['/empleados', e.empleadoId]">Ver su página <i class="pi pi-arrow-right"></i></a>
+      @if (reportaA()) {<p class="fa-reporta"><i class="pi pi-arrow-up"></i> Reporta a {{ reportaA() }}</p>}
+      @if (!esPropio()) {
+        <a class="fa-lnk" [routerLink]="['/empleados', e.empleadoId]">Ver su página <i class="pi pi-arrow-right"></i></a>
+      }
     </section>
 
-    @if (v === 'asistencia') {
+    @if (v === 'datos') {
+      <section class="fa-card">
+        <h3>Tu perfil</h3>
+        <p class="fa-nota">Tus datos personales, de contacto y laborales. Lo que puedes cambiar lleva "Editar"; el cargo, la fecha de ingreso y el contrato los administra RR.HH.</p>
+      </section>
+    } @else if (v === 'asistencia') {
       <section class="fa-card">
         <h3>Días con observaciones</h3>
         <ul class="fa-lista">
@@ -72,12 +81,15 @@
             @if (cv.enCurso) {
               <li><i class="pi pi-sun fa-ico"></i><span>Gestión {{ cv.enCurso.numero }}</span><b>{{ fechaCorta(cv.enCurso.desde) }} – {{ fechaCorta(cv.enCurso.ultimoDia) }}</b></li>
             }
-            <li><i class="pi pi-check fa-ico"></i><span>Ganados en total</span><b>{{ dias(cv.ganados) }} días</b></li>
+            @if (cv.conSaldo) {
+              <li><i class="pi pi-check fa-ico"></i><span>Ganados en total</span><b>{{ dias(cv.ganados) }} días</b></li>
+            }
           </ul>
         </section>
       }
     }
 
+    @if (!esPropio()) {
     <section class="fa-card">
       <div class="fa-card-cab">
         <h3>Observaciones</h3>
@@ -95,6 +107,7 @@
         <p class="fa-nota fa-obs">{{ e.observaciones || 'Sin observaciones.' }}</p>
       }
     </section>
+    }
   </aside>
 
   <!-- A la derecha: el apartado, el período, la tira de cifras y el contenido -->
@@ -102,17 +115,20 @@
     <div class="fa-barra">
       <div class="fa-barra-izq">
         <div class="fa-apartados" role="tablist">
+          @if (conDatos()) {
+            <button type="button" role="tab" [attr.aria-selected]="v === 'datos'" [class.fa-activo]="v === 'datos'" (click)="cambiarVista('datos')"><i class="pi pi-id-card"></i> Datos</button>
+          }
           <button type="button" role="tab" [attr.aria-selected]="v === 'asistencia'" [class.fa-activo]="v === 'asistencia'" (click)="cambiarVista('asistencia')"><i class="pi pi-clock"></i> Asistencia</button>
           <button type="button" role="tab" [attr.aria-selected]="v === 'vacaciones'" [class.fa-activo]="v === 'vacaciones'" (click)="cambiarVista('vacaciones')"><i class="pi pi-sun"></i> Vacaciones</button>
         </div>
         @if (v === 'asistencia') {
           <div class="fa-mes">
-            <button type="button" class="fa-ibtn" aria-label="Mes anterior" (click)="mover(-1)"><i class="pi pi-chevron-left"></i></button>
+            <button type="button" class="fa-ibtn" aria-label="Mes anterior" [disabled]="!puedeIrAtras()" [title]="puedeIrAtras() ? '' : 'Los meses anteriores los ve RR.HH.'" (click)="mover(-1)"><i class="pi pi-chevron-left"></i></button>
             <strong>{{ tituloMes() }}</strong>
             <button type="button" class="fa-ibtn" aria-label="Mes siguiente" [disabled]="esMesActual()" (click)="mover(1)"><i class="pi pi-chevron-right"></i></button>
           </div>
           <button type="button" class="fa-btn" [disabled]="esMesActual()" (click)="irAHoy()">Hoy</button>
-        } @else {
+        } @else if (v === 'vacaciones') {
           <div class="fa-mes">
             <button type="button" class="fa-ibtn" aria-label="Año anterior" (click)="moverAnio(-1)"><i class="pi pi-chevron-left"></i></button>
             <strong>{{ anio() }}</strong>
@@ -129,25 +145,37 @@
           <div><b>{{ horas(c.esperadas) }}</b><span>Esperadas</span></div>
           <div><b [class.fa-neg]="c.atrasoMin > 0">{{ c.atrasoMin }} min</b><span>Atraso</span></div>
         </div>
-      } @else {
+      } @else if (v === 'vacaciones') {
         <div class="fa-tira">
-          <div><b class="fa-pos">{{ cv ? dias(cv.saldo) : '—' }} d</b><span>Disponibles</span></div>
-          <div><b>{{ cv ? dias(cv.gestion) : '—' }} d</b><span>Esta gestión</span></div>
+          @if (!cv || cv.conSaldo) {
+            <div><b class="fa-pos">{{ cv ? dias(cv.saldo) : '—' }} d</b><span>Disponibles</span></div>
+            <div><b>{{ cv ? dias(cv.gestion) : '—' }} d</b><span>Esta gestión</span></div>
+          } @else if (cv.enCurso) {
+            <div><b>{{ cv.enCurso.numero }}.ª</b><span>Gestión en curso</span></div>
+          }
           <div><b>{{ cv ? dias(cv.tomados) : '—' }} d</b><span>Tomados</span></div>
           <div><b [class.fa-neg]="(pendientes() ?? 0) > 0">{{ pendientes() ?? '—' }}</b><span>Pendientes</span></div>
         </div>
       }
     </div>
 
+    @if (v !== 'datos') {
     <div class="fa-periodo">
       @if (v === 'asistencia') {
         <p>{{ periodoTexto() }} · {{ c.laborables }} {{ c.laborables === 1 ? 'día laborable' : 'días laborables' }} · {{ c.conMarca }} con marcas</p>
-        <div class="fa-acciones">
-          <p-button label="Imprimir / PDF" icon="pi pi-print" [outlined]="true" size="small" (onClick)="imprimir.emit()" />
-        </div>
+        @if (!esPropio()) {
+          <div class="fa-acciones">
+            <p-button label="Imprimir / PDF" icon="pi pi-print" [outlined]="true" size="small" (onClick)="imprimir.emit()" />
+          </div>
+        }
       } @else {
         <p>Gestión {{ cv?.enCurso?.numero ?? '' }}{{ cv?.enCurso ? ': del ' + fechaCorta(cv!.enCurso!.desde) + ' al ' + fechaCorta(cv!.enCurso!.ultimoDia) : '' }} · el calendario muestra el año {{ anio() }}</p>
-        @if (gestionaVacaciones()) {
+        @if (esPropio()) {
+          <div class="fa-acciones">
+            <a class="fa-btn" routerLink="/permisos"><i class="pi pi-inbox"></i> Mis solicitudes</a>
+            <a class="fa-btn fa-btn-primario" [routerLink]="['/permisos/nuevo']" [queryParams]="{ tipo: 'vacacion' }"><i class="pi pi-plus"></i> Solicitar vacación</a>
+          </div>
+        } @else if (gestionaVacaciones()) {
           <div class="fa-acciones">
             <a class="fa-btn" [routerLink]="['/empleados', e.empleadoId, 'vacaciones']"><i class="pi pi-book"></i> Kardex</a>
             <a class="fa-btn fa-btn-primario" [routerLink]="['/permisos/nuevo']" [queryParams]="{ tipo: 'vacacion', empleadoId: e.empleadoId, registro: 1, volver: '/reportes/empleado/' + e.empleadoId + '?vista=vacaciones' }"><i class="pi pi-plus"></i> Registrar vacación</a>
@@ -155,8 +183,11 @@
         }
       }
     </div>
+    }
 
-    @if (v === 'asistencia') {
+    @if (v === 'datos') {
+      <div class="fa-datos"><ng-content /></div>
+    } @else if (v === 'asistencia') {
       <section class="fa-card fa-card-tabla">
         <table class="fa-tabla">
           <thead>
@@ -317,6 +348,9 @@
         <h3>Desde el celular</h3>
         @if (cargandoCel()) {
           <p class="fa-nota">Buscando las fotos…</p>
+        }
+        @if (!cargandoCel() && !marcasCel().length) {
+          <p class="fa-nota">{{ f.dia.delCelular!.map(mc).join(' · ') }}</p>
         }
         <div class="fa-cel-lista">
           @for (m of marcasCel(); track m.id) {
