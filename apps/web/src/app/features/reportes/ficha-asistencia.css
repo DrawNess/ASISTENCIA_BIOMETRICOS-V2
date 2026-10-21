@@ -4,6 +4,21 @@
  * gráficas, y abajo la tabla con la lectura del mes al lado.
  */
 .asistencia-v2.fa {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  min-width: 0;
+}
+@media (max-width: 1100px) {
+  .asistencia-v2.fa {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .asistencia-v2 .fa-lado {
+    order: 2;
+  }
+}
+.asistencia-v2 .fa-principal {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -32,32 +47,38 @@
 .asistencia-v2 .fa-card-cab h3 {
   margin-bottom: 8px;
 }
-/* La cabecera: la persona y el mes */
-.asistencia-v2 .fa-cab {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding: 12px 18px;
-}
+/* La persona, arriba de la columna izquierda */
 .asistencia-v2 .fa-persona {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 14px;
-  min-width: 0;
+  text-align: center;
 }
 .asistencia-v2 .fa-persona .gx-avatar {
-  box-shadow: 0 0 0 3px var(--gx-azul-fondo);
+  box-shadow: 0 0 0 4px var(--gx-azul-fondo);
+  margin-bottom: 10px;
 }
 .asistencia-v2 .fa-persona h2 {
   margin: 0;
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 800;
   color: #00123c;
 }
 .asistencia-v2 .fa-persona p {
-  margin: 2px 0 0;
+  margin: 4px 0 8px;
+  font-size: var(--gx-texto-sm);
+  color: var(--gx-gris);
+}
+/* La barra del mes */
+.asistencia-v2 .fa-barra {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.asistencia-v2 .fa-resumen {
+  margin: 0;
   font-size: var(--gx-texto-sm);
   color: var(--gx-gris);
 }
@@ -85,10 +106,10 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 6px;
+  padding: 4px 8px;
   border: 1px solid var(--gx-borde);
   border-radius: var(--gx-radio-caja);
-  background: var(--gx-fondo);
+  background: var(--gx-superficie);
 }
 .asistencia-v2 .fa-mes strong {
   min-width: 150px;
@@ -109,7 +130,7 @@
   cursor: pointer;
 }
 .asistencia-v2 .fa-ibtn:hover:not(:disabled) {
-  background: var(--gx-superficie);
+  background: var(--gx-fondo);
 }
 .asistencia-v2 .fa-ibtn:disabled {
   opacity: 0.35;
@@ -137,7 +158,7 @@
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
 }
-@media (max-width: 1400px) {
+@media (max-width: 1500px) {
   .asistencia-v2 .fa-kpis {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -165,7 +186,7 @@
   color: var(--gx-gris);
 }
 .asistencia-v2 .fa-kpi b {
-  font-size: 22px;
+  font-size: 21px;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
   color: var(--gx-texto);
@@ -212,7 +233,7 @@
   grid-template-columns: 3fr 2fr;
   gap: 14px;
 }
-@media (max-width: 1100px) {
+@media (max-width: 1250px) {
   .asistencia-v2 .fa-medio {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -252,18 +273,7 @@
   border-top: 2px dashed var(--gx-gris-claro);
   border-radius: 0;
 }
-/* Abajo: la tabla y la lectura */
-.asistencia-v2 .fa-abajo {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 14px;
-  align-items: start;
-}
-@media (max-width: 1100px) {
-  .asistencia-v2 .fa-abajo {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
+/* La columna izquierda */
 .asistencia-v2 .fa-lado {
   display: flex;
   flex-direction: column;

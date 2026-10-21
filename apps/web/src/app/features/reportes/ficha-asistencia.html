@@ -3,147 +3,15 @@
 @let c = cifras();
 @let ca = contraAnterior();
 <div class="asistencia-v2 fa">
-  <!-- Quién es y el mes -->
-  <header class="fa-card fa-cab">
-    <div class="fa-persona">
-      <app-avatar [nombre]="e.nombre" [fotoUrl]="e.fotoUrl" [tam]="56" />
-      <div>
+  <!-- Columna izquierda: la persona y la lectura del mes -->
+  <aside class="fa-lado">
+      <section class="fa-card fa-persona">
+        <app-avatar [nombre]="e.nombre" [fotoUrl]="e.fotoUrl" [tam]="84" />
         <h2>{{ nombreBonito() }}</h2>
-        <p>{{ e.area ?? 'Sin área' }} · {{ e.sucursal }} · ID {{ e.pin }} · <a class="fa-lnk" [routerLink]="['/empleados', e.empleadoId]">Ver su página</a></p>
-      </div>
-    </div>
-    <div class="fa-mes">
-      <button type="button" class="fa-ibtn" aria-label="Mes anterior" (click)="mover(-1)"><i class="pi pi-chevron-left"></i></button>
-      <strong>{{ tituloMes() }}</strong>
-      <button type="button" class="fa-ibtn" aria-label="Mes siguiente" [disabled]="esMesActual()" (click)="mover(1)"><i class="pi pi-chevron-right"></i></button>
-      <button type="button" class="fa-btn" [disabled]="esMesActual()" (click)="irAHoy()">Hoy</button>
-    </div>
-  </header>
+        <p>{{ e.area ?? 'Sin área' }} · {{ e.sucursal }} · ID {{ e.pin }}</p>
+        <a class="fa-lnk" [routerLink]="['/empleados', e.empleadoId]">Ver su página <i class="pi pi-arrow-right"></i></a>
+      </section>
 
-  <!-- Las cifras del mes, comparadas con el anterior -->
-  <section class="fa-kpis">
-    <div class="fa-kpi">
-      <span>Puntualidad</span>
-      <b [class.fa-neg]="c.puntualidad !== null && c.puntualidad < 80" [class.fa-pos]="c.puntualidad !== null && c.puntualidad >= 95">{{ c.puntualidad === null ? '—' : c.puntualidad + ' %' }}</b>
-      <small>{{ c.conMarca ? c.aTiempo + ' de ' + c.conMarca + ' días a tiempo' : 'sin días marcados' }}</small>
-      @if (ca?.puntualidad !== null && ca?.puntualidad !== undefined) {
-        <em [class.fa-pos]="ca!.puntualidad! > 0" [class.fa-neg]="ca!.puntualidad! < 0">{{ signo(ca!.puntualidad!) }} pts vs. {{ nombreMesAnterior() }}</em>
-      }
-    </div>
-    <div class="fa-kpi">
-      <span>Horas trabajadas</span>
-      <b>{{ horas(c.trabajadas) }}</b>
-      <small>de {{ horas(c.esperadas) }} esperadas</small>
-      <i class="fa-barra-kpi"><i [style.width.%]="c.esperadas ? Math.min(100, (c.trabajadas / c.esperadas) * 100) : 0"></i></i>
-    </div>
-    <div class="fa-kpi">
-      <span>Balance</span>
-      <b [class.fa-neg]="c.balance < 0" [class.fa-pos]="c.balance > 0">{{ balanceTexto(c.balance) }}</b>
-      <small>{{ c.extras ? horas(c.extras) + ' después de la salida' : 'horas de más o de menos' }}</small>
-      @if (ca?.horasPorDia !== null && ca?.horasPorDia !== undefined) {
-        <em [class.fa-pos]="ca!.horasPorDia! > 0" [class.fa-neg]="ca!.horasPorDia! < 0">{{ balanceTexto(ca!.horasPorDia!) }} por día vs. {{ nombreMesAnterior() }}</em>
-      }
-    </div>
-    <div class="fa-kpi">
-      <span>Atraso acumulado</span>
-      <b [class.fa-neg]="c.atrasoMin > 0">{{ c.atrasoMin }} min</b>
-      <small>{{ c.atrasoDias }} {{ c.atrasoDias === 1 ? 'día con atraso' : 'días con atraso' }}</small>
-    </div>
-    <div class="fa-kpi">
-      <span>Minutos perdidos</span>
-      <b [class.fa-neg]="c.perdidos > 0">{{ c.perdidos }} min</b>
-      <small>atrasos, salidas antes y almuerzos largos</small>
-      <a class="fa-lnk" [routerLink]="['/empleados', e.empleadoId, 'descuentos']" [queryParams]="{ mes: mesParam() }">Ver descuentos</a>
-    </div>
-    <div class="fa-kpi">
-      <span>Llega · sale</span>
-      <b>{{ horaDe(c.horaEntrada) }} · {{ horaDe(c.horaSalida) }}</b>
-      <small>{{ c.espEntrada !== null ? 'horario ' + horaDe(c.espEntrada) + ' – ' + horaDe(c.espSalida) : 'promedio del mes' }}</small>
-      @if (ca?.entrada !== null && ca?.entrada !== undefined && ca!.entrada !== 0) {
-        <em [class.fa-pos]="ca!.entrada! < 0" [class.fa-neg]="ca!.entrada! > 0">llega {{ Math.abs(ca!.entrada!) }} min {{ ca!.entrada! > 0 ? 'más tarde' : 'más temprano' }} que en {{ nombreMesAnterior() }}</em>
-      }
-    </div>
-  </section>
-
-  <!-- Las gráficas -->
-  <section class="fa-medio">
-    <div class="fa-card fa-grafica">
-      <div class="fa-card-cab">
-        <h3>Horas por día</h3>
-        <span class="fa-leyenda"><i class="fa-sw fa-sw-azul"></i>Trabajadas <i class="fa-sw fa-sw-claro"></i>Menos de lo esperado <i class="fa-sw fa-sw-naranja"></i>Para revisar <i class="fa-sw fa-sw-linea"></i>Esperadas</span>
-      </div>
-      <p-chart type="bar" [data]="datosHoras()" [options]="opcionesHoras" height="210px" />
-    </div>
-    <div class="fa-card fa-grafica">
-      <div class="fa-card-cab">
-        <h3>A qué hora llega y sale</h3>
-        <span class="fa-leyenda">minutos respecto al horario</span>
-      </div>
-      <p-chart type="line" [data]="datosLlegada()" [options]="opcionesLlegada" height="210px" />
-    </div>
-  </section>
-
-  <!-- El día por día y, al lado, la lectura del mes -->
-  <section class="fa-abajo">
-    <div class="fa-card fa-card-tabla">
-      <table class="fa-tabla">
-        <thead>
-          <tr>
-            <th class="fa-col-dia">Día</th>
-            <th>Turno</th>
-            <th class="fa-cen">Entrada</th>
-            <th class="fa-cen">Salida<br />almuerzo</th>
-            <th class="fa-cen">Entrada<br />almuerzo</th>
-            <th class="fa-cen">Salida</th>
-            <th class="fa-der">Horas</th>
-            <th class="fa-der">Balance</th>
-            <th class="fa-col-linea">Jornada</th>
-            <th class="fa-col-ico"></th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (f of filas(); track f.dia.fecha) {
-            <tr class="fa-fila fa-fila-{{ f.tipo }}" [class.fa-clic]="f.tipo !== 'futuro'" [attr.tabindex]="f.tipo !== 'futuro' ? 0 : null" (click)="abrir(f)" (keydown.enter)="abrir(f)">
-              <td class="fa-col-dia"><b>{{ f.numero }}</b> {{ f.semana }}</td>
-              @if (f.tipo === 'futuro') {
-                <td colspan="9" class="fa-nota-fila">—</td>
-              } @else if (f.tipo === 'libre' || f.tipo === 'feriado' || f.tipo === 'permiso') {
-                <td colspan="9" class="fa-nota-fila">{{ f.nota }}</td>
-              } @else if (f.tipo === 'falta') {
-                <td>{{ f.turno }}</td>
-                <td colspan="8" class="fa-nota-fila fa-neg">{{ f.nota }}</td>
-              } @else {
-                <td>{{ f.turno }}@if (f.nota) {<span class="fa-sub">{{ f.nota }}</span>}</td>
-                @for (rol of ROLES; track rol) {
-                  @let m = f.celdas[rol];
-                  <td class="fa-cen fa-num" [class.fa-neg]="m?.mal" [class.fa-cel]="m?.celular" [title]="m ? ROL[rol] + ': ' + m.nota : ''">
-                    @if (m) {{{ m.hora }}@if (m.celular) {<i class="pi pi-mobile"></i>}} @else {<span class="fa-vacio">—</span>}
-                  </td>
-                }
-                <td class="fa-der fa-num">{{ f.horas ? horas(f.horas) : '—' }}</td>
-                <td class="fa-der fa-num" [class.fa-pos]="f.balance !== null && f.balance > 0" [class.fa-neg]="f.balance !== null && f.balance < 0">{{ f.balance === null ? '—' : balanceTexto(f.balance) }}</td>
-                <td class="fa-col-linea">
-                  <div class="fa-linea" [title]="'Jornada de ' + horaDe(eje().ini) + ' a ' + horaDe(eje().fin)">
-                    @for (b of f.bandas; track $index) {<i class="fa-banda" [style.left.%]="b.ini" [style.width.%]="b.fin - b.ini"></i>}
-                    @for (t of f.trabajo; track $index) {<i class="fa-trabajo" [style.left.%]="t.ini" [style.width.%]="t.fin - t.ini"></i>}
-                    @for (t of f.ticks; track $index) {<i class="fa-tick" [style.left.%]="t"></i>}
-                  </div>
-                </td>
-                <td class="fa-col-ico">
-                  @if (f.atraso > 0) {<i class="pi pi-clock fa-ico-amarillo" [title]="'Llegó ' + f.atraso + ' min tarde'"></i>}
-                  @if (f.temprano > 0) {<i class="pi pi-sign-out fa-ico-amarillo" [title]="'Salió ' + f.temprano + ' min antes'"></i>}
-                  @if (f.tipo === 'revisar') {<i class="pi pi-exclamation-triangle fa-ico-naranja" title="Para revisar"></i>}
-                  @if (f.celular) {<i class="pi pi-mobile fa-ico-azul" [title]="f.celular + ' desde el celular'"></i>}
-                  @if (f.extras > 0) {<i class="pi pi-plus-circle fa-ico-verde" [title]="horas(f.extras) + ' después de la salida'"></i>}
-                </td>
-              }
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-
-    <aside class="fa-lado">
       <section class="fa-card">
         <h3>Lo que se ve este mes</h3>
         @if (lecturas().length) {
@@ -232,7 +100,138 @@
         }
       </section>
     </aside>
+
+  <!-- A la derecha: el mes, las cifras, las gráficas y el día por día -->
+  <div class="fa-principal">
+    <div class="fa-barra">
+      <div class="fa-mes">
+        <button type="button" class="fa-ibtn" aria-label="Mes anterior" (click)="mover(-1)"><i class="pi pi-chevron-left"></i></button>
+        <strong>{{ tituloMes() }}</strong>
+        <button type="button" class="fa-ibtn" aria-label="Mes siguiente" [disabled]="esMesActual()" (click)="mover(1)"><i class="pi pi-chevron-right"></i></button>
+        <button type="button" class="fa-btn" [disabled]="esMesActual()" (click)="irAHoy()">Hoy</button>
+      </div>
+      <p class="fa-resumen">{{ c.laborables }} {{ c.laborables === 1 ? 'día laborable' : 'días laborables' }}{{ esMesActual() ? ' hasta hoy' : '' }} · {{ c.conMarca }} con marcas{{ c.faltas ? ' · ' + c.faltas + ' sin marcas' : '' }}</p>
+    </div>
+
+    <section class="fa-kpis">
+    <div class="fa-kpi">
+      <span>Puntualidad</span>
+      <b [class.fa-neg]="c.puntualidad !== null && c.puntualidad < 80" [class.fa-pos]="c.puntualidad !== null && c.puntualidad >= 95">{{ c.puntualidad === null ? '—' : c.puntualidad + ' %' }}</b>
+      <small>{{ c.conMarca ? c.aTiempo + ' de ' + c.conMarca + ' días a tiempo' : 'sin días marcados' }}</small>
+      @if (ca?.puntualidad !== null && ca?.puntualidad !== undefined) {
+        <em [class.fa-pos]="ca!.puntualidad! > 0" [class.fa-neg]="ca!.puntualidad! < 0">{{ signo(ca!.puntualidad!) }} pts vs. {{ nombreMesAnterior() }}</em>
+      }
+    </div>
+    <div class="fa-kpi">
+      <span>Horas trabajadas</span>
+      <b>{{ horas(c.trabajadas) }}</b>
+      <small>de {{ horas(c.esperadas) }} esperadas</small>
+      <i class="fa-barra-kpi"><i [style.width.%]="c.esperadas ? Math.min(100, (c.trabajadas / c.esperadas) * 100) : 0"></i></i>
+    </div>
+    <div class="fa-kpi">
+      <span>Balance</span>
+      <b [class.fa-neg]="c.balance < 0" [class.fa-pos]="c.balance > 0">{{ balanceTexto(c.balance) }}</b>
+      <small>{{ c.extras ? horas(c.extras) + ' después de la salida' : 'horas de más o de menos' }}</small>
+      @if (ca?.horasPorDia !== null && ca?.horasPorDia !== undefined) {
+        <em [class.fa-pos]="ca!.horasPorDia! > 0" [class.fa-neg]="ca!.horasPorDia! < 0">{{ balanceTexto(ca!.horasPorDia!) }} por día vs. {{ nombreMesAnterior() }}</em>
+      }
+    </div>
+    <div class="fa-kpi">
+      <span>Atraso acumulado</span>
+      <b [class.fa-neg]="c.atrasoMin > 0">{{ c.atrasoMin }} min</b>
+      <small>{{ c.atrasoDias }} {{ c.atrasoDias === 1 ? 'día con atraso' : 'días con atraso' }}</small>
+    </div>
+    <div class="fa-kpi">
+      <span>Minutos perdidos</span>
+      <b [class.fa-neg]="c.perdidos > 0">{{ c.perdidos }} min</b>
+      <small>atrasos, salidas antes y almuerzos largos</small>
+      <a class="fa-lnk" [routerLink]="['/empleados', e.empleadoId, 'descuentos']" [queryParams]="{ mes: mesParam() }">Ver descuentos</a>
+    </div>
+    <div class="fa-kpi">
+      <span>Llega · sale</span>
+      <b>{{ horaDe(c.horaEntrada) }} · {{ horaDe(c.horaSalida) }}</b>
+      <small>{{ c.espEntrada !== null ? 'horario ' + horaDe(c.espEntrada) + ' – ' + horaDe(c.espSalida) : 'promedio del mes' }}</small>
+      @if (ca?.entrada !== null && ca?.entrada !== undefined && ca!.entrada !== 0) {
+        <em [class.fa-pos]="ca!.entrada! < 0" [class.fa-neg]="ca!.entrada! > 0">llega {{ Math.abs(ca!.entrada!) }} min {{ ca!.entrada! > 0 ? 'más tarde' : 'más temprano' }} que en {{ nombreMesAnterior() }}</em>
+      }
+    </div>
   </section>
+
+    <section class="fa-medio">
+    <div class="fa-card fa-grafica">
+      <div class="fa-card-cab">
+        <h3>Horas por día</h3>
+        <span class="fa-leyenda"><i class="fa-sw fa-sw-azul"></i>Trabajadas <i class="fa-sw fa-sw-claro"></i>Menos de lo esperado <i class="fa-sw fa-sw-naranja"></i>Para revisar <i class="fa-sw fa-sw-linea"></i>Esperadas</span>
+      </div>
+      <p-chart type="bar" [data]="datosHoras()" [options]="opcionesHoras" height="210px" />
+    </div>
+    <div class="fa-card fa-grafica">
+      <div class="fa-card-cab">
+        <h3>A qué hora llega y sale</h3>
+        <span class="fa-leyenda">minutos respecto al horario</span>
+      </div>
+      <p-chart type="line" [data]="datosLlegada()" [options]="opcionesLlegada" height="210px" />
+    </div>
+  </section>
+
+    <div class="fa-card fa-card-tabla">
+      <table class="fa-tabla">
+        <thead>
+          <tr>
+            <th class="fa-col-dia">Día</th>
+            <th>Turno</th>
+            <th class="fa-cen">Entrada</th>
+            <th class="fa-cen">Salida<br />almuerzo</th>
+            <th class="fa-cen">Entrada<br />almuerzo</th>
+            <th class="fa-cen">Salida</th>
+            <th class="fa-der">Horas</th>
+            <th class="fa-der">Balance</th>
+            <th class="fa-col-linea">Jornada</th>
+            <th class="fa-col-ico"></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (f of filas(); track f.dia.fecha) {
+            <tr class="fa-fila fa-fila-{{ f.tipo }}" [class.fa-clic]="f.tipo !== 'futuro'" [attr.tabindex]="f.tipo !== 'futuro' ? 0 : null" (click)="abrir(f)" (keydown.enter)="abrir(f)">
+              <td class="fa-col-dia"><b>{{ f.numero }}</b> {{ f.semana }}</td>
+              @if (f.tipo === 'futuro') {
+                <td colspan="9" class="fa-nota-fila">—</td>
+              } @else if (f.tipo === 'libre' || f.tipo === 'feriado' || f.tipo === 'permiso') {
+                <td colspan="9" class="fa-nota-fila">{{ f.nota }}</td>
+              } @else if (f.tipo === 'falta') {
+                <td>{{ f.turno }}</td>
+                <td colspan="8" class="fa-nota-fila fa-neg">{{ f.nota }}</td>
+              } @else {
+                <td>{{ f.turno }}@if (f.nota) {<span class="fa-sub">{{ f.nota }}</span>}</td>
+                @for (rol of ROLES; track rol) {
+                  @let m = f.celdas[rol];
+                  <td class="fa-cen fa-num" [class.fa-neg]="m?.mal" [class.fa-cel]="m?.celular" [title]="m ? ROL[rol] + ': ' + m.nota : ''">
+                    @if (m) {{{ m.hora }}@if (m.celular) {<i class="pi pi-mobile"></i>}} @else {<span class="fa-vacio">—</span>}
+                  </td>
+                }
+                <td class="fa-der fa-num">{{ f.horas ? horas(f.horas) : '—' }}</td>
+                <td class="fa-der fa-num" [class.fa-pos]="f.balance !== null && f.balance > 0" [class.fa-neg]="f.balance !== null && f.balance < 0">{{ f.balance === null ? '—' : balanceTexto(f.balance) }}</td>
+                <td class="fa-col-linea">
+                  <div class="fa-linea" [title]="'Jornada de ' + horaDe(eje().ini) + ' a ' + horaDe(eje().fin)">
+                    @for (b of f.bandas; track $index) {<i class="fa-banda" [style.left.%]="b.ini" [style.width.%]="b.fin - b.ini"></i>}
+                    @for (t of f.trabajo; track $index) {<i class="fa-trabajo" [style.left.%]="t.ini" [style.width.%]="t.fin - t.ini"></i>}
+                    @for (t of f.ticks; track $index) {<i class="fa-tick" [style.left.%]="t"></i>}
+                  </div>
+                </td>
+                <td class="fa-col-ico">
+                  @if (f.atraso > 0) {<i class="pi pi-clock fa-ico-amarillo" [title]="'Llegó ' + f.atraso + ' min tarde'"></i>}
+                  @if (f.temprano > 0) {<i class="pi pi-sign-out fa-ico-amarillo" [title]="'Salió ' + f.temprano + ' min antes'"></i>}
+                  @if (f.tipo === 'revisar') {<i class="pi pi-exclamation-triangle fa-ico-naranja" title="Para revisar"></i>}
+                  @if (f.celular) {<i class="pi pi-mobile fa-ico-azul" [title]="f.celular + ' desde el celular'"></i>}
+                  @if (f.extras > 0) {<i class="pi pi-plus-circle fa-ico-verde" [title]="horas(f.extras) + ' después de la salida'"></i>}
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
 </div>
 
 <!-- El día: las marcas, las del celular con su foto y el mapa, y editar -->

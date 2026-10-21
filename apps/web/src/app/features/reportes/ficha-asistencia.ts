@@ -325,6 +325,7 @@ export class FichaAsistencia {
       aTiempo: conMarca.length - atrasos.length,
       conMarca: conMarca.length,
       faltas: laborables.filter((d) => d.nMarcas === 0).length,
+      laborables: laborables.length,
       trabajadas,
       esperadas,
       balance: redondear(trabajadas - esperadas),
@@ -440,7 +441,8 @@ export class FichaAsistencia {
       },
     },
     scales: {
-      x: { grid: { display: false }, ticks: { font: { size: 10 }, color: GRIS, maxRotation: 0, autoSkip: false } },
+      // Esta gráfica es más angosta: se saltan etiquetas para que no se pisen
+      x: { grid: { display: false }, ticks: { font: { size: 10 }, color: GRIS, maxRotation: 0, autoSkip: true, maxTicksLimit: 16 } },
       y: {
         suggestedMin: -30,
         suggestedMax: 30,
