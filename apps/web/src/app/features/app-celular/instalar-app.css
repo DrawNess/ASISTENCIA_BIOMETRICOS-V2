@@ -41,14 +41,6 @@
   max-width: 1180px;
   margin: 36px auto 24px;
 }
-.ia-eti {
-  margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--azul);
-}
 .ia h1 {
   margin: 0;
   font-size: clamp(30px, 4vw, 44px);
