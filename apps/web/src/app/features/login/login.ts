@@ -1,11 +1,12 @@
 import { Component, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { PasswordModule } from 'primeng/password';
 import { MessageModule } from 'primeng/message';
+import { destinoSeguro } from '../../core/auth.guard';
 import { AuthService } from '../../core/auth.service';
 import { Avatar } from '../../core/avatar';
 import { cuentasRecientes, olvidarCuenta, recordarCuenta, type CuentaReciente } from '../../core/cuentas-recientes';
@@ -25,6 +26,7 @@ import { cuentasRecientes, olvidarCuenta, recordarCuenta, type CuentaReciente } 
 export class Login {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly ruta = inject(ActivatedRoute);
   private readonly fb = inject(FormBuilder);
 
   readonly cargando = signal(false);
@@ -88,7 +90,7 @@ export class Login {
     try {
       const u = await this.auth.login(this.form.getRawValue());
       recordarCuenta({ email: u.email, nombre: u.nombreCompleto });
-      await this.router.navigateByUrl('/');
+      await this.router.navigateByUrl(destinoSeguro(this.ruta.snapshot.queryParamMap.get('returnUrl')));
     } catch (e) {
       const mensaje = e instanceof HttpErrorResponse && typeof e.error?.message === 'string' ? e.error.message : 'No se pudo iniciar sesión. Intenta de nuevo.';
       this.error.set(mensaje);

@@ -1,9 +1,4 @@
-<main class="ia">
-  <header class="ia-cab">
-    <img src="/logo-gemmatex.png" alt="Gemmatex" width="224" height="42" />
-    <a routerLink="/login" class="ia-lnk ia-no-print">Iniciar sesión en la web</a>
-  </header>
-
+<div class="ia">
   <section class="ia-portada">
     <div>
       <h1>Instala la app en tu celular</h1>
@@ -67,10 +62,28 @@
       </ol>
       <p class="ia-ayuda">¿Algo no salió? Escríbele a Sistemas: <a href="mailto:sistemas@gemmatex.com.bo">sistemas&#64;gemmatex.com.bo</a></p>
     </section>
+
+    <!-- Video (solo si descargas/app.json lo nombra) -->
+    @if (info()?.video; as v) {
+      <section class="ia-card ia-video ia-no-print">
+        <h2>3 · Míralo en video</h2>
+        <div class="ia-video-cuerpo">
+          <video #video controls playsinline preload="metadata" [attr.poster]="poster()" [src]="'/descargas/' + v"></video>
+          <div class="ia-capitulos">
+            <p>Los cinco pasos, en un minuto y medio. Toca un paso para ir directo a esa parte.</p>
+            <ol>
+              @for (c of capitulos; track c.seg) {
+                <li><button type="button" (click)="ir(c.seg)">{{ c.nombre }} <span>{{ c.tiempo }}</span></button></li>
+              }
+            </ol>
+          </div>
+        </div>
+      </section>
+    }
   </div>
 
   <footer class="ia-pie">
     <span>Gemmatex · Asistencia</span>
     <button type="button" class="ia-lnk ia-no-print" (click)="imprimir()"><i class="pi pi-print"></i> Imprimir esta guía</button>
   </footer>
-</main>
+</div>

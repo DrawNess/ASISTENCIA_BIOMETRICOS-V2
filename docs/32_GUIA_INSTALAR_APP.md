@@ -8,8 +8,11 @@ TestFlight o por el App Store con distribución no listada.
 
 ## Lo que ve la persona
 
-- `https://asistencia.gemmatex.store/app` (también desde Mi perfil → Accesos →
-  "Instalar la app"): botón **Descargar para Android**, versión, peso y fecha,
+- `https://asistencia.gemmatex.store/app`, con sesión (desde el 2026-10-22): se
+  llega desde el menú de la cuenta (el avatar de arriba) → **App del celular**, o
+  desde Mi perfil → Accesos → "Instalar la app". Si la persona abre el enlace o
+  el QR sin sesión, la web le pide entrar y después la lleva a `/app`
+  (`returnUrl`). Muestra el botón **Descargar para Android**, versión, peso y fecha,
   qué tiene de nuevo, el código QR del enlace (para abrirla desde la computadora)
   y los cinco pasos con las pantallas de seguridad en sus palabras exactas:
   1. Abrir el archivo descargado.
@@ -19,6 +22,9 @@ TestFlight o por el App Store con distribución no listada.
      Instalar de todos modos.
   4. Entrar con la misma cuenta de la web; aceptar ubicación y cámara.
   5. Actualizar: descargar e instalar encima, sin desinstalar.
+- Al final, **Míralo en video**: un video vertical (1080×1920, ~1:38) con los
+  cinco pasos, con un botón por paso para saltar a esa parte. Solo aparece si
+  `app.json` nombra el archivo (no sale impreso).
 - El botón **Imprimir esta guía** la deja en una hoja A4 para pegar en la oficina.
 
 ## Dónde viven los archivos
@@ -31,11 +37,13 @@ La imagen de la web no trae el APK: Caddy sirve `/descargas/*` desde el volumen
 | Dev (compose desde `docker/`) | `../../descargas` → `~/Projects/Asistencia/descargas/` |
 | VPS | la misma regla: `/srv/gemmatex/apps/descargas/`; o `DESCARGAS_DIR=/ruta` en el `.env` |
 
-Dentro van dos archivos:
+Dentro van estos archivos:
 
 - `gemmatex-asistencia.apk`: siempre la versión vigente (el nombre no cambia, así
   el enlace y el QR sirven para siempre).
 - `app.json`: lo que muestra la página.
+- `instalar-la-app.mp4` y `instalar-la-app.jpg`: el video de cómo instalar y su
+  portada (opcionales: si `app.json` no los nombra, la sección no aparece).
 
 ```json
 {
@@ -44,11 +52,33 @@ Dentro van dos archivos:
   "tamanoMb": 62,
   "fecha": "2026-10-20",
   "android": "8.0 o más nuevo",
-  "novedades": ["Horas extra por día, desde tus marcas", "..."]
+  "novedades": ["Horas extra por día, desde tus marcas", "..."],
+  "video": "instalar-la-app.mp4",
+  "poster": "instalar-la-app.jpg"
 }
 ```
 
-Si `app.json` falta, la página igual ofrece la descarga, sin versión.
+Si `app.json` falta, la página igual ofrece la descarga, sin versión ni video.
+
+## El video
+
+No es una grabación de un celular: son las pantallas de Android recreadas
+(Chrome, el aviso de fuente desconocida, Ajustes, el instalador, Play Protect,
+los permisos) más la página `/app` real y la app real (el prototipo V2, como en el
+comercial), animadas por tiempo y renderizadas cuadro por cuadro. Así no sale
+ningún dato de una persona real y se puede rehacer cuando cambie un paso.
+
+- Fuente: `~/Documents/APP-ASISTENCIA/instalar-video/tutorial.html` (textos,
+  tiempos y pantallas), `img/pagina-app.png` (captura de `/app` a 412 px de ancho)
+  e `img/icono.png` (el ícono de la app). Vista previa: servir `APP-ASISTENCIA`
+  con `python3 -m http.server 8111 --bind 127.0.0.1` y abrir
+  `http://127.0.0.1:8111/instalar-video/tutorial.html`.
+- Render: `node instalar-video/render/render.mjs` → `render/instalar-la-app.mp4`
+  (H.264, 1080×1920, 30 fps, sin audio). Portada:
+  `ffmpeg -ss 5 -i instalar-la-app.mp4 -frames:v 1 -q:v 3 instalar-la-app.jpg`.
+- Publicar: copiar los dos archivos a la carpeta `descargas` (dev y VPS). Los
+  saltos por paso de la página (`capitulos` en `instalar-app.ts`) siguen los
+  tiempos del tutorial: si se mueven los pasos, actualizar los dos.
 
 ## Publicar una versión nueva
 

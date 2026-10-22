@@ -178,6 +178,9 @@
               <a routerLink="/mi-asistencia" class="text-gx-ink hover:bg-gx-hover flex items-center gap-3 px-5 py-2.5 text-sm font-semibold no-underline" (click)="menuUsuario.hide()">
                 <lucide-icon [img]="ClockIcon" [size]="18" class="text-gx-muted" /> Mi asistencia
               </a>
+              <a routerLink="/app" class="text-gx-ink hover:bg-gx-hover flex items-center gap-3 px-5 py-2.5 text-sm font-semibold no-underline" (click)="menuUsuario.hide()">
+                <lucide-icon [img]="SmartphoneIcon" [size]="18" class="text-gx-muted" /> App del celular
+              </a>
               @if (puedeVerEquipo()) {
                 <a routerLink="/mi-equipo" class="text-gx-ink hover:bg-gx-hover flex items-center gap-3 px-5 py-2.5 text-sm font-semibold no-underline" (click)="menuUsuario.hide()">
                   <lucide-icon [img]="UsersIcon" [size]="18" class="text-gx-muted" /> {{ veTodaLaEmpresa() ? 'Horario de todos' : 'Mi equipo' }}

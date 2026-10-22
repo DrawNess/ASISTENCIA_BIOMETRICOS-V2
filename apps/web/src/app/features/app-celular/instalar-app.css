@@ -1,28 +1,13 @@
-/* /app · instalar la app del celular (ADR-083). Página pública, sin el shell. */
+/* /app · instalar la app del celular (ADR-083). Dentro del shell, con sesión. */
 .ia {
   --azul: #0b4db5;
   --marino: #00123c;
   --tinta: #25262b;
   --gris: #6e6d73;
   --borde: #e8e6e1;
-  --fondo: #f4f6fa;
-  min-height: 100dvh;
-  padding: 20px clamp(16px, 4vw, 48px) 32px;
-  background: var(--fondo);
+  padding: 4px 0 8px;
   color: var(--tinta);
   font-family: 'Nunito Sans', system-ui, sans-serif;
-}
-.ia-cab {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  max-width: 1180px;
-  margin: 0 auto;
-}
-.ia-cab img {
-  width: 224px;
-  height: auto;
 }
 .ia-lnk {
   border: 0;
@@ -39,7 +24,7 @@
 }
 .ia-portada {
   max-width: 1180px;
-  margin: 36px auto 24px;
+  margin: 12px auto 24px;
 }
 .ia h1 {
   margin: 0;
@@ -223,9 +208,87 @@
   text-transform: none;
 }
 
+/* el video: ocupa las dos columnas; vertical (9:16) con los pasos al lado */
+.ia-video {
+  grid-column: 1 / -1;
+}
+.ia-video-cuerpo {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.ia-video video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  border-radius: 14px;
+  background: #000;
+}
+.ia-capitulos p {
+  margin: 0 0 10px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--gris);
+}
+.ia-capitulos ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: cap;
+}
+.ia-capitulos li {
+  border-top: 1px solid var(--borde);
+}
+.ia-capitulos button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--marino);
+  text-align: left;
+  cursor: pointer;
+}
+.ia-capitulos button::before {
+  counter-increment: cap;
+  content: counter(cap);
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #e3edff;
+  color: var(--azul);
+  font-size: 13px;
+  font-weight: 900;
+}
+.ia-capitulos button span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--gris);
+}
+.ia-capitulos button:hover {
+  color: var(--azul);
+}
+
 @media (max-width: 900px) {
   .ia-cuerpo {
     grid-template-columns: 1fr;
+  }
+  .ia-video-cuerpo {
+    grid-template-columns: 1fr;
+  }
+  .ia-video video {
+    max-width: 320px;
+    margin: 0 auto;
   }
   /* en el celular ya estás en la página: el QR no hace falta */
   .ia-qr {
@@ -236,7 +299,6 @@
 @media print {
   .ia {
     padding: 0;
-    background: #fff;
   }
   .ia-no-print {
     display: none;

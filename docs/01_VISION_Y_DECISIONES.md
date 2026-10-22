@@ -4181,3 +4181,11 @@ queda solo para probar versiones antes de publicarlas. Google anunció desarroll
 verificado también fuera de la tienda (2026 en algunos países, 2027 en el resto):
 la cuenta de Play será necesaria igual.
 
+**Actualización 2026-10-22.** La página `/app` ya no es pública: va dentro del
+shell, con sesión, y se llega desde el menú de la cuenta ("App del celular") o
+desde Mi perfil → Accesos. El enlace del QR sigue siendo el mismo: sin sesión la
+web pide entrar y después vuelve a `/app` (el guard guarda `returnUrl`, solo
+rutas propias). Al final de la guía va un video (1080×1920, ~1:40) con los cinco
+pasos, hecho como el comercial: pantallas de Android recreadas, la página real y
+la app real; vive en `descargas/` junto al APK y `app.json` lo nombra.
+

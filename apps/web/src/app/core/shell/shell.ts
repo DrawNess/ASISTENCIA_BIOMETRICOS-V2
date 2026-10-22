@@ -1,7 +1,7 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { BellIcon, ClockIcon, KeyIcon, LogOutIcon, LucideAngularModule, SettingsIcon, UserIcon, UserRoundPlusIcon, UsersIcon } from 'lucide-angular';
+import { BellIcon, ClockIcon, KeyIcon, LogOutIcon, LucideAngularModule, SettingsIcon, SmartphoneIcon, UserIcon, UserRoundPlusIcon, UsersIcon } from 'lucide-angular';
 import { Icono } from '../icono';
 import type { NombreIcono } from '../iconos';
 import { MessageService, type ToastMessageOptions } from 'primeng/api';
@@ -139,6 +139,7 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly UsersIcon = UsersIcon;
   protected readonly ClockIcon = ClockIcon;
   protected readonly SettingsIcon = SettingsIcon;
+  protected readonly SmartphoneIcon = SmartphoneIcon;
   protected readonly LogOutIcon = LogOutIcon;
   protected readonly UserRoundPlusIcon = UserRoundPlusIcon;
 
