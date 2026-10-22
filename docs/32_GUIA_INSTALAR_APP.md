@@ -73,8 +73,10 @@ ningún dato de una persona real y se puede rehacer cuando cambie un paso.
   e `img/icono.png` (el ícono de la app). Vista previa: servir `APP-ASISTENCIA`
   con `python3 -m http.server 8111 --bind 127.0.0.1` y abrir
   `http://127.0.0.1:8111/instalar-video/tutorial.html`.
-- Render: `node instalar-video/render/render.mjs` → `render/instalar-la-app.mp4`
-  (H.264, 1080×1920, 30 fps, sin audio). Portada:
+- Render: `node instalar-video/render/render.mjs` → `render/instalar-la-app-sin-audio.mp4`
+  (H.264, 1080×1920, 30 fps, mudo); el audio (música de licencia libre de Mixkit
+  y efectos sintetizados sincronizados con los toques) se mezcla después con
+  `APP-ASISTENCIA/musica/herramienta/mezcla.py` → `instalar-la-app.mp4`. Portada:
   `ffmpeg -ss 5 -i instalar-la-app.mp4 -frames:v 1 -q:v 3 instalar-la-app.jpg`.
 - Publicar: copiar los dos archivos a la carpeta `descargas` (dev y VPS). Los
   saltos por paso de la página (`capitulos` en `instalar-app.ts`) siguen los
