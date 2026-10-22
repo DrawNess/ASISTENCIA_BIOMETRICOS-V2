@@ -10,6 +10,7 @@ import { FichaTrabajador, cargarImagen, recortarConEncuadre } from './ficha-trab
 import { CelularPersona } from '../marcas-fuera/celular-persona';
 import { FichaAsistencia } from '../reportes/ficha-asistencia';
 import { EncuadreFoto } from '../anuncios/encuadre-foto';
+import { TerminosCard } from '../terminos/terminos-card';
 import { conSaldo, type MisVacacionesDto } from '../vacaciones/vacaciones-modelo';
 
 /** Lo que `GET /mi-ficha` trae y la tarjeta "De un vistazo" usa. */
@@ -29,7 +30,7 @@ interface MiFichaDto {
  */
 @Component({
   selector: 'app-mi-perfil',
-  imports: [RouterLink, ButtonModule, DialogModule, FichaTrabajador, CelularPersona, FichaAsistencia, EncuadreFoto],
+  imports: [RouterLink, ButtonModule, DialogModule, FichaTrabajador, CelularPersona, FichaAsistencia, EncuadreFoto, TerminosCard],
   template: `
     @if (!empleadoId) {
       <div class="perfil-v2">
@@ -78,6 +79,8 @@ interface MiFichaDto {
             }
           </ul>
         </section>
+        <!-- Si aceptó los términos y cuándo; releerlos y el video (ADR-084) -->
+        <app-terminos-card ladoDatos />
         <section ladoDatos class="fa-card">
           <h3>Accesos</h3>
           <div class="fa-accesos">

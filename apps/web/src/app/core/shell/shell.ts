@@ -16,6 +16,7 @@ import { AvisosService } from '../avisos.service';
 import { UsoService } from '../uso.service';
 import { resolverAviso, type NotifDto } from '../avisos';
 import { CambiarPassword } from '../cambiar-password/cambiar-password';
+import { TerminosDialogo } from '../../features/terminos/terminos-dialogo';
 import { Avatar } from '../avatar';
 
 interface NavItem {
@@ -119,6 +120,7 @@ const NAV_ITEMS: NavItem[] = [
     PopoverModule,
     DatePipe,
     CambiarPassword,
+    TerminosDialogo,
   ],
   templateUrl: './shell.html',
   styleUrl: './shell.css',

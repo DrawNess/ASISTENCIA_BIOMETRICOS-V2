@@ -987,3 +987,35 @@ muestra `https://img.youtube.com/vi/ID/hqdefault.jpg` y abre YouTube.
 `POST /anuncios` y `PATCH /anuncios/:id` aceptan `fondo` y `colorTexto` (al editar, `fondo: null` lo quita). Reglas: con fondo no van fotos (400 `Un texto con fondo no lleva fotos`) ni enlace de YouTube (400 `Un texto con fondo no lleva video`), y el cuerpo va hasta 280 letras (400 `El texto con fondo va hasta 280 letras`); `fondo` tiene que ser uno de la marca o `#rrggbb` y `colorTexto` un `#rrggbb` (400). El título sigue siendo obligatorio para la API: la app y la web lo arman con el principio del mensaje si la persona no lo escribe.
 
 No hay columna `tipo`: el tipo de un anuncio se deduce (fondo → texto con fondo; opciones → encuesta; fecha o lugar → evento; enlace de YouTube → video; fotos → fotos; si no, texto). Migración `20261019170000_anuncio_fondo`.
+
+## 17. Términos y privacidad (ADR-084)
+
+Antes de usar la app, la persona lee y acepta los términos vigentes, una sola
+vez (si ya aceptó en la web, la app no los pide). El login y `/auth/me` traen
+`terminosPendientes: true|false` en `usuario`; mientras sea `true`, la app
+muestra `/terminos` antes de todo.
+
+```
+GET /terminos                Bearer
+-> {
+  "texto": {
+    "version": "2026-10-22",                   // la fecha del texto; cambia cuando cambia el texto
+    "titulo": "...", "intro": "...",
+    "secciones": [ { "titulo": "1. ...", "parrafos": ["..."], "items": ["..."],
+                     "tabla": { "cabecera": ["Dato", "Para qué", "Cuándo se toma"], "filas": [["...", "...", "..."]] } } ],
+    "responsable": "GEMMATEX TEXBOL S.R.L.", "contacto": "sistemas@gemmatex.com.bo"
+  },
+  "aceptacion": { "version": "2026-10-22", "aceptado": "2026-10-22T21:15:00.000Z", "cliente": "movil" } | null,
+  "pendiente": true
+}
+
+POST /terminos/aceptar       { "version": "2026-10-22" }   // la versión que se mostró
+-> { "version", "aceptado", "cliente" }
+   403: la versión ya no es la vigente → volver a pedir GET /terminos y mostrar el texto nuevo.
+```
+
+- La app dibuja las secciones: párrafos, puntos y la tabla fila por fila
+  (en el celular no entra en columnas). "Acepto y continuar" se habilita al
+  llegar al final del texto y marcar la casilla.
+- Después, Configuración → Acerca de → Términos y privacidad relee el texto
+  (`/terminos?leer=1`).

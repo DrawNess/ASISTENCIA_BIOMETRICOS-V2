@@ -54,7 +54,9 @@ Dentro van estos archivos:
   "android": "8.0 o más nuevo",
   "novedades": ["Horas extra por día, desde tus marcas", "..."],
   "video": "instalar-la-app.mp4",
-  "poster": "instalar-la-app.jpg"
+  "poster": "instalar-la-app.jpg",
+  "videoDatos": "antes-de-empezar.mp4",
+  "posterDatos": "antes-de-empezar.jpg"
 }
 ```
 

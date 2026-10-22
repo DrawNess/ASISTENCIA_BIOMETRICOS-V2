@@ -8,6 +8,7 @@ import '../features/agenda/agenda_page.dart';
 import '../features/anuncios/anuncios_page.dart';
 import '../features/buscar/buscar_page.dart';
 import '../features/cuenta/config_page.dart';
+import '../features/terminos/terminos_page.dart';
 import '../features/equipo/equipo_page.dart';
 import '../features/inicio/inicio_page.dart';
 import '../features/login/login_page.dart';
@@ -42,6 +43,11 @@ GoRouter _armar(Ref ref, Listenable avisador) {
       final enLogin = state.matchedLocation == '/login';
       if (!s.conectado) return enLogin ? null : '/login';
       if (enLogin) return '/inicio';
+      // Los términos vigentes se aceptan una sola vez, antes de todo (ADR-084);
+      // con ?leer=1 es la misma pantalla, solo para releerlos.
+      final enTerminos = state.matchedLocation == '/terminos';
+      if (s.usuario?.terminosPendientes ?? false) return enTerminos ? null : '/terminos';
+      if (enTerminos && state.uri.queryParameters['leer'] != '1') return '/inicio';
       return null;
     },
     routes: [
@@ -78,6 +84,7 @@ GoRouter _armar(Ref ref, Listenable avisador) {
       GoRoute(path: '/registro/permisos/nueva', parentNavigatorKey: _raiz, builder: (_, s) => NuevaSolicitudPage(tipo: s.uri.queryParameters['tipo'], fecha: s.uri.queryParameters['fecha'])),
       GoRoute(path: '/perfil', parentNavigatorKey: _raiz, builder: (_, s) => PerfilPage(pestana: s.uri.queryParameters['tab'])),
       GoRoute(path: '/config', parentNavigatorKey: _raiz, builder: (_, _) => const ConfigPage()),
+      GoRoute(path: '/terminos', parentNavigatorKey: _raiz, builder: (_, s) => TerminosPage(soloLectura: s.uri.queryParameters['leer'] == '1')),
       GoRoute(path: '/buscar', parentNavigatorKey: _raiz, builder: (_, _) => const BuscarPage()),
     ],
   );

@@ -15,6 +15,7 @@ import { CENTRADO, type Encuadre } from '../anuncios/formato-anuncio';
 import { cargarImagen, recortarConEncuadre } from '../perfil/ficha-trabajador';
 import type { Requisitos } from '../kardex/requisitos';
 import type { DetalleVacacionDto } from '../vacaciones/vacaciones-modelo';
+import { TerminosCard } from '../terminos/terminos-card';
 import { EquipoPersona } from './equipo-persona';
 import { bonito, type FichaPersona } from './persona-modelo';
 
@@ -33,7 +34,7 @@ interface Pestana {
  */
 @Component({
   selector: 'app-empleado-pagina',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, FormsModule, ButtonModule, DialogModule, SelectModule, Avatar, EncuadreFoto],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, FormsModule, ButtonModule, DialogModule, SelectModule, Avatar, EncuadreFoto, TerminosCard],
   template: `
     <!-- Propuesta A (2026-10-21, ADR-081): la persona y lo de un vistazo a la izquierda, las pestañas a la derecha -->
     <div class="fa-pagina perfil-v2">
@@ -98,6 +99,9 @@ interface Pestana {
                 <p class="fa-nota fa-nota-falta"><i class="pi pi-exclamation-circle fa-ico-naranja"></i> Falta: {{ porValidar().join(', ') }}</p>
               }
             </section>
+
+            <!-- Si aceptó los términos y cuándo (ADR-084); solo con fichas.gestionar -->
+            <app-terminos-card [empleadoId]="d.id" />
 
             @if (verKardex || verVacaciones || apruebaHoras) {
               <section class="fa-card">

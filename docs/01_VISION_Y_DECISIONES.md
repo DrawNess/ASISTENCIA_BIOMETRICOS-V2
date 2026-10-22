@@ -4189,3 +4189,57 @@ rutas propias). Al final de la guía va un video (1080×1920, ~1:40) con los cin
 pasos, hecho como el comercial: pantallas de Android recreadas, la página real y
 la app real; vive en `descargas/` junto al APK y `app.json` lo nombra.
 
+
+## ADR-084 · Términos de uso y aviso de privacidad: se aceptan una sola vez, con "Antes de empezar" en la web y la lectura obligatoria en la app (2026-10-22)
+
+**Contexto.** La app pide ubicación, cámara, huella y notificaciones, y a la
+gente nadie le explicaba para qué ni qué no hacemos con su celular. El usuario
+pidió un tercer video que lo explique (distinto del comercial y del tutorial de
+instalación), que nadie use el sistema sin haber leído y aceptado los términos
+y condiciones, que ese paso quede claro con un modal, y que se les diga que
+pongan una foto de perfil profesional. Después precisó: "una sola vez", en la
+web y en la app; el texto lo revisan RR.HH. y los administradores; un apartado
+en el perfil de cada persona; el diálogo "con nuestro estilo" y ancho, "tenemos
+un gran campo para esto"; en el celular "no pongas eso [la pantalla
+explicativa], solo que nos aseguremos que se lea y se acepten".
+
+**Decisión.**
+- **Un solo texto, en la API.** `apps/api/src/terminos/terminos.texto.ts`
+  tiene el texto por secciones (`TerminosTexto` en `@asistencia/shared`) y su
+  `version`, que es la fecha del texto. `GET /terminos` lo sirve con la
+  aceptación de quien pregunta; la web y la app lo dibujan cada una a su
+  manera. Cambiar el texto es editar ese archivo y subir la versión: a todos
+  les vuelve a aparecer.
+- **Una aceptación por persona y versión**, tabla `terminos_aceptacion`
+  (usuario, versión, cuándo, desde dónde, IP). `POST /terminos/aceptar` lleva
+  la versión que se mostró: si ya cambió, 403 y se vuelve a leer. Queda en la
+  auditoría como `terminos.aceptar`. Se acepta una sola vez: en la web o en la
+  app, da igual. `/auth/me` y el login traen `terminosPendientes`.
+- **Web: el diálogo "Antes de empezar"** (en el shell, `app-terminos-dialogo`),
+  el mismo `p-dialog` de siempre, sin X, ancho (76rem) y con el indicador de
+  los pasos a todo el ancho. Paso 1: qué hace la app con tus datos y qué no
+  (seis puntos) y el video, si `descargas/app.json` lo nombra (`videoDatos`,
+  `posterDatos`). Paso 2: el texto completo en un recuadro; "Acepto y
+  continuar" se enciende solo al llegar al final y marcar la casilla. Paso 3,
+  si la cuenta tiene empleado: la foto de perfil, con un ejemplo de foto
+  correcta y uno de incorrecta, "Subir mi foto" (el mismo encuadre de Mi
+  perfil) o "Después, desde Mi perfil".
+- **App: solo leer y aceptar.** La pantalla `/terminos` antes de todo (el
+  router la exige mientras `terminosPendientes`), con la misma regla del final
+  y la casilla; nada de pantalla explicativa ni hojas previas a los permisos.
+  Desde Configuración → Acerca de → Términos y privacidad se relee.
+- **El apartado "Términos y privacidad"** en la columna izquierda de Mi perfil
+  y de la página de la persona (`app-terminos-card`): aceptados cuándo, desde
+  dónde y qué versión, o "Todavía no los acepta"; "Leer los términos" y "Ver el
+  video". En la página de la persona solo con `fichas.gestionar`
+  (`GET /terminos/persona/:empleadoId`).
+- **El texto es un borrador** hasta que RR.HH. y los administradores devuelvan
+  revisado el de `~/Documents/APP-ASISTENCIA/terminos/`; lo marcado [REVISAR]
+  quedó en lenguaje neutro. El video "Antes de empezar" (persona de ejemplo:
+  Janneth Canaviri, ficticia) se hace aparte; mientras no exista, el paso 1 va
+  sin video.
+
+**Consecuencias.** Al desplegar, a todas las cuentas les aparece una vez, en
+la web o en la app, lo que abran primero. Una cuenta sin empleado ve dos
+pasos. Si se cambia el texto sin subir la versión, nadie lo vuelve a aceptar.
+Guía: docs/33; la API para la app: docs/30 §17.

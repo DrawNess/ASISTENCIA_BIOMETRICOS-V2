@@ -239,6 +239,7 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
           const _H3('Acerca de'),
           _Caja(
             children: [
+              _Lk('Términos y privacidad', 'Qué hace la app con tus datos', alTocar: () => context.push('/terminos?leer=1')),
               _Lk('Ayuda y soporte', '', alTocar: () => mostrarToast(context, 'Escribe a sistemas@gemmatex.com.bo')),
               FutureBuilder(
                 future: PackageInfo.fromPlatform(),

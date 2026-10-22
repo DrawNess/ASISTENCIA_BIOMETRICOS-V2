@@ -165,6 +165,7 @@ model Empresa {
   usuarios        Usuario[]
   auditorias      Auditoria[]
   usoEventos      UsoEvento[]
+  terminosAceptaciones TerminosAceptacion[]
   documentos      Documento[]
   notificaciones  NotificacionOutbox[]
   ajustes         Ajuste[]
@@ -732,6 +733,7 @@ model Usuario {
   comandosCreados      ComandoDispositivo[] @relation("ComandoCreadoPor")
   auditorias           Auditoria[]
   usoEventos           UsoEvento[]
+  terminosAceptados    TerminosAceptacion[]
   notificaciones       NotificacionOutbox[]
   tareasAsignadas      Tarea[]              @relation("TareaAsignado")
   tareasCreadas        Tarea[]              @relation("TareaCreadaPor")
@@ -777,6 +779,27 @@ model Sesion {
 
   @@index([usuarioId])
   @@map("sesion")
+}
+
+/// Aceptacion de los terminos de uso y el aviso de privacidad (ADR-084): una
+/// fila por persona y version del texto; se pide una sola vez, en la web o en
+/// la app, y queda con fecha, hora y desde donde.
+model TerminosAceptacion {
+  id        Int           @id @default(autoincrement())
+  empresaId Int           @map("empresa_id")
+  usuarioId Int           @map("usuario_id")
+  /// La version del texto que acepto (la fecha del texto, p. ej. "2026-10-22").
+  version   String
+  cliente   ClienteSesion @default(web)
+  aceptado  DateTime      @default(now()) @db.Timestamptz(6)
+  ip        String?
+
+  empresa Empresa @relation(fields: [empresaId], references: [id])
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@unique([usuarioId, version])
+  @@index([empresaId, aceptado])
+  @@map("terminos_aceptacion")
 }
 
 enum ClienteSesion {

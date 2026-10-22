@@ -46,6 +46,7 @@ class Usuario {
     required this.nombreCompleto,
     required this.empleadoId,
     required this.permisos,
+    this.terminosPendientes = false,
   });
 
   factory Usuario.desde(Json j) => Usuario(
@@ -55,6 +56,7 @@ class Usuario {
     nombreCompleto: texto(j['nombreCompleto']),
     empleadoId: j['empleadoId'] == null ? null : entero(j['empleadoId']),
     permisos: textos(j['permisos']),
+    terminosPendientes: j['terminosPendientes'] == true,
   );
 
   final int id;
@@ -63,6 +65,19 @@ class Usuario {
   final String? nombreCompleto;
   final int? empleadoId;
   final List<String> permisos;
+
+  /// Le falta aceptar los términos vigentes (ADR-084): la app los muestra antes de todo.
+  final bool terminosPendientes;
+
+  Usuario copiar({bool? terminosPendientes}) => Usuario(
+    id: id,
+    email: email,
+    rol: rol,
+    nombreCompleto: nombreCompleto,
+    empleadoId: empleadoId,
+    permisos: permisos,
+    terminosPendientes: terminosPendientes ?? this.terminosPendientes,
+  );
 
   bool tiene(String p) => permisos.contains(p);
   String get nombre => (nombreCompleto?.trim().isNotEmpty ?? false) ? nombreCompleto!.trim() : email;

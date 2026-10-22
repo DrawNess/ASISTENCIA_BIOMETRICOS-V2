@@ -28,6 +28,7 @@ import { MovilModule } from './movil/movil.module';
 import { UsoModule } from './uso/uso.module';
 import { EquipoModule } from './equipo/equipo.module';
 import { PushModule } from './push/push.module';
+import { TerminosModule } from './terminos/terminos.module';
 
 @Module({
   imports: [
@@ -78,6 +79,7 @@ import { PushModule } from './push/push.module';
     UsoModule,
     EquipoModule,
     PushModule,
+    TerminosModule,
   ],
   controllers: [HealthController],
 })
