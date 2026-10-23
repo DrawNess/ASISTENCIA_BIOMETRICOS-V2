@@ -31,15 +31,6 @@ interface Totales {
   diasConMarca: number;
 }
 
-/** Como le fue a un grupo de dias laborables: la barra apilada de cada area. */
-interface Distribucion {
-  puntual: number;
-  retraso: number;
-  falta: number;
-  revisar: number;
-  permiso: number;
-}
-
 /** Una persona con su resumen del periodo (los mismos numeros que el Timesheet). */
 interface FilaRep {
   emp: EmpleadoReporteDto;
@@ -57,7 +48,6 @@ interface TarjetaArea {
   asistencia: number;
   /** Porcentaje de dias laborables puntuales (semaforo del grafico 1). */
   puntualidad: number;
-  distribucion: Distribucion;
 }
 
 interface PuntoTendencia {
@@ -142,7 +132,6 @@ export class Reportes implements OnInit {
         totales,
         asistencia: totales.diasLaborables ? Math.round((100 * totales.diasConMarca) / totales.diasLaborables) : 100,
         puntualidad: pct(puntual, lab),
-        distribucion: distribuir(filas.map((f) => f.emp)),
       };
     });
     // Lo que esta peor, primero: menor asistencia y, a igual asistencia, mas faltas.
@@ -354,12 +343,6 @@ export class Reportes implements OnInit {
     return this.ordenDesc() ? '▼' : '▲';
   }
 
-  /** Ancho (%) de cada tramo de la barra apilada de una tarjeta. */
-  tramo(d: Distribucion, clave: keyof Distribucion): number {
-    const total = d.puntual + d.retraso + d.falta + d.revisar + d.permiso;
-    return total ? (100 * d[clave]) / total : 0;
-  }
-
   /** "Asesora Comercial · LPZ" debajo del nombre (el area ya es el grupo). */
   detalle(e: EmpleadoReporteDto): string {
     return [e.cargo?.trim(), e.sucursal].filter((x): x is string => !!x).join(' · ');
@@ -511,22 +494,6 @@ function sumar(lista: EmpleadoReporteDto[]): Totales {
     }),
     { empleados: 0, faltas: 0, retrasoMin: 0, saleAntesMin: 0, horas: 0, revisar: 0, diasLaborables: 0, diasConMarca: 0 },
   );
-}
-
-/** Clasifica cada dia laborable (o con permiso): el mismo criterio que pinta las celdas del Timesheet. */
-function distribuir(lista: EmpleadoReporteDto[]): Distribucion {
-  const d: Distribucion = { puntual: 0, retraso: 0, falta: 0, revisar: 0, permiso: 0 };
-  for (const e of lista) {
-    for (const dia of e.dias) {
-      if (dia.permiso) d.permiso++;
-      else if (!dia.laborable) continue;
-      else if (dia.revisar) d.revisar++;
-      else if (dia.nMarcas === 0) d.falta++;
-      else if (dia.retrasoMin > 0) d.retraso++;
-      else d.puntual++;
-    }
-  }
-  return d;
 }
 
 /** La puntualidad de cada dia del periodo (puntuales entre los que debian trabajar), hasta hoy. */

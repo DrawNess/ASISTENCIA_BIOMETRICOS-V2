@@ -111,13 +111,6 @@
           <button type="button" class="rp-area" [class.on]="areaAbierta() === t.nombre" [style.border-left-color]="t.color || '#d8dee4'" (click)="alternarArea(t.nombre)">
             <b>{{ t.nombre }}</b>
             <small>{{ t.filas.length }} {{ t.filas.length === 1 ? 'persona' : 'personas' }}</small>
-            <div class="st">
-              <i class="ok" [style.width.%]="tramo(t.distribucion, 'puntual')"></i>
-              <i class="ret" [style.width.%]="tramo(t.distribucion, 'retraso')"></i>
-              <i class="aus" [style.width.%]="tramo(t.distribucion, 'falta')"></i>
-              <i class="rev" [style.width.%]="tramo(t.distribucion, 'revisar')"></i>
-              <i class="perm" [style.width.%]="tramo(t.distribucion, 'permiso')"></i>
-            </div>
             <div class="n">
               <span>Asistencia<b [class.mal]="t.asistencia < 80">{{ t.asistencia }} %</b></span>
               <span>Faltas<b [class.mal]="t.totales.faltas > 0">{{ t.totales.faltas }}</b></span>
