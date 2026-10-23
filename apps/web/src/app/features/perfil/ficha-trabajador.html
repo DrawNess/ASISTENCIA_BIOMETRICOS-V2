@@ -340,9 +340,12 @@
     <app-finiquito />
   }
 
-  <!-- Documentos del expediente: solo tiene / no tiene (ADR-055) -->
-  @if (datos()?.id; as id) {
-    <app-requisitos [empleadoId]="id" />
+  <!-- Documentos del expediente: solo tiene / no tiene (ADR-055). Solo en la página de la persona
+       (RR.HH.); en Mi perfil no se muestra, a pedido del usuario (2026-10-23) -->
+  @if (empleadoId() !== null) {
+    @if (datos()?.id; as id) {
+      <app-requisitos [empleadoId]="id" />
+    }
   }
 
   <!-- Encuadre de la foto de perfil (2026-10-19): se centra y acerca a mano, en el círculo que se ve en la barra -->
