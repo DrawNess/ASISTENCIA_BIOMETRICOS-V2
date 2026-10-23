@@ -30,7 +30,8 @@
   font-size: 28px;
   font-weight: 900;
   letter-spacing: -0.01em;
-  color: var(--marino);
+  /* el azul de la marca para el titulo, como pidio el usuario (2026-10-23) */
+  color: #0049b2;
 }
 .ts-herr {
   display: flex;
