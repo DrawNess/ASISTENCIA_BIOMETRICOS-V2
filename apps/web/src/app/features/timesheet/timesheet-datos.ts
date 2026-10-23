@@ -191,7 +191,7 @@ export function horasTexto(h: number): string {
   return Number.isInteger(h) ? String(h) : h.toFixed(1).replace('.', ',');
 }
 
-/** "Comercial · Asesora Comercial · LPZ" */
-export function detalleDe(e: EmpleadoReporteDto): string {
-  return [e.area, e.cargo, e.sucursal].filter((x): x is string => !!x).join(' · ');
+/** Debajo del nombre va solo el cargo (el area ya es el grupo); sin cargo, la sucursal. */
+export function cargoDe(e: EmpleadoReporteDto): string {
+  return e.cargo?.trim() || e.sucursal;
 }

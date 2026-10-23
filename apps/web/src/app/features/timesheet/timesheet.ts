@@ -6,7 +6,7 @@ import { SelectModule } from 'primeng/select';
 import { ApiService, type EmpleadoReporteDto, type SucursalDto } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { Avatar } from '../../core/avatar';
-import { agrupar, detalleDe, diasDelMes, feriadosDe, filaDe, horasTexto, hoyIso, mesDe, mesTexto, pct, rangoDe, type DiaCab, type Fila, type Grupo } from './timesheet-datos';
+import { agrupar, cargoDe, diasDelMes, feriadosDe, filaDe, horasTexto, hoyIso, mesDe, mesTexto, pct, rangoDe, type DiaCab, type Fila, type Grupo } from './timesheet-datos';
 
 /**
  * Timesheet mensual (ADR-087): toda la gente que quien mira puede ver (la empresa
@@ -122,7 +122,7 @@ export class Timesheet implements OnInit {
     }
   }
 
-  readonly detalleDe = detalleDe;
+  readonly cargoDe = cargoDe;
   readonly horas = horasTexto;
   readonly pct = pct;
 
