@@ -76,13 +76,13 @@ const NAV_ITEMS: NavItem[] = [
     permiso: 'reportes.ver',
     grupo: 'RR.HH.',
   },
-  // Reportes y Timesheet: RR.HH. ve a todos; el jefe de area, a su gente (reportes.equipo, ADR-086).
-  // El Dashboard es de toda la empresa: solo reportes.ver.
+  // Dashboard y Reportes son de RR.HH. (reportes.ver); el jefe de area tiene el Timesheet de su
+  // gente (reportes.equipo, ADR-086) y de cada persona solo vacaciones y permisos.
   {
     label: 'Reportes',
     ruta: '/reportes',
     icon: 'documento',
-    permiso: ['reportes.ver', 'reportes.equipo'],
+    permiso: 'reportes.ver',
     grupo: 'RR.HH.',
   },
   {

@@ -13,7 +13,7 @@
       @if (cargo()) {<p class="fa-cargo">{{ cargo() }}</p>}
       <p>{{ e.area ?? 'Sin área' }} · {{ e.sucursal }} · ID {{ e.pin }}</p>
       @if (reportaA()) {<p class="fa-reporta"><i class="pi pi-arrow-up"></i> Reporta a {{ reportaA() }}</p>}
-      @if (!esPropio()) {
+      @if (!esPropio() && verAsistencia()) {
         <a class="fa-lnk" [routerLink]="['/empleados', e.empleadoId]">Ver su página <i class="pi pi-arrow-right"></i></a>
       }
     </section>
@@ -88,7 +88,7 @@
       }
     }
 
-    @if (!esPropio()) {
+    @if (!esPropio() && verAsistencia()) {
     <section class="fa-card">
       <div class="fa-card-cab">
         <h3>Observaciones</h3>
@@ -117,8 +117,10 @@
           @if (conDatos()) {
             <button type="button" role="tab" [attr.aria-selected]="v === 'datos'" [class.fa-activo]="v === 'datos'" (click)="cambiarVista('datos')"><i class="pi pi-id-card"></i> Datos</button>
           }
-          <button type="button" role="tab" [attr.aria-selected]="v === 'asistencia'" [class.fa-activo]="v === 'asistencia'" (click)="cambiarVista('asistencia')"><i class="pi pi-clock"></i> Asistencia</button>
-          <button type="button" role="tab" [attr.aria-selected]="v === 'vacaciones'" [class.fa-activo]="v === 'vacaciones'" (click)="cambiarVista('vacaciones')"><i class="pi pi-sun"></i> Vacaciones</button>
+          @if (verAsistencia()) {
+            <button type="button" role="tab" [attr.aria-selected]="v === 'asistencia'" [class.fa-activo]="v === 'asistencia'" (click)="cambiarVista('asistencia')"><i class="pi pi-clock"></i> Asistencia</button>
+          }
+          <button type="button" role="tab" [attr.aria-selected]="v === 'vacaciones'" [class.fa-activo]="v === 'vacaciones'" (click)="cambiarVista('vacaciones')"><i class="pi pi-sun"></i> Vacaciones y permisos</button>
         </div>
         @if (v === 'asistencia') {
           <div class="fa-mes">
@@ -144,6 +146,11 @@
           <div><b>{{ horas(c.esperadas) }}</b><span>Esperadas</span></div>
           <div><b [class.fa-neg]="c.atrasoMin > 0">{{ c.atrasoMin }} min</b><span>Atraso</span></div>
         </div>
+      } @else if (v === 'vacaciones' && !verAsistencia()) {
+        <!-- El jefe de area no ve el saldo (ADR-076): solo cuantas solicitudes esperan -->
+        <div class="fa-tira">
+          <div><b [class.fa-neg]="(pendientes() ?? 0) > 0">{{ pendientes() ?? '—' }}</b><span>Solicitudes pendientes</span></div>
+        </div>
       } @else if (v === 'vacaciones') {
         <div class="fa-tira">
           @if (!cv || cv.conSaldo) {
@@ -168,7 +175,11 @@
           </div>
         }
       } @else {
-        <p>Gestión {{ cv?.enCurso?.numero ?? '' }}{{ cv?.enCurso ? ': del ' + fechaCorta(cv!.enCurso!.desde) + ' al ' + fechaCorta(cv!.enCurso!.ultimoDia) : '' }} · el calendario muestra el año {{ anio() }}</p>
+        @if (cv?.enCurso) {
+          <p>Gestión {{ cv!.enCurso!.numero }}: del {{ fechaCorta(cv!.enCurso!.desde) }} al {{ fechaCorta(cv!.enCurso!.ultimoDia) }} · el calendario muestra el año {{ anio() }}</p>
+        } @else {
+          <p>Vacaciones y permisos del año {{ anio() }}, día por día.</p>
+        }
         @if (esPropio()) {
           <div class="fa-acciones">
             <a class="fa-btn" routerLink="/permisos"><i class="pi pi-inbox"></i> Mis solicitudes</a>

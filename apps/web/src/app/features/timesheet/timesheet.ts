@@ -180,7 +180,7 @@ export class Timesheet implements OnInit {
   readonly subtitulo = computed(() =>
     this.esEmpresa()
       ? 'Toda la empresa, día por día. Toca un día o el nombre para ir a su ficha de asistencia.'
-      : 'Tu gente, por área. Toca un día o el nombre para ir a su ficha de asistencia.',
+      : 'Tu gente, por área. Toca el nombre para ver sus vacaciones y permisos.',
   );
 
   /** El Excel del mes con el mismo alcance (la API acota) y la sucursal elegida. */
@@ -236,10 +236,12 @@ export class Timesheet implements OnInit {
     return total ? Math.round((100 * parte) / total) : 0;
   }
 
-  /** La ficha de asistencia de la persona, en el mes que se esta mirando. */
+  /** La ficha de la persona en el mes que se esta mirando; el jefe va directo a vacaciones y permisos. */
   abrir(e: EmpleadoReporteDto): void {
     const [desde, hasta] = this.rango();
-    void this.router.navigate(['/reportes/empleado', e.empleadoId], { queryParams: { desde, hasta } });
+    void this.router.navigate(['/reportes/empleado', e.empleadoId], {
+      queryParams: { desde, hasta, ...(this.esEmpresa() ? {} : { vista: 'vacaciones' }) },
+    });
   }
 
   private resumir(dias: DiaReporteDto[]): ResumenFila {

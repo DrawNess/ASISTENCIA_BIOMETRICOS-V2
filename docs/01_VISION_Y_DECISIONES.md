@@ -4338,6 +4338,16 @@ equipo y en el Timesheet. La ficha diaria con edición de marcas sigue siendo
 de RR.HH. (`marcas.editar`). Documentado en el catálogo
 (`libs/shared/src/permisos.ts`).
 
+**Ajuste (mismo día).** "Tampoco debería ver asistencias, pero sí el
+calendario de vacaciones y permisos": el jefe de área tampoco ve Reportes (el
+tablero con minutos e informe) ni el día por día de una persona. Le queda el
+Timesheet de su gente (sin minutos ni resumen: en la celda, "R" de llegó
+tarde) y, al tocar a alguien, la ficha abre en "Vacaciones y permisos": el
+calendario del año con las ausencias por tipo y cuántas solicitudes esperan,
+sin el saldo (ADR-076), sin las observaciones de RR.HH. y sin el enlace a su
+página. El atajo del Inicio lo lleva al Timesheet. Lo controla
+`verAsistencia` en `app-ficha-asistencia` (= `reportes.ver`).
+
 ## ADR-087 · Timesheet mensual a toda la pantalla, por área, con foto y resumen por persona (2026-10-23)
 
 **Contexto.** El Timesheet era una grilla chica (nombre y 31 celdas) que dejaba

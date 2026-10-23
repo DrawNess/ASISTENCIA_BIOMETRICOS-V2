@@ -80,7 +80,7 @@ export class RecursosInicio implements OnInit {
       color: 'verde',
       icono: 'pi pi-mobile',
     });
-    if (this.auth.tiene('reportes.ver') || this.auth.tiene('reportes.equipo'))
+    if (this.auth.tiene('reportes.ver'))
       accesos.push({
         clave: 'reportes',
         texto: 'Reportes de mi equipo',
@@ -89,6 +89,17 @@ export class RecursosInicio implements OnInit {
         ruta: '/reportes',
         color: 'violeta',
         icono: 'pi pi-chart-bar',
+      });
+    // El jefe de area no tiene Reportes: su gente, mes a mes, esta en el Timesheet (ADR-086)
+    else if (this.auth.tiene('reportes.equipo'))
+      accesos.push({
+        clave: 'reportes',
+        texto: 'Timesheet de mi equipo',
+        detalle: 'El mes de tu gente, día por día',
+        href: null,
+        ruta: '/timesheet',
+        color: 'violeta',
+        icono: 'pi pi-calendar',
       });
     accesos.push({
       clave: 'ficha',

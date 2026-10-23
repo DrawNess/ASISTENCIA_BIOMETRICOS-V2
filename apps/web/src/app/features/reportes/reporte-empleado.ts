@@ -31,8 +31,12 @@ export class ReporteEmpleado implements OnInit {
   readonly puedeEditarDatos = computed(() => this.auth.tiene('empleados.gestionar'));
   /** Registrar vacaciones y ver el kardex desde el apartado Vacaciones. */
   readonly gestionaVacaciones = computed(() => this.auth.tiene('vacaciones.gestionar'));
+  /** El dia por dia con marcas y minutos es de RR.HH.; un jefe de area solo ve vacaciones y permisos de su gente (ADR-086). */
+  readonly verAsistencia = computed(() => this.auth.tiene('reportes.ver'));
   /** El apartado abierto en la ficha (asistencia o vacaciones): las marcas de hoy solo van con asistencia. */
-  readonly vista = signal<'datos' | 'asistencia' | 'vacaciones'>(this.route.snapshot.queryParamMap.get('vista') === 'vacaciones' ? 'vacaciones' : 'asistencia');
+  readonly vista = signal<'datos' | 'asistencia' | 'vacaciones'>(
+    this.route.snapshot.queryParamMap.get('vista') === 'vacaciones' || !this.auth.tiene('reportes.ver') ? 'vacaciones' : 'asistencia',
+  );
   readonly editarVisible = signal(false);
   readonly editFecha = signal('');
   readonly editEsperados = signal<Array<{ rol: string; esperado: string }>>([]);

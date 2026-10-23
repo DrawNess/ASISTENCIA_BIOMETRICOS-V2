@@ -150,6 +150,11 @@ export class FichaAsistencia {
   readonly puedeEditarDatos = input(false);
   /** Puede registrar vacaciones y ver el kardex (vacaciones.gestionar). */
   readonly gestionaVacaciones = input(false);
+  /**
+   * Con el apartado Asistencia (el dia por dia con marcas y minutos). Un jefe de area no lo
+   * tiene (ADR-086): solo ve el calendario de vacaciones y permisos de su gente.
+   */
+  readonly verAsistencia = input(true);
   readonly editar = output<DiaReporteDto>();
   readonly cambio = output<void>();
   readonly imprimir = output<void>();
@@ -168,12 +173,15 @@ export class FichaAsistencia {
   private readonly vistaPorDefecto = effect(() => {
     // Mi perfil abre en "Datos" cuando la URL no dice otra cosa
     if (this.conDatos() && !this.ruta.snapshot.queryParamMap.has('vista')) untracked(() => this.vista.set('datos'));
+    // Sin el apartado Asistencia, lo unico que hay es Vacaciones
+    if (!this.verAsistencia()) untracked(() => this.vista.set('vacaciones'));
   });
 
   cambiarVista(v: Vista): void {
+    if (!this.verAsistencia()) v = 'vacaciones';
     this.vista.set(v);
     this.cambioVista.emit(v);
-    const porDefecto: Vista = this.conDatos() ? 'datos' : 'asistencia';
+    const porDefecto: Vista = !this.verAsistencia() ? 'vacaciones' : this.conDatos() ? 'datos' : 'asistencia';
     void this.router.navigate([], { relativeTo: this.ruta, queryParams: { vista: v === porDefecto ? null : v }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
