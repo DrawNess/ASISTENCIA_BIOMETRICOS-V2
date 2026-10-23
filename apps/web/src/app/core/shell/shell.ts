@@ -11,6 +11,7 @@ import { ROL_LABEL, type PermisoClave } from '@asistencia/shared';
 import { AuthService } from '../auth.service';
 import { ApiService } from '../api.service';
 import { BrandingService } from '../branding.service';
+import { sincronizarFotoCuenta } from '../cuentas-recientes';
 import { PomodoroService } from '../pomodoro.service';
 import { AvisosService } from '../avisos.service';
 import { UsoService } from '../uso.service';
@@ -195,6 +196,8 @@ export class Shell implements OnInit, OnDestroy {
     this.uso.iniciar();
     // La marca de la empresa (logo e isotipo de Configuracion), en cada carga de la pagina.
     void this.marca.cargar();
+    // Si la foto de perfil cambio (aqui, en la app o por RR.HH.), la miniatura del login se renueva.
+    void sincronizarFotoCuenta(this.auth.usuario());
     await this.refrescarBadges();
     this.timer = setInterval(() => void this.refrescarBadges(), 30_000);
   }

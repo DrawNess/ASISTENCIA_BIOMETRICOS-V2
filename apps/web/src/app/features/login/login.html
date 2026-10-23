@@ -13,7 +13,7 @@
           @for (c of cuentas(); track c.email) {
             <div class="hover:bg-gx-hover flex items-center gap-3 px-3 py-2.5 transition first:rounded-t-xl last:rounded-b-xl">
               <button type="button" class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left" (click)="elegir(c)">
-                <app-avatar [nombre]="c.nombre || c.email" [tam]="38" />
+                <app-avatar [nombre]="c.nombre || c.email" [tam]="38" [fotoUrl]="c.foto" />
                 <span class="min-w-0">
                   <span class="text-gx-navy block truncate text-sm font-bold">{{ nombreDe(c) }}</span>
                   <span class="text-gx-muted block truncate text-xs">{{ c.email }}</span>
@@ -37,7 +37,7 @@
           @if (elegida(); as c) {
             <!-- La cuenta elegida, en vez del campo de correo -->
             <div class="border-gx-border-soft bg-gx-bg flex items-center gap-3 rounded-xl border px-3 py-2.5">
-              <app-avatar [nombre]="c.nombre || c.email" [tam]="36" />
+              <app-avatar [nombre]="c.nombre || c.email" [tam]="36" [fotoUrl]="c.foto" />
               <span class="min-w-0 flex-1">
                 <span class="text-gx-navy block truncate text-sm font-bold">{{ nombreDe(c) }}</span>
                 <span class="text-gx-muted block truncate text-xs">{{ c.email }}</span>

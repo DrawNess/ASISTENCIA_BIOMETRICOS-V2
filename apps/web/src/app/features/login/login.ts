@@ -9,7 +9,7 @@ import { MessageModule } from 'primeng/message';
 import { destinoSeguro } from '../../core/auth.guard';
 import { AuthService } from '../../core/auth.service';
 import { Avatar } from '../../core/avatar';
-import { cuentasRecientes, olvidarCuenta, recordarCuenta, type CuentaReciente } from '../../core/cuentas-recientes';
+import { cuentasRecientes, olvidarCuenta, recordarCuenta, sincronizarFotoCuenta, type CuentaReciente } from '../../core/cuentas-recientes';
 
 /**
  * Login. Si desde este navegador ya se entró con alguna cuenta, primero se
@@ -90,6 +90,8 @@ export class Login {
     try {
       const u = await this.auth.login(this.form.getRawValue());
       recordarCuenta({ email: u.email, nombre: u.nombreCompleto });
+      // La miniatura de la foto para la próxima vez que elija cuenta; no frena la entrada.
+      void sincronizarFotoCuenta(u);
       await this.router.navigateByUrl(destinoSeguro(this.ruta.snapshot.queryParamMap.get('returnUrl')));
     } catch (e) {
       const mensaje = e instanceof HttpErrorResponse && typeof e.error?.message === 'string' ? e.error.message : 'No se pudo iniciar sesión. Intenta de nuevo.';
