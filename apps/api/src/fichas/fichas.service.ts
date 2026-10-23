@@ -7,6 +7,7 @@ import { planillaDesdeErp } from '@asistencia/domain';
 import { CAMPOS_SOLO_EN_EL_ERP, erpActivo } from '../integraciones/ajuste-erp';
 import { ErpColaService } from '../integraciones/erp-cola.service';
 import { ErpnextCliente } from '../integraciones/erpnext.cliente';
+import { sincronizarNombre } from './nombre-formal';
 
 export interface ContactoInput {
   orden?: number;
@@ -189,6 +190,8 @@ export class FichasService {
         create: { empleadoId, ...campos },
         update: campos,
       });
+      // El empleado y su cuenta se llaman como la ficha (ADR-088).
+      await sincronizarNombre(tx, empleadoId);
       if (datos.contactos) {
         await tx.contactoEmergencia.deleteMany({ where: { empleadoId } });
         for (const [i, c] of datos.contactos.filter((c) => c.nombre?.trim()).entries()) {

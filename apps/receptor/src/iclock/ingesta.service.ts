@@ -61,10 +61,10 @@ export class IngestaService {
     let actualizados = 0;
     for (const u of users) {
       const empleado = await this.resolverEmpleado(dispositivo, u.pin, { pedirNombre: false });
-      if (u.name && empleado.nombre !== u.name) {
+      if (u.name && empleado.nombreBiometrico !== u.name) {
         await this.prisma.client.empleado.update({
           where: { id: empleado.id },
-          data: { nombre: u.name },
+          data: datosNombreDelEquipo(empleado, u.name),
         });
         actualizados += 1;
       }
@@ -150,12 +150,12 @@ export class IngestaService {
     for (const u of users) {
       if (!u.name) continue;
       const empleado = await this.resolverEmpleado(dispositivo, u.pin);
-      // El equipo es la fuente del nombre (auto-discovery V1). Solo pisamos
-      // placeholders o nombres distintos.
-      if (empleado.nombre !== u.name) {
+      // El equipo es la fuente del nombre del biometrico (auto-discovery V1). El nombre
+      // que se muestra lo sigue solo mientras no haya nombre formal en la ficha (ADR-088).
+      if (empleado.nombreBiometrico !== u.name) {
         await this.prisma.client.empleado.update({
           where: { id: empleado.id },
-          data: { nombre: u.name },
+          data: datosNombreDelEquipo(empleado, u.name),
         });
         actualizados += 1;
       }
@@ -242,4 +242,16 @@ export function ahoraNaive(tz: string): Date {
       t.getSeconds(),
     ),
   );
+}
+
+/**
+ * Lo que se guarda cuando el equipo manda un nombre (ADR-088): siempre el nombre del
+ * biometrico; el nombre que se muestra, solo si todavia seguia al equipo (placeholder
+ * "ID 5" o igual al nombre viejo del equipo). Si la ficha ya le puso el nombre formal,
+ * no se toca.
+ */
+export function datosNombreDelEquipo(empleado: Empleado, nombreEquipo: string): { nombreBiometrico: string; nombre?: string } {
+  const seguiaAlEquipo =
+    empleado.nombreBiometrico === null ? empleado.nombre === `ID ${empleado.pin}` || empleado.nombre === nombreEquipo : empleado.nombre === empleado.nombreBiometrico;
+  return seguiaAlEquipo ? { nombreBiometrico: nombreEquipo, nombre: nombreEquipo } : { nombreBiometrico: nombreEquipo };
 }

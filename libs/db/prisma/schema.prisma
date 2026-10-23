@@ -277,7 +277,12 @@ model Empleado {
   empresaId             Int      @map("empresa_id")
   sucursalId            Int      @map("sucursal_id")
   pin                   String // PIN tal cual en el equipo ('5') — sin prefijos (ADR-002)
+  // El nombre que se muestra en todos lados: el formal de la ficha (nombres y apellidos) cuando
+  // existe, si no el del biometrico (ADR-088). Lo mantiene fichas.service al guardar la ficha.
   nombre                String
+  // El nombre tal cual lo tiene el equipo biometrico (lo escribe el receptor). Para reconocerlo
+  // en el equipo y para cuando la ficha no tiene nombre formal.
+  nombreBiometrico      String?  @map("nombre_biometrico")
   areaId                Int?     @map("area_id")
   // ADR-013: se fija solo al descubrirlo (1er equipo donde marca); editable
   dispositivoHabitualId Int?     @map("dispositivo_habitual_id")

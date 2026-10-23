@@ -4373,3 +4373,38 @@ agrupado por área ("B me gusta").
 bordes (el de Reportes lo calcula la API para el rango pedido); los dos usan los
 mismos días. Un filtro por `empleadoId` combinado con el alcance del jefe se
 resuelve como intersección (antes la segunda clave `id` pisaba a la primera).
+
+## ADR-088 · El nombre que se muestra es el formal de la ficha, no el del biométrico (2026-10-23)
+
+**Contexto.** `empleado.nombre` nacía del equipo biométrico ("Wilmer..loayza",
+"Limbert Joel.Laurel", "Antonio.Ayo") y era lo que salía en todas las
+pantallas, impresiones, Excel, avisos y en la app. Las 43 fichas activas de
+producción ya tienen nombres y apellidos formales (vienen del ERP, ADR-047). El
+usuario pidió: "para los nombres, desde ahora, para todos, debe mostrarse y en
+las impresiones no manejar el nombre que se le dio en el biométrico, sino el
+nombre formal: nombre 1, nombre 2, apellidos".
+
+**Decisión.**
+- **`empleado.nombre` pasa a ser el nombre formal**: "Nombres Apellido paterno
+  Apellido materno" de la ficha, cuando tiene nombres y apellido paterno. Así
+  cambia en todos lados de una vez: las más de cincuenta salidas de la API que
+  leen `nombre` (reportes, timesheet, Excel, impresiones, equipo, dashboard,
+  permisos, avisos, la app) no se tocan.
+- **El nombre del biométrico se guarda aparte**, en `empleado.nombre_biometrico`.
+  El receptor lo escribe cuando el equipo manda nombres (PUSH 3.x y operlog) y
+  solo mueve `nombre` si todavía seguía al equipo (el placeholder "ID 5" o el
+  nombre viejo del equipo); si la ficha ya puso el formal, no lo pisa.
+- **La ficha manda**: al guardarla (RR.HH. o la sincronización con el ERP),
+  `sincronizarNombre` recalcula `empleado.nombre` y renombra la cuenta
+  (`usuario.nombre_completo`) de esa persona: el saludo, los autores de anuncios
+  y comentarios y "Elige tu cuenta" dicen lo mismo. Sin nombre formal, vuelve al
+  del biométrico.
+- **Migración `20261023230000_nombre_formal`**: copia `nombre` a
+  `nombre_biometrico`, pone el formal a quien tiene ficha y renombra sus cuentas.
+  Corre sola en el deploy.
+
+**Consecuencias.** Donde se comparaba por nombre (la importación del kardex de
+vacaciones por Excel) ahora se compara con el formal, que es el que usa RR.HH.
+Los nombres de las cuentas creadas con "Crear cuentas faltantes" ya salían de la
+ficha. El nombre del biométrico sigue disponible para reconocer a la persona en
+el equipo. La app muestra el formal sin cambios.

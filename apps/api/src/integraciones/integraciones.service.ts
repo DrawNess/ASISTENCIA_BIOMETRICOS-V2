@@ -31,6 +31,7 @@ import { ErpPermisosService } from './erp-permisos.service';
 import { ErpVacacionesService } from './erp-vacaciones.service';
 import { ErpControlService } from './erp-control.service';
 import { ErpnextCliente, type EmpleadoErpDto } from './erpnext.cliente';
+import { sincronizarNombre } from '../fichas/nombre-formal';
 
 /** Como salio la ultima actualizacion automatica (para la pantalla). */
 const CLAVE_ULTIMA = 'integracion.erpnext.ultima';
@@ -718,6 +719,8 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
             create: { ...(datos as Prisma.EmpleadoFichaUncheckedCreateInput), empleadoId: v.empleadoId, actualizadoPorId: u.id },
             update: { ...datos, actualizadoPorId: u.id },
           });
+          // Nombres y apellidos del ERP: el empleado y su cuenta se llaman asi (ADR-088).
+          await sincronizarNombre(tx, v.empleadoId);
         }
         if (traeContacto) {
           await tx.empleadoFicha.upsert({ where: { empleadoId: v.empleadoId }, create: { empleadoId: v.empleadoId }, update: {} });
