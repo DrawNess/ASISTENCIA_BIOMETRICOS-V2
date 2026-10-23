@@ -34,22 +34,6 @@
     </div>
   </header>
 
-  <div class="ts-ley">
-    <span><i class="ts-c ok">✓</i>puntual</span>
-    @if (esEmpresa()) {
-      <span><i class="ts-c ret">15</i>min. de retraso</span>
-    } @else {
-      <span><i class="ts-c ret">R</i>llegó tarde</span>
-    }
-    <span><i class="ts-c aus">A</i>ausente</span>
-    <span><i class="ts-c rev">!</i>revisar</span>
-    <span><i class="ts-c perm">P</i>permiso</span>
-    <span><i class="ts-c fer">F</i>feriado</span>
-    <span><i class="ts-c ok cel-revisar">✓</i>desde el celular, falta revisarla</span>
-    <span><i class="ts-c ok cel">✓</i>desde el celular, aceptada</span>
-    <span><i class="ts-c libre">·</i>descanso</span>
-  </div>
-
   <div class="ts-tabla">
     @if (!grupos().length) {
       <p class="ts-vacio">{{ cargando() ? 'Cargando…' : esEmpresa() ? 'Nadie coincide con los filtros.' : 'No tienes gente a cargo este mes.' }}</p>
