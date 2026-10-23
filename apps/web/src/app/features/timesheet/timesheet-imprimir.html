@@ -1,0 +1,98 @@
+<div class="tsi">
+  @if (cargando()) {
+    <div class="gx-card text-gx-muted py-12 text-center">Preparando el timesheet…</div>
+  } @else {
+    <div class="no-print tsi-controles">
+      <div>
+        <p-button label="Volver" icon="pi pi-arrow-left" [text]="true" (onClick)="volver()" />
+        <span class="tsi-nota">{{ mesTexto() }} · {{ sucursalTexto() }} · {{ grupos().length }} {{ grupos().length === 1 ? 'área' : 'áreas' }}, una hoja oficio apaisada por área. Para guardar como PDF, elige "Guardar como PDF" en el destino de impresión.</span>
+      </div>
+      <p-button label="Imprimir / PDF" icon="pi pi-print" (onClick)="imprimir()" />
+    </div>
+
+    @for (g of grupos(); track g.area) {
+      <section class="tsi-hoja">
+        <header class="tsi-membrete">
+          <img src="/logo-gemmatex.png" alt="Gemmatex" />
+          <div>
+            <div class="tsi-razon">GEMMATEX TEXBOL S.R.L.</div>
+            <div class="tsi-depto">DEPARTAMENTO DE RECURSOS HUMANOS</div>
+            <div class="tsi-titulo">TIMESHEET MENSUAL DE ASISTENCIA · {{ mesTexto().toUpperCase() }}</div>
+          </div>
+          <div class="tsi-fecha">Impreso el {{ impreso }}<br />Período del {{ periodo() }}</div>
+        </header>
+
+        <div class="tsi-area">
+          <span><i [style.background]="g.color || '#0b4db5'" aria-hidden="true"></i><b>Área: {{ g.area }}</b> · {{ g.filas.length }} {{ g.filas.length === 1 ? 'persona' : 'personas' }} · {{ sucursalTexto() }}</span>
+          @if (esEmpresa()) {
+            <span>{{ g.puntualidad }} % de puntualidad · {{ g.retrasoMin }} min de retraso · {{ g.faltas }} {{ g.faltas === 1 ? 'falta' : 'faltas' }}</span>
+          }
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th class="n">N°</th>
+              <th class="per">Nombre y cargo</th>
+              @for (d of diasCab(); track d.dia) {
+                <th class="dia" [class.libre]="d.libre" [title]="d.feriado ?? ''">{{ d.dia }}<small>{{ d.letra }}</small></th>
+              }
+              @if (esEmpresa()) {
+                <th class="res">Punt.<small>días</small></th>
+                <th class="res">Retr.<small>min</small></th>
+                <th class="res">Faltas<small>días</small></th>
+                <th class="res">Perm.<small>días</small></th>
+                <th class="res">Horas<small>trab.</small></th>
+              }
+              <th class="firma">Firma del empleado</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (f of g.filas; track f.emp.empleadoId; let i = $index) {
+              <tr>
+                <td class="n">{{ i + 1 }}</td>
+                <td class="per">
+                  <span class="nom">{{ f.emp.nombre }}</span>
+                  <span class="car">{{ f.emp.cargo || '' }}{{ f.emp.cargo ? ' · ' : '' }}{{ f.emp.sucursal }}</span>
+                </td>
+                @for (c of f.celdas; track $index) {
+                  <td class="dia" [class.libre]="diasCab()[$index].libre"><span class="c {{ c.clase }}">{{ c.label }}</span></td>
+                }
+                @if (esEmpresa()) {
+                  <td class="res">{{ f.resumen.puntual }}<small>/{{ f.resumen.laborables }}</small></td>
+                  <td class="res">{{ f.resumen.retrasoMin }}</td>
+                  <td class="res">{{ f.resumen.faltas }}</td>
+                  <td class="res">{{ f.resumen.permisos }}</td>
+                  <td class="res">{{ horas(f.resumen.horas) }}</td>
+                }
+                <td class="firma"></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+
+        <div class="tsi-ley">
+          <span><i class="c ok">✓</i> puntual</span>
+          @if (esEmpresa()) {
+            <span><i class="c ret">15</i> minutos de retraso</span>
+          } @else {
+            <span><i class="c ret">R</i> llegó tarde</span>
+          }
+          <span><i class="c aus">A</i> ausente</span>
+          <span><i class="c rev">!</i> marcas incompletas, por revisar</span>
+          <span><i class="c perm">P</i> permiso</span>
+          <span><i class="c fer">F</i> feriado</span>
+          <span><i class="c libre">·</i> descanso</span>
+          <span><i class="c ok cel">✓</i> marcó desde el celular</span>
+        </div>
+
+        <footer class="tsi-firmas">
+          <div class="tsi-firma"><b>Jefe de área</b>{{ g.area }} · Firma y sello</div>
+          <div class="tsi-firma"><b>Recursos Humanos</b>Firma y sello</div>
+        </footer>
+      </section>
+    } @empty {
+      <div class="gx-card text-gx-muted py-12 text-center">No hay personas para ese mes con esos filtros.</div>
+    }
+  }
+</div>

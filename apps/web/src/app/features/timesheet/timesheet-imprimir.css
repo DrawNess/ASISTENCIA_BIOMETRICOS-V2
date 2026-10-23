@@ -1,0 +1,271 @@
+/* El Timesheet para imprimir (ADR-089): hoja oficio apaisada (330 × 216 mm), una por area. */
+@page timesheet {
+  size: 330mm 216mm;
+  margin: 8mm 10mm;
+}
+
+.tsi {
+  color: #111;
+  font-family: 'Nunito Sans', system-ui, sans-serif;
+}
+.tsi-controles {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.tsi-controles > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.tsi-nota {
+  font-size: 13px;
+  color: #6e6d73;
+}
+
+/* en pantalla cada hoja se ve como papel; al imprimir, una pagina por area */
+.tsi-hoja {
+  page: timesheet;
+  break-after: page;
+  width: 310mm;
+  margin: 0 auto 20px;
+  padding: 8mm 10mm;
+  background: #fff;
+  border: 1px solid #e8e6e1;
+}
+.tsi-hoja:last-of-type {
+  break-after: auto;
+}
+
+.tsi-membrete {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 5mm;
+  align-items: center;
+  padding: 2.5mm 4mm;
+  border: 0.5pt solid #075985;
+  color: #075985;
+}
+.tsi-membrete img {
+  height: 9mm;
+}
+.tsi-razon {
+  font-size: 10pt;
+  font-weight: 800;
+}
+.tsi-depto {
+  font-size: 7.5pt;
+  letter-spacing: 0.05em;
+}
+.tsi-titulo {
+  margin-top: 0.5mm;
+  font-size: 10.5pt;
+  font-weight: 900;
+}
+.tsi-fecha {
+  font-size: 7.5pt;
+  text-align: right;
+}
+
+.tsi-area {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6mm;
+  margin: 3mm 0 2mm;
+  font-size: 9pt;
+}
+.tsi-area span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2mm;
+}
+.tsi-area i {
+  width: 1.2mm;
+  height: 5mm;
+  border-radius: 0.5mm;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.tsi-area b {
+  font-weight: 900;
+}
+
+.tsi table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 7.5pt;
+}
+.tsi thead {
+  display: table-header-group;
+}
+.tsi th,
+.tsi td {
+  height: 8.6mm;
+  padding: 0;
+  border: 0.3pt solid #9a9aa3;
+  text-align: center;
+  vertical-align: middle;
+}
+.tsi th {
+  background: #eef2f9;
+  font-size: 6.8pt;
+  font-weight: 800;
+  color: #25262b;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.tsi th small,
+.tsi td.res small {
+  display: block;
+  font-size: 5.5pt;
+  font-weight: 700;
+  color: #6e6d73;
+}
+.tsi td.res small {
+  display: inline;
+}
+.tsi tr {
+  break-inside: avoid;
+}
+.tsi th.n,
+.tsi td.n {
+  width: 6mm;
+  font-weight: 700;
+}
+.tsi th.per,
+.tsi td.per {
+  width: 46mm;
+  text-align: left;
+  padding: 0 1.5mm;
+}
+.tsi td.per .nom {
+  display: block;
+  font-size: 7.5pt;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tsi td.per .car {
+  display: block;
+  font-size: 6.2pt;
+  color: #555;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tsi th.dia,
+.tsi td.dia {
+  width: 5.4mm;
+}
+.tsi th.dia.libre,
+.tsi td.dia.libre {
+  background: #f1f1f4;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.tsi th.res,
+.tsi td.res {
+  width: 9.5mm;
+  font-weight: 800;
+}
+.tsi th.firma,
+.tsi td.firma {
+  min-width: 32mm;
+}
+
+/* las celdas del dia, con los mismos colores de la pantalla (claros, para el papel) */
+.tsi .c {
+  display: inline-block;
+  min-width: 4.6mm;
+  height: 4.6mm;
+  padding: 0 0.6mm;
+  border-radius: 1mm;
+  font-size: 6.8pt;
+  font-style: normal;
+  font-weight: 900;
+  line-height: 4.6mm;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.tsi .c.ok {
+  background: #e3f5e9;
+  color: #2e9d4f;
+}
+.tsi .c.ret {
+  background: #fdebd8;
+  color: #c96a0f;
+}
+.tsi .c.aus {
+  background: #fbe1e1;
+  color: #b03030;
+}
+.tsi .c.rev {
+  background: #fff1bf;
+  color: #8a6a00;
+}
+.tsi .c.perm {
+  background: #e3edff;
+  color: #0b4db5;
+}
+.tsi .c.fer {
+  background: #ece6f8;
+  color: #6b3fa0;
+}
+.tsi .c.libre {
+  color: #aaa;
+}
+.tsi .c.cel {
+  box-shadow: inset 0 0 0 0.4mm #7aa5e8;
+}
+.tsi .c.cel-revisar {
+  box-shadow: inset 0 0 0 0.5mm #0b4db5;
+}
+
+.tsi-ley {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1mm 5mm;
+  margin-top: 2.5mm;
+  font-size: 7pt;
+  color: #555;
+}
+.tsi-ley span {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.2mm;
+}
+
+.tsi-firmas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 40mm;
+  margin: 14mm 30mm 0;
+  break-inside: avoid;
+}
+.tsi-firma {
+  padding-top: 2mm;
+  border-top: 0.5pt solid #075985;
+  text-align: center;
+  font-size: 8pt;
+  color: #075985;
+}
+.tsi-firma b {
+  display: block;
+  font-size: 9pt;
+  font-weight: 800;
+}
+
+@media print {
+  .tsi-hoja {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+}

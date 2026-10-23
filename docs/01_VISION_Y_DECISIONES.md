@@ -4418,3 +4418,32 @@ vacaciones por Excel) ahora se compara con el formal, que es el que usa RR.HH.
 Los nombres de las cuentas creadas con "Crear cuentas faltantes" ya salían de la
 ficha. El nombre del biométrico sigue disponible para reconocer a la persona en
 el equipo. La app muestra el formal sin cambios.
+
+## ADR-089 · El Timesheet se imprime por área en hoja oficio apaisada, con las firmas (2026-10-23)
+
+**Contexto.** El usuario pidió "en el Timesheet añadamos el imprimir para todas
+las áreas, como quedamos: firma del empleado, firma del jefe de área y RR.HH.,
+en hoja oficio". La hoja impresa de una persona (ADR-081) ya tenía membrete y
+tres firmas; faltaba la del mes por área.
+
+**Decisión.**
+- **`/timesheet/imprimir?mes&sucursalId&area`**, abierto desde el botón
+  "Imprimir" del Timesheet con los mismos filtros. **Una hoja oficio apaisada
+  (330 × 216 mm) por área** (`@page timesheet`), con el membrete de RR.HH., el
+  mes y el período, y el nombre del área con sus personas.
+- **Una fila por persona**: N°, nombre formal y cargo, los días del mes con
+  las mismas celdas de la pantalla (claras, para el papel), el resumen
+  (puntual, retraso en minutos, faltas, permisos, horas) y la **columna "Firma
+  del empleado"**. Al pie, las líneas para **Jefe de área** y **Recursos
+  Humanos**, y la leyenda.
+- **Mismos cálculos**: lo que comparten pantalla e impresión vive en
+  `timesheet-datos.ts` (días del mes, celdas, resumen, grupos), así nunca
+  difieren. El jefe de área imprime su equipo sin minutos ni resumen ("R",
+  ADR-086); RR.HH. imprime toda la empresa o el área elegida.
+- Las áreas con más filas que una hoja siguen en la siguiente con la cabecera
+  repetida; las firmas van al final del área.
+
+**Consecuencias.** El período de la hoja termina hoy si el mes está en curso,
+igual que la pantalla. No hay nombre del jefe debajo de la línea (se firma
+sobre "Jefe de área · nombre del área"); si se quiere el nombre, sale del
+organigrama. Se imprime desde el navegador ("Guardar como PDF" para archivar).

@@ -29,6 +29,7 @@
       <button type="button" class="ts-toggle" [class.on]="soloNovedades()" [attr.aria-pressed]="soloNovedades()" (click)="soloNovedades.set(!soloNovedades())">
         <i class="pi pi-filter" aria-hidden="true"></i> Solo con novedades
       </button>
+      <button type="button" class="ts-toggle" (click)="imprimir()"><i class="pi pi-print" aria-hidden="true"></i> Imprimir</button>
       <a class="ts-excel" [href]="excelUrl()" download><i class="pi pi-file-excel" aria-hidden="true"></i> Exportar Excel</a>
     </div>
   </header>

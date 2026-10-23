@@ -68,6 +68,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/timesheet/timesheet').then((m) => m.Timesheet),
       },
       {
+        // El timesheet por area para imprimir en oficio apaisado, con firmas (ADR-089)
+        path: 'timesheet/imprimir',
+        loadComponent: () => import('./features/timesheet/timesheet-imprimir').then((m) => m.TimesheetImprimir),
+      },
+      {
         path: 'permisos',
         loadComponent: () => import('./features/permisos/permisos').then((m) => m.Permisos),
       },
