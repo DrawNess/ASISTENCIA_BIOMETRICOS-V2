@@ -1079,6 +1079,7 @@ class MiFicha {
       empleadoId = entero(j['id']),
       pin = texto(j['pin']) ?? '',
       nombre = texto(j['nombre']) ?? '',
+      activo = j['activo'] != false,
       sucursal = texto(mapa(j['sucursal'])?['nombre']),
       area = texto(mapa(j['area'])?['nombre']),
       jefeDirecto = texto(mapa(j['jefeDirecto'])?['nombres']),
@@ -1091,6 +1092,8 @@ class MiFicha {
   final int empleadoId;
   final String pin;
   final String nombre;
+  /// Falso cuando RR.HH. dio de baja al empleado: la credencial sale "Suspendida" (ADR-091).
+  final bool activo;
   final String? sucursal;
   final String? area;
   final String? jefeDirecto;
@@ -1102,7 +1105,25 @@ class MiFicha {
   String? get cargo => texto(ficha['cargo']);
   String? get fotoUrl => texto(ficha['fotoUrl']);
   String? get fechaIngreso => fechaDe(ficha['fechaIngreso']);
-  String? campo(String c) => texto(ficha[c]);
+  String? campo(String c) {
+    final v = texto(ficha[c])?.trim();
+    return v == null || v.isEmpty ? null : v;
+  }
+
+  /// Los nombres y los apellidos por separado, como van en la credencial. Si la
+  /// ficha no los tiene, se reparte el nombre formal: los dos ultimos son apellidos.
+  (String, String) get nombresYApellidos {
+    final n = campo('nombres');
+    final a = [campo('apellidoPaterno'), campo('apellidoMaterno')].whereType<String>().join(' ');
+    if (n != null && a.isNotEmpty) return (n, a);
+    final partes = nombre.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (partes.length >= 3) return (partes.sublist(0, partes.length - 2).join(' '), partes.sublist(partes.length - 2).join(' '));
+    if (partes.length == 2) return (partes[0], partes[1]);
+    return (nombre.trim(), '');
+  }
+
+  String? get ci => campo('ci');
+  String? get celular => campo('telefono');
   List<Json> get contactos => lista(ficha['contactos']);
   bool bloqueado(String c) => bloqueados.contains(c);
 

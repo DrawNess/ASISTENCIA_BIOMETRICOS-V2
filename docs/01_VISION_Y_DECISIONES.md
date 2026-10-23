@@ -4502,3 +4502,58 @@ atrasos." Cada día del gráfico 2 es un punto del color de su puntualidad
 retrasos y minutos, faltas, por revisar, y el mismo día del mes pasado);
 tocarlo abre debajo quiénes llegaron tarde (con sus minutos) y quiénes
 faltaron, cada uno enlazado a su ficha.
+
+## ADR-091 · La credencial digital de la app: carnet 54:86 en 3D con QR que vence a los 30 s (2026-10-23)
+
+**Contexto.** En Mi perfil la tarjeta "Credencial" era chica y, al tocarla, abría
+la hoja "Código de acceso" con un QR fijo (`GEMMATEX|id|código|ventana`), sin
+firma: una captura de pantalla servía para siempre. El usuario trajo el
+prototipo `prototipo_credencial.html` y la especificación `PROMPT_CREDENCIAL.md`
+(carpeta `~/Documents/APP-ASISTENCIA/CREDENCIAL/`) para hacerla "como un carnet".
+
+**Decisión.**
+- **Dónde.** La tarjeta chica de Mi perfil sigue igual; al tocarla se abre la
+  credencial **a pantalla completa** como diálogo (no es una ruta):
+  `apps/movil-v2/lib/features/perfil/credencial_page.dart`. Se cierra con la X,
+  tocando el fondo o con Atrás. La hoja "Código de acceso" desaparece.
+- **La tarjeta.** Proporción 54:86, ancho `min(360, 88 % del ancho, (alto − 190) × 0,628)`
+  (−150 en pantallas de menos de 760), radio 22, caras blancas. Frente: logo
+  completo arriba a la izquierda, nombres y apellidos en dos líneas azules a la
+  derecha, sucursal y "CI …", la franja azul del cargo (del 40 % al borde), la
+  foto cuadrada con aro blanco centrada con la franja, "Nº 0001" y "Vigente"
+  parpadeando (o "Suspendida" en rojo, fija, cuando el empleado está de baja).
+  Reverso: logo, leyenda de GEMMATEX TEXBOL S.R.L., fila CI | Celular, el QR,
+  "Se renueva en N s" y la franja "CREDENCIAL PERSONAL E INTRANSFERIBLE".
+  Brillo tornasol (color dodge al 20 %) y reflejo (soft light) que siguen la
+  inclinación; sombra en el piso.
+- **Interacción.** Entra desde abajo girada y chica (0,8 s, `Cubic(.2,1.25,.4,1)`);
+  se inclina con el dedo (±35° en Y, ±25° en X) y vuelve con resorte
+  (`Cubic(.2,1.4,.4,1)`); un toque sin arrastrar la gira. Botón "Ver QR / Ver
+  tarjeta" como alternativa a los gestos. Con "reducir movimiento": sin entrada,
+  resorte de 200 ms y "Vigente" quieto. Lleva `Semantics` con el nombre.
+- **El QR es un token firmado.** `GET /mi-ficha/credencial/token` devuelve
+  `GX1.<empresa>.<empleado>.<vence>.<firma>` (HMAC-SHA256 recortado a 22
+  caracteres; 45 caracteres en total para que el QR sea legible), válido
+  **30 s**. La app pide uno nuevo **cada 10 s** mientras el reverso está a la
+  vista; sin internet sigue mostrando el último con "Sin conexión · el código
+  puede no ser aceptado". El secreto se genera una vez por empresa y vive en
+  `ajuste` (`credencial.secreto`): sin variables de entorno nuevas.
+  `POST /accesos/validar { token }` (cualquier sesión de la empresa; pensado para
+  portería) responde `{ valido, motivo, empleado: { id, nombre, codigo, fotoUrl, area } }`;
+  si reconoce al empleado pero el código venció, devuelve igual sus datos para
+  que quien revisa compare la cara con la foto.
+- **Datos.** Salen de `GET /mi-ficha`, que ya traía todo: `ficha.nombres`,
+  `apellidoPaterno`, `apellidoMaterno`, `ci`, `telefono`, `cargo`, `fotoUrl`,
+  `sucursal.nombre`, `pin` y `activo` (`credencialVigente`). Si la ficha no tiene
+  nombres y apellidos, se reparte el nombre formal (los dos últimos son apellidos).
+- **Fuera de alcance, a propósito.** El botón "Probar otra foto" del prototipo
+  era solo para la demo. Subir el brillo de la pantalla al mostrar el QR necesita
+  un paquete nuevo: se pregunta antes (ver [[librerias-con-aprobacion]]). La
+  foto con fondo quitado (`fotoCredencialUrl`) queda para después; mientras,
+  se usa la foto de perfil enfocada arriba (`Alignment(0, −0.56)`).
+
+**Consecuencias.** Una captura del QR deja de servir a los 30 s. Portería
+necesita sesión en la app o la web para validar. Con el empleado dado de baja
+la credencial dice "Suspendida" y el reverso no muestra QR (la API responde 403
+al pedir el token). Las acciones de uso quedan como `perfil.credencial` (abrió
+la credencial) y `perfil.qr` (vio el QR).

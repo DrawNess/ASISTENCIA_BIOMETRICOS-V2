@@ -188,11 +188,12 @@ class InitialsAvatar extends StatelessWidget {
 
 /// Una imagen de la API, con la sesion en el encabezado.
 class FotoRed extends StatelessWidget {
-  const FotoRed({super.key, required this.api, required this.ruta, this.alFallar, this.fit = BoxFit.cover});
+  const FotoRed({super.key, required this.api, required this.ruta, this.alFallar, this.fit = BoxFit.cover, this.alineacion = Alignment.center});
   final Api api;
   final String ruta;
   final Widget? alFallar;
   final BoxFit fit;
+  final Alignment alineacion;
 
   @override
   Widget build(BuildContext context) => CachedNetworkImage(
@@ -201,6 +202,7 @@ class FotoRed extends StatelessWidget {
     // En el navegador, con HttpGet van los encabezados (la sesion); con <img> no.
     imageRenderMethodForWeb: ImageRenderMethodForWeb.HttpGet,
     fit: fit,
+    alignment: alineacion,
     fadeInDuration: const Duration(milliseconds: 150),
     placeholder: (_, _) => Container(color: AppColors.soft),
     errorWidget: (_, _, _) => alFallar ?? Container(color: AppColors.soft),

@@ -16,6 +16,7 @@ import '../../core/uso.dart';
 import '../../core/utils/fechas.dart';
 import '../../core/widgets/widgets.dart';
 import '../cuenta/cuenta_sheet.dart';
+import 'credencial_page.dart';
 import '../historias/story_viewer.dart';
 import '../registro/permisos_tab.dart';
 import '../shell/shell_page.dart';
@@ -213,7 +214,7 @@ class _BotonChico extends StatelessWidget {
 /// cuerpo con nombre, cargo, codigo y QR; pie punteado. Al arrastrar el dedo se
 /// inclina hasta ±5° (perspectiva 800), tiene un brillo tornasol que se mueve
 /// solo y un reflejo que sigue al dedo; al soltar vuelve con resorte. Al
-/// tocarla se abre la hoja "Codigo de acceso".
+/// tocarla se abre la credencial a pantalla completa (ADR-091).
 class _Credencial extends StatefulWidget {
   const _Credencial({required this.nombre, required this.cargo, required this.pin, required this.desde, required this.empleadoId});
   final String nombre;
@@ -279,7 +280,7 @@ class _CredencialState extends State<_Credencial> with TickerProviderStateMixin 
             final t = Curves.easeInOut.transform(_brillo.value);
             final pos = _arrastrando ? _dedo : Offset(.2 + .6 * t, .2 + .5 * t);
             return GestureDetector(
-              onTap: () => _codigoDeAcceso(context),
+              onTap: () => _abrirCredencial(context),
               onPanDown: reducir ? null : (d) => _mover(d.localPosition, c.biggest),
               onPanUpdate: reducir ? null : (d) => _mover(d.localPosition, c.biggest),
               onPanEnd: reducir ? null : (_) => _soltar(),
@@ -313,13 +314,9 @@ class _CredencialState extends State<_Credencial> with TickerProviderStateMixin 
     );
   }
 
-  Future<void> _codigoDeAcceso(BuildContext context) {
-    ProviderScope.containerOf(context).read(usoProvider).accion('perfil.qr');
-    return mostrarHoja<void>(
-      context,
-      titulo: 'Código de acceso',
-      constructor: (_) => _CodigoAcceso(empleadoId: widget.empleadoId, codigo: _codigo, nombre: widget.nombre),
-    );
+  void _abrirCredencial(BuildContext context) {
+    ProviderScope.containerOf(context).read(usoProvider).accion('perfil.credencial');
+    mostrarCredencial(context);
   }
 
   Widget _tarjeta(String codigo, String? anio) {
@@ -438,98 +435,6 @@ class _BrilloPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _BrilloPainter old) => old.pos != pos;
-}
-
-/// La hoja "Codigo de acceso": QR grande que se renueva cada 10 s, con la
-/// barra que se vacia y "Se renueva en N s".
-class _CodigoAcceso extends StatefulWidget {
-  const _CodigoAcceso({required this.empleadoId, required this.codigo, required this.nombre});
-  final int? empleadoId;
-  final String codigo;
-  final String nombre;
-  @override
-  State<_CodigoAcceso> createState() => _CodigoAccesoState();
-}
-
-class _CodigoAccesoState extends State<_CodigoAcceso> {
-  Timer? _t;
-  int _segundos = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-
-  @override
-  void initState() {
-    super.initState();
-    _t = Timer.periodic(const Duration(seconds: 1), (_) => setState(() => _segundos = DateTime.now().millisecondsSinceEpoch ~/ 1000));
-  }
-
-  @override
-  void dispose() {
-    _t?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ventana = _segundos ~/ 10;
-    final quedan = 10 - _segundos % 10;
-    return Column(
-      children: [
-        Container(
-          width: 236,
-          height: 236,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), border: Border.all(color: AppColors.line)),
-          child: Semantics(
-            label: 'Código QR de acceso',
-            child: QrImageView(
-              data: 'GEMMATEX|${widget.empleadoId ?? ''}|${widget.codigo}|$ventana',
-              version: QrVersions.auto,
-              padding: EdgeInsets.zero,
-              eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: AppColors.ink),
-              dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.square, color: AppColors.ink),
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(3),
-              child: SizedBox(
-                width: 60,
-                height: 6,
-                child: ColoredBox(
-                  color: AppColors.blueBg,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: AnimatedContainer(duration: const Duration(seconds: 1), width: 60 * quedan / 10, color: AppColors.blue),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text.rich(
-              TextSpan(
-                children: [
-                  const TextSpan(text: 'Se renueva en '),
-                  TextSpan(text: '$quedan', style: AppText.num(13.5, FontWeight.w900, color: AppColors.ink2)),
-                  const TextSpan(text: ' s'),
-                ],
-              ),
-              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppColors.ink2),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Text(
-          'Muéstralo en portería o al registrar visitas · Código ${widget.codigo}',
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.mute),
-        ),
-        const SizedBox(height: 6),
-      ],
-    );
-  }
 }
 
 // ---------------------------------------------------------------- resumen

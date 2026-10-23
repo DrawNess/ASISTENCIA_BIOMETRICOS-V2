@@ -135,7 +135,7 @@ No hay filtro global: es el formato de NestJS.
 | Agenda | `GET /agenda`, `GET /agenda/resumen`, `GET /agenda/config`, `GET /agenda/cumpleanos`, `GET /agenda/ausencias`, `GET /agenda/usuarios`, `GET /eventos/:id`, `POST /eventos`, `POST /eventos/:id/respuesta`, `POST /eventos/:id/cancelar`, `GET /tareas/mias`, `POST /tareas`, `POST /tareas/:id/completar\|reabrir\|cancelar`, `GET /citas/agendas`, `GET /citas/agendas/:id/disponibilidad`, `POST /citas/agendas/:id/reservar` |
 | Anuncios | `GET /anuncios`, `GET /anuncios/resumen`, `GET /anuncios/:id`, `GET /anuncios/fotos/:fotoId`, `POST /anuncios/vistos`, `POST /anuncios/:id/reaccion`, `GET /anuncios/:id/comentarios`, `POST /anuncios/:id/comentarios`, `DELETE /anuncios/:id/comentarios/:comentarioId`, `POST /anuncios/:id/agenda` |
 | Notificaciones | `GET /notificaciones`, `GET /notificaciones/resumen`, `POST /notificaciones/leidas` |
-| Mi perfil | `GET /mi-ficha`, `PUT /mi-ficha`, `PUT /mi-ficha/foto`, `DELETE /mi-ficha/foto`, `GET /empleados/:id/foto`, `GET /mi-ficha/sueldo`, `GET /mi-ficha/finiquito`, `GET /empleados/:id/requisitos`, `POST /auth/cambiar-password` |
+| Mi perfil | `GET /mi-ficha`, `PUT /mi-ficha`, `PUT /mi-ficha/foto`, `DELETE /mi-ficha/foto`, `GET /empleados/:id/foto`, `GET /mi-ficha/credencial/token`, `POST /accesos/validar`, `GET /mi-ficha/sueldo`, `GET /mi-ficha/finiquito`, `GET /empleados/:id/requisitos`, `POST /auth/cambiar-password` |
 
 ---
 
@@ -738,6 +738,8 @@ Archivos: `apps/api/src/fichas/*`, `apps/api/src/kardex/finiquito.controller.ts`
 | `DELETE /mi-ficha/foto` | sesión | — | `{ fotoUrl: null }` |
 | `GET /empleados/:id/foto` | sesión (cualquiera de la empresa) | — | binario; 404 `Sin foto` |
 | `GET /mi-ficha/sueldo` | **solo la persona** (y el admin con `sueldos.ver` por `/empleados/:id/sueldo`) | — | `Sueldo` |
+| `GET /mi-ficha/credencial/token` | sesión (lo propio) | — | `{ token: string; expiraEn: 30; vence: string /* ISO */ }` — el QR del reverso de la credencial (ADR-091): `GX1.<empresa>.<empleado>.<venceMs>.<firma>`, 45 caracteres, vale 30 s. 403 `La credencial esta suspendida` si el empleado está de baja; 400 si la cuenta no tiene empleado |
+| `POST /accesos/validar` | sesión (cualquiera de la empresa; portería) | `{ token: string }` | `{ valido: boolean; motivo: string \| null; empleado: { id; nombre; codigo; fotoUrl; area } \| null }` — `empleado` viene aunque el código haya vencido o la credencial esté suspendida (para comparar la cara con la foto); `null` si la firma no coincide o es de otra empresa |
 | `GET /mi-ficha/finiquito` | la persona, si el admin prendió "mostrar a la persona" | — | `{ visible: false; motivo }` o `Finiquito` |
 | `GET /empleados/{miEmpleadoId}/requisitos` | la persona, `fichas.gestionar` o `kardex.ver` | — | `{ requisitos: Array<{ requisito; estado: 'Recibido' \| 'Pendiente' \| 'No aplica' }>; recibidos; pendientes; noAplica; total; origen: 'erp' \| 'app'; editable }` |
 | `POST /auth/cambiar-password` | sesión | ver sección 1 | `{ ok: true }` |

@@ -6,6 +6,7 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  Post,
   Put,
   Res,
   UseGuards,
@@ -17,6 +18,7 @@ import { SessionGuard } from '../auth/session.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
 import { FichasService } from './fichas.service';
+import { CredencialService } from './credencial.service';
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const texto = z.string().trim().max(200).nullish();
@@ -70,7 +72,10 @@ const fichaSchema = z.object({
 @Controller()
 @UseGuards(SessionGuard, RolesGuard)
 export class FichasController {
-  constructor(private readonly fichas: FichasService) {}
+  constructor(
+    private readonly fichas: FichasService,
+    private readonly credencial: CredencialService,
+  ) {}
 
   // ---------- foto de perfil corporativa ----------
 
@@ -119,6 +124,20 @@ export class FichasController {
   @Get('mi-ficha')
   mia(@UsuarioActual() u: UsuarioSesion) {
     return this.fichas.mia(u);
+  }
+
+  /** El codigo del reverso de la credencial digital (ADR-091): firmado, vale 30 s. */
+  @Get('mi-ficha/credencial/token')
+  tokenCredencial(@UsuarioActual() u: UsuarioSesion) {
+    return this.credencial.token(u);
+  }
+
+  /** Porteria lee el QR de una credencial y confirma quien es (cualquier sesion de la empresa). */
+  @Post('accesos/validar')
+  validarAcceso(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    const parsed = z.object({ token: z.string().trim().min(8).max(200) }).safeParse(body);
+    if (!parsed.success) throw new BadRequestException('Falta el token del codigo');
+    return this.credencial.validar(u, parsed.data.token);
   }
 
   @Put('mi-ficha')
