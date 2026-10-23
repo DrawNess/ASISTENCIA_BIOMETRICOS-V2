@@ -4337,3 +4337,39 @@ que es de toda la empresa) ya no le aparece; a su gente la sigue viendo en Mi
 equipo y en el Timesheet. La ficha diaria con edición de marcas sigue siendo
 de RR.HH. (`marcas.editar`). Documentado en el catálogo
 (`libs/shared/src/permisos.ts`).
+
+## ADR-087 · Timesheet mensual a toda la pantalla, por área, con foto y resumen por persona (2026-10-23)
+
+**Contexto.** El Timesheet era una grilla chica (nombre y 31 celdas) que dejaba
+media pantalla vacía, contaba como faltas los días que todavía no llegaron y no
+decía nada más que el color de cada día. El usuario pasó una referencia (una
+lista de personas con foto y "Área · Cargo · Sucursal" a la izquierda) y pidió
+"toma el estilo con fotos, pero lo de la derecha con nuestro estilo", que use
+toda la pantalla y que cada uno vea solo a su equipo. De dos bocetos eligió el
+agrupado por área ("B me gusta").
+
+**Decisión.**
+- **Una fila por persona con su foto** (`app-avatar`), el nombre y debajo
+  "Área · Cargo · Sucursal"; la API suma `cargo` al reporte. Tocar el nombre o
+  un día lleva a su ficha de asistencia (`/reportes/empleado/:id`) con el mismo
+  rango.
+- **Agrupado por área**, con la barra del color del área, cuántas personas y los
+  subtotales del grupo (puntualidad, minutos de retraso, faltas).
+- **Un día por columna**, con la letra del día de la semana, los domingos y
+  feriados en gris, el día de hoy marcado y los días futuros vacíos: el rango
+  que se pide a la API termina hoy si el mes está en curso, así lo que falta no
+  cuenta como falta.
+- **Resumen por fila** al final: puntual (días, con barra sobre los hábiles),
+  retraso en minutos, faltas, permisos y horas trabajadas contra las esperadas.
+  Se calcula en la pantalla con los mismos días que muestran las celdas.
+- **Filtros de pantalla**, porque la API ya acotó (ADR-086): área (solo quien ve
+  toda la empresa; el jefe ve la etiqueta "Mi equipo"), sucursal, buscar por
+  nombre y "Solo con novedades" (retraso, falta, marcas por revisar o
+  incompletas). "Exportar Excel" baja el mes con el mismo alcance.
+- **Toda la pantalla** (`pantallaCompleta` del shell) y estilos propios
+  (`timesheet.css`); se quitaron las clases globales del timesheet viejo.
+
+**Consecuencias.** El resumen de la fila puede diferir del de Reportes en los
+bordes (el de Reportes lo calcula la API para el rango pedido); los dos usan los
+mismos días. Un filtro por `empleadoId` combinado con el alcance del jefe se
+resuelve como intersección (antes la segunda clave `id` pisaba a la primera).

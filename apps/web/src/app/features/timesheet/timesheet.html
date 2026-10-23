@@ -1,76 +1,133 @@
-<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
-  <div>
-    <h1>Timesheet mensual</h1>
-    <p class="text-gx-muted text-sm">Vista de calendario del mes por empleado.</p>
-  </div>
-  <div class="flex items-end gap-3">
-    <label class="flex flex-col gap-1.5">
-      <span class="text-gx-muted text-xs font-semibold">Sucursal</span>
-      <p-select
-        appendTo="body"
-        [(ngModel)]="sucursalId"
-        [options]="sucursales()"
-        optionLabel="nombre"
-        optionValue="id"
-        [showClear]="true"
-        placeholder="Todas"
-        (onChange)="cargar()"
-      />
-    </label>
-    <div class="flex items-center gap-2">
-      <p-button icon="pi pi-chevron-left" [text]="true" (onClick)="cambiarMes(-1)" />
-      <span class="min-w-24 text-center font-semibold tabular-nums">{{
-        primerDia() | date: 'MMM yyyy' : 'UTC'
-      }}</span>
-      <p-button icon="pi pi-chevron-right" [text]="true" (onClick)="cambiarMes(1)" />
+<div class="ts-v2">
+  <header class="ts-cab">
+    <div>
+      <h1>Timesheet mensual</h1>
+      <p class="ts-sub">{{ subtitulo() }}</p>
     </div>
+    <div class="ts-herr">
+      @if (esEmpresa()) {
+        <label class="ts-campo">
+          <span>Área</span>
+          <p-select appendTo="body" [ngModel]="area()" (ngModelChange)="area.set($event)" [options]="areas()" [showClear]="true" placeholder="Todas" />
+        </label>
+      } @else {
+        <span class="ts-equipo"><i class="pi pi-users"></i> Mi equipo</span>
+      }
+      <label class="ts-campo">
+        <span>Sucursal</span>
+        <p-select appendTo="body" [ngModel]="sucursalId()" (ngModelChange)="sucursalId.set($event)" [options]="sucursales()" optionLabel="nombre" optionValue="id" [showClear]="true" placeholder="Todas" />
+      </label>
+      <label class="ts-busca">
+        <i class="pi pi-search" aria-hidden="true"></i>
+        <input pInputText type="search" placeholder="Buscar por nombre…" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)" />
+      </label>
+      <div class="ts-mes">
+        <button type="button" aria-label="Mes anterior" (click)="cambiarMes(-1)"><i class="pi pi-chevron-left"></i></button>
+        <strong>{{ mesTexto() }}</strong>
+        <button type="button" aria-label="Mes siguiente" [disabled]="esMesActual()" (click)="cambiarMes(1)"><i class="pi pi-chevron-right"></i></button>
+      </div>
+      <button type="button" class="ts-toggle" [class.on]="soloNovedades()" [attr.aria-pressed]="soloNovedades()" (click)="soloNovedades.set(!soloNovedades())">
+        <i class="pi pi-filter" aria-hidden="true"></i> Solo con novedades
+      </button>
+      <a class="ts-excel" [href]="excelUrl()" download><i class="pi pi-file-excel" aria-hidden="true"></i> Exportar Excel</a>
+    </div>
+  </header>
+
+  <div class="ts-ley">
+    <span><i class="ts-c ok">✓</i>puntual</span>
+    <span><i class="ts-c ret">15</i>min. de retraso</span>
+    <span><i class="ts-c aus">A</i>ausente</span>
+    <span><i class="ts-c rev">!</i>revisar</span>
+    <span><i class="ts-c perm">P</i>permiso</span>
+    <span><i class="ts-c fer">F</i>feriado</span>
+    <span><i class="ts-c ok cel-revisar">✓</i>desde el celular, falta revisarla</span>
+    <span><i class="ts-c ok cel">✓</i>desde el celular, aceptada</span>
+    <span><i class="ts-c libre">·</i>descanso</span>
   </div>
-</div>
 
-<!-- Leyenda -->
-<div class="text-gx-muted mb-3 flex flex-wrap gap-3 text-xs">
-  <span><b class="text-chart-3">✓</b> puntual</span>
-  <span><b class="text-chart-5">15</b> min. de retraso</span>
-  <span><b class="text-chart-8">A</b> ausente</span>
-  <span><b class="text-gx-warn">!</b> revisar</span>
-  <span><b class="text-chart-2">P</b> permiso · <b class="text-chart-2">F</b> feriado</span>
-  <span><b class="text-gx-muted">·</b> descanso</span>
-  <span><b class="ts-cel ts-cel-revisar ts-muestra">✓</b> marcó desde el celular, falta revisarla</span>
-  <span><b class="ts-cel ts-muestra">✓</b> desde el celular, aceptada</span>
-</div>
-
-<div class="gx-card overflow-x-auto p-2!">
-  @if (empleados().length === 0) {
-    <p class="text-gx-muted py-8 text-center">{{ cargando() ? 'Cargando...' : 'Sin empleados' }}</p>
-  } @else {
-    <table class="border-separate border-spacing-0.5 text-xs">
-      <thead>
-        <tr>
-          <th class="bg-gx-surface sticky left-0 z-10 px-2 py-1 text-left">Empleado</th>
-          @for (dia of diasDelMes(); track dia) {
-            <th class="text-gx-muted w-7 text-center font-semibold">{{ dia }}</th>
-          }
-        </tr>
-      </thead>
-      <tbody>
-        @for (emp of empleados(); track emp.empleadoId) {
+  <div class="ts-tabla">
+    @if (!grupos().length) {
+      <p class="ts-vacio">{{ cargando() ? 'Cargando…' : esEmpresa() ? 'Nadie coincide con los filtros.' : 'No tienes gente a cargo este mes.' }}</p>
+    } @else {
+      <table>
+        <thead>
           <tr>
-            <td
-              class="bg-gx-surface sticky left-0 z-10 max-w-40 truncate px-2 py-1 font-semibold whitespace-nowrap"
-            >
-              {{ emp.nombre }}
-            </td>
-            @for (dia of diasDelMes(); track dia) {
-              <td
-                class="size-7 rounded text-center align-middle {{ celda(emp, dia).clase }}"
-                [title]="celda(emp, dia).titulo"
-              >
-                {{ celda(emp, dia).label }}
-              </td>
+            <th class="ts-per">Persona</th>
+            @for (d of diasCab(); track d.dia) {
+              <th class="ts-dia" [class.libre]="d.libre" [class.hoy]="d.hoy" [class.futuro]="d.futuro" [title]="d.feriado ?? ''">
+                <span class="n">{{ d.dia }}</span>
+                <small>{{ d.letra }}</small>
+              </th>
             }
+            <th class="ts-res first">Puntual<small>días</small></th>
+            <th class="ts-res">Retraso<small>min</small></th>
+            <th class="ts-res">Faltas<small>días</small></th>
+            <th class="ts-res">Permisos<small>días</small></th>
+            <th class="ts-res">Horas<small>trabajadas</small></th>
           </tr>
+        </thead>
+        <tbody>
+          @for (g of grupos(); track g.area) {
+            <tr class="ts-grupo">
+              <td class="ts-per" [attr.colspan]="1 + diasCab().length">
+                <div class="ts-g">
+                  <i [style.background]="g.color || '#0b4db5'" aria-hidden="true"></i>
+                  {{ g.area }} <span>· {{ g.filas.length }} {{ g.filas.length === 1 ? 'persona' : 'personas' }}</span>
+                </div>
+              </td>
+              <td class="ts-gt" colspan="5">
+                <b>{{ g.puntualidad }} % puntual</b>
+                <b>{{ g.retrasoMin }} min de retraso</b>
+                <b>{{ g.faltas }} {{ g.faltas === 1 ? 'falta' : 'faltas' }}</b>
+              </td>
+            </tr>
+            @for (f of g.filas; track f.emp.empleadoId) {
+              <tr>
+                <td class="ts-per">
+                  <button type="button" class="ts-p" (click)="abrir(f.emp)" [title]="'Ver la ficha de asistencia de ' + f.emp.nombre">
+                    <app-avatar [nombre]="f.emp.nombre" [fotoUrl]="f.emp.fotoUrl" [tam]="40" />
+                    <span class="ts-pt">
+                      <span class="n">{{ f.emp.nombre }}</span>
+                      <span class="d">{{ detalleDe(f.emp) }}</span>
+                    </span>
+                  </button>
+                </td>
+                @for (c of f.celdas; track $index) {
+                  <td class="ts-dia" [class.libre]="diasCab()[$index].libre" [class.hoy]="diasCab()[$index].hoy">
+                    @if (c.clase === 'fut' || c.clase === 'libre') {
+                      <span class="ts-c {{ c.clase }}">{{ c.label }}</span>
+                    } @else {
+                      <button type="button" class="ts-c {{ c.clase }}" [title]="c.titulo" (click)="abrir(f.emp)">{{ c.label }}</button>
+                    }
+                  </td>
+                }
+                <td class="ts-res first">
+                  <span class="v">{{ f.resumen.puntual }}</span><small>de {{ f.resumen.laborables }}</small>
+                  <div class="ts-barra"><i [style.width.%]="pct(f.resumen.puntual, f.resumen.laborables)"></i></div>
+                </td>
+                <td class="ts-res"><span class="v" [class.ret]="f.resumen.retrasoMin > 30">{{ f.resumen.retrasoMin }}</span></td>
+                <td class="ts-res"><span class="v" [class.mal]="f.resumen.faltas > 0">{{ f.resumen.faltas }}</span></td>
+                <td class="ts-res"><span class="v">{{ f.resumen.permisos }}</span></td>
+                <td class="ts-res"><span class="v">{{ horas(f.resumen.horas) }}</span><small>de {{ horas(f.resumen.esperadas) }}</small></td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    }
+  </div>
+
+  @if (grupos().length) {
+    <footer class="ts-pie">
+      <span>
+        <b>{{ totales().personas }} {{ totales().personas === 1 ? 'persona' : 'personas' }}</b>
+        · {{ totales().laborables }} días hábiles {{ esMesActual() ? 'hasta hoy' : 'en el mes' }}
+        · puntualidad general <b>{{ totales().puntualidad }} %</b>
+        @if (totales().porRevisar) {
+          · <b>{{ totales().porRevisar }}</b> {{ totales().porRevisar === 1 ? 'marca del celular por revisar' : 'marcas del celular por revisar' }}
         }
-      </tbody>
-    </table>
+      </span>
+      <span>{{ mesTexto() }} · {{ esEmpresa() ? (area() || 'toda la empresa') : 'mi equipo' }}</span>
+    </footer>
   }
 </div>

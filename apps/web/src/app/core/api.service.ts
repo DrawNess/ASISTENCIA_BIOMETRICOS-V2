@@ -134,6 +134,8 @@ export interface EmpleadoReporteDto {
   area: string | null;
   areaColor: string | null;
   fotoUrl: string | null;
+  /** El cargo de la ficha (ADR-087). */
+  cargo?: string | null;
   observaciones: string | null;
   dias: DiaReporteDto[];
   resumen: ResumenDto;

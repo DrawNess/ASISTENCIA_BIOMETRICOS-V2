@@ -267,20 +267,6 @@ button.marca-cel:hover {
   background: #0b4db5;
   color: #ffffff;
 }
-/* En el Timesheet, el dia con marcas del celular lleva el borde del mismo color. */
-.ts-cel {
-  box-shadow: inset 0 0 0 2px #8db6f5;
-}
-.ts-cel-revisar {
-  box-shadow: inset 0 0 0 2px #0b4db5;
-}
-.ts-muestra {
-  display: inline-block;
-  min-width: 18px;
-  border-radius: 4px;
-  text-align: center;
-}
-
 @media print {
   /* Hoja oficio, como el reporte de V1. */
   @page {

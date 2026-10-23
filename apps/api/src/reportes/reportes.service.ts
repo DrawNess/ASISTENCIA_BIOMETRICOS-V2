@@ -70,6 +70,8 @@ export interface EmpleadoReporte {
   areaColor: string | null;
   /** Foto de la ficha del empleado, si RRHH la cargo. */
   fotoUrl: string | null;
+  /** El cargo de la ficha, para la linea "Area · Cargo · Sucursal" del Timesheet (ADR-087). */
+  cargo: string | null;
   observaciones: string | null;
   dias: DiaReporte[];
   resumen: ResumenPeriodo;
@@ -245,8 +247,15 @@ export class ReportesService {
             ...(filtros.incluirInactivos ? {} : { activo: true }),
             ...(filtros.sucursalId ? { sucursalId: filtros.sucursalId } : {}),
             ...(filtros.areaId ? { areaId: filtros.areaId } : {}),
-            ...(filtros.empleadoId ? { id: filtros.empleadoId } : {}),
-            ...(filtros.empleadoIds ? { id: { in: filtros.empleadoIds } } : {}),
+            // Un id y una lista a la vez (la ficha de alguien vista por un jefe, ADR-086): el id
+            // tiene que estar en la lista; si no, nadie. Dos claves `id` se pisarian.
+            ...(filtros.empleadoId !== undefined && filtros.empleadoIds
+              ? { id: { in: filtros.empleadoIds.includes(filtros.empleadoId) ? [filtros.empleadoId] : [] } }
+              : filtros.empleadoId
+                ? { id: filtros.empleadoId }
+                : filtros.empleadoIds
+                  ? { id: { in: filtros.empleadoIds } }
+                  : {}),
             ...(filtros.dispositivoId ? { dispositivoHabitualId: filtros.dispositivoId } : {}),
             ...(filtros.q?.trim()
               ? {
@@ -261,7 +270,7 @@ export class ReportesService {
             sucursal: true,
             area: true,
             dispositivoHabitual: { select: { horarioSemanalId: true } },
-            ficha: { select: { fotoUrl: true } },
+            ficha: { select: { fotoUrl: true, cargo: true } },
             horarios: { where: { desde: { lte: new Date(`${hasta}T00:00:00Z`) } } },
           },
           orderBy: [{ sucursalId: 'asc' }, { nombre: 'asc' }],
@@ -450,6 +459,7 @@ export class ReportesService {
         area: emp.area?.nombre ?? null,
         areaColor: emp.area?.color ?? null,
         fotoUrl: emp.ficha?.fotoUrl ?? null,
+        cargo: emp.ficha?.cargo ?? null,
         observaciones: emp.observaciones,
         dias,
         resumen: resumirPeriodo(diasCalc),
