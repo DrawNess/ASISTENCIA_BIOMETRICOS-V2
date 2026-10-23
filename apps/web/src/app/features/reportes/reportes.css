@@ -244,11 +244,18 @@
   background: #c0392b;
 }
 
-/* ② la linea del periodo contra el mes pasado */
+/* ② la linea del periodo contra el mes pasado, con cada dia tocable */
+.rp-card-tendencia {
+  position: relative;
+}
+.rp-linea-caja {
+  position: relative;
+}
 .rp-linea {
   display: block;
   width: 100%;
-  height: 150px;
+  height: 170px;
+  overflow: visible;
 }
 .rp-linea line {
   stroke: #eef0f5;
@@ -259,6 +266,7 @@
   stroke-linejoin: round;
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
+  pointer-events: none;
 }
 .rp-linea path.act {
   stroke: var(--azul);
@@ -269,19 +277,93 @@
   stroke-width: 2.5;
   stroke-dasharray: 5 4;
 }
-.rp-linea circle {
-  fill: var(--azul);
+.rp-linea .zona {
+  fill: transparent;
+  cursor: pointer;
+}
+.rp-linea .zona.on {
+  fill: rgba(11, 77, 181, 0.06);
+}
+.rp-linea .pt {
+  cursor: pointer;
+  stroke: #fff;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  transition: r 0.1s;
+}
+.rp-linea .pt.bien {
+  fill: var(--verde);
+}
+.rp-linea .pt.atencion {
+  fill: #e8871e;
+}
+.rp-linea .pt.mal {
+  fill: #c0392b;
+}
+.rp-linea .pt.on {
+  r: 6;
+  stroke: var(--azul);
+  stroke-width: 2.5;
+}
+.rp-linea text {
+  font-family: inherit;
+  font-weight: 800;
+  fill: var(--gris-claro);
+  pointer-events: none;
+}
+.rp-linea .letra {
+  font-size: 9px;
+}
+.rp-linea .letra.domingo {
+  fill: #c3c5cc;
+}
+.rp-linea .num {
+  font-size: 8px;
+  fill: #c3c5cc;
 }
 .rp-linea-ejes {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 138px;
   display: flex;
-  justify-content: space-between;
-  margin-top: -150px;
-  height: 150px;
   flex-direction: column;
+  justify-content: space-between;
+  padding: 6px 0;
   pointer-events: none;
   font-size: 10px;
   color: var(--gris-claro);
-  padding: 6px 0;
+}
+.rp-tip {
+  position: absolute;
+  z-index: 5;
+  transform: translate(14px, -50%);
+  display: grid;
+  gap: 2px;
+  min-width: 190px;
+  padding: 10px 12px;
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  background: var(--superficie);
+  box-shadow: 0 10px 24px -12px rgba(0, 18, 60, 0.35);
+  font-size: 12.5px;
+  color: var(--gris);
+  pointer-events: none;
+}
+.rp-tip.izq {
+  transform: translate(calc(-100% - 14px), -50%);
+}
+.rp-tip > b {
+  margin-bottom: 2px;
+  font-size: 13px;
+  color: var(--marino);
+}
+.rp-tip span b {
+  color: var(--marino);
+}
+.rp-tip .ant {
+  margin-top: 2px;
+  color: var(--gris-claro);
 }
 .rp-ley {
   display: flex;
@@ -303,6 +385,87 @@
 }
 .rp-ley i.ant {
   background: #c9cbd3;
+}
+/* el dia elegido: quienes llegaron tarde y quienes faltaron */
+.rp-dia {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  background: var(--fondo-suave);
+}
+.rp-dia-cab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  color: var(--gris);
+}
+.rp-dia-cab b {
+  font-size: 13.5px;
+  color: var(--marino);
+}
+.rp-dia-cab button {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--gris);
+  cursor: pointer;
+}
+.rp-dia-listas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.rp-dia-listas h4 {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--gris);
+}
+.rp-dia-listas ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  max-height: 190px;
+  overflow: auto;
+}
+.rp-dia-listas li button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  padding: 2px 4px;
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.rp-dia-listas li button:hover {
+  background: #fff;
+}
+.rp-dia-listas li span {
+  flex: 1;
+  min-width: 0;
+  font-weight: 800;
+  color: var(--marino);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-dia-listas li em {
+  flex: none;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 900;
 }
 
 /* ③ quien destaca y quien preocupa */

@@ -50,9 +50,22 @@ interface TarjetaArea {
   puntualidad: number;
 }
 
+/** Un dia del grafico 2: la puntualidad y todo lo que paso ese dia, para el detalle al tocarlo. */
 interface PuntoTendencia {
   dia: number;
+  fecha: string;
+  /** L M M J V S D */
+  letra: string;
+  /** Porcentaje de puntuales entre los que debian trabajar. */
   pct: number;
+  puntual: number;
+  total: number;
+  retrasos: number;
+  retrasoMin: number;
+  faltas: number;
+  revisar: number;
+  /** El mismo dia del mes pasado, si lo hay. */
+  pctAnterior: number | null;
 }
 
 /**
@@ -175,11 +188,62 @@ export class Reportes implements OnInit {
   }
 
   // ---- Grafico 2: la puntualidad de cada dia, contra el mismo periodo del mes pasado ----
+  // Interactivo: pasar por un dia muestra sus numeros; tocarlo abre quienes llegaron tarde y
+  // quienes faltaron ese dia. La letra del dia de la semana deja ver los patrones (los lunes...).
+  readonly diaHover = signal<PuntoTendencia | null>(null);
+  readonly diaElegido = signal<string | null>(null);
+
   readonly tendencia = computed(() => {
-    const actual = serieDiaria(this.empleados(), this.hoy);
     const anterior = serieDiaria(this.empleadosPrev(), this.hoy);
+    const prevPorDia = new Map(anterior.map((p) => [p.dia, p.pct]));
+    const actual = serieDiaria(this.empleados(), this.hoy).map((p) => ({ ...p, pctAnterior: prevPorDia.get(p.dia) ?? null }));
     const ultimo = actual[actual.length - 1] ?? null;
-    return { actual, anterior, pathActual: trazo(actual), pathAnterior: trazo(anterior), ultimo, puntoY: ultimo ? yDe(ultimo.pct) : 0, puntoX: ultimo ? xDe(ultimo.dia) : 0 };
+    return { actual, anterior, pathActual: trazo(actual), pathAnterior: trazo(anterior), ultimo };
+  });
+
+  /** Los dias con numero en el eje: cada 5 y el ultimo. */
+  readonly ejeDias = computed(() => this.tendencia().actual.filter((p, i, arr) => p.dia === 1 || p.dia % 5 === 0 || i === arr.length - 1));
+
+  px(dia: number): number {
+    return xDe(dia);
+  }
+  py(pct: number): number {
+    return yDe(pct);
+  }
+  /** El color del punto segun el dia: verde desde 70 %, naranja desde 50 %, rojo abajo. */
+  tonoDia(p: PuntoTendencia): string {
+    return this.tono(p.pct);
+  }
+  /** "Martes 13 de octubre" */
+  fechaLarga(fecha: string): string {
+    const d = new Date(`${fecha}T00:00:00`);
+    const dias = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+    return `${dias[d.getDay()]} ${d.getDate()} de ${nombreMes(d).toLowerCase()}`;
+  }
+
+  elegirDia(p: PuntoTendencia): void {
+    this.diaElegido.set(this.diaElegido() === p.fecha ? null : p.fecha);
+  }
+
+  /** Quienes llegaron tarde, faltaron o quedaron por revisar el dia elegido, de la gente visible. */
+  readonly detalleDia = computed(() => {
+    const fecha = this.diaElegido();
+    if (!fecha) return null;
+    const punto = this.tendencia().actual.find((p) => p.fecha === fecha);
+    if (!punto) return null;
+    const tarde: Array<{ emp: EmpleadoReporteDto; min: number }> = [];
+    const faltas: EmpleadoReporteDto[] = [];
+    const revisar: EmpleadoReporteDto[] = [];
+    for (const e of this.empleados()) {
+      const d = e.dias.find((x) => x.fecha === fecha);
+      if (!d || !d.laborable || d.permiso || d.feriadoNombre) continue;
+      if (d.revisar) revisar.push(e);
+      else if (d.nMarcas === 0) faltas.push(e);
+      else if (d.retrasoMin > 0) tarde.push({ emp: e, min: d.retrasoMin });
+    }
+    tarde.sort((a, b) => b.min - a.min);
+    const porNombre = (a: EmpleadoReporteDto, b: EmpleadoReporteDto) => a.nombre.localeCompare(b.nombre, 'es');
+    return { punto, tarde, faltas: faltas.sort(porNombre), revisar: revisar.sort(porNombre) };
   });
 
   /** "Octubre" y "Septiembre" para la leyenda del grafico 2. */
@@ -496,25 +560,44 @@ function sumar(lista: EmpleadoReporteDto[]): Totales {
   );
 }
 
-/** La puntualidad de cada dia del periodo (puntuales entre los que debian trabajar), hasta hoy. */
+/** Cada dia del periodo (hasta hoy) con lo que paso entre los que debian trabajar. */
 function serieDiaria(lista: EmpleadoReporteDto[], hoy: string): PuntoTendencia[] {
-  const porDia = new Map<string, { puntual: number; total: number }>();
+  const porDia = new Map<string, { puntual: number; total: number; retrasos: number; retrasoMin: number; faltas: number; revisar: number }>();
   for (const e of lista) {
     for (const d of e.dias) {
       if (d.fecha > hoy || !d.laborable || d.permiso || d.feriadoNombre) continue;
-      const acc = porDia.get(d.fecha) ?? { puntual: 0, total: 0 };
+      const acc = porDia.get(d.fecha) ?? { puntual: 0, total: 0, retrasos: 0, retrasoMin: 0, faltas: 0, revisar: 0 };
       acc.total++;
-      if (!d.revisar && d.nMarcas > 0 && d.retrasoMin === 0) acc.puntual++;
+      if (d.revisar) acc.revisar++;
+      else if (d.nMarcas === 0) acc.faltas++;
+      else if (d.retrasoMin > 0) {
+        acc.retrasos++;
+        acc.retrasoMin += d.retrasoMin;
+      } else acc.puntual++;
       porDia.set(d.fecha, acc);
     }
   }
+  const letras = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
   return [...porDia.entries()]
     .filter(([, v]) => v.total > 0)
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([fecha, v]) => ({ dia: Number(fecha.slice(8, 10)), pct: pct(v.puntual, v.total) }));
+    .map(([fecha, v]) => ({
+      dia: Number(fecha.slice(8, 10)),
+      fecha,
+      letra: letras[new Date(`${fecha}T00:00:00`).getDay()] ?? '',
+      pct: pct(v.puntual, v.total),
+      puntual: v.puntual,
+      total: v.total,
+      retrasos: v.retrasos,
+      retrasoMin: v.retrasoMin,
+      faltas: v.faltas,
+      revisar: v.revisar,
+      pctAnterior: null,
+    }));
 }
 
-// El grafico 2 se dibuja en un SVG de 600 x 150: el dia del mes en x, el porcentaje en y.
+// El grafico 2 se dibuja en un SVG de 600 x 170: el dia del mes en x (1..31), el porcentaje en y
+// (100 % arriba, 0 % en 138) y debajo la letra del dia de la semana.
 function xDe(dia: number): number {
   return 12 + ((dia - 1) * 576) / 30;
 }

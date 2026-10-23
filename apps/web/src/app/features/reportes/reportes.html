@@ -49,28 +49,83 @@
         </div>
       </section>
 
-      <section class="rp-card">
+      <section class="rp-card rp-card-tendencia">
         <h3>Tendencia del período</h3>
-        <p>La puntualidad de cada día contra el mismo período del mes pasado: ¿vamos mejor o peor?</p>
+        <p>La puntualidad de cada día contra el mismo período del mes pasado. Pasa por un día para ver sus números; tócalo para ver quiénes.</p>
         @let td = tendencia();
         @if (td.actual.length) {
-          <svg class="rp-linea" viewBox="0 0 600 150" preserveAspectRatio="none" aria-hidden="true">
-            <line x1="12" y1="12" x2="588" y2="12" />
-            <line x1="12" y1="75" x2="588" y2="75" />
-            <line x1="12" y1="138" x2="588" y2="138" />
-            @if (td.anterior.length) {
-              <path class="ant" [attr.d]="td.pathAnterior" />
+          <div class="rp-linea-caja">
+            <svg class="rp-linea" viewBox="0 0 600 170" preserveAspectRatio="none" aria-hidden="true">
+              <line x1="12" y1="12" x2="588" y2="12" />
+              <line x1="12" y1="75" x2="588" y2="75" />
+              <line x1="12" y1="138" x2="588" y2="138" />
+              @if (td.anterior.length) {
+                <path class="ant" [attr.d]="td.pathAnterior" />
+              }
+              <path class="act" [attr.d]="td.pathActual" />
+              @for (p of td.actual; track p.fecha) {
+                <!-- la zona de toque es ancha; el punto, chico y del color del dia -->
+                <rect class="zona" [attr.x]="px(p.dia) - 9" y="0" width="18" height="170" [class.on]="diaElegido() === p.fecha" (mouseenter)="diaHover.set(p)" (mouseleave)="diaHover.set(null)" (click)="elegirDia(p)" />
+                <circle class="pt {{ tonoDia(p) }}" [class.on]="diaElegido() === p.fecha || diaHover()?.fecha === p.fecha" [attr.cx]="px(p.dia)" [attr.cy]="py(p.pct)" r="4" (mouseenter)="diaHover.set(p)" (mouseleave)="diaHover.set(null)" (click)="elegirDia(p)" />
+                <text class="letra" [class.domingo]="p.letra === 'D'" [attr.x]="px(p.dia)" y="158" text-anchor="middle">{{ p.letra }}</text>
+              }
+              @for (p of ejeDias(); track p.fecha) {
+                <text class="num" [attr.x]="px(p.dia)" y="169" text-anchor="middle">{{ p.dia }}</text>
+              }
+            </svg>
+            <div class="rp-linea-ejes"><span>100 %</span><span>50 %</span><span>0 %</span></div>
+            @if (diaHover(); as hv) {
+              <div class="rp-tip" [style.left.%]="(px(hv.dia) / 600) * 100" [style.top.%]="(py(hv.pct) / 170) * 100" [class.izq]="hv.dia > 20">
+                <b>{{ fechaLarga(hv.fecha) }}</b>
+                <span>Puntuales <b>{{ hv.puntual }}</b> de {{ hv.total }} · <b>{{ hv.pct }} %</b></span>
+                <span>Con retraso <b>{{ hv.retrasos }}</b>@if (hv.retrasoMin) { · {{ hv.retrasoMin }} min}</span>
+                <span>Faltas <b>{{ hv.faltas }}</b>@if (hv.revisar) { · por revisar {{ hv.revisar }}}</span>
+                @if (hv.pctAnterior !== null) {
+                  <span class="ant">Mes pasado: {{ hv.pctAnterior }} %</span>
+                }
+              </div>
             }
-            <path class="act" [attr.d]="td.pathActual" />
-            <circle [attr.cx]="td.puntoX" [attr.cy]="td.puntoY" r="5" />
-          </svg>
-          <div class="rp-linea-ejes"><span>100 %</span><span>50 %</span><span>0 %</span></div>
+          </div>
           <div class="rp-ley">
             <span><i class="act"></i>{{ mesesTendencia().actual }}@if (td.ultimo) { · hoy {{ td.ultimo.pct }} %}</span>
             @if (td.anterior.length) {
               <span><i class="ant"></i>{{ mesesTendencia().anterior }}</span>
             }
           </div>
+          @if (detalleDia(); as dd) {
+            <div class="rp-dia">
+              <div class="rp-dia-cab">
+                <b>{{ fechaLarga(dd.punto.fecha) }}</b>
+                <span>{{ dd.punto.puntual }} puntuales de {{ dd.punto.total }} · {{ dd.punto.pct }} %</span>
+                <button type="button" aria-label="Cerrar" (click)="diaElegido.set(null)"><i class="pi pi-times"></i></button>
+              </div>
+              <div class="rp-dia-listas">
+                <div>
+                  <h4>Con retraso · {{ dd.tarde.length }}</h4>
+                  <ul>
+                    @for (t of dd.tarde; track t.emp.empleadoId) {
+                      <li><button type="button" (click)="abrirPerfil(t.emp)"><app-avatar [nombre]="t.emp.nombre" [fotoUrl]="t.emp.fotoUrl" [tam]="26" /><span>{{ t.emp.nombre }}</span><em class="atencion">{{ t.min }} min</em></button></li>
+                    } @empty {
+                      <li class="rp-nota">Nadie.</li>
+                    }
+                  </ul>
+                </div>
+                <div>
+                  <h4>Faltas · {{ dd.faltas.length }}</h4>
+                  <ul>
+                    @for (e of dd.faltas; track e.empleadoId) {
+                      <li><button type="button" (click)="abrirPerfil(e)"><app-avatar [nombre]="e.nombre" [fotoUrl]="e.fotoUrl" [tam]="26" /><span>{{ e.nombre }}</span><em class="mal">A</em></button></li>
+                    } @empty {
+                      <li class="rp-nota">Nadie.</li>
+                    }
+                    @for (e of dd.revisar; track e.empleadoId) {
+                      <li><button type="button" (click)="abrirPerfil(e)"><app-avatar [nombre]="e.nombre" [fotoUrl]="e.fotoUrl" [tam]="26" /><span>{{ e.nombre }}</span><em class="atencion">por revisar</em></button></li>
+                    }
+                  </ul>
+                </div>
+              </div>
+            </div>
+          }
         } @else {
           <p class="rp-nota">Sin días laborables en el período.</p>
         }

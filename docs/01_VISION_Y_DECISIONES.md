@@ -4493,3 +4493,12 @@ derecha) con los gráficos 1, 2 y 3 de seis propuestos.
 **Consecuencias.** `primeng/chart` ya no se usa en Reportes. Los gráficos 4, 5
 y 6 propuestos (mapa de calor semana × día, hora de llegada, contra el mes
 pasado en cifras) quedan para el Dashboard si se piden.
+
+**Ajuste (mismo día): la tendencia es interactiva.** "Debería ser algo
+interactivo, para ver por días, y ver que acá y por acá siempre tendemos más
+atrasos." Cada día del gráfico 2 es un punto del color de su puntualidad
+(semáforo) con la letra del día de la semana debajo, así se ven los patrones
+(los lunes, los sábados). Pasar por un día muestra sus números (puntuales,
+retrasos y minutos, faltas, por revisar, y el mismo día del mes pasado);
+tocarlo abre debajo quiénes llegaron tarde (con sus minutos) y quiénes
+faltaron, cada uno enlazado a su ficha.
