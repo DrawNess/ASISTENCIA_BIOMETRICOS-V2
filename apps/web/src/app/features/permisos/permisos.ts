@@ -397,7 +397,7 @@ export class Permisos implements OnInit {
 
   /** Por aprobar: qué pide. */
   pedido(p: PermisoDto): string {
-    // Las vacaciones se cuentan en dias habiles, como el kardex (ADR-060); lo demas, en dias corridos.
+    // Todas las solicitudes se cuentan en dias habiles (ADR-060, ADR-085); los corridos quedan de respaldo.
     if (p.diasHabiles !== undefined && p.diasHabiles !== null) {
       const n = p.diasHabiles;
       return `${rangoFechas(p.fechaDesde, p.fechaHasta)} · ${dias(n)} ${n === 1 ? 'día hábil' : 'días hábiles'}`;

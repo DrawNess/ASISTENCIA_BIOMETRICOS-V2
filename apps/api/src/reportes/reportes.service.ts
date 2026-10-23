@@ -118,6 +118,24 @@ export class ReportesService {
   }
 
   /**
+   * Los dias de un rango que una persona no trabaja: los libres de su horario
+   * (el domingo, o el sabado si su turno no lo tiene) y los feriados. Es lo que
+   * la web y la app pintan en gris al elegir fechas (ADR-085); lo que queda son
+   * los dias habiles que cuenta una solicitud.
+   */
+  async noLaborables(
+    empresaId: number,
+    empleadoId: number,
+    desde: string,
+    hasta: string,
+    modo: 'horario' | 'lunes_viernes' = 'horario',
+  ): Promise<string[]> {
+    if (desde > hasta) return [];
+    const laborable = await this.calendario(empresaId, [empleadoId], desde, hasta, modo);
+    return rangoFechas(desde, hasta).filter((f) => !laborable(empleadoId, f));
+  }
+
+  /**
    * Fecha de reincorporacion de varias vacaciones (ADR-060): el primer dia que
    * cada persona debia trabajar despues de `despuesDe`, segun su horario y sin
    * feriados. null si no hay ninguno en los 45 dias siguientes.

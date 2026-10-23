@@ -10,6 +10,7 @@ import type { EstadoPermiso, Prisma, TipoPermiso } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { TIPOS_QUE_DESCUENTAN, VacacionesService } from '../vacaciones/vacaciones.service';
 import { AreasService } from '../config/areas.service';
+import { ReportesService } from '../reportes/reportes.service';
 import { EMPLEADO_FOTO, FICHA_FOTO, fotoDeEmpleado } from '../fichas/foto-perfil';
 
 /** Filtros del historial. Todo opcional: sin filtros trae lo ultimo. */
@@ -92,6 +93,7 @@ export class PermisosService {
     private readonly prisma: PrismaService,
     private readonly vacaciones: VacacionesService,
     private readonly areas: AreasService,
+    private readonly reportes: ReportesService,
   ) {}
 
   async solicitar(u: UsuarioSesion, input: SolicitudInput) {
@@ -226,16 +228,32 @@ export class PermisosService {
   }
 
   /**
-   * A las vacaciones les suma los dias habiles que descuentan (ADR-060): la
-   * lista dice "5 dias habiles", como el kardex, y no los dias corridos.
+   * A cada solicitud le suma sus dias habiles: los que la persona debia
+   * trabajar segun su horario, sin feriados (ADR-060 para las vacaciones y,
+   * desde ADR-085, tambien los permisos). Asi la lista dice "5 dias habiles"
+   * y un martes a martes no cuenta el domingo.
    */
   private async conHabiles<
     T extends { empleadoId: number; tipo: TipoPermiso; fechaDesde: Date; fechaHasta: Date; medioDia: boolean },
   >(empresaId: number, lista: T[]): Promise<Array<T & { diasHabiles: number | null }>> {
-    const vac = lista.filter((p) => TIPOS_QUE_DESCUENTAN.includes(p.tipo));
-    const h = await this.vacaciones.habilesDe(empresaId, vac);
-    const de = new Map(vac.map((p, i) => [p, h[i] ?? 0]));
-    return lista.map((p) => ({ ...p, diasHabiles: de.get(p) ?? null }));
+    const h = await this.vacaciones.habilesDe(empresaId, lista);
+    return lista.map((p, i) => ({ ...p, diasHabiles: h[i] ?? 0 }));
+  }
+
+  /**
+   * Antes de enviar una solicitud (ADR-085): cuantos dias habiles tiene el
+   * rango para esa persona y que dias del rango no se trabajan (domingos,
+   * los libres de su horario y feriados), para pintarlos en el calendario.
+   * RRHH puede preguntar por otra persona; los demas, solo por si mismos.
+   */
+  async diasHabiles(u: UsuarioSesion, input: { desde: string; hasta: string; empleadoId?: number }) {
+    const empleadoId = tiene(u, 'permisos.gestionar') && input.empleadoId ? input.empleadoId : u.empleadoId;
+    if (!empleadoId) throw new BadRequestException('Tu cuenta no esta vinculada a un empleado');
+    if (input.desde > input.hasta) throw new BadRequestException('El rango de fechas es invalido');
+    const cfg = await this.vacaciones.config(u.empresaId);
+    const noLaborables = await this.reportes.noLaborables(u.empresaId, empleadoId, input.desde, input.hasta, cfg.diasHabiles);
+    const corridos = Math.round((Date.parse(input.hasta) - Date.parse(input.desde)) / 86_400_000) + 1;
+    return { diasHabiles: corridos - noLaborables.length, noLaborables };
   }
 
   /**

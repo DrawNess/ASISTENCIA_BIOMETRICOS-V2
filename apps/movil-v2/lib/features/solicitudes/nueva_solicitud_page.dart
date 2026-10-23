@@ -49,6 +49,11 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
   PreviaVacacion? _previa;
   Timer? _debounce;
 
+  /// Los dias que no se trabajan en los proximos meses (domingos, libres del
+  /// horario y feriados), de `GET /permisos/dias-habiles`: el calendario los
+  /// pinta en gris y el conteo los resta. Sin respuesta, se resta solo el domingo.
+  Set<String>? _noLaborables;
+
   @override
   void initState() {
     super.initState();
@@ -87,6 +92,18 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
       if (t == 'prestamo') _monto.text = '5000';
       if (t == 'horas_extra') _mesExtra ??= (ref.read(hoyProvider).value ?? iso(DateTime.now())).substring(0, 7);
     });
+    if ((t == 'permiso' || t == 'vacacion') && _noLaborables == null) _cargarNoLaborables();
+  }
+
+  /// Una vez por pantalla: los dias que no se trabajan desde hoy hasta donde llega el calendario.
+  Future<void> _cargarNoLaborables() async {
+    final hoy = ref.read(hoyProvider).value ?? iso(DateTime.now());
+    final h = deIso(hoy);
+    final hasta = iso(DateTime(h.year, h.month + 5, 0));
+    try {
+      final r = await ref.read(apiProvider).get<Json>('/permisos/dias-habiles', query: {'desde': hoy, 'hasta': hasta});
+      if (mounted) setState(() => _noLaborables = textos(r['noLaborables']).toSet());
+    } catch (_) {}
   }
 
   /// Horas extra: elegir un dia propone todo lo que se puede pedir de el.
@@ -165,7 +182,7 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
     if (_esDias) {
       if (_desde == null) return (filas: [('Fechas', 'Sin elegir')], error: null, ok: false);
       final hasta = _hasta ?? _desde!;
-      final n = _medio ? 0.5 : habiles(_desde!, hasta).toDouble();
+      final n = _medio ? 0.5 : habiles(_desde!, hasta, noLaborables: _noLaborables).toDouble();
       filas.add(('Fechas', _medio ? '${diaCorto(_desde!)} · medio día' : (_desde == hasta ? diaCorto(_desde!) : '${diaCorto(_desde!)} – ${diaCorto(hasta)}')));
       filas.add(('Días hábiles', dias(_previa?.aplica == true ? _previa!.diasHabiles : n)));
       if (_tipo == 'vacacion') {
@@ -466,7 +483,7 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
           ),
         ),
       const SizedBox(height: 14),
-      RangeCalendar(hoy: hoy, desde: _desde, hasta: _hasta, medioDia: _medio, minimo: esVac ? minimoVacacion : null, alCambiar: _fechas),
+      RangeCalendar(hoy: hoy, desde: _desde, hasta: _hasta, medioDia: _medio, minimo: esVac ? minimoVacacion : null, noLaborables: _noLaborables, alCambiar: _fechas),
       const SizedBox(height: 14),
       Opacity(
         opacity: puedeMedio ? 1 : .55,

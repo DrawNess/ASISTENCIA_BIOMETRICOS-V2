@@ -4243,3 +4243,47 @@ explicativa], solo que nos aseguremos que se lea y se acepten".
 la web o en la app, lo que abran primero. Una cuenta sin empleado ve dos
 pasos. Si se cambia el texto sin subir la versión, nadie lo vuelve a aceptar.
 Guía: docs/33; la API para la app: docs/30 §17.
+
+## ADR-085 · Los días de una solicitud se cuentan en días hábiles en todos lados, y el jefe ve el detalle antes de aprobar en la app (2026-10-23)
+
+**Contexto.** Gemmatex trabaja de lunes a sábado: todos los horarios tienen
+turno el sábado y el domingo libre. La API ya contaba así las vacaciones (los
+días del horario de cada persona, sin feriados, ADR-060), pero solo las
+vacaciones: a los permisos les devolvía `diasHabiles: null`, la web mostraba el
+total en días corridos y pintaba el sábado como fin de semana, y la app contaba
+de lunes a viernes. Un permiso "de martes a martes" salía con 8 días en la web
+y 5 en la app, cuando son 7 (o 6 si hay feriado). El usuario pidió que "el
+rango de fechas desde martes a martes no debe contar el domingo", también en
+la app. Además, en la app, quien aprueba (jefe, RR.HH., admin) solo veía
+nombre, fechas y motivo con los dos botones: "no puede ver el detalle del
+permiso".
+
+**Decisión.**
+- **Una sola cuenta, la de la API.** `conHabiles` suma `diasHabiles` a toda
+  solicitud (no solo vacaciones) con el mismo criterio del kardex: los días que
+  la persona debía trabajar según su horario, menos feriados. `GET
+  /permisos/dias-habiles?desde&hasta[&empleadoId]` devuelve, antes de enviar,
+  `diasHabiles` y `noLaborables` (los días del rango que no se trabajan:
+  domingos, libres del horario y feriados). RR.HH. puede preguntar por otra
+  persona; los demás, por sí mismos.
+- **Web.** Nueva solicitud pide ese endpoint para el mes visible (pinta en
+  gris los `noLaborables`, ya no "sábado y domingo") y para el rango elegido
+  (el total dice "7 días hábiles"). Mientras la API no responde, cuenta lunes
+  a sábado. Las listas ya decían "días hábiles" cuando el dato venía; ahora
+  viene siempre.
+- **App.** `habiles()` resta solo el domingo (o lo que diga la API); el
+  calendario de rango deja elegir el sábado y pinta en gris los
+  `noLaborables`, que la pantalla carga una vez para los próximos meses. Si el
+  endpoint no existe (servidor viejo), se queda con lunes a sábado.
+- **Detalle al aprobar.** En "Por aprobar", tocar la tarjeta (o "Ver el
+  detalle") abre una hoja con quién pide (área y sucursal), qué pide y la
+  pista, fechas, días hábiles, cuándo la envió, los pasos, quién aprobó la
+  etapa 1, el motivo entero y el hilo de mensajes (`GET /permisos/:id`), con
+  Rechazar y Aprobar al pie. RR.HH. sigue calificando el permiso al aprobar.
+- **Push con la app abierta** refresca también la bandeja de "Por aprobar",
+  no solo la campanita: el jefe ve la solicitud sin salir y volver.
+
+**Consecuencias.** Un rango con domingo o feriado cuenta menos días que
+antes en los permisos (las vacaciones no cambian). Los descuentos por días sin
+goce no se tocan: siguen con su propia cuenta en Descuentos. App 2.6.1.
+Guías: docs/28 y docs/30 §4.

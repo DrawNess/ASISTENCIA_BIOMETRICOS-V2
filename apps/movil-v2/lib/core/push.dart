@@ -83,6 +83,8 @@ class Push {
   void _enPrimerPlano(RemoteMessage m) {
     ref.invalidate(resumenAvisosProvider);
     ref.invalidate(notificacionesProvider);
+    // Un jefe con la app abierta ve la solicitud nueva en "Por aprobar" sin salir y volver.
+    ref.invalidate(bandejaProvider);
     final n = m.notification;
     if (n != null) mostrarAviso(n.title ?? 'Aviso', n.body ?? '', ruta: m.data['ruta'] as String?);
   }

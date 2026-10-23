@@ -28,6 +28,18 @@ préstamos y horas extra. Se entra por **Solicitudes** en el menú (antes
   Horas extra (mínimo, redondeo, tope, plazo). Guía
   [`31_GUIA_HORAS_EXTRA.md`](31_GUIA_HORAS_EXTRA.md).
 
+## Cómo se cuentan los días
+
+- **Todas las solicitudes se cuentan en días hábiles** (ADR-085): los días en
+  que tenías que trabajar según tu horario, sin feriados. En Gemmatex se
+  trabaja de lunes a sábado, así que el sábado cuenta y el domingo no: un
+  permiso de martes a martes son 7 días hábiles, o 6 si hay un feriado en el
+  medio.
+- En el calendario, los días que no se trabajan (domingo, feriados y los
+  libres de tu horario) se ven en gris; se pueden dejar dentro del rango, pero
+  no cuentan. El total del resumen y las listas dicen "días hábiles".
+- Medio día vale 0,5 y solo se puede elegir con un día.
+
 ## Vacaciones: con planificación
 
 - **Se piden con 3 días hábiles de anticipación,** para que el jefe prevea el

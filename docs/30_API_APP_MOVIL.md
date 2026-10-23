@@ -129,7 +129,7 @@ No hay filtro global: es el formato de NestJS.
 | Marcar fuera de la oficina | `GET /celulares/mio`, `POST /celulares/mio/pedir`, `PUT\|DELETE /celulares/mio/push`, `POST /marcas-fuera`, `GET /marcas-fuera/mias`; jefe y RRHH: `GET /marcas-fuera`, `GET /marcas-fuera/resumen`, `GET /marcas-fuera/persona/:empleadoId`, `GET /marcas-fuera/:id/foto`, `POST /marcas-fuera/:id/aceptar\|rechazar`; RRHH: `GET /celulares`, `GET /celulares/personas`, `POST /celulares/personas/:empleadoId/habilitar`, `POST /celulares/:id/aprobar\|rechazar` |
 | Inicio | `GET /agenda/resumen`, `GET /tareas/mias`, `POST /tareas`, `POST /tareas/:id/completar`, `GET /mi-asistencia`, `GET /permisos/mios`, `GET /anuncios`, `POST /anuncios/vistos`, `GET /agenda/cumpleanos`, `GET /notificaciones`, `GET /notificaciones/resumen`, `GET /documentos`, `GET /vacaciones/mias`, `GET /mi-ficha`, `GET /anuncios/destinos`; jefe: `GET /dashboard/metricas`, `GET /agenda/ausencias` |
 | Mi asistencia | `GET /mi-asistencia`, `GET /mi-asistencia/dia` |
-| Solicitudes | `GET /permisos/mios`, `GET /adelantos/mio`, `GET /permisos/cadena`, `GET /vacaciones/anticipacion`, `GET /vacaciones/previa`, `POST /permisos`, `POST /adelantos`, `GET /permisos/:id`, `POST /permisos/:id/mensajes`, `GET /adelantos/:id`, `POST /permisos/:id/cancelar`, `POST /adelantos/:id/cancelar`; bandeja: `GET /permisos/bandeja`, `GET /adelantos?estado=solicitado`, `POST /permisos/:id/aprobar`, `POST /permisos/:id/rechazar`, `POST /adelantos/:id/aprobar`, `POST /adelantos/:id/rechazar`, `GET /permisos/historial` |
+| Solicitudes | `GET /permisos/mios`, `GET /adelantos/mio`, `GET /permisos/cadena`, `GET /permisos/dias-habiles`, `GET /vacaciones/anticipacion`, `GET /vacaciones/previa`, `POST /permisos`, `POST /adelantos`, `GET /permisos/:id`, `POST /permisos/:id/mensajes`, `GET /adelantos/:id`, `POST /permisos/:id/cancelar`, `POST /adelantos/:id/cancelar`; bandeja: `GET /permisos/bandeja`, `GET /adelantos?estado=solicitado`, `POST /permisos/:id/aprobar`, `POST /permisos/:id/rechazar`, `POST /adelantos/:id/aprobar`, `POST /adelantos/:id/rechazar`, `GET /permisos/historial` |
 | Horas extra (ADR-070) | `GET /horas-extra/dias?mes=`, `POST /horas-extra`, `GET /horas-extra/mias`, `GET /horas-extra/:id`, `POST /horas-extra/:id/cancelar`, `GET /horas-extra/reglas`; RRHH: `GET /horas-extra/bandeja`, `POST /horas-extra/:id/aprobar\|rechazar`; admin y RRHH: `PUT /horas-extra/reglas` |
 | Vacaciones | `GET /vacaciones/mias`, `GET /vacaciones/:empleadoId` |
 | Agenda | `GET /agenda`, `GET /agenda/resumen`, `GET /agenda/config`, `GET /agenda/cumpleanos`, `GET /agenda/ausencias`, `GET /agenda/usuarios`, `GET /eventos/:id`, `POST /eventos`, `POST /eventos/:id/respuesta`, `POST /eventos/:id/cancelar`, `GET /tareas/mias`, `POST /tareas`, `POST /tareas/:id/completar\|reabrir\|cancelar`, `GET /citas/agendas`, `GET /citas/agendas/:id/disponibilidad`, `POST /citas/agendas/:id/reservar` |
@@ -369,6 +369,20 @@ pedidoSchema = { monto: number /* > 0, <= 1_000_000 */, motivo: string /* 3..500
 
 Respuesta: `AdelantoDto`; la web navega a `/permisos/adelantos/:id`. Errores: 403 `Todavía no tienes habilitado pedir adelantos` / `...préstamos en cuotas`; 400 `Puedes pedir hasta Bs X`, `Se puede pedir desde los 90 días de trabajo: desde el DD/MM/AAAA`, sin sueldo, sin saldo, `Tu cuenta no está vinculada a un empleado`. Avisa a quienes tienen `adelantos.aprobar` (`adelanto_pendiente`).
 
+#### Días hábiles del rango (ADR-085)
+
+| Método y ruta | Permiso | Respuesta |
+|---|---|---|
+| `GET /permisos/dias-habiles?desde=AAAA-MM-DD&hasta=AAAA-MM-DD[&empleadoId=]` | sesión (`empleadoId` solo con `permisos.gestionar`) | `{ diasHabiles: number; noLaborables: string[] }` |
+
+`diasHabiles` son los días del rango que la persona debía trabajar según su
+horario, sin feriados (lo mismo que descuenta una vacación y lo que dice
+`PermisoDto.diasHabiles`, que ahora viene para todos los tipos). `noLaborables`
+son las fechas del rango que no cuentan: domingos, días libres del horario y
+feriados; la app las carga una vez (desde hoy hasta donde llega el calendario)
+para pintarlas en gris y contar localmente. Sin este endpoint (servidor
+viejo), la app cuenta de lunes a sábado.
+
 ### 4.3 Detalle
 
 **`GET /permisos/:id`** · ve: el empleado, quien lo pidió, los aprobadores anotados, la cadena de mando de arriba (con `permisos.aprobar`) y `permisos.gestionar` · 404 si no existe, 403 `Este permiso no es tuyo ni de tu area`.
@@ -408,6 +422,8 @@ interface DetalleAdelanto extends AdelantoDto {
 | `POST /adelantos/:id/cancelar` `{}` | solo el empleado (403 `Solo quien lo pidió puede cancelarlo`) | 400 si no está `solicitado` | `AdelantoDto` |
 
 ### 4.5 Bandeja de aprobación (jefe y RRHH)
+
+En la app, tocar una tarjeta de "Por aprobar" (o "Ver el detalle") abre el detalle con `GET /permisos/:id` (sección 4.3): quién pide, fechas, días hábiles, pasos, motivo entero y mensajes, con Rechazar y Aprobar al pie (ADR-085).
 
 La web muestra la pestaña si `rol !== 'trabajador'` o tiene `adelantos.aprobar`. El contador de la campana es `GET /notificaciones/resumen` → `bandeja` (solo permisos).
 

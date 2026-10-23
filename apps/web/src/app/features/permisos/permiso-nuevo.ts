@@ -37,6 +37,15 @@ import {
 /** Tipos que descuentan del saldo de vacacion (ADR-022). */
 const TIPOS_VACACION = ['vacacion', 'a_cuenta_vacacion'];
 
+/** Días de lunes a sábado entre dos fechas ISO, ambas incluidas: lo que se cuenta mientras la API no responde (ADR-085). */
+function diasLunesASabado(desde: string, hasta: string): number {
+  let n = 0;
+  for (let t = Date.parse(desde); t <= Date.parse(hasta); t += 86_400_000) {
+    if (new Date(t).getUTCDay() !== 0) n++;
+  }
+  return n;
+}
+
 /** Lo que se puede pedir en un solo lugar (ADR-063). */
 export type Que = 'permiso' | 'vacacion' | 'anticipo' | 'prestamo' | 'horas_extra';
 
@@ -79,6 +88,7 @@ interface AusenciaDto {
 interface DiaCal {
   fecha: string;
   dia: number;
+  /** No se trabaja: domingo, día libre del horario o feriado (ADR-085). Mientras la API no responde, solo el domingo. */
   finde: boolean;
   hoy: boolean;
   elegido: boolean;
@@ -127,6 +137,10 @@ export class PermisoNuevo implements OnInit {
   readonly ausencias = signal<AusenciaDto[]>([]);
   /** Mes que muestra el calendario (año, mes 0-11). */
   readonly mes = signal(mesDe(new Date()));
+  /** Los días del mes visible que la persona no trabaja (domingo, libres del horario, feriados): GET /permisos/dias-habiles (ADR-085). */
+  readonly noLaborables = signal<ReadonlySet<string> | null>(null);
+  /** Días hábiles del rango elegido según la API; null mientras no llega o si no hay rango. */
+  readonly habiles = signal<{ desde: string; hasta: string; n: number } | null>(null);
 
   /** rrhh/admin pueden registrar el permiso por otra persona. */
   readonly esGestor = computed(() => this.auth.tiene('permisos.gestionar'));
@@ -378,6 +392,7 @@ export class PermisoNuevo implements OnInit {
     const sel = this.elegidos();
     const otros = this.otrasAusencias();
     const hoy = iso(new Date());
+    const nl = this.noLaborables();
     const vacios = (new Date(a, m, 1).getDay() + 6) % 7;
     const ultimo = new Date(a, m + 1, 0).getDate();
     const dias: DiaCal[] = [];
@@ -388,7 +403,7 @@ export class PermisoNuevo implements OnInit {
       dias.push({
         fecha: f,
         dia: d,
-        finde: dow === 0 || dow === 6,
+        finde: nl ? nl.has(f) : dow === 0,
         hoy: f === hoy,
         elegido,
         inicio: elegido && f === sel?.desde,
@@ -436,12 +451,18 @@ export class PermisoNuevo implements OnInit {
     return rangoFechas(sel.desde, sel.hasta);
   });
 
-  /** Total: días corridos; medio día vale 0,5 solo si es un día (igual que el saldo). */
+  /**
+   * Total en días hábiles (ADR-085): los que dice la API para ese rango y esa persona
+   * (su horario, sin feriados); mientras llega, lunes a sábado. Un martes a martes no
+   * cuenta el domingo. Medio día vale 0,5 solo si es un día (igual que el saldo).
+   */
   readonly total = computed(() => {
     const sel = this.elegidos();
     if (!sel) return null;
-    const n = diasCorridos(sel.desde, sel.hasta, this.valor().medioDia);
-    return { texto: fmtDias(n), unidad: n === 0.5 ? 'día (medio día)' : n === 1 ? 'día' : 'días' };
+    const medio = this.valor().medioDia && sel.desde === sel.hasta;
+    const h = this.habiles();
+    const n = medio ? 0.5 : h && h.desde === sel.desde && h.hasta === sel.hasta ? h.n : diasLunesASabado(sel.desde, sel.hasta);
+    return { texto: fmtDias(n), unidad: n === 0.5 ? 'día (medio día)' : n === 1 ? 'día hábil' : 'días hábiles' };
   });
 
   readonly tipoNombre = computed(() => {
@@ -489,7 +510,10 @@ export class PermisoNuevo implements OnInit {
     // Cada cambio de tipo, fechas, medio dia o persona recalcula la previa.
     this.form.valueChanges
       .pipe(debounceTime(250), takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => void this.actualizarPrevia());
+      .subscribe(() => {
+        void this.actualizarPrevia();
+        void this.actualizarHabiles();
+      });
 
     try {
       const tareas: Promise<unknown>[] = [this.cargarCadena()];
@@ -602,8 +626,49 @@ export class PermisoNuevo implements OnInit {
     }
   }
 
+  /** Los días del mes visible que no se trabajan, para pintarlos en gris (ADR-085). */
+  private async cargarNoLaborables(): Promise<void> {
+    const { a, m } = this.mes();
+    const desde = iso(new Date(a, m, 1));
+    const hasta = iso(new Date(a, m + 1, 0));
+    const empleadoId = this.esGestor() ? this.form.getRawValue().empleadoId : null;
+    try {
+      const r = await this.api.get<{ noLaborables: string[] }>('/permisos/dias-habiles', {
+        desde,
+        hasta,
+        ...(empleadoId ? { empleadoId } : {}),
+      });
+      this.noLaborables.set(new Set(r.noLaborables));
+    } catch {
+      this.noLaborables.set(null);
+    }
+  }
+
+  /** Los días hábiles del rango elegido, para la persona elegida (ADR-085). */
+  async actualizarHabiles(): Promise<void> {
+    const v = this.form.getRawValue();
+    const desde = v.rango?.[0];
+    if (this.esDinero() || this.esHorasExtra() || !desde) {
+      this.habiles.set(null);
+      return;
+    }
+    const d = iso(desde);
+    const h = iso(v.rango?.[1] ?? desde);
+    try {
+      const r = await this.api.get<{ diasHabiles: number }>('/permisos/dias-habiles', {
+        desde: d,
+        hasta: h,
+        ...(this.esGestor() && v.empleadoId ? { empleadoId: v.empleadoId } : {}),
+      });
+      this.habiles.set({ desde: d, hasta: h, n: r.diasHabiles });
+    } catch {
+      this.habiles.set(null);
+    }
+  }
+
   /** Permisos aprobados del mes visible (la capa del jefe en la agenda); un trabajador no la tiene. */
   private async cargarAusencias(): Promise<void> {
+    void this.cargarNoLaborables();
     const { a, m } = this.mes();
     const desde = iso(new Date(a, m, 1));
     const hasta = iso(new Date(a, m + 1, 0));

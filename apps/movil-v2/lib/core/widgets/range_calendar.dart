@@ -22,6 +22,7 @@ class RangeCalendar extends StatefulWidget {
     this.mesesAdelante = 3,
     this.permitirFinde = false,
     this.cuentaHabiles = true,
+    this.noLaborables,
   });
 
   /// YYYY-MM-DD en la zona de la empresa.
@@ -37,6 +38,10 @@ class RangeCalendar extends StatefulWidget {
   final bool permitirFinde;
   /// El resumen cuenta dias habiles (solicitudes) o dias corridos (evento).
   final bool cuentaHabiles;
+
+  /// Los dias que no se trabajan segun la API (domingos, libres del horario y
+  /// feriados). Sin ellos, solo el domingo: la empresa trabaja de lunes a sabado.
+  final Set<String>? noLaborables;
   final void Function(String? desde, String? hasta) alCambiar;
 
   @override
@@ -67,7 +72,7 @@ class _RangeCalendarState extends State<RangeCalendar> {
     final minD = widget.minimo ?? widget.hoy;
     final a = widget.desde;
     final b = widget.hasta ?? widget.desde;
-    final h = a == null ? -1 : habiles(a, b!);
+    final h = a == null ? -1 : habiles(a, b!, noLaborables: widget.noLaborables);
     final corridos = a == null ? 0 : deIso(b!).difference(deIso(a)).inDays + 1;
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
@@ -149,7 +154,7 @@ class _RangeCalendarState extends State<RangeCalendar> {
                 () {
                   final fecha = DateTime(base.year, base.month, d);
                   final ds = iso(fecha);
-                  final we = esFinDeSemana(fecha);
+                  final we = widget.noLaborables?.contains(ds) ?? esDomingo(fecha);
                   final dis = (we && !widget.permitirFinde) || ds.compareTo(minD) < 0;
                   final esA = ds == a;
                   final esB = a != null && ds == b;

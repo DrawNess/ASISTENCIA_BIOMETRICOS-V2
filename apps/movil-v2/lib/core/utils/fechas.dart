@@ -144,19 +144,24 @@ String cuandoDia(DateTime d, DateTime hoy) {
   return diaCorto(iso(d));
 }
 
-/// Dias habiles (lunes a viernes) entre dos fechas, ambas incluidas. -1 si el rango no sirve.
-int habiles(String desde, String hasta) {
+/// Dias habiles entre dos fechas, ambas incluidas; -1 si el rango no sirve.
+/// La empresa trabaja de lunes a sabado, asi que solo se resta el domingo. Si la
+/// API dio los dias que no se trabajan (`GET /permisos/dias-habiles`: domingos,
+/// libres del horario y feriados), se restan esos, que es lo que cuenta la API.
+int habiles(String desde, String hasta, {Set<String>? noLaborables}) {
   final a = deIso(desde);
   final b = deIso(hasta);
   if (b.isBefore(a)) return -1;
   var n = 0;
   for (var d = a; !d.isAfter(b); d = d.add(const Duration(days: 1))) {
-    if (d.weekday != DateTime.saturday && d.weekday != DateTime.sunday) n++;
+    final libre = noLaborables != null ? noLaborables.contains(iso(d)) : d.weekday == DateTime.sunday;
+    if (!libre) n++;
   }
   return n;
 }
 
 bool esFinDeSemana(DateTime d) => d.weekday == DateTime.saturday || d.weekday == DateTime.sunday;
+bool esDomingo(DateTime d) => d.weekday == DateTime.sunday;
 
 /// "en 8 días", "mañana", "hoy"
 String enDias(int n) => n == 0 ? 'hoy' : (n == 1 ? 'mañana' : 'en $n días');

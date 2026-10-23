@@ -9,6 +9,7 @@ import '../../core/data/repos.dart';
 import '../../core/data/sesion.dart';
 import '../../core/utils/fechas.dart';
 import '../../core/widgets/widgets.dart';
+import 'detalle_solicitud.dart';
 import 'registro_page.dart';
 
 /// Registro: Permisos (seccion 7.7). Tarjeta de saldo, selector Mis
@@ -292,6 +293,7 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
             motivo: p.motivo,
             alRechazar: () => ap.rechazarPermiso(context, p),
             alAprobar: () => ap.aprobarPermiso(context, p),
+            alDetalle: () => verDetallePermiso(context, ref, p),
           ),
         for (final a in b.adelantos)
           _TarjetaAprobar(
@@ -423,8 +425,9 @@ class Pasos extends StatelessWidget {
 }
 
 /// Por aprobar: avatar, nombre, tipo y fechas, chip con los dias, Rechazar y Aprobar.
+/// Tocarla (o "Ver el detalle") abre la hoja con todo lo que pidio (ADR-085).
 class _TarjetaAprobar extends StatefulWidget {
-  const _TarjetaAprobar({required this.nombre, required this.detalle, required this.chip, required this.motivo, required this.alRechazar, required this.alAprobar, required this.api, this.foto, this.chipTono = TonoChip.yel});
+  const _TarjetaAprobar({required this.nombre, required this.detalle, required this.chip, required this.motivo, required this.alRechazar, required this.alAprobar, required this.api, this.foto, this.chipTono = TonoChip.yel, this.alDetalle});
   final String nombre;
   final String? foto;
   final Api api;
@@ -434,6 +437,9 @@ class _TarjetaAprobar extends StatefulWidget {
   final String motivo;
   final Future<bool> Function() alRechazar;
   final Future<bool> Function() alAprobar;
+
+  /// Abre el detalle; devuelve true si desde ahi se aprobo o rechazo (la tarjeta se va).
+  final Future<bool?> Function()? alDetalle;
   @override
   State<_TarjetaAprobar> createState() => _TarjetaAprobarState();
 }
@@ -452,10 +458,20 @@ class _TarjetaAprobarState extends State<_TarjetaAprobar> {
     });
   }
 
+  Future<void> _verDetalle() async {
+    final f = widget.alDetalle;
+    if (f == null) return;
+    final resuelto = await f();
+    if (resuelto == true && mounted) setState(() => _fuera = true);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_fuera) return const SizedBox.shrink();
-    return Container(
+    return GestureDetector(
+      onTap: widget.alDetalle == null ? null : _verDetalle,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
       margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: AppColors.line)),
@@ -479,7 +495,14 @@ class _TarjetaAprobarState extends State<_TarjetaAprobar> {
               StatusChip(widget.chip, tono: widget.chipTono),
             ],
           ),
-          if (widget.motivo.isNotEmpty) ...[const SizedBox(height: 8), Text(widget.motivo, style: const TextStyle(fontSize: 13, color: AppColors.ink2))],
+          if (widget.motivo.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(widget.motivo, style: const TextStyle(fontSize: 13, color: AppColors.ink2), maxLines: 3, overflow: TextOverflow.ellipsis),
+          ],
+          if (widget.alDetalle != null) ...[
+            const SizedBox(height: 6),
+            Align(alignment: Alignment.centerLeft, child: Enlace('Ver el detalle', tam: 12.5, alTocar: _verDetalle)),
+          ],
           const SizedBox(height: 10),
           Row(
             children: [
@@ -489,6 +512,7 @@ class _TarjetaAprobarState extends State<_TarjetaAprobar> {
             ],
           ),
         ],
+      ),
       ),
     );
   }

@@ -44,6 +44,12 @@ const aprobacionSchema = z.object({
   calificacion: z.enum(CALIFICACIONES).optional(),
 });
 
+const diasHabilesSchema = z.object({
+  desde: FECHA,
+  hasta: FECHA,
+  empleadoId: z.coerce.number().int().positive().optional(),
+});
+
 const rechazoSchema = z.object({
   motivo: z.string().trim().min(3, 'El motivo del rechazo es obligatorio'),
 });
@@ -143,6 +149,18 @@ export class PermisosController {
   cadena(@UsuarioActual() u: UsuarioSesion, @Query('empleadoId') empleadoId?: string) {
     const id = empleadoId ? Number.parseInt(empleadoId, 10) : undefined;
     return this.permisos.cadenaDe(u, Number.isNaN(id) ? undefined : id);
+  }
+
+  /**
+   * Dias habiles de un rango y los dias que no se trabajan (ADR-085), para el
+   * calendario de la web y de la app. Va antes de permisos/:id para que no se
+   * lea como un id.
+   */
+  @Get('permisos/dias-habiles')
+  diasHabiles(@UsuarioActual() u: UsuarioSesion, @Query() query: Record<string, string>) {
+    const r = diasHabilesSchema.safeParse(query);
+    if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
+    return this.permisos.diasHabiles(u, r.data);
   }
 
   /** Detalle para la pagina del permiso: solicitud + hilo + cadena de aprobacion. */
