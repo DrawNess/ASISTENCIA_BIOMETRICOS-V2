@@ -159,8 +159,8 @@ type Paso = 1 | 2 | 3;
     }
     .td-foto {
       display: grid;
-      grid-template-columns: 220px 1fr;
-      gap: 36px;
+      grid-template-columns: 240px 1fr;
+      gap: 40px;
       align-items: center;
     }
     .td-foto-hoy {
@@ -176,22 +176,25 @@ type Paso = 1 | 2 | 3;
       line-height: 1.5;
       color: #25262b;
     }
+    /* las dos tarjetas son cuadradas, como las fotos que muestran; se achican en pantallas bajas */
     .td-ej {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 14px;
-      margin-top: 14px;
+      grid-template-columns: repeat(2, minmax(0, min(400px, 50vh)));
+      gap: 20px;
+      margin-top: 18px;
     }
     .td-ej > div {
-      border-radius: 14px;
-      padding: 18px 16px;
+      aspect-ratio: 1;
+      border-radius: 16px;
+      padding: 20px;
       border: 1px solid #e8e6e1;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 8px;
-      font-size: 14px;
-      line-height: 1.4;
+      justify-content: center;
+      gap: 10px;
+      font-size: 14.5px;
+      line-height: 1.45;
       text-align: center;
     }
     .td-ej-ok {
@@ -203,7 +206,8 @@ type Paso = 1 | 2 | 3;
       background: #fff5f5;
     }
     .td-ej b {
-      font-size: 13.5px;
+      font-size: 15px;
+      margin-top: 4px;
     }
     .td-ej-ok b {
       color: #1f7a3a;
@@ -214,8 +218,8 @@ type Paso = 1 | 2 | 3;
     /* los ejemplos son fotos: cuadradas, como el archivo que subes; redonda se ve después, en el avatar */
     .td-cara {
       display: block;
-      width: 150px;
-      height: 150px;
+      width: 190px;
+      height: 190px;
       border-radius: 14px;
       position: relative;
       overflow: hidden;
@@ -231,8 +235,8 @@ type Paso = 1 | 2 | 3;
       position: absolute;
       left: 50%;
       top: 18%;
-      width: 54px;
-      height: 54px;
+      width: 68px;
+      height: 68px;
       border-radius: 50%;
       background: #c7a07a;
       transform: translateX(-50%);
@@ -242,21 +246,21 @@ type Paso = 1 | 2 | 3;
       position: absolute;
       left: 50%;
       top: 60%;
-      width: 112px;
-      height: 90px;
+      width: 142px;
+      height: 115px;
       border-radius: 50% 50% 0 0;
       background: #2a4a8a;
       transform: translateX(-50%);
     }
     .td-ej-no .td-cara::before {
-      transform: translateX(-50%) rotate(-18deg) translate(-34px, 10px);
-      width: 44px;
-      height: 44px;
+      transform: translateX(-50%) rotate(-18deg) translate(-42px, 12px);
+      width: 56px;
+      height: 56px;
     }
     .td-ej-no .td-cara::after {
       background: #c0392b;
-      transform: translateX(-50%) rotate(-18deg) translate(-34px, 10px);
-      width: 92px;
+      transform: translateX(-50%) rotate(-18deg) translate(-42px, 12px);
+      width: 116px;
     }
     .td-error {
       color: #b03030;
@@ -276,6 +280,9 @@ type Paso = 1 | 2 | 3;
       .td-foto,
       .td-ej {
         grid-template-columns: 1fr;
+      }
+      .td-ej > div {
+        aspect-ratio: auto;
       }
       .td-pasos {
         gap: 8px;
@@ -367,7 +374,7 @@ type Paso = 1 | 2 | 3;
           <p class="text-gx-muted td-intro">Listo, gracias. Un paso más: tu foto de perfil. La ven tus compañeros en los anuncios, en el equipo y en tu credencial.</p>
           <div class="td-foto">
             <div class="td-foto-hoy">
-              <app-avatar [nombre]="nombre()" [fotoUrl]="auth.usuario()?.fotoUrl" [tam]="170" />
+              <app-avatar [nombre]="nombre()" [fotoUrl]="auth.usuario()?.fotoUrl" [tam]="200" />
               <p class="text-gx-muted">{{ auth.usuario()?.fotoUrl ? 'Así te ven hoy.' : 'Así te ven hoy: solo tus iniciales.' }}</p>
             </div>
             <div>
