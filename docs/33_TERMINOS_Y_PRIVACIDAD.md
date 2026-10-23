@@ -31,7 +31,7 @@ guardado y cómo se ve.
 
 - `apps/api/src/terminos/terminos.texto.ts`: el texto por secciones (título,
   párrafos, puntos o una tabla) y la **versión**, que es la fecha del texto
-  (`2026-10-22`).
+  (`2026-10-23`).
 - Para cambiarlo: editar ese archivo, poner la fecha nueva en `version`,
   desplegar. A todas las personas les vuelve a aparecer el diálogo (web) o la
   pantalla (app) para aceptar la versión nueva; las aceptaciones anteriores
@@ -53,7 +53,7 @@ cambia la fecha original. Cada aceptación queda además en `auditoria` como
 
 ```
 GET  /terminos                      el texto vigente + la aceptación de quien pregunta + pendiente
-POST /terminos/aceptar              { "version": "2026-10-22" }  → la aceptación; 403 si la versión ya no es la vigente
+POST /terminos/aceptar              { "version": "2026-10-23" }  → la aceptación; 403 si la versión ya no es la vigente
 GET  /terminos/persona/:empleadoId  lo que ve RR.HH. (fichas.gestionar) o la propia persona
 ```
 
@@ -78,7 +78,7 @@ del perfil no muestra "Ver el video".
 # con la cookie de una sesión (ver docs/30 para la app)
 curl -s -b 'asistencia_sesion=...' http://127.0.0.1:8081/api/v1/terminos | head -c 300
 curl -s -b 'asistencia_sesion=...' -H 'Content-Type: application/json' \
-  -d '{"version":"2026-10-22"}' http://127.0.0.1:8081/api/v1/terminos/aceptar
+  -d '{"version":"2026-10-23"}' http://127.0.0.1:8081/api/v1/terminos/aceptar
 ```
 
 Para volver a ver el diálogo con una cuenta de prueba: borrar su fila en

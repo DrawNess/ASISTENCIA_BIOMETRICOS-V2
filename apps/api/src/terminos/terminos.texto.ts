@@ -7,7 +7,7 @@ import type { TerminosTexto } from '@asistencia/shared';
  * aceptarlo. Lo revisan RR.HH. y los administradores (docs/33).
  */
 export const TERMINOS: TerminosTexto = {
-  version: '2026-10-22',
+  version: '2026-10-23',
   titulo: 'Términos de uso y aviso de privacidad',
   intro:
     'Gemmatex Asistencia es la aplicación del personal de GEMMATEX TEXBOL S.R.L. Aquí dice qué hace con tus datos, qué no hace, quién los ve y qué esperamos de ti al usarla.',
@@ -18,6 +18,7 @@ export const TERMINOS: TerminosTexto = {
       titulo: '1. Qué es Gemmatex Asistencia',
       parrafos: [
         'Es la aplicación de GEMMATEX TEXBOL S.R.L. para el personal: en el celular y en la web. Sirve para registrar tu asistencia, pedir permisos, vacaciones, anticipos, préstamos y horas extra, ver los anuncios y la agenda de la empresa, y llevar tu credencial digital.',
+        'Cabe recalcar que en el respeto por las normas y la protección de la imagen y uso de datos personales enmarcados en la Constitución Política del Estado y las Leyes, la presente aplicación no constituye un mecanismo de vigilancia personal de la vida del colaborador sino el uso de una tecnología que solo tendrá acceso a materia laboral dentro de la vinculación contractual con el colaborador.',
       ],
     },
     {
