@@ -3339,6 +3339,14 @@ nueva aparece en el cuadro con su ruta cruda, falta ponerle nombre en
 pantallas y errores); se suman cuando haga falta. Guía de la API para la app
 en [`30_API_APP_MOVIL.md`](30_API_APP_MOVIL.md), sección 12.
 
+**Nota (2026-10-23).** Entre el 17 y el 23 de octubre la web no registró uso:
+el shell llamaba `inject(UsoService)` dentro de `ngOnInit`, que no es contexto
+de inyección (NG0203), y el error cortaba también la carga de la marca de la
+empresa al recargar la página (el isotipo "GX" volvía al PNG de fábrica).
+Arreglado inyectando el servicio en un campo del componente. Los eventos de la
+web empiezan desde el despliegue de ese arreglo; los del celular no se vieron
+afectados.
+
 ## ADR-073 · La app del celular v2.5: la sesión no se pierde, saludo, Inicio del prototipo V2 y Equipo por rol (2026-10-17)
 
 **Contexto.** El usuario pasó la especificación V2 (`~/Documents/APP-ASISTENCIA/V2/`)

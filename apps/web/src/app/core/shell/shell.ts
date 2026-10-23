@@ -130,6 +130,10 @@ export class Shell implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   protected readonly marca = inject(BrandingService);
   protected readonly pomo = inject(PomodoroService);
+  // Se inyecta aqui, en un campo: inject() dentro de ngOnInit lanza NG0203 (no es contexto de
+  // inyeccion) y cortaba el arranque del shell: ni la marca de la empresa ni la medicion de uso
+  // (2026-10-17 a 2026-10-23, ADR-072).
+  private readonly uso = inject(UsoService);
   private readonly router = inject(Router);
   private readonly avisos = inject(MessageService);
   private readonly notif = inject(AvisosService);
@@ -188,7 +192,8 @@ export class Shell implements OnInit, OnDestroy {
       if (e instanceof NavigationEnd) this.rutaActual.set(e.urlAfterRedirects);
     });
     // Que pantallas abre cada persona (ADR-072): empieza con la sesion y sigue mientras dure.
-    inject(UsoService).iniciar();
+    this.uso.iniciar();
+    // La marca de la empresa (logo e isotipo de Configuracion), en cada carga de la pagina.
     void this.marca.cargar();
     await this.refrescarBadges();
     this.timer = setInterval(() => void this.refrescarBadges(), 30_000);
