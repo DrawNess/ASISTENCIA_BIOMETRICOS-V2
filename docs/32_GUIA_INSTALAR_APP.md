@@ -102,3 +102,22 @@ El usuario decidió el 2026-10-21 seguir con el APK. Las opciones con tienda
 (Play Console de organización con pruebas internas y producción; App Store con
 distribución no listada) quedan anotadas en el ADR-083 para cuando se quiera dar
 el paso: son las que quitan los avisos de seguridad.
+
+## Producción hoy (2026-10-23): nginx, no Caddy
+
+En el VPS la web la sirve **nginx** desde `/var/www/asistencia` (deploy.sh la publica
+con `rsync --delete`) y no hay sudo para tocar la configuración de nginx. Por eso:
+
+- Los archivos viven en `/srv/gemmatex/apps/descargas/` (fuera del repo) y entran a la
+  web por el enlace `/var/www/asistencia/descargas → /srv/gemmatex/apps/descargas`.
+  `deploy.sh` excluye `descargas` del rsync y recrea el enlace si falta. Hizo falta
+  `chmod o+x /srv/gemmatex/apps` para que nginx (www-data) pueda entrar.
+- **Cloudflare cachea 4 horas** el APK, los videos y los pósters (y cacheó la página
+  de la web cuando la carpeta todavía no existía). Por eso en producción los nombres
+  llevan versión y app.json apunta a ellos: `gemmatex-asistencia-2.7.1.apk`,
+  `instalar-la-app-v1.mp4/.jpg`, `antes-de-empezar-v2.mp4/.jpg`. **Al publicar un APK o
+  un video nuevo, nombre nuevo + app.json**: nunca pisar un archivo con el mismo nombre.
+  `app.json` no se cachea (JSON), así que el cambio se ve al instante.
+- Publicar: `scp archivo gemmatex@2.25.217.127:/srv/gemmatex/apps/descargas/` y después
+  `app.json` con `archivo`, `tamanoMb`, `version`, `fecha`, `novedades`, `video`,
+  `poster`, `videoDatos`, `posterDatos`.
