@@ -85,7 +85,11 @@ export class Timesheet implements OnInit {
   readonly busqueda = signal('');
   readonly soloNovedades = signal(false);
 
-  /** RR.HH. y el admin ven toda la empresa; el jefe, su equipo (ADR-086). */
+  /**
+   * RR.HH. y el admin ven toda la empresa; el jefe, su equipo (ADR-086). Al jefe no se le
+   * muestran los minutos de retraso ni el resumen del mes (eso es de RR.HH., que descuenta):
+   * en la celda ve "R", llego tarde, y nada mas.
+   */
   readonly esEmpresa = computed(() => this.auth.tiene('reportes.ver'));
 
   readonly mesTexto = computed(() => {
@@ -274,7 +278,11 @@ export class Timesheet implements OnInit {
     if (!d.laborable) return { label: '·', clase: 'libre', titulo: 'Descanso' };
     if (d.revisar) return { label: '!', clase: 'rev', titulo: 'Revisar: marcas incompletas' };
     if (d.nMarcas === 0) return { label: 'A', clase: 'aus', titulo: 'Ausente' };
-    if (d.retrasoMin > 0) return { label: String(d.retrasoMin), clase: 'ret', titulo: `${d.retrasoMin} min de retraso` };
+    if (d.retrasoMin > 0) {
+      return this.esEmpresa()
+        ? { label: String(d.retrasoMin), clase: 'ret', titulo: `${d.retrasoMin} min de retraso` }
+        : { label: 'R', clase: 'ret', titulo: 'Llegó tarde' };
+    }
     return { label: '✓', clase: 'ok', titulo: 'Puntual' };
   }
 

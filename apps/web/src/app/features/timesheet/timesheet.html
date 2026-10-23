@@ -35,7 +35,11 @@
 
   <div class="ts-ley">
     <span><i class="ts-c ok">✓</i>puntual</span>
-    <span><i class="ts-c ret">15</i>min. de retraso</span>
+    @if (esEmpresa()) {
+      <span><i class="ts-c ret">15</i>min. de retraso</span>
+    } @else {
+      <span><i class="ts-c ret">R</i>llegó tarde</span>
+    }
     <span><i class="ts-c aus">A</i>ausente</span>
     <span><i class="ts-c rev">!</i>revisar</span>
     <span><i class="ts-c perm">P</i>permiso</span>
@@ -59,11 +63,13 @@
                 <small>{{ d.letra }}</small>
               </th>
             }
-            <th class="ts-res first">Puntual<small>días</small></th>
-            <th class="ts-res">Retraso<small>min</small></th>
-            <th class="ts-res">Faltas<small>días</small></th>
-            <th class="ts-res">Permisos<small>días</small></th>
-            <th class="ts-res">Horas<small>trabajadas</small></th>
+            @if (esEmpresa()) {
+              <th class="ts-res first">Puntual<small>días</small></th>
+              <th class="ts-res">Retraso<small>min</small></th>
+              <th class="ts-res">Faltas<small>días</small></th>
+              <th class="ts-res">Permisos<small>días</small></th>
+              <th class="ts-res">Horas<small>trabajadas</small></th>
+            }
           </tr>
         </thead>
         <tbody>
@@ -75,11 +81,13 @@
                   {{ g.area }} <span>· {{ g.filas.length }} {{ g.filas.length === 1 ? 'persona' : 'personas' }}</span>
                 </div>
               </td>
-              <td class="ts-gt" colspan="5">
-                <b>{{ g.puntualidad }} % puntual</b>
-                <b>{{ g.retrasoMin }} min de retraso</b>
-                <b>{{ g.faltas }} {{ g.faltas === 1 ? 'falta' : 'faltas' }}</b>
-              </td>
+              @if (esEmpresa()) {
+                <td class="ts-gt" colspan="5">
+                  <b>{{ g.puntualidad }} % puntual</b>
+                  <b>{{ g.retrasoMin }} min de retraso</b>
+                  <b>{{ g.faltas }} {{ g.faltas === 1 ? 'falta' : 'faltas' }}</b>
+                </td>
+              }
             </tr>
             @for (f of g.filas; track f.emp.empleadoId) {
               <tr>
@@ -101,14 +109,16 @@
                     }
                   </td>
                 }
-                <td class="ts-res first">
-                  <span class="v">{{ f.resumen.puntual }}</span><small>de {{ f.resumen.laborables }}</small>
-                  <div class="ts-barra"><i [style.width.%]="pct(f.resumen.puntual, f.resumen.laborables)"></i></div>
-                </td>
-                <td class="ts-res"><span class="v" [class.ret]="f.resumen.retrasoMin > 30">{{ f.resumen.retrasoMin }}</span></td>
-                <td class="ts-res"><span class="v" [class.mal]="f.resumen.faltas > 0">{{ f.resumen.faltas }}</span></td>
-                <td class="ts-res"><span class="v">{{ f.resumen.permisos }}</span></td>
-                <td class="ts-res"><span class="v">{{ horas(f.resumen.horas) }}</span><small>de {{ horas(f.resumen.esperadas) }}</small></td>
+                @if (esEmpresa()) {
+                  <td class="ts-res first">
+                    <span class="v">{{ f.resumen.puntual }}</span><small>de {{ f.resumen.laborables }}</small>
+                    <div class="ts-barra"><i [style.width.%]="pct(f.resumen.puntual, f.resumen.laborables)"></i></div>
+                  </td>
+                  <td class="ts-res"><span class="v" [class.ret]="f.resumen.retrasoMin > 30">{{ f.resumen.retrasoMin }}</span></td>
+                  <td class="ts-res"><span class="v" [class.mal]="f.resumen.faltas > 0">{{ f.resumen.faltas }}</span></td>
+                  <td class="ts-res"><span class="v">{{ f.resumen.permisos }}</span></td>
+                  <td class="ts-res"><span class="v">{{ horas(f.resumen.horas) }}</span><small>de {{ horas(f.resumen.esperadas) }}</small></td>
+                }
               </tr>
             }
           }
@@ -122,7 +132,9 @@
       <span>
         <b>{{ totales().personas }} {{ totales().personas === 1 ? 'persona' : 'personas' }}</b>
         · {{ totales().laborables }} días hábiles {{ esMesActual() ? 'hasta hoy' : 'en el mes' }}
-        · puntualidad general <b>{{ totales().puntualidad }} %</b>
+        @if (esEmpresa()) {
+          · puntualidad general <b>{{ totales().puntualidad }} %</b>
+        }
         @if (totales().porRevisar) {
           · <b>{{ totales().porRevisar }}</b> {{ totales().porRevisar === 1 ? 'marca del celular por revisar' : 'marcas del celular por revisar' }}
         }

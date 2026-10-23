@@ -180,8 +180,8 @@
   gap: 6px;
 }
 .ts-ley .ts-c {
-  width: 24px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   font-size: 11px;
 }
 
@@ -330,9 +330,9 @@
   display: inline-grid;
   place-items: center;
   width: 30px;
-  height: 26px;
+  height: 30px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 6px;
   padding: 0;
   font: inherit;
   font-size: 12px;
