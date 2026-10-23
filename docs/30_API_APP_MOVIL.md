@@ -669,6 +669,8 @@ Archivos: `apps/api/src/permisos/permisos.controller.ts` y `permisos.service.ts`
 | `GET /notificaciones` | sesión | las **últimas 20** filas del outbox `inapp` ya `enviado` del usuario, `enviadoEn` desc (los recordatorios no aparecen antes de su hora) |
 | `GET /notificaciones/resumen` | sesión | `{ bandeja: number /* permisos por aprobar */; noLeidas: number }` |
 | `POST /notificaciones/leidas` | sesión | `{ ok: true }`; marca **todas** como leídas |
+| `GET /notificaciones/avisos` | sesión | `{ solicitudes: boolean; anuncios: boolean; cumpleanos: boolean }` — los interruptores de Configuración → Notificaciones de la app (ADR-092); lo que falta en la cuenta vale `true` |
+| `PUT /notificaciones/avisos` | sesión | cuerpo: cualquiera de las tres claves en `true`/`false`; responde los tres valores. Solo recorta lo que sale **por push**: `solicitudes` apaga `permiso_pendiente`, `permiso_pendiente_rrhh`, `adelanto_pendiente` y `hora_extra_pendiente`; `anuncios` apaga `anuncio_nuevo` y `anuncio_recordatorio`; `cumpleanos` apaga `cumple_equipo` (y ese aviso ni se crea). La campana sigue mostrando todo lo demás |
 
 ```ts
 interface NotifDto {          // fila de notificacion_outbox
@@ -716,6 +718,7 @@ Payload según quien la emite en la API; título y destino según `AVISOS` de `s
 | `evento_cancelado` | Evento cancelado | `eventoId, titulo[, de]` | `/agenda` | invitados |
 | `evento_recordatorio` | Recordatorio | `eventoId, titulo, inicia, todoElDia, minutos` | `/agenda?evento={eventoId}` | participantes que no rechazaron |
 | `anuncio_nuevo` | Nuevo anuncio | `anuncioId, titulo, de` | `/anuncios?id={anuncioId}` | audiencia |
+| `cumple_equipo` | Cumpleaños hoy | `fecha, cantidad, nombres[], empleadoIds[]` | `/agenda` | a las 09:00 de la empresa, quien tiene cerca a quien cumple (su área, su equipo si es jefe, toda la empresa con `agenda.todos`); nunca el propio cumpleañero (ADR-092) |
 | `anuncio_comentario` | Comentario nuevo | `anuncioId, titulo, de` | `/anuncios?id={anuncioId}` | autor |
 | `anuncio_recordatorio` | Anuncio sin leer | `anuncioId, titulo, de` | `/anuncios?id={anuncioId}` | quienes no lo vieron |
 | `erp_control` | Control del ERP | `diferencias, areas` | `/configuracion?tab=integraciones` | admin (no va en la app) |

@@ -29,6 +29,8 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
   final _celular = TextEditingController();
   final _emergencia = TextEditingController();
   final _telEmergencia = TextEditingController();
+  /// Lo que la persona tocó en los interruptores de avisos, antes de que la API confirme.
+  AvisosPush? _avisos;
   bool _cargado = false;
   bool _guardando = false;
 
@@ -74,6 +76,19 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
     }
   }
 
+  /// Un interruptor de avisos: se ve al instante y se guarda en la cuenta; si falla, vuelve.
+  Future<void> _fijarAviso(String clave, bool v, AvisosPush antes) async {
+    setState(() => _avisos = antes.con(clave, v));
+    try {
+      await ref.read(apiProvider).put<Object?>('/notificaciones/avisos', {clave: v});
+      ref.invalidate(avisosPushProvider);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _avisos = antes);
+      mostrarToast(context, describirError(e, 'No se pudo guardar. Revisa tu conexión.'));
+    }
+  }
+
   Future<void> _cambiarClave() async {
     final actual = TextEditingController();
     final nueva = TextEditingController();
@@ -101,6 +116,8 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
     final cel = ref.watch(celularProvider).value;
     final md = ref.watch(miDiaProvider).value;
     final api = ref.watch(apiProvider);
+    final avisos = _avisos ?? ref.watch(avisosPushProvider).value ?? const AvisosPush();
+    final aprueba = u != null && (u.tiene('permisos.aprobar') || u.tiene('permisos.gestionar') || u.tiene('adelantos.aprobar'));
     if (ficha != null) _cargar(ficha);
     final nombre = ficha?.nombre ?? u?.nombre ?? '';
     final entrada = md?.entradaEsperada;
@@ -182,6 +199,10 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
                 ref.read(preferenciasProvider.notifier).fijar(recordarSalida: v);
                 programarRecordatorios(ref);
               }),
+              // Los que manda la API (ADR-092): se guardan en la cuenta, valen en todos los celulares.
+              if (aprueba) _Sw('Solicitudes por aprobar', 'Cuando alguien de tu equipo pide permiso', avisos.solicitudes, (v) => _fijarAviso('solicitudes', v, avisos)),
+              _Sw('Anuncios nuevos', 'Comunicados de RR.HH. y Gerencia', avisos.anuncios, (v) => _fijarAviso('anuncios', v, avisos)),
+              _Sw('Cumpleaños del equipo', 'El mismo día, a las 09:00', avisos.cumpleanos, (v) => _fijarAviso('cumpleanos', v, avisos)),
             ],
           ),
           // Asistencia

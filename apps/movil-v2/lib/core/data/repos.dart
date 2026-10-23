@@ -41,6 +41,11 @@ final hoyProvider = FutureProvider<String>((ref) async {
   }
 });
 
+/// Qué avisos manda la API al celular: los interruptores de Configuración (ADR-092).
+final avisosPushProvider = FutureProvider<AvisosPush>((ref) async {
+  return AvisosPush.desde(await ref.watch(apiProvider).get<Json>('/notificaciones/avisos'));
+});
+
 /// El celular de esta sesión: si puede marcar desde aquí.
 final celularProvider = FutureProvider<EstadoCelular>((ref) async {
   return EstadoCelular.desde(await ref.watch(apiProvider).get<Json>('/celulares/mio'));

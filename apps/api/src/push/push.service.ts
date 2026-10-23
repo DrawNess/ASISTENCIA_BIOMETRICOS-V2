@@ -3,6 +3,7 @@ import { config } from '../config';
 import { PrismaService } from '../prisma/prisma.service';
 import { ClienteFcm } from './fcm';
 import { textoDeAviso } from './textos-aviso';
+import { AvisosService, permiteAviso } from './avisos.service';
 
 /** Cada cuanto se mira si hay avisos nuevos que mandar. */
 const CADA_MS = 10_000;
@@ -22,7 +23,10 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
   private temporizador: ReturnType<typeof setInterval> | null = null;
   private corriendo = false;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly avisos: AvisosService,
+  ) {}
 
   onModuleInit(): void {
     const ruta = config.firebaseCredenciales;
@@ -66,6 +70,8 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
         where: { usuarioId: { in: usuarios }, pushToken: { not: null }, estado: { not: 'revocado' } },
         select: { id: true, usuarioId: true, pushToken: true },
       });
+      // Lo que cada persona apago en Configuracion → Notificaciones no sale al celular (ADR-092).
+      const avisosPor = await this.avisos.deUsuarios(usuarios);
       const porUsuario = new Map<number, typeof celulares>();
       for (const c of celulares) {
         const lista = porUsuario.get(c.usuarioId) ?? [];
@@ -75,6 +81,8 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
       let enviados = 0;
       const muertos = new Set<number>();
       for (const a of avisos) {
+        const prefs = avisosPor.get(a.usuarioId!);
+        if (prefs && !permiteAviso(prefs, a.plantilla)) continue;
         const texto = textoDeAviso(a.plantilla, a.payload);
         for (const c of porUsuario.get(a.usuarioId!) ?? []) {
           if (muertos.has(c.id)) continue;

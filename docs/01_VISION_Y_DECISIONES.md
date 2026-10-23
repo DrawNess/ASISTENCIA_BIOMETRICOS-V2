@@ -4557,3 +4557,41 @@ necesita sesión en la app o la web para validar. Con el empleado dado de baja
 la credencial dice "Suspendida" y el reverso no muestra QR (la API responde 403
 al pedir el token). Las acciones de uso quedan como `perfil.credencial` (abrió
 la credencial) y `perfil.qr` (vio el QR).
+
+## ADR-092 · Los avisos al celular se eligen en la app y el cumpleaños del equipo avisa a las nueve (2026-10-23)
+
+**Contexto.** El prototipo tenía cinco interruptores en Configuración →
+Notificaciones; la app solo tenía los dos recordatorios locales (entrada y
+salida), porque los otros tres necesitaban backend (ADR-069). El push (ADR-077)
+mandaba todos los avisos de la campana sin distinguir tipo y el cumpleaños del
+equipo no existía. El usuario: "también estas notificaciones nos faltan en la
+versión mobile".
+
+**Decisión.**
+- **Preferencias en la cuenta, no en el celular.** `usuario.avisos_push`
+  (JSON, NULL = todo prendido) con tres claves: `solicitudes`, `anuncios`,
+  `cumpleanos`. `GET/PUT /notificaciones/avisos`. Valen para todos los
+  celulares de la persona y sobreviven a reinstalar la app.
+- **Solo recortan el push.** El planificador de Firebase salta los avisos
+  cuya plantilla pertenece a un interruptor apagado (solicitudes:
+  `permiso_pendiente`, `permiso_pendiente_rrhh`, `adelanto_pendiente`,
+  `hora_extra_pendiente`; anuncios: `anuncio_nuevo`, `anuncio_recordatorio`).
+  La campana de la web y de la app sigue mostrando todo: apagar un aviso es
+  no querer que el celular suene, no dejar de enterarse.
+- **"Cumpleaños del equipo", a las 09:00 de la empresa.** Un planificador
+  nuevo (`CumpleanosService`, cada cinco minutos) crea el aviso
+  `cumple_equipo` con quienes cumplen ese día entre la gente cercana de cada
+  persona: su área, su equipo si es jefe (ADR-024) y toda la empresa para
+  quien tiene `agenda.todos`, la misma regla de los cumpleaños del Inicio y
+  la Agenda. Nadie recibe el de su propio cumpleaños; con el interruptor
+  apagado ni se crea. Lo avisado queda en el outbox (`payload.fecha`), así
+  un reinicio después de las nueve no lo repite.
+- **En la app**, los tres interruptores van debajo de los dos recordatorios,
+  con los textos del prototipo; "Solicitudes por aprobar" solo se muestra a
+  quien aprueba (`permisos.aprobar`, `permisos.gestionar` o
+  `adelantos.aprobar`). Cambian al instante y se guardan en la cuenta; si la
+  API falla, vuelven y avisan.
+
+**Consecuencias.** Migración `20261024000000_avisos_push`. La web no tiene
+interruptores (sus avisos son la campana, no suenan). Los recordatorios de
+entrada y salida siguen siendo locales del celular (ADR-069).

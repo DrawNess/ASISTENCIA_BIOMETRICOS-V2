@@ -44,6 +44,14 @@ function cuanto(p: Payload): string {
   return `es en ${Math.round(m / 1440)} días`;
 }
 
+/** "Hoy es el cumpleaños de Ana Pérez." o "Hoy cumplen años Ana Pérez, Luis Mamani y Rosa Quispe." (ADR-092). */
+export function cumpleTexto(nombres: string[]): string {
+  if (nombres.length === 0) return 'Hoy hay un cumpleaños en tu equipo.';
+  if (nombres.length === 1) return `Hoy es el cumpleaños de ${nombres[0]}. ¡Salúdale!`;
+  const lista = `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`;
+  return `Hoy cumplen años ${lista}.`;
+}
+
 export function textoDeAviso(plantilla: string, payload: unknown): TextoAviso {
   const p = (payload && typeof payload === 'object' ? payload : {}) as Payload;
   const s = (k: string): string | null => {
@@ -61,6 +69,7 @@ export function textoDeAviso(plantilla: string, payload: unknown): TextoAviso {
   const fecha = s('fecha');
   const horas = horasTexto(Number(p['horas']) || 0);
   const t = (titulo: string, cuerpo: string, ruta: string | null): TextoAviso => ({ titulo, cuerpo, ruta });
+  const nombres = Array.isArray(p['nombres']) ? (p['nombres'] as unknown[]).map(String) : [];
 
   switch (plantilla) {
     case 'permiso_pendiente':
@@ -122,6 +131,8 @@ export function textoDeAviso(plantilla: string, payload: unknown): TextoAviso {
       return t('Recordatorio', `"${titulo}" ${cuanto(p)}.`, agenda);
     case 'cita_reservada':
       return t('Cita reservada', `${de} reservó "${titulo}".`, agenda);
+    case 'cumple_equipo':
+      return t('Cumpleaños hoy', cumpleTexto(nombres), agenda);
     case 'anuncio_nuevo':
       return t('Nuevo anuncio', `${de} publicó "${titulo}".`, anuncio);
     case 'anuncio_comentario':

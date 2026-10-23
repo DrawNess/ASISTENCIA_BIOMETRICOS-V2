@@ -723,6 +723,8 @@ model Usuario {
   ultimoLogin    DateTime?  @map("ultimo_login") @db.Timestamptz(6)
   /// Enlace privado para suscribir la agenda al celular (ADR-027); NULL hasta que lo pide.
   icsToken       String?    @unique @map("ics_token")
+  /// Avisos por push que la persona apago en la app (ADR-092): { solicitudes?, anuncios?, cumpleanos? }; NULL = todos prendidos.
+  avisosPush     Json?      @map("avisos_push")
 
   empresa              Empresa              @relation(fields: [empresaId], references: [id])
   empleado             Empleado?            @relation(fields: [empleadoId], references: [id])

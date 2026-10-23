@@ -358,6 +358,16 @@ const AVISOS: Record<
         : 'Tienes un evento pronto. Toca para verlo.',
     ruta: rutaEvento,
   },
+  cumple_equipo: {
+    titulo: 'Cumpleaños hoy',
+    detalle: (p) => {
+      const n = p.nombres ?? [];
+      if (n.length === 0) return 'Hoy hay un cumpleaños en tu equipo.';
+      if (n.length === 1) return `Hoy es el cumpleaños de ${n[0]}. ¡Salúdale!`;
+      return `Hoy cumplen años ${n.slice(0, -1).join(', ')} y ${n[n.length - 1]}.`;
+    },
+    ruta: '/agenda',
+  },
   anuncio_nuevo: {
     titulo: 'Nuevo anuncio',
     detalle: (p) =>

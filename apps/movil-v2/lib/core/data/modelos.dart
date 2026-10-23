@@ -1314,3 +1314,18 @@ class SemanaEquipo {
   final String etiqueta;
   final List<({String nombre, List<PersonaSemana> personas})> areas;
 }
+
+/// Los avisos por push que se apagan en Configuración → Notificaciones (ADR-092).
+class AvisosPush {
+  const AvisosPush({this.solicitudes = true, this.anuncios = true, this.cumpleanos = true});
+  AvisosPush.desde(Json j) : solicitudes = j['solicitudes'] != false, anuncios = j['anuncios'] != false, cumpleanos = j['cumpleanos'] != false;
+  final bool solicitudes;
+  final bool anuncios;
+  final bool cumpleanos;
+  bool valor(String clave) => switch (clave) { 'solicitudes' => solicitudes, 'anuncios' => anuncios, _ => cumpleanos };
+  AvisosPush con(String clave, bool v) => AvisosPush(
+    solicitudes: clave == 'solicitudes' ? v : solicitudes,
+    anuncios: clave == 'anuncios' ? v : anuncios,
+    cumpleanos: clave == 'cumpleanos' ? v : cumpleanos,
+  );
+}

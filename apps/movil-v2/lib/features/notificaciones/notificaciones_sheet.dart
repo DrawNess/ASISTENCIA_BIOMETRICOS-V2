@@ -20,6 +20,13 @@ Future<void> mostrarNotificaciones(BuildContext context, WidgetRef ref) async {
   ref.invalidate(resumenAvisosProvider);
 }
 
+/// "Hoy es el cumpleaños de Ana Pérez." o "Hoy cumplen años Ana, Luis y Rosa." (ADR-092).
+String _cumple(List<String> nombres) {
+  if (nombres.isEmpty) return 'Hoy hay un cumpleaños en tu equipo.';
+  if (nombres.length == 1) return 'Hoy es el cumpleaños de ${nombres.first}. ¡Salúdale!';
+  return 'Hoy cumplen años ${nombres.sublist(0, nombres.length - 1).join(', ')} y ${nombres.last}.';
+}
+
 /// Texto, color y destino de cada aviso, por plantilla (docs/30, seccion 8).
 ({String titulo, String detalle, Color color, String? ruta}) avisoDe(Notificacion n) {
   final p = n.payload;
@@ -70,6 +77,7 @@ Future<void> mostrarNotificaciones(BuildContext context, WidgetRef ref) async {
     'evento_cancelado' => (titulo: 'Evento cancelado', detalle: '"${s('titulo') ?? ''}" se canceló.', color: AppColors.mute, ruta: agenda),
     'evento_recordatorio' => (titulo: 'Recordatorio', detalle: '"${s('titulo') ?? ''}" ${_cuanto(p)}.', color: AppColors.pur, ruta: agenda),
     'cita_reservada' => (titulo: 'Cita reservada', detalle: '$de reservó "${s('titulo') ?? ''}".', color: AppColors.pur, ruta: agenda),
+    'cumple_equipo' => (titulo: 'Cumpleaños hoy', detalle: _cumple(textos(p['nombres'])), color: AppColors.pnk, ruta: agenda),
     'anuncio_nuevo' => (titulo: 'Nuevo anuncio', detalle: '$de publicó "${s('titulo') ?? ''}".', color: AppColors.blue, ruta: anuncio),
     'anuncio_comentario' => (titulo: 'Comentario nuevo', detalle: '$de comentó "${s('titulo') ?? ''}".', color: AppColors.blue, ruta: anuncio),
     'anuncio_recordatorio' => (titulo: 'Anuncio sin leer', detalle: 'Todavía no viste "${s('titulo') ?? ''}".', color: AppColors.blue, ruta: anuncio),
