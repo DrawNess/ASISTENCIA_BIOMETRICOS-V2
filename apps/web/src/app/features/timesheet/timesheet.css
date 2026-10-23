@@ -32,11 +32,6 @@
   letter-spacing: -0.01em;
   color: var(--marino);
 }
-.ts-sub {
-  margin: 4px 0 0;
-  font-size: 14px;
-  color: var(--gris);
-}
 .ts-herr {
   display: flex;
   align-items: center;

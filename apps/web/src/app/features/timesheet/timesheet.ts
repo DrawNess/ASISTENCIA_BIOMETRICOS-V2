@@ -83,12 +83,6 @@ export class Timesheet implements OnInit {
     };
   });
 
-  readonly subtitulo = computed(() =>
-    this.esEmpresa()
-      ? 'Toda la empresa, día por día. Toca un día o el nombre para ir a su ficha de asistencia.'
-      : 'Tu gente, por área. Toca el nombre para ver sus vacaciones y permisos.',
-  );
-
   /** El Excel del mes con el mismo alcance (la API acota) y la sucursal elegida. */
   readonly excelUrl = computed(() => {
     const [desde, hasta] = rangoDe(this.mes(), this.hoy);
