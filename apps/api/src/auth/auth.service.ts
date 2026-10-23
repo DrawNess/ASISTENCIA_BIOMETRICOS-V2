@@ -168,12 +168,15 @@ export class AuthService {
       select: { id: true },
     });
     const terminosPendientes = aceptado === null;
-    if (u.empleadoId === null) return { ...u, fotoUrl: null, terminosPendientes };
+    // La clave inicial del admin se cambia al entrar (ADR-093).
+    const cuenta = await this.prisma.client.usuario.findUnique({ where: { id: u.id }, select: { debeCambiarClave: true } });
+    const debeCambiarClave = cuenta?.debeCambiarClave === true;
+    if (u.empleadoId === null) return { ...u, fotoUrl: null, terminosPendientes, debeCambiarClave };
     const ficha = await this.prisma.client.empleadoFicha.findUnique({
       where: { empleadoId: u.empleadoId },
       select: { fotoUrl: true },
     });
-    return { ...u, fotoUrl: ficha?.fotoUrl ?? null, terminosPendientes };
+    return { ...u, fotoUrl: ficha?.fotoUrl ?? null, terminosPendientes, debeCambiarClave };
   }
 
   async sesionDe(token: string): Promise<({ usuario: UsuarioSesion } & SesionActual) | null> {
@@ -241,7 +244,8 @@ export class AuthService {
     await this.prisma.client.$transaction([
       this.prisma.client.usuario.update({
         where: { id: usuarioId },
-        data: { passwordHash: await argonHash(nueva) },
+        // Ya eligio una clave suya: deja de pedirsela al entrar (ADR-093).
+        data: { passwordHash: await argonHash(nueva), debeCambiarClave: false },
       }),
       this.prisma.client.sesion.deleteMany({
         where: {

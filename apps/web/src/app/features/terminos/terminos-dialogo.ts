@@ -449,7 +449,8 @@ export class TerminosDialogo {
   constructor() {
     // Al entrar (o al restaurar la sesión) con los términos pendientes, se abre solo.
     effect(() => {
-      if (this.auth.usuario()?.terminosPendientes && !this.visible()) this.abrir();
+      // Primero la clave (ADR-093), después los términos.
+      if (this.auth.usuario()?.terminosPendientes && !this.auth.usuario()?.debeCambiarClave && !this.visible()) this.abrir();
     });
   }
 

@@ -4595,3 +4595,31 @@ versión mobile".
 **Consecuencias.** Migración `20261024000000_avisos_push`. La web no tiene
 interruptores (sus avisos son la campana, no suenan). Los recordatorios de
 entrada y salida siguen siendo locales del celular (ADR-069).
+
+## ADR-093 · La clave inicial se cambia al primer ingreso (2026-10-23)
+
+**Contexto.** Para el lanzamiento se crearon 36 cuentas con una clave inicial
+por persona, que Sistemas manda por WhatsApp. Hasta hoy nada obligaba a
+cambiarla: mientras la persona no lo hiciera, quien conociera esa clave podía
+entrar por ella. El usuario: "dale con el cambio de clave al primer ingreso".
+
+**Decisión.**
+- `usuario.debe_cambiar_clave` (migración `20261024010000_debe_cambiar_clave`;
+  al aplicarla queda en verdadero para toda cuenta que **nunca entró**, es
+  decir las recién creadas). Se pone en verdadero cada vez que un admin fija
+  una clave: crear cuenta, "crear cuentas faltantes" y reset de contraseña
+  desde la web. Se limpia cuando la persona cambia la suya
+  (`POST /auth/cambiar-password`). El reset por CLI no la fuerza (es para los
+  administradores).
+- Viaja como `debeCambiarClave` en `/auth/me` y en el login, igual que
+  `terminosPendientes`. Es la pantalla la que lo exige, no la API (como los
+  términos): primero la clave, después los términos.
+- **Web:** el diálogo de cambiar contraseña de siempre, en modo obligatorio
+  (título "Elige tu contraseña", sin X ni Cancelar, sin cerrar con Escape ni
+  tocando afuera), se abre solo desde el shell. **App:** pantalla
+  `/cambiar-clave` a la que el router manda antes que a los términos; solo se
+  sale con "Salir y entrar después".
+
+**Consecuencias.** Las 36 cuentas nuevas y `josegutierrez@` piden clave al
+primer ingreso tras desplegar; las que ya entraron (admin@, jhammil, joel,
+carlos, rrhh) no. App 2.7.2.

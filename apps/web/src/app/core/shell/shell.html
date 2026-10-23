@@ -286,7 +286,7 @@
   </div>
 }
 
-<app-cambiar-password [(visible)]="cambiarClave" />
+<app-cambiar-password [(visible)]="cambiarClave" [obligatorio]="claveObligatoria()" />
 <!-- Al primer ingreso: "Antes de empezar", los términos y la foto (ADR-084) -->
 <app-terminos-dialogo />
 

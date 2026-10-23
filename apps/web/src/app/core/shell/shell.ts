@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal, effect } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { BellIcon, ClockIcon, KeyIcon, LogOutIcon, LucideAngularModule, SettingsIcon, SmartphoneIcon, UserIcon, UserRoundPlusIcon, UsersIcon } from 'lucide-angular';
@@ -189,6 +189,11 @@ export class Shell implements OnInit, OnDestroy {
   }
 
   protected readonly cambiarClave = signal(false);
+  /** Entró con la clave inicial del admin (ADR-093): el diálogo se abre solo y no se puede cerrar. */
+  protected readonly claveObligatoria = computed(() => this.auth.usuario()?.debeCambiarClave === true);
+  private readonly _abrirClave = effect(() => {
+    if (this.claveObligatoria()) this.cambiarClave.set(true);
+  });
 
   async ngOnInit(): Promise<void> {
     this.router.events.subscribe((e) => {

@@ -184,6 +184,20 @@ class Sesion extends Notifier<EstadoSesion> {
     if (u != null) state = state.copiar(usuario: u.copiar(terminosPendientes: false));
   }
 
+  /// Ya eligió su clave (ADR-093): la sesión guardada deja de pedirla.
+  Future<void> claveCambiada() async {
+    final guardado = await _almacen.read(key: _kUsuario);
+    if (guardado != null) {
+      try {
+        final j = Map<String, dynamic>.from(jsonDecode(guardado) as Map);
+        j['debeCambiarClave'] = false;
+        await _almacen.write(key: _kUsuario, value: jsonEncode(j));
+      } catch (_) {}
+    }
+    final u = state.usuario;
+    if (u != null) state = state.copiar(usuario: u.copiar(debeCambiarClave: false));
+  }
+
   /// Vuelve a leer el usuario (permisos que cambió el admin).
   Future<void> refrescar() async {
     if (state.token == null) return;

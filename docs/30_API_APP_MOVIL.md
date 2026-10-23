@@ -745,7 +745,7 @@ Archivos: `apps/api/src/fichas/*`, `apps/api/src/kardex/finiquito.controller.ts`
 | `POST /accesos/validar` | sesión (cualquiera de la empresa; portería) | `{ token: string }` | `{ valido: boolean; motivo: string \| null; empleado: { id; nombre; codigo; fotoUrl; area } \| null }` — `empleado` viene aunque el código haya vencido o la credencial esté suspendida (para comparar la cara con la foto); `null` si la firma no coincide o es de otra empresa |
 | `GET /mi-ficha/finiquito` | la persona, si el admin prendió "mostrar a la persona" | — | `{ visible: false; motivo }` o `Finiquito` |
 | `GET /empleados/{miEmpleadoId}/requisitos` | la persona, `fichas.gestionar` o `kardex.ver` | — | `{ requisitos: Array<{ requisito; estado: 'Recibido' \| 'Pendiente' \| 'No aplica' }>; recibidos; pendientes; noAplica; total; origen: 'erp' \| 'app'; editable }` |
-| `POST /auth/cambiar-password` | sesión | ver sección 1 | `{ ok: true }` |
+| `POST /auth/cambiar-password` | sesión | ver sección 1 | `{ ok: true }`; además limpia `debeCambiarClave` (ADR-093) |
 
 ```ts
 interface RespuestaFicha {
@@ -1015,6 +1015,11 @@ Antes de usar la app, la persona lee y acepta los términos vigentes, una sola
 vez (si ya aceptó en la web, la app no los pide). El login y `/auth/me` traen
 `terminosPendientes: true|false` en `usuario`; mientras sea `true`, la app
 muestra `/terminos` antes de todo.
+
+También traen `debeCambiarClave: true|false` (ADR-093): entró con la clave inicial
+que le dio el admin. Mientras sea `true`, la app muestra `/cambiar-clave` (antes que
+los términos) y la web abre el diálogo de contraseña sin poder cerrarlo; se limpia con
+`POST /auth/cambiar-password`.
 
 ```
 GET /terminos                Bearer

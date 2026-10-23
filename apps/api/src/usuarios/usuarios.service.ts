@@ -96,6 +96,7 @@ export class UsuariosService {
           rol: 'trabajador',
           nombreCompleto: p.nombreCompleto,
           empleadoId: p.empleadoId,
+          debeCambiarClave: true,
         },
         select: { id: true },
       });
@@ -137,6 +138,8 @@ export class UsuariosService {
           nombreCompleto: input.nombreCompleto ?? null,
           empleadoId: input.empleadoId ?? null,
           canEditMarks: input.canEditMarks ?? false,
+          // La clave la puso el admin: la persona elige la suya al entrar (ADR-093).
+          debeCambiarClave: true,
         },
         select: SELECT,
       });
@@ -217,7 +220,8 @@ export class UsuariosService {
     const usuario = await db.usuario.findFirst({ where: { id, empresaId: actor.empresaId } });
     if (!usuario) throw new NotFoundException();
     await db.$transaction([
-      db.usuario.update({ where: { id }, data: { passwordHash: await argonHash(password) } }),
+      // Clave puesta por el admin: la persona elige la suya al entrar (ADR-093).
+      db.usuario.update({ where: { id }, data: { passwordHash: await argonHash(password), debeCambiarClave: true } }),
       db.sesion.deleteMany({ where: { usuarioId: id } }), // fuerza re-login
     ]);
     await this.auditar(actor, 'usuario.reset_password', id, null, { email: usuario.email });

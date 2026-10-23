@@ -23,6 +23,8 @@ export interface UsuarioSesion {
   fotoUrl?: string | null;
   /** Le falta aceptar los términos vigentes (ADR-084); viene en /auth/me y en el login, como la foto. */
   terminosPendientes?: boolean;
+  /** Entró con la clave inicial que le dio el admin y tiene que elegir una suya (ADR-093); como terminosPendientes. */
+  debeCambiarClave?: boolean;
 }
 
 /**

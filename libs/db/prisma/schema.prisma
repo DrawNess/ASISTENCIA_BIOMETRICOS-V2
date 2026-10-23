@@ -725,6 +725,8 @@ model Usuario {
   icsToken       String?    @unique @map("ics_token")
   /// Avisos por push que la persona apago en la app (ADR-092): { solicitudes?, anuncios?, cumpleanos? }; NULL = todos prendidos.
   avisosPush     Json?      @map("avisos_push")
+  /// Tiene que cambiar la clave al entrar (ADR-093): la inicial que le dio el admin no sirve para seguir.
+  debeCambiarClave Boolean  @default(false) @map("debe_cambiar_clave")
 
   empresa              Empresa              @relation(fields: [empresaId], references: [id])
   empleado             Empleado?            @relation(fields: [empleadoId], references: [id])

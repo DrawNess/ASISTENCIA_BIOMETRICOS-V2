@@ -47,6 +47,7 @@ class Usuario {
     required this.empleadoId,
     required this.permisos,
     this.terminosPendientes = false,
+    this.debeCambiarClave = false,
   });
 
   factory Usuario.desde(Json j) => Usuario(
@@ -57,6 +58,7 @@ class Usuario {
     empleadoId: j['empleadoId'] == null ? null : entero(j['empleadoId']),
     permisos: textos(j['permisos']),
     terminosPendientes: j['terminosPendientes'] == true,
+    debeCambiarClave: j['debeCambiarClave'] == true,
   );
 
   final int id;
@@ -69,7 +71,10 @@ class Usuario {
   /// Le falta aceptar los términos vigentes (ADR-084): la app los muestra antes de todo.
   final bool terminosPendientes;
 
-  Usuario copiar({bool? terminosPendientes}) => Usuario(
+  /// Entró con la clave inicial que le dio el admin: elige una suya antes de todo (ADR-093).
+  final bool debeCambiarClave;
+
+  Usuario copiar({bool? terminosPendientes, bool? debeCambiarClave}) => Usuario(
     id: id,
     email: email,
     rol: rol,
@@ -77,6 +82,7 @@ class Usuario {
     empleadoId: empleadoId,
     permisos: permisos,
     terminosPendientes: terminosPendientes ?? this.terminosPendientes,
+    debeCambiarClave: debeCambiarClave ?? this.debeCambiarClave,
   );
 
   bool tiene(String p) => permisos.contains(p);
