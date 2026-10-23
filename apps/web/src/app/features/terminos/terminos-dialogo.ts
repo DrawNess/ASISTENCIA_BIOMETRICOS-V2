@@ -79,19 +79,20 @@ type Paso = 1 | 2 | 3;
       font-size: 16px;
       line-height: 1.5;
     }
+    /* paso 1: tres puntos a cada lado y el video en el centro; sin video, los seis en dos columnas */
     .td-p1 {
       display: grid;
-      grid-template-columns: 1fr 250px;
-      gap: 32px;
-      align-items: start;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 44px;
+      align-items: center;
     }
     .td-p1-solo {
-      grid-template-columns: 1fr;
+      grid-template-columns: 1fr 1fr;
     }
     .td-lista {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px 28px;
+      grid-template-columns: 1fr;
+      gap: 26px;
       margin: 0;
       padding: 0;
       list-style: none;
@@ -123,9 +124,10 @@ type Paso = 1 | 2 | 3;
     }
     .td-video {
       display: block;
-      width: 100%;
+      height: min(600px, 64vh);
+      width: auto;
       aspect-ratio: 9 / 16;
-      border-radius: 16px;
+      border-radius: 18px;
       background: #00123c;
     }
     .td-caja {
@@ -182,7 +184,7 @@ type Paso = 1 | 2 | 3;
     }
     .td-ej > div {
       border-radius: 14px;
-      padding: 16px;
+      padding: 18px 16px;
       border: 1px solid #e8e6e1;
       display: flex;
       flex-direction: column;
@@ -209,11 +211,12 @@ type Paso = 1 | 2 | 3;
     .td-ej-no b {
       color: #b03030;
     }
+    /* los ejemplos son fotos: cuadradas, como el archivo que subes; redonda se ve después, en el avatar */
     .td-cara {
       display: block;
-      width: 120px;
-      height: 120px;
-      border-radius: 50%;
+      width: 150px;
+      height: 150px;
+      border-radius: 14px;
       position: relative;
       overflow: hidden;
     }
@@ -227,9 +230,9 @@ type Paso = 1 | 2 | 3;
       content: '';
       position: absolute;
       left: 50%;
-      top: 22%;
-      width: 42px;
-      height: 42px;
+      top: 18%;
+      width: 54px;
+      height: 54px;
       border-radius: 50%;
       background: #c7a07a;
       transform: translateX(-50%);
@@ -238,22 +241,22 @@ type Paso = 1 | 2 | 3;
       content: '';
       position: absolute;
       left: 50%;
-      top: 62%;
-      width: 86px;
-      height: 70px;
+      top: 60%;
+      width: 112px;
+      height: 90px;
       border-radius: 50% 50% 0 0;
       background: #2a4a8a;
       transform: translateX(-50%);
     }
     .td-ej-no .td-cara::before {
-      transform: translateX(-50%) rotate(-18deg) translate(-26px, 8px);
-      width: 34px;
-      height: 34px;
+      transform: translateX(-50%) rotate(-18deg) translate(-34px, 10px);
+      width: 44px;
+      height: 44px;
     }
     .td-ej-no .td-cara::after {
       background: #c0392b;
-      transform: translateX(-50%) rotate(-18deg) translate(-26px, 8px);
-      width: 70px;
+      transform: translateX(-50%) rotate(-18deg) translate(-34px, 10px);
+      width: 92px;
     }
     .td-error {
       color: #b03030;
@@ -280,7 +283,10 @@ type Paso = 1 | 2 | 3;
         font-size: 13px;
       }
       .td-video {
+        height: auto;
+        width: 100%;
         max-width: 260px;
+        margin: 0 auto;
         margin: 0 auto;
       }
       .td-caja {
@@ -296,7 +302,7 @@ type Paso = 1 | 2 | 3;
       [closable]="false"
       [closeOnEscape]="false"
       [draggable]="false"
-      [style]="{ width: '76rem', maxWidth: '96vw' }"
+      [style]="{ width: '88rem', maxWidth: '96vw' }"
     >
       <div class="td-pasos" aria-label="Pasos">
         @for (p of pasosLista(); track p.n) {
@@ -326,13 +332,15 @@ type Paso = 1 | 2 | 3;
               <li><i class="pi pi-map-marker"></i><div><b>Tu ubicación, solo al marcar</b>Nunca en segundo plano ni con la app cerrada. Sirve para que tu jefe acepte tu marca.</div></li>
               <li><i class="pi pi-camera"></i><div><b>La foto al marcar afuera</b>La ven tú y quien revisa tu marca. Se borra a los 90 días.</div></li>
               <li><i class="pi pi-shield"></i><div><b>Tu huella no sale del celular</b>La verifica tu celular. La app no la recibe ni la guarda.</div></li>
-              <li><i class="pi pi-bell"></i><div><b>Notificaciones</b>Aprobaciones, anuncios y recordatorios. Las puedes apagar.</div></li>
-              <li><i class="pi pi-ban"></i><div><b>Lo que no tocamos</b>Tus contactos, mensajes, llamadas, el micrófono ni tus fotos.</div></li>
-              <li><i class="pi pi-users"></i><div><b>Quién ve tus datos</b>Tú, tu jefe y RR.HH. A la planilla, para pagarte. Fuera de la empresa, nadie.</div></li>
             </ul>
             @if (video(); as v) {
               <video class="td-video" controls playsinline preload="metadata" [src]="v.src" [attr.poster]="v.poster"></video>
             }
+            <ul class="td-lista">
+              <li><i class="pi pi-bell"></i><div><b>Notificaciones</b>Aprobaciones, anuncios y recordatorios. Las puedes apagar.</div></li>
+              <li><i class="pi pi-ban"></i><div><b>Lo que no tocamos</b>Tus contactos, mensajes, llamadas, el micrófono ni tus fotos.</div></li>
+              <li><i class="pi pi-users"></i><div><b>Quién ve tus datos</b>Tú, tu jefe y RR.HH. A la planilla, para pagarte. Fuera de la empresa, nadie.</div></li>
+            </ul>
           </div>
         }
         @case (2) {
