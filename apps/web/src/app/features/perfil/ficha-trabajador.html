@@ -91,20 +91,8 @@
     <p class="pf-nota">Puedes actualizar tus datos personales, de contacto, bancarios y tus contactos de emergencia con "Editar". El cargo, la fecha de ingreso y el tipo de contrato los administra RR.HH.</p>
   }
 
-  <!-- Con la integración prendida: lo que vino del ERP se ve con candado (ADR-047) y los datos
-       sensibles están solo allá (ADR-055) -->
-  @if (d.erp; as erp) {
-    <div class="pf-aviso">
-      <i class="pi pi-lock" aria-hidden="true"></i>
-      <span>
-        Los datos con candado vienen del ERP ({{ erp.empleado }}) y se cambian allá. El carnet, el estado civil, el
-        género, el correo personal, la dirección, el contrato, el sueldo y los datos bancarios están solo en el ERP:
-        esta app no los guarda. El teléfono y los contactos de emergencia se actualizan aquí; el teléfono y el primer
-        contacto se guardan también en el ERP.
-      </span>
-    </div>
-  }
-
+  <!-- Con la integración prendida, lo que vino del ERP se ve con candado (ADR-047) y los datos
+       sensibles están solo allá (ADR-055); el aviso que lo explicaba se quitó a pedido del usuario (2026-10-23) -->
   <!-- ================= Datos personales ================= -->
   <section class="pf-card pf-seccion">
     <header class="pf-seccion-cab">

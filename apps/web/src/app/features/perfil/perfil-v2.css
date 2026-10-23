@@ -233,21 +233,6 @@
   font-size: var(--gx-texto-sm);
   color: var(--gx-gris);
 }
-.perfil-v2 .pf-aviso {
-  display: flex;
-  gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid var(--gx-azul-fondo-borde);
-  border-radius: var(--gx-radio-caja);
-  background: var(--gx-azul-fondo);
-  font-size: var(--gx-texto-sm);
-  color: var(--gx-texto);
-}
-.perfil-v2 .pf-aviso .pi {
-  margin-top: 2px;
-  color: var(--gx-azul);
-}
-
 /* ---------- secciones ---------- */
 .perfil-v2 .pf-seccion {
   padding: 18px 26px 22px;

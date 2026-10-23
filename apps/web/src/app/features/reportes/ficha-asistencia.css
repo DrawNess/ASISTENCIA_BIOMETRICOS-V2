@@ -170,7 +170,6 @@
 .asistencia-v2 .fa-datos app-ficha-trabajador > .pf-nota {
   display: none;
 }
-.asistencia-v2 .fa-datos app-ficha-trabajador > .pf-aviso,
 .asistencia-v2 .fa-datos app-ficha-trabajador > app-sueldo-erp,
 .asistencia-v2 .fa-datos app-ficha-trabajador > app-finiquito,
 .asistencia-v2 .fa-datos app-ficha-trabajador > app-requisitos,
@@ -180,9 +179,6 @@
 .asistencia-v2 .fa-datos app-ficha-trabajador > p-dialog,
 .asistencia-v2 .fa-datos app-ficha-trabajador > ng-component {
   display: contents;
-}
-.asistencia-v2 .fa-datos .pf-aviso {
-  margin: 0;
 }
 .asistencia-v2 .fa-datos .pf-seccion {
   padding: 16px 18px;
