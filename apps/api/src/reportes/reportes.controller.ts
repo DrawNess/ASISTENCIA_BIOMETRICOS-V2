@@ -1,6 +1,8 @@
 import { BadRequestException, Controller, Get, Query, Res, UseGuards } from '@nestjs/common';
 import type { FastifyReply } from 'fastify';
 import type { UsuarioSesion } from '@asistencia/shared';
+import { tiene } from '@asistencia/shared';
+import { AreasService } from '../config/areas.service';
 import { SessionGuard } from '../auth/session.guard';
 import { Permiso, RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
@@ -15,10 +17,24 @@ export class ReportesController {
   constructor(
     private readonly reportes: ReportesService,
     private readonly excel: ExcelService,
+    private readonly areas: AreasService,
   ) {}
 
+  /**
+   * Hasta donde ve quien pide (ADR-086): con reportes.ver, toda la empresa; con
+   * reportes.equipo, su gente segun el organigrama (quienes lo tienen en algun
+   * escalon de su cadena de mando, como Mi equipo y la Agenda) y el mismo. Sin
+   * gente a cargo no ve a nadie.
+   */
+  private async acotar(u: UsuarioSesion, filtros: FiltrosReporte): Promise<FiltrosReporte> {
+    if (tiene(u, 'reportes.ver')) return filtros;
+    const equipo = await this.areas.equipoDe(u.empresaId, u.id);
+    const ids = u.empleadoId ? [...equipo.empleadoIds, u.empleadoId] : equipo.empleadoIds;
+    return { ...filtros, empleadoIds: ids };
+  }
+
   @Get()
-  @Permiso('reportes.ver')
+  @Permiso('reportes.ver', 'reportes.equipo')
   async periodo(
     @UsuarioActual() usuario: UsuarioSesion,
     @Query('desde') desde = '',
@@ -40,12 +56,12 @@ export class ReportesController {
       soloRetrasos,
       dispositivoId,
     );
-    const empleados = await this.reportes.construir(usuario.empresaId, desde, hasta, filtros);
+    const empleados = await this.reportes.construir(usuario.empresaId, desde, hasta, await this.acotar(usuario, filtros));
     return { desde, hasta, empleados };
   }
 
   @Get('excel')
-  @Permiso('reportes.ver')
+  @Permiso('reportes.ver', 'reportes.equipo')
   async excelDescarga(
     @UsuarioActual() usuario: UsuarioSesion,
     @Res() res: FastifyReply,
@@ -67,7 +83,7 @@ export class ReportesController {
       soloRetrasos,
       dispositivoId,
     );
-    const empleados = await this.reportes.construir(usuario.empresaId, desde, hasta, filtros);
+    const empleados = await this.reportes.construir(usuario.empresaId, desde, hasta, await this.acotar(usuario, filtros));
     const buf = await this.excel.construir(empleados, desde, hasta);
     res
       .header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')

@@ -80,7 +80,7 @@ export class RecursosInicio implements OnInit {
       color: 'verde',
       icono: 'pi pi-mobile',
     });
-    if (this.auth.tiene('reportes.ver'))
+    if (this.auth.tiene('reportes.ver') || this.auth.tiene('reportes.equipo'))
       accesos.push({
         clave: 'reportes',
         texto: 'Reportes de mi equipo',

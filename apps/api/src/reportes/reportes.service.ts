@@ -79,7 +79,7 @@ export interface FiltrosReporte {
   sucursalId?: number;
   areaId?: number;
   empleadoId?: number;
-  /** Varias fichas a la vez (la integracion con el ERP, ADR-050). */
+  /** Varias fichas a la vez (la integracion con el ERP, ADR-050; el alcance de un jefe, ADR-086). Vacio = nadie. */
   empleadoIds?: number[];
   /** Tambien fichas dadas de baja (el kardex de alguien que ya no esta, ADR-054). */
   incluirInactivos?: boolean;

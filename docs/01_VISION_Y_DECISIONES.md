@@ -4295,3 +4295,45 @@ permiso".
 antes en los permisos (las vacaciones no cambian). Los descuentos por días sin
 goce no se tocan: siguen con su propia cuenta en Descuentos. App 2.6.1.
 Guías: docs/28 y docs/30 §4.
+
+## ADR-086 · El jefe de área ve la asistencia solo de su gente: `reportes.equipo`; el Dashboard es de toda la empresa (2026-10-23)
+
+**Contexto.** Un solo permiso, `reportes.ver`, abría Reportes, Dashboard y
+Timesheet, y en todo el sistema significaba "ve a toda la empresa" (el
+equipo en vivo, Mi equipo, la app). Como el jefe de área lo tenía de fábrica
+(ADR-029), un jefe veía el dashboard de toda la empresa y el timesheet
+mensual de todas las sucursales. El usuario pidió "que el jefe de área no
+pueda ver el dashboard, y en el Timesheet mensual que solo vea de su área o
+equipo".
+
+**Decisión.**
+- **Permiso nuevo `reportes.equipo`** (grupo Equipo, de fábrica el jefe de
+  área): Reportes y Timesheet mensual, pero solo de su gente según el
+  organigrama (`AreasService.equipoDe`: quienes lo tienen en algún escalón de
+  su cadena de mando, el mismo alcance de Mi equipo y la Agenda) y de sí
+  mismo. Sin gente a cargo no ve a nadie.
+- **`reportes.ver` pasa al grupo Empresa** (de fábrica RR.HH. y el admin) y
+  sigue significando toda la empresa: Dashboard, marcaciones recientes, el
+  equipo en vivo de todos, Mi equipo de toda la empresa, y lo mismo en la app.
+  El jefe deja de tenerlo: el Dashboard desaparece de su riel y la API le
+  responde 403.
+- **La API acota, no la pantalla.** `GET /reportes` y `GET /reportes/excel`
+  aceptan los dos permisos; sin `reportes.ver` el controlador suma
+  `empleadoIds` (su equipo) a los filtros antes de construir el reporte, así
+  cualquier filtro por sucursal o búsqueda queda dentro de su alcance. Los catálogos de los filtros (`/sucursales`,
+  `/dispositivos/catalogo`) aceptan también `reportes.equipo`.
+- **En la web**, Reportes y Timesheet se muestran con cualquiera de los dos
+  permisos; el Dashboard solo con `reportes.ver`. El atajo "Reportes de mi
+  equipo" del Inicio, con cualquiera de los dos.
+- **Las configuraciones guardadas no cambian:** `reportes.equipo` es clave
+  nueva (toma la fábrica) y nadie tenía `reportes.ver` por ajuste, así que al
+  desplegar los jefes pasan solos a ver solo a su gente. Si RR.HH. quiere que
+  un jefe vea toda la empresa, se lo da por persona en Configuración →
+  Permisos.
+
+**Consecuencias.** El jefe pierde también lo que dependía de "toda la
+empresa": el bloque "Estado de mi equipo" del Inicio (usa `/dashboard/hoy`,
+que es de toda la empresa) ya no le aparece; a su gente la sigue viendo en Mi
+equipo y en el Timesheet. La ficha diaria con edición de marcas sigue siendo
+de RR.HH. (`marcas.editar`). Documentado en el catálogo
+(`libs/shared/src/permisos.ts`).

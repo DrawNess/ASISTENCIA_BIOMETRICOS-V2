@@ -61,10 +61,18 @@ export const PERMISOS = [
     fijo: 'organigrama',
   },
   {
-    clave: 'reportes.ver',
+    clave: 'reportes.equipo',
     grupo: 'Equipo',
-    label: 'Reportes, dashboard y timesheet',
-    descripcion: 'Asistencia de la gente: tablero por area, ficha diaria, marcaciones recientes.',
+    label: 'Reportes y timesheet de mi gente',
+    descripcion:
+      'La asistencia de quienes cuelgan de mi cargo en el organigrama (mi area y las de abajo): Reportes y el Timesheet mensual, solo de ellos. De fabrica, el jefe de area (ADR-086).',
+  },
+  {
+    clave: 'reportes.ver',
+    grupo: 'Toda la empresa',
+    label: 'Reportes, dashboard y timesheet de toda la empresa',
+    descripcion:
+      'Asistencia de toda la gente: dashboard, tablero por area, ficha diaria, marcaciones recientes. De fabrica, RR.HH. y el admin; el jefe de area solo ve a su gente (ADR-086).',
   },
   {
     clave: 'tareas.equipo',
@@ -290,13 +298,15 @@ export function esPermisoClave(x: unknown): x is PermisoClave {
 
 const EQUIPO: PermisoClave[] = [
   'permisos.aprobar',
-  'reportes.ver',
+  'reportes.equipo',
   'tareas.equipo',
   'anuncios.equipo',
   'agenda.equipo',
   'eventos.grupos',
 ];
 const EMPRESA: PermisoClave[] = [
+  // Toda la empresa en Reportes, Dashboard y Timesheet; el jefe de area tiene reportes.equipo (ADR-086)
+  'reportes.ver',
   'permisos.gestionar',
   'vacaciones.gestionar',
   'fichas.gestionar',

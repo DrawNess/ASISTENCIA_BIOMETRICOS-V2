@@ -370,7 +370,7 @@ export class GestionController {
   // ---------- Sucursales / horarios (catalogos para selects) ----------
 
   @Get('sucursales')
-  @Permiso('reportes.ver')
+  @Permiso('reportes.ver', 'reportes.equipo')
   sucursales(@UsuarioActual() u: UsuarioSesion) {
     return this.prisma.client.sucursal.findMany({
       where: { empresaId: u.empresaId },
@@ -479,7 +479,7 @@ export class GestionController {
 
   /** Catalogo liviano para filtros (reportes, dashboard): no expone contadores. */
   @Get('dispositivos/catalogo')
-  @Permiso('reportes.ver')
+  @Permiso('reportes.ver', 'reportes.equipo')
   async dispositivosCatalogo(@UsuarioActual() u: UsuarioSesion) {
     const equipos = await this.prisma.client.dispositivo.findMany({
       where: { empresaId: u.empresaId },
