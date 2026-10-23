@@ -165,7 +165,7 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly esInicio = computed(() => this.rutaActual().startsWith('/inicio'));
   protected readonly pantallaCompleta = computed(
     () =>
-      ['/agenda', '/inicio', '/configuracion', '/anuncios', '/mi-asistencia', '/mi-perfil', '/mi-equipo', '/timesheet'].some((r) => this.rutaActual().startsWith(r)) ||
+      ['/agenda', '/inicio', '/configuracion', '/anuncios', '/mi-asistencia', '/mi-perfil', '/mi-equipo', '/timesheet', '/reportes'].some((r) => this.rutaActual().startsWith(r)) ||
       // El directorio de Empleados y la página de cada persona (pestañas) usan todo el ancho (ADR-079)
       /^\/empleados(\?|$)/.test(this.rutaActual()) ||
       // La ficha de asistencia de una persona en Reportes usa todo el ancho (ADR-081)

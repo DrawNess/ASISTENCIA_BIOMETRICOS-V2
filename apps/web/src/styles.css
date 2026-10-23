@@ -3,6 +3,8 @@
 @plugin 'tailwindcss-primeui';
 /* Inicio v2 (maqueta): todo cuelga de .inicio-v2, no toca otras paginas */
 @import './app/features/inicio/inicio-v2.css';
+/* Reportes (ADR-090): cuelga de .rp-v2; global como los otros grandes, por el presupuesto de 8 kB por componente */
+@import './app/features/reportes/reportes.css';
 /* Agenda v2 (maqueta): todo cuelga de .agenda-v2 */
 @import './app/features/agenda/agenda-v2.css';
 /* Anuncios v2 (maqueta): todo cuelga de .anuncios-v2 */

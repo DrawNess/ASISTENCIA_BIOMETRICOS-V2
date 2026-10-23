@@ -1,7 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { DecimalPipe } from '@angular/common';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { SelectModule } from 'primeng/select';
@@ -9,8 +8,9 @@ import { DatePickerModule } from 'primeng/datepicker';
 import { InputTextModule } from 'primeng/inputtext';
 import { CheckboxModule } from 'primeng/checkbox';
 import { DialogModule } from 'primeng/dialog';
-import { ChartModule } from 'primeng/chart';
 import { ApiService, type EmpleadoReporteDto, type SucursalDto } from '../../core/api.service';
+import { Avatar } from '../../core/avatar';
+import { horasTexto, hoyIso, pct, resumir, type ResumenFila } from '../timesheet/timesheet-datos';
 
 interface EquipoOpcion {
   id: number;
@@ -18,7 +18,7 @@ interface EquipoOpcion {
 }
 
 /** Columnas por las que se ordena la tabla de personas. */
-type OrdenCol = 'nombre' | 'faltas' | 'dias' | 'retraso' | 'saleAntes' | 'horas';
+type OrdenCol = 'nombre' | 'puntualidad' | 'faltas' | 'dias' | 'retraso' | 'saleAntes' | 'horas';
 
 interface Totales {
   empleados: number;
@@ -31,7 +31,7 @@ interface Totales {
   diasConMarca: number;
 }
 
-/** Como le fue a un grupo de dias laborables: lo que pinta el donut y las barras. */
+/** Como le fue a un grupo de dias laborables: la barra apilada de cada area. */
 interface Distribucion {
   puntual: number;
   retraso: number;
@@ -40,36 +40,43 @@ interface Distribucion {
   permiso: number;
 }
 
-/** Una tarjeta del tablero: un area con su gente y sus numeros. */
+/** Una persona con su resumen del periodo (los mismos numeros que el Timesheet). */
+interface FilaRep {
+  emp: EmpleadoReporteDto;
+  r: ResumenFila;
+  puntualidad: number;
+}
+
+/** Una tarjeta de la columna de areas: el area con su gente y sus numeros. */
 interface TarjetaArea {
   nombre: string;
   color: string | null;
-  empleados: EmpleadoReporteDto[];
+  filas: FilaRep[];
   totales: Totales;
   /** Porcentaje de dias laborables con marca. */
   asistencia: number;
+  /** Porcentaje de dias laborables puntuales (semaforo del grafico 1). */
+  puntualidad: number;
   distribucion: Distribucion;
 }
 
+interface PuntoTendencia {
+  dia: number;
+  pct: number;
+}
+
 /**
- * Tablero por area. Se lee de arriba hacia abajo: el periodo, dos graficos
- * que responden "como fue el mes" y las areas como tarjetas ordenadas de
- * peor a mejor. La tabla de personas aparece al abrir una tarjeta, una a la
- * vez. La ficha diaria de cada persona sigue siendo la misma de siempre.
+ * Reporte de asistencia (ADR-090): a toda la pantalla, con el estilo del Timesheet. Arriba
+ * tres graficos para leer el desempeno de un vistazo (puntualidad por area con semaforo, la
+ * tendencia del periodo contra el mes pasado, y quien destaca y quien preocupa). Abajo, las
+ * areas como columna a la izquierda (de peor a mejor asistencia; tocar una filtra) y a la
+ * derecha toda la gente, agrupada por area, con foto, cargo y sus numeros. Cada persona lleva
+ * a su ficha. Imprimir por area y el Excel siguen igual.
  */
 @Component({
   selector: 'app-reportes',
-  imports: [
-    FormsModule,
-    DecimalPipe,
-    ButtonModule,
-    SelectModule,
-    DatePickerModule,
-    InputTextModule,
-    CheckboxModule,
-    DialogModule,
-    ChartModule,
-  ],
+  imports: [FormsModule, ButtonModule, SelectModule, DatePickerModule, InputTextModule, CheckboxModule, DialogModule, Avatar],
+  // Los estilos (reportes.css) cuelgan de .rp-v2 y se cargan desde styles.css (presupuesto por componente).
   templateUrl: './reportes.html',
 })
 export class Reportes implements OnInit {
@@ -81,9 +88,12 @@ export class Reportes implements OnInit {
   readonly sucursales = signal<SucursalDto[]>([]);
   readonly equipos = signal<EquipoOpcion[]>([]);
   readonly empleados = signal<EmpleadoReporteDto[]>([]);
+  /** El mismo periodo un mes atras, para la tendencia (grafico 2). */
+  readonly empleadosPrev = signal<EmpleadoReporteDto[]>([]);
   readonly cargando = signal(false);
   readonly generado = signal(false);
   readonly descargando = signal(false);
+  readonly hoy = hoyIso();
 
   // ---- Filtros: se aplican solos al cambiar, sin boton "Aplicar" ----
   readonly rango = signal<Date[]>([primerDiaDelMes(), new Date()]);
@@ -92,149 +102,121 @@ export class Reportes implements OnInit {
   readonly busqueda = signal('');
   private timerBusqueda: ReturnType<typeof setTimeout> | null = null;
 
-  /** El area cuya tabla de personas esta abierta (una a la vez). */
+  /** El area elegida en la columna: la tabla se queda solo con ella. */
   readonly areaAbierta = signal<string | null>(null);
   readonly orden = signal<OrdenCol>('faltas');
   readonly ordenDesc = signal(true);
 
   readonly totalEmpleados = computed(() => this.empleados().length);
-  readonly totales = computed(() => sumar(this.empleados()));
-
-  /** Con texto en el buscador se muestra la lista plana, no las tarjetas. */
   readonly buscando = computed(() => this.busqueda().trim().length > 0);
+  readonly horas = horasTexto;
 
-  /** Como fue el periodo, en dias laborables: lo que pinta el donut. */
-  readonly distribucion = computed(() => distribuir(this.empleados()));
-  readonly totalDias = computed(() => {
-    const d = this.distribucion();
-    return d.puntual + d.retraso + d.falta + d.revisar + d.permiso;
-  });
+  /** Cada persona con su resumen del periodo, calculado con los mismos dias que el Timesheet. */
+  private readonly filas = computed<FilaRep[]>(() =>
+    this.empleados().map((emp) => {
+      const r = resumir(emp.dias, this.hoy);
+      return { emp, r, puntualidad: pct(r.puntual, r.laborables) };
+    }),
+  );
 
-  readonly datosDonut = computed(() => {
-    const d = this.distribucion();
-    return {
-      labels: ['Puntual', 'Con retraso', 'Falta', 'A revisar', 'Con permiso'],
-      datasets: [
-        {
-          data: [d.puntual, d.retraso, d.falta, d.revisar, d.permiso],
-          backgroundColor: [this.color(3), this.color(5), this.color(8), this.color(4), this.color(2)],
-          borderWidth: 0,
-        },
-      ],
-    };
-  });
-
-  /** Faltas por dia del periodo; los sabados van en un rojo mas oscuro. */
-  readonly faltasPorDia = computed(() => {
-    const porFecha = new Map<string, number>();
-    for (const e of this.empleados()) {
-      for (const dia of e.dias) {
-        if (!dia.laborable) continue;
-        if (!porFecha.has(dia.fecha)) porFecha.set(dia.fecha, 0);
-        if (dia.nMarcas === 0 && !dia.permiso) porFecha.set(dia.fecha, porFecha.get(dia.fecha)! + 1);
-      }
-    }
-    return [...porFecha.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([fecha, faltas]) => ({
-        fecha,
-        dia: Number(fecha.slice(8, 10)),
-        faltas,
-        sabado: new Date(`${fecha}T00:00:00`).getDay() === 6,
-      }));
-  });
-
-  readonly datosBarras = computed(() => {
-    const dias = this.faltasPorDia();
-    return {
-      labels: dias.map((d) => String(d.dia)),
-      datasets: [
-        {
-          label: 'Faltas',
-          data: dias.map((d) => d.faltas),
-          backgroundColor: dias.map((d) => (d.sabado ? '#b34343' : this.color(8))),
-          borderRadius: 3,
-          maxBarThickness: 22,
-        },
-      ],
-    };
-  });
-
-  readonly opcionesDonut = {
-    plugins: { legend: { display: false } },
-    cutout: '68%',
-    aspectRatio: 1,
-  };
-  readonly opcionesBarras = {
-    plugins: {
-      legend: { display: false },
-      tooltip: {
-        callbacks: {
-          title: (items: Array<{ dataIndex: number }>) => {
-            const d = this.faltasPorDia()[items[0]?.dataIndex ?? 0];
-            return d ? etiquetaFecha(d.fecha) : '';
-          },
-        },
-      },
-    },
-    scales: {
-      x: { grid: { display: false }, ticks: { font: { size: 10 } } },
-      y: { beginAtZero: true, ticks: { precision: 0, font: { size: 10 } }, grid: { color: '#eef1f5' } },
-    },
-    maintainAspectRatio: false,
-  };
-
-  /** Las areas como tarjetas, de peor a mejor asistencia. */
+  /** Las areas, de peor a mejor asistencia. */
   readonly tarjetas = computed<TarjetaArea[]>(() => {
-    const mapa = new Map<string, EmpleadoReporteDto[]>();
+    const mapa = new Map<string, FilaRep[]>();
     const colores = new Map<string, string | null>();
-    for (const e of this.empleados()) {
-      const nombre = e.area ?? 'Sin area';
+    for (const f of this.filas()) {
+      const nombre = f.emp.area ?? 'Sin área';
       if (!mapa.has(nombre)) {
         mapa.set(nombre, []);
-        colores.set(nombre, e.areaColor);
+        colores.set(nombre, f.emp.areaColor);
       }
-      mapa.get(nombre)!.push(e);
+      mapa.get(nombre)!.push(f);
     }
-    const lista: TarjetaArea[] = [...mapa.entries()].map(([nombre, empleados]) => {
-      const totales = sumar(empleados);
+    const lista: TarjetaArea[] = [...mapa.entries()].map(([nombre, filas]) => {
+      const totales = sumar(filas.map((f) => f.emp));
+      const puntual = filas.reduce((s, f) => s + f.r.puntual, 0);
+      const lab = filas.reduce((s, f) => s + f.r.laborables, 0);
       return {
         nombre,
         color: colores.get(nombre) ?? null,
-        empleados,
+        filas,
         totales,
-        asistencia: totales.diasLaborables
-          ? Math.round((100 * totales.diasConMarca) / totales.diasLaborables)
-          : 100,
-        distribucion: distribuir(empleados),
+        asistencia: totales.diasLaborables ? Math.round((100 * totales.diasConMarca) / totales.diasLaborables) : 100,
+        puntualidad: pct(puntual, lab),
+        distribucion: distribuir(filas.map((f) => f.emp)),
       };
     });
     // Lo que esta peor, primero: menor asistencia y, a igual asistencia, mas faltas.
-    return lista.sort(
-      (a, b) => a.asistencia - b.asistencia || b.totales.faltas - a.totales.faltas,
+    return lista.sort((a, b) => a.asistencia - b.asistencia || b.totales.faltas - a.totales.faltas);
+  });
+
+  readonly areaActiva = computed(() => this.tarjetas().find((t) => t.nombre === this.areaAbierta()) ?? null);
+
+  /** La tabla: todas las areas (o la elegida), cada una con su gente ordenada por la columna activa. */
+  readonly grupos = computed(() => {
+    const col = this.orden();
+    const signo = this.ordenDesc() ? -1 : 1;
+    return this.tarjetas()
+      .filter((t) => !this.areaAbierta() || t.nombre === this.areaAbierta())
+      .map((t) => ({
+        ...t,
+        filas: [...t.filas].sort((a, b) => {
+          const va = valor(a, col);
+          const vb = valor(b, col);
+          return signo * (va > vb ? 1 : va < vb ? -1 : 0);
+        }),
+      }));
+  });
+
+  readonly totalesVisibles = computed(() => sumar(this.grupos().flatMap((g) => g.filas.map((f) => f.emp))));
+  readonly personasVisibles = computed(() => this.grupos().reduce((n, g) => n + g.filas.length, 0));
+  readonly diasHabiles = computed(() => Math.max(0, ...this.filas().map((f) => f.r.laborables)));
+  readonly puntualidadGeneral = computed(() => {
+    const filas = this.filas();
+    return pct(
+      filas.reduce((s, f) => s + f.r.puntual, 0),
+      filas.reduce((s, f) => s + f.r.laborables, 0),
     );
   });
 
-  readonly areaActiva = computed(
-    () => this.tarjetas().find((t) => t.nombre === this.areaAbierta()) ?? null,
-  );
+  // ---- Grafico 1: puntualidad por area, con semaforo, de mejor a peor ----
+  readonly puntualidadAreas = computed(() => [...this.tarjetas()].sort((a, b) => b.puntualidad - a.puntualidad));
 
-  /** Personas de la tabla visible (area abierta o resultado de busqueda), ordenadas. */
-  readonly personas = computed(() => {
-    const base = this.buscando() ? this.empleados() : (this.areaActiva()?.empleados ?? []);
-    const col = this.orden();
-    const signo = this.ordenDesc() ? -1 : 1;
-    return [...base].sort((a, b) => {
-      const va = valor(a, col);
-      const vb = valor(b, col);
-      return signo * (va > vb ? 1 : va < vb ? -1 : 0);
-    });
+  tono(p: number): string {
+    return p >= 70 ? 'bien' : p >= 50 ? 'atencion' : 'mal';
+  }
+
+  // ---- Grafico 2: la puntualidad de cada dia, contra el mismo periodo del mes pasado ----
+  readonly tendencia = computed(() => {
+    const actual = serieDiaria(this.empleados(), this.hoy);
+    const anterior = serieDiaria(this.empleadosPrev(), this.hoy);
+    const ultimo = actual[actual.length - 1] ?? null;
+    return { actual, anterior, pathActual: trazo(actual), pathAnterior: trazo(anterior), ultimo, puntoY: ultimo ? yDe(ultimo.pct) : 0, puntoX: ultimo ? xDe(ultimo.dia) : 0 };
   });
 
-  readonly totalesVisibles = computed(() => sumar(this.personas()));
+  /** "Octubre" y "Septiembre" para la leyenda del grafico 2. */
+  readonly mesesTendencia = computed(() => {
+    const [d] = this.rango();
+    if (!d) return { actual: '', anterior: '' };
+    const prev = new Date(d.getFullYear(), d.getMonth() - 1, 1);
+    return { actual: nombreMes(d), anterior: nombreMes(prev) };
+  });
+
+  // ---- Grafico 3: quien destaca y quien preocupa ----
+  readonly mejores = computed(() =>
+    this.filas()
+      .filter((f) => f.r.laborables >= 3)
+      .sort((a, b) => b.puntualidad - a.puntualidad || a.r.retrasoMin - b.r.retrasoMin || a.emp.nombre.localeCompare(b.emp.nombre, 'es'))
+      .slice(0, 5),
+  );
+  readonly preocupan = computed(() =>
+    this.filas()
+      .filter((f) => f.r.faltas > 0 || f.r.retrasoMin > 0)
+      .sort((a, b) => b.r.faltas - a.r.faltas || b.r.retrasoMin - a.r.retrasoMin)
+      .slice(0, 5)
+      .map((f) => ({ ...f, motivo: f.r.faltas > 0 ? `${f.r.faltas} ${f.r.faltas === 1 ? 'falta' : 'faltas'}` : `${f.r.retrasoMin} min`, tono: f.r.faltas > 0 ? 'mal' : 'atencion' })),
+  );
 
   // ---- Imprimir por area (el modal de V1, tal cual) ----
-
   readonly modalImprimir = signal(false);
   readonly areasElegidas = signal<Set<string>>(new Set());
   readonly areasDisponibles = computed(() => this.tarjetas().map((t) => t.nombre));
@@ -266,18 +248,11 @@ export class Reportes implements OnInit {
       const s = sucursales.find((x) => x.codigo === codigo);
       if (s) this.sucursalId.set(s.id);
     }
-
     await this.generar();
-    // Al volver a un area abierta, la tabla queda a la vista, no arriba del todo.
-    if (this.areaAbierta()) {
-      requestAnimationFrame(() =>
-        document.getElementById('panel-personas')?.scrollIntoView({ block: 'start' }),
-      );
-    }
   }
 
   /**
-   * Escribe filtros y area abierta en la URL sin sumar entradas al historial:
+   * Escribe filtros y area elegida en la URL sin sumar entradas al historial:
    * la pagina de reportes es una sola entrada, siempre con su ultimo estado.
    */
   private sincronizarUrl(): void {
@@ -291,7 +266,6 @@ export class Reportes implements OnInit {
         dispositivoId: f['dispositivoId'] ?? null,
         q: f['q'] ?? null,
         area: this.areaAbierta() ?? null,
-        // el codigo del dashboard ya se tradujo a sucursalId
         sucursal: null,
       },
       replaceUrl: true,
@@ -307,9 +281,7 @@ export class Reportes implements OnInit {
 
   mesPasado(): void {
     const hoy = new Date();
-    const primero = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
-    const ultimo = new Date(hoy.getFullYear(), hoy.getMonth(), 0);
-    this.rango.set([primero, ultimo]);
+    this.rango.set([new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1), new Date(hoy.getFullYear(), hoy.getMonth(), 0)]);
     void this.generar();
   }
 
@@ -319,10 +291,18 @@ export class Reportes implements OnInit {
     if (!d || !h) return null;
     const hoy = new Date();
     if (mismoDia(d, primerDiaDelMes()) && mismoDia(h, hoy)) return 'mes';
-    const primero = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
-    const ultimo = new Date(hoy.getFullYear(), hoy.getMonth(), 0);
-    if (mismoDia(d, primero) && mismoDia(h, ultimo)) return 'anterior';
+    if (mismoDia(d, new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1)) && mismoDia(h, new Date(hoy.getFullYear(), hoy.getMonth(), 0))) return 'anterior';
     return null;
+  });
+
+  /** "1 – 23 oct 2026" */
+  readonly periodoTexto = computed(() => {
+    const [d, h] = this.rango();
+    if (!d || !h) return '';
+    const mesCorto = (x: Date) => nombreMes(x).slice(0, 3).toLowerCase();
+    return d.getMonth() === h.getMonth() && d.getFullYear() === h.getFullYear()
+      ? `${d.getDate()} – ${h.getDate()} ${mesCorto(h)} ${h.getFullYear()}`
+      : `${d.getDate()} ${mesCorto(d)} – ${h.getDate()} ${mesCorto(h)} ${h.getFullYear()}`;
   });
 
   cambiarRango(r: Date[] | null): void {
@@ -353,20 +333,10 @@ export class Reportes implements OnInit {
     void this.generar();
   }
 
-  limpiarBusqueda(): void {
-    this.busqueda.set('');
-    void this.generar();
-  }
-
-  // ---- Tarjetas y tabla ----
+  // ---- Areas y tabla ----
 
   alternarArea(nombre: string): void {
     this.areaAbierta.set(this.areaAbierta() === nombre ? null : nombre);
-    this.sincronizarUrl();
-  }
-
-  cerrarArea(): void {
-    this.areaAbierta.set(null);
     this.sincronizarUrl();
   }
 
@@ -384,20 +354,15 @@ export class Reportes implements OnInit {
     return this.ordenDesc() ? '▼' : '▲';
   }
 
-  iniciales(nombre: string): string {
-    const partes = nombre.split(/[\s.]+/).filter(Boolean);
-    return ((partes[0]?.[0] ?? '') + (partes[1]?.[0] ?? '')).toUpperCase() || '?';
-  }
-
   /** Ancho (%) de cada tramo de la barra apilada de una tarjeta. */
   tramo(d: Distribucion, clave: keyof Distribucion): number {
     const total = d.puntual + d.retraso + d.falta + d.revisar + d.permiso;
     return total ? (100 * d[clave]) / total : 0;
   }
 
-  porcentaje(parte: number): number {
-    const total = this.totalDias();
-    return total ? Math.round((100 * parte) / total) : 0;
+  /** "Asesora Comercial · LPZ" debajo del nombre (el area ya es el grupo). */
+  detalle(e: EmpleadoReporteDto): string {
+    return [e.cargo?.trim(), e.sucursal].filter((x): x is string => !!x).join(' · ');
   }
 
   /** Abre el perfil del empleado conservando el periodo elegido. */
@@ -432,13 +397,7 @@ export class Reportes implements OnInit {
     const sel = this.areasElegidas();
     return this.tarjetas()
       .filter((t) => sel.has(t.nombre))
-      .reduce((n, t) => n + t.empleados.length, 0);
-  }
-
-  /** Las fichas de una sola area, desde el panel abierto. */
-  imprimirArea(nombre: string): void {
-    this.areasElegidas.set(new Set([nombre]));
-    this.generarPdf();
+      .reduce((n, t) => n + t.filas.length, 0);
   }
 
   /** Abre la vista de impresion en otra pestania (V1 usaba target=_blank). */
@@ -450,7 +409,7 @@ export class Reportes implements OnInit {
       if (v !== undefined) params.set(k, String(v));
     }
     if (sel.length < this.areasDisponibles().length) {
-      params.set('areaIds', sel.map((a) => (a === 'Sin area' ? 'none' : a)).join(','));
+      params.set('areaIds', sel.map((a) => (a === 'Sin área' ? 'none' : a)).join(','));
     }
     this.modalImprimir.set(false);
     window.open(`/reportes/imprimir?${params.toString()}`, '_blank');
@@ -472,11 +431,19 @@ export class Reportes implements OnInit {
     if (!desde || !hasta) return;
     this.cargando.set(true);
     try {
-      const r = await this.api.get<{ empleados: EmpleadoReporteDto[] }>('/reportes', this.filtros());
+      const filtros = this.filtros();
+      const [r, prev] = await Promise.all([
+        this.api.get<{ empleados: EmpleadoReporteDto[] }>('/reportes', filtros),
+        // El mismo periodo un mes atras, para la tendencia; si falla, el grafico va sin la linea gris.
+        this.api
+          .get<{ empleados: EmpleadoReporteDto[] }>('/reportes', { ...filtros, desde: iso(unMesAtras(desde)), hasta: iso(unMesAtras(hasta)) })
+          .catch(() => ({ empleados: [] as EmpleadoReporteDto[] })),
+      ]);
       this.empleados.set(r.empleados);
+      this.empleadosPrev.set(prev.empleados);
       this.generado.set(true);
-      // Si el area abierta ya no esta en el resultado, se cierra sola.
-      if (this.areaAbierta() && !r.empleados.some((e) => (e.area ?? 'Sin area') === this.areaAbierta())) {
+      // Si el area elegida ya no esta en el resultado, se suelta sola.
+      if (this.areaAbierta() && !r.empleados.some((e) => (e.area ?? 'Sin área') === this.areaAbierta())) {
         this.areaAbierta.set(null);
       }
       this.sincronizarUrl();
@@ -494,9 +461,7 @@ export class Reportes implements OnInit {
       for (const [k, v] of Object.entries(this.filtros())) {
         if (v !== undefined) params.set(k, String(v));
       }
-      const res = await fetch(`/api/v1/reportes/excel?${params.toString()}`, {
-        credentials: 'include',
-      });
+      const res = await fetch(`/api/v1/reportes/excel?${params.toString()}`, { credentials: 'include' });
       if (!res.ok) throw new Error('descarga');
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -511,28 +476,24 @@ export class Reportes implements OnInit {
       this.descargando.set(false);
     }
   }
-
-  /** Color de la paleta chart (docs/05 § 1), leido del tema para que Chart.js lo use. */
-  private color(n: number): string {
-    const v = getComputedStyle(document.documentElement).getPropertyValue(`--color-chart-${n}`);
-    return v.trim() || '#004ab1';
-  }
 }
 
-function valor(e: EmpleadoReporteDto, col: OrdenCol): string | number {
+function valor(f: FilaRep, col: OrdenCol): string | number {
   switch (col) {
+    case 'puntualidad':
+      return f.puntualidad;
     case 'faltas':
-      return e.resumen.faltas;
+      return f.r.faltas;
     case 'dias':
-      return e.resumen.diasConMarca;
+      return f.emp.resumen.diasConMarca;
     case 'retraso':
-      return e.resumen.retrasoMinutos;
+      return f.r.retrasoMin;
     case 'saleAntes':
-      return e.resumen.salidaTempranoMinutos;
+      return f.emp.resumen.salidaTempranoMinutos;
     case 'horas':
-      return e.resumen.horasTrabajadas;
+      return f.r.horas;
     default:
-      return e.nombre.toLowerCase();
+      return f.emp.nombre.toLowerCase();
   }
 }
 
@@ -548,23 +509,11 @@ function sumar(lista: EmpleadoReporteDto[]): Totales {
       diasLaborables: t.diasLaborables + e.resumen.diasLaborables,
       diasConMarca: t.diasConMarca + e.resumen.diasConMarca,
     }),
-    {
-      empleados: 0,
-      faltas: 0,
-      retrasoMin: 0,
-      saleAntesMin: 0,
-      horas: 0,
-      revisar: 0,
-      diasLaborables: 0,
-      diasConMarca: 0,
-    },
+    { empleados: 0, faltas: 0, retrasoMin: 0, saleAntesMin: 0, horas: 0, revisar: 0, diasLaborables: 0, diasConMarca: 0 },
   );
 }
 
-/**
- * Clasifica cada dia laborable (o con permiso) de la lista. El mismo criterio
- * que usa el timesheet para pintar sus celdas, para que los dos cuenten igual.
- */
+/** Clasifica cada dia laborable (o con permiso): el mismo criterio que pinta las celdas del Timesheet. */
 function distribuir(lista: EmpleadoReporteDto[]): Distribucion {
   const d: Distribucion = { puntual: 0, retraso: 0, falta: 0, revisar: 0, permiso: 0 };
   for (const e of lista) {
@@ -578,6 +527,35 @@ function distribuir(lista: EmpleadoReporteDto[]): Distribucion {
     }
   }
   return d;
+}
+
+/** La puntualidad de cada dia del periodo (puntuales entre los que debian trabajar), hasta hoy. */
+function serieDiaria(lista: EmpleadoReporteDto[], hoy: string): PuntoTendencia[] {
+  const porDia = new Map<string, { puntual: number; total: number }>();
+  for (const e of lista) {
+    for (const d of e.dias) {
+      if (d.fecha > hoy || !d.laborable || d.permiso || d.feriadoNombre) continue;
+      const acc = porDia.get(d.fecha) ?? { puntual: 0, total: 0 };
+      acc.total++;
+      if (!d.revisar && d.nMarcas > 0 && d.retrasoMin === 0) acc.puntual++;
+      porDia.set(d.fecha, acc);
+    }
+  }
+  return [...porDia.entries()]
+    .filter(([, v]) => v.total > 0)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([fecha, v]) => ({ dia: Number(fecha.slice(8, 10)), pct: pct(v.puntual, v.total) }));
+}
+
+// El grafico 2 se dibuja en un SVG de 600 x 150: el dia del mes en x, el porcentaje en y.
+function xDe(dia: number): number {
+  return 12 + ((dia - 1) * 576) / 30;
+}
+function yDe(p: number): number {
+  return 12 + ((100 - p) * 126) / 100;
+}
+function trazo(serie: PuntoTendencia[]): string {
+  return serie.map((p, i) => `${i === 0 ? 'M' : 'L'}${xDe(p.dia).toFixed(1)},${yDe(p.pct).toFixed(1)}`).join(' ');
 }
 
 function iso(d: Date): string {
@@ -595,10 +573,15 @@ function mismoDia(a: Date, b: Date): boolean {
   return iso(a) === iso(b);
 }
 
-function etiquetaFecha(fecha: string): string {
-  const dias = ['Domingo', 'Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes', 'Sabado'];
-  const d = new Date(`${fecha}T00:00:00`);
-  return `${dias[d.getDay()]} ${d.getDate()}`;
+/** El mismo dia un mes atras; si ese mes es mas corto, el ultimo dia. */
+function unMesAtras(d: Date): Date {
+  const ultimo = new Date(d.getFullYear(), d.getMonth(), 0).getDate();
+  return new Date(d.getFullYear(), d.getMonth() - 1, Math.min(d.getDate(), ultimo));
+}
+
+function nombreMes(d: Date): string {
+  const meses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  return meses[d.getMonth()] ?? '';
 }
 
 function primerDiaDelMes(): Date {

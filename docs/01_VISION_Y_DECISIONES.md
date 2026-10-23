@@ -4447,3 +4447,43 @@ tres firmas; faltaba la del mes por área.
 igual que la pantalla. No hay nombre del jefe debajo de la línea (se firma
 sobre "Jefe de área · nombre del área"); si se quiere el nombre, sale del
 organigrama. Se imprime desde el navegador ("Guardar como PDF" para archivar).
+
+## ADR-090 · Reportes a toda la pantalla, con tres gráficos de desempeño y la gente siempre a la vista (2026-10-23)
+
+**Contexto.** El tablero por área (ADR-081 y anteriores) iba centrado a 1100 px
+con media pantalla vacía, los filtros de sucursal eran pastillas y para ver a
+las personas había que abrir un área. Tras el Timesheet nuevo (ADR-087) el
+usuario pidió "mejoremos Reportes con el estilo que vamos manejando" y, de dos
+bocetos, eligió el B (las áreas como columna a la izquierda y la gente a la
+derecha) con los gráficos 1, 2 y 3 de seis propuestos.
+
+**Decisión.**
+- **Toda la pantalla y la barra del Timesheet**: Este mes / Mes pasado / rango
+  libre en un mismo control, sucursal y biométrico como selectores (no
+  pastillas), buscar por nombre o ID, Imprimir por área y Exportar Excel.
+- **Tres gráficos arriba**, sin librería (barras y SVG propios):
+  1. *Puntualidad por área* en barras horizontales con semáforo (verde desde
+     70 %, naranja desde 50 %, rojo abajo), de mejor a peor; tocar una filtra.
+  2. *Tendencia del período*: la puntualidad de cada día como línea, con el
+     mismo período del mes pasado en gris punteado (segunda consulta a
+     `/reportes` un mes atrás; si falla, la línea gris no va).
+  3. *Quién destaca y quién preocupa*: las cinco personas más puntuales y las
+     cinco con más faltas o retraso, con foto; tocar lleva a la ficha.
+  El donut y "Faltas por día" se retiraron: lo que decían lo dicen ahora el
+  pie (puntualidad general) y los gráficos 1 y 2.
+- **Las áreas a la izquierda**, de peor a mejor asistencia, con la barra
+  apilada y sus tres cifras; una elegida filtra la tabla y queda resaltada.
+  **La gente a la derecha, siempre**: agrupada por área con subtotales, foto,
+  nombre y "Cargo · Sucursal", puntualidad con barra, faltas, días con marca,
+  retraso (y cuántas veces), sale antes, horas contra esperadas y "Ver ficha".
+  Se ordena por cualquier columna dentro de cada área.
+- **Mismos números que el Timesheet**: la puntualidad y el resumen por persona
+  salen de `timesheet-datos.ts` (`resumir`), así las dos pantallas coinciden.
+  Asistencia, faltas y horas de los subtotales siguen saliendo del `resumen`
+  de la API.
+- La impresión por área (`/reportes/imprimir`), el Excel y el estado en la URL
+  (período, filtros, área elegida) se conservan tal cual.
+
+**Consecuencias.** `primeng/chart` ya no se usa en Reportes. Los gráficos 4, 5
+y 6 propuestos (mapa de calor semana × día, hora de llegada, contra el mes
+pasado en cifras) quedan para el Dashboard si se piden.

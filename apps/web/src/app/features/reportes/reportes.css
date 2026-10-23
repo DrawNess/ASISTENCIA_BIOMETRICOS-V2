@@ -1,0 +1,678 @@
+/* Reporte de asistencia (ADR-090): toda la pantalla, con el estilo del Timesheet. */
+.rp-v2 {
+  --azul: #0b4db5;
+  --marino: #00123c;
+  --tinta: #25262b;
+  --gris: #6e6d73;
+  --gris-claro: #9a9aa3;
+  --borde: #e8e6e1;
+  --linea: #f0efeb;
+  --superficie: #fff;
+  --fondo-suave: #fbfbfd;
+  --verde: #2e9d4f;
+  --naranja: #c96a0f;
+  --rojo: #b03030;
+  padding: 2px 0 10px;
+  color: var(--tinta);
+  font-family: 'Nunito Sans', system-ui, sans-serif;
+}
+
+/* ---------- cabecera y herramientas ---------- */
+.rp-cab {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.rp-v2 h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  color: var(--marino);
+}
+.rp-sub {
+  margin: 4px 0 0;
+  max-width: 720px;
+  font-size: 14px;
+  color: var(--gris);
+}
+.rp-herr {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.rp-seg,
+.rp-campo,
+.rp-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  background: var(--superficie);
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--tinta);
+}
+.rp-seg {
+  padding: 0 4px;
+  gap: 2px;
+}
+.rp-seg button {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font: inherit;
+  font-weight: 800;
+  color: var(--gris);
+  cursor: pointer;
+}
+.rp-seg button.on {
+  background: var(--azul);
+  color: #fff;
+}
+.rp-seg .rp-fechas .p-datepicker-input {
+  width: 170px;
+  height: 32px;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  font-weight: 800;
+  color: var(--marino);
+  padding-left: 8px;
+}
+.rp-seg .rp-fechas .p-datepicker-dropdown {
+  height: 32px;
+  border: 0;
+  background: transparent;
+  color: var(--gris);
+}
+.rp-campo {
+  padding: 0 6px 0 14px;
+  color: var(--gris);
+  font-weight: 700;
+}
+.rp-campo .p-select {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  min-width: 120px;
+}
+.rp-campo .p-select-label {
+  font-weight: 800;
+  color: var(--tinta);
+  padding-left: 2px;
+}
+.rp-busca {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.rp-busca .pi {
+  position: absolute;
+  left: 13px;
+  font-size: 13px;
+  color: var(--gris-claro);
+  pointer-events: none;
+}
+.rp-busca input {
+  height: 42px;
+  width: 240px;
+  padding-left: 36px;
+  border-radius: 12px;
+  border-color: var(--borde);
+  font-size: 14px;
+}
+.rp-btn {
+  padding: 0 16px;
+  border-color: var(--azul);
+  color: var(--azul);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.rp-btn.primario {
+  background: var(--azul);
+  color: #fff;
+}
+.rp-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.rp-vacio {
+  margin: 0;
+  padding: 48px 0;
+  text-align: center;
+  color: var(--gris);
+}
+.rp-nota {
+  margin: 0;
+  font-size: 13px;
+  color: var(--gris);
+}
+
+/* ---------- los tres graficos ---------- */
+.rp-graficos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.rp-card {
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: 18px;
+  padding: 18px 20px;
+  min-width: 0;
+}
+.rp-card h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--marino);
+}
+.rp-card > p {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: var(--gris);
+}
+
+/* ① barras horizontales con semaforo */
+.rp-hb {
+  display: grid;
+  gap: 8px;
+}
+.rp-hb button {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr) 52px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  padding: 2px 4px;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.rp-hb button:hover,
+.rp-hb button.on {
+  background: #f4f7fc;
+}
+.rp-hb .n {
+  font-weight: 800;
+  color: var(--marino);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-hb i {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: #edeff5;
+  overflow: hidden;
+}
+.rp-hb i b {
+  display: block;
+  height: 100%;
+}
+.rp-hb .v {
+  text-align: right;
+  font-weight: 900;
+}
+.rp-v2 .bien {
+  color: var(--verde);
+}
+.rp-v2 .atencion {
+  color: #e8871e;
+}
+.rp-v2 .mal {
+  color: var(--rojo);
+}
+.rp-hb b.bien {
+  background: var(--verde);
+}
+.rp-hb b.atencion {
+  background: #e8871e;
+}
+.rp-hb b.mal {
+  background: #c0392b;
+}
+
+/* ② la linea del periodo contra el mes pasado */
+.rp-linea {
+  display: block;
+  width: 100%;
+  height: 150px;
+}
+.rp-linea line {
+  stroke: #eef0f5;
+  stroke-width: 1;
+}
+.rp-linea path {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.rp-linea path.act {
+  stroke: var(--azul);
+  stroke-width: 3;
+}
+.rp-linea path.ant {
+  stroke: #c9cbd3;
+  stroke-width: 2.5;
+  stroke-dasharray: 5 4;
+}
+.rp-linea circle {
+  fill: var(--azul);
+}
+.rp-linea-ejes {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -150px;
+  height: 150px;
+  flex-direction: column;
+  pointer-events: none;
+  font-size: 10px;
+  color: var(--gris-claro);
+  padding: 6px 0;
+}
+.rp-ley {
+  display: flex;
+  gap: 16px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--gris);
+}
+.rp-ley span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rp-ley i {
+  width: 12px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--azul);
+}
+.rp-ley i.ant {
+  background: #c9cbd3;
+}
+
+/* ③ quien destaca y quien preocupa */
+.rp-rk {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+/* cada columna puede achicarse: los nombres formales son largos y van con puntos suspensivos */
+.rp-rk > div,
+.rp-rk ul,
+.rp-rk li {
+  min-width: 0;
+}
+.rp-rk h4 {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--gris);
+}
+.rp-rk ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.rp-rk li button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  padding: 2px 4px;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.rp-rk li button:hover {
+  background: #f4f7fc;
+}
+.rp-rk li span {
+  flex: 1;
+  min-width: 0;
+  font-weight: 800;
+  color: var(--marino);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-rk li em {
+  flex: none;
+  font-size: 12.5px;
+  font-style: normal;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+/* ---------- las areas a la izquierda, la gente a la derecha ---------- */
+.rp-dos {
+  display: grid;
+  grid-template-columns: 330px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.rp-areas {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: sticky;
+  top: 12px;
+}
+.rp-area {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--borde);
+  border-left: 4px solid;
+  border-radius: 14px;
+  background: var(--superficie);
+  padding: 14px 16px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rp-area:hover {
+  border-color: #c8d4ea;
+  border-left-color: inherit;
+}
+.rp-area.on {
+  outline: 2px solid var(--azul);
+  outline-offset: -1px;
+}
+.rp-area > b {
+  display: block;
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--marino);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-area > small {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gris);
+}
+.rp-area .st {
+  display: flex;
+  height: 6px;
+  margin: 10px 0;
+  border-radius: 3px;
+  background: #edeff5;
+  overflow: hidden;
+}
+.rp-area .st i {
+  display: block;
+  height: 100%;
+}
+.rp-area .st .ok {
+  background: var(--verde);
+}
+.rp-area .st .ret {
+  background: #e8871e;
+}
+.rp-area .st .aus {
+  background: #e57373;
+}
+.rp-area .st .rev {
+  background: #f5c842;
+}
+.rp-area .st .perm {
+  background: var(--azul);
+}
+.rp-area .n {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--gris);
+}
+.rp-area .n span:last-child {
+  text-align: right;
+}
+.rp-area .n b {
+  display: block;
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--marino);
+}
+.rp-area .n b small {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gris);
+}
+.rp-area .n b.mal {
+  color: var(--rojo);
+}
+.rp-area .n b.ret {
+  color: var(--naranja);
+}
+.rp-todas {
+  border: 1px dashed var(--borde);
+  border-radius: 12px;
+  background: transparent;
+  padding: 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--azul);
+  cursor: pointer;
+}
+
+/* la tabla */
+.rp-tabla {
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: 18px;
+  overflow: hidden;
+}
+.rp-tabla table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+.rp-tabla th,
+.rp-tabla td {
+  padding: 0 12px;
+  text-align: right;
+  font-size: 13px;
+  vertical-align: middle;
+}
+.rp-tabla thead th {
+  height: 48px;
+  background: var(--fondo-suave);
+  border-bottom: 1px solid var(--borde);
+  color: var(--gris);
+  font-size: 12px;
+  font-weight: 800;
+}
+.rp-tabla thead th button {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.rp-tabla thead th button:hover {
+  color: var(--azul);
+}
+.rp-tabla th.per,
+.rp-tabla td.per {
+  width: 320px;
+  text-align: left;
+  padding-left: 18px;
+}
+.rp-tabla th.acc,
+.rp-tabla td.acc {
+  width: 110px;
+}
+.rp-tabla tbody tr.rp-fila {
+  height: 58px;
+  cursor: pointer;
+}
+.rp-tabla tbody td {
+  border-bottom: 1px solid var(--linea);
+}
+.rp-tabla tbody tr.rp-fila:hover td {
+  background: #f4f7fc;
+}
+.rp-tabla .p {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.rp-tabla .pt {
+  min-width: 0;
+}
+.rp-tabla .p .n {
+  display: block;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--marino);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-tabla .p .d {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--gris);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-tabla td.v b {
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--marino);
+}
+.rp-tabla td.v b.mal {
+  color: var(--rojo);
+}
+.rp-tabla td.v b.ret {
+  color: var(--naranja);
+}
+.rp-tabla td.v small {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--gris-claro);
+}
+.rp-tabla .pbar {
+  display: inline-block;
+  width: 80px;
+  height: 6px;
+  margin-left: 8px;
+  border-radius: 3px;
+  background: #edeff5;
+  overflow: hidden;
+  vertical-align: middle;
+}
+.rp-tabla .pbar i {
+  display: block;
+  height: 100%;
+  background: var(--verde);
+}
+.rp-tabla .lnk {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--azul);
+  white-space: nowrap;
+}
+.rp-tabla tr.rp-grupo td {
+  height: 46px;
+  background: var(--fondo-suave);
+  border-top: 1px solid var(--borde);
+  border-bottom: 1px solid var(--borde);
+}
+.rp-tabla .g {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--marino);
+}
+.rp-tabla .g i {
+  width: 4px;
+  height: 22px;
+  border-radius: 2px;
+}
+.rp-tabla .g span {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gris);
+}
+.rp-tabla td.t {
+  font-size: 12.5px;
+  color: var(--gris);
+}
+.rp-tabla td.t b {
+  margin-left: 16px;
+  font-weight: 800;
+  color: var(--marino);
+}
+.rp-tabla tfoot td {
+  height: 48px;
+  background: var(--fondo-suave);
+  border-top: 1px solid var(--borde);
+  font-weight: 800;
+  color: var(--marino);
+}
+
+/* ---------- pie ---------- */
+.rp-pie {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--gris);
+}
+.rp-pie b {
+  color: var(--marino);
+}
+
+@media (max-width: 1300px) {
+  .rp-graficos {
+    grid-template-columns: 1fr;
+  }
+  .rp-dos {
+    grid-template-columns: 1fr;
+  }
+  .rp-areas {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  }
+}

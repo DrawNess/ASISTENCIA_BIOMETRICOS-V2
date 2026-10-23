@@ -1,437 +1,221 @@
-<div class="mb-4 flex flex-wrap items-end justify-between gap-3">
-  <div>
-    <h1>Reporte de asistencia</h1>
-    <p class="text-gx-muted text-sm">
-      Cómo fue el período, área por área. Abre un área para ver a cada persona y entra a su ficha para
-      el detalle día por día.
-    </p>
-  </div>
-  <div class="flex flex-wrap gap-2">
-    <p-button
-      label="Excel"
-      icon="pi pi-file-excel"
-      severity="secondary"
-      [outlined]="true"
-      [loading]="descargando()"
-      [disabled]="totalEmpleados() === 0"
-      (onClick)="descargarExcel()"
-    />
-    <p-button
-      label="Imprimir por area"
-      icon="pi pi-print"
-      severity="secondary"
-      [outlined]="true"
-      [disabled]="totalEmpleados() === 0"
-      (onClick)="abrirImprimir()"
-    />
-  </div>
-</div>
-
-<!-- Barra de filtros: cada cambio recarga, no hay "Aplicar" -->
-<div class="gx-card mb-4 flex flex-wrap items-center gap-x-5 gap-y-3 py-3!">
-  <div class="flex flex-wrap items-center gap-2">
-    <span class="text-gx-muted text-xs font-semibold uppercase">Periodo</span>
-    <div class="border-gx-border inline-flex overflow-hidden rounded-lg border text-sm">
-      <button
-        type="button"
-        class="hover:bg-gx-hover border-gx-border border-r px-3 py-1.5"
-        [class.bg-gx-active]="atajo() === 'mes'"
-        [class.text-gx-primary]="atajo() === 'mes'"
-        [class.font-semibold]="atajo() === 'mes'"
-        (click)="esteMes()"
-      >
-        Este mes
-      </button>
-      <button
-        type="button"
-        class="hover:bg-gx-hover px-3 py-1.5"
-        [class.bg-gx-active]="atajo() === 'anterior'"
-        [class.text-gx-primary]="atajo() === 'anterior'"
-        [class.font-semibold]="atajo() === 'anterior'"
-        (click)="mesPasado()"
-      >
-        Mes pasado
-      </button>
+<div class="rp-v2">
+  <header class="rp-cab">
+    <div>
+      <h1>Reporte de asistencia</h1>
+      <p class="rp-sub">Cómo fue el período, área por área, con cada persona a la vista. Toca un área para quedarte solo con ella; toca a alguien para ir a su ficha.</p>
     </div>
-    <p-datepicker
-      [ngModel]="rango()"
-      (ngModelChange)="cambiarRango($event)"
-      selectionMode="range"
-      dateFormat="dd/mm/yy"
-      [readonlyInput]="true"
-      [showIcon]="true"
-      styleClass="w-56"
-    />
-  </div>
-
-  <div class="flex flex-wrap items-center gap-2">
-    <span class="text-gx-muted text-xs font-semibold uppercase">Sucursal</span>
-    <div class="border-gx-border inline-flex flex-wrap overflow-hidden rounded-lg border text-sm">
-      <button
-        type="button"
-        class="hover:bg-gx-hover border-gx-border border-r px-3 py-1.5"
-        [class.bg-gx-active]="sucursalId() === null"
-        [class.text-gx-primary]="sucursalId() === null"
-        [class.font-semibold]="sucursalId() === null"
-        (click)="elegirSucursal(null)"
-      >
-        Todas
-      </button>
-      @for (s of sucursales(); track s.id; let ultima = $last) {
-        <button
-          type="button"
-          class="hover:bg-gx-hover px-3 py-1.5"
-          [class.border-r]="!ultima"
-          [class.border-gx-border]="!ultima"
-          [class.bg-gx-active]="sucursalId() === s.id"
-          [class.text-gx-primary]="sucursalId() === s.id"
-          [class.font-semibold]="sucursalId() === s.id"
-          [title]="s.nombre"
-          (click)="elegirSucursal(s.id)"
-        >
-          {{ s.codigo }}
-        </button>
-      }
-    </div>
-  </div>
-
-  @if (equipos().length > 1) {
-    <p-select
-      appendTo="body"
-      [ngModel]="dispositivoId()"
-      (ngModelChange)="cambiarEquipo($event)"
-      [options]="equipos()"
-      optionLabel="nombre"
-      optionValue="id"
-      [showClear]="true"
-      placeholder="Todos los biometricos"
-      styleClass="min-w-48"
-    />
-  }
-
-  <div class="ml-auto flex items-center gap-1">
-    <input
-      pInputText
-      class="w-52"
-      placeholder="Buscar por nombre o ID"
-      [ngModel]="busqueda()"
-      (ngModelChange)="escribirBusqueda($event)"
-      (keyup.enter)="buscarAhora()"
-    />
-    @if (buscando()) {
-      <p-button icon="pi pi-times" [text]="true" [rounded]="true" (onClick)="limpiarBusqueda()" />
-    }
-  </div>
-</div>
-
-<!-- Elegir areas a imprimir (como el modal de V1) -->
-<p-dialog
-  header="Imprimir por area"
-  [visible]="modalImprimir()"
-  (visibleChange)="modalImprimir.set($event)"
-  [modal]="true"
-  [style]="{ width: '26rem' }"
-  [draggable]="false"
->
-  <p class="text-gx-muted mb-3 text-sm">
-    Se genera la ficha de cada empleado de las areas elegidas, una hoja por mes.
-  </p>
-  <div class="mb-3 flex gap-2">
-    <p-button label="Todas" size="small" [text]="true" (onClick)="todasLasAreas(true)" />
-    <p-button label="Ninguna" size="small" [text]="true" (onClick)="todasLasAreas(false)" />
-  </div>
-  <div class="flex max-h-72 flex-col gap-2 overflow-y-auto">
-    @for (a of areasDisponibles(); track a) {
-      <label class="hover:bg-gx-active flex cursor-pointer items-center gap-2 rounded px-2 py-1">
-        <p-checkbox
-          [binary]="true"
-          [ngModel]="areasElegidas().has(a)"
-          (ngModelChange)="alternarAreaImpresion(a)"
-          [ngModelOptions]="{ standalone: true }"
-        />
-        <span class="text-sm">{{ a }}</span>
+    <div class="rp-herr">
+      <div class="rp-seg">
+        <button type="button" [class.on]="atajo() === 'mes'" (click)="esteMes()">Este mes</button>
+        <button type="button" [class.on]="atajo() === 'anterior'" (click)="mesPasado()">Mes pasado</button>
+        <p-datepicker [ngModel]="rango()" (ngModelChange)="cambiarRango($event)" selectionMode="range" dateFormat="dd/mm/yy" [readonlyInput]="true" [showIcon]="true" appendTo="body" styleClass="rp-fechas" />
+      </div>
+      <label class="rp-campo">
+        <span>Sucursal</span>
+        <p-select appendTo="body" [ngModel]="sucursalId()" (ngModelChange)="elegirSucursal($event)" [options]="sucursales()" optionLabel="nombre" optionValue="id" [showClear]="true" placeholder="Todas" />
       </label>
-    }
-  </div>
-  <ng-template #footer>
-    <span class="text-gx-muted mr-auto text-xs">{{ empleadosElegidos() }} empleados</span>
-    <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="modalImprimir.set(false)" />
-    <p-button
-      label="Generar"
-      icon="pi pi-print"
-      [disabled]="empleadosElegidos() === 0"
-      (onClick)="generarPdf()"
-    />
-  </ng-template>
-</p-dialog>
+      @if (equipos().length > 1) {
+        <label class="rp-campo">
+          <span>Biométrico</span>
+          <p-select appendTo="body" [ngModel]="dispositivoId()" (ngModelChange)="cambiarEquipo($event)" [options]="equipos()" optionLabel="nombre" optionValue="id" [showClear]="true" placeholder="Todos" />
+        </label>
+      }
+      <label class="rp-busca">
+        <i class="pi pi-search" aria-hidden="true"></i>
+        <input pInputText type="search" placeholder="Buscar por nombre o ID…" [ngModel]="busqueda()" (ngModelChange)="escribirBusqueda($event)" (keyup.enter)="buscarAhora()" />
+      </label>
+      <button type="button" class="rp-btn" [disabled]="totalEmpleados() === 0" (click)="abrirImprimir()"><i class="pi pi-print" aria-hidden="true"></i> Imprimir por área</button>
+      <button type="button" class="rp-btn primario" [disabled]="totalEmpleados() === 0 || descargando()" (click)="descargarExcel()"><i class="pi pi-file-excel" aria-hidden="true"></i> {{ descargando() ? 'Generando…' : 'Exportar Excel' }}</button>
+    </div>
+  </header>
 
-@if (cargando() && totalEmpleados() === 0) {
-  <div class="gx-card text-gx-muted py-12 text-center">Generando reporte...</div>
-} @else if (totalEmpleados() === 0) {
-  <div class="gx-card text-gx-muted py-12 text-center">
-    {{
-      generado()
-        ? 'Sin empleados en el periodo/filtro elegido'
-        : 'Elige un periodo y genera el reporte'
-    }}
-  </div>
-} @else {
-  <div [class.opacity-60]="cargando()" class="transition-opacity">
-    <!-- Como fue el periodo: donut de dias y faltas por dia -->
-    <div class="mb-4 grid gap-4 lg:grid-cols-[320px_1fr]">
-      <div class="gx-card">
-        <div class="mb-2 flex items-baseline justify-between">
-          <h2>Dias del periodo</h2>
-          <span class="text-gx-muted text-xs tabular-nums">{{ totalDias() }} dias · {{ totalEmpleados() }} personas</span>
+  @if (!generado()) {
+    <p class="rp-vacio">Generando el reporte…</p>
+  } @else if (totalEmpleados() === 0) {
+    <p class="rp-vacio">{{ buscando() ? 'Nadie coincide con la búsqueda.' : 'No hay personas para ese período con esos filtros.' }}</p>
+  } @else {
+    <!-- ① ② ③: el desempeño de un vistazo -->
+    <div class="rp-graficos">
+      <section class="rp-card">
+        <h3>Puntualidad por área</h3>
+        <p>Verde desde 70 %, naranja desde 50 %, rojo abajo. De mejor a peor.</p>
+        <div class="rp-hb">
+          @for (t of puntualidadAreas(); track t.nombre) {
+            <button type="button" [class.on]="areaAbierta() === t.nombre" (click)="alternarArea(t.nombre)" [title]="'Ver solo ' + t.nombre">
+              <span class="n">{{ t.nombre }}</span>
+              <i><b class="{{ tono(t.puntualidad) }}" [style.width.%]="t.puntualidad"></b></i>
+              <span class="v {{ tono(t.puntualidad) }}">{{ t.puntualidad }} %</span>
+            </button>
+          }
         </div>
-        @let d = distribucion();
-        <div class="flex items-center gap-4">
-          <div class="relative size-28 shrink-0">
-            <p-chart type="doughnut" [data]="datosDonut()" [options]="opcionesDonut" />
-            <div class="pointer-events-none absolute inset-0 grid place-items-center">
-              <span class="text-gx-navy text-lg font-bold tabular-nums">{{ porcentaje(d.puntual) }}%</span>
-            </div>
-          </div>
-          <ul class="flex flex-1 flex-col gap-1 text-sm">
-            <li class="flex items-center justify-between gap-2">
-              <span><i class="bg-chart-3 mr-2 inline-block size-2.5 rounded-sm"></i>Puntual</span>
-              <span class="tabular-nums"><b>{{ d.puntual }}</b> <span class="text-gx-muted ml-1 text-xs">{{ porcentaje(d.puntual) }}%</span></span>
-            </li>
-            <li class="flex items-center justify-between gap-2">
-              <span><i class="bg-chart-5 mr-2 inline-block size-2.5 rounded-sm"></i>Con retraso</span>
-              <span class="tabular-nums"><b>{{ d.retraso }}</b> <span class="text-gx-muted ml-1 text-xs">{{ porcentaje(d.retraso) }}%</span></span>
-            </li>
-            <li class="flex items-center justify-between gap-2">
-              <span><i class="bg-chart-8 mr-2 inline-block size-2.5 rounded-sm"></i>Falta</span>
-              <span class="tabular-nums"><b>{{ d.falta }}</b> <span class="text-gx-muted ml-1 text-xs">{{ porcentaje(d.falta) }}%</span></span>
-            </li>
-            <li class="flex items-center justify-between gap-2">
-              <span><i class="bg-chart-4 mr-2 inline-block size-2.5 rounded-sm"></i>A revisar</span>
-              <span class="tabular-nums"><b>{{ d.revisar }}</b> <span class="text-gx-muted ml-1 text-xs">{{ porcentaje(d.revisar) }}%</span></span>
-            </li>
-            @if (d.permiso > 0) {
-              <li class="flex items-center justify-between gap-2">
-                <span><i class="bg-chart-2 mr-2 inline-block size-2.5 rounded-sm"></i>Con permiso</span>
-                <span class="tabular-nums"><b>{{ d.permiso }}</b> <span class="text-gx-muted ml-1 text-xs">{{ porcentaje(d.permiso) }}%</span></span>
-              </li>
+      </section>
+
+      <section class="rp-card">
+        <h3>Tendencia del período</h3>
+        <p>La puntualidad de cada día contra el mismo período del mes pasado: ¿vamos mejor o peor?</p>
+        @let td = tendencia();
+        @if (td.actual.length) {
+          <svg class="rp-linea" viewBox="0 0 600 150" preserveAspectRatio="none" aria-hidden="true">
+            <line x1="12" y1="12" x2="588" y2="12" />
+            <line x1="12" y1="75" x2="588" y2="75" />
+            <line x1="12" y1="138" x2="588" y2="138" />
+            @if (td.anterior.length) {
+              <path class="ant" [attr.d]="td.pathAnterior" />
             }
-          </ul>
-        </div>
-      </div>
+            <path class="act" [attr.d]="td.pathActual" />
+            <circle [attr.cx]="td.puntoX" [attr.cy]="td.puntoY" r="5" />
+          </svg>
+          <div class="rp-linea-ejes"><span>100 %</span><span>50 %</span><span>0 %</span></div>
+          <div class="rp-ley">
+            <span><i class="act"></i>{{ mesesTendencia().actual }}@if (td.ultimo) { · hoy {{ td.ultimo.pct }} %}</span>
+            @if (td.anterior.length) {
+              <span><i class="ant"></i>{{ mesesTendencia().anterior }}</span>
+            }
+          </div>
+        } @else {
+          <p class="rp-nota">Sin días laborables en el período.</p>
+        }
+      </section>
 
-      <div class="gx-card">
-        <div class="mb-2 flex items-baseline justify-between">
-          <h2>Faltas por dia</h2>
-          <span class="text-gx-muted text-xs">
-            <i class="mr-1 inline-block size-2.5 rounded-sm" style="background: #b34343"></i>sabados
-            · <b class="text-gx-danger">{{ totales().faltas }}</b> faltas en el periodo
-          </span>
+      <section class="rp-card">
+        <h3>Quién destaca y quién preocupa</h3>
+        <p>Las personas más puntuales y las que más faltan o llegan tarde.</p>
+        <div class="rp-rk">
+          <div>
+            <h4>Más puntuales</h4>
+            <ul>
+              @for (f of mejores(); track f.emp.empleadoId) {
+                <li><button type="button" (click)="abrirPerfil(f.emp)"><app-avatar [nombre]="f.emp.nombre" [fotoUrl]="f.emp.fotoUrl" [tam]="30" /><span>{{ f.emp.nombre }}</span><em class="bien">{{ f.puntualidad }} %</em></button></li>
+              } @empty {
+                <li class="rp-nota">Nadie todavía.</li>
+              }
+            </ul>
+          </div>
+          <div>
+            <h4>Para conversar</h4>
+            <ul>
+              @for (f of preocupan(); track f.emp.empleadoId) {
+                <li><button type="button" (click)="abrirPerfil(f.emp)"><app-avatar [nombre]="f.emp.nombre" [fotoUrl]="f.emp.fotoUrl" [tam]="30" /><span>{{ f.emp.nombre }}</span><em class="{{ f.tono }}">{{ f.motivo }}</em></button></li>
+              } @empty {
+                <li class="rp-nota">Nadie: ni faltas ni retrasos.</li>
+              }
+            </ul>
+          </div>
         </div>
-        <div class="h-40">
-          <p-chart type="bar" [data]="datosBarras()" [options]="opcionesBarras" />
-        </div>
-      </div>
+      </section>
     </div>
 
-    @if (!buscando()) {
-      <!-- Las areas, de peor a mejor -->
-      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+    <!-- Las areas a la izquierda, la gente a la derecha -->
+    <div class="rp-dos">
+      <aside class="rp-areas">
         @for (t of tarjetas(); track t.nombre) {
-          <button
-            type="button"
-            class="gx-card hover:border-gx-primary/50 border-t-[3px]! text-left transition-colors"
-            [style.border-top-color]="t.color ?? '#d8dee4'"
-            [class.ring-2]="areaAbierta() === t.nombre"
-            [class.ring-gx-primary]="areaAbierta() === t.nombre"
-            (click)="alternarArea(t.nombre)"
-          >
-            <div class="flex items-baseline justify-between gap-2">
-              <span class="text-gx-navy truncate font-semibold">{{ t.nombre }}</span>
-              <span class="text-gx-muted shrink-0 text-xs">
-                {{ t.empleados.length }} {{ t.empleados.length === 1 ? 'persona' : 'personas' }}
-              </span>
+          <button type="button" class="rp-area" [class.on]="areaAbierta() === t.nombre" [style.border-left-color]="t.color || '#d8dee4'" (click)="alternarArea(t.nombre)">
+            <b>{{ t.nombre }}</b>
+            <small>{{ t.filas.length }} {{ t.filas.length === 1 ? 'persona' : 'personas' }}</small>
+            <div class="st">
+              <i class="ok" [style.width.%]="tramo(t.distribucion, 'puntual')"></i>
+              <i class="ret" [style.width.%]="tramo(t.distribucion, 'retraso')"></i>
+              <i class="aus" [style.width.%]="tramo(t.distribucion, 'falta')"></i>
+              <i class="rev" [style.width.%]="tramo(t.distribucion, 'revisar')"></i>
+              <i class="perm" [style.width.%]="tramo(t.distribucion, 'permiso')"></i>
             </div>
-            <div class="bg-gx-border-soft my-2.5 flex h-1.5 overflow-hidden rounded-full">
-              <i class="bg-chart-3 block h-full" [style.width.%]="tramo(t.distribucion, 'puntual')"></i>
-              <i class="bg-chart-5 block h-full" [style.width.%]="tramo(t.distribucion, 'retraso')"></i>
-              <i class="bg-chart-8 block h-full" [style.width.%]="tramo(t.distribucion, 'falta')"></i>
-              <i class="bg-chart-4 block h-full" [style.width.%]="tramo(t.distribucion, 'revisar')"></i>
-              <i class="bg-chart-2 block h-full" [style.width.%]="tramo(t.distribucion, 'permiso')"></i>
-            </div>
-            <div class="flex justify-between text-xs">
-              <span class="text-gx-muted">
-                Asistencia
-                <b class="text-gx-navy block text-base tabular-nums" [class.text-gx-danger]="t.asistencia < 80">
-                  {{ t.asistencia }}%
-                </b>
-              </span>
-              <span class="text-gx-muted">
-                Faltas
-                <b class="text-gx-navy block text-base tabular-nums" [class.text-gx-danger]="t.totales.faltas > 0">
-                  {{ t.totales.faltas }}
-                </b>
-              </span>
-              <span class="text-gx-muted text-right">
-                Retraso
-                <b class="text-gx-navy block text-base tabular-nums" [class.text-chart-5]="t.totales.retrasoMin > 0">
-                  {{ t.totales.retrasoMin }}<span class="text-xs font-normal"> min</span>
-                </b>
-              </span>
+            <div class="n">
+              <span>Asistencia<b [class.mal]="t.asistencia < 80">{{ t.asistencia }} %</b></span>
+              <span>Faltas<b [class.mal]="t.totales.faltas > 0">{{ t.totales.faltas }}</b></span>
+              <span>Retraso<b [class.ret]="t.totales.retrasoMin > 0">{{ t.totales.retrasoMin }}<small> min</small></b></span>
             </div>
           </button>
         }
-      </div>
-    }
+        @if (areaAbierta()) {
+          <button type="button" class="rp-todas" (click)="alternarArea(areaAbierta()!)"><i class="pi pi-times"></i> Ver todas las áreas</button>
+        }
+      </aside>
 
-    <!-- Las personas: del area abierta, o el resultado de la busqueda -->
-    @if (buscando() || areaActiva(); as panel) {
-      @let area = areaActiva();
-      <div id="panel-personas" class="gx-card mt-4 scroll-mt-4 p-0! overflow-hidden">
-        <div class="border-gx-border-soft flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
-          <div class="flex items-center gap-2.5">
-            @if (!buscando() && area) {
-              <span class="inline-block size-3 rounded-full" [style.background]="area.color ?? '#d8dee4'"></span>
-              <h2 class="text-gx-navy">{{ area.nombre }}</h2>
-              <span class="text-gx-muted text-sm">
-                {{ area.empleados.length }} personas ·
-                <b class="text-gx-danger">{{ area.totales.faltas }}</b> faltas ·
-                <b class="text-chart-5">{{ area.totales.retrasoMin }}</b> min de retraso
-              </span>
-            } @else {
-              <h2 class="text-gx-navy">Resultados para "{{ busqueda().trim() }}"</h2>
-              <span class="text-gx-muted text-sm">{{ personas().length }} personas</span>
-            }
-          </div>
-          <div class="flex items-center gap-1">
-            @if (!buscando() && area) {
-              <p-button
-                label="Imprimir fichas del area"
-                icon="pi pi-print"
-                size="small"
-                severity="secondary"
-                [outlined]="true"
-                (onClick)="imprimirArea(area.nombre)"
-              />
-              <p-button icon="pi pi-times" size="small" [text]="true" [rounded]="true" (onClick)="cerrarArea()" />
-            }
-          </div>
-        </div>
-
-        <div class="overflow-x-auto">
-          <table class="w-full text-sm">
-            <thead>
-              <tr class="text-gx-navy bg-gx-active/40 border-gx-border-soft border-b text-xs uppercase">
-                <th class="hover:text-gx-primary cursor-pointer px-4 py-2 text-left" (click)="ordenarPor('nombre')">
-                  Persona {{ flecha('nombre') }}
-                </th>
-                <th class="hover:text-gx-primary cursor-pointer px-3 py-2 text-right" (click)="ordenarPor('faltas')">
-                  Faltas {{ flecha('faltas') }}
-                </th>
-                <th class="hover:text-gx-primary cursor-pointer px-3 py-2 text-right" (click)="ordenarPor('dias')">
-                  Dias {{ flecha('dias') }}
-                </th>
-                <th class="hover:text-gx-primary cursor-pointer px-3 py-2 text-right" (click)="ordenarPor('retraso')">
-                  Retraso (min) {{ flecha('retraso') }}
-                </th>
-                <th class="hover:text-gx-primary cursor-pointer px-3 py-2 text-right" (click)="ordenarPor('saleAntes')">
-                  Sale antes (min) {{ flecha('saleAntes') }}
-                </th>
-                <th class="hover:text-gx-primary cursor-pointer px-3 py-2 text-right" (click)="ordenarPor('horas')">
-                  Horas {{ flecha('horas') }}
-                </th>
-                <th class="px-3 py-2"></th>
+      <div class="rp-tabla">
+        <table>
+          <thead>
+            <tr>
+              <th class="per"><button type="button" (click)="ordenarPor('nombre')">Persona {{ flecha('nombre') }}</button></th>
+              <th><button type="button" (click)="ordenarPor('puntualidad')">Puntualidad {{ flecha('puntualidad') }}</button></th>
+              <th><button type="button" (click)="ordenarPor('faltas')">Faltas {{ flecha('faltas') }}</button></th>
+              <th><button type="button" (click)="ordenarPor('dias')">Días con marca {{ flecha('dias') }}</button></th>
+              <th><button type="button" (click)="ordenarPor('retraso')">Retraso min {{ flecha('retraso') }}</button></th>
+              <th><button type="button" (click)="ordenarPor('saleAntes')">Sale antes min {{ flecha('saleAntes') }}</button></th>
+              <th><button type="button" (click)="ordenarPor('horas')">Horas {{ flecha('horas') }}</button></th>
+              <th class="acc"></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (g of grupos(); track g.nombre) {
+              <tr class="rp-grupo">
+                <td class="per" colspan="4">
+                  <div class="g"><i [style.background]="g.color || '#d8dee4'" aria-hidden="true"></i>{{ g.nombre }} <span>· {{ g.filas.length }} {{ g.filas.length === 1 ? 'persona' : 'personas' }}</span></div>
+                </td>
+                <td class="t" colspan="4">
+                  <b>{{ g.asistencia }} % asistencia</b><b>{{ g.totales.faltas }} {{ g.totales.faltas === 1 ? 'falta' : 'faltas' }}</b><b>{{ g.totales.retrasoMin }} min de retraso</b>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              @for (e of personas(); track e.empleadoId) {
-                <tr
-                  class="border-gx-border-soft hover:bg-gx-hover cursor-pointer border-b last:border-0"
-                  (click)="abrirPerfil(e)"
-                >
-                  <td class="px-4 py-2">
-                    <div class="flex items-center gap-3">
-                      @if (e.fotoUrl) {
-                        <img [src]="e.fotoUrl" [alt]="e.nombre" class="size-9 shrink-0 rounded-full object-cover" />
-                      } @else {
-                        <span
-                          class="bg-gx-active text-gx-primary grid size-9 shrink-0 place-items-center rounded-full text-xs font-bold"
-                        >
-                          {{ iniciales(e.nombre) }}
-                        </span>
-                      }
-                      <div class="min-w-0">
-                        <div class="truncate font-semibold">{{ e.nombre }}</div>
-                        <div class="text-gx-muted text-xs">
-                          <span class="text-gx-primary font-mono font-bold">ID {{ e.pin }}</span>
-                          · {{ e.sucursal }}
-                          @if (buscando() && e.area) {
-                            · {{ e.area }}
-                          }
-                        </div>
-                      </div>
+              @for (f of g.filas; track f.emp.empleadoId) {
+                <tr class="rp-fila" (click)="abrirPerfil(f.emp)">
+                  <td class="per">
+                    <div class="p">
+                      <app-avatar [nombre]="f.emp.nombre" [fotoUrl]="f.emp.fotoUrl" [tam]="38" />
+                      <span class="pt"><span class="n">{{ f.emp.nombre }}</span><span class="d">{{ detalle(f.emp) }}</span></span>
                     </div>
                   </td>
-                  <td
-                    class="px-3 py-2 text-right tabular-nums"
-                    [class.text-gx-danger]="e.resumen.faltas > 0"
-                    [class.font-bold]="e.resumen.faltas > 0"
-                  >
-                    {{ e.resumen.faltas }}
-                  </td>
-                  <td class="px-3 py-2 text-right tabular-nums">
-                    {{ e.resumen.diasConMarca }}<span class="text-gx-muted">/{{ e.resumen.diasLaborables }}</span>
-                  </td>
-                  <td
-                    class="px-3 py-2 text-right tabular-nums"
-                    [class.text-chart-5]="e.resumen.retrasoMinutos > 0"
-                    [class.font-bold]="e.resumen.retrasoMinutos > 0"
-                  >
-                    {{ e.resumen.retrasoMinutos }}
-                    @if (e.resumen.retrasoCantidad > 0) {
-                      <span class="text-gx-muted text-xs font-normal">({{ e.resumen.retrasoCantidad }})</span>
-                    }
-                  </td>
-                  <td
-                    class="px-3 py-2 text-right tabular-nums"
-                    [class.text-chart-5]="e.resumen.salidaTempranoMinutos > 0"
-                    [class.font-bold]="e.resumen.salidaTempranoMinutos > 0"
-                  >
-                    {{ e.resumen.salidaTempranoMinutos }}
-                  </td>
-                  <td class="px-3 py-2 text-right tabular-nums">
-                    {{ e.resumen.horasTrabajadas | number: '1.1-1' }}
-                  </td>
-                  <td class="px-3 py-2 text-right whitespace-nowrap">
-                    <p-button
-                      label="Ver ficha"
-                      icon="pi pi-external-link"
-                      size="small"
-                      [text]="true"
-                      (onClick)="abrirPerfil(e); $event.stopPropagation()"
-                    />
-                  </td>
+                  <td class="v"><b>{{ f.puntualidad }} %</b><span class="pbar"><i [style.width.%]="f.puntualidad"></i></span></td>
+                  <td class="v"><b [class.mal]="f.r.faltas > 0">{{ f.r.faltas }}</b></td>
+                  <td class="v"><b>{{ f.emp.resumen.diasConMarca }}</b><small>de {{ f.emp.resumen.diasLaborables }}</small></td>
+                  <td class="v"><b [class.ret]="f.r.retrasoMin > 30">{{ f.r.retrasoMin }}</b>@if (f.emp.resumen.retrasoCantidad > 0) {<small>{{ f.emp.resumen.retrasoCantidad }} {{ f.emp.resumen.retrasoCantidad === 1 ? 'vez' : 'veces' }}</small>}</td>
+                  <td class="v"><b [class.ret]="f.emp.resumen.salidaTempranoMinutos > 0">{{ f.emp.resumen.salidaTempranoMinutos }}</b></td>
+                  <td class="v"><b>{{ horas(f.r.horas) }}</b><small>de {{ horas(f.r.esperadas) }}</small></td>
+                  <td class="acc"><span class="lnk">Ver ficha <i class="pi pi-arrow-right"></i></span></td>
                 </tr>
               }
-            </tbody>
-            @let t = totalesVisibles();
-            <tfoot>
-              <tr class="bg-gx-active/30 border-gx-border-soft border-t text-xs font-bold">
-                <td class="px-4 py-2">Total · {{ t.empleados }} personas</td>
-                <td class="px-3 py-2 text-right tabular-nums" [class.text-gx-danger]="t.faltas > 0">{{ t.faltas }}</td>
-                <td class="px-3 py-2 text-right tabular-nums">{{ t.diasConMarca }}<span class="text-gx-muted">/{{ t.diasLaborables }}</span></td>
-                <td class="px-3 py-2 text-right tabular-nums" [class.text-chart-5]="t.retrasoMin > 0">{{ t.retrasoMin }}</td>
-                <td class="px-3 py-2 text-right tabular-nums" [class.text-chart-5]="t.saleAntesMin > 0">{{ t.saleAntesMin }}</td>
-                <td class="px-3 py-2 text-right tabular-nums">{{ t.horas | number: '1.1-1' }}</td>
-                <td></td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
+            }
+          </tbody>
+          @let tv = totalesVisibles();
+          <tfoot>
+            <tr>
+              <td class="per">Total · {{ tv.empleados }} {{ tv.empleados === 1 ? 'persona' : 'personas' }}</td>
+              <td class="v"><b>{{ puntualidadGeneral() }} %</b></td>
+              <td class="v"><b [class.mal]="tv.faltas > 0">{{ tv.faltas }}</b></td>
+              <td class="v"><b>{{ tv.diasConMarca }}</b><small>de {{ tv.diasLaborables }}</small></td>
+              <td class="v"><b [class.ret]="tv.retrasoMin > 0">{{ tv.retrasoMin }}</b></td>
+              <td class="v"><b [class.ret]="tv.saleAntesMin > 0">{{ tv.saleAntesMin }}</b></td>
+              <td class="v"><b>{{ horas(tv.horas) }}</b></td>
+              <td class="acc"></td>
+            </tr>
+          </tfoot>
+        </table>
       </div>
-    } @else {
-      <p class="text-gx-muted mt-3 text-xs">
-        Toca un área para ver a cada persona. Las áreas están ordenadas de peor a mejor asistencia.
-      </p>
-    }
-  </div>
-}
+    </div>
+
+    <footer class="rp-pie">
+      <span><b>{{ personasVisibles() }} {{ personasVisibles() === 1 ? 'persona' : 'personas' }}</b> · {{ diasHabiles() }} días hábiles · {{ periodoTexto() }} · puntualidad general <b>{{ puntualidadGeneral() }} %</b></span>
+      <span>Las áreas, de peor a mejor asistencia</span>
+    </footer>
+  }
+
+  <!-- Elegir areas a imprimir (como el modal de V1) -->
+  <p-dialog header="Imprimir por área" [visible]="modalImprimir()" (visibleChange)="modalImprimir.set($event)" [modal]="true" [style]="{ width: '26rem' }" [draggable]="false">
+    <p class="text-gx-muted mb-3 text-sm">Se genera la ficha de cada persona de las áreas elegidas, una hoja por mes.</p>
+    <div class="mb-3 flex gap-2">
+      <p-button label="Todas" size="small" [text]="true" (onClick)="todasLasAreas(true)" />
+      <p-button label="Ninguna" size="small" [text]="true" (onClick)="todasLasAreas(false)" />
+    </div>
+    <div class="flex max-h-72 flex-col gap-2 overflow-y-auto">
+      @for (a of areasDisponibles(); track a) {
+        <label class="hover:bg-gx-active flex cursor-pointer items-center gap-2 rounded px-2 py-1">
+          <p-checkbox [binary]="true" [ngModel]="areasElegidas().has(a)" (ngModelChange)="alternarAreaImpresion(a)" [ngModelOptions]="{ standalone: true }" />
+          <span class="text-sm">{{ a }}</span>
+        </label>
+      }
+    </div>
+    <ng-template #footer>
+      <span class="text-gx-muted mr-auto text-xs">{{ empleadosElegidos() }} personas</span>
+      <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="modalImprimir.set(false)" />
+      <p-button label="Generar" icon="pi pi-print" [disabled]="empleadosElegidos() === 0" (onClick)="generarPdf()" />
+    </ng-template>
+  </p-dialog>
+</div>
