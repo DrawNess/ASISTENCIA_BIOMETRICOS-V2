@@ -42,7 +42,10 @@ echo "== 5/7  build web =="
 pnpm --filter "@asistencia/web..." build
 
 echo "== 6/7  publicar web en /var/www/asistencia =="
-rsync -a --delete apps/web/dist/web/browser/ /var/www/asistencia/
+rsync -a --delete --exclude=descargas apps/web/dist/web/browser/ /var/www/asistencia/
+# /descargas (APK, app.json y los videos) vive fuera del repo, en /srv/gemmatex/apps/descargas,
+# y entra a la web por este enlace (ADR-083); el rsync lo excluye para no borrarlo.
+[ -e /var/www/asistencia/descargas ] || ln -sfn /srv/gemmatex/apps/descargas /var/www/asistencia/descargas
 
 echo "== 7/7  restart servicios (pm2) =="
 # --update-env: toman lo que dice el .env cargado arriba (por ejemplo ERP_*).
