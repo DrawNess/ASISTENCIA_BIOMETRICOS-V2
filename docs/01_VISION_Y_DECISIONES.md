@@ -4139,6 +4139,12 @@ al hacer scroll) desde 1650 px; los datos de la ficha van en tantas
 columnas como quepan de 400 px (tres en su pantalla); el calendario del
 año pone tantos meses por fila como quepan de 300 px (cuatro).
 
+**Ajuste (2026-10-23).** "Imprimir por área" (`/reportes/imprimir`) apilaba las
+fichas sin membrete ni firmas. Ahora cada persona sale como su hoja propia:
+oficio, membrete de RR.HH. con la fecha de impresión y el período, la ficha, y
+las firmas del trabajador (con su nombre), del jefe de área (con el nombre del
+área) y de Recursos Humanos. "Como en todas las fichas", pidió el usuario.
+
 ## ADR-082 · El sueldo y el finiquito son del admin: la persona no ve los suyos (2026-10-21)
 
 **Contexto.** ADR-055 dejaba que cada persona viera su "Sueldo y aportes"

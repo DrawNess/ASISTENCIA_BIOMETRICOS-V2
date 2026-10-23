@@ -3,10 +3,13 @@ import { ActivatedRoute } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { ApiService, type EmpleadoReporteDto } from '../../core/api.service';
 import { FichaEmpleado } from './ficha-empleado';
+import { bonito } from '../empleados/persona-modelo';
 
 /**
- * Impresion masiva: la ficha de cada empleado de las areas elegidas, apilada
- * para imprimir o guardar como PDF (equivalente a /reporte/imprimir de V1).
+ * Impresion masiva (ADR-091): la ficha de cada persona de las areas elegidas, apilada para
+ * imprimir o guardar como PDF (equivalente a /reporte/imprimir de V1). Cada ficha va como la
+ * hoja de una persona: oficio, membrete de RR.HH. y las firmas del trabajador, del jefe de
+ * area y de Recursos Humanos.
  */
 @Component({
   selector: 'app-reporte-imprimir',
@@ -21,6 +24,7 @@ export class ReporteImprimir implements OnInit {
   readonly cargando = signal(true);
   readonly desde = signal('');
   readonly hasta = signal('');
+  readonly impreso = new Date().toLocaleDateString('es-BO');
 
   async ngOnInit(): Promise<void> {
     const qp = this.route.snapshot.queryParamMap;
@@ -53,6 +57,14 @@ export class ReporteImprimir implements OnInit {
     } finally {
       this.cargando.set(false);
     }
+  }
+
+  nombre(n: string): string {
+    return bonito(n);
+  }
+
+  fecha(iso: string): string {
+    return iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '';
   }
 
   imprimir(): void {
