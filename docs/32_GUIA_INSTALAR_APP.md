@@ -91,10 +91,38 @@ ningún dato de una persona real y se puede rehacer cuando cambie un paso.
 2. Copiar al VPS: `scp app-release.apk gemmatex-vps:/srv/gemmatex/apps/descargas/gemmatex-asistencia.apk`
    y actualizar `app.json` (versión, peso, fecha, novedades).
 3. Avisar con un anuncio en la web ("Ya está la versión 2.5.13: entra a /app").
-   Como el APK se firma siempre con la misma clave, se instala encima de la anterior.
+   Como el APK se firma siempre con la misma llave (ver "La llave de firma"), se instala encima de la anterior.
 
 No hace falta reconstruir ni reiniciar la web: Caddy lee la carpeta en cada pedido
 y `/descargas/*` va con `Cache-Control: no-cache`.
+
+## La llave de firma (desde 2026-10-24)
+
+Android solo acepta actualizar una app si la versión nueva viene firmada con la
+**misma llave** que la instalada. Hasta la 2.7.2+19 el APK salía con la llave de
+depuración de la computadora de Sistemas (la que Android crea solo, sin respaldo);
+desde la 2.7.2+20, antes de que nadie instalara, se firma con la llave propia de
+Gemmatex.
+
+- **Dónde está:** `~/dev-tools/keys/gemmatex-asistencia.jks` en la máquina de
+  Sistemas, con copia y la contraseña en `~/Documents/APP-ASISTENCIA/apk/firma/`
+  (`LLAVE-DE-FIRMA.txt`, solo lectura del dueño). Alias `gemmatex-asistencia`,
+  RSA 2048, vale hasta 2054. Ni el `.jks` ni la contraseña van al repositorio ni
+  al chat.
+- **Cómo firma la compilación:** `apps/movil-v2/android/key.properties` (en el
+  `.gitignore`) trae `storeFile`, `storePassword`, `keyAlias` y `keyPassword`;
+  `android/app/build.gradle.kts` lo lee y firma la versión *release* con esa
+  llave. Si el archivo no está, firma con la de depuración: sirve para probar,
+  **no para publicar**.
+- **Compilar para publicar:** desde `apps/movil-v2`, con `JAVA_HOME` en
+  `~/dev-tools/jdk17`, `flutter build apk --release`. Antes de subir, comprobar
+  la firma: `apksigner verify --print-certs app-release.apk` debe decir
+  `CN=Gemmatex Asistencia`, nunca `Android Debug`.
+- **Si se pierde la llave o la contraseña** no hay recuperación: habría que
+  publicar con una llave nueva y todos tendrían que desinstalar e instalar de
+  nuevo (pierden sesión y huella). Por eso el respaldo va en un gestor de
+  contraseñas y en un lugar fuera de esta computadora.
+- **Cambiar de computadora:** basta copiar el `.jks` y recrear `key.properties`.
 
 ## Por qué no la tienda (por ahora)
 

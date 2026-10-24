@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -5,6 +7,15 @@ plugins {
     // Firebase (push)
     id("com.google.gms.google-services")
 }
+
+// La llave de firma de Gemmatex (2026-10-24): android/key.properties (fuera de git) apunta al .jks y
+// trae sus contraseñas. Si el archivo no esta, la version release se firma con la llave de
+// depuracion, que solo sirve para probar: Android no acepta actualizar una app firmada con otra llave.
+val keyProperties = Properties().apply {
+    val f = rootProject.file("key.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val conLlaveGemmatex = keyProperties.getProperty("storeFile") != null
 
 android {
     namespace = "bo.com.gemmatex.gemmatex_asistencia"
@@ -33,11 +44,20 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (conLlaveGemmatex) {
+            create("gemmatex") {
+                storeFile = file(keyProperties.getProperty("storeFile"))
+                storePassword = keyProperties.getProperty("storePassword")
+                keyAlias = keyProperties.getProperty("keyAlias")
+                keyPassword = keyProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (conLlaveGemmatex) signingConfigs.getByName("gemmatex") else signingConfigs.getByName("debug")
         }
     }
 }
