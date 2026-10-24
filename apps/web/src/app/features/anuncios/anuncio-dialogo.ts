@@ -1,10 +1,8 @@
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DialogModule } from 'primeng/dialog';
 import { ApiService } from '../../core/api.service';
 import { AnuncioCard, type AnuncioDto } from './anuncio-card';
-
-const YOUTUBE = /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]{11})/;
 
 /**
  * El detalle de un anuncio en un dialogo, cargado por id: sirve para el
@@ -23,7 +21,7 @@ const YOUTUBE = /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([
       [dismissableMask]="true"
       [draggable]="false"
       [blockScroll]="true"
-      [style]="{ width: ancho(), maxWidth: '96vw' }"
+      [style]="{ width: 'auto', maxWidth: '96vw' }"
       styleClass="inicio-detalle"
       maskStyleClass="inicio-detalle-mask"
     >
@@ -40,13 +38,13 @@ const YOUTUBE = /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([
             (visto)="visto.emit($event)"
           />
         } @else if (error(); as e) {
-          <div class="inicio-card py-12 text-center">
+          <div class="inicio-card py-12 text-center" [style.width]="anchoTexto">
             <i class="pi pi-inbox text-gx-muted mb-2 block text-4xl"></i>
             <p class="text-gx-muted text-sm">{{ e }}</p>
             <button type="button" class="inicio-link mt-3" (click)="cerrar.emit()">Volver al tablon</button>
           </div>
         } @else {
-          <div class="inicio-card text-gx-muted py-12 text-center text-sm">Cargando el anuncio...</div>
+          <div class="inicio-card text-gx-muted py-12 text-center text-sm" [style.width]="anchoTexto">Cargando el anuncio...</div>
         }
       </div>
     </p-dialog>
@@ -68,13 +66,13 @@ export class AnuncioDialogo {
   readonly error = signal<string | null>(null);
 
   /**
-   * Con foto o video el dialogo toma el tamano de la tarjeta, que se acomoda a la forma de
-   * la foto y a la ventana, como Instagram (2026-10-19); solo texto, angosto y legible.
+   * El dialogo siempre mide `auto`: es la tarjeta la que decide su ancho (con foto o video, el
+   * marco de la media mas el panel; solo texto, 46rem). Antes el dialogo recibia '46rem' o 'auto'
+   * segun el anuncio, pero p-dialog aplica ese ancho al abrirse, cuando el anuncio todavia no
+   * llego, y no lo vuelve a aplicar: con una red lenta (produccion, 2026-10-24) la foto y el panel
+   * quedaban recortados a 46rem. Mientras carga, el aviso mide lo que mide la tarjeta de texto.
    */
-  readonly ancho = computed(() => {
-    const a = this.anuncio();
-    return a && (a.fotos.length > 0 || YOUTUBE.test(a.cuerpo)) ? 'auto' : '46rem';
-  });
+  readonly anchoTexto = 'min(calc(96vw - 1rem), 46rem)';
 
   constructor() {
     effect(() => {

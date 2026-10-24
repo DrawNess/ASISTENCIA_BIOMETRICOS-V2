@@ -3594,7 +3594,10 @@ de Anuncios, fase 3, `31_PLAN_ANUNCIOS_RED_SOCIAL.md`).
   da", y la media mide hasta 620 px de alto o el 72 % de la ventana, con el
   ancho que pide su forma y achicándose con ella si no entra, así una foto
   16:9 no queda flotando en negro; el panel baja a 26rem y necesita 460 px
-  de alto), la media va sobre negro a la izquierda con la forma de la foto y
+  de alto; y el p-dialog mide siempre `auto`, porque PrimeNG aplica el ancho
+  al abrirse y no lo vuelve a aplicar: con red lenta el diálogo abría a 46rem
+  antes de que llegara el anuncio y la foto y el panel quedaban recortados),
+  la media va sobre negro a la izquierda con la forma de la foto y
   la columna derecha es la conversación: cabecera con el menú, el
   anuncio como primera entrada (autor, título, texto, evento, encuesta,
   lectura obligatoria), los comentarios como entradas, y abajo las acciones
