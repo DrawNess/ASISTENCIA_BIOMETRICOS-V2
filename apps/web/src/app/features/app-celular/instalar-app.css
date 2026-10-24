@@ -4,10 +4,9 @@
   --marino: #00123c;
   --tinta: #25262b;
   --gris: #6e6d73;
-  --borde: #e8e6e1;
+  --borde: #eae8e3;
   padding: 4px 0 8px;
   color: var(--tinta);
-  font-family: 'Nunito Sans', system-ui, sans-serif;
 }
 .ia-lnk {
   border: 0;

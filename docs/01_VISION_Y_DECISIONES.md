@@ -4623,3 +4623,34 @@ entrar por ella. El usuario: "dale con el cambio de clave al primer ingreso".
 **Consecuencias.** Las 36 cuentas nuevas y `josegutierrez@` piden clave al
 primer ingreso tras desplegar; las que ya entraron (admin@, jhammil, joel,
 carlos, rrhh) no. App 2.7.2.
+
+## ADR-094 · Una sola estética en la web: la de la ficha de asistencia (2026-10-24)
+
+**Contexto.** El usuario puso lado a lado la ficha de asistencia (ADR-081) y el
+Reporte (ADR-090): "¿se nota la diferencia?". El Reporte, el Timesheet (ADR-087)
+y /app pedían la fuente 'Nunito Sans', que la web nunca carga (no hay archivos
+ni enlace), así que cada computadora ponía la suya; además usaban negritas
+800/900 en casi todo, tarjetas con barra de color a la izquierda, cabecera de
+tabla gris y sus propios grises. La ficha usa la fuente global, pesos 700/800 y
+tarjetas planas con los tokens gx. Él: "nos quedemos con la estética de [la
+ficha]".
+
+**Decisión.**
+- La referencia visual de la web es la ficha de asistencia: fuente global (la
+  lista del sistema de `styles.css`; ninguna pantalla de la web declara
+  'Nunito Sans'), tarjetas blancas con borde `#eae8e3` y radio 16 px, títulos
+  de tarjeta 14 px/800 en marino, negritas 700 para nombres y 800 para cifras
+  (nada en 900), líneas de tabla `#f0eee9` sin cabecera gris, controles de
+  38 px con el activo en marino, colores de texto gx (verde `#2e7d32`, naranja
+  `#a34a00`, rojo `#b3261e`; las barras y puntos de los gráficos conservan los
+  tonos vivos).
+- El título de página sigue en el azul de la marca (`#0049b2`), a 24 px/800.
+- El color del área va como un punto junto al nombre, no como borde de la
+  tarjeta (coherente con "sin pastillas").
+- Reporte, Timesheet y /app ya cumplen; toda pantalla nueva o rediseño parte de
+  estas reglas.
+
+**Consecuencias.** Reporte y Timesheet se ven iguales a la ficha en cualquier
+computadora. Si algún día se quiere la fuente de la app en la web, hay que
+cargar sus archivos (están en `apps/movil-v2/assets/fonts`) y hacerla global,
+nunca por pantalla.

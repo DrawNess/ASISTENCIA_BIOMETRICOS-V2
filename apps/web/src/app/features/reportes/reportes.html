@@ -163,8 +163,8 @@
     <div class="rp-dos">
       <aside class="rp-areas">
         @for (t of tarjetas(); track t.nombre) {
-          <button type="button" class="rp-area" [class.on]="areaAbierta() === t.nombre" [style.border-left-color]="t.color || '#d8dee4'" (click)="alternarArea(t.nombre)">
-            <b>{{ t.nombre }}</b>
+          <button type="button" class="rp-area" [class.on]="areaAbierta() === t.nombre" (click)="alternarArea(t.nombre)">
+            <b><i class="c" [style.background]="t.color || '#d8dee4'" aria-hidden="true"></i>{{ t.nombre }}</b>
             <small>{{ t.filas.length }} {{ t.filas.length === 1 ? 'persona' : 'personas' }}</small>
             <div class="n">
               <span>Asistencia<b [class.mal]="t.asistencia < 80">{{ t.asistencia }} %</b></span>

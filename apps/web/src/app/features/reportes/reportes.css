@@ -1,20 +1,23 @@
-/* Reporte de asistencia (ADR-090): toda la pantalla, con el estilo del Timesheet. */
+/* Reporte de asistencia (ADR-090): toda la pantalla. Desde el 2026-10-24 con el mismo estilo que la
+   ficha de asistencia (ADR-081): la fuente de la app, tarjetas planas con el borde gx, negritas 700/800
+   (nada en 900) y los colores de texto gx. El Timesheet sigue la misma regla. */
 .rp-v2 {
   --azul: #0b4db5;
   --marino: #00123c;
   --tinta: #25262b;
   --gris: #6e6d73;
-  --gris-claro: #9a9aa3;
-  --borde: #e8e6e1;
-  --linea: #f0efeb;
+  --gris-claro: #8c8b91;
+  --borde: #eae8e3;
+  --linea: #f0eee9;
   --superficie: #fff;
-  --fondo-suave: #fbfbfd;
-  --verde: #2e9d4f;
-  --naranja: #c96a0f;
-  --rojo: #b03030;
+  --fondo-suave: #f7f8fb;
+  --verde: #2e7d32;
+  --verde-barra: #3fa34d;
+  --naranja: #a34a00;
+  --naranja-barra: #f29d1f;
+  --rojo: #b3261e;
   padding: 2px 0 10px;
   color: var(--tinta);
-  font-family: 'Nunito Sans', system-ui, sans-serif;
 }
 
 /* ---------- cabecera y herramientas ---------- */
@@ -28,8 +31,8 @@
 }
 .rp-v2 h1 {
   margin: 0;
-  font-size: 28px;
-  font-weight: 900;
+  font-size: 24px;
+  font-weight: 800;
   letter-spacing: -0.01em;
   /* el azul de la marca para el titulo, como pidio el usuario (2026-10-23) */
   color: #0049b2;
@@ -47,12 +50,12 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 42px;
+  height: 38px;
   border: 1px solid var(--borde);
   border-radius: 12px;
   background: var(--superficie);
-  font-size: 14px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--tinta);
 }
 .rp-seg {
@@ -60,32 +63,32 @@
   gap: 2px;
 }
 .rp-seg button {
-  height: 32px;
+  height: 30px;
   padding: 0 12px;
   border: 0;
   border-radius: 9px;
   background: transparent;
   font: inherit;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--gris);
   cursor: pointer;
 }
 .rp-seg button.on {
-  background: var(--azul);
+  background: var(--marino);
   color: #fff;
 }
 .rp-seg .rp-fechas .p-datepicker-input {
   width: 170px;
-  height: 32px;
+  height: 30px;
   border: 0;
   box-shadow: none;
   background: transparent;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--marino);
   padding-left: 8px;
 }
 .rp-seg .rp-fechas .p-datepicker-dropdown {
-  height: 32px;
+  height: 30px;
   border: 0;
   background: transparent;
   color: var(--gris);
@@ -102,7 +105,7 @@
   min-width: 120px;
 }
 .rp-campo .p-select-label {
-  font-weight: 800;
+  font-weight: 700;
   color: var(--tinta);
   padding-left: 2px;
 }
@@ -119,22 +122,23 @@
   pointer-events: none;
 }
 .rp-busca input {
-  height: 42px;
+  height: 38px;
   width: 240px;
   padding-left: 36px;
   border-radius: 12px;
   border-color: var(--borde);
-  font-size: 14px;
+  font-size: 13px;
 }
 .rp-btn {
-  padding: 0 16px;
+  padding: 0 14px;
   border-color: var(--azul);
   color: var(--azul);
   cursor: pointer;
   white-space: nowrap;
 }
 .rp-btn.primario {
-  background: var(--azul);
+  border-color: var(--marino);
+  background: var(--marino);
   color: #fff;
 }
 .rp-btn:disabled {
@@ -163,19 +167,19 @@
 .rp-card {
   background: var(--superficie);
   border: 1px solid var(--borde);
-  border-radius: 18px;
-  padding: 18px 20px;
+  border-radius: 16px;
+  padding: 16px 18px;
   min-width: 0;
 }
 .rp-card h3 {
   margin: 0 0 4px;
-  font-size: 16px;
-  font-weight: 900;
+  font-size: 14px;
+  font-weight: 800;
   color: var(--marino);
 }
 .rp-card > p {
   margin: 0 0 12px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--gris);
 }
 
@@ -204,7 +208,7 @@
   background: #f4f7fc;
 }
 .rp-hb .n {
-  font-weight: 800;
+  font-weight: 700;
   color: var(--marino);
   white-space: nowrap;
   overflow: hidden;
@@ -223,25 +227,25 @@
 }
 .rp-hb .v {
   text-align: right;
-  font-weight: 900;
+  font-weight: 800;
 }
 .rp-v2 .bien {
   color: var(--verde);
 }
 .rp-v2 .atencion {
-  color: #e8871e;
+  color: var(--naranja);
 }
 .rp-v2 .mal {
   color: var(--rojo);
 }
 .rp-hb b.bien {
-  background: var(--verde);
+  background: var(--verde-barra);
 }
 .rp-hb b.atencion {
-  background: #e8871e;
+  background: var(--naranja-barra);
 }
 .rp-hb b.mal {
-  background: #c0392b;
+  background: #d93a2b;
 }
 
 /* ② la linea del periodo contra el mes pasado, con cada dia tocable */
@@ -292,13 +296,13 @@
   transition: r 0.1s;
 }
 .rp-linea .pt.bien {
-  fill: var(--verde);
+  fill: var(--verde-barra);
 }
 .rp-linea .pt.atencion {
-  fill: #e8871e;
+  fill: var(--naranja-barra);
 }
 .rp-linea .pt.mal {
-  fill: #c0392b;
+  fill: #d93a2b;
 }
 .rp-linea .pt.on {
   r: 6;
@@ -307,7 +311,7 @@
 }
 .rp-linea text {
   font-family: inherit;
-  font-weight: 800;
+  font-weight: 700;
   fill: var(--gris-claro);
   pointer-events: none;
 }
@@ -427,7 +431,7 @@
 .rp-dia-listas h4 {
   margin: 0 0 6px;
   font-size: 11.5px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--gris);
@@ -461,7 +465,7 @@
 .rp-dia-listas li span {
   flex: 1;
   min-width: 0;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--marino);
   white-space: nowrap;
   overflow: hidden;
@@ -471,7 +475,7 @@
   flex: none;
   font-size: 12px;
   font-style: normal;
-  font-weight: 900;
+  font-weight: 800;
 }
 
 /* ③ quien destaca y quien preocupa */
@@ -489,7 +493,7 @@
 .rp-rk h4 {
   margin: 0 0 8px;
   font-size: 11.5px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--gris);
@@ -521,7 +525,7 @@
 .rp-rk li span {
   flex: 1;
   min-width: 0;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--marino);
   white-space: nowrap;
   overflow: hidden;
@@ -531,7 +535,7 @@
   flex: none;
   font-size: 12.5px;
   font-style: normal;
-  font-weight: 900;
+  font-weight: 800;
   white-space: nowrap;
 }
 
@@ -553,8 +557,7 @@
   display: block;
   width: 100%;
   border: 1px solid var(--borde);
-  border-left: 4px solid;
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--superficie);
   padding: 14px 16px;
   font: inherit;
@@ -563,16 +566,24 @@
 }
 .rp-area:hover {
   border-color: #c8d4ea;
-  border-left-color: inherit;
 }
 .rp-area.on {
   outline: 2px solid var(--azul);
   outline-offset: -1px;
 }
+/* el color del area, como un punto junto al nombre (antes era una barra en el borde) */
+.rp-area .c {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 3px;
+  vertical-align: 0;
+}
 .rp-area > b {
   display: block;
   font-size: 14px;
-  font-weight: 900;
+  font-weight: 800;
   color: var(--marino);
   white-space: nowrap;
   overflow: hidden;
@@ -597,7 +608,7 @@
 .rp-area .n b {
   display: block;
   font-size: 16px;
-  font-weight: 900;
+  font-weight: 800;
   color: var(--marino);
 }
 .rp-area .n b small {
@@ -618,7 +629,7 @@
   padding: 10px;
   font: inherit;
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--azul);
   cursor: pointer;
 }
@@ -627,7 +638,7 @@
 .rp-tabla {
   background: var(--superficie);
   border: 1px solid var(--borde);
-  border-radius: 18px;
+  border-radius: 16px;
   overflow: hidden;
 }
 .rp-tabla table {
@@ -644,12 +655,11 @@
   vertical-align: middle;
 }
 .rp-tabla thead th {
-  height: 48px;
-  background: var(--fondo-suave);
-  border-bottom: 1px solid var(--borde);
+  height: 44px;
+  border-bottom: 1px solid var(--linea);
   color: var(--gris);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .rp-tabla thead th button {
   border: 0;
@@ -693,7 +703,7 @@
 .rp-tabla .p .n {
   display: block;
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--marino);
   white-space: nowrap;
   overflow: hidden;
@@ -710,7 +720,7 @@
 }
 .rp-tabla td.v b {
   font-size: 14px;
-  font-weight: 900;
+  font-weight: 800;
   color: var(--marino);
 }
 .rp-tabla td.v b.mal {
@@ -738,26 +748,26 @@
 .rp-tabla .pbar i {
   display: block;
   height: 100%;
-  background: var(--verde);
+  background: var(--verde-barra);
 }
 .rp-tabla .lnk {
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--azul);
   white-space: nowrap;
 }
 .rp-tabla tr.rp-grupo td {
   height: 46px;
   background: var(--fondo-suave);
-  border-top: 1px solid var(--borde);
-  border-bottom: 1px solid var(--borde);
+  border-top: 1px solid var(--linea);
+  border-bottom: 1px solid var(--linea);
 }
 .rp-tabla .g {
   display: flex;
   align-items: center;
   gap: 10px;
   font-size: 14px;
-  font-weight: 900;
+  font-weight: 800;
   color: var(--marino);
 }
 .rp-tabla .g i {
@@ -776,14 +786,14 @@
 }
 .rp-tabla td.t b {
   margin-left: 16px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--marino);
 }
 .rp-tabla tfoot td {
-  height: 48px;
+  height: 44px;
   background: var(--fondo-suave);
-  border-top: 1px solid var(--borde);
-  font-weight: 800;
+  border-top: 1px solid var(--linea);
+  font-weight: 700;
   color: var(--marino);
 }
 

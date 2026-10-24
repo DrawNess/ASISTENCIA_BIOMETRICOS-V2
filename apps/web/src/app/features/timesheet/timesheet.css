@@ -1,19 +1,23 @@
 /* Timesheet mensual (ADR-087): toda la pantalla, agrupado por area, con foto y resumen por fila.
-   Colores de la marca, como Inicio v2 y Permisos v2. */
+   Desde el 2026-10-24 con el mismo estilo que la ficha de asistencia (ADR-081), igual que el Reporte:
+   la fuente de la app, bordes gx, negritas 700/800 y los colores de texto gx. */
 .ts-v2 {
   --azul: #0b4db5;
   --marino: #00123c;
   --tinta: #25262b;
   --gris: #6e6d73;
-  --gris-claro: #9a9aa3;
-  --borde: #e8e6e1;
-  --linea: #f0efeb;
+  --gris-claro: #8c8b91;
+  --borde: #eae8e3;
+  --linea: #f0eee9;
   --superficie: #fff;
-  --fondo-suave: #fbfbfd;
+  --fondo-suave: #f7f8fb;
   --fondo-libre: #f6f6f9;
+  --verde: #2e7d32;
+  --verde-barra: #3fa34d;
+  --naranja: #a34a00;
+  --rojo: #b3261e;
   padding: 2px 0 10px;
   color: var(--tinta);
-  font-family: 'Nunito Sans', system-ui, sans-serif;
 }
 
 /* ---------- cabecera y herramientas ---------- */
@@ -27,8 +31,8 @@
 }
 .ts-v2 h1 {
   margin: 0;
-  font-size: 28px;
-  font-weight: 900;
+  font-size: 24px;
+  font-weight: 800;
   letter-spacing: -0.01em;
   /* el azul de la marca para el titulo, como pidio el usuario (2026-10-23) */
   color: #0049b2;
@@ -43,12 +47,12 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 42px;
+  height: 38px;
   padding: 0 6px 0 14px;
   border: 1px solid var(--borde);
   border-radius: 12px;
   background: var(--superficie);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--gris);
 }
@@ -59,7 +63,7 @@
   min-width: 120px;
 }
 .ts-campo ::ng-deep .p-select-label {
-  font-weight: 800;
+  font-weight: 700;
   color: var(--tinta);
   padding-left: 2px;
 }
@@ -67,13 +71,13 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 42px;
-  padding: 0 16px;
+  height: 38px;
+  padding: 0 14px;
   border-radius: 12px;
   background: #e3edff;
   color: var(--azul);
-  font-size: 14px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 700;
 }
 .ts-busca {
   position: relative;
@@ -88,18 +92,18 @@
   pointer-events: none;
 }
 .ts-busca input {
-  height: 42px;
+  height: 38px;
   width: 250px;
   padding-left: 36px;
   border-radius: 12px;
   border-color: var(--borde);
-  font-size: 14px;
+  font-size: 13px;
 }
 .ts-mes {
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 42px;
+  gap: 2px;
+  height: 38px;
   padding: 0 6px;
   border: 1px solid var(--borde);
   border-radius: 12px;
@@ -108,13 +112,13 @@
 .ts-mes strong {
   min-width: 150px;
   text-align: center;
-  font-size: 16px;
-  font-weight: 900;
-  color: var(--azul);
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--marino);
 }
 .ts-mes button {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border: 0;
   border-radius: 9px;
   background: transparent;
@@ -133,11 +137,11 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 42px;
-  padding: 0 16px;
+  height: 38px;
+  padding: 0 14px;
   border-radius: 12px;
-  font-size: 14px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 700;
   cursor: pointer;
   text-decoration: none;
   white-space: nowrap;
@@ -152,19 +156,19 @@
   color: #fff;
 }
 .ts-excel {
-  border: 1px solid var(--azul);
-  background: var(--azul);
+  border: 1px solid var(--marino);
+  background: var(--marino);
   color: #fff;
 }
 .ts-excel:hover {
-  background: #083a8a;
+  background: #001a56;
 }
 
 /* ---------- la tabla ---------- */
 .ts-tabla {
   background: var(--superficie);
   border: 1px solid var(--borde);
-  border-radius: 18px;
+  border-radius: 16px;
   overflow: auto;
   max-height: calc(100dvh - 196px);
 }
@@ -190,11 +194,11 @@
   position: sticky;
   top: 0;
   z-index: 3;
-  height: 50px;
-  background: var(--fondo-suave);
-  border-bottom: 1px solid var(--borde);
+  height: 44px;
+  background: var(--superficie);
+  border-bottom: 1px solid var(--linea);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--gris);
 }
 .ts-v2 thead th small {
@@ -222,7 +226,7 @@
   border-radius: 50%;
   background: var(--azul);
   color: #fff;
-  font-weight: 900;
+  font-weight: 800;
 }
 .ts-v2 tbody td.ts-dia.hoy {
   background: #f1f6ff;
@@ -239,7 +243,7 @@
 }
 .ts-v2 thead th.ts-per {
   z-index: 4;
-  background: var(--fondo-suave);
+  background: var(--superficie);
 }
 .ts-v2 th.ts-res,
 .ts-v2 td.ts-res {
@@ -282,7 +286,7 @@
 .ts-p .n {
   display: block;
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--marino);
   line-height: 1.2;
 }
@@ -311,7 +315,7 @@
   padding: 0;
   font: inherit;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 800;
   font-style: normal;
   cursor: pointer;
 }
@@ -325,15 +329,15 @@
 }
 .ts-c.ok {
   background: #e3f5e9;
-  color: #2e9d4f;
+  color: var(--verde);
 }
 .ts-c.ret {
   background: #fdebd8;
-  color: #c96a0f;
+  color: var(--naranja);
 }
 .ts-c.aus {
   background: #fbe1e1;
-  color: #b03030;
+  color: var(--rojo);
 }
 .ts-c.rev {
   background: #fff1bf;
@@ -361,14 +365,14 @@ button.ts-c:hover {
 .ts-res .v {
   display: block;
   font-size: 14px;
-  font-weight: 900;
+  font-weight: 800;
   color: var(--marino);
 }
 .ts-res .v.ret {
-  color: #c96a0f;
+  color: var(--naranja);
 }
 .ts-res .v.mal {
-  color: #b03030;
+  color: var(--rojo);
 }
 .ts-res small {
   display: block;
@@ -386,7 +390,7 @@ button.ts-c:hover {
 .ts-barra i {
   display: block;
   height: 100%;
-  background: #2e9d4f;
+  background: var(--verde-barra);
 }
 
 /* el grupo del area */
@@ -395,8 +399,8 @@ button.ts-c:hover {
 }
 .ts-v2 tr.ts-grupo td {
   background: var(--fondo-suave);
-  border-top: 1px solid var(--borde);
-  border-bottom: 1px solid var(--borde);
+  border-top: 1px solid var(--linea);
+  border-bottom: 1px solid var(--linea);
 }
 .ts-v2 tr.ts-grupo td.ts-per {
   z-index: 1;
@@ -406,7 +410,7 @@ button.ts-c:hover {
   align-items: center;
   gap: 10px;
   font-size: 14px;
-  font-weight: 900;
+  font-weight: 800;
   color: var(--marino);
 }
 .ts-g i {
@@ -427,7 +431,7 @@ button.ts-c:hover {
 }
 .ts-gt b {
   margin-left: 16px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--marino);
 }
 
