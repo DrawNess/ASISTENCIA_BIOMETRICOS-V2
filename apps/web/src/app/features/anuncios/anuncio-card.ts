@@ -164,29 +164,45 @@ export class AnuncioCard {
 
   /** Pantalla de escritorio (lg): ahi entra el modo de dos columnas. */
   readonly esAncho = signal(typeof matchMedia === 'function' && matchMedia('(min-width: 1024px)').matches);
-  readonly dosColumnas = computed(
-    () => this.amplio() && this.esAncho() && (this.anuncio().fotos.length > 0 || YOUTUBE.test(this.anuncio().cuerpo)),
-  );
   /** Proporcion (ancho/alto) de la primera foto: el detalle se acomoda a ella. */
   readonly proporcion = signal<number | null>(null);
   /** Tamano de la ventana, para que el detalle quepa. */
   readonly ventana = signal(
     typeof window === 'undefined' ? { ancho: 1440, alto: 900 } : { ancho: window.innerWidth, alto: window.innerHeight },
   );
+  /** La forma de la media del detalle: la foto entre 4:5 y 1.91:1; el video, 16:9. */
+  private readonly formaMedia = computed(() => {
+    const r = this.anuncio().fotos.length > 0 ? (this.proporcion() ?? 4 / 3) : 16 / 9;
+    return Math.min(Math.max(r, 0.8), 1.91);
+  });
   /**
-   * El marco de la media en dos columnas, como el detalle de Instagram (2026-10-19): el dialogo
-   * toma casi todo el alto de la ventana (94 %); la media mide ese alto por la forma de la foto
-   * (entre 4:5 y 1.91:1; el video, 16:9) y, si no entra a lo ancho junto al panel de 29rem, se
-   * achica y la foto queda sobre negro con franjas (object-fit contain).
+   * El marco de la media en dos columnas (estilo Instagram, 2026-10-19), pero sin tomar toda la
+   * ventana (2026-10-24: "un gran anuncio, no da"): la media mide hasta 620 px de alto (o el 72 %
+   * de la ventana) y de ancho lo que le pida su forma; si no entra junto al panel de 26rem, se
+   * achica conservando la forma, asi la foto no queda flotando en negro. El panel necesita al
+   * menos 460 px de alto para la conversacion; solo entonces la foto lleva franjas.
    */
+  private readonly medidas = computed(() => {
+    const { ancho, alto } = this.ventana();
+    const panel = 26 * remPx();
+    const altoMax = Math.min(Math.round(alto * 0.72), 620);
+    const anchoMax = Math.round(ancho * 0.92) - panel - 16;
+    const r = this.formaMedia();
+    const w = Math.min(Math.round(altoMax * r), anchoMax);
+    return { ancho: w, alto: Math.round(w / r) };
+  });
+  /** Dos columnas: ancho de escritorio, con media, y lugar para una foto de al menos 480 px. */
+  readonly dosColumnas = computed(
+    () =>
+      this.amplio() &&
+      this.esAncho() &&
+      (this.anuncio().fotos.length > 0 || YOUTUBE.test(this.anuncio().cuerpo)) &&
+      this.medidas().ancho >= 480,
+  );
   readonly marco = computed(() => {
     if (!this.dosColumnas()) return null;
-    const { ancho, alto } = this.ventana();
-    const r = this.anuncio().fotos.length > 0 ? (this.proporcion() ?? 4 / 3) : 16 / 9;
-    const h = Math.round(alto * 0.94);
-    const maxAncho = Math.round(ancho * 0.96) - 464;
-    const w = Math.max(Math.min(h * Math.min(Math.max(r, 0.8), 1.91), maxAncho), 420);
-    return { ancho: Math.round(w), alto: h };
+    const m = this.medidas();
+    return { ancho: m.ancho, alto: Math.max(m.alto, 460) };
   });
   /** En una columna (celular): la foto con su forma, entre 4:5 y 1.91:1. */
   readonly proporcionColumna = computed(() => Math.min(Math.max(this.proporcion() ?? 4 / 3, 0.8), 1.91));
@@ -956,4 +972,10 @@ function msg(e: unknown): string {
   return e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
     ? e.error.message
     : 'Algo salio mal';
+}
+
+/** El tamano de 1rem en px (la app usa 14 px), para medir el panel del detalle en px. */
+function remPx(): number {
+  if (typeof document === 'undefined') return 14;
+  return parseFloat(getComputedStyle(document.documentElement).fontSize) || 14;
 }

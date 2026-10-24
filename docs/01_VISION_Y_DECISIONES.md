@@ -3589,9 +3589,13 @@ de Anuncios, fase 3, `31_PLAN_ANUNCIOS_RED_SOCIAL.md`).
   franja) y el solo texto va sobre un fondo suave de la marca con una
   comilla de adorno: corto, centrado y grande; largo, desde arriba y se
   desvanece abajo. El detalle toma la anatomía del de Instagram: con foto o
-  video, el diálogo ocupa casi toda la ventana (94 % del alto), la media va
-  sobre negro a la izquierda con la forma de la foto (franjas si no entra) y
-  la columna derecha (29rem) es la conversación: cabecera con el menú, el
+  video, el diálogo ocupaba casi toda la ventana (94 % del alto; **desde el
+  2026-10-24 ya no**: el usuario lo vio en producción, "un gran anuncio, no
+  da", y la media mide hasta 620 px de alto o el 72 % de la ventana, con el
+  ancho que pide su forma y achicándose con ella si no entra, así una foto
+  16:9 no queda flotando en negro; el panel baja a 26rem y necesita 460 px
+  de alto), la media va sobre negro a la izquierda con la forma de la foto y
+  la columna derecha es la conversación: cabecera con el menú, el
   anuncio como primera entrada (autor, título, texto, evento, encuesta,
   lectura obligatoria), los comentarios como entradas, y abajo las acciones
   (♥ con las reacciones al pasar el mouse, comentar, copiar el enlace,
