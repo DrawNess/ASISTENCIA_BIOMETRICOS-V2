@@ -2,6 +2,9 @@ import { Routes } from '@angular/router';
 import { authGuard, loginGuard } from './core/auth.guard';
 
 export const routes: Routes = [
+  // La app del celular como web instalable (ADR-095): si el servidor no entrega /movil/index.html
+  // al pedir /movil, esta ruta lo abre.
+  { path: 'movil', loadComponent: () => import('./features/app-celular/movil-redirigir').then((m) => m.MovilRedirigir) },
   {
     path: 'login',
     canActivate: [loginGuard],

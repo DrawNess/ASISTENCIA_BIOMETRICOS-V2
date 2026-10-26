@@ -102,7 +102,10 @@ En iPhone no hay APK. La misma app se sirve como web instalable en
 `https://asistencia.gemmatex.store/movil/` y la persona la agrega a su
 pantalla de inicio desde Safari:
 
-1. Abrir `asistencia.gemmatex.store/movil` en **Safari** (no en Chrome).
+1. Abrir `asistencia.gemmatex.store/movil` en **Safari** (no en Chrome). (El
+   archivo real es `/movil/index.html`; la web redirige si nginx no entrega el
+   index de la carpeta. La regla limpia en nginx, que pide sudo:
+   `location /movil/ { try_files $uri $uri/ /movil/index.html; }`.)
 2. Tocar **Compartir** (el cuadrado con la flecha hacia arriba).
 3. Tocar **Agregar a pantalla de inicio** y confirmar con **Agregar**.
 4. Abrir la app desde el ícono nuevo (Gx) y entrar con el correo de la
