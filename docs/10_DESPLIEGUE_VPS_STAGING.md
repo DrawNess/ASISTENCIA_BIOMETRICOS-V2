@@ -572,6 +572,51 @@ Las sesiones de la app dejan de valer (la versión anterior no lee el Bearer).
 - **En dev (Docker):** la carpeta `~/Projects/Asistencia/secretos` se monta en
   `/secretos`; en el `.env`, `FIREBASE_CREDENCIALES=/secretos/firebase-asistencia.json`.
 
+## 17. Parches de seguridad: Node, nginx y dependencias (revisión 2026-10-26)
+
+El usuario pidió "revisa lo de las vulnerabilidades descubiertas, con nodejs y
+nginx cuidado". Lo encontrado y lo que queda como rutina:
+
+**Node.js.** La release de seguridad del 21 de octubre de 2026 (diez CVE; el
+grave es CVE-2026-111497, escritura fuera de rango en el descompresor Brotli
+con posible ejecución remota vía `fetch()`) se arregla en 22.23.4. El VPS ya
+la tenía como `nvm default` y los demás servicios de pm2 la usaban, pero
+`asist-api` y `asist-receptor` seguían en 22.20.0: **pm2 conserva el Node con
+el que se creó el proceso** aunque deploy.sh haga `pm2 restart --update-env`.
+Desde hoy los dos servicios se describen en `ecosystem.config.cjs`
+(intérprete = el Node con el que corre pm2, `.env` cargado, `NODE_ENV`), y
+deploy.sh los borra y los vuelve a crear desde ahí en cada deploy. Regla:
+después de `nvm install` + `nvm alias default`, el siguiente deploy ya los
+pasa al Node nuevo; para comprobarlo, `pm2 describe asist-api | grep "node.js
+version"`.
+
+**nginx.** Es el paquete de Ubuntu 26.04 (`1.28.3-2ubuntu1.11`), no el de
+nginx.org: Ubuntu le backportea los arreglos aunque upstream ya no mantenga
+1.28. Hasta el 6 de septiembre de 2026 trae, entre otros, CVE-2026-42945
+(desbordamiento en `rewrite`, el crítico), 1642, 42533, 60005 y 9256. Los
+cinco de octubre (1.30.6/1.31.7) todavía no están backporteados; de ellos
+afectan a 1.28 el de AIO+SSI (CVE-2026-97205), el de HTTP/3 (CVE-2026-95101) y
+el de tickets TLS (CVE-2026-97629). Mitigación mientras llegan: que la
+configuración no use `aio`, `ssi` ni `quic`/`http3` (comprobar con `sudo
+nginx -T | grep -E "aio|ssi|quic|http3"`), y dejar `unattended-upgrades`
+activo (lo está) para que el parche entre solo.
+
+**Dependencias.** `pnpm audit --prod` pasó de 40 avisos a 3. Se actualizó
+dentro de los rangos (fastify 5.12.7, @nestjs/* 11.2.8, @angular/* 20.3.34,
+fast-uri 3.1.9/4.2.3) y quedaron `overrides` en `pnpm-workspace.yaml` (pnpm 11
+ya no lee el campo `pnpm` de package.json) para brace-expansion, fast-uri y
+fastify. Los tres que quedan, con su razón:
+- `zod` 3.25: el arreglo (agotar memoria validando colecciones enormes) está
+  solo en zod 4.6.6; pasar a zod 4 es una migración aparte. Mientras tanto,
+  `bodyLimit` de 15 MB en Fastify acota el tamaño de lo que se valida.
+- `deepmerge-ts` 7 vía `prisma > @prisma/config`: solo corre la CLI de
+  Prisma al hacer `migrate deploy`, no la API.
+- `uuid` 8 vía `exceljs`: el fallo es de v3/v5/v6 con buffer; exceljs usa v4.
+
+**Rutina.** En cada ronda de deploy: `pnpm audit --prod`, leer el changelog
+de nginx (`zcat /usr/share/doc/nginx/changelog.Debian.gz | grep CVE | head`)
+y `nvm ls` contra la última release de seguridad de Node.
+
 ## Resumen en una línea
 
 Docker aislado + túnel Cloudflare en `dms-v2.gemmatex.store`, V2 en paralelo a

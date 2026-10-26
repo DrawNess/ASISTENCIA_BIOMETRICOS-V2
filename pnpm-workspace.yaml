@@ -11,3 +11,13 @@ allowBuilds:
   '@parcel/watcher': true
   lmdb: true
   msgpackr-extract: true
+
+# Parches de seguridad de dependencias transitivas (2026-10-26): brace-expansion llega por exceljs > archiver > glob/minimatch
+# (DoS por recursion y tiempo cuadratico); fast-uri por fastify/ajv (SSRF y confusion de host).
+overrides:
+  'brace-expansion@1': '>=1.1.21 <2'
+  'brace-expansion@2': '>=2.1.7 <3'
+  'fast-uri@3': '>=3.1.9 <4'
+  'fast-uri@4': '>=4.2.3 <5'
+  # fastify 5.12.2+ (bypass de validacion por coercion de primitivos y suplantacion X-Forwarded-*)
+  'fastify@5': '>=5.12.7 <6'

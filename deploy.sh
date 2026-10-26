@@ -53,9 +53,11 @@ rsync -a --delete --chmod=D775,F664 --exclude=descargas --exclude=movil apps/web
 [ -e /var/www/asistencia/movil ] || ln -sfn /srv/gemmatex/apps/movil-web /var/www/asistencia/movil
 
 echo "== 7/7  restart servicios (pm2) =="
-# --update-env: toman lo que dice el .env cargado arriba (por ejemplo ERP_*).
-# Sin eso, pm2 sigue con el entorno de la ultima vez que se guardo.
-pm2 restart asist-api asist-receptor --update-env
+# Se borran y se vuelven a crear desde ecosystem.config.cjs: asi toman el Node con el que corre
+# pm2 (nvm default) y el .env de hoy. Con `pm2 restart --update-env` seguian con el Node con el que
+# se crearon la primera vez (2026-10-26: 22.20.0, sin las correcciones de seguridad de octubre).
+pm2 delete asist-api asist-receptor >/dev/null 2>&1 || true
+pm2 start ecosystem.config.cjs
 # Guarda el estado: si el servidor se reinicia, pm2 levanta esto y no una
 # copia vieja (2026-10-01 la API volvio sin los datos del ERP por eso).
 pm2 save
