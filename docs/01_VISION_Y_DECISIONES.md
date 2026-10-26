@@ -4693,6 +4693,17 @@ por la opción sin Apple: "Entonces la 1, probemos la 1".
   inicio, queda como fase 2), y la sesión vive en el almacenamiento del
   navegador (`flutter_secure_storage` web).
 - /app explica los pasos para iPhone junto a los de Android.
+- **La API prefiere `Authorization: Bearer` sobre la cookie.** Como la app web
+  vive en el mismo sitio que la web Angular, en un mismo navegador conviven la
+  cookie de la web y el token de la app; con la cookie primero, la app quedaba
+  como sesión "web" sin celular ("Entra desde la app del celular para marcar",
+  visto el 2026-10-26 al probar en la computadora). El Bearer es la sesión que
+  el cliente eligió a propósito; la cookie es ambiente. La web Angular nunca
+  manda Bearer, así que no cambia nada para ella.
+- En la web instalable el celular se registra como "iPhone (Safari)" o
+  "Android (navegador)" con plataforma `ios`/`android` (lo dice
+  `defaultTargetPlatform`), no como "Navegador"/`web`: así RR.HH. lo reconoce
+  en Configuración → Celulares y aplican las mismas reglas de activo/pendiente.
 
 **Consecuencias.** Ningún iPhone queda afuera del lanzamiento, sin costo ni
 revisión de Apple, y cada versión llega al instante. Si más adelante quieren

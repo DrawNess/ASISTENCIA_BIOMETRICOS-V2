@@ -8,10 +8,14 @@ import { SESSION_COOKIE } from '../config';
  * app del celular (ADR-066).
  */
 export function tokenDeSesion(request: FastifyRequest): string | undefined {
-  const cookie = request.cookies?.[SESSION_COOKIE];
-  if (cookie) return cookie;
+  // Primero el Bearer: es la sesion que el cliente eligio a proposito. La cookie es ambiente del
+  // navegador y, con la app como web instalable en el mismo sitio (ADR-095), puede convivir con la
+  // sesion de la web Angular: si mandara la cookie, la app quedaria como sesion "web" sin celular
+  // ("Entra desde la app del celular para marcar", visto el 2026-10-26).
   const auth = request.headers.authorization;
   if (auth && /^Bearer\s+/i.test(auth)) return auth.replace(/^Bearer\s+/i, '').trim() || undefined;
+  const cookie = request.cookies?.[SESSION_COOKIE];
+  if (cookie) return cookie;
   return undefined;
 }
 

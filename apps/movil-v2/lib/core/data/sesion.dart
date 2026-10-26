@@ -68,7 +68,8 @@ Future<Map<String, String>> celularDeEstaInstalacion() async {
     'instalacion': instalacion,
     'secreto': secreto,
     'nombre': await nombreDelCelular(),
-    'plataforma': kIsWeb ? 'web' : (defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android'),
+    // En la web instalable (ADR-095) defaultTargetPlatform dice el sistema del celular: iPhone o Android.
+    'plataforma': defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : (defaultTargetPlatform == TargetPlatform.android ? 'android' : (kIsWeb ? 'web' : 'android')),
     'versionApp': info.version,
   };
 }
@@ -76,7 +77,11 @@ Future<Map<String, String>> celularDeEstaInstalacion() async {
 Future<String> nombreDelCelular() async {
   try {
     final d = DeviceInfoPlugin();
-    if (kIsWeb) return 'Navegador';
+    if (kIsWeb) {
+      if (defaultTargetPlatform == TargetPlatform.iOS) return 'iPhone (Safari)';
+      if (defaultTargetPlatform == TargetPlatform.android) return 'Android (navegador)';
+      return 'Navegador';
+    }
     if (defaultTargetPlatform == TargetPlatform.android) {
       final a = await d.androidInfo;
       return '${a.manufacturer} ${a.model}';
