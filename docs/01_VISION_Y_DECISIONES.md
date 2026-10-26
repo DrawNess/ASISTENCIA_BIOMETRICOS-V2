@@ -4661,3 +4661,40 @@ ficha]".
 computadora. Si algún día se quiere la fuente de la app en la web, hay que
 cargar sus archivos (están en `apps/movil-v2/assets/fonts`) y hacerla global,
 nunca por pantalla.
+
+## ADR-095 · La app del celular llega al iPhone como web instalable (PWA) (2026-10-26)
+
+**Contexto.** El APK solo sirve para Android. Para iPhone, Apple obliga a
+pasar por sus canales: App Store (listada o "sin listar", sin caducidad),
+TestFlight (cada versión vale 90 días) o instalar desde Xcode (7 días, solo
+para probar); todos piden la cuenta Apple Developer (99 USD al año) y una
+Mac, y el programa Enterprise exige 100 empleados. El usuario eligió empezar
+por la opción sin Apple: "Entonces la 1, probemos la 1".
+
+**Decisión.**
+- La misma app Flutter se compila para web (`flutter build web --release
+  --base-href /movil/`) y se sirve en **asistencia.gemmatex.store/movil/**.
+  En el iPhone se abre en Safari y se agrega a la pantalla de inicio: queda
+  con ícono, a pantalla completa y con las mismas pantallas que en Android.
+- Los archivos viven **fuera del repo**, como /descargas: en producción en
+  `/srv/gemmatex/apps/movil-web` con el enlace `/var/www/asistencia/movil`
+  (deploy.sh lo excluye del rsync y lo recrea); en dev, el volumen
+  `MOVIL_WEB_DIR` (por defecto `../../movil-web`) que Caddy sirve en /movil.
+- Rutas con `#` (la estrategia por defecto de Flutter web): así el servidor
+  solo responde `/movil/` y nada choca con el `index.html` de la web Angular.
+- `web/index.html` y `web/manifest.json` llevan el nombre, el color de la
+  marca, los metadatos de iPhone (`apple-mobile-web-app-capable`,
+  `apple-touch-icon` de 180 px) y los íconos hechos del mismo ícono de
+  Android (Gx sobre blanco; los *maskable* con más margen).
+- Lo que cambia respecto al APK: **sin huella ni rostro** (`local_auth` no
+  existe en web; las llamadas ya estaban en try/catch y la app dice que el
+  celular no tiene huella), **sin avisos push por ahora** (`push.dart` ya
+  salta Firebase en web; iOS 16.4+ los permite para una PWA agregada al
+  inicio, queda como fase 2), y la sesión vive en el almacenamiento del
+  navegador (`flutter_secure_storage` web).
+- /app explica los pasos para iPhone junto a los de Android.
+
+**Consecuencias.** Ningún iPhone queda afuera del lanzamiento, sin costo ni
+revisión de Apple, y cada versión llega al instante. Si más adelante quieren
+huella y push nativos, el camino es TestFlight → App Store sin listar con la
+Mac del usuario; la PWA no se pierde (misma app).

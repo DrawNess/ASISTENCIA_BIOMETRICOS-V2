@@ -134,6 +134,24 @@
 .ia-iphone .pi {
   margin-right: 4px;
 }
+.ia-iphone a,
+.ia-iphone-card a {
+  color: var(--azul);
+  font-weight: 700;
+}
+.ia-iphone-card h2 .pi {
+  margin-right: 6px;
+  font-size: 0.9em;
+}
+.ia-aviso-azul {
+  background: #edf3ff;
+  color: #1f2330;
+}
+.ia-iphone-nota {
+  margin: 14px 0 0;
+  font-size: 14px;
+  color: var(--gris);
+}
 .ia-aviso {
   margin: 0 0 14px;
   padding: 12px 14px;

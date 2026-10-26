@@ -1,8 +1,13 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
-/// Servidor por defecto: el de producción. En pruebas se cambia en la
-/// pantalla de inicio de sesión o con `--dart-define=SERVIDOR=...`.
-const servidorPorDefecto = String.fromEnvironment('SERVIDOR', defaultValue: 'https://asistencia.gemmatex.store');
+const _servidorCompilado = String.fromEnvironment('SERVIDOR', defaultValue: 'https://asistencia.gemmatex.store');
+
+/// Servidor por defecto: el de producción. Como web instalable (ADR-095) es el
+/// mismo sitio que la sirve (así dev y producción funcionan con la misma
+/// compilación). En pruebas se cambia en la pantalla de inicio de sesión o con
+/// `--dart-define=SERVIDOR=...`, que manda también en la web.
+String get servidorPorDefecto => kIsWeb && !const bool.hasEnvironment('SERVIDOR') ? Uri.base.origin : _servidorCompilado;
 
 /// Error legible a partir de una respuesta de la API (NestJS: `{ statusCode, message }`).
 String describirError(Object error, [String alternativa = 'Ocurrió un error inesperado.']) {

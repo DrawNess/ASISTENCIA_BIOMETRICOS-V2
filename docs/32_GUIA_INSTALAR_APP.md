@@ -96,6 +96,30 @@ ningún dato de una persona real y se puede rehacer cuando cambie un paso.
 No hace falta reconstruir ni reiniciar la web: Caddy lee la carpeta en cada pedido
 y `/descargas/*` va con `Cache-Control: no-cache`.
 
+## iPhone: la app como web instalable (desde 2026-10-26, ADR-095)
+
+En iPhone no hay APK. La misma app se sirve como web instalable en
+`https://asistencia.gemmatex.store/movil/` y la persona la agrega a su
+pantalla de inicio desde Safari:
+
+1. Abrir `asistencia.gemmatex.store/movil` en **Safari** (no en Chrome).
+2. Tocar **Compartir** (el cuadrado con la flecha hacia arriba).
+3. Tocar **Agregar a pantalla de inicio** y confirmar con **Agregar**.
+4. Abrir la app desde el ícono nuevo (Gx) y entrar con el correo de la
+   empresa y la clave.
+
+Diferencias con Android: no hay huella ni rostro (se entra con la clave) y,
+por ahora, no llegan avisos al celular. Todo lo demás es igual: marcar con
+ubicación y foto, solicitudes, agenda, anuncios y la credencial con QR.
+
+**Publicar una versión nueva para iPhone:** desde `apps/movil-v2`,
+`flutter build web --release --base-href /movil/`; copiar `build/web/` a
+`/srv/gemmatex/apps/movil-web/` en el VPS (rsync con `--delete`). No hace
+falta deploy.sh: `/var/www/asistencia/movil` es un enlace a esa carpeta y el
+deploy no la toca. En dev, la carpeta es `../../movil-web` (volumen de Caddy).
+Cloudflare guarda los `.js` hasta 4 horas: tras publicar, la versión nueva
+puede tardar ese tiempo en llegar a quien ya la tenía abierta.
+
 ## La llave de firma (desde 2026-10-24)
 
 Android solo acepta actualizar una app si la versión nueva viene firmada con la

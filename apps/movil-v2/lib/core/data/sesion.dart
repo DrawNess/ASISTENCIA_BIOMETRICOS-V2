@@ -22,7 +22,7 @@ const _kEmail = 'sesion.email';
 
 /// Lo que la app sabe de la sesión.
 class EstadoSesion {
-  const EstadoSesion({this.iniciando = true, this.usuario, this.token, this.servidor = servidorPorDefecto, this.estadoCelular});
+  EstadoSesion({this.iniciando = true, this.usuario, this.token, String? servidor, this.estadoCelular}) : servidor = servidor ?? servidorPorDefecto;
 
   final bool iniciando;
   final Usuario? usuario;
@@ -101,7 +101,7 @@ class Sesion extends Notifier<EstadoSesion> {
   @override
   EstadoSesion build() {
     Future.microtask(_restaurar);
-    return const EstadoSesion();
+    return EstadoSesion();
   }
 
   /// La API con el servidor y el token de ahora.

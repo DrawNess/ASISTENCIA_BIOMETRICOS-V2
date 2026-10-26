@@ -44,10 +44,13 @@ pnpm --filter "@asistencia/web..." build
 echo "== 6/7  publicar web en /var/www/asistencia =="
 # --chmod: nginx corre con otro usuario; un archivo que llegue con 600 (paso con logo-gemmatex.png el
 # 2026-10-24: 403 en el login) no se ve. Asi todo lo publicado queda legible, pase lo que pase en dist/.
-rsync -a --delete --chmod=D775,F664 --exclude=descargas apps/web/dist/web/browser/ /var/www/asistencia/
+rsync -a --delete --chmod=D775,F664 --exclude=descargas --exclude=movil apps/web/dist/web/browser/ /var/www/asistencia/
 # /descargas (APK, app.json y los videos) vive fuera del repo, en /srv/gemmatex/apps/descargas,
 # y entra a la web por este enlace (ADR-083); el rsync lo excluye para no borrarlo.
 [ -e /var/www/asistencia/descargas ] || ln -sfn /srv/gemmatex/apps/descargas /var/www/asistencia/descargas
+# /movil es la app del celular como web instalable para iPhone (ADR-095): tambien fuera del repo,
+# en /srv/gemmatex/apps/movil-web (la salida de `flutter build web --base-href /movil/`).
+[ -e /var/www/asistencia/movil ] || ln -sfn /srv/gemmatex/apps/movil-web /var/www/asistencia/movil
 
 echo "== 7/7  restart servicios (pm2) =="
 # --update-env: toman lo que dice el .env cargado arriba (por ejemplo ERP_*).

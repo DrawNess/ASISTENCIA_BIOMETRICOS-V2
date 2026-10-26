@@ -10,6 +10,13 @@
 	handle /iclock/* {
 		reverse_proxy receptor:8000
 	}
+	# La app del celular como web instalable (/movil, ADR-095): los archivos viven fuera de la
+	# imagen, en el volumen /srv/movil (la salida de `flutter build web --base-href /movil/`).
+	handle_path /movil/* {
+		root * /srv/movil
+		try_files {path} /index.html
+		file_server
+	}
 	# La app del celular (APK) y su app.json, para instalarla desde /app (ADR-083).
 	# Los archivos viven fuera de la imagen, en el volumen /srv/descargas.
 	handle_path /descargas/* {
