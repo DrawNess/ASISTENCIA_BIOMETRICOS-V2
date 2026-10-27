@@ -606,7 +606,14 @@ repetirlo sin los falsos positivos del grep amplio (`ssl_session_*`,
 `video/quicktime`, `wordprocessingml`):
 `sudo nginx -T 2>/dev/null | grep -nE '^\s*(aio|ssi)\s|quic|http3|ssl_session_tickets'`.
 Si algún día se agrega HTTP/3 o se prenden los tickets, esperar antes el
-paquete parchado.
+paquete parchado. Ese paquete ya salió: `1.28.3-2ubuntu1.12` (24-oct-2026)
+trae los tres y dos más que no dependen de esas directivas (CVE-2026-15176,
+`alias` después de un `rewrite`, y CVE-2026-93479, scripts de variables). El
+27-oct el VPS lo veía como pendiente junto con `libbrotli1` (CVE-2026-111497):
+`sudo apt update && sudo apt install --only-upgrade nginx nginx-common
+libbrotli1`, y después `sudo nginx -t`. `cloudflared` viene del repositorio de
+Cloudflare, que `unattended-upgrades` no cubre: actualizarlo a mano en cada
+ronda de parches.
 
 **Dependencias.** `pnpm audit --prod` pasó de 40 avisos a 3. Se actualizó
 dentro de los rangos (fastify 5.12.7, @nestjs/* 11.2.8, @angular/* 20.3.34,
