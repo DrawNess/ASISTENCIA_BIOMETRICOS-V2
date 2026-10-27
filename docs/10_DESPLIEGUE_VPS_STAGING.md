@@ -613,7 +613,9 @@ trae los tres y dos más que no dependen de esas directivas (CVE-2026-15176,
 `sudo apt update && sudo apt install --only-upgrade nginx nginx-common
 libbrotli1`, y después `sudo nginx -t`. `cloudflared` viene del repositorio de
 Cloudflare, que `unattended-upgrades` no cubre: actualizarlo a mano en cada
-ronda de parches.
+ronda de parches. Instalados el 27-oct a las 15:30 con `cloudflared` 2026.10.5:
+el paquete cambia el binario de nginx en caliente y reinicia el túnel, y a los
+pocos segundos la web, la API y los seis biométricos seguían respondiendo.
 
 **Dependencias.** `pnpm audit --prod` pasó de 40 avisos a 3. Se actualizó
 dentro de los rangos (fastify 5.12.7, @nestjs/* 11.2.8, @angular/* 20.3.34,
