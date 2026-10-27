@@ -636,9 +636,20 @@ fastify. Los tres que quedan, con su razón:
   Prisma al hacer `migrate deploy`, no la API.
 - `uuid` 8 vía `exceljs`: el fallo es de v3/v5/v6 con buffer; exceljs usa v4.
 
+**pnpm.** La versión es la de `packageManager` en package.json, y la toman
+igual el VPS y los Docker (corepack) que dev (pnpm la cambia solo). El
+2026-10-27 se subió de 11.21.0 a 11.28.8, la última de la línea 11: sin
+cambios en el lockfile, builds, pruebas y los Docker de 8081/8083 bien. La
+11.21.0 no tenía avisos de seguridad (los de pnpm 11 se arreglaron hasta la
+11.11.0). pnpm 12 (reescrito en Rust, desde el 26-ago) queda para una prueba
+aparte: reescribe parte del lockfile, rechaza claves desconocidas en
+`pnpm-workspace.yaml` y hay que ver cómo se lleva con corepack. Avisos de
+pnpm: <https://github.com/advisories?query=pnpm>.
+
 **Rutina.** En cada ronda de deploy: `pnpm audit --prod`, leer el changelog
-de nginx (`zcat /usr/share/doc/nginx/changelog.Debian.gz | grep CVE | head`)
-y `nvm ls` contra la última release de seguridad de Node.
+de nginx (`zcat /usr/share/doc/nginx/changelog.Debian.gz | grep CVE | head`),
+`nvm ls` contra la última release de seguridad de Node y los avisos de pnpm
+contra la versión de `packageManager`.
 
 ## Resumen en una línea
 

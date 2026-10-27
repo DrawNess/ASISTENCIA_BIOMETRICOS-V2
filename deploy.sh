@@ -18,6 +18,9 @@ fi
 # hasta activarlo (2026-10-27, tras pasar a 22.23.4: "pnpm: command not found" en el paso 2).
 # corepack usa la version fija de "packageManager" (package.json).
 command -v pnpm >/dev/null 2>&1 || corepack enable pnpm
+# Cuando "packageManager" sube de version, corepack la descarga en el primer pnpm y en una terminal
+# pregunta "Do you want to continue? [Y/n]": el deploy quedaria esperando.
+export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 # pm2 tambien es de cada Node: sin el, el deploy compilaria todo y recien fallaria al reiniciar.
 command -v pm2 >/dev/null 2>&1 || { echo "ERROR: pm2 no esta en Node $(node -v) (npm i -g pm2)" >&2; exit 1; }
 # Carga DATABASE_URL y demas para prisma migrate
