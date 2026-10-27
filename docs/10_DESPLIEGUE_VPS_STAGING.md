@@ -597,9 +597,16 @@ nginx.org: Ubuntu le backportea los arreglos aunque upstream ya no mantenga
 cinco de octubre (1.30.6/1.31.7) todavía no están backporteados; de ellos
 afectan a 1.28 el de AIO+SSI (CVE-2026-97205), el de HTTP/3 (CVE-2026-95101) y
 el de tickets TLS (CVE-2026-97629). Mitigación mientras llegan: que la
-configuración no use `aio`, `ssi` ni `quic`/`http3` (comprobar con `sudo
-nginx -T | grep -E "aio|ssi|quic|http3"`), y dejar `unattended-upgrades`
-activo (lo está) para que el parche entre solo.
+configuración no use `aio`, `ssi` ni `quic`/`http3`, y dejar
+`unattended-upgrades` activo (lo está) para que el parche entre solo.
+Comprobado en producción el 2026-10-27 con `sudo nginx -T`: no hay `aio`, `ssi`
+ni `listen ... quic`, y `ssl_session_tickets off` (lo pone certbot en
+`options-ssl-nginx.conf`), así que ninguno de los tres aplica hoy. Para
+repetirlo sin los falsos positivos del grep amplio (`ssl_session_*`,
+`video/quicktime`, `wordprocessingml`):
+`sudo nginx -T 2>/dev/null | grep -nE '^\s*(aio|ssi)\s|quic|http3|ssl_session_tickets'`.
+Si algún día se agrega HTTP/3 o se prenden los tickets, esperar antes el
+paquete parchado.
 
 **Dependencias.** `pnpm audit --prod` pasó de 40 avisos a 3. Se actualizó
 dentro de los rangos (fastify 5.12.7, @nestjs/* 11.2.8, @angular/* 20.3.34,
