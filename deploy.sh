@@ -7,8 +7,19 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
-# shellcheck disable=SC1091
-[ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+if [ -s "$NVM_DIR/nvm.sh" ]; then
+  # shellcheck disable=SC1091
+  . "$NVM_DIR/nvm.sh"
+  # Siempre el Node default de nvm (el parchado), no el que quedo activo en una terminal abierta
+  # antes de cambiarlo: pm2 levanta los servicios con este mismo Node (ecosystem.config.cjs).
+  set +u; nvm use --silent default >/dev/null; set -u
+fi
+# pnpm llega por corepack y su acceso vive dentro de cada Node de nvm: con un Node nuevo no existe
+# hasta activarlo (2026-10-27, tras pasar a 22.23.4: "pnpm: command not found" en el paso 2).
+# corepack usa la version fija de "packageManager" (package.json).
+command -v pnpm >/dev/null 2>&1 || corepack enable pnpm
+# pm2 tambien es de cada Node: sin el, el deploy compilaria todo y recien fallaria al reiniciar.
+command -v pm2 >/dev/null 2>&1 || { echo "ERROR: pm2 no esta en Node $(node -v) (npm i -g pm2)" >&2; exit 1; }
 # Carga DATABASE_URL y demas para prisma migrate
 [ -f .env ] && { set -a; . ./.env; set +a; }
 

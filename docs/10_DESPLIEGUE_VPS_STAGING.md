@@ -588,7 +588,14 @@ Desde hoy los dos servicios se describen en `ecosystem.config.cjs`
 deploy.sh los borra y los vuelve a crear desde ahí en cada deploy. Regla:
 después de `nvm install` + `nvm alias default`, el siguiente deploy ya los
 pasa al Node nuevo; para comprobarlo, `pm2 describe asist-api | grep "node.js
-version"`.
+version"`. Cada Node de nvm tiene sus propios `pnpm` y `pm2`: el 2026-10-27,
+con 22.23.4 recién puesto como default, el deploy cortó en el paso 2 con
+`pnpm: command not found` (pnpm llega por corepack y solo estaba activado en
+22.20.0). Desde entonces deploy.sh usa siempre el Node default (aunque la
+terminal tenga otro activo), activa pnpm con `corepack enable pnpm` si falta
+(la versión sale de `packageManager`) y corta antes de empezar si falta pm2.
+Al cambiar de Node, pm2 se instala en el nuevo (`npm i -g pm2`) y se rehace
+el arranque con `pm2 startup`, como se hizo el 26-oct.
 
 **nginx.** Es el paquete de Ubuntu 26.04 (`1.28.3-2ubuntu1.11`), no el de
 nginx.org: Ubuntu le backportea los arreglos aunque upstream ya no mantenga
