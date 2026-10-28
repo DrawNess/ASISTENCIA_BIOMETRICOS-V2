@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -73,6 +73,33 @@ export class UsuariosConfig implements OnInit {
   readonly editando = signal<UsuarioDto | null>(null);
   readonly reseteando = signal<UsuarioDto | null>(null);
   readonly nuevaClave = signal('');
+
+  // Buscador de la lista: cada palabra tiene que aparecer en el correo, el nombre, el rol o el empleado vinculado
+  readonly busqueda = signal('');
+  readonly filas = computed(() => {
+    const palabras = normalizar(this.busqueda()).split(/\s+/).filter(Boolean);
+    if (!palabras.length) return this.usuarios();
+    return this.usuarios().filter((u) => {
+      const texto = normalizar(
+        [
+          u.email,
+          u.nombreCompleto,
+          this.labelRol(u.rol),
+          u.empleado?.nombre,
+          u.empleado && `${u.empleado.sucursal.codigo}-${u.empleado.pin}`,
+        ]
+          .filter(Boolean)
+          .join(' '),
+      );
+      return palabras.every((p) => texto.includes(p));
+    });
+  });
+  readonly conteo = computed(() => {
+    const total = this.usuarios().length;
+    return this.busqueda().trim()
+      ? `${this.filas().length} de ${total}`
+      : `${total} ${total === 1 ? 'cuenta' : 'cuentas'}`;
+  });
 
   // Crear cuentas para todos los empleados activos sin usuario (vista previa primero)
   readonly faltantesAbierto = signal(false);
@@ -242,6 +269,15 @@ export class UsuariosConfig implements OnInit {
       this.toast.add({ severity: 'error', summary: 'Error', detail: msg(e) });
     }
   }
+}
+
+/** Sin tildes ni mayusculas, para que "perez" encuentre a "PÉREZ". */
+function normalizar(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
 }
 
 function msg(e: unknown): string {

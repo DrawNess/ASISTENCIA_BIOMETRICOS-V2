@@ -72,8 +72,29 @@
   </ng-template>
 </p-dialog>
 
+<div class="mb-3 flex flex-wrap items-center gap-3">
+  <label class="relative flex w-full items-center sm:w-96">
+    <i
+      class="pi pi-search text-gx-muted pointer-events-none absolute left-3 text-sm"
+      aria-hidden="true"
+    ></i>
+    <input
+      pInputText
+      type="search"
+      class="w-full pl-9!"
+      placeholder="Buscar por nombre, correo, rol o ID"
+      aria-label="Buscar cuenta"
+      [ngModel]="busqueda()"
+      (ngModelChange)="busqueda.set($event)"
+    />
+  </label>
+  @if (!cargando()) {
+    <span class="text-gx-muted text-sm">{{ conteo() }}</span>
+  }
+</div>
+
 <div class="gx-card p-0!">
-  <p-table [value]="usuarios()" [loading]="cargando()">
+  <p-table [value]="filas()" [loading]="cargando()">
     <ng-template #header>
       <tr>
         <th>Email</th>
@@ -122,6 +143,15 @@
             [text]="true"
             (onClick)="reseteando.set(u); nuevaClave.set('')"
           />
+        </td>
+      </tr>
+    </ng-template>
+    <ng-template #emptymessage>
+      <tr>
+        <td colspan="7" class="text-gx-muted py-6 text-center text-sm">
+          @if (busqueda().trim()) {
+            Ninguna cuenta coincide con «{{ busqueda().trim() }}».
+          }
         </td>
       </tr>
     </ng-template>
