@@ -278,6 +278,41 @@ export class AnunciosService {
   }
 
   /**
+   * Lo borra para todos, con sus fotos, reacciones, comentarios, votos y lecturas (archivar solo lo
+   * esconde). Tambien se van los avisos de la campana que lo nombran, que abririan un anuncio que ya
+   * no existe, y las agendas que sumaron su evento se cancelan como si le quitaran la fecha.
+   */
+  async borrar(u: UsuarioSesion, id: number): Promise<void> {
+    const anuncio = await this.prisma.client.anuncio.findFirst({
+      where: { id, empresaId: u.empresaId },
+      include: { _count: { select: { fotos: true, vistos: true, meGusta: true, comentarios: true, votos: true, lecturas: true } } },
+    });
+    if (!anuncio) throw new NotFoundException('Anuncio no encontrado');
+    if (!this.puedoGestionar(u, anuncio)) throw new ForbiddenException('Este anuncio no es tuyo');
+
+    await this.sincronizarAgendas(u, anuncio, { ...anuncio, eventoFecha: null, eventoHasta: null });
+    const avisos = await this.prisma.client.$transaction(async (tx) => {
+      const { count } = await tx.notificacionOutbox.deleteMany({
+        where: {
+          empresaId: u.empresaId,
+          plantilla: { in: ['anuncio_nuevo', 'anuncio_comentario', 'anuncio_recordatorio'] },
+          payload: { path: ['anuncioId'], equals: id },
+        },
+      });
+      await tx.anuncio.delete({ where: { id } });
+      return count;
+    });
+    const { _count: cuenta, ...a } = anuncio;
+    await this.auditar(
+      u,
+      'anuncio.borrar',
+      id,
+      { titulo: a.titulo, cuerpo: a.cuerpo, autorId: a.autorId, areaId: a.areaId, creado: a.creado, eventoFecha: a.eventoFecha, archivado: a.archivado, ...cuenta },
+      { avisosBorrados: avisos },
+    );
+  }
+
+  /**
    * Los anuncios que me tocan, con filtro, busqueda y paginado. Sin opciones
    * devuelve los ultimos 50 (fijados primero), como siempre.
    */

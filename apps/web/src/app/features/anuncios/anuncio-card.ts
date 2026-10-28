@@ -161,6 +161,8 @@ export class AnuncioCard {
   /** Muestra la X de cerrar en la cabecera (el dialogo la escucha). */
   readonly cerrable = input(false);
   readonly cerrar = output<void>();
+  /** Se borro para todos: el contenedor lo saca de la lista (y el dialogo se cierra). */
+  readonly borrado = output<number>();
 
   /** Pantalla de escritorio (lg): ahi entra el modo de dos columnas. */
   readonly esAncho = signal(typeof matchMedia === 'function' && matchMedia('(min-width: 1024px)').matches);
@@ -226,6 +228,7 @@ export class AnuncioCard {
   readonly enAgendaLocal = signal<boolean | null>(null);
   readonly agregandoAgenda = signal(false);
   readonly confirmandoArchivo = signal(false);
+  readonly confirmandoBorrado = signal(false);
 
   /** Quien lo vio (solo para quien lo gestiona). */
   readonly lectoresAbierto = signal(false);
@@ -927,10 +930,21 @@ export class AnuncioCard {
 
   readonly acciones = computed<MenuItem[]>(() => {
     const a = this.anuncio();
+    // Archivar lo esconde y se puede restaurar; eliminar lo borra para todos. Cada uno pregunta antes.
+    const eliminar: MenuItem = {
+      label: 'Eliminar',
+      icon: 'pi pi-trash',
+      command: () => {
+        this.confirmandoArchivo.set(false);
+        this.confirmandoBorrado.set(true);
+      },
+    };
     if (a.archivado) {
       return [
         { label: 'Restaurar al tablon', icon: 'pi pi-replay', command: () => void this.archivar(false) },
         { label: 'Quién lo vio', icon: 'pi pi-eye', command: () => void this.abrirLectores() },
+        { separator: true },
+        eliminar,
       ];
     }
     return [
@@ -942,7 +956,15 @@ export class AnuncioCard {
       { label: 'Editar', icon: 'pi pi-pencil', command: () => this.editar.emit(a) },
       { label: 'Quién lo vio', icon: 'pi pi-eye', command: () => void this.abrirLectores() },
       { separator: true },
-      { label: 'Archivar', icon: 'pi pi-inbox', command: () => this.confirmandoArchivo.set(true) },
+      {
+        label: 'Archivar',
+        icon: 'pi pi-inbox',
+        command: () => {
+          this.confirmandoBorrado.set(false);
+          this.confirmandoArchivo.set(true);
+        },
+      },
+      eliminar,
     ];
   });
 
@@ -964,6 +986,18 @@ export class AnuncioCard {
       this.cambio.emit();
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'No se pudo cambiar', detail: msg(e) });
+    }
+  }
+
+  async borrar(): Promise<void> {
+    this.confirmandoBorrado.set(false);
+    const id = this.anuncio().id;
+    try {
+      await this.api.del(`/anuncios/${id}`);
+      this.toast.add({ severity: 'success', summary: 'Anuncio eliminado' });
+      this.borrado.emit(id);
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo eliminar', detail: msg(e) });
     }
   }
 }

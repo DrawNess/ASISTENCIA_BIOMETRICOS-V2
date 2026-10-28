@@ -133,7 +133,7 @@ No hay filtro global: es el formato de NestJS.
 | Horas extra (ADR-070) | `GET /horas-extra/dias?mes=`, `POST /horas-extra`, `GET /horas-extra/mias`, `GET /horas-extra/:id`, `POST /horas-extra/:id/cancelar`, `GET /horas-extra/reglas`; RRHH: `GET /horas-extra/bandeja`, `POST /horas-extra/:id/aprobar\|rechazar`; admin y RRHH: `PUT /horas-extra/reglas` |
 | Vacaciones | `GET /vacaciones/mias`, `GET /vacaciones/:empleadoId` |
 | Agenda | `GET /agenda`, `GET /agenda/resumen`, `GET /agenda/config`, `GET /agenda/cumpleanos`, `GET /agenda/ausencias`, `GET /agenda/usuarios`, `GET /eventos/:id`, `POST /eventos`, `POST /eventos/:id/respuesta`, `POST /eventos/:id/cancelar`, `GET /tareas/mias`, `POST /tareas`, `POST /tareas/:id/completar\|reabrir\|cancelar`, `GET /citas/agendas`, `GET /citas/agendas/:id/disponibilidad`, `POST /citas/agendas/:id/reservar` |
-| Anuncios | `GET /anuncios`, `GET /anuncios/resumen`, `GET /anuncios/:id`, `GET /anuncios/fotos/:fotoId`, `POST /anuncios/vistos`, `POST /anuncios/:id/reaccion`, `GET /anuncios/:id/comentarios`, `POST /anuncios/:id/comentarios`, `DELETE /anuncios/:id/comentarios/:comentarioId`, `POST /anuncios/:id/agenda` |
+| Anuncios | `GET /anuncios`, `GET /anuncios/resumen`, `GET /anuncios/:id`, `GET /anuncios/fotos/:fotoId`, `POST /anuncios/vistos`, `POST /anuncios/:id/reaccion`, `GET /anuncios/:id/comentarios`, `POST /anuncios/:id/comentarios`, `DELETE /anuncios/:id/comentarios/:comentarioId`, `POST /anuncios/:id/agenda`, `DELETE /anuncios/:id` |
 | Notificaciones | `GET /notificaciones`, `GET /notificaciones/resumen`, `POST /notificaciones/leidas` |
 | Mi perfil | `GET /mi-ficha`, `PUT /mi-ficha`, `PUT /mi-ficha/foto`, `DELETE /mi-ficha/foto`, `GET /empleados/:id/foto`, `GET /mi-ficha/credencial/token`, `POST /accesos/validar`, `GET /mi-ficha/sueldo`, `GET /mi-ficha/finiquito`, `GET /empleados/:id/requisitos`, `POST /auth/cambiar-password` |
 
@@ -638,6 +638,7 @@ Alcance: se ven los de toda la empresa, los de las áreas de la persona y los pr
 | `POST /anuncios/:id/comentarios` | sesión | `{ cuerpo: string /* 1..1000 */ }` | `ComentarioDto`; avisa al autor (`anuncio_comentario`) |
 | `DELETE /anuncios/:id/comentarios/:comentarioId` | quien lo escribió, el autor del anuncio o `anuncios.empresa` | — | `{ ok: true }` |
 | `POST /anuncios/:id/agenda` | sesión | `{}` | crea un evento en mi agenda desde un anuncio con `eventoFecha` (400 si no tiene) |
+| `DELETE /anuncios/:id` | quien lo publicó o `anuncios.empresa` (si no, 403) | — | `{ ok: true }`; lo borra para todos con fotos, reacciones, comentarios, votos y lecturas, y los avisos `anuncio_nuevo`/`_comentario`/`_recordatorio` que lo nombran; las agendas que sumaron su evento se cancelan (`evento_cancelado`). Auditoría `anuncio.borrar`. Archivar (`PATCH` con `archivado`) solo lo esconde |
 
 ```ts
 interface AnuncioDto {
@@ -657,6 +658,7 @@ interface ComentarioDto { id; cuerpo; creado; anuncioId; usuarioId; usuario: { i
 ```
 
 Publicar y editar (`POST /anuncios`, `PATCH /anuncios/:id`, fotos en base64) quedan en la web.
+Eliminar está en las dos (2026-10-28): en la app, «Más opciones» de una publicación propia (`mio`).
 
 ---
 

@@ -109,7 +109,7 @@
         }
       } @else {
         @for (a of lista(); track a.id) {
-          <app-anuncio-card [anuncio]="a" [nuevo]="nuevos().has(a.id)" [feed]="true" (abrir)="abrir($event.id)" (visto)="alVer($event)" (editar)="editar($event)" (cambio)="recargar()" />
+          <app-anuncio-card [anuncio]="a" [nuevo]="nuevos().has(a.id)" [feed]="true" (abrir)="abrir($event.id)" (visto)="alVer($event)" (editar)="editar($event)" (cambio)="recargar()" (borrado)="recargar()" />
         } @empty {
           <div class="an-card an-vacio">
             <span class="an-vacio-icono"><i class="pi pi-megaphone"></i></span>

@@ -154,6 +154,14 @@ export class AnunciosController {
     return this.anuncios.editar(u, id, parse(editarSchema, body));
   }
 
+  /** Borrarlo para todos (archivar solo lo esconde del tablon). */
+  @Delete(':id')
+  @HttpCode(200)
+  async borrar(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    await this.anuncios.borrar(u, id);
+    return { ok: true };
+  }
+
   @Post('vistos')
   @HttpCode(200)
   async vistos(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {

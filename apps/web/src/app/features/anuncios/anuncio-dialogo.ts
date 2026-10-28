@@ -35,6 +35,7 @@ import { AnuncioCard, type AnuncioDto } from './anuncio-card';
             (cerrar)="cerrar.emit()"
             (editar)="editar.emit($event)"
             (cambio)="recargar()"
+            (borrado)="cambio.emit(); cerrar.emit()"
             (visto)="visto.emit($event)"
           />
         } @else if (error(); as e) {
@@ -58,7 +59,7 @@ export class AnuncioDialogo {
   readonly nuevo = input(false);
   readonly cerrar = output<void>();
   readonly editar = output<AnuncioDto>();
-  /** Algo cambio (fijar, archivar, restaurar): el contenedor recarga su lista. */
+  /** Algo cambio (fijar, archivar, restaurar, eliminar): el contenedor recarga su lista. */
   readonly cambio = output<void>();
   readonly visto = output<number>();
 

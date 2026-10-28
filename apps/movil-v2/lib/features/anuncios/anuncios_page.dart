@@ -727,9 +727,47 @@ class _PostHiloState extends ConsumerState<PostHilo> with SingleTickerProviderSt
               })),
             ],
           ),
+          if (x.mio) ...[
+            const SizedBox(height: 8),
+            Boton('Eliminar', icono: const Icon(Icons.delete_outline_rounded), colorTexto: AppColors.red, ancho: double.infinity, alTocar: () {
+              Navigator.of(ctx).pop();
+              _eliminar();
+            }),
+          ],
         ],
       ),
     );
+  }
+
+  /// Quien lo publico o gestiona el tablon: pregunta antes, porque se borra para todos.
+  Future<void> _eliminar() async {
+    final x = a;
+    final si = await mostrarHoja<bool>(
+      context,
+      titulo: '¿Eliminar este anuncio?',
+      constructor: (ctx) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Se borra para todos, con sus fotos, reacciones y comentarios, y no se puede deshacer.',
+            style: TextStyle(fontSize: 14, height: 1.45, color: AppColors.ink2),
+          ),
+          const SizedBox(height: 18),
+          Boton('Eliminar', color: AppColors.red, colorTexto: Colors.white, alto: 50, ancho: double.infinity, alTocar: () => Navigator.of(ctx).pop(true)),
+          const SizedBox(height: 8),
+          Boton('Cancelar', alto: 44, ancho: double.infinity, alTocar: () => Navigator.of(ctx).pop(false)),
+        ],
+      ),
+    );
+    if (si != true || !mounted) return;
+    // Al salir de la lista esta tarjeta se desarma: el aviso va por la raiz.
+    final raiz = Navigator.of(context, rootNavigator: true).context;
+    try {
+      await ref.read(feedProvider.notifier).borrar(x);
+      if (raiz.mounted) mostrarToast(raiz, 'Anuncio eliminado');
+    } catch (e) {
+      if (mounted) mostrarToast(context, describirError(e));
+    }
   }
 }
 

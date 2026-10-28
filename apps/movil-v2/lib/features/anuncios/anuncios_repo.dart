@@ -108,6 +108,13 @@ class Feed extends Notifier<Map<String, List<Anuncio>>> {
     return g;
   }
 
+  /// Lo borra para todos (quien lo publico o gestiona el tablon) y lo saca de todas las listas.
+  Future<void> borrar(Anuncio a) async {
+    await ref.read(apiProvider).delete('/anuncios/${a.id}');
+    ref.read(usoProvider).accion('anuncio.borrar');
+    state = {for (final e in state.entries) e.key: e.value.where((x) => x.id != a.id).toList()};
+  }
+
   /// Marca como vistos los que estuvieron en pantalla (sin repetir).
   final _vistos = <int>{};
   Future<void> vistos(Iterable<int> ids) async {
