@@ -237,6 +237,13 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
     ]);
     const personaDe = new Map(vinculos.map((v) => [v.empleadoId, v.erpEmpleado!]));
     const vinculadas = new Set(vinculos.map((v) => v.erpEmpleado!));
+    // Ningun empleado con personas emparejadas no es que todos se fueron: el ERP no los ve (permisos del usuario
+    // de integracion, compania cambiada). Seguir dejaria a todos "fuera del ERP" y anularia lo mandado.
+    if (!personasErp.length && vinculadas.size) {
+      throw new Error(
+        `El ERP no devolvió ningún empleado de «${compania}» y hay ${vinculadas.size} personas emparejadas: no se anula nada hasta revisarlo`,
+      );
+    }
     const activas = vinculos.filter((v) => v.empleado.activo).map((v) => v.empleadoId);
     const calculadas = new Set(vinculos.filter((v) => v.empleado.activo).map((v) => v.erpEmpleado!));
     const erpPor = new Map(personasErp.map((e) => [e.name, e]));

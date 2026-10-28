@@ -86,14 +86,17 @@
           @if (p.companiaExiste) {
             · {{ p.empleados }} empleados en {{ p.compania }} ({{ p.activos }} activos)
           } @else if (p.compania) {
-            · la compañía <b>{{ p.compania }}</b> no existe en el ERP
+            ·
+            <span class="text-gx-warn">
+              la compañía <b>{{ p.compania }}</b> no existe en el ERP: elige la correcta en «Compañía del ERP»
+            </span>
           }
         </p>
       }
     }
   </section>
 
-  @if (e?.configurado && e?.compania) {
+  @if (e?.configurado && e?.compania && companiaExiste()) {
     <!-- ============ 1 · Emparejar personas ============ -->
     <section class="gx-card">
       <div class="flex flex-wrap items-center gap-3">

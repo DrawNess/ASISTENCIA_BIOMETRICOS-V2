@@ -218,6 +218,15 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     if (nuevo.activa && !(nuevo.compania || config.erp.compania)) {
       throw new BadRequestException('Elige la compañía del ERP antes de prender la integración');
     }
+    // Con la integracion prendida, la compania se comprueba en el ERP al elegirla o al prender: un nombre que el
+    // ERP no tiene deja a todos "fuera del ERP" (2026-10-21, "GEMMATEX (Demo)" ya renombrada a "GEMMATEX").
+    const compania = nuevo.compania || config.erp.compania;
+    if (nuevo.activa && (!previo.activa || compania !== (previo.compania || config.erp.compania))) {
+      const hay = await this.erp.companias();
+      if (!hay.includes(compania)) {
+        throw new BadRequestException(`La compañía «${compania}» no existe en el ERP. Hay: ${hay.join(', ') || 'ninguna'}`);
+      }
+    }
     await this.prisma.client.ajuste.upsert({
       where: { empresaId_clave: { empresaId: u.empresaId, clave: CLAVE_AJUSTE_ERP } },
       create: { empresaId: u.empresaId, clave: CLAVE_AJUSTE_ERP, valor: { ...nuevo } },

@@ -348,7 +348,7 @@ Lo hace el admin, o quien tenga el permiso "Integraciones".
 |---|---|---|
 | Integraciones dice "Sin configurar" | La API no tomó el `.env` nuevo, o el servidor se reinició y `pm2` levantó una copia vieja | Paso 12, con `pm2 save` al final |
 | "Probar conexión" da error de clave (401 o 403) | La clave o el secreto están mal, o se generaron de nuevo | Paso 8 y actualizar el `.env` |
-| "La compañía no existe en el ERP" | `ERP_COMPANIA` no es el nombre exacto | Paso 9 |
+| "La compañía no existe en el ERP" | La compañía elegida en la pantalla (manda sobre `ERP_COMPANIA`) o `ERP_COMPANIA` no es el nombre exacto, o la renombraron en el ERP | Elegirla en "Compañía del ERP": la lista sale del ERP. Mientras tanto la integración no manda ni anula días. Paso 9 |
 | El ERP no responde | El VPS no llega a esa dirección | Paso 1: probar el `ping` desde el VPS |
 | El aviso "Control del ERP" en la campana | Anoche algo no coincidía entre la app y el ERP | La sección 7 dice qué área y qué día. Casi siempre se arregla con "Reintentar" en la sección de esa área (3 a 7) |
 | **0 empleados** | Faltan los roles, hay un "Permiso de Usuario" o el usuario es el "User ID" de un empleado | Pasos 5, 6 y 7 |

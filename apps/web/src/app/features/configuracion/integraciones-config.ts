@@ -348,6 +348,9 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     return actual && !lista.includes(actual) ? [actual, ...lista] : lista;
   });
 
+  /** Si el ERP no respondió a la prueba, no se sabe: las secciones se cargan igual. */
+  readonly companiaExiste = computed(() => this.prueba()?.companiaExiste !== false);
+
   readonly filas = computed(() => {
     const p = this.personas();
     if (!p) return [];
@@ -392,7 +395,8 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
   async cargar(): Promise<void> {
     try {
       this.estado.set(await this.api.get<EstadoErp>('/integraciones/erpnext'));
-      if (this.estado()?.configurado && this.estado()?.compania) {
+      if (this.estado()?.configurado) await this.probar(true);
+      if (this.estado()?.configurado && this.estado()?.compania && this.companiaExiste()) {
         await Promise.all([
           this.cargarPersonas(),
           this.cargarEnvios(),
@@ -409,14 +413,15 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     }
   }
 
-  async probar(): Promise<void> {
+  /** "Probar conexión". Callada al abrir la pantalla: sin avisos, para ver ya si la compañía guardada existe en el ERP. */
+  async probar(callada = false): Promise<void> {
     this.probando.set(true);
     try {
       this.prueba.set(await this.api.post<PruebaErp>('/integraciones/erpnext/probar', {}));
-      this.toast.add({ severity: 'success', summary: 'El ERP responde', detail: `Conectado como ${this.prueba()!.usuario}` });
+      if (!callada) this.toast.add({ severity: 'success', summary: 'El ERP responde', detail: `Conectado como ${this.prueba()!.usuario}` });
     } catch (e) {
       this.prueba.set(null);
-      this.error(e, 'No se pudo conectar con el ERP');
+      if (!callada) this.error(e, 'No se pudo conectar con el ERP');
     } finally {
       this.probando.set(false);
     }
@@ -502,7 +507,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
       if (cambio.vacaciones !== undefined || cambio.activa !== undefined) setTimeout(() => void this.cargarVacaciones(), 1500);
       if (cambio.marcas !== undefined || cambio.activa !== undefined) await this.cargarMarcas();
       if (cambio.asistencia !== undefined || cambio.activa !== undefined) await this.cargarAsistencia();
-      if (cambio.compania !== undefined) await this.cargarPersonas();
+      if (cambio.compania !== undefined) await this.cargar();
     } catch (e) {
       this.error(e, 'No se pudo guardar');
       this.estado.set(await this.api.get<EstadoErp>('/integraciones/erpnext'));

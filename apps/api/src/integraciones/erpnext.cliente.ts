@@ -221,6 +221,11 @@ export class ErpnextCliente {
       order_by: 'name asc',
       limit_page_length: '0',
     });
+    // Una compania que el ERP no tiene no da error: vuelve vacia, y la app creeria que nadie esta en el ERP y
+    // anularia todo lo mandado (2026-10-21: 9.934 dias, con la compania ya renombrada en el ERP). Asi falla y frena.
+    if (!r.data.length && !(await this.companias()).includes(compania)) {
+      throw new ErrorDelErp(`La compañía «${compania}» no existe en el ERP: elige la correcta en Configuración → Integraciones`, 404, true);
+    }
     return r.data;
   }
 

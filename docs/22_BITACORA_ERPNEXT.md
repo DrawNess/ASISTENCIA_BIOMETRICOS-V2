@@ -1665,6 +1665,30 @@ a un ERP, sin emparejar ni mandar nada todavía.
 
 ---
 
+## Compañía del ERP equivocada (2026-10-28)
+
+- **Qué pasó:**
+  - en el ERP de producción, "GEMMATEX (Demo)" pasó a llamarse "GEMMATEX";
+  - el ajuste de la pantalla seguía con el nombre viejo, y ese ajuste manda sobre `ERP_COMPANIA`, que ya decía
+    `GEMMATEX`;
+  - con una compañía que no existe, el ERP devuelve la lista de empleados vacía, sin error;
+  - el 21/10 la app creyó que nadie estaba en el ERP y anuló los 9.934 días que había mandado.
+- **Corregido el 28/10 a las 12:12:**
+  - el ajuste de producción pasó a `GEMMATEX` (auditoría 774, `integracion.configurar`);
+  - en 8083, `.env.erp` pasó a `ERP_COMPANIA="GEMMATEX"`, porque el ERP local es una copia del de producción.
+- **Para que no se repita:**
+  - al prender la integración o al cambiar la compañía, la API la busca en el ERP y no deja guardar una que no
+    existe;
+  - si la compañía desaparece después (por ejemplo, la renombran en el ERP), la lista vacía de empleados se toma
+    como un error y no como que se fueron todos: la integración se pausa y no anula nada;
+  - si el ERP no devuelve ningún empleado y hay personas emparejadas, los días tampoco se anulan;
+  - la pantalla prueba la conexión al abrirse. Si la compañía no existe, lo dice en la tarjeta del ERP y esconde
+    las secciones hasta que se elija la correcta.
+- **Queda pendiente del punto 5 de la revisión del 27/10:** frenar también cuando el ERP devuelve muchos menos
+  empleados que los emparejados, y poner un tope a las anulaciones de cada vuelta.
+
+---
+
 ## Pendiente
 
 - **Decisiones del usuario:**
