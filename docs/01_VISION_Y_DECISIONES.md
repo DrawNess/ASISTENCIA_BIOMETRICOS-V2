@@ -4775,3 +4775,48 @@ deja libre el día entero. El permiso Nº 56 de producción sigue como estaba
 (medio día sin goce): pasarlo a horas es una corrección de RR.HH. después del
 deploy. Las versiones viejas de la app siguen pidiendo medio día sin mitad
 hasta que se actualicen (APK 2.8.0).
+
+## ADR-097 · Matriz de aprobación de permisos: visto bueno de la sede (2026-10-29)
+
+**Contexto.** Gerencia armó con el organigrama v13 (borrador del 29/10/2026)
+una matriz de aprobación de permisos: 1) visto bueno de quien coordina el día
+a día, 2) aprueba el jefe directo, 3) si no está, su superior, 4) si tampoco,
+el Consejo de Jefaturas; todo permiso se notifica a Gerencia General, RR.HH. y
+Emma Valdez de Gutiérrez; RR.HH. registra. El usuario decidió (29/10): RR.HH.
+**sí** puede rechazar después del jefe; el permiso vale en la asistencia desde
+que aprueba el jefe; a Emma Valdez de Gutiérrez se le crea cuenta; el visto
+bueno se configura **por cargo**. Se hace por fases; esta es la primera.
+
+**Decisión (fase 1: visto bueno).**
+- Cada cargo del catálogo puede decir **de qué cargo lleva visto bueno**
+  (`vistoBuenoDe`, Configuración → Cargos): Cajero, Encargado de Almacén de
+  sucursal y asesores de sucursal → Encargado Operativo de Sucursal; Técnico
+  Especialista → Coordinador de Soporte Técnico. Se valida que sea otro cargo
+  del catálogo y se corrige al renombrar.
+- Lo da quien ocupa ese cargo **en la misma sede** que quien pide y tiene
+  cuenta; si en esa sede no hay, los **suplentes** de ese cargo (el interino);
+  si tampoco, nadie: la solicitud va directo al jefe y se avisa a quien está
+  arriba de ese cargo (`permiso_sin_visto_bueno`). Se decide al crear y queda
+  escrito en el permiso (`vistoBuenoUsuarioIds`, `vistoBuenoVia`), como el
+  aprobador de la etapa 1.
+- Mientras espera, el permiso sigue `solicitado`; el jefe no lo ve en su
+  bandeja ni puede aprobarlo ("Falta el visto bueno"). `POST
+  /permisos/:id/visto-bueno` lo da (`vistoBuenoPor`, `vistoBuenoEn`) y recién
+  ahí avisa al jefe. Quien lo da también puede negarlo: rechazo en la etapa
+  `visto_bueno`. RR.HH. puede destrabarlo (queda auditado). Quien coordina la
+  sede no pasa a "Jefe de área": ve "Por aprobar" (web y app) cuando tiene
+  visto buenos por dar, y su historial suma esas solicitudes.
+- La cadena de mando prefiere a los de la **misma sede** cuando un cargo lo
+  ocupan varias personas: el operador de almacén de Santa Cruz lo aprueba el
+  encargado de almacén de Santa Cruz, no los seis de todas las sedes.
+- Se ve en la lista, el detalle (paso "Visto bueno"), el historial, la hoja
+  impresa ("Vo. Bo.") y la vista previa de Nueva solicitud.
+
+**Consecuencias.** En producción el visto bueno no cambia nada hasta que se
+marque en Configuración → Cargos qué cargos lo llevan (y se cargue el
+organigrama v13). Al guardar Cargos, la sincronización de roles puede pasar a
+Trabajador a encargados de almacén que dejan de aprobar a gente de otras
+sedes. Quedan para las fases siguientes: el jefe que aprueba vale en la
+asistencia y elige quién cubre, RR.HH. registra (o rechaza), avisos por cargo y
+a la lista fija, ausencias con el superior y el Consejo de Jefaturas, y la
+anticipación de 48 horas.

@@ -53,12 +53,19 @@ const AMARILLO = { fondo: '#fff1bf', color: '#7a5600' };
  * La etiqueta de estado. Sin jefe de área, una solicitud recién enviada ya
  * está en RRHH; y si al que mira le toca aprobarla, se le dice eso.
  */
-export function pillEstado(estado: EstadoPermiso, tieneJefe: boolean, meToca = false): Pill {
+export function pillEstado(
+  estado: EstadoPermiso,
+  tieneJefe: boolean,
+  meToca = false,
+  vistoBueno: 'pendiente' | 'dado' | null = null,
+): Pill {
+  const enVisto = estado === 'solicitado' && vistoBueno === 'pendiente';
   if ((estado === 'solicitado' || estado === 'aprobado_jefe') && meToca) {
-    return { texto: 'Esperando tu aprobación', ...AMARILLO };
+    return { texto: enVisto ? 'Esperando tu visto bueno' : 'Esperando tu aprobación', ...AMARILLO };
   }
   switch (estado) {
     case 'solicitado':
+      if (enVisto) return { texto: 'Esperando el visto bueno', ...AMARILLO };
       return { texto: tieneJefe ? 'Esperando al jefe' : 'Esperando a RR.HH.', ...AMARILLO };
     case 'aprobado_jefe':
       return { texto: 'Esperando a RR.HH.', ...AMARILLO };

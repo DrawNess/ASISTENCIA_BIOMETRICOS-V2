@@ -39,6 +39,11 @@ export interface CargoDef {
   relacion: RelacionCargo;
   /** Usuarios que cubren el cargo: aprueban y ven al equipo junto al titular, o en su lugar si esta vacante. */
   suplentes: number[];
+  /**
+   * El cargo que da el visto bueno a las solicitudes de este (ADR-097): quien lo
+   * ocupa en la misma sede que el que pide (Cajero → Encargado Operativo de Sucursal).
+   */
+  vistoBuenoDe: string | null;
 }
 
 export interface PersonaCadena {
@@ -75,10 +80,22 @@ export interface Aprobador {
   etiqueta: string;
 }
 
+/** Quien da el visto bueno antes del jefe (ADR-097). */
+export interface VistoBueno {
+  /** Vacio = el cargo pide visto bueno pero nadie con cuenta puede darlo: va directo al jefe. */
+  usuarioIds: number[];
+  personas: PersonaCadena[];
+  /** El cargo que lo da: "Encargado Operativo de Sucursal". */
+  etiqueta: string;
+  /** Sin nadie que lo de, se avisa a quien esta arriba de ese cargo (el Jefe de Operaciones). */
+  copiaUsuarioIds: number[];
+}
+
 interface EmpleadoCadena {
   id: number;
   nombre: string;
   areaId: number | null;
+  sucursalId: number;
   cargo: string | null;
   usuarioId: number | null;
   fotoUrl: string | null;
@@ -261,6 +278,7 @@ export class AreasService {
           id: true,
           nombre: true,
           areaId: true,
+          sucursalId: true,
           ficha: { select: { cargo: true, fotoUrl: true } },
           usuario: { select: { id: true } },
         },
@@ -270,6 +288,7 @@ export class AreasService {
       id: e.id,
       nombre: e.nombre,
       areaId: e.areaId,
+      sucursalId: e.sucursalId,
       cargo: e.ficha?.cargo?.trim() || null,
       usuarioId: e.usuario?.id ?? null,
       fotoUrl: e.ficha?.fotoUrl ?? null,
@@ -321,7 +340,10 @@ export class AreasService {
       if (cargo.relacion !== 'jerarquica') return null;
       const todos = ctx.empleados.filter((x) => x.id !== e.id && clave(x.cargo ?? '') === clave(cargo.nombre));
       const mismos = todos.filter((x) => x.areaId === e.areaId);
-      const titulares = (mismos.length > 0 ? mismos : todos).map(persona);
+      const delArea = mismos.length > 0 ? mismos : todos;
+      // Un cargo que hay en varias sedes (Encargado de Almacen) manda en la suya (ADR-097).
+      const deSuSede = delArea.filter((x) => x.sucursalId === e.sucursalId);
+      const titulares = (deSuSede.length > 0 ? deSuSede : delArea).map(persona);
       const suplentes = cargo.suplentes
         .filter((id) => id !== e.usuarioId && !titulares.some((t) => t.usuarioId === id))
         .map(suplente);
@@ -398,6 +420,63 @@ export class AreasService {
     const e = ctx.empleados.find((x) => x.id === empleadoId);
     if (!e) return null;
     return this.aprobadorEn(this.escalonesDe(ctx, e), solicitanteUsuarioId);
+  }
+
+  /**
+   * Quien da el visto bueno a las solicitudes de una persona (ADR-097): el
+   * cargo que diga su cargo en el catalogo, ocupado por alguien de su misma
+   * sede con cuenta. Si en su sede no hay, los suplentes de ese cargo (el
+   * interino). Si tampoco, nadie: la solicitud va directo al jefe y se avisa a
+   * quien esta arriba de ese cargo. null = su cargo no pide visto bueno.
+   */
+  async vistoBuenoDe(
+    empresaId: number,
+    empleadoId: number,
+    solicitanteUsuarioId: number | null,
+  ): Promise<VistoBueno | null> {
+    const ctx = await this.contextoCadena(empresaId);
+    const e = ctx.empleados.find((x) => x.id === empleadoId);
+    const propio = e?.cargo ? ctx.porClave.get(clave(e.cargo)) : undefined;
+    const cargo = propio?.vistoBuenoDe ? ctx.porClave.get(clave(propio.vistoBuenoDe)) : undefined;
+    if (!e || !cargo) return null;
+    const fuera = (id: number | null) => id === null || id === solicitanteUsuarioId || id === e.usuarioId;
+    const titulares = ctx.empleados.filter(
+      (x) => x.id !== e.id && x.sucursalId === e.sucursalId && clave(x.cargo ?? '') === clave(cargo.nombre) && !fuera(x.usuarioId),
+    );
+    const personas: PersonaCadena[] =
+      titulares.length > 0
+        ? titulares.map((x) => ({ nombre: x.nombre, usuarioId: x.usuarioId, empleadoId: x.id, cargo: x.cargo, fotoUrl: x.fotoUrl }))
+        : cargo.suplentes
+            .filter((id) => !fuera(id))
+            .map((id) => {
+              const x = ctx.porUsuario.get(id);
+              const u = ctx.usuarios.get(id);
+              return {
+                nombre: x?.nombre ?? u?.nombreCompleto?.trim() ?? u?.email ?? `usuario ${id}`,
+                usuarioId: id,
+                empleadoId: x?.id ?? null,
+                cargo: x?.cargo ?? null,
+                fotoUrl: x?.fotoUrl ?? null,
+                suplente: true,
+              };
+            });
+    let copiaUsuarioIds: number[] = [];
+    if (personas.length === 0 && cargo.reportaA) {
+      // Quien ocupa el cargo de arriba del que da el visto bueno (Jefe de Operaciones).
+      const arriba = ctx.porClave.get(clave(cargo.reportaA));
+      copiaUsuarioIds = arriba
+        ? [
+            ...ctx.empleados.filter((x) => clave(x.cargo ?? '') === clave(arriba.nombre)).map((x) => x.usuarioId),
+            ...arriba.suplentes,
+          ].filter((id): id is number => id !== null && !fuera(id))
+        : [];
+    }
+    return {
+      usuarioIds: [...new Set(personas.map((p) => p.usuarioId!))],
+      personas,
+      etiqueta: cargo.nombre,
+      copiaUsuarioIds: [...new Set(copiaUsuarioIds)],
+    };
   }
 
   /** Aprobador de cada persona (excluyendose a si misma), para el organigrama y la ficha. */
@@ -796,7 +875,7 @@ export class AreasService {
     return lista.flatMap((x): CargoDef[] => {
       if (typeof x === 'string') {
         return x.trim()
-          ? [{ nombre: x.trim(), areaId: null, jefatura: false, reportaA: null, nivel: null, relacion: 'jerarquica', suplentes: [] }]
+          ? [{ nombre: x.trim(), areaId: null, jefatura: false, reportaA: null, nivel: null, relacion: 'jerarquica', suplentes: [], vistoBuenoDe: null }]
           : [];
       }
       if (x && typeof x === 'object' && typeof (x as { nombre?: unknown }).nombre === 'string') {
@@ -808,6 +887,7 @@ export class AreasService {
           nivel?: unknown;
           relacion?: unknown;
           suplentes?: unknown;
+          vistoBuenoDe?: unknown;
         };
         if (!c.nombre.trim()) return [];
         return [
@@ -821,6 +901,7 @@ export class AreasService {
             suplentes: Array.isArray(c.suplentes)
               ? c.suplentes.filter((n): n is number => typeof n === 'number')
               : [],
+            vistoBuenoDe: typeof c.vistoBuenoDe === 'string' && c.vistoBuenoDe.trim() ? c.vistoBuenoDe.trim() : null,
           },
         ];
       }
@@ -864,6 +945,7 @@ export class AreasService {
           nivel?: string | null;
           relacion?: string | null;
           suplentes?: number[] | null;
+          vistoBuenoDe?: string | null;
         }
     >,
   ): Promise<CargoDef[]> {
@@ -892,6 +974,7 @@ export class AreasService {
         relacion: esRelacionCargo(c.relacion) ? c.relacion : 'jerarquica',
         // Un suplente es un usuario activo de la empresa; los demas se descartan.
         suplentes: [...new Set((c.suplentes ?? []).filter((id) => usuariosActivos.has(id)))],
+        vistoBuenoDe: typeof c.vistoBuenoDe === 'string' && c.vistoBuenoDe.trim() ? c.vistoBuenoDe.trim() : null,
       });
     }
     // "Reporta a" apunta a un cargo del catalogo (con su nombre canonico), nunca
@@ -900,6 +983,9 @@ export class AreasService {
     for (const c of limpia) {
       const padre = c.reportaA ? porClave.get(clave(c.reportaA)) : undefined;
       c.reportaA = padre && padre !== c ? padre.nombre : null;
+      // El visto bueno lo da otro cargo del catalogo, nunca el mismo (ADR-097).
+      const vb = c.vistoBuenoDe ? porClave.get(clave(c.vistoBuenoDe)) : undefined;
+      c.vistoBuenoDe = vb && vb !== c ? vb.nombre : null;
     }
     for (const c of limpia) {
       // Solo se corta el eslabon que vuelve a este cargo: A → B → A deja A → nada, B → A.

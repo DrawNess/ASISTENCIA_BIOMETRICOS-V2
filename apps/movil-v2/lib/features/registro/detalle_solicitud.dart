@@ -111,7 +111,20 @@ class _DetallePermisoState extends State<_DetallePermiso> {
           _Fila('Días hábiles', p.medioDia ? 'Medio día' : '${dias(habiles)} ${habiles == 1 ? 'día hábil' : 'días hábiles'}'),
         if (p.creado.length >= 10) _Fila('Enviada', diaCorto(p.creado.substring(0, 10))),
         const SizedBox(height: 12),
-        Pasos(etiquetas: p.tieneJefe ? const ['Enviada', 'Jefe', 'RR.HH.', 'Listo'] : const ['Enviada', 'RR.HH.', 'Listo'], hechos: p.paso),
+        Pasos(etiquetas: p.etapas, hechos: p.paso),
+        if (p.esperaVistoBueno) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Espera el visto bueno${p.vistoBuenoVia != null ? ' (${p.vistoBuenoVia})' : ''} antes de llegar a su jefe.',
+            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.ink2),
+          ),
+        ] else if (p.vistoBuenoPor != null && p.aprobadoJefePor == null) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Visto bueno de ${p.vistoBuenoPor}${p.vistoBuenoEn != null && p.vistoBuenoEn!.length >= 10 ? ' el ${diaCorto(p.vistoBuenoEn!.substring(0, 10))}' : ''}.',
+            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.ink2),
+          ),
+        ],
         if (p.aprobadoJefePor != null) ...[
           const SizedBox(height: 8),
           Text(
@@ -153,7 +166,7 @@ class _DetallePermisoState extends State<_DetallePermiso> {
           children: [
             Expanded(child: Boton('Rechazar', alTocar: _ocupado ? null : () => _hacer(() => widget.ap.rechazarPermiso(context, p)))),
             const SizedBox(width: 10),
-            Expanded(child: Boton('Aprobar', primario: true, cargando: _ocupado, alTocar: _ocupado ? null : () => _hacer(() => widget.ap.aprobarPermiso(context, p)))),
+            Expanded(child: Boton(p.esperaVistoBueno ? 'Dar visto bueno' : 'Aprobar', primario: true, cargando: _ocupado, alTocar: _ocupado ? null : () => _hacer(() => widget.ap.aprobarPermiso(context, p)))),
           ],
         ),
       ],

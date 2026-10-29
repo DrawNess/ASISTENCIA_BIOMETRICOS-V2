@@ -53,6 +53,19 @@ class Aprobaciones {
   final WidgetRef ref;
 
   Future<bool> aprobarPermiso(BuildContext context, Permiso p) async {
+    // Esperando el visto bueno de la sede (ADR-097): se da el visto bueno, no se aprueba.
+    if (p.esperaVistoBueno) {
+      try {
+        await ref.read(apiProvider).post('/permisos/${p.id}/visto-bueno');
+        ref.read(usoProvider).accion('solicitud.visto_bueno', detalle: 'permiso');
+        refrescarTodo(ref);
+        if (context.mounted) mostrarToast(context, 'Diste el visto bueno a ${nombreCorto(p.empleadoNombre)}');
+        return true;
+      } catch (e) {
+        if (context.mounted) mostrarToast(context, describirError(e));
+        return false;
+      }
+    }
     final u = ref.read(usuarioProvider);
     String? calificacion;
     // La aprobacion final de RR.HH. califica un permiso (no una vacacion).

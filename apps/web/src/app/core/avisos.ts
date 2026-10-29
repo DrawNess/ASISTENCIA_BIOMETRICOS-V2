@@ -9,6 +9,8 @@ export interface NotifPayload {
   titulo?: string;
   de?: string;
   tipo?: string;
+  /** El cargo que da el visto bueno de la sede (ADR-097). */
+  via?: string;
   inicia?: string;
   minutos?: number;
   todoElDia?: boolean;
@@ -295,6 +297,20 @@ const AVISOS: Record<
       p.de
         ? `${p.de} pide ${tipoPermiso(p.tipo)}. Toca para revisar.`
         : 'Hay una solicitud esperando tu aprobación.',
+    ruta: '/permisos',
+  },
+  permiso_visto_bueno: {
+    titulo: 'Visto bueno pendiente',
+    detalle: (p) =>
+      p.de
+        ? `${p.de} pide ${tipoPermiso(p.tipo)}: falta tu visto bueno. Toca para revisar.`
+        : 'Hay una solicitud esperando tu visto bueno.',
+    ruta: '/permisos?pestana=bandeja',
+  },
+  permiso_sin_visto_bueno: {
+    titulo: 'Solicitud sin visto bueno',
+    detalle: (p) =>
+      `${p.de ?? 'Alguien'} pide ${tipoPermiso(p.tipo)} y en su sede no hay ${p.via ?? 'quien dé el visto bueno'}: pasa directo a su jefe.`,
     ruta: '/permisos',
   },
   permiso_pendiente_rrhh: {

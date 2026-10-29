@@ -68,6 +68,12 @@ export class Calificacion {
 }
 
 /** Si la aprobacion que se va a hacer es la final de RRHH (mismo criterio que la API). */
-export function esAprobacionFinal(p: { estado: string; aprobadorUsuarioIds?: number[] | null }): boolean {
+export function esAprobacionFinal(p: {
+  estado: string;
+  aprobadorUsuarioIds?: number[] | null;
+  vistoBueno?: 'pendiente' | 'dado' | null;
+}): boolean {
+  // Esperando el visto bueno de la sede (ADR-097) todavia no es la aprobacion de nadie.
+  if (p.estado === 'solicitado' && p.vistoBueno === 'pendiente') return false;
   return p.estado === 'aprobado_jefe' || (p.aprobadorUsuarioIds?.length ?? 1) === 0;
 }

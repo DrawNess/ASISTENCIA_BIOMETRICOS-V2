@@ -128,11 +128,11 @@
               </div>
               <div class="pm-espera">
                 <span class="pm-toca">Te toca</span>
-                <span class="pm-linea">{{ p.estado === 'aprobado_jefe' ? 'Aprobada por el jefe' : 'Enviada' }} {{ esperando(p) }}</span>
+                <span class="pm-linea">{{ p.estado === 'aprobado_jefe' ? 'Aprobada por el jefe' : p.vistoBueno === 'dado' ? 'Visto bueno dado' : 'Enviada' }} {{ esperando(p) }}</span>
               </div>
               <div class="pm-acciones">
                 <button type="button" class="pm-lnk pm-lnk-rojo" (click)="pedirRechazo(p, $event)">Rechazar</button>
-                <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" (click)="pedirAprobacion(p, $event)">Aprobar</button>
+                <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" (click)="pedirAprobacion(p, $event)">{{ esVistoBueno(p) ? 'Dar visto bueno' : 'Aprobar' }}</button>
                 <button type="button" class="pm-btn pm-btn-primario pm-btn-chico" [attr.aria-label]="'Revisar la solicitud de ' + p.empleado.nombre" (click)="$event.stopPropagation(); ver(p)">Revisar</button>
               </div>
             </div>
@@ -385,7 +385,7 @@
 
 <!-- Aprobar desde Por aprobar: confirmacion con el resumen y que pasa despues -->
 <p-dialog
-  header="Aprobar solicitud"
+  [header]="aprobando() && esVistoBueno(aprobando()!) ? 'Dar visto bueno' : 'Aprobar solicitud'"
   [visible]="aprobando() !== null"
   (visibleChange)="!$event && aprobando.set(null)"
   [modal]="true"
@@ -411,7 +411,7 @@
   }
   <ng-template #footer>
     <p-button label="Volver" severity="secondary" [text]="true" (onClick)="aprobando.set(null)" />
-    <p-button label="Aprobar" icon="pi pi-check" [loading]="aprobandoAhora()" [disabled]="!!aprobando() && faltaCalificar(aprobando()!)" (onClick)="confirmarAprobacion()" />
+    <p-button [label]="aprobando() && esVistoBueno(aprobando()!) ? 'Dar visto bueno' : 'Aprobar'" icon="pi pi-check" [loading]="aprobandoAhora()" [disabled]="!!aprobando() && faltaCalificar(aprobando()!)" (onClick)="confirmarAprobacion()" />
   </ng-template>
 </p-dialog>
 

@@ -40,6 +40,8 @@ String _cumple(List<String> nombres) {
   return switch (n.plantilla) {
     'permiso_pendiente' => (titulo: 'Permiso por aprobar', detalle: '$de pide ${tipo ?? 'un permiso'}.', color: AppColors.ora, ruta: bandeja),
     'recordar_marcar' => (titulo: 'Recuerda marcar', detalle: '$de te recuerda marcar tu asistencia de hoy.', color: AppColors.ora, ruta: '/registro/asistencia'),
+    'permiso_visto_bueno' => (titulo: 'Visto bueno pendiente', detalle: '$de pide ${tipo ?? 'un permiso'}: falta tu visto bueno.', color: AppColors.ora, ruta: bandeja),
+    'permiso_sin_visto_bueno' => (titulo: 'Solicitud sin visto bueno', detalle: '$de pide ${tipo ?? 'un permiso'} y en su sede no hay quien dé el visto bueno: pasa directo a su jefe.', color: AppColors.ora, ruta: null),
     'permiso_pendiente_rrhh' => (titulo: 'Permiso espera a RR.HH.', detalle: 'La solicitud de $de (${tipo ?? 'permiso'}) espera la revisión final.', color: AppColors.ora, ruta: bandeja),
     'permiso_avanza' => (titulo: 'Tu permiso avanza', detalle: 'Tu solicitud${tipo != null ? ' de $tipo' : ''} pasó a la siguiente etapa.', color: AppColors.blue, ruta: permisos),
     'permiso_aprobado' => (titulo: 'Permiso aprobado', detalle: 'Tu solicitud${tipo != null ? ' de $tipo' : ''} fue aprobada.', color: AppColors.grn, ruta: permisos),

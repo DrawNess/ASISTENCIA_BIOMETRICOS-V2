@@ -394,6 +394,12 @@ class Permiso {
       empleadoNombre = texto(mapa(j['empleado'])?['nombre']) ?? '',
       empleadoFoto = texto(mapa(mapa(j['empleado'])?['ficha'])?['fotoUrl']),
       puedoAprobarEtapa1 = siNo(j['puedoAprobarEtapa1']),
+      puedoDarVistoBueno = siNo(j['puedoDarVistoBueno']),
+      vistoBueno = texto(j['vistoBueno']),
+      vistoBuenoVia = texto(j['vistoBuenoVia']),
+      vistoBuenoPor = _nombre(j['vistoBuenoPor']),
+      vistoBuenoEn = texto(j['vistoBuenoEn']),
+      etapaRechazo = texto(j['etapaRechazo']),
       aprobadoJefePor = _nombre(j['aprobadoJefePor']),
       aprobadoRrhhPor = _nombre(j['aprobadoRrhhPor']),
       aprobadoJefeEn = texto(j['aprobadoJefeEn']),
@@ -434,6 +440,16 @@ class Permiso {
   /// Foto de perfil (la de su ficha), para la tarjeta de Por aprobar.
   final String? empleadoFoto;
   final bool puedoAprobarEtapa1;
+  /// Le toca dar el visto bueno (o es RR.HH. y lo destraba).
+  final bool puedoDarVistoBueno;
+  /// Visto bueno de la sede antes del jefe (ADR-097): 'pendiente', 'dado' o null (no lleva).
+  final String? vistoBueno;
+  /// El cargo que lo da: "Encargado Operativo de Sucursal".
+  final String? vistoBuenoVia;
+  final String? vistoBuenoPor;
+  final String? vistoBuenoEn;
+  /// Donde se corto: 'visto_bueno', 'jefe' o 'rrhh'.
+  final String? etapaRechazo;
   final String? aprobadoJefePor;
   final String? aprobadoRrhhPor;
   final String? aprobadoJefeEn;
@@ -467,16 +483,27 @@ class Permiso {
     return b.difference(a).inDays + 1;
   }
 
-  /// El paso en el que está (Enviada 1, Jefe 2, RR.HH. 3, Listo 4).
-  int get paso => switch (estado) {
-    'solicitado' => 1,
-    'aprobado_jefe' => 2,
-    'aprobado' => 4,
-    _ => 1,
-  };
+  /// Espera el visto bueno de quien coordina la sede: todavía no llega al jefe (ADR-097).
+  bool get esperaVistoBueno => estado == 'solicitado' && vistoBueno == 'pendiente';
+
+  /// Los pasos de su camino: el visto bueno y el jefe solo si los lleva.
+  List<String> get etapas => [
+    'Enviada',
+    if (vistoBueno != null || etapaRechazo == 'visto_bueno') 'Visto bueno',
+    if (tieneJefe) 'Jefe',
+    'RR.HH.',
+    'Listo',
+  ];
+
+  /// Cuántos pasos de [etapas] ya pasó (Enviada cuenta desde el principio).
+  int get paso {
+    if (estado == 'aprobado') return etapas.length;
+    return 1 + (vistoBueno == 'dado' ? 1 : 0) + (estado == 'aprobado_jefe' ? 1 : 0);
+  }
 
   /// La aprobación final la hace RR.HH.: ahí se califica un permiso.
-  bool get esAprobacionFinal => estado == 'aprobado_jefe' || (estado == 'solicitado' && !tieneJefe);
+  bool get esAprobacionFinal =>
+      !esperaVistoBueno && (estado == 'aprobado_jefe' || (estado == 'solicitado' && !tieneJefe));
 }
 
 class Adelanto {

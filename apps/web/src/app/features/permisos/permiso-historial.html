@@ -160,6 +160,7 @@
             [estado]="p.estado"
             [etapaRechazo]="p.etapaRechazo"
             [tieneJefe]="p.tieneJefe"
+            [vistoBueno]="p.vistoBueno ?? null"
           />
         </td>
 
@@ -169,6 +170,15 @@
           mirar etapaRechazo para no leer un rechazo como una aprobacion.
         -->
         <td class="text-xs whitespace-nowrap">
+          @if (p.vistoBuenoEn) {
+            <div class="mb-0.5" [class.text-gx-danger]="p.etapaRechazo === 'visto_bueno'">
+              <span class="text-gx-muted">
+                {{ p.etapaRechazo === 'visto_bueno' ? 'Sin visto bueno:' : 'Visto bueno:' }}
+              </span>
+              <span class="font-semibold">{{ nombre(p.vistoBuenoPor ?? null) }}</span>
+              <span class="tabular-nums">{{ p.vistoBuenoEn | date: 'dd/MM HH:mm' }}</span>
+            </div>
+          }
           @if (p.aprobadoJefeEn) {
             <div [class.text-gx-danger]="p.etapaRechazo === 'jefe'">
               <span class="text-gx-muted">
@@ -194,7 +204,7 @@
               {{ p.estado === 'aprobado' ? 'Aprobado en' : 'Resuelto en' }}: {{ demora(p.horasTotal) }}
             </div>
           }
-          @if (!p.aprobadoJefeEn && !p.aprobadoRrhhEn) {
+          @if (!p.vistoBuenoEn && !p.aprobadoJefeEn && !p.aprobadoRrhhEn) {
             <span class="text-gx-muted italic">
               {{ p.estado === 'cancelado' ? 'Cancelado sin resolver' : 'Pendiente de firma' }}
             </span>

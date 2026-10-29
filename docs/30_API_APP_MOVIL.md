@@ -129,7 +129,7 @@ No hay filtro global: es el formato de NestJS.
 | Marcar fuera de la oficina | `GET /celulares/mio`, `POST /celulares/mio/pedir`, `PUT\|DELETE /celulares/mio/push`, `POST /marcas-fuera`, `GET /marcas-fuera/mias`; jefe y RRHH: `GET /marcas-fuera`, `GET /marcas-fuera/resumen`, `GET /marcas-fuera/persona/:empleadoId`, `GET /marcas-fuera/:id/foto`, `POST /marcas-fuera/:id/aceptar\|rechazar`; RRHH: `GET /celulares`, `GET /celulares/personas`, `POST /celulares/personas/:empleadoId/habilitar`, `POST /celulares/:id/aprobar\|rechazar` |
 | Inicio | `GET /agenda/resumen`, `GET /tareas/mias`, `POST /tareas`, `POST /tareas/:id/completar`, `GET /mi-asistencia`, `GET /permisos/mios`, `GET /anuncios`, `POST /anuncios/vistos`, `GET /agenda/cumpleanos`, `GET /notificaciones`, `GET /notificaciones/resumen`, `GET /documentos`, `GET /vacaciones/mias`, `GET /mi-ficha`, `GET /anuncios/destinos`; jefe: `GET /dashboard/metricas`, `GET /agenda/ausencias` |
 | Mi asistencia | `GET /mi-asistencia`, `GET /mi-asistencia/dia` |
-| Solicitudes | `GET /permisos/mios`, `GET /adelantos/mio`, `GET /permisos/cadena`, `GET /permisos/dias-habiles`, `GET /permisos/horas`, `GET /vacaciones/anticipacion`, `GET /vacaciones/previa`, `POST /permisos`, `POST /adelantos`, `GET /permisos/:id`, `POST /permisos/:id/mensajes`, `GET /adelantos/:id`, `POST /permisos/:id/cancelar`, `POST /adelantos/:id/cancelar`; bandeja: `GET /permisos/bandeja`, `GET /adelantos?estado=solicitado`, `POST /permisos/:id/aprobar`, `POST /permisos/:id/rechazar`, `POST /adelantos/:id/aprobar`, `POST /adelantos/:id/rechazar`, `GET /permisos/historial` |
+| Solicitudes | `GET /permisos/mios`, `GET /adelantos/mio`, `GET /permisos/cadena`, `GET /permisos/dias-habiles`, `GET /permisos/horas`, `GET /vacaciones/anticipacion`, `GET /vacaciones/previa`, `POST /permisos`, `POST /adelantos`, `GET /permisos/:id`, `POST /permisos/:id/mensajes`, `GET /adelantos/:id`, `POST /permisos/:id/cancelar`, `POST /adelantos/:id/cancelar`; bandeja: `GET /permisos/bandeja`, `GET /adelantos?estado=solicitado`, `POST /permisos/:id/visto-bueno`, `POST /permisos/:id/aprobar`, `POST /permisos/:id/rechazar`, `POST /adelantos/:id/aprobar`, `POST /adelantos/:id/rechazar`, `GET /permisos/historial` |
 | Horas extra (ADR-070) | `GET /horas-extra/dias?mes=`, `POST /horas-extra`, `GET /horas-extra/mias`, `GET /horas-extra/:id`, `POST /horas-extra/:id/cancelar`, `GET /horas-extra/reglas`; RRHH: `GET /horas-extra/bandeja`, `POST /horas-extra/:id/aprobar\|rechazar`; admin y RRHH: `PUT /horas-extra/reglas` |
 | Vacaciones | `GET /vacaciones/mias`, `GET /vacaciones/:empleadoId` |
 | Agenda | `GET /agenda`, `GET /agenda/resumen`, `GET /agenda/config`, `GET /agenda/cumpleanos`, `GET /agenda/ausencias`, `GET /agenda/usuarios`, `GET /eventos/:id`, `POST /eventos`, `POST /eventos/:id/respuesta`, `POST /eventos/:id/cancelar`, `GET /tareas/mias`, `POST /tareas`, `POST /tareas/:id/completar\|reabrir\|cancelar`, `GET /citas/agendas`, `GET /citas/agendas/:id/disponibilidad`, `POST /citas/agendas/:id/reservar` |
@@ -289,10 +289,14 @@ interface PermisoDto {
   diasHabiles: number | null;                  // todos los tipos (ADR-085); 0 en un permiso por horas
   motivo: string;
   estado: 'solicitado' | 'aprobado_jefe' | 'aprobado' | 'rechazado' | 'cancelado';
-  etapaRechazo: 'jefe' | 'rrhh' | null; rechazoMotivo: string | null;
+  etapaRechazo: 'visto_bueno' | 'jefe' | 'rrhh' | null; rechazoMotivo: string | null;
   creado: string; aprobadoJefeEn: string | null; aprobadoRrhhEn: string | null;
   aprobadorUsuarioIds: number[];               // vacío = sin etapa 1: va directo a RRHH
   tieneJefe: boolean;                          // = aprobadorUsuarioIds.length > 0
+  vistoBuenoUsuarioIds: number[];              // ADR-097: quienes dan el visto bueno de la sede; vacío = no lleva
+  vistoBuenoVia: string | null;                // el cargo que lo da: "Encargado Operativo de Sucursal"
+  vistoBuenoEn: string | null; vistoBuenoPor: { nombreCompleto; email } | null;   // quien lo dio (o lo negó)
+  vistoBueno: 'pendiente' | 'dado' | null;     // lo calcula la API: espera el visto bueno, ya lo tiene, o no lleva
   empleado: { id; nombre; pin; areaId: number | null; sucursal: { codigo; nombre } };
   solicitadoPor: { nombreCompleto: string | null; email: string };
   aprobadoJefePor: { nombreCompleto; email } | null; aprobadoRrhhPor: { nombreCompleto; email } | null;
@@ -343,7 +347,7 @@ solicitudSchema = {
 }
 ```
 
-Errores 400: `Tu cuenta no esta vinculada a un empleado...`, `El rango de fechas es invalido`, `Ya existe un permiso vigente o en tramite para esas fechas`, `Pide un permiso o una vacación: si es con goce...` (si manda otro tipo), y para vacaciones los `bloqueos` de la previa unidos en un texto (saldo insuficiente, sin días hábiles, anticipación, sin fecha de ingreso). Por horas (ADR-096): `Elige medio día o unas horas, no las dos`, `Un permiso por horas es de un solo día`, `Las vacaciones no se piden por horas...`, `La hora de vuelta tiene que ser después...`, `Ese día es feriado (...)` / `Ese día no se trabaja según el horario...`, `Esas horas quedan fuera del horario de ese día (...)`, `Esas horas cubren todo el horario de ese día (...): pide el día entero`, `Un permiso por horas es de hasta 8 horas...`. Al crear: si hay etapa 1 avisa a los jefes (`permiso_pendiente`); si no, a RRHH (`permiso_pendiente_rrhh`).
+Errores 400: `Tu cuenta no esta vinculada a un empleado...`, `El rango de fechas es invalido`, `Ya existe un permiso vigente o en tramite para esas fechas`, `Pide un permiso o una vacación: si es con goce...` (si manda otro tipo), y para vacaciones los `bloqueos` de la previa unidos en un texto (saldo insuficiente, sin días hábiles, anticipación, sin fecha de ingreso). Por horas (ADR-096): `Elige medio día o unas horas, no las dos`, `Un permiso por horas es de un solo día`, `Las vacaciones no se piden por horas...`, `La hora de vuelta tiene que ser después...`, `Ese día es feriado (...)` / `Ese día no se trabaja según el horario...`, `Esas horas quedan fuera del horario de ese día (...)`, `Esas horas cubren todo el horario de ese día (...): pide el día entero`, `Un permiso por horas es de hasta 8 horas...`. Al crear: si el cargo lleva visto bueno y hay quien lo dé, avisa solo a esa persona (`permiso_visto_bueno`) y el jefe recibe el aviso recién con el visto bueno; si no, si hay etapa 1 avisa a los jefes (`permiso_pendiente`) y si no, a RRHH (`permiso_pendiente_rrhh`). `GET /permisos/cadena` trae además `vistoBueno: { etapa, personas } | null` para mostrarlo antes de enviar.
 
 **Vacación: antes de enviar**
 
@@ -403,11 +407,13 @@ viejo), la app cuenta de lunes a sábado.
 ```ts
 interface PermisoDetalleDto extends PermisoDto {
   empresa: { nombre: string } | null;
-  puedoAprobarEtapa1: boolean;
+  puedoAprobarEtapa1: boolean;                 // false mientras espera el visto bueno
+  puedoDarVistoBueno: boolean;                 // le toca dar el visto bueno (o es RRHH y lo destraba)
   mensajes: Array<{ id; cuerpo; creado; usuario: { nombreCompleto; email; rol } }>;
   correcciones: Array<{ id; cuando; por: { nombreCompleto; email } | null; razon: string;
                         cambios: Array<{ campo: string; antes: unknown; despues: unknown }> }>;
-  cadena: { area; jefes; etapa: string | null; apruebaVia: null; rrhh };
+  cadena: { area; jefes; etapa: string | null; apruebaVia: null; rrhh;
+            vistoBueno: { etapa: string | null; personas: Array<{ id; nombreCompleto; email }> } | null };
 }
 ```
 
@@ -438,13 +444,15 @@ interface DetalleAdelanto extends AdelantoDto {
 
 En la app, tocar una tarjeta de "Por aprobar" (o "Ver el detalle") abre el detalle con `GET /permisos/:id` (sección 4.3): quién pide, fechas, días hábiles, pasos, motivo entero y mensajes, con Rechazar y Aprobar al pie (ADR-085).
 
-La web muestra la pestaña si `rol !== 'trabajador'` o tiene `adelantos.aprobar`. El contador de la campana es `GET /notificaciones/resumen` → `bandeja` (solo permisos).
+La web muestra la pestaña si `rol !== 'trabajador'`, tiene `adelantos.aprobar` o la bandeja trae algo: quien coordina una sede da visto buenos sin ser jefe (ADR-097), así que la bandeja se pide siempre. La app igual (`esJefe` o bandeja con algo). El contador de la campana es `GET /notificaciones/resumen` → `bandeja` (solo permisos).
 
 | Método y ruta | Permiso | Respuesta |
 |---|---|---|
-| `GET /permisos/bandeja` | sesión (alcance en el servicio) | `PermisoDto[]`, `id` asc. Sin `permisos.gestionar`: los `solicitado` donde está anotado como aprobador. Con `permisos.gestionar`: los `aprobado_jefe`, los `solicitado` sin etapa 1 y los suyos de etapa 1. |
+| `GET /permisos/bandeja` | sesión (alcance en el servicio) | `PermisoDto[]`, `id` asc. Sin `permisos.gestionar`: los `solicitado` donde está anotado como aprobador (ya con el visto bueno, si lo lleva) y los que esperan **su** visto bueno. Con `permisos.gestionar`: los `aprobado_jefe`, los `solicitado` sin etapa 1 y los suyos de etapa 1 (ya con el visto bueno), y los visto buenos suyos. Lo que espera el visto bueno de otro no aparece en ninguna bandeja. |
 | `GET /adelantos?estado=solicitado` | `adelantos.ver` o `adelantos.aprobar` (si no, 403) | Hasta 300, `id` desc; antes refresca lo del ERP. `AdelantoDto[]` + `debe`, `limite: 'dentro' \| 'pasa' \| null`, `motivoLimite`, y `tope`/`disponible` solo con `sueldos.ver`. La web saca de la lista el propio (`empleado.id === usuario.empleadoId`). |
-| `GET /permisos/historial` | sesión; alcance: `permisos.gestionar` todo, `permisos.aprobar` su gente + lo que aprobó + lo propio, el resto lo propio | filtros opcionales `eje` (`permiso\|solicitud\|aprobacion`), `desde`, `hasta`, `estado`, `tipo`, `empleadoId`, `areaId`, `q` (máx. 120). Hasta 500. `PermisoDto` + `mensajes`, `horasHastaJefe`, `horasHastaRrhh`, `horasTotal`. |
+| `GET /permisos/historial` | sesión; alcance: `permisos.gestionar` todo, `permisos.aprobar` su gente + lo que aprobó + lo propio, el resto lo propio; todos, además, los que les tocó para el visto bueno | filtros opcionales `eje` (`permiso\|solicitud\|aprobacion`), `desde`, `hasta`, `estado`, `tipo`, `empleadoId`, `areaId`, `q` (máx. 120). Hasta 500. `PermisoDto` + `mensajes`, `horasHastaJefe`, `horasHastaRrhh`, `horasTotal`. |
+
+**Visto bueno: `POST /permisos/:id/visto-bueno`** `{}` (ADR-097) · lo da quien quedó anotado en `vistoBuenoUsuarioIds`, o `permisos.gestionar` (destraba; queda auditado con `porRrhh`). Otro → 403 `El visto bueno lo da <cargo>`; fuera de su línea → 404; si no espera visto bueno → 400 `Esta solicitud no espera visto bueno`. Sigue `solicitado` con `vistoBuenoEn`; avisa al jefe (`permiso_pendiente`, o a RRHH si no hay jefe) y al solicitante (`permiso_avanza`). Mientras espera, `aprobar` responde 400 `Falta el visto bueno (...): sin él no avanza`.
 
 **Aprobar permiso: `POST /permisos/:id/aprobar`** `{ calificacion?: 'permiso_goce' | 'permiso_sin_goce' | 'licencia_medica' | 'a_cuenta_vacacion' | 'otro' }`
 
@@ -456,7 +464,7 @@ La web muestra la pestaña si `rol !== 'trabajador'` o tiene `adelantos.aprobar`
 
 Calificación (mismo criterio que la web, `calificacion.ts`): se pide cuando es la aprobación final (`estado === 'aprobado_jefe' \|\| aprobadorUsuarioIds.length === 0`), quien aprueba tiene `permisos.gestionar` y `tipo !== 'vacacion'`. Es **obligatoria si `tipo === 'permiso'`** (400 `Califica el permiso antes de aprobarlo...`). En una vacación no se manda (400 `Una vacación no se califica...`). `a_cuenta_vacacion` revisa el saldo (400 con los bloqueos) y no va en un permiso por horas (400 `Un permiso por horas no va a cuenta de vacación...`; la app no la ofrece). Fuera de su línea → 404; otro estado → 400 `El permiso esta en estado X`.
 
-**Rechazar permiso: `POST /permisos/:id/rechazar`** `{ motivo: string /* trim, min 3 */ }` · mismas reglas de quién; queda `etapaRechazo: 'jefe' | 'rrhh'`; avisa `permiso_rechazado`.
+**Rechazar permiso: `POST /permisos/:id/rechazar`** `{ motivo: string /* trim, min 3 */ }` · mismas reglas de quién; mientras espera el visto bueno, lo rechaza quien lo da (o RRHH) y queda `etapaRechazo: 'visto_bueno'` con `vistoBuenoPor`; si no, `'jefe' | 'rrhh'`; avisa `permiso_rechazado`.
 
 **Anticipos y préstamos** (solo `adelantos.aprobar`, 403 `Los adelantos los aprueba RRHH`):
 
@@ -685,7 +693,7 @@ Archivos: `apps/api/src/permisos/permisos.controller.ts` y `permisos.service.ts`
 | `GET /notificaciones/resumen` | sesión | `{ bandeja: number /* permisos por aprobar */; noLeidas: number }` |
 | `POST /notificaciones/leidas` | sesión | `{ ok: true }`; marca **todas** como leídas |
 | `GET /notificaciones/avisos` | sesión | `{ solicitudes: boolean; anuncios: boolean; cumpleanos: boolean }` — los interruptores de Configuración → Notificaciones de la app (ADR-092); lo que falta en la cuenta vale `true` |
-| `PUT /notificaciones/avisos` | sesión | cuerpo: cualquiera de las tres claves en `true`/`false`; responde los tres valores. Solo recorta lo que sale **por push**: `solicitudes` apaga `permiso_pendiente`, `permiso_pendiente_rrhh`, `adelanto_pendiente` y `hora_extra_pendiente`; `anuncios` apaga `anuncio_nuevo` y `anuncio_recordatorio`; `cumpleanos` apaga `cumple_equipo` (y ese aviso ni se crea). La campana sigue mostrando todo lo demás |
+| `PUT /notificaciones/avisos` | sesión | cuerpo: cualquiera de las tres claves en `true`/`false`; responde los tres valores. Solo recorta lo que sale **por push**: `solicitudes` apaga `permiso_pendiente`, `permiso_pendiente_rrhh`, `permiso_visto_bueno`, `permiso_sin_visto_bueno`, `adelanto_pendiente` y `hora_extra_pendiente`; `anuncios` apaga `anuncio_nuevo` y `anuncio_recordatorio`; `cumpleanos` apaga `cumple_equipo` (y ese aviso ni se crea). La campana sigue mostrando todo lo demás |
 
 ```ts
 interface NotifDto {          // fila de notificacion_outbox
@@ -717,6 +725,8 @@ Payload según quien la emite en la API; título y destino según `AVISOS` de `s
 |---|---|---|---|---|
 | `tarea_asignada` | Nueva tarea | `tareaId, titulo, de` | `/agenda?tarea={tareaId}` | todos |
 | `permiso_pendiente` | Permiso por aprobar | `permisoId, tipo, de` | `/permisos` (bandeja) | jefe |
+| `permiso_visto_bueno` | Visto bueno pendiente | `permisoId, tipo, de` | `/permisos?pestana=bandeja` | quien coordina la sede (ADR-097) |
+| `permiso_sin_visto_bueno` | Solicitud sin visto bueno | `permisoId, tipo, de, via` | `/permisos` | quien está arriba del cargo del visto bueno, cuando en la sede no hay quien lo dé |
 | `permiso_pendiente_rrhh` | Permiso espera a RRHH | `permisoId, tipo, de` | `/permisos` | RRHH |
 | `permiso_avanza` | Tu permiso avanza | `permisoId, tipo` | `/permisos` | solicitante |
 | `permiso_aprobado` | Permiso aprobado | `permisoId, tipo` | `/permisos` | solicitante |

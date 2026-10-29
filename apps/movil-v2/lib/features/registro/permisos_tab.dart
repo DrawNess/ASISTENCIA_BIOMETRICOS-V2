@@ -77,7 +77,7 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
       estado: estado,
       chip: chip,
       paso: p.paso,
-      pasos: p.tieneJefe ? const ['Enviada', 'Jefe', 'RR.HH.', 'Listo'] : const ['Enviada', 'RR.HH.', 'Listo'],
+      pasos: p.etapas,
       motivo: p.motivo,
       creado: p.creado,
       rechazo: p.rechazoMotivo,
@@ -171,7 +171,8 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
     final vac = ref.watch(vacacionesProvider).value;
     final bandeja = ref.watch(bandejaProvider).value;
     final porAprobar = (bandeja?.permisos.length ?? 0) + (bandeja?.adelantos.length ?? 0);
-    final esJefe = u != null && u.esJefe;
+    // Quien coordina una sede ve "Por aprobar" cuando tiene visto buenos por dar, sin ser jefe (ADR-097).
+    final esJefe = u != null && (u.esJefe || porAprobar > 0);
     return RefreshIndicator(
       color: AppColors.blue,
       onRefresh: () async {
@@ -294,6 +295,7 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
             motivo: p.motivo,
             alRechazar: () => ap.rechazarPermiso(context, p),
             alAprobar: () => ap.aprobarPermiso(context, p),
+            textoAprobar: p.esperaVistoBueno ? 'Visto bueno' : 'Aprobar',
             alDetalle: () => verDetallePermiso(context, ref, p),
           ),
         for (final a in b.adelantos)
@@ -428,7 +430,7 @@ class Pasos extends StatelessWidget {
 /// Por aprobar: avatar, nombre, tipo y fechas, chip con los dias, Rechazar y Aprobar.
 /// Tocarla (o "Ver el detalle") abre la hoja con todo lo que pidio (ADR-085).
 class _TarjetaAprobar extends StatefulWidget {
-  const _TarjetaAprobar({required this.nombre, required this.detalle, required this.chip, required this.motivo, required this.alRechazar, required this.alAprobar, required this.api, this.foto, this.chipTono = TonoChip.yel, this.alDetalle});
+  const _TarjetaAprobar({required this.nombre, required this.detalle, required this.chip, required this.motivo, required this.alRechazar, required this.alAprobar, required this.api, this.foto, this.chipTono = TonoChip.yel, this.alDetalle, this.textoAprobar = 'Aprobar'});
   final String nombre;
   final String? foto;
   final Api api;
@@ -438,6 +440,8 @@ class _TarjetaAprobar extends StatefulWidget {
   final String motivo;
   final Future<bool> Function() alRechazar;
   final Future<bool> Function() alAprobar;
+  /// "Visto bueno" cuando a quien mira le toca darlo (ADR-097).
+  final String textoAprobar;
 
   /// Abre el detalle; devuelve true si desde ahi se aprobo o rechazo (la tarjeta se va).
   final Future<bool?> Function()? alDetalle;
@@ -509,7 +513,7 @@ class _TarjetaAprobarState extends State<_TarjetaAprobar> {
             children: [
               Expanded(child: Boton('Rechazar', mini: true, alTocar: _ocupado ? null : () => _hacer(widget.alRechazar))),
               const SizedBox(width: 8),
-              Expanded(child: Boton('Aprobar', mini: true, primario: true, cargando: _ocupado, alTocar: _ocupado ? null : () => _hacer(widget.alAprobar))),
+              Expanded(child: Boton(widget.textoAprobar, mini: true, primario: true, cargando: _ocupado, alTocar: _ocupado ? null : () => _hacer(widget.alAprobar))),
             ],
           ),
         ],

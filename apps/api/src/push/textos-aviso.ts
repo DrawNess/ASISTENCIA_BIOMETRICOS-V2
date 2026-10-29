@@ -76,6 +76,14 @@ export function textoDeAviso(plantilla: string, payload: unknown): TextoAviso {
       return t('Permiso por aprobar', `${de} pide ${tipo ?? 'un permiso'}.`, bandeja);
     case 'recordar_marcar':
       return t('Recuerda marcar', `${de} te recuerda marcar tu asistencia de hoy.`, '/registro/asistencia');
+    case 'permiso_visto_bueno':
+      return t('Visto bueno pendiente', `${de} pide ${tipo ?? 'un permiso'}: falta tu visto bueno.`, bandeja);
+    case 'permiso_sin_visto_bueno':
+      return t(
+        'Solicitud sin visto bueno',
+        `${de} pide ${tipo ?? 'un permiso'} y en su sede no hay ${s('via') ?? 'quien dé el visto bueno'}: pasa directo a su jefe.`,
+        null,
+      );
     case 'permiso_pendiente_rrhh':
       return t('Permiso espera a RR.HH.', `La solicitud de ${de} (${tipo ?? 'permiso'}) espera la revisión final.`, bandeja);
     case 'permiso_avanza':

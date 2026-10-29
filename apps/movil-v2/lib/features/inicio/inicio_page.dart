@@ -47,7 +47,8 @@ class _InicioPageState extends ConsumerState<InicioPage> {
     final avisos = ref.watch(resumenAvisosProvider).value;
     final secciones = <Widget>[
       const _Hero(),
-      if (u != null && u.esJefe && (avisos?.bandeja ?? 0) > 0) _Pendiente(n: avisos!.bandeja),
+      // Tambien quien coordina una sede y tiene visto buenos por dar (ADR-097).
+      if (u != null && (avisos?.bandeja ?? 0) > 0) _Pendiente(n: avisos!.bandeja),
       if (u != null && u.veEquipo) const _EquipoHoy(),
       const _Semana(),
       const _Vacaciones(),

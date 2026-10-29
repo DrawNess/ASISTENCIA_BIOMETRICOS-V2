@@ -104,6 +104,7 @@ const INCLUIR = {
     },
   },
   solicitadoPor: { select: { nombreCompleto: true, email: true, ...EMPLEADO_FOTO } },
+  vistoBuenoPor: { select: { nombreCompleto: true, email: true, ...EMPLEADO_FOTO } },
   aprobadoJefePor: { select: { nombreCompleto: true, email: true, ...EMPLEADO_FOTO } },
   aprobadoRrhhPor: { select: { nombreCompleto: true, email: true, ...EMPLEADO_FOTO } },
 } satisfies Prisma.PermisoInclude;
@@ -111,8 +112,20 @@ const INCLUIR = {
 /**
  * Flujo de dos etapas (ADR-010):
  * solicitado -> (jefe de area) aprobado_jefe -> (RRHH) aprobado
- * con rechazo en cualquier etapa y cancelacion del solicitante.
+ * con rechazo en cualquier etapa y cancelacion del solicitante. Si el cargo
+ * lo pide, antes del jefe va el visto bueno de quien coordina la sede (ADR-097):
+ * mientras no lo da, el permiso sigue "solicitado" y el jefe no lo ve.
  */
+
+/** Espera el visto bueno: hay quien lo de y todavia no lo dio (ADR-097). */
+function esperaVistoBueno(p: { estado: EstadoPermiso; vistoBuenoUsuarioIds: number[]; vistoBuenoEn: Date | null }): boolean {
+  return p.estado === 'solicitado' && p.vistoBuenoUsuarioIds.length > 0 && p.vistoBuenoEn === null;
+}
+
+/** Para las bandejas del jefe y de RRHH: sin visto bueno pendiente. */
+const VISTO_BUENO_LISTO: Prisma.PermisoWhereInput = {
+  OR: [{ vistoBuenoUsuarioIds: { isEmpty: true } }, { vistoBuenoEn: { not: null } }],
+};
 @Injectable()
 export class PermisosService {
   constructor(
@@ -196,6 +209,9 @@ export class PermisosService {
     // quien ocupa el cargo de arriba (con usuario), si no el jefe del area, si no el de arriba.
     const aprobador =
       estado === 'solicitado' ? await this.areas.aprobadorDe(u.empresaId, empleadoId, u.id) : null;
+    // Antes del jefe, el visto bueno de quien coordina su sede, si su cargo lo pide (ADR-097).
+    const vistoBueno =
+      estado === 'solicitado' ? await this.areas.vistoBuenoDe(u.empresaId, empleadoId, u.id) : null;
 
     const permiso = await db.permiso.create({
       data: {
@@ -213,6 +229,8 @@ export class PermisosService {
         aprobadorAreaId: aprobador?.areaId ?? null,
         aprobadorUsuarioIds: aprobador?.usuarioIds ?? [],
         aprobadorVia: aprobador?.etiqueta ?? null,
+        vistoBuenoUsuarioIds: vistoBueno?.usuarioIds ?? [],
+        vistoBuenoVia: vistoBueno?.usuarioIds.length ? vistoBueno.etiqueta : null,
         ...(estado === 'aprobado' ? { aprobadoRrhhPorId: u.id, aprobadoRrhhEn: new Date() } : {}),
         // El documento solo lo anota RRHH al registrar (alta directa).
         ...(altaDirecta && input.documento
@@ -226,15 +244,34 @@ export class PermisosService {
       motivo: input.motivo,
       ...(permiso.documento ? { documento: permiso.documento, documentoDetalle: permiso.documentoDetalle } : {}),
       ...(avisosVacacion.length > 0 ? { avisosVacacion } : {}),
+      ...(vistoBueno ? { vistoBueno: { via: vistoBueno.etiqueta, usuarioIds: vistoBueno.usuarioIds } } : {}),
     });
     if (estado === 'solicitado') {
-      await this.notificarJefes(
-        permiso.aprobadorUsuarioIds,
-        u.empresaId,
-        permiso.id,
-        permiso.tipo,
-        permiso.empleado.nombre,
-      );
+      if (esperaVistoBueno(permiso)) {
+        await this.avisar(permiso.vistoBuenoUsuarioIds, u.empresaId, 'permiso_visto_bueno', {
+          permisoId: permiso.id,
+          tipo: permiso.tipo,
+          de: permiso.empleado.nombre,
+        });
+      } else {
+        await this.notificarJefes(
+          permiso.aprobadorUsuarioIds,
+          u.empresaId,
+          permiso.id,
+          permiso.tipo,
+          permiso.empleado.nombre,
+        );
+        // El cargo pide visto bueno pero en su sede no hay nadie que lo de: se
+        // avisa a quien esta arriba de ese cargo (el Jefe de Operaciones).
+        if (vistoBueno && vistoBueno.copiaUsuarioIds.length > 0) {
+          await this.avisar(vistoBueno.copiaUsuarioIds, u.empresaId, 'permiso_sin_visto_bueno', {
+            permisoId: permiso.id,
+            tipo: permiso.tipo,
+            de: permiso.empleado.nombre,
+            via: vistoBueno.etiqueta,
+          });
+        }
+      }
     }
     return permiso;
   }
@@ -347,11 +384,15 @@ export class PermisosService {
    * el camino real: sin jefe la etapa 1 no existe y la solicitud arranca
    * directamente en RRHH.
    */
-  private conEtapa<T extends { aprobadorUsuarioIds: number[] }>(
-    lista: T[],
-  ): Array<T & { tieneJefe: boolean }> {
-    // Quien aprueba quedo escrito al crear (ADR-024).
-    return lista.map((p) => ({ ...p, tieneJefe: p.aprobadorUsuarioIds.length > 0 }));
+  private conEtapa<
+    T extends { estado: EstadoPermiso; aprobadorUsuarioIds: number[]; vistoBuenoUsuarioIds: number[]; vistoBuenoEn: Date | null },
+  >(lista: T[]): Array<T & { tieneJefe: boolean; vistoBueno: 'pendiente' | 'dado' | null }> {
+    // Quien aprueba quedo escrito al crear (ADR-024), y quien da el visto bueno (ADR-097).
+    return lista.map((p) => ({
+      ...p,
+      tieneJefe: p.aprobadorUsuarioIds.length > 0,
+      vistoBueno: p.vistoBuenoEn ? 'dado' : p.vistoBuenoUsuarioIds.length > 0 ? 'pendiente' : null,
+    }));
   }
 
   /** Bandeja segun rol: jefe = solicitados de sus areas; rrhh/admin = etapa final. */
@@ -361,11 +402,21 @@ export class PermisosService {
 
   private async bandejaSinHabiles(u: UsuarioSesion) {
     const db = this.prisma.client;
+    // El visto bueno que me toca dar (ADR-097): lo ve quien coordina la sede, sea o no jefe.
+    const miVistoBueno: Prisma.PermisoWhereInput = {
+      estado: 'solicitado',
+      vistoBuenoUsuarioIds: { has: u.id },
+      vistoBuenoEn: null,
+    };
     if (!tiene(u, 'permisos.gestionar')) {
-      // Lo que le toca a el: permisos donde quedo anotado como aprobador de la etapa 1.
+      // Lo que le toca a el: permisos donde quedo anotado como aprobador de la
+      // etapa 1, ya con el visto bueno si hacia falta, y los visto bueno suyos.
       return this.conEtapa(
         await db.permiso.findMany({
-          where: { empresaId: u.empresaId, estado: 'solicitado', aprobadorUsuarioIds: { has: u.id } },
+          where: {
+            empresaId: u.empresaId,
+            OR: [{ AND: [{ estado: 'solicitado', aprobadorUsuarioIds: { has: u.id } }, VISTO_BUENO_LISTO] }, miVistoBueno],
+          },
           include: INCLUIR,
           orderBy: { id: 'asc' },
         }),
@@ -380,8 +431,9 @@ export class PermisosService {
             empresaId: u.empresaId,
             OR: [
               { estado: 'aprobado_jefe' },
-              { estado: 'solicitado', aprobadorUsuarioIds: { isEmpty: true } },
-              { estado: 'solicitado', aprobadorUsuarioIds: { has: u.id } },
+              { AND: [{ estado: 'solicitado', aprobadorUsuarioIds: { isEmpty: true } }, VISTO_BUENO_LISTO] },
+              { AND: [{ estado: 'solicitado', aprobadorUsuarioIds: { has: u.id } }, VISTO_BUENO_LISTO] },
+              miVistoBueno,
             ],
           },
           include: INCLUIR,
@@ -394,6 +446,9 @@ export class PermisosService {
 
   async aprobar(u: UsuarioSesion, id: number, calificacion?: Calificacion) {
     const permiso = await this.obtenerParaResolver(u, id);
+    if (esperaVistoBueno(permiso)) {
+      throw new BadRequestException(`Falta el visto bueno (${permiso.vistoBuenoVia ?? 'de quien coordina la sede'}): sin él no avanza`);
+    }
     if (permiso.estado === 'solicitado') {
       await this.autorizarEtapaJefe(u, permiso);
       // Sin nadie que apruebe arriba, RRHH es la unica etapa: una sola
@@ -433,6 +488,31 @@ export class PermisosService {
       return r;
     }
     throw new BadRequestException(`El permiso esta en estado ${permiso.estado}`);
+  }
+
+  /**
+   * Visto bueno de quien coordina la sede (ADR-097): confirma que el turno o el
+   * trabajo queda cubierto. Con el, la solicitud pasa al jefe (o a RRHH si no
+   * tiene). Lo da quien quedo anotado al crear; RRHH puede destrabarlo.
+   */
+  async darVistoBueno(u: UsuarioSesion, id: number) {
+    const permiso = await this.obtenerParaResolver(u, id);
+    if (!esperaVistoBueno(permiso)) throw new BadRequestException('Esta solicitud no espera visto bueno');
+    this.autorizarVistoBueno(u, permiso);
+    const r = await this.prisma.client.permiso.update({
+      where: { id },
+      data: { vistoBuenoPorId: u.id, vistoBuenoEn: new Date() },
+      include: INCLUIR,
+    });
+    await this.auditar(u, id, 'permiso.visto_bueno', permiso.vistoBuenoUsuarioIds.includes(u.id) ? undefined : { porRrhh: true });
+    await this.notificarJefes(permiso.aprobadorUsuarioIds, u.empresaId, id, permiso.tipo, permiso.empleado.nombre);
+    await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_avanza', permiso.tipo);
+    return r;
+  }
+
+  private autorizarVistoBueno(u: UsuarioSesion, p: { vistoBuenoUsuarioIds: number[]; vistoBuenoVia: string | null }): void {
+    if (p.vistoBuenoUsuarioIds.includes(u.id) || tiene(u, 'permisos.gestionar')) return;
+    throw new ForbiddenException(`El visto bueno lo da ${p.vistoBuenoVia ?? 'quien coordina la sede'}`);
   }
 
   /**
@@ -480,25 +560,31 @@ export class PermisosService {
     if (permiso.estado !== 'solicitado' && permiso.estado !== 'aprobado_jefe') {
       throw new BadRequestException(`El permiso esta en estado ${permiso.estado}`);
     }
+    // Esperando el visto bueno, el rechazo es de quien coordina la sede (ADR-097).
     // Sin jefe en la cadena, el rechazo de RRHH es de la etapa final aunque
     // el permiso este "solicitado": no hubo etapa 1.
-    const etapa =
-      permiso.estado === 'solicitado' && !this.sinEtapaJefe(u, permiso)
+    const etapa = esperaVistoBueno(permiso)
+      ? 'visto_bueno'
+      : permiso.estado === 'solicitado' && !this.sinEtapaJefe(u, permiso)
         ? 'jefe'
         : 'rrhh';
-    if (etapa === 'jefe') await this.autorizarEtapaJefe(u, permiso);
+    if (etapa === 'visto_bueno') this.autorizarVistoBueno(u, permiso);
+    else if (etapa === 'jefe') await this.autorizarEtapaJefe(u, permiso);
     else if (!tiene(u, 'permisos.gestionar'))
       throw new ForbiddenException('Etapa final: solo RR.HH.');
 
+    const ahora = new Date();
     const r = await this.prisma.client.permiso.update({
       where: { id },
       data: {
         estado: 'rechazado',
         etapaRechazo: etapa,
         rechazoMotivo: motivo,
-        ...(etapa === 'jefe'
-          ? { aprobadoJefePorId: u.id, aprobadoJefeEn: new Date() }
-          : { aprobadoRrhhPorId: u.id, aprobadoRrhhEn: new Date() }),
+        ...(etapa === 'visto_bueno'
+          ? { vistoBuenoPorId: u.id, vistoBuenoEn: ahora }
+          : etapa === 'jefe'
+            ? { aprobadoJefePorId: u.id, aprobadoJefeEn: ahora }
+            : { aprobadoRrhhPorId: u.id, aprobadoRrhhEn: ahora }),
       },
       include: INCLUIR,
     });
@@ -626,11 +712,13 @@ export class PermisosService {
         OR: [
           { empleadoId: { in: equipo.empleadoIds } },
           { aprobadorUsuarioIds: { has: u.id } },
+          { vistoBuenoUsuarioIds: { has: u.id } },
           ...(u.empleadoId ? [{ empleadoId: u.empleadoId }] : []),
         ],
       };
     }
-    return u.empleadoId ? { empleadoId: u.empleadoId } : null;
+    // Lo suyo y, si coordina una sede, las solicitudes a las que le toco dar el visto bueno (ADR-097).
+    return { OR: [{ vistoBuenoUsuarioIds: { has: u.id } }, ...(u.empleadoId ? [{ empleadoId: u.empleadoId }] : [])] };
   }
 
   /**
@@ -659,8 +747,11 @@ export class PermisosService {
       },
     });
     if (!empleado) throw new NotFoundException('Empleado no encontrado');
-    // Quien la recibe: la cadena de mando del organigrama (ADR-024).
-    const aprobador = await this.areas.aprobadorDe(u.empresaId, empleado.id, u.id);
+    // Quien la recibe: la cadena de mando del organigrama (ADR-024), y antes, el visto bueno (ADR-097).
+    const [aprobador, vistoBueno] = await Promise.all([
+      this.areas.aprobadorDe(u.empresaId, empleado.id, u.id),
+      this.areas.vistoBuenoDe(u.empresaId, empleado.id, u.id),
+    ]);
     return {
       empleado: { id: empleado.id, nombre: empleado.nombre, fotoUrl: fotoDeEmpleado(empleado) },
       area: empleado.area,
@@ -678,6 +769,20 @@ export class PermisosService {
         aprobador && aprobador.via.tipo !== 'cargo' && aprobador.areaId !== empleado.areaId
           ? { id: aprobador.areaId!, nombre: aprobador.via.nombre }
           : null,
+      // Sin personas: el cargo pide visto bueno pero en su sede no hay quien lo de.
+      vistoBueno: vistoBueno?.usuarioIds.length
+        ? {
+            etapa: vistoBueno.etiqueta,
+            personas: vistoBueno.personas.map((p) => ({
+              id: p.usuarioId!,
+              nombreCompleto: p.nombre,
+              email: '',
+              esSuplente: !!p.suplente,
+              cargo: p.cargo,
+              fotoUrl: p.fotoUrl ?? null,
+            })),
+          }
+        : null,
       rrhh,
     };
   }
@@ -696,15 +801,20 @@ export class PermisosService {
       permiso.solicitadoPorId,
       permiso.aprobadorAreaId,
       permiso.aprobadorUsuarioIds,
+      permiso.vistoBuenoUsuarioIds,
     );
     const db = this.prisma.client;
+    // El visto bueno lo da quien quedo anotado; RRHH puede destrabarlo (ADR-097).
+    const puedoDarVistoBueno =
+      esperaVistoBueno(permiso) && (permiso.vistoBuenoUsuarioIds.includes(u.id) || tiene(u, 'permisos.gestionar'));
     // Puede resolver la etapa 1 quien quedo anotado como aprobador o alguien mas arriba en la cadena.
     const puedoAprobarEtapa1 =
+      !esperaVistoBueno(permiso) &&
       permiso.estado === 'solicitado' &&
       permiso.aprobadorUsuarioIds.length > 0 &&
       (permiso.aprobadorUsuarioIds.includes(u.id) ||
         (await this.areas.cadenaDeMando(u.empresaId, permiso.empleadoId)).includes(u.id));
-    const [mensajes, area, aprobadores, rrhh, correcciones, empresa] = await Promise.all([
+    const [mensajes, area, aprobadores, rrhh, correcciones, empresa, vistoBueno] = await Promise.all([
       db.permisoMensaje.findMany({
         where: { permisoId: id },
         orderBy: { creado: 'asc' },
@@ -736,6 +846,12 @@ export class PermisosService {
       }),
       // Membrete de la hoja impresa.
       db.empresa.findUnique({ where: { id: u.empresaId }, select: { nombre: true } }),
+      // Quienes quedaron anotados para el visto bueno (ADR-097).
+      db.usuario.findMany({
+        where: { id: { in: permiso.vistoBuenoUsuarioIds } },
+        select: { id: true, nombreCompleto: true, email: true },
+        orderBy: { id: 'asc' },
+      }),
     ]);
     const [conDias] = await this.conHabiles(u.empresaId, [permiso]);
     return {
@@ -743,6 +859,8 @@ export class PermisosService {
       diasHabiles: conDias?.diasHabiles ?? null,
       empresa,
       puedoAprobarEtapa1,
+      puedoDarVistoBueno,
+      vistoBueno: permiso.vistoBuenoEn ? 'dado' : permiso.vistoBuenoUsuarioIds.length > 0 ? 'pendiente' : null,
       mensajes,
       correcciones: correcciones.map((c) => {
         const { razon, ...campos } = (c.despues ?? {}) as Record<string, unknown>;
@@ -766,6 +884,10 @@ export class PermisosService {
         etapa: permiso.aprobadorVia,
         apruebaVia: null,
         rrhh,
+        vistoBueno:
+          permiso.vistoBuenoUsuarioIds.length > 0
+            ? { etapa: permiso.vistoBuenoVia, personas: vistoBueno.map((p) => ({ ...p, esSuplente: false })) }
+            : null,
       },
     };
   }
@@ -779,6 +901,8 @@ export class PermisosService {
       permiso.empleado.areaId,
       permiso.solicitadoPorId,
       permiso.aprobadorAreaId,
+      permiso.aprobadorUsuarioIds,
+      permiso.vistoBuenoUsuarioIds,
     );
     const mensaje = await this.prisma.client.permisoMensaje.create({
       data: { permisoId: id, usuarioId: u.id, cuerpo },
@@ -851,6 +975,7 @@ export class PermisosService {
   private async obtenerParaResolver(u: UsuarioSesion, id: number) {
     const permiso = await this.obtener(u, id);
     if (tiene(u, 'permisos.gestionar') || permiso.aprobadorUsuarioIds.includes(u.id)) return permiso;
+    if (permiso.vistoBuenoUsuarioIds.includes(u.id)) return permiso;
     const cadena = await this.areas.cadenaDeMando(u.empresaId, permiso.empleadoId);
     if (!cadena.includes(u.id)) throw new NotFoundException();
     return permiso;
@@ -868,10 +993,11 @@ export class PermisosService {
     solicitadoPorId: number,
     _aprobadorAreaId: number | null = null,
     aprobadorUsuarioIds: number[] = [],
+    vistoBuenoUsuarioIds: number[] = [],
   ): Promise<void> {
     if (tiene(u, 'permisos.gestionar')) return;
     if (u.empleadoId === empleadoId || u.id === solicitadoPorId) return;
-    if (aprobadorUsuarioIds.includes(u.id)) return;
+    if (aprobadorUsuarioIds.includes(u.id) || vistoBuenoUsuarioIds.includes(u.id)) return;
     if (tiene(u, 'permisos.aprobar')) {
       // Esta por encima en la cadena de mando del solicitante (ADR-024).
       const cadena = await this.areas.cadenaDeMando(u.empresaId, empleadoId);
@@ -903,6 +1029,28 @@ export class PermisosService {
   }
 
   // Los payloads llevan tipo y empleado para que el aviso diga de que se trata.
+
+  /** Un aviso de la campana (y del celular) a cada uno de esos usuarios. */
+  private async avisar(
+    usuarioIds: number[],
+    empresaId: number,
+    plantilla: string,
+    payload: Record<string, string | number>,
+  ): Promise<void> {
+    if (usuarioIds.length === 0) return;
+    await this.prisma.client.notificacionOutbox.createMany({
+      data: usuarioIds.map((id) => ({
+        empresaId,
+        canal: 'inapp' as const,
+        usuarioId: id,
+        destinatario: String(id),
+        plantilla,
+        payload,
+        estado: 'enviado' as const,
+        enviadoEn: new Date(),
+      })),
+    });
+  }
 
   private async notificarJefes(
     usuarioIds: number[],

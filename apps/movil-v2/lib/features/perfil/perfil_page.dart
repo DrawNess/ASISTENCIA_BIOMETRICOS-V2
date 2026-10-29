@@ -584,7 +584,7 @@ class _Resumen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('${enTramite.tipoTexto} · ${rangoCorto(enTramite.desde, enTramite.hasta)}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                      Text('Pendiente de ${enTramite.estado == 'aprobado_jefe' || !enTramite.tieneJefe ? 'RR.HH.' : 'tu jefe'}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.mute)),
+                      Text('Pendiente de ${enTramite.esperaVistoBueno ? 'el visto bueno' : enTramite.estado == 'aprobado_jefe' || !enTramite.tieneJefe ? 'RR.HH.' : 'tu jefe'}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.mute)),
                     ],
                   ),
                 ),

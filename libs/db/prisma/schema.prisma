@@ -115,6 +115,7 @@ enum EstadoAdelanto {
 }
 
 enum EtapaRechazo {
+  visto_bueno // quien coordina la sede no dio el visto bueno (ADR-097)
   jefe
   rrhh
 }
@@ -595,6 +596,13 @@ model Permiso {
   aprobadorUsuarioIds Int[]         @default([]) @map("aprobador_usuario_ids")
   /// Por donde llega, para mostrarlo: "Encargado de Almacen" o "Jefe de Comercial".
   aprobadorVia        String?       @map("aprobador_via")
+  /// Visto bueno antes del jefe (ADR-097): quien coordina la sede del que pide
+  /// (el cargo que diga el catalogo), decidido al crear. Vacio = sin visto bueno.
+  vistoBuenoUsuarioIds Int[]        @default([]) @map("visto_bueno_usuario_ids")
+  /// El cargo que da el visto bueno, para mostrarlo: "Encargado Operativo de Sucursal".
+  vistoBuenoVia       String?       @map("visto_bueno_via")
+  vistoBuenoPorId     Int?          @map("visto_bueno_por_id")
+  vistoBuenoEn        DateTime?     @map("visto_bueno_en") @db.Timestamptz(6)
   aprobadoJefePorId   Int?          @map("aprobado_jefe_por_id")
   aprobadoJefeEn      DateTime?     @map("aprobado_jefe_en") @db.Timestamptz(6)
   aprobadoRrhhPorId   Int?          @map("aprobado_rrhh_por_id")
@@ -612,6 +620,7 @@ model Permiso {
   empleado        Empleado           @relation(fields: [empleadoId], references: [id])
   aprobadorArea   Area?              @relation("PermisoAprobadorArea", fields: [aprobadorAreaId], references: [id], onDelete: SetNull)
   solicitadoPor   Usuario            @relation("PermisoSolicitadoPor", fields: [solicitadoPorId], references: [id])
+  vistoBuenoPor   Usuario?           @relation("PermisoVistoBuenoPor", fields: [vistoBuenoPorId], references: [id])
   aprobadoJefePor Usuario?           @relation("PermisoAprobadoJefePor", fields: [aprobadoJefePorId], references: [id])
   aprobadoRrhhPor Usuario?           @relation("PermisoAprobadoRrhhPor", fields: [aprobadoRrhhPorId], references: [id])
   colectiva       VacacionColectiva? @relation(fields: [colectivaId], references: [id], onDelete: SetNull)
@@ -747,6 +756,7 @@ model Usuario {
   documentosSubidos    Documento[]          @relation("DocumentoSubidoPor")
   marcacionesCreadas   Marcacion[]          @relation("MarcacionCreadaPor")
   permisosSolicitados  Permiso[]            @relation("PermisoSolicitadoPor")
+  permisosVistoBueno   Permiso[]            @relation("PermisoVistoBuenoPor")
   permisosAprobJefe    Permiso[]            @relation("PermisoAprobadoJefePor")
   permisosAprobRrhh    Permiso[]            @relation("PermisoAprobadoRrhhPor")
   permisosMensajes     PermisoMensaje[]     @relation("PermisoMensajeAutor")

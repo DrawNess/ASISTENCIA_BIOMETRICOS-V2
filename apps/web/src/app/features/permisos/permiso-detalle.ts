@@ -48,7 +48,7 @@ import { dias as diasTexto } from '../vacaciones/vacaciones-modelo';
 /** Un escalon del recorrido, ya resuelto para pintar. */
 interface Hito {
   /** Qué escalón es, para la vista horizontal. */
-  clave: 'enviada' | 'jefe' | 'rrhh' | 'aprobado' | 'cancelado';
+  clave: 'enviada' | 'visto' | 'jefe' | 'rrhh' | 'aprobado' | 'cancelado';
   titulo: string;
   quien: string | null;
   cuando: string | null;
@@ -202,11 +202,19 @@ export class PermisoDetalle implements OnInit {
   readonly puedeResolver = computed(() => {
     const p = this.permiso();
     if (!p || this.cerrado()) return false;
+    // Esperando el visto bueno de la sede (ADR-097): solo quien lo da (o RRHH, que lo destraba).
+    if (this.esVistoBueno()) return !!p.puedoDarVistoBueno;
     if (this.esGestor()) return true;
     return p.puedoAprobarEtapa1 ?? (this.rol() === 'jefe_area' && p.estado === 'solicitado');
   });
 
   readonly puedeCancelar = computed(() => !this.cerrado() && this.esMio());
+
+  /** Espera el visto bueno de quien coordina la sede (ADR-097): se da el visto bueno, no se aprueba. */
+  readonly esVistoBueno = computed(() => {
+    const p = this.permiso();
+    return p?.estado === 'solicitado' && p.vistoBueno === 'pendiente';
+  });
 
   /**
    * Solo RRHH corrige, y no tiene sentido corregir algo rechazado o cancelado.
@@ -247,9 +255,12 @@ export class PermisoDetalle implements OnInit {
     if (!p) return [];
     // Sin nadie que aprobara la etapa 1 (ni quedo alguien que la aprobo), no se dibuja.
     const sinJefe = p.cadena.jefes.length === 0 && !p.aprobadoJefePor;
+    const rechazadoEnVisto = p.estado === 'rechazado' && p.etapaRechazo === 'visto_bueno';
     const rechazadoEnJefe = p.estado === 'rechazado' && p.etapaRechazo === 'jefe';
     const rechazadoEnRrhh = p.estado === 'rechazado' && p.etapaRechazo === 'rrhh';
     const pasoJefe = p.estado === 'aprobado_jefe' || p.estado === 'aprobado';
+    // Mientras espera el visto bueno (o si no lo dieron), el jefe y RRHH no llegan a verla.
+    const antesDelJefe = this.esVistoBueno() || rechazadoEnVisto;
 
     const hitos: Hito[] = [
       {
@@ -274,6 +285,20 @@ export class PermisoDetalle implements OnInit {
       return hitos;
     }
 
+    // Visto bueno de quien coordina la sede, antes del jefe (ADR-097).
+    const vb = p.cadena.vistoBueno;
+    if (vb || rechazadoEnVisto) {
+      hitos.push({
+        clave: 'visto',
+        titulo: `Visto bueno · ${vb?.etapa ?? p.vistoBuenoVia ?? 'la sede'}`,
+        quien: p.vistoBuenoPor ? this.nombre(p.vistoBuenoPor) : (vb?.personas ?? []).map((x) => this.nombre(x)).join(' · '),
+        cuando: p.vistoBuenoEn ?? null,
+        estado: rechazadoEnVisto ? 'cortado' : this.esVistoBueno() ? 'actual' : 'hecho',
+        icono: rechazadoEnVisto ? 'pi-times' : 'pi-thumbs-up',
+        detalle: rechazadoEnVisto ? (p.rechazoMotivo ?? undefined) : undefined,
+      });
+    }
+
     if (sinJefe) {
       hitos.push({
         clave: 'jefe',
@@ -296,7 +321,7 @@ export class PermisoDetalle implements OnInit {
           ? 'cortado'
           : pasoJefe
             ? 'hecho'
-            : p.estado === 'solicitado'
+            : p.estado === 'solicitado' && !antesDelJefe
               ? 'actual'
               : 'pendiente',
         icono: rechazadoEnJefe ? 'pi-times' : 'pi-user-edit',
@@ -315,7 +340,7 @@ export class PermisoDetalle implements OnInit {
         ? 'cortado'
         : p.estado === 'aprobado'
           ? 'hecho'
-          : rechazadoEnJefe
+          : rechazadoEnJefe || antesDelJefe
             ? 'pendiente'
             : pasoJefe || sinJefe
               ? 'actual'
@@ -351,7 +376,7 @@ export class PermisoDetalle implements OnInit {
     const p = this.permiso();
     if (!p) return null;
     const tieneJefe = p.cadena.jefes.length > 0 || !!p.aprobadoJefePor;
-    return pillEstado(p.estado, tieneJefe, this.puedeResolver());
+    return pillEstado(p.estado, tieneJefe, this.puedeResolver(), p.vistoBueno ?? null);
   });
 
   /** Las vacaciones se cuentan en dias habiles, como el kardex (ADR-060); lo demas, en dias corridos. */
@@ -402,6 +427,7 @@ export class PermisoDetalle implements OnInit {
       else if (h.clave === 'jefe') cuando = 'Directo a RR.HH.';
       const titulos: Record<Hito['clave'], string> = {
         enviada: 'Enviada',
+        visto: 'Visto bueno',
         jefe: 'Jefe de área',
         rrhh: 'RR.HH.',
         aprobado: 'Permiso aprobado',
@@ -500,6 +526,11 @@ export class PermisoDetalle implements OnInit {
   readonly siguientePaso = computed(() => {
     const p = this.permiso();
     if (!p) return '';
+    if (this.esVistoBueno()) {
+      return p.cadena.jefes.length > 0
+        ? 'Con tu visto bueno pasa a su jefe para que lo apruebe.'
+        : 'Con tu visto bueno pasa a RR.HH. para que lo apruebe.';
+    }
     const final = p.estado === 'aprobado_jefe' || (p.aprobadorUsuarioIds?.length ?? 1) === 0;
     if (!final) return 'Pasa a RR.HH. para la aprobación final.';
     return TIPOS_QUE_DESCUENTAN.includes(p.tipo)
@@ -563,6 +594,7 @@ export class PermisoDetalle implements OnInit {
       const directo = h.clave === 'jefe' && !h.quien;
       const etapas: Record<Hito['clave'], string> = {
         enviada: 'Solicitud enviada',
+        visto: h.titulo,
         jefe: h.titulo,
         rrhh: 'Recursos Humanos',
         aprobado: 'Permiso aprobado',
@@ -709,6 +741,10 @@ export class PermisoDetalle implements OnInit {
   }
 
   async aprobar(): Promise<void> {
+    if (this.esVistoBueno()) {
+      await this.accion('visto-bueno', {}, 'Visto bueno dado');
+      return;
+    }
     if (this.faltaCalificar()) return;
     const c = this.califica() ? this.calificacion() : null;
     await this.accion('aprobar', c ? { calificacion: c } : {}, 'Permiso aprobado');
@@ -829,6 +865,18 @@ export class PermisoDetalle implements OnInit {
     const casilleros = [
       { rol: 'Solicitante', nombre: p.empleado.nombre, fecha: f(p.creado) },
     ];
+    // El visto bueno de la sede va antes del jefe, si el cargo lo pide (ADR-097).
+    if (p.cadena.vistoBueno || p.vistoBuenoPor) {
+      casilleros.push({
+        rol: `Vo. Bo. ${p.cadena.vistoBueno?.etapa ?? p.vistoBuenoVia ?? ''}`.trim(),
+        nombre: nombrePropio(
+          p.vistoBuenoPor
+            ? this.nombre(p.vistoBuenoPor)
+            : (p.cadena.vistoBueno?.personas ?? []).map((x) => this.nombre(x)).join(' / '),
+        ),
+        fecha: f(p.vistoBuenoEn ?? null),
+      });
+    }
     // Sin jefe de area esa firma no existe: no se imprime un casillero vacio
     // que nadie va a firmar.
     if (p.cadena.jefes.length > 0 || p.aprobadoJefePor) {

@@ -52,6 +52,8 @@ const cargoSchema = z.union([
     nivel: z.string().trim().max(40).nullish(),
     relacion: z.string().trim().max(20).nullish(),
     suplentes: z.array(z.number().int().positive()).max(20).nullish(),
+    /** El cargo que da el visto bueno (ADR-097). */
+    vistoBuenoDe: z.string().trim().max(120).nullish(),
   }),
 ]);
 const cargosSchema = z.object({ lista: z.array(cargoSchema).max(300) });

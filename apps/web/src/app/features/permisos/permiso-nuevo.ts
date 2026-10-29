@@ -253,6 +253,13 @@ export class PermisoNuevo implements OnInit {
     };
   });
 
+  /** Antes del jefe, el visto bueno de quien coordina la sede, si el cargo lo pide (ADR-097). */
+  readonly vistoBueno = computed(() => {
+    const vb = this.cadena()?.vistoBueno;
+    const quien = vb?.personas.find((x) => !x.esSuplente) ?? vb?.personas[0] ?? null;
+    return vb && quien ? { quien, etapa: vb.etapa ?? 'Visto bueno', mas: vb.personas.length - 1 } : null;
+  });
+
   /**
    * Alta directa: RRHH registrando a otra persona. La API la crea ya aprobada
    * (caso V1), sin pasar por la cadena; el resumen lo dice en vez de "Le va a llegar a".

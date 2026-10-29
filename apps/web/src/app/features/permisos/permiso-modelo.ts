@@ -15,6 +15,9 @@ export interface PersonaDto {
 
 export type EstadoPermiso = 'solicitado' | 'aprobado_jefe' | 'aprobado' | 'rechazado' | 'cancelado';
 
+/** Donde se corto la solicitud: el visto bueno de la sede (ADR-097), el jefe o RR.HH. */
+export type EtapaRechazo = 'visto_bueno' | 'jefe' | 'rrhh';
+
 export interface PermisoDto {
   id: number;
   tipo: string;
@@ -37,8 +40,16 @@ export interface PermisoDto {
   tipoPedido?: string | null;
   /** Quienes aprueban la etapa 1 (vacio = sin etapa 1). */
   aprobadorUsuarioIds?: number[];
+  /** Quienes dan el visto bueno antes del jefe (ADR-097); vacio = sin visto bueno. */
+  vistoBuenoUsuarioIds?: number[];
+  /** El cargo que da el visto bueno: "Encargado Operativo de Sucursal". */
+  vistoBuenoVia?: string | null;
+  vistoBuenoEn?: string | null;
+  vistoBuenoPor?: PersonaDto | null;
+  /** Lo calcula la API: si espera el visto bueno, si ya lo tiene o si no lleva. */
+  vistoBueno?: 'pendiente' | 'dado' | null;
   estado: EstadoPermiso;
-  etapaRechazo: 'jefe' | 'rrhh' | null;
+  etapaRechazo: EtapaRechazo | null;
   rechazoMotivo: string | null;
   creado: string;
   aprobadoJefeEn: string | null;
@@ -73,6 +84,8 @@ export interface CadenaDto {
   /** Como se llama la etapa 1: el cargo de arriba ("Encargado de Almacen") o "Jefe de <area>". */
   etapa?: string | null;
   rrhh: PersonaDto[];
+  /** Quien da el visto bueno antes del jefe (ADR-097): el cargo y las personas. null = no lleva. */
+  vistoBueno?: { etapa: string | null; personas: PersonaDto[] } | null;
 }
 
 /** Una correccion de RRHH, reconstruida desde auditoria. */
@@ -94,6 +107,8 @@ export interface PermisoDetalleDto extends PermisoDto {
   cadena: Omit<CadenaDto, 'empleado'>;
   /** Le toca resolver la etapa 1: es el aprobador anotado o esta mas arriba en la cadena. */
   puedoAprobarEtapa1?: boolean;
+  /** Le toca dar el visto bueno (o es RR.HH. y puede destrabarlo). */
+  puedoDarVistoBueno?: boolean;
 }
 
 export const CAMPO_LABEL: Record<string, string> = {

@@ -228,6 +228,13 @@ export class PermisosController {
     return this.permisos.corregir(u, id, r.data);
   }
 
+  /** Visto bueno de quien coordina la sede, antes del jefe (ADR-097). */
+  @Post('permisos/:id/visto-bueno')
+  @HttpCode(200)
+  vistoBueno(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number) {
+    return this.permisos.darVistoBueno(u, id);
+  }
+
   @Post('permisos/:id/aprobar')
   @HttpCode(200)
   aprobar(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number, @Body() body: unknown) {

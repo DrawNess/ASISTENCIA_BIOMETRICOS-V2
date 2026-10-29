@@ -33,7 +33,7 @@
             <i aria-hidden="true" class="pi pi-times"></i>Rechazar
           </button>
           <button type="button" class="pm-btn pm-btn-primario pd-btn-alto pd-btn-aprobar" [disabled]="procesando()" (click)="abrirAprobacion()">
-            <i aria-hidden="true" class="pi" [class.pi-check]="!procesando()" [class.pi-spin]="procesando()" [class.pi-spinner]="procesando()"></i>Aprobar
+            <i aria-hidden="true" class="pi" [class.pi-check]="!procesando()" [class.pi-spin]="procesando()" [class.pi-spinner]="procesando()"></i>{{ esVistoBueno() ? 'Dar visto bueno' : 'Aprobar' }}
           </button>
         }
       </div>
@@ -85,7 +85,7 @@
         <div class="pd-aviso pd-aviso-malo" role="status">
           <i aria-hidden="true" class="pi pi-times-circle"></i>
           <div>
-            <strong>Rechazada por {{ p.etapaRechazo === 'jefe' ? 'el jefe de área' : 'RR.HH.' }}.</strong>
+            <strong>{{ p.etapaRechazo === 'visto_bueno' ? 'Sin el visto bueno de ' + (p.vistoBuenoVia ?? 'la sede') : p.etapaRechazo === 'jefe' ? 'Rechazada por el jefe de área' : 'Rechazada por RR.HH.' }}.</strong>
             @if (p.rechazoMotivo) {
               Motivo: “{{ p.rechazoMotivo }}”
             }
@@ -251,7 +251,7 @@
               <h2 class="pm-h2">Conversación</h2>
               <span class="pm-muted pd-privada">Privada</span>
             </div>
-            <p class="pm-muted pd-conv-quien">Solo la ven {{ p.empleado.nombre }}, su jefe de área y RR.HH.</p>
+            <p class="pm-muted pd-conv-quien">Solo la ven {{ p.empleado.nombre }}, {{ p.cadena.vistoBueno ? 'quien da el visto bueno, ' : '' }}su jefe de área y RR.HH.</p>
             @if (p.mensajes.length === 0) {
               <div class="pd-conv-vacio pm-muted">Todavía no hay mensajes.<br />Escribe si necesitas más información.</div>
             } @else {
@@ -487,7 +487,7 @@
 
   <!-- Aprobar: confirmacion con el resumen de lo que se aprueba y que pasa despues -->
   <p-dialog
-    header="Aprobar solicitud"
+    [header]="esVistoBueno() ? 'Dar visto bueno' : 'Aprobar solicitud'"
     [visible]="confirmandoAprobacion()"
     (visibleChange)="confirmandoAprobacion.set($event)"
     [modal]="true"
@@ -526,7 +526,7 @@
     </div>
     <ng-template #footer>
       <p-button label="Volver" severity="secondary" [text]="true" (onClick)="confirmandoAprobacion.set(false)" />
-      <p-button label="Aprobar" icon="pi pi-check" [loading]="procesando()" [disabled]="faltaCalificar()" (onClick)="confirmarAprobacion()" />
+      <p-button [label]="esVistoBueno() ? 'Dar visto bueno' : 'Aprobar'" icon="pi pi-check" [loading]="procesando()" [disabled]="faltaCalificar()" (onClick)="confirmarAprobacion()" />
     </ng-template>
   </p-dialog>
 

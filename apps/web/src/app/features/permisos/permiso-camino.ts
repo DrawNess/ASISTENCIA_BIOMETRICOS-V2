@@ -1,5 +1,5 @@
 import { Component, computed, input } from '@angular/core';
-import type { EstadoPermiso } from './permiso-modelo';
+import type { EstadoPermiso, EtapaRechazo } from './permiso-modelo';
 
 export interface Paso {
   etiqueta: string;
@@ -8,14 +8,16 @@ export interface Paso {
 }
 
 /**
- * Los pasos reales de una solicitud (Enviado, Jefe, RRHH), segun su estado.
- * Sin jefe de área la etapa 1 no existe; cancelada, el camino termina ahí.
+ * Los pasos reales de una solicitud (Enviado, Visto bueno, Jefe, RRHH), segun su estado.
+ * Sin jefe de área la etapa 1 no existe; sin visto bueno (su cargo no lo
+ * pide, ADR-097) tampoco ese paso; cancelada, el camino termina ahí.
  * La usan este componente y las filas de la lista de permisos.
  */
 export function pasosPermiso(
   estado: EstadoPermiso,
-  etapaRechazo: 'jefe' | 'rrhh' | null,
+  etapaRechazo: EtapaRechazo | null,
   tieneJefe: boolean,
+  vistoBueno: 'pendiente' | 'dado' | null = null,
 ): Paso[] {
   const enviado: Paso = { etiqueta: 'Enviado', estado: 'hecho', icono: 'pi-check' };
 
@@ -23,15 +25,26 @@ export function pasosPermiso(
     return [enviado, { etiqueta: 'Cancelado', estado: 'cortado', icono: 'pi-ban' }];
   }
 
+  const rechVisto = estado === 'rechazado' && etapaRechazo === 'visto_bueno';
   const rechJefe = estado === 'rechazado' && etapaRechazo === 'jefe';
   const rechRrhh = estado === 'rechazado' && etapaRechazo === 'rrhh';
   const pasoJefe = estado === 'aprobado_jefe' || estado === 'aprobado';
+  // Mientras espera el visto bueno, ni el jefe ni RRHH la ven todavia.
+  const enVisto = (vistoBueno === 'pendiente' && estado === 'solicitado') || rechVisto;
   const pasos: Paso[] = [enviado];
+
+  if (vistoBueno !== null || rechVisto) {
+    pasos.push({
+      etiqueta: 'Visto bueno',
+      estado: rechVisto ? 'cortado' : enVisto ? 'actual' : 'hecho',
+      icono: rechVisto ? 'pi-times' : enVisto ? 'pi-clock' : 'pi-check',
+    });
+  }
 
   if (tieneJefe) {
     pasos.push({
       etiqueta: 'Jefe',
-      estado: rechJefe ? 'cortado' : pasoJefe ? 'hecho' : 'actual',
+      estado: rechJefe ? 'cortado' : pasoJefe ? 'hecho' : enVisto ? 'pendiente' : 'actual',
       icono: rechJefe ? 'pi-times' : pasoJefe ? 'pi-check' : 'pi-clock',
     });
   }
@@ -43,7 +56,7 @@ export function pasosPermiso(
       ? 'cortado'
       : estado === 'aprobado'
         ? 'hecho'
-        : rechJefe
+        : rechJefe || enVisto
           ? 'pendiente'
           : pasoJefe || !tieneJefe
             ? 'actual'
@@ -97,12 +110,14 @@ export function pasosPermiso(
 })
 export class PermisoCamino {
   readonly estado = input.required<EstadoPermiso>();
-  readonly etapaRechazo = input<'jefe' | 'rrhh' | null>(null);
+  readonly etapaRechazo = input<EtapaRechazo | null>(null);
   /** Si el área del empleado tiene jefe; si no, el camino salta esa etapa. */
   readonly tieneJefe = input(false);
+  /** Si lleva visto bueno de la sede (ADR-097) y en qué va. */
+  readonly vistoBueno = input<'pendiente' | 'dado' | null>(null);
 
   readonly pasos = computed<Paso[]>(() =>
-    pasosPermiso(this.estado(), this.etapaRechazo(), this.tieneJefe()),
+    pasosPermiso(this.estado(), this.etapaRechazo(), this.tieneJefe(), this.vistoBueno()),
   );
 
   /** Texto para lectores de pantalla: el diagrama solo no alcanza. */

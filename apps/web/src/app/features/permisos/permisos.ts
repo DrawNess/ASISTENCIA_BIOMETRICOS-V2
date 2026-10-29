@@ -70,9 +70,13 @@ export interface PermisoDto {
   /** Lo que pidio la persona antes de que RRHH lo calificara. */
   tipoPedido?: string | null;
   estado: 'solicitado' | 'aprobado_jefe' | 'aprobado' | 'rechazado' | 'cancelado';
-  etapaRechazo: 'jefe' | 'rrhh' | null;
+  etapaRechazo: 'visto_bueno' | 'jefe' | 'rrhh' | null;
   rechazoMotivo: string | null;
   creado: string;
+  /** Visto bueno de la sede antes del jefe (ADR-097): el cargo que lo da y en qué va. */
+  vistoBuenoVia?: string | null;
+  vistoBuenoEn?: string | null;
+  vistoBueno?: 'pendiente' | 'dado' | null;
   aprobadoJefeEn: string | null;
   aprobadoRrhhEn: string | null;
   /** Quienes quedaron anotados para la etapa 1 al crearla (ADR-024). */
@@ -175,7 +179,8 @@ export class Permisos implements OnInit {
   /** Días hábiles de mis vacaciones pendientes; null mientras no se sepa. */
   readonly enTramite = signal<number | null>(null);
 
-  readonly esAprobador = computed(() => this.auth.rol() !== 'trabajador' || this.apruebaAdelantos);
+  /** Jefes, RRHH y quien aprueba anticipos; tambien quien tiene un visto bueno por dar (ADR-097), sea o no jefe. */
+  readonly esAprobador = computed(() => this.auth.rol() !== 'trabajador' || this.apruebaAdelantos || this.bandeja().length > 0);
 
   /** Lo que me toca aprobar: permisos y, para RRHH, anticipos y préstamos. */
   readonly porAprobar = computed(() => this.bandeja().length + this.bandejaAdelantos().length + this.bandejaHoras().length + this.bandejaHorasJefe().length);
@@ -246,7 +251,8 @@ export class Permisos implements OnInit {
   async cargar(): Promise<void> {
     const [mios, bandeja, misAdelantos, bandejaAdelantos] = await Promise.all([
       this.api.get<PermisoDto[]>('/permisos/mios'),
-      this.esAprobador() ? this.api.get<PermisoDto[]>('/permisos/bandeja') : Promise.resolve([]),
+      // Se pide siempre: quien coordina una sede puede tener visto buenos por dar sin ser jefe (ADR-097).
+      this.api.get<PermisoDto[]>('/permisos/bandeja').catch(() => [] as PermisoDto[]),
       this.api
         .get<{ adelantos: AdelantoDto[] }>('/adelantos/mio')
         .then((m) => m.adelantos)
@@ -373,6 +379,11 @@ export class Permisos implements OnInit {
   }
 
   /** La aprobacion final de RRHH de un permiso (no una vacacion) lleva la calificacion (ADR-063). */
+  /** En la bandeja, la que espera mi visto bueno (ADR-097): se da el visto bueno, no se aprueba. */
+  esVistoBueno(p: PermisoDto): boolean {
+    return p.estado === 'solicitado' && p.vistoBueno === 'pendiente';
+  }
+
   califica(p: PermisoDto): boolean {
     return this.auth.tiene('permisos.gestionar') && p.tipo !== 'vacacion' && esAprobacionFinal(p);
   }
@@ -395,6 +406,11 @@ export class Permisos implements OnInit {
 
   /** Qué pasa al aprobar: en la etapa del jefe pasa a RRHH; en la de RRHH (o sin etapa 1) es la final. */
   siguientePaso(p: PermisoDto): string {
+    if (this.esVistoBueno(p)) {
+      return p.aprobadorUsuarioIds.length > 0
+        ? 'Con tu visto bueno pasa a su jefe para que lo apruebe.'
+        : 'Con tu visto bueno pasa a RR.HH. para que lo apruebe.';
+    }
     const final = p.estado === 'aprobado_jefe' || p.aprobadorUsuarioIds.length === 0;
     if (!final) return 'Pasa a RR.HH. para la aprobación final.';
     return TIPOS_QUE_DESCUENTAN.includes(p.tipo)
@@ -416,7 +432,7 @@ export class Permisos implements OnInit {
 
   /** Por aprobar: desde cuándo espera en la etapa actual. */
   esperando(p: PermisoDto): string {
-    return haceCuanto(p.estado === 'aprobado_jefe' ? (p.aprobadoJefeEn ?? p.creado) : p.creado);
+    return haceCuanto(p.estado === 'aprobado_jefe' ? (p.aprobadoJefeEn ?? p.creado) : (p.vistoBuenoEn ?? p.creado));
   }
 
   private fila(p: PermisoDto): Fila {
@@ -427,10 +443,10 @@ export class Permisos implements OnInit {
       tipo: estiloTipo(p.tipo),
       fechas: this.pedido(p),
       motivo: p.motivo,
-      pasos: pasosPermiso(p.estado, p.etapaRechazo, p.tieneJefe),
+      pasos: pasosPermiso(p.estado, p.etapaRechazo, p.tieneJefe, p.vistoBueno ?? null),
       linea: this.linea(p),
       rechazado: p.estado === 'rechazado',
-      pill: pillEstado(p.estado, p.tieneJefe),
+      pill: pillEstado(p.estado, p.tieneJefe, false, p.vistoBueno ?? null),
       cancelable: p.estado === 'solicitado' || p.estado === 'aprobado_jefe',
       grupo: grupoPermiso(p.estado),
       creado: p.creado,
@@ -601,18 +617,21 @@ export class Permisos implements OnInit {
   private linea(p: PermisoDto): string {
     switch (p.estado) {
       case 'solicitado': {
-        if (!p.tieneJefe) return `Con RR.HH. ${haceCuanto(p.creado)}`;
+        if (p.vistoBueno === 'pendiente') {
+          return `Esperando el visto bueno${p.vistoBuenoVia ? ` (${p.vistoBuenoVia})` : ''} ${haceCuanto(p.creado)}`;
+        }
+        if (!p.tieneJefe) return `Con RR.HH. ${haceCuanto(p.vistoBuenoEn ?? p.creado)}`;
         const jefes = (this.cadena()?.jefes ?? [])
           .filter((j) => j.id !== undefined && p.aprobadorUsuarioIds.includes(j.id))
           .map((j) => j.nombreCompleto?.trim() || j.email);
-        return `Con ${jefes.length ? jefes.join(' / ') : 'tu jefe de área'} ${haceCuanto(p.creado)}`;
+        return `Con ${jefes.length ? jefes.join(' / ') : 'tu jefe de área'} ${haceCuanto(p.vistoBuenoEn ?? p.creado)}`;
       }
       case 'aprobado_jefe':
         return `Con RR.HH. ${haceCuanto(p.aprobadoJefeEn ?? p.creado)}`;
       case 'aprobado':
         return p.aprobadoRrhhEn ? `Aprobado el ${diaMes(p.aprobadoRrhhEn)}` : 'Aprobado';
       case 'rechazado':
-        return `Rechazado por ${p.etapaRechazo === 'jefe' ? 'tu jefe' : 'RR.HH.'}${p.rechazoMotivo ? `: “${p.rechazoMotivo}”` : ''}`;
+        return `${p.etapaRechazo === 'visto_bueno' ? `Sin visto bueno${p.vistoBuenoVia ? ` (${p.vistoBuenoVia})` : ''}` : `Rechazado por ${p.etapaRechazo === 'jefe' ? 'tu jefe' : 'RR.HH.'}`}${p.rechazoMotivo ? `: “${p.rechazoMotivo}”` : ''}`;
       default:
         return 'Solicitud cancelada';
     }
@@ -622,6 +641,12 @@ export class Permisos implements OnInit {
     e?.stopPropagation();
     const c = this.califica(p) ? this.calificacion() : null;
     try {
+      if (this.esVistoBueno(p)) {
+        await this.api.post(`/permisos/${p.id}/visto-bueno`, {});
+        this.toast.add({ severity: 'success', summary: 'Visto bueno dado', detail: p.empleado.nombre });
+        await this.cargar();
+        return;
+      }
       await this.api.post(`/permisos/${p.id}/aprobar`, c ? { calificacion: c } : {});
       this.toast.add({ severity: 'success', summary: 'Aprobado', detail: p.empleado.nombre });
       await this.cargar();

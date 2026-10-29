@@ -13,10 +13,20 @@ Sirve para revisar en dev con las cuentas de prueba, que usan la clave de dev.
 ## 1. El flujo (no cambió con el rediseño)
 
 ```
-Solicitud  →  Jefe de área (etapa 1)  →  RR.HH. (etapa final)  →  Aprobado
-                    ↘ Rechazado (con motivo)     ↘ Rechazado (con motivo)
+Solicitud  →  [Visto bueno de la sede]  →  Jefe de área (etapa 1)  →  RR.HH. (etapa final)  →  Aprobado
+                    ↘ Rechazado                   ↘ Rechazado (con motivo)     ↘ Rechazado (con motivo)
 Quien pidió puede cancelar mientras está pendiente.
 ```
+
+- **Visto bueno de la sede (ADR-097, matriz de aprobación del 29/10/2026):**
+  si el cargo de quien pide lo lleva (Configuración → Cargos, "Visto bueno
+  antes del jefe"), antes del jefe lo da quien ocupa ese cargo **en la misma
+  sede**: al cajero de Santa Cruz, la encargada operativa de Santa Cruz. Si en
+  esa sede no hay nadie con cuenta, lo dan los suplentes de ese cargo (el
+  interino). Si tampoco hay, la solicitud va directo al jefe y se avisa a quien
+  está arriba de ese cargo (el Jefe de Operaciones). Mientras espera, el jefe
+  no la ve ni puede aprobarla; quien da el visto bueno también puede negarlo
+  (queda "Sin visto bueno" con su motivo). RR.HH. puede destrabarlo.
 
 - **Quién aprueba la etapa 1:** queda anotado al crear la solicitud, según la
   cadena de mando del organigrama (ADR-023, ADR-024). Es quien ocupa el cargo
@@ -122,8 +132,8 @@ el detalle. Sigue el formato de RR.HH. (`impresion-permiso.pdf`):
 | | Trabajador | Jefe de área | RR.HH. / admin |
 |---|---|---|---|
 | Mis solicitudes | ✓ | ✓ | ✓ |
-| Historial | Lo suyo | Lo suyo, su gente y lo que le tocó aprobar | Toda la empresa |
-| Por aprobar | — | Lo que le toca (etapa 1) | Etapa final y lo que no tuvo etapa 1 |
+| Historial | Lo suyo y lo que le tocó para el visto bueno | Lo suyo, su gente, lo que le tocó aprobar y lo del visto bueno | Toda la empresa |
+| Por aprobar | Los visto buenos que le tocan, si coordina una sede | Lo que le toca (etapa 1) y sus visto buenos | Etapa final, lo que no tuvo etapa 1 y sus visto buenos |
 | Registrar a nombre de otro | — | — | ✓ (alta directa) |
 | Corregir una solicitud | — | — | ✓ |
 | Días hábiles y saldo de otra persona | — | — (ver §5) | ✓ |

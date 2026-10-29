@@ -684,9 +684,19 @@
         } @else {
           <div class="pn-cadena">
             <span class="pm-lbl">Le va a llegar a</span>
-            @if (primerDestino(); as d) {
+            @if (vistoBueno(); as v) {
               <div class="pn-eslabon">
                 <span class="pn-cn">1</span>
+                <app-avatar class="pm-foto pn-foto-30" [nombre]="nombre(v.quien)" [fotoUrl]="v.quien.fotoUrl" [tam]="30" fondo="#d6e6ff" tinta="#0b4db5" />
+                <span class="pn-eslabon-texto"
+                  ><strong>{{ nombre(v.quien) }}{{ v.mas > 0 ? ' y ' + v.mas + ' más' : '' }}</strong
+                  ><span class="pm-muted">Visto bueno · {{ v.etapa }}</span></span
+                >
+              </div>
+            }
+            @if (primerDestino(); as d) {
+              <div class="pn-eslabon">
+                <span class="pn-cn">{{ vistoBueno() ? 2 : 1 }}</span>
                 <app-avatar class="pm-foto pn-foto-30" [nombre]="nombre(d.quien)" [fotoUrl]="d.quien.fotoUrl" [tam]="30" fondo="#d6e6ff" tinta="#0b4db5" />
                 <span class="pn-eslabon-texto"
                   ><strong>{{ nombre(d.quien) }}</strong
@@ -700,7 +710,7 @@
               >
             }
             <div class="pn-eslabon">
-              <span class="pn-cn">{{ primerDestino() ? 2 : 1 }}</span>
+              <span class="pn-cn">{{ 1 + (vistoBueno() ? 1 : 0) + (primerDestino() ? 1 : 0) }}</span>
               <span class="pn-rh" aria-hidden="true">RH</span>
               <span class="pn-eslabon-texto"
                 ><strong>Recursos Humanos</strong

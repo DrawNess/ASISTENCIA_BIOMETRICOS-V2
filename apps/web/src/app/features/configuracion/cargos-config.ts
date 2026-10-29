@@ -24,6 +24,8 @@ export interface CargoDto {
   relacion: 'jerarquica' | 'staff' | 'externa';
   /** Usuarios que cubren el cargo (aprueban junto al titular, o en su lugar si esta vacante). */
   suplentes: number[];
+  /** El cargo que da el visto bueno antes del jefe, en la misma sede (ADR-097). */
+  vistoBuenoDe?: string | null;
   areaNombre?: string | null;
   suplentesNombres?: string[];
 }
@@ -50,6 +52,7 @@ interface Borrador {
   relacion: 'jerarquica' | 'staff' | 'externa';
   jefatura: boolean;
   suplentes: number[];
+  vistoBuenoDe: string | null;
   personas: number[];
 }
 
@@ -138,6 +141,9 @@ interface Grupo {
                       @if (c.suplentesNombres?.length) {
                         <span>suplente: {{ c.suplentesNombres!.join(', ') }}</span>
                       }
+                      @if (c.vistoBuenoDe) {
+                        <span><i class="pi pi-thumbs-up text-[0.55rem]"></i> visto bueno de {{ c.vistoBuenoDe }} de su sede</span>
+                      }
                     </div>
                   </div>
                   <div class="text-right text-xs">
@@ -206,6 +212,11 @@ interface Grupo {
             <span class="text-gx-muted text-xs font-semibold">Suplente (opcional)</span>
             <p-multiselect appendTo="body" [options]="usuarios()" optionLabel="etiqueta" optionValue="id" [ngModel]="b.suplentes" (ngModelChange)="set('suplentes', $event)" [filter]="true" filterBy="etiqueta" display="chip" placeholder="Usuarios que cubren el cargo" styleClass="w-full" [maxSelectedLabels]="3" />
             <span class="text-gx-muted text-xs">Aprueba y ve al equipo junto al titular, o en su lugar si el cargo esta vacante.</span>
+          </label>
+          <label class="flex flex-col gap-1 sm:col-span-2">
+            <span class="text-gx-muted text-xs font-semibold">Visto bueno antes del jefe (opcional)</span>
+            <p-select appendTo="body" [options]="opcionesReporta()" optionLabel="etiqueta" optionValue="nombre" [showClear]="true" [filter]="true" filterBy="etiqueta" placeholder="Sin visto bueno" [ngModel]="b.vistoBuenoDe" (ngModelChange)="set('vistoBuenoDe', $event)" styleClass="w-full" />
+            <span class="text-gx-muted text-xs">Lo da quien ocupa ese cargo en la misma sede de quien pide, o su suplente si en esa sede no hay. Sin el visto bueno la solicitud no llega al jefe.</span>
           </label>
           <div class="border-gx-border-soft flex flex-col gap-1 border-t pt-3 sm:col-span-2">
             <span class="text-gx-muted text-xs font-semibold">Personas que ocupan este cargo · {{ b.personas.length }}</span>
@@ -357,6 +368,7 @@ export class CargosConfig implements OnInit {
       relacion: 'jerarquica',
       jefatura: false,
       suplentes: [],
+      vistoBuenoDe: null,
       personas: [],
     });
   }
@@ -371,6 +383,7 @@ export class CargosConfig implements OnInit {
       relacion: c.relacion,
       jefatura: c.jefatura,
       suplentes: [...c.suplentes],
+      vistoBuenoDe: c.vistoBuenoDe ?? null,
       personas: this.personasDe(c).map((e) => e.id),
     });
   }
@@ -412,8 +425,9 @@ export class CargosConfig implements OnInit {
         nivel: b.nivel,
         relacion: b.relacion,
         suplentes: b.suplentes,
+        vistoBuenoDe: b.vistoBuenoDe,
       };
-      const cuerpo = lista.map(({ nombre: n, areaId, jefatura, reportaA, nivel, relacion, suplentes }) => ({
+      const cuerpo = lista.map(({ nombre: n, areaId, jefatura, reportaA, nivel, relacion, suplentes, vistoBuenoDe }) => ({
         nombre: n,
         areaId,
         jefatura,
@@ -421,6 +435,7 @@ export class CargosConfig implements OnInit {
         nivel,
         relacion,
         suplentes,
+        vistoBuenoDe: vistoBuenoDe ?? null,
       }));
       const idx = cuerpo.findIndex((c) => c.nombre.toLowerCase() === nombre.toLowerCase());
       if (idx >= 0) cuerpo[idx] = entrada;
@@ -460,7 +475,7 @@ export class CargosConfig implements OnInit {
     try {
       const cuerpo = this.lista()
         .filter((c) => c !== b.original)
-        .map(({ nombre, areaId, jefatura, reportaA, nivel, relacion, suplentes }) => ({
+        .map(({ nombre, areaId, jefatura, reportaA, nivel, relacion, suplentes, vistoBuenoDe }) => ({
           nombre,
           areaId,
           jefatura,
@@ -468,6 +483,7 @@ export class CargosConfig implements OnInit {
           nivel,
           relacion,
           suplentes,
+          vistoBuenoDe: vistoBuenoDe && vistoBuenoDe.toLowerCase() === b.original!.nombre.toLowerCase() ? null : (vistoBuenoDe ?? null),
         }));
       await this.api.put('/config/cargos', { lista: cuerpo });
       this.toast.add({ severity: 'success', summary: 'Cargo quitado', detail: b.original.nombre });
@@ -502,6 +518,7 @@ export class CargosConfig implements OnInit {
         nivel: null,
         relacion: 'jerarquica' as const,
         suplentes: [] as number[],
+        vistoBuenoDe: null,
       }));
     if (nuevos.length === 0) {
       this.variosAbierto.set(false);
@@ -509,7 +526,7 @@ export class CargosConfig implements OnInit {
     }
     this.guardando.set(true);
     try {
-      const cuerpo = this.lista().map(({ nombre, areaId, jefatura, reportaA, nivel, relacion, suplentes }) => ({
+      const cuerpo = this.lista().map(({ nombre, areaId, jefatura, reportaA, nivel, relacion, suplentes, vistoBuenoDe }) => ({
         nombre,
         areaId,
         jefatura,
@@ -517,6 +534,7 @@ export class CargosConfig implements OnInit {
         nivel,
         relacion,
         suplentes,
+        vistoBuenoDe: vistoBuenoDe ?? null,
       }));
       await this.api.put('/config/cargos', { lista: [...cuerpo, ...nuevos] });
       this.toast.add({ severity: 'success', summary: `${nuevos.length} cargos agregados` });

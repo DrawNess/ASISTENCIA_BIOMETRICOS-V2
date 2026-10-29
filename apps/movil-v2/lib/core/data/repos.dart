@@ -134,10 +134,11 @@ final cadenaProvider = FutureProvider<Cadena>((ref) async {
 });
 
 /// La bandeja del jefe o de RR.HH.: permisos y, si aprueba anticipos, los anticipos pedidos.
+/// Se pide aunque no sea jefe: quien coordina una sede da visto buenos (ADR-097).
 final bandejaProvider = FutureProvider<({List<Permiso> permisos, List<Adelanto> adelantos})>((ref) async {
   final u = ref.watch(usuarioProvider);
   final api = ref.watch(apiProvider);
-  if (u == null || !u.esJefe) return (permisos: const <Permiso>[], adelantos: const <Adelanto>[]);
+  if (u == null) return (permisos: const <Permiso>[], adelantos: const <Adelanto>[]);
   final permisos = lista(await api.get<List<dynamic>>('/permisos/bandeja')).map(Permiso.desde).toList();
   var adelantos = const <Adelanto>[];
   if (u.tiene('adelantos.aprobar')) {
