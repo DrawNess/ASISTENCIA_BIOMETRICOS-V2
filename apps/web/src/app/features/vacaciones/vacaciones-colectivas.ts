@@ -7,6 +7,7 @@ import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { ApiService, type SucursalDto } from '../../core/api.service';
+import { textoDuracion } from '@asistencia/shared';
 import { diaCorto, mesLargo } from '../permisos/permiso-vista';
 import { dias, fechaCorta } from './vacaciones-modelo';
 
@@ -15,6 +16,8 @@ interface Colectiva {
   desde: string;
   hasta: string;
   medioDia: boolean;
+  /** 'manana' | 'tarde' (ADR-096); null en las de antes. */
+  mitad?: string | null;
   motivo: string;
   comunicado: string;
   /** Codigos de sucursal; null = toda la empresa. */
@@ -65,6 +68,8 @@ export class VacacionesColectivas implements OnInit {
   private readonly desdeIso = computed(() => this.desde() ?? '');
   private readonly hastaIso = computed(() => this.hasta() ?? this.desde() ?? '');
   readonly medioDia = signal(false);
+  /** Con medio dia, la manana o la tarde (ADR-096): el resto del dia se trabaja. */
+  readonly mitad = signal<'manana' | 'tarde'>('tarde');
   readonly motivo = signal('');
   readonly comunicado = signal('');
   readonly todaLaEmpresa = signal(true);
@@ -173,6 +178,7 @@ export class VacacionesColectivas implements OnInit {
       desde: this.desdeIso(),
       hasta: this.hastaIso(),
       medioDia: this.unDia() && this.medioDia(),
+      ...(this.unDia() && this.medioDia() ? { mitad: this.mitad() } : {}),
       motivo: this.motivo().trim(),
       comunicado: this.comunicado().trim(),
       sucursalIds: this.todaLaEmpresa() ? [] : this.elegidas(),
@@ -234,9 +240,9 @@ export class VacacionesColectivas implements OnInit {
     });
   }
 
-  rango(c: { desde: string; hasta: string; medioDia: boolean }): string {
+  rango(c: { desde: string; hasta: string; medioDia: boolean; mitad?: string | null }): string {
     const r = c.desde === c.hasta ? fechaCorta(c.desde) : `${fechaCorta(c.desde)} al ${fechaCorta(c.hasta)}`;
-    return c.medioDia ? `${r}, medio día` : r;
+    return c.medioDia ? `${r}, ${textoDuracion(c)}` : r;
   }
 
   private error(titulo: string, e: unknown): void {

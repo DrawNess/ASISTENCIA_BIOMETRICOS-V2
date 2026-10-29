@@ -122,6 +122,9 @@
           class="border-gx-report-border border px-2 py-1.5 text-[1.05rem] font-bold tabular-nums"
         >
           {{ r.permisosDias }}
+          @if (r.permisosHoras) {
+            <div class="text-gx-muted text-[0.62rem] font-semibold">{{ r.permisosHoras }} h por horas</div>
+          }
           @if (r.diasRevisar > 0) {
             <div class="text-gx-warn text-[0.62rem] font-semibold uppercase">
               {{ r.diasRevisar }} a revisar

@@ -21,6 +21,13 @@ export interface PermisoDto {
   fechaDesde: string;
   fechaHasta: string;
   medioDia: boolean;
+  /** Medio dia: la manana o la tarde (ADR-096); null en los de antes. */
+  mitad?: string | null;
+  /** Permiso por horas (ADR-096): 'HH:MM', en un solo dia. */
+  horaDesde?: string | null;
+  horaHasta?: string | null;
+  /** Los minutos de su horario que cubre un permiso por horas. */
+  minutos?: number | null;
   /** Vacaciones: los dias habiles que descuenta (ADR-060). null en los demas tipos. */
   diasHabiles?: number | null;
   motivo: string;
@@ -93,7 +100,11 @@ export const CAMPO_LABEL: Record<string, string> = {
   tipo: 'Tipo de permiso',
   fechaDesde: 'Desde',
   fechaHasta: 'Hasta',
-  medioDia: 'Medio dia',
+  medioDia: 'Medio día',
+  mitad: 'Mitad del día',
+  horaDesde: 'Sale a las',
+  horaHasta: 'Vuelve a las',
+  minutos: 'Tiempo del horario',
   motivo: 'Motivo',
 };
 

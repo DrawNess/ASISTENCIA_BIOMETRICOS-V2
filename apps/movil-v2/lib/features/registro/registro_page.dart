@@ -65,11 +65,12 @@ class Aprobaciones {
           children: [
             Text('RR.HH. decide cómo queda el permiso de ${p.empleadoNombre}.', style: AppText.secundario),
             const SizedBox(height: 12),
-            for (final e in const [
+            for (final e in [
               ('permiso_goce', 'Con goce de haber'),
               ('permiso_sin_goce', 'Sin goce de haber'),
               ('licencia_medica', 'Licencia médica'),
-              ('a_cuenta_vacacion', 'A cuenta de vacación'),
+              // Un permiso por horas no va a cuenta de vacación (ADR-096).
+              if (!p.porHoras) ('a_cuenta_vacacion', 'A cuenta de vacación'),
               ('otro', 'Otro'),
             ])
               Padding(

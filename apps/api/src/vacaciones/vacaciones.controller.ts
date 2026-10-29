@@ -36,6 +36,8 @@ const colectivaSchema = z.object({
   desde: FECHA,
   hasta: FECHA,
   medioDia: z.boolean().default(false),
+  /** Con medio dia, la manana o la tarde (ADR-096). */
+  mitad: z.enum(['manana', 'tarde']).optional(),
   motivo: z.string().trim().min(3, 'Escribe el motivo (por ejemplo, "Fin de año")').max(200),
   comunicado: z.string().trim().min(3, 'Escribe el comunicado: número o fecha').max(200),
   sucursalIds: z.array(z.number().int().positive()).max(100).default([]),

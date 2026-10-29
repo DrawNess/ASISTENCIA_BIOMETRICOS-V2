@@ -281,7 +281,9 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
             fecha: d.fecha,
             laborable: d.laborable,
             feriado: d.feriadoNombre !== null,
-            permiso: d.permiso,
+            // El medio dia tambien: su licencia (half_day) ya marca el dia en el ERP. El permiso
+            // por horas no tiene licencia, asi que ese dia va como cualquier otro (ADR-096).
+            permiso: d.permiso || (d.permisoParcial !== null && d.permisoParcial.mitad !== null),
             nMarcas: d.nMarcas,
             entrada: d.asignaciones.find((x) => x.rol === 'entrada_jornada')?.marca ?? null,
             salida: d.asignaciones.find((x) => x.rol === 'salida_jornada')?.marca ?? null,

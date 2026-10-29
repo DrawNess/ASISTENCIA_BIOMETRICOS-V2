@@ -76,8 +76,10 @@ class _DetallePermisoState extends State<_DetallePermiso> {
     final p = _p;
     final donde = [?_area, ?_sucursal].join(' · ');
     final pista = p.pista != null ? pistas[p.pista!] : null;
-    final fechas = p.medioDia ? '${diaCortoMayus(p.desde)} · medio día' : (p.desde == p.hasta ? diaCortoMayus(p.desde) : rangoCorto(p.desde, p.hasta));
+    // Medio dia con su mitad o unas horas (ADR-096).
+    final fechas = p.cuandoTexto;
     final habiles = p.dias;
+    final cuanto = p.porHoras ? horasTexto((p.minutos ?? 0) / 60) : '${dias(habiles)} ${habiles == 1 ? 'día' : 'días'}';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -96,14 +98,17 @@ class _DetallePermisoState extends State<_DetallePermiso> {
                 ],
               ),
             ),
-            StatusChip('${dias(habiles)} ${habiles == 1 ? 'día' : 'días'}', tono: TonoChip.yel),
+            StatusChip(cuanto, tono: TonoChip.yel),
           ],
         ),
         const SizedBox(height: 14),
         // Que pide
         _Fila('Pide', pista != null ? '${p.tipoTexto} · $pista' : p.tipoTexto),
         _Fila('Fechas', fechas),
-        _Fila('Días hábiles', p.medioDia ? 'Medio día' : '${dias(habiles)} ${habiles == 1 ? 'día hábil' : 'días hábiles'}'),
+        if (p.porHoras)
+          _Fila('Tiempo', '$cuanto de su horario')
+        else
+          _Fila('Días hábiles', p.medioDia ? 'Medio día' : '${dias(habiles)} ${habiles == 1 ? 'día hábil' : 'días hábiles'}'),
         if (p.creado.length >= 10) _Fila('Enviada', diaCorto(p.creado.substring(0, 10))),
         const SizedBox(height: 12),
         Pasos(etiquetas: p.tieneJefe ? const ['Enviada', 'Jefe', 'RR.HH.', 'Listo'] : const ['Enviada', 'RR.HH.', 'Listo'], hechos: p.paso),

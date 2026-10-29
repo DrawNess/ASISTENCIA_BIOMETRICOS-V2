@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
-import { tiene } from '@asistencia/shared';
+import { tiene, textoDuracion } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { ocurrencias } from './recurrencia';
 import { AreasService } from '../config/areas.service';
@@ -249,6 +249,10 @@ export class AgendaService {
         fechaDesde: true,
         fechaHasta: true,
         medioDia: true,
+        mitad: true,
+        horaDesde: true,
+        horaHasta: true,
+        minutos: true,
         motivo: true,
         empleado: {
           select: {
@@ -264,7 +268,7 @@ export class AgendaService {
     return permisos.map((p) => ({
       id: `ausencia-${p.id}`,
       tipo: 'ausencia' as const,
-      titulo: `${p.empleado.nombre} · ${etiquetaPermiso(p.tipo)}${p.medioDia ? ' (medio dia)' : ''}`,
+      titulo: `${p.empleado.nombre} · ${etiquetaPermiso(p.tipo)}${textoDuracion(p) ? ` (${textoDuracion(p)})` : ''}`,
       fecha: p.fechaDesde.toISOString().slice(0, 10),
       fechaFin: diaSiguiente(p.fechaHasta),
       todoElDia: true,
@@ -283,6 +287,12 @@ export class AgendaService {
         desde: p.fechaDesde.toISOString().slice(0, 10),
         hasta: p.fechaHasta.toISOString().slice(0, 10),
         medioDia: p.medioDia,
+        // Medio dia con su mitad o unas horas (ADR-096).
+        mitad: p.mitad,
+        horaDesde: p.horaDesde,
+        horaHasta: p.horaHasta,
+        minutos: p.minutos,
+        duracion: textoDuracion(p),
         motivo: p.motivo,
       },
     }));
@@ -350,7 +360,7 @@ export class AgendaService {
               fechaDesde: { lte: hastaD },
               fechaHasta: { gte: desdeD },
             },
-            select: { id: true, tipo: true, fechaDesde: true, fechaHasta: true, medioDia: true },
+            select: { id: true, tipo: true, fechaDesde: true, fechaHasta: true, medioDia: true, mitad: true, horaDesde: true, horaHasta: true },
           })
         : Promise.resolve([]),
     ]);
@@ -422,14 +432,14 @@ export class AgendaService {
       items.push({
         id: `permiso-${p.id}`,
         tipo: 'permiso',
-        titulo: `Permiso: ${p.tipo.replace(/_/g, ' ')}`,
+        titulo: `Permiso: ${p.tipo.replace(/_/g, ' ')}${textoDuracion(p) ? ` (${textoDuracion(p)})` : ''}`,
         fecha: iso(p.fechaDesde),
         // FullCalendar usa fin exclusivo en rangos de dia entero
         fechaFin: iso(sumarDia(p.fechaHasta)),
         todoElDia: true,
         color: COLOR_PERMISO,
         editable: false,
-        meta: { medioDia: p.medioDia },
+        meta: { medioDia: p.medioDia, mitad: p.mitad, horaDesde: p.horaDesde, horaHasta: p.horaHasta, duracion: textoDuracion(p) },
       });
     }
 

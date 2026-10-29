@@ -87,6 +87,8 @@ export class EstadoEquipo {
                   nombre: string;
                   tipoEtiqueta: string;
                   medioDia: boolean;
+                  /** Medio día con su mitad o unas horas (ADR-096). */
+                  duracion?: string;
                   fotoUrl?: string | null;
                 };
               }>
@@ -95,7 +97,7 @@ export class EstadoEquipo {
               this.ausenciasHoy.set(
                 ausencias.map((a) => ({
                   nombre: a.meta.nombre,
-                  detalle: a.meta.tipoEtiqueta + (a.meta.medioDia ? ' (medio día)' : ''),
+                  detalle: a.meta.tipoEtiqueta + (a.meta.duracion ? ` (${a.meta.duracion})` : a.meta.medioDia ? ' (medio día)' : ''),
                   fotoUrl: a.meta.fotoUrl ?? null,
                 })),
               ),

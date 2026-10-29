@@ -172,7 +172,12 @@ class _HeroState extends ConsumerState<_Hero> {
                     child: Tile(
                       titulo: 'Permisos este mes',
                       valor: '${dias(r?.permisosDias ?? 0)} días',
-                      pie: (r?.permisosDias ?? 0) == 0 ? 'ninguno' : 'aprobados',
+                      // Los permisos por horas no suman días (ADR-096): van en el pie.
+                      pie: (r?.permisosHoras ?? 0) > 0
+                          ? 'y ${horasTexto(r!.permisosHoras)} por horas'
+                          : (r?.permisosDias ?? 0) == 0
+                              ? 'ninguno'
+                              : 'aprobados',
                       alTocar: () => context.go('/registro/permisos'),
                     ),
                   ),

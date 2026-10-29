@@ -565,6 +565,16 @@ model Permiso {
   fechaDesde          DateTime      @map("fecha_desde") @db.Date
   fechaHasta          DateTime      @map("fecha_hasta") @db.Date
   medioDia            Boolean       @default(false) @map("medio_dia")
+  /// Que mitad del dia cubre el medio dia (ADR-096): 'manana' | 'tarde'.
+  /// NULL en los de antes: cubren el dia entero, como siempre.
+  mitad               String?
+  /// Permiso por horas (ADR-096): de que hora a que hora ('HH:MM'), dentro de
+  /// un solo dia. Nunca es vacacion ni a cuenta de vacacion.
+  horaDesde           String?       @map("hora_desde")
+  horaHasta           String?       @map("hora_hasta")
+  /// Los minutos del horario de ese dia que caen dentro de esas horas, sin el
+  /// almuerzo: lo que se descuenta si es sin goce. Se calcula al pedir y al corregir.
+  minutos             Int?
   motivo              String
   /// De que se trata, segun quien pide (ADR-063): 'salud' | 'tramite' | 'familiar' | 'personal'. Solo orienta a RRHH.
   pista               String?
@@ -644,6 +654,8 @@ model VacacionColectiva {
   fechaDesde   DateTime  @map("fecha_desde") @db.Date
   fechaHasta   DateTime  @map("fecha_hasta") @db.Date
   medioDia     Boolean   @default(false) @map("medio_dia")
+  /// 'manana' | 'tarde' cuando es medio dia (ADR-096); NULL en las de antes.
+  mitad        String?
   motivo       String
   /// El comunicado: numero, fecha o nota
   comunicado   String
@@ -1049,6 +1061,7 @@ model DescuentoMes {
   /// 'YYYY-MM'
   mes              String
   /// 'atrasos' | 'inasistencias' | 'adelanto' | 'horas_extra' (ADR-070: el mes de horas extra de la persona)
+  /// | 'horas_sin_goce' (ADR-096: los permisos sin goce por horas del mes, contrato E7)
   concepto         String
   adelantoId       Int?      @map("adelanto_id")
   /// empleadoId:mes:concepto:adelantoId
@@ -1060,6 +1073,8 @@ model DescuentoMes {
   motivoAjuste     String?   @map("motivo_ajuste")
   /// Lo que se mando al ERP la ultima vez (dias, Bs en un adelanto, horas ponderadas en horas extra)
   enviado          Decimal?  @db.Decimal(12, 2)
+  /// Las lineas mandadas de horas sin goce (ADR-096): si cambian, se vuelve a mandar aunque el total sea igual
+  huella           String?
   /// El Salario Adicional del ERP ('HR-ADS-2026-00001'), o el registro de horas extra ('HR-EMP-00016-2026-10')
   erpDocumento     String?   @map("erp_documento")
   /// pendiente | enviado | error | anulado

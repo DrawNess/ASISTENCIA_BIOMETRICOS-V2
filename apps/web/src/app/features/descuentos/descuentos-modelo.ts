@@ -73,8 +73,21 @@ export interface Persona {
   sinGoce: Array<{ desde: string; hasta: string; dias: number; tipo: 'permiso' | 'suspension' }>;
   diasSinGoce: number;
   diasPagados: number;
+  /**
+   * Permisos sin goce por horas (ADR-096): las horas que descuenta la boleta (con los cruces del
+   * mes de 30), una línea por permiso, y cómo fue el envío del mes al ERP (contrato E7).
+   */
+  horasSinGoce: number;
+  lineasHorasSinGoce: Array<{ permisoId: number; fecha: string; desde: string; hasta: string; horas: number; motivo: string }>;
+  horasSinGoceEnvio: Envio | null;
   /** La boleta del mes en el ERP, si ya se armo, con lo que ella resto. */
-  boleta: { nombre: string; confirmada: boolean; diasPagados: number | null; diasSinGoce: number | null } | null;
+  boleta: {
+    nombre: string;
+    confirmada: boolean;
+    diasPagados: number | null;
+    diasSinGoce: number | null;
+    horasSinGoce: number | null;
+  } | null;
   /** Solo para el admin. */
   montos: { atrasos: number; inasistencias: number; sueldo: number } | null;
 }

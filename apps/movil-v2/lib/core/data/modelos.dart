@@ -2,7 +2,7 @@
 /// campos que se usan; lo demás se ignora.
 library;
 
-import '../utils/fechas.dart' show dias;
+import '../utils/fechas.dart' show dias, diaCortoMayus, rangoCorto;
 
 typedef Json = Map<String, dynamic>;
 
@@ -263,6 +263,7 @@ class ResumenAsistencia {
       diasConMarca = entero(j['diasConMarca']),
       faltas = entero(j['faltas']),
       permisosDias = numero(j['permisosDias']),
+      permisosHoras = numero(j['permisosHoras']),
       horasTrabajadas = numero(j['horasTrabajadas']),
       retrasoCantidad = entero(j['retrasoCantidad']),
       retrasoMinutos = entero(j['retrasoMinutos']),
@@ -272,6 +273,8 @@ class ResumenAsistencia {
   final int diasConMarca;
   final int faltas;
   final double permisosDias;
+  /// Horas de permisos por horas (ADR-096).
+  final double permisosHoras;
   final double horasTrabajadas;
   final int retrasoCantidad;
   final int retrasoMinutos;
@@ -375,6 +378,10 @@ class Permiso {
       desde = fechaDe(j['fechaDesde']) ?? '',
       hasta = fechaDe(j['fechaHasta']) ?? '',
       medioDia = siNo(j['medioDia']),
+      mitad = texto(j['mitad']),
+      horaDesde = texto(j['horaDesde']),
+      horaHasta = texto(j['horaHasta']),
+      minutos = j['minutos'] == null ? null : entero(j['minutos']),
       diasHabiles = j['diasHabiles'] == null ? null : numero(j['diasHabiles']),
       motivo = texto(j['motivo']) ?? '',
       estado = texto(j['estado']) ?? 'solicitado',
@@ -409,6 +416,13 @@ class Permiso {
   final String desde;
   final String hasta;
   final bool medioDia;
+  /// Medio dia: 'manana' o 'tarde' (ADR-096); null en los de antes.
+  final String? mitad;
+  /// Permiso por horas (ADR-096): 'HH:MM', en un solo dia.
+  final String? horaDesde;
+  final String? horaHasta;
+  /// Los minutos de su horario que cubre un permiso por horas.
+  final int? minutos;
   final double? diasHabiles;
   final String motivo;
   final String estado;
@@ -431,8 +445,21 @@ class Permiso {
   bool get enTramite => estado == 'solicitado' || estado == 'aprobado_jefe';
   bool get aprobado => estado == 'aprobado';
 
-  /// Cuántos días (hábiles si la API los dio; si no, calendario).
+  bool get porHoras => horaDesde != null && horaHasta != null;
+
+  /// "medio día por la tarde", "de 16:00 a 18:30" o vacío (días enteros), como la web (ADR-096).
+  String get duracionTexto {
+    if (porHoras) return 'de $horaDesde a $horaHasta';
+    if (!medioDia) return '';
+    return mitad == 'manana' ? 'medio día por la mañana' : mitad == 'tarde' ? 'medio día por la tarde' : 'medio día';
+  }
+
+  /// "Mié 28 oct · de 16:00 a 18:30", "Mié 28 oct · medio día" o el rango de días.
+  String get cuandoTexto => desde == hasta && duracionTexto.isNotEmpty ? '${diaCortoMayus(desde)} · $duracionTexto' : (desde == hasta ? diaCortoMayus(desde) : rangoCorto(desde, hasta));
+
+  /// Cuántos días (hábiles si la API los dio; si no, calendario). Un permiso por horas no suma días.
   double get dias {
+    if (porHoras) return 0;
     if (medioDia) return 0.5;
     if (diasHabiles != null) return diasHabiles!;
     final a = DateTime.parse(desde);

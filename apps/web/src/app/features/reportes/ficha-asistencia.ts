@@ -21,6 +21,9 @@ const ROL: Record<string, string> = {
   salida_descanso: 'Salida almuerzo',
   entrada_descanso: 'Entrada almuerzo',
   salida_jornada: 'Salida',
+  // Un permiso por horas en medio de un bloque (ADR-096)
+  salida_permiso: 'Sale con permiso',
+  entrada_permiso: 'Vuelve del permiso',
 };
 /** El color de cada tipo de ausencia en el calendario y en las listas (clase CSS). */
 const CLASE_TIPO: Record<string, string> = {
@@ -274,11 +277,12 @@ export class FichaAsistencia {
       nota = 'Libre';
     } else if (dia.laborable && !conMarcas) {
       tipo = 'falta';
-      nota = 'Sin marcas';
+      nota = dia.permisoParcial ? `Sin marcas · ${this.notaParcial(dia)}` : 'Sin marcas';
     } else if (dia.revisar) {
       tipo = 'revisar';
       nota = 'Para revisar';
     } else if (dia.permiso) nota = this.etiquetaPermiso(dia);
+    else if (dia.permisoParcial) nota = this.notaParcial(dia);
     else if (dia.feriadoNombre) nota = `Feriado trabajado · ${dia.feriadoNombre}`;
     else if (!dia.laborable) nota = 'Día libre trabajado';
     else if (dia.horasTrabajadas === 0 && dia.asignaciones.length) nota = 'Marcas incompletas';
@@ -330,6 +334,14 @@ export class FichaAsistencia {
     if (rol === 'entrada_descanso') return { minutos: dia.regresoTardeAlmuerzoMin, tarde: true };
     if (rol === 'salida_descanso') return { minutos: dia.saleTempranoAlmuerzoMin, tarde: false };
     return { minutos: dia.saleTempranoMin, tarde: false };
+  }
+
+  /** "Permiso con goce de haber · de 16:00 a 18:30" o "Vacacion · medio día por la tarde" (ADR-096). */
+  notaParcial(dia: DiaReporteDto): string {
+    const p = dia.permisoParcial;
+    if (!p) return '';
+    const cuanto = p.mitad ? `medio día por la ${p.mitad === 'manana' ? 'mañana' : 'tarde'}` : `de ${p.desde} a ${p.hasta}`;
+    return `${this.etiquetaPermiso(dia)} · ${cuanto}`;
   }
 
   /** "Vacacion", "Permiso con goce de haber", "Licencia medica"… y "Permiso · Otro" cuando el tipo no lo dice. */

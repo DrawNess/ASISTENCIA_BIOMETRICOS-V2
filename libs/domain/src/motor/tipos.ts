@@ -44,8 +44,18 @@ export interface MarcaDia {
   status?: number | null;
 }
 
+/**
+ * La salida y el regreso de un permiso por horas que cae en medio de un
+ * bloque (ADR-096) son eventos propios: agarran esas marcas para que no se
+ * confundan con las del almuerzo.
+ */
 export type RolEvento =
-  'entrada_jornada' | 'salida_descanso' | 'entrada_descanso' | 'salida_jornada';
+  | 'entrada_jornada'
+  | 'salida_descanso'
+  | 'entrada_descanso'
+  | 'salida_jornada'
+  | 'salida_permiso'
+  | 'entrada_permiso';
 
 export interface EventoEsperado {
   rol: RolEvento;

@@ -133,6 +133,8 @@ export class Descuentos implements OnInit {
       if (a.envio) lista.push({ concepto: a.cuotas > 1 ? `Préstamo, cuota ${a.numero} de ${a.cuotas}` : 'Anticipo', envio: a.envio, detalle: this.textoEnvio(a.envio) + (a.envio.mes && a.envio.mes !== this.mes() ? ` (${a.envio.mes})` : '') });
     }
     if (p.horasExtra.envio && p.horasExtra.envio.estado !== 'pendiente') lista.push({ concepto: 'Horas extra', envio: p.horasExtra.envio, detalle: this.etiquetaHoras(p.horasExtra.envio) + (p.horasExtra.envio.enviado ? ` (${horasTexto(p.horasExtra.envio.enviado)})` : '') });
+    const sg = p.horasSinGoceEnvio;
+    if (sg && sg.estado !== 'pendiente') lista.push({ concepto: 'Horas sin goce', envio: sg, detalle: sg.enviado ? horasTexto(sg.enviado) : '' });
     return lista;
   }
 
@@ -204,7 +206,8 @@ export class Descuentos implements OnInit {
       !!p.motivoAjuste ||
       p.sinGoce.length > 0 ||
       p.horasExtra.aprobadas > 0 ||
-      p.horasExtra.pendientes > 0
+      p.horasExtra.pendientes > 0 ||
+      p.lineasHorasSinGoce.length > 0
     );
   }
 
@@ -277,17 +280,22 @@ export class Descuentos implements OnInit {
       const r = await this.api.post<{
         mandados: number;
         horas: number;
+        horasSinGoce?: number;
         iguales: number;
         anulados: number;
         errores: Array<{ nombre: string; concepto: string; error: string }>;
       }>(`/descuentos/${this.mes()}/mandar`, {});
       this.confirmando.set(false);
-      const descuentos = r.mandados - (r.horas ?? 0);
+      const descuentos = r.mandados - (r.horas ?? 0) - (r.horasSinGoce ?? 0);
       this.toast.add({
         severity: r.errores.length ? 'warn' : 'success',
         summary: `${r.mandados} ${r.mandados === 1 ? 'concepto mandado' : 'conceptos mandados'} a la planilla del ERP`,
         detail: [
-          r.horas ? `${descuentos} de descuentos y ${r.horas} de horas extra` : '',
+          r.horas || r.horasSinGoce
+            ? [`${descuentos} de descuentos`, r.horas ? `${r.horas} de horas extra` : '', r.horasSinGoce ? `${r.horasSinGoce} de horas sin goce` : '']
+                .filter(Boolean)
+                .join(', ')
+            : '',
           r.iguales ? `${r.iguales} ya estaban` : '',
           r.anulados ? `${r.anulados} reemplazados` : '',
           r.errores.length ? `${r.errores.length} con error: ${r.errores[0]!.nombre} (${r.errores[0]!.error})` : '',
@@ -319,12 +327,23 @@ export class Descuentos implements OnInit {
     return p.boleta?.diasSinGoce !== null && p.boleta?.diasSinGoce !== undefined && Math.abs(p.boleta.diasSinGoce - p.diasSinGoce) > 0.001;
   }
 
+  /** Si la boleta del ERP resto otras horas sin goce que las de la app (ADR-096). */
+  boletaHorasNoCoincide(p: Persona): boolean {
+    const h = p.boleta?.horasSinGoce;
+    return h !== null && h !== undefined && Math.abs(h - p.horasSinGoce) > 0.005;
+  }
+
+  /** "Mié 28/10 de 16:00 a 18:30 (2 h 30 min)": las líneas de horas sin goce del mes. */
+  lineasSinGoce(p: Persona): string {
+    return p.lineasHorasSinGoce.map((l) => `${this.fecha(l.fecha).slice(0, 5)} de ${l.desde} a ${l.hasta} (${horasTexto(l.horas)})`).join(', ');
+  }
+
   /** "¿Qué es esta pantalla?": las reglas en detalle, plegadas. */
   readonly explicar = signal(false);
 
   /** Si la persona tiene algo que mandar a su boleta este mes. */
   mandable(p: Persona): boolean {
-    return p.atrasos.final + p.inasistencias.final > 0 || p.adelantos.length > 0 || p.horasExtra.aprobadas > 0;
+    return p.atrasos.final + p.inasistencias.final > 0 || p.adelantos.length > 0 || p.horasExtra.aprobadas > 0 || p.lineasHorasSinGoce.length > 0;
   }
 
   /** La pildora de cada concepto en la columna del ERP. */

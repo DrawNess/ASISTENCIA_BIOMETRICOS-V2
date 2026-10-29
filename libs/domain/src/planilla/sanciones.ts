@@ -12,7 +12,9 @@
  * - Escala de inasistencia: medio dia = 1 dia de sancion; un dia = 2. La
  *   sancion ya incluye el dia no trabajado.
  * - Justifica un permiso aprobado por RRHH (la justificacion es "ante el Jefe
- *   del Departamento de Gestion del Talento Humano").
+ *   del Departamento de Gestion del Talento Humano"). Un permiso de medio dia
+ *   o por horas (ADR-096) justifica solo lo que cubre: el motor ya mueve la
+ *   hora de ingreso, y no venir la otra mitad es inasistencia de medio dia.
  * - Un dia de sancion = remuneracion mensual / 30 (lo calcula quien manda el
  *   descuento, con el sueldo del ERP al momento).
  * La ausencia en el puesto (irse despues de marcar) no se detecta sola: los
@@ -60,6 +62,8 @@ export interface DiaParaSancion {
   feriado: boolean;
   /** Lo cubre un permiso aprobado: esta justificado. */
   justificado: boolean;
+  /** Medio dia de permiso aprobado (ADR-096): sin marcas, falto solo la otra mitad. */
+  medioDiaConPermiso?: boolean;
   nMarcas: number;
   /** Minutos tarde de la primera entrada despues de la tolerancia (lo que cuenta el motor). */
   retrasoMin: number;
@@ -112,6 +116,9 @@ export function sancionesDelMes(dias: DiaParaSancion[], reglas: Partial<ReglasSa
     if (d.nMarcas === 0 && d.sinDatosDelEquipo) {
       revisar++;
       detalle.push({ fecha: d.fecha, tipo: 'sin_datos' });
+    } else if (d.nMarcas === 0 && d.medioDiaConPermiso) {
+      medio++;
+      detalle.push({ fecha: d.fecha, tipo: 'inasistencia_medio' });
     } else if (d.nMarcas === 0) {
       entero++;
       detalle.push({ fecha: d.fecha, tipo: 'inasistencia_dia' });

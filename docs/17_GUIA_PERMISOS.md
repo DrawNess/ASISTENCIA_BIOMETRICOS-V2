@@ -91,7 +91,12 @@ Cuatro pasos y un resumen fijo a la derecha:
    - El primer toque marca el día, el segundo cierra el rango y un tercero
      empieza de nuevo.
    - Hay etiquetas con × para quitar un extremo.
-   - "Es medio día" cuenta 0,5 solo si se elige un día.
+   - Con un solo día aparece **¿Cuánto tiempo?** (ADR-096): *Día completo*,
+     *Medio día* (por la mañana o por la tarde, con las horas de su horario)
+     o, en un permiso, *Unas horas* ("Sale a las" / "Vuelve a las"). Debajo
+     se ve el horario de ese día y cuánto tiempo cubren las horas, sin el
+     almuerzo; si caen fuera del horario o lo tapan entero, no deja enviar.
+     Las vacaciones no se piden por horas.
 4. **Motivo:** mínimo 3 caracteres, sin tope, con contador.
 
 El resumen muestra tipo, días, total, vacaciones (la previa), avisos y a quién
@@ -152,8 +157,10 @@ Lo que decide cada permiso es el catálogo de Configuración → Permisos
 
 - **Días sueltos:** no se pueden elegir días no seguidos; la API guarda un
   rango desde–hasta. Para días sueltos, una solicitud por tramo.
-- **Mañana o tarde:** no se guarda. El medio día es uno solo por solicitud y
-  cuenta 0,5 solo si es un día.
+- **Medio día y unas horas, en un solo día:** para varios días, días enteros.
+  Las solicitudes de antes de ADR-096 con medio día no dicen la mitad: cubren
+  el día entero, como entonces. Un permiso por horas es de hasta 8 horas y no
+  puede tapar todo el horario del día (para eso, el día completo).
 - **El jefe no ve el saldo de otra persona:** `/vacaciones/previa` calcula para
   otra persona solo si quien mira gestiona vacaciones. Al jefe no se le
   muestran días hábiles ni saldo ajenos.

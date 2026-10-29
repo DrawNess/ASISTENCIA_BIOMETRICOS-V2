@@ -65,14 +65,15 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
         : p.tipo == 'licencia_medica' || p.pista == 'salud'
             ? (Icons.favorite_border_rounded, TonoChip.pnk)
             : (Icons.work_outline_rounded, TonoChip.blu);
-    final fechas = p.medioDia ? '${diaCortoMayus(p.desde)} · medio día' : rangoCorto(p.desde, p.hasta);
+    // Medio dia con su mitad o unas horas (ADR-096).
+    final fechas = p.cuandoTexto;
     return _Solicitud(
       id: p.id,
       tipo: p.tipoTexto,
       icono: icono,
       tono: tono,
       fechas: fechas,
-      sub: '${dias(p.dias)} ${p.dias == 1 ? 'día' : 'días'}',
+      sub: p.porHoras ? horasTexto((p.minutos ?? 0) / 60) : '${dias(p.dias)} ${p.dias == 1 ? 'día' : 'días'}',
       estado: estado,
       chip: chip,
       paso: p.paso,
@@ -288,8 +289,8 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
             nombre: p.empleadoNombre,
             foto: p.empleadoFoto,
             api: ref.watch(apiProvider),
-            detalle: '${p.tipoTexto} · ${p.medioDia ? '${diaCortoMayus(p.desde)} · medio día' : rangoCorto(p.desde, p.hasta)}',
-            chip: '${dias(p.dias)} d',
+            detalle: '${p.tipoTexto} · ${p.cuandoTexto}',
+            chip: p.porHoras ? horasTexto((p.minutos ?? 0) / 60) : '${dias(p.dias)} d',
             motivo: p.motivo,
             alRechazar: () => ap.rechazarPermiso(context, p),
             alAprobar: () => ap.aprobarPermiso(context, p),

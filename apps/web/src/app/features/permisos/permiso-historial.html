@@ -136,12 +136,7 @@
           <div class="text-sm">
             {{ p.fechaDesde | date: 'dd/MM/yy' : 'UTC' }} - {{ p.fechaHasta | date: 'dd/MM/yy' : 'UTC' }}
           </div>
-          <div class="text-gx-muted text-xs">
-            {{ dias(p) }} {{ dias(p) === 1 ? 'dia' : 'dias' }}
-            @if (p.medioDia) {
-              <span>(medio dia)</span>
-            }
-          </div>
+          <div class="text-gx-muted text-xs">{{ cuanto(p) }}</div>
         </td>
 
         <!-- El criterio: lo que pidio y, si lo rechazaron, por que -->

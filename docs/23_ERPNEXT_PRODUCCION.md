@@ -424,6 +424,25 @@ desarrollo.
    boleta queda "fuera" y se carga a mano en Nómina del mes siguiente (doc
    31).
 
+### Fase 9 · Permisos sin goce por horas (ADR-096)
+
+1. **El ERP de producción con la versión de `gemmatex_inventory` que tiene
+   el contrato E7** (la de la sesión ERP del 2026-10-29 o posterior): el
+   método `rrhh.payroll.api.integration_unpaid_hours`, el registro "Gemmatex
+   Unpaid Hours" y el campo de la boleta `custom_gx_unpaid_hours` ("Horas sin
+   goce"). Después de actualizar, `bench --site <sitio> migrate`.
+   - **Por qué:** sin esa parte, "Mandar a la planilla" manda lo demás y
+     avisa "Este ERP todavía no recibe horas sin goce". No se pierde nada:
+     se vuelve a mandar cuando esté.
+2. **El usuario de integración con "HR Manager"** (ya lo tiene): el método
+   lo exige, como E6.
+3. **La migración de la app** (`20261029150000_permiso_por_horas`: la mitad
+   del medio día, las horas y los minutos del permiso, y `huella` en
+   `descuento_mes`) la aplica `deploy.sh` como siempre.
+4. **Probado en `gemmatex-dev` (2026-10-29):** el método responde a nuestro
+   usuario y rechaza, con el nombre del trabajador, un total que no es la
+   suma, una fecha de otro mes, una hora mal escrita y más de 8 h en un día.
+
 ## 4. Qué no se lleva a producción
 
 | Qué | Por qué no |

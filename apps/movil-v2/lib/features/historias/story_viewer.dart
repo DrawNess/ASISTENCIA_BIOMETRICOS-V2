@@ -353,7 +353,11 @@ Future<void> mostrarHistoriaMiDia(BuildContext context, WidgetRef ref, MiDia md,
                 child: Tile(
                   titulo: 'Permisos',
                   valor: '${dias(resumen?.permisosDias ?? 0)} días',
-                  pie: (resumen?.permisosDias ?? 0) == 0 ? 'ninguno' : 'aprobados',
+                  pie: (resumen?.permisosHoras ?? 0) > 0
+                      ? 'y ${horasTexto(resumen!.permisosHoras)} por horas'
+                      : (resumen?.permisosDias ?? 0) == 0
+                          ? 'ninguno'
+                          : 'aprobados',
                 ),
               ),
             ],

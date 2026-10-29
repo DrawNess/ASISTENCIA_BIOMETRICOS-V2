@@ -97,6 +97,12 @@ export class PanelDia {
     }
     if (d.saleTempranoMin > 0) lista.push({ texto: `Salida anticipada · ${d.saleTempranoMin} min`, fondo: '#ffe3cc', color: '#8a3b00' });
     if (d.permiso && d.nMarcas > 0) lista.push({ texto: 'Marcó estando de permiso', fondo: '#f1f3f7', color: '#44506b' });
+    // Medio día o permiso por horas (ADR-096): el resto del día se trabaja.
+    const pp = d.permisoParcial;
+    if (pp) {
+      const texto = pp.mitad ? `Medio día de permiso por la ${pp.mitad === 'manana' ? 'mañana' : 'tarde'}` : `Permiso de ${pp.desde} a ${pp.hasta}`;
+      lista.push({ texto, fondo: '#ece5ff', color: '#5b35b5' });
+    }
     // Feriado trabajado: el nombre del feriado, como decia la tabla vieja
     if (d.feriadoNombre && v.estado !== 'feriado') lista.push({ texto: `Feriado: ${d.feriadoNombre}`, fondo: '#f1f3f7', color: '#44506b' });
     return lista;

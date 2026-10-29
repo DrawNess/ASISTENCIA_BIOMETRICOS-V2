@@ -235,8 +235,12 @@ class _AgendaPageState extends ConsumerState<AgendaPage> {
     final sub = <String>[
       ?it.lugar,
       if (it.tipo == 'tarea') 'Prioridad ${texto(it.meta['prioridad']) ?? 'media'}',
+      // Medio dia con su mitad o unas horas (ADR-096): la API lo manda escrito en `duracion`.
       if (it.tipo == 'ausencia' || it.tipo == 'permiso')
-        '${siNo(it.meta['medioDia']) ? 'Medio día' : ''}${it.diaFin != it.dia ? '${siNo(it.meta['medioDia']) ? ' · ' : ''}${rangoCorto(iso(it.dia), iso(it.diaFin))}' : ''}',
+        [
+          if ((texto(it.meta['duracion']) ?? '').isNotEmpty) _mayuscula(texto(it.meta['duracion'])!) else if (siNo(it.meta['medioDia'])) 'Medio día',
+          if (it.diaFin != it.dia) rangoCorto(iso(it.dia), iso(it.diaFin)),
+        ].join(' · '),
       if (it.tipo == 'cumple') ?texto(it.meta['area']),
       ?it.descripcion,
     ].where((s) => s.trim().isNotEmpty).toList();
@@ -575,3 +579,5 @@ class _Selector extends StatelessWidget {
 
 /// Para que el mes de la agenda y el de asistencia compartan la cabecera.
 typedef CabeceraMesAgenda = CabeceraMes;
+
+String _mayuscula(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);

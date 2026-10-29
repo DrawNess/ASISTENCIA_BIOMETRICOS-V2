@@ -425,7 +425,7 @@
             <app-avatar class="ag-avatar ag-avatar-grande" [nombre]="a.nombre" [fotoUrl]="a.fotoUrl" [tam]="36" />
             <span class="ag-ausencia-texto">
               <strong>{{ a.nombre }}</strong>
-              <span>{{ rangoCorto(a.desde, a.hasta) }} · {{ a.medioDia ? 'Medio día' : a.etiqueta }}</span>
+              <span>{{ rangoCorto(a.desde, a.hasta) }} · {{ a.duracion ? a.duracion.charAt(0).toUpperCase() + a.duracion.slice(1) : a.etiqueta }}</span>
             </span>
           </button>
         } @empty {
@@ -522,7 +522,7 @@
       </div>
       <div class="border-gx-border-soft mt-1 grid grid-cols-[7rem_1fr] gap-y-1.5 border-t pt-3">
         <span class="text-gx-muted text-xs font-semibold">Motivo</span>
-        <span>{{ a['tipoEtiqueta'] }}@if (a['medioDia']) { (medio dia) }</span>
+        <span>{{ a['tipoEtiqueta'] }}@if (a['duracion']) { ({{ a['duracion'] }}) } @else if (a['medioDia']) { (medio día) }</span>
         <span class="text-gx-muted text-xs font-semibold">Cuando</span>
         <span>
           {{ fechaCorta(a['desde']) }}@if (a['hasta'] !== a['desde']) { al {{ fechaCorta(a['hasta']) }} }

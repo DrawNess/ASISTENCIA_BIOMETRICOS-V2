@@ -34,6 +34,10 @@ export interface PermisoInicio {
   fechaDesde: string;
   fechaHasta: string;
   medioDia: boolean;
+  /** Medio dia con su mitad, o unas horas (ADR-096). */
+  mitad?: string | null;
+  horaDesde?: string | null;
+  horaHasta?: string | null;
   estado: 'solicitado' | 'aprobado_jefe' | 'aprobado' | 'rechazado' | 'cancelado';
   /** Quienes aprueban la etapa 1; vacio = va directo a RR.HH. */
   aprobadorUsuarioIds?: number[];

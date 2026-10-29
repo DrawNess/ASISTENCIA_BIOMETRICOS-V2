@@ -86,7 +86,13 @@
               <span aria-hidden="true"></span>
               <strong>Es medio día</strong>
             </label>
-            <span class="pn-ayuda">Cuenta como medio día solo si eliges un día. A cada persona le descuenta los días hábiles de su horario.</span>
+            @if (unDia() && medioDia()) {
+              <div class="pn-seg" role="radiogroup" aria-label="Qué mitad del día">
+                <button type="button" role="radio" [attr.aria-checked]="mitad() === 'manana'" (click)="cambio(mitad, 'manana')">Por la mañana</button>
+                <button type="button" role="radio" [attr.aria-checked]="mitad() === 'tarde'" (click)="cambio(mitad, 'tarde')">Por la tarde</button>
+              </div>
+            }
+            <span class="pn-ayuda">Cuenta como medio día solo si eliges un día; la otra mitad se trabaja. A cada persona le descuenta los días hábiles de su horario.</span>
           </div>
         </div>
       </div>

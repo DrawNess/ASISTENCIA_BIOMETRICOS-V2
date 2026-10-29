@@ -53,6 +53,13 @@ describe('sancionesDelMes', () => {
     expect(sancionesDelMes([{ ...tarde('2026-10-02', 50), justificado: true }]).totalDias).toBe(0);
   });
 
+  it('con medio día de permiso, no venir la otra mitad es medio día de inasistencia (ADR-096)', () => {
+    const s = sancionesDelMes([dia('2026-10-01', { nMarcas: 0, tardeMin: null, medioDiaConPermiso: true })]);
+    expect(s).toMatchObject({ inasistenciasDia: 0, inasistenciasMedioDia: 1, sancionInasistencias: 1 });
+    // Si vino la otra mitad, cuenta como cualquier día (el motor ya movió la hora de ingreso)
+    expect(sancionesDelMes([tarde('2026-10-01', 3)].map((d) => ({ ...d, medioDiaConPermiso: true }))).totalDias).toBe(0);
+  });
+
   it('sin la marca de entrada pero con otras marcas, va para revisar (puede ser un olvido)', () => {
     const s = sancionesDelMes([dia('2026-10-01', { nMarcas: 2, tardeMin: null })]);
     expect(s).toMatchObject({ paraRevisar: 1, totalDias: 0 });

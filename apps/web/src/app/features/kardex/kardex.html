@@ -131,7 +131,9 @@
     <div class="gx-card">
       <div class="text-gx-muted text-xs font-semibold">Vacaciones</div>
       <div class="text-2xl font-bold">{{ num(k.vacaciones.resumen.saldoConDuodecimas, 2) }} <span class="text-sm font-normal">días</span></div>
-      <div class="text-gx-muted text-xs">{{ num(r?.permisosDias) }} días con permiso en el período</div>
+      <div class="text-gx-muted text-xs">
+        {{ num(r?.permisosDias) }} días con permiso en el período@if (r?.permisosHoras) { y {{ num(r?.permisosHoras, 1) }} h de permisos por horas }
+      </div>
     </div>
   </div>
 
@@ -166,7 +168,7 @@
             <td class="py-1.5 pr-3">{{ num(x?.salidaTempranoCantidad) }}</td>
             <td class="py-1.5 pr-3">{{ num(x?.horasTrabajadas, 1) }}</td>
             <td class="py-1.5 pr-3">{{ num((x?.extrasLaborables ?? 0) + (x?.extrasFestivos ?? 0), 1) }}</td>
-            <td class="py-1.5 pr-3">{{ num(x?.permisosDias) }}</td>
+            <td class="py-1.5 pr-3">{{ num(x?.permisosDias) }}@if (x?.permisosHoras) { · {{ num(x?.permisosHoras, 1) }} h }</td>
             <td class="py-1.5 pr-3">{{ pct(m.indicadores?.asistencia) }}</td>
             <td class="py-1.5">{{ pct(m.indicadores?.puntualidad) }}</td>
           </tr>
@@ -227,7 +229,7 @@
                   {{ p.fechaDesde | date: 'dd/MM/yy' }}{{ p.fechaHasta !== p.fechaDesde ? ' – ' + (p.fechaHasta | date: 'dd/MM/yy') : '' }}
                 </td>
                 <td class="py-1.5 pr-2">
-                  {{ tipos[p.tipo] ?? p.tipo }}{{ p.medioDia ? ' (medio día)' : '' }}
+                  {{ tipos[p.tipo] ?? p.tipo }}{{ duracionDe(p) }}
                   <div class="text-gx-muted text-xs">{{ p.motivo }}</div>
                 </td>
                 <td class="py-1.5 text-right text-xs font-semibold" [class.text-gx-muted]="p.estado !== 'aprobado'">

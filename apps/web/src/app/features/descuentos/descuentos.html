@@ -218,6 +218,9 @@
               @if (p.diasSinGoce) {
                 <span>{{ dias(p.diasSinGoce) }} {{ p.diasSinGoce === 1 ? 'día' : 'días' }} sin goce</span>
               }
+              @if (p.horasSinGoce) {
+                <span>{{ horasTexto(p.horasSinGoce) }} sin goce</span>
+              }
               @if (conMontos && p.montos; as m) {
                 <span>Monto <b>{{ bs(m.atrasos + m.inasistencias) }}</b></span>
               }
@@ -288,6 +291,9 @@
     @if (boletaNoCoincide(p)) {
       <p class="dc-nota dc-nota-malo">La boleta del ERP resta {{ dias(p.boleta!.diasSinGoce!) }} días sin goce y aquí van {{ dias(p.diasSinGoce) }}: revisa los permisos.</p>
     }
+    @if (boletaHorasNoCoincide(p)) {
+      <p class="dc-nota dc-nota-malo">La boleta del ERP resta {{ horasTexto(p.boleta!.horasSinGoce!) }} sin goce y aquí van {{ horasTexto(p.horasSinGoce) }}: vuelve a mandar el mes o revisa los permisos por horas.</p>
+    }
 
     <!-- Día por día -->
     <div class="dc-bloque">
@@ -354,6 +360,16 @@
       <div class="dc-bloque">
         <div class="dc-bloque-cab"><h3>Días sin goce</h3><b style="font-size: 14px">{{ dias(p.diasSinGoce) }} {{ p.diasSinGoce === 1 ? 'día' : 'días' }}</b></div>
         <p class="dc-nota" style="margin: 0">{{ rangosSinGoce(p) }}. La planilla del ERP los resta sola: van {{ dias(p.diasPagados) }} días pagados.</p>
+      </div>
+    }
+
+    <!-- Horas sin goce (ADR-096): permisos sin goce por horas -->
+    @if (p.lineasHorasSinGoce.length) {
+      <div class="dc-bloque">
+        <div class="dc-bloque-cab"><h3>Horas sin goce</h3><b style="font-size: 14px">{{ horasTexto(p.horasSinGoce) }}</b></div>
+        <p class="dc-nota" style="margin: 0">
+          {{ lineasSinGoce(p) }}. Van a la planilla con «Mandar»: la boleta descuenta del básico cada hora (básico ÷ 240).
+        </p>
       </div>
     }
 

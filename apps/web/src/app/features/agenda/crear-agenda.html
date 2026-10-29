@@ -304,7 +304,7 @@
           <span>
             <b>{{ ausentes().length }}</b> {{ ausentes().length === 1 ? 'invitado estara' : 'invitados estaran' }} de permiso ese dia:
             @for (a of ausentes(); track a.usuarioId + a.desde) {
-              {{ a.nombre }} ({{ etiquetaPermiso(a.tipo) }}{{ a.medioDia ? ', medio dia' : '' }}){{ $last ? '.' : ', ' }}
+              {{ a.nombre }} ({{ etiquetaPermiso(a.tipo) }}{{ textoDuracion(a) ? ', ' + textoDuracion(a) : '' }}){{ $last ? '.' : ', ' }}
             }
           </span>
         </div>

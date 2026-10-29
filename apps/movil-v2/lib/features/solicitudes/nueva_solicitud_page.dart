@@ -35,7 +35,15 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
   String? _tipo;
   String? _desde;
   String? _hasta;
-  bool _medio = false;
+  /// Lo que dura un dia (ADR-096): 'dias', 'medio' o 'horas' (las vacaciones no van por horas).
+  String _duracion = 'dias';
+  String _mitad = 'manana';
+  TimeOfDay? _sale;
+  TimeOfDay? _vuelve;
+  /// GET /permisos/horas del dia elegido: su horario y, con las horas, lo que cubren.
+  Json? _horario;
+  String? _horarioClave;
+  Timer? _debounceHorario;
   String? _pista;
   final _motivo = TextEditingController();
   final _monto = TextEditingController(text: '1000');
@@ -68,6 +76,7 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _debounceHorario?.cancel();
     _motivo.dispose();
     _monto.dispose();
     _horas.dispose();
@@ -77,13 +86,94 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
   bool get _esDias => _tipo == 'permiso' || _tipo == 'vacacion';
   bool get _esHoras => _tipo == 'horas_extra';
   bool get _unDia => _desde != null && (_hasta == null || _hasta == _desde);
+  /// Medio dia y unas horas son de un solo dia (ADR-096).
+  bool get _medio => _unDia && _duracion == 'medio';
+  bool get _porHoras => _unDia && _duracion == 'horas' && _tipo == 'permiso';
+
+  static String _hhmm(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  String? get _saleTexto => _sale == null ? null : _hhmm(_sale!);
+  String? get _vuelveTexto => _vuelve == null ? null : _hhmm(_vuelve!);
+
+  /// "08:40 a 13:00 y 14:00 a 18:30": el horario del dia elegido.
+  String? get _horarioTexto {
+    final b = lista(_horario?['bloques']);
+    if (b.isEmpty) return null;
+    return b.map((x) => '${texto(x['inicio'])} a ${texto(x['fin'])}').join(' y ');
+  }
+
+  /// La mañana es el primer bloque y la tarde, del segundo al final (como el motor de la API).
+  String? _horasDeMitad(String mitad) {
+    final b = lista(_horario?['bloques']);
+    if (b.isEmpty) return null;
+    if (b.length > 1) return mitad == 'manana' ? '${texto(b.first['inicio'])} a ${texto(b.first['fin'])}' : '${texto(b[1]['inicio'])} a ${texto(b.last['fin'])}';
+    final ini = texto(b.first['inicio']) ?? '00:00';
+    final fin = texto(b.first['fin']) ?? '00:00';
+    int min(String h) => int.parse(h.substring(0, 2)) * 60 + int.parse(h.substring(3, 5));
+    var f = min(fin);
+    if (f <= min(ini)) f += 1440;
+    final m = ((min(ini) + f) / 2).round() % 1440;
+    final medio = '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
+    return mitad == 'manana' ? '$ini a $medio' : '$medio a $fin';
+  }
+
+  /// Los minutos de su horario que cubren las horas elegidas, si la API ya respondio por esas horas.
+  int? get _minutosHoras {
+    if (!_porHoras || _saleTexto == null || _vuelveTexto == null) return null;
+    if (_horarioClave != '$_desde|$_saleTexto|$_vuelveTexto') return null;
+    final m = _horario?['minutos'];
+    return m == null ? null : entero(m);
+  }
+
+  /// Pide el horario del dia (y lo que cubren las horas) cuando hace falta: medio dia o unas horas.
+  void _pedirHorario() {
+    _debounceHorario?.cancel();
+    if (!_unDia || _duracion == 'dias') return;
+    final fecha = _desde!;
+    final horas = _porHoras && _saleTexto != null && _vuelveTexto != null && _saleTexto!.compareTo(_vuelveTexto!) < 0;
+    final clave = horas ? '$fecha|$_saleTexto|$_vuelveTexto' : '$fecha||';
+    if (_horarioClave == clave) return;
+    _debounceHorario = Timer(const Duration(milliseconds: 250), () async {
+      try {
+        final r = await ref.read(apiProvider).get<Json>('/permisos/horas', query: {
+          'fecha': fecha,
+          if (horas) 'desde': _saleTexto!,
+          if (horas) 'hasta': _vuelveTexto!,
+        });
+        if (mounted && fecha == _desde) {
+          setState(() {
+            _horario = r;
+            _horarioClave = clave;
+          });
+        }
+      } catch (_) {}
+    });
+  }
+
+  Future<void> _elegirHora(bool sale) async {
+    final actual = sale ? _sale : _vuelve;
+    final h = await showTimePicker(context: context, initialTime: actual ?? (sale ? const TimeOfDay(hour: 16, minute: 0) : const TimeOfDay(hour: 18, minute: 30)));
+    if (h == null || !mounted) return;
+    setState(() {
+      if (sale) {
+        _sale = h;
+      } else {
+        _vuelve = h;
+      }
+      _toco = true;
+    });
+    _pedirHorario();
+  }
 
   void _elegirTipo(String? t) {
     setState(() {
       _tipo = t;
       _desde = null;
       _hasta = null;
-      _medio = false;
+      _duracion = 'dias';
+      _sale = null;
+      _vuelve = null;
+      _horario = null;
+      _horarioClave = null;
       _previa = null;
       _toco = false;
       _diaExtra = null;
@@ -133,11 +223,12 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
     setState(() {
       _desde = a;
       _hasta = b;
-      if (b != null && b != a) _medio = false;
+      if (b != null && b != a) _duracion = 'dias';
       _toco = true;
       _previa = null;
     });
     if (_tipo == 'vacacion' && a != null) _pedirPrevia();
+    _pedirHorario();
   }
 
   void _pedirPrevia() {
@@ -182,8 +273,36 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
     if (_esDias) {
       if (_desde == null) return (filas: [('Fechas', 'Sin elegir')], error: null, ok: false);
       final hasta = _hasta ?? _desde!;
+      // Unas horas (ADR-096): las de su horario que cubren; la API dice lo mismo al enviar.
+      if (_porHoras) {
+        final s = _saleTexto;
+        final v = _vuelveTexto;
+        final m = _minutosHoras;
+        filas.add(('Fecha', '${diaCorto(_desde!)} · ${s != null && v != null ? 'de $s a $v' : 'unas horas'}'));
+        filas.add(('Tiempo', m != null && m > 0 ? horasTexto(m / 60) : '—'));
+        filas.add(('Tipo de goce', 'Lo define RR.HH.'));
+        final bloques = lista(_horario?['bloques']);
+        if (s == null || v == null) {
+          error = 'Elige a qué hora sales y a qué hora vuelves.';
+        } else if (s.compareTo(v) >= 0) {
+          error = 'La hora de vuelta tiene que ser después de la de salida.';
+        } else if (_horarioClave == '$_desde|$s|$v' && bloques.isEmpty) {
+          error = texto(_horario?['feriado']) != null ? 'Ese día es feriado: no hace falta permiso.' : 'Ese día no trabajas según tu horario.';
+        } else if (m == null) {
+          return (filas: filas, error: null, ok: false);
+        } else if (m == 0) {
+          error = 'Esas horas quedan fuera de tu horario de ese día (${_horarioTexto ?? ''}).';
+        } else if (m >= entero(_horario?['total'])) {
+          error = 'Esas horas cubren todo tu horario de ese día: elige Día completo.';
+        } else if (m > 8 * 60) {
+          error = 'Son más de 8 horas: elige Medio día o Día completo.';
+        }
+        if (_motivo.text.trim().length < 3 && _toco) error ??= 'Cuéntale a tu jefe el motivo.';
+        return (filas: filas, error: error, ok: error == null);
+      }
       final n = _medio ? 0.5 : habiles(_desde!, hasta, noLaborables: _noLaborables).toDouble();
-      filas.add(('Fechas', _medio ? '${diaCorto(_desde!)} · medio día' : (_desde == hasta ? diaCorto(_desde!) : '${diaCorto(_desde!)} – ${diaCorto(hasta)}')));
+      final mitad = _mitad == 'manana' ? 'por la mañana' : 'por la tarde';
+      filas.add(('Fechas', _medio ? '${diaCorto(_desde!)} · medio día $mitad' : (_desde == hasta ? diaCorto(_desde!) : '${diaCorto(_desde!)} – ${diaCorto(hasta)}')));
       filas.add(('Días hábiles', dias(_previa?.aplica == true ? _previa!.diasHabiles : n)));
       if (_tipo == 'vacacion') {
         if (_previa != null && _previa!.aplica) {
@@ -250,6 +369,10 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
           'fechaDesde': _desde,
           'fechaHasta': _hasta ?? _desde,
           'medioDia': _medio,
+          // Lo que dura (ADR-096): la mitad del medio dia, o las horas.
+          if (_medio) 'mitad': _mitad,
+          if (_porHoras) 'horaDesde': _saleTexto,
+          if (_porHoras) 'horaHasta': _vuelveTexto,
           'motivo': _motivo.text.trim().isEmpty ? (_tipo == 'vacacion' ? 'Vacaciones' : _motivo.text.trim()) : _motivo.text.trim(),
         });
         id = entero(j['id']);
@@ -447,7 +570,6 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
 
   List<Widget> _camposDias(String hoy, Vacaciones? vac, String? minimoVacacion) {
     final esVac = _tipo == 'vacacion';
-    final puedeMedio = _unDia;
     return [
       if (esVac)
         CajaInfo(
@@ -483,41 +605,65 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
           ),
         ),
       const SizedBox(height: 14),
-      RangeCalendar(hoy: hoy, desde: _desde, hasta: _hasta, medioDia: _medio, minimo: esVac ? minimoVacacion : null, noLaborables: _noLaborables, alCambiar: _fechas),
+      RangeCalendar(
+        hoy: hoy,
+        desde: _desde,
+        hasta: _hasta,
+        medioDia: _medio,
+        resumen: _porHoras && _minutosHoras != null && _minutosHoras! > 0 ? horasTexto(_minutosHoras! / 60) : null,
+        minimo: esVac ? minimoVacacion : null,
+        noLaborables: _noLaborables,
+        alCambiar: _fechas,
+      ),
       const SizedBox(height: 14),
-      Opacity(
-        opacity: puedeMedio ? 1 : .55,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.line)),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Es medio día', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
-                    Text(
-                      puedeMedio ? (esVac ? 'Se descuenta 0,5 día' : 'Solo la mitad de la jornada') : 'Solo si eliges un día',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.mute),
-                    ),
-                  ],
-                ),
-              ),
-              Interruptor(
-                valor: _medio,
-                etiqueta: 'Es medio día',
-                alCambiar: puedeMedio
-                    ? (v) {
-                        setState(() => _medio = v);
-                        if (esVac) _pedirPrevia();
-                      }
-                    : null,
-              ),
-            ],
+      // Lo que dura un dia (ADR-096): el dia completo, medio dia (la mañana o la tarde) o, en un permiso, unas horas.
+      if (_unDia) ...[
+        Campo(
+          etiqueta: '¿Cuánto tiempo?',
+          child: Segmentado(
+            opciones: esVac ? const ['Día completo', 'Medio día'] : const ['Día completo', 'Medio día', 'Unas horas'],
+            indice: const ['dias', 'medio', 'horas'].indexOf(esVac && _duracion == 'horas' ? 'dias' : _duracion),
+            alElegir: (i) {
+              setState(() {
+                _duracion = const ['dias', 'medio', 'horas'][i];
+                _toco = true;
+              });
+              if (esVac) _pedirPrevia();
+              _pedirHorario();
+            },
           ),
         ),
-      ),
+        if (_medio) ...[
+          const SizedBox(height: 10),
+          Segmentado(
+            opciones: const ['Por la mañana', 'Por la tarde'],
+            indice: _mitad == 'manana' ? 0 : 1,
+            alElegir: (i) => setState(() => _mitad = i == 0 ? 'manana' : 'tarde'),
+          ),
+          if (_horasDeMitad(_mitad) != null) ...[
+            const SizedBox(height: 6),
+            Text('${_mitad == 'manana' ? 'La mañana' : 'La tarde'} de tu horario: ${_horasDeMitad(_mitad)}.', style: AppText.pie.copyWith(fontWeight: FontWeight.w600)),
+          ],
+        ] else if (_porHoras) ...[
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(child: Campo(etiqueta: 'Sale a las', child: Boton(_saleTexto ?? 'Elegir', ancho: double.infinity, alTocar: () => _elegirHora(true)))),
+              const SizedBox(width: 10),
+              Expanded(child: Campo(etiqueta: 'Vuelve a las', child: Boton(_vuelveTexto ?? 'Elegir', ancho: double.infinity, alTocar: () => _elegirHora(false)))),
+            ],
+          ),
+          if (_minutosHoras != null && _minutosHoras! > 0) ...[
+            const SizedBox(height: 6),
+            Text('Son ${horasTexto(_minutosHoras! / 60)} de tu horario, sin el almuerzo.', style: AppText.pie.copyWith(fontWeight: FontWeight.w700, color: AppColors.ink2)),
+          ],
+          if (_horarioTexto != null) ...[
+            const SizedBox(height: 4),
+            Text('Tu horario ese día: $_horarioTexto.', style: AppText.pie.copyWith(fontWeight: FontWeight.w600)),
+          ],
+        ],
+      ] else if (_desde != null)
+        Text('Para pedir medio día o unas horas, elige un solo día.', style: AppText.pie.copyWith(fontWeight: FontWeight.w600)),
       if (!esVac) ...[
         const SizedBox(height: 14),
         Campo(

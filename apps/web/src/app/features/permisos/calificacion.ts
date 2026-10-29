@@ -31,7 +31,7 @@ const PISTA: Record<string, string> = { salud: 'salud', tramite: 'un trámite', 
         <p class="text-gx-muted m-0 text-xs">Lo marcó como {{ t }}.</p>
       }
       <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        @for (o of opciones; track o.value) {
+        @for (o of opciones(); track o.value) {
           <label
             class="flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 transition"
             [class]="valor() === o.value ? 'border-gx-primary bg-gx-active' : 'border-gx-border-soft hover:border-gx-primary'"
@@ -53,8 +53,10 @@ export class Calificacion {
   readonly pista = input<string | null>(null);
   /** Un permiso sin calificar no se aprueba sin elegir. */
   readonly requerida = input(false);
+  /** Un permiso por horas no va a cuenta de vacación (ADR-096). */
+  readonly porHoras = input(false);
 
-  readonly opciones = OPCIONES;
+  readonly opciones = computed(() => (this.porHoras() ? OPCIONES.filter((o) => o.value !== 'a_cuenta_vacacion') : OPCIONES));
   readonly pistaTexto = computed(() => {
     const p = this.pista();
     return p ? (PISTA[p] ?? p) : null;

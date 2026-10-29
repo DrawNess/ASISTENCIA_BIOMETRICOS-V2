@@ -1,5 +1,6 @@
 import { Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { textoDuracion } from '@asistencia/shared';
 import { ApiService } from '../../core/api.service';
 import type { PermisoInicio } from './inicio-util';
 
@@ -66,7 +67,8 @@ export class MisSolicitudes implements OnInit {
       filas.push({
         clave: `p${p.id}`,
         ...tipo,
-        detalle: rango(p.fechaDesde, p.fechaHasta) + (p.medioDia ? ' (medio día)' : ''),
+        detalle:
+          rango(p.fechaDesde, p.fechaHasta) + (textoDuracion(p) ? ` (${textoDuracion(p)})` : ''),
         espera:
           p.estado === 'aprobado_jefe' || directoARrhh
             ? 'Espera a RR.HH.'

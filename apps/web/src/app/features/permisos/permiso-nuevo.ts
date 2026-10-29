@@ -6,6 +6,7 @@ import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angu
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
 import { SelectModule } from 'primeng/select';
+import { textoDuracion, textoHoras } from '@asistencia/shared';
 import { AuthService } from '../../core/auth.service';
 import { ApiService, type EmpleadoDto } from '../../core/api.service';
 import { Avatar } from '../../core/avatar';
@@ -48,6 +49,23 @@ function diasLunesASabado(desde: string, hasta: string): number {
 
 /** Lo que se puede pedir en un solo lugar (ADR-063). */
 export type Que = 'permiso' | 'vacacion' | 'anticipo' | 'prestamo' | 'horas_extra';
+
+/** Lo que dura (ADR-096): días enteros, medio día o unas horas (estos dos, de un solo día). */
+type Duracion = 'dias' | 'medio' | 'horas';
+
+/** GET /permisos/horas: el horario de un día y los minutos que cubren las horas pedidas (ADR-096). */
+interface HorarioDiaDto {
+  fecha: string;
+  turno: string | null;
+  feriado: string | null;
+  bloques: Array<{ inicio: string; fin: string }>;
+  /** Los minutos de todo el horario de ese día. */
+  total: number;
+  minutos: number | null;
+}
+
+/** Un permiso por horas es de hasta 8 horas (ADR-096): lo mismo que revisa la API. */
+const MAX_MINUTOS_POR_HORAS = 8 * 60;
 
 /** Como califica RRHH un permiso (al registrarlo por otra persona, o al aprobar). */
 const CALIFICACIONES = ['permiso_goce', 'permiso_sin_goce', 'licencia_medica', 'a_cuenta_vacacion', 'otro'];
@@ -105,8 +123,10 @@ interface DiaCal {
  * como respaldo — y un modal invita a escribir dos lineas apuradas.
  *
  * Mismo formulario, mismas validaciones y el mismo POST /permisos de antes.
- * La API guarda un rango (desde-hasta) y un solo "medio día": el calendario
- * elige un rango (primer toque desde, segundo hasta) y no días sueltos.
+ * La API guarda un rango (desde-hasta): el calendario elige un rango (primer
+ * toque desde, segundo hasta) y no días sueltos. Con un solo día se elige lo
+ * que dura (ADR-096): el día completo, medio día (la mañana o la tarde) o,
+ * en un permiso, unas horas.
  */
 @Component({
   selector: 'app-permiso-nuevo',
@@ -141,6 +161,8 @@ export class PermisoNuevo implements OnInit {
   readonly noLaborables = signal<ReadonlySet<string> | null>(null);
   /** Días hábiles del rango elegido según la API; null mientras no llega o si no hay rango. */
   readonly habiles = signal<{ desde: string; hasta: string; n: number } | null>(null);
+  /** El horario del día elegido y lo que cubren las horas (ADR-096), con lo que se preguntó. */
+  readonly horarioDia = signal<(HorarioDiaDto & { desde: string; hasta: string; empleadoId: number | null }) | null>(null);
 
   /** rrhh/admin pueden registrar el permiso por otra persona. */
   readonly esGestor = computed(() => this.auth.tiene('permisos.gestionar'));
@@ -197,7 +219,11 @@ export class PermisoNuevo implements OnInit {
     empleadoId: this.fb.control<number | null>(null),
     tipo: this.fb.nonNullable.control('permiso', Validators.required),
     rango: this.fb.control<Date[] | null>(null, Validators.required),
-    medioDia: this.fb.nonNullable.control(false),
+    // Lo que dura (ADR-096): con un solo día, medio día (la mañana o la tarde) o unas horas.
+    duracion: this.fb.nonNullable.control<Duracion>('dias'),
+    mitad: this.fb.nonNullable.control<'manana' | 'tarde'>('manana'),
+    horaDesde: this.fb.nonNullable.control(''),
+    horaHasta: this.fb.nonNullable.control(''),
     motivo: this.fb.nonNullable.control('', [Validators.required, Validators.minLength(3)]),
     // Registro de RRHH (ADR-060): el documento que autorizo la vacacion.
     documento: this.fb.nonNullable.control<'formulario' | 'cronica' | 'otro'>('formulario'),
@@ -238,6 +264,71 @@ export class PermisoNuevo implements OnInit {
 
   readonly esVacacion = computed(() => !this.esDinero() && TIPOS_VACACION.includes(this.valor().tipo));
 
+  /** Un solo día elegido: recién ahí se elige medio día o unas horas (ADR-096). */
+  readonly unDia = computed(() => {
+    const s = this.elegidos();
+    return !!s && s.desde === s.hasta;
+  });
+
+  /** Lo que dura según lo elegido: con varios días, siempre días enteros. */
+  readonly duracion = computed<Duracion>(() => (this.unDia() ? this.valor().duracion : 'dias'));
+
+  /** Las vacaciones no se piden por horas (ADR-096). */
+  readonly opcionesDuracion = computed(() => [
+    { value: 'dias' as const, label: 'Día completo' },
+    { value: 'medio' as const, label: 'Medio día' },
+    ...(this.esVacacion() ? [] : [{ value: 'horas' as const, label: 'Unas horas' }]),
+  ]);
+
+  /** "08:40 a 13:00 y 14:00 a 18:30": el horario del día elegido. */
+  readonly horarioTexto = computed(() => {
+    const h = this.horarioDia();
+    return h?.bloques.length ? h.bloques.map((b) => `${b.inicio} a ${b.fin}`).join(' y ') : null;
+  });
+
+  /** Las dos mitades con sus horas: la mañana es el primer bloque y la tarde, del segundo al final (como el motor). */
+  readonly mitades = computed(() => {
+    const b = this.horarioDia()?.bloques ?? [];
+    const primero = b[0];
+    const ultimo = b[b.length - 1];
+    let manana: string | null = null;
+    let tarde: string | null = null;
+    if (primero && ultimo && b.length > 1) {
+      manana = `${primero.inicio} a ${primero.fin}`;
+      tarde = `${b[1]!.inicio} a ${ultimo.fin}`;
+    } else if (primero) {
+      const medio = mitadDelBloque(primero.inicio, primero.fin);
+      manana = `${primero.inicio} a ${medio}`;
+      tarde = `${medio} a ${primero.fin}`;
+    }
+    return [
+      { value: 'manana' as const, label: 'Por la mañana', horas: manana },
+      { value: 'tarde' as const, label: 'Por la tarde', horas: tarde },
+    ];
+  });
+
+  /** Unas horas: lo que cubren del horario y si se pueden pedir (lo mismo que revisa la API, ADR-096). */
+  readonly horas = computed<{ minutos: number | null; error: string | null } | null>(() => {
+    if (this.duracion() !== 'horas') return null;
+    const { horaDesde, horaHasta } = this.valor();
+    if (!horaDesde || !horaHasta) return { minutos: null, error: null };
+    if (horaDesde >= horaHasta) return { minutos: null, error: 'La hora de vuelta tiene que ser después de la hora de salida.' };
+    const h = this.horarioDia();
+    if (!h || h.fecha !== this.elegidos()?.desde || h.desde !== horaDesde || h.hasta !== horaHasta) return { minutos: null, error: null };
+    if (!h.bloques.length) return { minutos: null, error: h.feriado ? `Ese día es feriado (${h.feriado}): no hace falta permiso.` : 'Ese día no se trabaja según el horario.' };
+    const m = h.minutos ?? 0;
+    if (m === 0) return { minutos: 0, error: `Esas horas quedan fuera del horario de ese día (${this.horarioTexto()}).` };
+    if (m >= h.total) return { minutos: m, error: 'Esas horas cubren todo el horario de ese día: elige Día completo.' };
+    if (m > MAX_MINUTOS_POR_HORAS) return { minutos: m, error: 'Son más de 8 horas: elige Medio día o Día completo.' };
+    return { minutos: m, error: null };
+  });
+
+  /** Lo que dura se puede enviar: días o medio día siempre; unas horas, con su cuenta y sin error. */
+  readonly duracionValida = computed(() => {
+    const h = this.horas();
+    return !h || (!!h.minutos && !h.error);
+  });
+
   /** La anticipacion corre para quien pide su vacacion; RRHH que registra no la tiene. */
   readonly conAnticipacion = computed(() => this.que() === 'vacacion' && !this.altaDirecta() && !!this.anticipacion()?.desde);
 
@@ -255,6 +346,7 @@ export class PermisoNuevo implements OnInit {
   readonly bloqueada = computed(() => {
     if (this.esDinero()) return !this.dineroValido();
     if (this.esHorasExtra()) return !this.extraValida();
+    if (!this.duracionValida()) return true;
     const p = this.previa();
     if (this.registro()) return !!p?.aplica && (p.dias ?? 0) === 0;
     return (p?.bloqueos?.length ?? 0) > 0;
@@ -442,7 +534,17 @@ export class PermisoNuevo implements OnInit {
   readonly diasTexto = computed(() => {
     const sel = this.elegidos();
     if (!sel) return null;
-    if (sel.desde === sel.hasta) return diaCorto(sel.desde);
+    if (sel.desde === sel.hasta) {
+      const v = this.valor();
+      const d = this.duracion();
+      const texto = textoDuracion({
+        medioDia: d === 'medio',
+        mitad: v.mitad,
+        horaDesde: d === 'horas' ? v.horaDesde : null,
+        horaHasta: d === 'horas' ? v.horaHasta : null,
+      });
+      return texto ? `${diaCorto(sel.desde)} · ${texto}` : diaCorto(sel.desde);
+    }
     if (diasCorridos(sel.desde, sel.hasta, false) === 2) {
       const [a, b] = [diaCorto(sel.desde), diaCorto(sel.hasta)];
       // "Lun 6 oct" + "Mar 7 oct" -> "Lun 6 y Mar 7 oct" si es el mismo mes
@@ -459,7 +561,12 @@ export class PermisoNuevo implements OnInit {
   readonly total = computed(() => {
     const sel = this.elegidos();
     if (!sel) return null;
-    const medio = this.valor().medioDia && sel.desde === sel.hasta;
+    // Unas horas (ADR-096): las de su horario que cubren, sin el almuerzo.
+    if (this.duracion() === 'horas') {
+      const m = this.horas()?.minutos;
+      return m ? { texto: textoHoras(m), unidad: this.altaDirecta() ? 'de su horario' : 'de tu horario' } : null;
+    }
+    const medio = this.duracion() === 'medio';
     const h = this.habiles();
     const n = medio ? 0.5 : h && h.desde === sel.desde && h.hasta === sel.hasta ? h.n : diasLunesASabado(sel.desde, sel.hasta);
     return { texto: fmtDias(n), unidad: n === 0.5 ? 'día (medio día)' : n === 1 ? 'día hábil' : 'días hábiles' };
@@ -482,6 +589,7 @@ export class PermisoNuevo implements OnInit {
   readonly bs = bs;
 
   readonly diaCorto = diaCorto;
+  readonly textoHoras = textoHoras;
 
   async ngOnInit(): Promise<void> {
     // Desde "Vacaciones" se llega con el tipo (y, para RRHH, la persona) ya elegidos.
@@ -513,6 +621,7 @@ export class PermisoNuevo implements OnInit {
       .subscribe(() => {
         void this.actualizarPrevia();
         void this.actualizarHabiles();
+        void this.actualizarHorario();
       });
 
     try {
@@ -548,6 +657,7 @@ export class PermisoNuevo implements OnInit {
   elegirQue(q: Que): void {
     this.que.set(q);
     this.ajustarTipo();
+    this.sinHorasEnVacacion();
     // Los dias se piden para permiso y vacacion; anticipo y prestamo van por monto; horas extra, por un dia.
     const rango = this.form.controls.rango;
     if (this.esDinero() || this.esHorasExtra()) rango.clearValidators();
@@ -569,6 +679,19 @@ export class PermisoNuevo implements OnInit {
         if (!CALIFICACIONES.includes(c.value)) c.setValue('permiso_goce');
       } else c.setValue('permiso');
     }
+  }
+
+  /** Las vacaciones no van por horas (ADR-096): si se elige una, vuelve a día completo. */
+  private sinHorasEnVacacion(): void {
+    if (this.esVacacion() && this.form.controls.duracion.value === 'horas') this.form.controls.duracion.setValue('dias');
+  }
+
+  elegirDuracion(d: Duracion): void {
+    this.form.controls.duracion.setValue(d);
+  }
+
+  elegirMitad(m: 'manana' | 'tarde'): void {
+    this.form.controls.mitad.setValue(m);
   }
 
   elegirPista(v: string): void {
@@ -666,6 +789,33 @@ export class PermisoNuevo implements OnInit {
     }
   }
 
+  /**
+   * El horario del día elegido y, con unas horas, los minutos que cubren
+   * (ADR-096): solo con un día y medio día o unas horas.
+   */
+  async actualizarHorario(): Promise<void> {
+    const v = this.form.getRawValue();
+    const sel = this.elegidos();
+    if (this.esDinero() || this.esHorasExtra() || !sel || sel.desde !== sel.hasta || this.duracion() === 'dias') return;
+    const horas = this.duracion() === 'horas' && v.horaDesde && v.horaHasta && v.horaDesde < v.horaHasta;
+    const actual = this.horarioDia();
+    const desde = horas ? v.horaDesde : '';
+    const hasta = horas ? v.horaHasta : '';
+    // El horario es de la persona elegida: RRHH puede cambiarla.
+    const empleadoId = this.esGestor() ? v.empleadoId : null;
+    if (actual && actual.fecha === sel.desde && actual.desde === desde && actual.hasta === hasta && actual.empleadoId === empleadoId) return;
+    try {
+      const r = await this.api.get<HorarioDiaDto>('/permisos/horas', {
+        fecha: sel.desde,
+        ...(horas ? { desde, hasta } : {}),
+        ...(empleadoId ? { empleadoId } : {}),
+      });
+      this.horarioDia.set({ ...r, desde, hasta, empleadoId });
+    } catch {
+      this.horarioDia.set(null);
+    }
+  }
+
   /** Permisos aprobados del mes visible (la capa del jefe en la agenda); un trabajador no la tiene. */
   private async cargarAusencias(): Promise<void> {
     void this.cargarNoLaborables();
@@ -693,7 +843,7 @@ export class PermisoNuevo implements OnInit {
           tipo: v.tipo,
           desde: iso(desde),
           hasta: iso(hasta),
-          medioDia: v.medioDia ? '1' : '0',
+          medioDia: this.duracion() === 'medio' ? '1' : '0',
           ...(this.esGestor() && v.empleadoId ? { empleadoId: v.empleadoId } : {}),
         }),
       );
@@ -743,6 +893,7 @@ export class PermisoNuevo implements OnInit {
 
   elegirTipo(valor: string): void {
     this.form.controls.tipo.setValue(valor);
+    this.sinHorasEnVacacion();
   }
 
   nombre(u: { nombreCompleto: string | null; email: string }): string {
@@ -769,7 +920,10 @@ export class PermisoNuevo implements OnInit {
         tipo: v.tipo,
         fechaDesde: iso(desde),
         fechaHasta: iso(hasta),
-        medioDia: v.medioDia,
+        // Lo que dura (ADR-096): medio día con su mitad, o unas horas.
+        medioDia: this.duracion() === 'medio',
+        ...(this.duracion() === 'medio' ? { mitad: v.mitad } : {}),
+        ...(this.duracion() === 'horas' ? { horaDesde: v.horaDesde, horaHasta: v.horaHasta } : {}),
         motivo: v.motivo.trim(),
         ...(v.tipo === 'permiso' && this.pista() ? { pista: this.pista() } : {}),
         ...(this.esGestor() && v.empleadoId ? { empleadoId: v.empleadoId } : {}),
@@ -889,6 +1043,16 @@ export class PermisoNuevo implements OnInit {
 
 function bs(n: number): string {
   return `Bs ${n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** La mitad de un bloque ('HH:MM'), como la parte el motor para el medio día de un solo bloque. */
+function mitadDelBloque(inicio: string, fin: string): string {
+  const min = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+  const a = min(inicio);
+  let b = min(fin);
+  if (b <= a) b += 1440;
+  const m = Math.round((a + b) / 2) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 }
 
 function mesDe(d: Date): { a: number; m: number } {

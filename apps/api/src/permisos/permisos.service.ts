@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { tiene } from '@asistencia/shared';
+import { minutosCubiertos, ventanaDeHoras } from '@asistencia/domain';
 import type { EstadoPermiso, Prisma, TipoPermiso } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { TIPOS_QUE_DESCUENTAN, VacacionesService } from '../vacaciones/vacaciones.service';
@@ -24,6 +25,10 @@ export interface CorreccionInput {
   fechaDesde?: string;
   fechaHasta?: string;
   medioDia?: boolean;
+  /** Lo que dura (ADR-096): si llega uno de estos o `medioDia`, se reemplaza la duracion entera. */
+  mitad?: Mitad | null;
+  horaDesde?: string | null;
+  horaHasta?: string | null;
   motivo?: string;
   /** Por que se corrige: obligatorio, es lo que se lee despues en la hoja. */
   razon: string;
@@ -55,6 +60,11 @@ export interface SolicitudInput {
   fechaDesde: string;
   fechaHasta: string;
   medioDia: boolean;
+  /** Con medio dia, la manana o la tarde (ADR-096). */
+  mitad?: Mitad;
+  /** Permiso por horas (ADR-096): 'HH:MM', las dos juntas. */
+  horaDesde?: string;
+  horaHasta?: string;
   motivo: string;
   /** rrhh/admin pueden registrar por otro empleado (alta directa) */
   empleadoId?: number;
@@ -65,6 +75,22 @@ export interface SolicitudInput {
   documento?: 'formulario' | 'cronica' | 'otro';
   documentoDetalle?: string;
 }
+
+/** La mitad del dia de un medio dia (ADR-096). */
+export type Mitad = 'manana' | 'tarde';
+
+/** Lo que dura un permiso (ADR-096): dias, medio dia con su mitad, o unas horas. */
+interface Duracion {
+  medioDia: boolean;
+  mitad: Mitad | null;
+  horaDesde: string | null;
+  horaHasta: string | null;
+  /** Los minutos del horario que cubre un permiso por horas. */
+  minutos: number | null;
+}
+
+/** Un permiso por horas es de hasta una jornada de la planilla: 8 horas (ADR-096). */
+const MAX_MINUTOS_POR_HORAS = 8 * 60;
 
 const INCLUIR = {
   empleado: {
@@ -138,6 +164,7 @@ export class PermisosService {
     if (altaDirecta && input.tipo === 'permiso') {
       throw new BadRequestException('Al registrar por otra persona, elige el tipo: con goce, sin goce, licencia médica, a cuenta de vacación u otro');
     }
+    const duracion = await this.duracion(u.empresaId, empleadoId, input.tipo, input.fechaDesde, input.fechaHasta, input);
     let avisosVacacion: string[] = [];
     if (TIPOS_QUE_DESCUENTAN.includes(input.tipo)) {
       const previa = await this.vacaciones.previa(u, {
@@ -145,7 +172,7 @@ export class PermisosService {
         tipo: input.tipo,
         desde: input.fechaDesde,
         hasta: input.fechaHasta,
-        medioDia: input.medioDia,
+        medioDia: duracion.medioDia,
       });
       if (previa.aplica) {
         // RRHH que registra una vacacion que ya paso (o ya autorizo en papel)
@@ -177,7 +204,7 @@ export class PermisosService {
         tipo: input.tipo,
         fechaDesde: fecha(input.fechaDesde),
         fechaHasta: fecha(input.fechaHasta),
-        medioDia: input.medioDia,
+        ...duracion,
         motivo: input.motivo,
         pista: input.tipo === 'permiso' ? (input.pista ?? null) : null,
         tipoPedido: input.tipo,
@@ -234,10 +261,69 @@ export class PermisosService {
    * y un martes a martes no cuenta el domingo.
    */
   private async conHabiles<
-    T extends { empleadoId: number; tipo: TipoPermiso; fechaDesde: Date; fechaHasta: Date; medioDia: boolean },
+    T extends { empleadoId: number; tipo: TipoPermiso; fechaDesde: Date; fechaHasta: Date; medioDia: boolean; horaDesde: string | null },
   >(empresaId: number, lista: T[]): Promise<Array<T & { diasHabiles: number | null }>> {
     const h = await this.vacaciones.habilesDe(empresaId, lista);
-    return lista.map((p, i) => ({ ...p, diasHabiles: h[i] ?? 0 }));
+    // Un permiso por horas no suma dias: se cuenta en horas (`minutos`, ADR-096).
+    return lista.map((p, i) => ({ ...p, diasHabiles: p.horaDesde ? 0 : (h[i] ?? 0) }));
+  }
+
+  /**
+   * El horario de un dia de una persona y, con `desde` y `hasta`, los minutos
+   * de ese horario que cubre un permiso por horas (ADR-096). RRHH pregunta por
+   * cualquiera; los demas, solo por si mismos.
+   */
+  async horasDelDia(u: UsuarioSesion, input: { fecha: string; desde?: string; hasta?: string; empleadoId?: number }) {
+    const empleadoId = tiene(u, 'permisos.gestionar') && input.empleadoId ? input.empleadoId : u.empleadoId;
+    if (!empleadoId) throw new BadRequestException('Tu cuenta no esta vinculada a un empleado');
+    const h = await this.reportes.horarioDelDia(u.empresaId, empleadoId, input.fecha);
+    const total = minutosCubiertos(h.bloques, { desdeMin: 0, hastaMin: 3 * 1440 });
+    const minutos =
+      input.desde && input.hasta && input.desde < input.hasta && h.bloques.length
+        ? minutosCubiertos(h.bloques, ventanaDeHoras(h.bloques, input.desde, input.hasta))
+        : null;
+    return { fecha: input.fecha, turno: h.turno, feriado: h.feriado, bloques: h.bloques, total, minutos };
+  }
+
+  /**
+   * Revisa y completa lo que dura un permiso (ADR-096). El medio dia guarda
+   * su mitad; las versiones viejas de la app no la mandan y queda null, que
+   * cubre el dia entero como antes. Unas horas: un solo dia, nunca vacacion,
+   * dentro del horario de ese dia y sin taparlo entero; se guardan los minutos
+   * del horario que cubren, sin el almuerzo.
+   */
+  private async duracion(
+    empresaId: number,
+    empleadoId: number,
+    tipo: TipoPermiso,
+    desde: string,
+    hasta: string,
+    d: { medioDia: boolean; mitad?: Mitad | null; horaDesde?: string | null; horaHasta?: string | null },
+  ): Promise<Duracion> {
+    if (!d.horaDesde || !d.horaHasta) {
+      const medio = d.medioDia && desde === hasta;
+      return { medioDia: d.medioDia, mitad: medio ? (d.mitad ?? null) : null, horaDesde: null, horaHasta: null, minutos: null };
+    }
+    if (d.medioDia) throw new BadRequestException('Elige medio día o unas horas, no las dos');
+    if (desde !== hasta) throw new BadRequestException('Un permiso por horas es de un solo día');
+    if (tipo === 'vacacion' || tipo === 'a_cuenta_vacacion') {
+      throw new BadRequestException('Las vacaciones no se piden por horas: elige el día entero o medio día');
+    }
+    if (d.horaDesde >= d.horaHasta) throw new BadRequestException('La hora de vuelta tiene que ser después de la hora de salida');
+    const h = await this.reportes.horarioDelDia(empresaId, empleadoId, desde);
+    if (!h.bloques.length) {
+      throw new BadRequestException(h.feriado ? `Ese día es feriado (${h.feriado}): no hace falta permiso` : 'Ese día no se trabaja según el horario: no hace falta permiso');
+    }
+    const horario = h.bloques.map((b) => `${b.inicio} a ${b.fin}`).join(' y ');
+    const minutos = minutosCubiertos(h.bloques, ventanaDeHoras(h.bloques, d.horaDesde, d.horaHasta));
+    if (minutos === 0) throw new BadRequestException(`Esas horas quedan fuera del horario de ese día (${horario})`);
+    if (minutos >= minutosCubiertos(h.bloques, { desdeMin: 0, hastaMin: 3 * 1440 })) {
+      throw new BadRequestException(`Esas horas cubren todo el horario de ese día (${horario}): pide el día entero`);
+    }
+    if (minutos > MAX_MINUTOS_POR_HORAS) {
+      throw new BadRequestException('Un permiso por horas es de hasta 8 horas: para más, pide medio día o el día entero');
+    }
+    return { medioDia: false, mitad: null, horaDesde: d.horaDesde, horaHasta: d.horaHasta, minutos };
   }
 
   /**
@@ -356,7 +442,7 @@ export class PermisosService {
    */
   private async calificar(
     u: UsuarioSesion,
-    permiso: { id: number; tipo: TipoPermiso; empleadoId: number; fechaDesde: Date; fechaHasta: Date; medioDia: boolean },
+    permiso: { id: number; tipo: TipoPermiso; empleadoId: number; fechaDesde: Date; fechaHasta: Date; medioDia: boolean; horaDesde: string | null },
     calificacion?: Calificacion,
   ): Promise<TipoPermiso> {
     if (permiso.tipo === 'vacacion') {
@@ -368,6 +454,9 @@ export class PermisosService {
         throw new BadRequestException('Califica el permiso antes de aprobarlo: con goce, sin goce, licencia médica, a cuenta de vacación u otro');
       }
       return permiso.tipo;
+    }
+    if (calificacion === 'a_cuenta_vacacion' && permiso.horaDesde) {
+      throw new BadRequestException('Un permiso por horas no va a cuenta de vacación: elige con goce, sin goce, licencia médica u otro');
     }
     if (calificacion === 'a_cuenta_vacacion' && permiso.tipo !== 'a_cuenta_vacacion') {
       const previa = await this.vacaciones.previa(u, {
@@ -915,10 +1004,27 @@ export class PermisosService {
       antes[campo] = viejo;
       despues[campo] = nuevo;
     };
+    // Lo que dura (ADR-096): si se toca, llega entero; si no, se revisa igual
+    // con el tipo y las fechas nuevas (un permiso por horas recalcula sus minutos).
+    const tocaDuracion = input.medioDia !== undefined || input.mitad !== undefined || input.horaDesde !== undefined;
+    const duracion = await this.duracion(
+      u.empresaId,
+      permiso.empleadoId,
+      input.tipo ?? permiso.tipo,
+      desde,
+      hasta,
+      tocaDuracion
+        ? { medioDia: input.medioDia ?? input.mitad != null, mitad: input.mitad ?? null, horaDesde: input.horaDesde ?? null, horaHasta: input.horaHasta ?? null }
+        : { medioDia: permiso.medioDia, mitad: permiso.mitad as Mitad | null, horaDesde: permiso.horaDesde, horaHasta: permiso.horaHasta },
+    );
     anotar('tipo', permiso.tipo, input.tipo);
     anotar('fechaDesde', iso(permiso.fechaDesde), input.fechaDesde);
     anotar('fechaHasta', iso(permiso.fechaHasta), input.fechaHasta);
-    anotar('medioDia', permiso.medioDia, input.medioDia);
+    anotar('medioDia', permiso.medioDia, duracion.medioDia);
+    anotar('mitad', permiso.mitad, duracion.mitad);
+    anotar('horaDesde', permiso.horaDesde, duracion.horaDesde);
+    anotar('horaHasta', permiso.horaHasta, duracion.horaHasta);
+    anotar('minutos', permiso.minutos, duracion.minutos);
     anotar('motivo', permiso.motivo, input.motivo);
     if (Object.keys(despues).length === 0) {
       throw new BadRequestException('No hay ningun cambio que guardar');
@@ -932,7 +1038,7 @@ export class PermisosService {
         tipo: tipoFinal,
         desde,
         hasta,
-        medioDia: input.medioDia ?? permiso.medioDia,
+        medioDia: duracion.medioDia,
         excluirId: id,
         sinAnticipacion: true,
       });
@@ -962,7 +1068,7 @@ export class PermisosService {
         ...(input.tipo ? { tipo: input.tipo } : {}),
         ...(input.fechaDesde ? { fechaDesde: fecha(input.fechaDesde) } : {}),
         ...(input.fechaHasta ? { fechaHasta: fecha(input.fechaHasta) } : {}),
-        ...(input.medioDia !== undefined ? { medioDia: input.medioDia } : {}),
+        ...duracion,
         ...(input.motivo ? { motivo: input.motivo } : {}),
       },
       include: INCLUIR,

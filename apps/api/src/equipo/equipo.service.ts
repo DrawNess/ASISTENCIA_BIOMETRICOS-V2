@@ -225,6 +225,10 @@ function personaDe(e: EmpleadoReporte, d: DiaReporte | undefined, fecha: string,
   else if (d.permiso) {
     estado = d.permisoTipo === 'vacacion' || d.permisoTipo === 'a_cuenta_vacacion' ? 'vacacion' : 'permiso';
     motivo = etiquetaPermiso(d.permisoTipo);
+  } else if (d.permisoParcial && esHoy && ahora >= minutosDe(d.permisoParcial.desde) && ahora < minutosDe(d.permisoParcial.hasta)) {
+    // Medio dia o permiso por horas (ADR-096): solo mientras dura; antes y despues, el dia normal.
+    estado = d.permisoTipo === 'vacacion' || d.permisoTipo === 'a_cuenta_vacacion' ? 'vacacion' : 'permiso';
+    motivo = `${etiquetaPermiso(d.permisoTipo)} hasta las ${d.permisoParcial.hasta}`;
   } else if (marcas.entrada) estado = marcas.salida ? 'salio' : d.retrasoMin > 0 ? 'tarde' : 'aTiempo';
   else if (fecha > hoy || (esHoy && ent !== null && ahora < minutosDe(ent))) estado = 'programado';
   else estado = 'sinMarcar';

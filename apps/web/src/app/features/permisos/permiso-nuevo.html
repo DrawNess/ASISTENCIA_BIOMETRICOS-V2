@@ -300,7 +300,7 @@
             }
           </div>
         } @else {
-        <!-- ③ Dias: un rango (la API guarda desde-hasta) y el medio dia de siempre -->
+        <!-- ③ Dias: un rango (la API guarda desde-hasta); con un solo dia, medio dia o unas horas (ADR-096) -->
         <div class="pn-paso">
           <div class="pn-paso-titulo">
             <b>3</b>¿Qué días?<span class="pn-paso-nota">Toca el primer y el último día</span>
@@ -399,12 +399,49 @@
               } @else {
                 <span class="pn-ayuda">Todavía no elegiste días.</span>
               }
-              <label class="pn-sw">
-                <input type="checkbox" formControlName="medioDia" />
-                <span aria-hidden="true"></span>
-                <strong>Es medio día</strong>
-              </label>
-              <span class="pn-ayuda">Cuenta como medio día solo si eliges un día.</span>
+              @if (unDia()) {
+                <span class="pn-ayuda" id="pn-cuanto">¿Cuánto tiempo?</span>
+                <div class="pn-seg" role="radiogroup" aria-labelledby="pn-cuanto">
+                  @for (o of opcionesDuracion(); track o.value) {
+                    <button type="button" role="radio" [attr.aria-checked]="duracion() === o.value" (click)="elegirDuracion(o.value)">
+                      {{ o.label }}
+                    </button>
+                  }
+                </div>
+                @if (duracion() === 'medio') {
+                  <div class="pn-seg pn-seg-dos" role="radiogroup" aria-label="Qué mitad del día">
+                    @for (m of mitades(); track m.value) {
+                      <button type="button" role="radio" [attr.aria-checked]="valor().mitad === m.value" (click)="elegirMitad(m.value)">
+                        {{ m.label }}
+                        @if (m.horas) {
+                          <small>{{ m.horas }}</small>
+                        }
+                      </button>
+                    }
+                  </div>
+                } @else if (duracion() === 'horas') {
+                  <div class="pn-horas">
+                    <label>
+                      <span>Sale a las</span>
+                      <input type="time" step="300" formControlName="horaDesde" />
+                    </label>
+                    <label>
+                      <span>Vuelve a las</span>
+                      <input type="time" step="300" formControlName="horaHasta" />
+                    </label>
+                  </div>
+                  @if (horas()?.error; as error) {
+                    <span class="pn-error">{{ error }}</span>
+                  } @else if (horas()?.minutos; as m) {
+                    <span class="pn-ayuda">Son <strong>{{ textoHoras(m) }}</strong> de {{ p?.yo === false ? 'su' : 'tu' }} horario, sin el almuerzo.</span>
+                  }
+                  @if (horarioTexto(); as h) {
+                    <span class="pn-ayuda">{{ p?.yo === false ? 'Su' : 'Tu' }} horario ese día: {{ h }}.</span>
+                  }
+                }
+              } @else if (elegidos()) {
+                <span class="pn-ayuda">Para pedir medio día o unas horas, elige un solo día.</span>
+              }
               @if (form.controls.rango.touched && form.controls.rango.invalid) {
                 <span class="pn-error">Elige al menos un día.</span>
               }

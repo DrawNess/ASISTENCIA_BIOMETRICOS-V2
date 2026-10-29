@@ -24,6 +24,8 @@ import {
   haceCuanto,
   pillEstado,
   rangoFechas,
+  cuandoPermiso,
+  duracionPermiso,
   type EstiloTipo,
   type Pill,
 } from './permiso-vista';
@@ -55,6 +57,11 @@ export interface PermisoDto {
   fechaDesde: string;
   fechaHasta: string;
   medioDia: boolean;
+  /** Medio dia: la manana o la tarde; permiso por horas: de que hora a que hora (ADR-096). */
+  mitad?: string | null;
+  horaDesde?: string | null;
+  horaHasta?: string | null;
+  minutos?: number | null;
   /** Vacaciones: los dias habiles que descuenta (ADR-060). null en los demas tipos. */
   diasHabiles?: number | null;
   motivo: string;
@@ -397,12 +404,14 @@ export class Permisos implements OnInit {
 
   /** Por aprobar: qué pide. */
   pedido(p: PermisoDto): string {
+    // Un permiso por horas dice sus horas (ADR-096): no suma dias.
+    if (p.horaDesde) return `${cuandoPermiso(p)} · ${duracionPermiso(p)}`;
     // Todas las solicitudes se cuentan en dias habiles (ADR-060, ADR-085); los corridos quedan de respaldo.
     if (p.diasHabiles !== undefined && p.diasHabiles !== null) {
       const n = p.diasHabiles;
-      return `${rangoFechas(p.fechaDesde, p.fechaHasta)} · ${dias(n)} ${n === 1 ? 'día hábil' : 'días hábiles'}`;
+      return `${cuandoPermiso(p)} · ${dias(n)} ${n === 0.5 ? 'día (medio día)' : n === 1 ? 'día hábil' : 'días hábiles'}`;
     }
-    return `${rangoFechas(p.fechaDesde, p.fechaHasta)} · ${duracion(diasCorridos(p.fechaDesde, p.fechaHasta, p.medioDia))}`;
+    return `${cuandoPermiso(p)} · ${duracion(diasCorridos(p.fechaDesde, p.fechaHasta, p.medioDia))}`;
   }
 
   /** Por aprobar: desde cuándo espera en la etapa actual. */

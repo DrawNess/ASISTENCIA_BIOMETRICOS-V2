@@ -90,6 +90,11 @@ export interface DiaReporteDto {
   permiso: boolean;
   permisoTipo: string | null;
   permisoId: number | null;
+  /**
+   * Medio día o permiso por horas (ADR-096): el día sigue laborable (`permiso` en false) y esto
+   * es lo que cubre. `cubreLaEntrada`: empieza con la jornada.
+   */
+  permisoParcial?: { desde: string; hasta: string; mitad: 'manana' | 'tarde' | null; horas: number; cubreLaEntrada: boolean } | null;
   nMarcas: number;
   asignaciones: Array<{ rol: string; esperado: string; marca: string | null }>;
   huerfanas: string[];
@@ -114,6 +119,8 @@ export interface ResumenDto {
   diasConMarca: number;
   faltas: number;
   permisosDias: number;
+  /** Horas de permisos por horas (ADR-096). */
+  permisosHoras?: number;
   horasTrabajadas: number;
   retrasoCantidad: number;
   retrasoMinutos: number;

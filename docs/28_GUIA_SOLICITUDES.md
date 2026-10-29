@@ -9,7 +9,7 @@ préstamos y horas extra. Se entra por **Solicitudes** en el menú (antes
 
 | Qué | Cómo se pide | Quién aprueba | Qué decide RR.HH. |
 |---|---|---|---|
-| **Permiso** | Días con dos toques, medio día, motivo y una pista: salud, trámite, familiar o personal | El jefe (por la cadena de mando) y RR.HH. | **El tipo**, al aprobar: con goce, sin goce, licencia médica, a cuenta de vacación u otro |
+| **Permiso** | Días con dos toques; con un día, medio día (mañana o tarde) o unas horas; motivo y una pista: salud, trámite, familiar o personal | El jefe (por la cadena de mando) y RR.HH. | **El tipo**, al aprobar: con goce, sin goce, licencia médica, a cuenta de vacación (no si es por horas) u otro |
 | **Vacaciones** | Días con dos toques, con **3 días hábiles de anticipación** | El jefe y RR.HH. | Nada más: es vacación |
 | **Anticipo** | Monto y motivo, hasta el tope | Solo RR.HH. | — |
 | **Préstamo** | Monto, de 2 a 12 cuotas mensuales y motivo, hasta el tope | Solo RR.HH. | — |
@@ -38,7 +38,13 @@ préstamos y horas extra. Se entra por **Solicitudes** en el menú (antes
 - En el calendario, los días que no se trabajan (domingo, feriados y los
   libres de tu horario) se ven en gris; se pueden dejar dentro del rango, pero
   no cuentan. El total del resumen y las listas dicen "días hábiles".
-- Medio día vale 0,5 y solo se puede elegir con un día.
+- Medio día vale 0,5 y solo se puede elegir con un día. Se elige la mañana
+  o la tarde: la otra mitad se trabaja y cuenta como siempre (ADR-096).
+- **Unas horas** (solo permisos, un día, hasta 8 h): cuentan las horas de tu
+  horario que caen dentro, sin el almuerzo. No suman días; las listas dicen
+  "de 16:00 a 18:30 · 2 h 30 min". Si RR.HH. lo califica sin goce, esas horas
+  se descuentan del básico en la planilla (básico ÷ 240 por hora, contrato E7
+  con el ERP).
 
 ## Vacaciones: con planificación
 

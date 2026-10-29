@@ -82,6 +82,16 @@ decisiones están en el ADR-061.
 
    Si la boleta del ERP restó otros días, la app lo avisa en amarillo. Con
    un ERP que todavía no los resta solo, los resta RRHH en la planilla.
+5. **Mira las horas sin goce** (ADR-096): los permisos sin goce por horas
+   ("de 16:00 a 18:30"). Estos sí van con "Mandar a la planilla", porque el
+   ERP no tiene licencias por horas (contrato E7, el mes entero de cada
+   persona; cada envío reemplaza el anterior). La boleta los guarda en
+   "Horas sin goce" y descuenta del básico cada hora (básico ÷ 240): baja el
+   total ganado, los aportes y el RC-IVA. Se cuentan con los mismos cruces
+   que los días: el día 31 no, un día ya entero sin goce no, y un medio día
+   sin goce deja como mucho 4 h. Si la boleta restó otras horas, se avisa
+   igual que con los días. Con un ERP sin esa parte, "Mandar" avisa "Este ERP
+   todavía no recibe horas sin goce" y manda lo demás.
 5. **"Mandar a la planilla del ERP".** Va un descuento por persona y
    concepto, con fecha del último día del mes:
    - "Descuento por atrasos";
@@ -117,8 +127,8 @@ decisiones están en el ADR-061.
     cambio no se pudo hacer, y la boleta sigue abierta. Vuelve a mandar;
   - "Una boleta salió sin la sanción": la boleta se confirmó sin el
     descuento por atrasos o faltas que decidió RR.HH.;
-  - "Días sin goce distintos": la boleta restó otros días sin goce que la
-    app. Revísalo antes de confirmar la planilla.
+  - "Días u horas sin goce distintos": la boleta restó otros días u horas
+    sin goce que la app. Revísalo antes de confirmar la planilla.
 - **Un anticipo cuyo estado de cuenta no cuadra** no se manda: queda con
   error hasta revisarlo en su página.
 

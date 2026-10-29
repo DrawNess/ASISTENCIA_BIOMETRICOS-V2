@@ -1,3 +1,5 @@
+import { esPorHoras, textoDuracion, textoHoras } from '@asistencia/shared';
+
 /**
  * Piezas de vista de Permisos v2 (maqueta-permisos.html y
  * maqueta-permisos-detalle.html), compartidas por la lista y el detalle:
@@ -90,6 +92,30 @@ export function rangoFechas(desde: string, hasta: string): string {
 export function diasCorridos(desde: string, hasta: string, medioDia: boolean): number {
   const dias = Math.round((Date.parse(hasta.slice(0, 10)) - Date.parse(desde.slice(0, 10))) / 86_400_000) + 1;
   return medioDia && dias === 1 ? 0.5 : dias;
+}
+
+/** Lo que hace falta de un permiso para decir cuánto dura (ADR-096). */
+export interface PermisoDuracion {
+  fechaDesde: string;
+  fechaHasta: string;
+  medioDia: boolean;
+  mitad?: string | null;
+  horaDesde?: string | null;
+  horaHasta?: string | null;
+  minutos?: number | null;
+}
+
+/** "28 oct 2026 · de 16:00 a 18:30", "28 oct 2026 · medio día por la tarde" o "6 – 18 sep 2026". */
+export function cuandoPermiso(p: PermisoDuracion): string {
+  const fechas = rangoFechas(p.fechaDesde, p.fechaHasta);
+  const extra = textoDuracion(p);
+  return extra && p.fechaDesde.slice(0, 10) === p.fechaHasta.slice(0, 10) ? `${fechas} · ${extra}` : fechas;
+}
+
+/** Cuánto dura, corto: "2 h 30 min" un permiso por horas; "medio día" o "3 días" (corridos) los demás. */
+export function duracionPermiso(p: PermisoDuracion): string {
+  if (esPorHoras(p)) return p.minutos ? textoHoras(p.minutos) : `de ${p.horaDesde} a ${p.horaHasta}`;
+  return duracion(diasCorridos(p.fechaDesde, p.fechaHasta, p.medioDia));
 }
 
 /** "medio día", "1 día", "13 días" */
@@ -191,4 +217,14 @@ export function enLetras(n: number): string {
 export function duracionFormal(dias: number): string {
   if (dias === 0.5) return 'Medio día';
   return `${dias} (${enLetras(dias)}) ${dias === 1 ? 'día' : 'días'}`;
+}
+
+/** "2 (dos) horas y 30 (treinta) minutos", "45 (cuarenta y cinco) minutos": la hoja impresa de un permiso por horas (ADR-096). */
+export function horasFormal(minutos: number): string {
+  const h = Math.floor(minutos / 60);
+  const m = Math.round(minutos % 60);
+  // "Hora" es femenino: "1 (una) hora"; "un" queda para "1 (un) minuto".
+  const horas = h ? `${h} (${h === 1 ? 'una' : enLetras(h)}) ${h === 1 ? 'hora' : 'horas'}` : '';
+  const mins = m ? `${m} (${enLetras(m)}) ${m === 1 ? 'minuto' : 'minutos'}` : '';
+  return [horas, mins].filter(Boolean).join(' y ') || '0 minutos';
 }

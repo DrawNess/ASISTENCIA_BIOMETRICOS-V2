@@ -76,6 +76,8 @@ export interface ColectivaInput {
   desde: string;
   hasta: string;
   medioDia: boolean;
+  /** Con medio dia de un solo dia, la manana o la tarde (ADR-096): el resto del dia se trabaja. */
+  mitad?: 'manana' | 'tarde';
   motivo: string;
   comunicado: string;
   /** Vacio = toda la empresa. */
@@ -947,6 +949,7 @@ export class VacacionesService {
     if (!entran.length) throw new BadRequestException('Nadie entra en esta vacación colectiva');
     const db = this.prisma.client;
     const ahora = new Date();
+    const mitad = input.medioDia && input.desde === input.hasta ? (input.mitad ?? null) : null;
     const colectiva = await db.$transaction(async (tx) => {
       const c = await tx.vacacionColectiva.create({
         data: {
@@ -954,6 +957,7 @@ export class VacacionesService {
           fechaDesde: new Date(`${input.desde}T00:00:00Z`),
           fechaHasta: new Date(`${input.hasta}T00:00:00Z`),
           medioDia: input.medioDia,
+          mitad,
           motivo: input.motivo.trim(),
           comunicado: input.comunicado.trim(),
           sucursalIds: input.sucursalIds,
@@ -968,6 +972,7 @@ export class VacacionesService {
           fechaDesde: c.fechaDesde,
           fechaHasta: c.fechaHasta,
           medioDia: input.medioDia,
+          mitad,
           motivo: `Vacación colectiva: ${c.motivo}`,
           estado: 'aprobado' as const,
           solicitadoPorId: u.id,
@@ -984,6 +989,7 @@ export class VacacionesService {
       desde: input.desde,
       hasta: input.hasta,
       medioDia: input.medioDia,
+      mitad,
       motivo: input.motivo,
       comunicado: input.comunicado,
       sucursalIds: input.sucursalIds,
@@ -1021,6 +1027,7 @@ export class VacacionesService {
       desde: iso(c.fechaDesde),
       hasta: iso(c.fechaHasta),
       medioDia: c.medioDia,
+      mitad: c.mitad,
       motivo: c.motivo,
       comunicado: c.comunicado,
       alcance: c.sucursalIds.length ? c.sucursalIds.map((id) => codigo.get(id) ?? `#${id}`) : null,

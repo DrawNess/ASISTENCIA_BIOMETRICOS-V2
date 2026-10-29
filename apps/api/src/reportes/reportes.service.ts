@@ -1,12 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import {
   calcularDia,
+  eventosConPermiso,
   eventosDeBloques,
+  minutosCubiertos,
   resumirPeriodo,
+  ventanaDeHoras,
+  ventanaMedioDia,
+  type Bloque,
   type DiaCalculado,
   type MarcaDia,
+  type PermisoDelDia,
   type ReglasDia,
   type ResumenPeriodo,
+  type VentanaPermiso,
   MOTOR_VERSION,
 } from '@asistencia/domain';
 import type { HorarioSemanal, HorarioSemanalDia, Turno, TurnoBloque } from '@asistencia/db';
@@ -39,6 +46,19 @@ export interface DiaReporte {
   permisoTipo: string | null;
   /** Para abrir la solicitud que lo respalda desde la ficha. */
   permisoId: number | null;
+  /**
+   * Un permiso de medio dia o por horas (ADR-096): el dia sigue laborable
+   * (`permiso` en false) y esto es lo que cubre, para mostrarlo: de que hora a
+   * que hora ('HH:MM'), la mitad si es medio dia y las horas del horario.
+   * `cubreLaEntrada`: empieza con la jornada, asi que no haber llegado todavia no es faltar.
+   */
+  permisoParcial: {
+    desde: string;
+    hasta: string;
+    mitad: 'manana' | 'tarde' | null;
+    horas: number;
+    cubreLaEntrada: boolean;
+  } | null;
   asignaciones: Array<{ rol: string; esperado: string; marca: string | null }>;
   huerfanas: string[];
   /**
@@ -182,6 +202,38 @@ export class ReportesService {
     max: string,
     modo: 'horario' | 'lunes_viernes',
   ): Promise<(empleadoId: number, fecha: string) => boolean> {
+    const { porId, ctx, feriados } = await this.horarios(empresaId, ids, min, max);
+    return (empleadoId, f) => {
+      const emp = porId.get(empleadoId);
+      if (!emp || feriados.has(f)) return false;
+      if (modo === 'lunes_viernes') return diaSemanaLunes0(f) < 5;
+      return turnoDelDia(emp, f, ctx) !== null;
+    };
+  }
+
+  /**
+   * El horario de una persona un dia (ADR-096): el turno y sus bloques, o
+   * ninguno si ese dia no trabaja o es feriado. Con esto se cuentan las horas
+   * de un permiso por horas y la web y la app muestran el horario al pedirlo.
+   */
+  async horarioDelDia(
+    empresaId: number,
+    empleadoId: number,
+    fecha: string,
+  ): Promise<{ turno: string | null; bloques: Bloque[]; feriado: string | null }> {
+    const { porId, ctx, feriados } = await this.horarios(empresaId, [empleadoId], fecha, fecha);
+    const emp = porId.get(empleadoId);
+    const feriado = feriados.get(fecha) ?? null;
+    const turno = emp && feriado === null ? turnoDelDia(emp, fecha, ctx) : null;
+    return {
+      turno: turno?.nombre ?? null,
+      bloques: turno ? turno.bloques.map((b) => ({ inicio: b.horaInicio, fin: b.horaFin })) : [],
+      feriado,
+    };
+  }
+
+  /** Los horarios de unas personas y los feriados entre `min` y `max`. */
+  private async horarios(empresaId: number, ids: number[], min: string, max: string) {
     const db = this.prisma.client;
     const [empleados, horarios, patrones, defaultHorario, feriados] = await Promise.all([
       db.empleado.findMany({
@@ -212,18 +264,15 @@ export class ReportesService {
         },
       }),
     ]);
-    const porId = new Map(empleados.map((e) => [e.id, e]));
-    const ctx = {
+    const ctx: ContextoHorarios = {
       horarioPorId: new Map<number, HorarioCompleto>(horarios.map((h) => [h.id, h])),
       patronPorId: new Map(patrones.map((p) => [p.id, p])),
       defaultHorario,
     };
-    const feriado = new Set(feriados.map((f) => isoFecha(f.fecha)));
-    return (empleadoId, f) => {
-      const emp = porId.get(empleadoId);
-      if (!emp || feriado.has(f)) return false;
-      if (modo === 'lunes_viernes') return diaSemanaLunes0(f) < 5;
-      return turnoDelDia(emp, f, ctx) !== null;
+    return {
+      porId: new Map(empleados.map((e) => [e.id, e])),
+      ctx,
+      feriados: new Map(feriados.map((f) => [isoFecha(f.fecha), f.nombre])),
     };
   }
 
@@ -346,7 +395,7 @@ export class ReportesService {
 
     const reporte = empleados.map((emp) => {
       const dias: DiaReporte[] = [];
-      const diasCalc: Array<DiaCalculado & { permiso?: boolean }> = [];
+      const diasCalc: Array<DiaCalculado & PermisoDelDia> = [];
 
       const marcasDelEmp = marcasEmp.get(emp.id) ?? [];
 
@@ -354,12 +403,8 @@ export class ReportesService {
         const turno = turnoDelDia(emp, fecha, { horarioPorId, patronPorId, defaultHorario });
 
         const reglasDia = this.reglasDelDia(reglas, fecha, emp.id, emp.sucursalId);
-        const eventos = turno
-          ? eventosDeBloques(
-              turno.bloques.map((b) => ({ inicio: b.horaInicio, fin: b.horaFin })),
-              reglasDia,
-            )
-          : [];
+        const bloques = turno ? turno.bloques.map((b) => ({ inicio: b.horaInicio, fin: b.horaFin })) : [];
+        const eventosTurno = turno ? eventosDeBloques(bloques, reglasDia) : [];
         const feriadoInfo = feriadoPorFecha.get(fecha) ?? null;
         const feriadoNombre = feriadoInfo?.nombre ?? null;
         // Se guarda el permiso entero (no solo el booleano) para poder
@@ -371,8 +416,17 @@ export class ReportesService {
               isoFecha(p.fechaDesde) <= fecha &&
               isoFecha(p.fechaHasta) >= fecha,
           ) ?? null;
-        const conPermiso = permisoDelDia !== null;
-        // Asignar marcas a esta jornada por su ventana (soporta cruce de medianoche)
+        // Un medio dia (con su mitad) o un permiso por horas cubre solo parte del
+        // dia (ADR-096): se espera lo que queda del horario. Si tapa todo el
+        // horario, cuenta como un permiso del dia entero.
+        const ventana = permisoDelDia && bloques.length ? ventanaDelPermiso(permisoDelDia, bloques) : null;
+        const eventosParcial = ventana ? eventosConPermiso(bloques, ventana, reglasDia) : [];
+        const parcial = ventana !== null && eventosParcial.length > 0;
+        const conPermiso = permisoDelDia !== null && !parcial;
+        const eventos = parcial ? eventosParcial : eventosTurno;
+        // Asignar marcas a esta jornada por su ventana (soporta cruce de medianoche).
+        // La ventana es la del horario entero: las marcas de lo que cubre el
+        // permiso tambien son de este dia.
         const base = Date.parse(`${fecha}T00:00:00Z`);
         const marcasDia: MarcaDia[] = [];
         const delCelular: DiaReporte['delCelular'] = [];
@@ -380,12 +434,12 @@ export class ReportesService {
           if (m.movil)
             delCelular.push({ hora: m.punchLocal.toISOString().slice(11, 19), ...m.movil });
         };
-        if (turno && eventos.length > 0) {
-          const ventanaMax = Math.max(...eventos.map((e) => e.ventanaMin));
+        if (turno && eventosTurno.length > 0) {
+          const ventanaMax = Math.max(...eventosTurno.map((e) => e.ventanaMin));
           const inicio =
-            base + (Math.min(...eventos.map((e) => e.esperadoMin)) - ventanaMax) * 60_000;
+            base + (Math.min(...eventosTurno.map((e) => e.esperadoMin)) - ventanaMax) * 60_000;
           const finV =
-            base + (Math.max(...eventos.map((e) => e.esperadoMin)) + ventanaMax) * 60_000;
+            base + (Math.max(...eventosTurno.map((e) => e.esperadoMin)) + ventanaMax) * 60_000;
           for (const m of marcasDelEmp) {
             if (m.consumida) continue;
             const t = m.punchLocal.getTime();
@@ -413,6 +467,7 @@ export class ReportesService {
 
         const calc = calcularDia({
           eventos,
+          ...(parcial ? { eventosSinPermiso: eventosTurno } : {}),
           laborable: turno !== null,
           feriado: feriadoNombre !== null,
           permiso: conPermiso,
@@ -420,7 +475,13 @@ export class ReportesService {
           marcas: marcasDia,
           reglas: reglasDia,
         });
-        diasCalc.push({ ...calc, permiso: conPermiso });
+        const horasPermiso = parcial && ventana ? minutosCubiertos(bloques, ventana) / 60 : 0;
+        const porHoras = parcial && permisoDelDia?.horaDesde != null;
+        diasCalc.push({
+          ...calc,
+          permiso: conPermiso,
+          ...aportePermiso(permisoDelDia, parcial, porHoras ? (permisoDelDia?.minutos ?? horasPermiso * 60) / 60 : 0),
+        });
         dias.push({
           fecha,
           turnoNombre: turno?.nombre ?? null,
@@ -429,6 +490,16 @@ export class ReportesService {
           permiso: conPermiso,
           permisoTipo: permisoDelDia?.tipo ?? null,
           permisoId: permisoDelDia?.id ?? null,
+          permisoParcial:
+            parcial && ventana
+              ? {
+                  desde: minutosAHora(ventana.desdeMin),
+                  hasta: minutosAHora(ventana.hastaMin),
+                  mitad: porHoras ? null : (permisoDelDia?.mitad as 'manana' | 'tarde'),
+                  horas: Math.round(horasPermiso * 100) / 100,
+                  cubreLaEntrada: ventana.desdeMin <= (eventosTurno[0]?.esperadoMin ?? 0),
+                }
+              : null,
           nMarcas: calc.nMarcas,
           asignaciones: calc.eventos.map((e) => ({
             rol: e.rol,
@@ -593,4 +664,27 @@ function diaSemanaLunes0(fecha: string): number {
 function minutosAHora(min: number): string {
   const m = Math.round(min) % 1440;
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
+/** Lo que cubre un medio dia con su mitad o un permiso por horas (ADR-096); null si cubre el dia entero. */
+function ventanaDelPermiso(
+  p: { fechaDesde: Date; fechaHasta: Date; medioDia: boolean; mitad: string | null; horaDesde: string | null; horaHasta: string | null },
+  bloques: Bloque[],
+): VentanaPermiso | null {
+  if (p.horaDesde && p.horaHasta) return ventanaDeHoras(bloques, p.horaDesde, p.horaHasta);
+  const unDia = isoFecha(p.fechaDesde) === isoFecha(p.fechaHasta);
+  if (p.medioDia && unDia && (p.mitad === 'manana' || p.mitad === 'tarde')) return ventanaMedioDia(bloques, p.mitad);
+  return null;
+}
+
+/** Lo que suma un permiso al resumen del dia: dias (el medio dia vale 0,5) u horas (ADR-096). */
+function aportePermiso(
+  p: { fechaDesde: Date; fechaHasta: Date; medioDia: boolean; horaDesde: string | null } | null,
+  parcial: boolean,
+  horas: number,
+): PermisoDelDia {
+  if (!p) return {};
+  if (p.horaDesde) return parcial ? { permisoDias: 0, permisoHoras: horas } : { permisoDias: 1 };
+  const medio = p.medioDia && isoFecha(p.fechaDesde) === isoFecha(p.fechaHasta);
+  return { permisoDias: medio ? 0.5 : 1 };
 }

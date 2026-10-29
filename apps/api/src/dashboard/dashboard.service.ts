@@ -226,7 +226,8 @@ export class DashboardService {
               hoy.presentes += 1;
               suc.presentes += 1;
               area.presentes += 1;
-            } else if (d.permiso) {
+            } else if (d.permiso || d.permisoParcial?.cubreLaEntrada) {
+              // Con medio dia por la manana o permiso desde la entrada, todavia no le toca llegar (ADR-096).
               hoy.conPermiso += 1;
             } else {
               hoy.ausentes += 1;
@@ -376,7 +377,7 @@ export class DashboardService {
           entrada: d.asignaciones.find((a) => a.rol === 'entrada_jornada')?.marca?.slice(0, 5) ?? null,
         });
         hoy.presentes += 1;
-      } else if (d.permiso) {
+      } else if (d.permiso || d.permisoParcial?.cubreLaEntrada) {
         hoy.conPermiso += 1;
       } else {
         hoy.ausentes += 1;

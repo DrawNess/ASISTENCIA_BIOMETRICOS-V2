@@ -4709,3 +4709,69 @@ por la opción sin Apple: "Entonces la 1, probemos la 1".
 revisión de Apple, y cada versión llega al instante. Si más adelante quieren
 huella y push nativos, el camino es TestFlight → App Store sin listar con la
 Mac del usuario; la PWA no se pierde (misma app).
+
+## ADR-096 · Permiso por horas y medio día con su mitad (2026-10-29)
+
+**Contexto.** El brief de la app (§7.8, el de "Agua") pedía que el medio día
+dijera "Sale a las" y "Hasta las", y el diseño del motor (docs/04 §9) decía
+"Permiso medio día → media jornada esperada". Se hizo solo el interruptor
+"Es medio día" (0,5) y el motor liberaba el día entero con cualquier permiso
+aprobado. En producción ya pasó: el permiso Nº 56 del 28/10 se pidió "de 16:00
+a 18:30", tuvo que entrar como medio día y RR.HH. lo aprobó sin goce (0,5 día
+por 2 h 30 min). El usuario lo revisó el 2026-10-29 y decidió: "Se descuentan
+las horas exactas", la propuesta "así como pusiste", "No a cuenta vacación" y
+"coordinemos con la sesión ERP".
+
+**Decisión.**
+- **Lo que dura** una solicitud de un solo día: *Día completo*, *Medio día*
+  (la mañana o la tarde) o *Unas horas* ("Sale a las" / "Vuelve a las"). Con
+  varios días, siempre días enteros. Igual en la web, la app y la corrección
+  de RR.HH.
+- **Unas horas, solo en permisos:** nunca vacación ni a cuenta de vacación (la
+  API lo rechaza al pedir, al registrar, al calificar y al corregir). Tienen
+  que caer en el horario de ese día, sin taparlo entero y con un tope de 8 h;
+  un día por permiso (el choque de fechas de siempre lo asegura).
+- **Se guardan** `hora_desde`, `hora_hasta` y `minutos`: los minutos del
+  horario de ese día que caen dentro, **sin el almuerzo** (12:00 a 15:00 con
+  almuerzo de 13:00 a 14:00 son 2 h). Se calculan al pedir y al corregir.
+  `GET /permisos/horas` da el horario del día y esa cuenta, para mostrarla
+  antes de enviar. El medio día guarda `mitad` ('manana' | 'tarde'); los de
+  antes quedan sin mitad y cubren el día entero, como siempre.
+- **Motor.** El día sigue laborable y solo se espera lo que el permiso no
+  cubre (`eventosConPermiso`):
+  - un bloque entero dentro del permiso no se espera (medio día: la mañana es
+    el primer bloque y la tarde, del segundo al final; con un solo bloque, su
+    mitad);
+  - si toma el comienzo de un bloque, la entrada se espera al terminar el
+    permiso; si toma el final, la salida, al empezar;
+  - si cae en medio de un bloque, se esperan la salida y el regreso del
+    permiso (roles `salida_permiso` y `entrada_permiso`): agarran esas marcas
+    para que no se confundan con las del almuerzo, salir antes o volver tarde
+    cuenta como en el almuerzo, y ese hueco no cuenta como trabajado aunque no
+    se marque;
+  - las horas extra se miden contra el horario entero: quien tenía permiso y
+    trabajó igual no hizo horas de más;
+  - sin ninguna marca sigue siendo falta (la otra parte se trabaja); con medio
+    día de permiso es inasistencia de **medio día** en las sanciones.
+  El resumen cuenta el medio día como 0,5 y los permisos por horas en
+  `permisosHoras`, no en días. La ficha y el día dicen "Permiso de 16:00 a
+  18:30"; el tablero y Mi equipo lo dan por "con permiso" mientras dura.
+- **ERP.** El permiso por horas no va como licencia (Frappe no tiene licencias
+  por horas; si uno de días se corrige a horas, su licencia se anula). El medio
+  día sigue como licencia con `half_day`, y ese día no va como asistencia.
+- **Planilla (contrato E7, con la sesión ERP).** Las horas sin goce del mes van
+  con "Mandar" de Descuentos: `integration_unpaid_hours(year, month, hours)`,
+  una línea por permiso (`date`, `from`, `to`, `hours`, `reason`, `permit`), el
+  mes entero por persona, y cada envío reemplaza al anterior. La boleta las
+  guarda en `custom_gx_unpaid_hours`, ya cruzadas (el día 31 no descuenta, un
+  día ya entero sin goce tampoco, un medio día sin goce deja como mucho 4 h),
+  y descuenta **solo el básico: básico ÷ 240 por hora** (decisión del usuario
+  en la sesión ERP), que baja el total ganado, los aportes y el RC-IVA. La app
+  hace los mismos cruces (`horasSinGoceMes`) y el control de cada día avisa si
+  la boleta no coincide ("Días u horas sin goce distintos").
+
+**Consecuencias.** Un permiso de dos horas ya no cuesta medio día de sueldo ni
+deja libre el día entero. El permiso Nº 56 de producción sigue como estaba
+(medio día sin goce): pasarlo a horas es una corrección de RR.HH. después del
+deploy. Las versiones viejas de la app siguen pidiendo medio día sin mitad
+hasta que se actualicen (APK 2.8.0).

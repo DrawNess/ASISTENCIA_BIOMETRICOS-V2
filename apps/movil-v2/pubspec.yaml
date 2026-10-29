@@ -1,7 +1,7 @@
 name: gemmatex_asistencia
 description: "Gemmatex Asistencia: la app del celular para marcar, pedir permisos y ver la agenda y los anuncios."
 publish_to: 'none'
-version: 2.7.3+21
+version: 2.8.0+22
 
 environment:
   sdk: ^3.13.2

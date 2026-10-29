@@ -157,7 +157,7 @@ export class CobrosAvisosService implements OnModuleInit, OnModuleDestroy {
    * Las sanciones y los envios del mes (ADR-068):
    * - lo que no llego al ERP (o no se pudo cambiar) de quien todavia tiene la boleta abierta;
    * - las sanciones que RRHH decidio y una boleta confirmada no tiene (no se mandaron, o no entraron);
-   * - las boletas con otros dias sin goce que la app.
+   * - las boletas con otros dias u horas sin goce que la app.
    * Cada situacion (el mes y quienes) se avisa una vez.
    */
   private async revisarSanciones(empresaId: number, datos: DatosMes): Promise<number> {
@@ -184,6 +184,11 @@ export class CobrosAvisosService implements OnModuleInit, OnModuleDestroy {
       if (!confirmada) for (const a of p.adelantos) if (a.envio?.estado === 'error') conError.push({ ...quien, que: `adelanto:${a.id}` });
       const deBoleta = p.boleta?.diasSinGoce;
       if (deBoleta !== null && deBoleta !== undefined && Math.abs(deBoleta - p.diasSinGoce) > 0.001) dias.push({ ...quien, que: `${p.diasSinGoce}/${deBoleta}` });
+      // Las horas sin goce (ADR-096): la boleta ya las trae cruzadas, igual que la app.
+      const horasDeBoleta = p.boleta?.horasSinGoce;
+      if (horasDeBoleta !== null && horasDeBoleta !== undefined && Math.abs(horasDeBoleta - p.horasSinGoce) > 0.005) {
+        dias.push({ ...quien, que: `h${p.horasSinGoce}/${horasDeBoleta}` });
+      }
     }
     if (porRevisar.length) {
       try {

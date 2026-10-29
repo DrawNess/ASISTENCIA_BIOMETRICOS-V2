@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diasPagadosMes30, diasSinGoceMes30 } from './dias-pagados';
+import { diasPagadosMes30, diasSinGoceMes30, horasSinGoceMes } from './dias-pagados';
 
 describe('días sin goce en el mes de 30 (como la planilla del ERP)', () => {
   it('cuenta los días del permiso', () => {
@@ -48,5 +48,26 @@ describe('días sin goce en el mes de 30 (como la planilla del ERP)', () => {
         '2026-10',
       ),
     ).toBe(2);
+  });
+});
+
+describe('horas sin goce del mes (ADR-096, como la boleta del ERP)', () => {
+  it('suma las horas de los permisos del mes', () => {
+    const h = [
+      { fecha: '2026-10-28', horas: 2.5 },
+      { fecha: '2026-10-14', horas: 1.25 },
+      { fecha: '2026-11-03', horas: 3 },
+    ];
+    expect(horasSinGoceMes(h, [], '2026-10')).toBe(3.75);
+  });
+
+  it('el día 31 no cuenta, y un día entero sin goce no descuenta además horas', () => {
+    expect(horasSinGoceMes([{ fecha: '2026-10-31', horas: 2 }], [], '2026-10')).toBe(0);
+    expect(horasSinGoceMes([{ fecha: '2026-10-05', horas: 2 }], [{ desde: '2026-10-05', hasta: '2026-10-06' }], '2026-10')).toBe(0);
+  });
+
+  it('con medio día sin goce el mismo día, como mucho 4 h; y nunca más de 8 h en un día', () => {
+    expect(horasSinGoceMes([{ fecha: '2026-10-05', horas: 6 }], [{ desde: '2026-10-05', hasta: '2026-10-05', medioDia: true }], '2026-10')).toBe(4);
+    expect(horasSinGoceMes([{ fecha: '2026-10-05', horas: 5 }, { fecha: '2026-10-05', horas: 5 }], [], '2026-10')).toBe(8);
   });
 });

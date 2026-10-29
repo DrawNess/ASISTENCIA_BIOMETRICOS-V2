@@ -141,7 +141,11 @@ class _AsistenciaTabState extends ConsumerState<AsistenciaTab> {
                       titulo: 'Permisos',
                       valor: '${dias(r?.permisosDias ?? 0)} días',
                       valorColor: AppColors.ink,
-                      pie: (r?.permisosDias ?? 0) == 0 ? 'ninguno' : 'aprobados',
+                      pie: (r?.permisosHoras ?? 0) > 0
+                          ? 'y ${horasTexto(r!.permisosHoras)} por horas'
+                          : (r?.permisosDias ?? 0) == 0
+                              ? 'ninguno'
+                              : 'aprobados',
                     ),
                   ),
                 ],

@@ -8,6 +8,7 @@ import { SelectModule } from 'primeng/select';
 import { DatePickerModule } from 'primeng/datepicker';
 import { InputTextModule } from 'primeng/inputtext';
 import { TagModule } from 'primeng/tag';
+import { textoDuracion } from '@asistencia/shared';
 import { ApiService } from '../../core/api.service';
 import { PermisoCamino } from './permiso-camino';
 import {
@@ -18,6 +19,7 @@ import {
   type EstadoPermiso,
   type PermisoDto,
 } from './permiso-modelo';
+import { duracionPermiso } from './permiso-vista';
 
 export interface PermisoHistorialDto extends PermisoDto {
   mensajes: number;
@@ -160,6 +162,14 @@ export class PermisoHistorial implements OnInit {
   dias(p: PermisoHistorialDto): number {
     const d = Math.round((Date.parse(p.fechaHasta) - Date.parse(p.fechaDesde)) / 86_400_000) + 1;
     return p.medioDia && d === 1 ? 0.5 : d;
+  }
+
+  /** Lo que dura, en la columna de fechas (ADR-096): las horas, la mitad del día o los días. */
+  cuanto(p: PermisoHistorialDto): string {
+    if (p.horaDesde) return `${textoDuracion(p)} · ${duracionPermiso(p)}`;
+    const d = this.dias(p);
+    if (p.medioDia && d === 0.5) return textoDuracion(p);
+    return `${d} ${d === 1 ? 'día' : 'días'}`;
   }
 }
 

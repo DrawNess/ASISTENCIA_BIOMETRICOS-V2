@@ -6,7 +6,10 @@ export interface ResumenPeriodo {
   diasLaborables: number;
   diasConMarca: number;
   faltas: number;
+  /** Dias con permiso: el medio dia vale 0,5 y los permisos por horas no suman dias (ADR-096). */
   permisosDias: number;
+  /** Horas de permisos por horas (ADR-096), las del horario que cubren. */
+  permisosHoras: number;
   horasTrabajadas: number;
   retrasoCantidad: number;
   retrasoMinutos: number;
@@ -21,13 +24,24 @@ export interface ResumenPeriodo {
   diasRevisar: number;
 }
 
+/** Lo que un permiso aporta a un dia del resumen (ADR-096). */
+export interface PermisoDelDia {
+  /** El permiso cubre el dia entero: no laborable, no cuenta falta. */
+  permiso?: boolean;
+  /** Dias de permiso que suma el dia (1, o 0,5 el medio dia). Sin dato: 1 si `permiso`. */
+  permisoDias?: number;
+  /** Horas de un permiso por horas. */
+  permisoHoras?: number;
+}
+
 /** Agregados del periodo (docs/04 § 6). Un dia con permiso NO cuenta falta. */
-export function resumirPeriodo(dias: Array<DiaCalculado & { permiso?: boolean }>): ResumenPeriodo {
+export function resumirPeriodo(dias: Array<DiaCalculado & PermisoDelDia>): ResumenPeriodo {
   const r: ResumenPeriodo = {
     diasLaborables: 0,
     diasConMarca: 0,
     faltas: 0,
     permisosDias: 0,
+    permisosHoras: 0,
     horasTrabajadas: 0,
     retrasoCantidad: 0,
     retrasoMinutos: 0,
@@ -45,7 +59,8 @@ export function resumirPeriodo(dias: Array<DiaCalculado & { permiso?: boolean }>
     const entradaMarcada = dia.eventos.some(
       (e) => e.rol === 'entrada_jornada' && e.marcaMin != null,
     );
-    if (dia.permiso) r.permisosDias += 1;
+    r.permisosDias += dia.permisoDias ?? (dia.permiso ? 1 : 0);
+    r.permisosHoras += dia.permisoHoras ?? 0;
     if (dia.laborable) {
       r.diasLaborables += 1;
       if (entradaMarcada) r.diasConMarca += 1;
@@ -66,6 +81,7 @@ export function resumirPeriodo(dias: Array<DiaCalculado & { permiso?: boolean }>
   }
 
   r.horasTrabajadas = round2(r.horasTrabajadas);
+  r.permisosHoras = round2(r.permisosHoras);
   r.horasFaltantes = round2(r.horasFaltantes);
   r.extrasLaborables = round2(r.extrasLaborables);
   r.extrasFestivos = round2(r.extrasFestivos);

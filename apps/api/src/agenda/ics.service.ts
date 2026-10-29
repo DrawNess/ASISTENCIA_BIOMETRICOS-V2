@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type { UsuarioSesion } from '@asistencia/shared';
+import { textoDuracion } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { utc as utcRfc } from './recurrencia';
 
@@ -114,7 +115,7 @@ export class IcsService {
               fechaHasta: { gte: desde },
               fechaDesde: { lte: hasta },
             },
-            select: { id: true, tipo: true, fechaDesde: true, fechaHasta: true, medioDia: true, creado: true },
+            select: { id: true, tipo: true, fechaDesde: true, fechaHasta: true, medioDia: true, mitad: true, horaDesde: true, horaHasta: true, creado: true },
           })
         : Promise.resolve([]),
     ]);
@@ -170,7 +171,7 @@ export class IcsService {
       lineas.push(
         ...vevento({
           uid: `permiso-${p.id}`,
-          titulo: `Permiso: ${p.tipo.replace(/_/g, ' ')}${p.medioDia ? ' (medio dia)' : ''}`,
+          titulo: `Permiso: ${p.tipo.replace(/_/g, ' ')}${textoDuracion(p) ? ` (${textoDuracion(p)})` : ''}`,
           inicia: p.fechaDesde,
           termina: p.fechaHasta,
           todoElDia: true,

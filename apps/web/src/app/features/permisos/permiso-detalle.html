@@ -71,7 +71,7 @@
         </div>
         <div class="pd-fechas pm-num">
           @if (p.fechaDesde.slice(0, 10) === p.fechaHasta.slice(0, 10)) {
-            <div><span class="pm-lbl">{{ p.medioDia ? 'Medio día' : 'El día' }}</span><strong>{{ diaCorto(p.fechaDesde) }}</strong></div>
+            <div><span class="pm-lbl">{{ etiquetaDia() }}</span><strong>{{ diaCorto(p.fechaDesde) }}</strong></div>
           } @else {
             <div><span class="pm-lbl">Desde</span><strong>{{ diaCorto(p.fechaDesde) }}</strong></div>
             <i class="pi pi-arrow-right pm-muted" aria-hidden="true"></i>
@@ -149,7 +149,7 @@
 
               <h2 class="pm-h2 pd-h2-detalle">Detalle</h2>
               <div class="pd-kv"><span>Tipo</span><strong>{{ tipoLabel[p.tipo] ? t.nombre : p.tipo }}</strong></div>
-              <div class="pd-kv"><span>Fechas</span><strong class="pm-num">{{ rangoFechas(p.fechaDesde, p.fechaHasta) }}</strong></div>
+              <div class="pd-kv"><span>Fechas</span><strong class="pm-num">{{ cuandoPermiso(p) }}</strong></div>
               @if (habilesTexto(); as hab) {
                 <div class="pd-kv"><span>Días hábiles</span><strong class="pm-num">{{ hab }}</strong></div>
               } @else {
@@ -370,9 +370,9 @@
           </tr>
           <tr>
             <th>Desde</th>
-            <td>{{ diaLargo(p.fechaDesde) }}</td>
+            <td>{{ diaLargo(p.fechaDesde) }}{{ p.horaDesde ? ', ' + p.horaDesde : '' }}</td>
             <th>Hasta</th>
-            <td>{{ diaLargo(p.fechaHasta) }}</td>
+            <td>{{ diaLargo(p.fechaHasta) }}{{ p.horaHasta ? ', ' + p.horaHasta : '' }}</td>
           </tr>
           <tr>
             <th>Duraci&oacute;n</th>
@@ -498,7 +498,7 @@
       <div>
         <div class="text-base font-bold">{{ p.empleado.nombre }}</div>
         <div class="text-gx-muted">
-          {{ nombreTipo() }} · {{ rangoFechas(p.fechaDesde, p.fechaHasta) }} · {{ duracionTexto() }}
+          {{ nombreTipo() }} · {{ cuandoPermiso(p) }} · {{ duracionTexto() }}
         </div>
       </div>
       <p class="bg-gx-hover rounded-lg px-3 py-2 whitespace-pre-line italic">“{{ p.motivo }}”</p>
@@ -515,7 +515,7 @@
         </div>
       }
       @if (califica()) {
-        <app-calificacion [valor]="calificacion()" (valorChange)="calificacion.set($event)" [pista]="p.pista ?? null" [requerida]="p.tipo === 'permiso'" />
+        <app-calificacion [valor]="calificacion()" (valorChange)="calificacion.set($event)" [pista]="p.pista ?? null" [requerida]="p.tipo === 'permiso'" [porHoras]="!!p.horaDesde" />
       } @else if (p.tipo === 'permiso') {
         <p class="text-gx-muted m-0 text-xs">RR.HH. lo califica en la aprobación final: con goce, sin goce, licencia médica o a cuenta de vacación.</p>
       }
@@ -622,14 +622,31 @@
         </label>
       </div>
 
-      <label class="flex items-center gap-2">
-        <p-checkbox
-          [binary]="true"
-          [ngModel]="nuevoMedioDia()"
-          (ngModelChange)="nuevoMedioDia.set($event)"
+      <label class="flex flex-col gap-1.5">
+        <span class="text-gx-muted text-xs font-semibold">Cuánto dura</span>
+        <p-select
+          appendTo="body"
+          [options]="duraciones()"
+          optionLabel="label"
+          optionValue="value"
+          [ngModel]="nuevaDuracion()"
+          (ngModelChange)="nuevaDuracion.set($event)"
+          styleClass="w-full"
         />
-        <span class="text-sm">Medio dia</span>
+        <span class="text-gx-muted text-xs">Medio día o unas horas, en un solo día.</span>
       </label>
+      @if (nuevaDuracion() === 'horas') {
+        <div class="grid grid-cols-2 gap-3">
+          <label class="flex flex-col gap-1.5">
+            <span class="text-gx-muted text-xs font-semibold">Sale a las</span>
+            <input type="time" step="300" class="p-inputtext w-full" [ngModel]="nuevaHoraDesde()" (ngModelChange)="nuevaHoraDesde.set($event)" />
+          </label>
+          <label class="flex flex-col gap-1.5">
+            <span class="text-gx-muted text-xs font-semibold">Vuelve a las</span>
+            <input type="time" step="300" class="p-inputtext w-full" [ngModel]="nuevaHoraHasta()" (ngModelChange)="nuevaHoraHasta.set($event)" />
+          </label>
+        </div>
+      }
 
       <label class="flex flex-col gap-1.5">
         <span class="text-gx-muted text-xs font-semibold">

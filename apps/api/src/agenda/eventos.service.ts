@@ -154,6 +154,9 @@ export class EventosService {
         fechaDesde: true,
         fechaHasta: true,
         medioDia: true,
+        mitad: true,
+        horaDesde: true,
+        horaHasta: true,
         empleado: { select: { nombre: true, usuario: { select: { id: true, nombreCompleto: true, email: true } } } },
       },
     });
@@ -164,6 +167,10 @@ export class EventosService {
       desde: p.fechaDesde.toISOString().slice(0, 10),
       hasta: p.fechaHasta.toISOString().slice(0, 10),
       medioDia: p.medioDia,
+      // Medio dia con su mitad o unas horas (ADR-096): ocupado solo esa parte del dia.
+      mitad: p.mitad,
+      horaDesde: p.horaDesde,
+      horaHasta: p.horaHasta,
     }));
   }
 

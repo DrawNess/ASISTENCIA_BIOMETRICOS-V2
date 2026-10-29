@@ -151,6 +151,16 @@ export interface HorasExtraErp {
 /** Lo que el ERP responde por persona al recibir horas extra (contrato E6). */
 export type RespuestaHorasExtraErp = 'ok' | 'boleta_confirmada' | 'sin_estructura';
 
+/**
+ * Las horas sin goce del mes de una persona (contrato E7, ADR-096): un permiso
+ * sin goce por horas por linea. `hours` es la suma de las lineas; los cruces
+ * (dia 31, dias ya sin goce) los aplica la boleta.
+ */
+export interface HorasSinGoceErp {
+  hours: number;
+  lines: Array<{ date: string; from: string; to: string; hours: number; reason: string; permit: string }>;
+}
+
 export class ErrorDelErp extends BadGatewayException {
   constructor(
     mensaje: string,
@@ -406,7 +416,16 @@ export class ErpnextCliente {
     empleados: string[],
     desde: string,
     hasta: string,
-  ): Promise<Array<{ name: string; employee: string; docstatus: number; custom_gx_days_paid?: number | null; custom_gx_unpaid_days?: number | null }>> {
+  ): Promise<
+    Array<{
+      name: string;
+      employee: string;
+      docstatus: number;
+      custom_gx_days_paid?: number | null;
+      custom_gx_unpaid_days?: number | null;
+      custom_gx_unpaid_hours?: number | null;
+    }>
+  > {
     if (!empleados.length) return [];
     const filtros = [
       ['employee', 'in', empleados],
@@ -414,14 +433,21 @@ export class ErpnextCliente {
       ['end_date', '>=', desde],
       ['docstatus', '<', 2],
     ];
-    try {
-      // Los dias pagados y los sin goce que resto la planilla (ADR-068), para compararlos con los de la app.
-      return await this.lista('Salary Slip', ['name', 'employee', 'docstatus', 'custom_gx_days_paid', 'custom_gx_unpaid_days'], filtros);
-    } catch (e) {
-      // Un ERP sin esos campos: solo la boleta.
-      if (e instanceof ErrorDelErp && e.permanente) return this.lista('Salary Slip', ['name', 'employee', 'docstatus'], filtros);
-      throw e;
+    // Los dias pagados, los sin goce (ADR-068) y las horas sin goce (ADR-096) que resto la
+    // planilla, para compararlos con los de la app. Un ERP sin esos campos: los que tenga.
+    const campos = [
+      ['name', 'employee', 'docstatus', 'custom_gx_days_paid', 'custom_gx_unpaid_days', 'custom_gx_unpaid_hours'],
+      ['name', 'employee', 'docstatus', 'custom_gx_days_paid', 'custom_gx_unpaid_days'],
+      ['name', 'employee', 'docstatus'],
+    ];
+    for (const [i, c] of campos.entries()) {
+      try {
+        return await this.lista('Salary Slip', c, filtros);
+      } catch (e) {
+        if (!(e instanceof ErrorDelErp && e.permanente) || i === campos.length - 1) throw e;
+      }
     }
+    return [];
   }
 
   /**
@@ -506,6 +532,26 @@ export class ErpnextCliente {
     try {
       const r = await this.pedir<{ message: Record<string, RespuestaHorasExtraErp> | null }>(
         '/api/method/gemmatex_inventory.rrhh.payroll.api.integration_overtime',
+        undefined,
+        { metodo: 'POST', cuerpo: { year: anio, month: mes, hours: horas } },
+      );
+      return r.message ?? {};
+    } catch (e) {
+      if (sinMetodo(e)) return null;
+      throw e;
+    }
+  }
+
+  /**
+   * Las horas sin goce del mes (contrato E7 con
+   * `gemmatex_inventory.rrhh.payroll.api.integration_unpaid_hours`, ADR-096):
+   * por persona, el mes entero; cada envio reemplaza el anterior y `hours` 0 lo
+   * deja vacio. Con un ERP sin ese metodo, null.
+   */
+  async mandarHorasSinGoce(anio: number, mes: number, horas: Record<string, HorasSinGoceErp>): Promise<Record<string, RespuestaHorasExtraErp> | null> {
+    try {
+      const r = await this.pedir<{ message: Record<string, RespuestaHorasExtraErp> | null }>(
+        '/api/method/gemmatex_inventory.rrhh.payroll.api.integration_unpaid_hours',
         undefined,
         { metodo: 'POST', cuerpo: { year: anio, month: mes, hours: horas } },
       );

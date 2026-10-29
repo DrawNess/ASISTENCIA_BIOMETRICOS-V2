@@ -120,7 +120,7 @@ export class KardexService {
           empleadoId,
           OR: [{ fechaHasta: { gte: new Date(`${desde}T00:00:00Z`) } }, { estado: { in: ['solicitado', 'aprobado_jefe'] } }],
         },
-        select: { id: true, tipo: true, fechaDesde: true, fechaHasta: true, medioDia: true, estado: true, motivo: true },
+        select: { id: true, tipo: true, fechaDesde: true, fechaHasta: true, medioDia: true, mitad: true, horaDesde: true, horaHasta: true, minutos: true, estado: true, motivo: true },
         orderBy: { fechaDesde: 'desc' },
         take: 60,
       }),

@@ -23,6 +23,7 @@ class RangeCalendar extends StatefulWidget {
     this.permitirFinde = false,
     this.cuentaHabiles = true,
     this.noLaborables,
+    this.resumen,
   });
 
   /// YYYY-MM-DD en la zona de la empresa.
@@ -42,6 +43,8 @@ class RangeCalendar extends StatefulWidget {
   /// Los dias que no se trabajan segun la API (domingos, libres del horario y
   /// feriados). Sin ellos, solo el domingo: la empresa trabaja de lunes a sabado.
   final Set<String>? noLaborables;
+  /// Lo que se dice en vez de los dias (un permiso por horas: "2 h 30 min", ADR-096).
+  final String? resumen;
   final void Function(String? desde, String? hasta) alCambiar;
 
   @override
@@ -111,11 +114,12 @@ class _RangeCalendarState extends State<RangeCalendar> {
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                         decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(999)),
                         child: Text(
-                          widget.medioDia
+                          widget.resumen ??
+                          (widget.medioDia
                               ? 'medio día'
                               : widget.cuentaHabiles
                                   ? '$h ${h == 1 ? 'día hábil' : 'días hábiles'}'
-                                  : '$corridos ${corridos == 1 ? 'día' : 'días'}',
+                                  : '$corridos ${corridos == 1 ? 'día' : 'días'}'),
                           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.ink2),
                         ),
                       ),

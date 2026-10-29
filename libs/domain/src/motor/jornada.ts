@@ -81,6 +81,13 @@ export interface CalcularDiaInput {
   feriado: boolean;
   /** dia cubierto por permiso aprobado (V2): no laborable, no falta */
   permiso?: boolean;
+  /**
+   * Un permiso que cubre solo parte del dia (ADR-096): `eventos` ya viene sin
+   * lo que cubre el permiso (eventosConPermiso) y estos son los del horario
+   * entero. Las horas extra se miden contra el horario entero: quien tenia
+   * permiso y trabajo igual no hizo horas de mas.
+   */
+  eventosSinPermiso?: EventoEsperado[];
   /** multiplicador de pago para las extras del dia (feriado trabajado). Default 1 */
   recargo?: number;
   marcas: MarcaDia[];
@@ -125,16 +132,18 @@ export function calcularDia(input: CalcularDiaInput): DiaCalculado {
         false,
       );
     }
+    // La salida y el regreso de un permiso en medio de un bloque cuentan como
+    // los del almuerzo: salir antes o volver tarde tambien es tiempo fuera.
     for (const e of eventos) {
       if (e.marcaMin == null) continue;
-      if (e.rol === 'salida_descanso') {
+      if (e.rol === 'salida_descanso' || e.rol === 'salida_permiso') {
         saleTempranoAlmuerzoMin += diffMin(
           e.marcaMin,
           e.esperadoMin,
           reglas.toleranciaAlmuerzoMin,
           false,
         );
-      } else if (e.rol === 'entrada_descanso') {
+      } else if (e.rol === 'entrada_descanso' || e.rol === 'entrada_permiso') {
         regresoTardeAlmuerzoMin += diffMin(
           e.marcaMin,
           e.esperadoMin,
@@ -146,43 +155,38 @@ export function calcularDia(input: CalcularDiaInput): DiaCalculado {
   }
 
   // Horas: formula V1 — bruto entre entrada y salida de jornada, menos cada
-  // descanso SOLO cuando ambos bordes fueron marcados.
+  // descanso SOLO cuando ambos bordes fueron marcados. El hueco de un permiso
+  // (ADR-096) se resta siempre: si no se marco, se resta lo que cubria.
   let horasTrabajadas = 0;
   if (entrada?.marcaMin != null && salida?.marcaMin != null) {
     let minutos = salida.marcaMin - entrada.marcaMin;
-    const descansos = new Map<number, { out?: number; in?: number }>();
+    const descansos = new Map<number, { out?: number; in?: number; permiso?: number }>();
     for (const e of eventos) {
-      if (e.descansoIdx === undefined || e.marcaMin == null) continue;
+      if (e.descansoIdx === undefined) continue;
       const d = descansos.get(e.descansoIdx) ?? {};
-      if (e.rol === 'salida_descanso') d.out = e.marcaMin;
-      else d.in = e.marcaMin;
+      if (e.rol === 'salida_permiso') d.permiso = (d.permiso ?? 0) - e.esperadoMin;
+      if (e.rol === 'entrada_permiso') d.permiso = (d.permiso ?? 0) + e.esperadoMin;
+      if (e.marcaMin != null) {
+        if (e.dir === 'out') d.out = e.marcaMin;
+        else d.in = e.marcaMin;
+      }
       descansos.set(e.descansoIdx, d);
     }
     for (const d of descansos.values()) {
       if (d.out != null && d.in != null) minutos -= d.in - d.out;
+      else if (d.permiso != null) minutos -= d.permiso;
     }
     horasTrabajadas = round2(minutos / 60);
   }
 
   // Jornada esperada (del horario, no de las marcas)
-  let horasEsperadas = 0;
-  const entradaEsp = input.eventos.find((e) => e.rol === 'entrada_jornada');
-  const salidaEsp = input.eventos.find((e) => e.rol === 'salida_jornada');
-  if (entradaEsp && salidaEsp) {
-    let minutos = salidaEsp.esperadoMin - entradaEsp.esperadoMin;
-    const desc = new Map<number, { out?: number; in?: number }>();
-    for (const e of input.eventos) {
-      if (e.descansoIdx === undefined) continue;
-      const d = desc.get(e.descansoIdx) ?? {};
-      if (e.rol === 'salida_descanso') d.out = e.esperadoMin;
-      else d.in = e.esperadoMin;
-      desc.set(e.descansoIdx, d);
-    }
-    for (const d of desc.values()) {
-      if (d.out != null && d.in != null) minutos -= d.in - d.out;
-    }
-    horasEsperadas = minutos / 60;
-  }
+  const horasEsperadas = esperadasDe(input.eventos);
+  // Las extras se miden contra el horario entero, aunque un permiso cubra parte del dia.
+  const eventosHorario = input.eventosSinPermiso ?? input.eventos;
+  const horasEsperadasHorario = input.eventosSinPermiso
+    ? esperadasDe(eventosHorario)
+    : horasEsperadas;
+  const salidaEsp = eventosHorario.find((e) => e.rol === 'salida_jornada');
 
   let horasFaltantes = 0;
   if (laborable && horasEsperadas > 0 && horasTrabajadas > 0) {
@@ -190,8 +194,8 @@ export function calcularDia(input: CalcularDiaInput): DiaCalculado {
   }
 
   let extrasHoras = 0;
-  if (laborable && horasEsperadas > 0) {
-    extrasHoras = round2(Math.max(0, horasTrabajadas - horasEsperadas));
+  if (laborable && horasEsperadasHorario > 0) {
+    extrasHoras = round2(Math.max(0, horasTrabajadas - horasEsperadasHorario));
   } else if (!laborable && horasTrabajadas > 0) {
     extrasHoras = horasTrabajadas;
   }
@@ -229,4 +233,24 @@ export function calcularDia(input: CalcularDiaInput): DiaCalculado {
     recargo,
     revisar,
   };
+}
+
+/** Las horas que pide el horario: de la entrada a la salida de la jornada, menos los descansos y los permisos. */
+function esperadasDe(eventos: EventoEsperado[]): number {
+  const entrada = eventos.find((e) => e.rol === 'entrada_jornada');
+  const salida = eventos.find((e) => e.rol === 'salida_jornada');
+  if (!entrada || !salida) return 0;
+  let minutos = salida.esperadoMin - entrada.esperadoMin;
+  const huecos = new Map<number, { out?: number; in?: number }>();
+  for (const e of eventos) {
+    if (e.descansoIdx === undefined) continue;
+    const d = huecos.get(e.descansoIdx) ?? {};
+    if (e.dir === 'out') d.out = e.esperadoMin;
+    else d.in = e.esperadoMin;
+    huecos.set(e.descansoIdx, d);
+  }
+  for (const d of huecos.values()) {
+    if (d.out != null && d.in != null) minutos -= d.in - d.out;
+  }
+  return minutos / 60;
 }

@@ -119,7 +119,8 @@ export class MisVacaciones implements OnInit {
     let pendiente = 0;
     for (const p of this.permisos()) {
       if (!p.fechaDesde.startsWith(anio)) continue;
-      const dias = p.medioDia ? 0.5 : diasEntre(p.fechaDesde, p.fechaHasta);
+      // Un permiso por horas no suma días (ADR-096).
+      const dias = p.horaDesde ? 0 : p.medioDia ? 0.5 : diasEntre(p.fechaDesde, p.fechaHasta);
       if (p.estado === 'aprobado') aprobado += dias;
       else if (p.estado === 'solicitado' || p.estado === 'aprobado_jefe') pendiente += dias;
     }

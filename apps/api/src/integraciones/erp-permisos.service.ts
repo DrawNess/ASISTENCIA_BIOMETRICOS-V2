@@ -176,7 +176,9 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
     const [permisos, vinculos, filasDb, empresa] = await Promise.all([
       this.prisma.client.permiso.findMany({
         // Un permiso aprobado siempre esta calificado (ADR-063); por las dudas, uno sin calificar no viaja.
-        where: { empresaId, estado: 'aprobado', tipo: { not: 'permiso' } },
+        // Uno por horas tampoco: el ERP no tiene licencias por horas. Si es sin goce, sus horas van
+        // con la planilla (contrato E7, ADR-096); si se corrige a horas, su licencia se anula.
+        where: { empresaId, estado: 'aprobado', tipo: { not: 'permiso' }, horaDesde: null },
         select: {
           id: true,
           empleadoId: true,

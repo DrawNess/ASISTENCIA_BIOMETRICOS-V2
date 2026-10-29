@@ -9,9 +9,9 @@ import { TextareaModule } from 'primeng/textarea';
 import { DialogModule } from 'primeng/dialog';
 import { SelectModule } from 'primeng/select';
 import { DatePickerModule } from 'primeng/datepicker';
-import { CheckboxModule } from 'primeng/checkbox';
 import { MenuModule } from 'primeng/menu';
 import type { MenuItem } from 'primeng/api';
+import { textoDuracion, textoHoras } from '@asistencia/shared';
 import { AuthService } from '../../core/auth.service';
 import { Calificacion, esAprobacionFinal } from './calificacion';
 import { ApiService } from '../../core/api.service';
@@ -28,9 +28,11 @@ import {
 import {
   NOMBRE_TIPO,
   TIPOS_QUE_DESCUENTAN,
+  cuandoPermiso,
   diaCorto,
   diaLargo,
   duracionFormal,
+  horasFormal,
   diaMesHora,
   diasCorridos,
   duracion,
@@ -120,7 +122,6 @@ interface PreviaDto {
     DialogModule,
     SelectModule,
     DatePickerModule,
-    CheckboxModule,
     MenuModule,
     Calificacion,
     Avatar,
@@ -158,7 +159,10 @@ export class PermisoDetalle implements OnInit {
   readonly nuevoTipo = signal<string>('');
   readonly nuevoDesde = signal<Date | null>(null);
   readonly nuevoHasta = signal<Date | null>(null);
-  readonly nuevoMedioDia = signal(false);
+  /** Lo que dura (ADR-096): días, medio día con su mitad, o unas horas; 'medio' = medio día de antes, sin mitad. */
+  readonly nuevaDuracion = signal<'dias' | 'manana' | 'tarde' | 'medio' | 'horas'>('dias');
+  readonly nuevaHoraDesde = signal('');
+  readonly nuevaHoraHasta = signal('');
   readonly razonCorreccion = signal('');
 
   /** Datos de apoyo; null = no se pudo calcular con la API actual y no se muestra. */
@@ -356,8 +360,31 @@ export class PermisoDetalle implements OnInit {
     return h === undefined || h === null ? null : h;
   });
   readonly duracionTexto = computed(() => {
+    const p = this.permiso();
+    // Un permiso por horas se cuenta en horas (ADR-096).
+    if (p?.horaDesde) return p.minutos ? textoHoras(p.minutos) : `de ${p.horaDesde} a ${p.horaHasta}`;
     const h = this.habiles();
+    if (h === 0.5 || (h === null && this.dias() === 0.5)) return textoDuracion(p ?? { medioDia: true });
     return h === null ? duracion(this.dias()) : `${duracion(h)} ${h === 1 ? 'hábil' : 'hábiles'}`;
+  });
+
+  /** La etiqueta del día de un permiso de un solo día: "De 16:00 a 18:30", "Medio día por la tarde" o "El día". */
+  readonly etiquetaDia = computed(() => {
+    const p = this.permiso();
+    const t = p ? textoDuracion(p) : '';
+    return t ? t.charAt(0).toUpperCase() + t.slice(1) : 'El día';
+  });
+
+  /** Las opciones de lo que dura, al corregir: las vacaciones no van por horas (ADR-096). */
+  readonly duraciones = computed(() => {
+    const vacacion = this.nuevoTipo() === 'vacacion' || this.nuevoTipo() === 'a_cuenta_vacacion';
+    return [
+      { value: 'dias', label: 'Días completos' },
+      { value: 'manana', label: 'Medio día por la mañana' },
+      { value: 'tarde', label: 'Medio día por la tarde' },
+      ...(this.permiso()?.medioDia && !this.permiso()?.mitad ? [{ value: 'medio', label: 'Medio día (sin decir cuál)' }] : []),
+      ...(vacacion ? [] : [{ value: 'horas', label: 'Unas horas' }]),
+    ];
   });
 
   /** El recorrido de siempre (hitos), en horizontal y con palabras de la maqueta. */
@@ -502,8 +529,12 @@ export class PermisoDetalle implements OnInit {
     return NOMBRE_TIPO[t] ?? this.tipoLabel[t] ?? t;
   });
   readonly duracionImpresa = computed(() => {
+    const p = this.permiso();
+    // Por horas (ADR-096): las de su horario que cubre, en letras.
+    if (p?.horaDesde) return p.minutos ? `${horasFormal(p.minutos)} (de ${p.horaDesde} a ${p.horaHasta})` : `De ${p.horaDesde} a ${p.horaHasta}`;
     const h = this.habiles();
-    return h === null ? duracionFormal(this.dias()) : `${duracionFormal(h)} ${h === 1 ? 'hábil' : 'hábiles'}`;
+    const base = h === null ? duracionFormal(this.dias()) : `${duracionFormal(h)} ${h === 1 ? 'hábil' : 'hábiles'}`;
+    return p?.medioDia && p.mitad ? `${base} (${p.mitad === 'manana' ? 'por la mañana' : 'por la tarde'})` : base;
   });
 
   /**
@@ -555,6 +586,7 @@ export class PermisoDetalle implements OnInit {
   );
 
   readonly diaCorto = diaCorto;
+  readonly cuandoPermiso = cuandoPermiso;
   readonly rangoFechas = rangoFechas;
   readonly diaMesHora = diaMesHora;
   readonly fotoDe = fotoDe;
@@ -706,7 +738,9 @@ export class PermisoDetalle implements OnInit {
     this.nuevoTipo.set(p.tipo);
     this.nuevoDesde.set(desdeIso(p.fechaDesde));
     this.nuevoHasta.set(desdeIso(p.fechaHasta));
-    this.nuevoMedioDia.set(p.medioDia);
+    this.nuevaDuracion.set(p.horaDesde ? 'horas' : p.medioDia ? ((p.mitad as 'manana' | 'tarde' | null) ?? 'medio') : 'dias');
+    this.nuevaHoraDesde.set(p.horaDesde ?? '');
+    this.nuevaHoraHasta.set(p.horaHasta ?? '');
     this.razonCorreccion.set('');
     this.corrigiendo.set(true);
   }
@@ -723,7 +757,20 @@ export class PermisoDetalle implements OnInit {
     const hasta = this.nuevoHasta();
     if (desde && aIso(desde) !== p.fechaDesde.slice(0, 10)) cambios['fechaDesde'] = aIso(desde);
     if (hasta && aIso(hasta) !== p.fechaHasta.slice(0, 10)) cambios['fechaHasta'] = aIso(hasta);
-    if (this.nuevoMedioDia() !== p.medioDia) cambios['medioDia'] = this.nuevoMedioDia();
+    // Lo que dura (ADR-096): si cambia, va entero; la API recalcula los minutos.
+    const d = this.nuevaDuracion();
+    const antes = p.horaDesde ? 'horas' : p.medioDia ? (p.mitad ?? 'medio') : 'dias';
+    const horasCambian = d === 'horas' && (this.nuevaHoraDesde() !== p.horaDesde || this.nuevaHoraHasta() !== p.horaHasta);
+    if (d !== antes || horasCambian) {
+      if (d === 'horas' && (!this.nuevaHoraDesde() || !this.nuevaHoraHasta())) {
+        this.toast.add({ severity: 'warn', summary: 'Falta la hora', detail: 'Escribe a qué hora sale y a qué hora vuelve' });
+        return;
+      }
+      cambios['medioDia'] = d === 'manana' || d === 'tarde' || d === 'medio';
+      cambios['mitad'] = d === 'manana' || d === 'tarde' ? d : null;
+      cambios['horaDesde'] = d === 'horas' ? this.nuevaHoraDesde() : null;
+      cambios['horaHasta'] = d === 'horas' ? this.nuevaHoraHasta() : null;
+    }
 
     if (Object.keys(cambios).length === 1) {
       this.toast.add({ severity: 'warn', summary: 'No cambiaste nada' });
@@ -737,7 +784,9 @@ export class PermisoDetalle implements OnInit {
   valor(campo: string, v: unknown): string {
     if (v === null || v === undefined || v === '') return '—';
     if (campo === 'tipo') return TIPO_LABEL[String(v)] ?? String(v);
-    if (campo === 'medioDia') return v ? 'Si' : 'No';
+    if (campo === 'medioDia') return v ? 'Sí' : 'No';
+    if (campo === 'mitad') return v === 'manana' ? 'Por la mañana' : v === 'tarde' ? 'Por la tarde' : String(v);
+    if (campo === 'minutos') return textoHoras(Number(v));
     if (campo === 'fechaDesde' || campo === 'fechaHasta') {
       const [a, m, d] = [String(v).slice(0, 4), String(v).slice(5, 7), String(v).slice(8, 10)];
       return `${d}/${m}/${a}`;

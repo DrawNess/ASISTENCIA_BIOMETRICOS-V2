@@ -21,6 +21,8 @@ import { primerDiaVisible } from '../reportes/historial-propio';
 import { PrismaService } from '../prisma/prisma.service';
 
 const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha invalida (YYYY-MM-DD)');
+const HORA = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora invalida (HH:MM)');
+const MITAD = z.enum(['manana', 'tarde']);
 
 /** Lo que RRHH elige al calificar un permiso (ADR-063). */
 const CALIFICACIONES = ['permiso_goce', 'permiso_sin_goce', 'licencia_medica', 'a_cuenta_vacacion', 'otro'] as const;
@@ -33,15 +35,28 @@ const solicitudSchema = z.object({
   fechaDesde: FECHA,
   fechaHasta: FECHA,
   medioDia: z.boolean().default(false),
+  /** Con medio dia, la manana o la tarde (ADR-096). Las versiones viejas de la app no la mandan. */
+  mitad: MITAD.optional(),
+  /** Permiso por horas (ADR-096): a que hora sale y a que hora vuelve, en un solo dia. */
+  horaDesde: HORA.optional(),
+  horaHasta: HORA.optional(),
   motivo: z.string().trim().min(3, 'El motivo es obligatorio (minimo 3 caracteres)'),
   empleadoId: z.number().int().optional(),
   documento: z.enum(['formulario', 'cronica', 'otro']).optional(),
   documentoDetalle: z.string().trim().max(200).optional(),
-});
+}).refine((v) => (v.horaDesde === undefined) === (v.horaHasta === undefined), 'Indica a qué hora sales y a qué hora vuelves');
 
 const aprobacionSchema = z.object({
   /** RRHH, al aprobar un permiso sin calificar, elige el tipo (ADR-063). */
   calificacion: z.enum(CALIFICACIONES).optional(),
+});
+
+/** El horario de un dia y las horas que cubre un permiso por horas (ADR-096). */
+const horasSchema = z.object({
+  fecha: FECHA,
+  desde: HORA.optional(),
+  hasta: HORA.optional(),
+  empleadoId: z.coerce.number().int().positive().optional(),
 });
 
 const diasHabilesSchema = z.object({
@@ -65,6 +80,10 @@ const correccionSchema = z
     fechaDesde: FECHA.optional(),
     fechaHasta: FECHA.optional(),
     medioDia: z.boolean().optional(),
+    /** Lo que dura (ADR-096): si llega uno de estos, se reemplaza la duracion entera; null lo quita. */
+    mitad: MITAD.nullable().optional(),
+    horaDesde: HORA.nullable().optional(),
+    horaHasta: HORA.nullable().optional(),
     motivo: z.string().trim().min(3).optional(),
     razon: z
       .string({ message: 'Explica por que se corrige' })
@@ -78,9 +97,12 @@ const correccionSchema = z
       v.fechaDesde !== undefined ||
       v.fechaHasta !== undefined ||
       v.medioDia !== undefined ||
+      v.mitad !== undefined ||
+      v.horaDesde !== undefined ||
       v.motivo !== undefined,
     'No enviaste ningun campo para corregir',
-  );
+  )
+  .refine((v) => ((v.horaDesde ?? null) === null) === ((v.horaHasta ?? null) === null), 'Indica a qué hora sale y a qué hora vuelve');
 
 /** Los filtros llegan por querystring, asi que todo entra como texto. */
 const historialSchema = z.object({
@@ -161,6 +183,18 @@ export class PermisosController {
     const r = diasHabilesSchema.safeParse(query);
     if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
     return this.permisos.diasHabiles(u, r.data);
+  }
+
+  /**
+   * El horario de un dia y, con `desde` y `hasta`, los minutos de ese horario
+   * que cubre un permiso por horas (ADR-096): la web y la app lo muestran al
+   * pedirlo. Va antes de permisos/:id para que no se lea como un id.
+   */
+  @Get('permisos/horas')
+  horas(@UsuarioActual() u: UsuarioSesion, @Query() query: Record<string, string>) {
+    const r = horasSchema.safeParse(query);
+    if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
+    return this.permisos.horasDelDia(u, r.data);
   }
 
   /** Detalle para la pagina del permiso: solicitud + hilo + cadena de aprobacion. */

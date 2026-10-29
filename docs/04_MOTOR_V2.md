@@ -78,9 +78,28 @@ para cada marca (ascendente, aún libre):
 ```
 1. feriado(fecha_operativa)            → laborable=False, flag feriado
 2. permiso aprobado cubre la fecha     → laborable=False, flag permiso (no falta)
+   · salvo medio día con su mitad o permiso por horas (ADR-096): sigue laborable
+     y se espera solo lo que no cubre (ver abajo)
 3. turno is None (día de descanso)     → laborable=False
 4. resto                               → laborable=True
 ```
+
+**Permiso que cubre parte del día (ADR-096, `permiso-parcial.ts`).** La
+ventana del permiso (medio día: la mañana es el primer bloque y la tarde, del
+segundo al final; con un bloque, su mitad; o las horas pedidas) recorta los
+bloques del turno antes de armar los eventos (`eventosConPermiso`):
+- un bloque entero dentro de la ventana no se espera;
+- si la ventana toma el comienzo de un bloque, la entrada se espera al final de
+  la ventana; si toma el final, la salida al comienzo; esa entrada o salida
+  busca su marca también hasta la hora de siempre (ventana más ancha), salvo
+  que el bloque haya salido entero;
+- si cae en medio de un bloque, el bloque se parte y el hueco es
+  `salida_permiso` / `entrada_permiso`: toman las marcas de la salida y el
+  regreso, salir antes o volver tarde suma como en el almuerzo, y el hueco se
+  resta de las horas trabajadas aunque no se marque.
+Las marcas del día se juntan con la ventana del horario entero, y las horas
+extra (`extrasHoras`, `extrasSalidaHoras`) se miden contra el horario entero
+(`eventosSinPermiso`).
 
 Trabajó en día no laborable → las horas cuentan como extras
 (`extras_festivo` si feriado, con su `recargo`).
@@ -149,7 +168,8 @@ móvil → `dispositivo.clock_offset_s`.
 | Rotativo 6x2 con ancla                               | turno correcto en cada fecha del ciclo                            |
 | Feriado trabajado con recargo 2.0                    | extras_festivos × 2 en el resumen                                 |
 | Vacación aprobada                                    | no falta, no retraso, cuenta permisos_dias                        |
-| Permiso medio día                                    | media jornada esperada                                            |
+| Permiso medio día (con su mitad, ADR-096)            | media jornada esperada: la otra mitad cuenta como siempre        |
+| Permiso por horas al comienzo, al final o en medio   | entrada o salida movidas, o el hueco del permiso (ADR-096)        |
 | Marca duplicada / resync completo                    | idempotente (UNIQUE)                                              |
 | Marcas huérfanas                                     | listadas en detalle, no asignadas                                 |
 | Cambio de horario a mitad de periodo                 | cada fecha usa su vigencia                                        |

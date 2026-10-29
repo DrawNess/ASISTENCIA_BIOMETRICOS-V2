@@ -11,6 +11,7 @@ import { SelectModule } from 'primeng/select';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { CheckboxModule } from 'primeng/checkbox';
 import { MultiSelectModule } from 'primeng/multiselect';
+import { textoDuracion } from '@asistencia/shared';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { Avatar, fotoDe } from '../../core/avatar';
@@ -240,6 +241,8 @@ export class CrearAgenda {
       this.ausentes.set([]);
     }
   }
+
+  readonly textoDuracion = textoDuracion;
 
   etiquetaPermiso(tipo: string | null): string {
     if (!tipo) return 'no disponible';
@@ -629,6 +632,10 @@ interface Ausente {
   desde: string;
   hasta: string;
   medioDia: boolean;
+  /** Medio día con su mitad o unas horas (ADR-096). */
+  mitad?: string | null;
+  horaDesde?: string | null;
+  horaHasta?: string | null;
 }
 
 interface RespuestaEvento {

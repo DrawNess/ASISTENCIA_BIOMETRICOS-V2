@@ -22,6 +22,7 @@ import timeGridPlugin from '@fullcalendar/timegrid';
 import listPlugin from '@fullcalendar/list';
 import multiMonthPlugin from '@fullcalendar/multimonth';
 import interactionPlugin, { type EventResizeDoneArg } from '@fullcalendar/interaction';
+import { textoDuracion } from '@asistencia/shared';
 import { ApiService } from '../../core/api.service';
 import { ActivatedRoute, Router, RouterLink, type ParamMap } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -58,6 +59,8 @@ interface ProximaAusencia {
   desde: string;
   hasta: string;
   medioDia: boolean;
+  /** Lo que dura un permiso de un día (ADR-096): "medio día por la tarde", "de 16:00 a 18:30" o vacío. */
+  duracion: string;
   etiqueta: string;
   /** Para el detalle: la meta de la ausencia del equipo, o el id del permiso propio. */
   meta: Record<string, unknown> | null;
@@ -647,7 +650,7 @@ export class Agenda implements OnInit {
         titulo = String(p['nombre'] ?? ev.title);
         persona = { nombre: titulo, fotoUrl: (p['fotoUrl'] as string | null) ?? null };
         detalle = [
-          `${mayuscula(String(p['tipoEtiqueta'] ?? 'Ausencia'))}${p['medioDia'] ? ' (medio día)' : ''}`,
+          `${mayuscula(String(p['tipoEtiqueta'] ?? 'Ausencia'))}${p['duracion'] ? ` (${String(p['duracion'])})` : p['medioDia'] ? ' (medio día)' : ''}`,
           (p['cargo'] as string | null) ?? (p['area'] as string | null),
           (p['motivo'] as string | null) ?? null,
         ];
@@ -665,7 +668,7 @@ export class Agenda implements OnInit {
       }
       case 'permiso':
         titulo = mayuscula(ev.title.replace(/^Permiso: /, 'Permiso de '));
-        detalle = ['Aprobado', p['medioDia'] ? 'Medio día' : null];
+        detalle = ['Aprobado', p['duracion'] ? mayuscula(String(p['duracion'])) : p['medioDia'] ? 'Medio día' : null];
         break;
       case 'evento':
       case 'cita':
@@ -901,6 +904,7 @@ export class Agenda implements OnInit {
           desde: String(m['desde'] ?? i.fecha ?? ''),
           hasta: String(m['hasta'] ?? m['desde'] ?? ''),
           medioDia: Boolean(m['medioDia']),
+          duracion: String(m['duracion'] ?? (m['medioDia'] ? 'medio día' : '')),
           etiqueta: String(m['tipoEtiqueta'] ?? 'Ausencia'),
           meta: m,
           permisoId: typeof m['permisoId'] === 'number' ? m['permisoId'] : null,
@@ -910,7 +914,19 @@ export class Agenda implements OnInit {
       return;
     }
     const mios = await this.api
-      .get<Array<{ id: number; tipo: string; fechaDesde: string; fechaHasta: string; medioDia: boolean; estado: string }>>('/permisos/mios')
+      .get<
+        Array<{
+          id: number;
+          tipo: string;
+          fechaDesde: string;
+          fechaHasta: string;
+          medioDia: boolean;
+          mitad?: string | null;
+          horaDesde?: string | null;
+          horaHasta?: string | null;
+          estado: string;
+        }>
+      >('/permisos/mios')
       .catch(() => []);
     const yo = this.auth.usuario();
     this.proximasAusencias.set(
@@ -925,6 +941,7 @@ export class Agenda implements OnInit {
           desde: p.fechaDesde.slice(0, 10),
           hasta: p.fechaHasta.slice(0, 10),
           medioDia: p.medioDia,
+          duracion: textoDuracion(p),
           etiqueta: mayuscula(p.tipo.replace(/_/g, ' ')),
           meta: null,
           permisoId: p.id,

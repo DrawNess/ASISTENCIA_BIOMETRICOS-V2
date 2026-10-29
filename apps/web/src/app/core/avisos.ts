@@ -251,9 +251,9 @@ const AVISOS: Record<
     ruta: rutaDescuentos,
   },
   boleta_dias_distintos: {
-    titulo: 'Días sin goce distintos',
+    titulo: 'Días u horas sin goce distintos',
     detalle: (p) =>
-      `${boletasDe(p).replace(/^l/, 'L')} de ${p.mesTexto ?? ''} no ${p.cantidad === 1 ? 'tiene' : 'tienen'} los mismos días sin goce que la app. Revísalo antes de confirmar la planilla.`,
+      `${boletasDe(p).replace(/^l/, 'L')} de ${p.mesTexto ?? ''} no ${p.cantidad === 1 ? 'tiene' : 'tienen'} los mismos días u horas sin goce que la app. Revísalo antes de confirmar la planilla.`,
     ruta: rutaDescuentos,
   },
   marca_fuera_alerta: {

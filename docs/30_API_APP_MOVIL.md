@@ -129,7 +129,7 @@ No hay filtro global: es el formato de NestJS.
 | Marcar fuera de la oficina | `GET /celulares/mio`, `POST /celulares/mio/pedir`, `PUT\|DELETE /celulares/mio/push`, `POST /marcas-fuera`, `GET /marcas-fuera/mias`; jefe y RRHH: `GET /marcas-fuera`, `GET /marcas-fuera/resumen`, `GET /marcas-fuera/persona/:empleadoId`, `GET /marcas-fuera/:id/foto`, `POST /marcas-fuera/:id/aceptar\|rechazar`; RRHH: `GET /celulares`, `GET /celulares/personas`, `POST /celulares/personas/:empleadoId/habilitar`, `POST /celulares/:id/aprobar\|rechazar` |
 | Inicio | `GET /agenda/resumen`, `GET /tareas/mias`, `POST /tareas`, `POST /tareas/:id/completar`, `GET /mi-asistencia`, `GET /permisos/mios`, `GET /anuncios`, `POST /anuncios/vistos`, `GET /agenda/cumpleanos`, `GET /notificaciones`, `GET /notificaciones/resumen`, `GET /documentos`, `GET /vacaciones/mias`, `GET /mi-ficha`, `GET /anuncios/destinos`; jefe: `GET /dashboard/metricas`, `GET /agenda/ausencias` |
 | Mi asistencia | `GET /mi-asistencia`, `GET /mi-asistencia/dia` |
-| Solicitudes | `GET /permisos/mios`, `GET /adelantos/mio`, `GET /permisos/cadena`, `GET /permisos/dias-habiles`, `GET /vacaciones/anticipacion`, `GET /vacaciones/previa`, `POST /permisos`, `POST /adelantos`, `GET /permisos/:id`, `POST /permisos/:id/mensajes`, `GET /adelantos/:id`, `POST /permisos/:id/cancelar`, `POST /adelantos/:id/cancelar`; bandeja: `GET /permisos/bandeja`, `GET /adelantos?estado=solicitado`, `POST /permisos/:id/aprobar`, `POST /permisos/:id/rechazar`, `POST /adelantos/:id/aprobar`, `POST /adelantos/:id/rechazar`, `GET /permisos/historial` |
+| Solicitudes | `GET /permisos/mios`, `GET /adelantos/mio`, `GET /permisos/cadena`, `GET /permisos/dias-habiles`, `GET /permisos/horas`, `GET /vacaciones/anticipacion`, `GET /vacaciones/previa`, `POST /permisos`, `POST /adelantos`, `GET /permisos/:id`, `POST /permisos/:id/mensajes`, `GET /adelantos/:id`, `POST /permisos/:id/cancelar`, `POST /adelantos/:id/cancelar`; bandeja: `GET /permisos/bandeja`, `GET /adelantos?estado=solicitado`, `POST /permisos/:id/aprobar`, `POST /permisos/:id/rechazar`, `POST /adelantos/:id/aprobar`, `POST /adelantos/:id/rechazar`, `GET /permisos/historial` |
 | Horas extra (ADR-070) | `GET /horas-extra/dias?mes=`, `POST /horas-extra`, `GET /horas-extra/mias`, `GET /horas-extra/:id`, `POST /horas-extra/:id/cancelar`, `GET /horas-extra/reglas`; RRHH: `GET /horas-extra/bandeja`, `POST /horas-extra/:id/aprobar\|rechazar`; admin y RRHH: `PUT /horas-extra/reglas` |
 | Vacaciones | `GET /vacaciones/mias`, `GET /vacaciones/:empleadoId` |
 | Agenda | `GET /agenda`, `GET /agenda/resumen`, `GET /agenda/config`, `GET /agenda/cumpleanos`, `GET /agenda/ausencias`, `GET /agenda/usuarios`, `GET /eventos/:id`, `POST /eventos`, `POST /eventos/:id/respuesta`, `POST /eventos/:id/cancelar`, `GET /tareas/mias`, `POST /tareas`, `POST /tareas/:id/completar\|reabrir\|cancelar`, `GET /citas/agendas`, `GET /citas/agendas/:id/disponibilidad`, `POST /citas/agendas/:id/reservar` |
@@ -283,7 +283,10 @@ interface PermisoDto {
   tipoPedido: 'permiso' | 'vacacion' | null;   // lo que pidió la persona antes de que RRHH calificara
   pista: 'salud' | 'tramite' | 'familiar' | 'personal' | null;
   fechaDesde: string; fechaHasta: string; medioDia: boolean;   // fechas @db.Date
-  diasHabiles: number | null;                  // solo vacacion / a_cuenta_vacacion
+  mitad: 'manana' | 'tarde' | null;            // medio día (ADR-096); null en los de antes: cubren el día entero
+  horaDesde: string | null; horaHasta: string | null;   // permiso por horas (ADR-096), 'HH:MM', un solo día
+  minutos: number | null;                      // los del horario que cubren las horas, sin el almuerzo
+  diasHabiles: number | null;                  // todos los tipos (ADR-085); 0 en un permiso por horas
   motivo: string;
   estado: 'solicitado' | 'aprobado_jefe' | 'aprobado' | 'rechazado' | 'cancelado';
   etapaRechazo: 'jefe' | 'rrhh' | null; rechazoMotivo: string | null;
@@ -333,12 +336,14 @@ solicitudSchema = {
   pista?: 'salud' | 'tramite' | 'familiar' | 'personal'   // solo cuenta si tipo = 'permiso'
   fechaDesde: 'YYYY-MM-DD', fechaHasta: 'YYYY-MM-DD',
   medioDia?: boolean /* default false */,
+  mitad?: 'manana' | 'tarde'   // con medioDia y un solo día (ADR-096); las versiones viejas no la mandan
+  horaDesde?: 'HH:MM', horaHasta?: 'HH:MM'   // permiso por horas: las dos juntas, un solo día, nunca vacación
   motivo: string /* trim, min 3 */,
   // solo RRHH (permisos.gestionar) registrando por otro: empleadoId, documento, documentoDetalle (max 200)
 }
 ```
 
-Errores 400: `Tu cuenta no esta vinculada a un empleado...`, `El rango de fechas es invalido`, `Ya existe un permiso vigente o en tramite para esas fechas`, `Pide un permiso o una vacación: si es con goce...` (si manda otro tipo), y para vacaciones los `bloqueos` de la previa unidos en un texto (saldo insuficiente, sin días hábiles, anticipación, sin fecha de ingreso). Al crear: si hay etapa 1 avisa a los jefes (`permiso_pendiente`); si no, a RRHH (`permiso_pendiente_rrhh`).
+Errores 400: `Tu cuenta no esta vinculada a un empleado...`, `El rango de fechas es invalido`, `Ya existe un permiso vigente o en tramite para esas fechas`, `Pide un permiso o una vacación: si es con goce...` (si manda otro tipo), y para vacaciones los `bloqueos` de la previa unidos en un texto (saldo insuficiente, sin días hábiles, anticipación, sin fecha de ingreso). Por horas (ADR-096): `Elige medio día o unas horas, no las dos`, `Un permiso por horas es de un solo día`, `Las vacaciones no se piden por horas...`, `La hora de vuelta tiene que ser después...`, `Ese día es feriado (...)` / `Ese día no se trabaja según el horario...`, `Esas horas quedan fuera del horario de ese día (...)`, `Esas horas cubren todo el horario de ese día (...): pide el día entero`, `Un permiso por horas es de hasta 8 horas...`. Al crear: si hay etapa 1 avisa a los jefes (`permiso_pendiente`); si no, a RRHH (`permiso_pendiente_rrhh`).
 
 **Vacación: antes de enviar**
 
@@ -359,7 +364,15 @@ type PreviaDto = { aplica: false } | {
 }
 ```
 
-La API guarda **un rango** (`fechaDesde`–`fechaHasta`) y un solo `medioDia`, no días sueltos.
+La API guarda **un rango** (`fechaDesde`–`fechaHasta`), no días sueltos. Con un solo día, `medioDia` con su `mitad` o `horaDesde`/`horaHasta` (ADR-096).
+
+**Unas horas: antes de enviar (ADR-096)**
+
+| Método y ruta | Permiso | Respuesta |
+|---|---|---|
+| `GET /permisos/horas?fecha=AAAA-MM-DD[&desde=HH:MM&hasta=HH:MM][&empleadoId=]` | sesión (`empleadoId` solo con `permisos.gestionar`) | `{ fecha; turno: string \| null; feriado: string \| null; bloques: Array<{ inicio: 'HH:MM'; fin: 'HH:MM' }>; total: number /* minutos del horario */; minutos: number \| null /* los que cubren desde–hasta */ }` |
+
+Con `desde` y `hasta`, `minutos` son los del horario que caen dentro, sin el almuerzo (lo mismo que guarda la API). Sin bloques, ese día no se trabaja. La app y la web muestran "Son 2 h 30 min de tu horario" y el horario del día; para medio día, la mañana es el primer bloque y la tarde, del segundo al final.
 
 **Anticipo o préstamo → `POST /adelantos`** · permiso `adelantos.pedir` (cuotas = 1) o `prestamos.pedir` (cuotas > 1), revisado en el servicio · antes: `GET /adelantos/mio` para `limite.disponible`, `cuotasMaximas` y `limite.motivo`.
 
@@ -441,7 +454,7 @@ La web muestra la pestaña si `rol !== 'trabajador'` o tiene `adelantos.aprobar`
 | `solicitado` sin etapa 1 (`aprobadorUsuarioIds` vacío) | `permisos.gestionar` | aprobación final |
 | `aprobado_jefe` | `permisos.gestionar` (si no, 403 `Etapa final: solo RRHH`) | aprobación final; avisa `permiso_aprobado` |
 
-Calificación (mismo criterio que la web, `calificacion.ts`): se pide cuando es la aprobación final (`estado === 'aprobado_jefe' \|\| aprobadorUsuarioIds.length === 0`), quien aprueba tiene `permisos.gestionar` y `tipo !== 'vacacion'`. Es **obligatoria si `tipo === 'permiso'`** (400 `Califica el permiso antes de aprobarlo...`). En una vacación no se manda (400 `Una vacación no se califica...`). `a_cuenta_vacacion` revisa el saldo (400 con los bloqueos). Fuera de su línea → 404; otro estado → 400 `El permiso esta en estado X`.
+Calificación (mismo criterio que la web, `calificacion.ts`): se pide cuando es la aprobación final (`estado === 'aprobado_jefe' \|\| aprobadorUsuarioIds.length === 0`), quien aprueba tiene `permisos.gestionar` y `tipo !== 'vacacion'`. Es **obligatoria si `tipo === 'permiso'`** (400 `Califica el permiso antes de aprobarlo...`). En una vacación no se manda (400 `Una vacación no se califica...`). `a_cuenta_vacacion` revisa el saldo (400 con los bloqueos) y no va en un permiso por horas (400 `Un permiso por horas no va a cuenta de vacación...`; la app no la ofrece). Fuera de su línea → 404; otro estado → 400 `El permiso esta en estado X`.
 
 **Rechazar permiso: `POST /permisos/:id/rechazar`** `{ motivo: string /* trim, min 3 */ }` · mismas reglas de quién; queda `etapaRechazo: 'jefe' | 'rrhh'`; avisa `permiso_rechazado`.
 

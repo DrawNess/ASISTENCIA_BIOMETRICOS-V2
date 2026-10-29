@@ -6,6 +6,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { SelectModule } from 'primeng/select';
 import { InputTextModule } from 'primeng/inputtext';
+import { textoDuracion } from '@asistencia/shared';
 import { ApiService } from '../../core/api.service';
 import { SueldoErpComponent } from '../perfil/sueldo-erp';
 import { RequisitosComponent, type Requisitos } from './requisitos';
@@ -16,6 +17,8 @@ interface Resumen {
   diasConMarca: number;
   faltas: number;
   permisosDias: number;
+  /** Horas de permisos por horas (ADR-096). */
+  permisosHoras?: number;
   horasTrabajadas: number;
   retrasoCantidad: number;
   retrasoMinutos: number;
@@ -91,7 +94,18 @@ interface KardexDto {
     };
     consumos: Array<{ id: number; tipo: string; desde: string; hasta: string; dias: number; motivo: string }>;
   };
-  permisos: Array<{ id: number; tipo: string; fechaDesde: string; fechaHasta: string; medioDia: boolean; estado: string; motivo: string }>;
+  permisos: Array<{
+    id: number;
+    tipo: string;
+    fechaDesde: string;
+    fechaHasta: string;
+    medioDia: boolean;
+    mitad?: string | null;
+    horaDesde?: string | null;
+    horaHasta?: string | null;
+    estado: string;
+    motivo: string;
+  }>;
   historial: Array<{ id: number; cuando: string; accion: string; texto: string; quien: string; detalle: string | null }>;
 }
 
@@ -158,6 +172,12 @@ export class Kardex implements OnInit {
     { label: 'Otras fechas', value: 'personalizado' },
   ];
   readonly tipos = TIPOS;
+
+  /** " (medio día por la tarde)", " (de 16:00 a 18:30)" o nada (ADR-096). */
+  duracionDe(p: { medioDia: boolean; mitad?: string | null; horaDesde?: string | null; horaHasta?: string | null }): string {
+    const t = textoDuracion(p);
+    return t ? ` (${t})` : '';
+  }
   readonly estados = ESTADOS;
 
   readonly alertasVacacion = computed(() => (this.k()?.vacaciones.resumen.alertas ?? []).map((a) => ALERTAS[a] ?? a));

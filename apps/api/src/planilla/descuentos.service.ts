@@ -14,6 +14,7 @@ import {
   type SancionMes,
   DIAS_MES_COMERCIAL,
   diasSinGoceMes30,
+  horasSinGoceMes,
 } from '@asistencia/domain';
 import type { DescuentoMes } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
@@ -41,6 +42,9 @@ type Sancion = 'atrasos' | 'inasistencias';
 
 /** Un ERP sin la parte de horas extra de gemmatex_inventory (contrato E6). */
 const SIN_HORAS_EN_ERP = 'Este ERP todavía no recibe horas extra: le falta esa parte de gemmatex_inventory. Los descuentos sí se mandaron';
+
+/** Un ERP sin la parte de horas sin goce de gemmatex_inventory (contrato E7, ADR-096). */
+const SIN_HORAS_SIN_GOCE_EN_ERP = 'Este ERP todavía no recibe horas sin goce: le falta esa parte de gemmatex_inventory. Los descuentos sí se mandaron';
 
 /** Un anticipo o prestamo que no se esta cobrando en un mes (ADR-064). */
 export interface AvisoCobro {
@@ -76,8 +80,9 @@ export interface AjusteDescuento {
  * como Salario Adicional (Additional Salary) del mes. El monto (dias x valor
  * del dia) se calcula con el valor del dia de la boleta del ERP al momento de
  * mandar (ADR-068) y no se guarda; un ERP sin ese dato usa el sueldo / 30.
- * Los permisos sin goce no van aca: el ERP los descuenta solo, por la licencia
- * sin goce que ya manda la app (ADR-051).
+ * Los permisos sin goce de dias no van aca: el ERP los descuenta solo, por la
+ * licencia sin goce que ya manda la app (ADR-051). Los de horas si (ADR-096):
+ * el ERP no tiene licencias por horas, y van con "Mandar" (contrato E7).
  */
 @Injectable()
 export class DescuentosService {
@@ -124,14 +129,33 @@ export class DescuentosService {
     const { desde, hasta, ultimo, completo } = await this.periodo(empresaId, mes);
     const conErp = await erpActivo(this.prisma, empresaId);
     if (conErp) await this.adelantosErp.refrescar(empresaId);
-    const [reporte, fichas, vinculos, filas, sinGoce, adelantosMandados] = await Promise.all([
+    const [reporte, fichas, vinculos, filas, sinGoce, horasSinGoce, adelantosMandados] = await Promise.all([
       this.reportes.construir(empresaId, desde, hasta),
       this.prisma.client.empleadoFicha.findMany({ where: { empleado: { empresaId: empresaId } }, select: { empleadoId: true, fechaIngreso: true, cargo: true } }),
       this.prisma.client.erpVinculo.findMany({ where: { empresaId: empresaId, erpEmpleado: { not: null } }, select: { empleadoId: true, erpEmpleado: true } }),
       this.prisma.client.descuentoMes.findMany({ where: { empresaId: empresaId, mes } }),
       this.prisma.client.permiso.findMany({
-        where: { empresaId: empresaId, estado: 'aprobado', tipo: 'permiso_sin_goce', fechaDesde: { lte: new Date(`${ultimo}T00:00:00Z`) }, fechaHasta: { gte: new Date(`${desde}T00:00:00Z`) } },
+        where: {
+          empresaId: empresaId,
+          estado: 'aprobado',
+          tipo: 'permiso_sin_goce',
+          horaDesde: null,
+          fechaDesde: { lte: new Date(`${ultimo}T00:00:00Z`) },
+          fechaHasta: { gte: new Date(`${desde}T00:00:00Z`) },
+        },
         select: { empleadoId: true, fechaDesde: true, fechaHasta: true, medioDia: true },
+      }),
+      // Los sin goce por horas del mes (ADR-096): son de un solo dia.
+      this.prisma.client.permiso.findMany({
+        where: {
+          empresaId: empresaId,
+          estado: 'aprobado',
+          tipo: 'permiso_sin_goce',
+          horaDesde: { not: null },
+          fechaDesde: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${ultimo}T00:00:00Z`) },
+        },
+        select: { id: true, empleadoId: true, fechaDesde: true, horaDesde: true, horaHasta: true, minutos: true, motivo: true },
+        orderBy: [{ fechaDesde: 'asc' }, { id: 'asc' }],
       }),
       // Lo ya mandado a la planilla, de este mes o de otros: un adelanto va una vez; un prestamo, una cuota por mes.
       this.prisma.client.descuentoMes.findMany({
@@ -162,7 +186,10 @@ export class DescuentosService {
     ]);
     const horasPendientesDe = new Map(horasPendientes.map((x) => [x.empleadoId, x._count._all]));
     // La boleta del mes de cada persona en el ERP: confirmada, ya no se le suma nada.
-    const boletaDe = new Map<string, { nombre: string; confirmada: boolean; diasPagados: number | null; diasSinGoce: number | null }>();
+    const boletaDe = new Map<
+      string,
+      { nombre: string; confirmada: boolean; diasPagados: number | null; diasSinGoce: number | null; horasSinGoce: number | null }
+    >();
     // Las suspensiones del ERP (su modulo de disciplina): dias sin goce que no son falta (ADR-068).
     const suspensionesDe = new Map<string, Array<{ desde: string; hasta: string }>>();
     // Lo que no se pudo leer del ERP: sin eso no se manda nada (ADR-068).
@@ -176,6 +203,7 @@ export class DescuentosService {
               confirmada: b.docstatus === 1,
               diasPagados: b.custom_gx_days_paid ?? null,
               diasSinGoce: b.custom_gx_unpaid_days ?? null,
+              horasSinGoce: b.custom_gx_unpaid_hours ?? null,
             });
         }
       } catch (e) {
@@ -219,6 +247,8 @@ export class DescuentosService {
             feriado: !!d.feriadoNombre,
             // Un dia de suspension no es falta: ya es sin goce en la planilla del ERP.
             justificado: d.permiso || suspendido(d.fecha),
+            // Medio dia de permiso (ADR-096): sin marcas, falto solo la otra mitad.
+            medioDiaConPermiso: d.permisoParcial?.mitad != null,
             nMarcas: d.nMarcas,
             retrasoMin: d.retrasoMin,
             tardeMin: entrada?.marca ? Math.max(0, minutosDeHora(entrada.marca) - minutosDeHora(entrada.esperado)) : null,
@@ -297,7 +327,8 @@ export class DescuentosService {
           pendientes: horasPendientesDe.get(e.empleadoId) ?? 0,
           envio: envioDe(fila(e.empleadoId, 'horas_extra')),
         },
-        // Los dias sin goce, contados como la planilla del ERP (mes de 30, ADR-068): permisos y suspensiones.
+        // Los dias sin goce, contados como la planilla del ERP (mes de 30, ADR-068): permisos y
+        // suspensiones; y las horas sin goce, con los mismos cruces (ADR-096).
         ...sinGoceDe(
           [
             ...sinGoce
@@ -305,10 +336,21 @@ export class DescuentosService {
               .map((p) => ({ desde: p.fechaDesde.toISOString().slice(0, 10), hasta: p.fechaHasta.toISOString().slice(0, 10), medioDia: p.medioDia, tipo: 'permiso' as const })),
             ...suspensiones.map((x) => ({ ...x, medioDia: false, tipo: 'suspension' as const })),
           ],
+          horasSinGoce
+            .filter((p) => p.empleadoId === e.empleadoId)
+            .map((p) => ({
+              permisoId: p.id,
+              fecha: p.fechaDesde.toISOString().slice(0, 10),
+              desde: p.horaDesde!,
+              hasta: p.horaHasta!,
+              horas: Math.round((p.minutos ?? 0) / 0.6) / 100,
+              motivo: p.motivo,
+            })),
           mes,
           desde,
           ultimo,
         ),
+        horasSinGoceEnvio: envioDe(fila(e.empleadoId, 'horas_sin_goce')),
         boleta: boletaDe.get(erpDe.get(e.empleadoId) ?? '') ?? null,
       };
     });
@@ -379,12 +421,13 @@ export class DescuentosService {
     const fechaPlanilla = datos.ultimo;
     // El valor del dia de cada boleta del mes (ADR-068); null con un ERP que no lo da.
     const valores = await this.valoresDelDia(mes);
-    const r = { mandados: 0, horas: 0, iguales: 0, anulados: 0, errores: [] as Array<{ nombre: string; concepto: string; error: string }> };
+    const r = { mandados: 0, horas: 0, horasSinGoce: 0, iguales: 0, anulados: 0, errores: [] as Array<{ nombre: string; concepto: string; error: string }> };
     // Las horas extra aprobadas del mes, por persona, con su detalle por dia (ADR-070).
     const horasDelMes = await this.horasExtra.aprobadasDelMes(u.empresaId, mes);
     const [anio, mesNumero] = mes.split('-').map(Number) as [number, number];
-    // Un ERP sin la parte de horas extra: se avisa una vez por persona y no se insiste.
+    // Un ERP sin la parte de horas extra (o de horas sin goce): se avisa por persona y no se insiste.
     let erpSinHoras = false;
+    let erpSinHorasSinGoce = false;
     // Un anticipo cuyo estado de cuenta no cuadra con el ERP no se descuenta hasta revisarlo (ADR-068).
     const sinCuadrar = await this.adelantosErp.sinCuadrar(datos.personas.flatMap((p) => p.adelantos.map((a) => a.id)));
 
@@ -567,9 +610,83 @@ export class DescuentosService {
           }
         }
       }
+      // Permisos sin goce por horas (ADR-096, contrato E7): el mes entero de la persona, una linea
+      // por permiso; la boleta cruza las horas con los dias sin goce y descuenta el basico.
+      const lineas = p.lineasHorasSinGoce;
+      const claveSinGoce = `${p.empleadoId}:${mes}:horas_sin_goce:`;
+      const huella = JSON.stringify(lineas.map((l) => [l.permisoId, l.fecha, l.desde, l.hasta, l.horas]));
+      const previaSinGoce = await this.prisma.client.descuentoMes.findUnique({ where: { empresaId_clave: { empresaId: u.empresaId, clave: claveSinGoce } } });
+      const mandadaSinGoce = previaSinGoce?.estado === 'enviado' ? (previaSinGoce.huella ?? '') : null;
+      if (mandadaSinGoce !== null && mandadaSinGoce === huella) {
+        r.iguales++;
+        if (previaSinGoce!.ultimoError) await this.guardar(u, p.empleadoId, mes, 'horas_sin_goce', claveSinGoce, { ultimoError: null });
+      } else if (lineas.length > 0 || mandadaSinGoce !== null) {
+        const total = Math.round(lineas.reduce((t, l) => t + l.horas, 0) * 100) / 100;
+        // Con la boleta confirmada el ERP no las toma: se descuentan a mano en la planilla siguiente.
+        const fuera = async () => {
+          const error = `La boleta de ${mesTexto(mes)} ya está confirmada en el ERP${cerrada ? ` (${cerrada})` : ''}: estas horas sin goce no entraron. Descuéntalas a mano en la planilla siguiente`;
+          r.errores.push({ nombre: p.nombre, concepto: 'horas sin goce', error });
+          await this.guardar(u, p.empleadoId, mes, 'horas_sin_goce', claveSinGoce, { estado: 'fuera', ultimoError: error.slice(0, 500) });
+        };
+        if (cerrada) await fuera();
+        else if (erpSinHorasSinGoce) r.errores.push({ nombre: p.nombre, concepto: 'horas sin goce', error: SIN_HORAS_SIN_GOCE_EN_ERP });
+        else {
+          try {
+            const respuesta = await this.erp.mandarHorasSinGoce(anio, mesNumero, {
+              [p.erpEmpleado]: {
+                hours: total,
+                lines: lineas.map((l) => ({
+                  date: l.fecha,
+                  from: l.desde,
+                  to: l.hasta,
+                  hours: l.horas,
+                  reason: l.motivo.trim().slice(0, 200),
+                  permit: String(l.permisoId),
+                })),
+              },
+            });
+            if (!respuesta) {
+              erpSinHorasSinGoce = true;
+              throw new ErrorDelErp(SIN_HORAS_SIN_GOCE_EN_ERP, null, true);
+            }
+            if (respuesta[p.erpEmpleado] === 'boleta_confirmada') await fuera();
+            else {
+              if (lineas.length) {
+                r.mandados++;
+                r.horasSinGoce++;
+              } else r.anulados++;
+              const aviso =
+                respuesta[p.erpEmpleado] === 'sin_estructura'
+                  ? 'En el ERP le falta el haber básico o la fecha de ingreso: la boleta no puede descontar las horas hasta cargarlos'
+                  : null;
+              if (aviso) r.errores.push({ nombre: p.nombre, concepto: 'horas sin goce', error: aviso });
+              await this.guardar(u, p.empleadoId, mes, 'horas_sin_goce', claveSinGoce, {
+                enviado: total,
+                huella,
+                estado: lineas.length ? 'enviado' : 'anulado',
+                ultimoError: aviso,
+                enviadoEn: new Date(),
+              });
+            }
+          } catch (e) {
+            const error = mensajeDeMandar(e as Error);
+            r.errores.push({ nombre: p.nombre, concepto: 'horas sin goce', error });
+            await this.guardar(u, p.empleadoId, mes, 'horas_sin_goce', claveSinGoce, { estado: 'error', ultimoError: error.slice(0, 500) });
+          }
+        }
+      }
     }
-    await this.auditar(u, 'descuentos.mandar', mes, { mandados: r.mandados, horas: r.horas, iguales: r.iguales, anulados: r.anulados, errores: r.errores.length });
-    this.log.log(`Descuentos de ${mes}: ${r.mandados} al ERP (${r.horas} de horas extra), ${r.iguales} iguales, ${r.anulados} anulados, ${r.errores.length} con error`);
+    await this.auditar(u, 'descuentos.mandar', mes, {
+      mandados: r.mandados,
+      horas: r.horas,
+      horasSinGoce: r.horasSinGoce,
+      iguales: r.iguales,
+      anulados: r.anulados,
+      errores: r.errores.length,
+    });
+    this.log.log(
+      `Descuentos de ${mes}: ${r.mandados} al ERP (${r.horas} de horas extra, ${r.horasSinGoce} de horas sin goce), ${r.iguales} iguales, ${r.anulados} anulados, ${r.errores.length} con error`,
+    );
     return r;
   }
 
@@ -666,7 +783,7 @@ export class DescuentosService {
     mes: string,
     concepto: string,
     clave: string,
-    datos: Partial<Pick<DescuentoMes, 'adelantoId' | 'erpDocumento' | 'estado' | 'ultimoError' | 'enviadoEn'>> & { diasCalculados?: number; enviado?: number },
+    datos: Partial<Pick<DescuentoMes, 'adelantoId' | 'erpDocumento' | 'estado' | 'ultimoError' | 'enviadoEn' | 'huella'>> & { diasCalculados?: number; enviado?: number },
   ) {
     return this.prisma.client.descuentoMes.upsert({
       where: { empresaId_clave: { empresaId: u.empresaId, clave } },
@@ -696,15 +813,33 @@ function mensajeDeMandar(e: Error): string {
   return e.message;
 }
 
-/** Los periodos sin goce del mes y su cuenta en el mes de 30, como la planilla del ERP (ADR-068). */
+/** Un permiso sin goce por horas del mes (ADR-096), como linea de la planilla. */
+interface LineaHorasSinGoce {
+  permisoId: number;
+  fecha: string;
+  desde: string;
+  hasta: string;
+  /** Las horas de su horario que cubre, con 2 decimales. */
+  horas: number;
+  motivo: string;
+}
+
+/**
+ * Los periodos sin goce del mes y su cuenta en el mes de 30, como la planilla
+ * del ERP (ADR-068), y las horas sin goce con los mismos cruces (ADR-096):
+ * `horasSinGoce` es lo que descuenta la boleta; las lineas van tal cual al ERP.
+ */
 function sinGoceDe(
   periodos: Array<{ desde: string; hasta: string; medioDia: boolean; tipo: 'permiso' | 'suspension' }>,
+  lineas: LineaHorasSinGoce[],
   mes: string,
   desde: string,
   ultimo: string,
 ) {
   const total = diasSinGoceMes30(periodos, mes);
   return {
+    horasSinGoce: horasSinGoceMes(lineas, periodos, mes),
+    lineasHorasSinGoce: lineas,
     sinGoce: periodos.map((p) => ({
       desde: p.desde < desde ? desde : p.desde,
       hasta: p.hasta > ultimo ? ultimo : p.hasta,
