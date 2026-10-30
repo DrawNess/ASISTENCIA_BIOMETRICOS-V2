@@ -329,7 +329,7 @@
 
       <div class="hoja-fecha">
         <span><b>Fecha de solicitud:</b> {{ p.creado | date: 'dd/MM/yyyy' }} &nbsp; <b>Hora:</b> {{ p.creado | date: 'HH:mm' }}</span>
-        <span class="hoja-estado">ESTADO: {{ estadoLabel[p.estado] }}</span>
+        <span class="hoja-estado">ESTADO: {{ estadoHoja() }}</span>
       </div>
 
       <table class="hoja-tabla">

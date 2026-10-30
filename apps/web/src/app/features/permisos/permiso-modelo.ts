@@ -140,10 +140,11 @@ export const TIPO_LABEL: Record<string, string> = Object.fromEntries(
   TIPOS_PERMISO.map((t) => [t.value, t.label]),
 );
 
+// El jefe aprueba (y desde ahi vale); RR.HH. lo registra con la hoja firmada (ADR-099).
 export const ESTADO_LABEL: Record<EstadoPermiso, string> = {
-  solicitado: 'Esperando al jefe de area',
-  aprobado_jefe: 'Esperando a RR.HH.',
-  aprobado: 'Aprobado',
+  solicitado: 'Esperando al jefe de área',
+  aprobado_jefe: 'Aprobado · falta firmar y registrar',
+  aprobado: 'Registrado',
   rechazado: 'Rechazado',
   cancelado: 'Cancelado',
 };

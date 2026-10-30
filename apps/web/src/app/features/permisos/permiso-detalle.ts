@@ -184,6 +184,13 @@ export class PermisoDetalle implements OnInit {
 
   readonly tipoLabel = TIPO_LABEL;
   readonly estadoLabel = ESTADO_LABEL;
+  /** El estado de la hoja impresa: lo que de verdad falta (el visto bueno, el jefe, o firmar y registrar). */
+  readonly estadoHoja = computed(() => {
+    const p = this.permiso();
+    if (!p) return '';
+    if (this.esVistoBueno()) return 'Esperando el visto bueno';
+    return ESTADO_LABEL[p.estado];
+  });
 
   private readonly rol = computed(() => this.auth.rol());
   private readonly esGestor = computed(() => this.auth.tiene('permisos.gestionar'));
@@ -617,7 +624,8 @@ export class PermisoDetalle implements OnInit {
       else if (directo) resultado = 'Directo a RR.HH.';
       else if (h.estado === 'cortado') resultado = h.clave === 'cancelado' ? 'Cancelado' : 'Rechazado';
       else if (h.estado === 'hecho') resultado = h.clave === 'aprobado' ? 'Registrado' : h.clave === 'rrhh' ? 'Registró' : 'Conforme';
-      else if (h.estado === 'actual') resultado = 'En revisión';
+      // RR.HH. no revisa: registra con la hoja firmada (ADR-099).
+      else if (h.estado === 'actual') resultado = h.clave === 'rrhh' ? 'Por registrar' : 'En revisión';
       return {
         n: i + 1,
         etapa: etapas[h.clave],
