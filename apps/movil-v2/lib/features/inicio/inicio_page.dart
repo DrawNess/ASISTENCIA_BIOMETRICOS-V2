@@ -548,7 +548,7 @@ class _Vacaciones extends ConsumerWidget {
     for (final p in permisos) {
       if (!p.esVacacion || !(p.aprobado || p.enTramite)) continue;
       for (var d = deIso(p.desde); !d.isAfter(deIso(p.hasta)); d = d.add(const Duration(days: 1))) {
-        (p.aprobado ? aprobados : enTramite).add(iso(d));
+        (p.vale ? aprobados : enTramite).add(iso(d));
       }
       if (p.enTramite) diasEnTramite += p.dias;
     }

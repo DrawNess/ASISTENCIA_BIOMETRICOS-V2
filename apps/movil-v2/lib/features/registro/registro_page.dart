@@ -66,37 +66,15 @@ class Aprobaciones {
         return false;
       }
     }
+    // El cierre de RR.HH. es registrar con la hoja firmada (ADR-099): se hace en la web,
+    // donde se imprime la hoja; desde el celular no se registra.
     final u = ref.read(usuarioProvider);
-    String? calificacion;
-    // La aprobacion final de RR.HH. califica un permiso (no una vacacion).
-    if (u != null && u.tiene('permisos.gestionar') && p.esAprobacionFinal && !p.esVacacion) {
-      calificacion = await mostrarHoja<String>(
-        context,
-        titulo: 'Califica el permiso',
-        constructor: (ctx) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('RR.HH. decide cómo queda el permiso de ${p.empleadoNombre}.', style: AppText.secundario),
-            const SizedBox(height: 12),
-            for (final e in [
-              ('permiso_goce', 'Con goce de haber'),
-              ('permiso_sin_goce', 'Sin goce de haber'),
-              ('licencia_medica', 'Licencia médica'),
-              // Un permiso por horas no va a cuenta de vacación (ADR-096).
-              if (!p.porHoras) ('a_cuenta_vacacion', 'A cuenta de vacación'),
-              ('otro', 'Otro'),
-            ])
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Boton(e.$2, ancho: double.infinity, alTocar: () => Navigator.of(ctx).pop(e.$1)),
-              ),
-          ],
-        ),
-      );
-      if (calificacion == null) return false;
+    if (u != null && u.tiene('permisos.gestionar') && p.esAprobacionFinal) {
+      mostrarToast(context, 'RR.HH. lo registra desde la web, con la hoja firmada');
+      return false;
     }
     try {
-      await ref.read(apiProvider).post('/permisos/${p.id}/aprobar', {'calificacion': ?calificacion});
+      await ref.read(apiProvider).post('/permisos/${p.id}/aprobar');
       ref.read(usoProvider).accion('solicitud.aprobar', detalle: 'permiso');
       refrescarTodo(ref);
       if (context.mounted) mostrarToast(context, 'Aprobaste el permiso de ${nombreCorto(p.empleadoNombre)}');

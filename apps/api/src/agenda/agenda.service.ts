@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ocurrencias } from './recurrencia';
 import { AreasService } from '../config/areas.service';
 import { conFoto, USUARIO_CON_FOTO } from '../fichas/foto-perfil';
+import { PERMISO_VALE } from '../permisos/permiso-vale';
 
 /** Un item del calendario, listo para pintar (cualquiera de las capas). */
 export interface AgendaItem {
@@ -238,7 +239,7 @@ export class AgendaService {
     const permisos = await this.prisma.client.permiso.findMany({
       where: {
         empresaId: u.empresaId,
-        estado: 'aprobado',
+        estado: { in: PERMISO_VALE },
         fechaDesde: { lte: new Date(`${hasta}T23:59:59Z`) },
         fechaHasta: { gte: new Date(`${desde}T00:00:00Z`) },
         ...(empleadoIds === 'todos' ? {} : { empleadoId: { in: empleadoIds } }),
@@ -356,7 +357,7 @@ export class AgendaService {
             where: {
               empresaId: u.empresaId,
               empleadoId: u.empleadoId,
-              estado: 'aprobado',
+              estado: { in: PERMISO_VALE },
               fechaDesde: { lte: hastaD },
               fechaHasta: { gte: desdeD },
             },
@@ -550,7 +551,7 @@ export class AgendaService {
             where: {
               empresaId: u.empresaId,
               empleadoId: objetivo.empleado.id,
-              estado: 'aprobado',
+              estado: { in: PERMISO_VALE },
               fechaDesde: { lte: hastaD },
               fechaHasta: { gte: desdeD },
             },

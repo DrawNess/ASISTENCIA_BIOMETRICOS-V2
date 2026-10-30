@@ -26,6 +26,8 @@ export interface CargoDto {
   suplentes: number[];
   /** El cargo que da el visto bueno antes del jefe, en la misma sede (ADR-097). */
   vistoBuenoDe?: string | null;
+  /** Los cargos que se enteran cuando se aprueba un permiso de este (ADR-099). */
+  avisarA?: string[];
   areaNombre?: string | null;
   suplentesNombres?: string[];
 }
@@ -53,6 +55,7 @@ interface Borrador {
   jefatura: boolean;
   suplentes: number[];
   vistoBuenoDe: string | null;
+  avisarA: string[];
   personas: number[];
 }
 
@@ -87,6 +90,27 @@ interface Grupo {
         <p-button label="Nuevo cargo" icon="pi pi-plus" (onClick)="nuevo()" />
       </div>
     </div>
+
+    @if (!cargando() && lista().length > 0) {
+      <!-- La lista fija de la matriz: todo permiso aprobado se avisa a estos, sea de quien sea (ADR-099) -->
+      <div class="gx-card mb-3 flex flex-wrap items-end gap-3">
+        <div class="min-w-60 flex-1">
+          <div class="text-gx-heading text-sm font-bold">Todo permiso aprobado se avisa a</div>
+          <p class="text-gx-muted m-0 mt-0.5 text-xs">
+            Además del área de cada cargo ("Avisar también a"). RR.HH. ya se entera siempre: le llega para registrarlo.
+          </p>
+        </div>
+        <label class="flex min-w-60 flex-1 flex-col gap-1">
+          <span class="text-gx-muted text-xs font-semibold">Cargos</span>
+          <p-multiselect appendTo="body" [options]="opcionesTodos()" optionLabel="etiqueta" optionValue="nombre" [ngModel]="avisosFijos().cargos" (ngModelChange)="avisosFijos.set({ cargos: $event, usuarioIds: avisosFijos().usuarioIds })" [filter]="true" filterBy="etiqueta" display="chip" placeholder="Ej.: Gerente General" styleClass="w-full" [maxSelectedLabels]="4" />
+        </label>
+        <label class="flex min-w-60 flex-1 flex-col gap-1">
+          <span class="text-gx-muted text-xs font-semibold">Personas</span>
+          <p-multiselect appendTo="body" [options]="usuarios()" optionLabel="etiqueta" optionValue="id" [ngModel]="avisosFijos().usuarioIds" (ngModelChange)="avisosFijos.set({ cargos: avisosFijos().cargos, usuarioIds: $event })" [filter]="true" filterBy="etiqueta" display="chip" placeholder="Usuarios con cuenta" styleClass="w-full" [maxSelectedLabels]="4" />
+        </label>
+        <p-button label="Guardar" icon="pi pi-check" size="small" [loading]="guardandoAvisos()" (onClick)="guardarAvisosFijos()" />
+      </div>
+    }
 
     @if (cargando()) {
       <div class="text-gx-muted py-10 text-center text-sm">Cargando...</div>
@@ -143,6 +167,9 @@ interface Grupo {
                       }
                       @if (c.vistoBuenoDe) {
                         <span><i class="pi pi-thumbs-up text-[0.55rem]"></i> visto bueno de {{ c.vistoBuenoDe }} de su sede</span>
+                      }
+                      @if (c.avisarA?.length) {
+                        <span><i class="pi pi-bell text-[0.55rem]"></i> avisa a {{ c.avisarA!.join(', ') }}</span>
                       }
                     </div>
                   </div>
@@ -218,6 +245,11 @@ interface Grupo {
             <p-select appendTo="body" [options]="opcionesReporta()" optionLabel="etiqueta" optionValue="nombre" [showClear]="true" [filter]="true" filterBy="etiqueta" placeholder="Sin visto bueno" [ngModel]="b.vistoBuenoDe" (ngModelChange)="set('vistoBuenoDe', $event)" styleClass="w-full" />
             <span class="text-gx-muted text-xs">Lo da quien ocupa ese cargo en la misma sede de quien pide, o su suplente si en esa sede no hay. Sin el visto bueno la solicitud no llega al jefe.</span>
           </label>
+          <label class="flex flex-col gap-1 sm:col-span-2">
+            <span class="text-gx-muted text-xs font-semibold">Avisar también a (opcional)</span>
+            <p-multiselect appendTo="body" [options]="opcionesAvisar()" optionLabel="etiqueta" optionValue="nombre" [ngModel]="b.avisarA" (ngModelChange)="set('avisarA', $event)" [filter]="true" filterBy="etiqueta" display="chip" placeholder="Nadie más" styleClass="w-full" [maxSelectedLabels]="4" />
+            <span class="text-gx-muted text-xs">Cuando el jefe aprueba un permiso de este cargo, también se enteran quienes ocupan esos cargos (el "notificado propio" de la matriz). Solo se enteran: no aprueban.</span>
+          </label>
           <div class="border-gx-border-soft flex flex-col gap-1 border-t pt-3 sm:col-span-2">
             <span class="text-gx-muted text-xs font-semibold">Personas que ocupan este cargo · {{ b.personas.length }}</span>
             <p-multiselect appendTo="body" [options]="opcionesPersonas()" optionLabel="etiqueta" optionValue="id" [ngModel]="b.personas" (ngModelChange)="set('personas', $event)" [filter]="true" filterBy="etiqueta" display="chip" placeholder="Buscar por nombre o ID" styleClass="w-full" [maxSelectedLabels]="40" />
@@ -292,6 +324,14 @@ export class CargosConfig implements OnInit {
       .map((c) => ({ nombre: c.nombre, etiqueta: `${c.nombre} · ${areaDe(c.areaId)}` }));
   });
 
+  /** Para "Avisar también a": cualquier otro cargo del catálogo. */
+  readonly opcionesAvisar = computed(() => this.opcionesReporta());
+  /** Todos los cargos, para la lista fija de avisos. */
+  readonly opcionesTodos = computed(() => this.lista().map((c) => ({ nombre: c.nombre, etiqueta: c.nombre })));
+  /** La lista fija: a quién se avisa de todo permiso aprobado (ADR-099; la matriz: Gerencia General, RR.HH. y Emma). */
+  readonly avisosFijos = signal<{ cargos: string[]; usuarioIds: number[] }>({ cargos: [], usuarioIds: [] });
+  readonly guardandoAvisos = signal(false);
+
   readonly opcionesPersonas = computed(() =>
     this.empleados()
       .filter((e) => e.activo)
@@ -341,18 +381,35 @@ export class CargosConfig implements OnInit {
   async cargar(): Promise<void> {
     this.cargando.set(true);
     try {
-      const [cargos, areas, usuarios, empleados] = await Promise.all([
+      const [cargos, areas, usuarios, empleados, avisos] = await Promise.all([
         this.api.get<CargoDto[]>('/cargos'),
         this.api.get<AreaDto[]>('/areas'),
         this.api.get<UsuarioElegible[]>('/config/usuarios-elegibles'),
         this.api.get<EmpleadoDto[]>('/empleados'),
+        this.api
+          .get<{ cargos: string[]; usuarioIds: number[] }>('/config/avisos-permisos')
+          .catch(() => ({ cargos: [] as string[], usuarioIds: [] as number[] })),
       ]);
       this.lista.set(cargos);
+      this.avisosFijos.set(avisos);
       this.areas.set(areas);
       this.usuarios.set(usuarios.map((u) => ({ ...u, etiqueta: u.nombreCompleto?.trim() || u.email })));
       this.empleados.set(empleados);
     } finally {
       this.cargando.set(false);
+    }
+  }
+
+  /** Guarda la lista fija de avisos de permisos aprobados. */
+  async guardarAvisosFijos(): Promise<void> {
+    this.guardandoAvisos.set(true);
+    try {
+      this.avisosFijos.set(await this.api.put<{ cargos: string[]; usuarioIds: number[] }>('/config/avisos-permisos', this.avisosFijos()));
+      this.toast.add({ severity: 'success', summary: 'Avisos guardados' });
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo guardar', detail: msg(e) });
+    } finally {
+      this.guardandoAvisos.set(false);
     }
   }
 
@@ -369,6 +426,7 @@ export class CargosConfig implements OnInit {
       jefatura: false,
       suplentes: [],
       vistoBuenoDe: null,
+      avisarA: [],
       personas: [],
     });
   }
@@ -384,6 +442,7 @@ export class CargosConfig implements OnInit {
       jefatura: c.jefatura,
       suplentes: [...c.suplentes],
       vistoBuenoDe: c.vistoBuenoDe ?? null,
+      avisarA: [...(c.avisarA ?? [])],
       personas: this.personasDe(c).map((e) => e.id),
     });
   }
@@ -426,8 +485,9 @@ export class CargosConfig implements OnInit {
         relacion: b.relacion,
         suplentes: b.suplentes,
         vistoBuenoDe: b.vistoBuenoDe,
+        avisarA: b.avisarA,
       };
-      const cuerpo = lista.map(({ nombre: n, areaId, jefatura, reportaA, nivel, relacion, suplentes, vistoBuenoDe }) => ({
+      const cuerpo = lista.map(({ nombre: n, areaId, jefatura, reportaA, nivel, relacion, suplentes, vistoBuenoDe, avisarA }) => ({
         nombre: n,
         areaId,
         jefatura,
@@ -436,6 +496,7 @@ export class CargosConfig implements OnInit {
         relacion,
         suplentes,
         vistoBuenoDe: vistoBuenoDe ?? null,
+        avisarA: avisarA ?? [],
       }));
       const idx = cuerpo.findIndex((c) => c.nombre.toLowerCase() === nombre.toLowerCase());
       if (idx >= 0) cuerpo[idx] = entrada;
@@ -475,7 +536,7 @@ export class CargosConfig implements OnInit {
     try {
       const cuerpo = this.lista()
         .filter((c) => c !== b.original)
-        .map(({ nombre, areaId, jefatura, reportaA, nivel, relacion, suplentes, vistoBuenoDe }) => ({
+        .map(({ nombre, areaId, jefatura, reportaA, nivel, relacion, suplentes, vistoBuenoDe, avisarA }) => ({
           nombre,
           areaId,
           jefatura,
@@ -484,6 +545,7 @@ export class CargosConfig implements OnInit {
           relacion,
           suplentes,
           vistoBuenoDe: vistoBuenoDe && vistoBuenoDe.toLowerCase() === b.original!.nombre.toLowerCase() ? null : (vistoBuenoDe ?? null),
+          avisarA: (avisarA ?? []).filter((n) => n.toLowerCase() !== b.original!.nombre.toLowerCase()),
         }));
       await this.api.put('/config/cargos', { lista: cuerpo });
       this.toast.add({ severity: 'success', summary: 'Cargo quitado', detail: b.original.nombre });
@@ -519,6 +581,7 @@ export class CargosConfig implements OnInit {
         relacion: 'jerarquica' as const,
         suplentes: [] as number[],
         vistoBuenoDe: null,
+        avisarA: [] as string[],
       }));
     if (nuevos.length === 0) {
       this.variosAbierto.set(false);
@@ -526,7 +589,7 @@ export class CargosConfig implements OnInit {
     }
     this.guardando.set(true);
     try {
-      const cuerpo = this.lista().map(({ nombre, areaId, jefatura, reportaA, nivel, relacion, suplentes, vistoBuenoDe }) => ({
+      const cuerpo = this.lista().map(({ nombre, areaId, jefatura, reportaA, nivel, relacion, suplentes, vistoBuenoDe, avisarA }) => ({
         nombre,
         areaId,
         jefatura,
@@ -535,6 +598,7 @@ export class CargosConfig implements OnInit {
         relacion,
         suplentes,
         vistoBuenoDe: vistoBuenoDe ?? null,
+        avisarA: avisarA ?? [],
       }));
       await this.api.put('/config/cargos', { lista: [...cuerpo, ...nuevos] });
       this.toast.add({ severity: 'success', summary: `${nuevos.length} cargos agregados` });

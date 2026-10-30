@@ -42,9 +42,13 @@ String _cumple(List<String> nombres) {
     'recordar_marcar' => (titulo: 'Recuerda marcar', detalle: '$de te recuerda marcar tu asistencia de hoy.', color: AppColors.ora, ruta: '/registro/asistencia'),
     'permiso_visto_bueno' => (titulo: 'Visto bueno pendiente', detalle: '$de pide ${tipo ?? 'un permiso'}: falta tu visto bueno.', color: AppColors.ora, ruta: bandeja),
     'permiso_sin_visto_bueno' => (titulo: 'Solicitud sin visto bueno', detalle: '$de pide ${tipo ?? 'un permiso'} y en su sede no hay quien dé el visto bueno: pasa directo a su jefe.', color: AppColors.ora, ruta: null),
-    'permiso_pendiente_rrhh' => (titulo: 'Permiso espera a RR.HH.', detalle: 'La solicitud de $de (${tipo ?? 'permiso'}) espera la revisión final.', color: AppColors.ora, ruta: bandeja),
+    'permiso_pendiente_rrhh' => (titulo: 'Permiso por registrar', detalle: 'El permiso de $de (${tipo ?? 'permiso'}) ya está aprobado: falta registrarlo con la hoja firmada (en la web).', color: AppColors.ora, ruta: bandeja),
+    'permiso_en_curso' => (titulo: 'Nuevo permiso en curso', detalle: '$de pide ${tipo ?? 'un permiso'}. Lo registras cuando lo apruebe su jefe.', color: AppColors.blue, ruta: null),
+    'permiso_registrado' => (titulo: 'Permiso registrado', detalle: 'RR.HH. registró tu solicitud${tipo != null ? ' de $tipo' : ''}.', color: AppColors.grn, ruta: permisos),
+    'permiso_aviso' => (titulo: 'Permiso aprobado', detalle: '$de tiene ${tipo ?? 'permiso'}${_rango(p)}.', color: AppColors.blue, ruta: null),
+    'permiso_no_registrado' => (titulo: 'Permiso no registrado', detalle: 'RR.HH. rechazó el permiso de $de que aprobaste: ya no vale en la asistencia.', color: AppColors.ora, ruta: null),
     'permiso_avanza' => (titulo: 'Tu permiso avanza', detalle: 'Tu solicitud${tipo != null ? ' de $tipo' : ''} pasó a la siguiente etapa.', color: AppColors.blue, ruta: permisos),
-    'permiso_aprobado' => (titulo: 'Permiso aprobado', detalle: 'Tu solicitud${tipo != null ? ' de $tipo' : ''} fue aprobada.', color: AppColors.grn, ruta: permisos),
+    'permiso_aprobado' => (titulo: 'Permiso aprobado', detalle: 'Tu solicitud${tipo != null ? ' de $tipo' : ''} fue aprobada y ya vale. RR.HH. la registra con la hoja firmada.', color: AppColors.grn, ruta: permisos),
     'permiso_rechazado' => (titulo: 'Permiso rechazado', detalle: 'Tu solicitud${tipo != null ? ' de $tipo' : ''} fue rechazada. Mira el motivo.', color: AppColors.ora, ruta: permisos),
     'adelanto_pendiente' => (titulo: 'Anticipo por aprobar', detalle: '$de pide un anticipo o un préstamo.', color: AppColors.ora, ruta: bandeja),
     'adelanto_aprobado' => (titulo: 'Anticipo aprobado', detalle: 'RR.HH. aprobó tu pedido. Lo revisa contabilidad y lo paga Tesorería.', color: AppColors.grn, ruta: permisos),
@@ -161,4 +165,13 @@ class _Lista extends ConsumerWidget {
             ),
     );
   }
+}
+
+/// " el 10/11" o " del 10/11 al 12/11" para el aviso de un permiso aprobado (ADR-099).
+String _rango(Json p) {
+  String corta(String iso) => iso.length >= 10 ? '${iso.substring(8, 10)}/${iso.substring(5, 7)}' : iso;
+  final desde = p['desde'] is String ? p['desde'] as String : null;
+  final hasta = p['hasta'] is String ? p['hasta'] as String : null;
+  if (desde == null || hasta == null) return '';
+  return desde == hasta ? ' el ${corta(desde)}' : ' del ${corta(desde)} al ${corta(hasta)}';
 }

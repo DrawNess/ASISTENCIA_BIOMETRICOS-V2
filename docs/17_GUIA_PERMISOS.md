@@ -10,13 +10,28 @@ Sirve para revisar en dev con las cuentas de prueba, que usan la clave de dev.
 > [`28_GUIA_SOLICITUDES.md`](28_GUIA_SOLICITUDES.md); lo de abajo sigue
 > valiendo para el flujo, el detalle y la hoja impresa.
 
-## 1. El flujo (no cambió con el rediseño)
+## 1. El flujo (ADR-097 y ADR-099)
 
 ```
-Solicitud  →  [Visto bueno de la sede]  →  Jefe de área (etapa 1)  →  RR.HH. (etapa final)  →  Aprobado
-                    ↘ Rechazado                   ↘ Rechazado (con motivo)     ↘ Rechazado (con motivo)
-Quien pidió puede cancelar mientras está pendiente.
+Solicitud  →  [Visto bueno de la sede]  →  Jefe (aprueba: desde ahí vale)  →  RR.HH. registra con la hoja firmada  →  Registrado
+                    ↘ Rechazado                   ↘ Rechazado (con motivo)          ↘ Rechazado (deja de valer)
+Quien pidió puede cancelar mientras no esté cerrado.
 ```
+
+- **El jefe aprueba y desde ahí vale** en la asistencia, el calendario y "de
+  vacaciones hoy". **RR.HH. registra**: hace firmar la hoja de permiso o de
+  vacación, marca "La hoja está firmada", califica el permiso y lo registra.
+  Ahí termina todo flujo, y recién entonces va al ERP, a la planilla y al saldo
+  de vacaciones. Si RR.HH. lo rechaza al registrar, deja de valer y el jefe que
+  lo aprobó recibe el aviso.
+- **RR.HH. se entera desde el principio** (aviso "Nuevo permiso en curso", solo
+  a quien tiene el rol RR.HH.) y lo ve en "Por aprobar → En curso", pero no lo
+  resuelve: no da el visto bueno ni aprueba por el jefe. Si el jefe no está,
+  aprueba alguien más arriba en su cadena. Sin nadie con cuenta en la cadena,
+  RR.HH. lo aprueba y registra de una vez.
+- **Avisos al aprobar el jefe:** al área de su cargo (Configuración → Cargos,
+  "Avisar también a": el notificado propio de la matriz) y a la lista fija
+  ("Todo permiso aprobado se avisa a", en la misma pantalla: Gerencia General).
 
 - **Visto bueno de la sede (ADR-097, matriz de aprobación del 29/10/2026):**
   si el cargo de quien pide lo lleva (Configuración → Cargos, "Visto bueno
@@ -26,9 +41,9 @@ Quien pidió puede cancelar mientras está pendiente.
   interino). Si tampoco hay, la solicitud va directo al jefe y se avisa a quien
   está arriba de ese cargo (el Jefe de Operaciones). Mientras espera, el jefe
   no la ve ni puede aprobarla; quien da el visto bueno también puede negarlo
-  (queda "Sin visto bueno" con su motivo). RR.HH. puede destrabarlo: lo que
-  lleva más de un día esperando el visto bueno le aparece en su "Por aprobar".
-  Nadie da el visto bueno ni aprueba su propio permiso, aunque sea RR.HH.
+  (queda "Sin visto bueno" con su motivo). RR.HH. lo ve en "En curso" pero no
+  lo da por otro (ADR-099). Nadie da el visto bueno, aprueba ni registra su
+  propio permiso, aunque sea RR.HH.
 
 - **Quién aprueba la etapa 1:** queda anotado al crear la solicitud, según la
   cadena de mando del organigrama (ADR-023, ADR-024). Es quien ocupa el cargo
@@ -135,7 +150,7 @@ el detalle. Sigue el formato de RR.HH. (`impresion-permiso.pdf`):
 |---|---|---|---|
 | Mis solicitudes | ✓ | ✓ | ✓ |
 | Historial | Lo suyo y lo que le tocó para el visto bueno | Lo suyo, su gente, lo que le tocó aprobar y lo del visto bueno | Toda la empresa |
-| Por aprobar | Los visto buenos que le tocan, si coordina una sede | Lo que le toca (etapa 1) y sus visto buenos | Etapa final, lo que no tuvo etapa 1, sus visto buenos y los que llevan más de un día esperando el visto bueno |
+| Por aprobar | Los visto buenos que le tocan, si coordina una sede | Lo que le toca (etapa 1) y sus visto buenos | Por registrar (aprobado por el jefe, o sin jefe) y, aparte, "En curso" (para verlo, no para resolverlo) |
 | Registrar a nombre de otro | — | — | ✓ (alta directa) |
 | Corregir una solicitud | — | — | ✓ |
 | Días hábiles y saldo de otra persona | — | — (ver §5) | ✓ |

@@ -72,9 +72,11 @@ export class MisSolicitudes implements OnInit {
         espera:
           p.estado === 'solicitado' && p.vistoBueno === 'pendiente'
             ? `Espera el visto bueno${p.vistoBuenoVia ? ` (${p.vistoBuenoVia})` : ' de tu sede'}`
-            : p.estado === 'aprobado_jefe' || directoARrhh
-              ? 'Espera a RR.HH.'
-              : `Espera a ${this.aprueba() ?? 'tu jefe'}`,
+            : p.estado === 'aprobado_jefe'
+              ? 'Aprobada · RR.HH. la registra'
+              : directoARrhh
+                ? 'Espera a RR.HH.'
+                : `Espera a ${this.aprueba() ?? 'tu jefe'}`,
         ruta: `/permisos/${p.id}`,
         params: null,
         creado: p.creado ?? p.fechaDesde,

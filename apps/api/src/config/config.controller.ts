@@ -54,6 +54,8 @@ const cargoSchema = z.union([
     suplentes: z.array(z.number().int().positive()).max(20).nullish(),
     /** El cargo que da el visto bueno (ADR-097). */
     vistoBuenoDe: z.string().trim().max(120).nullish(),
+    /** Los cargos que se enteran cuando se aprueba un permiso de este (ADR-099). */
+    avisarA: z.array(z.string().trim().max(120)).max(30).nullish(),
   }),
 ]);
 const cargosSchema = z.object({ lista: z.array(cargoSchema).max(300) });
@@ -126,6 +128,24 @@ export class ConfigController {
     // La cadena de mando cambio: los roles la siguen (ADR-024).
     await this.areas.sincronizarRoles(u.empresaId, u.id);
     return guardada;
+  }
+
+  /** La lista fija: a quien se avisa de todo permiso aprobado (ADR-099). */
+  @Get('avisos-permisos')
+  avisosPermisos(@UsuarioActual() u: UsuarioSesion) {
+    return this.areas.avisosPermisos(u.empresaId);
+  }
+
+  @Put('avisos-permisos')
+  guardarAvisosPermisos(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    const input = parse(
+      z.object({
+        cargos: z.array(z.string().trim().max(120)).max(30),
+        usuarioIds: z.array(z.number().int().positive()).max(50),
+      }),
+      body,
+    );
+    return this.areas.guardarAvisosPermisos(u.empresaId, input);
   }
 
   /** El organigrama por cargos (ADR-024). */

@@ -109,6 +109,8 @@ export interface PermisoDetalleDto extends PermisoDto {
   puedoAprobarEtapa1?: boolean;
   /** Le toca dar el visto bueno (o es RR.HH. y puede destrabarlo). */
   puedoDarVistoBueno?: boolean;
+  /** RR.HH. registra cuando el flujo termino, con la hoja firmada (ADR-099). */
+  puedoRegistrar?: boolean;
 }
 
 export const CAMPO_LABEL: Record<string, string> = {

@@ -85,11 +85,23 @@ export function textoDeAviso(plantilla: string, payload: unknown): TextoAviso {
         null,
       );
     case 'permiso_pendiente_rrhh':
-      return t('Permiso espera a RR.HH.', `La solicitud de ${de} (${tipo ?? 'permiso'}) espera la revisión final.`, bandeja);
+      return t('Permiso por registrar', `El permiso de ${de} (${tipo ?? 'permiso'}) ya está aprobado: falta registrarlo con la hoja firmada.`, bandeja);
+    case 'permiso_en_curso':
+      // A RRHH, para que sepa lo que viene; lo registra cuando termine el flujo (ADR-099).
+      return t('Nuevo permiso en curso', `${de} pide ${tipo ?? 'un permiso'}. Lo registras cuando lo apruebe su jefe.`, null);
     case 'permiso_avanza':
       return t('Tu permiso avanza', `Tu solicitud${tipo ? ` de ${tipo}` : ''} pasó a la siguiente etapa.`, permisos);
     case 'permiso_aprobado':
-      return t('Permiso aprobado', `Tu solicitud${tipo ? ` de ${tipo}` : ''} fue aprobada.`, permisos);
+      return t('Permiso aprobado', `Tu solicitud${tipo ? ` de ${tipo}` : ''} fue aprobada y ya vale. RR.HH. la registra con la hoja firmada.`, permisos);
+    case 'permiso_registrado':
+      return t('Permiso registrado', `RR.HH. registró tu solicitud${tipo ? ` de ${tipo}` : ''}.`, permisos);
+    case 'permiso_aviso': {
+      // Al area del cargo y a la lista fija (ADR-099): solo para que se enteren.
+      const rango = s('desde') && s('hasta') ? (s('desde') === s('hasta') ? ` el ${corta(s('desde')!)}` : ` del ${corta(s('desde')!)} al ${corta(s('hasta')!)}`) : '';
+      return t('Permiso aprobado', `${de} tiene ${tipo ?? 'permiso'}${rango}.`, null);
+    }
+    case 'permiso_no_registrado':
+      return t('Permiso no registrado', `RR.HH. rechazó el permiso de ${de} que aprobaste: ya no vale en la asistencia.`, null);
     case 'permiso_rechazado':
       return t('Permiso rechazado', `Tu solicitud${tipo ? ` de ${tipo}` : ''} fue rechazada. Mira el motivo.`, permisos);
     case 'adelanto_pendiente':
@@ -162,4 +174,9 @@ export function textoDeAviso(plantilla: string, payload: unknown): TextoAviso {
     default:
       return t('Aviso', 'Tienes un aviso nuevo.', null);
   }
+}
+
+/** '2026-11-10' → '10/11'. */
+function corta(iso: string): string {
+  return iso.length >= 10 ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : iso;
 }

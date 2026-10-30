@@ -244,6 +244,7 @@ export class ConfigService {
         nivel: c.nivel,
         relacion: c.relacion,
         vistoBuenoDe: c.vistoBuenoDe,
+        avisarA: c.avisarA,
         enCatalogo: true,
         vacante: gente.length === 0,
         personas: gente,
@@ -262,6 +263,7 @@ export class ConfigService {
         nivel: null,
         relacion: 'jerarquica',
         vistoBuenoDe: null,
+        avisarA: [],
         enCatalogo: false,
         vacante: false,
         personas: gente,
@@ -302,6 +304,7 @@ export class ConfigService {
         nombre: i === idx ? nuevo : c.nombre,
         reportaA: c.reportaA && clave(c.reportaA) === clave(de) ? nuevo : c.reportaA,
         vistoBuenoDe: c.vistoBuenoDe && clave(c.vistoBuenoDe) === clave(de) ? nuevo : c.vistoBuenoDe,
+        avisarA: c.avisarA.map((n) => (clave(n) === clave(de) ? nuevo : n)),
       })),
     );
     const fichas = await this.prisma.client.empleadoFicha.updateMany({

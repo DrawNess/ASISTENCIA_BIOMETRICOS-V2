@@ -11,6 +11,10 @@ export interface NotifPayload {
   tipo?: string;
   /** El cargo que da el visto bueno de la sede (ADR-097). */
   via?: string;
+  /** El permiso del aviso y sus fechas (ADR-099). */
+  permisoId?: number;
+  desde?: string;
+  hasta?: string;
   inicia?: string;
   minutos?: number;
   todoElDia?: boolean;
@@ -314,12 +318,37 @@ const AVISOS: Record<
     ruta: '/permisos',
   },
   permiso_pendiente_rrhh: {
-    titulo: 'Permiso espera a RR.HH.',
+    titulo: 'Permiso por registrar',
     detalle: (p) =>
       p.de
-        ? `La solicitud de ${p.de} (${tipoPermiso(p.tipo)}) espera revisión final.`
-        : 'Una solicitud aprobada por el jefe espera revisión final.',
-    ruta: '/permisos',
+        ? `El permiso de ${p.de} (${tipoPermiso(p.tipo)}) ya está aprobado: falta registrarlo con la hoja firmada.`
+        : 'Un permiso aprobado espera que lo registres con la hoja firmada.',
+    ruta: '/permisos?pestana=bandeja',
+  },
+  permiso_en_curso: {
+    titulo: 'Nuevo permiso en curso',
+    detalle: (p) =>
+      `${p.de ?? 'Alguien'} pide ${tipoPermiso(p.tipo)}. Lo registras cuando lo apruebe su jefe.`,
+    ruta: (p) => (p.permisoId ? `/permisos/${p.permisoId}` : '/permisos?pestana=bandeja'),
+  },
+  permiso_registrado: {
+    titulo: 'Permiso registrado',
+    detalle: (p) => `RR.HH. registró tu solicitud${p.tipo ? ` de ${tipoPermiso(p.tipo)}` : ''}.`,
+    ruta: (p) => (p.permisoId ? `/permisos/${p.permisoId}` : '/permisos'),
+  },
+  permiso_aviso: {
+    titulo: 'Permiso aprobado',
+    detalle: (p) => {
+      const corta = (iso?: string) => (iso && iso.length >= 10 ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '');
+      const rango = p.desde && p.hasta ? (p.desde === p.hasta ? ` el ${corta(p.desde)}` : ` del ${corta(p.desde)} al ${corta(p.hasta)}`) : '';
+      return `${p.de ?? 'Alguien'} tiene ${tipoPermiso(p.tipo)}${rango}.`;
+    },
+    ruta: '/inicio',
+  },
+  permiso_no_registrado: {
+    titulo: 'Permiso no registrado',
+    detalle: (p) => `RR.HH. rechazó el permiso de ${p.de ?? 'alguien'} que aprobaste: ya no vale en la asistencia.`,
+    ruta: '/inicio',
   },
   permiso_avanza: {
     titulo: 'Tu permiso avanza',
@@ -329,7 +358,8 @@ const AVISOS: Record<
   },
   permiso_aprobado: {
     titulo: 'Permiso aprobado',
-    detalle: (p) => `Tu solicitud${p.tipo ? ` de ${tipoPermiso(p.tipo)}` : ''} fue aprobada.`,
+    detalle: (p) =>
+      `Tu solicitud${p.tipo ? ` de ${tipoPermiso(p.tipo)}` : ''} fue aprobada y ya vale. RR.HH. la registra con la hoja firmada.`,
     ruta: '/permisos',
   },
   permiso_rechazado: {

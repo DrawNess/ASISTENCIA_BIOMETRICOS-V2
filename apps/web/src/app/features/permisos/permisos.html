@@ -127,12 +127,12 @@
                 <span class="pm-muted pm-motivo" [attr.title]="p.motivo">“{{ p.motivo }}”</span>
               </div>
               <div class="pm-espera">
-                <span class="pm-toca">Te toca</span>
+                <span class="pm-toca">{{ esRegistro(p) ? 'Por registrar' : 'Te toca' }}</span>
                 <span class="pm-linea">{{ p.estado === 'aprobado_jefe' ? 'Aprobada por el jefe' : p.vistoBueno === 'dado' ? 'Visto bueno dado' : 'Enviada' }} {{ esperando(p) }}</span>
               </div>
               <div class="pm-acciones">
                 <button type="button" class="pm-lnk pm-lnk-rojo" (click)="pedirRechazo(p, $event)">Rechazar</button>
-                <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" (click)="pedirAprobacion(p, $event)">{{ esVistoBueno(p) ? 'Dar visto bueno' : 'Aprobar' }}</button>
+                <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" (click)="pedirAprobacion(p, $event)">{{ esVistoBueno(p) ? 'Dar visto bueno' : esRegistro(p) ? 'Registrar' : 'Aprobar' }}</button>
                 <button type="button" class="pm-btn pm-btn-primario pm-btn-chico" [attr.aria-label]="'Revisar la solicitud de ' + p.empleado.nombre" (click)="$event.stopPropagation(); ver(p)">Revisar</button>
               </div>
             </div>
@@ -224,6 +224,34 @@
               <span class="pm-vacio-icono"><i aria-hidden="true" class="pi pi-check"></i></span>
               <p>Nada por aprobar. Cuando alguien te pida algo, aparece aquí.</p>
             </div>
+          }
+          <!-- Para RR.HH.: lo que sigue en curso. Lo ve para saber qué viene; lo registra cuando termina (ADR-099). -->
+          @if (enCurso().length > 0) {
+            <div class="pm-lbl pm-grupo">En curso · {{ enCurso().length }}</div>
+            @for (p of enCurso(); track p.id) {
+              @let t = estiloTipo(p.tipo);
+              <div class="pm-fila pm-fila-bandeja" (click)="ver(p)">
+                <app-avatar class="pm-foto" [nombre]="p.empleado.nombre" [fotoUrl]="fotoDe(p.empleado)" [tam]="44" fondo="#eef1f6" tinta="#4a5568" />
+                <div class="pm-que">
+                  <strong>
+                    {{ p.empleado.nombre }}
+                    <span class="pm-muted pm-id">{{ p.empleado.sucursal.codigo }}-{{ p.empleado.pin }}</span>
+                  </strong>
+                  <span class="pm-pide">
+                    <i class="pi {{ t.icono }}" [style.color]="t.color" aria-hidden="true"></i>
+                    {{ t.nombre }} · <span class="pm-num">{{ pedido(p) }}</span>
+                  </span>
+                  <span class="pm-muted pm-motivo" [attr.title]="p.motivo">“{{ p.motivo }}”</span>
+                </div>
+                <div class="pm-espera">
+                  <span class="pm-linea">{{ esperaEnCurso(p) }} {{ esperando(p) }}</span>
+                  <span class="pm-muted pm-linea">{{ p.vistoBueno === 'pendiente' ? (p.vistoBuenoVia ?? 'de su sede') : (p.aprobadorVia ?? 'La registras cuando termine') }}</span>
+                </div>
+                <div class="pm-acciones">
+                  <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" [attr.aria-label]="'Ver la solicitud de ' + p.empleado.nombre" (click)="$event.stopPropagation(); ver(p)">Ver</button>
+                </div>
+              </div>
+            }
           }
         }
 
@@ -345,15 +373,15 @@
           @if (misJefes()) {
             <li>
               <span>2</span>
-              <div><strong>Tu jefe de área la revisa</strong><span class="pm-muted">{{ misJefes() }}</span></div>
+              <div><strong>Tu jefe la aprueba</strong><span class="pm-muted">{{ misJefes() }} · desde ahí vale</span></div>
             </li>
           }
           <li>
             <span>{{ misJefes() ? 3 : 2 }}</span>
-            <div><strong>RR.HH. la confirma</strong><span class="pm-muted">Y queda en tu agenda</span></div>
+            <div><strong>RR.HH. la registra</strong><span class="pm-muted">Con la hoja firmada: ahí termina</span></div>
           </li>
         </ol>
-        <p class="pm-nota">Un día con permiso aprobado no cuenta como falta.</p>
+        <p class="pm-nota">Un día con permiso aprobado por tu jefe no cuenta como falta.</p>
         <p class="pm-nota">Anticipos y préstamos: los aprueba RR.HH., los acepta contabilidad, los paga Tesorería y se descuentan del sueldo.</p>
       </section>
     </aside>
@@ -385,7 +413,7 @@
 
 <!-- Aprobar desde Por aprobar: confirmacion con el resumen y que pasa despues -->
 <p-dialog
-  [header]="aprobando() && esVistoBueno(aprobando()!) ? 'Dar visto bueno' : 'Aprobar solicitud'"
+  [header]="aprobando() && esVistoBueno(aprobando()!) ? 'Dar visto bueno' : aprobando() && esRegistro(aprobando()!) ? 'Registrar solicitud' : 'Aprobar solicitud'"
   [visible]="aprobando() !== null"
   (visibleChange)="!$event && aprobando.set(null)"
   [modal]="true"
@@ -402,6 +430,18 @@
       @if (califica(p)) {
         <app-calificacion [valor]="calificacion()" (valorChange)="calificacion.set($event)" [pista]="p.pista ?? null" [requerida]="p.tipo === 'permiso'" [porHoras]="!!p.horaDesde" />
       }
+      @if (esRegistro(p)) {
+        <!-- RR.HH. registra con la hoja firmada: ahí termina el flujo (ADR-099) -->
+        <div class="border-gx-border-soft flex flex-col gap-2 rounded-lg border px-3 py-2.5">
+          <a class="text-gx-primary flex items-center gap-1.5 text-sm font-semibold" [routerLink]="['/permisos', p.id]" [queryParams]="{ imprimir: 1 }" target="_blank">
+            <i aria-hidden="true" class="pi pi-print"></i>Imprimir la hoja de {{ p.tipo === 'vacacion' ? 'vacación' : 'permiso' }}
+          </a>
+          <label class="flex cursor-pointer items-center gap-2">
+            <p-checkbox [binary]="true" [ngModel]="hojaFirmada()" (ngModelChange)="hojaFirmada.set($event)" inputId="hojaFirmada" />
+            <span>La hoja está firmada</span>
+          </label>
+        </div>
+      }
       <div class="border-gx-border-soft flex items-start gap-2 border-t pt-3">
         <i aria-hidden="true" class="pi pi-info-circle text-gx-primary mt-0.5"></i>
         <span>{{ siguientePaso(p) }} {{ p.empleado.nombre }} recibe el aviso.</span>
@@ -411,7 +451,7 @@
   }
   <ng-template #footer>
     <p-button label="Volver" severity="secondary" [text]="true" (onClick)="aprobando.set(null)" />
-    <p-button [label]="aprobando() && esVistoBueno(aprobando()!) ? 'Dar visto bueno' : 'Aprobar'" icon="pi pi-check" [loading]="aprobandoAhora()" [disabled]="!!aprobando() && faltaCalificar(aprobando()!)" (onClick)="confirmarAprobacion()" />
+    <p-button [label]="aprobando() && esVistoBueno(aprobando()!) ? 'Dar visto bueno' : aprobando() && esRegistro(aprobando()!) ? 'Registrar' : 'Aprobar'" icon="pi pi-check" [loading]="aprobandoAhora()" [disabled]="!!aprobando() && faltaCalificar(aprobando()!)" (onClick)="confirmarAprobacion()" />
   </ng-template>
 </p-dialog>
 

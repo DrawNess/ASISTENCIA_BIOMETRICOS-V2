@@ -23,6 +23,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { erpActivo } from '../integraciones/ajuste-erp';
 import { ReportesService } from '../reportes/reportes.service';
 import { AreasService } from '../config/areas.service';
+import { PERMISO_VALE } from '../permisos/permiso-vale';
 
 /** Tipos de permiso que descuentan del saldo de vacacion. */
 export const TIPOS_QUE_DESCUENTAN: TipoPermiso[] = ['vacacion', 'a_cuenta_vacacion'];
@@ -316,7 +317,8 @@ export class VacacionesService {
         await db.permiso.findMany({
           where: {
             empresaId: u.empresaId,
-            estado: 'aprobado',
+            // De vacacion hoy: vale desde que la aprueba el jefe (ADR-099).
+            estado: { in: PERMISO_VALE },
             tipo: { in: TIPOS_QUE_DESCUENTAN },
             fechaDesde: { lte: new Date(`${hoy}T00:00:00Z`) },
             fechaHasta: { gte: new Date(`${hoy}T00:00:00Z`) },

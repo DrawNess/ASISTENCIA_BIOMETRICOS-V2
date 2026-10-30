@@ -11,6 +11,7 @@ import { AreasService, type GrupoRef } from '../config/areas.service';
 import { RecordatoriosService } from './recordatorios.service';
 import { construirRegla, describir, ocurrenciaDe, type Repetir } from './recurrencia';
 import { USUARIO_CON_FOTO } from '../fichas/foto-perfil';
+import { PERMISO_VALE } from '../permisos/permiso-vale';
 
 export interface CrearEventoInput {
   titulo: string;
@@ -144,7 +145,7 @@ export class EventosService {
     const permisos = await this.prisma.client.permiso.findMany({
       where: {
         empresaId: u.empresaId,
-        estado: 'aprobado',
+        estado: { in: PERMISO_VALE },
         fechaDesde: { lte: termina },
         fechaHasta: { gte: new Date(inicia.toISOString().slice(0, 10) + 'T00:00:00Z') },
         empleado: { usuario: { id: { in: usuarioIds } } },

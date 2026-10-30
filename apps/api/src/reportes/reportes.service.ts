@@ -18,6 +18,7 @@ import {
 } from '@asistencia/domain';
 import type { HorarioSemanal, HorarioSemanalDia, Turno, TurnoBloque } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
+import { PERMISO_VALE } from '../permisos/permiso-vale';
 
 type TurnoConBloques = Turno & { bloques: TurnoBloque[] };
 type HorarioCompleto = HorarioSemanal & {
@@ -347,7 +348,8 @@ export class ReportesService {
         db.permiso.findMany({
           where: {
             empresaId,
-            estado: 'aprobado',
+            // Vale desde que lo aprueba el jefe (ADR-099).
+            estado: { in: PERMISO_VALE },
             fechaDesde: { lte: new Date(`${hasta}T00:00:00Z`) },
             fechaHasta: { gte: new Date(`${desde}T00:00:00Z`) },
           },

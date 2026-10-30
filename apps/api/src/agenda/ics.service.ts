@@ -4,6 +4,7 @@ import type { UsuarioSesion } from '@asistencia/shared';
 import { textoDuracion } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { utc as utcRfc } from './recurrencia';
+import { PERMISO_VALE } from '../permisos/permiso-vale';
 
 const DIAS_ATRAS = 60;
 const DIAS_ADELANTE = 365;
@@ -111,7 +112,7 @@ export class IcsService {
             where: {
               empresaId: usuario.empresaId,
               empleadoId: usuario.empleadoId,
-              estado: 'aprobado',
+              estado: { in: PERMISO_VALE },
               fechaHasta: { gte: desde },
               fechaDesde: { lte: hasta },
             },

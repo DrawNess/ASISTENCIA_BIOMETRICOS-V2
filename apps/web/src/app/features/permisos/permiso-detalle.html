@@ -33,7 +33,7 @@
             <i aria-hidden="true" class="pi pi-times"></i>Rechazar
           </button>
           <button type="button" class="pm-btn pm-btn-primario pd-btn-alto pd-btn-aprobar" [disabled]="procesando()" (click)="abrirAprobacion()">
-            <i aria-hidden="true" class="pi" [class.pi-check]="!procesando()" [class.pi-spin]="procesando()" [class.pi-spinner]="procesando()"></i>{{ esVistoBueno() ? 'Dar visto bueno' : 'Aprobar' }}
+            <i aria-hidden="true" class="pi" [class.pi-check]="!procesando()" [class.pi-spin]="procesando()" [class.pi-spinner]="procesando()"></i>{{ esVistoBueno() ? 'Dar visto bueno' : esRegistro() ? 'Registrar' : 'Aprobar' }}
           </button>
         }
       </div>
@@ -487,7 +487,7 @@
 
   <!-- Aprobar: confirmacion con el resumen de lo que se aprueba y que pasa despues -->
   <p-dialog
-    [header]="esVistoBueno() ? 'Dar visto bueno' : 'Aprobar solicitud'"
+    [header]="esVistoBueno() ? 'Dar visto bueno' : esRegistro() ? 'Registrar solicitud' : 'Aprobar solicitud'"
     [visible]="confirmandoAprobacion()"
     (visibleChange)="confirmandoAprobacion.set($event)"
     [modal]="true"
@@ -517,7 +517,19 @@
       @if (califica()) {
         <app-calificacion [valor]="calificacion()" (valorChange)="calificacion.set($event)" [pista]="p.pista ?? null" [requerida]="p.tipo === 'permiso'" [porHoras]="!!p.horaDesde" />
       } @else if (p.tipo === 'permiso') {
-        <p class="text-gx-muted m-0 text-xs">RR.HH. lo califica en la aprobación final: con goce, sin goce, licencia médica o a cuenta de vacación.</p>
+        <p class="text-gx-muted m-0 text-xs">RR.HH. lo califica al registrarlo: con goce, sin goce, licencia médica o a cuenta de vacación.</p>
+      }
+      @if (esRegistro()) {
+        <!-- RR.HH. registra con la hoja firmada: ahí termina el flujo (ADR-099) -->
+        <div class="border-gx-border-soft flex flex-col gap-2 rounded-lg border px-3 py-2.5">
+          <button type="button" class="text-gx-primary flex cursor-pointer items-center gap-1.5 text-left text-sm font-semibold" (click)="imprimir()">
+            <i aria-hidden="true" class="pi pi-print"></i>Imprimir la hoja de {{ p.tipo === 'vacacion' ? 'vacación' : 'permiso' }}
+          </button>
+          <label class="flex cursor-pointer items-center gap-2">
+            <p-checkbox [binary]="true" [ngModel]="hojaFirmada()" (ngModelChange)="hojaFirmada.set($event)" inputId="hojaFirmadaDetalle" />
+            <span>La hoja está firmada</span>
+          </label>
+        </div>
       }
       <div class="border-gx-border-soft flex items-start gap-2 border-t pt-3">
         <i aria-hidden="true" class="pi pi-info-circle text-gx-primary mt-0.5"></i>
@@ -526,7 +538,7 @@
     </div>
     <ng-template #footer>
       <p-button label="Volver" severity="secondary" [text]="true" (onClick)="confirmandoAprobacion.set(false)" />
-      <p-button [label]="esVistoBueno() ? 'Dar visto bueno' : 'Aprobar'" icon="pi pi-check" [loading]="procesando()" [disabled]="faltaCalificar()" (onClick)="confirmarAprobacion()" />
+      <p-button [label]="esVistoBueno() ? 'Dar visto bueno' : esRegistro() ? 'Registrar' : 'Aprobar'" icon="pi pi-check" [loading]="procesando()" [disabled]="faltaCalificar()" (onClick)="confirmarAprobacion()" />
     </ng-template>
   </p-dialog>
 

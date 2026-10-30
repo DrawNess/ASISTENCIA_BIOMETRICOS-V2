@@ -61,16 +61,19 @@ export function pillEstado(
 ): Pill {
   const enVisto = estado === 'solicitado' && vistoBueno === 'pendiente';
   if ((estado === 'solicitado' || estado === 'aprobado_jefe') && meToca) {
-    return { texto: enVisto ? 'Esperando tu visto bueno' : 'Esperando tu aprobación', ...AMARILLO };
+    // A RR.HH. le toca registrar lo aprobado (ADR-099).
+    const texto = enVisto ? 'Esperando tu visto bueno' : estado === 'aprobado_jefe' ? 'Por registrar' : 'Esperando tu aprobación';
+    return { texto, ...AMARILLO };
   }
   switch (estado) {
     case 'solicitado':
       if (enVisto) return { texto: 'Esperando el visto bueno', ...AMARILLO };
       return { texto: tieneJefe ? 'Esperando al jefe' : 'Esperando a RR.HH.', ...AMARILLO };
     case 'aprobado_jefe':
-      return { texto: 'Esperando a RR.HH.', ...AMARILLO };
+      // Aprobado por el jefe: ya vale; falta que RR.HH. lo registre (ADR-099).
+      return { texto: 'Aprobado · falta registrar', fondo: '#e8f5e9', color: '#2e7d32' };
     case 'aprobado':
-      return { texto: 'Aprobado', fondo: '#ddf3dd', color: '#2e7d32' };
+      return { texto: 'Registrado', fondo: '#ddf3dd', color: '#2e7d32' };
     case 'rechazado':
       return { texto: 'Rechazado', fondo: '#fdecec', color: '#b3261e' };
     default:

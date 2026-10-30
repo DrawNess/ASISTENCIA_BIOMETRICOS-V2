@@ -51,6 +51,12 @@ const aprobacionSchema = z.object({
   calificacion: z.enum(CALIFICACIONES).optional(),
 });
 
+/** RRHH registra (ADR-099): con la hoja de permiso o de vacacion ya firmada, y el tipo si falta. */
+const registroSchema = z.object({
+  calificacion: z.enum(CALIFICACIONES).optional(),
+  hojaFirmada: z.boolean().default(false),
+});
+
 /** El horario de un dia y las horas que cubre un permiso por horas (ADR-096). */
 const horasSchema = z.object({
   fecha: FECHA,
@@ -156,6 +162,12 @@ export class PermisosController {
     return this.permisos.bandeja(u);
   }
 
+  /** Para RRHH: lo que esta en curso (esperando el visto bueno o al jefe), para verlo; no para resolverlo (ADR-099). */
+  @Get('permisos/en-curso')
+  enCurso(@UsuarioActual() u: UsuarioSesion) {
+    return this.permisos.enCurso(u);
+  }
+
   /**
    * Historial: lo que ya paso, con la hora de cada aprobacion y su criterio.
    * El alcance lo decide el rol (rrhh/admin toda la empresa; jefe su area).
@@ -241,6 +253,15 @@ export class PermisosController {
     const r = aprobacionSchema.safeParse(body ?? {});
     if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
     return this.permisos.aprobar(u, id, r.data.calificacion);
+  }
+
+  /** RRHH registra con la hoja firmada: ahi termina el flujo (ADR-099). */
+  @Post('permisos/:id/registrar')
+  @HttpCode(200)
+  registrar(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
+    const r = registroSchema.safeParse(body ?? {});
+    if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
+    return this.permisos.registrar(u, id, r.data);
   }
 
   @Post('permisos/:id/rechazar')

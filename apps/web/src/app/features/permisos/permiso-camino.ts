@@ -51,7 +51,7 @@ export function pasosPermiso(
 
   // Con el permiso cortado en la etapa 1, RRHH ya no llega a verlo.
   pasos.push({
-    etiqueta: 'RR.HH.',
+    etiqueta: 'Registro',
     estado: rechRrhh
       ? 'cortado'
       : estado === 'aprobado'

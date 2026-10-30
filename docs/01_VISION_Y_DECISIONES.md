@@ -4908,3 +4908,50 @@ código; arreglado el mismo día):
 - La app y la web nombran el visto bueno al pedir, en el Inicio y en el
   kardex (con sus acciones); quien solo daba visto buenos no queda en un "Por
   aprobar" vacío.
+
+## ADR-099 · El jefe aprueba y vale; RR.HH. registra con la hoja firmada (2026-10-30)
+
+**Contexto.** La matriz de aprobación (organigrama v13) dice que RR.HH.
+registra y no aprueba. El usuario lo fijó como regla: "RRHH debe registrar.
+Ahí es donde termina todos los flujos. Debe hacer firmar la hoja de permiso o
+vacación y ya", y "debería llegarle también a RRHH para que vea que hay
+permisos por aprobar, pero que para registrar tenga el flujo completo". Ya
+había decidido (29/10) que el permiso vale desde que aprueba el jefe y que
+RR.HH. puede rechazar. El 30/10 eligió que RR.HH. **no destraba** (solo mira y
+registra al final) y que los avisos de RR.HH. le lleguen **solo al rol RR.HH.**
+
+**Decisión.**
+- Estados (sin migración): `aprobado_jefe` es "Aprobado" y **vale** en la
+  asistencia, el calendario, la agenda y "de vacaciones hoy"
+  (`PERMISO_VALE`, `apps/api/src/permisos/permiso-vale.ts`); `aprobado` es
+  "Registrado" y recién ahí cuenta para el saldo de vacaciones, la planilla y
+  el ERP. Los días con permiso no se mandan como asistencia al ERP, así que
+  entre la aprobación y el registro el ERP no recibe nada de ese día.
+- `POST /permisos/:id/aprobar` es solo la etapa del jefe (o de alguien arriba
+  en su cadena). `POST /permisos/:id/registrar` `{ hojaFirmada, calificacion? }`
+  es el cierre de RR.HH.: solo con el flujo completo (aprobado por el jefe, o
+  sin jefe y con el visto bueno) y con la hoja firmada; sin jefe, aprueba y
+  registra de una vez. RR.HH. ya no da el visto bueno ni aprueba por el jefe;
+  nadie aprueba ni registra lo suyo. Rechazar al registrar deja de valer.
+- RR.HH. se entera al pedir (`permiso_en_curso`) y lo ve en "En curso"
+  (`GET /permisos/en-curso`); al aprobar el jefe le llega "por registrar".
+  Los avisos de RR.HH. van al rol `rrhh` (si no hay nadie, a los admin).
+- Avisos de la matriz al aprobar el jefe (`permiso_aviso`, solo para que se
+  enteren): el "notificado propio" de cada cargo, en Cargos → "Avisar también
+  a" (`CargoDef.avisarA`), y la lista fija "Todo permiso aprobado se avisa a"
+  (ajuste `avisos_permisos`: cargos y personas; la matriz pide Gerencia
+  General, RR.HH. y Emma Valdez de Gutiérrez; RR.HH. ya se entera siempre).
+  El jefe que aprobó se entera si RR.HH. no lo registra
+  (`permiso_no_registrado`). `aplicar-v13.py` carga la columna de la matriz.
+- La web: "Registrar" (imprimir la hoja, "La hoja está firmada", calificar)
+  en la bandeja y el detalle; "Por registrar" y "En curso" para RR.HH.;
+  estados "Aprobado · falta registrar" y "Registrado"; el último paso del
+  camino es "Registro". La app muestra los mismos estados y no registra: la
+  hoja se imprime y firma desde la web.
+
+**Consecuencias.** Al desplegar, los permisos que ya estén en `aprobado_jefe`
+pasan a valer en la asistencia y RR.HH. los cierra con "Registrar". La app
+2.8.0 de RR.HH. recibe un mensaje si intenta la aprobación final. Faltan: la
+cuenta de Emma Valdez (y sumarla a la lista fija), que el jefe elija quién
+cubre, que el permiso del Jefe de RR.HH. lo registre el de Adm. y Finanzas,
+las ausencias (superior y Consejo de Jefaturas) y las 48 horas.

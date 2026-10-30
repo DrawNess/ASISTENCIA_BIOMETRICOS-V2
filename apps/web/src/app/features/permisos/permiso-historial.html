@@ -201,7 +201,7 @@
           }
           @if (p.horasTotal !== null) {
             <div class="text-gx-muted mt-0.5">
-              {{ p.estado === 'aprobado' ? 'Aprobado en' : 'Resuelto en' }}: {{ demora(p.horasTotal) }}
+              {{ p.estado === 'aprobado' ? 'Registrado en' : 'Resuelto en' }}: {{ demora(p.horasTotal) }}
             </div>
           }
           @if (!p.vistoBuenoEn && !p.aprobadoJefeEn && !p.aprobadoRrhhEn) {

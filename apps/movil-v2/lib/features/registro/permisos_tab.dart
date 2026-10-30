@@ -49,7 +49,8 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
 
   _Solicitud _dePermiso(Permiso p) {
     final estado = switch (p.estado) {
-      'aprobado' => 'Aprobado',
+      // Aprobado por el jefe ya vale (ADR-099); RR.HH. lo registra despues.
+      'aprobado' || 'aprobado_jefe' => 'Aprobado',
       'rechazado' => 'Rechazado',
       'cancelado' => 'Cancelado',
       _ => 'Pendiente',

@@ -458,8 +458,12 @@ class Permiso {
 
   bool get esVacacion => tipo == 'vacacion' || tipo == 'a_cuenta_vacacion';
   String get tipoTexto => tiposPermiso[tipo] ?? tipo;
+  /// Sin registrar todavia: el saldo de vacaciones lo cuenta "en tramite" hasta que RR.HH. lo registre.
   bool get enTramite => estado == 'solicitado' || estado == 'aprobado_jefe';
   bool get aprobado => estado == 'aprobado';
+
+  /// Vale en la asistencia y el calendario desde que lo aprueba el jefe (ADR-099).
+  bool get vale => estado == 'aprobado' || estado == 'aprobado_jefe';
 
   bool get porHoras => horaDesde != null && horaHasta != null;
 
@@ -486,12 +490,13 @@ class Permiso {
   /// Espera el visto bueno de quien coordina la sede: todavía no llega al jefe (ADR-097).
   bool get esperaVistoBueno => estado == 'solicitado' && vistoBueno == 'pendiente';
 
-  /// Los pasos de su camino: el visto bueno y el jefe solo si los lleva.
+  /// Los pasos de su camino: el visto bueno y el jefe solo si los lleva. El
+  /// jefe aprueba (y desde ahi vale); RR.HH. lo registra con la hoja firmada (ADR-099).
   List<String> get etapas => [
     'Enviada',
     if (vistoBueno != null || etapaRechazo == 'visto_bueno') 'Visto bueno',
     if (tieneJefe) 'Jefe',
-    'RR.HH.',
+    'Registro',
     'Listo',
   ];
 

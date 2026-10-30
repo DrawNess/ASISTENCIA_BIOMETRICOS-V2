@@ -44,6 +44,11 @@ export interface CargoDef {
    * ocupa en la misma sede que el que pide (Cajero → Encargado Operativo de Sucursal).
    */
   vistoBuenoDe: string | null;
+  /**
+   * Los cargos que se enteran cuando se aprueba un permiso de este (el
+   * "notificado propio" de la matriz, ADR-099): Cajero → Jefe de Operaciones.
+   */
+  avisarA: string[];
 }
 
 export interface PersonaCadena {
@@ -479,6 +484,55 @@ export class AreasService {
     };
   }
 
+  /**
+   * A quienes se avisa cuando se aprueba un permiso de esta persona (ADR-099):
+   * quienes ocupan los cargos de "Avisar tambien a" de su cargo (el notificado
+   * propio de la matriz) y la lista fija de la empresa (Gerencia General...).
+   * Sin la persona misma; con cuenta y activos.
+   */
+  async avisadosDePermiso(empresaId: number, empleadoId: number): Promise<number[]> {
+    const [ctx, fija] = await Promise.all([this.contextoCadena(empresaId), this.avisosPermisos(empresaId)]);
+    const e = ctx.empleados.find((x) => x.id === empleadoId);
+    const propio = e?.cargo ? ctx.porClave.get(clave(e.cargo)) : undefined;
+    const cargos = new Set([...(propio?.avisarA ?? []), ...fija.cargos].map(clave));
+    const ids = [
+      ...ctx.empleados.filter((x) => cargos.has(clave(x.cargo ?? ''))).map((x) => x.usuarioId),
+      ...fija.usuarioIds,
+    ].filter((id): id is number => id !== null && id !== e?.usuarioId && ctx.usuarios.has(id));
+    return [...new Set(ids)];
+  }
+
+  /** La lista fija: a quien se avisa de todo permiso aprobado, sea de quien sea (ADR-099). */
+  async avisosPermisos(empresaId: number): Promise<{ cargos: string[]; usuarioIds: number[] }> {
+    const fila = await this.prisma.client.ajuste.findUnique({
+      where: { empresaId_clave: { empresaId, clave: 'avisos_permisos' } },
+    });
+    const v = (fila?.valor ?? {}) as { cargos?: unknown; usuarioIds?: unknown };
+    return {
+      cargos: Array.isArray(v.cargos) ? v.cargos.filter((x): x is string => typeof x === 'string') : [],
+      usuarioIds: Array.isArray(v.usuarioIds) ? v.usuarioIds.filter((x): x is number => typeof x === 'number') : [],
+    };
+  }
+
+  async guardarAvisosPermisos(empresaId: number, input: { cargos: string[]; usuarioIds: number[] }) {
+    const [catalogo, usuarios] = await Promise.all([
+      this.cargos(empresaId),
+      this.prisma.client.usuario.findMany({ where: { empresaId, activo: true }, select: { id: true } }),
+    ]);
+    const porClave = new Map(catalogo.map((c) => [clave(c.nombre), c.nombre]));
+    const activos = new Set(usuarios.map((u) => u.id));
+    const valor = {
+      cargos: [...new Set(input.cargos.map((n) => porClave.get(clave(n))).filter((n): n is string => !!n))],
+      usuarioIds: [...new Set(input.usuarioIds.filter((id) => activos.has(id)))],
+    };
+    await this.prisma.client.ajuste.upsert({
+      where: { empresaId_clave: { empresaId, clave: 'avisos_permisos' } },
+      create: { empresaId, clave: 'avisos_permisos', valor },
+      update: { valor },
+    });
+    return valor;
+  }
+
   /** Aprobador de cada persona (excluyendose a si misma), para el organigrama y la ficha. */
   async aprobadoresPorEmpleado(empresaId: number): Promise<Map<number, Aprobador | null>> {
     const ctx = await this.contextoCadena(empresaId);
@@ -875,7 +929,7 @@ export class AreasService {
     return lista.flatMap((x): CargoDef[] => {
       if (typeof x === 'string') {
         return x.trim()
-          ? [{ nombre: x.trim(), areaId: null, jefatura: false, reportaA: null, nivel: null, relacion: 'jerarquica', suplentes: [], vistoBuenoDe: null }]
+          ? [{ nombre: x.trim(), areaId: null, jefatura: false, reportaA: null, nivel: null, relacion: 'jerarquica', suplentes: [], vistoBuenoDe: null, avisarA: [] }]
           : [];
       }
       if (x && typeof x === 'object' && typeof (x as { nombre?: unknown }).nombre === 'string') {
@@ -888,6 +942,7 @@ export class AreasService {
           relacion?: unknown;
           suplentes?: unknown;
           vistoBuenoDe?: unknown;
+          avisarA?: unknown;
         };
         if (!c.nombre.trim()) return [];
         return [
@@ -904,6 +959,7 @@ export class AreasService {
               ? c.suplentes.filter((n): n is number => typeof n === 'number')
               : [],
             vistoBuenoDe: typeof c.vistoBuenoDe === 'string' && c.vistoBuenoDe.trim() ? c.vistoBuenoDe.trim() : null,
+            avisarA: Array.isArray(c.avisarA) ? c.avisarA.filter((n): n is string => typeof n === 'string' && !!n.trim()) : [],
           },
         ];
       }
@@ -948,6 +1004,7 @@ export class AreasService {
           relacion?: string | null;
           suplentes?: number[] | null;
           vistoBuenoDe?: string | null;
+          avisarA?: string[] | null;
         }
     >,
   ): Promise<CargoDef[]> {
@@ -977,6 +1034,7 @@ export class AreasService {
         // Un suplente es un usuario activo de la empresa; los demas se descartan.
         suplentes: [...new Set((c.suplentes ?? []).filter((id) => usuariosActivos.has(id)))],
         vistoBuenoDe: typeof c.vistoBuenoDe === 'string' && c.vistoBuenoDe.trim() ? c.vistoBuenoDe.trim() : null,
+        avisarA: (c.avisarA ?? []).map((n) => n.trim()).filter(Boolean),
       });
     }
     // "Reporta a" apunta a un cargo del catalogo (con su nombre canonico), nunca
@@ -988,6 +1046,15 @@ export class AreasService {
       // El visto bueno lo da otro cargo del catalogo, nunca el mismo (ADR-097).
       const vb = c.vistoBuenoDe ? porClave.get(clave(c.vistoBuenoDe)) : undefined;
       c.vistoBuenoDe = vb && vb !== c ? vb.nombre : null;
+      // A quien se avisa: otros cargos del catalogo, sin repetir (ADR-099).
+      c.avisarA = [
+        ...new Set(
+          c.avisarA
+            .map((n) => porClave.get(clave(n)))
+            .filter((x): x is CargoDef => !!x && x !== c)
+            .map((x) => x.nombre),
+        ),
+      ];
     }
     for (const c of limpia) {
       // Solo se corta el eslabon que vuelve a este cargo: A → B → A deja A → nada, B → A.
