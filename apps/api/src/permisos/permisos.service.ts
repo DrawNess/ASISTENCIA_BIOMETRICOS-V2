@@ -606,8 +606,9 @@ export class PermisosService {
     const permiso = await this.obtenerParaResolver(u, id);
     if (!tiene(u, 'permisos.gestionar')) throw new ForbiddenException('Lo registra RR.HH.');
     noEsSuyo(u, permiso);
-    if (permiso.estado !== 'aprobado_jefe') this.exigirFlujoCompleto(permiso);
-    if (!permiso.confirmadoEn) {
+    // Sin jefe no hay "falta que lo apruebe su jefe": falta confirmarlo.
+    if (permiso.estado !== 'aprobado_jefe' && !sinJefeListo(permiso)) this.exigirFlujoCompleto(permiso);
+    if (permiso.estado !== 'aprobado_jefe' || !permiso.confirmadoEn) {
       throw new BadRequestException('Primero confírmalo: con eso el solicitante imprime la hoja, la hace firmar y la envía');
     }
     const enviada = permiso.hojaFirmada !== null;
