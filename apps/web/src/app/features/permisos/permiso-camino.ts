@@ -8,16 +8,20 @@ export interface Paso {
 }
 
 /**
- * Los pasos reales de una solicitud (Enviado, Visto bueno, Jefe, RRHH), segun su estado.
- * Sin jefe de área la etapa 1 no existe; sin visto bueno (su cargo no lo
- * pide, ADR-097) tampoco ese paso; cancelada, el camino termina ahí.
- * La usan este componente y las filas de la lista de permisos.
+ * Los pasos reales de una solicitud (Enviado, Visto bueno, Jefe, RR.HH.,
+ * Firmas, Registro), segun su estado. Sin jefe de área la etapa 1 no existe;
+ * sin visto bueno (su cargo no lo pide, ADR-097) tampoco ese paso; cancelada,
+ * el camino termina ahí. RR.HH. confirma, el solicitante envía la hoja
+ * firmada y RR.HH. la registra (ADR-100); lo registrado antes de eso tiene un
+ * solo paso de RR.HH. La usan este componente y las filas de la lista.
  */
 export function pasosPermiso(
   estado: EstadoPermiso,
   etapaRechazo: EtapaRechazo | null,
   tieneJefe: boolean,
   vistoBueno: 'pendiente' | 'dado' | 'negado' | null = null,
+  confirmado = false,
+  hoja = false,
 ): Paso[] {
   const enviado: Paso = { etiqueta: 'Enviado', estado: 'hecho', icono: 'pi-check' };
 
@@ -35,7 +39,8 @@ export function pasosPermiso(
 
   if (vistoBueno !== null || rechVisto) {
     pasos.push({
-      etiqueta: 'Visto bueno',
+      // Corto, como en la hoja ("Vo. Bo."): con la confirmacion y la hoja son hasta seis pasos.
+      etiqueta: 'Vo. Bo.',
       estado: rechVisto ? 'cortado' : enVisto ? 'actual' : 'hecho',
       icono: rechVisto ? 'pi-times' : enVisto ? 'pi-clock' : 'pi-check',
     });
@@ -49,19 +54,39 @@ export function pasosPermiso(
     });
   }
 
+  // Registrado antes de la confirmacion (ADR-100): un solo paso de RR.HH.
+  if (estado === 'aprobado' && !confirmado) {
+    pasos.push({ etiqueta: 'Registro', estado: 'hecho', icono: 'pi-check' });
+    return pasos;
+  }
+
   // Con el permiso cortado en la etapa 1, RRHH ya no llega a verlo.
+  const rechConfirmar = rechRrhh && !confirmado;
   pasos.push({
-    etiqueta: 'Registro',
-    estado: rechRrhh
+    etiqueta: 'RR.HH.',
+    estado: rechConfirmar
       ? 'cortado'
-      : estado === 'aprobado'
+      : confirmado
         ? 'hecho'
         : rechJefe || enVisto
           ? 'pendiente'
-          : pasoJefe || !tieneJefe
+          : pasoJefe || (!tieneJefe && estado === 'solicitado')
             ? 'actual'
             : 'pendiente',
-    icono: rechRrhh ? 'pi-times' : estado === 'aprobado' ? 'pi-check' : 'pi-clock',
+    icono: rechConfirmar ? 'pi-times' : confirmado ? 'pi-check' : 'pi-clock',
+  });
+  // La hoja firmada que envia el solicitante; registrada con la de papel, tambien esta.
+  const firmada = hoja || estado === 'aprobado';
+  pasos.push({
+    etiqueta: 'Firmas',
+    estado: firmada ? 'hecho' : confirmado && estado === 'aprobado_jefe' ? 'actual' : 'pendiente',
+    icono: firmada ? 'pi-check' : 'pi-clock',
+  });
+  const rechRegistro = rechRrhh && confirmado;
+  pasos.push({
+    etiqueta: 'Registro',
+    estado: rechRegistro ? 'cortado' : estado === 'aprobado' ? 'hecho' : hoja && estado === 'aprobado_jefe' ? 'actual' : 'pendiente',
+    icono: rechRegistro ? 'pi-times' : estado === 'aprobado' ? 'pi-check' : 'pi-clock',
   });
   return pasos;
 }
@@ -115,9 +140,12 @@ export class PermisoCamino {
   readonly tieneJefe = input(false);
   /** Si lleva visto bueno de la sede (ADR-097) y en qué va. */
   readonly vistoBueno = input<'pendiente' | 'dado' | 'negado' | null>(null);
+  /** RR.HH. ya lo confirmó y si llegó la hoja firmada (ADR-100). */
+  readonly confirmado = input(false);
+  readonly hoja = input(false);
 
   readonly pasos = computed<Paso[]>(() =>
-    pasosPermiso(this.estado(), this.etapaRechazo(), this.tieneJefe(), this.vistoBueno()),
+    pasosPermiso(this.estado(), this.etapaRechazo(), this.tieneJefe(), this.vistoBueno(), this.confirmado(), this.hoja()),
   );
 
   /** Texto para lectores de pantalla: el diagrama solo no alcanza. */

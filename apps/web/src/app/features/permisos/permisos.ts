@@ -14,7 +14,7 @@ import { Avatar, fotoDe } from '../../core/avatar';
 import { pasosPermiso, type Paso } from './permiso-camino';
 import { PermisoHistorial } from './permiso-historial';
 import { AusenciasNav } from './ausencias-nav';
-import type { CadenaDto } from './permiso-modelo';
+import { faseRrhh, type CadenaDto, type HojaFirmadaDto } from './permiso-modelo';
 import {
   TIPOS_QUE_DESCUENTAN,
   diaCorto,
@@ -88,6 +88,9 @@ export interface PermisoDto {
   solicitadoPor: { nombreCompleto: string | null; email: string };
   /** Si el area tiene jefe; si no, el camino salta esa etapa. */
   tieneJefe: boolean;
+  /** RR.HH. confirmó lo que aprobó el jefe y si llegó la hoja firmada (ADR-100). */
+  confirmadoEn?: string | null;
+  hojaFirmada?: HojaFirmadaDto | null;
 }
 
 type Pestana = 'mios' | 'bandeja' | 'historial';
@@ -270,7 +273,8 @@ export class Permisos implements OnInit {
         : Promise.resolve([] as AdelantoDto[]),
     ]);
     this.mios.set(mios);
-    this.bandeja.set(bandeja);
+    // Lo que espera la hoja firmada del solicitante va al final: no es tarea de RR.HH. todavía (ADR-100).
+    this.bandeja.set([...bandeja].sort((a, b) => Number(faseRrhh(a) === 'falta_hoja') - Number(faseRrhh(b) === 'falta_hoja')));
     this.enCurso.set(
       this.auth.tiene('permisos.gestionar')
         ? await this.api.get<PermisoDto[]>('/permisos/en-curso').catch(() => [] as PermisoDto[])
@@ -398,18 +402,44 @@ export class Permisos implements OnInit {
     return p.estado === 'solicitado' && p.vistoBueno === 'pendiente';
   }
 
-  /** El cierre de RR.HH.: registrar con la hoja firmada (ADR-099), no aprobar. */
+  /** RR.HH. confirma lo que aprobó el jefe (ADR-100): no aprueba. */
+  esConfirmacion(p: PermisoDto): boolean {
+    return this.auth.tiene('permisos.gestionar') && esAprobacionFinal(p) && faseRrhh(p) === 'por_confirmar';
+  }
+
+  /** El cierre de RR.HH.: registrar lo confirmado con la hoja firmada (ADR-099). */
   esRegistro(p: PermisoDto): boolean {
-    return this.auth.tiene('permisos.gestionar') && esAprobacionFinal(p);
+    return this.auth.tiene('permisos.gestionar') && esAprobacionFinal(p) && !!p.confirmadoEn;
   }
 
+  /** Lo que dice la bandeja a la derecha: qué le toca al que mira. */
+  tocaTexto(p: PermisoDto): string {
+    if (this.esConfirmacion(p)) return 'Por confirmar';
+    if (this.esRegistro(p)) return p.hojaFirmada ? 'Por registrar' : 'Esperando la hoja';
+    return 'Te toca';
+  }
+
+  /** El botón de la bandeja y del diálogo. */
+  accionTexto(p: PermisoDto): string {
+    if (this.esVistoBueno(p)) return 'Dar visto bueno';
+    if (this.esConfirmacion(p)) return 'Confirmar';
+    if (this.esRegistro(p)) return 'Registrar';
+    return 'Aprobar';
+  }
+
+  /** RR.HH. califica un permiso (no una vacación) al confirmarlo (ADR-063, ADR-100). */
   califica(p: PermisoDto): boolean {
-    return this.esRegistro(p) && p.tipo !== 'vacacion';
+    return this.esConfirmacion(p) && p.tipo !== 'vacacion';
   }
 
-  /** Lo que falta para poder confirmar: la calificacion de un permiso sin tipo, y la hoja firmada al registrar. */
+  /** Lo que falta para seguir: la calificacion de un permiso sin tipo, y la hoja firmada al registrar. */
   faltaCalificar(p: PermisoDto): boolean {
-    return (this.califica(p) && p.tipo === 'permiso' && !this.calificacion()) || (this.esRegistro(p) && !this.hojaFirmada());
+    return (this.califica(p) && p.tipo === 'permiso' && !this.calificacion()) || (this.esRegistro(p) && !p.hojaFirmada && !this.hojaFirmada());
+  }
+
+  /** La hoja firmada que envió el solicitante, para verla en otra pestaña. */
+  urlHoja(p: PermisoDto): string {
+    return `/api/v1/permisos/${p.id}/hoja-firmada`;
   }
 
   /** Lo que espera una solicitud en curso, para RR.HH. (no la resuelve: la registra al final). */
@@ -431,21 +461,25 @@ export class Permisos implements OnInit {
   }
 
   /**
-   * Qué pasa al confirmar (ADR-099): el jefe aprueba y desde ahí vale; RR.HH.
-   * registra con la hoja firmada y ahí termina. Sin jefe, RR.HH. aprueba y
-   * registra de una vez.
+   * Qué pasa después (ADR-099, ADR-100): el jefe aprueba y desde ahí vale;
+   * RR.HH. confirma y el solicitante imprime la hoja, la hace firmar y la
+   * envía; RR.HH. la registra y ahí termina. Sin jefe, confirmar es la aprobación.
    */
   siguientePaso(p: PermisoDto): string {
     if (this.esVistoBueno(p)) {
       return p.aprobadorUsuarioIds.length > 0
         ? 'Con tu visto bueno pasa a su jefe para que lo apruebe.'
-        : 'Con tu visto bueno pasa a RR.HH., que lo aprueba y lo registra.';
+        : 'Con tu visto bueno pasa a RR.HH., que lo confirma.';
     }
-    if (!this.esRegistro(p)) return 'Queda aprobada y desde ahora vale en la asistencia. RR.HH. la registra con la hoja firmada.';
+    if (this.esConfirmacion(p)) {
+      const firma = 'imprime la hoja, la hace firmar y la envía desde la app';
+      return p.estado === 'aprobado_jefe'
+        ? `Su jefe ya la aprobó. Al confirmarla, ${p.empleado.nombre} ${firma}.`
+        : `No tiene jefe que la apruebe: al confirmarla queda aprobada y vale. Después ${p.empleado.nombre} ${firma}.`;
+    }
+    if (!this.esRegistro(p)) return 'Queda aprobada y desde ahora vale en la asistencia. Después RR.HH. la confirma y se firma la hoja.';
     const vacacion = TIPOS_QUE_DESCUENTAN.includes(p.tipo) ? ' Se descuenta del saldo de vacaciones.' : '';
-    return p.estado === 'aprobado_jefe'
-      ? `Su jefe ya la aprobó. Al registrarla termina el flujo: va al ERP y a la planilla.${vacacion}`
-      : `No tiene jefe que la apruebe: al registrarla queda aprobada y termina el flujo.${vacacion}`;
+    return `Al registrarla termina el flujo: va al ERP y a la planilla.${vacacion}`;
   }
 
   /** Por aprobar: qué pide. */
@@ -462,7 +496,14 @@ export class Permisos implements OnInit {
 
   /** Por aprobar: desde cuándo espera en la etapa actual. */
   esperando(p: PermisoDto): string {
-    return haceCuanto(p.estado === 'aprobado_jefe' ? (p.aprobadoJefeEn ?? p.creado) : (p.vistoBuenoEn ?? p.creado));
+    if (p.estado !== 'aprobado_jefe') return haceCuanto(p.vistoBuenoEn ?? p.creado);
+    return haceCuanto(p.hojaFirmada?.subido ?? p.confirmadoEn ?? p.aprobadoJefeEn ?? p.creado);
+  }
+
+  /** Por aprobar: qué pasó último. */
+  ultimoPaso(p: PermisoDto): string {
+    if (p.estado === 'aprobado_jefe') return p.hojaFirmada ? 'Hoja firmada enviada' : p.confirmadoEn ? 'Confirmada' : 'Aprobada por el jefe';
+    return p.vistoBueno === 'dado' ? 'Visto bueno dado' : 'Enviada';
   }
 
   private fila(p: PermisoDto): Fila {
@@ -473,10 +514,10 @@ export class Permisos implements OnInit {
       tipo: estiloTipo(p.tipo),
       fechas: this.pedido(p),
       motivo: p.motivo,
-      pasos: pasosPermiso(p.estado, p.etapaRechazo, p.tieneJefe, p.vistoBueno ?? null),
+      pasos: pasosDeFila(pasosPermiso(p.estado, p.etapaRechazo, p.tieneJefe, p.vistoBueno ?? null, !!p.confirmadoEn, !!p.hojaFirmada)),
       linea: this.linea(p),
       rechazado: p.estado === 'rechazado',
-      pill: pillEstado(p.estado, p.tieneJefe, false, p.vistoBueno ?? null),
+      pill: pillEstado(p.estado, p.tieneJefe, false, p.vistoBueno ?? null, faseRrhh(p), true),
       cancelable: p.estado === 'solicitado' || p.estado === 'aprobado_jefe',
       grupo: grupoPermiso(p.estado),
       creado: p.creado,
@@ -521,6 +562,7 @@ export class Permisos implements OnInit {
 
   readonly estiloAdelanto = estiloAdelanto;
   readonly haceCuanto = haceCuanto;
+  readonly diaMes = diaMes;
   readonly estiloHoraExtra = ESTILO_HORA_EXTRA;
   readonly horasTexto = horasTexto;
   readonly diaCorto = diaCorto;
@@ -656,8 +698,13 @@ export class Permisos implements OnInit {
           .map((j) => j.nombreCompleto?.trim() || j.email);
         return `Con ${jefes.length ? jefes.join(' / ') : 'tu jefe de área'} ${haceCuanto(p.vistoBuenoEn ?? p.creado)}`;
       }
-      case 'aprobado_jefe':
-        return `Aprobado · falta registrarlo en RR.HH. (${haceCuanto(p.aprobadoJefeEn ?? p.creado)})`;
+      case 'aprobado_jefe': {
+        // RR.HH. confirma, se firma la hoja y RR.HH. la registra (ADR-100).
+        const fase = faseRrhh(p);
+        if (fase === 'falta_hoja') return 'Confirmado · imprime la hoja, hazla firmar y envíala';
+        if (fase === 'por_registrar') return `Hoja firmada enviada · falta que RR.HH. la registre (${haceCuanto(p.hojaFirmada!.subido)})`;
+        return `Aprobado · falta que RR.HH. lo confirme (${haceCuanto(p.aprobadoJefeEn ?? p.creado)})`;
+      }
       case 'aprobado':
         return p.aprobadoRrhhEn ? `Registrado el ${diaMes(p.aprobadoRrhhEn)}` : 'Registrado';
       case 'rechazado':
@@ -677,8 +724,11 @@ export class Permisos implements OnInit {
         await this.cargar();
         return;
       }
-      if (this.esRegistro(p)) {
-        await this.api.post(`/permisos/${p.id}/registrar`, { ...(c ? { calificacion: c } : {}), hojaFirmada: this.hojaFirmada() });
+      if (this.esConfirmacion(p)) {
+        await this.api.post(`/permisos/${p.id}/confirmar`, c ? { calificacion: c } : {});
+        this.toast.add({ severity: 'success', summary: 'Confirmado', detail: `${p.empleado.nombre} recibe el aviso para firmar la hoja` });
+      } else if (this.esRegistro(p)) {
+        await this.api.post(`/permisos/${p.id}/registrar`, { hojaFirmada: this.hojaFirmada() });
         this.toast.add({ severity: 'success', summary: 'Registrado', detail: p.empleado.nombre });
       } else {
         await this.api.post(`/permisos/${p.id}/aprobar`, {});
@@ -720,6 +770,15 @@ export class Permisos implements OnInit {
       this.toast.add({ severity: 'error', summary: 'Error', detail: mensajeDe(err) });
     }
   }
+}
+
+/**
+ * En la fila no caben seis pasos con nombre (ADR-100): "Enviado" siempre está
+ * hecho y la fecha de la fila ya lo dice, así que con seis sale. La página del
+ * permiso los muestra todos.
+ */
+function pasosDeFila(pasos: Paso[]): Paso[] {
+  return pasos.length > 5 ? pasos.slice(1) : pasos;
 }
 
 function pestanaDe(v: string | null): Pestana {

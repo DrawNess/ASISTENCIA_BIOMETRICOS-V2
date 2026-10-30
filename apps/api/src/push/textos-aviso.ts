@@ -85,14 +85,20 @@ export function textoDeAviso(plantilla: string, payload: unknown): TextoAviso {
         null,
       );
     case 'permiso_pendiente_rrhh':
-      return t('Permiso por registrar', `El permiso de ${de} (${tipo ?? 'permiso'}) ya está aprobado: falta registrarlo con la hoja firmada.`, bandeja);
+      // RRHH confirma lo que aprobo el jefe (ADR-100); la confirmacion es en la web.
+      return t('Permiso por confirmar', `El permiso de ${de} (${tipo ?? 'permiso'}) espera tu confirmación.`, null);
     case 'permiso_en_curso':
-      // A RRHH, para que sepa lo que viene; lo registra cuando termine el flujo (ADR-099).
-      return t('Nuevo permiso en curso', `${de} pide ${tipo ?? 'un permiso'}. Lo registras cuando lo apruebe su jefe.`, null);
+      // A RRHH, para que sepa lo que viene; lo confirma cuando termine el flujo (ADR-099).
+      return t('Nuevo permiso en curso', `${de} pide ${tipo ?? 'un permiso'}. Lo confirmas cuando lo apruebe su jefe.`, null);
+    case 'permiso_hoja_firmada':
+      return t('Hoja firmada recibida', `${de} envió la hoja firmada de su ${tipo ?? 'permiso'}: ya la puedes registrar.`, null);
     case 'permiso_avanza':
       return t('Tu permiso avanza', `Tu solicitud${tipo ? ` de ${tipo}` : ''} pasó a la siguiente etapa.`, permisos);
     case 'permiso_aprobado':
-      return t('Permiso aprobado', `Tu solicitud${tipo ? ` de ${tipo}` : ''} fue aprobada y ya vale. RR.HH. la registra con la hoja firmada.`, permisos);
+      return t('Permiso aprobado', `Tu solicitud${tipo ? ` de ${tipo}` : ''} fue aprobada y ya vale. Cuando RR.HH. la confirme, firmas la hoja.`, permisos);
+    case 'permiso_confirmado':
+      // Le toca al solicitante (ADR-100): imprimir, hacer firmar y enviar la hoja.
+      return t('Firma tu hoja', `RR.HH. confirmó tu solicitud${tipo ? ` de ${tipo}` : ''}. Imprime la hoja, hazla firmar y envíala desde la app.`, permisos);
     case 'permiso_registrado':
       return t('Permiso registrado', `RR.HH. registró tu solicitud${tipo ? ` de ${tipo}` : ''}.`, permisos);
     case 'permiso_aviso': {

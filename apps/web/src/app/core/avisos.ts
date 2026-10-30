@@ -317,19 +317,31 @@ const AVISOS: Record<
       `${p.de ?? 'Alguien'} pide ${tipoPermiso(p.tipo)} y en su sede no hay ${p.via ?? 'quien dé el visto bueno'}: pasa directo a su jefe.`,
     ruta: '/permisos',
   },
+  // RR.HH. confirma lo que aprobó el jefe; registra cuando llega la hoja firmada (ADR-100).
   permiso_pendiente_rrhh: {
-    titulo: 'Permiso por registrar',
+    titulo: 'Permiso por confirmar',
     detalle: (p) =>
       p.de
-        ? `El permiso de ${p.de} (${tipoPermiso(p.tipo)}) ya está aprobado: falta registrarlo con la hoja firmada.`
-        : 'Un permiso aprobado espera que lo registres con la hoja firmada.',
-    ruta: '/permisos?pestana=bandeja',
+        ? `El permiso de ${p.de} (${tipoPermiso(p.tipo)}) espera tu confirmación.`
+        : 'Un permiso espera tu confirmación.',
+    ruta: (p) => (p.permisoId ? `/permisos/${p.permisoId}` : '/permisos?pestana=bandeja'),
   },
   permiso_en_curso: {
     titulo: 'Nuevo permiso en curso',
     detalle: (p) =>
-      `${p.de ?? 'Alguien'} pide ${tipoPermiso(p.tipo)}. Lo registras cuando lo apruebe su jefe.`,
+      `${p.de ?? 'Alguien'} pide ${tipoPermiso(p.tipo)}. Lo confirmas cuando lo apruebe su jefe.`,
     ruta: (p) => (p.permisoId ? `/permisos/${p.permisoId}` : '/permisos?pestana=bandeja'),
+  },
+  permiso_hoja_firmada: {
+    titulo: 'Hoja firmada recibida',
+    detalle: (p) => `${p.de ?? 'Alguien'} envió la hoja firmada de su ${tipoPermiso(p.tipo)}: ya la puedes registrar.`,
+    ruta: (p) => (p.permisoId ? `/permisos/${p.permisoId}` : '/permisos?pestana=bandeja'),
+  },
+  permiso_confirmado: {
+    titulo: 'Firma tu hoja',
+    detalle: (p) =>
+      `RR.HH. confirmó tu solicitud${p.tipo ? ` de ${tipoPermiso(p.tipo)}` : ''}. Imprime la hoja, hazla firmar y envíala desde aquí o desde la app.`,
+    ruta: (p) => (p.permisoId ? `/permisos/${p.permisoId}` : '/permisos'),
   },
   permiso_registrado: {
     titulo: 'Permiso registrado',
@@ -359,7 +371,7 @@ const AVISOS: Record<
   permiso_aprobado: {
     titulo: 'Permiso aprobado',
     detalle: (p) =>
-      `Tu solicitud${p.tipo ? ` de ${tipoPermiso(p.tipo)}` : ''} fue aprobada y ya vale. RR.HH. la registra con la hoja firmada.`,
+      `Tu solicitud${p.tipo ? ` de ${tipoPermiso(p.tipo)}` : ''} fue aprobada y ya vale. Cuando RR.HH. la confirme, firmas la hoja.`,
     ruta: '/permisos',
   },
   permiso_rechazado: {

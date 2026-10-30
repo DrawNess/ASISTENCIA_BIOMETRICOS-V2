@@ -4951,13 +4951,10 @@ registra al final) y que los avisos de RR.HH. le lleguen **solo al rol RR.HH.**
   camino es "Registro". La app muestra los mismos estados y no registra: la
   hoja se imprime y firma desde la web.
 - La hoja impresa es el documento final: registrar es firmarla y archivarla
-  en el legajo. Por eso dice "ESTADO: APROBADO" cuando el jefe ya aprobó
-  ("APROBADO Y REGISTRADO" si se reimprime registrada), no lleva una fila
-  "Permiso registrado" pendiente, y la fila de RR.HH. es "Recursos Humanos
-  (registro y archivo)" con la fecha para llenar a mano ("Registra al
-  firmar"); el casillero de firma lleva el nombre de quien registra. En la
-  pantalla sigue "Aprobado · falta firmar y registrar" (pedido del usuario:
-  "registrar significa que lo va a archivar con la firma").
+  en el legajo (pedido del usuario: "registrar significa que lo va a archivar
+  con la firma"), sin filas pendientes. El mismo día ADR-100 sumó la
+  confirmación de RR.HH. antes de imprimir: la hoja que se firma dice
+  "ESTADO: CONFIRMADO".
 - El saldo de la hoja y del detalle pide la previa con `excluirId` (la
   solicitud misma): antes se contaba "en trámite" y además se descontaba,
   y una vacación de 4 días con saldo 0 salía "Posterior: -8".
@@ -4968,3 +4965,54 @@ pasan a valer en la asistencia y RR.HH. los cierra con "Registrar". La app
 cuenta de Emma Valdez (y sumarla a la lista fija), que el jefe elija quién
 cubre, que el permiso del Jefe de RR.HH. lo registre el de Adm. y Finanzas,
 las ausencias (superior y Consejo de Jefaturas) y las 48 horas.
+
+## ADR-100 · RR.HH. confirma y el solicitante envía la hoja firmada (2026-10-30)
+
+**Contexto.** Con ADR-099 RR.HH. imprimía la hoja, la hacía firmar y la
+registraba. Al ver la hoja el usuario preguntó si hacía falta una etapa más y
+lo definió así: "Jefe aprueba. RRHH confirma el permiso. Ese momento se envía
+la notificación y por la app que debe firmar el documento", con la opción de
+que el solicitante imprima la hoja, la firme y la mande por la app para que
+RR.HH. la registre. Firman todos los del flujo según el puesto: "Solicitante,
+su encargado de sucursal en caso de este... todos los que interactúan y pasan
+el flujo".
+
+**Decisión.**
+- Sin estado nuevo (las apps viejas siguen viendo `aprobado_jefe` como
+  aprobado): `permiso.confirmado_en`/`confirmado_por_id`. `aprobado_jefe` sin
+  confirmar es "Aprobado · falta confirmar"; confirmado sin hoja, "Confirmado ·
+  falta la hoja firmada"; con hoja, "Confirmado · falta registrar"; `aprobado`
+  sigue siendo "Registrado". Lo que vale (`PERMISO_VALE`), el saldo, la planilla
+  y el ERP no cambian.
+- `POST /permisos/:id/confirmar` (RR.HH., nunca lo suyo, solo con el flujo
+  completo): la calificación del permiso pasa de registrar a confirmar, para
+  que la hoja que se firma ya tenga el tipo final. Sin jefe, confirmar es la
+  aprobación (pasa a `aprobado_jefe` y avisa al área y a la lista fija). Al
+  solicitante le llega `permiso_confirmado` ("Firma tu hoja").
+- La hoja firmada (`permiso_hoja`, bytes en la base como las fotos): `PUT
+  /permisos/:id/hoja-firmada` (foto o PDF hasta 5 MB, en base64; la manda el
+  solicitante o RR.HH. si la escaneó; se reemplaza hasta el registro; avisa
+  `permiso_hoja_firmada` a RR.HH.) y `GET` para verla (quien ve el hilo).
+- `POST /permisos/:id/registrar` solo con lo confirmado y con la hoja enviada,
+  o `hojaFirmada: true` si RR.HH. la tiene en papel.
+- La hoja impresa: "ESTADO: CONFIRMADO" y el cuadro con la confirmación de
+  RR.HH. resuelta (la hoja y el registro no son filas: son lo que se hace con
+  ese papel); reimpresa registrada, "REGISTRADO" con la fila del registro. Los
+  casilleros de firma, como antes, uno por cada uno del flujo.
+- La web: "Confirmar" y "Registrar" en la bandeja y el detalle (al registrar se
+  ve la hoja enviada o se marca la de papel), la caja "Hoja firmada" en el
+  detalle (imprimir, enviar foto o PDF, ver y cambiar), seis pasos en el
+  recorrido (Enviada, Visto bueno, Jefe, Confirmación, Hoja firmada, Registro)
+  y en las filas de la lista sin "Enviado" cuando no caben. La app 2.9.0:
+  "Imprimir la hoja" (abre la de la web en el navegador, lista para imprimir o
+  guardar en PDF; sin librerías nuevas) y "Enviar la hoja firmada" (foto de la
+  cámara o la galería) en Mis solicitudes; los pasos y estados nuevos.
+
+**Consecuencias.** Al desplegar, lo que esté en `aprobado_jefe` queda "por
+confirmar": RR.HH. lo confirma y, si ya tiene la hoja en papel, lo registra
+enseguida. En producción nginx corta a 1 MB: hay que subir
+`client_max_body_size` (una foto achicada pesa 300–700 KB, un PDF hasta 5 MB).
+En la hoja que imprime el trabajador el saldo sale con raya mientras su saldo
+siga cerrado (ADR-076). Falta: que RR.HH. pueda devolver una hoja ilegible (hoy
+lo pide por la conversación y el solicitante la cambia) y enviar PDF desde la
+app (pide una librería).

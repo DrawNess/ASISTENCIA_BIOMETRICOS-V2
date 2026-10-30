@@ -14,6 +14,7 @@ const POR_PLANTILLA: Record<string, ClaveAviso> = {
   permiso_visto_bueno: 'solicitudes',
   permiso_sin_visto_bueno: 'solicitudes',
   permiso_en_curso: 'solicitudes',
+  permiso_hoja_firmada: 'solicitudes',
   permiso_aviso: 'solicitudes',
   adelanto_pendiente: 'solicitudes',
   hora_extra_pendiente: 'solicitudes',

@@ -66,11 +66,11 @@ class Aprobaciones {
         return false;
       }
     }
-    // El cierre de RR.HH. es registrar con la hoja firmada (ADR-099): se hace en la web,
-    // donde se imprime la hoja; desde el celular no se registra.
+    // RR.HH. confirma y registra con la hoja firmada (ADR-099, ADR-100): se hace en
+    // la web, donde se califica y se ve la hoja; desde el celular no.
     final u = ref.read(usuarioProvider);
     if (u != null && u.tiene('permisos.gestionar') && p.esAprobacionFinal) {
-      mostrarToast(context, 'RR.HH. lo registra desde la web, con la hoja firmada');
+      mostrarToast(context, p.confirmado ? 'RR.HH. lo registra desde la web, con la hoja firmada' : 'RR.HH. lo confirma desde la web');
       return false;
     }
     try {

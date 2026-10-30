@@ -605,6 +605,11 @@ model Permiso {
   vistoBuenoEn        DateTime?     @map("visto_bueno_en") @db.Timestamptz(6)
   aprobadoJefePorId   Int?          @map("aprobado_jefe_por_id")
   aprobadoJefeEn      DateTime?     @map("aprobado_jefe_en") @db.Timestamptz(6)
+  /// RR.HH. confirma lo que aprobo el jefe (ADR-100): desde ahi el solicitante
+  /// imprime la hoja, la hace firmar y la envia; el estado sigue aprobado_jefe
+  /// hasta que RR.HH. la registra. NULL = sin confirmar.
+  confirmadoPorId     Int?          @map("confirmado_por_id")
+  confirmadoEn        DateTime?     @map("confirmado_en") @db.Timestamptz(6)
   aprobadoRrhhPorId   Int?          @map("aprobado_rrhh_por_id")
   aprobadoRrhhEn      DateTime?     @map("aprobado_rrhh_en") @db.Timestamptz(6)
   creado              DateTime      @default(now()) @db.Timestamptz(6)
@@ -623,13 +628,33 @@ model Permiso {
   vistoBuenoPor   Usuario?           @relation("PermisoVistoBuenoPor", fields: [vistoBuenoPorId], references: [id])
   aprobadoJefePor Usuario?           @relation("PermisoAprobadoJefePor", fields: [aprobadoJefePorId], references: [id])
   aprobadoRrhhPor Usuario?           @relation("PermisoAprobadoRrhhPor", fields: [aprobadoRrhhPorId], references: [id])
+  confirmadoPor   Usuario?           @relation("PermisoConfirmadoPor", fields: [confirmadoPorId], references: [id])
   colectiva       VacacionColectiva? @relation(fields: [colectivaId], references: [id], onDelete: SetNull)
   jornadas        JornadaCalculada[]
   mensajes        PermisoMensaje[]
+  hojaFirmada     PermisoHoja?
 
   @@index([empresaId, estado]) // bandejas
   @@index([empleadoId, fechaDesde])
   @@map("permiso")
+}
+
+/// La hoja de permiso o de vacacion firmada que envia el solicitante desde la
+/// app o la web (ADR-100): una foto o un PDF, una por permiso. Si la vuelve a
+/// enviar antes del registro, se reemplaza. RR.HH. la mira al registrar.
+model PermisoHoja {
+  permisoId     Int      @id @map("permiso_id")
+  mime          String
+  nombreArchivo String   @map("nombre_archivo")
+  tamano        Int
+  datos         Bytes
+  subidoPorId   Int      @map("subido_por_id")
+  subido        DateTime @default(now()) @db.Timestamptz(6)
+
+  permiso   Permiso @relation(fields: [permisoId], references: [id], onDelete: Cascade)
+  subidoPor Usuario @relation("PermisoHojaSubidaPor", fields: [subidoPorId], references: [id])
+
+  @@map("permiso_hoja")
 }
 
 /// Hilo de conversacion del permiso (estilo correo). Privado: solo lo ven los
@@ -759,6 +784,8 @@ model Usuario {
   permisosVistoBueno   Permiso[]            @relation("PermisoVistoBuenoPor")
   permisosAprobJefe    Permiso[]            @relation("PermisoAprobadoJefePor")
   permisosAprobRrhh    Permiso[]            @relation("PermisoAprobadoRrhhPor")
+  permisosConfirmados  Permiso[]            @relation("PermisoConfirmadoPor")
+  hojasPermisoSubidas  PermisoHoja[]        @relation("PermisoHojaSubidaPor")
   permisosMensajes     PermisoMensaje[]     @relation("PermisoMensajeAutor")
   vacacionAjustes      VacacionAjuste[]     @relation("VacacionAjusteAutor")
   comandosCreados      ComandoDispositivo[] @relation("ComandoCreadoPor")

@@ -57,7 +57,7 @@
                     <span class="pm-muted pm-motivo" [attr.title]="f.motivo">“{{ f.motivo }}”</span>
                   </div>
                   <div class="pm-camino">
-                    <span class="pm-pasos">
+                    <span class="pm-pasos" [class.pm-pasos-largo]="f.pasos.length > 4">
                       @for (s of f.pasos; track s.etiqueta; let i = $index) {
                         @if (i > 0) {
                           <span class="pm-sl" [class.pm-sl-ok]="s.estado === 'hecho'" [class.pm-sl-x]="s.estado === 'cortado'"></span>
@@ -127,12 +127,12 @@
                 <span class="pm-muted pm-motivo" [attr.title]="p.motivo">“{{ p.motivo }}”</span>
               </div>
               <div class="pm-espera">
-                <span class="pm-toca">{{ esRegistro(p) ? 'Por registrar' : 'Te toca' }}</span>
-                <span class="pm-linea">{{ p.estado === 'aprobado_jefe' ? 'Aprobada por el jefe' : p.vistoBueno === 'dado' ? 'Visto bueno dado' : 'Enviada' }} {{ esperando(p) }}</span>
+                <span class="pm-toca">{{ tocaTexto(p) }}</span>
+                <span class="pm-linea">{{ ultimoPaso(p) }} {{ esperando(p) }}</span>
               </div>
               <div class="pm-acciones">
                 <button type="button" class="pm-lnk pm-lnk-rojo" (click)="pedirRechazo(p, $event)">Rechazar</button>
-                <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" (click)="pedirAprobacion(p, $event)">{{ esVistoBueno(p) ? 'Dar visto bueno' : esRegistro(p) ? 'Registrar' : 'Aprobar' }}</button>
+                <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" (click)="pedirAprobacion(p, $event)">{{ accionTexto(p) }}</button>
                 <button type="button" class="pm-btn pm-btn-primario pm-btn-chico" [attr.aria-label]="'Revisar la solicitud de ' + p.empleado.nombre" (click)="$event.stopPropagation(); ver(p)">Revisar</button>
               </div>
             </div>
@@ -378,6 +378,14 @@
           }
           <li>
             <span>{{ misJefes() ? 3 : 2 }}</span>
+            <div><strong>RR.HH. la confirma</strong><span class="pm-muted">Te llega el aviso para firmar</span></div>
+          </li>
+          <li>
+            <span>{{ misJefes() ? 4 : 3 }}</span>
+            <div><strong>Firmas la hoja y la envías</strong><span class="pm-muted">Impresa, con las firmas de tu flujo, en foto o PDF</span></div>
+          </li>
+          <li>
+            <span>{{ misJefes() ? 5 : 4 }}</span>
             <div><strong>RR.HH. la registra</strong><span class="pm-muted">Con la hoja firmada: ahí termina</span></div>
           </li>
         </ol>
@@ -413,7 +421,7 @@
 
 <!-- Aprobar desde Por aprobar: confirmacion con el resumen y que pasa despues -->
 <p-dialog
-  [header]="aprobando() && esVistoBueno(aprobando()!) ? 'Dar visto bueno' : aprobando() && esRegistro(aprobando()!) ? 'Registrar solicitud' : 'Aprobar solicitud'"
+  [header]="aprobando() && esVistoBueno(aprobando()!) ? 'Dar visto bueno' : aprobando() && esConfirmacion(aprobando()!) ? 'Confirmar solicitud' : aprobando() && esRegistro(aprobando()!) ? 'Registrar solicitud' : 'Aprobar solicitud'"
   [visible]="aprobando() !== null"
   (visibleChange)="!$event && aprobando.set(null)"
   [modal]="true"
@@ -431,15 +439,23 @@
         <app-calificacion [valor]="calificacion()" (valorChange)="calificacion.set($event)" [pista]="p.pista ?? null" [requerida]="p.tipo === 'permiso'" [porHoras]="!!p.horaDesde" />
       }
       @if (esRegistro(p)) {
-        <!-- RR.HH. registra con la hoja firmada: ahí termina el flujo (ADR-099) -->
+        <!-- RR.HH. registra con la hoja firmada: la que envió el solicitante, o la de papel (ADR-099, ADR-100) -->
         <div class="border-gx-border-soft flex flex-col gap-2 rounded-lg border px-3 py-2.5">
-          <a class="text-gx-primary flex items-center gap-1.5 text-sm font-semibold" [routerLink]="['/permisos', p.id]" [queryParams]="{ imprimir: 1 }" target="_blank">
-            <i aria-hidden="true" class="pi pi-print"></i>Imprimir la hoja de {{ p.tipo === 'vacacion' ? 'vacación' : 'permiso' }}
-          </a>
-          <label class="flex cursor-pointer items-center gap-2">
-            <p-checkbox [binary]="true" [ngModel]="hojaFirmada()" (ngModelChange)="hojaFirmada.set($event)" inputId="hojaFirmada" />
-            <span>La hoja está firmada</span>
-          </label>
+          @if (p.hojaFirmada; as hoja) {
+            <span>Hoja firmada enviada el {{ diaMes(hoja.subido) }}.</span>
+            <a class="text-gx-primary flex items-center gap-1.5 text-sm font-semibold" [href]="urlHoja(p)" target="_blank" rel="noopener">
+              <i aria-hidden="true" class="pi pi-file-check"></i>Ver la hoja firmada
+            </a>
+          } @else {
+            <span class="text-gx-muted">Todavía no envió la hoja firmada por la app.</span>
+            <a class="text-gx-primary flex items-center gap-1.5 text-sm font-semibold" [routerLink]="['/permisos', p.id]" [queryParams]="{ imprimir: 1 }" target="_blank">
+              <i aria-hidden="true" class="pi pi-print"></i>Imprimir la hoja de {{ p.tipo === 'vacacion' ? 'vacación' : 'permiso' }}
+            </a>
+            <label class="flex cursor-pointer items-center gap-2">
+              <p-checkbox [binary]="true" [ngModel]="hojaFirmada()" (ngModelChange)="hojaFirmada.set($event)" inputId="hojaFirmada" />
+              <span>Tengo la hoja firmada en papel</span>
+            </label>
+          }
         </div>
       }
       <div class="border-gx-border-soft flex items-start gap-2 border-t pt-3">
@@ -451,7 +467,7 @@
   }
   <ng-template #footer>
     <p-button label="Volver" severity="secondary" [text]="true" (onClick)="aprobando.set(null)" />
-    <p-button [label]="aprobando() && esVistoBueno(aprobando()!) ? 'Dar visto bueno' : aprobando() && esRegistro(aprobando()!) ? 'Registrar' : 'Aprobar'" icon="pi pi-check" [loading]="aprobandoAhora()" [disabled]="!!aprobando() && faltaCalificar(aprobando()!)" (onClick)="confirmarAprobacion()" />
+    <p-button [label]="aprobando() ? accionTexto(aprobando()!) : 'Aprobar'" icon="pi pi-check" [loading]="aprobandoAhora()" [disabled]="!!aprobando() && faltaCalificar(aprobando()!)" (onClick)="confirmarAprobacion()" />
   </ng-template>
 </p-dialog>
 

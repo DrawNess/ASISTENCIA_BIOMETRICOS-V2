@@ -22,6 +22,7 @@ import {
   ESTADO_LABEL,
   TIPOS_PERMISO,
   TIPO_LABEL,
+  faseRrhh,
   type MensajeDto,
   type PermisoDetalleDto,
   type PersonaDto,
@@ -48,8 +49,8 @@ import { dias as diasTexto } from '../vacaciones/vacaciones-modelo';
 
 /** Un escalon del recorrido, ya resuelto para pintar. */
 interface Hito {
-  /** Qué escalón es, para la vista horizontal. */
-  clave: 'enviada' | 'visto' | 'jefe' | 'rrhh' | 'aprobado' | 'cancelado';
+  /** Qué escalón es, para la vista horizontal. rrhh es la confirmación (ADR-100). */
+  clave: 'enviada' | 'visto' | 'jefe' | 'rrhh' | 'hoja' | 'registro' | 'cancelado';
   titulo: string;
   quien: string | null;
   cuando: string | null;
@@ -185,17 +186,17 @@ export class PermisoDetalle implements OnInit {
   readonly tipoLabel = TIPO_LABEL;
   readonly estadoLabel = ESTADO_LABEL;
   /**
-   * El estado de la hoja impresa. RR.HH. la imprime cuando el jefe ya aprobo,
-   * la hace firmar y la archiva: registrar es eso (ADR-099). Por eso el papel
-   * dice "Aprobado" y no "falta": es el documento final.
+   * El estado de la hoja impresa. Se imprime para firmar cuando RR.HH. ya
+   * confirmo (ADR-100): ese papel dice "Confirmado", es el documento final;
+   * RR.HH. lo registra y lo archiva con las firmas. Antes es un borrador.
    */
   readonly estadoHoja = computed(() => {
     const p = this.permiso();
     if (!p) return '';
     if (this.esVistoBueno()) return 'Esperando el visto bueno';
-    if (p.estado === 'aprobado_jefe') return 'Aprobado';
-    if (p.estado === 'aprobado') return 'Aprobado y registrado';
-    if (p.estado === 'solicitado' && (p.aprobadorUsuarioIds?.length ?? 1) === 0) return 'Para aprobar y registrar en RR.HH.';
+    if (p.estado === 'aprobado_jefe') return p.confirmadoEn ? 'Confirmado' : 'Aprobado · por confirmar en RR.HH.';
+    if (p.estado === 'aprobado') return 'Registrado';
+    if (faseRrhh(p) === 'por_confirmar') return 'Por confirmar en RR.HH.';
     return ESTADO_LABEL[p.estado];
   });
 
@@ -217,20 +218,92 @@ export class PermisoDetalle implements OnInit {
   /**
    * Puede resolver quien tiene la pelota en la etapa actual: quien da el visto
    * bueno, el jefe (o alguien arriba en su cadena) y, cuando el flujo termino,
-   * RR.HH. para registrarlo. RR.HH. no resuelve lo que sigue en curso (ADR-099).
+   * RR.HH. para confirmarlo y registrarlo. RR.HH. no resuelve lo que sigue en
+   * curso (ADR-099).
    */
   readonly puedeResolver = computed(() => {
     const p = this.permiso();
     if (!p || this.cerrado()) return false;
     if (this.esVistoBueno()) return !!p.puedoDarVistoBueno;
-    if (this.esRegistro()) return true;
+    if (this.esConfirmacion() || this.esRegistro()) return true;
     return p.puedoAprobarEtapa1 ?? (this.rol() === 'jefe_area' && p.estado === 'solicitado');
   });
 
-  /** El cierre de RR.HH.: registrar con la hoja firmada (ADR-099). */
+  /** RR.HH. confirma lo que aprobó el jefe (ADR-100). */
+  readonly esConfirmacion = computed(() => !!this.permiso()?.puedoConfirmar);
+  /** El cierre de RR.HH.: registrar lo confirmado con la hoja firmada (ADR-099). */
   readonly esRegistro = computed(() => !!this.permiso()?.puedoRegistrar);
-  /** Al registrar: la hoja de permiso o de vacación ya está firmada. */
+  /** Al registrar sin la hoja de la app: la de papel está firmada. */
   readonly hojaFirmada = signal(false);
+
+  /** El botón de la barra y del diálogo. */
+  readonly accionTexto = computed(() =>
+    this.esVistoBueno() ? 'Dar visto bueno' : this.esConfirmacion() ? 'Confirmar' : this.esRegistro() ? 'Registrar' : 'Aprobar',
+  );
+
+  // ---------- La hoja firmada (ADR-100) ----------
+
+  readonly subiendoHoja = signal(false);
+
+  /** La caja "Hoja firmada": desde que el jefe aprueba; registrada, si llegó por la app. */
+  readonly verCajaHoja = computed(() => {
+    const p = this.permiso();
+    return !!p && (p.estado === 'aprobado_jefe' || (p.estado === 'aprobado' && !!p.hojaFirmada));
+  });
+
+  /** La hoja que envió, para verla en otra pestaña (con ?v= por si la cambia). */
+  readonly urlHoja = computed(() => {
+    const p = this.permiso();
+    return p?.hojaFirmada ? `/api/v1/permisos/${p.id}/hoja-firmada?v=${encodeURIComponent(p.hojaFirmada.subido)}` : null;
+  });
+
+  /** Quienes firman la hoja además del solicitante y RR.HH., según su flujo: el visto bueno y el jefe. */
+  readonly firmantes = computed(() => {
+    const otros = this.firmas()
+      .filter((f) => f.rol !== 'Solicitante' && f.rol !== 'Recursos Humanos' && f.nombre)
+      .map((f) => f.nombre);
+    return otros.length > 1 ? `${otros.slice(0, -1).join(', ')} y ${otros.at(-1)}` : (otros[0] ?? '');
+  });
+
+  /** Qué dice la caja de la hoja según quién mira y en qué va. */
+  readonly textoHoja = computed(() => {
+    const p = this.permiso();
+    if (!p) return '';
+    const firman = this.firmantes() ? `, hazla firmar por ${this.firmantes()}` : '';
+    if (!p.confirmadoEn) {
+      return this.esMio()
+        ? 'Cuando RR.HH. confirme tu solicitud, imprimes la hoja, la firmas y la envías desde aquí o desde la app.'
+        : `Al confirmarla, ${p.empleado.nombre} recibe el aviso para imprimir la hoja, hacerla firmar y enviarla.`;
+    }
+    return this.esMio()
+      ? `RR.HH. confirmó tu solicitud. Imprime la hoja, fírmala${firman} y envía una foto clara o un PDF.`
+      : `Falta que ${p.empleado.nombre} envíe la hoja firmada. Si la trae en papel, puedes escanearla y subirla, o marcarla al registrar.`;
+  });
+
+  /** Envía la hoja firmada: una foto (se achica para que pese poco) o un PDF. */
+  async enviarHoja(e: Event): Promise<void> {
+    const input = e.target as HTMLInputElement;
+    const archivo = input.files?.[0];
+    input.value = '';
+    const p = this.permiso();
+    if (!archivo || !p) return;
+    if (archivo.type === 'application/pdf' && archivo.size > 5 * 1024 * 1024) {
+      this.toast.add({ severity: 'warn', summary: 'El PDF pesa mucho', detail: 'Puede pesar hasta 5 MB' });
+      return;
+    }
+    this.subiendoHoja.set(true);
+    try {
+      const hoja = archivo.type === 'application/pdf' ? await enBase64(archivo) : await fotoDeHoja(archivo);
+      await this.api.put(`/permisos/${p.id}/hoja-firmada`, { ...hoja, nombre: archivo.name });
+      this.toast.add({ severity: 'success', summary: 'Hoja enviada', detail: this.esMio() ? 'RR.HH. ya la puede registrar' : 'Quedó con la solicitud' });
+      await this.cargar();
+    } catch (err) {
+      const msg = err instanceof HttpErrorResponse ? err.error?.message : null;
+      this.toast.add({ severity: 'error', summary: 'No se pudo enviar', detail: msg ?? 'Prueba con otra foto o un PDF' });
+    } finally {
+      this.subiendoHoja.set(false);
+    }
+  }
 
   readonly puedeCancelar = computed(() => !this.cerrado() && this.esMio());
 
@@ -354,37 +427,67 @@ export class PermisoDetalle implements OnInit {
       });
     }
 
+    // Registrado antes de que RR.HH. confirmara (ADR-100): un solo paso de RR.HH.
+    if (p.estado === 'aprobado' && !p.confirmadoEn) {
+      hitos.push({
+        clave: 'registro',
+        titulo: 'Registro de RR.HH.',
+        quien: p.aprobadoRrhhPor ? this.nombre(p.aprobadoRrhhPor) : null,
+        cuando: p.aprobadoRrhhEn,
+        estado: 'hecho',
+        icono: 'pi-check-circle',
+      });
+      return hitos;
+    }
+
+    // RR.HH. confirma, el solicitante envia la hoja firmada y RR.HH. la registra (ADR-100).
+    const confirmado = !!p.confirmadoEn;
+    const rechazadoAlConfirmar = rechazadoEnRrhh && !confirmado;
+    const rechazadoAlRegistrar = rechazadoEnRrhh && confirmado;
+    const deRrhh = p.cadena.rrhh.map((r) => this.nombre(r)).join(' · ');
     hitos.push({
       clave: 'rrhh',
-      titulo: 'Registro de RR.HH.',
-      quien: p.aprobadoRrhhPor
-        ? this.nombre(p.aprobadoRrhhPor)
-        : p.cadena.rrhh.map((r) => this.nombre(r)).join(' · '),
-      cuando: p.aprobadoRrhhEn,
-      estado: rechazadoEnRrhh
+      titulo: 'Confirmación de RR.HH.',
+      quien: p.confirmadoPor
+        ? this.nombre(p.confirmadoPor)
+        : rechazadoAlConfirmar && p.aprobadoRrhhPor
+          ? this.nombre(p.aprobadoRrhhPor)
+          : deRrhh,
+      cuando: p.confirmadoEn ?? (rechazadoAlConfirmar ? p.aprobadoRrhhEn : null),
+      estado: rechazadoAlConfirmar
         ? 'cortado'
-        : p.estado === 'aprobado'
+        : confirmado
           ? 'hecho'
           : rechazadoEnJefe || antesDelJefe
             ? 'pendiente'
             : pasoJefe || sinJefe
               ? 'actual'
               : 'pendiente',
-      icono: rechazadoEnRrhh ? 'pi-times' : 'pi-verified',
-      detalle: rechazadoEnRrhh ? (p.rechazoMotivo ?? undefined) : undefined,
+      icono: rechazadoAlConfirmar ? 'pi-times' : 'pi-verified',
+      detalle: rechazadoAlConfirmar ? (p.rechazoMotivo ?? undefined) : undefined,
     });
+    if (p.estado === 'rechazado' && !rechazadoAlRegistrar) return hitos;
 
-    if (p.estado !== 'rechazado') {
-      hitos.push({
-        clave: 'aprobado',
-        titulo: 'Permiso registrado',
-        quien: null,
-        cuando: p.aprobadoRrhhEn,
-        estado: p.estado === 'aprobado' ? 'hecho' : 'pendiente',
-        icono: 'pi-check-circle',
-        detalle: p.estado === 'aprobado' ? 'Con la hoja firmada: termina el flujo' : undefined,
-      });
-    }
+    const hoja = p.hojaFirmada ?? null;
+    hitos.push({
+      clave: 'hoja',
+      titulo: 'Hoja firmada',
+      quien: this.nombre(hoja ? hoja.subidoPor : p.solicitadoPor),
+      cuando: hoja?.subido ?? null,
+      estado: hoja || p.estado === 'aprobado' ? 'hecho' : confirmado && p.estado === 'aprobado_jefe' ? 'actual' : 'pendiente',
+      icono: 'pi-pen-to-square',
+      // Registrada sin la hoja de la app: RR.HH. la tenia en papel.
+      detalle: !hoja && p.estado === 'aprobado' ? 'En papel' : undefined,
+    });
+    hitos.push({
+      clave: 'registro',
+      titulo: 'Registro de RR.HH.',
+      quien: p.aprobadoRrhhPor ? this.nombre(p.aprobadoRrhhPor) : deRrhh,
+      cuando: p.aprobadoRrhhEn,
+      estado: rechazadoAlRegistrar ? 'cortado' : p.estado === 'aprobado' ? 'hecho' : hoja && p.estado === 'aprobado_jefe' ? 'actual' : 'pendiente',
+      icono: rechazadoAlRegistrar ? 'pi-times' : 'pi-check-circle',
+      detalle: rechazadoAlRegistrar ? (p.rechazoMotivo ?? undefined) : undefined,
+    });
     return hitos;
   });
 
@@ -401,7 +504,7 @@ export class PermisoDetalle implements OnInit {
     const p = this.permiso();
     if (!p) return null;
     const tieneJefe = p.cadena.jefes.length > 0 || !!p.aprobadoJefePor;
-    return pillEstado(p.estado, tieneJefe, this.puedeResolver(), p.vistoBueno ?? null);
+    return pillEstado(p.estado, tieneJefe, this.puedeResolver(), p.vistoBueno ?? null, faseRrhh(p));
   });
 
   /** Las vacaciones se cuentan en dias habiles, como el kardex (ADR-060); lo demas, en dias corridos. */
@@ -443,29 +546,33 @@ export class PermisoDetalle implements OnInit {
     const hitos = this.hitos();
     if (!p) return [];
     return hitos.map((h, i) => {
-      const esperandoDesde = h.clave === 'rrhh' ? (p.aprobadoJefeEn ?? p.creado) : p.creado;
+      const esperandoDesde =
+        h.clave === 'rrhh'
+          ? (p.aprobadoJefeEn ?? p.vistoBuenoEn ?? p.creado)
+          : h.clave === 'hoja'
+            ? (p.confirmadoEn ?? p.creado)
+            : h.clave === 'registro'
+              ? (p.hojaFirmada?.subido ?? p.confirmadoEn ?? p.creado)
+              : p.creado;
       let cuando = '—';
       if (h.estado === 'actual') cuando = `Esperando · ${haceCuanto(esperandoDesde)}`;
       else if (h.estado === 'cortado') cuando = h.clave === 'cancelado' ? 'Cancelada' : 'Rechazada';
-      else if (h.estado === 'pendiente') cuando = h.clave === 'aprobado' ? '—' : 'Pendiente';
+      else if (h.estado === 'pendiente') cuando = 'Pendiente';
       else if (h.cuando) cuando = diaMesHora(h.cuando);
       else if (h.clave === 'jefe') cuando = 'Directo a RR.HH.';
+      else if (h.clave === 'hoja' && h.detalle) cuando = h.detalle;
       const titulos: Record<Hito['clave'], string> = {
         enviada: 'Enviada',
         visto: 'Visto bueno',
         jefe: 'Jefe de área',
-        rrhh: 'RR.HH.',
-        aprobado: 'Permiso aprobado',
+        rrhh: 'Confirmación',
+        hoja: 'Hoja firmada',
+        registro: 'Registro',
         cancelado: 'Cancelada',
       };
       return {
         titulo: titulos[h.clave],
-        quien:
-          h.clave === 'aprobado'
-            ? 'Queda en la agenda'
-            : h.clave === 'jefe' && !h.quien
-              ? 'Sin jefe con usuario'
-              : nombrePropio(h.quien ?? ''),
+        quien: h.clave === 'jefe' && !h.quien ? 'Sin jefe con usuario' : nombrePropio(h.quien ?? ''),
         cuando,
         estado: h.estado,
         // Verde hasta donde llegó la solicitud (como la maqueta): del paso hecho al que sigue
@@ -545,8 +652,9 @@ export class PermisoDetalle implements OnInit {
   });
 
   /**
-   * Qué pasa al aprobar: en la etapa del jefe pasa a RRHH; en la de RRHH (o
-   * sin etapa 1) es la aprobación final. Mismo criterio que la API.
+   * Qué pasa después (ADR-099, ADR-100): el jefe aprueba y desde ahí vale;
+   * RR.HH. confirma y el solicitante imprime la hoja, la hace firmar y la
+   * envía; RR.HH. la registra y ahí termina. Mismo criterio que la API.
    */
   readonly siguientePaso = computed(() => {
     const p = this.permiso();
@@ -554,14 +662,17 @@ export class PermisoDetalle implements OnInit {
     if (this.esVistoBueno()) {
       return p.cadena.jefes.length > 0
         ? 'Con tu visto bueno pasa a su jefe para que lo apruebe.'
-        : 'Con tu visto bueno pasa a RR.HH., que lo aprueba y lo registra.';
+        : 'Con tu visto bueno pasa a RR.HH., que lo confirma.';
     }
-    // El jefe aprueba y desde ahi vale; RR.HH. registra con la hoja firmada (ADR-099).
-    if (!this.esRegistro()) return 'Queda aprobada y desde ahora vale en la asistencia. RR.HH. la registra con la hoja firmada.';
+    if (this.esConfirmacion()) {
+      const firma = 'imprime la hoja, la hace firmar y la envía desde la app';
+      return p.estado === 'aprobado_jefe'
+        ? `Su jefe ya la aprobó. Al confirmarla, ${p.empleado.nombre} ${firma}.`
+        : `No tiene jefe que la apruebe: al confirmarla queda aprobada y vale. Después ${p.empleado.nombre} ${firma}.`;
+    }
+    if (!this.esRegistro()) return 'Queda aprobada y desde ahora vale en la asistencia. Después RR.HH. la confirma y se firma la hoja.';
     const vacacion = TIPOS_QUE_DESCUENTAN.includes(p.tipo) ? ' Se descuenta del saldo de vacaciones.' : '';
-    return p.estado === 'aprobado_jefe'
-      ? `Su jefe ya la aprobó. Al registrarla termina el flujo: va al ERP y a la planilla.${vacacion}`
-      : `No tiene jefe que la apruebe: al registrarla queda aprobada y termina el flujo.${vacacion}`;
+    return `Al registrarla termina el flujo: va al ERP y a la planilla.${vacacion}`;
   });
 
   /** Corregir y Cancelar van en el menú ⋯, con las mismas condiciones de siempre. */
@@ -616,37 +727,37 @@ export class PermisoDetalle implements OnInit {
 
   /**
    * El cuadro de trámite: los hitos de siempre, en lenguaje de documento. La
-   * hoja es el documento final: RR.HH. registra al firmarla y archivarla
-   * (ADR-099), así que no lleva una fila aparte de "registrado" pendiente; la
-   * de RR.HH. deja la fecha para llenarla a mano al firmar.
+   * hoja se imprime para firmar cuando RR.HH. ya confirmó (ADR-100): no lleva
+   * filas pendientes de la hoja ni del registro, que es lo que se hace con
+   * ese mismo papel. Si se reimprime registrada, el registro sale al final.
    */
   readonly cuadro = computed(() =>
     this.hitos()
-      .filter((h) => h.clave !== 'aprobado')
+      .filter((h) => h.clave !== 'hoja' && !(h.clave === 'registro' && h.estado !== 'hecho' && h.estado !== 'cortado'))
       .map((h, i) => {
         const directo = h.clave === 'jefe' && !h.quien;
         const etapas: Record<Hito['clave'], string> = {
           enviada: 'Solicitud enviada',
           visto: h.titulo,
           jefe: h.titulo,
-          rrhh: 'Recursos Humanos (registro y archivo)',
-          aprobado: 'Permiso registrado',
+          rrhh: 'Recursos Humanos (confirmación)',
+          hoja: 'Hoja firmada',
+          registro: 'Recursos Humanos (registro y archivo)',
           cancelado: 'Cancelado por el solicitante',
         };
         let resultado = 'Pendiente';
         if (h.clave === 'enviada') resultado = 'Enviada';
         else if (directo) resultado = 'Directo a RR.HH.';
         else if (h.estado === 'cortado') resultado = h.clave === 'cancelado' ? 'Cancelado' : 'Rechazado';
-        else if (h.estado === 'hecho') resultado = h.clave === 'rrhh' ? 'Registrado' : 'Conforme';
-        else if (h.estado === 'actual') resultado = h.clave === 'rrhh' ? 'Registra al firmar' : 'En revisión';
-        const aMano = h.clave === 'rrhh' && h.estado === 'actual';
+        else if (h.estado === 'hecho') resultado = h.clave === 'registro' ? 'Registrado' : h.clave === 'rrhh' ? 'Confirmado' : 'Conforme';
+        else if (h.estado === 'actual') resultado = h.clave === 'rrhh' ? 'Por confirmar' : 'En revisión';
         return {
           n: i + 1,
           etapa: etapas[h.clave],
           responsable: h.quien ? nombrePropio(h.quien) : '—',
-          cuando: aMano ? '____ / ____ / ________' : h.cuando && !directo ? fechaHora(h.cuando) : '—',
+          cuando: h.cuando && !directo ? fechaHora(h.cuando) : '—',
           resultado,
-          fuerte: h.clave === 'rrhh' && h.estado === 'hecho',
+          fuerte: (h.clave === 'registro' || h.clave === 'rrhh') && h.estado === 'hecho',
         };
       }),
   );
@@ -761,15 +872,17 @@ export class PermisoDetalle implements OnInit {
     }
   }
 
-  /** El registro de RRHH de un permiso (no una vacacion) lleva la calificacion (ADR-063). */
+  /** RR.HH. califica un permiso (no una vacacion) al confirmarlo (ADR-063, ADR-100). */
   readonly califica = computed(() => {
     const p = this.permiso();
-    return !!p && this.esRegistro() && p.tipo !== 'vacacion' && esAprobacionFinal(p);
+    return !!p && this.esConfirmacion() && p.tipo !== 'vacacion' && esAprobacionFinal(p);
   });
 
-  /** Un permiso sin calificar no se registra sin elegir, ni sin la hoja firmada. */
+  /** Un permiso sin calificar no se confirma sin elegir; no se registra sin la hoja firmada (de la app o en papel). */
   readonly faltaCalificar = computed(
-    () => (this.califica() && this.permiso()?.tipo === 'permiso' && !this.calificacion()) || (this.esRegistro() && !this.hojaFirmada()),
+    () =>
+      (this.califica() && this.permiso()?.tipo === 'permiso' && !this.calificacion()) ||
+      (this.esRegistro() && !this.permiso()?.hojaFirmada && !this.hojaFirmada()),
   );
 
   abrirAprobacion(): void {
@@ -785,9 +898,13 @@ export class PermisoDetalle implements OnInit {
       return;
     }
     if (this.faltaCalificar()) return;
-    if (this.esRegistro()) {
+    if (this.esConfirmacion()) {
       const c = this.califica() ? this.calificacion() : null;
-      await this.accion('registrar', { ...(c ? { calificacion: c } : {}), hojaFirmada: this.hojaFirmada() }, 'Permiso registrado');
+      await this.accion('confirmar', c ? { calificacion: c } : {}, 'Permiso confirmado');
+      return;
+    }
+    if (this.esRegistro()) {
+      await this.accion('registrar', { hojaFirmada: this.hojaFirmada() }, 'Permiso registrado');
       return;
     }
     await this.accion('aprobar', {}, 'Permiso aprobado');
@@ -934,13 +1051,12 @@ export class PermisoDetalle implements OnInit {
         fecha: f(p.aprobadoJefeEn),
       });
     }
-    // Quien registra firma al archivar (ADR-099): va su nombre, como el del jefe antes de aprobar.
+    // RR.HH. firma tambien (ADR-100): quien confirmo, con la fecha de la confirmacion.
+    const rrhh = p.confirmadoPor ?? p.aprobadoRrhhPor;
     casilleros.push({
       rol: 'Recursos Humanos',
-      nombre: nombrePropio(
-        p.aprobadoRrhhPor ? this.nombre(p.aprobadoRrhhPor) : p.cadena.rrhh.map((r) => this.nombre(r)).join(' / '),
-      ),
-      fecha: f(p.aprobadoRrhhEn),
+      nombre: nombrePropio(rrhh ? this.nombre(rrhh) : p.cadena.rrhh.map((r) => this.nombre(r)).join(' / ')),
+      fecha: f(p.confirmadoEn ?? p.aprobadoRrhhEn),
     });
     return casilleros;
   }
@@ -970,6 +1086,42 @@ export class PermisoDetalle implements OnInit {
 }
 
 /** "MONICA RUIZ · Victor Manuel" -> "Monica Ruiz · Victor Manuel": solo los nombres guardados en mayúsculas. */
+/** Una foto de la hoja firmada, achicada para que se lea y pese poco (ADR-100): JPEG de hasta 1600 px. */
+function fotoDeHoja(archivo: File): Promise<{ mime: string; base64: string }> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(archivo);
+    const img = new Image();
+    img.onload = () => {
+      const escala = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const lienzo = document.createElement('canvas');
+      lienzo.width = Math.round(img.naturalWidth * escala);
+      lienzo.height = Math.round(img.naturalHeight * escala);
+      const ctx = lienzo.getContext('2d');
+      URL.revokeObjectURL(url);
+      if (!ctx) return reject(new Error('No se pudo leer la foto'));
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, lienzo.width, lienzo.height);
+      ctx.drawImage(img, 0, 0, lienzo.width, lienzo.height);
+      resolve({ mime: 'image/jpeg', base64: lienzo.toDataURL('image/jpeg', 0.8).split(',')[1] ?? '' });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('No se pudo leer la foto'));
+    };
+    img.src = url;
+  });
+}
+
+/** Un PDF tal cual, en base64. */
+function enBase64(archivo: File): Promise<{ mime: string; base64: string }> {
+  return new Promise((resolve, reject) => {
+    const lector = new FileReader();
+    lector.onload = () => resolve({ mime: archivo.type, base64: String(lector.result).split(',')[1] ?? '' });
+    lector.onerror = () => reject(new Error('No se pudo leer el archivo'));
+    lector.readAsDataURL(archivo);
+  });
+}
+
 function nombrePropio(texto: string): string {
   return texto.replace(/[^·/]+/g, (n) =>
     n === n.toUpperCase() && /[A-ZÁÉÍÓÚÑ]{2}/.test(n)

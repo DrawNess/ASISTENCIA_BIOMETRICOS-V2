@@ -404,6 +404,8 @@ class Permiso {
       aprobadoRrhhPor = _nombre(j['aprobadoRrhhPor']),
       aprobadoJefeEn = texto(j['aprobadoJefeEn']),
       aprobadoRrhhEn = texto(j['aprobadoRrhhEn']),
+      confirmadoEn = texto(j['confirmadoEn']),
+      hojaEnviada = texto(mapa(j['hojaFirmada'])?['subido']),
       mensajes = lista(j['mensajes'])
           .map(
             (m) => (
@@ -454,6 +456,10 @@ class Permiso {
   final String? aprobadoRrhhPor;
   final String? aprobadoJefeEn;
   final String? aprobadoRrhhEn;
+  /// RR.HH. confirmó lo que aprobó el jefe (ADR-100): desde ahí se imprime y firma la hoja.
+  final String? confirmadoEn;
+  /// Cuándo llegó la hoja firmada (foto o PDF); null si todavía no la envió.
+  final String? hojaEnviada;
   final List<({String cuerpo, String creado, String de})> mensajes;
 
   bool get esVacacion => tipo == 'vacacion' || tipo == 'a_cuenta_vacacion';
@@ -464,6 +470,19 @@ class Permiso {
 
   /// Vale en la asistencia y el calendario desde que lo aprueba el jefe (ADR-099).
   bool get vale => estado == 'aprobado' || estado == 'aprobado_jefe';
+
+  /// RR.HH. lo confirmó (ADR-100).
+  bool get confirmado => confirmadoEn != null;
+
+  /// Confirmado y sin registrar: se imprime la hoja, se hace firmar y se envía (o se cambia la enviada).
+  bool get puedeEnviarHoja => estado == 'aprobado_jefe' && confirmado;
+
+  /// Lo que sigue de lo aprobado, para el que pidió: RR.HH. confirma, firma la hoja, RR.HH. registra.
+  String get faseTexto {
+    if (estado != 'aprobado_jefe') return '';
+    if (!confirmado) return 'Aprobado · RR.HH. lo confirma';
+    return hojaEnviada == null ? 'Confirmado · firma la hoja y envíala' : 'Hoja enviada · RR.HH. lo registra';
+  }
 
   bool get porHoras => horaDesde != null && horaHasta != null;
 
@@ -491,19 +510,25 @@ class Permiso {
   bool get esperaVistoBueno => estado == 'solicitado' && vistoBueno == 'pendiente';
 
   /// Los pasos de su camino: el visto bueno y el jefe solo si los lleva. El
-  /// jefe aprueba (y desde ahi vale); RR.HH. lo registra con la hoja firmada (ADR-099).
+  /// jefe aprueba (y desde ahi vale, ADR-099); RR.HH. confirma, se firma la
+  /// hoja y RR.HH. la registra (ADR-100).
   List<String> get etapas => [
     'Enviada',
     if (vistoBueno != null || etapaRechazo == 'visto_bueno') 'Visto bueno',
     if (tieneJefe) 'Jefe',
+    'RR.HH.',
+    'Firmas',
     'Registro',
-    'Listo',
   ];
 
   /// Cuántos pasos de [etapas] ya pasó (Enviada cuenta desde el principio).
   int get paso {
     if (estado == 'aprobado') return etapas.length;
-    return 1 + (vistoBueno == 'dado' ? 1 : 0) + (estado == 'aprobado_jefe' ? 1 : 0);
+    return 1 +
+        (vistoBueno == 'dado' ? 1 : 0) +
+        (tieneJefe && estado == 'aprobado_jefe' ? 1 : 0) +
+        (confirmado ? 1 : 0) +
+        (hojaEnviada != null ? 1 : 0);
   }
 
   /// La aprobación final la hace RR.HH.: ahí se califica un permiso.

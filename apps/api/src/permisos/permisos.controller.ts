@@ -7,9 +7,12 @@ import {
   Param,
   ParseIntPipe,
   Post,
+  Put,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { SessionGuard } from '../auth/session.guard';
@@ -51,10 +54,17 @@ const aprobacionSchema = z.object({
   calificacion: z.enum(CALIFICACIONES).optional(),
 });
 
-/** RRHH registra (ADR-099): con la hoja de permiso o de vacacion ya firmada, y el tipo si falta. */
+/** RRHH registra (ADR-099): con la hoja firmada que envio el solicitante, o la de papel. */
 const registroSchema = z.object({
-  calificacion: z.enum(CALIFICACIONES).optional(),
+  /** La hoja firmada la tiene en papel (no llego por la app). */
   hojaFirmada: z.boolean().default(false),
+});
+
+/** La hoja firmada (ADR-100): una foto o un PDF, en base64. */
+const hojaSchema = z.object({
+  mime: z.string().min(1),
+  base64: z.string().min(1).max(7_000_000), // ~5 MB decodificados
+  nombre: z.string().trim().max(120).optional(),
 });
 
 /** El horario de un dia y las horas que cubre un permiso por horas (ADR-096). */
@@ -253,6 +263,40 @@ export class PermisosController {
     const r = aprobacionSchema.safeParse(body ?? {});
     if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
     return this.permisos.aprobar(u, id, r.data.calificacion);
+  }
+
+  /** RRHH confirma lo que aprobo el jefe, y lo califica si hace falta (ADR-100). */
+  @Post('permisos/:id/confirmar')
+  @HttpCode(200)
+  confirmar(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
+    const r = aprobacionSchema.safeParse(body ?? {});
+    if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
+    return this.permisos.confirmar(u, id, r.data.calificacion);
+  }
+
+  /** El solicitante envia la hoja firmada, foto o PDF (ADR-100). */
+  @Put('permisos/:id/hoja-firmada')
+  enviarHoja(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
+    const r = hojaSchema.safeParse(body);
+    if (!r.success) throw new BadRequestException(r.error.issues[0]?.message ?? 'Hoja invalida');
+    return this.permisos.enviarHoja(u, id, r.data);
+  }
+
+  /** La hoja firmada, para verla o descargarla (?descargar=1). */
+  @Get('permisos/:id/hoja-firmada')
+  async verHoja(
+    @UsuarioActual() u: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+    @Query('descargar') descargar: string | undefined,
+    @Res() res: FastifyReply,
+  ) {
+    const hoja = await this.permisos.hojaFirmada(u, id);
+    void res
+      .header('Content-Type', hoja.mime)
+      .header('Content-Length', String(hoja.tamano))
+      .header('Cache-Control', 'private, no-cache')
+      .header('Content-Disposition', `${descargar === '1' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(hoja.nombreArchivo)}`)
+      .send(Buffer.from(hoja.datos));
   }
 
   /** RRHH registra con la hoja firmada: ahi termina el flujo (ADR-099). */

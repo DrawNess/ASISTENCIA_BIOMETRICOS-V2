@@ -353,6 +353,17 @@
   color: var(--gx-gris);
   white-space: nowrap;
 }
+/* Cinco pasos (visto bueno, jefe, confirmación, firmas y registro, ADR-100): más juntos */
+.permisos-v2 .pm-pasos-largo .pm-sp {
+  width: 42px;
+}
+.permisos-v2 .pm-pasos-largo .pm-spl {
+  font-size: 10px;
+}
+.permisos-v2 .pm-pasos-largo .pm-sl {
+  flex-basis: 26px;
+  margin: 10px -11.5px 0;
+}
 .permisos-v2 .pm-sd {
   width: 22px;
   height: 22px;
@@ -1053,6 +1064,18 @@
   padding-top: 10px;
   border-top: 1px solid var(--pm-borde-suave);
 }
+
+/* La hoja firmada (ADR-100): qué falta y los dos botones */
+.permisos-v2 .pd-hoja-texto {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.permisos-v2 .pd-hoja-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .permisos-v2 .pd-fuera-fila {
   display: flex;
   align-items: center;
@@ -1162,6 +1185,15 @@
 }
 
 /* =================== Pantallas mas chicas =================== */
+/* Hasta 1440 px el camino de cinco pasos no deja lugar al estado: lo dice la línea de abajo (ADR-100) */
+@media (max-width: 1439px) {
+  .permisos-v2 .pm-fila:not(.pm-fila-bandeja) {
+    grid-template-columns: 44px minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  }
+  .permisos-v2 .pm-fila:not(.pm-fila-bandeja) > .pm-pill {
+    display: none;
+  }
+}
 @media (max-width: 1279px) {
   .permisos-v2 .pm-fila {
     grid-template-columns: 44px minmax(0, 1.2fr) minmax(0, 1fr) auto;

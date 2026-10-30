@@ -6,7 +6,7 @@ import { esPorHoras, textoDuracion, textoHoras } from '@asistencia/shared';
  * ícono y color de cada tipo, la etiqueta de cada estado y las fechas en
  * palabras. Solo presentación: los datos son los de la API de siempre.
  */
-import type { EstadoPermiso } from './permiso-modelo';
+import type { EstadoPermiso, FaseRrhh } from './permiso-modelo';
 
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const MESES_LARGOS = [
@@ -51,18 +51,30 @@ const AMARILLO = { fondo: '#fff1bf', color: '#7a5600' };
 
 /**
  * La etiqueta de estado. Sin jefe de área, una solicitud recién enviada ya
- * está en RRHH; y si al que mira le toca aprobarla, se le dice eso.
+ * está en RRHH; y si al que mira le toca aprobarla, se le dice eso. Lo
+ * aprobado dice en qué va la parte de RR.HH. (ADR-100, ver faseRrhh).
  */
 export function pillEstado(
   estado: EstadoPermiso,
   tieneJefe: boolean,
   meToca = false,
   vistoBueno: 'pendiente' | 'dado' | 'negado' | null = null,
+  fase: FaseRrhh = null,
+  /** En las filas de la lista: lo de RR.HH. en una palabra; lo demás lo dice la línea de abajo. */
+  corto = false,
 ): Pill {
   const enVisto = estado === 'solicitado' && vistoBueno === 'pendiente';
   if ((estado === 'solicitado' || estado === 'aprobado_jefe') && meToca) {
-    // A RR.HH. le toca registrar lo aprobado (ADR-099).
-    const texto = enVisto ? 'Esperando tu visto bueno' : estado === 'aprobado_jefe' ? 'Por registrar' : 'Esperando tu aprobación';
+    // A RR.HH. le toca confirmar lo aprobado y registrarlo con la hoja firmada (ADR-100).
+    const texto = enVisto
+      ? 'Esperando tu visto bueno'
+      : fase === 'por_confirmar'
+        ? 'Por confirmar'
+        : fase === 'falta_hoja'
+          ? 'Esperando la hoja firmada'
+          : fase === 'por_registrar'
+            ? 'Por registrar'
+            : 'Esperando tu aprobación';
     return { texto, ...AMARILLO };
   }
   switch (estado) {
@@ -70,8 +82,10 @@ export function pillEstado(
       if (enVisto) return { texto: 'Esperando el visto bueno', ...AMARILLO };
       return { texto: tieneJefe ? 'Esperando al jefe' : 'Esperando a RR.HH.', ...AMARILLO };
     case 'aprobado_jefe':
-      // Aprobado por el jefe: ya vale; falta que RR.HH. lo registre (ADR-099).
-      return { texto: 'Aprobado · falta registrar', fondo: '#e8f5e9', color: '#2e7d32' };
+      // Aprobado por el jefe: ya vale (ADR-099); RR.HH. confirma, se firma la hoja y se registra (ADR-100).
+      if (fase === 'falta_hoja') return { texto: corto ? 'Confirmado' : 'Confirmado · falta la hoja firmada', fondo: '#e8f5e9', color: '#2e7d32' };
+      if (fase === 'por_registrar') return { texto: corto ? 'Hoja enviada' : 'Confirmado · falta registrar', fondo: '#e8f5e9', color: '#2e7d32' };
+      return { texto: corto ? 'Aprobado' : 'Aprobado · falta confirmar', fondo: '#e8f5e9', color: '#2e7d32' };
     case 'aprobado':
       return { texto: 'Registrado', fondo: '#ddf3dd', color: '#2e7d32' };
     case 'rechazado':

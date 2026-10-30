@@ -66,6 +66,19 @@ export interface PermisoDto {
   solicitadoPor: PersonaDto;
   aprobadoJefePor: PersonaDto | null;
   aprobadoRrhhPor: PersonaDto | null;
+  /** RR.HH. confirmó lo que aprobó el jefe (ADR-100); null = sin confirmar. */
+  confirmadoEn?: string | null;
+  confirmadoPor?: PersonaDto | null;
+  /** La hoja firmada que envió el solicitante (sin los bytes: /permisos/:id/hoja-firmada). */
+  hojaFirmada?: HojaFirmadaDto | null;
+}
+
+export interface HojaFirmadaDto {
+  subido: string;
+  mime: string;
+  nombreArchivo: string;
+  tamano: number;
+  subidoPor: PersonaDto;
 }
 
 export interface MensajeDto {
@@ -109,8 +122,12 @@ export interface PermisoDetalleDto extends PermisoDto {
   puedoAprobarEtapa1?: boolean;
   /** Le toca dar el visto bueno (o es RR.HH. y puede destrabarlo). */
   puedoDarVistoBueno?: boolean;
-  /** RR.HH. registra cuando el flujo termino, con la hoja firmada (ADR-099). */
+  /** RR.HH. confirma lo que aprobó el jefe, y lo califica (ADR-100). */
+  puedoConfirmar?: boolean;
+  /** RR.HH. registra lo confirmado, con la hoja firmada (ADR-099). */
   puedoRegistrar?: boolean;
+  /** El solicitante (o RR.HH.) envía la hoja firmada: desde que se confirma hasta el registro. */
+  puedoEnviarHoja?: boolean;
 }
 
 export const CAMPO_LABEL: Record<string, string> = {
@@ -140,14 +157,46 @@ export const TIPO_LABEL: Record<string, string> = Object.fromEntries(
   TIPOS_PERMISO.map((t) => [t.value, t.label]),
 );
 
-// El jefe aprueba (y desde ahi vale); RR.HH. lo registra con la hoja firmada (ADR-099).
+// El jefe aprueba (y desde ahi vale); RR.HH. confirma, se firma la hoja y
+// RR.HH. la registra (ADR-099, ADR-100). Lo de en medio lo dice etiquetaEstado.
 export const ESTADO_LABEL: Record<EstadoPermiso, string> = {
   solicitado: 'Esperando al jefe de área',
-  aprobado_jefe: 'Aprobado · falta firmar y registrar',
+  aprobado_jefe: 'Aprobado · falta registrar',
   aprobado: 'Registrado',
   rechazado: 'Rechazado',
   cancelado: 'Cancelado',
 };
+
+/**
+ * Dónde está lo aprobado en la parte de RR.HH. (ADR-100): falta que RR.HH. lo
+ * confirme, falta la hoja firmada del solicitante, o ya llegó y falta
+ * registrarlo. Sin jefe (y con el visto bueno si lo llevaba), una solicitud
+ * recién enviada ya está por confirmar.
+ */
+export type FaseRrhh = 'por_confirmar' | 'falta_hoja' | 'por_registrar' | null;
+
+export function faseRrhh(p: {
+  estado: EstadoPermiso;
+  confirmadoEn?: string | null;
+  hojaFirmada?: HojaFirmadaDto | null;
+  aprobadorUsuarioIds?: number[] | null;
+  vistoBueno?: 'pendiente' | 'dado' | 'negado' | null;
+}): FaseRrhh {
+  if (p.estado === 'aprobado_jefe') return !p.confirmadoEn ? 'por_confirmar' : p.hojaFirmada ? 'por_registrar' : 'falta_hoja';
+  if (p.estado === 'solicitado' && (p.aprobadorUsuarioIds?.length ?? 1) === 0 && p.vistoBueno !== 'pendiente') return 'por_confirmar';
+  return null;
+}
+
+/** El estado en palabras, con la parte de RR.HH. (ADR-100). */
+export function etiquetaEstado(p: Parameters<typeof faseRrhh>[0]): string {
+  if (p.estado === 'aprobado_jefe') {
+    const fase = faseRrhh(p);
+    if (fase === 'falta_hoja') return 'Confirmado · falta la hoja firmada';
+    if (fase === 'por_registrar') return 'Confirmado · falta registrar';
+    return 'Aprobado · falta confirmar';
+  }
+  return ESTADO_LABEL[p.estado];
+}
 
 export function severidadEstado(
   estado: EstadoPermiso,

@@ -129,7 +129,7 @@
 
         <td>
           <div class="text-sm">{{ etiquetaTipo(p.tipo) }}</div>
-          <p-tag [severity]="severidad(p.estado)" [value]="etiquetaEstado(p.estado)" styleClass="mt-1" />
+          <p-tag [severity]="severidad(p.estado)" [value]="etiquetaEstado(p)" styleClass="mt-1" />
         </td>
 
         <td class="tabular-nums">
@@ -161,6 +161,8 @@
             [etapaRechazo]="p.etapaRechazo"
             [tieneJefe]="p.tieneJefe"
             [vistoBueno]="p.vistoBueno ?? null"
+            [confirmado]="!!p.confirmadoEn"
+            [hoja]="!!p.hojaFirmada"
           />
         </td>
 

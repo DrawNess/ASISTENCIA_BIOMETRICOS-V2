@@ -45,6 +45,9 @@ export interface PermisoInicio {
   vistoBueno?: 'pendiente' | 'dado' | 'negado' | null;
   vistoBuenoVia?: string | null;
   creado?: string;
+  /** RR.HH. confirmó y si llegó la hoja firmada (ADR-100). */
+  confirmadoEn?: string | null;
+  hojaFirmada?: { subido: string } | null;
 }
 
 export function isoDe(d: Date): string {

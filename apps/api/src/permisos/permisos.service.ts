@@ -107,14 +107,23 @@ const INCLUIR = {
   vistoBuenoPor: { select: { nombreCompleto: true, email: true, ...EMPLEADO_FOTO } },
   aprobadoJefePor: { select: { nombreCompleto: true, email: true, ...EMPLEADO_FOTO } },
   aprobadoRrhhPor: { select: { nombreCompleto: true, email: true, ...EMPLEADO_FOTO } },
+  confirmadoPor: { select: { nombreCompleto: true, email: true, ...EMPLEADO_FOTO } },
+  // La hoja firmada (ADR-100): cuando llego y de que tipo; los bytes van por /hoja-firmada.
+  hojaFirmada: { select: { subido: true, mime: true, nombreArchivo: true, tamano: true, subidoPor: { select: { nombreCompleto: true, email: true } } } },
 } satisfies Prisma.PermisoInclude;
 
+/** La hoja firmada (ADR-100): una foto o un PDF. */
+const MIMES_HOJA = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+const MAX_HOJA_BYTES = 5 * 1024 * 1024;
+
 /**
- * Flujo de dos etapas (ADR-010):
- * solicitado -> (jefe de area) aprobado_jefe -> (RRHH) aprobado
- * con rechazo en cualquier etapa y cancelacion del solicitante. Si el cargo
- * lo pide, antes del jefe va el visto bueno de quien coordina la sede (ADR-097):
- * mientras no lo da, el permiso sigue "solicitado" y el jefe no lo ve.
+ * Flujo (ADR-010, ADR-099, ADR-100):
+ * solicitado -> (jefe de area) aprobado_jefe -> (RRHH confirma) aprobado_jefe
+ * con confirmadoEn -> (el solicitante envia la hoja firmada) -> (RRHH
+ * registra) aprobado, con rechazo en cualquier etapa y cancelacion del
+ * solicitante. Si el cargo lo pide, antes del jefe va el visto bueno de quien
+ * coordina la sede (ADR-097): mientras no lo da, el permiso sigue
+ * "solicitado" y el jefe no lo ve.
  */
 
 /** Espera el visto bueno: hay quien lo de y todavia no lo dio (ADR-097). */
@@ -148,9 +157,19 @@ function estadoVistoBueno(p: {
  * autorregistra").
  */
 function noEsSuyo(u: UsuarioSesion, p: { empleadoId: number; solicitadoPorId: number }): void {
-  if (p.solicitadoPorId === u.id || (u.empleadoId !== null && u.empleadoId === p.empleadoId)) {
-    throw new ForbiddenException('Tu propio permiso no lo puedes aprobar, dar el visto bueno ni registrar: lo hace otra persona');
+  if (esSuyo(u, p)) {
+    throw new ForbiddenException('Tu propio permiso no lo puedes aprobar, dar el visto bueno, confirmar ni registrar: lo hace otra persona');
   }
+}
+
+/** Lo pidio el, o es de el (alguien lo pidio en su nombre). */
+function esSuyo(u: UsuarioSesion, p: { empleadoId: number; solicitadoPorId: number }): boolean {
+  return p.solicitadoPorId === u.id || (u.empleadoId !== null && u.empleadoId === p.empleadoId);
+}
+
+/** Sin jefe que lo apruebe y ya con el visto bueno si lo llevaba: lo confirma RRHH directo. */
+function sinJefeListo(p: { estado: EstadoPermiso; aprobadorUsuarioIds: number[]; vistoBuenoUsuarioIds: number[]; vistoBuenoEn: Date | null }): boolean {
+  return p.estado === 'solicitado' && p.aprobadorUsuarioIds.length === 0 && !esperaVistoBueno(p);
 }
 @Injectable()
 export class PermisosService {
@@ -463,8 +482,9 @@ export class PermisosService {
       );
     }
     {
-      // Por registrar: el flujo ya termino (lo aprobo el jefe, o no tenia jefe
-      // y ya tiene el visto bueno). Y si ademas es jefe de alguien por el
+      // Por confirmar y por registrar: el flujo ya termino (lo aprobo el jefe,
+      // o no tenia jefe y ya tiene el visto bueno); lo confirmado espera la
+      // hoja firmada (ADR-100). Y si ademas es jefe de alguien por el
       // organigrama, lo que le toca como jefe. Lo que sigue en curso lo ve en
       // "En curso" (enCurso), sin poder resolverlo (ADR-099).
       return this.conEtapa(
@@ -515,7 +535,7 @@ export class PermisosService {
       // Sin nadie que apruebe arriba no hay etapa del jefe: RRHH lo aprueba y
       // registra de una vez, con la hoja firmada.
       if (permiso.aprobadorUsuarioIds.length === 0) {
-        throw new BadRequestException('No tiene jefe que lo apruebe: RR.HH. lo aprueba y lo registra con la hoja firmada (Registrar)');
+        throw new BadRequestException('No tiene jefe que lo apruebe: lo confirma RR.HH. (Confirmar)');
       }
       await this.autorizarEtapaJefe(u, permiso);
       // El jefe aprueba y desde ahi vale en la asistencia (ADR-099). Solo si
@@ -533,52 +553,138 @@ export class PermisosService {
       return r;
     }
     if (permiso.estado === 'aprobado_jefe') {
-      throw new BadRequestException('Ya está aprobado y vale: falta que RR.HH. lo registre con la hoja firmada (Registrar)');
+      throw new BadRequestException(
+        permiso.confirmadoEn
+          ? 'Ya está aprobado y confirmado: falta la hoja firmada y que RR.HH. lo registre'
+          : 'Ya está aprobado y vale: falta que RR.HH. lo confirme',
+      );
     }
     throw new BadRequestException(`El permiso esta en estado ${permiso.estado}`);
   }
 
   /**
-   * RRHH registra (ADR-099): con la hoja de permiso o de vacacion firmada, y
-   * el tipo si el permiso no lo tiene. Ahi termina el flujo: recien entonces
-   * va al ERP, a la planilla y al saldo. Solo cuando el flujo esta completo
-   * (lo aprobo el jefe, o no tiene jefe y ya tiene el visto bueno); RRHH no
-   * destraba lo que sigue en curso. Nadie registra su propio permiso.
+   * RRHH confirma lo que aprobo el jefe (ADR-100), y lo califica si el
+   * permiso no tiene tipo. Desde ahi el solicitante imprime la hoja, la hace
+   * firmar a los de su flujo y la envia; RRHH la registra cuando llega. Sin
+   * jefe, confirmar es la aprobacion: desde ahi vale. Solo con el flujo
+   * completo; RRHH no destraba lo que sigue en curso (ADR-099). Nadie confirma
+   * lo suyo.
    */
-  async registrar(u: UsuarioSesion, id: number, input: { calificacion?: Calificacion; hojaFirmada: boolean }) {
+  async confirmar(u: UsuarioSesion, id: number, calificacion?: Calificacion) {
     const permiso = await this.obtenerParaResolver(u, id);
-    if (!tiene(u, 'permisos.gestionar')) throw new ForbiddenException('Lo registra RR.HH.');
+    if (!tiene(u, 'permisos.gestionar')) throw new ForbiddenException('Lo confirma RR.HH.');
     noEsSuyo(u, permiso);
-    const sinJefe = permiso.estado === 'solicitado' && permiso.aprobadorUsuarioIds.length === 0 && !esperaVistoBueno(permiso);
-    if (permiso.estado !== 'aprobado_jefe' && !sinJefe) {
-      if (permiso.estado === 'solicitado') {
-        throw new BadRequestException(
-          esperaVistoBueno(permiso)
-            ? `Todavía está en curso: falta el visto bueno (${permiso.vistoBuenoVia ?? 'de su sede'})`
-            : 'Todavía está en curso: falta que lo apruebe su jefe',
-        );
-      }
-      throw new BadRequestException(`El permiso esta en estado ${permiso.estado}`);
-    }
-    if (!input.hojaFirmada) {
-      throw new BadRequestException(`Marca que la hoja de ${permiso.tipo === 'vacacion' ? 'vacación' : 'permiso'} está firmada`);
-    }
-    const tipo = await this.calificar(u, permiso, input.calificacion);
+    const sinJefe = sinJefeListo(permiso);
+    if (permiso.estado !== 'aprobado_jefe' && !sinJefe) this.exigirFlujoCompleto(permiso);
+    if (permiso.confirmadoEn) throw new BadRequestException('Ya está confirmado: falta la hoja firmada y registrarlo');
+    const tipo = await this.calificar(u, permiso, calificacion);
+    // Solo si sigue sin confirmar: dos confirmaciones a la vez no avisan dos veces.
     const hecho = await this.prisma.client.permiso.updateMany({
-      where: { id, estado: permiso.estado },
-      data: { estado: 'aprobado', tipo, aprobadoRrhhPorId: u.id, aprobadoRrhhEn: new Date() },
+      where: { id, estado: permiso.estado, confirmadoEn: null },
+      data: { estado: 'aprobado_jefe', tipo, confirmadoPorId: u.id, confirmadoEn: new Date() },
     });
     if (hecho.count === 0) throw new BadRequestException('Esta solicitud ya fue resuelta');
     const r = await this.prisma.client.permiso.findUniqueOrThrow({ where: { id }, include: INCLUIR });
-    await this.auditar(u, id, 'permiso.registrar', {
-      hojaFirmada: true,
+    await this.auditar(u, id, 'permiso.confirmar', {
       ...(sinJefe ? { sinJefe: true } : {}),
       ...(tipo !== permiso.tipo ? { calificacion: { de: permiso.tipo, a: tipo } } : {}),
     });
-    await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_registrado', tipo);
+    // Ahora le toca al solicitante: imprimir la hoja, hacerla firmar y enviarla.
+    await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_confirmado', tipo);
     // Sin jefe, la aprobacion es esta: recien ahora se entera el area y la lista fija.
     if (sinJefe) await this.avisarAprobado(permiso, [u.id, permiso.solicitadoPorId]);
     return r;
+  }
+
+  /**
+   * RRHH registra (ADR-099): con la hoja firmada que envio el solicitante, o
+   * con la de papel si se la entregaron. Ahi termina el flujo: recien
+   * entonces va al ERP, a la planilla y al saldo. Solo lo confirmado (ADR-100).
+   * Nadie registra su propio permiso.
+   */
+  async registrar(u: UsuarioSesion, id: number, input: { hojaFirmada: boolean }) {
+    const permiso = await this.obtenerParaResolver(u, id);
+    if (!tiene(u, 'permisos.gestionar')) throw new ForbiddenException('Lo registra RR.HH.');
+    noEsSuyo(u, permiso);
+    if (permiso.estado !== 'aprobado_jefe') this.exigirFlujoCompleto(permiso);
+    if (!permiso.confirmadoEn) {
+      throw new BadRequestException('Primero confírmalo: con eso el solicitante imprime la hoja, la hace firmar y la envía');
+    }
+    const enviada = permiso.hojaFirmada !== null;
+    if (!enviada && !input.hojaFirmada) {
+      throw new BadRequestException(
+        `Falta la hoja de ${permiso.tipo === 'vacacion' ? 'vacación' : 'permiso'} firmada: que la envíe el solicitante, o marca que la tienes en papel`,
+      );
+    }
+    const hecho = await this.prisma.client.permiso.updateMany({
+      where: { id, estado: 'aprobado_jefe', confirmadoEn: { not: null } },
+      data: { estado: 'aprobado', aprobadoRrhhPorId: u.id, aprobadoRrhhEn: new Date() },
+    });
+    if (hecho.count === 0) throw new BadRequestException('Esta solicitud ya fue resuelta');
+    const r = await this.prisma.client.permiso.findUniqueOrThrow({ where: { id }, include: INCLUIR });
+    await this.auditar(u, id, 'permiso.registrar', { hojaFirmada: enviada ? 'enviada' : 'papel' });
+    await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_registrado', permiso.tipo);
+    return r;
+  }
+
+  /**
+   * El solicitante envia la hoja firmada (ADR-100): la foto o el PDF de la
+   * hoja que imprimio despues de que RRHH confirmo, con las firmas de su
+   * flujo. RRHH tambien la puede subir (la escaneo). Hasta el registro se
+   * puede reemplazar; a RRHH le llega "por registrar".
+   */
+  async enviarHoja(u: UsuarioSesion, id: number, archivo: { mime: string; base64: string; nombre?: string }) {
+    const permiso = await this.obtener(u, id);
+    const propio = esSuyo(u, permiso);
+    if (!propio && !tiene(u, 'permisos.gestionar')) throw new ForbiddenException('La hoja firmada la envía quien pidió el permiso');
+    if (permiso.estado === 'aprobado') throw new BadRequestException('Ya está registrado: la hoja quedó archivada');
+    if (permiso.estado !== 'aprobado_jefe' || !permiso.confirmadoEn) {
+      throw new BadRequestException('La hoja se imprime y se envía cuando RR.HH. confirma el permiso');
+    }
+    if (!MIMES_HOJA.has(archivo.mime)) throw new BadRequestException('La hoja tiene que ser una foto (JPG, PNG o WebP) o un PDF');
+    const datos = Buffer.from(archivo.base64, 'base64');
+    if (datos.length === 0 || datos.length > MAX_HOJA_BYTES) throw new BadRequestException('La hoja puede pesar hasta 5 MB');
+    const extension = archivo.mime === 'application/pdf' ? 'pdf' : archivo.mime.split('/')[1]!.replace('jpeg', 'jpg');
+    const nombreArchivo = archivo.nombre?.trim() || `hoja-firmada-${String(id).padStart(6, '0')}.${extension}`;
+    const subido = new Date();
+    await this.prisma.client.permisoHoja.upsert({
+      where: { permisoId: id },
+      create: { permisoId: id, mime: archivo.mime, nombreArchivo, tamano: datos.length, datos, subidoPorId: u.id, subido },
+      update: { mime: archivo.mime, nombreArchivo, tamano: datos.length, datos, subidoPorId: u.id, subido },
+    });
+    await this.auditar(u, id, 'permiso.hoja_firmada', { mime: archivo.mime, tamano: datos.length, reemplaza: permiso.hojaFirmada !== null });
+    // La envio el solicitante: RRHH ya la puede registrar.
+    if (propio) await this.notificarRrhh(u.empresaId, id, permiso.tipo, permiso.empleado.nombre, 'permiso_hoja_firmada');
+    return this.prisma.client.permiso.findUniqueOrThrow({ where: { id }, include: INCLUIR });
+  }
+
+  /** Los bytes de la hoja firmada: para quien ve el permiso (el hilo). */
+  async hojaFirmada(u: UsuarioSesion, id: number) {
+    const permiso = await this.obtener(u, id);
+    await this.exigirVerHilo(
+      u,
+      permiso.empleadoId,
+      permiso.empleado.areaId,
+      permiso.solicitadoPorId,
+      permiso.aprobadorAreaId,
+      permiso.aprobadorUsuarioIds,
+      permiso.vistoBuenoUsuarioIds,
+    );
+    const hoja = await this.prisma.client.permisoHoja.findUnique({ where: { permisoId: id } });
+    if (!hoja) throw new NotFoundException('Todavía no envió la hoja firmada');
+    return hoja;
+  }
+
+  /** Lo que sigue en curso no lo confirma ni lo registra RRHH (ADR-099): dice que falta. */
+  private exigirFlujoCompleto(permiso: { estado: EstadoPermiso; aprobadorUsuarioIds: number[]; vistoBuenoUsuarioIds: number[]; vistoBuenoEn: Date | null; vistoBuenoVia: string | null }): never {
+    if (permiso.estado === 'solicitado') {
+      throw new BadRequestException(
+        esperaVistoBueno(permiso)
+          ? `Todavía está en curso: falta el visto bueno (${permiso.vistoBuenoVia ?? 'de su sede'})`
+          : 'Todavía está en curso: falta que lo apruebe su jefe',
+      );
+    }
+    throw new BadRequestException(`El permiso esta en estado ${permiso.estado}`);
   }
 
   /**
@@ -630,7 +736,7 @@ export class PermisosService {
     }
     if (!calificacion) {
       if (permiso.tipo === 'permiso') {
-        throw new BadRequestException('Califica el permiso antes de aprobarlo: con goce, sin goce, licencia médica, a cuenta de vacación u otro');
+        throw new BadRequestException('Califica el permiso antes de confirmarlo: con goce, sin goce, licencia médica, a cuenta de vacación u otro');
       }
       return permiso.tipo;
     }
@@ -661,7 +767,8 @@ export class PermisosService {
     }
     // Esperando el visto bueno, el rechazo es de quien coordina la sede (ADR-097);
     // esperando al jefe, del jefe (o de alguien arriba en su cadena). RRHH
-    // rechaza solo al registrar: aprobado por el jefe, o sin jefe (ADR-099).
+    // rechaza al confirmar o al registrar: aprobado por el jefe, o sin jefe
+    // (ADR-099, ADR-100).
     const etapa = esperaVistoBueno(permiso)
       ? 'visto_bueno'
       : permiso.estado === 'solicitado' && permiso.aprobadorUsuarioIds.length > 0
@@ -917,18 +1024,19 @@ export class PermisosService {
     );
     const db = this.prisma.client;
     // Lo propio no se aprueba ni se le da el visto bueno (ver noEsSuyo).
-    const esSuyo = permiso.solicitadoPorId === u.id || (u.empleadoId !== null && u.empleadoId === permiso.empleadoId);
+    const propio = esSuyo(u, permiso);
     // El visto bueno lo da quien quedo anotado (ADR-097); RRHH no (ADR-099).
-    const puedoDarVistoBueno = !esSuyo && esperaVistoBueno(permiso) && permiso.vistoBuenoUsuarioIds.includes(u.id);
-    // RRHH registra cuando el flujo termino: aprobado por el jefe, o sin jefe y con el visto bueno.
-    const puedoRegistrar =
-      !esSuyo &&
-      tiene(u, 'permisos.gestionar') &&
-      (permiso.estado === 'aprobado_jefe' ||
-        (permiso.estado === 'solicitado' && permiso.aprobadorUsuarioIds.length === 0 && !esperaVistoBueno(permiso)));
+    const puedoDarVistoBueno = !propio && esperaVistoBueno(permiso) && permiso.vistoBuenoUsuarioIds.includes(u.id);
+    const comoRrhh = !propio && tiene(u, 'permisos.gestionar');
+    // RRHH confirma cuando el flujo termino (aprobado por el jefe, o sin jefe y
+    // con el visto bueno) y registra lo confirmado (ADR-100).
+    const puedoConfirmar = comoRrhh && ((permiso.estado === 'aprobado_jefe' && !permiso.confirmadoEn) || sinJefeListo(permiso));
+    const puedoRegistrar = comoRrhh && permiso.estado === 'aprobado_jefe' && !!permiso.confirmadoEn;
+    // La hoja firmada la envia el solicitante (o RRHH, si la escaneo) desde que se confirma.
+    const puedoEnviarHoja = (propio || tiene(u, 'permisos.gestionar')) && permiso.estado === 'aprobado_jefe' && !!permiso.confirmadoEn;
     // Puede resolver la etapa 1 quien quedo anotado como aprobador o alguien mas arriba en la cadena.
     const puedoAprobarEtapa1 =
-      !esSuyo &&
+      !propio &&
       !esperaVistoBueno(permiso) &&
       permiso.estado === 'solicitado' &&
       permiso.aprobadorUsuarioIds.length > 0 &&
@@ -980,7 +1088,9 @@ export class PermisosService {
       empresa,
       puedoAprobarEtapa1,
       puedoDarVistoBueno,
+      puedoConfirmar,
       puedoRegistrar,
+      puedoEnviarHoja,
       vistoBueno: estadoVistoBueno(permiso),
       mensajes,
       correcciones: correcciones.map((c) => {
@@ -1047,7 +1157,8 @@ export class PermisosService {
     const db = this.prisma.client;
     const noEsMio = u.empleadoId ? { empleadoId: { not: u.empleadoId } } : {};
     const [permisos, adelantos, horasExtra, noLeidas] = await Promise.all([
-      this.bandeja(u).then((b) => b.length),
+      // Lo confirmado que espera la hoja firmada no es tarea de RRHH todavia (ADR-100).
+      this.bandeja(u).then((b) => b.filter((p) => !(p.estado === 'aprobado_jefe' && p.confirmadoEn && !p.hojaFirmada)).length),
       tiene(u, 'adelantos.aprobar')
         ? db.adelanto.count({ where: { empresaId: u.empresaId, estado: 'solicitado', ...noEsMio } })
         : Promise.resolve(0),
@@ -1211,7 +1322,7 @@ export class PermisosService {
     permisoId: number,
     tipo: string,
     empleado: string,
-    plantilla: 'permiso_pendiente_rrhh' | 'permiso_en_curso' = 'permiso_pendiente_rrhh',
+    plantilla: 'permiso_pendiente_rrhh' | 'permiso_en_curso' | 'permiso_hoja_firmada' = 'permiso_pendiente_rrhh',
   ): Promise<number[]> {
     const rrhh = await this.prisma.client.usuario.findMany({
       where: { empresaId, rol: await this.rolDeRrhh(empresaId), activo: true },

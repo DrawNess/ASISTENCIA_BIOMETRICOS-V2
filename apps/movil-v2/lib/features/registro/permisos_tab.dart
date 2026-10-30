@@ -1,12 +1,17 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/theme.dart';
 import '../../core/data/api.dart';
 import '../../core/data/modelos.dart';
 import '../../core/data/repos.dart';
 import '../../core/data/sesion.dart';
+import '../../core/uso.dart';
 import '../../core/utils/fechas.dart';
 import '../../core/widgets/widgets.dart';
 import 'detalle_solicitud.dart';
@@ -23,7 +28,7 @@ class PermisosTab extends ConsumerStatefulWidget {
 
 /// Una solicitud, sea permiso o anticipo, como se pinta en la lista.
 class _Solicitud {
-  _Solicitud({required this.id, required this.tipo, required this.icono, required this.tono, required this.fechas, required this.sub, required this.estado, required this.chip, required this.paso, required this.pasos, required this.motivo, required this.creado, this.alCancelar, this.rechazo});
+  _Solicitud({required this.id, required this.tipo, required this.icono, required this.tono, required this.fechas, required this.sub, required this.estado, required this.chip, required this.paso, required this.pasos, required this.motivo, required this.creado, this.alCancelar, this.rechazo, this.hoja, this.hojaEnviada = false, this.alImprimir, this.alEnviarHoja});
   final int id;
   final String tipo;
   final IconData icono;
@@ -38,9 +43,14 @@ class _Solicitud {
   final String creado;
   final Future<void> Function()? alCancelar;
   final String? rechazo;
+  /// La hoja firmada (ADR-100): qué falta, si ya la envió y los botones para imprimirla y enviarla.
+  final String? hoja;
+  final bool hojaEnviada;
+  final Future<void> Function()? alImprimir;
+  final Future<void> Function()? alEnviarHoja;
 
   bool get pendiente => estado == 'Pendiente';
-  bool get aprobada => estado == 'Aprobado';
+  bool get aprobada => estado == 'Aprobado' || estado == 'Confirmado' || estado == 'Registrado';
 }
 
 class _PermisosTabState extends ConsumerState<PermisosTab> {
@@ -49,14 +59,15 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
 
   _Solicitud _dePermiso(Permiso p) {
     final estado = switch (p.estado) {
-      // Aprobado por el jefe ya vale (ADR-099); RR.HH. lo registra despues.
-      'aprobado' || 'aprobado_jefe' => 'Aprobado',
+      // Aprobado por el jefe ya vale (ADR-099); RR.HH. lo confirma, se firma la hoja y lo registra (ADR-100).
+      'aprobado' => 'Registrado',
+      'aprobado_jefe' => p.confirmado ? 'Confirmado' : 'Aprobado',
       'rechazado' => 'Rechazado',
       'cancelado' => 'Cancelado',
       _ => 'Pendiente',
     };
     final chip = switch (estado) {
-      'Aprobado' => TonoChip.grn,
+      'Aprobado' || 'Confirmado' || 'Registrado' => TonoChip.grn,
       'Rechazado' => TonoChip.ora,
       'Cancelado' => TonoChip.gry,
       _ => TonoChip.yel,
@@ -83,7 +94,59 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
       creado: p.creado,
       rechazo: p.rechazoMotivo,
       alCancelar: p.enTramite ? () => _cancelar('/permisos/${p.id}/cancelar', p.id) : null,
+      hoja: !p.puedeEnviarHoja
+          ? null
+          : p.hojaEnviada == null
+          ? 'RR.HH. confirmó tu solicitud. Imprime la hoja, fírmala, hazla firmar por los de tu flujo y envía una foto clara.'
+          : 'Hoja firmada enviada. RR.HH. la registra; si la foto no se lee, puedes cambiarla.',
+      hojaEnviada: p.hojaEnviada != null,
+      alImprimir: p.puedeEnviarHoja ? () => _imprimirHoja(p) : null,
+      alEnviarHoja: p.puedeEnviarHoja ? () => _enviarHoja(p) : null,
     );
+  }
+
+  /// La hoja para imprimir (ADR-100): la de la web, en el navegador, lista para imprimir o guardar en PDF.
+  /// Si el navegador no tiene la sesión, pide entrar y vuelve a la hoja.
+  Future<void> _imprimirHoja(Permiso p) async {
+    final api = ref.read(apiProvider);
+    final ok = await launchUrl(Uri.parse('${api.servidor}/permisos/${p.id}?imprimir=1'), mode: LaunchMode.externalApplication);
+    if (!ok && mounted) mostrarToast(context, 'No se pudo abrir la hoja');
+  }
+
+  /// Envía la foto de la hoja firmada (ADR-100), de la cámara o de la galería, achicada para que pese poco.
+  Future<void> _enviarHoja(Permiso p) async {
+    final origen = await mostrarHoja<ImageSource>(
+      context,
+      titulo: 'Hoja firmada',
+      desplazable: false,
+      constructor: (ctx) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('Saca una foto de la hoja entera, con buena luz y que se lean las firmas, o elígela de la galería.', style: TextStyle(fontSize: 13.5, color: AppColors.ink2)),
+          const SizedBox(height: 14),
+          Boton('Sacar una foto', primario: true, icono: const Icon(Icons.photo_camera_outlined), alTocar: () => Navigator.pop(ctx, ImageSource.camera)),
+          const SizedBox(height: 8),
+          Boton('Elegir de la galería', icono: const Icon(Icons.photo_library_outlined), alTocar: () => Navigator.pop(ctx, ImageSource.gallery)),
+        ],
+      ),
+    );
+    if (origen == null) return;
+    try {
+      final x = await ImagePicker().pickImage(source: origen, maxWidth: 1600, maxHeight: 1600, imageQuality: 80);
+      if (x == null) return;
+      final bytes = await x.readAsBytes();
+      await ref.read(apiProvider).put('/permisos/${p.id}/hoja-firmada', {
+        'mime': x.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg',
+        'base64': base64Encode(bytes),
+        'nombre': x.name,
+      });
+      ref.read(usoProvider).accion('solicitud.hoja_firmada', detalle: 'permiso');
+      refrescarTodo(ref);
+      if (mounted) mostrarToast(context, 'Hoja enviada: RR.HH. ya la puede registrar');
+    } catch (e) {
+      if (mounted) mostrarToast(context, describirError(e));
+    }
   }
 
   _Solicitud _deAdelanto(Adelanto a) {
@@ -365,6 +428,29 @@ class _TarjetaSolicitud extends StatelessWidget {
           ],
           const SizedBox(height: 10),
           Pasos(etiquetas: s.pasos, hechos: s.estado == 'Cancelado' ? -1 : (s.estado == 'Rechazado' ? -2 : s.paso)),
+          if (s.hoja != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: AppColors.grnBg, borderRadius: BorderRadius.circular(14)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(s.hoja!, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.grnInk)),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (s.alImprimir != null) Boton('Imprimir la hoja', mini: true, icono: const Icon(Icons.print_outlined), alTocar: s.alImprimir),
+                      if (s.alEnviarHoja != null)
+                        Boton(s.hojaEnviada ? 'Cambiar la foto' : 'Enviar la hoja firmada', mini: true, primario: !s.hojaEnviada, icono: const Icon(Icons.photo_camera_outlined), alTocar: s.alEnviarHoja),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (s.alCancelar != null) ...[
             const SizedBox(height: 10),
             Align(alignment: Alignment.centerLeft, child: Boton('Cancelar', mini: true, alTocar: s.alCancelar)),
@@ -401,7 +487,9 @@ class Pasos extends StatelessWidget {
       );
     }
     final n = etiquetas.length;
-    final hechosReal = hechos >= 4 ? n : (hechos > n ? n : hechos);
+    // Un paso de mas (los anticipos y horas extra cuentan "Listo" como uno) es todo hecho.
+    // Los permisos tienen hasta seis pasos (ADR-100): 4 ya no puede ser "todo".
+    final hechosReal = hechos > n ? n : hechos;
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 6,

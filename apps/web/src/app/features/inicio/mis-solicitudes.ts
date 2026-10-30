@@ -73,7 +73,12 @@ export class MisSolicitudes implements OnInit {
           p.estado === 'solicitado' && p.vistoBueno === 'pendiente'
             ? `Espera el visto bueno${p.vistoBuenoVia ? ` (${p.vistoBuenoVia})` : ' de tu sede'}`
             : p.estado === 'aprobado_jefe'
-              ? 'Aprobada · RR.HH. la registra'
+              ? // RR.HH. confirma, firmas la hoja y RR.HH. la registra (ADR-100).
+                !p.confirmadoEn
+                ? 'Aprobada · RR.HH. la confirma'
+                : p.hojaFirmada
+                  ? 'Hoja enviada · RR.HH. la registra'
+                  : 'Confirmada · firma la hoja y envíala'
               : directoARrhh
                 ? 'Espera a RR.HH.'
                 : `Espera a ${this.aprueba() ?? 'tu jefe'}`,

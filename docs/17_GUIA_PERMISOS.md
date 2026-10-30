@@ -10,25 +10,34 @@ Sirve para revisar en dev con las cuentas de prueba, que usan la clave de dev.
 > [`28_GUIA_SOLICITUDES.md`](28_GUIA_SOLICITUDES.md); lo de abajo sigue
 > valiendo para el flujo, el detalle y la hoja impresa.
 
-## 1. El flujo (ADR-097 y ADR-099)
+## 1. El flujo (ADR-097, ADR-099 y ADR-100)
 
 ```
-Solicitud  →  [Visto bueno de la sede]  →  Jefe (aprueba: desde ahí vale)  →  RR.HH. registra con la hoja firmada  →  Registrado
-                    ↘ Rechazado                   ↘ Rechazado (con motivo)          ↘ Rechazado (deja de valer)
+Solicitud → [Visto bueno de la sede] → Jefe (aprueba: desde ahí vale) → RR.HH. confirma → El solicitante firma la hoja y la envía → RR.HH. registra → Registrado
+                  ↘ Rechazado                 ↘ Rechazado (con motivo)        ↘ Rechazado (deja de valer, hasta el registro)
 Quien pidió puede cancelar mientras no esté cerrado.
 ```
 
 - **El jefe aprueba y desde ahí vale** en la asistencia, el calendario y "de
-  vacaciones hoy". **RR.HH. registra**: hace firmar la hoja de permiso o de
-  vacación, marca "La hoja está firmada", califica el permiso y lo registra.
-  Ahí termina todo flujo, y recién entonces va al ERP, a la planilla y al saldo
-  de vacaciones. Si RR.HH. lo rechaza al registrar, deja de valer y el jefe que
-  lo aprobó recibe el aviso.
+  vacaciones hoy". **RR.HH. confirma** (y califica el permiso si hace falta):
+  al solicitante le llega "Firma tu hoja". **El solicitante imprime la hoja**
+  (desde la web o desde la app, que la abre en el navegador), la firma y la
+  hace firmar por los de su flujo según su puesto (su encargado de sucursal si
+  lleva visto bueno, su jefe y RR.HH.), y **la envía**: una foto desde la app o
+  la web, o un PDF desde la web. **RR.HH. registra** mirando esa hoja, o con
+  la de papel si se la entregaron ("Tengo la hoja firmada en papel"). Ahí
+  termina todo flujo, y recién entonces va al ERP, a la planilla y al saldo de
+  vacaciones. Si RR.HH. lo rechaza al confirmar o al registrar, deja de valer y
+  el jefe que lo aprobó recibe el aviso.
+- **La hoja impresa** sale con "ESTADO: CONFIRMADO" y todas las filas del cuadro
+  de trámite resueltas: es el documento final, el que se firma y se archiva. Si
+  se reimprime registrada dice "REGISTRADO" y suma la fila del registro.
 - **RR.HH. se entera desde el principio** (aviso "Nuevo permiso en curso", solo
   a quien tiene el rol RR.HH.) y lo ve en "Por aprobar → En curso", pero no lo
   resuelve: no da el visto bueno ni aprueba por el jefe. Si el jefe no está,
   aprueba alguien más arriba en su cadena. Sin nadie con cuenta en la cadena,
-  RR.HH. lo aprueba y registra de una vez.
+  RR.HH. lo confirma directo (eso es la aprobación) y sigue igual: hoja firmada
+  y registro.
 - **Avisos al aprobar el jefe:** al área de su cargo (Configuración → Cargos,
   "Avisar también a": el notificado propio de la matriz) y a la lista fija
   ("Todo permiso aprobado se avisa a", en la misma pantalla: Gerencia General).
@@ -150,7 +159,7 @@ el detalle. Sigue el formato de RR.HH. (`impresion-permiso.pdf`):
 |---|---|---|---|
 | Mis solicitudes | ✓ | ✓ | ✓ |
 | Historial | Lo suyo y lo que le tocó para el visto bueno | Lo suyo, su gente, lo que le tocó aprobar y lo del visto bueno | Toda la empresa |
-| Por aprobar | Los visto buenos que le tocan, si coordina una sede | Lo que le toca (etapa 1) y sus visto buenos | Por registrar (aprobado por el jefe, o sin jefe) y, aparte, "En curso" (para verlo, no para resolverlo) |
+| Por aprobar | Los visto buenos que le tocan, si coordina una sede | Lo que le toca (etapa 1) y sus visto buenos | Por confirmar (aprobado por el jefe, o sin jefe), por registrar (llegó la hoja firmada) y, al final, lo que espera la hoja; aparte, "En curso" (para verlo, no para resolverlo) |
 | Registrar a nombre de otro | — | — | ✓ (alta directa) |
 | Corregir una solicitud | — | — | ✓ |
 | Días hábiles y saldo de otra persona | — | — (ver §5) | ✓ |

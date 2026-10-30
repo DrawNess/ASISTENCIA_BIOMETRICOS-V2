@@ -126,7 +126,7 @@ const TIPOS: Record<string, string> = {
 const ESTADOS: Record<string, string> = {
   visto_bueno: 'Esperando el visto bueno',
   solicitado: 'Esperando al jefe',
-  aprobado_jefe: 'Esperando a RR.HH.',
+  aprobado_jefe: 'Aprobado · falta registrar',
   aprobado: 'Aprobado',
   rechazado: 'Rechazado',
   cancelado: 'Cancelado',

@@ -13,6 +13,7 @@ import { ApiService } from '../../core/api.service';
 import { PermisoCamino } from './permiso-camino';
 import {
   ESTADO_LABEL,
+  etiquetaEstado as etiquetaDeEstado,
   TIPOS_PERMISO,
   TIPO_LABEL,
   severidadEstado,
@@ -142,8 +143,9 @@ export class PermisoHistorial implements OnInit {
     return TIPO_LABEL[tipo as keyof typeof TIPO_LABEL] ?? tipo;
   }
 
-  etiquetaEstado(estado: EstadoPermiso): string {
-    return ESTADO_LABEL[estado] ?? estado;
+  /** Con la parte de RR.HH. de lo aprobado: confirmar, la hoja firmada, registrar (ADR-100). */
+  etiquetaEstado(p: Parameters<typeof etiquetaDeEstado>[0]): string {
+    return etiquetaDeEstado(p);
   }
 
   nombre(u: { nombreCompleto: string | null; email: string } | null): string {
