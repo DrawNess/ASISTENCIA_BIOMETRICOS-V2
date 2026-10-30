@@ -71,7 +71,7 @@ export class Calificacion {
 export function esAprobacionFinal(p: {
   estado: string;
   aprobadorUsuarioIds?: number[] | null;
-  vistoBueno?: 'pendiente' | 'dado' | null;
+  vistoBueno?: 'pendiente' | 'dado' | 'negado' | null;
 }): boolean {
   // Esperando el visto bueno de la sede (ADR-097) todavia no es la aprobacion de nadie.
   if (p.estado === 'solicitado' && p.vistoBueno === 'pendiente') return false;

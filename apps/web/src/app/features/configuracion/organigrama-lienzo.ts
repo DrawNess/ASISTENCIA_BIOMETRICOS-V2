@@ -80,7 +80,10 @@ const NIVELES: string[] = NIVELES_ORGANIZACIONALES.map((n) => n.clave);
 /** Una red de sucursales: quien da el visto bueno en cada sede y su equipo. */
 interface Red {
   da: CargoFlujo;
+  /** Los cargos que llevan su visto bueno (linea punteada). */
   equipo: CargoFlujo[];
+  /** Los que dependen de el sin visto bueno (linea solida desde su caja en cada sede). */
+  dependen: CargoFlujo[];
   sedes: string[];
 }
 
@@ -146,12 +149,17 @@ export function armarLienzo(cargos: CargoFlujo[], verVacantes: boolean): LienzoO
     const sedesDa = [...new Set(da.personas.map((p) => p.sucursal))];
     if (sedesDa.length < 2) continue;
     const equipo = visibles.filter((c) => c.vistoBuenoDe?.toLowerCase() === nombre && c !== da);
-    const otras = [...new Set(equipo.flatMap((c) => c.personas.map((p) => p.sucursal)))].filter(
-      (s) => !sedesDa.includes(s),
+    // Lo que cuelga de quien da el visto bueno sin llevarlo tambien va por sede:
+    // si no, quedaria suelto, sin jefe ni linea.
+    const dependen = visibles.filter(
+      (c) => padres.get(c) === da && c.relacion === 'jerarquica' && !equipo.includes(c),
     );
-    redes.push({ da, equipo, sedes: [...sedesDa, ...otras.sort()] });
+    const otras = [
+      ...new Set([...equipo, ...dependen].flatMap((c) => c.personas.map((p) => p.sucursal))),
+    ].filter((s) => !sedesDa.includes(s));
+    redes.push({ da, equipo, dependen, sedes: [...sedesDa, ...otras.sort()] });
     enRed.add(da);
-    for (const c of equipo) enRed.add(c);
+    for (const c of [...equipo, ...dependen]) enRed.add(c);
   }
   const redDe = (c: CargoFlujo) => redes.find((r) => r.da === c);
 
@@ -159,16 +167,41 @@ export function armarLienzo(cargos: CargoFlujo[], verVacantes: boolean): LienzoO
     const i = c.nivel ? NIVELES.indexOf(c.nivel) : -1;
     return i >= 0 ? i : null;
   };
+  const ULTIMA = NIVELES.length - 1;
+  /** La franja de una fila de la red: la suya, siempre debajo de quien da el visto bueno y sin pasar del nivel 5. */
+  const franjaFila = (c: CargoFlujo, franjaRed: number) =>
+    Math.min(ULTIMA, Math.max(franjaPropia(c) ?? franjaRed + 1, franjaRed + 1));
 
   // El arbol: cada nodo con sus hijos (de arriba abajo) y sus laterales (staff y
   // asesoria externa, al costado). La red entra donde estaria quien da el visto bueno.
   const vistos = new Set<CargoFlujo>();
+  const nodoRed = (red: Red, franjaPadre: number | null): Nodo => {
+    vistos.add(red.da);
+    for (const e of [...red.equipo, ...red.dependen]) vistos.add(e);
+    const propia =
+      franjaPropia(red.da) ?? (franjaPadre !== null ? Math.min(ULTIMA, franjaPadre + 1) : 0);
+    return {
+      tipo: 'red',
+      cargo: null,
+      red,
+      hijos: [],
+      laterales: [],
+      franja: franjaPadre !== null ? Math.max(propia, franjaPadre) : propia,
+      cx: 0,
+      x0: 0,
+    };
+  };
   const armar = (c: CargoFlujo, franjaPadre: number | null): Nodo => {
     vistos.add(c);
     const lateral = c.relacion !== 'jerarquica';
+    // Staff y externos, en la franja de su jefe (como el v13), tengan o no nivel
+    // propio: al costado de su jefe no hay lugar en otra franja. Sin nivel ni
+    // jefe, un cargo del catalogo es una cabeza (arriba) y uno de afuera va abajo.
     let franja =
-      franjaPropia(c) ??
-      (lateral ? (franjaPadre ?? 1) : Math.min(NIVELES.length - 1, (franjaPadre ?? -1) + 1));
+      lateral && franjaPadre !== null
+        ? franjaPadre
+        : (franjaPropia(c) ??
+          (franjaPadre !== null ? Math.min(ULTIMA, franjaPadre + 1) : c.enCatalogo ? 0 : ULTIMA));
     // Un hijo no puede quedar arriba de su jefe.
     if (franjaPadre !== null && franja < franjaPadre) franja = franjaPadre;
     const nodo: Nodo = {
@@ -185,19 +218,7 @@ export function armarLienzo(cargos: CargoFlujo[], verVacantes: boolean): LienzoO
       if (padres.get(h) !== c || vistos.has(h)) continue;
       const red = redDe(h);
       if (red) {
-        vistos.add(h);
-        for (const e of red.equipo) vistos.add(e);
-        const fr = franjaPropia(h) ?? Math.min(NIVELES.length - 1, franja + 1);
-        nodo.hijos.push({
-          tipo: 'red',
-          cargo: null,
-          red,
-          hijos: [],
-          laterales: [],
-          franja: Math.max(fr, franja),
-          cx: 0,
-          x0: 0,
-        });
+        nodo.hijos.push(nodoRed(red, franja));
         continue;
       }
       if (enRed.has(h)) continue;
@@ -207,12 +228,16 @@ export function armarLienzo(cargos: CargoFlujo[], verVacantes: boolean): LienzoO
     return nodo;
   };
   const raices: Nodo[] = [];
-  for (const c of visibles) {
-    if (vistos.has(c) || enRed.has(c) || padres.get(c)) continue;
-    raices.push(armar(c, null));
-  }
+  // Una red cuyo dador no tiene jefe a la vista (sin "Reporta a", o con la
+  // cadena vacante escondida) es una cabeza mas: si no, desapareceria entera.
+  const comoRaiz = (c: CargoFlujo) => {
+    const red = redDe(c);
+    if (red) raices.push(nodoRed(red, null));
+    else if (!enRed.has(c)) raices.push(armar(c, null));
+  };
+  for (const c of visibles) if (!vistos.has(c) && !padres.get(c)) comoRaiz(c);
   // Lo que quedo suelto (un ciclo en "reporta a"): a la derecha, sin padre.
-  for (const c of visibles) if (!vistos.has(c) && !enRed.has(c)) raices.push(armar(c, null));
+  for (const c of visibles) if (!vistos.has(c)) comoRaiz(c);
 
   // ---------- columnas ----------
   const esHoja = (n: Nodo) =>
@@ -231,6 +256,8 @@ export function armarLienzo(cargos: CargoFlujo[], verVacantes: boolean): LienzoO
       if (pila) pila.push(h);
       else salida.push([h]);
     }
+    // De arriba abajo: la bajada recta llega a la primera sin cruzar a las otras.
+    for (const col of salida) if (Array.isArray(col)) col.sort((a, b) => a.franja - b.franja);
     return salida;
   };
   const anchos = new Map<Nodo, number>();
@@ -311,10 +338,7 @@ export function armarLienzo(cargos: CargoFlujo[], verVacantes: boolean): LienzoO
         const columna = cx.toFixed(2);
         const filas: Array<{ c: CargoFlujo; franja: number }> = [
           { c: red.da, franja: n.franja },
-          ...red.equipo.map((c) => ({
-            c,
-            franja: Math.max(franjaPropia(c) ?? n.franja + 1, n.franja + 1),
-          })),
+          ...[...red.equipo, ...red.dependen].map((c) => ({ c, franja: franjaFila(c, n.franja) })),
         ];
         for (const { c, franja } of filas) {
           const personas = c.personas.filter((p) => p.sucursal === sede);
@@ -381,7 +405,7 @@ export function armarLienzo(cargos: CargoFlujo[], verVacantes: boolean): LienzoO
   for (const n of todasLasRedes(raices)) {
     const ultima = Math.max(
       n.franja,
-      ...n.red!.equipo.map((c) => Math.max(franjaPropia(c) ?? n.franja + 1, n.franja + 1)),
+      ...[...n.red!.equipo, ...n.red!.dependen].map((c) => franjaFila(c, n.franja)),
     );
     ultimaFranjaRed.set(n, ultima);
     altoPorFranja.set(ultima, (altoPorFranja.get(ultima) ?? 0) + PIE_RED);
@@ -535,17 +559,28 @@ export function armarLienzo(cargos: CargoFlujo[], verVacantes: boolean): LienzoO
     }
     for (const s of red.sedes) {
       const da = cajaRed(red, red.da, s);
+      if (!da) continue;
       const ultimas = red.equipo.map((c) => cajaRed(red, c, s)).filter((x): x is CajaOrg => !!x);
-      if (!da || ultimas.length === 0) continue;
-      const hasta = Math.max(...ultimas.map((u) => u.y));
-      const xv = da.x + 14;
-      lineas.push({
-        d: `M${r(xv)},${r(abajo(da))} V${r(hasta)}`,
-        tipo: 'punteada',
-        color: red.da.color ?? GRIS,
-      });
+      if (ultimas.length > 0) {
+        const hasta = Math.max(...ultimas.map((u) => u.y));
+        lineas.push({
+          d: `M${r(da.x + 14)},${r(abajo(da))} V${r(hasta)}`,
+          tipo: 'punteada',
+          color: red.da.color ?? GRIS,
+        });
+      }
+      // Los que dependen de el en esa sede, con linea solida por el otro costado.
+      const suyos = red.dependen.map((c) => cajaRed(red, c, s)).filter((x): x is CajaOrg => !!x);
+      if (suyos.length > 0) {
+        const hasta = Math.max(...suyos.map((u) => u.y));
+        lineas.push({
+          d: `M${r(da.x + ANCHO_CAJA - 14)},${r(abajo(da))} V${r(hasta)}`,
+          tipo: 'solida',
+          color: red.da.color ?? GRIS,
+        });
+      }
     }
-    const todas = [...enSedes(red.da), ...red.equipo.flatMap(enSedes)];
+    const todas = [...enSedes(red.da), ...[...red.equipo, ...red.dependen].flatMap(enSedes)];
     if (todas.length > 0) {
       const top = Math.min(...todas.map((c) => c.y)) - 10;
       const franjaFin = ultimaFranjaRed.get(n) ?? n.franja;

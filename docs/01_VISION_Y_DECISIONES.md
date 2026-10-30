@@ -4883,3 +4883,28 @@ desde la app, sin un sistema aparte.
 cargo también hay que hacerlos en el ERP, o la sincronización los marca como
 "cargo fuera del organigrama". Los avisos a cada área (el "notificado propio"
 de la matriz) y a la lista fija quedan para el paso siguiente.
+
+**Revisión del 2026-10-30** (revisor aparte, cada hallazgo comprobado en el
+código; arreglado el mismo día):
+- Dibujo: la red de sucursales ya no desaparece si quien da el visto bueno no
+  tiene jefe a la vista (sin "Reporta a" o con la cadena vacante escondida):
+  queda como una cabeza más; lo que depende de él sin visto bueno va por sede
+  con línea sólida. Staff y externos siempre en la franja de su jefe; las hojas
+  apiladas de arriba abajo; un cargo fuera del catálogo sin jefe va al nivel 5;
+  una red que nace en el nivel 5 no se sale de las franjas. Con el catálogo v12
+  guardado, un cargo "gobierno" que es jefatura (el Gerente General) se lee
+  como Nivel 1.
+- Pantalla: centra una sola vez (antes volvía al medio después de cada
+  cambio); "Deshacer" devuelve también el área; la mano sigue un solo puntero
+  y se suelta si se soltó afuera; varios giros de rueda seguidos no corren el
+  punto; el trackpad mueve con dos dedos y acerca con el pellizco.
+- Permisos (ADR-097): un solo aviso por persona cuando falta quien dé el
+  visto bueno; dar o negar el visto bueno (y rechazar) solo cambia la
+  solicitud si sigue en esa etapa; nadie aprueba ni da el visto bueno a su
+  propio permiso, aunque sea RR.HH.; `vistoBueno: 'negado'` cuando se negó;
+  el historial por fecha de firma incluye los visto bueno; RR.HH. ve en su
+  bandeja lo que lleva más de un día esperando el visto bueno, para
+  destrabarlo.
+- La app y la web nombran el visto bueno al pedir, en el Inicio y en el
+  kardex (con sus acciones); quien solo daba visto buenos no queda en un "Por
+  aprobar" vacío.

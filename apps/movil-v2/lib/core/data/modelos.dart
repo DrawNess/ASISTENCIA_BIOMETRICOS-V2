@@ -776,11 +776,17 @@ class Cadena {
   Cadena.desde(Json j)
     : jefes = lista(j['jefes']).map((x) => texto(x['nombreCompleto']) ?? texto(x['email']) ?? '').toList(),
       etapa = texto(j['etapa']),
-      rrhh = lista(j['rrhh']).map((x) => texto(x['nombreCompleto']) ?? texto(x['email']) ?? '').toList();
+      rrhh = lista(j['rrhh']).map((x) => texto(x['nombreCompleto']) ?? texto(x['email']) ?? '').toList(),
+      vistoBueno = lista(mapa(j['vistoBueno'])?['personas']).map((x) => texto(x['nombreCompleto']) ?? texto(x['email']) ?? '').where((n) => n.isNotEmpty).toList(),
+      vistoBuenoEtapa = texto(mapa(j['vistoBueno'])?['etapa']);
 
   final List<String> jefes;
   final String? etapa;
   final List<String> rrhh;
+
+  /// Quien da el visto bueno de su sede antes del jefe (ADR-097); vacio si su cargo no lo lleva.
+  final List<String> vistoBueno;
+  final String? vistoBuenoEtapa;
 }
 
 // ---------------------------------------------------------------- agenda y anuncios

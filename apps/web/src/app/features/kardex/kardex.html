@@ -233,7 +233,7 @@
                   <div class="text-gx-muted text-xs">{{ p.motivo }}</div>
                 </td>
                 <td class="py-1.5 text-right text-xs font-semibold" [class.text-gx-muted]="p.estado !== 'aprobado'">
-                  <a class="no-print text-gx-primary" [routerLink]="['/permisos', p.id]">{{ estados[p.estado] ?? p.estado }}</a>
+                  <a class="no-print text-gx-primary" [routerLink]="['/permisos', p.id]">{{ estados[p.esperaVistoBueno ? 'visto_bueno' : p.estado] ?? p.estado }}</a>
                 </td>
               </tr>
             }

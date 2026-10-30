@@ -76,7 +76,7 @@ export interface PermisoDto {
   /** Visto bueno de la sede antes del jefe (ADR-097): el cargo que lo da y en qué va. */
   vistoBuenoVia?: string | null;
   vistoBuenoEn?: string | null;
-  vistoBueno?: 'pendiente' | 'dado' | null;
+  vistoBueno?: 'pendiente' | 'dado' | 'negado' | null;
   aprobadoJefeEn: string | null;
   aprobadoRrhhEn: string | null;
   /** Quienes quedaron anotados para la etapa 1 al crearla (ADR-024). */

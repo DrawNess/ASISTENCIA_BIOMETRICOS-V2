@@ -105,6 +105,8 @@ interface KardexDto {
     horaHasta?: string | null;
     estado: string;
     motivo: string;
+    /** Todavia espera el visto bueno de su sede (ADR-097). */
+    esperaVistoBueno?: boolean;
   }>;
   historial: Array<{ id: number; cuando: string; accion: string; texto: string; quien: string; detalle: string | null }>;
 }
@@ -122,6 +124,7 @@ const TIPOS: Record<string, string> = {
 };
 
 const ESTADOS: Record<string, string> = {
+  visto_bueno: 'Esperando el visto bueno',
   solicitado: 'Esperando al jefe',
   aprobado_jefe: 'Esperando a RR.HH.',
   aprobado: 'Aprobado',

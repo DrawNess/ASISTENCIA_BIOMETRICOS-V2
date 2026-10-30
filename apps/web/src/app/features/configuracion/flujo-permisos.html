@@ -159,8 +159,8 @@
       (wheel)="alRodar($event)"
       (pointerdown)="alPresionar($event)"
       (pointermove)="alMover($event)"
-      (pointerup)="alSoltar()"
-      (pointercancel)="alSoltar()"
+      (pointerup)="alSoltar($event)"
+      (pointercancel)="alSoltar($event)"
     >
       <div class="flex" [style.width.px]="anchoRotulos + l.ancho * zoom()" [style.height.px]="l.alto * zoom()">
         <!-- Los niveles, fijos a la izquierda mientras el dibujo se corre de costado -->

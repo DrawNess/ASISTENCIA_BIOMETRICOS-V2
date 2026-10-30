@@ -388,7 +388,13 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
       if (!mounted) return;
       ref.read(usoProvider).accion('solicitud.enviar', detalle: _tipo);
       final cadena = ref.read(cadenaProvider).value;
-      final aQuien = _esDias ? (cadena != null && cadena.jefes.isNotEmpty ? 'a tu jefe' : 'a RR.HH.') : 'a RR.HH.';
+      final aQuien = !_esDias
+          ? 'a RR.HH.'
+          : cadena != null && cadena.vistoBueno.isNotEmpty
+          ? 'a ${nombreCorto(cadena.vistoBueno.first)} para el visto bueno'
+          : cadena != null && cadena.jefes.isNotEmpty
+          ? 'a tu jefe'
+          : 'a RR.HH.';
       mostrarToast(context, '${_esHoras ? 'Pedido' : 'Solicitud'} Nº ${id.toString().padLeft(6, '0')} ${_esHoras ? 'enviado' : 'enviada'} $aQuien');
       context.go('/registro/permisos');
     } catch (e) {
@@ -429,6 +435,7 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
     final elegido = tipos.where((t) => t.k == _tipo).firstOrNull;
     final r = _tipo == null ? null : _calcular(dinero, vac, extra?.value);
     final aQuien = _esDias && cadena != null && cadena.jefes.isNotEmpty ? cadena.jefes.first : null;
+    final vistoBueno = _esDias && cadena != null && cadena.vistoBueno.isNotEmpty ? cadena.vistoBueno.first : null;
     final rrhh = cadena != null && cadena.rrhh.isNotEmpty ? cadena.rrhh.first : 'RR.HH.';
     var paso = 1;
     return PaginaConBarra(
@@ -526,6 +533,10 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
                           TextSpan(
                             children: [
                               const TextSpan(text: 'Se envía a '),
+                              if (vistoBueno != null) ...[
+                                TextSpan(text: nombreCorto(vistoBueno), style: const TextStyle(fontWeight: FontWeight.w900)),
+                                TextSpan(text: aQuien != null ? ' (visto bueno de tu sede), luego a ' : ' (visto bueno de tu sede) y luego a '),
+                              ],
                               if (aQuien != null) ...[
                                 TextSpan(text: nombreCorto(aQuien), style: const TextStyle(fontWeight: FontWeight.w900)),
                                 const TextSpan(text: ' (jefe inmediato) y luego a '),

@@ -7,7 +7,7 @@ import {
 import type { UsuarioSesion } from '@asistencia/shared';
 import { tiene } from '@asistencia/shared';
 import { minutosCubiertos, ventanaDeHoras } from '@asistencia/domain';
-import type { EstadoPermiso, Prisma, TipoPermiso } from '@asistencia/db';
+import type { EstadoPermiso, EtapaRechazo, Prisma, TipoPermiso } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { TIPOS_QUE_DESCUENTAN, VacacionesService } from '../vacaciones/vacaciones.service';
 import { AreasService } from '../config/areas.service';
@@ -126,6 +126,34 @@ function esperaVistoBueno(p: { estado: EstadoPermiso; vistoBuenoUsuarioIds: numb
 const VISTO_BUENO_LISTO: Prisma.PermisoWhereInput = {
   OR: [{ vistoBuenoUsuarioIds: { isEmpty: true } }, { vistoBuenoEn: { not: null } }],
 };
+
+/** Cuanto espera un visto bueno antes de aparecerle a RRHH para destrabarlo. */
+const VISTO_BUENO_TRABADO_MS = 24 * 3600 * 1000;
+
+/** En que va el visto bueno: lo espera, ya se dio, se nego, o el cargo no lo lleva. */
+export type EstadoVistoBueno = 'pendiente' | 'dado' | 'negado' | null;
+
+function estadoVistoBueno(p: {
+  estado: EstadoPermiso;
+  etapaRechazo: EtapaRechazo | null;
+  vistoBuenoUsuarioIds: number[];
+  vistoBuenoEn: Date | null;
+}): EstadoVistoBueno {
+  // Negarlo tambien deja la hora (vistoBuenoEn): no es un visto bueno dado.
+  if (p.estado === 'rechazado' && p.etapaRechazo === 'visto_bueno') return 'negado';
+  if (p.vistoBuenoEn) return 'dado';
+  return p.vistoBuenoUsuarioIds.length > 0 ? 'pendiente' : null;
+}
+
+/**
+ * Nadie aprueba ni da el visto bueno a su propio permiso, aunque sea RRHH
+ * (la matriz: "el solicitante no vota su propio permiso").
+ */
+function noEsSuyo(u: UsuarioSesion, p: { empleadoId: number; solicitadoPorId: number }): void {
+  if (p.solicitadoPorId === u.id || (u.empleadoId !== null && u.empleadoId === p.empleadoId)) {
+    throw new ForbiddenException('No puedes aprobar ni dar el visto bueno a tu propio permiso');
+  }
+}
 @Injectable()
 export class PermisosService {
   constructor(
@@ -262,9 +290,11 @@ export class PermisosService {
           permiso.empleado.nombre,
         );
         // El cargo pide visto bueno pero en su sede no hay nadie que lo de: se
-        // avisa a quien esta arriba de ese cargo (el Jefe de Operaciones).
-        if (vistoBueno && vistoBueno.copiaUsuarioIds.length > 0) {
-          await this.avisar(vistoBueno.copiaUsuarioIds, u.empresaId, 'permiso_sin_visto_bueno', {
+        // avisa a quien esta arriba de ese cargo (el Jefe de Operaciones), salvo
+        // que ya le haya llegado como jefe (un solo aviso por persona).
+        const copia = (vistoBueno?.copiaUsuarioIds ?? []).filter((id) => !permiso.aprobadorUsuarioIds.includes(id));
+        if (vistoBueno && copia.length > 0) {
+          await this.avisar(copia, u.empresaId, 'permiso_sin_visto_bueno', {
             permisoId: permiso.id,
             tipo: permiso.tipo,
             de: permiso.empleado.nombre,
@@ -385,13 +415,19 @@ export class PermisosService {
    * directamente en RRHH.
    */
   private conEtapa<
-    T extends { estado: EstadoPermiso; aprobadorUsuarioIds: number[]; vistoBuenoUsuarioIds: number[]; vistoBuenoEn: Date | null },
-  >(lista: T[]): Array<T & { tieneJefe: boolean; vistoBueno: 'pendiente' | 'dado' | null }> {
+    T extends {
+      estado: EstadoPermiso;
+      etapaRechazo: EtapaRechazo | null;
+      aprobadorUsuarioIds: number[];
+      vistoBuenoUsuarioIds: number[];
+      vistoBuenoEn: Date | null;
+    },
+  >(lista: T[]): Array<T & { tieneJefe: boolean; vistoBueno: EstadoVistoBueno }> {
     // Quien aprueba quedo escrito al crear (ADR-024), y quien da el visto bueno (ADR-097).
     return lista.map((p) => ({
       ...p,
       tieneJefe: p.aprobadorUsuarioIds.length > 0,
-      vistoBueno: p.vistoBuenoEn ? 'dado' : p.vistoBuenoUsuarioIds.length > 0 ? 'pendiente' : null,
+      vistoBueno: estadoVistoBueno(p),
     }));
   }
 
@@ -424,7 +460,9 @@ export class PermisosService {
     }
     {
       // Etapa final, lo que no tuvo etapa 1 (nadie arriba con usuario) y, si ademas
-      // es jefe de alguien por el organigrama, lo que le toca como jefe.
+      // es jefe de alguien por el organigrama, lo que le toca como jefe. Y lo que
+      // lleva mas de un dia esperando el visto bueno (la encargada de vacaciones o
+      // sin cuenta): RRHH lo puede destrabar, asi no queda trabado sin que nadie lo vea.
       return this.conEtapa(
         await db.permiso.findMany({
           where: {
@@ -434,6 +472,12 @@ export class PermisosService {
               { AND: [{ estado: 'solicitado', aprobadorUsuarioIds: { isEmpty: true } }, VISTO_BUENO_LISTO] },
               { AND: [{ estado: 'solicitado', aprobadorUsuarioIds: { has: u.id } }, VISTO_BUENO_LISTO] },
               miVistoBueno,
+              {
+                estado: 'solicitado',
+                vistoBuenoEn: null,
+                NOT: { vistoBuenoUsuarioIds: { isEmpty: true } },
+                creado: { lt: new Date(Date.now() - VISTO_BUENO_TRABADO_MS) },
+              },
             ],
           },
           include: INCLUIR,
@@ -499,18 +543,25 @@ export class PermisosService {
     const permiso = await this.obtenerParaResolver(u, id);
     if (!esperaVistoBueno(permiso)) throw new BadRequestException('Esta solicitud no espera visto bueno');
     this.autorizarVistoBueno(u, permiso);
-    const r = await this.prisma.client.permiso.update({
-      where: { id },
+    // Solo si sigue esperando: dos que lo dan a la vez (o un rechazo en el medio)
+    // no avisan dos veces al jefe.
+    const hecho = await this.prisma.client.permiso.updateMany({
+      where: { id, estado: 'solicitado', vistoBuenoEn: null },
       data: { vistoBuenoPorId: u.id, vistoBuenoEn: new Date() },
-      include: INCLUIR,
     });
+    if (hecho.count === 0) throw new BadRequestException('Esta solicitud ya no espera visto bueno');
+    const r = await this.prisma.client.permiso.findUniqueOrThrow({ where: { id }, include: INCLUIR });
     await this.auditar(u, id, 'permiso.visto_bueno', permiso.vistoBuenoUsuarioIds.includes(u.id) ? undefined : { porRrhh: true });
     await this.notificarJefes(permiso.aprobadorUsuarioIds, u.empresaId, id, permiso.tipo, permiso.empleado.nombre);
     await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_avanza', permiso.tipo);
     return r;
   }
 
-  private autorizarVistoBueno(u: UsuarioSesion, p: { vistoBuenoUsuarioIds: number[]; vistoBuenoVia: string | null }): void {
+  private autorizarVistoBueno(
+    u: UsuarioSesion,
+    p: { empleadoId: number; solicitadoPorId: number; vistoBuenoUsuarioIds: number[]; vistoBuenoVia: string | null },
+  ): void {
+    noEsSuyo(u, p);
     if (p.vistoBuenoUsuarioIds.includes(u.id) || tiene(u, 'permisos.gestionar')) return;
     throw new ForbiddenException(`El visto bueno lo da ${p.vistoBuenoVia ?? 'quien coordina la sede'}`);
   }
@@ -574,8 +625,13 @@ export class PermisosService {
       throw new ForbiddenException('Etapa final: solo RR.HH.');
 
     const ahora = new Date();
-    const r = await this.prisma.client.permiso.update({
-      where: { id },
+    // Solo si sigue en la etapa que se reviso (otro pudo resolverla en el medio).
+    const hecho = await this.prisma.client.permiso.updateMany({
+      where: {
+        id,
+        estado: permiso.estado,
+        ...(etapa === 'visto_bueno' ? { vistoBuenoEn: null } : {}),
+      },
       data: {
         estado: 'rechazado',
         etapaRechazo: etapa,
@@ -586,8 +642,9 @@ export class PermisosService {
             ? { aprobadoJefePorId: u.id, aprobadoJefeEn: ahora }
             : { aprobadoRrhhPorId: u.id, aprobadoRrhhEn: ahora }),
       },
-      include: INCLUIR,
     });
+    if (hecho.count === 0) throw new BadRequestException('Esta solicitud ya fue resuelta');
+    const r = await this.prisma.client.permiso.findUniqueOrThrow({ where: { id }, include: INCLUIR });
     await this.auditar(u, id, `permiso.rechazar_${etapa}`, { motivo });
     await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_rechazado', permiso.tipo);
     return r;
@@ -681,16 +738,15 @@ export class PermisosService {
       return [{ creado: { ...(desde ? { gte: desde } : {}), ...(hasta ? { lte: hasta } : {}) } }];
     }
     if (f.eje === 'aprobacion') {
-      // Vale la firma final de RRHH y, si no llego, la del jefe: asi tambien
-      // entran los rechazos de la primera etapa.
+      // Vale la firma final de RRHH; si no llego, la del jefe; y si tampoco, la
+      // del visto bueno: asi tambien entran los rechazos de las primeras etapas.
+      const rango = { ...(desde ? { gte: desde } : {}), ...(hasta ? { lte: hasta } : {}) };
       return [
         {
           OR: [
-            { aprobadoRrhhEn: { ...(desde ? { gte: desde } : {}), ...(hasta ? { lte: hasta } : {}) } },
-            {
-              aprobadoRrhhEn: null,
-              aprobadoJefeEn: { ...(desde ? { gte: desde } : {}), ...(hasta ? { lte: hasta } : {}) },
-            },
+            { aprobadoRrhhEn: rango },
+            { aprobadoRrhhEn: null, aprobadoJefeEn: rango },
+            { aprobadoRrhhEn: null, aprobadoJefeEn: null, vistoBuenoEn: rango },
           ],
         },
       ];
@@ -804,11 +860,16 @@ export class PermisosService {
       permiso.vistoBuenoUsuarioIds,
     );
     const db = this.prisma.client;
+    // Lo propio no se aprueba ni se le da el visto bueno (ver noEsSuyo).
+    const esSuyo = permiso.solicitadoPorId === u.id || (u.empleadoId !== null && u.empleadoId === permiso.empleadoId);
     // El visto bueno lo da quien quedo anotado; RRHH puede destrabarlo (ADR-097).
     const puedoDarVistoBueno =
-      esperaVistoBueno(permiso) && (permiso.vistoBuenoUsuarioIds.includes(u.id) || tiene(u, 'permisos.gestionar'));
+      !esSuyo &&
+      esperaVistoBueno(permiso) &&
+      (permiso.vistoBuenoUsuarioIds.includes(u.id) || tiene(u, 'permisos.gestionar'));
     // Puede resolver la etapa 1 quien quedo anotado como aprobador o alguien mas arriba en la cadena.
     const puedoAprobarEtapa1 =
+      !esSuyo &&
       !esperaVistoBueno(permiso) &&
       permiso.estado === 'solicitado' &&
       permiso.aprobadorUsuarioIds.length > 0 &&
@@ -860,7 +921,7 @@ export class PermisosService {
       empresa,
       puedoAprobarEtapa1,
       puedoDarVistoBueno,
-      vistoBueno: permiso.vistoBuenoEn ? 'dado' : permiso.vistoBuenoUsuarioIds.length > 0 ? 'pendiente' : null,
+      vistoBueno: estadoVistoBueno(permiso),
       mensajes,
       correcciones: correcciones.map((c) => {
         const { razon, ...campos } = (c.despues ?? {}) as Record<string, unknown>;
@@ -1018,8 +1079,9 @@ export class PermisosService {
    */
   private async autorizarEtapaJefe(
     u: UsuarioSesion,
-    p: { empleadoId: number; aprobadorUsuarioIds: number[] },
+    p: { empleadoId: number; solicitadoPorId: number; aprobadorUsuarioIds: number[] },
   ): Promise<void> {
+    noEsSuyo(u, p);
     if (p.aprobadorUsuarioIds.includes(u.id)) return;
     if (tiene(u, 'permisos.gestionar')) return; // pueden destrabar la etapa 1
     const cadena = await this.areas.cadenaDeMando(u.empresaId, p.empleadoId);

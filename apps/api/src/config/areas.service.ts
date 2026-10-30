@@ -896,7 +896,9 @@ export class AreasService {
             areaId: typeof c.areaId === 'number' ? c.areaId : null,
             jefatura: c.jefatura === true,
             reportaA: typeof c.reportaA === 'string' && c.reportaA.trim() ? c.reportaA.trim() : null,
-            nivel: nivelOrganizacional(c.nivel),
+            // En el v12 el Gerente General se guardaba como "gobierno"; en el v13
+            // es el nivel 1 (Gobierno quedo para accionistas y directorio).
+            nivel: c.nivel === 'gobierno' && c.jefatura === true ? 'gerencia' : nivelOrganizacional(c.nivel),
             relacion: esRelacionCargo(c.relacion) ? c.relacion : 'jerarquica',
             suplentes: Array.isArray(c.suplentes)
               ? c.suplentes.filter((n): n is number => typeof n === 'number')

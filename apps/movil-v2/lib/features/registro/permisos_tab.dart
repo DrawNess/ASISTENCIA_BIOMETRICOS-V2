@@ -173,6 +173,9 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
     final porAprobar = (bandeja?.permisos.length ?? 0) + (bandeja?.adelantos.length ?? 0);
     // Quien coordina una sede ve "Por aprobar" cuando tiene visto buenos por dar, sin ser jefe (ADR-097).
     final esJefe = u != null && (u.esJefe || porAprobar > 0);
+    // Quien solo daba visto buenos y ya no tiene ninguno vuelve a "Mis solicitudes":
+    // sin el selector no habria como salir de un "Por aprobar" vacio.
+    final pestana = esJefe ? _pestana : 0;
     return RefreshIndicator(
       color: AppColors.blue,
       onRefresh: () async {
@@ -229,12 +232,12 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
             Segmentado(
               margin: const EdgeInsets.fromLTRB(16, 18, 16, 6),
               opciones: ['Mis solicitudes', 'Por aprobar${porAprobar > 0 ? ' · $porAprobar' : ''}'],
-              indice: _pestana,
+              indice: pestana,
               alElegir: (i) => setState(() => _pestana = i),
             )
           else
             const SizedBox(height: 14),
-          if (_pestana == 0) _misSolicitudes() else _porAprobar(bandeja),
+          if (pestana == 0) _misSolicitudes() else _porAprobar(bandeja),
         ],
       ),
     );

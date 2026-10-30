@@ -17,7 +17,7 @@ export function pasosPermiso(
   estado: EstadoPermiso,
   etapaRechazo: EtapaRechazo | null,
   tieneJefe: boolean,
-  vistoBueno: 'pendiente' | 'dado' | null = null,
+  vistoBueno: 'pendiente' | 'dado' | 'negado' | null = null,
 ): Paso[] {
   const enviado: Paso = { etiqueta: 'Enviado', estado: 'hecho', icono: 'pi-check' };
 
@@ -114,7 +114,7 @@ export class PermisoCamino {
   /** Si el área del empleado tiene jefe; si no, el camino salta esa etapa. */
   readonly tieneJefe = input(false);
   /** Si lleva visto bueno de la sede (ADR-097) y en qué va. */
-  readonly vistoBueno = input<'pendiente' | 'dado' | null>(null);
+  readonly vistoBueno = input<'pendiente' | 'dado' | 'negado' | null>(null);
 
   readonly pasos = computed<Paso[]>(() =>
     pasosPermiso(this.estado(), this.etapaRechazo(), this.tieneJefe(), this.vistoBueno()),

@@ -41,6 +41,9 @@ export interface PermisoInicio {
   estado: 'solicitado' | 'aprobado_jefe' | 'aprobado' | 'rechazado' | 'cancelado';
   /** Quienes aprueban la etapa 1; vacio = va directo a RR.HH. */
   aprobadorUsuarioIds?: number[];
+  /** Si espera el visto bueno de su sede y de que cargo (ADR-097). */
+  vistoBueno?: 'pendiente' | 'dado' | 'negado' | null;
+  vistoBuenoVia?: string | null;
   creado?: string;
 }
 

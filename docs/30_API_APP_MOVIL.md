@@ -296,7 +296,7 @@ interface PermisoDto {
   vistoBuenoUsuarioIds: number[];              // ADR-097: quienes dan el visto bueno de la sede; vacío = no lleva
   vistoBuenoVia: string | null;                // el cargo que lo da: "Encargado Operativo de Sucursal"
   vistoBuenoEn: string | null; vistoBuenoPor: { nombreCompleto; email } | null;   // quien lo dio (o lo negó)
-  vistoBueno: 'pendiente' | 'dado' | null;     // lo calcula la API: espera el visto bueno, ya lo tiene, o no lleva
+  vistoBueno: 'pendiente' | 'dado' | 'negado' | null; // lo calcula la API: espera el visto bueno, ya lo tiene, se lo negaron, o no lleva
   empleado: { id; nombre; pin; areaId: number | null; sucursal: { codigo; nombre } };
   solicitadoPor: { nombreCompleto: string | null; email: string };
   aprobadoJefePor: { nombreCompleto; email } | null; aprobadoRrhhPor: { nombreCompleto; email } | null;

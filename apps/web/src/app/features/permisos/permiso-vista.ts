@@ -57,7 +57,7 @@ export function pillEstado(
   estado: EstadoPermiso,
   tieneJefe: boolean,
   meToca = false,
-  vistoBueno: 'pendiente' | 'dado' | null = null,
+  vistoBueno: 'pendiente' | 'dado' | 'negado' | null = null,
 ): Pill {
   const enVisto = estado === 'solicitado' && vistoBueno === 'pendiente';
   if ((estado === 'solicitado' || estado === 'aprobado_jefe') && meToca) {

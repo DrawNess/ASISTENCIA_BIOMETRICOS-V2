@@ -26,7 +26,9 @@ Quien pidió puede cancelar mientras está pendiente.
   interino). Si tampoco hay, la solicitud va directo al jefe y se avisa a quien
   está arriba de ese cargo (el Jefe de Operaciones). Mientras espera, el jefe
   no la ve ni puede aprobarla; quien da el visto bueno también puede negarlo
-  (queda "Sin visto bueno" con su motivo). RR.HH. puede destrabarlo.
+  (queda "Sin visto bueno" con su motivo). RR.HH. puede destrabarlo: lo que
+  lleva más de un día esperando el visto bueno le aparece en su "Por aprobar".
+  Nadie da el visto bueno ni aprueba su propio permiso, aunque sea RR.HH.
 
 - **Quién aprueba la etapa 1:** queda anotado al crear la solicitud, según la
   cadena de mando del organigrama (ADR-023, ADR-024). Es quien ocupa el cargo
@@ -133,7 +135,7 @@ el detalle. Sigue el formato de RR.HH. (`impresion-permiso.pdf`):
 |---|---|---|---|
 | Mis solicitudes | ✓ | ✓ | ✓ |
 | Historial | Lo suyo y lo que le tocó para el visto bueno | Lo suyo, su gente, lo que le tocó aprobar y lo del visto bueno | Toda la empresa |
-| Por aprobar | Los visto buenos que le tocan, si coordina una sede | Lo que le toca (etapa 1) y sus visto buenos | Etapa final, lo que no tuvo etapa 1 y sus visto buenos |
+| Por aprobar | Los visto buenos que le tocan, si coordina una sede | Lo que le toca (etapa 1) y sus visto buenos | Etapa final, lo que no tuvo etapa 1, sus visto buenos y los que llevan más de un día esperando el visto bueno |
 | Registrar a nombre de otro | — | — | ✓ (alta directa) |
 | Corregir una solicitud | — | — | ✓ |
 | Días hábiles y saldo de otra persona | — | — (ver §5) | ✓ |

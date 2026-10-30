@@ -152,8 +152,14 @@ export class FlujoPermisos implements OnInit {
   private puntero = { x: 0, y: 0 };
   private autoDesplazar = 0;
   readonly claveSinCargo = SIN_CARGO;
-  /** El ultimo cambio hecho arrastrando, para deshacerlo (unos segundos). */
-  readonly deshacer = signal<{ id: number; nombre: string; antes: string | null; ahora: string | null } | null>(null);
+  /** El ultimo cambio hecho arrastrando, para deshacerlo (unos segundos): el cargo y el area de antes. */
+  readonly deshacer = signal<{
+    id: number;
+    nombre: string;
+    antes: string | null;
+    areaAntes: number | null;
+    ahora: string | null;
+  } | null>(null);
   private reloj: ReturnType<typeof setTimeout> | null = null;
 
   /** El marco con scroll: el organigrama es mas grande que la pantalla. */
@@ -162,14 +168,18 @@ export class FlujoPermisos implements OnInit {
   readonly zoom = signal(0.85);
   /** Moviendo el dibujo con la mano (arrastrando el fondo). */
   readonly paneando = signal(false);
-  private pan: { x: number; y: number; izq: number; arriba: number; movio: boolean } | null = null;
+  /** La mano: que puntero la lleva (con dos dedos, solo el primero) y desde donde. */
+  private pan: { id: number; x: number; y: number; izq: number; arriba: number; movio: boolean } | null = null;
+  /** A donde tiene que quedar el scroll tras el zoom de este cuadro (varios giros seguidos se suman). */
+  private objetivo: { izq: number; arriba: number } | null = null;
+  private cuadro = 0;
+  private centrado = false;
   /** Despues de mover el dibujo o soltar a alguien, el click que llega no abre el cargo. */
   private ignorarClick = false;
   readonly anchoCaja = ANCHO_CAJA;
   readonly cabecera = CABECERA;
   /** La columna fija con los nombres de los niveles. */
   readonly anchoRotulos = 132;
-  readonly maxPersonas = MAX_PERSONAS;
 
   readonly sinCargo = computed(() => this.flujo()?.sinCargo.length ?? 0);
   readonly fueraDeCatalogo = computed(() => this.flujo()?.cargos.filter((c) => !c.enCatalogo) ?? []);
@@ -245,12 +255,14 @@ export class FlujoPermisos implements OnInit {
    * pestaña de Configuracion puede estar oculta al cargar y ahi el ancho es 0.
    */
   private readonly centrar = effect((onCleanup) => {
+    // Una sola vez: despues de mover a alguien o deshacer, el dibujo queda donde estaba.
     const el = this.marco()?.nativeElement;
-    if (!el || !this.lienzo()) return;
+    if (!el || this.centrado) return;
     const io = new IntersectionObserver((entradas) => {
       const visible = entradas.some((e) => e.isIntersecting) && el.clientWidth > 0;
       if (!visible) return;
       el.scrollLeft = Math.max(0, (el.scrollWidth - el.clientWidth) / 2);
+      this.centrado = true;
       io.disconnect();
     });
     io.observe(el);
@@ -276,42 +288,71 @@ export class FlujoPermisos implements OnInit {
     this.zoomEn(this.zoom() + paso, el.clientWidth / 2, el.clientHeight / 2);
   }
 
-  /** La rueda del raton acerca o aleja donde esta el puntero. */
+  /**
+   * La rueda del raton acerca o aleja donde esta el puntero (pedido del
+   * usuario). Con Ctrl (o el pellizco del trackpad) tambien; dos dedos en el
+   * trackpad y Shift + rueda mueven el dibujo.
+   */
   alRodar(ev: WheelEvent): void {
     const el = this.marco()?.nativeElement;
     if (!el) return;
     ev.preventDefault();
+    const zoom = ev.ctrlKey || ev.metaKey || (!ev.shiftKey && !esTrackpad(ev));
+    if (!zoom) {
+      const deCostado = ev.shiftKey && ev.deltaX === 0;
+      el.scrollLeft += deCostado ? ev.deltaY : ev.deltaX;
+      el.scrollTop += deCostado ? 0 : ev.deltaY;
+      return;
+    }
     const r = el.getBoundingClientRect();
     const factor = Math.exp(-ev.deltaY * (ev.deltaMode === 1 ? 0.05 : 0.0015));
     this.zoomEn(this.zoom() * factor, ev.clientX - r.left, ev.clientY - r.top);
   }
 
-  /** Cambia el zoom dejando quieto el punto (mx, my) del marco. */
+  /**
+   * Cambia el zoom dejando quieto el punto (mx, my) del marco. El scroll se
+   * ajusta en el proximo cuadro (cuando el dibujo ya tiene su tamaño nuevo); si
+   * llegan varios giros antes, cada uno parte de donde va a quedar, no del
+   * scroll viejo, asi el punto no se corre.
+   */
   private zoomEn(nuevo: number, mx: number, my: number): void {
     const el = this.marco()?.nativeElement;
     const antes = this.zoom();
     const z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round(nuevo * 1000) / 1000));
     if (!el || z === antes) return;
-    const px = (el.scrollLeft + mx - this.anchoRotulos) / antes;
-    const py = (el.scrollTop + my) / antes;
+    const base = this.objetivo ?? { izq: el.scrollLeft, arriba: el.scrollTop };
+    const px = (base.izq + mx - this.anchoRotulos) / antes;
+    const py = (base.arriba + my) / antes;
     this.zoom.set(z);
-    requestAnimationFrame(() => {
-      el.scrollLeft = px * z + this.anchoRotulos - mx;
-      el.scrollTop = py * z - my;
+    this.objetivo = { izq: px * z + this.anchoRotulos - mx, arriba: py * z - my };
+    if (this.cuadro) return;
+    this.cuadro = requestAnimationFrame(() => {
+      const o = this.objetivo;
+      this.cuadro = 0;
+      this.objetivo = null;
+      if (!o) return;
+      el.scrollLeft = o.izq;
+      el.scrollTop = o.arriba;
     });
   }
 
   /** La mano: apretar el fondo (o una caja) y arrastrar mueve el dibujo. */
   alPresionar(ev: PointerEvent): void {
     const el = this.marco()?.nativeElement;
-    if (ev.button !== 0 || this.agarre || !el) return;
-    this.pan = { x: ev.clientX, y: ev.clientY, izq: el.scrollLeft, arriba: el.scrollTop, movio: false };
+    // Con dos dedos manda el primero: el segundo no reemplaza el punto de partida.
+    if (ev.button !== 0 || this.agarre || this.pan || !el) return;
+    this.pan = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, izq: el.scrollLeft, arriba: el.scrollTop, movio: false };
   }
 
   alMover(ev: PointerEvent): void {
     const p = this.pan;
     const el = this.marco()?.nativeElement;
-    if (!p || !el) return;
+    if (!p || !el || ev.pointerId !== p.id) return;
+    // Se solto afuera del marco antes de arrastrar (sin captura): la mano se suelta.
+    if (ev.buttons === 0) {
+      this.alSoltar(ev);
+      return;
+    }
     const dx = ev.clientX - p.x;
     const dy = ev.clientY - p.y;
     if (!p.movio) {
@@ -325,8 +366,9 @@ export class FlujoPermisos implements OnInit {
     el.scrollTop = p.arriba - dy;
   }
 
-  alSoltar(): void {
-    if (this.pan?.movio) this.saltarClick();
+  alSoltar(ev: PointerEvent): void {
+    if (!this.pan || ev.pointerId !== this.pan.id) return;
+    if (this.pan.movio) this.saltarClick();
     this.pan = null;
     this.paneando.set(false);
   }
@@ -452,17 +494,22 @@ export class FlujoPermisos implements OnInit {
 
   /**
    * Cambia el cargo de una persona (null = se lo saca). El area va con el cargo.
-   * Con `antes` (lo que tenia), en vez del aviso se ofrece deshacerlo.
+   * Con `antes` (el cargo y el area que tenia), en vez del aviso se ofrece deshacerlo.
    */
-  async cambiarCargo(empleadoId: number, nombre: string, cargo: string | null, antes?: string | null): Promise<void> {
+  async cambiarCargo(
+    empleadoId: number,
+    nombre: string,
+    cargo: string | null,
+    antes?: { cargo: string | null; areaId: number | null },
+  ): Promise<{ area: { id: number } | null } | null> {
     this.guardando.set(true);
     try {
-      const r = await this.api.patch<{ cargo: string | null; area: { nombre: string } | null }>(
+      const r = await this.api.patch<{ cargo: string | null; area: { id: number; nombre: string } | null }>(
         `/empleados/${empleadoId}/cargo`,
         { cargo },
       );
       if (antes !== undefined) {
-        this.deshacer.set({ id: empleadoId, nombre, antes, ahora: r.cargo });
+        this.deshacer.set({ id: empleadoId, nombre, antes: antes.cargo, areaAntes: antes.areaId, ahora: r.cargo });
         if (this.reloj) clearTimeout(this.reloj);
         this.reloj = setTimeout(() => this.deshacer.set(null), 10_000);
       } else {
@@ -475,18 +522,32 @@ export class FlujoPermisos implements OnInit {
       const abierto = this.editando();
       await this.cargar();
       if (abierto) this.editando.set(this.flujo()?.cargos.find((c) => c.nombre === abierto.nombre) ?? null);
+      return r;
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'No se pudo cambiar', detail: mensajeDe(e, 'Intenta de nuevo') });
+      return null;
     } finally {
       this.guardando.set(false);
     }
   }
 
+  /**
+   * Vuelve el cargo y tambien el area: sacarle el cargo (o darle uno fuera del
+   * catalogo) deja el area como esta, y la cadena de quien no tiene cargo
+   * arranca en la jefatura de su area.
+   */
   async deshacerUltimo(): Promise<void> {
     const d = this.deshacer();
     if (!d) return;
     this.deshacer.set(null);
-    await this.cambiarCargo(d.id, d.nombre, d.antes);
+    const r = await this.cambiarCargo(d.id, d.nombre, d.antes);
+    if (!r || (r.area?.id ?? null) === d.areaAntes) return;
+    try {
+      await this.api.patch(`/empleados/${d.id}`, { areaId: d.areaAntes });
+      await this.cargar();
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo volver el área', detail: mensajeDe(e, 'Corrígela desde su ficha') });
+    }
   }
 
   // ---------- llevar a una persona a otro cargo ----------
@@ -530,7 +591,7 @@ export class FlujoPermisos implements OnInit {
         // Se movio antes de tomarla: es la mano, mueve el dibujo.
         const el = this.marco()?.nativeElement;
         this.terminarLlevar();
-        if (el) this.pan = { x: a.x, y: a.y, izq: el.scrollLeft, arriba: el.scrollTop, movio: false };
+        if (el) this.pan = { id: ev.pointerId, x: a.x, y: a.y, izq: el.scrollLeft, arriba: el.scrollTop, movio: false };
         return;
       }
       this.arrastrando.set(a.persona.id);
@@ -553,7 +614,7 @@ export class FlujoPermisos implements OnInit {
     if (destino === null) return;
     const cargo = destino === SIN_CARGO ? null : destino;
     if ((a.desde ?? null) === cargo) return;
-    void this.cambiarCargo(a.persona.id, a.persona.nombre, cargo, a.desde);
+    void this.cambiarCargo(a.persona.id, a.persona.nombre, cargo, { cargo: a.desde, areaId: a.persona.areaId });
   };
 
   private readonly cancelarLlevar = (): void => this.terminarLlevar();
@@ -633,6 +694,16 @@ const ZOOM_MAX = 1.6;
 const BORDE = 60;
 /** Cuanto hay que mantener apretada a una persona (sin el asa) para tomarla. */
 const MANTENER_MS = 350;
+
+/**
+ * Si el giro viene de un trackpad (dos dedos) y no de la rueda del raton: la
+ * rueda da saltos grandes y enteros, de a uno por vez; el trackpad, pasos chicos
+ * o de costado. No hay forma exacta de saberlo: es lo mejor que da el navegador.
+ */
+function esTrackpad(ev: WheelEvent): boolean {
+  if (ev.deltaMode !== 0) return false;
+  return ev.deltaX !== 0 || !Number.isInteger(ev.deltaY) || Math.abs(ev.deltaY) < 40;
+}
 
 function mensajeDe(e: unknown, porDefecto: string): string {
   return e instanceof HttpErrorResponse && typeof e.error?.message === 'string'

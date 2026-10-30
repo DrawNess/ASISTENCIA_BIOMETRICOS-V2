@@ -47,7 +47,7 @@ export interface PermisoDto {
   vistoBuenoEn?: string | null;
   vistoBuenoPor?: PersonaDto | null;
   /** Lo calcula la API: si espera el visto bueno, si ya lo tiene o si no lleva. */
-  vistoBueno?: 'pendiente' | 'dado' | null;
+  vistoBueno?: 'pendiente' | 'dado' | 'negado' | null;
   estado: EstadoPermiso;
   etapaRechazo: EtapaRechazo | null;
   rechazoMotivo: string | null;
