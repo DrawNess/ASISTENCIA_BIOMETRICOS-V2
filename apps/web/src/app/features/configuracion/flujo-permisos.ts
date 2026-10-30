@@ -1,5 +1,6 @@
 import {
   Component,
+  DestroyRef,
   ElementRef,
   OnInit,
   computed,
@@ -132,13 +133,38 @@ export class FlujoPermisos implements OnInit {
   // Mover a una persona a otro cargo (boton o arrastre)
   readonly moviendo = signal<{ id: number; nombre: string; cargo: string | null } | null>(null);
   readonly destino = signal<string | null>(null);
+  /** La persona que se esta llevando y el cargo (o "Sin cargo") que tiene abajo. */
   readonly arrastrando = signal<number | null>(null);
   readonly sobreCargo = signal<string | null>(null);
+  /** La etiqueta que sigue al puntero mientras se lleva a alguien. */
+  readonly llevando = signal<{ persona: PersonaFlujo; x: number; y: number } | null>(null);
+  private agarre: {
+    persona: PersonaFlujo;
+    desde: string | null;
+    x: number;
+    y: number;
+    /** Ya se la puede llevar: se tomo del asa o se mantuvo apretada un momento. */
+    lista: boolean;
+    reloj: ReturnType<typeof setTimeout> | null;
+  } | null = null;
+  /** La persona que se mantuvo apretada y ya esta lista para llevar. */
+  readonly levantada = signal<number | null>(null);
+  private puntero = { x: 0, y: 0 };
+  private autoDesplazar = 0;
+  readonly claveSinCargo = SIN_CARGO;
+  /** El ultimo cambio hecho arrastrando, para deshacerlo (unos segundos). */
+  readonly deshacer = signal<{ id: number; nombre: string; antes: string | null; ahora: string | null } | null>(null);
+  private reloj: ReturnType<typeof setTimeout> | null = null;
 
-  /** El contenedor con scroll horizontal: el organigrama es mas ancho que la pantalla. */
+  /** El marco con scroll: el organigrama es mas grande que la pantalla. */
   readonly marco = viewChild<ElementRef<HTMLDivElement>>('marco');
   /** Zoom del dibujo (1 = tamaño real). */
   readonly zoom = signal(0.85);
+  /** Moviendo el dibujo con la mano (arrastrando el fondo). */
+  readonly paneando = signal(false);
+  private pan: { x: number; y: number; izq: number; arriba: number; movio: boolean } | null = null;
+  /** Despues de mover el dibujo o soltar a alguien, el click que llega no abre el cargo. */
+  private ignorarClick = false;
   readonly anchoCaja = ANCHO_CAJA;
   readonly cabecera = CABECERA;
   /** La columna fija con los nombres de los niveles. */
@@ -186,6 +212,13 @@ export class FlujoPermisos implements OnInit {
     return f.areas.filter((a) => usadas.has(a.id));
   });
 
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.terminarLlevar();
+      if (this.reloj) clearTimeout(this.reloj);
+    });
+  }
+
   async ngOnInit(): Promise<void> {
     await this.cargar();
   }
@@ -224,16 +257,89 @@ export class FlujoPermisos implements OnInit {
     onCleanup(() => io.disconnect());
   });
 
-  /** Que entre todo el ancho en la pantalla (sin bajar de 0,4). */
+  // ---------- moverse por el dibujo: la mano y la rueda ----------
+
+  /** Que entre todo el organigrama en el marco. */
   ajustar(): void {
     const el = this.marco()?.nativeElement;
     const l = this.lienzo();
     if (!el || !l) return;
-    this.zoom.set(Math.max(0.4, Math.min(1, Math.floor((el.clientWidth / l.ancho) * 100) / 100)));
+    const z = Math.min((el.clientWidth - this.anchoRotulos) / l.ancho, el.clientHeight / l.alto, 1);
+    this.zoom.set(Math.max(ZOOM_MIN, Math.floor(z * 100) / 100));
+    requestAnimationFrame(() => el.scrollTo({ left: 0, top: 0 }));
   }
 
+  /** Los botones + y -: acercan sobre el centro de lo que se ve. */
   acercar(paso: number): void {
-    this.zoom.update((z) => Math.max(0.4, Math.min(1.5, Math.round((z + paso) * 100) / 100)));
+    const el = this.marco()?.nativeElement;
+    if (!el) return;
+    this.zoomEn(this.zoom() + paso, el.clientWidth / 2, el.clientHeight / 2);
+  }
+
+  /** La rueda del raton acerca o aleja donde esta el puntero. */
+  alRodar(ev: WheelEvent): void {
+    const el = this.marco()?.nativeElement;
+    if (!el) return;
+    ev.preventDefault();
+    const r = el.getBoundingClientRect();
+    const factor = Math.exp(-ev.deltaY * (ev.deltaMode === 1 ? 0.05 : 0.0015));
+    this.zoomEn(this.zoom() * factor, ev.clientX - r.left, ev.clientY - r.top);
+  }
+
+  /** Cambia el zoom dejando quieto el punto (mx, my) del marco. */
+  private zoomEn(nuevo: number, mx: number, my: number): void {
+    const el = this.marco()?.nativeElement;
+    const antes = this.zoom();
+    const z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round(nuevo * 1000) / 1000));
+    if (!el || z === antes) return;
+    const px = (el.scrollLeft + mx - this.anchoRotulos) / antes;
+    const py = (el.scrollTop + my) / antes;
+    this.zoom.set(z);
+    requestAnimationFrame(() => {
+      el.scrollLeft = px * z + this.anchoRotulos - mx;
+      el.scrollTop = py * z - my;
+    });
+  }
+
+  /** La mano: apretar el fondo (o una caja) y arrastrar mueve el dibujo. */
+  alPresionar(ev: PointerEvent): void {
+    const el = this.marco()?.nativeElement;
+    if (ev.button !== 0 || this.agarre || !el) return;
+    this.pan = { x: ev.clientX, y: ev.clientY, izq: el.scrollLeft, arriba: el.scrollTop, movio: false };
+  }
+
+  alMover(ev: PointerEvent): void {
+    const p = this.pan;
+    const el = this.marco()?.nativeElement;
+    if (!p || !el) return;
+    const dx = ev.clientX - p.x;
+    const dy = ev.clientY - p.y;
+    if (!p.movio) {
+      // Un toque no es arrastrar: asi el click en una caja la sigue abriendo.
+      if (Math.hypot(dx, dy) < 4) return;
+      p.movio = true;
+      this.paneando.set(true);
+      el.setPointerCapture(ev.pointerId);
+    }
+    el.scrollLeft = p.izq - dx;
+    el.scrollTop = p.arriba - dy;
+  }
+
+  alSoltar(): void {
+    if (this.pan?.movio) this.saltarClick();
+    this.pan = null;
+    this.paneando.set(false);
+  }
+
+  /** Tocar una caja abre el cargo, salvo que se haya movido el dibujo o soltado a alguien. */
+  tocarCaja(c: CargoFlujo): void {
+    if (this.ignorarClick) return;
+    this.abrir(c);
+  }
+
+  private saltarClick(): void {
+    this.ignorarClick = true;
+    setTimeout(() => (this.ignorarClick = false));
   }
 
   readonly suave = suave;
@@ -344,19 +450,28 @@ export class FlujoPermisos implements OnInit {
     this.moviendo.set(null);
   }
 
-  /** Cambia el cargo de una persona (null = se lo saca). El area va con el cargo. */
-  async cambiarCargo(empleadoId: number, nombre: string, cargo: string | null): Promise<void> {
+  /**
+   * Cambia el cargo de una persona (null = se lo saca). El area va con el cargo.
+   * Con `antes` (lo que tenia), en vez del aviso se ofrece deshacerlo.
+   */
+  async cambiarCargo(empleadoId: number, nombre: string, cargo: string | null, antes?: string | null): Promise<void> {
     this.guardando.set(true);
     try {
       const r = await this.api.patch<{ cargo: string | null; area: { nombre: string } | null }>(
         `/empleados/${empleadoId}/cargo`,
         { cargo },
       );
-      this.toast.add({
-        severity: 'success',
-        summary: `${nombre} → ${r.cargo ?? 'sin cargo'}`,
-        detail: r.area ? `Area: ${r.area.nombre}` : undefined,
-      });
+      if (antes !== undefined) {
+        this.deshacer.set({ id: empleadoId, nombre, antes, ahora: r.cargo });
+        if (this.reloj) clearTimeout(this.reloj);
+        this.reloj = setTimeout(() => this.deshacer.set(null), 10_000);
+      } else {
+        this.toast.add({
+          severity: 'success',
+          summary: `${nombre} → ${r.cargo ?? 'sin cargo'}`,
+          detail: r.area ? `Area: ${r.area.nombre}` : undefined,
+        });
+      }
       const abierto = this.editando();
       await this.cargar();
       if (abierto) this.editando.set(this.flujo()?.cargos.find((c) => c.nombre === abierto.nombre) ?? null);
@@ -367,54 +482,140 @@ export class FlujoPermisos implements OnInit {
     }
   }
 
-  // ---------- arrastrar y soltar ----------
-
-  onDragStart(ev: DragEvent, p: PersonaFlujo): void {
-    ev.dataTransfer?.setData('text/plain', String(p.id));
-    if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move';
-    this.arrastrando.set(p.id);
+  async deshacerUltimo(): Promise<void> {
+    const d = this.deshacer();
+    if (!d) return;
+    this.deshacer.set(null);
+    await this.cambiarCargo(d.id, d.nombre, d.antes);
   }
 
-  onDragEnd(): void {
+  // ---------- llevar a una persona a otro cargo ----------
+
+  /**
+   * Llevar a una persona a otro cargo: se la toma del asa (o se la mantiene
+   * apretada un momento) y se la arrastra; una etiqueta con su nombre sigue al
+   * puntero, la caja de abajo se marca y al soltar cambia de cargo (con
+   * Deshacer). Arrastrar sobre un nombre sin tomarlo mueve el dibujo, como en
+   * el resto del marco: asi nadie cambia de cargo por querer moverse. Cerca
+   * del borde, el dibujo se corre solo; Escape cancela. Con eventos de
+   * puntero (no el arrastre del navegador): anda con el zoom y en pantallas
+   * tactiles.
+   */
+  tomar(ev: PointerEvent, p: PersonaFlujo, desde: string | null, conAsa = false): void {
+    if (ev.button !== 0) return;
+    ev.stopPropagation();
+    ev.preventDefault();
+    const a: NonNullable<typeof this.agarre> = { persona: p, desde, x: ev.clientX, y: ev.clientY, lista: conAsa, reloj: null };
+    if (!conAsa) {
+      a.reloj = setTimeout(() => {
+        if (this.agarre !== a) return;
+        a.lista = true;
+        this.levantada.set(p.id);
+      }, MANTENER_MS);
+    }
+    this.agarre = a;
+    window.addEventListener('pointermove', this.alLlevar);
+    window.addEventListener('pointerup', this.alDejar);
+    window.addEventListener('pointercancel', this.cancelarLlevar);
+    window.addEventListener('keydown', this.alTecla);
+  }
+
+  private readonly alLlevar = (ev: PointerEvent): void => {
+    const a = this.agarre;
+    if (!a) return;
+    this.puntero = { x: ev.clientX, y: ev.clientY };
+    if (!this.llevando()) {
+      if (Math.hypot(ev.clientX - a.x, ev.clientY - a.y) < 5) return;
+      if (!a.lista) {
+        // Se movio antes de tomarla: es la mano, mueve el dibujo.
+        const el = this.marco()?.nativeElement;
+        this.terminarLlevar();
+        if (el) this.pan = { x: a.x, y: a.y, izq: el.scrollLeft, arriba: el.scrollTop, movio: false };
+        return;
+      }
+      this.arrastrando.set(a.persona.id);
+      this.autoDesplazar = requestAnimationFrame(this.correrBorde);
+    }
+    this.llevando.set({ persona: a.persona, x: ev.clientX, y: ev.clientY });
+    this.sobreCargo.set(this.destinoEn(ev.clientX, ev.clientY));
+  };
+
+  private readonly alDejar = (ev: PointerEvent): void => {
+    const a = this.agarre;
+    const llevaba = this.llevando() !== null;
+    const destino = llevaba ? this.destinoEn(ev.clientX, ev.clientY) : null;
+    this.terminarLlevar();
+    // Un toque sin arrastrar sigue siendo un click (abre el cargo); si se la
+    // mantuvo apretada y no se la llevo, no.
+    if (a?.lista && !llevaba) this.saltarClick();
+    if (!a || !llevaba) return;
+    this.saltarClick();
+    if (destino === null) return;
+    const cargo = destino === SIN_CARGO ? null : destino;
+    if ((a.desde ?? null) === cargo) return;
+    void this.cambiarCargo(a.persona.id, a.persona.nombre, cargo, a.desde);
+  };
+
+  private readonly cancelarLlevar = (): void => this.terminarLlevar();
+
+  private readonly alTecla = (ev: KeyboardEvent): void => {
+    if (ev.key === 'Escape') this.terminarLlevar();
+  };
+
+  /**
+   * Cerca del borde del marco, el dibujo se corre solo para llegar a otros
+   * cargos; cerca del borde de la ventana, la pagina (para llegar a "Sin cargo").
+   */
+  private readonly correrBorde = (): void => {
+    const el = this.marco()?.nativeElement;
+    if (!this.agarre || !el) return;
+    const r = el.getBoundingClientRect();
+    const { x, y } = this.puntero;
+    const vel = (d: number) => (d < BORDE ? Math.ceil((BORDE - d) / 4) : 0);
+    let corrio = false;
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+      const dx = vel(r.right - x) - vel(x - r.left - this.anchoRotulos);
+      const dy = vel(r.bottom - y) - vel(y - r.top);
+      if (dx || dy) {
+        el.scrollLeft += dx;
+        el.scrollTop += dy;
+        corrio = true;
+      }
+    }
+    const dv = vel(window.innerHeight - y) - vel(y);
+    if (dv && (y < BORDE || y > window.innerHeight - BORDE)) {
+      window.scrollBy(0, dv);
+      corrio = true;
+    }
+    if (corrio) this.sobreCargo.set(this.destinoEn(x, y));
+    this.autoDesplazar = requestAnimationFrame(this.correrBorde);
+  };
+
+  /** El cargo (o "Sin cargo") que esta bajo el puntero. */
+  private destinoEn(x: number, y: number): string | null {
+    const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-destino]');
+    return el?.dataset['destino'] ?? null;
+  }
+
+  private terminarLlevar(): void {
+    window.removeEventListener('pointermove', this.alLlevar);
+    window.removeEventListener('pointerup', this.alDejar);
+    window.removeEventListener('pointercancel', this.cancelarLlevar);
+    window.removeEventListener('keydown', this.alTecla);
+    cancelAnimationFrame(this.autoDesplazar);
+    if (this.agarre?.reloj) clearTimeout(this.agarre.reloj);
+    this.agarre = null;
+    this.levantada.set(null);
+    this.llevando.set(null);
     this.arrastrando.set(null);
     this.sobreCargo.set(null);
   }
 
-  onDragOver(ev: DragEvent, destino: string): void {
-    if (this.arrastrando() === null) return;
-    ev.preventDefault();
-    if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
-    this.sobreCargo.set(destino);
-  }
-
-  onDragLeave(destino: string): void {
-    if (this.sobreCargo() === destino) this.sobreCargo.set(null);
-  }
-
-  async onDrop(ev: DragEvent, cargo: string | null): Promise<void> {
-    ev.preventDefault();
-    const id = Number(ev.dataTransfer?.getData('text/plain')) || this.arrastrando();
-    this.onDragEnd();
-    if (!id) return;
-    const p = this.personaPorId(id);
-    if (!p) return;
-    const actual = this.cargoDe(id);
-    if ((actual ?? null) === (cargo ?? null)) return;
-    await this.cambiarCargo(p.id, p.nombre, cargo);
-  }
-
-  private personaPorId(id: number): PersonaFlujo | null {
-    const f = this.flujo();
-    if (!f) return null;
-    for (const c of f.cargos) {
-      const p = c.personas.find((x) => x.id === id);
-      if (p) return p;
-    }
-    return f.sinCargo.find((x) => x.id === id) ?? null;
-  }
-
-  private cargoDe(id: number): string | null {
-    return this.flujo()?.cargos.find((c) => c.personas.some((p) => p.id === id))?.nombre ?? null;
+  /** A donde se esta por soltar, para la etiqueta que sigue al puntero. */
+  destinoTexto(): string {
+    const d = this.sobreCargo();
+    if (d === SIN_CARGO) return 'Sin cargo';
+    return d ?? 'suelta sobre un cargo';
   }
 
   /** Refresca el mapa y deja el panel mostrando el cargo ya actualizado. */
@@ -424,8 +625,14 @@ export class FlujoPermisos implements OnInit {
   }
 }
 
-/** Valor del selector de "mover a" que significa sacarle el cargo. */
+/** Valor del selector de "mover a" (y del destino al soltar) que significa sacarle el cargo. */
 const SIN_CARGO = '__sin_cargo__';
+const ZOOM_MIN = 0.25;
+const ZOOM_MAX = 1.6;
+/** A cuantos px del borde del marco el dibujo empieza a correrse solo al llevar a alguien. */
+const BORDE = 60;
+/** Cuanto hay que mantener apretada a una persona (sin el asa) para tomarla. */
+const MANTENER_MS = 350;
 
 function mensajeDe(e: unknown, porDefecto: string): string {
   return e instanceof HttpErrorResponse && typeof e.error?.message === 'string'

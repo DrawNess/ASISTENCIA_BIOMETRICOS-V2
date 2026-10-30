@@ -4839,9 +4839,10 @@ desde la app, sin un sistema aparte.
 - **Red de sucursales:** cada cargo de sucursal depende del jefe de su área
   (el color del organigrama) y el Encargado Operativo de Sucursal de su sede da
   el visto bueno (ADR-097): Cajero → Jefe de Tesorería y Cajas; asesores →
-  Jefe Comercial y Ventas; Encargado y Operador de Almacén de sucursal → Jefe
-  de Operaciones. "Operador de Almacén (sucursal)" no está en el v13: se sumó
-  con el mismo criterio para el operador de Santa Cruz.
+  Jefe Comercial y Ventas; Encargado de Almacén (sucursal) → Jefe de
+  Operaciones. Las sucursales no tienen operador de almacén: el de Santa Cruz
+  (León Apaza) sigue como el Operador de Almacén del v13, bajo el Encargado de
+  Almacén Llojeta (decisión del usuario).
 - Los cargos que se parten en dos llevan la sede o el lugar en el nombre
   (Encargado de Almacén Llojeta / (sucursal); Asesor Comercial Digital
   (oficina central) / (sucursal)).
@@ -4865,6 +4866,17 @@ desde la app, sin un sistema aparte.
   el jefe de cada fila (Tesorería → cajeros, Comercial y Ventas → asesores,
   Operaciones → almacén). Leyenda de áreas y líneas, zoom y "Ver todo"; se sigue
   arrastrando gente entre cargos y tocando un cargo para ver su detalle.
+- **Navegación del organigrama** (pedido del usuario): la mano (arrastrar el
+  fondo o una caja mueve el dibujo para todos lados), la rueda del ratón acerca
+  o aleja donde está el puntero (25 % a 160 %), y llevar a una persona es con
+  eventos de puntero, no con el arrastre del navegador: se la toma del asa
+  (ícono de mover) o manteniéndola apretada un momento (350 ms); arrastrar sobre
+  un nombre sin tomarlo mueve el dibujo, porque en la primera versión
+  arrastrar el dibujo sobre un nombre cambió de cargo a dos encargados sin
+  querer. Una etiqueta con su nombre sigue al puntero y dice a qué cargo va, la
+  caja de abajo se marca, el dibujo y la página se corren solos cerca del
+  borde, Esc cancela y al soltar aparece "Deshacer" por 10 segundos. Anda igual
+  con el zoom y en pantallas táctiles.
 
 **Consecuencias.** En producción el cargo de casi todos viene del ERP
 (`camposErp` incluye `cargo`): los nombres nuevos y las personas que cambian de

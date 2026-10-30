@@ -83,11 +83,9 @@
     <!-- Sin cargo: no entran en ninguna cadena. Tambien es donde se suelta a alguien para sacarle el cargo. -->
     <div
       class="border-gx-warn/40 bg-gx-warn/10 min-w-52 rounded-lg border px-3 py-2 transition"
-      [class.ring-2]="sobreCargo() === 'sin-cargo'"
-      [class.ring-gx-warn]="sobreCargo() === 'sin-cargo'"
-      (dragover)="onDragOver($event, 'sin-cargo')"
-      (dragleave)="onDragLeave('sin-cargo')"
-      (drop)="onDrop($event, null)"
+      [class.ring-2]="sobreCargo() === claveSinCargo"
+      [class.ring-gx-warn]="sobreCargo() === claveSinCargo"
+      [attr.data-destino]="claveSinCargo"
     >
       <div class="text-gx-heading flex items-center gap-1.5 text-xs font-bold">
         <i class="pi pi-question-circle text-gx-warn text-sm"></i>
@@ -99,13 +97,11 @@
         <div class="mt-1 flex flex-wrap gap-1">
           @for (p of f.sinCargo.slice(0, maxNombres); track p.id) {
             <span
-              class="bg-gx-surface/70 hover:bg-gx-surface flex cursor-grab items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.68rem] active:cursor-grabbing"
+              class="bg-gx-surface/70 hover:bg-gx-surface flex cursor-grab touch-none items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.68rem] select-none active:cursor-grabbing"
               [class.opacity-40]="arrastrando() === p.id"
-              draggable="true"
-              (dragstart)="onDragStart($event, p)"
-              (dragend)="onDragEnd()"
+              (pointerdown)="tomar($event, p, null, true)"
               (click)="abrirMover(p, null)"
-              [title]="p.nombre + ' · toca para darle un cargo'"
+              [title]="p.nombre + ' · arrástralo a un cargo, o toca para elegirlo'"
             >
               {{ p.nombre }}
             </span>
@@ -146,29 +142,46 @@
       <p-button label="Ver todo" icon="pi pi-arrows-h" [text]="true" size="small" (onClick)="ajustar()" />
     </div>
   </div>
+  <p class="text-gx-muted mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+    <span><i class="pi pi-arrows-alt mr-1 text-[0.7rem]"></i>Arrastra el fondo para moverte</span>
+    <span><i class="pi pi-search-plus mr-1 text-[0.7rem]"></i>Rueda del ratón para acercar o alejar</span>
+    <span><i class="pi pi-user mr-1 text-[0.7rem]"></i>Para cambiar a alguien de cargo: tómalo de <i class="pi pi-arrows-alt mx-0.5 text-[0.65rem]"></i> (o mantenlo apretado un momento) y suéltalo en otro cargo · Esc cancela</span>
+  </p>
 
   @if (lienzo(); as l) {
-    <div class="border-gx-border-soft flex overflow-hidden rounded-lg border" [class.opacity-70]="guardando()">
-      <!-- Los niveles, fijos a la izquierda mientras el dibujo se corre de costado -->
-      <div class="border-gx-border-soft relative shrink-0 border-r" [style.width.px]="anchoRotulos" [style.height.px]="l.alto * zoom()">
-        @for (fr of l.franjas; track fr.etiqueta; let i = $index) {
-          <div
-            class="border-gx-border-soft absolute right-0 left-0 border-b px-3 pt-3"
-            [class.bg-gx-surface-soft]="i % 2 === 0"
-            [class.bg-gx-surface]="i % 2 === 1"
-            [style.top.px]="fr.y * zoom()"
-            [style.height.px]="fr.alto * zoom()"
-          >
-            <div class="text-gx-heading text-[0.66rem] font-extrabold tracking-wider uppercase">{{ fr.etiqueta }}</div>
-            @if (fr.detalle) {
-              <div class="text-gx-muted mt-0.5 text-[0.6rem] leading-tight font-semibold uppercase">{{ fr.detalle }}</div>
-            }
-          </div>
-        }
-      </div>
-      <div #marco class="min-w-0 flex-1 overflow-x-auto overflow-y-hidden">
-        <div [style.width.px]="l.ancho * zoom()" [style.height.px]="l.alto * zoom()">
-        <div class="relative origin-top-left" [style.width.px]="l.ancho" [style.height.px]="l.alto" [style.transform]="'scale(' + zoom() + ')'">
+    <!-- El marco: la mano mueve el dibujo, la rueda acerca donde esta el puntero -->
+    <div
+      #marco
+      class="border-gx-border-soft relative h-[72vh] min-h-[26rem] touch-none overflow-auto rounded-lg border select-none"
+      [class.cursor-grab]="!paneando() && !llevando()"
+      [class.cursor-grabbing]="paneando() || llevando()"
+      [class.opacity-70]="guardando()"
+      (wheel)="alRodar($event)"
+      (pointerdown)="alPresionar($event)"
+      (pointermove)="alMover($event)"
+      (pointerup)="alSoltar()"
+      (pointercancel)="alSoltar()"
+    >
+      <div class="flex" [style.width.px]="anchoRotulos + l.ancho * zoom()" [style.height.px]="l.alto * zoom()">
+        <!-- Los niveles, fijos a la izquierda mientras el dibujo se corre de costado -->
+        <div class="border-gx-border-soft sticky left-0 z-10 shrink-0 border-r" [style.width.px]="anchoRotulos" [style.height.px]="l.alto * zoom()">
+          @for (fr of l.franjas; track fr.etiqueta; let i = $index) {
+            <div
+              class="border-gx-border-soft absolute right-0 left-0 border-b px-3 pt-3"
+              [class.bg-gx-surface-soft]="i % 2 === 0"
+              [class.bg-gx-surface]="i % 2 === 1"
+              [style.top.px]="fr.y * zoom()"
+              [style.height.px]="fr.alto * zoom()"
+            >
+              <div class="text-gx-heading text-[0.66rem] font-extrabold tracking-wider uppercase">{{ fr.etiqueta }}</div>
+              @if (fr.detalle) {
+                <div class="text-gx-muted mt-0.5 text-[0.6rem] leading-tight font-semibold uppercase">{{ fr.detalle }}</div>
+              }
+            </div>
+          }
+        </div>
+        <div class="relative shrink-0" [style.width.px]="l.ancho * zoom()" [style.height.px]="l.alto * zoom()">
+        <div class="absolute top-0 left-0 origin-top-left" [style.width.px]="l.ancho" [style.height.px]="l.alto" [style.transform]="'scale(' + zoom() + ')'">
           @for (fr of l.franjas; track fr.etiqueta; let i = $index) {
             <div
               class="border-gx-border-soft absolute right-0 left-0 border-b"
@@ -214,19 +227,19 @@
             @let c = caja.cargo;
             <button
               type="button"
-              class="absolute flex cursor-pointer flex-col overflow-hidden rounded-md text-left shadow-sm transition hover:shadow-md"
-              [class.ring-2]="sobreCargo() === c.nombre"
+              class="absolute flex flex-col overflow-hidden rounded-md text-left shadow-sm transition hover:shadow-md"
+              [class.cursor-pointer]="!paneando() && !llevando()"
+              [class.ring-4]="sobreCargo() === c.nombre"
               [class.ring-gx-primary]="sobreCargo() === c.nombre"
+              [class.scale-105]="sobreCargo() === c.nombre"
               [class.opacity-60]="caja.personas.length === 0 && sobreCargo() !== c.nombre"
               [style.left.px]="caja.x"
               [style.top.px]="caja.y"
               [style.width.px]="anchoCaja"
               [style.height.px]="caja.alto"
               [style.border]="c.relacion === 'jerarquica' ? '1px solid ' + pleno(c.color) : (c.relacion === 'staff' ? '2px dashed ' + pleno(c.color) : '1.5px dashed #64748b')"
-              (click)="abrir(c)"
-              (dragover)="onDragOver($event, c.nombre)"
-              (dragleave)="onDragLeave(c.nombre)"
-              (drop)="onDrop($event, c.nombre)"
+              [attr.data-destino]="c.nombre"
+              (click)="tocarCaja(c)"
               [attr.aria-label]="'Ver ' + c.nombre + (caja.sede ? ' · ' + caja.sede : '')"
             >
               <div
@@ -246,18 +259,26 @@
                 } @else {
                   @for (p of visiblesCaja(caja); track p.id) {
                     <div
-                      class="group hover:bg-gx-surface/80 flex h-5 cursor-grab items-center gap-1 rounded px-0.5 active:cursor-grabbing"
+                      class="group hover:bg-gx-surface/80 flex h-5 items-center gap-1 rounded px-0.5 transition"
                       [class.opacity-40]="arrastrando() === p.id"
-                      draggable="true"
-                      (dragstart)="onDragStart($event, p)"
-                      (dragend)="onDragEnd()"
-                      [title]="p.nombre + ' · ' + p.sucursal + '-' + p.pin + ' · arrastra a otro cargo para cambiarlo'"
+                      [class.bg-gx-active]="levantada() === p.id"
+                      [class.ring-2]="levantada() === p.id"
+                      [class.ring-gx-primary]="levantada() === p.id"
+                      (pointerdown)="tomar($event, p, c.nombre)"
+                      [title]="p.nombre + ' · ' + p.sucursal + '-' + p.pin + ' · arrástralo a otro cargo para cambiarlo'"
                     >
                       <app-avatar [nombre]="p.nombre" [fotoUrl]="p.fotoUrl" [tam]="16" [fondo]="suave(c.color, 35)" [tinta]="pleno(c.color)" />
                       <span class="text-gx-ink min-w-0 flex-1 truncate text-[0.62rem] font-medium">{{ p.nombre }}</span>
                       @if (enOtraArea(p, c)) {
                         <i class="pi pi-exclamation-triangle text-gx-warn text-[0.5rem]" [title]="'Su registro está en ' + (p.areaNombre || 'sin área')"></i>
                       }
+                      <span
+                        class="text-gx-muted hover:text-gx-primary hover:bg-gx-surface flex size-4 shrink-0 cursor-grab items-center justify-center rounded opacity-60 group-hover:opacity-100 active:cursor-grabbing"
+                        title="Tómalo de aquí para llevarlo a otro cargo"
+                        (pointerdown)="tomar($event, p, c.nombre, true)"
+                      >
+                        <i class="pi pi-arrows-alt text-[0.55rem]"></i>
+                      </span>
                     </div>
                   }
                   @if (restoCaja(caja) > 0) {
@@ -272,6 +293,31 @@
       </div>
     </div>
   }
+}
+
+<!-- La persona que se esta llevando: su nombre sigue al puntero y dice a donde va -->
+@if (llevando(); as ll) {
+  <div
+    class="bg-gx-navy pointer-events-none fixed z-[1200] flex -translate-x-1/2 -translate-y-[135%] items-center gap-2 rounded-lg px-3 py-1.5 text-xs whitespace-nowrap text-white shadow-lg"
+    [style.left.px]="ll.x"
+    [style.top.px]="ll.y"
+  >
+    <app-avatar [nombre]="ll.persona.nombre" [fotoUrl]="ll.persona.fotoUrl" [tam]="22" fondo="rgba(255,255,255,0.18)" tinta="white" />
+    <span class="font-semibold">{{ ll.persona.nombre }}</span>
+    <i class="pi pi-arrow-right text-[0.6rem] opacity-70"></i>
+    <span [class.opacity-70]="!sobreCargo()">{{ destinoTexto() }}</span>
+  </div>
+}
+
+<!-- Despues de soltar: deshacer el cambio unos segundos -->
+@if (deshacer(); as d) {
+  <div class="bg-gx-navy fixed bottom-5 left-1/2 z-[1100] flex -translate-x-1/2 items-center gap-3 rounded-lg px-4 py-2.5 text-sm text-white shadow-lg">
+    <span><b>{{ d.nombre }}</b> → {{ d.ahora ?? 'sin cargo' }}</span>
+    <button type="button" class="cursor-pointer font-bold underline underline-offset-2" (click)="deshacerUltimo()">Deshacer</button>
+    <button type="button" class="cursor-pointer opacity-70 hover:opacity-100" aria-label="Cerrar" (click)="deshacer.set(null)">
+      <i class="pi pi-times text-xs"></i>
+    </button>
+  </div>
 }
 
 <!-- El cargo: quien lo ocupa, a quien reporta, quien aprueba -->
