@@ -10,8 +10,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
-import { MessageService, type TreeNode } from 'primeng/api';
-import { OrganizationChartModule } from 'primeng/organizationchart';
+import { MessageService } from 'primeng/api';
 import { DialogModule } from 'primeng/dialog';
 import { ButtonModule } from 'primeng/button';
 import { SelectModule } from 'primeng/select';
@@ -20,8 +19,9 @@ import { CheckboxModule } from 'primeng/checkbox';
 import { RELACIONES_CARGO, etiquetaNivel, type Rol } from '@asistencia/shared';
 import { ApiService, type EmpleadoDto } from '../../core/api.service';
 import { ConfiguracionTabs } from './configuracion-tabs.service';
-import { COLOR_SIN_AREA, contraste, pleno, suave } from '../../core/colores';
+import { contraste, pleno, suave } from '../../core/colores';
 import { Avatar } from '../../core/avatar';
+import { ANCHO_CAJA, CABECERA, MAX_PERSONAS, armarLienzo, type CajaOrg } from './organigrama-lienzo';
 
 export interface UsuarioFlujo {
   id: number;
@@ -61,6 +61,8 @@ export interface CargoFlujo {
   reportaA: string | null;
   nivel: string | null;
   relacion: 'jerarquica' | 'staff' | 'externa';
+  /** El cargo que da el visto bueno (ADR-097): la linea punteada. */
+  vistoBuenoDe: string | null;
   /** false = alguien tiene este cargo en su ficha pero no esta en el catalogo. */
   enCatalogo: boolean;
   vacante: boolean;
@@ -79,34 +81,26 @@ interface FlujoDto {
   sinUsuarioConGente: Array<{ empleadoId: number; nombre: string; cargo: string | null; aCargo: number }>;
 }
 
-/** Lo que cada nodo del organigrama lleva adentro. */
-interface Nodo {
-  tipo: 'empresa' | 'cargo' | 'sin-cargo';
-  cargo?: CargoFlujo;
-  empresa?: string;
-  rrhh?: UsuarioFlujo[];
-  personas?: PersonaFlujo[];
-}
-
 /** Cuantos nombres se listan en una caja antes de resumir con "+N". */
 const MAX_NOMBRES = 6;
 
 /**
- * El organigrama por cargos, como el oficial (ADR-024): cada cargo cuelga del
- * cargo al que reporta, el color es su area, y adentro va quien lo ocupa.
- * Desde aca se administra a la gente: arrastrar a una persona a otro cargo le
- * cambia el cargo (y el area va con el); tocar un cargo muestra quien lo
- * ocupa, a quien reporta y quien aprueba sus permisos. El rol de la app
- * (Trabajador, Jefe de area...) no se toca aca: se deriva solo de la cadena.
+ * El organigrama por cargos, dibujado como el oficial (ADR-024, v13 en
+ * ADR-098): una franja por nivel, cada cargo del color de su area colgando del
+ * cargo al que reporta, staff y externos al costado con linea discontinua, y
+ * la red de sucursales en columnas con el visto bueno punteado. Desde aca se
+ * administra a la gente: arrastrar a una persona a otro cargo le cambia el
+ * cargo (y el area va con el); tocar un cargo muestra quien lo ocupa, a quien
+ * reporta y quien aprueba sus permisos. El rol de la app (Trabajador, Jefe de
+ * area...) no se toca aca: se deriva solo de la cadena.
  *
- * Usa OrganizationChart de PrimeNG: el mapa ES un arbol, y asi no sumamos
- * una dependencia de grafos (ADR-012). Los nodos se pueden plegar.
+ * El dibujo lo calcula organigrama-lienzo.ts (cajas y lineas en SVG): sin
+ * dependencia de grafos (ADR-012).
  */
 @Component({
   selector: 'app-flujo-permisos',
   imports: [
     FormsModule,
-    OrganizationChartModule,
     DialogModule,
     ButtonModule,
     SelectModule,
@@ -141,8 +135,15 @@ export class FlujoPermisos implements OnInit {
   readonly arrastrando = signal<number | null>(null);
   readonly sobreCargo = signal<string | null>(null);
 
-  /** El contenedor con scroll horizontal: el arbol es mas ancho que la pantalla. */
-  readonly lienzo = viewChild<ElementRef<HTMLDivElement>>('lienzo');
+  /** El contenedor con scroll horizontal: el organigrama es mas ancho que la pantalla. */
+  readonly marco = viewChild<ElementRef<HTMLDivElement>>('marco');
+  /** Zoom del dibujo (1 = tamaño real). */
+  readonly zoom = signal(0.85);
+  readonly anchoCaja = ANCHO_CAJA;
+  readonly cabecera = CABECERA;
+  /** La columna fija con los nombres de los niveles. */
+  readonly anchoRotulos = 132;
+  readonly maxPersonas = MAX_PERSONAS;
 
   readonly sinCargo = computed(() => this.flujo()?.sinCargo.length ?? 0);
   readonly fueraDeCatalogo = computed(() => this.flujo()?.cargos.filter((c) => !c.enCatalogo) ?? []);
@@ -171,71 +172,18 @@ export class FlujoPermisos implements OnInit {
       }));
   });
 
-  readonly arbol = computed<TreeNode<Nodo>[]>(() => {
+  /** Cajas, lineas, franjas y la red de sucursales, ya ubicadas. */
+  readonly lienzo = computed(() => {
     const f = this.flujo();
-    const verVacantes = this.verVacantes();
+    return f ? armarLienzo(f.cargos, this.verVacantes()) : null;
+  });
+
+  /** Las areas que aparecen, para la leyenda de colores. */
+  readonly areasLeyenda = computed(() => {
+    const f = this.flujo();
     if (!f) return [];
-    // Cada cargo cuelga del cargo al que reporta (Cajero → Jefe de Tesoreria →
-    // Jefe de Adm. y Finanzas → Gerente General). Si se ocultan las vacantes,
-    // cada cargo sube hasta su primer ancestro visible; sin ancestro, cuelga
-    // de la empresa. Los cargos fuera del catalogo cuelgan de la jefatura de
-    // su area, para que se vean cerca de donde deberian estar.
-    const visibles = f.cargos.filter((c) => verVacantes || !c.vacante);
-    const porNombre = new Map(f.cargos.map((c) => [c.nombre.toLowerCase(), c]));
-    const jefaturaDe = (areaId: number | null) =>
-      areaId === null ? undefined : visibles.find((c) => c.jefatura && c.areaId === areaId);
-    const padreVisible = (c: CargoFlujo): CargoFlujo | null => {
-      if (!c.enCatalogo) return jefaturaDe(c.areaId) ?? null;
-      const vistos = new Set<CargoFlujo>([c]);
-      let actual = c.reportaA ? porNombre.get(c.reportaA.toLowerCase()) : undefined;
-      while (actual && !vistos.has(actual)) {
-        if (visibles.includes(actual)) return actual;
-        vistos.add(actual);
-        actual = actual.reportaA ? porNombre.get(actual.reportaA.toLowerCase()) : undefined;
-      }
-      return null;
-    };
-    const hijosDe = (padre: CargoFlujo | null) => visibles.filter((c) => padreVisible(c) === padre);
-    const nodo = (cargo: CargoFlujo, vistos: Set<CargoFlujo>): TreeNode<Nodo> => {
-      vistos.add(cargo);
-      const hijos = hijosDe(cargo)
-        .filter((h) => !vistos.has(h))
-        .map((h) => nodo(h, vistos));
-      const clases = [
-        `gx-area-${cargo.areaId ?? 'sin'}`,
-        cargo.vacante ? 'gx-vacante' : '',
-        cargo.relacion === 'staff' ? 'gx-staff' : '',
-        cargo.relacion === 'externa' ? 'gx-externa' : '',
-      ].filter(Boolean);
-      return {
-        key: `cargo-${cargo.nombre}`,
-        type: 'cargo',
-        data: { tipo: 'cargo', cargo },
-        expanded: true,
-        ...(clases.length ? { styleClass: clases.join(' ') } : {}),
-        ...(hijos.length > 0 ? { children: hijos } : {}),
-      };
-    };
-    const vistos = new Set<CargoFlujo>();
-    const hijos: TreeNode<Nodo>[] = hijosDe(null)
-      .filter((c) => !vistos.has(c))
-      .map((c) => nodo(c, vistos));
-    // Siempre presente: es donde se suelta a alguien para sacarle el cargo.
-    hijos.push({
-      key: 'sin-cargo',
-      type: 'sin-cargo',
-      data: { tipo: 'sin-cargo', personas: f.sinCargo },
-      expanded: true,
-    });
-    return [
-      {
-        key: 'empresa',
-        type: 'empresa',
-        data: { tipo: 'empresa', empresa: f.empresa, rrhh: f.rrhh },
-        expanded: true,
-        children: hijos,
-      },
-    ];
+    const usadas = new Set(f.cargos.map((c) => c.areaId));
+    return f.areas.filter((a) => usadas.has(a.id));
   });
 
   async ngOnInit(): Promise<void> {
@@ -253,20 +201,19 @@ export class FlujoPermisos implements OnInit {
       this.flujo.set(flujo);
       this.empleados.set(empleados);
       this.suplentes.set(new Map(catalogo.map((c) => [c.nombre.toLowerCase(), c.suplentesNombres ?? []])));
-      this.pintarAreas(flujo.areas);
     } finally {
       this.cargando.set(false);
     }
   }
 
   /**
-   * El arbol es mas ancho que la pantalla y la raiz queda en el medio. Se
-   * centra recien cuando el contenedor es visible: la pestana de
-   * Configuracion puede estar oculta al cargar y ahi el ancho es 0.
+   * El dibujo es mas ancho que la pantalla y la cabeza (Gerente General) queda
+   * hacia el medio. Se centra recien cuando el contenedor es visible: la
+   * pestaña de Configuracion puede estar oculta al cargar y ahi el ancho es 0.
    */
   private readonly centrar = effect((onCleanup) => {
-    const el = this.lienzo()?.nativeElement;
-    if (!el) return;
+    const el = this.marco()?.nativeElement;
+    if (!el || !this.lienzo()) return;
     const io = new IntersectionObserver((entradas) => {
       const visible = entradas.some((e) => e.isIntersecting) && el.clientWidth > 0;
       if (!visible) return;
@@ -277,29 +224,29 @@ export class FlujoPermisos implements OnInit {
     onCleanup(() => io.disconnect());
   });
 
+  /** Que entre todo el ancho en la pantalla (sin bajar de 0,4). */
+  ajustar(): void {
+    const el = this.marco()?.nativeElement;
+    const l = this.lienzo();
+    if (!el || !l) return;
+    this.zoom.set(Math.max(0.4, Math.min(1, Math.floor((el.clientWidth / l.ancho) * 100) / 100)));
+  }
+
+  acercar(paso: number): void {
+    this.zoom.update((z) => Math.max(0.4, Math.min(1.5, Math.round((z + paso) * 100) / 100)));
+  }
+
   readonly suave = suave;
   readonly pleno = pleno;
   readonly contraste = contraste;
 
-  /**
-   * Cada caja del organigrama va del color de su area (fondo suave, borde
-   * pleno). El nodo lo dibuja PrimeNG y solo acepta una clase, asi que las
-   * reglas por area se escriben en una hoja de estilos propia.
-   */
-  private pintarAreas(areas: Array<{ id: number; color: string | null }>): void {
-    const id = 'gx-areas-css';
-    let hoja = document.getElementById(id) as HTMLStyleElement | null;
-    if (!hoja) {
-      hoja = document.createElement('style');
-      hoja.id = id;
-      document.head.appendChild(hoja);
-    }
-    const regla = (clase: string, color: string) =>
-      `.gx-flujo .p-organizationchart-node.${clase}{border-color:${color};}`;
-    hoja.textContent = [
-      ...areas.map((a) => regla(`gx-area-${a.id}`, pleno(a.color))),
-      regla('gx-area-sin', COLOR_SIN_AREA),
-    ].join('\n');
+  /** Lo que va debajo del nombre del cargo: la sede (en la red), staff o externo. */
+  subtitulo(c: CajaOrg): string {
+    if (c.sede) return c.sede;
+    if (c.cargo.relacion === 'staff') return 'Staff';
+    if (c.cargo.relacion === 'externa') return 'Externo · sin nivel';
+    if (!c.cargo.enCatalogo) return 'Fuera del catálogo';
+    return c.cargo.jefatura ? 'Jefatura del área' : (c.cargo.areaNombre ?? '');
   }
 
   nombre(u: UsuarioFlujo): string {
@@ -310,13 +257,13 @@ export class FlujoPermisos implements OnInit {
     return lista.map((u) => this.nombre(u)).join(', ');
   }
 
-  /** Los primeros nombres de una caja; el resto se resume. */
-  visibles(c: CargoFlujo): PersonaFlujo[] {
-    return c.personas.slice(0, MAX_NOMBRES);
+  /** Los primeros nombres de una caja del dibujo; el resto se resume. */
+  visiblesCaja(c: CajaOrg): PersonaFlujo[] {
+    return c.personas.slice(0, MAX_PERSONAS);
   }
 
-  resto(c: CargoFlujo): number {
-    return Math.max(0, c.personas.length - MAX_NOMBRES);
+  restoCaja(c: CajaOrg): number {
+    return Math.max(0, c.personas.length - MAX_PERSONAS);
   }
 
   nivelDe(c: CargoFlujo): string | null {

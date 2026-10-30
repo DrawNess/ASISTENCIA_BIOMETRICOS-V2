@@ -678,55 +678,6 @@ button.marca-cel:hover {
   padding: 0;
 }
 
-/* Organigrama: cajas con banda de color del area, sin relleno del nodo (lo pone la plantilla). */
-.gx-flujo .p-organizationchart-node {
-  padding: 0;
-  overflow: hidden;
-  border-radius: 0.65rem;
-  border-width: 1.5px;
-  background: var(--color-gx-surface);
-  box-shadow: 0 1px 2px rgba(0, 18, 60, 0.06);
-  transition: box-shadow 0.15s ease, transform 0.15s ease;
-}
-.gx-flujo .p-organizationchart-node:hover {
-  box-shadow: 0 6px 18px rgba(0, 18, 60, 0.14);
-  transform: translateY(-1px);
-}
-.gx-flujo .p-organizationchart-connector-down,
-.gx-flujo .p-organizationchart-connector-left,
-.gx-flujo .p-organizationchart-connector-right,
-.gx-flujo .p-organizationchart-connector-top,
-.gx-flujo .p-organizationchart-line-down,
-.gx-flujo .p-organizationchart-line-left,
-.gx-flujo .p-organizationchart-line-right,
-.gx-flujo .p-organizationchart-line-top {
-  border-color: #9aa7b8;
-}
-.gx-flujo .p-organizationchart-node-toggle-button,
-.gx-flujo .p-organizationchart-node-toggler {
-  background: var(--color-gx-surface);
-  color: var(--color-gx-primary);
-  border-color: #9aa7b8;
-}
-
-/* Organigrama: un cargo del catalogo que nadie ocupa se dibuja punteado. */
-.gx-flujo .gx-vacante .p-organizationchart-node,
-.gx-flujo .p-organizationchart-node.gx-vacante {
-  border-style: dashed;
-}
-
-/* Staff por proyecto y asesoria externa: relacion punteada, como en el oficial. */
-.gx-flujo .gx-staff .p-organizationchart-node,
-.gx-flujo .p-organizationchart-node.gx-staff {
-  border-style: dashed;
-  border-color: var(--color-gx-warn, #b9770e);
-}
-.gx-flujo .gx-externa .p-organizationchart-node,
-.gx-flujo .p-organizationchart-node.gx-externa {
-  border-style: dashed;
-  border-color: var(--color-gx-heading, #333);
-}
-
 /* Carrusel del tablon del Inicio: sin barra visible, se pasa con flechas o arrastrando. */
 .tablon-carrusel {
   scrollbar-width: none;

@@ -1,9 +1,10 @@
 <div class="mb-4">
   <div class="text-gx-muted text-[0.62rem] font-semibold tracking-wider uppercase">Paso 3 de 3</div>
   <p class="text-gx-muted mt-1 text-sm">
-    El organigrama tal como quedo: cada cargo cuelga del cargo al que reporta y el color es su
-    area. <b class="text-gx-ink">Arrastra a una persona</b> hasta otro cargo para cambiarle el
-    cargo (el area va con el), o hasta "Sin cargo" para sacarselo. <b class="text-gx-ink">Toca un cargo</b>
+    El organigrama tal como quedó, por niveles: cada cargo cuelga del cargo al que reporta y el
+    color es su área; en la red de sucursales, la línea punteada es el visto bueno de cada sede.
+    <b class="text-gx-ink">Arrastra a una persona</b> hasta otro cargo para cambiarle el
+    cargo (el área va con él), o hasta "Sin cargo" para sacárselo. <b class="text-gx-ink">Toca un cargo</b>
     para ver quien lo ocupa, a quien reporta, quien aprueba sus permisos y su suplente. La
     estructura se cambia en 2 · Cargos. El rol de la app (Trabajador, Jefe de area) no se toca
     aca: se deriva solo de tener gente a cargo.
@@ -60,188 +61,217 @@
 
 @if (cargando() && !flujo()) {
   <div class="text-gx-muted py-10 text-center text-sm">Cargando el organigrama...</div>
-} @else {
-  <div #lienzo class="overflow-x-auto pb-4" [class.opacity-70]="guardando()">
-    <p-organizationchart [value]="arbol()" [collapsible]="true" styleClass="gx-flujo">
-      <!-- Raiz: la empresa, y quien cierra los permisos -->
-      <ng-template let-node pTemplate="empresa">
-        <div class="min-w-60 text-center">
-          <div class="bg-gx-navy px-4 py-2.5 text-white">
-            <div class="text-base leading-tight font-bold tracking-wide uppercase">{{ node.data.empresa }}</div>
-            <div class="mt-0.5 text-[0.6rem] tracking-wider uppercase opacity-70">Organigrama</div>
-          </div>
-          <div class="bg-gx-surface px-4 py-2.5">
-            <div class="text-gx-muted text-[0.58rem] font-semibold tracking-wider uppercase">
-              RR.HH. · aprobacion final de permisos
-            </div>
-            @if (node.data.rrhh.length === 0) {
-              <div class="text-gx-danger mt-1 text-xs font-semibold">Sin nadie con rol RR.HH.</div>
-            } @else {
-              @for (r of node.data.rrhh; track r.id) {
-                <div class="mt-1 flex items-center justify-center gap-1.5">
-                  <app-avatar [nombre]="nombre(r)" [fotoUrl]="r.fotoUrl" [tam]="24" fondo="var(--color-gx-navy)" />
-                  <span class="text-xs font-semibold">{{ nombre(r) }}</span>
-                  @if (r.cargo) {
-                    <span class="text-gx-muted text-[0.62rem]">· {{ r.cargo }}</span>
-                  }
-                </div>
-              }
-            }
-          </div>
-        </div>
-      </ng-template>
-
-      <!-- Un cargo y quien lo ocupa: las cajas del organigrama oficial. Se sueltan personas aca. -->
-      <ng-template let-node pTemplate="cargo">
-        @let c = node.data.cargo;
-        <button
-          type="button"
-          class="block w-full min-w-48 max-w-64 cursor-pointer text-left transition"
-          [class.ring-2]="sobreCargo() === c.nombre"
-          [class.ring-gx-primary]="sobreCargo() === c.nombre"
-          (click)="abrir(c)"
-          (dragover)="onDragOver($event, c.nombre)"
-          (dragleave)="onDragLeave(c.nombre)"
-          (drop)="onDrop($event, c.nombre)"
-          [attr.aria-label]="'Ver ' + c.nombre"
-        >
-          <!-- Banda del area: color pleno, como las cajas del PDF -->
-          <div
-            class="px-3 py-2"
-            [style.background]="pleno(c.color)"
-            [style.color]="contraste(c.color)"
-            [class.opacity-60]="c.vacante && sobreCargo() !== c.nombre"
-          >
-            <div class="flex items-start gap-2">
-              <span class="flex-1 text-[0.8rem] leading-tight font-bold">{{ c.nombre }}</span>
-              <i class="pi pi-pencil mt-0.5 text-[0.6rem] opacity-70"></i>
-            </div>
-            <div class="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[0.62rem] opacity-90">
-              @if (c.areaNombre) {
-                <span>{{ c.areaNombre }}</span>
-              }
-              @if (c.jefatura) {
-                <span>· jefatura</span>
-              }
-              @if (!c.enCatalogo) {
-                <span>· fuera del catalogo</span>
-              }
-            </div>
-          </div>
-          <!-- Cuerpo: tono suave del area -->
-          <div class="px-3 py-2" [style.background]="suave(c.color, 10)">
-            <div class="flex flex-wrap items-center gap-x-1.5 text-[0.62rem]">
-              @if (nivelDe(c); as nivel) {
-                <span class="font-semibold tracking-wider uppercase" [style.color]="pleno(c.color)">{{ nivel }}</span>
-              }
-              @if (relacionDe(c); as relacion) {
-                <span class="text-gx-muted italic">· {{ relacion }}</span>
-              }
-            </div>
-            <div class="text-gx-muted mt-1 text-[0.62rem]">
-              @if (c.vacante) {
-                <span class="italic">Vacante · nadie con este cargo</span>
-              } @else {
-                {{ c.personas.length }} {{ c.personas.length === 1 ? 'persona' : 'personas' }}
-              }
-              @if (sobreCargo() === c.nombre) {
-                <span class="text-gx-primary font-semibold">· soltar aqui</span>
-              }
-            </div>
-            @if (!c.vacante) {
-              <div class="mt-1.5 flex flex-col gap-0.5">
-                @for (p of visibles(c); track p.id) {
-                  <div
-                    class="group bg-gx-surface/70 hover:bg-gx-surface flex cursor-grab items-center gap-1.5 rounded-md px-1.5 py-1 active:cursor-grabbing"
-                    [class.opacity-40]="arrastrando() === p.id"
-                    draggable="true"
-                    (dragstart)="onDragStart($event, p)"
-                    (dragend)="onDragEnd()"
-                    [title]="p.nombre + ' · ' + p.sucursal + '-' + p.pin + ' · arrastra a otro cargo para cambiarlo'"
-                  >
-                    <app-avatar [nombre]="p.nombre" [fotoUrl]="p.fotoUrl" [tam]="24" [fondo]="suave(c.color, 35)" [tinta]="pleno(c.color)" />
-                    <span class="text-gx-ink min-w-0 flex-1 truncate text-[0.72rem] font-medium">{{ p.nombre }}</span>
-                    @if (enOtraArea(p, c)) {
-                      <i class="pi pi-exclamation-triangle text-gx-warn text-[0.55rem]" [title]="'Su registro esta en ' + (p.areaNombre || 'sin area')"></i>
-                    }
-                    <span
-                      class="text-gx-muted hover:text-gx-primary shrink-0 opacity-0 group-hover:opacity-100"
-                      role="button"
-                      tabindex="0"
-                      title="Mover o quitar"
-                      (click)="abrirMover(p, c.nombre); $event.stopPropagation()"
-                      (keydown.enter)="abrirMover(p, c.nombre); $event.stopPropagation()"
-                    >
-                      <i class="pi pi-arrow-right-arrow-left text-[0.6rem]"></i>
-                    </span>
-                  </div>
-                }
-                @if (resto(c) > 0) {
-                  <div class="text-gx-muted mt-0.5 text-[0.62rem]">y {{ resto(c) }} mas · toca el cargo para verlas</div>
-                }
-              </div>
-            }
-          </div>
-        </button>
-      </ng-template>
-
-      <!-- Sin cargo: no entran en ninguna cadena. Tambien es donde se suelta a alguien para sacarle el cargo. -->
-      <ng-template let-node pTemplate="sin-cargo">
-        <div
-          class="min-w-48 max-w-64 text-left transition"
-          [class.ring-2]="sobreCargo() === 'sin-cargo'"
-          [class.ring-gx-warn]="sobreCargo() === 'sin-cargo'"
-          (dragover)="onDragOver($event, 'sin-cargo')"
-          (dragleave)="onDragLeave('sin-cargo')"
-          (drop)="onDrop($event, null)"
-        >
-          <div class="bg-gx-warn px-3 py-2 text-white">
-            <div class="flex items-center gap-1.5 text-[0.8rem] font-bold">
-              <i class="pi pi-question-circle text-sm"></i>
-              Sin cargo
-            </div>
-            <div class="mt-0.5 text-[0.62rem] opacity-90">
-              @if (node.data.personas.length > 0) {
-                {{ node.data.personas.length }} personas · fuera de toda cadena
-              } @else {
-                Solta aqui a alguien para sacarle el cargo
-              }
-            </div>
-          </div>
-          @if (node.data.personas.length > 0) {
-            <div class="bg-gx-warn/10 flex flex-col gap-0.5 px-3 py-2">
-              @for (p of node.data.personas.slice(0, maxNombres); track p.id) {
-                <div
-                  class="group bg-gx-surface/70 hover:bg-gx-surface flex cursor-grab items-center gap-1.5 rounded-md px-1.5 py-1 active:cursor-grabbing"
-                  [class.opacity-40]="arrastrando() === p.id"
-                  draggable="true"
-                  (dragstart)="onDragStart($event, p)"
-                  (dragend)="onDragEnd()"
-                  [title]="p.nombre + ' · ' + (p.areaNombre || 'sin area')"
-                >
-                  <app-avatar [nombre]="p.nombre" [fotoUrl]="p.fotoUrl" [tam]="24" fondo="color-mix(in srgb, var(--color-gx-warn) 25%, transparent)" tinta="var(--color-gx-warn)" />
-                  <span class="text-gx-ink min-w-0 flex-1 truncate text-[0.72rem] font-medium">{{ p.nombre }}</span>
-                  <span
-                    class="text-gx-muted hover:text-gx-primary shrink-0 opacity-0 group-hover:opacity-100"
-                    role="button"
-                    tabindex="0"
-                    title="Darle un cargo"
-                    (click)="abrirMover(p, null)"
-                    (keydown.enter)="abrirMover(p, null)"
-                  >
-                    <i class="pi pi-arrow-right-arrow-left text-[0.6rem]"></i>
-                  </span>
-                </div>
-              }
-              @if (node.data.personas.length > maxNombres) {
-                <div class="text-gx-muted mt-0.5 text-[0.62rem]">y {{ node.data.personas.length - maxNombres }} mas</div>
-              }
-            </div>
+} @else if (flujo(); as f) {
+  <!-- Arriba del dibujo: quien cierra los permisos, "Sin cargo" (para soltar), la leyenda y el zoom -->
+  <div class="mb-3 flex flex-wrap items-stretch gap-3">
+    <div class="border-gx-border-soft bg-gx-surface rounded-lg border px-3 py-2">
+      <div class="text-gx-muted text-[0.58rem] font-semibold tracking-wider uppercase">RR.HH. · aprobación final de permisos</div>
+      @if (f.rrhh.length === 0) {
+        <div class="text-gx-danger mt-1 text-xs font-semibold">Sin nadie con rol RR.HH.</div>
+      } @else {
+        <div class="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+          @for (r of f.rrhh; track r.id) {
+            <span class="flex items-center gap-1.5">
+              <app-avatar [nombre]="nombre(r)" [fotoUrl]="r.fotoUrl" [tam]="22" fondo="var(--color-gx-navy)" />
+              <span class="text-xs font-semibold">{{ nombre(r) }}</span>
+            </span>
           }
         </div>
-      </ng-template>
-    </p-organizationchart>
+      }
+    </div>
+
+    <!-- Sin cargo: no entran en ninguna cadena. Tambien es donde se suelta a alguien para sacarle el cargo. -->
+    <div
+      class="border-gx-warn/40 bg-gx-warn/10 min-w-52 rounded-lg border px-3 py-2 transition"
+      [class.ring-2]="sobreCargo() === 'sin-cargo'"
+      [class.ring-gx-warn]="sobreCargo() === 'sin-cargo'"
+      (dragover)="onDragOver($event, 'sin-cargo')"
+      (dragleave)="onDragLeave('sin-cargo')"
+      (drop)="onDrop($event, null)"
+    >
+      <div class="text-gx-heading flex items-center gap-1.5 text-xs font-bold">
+        <i class="pi pi-question-circle text-gx-warn text-sm"></i>
+        Sin cargo · {{ f.sinCargo.length }}
+      </div>
+      @if (f.sinCargo.length === 0) {
+        <div class="text-gx-muted mt-0.5 text-[0.62rem]">Suelta aquí a alguien para sacarle el cargo</div>
+      } @else {
+        <div class="mt-1 flex flex-wrap gap-1">
+          @for (p of f.sinCargo.slice(0, maxNombres); track p.id) {
+            <span
+              class="bg-gx-surface/70 hover:bg-gx-surface flex cursor-grab items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.68rem] active:cursor-grabbing"
+              [class.opacity-40]="arrastrando() === p.id"
+              draggable="true"
+              (dragstart)="onDragStart($event, p)"
+              (dragend)="onDragEnd()"
+              (click)="abrirMover(p, null)"
+              [title]="p.nombre + ' · toca para darle un cargo'"
+            >
+              {{ p.nombre }}
+            </span>
+          }
+          @if (f.sinCargo.length > maxNombres) {
+            <span class="text-gx-muted text-[0.62rem]">y {{ f.sinCargo.length - maxNombres }} más</span>
+          }
+        </div>
+      }
+    </div>
+
+    <!-- Leyenda, como la del organigrama oficial -->
+    <div class="border-gx-border-soft bg-gx-surface flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border px-3 py-2 text-[0.68rem]">
+      @for (a of areasLeyenda(); track a.id) {
+        <span class="flex items-center gap-1.5">
+          <span class="inline-block size-3 rounded-sm" [style.background]="pleno(a.color)"></span>
+          {{ a.nombre }}
+        </span>
+      }
+      <span class="flex items-center gap-1.5">
+        <svg width="26" height="8" aria-hidden="true"><path d="M1,4 H25" stroke="#94a3b8" stroke-width="1.6" /></svg>
+        Depende de
+      </span>
+      <span class="flex items-center gap-1.5">
+        <svg width="26" height="8" aria-hidden="true"><path d="M1,4 H25" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="7 5" /></svg>
+        Staff o externo
+      </span>
+      <span class="flex items-center gap-1.5">
+        <svg width="26" height="8" aria-hidden="true"><path d="M1,4 H25" stroke="#2e86de" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" /></svg>
+        Visto bueno
+      </span>
+    </div>
+
+    <div class="ml-auto flex items-center gap-1 self-center">
+      <p-button icon="pi pi-minus" [text]="true" [rounded]="true" size="small" title="Alejar" (onClick)="acercar(-0.1)" />
+      <span class="text-gx-muted w-11 text-center text-xs tabular-nums">{{ (zoom() * 100).toFixed(0) }} %</span>
+      <p-button icon="pi pi-plus" [text]="true" [rounded]="true" size="small" title="Acercar" (onClick)="acercar(0.1)" />
+      <p-button label="Ver todo" icon="pi pi-arrows-h" [text]="true" size="small" (onClick)="ajustar()" />
+    </div>
   </div>
+
+  @if (lienzo(); as l) {
+    <div class="border-gx-border-soft flex overflow-hidden rounded-lg border" [class.opacity-70]="guardando()">
+      <!-- Los niveles, fijos a la izquierda mientras el dibujo se corre de costado -->
+      <div class="border-gx-border-soft relative shrink-0 border-r" [style.width.px]="anchoRotulos" [style.height.px]="l.alto * zoom()">
+        @for (fr of l.franjas; track fr.etiqueta; let i = $index) {
+          <div
+            class="border-gx-border-soft absolute right-0 left-0 border-b px-3 pt-3"
+            [class.bg-gx-surface-soft]="i % 2 === 0"
+            [class.bg-gx-surface]="i % 2 === 1"
+            [style.top.px]="fr.y * zoom()"
+            [style.height.px]="fr.alto * zoom()"
+          >
+            <div class="text-gx-heading text-[0.66rem] font-extrabold tracking-wider uppercase">{{ fr.etiqueta }}</div>
+            @if (fr.detalle) {
+              <div class="text-gx-muted mt-0.5 text-[0.6rem] leading-tight font-semibold uppercase">{{ fr.detalle }}</div>
+            }
+          </div>
+        }
+      </div>
+      <div #marco class="min-w-0 flex-1 overflow-x-auto overflow-y-hidden">
+        <div [style.width.px]="l.ancho * zoom()" [style.height.px]="l.alto * zoom()">
+        <div class="relative origin-top-left" [style.width.px]="l.ancho" [style.height.px]="l.alto" [style.transform]="'scale(' + zoom() + ')'">
+          @for (fr of l.franjas; track fr.etiqueta; let i = $index) {
+            <div
+              class="border-gx-border-soft absolute right-0 left-0 border-b"
+              [class.bg-gx-surface-soft]="i % 2 === 0"
+              [class.bg-gx-surface]="i % 2 === 1"
+              [style.top.px]="fr.y"
+              [style.height.px]="fr.alto"
+            ></div>
+          }
+
+          <!-- La red de sucursales: una columna por sede -->
+          @for (red of l.redes; track $index) {
+            <div
+              class="absolute rounded-2xl border-2"
+              [style.left.px]="red.x"
+              [style.top.px]="red.y"
+              [style.width.px]="red.ancho"
+              [style.height.px]="red.alto"
+              [style.border-color]="pleno(red.color)"
+              [style.background]="suave(red.color, 6)"
+            >
+              <div class="absolute right-0 bottom-1.5 left-0 px-3 text-center text-[0.6rem] font-bold tracking-wide uppercase" [style.color]="pleno(red.color)">
+                {{ red.texto }}
+              </div>
+            </div>
+          }
+
+          <svg class="pointer-events-none absolute top-0 left-0" [attr.width]="l.ancho" [attr.height]="l.alto" aria-hidden="true">
+            @for (ln of l.lineas; track $index) {
+              <path
+                [attr.d]="ln.d"
+                fill="none"
+                [attr.stroke]="ln.color"
+                [attr.stroke-width]="ln.tipo === 'punteada' ? 2 : 1.6"
+                [attr.stroke-dasharray]="ln.tipo === 'punteada' ? '2 4' : ln.tipo === 'discontinua' ? '7 5' : null"
+                stroke-linecap="round"
+              />
+            }
+          </svg>
+
+          <!-- Las cajas: el cargo (color de su area) y quien lo ocupa. Se sueltan personas aca. -->
+          @for (caja of l.cajas; track caja.clave) {
+            @let c = caja.cargo;
+            <button
+              type="button"
+              class="absolute flex cursor-pointer flex-col overflow-hidden rounded-md text-left shadow-sm transition hover:shadow-md"
+              [class.ring-2]="sobreCargo() === c.nombre"
+              [class.ring-gx-primary]="sobreCargo() === c.nombre"
+              [class.opacity-60]="caja.personas.length === 0 && sobreCargo() !== c.nombre"
+              [style.left.px]="caja.x"
+              [style.top.px]="caja.y"
+              [style.width.px]="anchoCaja"
+              [style.height.px]="caja.alto"
+              [style.border]="c.relacion === 'jerarquica' ? '1px solid ' + pleno(c.color) : (c.relacion === 'staff' ? '2px dashed ' + pleno(c.color) : '1.5px dashed #64748b')"
+              (click)="abrir(c)"
+              (dragover)="onDragOver($event, c.nombre)"
+              (dragleave)="onDragLeave(c.nombre)"
+              (drop)="onDrop($event, c.nombre)"
+              [attr.aria-label]="'Ver ' + c.nombre + (caja.sede ? ' · ' + caja.sede : '')"
+            >
+              <div
+                class="flex w-full shrink-0 flex-col items-center justify-center px-2 text-center"
+                [style.height.px]="cabecera"
+                [style.background]="c.relacion === 'externa' ? 'white' : pleno(c.color)"
+                [style.color]="c.relacion === 'externa' ? 'var(--color-gx-ink)' : contraste(c.color)"
+              >
+                <span class="line-clamp-3 text-[0.66rem] leading-[1.15] font-extrabold uppercase">{{ c.nombre }}</span>
+                @if (subtitulo(caja); as sub) {
+                  <span class="mt-0.5 max-w-full truncate text-[0.55rem] font-semibold opacity-80">{{ sub }}</span>
+                }
+              </div>
+              <div class="w-full flex-1 px-1.5 py-[5px]" [style.background]="suave(c.color, 10)">
+                @if (caja.personas.length === 0) {
+                  <div class="text-gx-muted pt-0.5 text-center text-[0.6rem] italic">Vacante</div>
+                } @else {
+                  @for (p of visiblesCaja(caja); track p.id) {
+                    <div
+                      class="group hover:bg-gx-surface/80 flex h-5 cursor-grab items-center gap-1 rounded px-0.5 active:cursor-grabbing"
+                      [class.opacity-40]="arrastrando() === p.id"
+                      draggable="true"
+                      (dragstart)="onDragStart($event, p)"
+                      (dragend)="onDragEnd()"
+                      [title]="p.nombre + ' · ' + p.sucursal + '-' + p.pin + ' · arrastra a otro cargo para cambiarlo'"
+                    >
+                      <app-avatar [nombre]="p.nombre" [fotoUrl]="p.fotoUrl" [tam]="16" [fondo]="suave(c.color, 35)" [tinta]="pleno(c.color)" />
+                      <span class="text-gx-ink min-w-0 flex-1 truncate text-[0.62rem] font-medium">{{ p.nombre }}</span>
+                      @if (enOtraArea(p, c)) {
+                        <i class="pi pi-exclamation-triangle text-gx-warn text-[0.5rem]" [title]="'Su registro está en ' + (p.areaNombre || 'sin área')"></i>
+                      }
+                    </div>
+                  }
+                  @if (restoCaja(caja) > 0) {
+                    <div class="text-gx-muted h-3.5 px-0.5 text-[0.58rem]">y {{ restoCaja(caja) }} más</div>
+                  }
+                }
+              </div>
+            </button>
+          }
+        </div>
+        </div>
+      </div>
+    </div>
+  }
 }
 
 <!-- El cargo: quien lo ocupa, a quien reporta, quien aprueba -->

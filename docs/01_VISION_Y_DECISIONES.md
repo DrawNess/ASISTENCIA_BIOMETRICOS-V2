@@ -4855,6 +4855,17 @@ desde la app, sin un sistema aparte.
   (las fichas siguen al nombre), guarda el catálogo, pasa a cada quien a su
   cargo nuevo y vuelve a guardar para que los roles sigan a la cadena.
 
+- **3 · Organigrama se dibuja como el v13** (`organigrama-lienzo.ts`, sin
+  dependencia nueva; reemplaza el árbol de PrimeNG): una franja por nivel con su
+  nombre fijo a la izquierda, cada caja del color de su área, staff y externos
+  pegados a su jefe con línea discontinua, hojas de distinto nivel apiladas en
+  una columna, y la **red de sucursales**: el cargo que da el visto bueno en
+  varias sedes (Encargado Operativo de Sucursal) arma una columna por sede con
+  su equipo debajo, el visto bueno punteado y una línea del color del área desde
+  el jefe de cada fila (Tesorería → cajeros, Comercial y Ventas → asesores,
+  Operaciones → almacén). Leyenda de áreas y líneas, zoom y "Ver todo"; se sigue
+  arrastrando gente entre cargos y tocando un cargo para ver su detalle.
+
 **Consecuencias.** En producción el cargo de casi todos viene del ERP
 (`camposErp` incluye `cargo`): los nombres nuevos y las personas que cambian de
 cargo también hay que hacerlos en el ERP, o la sincronización los marca como
