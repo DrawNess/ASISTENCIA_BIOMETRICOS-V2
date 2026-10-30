@@ -843,7 +843,7 @@ export class PermisosService {
     const esGestor = tiene(u, 'permisos.gestionar');
     const id = esGestor && empleadoId ? empleadoId : u.empleadoId;
     const rrhh = await db.usuario.findMany({
-      where: { empresaId: u.empresaId, rol: { in: ['rrhh', 'admin'] }, activo: true },
+      where: { empresaId: u.empresaId, rol: await this.rolDeRrhh(u.empresaId), activo: true },
       select: { nombreCompleto: true, email: true },
       orderBy: { id: 'asc' },
     });
@@ -953,7 +953,7 @@ export class PermisosService {
         orderBy: { id: 'asc' },
       }),
       db.usuario.findMany({
-        where: { empresaId: u.empresaId, rol: { in: ['rrhh', 'admin'] }, activo: true },
+        where: { empresaId: u.empresaId, rol: await this.rolDeRrhh(u.empresaId), activo: true },
         select: { nombreCompleto: true, email: true },
         orderBy: { id: 'asc' },
       }),
@@ -1196,10 +1196,16 @@ export class PermisosService {
   }
 
   /**
-   * Aviso a RRHH: solo a quien tiene el rol RRHH (decision del usuario,
-   * 2026-10-30); si nadie lo tiene, a los admin, para que no se pierda.
-   * Devuelve a quienes aviso.
+   * Quienes son "RR.HH." en la cadena y en los avisos: solo el rol RRHH, no los
+   * admin (decisiones del usuario, 2026-10-30); si nadie tiene el rol, los
+   * admin, para que la etapa de registro no quede sin nadie.
    */
+  private async rolDeRrhh(empresaId: number): Promise<'rrhh' | 'admin'> {
+    const n = await this.prisma.client.usuario.count({ where: { empresaId, rol: 'rrhh', activo: true } });
+    return n > 0 ? 'rrhh' : 'admin';
+  }
+
+  /** Aviso a RRHH (ver rolDeRrhh). Devuelve a quienes aviso. */
   private async notificarRrhh(
     empresaId: number,
     permisoId: number,
@@ -1207,16 +1213,10 @@ export class PermisosService {
     empleado: string,
     plantilla: 'permiso_pendiente_rrhh' | 'permiso_en_curso' = 'permiso_pendiente_rrhh',
   ): Promise<number[]> {
-    let rrhh = await this.prisma.client.usuario.findMany({
-      where: { empresaId, rol: 'rrhh', activo: true },
+    const rrhh = await this.prisma.client.usuario.findMany({
+      where: { empresaId, rol: await this.rolDeRrhh(empresaId), activo: true },
       select: { id: true },
     });
-    if (rrhh.length === 0) {
-      rrhh = await this.prisma.client.usuario.findMany({
-        where: { empresaId, rol: 'admin', activo: true },
-        select: { id: true },
-      });
-    }
     await this.prisma.client.notificacionOutbox.createMany({
       data: rrhh.map((r) => ({
         empresaId,

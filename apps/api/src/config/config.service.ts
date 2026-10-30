@@ -164,11 +164,16 @@ export class ConfigService {
           select: { id: true, nombre: true, color: true },
           orderBy: { nombre: 'asc' },
         }),
-        db.usuario.findMany({
-          where: { empresaId, activo: true, rol: { in: ['rrhh', 'admin'] } },
-          select: { id: true, nombreCompleto: true, email: true, rol: true, empleadoId: true },
-          orderBy: { id: 'asc' },
-        }),
+        // RR.HH. es el rol RRHH, no los admin (2026-10-30); sin nadie con ese rol, los admin.
+        db.usuario
+          .count({ where: { empresaId, activo: true, rol: 'rrhh' } })
+          .then((n) =>
+            db.usuario.findMany({
+              where: { empresaId, activo: true, rol: n > 0 ? 'rrhh' : 'admin' },
+              select: { id: true, nombreCompleto: true, email: true, rol: true, empleadoId: true },
+              orderBy: { id: 'asc' },
+            }),
+          ),
         db.empresa.findUnique({ where: { id: empresaId }, select: { nombre: true } }),
         // Todos con rol "jefe de area": se cruzan con quienes de verdad tienen gente a cargo.
         db.usuario.findMany({

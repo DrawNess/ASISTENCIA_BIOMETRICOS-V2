@@ -4935,7 +4935,9 @@ registra al final) y que los avisos de RR.HH. le lleguen **solo al rol RR.HH.**
   nadie aprueba ni registra lo suyo. Rechazar al registrar deja de valer.
 - RR.HH. se entera al pedir (`permiso_en_curso`) y lo ve en "En curso"
   (`GET /permisos/en-curso`); al aprobar el jefe le llega "por registrar".
-  Los avisos de RR.HH. van al rol `rrhh` (si no hay nadie, a los admin).
+  Los avisos de RR.HH. van al rol `rrhh` (si no hay nadie, a los admin), y
+  en la etapa de registro (detalle, hoja impresa, "Nueva solicitud" y el
+  organigrama) figura solo ese rol: los admin no (pedido del usuario).
 - Avisos de la matriz al aprobar el jefe (`permiso_aviso`, solo para que se
   enteren): el "notificado propio" de cada cargo, en Cargos → "Avisar también
   a" (`CargoDef.avisarA`), y la lista fija "Todo permiso aprobado se avisa a"
