@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
-  esNivelOrganizacional,
+  nivelOrganizacional,
   esRelacionCargo,
   type NivelOrganizacional,
   type RelacionCargo,
@@ -896,7 +896,7 @@ export class AreasService {
             areaId: typeof c.areaId === 'number' ? c.areaId : null,
             jefatura: c.jefatura === true,
             reportaA: typeof c.reportaA === 'string' && c.reportaA.trim() ? c.reportaA.trim() : null,
-            nivel: esNivelOrganizacional(c.nivel) ? c.nivel : null,
+            nivel: nivelOrganizacional(c.nivel),
             relacion: esRelacionCargo(c.relacion) ? c.relacion : 'jerarquica',
             suplentes: Array.isArray(c.suplentes)
               ? c.suplentes.filter((n): n is number => typeof n === 'number')
@@ -970,7 +970,7 @@ export class AreasService {
         areaId,
         jefatura: c.jefatura === true && areaId !== null,
         reportaA: typeof c.reportaA === 'string' && c.reportaA.trim() ? c.reportaA.trim() : null,
-        nivel: esNivelOrganizacional(c.nivel) ? c.nivel : null,
+        nivel: nivelOrganizacional(c.nivel),
         relacion: esRelacionCargo(c.relacion) ? c.relacion : 'jerarquica',
         // Un suplente es un usuario activo de la empresa; los demas se descartan.
         suplentes: [...new Set((c.suplentes ?? []).filter((id) => usuariosActivos.has(id)))],

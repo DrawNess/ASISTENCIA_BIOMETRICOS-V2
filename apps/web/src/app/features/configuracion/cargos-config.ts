@@ -269,7 +269,7 @@ export class CargosConfig implements OnInit {
   readonly varios = signal('');
   readonly variosArea = signal<number | null>(null);
 
-  readonly niveles = NIVELES_ORGANIZACIONALES.map((n) => ({ clave: n.clave, label: `Nivel ${n.nivel} · ${n.label}` }));
+  readonly niveles = NIVELES_ORGANIZACIONALES.map((n) => ({ clave: n.clave, label: etiquetaNivel(n.clave) }));
   readonly relaciones = RELACIONES_CARGO.map((r) => ({ clave: r.clave, label: r.label }));
 
   /** Los cargos agrupados por area, en el orden de las areas; sin area al final. */

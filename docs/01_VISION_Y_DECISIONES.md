@@ -4820,3 +4820,43 @@ sedes. Quedan para las fases siguientes: el jefe que aprueba vale en la
 asistencia y elige quién cubre, RR.HH. registra (o rechaza), avisos por cargo y
 a la lista fija, ausencias con el superior y el Consejo de Jefaturas, y la
 anticipación de 48 horas.
+
+## ADR-098 · Organigrama v13 en el catálogo de Cargos (2026-10-30)
+
+**Contexto.** El organigrama 2026-2027 v13 (borrador del 29/10/2026) y su
+matriz de permisos traen nombres, niveles y dependencias nuevas. El usuario
+pidió armarlo **mejorando lo nuestro**: el catálogo de Configuración → Cargos
+ya decide quién aprueba (ADR-024), así que el v13 se carga ahí y se maneja
+desde la app, sin un sistema aparte.
+
+**Decisión.**
+- **Niveles como el v13:** Gobierno (accionistas y directorio, sin número),
+  Nivel 1 Gerencia General, 2 Jefaturas de área, 3 Jefes y encargados de
+  unidad, 4 Coordinadores y especialistas, 5 Ejecución y atención
+  (`libs/shared/src/organigrama.ts`). Los del v12 guardados
+  (`tactico_gestion`, `tactico_coordinacion`, `operativo_supervision`) se leen
+  como Nivel 3 hasta que se vuelva a guardar el catálogo.
+- **Red de sucursales:** cada cargo de sucursal depende del jefe de su área
+  (el color del organigrama) y el Encargado Operativo de Sucursal de su sede da
+  el visto bueno (ADR-097): Cajero → Jefe de Tesorería y Cajas; asesores →
+  Jefe Comercial y Ventas; Encargado y Operador de Almacén de sucursal → Jefe
+  de Operaciones. "Operador de Almacén (sucursal)" no está en el v13: se sumó
+  con el mismo criterio para el operador de Santa Cruz.
+- Los cargos que se parten en dos llevan la sede o el lugar en el nombre
+  (Encargado de Almacén Llojeta / (sucursal); Asesor Comercial Digital
+  (oficina central) / (sucursal)).
+- Decisiones del usuario sobre el v13: Joel Laurel (era Jefe Nacional de
+  Ventas) pasa a Jefe Comercial y Ventas; Noel Choque (era Líder de
+  Transformación Organizacional) pasa a Responsable de Inteligencia de Mercado
+  y Gestión Comercial, **a la par** del Jefe Comercial y Ventas (depende del
+  Gerente General, Nivel 2), no debajo como decía la matriz.
+- El cambio se aplica con `~/Documents/APP-ASISTENCIA/organigrama/aplicar-v13.py`
+  por la API de Cargos (sin `--aplicar` solo muestra lo que haría): renombra
+  (las fichas siguen al nombre), guarda el catálogo, pasa a cada quien a su
+  cargo nuevo y vuelve a guardar para que los roles sigan a la cadena.
+
+**Consecuencias.** En producción el cargo de casi todos viene del ERP
+(`camposErp` incluye `cargo`): los nombres nuevos y las personas que cambian de
+cargo también hay que hacerlos en el ERP, o la sincronización los marca como
+"cargo fuera del organigrama". Los avisos a cada área (el "notificado propio"
+de la matriz) y a la lista fija quedan para el paso siguiente.
