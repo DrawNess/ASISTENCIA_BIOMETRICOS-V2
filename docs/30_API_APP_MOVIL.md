@@ -354,7 +354,7 @@ Errores 400: `Tu cuenta no esta vinculada a un empleado...`, `El rango de fechas
 | Método y ruta | Permiso | Parámetros | Respuesta |
 |---|---|---|---|
 | `GET /vacaciones/anticipacion` | sesión | `empleadoId` solo para `vacaciones.gestionar` | `{ diasHabiles: number; desde: string \| null }`: lo más pronto que se puede salir. La web deja en gris (no elegibles) los días `< desde`. |
-| `GET /vacaciones/previa` | sesión | `tipo` (`vacacion`), `desde`, `hasta`, `medioDia` (`'1'`/`'0'`) | `PreviaDto` |
+| `GET /vacaciones/previa` | sesión | `tipo` (`vacacion`), `desde`, `hasta`, `medioDia` (`'1'`/`'0'`); opcional `excluirId` (una solicitud que ya existe: no se cuenta "en trámite" además de pedirse) | `PreviaDto` |
 | `GET /vacaciones/mias` | sesión | — | saldo para la tarjeta (`resumen.saldo`) |
 | `GET /agenda/ausencias?desde&hasta` | sesión | mes visible | ausencias de la gente (solo jefe/RRHH; trabajador `[]`) para pintar el calendario |
 

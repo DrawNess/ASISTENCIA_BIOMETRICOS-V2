@@ -123,17 +123,21 @@ export class VacacionesController {
     @Query('hasta') hasta = '',
     @Query('medioDia') medioDia = '',
     @Query('empleadoId') empleadoId?: string,
+    // Una solicitud que ya existe (el detalle, la hoja): no se cuenta "en tramite" ademas de pedirse.
+    @Query('excluirId') excluirId?: string,
   ) {
     if (!FECHA.safeParse(desde).success || !FECHA.safeParse(hasta).success) {
       throw new BadRequestException('Rango de fechas invalido');
     }
     const id = empleadoId ? Number.parseInt(empleadoId, 10) : undefined;
+    const excluir = excluirId ? Number.parseInt(excluirId, 10) : undefined;
     return this.vacaciones.previa(u, {
       tipo: tipo as 'vacacion',
       desde,
       hasta,
       medioDia: medioDia === '1' || medioDia === 'true',
       empleadoId: Number.isNaN(id) ? undefined : id,
+      excluirId: excluir && !Number.isNaN(excluir) ? excluir : undefined,
     });
   }
 

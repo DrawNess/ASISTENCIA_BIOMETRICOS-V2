@@ -245,7 +245,7 @@ export class UsuariosConfig implements OnInit {
       this.toast.add({
         severity: 'success',
         summary: `${r.creados.length} cuentas creadas`,
-        detail: jefes.length ? `Por el organigrama, pasan a Jefe de area: ${jefes.join(', ')}` : undefined,
+        detail: jefes.length ? `Por el organigrama, pasan a Jefe de área: ${jefes.join(', ')}` : undefined,
         life: 8000,
       });
       this.faltantesAbierto.set(false);

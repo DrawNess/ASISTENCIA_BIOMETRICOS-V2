@@ -4950,6 +4950,17 @@ registra al final) y que los avisos de RR.HH. le lleguen **solo al rol RR.HH.**
   estados "Aprobado · falta registrar" y "Registrado"; el último paso del
   camino es "Registro". La app muestra los mismos estados y no registra: la
   hoja se imprime y firma desde la web.
+- La hoja impresa es el documento final: registrar es firmarla y archivarla
+  en el legajo. Por eso dice "ESTADO: APROBADO" cuando el jefe ya aprobó
+  ("APROBADO Y REGISTRADO" si se reimprime registrada), no lleva una fila
+  "Permiso registrado" pendiente, y la fila de RR.HH. es "Recursos Humanos
+  (registro y archivo)" con la fecha para llenar a mano ("Registra al
+  firmar"); el casillero de firma lleva el nombre de quien registra. En la
+  pantalla sigue "Aprobado · falta firmar y registrar" (pedido del usuario:
+  "registrar significa que lo va a archivar con la firma").
+- El saldo de la hoja y del detalle pide la previa con `excluirId` (la
+  solicitud misma): antes se contaba "en trámite" y además se descontaba,
+  y una vacación de 4 días con saldo 0 salía "Posterior: -8".
 
 **Consecuencias.** Al desplegar, los permisos que ya estén en `aprobado_jefe`
 pasan a valer en la asistencia y RR.HH. los cierra con "Registrar". La app

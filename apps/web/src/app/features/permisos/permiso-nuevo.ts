@@ -249,7 +249,7 @@ export class PermisoNuevo implements OnInit {
     // Si el que aprueba es el jefe de un area de arriba, se dice cual.
     return {
       quien: titular,
-      etapa: c.etapa ?? (c.apruebaVia ? `Jefe de ${c.apruebaVia.nombre}` : 'Jefe de area'),
+      etapa: c.etapa ?? (c.apruebaVia ? `Jefe de ${c.apruebaVia.nombre}` : 'Jefe de área'),
     };
   });
 

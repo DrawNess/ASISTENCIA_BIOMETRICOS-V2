@@ -184,11 +184,18 @@ export class PermisoDetalle implements OnInit {
 
   readonly tipoLabel = TIPO_LABEL;
   readonly estadoLabel = ESTADO_LABEL;
-  /** El estado de la hoja impresa: lo que de verdad falta (el visto bueno, el jefe, o firmar y registrar). */
+  /**
+   * El estado de la hoja impresa. RR.HH. la imprime cuando el jefe ya aprobo,
+   * la hace firmar y la archiva: registrar es eso (ADR-099). Por eso el papel
+   * dice "Aprobado" y no "falta": es el documento final.
+   */
   readonly estadoHoja = computed(() => {
     const p = this.permiso();
     if (!p) return '';
     if (this.esVistoBueno()) return 'Esperando el visto bueno';
+    if (p.estado === 'aprobado_jefe') return 'Aprobado';
+    if (p.estado === 'aprobado') return 'Aprobado y registrado';
+    if (p.estado === 'solicitado' && (p.aprobadorUsuarioIds?.length ?? 1) === 0) return 'Para aprobar y registrar en RR.HH.';
     return ESTADO_LABEL[p.estado];
   });
 
@@ -319,7 +326,7 @@ export class PermisoDetalle implements OnInit {
     if (sinJefe) {
       hitos.push({
         clave: 'jefe',
-        titulo: p.cadena.etapa ?? (p.cadena.apruebaVia ? `Jefe de ${p.cadena.apruebaVia.nombre}` : 'Jefe de area'),
+        titulo: p.cadena.etapa ?? (p.cadena.apruebaVia ? `Jefe de ${p.cadena.apruebaVia.nombre}` : 'Jefe de área'),
         quien: null,
         cuando: null,
         estado: 'hecho',
@@ -329,7 +336,7 @@ export class PermisoDetalle implements OnInit {
     } else {
       hitos.push({
         clave: 'jefe',
-        titulo: p.cadena.etapa ?? (p.cadena.apruebaVia ? `Jefe de ${p.cadena.apruebaVia.nombre}` : 'Jefe de area'),
+        titulo: p.cadena.etapa ?? (p.cadena.apruebaVia ? `Jefe de ${p.cadena.apruebaVia.nombre}` : 'Jefe de área'),
         quien: p.aprobadoJefePor
           ? this.nombre(p.aprobadoJefePor)
           : p.cadena.jefes.map((j) => this.nombre(j)).join(' · '),
@@ -607,34 +614,41 @@ export class PermisoDetalle implements OnInit {
     return `Al imprimir: ${diasTexto(v.saldoActual)} días (descontó ${diasTexto(desconto)})`;
   });
 
-  /** El cuadro de trámite: los hitos de siempre, en lenguaje de documento. */
+  /**
+   * El cuadro de trámite: los hitos de siempre, en lenguaje de documento. La
+   * hoja es el documento final: RR.HH. registra al firmarla y archivarla
+   * (ADR-099), así que no lleva una fila aparte de "registrado" pendiente; la
+   * de RR.HH. deja la fecha para llenarla a mano al firmar.
+   */
   readonly cuadro = computed(() =>
-    this.hitos().map((h, i) => {
-      const directo = h.clave === 'jefe' && !h.quien;
-      const etapas: Record<Hito['clave'], string> = {
-        enviada: 'Solicitud enviada',
-        visto: h.titulo,
-        jefe: h.titulo,
-        rrhh: 'Recursos Humanos (registro)',
-        aprobado: 'Permiso registrado',
-        cancelado: 'Cancelado por el solicitante',
-      };
-      let resultado = 'Pendiente';
-      if (h.clave === 'enviada') resultado = 'Enviada';
-      else if (directo) resultado = 'Directo a RR.HH.';
-      else if (h.estado === 'cortado') resultado = h.clave === 'cancelado' ? 'Cancelado' : 'Rechazado';
-      else if (h.estado === 'hecho') resultado = h.clave === 'aprobado' ? 'Registrado' : h.clave === 'rrhh' ? 'Registró' : 'Conforme';
-      // RR.HH. no revisa: registra con la hoja firmada (ADR-099).
-      else if (h.estado === 'actual') resultado = h.clave === 'rrhh' ? 'Por registrar' : 'En revisión';
-      return {
-        n: i + 1,
-        etapa: etapas[h.clave],
-        responsable: h.quien ? nombrePropio(h.quien) : '—',
-        cuando: h.cuando && !directo ? fechaHora(h.cuando) : '—',
-        resultado,
-        fuerte: h.clave === 'aprobado' && h.estado === 'hecho',
-      };
-    }),
+    this.hitos()
+      .filter((h) => h.clave !== 'aprobado')
+      .map((h, i) => {
+        const directo = h.clave === 'jefe' && !h.quien;
+        const etapas: Record<Hito['clave'], string> = {
+          enviada: 'Solicitud enviada',
+          visto: h.titulo,
+          jefe: h.titulo,
+          rrhh: 'Recursos Humanos (registro y archivo)',
+          aprobado: 'Permiso registrado',
+          cancelado: 'Cancelado por el solicitante',
+        };
+        let resultado = 'Pendiente';
+        if (h.clave === 'enviada') resultado = 'Enviada';
+        else if (directo) resultado = 'Directo a RR.HH.';
+        else if (h.estado === 'cortado') resultado = h.clave === 'cancelado' ? 'Cancelado' : 'Rechazado';
+        else if (h.estado === 'hecho') resultado = h.clave === 'rrhh' ? 'Registrado' : 'Conforme';
+        else if (h.estado === 'actual') resultado = h.clave === 'rrhh' ? 'Registra al firmar' : 'En revisión';
+        const aMano = h.clave === 'rrhh' && h.estado === 'actual';
+        return {
+          n: i + 1,
+          etapa: etapas[h.clave],
+          responsable: h.quien ? nombrePropio(h.quien) : '—',
+          cuando: aMano ? '____ / ____ / ________' : h.cuando && !directo ? fechaHora(h.cuando) : '—',
+          resultado,
+          fuerte: h.clave === 'rrhh' && h.estado === 'hecho',
+        };
+      }),
   );
 
   readonly diaCorto = diaCorto;
@@ -678,6 +692,8 @@ export class PermisoDetalle implements OnInit {
               desde,
               hasta,
               medioDia: p.medioDia ? '1' : '',
+              // Esta misma solicitud ya cuenta "en tramite": sin esto se descontaba dos veces (0 → -8 por 4 dias).
+              excluirId: String(p.id),
               ...(mio ? {} : { empleadoId: p.empleado.id }),
             })
             .catch(() => null)
@@ -918,9 +934,12 @@ export class PermisoDetalle implements OnInit {
         fecha: f(p.aprobadoJefeEn),
       });
     }
+    // Quien registra firma al archivar (ADR-099): va su nombre, como el del jefe antes de aprobar.
     casilleros.push({
       rol: 'Recursos Humanos',
-      nombre: p.aprobadoRrhhPor ? nombrePropio(this.nombre(p.aprobadoRrhhPor)) : '',
+      nombre: nombrePropio(
+        p.aprobadoRrhhPor ? this.nombre(p.aprobadoRrhhPor) : p.cadena.rrhh.map((r) => this.nombre(r)).join(' / '),
+      ),
       fecha: f(p.aprobadoRrhhEn),
     });
     return casilleros;
