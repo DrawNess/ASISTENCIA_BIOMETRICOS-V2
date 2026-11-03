@@ -17,15 +17,15 @@ adelantos) y el ADR-062 (los préstamos en cuotas).
 | Quién | Qué hace | Permiso |
 |---|---|---|
 | La persona | Pide, ve cuánto puede pedir y en qué está cada pedido. Cancela un pedido que todavía no se aprobó | "Pedir adelantos de sueldo". De fábrica lo tienen todos |
-| RRHH | Ve las solicitudes de todos, aprueba o rechaza, y responde lo que observa contabilidad | "Adelantos de sueldo de todos" y "Aprobar adelantos de sueldo" |
+| RRHH | Ve las solicitudes de todos, aprueba o rechaza, y responde lo que observa Tesorería | "Adelantos de sueldo de todos" y "Aprobar adelantos de sueldo" |
 | El admin | Ve las solicitudes, el tope y cuánto puede pedir cada uno. No aprueba | "Adelantos de sueldo de todos" |
-| Contabilidad | En el ERP, Gastos y Presupuestos → Solicitudes de pago: lo acepta, lo observa o lo rechaza (ADR-068) | En el ERP |
-| Tesorería | En el ERP, Tesorería y Cajas → Pagos → "Anticipos al personal": lo paga con el recibo firmado, y registra las devoluciones en efectivo | En el ERP |
+| Tesorería | En el ERP, Tesorería y Cajas → Pagos → RRHH → Anticipos y préstamos: lo paga con el recibo firmado (lo aprobado por RR.HH. llega directo, ADR-101), lo puede observar o rechazar, y registra las devoluciones en efectivo | En el ERP |
 
 - **Un jefe no ve** los adelantos de su gente.
 - **Nadie aprueba el suyo** ni responde por el suyo.
-- **Nadie lo hace todo solo:** RRHH decide si le corresponde, contabilidad
-  si se paga y Tesorería entrega la plata.
+- **Nadie lo hace todo solo:** RRHH decide si le corresponde y Tesorería
+  entrega la plata. Desde el 2026-11-03 (ADR-101) no pasa por contabilidad:
+  RR.HH. ya lo aprobó.
 - **Todos pueden pedir.** Para apagarlo a un rol o a una persona:
   Configuración → Permisos → "Pedir adelantos de sueldo".
 
@@ -66,19 +66,29 @@ adelantos) y el ADR-062 (los préstamos en cuotas).
   - "Descuentos por mandar": algo pagado sin mandar a la planilla del mes;
   - "Una boleta salió sin descontar": la boleta se confirmó sin la cuota.
   Los mismos avisos están arriba en Descuentos del mes.
-- **Cuando contabilidad observa** (p. ej. "falta la firma"), la solicitud lo
-  dice arriba en naranja. RRHH responde con "Responder a contabilidad": la
-  respuesta llega al ERP y vuelve a "Espera a Contabilidad". Si hay que
-  cambiar el monto o las cuotas, contabilidad lo rechaza y se pide de nuevo.
+- **Cuando Tesorería observa** (p. ej. "falta la firma"), la solicitud lo
+  dice arriba en naranja. RRHH responde con "Responder a Tesorería": la
+  respuesta llega al ERP y vuelve a "Espera a Tesorería". Si hay que
+  cambiar el monto o las cuotas, Tesorería lo rechaza y se pide de nuevo.
   Si lo vuelve a observar, se responde otra vez.
-- **El recibo:** cuando contabilidad lo acepta, la solicitud muestra
+- **El pago con su asiento (ADR-101):** el estado de cuenta anota el pago
+  con su comprobante (el CE del ERP), la caja o el banco y el Nº de la
+  transferencia; cada cuota descontada, con el asiento de la planilla (el
+  CT). Con un ERP que todavía no los da, queda el documento de pago
+  (ACC-PAY-…), y se completa solo cuando llegan. El detalle muestra también
+  la próxima cuota, como la da el ERP.
+- **En el celular,** "Ver el pago y las cuotas" en Solicitudes (y cualquier
+  aviso del anticipo) abre su pantalla: fecha, importe, caja o banco, Nº de
+  transacción, comprobante, cuotas descontadas, lo que falta y la próxima
+  cuota.
+- **El recibo:** desde que está en el ERP, la solicitud muestra
   "Imprimir recibo" (a la persona y a RRHH). La hoja trae el monto en
   números y en letras, las cuotas y la autorización de descuento, y espacio
   para el carnet y las firmas (el carnet vive en el ERP: va en blanco). Se
   firma al recibir la plata y Tesorería la adjunta al pago: sin adjunto, el
   ERP no deja pagar un anticipo.
 - **Avisos de cada movimiento de plata (ADR-068):**
-  - la persona recibe uno cuando contabilidad le paga, cuando se le
+  - la persona recibe uno cuando Tesorería le paga, cuando se le
     descuenta una cuota y cuando devuelve en caja, con lo que le queda por
     devolver. Si le avisan un pago que no recibió, tiene que decírselo a
     RR.HH.;
@@ -116,10 +126,10 @@ adelantos) y el ADR-062 (los préstamos en cuotas).
 |---|---|---|
 | Pedido, espera a RRHH | La persona lo pidió | La persona (o lo cancela) |
 | Aprobado, falta pagar | RRHH lo aprobó | RRHH |
-| Espera a Contabilidad / Observado por Contabilidad / Aceptado, falta pagar | Lo que decidió contabilidad en el ERP (ADR-068); la nota se ve en el detalle | Contabilidad, en el ERP |
-| Observado → Espera a Contabilidad | RRHH respondió la observación desde la solicitud; la respuesta llega al ERP | RRHH, en la app |
-| Rechazado por Contabilidad | Contabilidad lo rechazó con un motivo: queda anulado | Contabilidad, en el ERP |
-| Pagado, falta descontar | Finanzas lo pagó | El ERP, o RRHH a mano sin ERP |
+| Espera a Tesorería / Observado por Tesorería | Ya está en el ERP para pagar, o Tesorería lo observó (ADR-068, ADR-101); la nota se ve en el detalle | Tesorería, en el ERP |
+| Observado → Espera a Tesorería | RRHH respondió la observación desde la solicitud; la respuesta llega al ERP | RRHH, en la app |
+| Rechazado por Tesorería | Tesorería lo rechazó con un motivo: queda anulado | Tesorería, en el ERP |
+| Pagado, falta descontar | Tesorería lo pagó | El ERP, o RRHH a mano sin ERP |
 | Descontado | Ya se devolvió todo | El ERP, o RRHH a mano sin ERP |
 | Rechazado | RRHH lo rechazó, con el motivo | RRHH |
 | Cancelado | La persona lo canceló antes de que se apruebe | La persona |
@@ -130,7 +140,7 @@ adelantos) y el ADR-062 (los préstamos en cuotas).
   - al aprobarlo, la app lo crea confirmado en el ERP como "Adelanto de
     empleado", marcado "descontar del sueldo", con el motivo y quién lo
     aprobó;
-  - Finanzas lo paga desde ahí;
+  - Tesorería lo paga desde ahí, sin pasar por contabilidad (ADR-101);
   - la app lee si ya se pagó y si ya se descontó. Eso no se marca a mano.
 - **Sin el ERP:** RRHH marca "pagado" y "descontado" en la lista.
 - **Avisos en la campana:**
@@ -139,6 +149,10 @@ adelantos) y el ADR-062 (los préstamos en cuotas).
 
 ## En el ERP y en la contabilidad
 
+> **Desde el 2026-11-03 (ADR-101)** lo aprobado por RR.HH. va directo a
+> Tesorería: **Tesorería y Cajas → Pagos → RRHH → Anticipos y préstamos**. Ya
+> no pasa por Gastos y Presupuestos → Solicitudes de pago.
+>
 > **Desde el 2026-10-10 (ADR-068)** contabilidad acepta y paga desde la app
 > del ERP: **Gastos y Presupuestos → Solicitudes de pago**. El adelanto va a
 > **1010211002 ANTICIPO DE SUELDOS Y SALARIOS** y el préstamo a **1010205001

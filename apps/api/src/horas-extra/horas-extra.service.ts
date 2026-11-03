@@ -253,6 +253,8 @@ export class HorasExtraService {
   }
 
   async mias(u: UsuarioSesion): Promise<HoraExtraDto[]> {
+    // Una cuenta sin empleado (RR.HH., admin) no tiene horas propias: lista vacia, no error.
+    if (!u.empleadoId) return [];
     const empleadoId = this.exigirEmpleado(u);
     const filas = await this.prisma.client.horaExtra.findMany({
       where: { empleadoId },

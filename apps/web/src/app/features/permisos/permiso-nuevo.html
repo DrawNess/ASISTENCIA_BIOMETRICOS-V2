@@ -215,8 +215,8 @@
                 }
                 @if (planCuotas(); as pc) {
                   <span class="pn-ayuda">
-                    {{ pc.n }} cuotas de <strong>{{ bs(pc.cuota) }}</strong>@if (pc.ultima !== pc.cuota) { (la última {{ bs(pc.ultima) }}) }, una por
-                    mes desde la planilla del mes en que se pague.
+                    {{ pc.n }} cuotas de <strong>{{ bs(pc.cuota) }}</strong>@if (pc.ultima !== pc.cuota) {<span> (la última {{ bs(pc.ultima) }})</span>}, una
+                    por mes desde la planilla del mes en que se pague.
                   </span>
                 }
               } @else {
@@ -494,7 +494,13 @@
           ></textarea>
           <div class="pn-ta-pie">
             <span class="pn-ayuda"
-              >Sé específico: qué, dónde y por qué no se puede hacer fuera del horario.</span
+              >{{
+                esDinero()
+                  ? 'Cuenta para qué lo necesitas: lo lee RR.HH. al aprobar.'
+                  : esHorasExtra()
+                    ? 'Cuenta qué hiciste en esas horas y quién te lo pidió.'
+                    : 'Sé específico: qué, dónde y por qué no se puede hacer fuera del horario.'
+              }}</span
             >
             <span class="pn-ayuda pm-num"
               >{{ largoMotivo() }} {{ largoMotivo() === 1 ? 'carácter' : 'caracteres' }}</span
@@ -549,7 +555,7 @@
             <div class="pn-eslabon">
               <span class="pn-cn">2</span>
               <span class="pn-rh" aria-hidden="true">Bs</span>
-              <span class="pn-eslabon-texto"><strong>Contabilidad y Tesorería</strong><span class="pm-muted">Lo aceptan y lo pagan; se descuenta del sueldo</span></span>
+              <span class="pn-eslabon-texto"><strong>Tesorería</strong><span class="pm-muted">Lo paga; se descuenta del sueldo</span></span>
             </div>
           </div>
         } @else if (esHorasExtra()) {

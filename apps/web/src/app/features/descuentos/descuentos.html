@@ -69,7 +69,7 @@
         <span>3</span>
         <div>
           <strong>Mandar a la planilla del ERP</strong>
-          <span class="pm-muted">Cada concepto va a la boleta de esa persona. Contabilidad arma y confirma la planilla en el ERP; a una boleta confirmada ya no entra nada.</span>
+          <span class="pm-muted">Cada concepto va a la boleta de esa persona. RR.HH. arma y confirma la planilla en el ERP (RRHH → Nómina); a una boleta confirmada ya no entra nada.</span>
         </div>
       </li>
     </ol>
@@ -391,7 +391,7 @@
         } @else if (p.boleta; as b) {
           {{ b.confirmada ? 'Boleta confirmada en el ERP: ya no cambia.' : 'Boleta en borrador: recibe lo que se mande.' }} <span class="dc-gris">({{ b.nombre }})</span>
         } @else {
-          Sin boleta todavía: contabilidad arma la planilla en el ERP.
+          Sin boleta todavía: RR.HH. arma la planilla en el ERP (RRHH → Nómina).
         }
       </p>
     </div>

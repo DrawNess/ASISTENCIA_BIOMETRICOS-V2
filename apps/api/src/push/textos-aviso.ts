@@ -64,6 +64,8 @@ export function textoDeAviso(plantilla: string, payload: unknown): TextoAviso {
   const titulo = s('titulo') ?? '';
   const permisos = '/registro/permisos';
   const bandeja = '/registro/permisos?tab=equipo';
+  // Un anticipo o préstamo abre su detalle en la app: el pago y las cuotas (ADR-101).
+  const adelanto = s('adelantoId') ? `/registro/adelanto/${s('adelantoId')}` : permisos;
   const agenda = '/agenda';
   const anuncio = s('anuncioId') ? `/anuncios?id=${s('anuncioId')}` : '/anuncios';
   const fecha = s('fecha');
@@ -123,29 +125,31 @@ export function textoDeAviso(plantilla: string, payload: unknown): TextoAviso {
     case 'adelanto_pendiente':
       return t('Anticipo por aprobar', `${de} pide un anticipo o un préstamo.`, bandeja);
     case 'adelanto_aprobado':
-      return t('Anticipo aprobado', 'RR.HH. aprobó tu pedido. Lo revisa contabilidad y lo paga Tesorería.', permisos);
+      return t('Anticipo aprobado', 'RR.HH. aprobó tu pedido. Ahora lo paga Tesorería.', adelanto);
     case 'adelanto_rechazado':
-      return t('Anticipo rechazado', 'RR.HH. rechazó tu pedido. Mira el motivo.', permisos);
+      return t('Anticipo rechazado', 'RR.HH. rechazó tu pedido. Mira el motivo.', adelanto);
     case 'adelanto_contabilidad': {
-      const nota = s('nota') ? `: "${s('nota')}"` : '';
+      // Sin el punto final de la nota: la frase sigue despues de las comillas.
+      const nota = s('nota') ? `: "${s('nota')!.replace(/[.\s]+$/, '')}"` : '';
       const estado = s('estado');
+      // Lo aprobado por RR.HH. va directo a Tesoreria (ADR-101); "Aprobado" queda para los avisos de antes.
       const cuerpo =
         estado === 'Aprobado'
-          ? 'Contabilidad aceptó el anticipo o préstamo: falta el pago.'
+          ? 'Ya está aprobado para pagar: falta el pago en Tesorería.'
           : estado === 'Observado'
-            ? `Contabilidad lo observó${nota}.`
-            : `Contabilidad lo rechazó${nota}.`;
-      return t('Contabilidad y tu anticipo', cuerpo, permisos);
+            ? `Tesorería lo observó${nota}.`
+            : `Tesorería lo rechazó${nota}.`;
+      return t('Tesorería y tu anticipo', cuerpo, adelanto);
     }
     case 'adelanto_movimiento': {
       const monto = s('monto') ?? '';
       const cuerpo =
         tipoCrudo === 'pago'
-          ? `Contabilidad te pagó ${monto}. Si no lo recibiste, avisa a RR.HH.`
+          ? `Tesorería te pagó ${monto}${s('desde') ? ` desde ${s('desde')}` : ''}${s('referencia') ? ` (Nº ${s('referencia')})` : ''}. Si no lo recibiste, avisa a RR.HH.`
           : tipoCrudo === 'devolucion'
             ? `Se registró tu devolución de ${monto}.`
             : `Se descontaron ${monto} de tu boleta de ${s('mesTexto') ?? 'este mes'}.`;
-      return t('Tu anticipo o préstamo', cuerpo, permisos);
+      return t('Tu anticipo o préstamo', cuerpo, adelanto);
     }
     case 'hora_extra_pendiente':
       return t('Horas extra por aprobar', `${de} pide el pago de ${horas} del ${fecha ? diaMes(fecha) : 'un día'}. Se aprueban en la web.`, null);

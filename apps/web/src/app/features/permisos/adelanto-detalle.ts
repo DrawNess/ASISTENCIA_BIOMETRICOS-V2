@@ -9,7 +9,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { ApiService } from '../../core/api.service';
 import { Avatar } from '../../core/avatar';
 import { bs, estiloAdelanto, montoTexto, pillAdelanto, type AdelantoDto } from './adelanto-vista';
-import { diaMesHora } from './permiso-vista';
+import { diaMes, diaMesHora } from './permiso-vista';
 
 /** GET /adelantos/:id */
 interface DetalleAdelanto extends Omit<AdelantoDto, 'debe' | 'limite'> {
@@ -24,6 +24,8 @@ interface DetalleAdelanto extends Omit<AdelantoDto, 'debe' | 'limite'> {
       monto: number;
       mes: string | null;
       documento: string | null;
+      /** El asiento del ERP (ADR-101): CE o CI del pago o la devolución, CT de la planilla. */
+      comprobante: string | null;
       detalle: string | null;
       efecto: number;
       saldo: number;
@@ -42,13 +44,17 @@ interface DetalleAdelanto extends Omit<AdelantoDto, 'debe' | 'limite'> {
     cancelar: boolean;
     marcarPagado: boolean;
     marcarDescontado: boolean;
-    /** RR.HH. responde lo que observó contabilidad (ADR-068). */
+    /** RR.HH. responde lo que observó Tesorería (ADR-068, ADR-101). */
     responder: boolean;
     /** El recibo para firmar al recibir la plata. */
     recibo: boolean;
   };
   /** Lo que el recibo necesita de la ficha; el carnet va en blanco (vive en el ERP). */
   recibo: { pin: string; sucursal: string; cargo: string | null; montoLetras: string } | null;
+  /** El pago de Tesorería con su asiento (ADR-101); null mientras no se pague. */
+  pago: { fecha: string; monto: number; documento: string | null; comprobante: string | null; desde: string | null; referencia: string | null } | null;
+  /** La próxima cuota por descontar, como la da el ERP; null sin saldo. */
+  proximaCuota: { mes: string; monto: number } | null;
 }
 
 interface Hito {
@@ -74,11 +80,11 @@ const ESTADO_ERP: Record<string, string> = {
 
 /**
  * Un anticipo o préstamo en Solicitudes (ADR-063), con el diseño del detalle
- * de permisos: el recorrido (pedido, RR.HH., contabilidad, pagado,
- * descontado), el motivo, lo que se descontó en cada planilla y, para RR.HH.,
- * si entra en el tope. RR.HH. responde aquí lo que observó contabilidad, y
- * cuando ya se puede pagar sale el recibo que se firma al recibir la plata
- * (ADR-068).
+ * de permisos: el recorrido (pedido, RR.HH., pagado por Tesorería con su
+ * asiento, descontado), el motivo, lo que se descontó en cada planilla y, para
+ * RR.HH., si entra en el tope. Lo aprobado por RR.HH. va directo a Tesorería
+ * (ADR-101); si lo observa, RR.HH. responde aquí, y desde que está en el ERP
+ * sale el recibo que se firma al recibir la plata (ADR-068).
  */
 @Component({
   selector: 'app-adelanto-detalle',
@@ -128,39 +134,37 @@ export class AdelantoDetalle implements OnInit {
         ? { titulo: 'RR.HH.', quien: 'Lo revisa', cuando: 'Esperando', estado: 'actual' }
         : { titulo: 'Aprobado', quien: a.resueltoPor ?? 'RR.HH.', cuando: resuelto, estado: 'hecho' },
     );
-    // Contabilidad lo acepta, lo observa o lo rechaza en el ERP antes de pagarlo (ADR-068)
+    // Lo aprobado va directo a Tesorería (ADR-101); si lo observa o lo rechaza en el ERP, queda en el camino (ADR-068)
     const c = a.erp?.contabilidad;
     if (a.estado === 'anulado') {
       hitos.push(
         c === 'Rechazado'
-          ? { titulo: 'Rechazado', quien: 'Contabilidad', cuando: '', estado: 'cortado', detalle: a.erp?.nota ?? undefined }
+          ? { titulo: 'Rechazado', quien: 'Tesorería', cuando: '', estado: 'cortado', detalle: a.erp?.nota ?? undefined }
           : { titulo: 'Anulado', quien: 'En el ERP', cuando: '', estado: 'cortado' },
       );
       return hitos;
     }
     const pagado = a.estado === 'pagado' || a.estado === 'descontado';
+    const observado = c === 'Observado';
     const r = a.erp?.respuesta;
     if (c && !pagado) {
       // Lo observó y RR.HH. ya respondió: la observación y la respuesta quedan en el camino
-      if (c === 'Por aprobar' && r) {
+      if (!observado && r) {
         hitos.push(
-          { titulo: 'Observado', quien: 'Contabilidad', cuando: '', estado: 'hecho', detalle: a.erp?.nota ?? undefined },
+          { titulo: 'Observado', quien: 'Tesorería', cuando: '', estado: 'hecho', detalle: a.erp?.nota ?? undefined },
           { titulo: 'Respondido', quien: r.por, cuando: r.en ? diaMesHora(r.en) : '', estado: 'hecho', detalle: r.texto },
         );
       }
-      hitos.push(
-        c === 'Aprobado'
-          ? { titulo: 'Aceptado', quien: 'Contabilidad', cuando: '', estado: 'hecho' }
-          : c === 'Observado'
-            ? { titulo: 'Observado', quien: 'Contabilidad', cuando: 'Responde RR.HH.', estado: 'actual', detalle: a.erp?.nota ?? undefined }
-            : { titulo: 'Contabilidad', quien: r ? 'Lo revisa de nuevo' : 'Lo revisa', cuando: 'Esperando', estado: 'actual' },
-      );
+      if (observado) hitos.push({ titulo: 'Observado', quien: 'Tesorería', cuando: 'Responde RR.HH.', estado: 'actual', detalle: a.erp?.nota ?? undefined });
     }
+    // El pago con su asiento (ADR-101): el comprobante, o el documento de pago si el ERP no lo da. El ERP da solo el día.
+    const pago = a.cuenta.filas.find((m) => m.tipo === 'pago');
+    const asiento = pago?.comprobante ?? pago?.documento;
     hitos.push({
       titulo: 'Pagado',
-      quien: a.erp?.documento ? `Tesorería · ${a.erp.documento}` : 'Tesorería',
-      cuando: pagado ? (a.pagadoEn ? diaMesHora(a.pagadoEn) : 'Pagado') : a.estado === 'aprobado' && (!c || c === 'Aprobado') ? 'Falta pagar' : '',
-      estado: pagado ? 'hecho' : a.estado === 'aprobado' && (!c || c === 'Aprobado') ? 'actual' : 'pendiente',
+      quien: pagado && asiento ? `Tesorería · ${asiento}` : 'Tesorería',
+      cuando: pagado ? (a.pagadoEn ? diaMes(a.pagadoEn) : 'Pagado') : a.estado === 'aprobado' && !observado ? 'Falta pagar' : '',
+      estado: pagado ? 'hecho' : a.estado === 'aprobado' && !observado ? 'actual' : 'pendiente',
     });
     hitos.push({
       titulo: 'Descontado',
@@ -197,6 +201,11 @@ export class AdelantoDetalle implements OnInit {
   mes(m: string): string {
     const [a, n] = m.split('-').map(Number) as [number, number];
     return `${MESES[n - 1]} ${a}`;
+  }
+
+  /** La nota de Tesorería sin su punto final: la frase sigue después de las comillas. */
+  notaSinPunto(): string {
+    return (this.a()?.erp?.nota ?? 'sin nota').replace(/[.\s]+$/, '');
   }
 
   textoErp(): string {
@@ -261,10 +270,10 @@ export class AdelantoDetalle implements OnInit {
 
   async responder(): Promise<void> {
     if (this.respuesta().trim().length < 5) {
-      this.toast.add({ severity: 'warn', summary: 'Escribe la respuesta para contabilidad' });
+      this.toast.add({ severity: 'warn', summary: 'Escribe la respuesta para Tesorería' });
       return;
     }
-    await this.accion('responder', { respuesta: this.respuesta().trim() }, 'Respuesta enviada a contabilidad');
+    await this.accion('responder', { respuesta: this.respuesta().trim() }, 'Respuesta enviada a Tesorería');
     if (this.a()?.erp?.contabilidad !== 'Observado') this.respondiendo.set(false);
   }
 
@@ -283,11 +292,11 @@ export class AdelantoDetalle implements OnInit {
     return a.cuotas > 1 ? `Préstamo al personal en ${a.cuotas} cuotas mensuales` : 'Anticipo de sueldo';
   }
 
-  /** La fila "Contabilidad" del recibo. */
+  /** La fila "ERP" del recibo: lo aprobado va directo a Tesorería (ADR-101). */
   textoContabilidad(a: DetalleAdelanto): string {
     if (!a.erp?.documento) return 'Sin ERP: lo marca RR.HH.';
-    if (a.estado === 'aprobado') return `Aceptado en el ERP (${a.erp.documento})`;
-    return `Aceptado y pagado en el ERP (${a.erp.documento}): copia`;
+    if (a.estado === 'aprobado') return `En Tesorería para pagar (${a.erp.documento})`;
+    return `Pagado por Tesorería (${a.erp.documento}): copia`;
   }
 
   /** Cómo se descuenta, en palabras del recibo. */

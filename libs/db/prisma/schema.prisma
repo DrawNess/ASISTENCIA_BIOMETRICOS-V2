@@ -1046,6 +1046,9 @@ model Adelanto {
   rrhhRespuesta       String?        @map("rrhh_respuesta")
   rrhhRespuestaEn     DateTime?      @map("rrhh_respuesta_en") @db.Timestamptz(6)
   rrhhRespuestaPorId  Int?           @map("rrhh_respuesta_por_id")
+  /// La proxima cuota por descontar, como la da el ERP (ADR-101): 'AAAA-MM' y su monto; null sin saldo o sin ERP
+  proximaCuotaMes     String?        @map("proxima_cuota_mes")
+  proximaCuotaMonto   Decimal?       @map("proxima_cuota_monto") @db.Decimal(12, 2)
 
   empresa          Empresa              @relation(fields: [empresaId], references: [id])
   empleado         Empleado             @relation(fields: [empleadoId], references: [id])
@@ -1075,8 +1078,14 @@ model AdelantoMovimiento {
   monto      Decimal  @db.Decimal(12, 2)
   /// La planilla ('YYYY-MM') de una cuota
   mes        String?
-  /// El documento del ERP: el adelanto, el Salario Adicional o la boleta
+  /// El documento del ERP: el adelanto, el pago, el Salario Adicional o la boleta
   documento  String?
+  /// El asiento del ERP (ADR-101): el comprobante del pago o de la devolucion (CE, CI) o de la planilla (CT)
+  comprobante String?
+  /// El pago: la caja o el banco de donde salio (ADR-101)
+  desde      String?
+  /// El pago: el Nº de la transferencia o del cheque (ADR-101)
+  referencia String?
   detalle    String?
   creado     DateTime @default(now()) @db.Timestamptz(6)
 

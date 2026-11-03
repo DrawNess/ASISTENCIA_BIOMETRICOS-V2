@@ -201,7 +201,7 @@ import {
             } @else if (p.boleta; as b) {
               {{ b.confirmada ? 'Boleta confirmada en el ERP: ya no cambia.' : 'Boleta en borrador: recibe lo que se mande.' }} <span class="pf-gris">({{ b.nombre }})</span>
             } @else {
-              Sin boleta todavía: contabilidad arma la planilla en el ERP.
+              Sin boleta todavía: RR.HH. arma la planilla en el ERP (RRHH → Nómina).
             }
           </p>
         </section>

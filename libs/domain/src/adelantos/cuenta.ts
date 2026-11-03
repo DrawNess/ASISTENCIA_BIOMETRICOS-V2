@@ -13,6 +13,11 @@ export interface Movimiento {
   monto: number;
   mes?: string | null;
   documento?: string | null;
+  /** El asiento del ERP (ADR-101): CE o CI del pago o la devolución, CT de la planilla. */
+  comprobante?: string | null;
+  /** El pago: la caja o el banco, y el Nº de la transferencia (ADR-101). */
+  desde?: string | null;
+  referencia?: string | null;
   detalle?: string | null;
 }
 
@@ -38,8 +43,14 @@ const centavos = (n: number) => Math.round(n * 100 + Number.EPSILON * Math.sign(
 /** Que hace cada movimiento con lo que se debe. */
 const SIGNO: Record<TipoMovimiento, number> = { pago: 1, cuota_descontada: -1, devolucion: -1, cuota_mandada: 0, cuota_fuera: 0 };
 
-export function estadoDeCuenta(movimientos: readonly Movimiento[]): EstadoDeCuenta {
-  const orden = [...movimientos].sort((a, b) => a.fecha.localeCompare(b.fecha) || ORDEN[a.tipo] - ORDEN[b.tipo]);
+export function estadoDeCuenta(movimientos: readonly Movimiento[], zona = 'America/La_Paz'): EstadoDeCuenta {
+  // Por dia de la empresa: el pago del ERP llega sin hora (se anota a mediodia) y una cuota mandada esa
+  // misma mañana no puede ir antes que el pago.
+  const dia = new Intl.DateTimeFormat('en-CA', { timeZone: zona, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const diaDe = (iso: string) => dia.format(new Date(iso));
+  const orden = [...movimientos].sort(
+    (a, b) => diaDe(a.fecha).localeCompare(diaDe(b.fecha)) || ORDEN[a.tipo] - ORDEN[b.tipo] || a.fecha.localeCompare(b.fecha),
+  );
   let saldo = 0;
   const filas: FilaCuenta[] = orden.map((m) => {
     const efecto = centavos(SIGNO[m.tipo] * m.monto);

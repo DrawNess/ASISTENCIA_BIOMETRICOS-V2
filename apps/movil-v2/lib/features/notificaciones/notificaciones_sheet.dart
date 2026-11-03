@@ -27,6 +27,9 @@ String _cumple(List<String> nombres) {
   return 'Hoy cumplen años ${nombres.sublist(0, nombres.length - 1).join(', ')} y ${nombres.last}.';
 }
 
+/// Una nota sin su punto final: la frase sigue después de las comillas.
+String sinPunto(String t) => t.replaceAll(RegExp(r'[.\s]+$'), '');
+
 /// Texto, color y destino de cada aviso, por plantilla (docs/30, seccion 8).
 ({String titulo, String detalle, Color color, String? ruta}) avisoDe(Notificacion n) {
   final p = n.payload;
@@ -37,6 +40,8 @@ String _cumple(List<String> nombres) {
   final bandeja = '/registro/permisos?tab=equipo';
   final agenda = p['eventoId'] != null ? '/agenda' : '/agenda';
   final anuncio = p['anuncioId'] != null ? '/anuncios?id=${entero(p['anuncioId'])}' : '/anuncios';
+  // Un anticipo o préstamo abre su detalle: el pago y las cuotas (ADR-101).
+  final adelanto = p['adelantoId'] != null ? '/registro/adelanto/${entero(p['adelantoId'])}' : permisos;
   return switch (n.plantilla) {
     'permiso_pendiente' => (titulo: 'Permiso por aprobar', detalle: '$de pide ${tipo ?? 'un permiso'}.', color: AppColors.ora, ruta: bandeja),
     'recordar_marcar' => (titulo: 'Recuerda marcar', detalle: '$de te recuerda marcar tu asistencia de hoy.', color: AppColors.ora, ruta: '/registro/asistencia'),
@@ -65,27 +70,28 @@ String _cumple(List<String> nombres) {
     'permiso_aprobado' => (titulo: 'Permiso aprobado', detalle: 'Tu solicitud${tipo != null ? ' de $tipo' : ''} fue aprobada y ya vale. Cuando RR.HH. la confirme, firmas la hoja.', color: AppColors.grn, ruta: permisos),
     'permiso_rechazado' => (titulo: 'Permiso rechazado', detalle: 'Tu solicitud${tipo != null ? ' de $tipo' : ''} fue rechazada. Mira el motivo.', color: AppColors.ora, ruta: permisos),
     'adelanto_pendiente' => (titulo: 'Anticipo por aprobar', detalle: '$de pide un anticipo o un préstamo.', color: AppColors.ora, ruta: bandeja),
-    'adelanto_aprobado' => (titulo: 'Anticipo aprobado', detalle: 'RR.HH. aprobó tu pedido. Lo revisa contabilidad y lo paga Tesorería.', color: AppColors.grn, ruta: permisos),
-    'adelanto_rechazado' => (titulo: 'Anticipo rechazado', detalle: 'RR.HH. rechazó tu pedido. Mira el motivo.', color: AppColors.ora, ruta: permisos),
+    'adelanto_aprobado' => (titulo: 'Anticipo aprobado', detalle: 'RR.HH. aprobó tu pedido. Ahora lo paga Tesorería.', color: AppColors.grn, ruta: adelanto),
+    'adelanto_rechazado' => (titulo: 'Anticipo rechazado', detalle: 'RR.HH. rechazó tu pedido. Mira el motivo.', color: AppColors.ora, ruta: adelanto),
+    // Lo aprobado por RR.HH. va directo a Tesorería (ADR-101); "Aprobado" queda para los avisos de antes.
     'adelanto_contabilidad' => (
-      titulo: 'Contabilidad y tu anticipo',
+      titulo: 'Tesorería y tu anticipo',
       detalle: switch (s('estado')) {
-        'Aprobado' => 'Contabilidad aceptó el anticipo o préstamo: falta el pago.',
-        'Observado' => 'Contabilidad lo observó${s('nota') != null ? ': "${s('nota')}"' : ''}.',
-        _ => 'Contabilidad lo rechazó${s('nota') != null ? ': "${s('nota')}"' : ''}.',
+        'Aprobado' => 'Ya está aprobado para pagar: falta el pago en Tesorería.',
+        'Observado' => 'Tesorería lo observó${s('nota') != null ? ': "${sinPunto(s('nota')!)}"' : ''}.',
+        _ => 'Tesorería lo rechazó${s('nota') != null ? ': "${sinPunto(s('nota')!)}"' : ''}.',
       },
       color: AppColors.blue,
-      ruta: permisos,
+      ruta: adelanto,
     ),
     'adelanto_movimiento' => (
       titulo: 'Tu anticipo o préstamo',
       detalle: switch (s('tipo')) {
-        'pago' => 'Contabilidad te pagó ${s('monto') ?? ''}. Si no lo recibiste, avisa a RR.HH.',
+        'pago' => 'Tesorería te pagó ${s('monto') ?? ''}${s('desde') != null ? ' desde ${s('desde')}' : ''}${s('referencia') != null ? ' (Nº ${s('referencia')})' : ''}. Si no lo recibiste, avisa a RR.HH.',
         'devolucion' => 'Se registró tu devolución de ${s('monto') ?? ''}.',
         _ => 'Se descontaron ${s('monto') ?? ''} de tu boleta de ${s('mesTexto') ?? 'este mes'}.',
       },
       color: AppColors.grn,
-      ruta: permisos,
+      ruta: adelanto,
     ),
     'hora_extra_pendiente' => (titulo: 'Horas extra por aprobar', detalle: '$de pide el pago de ${_horas(p)} del ${s('fecha') != null ? diaMes(s('fecha')!) : 'un día'}. Se aprueban en la web.', color: AppColors.ora, ruta: null),
     'hora_extra_autorizada' => (titulo: 'Horas extra autorizadas por tu jefe', detalle: 'Tu jefe autorizó ${_horas(p)} del ${s('fecha') != null ? diaMes(s('fecha')!) : 'día que pediste'}. Ahora las aprueba RR.HH.', color: AppColors.blue, ruta: permisos),

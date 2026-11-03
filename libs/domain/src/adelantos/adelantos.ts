@@ -29,14 +29,14 @@ export const ESTADOS_ADELANTO: Record<EstadoAdelanto, string> = {
 };
 
 /**
- * El estado en palabras, con lo que dijo contabilidad en el ERP mientras falta
- * pagar (ADR-068). Sin esa decision, el de siempre.
+ * El estado en palabras, con lo que dijo el ERP mientras falta pagar (ADR-068).
+ * Lo aprobado por RR.HH. va directo a Tesoreria (ADR-101): ya en el ERP, espera
+ * su pago, salvo que Tesoreria lo observe o lo rechace. Sin ERP, el de siempre.
  */
 export function estadoAdelantoTexto(estado: EstadoAdelanto, contabilidad?: string | null): string {
-  if (estado === 'aprobado' && contabilidad === 'Por aprobar') return 'Espera a Contabilidad';
-  if (estado === 'aprobado' && contabilidad === 'Observado') return 'Observado por Contabilidad';
-  if (estado === 'aprobado' && contabilidad === 'Aprobado') return 'Aceptado, falta pagar';
-  if (estado === 'anulado' && contabilidad === 'Rechazado') return 'Rechazado por Contabilidad';
+  if (estado === 'aprobado' && contabilidad === 'Observado') return 'Observado por Tesorería';
+  if (estado === 'aprobado' && contabilidad) return 'Espera a Tesorería';
+  if (estado === 'anulado' && contabilidad === 'Rechazado') return 'Rechazado por Tesorería';
   return ESTADOS_ADELANTO[estado];
 }
 

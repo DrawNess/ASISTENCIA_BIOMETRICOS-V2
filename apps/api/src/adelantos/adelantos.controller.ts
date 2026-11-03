@@ -14,7 +14,7 @@ const pedidoSchema = z.object({
 });
 const rechazoSchema = z.object({ motivo: z.string().trim().min(3, 'Escribe por qué se rechaza').max(500) });
 const marcaSchema = z.object({ estado: z.enum(['pagado', 'descontado']) });
-const respuestaSchema = z.object({ respuesta: z.string().trim().min(5, 'Escribe la respuesta para contabilidad').max(1000) });
+const respuestaSchema = z.object({ respuesta: z.string().trim().min(5, 'Escribe la respuesta para Tesorería').max(1000) });
 const filtroSchema = z.object({
   estado: z.enum(['solicitado', 'aprobado', 'pagado', 'descontado', 'rechazado', 'cancelado', 'anulado']).optional(),
 });
@@ -70,7 +70,7 @@ export class AdelantosController {
     return this.adelantos.rechazar(u, id, parse(rechazoSchema, body).motivo);
   }
 
-  /** RRHH responde lo que contabilidad observo en el ERP (ADR-068). */
+  /** RRHH responde lo que Tesoreria observo en el ERP (ADR-068, ADR-101). */
   @Post(':id/responder')
   @HttpCode(200)
   responder(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number, @Body() body: unknown) {

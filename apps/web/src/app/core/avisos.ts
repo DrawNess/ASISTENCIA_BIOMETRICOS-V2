@@ -13,6 +13,7 @@ export interface NotifPayload {
   via?: string;
   /** El permiso del aviso y sus fechas (ADR-099). */
   permisoId?: number;
+  /** El primer día de un permiso; en el pago de un anticipo (ADR-101), la caja o el banco. */
   desde?: string;
   hasta?: string;
   inicia?: string;
@@ -49,10 +50,12 @@ export interface NotifPayload {
   nombre?: string | null;
   /** Quien hizo algo; en permiso_anulado, 'cancelado' (el solicitante) o 'rrhh' (no lo registró). */
   por?: string;
-  /** Lo que escribió contabilidad al observar o rechazar un anticipo (ADR-068). */
+  /** Lo que escribió Tesorería al observar o rechazar un anticipo (ADR-068, ADR-101). */
   nota?: string | null;
   /** Avisos de plata (ADR-068): lo que queda por devolver y lo que no cuadra. */
   debe?: string;
+  /** El pago de Tesorería (ADR-101): el Nº de la transferencia (la caja o el banco va en `desde`). */
+  referencia?: string | null;
   saldado?: boolean;
   esperado?: string;
   pagado?: string;
@@ -146,15 +149,16 @@ const AVISOS: Record<
         : 'Hay un anticipo esperando aprobación.',
     ruta: rutaAdelanto,
   },
-  // Lo que decidió contabilidad en el ERP antes de pagar (ADR-068)
+  // Lo que dijo el ERP antes de pagar (ADR-068). Lo aprobado por RR.HH. va directo a Tesorería
+  // (ADR-101): "Aprobado" queda para los avisos de antes.
   adelanto_contabilidad: {
-    titulo: 'Contabilidad y tu anticipo',
+    titulo: 'Tesorería y tu anticipo',
     detalle: (p) =>
       p.estado === 'Aprobado'
-        ? 'Contabilidad aceptó el anticipo o préstamo: falta el pago.'
+        ? 'Ya está aprobado para pagar: falta el pago en Tesorería.'
         : p.estado === 'Observado'
-          ? `Contabilidad observó el anticipo o préstamo${p.nota ? `: "${p.nota}"` : ''}.`
-          : `Contabilidad rechazó el anticipo o préstamo${p.nota ? `: "${p.nota}"` : ''}. Quedó anulado.`,
+          ? `Tesorería observó el anticipo o préstamo${p.nota ? `: "${p.nota.replace(/[.\s]+$/, '')}"` : ''}.`
+          : `Tesorería rechazó el anticipo o préstamo${p.nota ? `: "${p.nota.replace(/[.\s]+$/, '')}"` : ''}. Quedó anulado.`,
     ruta: rutaAdelanto,
   },
   // Cada movimiento de plata que se ve en el ERP (ADR-068): a la persona y a RRHH
@@ -167,7 +171,7 @@ const AVISOS: Record<
           ? ` Te quedan ${p.debe} por devolver.`
           : '';
       if (p.tipo === 'pago')
-        return `Contabilidad te pagó ${queAdelanto(p)} de ${p.monto ?? ''}. Si no lo recibiste, avisa a RR.HH.`;
+        return `Tesorería te pagó ${queAdelanto(p)} de ${p.monto ?? ''}${p.desde ? ` desde ${p.desde}` : ''}${p.referencia ? ` (Nº ${p.referencia})` : ''}. Si no lo recibiste, avisa a RR.HH.`;
       if (p.tipo === 'devolucion')
         return `Se registró tu devolución de ${p.monto ?? ''} en caja o banco.${queda}`;
       return `Se descontaron ${p.monto ?? ''} de tu boleta de ${p.mesTexto ?? 'este mes'}.${queda}`;
@@ -178,7 +182,7 @@ const AVISOS: Record<
     titulo: 'Anticipos y préstamos',
     detalle: (p) => {
       if (p.tipo === 'pago')
-        return `Contabilidad pagó ${queAdelanto(p)} de ${p.de ?? 'alguien'}: ${p.monto ?? ''}.`;
+        return `Tesorería pagó ${queAdelanto(p)} de ${p.de ?? 'alguien'}: ${p.monto ?? ''}.`;
       if (p.tipo === 'devolucion')
         return `${p.de ?? 'Alguien'} devolvió ${p.monto ?? ''} de ${queAdelanto(p)} en caja o banco.`;
       if (p.cantidad === 1)
@@ -197,13 +201,13 @@ const AVISOS: Record<
     titulo: 'Un anticipo no coincide con el ERP',
     detalle: (p) =>
       p.motivo === 'no_esta'
-        ? `${queAdelanto(p).replace(/^e/, 'E')} de ${p.de ?? 'alguien'} (${p.documento ?? ''}) ya no está en el ERP. La app no lo tocó: revísalo con contabilidad.`
+        ? `${queAdelanto(p).replace(/^e/, 'E')} de ${p.de ?? 'alguien'} (${p.documento ?? ''}) ya no está en el ERP. La app no lo tocó: revísalo con Tesorería.`
         : `${p.documento ?? 'El documento'} del ERP es de ${p.motivo === 'otra_persona' ? 'otra persona' : 'otra solicitud'}, no ${queAdelanto(p)} de ${p.de ?? 'alguien'}. La app no tomó nada de ahí: revísalo con sistemas.`,
     ruta: rutaAdelanto,
   },
   adelanto_aprobado: {
     titulo: 'Adelanto aprobado',
-    detalle: () => 'RR.HH. aprobó tu pedido. Ahora lo revisa contabilidad y lo paga Tesorería.',
+    detalle: () => 'RR.HH. aprobó tu pedido. Ahora lo paga Tesorería.',
     ruta: rutaAdelanto,
   },
   // Horas extra (ADR-070): las pide la persona por dia, las aprueba RRHH

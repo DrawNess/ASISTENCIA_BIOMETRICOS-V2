@@ -124,11 +124,28 @@ export interface EstadoAdelantoErp {
   /** Fecha real del pago (YYYY-MM-DD). */
   paid_on: string | null;
   payment: string | null;
-  /** Devoluciones en caja o banco, cada una con su comprobante. */
-  returns: Array<{ document: string; date: string; amount: number }>;
+  /**
+   * El pago de Tesoreria con su asiento (ADR-101): el documento, el comprobante (CE), la caja o el
+   * banco y el Nº de la transferencia (null en efectivo sin referencia). Un ERP de antes no lo da.
+   */
+  payment_detail?: {
+    document: string | null;
+    voucher: string | null;
+    date: string | null;
+    amount: number | null;
+    paid_from: string | null;
+    /** El nombre corto de la caja o el banco ("BANCO FIE"), para la persona; paid_from es la cuenta entera. */
+    paid_from_label?: string | null;
+    paid_from_type: 'Bank' | 'Cash' | null;
+    reference_no: string | null;
+  } | null;
+  /** Devoluciones en caja o banco, cada una con su comprobante (`voucher`: el CE o CI, ADR-101). */
+  returns: Array<{ document: string; date: string; amount: number; voucher?: string | null }>;
   returned: number;
-  /** Cuotas descontadas en boletas confirmadas; `posted` si el asiento de la planilla ya la cobro. */
-  payroll: Array<{ slip: string; additional_salary: string; month: string; date: string; amount: number; posted: boolean }>;
+  /** Cuotas descontadas en boletas confirmadas; `posted` si el asiento de la planilla ya la cobro (`voucher`: el CT, ADR-101). */
+  payroll: Array<{ slip: string; additional_salary: string; month: string; date: string; amount: number; posted: boolean; voucher?: string | null }>;
+  /** El plan del prestamo; `next`, la proxima cuota por descontar (null sin saldo, ADR-101). */
+  plan?: { next?: { month: string; amount: number } | null } | null;
   discounted: number;
   claimed: number;
   balance: number;
@@ -487,16 +504,19 @@ export class ErpnextCliente {
   }
 
   /**
-   * RRHH responde lo que contabilidad observo en un anticipo (ADR-068,
-   * contrato E3): el anticipo vuelve a "Por aprobar" con la respuesta. Lo
-   * revisa por la solicitud; la misma respuesta otra vez no cambia nada. Con
-   * un ERP sin el metodo, `sinMetodo(error)`.
+   * RRHH responde lo que Tesoreria observo en un anticipo (ADR-068, ADR-101,
+   * contrato E3): el anticipo vuelve a Tesoreria ("Aprobado") con la respuesta;
+   * un ERP de antes lo volvia a "Por aprobar". Devuelve como queda. Lo revisa
+   * por la solicitud; la misma respuesta otra vez no cambia nada. Con un ERP
+   * sin el metodo, `sinMetodo(error)`.
    */
-  async responderObservacion(nombre: string, solicitud: number, respuesta: string, quien: string): Promise<void> {
-    await this.pedir('/api/method/gemmatex_inventory.staff_advances.integration_answer', undefined, {
+  async responderObservacion(nombre: string, solicitud: number, respuesta: string, quien: string): Promise<string | null> {
+    const r = await this.pedir<{ message?: { finance?: string | null } | null }>('/api/method/gemmatex_inventory.staff_advances.integration_answer', undefined, {
       metodo: 'POST',
       cuerpo: { name: nombre, request: String(solicitud), answer: respuesta, by: quien.slice(0, 140) },
     });
+    // Desde ADR-101 vuelve a "Aprobado" (otra vez en Tesoreria); un ERP de antes no dice nada.
+    return r?.message?.finance ?? null;
   }
 
   /**

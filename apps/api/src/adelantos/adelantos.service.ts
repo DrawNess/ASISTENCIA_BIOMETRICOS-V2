@@ -61,7 +61,7 @@ const bs = (n: number) => `Bs ${n.toLocaleString('es-BO', { minimumFractionDigit
  * Adelantos de sueldo (fase 7b, ADR-059). La persona lo pide hasta el tope
  * (el menor entre 3 sueldos y su finiquito estimado, menos lo que debe y lo
  * que ya pidio) y desde los 90 dias de trabajo. Lo ven RRHH y el admin, y lo
- * aprueba RRHH. Aprobado, va al ERP: contabilidad lo acepta y Tesoreria lo paga (ADR-068); sin ERP, RRHH
+ * aprueba RRHH. Aprobado, va al ERP y Tesoreria lo paga directo (ADR-068, ADR-101); sin ERP, RRHH
  * marca a mano cuando se pago y cuando se desconto.
  */
 @Injectable()
@@ -200,16 +200,23 @@ export class AdelantosService {
         monto: Number(m.monto),
         mes: m.mes,
         documento: m.documento,
+        comprobante: m.comprobante,
+        desde: m.desde,
+        referencia: m.referencia,
         detalle: m.detalle,
       })),
     );
     const pagado = ['pagado', 'descontado'].includes(fila.estado);
+    // El pago de Tesoreria con su asiento y la proxima cuota (ADR-101): lo que muestran el detalle de la web y la app.
+    const filaPago = movimientos.find((m) => m.tipo === 'pago');
     // Para el recibo que firma al recibir la plata (ADR-068): el carnet vive en el ERP y va en blanco.
     const datos = await this.prisma.client.empleado.findUnique({
       where: { id: fila.empleadoId },
       select: { pin: true, sucursal: { select: { nombre: true, codigo: true } }, ficha: { select: { cargo: true } } },
     });
-    const aceptado = fila.estado === 'aprobado' && (fila.erpContabilidad === 'Aprobado' || manual);
+    // Lo aprobado por RR.HH. va directo a Tesoreria (ADR-101): se puede pagar desde que esta en el ERP,
+    // salvo que Tesoreria lo tenga observado.
+    const aceptado = fila.estado === 'aprobado' && ((!!fila.erpAdelanto && fila.erpContabilidad !== 'Observado') || manual);
     return {
       ...dto,
       solicitadoPor: null,
@@ -219,6 +226,17 @@ export class AdelantosService {
         ? { pin: datos.pin, sucursal: datos.sucursal.nombre || datos.sucursal.codigo, cargo: datos.ficha?.cargo ?? null, montoLetras: montoEnLetras(Number(fila.monto)) }
         : null,
       cuenta: { ...cuenta, cuadra: cuadra(cuenta, { monto: Number(fila.monto), devuelto: Number(fila.devuelto), pagado }) },
+      pago: filaPago
+        ? {
+            fecha: filaPago.fecha.toISOString(),
+            monto: Number(filaPago.monto),
+            documento: filaPago.documento,
+            comprobante: filaPago.comprobante,
+            desde: filaPago.desde,
+            referencia: filaPago.referencia,
+          }
+        : null,
+      proximaCuota: fila.proximaCuotaMes && cuenta.debe > 0.005 ? { mes: fila.proximaCuotaMes, monto: Number(fila.proximaCuotaMonto ?? 0) } : null,
       descuentos: descuentos.map((d) => ({ mes: d.mes, monto: Number(d.enviado ?? 0), documento: d.erpDocumento, estado: d.estado })),
       puede: {
         aprobar: aprueba && fila.estado === 'solicitado' && !propio,
@@ -226,7 +244,7 @@ export class AdelantosService {
         cancelar: propio && fila.estado === 'solicitado',
         marcarPagado: aprueba && manual && fila.estado === 'aprobado',
         marcarDescontado: aprueba && manual && (fila.estado === 'aprobado' || fila.estado === 'pagado'),
-        // Lo que contabilidad observo lo responde RRHH, y no el suyo (ADR-068)
+        // Lo que Tesoreria observo lo responde RRHH, y no el suyo (ADR-068, ADR-101)
         responder: aprueba && !propio && fila.estado === 'aprobado' && fila.erpContabilidad === 'Observado',
         // El recibo se imprime cuando ya se puede pagar, y despues como copia
         recibo: (propio || gestor) && (aceptado || pagado),
@@ -323,30 +341,32 @@ export class AdelantosService {
   }
 
   /**
-   * RRHH responde lo que contabilidad observo en el ERP (ADR-068): la
-   * respuesta va al ERP y el anticipo vuelve a "Espera a Contabilidad". Si
-   * contabilidad ya decidio, o ya se respondio otra cosa, el ERP lo rechaza.
+   * RRHH responde lo que Tesoreria observo en el ERP (ADR-068, ADR-101): la
+   * respuesta va al ERP y el anticipo vuelve a "Espera a Tesoreria". Si
+   * Tesoreria ya decidio, o ya se respondio otra cosa, el ERP lo rechaza.
    */
   async responder(u: UsuarioSesion, id: number, respuesta: string) {
     this.exigirAprobar(u);
     const a = await this.obtener(u.empresaId, id);
     if (a.empleadoId === u.empleadoId) throw new ForbiddenException('No respondes por tu propio anticipo: lo responde otra persona de RR.HH.');
     if (!a.erpAdelanto) throw new BadRequestException('Este anticipo no está en el ERP');
-    // Lo ultimo que dijo contabilidad, antes de responder
+    // Lo ultimo que dijo el ERP, antes de responder
     await this.adelantosErp.refrescar(u.empresaId, [a.empleadoId]);
     const actual = await this.obtener(u.empresaId, id);
-    if (actual.estado !== 'aprobado' || actual.erpContabilidad !== 'Observado') throw new BadRequestException('Contabilidad ya no lo tiene observado');
+    if (actual.estado !== 'aprobado' || actual.erpContabilidad !== 'Observado') throw new BadRequestException('Tesorería ya no lo tiene observado');
     const texto = respuesta.trim();
+    let queda: string | null;
     try {
-      await this.erp.responderObservacion(actual.erpAdelanto!, id, texto, u.nombreCompleto || u.email);
+      queda = await this.erp.responderObservacion(actual.erpAdelanto!, id, texto, u.nombreCompleto || u.email);
     } catch (e) {
-      if (sinMetodo(e)) throw new BadRequestException('El ERP todavía no recibe respuestas desde la app: habla con contabilidad para que lo acepte o lo rechace');
+      if (sinMetodo(e)) throw new BadRequestException('El ERP todavía no recibe respuestas desde la app: habla con Tesorería para que lo pague o lo rechace');
       if (e instanceof ErrorDelErp && e.permanente) throw new BadRequestException(e.message);
       throw e;
     }
     const r = await this.prisma.client.adelanto.update({
       where: { id },
-      data: { erpContabilidad: 'Por aprobar', rrhhRespuesta: texto, rrhhRespuestaEn: new Date(), rrhhRespuestaPorId: u.id },
+      // Lo que dice el ERP que queda: "Aprobado" desde ADR-101 (otra vez en Tesoreria); "Por aprobar" un ERP de antes.
+      data: { erpContabilidad: queda ?? 'Por aprobar', rrhhRespuesta: texto, rrhhRespuestaEn: new Date(), rrhhRespuestaPorId: u.id },
       include: INCLUIR,
     });
     await this.auditar(u, id, 'adelanto.responder', { observacion: actual.erpContabilidadNota, respuesta: texto });

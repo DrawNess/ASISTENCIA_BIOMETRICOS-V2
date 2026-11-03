@@ -580,10 +580,10 @@ class Adelanto {
   bool get rechazado => estado == 'rechazado' || estado == 'anulado';
   bool get cancelado => estado == 'cancelado';
 
-  /// Enviada 1 → RR.HH. 2 → Contabilidad 3 → Listo 4.
+  /// Enviada 1 → RR.HH. 2 → Pago 3 → Listo 4. Lo aprobado va directo a Tesorería (ADR-101).
   int get paso => switch (estado) {
     'solicitado' => 1,
-    'aprobado' => contabilidad == 'Aprobado' ? 3 : 2,
+    'aprobado' => 2,
     'pagado' || 'descontado' => 4,
     _ => 1,
   };

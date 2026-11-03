@@ -27,8 +27,11 @@ interface AdelantoErp {
 /** Los campos de contabilidad (ADR-068): un ERP sin la pantalla de anticipos no los tiene. */
 const CAMPOS_CONTABILIDAD = ['custom_gx_finance_status', 'custom_gx_finance_note', 'custom_gx_paid_on'];
 
-/** Lo que se le avisa a la persona y a RRHH cuando contabilidad decide (ADR-068). */
-const AVISO_CONTABILIDAD: Record<string, 'persona' | 'ambos'> = { Aprobado: 'persona', Observado: 'ambos', Rechazado: 'ambos' };
+/**
+ * Lo que se le avisa a la persona y a RRHH cuando el ERP lo observa o lo rechaza antes de pagarlo (ADR-068).
+ * Lo aprobado por RR.HH. va directo a Tesoreria (ADR-101): que el ERP lo de por aceptado no se avisa.
+ */
+const AVISO_CONTABILIDAD: Record<string, 'persona' | 'ambos'> = { Observado: 'ambos', Rechazado: 'ambos' };
 
 /** Lo que se mira para saber si ya se pago o se desconto. */
 const SIGUE_EN_CURSO: EstadoAdelanto[] = ['aprobado', 'pagado'];
@@ -42,8 +45,8 @@ const SE_AVISA: TipoMovimiento[] = ['pago', 'devolucion', 'cuota_descontada'];
 /**
  * Adelantos de sueldo en el ERP (fase 7b, ADR-059). Un adelanto aprobado va
  * por la cola (`erp_envio`, tipo 'adelanto') y se crea confirmado como
- * Employee Advance, marcado "descontar del sueldo": contabilidad lo acepta y
- * Tesoreria lo paga desde el ERP (ADR-068). Despues la app solo lee su estado: pagado, descontado o
+ * Employee Advance, marcado "descontar del sueldo", y Tesoreria lo paga desde
+ * el ERP sin pasar por contabilidad (ADR-068, ADR-101). Despues la app solo lee su estado: pagado, descontado o
  * anulado. La cuenta contable es la que contabilidad pone en la compania.
  */
 @Injectable()
@@ -167,7 +170,14 @@ export class ErpAdelantosService {
       // Si alla ya no esta, no se toca: lo avisa la revision de documentos.
       if (!l) continue;
       const cambioContabilidad = l.contabilidad !== f.erpContabilidad || l.nota !== f.erpContabilidadNota;
-      if (l.estado !== f.estado || l.devuelto !== Number(f.devuelto) || l.erpEstado !== f.erpEstado || !f.erpRevisado || cambioContabilidad) {
+      const proxima =
+        l.proxima === undefined
+          ? {}
+          : { proximaCuotaMes: l.proxima?.mes ?? null, proximaCuotaMonto: l.proxima ? l.proxima.monto : null };
+      const cambioProxima =
+        l.proxima !== undefined &&
+        (proxima.proximaCuotaMes !== f.proximaCuotaMes || (proxima.proximaCuotaMonto ?? null) !== (f.proximaCuotaMonto === null ? null : Number(f.proximaCuotaMonto)));
+      if (l.estado !== f.estado || l.devuelto !== Number(f.devuelto) || l.erpEstado !== f.erpEstado || !f.erpRevisado || cambioContabilidad || cambioProxima) {
         await this.prisma.client.adelanto.update({
           where: { id: f.id },
           data: {
@@ -181,6 +191,7 @@ export class ErpAdelantosService {
             ...(l.contabilidad === 'Observado' && f.erpContabilidad !== 'Observado' ? { rrhhRespuesta: null, rrhhRespuestaEn: null, rrhhRespuestaPorId: null } : {}),
             ...(l.pagadoEn && !f.pagadoEn ? { pagadoEn: l.pagadoEn } : {}),
             ...(l.estado === 'descontado' && !f.descontadoEn ? { descontadoEn: ahora } : {}),
+            ...proxima,
           },
         });
       }
@@ -281,6 +292,9 @@ export class ErpAdelantosService {
       const estado: EstadoAdelanto = d.docstatus === 2 ? 'anulado' : pagado ? (d.balance <= 0.005 ? 'descontado' : 'pagado') : 'aprobado';
       const pagadoEn = f.pagadoEn ?? (pagado ? (d.paid_on ? dia(d.paid_on) : ahora) : null);
       const ultima = d.returns.at(-1);
+      const pd = d.payment_detail;
+      // La proxima cuota la dice el ERP (ADR-101); un ERP sin "plan.next" no la cambia.
+      const sigue = d.plan && 'next' in d.plan ? (d.plan.next ? { mes: d.plan.next.month, monto: redondear(d.plan.next.amount) } : null) : undefined;
       lecturas.set(f.id, {
         estado,
         devuelto: pagado ? redondear(d.paid - d.balance) : Number(f.devuelto),
@@ -288,12 +302,29 @@ export class ErpAdelantosService {
         pagadoEn,
         contabilidad: d.finance || null,
         nota: d.note || null,
+        proxima: sigue,
         cuenta:
           pagadoEn && pagado
             ? {
                 pagado: d.paid,
                 pagadoEn,
-                cuotas: d.payroll.map((c) => ({ adicional: c.additional_salary, monto: c.amount, mes: c.month, boleta: c.slip, fecha: c.date, conNomina: c.posted })),
+                pago: {
+                  documento: pd?.document || d.payment || null,
+                  comprobante: pd?.voucher || null,
+                  // El nombre corto ("BANCO FIE") si el ERP lo da; si no, la cuenta entera.
+                  desde: pd?.paid_from_label || pd?.paid_from || null,
+                  referencia: pd?.reference_no || null,
+                },
+                comprobanteDevolucion: ultima?.voucher || null,
+                cuotas: d.payroll.map((c) => ({
+                  adicional: c.additional_salary,
+                  monto: c.amount,
+                  mes: c.month,
+                  boleta: c.slip,
+                  fecha: c.date,
+                  conNomina: c.posted,
+                  asiento: c.voucher || null,
+                })),
                 enCaja: d.returned,
                 cuandoErp: ultima ? dia(ultima.date) : ahora,
               }
@@ -349,7 +380,7 @@ export class ErpAdelantosService {
         pagadoEn,
         contabilidad: d.custom_gx_finance_status || null,
         nota: d.custom_gx_finance_note || null,
-        cuenta: pagadoEn ? { pagado: Number(d.paid_amount ?? f.monto), pagadoEn, cuotas, enCaja, cuandoErp } : null,
+        cuenta: pagadoEn ? { pagado: Number(d.paid_amount ?? f.monto), pagadoEn, pago: SIN_PAGO, comprobanteDevolucion: null, cuotas, enCaja, cuandoErp } : null,
       });
     }
     return lecturas;
@@ -378,8 +409,32 @@ export class ErpAdelantosService {
   private conContabilidad: boolean | null = null;
 
   /**
-   * Avisa en la campana lo que decidio contabilidad (ADR-068): a la persona,
-   * y si lo observo o lo rechazo, tambien a quien lo aprobo en RRHH.
+   * El asiento del pago y de cada cuota llega del ERP despues de anotados
+   * (ADR-101): lo ya anotado se completa con el comprobante, sin tocar montos
+   * ni fechas. Solo escribe lo que cambio.
+   */
+  private async completarAsientos(movimientos: Prisma.AdelantoMovimientoCreateManyInput[]): Promise<void> {
+    const conAsiento = movimientos.filter((m) => m.tipo === 'pago' || m.tipo === 'cuota_descontada');
+    if (!conAsiento.length) return;
+    const anotados = await this.prisma.client.adelantoMovimiento.findMany({
+      where: { adelantoId: { in: [...new Set(conAsiento.map((m) => m.adelantoId))] }, tipo: { in: ['pago', 'cuota_descontada'] } },
+      select: { id: true, adelantoId: true, clave: true, documento: true, comprobante: true, desde: true, referencia: true, detalle: true },
+    });
+    const porClave = new Map(anotados.map((a) => [`${a.adelantoId}|${a.clave}`, a]));
+    for (const m of conAsiento) {
+      const a = porClave.get(`${m.adelantoId}|${m.clave}`);
+      if (!a) continue;
+      const nuevo = { documento: m.documento ?? null, comprobante: m.comprobante ?? null, desde: m.desde ?? null, referencia: m.referencia ?? null, detalle: m.detalle ?? null };
+      // Lo que ya tenia su asiento no lo pierde si el ERP deja de darlo.
+      if (!nuevo.comprobante && a.comprobante) continue;
+      if (Object.entries(nuevo).every(([k, v]) => a[k as keyof typeof nuevo] === v)) continue;
+      await this.prisma.client.adelantoMovimiento.update({ where: { id: a.id }, data: nuevo });
+    }
+  }
+
+  /**
+   * Avisa en la campana lo que decidio el ERP antes de pagar (ADR-068): a la
+   * persona, y si lo observo o lo rechazo, tambien a quien lo aprobo en RRHH.
    */
   private async avisarContabilidad(
     f: { id: number; empresaId: number; empleadoId: number; solicitadoPorId: number; resueltoPorId: number | null },
@@ -429,7 +484,7 @@ export class ErpAdelantosService {
     for (const { f, v } of lista) {
       const nuevaCaja = redondear(v.enCaja - (yaDevuelto.get(f.id) ?? 0));
       movimientos.push(
-        { empresaId, adelantoId: f.id, tipo: 'pago', clave: 'pago', fecha: v.pagadoEn, monto: v.pagado, documento: f.erpAdelanto, detalle: 'Pagado por Tesorería (ERP)' },
+        { empresaId, adelantoId: f.id, tipo: 'pago', clave: 'pago', fecha: v.pagadoEn, monto: v.pagado, ...movimientoDePago(f.erpAdelanto, v.pago) },
         ...mandadas
           .filter((m) => m.adelantoId === f.id)
           .map((m) => ({
@@ -452,18 +507,32 @@ export class ErpAdelantosService {
           monto: c.monto,
           mes: c.mes,
           documento: c.boleta,
+          comprobante: c.asiento ?? null,
           detalle: `Descontada en la boleta de ${mesTexto(c.mes)}`,
         })),
         ...(nuevaCaja > 0.005
-          ? [{ empresaId, adelantoId: f.id, tipo: 'devolucion', clave: `devolucion:${v.enCaja.toFixed(2)}`, fecha: v.cuandoErp, monto: nuevaCaja, documento: f.erpAdelanto, detalle: 'Devuelto en caja o banco (ERP)' }]
+          ? [
+              {
+                empresaId,
+                adelantoId: f.id,
+                tipo: 'devolucion',
+                clave: `devolucion:${v.enCaja.toFixed(2)}`,
+                fecha: v.cuandoErp,
+                monto: nuevaCaja,
+                documento: f.erpAdelanto,
+                comprobante: v.comprobanteDevolucion,
+                detalle: 'Devuelto en caja o banco (ERP)',
+              },
+            ]
           : []),
       );
     }
+    await this.completarAsientos(movimientos);
     // Solo vuelve lo que se anoto ahora: dos lecturas a la vez no avisan dos veces.
     const nuevos = await this.prisma.client.adelantoMovimiento.createManyAndReturn({
       data: movimientos,
       skipDuplicates: true,
-      select: { adelantoId: true, tipo: true, monto: true, mes: true, documento: true },
+      select: { adelantoId: true, tipo: true, monto: true, mes: true, documento: true, comprobante: true, desde: true, referencia: true },
     });
     const cuentas = await this.revisarCuentas(empresaId, ids);
     await this.avisarMovimientos(
@@ -545,7 +614,16 @@ export class ErpAdelantosService {
    */
   private async avisarMovimientos(
     empresaId: number,
-    nuevos: Array<{ adelantoId: number; tipo: string; monto: Prisma.Decimal; mes: string | null; documento: string | null }>,
+    nuevos: Array<{
+      adelantoId: number;
+      tipo: string;
+      monto: Prisma.Decimal;
+      mes: string | null;
+      documento: string | null;
+      comprobante: string | null;
+      desde: string | null;
+      referencia: string | null;
+    }>,
     cuentas: Map<number, CuentaRevisada>,
   ): Promise<void> {
     if (!nuevos.length) return;
@@ -555,7 +633,15 @@ export class ErpAdelantosService {
       const c = cuentas.get(m.adelantoId);
       if (!c) continue;
       const monto = Number(m.monto);
-      const base = { adelantoId: m.adelantoId, tipo: m.tipo, monto: bs(monto), prestamo: c.prestamo, documento: m.documento };
+      // El pago dice de donde salio y con que Nº (ADR-101), para que la persona lo reconozca.
+      const base = {
+        adelantoId: m.adelantoId,
+        tipo: m.tipo,
+        monto: bs(monto),
+        prestamo: c.prestamo,
+        documento: m.comprobante ?? m.documento,
+        ...(m.tipo === 'pago' ? { desde: m.desde, referencia: m.referencia } : {}),
+      };
       const persona = await this.avisos.dePersona(c.empleadoId);
       if (persona) {
         await this.avisos.avisar(empresaId, [persona], 'adelanto_movimiento', {
@@ -640,6 +726,8 @@ interface Lectura {
   pagadoEn: Date | null;
   contabilidad: string | null;
   nota: string | null;
+  /** La proxima cuota segun el ERP (ADR-101): null sin saldo; undefined si ese ERP no la da. */
+  proxima?: { mes: string; monto: number } | null;
   cuenta: DatosCuenta | null;
 }
 
@@ -647,6 +735,10 @@ interface Lectura {
 interface DatosCuenta {
   pagado: number;
   pagadoEn: Date;
+  /** El pago de Tesoreria y su asiento (ADR-101). */
+  pago: PagoErp;
+  /** El comprobante (CE o CI) de la ultima devolucion en caja o banco. */
+  comprobanteDevolucion: string | null;
   cuotas: CuotaEnBoleta[];
   enCaja: number;
   cuandoErp: Date;
@@ -660,6 +752,38 @@ interface CuotaEnBoleta {
   boleta: string;
   fecha: string;
   conNomina: boolean;
+  /** El asiento de la planilla que la cobro (el CT); null si el ERP no lo da. */
+  asiento?: string | null;
+}
+
+/**
+ * El pago de Tesoreria como lo da el ERP (ADR-101): el documento de pago, su
+ * comprobante (el asiento), la caja o el banco de donde salio y el numero de
+ * la transferencia. Un ERP que no lo da deja todo en null.
+ */
+interface PagoErp {
+  documento: string | null;
+  comprobante: string | null;
+  desde: string | null;
+  referencia: string | null;
+}
+
+const SIN_PAGO: PagoErp = { documento: null, comprobante: null, desde: null, referencia: null };
+
+/** El pago en el estado de cuenta: el documento de pago, su asiento y de donde salio. */
+function movimientoDePago(
+  adelanto: string | null,
+  p: PagoErp,
+): { documento: string | null; comprobante: string | null; desde: string | null; referencia: string | null; detalle: string } {
+  const desde = p.desde ? ` desde ${p.desde}` : '';
+  const referencia = p.referencia ? `, Nº ${p.referencia}` : '';
+  return {
+    documento: p.documento ?? adelanto,
+    comprobante: p.comprobante,
+    desde: p.desde,
+    referencia: p.referencia,
+    detalle: `Pagado por Tesorería${desde}${referencia}`,
+  };
 }
 
 const redondear = (n: number) => Math.round(n * 100) / 100;

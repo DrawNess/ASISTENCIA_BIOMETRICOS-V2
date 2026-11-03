@@ -28,7 +28,7 @@ class PermisosTab extends ConsumerStatefulWidget {
 
 /// Una solicitud, sea permiso o anticipo, como se pinta en la lista.
 class _Solicitud {
-  _Solicitud({required this.id, required this.tipo, required this.icono, required this.tono, required this.fechas, required this.sub, required this.estado, required this.chip, required this.paso, required this.pasos, required this.motivo, required this.creado, this.alCancelar, this.rechazo, this.hoja, this.hojaEnviada = false, this.alImprimir, this.alEnviarHoja});
+  _Solicitud({required this.id, required this.tipo, required this.icono, required this.tono, required this.fechas, required this.sub, required this.estado, required this.chip, required this.paso, required this.pasos, required this.motivo, required this.creado, this.alCancelar, this.rechazo, this.hoja, this.hojaEnviada = false, this.alImprimir, this.alEnviarHoja, this.alVerDetalle, this.textoDetalle});
   final int id;
   final String tipo;
   final IconData icono;
@@ -48,6 +48,9 @@ class _Solicitud {
   final bool hojaEnviada;
   final Future<void> Function()? alImprimir;
   final Future<void> Function()? alEnviarHoja;
+  /// Un anticipo o préstamo abre su detalle: el pago y las cuotas (ADR-101).
+  final VoidCallback? alVerDetalle;
+  final String? textoDetalle;
 
   bool get pendiente => estado == 'Pendiente';
   bool get aprobada => estado == 'Aprobado' || estado == 'Confirmado' || estado == 'Registrado';
@@ -163,9 +166,8 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
       'Cancelado' => TonoChip.gry,
       _ => TonoChip.yel,
     };
-    // Un anticipo pasa por RR.HH. y Contabilidad; "Listo" cuando se paga.
-    var paso = a.paso;
-    if (a.estado == 'aprobado' && a.contabilidad == null) paso = 3;
+    // Un anticipo pasa por RR.HH. y lo paga Tesorería (ADR-101); "Listo" cuando se paga.
+    final paso = a.paso;
     return _Solicitud(
       id: a.id,
       tipo: a.tipoTexto,
@@ -176,11 +178,13 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
       estado: estado,
       chip: chip,
       paso: paso,
-      pasos: const ['Enviada', 'RR.HH.', 'Contab.', 'Listo'],
+      pasos: const ['Enviada', 'RR.HH.', 'Pago', 'Listo'],
       motivo: a.motivo,
       creado: a.creado,
       rechazo: a.rechazoMotivo,
       alCancelar: a.puedeCancelar ? () => _cancelar('/adelantos/${a.id}/cancelar', a.id) : null,
+      alVerDetalle: () => context.push('/registro/adelanto/${a.id}'),
+      textoDetalle: a.estado == 'pagado' || a.estado == 'descontado' ? 'Ver el pago y las cuotas' : 'Ver el detalle',
     );
   }
 
@@ -429,6 +433,10 @@ class _TarjetaSolicitud extends StatelessWidget {
           ],
           const SizedBox(height: 10),
           Pasos(etiquetas: s.pasos, hechos: s.estado == 'Cancelado' ? -1 : (s.estado == 'Rechazado' ? -2 : s.paso)),
+          if (s.alVerDetalle != null) ...[
+            const SizedBox(height: 10),
+            Align(alignment: Alignment.centerLeft, child: Enlace(s.textoDetalle ?? 'Ver el detalle', tam: 12.5, alTocar: s.alVerDetalle)),
+          ],
           if (s.hoja != null) ...[
             const SizedBox(height: 10),
             Container(

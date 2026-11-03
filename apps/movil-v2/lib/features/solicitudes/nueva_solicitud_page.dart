@@ -541,7 +541,7 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
                                 TextSpan(text: nombreCorto(aQuien), style: const TextStyle(fontWeight: FontWeight.w900)),
                                 const TextSpan(text: ' (jefe inmediato) y luego a '),
                               ],
-                              TextSpan(text: _esDias || _esHoras ? 'RR.HH.' : (dinero != null ? 'RR.HH. y Contabilidad' : rrhh), style: const TextStyle(fontWeight: FontWeight.w900)),
+                              TextSpan(text: _esDias || _esHoras ? 'RR.HH.' : (dinero != null ? 'RR.HH. y Tesorería' : rrhh), style: const TextStyle(fontWeight: FontWeight.w900)),
                               TextSpan(text: _esHoras ? '. Si lo aprueba, se paga en tu boleta del mes.' : '. Te avisaremos cada respuesta.'),
                             ],
                           ),

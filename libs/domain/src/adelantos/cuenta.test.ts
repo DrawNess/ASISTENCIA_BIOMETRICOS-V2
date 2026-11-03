@@ -38,6 +38,29 @@ describe('estado de cuenta (ADR-064)', () => {
     expect(c).toMatchObject({ programado: 0, debe: 1000 });
   });
 
+  it('el mismo día va primero el pago, aunque la cuota se haya mandado esa mañana', () => {
+    // El pago del ERP llega sin hora (12:00 en La Paz); la cuota se mandó a las 11:17.
+    const c = estadoDeCuenta([
+      { tipo: 'cuota_mandada', fecha: '2026-11-03T15:17:00Z', monto: 200, mes: '2026-11' },
+      { tipo: 'pago', fecha: '2026-11-03T16:00:00Z', monto: 600 },
+      { tipo: 'cuota_descontada', fecha: '2026-11-30T12:00:00Z', monto: 200, mes: '2026-11' },
+    ]);
+    expect(c.filas.map((f) => [f.tipo, f.saldo])).toEqual([
+      ['pago', 600],
+      ['cuota_mandada', 600],
+      ['cuota_descontada', 400],
+    ]);
+  });
+
+  it('el día es el de La Paz: lo mandado a las 21:00 no pasa al día siguiente', () => {
+    // 21:00 del 3 en La Paz es la 01:00 del 4 en UTC; el pago del 4 va después.
+    const c = estadoDeCuenta([
+      { tipo: 'pago', fecha: '2026-11-04T16:00:00Z', monto: 300 },
+      { tipo: 'cuota_fuera', fecha: '2026-11-04T01:00:00Z', monto: 100, mes: '2026-10' },
+    ]);
+    expect(c.filas.map((f) => f.tipo)).toEqual(['cuota_fuera', 'pago']);
+  });
+
   it('cuadra con el adelanto al centavo', () => {
     const c = estadoDeCuenta([
       { tipo: 'pago', fecha: '2026-09-20T16:00:00Z', monto: 1000 },

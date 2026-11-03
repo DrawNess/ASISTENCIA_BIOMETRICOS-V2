@@ -33,10 +33,10 @@ export interface AdelantoDto {
     estado: string | null;
     envio: 'pendiente' | 'error' | 'enviado';
     error: string | null;
-    /** Lo que dijo contabilidad en el ERP (ADR-068); null en un ERP sin esa pantalla. */
+    /** Lo que dijo el ERP antes de pagar (ADR-068): Tesorería, desde ADR-101; null en un ERP sin esa pantalla. */
     contabilidad: 'Por aprobar' | 'Aprobado' | 'Observado' | 'Rechazado' | null;
     nota: string | null;
-    /** Lo que RRHH le respondió a contabilidad cuando lo observó. */
+    /** Lo que RRHH le respondió a Tesorería cuando lo observó. */
     respuesta: { texto: string; por: string; en: string | null } | null;
   } | null;
   /** Solo en la lista de RRHH: lo que debe hoy y si entra en el tope. */
@@ -69,7 +69,7 @@ export function pasosAdelanto(estado: EstadoAdelanto, contabilidad?: string | nu
   if (estado === 'cancelado') return [pedido, { etiqueta: 'Cancelado', estado: 'cortado', icono: 'pi-ban' }];
   if (estado === 'rechazado') return [pedido, { etiqueta: 'RR.HH.', estado: 'cortado', icono: 'pi-times' }];
   if (estado === 'anulado' && contabilidad === 'Rechazado')
-    return [pedido, { etiqueta: 'RR.HH.', estado: 'hecho', icono: 'pi-check' }, { etiqueta: 'Contabilidad', estado: 'cortado', icono: 'pi-times' }];
+    return [pedido, { etiqueta: 'RR.HH.', estado: 'hecho', icono: 'pi-check' }, { etiqueta: 'Tesorería', estado: 'cortado', icono: 'pi-times' }];
   if (estado === 'anulado') return [pedido, { etiqueta: 'RR.HH.', estado: 'hecho', icono: 'pi-check' }, { etiqueta: 'Anulado', estado: 'cortado', icono: 'pi-ban' }];
   const orden: EstadoAdelanto[] = ['solicitado', 'aprobado', 'pagado', 'descontado'];
   const i = orden.indexOf(estado);
@@ -81,13 +81,15 @@ export function pasosAdelanto(estado: EstadoAdelanto, contabilidad?: string | nu
 const AMARILLO = { fondo: '#fff1bf', color: '#7a5600' };
 const AZUL = { fondo: '#e3edff', color: '#0b4db5' };
 
-/** El estado, con lo que dijo contabilidad mientras falta pagar (ADR-068). */
+/**
+ * El estado, con lo que dijo el ERP mientras falta pagar (ADR-068). Lo aprobado
+ * por RR.HH. va directo a Tesorería (ADR-101): ya en el ERP, espera su pago.
+ */
 export function pillAdelanto(estado: EstadoAdelanto, meToca = false, contabilidad?: string | null): Pill {
   if (estado === 'solicitado' && meToca) return { texto: 'Esperando tu aprobación', ...AMARILLO };
-  if (estado === 'aprobado' && contabilidad === 'Por aprobar') return { texto: 'Espera a Contabilidad', ...AMARILLO };
-  if (estado === 'aprobado' && contabilidad === 'Observado') return { texto: 'Observado por Contabilidad', fondo: '#ffe3cc', color: '#8a3b00' };
-  if (estado === 'aprobado' && contabilidad === 'Aprobado') return { texto: 'Aceptado, falta pagar', ...AZUL };
-  if (estado === 'anulado' && contabilidad === 'Rechazado') return { texto: 'Rechazado por Contabilidad', fondo: '#fdecec', color: '#b3261e' };
+  if (estado === 'aprobado' && contabilidad === 'Observado') return { texto: 'Observado por Tesorería', fondo: '#ffe3cc', color: '#8a3b00' };
+  if (estado === 'aprobado' && contabilidad) return { texto: 'Espera a Tesorería', ...AMARILLO };
+  if (estado === 'anulado' && contabilidad === 'Rechazado') return { texto: 'Rechazado por Tesorería', fondo: '#fdecec', color: '#b3261e' };
   switch (estado) {
     case 'solicitado':
       return { texto: 'Esperando a RR.HH.', ...AMARILLO };
@@ -112,10 +114,9 @@ export function lineaAdelanto(a: AdelantoDto): string {
     case 'solicitado':
       return `Con RR.HH. ${haceCuanto(a.creado)}`;
     case 'aprobado':
-      if (a.erp?.contabilidad === 'Observado') return `Contabilidad lo observó${a.erp.nota ? `: “${a.erp.nota}”` : ''}`;
-      if (a.erp?.contabilidad === 'Aprobado') return 'Contabilidad lo aceptó: falta el pago en Tesorería';
-      if (a.erp?.contabilidad === 'Por aprobar' && a.erp.respuesta) return 'RR.HH. respondió: lo revisa Contabilidad de nuevo';
-      if (a.erp?.contabilidad === 'Por aprobar') return 'Aprobado por RR.HH.: lo revisa Contabilidad';
+      if (a.erp?.contabilidad === 'Observado') return `Tesorería lo observó${a.erp.nota ? `: “${a.erp.nota}”` : ''}`;
+      if (a.erp?.contabilidad && a.erp.respuesta) return 'RR.HH. respondió: lo revisa Tesorería de nuevo';
+      if (a.erp?.contabilidad) return 'Aprobado por RR.HH.: lo paga Tesorería';
       return a.resueltoEn ? `Aprobado el ${diaMes(a.resueltoEn)}: falta pagar` : 'Aprobado: falta pagar';
     case 'pagado':
       return a.devuelto > 0 ? `Descontado ${bs(a.devuelto)} de ${bs(a.monto)}` : 'Se descuenta en la planilla';
@@ -124,7 +125,7 @@ export function lineaAdelanto(a: AdelantoDto): string {
     case 'rechazado':
       return `Rechazado por RR.HH.${a.rechazoMotivo ? `: “${a.rechazoMotivo}”` : ''}`;
     case 'anulado':
-      return a.erp?.contabilidad === 'Rechazado' ? `Rechazado por Contabilidad${a.erp.nota ? `: “${a.erp.nota}”` : ''}` : 'Anulado en el ERP';
+      return a.erp?.contabilidad === 'Rechazado' ? `Rechazado por Tesorería${a.erp.nota ? `: “${a.erp.nota}”` : ''}` : 'Anulado en el ERP';
     default:
       return 'Solicitud cancelada';
   }

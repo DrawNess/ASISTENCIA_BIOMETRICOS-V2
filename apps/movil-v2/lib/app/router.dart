@@ -17,6 +17,7 @@ import '../features/perfil/perfil_page.dart';
 import '../features/registro/registro_page.dart';
 import '../features/shell/ramas_deslizables.dart';
 import '../features/shell/shell_page.dart';
+import '../features/solicitudes/adelanto_page.dart';
 import '../features/solicitudes/nueva_solicitud_page.dart';
 
 final _raiz = GlobalKey<NavigatorState>();
@@ -87,6 +88,8 @@ GoRouter _armar(Ref ref, Listenable avisador) {
       // Equipo / Horario de todos (RR.HH. desde el boton central; el jefe tambien puede entrar).
       GoRoute(path: '/equipo', parentNavigatorKey: _raiz, builder: (_, _) => const EquipoPage()),
       GoRoute(path: '/registro/permisos/nueva', parentNavigatorKey: _raiz, builder: (_, s) => NuevaSolicitudPage(tipo: s.uri.queryParameters['tipo'], fecha: s.uri.queryParameters['fecha'])),
+      // El detalle de un anticipo o préstamo con su pago y sus cuotas (ADR-101).
+      GoRoute(path: '/registro/adelanto/:id', parentNavigatorKey: _raiz, builder: (_, s) => AdelantoPage(id: int.tryParse(s.pathParameters['id'] ?? '') ?? 0)),
       GoRoute(path: '/perfil', parentNavigatorKey: _raiz, builder: (_, s) => PerfilPage(pestana: s.uri.queryParameters['tab'])),
       GoRoute(path: '/config', parentNavigatorKey: _raiz, builder: (_, _) => const ConfigPage()),
       GoRoute(path: '/cambiar-clave', parentNavigatorKey: _raiz, builder: (_, _) => const CambiarClavePage()),

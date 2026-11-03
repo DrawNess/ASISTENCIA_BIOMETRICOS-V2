@@ -5063,3 +5063,62 @@ Y tres decisiones del usuario sobre lo que mostró la simulación:
   enviada y al solicitante le llega `permiso_hoja_de_nuevo`. Si solo corrige
   el motivo, la hoja se queda.
 - App 2.9.0+25.
+
+## ADR-101 · Tesorería paga directo lo que aprobó RR.HH., con su asiento (2026-11-03)
+
+**Contexto.** En la prueba de préstamos por la web de 8083 con la sesión ERP
+(siete préstamos, pedidos por cada trabajador y aprobados por RR.HH.), el
+usuario pidió: "Directamente Tesorería debería pagar. Porque RRHH ya aprobó el
+pago. Entonces debería ir directo a Tesorería." Y: "no se está registrando el
+asiento de pago del anticipo o el préstamo". Hasta ahora (ADR-068) contabilidad
+lo aceptaba en Gastos y Presupuestos → Solicitudes de pago antes de que
+Tesorería lo pagara, y el estado de cuenta anotaba el pago con el anticipo
+(HR-EAD-…) y "Pagado por Tesorería (ERP)", sin el comprobante.
+
+**Decisión.**
+- Lo aprobado por RR.HH. va directo a Tesorería (Tesorería y Cajas → Pagos →
+  RRHH → Anticipos y préstamos); el cambio en el ERP lo hace la sesión ERP.
+  En la app, "Espera a Tesorería" desde que está en el ERP; Tesorería puede
+  observarlo (RR.HH. responde, como antes) o rechazarlo (queda anulado). El
+  aviso de "aceptado" ya no sale: duplicaba el de RR.HH. El recibo se imprime
+  desde que está en el ERP.
+- En el ERP (lo hace la sesión ERP, decidido por el usuario en su sesión): el
+  anticipo que llega de Asistencia nace con finance "Aprobado" y
+  `reviewed_by` "RR.HH. en Asistencia"; Tesorería puede pagarlo, observarlo
+  ("Observado", con nota) o rechazarlo ("Rechazado", queda anulado). En E3,
+  responder una observación lo devuelve a "Aprobado" (antes a "Por
+  aprobar"): la app guarda lo que devuelve el ERP.
+- El pago se anota con su asiento, de E2 `payment_detail` (`document`,
+  `voucher` el CE, `date`, `amount`, `paid_from` la cuenta de la caja o el
+  banco, `paid_from_label` su nombre corto ("BANCO FIE", el que ve la
+  persona), `paid_from_type`, `reference_no`), en columnas propias del estado de cuenta
+  (`adelanto_movimiento.comprobante`, `desde`, `referencia`; migración
+  `20261103120000_pago_con_asiento`). Cada cuota descontada lleva el CT de la
+  planilla (`payroll[].voucher`) y cada devolución su CE o CI
+  (`returns[].voucher`). Mientras el ERP no los dé, queda el documento de pago
+  (`payment`, ACC-PAY-…). Lo ya anotado se completa cuando llegan, sin tocar
+  montos ni fechas, y no pierde el comprobante si el ERP deja de darlo. El
+  paso "Pagado" del detalle muestra el comprobante y solo el día (el ERP no
+  da la hora).
+- La próxima cuota la da el ERP (`plan.next`: mes y monto; null sin saldo) y
+  se guarda en `adelanto.proxima_cuota_mes` y `proxima_cuota_monto`.
+- Pedido del usuario: el aviso de pago le dice a la persona desde qué caja o
+  banco y con qué Nº, y la app tiene la pantalla del anticipo o préstamo
+  (`/registro/adelanto/:id`): fecha, importe, caja o banco, Nº de
+  transacción, comprobante, cuotas descontadas con su asiento, lo que falta y
+  la próxima cuota. Los avisos del anticipo abren esa pantalla. La web
+  muestra lo mismo en el detalle ("Pago" y "Próxima cuota").
+- El estado de cuenta ordena por día de La Paz: el mismo día va primero el
+  pago, aunque la cuota se haya mandado esa mañana.
+- De la prueba: la ayuda del motivo de un anticipo o préstamo es la suya (no
+  la del permiso), "Debe en total" en el detalle (lo que cuenta para el tope,
+  distinto del "Debe" del préstamo), sin espacio antes de la coma en el plan
+  de cuotas, el menú completo de Tesorería en los textos, y `/horas-extra/mias`
+  devuelve vacío a una cuenta sin empleado (antes, 400 en cada pantalla de
+  RR.HH.).
+- Las pantallas de Descuentos y el sueldo decían que contabilidad arma la
+  planilla; la arma y la confirma RR.HH. en el ERP (RRHH → Nómina).
+- En producción va junto con el cambio del ERP: con el ERP viejo, lo que
+  espera la aceptación de contabilidad se vería como "Espera a Tesorería".
+- App 2.9.0+26: los mismos textos, la pantalla del anticipo, y el camino del
+  anticipo es Enviada → RR.HH. → Pago → Listo.

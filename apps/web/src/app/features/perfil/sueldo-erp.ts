@@ -148,7 +148,7 @@ type Sueldo =
               }
             } @else {
               <p class="text-gx-muted mt-1 text-sm">
-                El ERP todavía no tiene boletas de pago: aparecen acá cuando contabilidad haga la planilla allá.
+                El ERP todavía no tiene boletas de pago: aparecen acá cuando RR.HH. haga la planilla allá.
               </p>
             }
           }
