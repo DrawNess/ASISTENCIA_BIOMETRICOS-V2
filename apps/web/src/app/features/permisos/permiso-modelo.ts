@@ -128,6 +128,8 @@ export interface PermisoDetalleDto extends PermisoDto {
   puedoRegistrar?: boolean;
   /** El solicitante (o RR.HH.) envía la hoja firmada: desde que se confirma hasta el registro. */
   puedoEnviarHoja?: boolean;
+  /** El cargo de quien resolvió la etapa del jefe si no era el anotado (alguien más arriba en la cadena). */
+  aprobadoJefeCargo?: string | null;
 }
 
 export const CAMPO_LABEL: Record<string, string> = {
@@ -194,6 +196,11 @@ export function etiquetaEstado(p: Parameters<typeof faseRrhh>[0]): string {
     if (fase === 'falta_hoja') return 'Confirmado · falta la hoja firmada';
     if (fase === 'por_registrar') return 'Confirmado · falta registrar';
     return 'Aprobado · falta confirmar';
+  }
+  // En curso puede no estar en el jefe: espera el visto bueno, o no tiene jefe y ya es de RR.HH.
+  if (p.estado === 'solicitado') {
+    if (p.vistoBueno === 'pendiente') return 'Esperando el visto bueno';
+    if (faseRrhh(p) === 'por_confirmar') return 'Esperando a RR.HH.';
   }
   return ESTADO_LABEL[p.estado];
 }

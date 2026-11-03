@@ -111,31 +111,8 @@
           @if (porAprobar()) {
             <div class="pm-lbl pm-grupo">Esperan tu revisión</div>
           }
-          @for (p of bandeja(); track p.id) {
-            @let t = estiloTipo(p.tipo);
-            <div class="pm-fila pm-fila-bandeja" (click)="ver(p)">
-              <app-avatar class="pm-foto" [nombre]="p.empleado.nombre" [fotoUrl]="fotoDe(p.empleado)" [tam]="44" fondo="#d6e6ff" tinta="#0b4db5" />
-              <div class="pm-que">
-                <strong>
-                  {{ p.empleado.nombre }}
-                  <span class="pm-muted pm-id">{{ p.empleado.sucursal.codigo }}-{{ p.empleado.pin }}</span>
-                </strong>
-                <span class="pm-pide">
-                  <i class="pi {{ t.icono }}" [style.color]="t.color" aria-hidden="true"></i>
-                  {{ t.nombre }} · <span class="pm-num">{{ pedido(p) }}</span>
-                </span>
-                <span class="pm-muted pm-motivo" [attr.title]="p.motivo">“{{ p.motivo }}”</span>
-              </div>
-              <div class="pm-espera">
-                <span class="pm-toca">{{ tocaTexto(p) }}</span>
-                <span class="pm-linea">{{ ultimoPaso(p) }} {{ esperando(p) }}</span>
-              </div>
-              <div class="pm-acciones">
-                <button type="button" class="pm-lnk pm-lnk-rojo" (click)="pedirRechazo(p, $event)">Rechazar</button>
-                <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" (click)="pedirAprobacion(p, $event)">{{ accionTexto(p) }}</button>
-                <button type="button" class="pm-btn pm-btn-primario pm-btn-chico" [attr.aria-label]="'Revisar la solicitud de ' + p.empleado.nombre" (click)="$event.stopPropagation(); ver(p)">Revisar</button>
-              </div>
-            </div>
+          @for (p of bandejaRevisar(); track p.id) {
+            <ng-container [ngTemplateOutlet]="filaBandeja" [ngTemplateOutletContext]="{ $implicit: p }" />
           }
           <!-- Anticipos y préstamos: solo RRHH los aprueba; el jefe nunca los ve (ADR-063) -->
           @for (a of bandejaAdelantos(); track a.id) {
@@ -224,6 +201,14 @@
               <span class="pm-vacio-icono"><i aria-hidden="true" class="pi pi-check"></i></span>
               <p>Nada por aprobar. Cuando alguien te pida algo, aparece aquí.</p>
             </div>
+          }
+          <!-- Para RR.HH.: lo confirmado que espera la hoja firmada del solicitante (ADR-100). No suma en el
+               contador, como en el menú; se registra si la hoja llega en papel. -->
+          @if (bandejaEsperaHoja().length > 0) {
+            <div class="pm-lbl pm-grupo">Esperan la hoja firmada · {{ bandejaEsperaHoja().length }}</div>
+            @for (p of bandejaEsperaHoja(); track p.id) {
+              <ng-container [ngTemplateOutlet]="filaBandeja" [ngTemplateOutletContext]="{ $implicit: p }" />
+            }
           }
           <!-- Para RR.HH.: lo que sigue en curso. Lo ve para saber qué viene; lo registra cuando termina (ADR-099). -->
           @if (enCurso().length > 0) {
@@ -605,3 +590,31 @@
     }
   </ng-template>
 </p-dialog>
+
+<!-- Una solicitud de la bandeja: la misma fila para las que esperan revisión y las que esperan la hoja firmada. -->
+<ng-template #filaBandeja let-p>
+  @let t = estiloTipo(p.tipo);
+  <div class="pm-fila pm-fila-bandeja" (click)="ver(p)">
+    <app-avatar class="pm-foto" [nombre]="p.empleado.nombre" [fotoUrl]="fotoDe(p.empleado)" [tam]="44" fondo="#d6e6ff" tinta="#0b4db5" />
+    <div class="pm-que">
+      <strong>
+        {{ p.empleado.nombre }}
+        <span class="pm-muted pm-id">{{ p.empleado.sucursal.codigo }}-{{ p.empleado.pin }}</span>
+      </strong>
+      <span class="pm-pide">
+        <i class="pi {{ t.icono }}" [style.color]="t.color" aria-hidden="true"></i>
+        {{ t.nombre }} · <span class="pm-num">{{ pedido(p) }}</span>
+      </span>
+      <span class="pm-muted pm-motivo" [attr.title]="p.motivo">“{{ p.motivo }}”</span>
+    </div>
+    <div class="pm-espera">
+      <span class="pm-toca">{{ tocaTexto(p) }}</span>
+      <span class="pm-linea">{{ ultimoPaso(p) }} {{ esperando(p) }}</span>
+    </div>
+    <div class="pm-acciones">
+      <button type="button" class="pm-lnk pm-lnk-rojo" (click)="pedirRechazo(p, $event)">Rechazar</button>
+      <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" (click)="pedirAprobacion(p, $event)">{{ accionTexto(p) }}</button>
+      <button type="button" class="pm-btn pm-btn-primario pm-btn-chico" [attr.aria-label]="'Revisar la solicitud de ' + p.empleado.nombre" (click)="$event.stopPropagation(); ver(p)">Revisar</button>
+    </div>
+  </div>
+</ng-template>

@@ -5016,3 +5016,34 @@ En la hoja que imprime el trabajador el saldo sale con raya mientras su saldo
 siga cerrado (ADR-076). Falta: que RR.HH. pueda devolver una hoja ilegible (hoy
 lo pide por la conversación y el solicitante la cambia) y enviar PDF desde la
 app (pide una librería).
+
+**Revisión con todos los empleados (2026-11-02).** Se simuló el flujo con las
+43 personas con cuenta de 8081, seis solicitudes cada una (permiso, vacación,
+por horas aprobado por el Gerente General, rechazo en la primera etapa,
+rechazo de RR.HH. con la hoja enviada y cancelación después de confirmar). La
+simulación revisó estados, bandejas, avisos, la asistencia, el saldo, la hoja
+impresa y el kardex. Con eso y una revisión aparte del código se arregló:
+- Un permiso registrado ya no se cancela (la web y la app no lo ofrecían,
+  pero la API lo dejaba).
+- Nadie ve sus propias solicitudes en su bandeja (RR.HH. y los admin las
+  veían y les sumaban en el contador).
+- La pestaña "Por aprobar" de la web y de la app cuenta igual que el menú:
+  sin lo confirmado que espera la hoja. La web lo muestra aparte, como
+  "Esperan la hoja firmada".
+- Si la etapa del jefe la resolvió alguien de más arriba en la cadena, la
+  hoja y el recorrido llevan su cargo (`aprobadoJefeCargo`), no el del jefe
+  directo.
+- La hoja que se envía no pisa una ya registrada, rechazada o cancelada (se
+  guarda en una transacción). Su nombre lleva la extensión de lo que se
+  guarda, y un nombre largo ya no da error.
+- La hoja impresa con `?imprimir=1` espera el saldo y los días hábiles.
+- El historial por fecha de aprobación trae lo confirmado sin jefe y muestra
+  la confirmación de RR.HH.
+- El estado dice "Esperando el visto bueno" o "Esperando a RR.HH." en lugar
+  de "Esperando al jefe de área" cuando corresponde.
+- Al jefe y a quien dio el visto bueno, la caja de la hoja no les ofrece lo
+  que solo hace RR.HH.
+- El aviso al área de un permiso sin jefe lleva el tipo que puso RR.HH.
+- El kardex muestra con texto `permiso.crear_aprobado_jefe`, que viene de
+  antes de cceeb95.
+- App 2.9.0+24.

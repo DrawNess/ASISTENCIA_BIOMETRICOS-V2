@@ -486,11 +486,13 @@ export class PermisosService {
       // o no tenia jefe y ya tiene el visto bueno); lo confirmado espera la
       // hoja firmada (ADR-100). Y si ademas es jefe de alguien por el
       // organigrama, lo que le toca como jefe. Lo que sigue en curso lo ve en
-      // "En curso" (enCurso), sin poder resolverlo (ADR-099).
+      // "En curso" (enCurso), sin poder resolverlo (ADR-099). Lo suyo no: no
+      // lo puede confirmar ni registrar (noEsSuyo) y le sumaba en el contador.
       return this.conEtapa(
         await db.permiso.findMany({
           where: {
             empresaId: u.empresaId,
+            NOT: [{ solicitadoPorId: u.id }, ...(u.empleadoId ? [{ empleadoId: u.empleadoId }] : [])],
             OR: [
               { estado: 'aprobado_jefe' },
               { AND: [{ estado: 'solicitado', aprobadorUsuarioIds: { isEmpty: true } }, VISTO_BUENO_LISTO] },
@@ -591,8 +593,9 @@ export class PermisosService {
     });
     // Ahora le toca al solicitante: imprimir la hoja, hacerla firmar y enviarla.
     await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_confirmado', tipo);
-    // Sin jefe, la aprobacion es esta: recien ahora se entera el area y la lista fija.
-    if (sinJefe) await this.avisarAprobado(permiso, [u.id, permiso.solicitadoPorId]);
+    // Sin jefe, la aprobacion es esta: recien ahora se entera el area y la lista fija,
+    // ya con el tipo que le puso RRHH.
+    if (sinJefe) await this.avisarAprobado({ ...permiso, tipo }, [u.id, permiso.solicitadoPorId]);
     return r;
   }
 
@@ -646,13 +649,29 @@ export class PermisosService {
     const datos = Buffer.from(archivo.base64, 'base64');
     if (datos.length === 0 || datos.length > MAX_HOJA_BYTES) throw new BadRequestException('La hoja puede pesar hasta 5 MB');
     const extension = archivo.mime === 'application/pdf' ? 'pdf' : archivo.mime.split('/')[1]!.replace('jpeg', 'jpg');
-    const nombreArchivo = archivo.nombre?.trim() || `hoja-firmada-${String(id).padStart(6, '0')}.${extension}`;
+    // Con la extension de lo que se guarda: la web manda las fotos ya pasadas a JPG.
+    const base = (archivo.nombre?.trim() ?? '').replace(/\.[^./\\]*$/, '').slice(0, 100) || `hoja-firmada-${String(id).padStart(6, '0')}`;
+    const nombreArchivo = `${base}.${extension}`;
     const subido = new Date();
-    await this.prisma.client.permisoHoja.upsert({
-      where: { permisoId: id },
-      create: { permisoId: id, mime: archivo.mime, nombreArchivo, tamano: datos.length, datos, subidoPorId: u.id, subido },
-      update: { mime: archivo.mime, nombreArchivo, tamano: datos.length, datos, subidoPorId: u.id, subido },
-    });
+    // El permiso tiene que seguir confirmado sin registrar en la misma
+    // transaccion: si RRHH lo registra o lo rechaza en ese momento, no se pisa
+    // la hoja archivada. El update no cambia nada, solo traba la fila.
+    await this.prisma.client.$transaction(
+      async (tx) => {
+        const sigue = await tx.permiso.updateMany({
+          where: { id, estado: 'aprobado_jefe', confirmadoEn: { not: null } },
+          data: { confirmadoEn: permiso.confirmadoEn },
+        });
+        if (sigue.count === 0) throw new BadRequestException('Esta solicitud ya fue resuelta');
+        await tx.permisoHoja.upsert({
+          where: { permisoId: id },
+          create: { permisoId: id, mime: archivo.mime, nombreArchivo, tamano: datos.length, datos, subidoPorId: u.id, subido },
+          update: { mime: archivo.mime, nombreArchivo, tamano: datos.length, datos, subidoPorId: u.id, subido },
+        });
+      },
+      // Hasta 5 MB con el servidor cargado tarda: sin esto Prisma corta a los 5 s y da 500.
+      { maxWait: 10_000, timeout: 30_000 },
+    );
     await this.auditar(u, id, 'permiso.hoja_firmada', { mime: archivo.mime, tamano: datos.length, reemplaza: permiso.hojaFirmada !== null });
     // La envio el solicitante: RRHH ya la puede registrar.
     if (propio) await this.notificarRrhh(u.empresaId, id, permiso.tipo, permiso.empleado.nombre, 'permiso_hoja_firmada');
@@ -821,11 +840,18 @@ export class PermisosService {
     if (permiso.estado === 'rechazado' || permiso.estado === 'cancelado') {
       throw new BadRequestException('El permiso ya esta cerrado');
     }
-    const r = await this.prisma.client.permiso.update({
-      where: { id },
+    // Registrado ya fue al ERP, a la planilla y al saldo (ADR-099): la web y
+    // la app no lo ofrecen, y la API tampoco lo deja.
+    if (permiso.estado === 'aprobado') {
+      throw new BadRequestException('Ya está registrado: si no lo vas a usar, avísale a RR.HH.');
+    }
+    // Solo si sigue en tramite: si RRHH lo registra en ese momento, no se cancela.
+    const hecho = await this.prisma.client.permiso.updateMany({
+      where: { id, estado: { in: ['solicitado', 'aprobado_jefe'] } },
       data: { estado: 'cancelado' },
-      include: INCLUIR,
     });
+    if (hecho.count === 0) throw new BadRequestException('Esta solicitud ya fue resuelta');
+    const r = await this.prisma.client.permiso.findUniqueOrThrow({ where: { id }, include: INCLUIR });
     await this.auditar(u, id, 'permiso.cancelar');
     return r;
   }
@@ -902,7 +928,8 @@ export class PermisosService {
       return [{ creado: { ...(desde ? { gte: desde } : {}), ...(hasta ? { lte: hasta } : {}) } }];
     }
     if (f.eje === 'aprobacion') {
-      // Vale la firma final de RRHH; si no llego, la del jefe; y si tampoco, la
+      // Vale la firma final de RRHH; si no llego, la del jefe; sin jefe, la
+      // confirmacion de RRHH, que es la aprobacion (ADR-100); y si tampoco, la
       // del visto bueno: asi tambien entran los rechazos de las primeras etapas.
       const rango = { ...(desde ? { gte: desde } : {}), ...(hasta ? { lte: hasta } : {}) };
       return [
@@ -910,7 +937,8 @@ export class PermisosService {
           OR: [
             { aprobadoRrhhEn: rango },
             { aprobadoRrhhEn: null, aprobadoJefeEn: rango },
-            { aprobadoRrhhEn: null, aprobadoJefeEn: null, vistoBuenoEn: rango },
+            { aprobadoRrhhEn: null, aprobadoJefeEn: null, confirmadoEn: rango },
+            { aprobadoRrhhEn: null, aprobadoJefeEn: null, confirmadoEn: null, vistoBuenoEn: rango },
           ],
         },
       ];
@@ -1043,7 +1071,10 @@ export class PermisosService {
       permiso.aprobadorUsuarioIds.length > 0 &&
       (permiso.aprobadorUsuarioIds.includes(u.id) ||
         (await this.areas.cadenaDeMando(u.empresaId, permiso.empleadoId)).includes(u.id));
-    const [mensajes, area, aprobadores, rrhh, correcciones, empresa, vistoBueno] = await Promise.all([
+    // Si la etapa del jefe la resolvio alguien de mas arriba en la cadena (no
+    // quien quedo anotado), la hoja y el camino dicen su cargo, no el del jefe directo.
+    const porEncima = permiso.aprobadoJefePorId !== null && !permiso.aprobadorUsuarioIds.includes(permiso.aprobadoJefePorId);
+    const [mensajes, area, aprobadores, rrhh, correcciones, empresa, vistoBueno, quienAprobo] = await Promise.all([
       db.permisoMensaje.findMany({
         where: { permisoId: id },
         orderBy: { creado: 'asc' },
@@ -1081,6 +1112,12 @@ export class PermisosService {
         select: { id: true, nombreCompleto: true, email: true },
         orderBy: { id: 'asc' },
       }),
+      porEncima
+        ? db.usuario.findUnique({
+            where: { id: permiso.aprobadoJefePorId! },
+            select: { empleado: { select: { ficha: { select: { cargo: true } } } } },
+          })
+        : null,
     ]);
     const [conDias] = await this.conHabiles(u.empresaId, [permiso]);
     return {
@@ -1092,6 +1129,7 @@ export class PermisosService {
       puedoConfirmar,
       puedoRegistrar,
       puedoEnviarHoja,
+      aprobadoJefeCargo: quienAprobo?.empleado?.ficha?.cargo?.trim() || null,
       vistoBueno: estadoVistoBueno(permiso),
       mensajes,
       correcciones: correcciones.map((c) => {

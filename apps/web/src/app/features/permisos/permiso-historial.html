@@ -191,10 +191,18 @@
               <span class="text-gx-muted">({{ demora(p.horasHastaJefe) }})</span>
             </div>
           }
+          <!-- RR.HH. confirma (ADR-100); sin jefe, eso es la aprobacion -->
+          @if (p.confirmadoEn) {
+            <div class="mt-0.5">
+              <span class="text-gx-muted">Confirmó RR.HH.:</span>
+              <span class="font-semibold">{{ nombre(p.confirmadoPor ?? null) }}</span>
+              <span class="tabular-nums">{{ p.confirmadoEn | date: 'dd/MM HH:mm' }}</span>
+            </div>
+          }
           @if (p.aprobadoRrhhEn) {
             <div class="mt-0.5" [class.text-gx-danger]="p.etapaRechazo === 'rrhh'">
               <span class="text-gx-muted">
-                {{ p.etapaRechazo === 'rrhh' ? 'Rechazado por:' : 'RR.HH.:' }}
+                {{ p.etapaRechazo === 'rrhh' ? 'Rechazado por:' : 'Registró RR.HH.:' }}
               </span>
               <span class="font-semibold">{{ nombre(p.aprobadoRrhhPor) }}</span>
               <span class="tabular-nums">{{ p.aprobadoRrhhEn | date: 'dd/MM HH:mm' }}</span>
@@ -206,7 +214,7 @@
               {{ p.estado === 'aprobado' ? 'Registrado en' : 'Resuelto en' }}: {{ demora(p.horasTotal) }}
             </div>
           }
-          @if (!p.vistoBuenoEn && !p.aprobadoJefeEn && !p.aprobadoRrhhEn) {
+          @if (!p.vistoBuenoEn && !p.aprobadoJefeEn && !p.confirmadoEn && !p.aprobadoRrhhEn) {
             <span class="text-gx-muted italic">
               {{ p.estado === 'cancelado' ? 'Cancelado sin resolver' : 'Pendiente de firma' }}
             </span>

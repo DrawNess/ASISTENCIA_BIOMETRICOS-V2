@@ -64,7 +64,8 @@ const registroSchema = z.object({
 const hojaSchema = z.object({
   mime: z.string().min(1),
   base64: z.string().min(1).max(7_000_000), // ~5 MB decodificados
-  nombre: z.string().trim().max(120).optional(),
+  // El nombre del archivo de la persona: largo o raro no frena el envio (se recorta al guardar).
+  nombre: z.string().trim().optional(),
 });
 
 /** El horario de un dia y las horas que cubre un permiso por horas (ADR-096). */

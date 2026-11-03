@@ -270,14 +270,20 @@ export class PermisoDetalle implements OnInit {
     const p = this.permiso();
     if (!p) return '';
     const firman = this.firmantes() ? `, hazla firmar por ${this.firmantes()}` : '';
+    // Al jefe y a quien dio el visto bueno no se les ofrece subirla ni registrarla
+    // (no pueden): se les dice que también la firman.
+    const yo = this.auth.usuario()?.email;
+    const firmo = !!yo && (p.vistoBuenoPor?.email === yo || p.aprobadoJefePor?.email === yo);
     if (!p.confirmadoEn) {
-      return this.esMio()
-        ? 'Cuando RR.HH. confirme tu solicitud, imprimes la hoja, la firmas y la envías desde aquí o desde la app.'
-        : `Al confirmarla, ${p.empleado.nombre} recibe el aviso para imprimir la hoja, hacerla firmar y enviarla.`;
+      if (this.esMio()) return 'Cuando RR.HH. confirme tu solicitud, imprimes la hoja, la firmas y la envías desde aquí o desde la app.';
+      return this.esGestor()
+        ? `Al confirmarla, ${p.empleado.nombre} recibe el aviso para imprimir la hoja, hacerla firmar y enviarla.`
+        : `Cuando RR.HH. la confirme, ${p.empleado.nombre} imprime la hoja, la hace firmar${firmo ? ' (también por ti)' : ''} y la envía.`;
     }
-    return this.esMio()
-      ? `RR.HH. confirmó tu solicitud. Imprime la hoja, fírmala${firman} y envía una foto clara o un PDF.`
-      : `Falta que ${p.empleado.nombre} envíe la hoja firmada. Si la trae en papel, puedes escanearla y subirla, o marcarla al registrar.`;
+    if (this.esMio()) return `RR.HH. confirmó tu solicitud. Imprime la hoja, fírmala${firman} y envía una foto clara o un PDF.`;
+    return this.esGestor()
+      ? `Falta que ${p.empleado.nombre} envíe la hoja firmada. Si la trae en papel, puedes escanearla y subirla, o marcarla al registrar.`
+      : `RR.HH. la confirmó: falta que ${p.empleado.nombre} envíe la hoja firmada${firmo ? '; tú también la firmas' : firman ? ` (la firman ${this.firmantes()})` : ''}.`;
   });
 
   /** Envía la hoja firmada: una foto (se achica para que pese poco) o un PDF. */
@@ -409,7 +415,8 @@ export class PermisoDetalle implements OnInit {
     } else {
       hitos.push({
         clave: 'jefe',
-        titulo: p.cadena.etapa ?? (p.cadena.apruebaVia ? `Jefe de ${p.cadena.apruebaVia.nombre}` : 'Jefe de área'),
+        // Si lo resolvió alguien de más arriba en la cadena, la etapa lleva su cargo (también en la hoja).
+        titulo: p.aprobadoJefeCargo ?? p.cadena.etapa ?? (p.cadena.apruebaVia ? `Jefe de ${p.cadena.apruebaVia.nombre}` : 'Jefe de área'),
         quien: p.aprobadoJefePor
           ? this.nombre(p.aprobadoJefePor)
           : p.cadena.jefes.map((j) => this.nombre(j)).join(' · '),
@@ -776,10 +783,12 @@ export class PermisoDetalle implements OnInit {
     const p = this.permiso();
     if (!p) return;
     this.mesCal.set({ a: Number(p.fechaDesde.slice(0, 4)), m: Number(p.fechaDesde.slice(5, 7)) - 1 });
-    void this.cargarApoyo(p);
-    // El 🖨 de la lista llega con ?imprimir=1: la misma hoja que el botón Imprimir.
+    const apoyo = this.cargarApoyo(p);
+    // El 🖨 de la lista (y "Imprimir la hoja" de la app) llega con ?imprimir=1: la
+    // misma hoja que el botón Imprimir, ya con el saldo y los días hábiles.
     if (this.route.snapshot.queryParamMap.get('imprimir')) {
       await this.router.navigate([], { relativeTo: this.route, queryParams: { imprimir: null }, replaceUrl: true });
+      await apoyo;
       setTimeout(() => this.imprimir(), 300);
     }
   }
@@ -1041,8 +1050,9 @@ export class PermisoDetalle implements OnInit {
     // que nadie va a firmar.
     if (p.cadena.jefes.length > 0 || p.aprobadoJefePor) {
       casilleros.push({
-        // "Jefe de Administración y Finanzas" -> "Jefe de Adm. y Finanzas", como el formato de RRHH
-        rol: (p.cadena.etapa ?? 'Jefe de área').replace(/Administraci[oó]n/g, 'Adm.'),
+        // "Jefe de Administración y Finanzas" -> "Jefe de Adm. y Finanzas", como el formato de RRHH.
+        // Si aprobó alguien de más arriba en la cadena, firma con su cargo.
+        rol: (p.aprobadoJefeCargo ?? p.cadena.etapa ?? 'Jefe de área').replace(/Administraci[oó]n/g, 'Adm.'),
         nombre: nombrePropio(
           p.aprobadoJefePor
             ? this.nombre(p.aprobadoJefePor)

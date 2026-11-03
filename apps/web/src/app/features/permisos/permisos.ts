@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { CheckboxModule } from 'primeng/checkbox';
@@ -134,7 +135,7 @@ function grupoPermiso(estado: PermisoDto['estado']): string {
  */
 @Component({
   selector: 'app-permisos',
-  imports: [RouterLink, FormsModule, DialogModule, ButtonModule, CheckboxModule, InputTextModule, PermisoHistorial, AusenciasNav, Calificacion, Avatar],
+  imports: [NgTemplateOutlet, RouterLink, FormsModule, DialogModule, ButtonModule, CheckboxModule, InputTextModule, PermisoHistorial, AusenciasNav, Calificacion, Avatar],
   templateUrl: './permisos.html',
 })
 export class Permisos implements OnInit {
@@ -193,8 +194,12 @@ export class Permisos implements OnInit {
   /** Jefes, RRHH y quien aprueba anticipos; tambien quien tiene un visto bueno por dar (ADR-097), sea o no jefe. */
   readonly esAprobador = computed(() => this.auth.rol() !== 'trabajador' || this.apruebaAdelantos || this.bandeja().length > 0);
 
-  /** Lo que me toca aprobar: permisos y, para RRHH, anticipos y préstamos. */
-  readonly porAprobar = computed(() => this.bandeja().length + this.bandejaAdelantos().length + this.bandejaHoras().length + this.bandejaHorasJefe().length);
+  /** Las solicitudes que esperan algo de mí; lo confirmado que espera la hoja firmada va aparte (ADR-100). */
+  readonly bandejaRevisar = computed(() => this.bandeja().filter((p) => faseRrhh(p) !== 'falta_hoja'));
+  readonly bandejaEsperaHoja = computed(() => this.bandeja().filter((p) => faseRrhh(p) === 'falta_hoja'));
+
+  /** Lo que me toca aprobar: permisos y, para RRHH, anticipos y préstamos. Sin lo que espera la hoja, como el contador del menú. */
+  readonly porAprobar = computed(() => this.bandejaRevisar().length + this.bandejaAdelantos().length + this.bandejaHoras().length + this.bandejaHorasJefe().length);
 
   readonly pestana = signal<Pestana>(pestanaDe(this.ruta.snapshot.queryParamMap.get('pestana')));
 
@@ -273,8 +278,7 @@ export class Permisos implements OnInit {
         : Promise.resolve([] as AdelantoDto[]),
     ]);
     this.mios.set(mios);
-    // Lo que espera la hoja firmada del solicitante va al final: no es tarea de RR.HH. todavía (ADR-100).
-    this.bandeja.set([...bandeja].sort((a, b) => Number(faseRrhh(a) === 'falta_hoja') - Number(faseRrhh(b) === 'falta_hoja')));
+    this.bandeja.set(bandeja);
     this.enCurso.set(
       this.auth.tiene('permisos.gestionar')
         ? await this.api.get<PermisoDto[]>('/permisos/en-curso').catch(() => [] as PermisoDto[])

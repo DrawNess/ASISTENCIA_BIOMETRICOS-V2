@@ -128,7 +128,9 @@ class _DetallePermisoState extends State<_DetallePermiso> {
         if (p.aprobadoJefePor != null) ...[
           const SizedBox(height: 8),
           Text(
-            'Aprobada por ${p.aprobadoJefePor}${p.aprobadoJefeEn != null && p.aprobadoJefeEn!.length >= 10 ? ' el ${diaCorto(p.aprobadoJefeEn!.substring(0, 10))}' : ''}. Falta RR.HH.',
+            // Lo que falta de RR.HH. (ADR-100): confirmarla, la hoja firmada, o registrarla.
+            'Aprobada por ${p.aprobadoJefePor}${p.aprobadoJefeEn != null && p.aprobadoJefeEn!.length >= 10 ? ' el ${diaCorto(p.aprobadoJefeEn!.substring(0, 10))}' : ''}. '
+            '${p.estado == 'aprobado' ? 'RR.HH. la registró.' : !p.confirmado ? 'Falta que RR.HH. la confirme.' : p.hojaEnviada == null ? 'RR.HH. la confirmó: falta la hoja firmada.' : 'Llegó la hoja firmada: RR.HH. la registra.'}',
             style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.ink2),
           ),
         ],

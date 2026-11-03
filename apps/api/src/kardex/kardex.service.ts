@@ -28,6 +28,8 @@ const ACCIONES: Record<string, string> = {
   'marca.borrar_manual': 'Marca borrada',
   'permiso.crear_solicitado': 'Pidió un permiso',
   'permiso.crear_aprobado': 'RR.HH. cargó un permiso aprobado',
+  // Hasta el 24-09-2026 (cceeb95) el permiso que pedia un jefe nacia aprobado por el jefe.
+  'permiso.crear_aprobado_jefe': 'Pidió un permiso siendo jefe (pasó directo a RR.HH.)',
   'permiso.visto_bueno': 'Su sede dio el visto bueno a un permiso',
   'permiso.aprobar_jefe': 'Su jefe aprobó un permiso',
   'permiso.aprobar_rrhh': 'RR.HH. aprobó un permiso',

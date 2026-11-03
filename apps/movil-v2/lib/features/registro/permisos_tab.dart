@@ -234,7 +234,8 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
     final u = ref.watch(usuarioProvider);
     final vac = ref.watch(vacacionesProvider).value;
     final bandeja = ref.watch(bandejaProvider).value;
-    final porAprobar = (bandeja?.permisos.length ?? 0) + (bandeja?.adelantos.length ?? 0);
+    // Lo confirmado que espera la hoja firmada no es tarea de RR.HH. todavía (ADR-100): no suma, como en la web y el menú.
+    final porAprobar = (bandeja?.permisos.where((p) => !(p.puedeEnviarHoja && p.hojaEnviada == null)).length ?? 0) + (bandeja?.adelantos.length ?? 0);
     // Quien coordina una sede ve "Por aprobar" cuando tiene visto buenos por dar, sin ser jefe (ADR-097).
     final esJefe = u != null && (u.esJefe || porAprobar > 0);
     // Quien solo daba visto buenos y ya no tiene ninguno vuelve a "Mis solicitudes":
