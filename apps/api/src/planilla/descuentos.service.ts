@@ -805,10 +805,10 @@ interface BaseDelDia {
   monto: (dias: number) => number;
 }
 
-/** El ERP solo acepta un Salario Adicional de quien ya tiene asignacion salarial (la crea la planilla del mes). */
+/** El ERP solo acepta un Salario Adicional de quien ya tiene asignacion salarial (la crea la planilla del mes al guardarla en Nomina). */
 function mensajeDeMandar(e: Error): string {
   if (/no Salary Structure assigned|estructura salarial asignada/i.test(e.message)) {
-    return 'Todavía no tiene asignación salarial en el ERP: arma primero los borradores de la Planilla del mes y vuelve a mandar';
+    return 'Todavía no tiene asignación salarial en el ERP: RR.HH. tiene que guardar la planilla del mes en Nómina y volver a mandar';
   }
   return e.message;
 }

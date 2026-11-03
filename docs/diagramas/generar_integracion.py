@@ -255,8 +255,8 @@ p4 = pagina(4, 'Anticipos y préstamos', 'RR.HH. aprueba, Finanzas paga en el ER
 ETAPAS = [
     ('app', 'Todo el mes', 'La app calcula', 'Artículo 45 con las marcas: atrasos e inasistencias. Las cuotas de los anticipos y préstamos pagados.', 'Descuentos del mes'),
     ('mano', 'Antes de cerrar', 'RR.HH. revisa y ajusta', 'Una ausencia en el puesto, una justificación (con motivo). Los días "para revisar".', 'Descuentos del mes → Ajustar'),
-    ('erp_mano', 'Fin de mes', 'Se arman los borradores', 'Crean la asignación salarial de cada persona: sin ella el ERP no acepta descuentos. En días pagados, RR.HH. resta los sin goce.', 'ERP → Planilla del mes'),
-    ('mano', 'Con los borradores', 'RR.HH. manda', 'Un Salario Adicional por persona y concepto, con fecha del último día del mes. Mandar dos veces no duplica.', 'Descuentos → "Mandar a la planilla del ERP"'),
+    ('erp_mano', 'Fin de mes', 'Se guarda la planilla', 'Crea la asignación salarial de cada persona: sin ella el ERP no acepta descuentos. En días pagados, RR.HH. resta los sin goce.', 'ERP → Nómina'),
+    ('mano', 'Con la planilla guardada', 'RR.HH. manda', 'Un Salario Adicional por persona y concepto, con fecha del último día del mes. Mandar dos veces no duplica.', 'Descuentos → "Mandar a la planilla del ERP"'),
     ('erp_mano', 'Al cerrar', 'Se confirma la planilla', 'Cada boleta se recalcula y suma lo mandado. A una boleta confirmada ya no entra nada.', 'ERP → Planilla del mes'),
     ('app', 'Después', 'La app lee las boletas', 'Las cuotas descontadas pasan al estado de cuenta; la persona ve su boleta en su historial de pagos.', 'Sola: cada día desde las 8:00, o al abrir'),
 ]

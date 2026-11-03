@@ -1689,6 +1689,45 @@ a un ERP, sin emparejar ni mandar nada todavía.
 
 ---
 
+## Prueba de varios meses con la sesión ERP (2026-11-03)
+
+- **Pedido del usuario:** que la sesión ERP revisara con la integración los cambios de permisos (ADR-099 y ADR-100),
+  probara el flujo en distintos meses y revisara cada asiento.
+- **Cómo:** en `gemmatex-dev`, con rollback, de junio a septiembre de 2026 y de diciembre a enero. Usó las mismas
+  llamadas de la app (licencias, anulación, Salario Adicional de adelantos, E6 y E7) y confirmó y pagó cada mes como
+  Tesorería.
+- **Bien (40 de 40):**
+  - vacaciones que cruzan de mes y de año (cada día con la lista de feriados de su año);
+  - sin goce con el día 31, y E7 (básico ÷ 240) con sus cruces;
+  - el valor del día, igual en todos los meses;
+  - un préstamo de 3 cuotas hasta saldo 0, un adelanto pagado después del mes y horas extra del mes anterior;
+  - los asientos: debe igual a haber, cuentas y centro de costo, fecha a fin de mes, sin duplicados, y las reversiones
+    con el GL en cero.
+- **El hueco entre el jefe y el registro (ADR-099):** la boleta no lee Attendance para los días pagados. Los sin goce
+  salen de las licencias sin goce y de las suspensiones, así que un día en el hueco se paga entero. Si la boleta se
+  confirma en el hueco, el registro posterior es el caso que sigue.
+- **Registro tardío (cambio en la app):** HRMS no acepta una licencia sin goce en un período con la boleta confirmada
+  ("Salary already processed…").
+  - Antes la app la dejaba como error. Ahora queda "fuera" (`erp_permiso.estado = 'fuera'`), como en Descuentos.
+  - El texto dice de quién es, qué boleta estaba confirmada y que RR.HH. la descuenta a mano en la planilla siguiente.
+  - Integraciones la cuenta aparte, y "Reintentar" la vuelve a probar por si la boleta se revirtió.
+- **Asignación salarial (cambio en la app):** la crea la planilla del mes al guardarla en Nómina. El aviso de
+  "Mandar" ahora dice "RR.HH. tiene que guardar la planilla del mes en Nómina y volver a mandar"; antes decía "arma
+  primero los borradores".
+- **Lo decide el usuario (lo preguntó la sesión ERP):**
+  - **Corregir un sin goce registrado y sacarlo de un mes con la boleta confirmada.** Hoy el ERP anula la licencia
+    vieja y entra la nueva, así que quedan dos días descontados hasta que RR.HH. devuelva uno a mano. La sesión ERP
+    propone que el ERP rechace esa anulación; la app la dejaría en "no_se_anula".
+  - **La prueba de punta a punta desde 8083 con septiembre.** Deja datos en `gemmatex-dev`, y "Mandar" manda el mes
+    de toda la empresa.
+  - **Los aportes apagados** en el kardex de los 10 trabajadores de la planilla de octubre de `gemmatex-dev`.
+- **Datos de `gemmatex-dev`:**
+  - solo 10 de 48 activos tienen haber básico (de ahí "El ERP no le da valor del día");
+  - los "fuera" de octubre de 8083 citan boletas que se anularon en las reversiones del 28/10 y un Salario Adicional
+    que ya no existe.
+
+---
+
 ## Pendiente
 
 - **Decisiones del usuario:**

@@ -350,7 +350,8 @@ ERPNext)
     mandar.
   - **Con la Planilla del mes de `gemmatex_inventory`** (instalada en
     `gemmatex-dev` el 2026-10-05), el orden es:
-    1. RRHH arma los borradores, que crean la asignación salarial;
+    1. RRHH guarda la planilla del mes en Nómina, que crea la asignación
+       salarial;
     2. la app manda;
     3. RRHH confirma.
 

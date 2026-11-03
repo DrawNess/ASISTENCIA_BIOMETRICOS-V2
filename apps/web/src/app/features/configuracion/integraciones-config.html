@@ -646,7 +646,7 @@
           [loading]="cargandoPermisos()"
           (onClick)="cargarPermisos()"
         />
-        @if (permisos()?.errores) {
+        @if (permisos()?.errores || permisos()?.fuera) {
           <p-button label="Reintentar" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="reintentarPermisos()" />
         }
       </div>
@@ -677,6 +677,9 @@
           }
           @if (pe.omitidos) {
             <span class="text-gx-muted">{{ num(pe.omitidos) }} no van (todos sus días son libres o feriados)</span>
+          }
+          @if (pe.fuera) {
+            <span class="text-gx-warn font-semibold">{{ num(pe.fuera) }} fuera de la planilla (su boleta ya estaba confirmada)</span>
           }
           <span [class.text-gx-danger]="pe.errores" [class.font-semibold]="pe.errores">{{ num(pe.errores) }} con error</span>
         </div>

@@ -22,6 +22,8 @@ import { ErpnextCliente, ErrorDelErp } from './erpnext.cliente';
 
 const CADA_MS = 5 * 60_000;
 const SOLO_LIBRES = 'Todos sus dias son libres o feriados en el ERP: no hace falta licencia';
+/** HRMS no deja una licencia sin goce en un periodo con la boleta confirmada (en ingles o en espanol). */
+const BOLETA_CONFIRMADA = /Salary already processed|Salario ya procesado/i;
 const ESPERAS_MIN = [1, 5, 15, 60];
 
 interface LicenciaDeseada {
@@ -61,7 +63,9 @@ export interface Preparacion {
  *    aprobados, se corrigieron o cambiaron de persona; manda las nuevas.
  * Antes de mandar una licencia, anula las asistencias que la app mando en
  * esos dias (el ERP rechaza una licencia sobre un dia con asistencia). Corre
- * con el mismo candado que los dias (fase 3).
+ * con el mismo candado que los dias (fase 3). Una sin goce de un periodo con
+ * la boleta ya confirmada queda 'fuera', como en Descuentos: RR.HH. la
+ * descuenta a mano en la planilla siguiente.
  */
 @Injectable()
 export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
@@ -271,6 +275,11 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
       await guardar({ erpLicencia: nombre, estado: 'enviada', ultimoError: null });
     } catch (e) {
       if (!(e instanceof ErrorDelErp && e.permanente)) throw e;
+      // La boleta de ese periodo ya se confirmo (RR.HH. registro tarde): reintentar no lo arregla.
+      if (BOLETA_CONFIRMADA.test(e.message)) {
+        await guardar({ erpLicencia: null, estado: 'fuera', ultimoError: await this.textoFuera(d, e.message) });
+        return;
+      }
       // Ya estaba (una respuesta que se perdio): si es de la app, se anula y se manda de nuevo.
       const existentes = await this.erp.lista<{ name: string; owner: string }>(
         'Leave Application',
@@ -291,6 +300,20 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
       }
       await guardar({ erpLicencia: null, estado: 'error', ultimoError: limpiar(e.message) });
     }
+  }
+
+  /** Para la pantalla: de quien es la licencia que quedo fuera y que boleta ya estaba confirmada. */
+  private async textoFuera(d: LicenciaDeseada, mensaje: string): Promise<string> {
+    const empleado = await this.prisma.client.empleado.findUnique({ where: { id: d.empleadoId }, select: { nombre: true } });
+    const [desde, hasta] = mensaje.match(/\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}/g) ?? [];
+    const dma = (f: string) => f.split('-').reverse().join('/');
+    const { from_date: de, to_date: a, leave_type: tipo } = d.licencia;
+    const cuando = de === a ? `el ${dma(de)}` : `del ${dma(de)} al ${dma(a)}`;
+    const boleta = desde && hasta ? `La boleta del ${desde} al ${hasta}` : 'La boleta de ese mes';
+    return limpiar(
+      `${boleta} ya está confirmada en el ERP: no entró la licencia "${tipo}" de ${empleado?.nombre ?? d.erpEmpleado} ` +
+        `(permiso Nº ${d.permisoId}, ${cuando}). Descuéntala a mano en la planilla siguiente`,
+    );
   }
 
   private fila(empresaId: number, d: LicenciaDeseada, datos: { erpLicencia: string | null; estado: string; ultimoError?: string | null }) {
@@ -447,7 +470,7 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
       this.prisma.client.erpPermiso.groupBy({ by: ['estado'], where: { empresaId }, _count: { _all: true } }),
       this.prisma.client.erpPermiso.groupBy({
         by: ['estado', 'ultimoError'],
-        where: { empresaId, estado: { in: ['error', 'no_se_anula'] } },
+        where: { empresaId, estado: { in: ['error', 'no_se_anula', 'fuera'] } },
         _count: { _all: true },
         orderBy: { _count: { permisoId: 'desc' } },
         take: 20,
@@ -459,6 +482,8 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
       enErp: cuenta('enviada'),
       /** Permisos que caen enteros en dias libres o feriados: no van. */
       omitidos: cuenta('omitido'),
+      /** Sin goce de un periodo con la boleta ya confirmada: RR.HH. los descuenta a mano en la siguiente. */
+      fuera: cuenta('fuera'),
       errores: cuenta('error') + cuenta('no_se_anula'),
       motivos: motivos.map((m) => ({ estado: m.estado, motivo: m.ultimoError, cantidad: m._count._all })),
       preparacion: this.estado.preparacion,
@@ -473,7 +498,8 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
 
   async reintentar(empresaId: number): Promise<number> {
     const [a, b] = await this.prisma.client.$transaction([
-      this.prisma.client.erpPermiso.deleteMany({ where: { empresaId, estado: 'error' } }),
+      // Lo que quedo fuera tambien: si en el ERP se revirtio esa boleta, ahora entra.
+      this.prisma.client.erpPermiso.deleteMany({ where: { empresaId, estado: { in: ['error', 'fuera'] } } }),
       this.prisma.client.erpPermiso.updateMany({ where: { empresaId, estado: 'no_se_anula' }, data: { estado: 'enviada', ultimoError: null } }),
     ]);
     this.estado.pausaHasta = null;

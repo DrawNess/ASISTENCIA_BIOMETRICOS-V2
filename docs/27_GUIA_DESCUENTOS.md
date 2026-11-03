@@ -61,8 +61,8 @@ decisiones están en el ADR-061.
 
 ## Paso a paso, cada mes
 
-1. **En el ERP, arma los borradores de la Planilla del mes.** Eso le da a
-   cada persona su asignación salarial. Sin ella, el ERP no acepta los
+1. **En el ERP, guarda la planilla del mes en Nómina.** Eso le da a cada
+   persona su asignación salarial. Sin ella, el ERP no acepta los
    descuentos, y la app lo avisa.
 2. **En la app, abre Descuentos** (menú de RRHH) y elige el mes.
    - "Solo con algo para descontar o revisar" deja a la vista lo que importa.

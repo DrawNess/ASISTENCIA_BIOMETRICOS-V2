@@ -174,8 +174,9 @@ interface PermisosErp {
   plan: { aprobados: number; porMandar: number; porCambiar: number; porAnular: number };
   enErp: number;
   omitidos: number;
+  fuera: number;
   errores: number;
-  motivos: Array<{ estado: 'error' | 'no_se_anula'; motivo: string | null; cantidad: number }>;
+  motivos: Array<{ estado: 'error' | 'no_se_anula' | 'fuera'; motivo: string | null; cantidad: number }>;
   preparacion: {
     cuando: string;
     tipos: { listos: string[]; creados: string[]; actualizados: string[] };
