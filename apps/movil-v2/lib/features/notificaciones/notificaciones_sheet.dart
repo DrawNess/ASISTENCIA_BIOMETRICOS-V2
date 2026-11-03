@@ -50,6 +50,17 @@ String _cumple(List<String> nombres) {
     'permiso_registrado' => (titulo: 'Permiso registrado', detalle: 'RR.HH. registró tu solicitud${tipo != null ? ' de $tipo' : ''}.', color: AppColors.grn, ruta: permisos),
     'permiso_aviso' => (titulo: 'Permiso aprobado', detalle: '$de tiene ${tipo ?? 'permiso'}${_rango(p)}.', color: AppColors.blue, ruta: null),
     'permiso_no_registrado' => (titulo: 'Permiso no registrado', detalle: 'RR.HH. rechazó el permiso de $de que aprobaste: ya no vale en la asistencia.', color: AppColors.ora, ruta: null),
+    // Ya valía y dejó de valer (2026-11-02): a los que sabían que estaba aprobado.
+    'permiso_anulado' => (
+      titulo: 'Permiso anulado',
+      detalle: s('por') == 'rrhh'
+          ? 'RR.HH. no registró el ${tipo ?? 'permiso'} de $de${_rango(p).replaceFirst(' el ', ' del ')}: ya no vale en la asistencia.'
+          : '$de canceló su ${tipo ?? 'permiso'}${_rango(p).replaceFirst(' el ', ' del ')}: ya no vale en la asistencia.',
+      color: AppColors.ora,
+      ruta: null,
+    ),
+    // RR.HH. corrigió lo confirmado: la hoja firmada ya no coincide (2026-11-02).
+    'permiso_hoja_de_nuevo' => (titulo: 'Firma la hoja de nuevo', detalle: 'RR.HH. corrigió tu solicitud${tipo != null ? ' de $tipo' : ''}: imprime la hoja otra vez, hazla firmar y envíala desde aquí.', color: AppColors.ora, ruta: permisos),
     'permiso_avanza' => (titulo: 'Tu permiso avanza', detalle: 'Tu solicitud${tipo != null ? ' de $tipo' : ''} pasó a la siguiente etapa.', color: AppColors.blue, ruta: permisos),
     'permiso_aprobado' => (titulo: 'Permiso aprobado', detalle: 'Tu solicitud${tipo != null ? ' de $tipo' : ''} fue aprobada y ya vale. Cuando RR.HH. la confirme, firmas la hoja.', color: AppColors.grn, ruta: permisos),
     'permiso_rechazado' => (titulo: 'Permiso rechazado', detalle: 'Tu solicitud${tipo != null ? ' de $tipo' : ''} fue rechazada. Mira el motivo.', color: AppColors.ora, ruta: permisos),

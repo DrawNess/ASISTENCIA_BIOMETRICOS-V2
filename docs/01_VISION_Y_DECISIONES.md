@@ -5046,4 +5046,20 @@ impresa y el kardex. Con eso y una revisión aparte del código se arregló:
 - El aviso al área de un permiso sin jefe lleva el tipo que puso RR.HH.
 - El kardex muestra con texto `permiso.crear_aprobado_jefe`, que viene de
   antes de cceeb95.
-- App 2.9.0+24.
+
+Y tres decisiones del usuario sobre lo que mostró la simulación:
+- **Confirmar y registrar son solo de RR.HH.**, en la bandeja, el contador y
+  "En curso". El rol que recibe sus avisos (`rolDeRrhh`): los admin solo si
+  nadie tiene el rol RR.HH. El contador del Gerente General llegaba a 215.
+  Los admin lo ven en el historial y pueden actuar desde el permiso.
+- **"Permiso anulado"** (`permiso_anulado`). Cuando un permiso que ya valía
+  deja de valer, se enteran quien dio el visto bueno y los que recibieron
+  "Permiso aprobado". Pasa si el solicitante lo cancela después de que lo
+  aprobó el jefe (o RR.HH. lo confirmó sin jefe); en ese caso también RR.HH.
+  y el jefe que lo aprobó. Pasa también si RR.HH. no lo registra; en ese caso
+  el jefe ya recibe `permiso_no_registrado`.
+- **Corregir lo confirmado pide la hoja de nuevo.** Si RR.HH. cambia el tipo,
+  las fechas o lo que dura de un permiso confirmado, se descarta la hoja
+  enviada y al solicitante le llega `permiso_hoja_de_nuevo`. Si solo corrige
+  el motivo, la hoja se queda.
+- App 2.9.0+25.

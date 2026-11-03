@@ -47,6 +47,7 @@ export interface NotifPayload {
   motivo?: string | null;
   estado?: string;
   nombre?: string | null;
+  /** Quien hizo algo; en permiso_anulado, 'cancelado' (el solicitante) o 'rrhh' (no lo registró). */
   por?: string;
   /** Lo que escribió contabilidad al observar o rechazar un anticipo (ADR-068). */
   nota?: string | null;
@@ -361,6 +362,25 @@ const AVISOS: Record<
     titulo: 'Permiso no registrado',
     detalle: (p) => `RR.HH. rechazó el permiso de ${p.de ?? 'alguien'} que aprobaste: ya no vale en la asistencia.`,
     ruta: '/inicio',
+  },
+  // Ya valía y dejó de valer (2026-11-02): a los que sabían que estaba aprobado.
+  permiso_anulado: {
+    titulo: 'Permiso anulado',
+    detalle: (p) => {
+      const corta = (iso?: string) => (iso && iso.length >= 10 ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '');
+      const rango = p.desde && p.hasta ? (p.desde === p.hasta ? ` del ${corta(p.desde)}` : ` del ${corta(p.desde)} al ${corta(p.hasta)}`) : '';
+      return p.por === 'rrhh'
+        ? `RR.HH. no registró el ${tipoPermiso(p.tipo)} de ${p.de ?? 'alguien'}${rango}: ya no vale en la asistencia.`
+        : `${p.de ?? 'Alguien'} canceló su ${tipoPermiso(p.tipo)}${rango}: ya no vale en la asistencia.`;
+    },
+    ruta: '/inicio',
+  },
+  // RR.HH. corrigió lo confirmado: la hoja firmada ya no coincide (2026-11-02).
+  permiso_hoja_de_nuevo: {
+    titulo: 'Firma la hoja de nuevo',
+    detalle: (p) =>
+      `RR.HH. corrigió tu solicitud${p.tipo ? ` de ${tipoPermiso(p.tipo)}` : ''}: imprime la hoja otra vez, hazla firmar y envíala.`,
+    ruta: (p) => (p.permisoId ? `/permisos/${p.permisoId}` : '/permisos'),
   },
   permiso_avanza: {
     titulo: 'Tu permiso avanza',

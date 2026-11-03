@@ -108,6 +108,16 @@ export function textoDeAviso(plantilla: string, payload: unknown): TextoAviso {
     }
     case 'permiso_no_registrado':
       return t('Permiso no registrado', `RR.HH. rechazó el permiso de ${de} que aprobaste: ya no vale en la asistencia.`, null);
+    case 'permiso_anulado': {
+      // Ya valia y dejo de valer (2026-11-02): a los que sabian que estaba aprobado.
+      const rango = s('desde') && s('hasta') ? (s('desde') === s('hasta') ? ` del ${corta(s('desde')!)}` : ` del ${corta(s('desde')!)} al ${corta(s('hasta')!)}`) : '';
+      return s('por') === 'rrhh'
+        ? t('Permiso anulado', `RR.HH. no registró el ${tipo ?? 'permiso'} de ${de}${rango}: ya no vale en la asistencia.`, null)
+        : t('Permiso anulado', `${de} canceló su ${tipo ?? 'permiso'}${rango}: ya no vale en la asistencia.`, null);
+    }
+    case 'permiso_hoja_de_nuevo':
+      // RRHH corrigio lo confirmado: la hoja firmada ya no coincide (2026-11-02).
+      return t('Firma la hoja de nuevo', `RR.HH. corrigió tu solicitud${tipo ? ` de ${tipo}` : ''}: imprime la hoja otra vez, hazla firmar y envíala.`, permisos);
     case 'permiso_rechazado':
       return t('Permiso rechazado', `Tu solicitud${tipo ? ` de ${tipo}` : ''} fue rechazada. Mira el motivo.`, permisos);
     case 'adelanto_pendiente':

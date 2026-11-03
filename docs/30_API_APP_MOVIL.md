@@ -437,7 +437,7 @@ interface DetalleAdelanto extends AdelantoDto {
 
 | Método y ruta | Quién | Regla | Respuesta |
 |---|---|---|---|
-| `POST /permisos/:id/cancelar` `{}` | solo quien lo solicitó (403 `Solo el solicitante puede cancelar`) | Solo en `solicitado` y `aprobado_jefe` (también confirmado). 400 `El permiso ya esta cerrado` si está rechazado o cancelado; 400 `Ya está registrado: si no lo vas a usar, avísale a RR.HH.` si está `aprobado` (ya fue al ERP, la planilla y el saldo); 400 `Esta solicitud ya fue resuelta` si RRHH lo registró en ese momento. | permiso |
+| `POST /permisos/:id/cancelar` `{}` | solo quien lo solicitó (403 `Solo el solicitante puede cancelar`) | Solo en `solicitado` y `aprobado_jefe` (también confirmado); en `aprobado_jefe` ya valía y avisa `permiso_anulado`. 400 `El permiso ya esta cerrado` si está rechazado o cancelado; 400 `Ya está registrado: si no lo vas a usar, avísale a RR.HH.` si está `aprobado` (ya fue al ERP, la planilla y el saldo); 400 `Esta solicitud ya fue resuelta` si RRHH lo registró en ese momento. | permiso |
 | `POST /adelantos/:id/cancelar` `{}` | solo el empleado (403 `Solo quien lo pidió puede cancelarlo`) | 400 si no está `solicitado` | `AdelantoDto` |
 
 ### 4.5 Bandeja de aprobación (jefe y RRHH)
@@ -448,7 +448,7 @@ La web muestra la pestaña si `rol !== 'trabajador'`, tiene `adelantos.aprobar` 
 
 | Método y ruta | Permiso | Respuesta |
 |---|---|---|
-| `GET /permisos/bandeja` | sesión (alcance en el servicio) | `PermisoDto[]`, `id` asc. Sin `permisos.gestionar`: los `solicitado` donde está anotado como aprobador (ya con el visto bueno, si lo lleva) y los que esperan **su** visto bueno. Con `permisos.gestionar`: los `aprobado_jefe`, los `solicitado` sin etapa 1 y los suyos de etapa 1 (ya con el visto bueno), y los visto buenos suyos; nunca los permisos propios (no los puede confirmar ni registrar). Lo que espera el visto bueno de otro no aparece en ninguna bandeja. Lo confirmado sin hoja firmada viene en la bandeja pero no suma en `GET /notificaciones/resumen`; la web lo muestra aparte ("Esperan la hoja firmada") y la app no lo cuenta en "Por aprobar". |
+| `GET /permisos/bandeja` | sesión (alcance en el servicio) | `PermisoDto[]`, `id` asc. Sin `permisos.gestionar`: los `solicitado` donde está anotado como aprobador (ya con el visto bueno, si lo lleva) y los que esperan **su** visto bueno. Del rol de RRHH (el que recibe sus avisos; los admin solo si nadie tiene el rol RRHH, desde 2026-11-02): los `aprobado_jefe`, los `solicitado` sin etapa 1 y los suyos de etapa 1 (ya con el visto bueno), y los visto buenos suyos; nunca los permisos propios. Un admin ve lo mismo que un jefe (lo suyo de etapa 1 y sus visto buenos) y actúa en lo de RRHH desde el permiso (no los puede confirmar ni registrar). Lo que espera el visto bueno de otro no aparece en ninguna bandeja. Lo confirmado sin hoja firmada viene en la bandeja pero no suma en `GET /notificaciones/resumen`; la web lo muestra aparte ("Esperan la hoja firmada") y la app no lo cuenta en "Por aprobar". |
 | `GET /adelantos?estado=solicitado` | `adelantos.ver` o `adelantos.aprobar` (si no, 403) | Hasta 300, `id` desc; antes refresca lo del ERP. `AdelantoDto[]` + `debe`, `limite: 'dentro' \| 'pasa' \| null`, `motivoLimite`, y `tope`/`disponible` solo con `sueldos.ver`. La web saca de la lista el propio (`empleado.id === usuario.empleadoId`). |
 | `GET /permisos/historial` | sesión; alcance: `permisos.gestionar` todo, `permisos.aprobar` su gente + lo que aprobó + lo propio, el resto lo propio; todos, además, los que les tocó para el visto bueno | filtros opcionales `eje` (`permiso\|solicitud\|aprobacion`), `desde`, `hasta`, `estado`, `tipo`, `empleadoId`, `areaId`, `q` (máx. 120). Hasta 500. `PermisoDto` + `mensajes`, `horasHastaJefe`, `horasHastaRrhh`, `horasTotal`. |
 
@@ -472,11 +472,11 @@ La web muestra la pestaña si `rol !== 'trabajador'`, tiene `adelantos.aprobar` 
 
 El permiso trae además `confirmadoEn`, `confirmadoPor` y `hojaFirmada: { subido, mime, nombreArchivo, tamano, subidoPor } | null` (sin los bytes), y el detalle `puedoConfirmar`, `puedoRegistrar`, `puedoEnviarHoja` y `aprobadoJefeCargo` (el cargo de quien resolvió la etapa del jefe cuando no era el anotado sino alguien más arriba en la cadena; si no, `null`): la hoja impresa y el camino lo usan en lugar del cargo del jefe directo.
 
-**En curso (RRHH): `GET /permisos/en-curso`** · `PermisoDto[]` de lo que espera el visto bueno o al jefe, para verlo; no se resuelve (vacío sin `permisos.gestionar`).
+**En curso (RRHH): `GET /permisos/en-curso`** · `PermisoDto[]` de lo que espera el visto bueno o al jefe, para verlo; no se resuelve. Solo para el rol de RRHH (el que recibe sus avisos; los admin solo si nadie tiene el rol RRHH); a los demás, vacío.
 
 Calificación (mismo criterio que la web, `calificacion.ts`): se pide al confirmar (`estado === 'aprobado_jefe' \|\| aprobadorUsuarioIds.length === 0`) y `tipo !== 'vacacion'`. Es **obligatoria si `tipo === 'permiso'`** (400 `Califica el permiso antes de confirmarlo...`). En una vacación no se manda (400 `Una vacación no se califica...`). `a_cuenta_vacacion` revisa el saldo (400 con los bloqueos) y no va en un permiso por horas (400 `Un permiso por horas no va a cuenta de vacación...`; la app no la ofrece). Fuera de su línea → 404; otro estado → 400 `El permiso esta en estado X`.
 
-**Rechazar permiso: `POST /permisos/:id/rechazar`** `{ motivo: string /* trim, min 3 */ }` · mientras espera el visto bueno, lo rechaza quien lo da (`etapaRechazo: 'visto_bueno'`, con `vistoBuenoPor`); esperando al jefe, el jefe o alguien arriba en su cadena (`'jefe'`); con el flujo completo, RRHH al confirmar o al registrar (`'rrhh'`): deja de valer en la asistencia y el jefe que lo aprobó recibe `permiso_no_registrado`. Avisa `permiso_rechazado`.
+**Rechazar permiso: `POST /permisos/:id/rechazar`** `{ motivo: string /* trim, min 3 */ }` · mientras espera el visto bueno, lo rechaza quien lo da (`etapaRechazo: 'visto_bueno'`, con `vistoBuenoPor`); esperando al jefe, el jefe o alguien arriba en su cadena (`'jefe'`); con el flujo completo, RRHH al confirmar o al registrar (`'rrhh'`): deja de valer en la asistencia y el jefe que lo aprobó recibe `permiso_no_registrado`; si ya valía, quien dio el visto bueno y quienes recibieron `permiso_aviso` reciben `permiso_anulado`. Avisa `permiso_rechazado`.
 
 **Anticipos y préstamos** (solo `adelantos.aprobar`, 403 `Los adelantos los aprueba RRHH`):
 
@@ -705,7 +705,7 @@ Archivos: `apps/api/src/permisos/permisos.controller.ts` y `permisos.service.ts`
 | `GET /notificaciones/resumen` | sesión | `{ bandeja: number /* permisos por aprobar */; noLeidas: number }` |
 | `POST /notificaciones/leidas` | sesión | `{ ok: true }`; marca **todas** como leídas |
 | `GET /notificaciones/avisos` | sesión | `{ solicitudes: boolean; anuncios: boolean; cumpleanos: boolean }` — los interruptores de Configuración → Notificaciones de la app (ADR-092); lo que falta en la cuenta vale `true` |
-| `PUT /notificaciones/avisos` | sesión | cuerpo: cualquiera de las tres claves en `true`/`false`; responde los tres valores. Solo recorta lo que sale **por push**: `solicitudes` apaga `permiso_pendiente`, `permiso_pendiente_rrhh`, `permiso_visto_bueno`, `permiso_sin_visto_bueno`, `permiso_en_curso`, `permiso_aviso`, `permiso_hoja_firmada`, `adelanto_pendiente` y `hora_extra_pendiente`; `anuncios` apaga `anuncio_nuevo` y `anuncio_recordatorio`; `cumpleanos` apaga `cumple_equipo` (y ese aviso ni se crea). La campana sigue mostrando todo lo demás |
+| `PUT /notificaciones/avisos` | sesión | cuerpo: cualquiera de las tres claves en `true`/`false`; responde los tres valores. Solo recorta lo que sale **por push**: `solicitudes` apaga `permiso_pendiente`, `permiso_pendiente_rrhh`, `permiso_visto_bueno`, `permiso_sin_visto_bueno`, `permiso_en_curso`, `permiso_aviso`, `permiso_anulado`, `permiso_hoja_firmada`, `adelanto_pendiente` y `hora_extra_pendiente`; `anuncios` apaga `anuncio_nuevo` y `anuncio_recordatorio`; `cumpleanos` apaga `cumple_equipo` (y ese aviso ni se crea). La campana sigue mostrando todo lo demás |
 
 ```ts
 interface NotifDto {          // fila de notificacion_outbox
@@ -745,6 +745,10 @@ Payload según quien la emite en la API; título y destino según `AVISOS` de `s
 | `permiso_aprobado` | Permiso aprobado | `permisoId, tipo` | `/permisos` | solicitante |
 | `permiso_confirmado` | Firma tu hoja | `permisoId, tipo` | `/permisos/{permisoId}` | solicitante: imprime la hoja, la hace firmar y la envía (ADR-100) |
 | `permiso_rechazado` | Permiso rechazado | `permisoId, tipo` | `/permisos` | solicitante |
+| `permiso_hoja_de_nuevo` | Firma la hoja de nuevo | `permisoId, tipo` | `/permisos/{permisoId}` | solicitante: RRHH corrigió el tipo, las fechas o lo que dura de lo confirmado; la hoja enviada se descartó |
+| `permiso_aviso` | Permiso aprobado | `permisoId, tipo, de, desde, hasta` | `/inicio` | el área del cargo ("Avisar también a") y la lista fija (ADR-099) |
+| `permiso_no_registrado` | Permiso no registrado | `permisoId, tipo, de` | `/inicio` | el jefe que lo aprobó, cuando RRHH no lo registra |
+| `permiso_anulado` | Permiso anulado | `permisoId, tipo, de, desde, hasta, por: 'cancelado' \| 'rrhh'` | `/inicio` | ya valía y dejó de valer: quien dio el visto bueno y quienes recibieron `permiso_aviso`; si lo canceló el solicitante, también RRHH y el jefe que lo aprobó (2026-11-02) |
 | `adelanto_pendiente` | Adelanto por aprobar | `adelantoId, de` | `/permisos/adelantos/{adelantoId}` | `adelantos.aprobar` |
 | `adelanto_aprobado` | Adelanto aprobado | `adelantoId` | `/permisos/adelantos/{adelantoId}` | solicitante |
 | `adelanto_rechazado` | Adelanto rechazado | `adelantoId` | `/permisos/adelantos/{adelantoId}` | solicitante |

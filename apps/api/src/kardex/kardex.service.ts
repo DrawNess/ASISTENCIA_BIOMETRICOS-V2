@@ -42,6 +42,7 @@ const ACCIONES: Record<string, string> = {
   'permiso.registrar': 'RR.HH. registró un permiso',
   'permiso.cancelar': 'Se canceló un permiso',
   'permiso.corregir': 'RR.HH. corrigió un permiso',
+  'permiso.hoja_de_nuevo': 'Se pidió la hoja firmada de nuevo (RR.HH. corrigió el permiso confirmado)',
   'marca_fuera.habilitar': 'Puede marcar desde el celular',
   'marca_fuera.quitar': 'Ya no marca desde el celular',
   'marca_fuera.rechazar': 'Se rechazó una marca del celular',

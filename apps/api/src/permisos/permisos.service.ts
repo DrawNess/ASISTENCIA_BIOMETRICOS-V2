@@ -467,7 +467,10 @@ export class PermisosService {
       vistoBuenoUsuarioIds: { has: u.id },
       vistoBuenoEn: null,
     };
-    if (!tiene(u, 'permisos.gestionar')) {
+    // Confirmar y registrar van solo a la bandeja de RRHH, como sus avisos
+    // (rolDeRrhh): los admin no los cargan en la suya ni en el contador; los
+    // ven en el historial y actuan desde el permiso (decision del usuario, 2026-11-02).
+    if (!tiene(u, 'permisos.gestionar') || u.rol !== (await this.rolDeRrhh(u.empresaId))) {
       // Lo que le toca a el: permisos donde quedo anotado como aprobador de la
       // etapa 1, ya con el visto bueno si hacia falta, y los visto bueno suyos.
       return this.conEtapa(
@@ -514,7 +517,8 @@ export class PermisosService {
    * las registra cuando el flujo termina (ADR-099).
    */
   async enCurso(u: UsuarioSesion) {
-    if (!tiene(u, 'permisos.gestionar')) return [];
+    // Como la bandeja: es de RRHH, no de los admin (2026-11-02).
+    if (!tiene(u, 'permisos.gestionar') || u.rol !== (await this.rolDeRrhh(u.empresaId))) return [];
     const lista = await this.prisma.client.permiso.findMany({
       where: {
         empresaId: u.empresaId,
@@ -830,6 +834,10 @@ export class PermisosService {
         de: permiso.empleado.nombre,
       });
     }
+    // Si ya valia, tambien los demas que sabian que estaba aprobado (el jefe ya tiene el suyo).
+    if (etapa === 'rrhh' && permiso.estado === 'aprobado_jefe') {
+      await this.avisarAnulado(permiso, 'rrhh', [u.id, ...(permiso.aprobadoJefePorId ? [permiso.aprobadoJefePorId] : [])]);
+    }
     return r;
   }
 
@@ -853,6 +861,8 @@ export class PermisosService {
     if (hecho.count === 0) throw new BadRequestException('Esta solicitud ya fue resuelta');
     const r = await this.prisma.client.permiso.findUniqueOrThrow({ where: { id }, include: INCLUIR });
     await this.auditar(u, id, 'permiso.cancelar');
+    // Ya valia (lo aprobo el jefe, o RRHH lo confirmo sin jefe): se enteran los que lo sabian.
+    if (permiso.estado === 'aprobado_jefe') await this.avisarAnulado(permiso, 'cancelado', [u.id]);
     return r;
   }
 
@@ -1400,6 +1410,54 @@ export class PermisosService {
     });
   }
 
+  /**
+   * Un permiso que ya valia deja de valer: lo cancelo quien lo pidio, o RRHH
+   * no lo registro. Se enteran los que sabian que estaba aprobado (decision
+   * del usuario, 2026-11-02): quien dio el visto bueno, a quienes les llego
+   * "Permiso aprobado" (el area y la lista fija) y, si lo cancelo el
+   * solicitante, RRHH y el jefe que lo aprobo. Sin `excluir` ni el solicitante.
+   */
+  private async avisarAnulado(
+    permiso: {
+      id: number;
+      empresaId: number;
+      tipo: string;
+      fechaDesde: Date;
+      fechaHasta: Date;
+      solicitadoPorId: number;
+      aprobadoJefePorId: number | null;
+      vistoBuenoPorId: number | null;
+      empleado: { nombre: string };
+    },
+    por: 'cancelado' | 'rrhh',
+    excluir: number[],
+  ): Promise<void> {
+    const db = this.prisma.client;
+    const [avisados, rrhh] = await Promise.all([
+      db.notificacionOutbox.findMany({
+        where: { empresaId: permiso.empresaId, plantilla: 'permiso_aviso', payload: { path: ['permisoId'], equals: permiso.id } },
+        select: { usuarioId: true },
+      }),
+      por === 'cancelado'
+        ? db.usuario.findMany({ where: { empresaId: permiso.empresaId, rol: await this.rolDeRrhh(permiso.empresaId), activo: true }, select: { id: true } })
+        : [],
+    ]);
+    const ids = [
+      ...rrhh.map((x) => x.id),
+      ...(por === 'cancelado' && permiso.aprobadoJefePorId ? [permiso.aprobadoJefePorId] : []),
+      ...(permiso.vistoBuenoPorId ? [permiso.vistoBuenoPorId] : []),
+      ...avisados.map((a) => a.usuarioId),
+    ].filter((id): id is number => id !== null && id !== permiso.solicitadoPorId && !excluir.includes(id));
+    await this.avisar([...new Set(ids)], permiso.empresaId, 'permiso_anulado', {
+      permisoId: permiso.id,
+      tipo: permiso.tipo,
+      de: permiso.empleado.nombre,
+      desde: iso(permiso.fechaDesde),
+      hasta: iso(permiso.fechaHasta),
+      por,
+    });
+  }
+
   private async notificarSolicitante(
     usuarioId: number,
     permisoId: number,
@@ -1532,6 +1590,19 @@ export class PermisosService {
         despues: JSON.parse(JSON.stringify({ ...despues, razon: input.razon })) as Prisma.InputJsonObject,
       },
     });
+    // Confirmado (ADR-100), la hoja que se imprime ya dice el tipo, las fechas y
+    // lo que dura: si eso cambia, la que se firmo no sirve. Se descarta la
+    // enviada y se le pide otra al solicitante (decision del usuario, 2026-11-02).
+    const cambiaHoja =
+      permiso.estado === 'aprobado_jefe' &&
+      !!permiso.confirmadoEn &&
+      ['tipo', 'fechaDesde', 'fechaHasta', 'medioDia', 'mitad', 'horaDesde', 'horaHasta', 'minutos'].some((c) => despues[c] !== undefined);
+    if (cambiaHoja) {
+      if (permiso.hojaFirmada) await this.prisma.client.permisoHoja.deleteMany({ where: { permisoId: id } });
+      await this.auditar(u, id, 'permiso.hoja_de_nuevo', { hojaDescartada: permiso.hojaFirmada !== null });
+      await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_hoja_de_nuevo', r.tipo);
+      return this.prisma.client.permiso.findUniqueOrThrow({ where: { id }, include: INCLUIR });
+    }
     // El solicitante tiene que enterarse de que le cambiaron su pedido.
     await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_avanza', r.tipo);
     return r;
