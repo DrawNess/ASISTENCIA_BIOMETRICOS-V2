@@ -21,6 +21,21 @@
         @if (a.puede.marcarDescontado) {
           <button type="button" class="pm-btn pm-btn-suave pd-btn-alto" [disabled]="procesando()" (click)="marcar('descontado')">Marcar descontado</button>
         }
+        <!-- La carta firmada (ADR-102): descargarla, subirla y verla -->
+        @if (a.paraLaCarta && a.estado === 'solicitado') {
+          <button type="button" class="pm-btn pm-btn-suave pd-btn-alto" (click)="descargarCarta()">
+            <i aria-hidden="true" class="pi pi-download"></i>Descargar la carta
+          </button>
+        }
+        @if (a.puede.subirCarta) {
+          <label class="pm-btn pd-btn-alto" [class.pm-btn-primario]="!a.carta" [class.pm-btn-suave]="!!a.carta" [class.pm-btn-ocupado]="subiendoCarta()">
+            <i aria-hidden="true" class="pi" [class.pi-upload]="!subiendoCarta()" [class.pi-spin]="subiendoCarta()" [class.pi-spinner]="subiendoCarta()"></i>{{ a.carta ? 'Cambiar la carta' : 'Subir la carta firmada' }}
+            <input type="file" class="hidden" accept="application/pdf,image/*" [disabled]="subiendoCarta()" (change)="subirCarta($event)" />
+          </label>
+        }
+        @if (urlCarta(); as u) {
+          <a class="pm-btn pm-btn-suave pd-btn-alto" [href]="u" target="_blank" rel="noopener"><i aria-hidden="true" class="pi pi-file-pdf"></i>Ver la carta firmada</a>
+        }
         @if (a.puede.recibo) {
           <button type="button" class="pm-btn pm-btn-suave pd-btn-alto" (click)="imprimirRecibo()">
             <i aria-hidden="true" class="pi pi-print"></i>Imprimir recibo
@@ -39,7 +54,8 @@
           <button
             type="button"
             class="pm-btn pm-btn-primario pd-btn-alto pd-btn-aprobar"
-            [disabled]="procesando() || a.limite?.entra === false"
+            [disabled]="procesando() || a.limite?.entra === false || !a.carta"
+            [attr.title]="a.carta ? null : 'Falta la carta firmada'"
             (click)="confirmandoAprobacion.set(true)"
           >
             <i aria-hidden="true" class="pi pi-check"></i>Aprobar
@@ -66,6 +82,40 @@
           </div>
         </div>
       </section>
+
+      <!-- La carta firmada (ADR-102): sin ella RR.HH. no lo aprueba -->
+      @if (a.estado === 'solicitado' && !a.carta) {
+        <div class="pd-aviso pd-aviso-malo" role="status">
+          <i aria-hidden="true" class="pi pi-file-edit"></i>
+          <div>
+            @if (a.puede.cancelar) {
+              <strong>Falta tu carta firmada.</strong> Descárgala, fírmala y súbela en PDF (o una foto clara): sin ella RR.HH. no lo puede
+              aprobar.
+            } @else {
+              <strong>Falta la carta firmada de {{ a.empleado.nombre }}.</strong> Cuando la suba, lo puedes aprobar. Si te la dio en papel,
+              súbela tú con “Subir la carta firmada”.
+            }
+          </div>
+        </div>
+      } @else if (a.estado === 'solicitado' && a.carta) {
+        <div class="pd-aviso" role="status">
+          <i aria-hidden="true" class="pi pi-check-circle"></i>
+          <div>
+            <strong>Carta firmada</strong> subida el {{ a.carta.subidaEn | date: 'dd/MM/yyyy' }} por {{ a.carta.por }}.
+            @if (a.puede.aprobar) {
+              Revísala con “Ver la carta firmada” antes de aprobar.
+            } @else {
+              RR.HH. lo revisa; si no se lee, puedes cambiarla.
+            }
+          </div>
+        </div>
+      }
+      @if (a.estado === 'solicitado' && a.puede.aprobar && a.paraLaCarta?.avisoDestinatario) {
+        <div class="pd-aviso" role="status">
+          <i aria-hidden="true" class="pi pi-info-circle"></i>
+          <div>{{ a.paraLaCarta?.avisoDestinatario }}</div>
+        </div>
+      }
 
       @if (a.estado === 'rechazado') {
         <div class="pd-aviso pd-aviso-malo" role="status">
@@ -277,7 +327,65 @@
       print:block), con la hoja de los permisos (permisos-v2.css, .hoja-*). El
       carnet vive en el ERP: va en blanco para llenarlo a mano.
     -->
-    @if (a.puede.recibo && a.recibo; as r) {
+    @if (imprimiendo() === 'carta' && a.paraLaCarta; as c) {
+      <!--
+        CARTA PARA FIRMAR (ADR-102), como el modelo de RR.HH.: el trabajador
+        autoriza por escrito el descuento. La firma y la sube en PDF.
+      -->
+      <section class="hoja-carta hidden print:block">
+        <p class="carta-fecha">{{ c.ciudad }}, {{ fechaLarga(c.fecha) }}</p>
+        <p class="carta-a">
+          Señor(a):<br />
+          {{ c.destinatario.nombre ?? '______________________________' }}<br />
+          {{ c.destinatario.cargo | uppercase }}
+        </p>
+        <p class="carta-ref"><b>Ref.:</b> {{ a.cuotas > 1 ? 'Solicitud de préstamo al personal' : 'Solicitud de anticipo de sueldo' }} (Nº {{ a.id }})</p>
+        <p>De mi mayor consideración:</p>
+        @if (a.cuotas > 1) {
+          <p class="carta-texto">
+            Yo, <b>{{ a.empleado.nombre | uppercase }}</b>, con C.I. {{ c.ci ?? '________________' }}, autorizo de forma voluntaria,
+            expresa y escrita, a través de esta carta, a {{ c.empresa }} el descuento del préstamo que solicito por la suma de
+            <b>{{ bs(a.monto) }}</b> ({{ c.montoLetras }}), en {{ a.cuotas }} cuotas mensuales de mi salario:
+          </p>
+          <table class="carta-cuotas">
+            <thead>
+              <tr><th>Cuota</th><th>Planilla de</th><th>Monto</th></tr>
+            </thead>
+            <tbody>
+              @for (q of c.cuotas; track q.numero) {
+                <tr><td>{{ q.numero }}</td><td>{{ mes(q.mes) }}</td><td class="carta-num">{{ bs(q.monto) }}</td></tr>
+              }
+            </tbody>
+          </table>
+          <p class="carta-texto">
+            Si el préstamo se me paga en un mes posterior, las cuotas empiezan en la planilla de ese mes. Si dejo de trabajar en la
+            empresa antes de terminar de pagarlo, autorizo que el saldo se descuente de mi liquidación.
+          </p>
+        } @else {
+          <p class="carta-texto">
+            Yo, <b>{{ a.empleado.nombre | uppercase }}</b>, con C.I. {{ c.ci ?? '________________' }}, autorizo de forma voluntaria,
+            expresa y escrita, a través de esta carta, a {{ c.empresa }} el descuento del anticipo solicitado de mi salario del mes de
+            {{ mesMayus(c.cuotas[0]?.mes ?? c.fecha) }}, por la suma de <b>{{ bs(a.monto) }}</b> ({{ c.montoLetras }}).
+          </p>
+          <p class="carta-texto">
+            Si el anticipo se me paga en un mes posterior, se descuenta de la planilla de ese mes. Si dejo de trabajar en la empresa
+            antes de que se descuente, autorizo que se descuente de mi liquidación.
+          </p>
+        }
+        <p class="carta-texto">
+          Sin otro particular, y agradeciendo de antemano la atención brindada a mi solicitud, me despido con las consideraciones más
+          distinguidas.
+        </p>
+        <p>Atentamente,</p>
+        <div class="carta-firma">
+          <div class="carta-linea"></div>
+          <b>{{ a.empleado.nombre | uppercase }}</b>
+          <span>C.I. {{ c.ci ?? '________________' }}</span>
+        </div>
+      </section>
+    }
+
+    @if (imprimiendo() === 'recibo' && a.puede.recibo && a.recibo; as r) {
       <section class="hoja-permiso hidden print:block">
         <table class="hoja-membrete">
           <tbody>
@@ -430,8 +538,8 @@
   >
     <p class="text-sm"><b>{{ montoTexto(a) }}</b> para <b>{{ a.empleado.nombre }}</b>.</p>
     <p class="text-gx-muted mt-2 text-sm">
-      Con el ERP conectado, va directo a Tesorería, que lo paga marcado para descontarlo del sueldo. Si no, se marca acá cuando se
-      pague y cuando se descuente.
+      Queda registrado con la carta firmada. Con el ERP conectado, va directo a Tesorería, que lo paga marcado para descontarlo del
+      sueldo. Si no, se marca acá cuando se pague y cuando se descuente.
     </p>
     <ng-template #footer>
       <p-button label="Volver" severity="secondary" [text]="true" (onClick)="confirmandoAprobacion.set(false)" />

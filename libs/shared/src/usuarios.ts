@@ -19,6 +19,8 @@ export const editarUsuarioSchema = z.object({
   rol: z.enum(ROLES).optional(),
   nombreCompleto: z.string().trim().max(120).nullable().optional(),
   empleadoId: z.number().int().positive().nullable().optional(),
+  /** La persona del ERP de una cuenta sin ficha (ADR-102): 'HR-EMP-00045'. */
+  erpEmpleado: z.string().trim().min(1).max(60).nullable().optional(),
   canEditMarks: z.boolean().optional(),
   activo: z.boolean().optional(),
 });

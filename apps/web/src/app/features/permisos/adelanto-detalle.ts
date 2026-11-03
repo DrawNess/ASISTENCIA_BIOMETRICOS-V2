@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { DatePipe, UpperCasePipe } from '@angular/common';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
@@ -9,6 +9,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { ApiService } from '../../core/api.service';
 import { Avatar } from '../../core/avatar';
 import { bs, estiloAdelanto, montoTexto, pillAdelanto, type AdelantoDto } from './adelanto-vista';
+import { enBase64, fotoDeHoja } from './archivo-firmado';
 import { diaMes, diaMesHora } from './permiso-vista';
 
 /** GET /adelantos/:id */
@@ -48,9 +49,23 @@ interface DetalleAdelanto extends Omit<AdelantoDto, 'debe' | 'limite'> {
     responder: boolean;
     /** El recibo para firmar al recibir la plata. */
     recibo: boolean;
+    /** Subir (o cambiar) la carta firmada: quien lo pidió, o RR.HH. con la de papel (ADR-102). */
+    subirCarta: boolean;
   };
   /** Lo que el recibo necesita de la ficha; el carnet va en blanco (vive en el ERP). */
   recibo: { pin: string; sucursal: string; cargo: string | null; montoLetras: string } | null;
+  /** Lo que la carta para firmar necesita (ADR-102); null para quien no la descarga. */
+  paraLaCarta: {
+    ciudad: string;
+    fecha: string;
+    empresa: string;
+    destinatario: { nombre: string | null; cargo: string };
+    /** Por que va al cargo sin nombre (nadie o varios con el cargo en el ERP). */
+    avisoDestinatario: string | null;
+    ci: string | null;
+    montoLetras: string;
+    cuotas: Array<{ numero: number; mes: string; monto: number }>;
+  } | null;
   /** El pago de Tesorería con su asiento (ADR-101); null mientras no se pague. */
   pago: { fecha: string; monto: number; documento: string | null; comprobante: string | null; desde: string | null; referencia: string | null } | null;
   /** La próxima cuota por descontar, como la da el ERP; null sin saldo. */
@@ -88,13 +103,14 @@ const ESTADO_ERP: Record<string, string> = {
  */
 @Component({
   selector: 'app-adelanto-detalle',
-  imports: [RouterLink, DatePipe, ButtonModule, DialogModule, InputTextModule, Avatar],
+  imports: [RouterLink, DatePipe, UpperCasePipe, ButtonModule, DialogModule, InputTextModule, Avatar],
   templateUrl: './adelanto-detalle.html',
 })
 export class AdelantoDetalle implements OnInit {
   private readonly api = inject(ApiService);
   private readonly toast = inject(MessageService);
   private readonly ruta = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   readonly a = signal<DetalleAdelanto | null>(null);
   readonly cargando = signal(true);
@@ -105,6 +121,15 @@ export class AdelantoDetalle implements OnInit {
   readonly motivoRechazo = signal('');
   readonly respondiendo = signal(false);
   readonly respuesta = signal('');
+  /** Que va al papel: el recibo (ADR-068) o la carta para firmar (ADR-102). */
+  readonly imprimiendo = signal<'recibo' | 'carta'>('recibo');
+  readonly subiendoCarta = signal(false);
+
+  /** La carta firmada, para verla en otra pestaña (con ?v= para no ver una vieja). */
+  readonly urlCarta = computed(() => {
+    const a = this.a();
+    return a?.carta ? `/api/v1/adelantos/${a.id}/carta?v=${encodeURIComponent(a.carta.subidaEn)}` : null;
+  });
 
   readonly bs = bs;
   readonly montoTexto = montoTexto;
@@ -112,7 +137,7 @@ export class AdelantoDetalle implements OnInit {
   readonly estilo = computed(() => estiloAdelanto(this.a() ?? { cuotas: 1 }));
   readonly pill = computed(() => {
     const a = this.a();
-    return a ? pillAdelanto(a.estado, a.puede.aprobar, a.erp?.contabilidad) : null;
+    return a ? pillAdelanto(a.estado, a.puede.aprobar, a.erp?.contabilidad, !a.carta) : null;
   });
 
   /** Pedido → RR.HH. → Pagado → Descontado, con quién y cuándo. */
@@ -218,6 +243,11 @@ export class AdelantoDetalle implements OnInit {
 
   async ngOnInit(): Promise<void> {
     await this.cargar();
+    // "Descargar la carta" de la app llega con ?imprimir=carta (ADR-102): la misma carta del botón.
+    if (this.ruta.snapshot.queryParamMap.get('imprimir') === 'carta' && this.a()?.paraLaCarta) {
+      await this.router.navigate([], { relativeTo: this.ruta, queryParams: { imprimir: null }, replaceUrl: true });
+      setTimeout(() => this.descargarCarta(), 300);
+    }
   }
 
   async cargar(): Promise<void> {
@@ -284,7 +314,55 @@ export class AdelantoDetalle implements OnInit {
   }
 
   imprimirRecibo(): void {
-    window.print();
+    this.imprimiendo.set('recibo');
+    setTimeout(() => window.print(), 50);
+  }
+
+  // ---------- la carta firmada (ADR-102) ----------
+
+  /** La carta para firmar: se imprime o se guarda en PDF desde el navegador. */
+  descargarCarta(): void {
+    this.imprimiendo.set('carta');
+    setTimeout(() => {
+      window.print();
+      this.imprimiendo.set('recibo');
+    }, 50);
+  }
+
+  /** Sube la carta firmada: un PDF tal cual, o una foto achicada. */
+  async subirCarta(e: Event): Promise<void> {
+    const input = e.target as HTMLInputElement;
+    const archivo = input.files?.[0];
+    input.value = '';
+    const a = this.a();
+    if (!archivo || !a) return;
+    if (archivo.type === 'application/pdf' && archivo.size > 5 * 1024 * 1024) {
+      this.toast.add({ severity: 'warn', summary: 'El PDF pesa mucho', detail: 'Puede pesar hasta 5 MB' });
+      return;
+    }
+    this.subiendoCarta.set(true);
+    try {
+      const carta = archivo.type === 'application/pdf' ? await enBase64(archivo) : await fotoDeHoja(archivo);
+      await this.api.put(`/adelantos/${a.id}/carta`, { ...carta, nombre: archivo.name });
+      this.toast.add({ severity: 'success', summary: 'Carta enviada', detail: a.puede.aprobar ? 'Ya lo puedes aprobar' : 'RR.HH. ya lo puede aprobar' });
+      await this.cargar();
+    } catch (err) {
+      const msg = err instanceof HttpErrorResponse ? err.error?.message : null;
+      this.toast.add({ severity: 'error', summary: 'No se pudo enviar', detail: msg ?? 'Prueba con un PDF o con otra foto' });
+    } finally {
+      this.subiendoCarta.set(false);
+    }
+  }
+
+  /** '2026-11-03' → "3 de noviembre de 2026" */
+  fechaLarga(f: string): string {
+    const [a, m, d] = f.split('-').map(Number) as [number, number, number];
+    return `${d} de ${MESES[m - 1]} de ${a}`;
+  }
+
+  /** '2026-11' → "NOVIEMBRE" (el mes del anticipo, como en el modelo de la carta). */
+  mesMayus(m: string): string {
+    return (MESES[Number(m.slice(5, 7)) - 1] ?? '').toUpperCase();
   }
 
   /** "Anticipo de sueldo" / "Préstamo al personal en 3 cuotas". */

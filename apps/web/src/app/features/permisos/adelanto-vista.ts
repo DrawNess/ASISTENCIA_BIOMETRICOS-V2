@@ -28,6 +28,8 @@ export interface AdelantoDto {
   devuelto: number;
   pagadoEn: string | null;
   descontadoEn: string | null;
+  /** La carta firmada (ADR-102): cuando y quien la subio; null si todavia falta. */
+  carta?: { subidaEn: string; nombre: string; mime: string; tamano: number; por: string } | null;
   erp: {
     documento: string | null;
     estado: string | null;
@@ -85,7 +87,9 @@ const AZUL = { fondo: '#e3edff', color: '#0b4db5' };
  * El estado, con lo que dijo el ERP mientras falta pagar (ADR-068). Lo aprobado
  * por RR.HH. va directo a Tesorería (ADR-101): ya en el ERP, espera su pago.
  */
-export function pillAdelanto(estado: EstadoAdelanto, meToca = false, contabilidad?: string | null): Pill {
+export function pillAdelanto(estado: EstadoAdelanto, meToca = false, contabilidad?: string | null, sinCarta = false): Pill {
+  // Sin la carta firmada no se aprueba (ADR-102): eso es lo que falta, para quien lo pidió y para RR.HH.
+  if (estado === 'solicitado' && sinCarta) return { texto: 'Falta la carta firmada', fondo: '#ffe3cc', color: '#8a3b00' };
   if (estado === 'solicitado' && meToca) return { texto: 'Esperando tu aprobación', ...AMARILLO };
   if (estado === 'aprobado' && contabilidad === 'Observado') return { texto: 'Observado por Tesorería', fondo: '#ffe3cc', color: '#8a3b00' };
   if (estado === 'aprobado' && contabilidad) return { texto: 'Espera a Tesorería', ...AMARILLO };
@@ -112,7 +116,8 @@ export function pillAdelanto(estado: EstadoAdelanto, meToca = false, contabilida
 export function lineaAdelanto(a: AdelantoDto): string {
   switch (a.estado) {
     case 'solicitado':
-      return `Con RR.HH. ${haceCuanto(a.creado)}`;
+      // Sin la carta firmada no se aprueba (ADR-102)
+      return a.carta === null ? 'Falta la carta firmada: descárgala, fírmala y súbela' : `Con RR.HH. ${haceCuanto(a.creado)}`;
     case 'aprobado':
       if (a.erp?.contabilidad === 'Observado') return `Tesorería lo observó${a.erp.nota ? `: “${a.erp.nota}”` : ''}`;
       if (a.erp?.contabilidad && a.erp.respuesta) return 'RR.HH. respondió: lo revisa Tesorería de nuevo';

@@ -570,6 +570,7 @@ class Adelanto {
       devuelto = numero(j['devuelto']),
       limite = texto(j['limite'] is String ? j['limite'] : null),
       contabilidad = texto(mapa(j['erp'])?['contabilidad']),
+      cartaSubidaEn = texto(mapa(j['carta'])?['subidaEn']),
       puedeCancelar = siNo(mapa(j['puede'])?['cancelar']);
 
   final int id;
@@ -588,9 +589,13 @@ class Adelanto {
   final double devuelto;
   final String? limite;
   final String? contabilidad;
+  /// Cuando se subió la carta firmada (ADR-102); null si todavía falta.
+  final String? cartaSubidaEn;
   final bool puedeCancelar;
 
   bool get esPrestamo => cuotas > 1;
+  /// Pedido sin la carta firmada: RR.HH. no lo aprueba hasta que llegue (ADR-102).
+  bool get faltaCarta => estado == 'solicitado' && cartaSubidaEn == null;
   String get tipoTexto => esPrestamo ? 'Préstamo' : 'Anticipo';
   bool get enTramite => estado == 'solicitado';
   bool get aprobado => estado == 'aprobado' || estado == 'pagado' || estado == 'descontado';

@@ -2214,6 +2214,58 @@
     min-height: 240mm;
   }
 }
+/* =================== Carta del anticipo o prestamo (ADR-102) ===================
+ * Como el modelo de RR.HH.: una carta en Times, negro sobre blanco, con la
+ * fecha a la derecha y la firma al pie. En pantalla esta oculta (hidden print:block).
+ */
+.hoja-carta {
+  box-sizing: border-box;
+  font-family: 'Times New Roman', 'Liberation Serif', Times, serif;
+  font-size: 12pt;
+  line-height: 1.45;
+  color: #000;
+  background: #fff;
+}
+.hoja-carta p {
+  margin: 0 0 4mm;
+}
+.hoja-carta .carta-fecha {
+  margin: 8mm 0 10mm;
+  text-align: right;
+}
+.hoja-carta .carta-a {
+  margin-bottom: 6mm;
+}
+.hoja-carta .carta-texto {
+  text-align: justify;
+}
+.hoja-carta .carta-cuotas {
+  width: 70%;
+  margin: 0 auto 5mm;
+  border-collapse: collapse;
+  font-size: 11pt;
+}
+.hoja-carta .carta-cuotas th,
+.hoja-carta .carta-cuotas td {
+  border: 0.75pt solid #000;
+  padding: 1mm 3mm;
+  text-align: left;
+}
+.hoja-carta .carta-cuotas .carta-num {
+  text-align: right;
+}
+.hoja-carta .carta-firma {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 26mm;
+}
+.hoja-carta .carta-linea {
+  width: 70mm;
+  margin-bottom: 1.5mm;
+  border-top: 0.75pt solid #000;
+}
+
 /* Copia para medir el alto antes de imprimir (al ancho util de A4) */
 .hoja-medir {
   display: block !important;

@@ -400,7 +400,8 @@ button.marca-cel:hover {
     size: auto;
     margin: 14mm 16mm;
   }
-  .hoja-permiso {
+  .hoja-permiso,
+  .hoja-carta {
     page: permiso;
   }
 }

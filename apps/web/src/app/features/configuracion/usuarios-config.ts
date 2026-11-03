@@ -21,6 +21,8 @@ interface UsuarioDto {
   rol: Rol;
   nombreCompleto: string | null;
   empleadoId: number | null;
+  /** La persona del ERP de una cuenta sin ficha (ADR-102). */
+  erpEmpleado: string | null;
   canEditMarks: boolean;
   activo: boolean;
   ultimoLogin: string | null;
@@ -68,6 +70,8 @@ export class UsuariosConfig implements OnInit {
   readonly usuarios = signal<UsuarioDto[]>([]);
   readonly adminsActivos = signal(0);
   readonly empleados = signal<EmpleadoVinc[]>([]);
+  /** Las personas del ERP sin ficha en la app, para unirlas a una cuenta sin ficha (ADR-102); vacio sin ERP. */
+  readonly erpPersonas = signal<Array<{ id: string; nombre: string; cargo: string | null }>>([]);
   readonly cargando = signal(true);
   readonly modalAbierto = signal(false);
   readonly editando = signal<UsuarioDto | null>(null);
@@ -120,6 +124,7 @@ export class UsuariosConfig implements OnInit {
     rol: ['trabajador' as Rol, Validators.required],
     nombreCompleto: '',
     empleadoId: null as number | null,
+    erpEmpleado: null as string | null,
     canEditMarks: false,
     activo: true,
   });
@@ -138,6 +143,20 @@ export class UsuariosConfig implements OnInit {
       this.usuarios.set(data.usuarios);
       this.adminsActivos.set(data.adminsActivos);
       this.empleados.set(empleados);
+      // Sin ERP (o sin permiso para verlo) no se ofrece unir la cuenta: no es un error.
+      try {
+        const r = await this.api.get<{ erp: Array<{ id: string; nombre: string; cargo: string | null; estado: string; fichas: number }> }>(
+          '/integraciones/erpnext/personas',
+        );
+        const unidas = new Set(data.usuarios.map((u) => u.erpEmpleado).filter(Boolean));
+        this.erpPersonas.set(
+          (r.erp ?? [])
+            .filter((e) => e.estado === 'Active' && (e.fichas === 0 || unidas.has(e.id)))
+            .map((e) => ({ id: e.id, nombre: nombrePropio(e.nombre), cargo: e.cargo })),
+        );
+      } catch {
+        this.erpPersonas.set([]);
+      }
     } finally {
       this.cargando.set(false);
     }
@@ -151,6 +170,7 @@ export class UsuariosConfig implements OnInit {
       rol: 'trabajador',
       nombreCompleto: '',
       empleadoId: null,
+      erpEmpleado: null,
       canEditMarks: false,
       activo: true,
     });
@@ -167,6 +187,7 @@ export class UsuariosConfig implements OnInit {
       rol: u.rol,
       nombreCompleto: u.nombreCompleto ?? '',
       empleadoId: u.empleadoId,
+      erpEmpleado: u.erpEmpleado,
       canEditMarks: u.canEditMarks,
       activo: u.activo,
     });
@@ -188,6 +209,8 @@ export class UsuariosConfig implements OnInit {
           rol: v.rol,
           nombreCompleto: v.nombreCompleto.trim() || null,
           empleadoId: v.empleadoId,
+          // Con ficha, la persona del ERP la da su emparejamiento (ADR-102).
+          ...(v.empleadoId ? {} : { erpEmpleado: v.erpEmpleado }),
           canEditMarks: v.canEditMarks,
           activo: v.activo,
         });
@@ -284,4 +307,9 @@ function msg(e: unknown): string {
   return e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
     ? e.error.message
     : 'Algo salio mal';
+}
+
+/** "MONICA RUIZ CASTRO" -> "Monica Ruiz Castro": como vienen los nombres del ERP. */
+function nombrePropio(texto: string): string {
+  return texto === texto.toUpperCase() ? texto.toLowerCase().replace(/(^|\s)(\S)/g, (_, esp: string, l: string) => esp + l.toUpperCase()) : texto;
 }

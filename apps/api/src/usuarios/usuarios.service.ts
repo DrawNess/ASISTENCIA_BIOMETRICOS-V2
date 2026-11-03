@@ -16,6 +16,7 @@ const SELECT = {
   rol: true,
   nombreCompleto: true,
   empleadoId: true,
+  erpEmpleado: true,
   canEditMarks: true,
   activo: true,
   ultimoLogin: true,
@@ -182,6 +183,11 @@ export class UsuariosService {
     if (input.empleadoId !== undefined) {
       await this.validarEmpleado(actor.empresaId, input.empleadoId, id);
     }
+    // La persona del ERP es de una cuenta sin ficha (ADR-102); con ficha, la da su emparejamiento.
+    const conFicha = input.empleadoId !== undefined ? input.empleadoId !== null : previo.empleadoId !== null;
+    if (input.erpEmpleado && conFicha) {
+      throw new BadRequestException('Esta cuenta tiene ficha: su persona del ERP se elige en Integraciones → Personas');
+    }
 
     try {
       const usuario = await db.usuario.update({
@@ -190,6 +196,8 @@ export class UsuariosService {
           rol: input.rol,
           nombreCompleto: input.nombreCompleto,
           empleadoId: input.empleadoId,
+          // Al darle una ficha, la persona del ERP queda en la ficha.
+          erpEmpleado: input.empleadoId ? null : input.erpEmpleado,
           canEditMarks: input.canEditMarks,
           activo: input.activo,
         },

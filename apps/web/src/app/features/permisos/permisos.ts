@@ -539,7 +539,7 @@ export class Permisos implements OnInit {
       pasos: pasosAdelanto(a.estado, a.erp?.contabilidad),
       linea: lineaAdelanto(a),
       rechazado: a.estado === 'rechazado',
-      pill: pillAdelanto(a.estado, false, a.erp?.contabilidad),
+      pill: pillAdelanto(a.estado, false, a.erp?.contabilidad, a.carta === null),
       cancelable: a.estado === 'solicitado',
       grupo: grupoAdelanto(a.estado),
       creado: a.creado,

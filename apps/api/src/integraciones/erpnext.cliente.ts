@@ -504,6 +504,47 @@ export class ErpnextCliente {
   }
 
   /**
+   * Quienes tienen un cargo en el ERP, activos (ADR-102): a quien va la carta
+   * de un anticipo ("Jefe de RRHH"). El nombre del cargo lo puede cambiar
+   * RR.HH. en el ERP: quien llama decide que hacer con cero o con varios.
+   */
+  async empleadosConCargo(cargo: string): Promise<Array<{ name: string; employee_name: string }>> {
+    return this.lista<{ name: string; employee_name: string }>(
+      'Employee',
+      ['name', 'employee_name'],
+      [
+        ['designation', '=', cargo],
+        ['status', '=', 'Active'],
+      ],
+    );
+  }
+
+  /**
+   * El carnet de una persona del ERP, para la carta de su anticipo (ADR-102):
+   * el numero (employee_number) y la extension (custom_gx_ci_place), que se
+   * agrega solo si el numero no la trae, como el Kardex del ERP. null si no lo
+   * tiene. Es un dato personal: no va a los logs ni a los avisos.
+   */
+  async carnet(empleado: string): Promise<string | null> {
+    let fila: { employee_number?: string | null; custom_gx_ci_place?: string | null } | undefined;
+    try {
+      [fila] = await this.lista<{ employee_number?: string | null; custom_gx_ci_place?: string | null }>(
+        'Employee',
+        ['employee_number', 'custom_gx_ci_place'],
+        [['name', '=', empleado]],
+      );
+    } catch (e) {
+      // Un ERP sin el campo de la extension: el numero solo.
+      if (!(e instanceof ErrorDelErp) || !/custom_gx_ci_place|field|column|campo/i.test(e.message)) throw e;
+      [fila] = await this.lista<{ employee_number?: string | null }>('Employee', ['employee_number'], [['name', '=', empleado]]);
+    }
+    const numero = fila?.employee_number?.trim();
+    if (!numero) return null;
+    const lugar = fila?.custom_gx_ci_place?.trim().toUpperCase();
+    return lugar && !numero.toUpperCase().includes(lugar) ? `${numero} ${lugar}` : numero;
+  }
+
+  /**
    * RRHH responde lo que Tesoreria observo en un anticipo (ADR-068, ADR-101,
    * contrato E3): el anticipo vuelve a Tesoreria ("Aprobado") con la respuesta;
    * un ERP de antes lo volvia a "Por aprobar". Devuelve como queda. Lo revisa

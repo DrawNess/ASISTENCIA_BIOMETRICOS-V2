@@ -70,6 +70,8 @@ String sinPunto(String t) => t.replaceAll(RegExp(r'[.\s]+$'), '');
     'permiso_aprobado' => (titulo: 'Permiso aprobado', detalle: 'Tu solicitud${tipo != null ? ' de $tipo' : ''} fue aprobada y ya vale. Cuando RR.HH. la confirme, firmas la hoja.', color: AppColors.grn, ruta: permisos),
     'permiso_rechazado' => (titulo: 'Permiso rechazado', detalle: 'Tu solicitud${tipo != null ? ' de $tipo' : ''} fue rechazada. Mira el motivo.', color: AppColors.ora, ruta: permisos),
     'adelanto_pendiente' => (titulo: 'Anticipo por aprobar', detalle: '$de pide un anticipo o un préstamo.', color: AppColors.ora, ruta: bandeja),
+    // La carta firmada del anticipo (ADR-102): RR.HH. lo aprueba en la web.
+    'adelanto_carta' => (titulo: 'Carta firmada recibida', detalle: '$de subió la carta firmada de su anticipo o préstamo: ya lo puedes aprobar (en la web).', color: AppColors.grn, ruta: null),
     'adelanto_aprobado' => (titulo: 'Anticipo aprobado', detalle: 'RR.HH. aprobó tu pedido. Ahora lo paga Tesorería.', color: AppColors.grn, ruta: adelanto),
     'adelanto_rechazado' => (titulo: 'Anticipo rechazado', detalle: 'RR.HH. rechazó tu pedido. Mira el motivo.', color: AppColors.ora, ruta: adelanto),
     // Lo aprobado por RR.HH. va directo a Tesorería (ADR-101); "Aprobado" queda para los avisos de antes.

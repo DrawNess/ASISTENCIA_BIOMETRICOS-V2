@@ -395,8 +395,16 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
           : cadena != null && cadena.jefes.isNotEmpty
           ? 'a tu jefe'
           : 'a RR.HH.';
-      mostrarToast(context, '${_esHoras ? 'Pedido' : 'Solicitud'} Nº ${id.toString().padLeft(6, '0')} ${_esHoras ? 'enviado' : 'enviada'} $aQuien');
+      // Un anticipo o préstamo sigue con su carta firmada (ADR-102): su página la tiene para descargar y subir.
+      final dinero = !_esDias && !_esHoras;
+      mostrarToast(
+        context,
+        dinero
+            ? 'Solicitud Nº ${id.toString().padLeft(6, '0')} enviada. Ahora descarga tu carta, fírmala y súbela.'
+            : '${_esHoras ? 'Pedido' : 'Solicitud'} Nº ${id.toString().padLeft(6, '0')} ${_esHoras ? 'enviado' : 'enviada'} $aQuien',
+      );
       context.go('/registro/permisos');
+      if (dinero) context.push('/registro/adelanto/$id');
     } catch (e) {
       if (mounted) {
         setState(() => _toco = true);
@@ -542,7 +550,14 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
                                 const TextSpan(text: ' (jefe inmediato) y luego a '),
                               ],
                               TextSpan(text: _esDias || _esHoras ? 'RR.HH.' : (dinero != null ? 'RR.HH. y Tesorería' : rrhh), style: const TextStyle(fontWeight: FontWeight.w900)),
-                              TextSpan(text: _esHoras ? '. Si lo aprueba, se paga en tu boleta del mes.' : '. Te avisaremos cada respuesta.'),
+                              TextSpan(
+                                text: _esHoras
+                                    ? '. Si lo aprueba, se paga en tu boleta del mes.'
+                                    : dinero != null
+                                    // La carta firmada (ADR-102): el segundo paso, antes de que RR.HH. lo apruebe.
+                                    ? '. Después de enviarla, descargas tu carta, la firmas y la subes en PDF: recién ahí RR.HH. la aprueba.'
+                                    : '. Te avisaremos cada respuesta.',
+                              ),
                             ],
                           ),
                           style: const TextStyle(fontSize: 13, height: 1.45, color: AppColors.ink2),

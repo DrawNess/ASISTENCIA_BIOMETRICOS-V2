@@ -149,6 +149,12 @@ const AVISOS: Record<
         : 'Hay un anticipo esperando aprobación.',
     ruta: rutaAdelanto,
   },
+  // La carta firmada del anticipo (ADR-102): ya se puede aprobar
+  adelanto_carta: {
+    titulo: 'Carta firmada recibida',
+    detalle: (p) => `${p.de ?? 'Alguien'} subió la carta firmada de su anticipo o préstamo: ya lo puedes aprobar.`,
+    ruta: rutaAdelanto,
+  },
   // Lo que dijo el ERP antes de pagar (ADR-068). Lo aprobado por RR.HH. va directo a Tesorería
   // (ADR-101): "Aprobado" queda para los avisos de antes.
   adelanto_contabilidad: {

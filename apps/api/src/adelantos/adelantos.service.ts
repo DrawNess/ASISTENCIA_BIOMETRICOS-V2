@@ -3,6 +3,8 @@ import type { UsuarioSesion } from '@asistencia/shared';
 import { tiene } from '@asistencia/shared';
 import {
   ESTADOS_ADELANTO,
+  ciudadDeSucursal,
+  cuotasDeLaCarta,
   estadoAdelantoTexto,
   MOTIVOS_SIN_ADELANTO,
   REGLAS_ADELANTO,
@@ -26,6 +28,7 @@ import { FiniquitoService } from '../kardex/finiquito.service';
 import { ErpAdelantosService } from '../integraciones/erp-adelantos.service';
 import { ErpColaService } from '../integraciones/erp-cola.service';
 import { ErpnextCliente, ErrorDelErp, sinMetodo } from '../integraciones/erpnext.cliente';
+import { erpActivo } from '../integraciones/ajuste-erp';
 import { FICHA_FOTO, fotoDeEmpleado } from '../fichas/foto-perfil';
 import { ReglasFinanzasService } from './reglas-finanzas.service';
 
@@ -41,7 +44,20 @@ const INCLUIR = {
   empleado: { select: { id: true, nombre: true, area: { select: { nombre: true } }, sucursal: { select: { codigo: true } }, ...FICHA_FOTO } },
   resueltoPor: { select: { nombreCompleto: true, email: true } },
   rrhhRespuestaPor: { select: { nombreCompleto: true, email: true } },
+  // La carta firmada (ADR-102), sin los bytes
+  carta: { select: { subido: true, nombreArchivo: true, mime: true, tamano: true, subidoPor: { select: { nombreCompleto: true, email: true } } } },
 } satisfies Prisma.AdelantoInclude;
+
+/** La carta firmada (ADR-102): una foto o un PDF, como la hoja de los permisos. */
+const MIMES_CARTA = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+const MAX_CARTA_BYTES = 5 * 1024 * 1024;
+
+/** El cargo del ERP a quien va la carta (ADR-102): si nadie o varios lo tienen, va al cargo sin nombre. */
+const CARGO_DESTINATARIO = 'Jefe de RRHH';
+const CARGO_DESTINATARIO_TEXTO = 'Jefe de Recursos Humanos';
+
+/** La razon social, como en el recibo y las hojas. */
+const RAZON_SOCIAL = 'GEMMATEX TEXBOL S.R.L.';
 
 type Fila = Prisma.AdelantoGetPayload<{ include: typeof INCLUIR }>;
 
@@ -217,9 +233,12 @@ export class AdelantosService {
     // Lo aprobado por RR.HH. va directo a Tesoreria (ADR-101): se puede pagar desde que esta en el ERP,
     // salvo que Tesoreria lo tenga observado.
     const aceptado = fila.estado === 'aprobado' && ((!!fila.erpAdelanto && fila.erpContabilidad !== 'Observado') || manual);
+    // La carta para firmar (ADR-102): la descargan quien lo pidio y RR.HH.
+    const paraLaCarta = propio || gestor ? await this.paraLaCarta(u.empresaId, fila) : null;
     return {
       ...dto,
       solicitadoPor: null,
+      paraLaCarta,
       debe,
       limite,
       recibo: datos
@@ -242,6 +261,8 @@ export class AdelantosService {
         aprobar: aprueba && fila.estado === 'solicitado' && !propio,
         rechazar: aprueba && fila.estado === 'solicitado' && !propio,
         cancelar: propio && fila.estado === 'solicitado',
+        // La carta se sube (o se cambia) mientras no se resuelve: quien lo pidio, o RR.HH. con la de papel (ADR-102)
+        subirCarta: fila.estado === 'solicitado' && (propio || aprueba),
         marcarPagado: aprueba && manual && fila.estado === 'aprobado',
         marcarDescontado: aprueba && manual && (fila.estado === 'aprobado' || fila.estado === 'pagado'),
         // Lo que Tesoreria observo lo responde RRHH, y no el suyo (ADR-068, ADR-101)
@@ -305,6 +326,9 @@ export class AdelantosService {
     const a = await this.obtener(u.empresaId, id);
     if (a.estado !== 'solicitado') throw new BadRequestException(`El adelanto ya está ${ESTADOS_ADELANTO[a.estado].toLowerCase()}`);
     if (a.empleadoId === u.empleadoId) throw new ForbiddenException('No puedes aprobar tu propio adelanto');
+    // Sin la carta firmada no se aprueba (ADR-102): la autorizacion del descuento queda por escrito.
+    const carta = await this.prisma.client.adelantoCarta.findUnique({ where: { adelantoId: id }, select: { adelantoId: true } });
+    if (!carta) throw new BadRequestException('Falta la carta firmada: que la suba quien lo pidió, o súbela tú si te la dio en papel');
     const base = await this.limite(u.empresaId, a.empleadoId);
     const r = await this.prisma.client.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT 1 AS ok FROM pg_advisory_xact_lock(59, ${a.empleadoId}::int)`;
@@ -324,6 +348,107 @@ export class AdelantosService {
     await this.avisarSolicitante(a.solicitadoPorId, u.empresaId, id, 'adelanto_aprobado');
     if (await this.adelantosErp.encolar(u.empresaId, id)) void this.cola.tick();
     return (await this.dtos(u.empresaId, [r]))[0]!;
+  }
+
+  /**
+   * La carta firmada (ADR-102): quien pidio el anticipo la descarga, la firma
+   * y la sube en PDF o foto; RR.HH. tambien, si se la dio en papel. Hasta que
+   * se resuelve se puede cambiar. A RR.HH. le llega "ya lo puedes aprobar".
+   */
+  async enviarCarta(u: UsuarioSesion, id: number, archivo: { mime: string; base64: string; nombre?: string }) {
+    const a = await this.obtener(u.empresaId, id);
+    const propio = a.empleadoId === u.empleadoId;
+    if (!propio && !tiene(u, 'adelantos.aprobar')) throw new ForbiddenException('La carta la sube quien pidió el anticipo, o RR.HH.');
+    if (a.estado !== 'solicitado') throw new BadRequestException('Ya está resuelto: la carta quedó archivada');
+    if (!MIMES_CARTA.has(archivo.mime)) throw new BadRequestException('La carta tiene que ser un PDF o una foto (JPG, PNG o WebP)');
+    const datos = Buffer.from(archivo.base64, 'base64');
+    if (datos.length === 0 || datos.length > MAX_CARTA_BYTES) throw new BadRequestException('La carta puede pesar hasta 5 MB');
+    const extension = archivo.mime === 'application/pdf' ? 'pdf' : archivo.mime.split('/')[1]!.replace('jpeg', 'jpg');
+    const base = (archivo.nombre?.trim() ?? '').replace(/\.[^./\\]*$/, '').slice(0, 100) || `carta-${a.cuotas > 1 ? 'prestamo' : 'anticipo'}-${String(id).padStart(6, '0')}`;
+    const nombreArchivo = `${base}.${extension}`;
+    const reemplaza = !!(await this.prisma.client.adelantoCarta.findUnique({ where: { adelantoId: id }, select: { adelantoId: true } }));
+    await this.prisma.client.$transaction(
+      async (tx) => {
+        // Sigue sin resolver en la misma transaccion: si RR.HH. lo resuelve en ese momento, no se pisa la carta archivada.
+        const sigue = await tx.adelanto.updateMany({ where: { id, estado: 'solicitado' }, data: { estado: 'solicitado' } });
+        if (sigue.count === 0) throw new BadRequestException('Este pedido ya fue resuelto');
+        await tx.adelantoCarta.upsert({
+          where: { adelantoId: id },
+          create: { adelantoId: id, mime: archivo.mime, nombreArchivo, tamano: datos.length, datos, subidoPorId: u.id },
+          update: { mime: archivo.mime, nombreArchivo, tamano: datos.length, datos, subidoPorId: u.id, subido: new Date() },
+        });
+      },
+      // Hasta 5 MB con el servidor cargado tarda: sin esto Prisma corta a los 5 s.
+      { maxWait: 10_000, timeout: 30_000 },
+    );
+    await this.auditar(u, id, 'adelanto.carta', { mime: archivo.mime, tamano: datos.length, reemplaza });
+    if (propio) {
+      const e = await this.prisma.client.empleado.findUnique({ where: { id: a.empleadoId }, select: { nombre: true } });
+      await this.avisarAprobadores(u.empresaId, id, e?.nombre ?? 'Alguien', 'adelanto_carta');
+    }
+    const r = await this.prisma.client.adelanto.findUniqueOrThrow({ where: { id }, include: INCLUIR });
+    return (await this.dtos(u.empresaId, [r]))[0]!;
+  }
+
+  /** Los bytes de la carta firmada: para quien lo pidio y para quien ve los anticipos. */
+  async carta(u: UsuarioSesion, id: number) {
+    const a = await this.obtener(u.empresaId, id);
+    if (a.empleadoId !== u.empleadoId && !tiene(u, 'adelantos.ver') && !tiene(u, 'adelantos.aprobar')) throw new NotFoundException('Solicitud no encontrada');
+    const carta = await this.prisma.client.adelantoCarta.findUnique({ where: { adelantoId: id } });
+    if (!carta) throw new NotFoundException('Todavía no se subió la carta firmada');
+    return carta;
+  }
+
+  /**
+   * Lo que la carta necesita (ADR-102): la ciudad y la fecha del pedido, a
+   * quien va (quien tiene en el ERP el cargo de Jefe de RRHH; si nadie o
+   * varios, el cargo sin nombre), el nombre y el carnet de quien la firma (del
+   * ERP; si no lo tiene, la linea en blanco), el monto y las cuotas con su mes.
+   */
+  private async paraLaCarta(empresaId: number, fila: Fila) {
+    const empresa = await this.prisma.client.empresa.findUnique({ where: { id: empresaId }, select: { timezone: true } });
+    const zona = empresa?.timezone ?? 'America/La_Paz';
+    const fecha = new Intl.DateTimeFormat('en-CA', { timeZone: zona, year: 'numeric', month: '2-digit', day: '2-digit' }).format(fila.creado);
+    const sucursal = await this.prisma.client.empleado.findUnique({
+      where: { id: fila.empleadoId },
+      select: { sucursal: { select: { codigo: true, nombre: true } }, erpVinculo: { select: { erpEmpleado: true } } },
+    });
+    let destinatario: { nombre: string | null; cargo: string } = { nombre: null, cargo: CARGO_DESTINATARIO_TEXTO };
+    let avisoDestinatario: string | null = null;
+    let ci: string | null = null;
+    if (await erpActivo(this.prisma, empresaId)) {
+      try {
+        const jefes = await this.erp.empleadosConCargo(CARGO_DESTINATARIO);
+        if (jefes.length === 1) {
+          // La cuenta de RR.HH. unida a esa persona del ERP da el nombre con tildes; si no, el del ERP.
+          const cuenta = await this.prisma.client.usuario.findFirst({
+            where: { empresaId, activo: true, OR: [{ erpEmpleado: jefes[0]!.name }, { empleado: { erpVinculo: { erpEmpleado: jefes[0]!.name } } }] },
+            select: { nombreCompleto: true },
+          });
+          destinatario = { nombre: nombrePropio(cuenta?.nombreCompleto || jefes[0]!.employee_name), cargo: CARGO_DESTINATARIO_TEXTO };
+        } else {
+          avisoDestinatario =
+            jefes.length === 0
+              ? `En el ERP nadie activo tiene el cargo «${CARGO_DESTINATARIO}»: la carta va al cargo, sin nombre.`
+              : `En el ERP ${jefes.length} personas activas tienen el cargo «${CARGO_DESTINATARIO}»: la carta va al cargo, sin nombre.`;
+        }
+      } catch {
+        avisoDestinatario = 'No se pudo leer del ERP quién es el Jefe de RRHH: la carta va al cargo, sin nombre.';
+      }
+      const erpEmpleado = sucursal?.erpVinculo?.erpEmpleado;
+      if (erpEmpleado) ci = await this.erp.carnet(erpEmpleado).catch(() => null);
+    }
+    return {
+      ciudad: ciudadDeSucursal(sucursal?.sucursal.codigo ?? '', sucursal?.sucursal.nombre),
+      fecha,
+      empresa: RAZON_SOCIAL,
+      destinatario,
+      avisoDestinatario,
+      ci,
+      montoLetras: montoEnLetras(Number(fila.monto)),
+      // El anticipo se descuenta del mes del pedido; el prestamo, una cuota por mes desde ahi.
+      cuotas: cuotasDeLaCarta(Number(fila.monto), fila.cuotas, fecha.slice(0, 7)),
+    };
   }
 
   async rechazar(u: UsuarioSesion, id: number, motivo: string) {
@@ -535,7 +660,8 @@ export class AdelantosService {
         ...(a.cuotas > 1 ? planDeCuotas(Number(a.monto), a.cuotas) : { cuota: Number(a.monto), ultima: Number(a.monto) }),
         motivo: a.motivo,
         estado: a.estado,
-        estadoTexto: estadoAdelantoTexto(a.estado, a.erpContabilidad),
+        // Sin la carta firmada no se aprueba (ADR-102): eso es lo que falta.
+        estadoTexto: a.estado === 'solicitado' && !a.carta ? 'Falta la carta firmada' : estadoAdelantoTexto(a.estado, a.erpContabilidad),
         creado: a.creado,
         resueltoPor: a.resueltoPor ? a.resueltoPor.nombreCompleto || a.resueltoPor.email : null,
         resueltoEn: a.resueltoEn,
@@ -543,6 +669,10 @@ export class AdelantosService {
         devuelto: Number(a.devuelto),
         pagadoEn: a.pagadoEn,
         descontadoEn: a.descontadoEn,
+        // La carta firmada (ADR-102): cuando y quien la subio; los bytes, en GET /adelantos/:id/carta
+        carta: a.carta
+          ? { subidaEn: a.carta.subido, nombre: a.carta.nombreArchivo, mime: a.carta.mime, tamano: a.carta.tamano, por: a.carta.subidoPor.nombreCompleto || a.carta.subidoPor.email }
+          : null,
         erp: a.erpAdelanto
           ? {
               documento: a.erpAdelanto,
@@ -565,7 +695,7 @@ export class AdelantosService {
   }
 
   /** A quienes aprueban (`adelantos.aprobar`, RRHH de fabrica), en la campana. */
-  private async avisarAprobadores(empresaId: number, adelantoId: number, de: string): Promise<void> {
+  private async avisarAprobadores(empresaId: number, adelantoId: number, de: string, plantilla = 'adelanto_pendiente'): Promise<void> {
     const usuarios = await this.prisma.client.usuario.findMany({
       where: { empresaId, activo: true },
       select: { id: true, empresaId: true, rol: true, canEditMarks: true },
@@ -579,7 +709,7 @@ export class AdelantosService {
         canal: 'inapp' as const,
         usuarioId: id,
         destinatario: String(id),
-        plantilla: 'adelanto_pendiente',
+        plantilla,
         payload: { adelantoId, de },
         estado: 'enviado' as const,
         enviadoEn: new Date(),
@@ -630,4 +760,11 @@ function entraSinEste(l: LimiteAdelanto, monto: number): boolean {
 /** Si el ERP no responde al calcular el tope de alguien, no se sabe si entra. */
 function sinLimite(): LimiteAdelanto {
   return { tope: 0, debe: 0, enTramite: 0, disponible: 0, puede: false, motivo: 'sin_sueldo', desde: null };
+}
+
+/** "MONICA RUIZ CASTRO" → "Monica Ruiz Castro"; un nombre ya escrito con mayusculas y minusculas queda igual. */
+function nombrePropio(nombre: string): string {
+  const limpio = nombre.trim().replace(/\s+/g, ' ');
+  if (limpio !== limpio.toUpperCase()) return limpio;
+  return limpio.toLowerCase().replace(/(^|\s)(\p{L})/gu, (_, espacio: string, letra: string) => espacio + letra.toUpperCase());
 }

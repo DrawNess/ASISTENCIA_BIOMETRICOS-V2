@@ -124,6 +124,9 @@ export function textoDeAviso(plantilla: string, payload: unknown): TextoAviso {
       return t('Permiso rechazado', `Tu solicitud${tipo ? ` de ${tipo}` : ''} fue rechazada. Mira el motivo.`, permisos);
     case 'adelanto_pendiente':
       return t('Anticipo por aprobar', `${de} pide un anticipo o un préstamo.`, bandeja);
+    case 'adelanto_carta':
+      // La carta firmada del anticipo (ADR-102): RR.HH. ya lo puede aprobar (en la web).
+      return t('Carta firmada recibida', `${de} subió la carta firmada de su anticipo o préstamo: ya lo puedes aprobar.`, null);
     case 'adelanto_aprobado':
       return t('Anticipo aprobado', 'RR.HH. aprobó tu pedido. Ahora lo paga Tesorería.', adelanto);
     case 'adelanto_rechazado':

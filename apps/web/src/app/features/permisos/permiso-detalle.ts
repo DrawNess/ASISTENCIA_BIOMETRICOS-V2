@@ -46,6 +46,7 @@ import {
   rangoFechas,
 } from './permiso-vista';
 import { dias as diasTexto } from '../vacaciones/vacaciones-modelo';
+import { enBase64, fotoDeHoja } from './archivo-firmado';
 
 /** Un escalon del recorrido, ya resuelto para pintar. */
 interface Hito {
@@ -1096,42 +1097,6 @@ export class PermisoDetalle implements OnInit {
 }
 
 /** "MONICA RUIZ · Victor Manuel" -> "Monica Ruiz · Victor Manuel": solo los nombres guardados en mayúsculas. */
-/** Una foto de la hoja firmada, achicada para que se lea y pese poco (ADR-100): JPEG de hasta 1600 px. */
-function fotoDeHoja(archivo: File): Promise<{ mime: string; base64: string }> {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(archivo);
-    const img = new Image();
-    img.onload = () => {
-      const escala = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
-      const lienzo = document.createElement('canvas');
-      lienzo.width = Math.round(img.naturalWidth * escala);
-      lienzo.height = Math.round(img.naturalHeight * escala);
-      const ctx = lienzo.getContext('2d');
-      URL.revokeObjectURL(url);
-      if (!ctx) return reject(new Error('No se pudo leer la foto'));
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, lienzo.width, lienzo.height);
-      ctx.drawImage(img, 0, 0, lienzo.width, lienzo.height);
-      resolve({ mime: 'image/jpeg', base64: lienzo.toDataURL('image/jpeg', 0.8).split(',')[1] ?? '' });
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error('No se pudo leer la foto'));
-    };
-    img.src = url;
-  });
-}
-
-/** Un PDF tal cual, en base64. */
-function enBase64(archivo: File): Promise<{ mime: string; base64: string }> {
-  return new Promise((resolve, reject) => {
-    const lector = new FileReader();
-    lector.onload = () => resolve({ mime: archivo.type, base64: String(lector.result).split(',')[1] ?? '' });
-    lector.onerror = () => reject(new Error('No se pudo leer el archivo'));
-    lector.readAsDataURL(archivo);
-  });
-}
-
 function nombrePropio(texto: string): string {
   return texto.replace(/[^·/]+/g, (n) =>
     n === n.toUpperCase() && /[A-ZÁÉÍÓÚÑ]{2}/.test(n)

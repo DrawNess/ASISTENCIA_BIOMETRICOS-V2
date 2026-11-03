@@ -122,6 +122,8 @@
             <span class="text-gx-muted text-xs"
               >{{ u.empleado.sucursal.codigo }}-{{ u.empleado.pin }}</span
             >
+          } @else if (u.erpEmpleado) {
+            <span class="text-gx-muted text-xs">ERP: {{ u.erpEmpleado }}</span>
           } @else {
             <span class="text-gx-muted">-</span>
           }
@@ -218,6 +220,28 @@
         <ng-template let-e #selectedItem>{{ e.nombre }}</ng-template>
       </p-select>
     </label>
+    <!-- Una cuenta sin ficha, como la de RR.HH., unida a su persona del ERP (ADR-102) -->
+    @if (editando() && !form.value.empleadoId && erpPersonas().length) {
+      <label class="flex flex-col gap-1.5">
+        <span class="text-gx-muted text-xs font-semibold">Persona del ERP (para una cuenta sin ficha)</span>
+        <p-select
+          appendTo="body"
+          formControlName="erpEmpleado"
+          [options]="erpPersonas()"
+          optionValue="id"
+          optionLabel="nombre"
+          [filter]="true"
+          filterBy="nombre,id,cargo"
+          [showClear]="true"
+          placeholder="Sin unir"
+          styleClass="w-full"
+        >
+          <ng-template let-e #item>{{ e.nombre }} <span class="text-gx-muted text-xs">{{ e.cargo ?? 'Sin cargo' }} · {{ e.id }}</span></ng-template>
+          <ng-template let-e #selectedItem>{{ e.nombre }}</ng-template>
+        </p-select>
+        <span class="text-gx-muted text-xs">La carta de los anticipos va al Jefe de RRHH del ERP; si es esta persona, lleva el nombre de esta cuenta.</span>
+      </label>
+    }
     @if (form.value.rol === 'rrhh') {
       <label class="flex items-center gap-2">
         <p-checkbox formControlName="canEditMarks" [binary]="true" inputId="cem" />

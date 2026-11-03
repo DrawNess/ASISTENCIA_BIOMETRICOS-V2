@@ -5130,3 +5130,48 @@ Tesorería lo pagara, y el estado de cuenta anotaba el pago con el anticipo
   marcas de salida y vuelta del permiso salían con el nombre del rol
   (`salida_permiso`). Ahora dicen "Sale con permiso" y "Vuelve del permiso",
   como la ficha de la web, y el día abierto las acomoda de a tres.
+
+## ADR-102 · Anticipos y préstamos con carta firmada (2026-11-03)
+
+**Contexto.** El usuario: "Al hacer una petición de préstamo y anticipo debe
+hacerse con una carta. Para que quede registrado y además sea legalmente
+protegido. Debe haber 2 pasos. Primero solicitamos, después de eso nos hace
+descargar una hoja para firmar y esa misma hoja debemos subirla en PDF con la
+firma ya del trabajador solicitante para el registro de ese préstamo. Después
+RRHH lo aprueba y registra." Trajo el modelo que usa RR.HH. (Armando Ayo, 28 de
+octubre): fecha y ciudad, "Señor(a): Mónica Ruiz, Jefa de Recursos Humanos",
+"Ref.: Solicitud de adelanto de sueldo", la autorización voluntaria, expresa y
+escrita del descuento del mes y la suma, la firma, el nombre y el C.I.
+
+**Decisión.**
+- **Dos pasos para quien lo pide:** pide (como siempre) y después descarga su
+  carta, la firma y la sube en PDF o foto (`PUT /adelantos/:id/carta`, hasta
+  5 MB, tabla `adelanto_carta`). Mientras no se resuelve la puede cambiar.
+  **Sin carta, RR.HH. no lo aprueba** (la API lo rechaza, la bandeja lo dice y
+  el botón se apaga); al aprobar "queda registrado con la carta firmada". Si se
+  la dio en papel, RR.HH. la sube por él. A RR.HH. le llega "Carta firmada
+  recibida" (`adelanto_carta`).
+- **La carta** la arma la app (la web la imprime o la guarda en PDF; la app del
+  celular la abre en el navegador con `?imprimir=carta`), como el modelo: la
+  ciudad de la sucursal y la fecha del pedido, la razón social, el monto en
+  números y en letras, y la cláusula del saldo en la liquidación. El anticipo
+  dice "de mi salario del mes de NOVIEMBRE"; el préstamo, decisión del
+  usuario, una tabla con cada cuota, su planilla y su monto (desde el mes del
+  pedido; si se paga un mes después, empiezan en ese mes).
+- **A quién va:** decisión del usuario, al Jefe de RRHH. Recomendación de la
+  sesión ERP: la persona activa del ERP con el cargo "Jefe de RRHH"; si nadie o
+  varios lo tienen, al cargo sin nombre, y RR.HH. lo ve en el detalle. Nada fijo
+  en el código. La cuenta de RR.HH. (sin ficha) se une a su persona del ERP en
+  Configuración → Usuarios (`usuario.erp_empleado`, migración
+  `20261103180000_carta_adelanto`): si es esa persona, la carta usa el nombre
+  de la cuenta, con tildes.
+- **El C.I.** sale del ERP (`employee_number` y `custom_gx_ci_place`; la
+  extensión solo si el número no la trae, como el Kardex del ERP). Si falta, la
+  línea queda para escribirlo a mano. No va a los logs ni a los avisos.
+- **App** (2.9.0+27, con `file_picker`, librería aprobada por el usuario):
+  después de pedir abre la página del anticipo con "Descargar la carta" y
+  "Subir la carta firmada" (el PDF del teléfono, o una foto); la tarjeta de
+  Solicitudes dice que falta. En "Por aprobar", sin carta el botón se apaga.
+- **ERP:** la sesión ERP propuso adjuntar la carta al Employee Advance
+  (`integration_letter`), para que Tesorería la vea al pagar; espera la
+  aprobación del usuario.

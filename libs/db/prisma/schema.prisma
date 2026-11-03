@@ -773,6 +773,8 @@ model Usuario {
   avisosPush     Json?      @map("avisos_push")
   /// Tiene que cambiar la clave al entrar (ADR-093): la inicial que le dio el admin no sirve para seguir.
   debeCambiarClave Boolean  @default(false) @map("debe_cambiar_clave")
+  /// La persona del ERP de una cuenta sin ficha (ADR-102): la de RR.HH., a quien van las cartas de los anticipos.
+  erpEmpleado    String?    @map("erp_empleado")
 
   empresa              Empresa              @relation(fields: [empresaId], references: [id])
   empleado             Empleado?            @relation(fields: [empleadoId], references: [id])
@@ -786,6 +788,7 @@ model Usuario {
   permisosAprobRrhh    Permiso[]            @relation("PermisoAprobadoRrhhPor")
   permisosConfirmados  Permiso[]            @relation("PermisoConfirmadoPor")
   hojasPermisoSubidas  PermisoHoja[]        @relation("PermisoHojaSubidaPor")
+  cartasAdelantoSubidas AdelantoCarta[]     @relation("AdelantoCartaSubidaPor")
   permisosMensajes     PermisoMensaje[]     @relation("PermisoMensajeAutor")
   vacacionAjustes      VacacionAjuste[]     @relation("VacacionAjusteAutor")
   comandosCreados      ComandoDispositivo[] @relation("ComandoCreadoPor")
@@ -1056,10 +1059,29 @@ model Adelanto {
   resueltoPor      Usuario?             @relation("AdelantoResueltoPor", fields: [resueltoPorId], references: [id])
   rrhhRespuestaPor Usuario?             @relation("AdelantoRespuestaPor", fields: [rrhhRespuestaPorId], references: [id])
   movimientos      AdelantoMovimiento[]
+  carta            AdelantoCarta?
 
   @@index([empresaId, estado])
   @@index([empleadoId])
   @@map("adelanto")
+}
+
+/// La carta firmada de un anticipo o prestamo (ADR-102): el trabajador autoriza
+/// por escrito el descuento. La sube el (o RR.HH. por el) en PDF o foto, y sin
+/// ella RR.HH. no lo aprueba.
+model AdelantoCarta {
+  adelantoId    Int      @id @map("adelanto_id")
+  mime          String
+  nombreArchivo String   @map("nombre_archivo")
+  tamano        Int
+  datos         Bytes
+  subidoPorId   Int      @map("subido_por_id")
+  subido        DateTime @default(now()) @db.Timestamptz(6)
+
+  adelanto  Adelanto @relation(fields: [adelantoId], references: [id], onDelete: Cascade)
+  subidoPor Usuario  @relation("AdelantoCartaSubidaPor", fields: [subidoPorId], references: [id])
+
+  @@map("adelanto_carta")
 }
 
 /// El estado de cuenta de un anticipo o prestamo (ADR-064): cada movimiento de

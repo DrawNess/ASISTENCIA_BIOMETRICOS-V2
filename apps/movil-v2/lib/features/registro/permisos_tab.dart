@@ -14,6 +14,7 @@ import '../../core/data/sesion.dart';
 import '../../core/uso.dart';
 import '../../core/utils/fechas.dart';
 import '../../core/widgets/widgets.dart';
+import '../solicitudes/carta_adelanto.dart';
 import 'detalle_solicitud.dart';
 import 'registro_page.dart';
 
@@ -28,7 +29,7 @@ class PermisosTab extends ConsumerStatefulWidget {
 
 /// Una solicitud, sea permiso o anticipo, como se pinta en la lista.
 class _Solicitud {
-  _Solicitud({required this.id, required this.tipo, required this.icono, required this.tono, required this.fechas, required this.sub, required this.estado, required this.chip, required this.paso, required this.pasos, required this.motivo, required this.creado, this.alCancelar, this.rechazo, this.hoja, this.hojaEnviada = false, this.alImprimir, this.alEnviarHoja, this.alVerDetalle, this.textoDetalle});
+  _Solicitud({required this.id, required this.tipo, required this.icono, required this.tono, required this.fechas, required this.sub, required this.estado, required this.chip, required this.paso, required this.pasos, required this.motivo, required this.creado, this.alCancelar, this.rechazo, this.hoja, this.hojaEnviada = false, this.alImprimir, this.alEnviarHoja, this.alVerDetalle, this.textoDetalle, this.textoImprimir, this.textoEnviar});
   final int id;
   final String tipo;
   final IconData icono;
@@ -51,6 +52,9 @@ class _Solicitud {
   /// Un anticipo o préstamo abre su detalle: el pago y las cuotas (ADR-101).
   final VoidCallback? alVerDetalle;
   final String? textoDetalle;
+  /// Los botones de la hoja: en un anticipo, los de su carta firmada (ADR-102).
+  final String? textoImprimir;
+  final String? textoEnviar;
 
   bool get pendiente => estado == 'Pendiente';
   bool get aprobada => estado == 'Aprobado' || estado == 'Confirmado' || estado == 'Registrado';
@@ -183,6 +187,17 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
       creado: a.creado,
       rechazo: a.rechazoMotivo,
       alCancelar: a.puedeCancelar ? () => _cancelar('/adelantos/${a.id}/cancelar', a.id) : null,
+      // La carta firmada (ADR-102): sin ella RR.HH. no lo aprueba.
+      hoja: a.estado != 'solicitado'
+          ? null
+          : a.faltaCarta
+          ? 'Falta tu carta firmada: descárgala, fírmala y súbela en PDF (o una foto). Sin ella RR.HH. no lo puede aprobar.'
+          : 'Carta firmada enviada. RR.HH. lo revisa; si no se lee, puedes cambiarla.',
+      hojaEnviada: !a.faltaCarta,
+      alImprimir: a.estado == 'solicitado' ? () => descargarCarta(context, ref, a.id) : null,
+      alEnviarHoja: a.estado == 'solicitado' ? () async => subirCarta(context, ref, a.id) : null,
+      textoImprimir: 'Descargar la carta',
+      textoEnviar: a.faltaCarta ? 'Subir la carta firmada' : 'Cambiar la carta',
       alVerDetalle: () => context.push('/registro/adelanto/${a.id}'),
       textoDetalle: a.estado == 'pagado' || a.estado == 'descontado' ? 'Ver el pago y las cuotas' : 'Ver el detalle',
     );
@@ -376,11 +391,16 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
             foto: a.empleadoFoto,
             api: ref.watch(apiProvider),
             detalle: '${a.tipoTexto} · ${a.esPrestamo ? '${bs(a.monto)} en ${a.cuotas} cuotas' : bs(a.monto)}',
-            chip: a.limite == 'pasa' ? 'Pasa el tope' : (a.limite == 'dentro' ? 'En el tope' : bs(a.monto)),
-            chipTono: a.limite == 'pasa' ? TonoChip.ora : TonoChip.yel,
+            chip: a.faltaCarta ? 'Falta la carta' : (a.limite == 'pasa' ? 'Pasa el tope' : (a.limite == 'dentro' ? 'En el tope' : bs(a.monto))),
+            chipTono: a.faltaCarta || a.limite == 'pasa' ? TonoChip.ora : TonoChip.yel,
             motivo: a.motivo,
             alRechazar: () => ap.rechazarAdelanto(context, a),
-            alAprobar: () => ap.aprobarAdelanto(context, a),
+            // Sin la carta firmada no se aprueba (ADR-102): la sube quien lo pidió, o RR.HH. desde el detalle.
+            alAprobar: a.faltaCarta ? null : () => ap.aprobarAdelanto(context, a),
+            alDetalle: () async {
+              await context.push('/registro/adelanto/${a.id}');
+              return null;
+            },
           ),
       ],
     );
@@ -451,9 +471,9 @@ class _TarjetaSolicitud extends StatelessWidget {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      if (s.alImprimir != null) Boton('Imprimir la hoja', mini: true, icono: const Icon(Icons.print_outlined), alTocar: s.alImprimir),
+                      if (s.alImprimir != null) Boton(s.textoImprimir ?? 'Imprimir la hoja', mini: true, icono: const Icon(Icons.print_outlined), alTocar: s.alImprimir),
                       if (s.alEnviarHoja != null)
-                        Boton(s.hojaEnviada ? 'Cambiar la foto' : 'Enviar la hoja firmada', mini: true, primario: !s.hojaEnviada, icono: const Icon(Icons.photo_camera_outlined), alTocar: s.alEnviarHoja),
+                        Boton(s.textoEnviar ?? (s.hojaEnviada ? 'Cambiar la foto' : 'Enviar la hoja firmada'), mini: true, primario: !s.hojaEnviada, icono: const Icon(Icons.upload_file_outlined), alTocar: s.alEnviarHoja),
                     ],
                   ),
                 ],
@@ -540,7 +560,8 @@ class _TarjetaAprobar extends StatefulWidget {
   final TonoChip chipTono;
   final String motivo;
   final Future<bool> Function() alRechazar;
-  final Future<bool> Function() alAprobar;
+  /// null: todavía no se puede aprobar (un anticipo sin su carta firmada, ADR-102).
+  final Future<bool> Function()? alAprobar;
   /// "Visto bueno" cuando a quien mira le toca darlo (ADR-097).
   final String textoAprobar;
 
@@ -614,7 +635,7 @@ class _TarjetaAprobarState extends State<_TarjetaAprobar> {
             children: [
               Expanded(child: Boton('Rechazar', mini: true, alTocar: _ocupado ? null : () => _hacer(widget.alRechazar))),
               const SizedBox(width: 8),
-              Expanded(child: Boton(widget.textoAprobar, mini: true, primario: true, cargando: _ocupado, alTocar: _ocupado ? null : () => _hacer(widget.alAprobar))),
+              Expanded(child: Boton(widget.textoAprobar, mini: true, primario: true, cargando: _ocupado, alTocar: _ocupado || widget.alAprobar == null ? null : () => _hacer(widget.alAprobar!))),
             ],
           ),
         ],

@@ -7,6 +7,7 @@ import '../../core/data/sesion.dart';
 import '../../core/utils/fechas.dart';
 import '../../core/widgets/widgets.dart';
 import '../shell/shell_page.dart';
+import 'carta_adelanto.dart';
 
 /// `GET /adelantos/:id`: lo mismo que el detalle de la web.
 final adelantoDetalleProvider = FutureProvider.autoDispose.family<Json, int>((ref, id) => ref.watch(apiProvider).get<Json>('/adelantos/$id'));
@@ -29,7 +30,13 @@ class AdelantoPage extends ConsumerWidget {
         error: (e, _) => ErrorConReintento(e, alReintentar: () => ref.invalidate(adelantoDetalleProvider(id))),
         data: (j) => RefreshIndicator(
           onRefresh: () async => ref.refresh(adelantoDetalleProvider(id).future),
-          child: _Detalle(j),
+          child: _Detalle(
+            j,
+            alDescargarCarta: () => descargarCarta(context, ref, id),
+            alSubirCarta: () async {
+              if (await subirCarta(context, ref, id)) ref.invalidate(adelantoDetalleProvider(id));
+            },
+          ),
         ),
       ),
     );
@@ -37,8 +44,10 @@ class AdelantoPage extends ConsumerWidget {
 }
 
 class _Detalle extends StatelessWidget {
-  const _Detalle(this.j);
+  const _Detalle(this.j, {required this.alDescargarCarta, required this.alSubirCarta});
   final Json j;
+  final VoidCallback alDescargarCarta;
+  final VoidCallback alSubirCarta;
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +65,8 @@ class _Detalle extends StatelessWidget {
     final debe = numero(cuenta['debe']);
     final pagado = estado == 'pagado' || estado == 'descontado';
     final erp = mapa(j['erp']);
-    final color = _colorEstado(estado, texto(erp?['contabilidad']));
+    // Sin la carta firmada, lo que falta va en naranja (ADR-102).
+    final color = estado == 'solicitado' && j['carta'] == null ? AppColors.oraInk : _colorEstado(estado, texto(erp?['contabilidad']));
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 84 + 24),
@@ -78,6 +88,13 @@ class _Detalle extends StatelessWidget {
             ],
           ),
         ),
+        // La carta firmada (ADR-102): mientras no se resuelve, el paso que falta.
+        if (estado == 'solicitado') ...[
+          const SizedBox(height: 18),
+          Text('Tu carta firmada', style: AppText.seccion),
+          const SizedBox(height: 10),
+          _Carta(j: j, alDescargar: alDescargarCarta, alSubir: alSubirCarta),
+        ],
         const SizedBox(height: 18),
         Text('El pago', style: AppText.seccion),
         const SizedBox(height: 10),
@@ -170,6 +187,45 @@ class _Detalle extends StatelessWidget {
 
   /// '2026-11' → "Noviembre 2026"
   static String _mes(String? m) => m == null || m.length < 7 ? '' : mesTexto(DateTime(int.parse(m.substring(0, 4)), int.parse(m.substring(5, 7))));
+}
+
+/// El paso de la carta (ADR-102): descargarla, firmarla y subirla; sin ella RR.HH. no lo aprueba.
+class _Carta extends StatelessWidget {
+  const _Carta({required this.j, required this.alDescargar, required this.alSubir});
+  final Json j;
+  final VoidCallback alDescargar;
+  final VoidCallback alSubir;
+
+  @override
+  Widget build(BuildContext context) {
+    final carta = mapa(j['carta']);
+    final puede = siNo(mapa(j['puede'])?['subirCarta']);
+    final subida = texto(carta?['subidaEn']);
+    return AppCard(
+      color: carta == null ? AppColors.oraSoft : AppColors.grnBg,
+      borde: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            carta == null
+                ? 'Falta tu carta firmada. Descárgala, fírmala y súbela en PDF (o una foto clara). Sin ella RR.HH. no lo puede aprobar.'
+                : 'Carta firmada enviada el ${subida != null ? corta(subida) : ''}${texto(carta['por']) != null ? ' por ${texto(carta['por'])}' : ''}. RR.HH. lo revisa; si no se lee, puedes cambiarla.',
+            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, height: 1.4, color: carta == null ? AppColors.oraInk : AppColors.grnInk),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              Boton('Descargar la carta', mini: true, icono: const Icon(Icons.download_outlined), alTocar: alDescargar),
+              if (puede) Boton(carta == null ? 'Subir la carta firmada' : 'Cambiar la carta', mini: true, primario: carta == null, icono: const Icon(Icons.upload_file_outlined), alTocar: alSubir),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Un dato con su etiqueta a la izquierda y el valor a la derecha; abajo, una línea chica.

@@ -12,6 +12,13 @@ adelantos) y el ADR-062 (los préstamos en cuotas).
 > página "Adelantos" ya no está: su dirección lleva a Solicitudes. Ver
 > [`28_GUIA_SOLICITUDES.md`](28_GUIA_SOLICITUDES.md).
 
+> **Desde el 2026-11-03 (ADR-102)** todo anticipo y préstamo lleva **carta
+> firmada**: después de pedirlo, la persona descarga su carta (va dirigida al
+> Jefe de RRHH, con su C.I., el monto y, si es préstamo, la tabla de cuotas), la
+> firma y la sube en PDF o foto. Sin la carta RR.HH. no lo aprueba; si se la dio
+> en papel, RR.HH. la sube por él. La cuenta de RR.HH. se une a su persona del
+> ERP en Configuración → Usuarios.
+
 ## Quién hace qué
 
 | Quién | Qué hace | Permiso |

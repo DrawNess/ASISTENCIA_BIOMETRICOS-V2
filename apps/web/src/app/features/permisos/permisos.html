@@ -131,12 +131,17 @@
                 <span class="pm-muted pm-motivo" [attr.title]="a.motivo">“{{ a.motivo }}”</span>
               </div>
               <div class="pm-espera">
-                <span class="pm-toca" [class.pm-malo]="a.limite === 'pasa'">{{ a.limite === 'pasa' ? 'Pasa el límite' : 'Dentro del límite' }}</span>
+                <!-- Sin la carta firmada no se aprueba (ADR-102) -->
+                @if (!a.carta) {
+                  <span class="pm-toca pm-malo">Falta la carta firmada</span>
+                } @else {
+                  <span class="pm-toca" [class.pm-malo]="a.limite === 'pasa'">{{ a.limite === 'pasa' ? 'Pasa el límite' : 'Dentro del límite' }}</span>
+                }
                 <span class="pm-linea">Debe hoy {{ bs(a.debe ?? 0) }} · enviada {{ haceCuanto(a.creado) }}</span>
               </div>
               <div class="pm-acciones">
                 <button type="button" class="pm-lnk pm-lnk-rojo" (click)="pedirRechazoAdelanto(a, $event)">Rechazar</button>
-                <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" [disabled]="a.limite === 'pasa'" (click)="pedirAprobacionAdelanto(a, $event)">Aprobar</button>
+                <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" [disabled]="a.limite === 'pasa' || !a.carta" [attr.title]="a.carta ? null : 'Falta la carta firmada'" (click)="pedirAprobacionAdelanto(a, $event)">Aprobar</button>
                 <button type="button" class="pm-btn pm-btn-primario pm-btn-chico" [attr.aria-label]="'Revisar el pedido de ' + a.empleado.nombre" (click)="$event.stopPropagation(); verAdelanto(a)">Revisar</button>
               </div>
             </div>
@@ -249,7 +254,7 @@
               @if (todosAdelantos(); as lista) {
                 @for (a of lista; track a.id) {
                   @let t = estiloAdelanto(a);
-                  @let e = pillAdelanto(a.estado, false, a.erp?.contabilidad);
+                  @let e = pillAdelanto(a.estado, false, a.erp?.contabilidad, a.carta === null);
                   <div class="pm-fila" (click)="verAdelanto(a)">
                     <span class="pm-tipo" [style.background]="t.fondo" [style.color]="t.color" aria-hidden="true">
                       <i aria-hidden="true" class="pi {{ t.icono }}"></i>
@@ -491,7 +496,7 @@
   }
   <ng-template #footer>
     <p-button label="Volver" severity="secondary" [text]="true" (onClick)="aprobandoAdelanto.set(null)" />
-    <p-button label="Aprobar" icon="pi pi-check" [loading]="aprobandoAhora()" [disabled]="aprobandoAdelanto()?.limite === 'pasa'" (onClick)="confirmarAprobacionAdelanto()" />
+    <p-button label="Aprobar" icon="pi pi-check" [loading]="aprobandoAhora()" [disabled]="aprobandoAdelanto()?.limite === 'pasa' || !aprobandoAdelanto()?.carta" (onClick)="confirmarAprobacionAdelanto()" />
   </ng-template>
 </p-dialog>
 
