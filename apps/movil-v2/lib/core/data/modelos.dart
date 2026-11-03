@@ -158,6 +158,9 @@ class Asignacion {
     'salida_descanso' => 'Salida alm.',
     'entrada_descanso' => 'Regreso',
     'salida_jornada' => 'Salida',
+    // Un permiso por horas en medio de un tramo (ADR-096): sale y vuelve.
+    'salida_permiso' => 'Sale perm.',
+    'entrada_permiso' => 'Vuelve perm.',
     _ => rol,
   };
 
@@ -166,6 +169,8 @@ class Asignacion {
     'salida_descanso' => 'Salida almuerzo',
     'entrada_descanso' => 'Regreso',
     'salida_jornada' => 'Salida',
+    'salida_permiso' => 'Sale con permiso',
+    'entrada_permiso' => 'Vuelve del permiso',
     _ => rol,
   };
 }
@@ -179,6 +184,7 @@ class DiaAsistencia {
       permiso = siNo(j['permiso']),
       permisoTipo = texto(j['permisoTipo']),
       permisoId = j['permisoId'] == null ? null : entero(j['permisoId']),
+      permisoParcial = mapa(j['permisoParcial']),
       nMarcas = entero(j['nMarcas']),
       asignaciones = lista(j['asignaciones'])
           .map((a) => Asignacion(texto(a['rol']) ?? '', texto(a['esperado']) ?? '', texto(a['marca'])))
@@ -198,6 +204,8 @@ class DiaAsistencia {
   final bool permiso;
   final String? permisoTipo;
   final int? permisoId;
+  /// Medio día o unas horas de permiso (ADR-096): {desde, hasta, mitad, horas}; el resto del día se trabaja.
+  final Json? permisoParcial;
   final int nMarcas;
   final List<Asignacion> asignaciones;
   final List<String> huerfanas;
@@ -209,6 +217,15 @@ class DiaAsistencia {
   final bool revisar;
 
   bool get libre => !laborable || feriado != null;
+
+  /// "Permiso de 16:00 a 18:30" o "Medio día de permiso por la tarde", como la web (ADR-096).
+  String? get permisoParcialTexto {
+    final pp = permisoParcial;
+    if (pp == null) return null;
+    final mitad = texto(pp['mitad']);
+    if (mitad != null) return 'Medio día de permiso por la ${mitad == 'manana' ? 'mañana' : 'tarde'}';
+    return 'Permiso de ${texto(pp['desde']) ?? ''} a ${texto(pp['hasta']) ?? ''}';
+  }
   bool get falta => laborable && feriado == null && !permiso && nMarcas == 0;
   bool get conRetraso => retrasoMin > 0;
 

@@ -380,6 +380,9 @@ class _FilaDia extends StatelessWidget {
                         children: [
                           Text('$entrada → $salida', style: AppText.num(14, FontWeight.w900)),
                           Text('$turno${esHoy ? ' · en curso' : ''}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.mute)),
+                          // Medio día o unas horas de permiso (ADR-096): el resto del día se trabaja.
+                          if (dia.permisoParcialTexto != null)
+                            Text(dia.permisoParcialTexto!, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.purInk)),
                         ],
                       ),
                     ),
@@ -393,25 +396,31 @@ class _FilaDia extends StatelessWidget {
           if (abierto) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(80, 0, 16, 14),
-              child: Row(
-                children: [
-                  for (var i = 0; i < marcas.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 6),
-                    Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                        decoration: BoxDecoration(color: AppColors.soft, borderRadius: BorderRadius.circular(10)),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(marcas[i].$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.mute)),
-                            Text(marcas[i].$2, style: AppText.num(13.5, FontWeight.w900)),
-                          ],
+              // Hasta 4 marcas en una fila; con la salida y la vuelta de un permiso (6), de a 3.
+              child: LayoutBuilder(
+                builder: (context, c) {
+                  final porFila = marcas.length > 4 ? 3 : marcas.length.clamp(1, 4);
+                  final ancho = (c.maxWidth - 6 * (porFila - 1)) / porFila;
+                  return Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final m in marcas)
+                        Container(
+                          width: ancho,
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                          decoration: BoxDecoration(color: AppColors.soft, borderRadius: BorderRadius.circular(10)),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(m.$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.mute)),
+                              Text(m.$2, style: AppText.num(13.5, FontWeight.w900)),
+                            ],
+                          ),
                         ),
-                      ),
-                    ),
-                  ],
-                ],
+                    ],
+                  );
+                },
               ),
             ),
             if (puedePedirHoras && conHorasDeMas)

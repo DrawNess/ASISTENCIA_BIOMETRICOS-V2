@@ -5122,3 +5122,11 @@ Tesorería lo pagara, y el estado de cuenta anotaba el pago con el anticipo
   espera la aceptación de contabilidad se vería como "Espera a Tesorería".
 - App 2.9.0+26: los mismos textos, la pantalla del anticipo, y el camino del
   anticipo es Enviada → RR.HH. → Pago → Listo.
+- Revisión de la app pedida por el usuario ("¿la app también tiene los cambios
+  de permiso por horas?"): pedir medio día (mañana o tarde) y unas horas, las
+  listas, la bandeja, el detalle, la Agenda y los avisos ya estaban (ADR-096,
+  app 2.8.0). Faltaba el día: Asistencia e Inicio no decían "Permiso de 16:00
+  a 18:30" ni "Medio día de permiso por la tarde" (`permisoParcial`), y las
+  marcas de salida y vuelta del permiso salían con el nombre del rol
+  (`salida_permiso`). Ahora dicen "Sale con permiso" y "Vuelve del permiso",
+  como la ficha de la web, y el día abierto las acomoda de a tres.

@@ -149,6 +149,11 @@ class _HeroState extends ConsumerState<_Hero> {
               if (llegada != null) ContadorHora(llegada, estilo: estiloGrande) else Text(md.isLoading ? '' : '—', style: estiloGrande),
               const SizedBox(height: 12),
               _FraseRetraso(llegada: llegada, retraso: retraso, entrada: entrada),
+              // Medio día o unas horas de permiso hoy (ADR-096): el resto del día se trabaja.
+              if (d?.permisoParcialTexto != null) ...[
+                const SizedBox(height: 6),
+                Text('Hoy: ${d!.permisoParcialTexto![0].toLowerCase()}${d.permisoParcialTexto!.substring(1)}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.purInk)),
+              ],
               const SizedBox(height: 20),
               _MarcasHoy(dia: d),
               const SizedBox(height: 16),
