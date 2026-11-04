@@ -59,7 +59,8 @@ interface DetalleAdelanto extends Omit<AdelantoDto, 'debe' | 'limite'> {
     ciudad: string;
     fecha: string;
     empresa: string;
-    destinatario: { nombre: string | null; cargo: string };
+    /** El anticipo va al Jefe de RRHH; el préstamo (null), a la empresa. */
+    destinatario: { nombre: string | null; cargo: string } | null;
     /** Por que va al cargo sin nombre (nadie o varios con el cargo en el ERP). */
     avisoDestinatario: string | null;
     ci: string | null;

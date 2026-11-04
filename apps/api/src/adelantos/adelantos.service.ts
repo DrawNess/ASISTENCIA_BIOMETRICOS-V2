@@ -401,9 +401,10 @@ export class AdelantosService {
 
   /**
    * Lo que la carta necesita (ADR-102): la ciudad y la fecha del pedido, a
-   * quien va (quien tiene en el ERP el cargo de Jefe de RRHH; si nadie o
-   * varios, el cargo sin nombre), el nombre y el carnet de quien la firma (del
-   * ERP; si no lo tiene, la linea en blanco), el monto y las cuotas con su mes.
+   * quien va (el prestamo, a la empresa; el anticipo, a quien tiene en el ERP
+   * el cargo de Jefe de RRHH, y si nadie o varios, al cargo sin nombre), el
+   * nombre y el carnet de quien la firma (del ERP; si no lo tiene, la linea en
+   * blanco), el monto y las cuotas con su mes.
    */
   private async paraLaCarta(empresaId: number, fila: Fila) {
     const empresa = await this.prisma.client.empresa.findUnique({ where: { id: empresaId }, select: { timezone: true } });
@@ -413,27 +414,30 @@ export class AdelantosService {
       where: { id: fila.empleadoId },
       select: { sucursal: { select: { codigo: true, nombre: true } }, erpVinculo: { select: { erpEmpleado: true } } },
     });
-    let destinatario: { nombre: string | null; cargo: string } = { nombre: null, cargo: CARGO_DESTINATARIO_TEXTO };
+    // null: va a la empresa ("Señores: GEMMATEX TEXBOL S.R.L."), como pidio el usuario para el prestamo.
+    let destinatario: { nombre: string | null; cargo: string } | null = fila.cuotas > 1 ? null : { nombre: null, cargo: CARGO_DESTINATARIO_TEXTO };
     let avisoDestinatario: string | null = null;
     let ci: string | null = null;
     if (await erpActivo(this.prisma, empresaId)) {
-      try {
-        const jefes = await this.erp.empleadosConCargo(CARGO_DESTINATARIO);
-        if (jefes.length === 1) {
-          // La cuenta de RR.HH. unida a esa persona del ERP da el nombre con tildes; si no, el del ERP.
-          const cuenta = await this.prisma.client.usuario.findFirst({
-            where: { empresaId, activo: true, OR: [{ erpEmpleado: jefes[0]!.name }, { empleado: { erpVinculo: { erpEmpleado: jefes[0]!.name } } }] },
-            select: { nombreCompleto: true },
-          });
-          destinatario = { nombre: nombrePropio(cuenta?.nombreCompleto || jefes[0]!.employee_name), cargo: CARGO_DESTINATARIO_TEXTO };
-        } else {
-          avisoDestinatario =
-            jefes.length === 0
-              ? `En el ERP nadie activo tiene el cargo «${CARGO_DESTINATARIO}»: la carta va al cargo, sin nombre.`
-              : `En el ERP ${jefes.length} personas activas tienen el cargo «${CARGO_DESTINATARIO}»: la carta va al cargo, sin nombre.`;
+      if (destinatario) {
+        try {
+          const jefes = await this.erp.empleadosConCargo(CARGO_DESTINATARIO);
+          if (jefes.length === 1) {
+            // La cuenta de RR.HH. unida a esa persona del ERP da el nombre con tildes; si no, el del ERP.
+            const cuenta = await this.prisma.client.usuario.findFirst({
+              where: { empresaId, activo: true, OR: [{ erpEmpleado: jefes[0]!.name }, { empleado: { erpVinculo: { erpEmpleado: jefes[0]!.name } } }] },
+              select: { nombreCompleto: true },
+            });
+            destinatario = { nombre: nombrePropio(cuenta?.nombreCompleto || jefes[0]!.employee_name), cargo: CARGO_DESTINATARIO_TEXTO };
+          } else {
+            avisoDestinatario =
+              jefes.length === 0
+                ? `En el ERP nadie activo tiene el cargo «${CARGO_DESTINATARIO}»: la carta va al cargo, sin nombre.`
+                : `En el ERP ${jefes.length} personas activas tienen el cargo «${CARGO_DESTINATARIO}»: la carta va al cargo, sin nombre.`;
+          }
+        } catch {
+          avisoDestinatario = 'No se pudo leer del ERP quién es el Jefe de RRHH: la carta va al cargo, sin nombre.';
         }
-      } catch {
-        avisoDestinatario = 'No se pudo leer del ERP quién es el Jefe de RRHH: la carta va al cargo, sin nombre.';
       }
       const erpEmpleado = sucursal?.erpVinculo?.erpEmpleado;
       if (erpEmpleado) ci = await this.erp.carnet(erpEmpleado).catch(() => null);

@@ -5154,14 +5154,20 @@ escrita del descuento del mes y la suma, la firma, el nombre y el C.I.
 - **La carta** la arma la app (la web la imprime o la guarda en PDF; la app del
   celular la abre en el navegador con `?imprimir=carta`), como el modelo: la
   ciudad de la sucursal y la fecha del pedido, la razón social, el monto en
-  números y en letras, y la cláusula del saldo en la liquidación. El anticipo
-  dice "de mi salario del mes de NOVIEMBRE"; el préstamo, decisión del
-  usuario, una tabla con cada cuota, su planilla y su monto (desde el mes del
-  pedido; si se paga un mes después, empiezan en ese mes).
-- **A quién va:** decisión del usuario, al Jefe de RRHH. Recomendación de la
-  sesión ERP: la persona activa del ERP con el cargo "Jefe de RRHH"; si nadie o
-  varios lo tienen, al cargo sin nombre, y RR.HH. lo ve en el detalle. Nada fijo
-  en el código. La cuenta de RR.HH. (sin ficha) se une a su persona del ERP en
+  números y en letras, y la cláusula del saldo en la "liquidación o finiquito,
+  según corresponda". Textos del usuario (2026-11-04): el anticipo empieza "Me
+  permito solicitar un anticipo sobre mi sueldo, para lo cual declaro:", dice
+  "de mi sueldo del mes de NOVIEMBRE" y pide que se lo depositen "en mi cuenta
+  bancaria de conocimiento de la empresa"; el préstamo empieza "El motivo de la
+  presente es solicitar un préstamo personal a mi nombre. De ser aprobado,
+  declaro:" y lleva, decisión del usuario, una tabla con cada cuota, su
+  planilla y su monto (desde el mes del pedido; si se paga un mes después,
+  empiezan en ese mes).
+- **A quién va:** decisión del usuario: el anticipo, al Jefe de RRHH; el
+  préstamo, a la empresa ("Señores: GEMMATEX TEXBOL S.R.L.", 2026-11-04). Para
+  el anticipo, recomendación de la sesión ERP: la persona activa del ERP con el
+  cargo "Jefe de RRHH"; si nadie o varios lo tienen, al cargo sin nombre, y
+  RR.HH. lo ve en el detalle. Nada fijo en el código. La cuenta de RR.HH. (sin ficha) se une a su persona del ERP en
   Configuración → Usuarios (`usuario.erp_empleado`, migración
   `20261103180000_carta_adelanto`): si es esa persona, la carta usa el nombre
   de la cuenta, con tildes.

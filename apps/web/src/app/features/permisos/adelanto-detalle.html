@@ -334,18 +334,26 @@
       -->
       <section class="hoja-carta hidden print:block">
         <p class="carta-fecha">{{ c.ciudad }}, {{ fechaLarga(c.fecha) }}</p>
-        <p class="carta-a">
-          Señor(a):<br />
-          {{ c.destinatario.nombre ?? '______________________________' }}<br />
-          {{ c.destinatario.cargo | uppercase }}
-        </p>
+        @if (c.destinatario; as d) {
+          <p class="carta-a">
+            Señor(a):<br />
+            {{ d.nombre ?? '______________________________' }}<br />
+            {{ d.cargo | uppercase }}
+          </p>
+        } @else {
+          <p class="carta-a">
+            Señores:<br />
+            {{ c.empresa }}
+          </p>
+        }
         <p class="carta-ref"><b>Ref.:</b> {{ a.cuotas > 1 ? 'Solicitud de préstamo al personal' : 'Solicitud de anticipo de sueldo' }} (Nº {{ a.id }})</p>
         <p>De mi mayor consideración:</p>
         @if (a.cuotas > 1) {
+          <p class="carta-texto">El motivo de la presente es solicitar un préstamo personal a mi nombre. De ser aprobado, declaro:</p>
           <p class="carta-texto">
             Yo, <b>{{ a.empleado.nombre | uppercase }}</b>, con C.I. {{ c.ci ?? '________________' }}, autorizo de forma voluntaria,
             expresa y escrita, a través de esta carta, a {{ c.empresa }} el descuento del préstamo que solicito por la suma de
-            <b>{{ bs(a.monto) }}</b> ({{ c.montoLetras }}), en {{ a.cuotas }} cuotas mensuales de mi salario:
+            <b>{{ bs(a.monto) }}</b> ({{ c.montoLetras }}), en {{ a.cuotas }} cuotas mensuales de mi sueldo:
           </p>
           <table class="carta-cuotas">
             <thead>
@@ -359,17 +367,19 @@
           </table>
           <p class="carta-texto">
             Si el préstamo se me paga en un mes posterior, las cuotas empiezan en la planilla de ese mes. Si dejo de trabajar en la
-            empresa antes de terminar de pagarlo, autorizo que el saldo se descuente de mi liquidación.
+            empresa antes de terminar de pagarlo, autorizo que el saldo se descuente de mi liquidación o finiquito, según corresponda.
           </p>
         } @else {
+          <p class="carta-texto">Me permito solicitar un anticipo sobre mi sueldo, para lo cual declaro:</p>
           <p class="carta-texto">
             Yo, <b>{{ a.empleado.nombre | uppercase }}</b>, con C.I. {{ c.ci ?? '________________' }}, autorizo de forma voluntaria,
-            expresa y escrita, a través de esta carta, a {{ c.empresa }} el descuento del anticipo solicitado de mi salario del mes de
-            {{ mesMayus(c.cuotas[0]?.mes ?? c.fecha) }}, por la suma de <b>{{ bs(a.monto) }}</b> ({{ c.montoLetras }}).
+            expresa y escrita, a través de esta carta, a {{ c.empresa }} el descuento del anticipo solicitado de mi sueldo del mes de
+            {{ mesMayus(c.cuotas[0]?.mes ?? c.fecha) }}, por la suma de <b>{{ bs(a.monto) }}</b> ({{ c.montoLetras }}), el mismo que
+            solicito me sea depositado en mi cuenta bancaria de conocimiento de la empresa.
           </p>
           <p class="carta-texto">
             Si el anticipo se me paga en un mes posterior, se descuenta de la planilla de ese mes. Si dejo de trabajar en la empresa
-            antes de que se descuente, autorizo que se descuente de mi liquidación.
+            antes de que se descuente, autorizo que se descuente de mi liquidación o finiquito, según corresponda.
           </p>
         }
         <p class="carta-texto">
