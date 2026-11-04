@@ -346,7 +346,8 @@
             {{ c.empresa }}
           </p>
         }
-        <p class="carta-ref"><b>Ref.:</b> {{ a.cuotas > 1 ? 'Solicitud de préstamo al personal' : 'Solicitud de anticipo de sueldo' }} (Nº {{ a.id }})</p>
+        <!-- Sin el Nº de la solicitud: es correlativo y deja calcular cuántos se piden (pedido del usuario) -->
+        <p class="carta-ref"><b>Ref.:</b> {{ a.cuotas > 1 ? 'Solicitud de préstamo al personal' : 'Solicitud de anticipo de sueldo' }}</p>
         <p>De mi mayor consideración:</p>
         @if (a.cuotas > 1) {
           <p class="carta-texto">El motivo de la presente es solicitar un préstamo personal a mi nombre. De ser aprobado, declaro:</p>
