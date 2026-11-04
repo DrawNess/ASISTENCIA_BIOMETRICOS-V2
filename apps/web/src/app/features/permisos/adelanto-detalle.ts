@@ -208,8 +208,8 @@ export class AdelantoDetalle implements OnInit {
     return hitos;
   });
 
-  /** Como se llama cada movimiento en el estado de cuenta. */
-  readonly nombreMovimiento: Record<string, string> = {
+  /** Como se llama cada movimiento en el estado de cuenta; uno que no esté aquí sale con su clave. */
+  readonly nombreMovimiento: Partial<Record<string, string>> = {
     pago: 'Pago',
     cuota_mandada: 'Cuota mandada a la planilla',
     cuota_descontada: 'Descontado en la boleta',

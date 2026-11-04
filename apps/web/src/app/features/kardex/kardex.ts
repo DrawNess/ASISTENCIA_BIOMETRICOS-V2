@@ -113,7 +113,8 @@ interface KardexDto {
 
 type Rango = 'ultimos12' | 'este_anio' | 'anio_pasado' | 'personalizado';
 
-const TIPOS: Record<string, string> = {
+// Partial: un tipo que no esté aquí se muestra con su clave (el ?? del template).
+const TIPOS: Partial<Record<string, string>> = {
   vacacion: 'Vacación',
   a_cuenta_vacacion: 'A cuenta de vacación',
   permiso_goce: 'Permiso con goce',
@@ -123,7 +124,7 @@ const TIPOS: Record<string, string> = {
   permiso: 'Permiso (por calificar)',
 };
 
-const ESTADOS: Record<string, string> = {
+const ESTADOS: Partial<Record<string, string>> = {
   visto_bueno: 'Esperando el visto bueno',
   solicitado: 'Esperando al jefe',
   aprobado_jefe: 'Aprobado · falta registrar',
