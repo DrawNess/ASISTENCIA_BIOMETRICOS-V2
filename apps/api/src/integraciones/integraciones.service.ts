@@ -36,6 +36,9 @@ import { sincronizarNombre } from '../fichas/nombre-formal';
 /** Como salio la ultima actualizacion automatica (para la pantalla). */
 const CLAVE_ULTIMA = 'integracion.erpnext.ultima';
 const AUTOMATICO_CADA_MS = 15 * 60_000;
+/** El horario sin dias de quien no marca, vigente tambien para los meses de atras (ADR-103). */
+const HORARIO_SIN_MARCAS = 'Sin marcas';
+const DESDE_SIN_MARCAS = new Date('2020-01-01T00:00:00Z');
 
 /** Quien hace el cambio: una persona, o la actualizacion automatica (id null). */
 interface Actor {
@@ -405,6 +408,42 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       { erpEmpleado, erpNombre },
     );
     return v;
+  }
+
+  /**
+   * Ficha para quien esta en el ERP y no marca en ningun equipo (ADR-103): el
+   * receptor solo crea las del biometrico. Lleva un PIN propio, que no choca con
+   * los de los equipos, y un horario sin dias, para que no cuente como falta en
+   * reportes ni planilla. El ERP le trae sus datos y su cargo.
+   */
+  async crearFicha(u: UsuarioSesion, erpEmpleado: string, sede: string) {
+    const db = this.prisma.client;
+    const sucursal = await db.sucursal.findFirst({ where: { empresaId: u.empresaId, codigo: sede }, select: { id: true } });
+    if (!sucursal) throw new BadRequestException('Esa sede no existe');
+    const e = (await this.erp.empleados(await this.compania(u.empresaId))).find((x) => x.name === erpEmpleado);
+    if (!e) throw new BadRequestException('Ese empleado no existe en la compania del ERP');
+    const ya = await db.erpVinculo.findFirst({
+      where: { empresaId: u.empresaId, erpEmpleado },
+      select: { empleado: { select: { nombre: true } } },
+    });
+    if (ya) throw new BadRequestException(`Esa persona del ERP ya tiene ficha: ${ya.empleado.nombre}`);
+    const horario =
+      (await db.horarioSemanal.findFirst({ where: { empresaId: u.empresaId, nombre: HORARIO_SIN_MARCAS }, select: { id: true } })) ??
+      (await db.horarioSemanal.create({ data: { empresaId: u.empresaId, nombre: HORARIO_SIN_MARCAS }, select: { id: true } }));
+    const creado = await db.empleado.create({
+      data: {
+        empresaId: u.empresaId,
+        sucursalId: sucursal.id,
+        pin: `ERP-${erpEmpleado.split('-').pop()}`,
+        nombre: nombrePropio(this.nombreErp(e)),
+        horarios: { create: { desde: DESDE_SIN_MARCAS, horarioId: horario.id } },
+      },
+      select: { id: true, pin: true, nombre: true },
+    });
+    await this.auditar(u, 'empleado.crear', 'empleado', String(creado.id), null, { ...creado, erpEmpleado, origen: 'sin marcas' });
+    await this.vincular(u, creado.id, erpEmpleado);
+    await this.aplicar(u, [creado.id]);
+    return creado;
   }
 
   async desvincular(u: UsuarioSesion, empleadoId: number) {

@@ -22,6 +22,11 @@ const vinculoSchema = z.object({
   erpEmpleado: z.string().trim().min(1).max(140).nullable(),
 });
 
+const fichaSchema = z.object({
+  erpEmpleado: z.string().trim().min(1).max(140),
+  sede: z.string().trim().min(1).max(40),
+});
+
 const idsSchema = z.object({
   empleadoIds: z.array(z.number().int().positive()).max(5000).optional(),
 });
@@ -78,6 +83,12 @@ export class IntegracionesController {
   @Delete('personas/:empleadoId')
   desvincular(@UsuarioActual() u: UsuarioSesion, @Param('empleadoId', ParseIntPipe) id: number) {
     return this.integraciones.desvincular(u, id);
+  }
+
+  @Post('personas/ficha')
+  crearFicha(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    const { erpEmpleado, sede } = parse(fichaSchema, body);
+    return this.integraciones.crearFicha(u, erpEmpleado, sede);
   }
 
   @Post('personas/confirmar-sugeridas')

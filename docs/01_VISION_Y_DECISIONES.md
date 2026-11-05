@@ -5181,3 +5181,41 @@ escrita del descuento del mes y la suma, la firma, el nombre y el C.I.
 - **ERP:** la sesión ERP propuso adjuntar la carta al Employee Advance
   (`integration_letter`), para que Tesorería la vea al pagar; espera la
   aprobación del usuario.
+
+## ADR-103 · Los mismos nombres de cargo en la app y en el ERP (2026-11-05)
+
+**Contexto.** Antes de llevar el organigrama v13 a producción, la sesión ERP
+revisó el catálogo. "Asesor Comercial Digital (oficina central)" crearía allá un
+cargo con el nombre cortado y "(sucursal)" saldría con paréntesis en boletas,
+planilla del Ministerio y finiquito; esos paréntesis los pusimos nosotros en la
+app (ADR-098). Además, el ERP de producción ya tiene publicado un organigrama con
+niveles v13 (última modificación 2026-10-30) que difiere del dibujo del 29/10 en
+tres títulos y un puesto. El usuario pidió que lo que cambie acá cambie también en
+el ERP: "tiene que ser igual igual".
+
+**Decisión.**
+- **Cada cargo tiene un solo nombre, igual en la app y en el ERP,** sin
+  equivalencias ni reglas por sede. **Manda el organigrama publicado en el ERP:**
+  Jefe Comercial, Responsable de Mercado y Gestión Comercial, Gestor de Activos,
+  Archivos y Servicios Generales y Encargado de Redes y SEO. Son 33 cargos: la
+  sede que el ERP escribe en el título ("Cajero — LPZ") la pone la ficha.
+- **Una excepción decidida por el usuario:** el Responsable de Mercado y Gestión
+  Comercial reporta al Gerente General, a la par del Jefe Comercial. En el ERP
+  sigue debajo del Jefe Comercial hasta que José Gutiérrez, el único que puede
+  cambiar esa estructura, lo actualice.
+- **Encargado de Almacén Llojeta es un cargo aparte también en el ERP:** está en
+  otro nivel que Encargado de Almacén. Que el catálogo del ERP lo acepte como cargo
+  propio lo ve la sesión ERP.
+- **Asesor Comercial Digital no lleva visto bueno:** hoy solo hay en la oficina de
+  LPZ, que no lo lleva (decisión del 2026-10-29). Si mañana hay uno en una
+  sucursal, tampoco lo llevaría hasta configurarlo en Cargos.
+- **Quien está en el ERP y no marca** tiene ficha igual, para ocupar su cargo en el
+  organigrama (`POST /integraciones/erpnext/personas/ficha`): PIN `ERP-00045`,
+  vinculada a su persona y con el horario "Sin marcas", que no tiene días, para no
+  contar como falta en reportes ni planilla. Hoy son Mónica Ruiz, Emma Valdez de
+  Gutiérrez y Jorge Carlos Gutiérrez. Con ese horario, sus solicitudes no tienen
+  días hábiles que contar.
+- **Orden en producción:** primero los cargos del ERP, después `aplicar-v13.py`. Un
+  cargo que el catálogo de la app no tiene se ignora, así que el ERP puede ir antes
+  sin efecto hasta que llegue el catálogo; al revés, algunos quedarían un rato con
+  el jefe equivocado.
