@@ -156,7 +156,7 @@ export class EquipoPersona implements OnInit {
     const v = this.form.getRawValue();
     this.guardando.set(true);
     try {
-      await this.api.patch(`/empleados/${e.id}`, {
+      const { cuentaCerrada } = await this.api.patch<{ cuentaCerrada: string | null }>(`/empleados/${e.id}`, {
         nombre: v.nombre.trim(),
         areaId: v.areaId,
         ...(v.sucursalId ? { sucursalId: v.sucursalId } : {}),
@@ -165,7 +165,11 @@ export class EquipoPersona implements OnInit {
       });
       this.empleado.set(await this.api.get<EmpleadoDto>(`/empleados/${e.id}`));
       this.editando.set(false);
-      this.toast.add({ severity: 'success', summary: 'Guardado' });
+      this.toast.add({
+        severity: 'success',
+        summary: 'Guardado',
+        ...(cuentaCerrada ? { detail: `Su cuenta ${cuentaCerrada} quedó bloqueada` } : {}),
+      });
       this.cambiado.emit();
     } catch (err) {
       const msg = err instanceof HttpErrorResponse && typeof err.error?.message === 'string' ? err.error.message : 'No se pudo guardar';

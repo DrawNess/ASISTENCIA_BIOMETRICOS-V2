@@ -287,9 +287,14 @@ export class EmpleadoPagina {
     if (!r || this.guardandoRapido()) return;
     this.guardandoRapido.set(true);
     try {
-      await this.api.patch(`/empleados/${this.id()}`, { activo: r.activo, sucursalId: r.sucursalId, areaId: r.areaId });
+      const { cuentaCerrada } = await this.api.patch<{ cuentaCerrada: string | null }>(`/empleados/${this.id()}`, {
+        activo: r.activo,
+        sucursalId: r.sucursalId,
+        areaId: r.areaId,
+      });
       this.rapido.set(null);
-      this.toast.add({ severity: 'success', summary: 'Guardado', detail: r.activo ? 'Sigue activo' : 'Marcado como inactivo' });
+      const inactivo = cuentaCerrada ? `Marcado como inactivo. Su cuenta ${cuentaCerrada} quedó bloqueada` : 'Marcado como inactivo';
+      this.toast.add({ severity: 'success', summary: 'Guardado', detail: r.activo ? 'Sigue activo' : inactivo });
       await this.cargar();
     } catch (e) {
       this.toast.add({ severity: 'error', summary: 'No se pudo guardar', detail: mensaje(e) });

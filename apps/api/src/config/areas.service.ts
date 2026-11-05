@@ -793,6 +793,35 @@ export class AreasService {
     return v.map((x) => x.empleado.nombre);
   }
 
+  /**
+   * Quien queda de baja no entra a la app: se cierra su cuenta y sus sesiones
+   * (ADR-104). El ultimo administrador activo no se cierra. Devuelve el correo
+   * de la cuenta cerrada; al reactivar a la persona, se abre a mano en Usuarios.
+   */
+  async cerrarCuentaDeBaja(empresaId: number, empleadoId: number, actorId: number | null): Promise<string | null> {
+    const db = this.prisma.client;
+    const cuenta = await db.usuario.findFirst({
+      where: { empresaId, empleadoId, activo: true },
+      select: { id: true, rol: true, email: true },
+    });
+    if (!cuenta) return null;
+    if (cuenta.rol === 'admin' && (await db.usuario.count({ where: { empresaId, rol: 'admin', activo: true } })) <= 1) return null;
+    await db.usuario.update({ where: { id: cuenta.id }, data: { activo: false } });
+    await db.sesion.deleteMany({ where: { usuarioId: cuenta.id } });
+    await db.auditoria.create({
+      data: {
+        empresaId,
+        usuarioId: actorId,
+        accion: 'usuario.editar',
+        entidad: 'usuario',
+        entidadId: String(cuenta.id),
+        antes: { activo: true },
+        despues: { activo: false, motivo: 'empleado dado de baja' },
+      },
+    });
+    return cuenta.email;
+  }
+
   async sincronizarRoles(
     empresaId: number,
     /** Quien hizo el cambio; null = la actualizacion automatica desde el ERP (ADR-048). */

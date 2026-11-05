@@ -154,9 +154,10 @@ export class GestionController {
     });
     const actualizado = await this.prisma.client.empleado.update({ where: { id }, data });
     await this.auditar(u, 'empleado.editar', 'empleado', id, previo, actualizado);
+    const cuentaCerrada = previo.activo && !actualizado.activo ? await this.areasSvc.cerrarCuentaDeBaja(u.empresaId, id, u.id) : null;
     // Cambiar de area o dar de baja mueve la cadena de mando: los roles la siguen (ADR-024).
     await this.areasSvc.sincronizarRoles(u.empresaId, u.id);
-    return actualizado;
+    return { ...actualizado, cuentaCerrada };
   }
 
   // ---------- Areas ----------

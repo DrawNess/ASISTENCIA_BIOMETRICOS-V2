@@ -807,7 +807,10 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
           ...(cambiaCargo ? { cargo } : {}),
         });
       }
-      if (daDeBaja) bajas++;
+      if (daDeBaja) {
+        bajas++;
+        await this.areas.cerrarCuentaDeBaja(u.empresaId, v.empleadoId, u.id);
+      }
       if (alErp.length && (await this.cola.encolarContacto(u.empresaId, v.empleadoId))) contactosAlErp++;
     }
     // Una baja o un cargo mueven la cadena de mando: los roles la siguen (ADR-024), una vez al final.

@@ -5215,7 +5215,23 @@ el ERP: "tiene que ser igual igual".
   contar como falta en reportes ni planilla. Hoy son Mónica Ruiz, Emma Valdez de
   Gutiérrez y Jorge Carlos Gutiérrez. Con ese horario, sus solicitudes no tienen
   días hábiles que contar.
-- **Orden en producción:** primero los cargos del ERP, después `aplicar-v13.py`. Un
-  cargo que el catálogo de la app no tiene se ignora, así que el ERP puede ir antes
-  sin efecto hasta que llegue el catálogo; al revés, algunos quedarían un rato con
-  el jefe equivocado.
+- **El organigrama es de la app:** el catálogo, las áreas, a quién reporta cada cargo,
+  el visto bueno y los avisos no dependen del ERP, que tiene su propio organigrama y
+  la app no lee. Lo único que viene del ERP es el cargo de cada persona (ADR-052): si
+  ese nombre está en el catálogo, se aplica cada 15 minutos y queda con candado.
+- **Orden en producción:** `aplicar-v13.py` no espera al ERP. Quien tiene en el ERP un
+  cargo que sigue en el catálogo conserva ese cargo, y su jefe, hasta que cambie
+  allá; llega solo en la siguiente sincronización.
+
+## ADR-104 · La baja de una persona bloquea su cuenta de la app (2026-11-05)
+
+**Contexto.** Dar de baja a una persona no cerraba su cuenta: Wilmer Loayza quedó
+inactivo el 03/11 y su cuenta seguía abierta. El usuario: "cuando este de baja
+podamos bloquear tambien al usuario de la app".
+
+**Decisión.**
+- **Al pasar a inactiva,** desde la web o por la baja que trae el ERP, su cuenta se
+  cierra junto con sus sesiones (`cerrarCuentaDeBaja`), queda en la auditoría y la
+  web lo dice al guardar. El último administrador activo no se cierra.
+- **Al reactivarla,** la cuenta sigue cerrada y se abre a mano en Usuarios: no se
+  sabe si estaba cerrada por la baja o por otra razón.
