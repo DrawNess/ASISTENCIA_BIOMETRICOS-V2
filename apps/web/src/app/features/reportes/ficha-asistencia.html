@@ -81,7 +81,7 @@
               <li><i class="pi pi-sun fa-ico"></i><span>Gestión {{ cv.enCurso.numero }}</span><b>{{ fechaCorta(cv.enCurso.desde) }} – {{ fechaCorta(cv.enCurso.ultimoDia) }}</b></li>
             }
             @if (cv.conSaldo) {
-              <li><i class="pi pi-check fa-ico"></i><span>Ganados en total</span><b>{{ dias(cv.ganados) }} días</b></li>
+              <li><i class="pi pi-check fa-ico"></i><span>Total días</span><b>{{ dias(cv.ganados) }} días</b></li>
             }
           </ul>
         </section>
@@ -154,7 +154,7 @@
       } @else if (v === 'vacaciones') {
         <div class="fa-tira">
           @if (!cv || cv.conSaldo) {
-            <div><b class="fa-pos">{{ cv ? dias(cv.saldo) : '—' }} d</b><span>Disponibles</span></div>
+            <div><b class="fa-pos">{{ cv ? dias(cv.saldo) : '—' }} d</b><span>Días activos</span></div>
             <div><b>{{ cv ? dias(cv.gestion) : '—' }} d</b><span>Esta gestión</span></div>
           } @else if (cv.enCurso) {
             <div><b>{{ cv.enCurso.numero }}.ª</b><span>Gestión en curso</span></div>

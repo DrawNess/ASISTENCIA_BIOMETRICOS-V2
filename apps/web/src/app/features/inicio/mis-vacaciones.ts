@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
-import { conSaldo, type MisVacacionesDto } from '../vacaciones/vacaciones-modelo';
+import { conSaldo, fechaCorta, saldoActivo, type MisVacacionesDto } from '../vacaciones/vacaciones-modelo';
 import { diasEntre, isoDe, MESES, type PermisoInicio } from './inicio-util';
 
 /** Celda del mini calendario de permisos. */
@@ -14,9 +14,9 @@ interface DiaMini {
 }
 
 /**
- * Mis vacaciones (elegido el 2026-10-16): tarjeta verde con el saldo, la barra
- * de aprobados y en tramite, y el calendario con circulos. El saldo es el de
- * la pagina de Vacaciones (ADR-060); los dias, los de mis permisos.
+ * Mis vacaciones (elegido el 2026-10-16): tarjeta verde con los dias activos, la
+ * barra de aprobados y en tramite, y el calendario con circulos. Lo activo, lo
+ * prestado y las duodecimas van por separado (ADR-106); los dias, los de mis permisos.
  */
 @Component({
   selector: 'app-mis-vacaciones',
@@ -30,9 +30,16 @@ export class MisVacaciones implements OnInit {
   readonly permisos = input<PermisoInicio[]>([]);
   readonly hoy = input<string | null>(null);
 
-  /** Saldo de vacaciones (ADR-022): ganados, tomados y lo que queda. */
-  readonly saldoVac = signal<{ ganados: number; tomados: number; saldo: number } | null>(null);
-  /** Sin permiso para ver el saldo (ADR-076): la tarjeta va sin el numero ni la barra. */
+  /** Los dias activos, lo prestado, las duodecimas (si las puede ver) y la proxima activacion (ADR-106). */
+  readonly saldoVac = signal<{
+    activos: number;
+    prestados: number;
+    total: number;
+    duodecimas: number | null;
+    activacion: { fecha: string; dias: number } | null;
+  } | null>(null);
+  readonly fechaCorta = fechaCorta;
+  /** Sin permiso para ver los dias activos: la tarjeta va sin el numero ni la barra. */
   readonly sinSaldo = signal(false);
   readonly mesMini = signal<{ anio: number; mes: number }>(mesDeHoy());
   readonly diasSemanaMini = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
@@ -42,17 +49,18 @@ export class MisVacaciones implements OnInit {
       .get<MisVacacionesDto>('/vacaciones/mias')
       .then((vac) => {
         if (!vac.vinculado) return;
-        if (!conSaldo(vac)) {
+        const a = saldoActivo(vac);
+        if (!a) {
           this.sinSaldo.set(true);
           return;
         }
-        // Como la pagina de Vacaciones (ADR-060): ganados incluye lo sumado a mano y las
-        // duodecimas de la gestion en curso; tomados, lo del sistema mas lo registrado sin fecha.
-        const r = vac.resumen;
+        const g = vac.resumen.enCurso;
         this.saldoVac.set({
-          ganados: Math.round((r.ganados + r.ajustesAFavor + r.proporcionalEnCurso) * 100) / 100,
-          tomados: r.tomados + r.tomadosPrevios,
-          saldo: r.saldoConDuodecimas,
+          activos: a.activos,
+          prestados: a.prestados,
+          total: a.total,
+          duodecimas: conSaldo(vac) ? vac.resumen.proporcionalEnCurso : null,
+          activacion: g?.ganados ? { fecha: g.hasta, dias: g.ganados } : null,
         });
       })
       .catch(() => undefined);

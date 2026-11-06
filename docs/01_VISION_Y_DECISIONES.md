@@ -2366,7 +2366,8 @@ Falta probar el descuento por planilla, que necesita la planilla del ERP.
   días / 30). Del 01/03 al 28/09 son 6 meses y 27 días: 8,63, como el papel.
   Antes se contaban solo meses completos (7,5). El finiquito estimado usa el
   mismo número.
-- **El saldo en grande es el saldo con duodécimas** (`saldoConDuodecimas`).
+- **El saldo en grande es el saldo con duodécimas** (`saldoConDuodecimas`;
+  desde ADR-106 el número principal son los días activos).
   Al lado va "puede pedir ya": el de las gestiones cumplidas, el que miran
   las reglas de la solicitud. Así se muestra en Vacaciones, Permisos, el
   Inicio y el kardex del trabajador.
@@ -5258,3 +5259,31 @@ esta haciendo en el lugar", y pidió mejorar el diseño de esa parte de la app.
   no lo era.
 - **Los términos no cambian de versión:** el comentario lo escribe la persona y la hoja
   dice que lo ve su jefe. Subir la versión haría aceptarlos otra vez a todos.
+
+## ADR-106 · El saldo de vacaciones: lo activo, lo prestado y las duodécimas por separado (2026-11-06)
+
+**Contexto.** El saldo en grande sumaba los días de los años cumplidos y las
+duodécimas del año en curso (ADR-060), y esas duodécimas no están activas: el
+derecho nace al cumplir cada año. El usuario, "para fines legales": "Ese saldo con
+duodecimas debemos diferenciar. De el primer anio y de el segundo. Por la mismo que
+se hace en el erp con prestamo o anticipo de vacaciones". Su regla: los días se
+activan al cumplir cada año, y lo que se pida antes es un préstamo que se descuenta
+al activarse el siguiente. También aprobó que el trabajador vea sus días activos.
+
+**Decisión.**
+- **El número principal son los días activos** (`diasActivos`): lo de las gestiones
+  cumplidas que todavía puede usar. Aparte van **Prestados o anticipo** (`adelanto`),
+  **Duodécimas del año en curso (no activas)** (`proporcionalEnCurso`) y **Activación
+  de vacaciones** (la fecha y los días que se activan).
+- **Los nombres** son los de la tabla que el usuario pidió en el ERP, y el de las
+  duodécimas es la propuesta de la sesión ERP. Están por confirmar.
+- **La suma con duodécimas** (`saldoConDuodecimas`) queda para el kardex y el acta, que
+  ahora dicen cada parte por separado. En el detalle de RR.HH. va como dato chico.
+- **Permiso nuevo `vacaciones.activos`:** de fábrica lo tienen todos y se quita por rol
+  o por persona, sin desplegar. `vacaciones.saldo` sigue siendo para las duodécimas y el
+  libro, de fábrica solo RR.HH. y el admin. ADR-076 cerró el saldo porque no estaba
+  regularizado: lo que siga sin regularizar, el trabajador lo verá.
+- **No cambia** el cálculo, lo que valida la solicitud, lo que se manda al ERP ni el
+  finiquito. Las apps anteriores siguen diciendo "El saldo lo informa RR.HH.".
+- **Falta decidir** quién autoriza el préstamo y el cuarto período: el aviso dice que
+  RR.HH., y hoy no hay un paso para eso.

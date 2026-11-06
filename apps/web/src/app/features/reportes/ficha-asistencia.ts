@@ -9,7 +9,7 @@ import { ApiService, type DiaReporteDto, type EmpleadoReporteDto } from '../../c
 import { Avatar } from '../../core/avatar';
 import { TIPO_LABEL } from '../permisos/permiso-modelo';
 import { bonito } from '../empleados/persona-modelo';
-import { conSaldo, type MisVacacionesDto, type VacacionesDto } from '../vacaciones/vacaciones-modelo';
+import { saldoActivo, type MisVacacionesDto, type VacacionesDto } from '../vacaciones/vacaciones-modelo';
 import { MarcaFueraDialog } from '../marcas-fuera/marca-fuera-dialog';
 
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
@@ -590,19 +590,19 @@ export class FichaAsistencia {
 
   readonly esAnioActual = computed(() => this.anio() === this.anioHoy);
 
-  /** Las cifras de vacaciones: el saldo con duodécimas, lo de la gestión en curso, lo tomado y lo pendiente. */
+  /** Las cifras de vacaciones: lo que queda de los días activos, lo de la gestión en curso, lo tomado y lo pendiente. */
   readonly cifrasVac = computed(() => {
     const v = this.vac();
     if (!v) return null;
     const r = v.resumen;
-    // Sin `vacaciones.saldo` (ADR-076) la API no manda ningún número del saldo: se muestra lo demás
-    const saldo = conSaldo(v);
+    // Sin `vacaciones.activos` (ADR-106) la API no manda esos números: se muestra lo demás
+    const a = saldoActivo(v);
     return {
-      conSaldo: saldo,
-      saldo: saldo ? v.resumen.saldoConDuodecimas : null,
-      gestion: saldo ? (v.resumen.enCurso?.ganados ?? null) : null,
+      conSaldo: !!a,
+      saldo: a ? a.saldo : null,
+      gestion: a ? (r.enCurso?.ganados ?? null) : null,
       tomados: r.tomados,
-      ganados: saldo ? v.resumen.ganados : null,
+      ganados: a ? a.total : null,
       ingreso: r.fechaIngreso,
       antiguedad: r.antiguedad,
       enCurso: r.enCurso,

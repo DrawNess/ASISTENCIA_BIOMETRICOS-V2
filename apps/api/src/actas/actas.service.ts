@@ -76,6 +76,7 @@ export interface ActaVacacionesDto {
   totales: { generados: string; gozados: string; pendientes: string; corte: string };
   detalle: Array<{ n: number; gestion: string; inicio: string; fin: string; reincorporacion: string; dias: string; documento: string }>;
   saldo: string;
+  desglose: { activos: string; prestados: string | null; duodecimas: string };
   documentos: string[];
   firmas: { trabajador: string; gerente: string; gerenteCargo: string };
 }
@@ -356,6 +357,12 @@ export class ActasService {
       totales: { generados: habiles(generados), gozados: habiles(gozados), pendientes: habiles(r.saldoConDuodecimas), corte: fechaCorta(corte) },
       detalle: detalle.map((x, i) => ({ n: i + 1, gestion: x.gestion, inicio: x.inicio, fin: x.fin, reincorporacion: x.reincorporacion, dias: x.dias, documento: x.documento })),
       saldo: habiles(r.saldoConDuodecimas),
+      // Para el acta van por separado: lo activo, lo prestado y las duodecimas (ADR-106).
+      desglose: {
+        activos: habiles(r.diasActivos),
+        prestados: r.adelanto > 0 ? habiles(r.adelanto) : null,
+        duodecimas: habiles(r.proporcionalEnCurso),
+      },
       documentos: ['Contrato de Trabajo', 'Formularios de Solicitud de Vacaciones', 'Planillas de asistencia', 'Comunicados de Vacaciones Colectivas', 'Registro de asistencia del sistema'],
       firmas: { trabajador: nombre, gerente: gerente.nombre, gerenteCargo: gerente.cargo },
     };
@@ -406,7 +413,7 @@ export class ActasService {
         },
       },
       seccion('5. REGISTRO DE REGULARIZACIÓN DE VACACIONES YA GOZADAS Y SALDO ACUMULADO'),
-      texto(`Luego de la revisión del presente Kardex Histórico de Vacaciones, se establece que el colaborador cuenta con un saldo pendiente de **${a.saldo}** de vacación acumulada (con las duodécimas de la gestión en curso, al ${a.totales.corte}).`),
+      texto(`Luego de la revisión del presente Kardex Histórico de Vacaciones, se establece que el colaborador cuenta con un saldo pendiente de **${a.saldo}** de vacación acumulada al ${a.totales.corte}: **${a.desglose.activos}** activos de gestiones cumplidas${a.desglose.prestados ? `, **${a.desglose.prestados}** prestados o anticipo, que se descuentan al activarse la siguiente gestión,` : ''} y **${a.desglose.duodecimas}** de duodécimas de la gestión en curso, que todavía no están activas.`),
       texto('El colaborador reconoce el saldo especificado como el correcto.'),
       seccion('6. DOCUMENTOS DE RESPALDO ARCHIVADOS'),
       ...a.documentos.map((d) => texto(d, { vineta: true, despues: 40 })),

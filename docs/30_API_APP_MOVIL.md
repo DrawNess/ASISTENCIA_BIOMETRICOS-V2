@@ -82,7 +82,8 @@ permiso → `403 { message: 'No tienes permiso para esta accion' }`.
 | `eventos.grupos` / `eventos.ajenos` | jefe / rrhh, admin | Invitar grupos / tocar eventos ajenos |
 | `anuncios.equipo` / `anuncios.empresa` | jefe / rrhh, admin | Publicar (queda en la web) |
 | `vacaciones.gestionar` | rrhh, admin | Ver vacaciones de otros |
-| `vacaciones.saldo` | rrhh, admin | Ver el saldo propio de vacaciones; sin él `/vacaciones/mias` llega con `saldoVisible: false` y sin números (ADR-076) |
+| `vacaciones.activos` | todos | Ver los días activos propios, lo prestado y la próxima activación, sin duodécimas (ADR-106) |
+| `vacaciones.saldo` | rrhh, admin | Ver además las duodécimas y el libro; sin él `/vacaciones/mias` llega con `saldoVisible: false` (ADR-076) |
 | `asistencia.historial` | rrhh, admin | Ver la asistencia propia de meses anteriores; sin él `/mi-asistencia` recorta al mes en curso (ADR-076) |
 | `sueldos.ver` | **solo admin** (no se delega) | Sueldo de otros. El propio lo ve cada uno sin este permiso. |
 | `marcas.fuera` | nadie (se da por persona) | Marcar fuera de la oficina desde la app |
@@ -190,7 +191,7 @@ La web arranca con `GET /agenda/resumen` (para saber `hoy`) y después pide todo
 | Cumpleaños | `GET /agenda/cumpleanos?desde=hoy&hasta=hoy+60` | sesión | `AgendaItem[]` con `meta: { empleadoId; nombre; fotoUrl }`; la web muestra 3. Ve su área y su gente; `agenda.todos`, toda la empresa. |
 | Pendiente de mí | `GET /notificaciones` y `GET /notificaciones/resumen` | sesión | sección 8; la web muestra las 5 no leídas |
 | Documentos | `GET /documentos` | sesión | `DocumentoDto[]`: `{ id; titulo; descripcion; categoria: 'manual'\|'politica'\|'formulario'\|'otro'; nombreArchivo; mime; tamano; ... }`. Archivo: `GET /documentos/:id/archivo[?descargar=1]` (PDF) |
-| Saldo de vacaciones | `GET /vacaciones/mias` | sesión | sección 5. Tarjeta: `ganados = ganados + ajustesAFavor + proporcionalEnCurso`, `tomados = tomados + tomadosPrevios`, `saldo = saldoConDuodecimas`. Con `saldoVisible: false` (ADR-076) la tarjeta va sin número ni barra: "El saldo lo informa RR.HH." |
+| Saldo de vacaciones | `GET /vacaciones/mias` | sesión | sección 5. Tarjeta (ADR-106): el número es `diasActivos`; aparte, `adelanto` (prestados o anticipo), `proporcionalEnCurso` (duodécimas, no activas; solo con `saldoVisible`) y la activación (`enCurso.hasta`, `enCurso.ganados`). `total = diasActivos - adelanto + tomados + tomadosPrevios`. Sin `vacaciones.activos`, la tarjeta va sin número ni barra: "El saldo lo informa RR.HH." |
 | Mi lugar | `GET /mi-ficha` | sesión | usa `ficha.cargo`, `area`, `sucursal.codigo`, `jefeDirecto`, `aprueba` (sección 9) |
 | Botón "Publicar" | `GET /anuncios/destinos` | sesión | `{ empresa: boolean; areas: Array<{ id; nombre }> }`; puede publicar si `empresa \|\| areas.length > 0` |
 
@@ -361,7 +362,7 @@ Errores 400: `Tu cuenta no esta vinculada a un empleado...`, `El rango de fechas
 ```ts
 type PreviaDto = { aplica: false } | {
   aplica: true; diasHabiles: number; solapamientos: string[] /* otros del área de vacación esas fechas: aviso */;
-  dias: number; saldoActual?: number; enTramite?: number; saldoDespues?: number;   // los tres solo con vacaciones.saldo (ADR-076)
+  dias: number; saldoActual?: number; enTramite?: number; saldoDespues?: number;   // los tres con vacaciones.activos o vacaciones.saldo (ADR-106)
   periodo: number; diasMediaJornadaDespues: number;
   bloqueos: string[];   // si hay alguno, la web no deja enviar y la API devuelve 400
   avisos: string[];     // se puede enviar; RRHH los ve
@@ -551,7 +552,7 @@ Archivos: `apps/api/src/vacaciones/*`, `apps/web/src/app/features/vacaciones/vac
 
 | Método y ruta | Permiso | Respuesta |
 |---|---|---|
-| `GET /vacaciones/mias` | sesión | `{ vinculado: false }` o `{ vinculado: true; saldoVisible: true } & DetalleVacacionDto`. **Sin `vacaciones.saldo` (ADR-076):** `{ vinculado: true; saldoVisible: false; empleado; config; resumen: { fechaIngreso; antiguedad; gestiones; enCurso; tomados; tomadosPrevios }; consumos; ajustes }` (solo los `tomada_previa`): ningún número del saldo ni el libro. La app muestra lo gozado y "El saldo lo informa RR.HH." |
+| `GET /vacaciones/mias` | sesión | `{ vinculado: false }` o `{ vinculado: true; saldoVisible: true } & DetalleVacacionDto`. **Sin `vacaciones.saldo` (ADR-076):** `{ vinculado: true; saldoVisible: false; empleado; config; resumen: { fechaIngreso; antiguedad; gestiones; enCurso; tomados; tomadosPrevios; diasActivos?; adelanto? }; consumos; ajustes }` (solo los `tomada_previa`): sin duodécimas ni el libro. **Con `vacaciones.activos` (ADR-106)** llegan `diasActivos`, `adelanto` y `enCurso.ganados`; sin ese permiso, la app muestra lo gozado y "El saldo lo informa RR.HH." |
 | `GET /vacaciones/:empleadoId` | el propio, o `vacaciones.gestionar` (si no, 403 `Solo podes ver tus propias vacaciones`) | `DetalleVacacionDto` con `saldoVisible` (lo usa la hoja del kardex para imprimir); el propio sin `vacaciones.saldo`, la forma recortada de arriba |
 
 ```ts
@@ -562,9 +563,10 @@ interface DetalleVacacionDto {
     fechaIngreso: string | null; antiguedad: { anios; meses } | null;
     gestiones: GestionDto[]; enCurso: GestionDto | null;
     ganados; tomados; ajustes; tomadosPrevios; ajustesAFavor: number;
-    saldo: number;               // lo que puede pedir
-    proporcionalEnCurso: number;
-    saldoConDuodecimas: number;  // el número grande (ADR-060)
+    saldo: number;               // lo que le queda; negativo si tiene días prestados
+    diasActivos: number;         // el número grande (ADR-106): saldo sin bajar de 0
+    proporcionalEnCurso: number; // las duodécimas: no están activas
+    saldoConDuodecimas: number;  // para el kardex y el acta, con su desglose
     gestionesSinTomar: number; adelanto: number;
     alertas: Array<'sin_fecha_ingreso' | 'acumulacion' | 'saldo_negativo' | 'primer_anio' | 'fraccionamiento' | 'medias_jornadas'>;
   };
@@ -578,7 +580,7 @@ interface DetalleVacacionDto {
 }
 ```
 
-Cuentas que hace la web: disponibles = `saldoConDuodecimas`; puede pedir = `saldo`; ganados = `ganados + ajustesAFavor + proporcionalEnCurso`; usados = `tomados + tomadosPrevios`.
+Cuentas que hace la web: días activos = `diasActivos`; prestados o anticipo = `adelanto`; duodécimas = `proporcionalEnCurso`; gozados = `tomados + tomadosPrevios`; total días = `diasActivos - adelanto + gozados`.
 
 ---
 

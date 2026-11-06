@@ -574,9 +574,9 @@ class _Vacaciones extends ConsumerWidget {
       if (i == 35 && real.month != hoyD.month) break;
       celdas.add(real);
     }
-    final ganados = vac?.ganados ?? 0;
-    final g = ganados > 0 ? ((vac?.usados ?? 0) / ganados).clamp(0.0, 1.0) : 0.0;
-    final o = ganados > 0 ? (diasEnTramite / ganados).clamp(0.0, 1 - g) : 0.0;
+    final total = vac?.total ?? 0;
+    final g = total > 0 ? ((vac?.usados ?? 0) / total).clamp(0.0, 1.0) : 0.0;
+    final o = total > 0 ? (diasEnTramite / total).clamp(0.0, 1 - g) : 0.0;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
@@ -595,8 +595,8 @@ class _Vacaciones extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 14),
-            if (vac != null && !vac.saldoVisible) ...[
-              // Sin permiso para ver el saldo (ADR-076): ni el numero ni la barra.
+            if (vac != null && !vac.activosVisible) ...[
+              // Sin permiso para ver los dias activos (ADR-106): ni el numero ni la barra.
               const Text('El saldo lo informa RR.HH.', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: _tinta)),
               const SizedBox(height: 6),
               const Text('Aquí ves lo aprobado y lo que está en trámite', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _verdeTexto)),
@@ -604,9 +604,13 @@ class _Vacaciones extends ConsumerWidget {
               if (vac == null)
                 Text('—', style: AppText.num(64, FontWeight.w900, height: .95, color: _tinta))
               else
-                ContadorNumero(vac.saldo, estilo: AppText.num(64, FontWeight.w900, height: .95, spacing: -2.56, color: _tinta), formato: dias),
+                ContadorNumero(vac.activos, estilo: AppText.num(64, FontWeight.w900, height: .95, spacing: -2.56, color: _tinta), formato: dias),
               const SizedBox(height: 6),
-              const Text('días disponibles', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: _verdeTexto)),
+              const Text('días activos', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: _verdeTexto)),
+              for (final n in vac?.notas ?? const <String>[]) ...[
+                const SizedBox(height: 4),
+                Text(n, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _verdeTexto)),
+              ],
               const SizedBox(height: 22),
               ClipRRect(
                 borderRadius: BorderRadius.circular(5),
@@ -628,7 +632,7 @@ class _Vacaciones extends ConsumerWidget {
             const SizedBox(height: 18),
             Row(
               children: [
-                if (vac == null || vac.saldoVisible) Expanded(child: _Dato('Ganados', vac == null ? '—' : dias(vac.ganados))),
+                if (vac == null || vac.activosVisible) Expanded(child: _Dato('Total días', vac == null ? '—' : dias(vac.total))),
                 Expanded(child: _Dato('Aprobados', vac == null ? '—' : dias(vac.usados))),
                 Expanded(child: _Dato('En trámite', dias(diasEnTramite))),
               ],

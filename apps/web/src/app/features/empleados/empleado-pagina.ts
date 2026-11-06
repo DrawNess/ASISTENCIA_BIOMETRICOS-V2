@@ -84,7 +84,7 @@ interface Pestana {
                 @if (verVacaciones) {
                   @if (vac(); as v) {
                     @if (v.resumen.fechaIngreso) {
-                      <li><i class="pi pi-sun fa-ico"></i><span>Vacación</span><b [class.fa-neg]="v.resumen.saldoConDuodecimas < 0">{{ dias(v.resumen.saldoConDuodecimas) }} {{ v.resumen.saldoConDuodecimas === 1 ? 'día' : 'días' }}</b></li>
+                      <li><i class="pi pi-sun fa-ico"></i><span>Días activos</span><b [class.fa-neg]="v.resumen.saldo < 0">{{ dias(v.resumen.saldo) }} {{ v.resumen.saldo === 1 ? 'día' : 'días' }}</b></li>
                     }
                   }
                 }

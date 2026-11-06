@@ -321,17 +321,25 @@
         <section class="pm-card pm-caja">
           <h2 class="pm-h2">Tus vacaciones</h2>
           <div class="pm-saldo">
-            <span class="pm-num pm-saldo-n" [class.pm-malo]="s.disponibles < 0">{{ dias(s.disponibles) }}</span>
-            <span class="pm-muted">{{ s.disponibles === 1 ? 'día de saldo' : 'días de saldo' }}</span>
+            <span class="pm-num pm-saldo-n">{{ dias(s.activos) }}</span>
+            <span class="pm-muted">{{ s.activos === 1 ? 'día activo' : 'días activos' }}</span>
           </div>
-          <span class="pm-muted text-xs">Con las duodécimas de la gestión en curso. Puedes pedir ya {{ dias(s.puedePedir) }}.</span>
+          @if (s.prestados > 0) {
+            <span class="pm-malo block text-xs">Prestados o anticipo: {{ dias(s.prestados) }}. Se descuentan al activarse la siguiente gestión.</span>
+          }
+          @if (s.duodecimas !== null) {
+            <span class="pm-muted block text-xs">Duodécimas del año en curso (no activas): {{ dias(s.duodecimas) }}.</span>
+          }
+          @if (s.activacion?.ganados; as n) {
+            <span class="pm-muted block text-xs">Activación de vacaciones: el {{ fechaCorta(s.activacion?.hasta) }} se activan {{ n }} días.</span>
+          }
           <div class="pm-barra" aria-hidden="true">
             <span class="pm-barra-usados" [style.width.%]="s.pctUsados"></span>
             <span class="pm-barra-tramite" [style.width.%]="s.pctTramite"></span>
           </div>
           <div class="pm-saldo-3 pm-num">
-            <div><span class="pm-muted">Ganados</span><strong>{{ dias(s.ganados) }}</strong></div>
-            <div><span class="pm-muted">Usados</span><strong class="pm-verde">{{ dias(s.usados) }}</strong></div>
+            <div><span class="pm-muted">Total días</span><strong>{{ dias(s.total) }}</strong></div>
+            <div><span class="pm-muted">Gozados</span><strong class="pm-verde">{{ dias(s.usados) }}</strong></div>
             <div>
               <span class="pm-muted">En trámite</span>
               <strong class="pm-amarillo">{{ enTramite() === null ? '…' : dias(enTramite() ?? 0) }}</strong>

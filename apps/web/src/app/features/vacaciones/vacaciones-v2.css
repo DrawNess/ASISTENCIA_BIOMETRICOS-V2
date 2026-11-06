@@ -134,6 +134,10 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* Los titulos largos (Duodécimas del año en curso) se parten: la columna la manda el numero. */
+.permisos-v2 .vc-tabla th.vc-der {
+  white-space: normal;
+}
 .permisos-v2 .vc-tabla .vc-fecha {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

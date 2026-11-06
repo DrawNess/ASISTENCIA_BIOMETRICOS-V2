@@ -11,43 +11,42 @@
   <!-- ============ El saldo ============ -->
   <section class="pm-card vc-saldo">
     <div>
-      <div class="vc-saldo-n" [class.pm-malo]="res.saldoConDuodecimas < 0">
-        {{ dias(res.saldoConDuodecimas) }}<small>{{ res.saldoConDuodecimas === 1 ? 'día' : 'días' }}</small>
+      <div class="vc-saldo-n">
+        {{ dias(res.diasActivos) }}<small>{{ res.diasActivos === 1 ? 'día activo' : 'días activos' }}</small>
       </div>
-      <div class="vc-saldo-que">
-        Saldo al {{ fechaCorta(l.corte) }}, con las duodécimas de la gestión en curso
-      </div>
+      <div class="vc-saldo-que">Saldo al {{ fechaCorta(l.corte) }}: lo de las gestiones cumplidas, sin las duodécimas</div>
     </div>
     <div class="vc-cuentas">
       <div class="vc-cuenta">
-        <span>Gestiones cumplidas</span>
+        <span>Total días</span>
         <strong>{{ dias(cumplidas()) }}</strong>
-        <span>{{ res.gestiones.length }} {{ res.gestiones.length === 1 ? 'gestión' : 'gestiones' }}</span>
-      </div>
-      <div class="vc-cuenta">
-        <span>Duodécimas en curso</span>
-        <strong>{{ dias(res.proporcionalEnCurso) }}</strong>
-        <span>al {{ fechaCorta(l.corte) }}</span>
+        <span>{{ res.gestiones.length }} {{ res.gestiones.length === 1 ? 'gestión cumplida' : 'gestiones cumplidas' }}</span>
       </div>
       <div class="vc-cuenta">
         <span>Gozados</span>
         <strong>{{ dias(gozados()) }}</strong>
         <span>días hábiles</span>
       </div>
+      <div class="vc-cuenta">
+        <span>Prestados o anticipo</span>
+        <strong [class.pm-malo]="res.adelanto > 0">{{ dias(res.adelanto) }}</strong>
+        <span>se descuentan al activarse la siguiente gestión</span>
+      </div>
       <div class="vc-cuenta vc-cuenta-destacada">
-        <span>Puede pedir ya</span>
-        <strong [class.pm-malo]="res.saldo < 0">{{ dias(res.saldo) }}</strong>
-        <span>de gestiones cumplidas</span>
+        <span>Duodécimas del año en curso</span>
+        <strong>{{ dias(res.proporcionalEnCurso) }}</strong>
+        <span>no activas, al {{ fechaCorta(l.corte) }}</span>
       </div>
     </div>
     <div class="vc-datos">
       <span>Ingreso <b>{{ fechaCorta(res.fechaIngreso) }}</b> · {{ textoAntiguedad(res.antiguedad) }}</span>
       @if (res.enCurso; as g) {
         <span>
-          Gestión en curso <b>{{ fechaCorta(g.desde) }} al {{ fechaCorta(g.ultimoDia) }}</b>: al cumplirla suma
-          <b>{{ g.ganados }}</b> días
+          Gestión {{ g.numero }}, en curso <b>{{ fechaCorta(g.desde) }} al {{ fechaCorta(g.ultimoDia) }}</b>. Activación de
+          vacaciones: el <b>{{ fechaCorta(g.hasta) }}</b> se activan <b>{{ g.ganados }}</b> días
         </span>
       }
+      <span>Con las duodécimas, para el kardex: <b [class.pm-malo]="res.saldoConDuodecimas < 0">{{ dias(res.saldoConDuodecimas) }}</b></span>
       @if (alertas().length) {
         <span class="vc-pills">
           @for (a of alertas(); track a) {
@@ -130,15 +129,34 @@
     </div>
   </section>
 } @else {
-  <!-- ============ Sin permiso para ver el saldo (ADR-076): solo lo gozado ============ -->
+  <!-- ============ Sin el saldo completo (ADR-076): los días activos (ADR-106) y lo gozado ============ -->
   <section class="pm-card vc-saldo">
     <div>
-      <div class="vc-saldo-que">
-        <b>El saldo de vacaciones lo informa RR.HH.</b> Aquí están tus vacaciones gozadas; cuántos días te quedan,
-        consúltalo con RR.HH.
-      </div>
+      @if (activo(); as a) {
+        <div class="vc-saldo-n">
+          {{ dias(a.activos) }}<small>{{ a.activos === 1 ? 'día activo' : 'días activos' }}</small>
+        </div>
+        <div class="vc-saldo-que">Los de los años que ya cumpliste: es lo que puedes pedir.</div>
+      } @else {
+        <div class="vc-saldo-que">
+          <b>El saldo de vacaciones lo informa RR.HH.</b> Aquí están tus vacaciones gozadas; cuántos días te quedan,
+          consúltalo con RR.HH.
+        </div>
+      }
     </div>
     <div class="vc-cuentas">
+      @if (activo(); as a) {
+        <div class="vc-cuenta">
+          <span>Total días</span>
+          <strong>{{ dias(a.total) }}</strong>
+          <span>de los años cumplidos</span>
+        </div>
+        <div class="vc-cuenta">
+          <span>Prestados o anticipo</span>
+          <strong [class.pm-malo]="a.prestados > 0">{{ dias(a.prestados) }}</strong>
+          <span>se descuentan al activarse la siguiente gestión</span>
+        </div>
+      }
       <div class="vc-cuenta">
         <span>Gozados</span>
         <strong>{{ dias(gozados()) }}</strong>
@@ -148,7 +166,10 @@
     <div class="vc-datos">
       <span>Ingreso <b>{{ fechaCorta(d.resumen.fechaIngreso) }}</b> · {{ textoAntiguedad(d.resumen.antiguedad) }}</span>
       @if (d.resumen.enCurso; as g) {
-        <span>Gestión en curso <b>{{ fechaCorta(g.desde) }} al {{ fechaCorta(g.ultimoDia) }}</b></span>
+        <span>Gestión {{ g.numero }}, en curso <b>{{ fechaCorta(g.desde) }} al {{ fechaCorta(g.ultimoDia) }}</b></span>
+        @if (g.ganados) {
+          <span>Activación de vacaciones: el <b>{{ fechaCorta(g.hasta) }}</b> se activan <b>{{ g.ganados }}</b> días</span>
+        }
       }
     </div>
   </section>

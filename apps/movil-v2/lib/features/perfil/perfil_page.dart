@@ -81,9 +81,9 @@ class _PerfilPageState extends ConsumerState<PerfilPage> {
                     children: [
                       // Sin permiso para ver el saldo (ADR-076) va lo gozado.
                       Expanded(
-                        child: vac != null && !vac.saldoVisible
+                        child: vac != null && !vac.activosVisible
                             ? _Stat(valor: dias(vac.usados), etiqueta: 'días gozados')
-                            : _Stat(valor: vac == null ? '—' : dias(vac.saldo), etiqueta: 'días vacación'),
+                            : _Stat(valor: vac == null ? '—' : dias(vac.activos), etiqueta: 'días activos'),
                       ),
                       Expanded(child: _Stat(valor: '${r?.retrasoMinutos ?? 0} min', etiqueta: 'retraso mes', color: AppColors.oraInk)),
                       Expanded(child: _Stat(valor: dias(r?.permisosDias ?? 0), etiqueta: 'permisos mes')),
@@ -473,23 +473,23 @@ class _Resumen extends ConsumerWidget {
               Text.rich(
                 TextSpan(
                   children: [
-                    // Sin permiso para ver el saldo (ADR-076): lo gozado, sin la barra de ganados.
-                    TextSpan(text: vac == null ? '—' : dias(vac!.saldoVisible ? vac!.saldo : vac!.usados), style: AppText.num(32, FontWeight.w900)),
+                    // Sin permiso para ver los dias activos (ADR-106): lo gozado, sin la barra.
+                    TextSpan(text: vac == null ? '—' : dias(vac!.activosVisible ? vac!.activos : vac!.usados), style: AppText.num(32, FontWeight.w900)),
                     TextSpan(
-                      text: vac != null && !vac!.saldoVisible ? ' días gozados' : ' días disponibles',
+                      text: vac != null && !vac!.activosVisible ? ' días gozados' : ' días activos',
                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.mute),
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 10),
-              if (vac != null && !vac!.saldoVisible)
+              if (vac != null && !vac!.activosVisible)
                 Text('El saldo lo informa RR.HH.', style: AppText.secundarioChico)
               else
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
-                    value: vac == null || vac!.ganados <= 0 ? 0 : (vac!.usados / vac!.ganados).clamp(.015, 1),
+                    value: vac == null || vac!.total <= 0 ? 0 : (vac!.usados / vac!.total).clamp(.015, 1),
                     minHeight: 8,
                     backgroundColor: const Color(0xFFEEF0F4),
                     color: AppColors.blue,
@@ -498,8 +498,8 @@ class _Resumen extends ConsumerWidget {
               const SizedBox(height: 12),
               Row(
                 children: [
-                  if (vac == null || vac!.saldoVisible) Expanded(child: _Mini('Ganados', vac == null ? '—' : dias(vac!.ganados))),
-                  Expanded(child: _Mini(vac != null && !vac!.saldoVisible ? 'Gozados' : 'Usados', vac == null ? '—' : dias(vac!.usados))),
+                  if (vac == null || vac!.activosVisible) Expanded(child: _Mini('Total días', vac == null ? '—' : dias(vac!.total))),
+                  Expanded(child: _Mini('Gozados', vac == null ? '—' : dias(vac!.usados))),
                   Expanded(child: _Mini('Pendientes', dias(pendientesVac))),
                 ],
               ),

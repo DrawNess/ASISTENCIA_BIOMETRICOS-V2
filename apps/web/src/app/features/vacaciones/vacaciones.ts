@@ -93,9 +93,12 @@ export class Vacaciones implements OnInit {
   readonly severidadAlerta = severidadAlerta;
   readonly textoAntiguedad = textoAntiguedad;
 
-  /** El saldo de todos (con duodecimas), sin restar los adelantos. */
-  readonly totalSaldo = computed(() =>
-    Math.round((this.tablero()?.filas ?? []).reduce((s, f) => s + Math.max(0, f.saldoConDuodecimas), 0) * 100) / 100,
+  /** Las duodecimas de todos: no estan activas, van aparte del saldo (ADR-106). */
+  readonly totalDuodecimas = computed(() =>
+    Math.round((this.tablero()?.filas ?? []).reduce((s, f) => s + f.proporcionalEnCurso, 0) * 100) / 100,
+  );
+  readonly totalPrestados = computed(() =>
+    Math.round((this.tablero()?.filas ?? []).reduce((s, f) => s + f.adelanto, 0) * 100) / 100,
   );
 
   pill(a: Parameters<typeof severidadAlerta>[0]): string {
@@ -209,10 +212,10 @@ function valor(f: FilaTableroDto, col: OrdenCol): string | number {
     case 'ingreso':
       return f.fechaIngreso ?? '9999';
     case 'saldo':
-      return f.saldoConDuodecimas;
+      return f.saldo;
     case 'acumuladas':
       // Primero lo que RRHH tiene que mirar: acumulacion, luego saldo.
-      return f.gestionesSinTomar * 1000 + f.saldoConDuodecimas;
+      return f.gestionesSinTomar * 1000 + f.saldo;
     default:
       return f.nombre.toLowerCase();
   }

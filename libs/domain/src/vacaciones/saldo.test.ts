@@ -239,3 +239,47 @@ describe('previaSolicitud', () => {
     expect(p.bloqueos[0]).toContain('fecha de ingreso');
   });
 });
+
+describe('los dias activos, lo prestado y las duodecimas van por separado (ADR-106)', () => {
+  const cuatroDias = {
+    id: 1,
+    desde: '2025-11-03',
+    hasta: '2025-11-06',
+    medioDia: false,
+    tipo: 'vacacion' as const,
+    diasHabiles: 4,
+  };
+
+  it('primer anio con dias tomados: nada activo, lo tomado es prestado y las duodecimas aparte', () => {
+    const r = calcularSaldoVacaciones({ fechaIngreso: '2025-03-03', hoy: '2026-01-03', consumos: [cuatroDias], ajustes: [] });
+    expect(r.enCurso?.numero).toBe(1);
+    expect(r.diasActivos).toBe(0);
+    expect(r.adelanto).toBe(4);
+    expect(r.saldo).toBe(-4);
+    // 10 meses de 15 dias: 15 / 12 x 10 = 12,5
+    expect(r.proporcionalEnCurso).toBe(12.5);
+    expect(r.saldoConDuodecimas).toBe(8.5);
+  });
+
+  it('segundo anio: los 15 del primero estan activos y las duodecimas del segundo no', () => {
+    const r = calcularSaldoVacaciones({ fechaIngreso: '2025-03-03', hoy: '2026-09-03', consumos: [], ajustes: [] });
+    expect(r.enCurso?.numero).toBe(2);
+    expect(r.diasActivos).toBe(15);
+    expect(r.adelanto).toBe(0);
+    // 6 meses de 15 dias: 15 / 12 x 6 = 7,5
+    expect(r.proporcionalEnCurso).toBe(7.5);
+    expect(r.saldoConDuodecimas).toBe(22.5);
+  });
+
+  it('al cumplir el anio, lo prestado se descuenta de lo que se activa', () => {
+    const antes = calcularSaldoVacaciones({ fechaIngreso: '2025-03-03', hoy: '2026-03-02', consumos: [cuatroDias], ajustes: [] });
+    const despues = calcularSaldoVacaciones({ fechaIngreso: '2025-03-03', hoy: '2026-03-03', consumos: [cuatroDias], ajustes: [] });
+    expect(antes).toMatchObject({ diasActivos: 0, adelanto: 4 });
+    expect(despues).toMatchObject({ diasActivos: 11, adelanto: 0 });
+  });
+
+  it('sin fecha de ingreso no hay nada activo', () => {
+    const r = calcularSaldoVacaciones({ fechaIngreso: null, hoy: HOY, consumos: [], ajustes: [] });
+    expect(r.diasActivos).toBe(0);
+  });
+});

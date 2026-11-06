@@ -54,18 +54,18 @@ import {
           <div class="pf-tiles">
             <div class="pf-tile pf-tile-fuerte">
               <span>Saldo hoy</span>
-              <b [class.pf-malo]="r.saldoConDuodecimas < 0">{{ dias(r.saldoConDuodecimas) }} {{ r.saldoConDuodecimas === 1 ? 'día' : 'días' }}</b>
-              <small>con las duodécimas al {{ fechaCorta(v.libro.corte) }}</small>
+              <b>{{ dias(r.diasActivos) }} {{ r.diasActivos === 1 ? 'día activo' : 'días activos' }}</b>
+              <small>de gestiones cumplidas</small>
             </div>
             <div class="pf-tile">
-              <span>Puede pedir ya</span>
-              <b [class.pf-malo]="r.saldo < 0">{{ dias(r.saldo) }}</b>
-              <small>de gestiones cumplidas</small>
+              <span>Duodécimas del año en curso</span>
+              <b>{{ dias(r.proporcionalEnCurso) }}</b>
+              <small>no activas, al {{ fechaCorta(v.libro.corte) }}</small>
             </div>
             <div class="pf-tile">
               <span>Gozados</span>
               <b>{{ dias(r.tomados + r.tomadosPrevios) }}</b>
-              <small>{{ r.tomadosPrevios ? dias(r.tomadosPrevios) + ' sin fecha' : 'días hábiles' }}</small>
+              <small [class.pf-malo]="r.adelanto > 0">{{ r.adelanto > 0 ? dias(r.adelanto) + ' prestados o anticipo' : r.tomadosPrevios ? dias(r.tomadosPrevios) + ' sin fecha' : 'días hábiles' }}</small>
             </div>
             <div class="pf-tile">
               <span>Gestión en curso</span>

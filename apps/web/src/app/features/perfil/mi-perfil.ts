@@ -11,7 +11,7 @@ import { CelularPersona } from '../marcas-fuera/celular-persona';
 import { FichaAsistencia } from '../reportes/ficha-asistencia';
 import { EncuadreFoto } from '../anuncios/encuadre-foto';
 import { TerminosCard } from '../terminos/terminos-card';
-import { conSaldo, type MisVacacionesDto } from '../vacaciones/vacaciones-modelo';
+import { saldoActivo, type MisVacacionesDto } from '../vacaciones/vacaciones-modelo';
 
 /** Lo que `GET /mi-ficha` trae y la tarjeta "De un vistazo" usa. */
 interface MiFichaDto {
@@ -75,7 +75,7 @@ interface MiFichaDto {
               <li><i class="pi pi-envelope fa-ico"></i><span>Correo</span><b class="fa-mail">{{ c }}</b></li>
             }
             @if (saldoVacacion() !== null) {
-              <li><i class="pi pi-sun fa-ico"></i><span>Vacación</span><b>{{ saldoVacacion() }} días</b></li>
+              <li><i class="pi pi-sun fa-ico"></i><span>Días activos</span><b>{{ saldoVacacion() }} días</b></li>
             }
           </ul>
         </section>
@@ -142,7 +142,7 @@ export class MiPerfil implements OnInit {
   readonly ingreso = computed(() => this.ficha()?.ficha?.fechaIngreso?.slice(0, 10) ?? null);
   readonly telefono = computed(() => this.ficha()?.ficha?.telefono ?? null);
   readonly correo = computed(() => this.ficha()?.ficha?.emailCorporativo ?? this.ficha()?.ficha?.emailPersonal ?? null);
-  /** El saldo con duodécimas, solo si la API lo manda (`vacaciones.saldo`, ADR-076). */
+  /** Lo que le queda de los días activos, sin duodécimas, si la API lo manda (ADR-106). */
   readonly saldoVacacion = signal<string | null>(null);
 
   async ngOnInit(): Promise<void> {
@@ -183,8 +183,9 @@ export class MiPerfil implements OnInit {
   private async cargarSaldo(): Promise<void> {
     try {
       const v = await this.api.get<MisVacacionesDto>('/vacaciones/mias');
-      if (v.vinculado && conSaldo(v)) {
-        const n = v.resumen.saldoConDuodecimas;
+      const a = v.vinculado ? saldoActivo(v) : null;
+      if (a) {
+        const n = a.saldo;
         this.saldoVacacion.set(Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ','));
       }
     } catch {

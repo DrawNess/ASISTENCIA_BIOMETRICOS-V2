@@ -7,15 +7,24 @@
   @let rp = resumenPermisos();
   @if (saldoVac(); as v) {
     <div class="iv-vac-saldo">
-      <strong class="iv-num">{{ numeroDias(v.saldo) }}</strong>
-      <span>{{ v.saldo === 1 ? 'día disponible' : 'días disponibles' }}</span>
+      <strong class="iv-num">{{ numeroDias(v.activos) }}</strong>
+      <span>{{ v.activos === 1 ? 'día activo' : 'días activos' }}</span>
+      @if (v.prestados > 0) {
+        <span>Prestados o anticipo: {{ numeroDias(v.prestados) }}. Se descuentan al activarse la siguiente gestión.</span>
+      }
+      @if (v.duodecimas !== null) {
+        <span>Duodécimas del año en curso (no activas): {{ numeroDias(v.duodecimas) }}.</span>
+      }
+      @if (v.activacion; as x) {
+        <span>Activación de vacaciones: el {{ fechaCorta(x.fecha) }} se activan {{ x.dias }} días.</span>
+      }
     </div>
     <div class="iv-vac-barra" aria-hidden="true">
-      <div class="iv-vac-aprobado" [style.width.%]="pctVac(rp.aprobado, v.ganados)"></div>
-      <div class="iv-vac-pendiente" [style.width.%]="pctVac(rp.pendiente, v.ganados)"></div>
+      <div class="iv-vac-aprobado" [style.width.%]="pctVac(rp.aprobado, v.total)"></div>
+      <div class="iv-vac-pendiente" [style.width.%]="pctVac(rp.pendiente, v.total)"></div>
     </div>
   } @else if (sinSaldo()) {
-    <!-- Sin permiso para ver el saldo (ADR-076) -->
+    <!-- Sin permiso para ver los días activos -->
     <div class="iv-vac-saldo">
       <span>El saldo de vacaciones lo informa RR.HH.</span>
     </div>
@@ -23,7 +32,7 @@
   <div class="iv-vac-cifras iv-num">
     @if (saldoVac(); as v) {
       <div>
-        <span>Ganados</span><strong>{{ numeroDias(v.ganados) }}</strong>
+        <span>Total días</span><strong>{{ numeroDias(v.total) }}</strong>
       </div>
     }
     <div>

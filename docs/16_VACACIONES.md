@@ -46,9 +46,12 @@ saldo(hoy) =
 - **Duodécimas de la gestión en curso** = días de la escala ÷ 12 × (meses
   cumplidos + días sueltos ÷ 30). Del 01/03 al 28/09 son 6 meses y 27 días:
   15 ÷ 12 × 6,9 = 8,63.
-- **El saldo que se muestra en grande** es `saldo + duodécimas`
-  (`saldoConDuodecimas`). Al lado va "puede pedir ya": el saldo de las
-  gestiones cumplidas, que es el que miran las reglas de la solicitud.
+- **Lo que se muestra en grande** son los días activos (`diasActivos`, ADR-106): lo
+  de las gestiones cumplidas que puede usar, lo mismo que miran las reglas de la
+  solicitud. Aparte van **Prestados o anticipo** (`adelanto`), que se descuentan solos
+  al activarse la gestión siguiente, y **Duodécimas del año en curso (no activas)**.
+  La suma `saldo + duodécimas` (`saldoConDuodecimas`) queda para el kardex y el acta,
+  con cada parte por separado.
 
 ### El kardex gestión por gestión (ADR-060)
 

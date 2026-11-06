@@ -306,10 +306,10 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
       filas.add(('Días hábiles', dias(_previa?.aplica == true ? _previa!.diasHabiles : n)));
       if (_tipo == 'vacacion') {
         if (_previa != null && _previa!.aplica) {
-          // Sin permiso para ver el saldo (ADR-076) la previa no trae los numeros.
+          // Sin permiso para ver los dias activos (ADR-106) la previa no trae los numeros.
           if (_previa!.saldoDespues != null) filas.add(('Saldo después', '${dias(_previa!.saldoDespues!)} días'));
           if (_previa!.bloqueos.isNotEmpty) error = _previa!.bloqueos.join(' ');
-        } else if (vac != null && vac.saldoVisible) {
+        } else if (vac != null && vac.activosVisible) {
           filas.add(('Saldo después', '${dias(vac.puedePedir - n)} días'));
         }
         if (n <= 0) error = 'Elige al menos un día hábil.';
@@ -429,7 +429,7 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
       _Tipo(
         'vacacion',
         'Vacaciones',
-        vac != null && !vac.saldoVisible
+        vac != null && !vac.activosVisible
             ? 'Con ${anticipacion?.dias ?? 3} días hábiles de anticipación · el saldo lo informa RR.HH.'
             : 'Tu saldo: ${vac == null ? '—' : dias(vac.puedePedir)} días · con ${anticipacion?.dias ?? 3} días hábiles de anticipación',
         Icons.wb_sunny_outlined,
@@ -603,8 +603,8 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
           icono: Icons.wb_sunny_outlined,
           rico: TextSpan(
             children: [
-              // Sin permiso para ver el saldo (ADR-076) no se dice cuantos dias hay.
-              if (vac != null && !vac.saldoVisible)
+              // Sin permiso para ver los dias activos (ADR-106) no se dice cuantos hay.
+              if (vac != null && !vac.activosVisible)
                 const TextSpan(text: 'Cuántos días te quedan lo informa RR.HH. Las vacaciones se piden con ')
               else ...[
                 const TextSpan(text: 'Tu saldo es '),

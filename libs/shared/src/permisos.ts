@@ -38,11 +38,18 @@ export const PERMISOS = [
       'Marcar entrada y salida desde la app del celular, con foto y ubicacion, para quien trabaja en la calle (ADR-066). De fabrica no lo tiene nadie: se da por persona.',
   },
   {
+    clave: 'vacaciones.activos',
+    grupo: 'Personal',
+    label: 'Ver mis días activos de vacación',
+    descripcion:
+      'Sus días activos (los de los años ya cumplidos), lo prestado o anticipado y cuándo se activan los siguientes, sin las duodécimas (ADR-106). De fábrica lo tienen todos; se quita por rol o por persona.',
+  },
+  {
     clave: 'vacaciones.saldo',
     grupo: 'Personal',
-    label: 'Ver mi saldo de vacaciones',
+    label: 'Ver mi saldo de vacaciones con las duodécimas',
     descripcion:
-      'Cuántos días de vacación le quedan (con las duodécimas): en el Inicio, Permisos y vacaciones, Nueva solicitud y la app. De fabrica solo RR.HH. y el admin, hasta que los saldos estén regularizados (ADR-076); se da por rol o por persona.',
+      'Además de los días activos, las duodécimas del año en curso y el libro gestión por gestión. De fabrica solo RR.HH. y el admin, hasta que los saldos estén regularizados (ADR-076); se da por rol o por persona.',
   },
   {
     clave: 'asistencia.historial',
@@ -336,7 +343,7 @@ const SISTEMA: PermisoClave[] = [
 ];
 
 /** Lo de cada persona para si: todos pueden pedir adelantos de sueldo (ADR-059) y prestamos (ADR-062). */
-const PERSONAL: PermisoClave[] = ['adelantos.pedir', 'prestamos.pedir', 'horas_extra.pedir'];
+const PERSONAL: PermisoClave[] = ['adelantos.pedir', 'prestamos.pedir', 'horas_extra.pedir', 'vacaciones.activos'];
 /** Lo que una persona ve de si misma solo cuando RR.HH. lo abre (ADR-076): de fabrica, RR.HH. y el admin. */
 const DE_SI_MISMO_CERRADO: PermisoClave[] = ['vacaciones.saldo', 'asistencia.historial'];
 

@@ -21,7 +21,7 @@ import {
 } from './permiso-vista';
 import {
   dias as fmtDias,
-  conSaldo,
+  saldoActivo,
   type MisVacacionesDto,
   type VacacionesDto,
   type PreviaDto,
@@ -749,8 +749,8 @@ export class PermisoNuevo implements OnInit {
         const m = await this.api.get<MisVacacionesDto>('/vacaciones/mias');
         v = m.vinculado ? m : null;
       }
-      // Sin permiso para ver el saldo (ADR-076) la tarjeta no dice cuantos dias hay.
-      this.saldo.set(v && conSaldo(v) ? v.resumen.saldo : null);
+      // Sin permiso para ver los dias activos (ADR-106) la tarjeta no dice cuantos hay.
+      this.saldo.set((v && saldoActivo(v)?.saldo) ?? null);
     } catch {
       this.saldo.set(null);
     }

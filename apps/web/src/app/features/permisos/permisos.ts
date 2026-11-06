@@ -31,7 +31,7 @@ import {
   type EstiloTipo,
   type Pill,
 } from './permiso-vista';
-import { conSaldo, dias, type MisVacacionesDto, type VacacionesDto } from '../vacaciones/vacaciones-modelo';
+import { conSaldo, dias, fechaCorta, saldoActivo, type MisVacacionesDto, type VacacionesDto } from '../vacaciones/vacaciones-modelo';
 import {
   bs,
   estiloAdelanto,
@@ -204,6 +204,7 @@ export class Permisos implements OnInit {
   readonly pestana = signal<Pestana>(pestanaDe(this.ruta.snapshot.queryParamMap.get('pestana')));
 
   readonly dias = dias;
+  readonly fechaCorta = fechaCorta;
   readonly fotoDe = fotoDe;
   readonly estiloTipo = estiloTipo;
 
@@ -220,30 +221,27 @@ export class Permisos implements OnInit {
   });
 
   /**
-   * Tus vacaciones: la misma cuenta que la página de Vacaciones (ADR-060):
-   * ganados (con las duodécimas de la gestión en curso) − usados = saldo.
+   * Tus vacaciones (ADR-106): los días activos en grande y, aparte, lo prestado y
+   * las duodécimas del año en curso, que solo van con `vacaciones.saldo`.
    */
   readonly saldo = computed(() => {
     const v = this.vacaciones();
-    if (!v || !conSaldo(v)) return null;
-    const r = v.resumen;
-    const ganados = Math.round((r.ganados + r.ajustesAFavor + r.proporcionalEnCurso) * 100) / 100;
-    const usados = Math.round((r.tomados + r.tomadosPrevios) * 100) / 100;
-    const pct = (n: number) => (ganados > 0 ? Math.min(100, (100 * n) / ganados) : 0);
+    const a = v ? saldoActivo(v) : null;
+    if (!v || !a) return null;
+    const pct = (n: number) => (a.total > 0 ? Math.min(100, (100 * n) / a.total) : 0);
     return {
-      disponibles: r.saldoConDuodecimas,
-      puedePedir: r.saldo,
-      ganados,
-      usados,
-      pctUsados: pct(usados),
-      pctTramite: Math.min(100 - pct(usados), pct(this.enTramite() ?? 0)),
+      ...a,
+      duodecimas: conSaldo(v) ? v.resumen.proporcionalEnCurso : null,
+      activacion: v.resumen.enCurso,
+      pctUsados: pct(a.usados),
+      pctTramite: Math.min(100 - pct(a.usados), pct(this.enTramite() ?? 0)),
     };
   });
 
-  /** Sin permiso para ver el saldo (ADR-076): la tarjeta va con lo gozado y lo en trámite, sin el número. */
+  /** Sin permiso para ver los días activos: la tarjeta va con lo gozado y lo en trámite, sin el número. */
   readonly sinSaldo = computed(() => {
     const v = this.vacaciones();
-    return !!v && !conSaldo(v);
+    return !!v && !saldoActivo(v);
   });
   readonly gozados = computed(() => {
     const r = this.vacaciones()?.resumen;

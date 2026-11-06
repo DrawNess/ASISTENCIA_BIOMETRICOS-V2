@@ -146,8 +146,7 @@
               <p class="hoja-saldo">
                 Luego de la revisión del presente Kardex Histórico de Vacaciones, se establece que el colaborador cuenta con un
                 saldo pendiente de <b>{{ dias(res.saldoConDuodecimas) }} días hábiles</b> de vacación acumulada al
-                {{ fechaCorta(l.corte) }}: {{ dias(res.saldo) }} de gestiones cumplidas y {{ dias(res.proporcionalEnCurso) }} de
-                duodécimas de la gestión en curso.
+                {{ fechaCorta(l.corte) }}: {{ dias(res.diasActivos) }} activos de gestiones cumplidas@if (res.adelanto > 0) {, {{ dias(res.adelanto) }} prestados o anticipo, que se descuentan al activarse la siguiente gestión,} y {{ dias(res.proporcionalEnCurso) }} de duodécimas de la gestión en curso, que todavía no están activas.
               </p>
               <p class="hoja-saldo">El colaborador reconoce el saldo especificado como el correcto.</p>
             </td>

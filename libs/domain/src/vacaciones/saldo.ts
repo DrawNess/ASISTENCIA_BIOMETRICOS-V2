@@ -133,9 +133,18 @@ export interface ResumenVacaciones {
   ajustesAFavor: number;
   /** Saldo inicial sin gestion asignada, como bloque propio de la linea de tiempo. */
   inicial: { ganados: number; usados: number; quedan: number } | null;
-  /** Lo tomado por encima de lo ganado (saldo negativo, en positivo). */
+  /**
+   * Prestados o anticipo: lo tomado por encima de lo ganado (saldo negativo, en
+   * positivo). Se descuenta solo al activarse la gestion siguiente.
+   */
   adelanto: number;
   saldo: number;
+  /**
+   * Los dias activos (ADR-106): lo de las gestiones cumplidas que todavia puede
+   * usar. Nunca es negativo (lo tomado de mas va en `adelanto`) y no lleva las
+   * duodecimas, que no estan activas hasta cumplir la gestion.
+   */
+  diasActivos: number;
   /** Cuantas gestiones enteras (contando desde la ultima) siguen sin usarse. */
   gestionesSinTomar: number;
   /**
@@ -144,7 +153,10 @@ export interface ResumenVacaciones {
    * pagaria al retiro hoy.
    */
   proporcionalEnCurso: number;
-  /** El saldo con las duodecimas de la gestion en curso, como el kardex de RRHH (ADR-060). */
+  /**
+   * El saldo con las duodecimas de la gestion en curso, como el kardex de RRHH
+   * (ADR-060). Solo va en el kardex y el acta, con su desglose (ADR-106).
+   */
   saldoConDuodecimas: number;
   alertas: AlertaVacacion[];
 }
@@ -177,6 +189,7 @@ export function calcularSaldoVacaciones(entrada: EntradaSaldo): ResumenVacacione
     inicial: null,
     adelanto: 0,
     saldo: 0,
+    diasActivos: 0,
     gestionesSinTomar: 0,
     proporcionalEnCurso: 0,
     saldoConDuodecimas: 0,
@@ -312,6 +325,7 @@ export function calcularSaldoVacaciones(entrada: EntradaSaldo): ResumenVacacione
     inicial,
     adelanto,
     saldo,
+    diasActivos: Math.max(0, saldo),
     gestionesSinTomar,
     proporcionalEnCurso,
     saldoConDuodecimas: redondear2(saldo + proporcionalEnCurso),

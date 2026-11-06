@@ -2,7 +2,7 @@
 /// campos que se usan; lo demás se ignora.
 library;
 
-import '../utils/fechas.dart' show dias, diaCortoMayus, rangoCorto;
+import '../utils/fechas.dart' show corta, dias, diaCortoMayus, rangoCorto;
 
 typedef Json = Map<String, dynamic>;
 
@@ -1253,26 +1253,53 @@ class Vacaciones {
   Vacaciones.desde(Json j)
     : vinculado = siNo(j['vinculado']),
       saldoVisible = j['saldoVisible'] != false,
-      saldo = numero(mapa(j['resumen'])?['saldoConDuodecimas']),
-      puedePedir = numero(mapa(j['resumen'])?['saldo']),
-      ganados =
-          numero(mapa(j['resumen'])?['ganados']) +
-          numero(mapa(j['resumen'])?['ajustesAFavor']) +
-          numero(mapa(j['resumen'])?['proporcionalEnCurso']),
+      activosVisible = mapa(j['resumen'])?['diasActivos'] != null,
+      activos = numero(mapa(j['resumen'])?['diasActivos']),
+      prestados = numero(mapa(j['resumen'])?['adelanto']),
+      duodecimas = numero(mapa(j['resumen'])?['proporcionalEnCurso']),
       usados = numero(mapa(j['resumen'])?['tomados']) + numero(mapa(j['resumen'])?['tomadosPrevios']),
       fechaIngreso = fechaDe(mapa(j['resumen'])?['fechaIngreso']),
-      gestionEnCurso = entero(mapa(mapa(j['resumen'])?['enCurso'])?['numero']);
+      gestionEnCurso = entero(mapa(mapa(j['resumen'])?['enCurso'])?['numero']),
+      activacion = fechaDe(mapa(mapa(j['resumen'])?['enCurso'])?['hasta']),
+      diasPorActivar = numero(mapa(mapa(j['resumen'])?['enCurso'])?['ganados']);
 
   final bool vinculado;
-  /// Si la API mando el saldo. Sin el permiso `vacaciones.saldo` (ADR-076)
-  /// viene en falso: saldo, puedePedir y ganados no sirven; usados si.
+
+  /// Si la API mando el saldo completo, con las duodecimas (`vacaciones.saldo`, ADR-076).
   final bool saldoVisible;
-  final double saldo;
-  final double puedePedir;
-  final double ganados;
+
+  /// Si la API mando los dias activos (`vacaciones.activos`, ADR-106). Sin eso,
+  /// activos, prestados y total no sirven; usados si.
+  final bool activosVisible;
+
+  /// Lo de los anios cumplidos que todavia puede usar, sin duodecimas.
+  final double activos;
+
+  /// Prestados o anticipo: lo tomado de mas; se descuenta al activarse la gestion siguiente.
+  final double prestados;
+
+  /// Las duodecimas del anio en curso: no estan activas. Solo con `saldoVisible`.
+  final double duodecimas;
   final double usados;
   final String? fechaIngreso;
   final int gestionEnCurso;
+
+  /// Cuando se activa la gestion en curso y cuantos dias da.
+  final String? activacion;
+  final double diasPorActivar;
+
+  /// Lo que le queda: negativo si tiene dias prestados.
+  double get puedePedir => activos - prestados;
+
+  /// Lo activado hasta hoy.
+  double get total => puedePedir + usados;
+
+  /// Lo que va aparte de los dias activos, como frases.
+  List<String> get notas => [
+    if (prestados > 0) 'Prestados o anticipo: ${dias(prestados)}. Se descuentan al activarse la siguiente gestión.',
+    if (saldoVisible && activosVisible) 'Duodécimas del año en curso (no activas): ${dias(duodecimas)}.',
+    if (activacion != null && diasPorActivar > 0) 'Activación de vacaciones: el ${corta(activacion!)} se activan ${dias(diasPorActivar)} días.',
+  ];
 }
 
 /// La tarjeta de equipo del Inicio (GET /equipo/hoy): quienes tenian turno
