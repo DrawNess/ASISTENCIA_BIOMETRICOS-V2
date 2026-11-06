@@ -728,6 +728,7 @@ class Entrada extends StatelessWidget {
     this.accion,
     this.alEnviar,
     this.autofocus = false,
+    this.mayuscula = TextCapitalization.none,
   });
   final TextEditingController? controlador;
   final String? hint;
@@ -740,12 +741,14 @@ class Entrada extends StatelessWidget {
   final TextInputAction? accion;
   final ValueChanged<String>? alEnviar;
   final bool autofocus;
+  final TextCapitalization mayuscula;
 
   @override
   Widget build(BuildContext context) => TextField(
     controller: controlador,
     maxLines: lineas,
     keyboardType: teclado,
+    textCapitalization: mayuscula,
     onChanged: alCambiar,
     inputFormatters: formateadores,
     obscureText: oculto,

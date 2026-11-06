@@ -12,6 +12,7 @@ lleva:
 
 - **una foto tomada en ese momento** (con la cámara, no de la galería);
 - **la ubicación** del celular (latitud, longitud y su precisión en metros);
+- **un comentario** de la persona: dónde está o qué está haciendo (ADR-105);
 - **la hora del servidor**, no la del celular.
 
 La marca cuenta para la asistencia como cualquier otra (atrasos del
@@ -25,8 +26,9 @@ artículo 45, faltas, horas) y su jefe la revisa.
    admin también lo ve en Configuración → Permisos: es el mismo permiso.
 2. Entra a la app con su correo y su contraseña de siempre. **El primer
    celular desde el que entra queda habilitado para marcar.**
-3. En el Inicio toca **"Marcar"**: la app busca la ubicación, toma la selfie y
-   manda la marca. Responde "Marcaste a las 08:52".
+3. En el Inicio toca **"Marcar"**: la app busca la ubicación, toma la selfie,
+   escribe dónde está o qué está haciendo y manda la marca. Responde "Marca
+   registrada" con la hora.
 4. En **Asistencia** ve sus marcas de afuera con lo que dijo el jefe (por
    revisar, aceptada, rechazada y el motivo).
 
@@ -46,7 +48,7 @@ como celular nuevo (por eso no se usa el IMEI: las apps no lo pueden leer).
 - **Dónde:** en la web, menú **"Marcas de afuera"** (con el numerito de lo
   pendiente) y **la ficha de cada persona** (ver 3b); en la app, **Perfil →
   Marcas de afuera de mi gente**. Cada marca muestra la selfie junto a la foto de perfil,
-  la hora, la precisión, el mapa (Google Maps) y las alertas.
+  la hora, la precisión, el mapa (Google Maps), el comentario y las alertas.
 - **Aceptar** la deja firme. **Rechazar** pide un motivo, borra la marca (el
   día se recalcula y puede quedar como falta), la saca del ERP y le avisa a la
   persona.
@@ -110,11 +112,12 @@ ventana lo dice y no la muestra.
 | La marca (hora) | `marcacion`, origen `movil` | como cualquier marca | siempre |
 | Selfie | `marca_movil.foto` | la persona y quien la revisa | **90 días** (las ya revisadas) |
 | Ubicación y precisión | `marca_movil` | la persona y quien la revisa | siempre |
+| Comentario | `marca_movil` | la persona y quien la revisa | siempre |
 | Celular, IP y navegador | `marca_movil`, `celular` | auditoría | siempre |
 | Al ERP | Employee Checkin: hora, `device_id` "SUC · fuera de la oficina", latitud y longitud | ERP | — |
 
 La ubicación se toma **solo al marcar**: no hay seguimiento durante el día.
-La foto no va al ERP.
+La foto y el comentario no van al ERP.
 
 ## 5. Lo que una app no puede asegurar
 

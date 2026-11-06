@@ -952,6 +952,8 @@ model MarcaMovil {
   ip            String?
   userAgent     String?          @map("user_agent")
   alertas       String[]         @default([])
+  /// Donde esta o que esta haciendo, lo escribe quien marca (ADR-105). NULL: una app anterior a la 2.10.
+  comentario    String?
   estado        EstadoMarcaMovil @default(por_revisar)
   revisadoPorId Int?             @map("revisado_por_id")
   revisadoEn    DateTime?        @map("revisado_en") @db.Timestamptz(6)

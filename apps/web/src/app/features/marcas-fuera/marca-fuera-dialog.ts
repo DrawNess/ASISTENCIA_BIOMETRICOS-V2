@@ -13,6 +13,7 @@ interface MarcaFueraDetalle {
   precisionM: number;
   mapa: string;
   alertas: Array<{ codigo: string; texto: string }>;
+  comentario: string | null;
   estado: 'por_revisar' | 'aceptada' | 'rechazada';
   foto: string | null;
   fotoBorrada: boolean;
@@ -33,8 +34,8 @@ interface MarcaFueraDetalle {
 
 /**
  * La ventana de una marca hecha desde la app del celular: la foto al marcar
- * junto a la de perfil, dónde fue (Google Maps), las alertas y lo que dijo el
- * jefe. Quien la revisa la acepta o la rechaza desde aquí. Se abre desde
+ * junto a la de perfil, dónde fue (Google Maps), lo que escribió la persona, las
+ * alertas y lo que dijo el jefe. Quien la revisa la acepta o la rechaza desde aquí. Se abre desde
  * Últimas marcaciones, las marcas del día de Reportes y Mi asistencia.
  */
 @Component({
@@ -77,6 +78,21 @@ interface MarcaFueraDetalle {
       background: #ffe3cc;
       border-radius: 999px;
       padding: 3px 10px;
+    }
+    .mfd-comentario {
+      background: #f1f3f6;
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 14px;
+      line-height: 1.4;
+      white-space: pre-line;
+      overflow-wrap: anywhere;
+    }
+    .mfd-comentario small {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--color-gx-muted, #57606a);
     }
     .mfd-estado {
       display: inline-block;
@@ -157,6 +173,9 @@ interface MarcaFueraDetalle {
                 <div class="text-gx-muted">Celular: {{ m.celular }}</div>
               }
             </div>
+            @if (m.comentario) {
+              <div class="mfd-comentario"><small>Comentario</small>{{ m.comentario }}</div>
+            }
             @if (m.alertas.length) {
               <div class="flex flex-wrap gap-1.5">
                 @for (a of m.alertas; track a.codigo) {

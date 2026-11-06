@@ -114,6 +114,9 @@
                 <div class="pm-muted">Celular: {{ m.celular }}</div>
               }
             </div>
+            @if (m.comentario) {
+              <div class="mf-comentario"><small>Comentario</small>{{ m.comentario }}</div>
+            }
             @if (m.alertas.length) {
               <div class="mf-chips">
                 @for (a of m.alertas; track a.codigo) {

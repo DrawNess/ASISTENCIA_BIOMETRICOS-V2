@@ -40,6 +40,13 @@ const marcarSchema = z.object({
   precisionM: z.number().min(0).max(100_000),
   ubicacionEn: z.string().datetime({ offset: true, message: 'Hora de la ubicación inválida' }),
   simulada: z.boolean().optional(),
+  // Opcional solo para las apps ya instaladas, que no lo mandan: la 2.10 lo exige (ADR-105).
+  comentario: z
+    .string()
+    .trim()
+    .min(3, 'Escribe dónde estás o qué estás haciendo (mín. 3 caracteres)')
+    .max(300, 'El comentario es muy largo (máx. 300 caracteres)')
+    .optional(),
   foto: z.object({
     mime: z.enum(['image/jpeg', 'image/png', 'image/webp']),
     base64: z.string().min(100).max(1_000_000),

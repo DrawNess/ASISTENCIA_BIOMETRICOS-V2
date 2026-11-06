@@ -873,6 +873,7 @@ interface CelularDto { id; estado: 'activo' | 'inactivo' | 'pendiente' | 'rechaz
 { latitud: number /* -90..90 */, longitud: number /* -180..180 */, precisionM: number /* 0..100000 */,
   ubicacionEn: string /* ISO con zona: cuándo tomó el celular la ubicación */,
   simulada?: boolean /* Position.isMocked de Android */,
+  comentario?: string /* 3..300: dónde está o qué está haciendo (ADR-105). La app 2.10 lo exige; las anteriores no lo mandan */,
   foto: { mime: 'image/jpeg' | 'image/png' | 'image/webp', base64: string /* la app la achica: hasta ~700 KB */ } }
 // 201
 { id; fecha: 'YYYY-MM-DD'; hora: 'HH:MM' /* del servidor, en la zona de su sucursal */; marcasDelDia: number;
@@ -881,7 +882,8 @@ interface CelularDto { id; estado: 'activo' | 'inactivo' | 'pendiente' | 'rechaz
 
 Errores: 403 por el estado del celular (el `message` dice qué hacer), 400
 `Ya marcaste hace un momento` (menos de 60 s), `Falta la foto`, `La foto no es
-una imagen`, `La foto es muy grande`, `Tu usuario no tiene ficha de empleado`.
+una imagen`, `La foto es muy grande`, `Tu usuario no tiene ficha de empleado`,
+`Escribe dónde estás o qué estás haciendo (mín. 3 caracteres)`.
 
 **`GET /marcas-fuera/mias?mes=YYYY-MM`** → `MarcaFueraDto[]` (las mías, la más nueva primero).
 
@@ -899,7 +901,7 @@ una imagen`, `La foto es muy grande`, `Tu usuario no tiene ficha de empleado`.
 
 ```ts
 interface MarcaFueraDto { id; fecha; hora; latitud; longitud; precisionM; mapa: string /* Google Maps */;
-  alertas: Array<{ codigo; texto }>; estado: 'por_revisar' | 'aceptada' | 'rechazada';
+  alertas: Array<{ codigo; texto }>; comentario: string | null; estado: 'por_revisar' | 'aceptada' | 'rechazada';
   foto: string | null /* "/marcas-fuera/:id/foto" */; fotoBorrada: boolean; revisadoPor; revisadoEn; motivoRechazo }
 ```
 

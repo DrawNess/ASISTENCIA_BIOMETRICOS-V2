@@ -185,6 +185,13 @@ const MESES = [
       width: 36px;
       height: 46px;
     }
+    .cp-comentario {
+      margin-top: 4px;
+      font-size: 13px;
+      line-height: 1.35;
+      white-space: pre-line;
+      overflow-wrap: anywhere;
+    }
     .cp-acciones {
       display: flex;
       flex-wrap: wrap;
@@ -286,6 +293,9 @@ const MESES = [
                               >Google Maps</a
                             >
                           </div>
+                          @if (m.comentario) {
+                            <div class="cp-comentario">{{ m.comentario }}</div>
+                          }
                           @for (a of m.alertas; track a.codigo) {
                             <div class="mt-1">
                               <span class="cp-alerta"
@@ -380,6 +390,9 @@ const MESES = [
                             }
                             @if (m.revisadoPor) {
                               <div class="pm-muted text-xs">{{ m.revisadoPor }}</div>
+                            }
+                            @if (m.comentario) {
+                              <div class="cp-comentario">{{ m.comentario }}</div>
                             }
                           </td>
                           <td>

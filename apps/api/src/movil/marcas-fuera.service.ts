@@ -37,6 +37,8 @@ export interface MarcarFueraInput {
   precisionM: number;
   ubicacionEn: string;
   simulada?: boolean;
+  /** Dónde está o qué está haciendo (ADR-105). */
+  comentario?: string;
   foto: { mime: 'image/jpeg' | 'image/png' | 'image/webp'; base64: string };
 }
 
@@ -182,6 +184,7 @@ export class MarcasFueraService implements OnModuleInit, OnModuleDestroy {
           ip: meta.ip ?? null,
           userAgent: meta.userAgent?.slice(0, 300) ?? null,
           alertas,
+          comentario: input.comentario ?? null,
         },
       });
       await tx.celular.update({ where: { id: celular.id }, data: { ultimoUso: ahora } });
@@ -599,6 +602,7 @@ export class MarcasFueraService implements OnModuleInit, OnModuleDestroy {
       precisionM: number;
       simulada: boolean;
       alertas: string[];
+      comentario: string | null;
       estado: EstadoMarcaFuera;
       fotoBorrada: Date | null;
       revisadoEn: Date | null;
@@ -617,6 +621,7 @@ export class MarcasFueraService implements OnModuleInit, OnModuleDestroy {
       precisionM: Math.round(m.precisionM),
       mapa: enlaceMapa(m),
       alertas: alertasConTexto(m.alertas),
+      comentario: m.comentario,
       estado: m.estado,
       foto: m.fotoBorrada ? null : `/marcas-fuera/${m.id}/foto`,
       fotoBorrada: !!m.fotoBorrada,

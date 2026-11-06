@@ -13,6 +13,8 @@ export interface MarcaFueraFila {
   precisionM: number;
   mapa: string;
   alertas: Array<{ codigo: string; texto: string }>;
+  /** Dónde estaba o qué estaba haciendo; null en las de una app anterior (ADR-105). */
+  comentario: string | null;
   estado: EstadoMarcaFuera;
   foto: string | null;
   fotoBorrada: boolean;

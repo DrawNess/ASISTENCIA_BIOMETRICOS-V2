@@ -74,6 +74,21 @@ interface MarcaFuera extends MarcaFueraFila {
       text-align: center;
       margin-top: 2px;
     }
+    .mf-comentario {
+      background: var(--surface-100, #f1f3f6);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 14px;
+      line-height: 1.4;
+      white-space: pre-line;
+      overflow-wrap: anywhere;
+    }
+    .mf-comentario small {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--color-gx-muted, #57606a);
+    }
     .mf-alerta {
       display: inline-flex;
       gap: 6px;

@@ -5235,3 +5235,26 @@ podamos bloquear tambien al usuario de la app".
   web lo dice al guardar. El último administrador activo no se cierra.
 - **Al reactivarla,** la cuenta sigue cerrada y se abre a mano en Usuarios: no se
   sabe si estaba cerrada por la baja o por otra razón.
+
+## ADR-105 · Marcar afuera pide un comentario (2026-11-06)
+
+**Contexto.** Quien revisa veía la foto y el mapa, pero no qué hacía la persona en ese
+lugar. El usuario: "cuando mandan foto que pongan un comentario, de donde esta o que
+esta haciendo en el lugar", y pidió mejorar el diseño de esa parte de la app.
+
+**Decisión.**
+- **Obligatorio en la app (2.10):** sin ubicación, foto y comentario (de 3 a 300
+  caracteres) no se activa el botón. Se guarda en `marca_movil.comentario`.
+- **Quién lo ve:** la persona y quien la revisa. En la web sale en la bandeja de Marcas
+  de afuera, en la ventana de la marca y en la ficha de la persona. No va al ERP y no se
+  borra a los 90 días con la foto.
+- **En la API es opcional por ahora.** La app no tiene actualización forzosa, y exigirlo
+  dejaría sin marcar a quien sigue con una versión anterior: el día puede quedar como
+  falta. Si viene, se valida. Cuando todos tengan la 2.10, se vuelve obligatorio
+  quitando `.optional()` en `marcarSchema`.
+- **La hoja de marcar:** arriba, sobre azul, lo que toca marcar, la hora en vivo y las
+  marcas de hoy; debajo, tres pasos con su visto (ubicación, foto y comentario), y el
+  botón siempre a la vista con lo que falta. Se quitó el dibujo que parecía un mapa y
+  no lo era.
+- **Los términos no cambian de versión:** el comentario lo escribe la persona y la hoja
+  dice que lo ve su jefe. Subir la versión haría aceptarlos otra vez a todos.
