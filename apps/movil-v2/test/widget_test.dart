@@ -4,9 +4,9 @@ import 'package:gemmatex_asistencia/core/utils/fechas.dart';
 
 void main() {
   group('fechas y montos en español de Bolivia', () {
-    test('dias habiles: lunes a viernes, ambos incluidos', () {
-      expect(habiles('2026-10-14', '2026-10-23'), 8);
-      expect(habiles('2026-10-10', '2026-10-11'), 0);
+    test('dias habiles: lunes a sabado, ambos incluidos', () {
+      expect(habiles('2026-10-14', '2026-10-23'), 9);
+      expect(habiles('2026-10-10', '2026-10-11'), 1);
       expect(habiles('2026-10-12', '2026-10-11'), -1);
     });
 
