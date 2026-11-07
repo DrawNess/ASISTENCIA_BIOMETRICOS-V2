@@ -394,7 +394,7 @@ export class Permisos implements OnInit {
   /** "Aprobar" de la bandeja: primero el resumen y la confirmación. */
   pedirAprobacion(p: PermisoDto, e: Event): void {
     e.stopPropagation();
-    this.calificacion.set(['permiso_goce', 'permiso_sin_goce', 'licencia_medica', 'a_cuenta_vacacion', 'otro'].includes(p.tipo) ? p.tipo : null);
+    this.calificacion.set(['permiso_goce', 'permiso_sin_goce', 'licencia_medica', 'a_cuenta_vacacion', 'compensacion', 'otro'].includes(p.tipo) ? p.tipo : null);
     this.hojaFirmada.set(false);
     this.aprobando.set(p);
   }

@@ -98,6 +98,8 @@ String sinPunto(String t) => t.replaceAll(RegExp(r'[.\s]+$'), '');
     'hora_extra_pendiente' => (titulo: 'Horas extra por aprobar', detalle: '$de pide el pago de ${_horas(p)} del ${s('fecha') != null ? diaMes(s('fecha')!) : 'un día'}. Se aprueban en la web.', color: AppColors.ora, ruta: null),
     'hora_extra_autorizada' => (titulo: 'Horas extra autorizadas por tu jefe', detalle: 'Tu jefe autorizó ${_horas(p)} del ${s('fecha') != null ? diaMes(s('fecha')!) : 'día que pediste'}. Ahora las aprueba RR.HH.', color: AppColors.blue, ruta: permisos),
     'hora_extra_aprobada' => (titulo: 'Horas extra aprobadas', detalle: 'RR.HH. aprobó ${_horas(p)} del ${s('fecha') != null ? diaMes(s('fecha')!) : 'día que pediste'}. Van a tu boleta del mes.', color: AppColors.grn, ruta: permisos),
+    // Lo que decidió RR.HH. de tus marcas del celular fuera del horario, a fin de mes (ADR-107).
+    'horas_fuera_horario' => (titulo: 'Tus marcas fuera del horario', detalle: _fueraHorario(p), color: AppColors.blue, ruta: permisos),
     'hora_extra_rechazada' => (titulo: 'Horas extra rechazadas', detalle: 'RR.HH. no aprobó las horas del ${s('fecha') != null ? diaMes(s('fecha')!) : 'día que pediste'}${s('motivo') != null ? ': "${s('motivo')}"' : '.'}', color: AppColors.ora, ruta: permisos),
     'tarea_asignada' => (titulo: 'Nueva tarea', detalle: '$de te asignó: "${s('titulo') ?? ''}".', color: AppColors.calTarea, ruta: agenda),
     'evento_invitacion' => (titulo: 'Invitación a evento', detalle: '$de te invitó a "${s('titulo') ?? ''}".', color: AppColors.blue, ruta: agenda),
@@ -123,6 +125,16 @@ String sinPunto(String t) => t.replaceAll(RegExp(r'[.\s]+$'), '');
 }
 
 String _horas(Json p) => horasTexto(numero(p['horas']));
+
+String _fueraHorario(Json p) {
+  final cuentan = p['cuentan'] is List ? (p['cuentan'] as List).length : 0;
+  final noCuentan = p['noCuentan'] is List ? (p['noCuentan'] as List).length : 0;
+  String dias(int n) => '$n ${n == 1 ? 'día' : 'días'}';
+  final mes = texto(p['mesTexto']) ?? 'el mes pasado';
+  return cuentan > 0
+      ? 'De $mes: cuentan como horas extra ${_horas(p)} (${dias(cuentan)})${noCuentan > 0 ? '; ${dias(noCuentan)} no ${noCuentan == 1 ? 'cuenta' : 'cuentan'}' : ''}. Van a tu boleta.'
+      : 'De $mes: RR.HH. revisó tus marcas fuera del horario y no cuentan como horas extra.';
+}
 
 String _cuanto(Json p) {
   final m = entero(p['minutos']);

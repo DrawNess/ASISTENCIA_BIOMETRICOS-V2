@@ -111,6 +111,68 @@ export function horasPedibles(
   return horas > 0 ? { horas, motivo: null } : { horas: 0, motivo: 'Ese día no tiene horas de más' };
 }
 
+/**
+ * Las marcas del celular que caen fuera del horario del dia (ADR-107): todas en
+ * un dia sin turno, feriado o con permiso de dia entero; si no, las que quedan
+ * antes de la entrada o despues de la salida por mas del minimo de las reglas
+ * (unos minutos de mas no son horas extra). `horas` en 'HH:MM:SS'.
+ */
+export function fueraDelHorario(
+  dia: { laborable: boolean; feriado: boolean; permiso: boolean; asignaciones: Array<{ rol: string; esperado: string }> },
+  horas: string[],
+  minimoMin: number,
+): string[] {
+  const entrada = dia.asignaciones.find((a) => a.rol === 'entrada_jornada')?.esperado;
+  const salida = [...dia.asignaciones].reverse().find((a) => a.rol === 'salida_jornada')?.esperado;
+  if (!dia.laborable || dia.feriado || dia.permiso || !entrada || !salida) return [...horas];
+  const min = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+  const desde = min(entrada);
+  // Un turno que pasa la medianoche: la salida y lo marcado despues de las 00:00 van al dia siguiente.
+  const hasta = min(salida) <= desde ? min(salida) + 1440 : min(salida);
+  const margen = Math.max(0, minimoMin);
+  return horas.filter((h) => {
+    let m = min(h);
+    if (hasta > 1440 && m < desde - margen) m += 1440;
+    return m < desde - margen || m > hasta + margen;
+  });
+}
+
+/**
+ * Las horas de mas que dan las marcas del celular fuera del horario (ADR-107),
+ * antes de las reglas. El motor no las cuenta cuando quedan sueltas (una marca a
+ * las 20:45 despues de salir por el reloj, o las de un domingo sin turno), asi
+ * que se cuentan aparte: en un dia sin turno, feriado o con permiso, lo que hay
+ * entre las marcas del dia de a pares; en un dia con turno, desde la salida del
+ * horario hasta la ultima marca de despues y, si cuenta llegar temprano, desde la
+ * primera marca de antes hasta la entrada. `marcas`: todas las del dia; `fuera`:
+ * las del celular fuera del horario (de fueraDelHorario). Horas en 'HH:MM:SS'.
+ */
+export function horasFueraDelHorario(
+  dia: { laborable: boolean; feriado: boolean; permiso: boolean; asignaciones: Array<{ rol: string; esperado: string }> },
+  marcas: string[],
+  fuera: string[],
+  soloDespuesSalida: boolean,
+): number {
+  const min = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5)) + Number(h.slice(6, 8) || 0) / 60;
+  const entrada = dia.asignaciones.find((a) => a.rol === 'entrada_jornada')?.esperado;
+  const salida = [...dia.asignaciones].reverse().find((a) => a.rol === 'salida_jornada')?.esperado;
+  if (!dia.laborable || dia.feriado || dia.permiso || !entrada || !salida) {
+    const orden = [...new Set(marcas)].map(min).sort((a, b) => a - b);
+    let total = 0;
+    for (let i = 0; i + 1 < orden.length; i += 2) total += orden[i + 1]! - orden[i]!;
+    return round2(total / 60);
+  }
+  const desde = min(entrada);
+  const nocturno = min(salida) <= desde;
+  const hasta = nocturno ? min(salida) + 1440 : min(salida);
+  const enTurno = (h: string) => (nocturno && min(h) < desde ? min(h) + 1440 : min(h));
+  const despues = fuera.map(enTurno).filter((m) => m > hasta);
+  const antes = fuera.map(enTurno).filter((m) => m < desde);
+  const tarde = despues.length ? Math.max(...despues) - hasta : 0;
+  const temprano = !soloDespuesSalida && antes.length ? desde - Math.min(...antes) : 0;
+  return round2((tarde + temprano) / 60);
+}
+
 /** Valor de una hora normal: sueldo / 30 / 8 de fabrica (en Bs, sin redondear). */
 export function valorHora(sueldo: number, reglas: ReglasHorasExtra): number {
   if (!(sueldo > 0) || !(reglas.diasMes > 0) || !(reglas.horasDia > 0)) return 0;

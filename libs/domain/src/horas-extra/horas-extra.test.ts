@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  fueraDelHorario,
+  horasFueraDelHorario,
   REGLAS_HORAS_EXTRA_DEFAULT as R,
   dentroDelPlazo,
   factorPago,
@@ -76,5 +78,65 @@ describe('horas extra: plazo y reglas', () => {
   it('limpiarReglasHorasExtra completa con lo de fabrica y respeta rangos', () => {
     expect(limpiarReglasHorasExtra(null)).toEqual(R);
     expect(limpiarReglasHorasExtra({ topeDiaHoras: 99, minimoMin: -5 })).toMatchObject({ topeDiaHoras: 16, minimoMin: 0, diasMes: 30 });
+  });
+});
+
+describe('las marcas del celular fuera del horario (ADR-107)', () => {
+  const oficina = {
+    laborable: true,
+    feriado: false,
+    permiso: false,
+    asignaciones: [
+      { rol: 'entrada_jornada', esperado: '08:40' },
+      { rol: 'salida_descanso', esperado: '13:00' },
+      { rol: 'entrada_descanso', esperado: '14:00' },
+      { rol: 'salida_jornada', esperado: '18:30' },
+    ],
+  };
+
+  it('antes de la entrada o despues de la salida, por mas del minimo', () => {
+    expect(fueraDelHorario(oficina, ['07:30:00', '08:20:00', '12:00:00', '18:50:00', '19:10:00'], 30)).toEqual(['07:30:00', '19:10:00']);
+  });
+
+  it('el almuerzo no es fuera del horario', () => {
+    expect(fueraDelHorario(oficina, ['13:30:00'], 30)).toEqual([]);
+  });
+
+  it('en un dia sin turno, feriado o con permiso, todas', () => {
+    expect(fueraDelHorario({ ...oficina, laborable: false, asignaciones: [] }, ['10:00:00', '13:00:00'], 30)).toEqual(['10:00:00', '13:00:00']);
+    expect(fueraDelHorario({ ...oficina, feriado: true }, ['10:00:00'], 30)).toEqual(['10:00:00']);
+    expect(fueraDelHorario({ ...oficina, permiso: true }, ['10:00:00'], 30)).toEqual(['10:00:00']);
+  });
+
+  it('un turno de noche: lo de despues de las 00:00 sigue siendo del turno', () => {
+    const noche = { ...oficina, asignaciones: [{ rol: 'entrada_jornada', esperado: '22:00' }, { rol: 'salida_jornada', esperado: '06:00' }] };
+    expect(fueraDelHorario(noche, ['23:30:00', '05:00:00', '07:00:00', '20:00:00'], 30)).toEqual(['07:00:00', '20:00:00']);
+  });
+});
+
+describe('las horas de las marcas fuera del horario (ADR-107)', () => {
+  const oficina = {
+    laborable: true,
+    feriado: false,
+    permiso: false,
+    asignaciones: [
+      { rol: 'entrada_jornada', esperado: '08:40' },
+      { rol: 'salida_jornada', esperado: '18:30' },
+    ],
+  };
+
+  it('despues de la salida: hasta la ultima marca del celular, aunque el reloj marcara la salida antes', () => {
+    expect(horasFueraDelHorario(oficina, ['08:41:38', '18:54:07', '20:45:00'], ['20:45:00'], true)).toBe(2.25);
+  });
+
+  it('llegar temprano cuenta solo si las reglas lo dejan', () => {
+    expect(horasFueraDelHorario(oficina, ['07:10:00', '18:30:00'], ['07:10:00'], true)).toBe(0);
+    expect(horasFueraDelHorario(oficina, ['07:10:00', '18:30:00'], ['07:10:00'], false)).toBe(1.5);
+  });
+
+  it('un domingo sin turno: lo que hay entre las marcas, de a pares', () => {
+    const domingo = { laborable: false, feriado: false, permiso: false, asignaciones: [] };
+    expect(horasFueraDelHorario(domingo, ['10:00:00', '13:30:00'], ['10:00:00', '13:30:00'], true)).toBe(3.5);
+    expect(horasFueraDelHorario(domingo, ['10:00:00', '13:30:00', '15:00:00'], ['10:00:00', '13:30:00', '15:00:00'], true)).toBe(3.5);
   });
 });

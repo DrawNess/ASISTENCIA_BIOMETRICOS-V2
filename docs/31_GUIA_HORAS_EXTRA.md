@@ -38,6 +38,25 @@ fábrica entre paréntesis):
 
 Se puede pedir **menos** de lo que la app propone, nunca más.
 
+## Marcas del celular fuera del horario (ADR-107)
+
+Quien marca desde el celular **no pide** las horas de un día en que marcó
+fuera del horario: las revisa RR.HH.
+
+- **Qué cuenta como fuera del horario:** una marca del celular antes de la
+  entrada o después de la salida por más del mínimo de las reglas (30 min de
+  fábrica), o cualquier marca del celular en un día sin turno, feriado o con
+  permiso. El almuerzo no.
+- **Dónde:** Marcas de afuera → "Fuera del horario", por mes. Cada día
+  muestra las marcas (las de fuera del horario en naranja), el comentario y
+  las horas que salen con las reglas.
+- **Qué decide RR.HH.:** "Cuentan" (con las horas, que pueden ser otras que
+  las propuestas, hasta el tope) o "No cuentan". Las que cuentan quedan como
+  horas extra aprobadas y van a la planilla del mes con las demás.
+- **La persona no ve nada mientras tanto.** Cuando termina el mes le llega un
+  solo aviso: cuántas horas cuentan y cuántos días no. Hasta ese aviso, RR.HH.
+  puede cambiar lo decidido.
+
 ## Cuánto se paga
 
 - **Valor hora** = haber básico ÷ días del mes (30) ÷ horas de la jornada

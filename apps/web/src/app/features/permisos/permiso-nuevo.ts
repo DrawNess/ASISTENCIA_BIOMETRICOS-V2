@@ -68,7 +68,7 @@ interface HorarioDiaDto {
 const MAX_MINUTOS_POR_HORAS = 8 * 60;
 
 /** Como califica RRHH un permiso (al registrarlo por otra persona, o al aprobar). */
-const CALIFICACIONES = ['permiso_goce', 'permiso_sin_goce', 'licencia_medica', 'a_cuenta_vacacion', 'otro'];
+const CALIFICACIONES = ['permiso_goce', 'permiso_sin_goce', 'licencia_medica', 'a_cuenta_vacacion', 'compensacion', 'otro'];
 
 /** La pista de un permiso: de que se trata, solo orienta a RRHH (ADR-063). */
 export const PISTAS = [
@@ -94,6 +94,7 @@ const EXPLICACION: Record<string, string> = {
   permiso_goce: 'No descuenta vacaciones ni sueldo',
   permiso_sin_goce: 'Se descuenta del sueldo',
   licencia_medica: 'No descuenta vacaciones',
+  compensacion: 'Por un buen trabajo: no descuenta sueldo ni vacaciones',
   otro: 'No descuenta vacaciones',
 };
 

@@ -280,7 +280,7 @@ La web junta dos listas, ordena por `creado` desc y agrupa: En trámite (`solici
 ```ts
 interface PermisoDto {
   id: number;
-  tipo: 'permiso' | 'vacacion' | 'permiso_goce' | 'permiso_sin_goce' | 'licencia_medica' | 'a_cuenta_vacacion' | 'otro';
+  tipo: 'permiso' | 'vacacion' | 'permiso_goce' | 'permiso_sin_goce' | 'licencia_medica' | 'a_cuenta_vacacion' | 'compensacion' | 'otro';
   tipoPedido: 'permiso' | 'vacacion' | null;   // lo que pidió la persona antes de que RRHH calificara
   pista: 'salud' | 'tramite' | 'familiar' | 'personal' | null;
   fechaDesde: string; fechaHasta: string; medioDia: boolean;   // fechas @db.Date
@@ -463,7 +463,7 @@ La web muestra la pestaña si `rol !== 'trabajador'`, tiene `adelantos.aprobar` 
 | `solicitado` sin etapa 1 | — | 400 `No tiene jefe que lo apruebe: lo confirma RR.HH. (Confirmar)` |
 | `aprobado_jefe` | — | 400 `Ya está aprobado y vale: falta que RR.HH. lo confirme` (o `...y confirmado: falta la hoja firmada y que RR.HH. lo registre`); la app de RRHH no llega acá: dice que se hace en la web |
 
-**Confirmar (RRHH): `POST /permisos/:id/confirmar`** `{ calificacion?: 'permiso_goce' | 'permiso_sin_goce' | 'licencia_medica' | 'a_cuenta_vacacion' | 'otro' }` (ADR-100) · solo `permisos.gestionar`, nunca el suyo. Solo con el flujo completo: `aprobado_jefe`, o `solicitado` sin etapa 1 y sin visto bueno pendiente (ahí confirmar **es** la aprobación: pasa a `aprobado_jefe` y vale). En curso → 400 `Todavía está en curso: ...`; ya confirmado → 400 `Ya está confirmado: falta la hoja firmada y registrarlo`. Deja `confirmadoEn`/`confirmadoPor` (el estado sigue `aprobado_jefe`) y avisa al solicitante `permiso_confirmado` ("Firma tu hoja"); sin etapa 1, también `permiso_aviso`. La calificación se pide acá (antes, al registrar): la hoja que se firma ya sale con el tipo final.
+**Confirmar (RRHH): `POST /permisos/:id/confirmar`** `{ calificacion?: 'permiso_goce' | 'permiso_sin_goce' | 'licencia_medica' | 'a_cuenta_vacacion' | 'compensacion' | 'otro' }` (ADR-100; `compensacion` desde ADR-107: por un buen trabajo, se paga normal, también por horas) · solo `permisos.gestionar`, nunca el suyo. Solo con el flujo completo: `aprobado_jefe`, o `solicitado` sin etapa 1 y sin visto bueno pendiente (ahí confirmar **es** la aprobación: pasa a `aprobado_jefe` y vale). En curso → 400 `Todavía está en curso: ...`; ya confirmado → 400 `Ya está confirmado: falta la hoja firmada y registrarlo`. Deja `confirmadoEn`/`confirmadoPor` (el estado sigue `aprobado_jefe`) y avisa al solicitante `permiso_confirmado` ("Firma tu hoja"); sin etapa 1, también `permiso_aviso`. La calificación se pide acá (antes, al registrar): la hoja que se firma ya sale con el tipo final.
 
 **Hoja firmada: `PUT /permisos/:id/hoja-firmada`** `{ mime: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf', base64, nombre? }` (ADR-100) · quien pidió el permiso (o el empleado), o RRHH si la escaneó; solo `aprobado_jefe` confirmado (antes → 400 `La hoja se imprime y se envía cuando RR.HH. confirma el permiso`; registrado → 400 `Ya está registrado: la hoja quedó archivada`). Hasta 5 MB decodificados (400 `La hoja puede pesar hasta 5 MB`); otro tipo → 400 `La hoja tiene que ser una foto (JPG, PNG o WebP) o un PDF`. Reemplaza la anterior. `nombre` es el del archivo de la persona: se guarda recortado y con la extensión de lo que se guarda (una foto que la web pasó a JPG queda `.jpg`). Si en ese momento RRHH lo registra o lo rechaza → 400 `Esta solicitud ya fue resuelta` (no se pisa la hoja archivada). Si la envía el solicitante, avisa a RRHH `permiso_hoja_firmada`. Devuelve el permiso. La app manda la foto achicada (1600 px, calidad 80); la web achica las fotos igual y manda los PDF tal cual. **Ojo con nginx:** el cuerpo va en base64 (un 33 % más), así que `client_max_body_size` tiene que pasar de 1 MB.
 
@@ -757,6 +757,7 @@ Payload según quien la emite en la API; título y destino según `AVISOS` de `s
 | `hora_extra_pendiente` | Horas extra por aprobar | `horaExtraId, de, fecha, horas` | `/permisos` (bandeja) | `permisos.gestionar` (la app no aprueba: lo dice) |
 | `hora_extra_aprobada` | Horas extra aprobadas | `horaExtraId, fecha, horas` (las aprobadas) | `/permisos` | solicitante |
 | `hora_extra_rechazada` | Horas extra rechazadas | `horaExtraId, fecha, horas, motivo` | `/permisos` | solicitante |
+| `horas_fuera_horario` | Tus marcas fuera del horario | `mes, mesTexto, horas, cuentan: [{fecha, horas}], noCuentan: [fecha]` | `/permisos` | la persona, a fin de mes (ADR-107): lo que decidió RR.HH. de sus marcas del celular fuera del horario |
 | `cita_reservada` | Cita reservada | `eventoId, titulo, de, inicia` | `/agenda?evento={eventoId}` | dueño de la agenda de citas |
 | `evento_invitacion` | Invitacion a evento | `eventoId, titulo, de` | `/agenda?evento={eventoId}` | invitados |
 | `evento_actualizado` | Evento actualizado | `eventoId, titulo[, de]` | `/agenda?evento={eventoId}` | invitados |

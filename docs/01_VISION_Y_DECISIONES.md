@@ -5247,8 +5247,8 @@ esta haciendo en el lugar", y pidió mejorar el diseño de esa parte de la app.
 - **Obligatorio en la app (2.10):** sin ubicación, foto y comentario (de 3 a 300
   caracteres) no se activa el botón. Se guarda en `marca_movil.comentario`.
 - **Quién lo ve:** la persona y quien la revisa. En la web sale en la bandeja de Marcas
-  de afuera, en la ventana de la marca y en la ficha de la persona. No va al ERP y no se
-  borra a los 90 días con la foto.
+  de afuera, en la ventana de la marca y en la ficha de la persona. No se borra a los 90
+  días con la foto. Desde ADR-107 también va al ERP, en el control diario.
 - **En la API es opcional por ahora.** La app no tiene actualización forzosa, y exigirlo
   dejaría sin marcar a quien sigue con una versión anterior: el día puede quedar como
   falta. Si viene, se valida. Cuando todos tengan la 2.10, se vuelve obligatorio
@@ -5303,3 +5303,50 @@ al activarse el siguiente. También aprobó que el trabajador vea sus días acti
   autoriza al confirmar. Si no lo autoriza, lo rechaza, como cualquier solicitud.
 - **No cambia** el cálculo, lo que valida la solicitud, lo que se manda al ERP ni el
   finiquito. Las apps anteriores siguen diciendo "El saldo lo informa RR.HH.".
+
+## ADR-107 · Control diario al ERP, compensación y marcas fuera del horario (2026-11-07)
+
+**Contexto.** La sesión ERP armó RR.HH. → Asistencia → Control diario (contrato E8,
+`docs/ASISTENCIA_DIARIA.md` en el repo del ERP): el día de cada persona con todas sus
+marcas, tal como lo calcula la app. El usuario, el 07/11: que empiece en 8083; que la
+compensación pueda ser "de medio dia e incluso de horas"; que el comentario de cada
+marca vaya ("Si, que vaya"). Y pidió: "cuando se marque horas fuera de la oficina y
+fuera de el horario laboral se muestre y que se decida para contar si es hora extra o
+no. Esto solo lo decide RRHH pero no se entera el trabajador. El solo marca pero se le
+notifica ya tomada la decisión eso sera a final de mes si esa marca valdra o no."
+
+**Decisión.**
+- **Control diario (E8):** casilla propia en Configuración → Integraciones, sección 4,
+  apagada de fábrica. Cada 10 minutos el motor calcula los días de las fichas
+  vinculadas y activas, desde el primer día del mes anterior hasta ayer, y manda lo
+  nuevo o lo que cambió, en tandas de 200 (`erp_dia` guarda la huella de lo mandado).
+  Van todos los días, también descanso, feriado y permiso; lo que ya no va sale en
+  `removed`. Cada marca lleva su momento, lo que esperaba el horario, la sucursal y el
+  equipo (o "Fuera de la oficina" y el celular), la ubicación, las alertas, el
+  comentario (ADR-105) y la revisión; la rechazada va solo para mostrarse. No van la
+  foto, la IP ni el navegador. `verify` va vacío: la app solo guarda el código del
+  equipo. Si la persona tiene dos fichas, va una sola fila con las marcas de las dos.
+  La Attendance de la fase 3, los descuentos y la planilla no cambian.
+- **Compensación:** un tipo de permiso nuevo (`compensacion`) que solo pone RR.HH., al
+  registrar por otra persona o al calificar un permiso. Es por un buen trabajo y se paga
+  normal: no descuenta sueldo ni vacaciones. Puede ser de día entero, medio día o por
+  horas, con lo de ADR-096. Al ERP va como licencia "Permiso con goce" (la descripción
+  empieza con "Compensación:") y en el control diario con `compensation: true` y, si es
+  de medio día o por horas, el tramo en `partial_leave`.
+- **Marcas del celular fuera del horario:** las que caen antes de la entrada o después
+  de la salida por más del mínimo de las reglas de horas extra (30 minutos de fábrica),
+  o en un día sin turno, feriado o con permiso. Se ven en Marcas de afuera → "Fuera del
+  horario", por mes, con lo que se podría contar según las reglas. RR.HH. decide por
+  día: "Cuentan" (horas extra aprobadas, origen `fuera_horario`, que van a la planilla
+  con lo demás) o "No cuentan" (rechazadas). La marca sigue valiendo para la asistencia
+  en los dos casos.
+- **El trabajador no se entera hasta fin de mes:** no ve esas decisiones en su lista,
+  ni en el detalle, ni en los días para pedir; esos días no los puede pedir ("las
+  revisa RR.HH."). Cuando el mes terminó, de 08:00 a 20:00, le llega un solo aviso por
+  mes (`horas_fuera_horario`) con cuántas horas cuentan y cuántos días no. Lo decidido
+  después sobre un mes cerrado se avisa en la hora siguiente. Hasta el aviso, RR.HH.
+  puede cambiar la decisión; después, no.
+- **Lo que la persona pidió por su cuenta** antes de esto sigue en la bandeja de horas
+  extra y no aparece en "Fuera del horario".
+- **Arreglo de paso:** con "Solo después de la salida" apagado, las horas de más de un
+  día se calculaban llamándose a sí mismas sin fin; ahora usan `extrasHoras`.

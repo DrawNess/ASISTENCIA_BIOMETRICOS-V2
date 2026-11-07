@@ -27,6 +27,7 @@ import {
 import { ErpColaService, type TipoEnvio } from './erp-cola.service';
 import { ErpMarcasService } from './erp-marcas.service';
 import { ErpAsistenciaService } from './erp-asistencia.service';
+import { ErpDiarioService } from './erp-diario.service';
 import { ErpPermisosService } from './erp-permisos.service';
 import { ErpVacacionesService } from './erp-vacaciones.service';
 import { ErpControlService } from './erp-control.service';
@@ -137,6 +138,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     private readonly cola: ErpColaService,
     private readonly marcas: ErpMarcasService,
     private readonly asistencia: ErpAsistenciaService,
+    private readonly diario: ErpDiarioService,
     private readonly permisosErp: ErpPermisosService,
     private readonly vacacionesErp: ErpVacacionesService,
     private readonly control: ErpControlService,
@@ -185,6 +187,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       permisos: a.permisos,
       vacaciones: a.vacaciones,
       adelantos: a.adelantos,
+      diario: a.diario,
       ultimaAutomatica: (ultima?.valor ?? null) as
         | { cuando: string; ok: boolean; fichasCambiadas?: number; bajas?: number; error?: string }
         | null,
@@ -202,6 +205,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       permisos?: boolean;
       vacaciones?: boolean;
       adelantos?: boolean;
+      diario?: boolean;
     },
   ) {
     const previo = await this.ajuste(u.empresaId);
@@ -214,6 +218,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       permisos: input.permisos ?? previo.permisos,
       vacaciones: input.vacaciones ?? previo.vacaciones,
       adelantos: input.adelantos ?? previo.adelantos,
+      diario: input.diario ?? previo.diario,
     };
     if (nuevo.activa && !this.erp.configurado) {
       throw new BadRequestException('Falta la direccion o la clave del ERP en el servidor');
@@ -238,6 +243,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     await this.auditar(u, 'integracion.configurar', 'ajuste', CLAVE_AJUSTE_ERP, previo, nuevo);
     if (nuevo.activa && nuevo.marcas) void this.marcas.tick();
     if (nuevo.activa && nuevo.asistencia) void this.asistencia.tick();
+    if (nuevo.activa && nuevo.diario) void this.diario.tick();
     if (nuevo.activa && nuevo.permisos) void this.permisosErp.tick();
     if (nuevo.activa && nuevo.vacaciones) void this.vacacionesErp.tick();
     return this.estado(u.empresaId);
@@ -872,6 +878,16 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
   async reintentarAsistencia(u: UsuarioSesion) {
     const n = await this.asistencia.reintentar(u.empresaId);
     if (n) await this.auditar(u, 'erp.reintentar_asistencia', 'erp_asistencia', null, null, { cantidad: n });
+    return { reintentados: n };
+  }
+
+  resumenDiario(u: UsuarioSesion, calcular: boolean) {
+    return this.diario.resumen(u.empresaId, calcular);
+  }
+
+  async reintentarDiario(u: UsuarioSesion) {
+    const n = await this.diario.reintentar(u.empresaId);
+    if (n) await this.auditar(u, 'erp.reintentar_diario', 'erp_dia', null, null, { cantidad: n });
     return { reintentados: n };
   }
 

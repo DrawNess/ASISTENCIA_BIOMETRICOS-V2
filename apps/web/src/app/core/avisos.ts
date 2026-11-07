@@ -37,6 +37,9 @@ export interface NotifPayload {
   prestamo?: boolean;
   boleta?: string | null;
   documento?: string | null;
+  /** Lo que decidio RR.HH. de las marcas del celular fuera del horario (ADR-107). */
+  cuentan?: Array<{ fecha: string; horas: number }>;
+  noCuentan?: string[];
   /** Marcas fuera de la oficina y celulares (ADR-066). */
   marcaId?: number;
   celularId?: number;
@@ -234,6 +237,20 @@ const AVISOS: Record<
     titulo: 'Horas extra aprobadas',
     detalle: (p) =>
       `RR.HH. aprobó ${horasDe(p.horas)} del ${diaDe(p.fecha)}: van a la planilla del mes.`,
+    ruta: '/permisos',
+  },
+  // Lo que decidio RR.HH. de las marcas del celular fuera del horario, a fin de mes (ADR-107).
+  horas_fuera_horario: {
+    titulo: 'Tus marcas fuera del horario',
+    detalle: (p) => {
+      const cuentan = Array.isArray(p.cuentan) ? p.cuentan.length : 0;
+      const noCuentan = Array.isArray(p.noCuentan) ? p.noCuentan.length : 0;
+      const dias = (n: number) => `${n} ${n === 1 ? 'día' : 'días'}`;
+      const mes = typeof p.mesTexto === 'string' ? p.mesTexto : 'el mes pasado';
+      return cuentan
+        ? `De ${mes}: cuentan como horas extra ${horasDe(p.horas)} (${dias(cuentan)})${noCuentan ? `; ${dias(noCuentan)} no ${noCuentan === 1 ? 'cuenta' : 'cuentan'}` : ''}. Van a tu boleta.`
+        : `De ${mes}: RR.HH. revisó tus marcas fuera del horario y no cuentan como horas extra.`;
+    },
     ruta: '/permisos',
   },
   hora_extra_rechazada: {

@@ -28,11 +28,11 @@ const HORA = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora invalida (HH:MM
 const MITAD = z.enum(['manana', 'tarde']);
 
 /** Lo que RRHH elige al calificar un permiso (ADR-063). */
-const CALIFICACIONES = ['permiso_goce', 'permiso_sin_goce', 'licencia_medica', 'a_cuenta_vacacion', 'otro'] as const;
+const CALIFICACIONES = ['permiso_goce', 'permiso_sin_goce', 'licencia_medica', 'a_cuenta_vacacion', 'compensacion', 'otro'] as const;
 
 const solicitudSchema = z.object({
   /** La persona pide 'permiso' o 'vacacion'; los demas tipos los pone RRHH (ADR-063). */
-  tipo: z.enum(['permiso', 'vacacion', 'licencia_medica', 'permiso_goce', 'permiso_sin_goce', 'otro', 'a_cuenta_vacacion']),
+  tipo: z.enum(['permiso', 'vacacion', 'licencia_medica', 'permiso_goce', 'permiso_sin_goce', 'otro', 'a_cuenta_vacacion', 'compensacion']),
   /** De que se trata el permiso, para orientar a RRHH. */
   pista: z.enum(['salud', 'tramite', 'familiar', 'personal']).optional(),
   fechaDesde: FECHA,
@@ -93,7 +93,7 @@ const mensajeSchema = z.object({
 /** RRHH corrige la solicitud; la razon es obligatoria porque se imprime. */
 const correccionSchema = z
   .object({
-    tipo: z.enum(['vacacion', 'licencia_medica', 'permiso_goce', 'permiso_sin_goce', 'otro', 'a_cuenta_vacacion']).optional(),
+    tipo: z.enum(['vacacion', 'licencia_medica', 'permiso_goce', 'permiso_sin_goce', 'otro', 'a_cuenta_vacacion', 'compensacion']).optional(),
     fechaDesde: FECHA.optional(),
     fechaHasta: FECHA.optional(),
     medioDia: z.boolean().optional(),
@@ -130,7 +130,7 @@ const historialSchema = z.object({
     .enum(['solicitado', 'aprobado_jefe', 'aprobado', 'rechazado', 'cancelado'])
     .optional(),
   tipo: z
-    .enum(['vacacion', 'licencia_medica', 'permiso_goce', 'permiso_sin_goce', 'otro'])
+    .enum(['vacacion', 'licencia_medica', 'permiso_goce', 'permiso_sin_goce', 'compensacion', 'otro'])
     .optional(),
   empleadoId: z.coerce.number().int().positive().optional(),
   areaId: z.coerce.number().int().positive().optional(),

@@ -51,7 +51,7 @@ export interface HistorialFiltros {
 }
 
 /** Lo que RRHH puede elegir al calificar un permiso (ADR-063). */
-export type Calificacion = 'permiso_goce' | 'permiso_sin_goce' | 'licencia_medica' | 'a_cuenta_vacacion' | 'otro';
+export type Calificacion = 'permiso_goce' | 'permiso_sin_goce' | 'licencia_medica' | 'a_cuenta_vacacion' | 'compensacion' | 'otro';
 
 export interface SolicitudInput {
   tipo: TipoPermiso;
@@ -220,7 +220,7 @@ export class PermisosService {
       throw new BadRequestException('Pide un permiso o una vacación: si es con goce, sin goce o licencia médica lo decide RR.HH. al aprobar');
     }
     if (altaDirecta && input.tipo === 'permiso') {
-      throw new BadRequestException('Al registrar por otra persona, elige el tipo: con goce, sin goce, licencia médica, a cuenta de vacación u otro');
+      throw new BadRequestException('Al registrar por otra persona, elige el tipo: con goce, sin goce, licencia médica, a cuenta de vacación, compensación u otro');
     }
     const duracion = await this.duracion(u.empresaId, empleadoId, input.tipo, input.fechaDesde, input.fechaHasta, input);
     let avisosVacacion: string[] = [];
@@ -760,12 +760,12 @@ export class PermisosService {
     }
     if (!calificacion) {
       if (permiso.tipo === 'permiso') {
-        throw new BadRequestException('Califica el permiso antes de confirmarlo: con goce, sin goce, licencia médica, a cuenta de vacación u otro');
+        throw new BadRequestException('Califica el permiso antes de confirmarlo: con goce, sin goce, licencia médica, a cuenta de vacación, compensación u otro');
       }
       return permiso.tipo;
     }
     if (calificacion === 'a_cuenta_vacacion' && permiso.horaDesde) {
-      throw new BadRequestException('Un permiso por horas no va a cuenta de vacación: elige con goce, sin goce, licencia médica u otro');
+      throw new BadRequestException('Un permiso por horas no va a cuenta de vacación: elige con goce, sin goce, licencia médica, compensación u otro');
     }
     if (calificacion === 'a_cuenta_vacacion' && permiso.tipo !== 'a_cuenta_vacacion') {
       const previa = await this.vacaciones.previa(u, {

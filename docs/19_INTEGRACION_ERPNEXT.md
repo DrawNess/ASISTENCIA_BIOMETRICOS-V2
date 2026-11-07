@@ -286,6 +286,16 @@ ADR-048)
   cuenta como faltas, en la app y en el ERP. Hay que recuperar esas marcas o
   cargar los permisos (en dev, LLOJETA en enero de 2026).
 
+**Fase 3b: control diario** (hecha, ADR-107, contrato E8)
+- **El día de cada persona con todas sus marcas** va a RR.HH. → Asistencia →
+  Control diario del ERP: horario, cada marca con su momento, equipo o celular
+  (ubicación, alertas, comentario y revisión), atrasos, horas, y si el día es
+  una compensación. Van también descanso, feriado y permiso.
+- **Desde y hasta:** del primer día del mes anterior hasta ayer; lo de antes
+  queda como se mandó. Lo que cambia se manda de nuevo y lo que ya no va sale
+  en `removed`.
+- **Casilla propia** en la sección 4 de Integraciones, apagada de fábrica.
+
 **Fase 4: permisos y vacaciones**
 - **4a (hecha, ADR-051):**
   - **Cada permiso aprobado** va como Leave Application aprobada, con uno de

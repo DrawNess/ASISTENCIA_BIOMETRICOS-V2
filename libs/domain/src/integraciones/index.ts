@@ -7,3 +7,4 @@ export * from './erp-planilla';
 export * from './erp-expediente';
 export * from './erp-vacaciones';
 export * from './erp-sensibles';
+export * from './erp-diario';

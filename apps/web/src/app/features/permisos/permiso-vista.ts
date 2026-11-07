@@ -29,6 +29,8 @@ const ESTILO_TIPO: Record<string, EstiloTipo> = {
   permiso_sin_goce: { nombre: 'Permiso sin goce', icono: 'pi-minus-circle', fondo: '#ffebd6', color: '#a34a00' },
   permiso_goce: { nombre: 'Permiso con goce', icono: 'pi-check-circle', fondo: '#ddf3dd', color: '#2e7d32' },
   licencia_medica: { nombre: 'Licencia médica', icono: 'pi-heart', fondo: '#fdecec', color: '#b3261e' },
+  // Por un buen trabajo (ADR-107): se paga normal.
+  compensacion: { nombre: 'Compensación', icono: 'pi-star', fondo: '#fff3d6', color: '#8a5a00' },
   otro: { nombre: 'Otro permiso', icono: 'pi-file', fondo: '#f1f3f7', color: '#44506b' },
   // Sin calificar (ADR-063): lo pidio la persona; RRHH elige el tipo al aprobar.
   permiso: { nombre: 'Permiso', icono: 'pi-briefcase', fondo: '#e8eefc', color: '#2c4a8f' },
@@ -203,6 +205,7 @@ export const NOMBRE_TIPO: Record<string, string> = {
   permiso_sin_goce: 'Permiso sin goce de haber',
   a_cuenta_vacacion: 'A cuenta de vacación',
   licencia_medica: 'Licencia médica',
+  compensacion: 'Compensación',
   otro: 'Otro',
   permiso: 'Permiso (por calificar)',
 };

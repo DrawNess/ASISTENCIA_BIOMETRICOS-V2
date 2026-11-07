@@ -1,5 +1,5 @@
 import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
-import { CAMPOS_CONTACTO_ERP, CAMPOS_ERP_SENSIBLES, conValorEnErp, type CampoContactoErp, type ContactoErp } from '@asistencia/domain';
+import { CAMPOS_CONTACTO_ERP, CAMPOS_ERP_SENSIBLES, conValorEnErp, type CampoContactoErp, type ContactoErp, type DiaDiarioErp } from '@asistencia/domain';
 import { config } from '../config';
 
 /**
@@ -61,6 +61,15 @@ const CAMPOS_PLANILLA = [
 const ESPERA_MS = 15_000;
 /** Una tanda de 100 marcas corre las validaciones del ERP una por una: se le da mas tiempo. */
 const ESPERA_TANDA_MS = 90_000;
+
+/** Lo que responde el control diario (contrato E8): una fila mala vuelve en `errors` y no frena a las demas. */
+export interface RespuestaDiarioErp {
+  created: number;
+  updated: number;
+  unchanged: number;
+  removed: number;
+  errors: Array<{ employee: string; attendance_date: string; error: string }>;
+}
 
 /** Una boleta de pago del ERP (Salary Slip), con lo que muestra el historial de pagos. */
 export interface BoletaErp {
@@ -617,6 +626,27 @@ export class ErpnextCliente {
         { metodo: 'POST', cuerpo: { year: anio, month: mes, hours: horas } },
       );
       return r.message ?? {};
+    } catch (e) {
+      if (sinMetodo(e)) return null;
+      throw e;
+    }
+  }
+
+  /**
+   * El control diario (contrato E8, ADR-107,
+   * `gemmatex_inventory.rrhh.attendance_days.integration_days`): hasta 200 dias
+   * por envio y los que ya no van. Reenviar lo mismo no cambia nada en el ERP.
+   * null si ese ERP no tiene el metodo.
+   */
+  async mandarDiario(days: DiaDiarioErp[], removed: Array<{ employee: string; attendance_date: string }>): Promise<RespuestaDiarioErp | null> {
+    try {
+      const r = await this.pedir<{ message: RespuestaDiarioErp | null }>(
+        '/api/method/gemmatex_inventory.rrhh.attendance_days.integration_days',
+        undefined,
+        { metodo: 'POST', cuerpo: { days, removed } },
+        ESPERA_TANDA_MS,
+      );
+      return { created: 0, updated: 0, unchanged: 0, removed: 0, errors: [], ...r.message };
     } catch (e) {
       if (sinMetodo(e)) return null;
       throw e;

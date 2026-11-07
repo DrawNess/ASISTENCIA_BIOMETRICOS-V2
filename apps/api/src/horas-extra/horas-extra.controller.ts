@@ -32,6 +32,13 @@ const aprobarSchema = z.object({
   nota: z.string().trim().max(500).optional(),
 });
 const rechazoSchema = z.object({ motivo: z.string().trim().min(3, 'Escribe por qué se rechaza').max(500) });
+const decisionSchema = z.object({
+  empleadoId: z.number().int().positive(),
+  fecha: FECHA,
+  cuenta: z.boolean(),
+  horas: z.number().positive('Las horas tienen que ser más de cero').max(24).optional(),
+  nota: z.string().trim().max(500).optional(),
+});
 const filtroSchema = z.object({
   estado: z.enum(['pendiente', 'solicitada', 'aprobada_jefe', 'aprobada', 'rechazada', 'cancelada']).optional(),
   mes: MES.optional(),
@@ -92,6 +99,22 @@ export class HorasExtraController {
     const m = mes ? MES.safeParse(mes) : null;
     if (m && !m.success) throw new BadRequestException(m.error.issues[0]?.message);
     return this.horas.bandejaJefe(u, m?.success ? m.data : undefined);
+  }
+
+  /** RRHH: los dias del mes con marcas del celular fuera del horario, para decidir si cuentan (ADR-107). */
+  @Get('fuera-horario')
+  @Permiso('permisos.gestionar')
+  fueraDeHorario(@UsuarioActual() u: UsuarioSesion, @Query('mes') mes?: string) {
+    const m = MES.safeParse(mes);
+    if (!m.success) throw new BadRequestException(m.error.issues[0]?.message);
+    return this.horas.fueraDeHorario(u, m.data);
+  }
+
+  @Post('fuera-horario')
+  @HttpCode(200)
+  @Permiso('permisos.gestionar')
+  decidirFueraDeHorario(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    return this.horas.decidirFueraDeHorario(u, parse(decisionSchema, body));
   }
 
   @Get(':id')

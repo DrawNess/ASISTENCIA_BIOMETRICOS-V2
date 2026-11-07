@@ -150,6 +150,8 @@ export const TIPOS_PERMISO = [
   { label: 'Vacacion', value: 'vacacion' },
   { label: 'Permiso a cuenta de vacacion', value: 'a_cuenta_vacacion' },
   { label: 'Licencia medica', value: 'licencia_medica' },
+  // Por un buen trabajo, solo la pone RRHH (ADR-107).
+  { label: 'Compensación', value: 'compensacion' },
   { label: 'Otro', value: 'otro' },
   // Lo pide la persona; RRHH lo califica al aprobar (ADR-063).
   { label: 'Permiso (por calificar)', value: 'permiso' },

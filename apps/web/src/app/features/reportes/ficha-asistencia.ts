@@ -30,6 +30,8 @@ const CLASE_TIPO: Record<string, string> = {
   vacacion: 'vacacion',
   a_cuenta_vacacion: 'acuenta',
   permiso_goce: 'goce',
+  // Se paga normal (ADR-107): el mismo color que el permiso con goce.
+  compensacion: 'goce',
   permiso_sin_goce: 'singoce',
   licencia_medica: 'licencia',
 };

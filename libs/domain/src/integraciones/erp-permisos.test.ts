@@ -10,6 +10,13 @@ describe('tipoLicenciaErp', () => {
     expect(tipoLicenciaErp('licencia_medica')).toBe('Licencia médica');
     expect(tipoLicenciaErp('otro')).toBe('Otro permiso');
   });
+
+  it('la compensación se paga normal: va como permiso con goce y lo dice en la descripción (ADR-107)', () => {
+    expect(tipoLicenciaErp('compensacion')).toBe('Permiso con goce');
+    const l = licenciaParaErp({ id: 7, tipo: 'compensacion', fechaDesde: '2026-11-10', fechaHasta: '2026-11-10', medioDia: true, motivo: 'Cierre de inventario', aprobado: '2026-11-07' });
+    expect(l).toMatchObject({ leave_type: 'Permiso con goce', half_day: 1, half_day_date: '2026-11-10' });
+    expect(l.description).toBe('Compensación: Cierre de inventario · Permiso 7 de la app de asistencia');
+  });
 });
 
 describe('licenciaParaErp', () => {

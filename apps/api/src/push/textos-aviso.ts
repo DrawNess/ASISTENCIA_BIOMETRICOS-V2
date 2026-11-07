@@ -19,6 +19,7 @@ const TIPOS_PERMISO: Record<string, string> = {
   permiso_sin_goce: 'Permiso sin goce',
   licencia_medica: 'Licencia médica',
   a_cuenta_vacacion: 'A cuenta de vacación',
+  compensacion: 'Compensación',
   otro: 'Otro',
 };
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -160,6 +161,20 @@ export function textoDeAviso(plantilla: string, payload: unknown): TextoAviso {
       return t('Horas extra autorizadas por tu jefe', `Tu jefe autorizó ${horas} del ${fecha ? diaMes(fecha) : 'día que pediste'}. Ahora las aprueba RR.HH.`, permisos);
     case 'hora_extra_aprobada':
       return t('Horas extra aprobadas', `RR.HH. aprobó ${horas} del ${fecha ? diaMes(fecha) : 'día que pediste'}. Van a tu boleta del mes.`, permisos);
+    case 'horas_fuera_horario': {
+      // Lo que decidio RR.HH. de las marcas del celular fuera del horario, a fin de mes (ADR-107).
+      const cuentan = Array.isArray(p['cuentan']) ? p['cuentan'].length : 0;
+      const noCuentan = Array.isArray(p['noCuentan']) ? p['noCuentan'].length : 0;
+      const dias = (n: number) => `${n} ${n === 1 ? 'día' : 'días'}`;
+      const mes = s('mesTexto') ?? 'el mes pasado';
+      return t(
+        'Tus marcas fuera del horario',
+        cuentan
+          ? `De ${mes}: cuentan como horas extra ${horas} (${dias(cuentan)})${noCuentan ? `; ${dias(noCuentan)} no ${noCuentan === 1 ? 'cuenta' : 'cuentan'}` : ''}. Van a tu boleta.`
+          : `De ${mes}: RR.HH. revisó tus marcas fuera del horario y no cuentan como horas extra.`,
+        permisos,
+      );
+    }
     case 'hora_extra_rechazada':
       return t('Horas extra rechazadas', `RR.HH. no aprobó las horas del ${fecha ? diaMes(fecha) : 'día que pediste'}${s('motivo') ? `: "${s('motivo')}"` : '.'}`, permisos);
     case 'tarea_asignada':

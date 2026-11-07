@@ -21,6 +21,7 @@ interface EstadoErp {
   permisos: boolean;
   vacaciones: boolean;
   adelantos: boolean;
+  diario: boolean;
   ultimaAutomatica: { cuando: string; ok: boolean; fichasCambiadas?: number; bajas?: number; error?: string } | null;
 }
 
@@ -133,6 +134,25 @@ interface MarcasErp {
     borradas: number;
     enCurso: boolean;
   };
+}
+
+/** GET /integraciones/erpnext/diario: el control diario (contrato E8, ADR-107). */
+interface DiarioErp {
+  enErp: number;
+  errores: number;
+  motivos: Array<{ motivo: string | null; cantidad: number }>;
+  plan: {
+    calculado: string;
+    desde: string;
+    hasta: string;
+    ultimaMarca: string | null;
+    recortado: boolean;
+    dias: number;
+    porMandar: number;
+    porCambiar: number;
+    porQuitar: number;
+  } | null;
+  trabajador: AsistenciaErp['trabajador'];
 }
 
 interface AsistenciaErp {
@@ -333,6 +353,13 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     const t = this.asistencia()?.trabajador;
     return t && t.total ? Math.min(100, Math.round((t.hechas / t.total) * 100)) : 0;
   });
+  readonly diario = signal<DiarioErp | null>(null);
+  readonly cargandoDiario = signal(false);
+  private refrescoDiario: ReturnType<typeof setTimeout> | null = null;
+  readonly avanceDiario = computed(() => {
+    const t = this.diario()?.trabajador;
+    return t && t.total ? Math.min(100, Math.round((t.hechas / t.total) * 100)) : 0;
+  });
 
   /** Avance de las marcas: cuantas estan en el ERP de las que tienen que estar (0 a 100). */
   readonly avanceMarcas = computed(() => {
@@ -391,6 +418,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     if (this.refresco) clearTimeout(this.refresco);
     if (this.refrescoAsistencia) clearTimeout(this.refrescoAsistencia);
+    if (this.refrescoDiario) clearTimeout(this.refrescoDiario);
   }
 
   async cargar(): Promise<void> {
@@ -403,6 +431,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
           this.cargarEnvios(),
           this.cargarMarcas(),
           this.cargarAsistencia(),
+          this.cargarDiario(),
           this.cargarPermisos(),
           this.cargarVacaciones(),
           this.cargarControl(),
@@ -437,6 +466,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     permisos?: boolean;
     vacaciones?: boolean;
     adelantos?: boolean;
+    diario?: boolean;
   }): Promise<void> {
     this.guardando.set(true);
     try {
@@ -469,6 +499,13 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
           severity: 'success',
           summary: cambio.asistencia ? 'Días al ERP prendido' : 'Días al ERP apagado',
           detail: cambio.asistencia ? 'Se mandan los días calculados hasta ayer' : 'No se manda ni se anula nada en el ERP',
+        });
+      }
+      if (cambio.diario !== undefined) {
+        this.toast.add({
+          severity: 'success',
+          summary: cambio.diario ? 'Control diario al ERP prendido' : 'Control diario al ERP apagado',
+          detail: cambio.diario ? 'Va cada día con sus marcas, desde el mes anterior hasta ayer' : 'No se manda ni se quita nada en el ERP',
         });
       }
       // "Prender todo" de Solicitudes al ERP (ADR-065): un solo aviso, no tres.
@@ -508,6 +545,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
       if (cambio.vacaciones !== undefined || cambio.activa !== undefined) setTimeout(() => void this.cargarVacaciones(), 1500);
       if (cambio.marcas !== undefined || cambio.activa !== undefined) await this.cargarMarcas();
       if (cambio.asistencia !== undefined || cambio.activa !== undefined) await this.cargarAsistencia();
+      if (cambio.diario !== undefined || cambio.activa !== undefined) await this.cargarDiario();
       if (cambio.compania !== undefined) await this.cargar();
     } catch (e) {
       this.error(e, 'No se pudo guardar');
@@ -777,6 +815,56 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
       const r = await this.api.post<{ reintentados: number }>('/integraciones/erpnext/asistencia/reintentar', {});
       this.toast.add({ severity: 'success', summary: `${r.reintentados} ${r.reintentados === 1 ? 'día' : 'días'} otra vez en camino` });
       setTimeout(() => void this.cargarAsistencia(), 2000);
+    } catch (e) {
+      this.error(e, 'No se pudo reintentar');
+    }
+  }
+
+  // ---------- control diario al ERP (E8, ADR-107) ----------
+
+  /** `calcular`: corre el motor ahora para ver cuantos dias irian (tarda unos segundos). */
+  async cargarDiario(calcular = false): Promise<void> {
+    if (this.refrescoDiario) clearTimeout(this.refrescoDiario);
+    this.cargandoDiario.set(true);
+    try {
+      const d = await this.api.get<DiarioErp>('/integraciones/erpnext/diario', calcular ? { calcular: 1 } : undefined);
+      this.diario.set(d);
+      if (d.trabajador.enCurso) this.refrescoDiario = setTimeout(() => void this.cargarDiario(), 5000);
+    } catch (e) {
+      this.error(e, 'No se pudo leer el estado del control diario');
+    } finally {
+      this.cargandoDiario.set(false);
+    }
+  }
+
+  async cambiarDiario(prender: boolean): Promise<void> {
+    if (!prender) {
+      void this.guardar({ diario: false });
+      return;
+    }
+    // Se calcula antes, para decir cuantos dias van.
+    await this.cargarDiario(true);
+    const p = this.diario()?.plan;
+    this.confirmar.confirm({
+      header: 'Mandar el control diario al ERP',
+      message: p
+        ? `Van ${this.num(p.porMandar + p.porCambiar)} días, del ${p.desde} al ${p.hasta}, cada uno con sus marcas. En el ERP se ven en RR.HH. → Asistencia → Control diario; la asistencia, los descuentos y la planilla no cambian. Después, cada día se manda al terminar, y de nuevo si cambia.`
+        : 'Se manda cada día con sus marcas, desde el primer día del mes anterior hasta ayer.',
+      acceptLabel: 'Mandar',
+      rejectLabel: 'Volver',
+      accept: async () => {
+        await this.guardar({ diario: true });
+        setTimeout(() => void this.cargarDiario(), 2000);
+      },
+      reject: () => this.estado.update((e) => (e ? { ...e } : e)),
+    });
+  }
+
+  async reintentarDiario(): Promise<void> {
+    try {
+      const r = await this.api.post<{ reintentados: number }>('/integraciones/erpnext/diario/reintentar', {});
+      this.toast.add({ severity: 'success', summary: `${r.reintentados} ${r.reintentados === 1 ? 'día' : 'días'} otra vez en camino` });
+      setTimeout(() => void this.cargarDiario(), 2000);
     } catch (e) {
       this.error(e, 'No se pudo reintentar');
     }

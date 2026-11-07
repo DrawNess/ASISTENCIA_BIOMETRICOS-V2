@@ -923,7 +923,7 @@ export class PermisoDetalle implements OnInit {
 
   abrirAprobacion(): void {
     const t = this.permiso()?.tipo ?? '';
-    this.calificacion.set(['permiso_goce', 'permiso_sin_goce', 'licencia_medica', 'a_cuenta_vacacion', 'otro'].includes(t) ? t : null);
+    this.calificacion.set(['permiso_goce', 'permiso_sin_goce', 'licencia_medica', 'a_cuenta_vacacion', 'compensacion', 'otro'].includes(t) ? t : null);
     this.hojaFirmada.set(false);
     this.confirmandoAprobacion.set(true);
   }

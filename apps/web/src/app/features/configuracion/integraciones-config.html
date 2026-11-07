@@ -603,6 +603,112 @@
           </table>
         }
       }
+
+      <!-- Control diario (contrato E8, ADR-107) -->
+      <div class="border-gx-border-soft mt-5 border-t pt-4">
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="min-w-0 flex-1">
+            <h3 class="text-gx-heading text-base font-bold">Control diario</h3>
+            <p class="text-gx-muted mt-1 text-sm">
+              El día de cada persona tal como lo calcula la app, con todas sus marcas: el horario, cada marca en su momento, el
+              equipo o el celular (con la ubicación, las alertas, el comentario y la revisión), los atrasos y las horas. Van
+              también los días de descanso, feriado y permiso, y si el día es una compensación. En el ERP se ve en RR.HH. →
+              Asistencia → Control diario, y no cambia la asistencia, los descuentos ni la planilla. Va desde el primer día del
+              mes anterior hasta ayer; lo de antes queda como se mandó.
+            </p>
+          </div>
+          <p-button
+            label="Calcular"
+            icon="pi pi-calculator"
+            severity="secondary"
+            [text]="true"
+            [loading]="cargandoDiario()"
+            (onClick)="cargarDiario(true)"
+          />
+          @if (diario()?.errores) {
+            <p-button label="Reintentar" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="reintentarDiario()" />
+          }
+        </div>
+
+        @if (e) {
+          <label class="border-gx-border-soft mt-3 flex items-center gap-2 rounded-lg border px-3 py-2">
+            <p-checkbox
+              [binary]="true"
+              inputId="erp-diario"
+              [ngModel]="e.diario"
+              [disabled]="guardando() || cargandoDiario() || !e.activa"
+              (ngModelChange)="cambiarDiario($event)"
+            />
+            <span class="text-sm font-semibold">Mandar el control diario al ERP</span>
+            <span class="text-gx-muted text-xs">{{ e.activa ? '· Se revisa cada 10 minutos.' : '· Con la integración prendida.' }}</span>
+          </label>
+        }
+
+        @if (diario(); as d) {
+          <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+            <span><b>{{ num(d.enErp) }}</b> días en el ERP</span>
+            @if (d.plan; as p) {
+              <span class="text-gx-muted">de {{ num(p.dias) }} calculados</span>
+              <span class="text-gx-muted">{{ num(p.porMandar) }} por mandar</span>
+              @if (p.porCambiar) {
+                <span class="text-gx-muted">{{ num(p.porCambiar) }} por cambiar</span>
+              }
+              @if (p.porQuitar) {
+                <span class="text-gx-muted">{{ num(p.porQuitar) }} por quitar</span>
+              }
+            }
+            <span [class.text-gx-danger]="d.errores" [class.font-semibold]="d.errores">{{ num(d.errores) }} con error</span>
+          </div>
+          @if (d.plan; as p) {
+            <p class="text-gx-muted mt-1 text-xs">Calculado a las {{ p.calculado | date: 'HH:mm' }}, del {{ p.desde }} al {{ p.hasta }}.</p>
+            @if (p.recortado) {
+              <p class="text-gx-warn mt-1 text-xs font-semibold">
+                La última marca recibida es del {{ p.ultimaMarca }}: los días siguientes esperan a que lleguen marcas.
+              </p>
+            }
+          } @else {
+            <p class="text-gx-muted mt-1 text-xs">"Calcular" corre el motor y muestra cuántos días irían, sin mandar nada.</p>
+          }
+          @if (d.trabajador.enCurso && d.trabajador.total) {
+            <div
+              class="bg-gx-border-soft mt-2 h-2 overflow-hidden rounded-full"
+              role="progressbar"
+              aria-label="Control diario al ERP"
+              [attr.aria-valuenow]="avanceDiario()"
+              aria-valuemin="0"
+              aria-valuemax="100"
+            >
+              <div class="bg-gx-primary h-full rounded-full transition-all" [style.width.%]="avanceDiario()"></div>
+            </div>
+            <p class="text-gx-muted mt-2 text-xs">
+              Mandando… {{ num(d.trabajador.hechas) }} de {{ num(d.trabajador.total) }}; el avance se actualiza solo.
+            </p>
+          }
+          @if (d.trabajador.pausaHasta) {
+            <p class="text-gx-danger mt-2 text-xs font-semibold">
+              Se vuelve a probar a las {{ d.trabajador.pausaHasta | date: 'HH:mm' }} ({{ d.trabajador.ultimoError }}).
+            </p>
+          }
+          @if (d.motivos.length) {
+            <table class="mt-3 w-full text-sm">
+              <thead>
+                <tr class="text-gx-muted border-gx-border-soft border-b text-left text-xs">
+                  <th class="py-2 pr-3 font-semibold">El ERP no aceptó</th>
+                  <th class="py-2 text-right font-semibold">Días</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (x of d.motivos; track $index) {
+                  <tr class="border-gx-border-soft border-b">
+                    <td class="py-2 pr-3">{{ x.motivo ?? 'sin motivo' }}</td>
+                    <td class="py-2 text-right font-semibold">{{ num(x.cantidad) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        }
+      </div>
     </section>
 
     <!-- ============ 5 · Solicitudes al ERP (ADR-065): permisos, vacaciones, anticipos y préstamos ============ -->

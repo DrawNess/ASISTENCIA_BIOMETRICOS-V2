@@ -7,6 +7,7 @@ const OPCIONES = [
   { value: 'permiso_sin_goce', label: 'Sin goce de haber', linea: 'Se descuenta del sueldo' },
   { value: 'licencia_medica', label: 'Licencia médica', linea: 'Con su respaldo médico' },
   { value: 'a_cuenta_vacacion', label: 'A cuenta de vacación', linea: 'Se descuenta de sus vacaciones' },
+  { value: 'compensacion', label: 'Compensación', linea: 'Por un buen trabajo: no descuenta sueldo ni vacaciones' },
   { value: 'otro', label: 'Otro', linea: 'No descuenta vacaciones' },
 ] as const;
 

@@ -15,6 +15,7 @@ const configSchema = z.object({
   permisos: z.boolean().optional(),
   vacaciones: z.boolean().optional(),
   adelantos: z.boolean().optional(),
+  diario: z.boolean().optional(),
 });
 
 const vinculoSchema = z.object({
@@ -128,6 +129,18 @@ export class IntegracionesController {
   @HttpCode(200)
   reintentarAsistencia(@UsuarioActual() u: UsuarioSesion) {
     return this.integraciones.reintentarAsistencia(u);
+  }
+
+  /** El control diario (contrato E8, ADR-107). `calcular=1` corre el motor ahora, sin mandar. */
+  @Get('diario')
+  diario(@UsuarioActual() u: UsuarioSesion, @Query('calcular') calcular?: string) {
+    return this.integraciones.resumenDiario(u, calcular === '1');
+  }
+
+  @Post('diario/reintentar')
+  @HttpCode(200)
+  reintentarDiario(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.reintentarDiario(u);
   }
 
   @Get('permisos')

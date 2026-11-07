@@ -252,6 +252,7 @@ export class CrearAgenda {
       permiso_goce: 'permiso con goce',
       permiso_sin_goce: 'permiso sin goce',
       a_cuenta_vacacion: 'a cuenta de vacacion',
+      compensacion: 'compensación',
       otro: 'permiso',
       permiso: 'permiso',
     };

@@ -23,6 +23,8 @@ export interface AjusteErp {
    * ADR-059). La cuenta es la que contabilidad pone en la compania del ERP.
    */
   adelantos: boolean;
+  /** Mandar el control diario al ERP: cada dia con sus marcas (contrato E8, ADR-107). */
+  diario: boolean;
 }
 
 /** Hay direccion y clave del ERP en el servidor. */
@@ -44,6 +46,7 @@ export async function leerAjusteErp(prisma: PrismaService, empresaId: number): P
     permisos: v.permisos === true,
     vacaciones: v.vacaciones === true,
     adelantos: v.adelantos === true,
+    diario: v.diario === true,
   };
 }
 

@@ -382,6 +382,7 @@ const tiposPermiso = {
   'permiso_sin_goce': 'Permiso sin goce',
   'licencia_medica': 'Licencia médica',
   'a_cuenta_vacacion': 'A cuenta de vacación',
+  'compensacion': 'Compensación',
   'otro': 'Otro',
 };
 

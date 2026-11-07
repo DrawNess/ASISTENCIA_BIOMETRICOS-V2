@@ -6,6 +6,8 @@ import {
   TIPOS_DIA_EXTRA,
   dentroDelPlazo,
   factorPago,
+  fueraDelHorario,
+  horasFueraDelHorario,
   horasPedibles,
   horasPonderadasErp,
   limpiarReglasHorasExtra,
@@ -26,7 +28,39 @@ import { erpActivo } from '../integraciones/ajuste-erp';
 import { FICHA_FOTO, fotoDeEmpleado } from '../fichas/foto-perfil';
 
 /** Lo marcado de mas de un dia segun la regla: solo despues de la salida, o todo lo que pase de la jornada. */
-const marcadasDe = (d: DiaReporte, reglas: ReglasHorasExtra): number => (reglas.soloDespuesSalida ? d.extrasSalidaHoras : marcadasDe(d, reglas));
+const marcadasDe = (d: DiaReporte, reglas: ReglasHorasExtra): number => (reglas.soloDespuesSalida ? d.extrasSalidaHoras : d.extrasHoras);
+
+/** Las marcas del celular de un dia que caen fuera del horario (ADR-107): esas las decide RR.HH. */
+const fueraDe = (d: DiaReporte, reglas: ReglasHorasExtra): string[] =>
+  d.delCelular.length
+    ? fueraDelHorario(
+        { laborable: d.laborable, feriado: d.feriadoNombre !== null, permiso: d.permiso, asignaciones: d.asignaciones },
+        d.delCelular.map((m) => m.hora),
+        reglas.minimoMin,
+      )
+    : [];
+
+/**
+ * Lo marcado de mas de un dia con marcas del celular fuera del horario (ADR-107): lo del
+ * motor o, si el motor dejo esas marcas sueltas (despues de salir por el reloj, un domingo
+ * sin turno), lo que dan ellas. Lo mayor de las dos.
+ */
+const marcadasFuera = (d: DiaReporte, reglas: ReglasHorasExtra, fuera: string[]): number =>
+  Math.max(
+    marcadasDe(d, reglas),
+    horasFueraDelHorario(
+      { laborable: d.laborable, feriado: d.feriadoNombre !== null, permiso: d.permiso, asignaciones: d.asignaciones },
+      [...d.asignaciones.map((a) => a.marca).filter((m): m is string => !!m), ...d.huerfanas],
+      fuera,
+      reglas.soloDespuesSalida,
+    ),
+  );
+
+/** Lo que decidio RR.HH. sobre las marcas fuera del horario y todavia no se le aviso a la persona: ella no lo ve (ADR-107). */
+const SIN_AVISAR: Prisma.HoraExtraWhereInput = { origen: 'fuera_horario', avisadoEn: null };
+
+/** Lo que se le dice a la persona de un dia con marcas del celular fuera del horario. */
+const LO_DECIDE_RRHH = 'Las marcas del celular fuera del horario las revisa RR.HH.: a fin de mes te avisamos si cuentan como horas extra';
 
 /** Clave del ajuste con las reglas de la empresa. */
 const CLAVE_REGLAS = 'horas_extra';
@@ -63,11 +97,42 @@ export interface HoraExtraDto {
   resueltoPor: string | null;
   resueltoEn: string | null;
   creado: string;
+  /** 'fuera_horario': marcas del celular fuera del horario que decidio RR.HH. sin que la persona pidiera (ADR-107). */
+  origen: 'pedido' | 'fuera_horario';
   /** Pedida y todavia sin la autorizacion del jefe de area (2026-10-20). */
   esperaJefe: boolean;
   aprobadaJefePor: string | null;
   aprobadaJefeEn: string | null;
   puede: { cancelar: boolean; aprobar: boolean; rechazar: boolean; aprobarJefe: boolean; rechazarJefe: boolean };
+}
+
+/** Un dia con marcas del celular fuera del horario, para que RR.HH. decida (ADR-107). */
+export interface DiaFueraHorarioDto {
+  empleadoId: number;
+  empleado: { nombre: string; area: string | null; sucursal: string; fotoUrl: string | null };
+  fecha: string;
+  tipo: TipoDiaExtra;
+  tipoTexto: string;
+  factor: number;
+  /** El horario del dia ('08:40–18:30'); null en un dia sin turno. */
+  horario: string | null;
+  /** Las marcas del celular del dia; `fuera` las que caen fuera del horario. */
+  marcas: Array<{ id: number; hora: string; fuera: boolean; estado: 'por_revisar' | 'aceptada' | 'rechazada'; comentario: string | null }>;
+  horasTrabajadas: number;
+  horasMarcadas: number;
+  /** Lo que se podria contar con las reglas (minimo y tope). */
+  horasPropuestas: number;
+  montoPropuesto: number | null;
+  decision: {
+    id: number;
+    cuenta: boolean;
+    horas: number | null;
+    nota: string | null;
+    por: string | null;
+    en: string | null;
+    /** Cuando se le aviso a la persona: desde ahi no se cambia. */
+    avisadoEn: string | null;
+  } | null;
 }
 
 /** Un dia del mes, para la pantalla de pedir: lo que marco y lo que se puede pedir. */
@@ -158,7 +223,7 @@ export class HorasExtraService {
       this.reportes.construir(u.empresaId, desde, hoy < hasta ? hoy : hasta, { empleadoId }),
       this.recargosFeriado(u.empresaId, desde, hasta),
       this.prisma.client.horaExtra.findMany({
-        where: { empleadoId, fecha: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${hasta}T00:00:00Z`) } },
+        where: { empleadoId, fecha: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${hasta}T00:00:00Z`) }, NOT: SIN_AVISAR },
         include: INCLUIR,
         orderBy: [{ fecha: 'asc' }, { id: 'desc' }],
       }),
@@ -208,11 +273,6 @@ export class HorasExtraService {
     const hoy = await this.hoy(u.empresaId);
     const plazo = dentroDelPlazo(input.fecha, hoy, reglas);
     if (!plazo.ok) throw new BadRequestException(plazo.motivo);
-    const vigente = await this.prisma.client.horaExtra.findFirst({
-      where: { empleadoId, fecha: new Date(`${input.fecha}T00:00:00Z`), estado: { in: ['solicitada', 'aprobada_jefe', 'aprobada'] } },
-    });
-    if (vigente) throw new BadRequestException(`Ese día ${YA_ESTA[vigente.estado]}`);
-
     const [reporte, recargos, sueldo] = await Promise.all([
       this.reportes.construir(u.empresaId, input.fecha, input.fecha, { empleadoId }),
       this.recargosFeriado(u.empresaId, input.fecha, input.fecha),
@@ -220,6 +280,15 @@ export class HorasExtraService {
     ]);
     const d = reporte[0]?.dias.find((x) => x.fecha === input.fecha);
     if (!d) throw new BadRequestException('No se pudo calcular ese día');
+    // Las marcas del celular fuera del horario no se piden: las decide RR.HH. (ADR-107).
+    if (fueraDe(d, reglas).length) throw new BadRequestException(`${LO_DECIDE_RRHH}.`);
+    const vigente = await this.prisma.client.horaExtra.findFirst({
+      where: { empleadoId, fecha: new Date(`${input.fecha}T00:00:00Z`), estado: { in: ['solicitada', 'aprobada_jefe', 'aprobada'] } },
+    });
+    if (vigente) {
+      // Lo que RR.HH. decidio y todavia no se aviso no se nombra.
+      throw new BadRequestException(vigente.origen === 'fuera_horario' && !vigente.avisadoEn ? 'Ese día lo revisa RR.HH.' : `Ese día ${YA_ESTA[vigente.estado]}`);
+    }
     const tipo = tipoDiaExtra({ laborable: d.laborable, feriado: d.feriadoNombre !== null });
     const factor = factorPago(tipo, reglas, recargos.get(input.fecha));
     const pedible = horasPedibles(marcadasDe(d, reglas), tipo, reglas);
@@ -257,7 +326,7 @@ export class HorasExtraService {
     if (!u.empleadoId) return [];
     const empleadoId = this.exigirEmpleado(u);
     const filas = await this.prisma.client.horaExtra.findMany({
-      where: { empleadoId },
+      where: { empleadoId, NOT: SIN_AVISAR },
       include: INCLUIR,
       orderBy: [{ fecha: 'desc' }, { id: 'desc' }],
       take: 120,
@@ -365,6 +434,7 @@ export class HorasExtraService {
     const h = await this.obtener(u.empresaId, id);
     const mio = h.empleadoId === u.empleadoId || h.solicitadoPorId === u.id;
     if (!mio && !tiene(u, 'permisos.gestionar')) throw new ForbiddenException('No puedes ver esta solicitud');
+    if (h.origen === 'fuera_horario' && !h.avisadoEn && !tiene(u, 'permisos.gestionar')) throw new NotFoundException('Solicitud no encontrada');
     return this.dto(u, h);
   }
 
@@ -415,6 +485,194 @@ export class HorasExtraService {
     return this.dto(u, r);
   }
 
+  // ---------- marcas del celular fuera del horario: decide RR.HH. (ADR-107) ----------
+
+  /**
+   * Los dias del mes con marcas del celular fuera del horario de la persona,
+   * con lo que se podria contar y lo que ya decidio RR.HH. Lo que la persona
+   * pidio por su cuenta va por la bandeja de siempre y no aparece aca.
+   */
+  async fueraDeHorario(u: UsuarioSesion, mes: string): Promise<{ mes: string; pendientes: number; dias: DiaFueraHorarioDto[] }> {
+    this.exigirGestionar(u);
+    const reglas = await this.reglas(u.empresaId);
+    const hoy = await this.hoy(u.empresaId);
+    const desde = `${mes}-01`;
+    const finMes = ISO(new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)));
+    const hasta = hoy < finMes ? hoy : finMes;
+    if (desde > hasta) return { mes, pendientes: 0, dias: [] };
+    // Quienes marcaron desde el celular ese mes (un dia de mas a cada lado por la zona horaria).
+    const conCelular = await this.prisma.client.marcaMovil.findMany({
+      where: {
+        empresaId: u.empresaId,
+        estado: { not: 'rechazada' },
+        hora: { gte: new Date(`${sumarDias(desde, -1)}T00:00:00Z`), lt: new Date(`${sumarDias(hasta, 2)}T00:00:00Z`) },
+      },
+      select: { empleadoId: true },
+      distinct: ['empleadoId'],
+    });
+    const ids = conCelular.map((x) => x.empleadoId);
+    if (!ids.length) return { mes, pendientes: 0, dias: [] };
+    const [reporte, recargos, filas] = await Promise.all([
+      this.reportes.construir(u.empresaId, desde, hasta, { empleadoIds: ids }),
+      this.recargosFeriado(u.empresaId, desde, hasta),
+      this.prisma.client.horaExtra.findMany({
+        where: { empresaId: u.empresaId, empleadoId: { in: ids }, fecha: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${hasta}T00:00:00Z`) } },
+        include: INCLUIR,
+        orderBy: { id: 'desc' },
+      }),
+    ]);
+    const idsCelular = reporte.flatMap((e) => e.dias.flatMap((d) => d.delCelular.map((m) => m.id)));
+    const comentarios = new Map(
+      (await this.prisma.client.marcaMovil.findMany({ where: { id: { in: idsCelular } }, select: { id: true, comentario: true } })).map((m) => [m.id, m.comentario]),
+    );
+    const sueldos = new Map<number, number | null>();
+    const dias: DiaFueraHorarioDto[] = [];
+    for (const e of reporte) {
+      for (const d of e.dias) {
+        const fuera = fueraDe(d, reglas);
+        if (!fuera.length) continue;
+        const delDia = filas.filter((f) => f.empleadoId === e.empleadoId && ISO(f.fecha) === d.fecha);
+        // Lo pidio la persona: se resuelve en la bandeja de horas extra.
+        if (delDia.some((f) => f.origen === 'pedido' && this.vigente(f))) continue;
+        if (!sueldos.has(e.empleadoId)) sueldos.set(e.empleadoId, await this.sueldoDe(u.empresaId, e.empleadoId));
+        dias.push(this.diaFueraDto(e, d, fuera, reglas, recargos, sueldos.get(e.empleadoId) ?? null, comentarios, delDia.find((f) => f.origen === 'fuera_horario') ?? null));
+      }
+    }
+    // Primero lo que falta decidir, y de lo mas nuevo a lo mas viejo.
+    dias.sort((a, b) => Number(!!a.decision) - Number(!!b.decision) || b.fecha.localeCompare(a.fecha) || a.empleado.nombre.localeCompare(b.empleado.nombre));
+    return { mes, pendientes: dias.filter((x) => !x.decision).length, dias };
+  }
+
+  /**
+   * RR.HH. decide si las marcas fuera del horario de un dia cuentan como horas
+   * extra. Cuentan: quedan como horas extra aprobadas y van a la planilla del
+   * mes. No cuentan: quedan rechazadas. La persona no se entera hasta fin de
+   * mes (AvisoFueraHorarioService); hasta ese aviso, la decision se puede cambiar.
+   */
+  async decidirFueraDeHorario(
+    u: UsuarioSesion,
+    input: { empleadoId: number; fecha: string; cuenta: boolean; horas?: number; nota?: string },
+  ): Promise<DiaFueraHorarioDto> {
+    this.exigirGestionar(u);
+    if (input.empleadoId === u.empleadoId) throw new ForbiddenException('Tus horas extra las decide otra persona de RR.HH.');
+    const empleado = await this.prisma.client.empleado.findFirst({ where: { id: input.empleadoId, empresaId: u.empresaId }, select: { id: true } });
+    if (!empleado) throw new NotFoundException('Empleado no encontrado');
+    const reglas = await this.reglas(u.empresaId);
+    if (input.fecha > (await this.hoy(u.empresaId))) throw new BadRequestException('Ese día todavía no llega');
+    const [reporte, recargos, sueldo, delDia] = await Promise.all([
+      this.reportes.construir(u.empresaId, input.fecha, input.fecha, { empleadoId: input.empleadoId }),
+      this.recargosFeriado(u.empresaId, input.fecha, input.fecha),
+      this.sueldoDe(u.empresaId, input.empleadoId),
+      this.prisma.client.horaExtra.findMany({ where: { empleadoId: input.empleadoId, fecha: new Date(`${input.fecha}T00:00:00Z`) }, include: INCLUIR, orderBy: { id: 'desc' } }),
+    ]);
+    const e = reporte[0];
+    const d = e?.dias.find((x) => x.fecha === input.fecha);
+    if (!e || !d) throw new BadRequestException('No se pudo calcular ese día');
+    const fuera = fueraDe(d, reglas);
+    if (!fuera.length) throw new BadRequestException('Ese día no tiene marcas del celular fuera del horario');
+    if (delDia.some((f) => f.origen === 'pedido' && this.vigente(f))) {
+      throw new BadRequestException('La persona ya pidió ese día: se resuelve en la bandeja de horas extra');
+    }
+    const previa = delDia.find((f) => f.origen === 'fuera_horario') ?? null;
+    if (previa?.avisadoEn) throw new BadRequestException('Ya se le avisó a la persona: la decisión no se cambia');
+
+    const tipo = tipoDiaExtra({ laborable: d.laborable, feriado: d.feriadoNombre !== null });
+    const factor = factorPago(tipo, reglas, recargos.get(input.fecha));
+    const marcadas = marcadasFuera(d, reglas, fuera);
+    const propuesta = horasPedibles(marcadas, tipo, reglas).horas;
+    let horas = 0;
+    if (input.cuenta) {
+      horas = input.horas != null ? redondearHoras(input.horas, reglas) : propuesta;
+      if (!(horas > 0)) throw new BadRequestException('Escribe cuántas horas cuentan');
+      const tope = reglas.topeDiaHoras > 0 && (tipo === 'laborable' || reglas.topeAplicaFestivos) ? reglas.topeDiaHoras : 24;
+      if (horas > tope) throw new BadRequestException(`El tope es de ${tope} h por día`);
+    }
+    const nota = input.nota?.trim() || null;
+    const datos = {
+      tipo,
+      factor,
+      horasMarcadas: marcadas,
+      horasPedidas: input.cuenta ? horas : propuesta,
+      horasAprobadas: input.cuenta ? horas : null,
+      motivo: `Marcas del celular fuera del horario: ${fuera.map((h) => h.slice(0, 5)).join(', ')}`,
+      nota,
+      estado: (input.cuenta ? 'aprobada' : 'rechazada') as EstadoHoraExtra,
+      rechazoMotivo: input.cuenta ? null : (nota ?? 'No cuenta como horas extra'),
+      sueldoBase: sueldo,
+      montoEstimado: input.cuenta && sueldo ? montoHorasExtra(sueldo, horas, factor, reglas) : null,
+      resueltoPorId: u.id,
+      resueltoEn: new Date(),
+    };
+    const r = previa
+      ? await this.prisma.client.horaExtra.update({ where: { id: previa.id }, data: datos, include: INCLUIR })
+      : await this.prisma.client.horaExtra.create({
+          data: {
+            ...datos,
+            empresaId: u.empresaId,
+            empleadoId: input.empleadoId,
+            fecha: new Date(`${input.fecha}T00:00:00Z`),
+            origen: 'fuera_horario',
+            solicitadoPorId: u.id,
+          },
+          include: INCLUIR,
+        });
+    await this.auditar(u, r.id, 'horas_extra.fuera_horario', {
+      empleadoId: input.empleadoId,
+      fecha: input.fecha,
+      cuenta: input.cuenta,
+      horas: input.cuenta ? horas : 0,
+      marcas: fuera,
+      ...(previa ? { antes: { estado: previa.estado, horas: num(previa.horasAprobadas) } } : {}),
+    });
+    const comentarios = new Map(
+      (await this.prisma.client.marcaMovil.findMany({ where: { id: { in: d.delCelular.map((m) => m.id) } }, select: { id: true, comentario: true } })).map((m) => [m.id, m.comentario]),
+    );
+    return this.diaFueraDto(e, d, fuera, reglas, recargos, sueldo, comentarios, r);
+  }
+
+  private diaFueraDto(
+    e: { empleadoId: number; nombre: string; area: string | null; sucursal: string; fotoUrl: string | null },
+    d: DiaReporte,
+    fuera: string[],
+    reglas: ReglasHorasExtra,
+    recargos: Map<string, number>,
+    sueldo: number | null,
+    comentarios: Map<number, string | null>,
+    f: Fila | null,
+  ): DiaFueraHorarioDto {
+    const tipo = tipoDiaExtra({ laborable: d.laborable, feriado: d.feriadoNombre !== null });
+    const factor = factorPago(tipo, reglas, recargos.get(d.fecha));
+    const marcadas = marcadasFuera(d, reglas, fuera);
+    const propuesta = horasPedibles(marcadas, tipo, reglas).horas;
+    const entrada = d.asignaciones.find((a) => a.rol === 'entrada_jornada')?.esperado;
+    const salida = [...d.asignaciones].reverse().find((a) => a.rol === 'salida_jornada')?.esperado;
+    return {
+      empleadoId: e.empleadoId,
+      empleado: { nombre: e.nombre, area: e.area, sucursal: e.sucursal, fotoUrl: e.fotoUrl },
+      fecha: d.fecha,
+      tipo,
+      tipoTexto: TIPOS_DIA_EXTRA[tipo],
+      factor,
+      horario: d.laborable && entrada && salida ? `${entrada}–${salida}` : null,
+      marcas: d.delCelular.map((m) => ({ id: m.id, hora: m.hora, fuera: fuera.includes(m.hora), estado: m.estado, comentario: comentarios.get(m.id) ?? null })),
+      horasTrabajadas: d.horasTrabajadas,
+      horasMarcadas: marcadas,
+      horasPropuestas: propuesta,
+      montoPropuesto: sueldo && propuesta > 0 ? montoHorasExtra(sueldo, propuesta, factor, reglas) : null,
+      decision: f
+        ? {
+            id: f.id,
+            cuenta: f.estado === 'aprobada',
+            horas: f.estado === 'aprobada' ? num(f.horasAprobadas) : null,
+            nota: f.nota,
+            por: f.resueltoPor ? f.resueltoPor.nombreCompleto || f.resueltoPor.email : null,
+            en: f.resueltoEn?.toISOString() ?? null,
+            avisadoEn: f.avisadoEn?.toISOString() ?? null,
+          }
+        : null,
+    };
+  }
+
   // ---------- para Descuentos del mes y el ERP (bloque C) ----------
 
   /**
@@ -462,6 +720,8 @@ export class HorasExtraService {
     const plazo = dentroDelPlazo(d.fecha, hoy, reglas);
     let motivoNo: string | null = null;
     if (sol && this.vigente(sol)) motivoNo = sol.estado === 'aprobada' ? 'Ya aprobado' : 'Ya pedido, espera a RR.HH.';
+    else if (sol?.origen === 'fuera_horario') motivoNo = 'Lo decidió RR.HH.';
+    else if (fueraDe(d, reglas).length) motivoNo = LO_DECIDE_RRHH;
     else if (!puedePedir) motivoNo = 'No tienes habilitado pedir horas extra';
     else if (pedible.horas <= 0) motivoNo = pedible.motivo;
     else if (!plazo.ok) motivoNo = plazo.motivo;
@@ -513,11 +773,12 @@ export class HorasExtraService {
       resueltoPor: f.resueltoPor ? f.resueltoPor.nombreCompleto || f.resueltoPor.email : null,
       resueltoEn: f.resueltoEn?.toISOString() ?? null,
       creado: f.creado.toISOString(),
+      origen: f.origen === 'fuera_horario' ? 'fuera_horario' : 'pedido',
       esperaJefe,
       aprobadaJefePor: f.aprobadaJefePor ? f.aprobadaJefePor.nombreCompleto || f.aprobadaJefePor.email : null,
       aprobadaJefeEn: f.aprobadaJefeEn?.toISOString() ?? null,
       puede: {
-        cancelar: mio && (f.estado === 'solicitada' || f.estado === 'aprobada_jefe'),
+        cancelar: mio && f.origen === 'pedido' && (f.estado === 'solicitada' || f.estado === 'aprobada_jefe'),
         aprobar: gestor && pendienteRrhh && f.empleadoId !== u.empleadoId,
         rechazar: gestor && (f.estado === 'solicitada' || f.estado === 'aprobada_jefe'),
         aprobarJefe: !!extra.soyJefe && f.estado === 'solicitada',
@@ -636,4 +897,10 @@ export class HorasExtraService {
       },
     });
   }
+}
+
+function sumarDias(fecha: string, dias: number): string {
+  const d = new Date(`${fecha}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
 }

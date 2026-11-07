@@ -285,6 +285,8 @@ function etiquetaPermiso(tipo: string | null): string {
       return 'Permiso con goce';
     case 'permiso_sin_goce':
       return 'Permiso sin goce';
+    case 'compensacion':
+      return 'Compensación';
     default:
       return 'Permiso';
   }

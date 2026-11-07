@@ -29,6 +29,8 @@ const TIPO: Record<string, string> = {
   permiso_goce: 'Permiso con goce',
   permiso_sin_goce: 'Permiso sin goce',
   licencia_medica: 'Licencia médica',
+  // Se paga normal (ADR-107): en el ERP es un permiso con goce; el control diario dice que es compensacion.
+  compensacion: 'Permiso con goce',
   otro: 'Otro permiso',
 };
 
@@ -73,7 +75,7 @@ export function licenciaParaErp(p: PermisoParaErp): LicenciaErp {
     half_day: p.medioDia ? 1 : 0,
     ...(p.medioDia ? { half_day_date: p.fechaDesde } : {}),
     posting_date: p.aprobado,
-    description: `${p.motivo.trim()}${p.documento ? ` · ${p.documento.trim()}` : ''} · Permiso ${p.id} de la app de asistencia`.slice(0, 500),
+    description: `${p.tipo === 'compensacion' ? 'Compensación: ' : ''}${p.motivo.trim()}${p.documento ? ` · ${p.documento.trim()}` : ''} · Permiso ${p.id} de la app de asistencia`.slice(0, 500),
   };
 }
 

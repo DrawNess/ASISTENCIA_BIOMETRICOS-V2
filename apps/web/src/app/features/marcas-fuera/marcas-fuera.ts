@@ -16,6 +16,7 @@ import {
   type PersonaCelularDto,
 } from './modelo';
 import { Avatar } from '../../core/avatar';
+import { FueraHorario, mesActual } from './fuera-horario';
 
 /** GET /marcas-fuera: una marca hecha desde el celular, fuera de la oficina (ADR-066). */
 interface MarcaFuera extends MarcaFueraFila {
@@ -36,7 +37,7 @@ interface MarcaFuera extends MarcaFueraFila {
  */
 @Component({
   selector: 'app-marcas-fuera',
-  imports: [Avatar, FormsModule, DialogModule, SelectModule, RouterLink],
+  imports: [Avatar, FormsModule, DialogModule, SelectModule, RouterLink, FueraHorario],
   templateUrl: './marcas-fuera.html',
   styles: `
     .mf-grid {
@@ -222,7 +223,11 @@ export class MarcasFuera implements OnInit {
   readonly estadoCelular = ESTADO_CELULAR;
   readonly esRrhh = computed(() => this.auth.tiene('marcas.fuera.revisar'));
 
-  readonly pestana = signal<'marcas' | 'celulares'>('marcas');
+  readonly pestana = signal<'marcas' | 'horario' | 'celulares'>('marcas');
+  /** Las marcas del celular fuera del horario las decide RR.HH. (ADR-107). */
+  readonly decideHorario = computed(() => this.auth.tiene('permisos.gestionar'));
+  /** Dias de este mes con marcas fuera del horario sin decidir. */
+  readonly porDecidir = signal(0);
   readonly filtro = signal<EstadoMarcaFuera | 'todas'>('por_revisar');
   readonly marcas = signal<MarcaFuera[]>([]);
   readonly personas = signal<PersonaCelularDto[]>([]);
@@ -249,12 +254,26 @@ export class MarcasFuera implements OnInit {
   motivo = '';
 
   async ngOnInit(): Promise<void> {
-    if (this.ruta.snapshot.queryParamMap.get('tab') === 'celulares' && this.esRrhh())
-      this.pestana.set('celulares');
+    const tab = this.ruta.snapshot.queryParamMap.get('tab');
+    if (tab === 'celulares' && this.esRrhh()) this.pestana.set('celulares');
+    if (tab === 'horario' && this.decideHorario()) this.pestana.set('horario');
     await Promise.all([
       this.cargarMarcas(),
       this.esRrhh() ? this.cargarCelulares() : Promise.resolve(),
+      this.decideHorario() && tab !== 'horario' ? this.contarPorDecidir() : Promise.resolve(),
     ]);
+  }
+
+  /** El numero de la pestaña "Fuera del horario": lo que falta decidir este mes. */
+  private async contarPorDecidir(): Promise<void> {
+    try {
+      const r = await this.api.get<{ pendientes: number }>('/horas-extra/fuera-horario', {
+        mes: mesActual(),
+      });
+      this.porDecidir.set(r.pendientes);
+    } catch {
+      this.porDecidir.set(0);
+    }
   }
 
   async cargarMarcas(): Promise<void> {

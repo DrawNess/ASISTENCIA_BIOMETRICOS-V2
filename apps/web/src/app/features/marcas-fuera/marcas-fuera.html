@@ -10,7 +10,7 @@
     </div>
   </div>
 
-  @if (esRrhh()) {
+  @if (esRrhh() || decideHorario()) {
     <div class="mf-tabs mb-3">
       <button
         type="button"
@@ -20,17 +20,33 @@
       >
         Marcas
       </button>
-      <button
-        type="button"
-        class="mf-tab"
-        [class.mf-tab-sel]="pestana() === 'celulares'"
-        (click)="pestana.set('celulares')"
-      >
-        Celulares
-        @if (pedidos()) {
-          <span class="mf-num">{{ pedidos() }}</span>
-        }
-      </button>
+      @if (decideHorario()) {
+        <!-- Las marcas fuera del horario: RR.HH. decide si son horas extra (ADR-107) -->
+        <button
+          type="button"
+          class="mf-tab"
+          [class.mf-tab-sel]="pestana() === 'horario'"
+          (click)="pestana.set('horario')"
+        >
+          Fuera del horario
+          @if (porDecidir()) {
+            <span class="mf-num">{{ porDecidir() }}</span>
+          }
+        </button>
+      }
+      @if (esRrhh()) {
+        <button
+          type="button"
+          class="mf-tab"
+          [class.mf-tab-sel]="pestana() === 'celulares'"
+          (click)="pestana.set('celulares')"
+        >
+          Celulares
+          @if (pedidos()) {
+            <span class="mf-num">{{ pedidos() }}</span>
+          }
+        </button>
+      }
     </div>
   }
 
@@ -171,6 +187,8 @@
         }
       </div>
     }
+  } @else if (pestana() === 'horario') {
+    <app-fuera-horario (pendientes)="porDecidir.set($event)" />
   } @else {
     <section class="pm-card mf-seccion">
       <p class="pm-muted text-sm mb-3">
