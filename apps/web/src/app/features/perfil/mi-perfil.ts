@@ -75,7 +75,7 @@ interface MiFichaDto {
               <li><i class="pi pi-envelope fa-ico"></i><span>Correo</span><b class="fa-mail">{{ c }}</b></li>
             }
             @if (saldoVacacion() !== null) {
-              <li><i class="pi pi-sun fa-ico"></i><span>Días activos</span><b>{{ saldoVacacion() }} días</b></li>
+              <li><i class="pi pi-sun fa-ico"></i><span>Saldo de vacaciones</span><b>{{ saldoVacacion() }} días</b></li>
             }
           </ul>
         </section>
@@ -142,7 +142,7 @@ export class MiPerfil implements OnInit {
   readonly ingreso = computed(() => this.ficha()?.ficha?.fechaIngreso?.slice(0, 10) ?? null);
   readonly telefono = computed(() => this.ficha()?.ficha?.telefono ?? null);
   readonly correo = computed(() => this.ficha()?.ficha?.emailCorporativo ?? this.ficha()?.ficha?.emailPersonal ?? null);
-  /** Lo que le queda de los días activos, sin duodécimas, si la API lo manda (ADR-106). */
+  /** El saldo sin duodécimas (Total días menos lo prestado), si la API lo manda (ADR-106). */
   readonly saldoVacacion = signal<string | null>(null);
 
   async ngOnInit(): Promise<void> {

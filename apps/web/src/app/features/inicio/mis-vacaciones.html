@@ -7,8 +7,9 @@
   @let rp = resumenPermisos();
   @if (saldoVac(); as v) {
     <div class="iv-vac-saldo">
-      <strong class="iv-num">{{ numeroDias(v.activos) }}</strong>
-      <span>{{ v.activos === 1 ? 'día activo' : 'días activos' }}</span>
+      <strong class="iv-num">{{ numeroDias(v.saldo) }}</strong>
+      <span>{{ v.saldo === 1 || v.saldo === -1 ? 'día de saldo' : 'días de saldo' }}</span>
+      <span>Total días {{ numeroDias(v.totalDias) }} · Prestados o anticipo {{ numeroDias(v.prestados) }}</span>
       @if (v.prestados > 0) {
         <span>Prestados o anticipo: {{ numeroDias(v.prestados) }}. Se descuentan al activarse la siguiente gestión.</span>
       }
@@ -20,11 +21,11 @@
       }
     </div>
     <div class="iv-vac-barra" aria-hidden="true">
-      <div class="iv-vac-aprobado" [style.width.%]="pctVac(rp.aprobado, v.total)"></div>
-      <div class="iv-vac-pendiente" [style.width.%]="pctVac(rp.pendiente, v.total)"></div>
+      <div class="iv-vac-aprobado" [style.width.%]="pctVac(rp.aprobado, v.diasActivos)"></div>
+      <div class="iv-vac-pendiente" [style.width.%]="pctVac(rp.pendiente, v.diasActivos)"></div>
     </div>
   } @else if (sinSaldo()) {
-    <!-- Sin permiso para ver los días activos -->
+    <!-- Sin permiso para ver su saldo -->
     <div class="iv-vac-saldo">
       <span>El saldo de vacaciones lo informa RR.HH.</span>
     </div>
@@ -32,7 +33,7 @@
   <div class="iv-vac-cifras iv-num">
     @if (saldoVac(); as v) {
       <div>
-        <span>Total días</span><strong>{{ numeroDias(v.total) }}</strong>
+        <span>Días activos</span><strong>{{ numeroDias(v.diasActivos) }}</strong>
       </div>
     }
     <div>

@@ -33,7 +33,9 @@
 }
 .permisos-v2 .vc-cuentas {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* Todas las cifras en una fila, sean 4 o 5 (ADR-106) */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 10px;
 }
 .permisos-v2 .vc-cuenta {
@@ -286,6 +288,9 @@
   .permisos-v2 .vc-cuentas,
   .permisos-v2 .vc-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .permisos-v2 .vc-cuentas {
+    grid-auto-flow: row;
   }
   .permisos-v2 .vc-filtros .vc-buscar {
     margin-left: 0;

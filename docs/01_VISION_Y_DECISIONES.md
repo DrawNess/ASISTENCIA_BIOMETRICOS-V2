@@ -2367,7 +2367,7 @@ Falta probar el descuento por planilla, que necesita la planilla del ERP.
   Antes se contaban solo meses completos (7,5). El finiquito estimado usa el
   mismo número.
 - **El saldo en grande es el saldo con duodécimas** (`saldoConDuodecimas`;
-  desde ADR-106 el número principal son los días activos).
+  desde ADR-106 el número principal es el saldo sin duodécimas).
   Al lado va "puede pedir ya": el de las gestiones cumplidas, el que miran
   las reglas de la solicitud. Así se muestra en Vacaciones, Permisos, el
   Inicio y el kardex del trabajador.
@@ -5271,19 +5271,35 @@ activan al cumplir cada año, y lo que se pida antes es un préstamo que se desc
 al activarse el siguiente. También aprobó que el trabajador vea sus días activos.
 
 **Decisión.**
-- **El número principal son los días activos** (`diasActivos`): lo de las gestiones
-  cumplidas que todavía puede usar. Aparte van **Prestados o anticipo** (`adelanto`),
-  **Duodécimas del año en curso (no activas)** (`proporcionalEnCurso`) y **Activación
-  de vacaciones** (la fecha y los días que se activan).
-- **Los nombres** son los de la tabla que el usuario pidió en el ERP, y el de las
-  duodécimas es la propuesta de la sesión ERP. Están por confirmar.
+- **La cuenta es la del ERP**, con el ejemplo que el usuario aprobó allá y confirmó acá
+  el 07/11 ("1. Si"). Con 2 años (30 días activos):
+
+  | | Tomó 20 | Tomó 32 |
+  |---|---|---|
+  | **Días activos** (lo ganado en las gestiones cumplidas, con los ajustes a favor) | 30 | 30 |
+  | **Gozados** | 20 | 32 |
+  | **Total días** (`totalDias`: lo que queda de los activos, nunca negativo) | 10 | 0 |
+  | **Prestados o anticipo** (`adelanto`) | 0 | 2 |
+  | **Saldo** (`saldo`: Total días − Prestados, puede ser negativo) | 10 | −2 |
+
+  Aparte van **Duodécimas del año en curso (no activas)** (`proporcionalEnCurso`) y
+  **Activación de vacaciones** (la fecha y los días que se activan).
+- **El número principal es el saldo**, en rojo si es negativo, en la web y en la app.
+  Al lado van Total días y Prestados o anticipo, y donde hay lugar, Días activos y
+  Gozados.
 - **La suma con duodécimas** (`saldoConDuodecimas`) queda para el kardex y el acta, que
-  ahora dicen cada parte por separado. En el detalle de RR.HH. va como dato chico.
+  dicen cada parte por separado: Total días, menos lo prestado, y las duodécimas. En el
+  detalle de RR.HH. va como dato chico.
 - **Permiso nuevo `vacaciones.activos`:** de fábrica lo tienen todos y se quita por rol
-  o por persona, sin desplegar. `vacaciones.saldo` sigue siendo para las duodécimas y el
-  libro, de fábrica solo RR.HH. y el admin. ADR-076 cerró el saldo porque no estaba
-  regularizado: lo que siga sin regularizar, el trabajador lo verá.
+  o por persona, sin desplegar. Con él, cada uno ve su saldo, Total días, lo prestado y
+  la activación, sin duodécimas ni libro. `vacaciones.saldo` sigue siendo para las
+  duodécimas y el libro, de fábrica solo RR.HH. y el admin. ADR-076 cerró el saldo
+  porque no estaba regularizado: lo que siga sin regularizar, el trabajador lo verá.
+- **El préstamo y el cuarto período los autoriza RR.HH. al confirmar** (decisión del
+  usuario del 07/11: "con nuestro flujo actual"). No hay un paso nuevo: RR.HH. ya
+  confirma lo que aprueba el jefe, y el saldo recién se descuenta al registrar. En la
+  solicitud, "Si la confirmas" y la ventana de Confirmar dicen cuántos días serían
+  prestados o que es el período 4 de la gestión; el aviso al pedir dice que RR.HH. lo
+  autoriza al confirmar. Si no lo autoriza, lo rechaza, como cualquier solicitud.
 - **No cambia** el cálculo, lo que valida la solicitud, lo que se manda al ERP ni el
   finiquito. Las apps anteriores siguen diciendo "El saldo lo informa RR.HH.".
-- **Falta decidir** quién autoriza el préstamo y el cuarto período: el aviso dice que
-  RR.HH., y hoy no hay un paso para eso.

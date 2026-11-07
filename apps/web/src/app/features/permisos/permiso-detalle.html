@@ -258,6 +258,10 @@
               @if (saldoTexto(); as s) {
                 <div class="pd-kv"><span>Saldo de vacaciones</span><strong class="pm-num">{{ s.antes }} → <span class="pd-azul">{{ s.despues }} días</span></strong></div>
               }
+              <!-- Lo prestado y el período de más los autoriza RR.HH. al confirmar (ADR-106) -->
+              @for (linea of autoriza(); track linea) {
+                <p class="pd-autoriza">{{ linea }} {{ autorizaQuien() }}</p>
+              }
               @if (tambienFuera().length) {
                 <div class="pd-fuera" [class.pd-fuera-borde]="saldoTexto()">
                   <span class="pm-lbl">También fuera esas fechas</span>
@@ -537,6 +541,11 @@
           <span class="text-gx-muted">Saldo de vacaciones</span>
           <b class="tabular-nums">{{ s.antes }} → {{ s.despues }} días</b>
         </div>
+      }
+      @if (esConfirmacion()) {
+        @for (linea of autoriza(); track linea) {
+          <p class="text-gx-danger m-0 text-xs font-semibold">{{ linea }} Lo autorizas al confirmarla.</p>
+        }
       }
       @if (tambienFuera().length) {
         <div class="flex justify-between gap-3">

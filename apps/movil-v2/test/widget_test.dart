@@ -50,45 +50,60 @@ void main() {
     });
   });
 
-  group('vacaciones: lo activo, lo prestado y las duodecimas por separado (ADR-106)', () {
-    test('quien no ve el saldo completo: sus dias activos, sin duodecimas', () {
+  group('vacaciones: la cuenta del ERP, sin duodecimas (ADR-106)', () {
+    test('quien no ve el saldo completo: Total dias, prestados y saldo, sin duodecimas', () {
       final v = Vacaciones.desde({
         'vinculado': true,
         'saldoVisible': false,
         'resumen': {
-          'diasActivos': 0,
+          'totalDias': 0,
           'adelanto': 4,
+          'saldo': -4,
           'tomados': 4,
           'tomadosPrevios': 0,
           'enCurso': {'numero': 1, 'hasta': '2027-01-10', 'ganados': 15},
         },
       });
       expect(v.activosVisible, isTrue);
-      expect(v.puedePedir, -4);
-      expect(v.total, 0);
-      expect(v.notas.length, 2);
-      expect(v.notas.first, startsWith('Prestados o anticipo: 4.'));
+      expect(v.saldo, -4);
+      expect(v.diasActivos, 0);
+      expect(v.notas.length, 3);
+      expect(v.notas.first, 'Total días 0 · Prestados o anticipo 4');
+      expect(v.notas[1], startsWith('Los prestados o anticipo se descuentan'));
       expect(v.notas.last, 'Activación de vacaciones: el 10/01/2027 se activan 15 días.');
+    });
+
+    test('el ejemplo aprobado en el ERP: 30 dias activos y 32 gozados', () {
+      final v = Vacaciones.desde({
+        'vinculado': true,
+        'saldoVisible': false,
+        'resumen': {'totalDias': 0, 'adelanto': 2, 'saldo': -2, 'tomados': 32, 'tomadosPrevios': 0},
+      });
+      expect(v.diasActivos, 30);
+      expect(v.totalDias, 0);
+      expect(v.prestados, 2);
+      expect(v.saldo, -2);
     });
 
     test('RR.HH.: tambien las duodecimas del anio en curso', () {
       final v = Vacaciones.desde({
         'vinculado': true,
         'resumen': {
-          'diasActivos': 15,
+          'totalDias': 15,
           'adelanto': 0,
+          'saldo': 15,
           'proporcionalEnCurso': 7.5,
           'tomados': 0,
           'tomadosPrevios': 0,
           'enCurso': {'numero': 2, 'hasta': '2027-03-03', 'ganados': 15},
         },
       });
-      expect(v.activos, 15);
-      expect(v.total, 15);
-      expect(v.notas.first, contains('Duodécimas del año en curso (no activas)'));
+      expect(v.totalDias, 15);
+      expect(v.diasActivos, 15);
+      expect(v.notas[1], contains('Duodécimas del año en curso (no activas)'));
     });
 
-    test('una API anterior no manda los dias activos: no se muestran', () {
+    test('una API anterior no manda la cuenta: no se muestra', () {
       final v = Vacaciones.desde({
         'vinculado': true,
         'saldoVisible': false,

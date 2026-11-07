@@ -1253,9 +1253,10 @@ class Vacaciones {
   Vacaciones.desde(Json j)
     : vinculado = siNo(j['vinculado']),
       saldoVisible = j['saldoVisible'] != false,
-      activosVisible = mapa(j['resumen'])?['diasActivos'] != null,
-      activos = numero(mapa(j['resumen'])?['diasActivos']),
+      activosVisible = mapa(j['resumen'])?['totalDias'] != null,
+      totalDias = numero(mapa(j['resumen'])?['totalDias']),
       prestados = numero(mapa(j['resumen'])?['adelanto']),
+      saldo = numero(mapa(j['resumen'])?['saldo']),
       duodecimas = numero(mapa(j['resumen'])?['proporcionalEnCurso']),
       usados = numero(mapa(j['resumen'])?['tomados']) + numero(mapa(j['resumen'])?['tomadosPrevios']),
       fechaIngreso = fechaDe(mapa(j['resumen'])?['fechaIngreso']),
@@ -1268,15 +1269,18 @@ class Vacaciones {
   /// Si la API mando el saldo completo, con las duodecimas (`vacaciones.saldo`, ADR-076).
   final bool saldoVisible;
 
-  /// Si la API mando los dias activos (`vacaciones.activos`, ADR-106). Sin eso,
-  /// activos, prestados y total no sirven; usados si.
+  /// Si la API mando la cuenta sin duodecimas (`vacaciones.activos`, ADR-106). Sin
+  /// eso, totalDias, prestados, saldo y diasActivos no sirven; usados si.
   final bool activosVisible;
 
-  /// Lo de los anios cumplidos que todavia puede usar, sin duodecimas.
-  final double activos;
+  /// Total dias (la cuenta del ERP): lo que queda de los dias activos, nunca negativo.
+  final double totalDias;
 
   /// Prestados o anticipo: lo tomado de mas; se descuenta al activarse la gestion siguiente.
   final double prestados;
+
+  /// Total dias menos prestados: negativo si tiene dias prestados.
+  final double saldo;
 
   /// Las duodecimas del anio en curso: no estan activas. Solo con `saldoVisible`.
   final double duodecimas;
@@ -1288,15 +1292,13 @@ class Vacaciones {
   final String? activacion;
   final double diasPorActivar;
 
-  /// Lo que le queda: negativo si tiene dias prestados.
-  double get puedePedir => activos - prestados;
+  /// Dias activos: lo ganado en los anios cumplidos, con los ajustes a favor.
+  double get diasActivos => saldo + usados;
 
-  /// Lo activado hasta hoy.
-  double get total => puedePedir + usados;
-
-  /// Lo que va aparte de los dias activos, como frases.
+  /// Lo que va aparte del saldo, como frases: la cuenta del ERP primero.
   List<String> get notas => [
-    if (prestados > 0) 'Prestados o anticipo: ${dias(prestados)}. Se descuentan al activarse la siguiente gestión.',
+    if (activosVisible) 'Total días ${dias(totalDias)} · Prestados o anticipo ${dias(prestados)}',
+    if (prestados > 0) 'Los prestados o anticipo se descuentan al activarse tu siguiente gestión.',
     if (saldoVisible && activosVisible) 'Duodécimas del año en curso (no activas): ${dias(duodecimas)}.',
     if (activacion != null && diasPorActivar > 0) 'Activación de vacaciones: el ${corta(activacion!)} se activan ${dias(diasPorActivar)} días.',
   ];

@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
-import { conSaldo, fechaCorta, saldoActivo, type MisVacacionesDto } from '../vacaciones/vacaciones-modelo';
+import { conSaldo, fechaCorta, saldoActivo, type CuentaVacaciones, type MisVacacionesDto } from '../vacaciones/vacaciones-modelo';
 import { diasEntre, isoDe, MESES, type PermisoInicio } from './inicio-util';
 
 /** Celda del mini calendario de permisos. */
@@ -14,9 +14,10 @@ interface DiaMini {
 }
 
 /**
- * Mis vacaciones (elegido el 2026-10-16): tarjeta verde con los dias activos, la
- * barra de aprobados y en tramite, y el calendario con circulos. Lo activo, lo
- * prestado y las duodecimas van por separado (ADR-106); los dias, los de mis permisos.
+ * Mis vacaciones (elegido el 2026-10-16): tarjeta verde con el saldo, la barra de
+ * aprobados y en tramite, y el calendario con circulos. Total dias, lo prestado y
+ * las duodecimas van por separado, con la cuenta del ERP (ADR-106); los dias, los
+ * de mis permisos.
  */
 @Component({
   selector: 'app-mis-vacaciones',
@@ -30,16 +31,12 @@ export class MisVacaciones implements OnInit {
   readonly permisos = input<PermisoInicio[]>([]);
   readonly hoy = input<string | null>(null);
 
-  /** Los dias activos, lo prestado, las duodecimas (si las puede ver) y la proxima activacion (ADR-106). */
-  readonly saldoVac = signal<{
-    activos: number;
-    prestados: number;
-    total: number;
-    duodecimas: number | null;
-    activacion: { fecha: string; dias: number } | null;
-  } | null>(null);
+  /** La cuenta del ERP, las duodecimas (si las puede ver) y la proxima activacion (ADR-106). */
+  readonly saldoVac = signal<
+    (CuentaVacaciones & { duodecimas: number | null; activacion: { fecha: string; dias: number } | null }) | null
+  >(null);
   readonly fechaCorta = fechaCorta;
-  /** Sin permiso para ver los dias activos: la tarjeta va sin el numero ni la barra. */
+  /** Sin permiso para ver su saldo: la tarjeta va sin el numero ni la barra. */
   readonly sinSaldo = signal(false);
   readonly mesMini = signal<{ anio: number; mes: number }>(mesDeHoy());
   readonly diasSemanaMini = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
@@ -56,9 +53,7 @@ export class MisVacaciones implements OnInit {
         }
         const g = vac.resumen.enCurso;
         this.saldoVac.set({
-          activos: a.activos,
-          prestados: a.prestados,
-          total: a.total,
+          ...a,
           duodecimas: conSaldo(vac) ? vac.resumen.proporcionalEnCurso : null,
           activacion: g?.ganados ? { fecha: g.hasta, dias: g.ganados } : null,
         });

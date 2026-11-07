@@ -16,15 +16,16 @@ import {
 
 /**
  * Las vacaciones de una persona como las lleva RRHH en el kardex (ADR-060):
- * - los dias activos en grande y, aparte, lo prestado y las duodecimas de la
- *   gestion en curso, que no estan activas (ADR-106);
+ * - el saldo en grande y la cuenta del ERP: dias activos, gozados, Total dias y
+ *   lo prestado; aparte las duodecimas de la gestion en curso, que no estan
+ *   activas (ADR-106);
  * - la tabla gestion por gestion: cada fila es un anio de trabajo, arranca
  *   con el saldo que trae, resta lo que gozo en ese anio y suma lo que gana
  *   al cumplirlo;
  * - el detalle: cada vacacion con sus fechas, la reincorporacion, los dias
  *   habiles y el documento que la autorizo.
  * Lo usan el detalle de RRHH y "Mis vacaciones". Quien no tiene `vacaciones.saldo`
- * (ADR-076) ve sus dias activos y el detalle: la API no manda duodecimas ni libro.
+ * (ADR-076) ve su saldo, la cuenta y el detalle: la API no manda duodecimas ni libro.
  */
 @Component({
   selector: 'app-vacacion-resumen',
@@ -51,7 +52,7 @@ export class VacacionResumen {
     const d = this.datos();
     return conSaldo(d) ? d : null;
   });
-  /** Lo activo y lo prestado de quien no ve el saldo completo (ADR-106). */
+  /** La cuenta sin duodecimas de quien no ve el saldo completo (ADR-106). */
   readonly activo = computed(() => saldoActivo(this.datos()));
   readonly kardex = computed(() => filasKardex(this.datos()));
 

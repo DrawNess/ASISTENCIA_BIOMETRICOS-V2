@@ -138,13 +138,17 @@ export interface ResumenVacaciones {
    * positivo). Se descuenta solo al activarse la gestion siguiente.
    */
   adelanto: number;
+  /**
+   * Dias activos (lo ganado en las gestiones cumplidas, con los ajustes) menos
+   * lo gozado. Es Total dias menos Prestados: negativo si tiene dias prestados.
+   */
   saldo: number;
   /**
-   * Los dias activos (ADR-106): lo de las gestiones cumplidas que todavia puede
-   * usar. Nunca es negativo (lo tomado de mas va en `adelanto`) y no lleva las
-   * duodecimas, que no estan activas hasta cumplir la gestion.
+   * Total dias (ADR-106, la misma cuenta que el ERP): lo que le queda de los
+   * dias activos. Nunca es negativo (lo tomado de mas va en `adelanto`) y no
+   * lleva las duodecimas, que no estan activas hasta cumplir la gestion.
    */
-  diasActivos: number;
+  totalDias: number;
   /** Cuantas gestiones enteras (contando desde la ultima) siguen sin usarse. */
   gestionesSinTomar: number;
   /**
@@ -189,7 +193,7 @@ export function calcularSaldoVacaciones(entrada: EntradaSaldo): ResumenVacacione
     inicial: null,
     adelanto: 0,
     saldo: 0,
-    diasActivos: 0,
+    totalDias: 0,
     gestionesSinTomar: 0,
     proporcionalEnCurso: 0,
     saldoConDuodecimas: 0,
@@ -325,7 +329,7 @@ export function calcularSaldoVacaciones(entrada: EntradaSaldo): ResumenVacacione
     inicial,
     adelanto,
     saldo,
-    diasActivos: Math.max(0, saldo),
+    totalDias: Math.max(0, saldo),
     gestionesSinTomar,
     proporcionalEnCurso,
     saldoConDuodecimas: redondear2(saldo + proporcionalEnCurso),
@@ -357,6 +361,8 @@ export interface PreviaSolicitud {
   enTramite: number;
   saldoDespues: number;
   periodo: number;
+  /** Periodos que permite la ley por gestion (DS 4709: 3): de ahi para arriba lo autoriza RR.HH. */
+  maxPeriodos: number;
   diasMediaJornadaDespues: number;
   /** Lo que impide enviar. */
   bloqueos: string[];
@@ -406,18 +412,21 @@ export function previaSolicitud(
   );
 
   if (saldoDespues < 0 && resumen.fechaIngreso) {
-    const tienes = redondear(resumen.saldo - enTramite);
+    const tienes = Math.max(0, redondear(resumen.saldo - enTramite));
     const tramite = enTramite > 0 ? ` (ya pediste ${fmt(enTramite)} que esperan aprobación)` : '';
+    // Lo prestado lo autoriza RR.HH. al confirmar la solicitud, con el flujo de siempre (ADR-106).
     if (opciones.sinSaldo) {
       // Sin ver el saldo, se dice que no alcanza, nunca cuanto hay (ADR-076).
       if (opciones.permitirAdelanto) {
-        avisos.push(`Pides más días de los que tienes disponibles${tramite}: sería un adelanto que RR.HH. tiene que autorizar.`);
+        avisos.push(
+          `Pides más días de los que tienes disponibles${tramite}: los que falten serían prestados o anticipo, que RR.HH. autoriza al confirmar tu solicitud.`,
+        );
       } else {
         bloqueos.push(`Pides más días de los que tienes disponibles${tramite}. Cuántos te quedan, lo informa RR.HH.`);
       }
     } else if (opciones.permitirAdelanto) {
       avisos.push(
-        `Pides ${fmt(dias)} días y tienes ${fmt(tienes)}${tramite}: es un adelanto de ${fmt(-saldoDespues)} que RR.HH. tiene que autorizar.`,
+        `Pides ${fmt(dias)} días y tienes ${fmt(tienes)}${tramite}: ${fmt(Math.min(dias, -saldoDespues))} serían prestados o anticipo. RR.HH. los autoriza al confirmar tu solicitud, y se descuentan al activarse tu siguiente gestión.`,
       );
     } else {
       bloqueos.push(`Pides ${fmt(dias)} días y tienes ${fmt(tienes)} disponibles${tramite}.`);
@@ -425,7 +434,7 @@ export function previaSolicitud(
   }
   if (periodo > reglas.maxPeriodos) {
     avisos.push(
-      `Seria el periodo ${periodo} de esta gestion; la ley permite ${reglas.maxPeriodos}. RR.HH. tiene que autorizarlo.`,
+      `Sería el período ${periodo} de esta gestión; la ley permite ${reglas.maxPeriodos}. RR.HH. lo autoriza al confirmar tu solicitud.`,
     );
   }
   if (diasMediaJornadaDespues > reglas.maxDiasMediaJornada) {
@@ -440,6 +449,7 @@ export function previaSolicitud(
     enTramite,
     saldoDespues,
     periodo,
+    maxPeriodos: reglas.maxPeriodos,
     diasMediaJornadaDespues,
     bloqueos,
     avisos,

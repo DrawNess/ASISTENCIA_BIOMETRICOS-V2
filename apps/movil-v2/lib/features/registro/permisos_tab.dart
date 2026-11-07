@@ -291,17 +291,17 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // Sin permiso para ver los dias activos (ADR-106): lo gozado y quien informa el saldo.
+                      // Sin permiso para ver su saldo (ADR-106): lo gozado y quien informa el saldo.
                       Text(
-                        vac != null && !vac.activosVisible ? 'Mis vacaciones' : 'Días activos',
+                        vac != null && !vac.activosVisible ? 'Mis vacaciones' : 'Saldo de vacaciones',
                         style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.grnInk),
                       ),
-                      Text(vac == null ? '— días' : '${dias(vac.activosVisible ? vac.activos : vac.usados)} días', style: AppText.num(30, FontWeight.w900, height: 1.2)),
+                      Text(vac == null ? '— días' : '${dias(vac.activosVisible ? vac.saldo : vac.usados)} días', style: AppText.num(30, FontWeight.w900, height: 1.2)),
                       Text(
                         vac == null
                             ? 'cargando…'
                             : vac.activosVisible
-                            ? '${dias(vac.total)} en total · ${dias(vac.usados)} gozados'
+                            ? '${dias(vac.diasActivos)} días activos · ${dias(vac.usados)} gozados'
                             : 'gozados · el saldo lo informa RR.HH.',
                         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF3D6B40)),
                       ),

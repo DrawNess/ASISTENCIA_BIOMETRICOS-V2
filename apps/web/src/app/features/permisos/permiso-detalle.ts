@@ -101,8 +101,12 @@ interface AusenciaDto {
 interface PreviaDto {
   aplica: boolean;
   diasHabiles?: number;
+  /** Dias que descuenta la solicitud. */
+  dias?: number;
   saldoActual?: number;
   saldoDespues?: number;
+  periodo?: number;
+  maxPeriodos?: number;
 }
 
 /**
@@ -604,6 +608,28 @@ export class PermisoDetalle implements OnInit {
     const v = this.previa();
     if (!this.pendiente() || !v?.aplica || v.saldoActual === undefined || v.saldoDespues === undefined) return null;
     return { antes: diasTexto(v.saldoActual), despues: diasTexto(v.saldoDespues) };
+  });
+
+  /**
+   * Lo que RR.HH. autoriza al confirmar una vacación, con el flujo de siempre
+   * (ADR-106): los días que serían prestados o anticipo y un período de más.
+   */
+  readonly autoriza = computed(() => {
+    const v = this.previa();
+    if (!this.pendiente() || !v?.aplica) return [];
+    const lineas: string[] = [];
+    if (v.saldoDespues !== undefined && v.saldoDespues < 0 && v.dias !== undefined) {
+      const n = Math.min(v.dias, -v.saldoDespues);
+      lineas.push(`Usa ${diasTexto(n)} ${n === 1 ? 'día prestado' : 'días prestados'} o anticipo: se descuentan al activarse su siguiente gestión.`);
+    }
+    if (v.periodo !== undefined && v.maxPeriodos !== undefined && v.periodo > v.maxPeriodos) {
+      lineas.push(`Es el período ${v.periodo} de la gestión: la ley permite ${v.maxPeriodos}.`);
+    }
+    return lineas;
+  });
+  readonly autorizaQuien = computed(() => {
+    if (this.esConfirmacion()) return 'Lo autorizas al confirmarla.';
+    return this.permiso()?.confirmadoEn ? 'RR.HH. ya lo confirmó.' : 'Lo autoriza RR.HH. al confirmarla.';
   });
 
   /** Quien más de su área falta en esas fechas (permisos aprobados), sin contarla a ella. */

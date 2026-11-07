@@ -221,24 +221,25 @@ export class Permisos implements OnInit {
   });
 
   /**
-   * Tus vacaciones (ADR-106): los días activos en grande y, aparte, lo prestado y
-   * las duodécimas del año en curso, que solo van con `vacaciones.saldo`.
+   * Tus vacaciones (ADR-106), con la cuenta del ERP: el saldo en grande, Total días
+   * y lo prestado, y aparte las duodécimas del año en curso, que solo van con
+   * `vacaciones.saldo`. La barra es lo gozado sobre los días activos.
    */
   readonly saldo = computed(() => {
     const v = this.vacaciones();
     const a = v ? saldoActivo(v) : null;
     if (!v || !a) return null;
-    const pct = (n: number) => (a.total > 0 ? Math.min(100, (100 * n) / a.total) : 0);
+    const pct = (n: number) => (a.diasActivos > 0 ? Math.min(100, (100 * n) / a.diasActivos) : 0);
     return {
       ...a,
       duodecimas: conSaldo(v) ? v.resumen.proporcionalEnCurso : null,
       activacion: v.resumen.enCurso,
-      pctUsados: pct(a.usados),
-      pctTramite: Math.min(100 - pct(a.usados), pct(this.enTramite() ?? 0)),
+      pctUsados: pct(a.gozados),
+      pctTramite: Math.min(100 - pct(a.gozados), pct(this.enTramite() ?? 0)),
     };
   });
 
-  /** Sin permiso para ver los días activos: la tarjeta va con lo gozado y lo en trámite, sin el número. */
+  /** Sin permiso para ver su saldo: la tarjeta va con lo gozado y lo en trámite, sin el número. */
   readonly sinSaldo = computed(() => {
     const v = this.vacaciones();
     return !!v && !saldoActivo(v);

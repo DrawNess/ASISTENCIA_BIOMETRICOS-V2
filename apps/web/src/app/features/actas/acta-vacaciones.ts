@@ -77,7 +77,7 @@ import { descargarDocx, type ActaVacacionesDto } from './actas-modelo';
           </table>
 
           <h2>5. REGISTRO DE REGULARIZACIÓN DE VACACIONES YA GOZADAS Y SALDO ACUMULADO</h2>
-          <p>Luego de la revisión del presente Kardex Histórico de Vacaciones, se establece que el colaborador cuenta con un saldo pendiente de <b>{{ a.saldo }}</b> de vacación acumulada al {{ a.totales.corte }}: <b>{{ a.desglose.activos }}</b> activos de gestiones cumplidas@if (a.desglose.prestados) {, <b>{{ a.desglose.prestados }}</b> prestados o anticipo, que se descuentan al activarse la siguiente gestión,} y <b>{{ a.desglose.duodecimas }}</b> de duodécimas de la gestión en curso, que todavía no están activas.</p>
+          <p>Luego de la revisión del presente Kardex Histórico de Vacaciones, se establece que el colaborador cuenta con un saldo pendiente de <b>{{ a.saldo }}</b> de vacación acumulada al {{ a.totales.corte }}: Total días de gestiones cumplidas, <b>{{ a.desglose.total }}</b>@if (a.desglose.prestados) {; menos prestados o anticipo, <b>{{ a.desglose.prestados }}</b>, que se descuentan al activarse la siguiente gestión}; y duodécimas de la gestión en curso, que todavía no están activas, <b>{{ a.desglose.duodecimas }}</b>.</p>
           <p>El colaborador reconoce el saldo especificado como el correcto.</p>
 
           <h2>6. DOCUMENTOS DE RESPALDO ARCHIVADOS</h2>

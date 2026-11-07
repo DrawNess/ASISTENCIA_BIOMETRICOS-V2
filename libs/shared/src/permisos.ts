@@ -40,16 +40,16 @@ export const PERMISOS = [
   {
     clave: 'vacaciones.activos',
     grupo: 'Personal',
-    label: 'Ver mis días activos de vacación',
+    label: 'Ver mi saldo de vacaciones sin las duodécimas',
     descripcion:
-      'Sus días activos (los de los años ya cumplidos), lo prestado o anticipado y cuándo se activan los siguientes, sin las duodécimas (ADR-106). De fábrica lo tienen todos; se quita por rol o por persona.',
+      'Su saldo con la cuenta del ERP: días activos (los de los años ya cumplidos), Total días, lo prestado o anticipado y cuándo se activan los siguientes, sin las duodécimas (ADR-106). De fábrica lo tienen todos; se quita por rol o por persona.',
   },
   {
     clave: 'vacaciones.saldo',
     grupo: 'Personal',
     label: 'Ver mi saldo de vacaciones con las duodécimas',
     descripcion:
-      'Además de los días activos, las duodécimas del año en curso y el libro gestión por gestión. De fabrica solo RR.HH. y el admin, hasta que los saldos estén regularizados (ADR-076); se da por rol o por persona.',
+      'Además del saldo sin duodécimas, las duodécimas del año en curso y el libro gestión por gestión. De fabrica solo RR.HH. y el admin, hasta que los saldos estén regularizados (ADR-076); se da por rol o por persona.',
   },
   {
     clave: 'asistencia.historial',

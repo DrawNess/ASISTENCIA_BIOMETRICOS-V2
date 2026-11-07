@@ -64,9 +64,9 @@
 
     <div class="vc-kpis">
       <section class="pm-card vc-kpi">
-        <span class="pm-lbl">Saldo de todos</span>
-        <strong>{{ dias(t.totales.diasPendientes) }}<small>días activos</small></strong>
-        <span class="vc-sub">{{ dias(totalDuodecimas()) }} en duodécimas, no activas · {{ dias(totalPrestados()) }} prestados o anticipo</span>
+        <span class="pm-lbl">Total días de todos</span>
+        <strong>{{ dias(t.totales.diasPendientes) }}<small>días</small></strong>
+        <span class="vc-sub">{{ dias(totalPrestados()) }} prestados o anticipo · {{ dias(totalDuodecimas()) }} en duodécimas, no activas</span>
       </section>
       <section class="pm-card vc-kpi">
         <span class="pm-lbl">2 gestiones o más sin tomar</span>
@@ -90,8 +90,9 @@
               <th class="cursor-pointer" (click)="ordenarPor('nombre')">Persona {{ flecha('nombre') }}</th>
               <th class="cursor-pointer" (click)="ordenarPor('ingreso')">Ingreso {{ flecha('ingreso') }}</th>
               <th>Activación de vacaciones</th>
-              <th class="vc-der">Total días</th>
+              <th class="vc-der">Días activos</th>
               <th class="vc-der">Gozados</th>
+              <th class="vc-der">Total días</th>
               <th class="vc-der">Prestados o anticipo</th>
               <th class="vc-der cursor-pointer" (click)="ordenarPor('saldo')">Saldo {{ flecha('saldo') }}</th>
               <th class="vc-der">Duodécimas del año en curso (no activas)</th>
@@ -134,8 +135,9 @@
                 </td>
                 <td class="vc-der">{{ dias(f.ganados + f.ajustesAFavor) }}</td>
                 <td class="vc-der">{{ dias(f.tomados + f.tomadosPrevios) }}</td>
+                <td class="vc-der">{{ dias(f.totalDias) }}</td>
                 <td class="vc-der" [class.pm-malo]="f.adelanto > 0">{{ dias(f.adelanto) }}</td>
-                <td class="vc-der vc-fuerte">{{ dias(f.diasActivos) }}</td>
+                <td class="vc-der vc-fuerte" [class.pm-malo]="f.saldo < 0">{{ dias(f.saldo) }}</td>
                 <td class="vc-der">{{ dias(f.proporcionalEnCurso) }}</td>
                 <td>
                   <div class="vc-pills">
@@ -153,7 +155,7 @@
               </tr>
             } @empty {
               <tr>
-                <td colspan="9" class="pm-muted py-8 text-center">Nadie coincide con el filtro.</td>
+                <td colspan="10" class="pm-muted py-8 text-center">Nadie coincide con el filtro.</td>
               </tr>
             }
           </tbody>
@@ -162,7 +164,8 @@
       <p class="vc-nota">
         Días hábiles según la ley boliviana: 15 de 1 a 5 años, 20 de 5 a 10 y 30 desde 10 (LGT art. 44). Descuentan las
         vacaciones y los permisos "A cuenta de vacación" aprobados, y las vacaciones colectivas; los feriados y los descansos no.
-        El saldo son los días activos, los de las gestiones cumplidas. Las duodécimas del año en curso no están activas: lo
+        Los días activos son los de las gestiones cumplidas. Total días es lo que queda de ellos, y el saldo es Total días
+        menos lo prestado: negativo si la persona tiene días prestados. Las duodécimas del año en curso no están activas: lo
         que se tome antes de cumplir la gestión es un préstamo o anticipo, que se descuenta al activarse la siguiente.
       </p>
     </section>

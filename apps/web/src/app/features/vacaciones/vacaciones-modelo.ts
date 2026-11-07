@@ -38,9 +38,10 @@ export interface ResumenVacacionesDto {
   inicial: { ganados: number; usados: number; quedan: number } | null;
   /** Prestados o anticipo: lo tomado por encima de lo activo; se descuenta al activarse la gestion siguiente. */
   adelanto: number;
+  /** Dias activos menos gozados: Total dias menos Prestados, negativo si tiene dias prestados. */
   saldo: number;
-  /** Los dias activos (ADR-106): lo de las gestiones cumplidas que puede usar, sin duodecimas. */
-  diasActivos: number;
+  /** Total dias (ADR-106, como el ERP): lo que le queda de los dias activos, sin duodecimas. */
+  totalDias: number;
   gestionesSinTomar: number;
   /** Las duodecimas de la gestion en curso: no estan activas hasta cumplirla. */
   proporcionalEnCurso: number;
@@ -131,8 +132,8 @@ export interface VacacionesSinSaldoDto {
   empleado: DetalleVacacionDto['empleado'];
   config: ConfigVacacionesDto;
   resumen: Pick<ResumenVacacionesDto, 'fechaIngreso' | 'antiguedad' | 'tomados' | 'tomadosPrevios'> &
-    // Con `vacaciones.activos` (ADR-106): lo activo, lo prestado y cuanto se activa al cumplir la gestion.
-    Partial<Pick<ResumenVacacionesDto, 'diasActivos' | 'adelanto'>> & {
+    // Con `vacaciones.activos` (ADR-106): Total dias, lo prestado, el saldo y cuanto se activa al cumplir la gestion.
+    Partial<Pick<ResumenVacacionesDto, 'totalDias' | 'adelanto' | 'saldo'>> & {
       gestiones: Pick<GestionDto, 'numero' | 'desde' | 'hasta' | 'ultimoDia'>[];
       enCurso: (Pick<GestionDto, 'numero' | 'desde' | 'hasta' | 'ultimoDia'> & Partial<Pick<GestionDto, 'ganados'>>) | null;
     };
@@ -151,18 +152,35 @@ export function conSaldo(d: VacacionesDto): d is DetalleVacacionDto & { saldoVis
   return d.saldoVisible !== false;
 }
 
+/** La cuenta de vacaciones sin las duodecimas (ADR-106), con los nombres del ERP. */
+export interface CuentaVacaciones {
+  /** Dias activos: lo ganado en las gestiones cumplidas, con los ajustes a favor. */
+  diasActivos: number;
+  gozados: number;
+  /** Total dias: lo que queda de los dias activos, nunca negativo. */
+  totalDias: number;
+  /** Prestados o anticipo: lo gozado de mas; se descuenta al activarse la siguiente gestion. */
+  prestados: number;
+  /** Total dias menos Prestados: negativo si tiene dias prestados. */
+  saldo: number;
+}
+
 /**
- * Lo activo de una persona (ADR-106), o null si no puede verlo. Las duodecimas
- * no entran: no estan activas. `total` es lo activado hasta hoy, y `saldo` lo que
- * le queda, negativo si tiene dias prestados.
+ * La cuenta de una persona (ADR-106), o null si no puede verla. Las duodecimas
+ * no entran: no estan activas. Es la cuenta del ERP: con 30 dias activos y 32
+ * gozados, Total dias 0, Prestados 2 y Saldo -2.
  */
-export function saldoActivo(d: VacacionesDto): { activos: number; prestados: number; saldo: number; usados: number; total: number } | null {
+export function saldoActivo(d: VacacionesDto): CuentaVacaciones | null {
   const r = d.resumen;
-  if (r.diasActivos === undefined) return null;
-  const prestados = r.adelanto ?? 0;
-  const usados = Math.round((r.tomados + r.tomadosPrevios) * 100) / 100;
-  const saldo = Math.round((r.diasActivos - prestados) * 100) / 100;
-  return { activos: r.diasActivos, prestados, saldo, usados, total: Math.round((saldo + usados) * 100) / 100 };
+  if (r.totalDias === undefined || r.saldo === undefined) return null;
+  const gozados = Math.round((r.tomados + r.tomadosPrevios) * 100) / 100;
+  return {
+    diasActivos: Math.round((r.saldo + gozados) * 100) / 100,
+    gozados,
+    totalDias: r.totalDias,
+    prestados: r.adelanto ?? 0,
+    saldo: r.saldo,
+  };
 }
 
 export interface FilaTableroDto {
@@ -182,7 +200,7 @@ export interface FilaTableroDto {
   tomadosPrevios: number;
   ajustesAFavor: number;
   saldo: number;
-  diasActivos: number;
+  totalDias: number;
   adelanto: number;
   proporcionalEnCurso: number;
   saldoConDuodecimas: number;

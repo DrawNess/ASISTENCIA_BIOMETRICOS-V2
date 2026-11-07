@@ -63,8 +63,8 @@ export interface ActaVacacionesDto {
   totales: { generados: string; gozados: string; pendientes: string; corte: string };
   detalle: Array<{ n: number; gestion: string; inicio: string; fin: string; reincorporacion: string; dias: string; documento: string }>;
   saldo: string;
-  /** Lo activo, lo prestado y las duodecimas por separado (ADR-106). */
-  desglose: { activos: string; prestados: string | null; duodecimas: string };
+  /** Total dias, lo prestado y las duodecimas por separado (ADR-106). */
+  desglose: { total: string; prestados: string | null; duodecimas: string };
   documentos: string[];
   firmas: { trabajador: string; gerente: string; gerenteCargo: string };
 }

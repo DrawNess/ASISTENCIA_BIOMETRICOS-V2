@@ -590,7 +590,7 @@ export class FichaAsistencia {
 
   readonly esAnioActual = computed(() => this.anio() === this.anioHoy);
 
-  /** Las cifras de vacaciones: lo que queda de los días activos, lo de la gestión en curso, lo tomado y lo pendiente. */
+  /** Las cifras de vacaciones: el saldo sin duodécimas, lo de la gestión en curso, lo tomado y lo pendiente (ADR-106). */
   readonly cifrasVac = computed(() => {
     const v = this.vac();
     if (!v) return null;
@@ -602,7 +602,7 @@ export class FichaAsistencia {
       saldo: a ? a.saldo : null,
       gestion: a ? (r.enCurso?.ganados ?? null) : null,
       tomados: r.tomados,
-      ganados: a ? a.total : null,
+      ganados: a ? a.diasActivos : null,
       ingreso: r.fechaIngreso,
       antiguedad: r.antiguedad,
       enCurso: r.enCurso,

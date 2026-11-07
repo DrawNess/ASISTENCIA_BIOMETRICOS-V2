@@ -347,7 +347,7 @@ export class VacacionesService {
         tomadosPrevios: r.tomadosPrevios,
         ajustesAFavor: r.ajustesAFavor,
         saldo: r.saldo,
-        diasActivos: r.diasActivos,
+        totalDias: r.totalDias,
         adelanto: r.adelanto,
         proporcionalEnCurso: r.proporcionalEnCurso,
         saldoConDuodecimas: r.saldoConDuodecimas,
@@ -361,7 +361,8 @@ export class VacacionesService {
       hoy,
       totales: {
         personas: filas.length,
-        diasPendientes: redondear(filas.reduce((s, x) => s + Math.max(0, x.saldo), 0)),
+        // Total dias de todos (ADR-106): lo que queda de los dias activos, sin restar lo prestado.
+        diasPendientes: redondear(filas.reduce((s, x) => s + x.totalDias, 0)),
         conAcumulacion: filas.filter((x) => x.alertas.includes('acumulacion')).length,
         deVacacionHoy: filas.filter((x) => x.deVacacionHoy).length,
         sinFechaIngreso: filas.filter((x) => x.alertas.includes('sin_fecha_ingreso')).length,
@@ -379,7 +380,7 @@ export class VacacionesService {
   /**
    * Detalle de una persona: gestiones, cada permiso que desconto y cada ajuste.
    * Lo propio sin `vacaciones.saldo` va sin las duodecimas ni el libro (ADR-076),
-   * y con los dias activos si tiene `vacaciones.activos` (ADR-106).
+   * y con Total dias, lo prestado y el saldo si tiene `vacaciones.activos` (ADR-106).
    */
   async detalle(u: UsuarioSesion, empleadoId: number) {
     if (!this.esGestor(u) && u.empleadoId !== empleadoId) {
@@ -1069,7 +1070,7 @@ export class VacacionesService {
     return this.esGestor(u) || (u.empleadoId === empleadoId && tiene(u, 'vacaciones.saldo'));
   }
 
-  /** Quien ve los dias activos de esa persona, sin duodecimas ni libro (ADR-106). */
+  /** Quien ve Total dias, lo prestado y el saldo de esa persona, sin duodecimas ni libro (ADR-106). */
   private veActivos(u: UsuarioSesion, empleadoId: number): boolean {
     return this.veSaldo(u, empleadoId) || (u.empleadoId === empleadoId && tiene(u, 'vacaciones.activos'));
   }
@@ -1162,11 +1163,11 @@ type NumerosDelSaldo = 'saldoActual' | 'enTramite' | 'saldoDespues';
  * Lo propio sin permiso para ver el saldo completo (ADR-076): las vacaciones
  * gozadas (cada una con sus fechas y su documento), la fecha de ingreso y la
  * gestion en curso, sin duodecimas, ni libro, ni los ajustes que lo mueven. Con
- * `vacaciones.activos` tambien los dias activos, lo prestado y cuantos dias se
- * activan al cumplir la gestion (ADR-106).
+ * `vacaciones.activos` tambien Total dias, lo prestado, el saldo y cuantos dias
+ * se activan al cumplir la gestion (ADR-106).
  */
 function sinSaldo(d: Awaited<ReturnType<VacacionesService['detalleDe']>>, conActivos: boolean) {
-  const { fechaIngreso, antiguedad, tomados, tomadosPrevios, diasActivos, adelanto } = d.resumen;
+  const { fechaIngreso, antiguedad, tomados, tomadosPrevios, totalDias, adelanto, saldo } = d.resumen;
   const gestion = (g: NonNullable<typeof d.resumen.enCurso>) => ({ numero: g.numero, desde: g.desde, hasta: g.hasta, ultimoDia: g.ultimoDia });
   return {
     saldoVisible: false as const,
@@ -1177,7 +1178,7 @@ function sinSaldo(d: Awaited<ReturnType<VacacionesService['detalleDe']>>, conAct
       antiguedad,
       tomados,
       tomadosPrevios,
-      ...(conActivos ? { diasActivos, adelanto } : {}),
+      ...(conActivos ? { totalDias, adelanto, saldo } : {}),
       gestiones: d.resumen.gestiones.map(gestion),
       enCurso: d.resumen.enCurso
         ? { ...gestion(d.resumen.enCurso), ...(conActivos ? { ganados: d.resumen.enCurso.ganados } : {}) }

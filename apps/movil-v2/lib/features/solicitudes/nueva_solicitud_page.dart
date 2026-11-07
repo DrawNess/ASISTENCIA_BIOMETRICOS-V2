@@ -306,11 +306,11 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
       filas.add(('Días hábiles', dias(_previa?.aplica == true ? _previa!.diasHabiles : n)));
       if (_tipo == 'vacacion') {
         if (_previa != null && _previa!.aplica) {
-          // Sin permiso para ver los dias activos (ADR-106) la previa no trae los numeros.
+          // Sin permiso para ver su saldo (ADR-106) la previa no trae los numeros.
           if (_previa!.saldoDespues != null) filas.add(('Saldo después', '${dias(_previa!.saldoDespues!)} días'));
           if (_previa!.bloqueos.isNotEmpty) error = _previa!.bloqueos.join(' ');
         } else if (vac != null && vac.activosVisible) {
-          filas.add(('Saldo después', '${dias(vac.puedePedir - n)} días'));
+          filas.add(('Saldo después', '${dias(vac.saldo - n)} días'));
         }
         if (n <= 0) error = 'Elige al menos un día hábil.';
       } else {
@@ -431,7 +431,7 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
         'Vacaciones',
         vac != null && !vac.activosVisible
             ? 'Con ${anticipacion?.dias ?? 3} días hábiles de anticipación · el saldo lo informa RR.HH.'
-            : 'Tu saldo: ${vac == null ? '—' : dias(vac.puedePedir)} días · con ${anticipacion?.dias ?? 3} días hábiles de anticipación',
+            : 'Tu saldo: ${vac == null ? '—' : dias(vac.saldo)} días · con ${anticipacion?.dias ?? 3} días hábiles de anticipación',
         Icons.wb_sunny_outlined,
         TonoChip.blu,
       ),
@@ -603,12 +603,12 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
           icono: Icons.wb_sunny_outlined,
           rico: TextSpan(
             children: [
-              // Sin permiso para ver los dias activos (ADR-106) no se dice cuantos hay.
+              // Sin permiso para ver su saldo (ADR-106) no se dice cuantos hay.
               if (vac != null && !vac.activosVisible)
                 const TextSpan(text: 'Cuántos días te quedan lo informa RR.HH. Las vacaciones se piden con ')
               else ...[
                 const TextSpan(text: 'Tu saldo es '),
-                TextSpan(text: '${vac == null ? '—' : dias(vac.puedePedir)} días', style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
+                TextSpan(text: '${vac == null ? '—' : dias(vac.saldo)} días', style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
                 const TextSpan(text: '. Las vacaciones se piden con '),
               ],
               const TextSpan(text: 'anticipación', style: TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),

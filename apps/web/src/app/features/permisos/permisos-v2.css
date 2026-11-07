@@ -921,6 +921,13 @@
   font-weight: 800;
   text-align: right;
 }
+.permisos-v2 .pd-autoriza {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--pm-rojo);
+}
 .permisos-v2 .pd-azul {
   color: var(--gx-azul);
 }

@@ -192,7 +192,7 @@ describe('previaSolicitud', () => {
   it('sin adelanto, pedir mas de lo que hay bloquea; con adelanto, avisa', () => {
     const sinBloqueo = previaSolicitud(base, { desde: '2026-10-05', medioDia: false, diasHabiles: 60 }, { permitirAdelanto: true });
     expect(sinBloqueo.bloqueos).toEqual([]);
-    expect(sinBloqueo.avisos[0]).toContain('adelanto de 5');
+    expect(sinBloqueo.avisos[0]).toContain('tienes 55: 5 serían prestados o anticipo');
     const conBloqueo = previaSolicitud(base, { desde: '2026-10-05', medioDia: false, diasHabiles: 60 }, { permitirAdelanto: false });
     expect(conBloqueo.bloqueos.length).toBe(1);
   });
@@ -228,7 +228,7 @@ describe('previaSolicitud', () => {
     });
     const p = previaSolicitud(tres, { desde: '2026-10-05', medioDia: false, diasHabiles: 2 }, { permitirAdelanto: false });
     expect(p.periodo).toBe(4);
-    expect(p.avisos[0]).toContain('periodo 4');
+    expect(p.avisos[0]).toContain('período 4');
     const vacio = previaSolicitud(tres, { desde: '2026-10-04', medioDia: false, diasHabiles: 0 }, { permitirAdelanto: false });
     expect(vacio.bloqueos[0]).toContain('ningun dia habil');
   });
@@ -240,7 +240,7 @@ describe('previaSolicitud', () => {
   });
 });
 
-describe('los dias activos, lo prestado y las duodecimas van por separado (ADR-106)', () => {
+describe('total dias, lo prestado y las duodecimas van por separado (ADR-106)', () => {
   const cuatroDias = {
     id: 1,
     desde: '2025-11-03',
@@ -253,7 +253,7 @@ describe('los dias activos, lo prestado y las duodecimas van por separado (ADR-1
   it('primer anio con dias tomados: nada activo, lo tomado es prestado y las duodecimas aparte', () => {
     const r = calcularSaldoVacaciones({ fechaIngreso: '2025-03-03', hoy: '2026-01-03', consumos: [cuatroDias], ajustes: [] });
     expect(r.enCurso?.numero).toBe(1);
-    expect(r.diasActivos).toBe(0);
+    expect(r.totalDias).toBe(0);
     expect(r.adelanto).toBe(4);
     expect(r.saldo).toBe(-4);
     // 10 meses de 15 dias: 15 / 12 x 10 = 12,5
@@ -264,7 +264,7 @@ describe('los dias activos, lo prestado y las duodecimas van por separado (ADR-1
   it('segundo anio: los 15 del primero estan activos y las duodecimas del segundo no', () => {
     const r = calcularSaldoVacaciones({ fechaIngreso: '2025-03-03', hoy: '2026-09-03', consumos: [], ajustes: [] });
     expect(r.enCurso?.numero).toBe(2);
-    expect(r.diasActivos).toBe(15);
+    expect(r.totalDias).toBe(15);
     expect(r.adelanto).toBe(0);
     // 6 meses de 15 dias: 15 / 12 x 6 = 7,5
     expect(r.proporcionalEnCurso).toBe(7.5);
@@ -274,12 +274,24 @@ describe('los dias activos, lo prestado y las duodecimas van por separado (ADR-1
   it('al cumplir el anio, lo prestado se descuenta de lo que se activa', () => {
     const antes = calcularSaldoVacaciones({ fechaIngreso: '2025-03-03', hoy: '2026-03-02', consumos: [cuatroDias], ajustes: [] });
     const despues = calcularSaldoVacaciones({ fechaIngreso: '2025-03-03', hoy: '2026-03-03', consumos: [cuatroDias], ajustes: [] });
-    expect(antes).toMatchObject({ diasActivos: 0, adelanto: 4 });
-    expect(despues).toMatchObject({ diasActivos: 11, adelanto: 0 });
+    expect(antes).toMatchObject({ totalDias: 0, adelanto: 4 });
+    expect(despues).toMatchObject({ totalDias: 11, adelanto: 0 });
   });
 
   it('sin fecha de ingreso no hay nada activo', () => {
     const r = calcularSaldoVacaciones({ fechaIngreso: null, hoy: HOY, consumos: [], ajustes: [] });
-    expect(r.diasActivos).toBe(0);
+    expect(r.totalDias).toBe(0);
+  });
+
+  it('el ejemplo que el usuario aprobo en el ERP: 2 anios, 30 dias activos', () => {
+    const tomo = (dias: number) =>
+      calcularSaldoVacaciones({
+        fechaIngreso: '2024-03-04',
+        hoy: '2026-09-07',
+        consumos: [{ id: 1, desde: '2025-04-07', hasta: '2025-05-30', medioDia: false, tipo: 'vacacion', diasHabiles: dias }],
+        ajustes: [],
+      });
+    expect(tomo(20)).toMatchObject({ ganados: 30, totalDias: 10, adelanto: 0, saldo: 10 });
+    expect(tomo(32)).toMatchObject({ ganados: 30, totalDias: 0, adelanto: 2, saldo: -2 });
   });
 });
