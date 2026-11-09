@@ -4,12 +4,15 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
 import { DialogModule } from 'primeng/dialog';
 import { ApiService } from '../../core/api.service';
+import { MapaMarca } from './mapa-marca';
 
 /** GET /marcas-fuera/:id: una marca hecha desde la app del celular (ADR-066). */
 interface MarcaFueraDetalle {
   id: number;
   fecha: string;
   hora: string;
+  latitud: number;
+  longitud: number;
   precisionM: number;
   mapa: string;
   alertas: Array<{ codigo: string; texto: string }>;
@@ -34,14 +37,29 @@ interface MarcaFueraDetalle {
 
 /**
  * La ventana de una marca hecha desde la app del celular: la foto al marcar
- * junto a la de perfil, dónde fue (Google Maps), lo que escribió la persona, las
- * alertas y lo que dijo el jefe. Quien la revisa la acepta o la rechaza desde aquí. Se abre desde
- * Últimas marcaciones, las marcas del día de Reportes y Mi asistencia.
+ * junto a la de perfil, lo que escribió la persona, las alertas y lo que dijo
+ * el jefe, con el mapa al lado (ADR-108). Quien la revisa la acepta o la rechaza
+ * desde aquí. Se abre desde Últimas marcaciones, la ficha de la persona, las
+ * marcas del día de Reportes y Mi asistencia.
  */
 @Component({
   selector: 'app-marca-fuera-dialog',
-  imports: [FormsModule, DialogModule],
+  imports: [FormsModule, DialogModule, MapaMarca],
   styles: `
+    /* La ficha de la marca a la izquierda y el mapa al lado, del mismo alto */
+    .mfd-cuerpo {
+      display: grid;
+      grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+      gap: 18px;
+    }
+    @media (max-width: 760px) {
+      .mfd-cuerpo {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .mfd-mapa {
+        height: 260px;
+      }
+    }
     .mfd-fotos {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -110,7 +128,7 @@ interface MarcaFueraDetalle {
       [draggable]="false"
       [dismissableMask]="true"
       appendTo="body"
-      [style]="{ width: '30rem', maxWidth: '96vw' }"
+      [style]="{ width: '56rem', maxWidth: '96vw' }"
       header="Marca desde el celular"
     >
       <!-- Los botones usan el estilo de Solicitudes (pm-btn), que cuelga de .permisos-v2 -->
@@ -120,154 +138,154 @@ interface MarcaFueraDetalle {
         } @else if (error()) {
           <p class="text-gx-muted py-8 text-center text-sm">{{ error() }}</p>
         } @else if (m(); as m) {
-          <div class="flex flex-col gap-3">
-            <div>
-              <strong>{{ m.empleado.nombre }}</strong>
-              <div class="text-gx-muted text-xs">
-                {{ unir(m.empleado.cargo, m.empleado.area, m.empleado.sucursal) }}
-              </div>
-            </div>
-            <div class="mfd-fotos">
+          <div class="mfd-cuerpo">
+            <div class="flex min-w-0 flex-col gap-3">
               <div>
-                @if (m.foto) {
-                  <img class="mfd-foto" [src]="'/api/v1' + m.foto" alt="Foto al marcar" />
-                } @else {
-                  <div class="mfd-foto mfd-vacia text-gx-muted">
-                    {{ m.fotoBorrada ? 'La foto se borró a los 90 días' : 'Sin foto' }}
+                <strong>{{ m.empleado.nombre }}</strong>
+                <div class="text-gx-muted text-xs">
+                  {{ unir(m.empleado.cargo, m.empleado.area, m.empleado.sucursal) }}
+                </div>
+              </div>
+              <div class="mfd-fotos">
+                <div>
+                  @if (m.foto) {
+                    <img class="mfd-foto" [src]="'/api/v1' + m.foto" alt="Foto al marcar" />
+                  } @else {
+                    <div class="mfd-foto mfd-vacia text-gx-muted">
+                      {{ m.fotoBorrada ? 'La foto se borró a los 90 días' : 'Sin foto' }}
+                    </div>
+                  }
+                  <div class="mfd-pie">Al marcar</div>
+                </div>
+                <div>
+                  @if (m.empleado.fotoPerfil) {
+                    <img
+                      class="mfd-foto"
+                      [src]="
+                        m.empleado.fotoPerfil.startsWith('/api/')
+                          ? m.empleado.fotoPerfil
+                          : '/api/v1' + m.empleado.fotoPerfil
+                      "
+                      alt="Foto de perfil"
+                    />
+                  } @else {
+                    <div class="mfd-foto mfd-vacia text-gx-muted">Sin foto de perfil</div>
+                  }
+                  <div class="mfd-pie">Foto de perfil</div>
+                </div>
+              </div>
+              <div class="text-sm">
+                <div>
+                  <strong>{{ fecha(m.fecha) }} a las {{ m.hora }}</strong>
+                </div>
+                @if (m.celular) {
+                  <div class="text-gx-muted">Celular: {{ m.celular }}</div>
+                }
+              </div>
+              @if (m.comentario) {
+                <div class="mfd-comentario"><small>Comentario</small>{{ m.comentario }}</div>
+              }
+              @if (m.alertas.length) {
+                <div class="flex flex-wrap gap-1.5">
+                  @for (a of m.alertas; track a.codigo) {
+                    <span class="mfd-alerta"
+                      ><i aria-hidden="true" class="pi pi-exclamation-triangle"></i
+                      >{{ a.texto }}</span
+                    >
+                  }
+                </div>
+              }
+              <div class="text-sm">
+                @switch (m.estado) {
+                  @case ('aceptada') {
+                    <span class="mfd-estado" style="background: #ddf4e4; color: #0f8a3c"
+                      >Aceptada</span
+                    >
+                  }
+                  @case ('rechazada') {
+                    <span class="mfd-estado" style="background: #fff1f1; color: #d10000"
+                      >Rechazada</span
+                    >
+                  }
+                  @default {
+                    <span class="mfd-estado" style="background: #fff7e0; color: #8a5a00"
+                      >Por revisar</span
+                    >
+                  }
+                }
+                @if (m.revisadoPor) {
+                  <span class="text-gx-muted">
+                    por {{ m.revisadoPor
+                    }}{{ m.revisadoEn ? ', ' + cuando(m.revisadoEn) : '' }}</span
+                  >
+                }
+                @if (m.motivoRechazo) {
+                  <div class="text-gx-muted mt-1">Motivo: {{ m.motivoRechazo }}</div>
+                }
+              </div>
+              @if (m.puedeRevisar) {
+                @if (rechazando()) {
+                  <div class="flex flex-col gap-2">
+                    <p class="text-xs">
+                      Se borra la marca: ese día se recalcula sin ella y puede quedar como falta.
+                      {{ m.empleado.nombre }} recibe el motivo.
+                    </p>
+                    <textarea
+                      class="w-full rounded border p-2 text-sm"
+                      rows="2"
+                      [(ngModel)]="motivo"
+                      placeholder="Motivo"
+                    ></textarea>
+                    <div class="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        class="pm-btn pm-btn-suave"
+                        (click)="rechazando.set(false)"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        class="pm-btn pm-btn-primario"
+                        [disabled]="trabajando() || motivo.trim().length < 3"
+                        (click)="rechazar()"
+                      >
+                        Rechazar
+                      </button>
+                    </div>
                   </div>
-                }
-                <div class="mfd-pie">Al marcar</div>
-              </div>
-              <div>
-                @if (m.empleado.fotoPerfil) {
-                  <img
-                    class="mfd-foto"
-                    [src]="
-                      m.empleado.fotoPerfil.startsWith('/api/')
-                        ? m.empleado.fotoPerfil
-                        : '/api/v1' + m.empleado.fotoPerfil
-                    "
-                    alt="Foto de perfil"
-                  />
                 } @else {
-                  <div class="mfd-foto mfd-vacia text-gx-muted">Sin foto de perfil</div>
-                }
-                <div class="mfd-pie">Foto de perfil</div>
-              </div>
-            </div>
-            <div class="text-sm">
-              <div>
-                <strong>{{ fecha(m.fecha) }} a las {{ m.hora }}</strong>
-              </div>
-              <div class="text-gx-muted">
-                Ubicación con unos {{ m.precisionM }} m de precisión ·
-                <a
-                  class="text-gx-primary font-semibold hover:underline"
-                  [href]="m.mapa"
-                  target="_blank"
-                  rel="noopener"
-                  >Ver en Google Maps</a
-                >
-              </div>
-              @if (m.celular) {
-                <div class="text-gx-muted">Celular: {{ m.celular }}</div>
-              }
-            </div>
-            @if (m.comentario) {
-              <div class="mfd-comentario"><small>Comentario</small>{{ m.comentario }}</div>
-            }
-            @if (m.alertas.length) {
-              <div class="flex flex-wrap gap-1.5">
-                @for (a of m.alertas; track a.codigo) {
-                  <span class="mfd-alerta"
-                    ><i aria-hidden="true" class="pi pi-exclamation-triangle"></i
-                    >{{ a.texto }}</span
-                  >
-                }
-              </div>
-            }
-            <div class="text-sm">
-              @switch (m.estado) {
-                @case ('aceptada') {
-                  <span class="mfd-estado" style="background: #ddf4e4; color: #0f8a3c"
-                    >Aceptada</span
-                  >
-                }
-                @case ('rechazada') {
-                  <span class="mfd-estado" style="background: #fff1f1; color: #d10000"
-                    >Rechazada</span
-                  >
-                }
-                @default {
-                  <span class="mfd-estado" style="background: #fff7e0; color: #8a5a00"
-                    >Por revisar</span
-                  >
-                }
-              }
-              @if (m.revisadoPor) {
-                <span class="text-gx-muted">
-                  por {{ m.revisadoPor }}{{ m.revisadoEn ? ', ' + cuando(m.revisadoEn) : '' }}</span
-                >
-              }
-              @if (m.motivoRechazo) {
-                <div class="text-gx-muted mt-1">Motivo: {{ m.motivoRechazo }}</div>
-              }
-            </div>
-            @if (m.puedeRevisar) {
-              @if (rechazando()) {
-                <div class="flex flex-col gap-2">
-                  <p class="text-xs">
-                    Se borra la marca: ese día se recalcula sin ella y puede quedar como falta.
-                    {{ m.empleado.nombre }} recibe el motivo.
-                  </p>
-                  <textarea
-                    class="w-full rounded border p-2 text-sm"
-                    rows="2"
-                    [(ngModel)]="motivo"
-                    placeholder="Motivo"
-                  ></textarea>
-                  <div class="flex justify-end gap-2">
+                  <div class="flex gap-2">
+                    @if (m.estado === 'por_revisar') {
+                      <button
+                        type="button"
+                        class="pm-btn pm-btn-primario"
+                        [disabled]="trabajando()"
+                        (click)="aceptar()"
+                      >
+                        <i aria-hidden="true" class="pi pi-check"></i>Aceptar
+                      </button>
+                    }
                     <button
                       type="button"
                       class="pm-btn pm-btn-suave"
-                      (click)="rechazando.set(false)"
+                      [disabled]="trabajando()"
+                      (click)="rechazando.set(true)"
                     >
-                      Cancelar
-                    </button>
-                    <button
-                      type="button"
-                      class="pm-btn pm-btn-primario"
-                      [disabled]="trabajando() || motivo.trim().length < 3"
-                      (click)="rechazar()"
-                    >
-                      Rechazar
+                      <i aria-hidden="true" class="pi pi-times"></i
+                      >{{ m.estado === 'aceptada' ? 'Rechazar de todos modos' : 'Rechazar' }}
                     </button>
                   </div>
-                </div>
-              } @else {
-                <div class="flex gap-2">
-                  @if (m.estado === 'por_revisar') {
-                    <button
-                      type="button"
-                      class="pm-btn pm-btn-primario"
-                      [disabled]="trabajando()"
-                      (click)="aceptar()"
-                    >
-                      <i aria-hidden="true" class="pi pi-check"></i>Aceptar
-                    </button>
-                  }
-                  <button
-                    type="button"
-                    class="pm-btn pm-btn-suave"
-                    [disabled]="trabajando()"
-                    (click)="rechazando.set(true)"
-                  >
-                    <i aria-hidden="true" class="pi pi-times"></i
-                    >{{ m.estado === 'aceptada' ? 'Rechazar de todos modos' : 'Rechazar' }}
-                  </button>
-                </div>
+                }
               }
-            }
+            </div>
+            <app-mapa-marca
+              class="mfd-mapa"
+              [latitud]="m.latitud"
+              [longitud]="m.longitud"
+              [precisionM]="m.precisionM"
+              [enlace]="m.mapa"
+            />
           </div>
         }
       </div>

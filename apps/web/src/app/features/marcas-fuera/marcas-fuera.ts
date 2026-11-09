@@ -17,6 +17,7 @@ import {
 } from './modelo';
 import { Avatar } from '../../core/avatar';
 import { FueraHorario, mesActual } from './fuera-horario';
+import { MapaMarca } from './mapa-marca';
 
 /** GET /marcas-fuera: una marca hecha desde el celular, fuera de la oficina (ADR-066). */
 interface MarcaFuera extends MarcaFueraFila {
@@ -37,18 +38,40 @@ interface MarcaFuera extends MarcaFueraFila {
  */
 @Component({
   selector: 'app-marcas-fuera',
-  imports: [Avatar, FormsModule, DialogModule, SelectModule, RouterLink, FueraHorario],
+  imports: [Avatar, FormsModule, DialogModule, SelectModule, RouterLink, FueraHorario, MapaMarca],
   templateUrl: './marcas-fuera.html',
   styles: `
     .mf-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 600px), 1fr));
       gap: 14px;
     }
     .mf-card {
       display: flex;
       flex-direction: column;
+      gap: 12px;
+      padding: 16px 18px;
+      container-type: inline-size;
+    }
+    /* La ficha de la marca a la izquierda y el mapa al lado, del mismo alto (ADR-108) */
+    .mf-cuerpo {
+      display: grid;
+      grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+      gap: 14px;
+    }
+    .mf-ficha {
+      display: flex;
+      flex-direction: column;
       gap: 10px;
+      min-width: 0;
+    }
+    @container (max-width: 560px) {
+      .mf-cuerpo {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .mf-mapa {
+        height: 260px;
+      }
     }
     .mf-fotos {
       display: grid;

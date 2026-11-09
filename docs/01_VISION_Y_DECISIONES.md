@@ -5350,3 +5350,22 @@ notifica ya tomada la decisión eso sera a final de mes si esa marca valdra o no
   extra y no aparece en "Fuera del horario".
 - **Arreglo de paso:** con "Solo después de la salida" apagado, las horas de más de un
   día se calculaban llamándose a sí mismas sin fin; ahora usan `extrasHoras`.
+
+## ADR-108 · El mapa al lado de la marca del celular (2026-11-09)
+
+**Contexto.** Para revisar una marca del celular, quien la aprueba veía las fotos, la
+hora y el comentario, pero el lugar solo con el enlace "Ver en Google Maps", que abre
+otra pestaña. El usuario pidió "ver el mapa a lado de la ficha, algo más fácil de ver".
+
+**Decisión.**
+- **El mapa va dentro de la página, al lado de la ficha de la marca:** a la izquierda
+  las fotos, la hora, el comentario y las alertas; a la derecha el mapa, del mismo alto,
+  con la precisión y "Abrir en Google Maps" debajo. En pantallas angostas, el mapa
+  queda abajo. Así se ve en la bandeja de Marcas de afuera y en la ventana de la marca,
+  que se abre desde la ficha de la persona, Últimas marcaciones, las marcas del día y
+  Mi asistencia. En la ficha de la persona, "Ver en el mapa" abre esa ventana.
+- **Es el mapa para insertar de Google** (`output=embed`), sin clave de API y sin
+  librerías nuevas, con el mismo Google Maps del enlace. El navegador de quien revisa le
+  pide el mapa a Google con las coordenadas, igual que al tocar el enlace. Se carga
+  cuando la tarjeta llega a la pantalla, y sin enviar la dirección de nuestra página.
+- **La app no cambia:** en la app nueva no se revisan marcas; se revisan en la web.

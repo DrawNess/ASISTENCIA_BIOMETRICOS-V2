@@ -34,7 +34,8 @@ const MESES = [
 
 /**
  * Lo del celular de una persona, en su ficha (ADR-066): las marcas de hoy
- * (las del celular con la foto y el mapa), las del celular del periodo, si
+ * (las del celular con la foto; la foto y "Ver en el mapa" abren la ventana con
+ * el mapa al lado, ADR-108), las del celular del periodo, si
  * puede marcar afuera y desde qué celular. Su jefe y RRHH aceptan o rechazan
  * las marcas desde aquí; RRHH también da el permiso y aprueba los celulares.
  * Si quien mira no revisa a esa persona, no se muestra.
@@ -289,9 +290,9 @@ const MESES = [
                           </div>
                           <div class="pm-muted text-xs">
                             Unos {{ m.precisionM }} m ·
-                            <a class="cp-link" [href]="m.mapa" target="_blank" rel="noopener"
-                              >Google Maps</a
-                            >
+                            <button type="button" class="cp-link" (click)="ver(m)">
+                              Ver en el mapa
+                            </button>
                           </div>
                           @if (m.comentario) {
                             <div class="cp-comentario">{{ m.comentario }}</div>
@@ -396,13 +397,9 @@ const MESES = [
                             }
                           </td>
                           <td>
-                            <a
-                              class="cp-link text-xs"
-                              [href]="m.mapa"
-                              target="_blank"
-                              rel="noopener"
-                              >Google Maps</a
-                            >
+                            <button type="button" class="cp-link text-xs" (click)="ver(m)">
+                              Ver en el mapa
+                            </button>
                           </td>
                           <td class="text-right whitespace-nowrap">
                             @if (m.puedeRevisar && m.estado === 'por_revisar') {

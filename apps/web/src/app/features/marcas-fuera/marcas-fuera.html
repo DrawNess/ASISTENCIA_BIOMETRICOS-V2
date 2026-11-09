@@ -96,53 +96,59 @@
                 >Ver ficha</a
               >
             </div>
-            <div class="mf-fotos">
-              <div>
-                @if (img(m.foto); as f) {
-                  <img class="mf-foto" [src]="f" alt="Foto al marcar" loading="lazy" />
-                } @else {
-                  <div class="mf-foto mf-foto-vacia pm-muted">
-                    {{ m.fotoBorrada ? 'La foto se borró a los 90 días' : 'Sin foto' }}
+            <!-- La ficha de la marca y, al lado, el mapa (ADR-108) -->
+            <div class="mf-cuerpo">
+              <div class="mf-ficha">
+                <div class="mf-fotos">
+                  <div>
+                    @if (img(m.foto); as f) {
+                      <img class="mf-foto" [src]="f" alt="Foto al marcar" loading="lazy" />
+                    } @else {
+                      <div class="mf-foto mf-foto-vacia pm-muted">
+                        {{ m.fotoBorrada ? 'La foto se borró a los 90 días' : 'Sin foto' }}
+                      </div>
+                    }
+                    <div class="mf-pie pm-muted">Al marcar</div>
+                  </div>
+                  <div>
+                    @if (img(m.empleado.fotoPerfil); as f) {
+                      <img class="mf-foto" [src]="f" alt="Foto de perfil" loading="lazy" />
+                    } @else {
+                      <div class="mf-foto mf-foto-vacia pm-muted">Sin foto de perfil</div>
+                    }
+                    <div class="mf-pie pm-muted">Foto de perfil</div>
+                  </div>
+                </div>
+                <div class="text-sm">
+                  <div>
+                    <strong>{{ fecha(m.fecha) }} a las {{ m.hora }}</strong>
+                  </div>
+                  @if (m.celular) {
+                    <div class="pm-muted">Celular: {{ m.celular }}</div>
+                  }
+                </div>
+                @if (m.comentario) {
+                  <div class="mf-comentario"><small>Comentario</small>{{ m.comentario }}</div>
+                }
+                @if (m.alertas.length) {
+                  <div class="mf-chips">
+                    @for (a of m.alertas; track a.codigo) {
+                      <span class="mf-alerta"
+                        ><i aria-hidden="true" class="pi pi-exclamation-triangle"></i
+                        >{{ a.texto }}</span
+                      >
+                    }
                   </div>
                 }
-                <div class="mf-pie pm-muted">Al marcar</div>
               </div>
-              <div>
-                @if (img(m.empleado.fotoPerfil); as f) {
-                  <img class="mf-foto" [src]="f" alt="Foto de perfil" loading="lazy" />
-                } @else {
-                  <div class="mf-foto mf-foto-vacia pm-muted">Sin foto de perfil</div>
-                }
-                <div class="mf-pie pm-muted">Foto de perfil</div>
-              </div>
+              <app-mapa-marca
+                class="mf-mapa"
+                [latitud]="m.latitud"
+                [longitud]="m.longitud"
+                [precisionM]="m.precisionM"
+                [enlace]="m.mapa"
+              />
             </div>
-            <div class="text-sm">
-              <div>
-                <strong>{{ fecha(m.fecha) }} a las {{ m.hora }}</strong>
-              </div>
-              <div class="pm-muted">
-                Ubicación con unos {{ m.precisionM }} m de precisión ·
-                <a class="pm-link" [href]="m.mapa" target="_blank" rel="noopener"
-                  >Ver en Google Maps</a
-                >
-              </div>
-              @if (m.celular) {
-                <div class="pm-muted">Celular: {{ m.celular }}</div>
-              }
-            </div>
-            @if (m.comentario) {
-              <div class="mf-comentario"><small>Comentario</small>{{ m.comentario }}</div>
-            }
-            @if (m.alertas.length) {
-              <div class="mf-chips">
-                @for (a of m.alertas; track a.codigo) {
-                  <span class="mf-alerta"
-                    ><i aria-hidden="true" class="pi pi-exclamation-triangle"></i
-                    >{{ a.texto }}</span
-                  >
-                }
-              </div>
-            }
             @if (m.estado === 'por_revisar') {
               <div class="flex gap-2 mt-auto">
                 <button

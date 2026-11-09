@@ -48,7 +48,8 @@ como celular nuevo (por eso no se usa el IMEI: las apps no lo pueden leer).
 - **Dónde:** en la web, menú **"Marcas de afuera"** (con el numerito de lo
   pendiente) y **la ficha de cada persona** (ver 3b); en la app, **Perfil →
   Marcas de afuera de mi gente**. Cada marca muestra la selfie junto a la foto de perfil,
-  la hora, la precisión, el mapa (Google Maps), el comentario y las alertas.
+  la hora, el comentario y las alertas, con el mapa de Google al lado y la precisión
+  (ADR-108).
 - **Aceptar** la deja firme. **Rechazar** pide un motivo, borra la marca (el
   día se recalcula y puede quedar como falta), la saca del ERP y le avisa a la
   persona.
@@ -86,8 +87,8 @@ rechazadas ya no están en la asistencia.
 
 Una marca hecha desde la app dice **"Celular"** (no "Biométrico" ni
 "Manual") en todos lados, y cualquiera de estos lugares abre la misma ventana,
-con la foto al marcar junto a la de perfil, Google Maps, la precisión, el
-celular, las alertas y lo que dijo el jefe. Quien revisa a esa persona
+con la foto al marcar junto a la de perfil, el celular, las alertas y lo que
+dijo el jefe, y al lado el mapa de Google con la precisión (ADR-108). Quien revisa a esa persona
 también puede aceptarla o rechazarla desde ahí.
 
 | Dónde | Quién |
@@ -95,7 +96,7 @@ también puede aceptarla o rechazarla desde ahí.
 | **Dashboard → Últimas marcaciones**: equipo "Celular · fuera de la oficina" y "Ver foto" | Quien ve reportes |
 | **Reportes → ficha de la persona → lápiz del día**: la marca con su miniatura y "Ver foto" (la ficha en sí no cambia) | Quien edita marcas |
 | **Mi asistencia → el día → "Ver todas las marcas"**: "Desde el celular · aceptada" y "Ver foto y ubicación"; las rechazadas aparecen aparte, con el motivo | La persona |
-| **La ficha de cada persona** (Reportes → Ver ficha, y Empleados → ficha): arriba, **"Marcas de hoy y celular"**: todas las marcas de hoy (biométrico, manual y celular, estas con la foto, Google Maps y las alertas), las del celular del periodo, y desde qué celular marca. Aceptar y Rechazar ahí mismo; RRHH además da o quita el permiso y aprueba celulares. No sale al imprimir; la ficha diaria no cambia | Su jefe (cadena de mando) y RRHH |
+| **La ficha de cada persona** (Reportes → Ver ficha, y Empleados → ficha): arriba, **"Marcas de hoy y celular"**: todas las marcas de hoy (biométrico, manual y celular, estas con la foto, las alertas y "Ver en el mapa", que abre la ventana con el mapa al lado), las del celular del periodo, y desde qué celular marca. Aceptar y Rechazar ahí mismo; RRHH además da o quita el permiso y aprueba celulares. No sale al imprimir; la ficha diaria no cambia | Su jefe (cadena de mando) y RRHH |
 | **Inicio → Estado de mi equipo → "Fuera de la oficina"**: lleva a Marcas de afuera | Jefes y RRHH |
 | **Inicio → Pendiente de mí**: "Marcas del celular por revisar" y "Piden cambiar de celular" | Jefes y RRHH |
 | **Marcas de afuera** (menú, con el numerito de lo pendiente): la bandeja para revisar y la pestaña Celulares | Jefes y RRHH (Celulares, solo RRHH) |
