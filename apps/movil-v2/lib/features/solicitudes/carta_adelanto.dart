@@ -4,23 +4,18 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/theme.dart';
 import '../../core/data/api.dart';
 import '../../core/data/repos.dart';
 import '../../core/data/sesion.dart';
+import '../../core/documentos.dart';
 import '../../core/uso.dart';
 import '../../core/widgets/widgets.dart';
 
-/// La carta del anticipo o préstamo (ADR-102): la de la web, en el navegador,
-/// lista para imprimir o guardar en PDF. Si el navegador no tiene la sesión,
-/// pide entrar y vuelve a la carta.
-Future<void> descargarCarta(BuildContext context, WidgetRef ref, int id) async {
-  final api = ref.read(apiProvider);
-  final ok = await launchUrl(Uri.parse('${api.servidor}/permisos/adelantos/$id?imprimir=carta'), mode: LaunchMode.externalApplication);
-  if (!ok && context.mounted) mostrarToast(context, 'No se pudo abrir la carta');
-}
+/// La carta del anticipo o préstamo (ADR-102) en PDF, para imprimir y firmar: se descarga
+/// con un enlace de la API, sin volver a entrar en el navegador (ADR-109).
+Future<void> descargarCarta(BuildContext context, WidgetRef ref, int id) => descargarDocumento(context, ref, 'carta_adelanto', id);
 
 /// Sube la carta firmada (ADR-102): el PDF escaneado, o una foto de la cámara o
 /// de la galería, achicada para que pese poco. Devuelve si se subió.

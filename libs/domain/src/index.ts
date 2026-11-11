@@ -8,3 +8,4 @@ export * from './adelantos';
 export * from './planilla';
 export * from './horas-extra';
 export * from './marcas';
+export * from './documentos';

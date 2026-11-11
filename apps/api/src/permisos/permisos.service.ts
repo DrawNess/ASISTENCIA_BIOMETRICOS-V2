@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { tiene } from '@asistencia/shared';
-import { minutosCubiertos, ventanaDeHoras } from '@asistencia/domain';
+import { minutosCubiertos, recorridoPermiso, siguientePaso, ventanaDeHoras, type PersonaDoc } from '@asistencia/domain';
 import type { EstadoPermiso, EtapaRechazo, Prisma, TipoPermiso } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { TIPOS_QUE_DESCUENTAN, VacacionesService } from '../vacaciones/vacaciones.service';
@@ -331,7 +331,7 @@ export class PermisosService {
 
   async mios(u: UsuarioSesion) {
     if (!u.empleadoId) return [];
-    return this.conHabiles(
+    const lista = await this.conHabiles(
       u.empresaId,
       this.conEtapa(
         await this.prisma.client.permiso.findMany({
@@ -342,6 +342,43 @@ export class PermisosService {
         }),
       ),
     );
+    // Lo que sigue en cada una, con nombres (ADR-109): quienes quedaron anotados y RR.HH., en una sola consulta.
+    const ids = [...new Set(lista.flatMap((p) => [...p.aprobadorUsuarioIds, ...p.vistoBuenoUsuarioIds]))];
+    const [personas, rrhh, zona] = await Promise.all([
+      ids.length
+        ? this.prisma.client.usuario.findMany({ where: { id: { in: ids } }, select: { id: true, nombreCompleto: true, email: true }, orderBy: { id: 'asc' } })
+        : [],
+      this.prisma.client.usuario.findMany({
+        where: { empresaId: u.empresaId, rol: await this.rolDeRrhh(u.empresaId), activo: true },
+        select: { nombreCompleto: true, email: true },
+        orderBy: { id: 'asc' },
+      }),
+      this.zona(u.empresaId),
+    ]);
+    const porId = new Map(personas.map((x) => [x.id, x]));
+    const de = (lista: number[]): PersonaDoc[] => lista.map((id) => porId.get(id)).filter((x): x is NonNullable<typeof x> => !!x);
+    return lista.map((p) => ({
+      ...p,
+      siguiente: siguientePaso(
+        {
+          ...p,
+          cadena: {
+            area: null,
+            jefes: de(p.aprobadorUsuarioIds),
+            etapa: p.aprobadorVia,
+            rrhh,
+            vistoBueno: p.vistoBuenoUsuarioIds.length ? { etapa: p.vistoBuenoVia, personas: de(p.vistoBuenoUsuarioIds) } : null,
+          },
+        },
+        zona,
+      ),
+    }));
+  }
+
+  /** La zona horaria de la empresa, para las fechas que se dicen en palabras. */
+  private async zona(empresaId: number): Promise<string> {
+    const e = await this.prisma.client.empresa.findUnique({ where: { id: empresaId }, select: { timezone: true } });
+    return e?.timezone ?? 'America/La_Paz';
   }
 
   /**
@@ -1130,7 +1167,7 @@ export class PermisosService {
         : null,
     ]);
     const [conDias] = await this.conHabiles(u.empresaId, [permiso]);
-    return {
+    const detalle = {
       ...permiso,
       diasHabiles: conDias?.diasHabiles ?? null,
       empresa,
@@ -1170,6 +1207,8 @@ export class PermisosService {
             : null,
       },
     };
+    // El recorrido con quien y cuando, y lo que sigue para quien lo pidio (ADR-109): lo muestra la app.
+    return { ...detalle, recorrido: recorridoPermiso(detalle), siguiente: siguientePaso(detalle, await this.zona(u.empresaId)) };
   }
 
   /** Mensaje del hilo (estilo correo). Solo escriben los de la cadena. */

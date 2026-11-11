@@ -10,5 +10,6 @@ import { ConfigModule } from '../config/config.module';
   imports: [AuthModule, ReportesModule, VacacionesModule, ConfigModule],
   controllers: [PermisosController],
   providers: [PermisosService],
+  exports: [PermisosService],
 })
 export class PermisosModule {}

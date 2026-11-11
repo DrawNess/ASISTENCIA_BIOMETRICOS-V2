@@ -130,7 +130,7 @@ No hay filtro global: es el formato de NestJS.
 | Marcar fuera de la oficina | `GET /celulares/mio`, `POST /celulares/mio/pedir`, `PUT\|DELETE /celulares/mio/push`, `POST /marcas-fuera`, `GET /marcas-fuera/mias`; jefe y RRHH: `GET /marcas-fuera`, `GET /marcas-fuera/resumen`, `GET /marcas-fuera/persona/:empleadoId`, `GET /marcas-fuera/:id/foto`, `POST /marcas-fuera/:id/aceptar\|rechazar`; RRHH: `GET /celulares`, `GET /celulares/personas`, `POST /celulares/personas/:empleadoId/habilitar`, `POST /celulares/:id/aprobar\|rechazar` |
 | Inicio | `GET /agenda/resumen`, `GET /tareas/mias`, `POST /tareas`, `POST /tareas/:id/completar`, `GET /mi-asistencia`, `GET /permisos/mios`, `GET /anuncios`, `POST /anuncios/vistos`, `GET /agenda/cumpleanos`, `GET /notificaciones`, `GET /notificaciones/resumen`, `GET /documentos`, `GET /vacaciones/mias`, `GET /mi-ficha`, `GET /anuncios/destinos`; jefe: `GET /dashboard/metricas`, `GET /agenda/ausencias` |
 | Mi asistencia | `GET /mi-asistencia`, `GET /mi-asistencia/dia` |
-| Solicitudes | `GET /permisos/mios`, `GET /adelantos/mio`, `GET /permisos/cadena`, `GET /permisos/dias-habiles`, `GET /permisos/horas`, `GET /vacaciones/anticipacion`, `GET /vacaciones/previa`, `POST /permisos`, `POST /adelantos`, `GET /permisos/:id`, `POST /permisos/:id/mensajes`, `GET /adelantos/:id`, `POST /permisos/:id/cancelar`, `POST /adelantos/:id/cancelar`; bandeja: `GET /permisos/bandeja`, `GET /adelantos?estado=solicitado`, `POST /permisos/:id/visto-bueno`, `POST /permisos/:id/aprobar`, `POST /permisos/:id/rechazar`; RRHH: `GET /permisos/en-curso`, `POST /permisos/:id/confirmar`, `POST /permisos/:id/registrar` (la app no confirma ni registra: lo hace RRHH en la web); hoja firmada (ADR-100): `PUT /permisos/:id/hoja-firmada` (la app la envía como foto), `GET /permisos/:id/hoja-firmada`; `POST /adelantos/:id/aprobar`, `POST /adelantos/:id/rechazar`, `GET /permisos/historial` |
+| Solicitudes | `GET /permisos/mios`, `GET /adelantos/mio`, `GET /permisos/cadena`, `GET /permisos/dias-habiles`, `GET /permisos/horas`, `GET /vacaciones/anticipacion`, `GET /vacaciones/previa`, `POST /permisos`, `POST /adelantos`, `GET /permisos/:id`, `POST /permisos/:id/mensajes`, `GET /adelantos/:id`, `POST /permisos/:id/cancelar`, `POST /adelantos/:id/cancelar`; bandeja: `GET /permisos/bandeja`, `GET /adelantos?estado=solicitado`, `POST /permisos/:id/visto-bueno`, `POST /permisos/:id/aprobar`, `POST /permisos/:id/rechazar`; RRHH: `GET /permisos/en-curso`, `POST /permisos/:id/confirmar`, `POST /permisos/:id/registrar` (la app no confirma ni registra: lo hace RRHH en la web); hoja firmada (ADR-100): `PUT /permisos/:id/hoja-firmada` (la app la envía como foto o PDF), `GET /permisos/:id/hoja-firmada`; documentos (ADR-109): `POST /hojas/enlace` y el navegador baja `GET /hojas/descarga/:token`; `POST /adelantos/:id/aprobar`, `POST /adelantos/:id/rechazar`, `GET /permisos/historial` |
 | Horas extra (ADR-070) | `GET /horas-extra/dias?mes=`, `POST /horas-extra`, `GET /horas-extra/mias`, `GET /horas-extra/:id`, `POST /horas-extra/:id/cancelar`, `GET /horas-extra/reglas`; RRHH: `GET /horas-extra/bandeja`, `POST /horas-extra/:id/aprobar\|rechazar`; admin y RRHH: `PUT /horas-extra/reglas` |
 | Vacaciones | `GET /vacaciones/mias`, `GET /vacaciones/:empleadoId` |
 | Agenda | `GET /agenda`, `GET /agenda/resumen`, `GET /agenda/config`, `GET /agenda/cumpleanos`, `GET /agenda/ausencias`, `GET /agenda/usuarios`, `GET /eventos/:id`, `POST /eventos`, `POST /eventos/:id/respuesta`, `POST /eventos/:id/cancelar`, `GET /tareas/mias`, `POST /tareas`, `POST /tareas/:id/completar\|reabrir\|cancelar`, `GET /citas/agendas`, `GET /citas/agendas/:id/disponibilidad`, `POST /citas/agendas/:id/reservar` |
@@ -415,6 +415,18 @@ interface PermisoDetalleDto extends PermisoDto {
                         cambios: Array<{ campo: string; antes: unknown; despues: unknown }> }>;
   cadena: { area; jefes; etapa: string | null; apruebaVia: null; rrhh;
             vistoBueno: { etapa: string | null; personas: Array<{ id; nombreCompleto; email }> } | null };
+  // ADR-109: el recorrido como lo muestra la web y lo que sigue para quien lo pidió.
+  recorrido: Array<{ clave: 'enviada' | 'visto' | 'jefe' | 'rrhh' | 'hoja' | 'registro' | 'cancelado';
+                     titulo: string; quien: string | null /* nombres con " · " */; cuando: string | null;
+                     estado: 'hecho' | 'actual' | 'pendiente' | 'cortado'; detalle: string | null }>;
+  siguiente: Siguiente;
+}
+
+// ADR-109: también va en cada fila de GET /permisos/mios.
+interface Siguiente {
+  clave: 'visto' | 'jefe' | 'rrhh' | 'hoja' | 'registro' | 'listo' | 'rechazado' | 'cancelado';
+  texto: string;   // "Espera la aprobación de María López (Jefe de Comercial)."
+  tuyo: boolean;   // le toca a quien lo pidió: descargar la hoja, firmarla y enviarla
 }
 ```
 
@@ -433,6 +445,16 @@ interface DetalleAdelanto extends AdelantoDto {
   puede: { aprobar; rechazar; cancelar; marcarPagado; marcarDescontado: boolean };   // usar estas banderas para los botones
 }
 ```
+
+### 4.3.1 Documentos para descargar (ADR-109)
+
+El navegador del celular no tiene la sesión de la app: la app pide un enlace y lo abre.
+
+- **`POST /hojas/enlace`** `{ documento: 'hoja_permiso' | 'hoja_firmada' | 'carta_adelanto' | 'carta_firmada', id: number }` · sesión · mismas reglas de acceso que `GET /permisos/:id` (las hojas) y `GET /adelantos/:id` (las cartas) → `{ ruta: '/hojas/descarga/<token>', nombre: 'solicitud-permiso-000123.pdf', vence: ISO }`. Arma el archivo en el momento: la hoja RR.HH.-F-01 y la carta en PDF (pdfmake), o lo firmado que se subió.
+- **`GET /hojas/descarga/:token`** · **sin sesión** · el archivo con `Content-Disposition: attachment`, durante 5 minutos; vencido o desconocido → 410 con una página que dice que vuelva a tocar «Descargar». Los enlaces viven en memoria del proceso de la API.
+- **`GET /hojas/archivo/:documento/:id`** (`hoja-permiso`, `hoja-firmada`, `carta-adelanto`, `carta-firmada`) · sesión · el mismo archivo directo, para la web (`?descargar=1` para guardarlo).
+
+`PUT /permisos/:id/hoja-firmada` acepta foto o PDF de hasta 5 MB; la app 2.11 también deja elegir el PDF.
 
 ### 4.4 Cancelar
 

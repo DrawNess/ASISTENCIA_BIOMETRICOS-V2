@@ -5369,3 +5369,38 @@ otra pestaña. El usuario pidió "ver el mapa a lado de la ficha, algo más fác
   pide el mapa a Google con las coordenadas, igual que al tocar el enlace. Se carga
   cuando la tarjeta llega a la pantalla, y sin enviar la dirección de nuestra página.
 - **La app no cambia:** en la app nueva no se revisan marcas; se revisan en la web.
+
+## ADR-109 · Las solicitudes en la app: quién sigue, el recorrido y los documentos (2026-11-11)
+
+**Contexto.** El usuario, sobre la parte de permisos y solicitudes de la app: "es muy cerrado
+y no muestra los detalles ni quien debe aceptar ni nada. Si esta muy muy limitado. Piden y no
+saben que mas hacer. Seria bueno que puedan descargar los documentos tambien". En la app, la
+tarjeta de un permiso propio tenía pasos sin nombres y no se podía abrir; la hoja y la carta
+se abrían en el navegador, que no tiene la sesión de la app y pedía entrar de nuevo. Eligió
+"PDF directo" (con pdfmake en la API) y hacerlo sin maqueta.
+
+**Decisión.**
+- **Lo que sigue, con nombres:** la API dice en cada permiso propio (`GET /permisos/mios` y
+  `GET /permisos/:id`) a quién le toca y qué falta, en palabras para quien lo pidió: "Espera
+  la aprobación de María López (Jefe de Comercial)", "Falta que RR.HH. (Mónica Ruiz) la
+  confirme", "Te toca a ti: descarga la hoja, fírmala, hazla firmar por … y envía una foto
+  clara o el PDF". Va en la tarjeta de la lista, con los botones de lo que le toca.
+- **El recorrido en un solo lugar:** la lógica de la página del permiso de la web (los
+  escalones, el cuadro de trámite y las firmas) pasa a `libs/domain/src/documentos`. La API
+  la usa para `recorrido`, `siguiente` y la hoja en PDF; la web sigue con la suya por ahora.
+- **La página de cada solicitud propia** (`/registro/permiso/:id`): lo que pidió, "Ahora", el
+  recorrido con quién y cuándo, los documentos, los mensajes con quienes la aprueban (también
+  para escribirles) y cancelar. Al enviar una solicitud nueva, la app abre esa página con
+  "Tu solicitud se envió". La página del anticipo o préstamo suma "Ahora" y sus documentos.
+- **Los documentos en PDF:** la hoja RR.HH.-F-01 y la carta del anticipo o préstamo (ADR-102)
+  se arman en la API con pdfmake 0.3.12 (librería aprobada el 11/11), con las fuentes
+  estándar del PDF y el logo dentro del código: dicen lo mismo que lo que imprime la web.
+  Lo firmado que se subió (foto o PDF) también se descarga.
+- **La descarga, sin volver a entrar:** la app pide `POST /hojas/enlace` con su sesión (ahí
+  se revisa que lo pueda ver y se arma el archivo) y el navegador baja
+  `GET /hojas/descarga/:token`, sin sesión, durante 5 minutos. Los enlaces viven en la
+  memoria de la API (un solo proceso). La web puede bajarlos directo con
+  `GET /hojas/archivo/:documento/:id`.
+- **La hoja firmada también en PDF** desde la app, como en la web.
+- Va en la app 2.11.0+29. Las apps anteriores siguen como estaban: los campos nuevos de la
+  API no les cambian nada.

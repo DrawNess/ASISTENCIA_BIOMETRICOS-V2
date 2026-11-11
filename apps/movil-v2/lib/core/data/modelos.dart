@@ -424,6 +424,10 @@ class Permiso {
       aprobadoRrhhEn = texto(j['aprobadoRrhhEn']),
       confirmadoEn = texto(j['confirmadoEn']),
       hojaEnviada = texto(mapa(j['hojaFirmada'])?['subido']),
+      siguiente = mapa(j['siguiente']) == null
+          ? null
+          : (clave: texto(j['siguiente']['clave']) ?? '', texto: texto(j['siguiente']['texto']) ?? '', tuyo: siNo(j['siguiente']['tuyo'])),
+      recorrido = lista(j['recorrido']).map(HitoPermiso.desde).toList(),
       mensajes = lista(j['mensajes'])
           .map(
             (m) => (
@@ -478,6 +482,11 @@ class Permiso {
   final String? confirmadoEn;
   /// Cuándo llegó la hoja firmada (foto o PDF); null si todavía no la envió.
   final String? hojaEnviada;
+  /// Lo que sigue para quien la pidió, con nombres (ADR-109): "Espera la aprobación de María López (Jefe de Comercial)".
+  /// `tuyo`: le toca a él (firmar y enviar la hoja). Null con una API anterior.
+  final ({String clave, String texto, bool tuyo})? siguiente;
+  /// El recorrido escalón por escalón, con quién y cuándo (solo en el detalle, ADR-109).
+  final List<HitoPermiso> recorrido;
   final List<({String cuerpo, String creado, String de})> mensajes;
 
   bool get esVacacion => tipo == 'vacacion' || tipo == 'a_cuenta_vacacion';
@@ -491,6 +500,16 @@ class Permiso {
 
   /// RR.HH. lo confirmó (ADR-100).
   bool get confirmado => confirmadoEn != null;
+
+  /// El estado en una palabra, como en Mis solicitudes: el jefe aprueba (ya vale, ADR-099),
+  /// RR.HH. confirma y, con la hoja firmada, la registra (ADR-100).
+  String get estadoCorto => switch (estado) {
+    'aprobado' => 'Registrado',
+    'aprobado_jefe' => confirmado ? 'Confirmado' : 'Aprobado',
+    'rechazado' => 'Rechazado',
+    'cancelado' => 'Cancelado',
+    _ => 'Pendiente',
+  };
 
   /// Confirmado y sin registrar: se imprime la hoja, se hace firmar y se envía (o se cambia la enviada).
   bool get puedeEnviarHoja => estado == 'aprobado_jefe' && confirmado;
@@ -554,6 +573,26 @@ class Permiso {
       !esperaVistoBueno && (estado == 'aprobado_jefe' || (estado == 'solicitado' && !tieneJefe));
 }
 
+/// Un escalón del recorrido de un permiso (ADR-109): lo arma la API igual que la web.
+class HitoPermiso {
+  HitoPermiso.desde(Json j)
+    : clave = texto(j['clave']) ?? '',
+      titulo = texto(j['titulo']) ?? '',
+      quien = texto(j['quien']),
+      cuando = texto(j['cuando']),
+      estado = texto(j['estado']) ?? 'pendiente',
+      detalle = texto(j['detalle']);
+
+  final String clave;
+  final String titulo;
+  /// Quien lo hizo o a quienes les toca, separados por " · ".
+  final String? quien;
+  final String? cuando;
+  /// 'hecho', 'actual', 'pendiente' o 'cortado'.
+  final String estado;
+  final String? detalle;
+}
+
 class Adelanto {
   Adelanto.desde(Json j)
     : id = entero(j['id']),
@@ -602,6 +641,20 @@ class Adelanto {
   bool get aprobado => estado == 'aprobado' || estado == 'pagado' || estado == 'descontado';
   bool get rechazado => estado == 'rechazado' || estado == 'anulado';
   bool get cancelado => estado == 'cancelado';
+
+  /// Lo que sigue, para quien lo pidió (ADR-109): la carta, RR.HH., el pago y el descuento.
+  String? get siguienteTexto => switch (estado) {
+    'solicitado' => faltaCarta
+        ? 'Te toca a ti: descarga la carta, fírmala y súbela en PDF o con una foto. Sin ella RR.HH. no lo puede aprobar.'
+        : 'Espera que RR.HH. lo revise.',
+    'aprobado' => 'RR.HH. lo aprobó: falta que Tesorería te lo pague.',
+    'pagado' => esPrestamo ? 'Pagado: las cuotas se descuentan de tu sueldo cada mes.' : 'Pagado: se descuenta de tu sueldo.',
+    'descontado' => 'Listo: ya se descontó todo.',
+    _ => null,
+  };
+
+  /// Le toca a quien lo pidió: falta su carta firmada.
+  bool get siguienteEsTuyo => faltaCarta;
 
   /// Enviada 1 → RR.HH. 2 → Pago 3 → Listo 4. Lo aprobado va directo a Tesorería (ADR-101).
   int get paso => switch (estado) {

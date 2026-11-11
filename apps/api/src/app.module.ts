@@ -20,6 +20,7 @@ import { AdelantosModule } from './adelantos/adelantos.module';
 import { HorasExtraModule } from './horas-extra/horas-extra.module';
 import { ActasModule } from './actas/actas.module';
 import { PlanillaModule } from './planilla/planilla.module';
+import { HojasModule } from './hojas/hojas.module';
 import { VacacionesModule } from './vacaciones/vacaciones.module';
 import { DocumentosModule } from './documentos/documentos.module';
 import { HorariosModule } from './horarios/horarios.module';
@@ -70,6 +71,7 @@ import { TerminosModule } from './terminos/terminos.module';
     HorasExtraModule,
     ActasModule,
     PlanillaModule,
+    HojasModule,
     VacacionesModule,
     MovilModule,
     DocumentosModule,

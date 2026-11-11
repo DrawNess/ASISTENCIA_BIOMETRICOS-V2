@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/theme.dart';
 import '../../core/data/modelos.dart';
 import '../../core/data/sesion.dart';
+import '../../core/documentos.dart';
 import '../../core/utils/fechas.dart';
 import '../../core/widgets/widgets.dart';
 import '../shell/shell_page.dart';
@@ -33,6 +34,7 @@ class AdelantoPage extends ConsumerWidget {
           child: _Detalle(
             j,
             alDescargarCarta: () => descargarCarta(context, ref, id),
+            alDescargarFirmada: () => descargarDocumento(context, ref, 'carta_firmada', id),
             alSubirCarta: () async {
               if (await subirCarta(context, ref, id)) ref.invalidate(adelantoDetalleProvider(id));
             },
@@ -44,10 +46,11 @@ class AdelantoPage extends ConsumerWidget {
 }
 
 class _Detalle extends StatelessWidget {
-  const _Detalle(this.j, {required this.alDescargarCarta, required this.alSubirCarta});
+  const _Detalle(this.j, {required this.alDescargarCarta, required this.alSubirCarta, required this.alDescargarFirmada});
   final Json j;
   final VoidCallback alDescargarCarta;
   final VoidCallback alSubirCarta;
+  final VoidCallback alDescargarFirmada;
 
   @override
   Widget build(BuildContext context) {
@@ -88,6 +91,11 @@ class _Detalle extends StatelessWidget {
             ],
           ),
         ),
+        // Lo que sigue, como en Mis solicitudes (ADR-109).
+        if (Adelanto.desde(j).siguienteTexto case final siguiente?) ...[
+          const SizedBox(height: 12),
+          CajaInfo(siguiente, icono: Adelanto.desde(j).siguienteEsTuyo ? Icons.edit_note_rounded : Icons.hourglass_top_rounded),
+        ],
         // La carta firmada (ADR-102): mientras no se resuelve, el paso que falta.
         if (estado == 'solicitado') ...[
           const SizedBox(height: 18),
@@ -156,6 +164,21 @@ class _Detalle extends StatelessWidget {
         Text('Motivo', style: AppText.seccion),
         const SizedBox(height: 10),
         AppCard(child: Text(texto(j['motivo']) ?? '', style: AppText.cuerpo)),
+        // Los documentos para descargar (ADR-109): la carta para firmar y la firmada que subió.
+        if (j['paraLaCarta'] != null || j['carta'] != null) ...[
+          const SizedBox(height: 18),
+          Text('Documentos', style: AppText.seccion),
+          const SizedBox(height: 10),
+          AppCard(
+            child: Column(
+              children: [
+                if (j['paraLaCarta'] != null)
+                  _Dato('La carta para firmar (PDF)', '', sub: 'Descárgala, imprímela y fírmala.', ultimo: j['carta'] == null, alTocar: alDescargarCarta),
+                if (j['carta'] != null) _Dato('La carta firmada que subiste', '', sub: 'Para verla o guardarla.', ultimo: true, alTocar: alDescargarFirmada),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -230,15 +253,22 @@ class _Carta extends StatelessWidget {
 
 /// Un dato con su etiqueta a la izquierda y el valor a la derecha; abajo, una línea chica.
 class _Dato extends StatelessWidget {
-  const _Dato(this.etiqueta, this.valor, {this.sub, this.fuerte = false, this.ultimo = false});
+  const _Dato(this.etiqueta, this.valor, {this.sub, this.fuerte = false, this.ultimo = false, this.alTocar});
   final String etiqueta;
   final String valor;
   final String? sub;
   final bool fuerte;
   final bool ultimo;
 
+  /// Un documento: la fila entera lo descarga (ADR-109).
+  final VoidCallback? alTocar;
+
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => alTocar == null
+      ? _fila(context)
+      : InkWell(onTap: alTocar, child: _fila(context, icono: const Icon(Icons.download_outlined, color: AppColors.blue)));
+
+  Widget _fila(BuildContext context, {Widget? icono}) => Container(
     padding: const EdgeInsets.symmetric(vertical: 10),
     decoration: BoxDecoration(border: ultimo ? null : const Border(bottom: BorderSide(color: AppColors.line))),
     child: Row(
@@ -254,8 +284,9 @@ class _Dato extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 12),
+        ?icono,
         // El valor pegado a la derecha, hasta un poco más de la mitad: un comprobante entra en una línea.
-        ConstrainedBox(
+        if (valor.isNotEmpty) ConstrainedBox(
           constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.56),
           child: Text(
             valor,

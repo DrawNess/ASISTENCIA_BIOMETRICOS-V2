@@ -12,5 +12,6 @@ import { ReglasFinanzasService } from './reglas-finanzas.service';
   imports: [AuthModule, ErpModule, KardexModule],
   controllers: [AdelantosController, FinanzasController],
   providers: [AdelantosService, ReglasFinanzasService],
+  exports: [AdelantosService],
 })
 export class AdelantosModule {}

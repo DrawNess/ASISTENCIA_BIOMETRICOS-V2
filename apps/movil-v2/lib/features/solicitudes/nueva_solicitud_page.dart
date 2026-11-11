@@ -405,6 +405,8 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
       );
       context.go('/registro/permisos');
       if (dinero) context.push('/registro/adelanto/$id');
+      // Un permiso o una vacación abre su página: a quién le llegó y qué sigue (ADR-109).
+      if (_esDias) context.push('/registro/permiso/$id?enviada=1');
     } catch (e) {
       if (mounted) {
         setState(() => _toco = true);

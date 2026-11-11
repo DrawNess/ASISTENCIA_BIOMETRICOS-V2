@@ -18,6 +18,7 @@ import '../features/registro/registro_page.dart';
 import '../features/shell/ramas_deslizables.dart';
 import '../features/shell/shell_page.dart';
 import '../features/solicitudes/adelanto_page.dart';
+import '../features/registro/mi_permiso_page.dart';
 import '../features/solicitudes/nueva_solicitud_page.dart';
 
 final _raiz = GlobalKey<NavigatorState>();
@@ -90,6 +91,11 @@ GoRouter _armar(Ref ref, Listenable avisador) {
       GoRoute(path: '/registro/permisos/nueva', parentNavigatorKey: _raiz, builder: (_, s) => NuevaSolicitudPage(tipo: s.uri.queryParameters['tipo'], fecha: s.uri.queryParameters['fecha'])),
       // El detalle de un anticipo o préstamo con su pago y sus cuotas (ADR-101).
       GoRoute(path: '/registro/adelanto/:id', parentNavigatorKey: _raiz, builder: (_, s) => AdelantoPage(id: int.tryParse(s.pathParameters['id'] ?? '') ?? 0)),
+      GoRoute(
+        path: '/registro/permiso/:id',
+        parentNavigatorKey: _raiz,
+        builder: (_, s) => MiPermisoPage(id: int.tryParse(s.pathParameters['id'] ?? '') ?? 0, enviada: s.uri.queryParameters['enviada'] == '1'),
+      ),
       GoRoute(path: '/perfil', parentNavigatorKey: _raiz, builder: (_, s) => PerfilPage(pestana: s.uri.queryParameters['tab'])),
       GoRoute(path: '/config', parentNavigatorKey: _raiz, builder: (_, _) => const ConfigPage()),
       GoRoute(path: '/cambiar-clave', parentNavigatorKey: _raiz, builder: (_, _) => const CambiarClavePage()),
