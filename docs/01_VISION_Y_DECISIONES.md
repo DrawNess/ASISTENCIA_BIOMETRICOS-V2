@@ -5431,3 +5431,23 @@ informa RR.HH." con lo gozado y lo en trámite.
 - **Mientras llega la app nueva:** el `vinculado: false` hace que la app 2.11 esconda la
   tarjeta del Inicio; en Mi perfil y en Solicitudes muestra "0 días gozados" y "el saldo lo
   informa RR.HH." hasta la 2.12, que mira `visible` y, mientras carga, el permiso de la sesión.
+
+## ADR-111 · El día de sanción vale el haber básico ÷ 30 (2026-11-11)
+
+**Contexto.** Los descuentos por atrasos (DEATR) e inasistencias (DEINA) se calculaban con el
+`day_value` de la boleta del ERP: (básico + bono de antigüedad) ÷ 30 (ADR-068). El ERP ya
+descuenta los memorándums (DESAN) y las omisiones (DEOMI) con el básico solo. El usuario
+decidió el 11/11 (por la sesión del ERP) que la app haga lo mismo.
+
+**Decisión.**
+- Cada día de sanción vale el **haber básico ÷ 30, sin el bono de antigüedad**. El básico sale
+  de `integration_day_values` (campo `basic`; el ERP no cambia nada); un ERP sin ese método
+  usa el básico de la ficha.
+- **Igual al centavo que el ERP** (`rrhh/payroll/sanctions.py`): monto = básico × días ÷ 30,
+  redondeado solo al final, con el medio centavo para arriba. Con un básico de 2.750 y 2
+  días: 183,33 (redondear antes el día daría 91,67 × 2 = 183,34). `montoPorDias` cuenta en
+  centavos para no perder el medio centavo; `montoPorValorDia` queda sin uso.
+- Lo ya mandado no se vuelve a mandar: "Mandar" compara los días, no el monto. Lo que se
+  mande desde ahora va con el valor nuevo.
+- Reemplaza el punto "El valor del día como la boleta" del ADR-068.
+

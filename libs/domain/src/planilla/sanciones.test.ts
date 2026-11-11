@@ -97,6 +97,13 @@ describe('montoPorDias', () => {
     expect(montoPorDias(2, 3700)).toBe(246.67);
     expect(montoPorDias(0, 3700)).toBe(0);
   });
+
+  it('redondea solo al final, como el ERP (ADR-111)', () => {
+    expect(montoPorDias(2, 2750)).toBe(183.33);
+    // 2.775,15 / 30 = 92,505: el medio centavo va para arriba
+    expect(montoPorDias(1, 2775.15)).toBe(92.51);
+    expect(montoPorDias(0.5, 2775.15)).toBe(46.25);
+  });
 });
 
 describe('montoPorValorDia', () => {

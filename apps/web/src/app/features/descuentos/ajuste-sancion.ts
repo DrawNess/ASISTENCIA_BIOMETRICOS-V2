@@ -89,7 +89,7 @@ import { TIPO_DIA, bs, diasTexto, fechaCorta, type Persona } from './descuentos-
             {{ dias(total()) }} {{ total() === 1 ? 'día' : 'días' }}
           </b>
           @if (conMontos() && p.montos; as m) {
-            <small>{{ bs(total() * valorDia(p)) }} de un sueldo de {{ bs(m.sueldo) }} · el día vale {{ bs(valorDia(p)) }}</small>
+            <small>{{ bs(total() * valorDia(p)) }} de un haber básico de {{ bs(m.sueldo) }} · el día vale {{ bs(valorDia(p)) }}</small>
           }
         </div>
 
@@ -252,7 +252,7 @@ export class AjusteSancion {
     return `${d > 0 ? '+' : '−'}${diasTexto(Math.abs(d))} ${Math.abs(d) === 1 ? 'día' : 'días'} respecto de lo calculado`;
   }
 
-  /** El valor del día con el que se calcularon los montos (el del ERP o el sueldo / 30, ADR-068). */
+  /** El valor del día con el que se calcularon los montos (el haber básico / 30, ADR-111). */
   valorDia(p: Persona): number {
     const m = p.montos;
     if (!m) return 0;

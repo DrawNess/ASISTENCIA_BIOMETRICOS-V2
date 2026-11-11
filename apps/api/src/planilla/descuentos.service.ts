@@ -7,7 +7,6 @@ import {
   cuotaDelMes,
   mesTexto,
   montoPorDias,
-  montoPorValorDia,
   planillaDesdeErp,
   sancionesDelMes,
   type DiaParaSancion,
@@ -77,9 +76,9 @@ export interface AjusteDescuento {
  * Descuentos del mes (ADR-061): las sanciones del articulo 45 (atrasos e
  * inasistencias, con el motor de asistencia) y los adelantos pagados por
  * descontar. RRHH los revisa, los ajusta y los manda a la planilla del ERP
- * como Salario Adicional (Additional Salary) del mes. El monto (dias x valor
- * del dia) se calcula con el valor del dia de la boleta del ERP al momento de
- * mandar (ADR-068) y no se guarda; un ERP sin ese dato usa el sueldo / 30.
+ * como Salario Adicional (Additional Salary) del mes. El monto (dias x haber
+ * basico / 30, sin antiguedad, ADR-111) se calcula con el basico de la boleta del
+ * ERP al momento de mandar (ADR-068) y no se guarda; un ERP sin ese dato usa el de la ficha.
  * Los permisos sin goce de dias no van aca: el ERP los descuenta solo, por la
  * licencia sin goce que ya manda la app (ADR-051). Los de horas si (ADR-096):
  * el ERP no tiene licencias por horas, y van con "Mandar" (contrato E7).
@@ -762,18 +761,19 @@ export class DescuentosService {
   }
 
   /**
-   * Con que se calcula el monto de un dia de sancion: el valor del dia de la
-   * boleta (basico + antiguedad del mes, / 30), como la planilla del ERP. Un
-   * ERP que no lo da: el sueldo de la ficha / 30, como antes. Sueldo 0 si no
-   * tiene boleta o sueldo.
+   * Con que se calcula el monto de un dia de sancion: el haber basico del mes / 30,
+   * sin el bono de antiguedad (ADR-111, decision del usuario del 11/11), como los
+   * memorandums (DESAN) y las omisiones (DEOMI) del ERP: basico x dias / 30,
+   * redondeado al final. El basico sale de la boleta (`integration_day_values`); un
+   * ERP sin ese metodo: el de la ficha. Sueldo 0 si no tiene boleta o sueldo.
    */
   private async baseDelDia(erpEmpleado: string, valores: Map<string, ValorDiaErp> | null): Promise<BaseDelDia> {
     if (valores) {
       const v = valores.get(erpEmpleado);
-      return { sueldo: v ? v.basic + v.seniority : 0, monto: (dias) => (v ? montoPorValorDia(dias, v.day_value) : 0) };
+      return { sueldo: v ? v.basic : 0, monto: (dias) => (v ? montoPorDias(dias, v.basic) : 0) };
     }
     const fila = await this.erp.planillaDe(erpEmpleado);
-    const sueldo = fila ? planillaDesdeErp(fila).totalGanado : 0;
+    const sueldo = fila ? planillaDesdeErp(fila).salarioBasico : 0;
     return { sueldo, monto: (dias) => montoPorDias(dias, sueldo) };
   }
 
@@ -799,7 +799,7 @@ export class DescuentosService {
   }
 }
 
-/** El sueldo del mes y como sale el monto de N dias de sancion. */
+/** El haber basico del mes (ADR-111) y como sale el monto de N dias de sancion. */
 interface BaseDelDia {
   sueldo: number;
   monto: (dias: number) => number;

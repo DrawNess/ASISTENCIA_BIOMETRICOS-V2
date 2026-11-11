@@ -149,9 +149,14 @@ export function sancionesDelMes(dias: DiaParaSancion[], reglas: Partial<ReglasSa
   };
 }
 
-/** El monto de un descuento en dias de remuneracion: dias x (sueldo / 30), al centavo. */
+/**
+ * El monto de un descuento en dias de remuneracion: dias x (sueldo / 30), redondeado
+ * solo al final, al centavo y el medio centavo para arriba, como los memorandums del
+ * ERP (`rrhh/payroll/sanctions.py`, ADR-111). Se cuenta en centavos para que el
+ * medio centavo no se pierda: 2.750 x 2 / 30 = 183,33 (no 91,67 x 2 = 183,34).
+ */
 export function montoPorDias(dias: number, sueldoMensual: number): number {
-  return Math.round(((dias * sueldoMensual) / 30) * 100 + Number.EPSILON) / 100;
+  return Math.round((dias * Math.round(sueldoMensual * 100)) / 30 + 1e-6) / 100;
 }
 
 /**
