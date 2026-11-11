@@ -8,6 +8,7 @@ import {
   mesTexto,
   montoPorDias,
   planillaDesdeErp,
+  propuestaSanciones,
   sancionesDelMes,
   type DiaParaSancion,
   type SancionMes,
@@ -257,8 +258,17 @@ export class DescuentosService {
       // Sin ninguna marca en el mes no se sanciona solo: puede ser alguien que no marca.
       const sinMarcas = e.dias.every((d) => d.nMarcas === 0);
       const s: SancionMes = sancionesDelMes(sinMarcas ? [] : dias);
+      // `propuesta`: atrasos e inasistencias mandados para acordar en el ERP (ADR-112); el Additional Salary lo hace el ERP.
       const envioDe = (f: DescuentoMes | null) =>
-        f ? { estado: f.estado, documento: f.erpDocumento, enviado: f.enviado !== null ? Number(f.enviado) : null, error: f.ultimoError } : null;
+        f
+          ? {
+              estado: f.estado,
+              documento: f.erpDocumento,
+              enviado: f.enviado !== null ? Number(f.enviado) : null,
+              error: f.ultimoError,
+              propuesta: !!f.huella?.startsWith('E8:'),
+            }
+          : null;
       const concepto = (c: Sancion, calculados: number) => {
         const f = fila(e.empleadoId, c);
         const ajuste = f?.diasAjuste !== null && f?.diasAjuste !== undefined ? Number(f.diasAjuste) : null;
@@ -400,8 +410,10 @@ export class DescuentosService {
   }
 
   /**
-   * Manda el mes a la planilla del ERP: un Salario Adicional por persona y
-   * concepto (atrasos, inasistencias) y uno por cada adelanto pagado sin
+   * Manda el mes a la planilla del ERP. Los atrasos y las inasistencias, a un ERP que los
+   * acuerda, van como propuesta (ADR-112, `mandarPropuesta`); a uno que no, como antes: un
+   * Salario Adicional por persona y
+   * concepto (atrasos, inasistencias). Y uno por cada adelanto pagado sin
    * descontar, ligado al Avance del Empleado. Lo que ya se mando igual no se
    * repite; si cambiaron los dias, se anula y se manda de nuevo. Las horas
    * extra aprobadas (ADR-070) van aparte, como las horas del mes de cada
@@ -418,15 +430,19 @@ export class DescuentosService {
       throw new BadRequestException(`No se pudo leer del ERP ${datos.sinLeer.join(' ni ')}: no se manda nada hasta poder leerlo. Prueba de nuevo en un momento.`);
     }
     const fechaPlanilla = datos.ultimo;
+    const [anio, mesNumero] = mes.split('-').map(Number) as [number, number];
     // El valor del dia de cada boleta del mes (ADR-068); null con un ERP que no lo da.
     const valores = await this.valoresDelDia(mes);
-    const r = { mandados: 0, horas: 0, horasSinGoce: 0, iguales: 0, anulados: 0, errores: [] as Array<{ nombre: string; concepto: string; error: string }> };
+    const r: ResultadoMandar = { mandados: 0, horas: 0, horasSinGoce: 0, iguales: 0, anulados: 0, errores: [] };
     // Las horas extra aprobadas del mes, por persona, con su detalle por dia (ADR-070).
     const horasDelMes = await this.horasExtra.aprobadasDelMes(u.empresaId, mes);
-    const [anio, mesNumero] = mes.split('-').map(Number) as [number, number];
     // Un ERP sin la parte de horas extra (o de horas sin goce): se avisa por persona y no se insiste.
     let erpSinHoras = false;
     let erpSinHorasSinGoce = false;
+    // Atrasos e inasistencias (ADR-112): si el ERP los acuerda (su contrato E8), van como propuesta y el
+    // Additional Salary lo hace el ERP. Solo "no tiene el metodo" vuelve a lo de antes: un error de red o
+    // de permiso corta aca, porque volver al Additional Salary con un ERP que ya acuerda cobraria dos veces.
+    const conAcuerdo = datos.personas.some((p) => p.erpEmpleado) && (await this.erp.mandarSanciones(anio, mesNumero, {})) !== null;
     // Un anticipo cuyo estado de cuenta no cuadra con el ERP no se descuenta hasta revisarlo (ADR-068).
     const sinCuadrar = await this.adelantosErp.sinCuadrar(datos.personas.flatMap((p) => p.adelantos.map((a) => a.id)));
 
@@ -438,7 +454,8 @@ export class DescuentosService {
         r.errores.push({ nombre: p.nombre, concepto, error: `La boleta de ${mes} ya está confirmada en el ERP (${cerrada}): no se le puede sumar ni quitar nada` });
       };
       let base: BaseDelDia | null = null;
-      for (const c of ['atrasos', 'inasistencias'] as Sancion[]) {
+      if (conAcuerdo) await this.mandarPropuesta(u, p, mes, cerrada, r);
+      else for (const c of ['atrasos', 'inasistencias'] as Sancion[]) {
         const dias = p[c].final;
         const clave = `${p.empleadoId}:${mes}:${c}:`;
         const previa = await this.prisma.client.descuentoMes.findUnique({ where: { empresaId_clave: { empresaId: u.empresaId, clave } } });
@@ -690,6 +707,90 @@ export class DescuentosService {
   }
 
   /**
+   * Los atrasos y las inasistencias de una persona como propuesta (ADR-112): RR.HH. los acuerda
+   * en el ERP (Nomina -> Descuentos del mes) y el ERP hace el Additional Salary. Cada envio
+   * reemplaza el mes; lo igual no se repite. Lo que la app mando antes como Additional Salary
+   * (DEATR/DEINA) se anula primero: el ERP no lo toca y se cobraria dos veces. Con la boleta
+   * confirmada no se toca nada.
+   */
+  private async mandarPropuesta(
+    u: UsuarioSesion,
+    p: Awaited<ReturnType<DescuentosService['calcular']>>['personas'][number],
+    mes: string,
+    cerrada: string | null,
+    r: ResultadoMandar,
+  ): Promise<void> {
+    const erpEmpleado = p.erpEmpleado!;
+    const [anio, mesNumero] = mes.split('-').map(Number) as [number, number];
+    const propuesta = propuestaSanciones(p.sancion, { atrasos: p.atrasos.final, inasistencias: p.inasistencias.final }, p.motivoAjuste);
+    const huella = `E8:${JSON.stringify(propuesta)}`;
+    const conceptos = ['atrasos', 'inasistencias'] as Sancion[];
+    const clave = (c: Sancion) => `${p.empleadoId}:${mes}:${c}:`;
+    const previas = await this.prisma.client.descuentoMes.findMany({
+      where: { empresaId: u.empresaId, clave: { in: conceptos.map(clave) } },
+    });
+    const viejos = previas.filter((f) => f.estado === 'enviado' && f.erpDocumento);
+    const yaPropuesto = previas.some((f) => f.huella?.startsWith('E8:'));
+    const concepto = 'atrasos e inasistencias';
+    if (!viejos.length && previas.length === conceptos.length && previas.every((f) => f.huella === huella && f.estado !== 'error')) {
+      r.iguales++;
+      for (const f of previas) if (f.ultimoError) await this.guardar(u, p.empleadoId, mes, f.concepto, f.clave, { ultimoError: null });
+      return;
+    }
+    if (!viejos.length && !yaPropuesto && propuesta.late_days === 0 && propuesta.absence_days === 0) return;
+    if (cerrada) {
+      r.errores.push({ nombre: p.nombre, concepto, error: `La boleta de ${mes} ya está confirmada en el ERP (${cerrada}): no se le puede sumar ni quitar nada` });
+      return;
+    }
+    const guardarAmbos = async (datos: Parameters<DescuentosService['guardar']>[5] | ((c: Sancion) => Parameters<DescuentosService['guardar']>[5])) => {
+      for (const c of conceptos) await this.guardar(u, p.empleadoId, mes, c, clave(c), typeof datos === 'function' ? datos(c) : datos);
+    };
+    // Primero lo de antes: si no se puede anular, no se manda la propuesta (serian dos cobros).
+    for (const f of viejos) {
+      try {
+        await this.erp.anular('Additional Salary', f.erpDocumento!);
+        r.anulados++;
+        await this.guardar(u, p.empleadoId, mes, f.concepto, f.clave, { erpDocumento: null, estado: 'anulado' });
+      } catch (e) {
+        const error = `No se pudo anular ${f.erpDocumento}, mandado antes de los acuerdos: ${mensajeDeMandar(e as Error)}`;
+        r.errores.push({ nombre: p.nombre, concepto, error });
+        await this.guardar(u, p.empleadoId, mes, f.concepto, f.clave, { ultimoError: error.slice(0, 500) });
+        return;
+      }
+    }
+    try {
+      const respuesta = await this.erp.mandarSanciones(anio, mesNumero, { [erpEmpleado]: propuesta });
+      if (!respuesta) throw new ErrorDelErp('El ERP dejó de recibir los descuentos para acordar: no se mandó', null, true);
+      if (respuesta[erpEmpleado] === 'boleta_confirmada') {
+        const error = `La boleta de ${mesTexto(mes)} ya está confirmada en el ERP: estos atrasos e inasistencias no entraron`;
+        r.errores.push({ nombre: p.nombre, concepto, error });
+        await guardarAmbos({ estado: 'fuera', ultimoError: error.slice(0, 500) });
+        return;
+      }
+      // El ERP lo guardo igual; sin haber basico o fecha de ingreso, la boleta no puede calcular el monto.
+      const aviso =
+        respuesta[erpEmpleado] === 'sin_estructura' ? 'En el ERP le falta el haber básico o la fecha de ingreso: la boleta no puede calcular el monto hasta cargarlos' : null;
+      if (aviso) r.errores.push({ nombre: p.nombre, concepto, error: aviso });
+      const dias = (c: Sancion) => p[c].final;
+      for (const c of conceptos) if (dias(c) > 0) r.mandados++;
+      if (!dias('atrasos') && !dias('inasistencias')) r.anulados++;
+      await guardarAmbos((c) => ({
+        diasCalculados: p[c].calculados,
+        enviado: dias(c),
+        huella,
+        erpDocumento: null,
+        estado: dias(c) > 0 ? 'enviado' : 'anulado',
+        ultimoError: aviso,
+        enviadoEn: new Date(),
+      }));
+    } catch (e) {
+      const error = mensajeDeMandar(e as Error);
+      r.errores.push({ nombre: p.nombre, concepto, error });
+      await guardarAmbos((c) => ({ diasCalculados: p[c].calculados, estado: 'error', ultimoError: error.slice(0, 500) }));
+    }
+  }
+
+  /**
    * Lo que no se esta cobrando en un mes (ADR-064):
    * - 'sin_mandar': un anticipo o prestamo pagado cuya cuota del mes no se mando, y la boleta todavia no se confirmo;
    * - 'fuera': la boleta del mes ya se confirmo sin la cuota (no se mando, o se mando y no entro).
@@ -797,6 +898,16 @@ export class DescuentosService {
       data: { empresaId: u.empresaId, usuarioId: u.id, accion, entidad: 'descuento_mes', entidadId, despues: JSON.parse(JSON.stringify(detalle)) },
     });
   }
+}
+
+/** Lo que deja "Mandar a la planilla". */
+interface ResultadoMandar {
+  mandados: number;
+  horas: number;
+  horasSinGoce: number;
+  iguales: number;
+  anulados: number;
+  errores: Array<{ nombre: string; concepto: string; error: string }>;
 }
 
 /** El haber basico del mes (ADR-111) y como sale el monto de N dias de sancion. */

@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import {
   asignacionVacacionErp,
+  mesTexto,
   deBajaEnErp,
   HASTA_ASIGNACION_ERP,
   huellaAsignacion,
@@ -92,7 +93,11 @@ export class ErpVacacionesService implements OnModuleInit, OnModuleDestroy {
       const ajustes = await this.prisma.client.ajuste.findMany({ where: { clave: CLAVE_AJUSTE_ERP }, select: { empresaId: true } });
       for (const { empresaId } of ajustes) {
         const a = await leerAjusteErp(this.prisma, empresaId);
-        if (!a.activa || !a.vacaciones) continue;
+        if (!a.activa) continue;
+        // Los canjes de los acuerdos (ADR-112) van al libro aunque no se manden los saldos, y antes
+        // de calcular la asignacion: asi tambien la bajan (el finiquito del ERP la usa).
+        await this.canjes(empresaId).catch((e: Error) => this.log.warn(`No se pudieron traer los canjes de vacaciones del ERP: ${e.message}`));
+        if (!a.vacaciones) continue;
         const compania = a.compania || config.erp.compania;
         if (!compania) continue;
         await this.sincronizar(empresaId, compania);
@@ -110,6 +115,65 @@ export class ErpVacacionesService implements OnModuleInit, OnModuleDestroy {
       this.estado.ultimaVuelta = new Date();
       this.enCurso = false;
     }
+  }
+
+  /**
+   * Los dias de vacacion cambiados por descuentos en los acuerdos del ERP (ADR-112): cada
+   * acuerdo "Vigente" es un ajuste que resta en el libro, con el acuerdo como referencia. Si el
+   * acuerdo cambia de dias o de persona, se rehace; si deja de estar vigente (Anulado,
+   * Desactualizado, Rechazado) o ya no aparece, se quita. Un ERP sin el metodo: nada.
+   */
+  async canjes(empresaId: number): Promise<{ creados: number; quitados: number } | null> {
+    const lista = await this.erp.canjesDeVacaciones();
+    if (!lista) return null;
+    const vinculos = await this.prisma.client.erpVinculo.findMany({
+      where: { empresaId, erpEmpleado: { not: null } },
+      select: { empleadoId: true, erpEmpleado: true },
+    });
+    const empleadoDe = new Map(vinculos.map((v) => [v.erpEmpleado!, v.empleadoId]));
+    const vigentes = new Map<string, { empleadoId: number; dias: number; mes: string }>();
+    for (const c of lista) {
+      const dias = Math.round(Number(c.days) * 10) / 10;
+      const empleadoId = empleadoDe.get(c.employee);
+      if (c.status !== 'Vigente' || !(dias > 0) || !empleadoId || !c.agreement) continue;
+      vigentes.set(c.agreement, { empleadoId, dias, mes: String(c.month ?? '') });
+    }
+    const guardados = await this.prisma.client.vacacionAjuste.findMany({ where: { empresaId, tipo: 'canje_descuento' } });
+    let quitados = 0;
+    for (const g of guardados) {
+      const v = g.referencia ? vigentes.get(g.referencia) : undefined;
+      if (v && v.empleadoId === g.empleadoId && Number(g.dias) === -v.dias) {
+        vigentes.delete(g.referencia!);
+        continue;
+      }
+      await this.prisma.client.vacacionAjuste.delete({ where: { id: g.id } });
+      await this.auditarCanje(empresaId, 'vacaciones.canje_quitar', g.id, { empleadoId: g.empleadoId, dias: Number(g.dias), acuerdo: g.referencia });
+      quitados++;
+    }
+    for (const [acuerdo, v] of vigentes) {
+      const mes = /^\d{4}-\d{2}$/.test(v.mes) ? mesTexto(v.mes) : v.mes;
+      const ajuste = await this.prisma.client.vacacionAjuste.create({
+        data: {
+          empresaId,
+          empleadoId: v.empleadoId,
+          gestion: null,
+          dias: -v.dias,
+          tipo: 'canje_descuento',
+          motivo: `Cambiados por descuentos${mes ? ` de ${mes}` : ''} (acuerdo ${acuerdo})`.slice(0, 300),
+          referencia: acuerdo,
+          usuarioId: null,
+        },
+      });
+      await this.auditarCanje(empresaId, 'vacaciones.canje', ajuste.id, { empleadoId: v.empleadoId, dias: -v.dias, acuerdo });
+    }
+    if (vigentes.size || quitados) this.log.log(`Canjes de vacaciones del ERP: ${vigentes.size} nuevos o cambiados, ${quitados} quitados`);
+    return { creados: vigentes.size, quitados };
+  }
+
+  private auditarCanje(empresaId: number, accion: string, id: number, detalle: Record<string, unknown>) {
+    return this.prisma.client.auditoria.create({
+      data: { empresaId, usuarioId: null, accion, entidad: 'vacacion_ajuste', entidadId: String(id), despues: JSON.parse(JSON.stringify(detalle)) },
+    });
   }
 
   private async sincronizar(empresaId: number, compania: string): Promise<void> {

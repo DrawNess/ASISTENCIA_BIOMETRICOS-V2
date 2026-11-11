@@ -5451,3 +5451,40 @@ decidió el 11/11 (por la sesión del ERP) que la app haga lo mismo.
   mande desde ahora va con el valor nuevo.
 - Reemplaza el punto "El valor del día como la boleta" del ADR-068.
 
+## ADR-112 · Los descuentos se acuerdan en el ERP antes de la planilla (2026-11-11)
+
+**Contexto.** Después de la prueba de los descuentos de octubre, el usuario decidió (con la
+sesión del ERP, que lo pasó el 11/11) que todo descuento se pueda negociar antes de la
+planilla: cambiarlo por horas extra (1 hora de descuento por 1 hora extra), por días de
+vacación, recuperar el tiempo, condonarlo con autorización de Gerencia o descontarlo en
+cuotas. Se negocia en el ERP (Nómina → Descuentos del mes), con un acta firmada.
+
+**Decisión.**
+- **La app manda atrasos e inasistencias como propuesta**, no como Salario Adicional:
+  `rrhh.payroll.api.integration_penalties(year, month, penalties)` (el ERP lo llama su
+  contrato E8; para la app, el E8 sigue siendo el control diario del ADR-107). Por persona:
+  `late_days`, `late_minutes`, `absence_days` (los finales, con el ajuste de RR.HH.), las
+  líneas por día (`late: {date, minutes}`, `absences: {date, days, kind, minutes?}` con
+  "Falta injustificada", "Más de 30 minutos tarde" o "Media jornada sin marcas") y, si RR.HH.
+  ajustó, `adjustment: {days: finales − calculados, reason}`, solo informativo. Sin montos:
+  el ERP calcula con el haber básico ÷ 30 (ADR-111) y crea el Additional Salary según el
+  acuerdo. Cada envío reemplaza el mes de la persona; lo igual no se vuelve a mandar
+  (`huella` "E8:…" en `descuento_mes`). Responde `ok`, `boleta_confirmada` o `sin_estructura`.
+- **Qué ERP acuerda:** al empezar "Mandar", la app manda `penalties = {}` (el ERP no hace
+  nada). Solo "no tiene el método" vuelve al Salario Adicional de antes; un error de red o de
+  permiso corta, porque volver a lo de antes con un ERP que ya acuerda cobraría dos veces.
+- **Transición:** lo que la app ya mandó como DEATR/DEINA de ese mes se anula primero (solo
+  con la boleta sin confirmar); si no se puede anular, no se manda la propuesta.
+- **Las omisiones de registro no las manda la app:** RR.HH. las regulariza en el ERP una por
+  una (ya era así). Adelantos, préstamos, horas extra (E6), horas sin goce (E7) y licencias
+  sin goce siguen igual; las horas extra cambiadas por descuentos ya no las paga el ERP.
+- **Vacaciones cambiadas:** cada 10 minutos la app lee
+  `integration_vacation_exchanges()` y cada acuerdo "Vigente" queda en el libro como ajuste
+  `canje_descuento` que resta, con el acuerdo como `referencia` y sin autor (lo puso la app).
+  Si cambia de estado o desaparece, se quita; RR.HH. no lo puede deshacer a mano. Como es un
+  ajuste, también baja la asignación "Vacación" que la app manda al ERP (el finiquito y la
+  boleta del ERP leen ese saldo; RRHH → Vacaciones → Saldos del ERP lo cuenta aparte).
+- **En la pantalla:** lo mandado dice "para acordar en el ERP", y el aviso de "sanciones
+  fuera de la boleta" no salta por lo acordado (puede quedar en cero a propósito).
+- **Despliegue:** primero el ERP y después la app (doc 23, fase 10).
+

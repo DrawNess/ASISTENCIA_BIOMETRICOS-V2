@@ -1,5 +1,5 @@
 import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
-import { CAMPOS_CONTACTO_ERP, CAMPOS_ERP_SENSIBLES, conValorEnErp, type CampoContactoErp, type ContactoErp, type DiaDiarioErp } from '@asistencia/domain';
+import { CAMPOS_CONTACTO_ERP, CAMPOS_ERP_SENSIBLES, conValorEnErp, type CampoContactoErp, type ContactoErp, type DiaDiarioErp, type PropuestaSanciones } from '@asistencia/domain';
 import { config } from '../config';
 
 /**
@@ -186,6 +186,22 @@ export interface HorasSinGoceErp {
   hours: number;
   lines: Array<{ date: string; from: string; to: string; hours: number; reason: string; permit: string }>;
 }
+
+/**
+ * Dias de vacacion cambiados por descuentos en un acuerdo del ERP (ADR-112). Solo
+ * `status` "Vigente" resta; Anulado, Desactualizado o Rechazado ya no.
+ */
+export interface CanjeVacacionErp {
+  agreement: string;
+  employee: string;
+  days: number;
+  date: string;
+  month: string;
+  status: string;
+}
+
+/** Los atrasos y las inasistencias del mes de una persona, como propuesta (ADR-112; el E8 del ERP). */
+export type SancionesErp = PropuestaSanciones;
 
 export class ErrorDelErp extends BadGatewayException {
   constructor(
@@ -626,6 +642,41 @@ export class ErpnextCliente {
         { metodo: 'POST', cuerpo: { year: anio, month: mes, hours: horas } },
       );
       return r.message ?? {};
+    } catch (e) {
+      if (sinMetodo(e)) return null;
+      throw e;
+    }
+  }
+
+  /**
+   * Los atrasos y las inasistencias del mes como propuesta (ADR-112, el contrato E8 del ERP:
+   * `gemmatex_inventory.rrhh.payroll.api.integration_penalties`): por persona, cada envio
+   * reemplaza su mes y 0 lo deja en cero. El ERP crea y ajusta el Additional Salary segun lo
+   * que RR.HH. acuerde. Con `{}` no cambia nada: sirve para saber si el ERP lo tiene. null si
+   * ese ERP no tiene el metodo.
+   */
+  async mandarSanciones(anio: number, mes: number, sanciones: Record<string, SancionesErp>): Promise<Record<string, RespuestaHorasExtraErp> | null> {
+    try {
+      const r = await this.pedir<{ message: Record<string, RespuestaHorasExtraErp> | null }>(
+        '/api/method/gemmatex_inventory.rrhh.payroll.api.integration_penalties',
+        undefined,
+        { metodo: 'POST', cuerpo: { year: anio, month: mes, penalties: sanciones } },
+      );
+      return r.message ?? {};
+    } catch (e) {
+      if (sinMetodo(e)) return null;
+      throw e;
+    }
+  }
+
+  /**
+   * Los dias de vacacion cambiados por descuentos en los acuerdos del ERP (ADR-112,
+   * `integration_vacation_exchanges`), de cualquier estado. null si ese ERP no tiene el metodo.
+   */
+  async canjesDeVacaciones(): Promise<CanjeVacacionErp[] | null> {
+    try {
+      const r = await this.pedir<{ message: CanjeVacacionErp[] | null }>('/api/method/gemmatex_inventory.rrhh.payroll.api.integration_vacation_exchanges');
+      return r.message ?? [];
     } catch (e) {
       if (sinMetodo(e)) return null;
       throw e;

@@ -94,7 +94,8 @@ export interface ConsumoDto {
   colectiva: string | null;
 }
 
-export type TipoAjuste = 'tomada_previa' | 'saldo_inicial' | 'correccion' | 'compensacion';
+/** `canje_descuento` (ADR-112): días cambiados por descuentos en un acuerdo del ERP; los trae la app. */
+export type TipoAjuste = 'tomada_previa' | 'saldo_inicial' | 'correccion' | 'compensacion' | 'canje_descuento';
 
 export interface AjusteDto {
   id: number;
@@ -106,7 +107,8 @@ export interface AjusteDto {
   motivo: string;
   documento: string | null;
   creado: string;
-  por: { nombreCompleto: string | null; email: string };
+  /** null: lo puso la app (un canje del ERP). */
+  por: { nombreCompleto: string | null; email: string } | null;
 }
 
 export interface DetalleVacacionDto {
@@ -257,7 +259,8 @@ export interface ImportacionDto {
   filas: FilaImportadaDto[];
 }
 
-export const TIPO_AJUSTE: { value: TipoAjuste; label: string; resta: boolean }[] = [
+/** Los que RR.HH. carga a mano (el canje lo trae el ERP). */
+export const TIPO_AJUSTE: { value: Exclude<TipoAjuste, 'canje_descuento'>; label: string; resta: boolean }[] = [
   { value: 'tomada_previa', label: 'Días gozados sin fecha (crónica laboral u otro registro)', resta: true },
   { value: 'saldo_inicial', label: 'Saldo a favor con el que arranca', resta: false },
   { value: 'correccion', label: 'Corrección a favor (suma días)', resta: false },
@@ -326,9 +329,10 @@ export function filasKardex(d: Pick<VacacionesDto, 'consumos' | 'ajustes'> & { l
   );
 }
 
-export const TIPO_AJUSTE_LABEL: Record<TipoAjuste, string> = Object.fromEntries(
-  TIPO_AJUSTE.map((t) => [t.value, t.label]),
-) as Record<TipoAjuste, string>;
+export const TIPO_AJUSTE_LABEL: Record<TipoAjuste, string> = {
+  ...(Object.fromEntries(TIPO_AJUSTE.map((t) => [t.value, t.label])) as Record<Exclude<TipoAjuste, 'canje_descuento'>, string>),
+  canje_descuento: 'Canje por descuentos (acuerdo del ERP)',
+};
 
 export const CAMPO_IMPORTADO: Record<string, string> = {
   ci: 'CI',

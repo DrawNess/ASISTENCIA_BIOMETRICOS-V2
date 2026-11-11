@@ -173,3 +173,56 @@ export function minutosDeHora(h: string): number {
   const [hh, mm, ss] = h.split(':').map(Number);
   return (hh ?? 0) * 60 + (mm ?? 0) + Math.floor((ss ?? 0) / 60);
 }
+
+/**
+ * Lo que va al ERP como propuesta (ADR-112, el contrato E8 del ERP): los dias finales
+ * (con el ajuste de RR.HH.), los minutos del mes y el detalle por dia, para que RR.HH.
+ * los acuerde en el ERP antes de la planilla. Los montos los pone el ERP (basico / 30).
+ */
+export interface PropuestaSanciones {
+  late_days: number;
+  late_minutes: number;
+  absence_days: number;
+  lines: {
+    late: Array<{ date: string; minutes: number }>;
+    absences: Array<{ date: string; days: number; kind: string; minutes?: number }>;
+  };
+  /** Lo que RR.HH. cambio a lo calculado (finales - calculados), con su motivo; solo si cambio. */
+  adjustment?: { days: number; reason: string };
+}
+
+/** Como se llama cada inasistencia en el ERP. */
+export const TIPO_INASISTENCIA_ERP = {
+  dia: 'Falta injustificada',
+  tarde: 'Más de 30 minutos tarde',
+  medio: 'Media jornada sin marcas',
+} as const;
+
+export function propuestaSanciones(
+  s: SancionMes,
+  finales: { atrasos: number; inasistencias: number },
+  motivoAjuste: string | null,
+  reglas: Partial<ReglasSancion> = {},
+): PropuestaSanciones {
+  const r = { ...REGLAS_SANCION, ...reglas };
+  const late: PropuestaSanciones['lines']['late'] = [];
+  const absences: PropuestaSanciones['lines']['absences'] = [];
+  for (const d of s.dias) {
+    if (d.tipo === 'atraso') late.push({ date: d.fecha, minutes: d.minutos ?? 0 });
+    else if (d.tipo === 'inasistencia_dia') absences.push({ date: d.fecha, days: r.sancionDia, kind: TIPO_INASISTENCIA_ERP.dia });
+    else if (d.tipo === 'inasistencia_medio')
+      absences.push(
+        d.minutos !== undefined
+          ? { date: d.fecha, days: r.sancionMedioDia, kind: TIPO_INASISTENCIA_ERP.tarde, minutes: d.minutos }
+          : { date: d.fecha, days: r.sancionMedioDia, kind: TIPO_INASISTENCIA_ERP.medio },
+      );
+  }
+  const diferencia = Math.round((finales.atrasos + finales.inasistencias - s.sancionAtrasos - s.sancionInasistencias) * 10) / 10;
+  return {
+    late_days: finales.atrasos,
+    late_minutes: s.minutosAtraso,
+    absence_days: finales.inasistencias,
+    lines: { late, absences },
+    ...(diferencia !== 0 ? { adjustment: { days: diferencia, reason: (motivoAjuste ?? '').trim().slice(0, 500) } } : {}),
+  };
+}

@@ -361,6 +361,8 @@ export class Descuentos implements OnInit {
   }
 
   etiquetaEnvio(e: Envio): string {
+    if (e.propuesta && e.estado === 'enviado') return e.error ? 'para acordar en el ERP, con aviso' : 'para acordar en el ERP';
+    if (e.propuesta && e.estado === 'anulado') return 'en cero en el ERP';
     if (e.estado === 'enviado') return e.error ? 'en la boleta, no se pudo cambiar' : 'en la boleta';
     if (e.estado === 'error') return 'error al mandar';
     if (e.estado === 'anulado') return 'anulado';
@@ -370,6 +372,7 @@ export class Descuentos implements OnInit {
 
   textoEnvio(e: Envio | null): string {
     if (!e) return '';
+    if (e.propuesta && e.estado === 'enviado') return 'Para acordar en el ERP (Nómina → Descuentos del mes)';
     if (e.estado === 'enviado') return `${e.documento ?? 'En el ERP'}${e.error ? ' · no se pudo cambiar' : ''}`;
     if (e.estado === 'error') return 'Error';
     if (e.estado === 'anulado') return 'Anulado';

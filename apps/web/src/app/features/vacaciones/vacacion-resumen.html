@@ -258,6 +258,8 @@
                 <td class="vc-der">
                   @if (k.permisoId) {
                     <a class="pm-lnk" [routerLink]="['/permisos', k.permisoId]" (click)="$event.stopPropagation()">Ver</a>
+                  } @else if (k.ajuste && k.ajuste.tipo === 'canje_descuento') {
+                    <span class="vc-sub" title="Se quita anulando el acuerdo en el ERP">Del ERP</span>
                   } @else if (k.ajuste && puedeEditar()) {
                     <button type="button" class="pm-lnk pm-lnk-rojo" (click)="eliminarAjuste.emit(k.ajuste)">Deshacer</button>
                   }

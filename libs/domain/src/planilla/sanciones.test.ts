@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { montoPorDias, montoPorValorDia, sancionPorAtrasos, sancionesDelMes, type DiaParaSancion } from './sanciones';
+import { montoPorDias, montoPorValorDia, propuestaSanciones, sancionPorAtrasos, sancionesDelMes, type DiaParaSancion } from './sanciones';
 
 const dia = (fecha: string, x: Partial<DiaParaSancion> = {}): DiaParaSancion => ({
   fecha,
@@ -117,5 +117,46 @@ describe('montoPorValorDia', () => {
     expect(montoPorValorDia(0.5, 100.01)).toBe(50.01);
     expect(montoPorValorDia(0.5, 246.67)).toBe(123.34);
     expect(montoPorValorDia(3.5, 41.15)).toBe(144.03);
+  });
+});
+
+describe('propuestaSanciones (ADR-112)', () => {
+  const dia = (fecha: string, x: Partial<DiaParaSancion>): DiaParaSancion => ({
+    fecha,
+    laborable: true,
+    feriado: false,
+    justificado: false,
+    nMarcas: 4,
+    retrasoMin: 0,
+    tardeMin: 0,
+    ...x,
+  });
+  const s = sancionesDelMes([
+    dia('2026-11-03', { retrasoMin: 50, tardeMin: 25 }),
+    dia('2026-11-04', { tardeMin: 40 }),
+    dia('2026-11-05', { nMarcas: 0, tardeMin: null }),
+    dia('2026-11-06', { nMarcas: 0, tardeMin: null, medioDiaConPermiso: true }),
+  ]);
+
+  it('manda los dias, los minutos y el detalle por dia', () => {
+    expect(propuestaSanciones(s, { atrasos: s.sancionAtrasos, inasistencias: s.sancionInasistencias }, null)).toEqual({
+      late_days: 1,
+      late_minutes: 50,
+      absence_days: 4,
+      lines: {
+        late: [{ date: '2026-11-03', minutes: 50 }],
+        absences: [
+          { date: '2026-11-04', days: 1, kind: 'Más de 30 minutos tarde', minutes: 40 },
+          { date: '2026-11-05', days: 2, kind: 'Falta injustificada' },
+          { date: '2026-11-06', days: 1, kind: 'Media jornada sin marcas' },
+        ],
+      },
+    });
+  });
+
+  it('con el ajuste de RR.HH.: los dias finales y la diferencia con su motivo', () => {
+    const p = propuestaSanciones(s, { atrasos: 0.5, inasistencias: 4 }, '  Llegó tarde por el bloqueo ');
+    expect(p.late_days).toBe(0.5);
+    expect(p.adjustment).toEqual({ days: -0.5, reason: 'Llegó tarde por el bloqueo' });
   });
 });

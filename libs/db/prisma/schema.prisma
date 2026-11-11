@@ -91,6 +91,10 @@ enum VacacionAjusteTipo {
    * Dias pagados al retiro.
    */
   compensacion
+  /**
+   * Dias cambiados por descuentos en un acuerdo del ERP (ADR-112): los trae la app, no RR.HH.
+   */
+  canje_descuento
 }
 
 enum EstadoPermiso {
@@ -727,13 +731,17 @@ model VacacionAjuste {
   motivo     String
   /// Documento que respalda los dias (ADR-060): 'formulario' | 'colectiva' | 'cronica' | 'otro'
   documento  String?
-  usuarioId  Int                @map("usuario_id")
+  /// El acuerdo de descuentos del ERP ('ACU-DESC-2026-00001') de un canje (ADR-112)
+  referencia String?
+  /// null: lo puso la app (un canje del ERP)
+  usuarioId  Int?               @map("usuario_id")
   creado     DateTime           @default(now()) @db.Timestamptz(6)
 
   empresa  Empresa  @relation(fields: [empresaId], references: [id])
   empleado Empleado @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
-  usuario  Usuario  @relation("VacacionAjusteAutor", fields: [usuarioId], references: [id])
+  usuario  Usuario? @relation("VacacionAjusteAutor", fields: [usuarioId], references: [id], onDelete: Restrict)
 
+  @@unique([empresaId, referencia])
   @@index([empleadoId, creado])
   @@map("vacacion_ajuste")
 }

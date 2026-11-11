@@ -443,6 +443,25 @@ desarrollo.
    usuario y rechaza, con el nombre del trabajador, un total que no es la
    suma, una fecha de otro mes, una hora mal escrita y más de 8 h en un día.
 
+### Fase 10 · Descuentos para acordar y canjes de vacaciones (ADR-112)
+
+1. **Primero el ERP, con la versión de `gemmatex_inventory` que acuerda los descuentos**
+   (su contrato E8 del 11/11/2026): `rrhh.payroll.api.integration_penalties`, el registro
+   "Gemmatex Attendance Penalty", el acuerdo "Gemmatex Penalty Agreement" y
+   `rrhh.payroll.api.integration_vacation_exchanges`. Después, `bench --site <sitio> migrate`.
+   - **Por qué el orden:** la app pregunta al empezar "Mandar" (con un envío vacío) si el ERP
+     acuerda. Si no tiene el método, sigue con el Salario Adicional de antes; así no se rompe
+     nada si la app llega primero. Pero con el ERP nuevo, la primera vez que se manda cada
+     persona la app anula sus DEATR/DEINA viejos del mes (boleta sin confirmar) y manda la
+     propuesta.
+2. **El usuario de integración con "HR Manager"** (ya lo tiene), como E6 y E7.
+3. **La migración de la app** (`20261111180000_canje_vacaciones`: el tipo de ajuste
+   `canje_descuento`, `referencia` y el autor opcional en `vacacion_ajuste`) la aplica
+   `deploy.sh` como siempre.
+4. **Los canjes** llegan solos cada 10 minutos (con la integración prendida): un ajuste que
+   resta por acuerdo "Vigente", y se quita si cambia de estado. Con la opción "vacaciones"
+   prendida bajan también la asignación que se manda al ERP (el finiquito la usa).
+
 ## 4. Qué no se lleva a producción
 
 | Qué | Por qué no |

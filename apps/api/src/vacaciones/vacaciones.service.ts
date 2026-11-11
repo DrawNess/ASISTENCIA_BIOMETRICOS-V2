@@ -564,6 +564,9 @@ export class VacacionesService {
       where: { id, empresaId: u.empresaId },
     });
     if (!ajuste) throw new NotFoundException('El ajuste no existe');
+    if (ajuste.tipo === 'canje_descuento') {
+      throw new BadRequestException(`Lo trae el acuerdo ${ajuste.referencia ?? ''} del ERP: se quita anulando el acuerdo en el ERP (Nómina → Descuentos del mes)`);
+    }
     await this.prisma.client.vacacionAjuste.delete({ where: { id } });
     await this.auditar(u, 'vacaciones.ajuste_eliminar', 'vacacion_ajuste', String(id), {
       empleadoId: ajuste.empleadoId,
