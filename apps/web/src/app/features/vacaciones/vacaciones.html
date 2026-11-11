@@ -35,7 +35,11 @@
     <p class="pm-muted">Calculando saldos…</p>
   } @else if (!esGestor()) {
     <!-- ======== Mis vacaciones ======== -->
-    @if (sinEmpleado()) {
+    @if (oculto()) {
+      <section class="pm-card pm-caja">
+        <p class="pm-muted">Tus vacaciones las informa RR.HH. Puedes pedirlas desde Solicitudes.</p>
+      </section>
+    } @else if (sinEmpleado()) {
       <section class="pm-card pm-caja">
         <p class="pm-muted">Tu cuenta no está vinculada a un empleado: pide a RR.HH. que la vincule para ver tu saldo.</p>
       </section>

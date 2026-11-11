@@ -82,6 +82,7 @@ permiso → `403 { message: 'No tienes permiso para esta accion' }`.
 | `eventos.grupos` / `eventos.ajenos` | jefe / rrhh, admin | Invitar grupos / tocar eventos ajenos |
 | `anuncios.equipo` / `anuncios.empresa` | jefe / rrhh, admin | Publicar (queda en la web) |
 | `vacaciones.gestionar` | rrhh, admin | Ver vacaciones de otros |
+| `vacaciones.ver` | todos | Ver mis vacaciones: sin él no va ninguna tarjeta de vacaciones (Inicio, Mi perfil, Solicitudes) ni el saldo, aunque tenga los dos de abajo; las vacaciones se siguen pidiendo (ADR-110) |
 | `vacaciones.activos` | todos | Ver el saldo propio sin duodécimas: Total días, lo prestado y la próxima activación (ADR-106) |
 | `vacaciones.saldo` | rrhh, admin | Ver además las duodécimas y el libro; sin él `/vacaciones/mias` llega con `saldoVisible: false` (ADR-076) |
 | `asistencia.historial` | rrhh, admin | Ver la asistencia propia de meses anteriores; sin él `/mi-asistencia` recorta al mes en curso (ADR-076) |
@@ -191,7 +192,7 @@ La web arranca con `GET /agenda/resumen` (para saber `hoy`) y después pide todo
 | Cumpleaños | `GET /agenda/cumpleanos?desde=hoy&hasta=hoy+60` | sesión | `AgendaItem[]` con `meta: { empleadoId; nombre; fotoUrl }`; la web muestra 3. Ve su área y su gente; `agenda.todos`, toda la empresa. |
 | Pendiente de mí | `GET /notificaciones` y `GET /notificaciones/resumen` | sesión | sección 8; la web muestra las 5 no leídas |
 | Documentos | `GET /documentos` | sesión | `DocumentoDto[]`: `{ id; titulo; descripcion; categoria: 'manual'\|'politica'\|'formulario'\|'otro'; nombreArchivo; mime; tamano; ... }`. Archivo: `GET /documentos/:id/archivo[?descargar=1]` (PDF) |
-| Saldo de vacaciones | `GET /vacaciones/mias` | sesión | sección 5. Tarjeta (ADR-106, la cuenta del ERP): el número es `saldo`; aparte, `totalDias` (lo que queda de los días activos), `adelanto` (prestados o anticipo), `proporcionalEnCurso` (duodécimas, no activas; solo con `saldoVisible`) y la activación (`enCurso.hasta`, `enCurso.ganados`). Días activos = `saldo + tomados + tomadosPrevios`. Sin `vacaciones.activos`, la tarjeta va sin número ni barra: "El saldo lo informa RR.HH." |
+| Saldo de vacaciones | `GET /vacaciones/mias` | sesión | sección 5. Tarjeta (ADR-106, la cuenta del ERP): el número es `saldo`; aparte, `totalDias` (lo que queda de los días activos), `adelanto` (prestados o anticipo), `proporcionalEnCurso` (duodécimas, no activas; solo con `saldoVisible`) y la activación (`enCurso.hasta`, `enCurso.ganados`). Días activos = `saldo + tomados + tomadosPrevios`. Sin `vacaciones.activos`, la tarjeta va sin número ni barra: "El saldo lo informa RR.HH." Sin `vacaciones.ver` (ADR-110) llega `{ vinculado: false, visible: false }` y no va ninguna tarjeta de vacaciones (desde la 2.12; la 2.11 esconde solo la del Inicio). |
 | Mi lugar | `GET /mi-ficha` | sesión | usa `ficha.cargo`, `area`, `sucursal.codigo`, `jefeDirecto`, `aprueba` (sección 9) |
 | Botón "Publicar" | `GET /anuncios/destinos` | sesión | `{ empresa: boolean; areas: Array<{ id; nombre }> }`; puede publicar si `empresa \|\| areas.length > 0` |
 
@@ -574,7 +575,7 @@ Archivos: `apps/api/src/vacaciones/*`, `apps/web/src/app/features/vacaciones/vac
 
 | Método y ruta | Permiso | Respuesta |
 |---|---|---|
-| `GET /vacaciones/mias` | sesión | `{ vinculado: false }` o `{ vinculado: true; saldoVisible: true } & DetalleVacacionDto`. **Sin `vacaciones.saldo` (ADR-076):** `{ vinculado: true; saldoVisible: false; empleado; config; resumen: { fechaIngreso; antiguedad; gestiones; enCurso; tomados; tomadosPrevios; totalDias?; adelanto?; saldo? }; consumos; ajustes }` (solo los `tomada_previa`): sin duodécimas ni el libro. **Con `vacaciones.activos` (ADR-106)** llegan `totalDias`, `adelanto`, `saldo` y `enCurso.ganados`; sin ese permiso, la app muestra lo gozado y "El saldo lo informa RR.HH." |
+| `GET /vacaciones/mias` | sesión | `{ vinculado: false }`, `{ vinculado: false; visible: false }` sin `vacaciones.ver` (ADR-110: no va nada de sus vacaciones; `vinculado: false` para que la app 2.11 esconda la tarjeta del Inicio) o `{ vinculado: true; saldoVisible: true } & DetalleVacacionDto`. **Sin `vacaciones.saldo` (ADR-076):** `{ vinculado: true; saldoVisible: false; empleado; config; resumen: { fechaIngreso; antiguedad; gestiones; enCurso; tomados; tomadosPrevios; totalDias?; adelanto?; saldo? }; consumos; ajustes }` (solo los `tomada_previa`): sin duodécimas ni el libro. **Con `vacaciones.activos` (ADR-106)** llegan `totalDias`, `adelanto`, `saldo` y `enCurso.ganados`; sin ese permiso, la app muestra lo gozado y "El saldo lo informa RR.HH." |
 | `GET /vacaciones/:empleadoId` | el propio, o `vacaciones.gestionar` (si no, 403 `Solo podes ver tus propias vacaciones`) | `DetalleVacacionDto` con `saldoVisible` (lo usa la hoja del kardex para imprimir); el propio sin `vacaciones.saldo`, la forma recortada de arriba |
 
 ```ts

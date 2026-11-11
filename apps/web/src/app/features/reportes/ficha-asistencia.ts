@@ -160,6 +160,8 @@ export class FichaAsistencia {
    * tiene (ADR-086): solo ve el calendario de vacaciones y permisos de su gente.
    */
   readonly verAsistencia = input(true);
+  /** Lo propio sin `vacaciones.ver` (ADR-110): ni saldo ni tomados, solo cuántas solicitudes esperan. */
+  readonly verVacaciones = input(true);
   readonly editar = output<DiaReporteDto>();
   readonly cambio = output<void>();
   readonly imprimir = output<void>();

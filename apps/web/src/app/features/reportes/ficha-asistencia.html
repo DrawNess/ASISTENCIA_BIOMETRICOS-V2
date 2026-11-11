@@ -146,8 +146,8 @@
           <div><b>{{ horas(c.esperadas) }}</b><span>Esperadas</span></div>
           <div><b [class.fa-neg]="c.atrasoMin > 0">{{ c.atrasoMin }} min</b><span>Atraso</span></div>
         </div>
-      } @else if (v === 'vacaciones' && !verAsistencia()) {
-        <!-- El jefe de area no ve el saldo (ADR-076): solo cuantas solicitudes esperan -->
+      } @else if (v === 'vacaciones' && (!verAsistencia() || !verVacaciones())) {
+        <!-- El jefe de area no ve el saldo (ADR-076), ni uno mismo sin vacaciones.ver (ADR-110): solo cuantas solicitudes esperan -->
         <div class="fa-tira">
           <div><b [class.fa-neg]="(pendientes() ?? 0) > 0">{{ pendientes() ?? '—' }}</b><span>Solicitudes pendientes</span></div>
         </div>

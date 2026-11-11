@@ -371,9 +371,13 @@ export class VacacionesService {
     };
   }
 
-  /** Lo que ve el trabajador de si mismo. */
+  /**
+   * Lo que ve el trabajador de si mismo. Sin `vacaciones.ver` (ADR-110) no va nada:
+   * `visible: false`, y `vinculado: false` para que la app 2.11 esconda la tarjeta del Inicio.
+   */
   async mias(u: UsuarioSesion) {
     if (!u.empleadoId) return { vinculado: false as const };
+    if (!this.veVacaciones(u, u.empleadoId)) return { vinculado: false as const, visible: false as const };
     return { vinculado: true as const, ...(await this.detalle(u, u.empleadoId)) };
   }
 
@@ -386,6 +390,7 @@ export class VacacionesService {
     if (!this.esGestor(u) && u.empleadoId !== empleadoId) {
       throw new ForbiddenException('Solo puedes ver tus propias vacaciones');
     }
+    if (!this.veVacaciones(u, empleadoId)) throw new ForbiddenException('Tus vacaciones las informa RR.HH.');
     const d = await this.detalleDe(u.empresaId, empleadoId);
     return this.veSaldo(u, empleadoId) ? { saldoVisible: true as const, ...d } : sinSaldo(d, this.veActivos(u, empleadoId));
   }
@@ -1065,14 +1070,21 @@ export class VacacionesService {
     return tiene(u, 'vacaciones.gestionar');
   }
 
+  /** Quien ve las vacaciones de esa persona: RR.HH., o la propia persona con `vacaciones.ver` (ADR-110). */
+  private veVacaciones(u: UsuarioSesion, empleadoId: number): boolean {
+    return this.esGestor(u) || (u.empleadoId === empleadoId && tiene(u, 'vacaciones.ver'));
+  }
+
   /** Quien ve el saldo de esa persona: RR.HH., o la propia persona con `vacaciones.saldo` (ADR-076). */
   private veSaldo(u: UsuarioSesion, empleadoId: number): boolean {
-    return this.esGestor(u) || (u.empleadoId === empleadoId && tiene(u, 'vacaciones.saldo'));
+    return this.esGestor(u) || (u.empleadoId === empleadoId && tiene(u, 'vacaciones.ver') && tiene(u, 'vacaciones.saldo'));
   }
 
   /** Quien ve Total dias, lo prestado y el saldo de esa persona, sin duodecimas ni libro (ADR-106). */
   private veActivos(u: UsuarioSesion, empleadoId: number): boolean {
-    return this.veSaldo(u, empleadoId) || (u.empleadoId === empleadoId && tiene(u, 'vacaciones.activos'));
+    return (
+      this.veSaldo(u, empleadoId) || (u.empleadoId === empleadoId && tiene(u, 'vacaciones.ver') && tiene(u, 'vacaciones.activos'))
+    );
   }
 
   private exigirGestor(u: UsuarioSesion): void {

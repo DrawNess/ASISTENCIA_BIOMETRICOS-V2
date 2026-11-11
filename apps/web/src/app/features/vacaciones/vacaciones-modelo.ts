@@ -144,8 +144,8 @@ export interface VacacionesSinSaldoDto {
 /** El detalle de una persona: completo (RR.HH., o uno mismo con `vacaciones.saldo`) o sin el saldo. */
 export type VacacionesDto = (DetalleVacacionDto & { saldoVisible?: true }) | VacacionesSinSaldoDto;
 
-/** `GET /vacaciones/mias`. */
-export type MisVacacionesDto = { vinculado: false } | ({ vinculado: true } & VacacionesDto);
+/** `GET /vacaciones/mias`. Sin `vacaciones.ver` (ADR-110): `{ vinculado: false, visible: false }`. */
+export type MisVacacionesDto = { vinculado: false; visible?: false } | ({ vinculado: true } & VacacionesDto);
 
 /** Si el detalle trae el saldo (y con el, el libro gestion por gestion). */
 export function conSaldo(d: VacacionesDto): d is DetalleVacacionDto & { saldoVisible?: true } {

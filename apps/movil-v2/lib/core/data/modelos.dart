@@ -1303,9 +1303,14 @@ class MiFicha {
   String get nombreCorto2 => nombreCorto(nombre);
 }
 
+/// Si se muestran mis vacaciones (`vacaciones.ver`, ADR-110): lo dice /vacaciones/mias;
+/// mientras carga, el permiso de la sesión.
+bool verMisVacaciones(Usuario? u, Vacaciones? vac) => vac?.visible ?? (u == null || u.tiene('vacaciones.ver'));
+
 class Vacaciones {
   Vacaciones.desde(Json j)
     : vinculado = siNo(j['vinculado']),
+      visible = j['visible'] != false,
       saldoVisible = j['saldoVisible'] != false,
       activosVisible = mapa(j['resumen'])?['totalDias'] != null,
       totalDias = numero(mapa(j['resumen'])?['totalDias']),
@@ -1319,6 +1324,9 @@ class Vacaciones {
       diasPorActivar = numero(mapa(mapa(j['resumen'])?['enCurso'])?['ganados']);
 
   final bool vinculado;
+
+  /// Sin `vacaciones.ver` (ADR-110) la API no manda nada y no se muestra ninguna tarjeta.
+  final bool visible;
 
   /// Si la API mando el saldo completo, con las duodecimas (`vacaciones.saldo`, ADR-076).
   final bool saldoVisible;

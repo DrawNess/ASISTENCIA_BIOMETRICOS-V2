@@ -7,7 +7,9 @@
   <div class="iv-cols">
     <!-- ================= Izquierda ================= -->
     <div class="iv-col iv-col-izquierda">
-      <app-mis-vacaciones [permisos]="permisos()" [hoy]="hoy()" />
+      @if (verVacaciones()) {
+        <app-mis-vacaciones [permisos]="permisos()" [hoy]="hoy()" />
+      }
       @if (hoy(); as h) {
         <app-mi-mes [hoy]="h" />
       }

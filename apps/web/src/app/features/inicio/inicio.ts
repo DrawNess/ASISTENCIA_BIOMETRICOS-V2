@@ -61,6 +61,8 @@ export class Inicio implements OnInit {
   readonly permisos = signal<PermisoInicio[]>([]);
   readonly miLugar = signal<MiLugarDto | null>(null);
   readonly esGestion = computed(() => this.auth.tiene('reportes.ver'));
+  /** Mis vacaciones: se quita por rol o por persona en Configuración → Permisos (ADR-110). */
+  readonly verVacaciones = computed(() => this.auth.tiene('vacaciones.ver'));
 
   ngOnInit(): void {
     void this.api

@@ -84,6 +84,8 @@ export class Vacaciones implements OnInit {
   // ---- mis vacaciones (trabajador) ----
   readonly mias = signal<VacacionesDto | null>(null);
   readonly sinEmpleado = signal(false);
+  /** Sin `vacaciones.ver` (ADR-110): RR.HH. no muestra las vacaciones en su cuenta. */
+  readonly oculto = signal(false);
 
   readonly dias = dias;
   readonly fechaCorta = fechaCorta;
@@ -145,7 +147,8 @@ export class Vacaciones implements OnInit {
   async cargarMias(): Promise<void> {
     const r = await this.api.get<MisVacacionesDto>('/vacaciones/mias');
     if (!r.vinculado) {
-      this.sinEmpleado.set(true);
+      if (r.visible === false) this.oculto.set(true);
+      else this.sinEmpleado.set(true);
       return;
     }
     this.mias.set(r);

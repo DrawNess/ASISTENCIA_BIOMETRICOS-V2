@@ -5404,3 +5404,30 @@ se abrían en el navegador, que no tiene la sesión de la app y pedía entrar de
 - **La hoja firmada también en PDF** desde la app, como en la web.
 - Va en la app 2.11.0+29. Las apps anteriores siguen como estaban: los campos nuevos de la
   API no les cambian nada.
+
+## ADR-110 · Mostrar o no las vacaciones a cada persona (2026-11-11)
+
+**Contexto.** Con la app 2.11 en producción, el usuario vio que los trabajadores ven sus
+vacaciones y el saldo. Revisó los números (son el saldo actual, así que pueden seguir
+viéndolo), pero pidió poder decidir desde Configuración si se muestran o no. El saldo ya se
+podía quitar con `vacaciones.activos` (ADR-106), pero la tarjeta seguía: "El saldo lo
+informa RR.HH." con lo gozado y lo en trámite.
+
+**Decisión.**
+- Un permiso nuevo, **`vacaciones.ver` — "Ver mis vacaciones"**, en el grupo Personal de
+  Configuración → Permisos. De fábrica lo tienen todos (nada cambia hasta que alguien lo
+  apague); se quita por rol o por persona, como los demás.
+- **Apagado no va nada:** `GET /vacaciones/mias` responde `{ vinculado: false, visible: false }`,
+  `GET /vacaciones/:empleadoId` de uno mismo da 403, y la previa y la hoja del permiso van
+  sin números aunque tenga `vacaciones.activos` o `vacaciones.saldo`. RR.HH. (con
+  `vacaciones.gestionar`) sigue viendo todo, el suyo incluido.
+- **Las vacaciones se siguen pidiendo:** el tipo "Vacaciones" de la nueva solicitud queda, con
+  "el saldo lo informa RR.HH.".
+- **Dónde se esconde:** en la web, la tarjeta "Mis vacaciones" del Inicio, la de Solicitudes,
+  la pestaña Vacaciones junto a Solicitudes (y su página dice "Tus vacaciones las informa
+  RR.HH."), y el saldo y lo tomado en Mi perfil (queda cuántas solicitudes esperan). En la
+  app, la tarjeta del Inicio, la de Mi perfil y la caja verde de Solicitudes (queda el botón
+  "Nueva solicitud").
+- **Mientras llega la app nueva:** el `vinculado: false` hace que la app 2.11 esconda la
+  tarjeta del Inicio; en Mi perfil y en Solicitudes muestra "0 días gozados" y "el saldo lo
+  informa RR.HH." hasta la 2.12, que mira `visible` y, mientras carga, el permiso de la sesión.

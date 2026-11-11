@@ -544,6 +544,7 @@ class _Vacaciones extends ConsumerWidget {
     final hoy = ref.watch(hoyProvider).value ?? iso(DateTime.now());
     final mes = hoy.substring(0, 7);
     final agenda = ref.watch(agendaMesProvider(mes)).value ?? const <ItemAgenda>[];
+    if (!verMisVacaciones(ref.watch(usuarioProvider), vac)) return const SizedBox.shrink();
     if (vac != null && !vac.vinculado) return const SizedBox.shrink();
 
     // Dias de vacacion aprobados y en tramite, y cuantos dias esperan.

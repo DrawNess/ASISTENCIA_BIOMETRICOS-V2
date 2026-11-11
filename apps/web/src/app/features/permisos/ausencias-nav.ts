@@ -1,14 +1,17 @@
-import { Component } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
+import { AuthService } from '../../core/auth.service';
 
 /**
  * "Solicitudes" es una sola entrada del menu con dos pantallas (ADR-063).
- * Este conmutador va arriba de las dos, para pasar de una a otra.
+ * Este conmutador va arriba de las dos, para pasar de una a otra. Quien no ve sus
+ * vacaciones (sin `vacaciones.ver`, ADR-110) y no es RR.HH. tiene solo Solicitudes: no va.
  */
 @Component({
   selector: 'app-ausencias-nav',
   imports: [RouterLink, RouterLinkActive],
   template: `
+    @if (conVacaciones()) {
     <nav
       class="border-gx-border mb-4 inline-flex overflow-hidden rounded-lg border text-sm"
       aria-label="Solicitudes y vacaciones"
@@ -29,6 +32,10 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
         Vacaciones
       </a>
     </nav>
+    }
   `,
 })
-export class AusenciasNav {}
+export class AusenciasNav {
+  private readonly auth = inject(AuthService);
+  readonly conVacaciones = computed(() => this.auth.tiene('vacaciones.ver') || this.auth.tiene('vacaciones.gestionar'));
+}

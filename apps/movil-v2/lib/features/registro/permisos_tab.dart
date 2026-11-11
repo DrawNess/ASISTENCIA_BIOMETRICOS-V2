@@ -211,51 +211,57 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
       child: ListView(
         padding: const EdgeInsets.only(bottom: 84 + 40),
         children: [
-          // Saldo
-          Container(
-            margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(color: AppColors.grnBg, borderRadius: BorderRadius.circular(20)),
-            child: Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 14,
-              runSpacing: 12,
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(12)),
-                  child: const Icon(Icons.wb_sunny_outlined, color: AppColors.grn, size: 22),
-                ),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 140),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Sin permiso para ver su saldo (ADR-106): lo gozado y quien informa el saldo.
-                      Text(
-                        vac != null && !vac.activosVisible ? 'Mis vacaciones' : 'Saldo de vacaciones',
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.grnInk),
-                      ),
-                      Text(vac == null ? '— días' : '${dias(vac.activosVisible ? vac.saldo : vac.usados)} días', style: AppText.num(30, FontWeight.w900, height: 1.2)),
-                      Text(
-                        vac == null
-                            ? 'cargando…'
-                            : vac.activosVisible
-                            ? '${dias(vac.diasActivos)} días activos · ${dias(vac.usados)} gozados'
-                            : 'gozados · el saldo lo informa RR.HH.',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF3D6B40)),
-                      ),
-                      for (final n in vac?.notas ?? const <String>[])
-                        Text(n, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF3D6B40))),
-                    ],
+          // Saldo; sin `vacaciones.ver` (ADR-110), solo el botón
+          if (!verMisVacaciones(u, vac))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Boton('Nueva solicitud', primario: true, icono: const Icon(Icons.add_box_outlined), alTocar: () => context.push('/registro/permisos/nueva')),
+            )
+          else
+            Container(
+              margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(color: AppColors.grnBg, borderRadius: BorderRadius.circular(20)),
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 14,
+                runSpacing: 12,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(12)),
+                    child: const Icon(Icons.wb_sunny_outlined, color: AppColors.grn, size: 22),
                   ),
-                ),
-                Boton('Nueva solicitud', primario: true, icono: const Icon(Icons.add_box_outlined), alTocar: () => context.push('/registro/permisos/nueva')),
-              ],
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 140),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Sin permiso para ver su saldo (ADR-106): lo gozado y quien informa el saldo.
+                        Text(
+                          vac != null && !vac.activosVisible ? 'Mis vacaciones' : 'Saldo de vacaciones',
+                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.grnInk),
+                        ),
+                        Text(vac == null ? '— días' : '${dias(vac.activosVisible ? vac.saldo : vac.usados)} días', style: AppText.num(30, FontWeight.w900, height: 1.2)),
+                        Text(
+                          vac == null
+                              ? 'cargando…'
+                              : vac.activosVisible
+                              ? '${dias(vac.diasActivos)} días activos · ${dias(vac.usados)} gozados'
+                              : 'gozados · el saldo lo informa RR.HH.',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF3D6B40)),
+                        ),
+                        for (final n in vac?.notas ?? const <String>[])
+                          Text(n, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF3D6B40))),
+                      ],
+                    ),
+                  ),
+                  Boton('Nueva solicitud', primario: true, icono: const Icon(Icons.add_box_outlined), alTocar: () => context.push('/registro/permisos/nueva')),
+                ],
+              ),
             ),
-          ),
           if (esJefe)
             Segmentado(
               margin: const EdgeInsets.fromLTRB(16, 18, 16, 6),

@@ -51,6 +51,7 @@ interface MiFichaDto {
         [desdeMinimo]="desdeMinimo"
         [cargo]="cargo()"
         [reportaA]="reportaA()"
+        [verVacaciones]="verVacaciones"
         notaDatos="Lo que puedes cambiar lleva &quot;Editar&quot;. El cargo, la fecha de ingreso y el tipo de contrato los administra RR.HH."
         (rango)="cambiarRango($event)"
       >
@@ -130,6 +131,8 @@ export class MiPerfil implements OnInit {
   readonly empleadoId = this.auth.usuario()?.empleadoId ?? null;
   /** Los meses anteriores los ve RR.HH. (ADR-076): sin `asistencia.historial`, solo el mes en curso. */
   readonly desdeMinimo = this.auth.tiene('asistencia.historial') ? null : primerDiaDelMes();
+  /** Sin `vacaciones.ver` (ADR-110) la ficha no dice el saldo ni lo tomado. */
+  readonly verVacaciones = this.auth.tiene('vacaciones.ver');
 
   readonly emp = signal<EmpleadoReporteDto | null>(null);
   readonly cargando = signal(true);

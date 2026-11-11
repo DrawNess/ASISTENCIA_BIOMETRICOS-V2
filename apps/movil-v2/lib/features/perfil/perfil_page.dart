@@ -454,63 +454,67 @@ class _Resumen extends ConsumerWidget {
     final total = dias_.fold<int>(0, (s, d) => s + d.retrasoMin);
     final peor = dias_.where((d) => d.retrasoMin > 0).fold<DiaAsistencia?>(null, (m, d) => m == null || d.retrasoMin > m.retrasoMin ? d : m);
     final maxMin = dias_.fold<int>(0, (m, d) => d.retrasoMin > m ? d.retrasoMin : m);
+    // Sin `vacaciones.ver` (ADR-110) la tarjeta de vacaciones no va.
+    final verVac = verMisVacaciones(ref.watch(usuarioProvider), vac);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  const Expanded(child: Text('Vacaciones', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900))),
-                  Text('Gestión ${vac?.gestionEnCurso ?? deIso(hoy).year}', style: AppText.secundarioChico),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text.rich(
-                TextSpan(
+        if (verVac) ...[
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
                   children: [
-                    // Sin permiso para ver su saldo (ADR-106): lo gozado, sin la barra.
-                    TextSpan(text: vac == null ? '—' : dias(vac!.activosVisible ? vac!.saldo : vac!.usados), style: AppText.num(32, FontWeight.w900)),
-                    TextSpan(
-                      text: vac != null && !vac!.activosVisible ? ' días gozados' : ' días de saldo',
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.mute),
-                    ),
+                    const Expanded(child: Text('Vacaciones', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900))),
+                    Text('Gestión ${vac?.gestionEnCurso ?? deIso(hoy).year}', style: AppText.secundarioChico),
                   ],
                 ),
-              ),
-              // Total dias, lo prestado y la activacion, como en el Inicio (ADR-106).
-              for (final n in vac?.notas ?? const <String>[]) Text(n, style: AppText.secundarioChico),
-              const SizedBox(height: 10),
-              if (vac != null && !vac!.activosVisible)
-                Text('El saldo lo informa RR.HH.', style: AppText.secundarioChico)
-              else
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: vac == null || vac!.diasActivos <= 0 ? 0 : (vac!.usados / vac!.diasActivos).clamp(.015, 1),
-                    minHeight: 8,
-                    backgroundColor: const Color(0xFFEEF0F4),
-                    color: AppColors.blue,
+                const SizedBox(height: 6),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      // Sin permiso para ver su saldo (ADR-106): lo gozado, sin la barra.
+                      TextSpan(text: vac == null ? '—' : dias(vac!.activosVisible ? vac!.saldo : vac!.usados), style: AppText.num(32, FontWeight.w900)),
+                      TextSpan(
+                        text: vac != null && !vac!.activosVisible ? ' días gozados' : ' días de saldo',
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.mute),
+                      ),
+                    ],
                   ),
                 ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  if (vac == null || vac!.activosVisible) Expanded(child: _Mini('Días activos', vac == null ? '—' : dias(vac!.diasActivos))),
-                  Expanded(child: _Mini('Gozados', vac == null ? '—' : dias(vac!.usados))),
-                  Expanded(child: _Mini('Pendientes', dias(pendientesVac))),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Boton('Pedir vacaciones', primario: true, mini: true, icono: const Icon(Icons.add_rounded), alTocar: () => context.push('/registro/permisos/nueva?tipo=vacacion')),
-            ],
+                // Total dias, lo prestado y la activacion, como en el Inicio (ADR-106).
+                for (final n in vac?.notas ?? const <String>[]) Text(n, style: AppText.secundarioChico),
+                const SizedBox(height: 10),
+                if (vac != null && !vac!.activosVisible)
+                  Text('El saldo lo informa RR.HH.', style: AppText.secundarioChico)
+                else
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: vac == null || vac!.diasActivos <= 0 ? 0 : (vac!.usados / vac!.diasActivos).clamp(.015, 1),
+                      minHeight: 8,
+                      backgroundColor: const Color(0xFFEEF0F4),
+                      color: AppColors.blue,
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    if (vac == null || vac!.activosVisible) Expanded(child: _Mini('Días activos', vac == null ? '—' : dias(vac!.diasActivos))),
+                    Expanded(child: _Mini('Gozados', vac == null ? '—' : dias(vac!.usados))),
+                    Expanded(child: _Mini('Pendientes', dias(pendientesVac))),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Boton('Pedir vacaciones', primario: true, mini: true, icono: const Icon(Icons.add_rounded), alTocar: () => context.push('/registro/permisos/nueva?tipo=vacacion')),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
+          const SizedBox(height: 12),
+        ],
         AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
