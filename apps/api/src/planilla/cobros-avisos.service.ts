@@ -172,8 +172,9 @@ export class CobrosAvisosService implements OnModuleInit, OnModuleDestroy {
       for (const c of ['atrasos', 'inasistencias'] as const) {
         const e = p[c].envio;
         const vigente = e?.estado === 'enviado' && e.documento ? e.documento : null;
-        // Lo mandado para acordar (ADR-112) lo cobra el ERP segun el acuerdo: puede quedar en cero a proposito.
-        if (confirmada && e?.propuesta && e.estado !== 'error') continue;
+        // Lo que el ERP recibio para acordar (ADR-112) lo cobra segun el acuerdo: puede quedar en cero a
+        // proposito. Lo que no entro porque la boleta ya estaba confirmada ('fuera') si se avisa.
+        if (confirmada && e?.propuesta && (e.estado === 'enviado' || e.estado === 'anulado')) continue;
         if (!confirmada) {
           if (e?.estado === 'error' || (vigente && e?.error)) conError.push({ ...quien, que: c });
         } else if (p[c].final > 0) {
