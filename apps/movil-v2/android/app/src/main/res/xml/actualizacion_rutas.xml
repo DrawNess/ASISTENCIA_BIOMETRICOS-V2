@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La carpeta donde la app baja su version nueva (ADR-113); solo esa se comparte con el instalador. -->
+<paths>
+    <cache-path name="actualizacion" path="actualizacion/" />
+</paths>

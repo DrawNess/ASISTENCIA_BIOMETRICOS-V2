@@ -5,6 +5,7 @@ import 'package:local_auth/local_auth.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../app/theme.dart';
+import '../../core/actualizacion.dart';
 import '../../core/data/api.dart';
 import '../../core/data/modelos.dart';
 import '../../core/data/repos.dart';
@@ -264,7 +265,15 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
               _Lk('Ayuda y soporte', '', alTocar: () => mostrarToast(context, 'Escribe a sistemas@gemmatex.com.bo')),
               FutureBuilder(
                 future: PackageInfo.fromPlatform(),
-                builder: (_, s) => _Lk('Versión', s.data?.version ?? '', alTocar: () => mostrarToast(context, 'Estás en la última versión')),
+                builder: (_, s) {
+                  // Con una version nueva publicada (ADR-113), la fila lo dice y abre la hoja.
+                  final nueva = ref.watch(versionNuevaProvider).value;
+                  return _Lk(
+                    'Versión',
+                    '${s.data?.version ?? ''}${nueva != null ? ' · hay una nueva' : ''}',
+                    alTocar: () => nueva != null ? mostrarVersionNueva(context, nueva) : mostrarToast(context, 'Estás en la última versión'),
+                  );
+                },
               ),
             ],
           ),

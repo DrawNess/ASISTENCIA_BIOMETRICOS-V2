@@ -799,6 +799,8 @@ Future<T?> mostrarHoja<T>(
   required WidgetBuilder constructor,
   bool desplazable = true,
   double abajo = 92,
+  // false: no se cierra tocando afuera, deslizando ni con Atrás (p. ej. una versión obligatoria).
+  bool cerrable = true,
 }) {
   return showModalBottomSheet<T>(
     context: context,
@@ -806,10 +808,12 @@ Future<T?> mostrarHoja<T>(
     useSafeArea: false,
     barrierColor: AppColors.scrim,
     backgroundColor: Colors.transparent,
+    isDismissible: cerrable,
+    enableDrag: cerrable,
     builder: (ctx) {
       final safe = MediaQuery.paddingOf(ctx).bottom;
       final teclado = MediaQuery.viewInsetsOf(ctx).bottom;
-      return Padding(
+      final hoja = Padding(
         padding: EdgeInsets.fromLTRB(8, 0, 8, teclado > 0 ? teclado : abajo + safe),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * .92 - abajo),
@@ -832,7 +836,7 @@ Future<T?> mostrarHoja<T>(
                     Row(
                       children: [
                         Expanded(child: Text(titulo, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900))),
-                        BotonIcono(Icons.close_rounded, etiqueta: 'Cerrar', tam: 22, alTocar: () => Navigator.of(ctx).pop()),
+                        if (cerrable) BotonIcono(Icons.close_rounded, etiqueta: 'Cerrar', tam: 22, alTocar: () => Navigator.of(ctx).pop()),
                       ],
                     ),
                   ],
@@ -848,6 +852,7 @@ Future<T?> mostrarHoja<T>(
           ),
         ),
       );
+      return cerrable ? hoja : PopScope(canPop: false, child: hoja);
     },
   );
 }

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
+import '../../core/actualizacion.dart';
 import '../../core/data/api.dart';
 import '../../core/data/modelos.dart';
 import '../../core/data/repos.dart';
@@ -47,6 +48,8 @@ class _InicioPageState extends ConsumerState<InicioPage> {
     final avisos = ref.watch(resumenAvisosProvider).value;
     final secciones = <Widget>[
       const _Hero(),
+      // Hay una version nueva de la app sin instalar (ADR-113).
+      const TarjetaVersionNueva(),
       // Tambien quien coordina una sede y tiene visto buenos por dar (ADR-097).
       if (u != null && (avisos?.bandeja ?? 0) > 0) _Pendiente(n: avisos!.bandeja),
       if (u != null && u.veEquipo) const _EquipoHoy(),

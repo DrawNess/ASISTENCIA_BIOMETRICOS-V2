@@ -48,6 +48,8 @@ Dentro van estos archivos:
 ```json
 {
   "version": "2.5.12",
+  "build": 18,
+  "minima": "2.5.0",
   "archivo": "gemmatex-asistencia.apk",
   "tamanoMb": 62,
   "fecha": "2026-10-20",
@@ -61,6 +63,9 @@ Dentro van estos archivos:
 ```
 
 Si `app.json` falta, la página igual ofrece la descarga, sin versión ni video.
+
+`build` (el número después del `+` en `pubspec.yaml`) y `minima` son para la app
+(ADR-113, desde la 2.12): ver "La app avisa que hay una versión nueva".
 
 ## El video
 
@@ -90,8 +95,33 @@ ningún dato de una persona real y se puede rehacer cuando cambie un paso.
    `flutter build apk --release` (queda en `build/app/outputs/flutter-apk/app-release.apk`).
 2. Copiar al VPS: `scp app-release.apk gemmatex-vps:/srv/gemmatex/apps/descargas/gemmatex-asistencia.apk`
    y actualizar `app.json` (versión, peso, fecha, novedades).
+   Con `build` igual al de `pubspec.yaml`: así la app se entera aunque solo cambie el build.
 3. Avisar con un anuncio en la web ("Ya está la versión 2.5.13: entra a /app").
    Como el APK se firma siempre con la misma llave (ver "La llave de firma"), se instala encima de la anterior.
+   Desde la 2.12 la app avisa sola (ver abajo); el anuncio sirve para quien todavía tiene una más vieja.
+
+## La app avisa que hay una versión nueva (desde la 2.12, ADR-113)
+
+La app del Android lee `descargas/app.json` del servidor al entrar y, si pasaron 4
+horas, al volver a ella. Si la versión publicada es más nueva que la instalada (mayor
+`version`, o la misma con mayor `build`):
+
+- **La primera vez** sale sola la hoja **Versión nueva**: la versión, lo que trae
+  (`novedades`) y el botón **Actualizar**. Con "Ahora no" no vuelve a salir sola para
+  esa versión.
+- **Mientras no la instale**, el Inicio muestra la tarjeta "Versión nueva: 2.13.0" y
+  Configuración → Versión dice "hay una nueva"; las dos abren la hoja.
+- **Actualizar** baja el APK (`archivo`) dentro de la app, con su avance, y abre el
+  instalador de Android, que pregunta "¿Quieres actualizar esta app?": la persona toca
+  **Instalar**. La primera vez Android pide permitir que Gemmatex Asistencia instale
+  apps (Configuración → Permitir de esta fuente): se activa una sola vez y se vuelve.
+  Si el archivo se cortó a medias se baja de nuevo; uno entero se reusa.
+- **`minima`**: si la instalada es más vieja, la hoja sale siempre y no se puede
+  cerrar: solo queda Actualizar. Úsalo cuando la API ya no acepte las versiones viejas.
+
+Sin Play Store, Android no deja que una app se actualice sin que la persona toque
+Instalar: eso es lo más automático que se puede. En el iPhone (`/movil`) no hay
+aviso: es la web instalable y toma la versión nueva al volver a abrirla.
 
 No hace falta reconstruir ni reiniciar la web: Caddy lee la carpeta en cada pedido
 y `/descargas/*` va con `Cache-Control: no-cache`.

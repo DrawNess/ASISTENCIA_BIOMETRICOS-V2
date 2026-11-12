@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
     <!-- La camara la abre image_picker con la app de camara del celular: no hace falta el permiso CAMERA. -->
+    <!-- Instalar la version nueva que baja la app (ADR-113). Android igual pregunta antes de instalar. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <application
         android:label="Gemmatex Asistencia"
         android:name="${applicationName}"
@@ -44,6 +46,16 @@
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
             </intent-filter>
         </receiver>
+        <!-- Le pasa al instalador de Android el APK que bajo la app (ADR-113, MainActivity.kt). -->
+        <provider
+            android:name=".ActualizacionProvider"
+            android:authorities="${applicationId}.actualizacion"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/actualizacion_rutas" />
+        </provider>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

@@ -5488,3 +5488,50 @@ cuotas. Se negocia en el ERP (Nómina → Descuentos del mes), con un acta firma
   fuera de la boleta" no salta por lo acordado (puede quedar en cero a propósito).
 - **Despliegue:** primero el ERP y después la app (doc 23, fase 10).
 
+
+## ADR-113 · La app avisa que hay una versión nueva y la instala con un toque (2026-11-12)
+
+**Contexto.** La app del Android se reparte por APK desde `/app` (ADR-083), sin Play
+Store. Cada versión nueva se anunciaba en la web y cada persona tenía que entrar, bajarla e
+instalarla; muchas se quedaban con la vieja. El usuario pidió que la app avise cuando hay
+una versión nueva, porque no veía cómo actualizar automáticamente.
+
+**Decisión.**
+- **La app lee `descargas/app.json`** (el mismo de la página `/app`, sin sesión) al entrar
+  y, si pasaron 4 horas, al volver a ella. Es más nueva si su `version` es mayor, o la
+  misma con un `build` mayor (campo nuevo de app.json, el número después del `+`).
+- **Avisa así:** la hoja "Versión nueva" sale sola una vez por versión, con lo que trae
+  (`novedades`); después quedan la tarjeta del Inicio y "hay una nueva" en Configuración →
+  Versión. Con `minima` en app.json, quien tenga una más vieja ve la hoja siempre y sin
+  poder cerrarla.
+- **Actualizar con un toque:** la app baja el APK a su caché (con avance; si se cortó, lo
+  baja de nuevo) y abre el instalador de Android por un `FileProvider` propio
+  (`MainActivity.kt`, permiso `REQUEST_INSTALL_PACKAGES`). La persona toca Instalar; la
+  primera vez Android le pide permitir esta fuente. Sin librerías nuevas: Dio para bajar y
+  un canal nativo de 40 líneas.
+- **No es silencioso:** sin Play Store (o un sistema de gestión de celulares), Android
+  siempre pide que la persona confirme la instalación. Se descartó instalar sin preguntar.
+- **iPhone (`/movil`)** no avisa: es la web instalable y toma la versión nueva al
+  volver a abrirla.
+- **Quien tenga la 2.11 o anterior** no tiene el aviso: instala la 2.12 a mano una vez
+  (anuncio) y desde ahí avisa sola. Guía: docs/32.
+
+## ADR-114 · El aviso de un permiso dice cuándo falta (2026-11-12)
+
+**Contexto.** El aviso que le llega al jefe decía solo "Ana Pérez pide Permiso.": había que
+abrir la app para saber qué días o qué horas.
+
+**Decisión.**
+- Los avisos de un permiso que alguien pide (`permiso_pendiente`, `permiso_visto_bueno`,
+  `permiso_sin_visto_bueno`, `permiso_en_curso`, `permiso_pendiente_rrhh`) y el de
+  aprobado para el área (`permiso_aviso`) llevan las fechas y lo que dura: los días
+  hábiles, medio día (mañana o tarde) o de qué hora a qué hora. Ejemplos: "Ana Pérez pide
+  Vacaciones: 3 días hábiles, del martes 17/11 al jueves 19/11.", "…: el viernes 13/11 en la
+  mañana, medio día.", "…: el viernes 13/11 de 08:30 a 10:30, 2 horas."
+- Los días con su nombre entero. Los días hábiles salen de la misma cuenta que la lista de
+  solicitudes (`habilesDe`); las horas, de los minutos del horario que cubre el permiso ("1 h 50 min de su horario" si
+  no cubre todo el rango, p. ej. porque entra a las 08:40).
+- **El motivo no va:** el aviso se lee con el celular bloqueado y puede ser de salud.
+- El texto es el mismo en el push (`textos-aviso.ts`), la campana de la web (`avisos.ts`)
+  y la de la app (`notificaciones_sheet.dart`). El push cambia apenas se despliega la API,
+  para todas las versiones de la app; la campana de la app, desde la 2.12.

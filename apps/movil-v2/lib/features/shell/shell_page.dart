@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
+import '../../core/actualizacion.dart';
 import '../../core/data/repos.dart';
 import '../../core/data/sesion.dart';
 import '../../core/notificaciones_locales.dart';
@@ -33,6 +34,11 @@ class ShellPage extends ConsumerWidget {
     });
     // El token de Firebase va a la API al entrar; no hace nada si ya esta (ADR-077).
     ref.read(pushProvider).iniciar();
+    // Hay una version nueva de la app (ADR-113): la hoja sale sola la primera vez.
+    ref.listen(versionNuevaProvider, (_, v) {
+      final nueva = v.value;
+      if (nueva != null) avisarVersionNueva(context, ref, nueva);
+    });
     // Despues del primer ingreso con contrasena: "¿Quieres entrar con tu huella la proxima vez?".
     ref.listen(preguntarHuellaProvider, (_, v) {
       if (!v) return;
