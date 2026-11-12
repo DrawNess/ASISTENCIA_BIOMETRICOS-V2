@@ -42,18 +42,21 @@ String sinPunto(String t) => t.replaceAll(RegExp(r'[.\s]+$'), '');
   final anuncio = p['anuncioId'] != null ? '/anuncios?id=${entero(p['anuncioId'])}' : '/anuncios';
   // Un anticipo o préstamo abre su detalle: el pago y las cuotas (ADR-101).
   final adelanto = p['adelantoId'] != null ? '/registro/adelanto/${entero(p['adelantoId'])}' : permisos;
+  // Cuándo falta quien pide (ADR-114), para seguir la frase con ": …".
+  final cuando = cuandoPermiso(p);
+  final pide = '$de pide ${tipo ?? 'un permiso'}${cuando.isNotEmpty ? ': $cuando' : ''}.';
   return switch (n.plantilla) {
-    'permiso_pendiente' => (titulo: 'Permiso por aprobar', detalle: '$de pide ${tipo ?? 'un permiso'}.', color: AppColors.ora, ruta: bandeja),
+    'permiso_pendiente' => (titulo: 'Permiso por aprobar', detalle: pide, color: AppColors.ora, ruta: bandeja),
     'recordar_marcar' => (titulo: 'Recuerda marcar', detalle: '$de te recuerda marcar tu asistencia de hoy.', color: AppColors.ora, ruta: '/registro/asistencia'),
-    'permiso_visto_bueno' => (titulo: 'Visto bueno pendiente', detalle: '$de pide ${tipo ?? 'un permiso'}: falta tu visto bueno.', color: AppColors.ora, ruta: bandeja),
-    'permiso_sin_visto_bueno' => (titulo: 'Solicitud sin visto bueno', detalle: '$de pide ${tipo ?? 'un permiso'} y en su sede no hay quien dé el visto bueno: pasa directo a su jefe.', color: AppColors.ora, ruta: null),
+    'permiso_visto_bueno' => (titulo: 'Visto bueno pendiente', detalle: '$pide Falta tu visto bueno.', color: AppColors.ora, ruta: bandeja),
+    'permiso_sin_visto_bueno' => (titulo: 'Solicitud sin visto bueno', detalle: '$pide En su sede no hay ${s('via') ?? 'quien dé el visto bueno'}: pasa directo a su jefe.', color: AppColors.ora, ruta: null),
     // RR.HH. confirma en la web; registra cuando llega la hoja firmada (ADR-100).
-    'permiso_pendiente_rrhh' => (titulo: 'Permiso por confirmar', detalle: 'El permiso de $de (${tipo ?? 'permiso'}) espera tu confirmación (en la web).', color: AppColors.ora, ruta: null),
-    'permiso_en_curso' => (titulo: 'Nuevo permiso en curso', detalle: '$de pide ${tipo ?? 'un permiso'}. Lo confirmas cuando lo apruebe su jefe.', color: AppColors.blue, ruta: null),
+    'permiso_pendiente_rrhh' => (titulo: 'Permiso por confirmar', detalle: 'El permiso de $de (${tipo ?? 'permiso'}) espera tu confirmación en la web${cuando.isNotEmpty ? ': $cuando' : ''}.', color: AppColors.ora, ruta: null),
+    'permiso_en_curso' => (titulo: 'Nuevo permiso en curso', detalle: '$pide Lo confirmas cuando lo apruebe su jefe.', color: AppColors.blue, ruta: null),
     'permiso_hoja_firmada' => (titulo: 'Hoja firmada recibida', detalle: '$de envió la hoja firmada de su ${tipo ?? 'permiso'}: ya la puedes registrar (en la web).', color: AppColors.grn, ruta: null),
     'permiso_confirmado' => (titulo: 'Firma tu hoja', detalle: 'RR.HH. confirmó tu solicitud${tipo != null ? ' de $tipo' : ''}. Imprime la hoja, hazla firmar y envíala desde aquí.', color: AppColors.grn, ruta: permisos),
     'permiso_registrado' => (titulo: 'Permiso registrado', detalle: 'RR.HH. registró tu solicitud${tipo != null ? ' de $tipo' : ''}.', color: AppColors.grn, ruta: permisos),
-    'permiso_aviso' => (titulo: 'Permiso aprobado', detalle: '$de tiene ${tipo ?? 'permiso'}${_rango(p)}.', color: AppColors.blue, ruta: null),
+    'permiso_aviso' => (titulo: 'Permiso aprobado', detalle: '$de tiene ${tipo ?? 'permiso'}${cuando.isNotEmpty ? ': $cuando' : ''}.', color: AppColors.blue, ruta: null),
     'permiso_no_registrado' => (titulo: 'Permiso no registrado', detalle: 'RR.HH. rechazó el permiso de $de que aprobaste: ya no vale en la asistencia.', color: AppColors.ora, ruta: null),
     // Ya valía y dejó de valer (2026-11-02): a los que sabían que estaba aprobado.
     'permiso_anulado' => (
@@ -202,6 +205,61 @@ class _Lista extends ConsumerWidget {
 }
 
 /// " el 10/11" o " del 10/11 al 12/11" para el aviso de un permiso aprobado (ADR-099).
+const _diasSemana = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+
+/// "2026-11-14" -> "viernes 14/11" (el día entero, nunca abreviado).
+String _diaConNombre(String iso) {
+  final d = DateTime.utc(int.parse(iso.substring(0, 4)), int.parse(iso.substring(5, 7)), int.parse(iso.substring(8, 10)));
+  return '${_diasSemana[d.weekday - 1]} ${iso.substring(8, 10)}/${iso.substring(5, 7)}';
+}
+
+/// "08:30" -> 510.
+int _aMinutos(String h) {
+  final partes = h.split(':');
+  return (int.tryParse(partes.first) ?? 0) * 60 + (partes.length > 1 ? int.tryParse(partes[1]) ?? 0 : 0);
+}
+
+/// 120 -> "2 horas", 45 -> "45 minutos", 90 -> "1 h 30 min".
+String _minutosTexto(int min) {
+  if (min < 60) return '$min minutos';
+  final h = min ~/ 60;
+  final m = min % 60;
+  return m > 0 ? '$h h $m min' : '$h ${h == 1 ? 'hora' : 'horas'}';
+}
+
+/// Cuándo falta quien pide un permiso (ADR-114), igual que el push de la API
+/// (`cuandoPermiso` en textos-aviso.ts): "el jueves 13/11 de 08:30 a 10:30, 2
+/// horas", "el jueves 13/11 en la mañana, medio día", "el jueves 13/11, todo el
+/// día" o "3 días hábiles, del lunes 17/11 al miércoles 19/11".
+String cuandoPermiso(Json p) {
+  final desde = texto(p['desde']);
+  final hasta = texto(p['hasta']) ?? desde;
+  if (desde == null || hasta == null || desde.length < 10 || hasta.length < 10) return '';
+  final horaDesde = texto(p['horaDesde']);
+  final horaHasta = texto(p['horaHasta']);
+  if (horaDesde != null && horaHasta != null) {
+    final min = entero(p['minutos']);
+    // Si el horario no cubre todo ese rango (entra a las 08:40), se dice que es de su horario.
+    final deSuHorario = min != _aMinutos(horaHasta) - _aMinutos(horaDesde) ? ' de su horario' : '';
+    return 'el ${_diaConNombre(desde)} de $horaDesde a $horaHasta${min > 0 ? ', ${_minutosTexto(min)}$deSuHorario' : ''}';
+  }
+  if (p['medioDia'] == true) {
+    final mitad = switch (texto(p['mitad'])) {
+      'manana' => ' en la mañana',
+      'tarde' => ' en la tarde',
+      _ => '',
+    };
+    return 'el ${_diaConNombre(desde)}$mitad, medio día';
+  }
+  final dias = p['dias'] is num ? (p['dias'] as num).toDouble() : null;
+  if (desde == hasta) return 'el ${_diaConNombre(desde)}${dias != null ? ', todo el día' : ''}';
+  final rango = 'del ${_diaConNombre(desde)} al ${_diaConNombre(hasta)}';
+  if (dias == null || dias == 0) return rango;
+  final n = (dias * 10).round() / 10;
+  final nTexto = n == n.roundToDouble() ? n.toInt().toString() : n.toString().replaceAll('.', ',');
+  return '$nTexto ${n == 1 ? 'día hábil' : 'días hábiles'}, $rango';
+}
+
 String _rango(Json p) {
   String corta(String iso) => iso.length >= 10 ? '${iso.substring(8, 10)}/${iso.substring(5, 7)}' : iso;
   final desde = p['desde'] is String ? p['desde'] as String : null;

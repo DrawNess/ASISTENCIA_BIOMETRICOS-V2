@@ -17,7 +17,14 @@ export interface NotifPayload {
   desde?: string;
   hasta?: string;
   inicia?: string;
+  /** En un permiso por horas (ADR-114), los minutos del horario que cubre. */
   minutos?: number;
+  /** Cuándo falta quien pide un permiso (ADR-114): días hábiles, medio día o unas horas. */
+  dias?: number;
+  medioDia?: boolean;
+  mitad?: string;
+  horaDesde?: string;
+  horaHasta?: string;
   todoElDia?: boolean;
   anuncioId?: number;
   eventoId?: number;
@@ -66,6 +73,59 @@ export interface NotifPayload {
 
 /** "2026-10-09" → "09/10" */
 const diaMes = (f?: string): string => (f ? `${f.slice(8, 10)}/${f.slice(5, 7)}` : '');
+
+const DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+
+/** "2026-11-14" → "viernes 14/11" (el día entero, nunca abreviado). */
+const diaConNombre = (f: string): string =>
+  `${DIAS_SEMANA[new Date(`${f.slice(0, 10)}T12:00:00Z`).getUTCDay()] ?? ''} ${diaMes(f)}`.trim();
+
+/** "08:30" → 510. */
+function aMinutos(h: string): number {
+  const [hh, mm] = h.split(':').map(Number);
+  return (hh ?? 0) * 60 + (mm ?? 0);
+}
+
+/** 120 → "2 horas", 45 → "45 minutos", 90 → "1 h 30 min". */
+function minutosTexto(min: number): string {
+  if (min < 60) return `${min} minutos`;
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return m ? `${h} h ${m} min` : `${h} ${h === 1 ? 'hora' : 'horas'}`;
+}
+
+/**
+ * Cuándo falta quien pide un permiso (ADR-114), igual que el push de la API
+ * (`cuandoPermiso` en textos-aviso.ts): "el jueves 13/11 de 08:30 a 10:30, 2
+ * horas", "el jueves 13/11 en la mañana, medio día", "el jueves 13/11, todo
+ * el día" o "3 días hábiles, del lunes 17/11 al miércoles 19/11".
+ */
+function cuandoPermiso(p: NotifPayload): string {
+  const desde = p.desde;
+  const hasta = p.hasta ?? desde;
+  if (!desde || !hasta) return '';
+  if (p.horaDesde && p.horaHasta) {
+    const min = p.minutos ?? 0;
+    // Si el horario no cubre todo ese rango (entra a las 08:40), se dice que es de su horario.
+    const deSuHorario = min !== aMinutos(p.horaHasta) - aMinutos(p.horaDesde) ? ' de su horario' : '';
+    return `el ${diaConNombre(desde)} de ${p.horaDesde} a ${p.horaHasta}${min > 0 ? `, ${minutosTexto(min)}${deSuHorario}` : ''}`;
+  }
+  if (p.medioDia) {
+    const mitad = p.mitad === 'manana' ? ' en la mañana' : p.mitad === 'tarde' ? ' en la tarde' : '';
+    return `el ${diaConNombre(desde)}${mitad}, medio día`;
+  }
+  if (desde === hasta) return `el ${diaConNombre(desde)}${p.dias != null ? ', todo el día' : ''}`;
+  const rango = `del ${diaConNombre(desde)} al ${diaConNombre(hasta)}`;
+  if (!p.dias) return rango;
+  const n = String(Math.round(p.dias * 10) / 10).replace('.', ',');
+  return `${n} ${p.dias === 1 ? 'día hábil' : 'días hábiles'}, ${rango}`;
+}
+
+/** "Ana Pérez pide Permiso: el jueves 13/11, todo el día." */
+const pide = (p: NotifPayload): string => {
+  const cuando = cuandoPermiso(p);
+  return `${p.de ?? 'Alguien'} pide ${tipoPermiso(p.tipo)}${cuando ? `: ${cuando}` : ''}.`;
+};
 
 /** Un anticipo o prestamo abre su pagina en Solicitudes (ADR-063). */
 const rutaAdelanto = (p: NotifPayload): string =>
@@ -326,23 +386,19 @@ const AVISOS: Record<
   permiso_pendiente: {
     titulo: 'Permiso por aprobar',
     detalle: (p) =>
-      p.de
-        ? `${p.de} pide ${tipoPermiso(p.tipo)}. Toca para revisar.`
-        : 'Hay una solicitud esperando tu aprobación.',
+      p.de ? `${pide(p)} Toca para revisar.` : 'Hay una solicitud esperando tu aprobación.',
     ruta: '/permisos',
   },
   permiso_visto_bueno: {
     titulo: 'Visto bueno pendiente',
     detalle: (p) =>
-      p.de
-        ? `${p.de} pide ${tipoPermiso(p.tipo)}: falta tu visto bueno. Toca para revisar.`
-        : 'Hay una solicitud esperando tu visto bueno.',
+      p.de ? `${pide(p)} Falta tu visto bueno.` : 'Hay una solicitud esperando tu visto bueno.',
     ruta: '/permisos?pestana=bandeja',
   },
   permiso_sin_visto_bueno: {
     titulo: 'Solicitud sin visto bueno',
     detalle: (p) =>
-      `${p.de ?? 'Alguien'} pide ${tipoPermiso(p.tipo)} y en su sede no hay ${p.via ?? 'quien dé el visto bueno'}: pasa directo a su jefe.`,
+      `${pide(p)} En su sede no hay ${p.via ?? 'quien dé el visto bueno'}: pasa directo a su jefe.`,
     ruta: '/permisos',
   },
   // RR.HH. confirma lo que aprobó el jefe; registra cuando llega la hoja firmada (ADR-100).
@@ -350,14 +406,14 @@ const AVISOS: Record<
     titulo: 'Permiso por confirmar',
     detalle: (p) =>
       p.de
-        ? `El permiso de ${p.de} (${tipoPermiso(p.tipo)}) espera tu confirmación.`
+        ? `El permiso de ${p.de} (${tipoPermiso(p.tipo)}) espera tu confirmación${cuandoPermiso(p) ? `: ${cuandoPermiso(p)}` : ''}.`
         : 'Un permiso espera tu confirmación.',
     ruta: (p) => (p.permisoId ? `/permisos/${p.permisoId}` : '/permisos?pestana=bandeja'),
   },
   permiso_en_curso: {
     titulo: 'Nuevo permiso en curso',
     detalle: (p) =>
-      `${p.de ?? 'Alguien'} pide ${tipoPermiso(p.tipo)}. Lo confirmas cuando lo apruebe su jefe.`,
+      `${pide(p)} Lo confirmas cuando lo apruebe su jefe.`,
     ruta: (p) => (p.permisoId ? `/permisos/${p.permisoId}` : '/permisos?pestana=bandeja'),
   },
   permiso_hoja_firmada: {
@@ -379,9 +435,8 @@ const AVISOS: Record<
   permiso_aviso: {
     titulo: 'Permiso aprobado',
     detalle: (p) => {
-      const corta = (iso?: string) => (iso && iso.length >= 10 ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '');
-      const rango = p.desde && p.hasta ? (p.desde === p.hasta ? ` el ${corta(p.desde)}` : ` del ${corta(p.desde)} al ${corta(p.hasta)}`) : '';
-      return `${p.de ?? 'Alguien'} tiene ${tipoPermiso(p.tipo)}${rango}.`;
+      const cuando = cuandoPermiso(p);
+      return `${p.de ?? 'Alguien'} tiene ${tipoPermiso(p.tipo)}${cuando ? `: ${cuando}` : ''}.`;
     },
     ruta: '/inicio',
   },

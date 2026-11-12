@@ -14,6 +14,25 @@ import { AreasService } from '../config/areas.service';
 import { ReportesService } from '../reportes/reportes.service';
 import { EMPLEADO_FOTO, FICHA_FOTO, fotoDeEmpleado } from '../fichas/foto-perfil';
 
+/** Lo que lleva el aviso de un permiso (ver `datosDelAviso`, ADR-114). */
+type DatosAviso = Record<string, string | number | boolean>;
+
+/** Lo que hace falta de un permiso para armar su aviso. */
+interface PermisoDelAviso {
+  id: number;
+  empresaId: number;
+  empleadoId: number;
+  tipo: string;
+  fechaDesde: Date;
+  fechaHasta: Date;
+  medioDia: boolean;
+  mitad: string | null;
+  horaDesde: string | null;
+  horaHasta: string | null;
+  minutos: number | null;
+  empleado: { nombre: string };
+}
+
 /** Filtros del historial. Todo opcional: sin filtros trae lo ultimo. */
 /**
  * Correccion de RRHH: el trabajador muchas veces no sabe si su dia es con goce
@@ -292,37 +311,24 @@ export class PermisosService {
       ...(vistoBueno ? { vistoBueno: { via: vistoBueno.etiqueta, usuarioIds: vistoBueno.usuarioIds } } : {}),
     });
     if (estado === 'solicitado') {
+      // Cada aviso dice cuando falta: los dias, medio dia o las horas (ADR-114).
+      const datos = await this.datosDelAviso(permiso);
       // RRHH se entera desde que alguien pide (ADR-099): lo ve en curso y lo
       // registra cuando el flujo termina. Si va directo a RRHH, le llega como
       // "por registrar" (notificarJefes sin jefes).
       if (esperaVistoBueno(permiso) || permiso.aprobadorUsuarioIds.length > 0) {
-        await this.notificarRrhh(u.empresaId, permiso.id, permiso.tipo, permiso.empleado.nombre, 'permiso_en_curso');
+        await this.notificarRrhh(u.empresaId, datos, 'permiso_en_curso');
       }
       if (esperaVistoBueno(permiso)) {
-        await this.avisar(permiso.vistoBuenoUsuarioIds, u.empresaId, 'permiso_visto_bueno', {
-          permisoId: permiso.id,
-          tipo: permiso.tipo,
-          de: permiso.empleado.nombre,
-        });
+        await this.avisar(permiso.vistoBuenoUsuarioIds, u.empresaId, 'permiso_visto_bueno', datos);
       } else {
-        await this.notificarJefes(
-          permiso.aprobadorUsuarioIds,
-          u.empresaId,
-          permiso.id,
-          permiso.tipo,
-          permiso.empleado.nombre,
-        );
+        await this.notificarJefes(permiso.aprobadorUsuarioIds, u.empresaId, datos);
         // El cargo pide visto bueno pero en su sede no hay nadie que lo de: se
         // avisa a quien esta arriba de ese cargo (el Jefe de Operaciones), salvo
         // que ya le haya llegado como jefe (un solo aviso por persona).
         const copia = (vistoBueno?.copiaUsuarioIds ?? []).filter((id) => !permiso.aprobadorUsuarioIds.includes(id));
         if (vistoBueno && copia.length > 0) {
-          await this.avisar(copia, u.empresaId, 'permiso_sin_visto_bueno', {
-            permisoId: permiso.id,
-            tipo: permiso.tipo,
-            de: permiso.empleado.nombre,
-            via: vistoBueno.etiqueta,
-          });
+          await this.avisar(copia, u.empresaId, 'permiso_sin_visto_bueno', { ...datos, via: vistoBueno.etiqueta });
         }
       }
     }
@@ -591,7 +597,7 @@ export class PermisosService {
       const r = await this.prisma.client.permiso.findUniqueOrThrow({ where: { id }, include: INCLUIR });
       await this.auditar(u, id, 'permiso.aprobar_jefe');
       await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_aprobado', permiso.tipo);
-      const rrhh = await this.notificarRrhh(u.empresaId, id, permiso.tipo, permiso.empleado.nombre);
+      const rrhh = await this.notificarRrhh(u.empresaId, await this.datosDelAviso(permiso));
       await this.avisarAprobado(permiso, [u.id, permiso.solicitadoPorId, ...rrhh]);
       return r;
     }
@@ -715,7 +721,9 @@ export class PermisosService {
     );
     await this.auditar(u, id, 'permiso.hoja_firmada', { mime: archivo.mime, tamano: datos.length, reemplaza: permiso.hojaFirmada !== null });
     // La envio el solicitante: RRHH ya la puede registrar.
-    if (propio) await this.notificarRrhh(u.empresaId, id, permiso.tipo, permiso.empleado.nombre, 'permiso_hoja_firmada');
+    if (propio) {
+      await this.notificarRrhh(u.empresaId, { permisoId: id, tipo: permiso.tipo, de: permiso.empleado.nombre }, 'permiso_hoja_firmada');
+    }
     return this.prisma.client.permiso.findUniqueOrThrow({ where: { id }, include: INCLUIR });
   }
 
@@ -766,7 +774,7 @@ export class PermisosService {
     if (hecho.count === 0) throw new BadRequestException('Esta solicitud ya no espera visto bueno');
     const r = await this.prisma.client.permiso.findUniqueOrThrow({ where: { id }, include: INCLUIR });
     await this.auditar(u, id, 'permiso.visto_bueno');
-    await this.notificarJefes(permiso.aprobadorUsuarioIds, u.empresaId, id, permiso.tipo, permiso.empleado.nombre);
+    await this.notificarJefes(permiso.aprobadorUsuarioIds, u.empresaId, await this.datosDelAviso(permiso));
     await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_avanza', permiso.tipo);
     return r;
   }
@@ -1347,12 +1355,39 @@ export class PermisosService {
 
   // Los payloads llevan tipo y empleado para que el aviso diga de que se trata.
 
+  /**
+   * De que se trata el aviso de un permiso (ADR-114): quien, el tipo y cuando
+   * falta: los dias habiles con sus fechas, medio dia (manana o tarde) o de
+   * que hora a que hora. El motivo no va: el aviso se lee en la pantalla
+   * bloqueada del celular. El texto lo arma `textoDeAviso` (y la web y la app).
+   */
+  private async datosDelAviso(permiso: PermisoDelAviso): Promise<DatosAviso> {
+    const base = {
+      permisoId: permiso.id,
+      tipo: permiso.tipo,
+      de: permiso.empleado.nombre,
+      desde: iso(permiso.fechaDesde),
+      hasta: iso(permiso.fechaHasta),
+    };
+    if (permiso.horaDesde && permiso.horaHasta) {
+      return { ...base, horaDesde: permiso.horaDesde, horaHasta: permiso.horaHasta, minutos: permiso.minutos ?? 0 };
+    }
+    const [dias] = await this.vacaciones.habilesDe(permiso.empresaId, [permiso]);
+    return {
+      ...base,
+      dias: dias ?? 0,
+      ...(permiso.medioDia && permiso.fechaDesde.getTime() === permiso.fechaHasta.getTime()
+        ? { medioDia: true, ...(permiso.mitad ? { mitad: permiso.mitad } : {}) }
+        : {}),
+    };
+  }
+
   /** Un aviso de la campana (y del celular) a cada uno de esos usuarios. */
   private async avisar(
     usuarioIds: number[],
     empresaId: number,
     plantilla: string,
-    payload: Record<string, string | number>,
+    payload: DatosAviso,
   ): Promise<void> {
     if (usuarioIds.length === 0) return;
     await this.prisma.client.notificacionOutbox.createMany({
@@ -1369,15 +1404,9 @@ export class PermisosService {
     });
   }
 
-  private async notificarJefes(
-    usuarioIds: number[],
-    empresaId: number,
-    permisoId: number,
-    tipo: string,
-    empleado: string,
-  ): Promise<void> {
+  private async notificarJefes(usuarioIds: number[], empresaId: number, datos: DatosAviso): Promise<void> {
     if (usuarioIds.length === 0) {
-      await this.notificarRrhh(empresaId, permisoId, tipo, empleado);
+      await this.notificarRrhh(empresaId, datos);
       return;
     }
     await this.prisma.client.notificacionOutbox.createMany({
@@ -1387,7 +1416,7 @@ export class PermisosService {
         usuarioId: id,
         destinatario: String(id),
         plantilla: 'permiso_pendiente',
-        payload: { permisoId, tipo, de: empleado },
+        payload: datos,
         estado: 'enviado' as const,
         enviadoEn: new Date(),
       })),
@@ -1407,9 +1436,7 @@ export class PermisosService {
   /** Aviso a RRHH (ver rolDeRrhh). Devuelve a quienes aviso. */
   private async notificarRrhh(
     empresaId: number,
-    permisoId: number,
-    tipo: string,
-    empleado: string,
+    datos: DatosAviso,
     plantilla: 'permiso_pendiente_rrhh' | 'permiso_en_curso' | 'permiso_hoja_firmada' = 'permiso_pendiente_rrhh',
   ): Promise<number[]> {
     const rrhh = await this.prisma.client.usuario.findMany({
@@ -1423,7 +1450,7 @@ export class PermisosService {
         usuarioId: r.id,
         destinatario: String(r.id),
         plantilla,
-        payload: { permisoId, tipo, de: empleado },
+        payload: datos,
         estado: 'enviado' as const,
         enviadoEn: new Date(),
       })),
@@ -1435,18 +1462,10 @@ export class PermisosService {
    * Un permiso aprobado se avisa al area de su cargo ("Avisar tambien a") y a
    * la lista fija de la empresa (ADR-099). Sin repetir a quien ya se entero.
    */
-  private async avisarAprobado(
-    permiso: { id: number; empresaId: number; empleadoId: number; tipo: string; fechaDesde: Date; fechaHasta: Date; empleado: { nombre: string } },
-    yaSaben: number[],
-  ): Promise<void> {
+  private async avisarAprobado(permiso: PermisoDelAviso, yaSaben: number[]): Promise<void> {
     const ids = (await this.areas.avisadosDePermiso(permiso.empresaId, permiso.empleadoId)).filter((id) => !yaSaben.includes(id));
-    await this.avisar(ids, permiso.empresaId, 'permiso_aviso', {
-      permisoId: permiso.id,
-      tipo: permiso.tipo,
-      de: permiso.empleado.nombre,
-      desde: iso(permiso.fechaDesde),
-      hasta: iso(permiso.fechaHasta),
-    });
+    if (ids.length === 0) return;
+    await this.avisar(ids, permiso.empresaId, 'permiso_aviso', await this.datosDelAviso(permiso));
   }
 
   /**

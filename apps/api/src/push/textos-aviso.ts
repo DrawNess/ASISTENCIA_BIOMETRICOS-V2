@@ -35,6 +35,58 @@ function horasTexto(h: number): string {
   return `${n % 1 ? n.toFixed(1) : n} ${n === 1 ? 'hora' : 'horas'}`;
 }
 
+const DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+
+/** "2026-11-14" → "viernes 14/11" (el día entero, nunca abreviado). */
+function diaConNombre(f: string): string {
+  const d = new Date(`${f.slice(0, 10)}T12:00:00Z`);
+  return `${DIAS_SEMANA[d.getUTCDay()] ?? ''} ${corta(f)}`.trim();
+}
+
+/** "08:30" → 510. */
+function aMinutos(h: string): number {
+  const [hh, mm] = h.split(':').map(Number);
+  return (hh ?? 0) * 60 + (mm ?? 0);
+}
+
+/** 120 → "2 horas", 45 → "45 minutos", 90 → "1 h 30 min". */
+function minutosTexto(min: number): string {
+  if (min < 60) return `${min} minutos`;
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return m ? `${h} h ${m} min` : `${h} ${h === 1 ? 'hora' : 'horas'}`;
+}
+
+/**
+ * Cuándo falta quien pide un permiso (ADR-114): "el jueves 13/11 de 08:30 a
+ * 10:30, 2 horas" (o "1 h 50 min de su horario" si entra a las 08:40), "el jueves 13/11 en la mañana, medio día", "el jueves
+ * 13/11, todo el día" o "3 días hábiles, del lunes 17/11 al miércoles 19/11".
+ * Los avisos de antes no traen `dias`: solo las fechas, sin decir si es el día entero.
+ */
+export function cuandoPermiso(p: Payload): string {
+  const desde = typeof p['desde'] === 'string' ? p['desde'] : null;
+  const hasta = typeof p['hasta'] === 'string' ? p['hasta'] : desde;
+  if (!desde || !hasta) return '';
+  const horaDesde = p['horaDesde'];
+  const horaHasta = p['horaHasta'];
+  if (typeof horaDesde === 'string' && typeof horaHasta === 'string') {
+    const min = Number(p['minutos']) || 0;
+    // Si el horario no cubre todo ese rango (entra a las 08:40), se dice que es de su horario.
+    const deSuHorario = min !== aMinutos(horaHasta) - aMinutos(horaDesde) ? ' de su horario' : '';
+    return `el ${diaConNombre(desde)} de ${horaDesde} a ${horaHasta}${min > 0 ? `, ${minutosTexto(min)}${deSuHorario}` : ''}`;
+  }
+  if (p['medioDia'] === true) {
+    const mitad = p['mitad'] === 'manana' ? ' en la mañana' : p['mitad'] === 'tarde' ? ' en la tarde' : '';
+    return `el ${diaConNombre(desde)}${mitad}, medio día`;
+  }
+  const dias = typeof p['dias'] === 'number' ? p['dias'] : null;
+  if (desde === hasta) return `el ${diaConNombre(desde)}${dias != null ? ', todo el día' : ''}`;
+  const rango = `del ${diaConNombre(desde)} al ${diaConNombre(hasta)}`;
+  if (!dias) return rango;
+  const n = String(Math.round(dias * 10) / 10).replace('.', ',');
+  return `${n} ${dias === 1 ? 'día hábil' : 'días hábiles'}, ${rango}`;
+}
+
 /** "empieza en 15 minutos", "es mañana", "es en 2 días". */
 function cuanto(p: Payload): string {
   const m = Number(p['minutos']) || 0;
@@ -73,26 +125,29 @@ export function textoDeAviso(plantilla: string, payload: unknown): TextoAviso {
   const horas = horasTexto(Number(p['horas']) || 0);
   const t = (titulo: string, cuerpo: string, ruta: string | null): TextoAviso => ({ titulo, cuerpo, ruta });
   const nombres = Array.isArray(p['nombres']) ? (p['nombres'] as unknown[]).map(String) : [];
+  // Cuándo falta quien pide (ADR-114), para seguir la frase con ": …".
+  const cuando = cuandoPermiso(p);
+  const pide = `${de} pide ${tipo ?? 'un permiso'}${cuando ? `: ${cuando}` : ''}.`;
 
   switch (plantilla) {
     case 'permiso_pendiente':
-      return t('Permiso por aprobar', `${de} pide ${tipo ?? 'un permiso'}.`, bandeja);
+      return t('Permiso por aprobar', pide, bandeja);
     case 'recordar_marcar':
       return t('Recuerda marcar', `${de} te recuerda marcar tu asistencia de hoy.`, '/registro/asistencia');
     case 'permiso_visto_bueno':
-      return t('Visto bueno pendiente', `${de} pide ${tipo ?? 'un permiso'}: falta tu visto bueno.`, bandeja);
+      return t('Visto bueno pendiente', `${pide} Falta tu visto bueno.`, bandeja);
     case 'permiso_sin_visto_bueno':
       return t(
         'Solicitud sin visto bueno',
-        `${de} pide ${tipo ?? 'un permiso'} y en su sede no hay ${s('via') ?? 'quien dé el visto bueno'}: pasa directo a su jefe.`,
+        `${pide} En su sede no hay ${s('via') ?? 'quien dé el visto bueno'}: pasa directo a su jefe.`,
         null,
       );
     case 'permiso_pendiente_rrhh':
       // RRHH confirma lo que aprobo el jefe (ADR-100); la confirmacion es en la web.
-      return t('Permiso por confirmar', `El permiso de ${de} (${tipo ?? 'permiso'}) espera tu confirmación.`, null);
+      return t('Permiso por confirmar', `El permiso de ${de} (${tipo ?? 'permiso'}) espera tu confirmación${cuando ? `: ${cuando}` : ''}.`, null);
     case 'permiso_en_curso':
       // A RRHH, para que sepa lo que viene; lo confirma cuando termine el flujo (ADR-099).
-      return t('Nuevo permiso en curso', `${de} pide ${tipo ?? 'un permiso'}. Lo confirmas cuando lo apruebe su jefe.`, null);
+      return t('Nuevo permiso en curso', `${pide} Lo confirmas cuando lo apruebe su jefe.`, null);
     case 'permiso_hoja_firmada':
       return t('Hoja firmada recibida', `${de} envió la hoja firmada de su ${tipo ?? 'permiso'}: ya la puedes registrar.`, null);
     case 'permiso_avanza':
@@ -104,11 +159,9 @@ export function textoDeAviso(plantilla: string, payload: unknown): TextoAviso {
       return t('Firma tu hoja', `RR.HH. confirmó tu solicitud${tipo ? ` de ${tipo}` : ''}. Imprime la hoja, hazla firmar y envíala desde la app.`, permisos);
     case 'permiso_registrado':
       return t('Permiso registrado', `RR.HH. registró tu solicitud${tipo ? ` de ${tipo}` : ''}.`, permisos);
-    case 'permiso_aviso': {
+    case 'permiso_aviso':
       // Al area del cargo y a la lista fija (ADR-099): solo para que se enteren.
-      const rango = s('desde') && s('hasta') ? (s('desde') === s('hasta') ? ` el ${corta(s('desde')!)}` : ` del ${corta(s('desde')!)} al ${corta(s('hasta')!)}`) : '';
-      return t('Permiso aprobado', `${de} tiene ${tipo ?? 'permiso'}${rango}.`, null);
-    }
+      return t('Permiso aprobado', `${de} tiene ${tipo ?? 'permiso'}${cuando ? `: ${cuando}` : ''}.`, null);
     case 'permiso_no_registrado':
       return t('Permiso no registrado', `RR.HH. rechazó el permiso de ${de} que aprobaste: ya no vale en la asistencia.`, null);
     case 'permiso_anulado': {

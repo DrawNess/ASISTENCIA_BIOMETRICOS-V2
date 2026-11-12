@@ -758,20 +758,22 @@ Sin `FIREBASE_CREDENCIALES` en el `.env` de la API no se manda nada (y nada fall
 
 Payload según quien la emite en la API; título y destino según `AVISOS` de `shell.ts` (rutas de la **web**: la app las mapea a sus pantallas).
 
+**Cuándo (ADR-114):** los avisos de un permiso que alguien pide (`permiso_pendiente`, `permiso_visto_bueno`, `permiso_sin_visto_bueno`, `permiso_en_curso`, `permiso_pendiente_rrhh`) y `permiso_aviso` llevan además `desde`, `hasta` (`YYYY-MM-DD`) y, según lo que dure: `dias` (hábiles; con `medioDia: true` y `mitad: 'manana' | 'tarde'` si es medio día) o `horaDesde`, `horaHasta` (`HH:MM`) y `minutos` (los del horario que cubre). El texto dice, por ejemplo, "Ana Pérez pide Permiso: 3 días hábiles, del martes 17/11 al jueves 19/11." o "…: el viernes 13/11 de 08:30 a 10:30, 2 horas." (si el horario no cubre todo el rango, "1 h 50 min de su horario") Lo arman igual `cuandoPermiso` en `textos-aviso.ts` (push), `avisos.ts` (web) y `notificaciones_sheet.dart` (app). El motivo no va: el aviso se lee con el celular bloqueado. Los avisos de antes no traen `dias`: muestran solo las fechas.
+
 | Plantilla | Título web | Payload | Ruta web | Para |
 |---|---|---|---|---|
 | `tarea_asignada` | Nueva tarea | `tareaId, titulo, de` | `/agenda?tarea={tareaId}` | todos |
-| `permiso_pendiente` | Permiso por aprobar | `permisoId, tipo, de` | `/permisos` (bandeja) | jefe |
-| `permiso_visto_bueno` | Visto bueno pendiente | `permisoId, tipo, de` | `/permisos?pestana=bandeja` | quien coordina la sede (ADR-097) |
-| `permiso_sin_visto_bueno` | Solicitud sin visto bueno | `permisoId, tipo, de, via` | `/permisos` | quien está arriba del cargo del visto bueno, cuando en la sede no hay quien lo dé |
-| `permiso_pendiente_rrhh` | Permiso por confirmar | `permisoId, tipo, de` | `/permisos/{permisoId}` | RRHH (confirma en la web) |
+| `permiso_pendiente` | Permiso por aprobar | `permisoId, tipo, de` + cuándo (ADR-114) | `/permisos` (bandeja) | jefe |
+| `permiso_visto_bueno` | Visto bueno pendiente | `permisoId, tipo, de` + cuándo (ADR-114) | `/permisos?pestana=bandeja` | quien coordina la sede (ADR-097) |
+| `permiso_sin_visto_bueno` | Solicitud sin visto bueno | `permisoId, tipo, de, via` + cuándo | `/permisos` | quien está arriba del cargo del visto bueno, cuando en la sede no hay quien lo dé |
+| `permiso_pendiente_rrhh` | Permiso por confirmar | `permisoId, tipo, de` + cuándo (ADR-114) | `/permisos/{permisoId}` | RRHH (confirma en la web) |
 | `permiso_hoja_firmada` | Hoja firmada recibida | `permisoId, tipo, de` | `/permisos/{permisoId}` | RRHH (registra en la web, ADR-100) |
 | `permiso_avanza` | Tu permiso avanza | `permisoId, tipo` | `/permisos` | solicitante |
 | `permiso_aprobado` | Permiso aprobado | `permisoId, tipo` | `/permisos` | solicitante |
 | `permiso_confirmado` | Firma tu hoja | `permisoId, tipo` | `/permisos/{permisoId}` | solicitante: imprime la hoja, la hace firmar y la envía (ADR-100) |
 | `permiso_rechazado` | Permiso rechazado | `permisoId, tipo` | `/permisos` | solicitante |
 | `permiso_hoja_de_nuevo` | Firma la hoja de nuevo | `permisoId, tipo` | `/permisos/{permisoId}` | solicitante: RRHH corrigió el tipo, las fechas o lo que dura de lo confirmado; la hoja enviada se descartó |
-| `permiso_aviso` | Permiso aprobado | `permisoId, tipo, de, desde, hasta` | `/inicio` | el área del cargo ("Avisar también a") y la lista fija (ADR-099) |
+| `permiso_aviso` | Permiso aprobado | `permisoId, tipo, de` + cuándo | `/inicio` | el área del cargo ("Avisar también a") y la lista fija (ADR-099) |
 | `permiso_no_registrado` | Permiso no registrado | `permisoId, tipo, de` | `/inicio` | el jefe que lo aprobó, cuando RRHH no lo registra |
 | `permiso_anulado` | Permiso anulado | `permisoId, tipo, de, desde, hasta, por: 'cancelado' \| 'rrhh'` | `/inicio` | ya valía y dejó de valer: quien dio el visto bueno y quienes recibieron `permiso_aviso`; si lo canceló el solicitante, también RRHH y el jefe que lo aprobó (2026-11-02) |
 | `adelanto_pendiente` | Adelanto por aprobar | `adelantoId, de` | `/permisos/adelantos/{adelantoId}` | `adelantos.aprobar` |
