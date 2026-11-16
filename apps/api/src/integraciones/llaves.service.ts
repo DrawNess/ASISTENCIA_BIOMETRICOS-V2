@@ -51,8 +51,8 @@ function iguales(a: string, b: string): boolean {
 export class LlavesService implements OnModuleDestroy {
   private readonly log = new Logger(LlavesService.name);
   private readonly limite = new LimiteDePedidos(PEDIDOS_POR_MINUTO, 60_000);
-  /** Usos todavia sin guardar, por llave. */
-  private readonly usos = new Map<number, { n: number; desde: number }>();
+  /** Usos todavia sin guardar, por llave: cuantos, desde cuando, la hora del ultimo y el reloj que los guarda. */
+  private readonly usos = new Map<number, { n: number; desde: number; ultimo: number; reloj: NodeJS.Timeout | null }>();
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -93,25 +93,32 @@ export class LlavesService implements OnModuleDestroy {
   contar(llaveId: number): number {
     const ahora = Date.now();
     if (!this.limite.pasar(String(llaveId), ahora)) return Math.max(1, this.limite.segundosParaVolver(String(llaveId), ahora));
-    const u = this.usos.get(llaveId);
-    if (!u) {
-      // El primer uso se guarda ya: asi la pantalla muestra enseguida que la llave funciona.
-      this.usos.set(llaveId, { n: 1, desde: ahora - ANOTAR_USO_CADA_MS });
-    } else {
-      u.n += 1;
+    // El primer uso se guarda ya: asi la pantalla muestra enseguida que la llave funciona.
+    const u = this.usos.get(llaveId) ?? { n: 0, desde: ahora - ANOTAR_USO_CADA_MS, ultimo: ahora, reloj: null };
+    this.usos.set(llaveId, u);
+    u.n += 1;
+    u.ultimo = ahora;
+    const falta = ANOTAR_USO_CADA_MS - (ahora - u.desde);
+    if (falta <= 0) void this.guardarUsos(llaveId);
+    else if (!u.reloj) {
+      // Los demas se juntan y se guardan al cumplirse el minuto, aunque la llave no vuelva a usarse.
+      u.reloj = setTimeout(() => void this.guardarUsos(llaveId), falta);
+      u.reloj.unref();
     }
-    if (ahora - this.usos.get(llaveId)!.desde >= ANOTAR_USO_CADA_MS) void this.guardarUsos(llaveId);
     return 0;
   }
 
   private async guardarUsos(llaveId: number): Promise<void> {
     const u = this.usos.get(llaveId);
-    if (!u || u.n === 0) return;
+    if (!u) return;
+    if (u.reloj) clearTimeout(u.reloj);
+    u.reloj = null;
+    if (u.n === 0) return;
     const n = u.n;
     u.n = 0;
     u.desde = Date.now();
     await this.prisma.client.llaveIntegracion
-      .update({ where: { id: llaveId }, data: { ultimoUso: new Date(), usos: { increment: n } } })
+      .update({ where: { id: llaveId }, data: { ultimoUso: new Date(u.ultimo), usos: { increment: n } } })
       .catch((e: unknown) => this.log.warn(`No se pudo anotar el uso de la llave ${llaveId}: ${String(e)}`));
   }
 

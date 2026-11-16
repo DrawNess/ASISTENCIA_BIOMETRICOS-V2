@@ -16,7 +16,7 @@ export const ALCANCES_LLAVE = [
   {
     clave: 'personal',
     label: 'Personal',
-    descripcion: 'La lista de personas: si está activa, su código del ERP y el biométrico donde marca. Sin datos de la ficha.',
+    descripcion: 'La lista de personas: si está activa, su código del ERP, su correo corporativo y el biométrico donde marca. Sin más datos de la ficha.',
   },
   {
     clave: 'permisos',
