@@ -2,7 +2,16 @@ import { BadRequestException, Controller, Get, Param, ParseIntPipe, Query, Res, 
 import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { recortar, type FormaLectura } from '@asistencia/domain';
-import type { PermisoClave, UsuarioSesion } from '@asistencia/shared';
+import {
+  PERMISOS,
+  PERMISOS_DE_PLANILLA,
+  PERMISOS_POR_ROL,
+  ROLES,
+  ROL_LABEL,
+  gobernableDesdeErp,
+  type PermisoClave,
+  type UsuarioSesion,
+} from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReportesService } from '../reportes/reportes.service';
 import { PermisosService } from '../permisos/permisos.service';
@@ -176,6 +185,28 @@ export class LecturaController {
   @Alcance(CUALQUIER_ALCANCE)
   estado(@LlaveActual() llave: LlaveDelPedido) {
     return { ok: true, llave: llave.nombre, alcances: llave.alcances, hora: new Date().toISOString() };
+  }
+
+  /**
+   * El catalogo de los permisos de la app que el ERP puede definir (ADR-119):
+   * Personal, Equipo y Toda la empresa, sin el grupo Sistema ni lo que tiene
+   * candado. El ERP arma su pantalla con esto, asi no se desfasa cuando la app
+   * suma un permiso. No son datos de nadie: basta una llave valida.
+   */
+  @Get('permisos/catalogo')
+  @Alcance(CUALQUIER_ALCANCE)
+  catalogoPermisos() {
+    return {
+      roles: ROLES.map((r) => ({ clave: r, etiqueta: ROL_LABEL[r] })),
+      permisos: PERMISOS.filter(gobernableDesdeErp).map((p) => ({
+        clave: p.clave,
+        grupo: p.grupo,
+        etiqueta: p.label,
+        descripcion: p.descripcion,
+        planilla: PERMISOS_DE_PLANILLA.includes(p.clave),
+        deFabrica: Object.fromEntries(ROLES.map((r) => [r, PERMISOS_POR_ROL[r].includes(p.clave)])),
+      })),
+    };
   }
 
   @Get('reportes')

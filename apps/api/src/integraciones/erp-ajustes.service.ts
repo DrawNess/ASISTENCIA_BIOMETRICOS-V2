@@ -179,11 +179,13 @@ function cuentaDe(a: AjustesErp) {
       finanzas: (a.reglasSolicitudes?.finanzas.length ?? 0) > 0,
       horasExtra: (a.reglasSolicitudes?.horasExtra.length ?? 0) > 0,
     },
+    /** El ERP define que puede hacer cada rol en la app (ADR-119); false = rigen los permisos de la app. */
+    permisosApp: a.permisosApp != null,
   };
 }
 
 function resumenCorto(a: AjustesErp): string {
   const c = cuentaDe(a);
   const reglas = Object.values(c.reglasSolicitudes).filter(Boolean).length;
-  return `${c.horarios} horarios, ${c.conHorario} personas con horario, ${c.feriados} feriados${reglas ? `, ${reglas} juegos de reglas de solicitudes` : ''}${c.documentos !== null ? `, ${c.documentos} documentos` : ''}`;
+  return `${c.horarios} horarios, ${c.conHorario} personas con horario, ${c.feriados} feriados${reglas ? `, ${reglas} juegos de reglas de solicitudes` : ''}${c.documentos !== null ? `, ${c.documentos} documentos` : ''}${c.permisosApp ? ', permisos de la app' : ''}`;
 }

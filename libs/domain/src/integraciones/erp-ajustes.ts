@@ -2,6 +2,7 @@ import type { Bloque } from '../motor/tipos';
 import type { ReglasSancion } from '../planilla/sanciones';
 import type { ReglasHorasExtra } from '../horas-extra/horas-extra';
 import type { ReglasFinanzas } from '../adelantos/adelantos';
+import { leerPermisosApp, type PermisosAppErp } from './permisos-app';
 
 /**
  * Los ajustes de asistencia que se configuran en el ERP (ADR-116): horarios,
@@ -161,6 +162,11 @@ export interface AjustesErp {
   reglasSolicitudes?: ReglasSolicitudesErp | null;
   /** La biblioteca de documentos (ADR-117). null o ausente = este ERP no la manda: rige la de la app. */
   documentos?: DocumentoErp[] | null;
+  /**
+   * Que puede hacer cada rol y cada persona en la app (ADR-119), solo lo que
+   * difiere de fabrica. null o ausente = este ERP no los define: rigen los de la app.
+   */
+  permisosApp?: PermisosAppErp | null;
 }
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
@@ -319,6 +325,12 @@ const sinTildes = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u0
 const CATEGORIAS: CategoriaDocumentoErp[] = ['reglamento', 'politica', 'procedimiento', 'manual', 'formulario', 'otro'];
 const ROLES: RolAudienciaErp[] = ['trabajador', 'jefe_area', 'rrhh', 'admin'];
 const SHA256 = /^[0-9a-f]{64}$/;
+
+function leerPermisos(v: unknown): PermisosAppErp | null {
+  const r = leerPermisosApp(v, ROLES);
+  if (!r.ok) throw new Invalido(r.error);
+  return r.permisos;
+}
 
 function leerDocumentos(v: unknown): DocumentoErp[] | null {
   if (v === undefined || v === null) return null;
@@ -496,6 +508,7 @@ export function leerAjustesErp(crudo: unknown): { ok: true; ajustes: AjustesErp 
         reglas,
         reglasSolicitudes: leerReglasSolicitudes(m.request_rules),
         documentos: leerDocumentos(m.documents),
+        permisosApp: leerPermisos(m.app_permissions),
       },
     };
   } catch (e) {

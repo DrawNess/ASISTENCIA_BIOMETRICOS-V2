@@ -372,6 +372,34 @@ export const FIJOS_ADMIN: readonly PermisoClave[] = PERMISOS.filter((p) => fijoD
 /** Lo que tiene solo el admin: no se le da a nadie mas, ni por rol ni por usuario (ADR-055). */
 export const SOLO_ADMIN: readonly PermisoClave[] = PERMISOS.filter((p) => fijoDe(p) === 'solo_admin').map((p) => p.clave);
 
+/**
+ * Lo que el ERP puede definir cuando la empresa prende los ajustes de la
+ * integracion (ADR-119): Personal, Equipo y Toda la empresa. Queda siempre en
+ * la app el grupo Sistema (usuarios, configuracion, integraciones, auditoria,
+ * sueldos) y todo lo que tiene candado: lo fijo del admin, lo que es solo del
+ * admin y lo que decide el organigrama.
+ */
+export function gobernableDesdeErp(p: PermisoDef): boolean {
+  return p.grupo !== 'Sistema' && fijoDe(p) === undefined;
+}
+
+export const PERMISOS_DEL_ERP: readonly PermisoClave[] = PERMISOS.filter(gobernableDesdeErp).map((p) => p.clave);
+
+/**
+ * Los permisos que cambian lo que llega a la planilla del ERP: quien los tiene
+ * aprueba permisos sin goce y horas extra, anticipos y prestamos, corrige
+ * marcas o arma los descuentos del mes. La pantalla del ERP los marca para que
+ * RR.HH. lo vea antes de darlos de mas.
+ */
+export const PERMISOS_DE_PLANILLA: readonly PermisoClave[] = [
+  'permisos.gestionar',
+  'vacaciones.gestionar',
+  'marcas.editar',
+  'marcas.fuera.revisar',
+  'adelantos.aprobar',
+  'descuentos.gestionar',
+];
+
 /** Ajustes guardados por empresa: solo lo que difiere de fabrica. */
 export interface AjustesPermisos {
   roles: Partial<Record<Rol, Partial<Record<PermisoClave, boolean>>>>;

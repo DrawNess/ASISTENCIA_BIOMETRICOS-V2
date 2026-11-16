@@ -167,6 +167,8 @@ interface CuentaAjustesErp {
   /** null = este ERP no manda documentos (ADR-117). */
   documentos?: number | null;
   reglasSolicitudes?: { vacaciones: boolean; finanzas: boolean; horasExtra: boolean };
+  /** El ERP define qué puede hacer cada rol en la app (ADR-119). */
+  permisosApp?: boolean;
 }
 
 /** GET /integraciones/erpnext/diario: el control diario (contrato E8, ADR-107). */
@@ -1170,6 +1172,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     const partes = [
       reglas.length ? `Reglas de solicitudes que vienen del ERP: ${reglas.join(', ')}.` : 'Este ERP todavía no manda reglas de solicitudes: siguen las de la app.',
       c.documentos === null || c.documentos === undefined ? 'Los documentos siguen subiéndose en la app.' : 'Los documentos se publican desde el ERP.',
+      c.permisosApp ? 'Los permisos de cada rol los define el ERP.' : 'Los permisos de cada rol siguen configurándose en la app.',
     ];
     return partes.join(' ');
   }

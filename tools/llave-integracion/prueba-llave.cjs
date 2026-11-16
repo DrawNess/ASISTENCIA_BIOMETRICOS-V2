@@ -91,6 +91,13 @@ function soloEstas(o, permitidas) { return Object.keys(o ?? {}).filter((k) => !p
   // ---------- Con la llave ----------
   const est = await con('/integracion/estado');
   ver('estado', est.estado === 200 && est.j.ok === true && est.j.alcances.join() === 'asistencia,permisos' && clavesDe(est.j) === 'alcances,hora,llave,ok', JSON.stringify(est.j).slice(0, 120));
+
+  // ---------- Catalogo de permisos que el ERP puede definir (ADR-119) ----------
+  const cat = await con('/integracion/permisos/catalogo');
+  const claves = (cat.j?.permisos ?? []).map((p) => p.clave);
+  ver('catalogo de permisos: roles y permisos con su valor de fabrica', cat.estado === 200 && cat.j.roles.length === 4 && claves.length >= 25 && cat.j.permisos.every((p) => soloEstas(p, ['clave', 'grupo', 'etiqueta', 'descripcion', 'planilla', 'deFabrica']).length === 0 && cat.j.roles.every((r) => typeof p.deFabrica[r.clave] === 'boolean')), `${claves.length} permisos`);
+  ver('catalogo de permisos: sin el grupo Sistema ni lo que tiene candado', cat.j?.permisos?.every((p) => p.grupo !== 'Sistema') && !claves.some((c) => ['permisos.aprobar', 'usuarios.gestionar', 'configuracion.gestionar', 'permisos.configurar', 'sueldos.ver', 'integraciones.gestionar', 'auditoria.ver'].includes(c)));
+  ver('catalogo de permisos: marca los que cambian la planilla', cat.j?.permisos?.filter((p) => p.planilla).length >= 5 && cat.j.permisos.find((p) => p.clave === 'adelantos.aprobar')?.planilla === true && cat.j.permisos.find((p) => p.clave === 'tareas.equipo')?.planilla === false);
   for (const [ruta, alcance] of [['/integracion/empleados', 'personal'], ['/integracion/adelantos', 'adelantos'], ['/integracion/vacaciones', 'vacaciones'], ['/integracion/marcas-fuera/1', 'marcas_celular'], ['/integracion/marcas-fuera/1/foto', 'marcas_celular'], ['/integracion/horarios/semanales', 'horarios'], ['/integracion/config/feriados', 'horarios']]) {
     const r = await con(ruta); ver(`403 sin el alcance ${alcance}: ${ruta}`, r.estado === 403, String(r.estado));
   }

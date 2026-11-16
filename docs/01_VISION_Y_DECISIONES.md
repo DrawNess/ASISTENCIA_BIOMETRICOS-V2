@@ -5734,3 +5734,59 @@ pedido autenticado, como la llave de ERPNext.
 - **Lo que no hace:** no limita por IP (el ERP de producción llega por Cloudflare y la
   app ve la IP del proxy) y no firma cada pedido (HMAC con fecha): va por HTTPS, como la
   llave de ERPNext. Si algún día hace falta, se agrega sin cambiar las rutas.
+
+## ADR-119 · Los permisos de cada rol también se pueden definir en el ERP (2026-11-16)
+
+**Contexto.** Qué puede hacer cada rol en la app se configura en Configuración →
+Permisos (ADR-029). Con la integración, RR.HH. ya configura en el ERP los horarios, las
+reglas y los documentos (ADR-116, ADR-117); el usuario pidió que los permisos sean una
+opción más de la integración, y que sin integración siga rigiendo lo de la app.
+
+**Decisión.** Viajan dentro de la misma copia de ajustes, en un bloque opcional
+`app_permissions`. Acordado con el ERP el 2026-11-16.
+
+- **Sin integración no cambia nada.** Rigen los permisos de la app si no hay ERP
+  configurado, si la casilla de ajustes está apagada, o si el ERP manda
+  `app_permissions` en `null` o no lo manda. En el ERP ese `null` es su interruptor
+  «Los permisos los define el ERP» apagado: la forma limpia de devolver el control.
+- **Solo las diferencias con fábrica,** igual que guarda la app:
+  `{ "roles": { "<rol>": { "<clave>": true|false } }, "employees": { "<HR-EMP-…>": { "<clave>": true|false } } }`.
+  Una clave que falta vale lo de fábrica, así un cambio de fábrica en la app llega solo a
+  lo que el ERP no tocó. Las casillas de Frappe (0 y 1) valen como falso y verdadero.
+- **Qué define el ERP:** los grupos Personal, Equipo y Toda la empresa
+  (`PERMISOS_DEL_ERP`, 30 de los 44 permisos).
+- **Qué se queda siempre en la app,** mande lo que mande el ERP: el grupo Sistema
+  (usuarios, configuración, estos permisos, integraciones, auditoría, sueldos, reglas) y
+  todo lo que tiene candado: lo que el admin no puede perder, lo que es solo del admin y
+  «Aprobar los permisos de mi gente», que lo decide el organigrama. La app filtra por su
+  catálogo: lo que no puede gobernar el ERP se descarta aunque venga.
+- **El rol de cada persona lo sigue decidiendo el organigrama de la app.** No se amarra
+  a los roles de Frappe.
+- **Las excepciones por persona** llegan por código de empleado del ERP y la app las pasa
+  a las cuentas de esa persona (por su vínculo). Quien no tiene cuenta no recibe nada.
+- **Sin fechas de vigencia:** rigen desde que la app aplica la copia (y la caché de
+  permisos, de 10 segundos). No hay nada que recalcular hacia atrás.
+- **Lo que la app tenía guardado no se borra.** Mientras rige el ERP queda dormido para
+  esas claves; si el ERP devuelve el control, vuelve a regir tal cual estaba.
+- **La pantalla de la app** muestra lo que rige y deja de solo lectura las filas que
+  define el ERP, con el aviso de dónde se cambian; el grupo Sistema se sigue editando
+  ahí. Si alguien manda un cambio de una clave del ERP, la API lo ignora.
+- **Marcar fuera de la oficina:** RR.HH. lo prendía por persona desde la pantalla Afuera
+  (ADR-066). Mientras rige el ERP, esa casilla responde que se cambia en el ERP: es una
+  excepción por persona y va en su lista.
+- **El catálogo lo publica la app:** `GET /api/v1/integracion/permisos/catalogo`, con
+  cualquier llave válida (ADR-118). Trae los roles con su nombre y, de cada permiso que
+  el ERP puede definir, la clave, el grupo, el nombre, la descripción, lo de fábrica por
+  rol y `planilla: true` en los que cambian lo que llega a la planilla (aprobar permisos
+  y horas extra, vacaciones, corregir marcas, revisar marcas de afuera, aprobar anticipos
+  y préstamos, descuentos del mes). El ERP arma su pantalla con eso y guarda la última
+  copia; así no se desfasa cuando la app suma un permiso.
+- **Un bloque mal formado rechaza la copia entera,** como el resto de los ajustes: la
+  app sigue con la copia anterior y se lo dice al ERP. Un rol o una clave que la app no
+  conoce no es un error: se ignora, para que un lado pueda ir adelantado.
+- **Sin migración.** La auditoría de quién cambió qué queda en el ERP; en la app queda
+  la de cada versión de ajustes aplicada (ADR-117), que ahora dice si trae permisos.
+- **En la app:** `permisos-app.ts` del dominio (leer, mezclar), `gobernableDesdeErp`,
+  `PERMISOS_DEL_ERP` y `PERMISOS_DE_PLANILLA` en `libs/shared/src/permisos.ts`,
+  `PermisosAccesoService` y `LecturaController` en la API, y `permisos-config.ts` en la
+  web.

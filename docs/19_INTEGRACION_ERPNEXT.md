@@ -563,6 +563,24 @@ Es el otro sentido: lo que el ERP consulta de la app (`rrhh/attendance_bridge.py
 - **Paso a paso en desarrollo y prueba completa:**
   [`34_GUIA_LLAVE_DE_INTEGRACION.md`](34_GUIA_LLAVE_DE_INTEGRACION.md).
 
+### Fase 11 · Los permisos de cada rol desde el ERP (ADR-119, 2026-11-16)
+
+Un bloque opcional más en la copia de ajustes (`integration_settings`).
+
+- **Qué manda el ERP:** `app_permissions`, con `roles` (por `trabajador`, `jefe_area`,
+  `rrhh`, `admin`) y `employees` (por código de empleado), cada uno con
+  `{ "<clave>": true|false }` y solo lo que difiere de fábrica. `null` o ausente = rigen
+  los permisos de la app. Cambiar un permiso sube la `version`, como todo lo demás.
+- **Qué puede definir:** Personal, Equipo y Toda la empresa. El grupo Sistema y lo que
+  tiene candado se quedan en la app aunque vengan.
+- **El catálogo:** el ERP lo lee de `GET /api/v1/integracion/permisos/catalogo` con su
+  llave (Fase 10) y guarda la última copia.
+- **En la app:** Configuración → Permisos muestra lo que rige, con esas filas de solo
+  lectura y el aviso; Configuración → Integraciones dice si los permisos vienen del ERP.
+- **En el ERP:** RRHH › Configuración › «Permisos de la app de asistencia»: el
+  interruptor, la matriz permiso × rol, las excepciones por persona y su historial. Lo
+  construye la sesión que lleva `integration_settings` cuando el usuario lo apruebe allá.
+
 ## 6. Riesgos
 
 - **Validaciones de `gemmatex_inventory`:** no tocar `custom_gx_*`; el

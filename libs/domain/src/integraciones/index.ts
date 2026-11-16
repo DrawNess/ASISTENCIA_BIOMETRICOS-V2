@@ -9,4 +9,5 @@ export * from './erp-vacaciones';
 export * from './erp-sensibles';
 export * from './erp-diario';
 export * from './erp-ajustes';
+export * from './permisos-app';
 export * from './llave-app';

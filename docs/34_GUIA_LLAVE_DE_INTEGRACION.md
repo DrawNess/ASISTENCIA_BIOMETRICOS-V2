@@ -28,6 +28,7 @@ Base: `/api/v1/integracion`. Los nombres son los de las rutas de la web.
 | Alcance | Ruta | Parámetros | Devuelve |
 |---|---|---|---|
 | cualquiera | `estado` | — | `ok`, `llave` (nombre), `alcances`, `hora` |
+| cualquiera | `permisos/catalogo` | — | los permisos de la app que el ERP puede definir (ADR-119): `roles[]` y `permisos[]` con `clave`, `grupo`, `etiqueta`, `descripcion`, `planilla`, `deFabrica` |
 | `asistencia` | `reportes` | `desde`, `hasta` (93 días como mucho), `empleadoId` opcional | `desde`, `hasta`, `empleados[]` con `dias[]` |
 | `personal` | `empleados` | `inactivos=1` opcional | `id`, `pin`, `nombre`, `activo`, `emailCorporativo`, `erpEmpleado`, `dispositivoHabitual.alias` |
 | `permisos` | `permisos/historial` | `eje`, `desde`, `hasta`, `estado`, `tipo`, `empleadoId` | las solicitudes de permiso y vacación; en `empleado`: `id`, `pin`, `emailCorporativo`, `nombre`, `sucursal` |

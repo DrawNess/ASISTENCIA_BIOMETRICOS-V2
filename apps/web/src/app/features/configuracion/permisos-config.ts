@@ -34,6 +34,8 @@ interface Panel {
   fijosAdmin: PermisoClave[];
   ajustes: AjustesPermisos;
   usuarios: UsuarioPanel[];
+  /** El ERP define los permisos (ADR-119): esas claves se ven con lo que rige y no se editan acá. */
+  erp?: { rige: boolean; claves: PermisoClave[]; donde: string };
 }
 
 type Herencia = 'hereda' | 'si' | 'no';
@@ -63,6 +65,15 @@ type Herencia = 'hereda' | 'si' | 'no';
     @if (cargando()) {
       <div class="text-gx-muted py-10 text-center text-sm">Cargando...</div>
     } @else if (panel(); as p) {
+      @if (p.erp?.rige) {
+        <div class="gx-card mb-4">
+          <div class="text-sm font-semibold"><i aria-hidden="true" class="pi pi-lock mr-1.5 text-xs"></i>Los permisos de Personal, Equipo y Toda la empresa se definen en el ERP</div>
+          <p class="text-gx-muted mt-1 text-sm">
+            Se cambian en el ERP, en {{ p.erp?.donde }}, y la app los toma sola en unos minutos. Acá se ven de solo lectura, con lo que rige hoy. El grupo Sistema se sigue
+            configurando en esta pantalla. Si el ERP deja de definirlos, vuelve a regir lo que la app tenía guardado.
+          </p>
+        </div>
+      }
       <div class="gx-card p-0! overflow-x-auto">
         <table class="w-full text-sm">
           <thead>
@@ -191,9 +202,12 @@ export class PermisosConfig implements OnInit {
   ];
 
   readonly cambiado = computed(() => JSON.stringify(this.ajustes()) !== this.guardado);
+  /** Hay algo ajustado que se pueda volver a fabrica desde acá (lo del ERP no cuenta). */
   readonly hayAjustes = computed(() => {
     const a = this.ajustes();
-    return Object.keys(a.roles).length > 0 || Object.keys(a.usuarios).length > 0;
+    const propias = (mapa: Record<string, Partial<Record<PermisoClave, boolean>> | undefined>) =>
+      Object.values(mapa).some((m) => Object.keys(m ?? {}).some((c) => !this.delErp(c as PermisoClave)));
+    return propias(a.roles) || propias(a.usuarios);
   });
 
   readonly grupos = computed(() => {
@@ -249,11 +263,17 @@ export class PermisosConfig implements OnInit {
     return this.ajustes().roles[rol]?.[clave] !== undefined;
   }
 
+  /** Ese permiso lo define el ERP (ADR-119). */
+  delErp(clave: PermisoClave): boolean {
+    return this.panel()?.erp?.claves.includes(clave) ?? false;
+  }
+
   bloqueado(d: PermisoDef, rol: Rol): boolean {
-    return d.fijo === 'organigrama' || d.fijo === 'solo_admin' || (d.fijo === 'admin' && rol === 'admin');
+    return this.delErp(d.clave) || d.fijo === 'organigrama' || d.fijo === 'solo_admin' || (d.fijo === 'admin' && rol === 'admin');
   }
 
   motivoBloqueo(d: PermisoDef, rol: Rol): string {
+    if (this.delErp(d.clave)) return 'Se define en el ERP';
     if (d.fijo === 'organigrama') return 'Lo decide el organigrama: quien tiene gente a cargo';
     if (d.fijo === 'admin' && rol === 'admin') return 'El admin no puede quedarse sin esto';
     if (d.fijo === 'solo_admin') return 'Solo el admin: no se puede dar a nadie mas';
@@ -271,8 +291,18 @@ export class PermisosConfig implements OnInit {
     });
   }
 
+  /** Vuelve a fabrica lo que se edita acá; lo que define el ERP queda como vino. */
   volverAFabrica(): void {
-    this.ajustes.set({ roles: {}, usuarios: {} });
+    const soloDelErp = (m: Partial<Record<PermisoClave, boolean>> | undefined) =>
+      Object.fromEntries(Object.entries(m ?? {}).filter(([c]) => this.delErp(c as PermisoClave)));
+    const limpiar = <K extends string>(mapa: Partial<Record<K, Partial<Record<PermisoClave, boolean>>>>) =>
+      Object.fromEntries(
+        Object.entries(mapa)
+          .map(([k, m]) => [k, soloDelErp(m as Partial<Record<PermisoClave, boolean>>)] as const)
+          .filter(([, m]) => Object.keys(m).length > 0),
+      );
+    const a = this.ajustes();
+    this.ajustes.set({ roles: limpiar(a.roles), usuarios: limpiar(a.usuarios) } as AjustesPermisos);
   }
 
   // ---------- por usuario ----------
@@ -300,7 +330,10 @@ export class PermisosConfig implements OnInit {
   quitarExcepciones(id: number): void {
     this.ajustes.update((a) => {
       const usuarios: AjustesPermisos['usuarios'] = { ...a.usuarios };
-      delete usuarios[String(id)];
+      // Las que define el ERP no se quitan desde acá.
+      const quedan = Object.fromEntries(Object.entries(usuarios[String(id)] ?? {}).filter(([c]) => this.delErp(c as PermisoClave)));
+      if (Object.keys(quedan).length > 0) usuarios[String(id)] = quedan;
+      else delete usuarios[String(id)];
       return { ...a, usuarios };
     });
   }
