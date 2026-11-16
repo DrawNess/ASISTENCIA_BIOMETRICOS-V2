@@ -147,11 +147,15 @@ Qué comprueba:
   ningún campo fuera de los acordados (sin fotos de perfil, observaciones, correos de
   quien aprueba, tope de anticipos ni fecha de ingreso). La foto de una marca, byte por
   byte.
+- **Catálogo de permisos (ADR-119):** los cuatro roles y los permisos que el ERP puede
+  definir, con lo de fábrica por rol; sin el grupo Sistema ni lo que tiene candado.
 - **Parámetros malos:** 400.
 - **Uso:** la pantalla muestra el último uso y la cantidad de pedidos.
 - **Límite:** de 315 pedidos seguidos pasan 300 y 15 reciben 429 con `Retry-After`; el
   límite de una llave no frena a otra.
 - **Revocar:** 401 en el acto; a una revocada no se le cambian los alcances.
+
+Resultado del 2026-11-16: las 72 comprobaciones pasaron en 8081 y en 8083.
 
 **Después, limpiar** las filas de prueba de esa base (las llaves quedan revocadas, no se
 borran solas):

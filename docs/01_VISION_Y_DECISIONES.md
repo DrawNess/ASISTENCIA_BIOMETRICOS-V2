@@ -5734,6 +5734,11 @@ pedido autenticado, como la llave de ERPNext.
 - **Lo que no hace:** no limita por IP (el ERP de producción llega por Cloudflare y la
   app ve la IP del proxy) y no firma cada pedido (HMAC con fecha): va por HTTPS, como la
   llave de ERPNext. Si algún día hace falta, se agrega sin cambiar las rutas.
+- **Probado (2026-11-16)** en 8081 y 8083 con `tools/llave-integracion/prueba-llave.cjs`:
+  las 72 comprobaciones pasan en los dos (llave válida e inválida, alcances, solo
+  lectura, campos recortados contra la web, foto idéntica, límite de 300 con 429,
+  revocar, auditoría). La pantalla de llaves se revisó en el navegador. En 8083 quedó
+  la llave «ERP de pruebas (dev)» para el ERP de pruebas.
 
 ## ADR-119 · Los permisos de cada rol también se pueden definir en el ERP (2026-11-16)
 
@@ -5790,3 +5795,8 @@ opción más de la integración, y que sin integración siga rigiendo lo de la a
   `PERMISOS_DEL_ERP` y `PERMISOS_DE_PLANILLA` en `libs/shared/src/permisos.ts`,
   `PermisosAccesoService` y `LecturaController` en la API, y `permisos-config.ts` en la
   web.
+- **Probado (2026-11-16)** contra la base de 8081 con un ERP simulado (cinco casos: el
+  ERP no manda permisos; los define; guardar en la app mientras rige; bloque mal formado;
+  el ERP devuelve el control o se apaga la casilla), más diez pruebas del dominio y el
+  catálogo dentro de la prueba de la llave. La pantalla con el ERP rigiendo se revisó en
+  8083. Falta probarlo contra el ERP real, cuando exista su pantalla.
