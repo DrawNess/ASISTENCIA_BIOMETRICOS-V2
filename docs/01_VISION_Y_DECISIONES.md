@@ -5827,8 +5827,31 @@ opción más de la integración, y que sin integración siga rigiendo lo de la a
   el ERP devuelve el control o se apaga la casilla), más diez pruebas del dominio y el
   catálogo dentro de la prueba de la llave. La pantalla con el ERP rigiendo se revisó en
   8083. Marcar afuera en los dos sentidos, el ERP caído o rechazando, encender con lo de
-  la app traído antes y apagar también pasan con el ERP simulado. Falta probarlo contra
-  el ERP real, cuando exista su pantalla.
+  la app traído antes y apagar también pasan con el ERP simulado.
+- **Probado contra el ERP real de desarrollo (2026-11-16, 8083 con el ERP de 8090):**
+  - *El ERP lee la app:* con una llave de los siete alcances leyó el catálogo (4 roles,
+    30 permisos) y `permisos/actual`; su vista previa dio los cambios esperados.
+  - *Encender:* el ERP copió lo de la app y encendió; la app aplicó esa versión y a nadie
+    le cambió un permiso (40 de 40 siguieron marcando afuera).
+  - *De la app al ERP:* desde Afuera se quitó y se devolvió «marcar afuera» a una persona
+    sin excepción (al ERP le llegó `false` y después `null`) y a una con excepción. Los
+    cuatro cambios quedaron en el historial del ERP «desde la app», con quién y la hora.
+  - *Del ERP a la app:* el ERP le quitó el permiso a una persona; en la siguiente lectura
+    salió de los habilitados en Afuera.
+  - *Errores:* una persona que no existe o una clave que no es `marcas.fuera` las rechaza
+    el ERP (417, con su mensaje) y no cambia nada en ningún lado. La propia cuenta no se
+    cambia su permiso (403 de la app, sin llegar al ERP).
+  - *Apagar:* con esa persona todavía en «no», el ERP apagó. La app conservó a los 39
+    habilitados y a ella la dejó sin el permiso, con excepción propia; después se le
+    devolvió desde Afuera, ya sin llamar al ERP.
+- **Corregido con esa prueba:** al conservar, la app borraba las excepciones propias que
+  coincidían con el rol (dos personas con «marcar afuera» explícito quedaban solo por su
+  rol). El permiso efectivo era el mismo, pero si después se apagaba en el rol lo
+  perdían. Ahora una excepción propia que ya decía lo de ese día se queda. Es el caso 6
+  de la prueba con ERP simulado.
+- **Pendiente del lado del ERP:** que al encender compare siempre contra
+  `permisos/actual` y avise de las diferencias, por si la app cambió mientras estaba
+  apagado.
 
 ## ADR-120 · Integraciones: los apartados a la izquierda y uno solo a la vista (2026-11-16)
 

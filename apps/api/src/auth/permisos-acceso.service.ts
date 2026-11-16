@@ -186,7 +186,10 @@ export class PermisosAccesoService {
       delete suyas[clave];
       const hoy = permisosEfectivos(u, vigentes).includes(clave);
       const porSuRol = permisosEfectivos(u, { roles: nuevo.roles, usuarios: { [id]: suyas } }).includes(clave);
-      if (hoy !== porSuRol) suyas[clave] = hoy;
+      // Una excepcion propia que ya decia lo de hoy se queda, aunque su rol de lo mismo:
+      // alguien la puso a proposito, y si despues cambia el rol esa persona no se mueve.
+      if (antes === hoy) suyas[clave] = antes;
+      else if (hoy !== porSuRol) suyas[clave] = hoy;
       if (antes !== suyas[clave]) cambios++;
       if (Object.keys(suyas).length > 0) nuevo.usuarios[id] = suyas;
       else delete nuevo.usuarios[id];
