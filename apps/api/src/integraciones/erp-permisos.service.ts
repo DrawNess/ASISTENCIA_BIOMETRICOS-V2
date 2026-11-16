@@ -138,7 +138,7 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
     for (const f of anular) {
       if (f.erpLicencia) {
         try {
-          await this.erp.anular('Leave Application', f.erpLicencia);
+          await this.erp.anular('Leave Application', f.erpLicencia, f.erpEmpleado);
         } catch (e) {
           if (!(e instanceof ErrorDelErp && e.permanente)) throw e;
           await this.prisma.client.erpPermiso.update({

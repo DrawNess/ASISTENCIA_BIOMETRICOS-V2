@@ -153,7 +153,7 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
     for (const f of anular) {
       if (f.erpAsistencia) {
         try {
-          await this.erp.anularAsistencia(f.erpAsistencia);
+          await this.erp.anularAsistencia(f.erpAsistencia, f.erpEmpleado);
         } catch (e) {
           if (!(e instanceof ErrorDelErp && e.permanente)) throw e;
           await this.prisma.client.erpAsistencia.update({
@@ -204,7 +204,7 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
       },
     });
     for (const f of filas) {
-      if (f.erpAsistencia) await this.erp.anularAsistencia(f.erpAsistencia);
+      if (f.erpAsistencia) await this.erp.anularAsistencia(f.erpAsistencia, erpEmpleado);
       await this.prisma.client.erpAsistencia.delete({
         where: { empresaId_erpEmpleado_fecha: { empresaId, erpEmpleado, fecha: f.fecha } },
       });
@@ -419,7 +419,7 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
       const existente = await this.erp.asistenciaDe(d.erpEmpleado, d.fecha);
       if (existente && existente.owner === this.usuarioErp && !reintento) {
         // Es nuestra (una respuesta que se perdio): se anula y se manda como tiene que quedar.
-        await this.erp.anularAsistencia(existente.name);
+        await this.erp.anularAsistencia(existente.name, d.erpEmpleado);
         await this.crearUna(empresaId, d, doc, true);
         return;
       }

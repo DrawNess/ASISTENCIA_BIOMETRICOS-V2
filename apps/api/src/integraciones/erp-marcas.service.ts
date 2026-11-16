@@ -29,6 +29,7 @@ interface MarcaPendiente {
 
 interface MarcaParaBorrar {
   marcacion_id: number;
+  erp_empleado: string;
   erp_checkin: string | null;
   estado: string;
 }
@@ -179,7 +180,7 @@ export class ErpMarcasService implements OnModuleInit, OnModuleDestroy {
   /** Lo que el ERP tiene de mas: marcas borradas en la app, o de fichas que ya no van a esa persona. */
   private async borrarVuelta(empresaId: number): Promise<number> {
     const filas = await this.prisma.client.$queryRaw<MarcaParaBorrar[]>(Prisma.sql`
-      SELECT x.marcacion_id, x.erp_checkin, x.estado
+      SELECT x.marcacion_id, x.erp_empleado, x.erp_checkin, x.estado
       FROM erp_marca x
       LEFT JOIN marcacion m ON m.id = x.marcacion_id
       LEFT JOIN erp_vinculo v ON v.empleado_id = m.empleado_id
@@ -194,7 +195,7 @@ export class ErpMarcasService implements OnModuleInit, OnModuleDestroy {
         });
         if (!compartido) {
           try {
-            await this.erp.borrarCheckin(f.erp_checkin);
+            await this.erp.borrarCheckin(f.erp_checkin, f.erp_empleado);
           } catch (e) {
             if (!(e instanceof ErrorDelErp && e.permanente)) throw e;
             await this.prisma.client.erpMarca.update({

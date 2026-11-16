@@ -191,13 +191,13 @@ export class ErpVacacionesService implements OnModuleInit, OnModuleDestroy {
       }
       try {
         if (a.tipo === 'anular') {
-          if (a.f.erpAsignacion) await this.erp.anular('Leave Allocation', a.f.erpAsignacion);
+          if (a.f.erpAsignacion) await this.erp.anular('Leave Allocation', a.f.erpAsignacion, a.f.erpEmpleado);
           await this.prisma.client.erpVacacion.delete({ where: { empresaId_erpEmpleado: { empresaId, erpEmpleado: a.f.erpEmpleado } } });
         } else if (a.tipo === 'actualizar') {
-          await this.erp.actualizar('Leave Allocation', a.f.erpAsignacion!, { new_leaves_allocated: a.d.asignacion.dias });
+          await this.erp.actualizar('Leave Allocation', a.f.erpAsignacion!, { new_leaves_allocated: a.d.asignacion.dias }, a.d.erpEmpleado);
           await this.guardar(empresaId, a.d.erpEmpleado, this.enviada(a.f.erpAsignacion!, a.d.asignacion));
         } else {
-          if (a.tipo === 'recrear' && a.f.erpAsignacion) await this.erp.anular('Leave Allocation', a.f.erpAsignacion);
+          if (a.tipo === 'recrear' && a.f.erpAsignacion) await this.erp.anular('Leave Allocation', a.f.erpAsignacion, a.f.erpEmpleado);
           const nombre = await this.crearUna(compania, a.d);
           await this.guardar(empresaId, a.d.erpEmpleado, this.enviada(nombre, a.d.asignacion));
         }

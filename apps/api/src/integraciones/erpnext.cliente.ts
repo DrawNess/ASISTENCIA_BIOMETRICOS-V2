@@ -355,8 +355,9 @@ export class ErpnextCliente {
     return r.data[0]?.name ?? null;
   }
 
-  /** Borra una marca del ERP. Si ya no estaba, no es error: devuelve false. */
-  async borrarCheckin(nombre: string): Promise<boolean> {
+  /** Borra una marca del ERP, si sigue siendo de esa persona. Si ya no estaba, no es error: devuelve false. */
+  async borrarCheckin(nombre: string, de: string): Promise<boolean> {
+    await this.esDe('Employee Checkin', nombre, de);
     try {
       await this.pedir(`/api/resource/Employee%20Checkin/${encodeURIComponent(nombre)}`, undefined, { metodo: 'DELETE' });
       return true;
@@ -396,9 +397,9 @@ export class ErpnextCliente {
     return r.data[0] ?? null;
   }
 
-  /** Anula una asistencia confirmada. Si ya estaba anulada o no existe, no es error. */
-  anularAsistencia(nombre: string): Promise<void> {
-    return this.anular('Attendance', nombre);
+  /** Anula una asistencia confirmada de esa persona. Si ya estaba anulada o no existe, no es error. */
+  anularAsistencia(nombre: string, de: string): Promise<void> {
+    return this.anular('Attendance', nombre, de);
   }
 
   /**
@@ -761,16 +762,42 @@ export class ErpnextCliente {
     return r.data.name;
   }
 
-  /** Cambia campos de un documento sin confirmar. Una tabla hija que se manda reemplaza la anterior. */
-  async actualizar(doctype: string, nombre: string, campos: Record<string, unknown>): Promise<void> {
+  /**
+   * Lo que la app guarda de cada envio es el nombre del documento. Si el ERP se
+   * restauro o se cambio por otro, ese nombre puede ser hoy de otra persona, y
+   * cambiarlo o anularlo le tocaria lo suyo (visto en desarrollo el 2026-11-16:
+   * se cambiaron los dias de vacacion de otra persona). Antes de escribir se
+   * comprueba de quien es. Si no existe, no hay nada que proteger.
+   */
+  async esDe(doctype: string, nombre: string, empleado: string): Promise<void> {
+    const [doc] = await this.lista<{ name: string; employee: string | null }>(doctype, ['name', 'employee'], [['name', '=', nombre]], 1);
+    if (doc && doc.employee !== empleado) {
+      throw new ErrorDelErp(
+        `${nombre} es de otra persona en el ERP (${doc.employee ?? 'sin persona'}), no de ${empleado}: lo guardado en la app ya no corresponde a este ERP. No se cambió nada`,
+        409,
+        true,
+      );
+    }
+  }
+
+  /**
+   * Cambia campos de un documento sin confirmar. Una tabla hija que se manda reemplaza la anterior.
+   * `de`: la persona de quien tiene que ser el documento (ver `esDe`).
+   */
+  async actualizar(doctype: string, nombre: string, campos: Record<string, unknown>, de?: string): Promise<void> {
+    if (de) await this.esDe(doctype, nombre, de);
     await this.pedir(`/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(nombre)}`, undefined, {
       metodo: 'PUT',
       cuerpo: campos,
     });
   }
 
-  /** Anula un documento confirmado. Si ya estaba anulado o no existe, no es error. */
-  async anular(doctype: string, nombre: string): Promise<void> {
+  /**
+   * Anula un documento confirmado. Si ya estaba anulado o no existe, no es error.
+   * `de`: la persona de quien tiene que ser el documento (ver `esDe`).
+   */
+  async anular(doctype: string, nombre: string, de?: string): Promise<void> {
+    if (de) await this.esDe(doctype, nombre, de);
     try {
       await this.pedir('/api/method/frappe.client.cancel', undefined, { metodo: 'POST', cuerpo: { doctype, name: nombre } });
     } catch (e) {

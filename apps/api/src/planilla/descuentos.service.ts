@@ -486,7 +486,7 @@ export class DescuentosService {
         if (vigente) {
           // Si no se puede anular, el anterior sigue valiendo: queda "enviado", con la nota.
           try {
-            await this.erp.anular('Additional Salary', vigente);
+            await this.erp.anular('Additional Salary', vigente, p.erpEmpleado);
             r.anulados++;
           } catch (e) {
             const error = `No se pudo cambiar ${vigente}: ${mensajeDeMandar(e as Error)}`;
@@ -765,7 +765,7 @@ export class DescuentosService {
     // Primero lo de antes: si no se puede anular, no se manda la propuesta (serian dos cobros).
     for (const f of viejos) {
       try {
-        await this.erp.anular('Additional Salary', f.erpDocumento!);
+        await this.erp.anular('Additional Salary', f.erpDocumento!, erpEmpleado);
         r.anulados++;
         await this.guardar(u, p.empleadoId, mes, f.concepto, f.clave, { erpDocumento: null, estado: 'anulado' });
       } catch (e) {
