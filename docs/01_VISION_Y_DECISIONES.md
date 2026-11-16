@@ -5778,9 +5778,34 @@ opción más de la integración, y que sin integración siga rigiendo lo de la a
 - **La pantalla de la app** muestra lo que rige y deja de solo lectura las filas que
   define el ERP, con el aviso de dónde se cambian; el grupo Sistema se sigue editando
   ahí. Si alguien manda un cambio de una clave del ERP, la API lo ignora.
-- **Marcar fuera de la oficina:** RR.HH. lo prendía por persona desde la pantalla Afuera
-  (ADR-066). Mientras rige el ERP, esa casilla responde que se cambia en el ERP: es una
-  excepción por persona y va en su lista.
+- **Marcar fuera de la oficina se cambia en los dos lados y queda igual en ambos**
+  (pedido del usuario: "lo tiene en los 2, que se sincronicen"). Para eso hay un solo
+  dueño: mientras rige el ERP, es el ERP.
+  - Desde el ERP: es una excepción más por persona; la app la toma en su consulta.
+  - Desde la pantalla Afuera de la app (ADR-066): la app no guarda nada propio. Se lo
+    pide al ERP (`rrhh.app_permissions.integration_set_app_permission`, con el nombre de
+    quien lo tocó), anota en su copia lo que pidió y rige en el acto; la consulta
+    siguiente trae la versión nueva del ERP con lo mismo.
+  - Si lo pedido es lo que ya le da su rol, la app manda `null` (borrar la excepción):
+    el rol de cada cuenta solo lo conoce la app.
+  - Si el ERP rechaza o no responde, no cambia nada en ningún lado y la app le muestra
+    el motivo a quien lo tocó. No hay cola ni reintento: con el ERP caído no se habilita
+    a nadie nuevo (quien ya estaba habilitado sigue marcando con la última copia).
+  - Sin vínculo con un empleado del ERP no se puede guardar allá: la app pide vincular.
+  - Se descartó "gana el cambio más reciente" comparando fechas: son dos relojes, los
+    borrados necesitan lápidas en los dos lados y un valor que vuelve puede rebotar.
+- **Encender no le cambia nada a nadie, si el ERP trae primero lo de la app.** El día que
+  el ERP enciende su interruptor con el bloque vacío, todo volvería a fábrica (los
+  cambios por rol de la app y toda la gente habilitada para marcar afuera). Por eso la
+  app publica `GET /api/v1/integracion/permisos/actual` (alcance `personal`): lo que
+  tiene guardado hoy como propio, en la misma forma del bloque (`roles`, `employees`) y
+  `sinVinculo` con las cuentas que tienen excepciones y no están vinculadas. El ERP lo
+  trae con un botón antes de encender.
+- **Al devolver el control, marcar afuera no retrocede.** Cuando el ERP manda `null`
+  después de haber definido los permisos, o la empresa apaga los ajustes o la
+  integración, la app copia antes a lo propio quién podía marcar afuera ese día
+  (auditoría `permisos.conservar_fuera`). Solo esa clave; lo demás vuelve a como la app
+  lo tenía.
 - **El catálogo lo publica la app:** `GET /api/v1/integracion/permisos/catalogo`, con
   cualquier llave válida (ADR-118). Trae los roles con su nombre y, de cada permiso que
   el ERP puede definir, la clave, el grupo, el nombre, la descripción, lo de fábrica por
@@ -5795,10 +5820,12 @@ opción más de la integración, y que sin integración siga rigiendo lo de la a
   la de cada versión de ajustes aplicada (ADR-117), que ahora dice si trae permisos.
 - **En la app:** `permisos-app.ts` del dominio (leer, mezclar), `gobernableDesdeErp`,
   `PERMISOS_DEL_ERP` y `PERMISOS_DE_PLANILLA` en `libs/shared/src/permisos.ts`,
-  `PermisosAccesoService` y `LecturaController` en la API, y `permisos-config.ts` en la
-  web.
+  `PermisosAccesoService`, `ErpAccesosService` (marcar afuera con el ERP rigiendo) y
+  `LecturaController` en la API, y `permisos-config.ts` en la web.
 - **Probado (2026-11-16)** contra la base de 8081 con un ERP simulado (cinco casos: el
   ERP no manda permisos; los define; guardar en la app mientras rige; bloque mal formado;
   el ERP devuelve el control o se apaga la casilla), más diez pruebas del dominio y el
   catálogo dentro de la prueba de la llave. La pantalla con el ERP rigiendo se revisó en
-  8083. Falta probarlo contra el ERP real, cuando exista su pantalla.
+  8083. Marcar afuera en los dos sentidos, el ERP caído o rechazando, encender con lo de
+  la app traído antes y apagar también pasan con el ERP simulado. Falta probarlo contra
+  el ERP real, cuando exista su pantalla.

@@ -12,6 +12,7 @@ import {
 } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { PermisosAccesoService } from '../auth/permisos-acceso.service';
+import { ErpAccesosService } from '../integraciones/erp-accesos.service';
 import type { SesionActual } from '../auth/auth.service';
 import { avisar, conPermisoRevisar } from './revisores';
 
@@ -72,6 +73,7 @@ export class CelularesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly acceso: PermisosAccesoService,
+    private readonly accesosErp: ErpAccesosService,
   ) {}
 
   /** El celular de esta sesion de la app y si puede marcar desde ahi. */
@@ -254,7 +256,8 @@ export class CelularesService {
       );
     if (x.id === u.id)
       throw new ForbiddenException('Tu permiso para marcar afuera lo cambia otra persona');
-    await this.acceso.fijarDeUsuario(x, 'marcas.fuera', habilitado);
+    // Si los permisos los define el ERP, se guarda alla y queda igual en los dos lados (ADR-119).
+    await this.accesosErp.fijarFuera(u, x, habilitado);
     const queda = (await this.acceso.efectivos(x)).includes('marcas.fuera');
     await this.prisma.client.auditoria.create({
       data: {

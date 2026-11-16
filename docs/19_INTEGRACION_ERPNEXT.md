@@ -575,6 +575,14 @@ Un bloque opcional más en la copia de ajustes (`integration_settings`).
   tiene candado se quedan en la app aunque vengan.
 - **El catálogo:** el ERP lo lee de `GET /api/v1/integracion/permisos/catalogo` con su
   llave (Fase 10) y guarda la última copia.
+- **Antes de encender:** el ERP trae lo que la app tiene hoy con
+  `GET /api/v1/integracion/permisos/actual` (misma forma del bloque), para que nadie gane
+  ni pierda nada ese día.
+- **Marcar fuera de la oficina** se cambia en los dos lados. Desde la app, con el ERP
+  rigiendo, se guarda en el ERP con
+  `rrhh.app_permissions.integration_set_app_permission` (`employee`, `key`, `value`
+  sí/no o `null` para volver a lo de su rol, `by`); el ERP responde `ok`, `changed` y
+  la `version` nueva. Si el ERP no responde, no cambia nada.
 - **En la app:** Configuración → Permisos muestra lo que rige, con esas filas de solo
   lectura y el aviso; Configuración → Integraciones dice si los permisos vienen del ERP.
 - **En el ERP:** RRHH › Configuración › «Permisos de la app de asistencia»: el

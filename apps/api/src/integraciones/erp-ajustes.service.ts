@@ -4,6 +4,7 @@ import type { Prisma } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { ErpnextCliente } from './erpnext.cliente';
 import { ErpDocumentosService } from './erp-documentos.service';
+import { PermisosAccesoService } from '../auth/permisos-acceso.service';
 import { CLAVE_AJUSTE_ERP, erpConfigurado, leerAjusteErp } from './ajuste-erp';
 import { CLAVE_COPIA_AJUSTES, CLAVE_ESTADO_AJUSTES, ajustesDesdeErp, leerCopiaAjustes, type CopiaAjustes, type EstadoAjustes } from './ajustes-copia';
 
@@ -28,6 +29,7 @@ export class ErpAjustesService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly erp: ErpnextCliente,
     private readonly documentos: ErpDocumentosService,
+    private readonly acceso: PermisosAccesoService,
   ) {}
 
   onModuleInit(): void {
@@ -80,7 +82,10 @@ export class ErpAjustesService implements OnModuleInit, OnModuleDestroy {
           const acusado = nueva ? await this.acusar(nueva, false, leido.error) : false;
           estado = { consultado, ok: false, version, error: `El ERP mandó algo que no se pudo leer: ${leido.error}`, acusado };
         } else {
+          // El ERP deja de definir los permisos: quien podia marcar afuera lo conserva en la app (ADR-119).
+          if (copia?.ajustes.permisosApp != null && leido.ajustes.permisosApp == null) await this.acceso.conservarFueraAlVolver(empresaId);
           await this.guardarCopia(empresaId, { ajustes: leido.ajustes, recibido: consultado });
+          this.acceso.invalidar(empresaId);
           // Cada version aplicada queda en Auditoria (como "Sistema"): que cambio de version y que traia.
           await this.prisma.client.auditoria.create({
             data: {

@@ -18,6 +18,7 @@ import { PermisosService } from '../permisos/permisos.service';
 import { AdelantosService } from '../adelantos/adelantos.service';
 import { VacacionesService } from '../vacaciones/vacaciones.service';
 import { MarcasFueraService } from '../movil/marcas-fuera.service';
+import { PermisosAccesoService } from '../auth/permisos-acceso.service';
 import { Alcance, CUALQUIER_ALCANCE, LlaveActual, LlaveGuard } from './llave.guard';
 import type { LlaveDelPedido } from './llaves.service';
 
@@ -178,6 +179,7 @@ export class LecturaController {
     private readonly adelantos: AdelantosService,
     private readonly vacaciones: VacacionesService,
     private readonly marcas: MarcasFueraService,
+    private readonly acceso: PermisosAccesoService,
   ) {}
 
   /** Que la llave vale y que puede leer: para la lista de chequeo del ERP. Sin datos de nadie. */
@@ -207,6 +209,20 @@ export class LecturaController {
         deFabrica: Object.fromEntries(ROLES.map((r) => [r, PERMISOS_POR_ROL[r].includes(p.clave)])),
       })),
     };
+  }
+
+  /**
+   * Lo que la app tiene guardado HOY como propio (lo que regiria si el ERP no
+   * definiera los permisos), en la forma del bloque `app_permissions`: cambios
+   * por rol y excepciones por codigo de empleado, solo diferencias con fabrica
+   * y solo claves del catalogo (ADR-119). El ERP lo trae antes de encender su
+   * interruptor; si no, ese dia todo volveria a fabrica. `sinVinculo` nombra a
+   * las cuentas con excepciones que todavia no estan vinculadas al ERP.
+   */
+  @Get('permisos/actual')
+  @Alcance('personal')
+  permisosActuales(@LlaveActual() llave: LlaveDelPedido) {
+    return this.acceso.enLaApp(llave.empresaId);
   }
 
   @Get('reportes')

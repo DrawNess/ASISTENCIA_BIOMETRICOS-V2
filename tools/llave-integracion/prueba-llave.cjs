@@ -98,7 +98,7 @@ function soloEstas(o, permitidas) { return Object.keys(o ?? {}).filter((k) => !p
   ver('catalogo de permisos: roles y permisos con su valor de fabrica', cat.estado === 200 && cat.j.roles.length === 4 && claves.length >= 25 && cat.j.permisos.every((p) => soloEstas(p, ['clave', 'grupo', 'etiqueta', 'descripcion', 'planilla', 'deFabrica']).length === 0 && cat.j.roles.every((r) => typeof p.deFabrica[r.clave] === 'boolean')), `${claves.length} permisos`);
   ver('catalogo de permisos: sin el grupo Sistema ni lo que tiene candado', cat.j?.permisos?.every((p) => p.grupo !== 'Sistema') && !claves.some((c) => ['permisos.aprobar', 'usuarios.gestionar', 'configuracion.gestionar', 'permisos.configurar', 'sueldos.ver', 'integraciones.gestionar', 'auditoria.ver'].includes(c)));
   ver('catalogo de permisos: marca los que cambian la planilla', cat.j?.permisos?.filter((p) => p.planilla).length >= 5 && cat.j.permisos.find((p) => p.clave === 'adelantos.aprobar')?.planilla === true && cat.j.permisos.find((p) => p.clave === 'tareas.equipo')?.planilla === false);
-  for (const [ruta, alcance] of [['/integracion/empleados', 'personal'], ['/integracion/adelantos', 'adelantos'], ['/integracion/vacaciones', 'vacaciones'], ['/integracion/marcas-fuera/1', 'marcas_celular'], ['/integracion/marcas-fuera/1/foto', 'marcas_celular'], ['/integracion/horarios/semanales', 'horarios'], ['/integracion/config/feriados', 'horarios']]) {
+  for (const [ruta, alcance] of [['/integracion/empleados', 'personal'], ['/integracion/permisos/actual', 'personal'], ['/integracion/adelantos', 'adelantos'], ['/integracion/vacaciones', 'vacaciones'], ['/integracion/marcas-fuera/1', 'marcas_celular'], ['/integracion/marcas-fuera/1/foto', 'marcas_celular'], ['/integracion/horarios/semanales', 'horarios'], ['/integracion/config/feriados', 'horarios']]) {
     const r = await con(ruta); ver(`403 sin el alcance ${alcance}: ${ruta}`, r.estado === 403, String(r.estado));
   }
 
@@ -138,6 +138,13 @@ function soloEstas(o, permitidas) { return Object.keys(o ?? {}).filter((k) => !p
   ver('reportes: rango invalido 400', (await con(`/integracion/reportes?desde=${H}&hasta=${D}`)).estado === 400 && (await con('/integracion/reportes')).estado === 400);
   ver('reportes: mas de 93 dias 400', (await con(`/integracion/reportes?desde=${dia(-120)}&hasta=${H}`)).estado === 400);
   ver('reportes: empleadoId raro 400', (await con(`/integracion/reportes?desde=${D}&hasta=${H}&empleadoId=1%20or%201=1`)).estado === 400);
+
+  // Lo que la app tiene hoy como propio, para que el ERP arranque igual (ADR-119).
+  const act = await con('/integracion/permisos/actual');
+  const delCatalogo = new Set(((await con('/integracion/permisos/catalogo')).j?.permisos ?? []).map((p) => p.clave));
+  const mapasAct = [...Object.values(act.j?.roles ?? {}), ...Object.values(act.j?.employees ?? {})];
+  ver('permisos de hoy en la app: roles, personas por codigo del ERP y quienes no tienen vinculo', act.estado === 200 && soloEstas(act.j, ['roles', 'employees', 'sinVinculo']).length === 0 && Array.isArray(act.j.sinVinculo) && Object.keys(act.j.roles).every((r) => ['trabajador', 'jefe_area', 'rrhh', 'admin'].includes(r)), `${Object.keys(act.j?.roles ?? {}).length} roles con cambios, ${Object.keys(act.j?.employees ?? {}).length} personas, ${act.j?.sinVinculo?.length} sin vinculo`);
+  ver('permisos de hoy en la app: solo claves del catalogo y valores si/no', mapasAct.every((m) => Object.entries(m).every(([c, v]) => delCatalogo.has(c) && typeof v === 'boolean')));
 
   const emp = await con('/integracion/empleados');
   const empIn = await con('/integracion/empleados?inactivos=1');

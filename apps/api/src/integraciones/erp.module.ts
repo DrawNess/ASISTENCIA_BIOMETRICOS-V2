@@ -5,6 +5,7 @@ import { ErpMarcasService } from './erp-marcas.service';
 import { ErpnextCliente } from './erpnext.cliente';
 import { ErpAdelantosService } from './erp-adelantos.service';
 import { AvisosPlataService } from './avisos-plata.service';
+import { ErpAccesosService } from './erp-accesos.service';
 
 /**
  * Lo basico para hablar con el ERP: el cliente, la cola de envios (ADR-048),
@@ -21,8 +22,10 @@ import { AvisosPlataService } from './avisos-plata.service';
     ErpMarcasService,
     ErpAdelantosService,
     AvisosPlataService,
+    ErpAccesosService,
   ],
   exports: [
+    ErpAccesosService,
     ErpnextCliente,
     ErpColaService,
     ErpMarcasService,

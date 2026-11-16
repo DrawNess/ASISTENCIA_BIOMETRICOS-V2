@@ -125,6 +125,95 @@ export class PermisosAccesoService {
     this.invalidar(usuario.empresaId);
   }
 
+  /**
+   * Lo que la app tiene guardado hoy como propio (lo que rige con el ERP sin
+   * definir los permisos), en la misma forma del bloque que manda el ERP y
+   * solo de lo que el ERP puede definir (ADR-119). El ERP lo trae antes de
+   * encender su interruptor, para que nadie gane ni pierda nada ese dia.
+   */
+  async enLaApp(empresaId: number) {
+    const propios = await this.propios(empresaId);
+    const delErp = new Set<string>(PERMISOS_DEL_ERP);
+    const soloDelErp = (m: Partial<Record<PermisoClave, boolean>> | undefined): Record<string, boolean> =>
+      Object.fromEntries(Object.entries(m ?? {}).filter(([clave]) => delErp.has(clave)));
+    const roles: Record<string, Record<string, boolean>> = {};
+    for (const rol of ROLES) {
+      const cambios = soloDelErp(propios.roles[rol]);
+      if (Object.keys(cambios).length > 0) roles[rol] = cambios;
+    }
+    const ids = Object.keys(propios.usuarios).map(Number);
+    const cuentas = ids.length
+      ? await this.prisma.client.usuario.findMany({
+          where: { empresaId, activo: true, id: { in: ids } },
+          select: { id: true, nombreCompleto: true, email: true, erpEmpleado: true, empleado: { select: { erpVinculo: { select: { erpEmpleado: true } } } } },
+          orderBy: { id: 'asc' },
+        })
+      : [];
+    const employees: Record<string, Record<string, boolean>> = {};
+    const sinVinculo: Array<{ nombre: string; claves: string[] }> = [];
+    for (const c of cuentas) {
+      const cambios = soloDelErp(propios.usuarios[String(c.id)]);
+      if (Object.keys(cambios).length === 0) continue;
+      const codigo = c.empleado?.erpVinculo?.erpEmpleado ?? c.erpEmpleado;
+      if (codigo) employees[codigo] = { ...(employees[codigo] ?? {}), ...cambios };
+      else sinVinculo.push({ nombre: c.nombreCompleto?.trim() || c.email, claves: Object.keys(cambios) });
+    }
+    return { roles, employees, sinVinculo };
+  }
+
+  /**
+   * Antes de que el ERP deje de definir los permisos (apaga su interruptor, o
+   * la empresa apaga los ajustes de la integracion): copia a lo propio de la
+   * app quien puede marcar fuera de la oficina, para que nadie lo pierda al
+   * volver a regir lo de la app (ADR-119). Solo esa clave: lo demas vuelve a
+   * como la app lo tenia. Devuelve a cuantas cuentas les cambio lo guardado.
+   */
+  async conservarFueraAlVolver(empresaId: number): Promise<number> {
+    const clave: PermisoClave = 'marcas.fuera';
+    this.invalidar(empresaId);
+    if (!(await this.rigeElErp(empresaId))) return 0;
+    const [vigentes, propios, usuarios] = await Promise.all([
+      this.ajustes(empresaId),
+      this.propios(empresaId),
+      this.prisma.client.usuario.findMany({ where: { empresaId, activo: true }, select: { id: true, rol: true, canEditMarks: true } }),
+    ]);
+    const nuevo: AjustesPermisos = JSON.parse(JSON.stringify(propios));
+    let cambios = 0;
+    for (const u of usuarios) {
+      const id = String(u.id);
+      const suyas = { ...(nuevo.usuarios[id] ?? {}) };
+      const antes = suyas[clave];
+      delete suyas[clave];
+      const hoy = permisosEfectivos(u, vigentes).includes(clave);
+      const porSuRol = permisosEfectivos(u, { roles: nuevo.roles, usuarios: { [id]: suyas } }).includes(clave);
+      if (hoy !== porSuRol) suyas[clave] = hoy;
+      if (antes !== suyas[clave]) cambios++;
+      if (Object.keys(suyas).length > 0) nuevo.usuarios[id] = suyas;
+      else delete nuevo.usuarios[id];
+    }
+    if (cambios > 0) {
+      const valor = JSON.parse(JSON.stringify(nuevo));
+      await this.prisma.client.ajuste.upsert({
+        where: { empresaId_clave: { empresaId, clave: CLAVE_AJUSTE } },
+        create: { empresaId, clave: CLAVE_AJUSTE, valor },
+        update: { valor },
+      });
+      await this.prisma.client.auditoria.create({
+        data: {
+          empresaId,
+          usuarioId: null,
+          accion: 'permisos.conservar_fuera',
+          entidad: 'ajuste',
+          entidadId: CLAVE_AJUSTE,
+          antes: JSON.parse(JSON.stringify(propios)),
+          despues: valor,
+        },
+      });
+    }
+    this.invalidar(empresaId);
+    return cambios;
+  }
+
   /** Lo que ve la pantalla del admin: catalogo, fabrica, ajustes y la gente para excepciones. */
   async panel(empresaId: number) {
     this.invalidar(empresaId);

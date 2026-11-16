@@ -487,6 +487,16 @@ la Fase 11 (la pantalla del ERP lee el catálogo con la llave) y la casilla de a
 la integración prendida. Lo que la app tenía configurado no se borra: vuelve a regir si
 el ERP apaga su interruptor.
 
+- **Antes de encender el interruptor en el ERP,** traer ahí los permisos que la app
+  tiene hoy (su botón lee `permisos/actual` con la llave). Si se enciende con el bloque
+  vacío, todo vuelve a fábrica: se pierden los cambios por rol hechos en la app y nadie
+  queda habilitado para marcar afuera.
+- **Las cuentas sin vínculo** que la app tenga habilitadas para marcar afuera hay que
+  vincularlas antes: salen en `sinVinculo` y el ERP no puede guardarlas.
+- **El usuario de integración** necesita poder llamar a
+  `rrhh.app_permissions.integration_set_app_permission` (el rol que diga el ERP), para
+  que RR.HH. siga habilitando gente desde la pantalla Afuera.
+
 ## 4. Qué no se lleva a producción
 
 | Qué | Por qué no |

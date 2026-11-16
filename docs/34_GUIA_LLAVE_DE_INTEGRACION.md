@@ -30,6 +30,7 @@ Base: `/api/v1/integracion`. Los nombres son los de las rutas de la web.
 |---|---|---|---|
 | cualquiera | `estado` | — | `ok`, `llave` (nombre), `alcances`, `hora` |
 | cualquiera | `permisos/catalogo` | — | los permisos de la app que el ERP puede definir (ADR-119): `roles[]` y `permisos[]` con `clave`, `grupo`, `etiqueta`, `descripcion`, `planilla`, `deFabrica` |
+| `personal` | `permisos/actual` | — | lo que la app tiene guardado hoy como propio, en la forma del bloque del ERP: `roles`, `employees` (por código del ERP) y `sinVinculo` |
 | `asistencia` | `reportes` | `desde`, `hasta` (93 días como mucho), `empleadoId` opcional | `desde`, `hasta`, `empleados[]` con `dias[]` |
 | `personal` | `empleados` | `inactivos=1` opcional | `id`, `pin`, `nombre`, `activo`, `emailCorporativo`, `erpEmpleado`, `dispositivoHabitual.alias` |
 | `permisos` | `permisos/historial` | `eje`, `desde`, `hasta`, `estado`, `tipo`, `empleadoId` | las solicitudes de permiso y vacación; en `empleado`: `id`, `pin`, `emailCorporativo`, `nombre`, `sucursal` |
@@ -150,6 +151,8 @@ Qué comprueba:
   byte.
 - **Catálogo de permisos (ADR-119):** los cuatro roles y los permisos que el ERP puede
   definir, con lo de fábrica por rol; sin el grupo Sistema ni lo que tiene candado.
+- **Permisos de hoy en la app:** solo claves del catálogo, valores sí/no y personas por
+  código del ERP.
 - **Parámetros malos:** 400.
 - **Uso:** la pantalla muestra el último uso y la cantidad de pedidos.
 - **Límite:** de 315 pedidos seguidos pasan 300 y 15 reciben 429 con `Retry-After`; el

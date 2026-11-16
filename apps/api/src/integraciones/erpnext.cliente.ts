@@ -811,6 +811,25 @@ export class ErpnextCliente {
   }
 
   /**
+   * Le pide al ERP que guarde un permiso de la app para una persona (ADR-119):
+   * hoy solo «marcar fuera de la oficina», que se puede cambiar en los dos
+   * lados. El ERP es el dueño mientras define los permisos. Con si o no deja
+   * una excepcion de esa persona; con null la borra y vuelve a lo de su rol.
+   */
+  async fijarPermisoApp(empleado: string, clave: string, valor: boolean | null, por: string): Promise<{ cambio: boolean; version: string | null }> {
+    const r = await this.pedir<{ message?: { ok?: unknown; changed?: unknown; version?: unknown } }>(
+      '/api/method/gemmatex_inventory.rrhh.app_permissions.integration_set_app_permission',
+      undefined,
+      { metodo: 'POST', cuerpo: { employee: empleado, key: clave, value: valor, by: por.slice(0, 140) } },
+    );
+    const m = r.message;
+    if (!m || (m.ok !== true && m.ok !== 1)) {
+      throw new ErrorDelErp('El ERP respondió algo que no se pudo leer', null, false);
+    }
+    return { cambio: m.changed !== false && m.changed !== 0, version: typeof m.version === 'string' ? m.version : null };
+  }
+
+  /**
    * El archivo de un documento publicado para la app (ADR-117), con la misma
    * llave. Corta si pasa del tamano maximo: nunca se guarda en memoria mas de eso.
    */

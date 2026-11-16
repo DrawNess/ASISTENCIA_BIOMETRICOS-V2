@@ -14,6 +14,7 @@ import {
 } from '@asistencia/domain';
 import { Prisma } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
+import { PermisosAccesoService } from '../auth/permisos-acceso.service';
 import { AreasService } from '../config/areas.service';
 import { config } from '../config';
 import {
@@ -144,6 +145,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     private readonly vacacionesErp: ErpVacacionesService,
     private readonly control: ErpControlService,
     private readonly ajustesErp: ErpAjustesService,
+    private readonly acceso: PermisosAccesoService,
   ) {}
 
   onModuleInit(): void {
@@ -240,6 +242,8 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
         throw new BadRequestException(`La compañía «${compania}» no existe en el ERP. Hay: ${hay.join(', ') || 'ninguna'}`);
       }
     }
+    // Al apagar los ajustes (o toda la integracion) los permisos vuelven a la app: quien podia marcar afuera lo conserva (ADR-119).
+    if (previo.activa && previo.ajustes && !(nuevo.activa && nuevo.ajustes)) await this.acceso.conservarFueraAlVolver(u.empresaId);
     await this.prisma.client.ajuste.upsert({
       where: { empresaId_clave: { empresaId: u.empresaId, clave: CLAVE_AJUSTE_ERP } },
       create: { empresaId: u.empresaId, clave: CLAVE_AJUSTE_ERP, valor: { ...nuevo } },

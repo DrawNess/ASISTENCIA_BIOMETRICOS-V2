@@ -70,7 +70,8 @@ type Herencia = 'hereda' | 'si' | 'no';
           <div class="text-sm font-semibold"><i aria-hidden="true" class="pi pi-lock mr-1.5 text-xs"></i>Los permisos de Personal, Equipo y Toda la empresa se definen en el ERP</div>
           <p class="text-gx-muted mt-1 text-sm">
             Se cambian en el ERP, en {{ p.erp?.donde }}, y la app los toma sola en unos minutos. Acá se ven de solo lectura, con lo que rige hoy. El grupo Sistema se sigue
-            configurando en esta pantalla. Si el ERP deja de definirlos, vuelve a regir lo que la app tenía guardado.
+            configurando en esta pantalla. «Marcar fuera de la oficina» por persona también se puede cambiar desde Afuera: queda guardado en el ERP y se ve igual en los dos
+            lados. Si el ERP deja de definirlos, vuelve a regir lo que la app tenía guardado, y quien podía marcar afuera lo conserva.
           </p>
         </div>
       }
