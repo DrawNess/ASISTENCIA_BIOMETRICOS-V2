@@ -5,7 +5,7 @@
  */
 
 /** Version de las reglas. Sube cuando cambia una regla (doc 04 § 8). */
-export const MOTOR_VERSION = 2;
+export const MOTOR_VERSION = 3;
 
 /** 'HH:MM' o 'HH:MM:SS' */
 export type HoraLocal = string;
@@ -33,6 +33,11 @@ export interface ReglasDia {
   ventanaSalidaMin: number;
   /** usar el status del equipo (0=in/1=out) como pista de desempate. false = compat V1 */
   usarStatus?: boolean;
+  /**
+   * Sin entrada marcada, la primera marca del dia cuenta como la entrada aunque
+   * llegue fuera de su ventana (v3). Se prende por fecha: lo anterior no cambia.
+   */
+  primeraMarcaEsEntrada?: boolean;
 }
 
 export interface MarcaDia {
@@ -97,4 +102,8 @@ export interface DiaCalculado {
   /** multiplicador de pago que aplica a las extras de este dia (feriado = recargo) */
   recargo: number;
   revisar: boolean;
+  /** La entrada salio de la regla de la primera marca: llego fuera de la ventana de entrada. */
+  entradaTardia: boolean;
+  /** Personal de confianza ese dia (ADR-116): sin infracciones ni falta. */
+  exento: boolean;
 }

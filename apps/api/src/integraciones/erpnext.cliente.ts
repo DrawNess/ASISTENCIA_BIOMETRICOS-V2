@@ -780,6 +780,36 @@ export class ErpnextCliente {
     }
   }
 
+  /**
+   * Los ajustes de asistencia que se configuran en el ERP (ADR-116,
+   * `gemmatex_inventory.rrhh.attendance_schedules.integration_settings`). Con la
+   * version que la app ya tiene, el ERP responde `unchanged` si no cambio nada.
+   * null si ese ERP no tiene el metodo.
+   */
+  async ajustesAsistencia(versionConocida: string | null): Promise<Record<string, unknown> | null> {
+    try {
+      const r = await this.pedir<{ message: Record<string, unknown> | null }>(
+        '/api/method/gemmatex_inventory.rrhh.attendance_schedules.integration_settings',
+        versionConocida ? { known_version: versionConocida } : undefined,
+        undefined,
+        ESPERA_TANDA_MS,
+      );
+      return r.message ?? {};
+    } catch (e) {
+      if (sinMetodo(e)) return null;
+      throw e;
+    }
+  }
+
+  /** Le dice al ERP que la app aplico una version de los ajustes, o por que no pudo (ADR-116). */
+  async acusarAjustes(version: string, ok: boolean, detalle: string): Promise<void> {
+    await this.pedir(
+      '/api/method/gemmatex_inventory.rrhh.attendance_schedules.integration_settings_applied',
+      undefined,
+      { metodo: 'POST', cuerpo: { version, ok, detail: detalle.slice(0, 300) } },
+    );
+  }
+
   private async pedir<T>(
     ruta: string,
     params?: Record<string, string>,

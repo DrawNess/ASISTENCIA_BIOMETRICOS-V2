@@ -9,8 +9,10 @@ import {
   montoPorDias,
   planillaDesdeErp,
   propuestaSanciones,
+  reglasSancionDeErp,
   sancionesDelMes,
   type DiaParaSancion,
+  type ReglasSancion,
   type SancionMes,
   DIAS_MES_COMERCIAL,
   diasSinGoceMes30,
@@ -21,6 +23,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ReportesService } from '../reportes/reportes.service';
 import { config } from '../config';
 import { erpActivo, leerAjusteErp } from '../integraciones/ajuste-erp';
+import { ajustesVigentes } from '../integraciones/ajustes-copia';
 import { HorasExtraService } from '../horas-extra/horas-extra.service';
 import { ErpnextCliente, ErrorDelErp, type ValorDiaErp } from '../integraciones/erpnext.cliente';
 import { ErpAdelantosService } from '../integraciones/erp-adelantos.service';
@@ -129,6 +132,10 @@ export class DescuentosService {
     const { desde, hasta, ultimo, completo } = await this.periodo(empresaId, mes);
     const conErp = await erpActivo(this.prisma, empresaId);
     if (conErp) await this.adelantosErp.refrescar(empresaId);
+    // Las reglas de descuento que rigen el mes (ADR-116): las del ERP al ultimo dia del mes, o las del
+    // reglamento que trae la app. La escala es por minutos del mes, asi que rige una sola por mes.
+    const reglasErp = (await ajustesVigentes(this.prisma, empresaId))?.reglas(ultimo) ?? null;
+    const reglas: Partial<ReglasSancion> = reglasErp ? reglasSancionDeErp(reglasErp) : {};
     const [reporte, fichas, vinculos, filas, sinGoce, horasSinGoce, adelantosMandados] = await Promise.all([
       this.reportes.construir(empresaId, desde, hasta),
       this.prisma.client.empleadoFicha.findMany({ where: { empleado: { empresaId: empresaId } }, select: { empleadoId: true, fechaIngreso: true, cargo: true } }),
@@ -238,7 +245,8 @@ export class DescuentosService {
       const suspensiones = suspensionesDe.get(erpDe.get(e.empleadoId) ?? '') ?? [];
       const suspendido = (fecha: string) => suspensiones.some((x) => x.desde <= fecha && fecha <= x.hasta);
       const dias: DiaParaSancion[] = e.dias
-        .filter((d) => !desdeIngreso || d.fecha >= desdeIngreso)
+        // El personal de confianza no tiene atrasos ni faltas esos dias (ADR-116).
+        .filter((d) => (!desdeIngreso || d.fecha >= desdeIngreso) && !d.exento)
         .map((d) => {
           const entrada = d.asignaciones.find((a) => a.rol === 'entrada_jornada');
           return {
@@ -257,7 +265,7 @@ export class DescuentosService {
         });
       // Sin ninguna marca en el mes no se sanciona solo: puede ser alguien que no marca.
       const sinMarcas = e.dias.every((d) => d.nMarcas === 0);
-      const s: SancionMes = sancionesDelMes(sinMarcas ? [] : dias);
+      const s: SancionMes = sancionesDelMes(sinMarcas ? [] : dias, reglas);
       // `propuesta`: atrasos e inasistencias mandados para acordar en el ERP (ADR-112); el Additional Salary lo hace el ERP.
       const envioDe = (f: DescuentoMes | null) =>
         f
@@ -384,6 +392,8 @@ export class DescuentosService {
       completo,
       conErp,
       sinLeer,
+      /** Las reglas de descuento del ERP que rigen el mes (ADR-116); null = las del reglamento que trae la app. */
+      reglasErp,
       componentes: COMPONENTES_DESCUENTO,
       personas: personas.map((p) => ({ ...p, montos: montos?.get(p.empleadoId) ?? null })),
     };
@@ -454,7 +464,7 @@ export class DescuentosService {
         r.errores.push({ nombre: p.nombre, concepto, error: `La boleta de ${mes} ya está confirmada en el ERP (${cerrada}): no se le puede sumar ni quitar nada` });
       };
       let base: BaseDelDia | null = null;
-      if (conAcuerdo) await this.mandarPropuesta(u, p, mes, cerrada, r);
+      if (conAcuerdo) await this.mandarPropuesta(u, p, mes, cerrada, r, datos.reglasErp ? reglasSancionDeErp(datos.reglasErp) : {});
       else for (const c of ['atrasos', 'inasistencias'] as Sancion[]) {
         const dias = p[c].final;
         const clave = `${p.empleadoId}:${mes}:${c}:`;
@@ -719,10 +729,11 @@ export class DescuentosService {
     mes: string,
     cerrada: string | null,
     r: ResultadoMandar,
+    reglas: Partial<ReglasSancion> = {},
   ): Promise<void> {
     const erpEmpleado = p.erpEmpleado!;
     const [anio, mesNumero] = mes.split('-').map(Number) as [number, number];
-    const propuesta = propuestaSanciones(p.sancion, { atrasos: p.atrasos.final, inasistencias: p.inasistencias.final }, p.motivoAjuste);
+    const propuesta = propuestaSanciones(p.sancion, { atrasos: p.atrasos.final, inasistencias: p.inasistencias.final }, p.motivoAjuste, reglas);
     const huella = `E8:${JSON.stringify(propuesta)}`;
     const conceptos = ['atrasos', 'inasistencias'] as Sancion[];
     const clave = (c: Sancion) => `${p.empleadoId}:${mes}:${c}:`;

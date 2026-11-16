@@ -6,6 +6,7 @@ import { ocurrencias } from './recurrencia';
 import { AreasService } from '../config/areas.service';
 import { conFoto, USUARIO_CON_FOTO } from '../fichas/foto-perfil';
 import { PERMISO_VALE } from '../permisos/permiso-vale';
+import { feriadosDeLaEmpresa } from '../integraciones/ajustes-copia';
 
 /** Un item del calendario, listo para pintar (cualquiera de las capas). */
 export interface AgendaItem {
@@ -206,10 +207,7 @@ export class AgendaService {
       this.cumpleanos(u, desde, hasta),
       this.aniversarios(u, desde, hasta),
       this.bienvenidas(u, desde, hasta),
-      this.prisma.client.feriado.findMany({
-        where: { empresaId: u.empresaId, fecha: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${hasta}T23:59:59Z`) } },
-        select: { id: true, fecha: true, nombre: true },
-      }),
+      feriadosDeLaEmpresa(this.prisma, u.empresaId, { desde: new Date(`${desde}T00:00:00Z`), hasta: new Date(`${hasta}T23:59:59Z`) }),
     ]);
     const deFeriados: AgendaItem[] = feriados.map((f) => ({
       id: `feriado-${f.id}`,
@@ -348,10 +346,7 @@ export class AgendaService {
           anuncioId: true,
         },
       }),
-      db.feriado.findMany({
-        where: { empresaId: u.empresaId, fecha: { gte: desdeD, lte: hastaD } },
-        select: { id: true, fecha: true, nombre: true },
-      }),
+      feriadosDeLaEmpresa(this.prisma, u.empresaId, { desde: desdeD, hasta: hastaD }),
       u.empleadoId
         ? db.permiso.findMany({
             where: {

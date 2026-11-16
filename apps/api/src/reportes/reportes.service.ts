@@ -9,6 +9,7 @@ import {
   ventanaMedioDia,
   type Bloque,
   type DiaCalculado,
+  type IndiceAjustesErp,
   type MarcaDia,
   type PermisoDelDia,
   type ReglasDia,
@@ -19,6 +20,7 @@ import {
 import type { HorarioSemanal, HorarioSemanalDia, Turno, TurnoBloque } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { PERMISO_VALE } from '../permisos/permiso-vale';
+import { ajustesVigentes, leerAjusteMotor } from '../integraciones/ajustes-copia';
 
 type TurnoConBloques = Turno & { bloques: TurnoBloque[] };
 type HorarioCompleto = HorarioSemanal & {
@@ -79,6 +81,10 @@ export interface DiaReporte {
   /** Solo lo trabajado despues de la salida del horario (2026-10-20). */
   extrasSalidaHoras: number;
   revisar: boolean;
+  /** La entrada salio de la regla de la primera marca: llego fuera de la ventana de entrada (ADR-115). */
+  entradaTardia: boolean;
+  /** Personal de confianza ese dia (ADR-116): sin atrasos, faltas ni descuentos. */
+  exento: boolean;
 }
 
 export interface EmpleadoReporte {
@@ -203,10 +209,10 @@ export class ReportesService {
     max: string,
     modo: 'horario' | 'lunes_viernes',
   ): Promise<(empleadoId: number, fecha: string) => boolean> {
-    const { porId, ctx, feriados } = await this.horarios(empresaId, ids, min, max);
+    const { porId, ctx, feriadoDe } = await this.horarios(empresaId, ids, min, max);
     return (empleadoId, f) => {
       const emp = porId.get(empleadoId);
-      if (!emp || feriados.has(f)) return false;
+      if (!emp || feriadoDe(emp, f) !== null) return false;
       if (modo === 'lunes_viernes') return diaSemanaLunes0(f) < 5;
       return turnoDelDia(emp, f, ctx) !== null;
     };
@@ -222,9 +228,9 @@ export class ReportesService {
     empleadoId: number,
     fecha: string,
   ): Promise<{ turno: string | null; bloques: Bloque[]; feriado: string | null }> {
-    const { porId, ctx, feriados } = await this.horarios(empresaId, [empleadoId], fecha, fecha);
+    const { porId, ctx, feriadoDe } = await this.horarios(empresaId, [empleadoId], fecha, fecha);
     const emp = porId.get(empleadoId);
-    const feriado = feriados.get(fecha) ?? null;
+    const feriado = emp ? (feriadoDe(emp, fecha)?.nombre ?? null) : null;
     const turno = emp && feriado === null ? turnoDelDia(emp, fecha, ctx) : null;
     return {
       turno: turno?.nombre ?? null,
@@ -236,12 +242,13 @@ export class ReportesService {
   /** Los horarios de unas personas y los feriados entre `min` y `max`. */
   private async horarios(empresaId: number, ids: number[], min: string, max: string) {
     const db = this.prisma.client;
-    const [empleados, horarios, patrones, defaultHorario, feriados] = await Promise.all([
+    const [empleados, horarios, patrones, defaultHorario, feriados, erp] = await Promise.all([
       db.empleado.findMany({
         where: { id: { in: ids }, empresaId },
         include: {
           sucursal: true,
           dispositivoHabitual: { select: { horarioSemanalId: true } },
+          erpVinculo: { select: { erpEmpleado: true } },
           horarios: { where: { desde: { lte: new Date(`${max}T00:00:00Z`) } } },
         },
       }),
@@ -264,16 +271,18 @@ export class ReportesService {
           fecha: { gte: new Date(`${min}T00:00:00Z`), lte: new Date(`${max}T00:00:00Z`) },
         },
       }),
+      ajustesVigentes(this.prisma, empresaId),
     ]);
     const ctx: ContextoHorarios = {
       horarioPorId: new Map<number, HorarioCompleto>(horarios.map((h) => [h.id, h])),
       patronPorId: new Map(patrones.map((p) => [p.id, p])),
       defaultHorario,
+      erp,
     };
     return {
       porId: new Map(empleados.map((e) => [e.id, e])),
       ctx,
-      feriados: new Map(feriados.map((f) => [isoFecha(f.fecha), f.nombre])),
+      feriadoDe: feriadoPara(erp, new Map(feriados.map((f) => [isoFecha(f.fecha), { nombre: f.nombre, recargo: Number(f.recargo) }]))),
     };
   }
 
@@ -289,7 +298,7 @@ export class ReportesService {
   ): Promise<EmpleadoReporte[]> {
     const db = this.prisma.client;
 
-    const [empleados, horarios, patrones, defaultHorario, reglas, feriados, permisos] =
+    const [empleados, horarios, patrones, defaultHorario, reglas, feriados, permisos, erp, motor] =
       await Promise.all([
         db.empleado.findMany({
           where: {
@@ -320,6 +329,7 @@ export class ReportesService {
             sucursal: true,
             area: true,
             dispositivoHabitual: { select: { horarioSemanalId: true } },
+            erpVinculo: { select: { erpEmpleado: true } },
             ficha: { select: { fotoUrl: true, cargo: true } },
             horarios: { where: { desde: { lte: new Date(`${hasta}T00:00:00Z`) } } },
           },
@@ -354,12 +364,16 @@ export class ReportesService {
             fechaHasta: { gte: new Date(`${desde}T00:00:00Z`) },
           },
         }),
+        // Los ajustes que se configuran en el ERP (ADR-116), si esta empresa los toma de ahi.
+        ajustesVigentes(this.prisma, empresaId),
+        leerAjusteMotor(this.prisma, empresaId),
       ]);
 
     const horarioPorId = new Map<number, HorarioCompleto>(horarios.map((h) => [h.id, h]));
     const patronPorId = new Map(patrones.map((p) => [p.id, p]));
-    const feriadoPorFecha = new Map(
-      feriados.map((f) => [isoFecha(f.fecha), { nombre: f.nombre, recargo: Number(f.recargo) }]),
+    const feriadoDe = feriadoPara(
+      erp,
+      new Map(feriados.map((f) => [isoFecha(f.fecha), { nombre: f.nombre, recargo: Number(f.recargo) }])),
     );
     const fechas = rangoFechas(desde, hasta);
 
@@ -402,12 +416,13 @@ export class ReportesService {
       const marcasDelEmp = marcasEmp.get(emp.id) ?? [];
 
       for (const fecha of fechas) {
-        const turno = turnoDelDia(emp, fecha, { horarioPorId, patronPorId, defaultHorario });
+        const turno = turnoDelDia(emp, fecha, { horarioPorId, patronPorId, defaultHorario, erp });
+        const exento = erp?.exento(emp.erpVinculo?.erpEmpleado ?? null, fecha) ?? false;
 
-        const reglasDia = this.reglasDelDia(reglas, fecha, emp.id, emp.sucursalId);
+        const reglasDia = this.reglasDelDia(reglas, fecha, emp.id, emp.sucursalId, erp, motor.entradaTardiaDesde);
         const bloques = turno ? turno.bloques.map((b) => ({ inicio: b.horaInicio, fin: b.horaFin })) : [];
         const eventosTurno = turno ? eventosDeBloques(bloques, reglasDia) : [];
-        const feriadoInfo = feriadoPorFecha.get(fecha) ?? null;
+        const feriadoInfo = feriadoDe(emp, fecha);
         const feriadoNombre = feriadoInfo?.nombre ?? null;
         // Se guarda el permiso entero (no solo el booleano) para poder
         // etiquetar el dia en la ficha y linkear a la solicitud que lo respalda.
@@ -474,6 +489,7 @@ export class ReportesService {
           feriado: feriadoNombre !== null,
           permiso: conPermiso,
           recargo: feriadoInfo?.recargo ?? 1,
+          exento,
           marcas: marcasDia,
           reglas: reglasDia,
         });
@@ -520,6 +536,8 @@ export class ReportesService {
           extrasHoras: calc.extrasHoras,
           extrasSalidaHoras: calc.extrasSalidaHoras,
           revisar: calc.revisar,
+          entradaTardia: calc.entradaTardia,
+          exento: calc.exento,
         });
       }
 
@@ -559,7 +577,24 @@ export class ReportesService {
     fecha: string,
     empleadoId: number,
     sucursalId: number,
+    erp: IndiceAjustesErp | null,
+    entradaTardiaDesde: string | null,
   ): ReglasDia {
+    // La regla de la primera marca rige desde su fecha (ADR-115): lo anterior se calcula como antes.
+    const primeraMarcaEsEntrada = entradaTardiaDesde !== null && fecha >= entradaTardiaDesde;
+    // Con los ajustes en el ERP (ADR-116), la tolerancia es la suya, con su vigencia.
+    const delErp = erp?.tolerancia(fecha);
+    if (delErp) {
+      return {
+        toleranciaEntradaMin: delErp.entradaMin,
+        toleranciaAlmuerzoMin: delErp.almuerzoMin,
+        ventanaEntradaMin: delErp.ventanaEntradaMin,
+        ventanaAlmuerzoMin: delErp.ventanaAlmuerzoMin,
+        ventanaSalidaMin: delErp.ventanaSalidaMin,
+        usarStatus: false,
+        primeraMarcaEsEntrada,
+      };
+    }
     const aplica = (r: (typeof reglas)[number]): boolean => {
       if (r.vigenteDesde && isoFecha(r.vigenteDesde) > fecha) return false;
       if (r.vigenteHasta && isoFecha(r.vigenteHasta) < fecha) return false;
@@ -577,6 +612,7 @@ export class ReportesService {
       ventanaAlmuerzoMin: regla?.ventanaAlmuerzoMin ?? 90,
       ventanaSalidaMin: regla?.ventanaSalidaMin ?? 180,
       usarStatus: false, // se activa cuando RRHH lo valide en paralelo (F1 tardia)
+      primeraMarcaEsEntrada,
     };
   }
 }
@@ -592,6 +628,31 @@ interface EmpleadoConHorario {
   }>;
   dispositivoHabitual: { horarioSemanalId: number | null } | null;
   sucursal: { horarioSemanalId: number | null };
+  erpVinculo: { erpEmpleado: string | null } | null;
+}
+
+/** Lo que el calculo necesita del turno de un dia, venga de las tablas de la app o del ERP. */
+interface TurnoDia {
+  nombre: string;
+  bloques: Array<{ horaInicio: string; horaFin: string }>;
+}
+
+type FeriadoDia = { nombre: string; recargo: number };
+
+/**
+ * El feriado de un dia para una persona. Con los ajustes en el ERP (ADR-116)
+ * son los suyos, que pueden ser de una sola unidad (El Alto y La Paz no tienen
+ * los mismos); si no, la tabla de la app, que es de toda la empresa.
+ */
+function feriadoPara(
+  erp: IndiceAjustesErp | null,
+  deLaApp: Map<string, FeriadoDia>,
+): (emp: { erpVinculo: { erpEmpleado: string | null } | null }, fecha: string) => FeriadoDia | null {
+  if (!erp) return (_emp, fecha) => deLaApp.get(fecha) ?? null;
+  return (emp, fecha) => {
+    const f = erp.feriado(emp.erpVinculo?.erpEmpleado ?? null, fecha);
+    return f ? { nombre: f.nombre, recargo: f.recargo } : null;
+  };
 }
 
 interface ContextoHorarios {
@@ -601,6 +662,8 @@ interface ContextoHorarios {
     { largoDias: number; dias: Array<{ indice: number; turno: TurnoConBloques | null }> }
   >;
   defaultHorario: { id: number } | null;
+  /** Los ajustes del ERP, si esta empresa los toma de ahi (ADR-116). */
+  erp: IndiceAjustesErp | null;
 }
 
 /**
@@ -608,12 +671,21 @@ interface ContextoHorarios {
  * personal (semanal o patron rotativo) > equipo habitual > sucursal > empresa.
  * La usan el reporte y el calculo de vacaciones, para que "dia habil"
  * signifique lo mismo en los dos.
+ *
+ * Con los ajustes en el ERP (ADR-116), desde el primer tramo que el ERP le dio
+ * a la persona manda el ERP sobre toda la cadena; los dias anteriores siguen
+ * con la cadena, para que lo ya calculado no cambie.
  */
 function turnoDelDia(
   emp: EmpleadoConHorario,
   fecha: string,
   ctx: ContextoHorarios,
-): TurnoConBloques | null {
+): TurnoDia | null {
+  const delErp = ctx.erp?.horario(emp.erpVinculo?.erpEmpleado ?? null, fecha);
+  if (delErp) {
+    if (delErp.bloques.length === 0) return null;
+    return { nombre: delErp.nombre, bloques: delErp.bloques.map((b) => ({ horaInicio: b.inicio, horaFin: b.fin })) };
+  }
   const vigente = emp.horarios
     .filter((h) => isoFecha(h.desde) <= fecha && (!h.hasta || isoFecha(h.hasta) >= fecha))
     .sort((a, b) => isoFecha(b.desde).localeCompare(isoFecha(a.desde)))[0];

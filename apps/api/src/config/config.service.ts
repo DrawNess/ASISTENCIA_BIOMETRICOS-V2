@@ -3,6 +3,7 @@ import type { UsuarioSesion } from '@asistencia/shared';
 import { Prisma } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { AreasService } from './areas.service';
+import { exigirAjustesEnLaApp, vistaAjustes } from '../integraciones/ajustes-copia';
 
 export interface FeriadoInput {
   fecha: string;
@@ -34,6 +35,13 @@ export class ConfigService {
     private readonly areas: AreasService,
   ) {}
 
+  // ---------- Ajustes que se configuran en el ERP (ADR-116) ----------
+
+  /** Lo que rige segun el ERP: horarios, tolerancia, feriados y reglas, para verlos en Configuracion. */
+  ajustesErp(empresaId: number) {
+    return vistaAjustes(this.prisma, empresaId);
+  }
+
   // ---------- Feriados ----------
 
   feriados(empresaId: number) {
@@ -44,6 +52,7 @@ export class ConfigService {
   }
 
   async crearFeriado(u: UsuarioSesion, input: FeriadoInput) {
+    await exigirAjustesEnLaApp(this.prisma, u.empresaId, 'Los feriados');
     try {
       const feriado = await this.prisma.client.feriado.create({
         data: {
@@ -64,6 +73,7 @@ export class ConfigService {
   }
 
   async editarFeriado(u: UsuarioSesion, id: number, input: Partial<FeriadoInput>) {
+    await exigirAjustesEnLaApp(this.prisma, u.empresaId, 'Los feriados');
     const previo = await this.prisma.client.feriado.findFirst({
       where: { id, empresaId: u.empresaId },
     });
@@ -81,6 +91,7 @@ export class ConfigService {
   }
 
   async borrarFeriado(u: UsuarioSesion, id: number) {
+    await exigirAjustesEnLaApp(this.prisma, u.empresaId, 'Los feriados');
     const previo = await this.prisma.client.feriado.findFirst({
       where: { id, empresaId: u.empresaId },
     });
@@ -104,6 +115,7 @@ export class ConfigService {
   }
 
   async crearTolerancia(u: UsuarioSesion, input: ToleranciaInput) {
+    await exigirAjustesEnLaApp(this.prisma, u.empresaId, 'Las tolerancias');
     this.validarAmbito(input);
     await this.prisma.exigirDeLaEmpresa(u.empresaId, {
       sucursalId: input.ambito === 'sucursal' ? input.sucursalId : null,
@@ -117,6 +129,7 @@ export class ConfigService {
   }
 
   async editarTolerancia(u: UsuarioSesion, id: number, input: ToleranciaInput) {
+    await exigirAjustesEnLaApp(this.prisma, u.empresaId, 'Las tolerancias');
     this.validarAmbito(input);
     await this.prisma.exigirDeLaEmpresa(u.empresaId, {
       sucursalId: input.ambito === 'sucursal' ? input.sucursalId : null,
@@ -135,6 +148,7 @@ export class ConfigService {
   }
 
   async borrarTolerancia(u: UsuarioSesion, id: number) {
+    await exigirAjustesEnLaApp(this.prisma, u.empresaId, 'Las tolerancias');
     const previo = await this.prisma.client.reglaTolerancia.findFirst({
       where: { id, empresaId: u.empresaId, ambito: { not: 'empresa' } },
     });

@@ -28,6 +28,7 @@ import { ErpColaService, type TipoEnvio } from './erp-cola.service';
 import { ErpMarcasService } from './erp-marcas.service';
 import { ErpAsistenciaService } from './erp-asistencia.service';
 import { ErpDiarioService } from './erp-diario.service';
+import { ErpAjustesService } from './erp-ajustes.service';
 import { ErpPermisosService } from './erp-permisos.service';
 import { ErpVacacionesService } from './erp-vacaciones.service';
 import { ErpControlService } from './erp-control.service';
@@ -142,6 +143,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     private readonly permisosErp: ErpPermisosService,
     private readonly vacacionesErp: ErpVacacionesService,
     private readonly control: ErpControlService,
+    private readonly ajustesErp: ErpAjustesService,
   ) {}
 
   onModuleInit(): void {
@@ -188,6 +190,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       vacaciones: a.vacaciones,
       adelantos: a.adelantos,
       diario: a.diario,
+      ajustes: a.ajustes,
       ultimaAutomatica: (ultima?.valor ?? null) as
         | { cuando: string; ok: boolean; fichasCambiadas?: number; bajas?: number; error?: string }
         | null,
@@ -206,6 +209,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       vacaciones?: boolean;
       adelantos?: boolean;
       diario?: boolean;
+      ajustes?: boolean;
     },
   ) {
     const previo = await this.ajuste(u.empresaId);
@@ -219,6 +223,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       vacaciones: input.vacaciones ?? previo.vacaciones,
       adelantos: input.adelantos ?? previo.adelantos,
       diario: input.diario ?? previo.diario,
+      ajustes: input.ajustes ?? previo.ajustes,
     };
     if (nuevo.activa && !this.erp.configurado) {
       throw new BadRequestException('Falta la direccion o la clave del ERP en el servidor');
@@ -246,6 +251,8 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     if (nuevo.activa && nuevo.diario) void this.diario.tick();
     if (nuevo.activa && nuevo.permisos) void this.permisosErp.tick();
     if (nuevo.activa && nuevo.vacaciones) void this.vacacionesErp.tick();
+    // Al prender los ajustes del ERP se traen ya: sin copia la app seguiria con sus tablas.
+    if (nuevo.activa && nuevo.ajustes && !(previo.activa && previo.ajustes)) await this.ajustesErp.traer(u.empresaId);
     return this.estado(u.empresaId);
   }
 
@@ -855,6 +862,19 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     } catch (e) {
       this.log.error(`La actualizacion automatica no pudo correr: ${(e as Error).message}`);
     }
+  }
+
+  // ---------- ajustes de asistencia del ERP (ADR-116) ----------
+
+  resumenAjustes(u: UsuarioSesion) {
+    return this.ajustesErp.resumen(u.empresaId);
+  }
+
+  /** "Traer ahora": consulta el ERP sin esperar la vuelta de cada 5 minutos. */
+  async traerAjustes(u: UsuarioSesion) {
+    if (!(await this.ajuste(u.empresaId)).ajustes) throw new BadRequestException('Prende primero «Ajustes de asistencia desde el ERP»');
+    await this.ajustesErp.traer(u.empresaId);
+    return this.ajustesErp.resumen(u.empresaId);
   }
 
   // ---------- marcas al ERP (fase 2) ----------

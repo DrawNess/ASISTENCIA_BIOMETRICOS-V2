@@ -279,7 +279,8 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
           const marcas = [...d.asignaciones.map((a) => a.marca).filter((m): m is string => !!m), ...d.huerfanas];
           const a = asistenciaDelDia({
             fecha: d.fecha,
-            laborable: d.laborable,
+            // Al personal de confianza (ADR-116) no se le manda falta: sin marcas el dia no va; con marcas va sin atraso.
+            laborable: d.laborable && !d.exento,
             feriado: d.feriadoNombre !== null,
             // El medio dia tambien: su licencia (half_day) ya marca el dia en el ERP. El permiso
             // por horas no tiene licencia, asi que ese dia va como cualquier otro (ADR-096).

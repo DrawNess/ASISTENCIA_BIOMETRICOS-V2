@@ -1,0 +1,152 @@
+import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { leerAjustesErp, type AjustesErp } from '@asistencia/domain';
+import type { Prisma } from '@asistencia/db';
+import { PrismaService } from '../prisma/prisma.service';
+import { ErpnextCliente } from './erpnext.cliente';
+import { CLAVE_AJUSTE_ERP, erpConfigurado, leerAjusteErp } from './ajuste-erp';
+import { CLAVE_COPIA_AJUSTES, CLAVE_ESTADO_AJUSTES, ajustesDesdeErp, leerCopiaAjustes, type CopiaAjustes, type EstadoAjustes } from './ajustes-copia';
+
+/** Cada cuanto se le pregunta al ERP si cambio algo. Con la version conocida la respuesta es de una linea. */
+const CADA_MS = 5 * 60_000;
+
+/**
+ * Los ajustes de asistencia que se configuran en el ERP (ADR-116). La app le
+ * pregunta al ERP cada 5 minutos (y con el boton "Traer ahora") si hay una
+ * version nueva; si la hay y esta bien formada, la guarda como copia y le avisa
+ * al ERP que la aplico. Si viene mal, sigue con la copia anterior y le dice al
+ * ERP por que. El ERP no escribe nada en la app.
+ */
+@Injectable()
+export class ErpAjustesService implements OnModuleInit, OnModuleDestroy {
+  private readonly log = new Logger('ERPNext');
+  private temporizador: ReturnType<typeof setInterval> | null = null;
+  private primera: ReturnType<typeof setTimeout> | null = null;
+  private enCurso = false;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly erp: ErpnextCliente,
+  ) {}
+
+  onModuleInit(): void {
+    if (!erpConfigurado()) return;
+    this.primera = setTimeout(() => void this.tick(), 45_000);
+    this.temporizador = setInterval(() => void this.tick(), CADA_MS);
+  }
+
+  onModuleDestroy(): void {
+    if (this.primera) clearTimeout(this.primera);
+    if (this.temporizador) clearInterval(this.temporizador);
+  }
+
+  async tick(): Promise<void> {
+    if (this.enCurso) return;
+    this.enCurso = true;
+    try {
+      const empresas = await this.prisma.client.ajuste.findMany({ where: { clave: CLAVE_AJUSTE_ERP }, select: { empresaId: true } });
+      for (const { empresaId } of empresas) {
+        const a = await leerAjusteErp(this.prisma, empresaId);
+        if (a.activa && a.ajustes) await this.traer(empresaId);
+      }
+    } catch (e) {
+      this.log.error(`Los ajustes de asistencia no se pudieron consultar: ${(e as Error).message}`);
+    } finally {
+      this.enCurso = false;
+    }
+  }
+
+  /** Consulta el ERP y aplica la version nueva si la hay. Nunca lanza: lo que pasa queda en el estado. */
+  async traer(empresaId: number): Promise<EstadoAjustes> {
+    const copia = await leerCopiaAjustes(this.prisma, empresaId);
+    const previo = await this.ultimoEstado(empresaId);
+    const consultado = new Date().toISOString();
+    const version = copia?.ajustes.version ?? null;
+    let estado: EstadoAjustes;
+    try {
+      const r = await this.erp.ajustesAsistencia(version);
+      if (r === null) {
+        estado = { consultado, ok: false, version, error: 'Este ERP todavía no tiene los ajustes de asistencia', acusado: false };
+      } else if (r.unchanged === true) {
+        // Sin cambios. Si el acuse de esa version no habia llegado, se manda ahora.
+        const acusado = previo?.acusado && previo.version === version ? true : version ? await this.acusar(version, true, 'Aplicada') : false;
+        estado = { consultado, ok: true, version, error: null, acusado };
+      } else {
+        const leido = leerAjustesErp(r);
+        if (!leido.ok) {
+          const nueva = typeof r.version === 'string' ? r.version : '';
+          this.log.warn(`Los ajustes de asistencia del ERP no se aplicaron: ${leido.error}`);
+          const acusado = nueva ? await this.acusar(nueva, false, leido.error) : false;
+          estado = { consultado, ok: false, version, error: `El ERP mandó algo que no se pudo leer: ${leido.error}`, acusado };
+        } else {
+          await this.guardarCopia(empresaId, { ajustes: leido.ajustes, recibido: consultado });
+          this.log.log(`Ajustes de asistencia del ERP: version ${leido.ajustes.version} aplicada`);
+          const acusado = await this.acusar(leido.ajustes.version, true, resumenCorto(leido.ajustes));
+          estado = { consultado, ok: true, version: leido.ajustes.version, error: null, acusado };
+        }
+      }
+    } catch (e) {
+      estado = { consultado, ok: false, version, error: (e as Error).message, acusado: previo?.version === version ? (previo?.acusado ?? false) : false };
+      if (previo?.error !== estado.error) this.log.warn(`Ajustes de asistencia del ERP: ${estado.error}`);
+    }
+    await this.prisma.client.ajuste.upsert({
+      where: { empresaId_clave: { empresaId, clave: CLAVE_ESTADO_AJUSTES } },
+      create: { empresaId, clave: CLAVE_ESTADO_AJUSTES, valor: { ...estado } },
+      update: { valor: { ...estado } },
+    });
+    return estado;
+  }
+
+  private async acusar(version: string, ok: boolean, detalle: string): Promise<boolean> {
+    try {
+      await this.erp.acusarAjustes(version, ok, detalle);
+      return true;
+    } catch (e) {
+      // El acuse es un aviso para RR.HH. en el ERP: si no llega, se reintenta en la vuelta siguiente.
+      this.log.warn(`El ERP no recibio el acuse de los ajustes ${version}: ${(e as Error).message}`);
+      return false;
+    }
+  }
+
+  private async guardarCopia(empresaId: number, copia: CopiaAjustes): Promise<void> {
+    const valor = copia as unknown as Prisma.InputJsonObject;
+    await this.prisma.client.ajuste.upsert({
+      where: { empresaId_clave: { empresaId, clave: CLAVE_COPIA_AJUSTES } },
+      create: { empresaId, clave: CLAVE_COPIA_AJUSTES, valor },
+      update: { valor },
+    });
+  }
+
+  private async ultimoEstado(empresaId: number): Promise<EstadoAjustes | null> {
+    const fila = await this.prisma.client.ajuste.findUnique({ where: { empresaId_clave: { empresaId, clave: CLAVE_ESTADO_AJUSTES } } });
+    return (fila?.valor as unknown as EstadoAjustes | undefined) ?? null;
+  }
+
+  /** Lo que muestra la pantalla de la integracion: que version rige, desde cuando y como fue la ultima consulta. */
+  async resumen(empresaId: number) {
+    const [activo, copia, estado] = await Promise.all([ajustesDesdeErp(this.prisma, empresaId), leerCopiaAjustes(this.prisma, empresaId), this.ultimoEstado(empresaId)]);
+    return {
+      activo,
+      version: copia?.ajustes.version ?? null,
+      recibido: copia?.recibido ?? null,
+      generado: copia?.ajustes.generado ?? null,
+      cuenta: copia ? cuentaDe(copia.ajustes) : null,
+      ultimaConsulta: estado,
+    };
+  }
+}
+
+function cuentaDe(a: AjustesErp) {
+  return {
+    horarios: a.horarios.length,
+    personas: a.personas.filter((p) => p.activo).length,
+    conHorario: a.personas.filter((p) => p.activo && p.tramos.length > 0).length,
+    deConfianza: a.personas.filter((p) => p.activo && p.exento.some((t) => t.hasta === null)).length,
+    bancosDeHoras: a.personas.reduce((n, p) => n + p.banco.filter((b) => !b.anulado).length, 0),
+    feriados: a.feriados.length,
+  };
+}
+
+function resumenCorto(a: AjustesErp): string {
+  const c = cuentaDe(a);
+  return `${c.horarios} horarios, ${c.conHorario} personas con horario, ${c.feriados} feriados`;
+}

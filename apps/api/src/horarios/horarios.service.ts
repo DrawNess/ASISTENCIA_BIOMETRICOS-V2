@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
+import { exigirAjustesEnLaApp, vistaAjustesPersona } from '../integraciones/ajustes-copia';
 
 export interface BloqueInput {
   horaInicio: string;
@@ -67,6 +68,7 @@ export class HorariosService {
   }
 
   async crearTurno(u: UsuarioSesion, input: TurnoInput) {
+    await exigirAjustesEnLaApp(this.prisma, u.empresaId, 'Los turnos y los horarios');
     this.validarBloques(input.bloques);
     const turno = await this.prisma.client.turno.create({
       data: {
@@ -87,6 +89,7 @@ export class HorariosService {
   }
 
   async editarTurno(u: UsuarioSesion, id: number, input: TurnoInput) {
+    await exigirAjustesEnLaApp(this.prisma, u.empresaId, 'Los turnos y los horarios');
     this.validarBloques(input.bloques);
     const previo = await this.prisma.client.turno.findFirst({
       where: { id, empresaId: u.empresaId },
@@ -115,6 +118,7 @@ export class HorariosService {
   }
 
   async borrarTurno(u: UsuarioSesion, id: number) {
+    await exigirAjustesEnLaApp(this.prisma, u.empresaId, 'Los turnos y los horarios');
     const turno = await this.prisma.client.turno.findFirst({
       where: { id, empresaId: u.empresaId },
       include: { _count: { select: { horarioDias: true, patronDias: true, jornadas: true } } },
@@ -157,6 +161,7 @@ export class HorariosService {
   }
 
   async crearHorario(u: UsuarioSesion, input: HorarioInput) {
+    await exigirAjustesEnLaApp(this.prisma, u.empresaId, 'Los turnos y los horarios');
     await this.validarTurnosDeDias(
       u.empresaId,
       input.dias.map((d) => d.turnoId),
@@ -176,6 +181,7 @@ export class HorariosService {
   }
 
   async editarHorario(u: UsuarioSesion, id: number, input: HorarioInput) {
+    await exigirAjustesEnLaApp(this.prisma, u.empresaId, 'Los turnos y los horarios');
     const previo = await this.prisma.client.horarioSemanal.findFirst({
       where: { id, empresaId: u.empresaId },
     });
@@ -204,6 +210,7 @@ export class HorariosService {
    * asi el usuario nunca tiene que armar turnos a mano.
    */
   async guardarGrid(u: UsuarioSesion, id: number | null, input: HorarioGridInput) {
+    await exigirAjustesEnLaApp(this.prisma, u.empresaId, 'Los turnos y los horarios');
     const existentes = await this.prisma.client.turno.findMany({
       where: { empresaId: u.empresaId },
       include: { bloques: { orderBy: { orden: 'asc' } } },
@@ -230,6 +237,7 @@ export class HorariosService {
   }
 
   async marcarDefault(u: UsuarioSesion, id: number) {
+    await exigirAjustesEnLaApp(this.prisma, u.empresaId, 'Los turnos y los horarios');
     const horario = await this.prisma.client.horarioSemanal.findFirst({
       where: { id, empresaId: u.empresaId },
     });
@@ -246,6 +254,7 @@ export class HorariosService {
   }
 
   async borrarHorario(u: UsuarioSesion, id: number) {
+    await exigirAjustesEnLaApp(this.prisma, u.empresaId, 'Los turnos y los horarios');
     const horario = await this.prisma.client.horarioSemanal.findFirst({
       where: { id, empresaId: u.empresaId },
       include: {
@@ -281,6 +290,7 @@ export class HorariosService {
   }
 
   async crearPatron(u: UsuarioSesion, input: PatronInput) {
+    await exigirAjustesEnLaApp(this.prisma, u.empresaId, 'Los turnos y los horarios');
     if (input.dias.length < 1) throw new BadRequestException('El patron necesita al menos un dia');
     await this.validarTurnosDeDias(
       u.empresaId,
@@ -302,6 +312,7 @@ export class HorariosService {
   }
 
   async editarPatron(u: UsuarioSesion, id: number, input: PatronInput) {
+    await exigirAjustesEnLaApp(this.prisma, u.empresaId, 'Los turnos y los horarios');
     const previo = await this.prisma.client.patronRotativo.findFirst({
       where: { id, empresaId: u.empresaId },
     });
@@ -327,6 +338,7 @@ export class HorariosService {
   }
 
   async borrarPatron(u: UsuarioSesion, id: number) {
+    await exigirAjustesEnLaApp(this.prisma, u.empresaId, 'Los turnos y los horarios');
     const patron = await this.prisma.client.patronRotativo.findFirst({
       where: { id, empresaId: u.empresaId },
       include: { _count: { select: { empleadoHorarios: true } } },
@@ -342,6 +354,11 @@ export class HorariosService {
 
   // ---------- Asignacion por empleado ----------
 
+  /** El horario de la persona segun el ERP (ADR-116): sus tramos, si es de confianza y su banco de horas. */
+  delErp(empresaId: number, empleadoId: number) {
+    return vistaAjustesPersona(this.prisma, empresaId, empleadoId);
+  }
+
   asignaciones(empresaId: number, empleadoId: number) {
     return this.prisma.client.empleadoHorario.findMany({
       where: { empleadoId, empleado: { empresaId } },
@@ -354,6 +371,7 @@ export class HorariosService {
   }
 
   async asignar(u: UsuarioSesion, input: AsignacionInput) {
+    await exigirAjustesEnLaApp(this.prisma, u.empresaId, 'Los horarios de cada persona');
     const empleado = await this.prisma.client.empleado.findFirst({
       where: { id: input.empleadoId, empresaId: u.empresaId },
     });
@@ -408,6 +426,7 @@ export class HorariosService {
   }
 
   async quitarAsignacion(u: UsuarioSesion, id: number) {
+    await exigirAjustesEnLaApp(this.prisma, u.empresaId, 'Los horarios de cada persona');
     const asig = await this.prisma.client.empleadoHorario.findFirst({
       where: { id, empleado: { empresaId: u.empresaId } },
     });

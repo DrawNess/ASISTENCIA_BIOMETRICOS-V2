@@ -16,6 +16,7 @@ const configSchema = z.object({
   vacaciones: z.boolean().optional(),
   adelantos: z.boolean().optional(),
   diario: z.boolean().optional(),
+  ajustes: z.boolean().optional(),
 });
 
 const vinculoSchema = z.object({
@@ -141,6 +142,18 @@ export class IntegracionesController {
   @HttpCode(200)
   reintentarDiario(@UsuarioActual() u: UsuarioSesion) {
     return this.integraciones.reintentarDiario(u);
+  }
+
+  /** Los ajustes de asistencia que se configuran en el ERP (ADR-116): que version rige y como fue la ultima consulta. */
+  @Get('ajustes')
+  ajustes(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.resumenAjustes(u);
+  }
+
+  @Post('ajustes/traer')
+  @HttpCode(200)
+  traerAjustes(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.traerAjustes(u);
   }
 
   @Get('permisos')

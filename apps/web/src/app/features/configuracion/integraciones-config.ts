@@ -8,6 +8,7 @@ import { ButtonModule } from 'primeng/button';
 import { SelectModule } from 'primeng/select';
 import { CheckboxModule } from 'primeng/checkbox';
 import { ApiService } from '../../core/api.service';
+import { AjustesErpService } from '../../core/ajustes-erp.service';
 
 interface EstadoErp {
   configurado: boolean;
@@ -22,6 +23,8 @@ interface EstadoErp {
   vacaciones: boolean;
   adelantos: boolean;
   diario: boolean;
+  /** Los ajustes de asistencia se configuran en el ERP (ADR-116). */
+  ajustes: boolean;
   ultimaAutomatica: { cuando: string; ok: boolean; fichasCambiadas?: number; bajas?: number; error?: string } | null;
 }
 
@@ -134,6 +137,16 @@ interface MarcasErp {
     borradas: number;
     enCurso: boolean;
   };
+}
+
+/** GET /integraciones/erpnext/ajustes: los ajustes de asistencia que se configuran en el ERP (ADR-116). */
+interface AjustesErpResumen {
+  activo: boolean;
+  version: string | null;
+  recibido: string | null;
+  generado: string | null;
+  cuenta: { horarios: number; personas: number; conHorario: number; deConfianza: number; bancosDeHoras: number; feriados: number } | null;
+  ultimaConsulta: { consultado: string; ok: boolean; version: string | null; error: string | null; acusado: boolean } | null;
 }
 
 /** GET /integraciones/erpnext/diario: el control diario (contrato E8, ADR-107). */
@@ -314,6 +327,8 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly toast = inject(MessageService);
   private readonly confirmar = inject(ConfirmationService);
+  /** Para que las pestañas de horarios, feriados y tolerancias se enteren del cambio (ADR-116). */
+  private readonly ajustesErp = inject(AjustesErpService);
 
   readonly estado = signal<EstadoErp | null>(null);
   readonly prueba = signal<PruebaErp | null>(null);
@@ -353,6 +368,8 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     const t = this.asistencia()?.trabajador;
     return t && t.total ? Math.min(100, Math.round((t.hechas / t.total) * 100)) : 0;
   });
+  readonly ajustes = signal<AjustesErpResumen | null>(null);
+  readonly cargandoAjustes = signal(false);
   readonly diario = signal<DiarioErp | null>(null);
   readonly cargandoDiario = signal(false);
   private refrescoDiario: ReturnType<typeof setTimeout> | null = null;
@@ -432,6 +449,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
           this.cargarMarcas(),
           this.cargarAsistencia(),
           this.cargarDiario(),
+          this.cargarAjustes(),
           this.cargarPermisos(),
           this.cargarVacaciones(),
           this.cargarControl(),
@@ -467,6 +485,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     vacaciones?: boolean;
     adelantos?: boolean;
     diario?: boolean;
+    ajustes?: boolean;
   }): Promise<void> {
     this.guardando.set(true);
     try {
@@ -546,6 +565,16 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
       if (cambio.marcas !== undefined || cambio.activa !== undefined) await this.cargarMarcas();
       if (cambio.asistencia !== undefined || cambio.activa !== undefined) await this.cargarAsistencia();
       if (cambio.diario !== undefined || cambio.activa !== undefined) await this.cargarDiario();
+      if (cambio.ajustes !== undefined) {
+        this.toast.add({
+          severity: 'success',
+          summary: cambio.ajustes ? 'Ajustes de asistencia desde el ERP' : 'Ajustes de asistencia otra vez en la app',
+          detail: cambio.ajustes
+            ? 'Horarios, tolerancia, feriados y reglas se configuran en el ERP'
+            : 'Se vuelve a calcular con los horarios, la tolerancia y los feriados de la app',
+        });
+      }
+      if (cambio.ajustes !== undefined || cambio.activa !== undefined) await this.cargarAjustes();
       if (cambio.compania !== undefined) await this.cargar();
     } catch (e) {
       this.error(e, 'No se pudo guardar');
@@ -858,6 +887,47 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
       },
       reject: () => this.estado.update((e) => (e ? { ...e } : e)),
     });
+  }
+
+  // ---------- ajustes de asistencia desde el ERP (ADR-116) ----------
+
+  async cargarAjustes(): Promise<void> {
+    try {
+      this.ajustes.set(await this.api.get<AjustesErpResumen>('/integraciones/erpnext/ajustes'));
+      void this.ajustesErp.cargar(true);
+    } catch (e) {
+      this.error(e, 'No se pudo leer el estado de los ajustes de asistencia');
+    }
+  }
+
+  cambiarAjustes(prender: boolean): void {
+    this.confirmar.confirm({
+      header: prender ? 'Configurar la asistencia en el ERP' : 'Volver a configurar la asistencia en la app',
+      message: prender
+        ? 'Los horarios, a quién le toca cada uno, la tolerancia, los feriados, las reglas de descuento y el personal de confianza se toman del ERP desde la fecha que el ERP indique para cada persona. Lo anterior se sigue calculando como hasta ahora. En la app esas pantallas quedan de solo lectura.'
+        : 'La app vuelve a calcular con sus propios horarios, tolerancia y feriados, también los días que ya se calcularon con los del ERP. La copia de los ajustes del ERP se conserva.',
+      acceptLabel: prender ? 'Tomar del ERP' : 'Volver a la app',
+      rejectLabel: 'Cancelar',
+      accept: () => void this.guardar({ ajustes: prender }),
+      reject: () => this.estado.update((e) => (e ? { ...e } : e)),
+    });
+  }
+
+  async traerAjustes(): Promise<void> {
+    this.cargandoAjustes.set(true);
+    try {
+      const antes = this.ajustes()?.version ?? null;
+      const r = await this.api.post<AjustesErpResumen>('/integraciones/erpnext/ajustes/traer', {});
+      this.ajustes.set(r);
+      void this.ajustesErp.cargar(true);
+      const u = r.ultimaConsulta;
+      if (u && !u.ok) this.toast.add({ severity: 'error', summary: 'No se pudieron traer los ajustes', detail: u.error ?? undefined, life: 8000 });
+      else this.toast.add({ severity: 'success', summary: r.version !== antes ? 'Ajustes nuevos aplicados' : 'Sin cambios en el ERP' });
+    } catch (e) {
+      this.error(e, 'No se pudieron traer los ajustes');
+    } finally {
+      this.cargandoAjustes.set(false);
+    }
   }
 
   async reintentarDiario(): Promise<void> {

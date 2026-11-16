@@ -497,6 +497,23 @@ ERPNext)
   - si hace falta una autorización firmada del trabajador para los
     descuentos.
 
+### Fase 8 · Los ajustes de asistencia se configuran en el ERP (ADR-116, 2026-11-15)
+
+Es la única parte donde **la app lee una configuración** del ERP y el ERP no escribe.
+
+- **Lee:** `GET /api/method/gemmatex_inventory.rrhh.attendance_schedules.integration_settings?known_version=<v>`
+  (rol HR Manager). Sin cambios responde `{version, unchanged: true}`.
+- **Acusa:** `POST …attendance_schedules.integration_settings_applied {version, ok, detail}`.
+- **Trae:** `schedules` (7 días, bloques `start`/`end`), `employees` (`periods` ya
+  resueltos por persona, `exempt_periods`, `hour_bank` con `status`), `tolerance` y
+  `rules` (listas con `from`), `holidays` (con `units`).
+- **En la app:** `ErpAjustesService` (cada 5 minutos y "Traer ahora"), la copia en
+  `ajuste`, `turnoDelDia` y `reglasDelDia` de `ReportesService`, los descuentos y las
+  pantallas de solo lectura. Casilla `ajustes` de la integración.
+- **Probado** con un ERP simulado contra la base de dev (2026-11-16): lo anterior al
+  primer tramo no cambia, feriado de una unidad, confianza, banco de horas, respuesta mal
+  formada, ERP caído y vuelta atrás apagando la casilla.
+
 ## 6. Riesgos
 
 - **Validaciones de `gemmatex_inventory`:** no tocar `custom_gx_*`; el

@@ -5,6 +5,7 @@ import { textoDuracion } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { utc as utcRfc } from './recurrencia';
 import { PERMISO_VALE } from '../permisos/permiso-vale';
+import { feriadosDeLaEmpresa } from '../integraciones/ajustes-copia';
 
 const DIAS_ATRAS = 60;
 const DIAS_ADELANTE = 365;
@@ -103,10 +104,7 @@ export class IcsService {
         },
         select: { id: true, titulo: true, descripcion: true, fechaLimite: true, prioridad: true, actualizado: true },
       }),
-      db.feriado.findMany({
-        where: { empresaId: usuario.empresaId, fecha: { gte: desde, lte: hasta } },
-        select: { id: true, nombre: true, fecha: true },
-      }),
+      feriadosDeLaEmpresa(this.prisma, usuario.empresaId, { desde, hasta }),
       usuario.empleadoId
         ? db.permiso.findMany({
             where: {

@@ -76,6 +76,12 @@ export class ConfigController {
     private readonly acceso: PermisosAccesoService,
   ) {}
 
+  /** Los ajustes de asistencia que se configuran en el ERP (ADR-116), para verlos acá de solo lectura. */
+  @Get('ajustes-erp')
+  ajustesErp(@UsuarioActual() u: UsuarioSesion) {
+    return this.config.ajustesErp(u.empresaId);
+  }
+
   // Feriados
   @Get('feriados')
   feriados(@UsuarioActual() u: UsuarioSesion) {

@@ -25,26 +25,12 @@ export function diffMin(
 /**
  * Asignacion greedy por proximidad (V1 probado en produccion) + pista de
  * status opcional (mejora V2, doc 04 § 3): el status inclina, nunca descarta.
+ * Deja cada marca en el evento libre mas cercano dentro de su ventana.
  */
-export function asignarMarcas(
-  eventos: EventoEsperado[],
-  marcas: MarcaDia[],
-  reglas: ReglasDia,
-): { eventos: EventoAsignado[]; huerfanas: MarcaDia[] } {
-  const asignados: EventoAsignado[] = eventos.map((e) => ({
-    ...e,
-    marcaMin: null,
-    marcaHora: null,
-  }));
+function repartir(asignados: EventoAsignado[], ordenadas: MarcaDia[], reglas: ReglasDia): MarcaDia[] {
   const huerfanas: MarcaDia[] = [];
-
-  const ordenadas = [...marcas].sort(
-    (a, b) =>
-      horaAMin(a.hora) + (a.diaOffset ?? 0) * 1440 - (horaAMin(b.hora) + (b.diaOffset ?? 0) * 1440),
-  );
-
   for (const marca of ordenadas) {
-    const marcaMin = horaAMin(marca.hora) + (marca.diaOffset ?? 0) * 1440;
+    const marcaMin = minDeMarca(marca);
     let mejor: EventoAsignado | null = null;
     let mejorScore = Infinity;
     for (const evento of asignados) {
@@ -64,15 +50,53 @@ export function asignarMarcas(
         mejor = evento;
       }
     }
-    if (mejor) {
-      mejor.marcaMin = marcaMin;
-      mejor.marcaHora = minAHora(marcaMin % 1440);
-    } else {
-      huerfanas.push(marca);
+    if (mejor) poner(mejor, marcaMin);
+    else huerfanas.push(marca);
+  }
+  return huerfanas;
+}
+
+const minDeMarca = (m: MarcaDia): number => horaAMin(m.hora) + (m.diaOffset ?? 0) * 1440;
+
+function poner(evento: EventoAsignado, marcaMin: number): void {
+  evento.marcaMin = marcaMin;
+  evento.marcaHora = minAHora(marcaMin % 1440);
+}
+
+/**
+ * Reparte las marcas del dia entre los eventos del horario (doc 04 § 3).
+ *
+ * Con `primeraMarcaEsEntrada`: si despues del reparto nadie quedo en la entrada
+ * de la jornada, la primera marca del dia ES la entrada, por tarde que sea
+ * (quien llega cerca o despues del almuerzo caia en el descanso y el dia quedaba
+ * sin entrada y con 0 minutos de atraso). Las demas marcas se reparten de nuevo
+ * entre los eventos que quedan. No aplica si esa primera marca es de la hora de
+ * salida de la jornada o posterior: eso es una salida con la entrada sin marcar.
+ */
+export function asignarMarcas(
+  eventos: EventoEsperado[],
+  marcas: MarcaDia[],
+  reglas: ReglasDia,
+): { eventos: EventoAsignado[]; huerfanas: MarcaDia[]; entradaTardia: boolean } {
+  const limpios = (): EventoAsignado[] => eventos.map((e) => ({ ...e, marcaMin: null, marcaHora: null }));
+  const ordenadas = [...marcas].sort((a, b) => minDeMarca(a) - minDeMarca(b));
+
+  const asignados = limpios();
+  const huerfanas = repartir(asignados, ordenadas, reglas);
+
+  const primera = ordenadas[0];
+  const entrada = asignados.find((e) => e.rol === 'entrada_jornada');
+  if (reglas.primeraMarcaEsEntrada && primera && entrada && entrada.marcaMin === null) {
+    const primeraMin = minDeMarca(primera);
+    const salida = asignados.find((e) => e.rol === 'salida_jornada');
+    if (primeraMin > entrada.esperadoMin && (!salida || primeraMin < salida.esperadoMin)) {
+      const otra = limpios();
+      poner(otra.find((e) => e.rol === 'entrada_jornada')!, primeraMin);
+      return { eventos: otra, huerfanas: repartir(otra, ordenadas.slice(1), reglas), entradaTardia: true };
     }
   }
 
-  return { eventos: asignados, huerfanas };
+  return { eventos: asignados, huerfanas, entradaTardia: false };
 }
 
 export interface CalcularDiaInput {
@@ -90,6 +114,12 @@ export interface CalcularDiaInput {
   eventosSinPermiso?: EventoEsperado[];
   /** multiplicador de pago para las extras del dia (feriado trabajado). Default 1 */
   recargo?: number;
+  /**
+   * Personal de confianza ese dia (ADR-116): el horario se muestra y las marcas
+   * se asignan igual, pero no hay atraso, salida temprana, horas faltantes,
+   * falta ni dia para revisar.
+   */
+  exento?: boolean;
   marcas: MarcaDia[];
   reglas: ReglasDia;
 }
@@ -105,7 +135,7 @@ export function calcularDia(input: CalcularDiaInput): DiaCalculado {
   // Semantica V1 (verificada con fixture): la asignacion depende SOLO de que
   // el horario defina eventos — en feriado trabajado las marcas SI se asignan
   // y las horas se muestran; lo que se suprime son infracciones y falta.
-  const { eventos, huerfanas } = asignarMarcas(input.eventos, marcas, reglas);
+  const { eventos, huerfanas, entradaTardia } = asignarMarcas(input.eventos, marcas, reglas);
 
   const entrada = eventos.find((e) => e.rol === 'entrada_jornada') ?? null;
   const salida = eventos.find((e) => e.rol === 'salida_jornada') ?? null;
@@ -115,7 +145,8 @@ export function calcularDia(input: CalcularDiaInput): DiaCalculado {
   let saleTempranoAlmuerzoMin = 0;
   let regresoTardeAlmuerzoMin = 0;
 
-  if (laborable) {
+  const exento = input.exento === true;
+  if (laborable && !exento) {
     if (entrada?.marcaMin != null) {
       retrasoMin = diffMin(
         entrada.marcaMin,
@@ -189,7 +220,7 @@ export function calcularDia(input: CalcularDiaInput): DiaCalculado {
   const salidaEsp = eventosHorario.find((e) => e.rol === 'salida_jornada');
 
   let horasFaltantes = 0;
-  if (laborable && horasEsperadas > 0 && horasTrabajadas > 0) {
+  if (laborable && !exento && horasEsperadas > 0 && horasTrabajadas > 0) {
     horasFaltantes = round2(Math.max(0, horasEsperadas - horasTrabajadas));
   }
 
@@ -210,7 +241,7 @@ export function calcularDia(input: CalcularDiaInput): DiaCalculado {
   }
 
   const revisar =
-    laborable && !feriado && marcas.length >= 1 && (entrada === null || entrada.marcaMin === null);
+    laborable && !exento && !feriado && marcas.length >= 1 && (entrada === null || entrada.marcaMin === null);
 
   // El recargo solo tiene sentido en dias no laborables trabajados (feriado)
   const recargo = !laborable && feriado ? (input.recargo ?? 1) : 1;
@@ -232,6 +263,8 @@ export function calcularDia(input: CalcularDiaInput): DiaCalculado {
     extrasSalidaHoras,
     recargo,
     revisar,
+    entradaTardia,
+    exento,
   };
 }
 

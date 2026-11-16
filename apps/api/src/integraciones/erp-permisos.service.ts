@@ -19,6 +19,7 @@ import { config } from '../config';
 import { CLAVE_AJUSTE_ERP, erpConfigurado, leerAjusteErp } from './ajuste-erp';
 import { ErpAsistenciaService } from './erp-asistencia.service';
 import { ErpnextCliente, ErrorDelErp } from './erpnext.cliente';
+import { feriadosDeLaEmpresa } from './ajustes-copia';
 
 const CADA_MS = 5 * 60_000;
 const SOLO_LIBRES = 'Todos sus dias son libres o feriados en el ERP: no hace falta licencia';
@@ -152,7 +153,7 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
     }
 
     // Para saber si un permiso cae entero en dias libres o feriados (el ERP lo rechazaria).
-    const feriados = (await this.prisma.client.feriado.findMany({ where: { empresaId }, select: { fecha: true, nombre: true } })).map((f) => ({
+    const feriados = (await feriadosDeLaEmpresa(this.prisma, empresaId, {}, { soloDeTodos: true })).map((f) => ({
       fecha: f.fecha.toISOString().slice(0, 10),
       nombre: f.nombre,
     }));
@@ -362,7 +363,7 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
     // 2. Listas de feriados, una por ano y tipo: desde el ano de la primera marca
     //    o del primer permiso hasta el del ultimo permiso (o el actual).
     const [feriados, primeraMarca, rangoPermisos] = await Promise.all([
-      this.prisma.client.feriado.findMany({ where: { empresaId }, select: { fecha: true, nombre: true } }),
+      feriadosDeLaEmpresa(this.prisma, empresaId, {}, { soloDeTodos: true }),
       this.prisma.client.marcacion.aggregate({ where: { empresaId }, _min: { punchLocal: true } }),
       this.prisma.client.permiso.aggregate({ where: { empresaId, estado: 'aprobado' }, _min: { fechaDesde: true }, _max: { fechaHasta: true } }),
     ]);

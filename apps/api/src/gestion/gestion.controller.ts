@@ -21,6 +21,7 @@ import { Permiso, RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { AreasService } from '../config/areas.service';
+import { exigirAjustesEnLaApp } from '../integraciones/ajustes-copia';
 
 const empleadoPatch = z.object({
   nombre: z.string().trim().min(1).optional(),
@@ -410,6 +411,9 @@ export class GestionController {
       where: { id, empresaId: u.empresaId },
     });
     if (!previo) throw new NotFoundException();
+    if (data.horarioSemanalId !== undefined && data.horarioSemanalId !== previo.horarioSemanalId) {
+      await exigirAjustesEnLaApp(this.prisma, u.empresaId, 'Los horarios de cada sucursal');
+    }
     await this.prisma.exigirDeLaEmpresa(u.empresaId, { horarioSemanalId: data.horarioSemanalId });
     const patch: Record<string, unknown> = { ...data };
     if (data.codigo !== undefined) {
@@ -510,6 +514,9 @@ export class GestionController {
       where: { id, empresaId: u.empresaId },
     });
     if (!previo) throw new NotFoundException();
+    if (data.horarioSemanalId !== undefined && data.horarioSemanalId !== previo.horarioSemanalId) {
+      await exigirAjustesEnLaApp(this.prisma, u.empresaId, 'Los horarios de cada biométrico');
+    }
     await this.prisma.exigirDeLaEmpresa(u.empresaId, {
       sucursalId: data.sucursalId,
       horarioSemanalId: data.horarioSemanalId,

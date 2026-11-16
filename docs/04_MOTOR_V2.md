@@ -72,6 +72,11 @@ para cada marca (ascendente, aún libre):
   `status=0` (in), el bonus la inclina a entrada_almuerzo. Mejor que V1 sin
   romper el caso general.
 - Empates exactos: gana el evento más temprano (determinista, testeable).
+- **Primera marca = entrada (v3, ADR-115):** si después del reparto la entrada de la
+  jornada quedó sin marca, la primera marca del día pasa a ser la entrada (aunque esté
+  fuera de su ventana) y las demás se reparten de nuevo. No aplica si esa marca es de la
+  hora de salida o posterior. Se prende por fecha (`ajuste` `motor.entradaTardiaDesde`):
+  lo anterior no cambia.
 
 ## 4. Reglas del día (orden de aplicación)
 
@@ -154,6 +159,9 @@ móvil → `dispositivo.clock_offset_s`.
   guarda con qué versión se calculó (doc 03 §10).
 - Cambia una regla → bump de versión → recálculo lazy (o batch por CLI).
 - El motor es una función pura: mismos insumos, mismo resultado, siempre.
+- **v3 (2026-11-15):** primera marca = entrada (ADR-115) y personal de confianza
+  (`exento`, ADR-116). Las dos son insumos (`reglas.primeraMarcaEsEntrada`, `exento`): con
+  ellos apagados el resultado es el de la v2.
 
 ## 9. Matriz de tests del motor (mínimo antes de UI)
 

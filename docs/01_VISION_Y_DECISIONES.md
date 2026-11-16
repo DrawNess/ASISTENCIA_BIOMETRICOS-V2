@@ -5535,3 +5535,71 @@ abrir la app para saber qué días o qué horas.
 - El texto es el mismo en el push (`textos-aviso.ts`), la campana de la web (`avisos.ts`)
   y la de la app (`notificaciones_sheet.dart`). El push cambia apenas se despliega la API,
   para todas las versiones de la app; la campana de la app, desde la 2.12.
+
+## ADR-115 · Sin entrada marcada, la primera marca del día es la entrada (2026-11-15)
+
+**Contexto.** En Satélite "no marcaba tarde algunas fechas". El motor deja cada marca en el
+evento más cercano del horario (docs/04 § 3), sin regla de primera marca: quien llega cerca
+o después del almuerzo caía en la salida o el regreso del descanso, y el día quedaba con la
+entrada vacía, 0 minutos de atraso y "para revisar". Pasa en toda sucursal. En dev, con las
+marcas de Satélite de octubre: Sibylle el 06/10 (12:37) y el 21/10 (14:33), Yovaldo el
+29/10 (13:10).
+
+**Decisión.**
+- **Motor v3** (`asignarMarcas`, `libs/domain/src/motor/jornada.ts`): después del reparto
+  de siempre, si la entrada de la jornada quedó sin marca, la primera marca del día es la
+  entrada, por tarde que sea, y las demás se reparten de nuevo entre los eventos que
+  quedan. El día deja de ir "para revisar" y lleva `entradaTardia`.
+- **No aplica** si esa primera marca es de la hora de salida de la jornada o posterior:
+  eso es una salida con la entrada sin marcar, y sigue "para revisar". Tampoco si la
+  entrada ya tenía su marca, ni a quien llega antes de hora.
+- **Con el reglamento:** una entrada pasados los 30 minutos es media jornada de
+  inasistencia (ADR-061), así que esos días pasan de "revisar" a media jornada. RR.HH.
+  los ajusta en Descuentos si era una marca olvidada y no una llegada tarde.
+- **Rige desde una fecha por empresa** (tabla `ajuste`, clave `motor`,
+  `entradaTardiaDesde`): los días anteriores se calculan como antes, para no cambiar meses
+  que ya se mandaron a la planilla. Sin la fecha, apagado. En dev, desde el 2026-11-15
+  ("desde ahora, para pruebas"); la de producción se decide al desplegar.
+
+## ADR-116 · Los ajustes de asistencia se configuran en el ERP (2026-11-15)
+
+**Contexto.** RR.HH. quiere un solo lugar para decidir cómo se maneja la asistencia. Hasta
+ahora los horarios se cargaban en la app y el ERP escribía en ella por su API.
+
+**Decisión** (acordada con el ERP; primero solo en dev):
+- **El ERP es el dueño** de los horarios, a quién le toca cada uno (por persona, cargo,
+  unidad o empresa), el banco de horas, el personal de confianza, la tolerancia, los
+  feriados y las reglas de descuento. **El ERP ya no escribe en la app:** la app le
+  pregunta cada 5 minutos (y con "Traer ahora") a
+  `rrhh.attendance_schedules.integration_settings?known_version=`, y si hay una versión
+  nueva guarda una **copia** (tabla `ajuste`, `integracion.erpnext.ajustes.copia`) y le
+  avisa al ERP que la aplicó (`integration_settings_applied`). Con el ERP caído se sigue
+  calculando con la copia.
+- **Todo lleva fecha**, porque el cálculo es al vuelo: los tramos de horario de cada
+  persona son inmutables (el ERP cierra el vigente y abre otro), un horario publicado no
+  cambia de contenido (editarlo crea otro), y la tolerancia, las reglas y el personal de
+  confianza rigen desde su fecha. **Desde el primer tramo que el ERP le da a una persona,
+  manda el ERP sobre toda la cadena de la app** (propio, biométrico habitual, sucursal,
+  empresa); los días anteriores siguen con la cadena, así lo ya calculado no cambia.
+- **Banco de horas:** cambia las horas de los días pactados que se trabajan; no convierte
+  un descanso en día de trabajo. Uno anulado no cambia nada.
+- **Personal de confianza:** en sus tramos no hay atraso, salida temprana, horas
+  faltantes, falta, "para revisar" ni propuesta de descuento; sus marcas y sus horas se
+  siguen viendo. A la asistencia del ERP no se le manda falta.
+- **Feriados por unidad** (El Alto y La Paz no tienen los mismos): el día de cada persona,
+  sus días hábiles y sus descuentos usan los de toda la empresa y los de su unidad. La
+  agenda y el calendario de vacaciones colectivas los muestran con la unidad en el nombre;
+  el recargo de horas extra y las listas de feriados que van al ERP usan solo los de toda
+  la empresa.
+- **Reglas de descuento:** rige una por mes, la vigente al último día del mes (la escala
+  es por minutos del mes). La escala por omisión de marca y la de reincidencia que manda
+  el ERP se guardan sin aplicar: son sanciones nuevas, las decide el usuario.
+- **Una respuesta mal formada se rechaza entera** (una hora mal escrita, un tramo que
+  apunta a un horario que no vino): la app sigue con la copia anterior y se lo dice al ERP.
+- **En la app:** casilla "Tomar los ajustes de asistencia del ERP" en Configuración →
+  Integraciones (apagada de fábrica: sin ella nada cambia). Prendida, Turnos y horarios,
+  Feriados, Tolerancias y la pestaña Horario de cada persona muestran lo del ERP de solo
+  lectura, y la API rechaza editarlos (409).
+- **Sin migración:** la copia va en `ajuste` como JSON ya validado
+  (`libs/domain/src/integraciones/erp-ajustes.ts`); las tablas de horarios de la app
+  quedan como estaban, para las fechas anteriores y para volver atrás apagando la casilla.

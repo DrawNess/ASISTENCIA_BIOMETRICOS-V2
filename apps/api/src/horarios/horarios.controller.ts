@@ -163,6 +163,12 @@ export class HorariosController {
   ) {
     return this.h.asignaciones(u.empresaId, empleadoId);
   }
+  @Get('empleado/:empleadoId/erp') delErp(
+    @UsuarioActual() u: UsuarioSesion,
+    @Param('empleadoId', ParseIntPipe) empleadoId: number,
+  ) {
+    return this.h.delErp(u.empresaId, empleadoId);
+  }
   @Post('empleado') asignar(@UsuarioActual() u: UsuarioSesion, @Body() b: unknown) {
     return this.h.asignar(u, parse(asignacionSchema, b));
   }

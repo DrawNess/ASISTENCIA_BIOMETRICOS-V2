@@ -21,6 +21,8 @@ import { IntegracionesConfig } from './integraciones-config';
 import { UsoConfig } from './uso-config';
 import { FinanzasConfig } from './finanzas-config';
 import { Equipos } from '../equipos/equipos';
+import { AjustesErpVista } from './ajustes-erp-vista';
+import { AjustesErpService } from '../../core/ajustes-erp.service';
 
 @Component({
   selector: 'app-configuracion',
@@ -43,6 +45,7 @@ import { Equipos } from '../equipos/equipos';
     UsoConfig,
     FinanzasConfig,
     Equipos,
+    AjustesErpVista,
   ],
   template: `
     <div class="mb-6">
@@ -89,12 +92,34 @@ import { Equipos } from '../equipos/equipos';
         @if (verEquipos()) {
           <p-tabpanel value="biometricos"><app-equipos /></p-tabpanel>
         }
-        <p-tabpanel value="turnos"><app-turnos-horarios /></p-tabpanel>
+        <p-tabpanel value="turnos">
+          @if (ajustesErp.activo()) {
+            <app-ajustes-erp-vista seccion="horarios" />
+            <details class="mt-4">
+              <summary class="text-gx-muted cursor-pointer text-sm">Los turnos y horarios que tenía la app (valen para las fechas anteriores)</summary>
+              <div class="mt-3 opacity-70" inert><app-turnos-horarios /></div>
+            </details>
+          } @else {
+            <app-turnos-horarios />
+          }
+        </p-tabpanel>
         <p-tabpanel value="areas"><app-areas-config /></p-tabpanel>
         <p-tabpanel value="cargos"><app-cargos-config /></p-tabpanel>
         <p-tabpanel value="flujo"><app-flujo-permisos /></p-tabpanel>
-        <p-tabpanel value="feriados"><app-feriados-config /></p-tabpanel>
-        <p-tabpanel value="tolerancias"><app-tolerancias-config /></p-tabpanel>
+        <p-tabpanel value="feriados">
+          @if (ajustesErp.activo()) {
+            <app-ajustes-erp-vista seccion="feriados" />
+          } @else {
+            <app-feriados-config />
+          }
+        </p-tabpanel>
+        <p-tabpanel value="tolerancias">
+          @if (ajustesErp.activo()) {
+            <app-ajustes-erp-vista seccion="tolerancias" />
+          } @else {
+            <app-tolerancias-config />
+          }
+        </p-tabpanel>
         <p-tabpanel value="horas-extra"><app-horas-extra-config /></p-tabpanel>
         @if (verFinanzas()) {
           <p-tabpanel value="finanzas"><app-finanzas-config /></p-tabpanel>
@@ -112,6 +137,8 @@ import { Equipos } from '../equipos/equipos';
 })
 export class Configuracion {
   protected readonly tabs = inject(ConfiguracionTabs);
+  /** Con los ajustes de asistencia en el ERP (ADR-116), esas pestañas se ven de solo lectura. */
+  protected readonly ajustesErp = inject(AjustesErpService);
   private readonly auth = inject(AuthService);
   /** Conectar con el ERP es solo para quien gestiona las integraciones (ADR-047). */
   protected readonly verIntegraciones = computed(() => this.auth.tiene('integraciones.gestionar'));
@@ -129,6 +156,7 @@ export class Configuracion {
     // el efecto la lleva a la URL.
     const ruta = inject(ActivatedRoute);
     const router = inject(Router);
+    void this.ajustesErp.cargar(true);
     ruta.queryParamMap.pipe(takeUntilDestroyed()).subscribe((q) => this.tabs.ir(q.get('tab') ?? undefined));
     effect(() => {
       const tab = this.tabs.activa();

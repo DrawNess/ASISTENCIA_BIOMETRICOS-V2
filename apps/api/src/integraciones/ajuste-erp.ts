@@ -25,6 +25,12 @@ export interface AjusteErp {
   adelantos: boolean;
   /** Mandar el control diario al ERP: cada dia con sus marcas (contrato E8, ADR-107). */
   diario: boolean;
+  /**
+   * Los ajustes de asistencia se configuran en el ERP (ADR-116): horarios, a quien le toca cada
+   * uno, tolerancia, feriados, reglas de descuento y personal de confianza. La app los lee,
+   * guarda una copia y sus pantallas de esos ajustes quedan de solo lectura.
+   */
+  ajustes: boolean;
 }
 
 /** Hay direccion y clave del ERP en el servidor. */
@@ -47,6 +53,7 @@ export async function leerAjusteErp(prisma: PrismaService, empresaId: number): P
     vacaciones: v.vacaciones === true,
     adelantos: v.adelantos === true,
     diario: v.diario === true,
+    ajustes: v.ajustes === true,
   };
 }
 

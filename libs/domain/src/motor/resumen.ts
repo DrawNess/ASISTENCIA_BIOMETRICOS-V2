@@ -34,7 +34,7 @@ export interface PermisoDelDia {
   permisoHoras?: number;
 }
 
-/** Agregados del periodo (docs/04 § 6). Un dia con permiso NO cuenta falta. */
+/** Agregados del periodo (docs/04 § 6). Un dia con permiso NO cuenta falta, ni el de personal de confianza (ADR-116). */
 export function resumirPeriodo(dias: Array<DiaCalculado & PermisoDelDia>): ResumenPeriodo {
   const r: ResumenPeriodo = {
     diasLaborables: 0,
@@ -64,7 +64,7 @@ export function resumirPeriodo(dias: Array<DiaCalculado & PermisoDelDia>): Resum
     if (dia.laborable) {
       r.diasLaborables += 1;
       if (entradaMarcada) r.diasConMarca += 1;
-      else if (!dia.permiso) r.faltas += 1;
+      else if (!dia.permiso && !dia.exento) r.faltas += 1;
       r.extrasLaborables += dia.extrasHoras;
     } else {
       r.extrasFestivos += dia.extrasHoras;

@@ -168,3 +168,105 @@ describe('marcas huerfanas', () => {
     expect(dia.huerfanas).toEqual(['03:00:00']);
   });
 });
+
+describe('la primera marca cuenta como entrada (motor v3)', () => {
+  const V3: ReglasDia = { ...REGLAS, primeraMarcaEsEntrada: true };
+  const SATELITE = [
+    { inicio: '09:10', fin: '13:00' },
+    { inicio: '13:30', fin: '18:30' },
+  ];
+  const dia = (bloques: typeof SATELITE, horas: string[], reglas: ReglasDia) =>
+    calcularDia({
+      eventos: eventosDeBloques(bloques, reglas),
+      laborable: true,
+      feriado: false,
+      marcas: horas.map((hora) => ({ hora })),
+      reglas,
+    });
+  const marcaDe = (d: ReturnType<typeof dia>, rol: string) => d.eventos.find((e) => e.rol === rol)?.marcaHora ?? null;
+
+  it('sin la regla, quien llega 11:46 queda sin entrada y con 0 de atraso', () => {
+    const d = dia(SATELITE, ['11:46:00', '13:00:00', '13:30:00', '18:30:00'], REGLAS);
+    expect(marcaDe(d, 'entrada_jornada')).toBeNull();
+    expect(d.retrasoMin).toBe(0);
+    expect(d.revisar).toBe(true);
+    expect(d.entradaTardia).toBe(false);
+  });
+
+  it('llega 11:46 y marca todo lo demas: la entrada es 11:46 y el resto cae en su lugar', () => {
+    const d = dia(SATELITE, ['11:46:00', '13:00:00', '13:30:00', '18:30:00'], V3);
+    expect(marcaDe(d, 'entrada_jornada')).toBe('11:46:00');
+    expect(marcaDe(d, 'salida_descanso')).toBe('13:00:00');
+    expect(marcaDe(d, 'entrada_descanso')).toBe('13:30:00');
+    expect(marcaDe(d, 'salida_jornada')).toBe('18:30:00');
+    expect(d.huerfanas).toEqual([]);
+    expect(d.retrasoMin).toBe(151); // 156 tarde menos 5 de tolerancia
+    expect(d.revisar).toBe(false);
+    expect(d.entradaTardia).toBe(true);
+  });
+
+  it('llega despues del almuerzo, fuera de la ventana de entrada (14:33)', () => {
+    const d = dia(SATELITE, ['14:33:00', '18:31:00'], V3);
+    expect(marcaDe(d, 'entrada_jornada')).toBe('14:33:00');
+    expect(marcaDe(d, 'salida_jornada')).toBe('18:31:00');
+    expect(d.retrasoMin).toBe(318);
+    expect(d.entradaTardia).toBe(true);
+  });
+
+  it('una sola marca a media manana es la entrada', () => {
+    const d = dia(SATELITE, ['12:37:00'], V3);
+    expect(marcaDe(d, 'entrada_jornada')).toBe('12:37:00');
+    expect(marcaDe(d, 'salida_descanso')).toBeNull();
+    expect(d.horasTrabajadas).toBe(0);
+  });
+
+  it('sabado corrido: llega 11:46 y sale 13:00', () => {
+    const d = dia([{ inicio: '09:10', fin: '13:00' }], ['11:46:00', '13:00:00'], V3);
+    expect(marcaDe(d, 'entrada_jornada')).toBe('11:46:00');
+    expect(marcaDe(d, 'salida_jornada')).toBe('13:00:00');
+    expect(d.huerfanas).toEqual([]);
+  });
+
+  it('una marca a la hora de salida o despues sigue siendo una salida: el dia va a revisar', () => {
+    const d = dia([{ inicio: '09:10', fin: '13:00' }], ['13:00:00'], V3);
+    expect(marcaDe(d, 'entrada_jornada')).toBeNull();
+    expect(marcaDe(d, 'salida_jornada')).toBe('13:00:00');
+    expect(d.revisar).toBe(true);
+    expect(d.entradaTardia).toBe(false);
+  });
+
+  it('con la entrada marcada a su hora la regla no toca nada', () => {
+    const con = dia(SATELITE, ['09:08:00', '13:02:00', '13:29:00', '18:35:00'], V3);
+    const sin = dia(SATELITE, ['09:08:00', '13:02:00', '13:29:00', '18:35:00'], REGLAS);
+    expect(con).toEqual(sin);
+  });
+
+  it('llegar antes de la hora no es una entrada tardia', () => {
+    const d = dia(SATELITE, ['05:30:00', '18:30:00'], V3);
+    expect(d.entradaTardia).toBe(false);
+  });
+});
+
+describe('personal de confianza (ADR-116)', () => {
+  const eventos = eventosDeSlots(SLOTS_V1, REGLAS);
+  const base = { eventos, laborable: true, feriado: false, reglas: REGLAS };
+
+  it('llega tarde y se va temprano: se ven las marcas y las horas, sin infracciones', () => {
+    const d = calcularDia({ ...base, exento: true, marcas: [{ hora: '10:00:00' }, { hora: '16:00:00' }] });
+    expect(d.eventos.find((e) => e.rol === 'entrada_jornada')?.marcaHora).toBe('10:00:00');
+    expect(d.horasTrabajadas).toBe(6);
+    expect(d.retrasoMin).toBe(0);
+    expect(d.saleTempranoMin).toBe(0);
+    expect(d.horasFaltantes).toBe(0);
+    expect(d.revisar).toBe(false);
+    expect(d.exento).toBe(true);
+  });
+
+  it('sin marcas no cuenta falta; a los demas si', () => {
+    const exento = calcularDia({ ...base, exento: true, marcas: [] });
+    const comun = calcularDia({ ...base, marcas: [] });
+    expect(resumirPeriodo([exento]).faltas).toBe(0);
+    expect(resumirPeriodo([exento]).diasLaborables).toBe(1);
+    expect(resumirPeriodo([comun]).faltas).toBe(1);
+  });
+});

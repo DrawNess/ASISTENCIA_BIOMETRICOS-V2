@@ -26,6 +26,7 @@ import { AreasService } from '../config/areas.service';
 import { ErpnextCliente } from '../integraciones/erpnext.cliente';
 import { erpActivo } from '../integraciones/ajuste-erp';
 import { FICHA_FOTO, fotoDeEmpleado } from '../fichas/foto-perfil';
+import { feriadosDeLaEmpresa } from '../integraciones/ajustes-copia';
 
 /** Lo marcado de mas de un dia segun la regla: solo despues de la salida, o todo lo que pase de la jornada. */
 const marcadasDe = (d: DiaReporte, reglas: ReglasHorasExtra): number => (reglas.soloDespuesSalida ? d.extrasSalidaHoras : d.extrasHoras);
@@ -837,10 +838,13 @@ export class HorasExtraService {
   }
 
   private async recargosFeriado(empresaId: number, desde: string, hasta: string): Promise<Map<string, number>> {
-    const filas = await this.prisma.client.feriado.findMany({
-      where: { empresaId, fecha: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${hasta}T00:00:00Z`) } },
-      select: { fecha: true, recargo: true },
-    });
+    // Los de toda la empresa: el feriado de una sola unidad (ADR-116) no da recargo a quien no es de ahi.
+    const filas = await feriadosDeLaEmpresa(
+      this.prisma,
+      empresaId,
+      { desde: new Date(`${desde}T00:00:00Z`), hasta: new Date(`${hasta}T00:00:00Z`) },
+      { soloDeTodos: true },
+    );
     return new Map(filas.map((f) => [ISO(f.fecha), Number(f.recargo)]));
   }
 

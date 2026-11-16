@@ -24,6 +24,7 @@ import { erpActivo } from '../integraciones/ajuste-erp';
 import { ReportesService } from '../reportes/reportes.service';
 import { AreasService } from '../config/areas.service';
 import { PERMISO_VALE } from '../permisos/permiso-vale';
+import { feriadosDeLaEmpresa } from '../integraciones/ajustes-copia';
 
 /** Tipos de permiso que descuentan del saldo de vacacion. */
 export const TIPOS_QUE_DESCUENTAN: TipoPermiso[] = ['vacacion', 'a_cuenta_vacacion'];
@@ -1027,13 +1028,9 @@ export class VacacionesService {
       }),
       db.sucursal.findMany({ where: { empresaId: u.empresaId }, select: { id: true, codigo: true } }),
       // Para marcarlos en el calendario: del anio pasado al que viene.
-      db.feriado.findMany({
-        where: {
-          empresaId: u.empresaId,
-          fecha: { gte: new Date(`${Number(hoy.slice(0, 4)) - 1}-01-01T00:00:00Z`), lte: new Date(`${Number(hoy.slice(0, 4)) + 1}-12-31T00:00:00Z`) },
-        },
-        select: { fecha: true, nombre: true },
-        orderBy: { fecha: 'asc' },
+      feriadosDeLaEmpresa(this.prisma, u.empresaId, {
+        desde: new Date(`${Number(hoy.slice(0, 4)) - 1}-01-01T00:00:00Z`),
+        hasta: new Date(`${Number(hoy.slice(0, 4)) + 1}-12-31T00:00:00Z`),
       }),
     ]);
     const codigo = new Map(sucursales.map((x) => [x.id, x.codigo]));
