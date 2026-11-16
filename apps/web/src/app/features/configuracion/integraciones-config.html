@@ -1,1373 +1,1346 @@
-<!-- Configuracion → Integraciones: ERPNext (ADR-047 a 051). En el ERP se escribe el contacto, las marcas, los dias y las licencias. -->
+<!--
+  Configuracion → Integraciones: ERPNext (ADR-047 a 051, 116 a 119).
+  Los apartados van en la columna de la izquierda, agrupados por el sentido en
+  que viaja el dato, y a la derecha se ve uno solo (2026-11-16). Si el ERP no
+  responde se dice una vez, arriba.
+-->
 <p-confirmdialog />
 
-@let e = estado();
-<div class="flex flex-col gap-4">
-  <!-- ============ Conexion ============ -->
-  <section class="gx-card">
-    <div class="flex flex-wrap items-center gap-3">
-      <div class="min-w-0 flex-1">
-        <h2 class="flex items-center gap-2">
-          ERPNext
-          @if (e) {
-            @if (!e.configurado) {
-              <span class="bg-gx-border-soft text-gx-muted rounded px-2 py-0.5 text-xs font-bold">Sin configurar</span>
-            } @else if (e.activa) {
-              <span class="bg-gx-success/15 text-gx-success rounded px-2 py-0.5 text-xs font-bold">Prendida</span>
-            } @else {
-              <span class="bg-gx-border-soft text-gx-muted rounded px-2 py-0.5 text-xs font-bold">Apagada</span>
-            }
-          }
-        </h2>
-        <p class="text-gx-muted mt-1 text-sm">
-          Apagada, la app no llama al ERP y funciona sola. Prendida, lo que vino del ERP queda con candado en las fichas
-          y se cambia allá, y el contacto que se edita en la app se guarda también en el ERP.
-        </p>
-        @if (control(); as c) {
-          <p class="mt-1 text-xs" [class.text-gx-success]="c.ok" [class.text-gx-warn]="!c.ok">
-            Último control, {{ c.cuando | date: 'dd/MM HH:mm' }}: {{ c.ok ? 'todo coincide' : 'hay diferencias (sección 7)' }}
-          </p>
-        }
-      </div>
-      <p-button
-        label="Probar conexión"
-        icon="pi pi-bolt"
-        severity="secondary"
-        [outlined]="true"
-        [loading]="probando()"
-        [disabled]="!e?.configurado"
-        (onClick)="probar()"
-      />
-    </div>
-
-    @if (e && !e.configurado) {
-      <p class="border-gx-border-soft bg-gx-surface-soft mt-3 rounded-lg border p-3 text-sm">
-        Falta la dirección y la clave del ERP en el servidor (<code>ERP_URL</code>, <code>ERP_API_KEY</code>,
-        <code>ERP_API_SECRET</code>). La clave es de un usuario del ERP con rol de RR.HH., nunca un System Manager.
-      </p>
-    } @else if (e) {
-      <div class="mt-4 grid gap-3 sm:grid-cols-3">
-        <div class="flex flex-col gap-1">
-          <span class="text-gx-muted text-xs font-semibold">Servidor</span>
-          <span class="font-mono text-sm">{{ e.host }}</span>
+@if (estado(); as e) {
+  <div class="flex flex-col gap-4">
+    @if (aviso(); as av) {
+      <div class="ig-aviso" role="status">
+        <i class="ig-punto es-aviso" aria-hidden="true"></i>
+        <div class="min-w-56 flex-1">
+          <b>{{ av.titulo }}</b>
+          <p>{{ av.detalle }}</p>
         </div>
-        <label class="flex flex-col gap-1">
-          <span class="text-gx-muted text-xs font-semibold">Compañía del ERP</span>
-          @if (companias().length) {
-            <p-select
-              appendTo="body"
-              [options]="companias()"
-              [ngModel]="e.compania"
-              [disabled]="guardando()"
-              (ngModelChange)="guardar({ compania: $event })"
-              styleClass="w-full"
-            />
-          } @else {
-            <span class="text-sm font-semibold">
-              {{ e.compania ?? 'Sin elegir' }}
-              <span class="text-gx-muted font-normal">· "Probar conexión" para ver las demás</span>
-            </span>
-          }
-        </label>
-        <label class="flex items-center gap-2 self-end pb-1">
-          <p-checkbox
-            [binary]="true"
-            inputId="erp-activa"
-            [ngModel]="e.activa"
-            [disabled]="guardando() || !e.compania"
-            (ngModelChange)="guardar({ activa: $event })"
-          />
-          <span class="text-sm font-semibold">Integración prendida</span>
-        </label>
+        <p-button label="Probar conexión" icon="pi pi-bolt" severity="secondary" [outlined]="true" [loading]="probando()" (onClick)="probar()" />
       </div>
-      @if (prueba(); as p) {
-        <p class="text-gx-muted mt-3 text-sm" role="status">
-          Conectado como <b class="text-gx-ink">{{ p.usuario }}</b>
-          @if (p.companiaExiste) {
-            · {{ p.empleados }} empleados en {{ p.compania }} ({{ p.activos }} activos)
-          } @else if (p.compania) {
-            ·
-            <span class="text-gx-warn">
-              la compañía <b>{{ p.compania }}</b> no existe en el ERP: elige la correcta en «Compañía del ERP»
-            </span>
-          }
-        </p>
-      }
     }
-  </section>
 
-  @if (e?.configurado && e?.compania && companiaExiste()) {
-    <!-- ============ 1 · Emparejar personas ============ -->
-    <section class="gx-card">
-      <div class="flex flex-wrap items-center gap-3">
-        <div class="min-w-0 flex-1">
-          <h2>1 · Emparejar personas</h2>
-          <p class="text-gx-muted mt-1 text-sm">
-            Cada ficha (sucursal y PIN) va con su persona en el ERP. No hay un dato común: se sugiere por nombre y lo
-            confirma RR.HH. Varias fichas de una misma persona van al mismo empleado del ERP.
-          </p>
-        </div>
-        <p-button
-          label="Actualizar"
-          icon="pi pi-refresh"
-          severity="secondary"
-          [text]="true"
-          [loading]="cargandoPersonas()"
-          (onClick)="cargarPersonas()"
+    <div class="grid items-start gap-4 lg:grid-cols-[20.5rem_minmax(0,1fr)]">
+      <!-- ============ Los apartados ============ -->
+      <nav class="gx-card hidden p-2! lg:sticky lg:top-4 lg:block" aria-label="Apartados de la integración">
+        @for (g of grupos(); track g.titulo) {
+          <p class="ig-grupo">{{ g.titulo }}</p>
+          @for (a of g.items; track a.id) {
+            <button
+              type="button"
+              class="ig-item"
+              [class.es-activo]="actual() === a.id"
+              [attr.aria-current]="actual() === a.id ? 'page' : null"
+              (click)="irA(a.id)"
+            >
+              <span class="min-w-0 flex-1">
+                <b>{{ a.nombre }}</b>
+                <small [class.ig-av]="a.estado === 'aviso'" [class.ig-mal]="a.estado === 'mal'">{{ a.linea }}</small>
+              </span>
+              <i class="ig-punto" [class.es-ok]="a.estado === 'ok'" [class.es-aviso]="a.estado === 'aviso'" [class.es-mal]="a.estado === 'mal'" aria-hidden="true"></i>
+            </button>
+          }
+        }
+      </nav>
+      <!-- En pantallas angostas la columna es un selector. -->
+      <div class="lg:hidden">
+        <p-select
+          styleClass="w-full"
+          appendTo="body"
+          [options]="opcionesNav()"
+          [group]="true"
+          optionLabel="label"
+          optionValue="value"
+          [ngModel]="actual()"
+          (ngModelChange)="irA($event)"
+          ariaLabel="Apartado de la integración"
         />
       </div>
 
-      @if (personas(); as p) {
-        <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-          <span><b>{{ p.resumen.vinculadas }}</b> de {{ p.resumen.fichas }} fichas vinculadas</span>
-          <span class="text-gx-muted">{{ p.resumen.sugeridas }} con sugerencia</span>
-          <span class="text-gx-muted">{{ p.resumen.dudosas }} dudosas</span>
-          <span class="text-gx-muted">{{ p.resumen.sinPareja }} sin pareja</span>
-          <span class="text-gx-muted">{{ p.resumen.ignoradas }} no van al ERP</span>
-          <button type="button" class="text-gx-primary font-semibold" (click)="verSinFicha.set(!verSinFicha())">
-            {{ erpSinFicha().length }} del ERP sin ficha
-          </button>
-        </div>
+      <div class="min-w-0">
+        @switch (actual()) {
+          <!-- ============ Conexion ============ -->
+          @case ('conexion') {
+            <app-apartado-integracion
+              titulo="ERPNext"
+              resumen="A qué ERP está conectada la app y si la integración está prendida."
+              [como]="como.conexion"
+            >
+              <p-button
+                igAcciones
+                label="Probar conexión"
+                icon="pi pi-bolt"
+                severity="secondary"
+                [outlined]="true"
+                [loading]="probando()"
+                [disabled]="!e.configurado"
+                (onClick)="probar()"
+              />
 
-        @if (verSinFicha()) {
-          <ul class="border-gx-border-soft mt-2 flex flex-col gap-1 rounded-lg border p-3 text-sm">
-            @for (x of erpSinFicha(); track x.id) {
-              <li>
-                <b>{{ x.nombre }}</b>
-                <span class="text-gx-muted"> · {{ x.cargo ?? 'sin cargo' }} · {{ x.area ?? '—' }} · {{ x.id }}</span>
-              </li>
-            } @empty {
-              <li class="text-gx-muted">Todos los activos del ERP tienen al menos una ficha.</li>
-            }
-          </ul>
-        }
+              @if (e.configurado) {
+                <div igBarra class="ig-barra">
+                  <label>
+                    <app-interruptor [prendido]="e.activa" [disabled]="guardando() || !e.compania" (cambio)="guardar({ activa: $event })" />
+                    Integración prendida
+                  </label>
+                  <span class="flex-1"></span>
+                  <span class="ig-dato">{{ e.activa ? 'Cada apartado manda o trae lo que tenga prendido' : 'Apagada: la app funciona sola' }}</span>
+                </div>
+              }
 
-        <div class="mt-4 flex flex-wrap items-center gap-3">
-          <p-select
-            appendTo="body"
-            [options]="filtros"
-            optionLabel="label"
-            optionValue="value"
-            [ngModel]="filtro()"
-            (ngModelChange)="filtro.set($event)"
-            ariaLabel="Qué fichas mostrar"
-          />
-          <span class="flex-1"></span>
-          <p-button
-            [label]="'Confirmar ' + sugeridasVisibles().length + ' sugerencias'"
-            icon="pi pi-check"
-            [disabled]="!sugeridasVisibles().length"
-            (onClick)="confirmarSugeridas()"
-          />
-        </div>
-
-        <div class="mt-3 overflow-x-auto">
-          <table class="w-full text-sm">
-            <thead>
-              <tr class="text-gx-muted border-gx-border-soft border-b text-left text-xs">
-                <th class="py-2 pr-3 font-semibold">Ficha</th>
-                <th class="py-2 pr-3 font-semibold">En el ERP</th>
-                <th class="py-2 text-right font-semibold">Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (f of filas(); track f.empleadoId) {
-                @let s = f.sugerencia;
-                <tr class="border-gx-border-soft border-b align-top">
-                  <td class="py-2.5 pr-3">
-                    <div class="font-semibold">{{ f.nombre }}</div>
-                    <div class="text-gx-muted text-xs">
-                      {{ f.sucursal }}-{{ f.pin }} · {{ f.marcas }} marcas
-                      @if (!f.activo) {
-                        · <span class="text-gx-danger font-semibold">inactiva</span>
-                      }
-                    </div>
-                  </td>
-                  <td class="py-2.5 pr-3">
-                    @if (eligiendo() === f.empleadoId) {
+              @if (!e.configurado) {
+                <p class="text-sm">
+                  Falta la dirección y la clave del ERP en el servidor (<code>ERP_URL</code>, <code>ERP_API_KEY</code>,
+                  <code>ERP_API_SECRET</code>). La clave es de un usuario del ERP con rol de RR.HH., nunca un System Manager.
+                </p>
+              } @else {
+                <div class="grid gap-x-11 gap-y-4 sm:grid-cols-[auto_minmax(0,22rem)]">
+                  <div class="flex flex-col gap-1">
+                    <span class="text-gx-muted text-xs font-bold">Servidor</span>
+                    <span class="text-gx-navy font-mono text-sm font-semibold">{{ e.host }}</span>
+                  </div>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-gx-muted text-xs font-bold">Compañía del ERP</span>
+                    @if (companias().length) {
                       <p-select
                         appendTo="body"
-                        [options]="opcionesErp()"
-                        optionLabel="label"
-                        optionValue="value"
-                        [filter]="true"
-                        filterBy="label"
-                        placeholder="Buscar en el ERP"
-                        (onChange)="vincular(f, $event.value)"
-                        styleClass="w-full max-w-md"
-                        ariaLabel="Elegir la persona en el ERP"
+                        [options]="companias()"
+                        [ngModel]="e.compania"
+                        [disabled]="guardando()"
+                        (ngModelChange)="guardar({ compania: $event })"
+                        styleClass="w-full"
                       />
-                    } @else if (f.vinculo?.estado === 'vinculada' && f.vinculo?.erp; as v) {
-                      <div class="font-semibold">
-                        <i class="pi pi-link text-gx-success mr-1 text-xs" aria-hidden="true"></i>{{ v.nombre }}
-                      </div>
-                      <div class="text-gx-muted text-xs">
-                        {{ v.id }} · {{ v.cargo ?? 'sin cargo' }} · {{ v.area ?? '—' }}
-                        @if (v.estado !== 'Active') {
-                          · <span class="text-gx-danger font-semibold">{{ v.estado }}</span>
-                        }
-                      </div>
-                    } @else if (f.vinculo?.estado === 'ignorada') {
-                      <span class="text-gx-muted">No va al ERP</span>
-                    } @else if (s && s.estado === 'unica' && s.sugerido; as sug) {
-                      <div>
-                        {{ sug.nombre }}
-                        <span class="text-gx-warn text-xs font-semibold">
-                          sugerida{{ s.porDescarte ? ' (por descarte)' : '' }}
-                        </span>
-                      </div>
-                      <div class="text-gx-muted text-xs">
-                        {{ sug.id }} · {{ sug.cargo ?? 'sin cargo' }} · {{ sug.area ?? '—' }}
-                      </div>
-                    } @else if (s && s.estado === 'dudosa') {
-                      <div class="text-gx-warn text-xs font-semibold">Dudosa: elegir una</div>
-                      @for (c of s.candidatos; track c.id) {
-                        <button type="button" class="text-gx-primary block text-left text-xs font-semibold" (click)="vincular(f, c.id)">
-                          {{ c.nombre }} · {{ c.area ?? '—' }}
-                        </button>
-                      }
                     } @else {
-                      <span class="text-gx-muted">Sin pareja por nombre</span>
+                      <span class="text-gx-navy text-sm font-semibold">
+                        {{ e.compania ?? 'Sin elegir' }}
+                        <span class="text-gx-muted font-normal">· «Probar conexión» para ver las demás</span>
+                      </span>
                     }
-                  </td>
-                  <td class="py-2.5 text-right whitespace-nowrap">
-                    @if (eligiendo() === f.empleadoId) {
-                      <p-button label="Cancelar" size="small" severity="secondary" [text]="true" (onClick)="eligiendo.set(null)" />
-                    } @else {
-                      @if (!f.vinculo && s && s.estado === 'unica' && s.sugerido; as sug) {
-                        <p-button label="Confirmar" size="small" (onClick)="vincular(f, sug.id)" />
-                      }
-                      <p-button
-                        [label]="f.vinculo?.estado === 'vinculada' ? 'Cambiar' : 'Elegir'"
-                        size="small"
-                        severity="secondary"
-                        [text]="true"
-                        (onClick)="eligiendo.set(f.empleadoId)"
-                      />
-                      @if (!f.vinculo) {
-                        <p-button label="No va" size="small" severity="secondary" [text]="true" (onClick)="vincular(f, null)" />
-                      } @else {
-                        <p-button label="Quitar" size="small" severity="danger" [text]="true" (onClick)="quitar(f)" />
-                      }
+                  </label>
+                </div>
+                @if (prueba(); as p) {
+                  <p class="text-gx-muted mt-5 text-sm" role="status">
+                    Conectado como <b class="text-gx-navy">{{ p.usuario }}</b>
+                    @if (p.companiaExiste) {
+                      · {{ p.empleados }} empleados en {{ p.compania }} ({{ p.activos }} activos)
+                    } @else if (p.compania) {
+                      ·
+                      <span class="text-[#a34a00]">
+                        la compañía <b>{{ p.compania }}</b> no existe en el ERP: elige la correcta en «Compañía del ERP»
+                      </span>
                     }
-                  </td>
-                </tr>
-              } @empty {
-                <tr>
-                  <td colspan="3" class="text-gx-muted py-6 text-center">No hay fichas en este filtro.</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      } @else if (cargandoPersonas()) {
-        <p class="text-gx-muted mt-3 text-sm">Leyendo los empleados del ERP…</p>
-      }
-    </section>
-
-    <!-- ============ 2 · Datos de la persona ============ -->
-    <section class="gx-card">
-      <div class="flex flex-wrap items-center gap-3">
-        <div class="min-w-0 flex-1">
-          <h2>2 · Datos de la persona</h2>
-          <p class="text-gx-muted mt-1 text-sm">
-            Nombre, nacimiento, ingreso, correo corporativo y cargo los manda el ERP cuando los tiene. El cargo mueve el
-            organigrama como si se lo cambiara ahí: pasa al área del cargo y se recalculan los roles. El teléfono y el
-            contacto de emergencia se editan en la app: del ERP solo se completan si en la ficha están vacíos, y lo que la
-            app tiene distinto va al ERP. El carnet, el estado civil, el género, el correo personal, la dirección, el
-            contrato, el sueldo y el banco quedan solo en el ERP: si la app los tiene, se borran de ella. Una baja en el ERP
-            desactiva la ficha (nunca la reactiva).
-          </p>
-        </div>
-        <p-button
-          label="Ver qué cambia"
-          icon="pi pi-eye"
-          severity="secondary"
-          [outlined]="true"
-          [loading]="cargandoPrevia()"
-          (onClick)="verPrevia()"
-        />
-        @if (previa()?.resumen?.conCambios) {
-          <p-button label="Aplicar a todas" icon="pi pi-sync" [loading]="aplicando()" (onClick)="aplicarTodo()" />
-        }
-      </div>
-
-      @if (e) {
-        <div class="border-gx-border-soft mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border px-3 py-2">
-          <label class="flex items-center gap-2">
-            <p-checkbox
-              [binary]="true"
-              inputId="erp-automatico"
-              [ngModel]="e.automatico"
-              [disabled]="guardando() || !e.activa"
-              (ngModelChange)="guardar({ automatico: $event })"
-            />
-            <span class="text-sm font-semibold">Traer los cambios del ERP solo, cada 15 minutos</span>
-          </label>
-          <span class="text-gx-muted text-xs">
-            @if (!e.activa) {
-              Con la integración prendida.
-            } @else if (e.ultimaAutomatica; as u) {
-              Última: {{ u.cuando | date: 'dd/MM HH:mm' }} ·
-              @if (u.ok) {
-                @let n = u.fichasCambiadas ?? 0;
-                {{ n }} {{ n === 1 ? 'ficha cambiada' : 'fichas cambiadas' }}{{ u.bajas ? ', ' + u.bajas + (u.bajas === 1 ? ' baja' : ' bajas') : '' }}
-              } @else {
-                <span class="text-gx-danger font-semibold">falló: {{ u.error }}</span>
-              }
-            } @else if (e.automatico) {
-              Todavía no corrió.
-            } @else {
-              Sin cargos ni contacto hacia el ERP: eso sigue siendo con los botones.
-            }
-          </span>
-        </div>
-      }
-
-      @if (previa(); as v) {
-        <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-          <span><b>{{ v.resumen.conCambios }}</b> de {{ v.resumen.vinculadas }} fichas vinculadas con cambios</span>
-          <span class="text-gx-muted">{{ v.resumen.datos }} datos del ERP</span>
-          <span class="text-gx-muted">{{ v.resumen.contactosAlErp }} contactos al ERP</span>
-          @if (v.resumen.aQuitar) {
-            <span class="font-semibold">{{ v.resumen.aQuitar }} datos que se borran de la app (quedan solo en el ERP)</span>
-          }
-          <span class="text-gx-muted">{{ v.resumen.bajas }} bajas</span>
-          <span class="text-gx-muted">{{ v.resumen.cargos }} cargos del ERP</span>
-          @if (v.resumen.cargosFuera) {
-            <span class="text-gx-warn font-semibold">{{ v.resumen.cargosFuera }} cargos que no están en el organigrama</span>
-          }
-          @if (v.resumen.noEstanEnElErp) {
-            <span class="text-gx-danger font-semibold">{{ v.resumen.noEstanEnElErp }} vinculadas ya no están en el ERP</span>
-          }
-        </div>
-
-        <div class="mt-3 flex flex-col gap-3">
-          @for (f of conCambios(); track f.empleadoId) {
-            <div class="border-gx-border-soft rounded-lg border">
-              <div class="bg-gx-surface-soft flex flex-wrap items-center gap-2 rounded-t-lg px-3 py-2">
-                <span class="font-semibold">{{ f.nombre }}</span>
-                <span class="text-gx-muted text-xs">{{ f.sucursal }}-{{ f.pin }} → {{ f.erp.nombre }} ({{ f.erp.id }})</span>
-                @if (f.datosTraidos) {
-                  <span class="text-gx-muted text-xs">· traídos {{ f.datosTraidos | date: 'dd/MM/yyyy HH:mm' }}</span>
+                  </p>
                 }
+                @if (e.compania && !listo()) {
+                  <p class="ig-nota">Los demás apartados aparecen cuando la compañía elegida existe en el ERP.</p>
+                } @else if (!e.compania) {
+                  <p class="ig-nota">Elige la compañía para ver los demás apartados.</p>
+                }
+              }
+            </app-apartado-integracion>
+          }
+
+          <!-- ============ Marcas ============ -->
+          @case ('marcas') {
+            <app-apartado-integracion
+              titulo="Marcas"
+              resumen="Cada marca de una ficha vinculada va al ERP tal cual, sin calcular."
+              [como]="como.marcas"
+            >
+              <ng-container ngProjectAs="[igAcciones]">
+                @if (marcas()?.errores) {
+                  <p-button label="Reintentar" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="reintentarMarcas()" />
+                }
+                <p-button label="Actualizar" icon="pi pi-refresh" severity="secondary" [outlined]="true" [loading]="cargandoMarcas()" (onClick)="cargarMarcas()" />
+              </ng-container>
+
+              <div igBarra class="ig-barra">
+                <label>
+                  <app-interruptor [prendido]="e.marcas" [disabled]="guardando() || !e.activa" (cambio)="cambiarMarcas($event)" />
+                  Mandar las marcas al ERP
+                </label>
                 <span class="flex-1"></span>
-                @if (tieneDatos(f)) {
-                  <p-button label="Aplicar" size="small" [text]="true" [disabled]="aplicando()" (onClick)="aplicar(f.empleadoId)" />
+                <span class="ig-dato">{{ e.activa ? 'Cada marca nueva, en menos de un minuto' : 'Con la integración prendida' }}</span>
+                @if (marcas()?.trabajador?.ultimaVuelta; as u) {
+                  <span class="ig-dato">Última vez: <b>{{ u | date: 'dd/MM HH:mm' }}</b></span>
                 }
               </div>
-              <table class="w-full text-sm">
-                <tbody>
-                  @for (c of f.cambios; track c.campo) {
-                    <tr class="border-gx-border-soft border-t">
-                      <td class="w-44 px-3 py-1.5 font-semibold">{{ c.etiqueta }}</td>
-                      <td class="text-gx-muted px-3 py-1.5">{{ c.actual ?? '—' }}</td>
-                      <td class="px-3 py-1.5"><i class="pi pi-arrow-right text-gx-muted mr-1 text-[0.6rem]" aria-hidden="true"></i>{{ c.delErp }}</td>
-                      <td class="px-3 py-1.5 text-right">
-                        <span
-                          class="text-xs font-semibold"
-                          [class.text-gx-primary]="c.regla === 'erp'"
-                          [class.text-gx-muted]="c.regla === 'si_vacio'"
-                          [class.text-gx-danger]="c.regla === 'baja'"
-                          [class.text-gx-warn]="c.regla === 'cargo_fuera'"
-                          [class.text-gx-ink]="c.regla === 'quitar'"
-                        >
-                          {{ c.campo === 'cargo' && c.regla === 'erp' ? 'Manda el ERP: mueve el organigrama' : reglas[c.regla] }}
-                        </span>
-                      </td>
-                    </tr>
+
+              @if (marcas(); as m) {
+                <div class="ig-cifras">
+                  <div class="ig-cifra"><b>{{ num(m.enviadas) }}</b><span>en el ERP, de {{ num(m.total) }}</span></div>
+                  <div class="ig-cifra"><b>{{ num(m.porMandar) }}</b><span>por mandar</span></div>
+                  @if (m.porBorrar) {
+                    <div class="ig-cifra"><b>{{ num(m.porBorrar) }}</b><span>por sacar del ERP</span></div>
                   }
-                  @for (c of f.alErp; track c.campo) {
-                    <tr class="border-gx-border-soft border-t">
-                      <td class="w-44 px-3 py-1.5 font-semibold">{{ c.etiqueta }}</td>
-                      <td class="text-gx-muted px-3 py-1.5">{{ c.enElErp ?? '—' }}</td>
-                      <td class="px-3 py-1.5"><i class="pi pi-arrow-left text-gx-muted mr-1 text-[0.6rem]" aria-hidden="true"></i>{{ c.enLaApp }}</td>
-                      <td class="px-3 py-1.5 text-right">
-                        <span class="text-gx-success text-xs font-semibold">
-                          {{ e?.activa ? 'Va al ERP' : 'Va al ERP con la integración prendida' }}
-                        </span>
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          } @empty {
-            <p class="text-gx-muted text-sm">Las fichas vinculadas y el ERP ya tienen los mismos datos.</p>
-          }
-        </div>
-      }
-    </section>
-
-    <!-- ============ 3 · Marcas al ERP ============ -->
-    <section class="gx-card">
-      <div class="flex flex-wrap items-center gap-3">
-        <div class="min-w-0 flex-1">
-          <h2>3 · Marcas al ERP</h2>
-          <p class="text-gx-muted mt-1 text-sm">
-            Cada marca de una ficha vinculada va al ERP como registro (Employee Checkin), sin calcular: el día lo calcula
-            la app. Primero todo el historial, de la más vieja a la más nueva; después cada marca nueva, en menos de un
-            minuto. Si una marca se borra en la app o la ficha cambia de persona, se saca del ERP.
-          </p>
-        </div>
-        <p-button
-          label="Actualizar"
-          icon="pi pi-refresh"
-          severity="secondary"
-          [text]="true"
-          [loading]="cargandoMarcas()"
-          (onClick)="cargarMarcas()"
-        />
-        @if (marcas()?.errores) {
-          <p-button label="Reintentar" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="reintentarMarcas()" />
-        }
-      </div>
-
-      @if (e) {
-        <label class="border-gx-border-soft mt-3 flex items-center gap-2 rounded-lg border px-3 py-2">
-          <p-checkbox
-            [binary]="true"
-            inputId="erp-marcas"
-            [ngModel]="e.marcas"
-            [disabled]="guardando() || !e.activa"
-            (ngModelChange)="cambiarMarcas($event)"
-          />
-          <span class="text-sm font-semibold">Mandar las marcas al ERP</span>
-          <span class="text-gx-muted text-xs">{{ e.activa ? '' : '· Con la integración prendida.' }}</span>
-        </label>
-      }
-
-      @if (marcas(); as m) {
-        <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-          <span><b>{{ num(m.enviadas) }}</b> de {{ num(m.total) }} en el ERP</span>
-          <span class="text-gx-muted">{{ num(m.porMandar) }} por mandar</span>
-          @if (m.porBorrar) {
-            <span class="text-gx-muted">{{ num(m.porBorrar) }} por sacar</span>
-          }
-          <span [class.text-gx-danger]="m.errores" [class.font-semibold]="m.errores">{{ num(m.errores) }} con error</span>
-        </div>
-        <div
-          class="bg-gx-border-soft mt-2 h-2 overflow-hidden rounded-full"
-          role="progressbar"
-          aria-label="Marcas en el ERP"
-          [attr.aria-valuenow]="avanceMarcas()"
-          aria-valuemin="0"
-          aria-valuemax="100"
-        >
-          <div class="bg-gx-primary h-full rounded-full transition-all" [style.width.%]="avanceMarcas()"></div>
-        </div>
-        @if (m.trabajador.pausaHasta) {
-          <p class="text-gx-danger mt-2 text-xs font-semibold">
-            El ERP no responde: se vuelve a probar a las {{ m.trabajador.pausaHasta | date: 'HH:mm' }}
-            ({{ m.trabajador.ultimoError }}).
-          </p>
-        } @else if (e?.marcas && (m.porMandar || m.porBorrar)) {
-          <p class="text-gx-muted mt-2 text-xs">Mandando… el avance se actualiza solo.</p>
-        }
-
-        @if (m.motivos.length) {
-          <table class="mt-3 w-full text-sm">
-            <thead>
-              <tr class="text-gx-muted border-gx-border-soft border-b text-left text-xs">
-                <th class="py-2 pr-3 font-semibold">El ERP no aceptó</th>
-                <th class="py-2 text-right font-semibold">Marcas</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (x of m.motivos; track $index) {
-                <tr class="border-gx-border-soft border-b">
-                  <td class="py-2 pr-3">
-                    {{ x.estado === 'no_se_borra' ? 'No se pudo sacar del ERP: ' : '' }}{{ x.motivo ?? 'sin motivo' }}
-                  </td>
-                  <td class="py-2 text-right font-semibold">{{ num(x.cantidad) }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        }
-      }
-    </section>
-
-    <!-- ============ 4 · Dias al ERP ============ -->
-    <section class="gx-card">
-      <div class="flex flex-wrap items-center gap-3">
-        <div class="min-w-0 flex-1">
-          <h2>4 · Días al ERP</h2>
-          <p class="text-gx-muted mt-1 text-sm">
-            El día que calcula la app va al ERP como asistencia confirmada: presente (con entrada, salida, horas, retraso y
-            salida temprana) o ausente. No van los días de descanso o feriado sin marcas, los que tienen permiso aprobado
-            (esos los marca la licencia) ni los anteriores a la fecha de ingreso del ERP. Hoy no va: el día no terminó. Si
-            un día cambia después (una marca tardía, un permiso aprobado), se anula en el ERP y se manda de nuevo.
-          </p>
-        </div>
-        <p-button
-          label="Calcular"
-          icon="pi pi-calculator"
-          severity="secondary"
-          [text]="true"
-          [loading]="cargandoAsistencia()"
-          (onClick)="cargarAsistencia(true)"
-        />
-        @if (asistencia()?.errores) {
-          <p-button label="Reintentar" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="reintentarAsistencia()" />
-        }
-      </div>
-
-      @if (e) {
-        <label class="border-gx-border-soft mt-3 flex items-center gap-2 rounded-lg border px-3 py-2">
-          <p-checkbox
-            [binary]="true"
-            inputId="erp-asistencia"
-            [ngModel]="e.asistencia"
-            [disabled]="guardando() || cargandoAsistencia() || !e.activa"
-            (ngModelChange)="cambiarAsistencia($event)"
-          />
-          <span class="text-sm font-semibold">Mandar el día calculado al ERP</span>
-          <span class="text-gx-muted text-xs">{{ e.activa ? '· Se revisa cada 5 minutos.' : '· Con la integración prendida.' }}</span>
-        </label>
-      }
-
-      @if (asistencia(); as a) {
-        <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-          <span><b>{{ num(a.enErp) }}</b> días en el ERP</span>
-          @if (a.plan; as p) {
-            <span class="text-gx-muted">
-              de {{ num(p.dias) }} calculados ({{ num(p.presentes) }} presentes, {{ num(p.ausentes) }} ausentes)
-            </span>
-            <span class="text-gx-muted">{{ num(p.porMandar) }} por mandar</span>
-            @if (p.porCambiar) {
-              <span class="text-gx-muted">{{ num(p.porCambiar) }} por cambiar</span>
-            }
-            @if (p.porAnular) {
-              <span class="text-gx-muted">{{ num(p.porAnular) }} por anular</span>
-            }
-          }
-          <span [class.text-gx-danger]="a.errores" [class.font-semibold]="a.errores">{{ num(a.errores) }} con error</span>
-        </div>
-        @if (a.plan; as p) {
-          <p class="text-gx-muted mt-1 text-xs">
-            Calculado a las {{ p.calculado | date: 'HH:mm' }}, del {{ p.desde ?? '—' }} al {{ p.hasta }}. No van:
-            {{ num(p.omitidos.permiso) }} con permiso (los marca la licencia), {{ num(p.omitidos.descanso) }} de descanso,
-            {{ num(p.omitidos.feriado) }} feriados, {{ num(p.omitidos.antes_del_ingreso) }} anteriores al ingreso en el
-            ERP{{ p.omitidos.inactivo_en_el_erp ? ', ' + num(p.omitidos.inactivo_en_el_erp) + ' de personas inactivas en el ERP' : ''
-            }}{{ p.omitidos.despues_de_la_baja ? ', ' + num(p.omitidos.despues_de_la_baja) + ' posteriores a la fecha de salida' : '' }}.
-          </p>
-          @if (p.recortado) {
-            <p class="text-gx-warn mt-1 text-xs font-semibold">
-              La última marca recibida es del {{ p.ultimaMarca }}: los días siguientes esperan a que lleguen marcas, para no
-              mandarlos como faltas.
-            </p>
-          }
-        } @else {
-          <p class="text-gx-muted mt-1 text-xs">"Calcular" corre el motor y muestra cuántos días irían, sin mandar nada.</p>
-        }
-        @if (a.trabajador.enCurso && a.trabajador.total) {
-          <div
-            class="bg-gx-border-soft mt-2 h-2 overflow-hidden rounded-full"
-            role="progressbar"
-            aria-label="Días al ERP"
-            [attr.aria-valuenow]="avanceAsistencia()"
-            aria-valuemin="0"
-            aria-valuemax="100"
-          >
-            <div class="bg-gx-primary h-full rounded-full transition-all" [style.width.%]="avanceAsistencia()"></div>
-          </div>
-          <p class="text-gx-muted mt-2 text-xs">
-            Mandando… {{ num(a.trabajador.hechas) }} de {{ num(a.trabajador.total) }}; el avance se actualiza solo.
-          </p>
-        }
-        @if (a.trabajador.pausaHasta) {
-          <p class="text-gx-danger mt-2 text-xs font-semibold">
-            El ERP no responde: se vuelve a probar a las {{ a.trabajador.pausaHasta | date: 'HH:mm' }}
-            ({{ a.trabajador.ultimoError }}).
-          </p>
-        }
-        @if (a.motivos.length) {
-          <table class="mt-3 w-full text-sm">
-            <thead>
-              <tr class="text-gx-muted border-gx-border-soft border-b text-left text-xs">
-                <th class="py-2 pr-3 font-semibold">El ERP no aceptó</th>
-                <th class="py-2 text-right font-semibold">Días</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (x of a.motivos; track $index) {
-                <tr class="border-gx-border-soft border-b">
-                  <td class="py-2 pr-3">
-                    {{ x.estado === 'no_se_anula' ? 'No se pudo anular en el ERP: ' : '' }}{{ x.motivo ?? 'sin motivo' }}
-                  </td>
-                  <td class="py-2 text-right font-semibold">{{ num(x.cantidad) }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        }
-      }
-
-      <!-- Control diario (contrato E8, ADR-107) -->
-      <div class="border-gx-border-soft mt-5 border-t pt-4">
-        <div class="flex flex-wrap items-center gap-3">
-          <div class="min-w-0 flex-1">
-            <h3 class="text-gx-heading text-base font-bold">Control diario</h3>
-            <p class="text-gx-muted mt-1 text-sm">
-              El día de cada persona tal como lo calcula la app, con todas sus marcas: el horario, cada marca en su momento, el
-              equipo o el celular (con la ubicación, las alertas, el comentario y la revisión), los atrasos y las horas. Van
-              también los días de descanso, feriado y permiso, y si el día es una compensación. En el ERP se ve en RR.HH. →
-              Asistencia → Control diario, y no cambia la asistencia, los descuentos ni la planilla. Va desde el primer día del
-              mes anterior hasta ayer; lo de antes queda como se mandó.
-            </p>
-          </div>
-          <p-button
-            label="Calcular"
-            icon="pi pi-calculator"
-            severity="secondary"
-            [text]="true"
-            [loading]="cargandoDiario()"
-            (onClick)="cargarDiario(true)"
-          />
-          @if (diario()?.errores) {
-            <p-button label="Reintentar" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="reintentarDiario()" />
-          }
-        </div>
-
-        @if (e) {
-          <label class="border-gx-border-soft mt-3 flex items-center gap-2 rounded-lg border px-3 py-2">
-            <p-checkbox
-              [binary]="true"
-              inputId="erp-diario"
-              [ngModel]="e.diario"
-              [disabled]="guardando() || cargandoDiario() || !e.activa"
-              (ngModelChange)="cambiarDiario($event)"
-            />
-            <span class="text-sm font-semibold">Mandar el control diario al ERP</span>
-            <span class="text-gx-muted text-xs">{{ e.activa ? '· Se revisa cada 10 minutos.' : '· Con la integración prendida.' }}</span>
-          </label>
-        }
-
-        @if (diario(); as d) {
-          <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-            <span><b>{{ num(d.enErp) }}</b> días en el ERP</span>
-            @if (d.plan; as p) {
-              <span class="text-gx-muted">de {{ num(p.dias) }} calculados</span>
-              <span class="text-gx-muted">{{ num(p.porMandar) }} por mandar</span>
-              @if (p.porCambiar) {
-                <span class="text-gx-muted">{{ num(p.porCambiar) }} por cambiar</span>
-              }
-              @if (p.porQuitar) {
-                <span class="text-gx-muted">{{ num(p.porQuitar) }} por quitar</span>
-              }
-            }
-            <span [class.text-gx-danger]="d.errores" [class.font-semibold]="d.errores">{{ num(d.errores) }} con error</span>
-          </div>
-          @if (d.plan; as p) {
-            <p class="text-gx-muted mt-1 text-xs">Calculado a las {{ p.calculado | date: 'HH:mm' }}, del {{ p.desde }} al {{ p.hasta }}.</p>
-            @if (p.recortado) {
-              <p class="text-gx-warn mt-1 text-xs font-semibold">
-                La última marca recibida es del {{ p.ultimaMarca }}: los días siguientes esperan a que lleguen marcas.
-              </p>
-            }
-          } @else {
-            <p class="text-gx-muted mt-1 text-xs">"Calcular" corre el motor y muestra cuántos días irían, sin mandar nada.</p>
-          }
-          @if (d.trabajador.enCurso && d.trabajador.total) {
-            <div
-              class="bg-gx-border-soft mt-2 h-2 overflow-hidden rounded-full"
-              role="progressbar"
-              aria-label="Control diario al ERP"
-              [attr.aria-valuenow]="avanceDiario()"
-              aria-valuemin="0"
-              aria-valuemax="100"
-            >
-              <div class="bg-gx-primary h-full rounded-full transition-all" [style.width.%]="avanceDiario()"></div>
-            </div>
-            <p class="text-gx-muted mt-2 text-xs">
-              Mandando… {{ num(d.trabajador.hechas) }} de {{ num(d.trabajador.total) }}; el avance se actualiza solo.
-            </p>
-          }
-          @if (d.trabajador.pausaHasta) {
-            <p class="text-gx-danger mt-2 text-xs font-semibold">
-              Se vuelve a probar a las {{ d.trabajador.pausaHasta | date: 'HH:mm' }} ({{ d.trabajador.ultimoError }}).
-            </p>
-          }
-          @if (d.motivos.length) {
-            <table class="mt-3 w-full text-sm">
-              <thead>
-                <tr class="text-gx-muted border-gx-border-soft border-b text-left text-xs">
-                  <th class="py-2 pr-3 font-semibold">El ERP no aceptó</th>
-                  <th class="py-2 text-right font-semibold">Días</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (x of d.motivos; track $index) {
-                  <tr class="border-gx-border-soft border-b">
-                    <td class="py-2 pr-3">{{ x.motivo ?? 'sin motivo' }}</td>
-                    <td class="py-2 text-right font-semibold">{{ num(x.cantidad) }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          }
-        }
-      </div>
-
-      <!-- Ajustes de asistencia desde el ERP (ADR-116) -->
-      <div class="border-gx-border-soft mt-5 border-t pt-4">
-        <div class="flex flex-wrap items-center gap-3">
-          <div class="min-w-0 flex-1">
-            <h3 class="text-gx-heading text-base font-bold">Ajustes de asistencia desde el ERP</h3>
-            <p class="text-gx-muted mt-1 text-sm">
-              Los horarios, a quién le toca cada uno (por persona, cargo, unidad o empresa), el banco de horas, el personal de
-              confianza, la tolerancia, los feriados y las reglas de descuento se configuran en el ERP, en Recursos Humanos →
-              Horarios de asistencia. También las reglas de vacaciones, de anticipos y préstamos y de horas extra, y los
-              documentos de la empresa, cuando el ERP los manda. La app los lee, guarda una copia y calcula con ella aunque el
-              ERP no responda. El ERP no escribe nada en la app. Cada cambio rige desde su fecha: lo ya calculado no cambia.
-            </p>
-          </div>
-          @if (e?.ajustes) {
-            <p-button
-              label="Traer ahora"
-              icon="pi pi-download"
-              severity="secondary"
-              [outlined]="true"
-              [loading]="cargandoAjustes()"
-              (onClick)="traerAjustes()"
-            />
-          }
-        </div>
-
-        @if (e) {
-          <label class="border-gx-border-soft mt-3 flex items-center gap-2 rounded-lg border px-3 py-2">
-            <p-checkbox
-              [binary]="true"
-              inputId="erp-ajustes"
-              [ngModel]="e.ajustes"
-              [disabled]="guardando() || cargandoAjustes() || !e.activa"
-              (ngModelChange)="cambiarAjustes($event)"
-            />
-            <span class="text-sm font-semibold">Tomar los ajustes de asistencia del ERP</span>
-            <span class="text-gx-muted text-xs">{{ e.activa ? '· Se consulta cada 5 minutos.' : '· Con la integración prendida.' }}</span>
-          </label>
-        }
-
-        @if (ajustes(); as a) {
-          @if (a.activo && a.version && a.cuenta; as c) {
-            <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-              <span><b>{{ num(c.horarios) }}</b> horarios</span>
-              <span><b>{{ num(c.conHorario) }}</b> de {{ num(c.personas) }} personas con horario del ERP</span>
-              <span class="text-gx-muted">{{ num(c.deConfianza) }} de confianza</span>
-              <span class="text-gx-muted">{{ num(c.bancosDeHoras) }} {{ c.bancosDeHoras === 1 ? 'banco de horas' : 'bancos de horas' }}</span>
-              <span class="text-gx-muted">{{ num(c.feriados) }} feriados</span>
-              @if (c.documentos !== null && c.documentos !== undefined) {
-                <span class="text-gx-muted">{{ num(c.documentos) }} {{ c.documentos === 1 ? 'documento' : 'documentos' }}</span>
-              }
-            </div>
-            <p class="text-gx-muted mt-2 text-xs">
-              Versión {{ a.version }}, aplicada el {{ a.recibido | date: 'dd/MM/yyyy HH:mm' }}. Se ven en Turnos y horarios,
-              Feriados y Tolerancias.
-            </p>
-            <p class="text-gx-muted mt-1 text-xs">{{ reglasDelErpTexto(c) }}</p>
-            @for (p of a.ultimaConsulta?.documentos?.pendientes ?? []; track p) {
-              <p class="mt-1 text-xs font-semibold text-amber-700">Documento sin copiar: {{ p }}</p>
-            }
-          } @else if (a.activo) {
-            <p class="text-gx-danger mt-2 text-xs font-semibold">
-              Todavía no se trajo ninguna versión del ERP: la app sigue calculando con sus propios horarios.
-            </p>
-          }
-          @if (a.activo && a.ultimaConsulta; as u) {
-            @if (!u.ok) {
-              <p class="text-gx-danger mt-2 text-xs font-semibold">
-                La última consulta ({{ u.consultado | date: 'dd/MM HH:mm' }}) falló: {{ u.error }}. Se sigue calculando con la
-                copia.
-              </p>
-            } @else {
-              <p class="text-gx-muted mt-1 text-xs">
-                Última consulta: {{ u.consultado | date: 'dd/MM HH:mm' }}.
-                {{ u.acusado ? 'El ERP ya sabe que se aplicó.' : 'Falta avisarle al ERP que se aplicó; se reintenta solo.' }}
-              </p>
-            }
-          }
-        }
-      </div>
-    </section>
-
-    <!-- ============ 5 · Solicitudes al ERP (ADR-065): permisos, vacaciones, anticipos y préstamos ============ -->
-    <section class="gx-card">
-      <div class="flex flex-wrap items-center gap-3">
-        <div class="min-w-0 flex-1">
-          <h2>5 · Solicitudes al ERP</h2>
-          <p class="text-gx-muted mt-1 text-sm">
-            Lo que se pide y se aprueba en Solicitudes llega al ERP en tres partes: los permisos y las vacaciones como
-            licencias, el saldo de vacaciones de cada persona, y los anticipos y préstamos para que contabilidad los acepte y Tesorería los pague.
-            Cada parte tiene su casilla, porque cada una necesita algo distinto en el ERP.
-          </p>
-        </div>
-        @if (e) {
-          <p-button
-            label="Prender todo"
-            icon="pi pi-power-off"
-            [disabled]="guardando() || !e.activa || (e.permisos && e.vacaciones && e.adelantos)"
-            (onClick)="prenderTodo()"
-          />
-        }
-      </div>
-      <!-- Permisos y vacaciones (fase 4a, ADR-051) -->
-      <div class="mt-5">
-      <div class="flex flex-wrap items-center gap-3">
-        <div class="min-w-0 flex-1">
-          <h3 class="text-gx-heading text-base font-bold">Permisos y vacaciones</h3>
-          <p class="text-gx-muted mt-1 text-sm">
-            Cada permiso aprobado de una ficha vinculada va al ERP como licencia aprobada; el ERP marca esos días. El flujo y el
-            saldo de vacaciones siguen en la app: en el ERP, los tipos con goce permiten saldo negativo (el saldo va en
-            "Saldos de vacaciones", abajo). Antes, la app deja
-            listos en el ERP los tipos de licencia y las listas de feriados de cada año (los feriados de la app y los días
-            libres). Si un permiso se corrige o se anula, la licencia se anula en el ERP.
-          </p>
-        </div>
-        <p-button
-          label="Actualizar"
-          icon="pi pi-refresh"
-          severity="secondary"
-          [text]="true"
-          [loading]="cargandoPermisos()"
-          (onClick)="cargarPermisos()"
-        />
-        @if (permisos()?.errores || permisos()?.fuera) {
-          <p-button label="Reintentar" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="reintentarPermisos()" />
-        }
-      </div>
-
-      @if (e) {
-        <label class="border-gx-border-soft mt-3 flex items-center gap-2 rounded-lg border px-3 py-2">
-          <p-checkbox
-            [binary]="true"
-            inputId="erp-permisos"
-            [ngModel]="e.permisos"
-            [disabled]="guardando() || !e.activa"
-            (ngModelChange)="cambiarPermisos($event)"
-          />
-          <span class="text-sm font-semibold">Mandar los permisos aprobados al ERP</span>
-          <span class="text-gx-muted text-xs">{{ e.activa ? '· Se revisa cada 5 minutos, sin correos.' : '· Con la integración prendida.' }}</span>
-        </label>
-      }
-
-      @if (permisos(); as pe) {
-        <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-          <span><b>{{ num(pe.enErp) }}</b> de {{ num(pe.plan.aprobados) }} permisos aprobados en el ERP</span>
-          <span class="text-gx-muted">{{ num(pe.plan.porMandar) }} por mandar</span>
-          @if (pe.plan.porCambiar) {
-            <span class="text-gx-muted">{{ num(pe.plan.porCambiar) }} por cambiar</span>
-          }
-          @if (pe.plan.porAnular) {
-            <span class="text-gx-muted">{{ num(pe.plan.porAnular) }} por anular</span>
-          }
-          @if (pe.omitidos) {
-            <span class="text-gx-muted">{{ num(pe.omitidos) }} no van (todos sus días son libres o feriados)</span>
-          }
-          @if (pe.fuera) {
-            <span class="text-gx-warn font-semibold">{{ num(pe.fuera) }} fuera de la planilla (su boleta ya estaba confirmada)</span>
-          }
-          <span [class.text-gx-danger]="pe.errores" [class.font-semibold]="pe.errores">{{ num(pe.errores) }} con error</span>
-        </div>
-        @if (pe.preparacion; as pr) {
-          <p class="text-gx-muted mt-1 text-xs">
-            ERP preparado a las {{ pr.cuando | date: 'HH:mm' }}: {{ pr.tipos.listos.length }} tipos de licencia, listas de feriados
-            {{ pr.listas.anios[0] }}–{{ pr.listas.anios[pr.listas.anios.length - 1] }}{{
-              pr.lunesViernes.length ? ', ' + pr.lunesViernes.length + ' con lunes a viernes (' + pr.lunesViernes.join(', ') + ')' : ''
-            }}.
-            @if (pr.tipos.creados.length || pr.listas.creadas.length || pr.listas.actualizadas.length || pr.asignaciones.creadas.length) {
-              Esta vez: {{ pr.tipos.creados.length }} tipos creados, {{ pr.listas.creadas.length }} listas creadas,
-              {{ pr.listas.actualizadas.length }} actualizadas, {{ pr.asignaciones.creadas.length }} asignaciones.
-            }
-          </p>
-        }
-        @if (pe.trabajador.pausaHasta) {
-          <p class="text-gx-danger mt-2 text-xs font-semibold">
-            El ERP no responde: se vuelve a probar a las {{ pe.trabajador.pausaHasta | date: 'HH:mm' }}
-            ({{ pe.trabajador.ultimoError }}).
-          </p>
-        } @else if (pe.trabajador.enCurso) {
-          <p class="text-gx-muted mt-2 text-xs">Preparando el ERP y mandando…</p>
-        }
-
-        <table class="mt-3 w-full max-w-xl text-sm">
-          <thead>
-            <tr class="text-gx-muted border-gx-border-soft border-b text-left text-xs">
-              <th class="py-2 pr-3 font-semibold">Permiso en la app</th>
-              <th class="py-2 pr-3 font-semibold">Licencia en el ERP</th>
-              <th class="py-2 font-semibold"></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (t of tiposALicencia; track t.app) {
-              <tr class="border-gx-border-soft border-b">
-                <td class="py-1.5 pr-3">{{ t.app }}</td>
-                <td class="py-1.5 pr-3 font-semibold">{{ t.erp }}</td>
-                <td class="text-gx-muted py-1.5 text-xs">{{ t.nota }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-
-        @if (pe.motivos.length) {
-          <table class="mt-3 w-full text-sm">
-            <thead>
-              <tr class="text-gx-muted border-gx-border-soft border-b text-left text-xs">
-                <th class="py-2 pr-3 font-semibold">El ERP no aceptó</th>
-                <th class="py-2 text-right font-semibold">Permisos</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (x of pe.motivos; track $index) {
-                <tr class="border-gx-border-soft border-b">
-                  <td class="py-2 pr-3">
-                    {{ x.estado === 'no_se_anula' ? 'No se pudo anular en el ERP: ' : '' }}{{ x.motivo ?? 'sin motivo' }}
-                  </td>
-                  <td class="py-2 text-right font-semibold">{{ num(x.cantidad) }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        }
-      }
-          </div>
-      <!-- Saldos de vacaciones (fase 4b, ADR-056) -->
-      <div class="mt-5 border-gx-border-soft border-t pt-5">
-      <div class="flex flex-wrap items-center gap-3">
-        <div class="min-w-0 flex-1">
-          <h3 class="text-gx-heading text-base font-bold">Saldos de vacaciones</h3>
-          <p class="text-gx-muted mt-1 text-sm">
-            El saldo lo calcula la app (ley boliviana); el ERP solo lo refleja. Cada persona del ERP tiene una asignación de
-            "Vacación" desde su fecha de ingreso, con los días ganados más los ajustes de RR.HH., y las licencias de "Permisos y
-            vacaciones" la consumen: el saldo del ERP es el de la app. Cuando cumple otro año o RR.HH. carga un ajuste, la asignación se
-            actualiza sola. El ERP no calcula nada.
-          </p>
-        </div>
-        <p-button
-          label="Actualizar"
-          icon="pi pi-refresh"
-          severity="secondary"
-          [text]="true"
-          [loading]="cargandoVacaciones()"
-          (onClick)="cargarVacaciones()"
-        />
-        @if (vacaciones()?.enErp) {
-          <p-button
-            label="Comparar saldos"
-            icon="pi pi-equals"
-            severity="secondary"
-            [outlined]="true"
-            [loading]="comparando()"
-            (onClick)="compararVacaciones()"
-          />
-        }
-        @if (vacaciones()?.errores || vacaciones()?.revisar) {
-          <p-button label="Reintentar" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="reintentarVacaciones()" />
-        }
-      </div>
-
-      @if (e) {
-        <label class="border-gx-border-soft mt-3 flex items-center gap-2 rounded-lg border px-3 py-2">
-          <p-checkbox
-            [binary]="true"
-            inputId="erp-vacaciones"
-            [ngModel]="e.vacaciones"
-            [disabled]="guardando() || !e.activa"
-            (ngModelChange)="cambiarVacaciones($event)"
-          />
-          <span class="text-sm font-semibold">Mandar los saldos de vacaciones al ERP</span>
-          <span class="text-gx-muted text-xs">{{ e.activa ? '· Se revisa cada 10 minutos.' : '· Con la integración prendida.' }}</span>
-        </label>
-      }
-
-      @if (vacaciones(); as va) {
-        <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-          <span><b>{{ num(va.enErp) }}</b> de {{ num(va.plan.conSaldo) }} personas con su saldo en el ERP</span>
-          <span class="text-gx-muted">{{ num(va.plan.porMandar) }} por mandar</span>
-          @if (va.plan.porCambiar) {
-            <span class="text-gx-muted">{{ num(va.plan.porCambiar) }} por actualizar</span>
-          }
-          @if (va.plan.porAnular) {
-            <span class="text-gx-muted">{{ num(va.plan.porAnular) }} por anular</span>
-          }
-          @if (va.plan.deBaja) {
-            <span class="text-gx-muted">{{ num(va.plan.deBaja) }} de baja en el ERP: su asignación no se toca</span>
-          }
-          @if (va.plan.personas - va.plan.conSaldo - va.revisar > 0) {
-            <span class="text-gx-muted">{{ num(va.plan.personas - va.plan.conSaldo - va.revisar) }} todavía sin días ganados</span>
-          }
-          @if (va.revisar) {
-            <span class="text-gx-warn font-semibold">{{ num(va.revisar) }} para revisar</span>
-          }
-          <span [class.text-gx-danger]="va.errores" [class.font-semibold]="va.errores">{{ num(va.errores) }} con error</span>
-        </div>
-        @if (va.trabajador.pausaHasta) {
-          <p class="text-gx-danger mt-2 text-xs font-semibold">
-            El ERP no responde: se vuelve a probar a las {{ va.trabajador.pausaHasta | date: 'HH:mm' }}
-            ({{ va.trabajador.ultimoError }}).
-          </p>
-        } @else if (va.trabajador.enCurso) {
-          <p class="text-gx-muted mt-2 text-xs">Mandando los saldos…</p>
-        }
-
-        @if (va.motivos.length) {
-          <table class="mt-3 w-full text-sm">
-            <thead>
-              <tr class="text-gx-muted border-gx-border-soft border-b text-left text-xs">
-                <th class="py-2 pr-3 font-semibold">No se mandó</th>
-                <th class="py-2 text-right font-semibold">Personas</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (x of va.motivos; track $index) {
-                <tr class="border-gx-border-soft border-b">
-                  <td class="py-2 pr-3">{{ x.estado === 'error' ? 'El ERP no aceptó: ' : '' }}{{ x.motivo ?? 'sin motivo' }}</td>
-                  <td class="py-2 text-right font-semibold">{{ num(x.cantidad) }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        }
-      }
-
-      @if (comparacion(); as c) {
-        <div class="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-          <span><b>{{ num(c.iguales) }}</b> de {{ num(c.personas) }} con el mismo saldo en la app y en el ERP</span>
-          @if (c.distintas) {
-            <span class="text-gx-warn font-semibold">{{ num(c.distintas) }} distintas</span>
-          }
-        </div>
-        @if (c.distintas) {
-          <table class="mt-2 w-full max-w-2xl text-sm">
-            <thead>
-              <tr class="text-gx-muted border-gx-border-soft border-b text-left text-xs">
-                <th class="py-2 pr-3 font-semibold">Persona</th>
-                <th class="py-2 pr-3 text-right font-semibold">App</th>
-                <th class="py-2 pr-3 text-right font-semibold">ERP</th>
-                <th class="py-2 text-right font-semibold">Diferencia</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (x of c.detalle; track x.erpEmpleado) {
-                @if (x.diferencia !== 0) {
-                  <tr class="border-gx-border-soft border-b">
-                    <td class="py-1.5 pr-3">{{ x.nombre }} <span class="text-gx-muted text-xs">{{ x.erpEmpleado }}</span></td>
-                    <td class="py-1.5 pr-3 text-right">{{ num(x.app, 1) }}</td>
-                    <td class="py-1.5 pr-3 text-right">{{ x.erp === null ? '—' : num(x.erp, 1) }}</td>
-                    <td class="py-1.5 text-right font-semibold">{{ x.diferencia === null ? (x.error ?? 'no se pudo leer') : num(x.diferencia, 1) }}</td>
-                  </tr>
-                }
-              }
-            </tbody>
-          </table>
-          <p class="text-gx-muted mt-1 text-xs">
-            Una diferencia suele ser una licencia que no llegó al ERP (Permisos y vacaciones) o días que el ERP cuenta distinto que la app
-            (feriados, días libres).
-          </p>
-        }
-      }
-          </div>
-      <!-- Anticipos y préstamos (fase 7b, ADR-059; ADR-062) -->
-      <div class="mt-5 border-gx-border-soft border-t pt-5">
-      <div class="flex flex-wrap items-center gap-3">
-        <div class="min-w-0 flex-1">
-          <h3 class="text-gx-heading text-base font-bold">Anticipos y préstamos</h3>
-          <p class="text-gx-muted mt-1 text-sm">
-            Cuando RR.HH. aprueba un anticipo o un préstamo, la app lo crea confirmado en el ERP como "Adelanto de empleado",
-            marcado para descontarlo del sueldo, y va directo a Tesorería: lo paga en Tesorería y Cajas → Pagos → RRHH →
-            Anticipos y préstamos con el recibo firmado (si lo observa, RR.HH. le responde desde la solicitud). La app lee si ya
-            se pagó, con su comprobante, y cuánto se descontó; las cuotas van a la planilla desde Descuentos del mes. Las cuentas (anticipo o
-            préstamo) las configura contabilidad en el ERP. Se manda en el momento de aprobar: lo aprobado con esto apagado
-            queda solo en la app.
-          </p>
-          <p class="text-gx-muted mt-1 text-xs">El usuario de integración necesita el rol "Expense Approver" en el ERP.</p>
-        </div>
-        <p-button
-          label="Actualizar"
-          icon="pi pi-refresh"
-          severity="secondary"
-          [text]="true"
-          [loading]="cargandoEnviosAdelantos()"
-          (onClick)="cargarEnviosAdelantos()"
-        />
-        @if (enviosAdelantos()?.resumen?.errores) {
-          <p-button label="Reintentar todos" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="reintentarAdelanto()" />
-        }
-      </div>
-
-      @if (e) {
-        <label class="border-gx-border-soft mt-3 flex items-center gap-2 rounded-lg border px-3 py-2">
-          <p-checkbox
-            [binary]="true"
-            inputId="erp-adelantos"
-            [ngModel]="e.adelantos"
-            [disabled]="guardando() || !e.activa"
-            (ngModelChange)="guardar({ adelantos: $event })"
-          />
-          <span class="text-sm font-semibold">Mandar los anticipos y préstamos aprobados al ERP</span>
-          <span class="text-gx-muted text-xs">{{
-            !e.activa ? '· Con la integración prendida.' : e.adelantos ? '· Cada anticipo o préstamo aprobado va al ERP.' : '· Apagado: lo que se apruebe queda solo en la app.'
-          }}</span>
-        </label>
-      }
-
-      @if (enviosAdelantos(); as en) {
-        <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-          <span><b>{{ en.resumen.pendientes }}</b> en cola</span>
-          <span [class.text-gx-danger]="en.resumen.errores" [class.font-semibold]="en.resumen.errores">
-            {{ en.resumen.errores }} con error
-          </span>
-          <span class="text-gx-muted">{{ en.resumen.enviados }} en el ERP</span>
-        </div>
-
-        @if (en.errores.length || en.pendientes.length || en.enviados.length) {
-          <div class="mt-3 overflow-x-auto">
-            <table class="w-full text-sm">
-              <thead>
-                <tr class="text-gx-muted border-gx-border-soft border-b text-left text-xs">
-                  <th class="py-2 pr-3 font-semibold">Ficha</th>
-                  <th class="py-2 pr-3 font-semibold">En el ERP</th>
-                  <th class="py-2 pr-3 font-semibold">Estado</th>
-                  <th class="py-2 text-right font-semibold"></th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (x of en.errores; track x.id) {
-                  <tr class="border-gx-border-soft border-b align-top">
-                    <td class="py-2 pr-3">{{ x.ficha ?? '—' }}</td>
-                    <td class="text-gx-muted py-2 pr-3">{{ x.erpEmpleado }}</td>
-                    <td class="py-2 pr-3">
-                      <span class="text-gx-danger font-semibold">Error</span>
-                      <span class="text-gx-muted"> · {{ x.intentos }} {{ x.intentos === 1 ? 'intento' : 'intentos' }}</span>
-                      <div class="text-gx-muted text-xs">{{ x.ultimoError }}</div>
-                    </td>
-                    <td class="py-2 text-right">
-                      <p-button label="Reintentar" size="small" severity="secondary" [text]="true" (onClick)="reintentarAdelanto(x.id)" />
-                    </td>
-                  </tr>
-                }
-                @for (x of en.pendientes; track x.id) {
-                  <tr class="border-gx-border-soft border-b align-top">
-                    <td class="py-2 pr-3">{{ x.ficha ?? '—' }}</td>
-                    <td class="text-gx-muted py-2 pr-3">{{ x.erpEmpleado }}</td>
-                    <td class="py-2 pr-3" colspan="2">
-                      <span class="text-gx-warn font-semibold">En cola</span>
-                      @if (x.ultimoError) {
-                        <div class="text-gx-muted text-xs">
-                          Intento {{ x.intentos }}: {{ x.ultimoError }} · de nuevo a las {{ x.proximoIntento | date: 'HH:mm' }}
-                        </div>
-                      }
-                    </td>
-                  </tr>
-                }
-                @for (x of en.enviados; track x.id) {
-                  <tr class="border-gx-border-soft border-b align-top">
-                    <td class="py-2 pr-3">{{ x.ficha ?? '—' }}</td>
-                    <td class="text-gx-muted py-2 pr-3">{{ x.erpEmpleado }}</td>
-                    <td class="py-2 pr-3" colspan="2">
-                      <span class="text-gx-success font-semibold">En el ERP</span>
-                      <span class="text-gx-muted"> · {{ x.documento ?? '' }} · {{ x.enviado | date: 'dd/MM HH:mm' }}</span>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        }
-      }
-          </div>
-    </section>
-
-    <!-- ============ 6 · Envios del contacto ============ -->
-    <section class="gx-card">
-      <div class="flex flex-wrap items-center gap-3">
-        <div class="min-w-0 flex-1">
-          <h2>6 · Envíos del contacto</h2>
-          <p class="text-gx-muted mt-1 text-sm">
-            El contacto que la app escribe en el ERP sale por esta cola: guardar en la app no espera al ERP. Si el ERP no
-            responde, se reintenta solo; si rechaza el dato, queda acá con el motivo.
-          </p>
-        </div>
-        <p-button
-          label="Actualizar"
-          icon="pi pi-refresh"
-          severity="secondary"
-          [text]="true"
-          [loading]="cargandoEnvios()"
-          (onClick)="cargarEnvios()"
-        />
-        @if (envios()?.resumen?.errores) {
-          <p-button label="Reintentar todos" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="reintentar()" />
-        }
-      </div>
-
-      @if (envios(); as en) {
-        <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-          <span><b>{{ en.resumen.pendientes }}</b> en cola</span>
-          <span [class.text-gx-danger]="en.resumen.errores" [class.font-semibold]="en.resumen.errores">
-            {{ en.resumen.errores }} con error
-          </span>
-          <span class="text-gx-muted">{{ en.resumen.enviados }} enviados</span>
-        </div>
-
-        @if (en.errores.length || en.pendientes.length || en.enviados.length) {
-          <div class="mt-3 overflow-x-auto">
-            <table class="w-full text-sm">
-              <thead>
-                <tr class="text-gx-muted border-gx-border-soft border-b text-left text-xs">
-                  <th class="py-2 pr-3 font-semibold">Ficha</th>
-                  <th class="py-2 pr-3 font-semibold">En el ERP</th>
-                  <th class="py-2 pr-3 font-semibold">Estado</th>
-                  <th class="py-2 text-right font-semibold"></th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (x of en.errores; track x.id) {
-                  <tr class="border-gx-border-soft border-b align-top">
-                    <td class="py-2 pr-3">{{ x.ficha ?? '—' }}</td>
-                    <td class="text-gx-muted py-2 pr-3">{{ x.erpEmpleado }}</td>
-                    <td class="py-2 pr-3">
-                      <span class="text-gx-danger font-semibold">Error</span>
-                      <span class="text-gx-muted"> · {{ x.intentos }} {{ x.intentos === 1 ? 'intento' : 'intentos' }}</span>
-                      <div class="text-gx-muted text-xs">{{ x.ultimoError }}</div>
-                    </td>
-                    <td class="py-2 text-right">
-                      <p-button label="Reintentar" size="small" severity="secondary" [text]="true" (onClick)="reintentar(x.id)" />
-                    </td>
-                  </tr>
-                }
-                @for (x of en.pendientes; track x.id) {
-                  <tr class="border-gx-border-soft border-b align-top">
-                    <td class="py-2 pr-3">{{ x.ficha ?? '—' }}</td>
-                    <td class="text-gx-muted py-2 pr-3">{{ x.erpEmpleado }}</td>
-                    <td class="py-2 pr-3" colspan="2">
-                      <span class="text-gx-warn font-semibold">En cola</span>
-                      <span class="text-gx-muted"> · {{ campos(x.campos) }}</span>
-                      @if (x.ultimoError) {
-                        <div class="text-gx-muted text-xs">
-                          Intento {{ x.intentos }}: {{ x.ultimoError }} · de nuevo a las {{ x.proximoIntento | date: 'HH:mm' }}
-                        </div>
-                      }
-                    </td>
-                  </tr>
-                }
-                @for (x of en.enviados; track x.id) {
-                  <tr class="border-gx-border-soft border-b align-top">
-                    <td class="py-2 pr-3">{{ x.ficha ?? '—' }}</td>
-                    <td class="text-gx-muted py-2 pr-3">{{ x.erpEmpleado }}</td>
-                    <td class="py-2 pr-3" colspan="2">
-                      <span class="text-gx-success font-semibold">Enviado</span>
-                      <span class="text-gx-muted">
-                        · {{ x.enviado | date: 'dd/MM HH:mm' }} ·
-                        {{ x.cambiados?.length ? 'cambió ' + campos(x.cambiados) : 'el ERP ya lo tenía igual' }}
-                      </span>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        } @else {
-          <p class="text-gx-muted mt-3 text-sm">Todavía no se mandó nada al ERP.</p>
-        }
-      }
-    </section>
-
-    <!-- ============ 7 · Control (fase 6) ============ -->
-    <section class="gx-card">
-      <div class="flex flex-wrap items-center gap-3">
-        <div class="min-w-0 flex-1">
-          <h2>7 · Control</h2>
-          <p class="text-gx-muted mt-1 text-sm">
-            Compara la app con lo que hay de verdad en el ERP: marcas y días (en total y día por día, los últimos 14 días),
-            licencias, saldos de vacaciones y lo que quedó en espera o con error. Corre solo cada noche desde las 3 y avisa a
-            los administradores si algo no coincide. Solo mira: no corrige nada.
-          </p>
-        </div>
-        <p-button
-          label="Revisar ahora"
-          icon="pi pi-check-square"
-          severity="secondary"
-          [outlined]="true"
-          [loading]="revisando()"
-          [disabled]="!e?.configurado"
-          (onClick)="revisarControl()"
-        />
-      </div>
-
-      @if (control(); as c) {
-        <p class="mt-3 text-sm" [class.text-gx-success]="c.ok" [class.text-gx-warn]="!c.ok">
-          <b>{{ c.ok ? 'Todo coincide' : 'Hay diferencias' }}</b>
-          <span class="text-gx-muted">
-            · {{ c.origen === 'noche' ? 'control de la noche' : 'revisado a mano' }}, {{ c.cuando | date: 'dd/MM HH:mm' }}
-          </span>
-        </p>
-        <table class="mt-2 w-full text-sm">
-          <tbody>
-            @for (a of c.areas; track a.clave) {
-              <tr class="border-gx-border-soft border-b align-top">
-                <td class="w-48 py-2 pr-3 font-semibold">{{ a.titulo }}</td>
-                <td class="w-28 py-2 pr-3">
-                  <span
-                    class="text-xs font-semibold"
-                    [class.text-gx-success]="a.estado === 'ok'"
-                    [class.text-gx-warn]="a.estado === 'diferencias'"
-                    [class.text-gx-danger]="a.estado === 'error'"
-                    [class.text-gx-muted]="a.estado === 'apagada'"
+                  <div class="ig-cifra" [class.es-mal]="m.errores"><b>{{ num(m.errores) }}</b><span>con error</span></div>
+                </div>
+                @if (e.marcas && (m.porMandar || m.porBorrar)) {
+                  <div
+                    class="bg-gx-border-soft mt-4 h-2 overflow-hidden rounded-full"
+                    role="progressbar"
+                    aria-label="Marcas en el ERP"
+                    [attr.aria-valuenow]="avanceMarcas()"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
                   >
-                    {{ estadoControl[a.estado] }}
-                  </span>
-                </td>
-                <td class="py-2">
-                  @for (d of a.detalle; track $index) {
-                    <div [class.text-gx-muted]="a.estado === 'ok' || a.estado === 'apagada'">{{ d }}</div>
-                  }
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-
-        @if (c.dias.length) {
-          <details class="mt-3">
-            <summary class="text-gx-primary cursor-pointer text-sm font-semibold">Día por día, del {{ c.desde | date: 'dd/MM' }} al {{ c.hasta | date: 'dd/MM' }}</summary>
-            <table class="mt-2 w-full max-w-xl text-sm">
-              <thead>
-                <tr class="text-gx-muted border-gx-border-soft border-b text-left text-xs">
-                  <th class="py-2 pr-3 font-semibold">Día</th>
-                  <th class="py-2 pr-3 text-right font-semibold">Marcas app</th>
-                  <th class="py-2 pr-3 text-right font-semibold">Marcas ERP</th>
-                  <th class="py-2 pr-3 text-right font-semibold">Días app</th>
-                  <th class="py-2 text-right font-semibold">Días ERP</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (d of c.dias; track d.fecha) {
-                  <tr class="border-gx-border-soft border-b">
-                    <td class="py-1.5 pr-3">{{ diaCorto(d.fecha) }}</td>
-                    <td class="py-1.5 pr-3 text-right">{{ num(d.marcasApp) }}</td>
-                    <td class="py-1.5 pr-3 text-right" [class.text-gx-warn]="d.marcasErp !== null && d.marcasErp !== d.marcasApp" [class.font-semibold]="d.marcasErp !== null && d.marcasErp !== d.marcasApp">
-                      {{ d.marcasErp === null ? '—' : num(d.marcasErp) }}
-                    </td>
-                    <td class="py-1.5 pr-3 text-right">{{ num(d.diasApp) }}</td>
-                    <td class="py-1.5 text-right" [class.text-gx-warn]="d.diasErp !== null && d.diasErp !== d.diasApp" [class.font-semibold]="d.diasErp !== null && d.diasErp !== d.diasApp">
-                      {{ d.diasErp === null ? '—' : num(d.diasErp) }}
-                    </td>
-                  </tr>
+                    <div class="bg-gx-primary h-full rounded-full transition-all" [style.width.%]="avanceMarcas()"></div>
+                  </div>
                 }
-              </tbody>
-            </table>
-            <p class="text-gx-muted mt-1 text-xs">
-              Los días van al ERP uno después: el de hoy y el de ayer pueden aparecer en la app antes que allá.
-            </p>
-          </details>
-        }
-      } @else {
-        <p class="text-gx-muted mt-3 text-sm">Todavía no corrió ningún control. Corre solo esta noche, o con "Revisar ahora".</p>
-      }
-    </section>
+                @if (m.trabajador.pausaHasta; as h) {
+                  <p class="ig-pausa">En pausa: se vuelve a probar a las {{ h | date: 'HH:mm' }}.</p>
+                } @else if (e.marcas && (m.porMandar || m.porBorrar)) {
+                  <p class="ig-nota">Mandando… el avance se actualiza solo.</p>
+                }
 
-  }
-  <!-- ============ Lo que el ERP lee de la app (ADR-118) ============ -->
-  <app-llaves-integracion />
-</div>
+                @if (m.motivos.length) {
+                  <table class="ig-tabla mt-6">
+                    <thead>
+                      <tr>
+                        <th>El ERP no aceptó</th>
+                        <th class="text-right!">Marcas</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (x of m.motivos; track $index) {
+                        <tr>
+                          <td>{{ x.estado === 'no_se_borra' ? 'No se pudo sacar del ERP: ' : '' }}{{ x.motivo ?? 'sin motivo' }}</td>
+                          <td class="text-right font-bold">{{ num(x.cantidad) }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                }
+              }
+            </app-apartado-integracion>
+          }
+
+          <!-- ============ Dias calculados ============ -->
+          @case ('dias') {
+            <app-apartado-integracion
+              titulo="Días calculados"
+              resumen="El día que calcula la app va al ERP como asistencia confirmada."
+              [como]="como.dias"
+            >
+              <ng-container ngProjectAs="[igAcciones]">
+                @if (asistencia()?.errores) {
+                  <p-button label="Reintentar" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="reintentarAsistencia()" />
+                }
+                <p-button
+                  label="Calcular"
+                  icon="pi pi-calculator"
+                  severity="secondary"
+                  [outlined]="true"
+                  [loading]="cargandoAsistencia()"
+                  (onClick)="cargarAsistencia(true)"
+                />
+              </ng-container>
+
+              <div igBarra class="ig-barra">
+                <label>
+                  <app-interruptor
+                    [prendido]="e.asistencia"
+                    [disabled]="guardando() || cargandoAsistencia() || !e.activa"
+                    (cambio)="cambiarAsistencia($event)"
+                  />
+                  Mandar el día calculado al ERP
+                </label>
+                <span class="flex-1"></span>
+                <span class="ig-dato">{{ e.activa ? 'Cada 5 minutos' : 'Con la integración prendida' }}</span>
+                @if (asistencia()?.trabajador?.ultimaVuelta; as u) {
+                  <span class="ig-dato">Última vez: <b>{{ u | date: 'dd/MM HH:mm' }}</b></span>
+                }
+              </div>
+
+              @if (asistencia(); as a) {
+                <div class="ig-cifras">
+                  <div class="ig-cifra"><b>{{ num(a.enErp) }}</b><span>días en el ERP</span></div>
+                  @if (a.plan; as p) {
+                    <div class="ig-cifra">
+                      <b>{{ num(p.dias) }}</b><span>calculados: {{ num(p.presentes) }} presentes, {{ num(p.ausentes) }} ausentes</span>
+                    </div>
+                    <div class="ig-cifra"><b>{{ num(p.porMandar) }}</b><span>por mandar</span></div>
+                    @if (p.porCambiar) {
+                      <div class="ig-cifra"><b>{{ num(p.porCambiar) }}</b><span>por cambiar</span></div>
+                    }
+                    @if (p.porAnular) {
+                      <div class="ig-cifra"><b>{{ num(p.porAnular) }}</b><span>por anular</span></div>
+                    }
+                  }
+                  <div class="ig-cifra" [class.es-mal]="a.errores"><b>{{ num(a.errores) }}</b><span>con error</span></div>
+                </div>
+                @if (a.plan; as p) {
+                  <p class="ig-nota">
+                    Calculado a las {{ p.calculado | date: 'HH:mm' }}, del {{ p.desde ?? '—' }} al {{ p.hasta }}. No van:
+                    {{ num(p.omitidos.permiso) }} con permiso, {{ num(p.omitidos.descanso) }} de descanso,
+                    {{ num(p.omitidos.feriado) }} feriados, {{ num(p.omitidos.antes_del_ingreso) }} anteriores al ingreso en el
+                    ERP{{ p.omitidos.inactivo_en_el_erp ? ', ' + num(p.omitidos.inactivo_en_el_erp) + ' de personas inactivas en el ERP' : ''
+                    }}{{ p.omitidos.despues_de_la_baja ? ', ' + num(p.omitidos.despues_de_la_baja) + ' posteriores a la fecha de salida' : '' }}.
+                  </p>
+                  @if (p.recortado) {
+                    <p class="ig-pausa">
+                      La última marca recibida es del {{ p.ultimaMarca }}: los días siguientes esperan a que lleguen marcas, para no
+                      mandarlos como faltas.
+                    </p>
+                  }
+                }
+                @if (a.trabajador.enCurso && a.trabajador.total) {
+                  <div
+                    class="bg-gx-border-soft mt-4 h-2 overflow-hidden rounded-full"
+                    role="progressbar"
+                    aria-label="Días al ERP"
+                    [attr.aria-valuenow]="avanceAsistencia()"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                  >
+                    <div class="bg-gx-primary h-full rounded-full transition-all" [style.width.%]="avanceAsistencia()"></div>
+                  </div>
+                  <p class="ig-nota">Mandando… {{ num(a.trabajador.hechas) }} de {{ num(a.trabajador.total) }}; el avance se actualiza solo.</p>
+                }
+                @if (a.trabajador.pausaHasta; as h) {
+                  <p class="ig-pausa">En pausa: se vuelve a probar a las {{ h | date: 'HH:mm' }}.</p>
+                }
+                @if (a.motivos.length) {
+                  <table class="ig-tabla mt-6">
+                    <thead>
+                      <tr>
+                        <th>El ERP no aceptó</th>
+                        <th class="text-right!">Días</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (x of a.motivos; track $index) {
+                        <tr>
+                          <td>{{ x.estado === 'no_se_anula' ? 'No se pudo anular en el ERP: ' : '' }}{{ x.motivo ?? 'sin motivo' }}</td>
+                          <td class="text-right font-bold">{{ num(x.cantidad) }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                }
+              }
+            </app-apartado-integracion>
+          }
+
+          <!-- ============ Control diario (contrato E8, ADR-107) ============ -->
+          @case ('diario') {
+            <app-apartado-integracion
+              titulo="Control diario"
+              resumen="El día de cada persona tal como lo calcula la app, con todas sus marcas, para verlo en el ERP."
+              [como]="como.diario"
+            >
+              <ng-container ngProjectAs="[igAcciones]">
+                @if (diario()?.errores) {
+                  <p-button label="Reintentar" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="reintentarDiario()" />
+                }
+                <p-button
+                  label="Calcular"
+                  icon="pi pi-calculator"
+                  severity="secondary"
+                  [outlined]="true"
+                  [loading]="cargandoDiario()"
+                  (onClick)="cargarDiario(true)"
+                />
+              </ng-container>
+
+              <div igBarra class="ig-barra">
+                <label>
+                  <app-interruptor [prendido]="e.diario" [disabled]="guardando() || cargandoDiario() || !e.activa" (cambio)="cambiarDiario($event)" />
+                  Mandar el control diario al ERP
+                </label>
+                <span class="flex-1"></span>
+                <span class="ig-dato">{{ e.activa ? 'Cada 10 minutos' : 'Con la integración prendida' }}</span>
+                @if (diario()?.trabajador?.ultimaVuelta; as u) {
+                  <span class="ig-dato">Última vez: <b>{{ u | date: 'dd/MM HH:mm' }}</b></span>
+                }
+              </div>
+
+              @if (diario(); as d) {
+                <div class="ig-cifras">
+                  <div class="ig-cifra"><b>{{ num(d.enErp) }}</b><span>días en el ERP</span></div>
+                  @if (d.plan; as p) {
+                    <div class="ig-cifra"><b>{{ num(p.dias) }}</b><span>calculados</span></div>
+                    <div class="ig-cifra"><b>{{ num(p.porMandar) }}</b><span>por mandar</span></div>
+                    @if (p.porCambiar) {
+                      <div class="ig-cifra"><b>{{ num(p.porCambiar) }}</b><span>por cambiar</span></div>
+                    }
+                    @if (p.porQuitar) {
+                      <div class="ig-cifra"><b>{{ num(p.porQuitar) }}</b><span>por quitar</span></div>
+                    }
+                  }
+                  <div class="ig-cifra" [class.es-mal]="d.errores"><b>{{ num(d.errores) }}</b><span>con error</span></div>
+                </div>
+                @if (d.plan; as p) {
+                  <p class="ig-nota">Calculado a las {{ p.calculado | date: 'HH:mm' }}, del {{ p.desde }} al {{ p.hasta }}.</p>
+                  @if (p.recortado) {
+                    <p class="ig-pausa">La última marca recibida es del {{ p.ultimaMarca }}: los días siguientes esperan a que lleguen marcas.</p>
+                  }
+                }
+                @if (d.trabajador.enCurso && d.trabajador.total) {
+                  <div
+                    class="bg-gx-border-soft mt-4 h-2 overflow-hidden rounded-full"
+                    role="progressbar"
+                    aria-label="Control diario al ERP"
+                    [attr.aria-valuenow]="avanceDiario()"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                  >
+                    <div class="bg-gx-primary h-full rounded-full transition-all" [style.width.%]="avanceDiario()"></div>
+                  </div>
+                  <p class="ig-nota">Mandando… {{ num(d.trabajador.hechas) }} de {{ num(d.trabajador.total) }}; el avance se actualiza solo.</p>
+                }
+                @if (d.trabajador.pausaHasta; as h) {
+                  <p class="ig-pausa">En pausa: se vuelve a probar a las {{ h | date: 'HH:mm' }}.</p>
+                }
+                @if (d.motivos.length) {
+                  <table class="ig-tabla mt-6">
+                    <thead>
+                      <tr>
+                        <th>El ERP no aceptó</th>
+                        <th class="text-right!">Días</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (x of d.motivos; track $index) {
+                        <tr>
+                          <td>{{ x.motivo ?? 'sin motivo' }}</td>
+                          <td class="text-right font-bold">{{ num(x.cantidad) }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                }
+              }
+            </app-apartado-integracion>
+          }
+
+          <!-- ============ Permisos y vacaciones (fase 4a, ADR-051) ============ -->
+          @case ('permisos') {
+            <app-apartado-integracion
+              titulo="Permisos y vacaciones"
+              resumen="Cada permiso aprobado de una ficha vinculada va al ERP como licencia aprobada."
+              [como]="como.permisos"
+            >
+              <ng-container ngProjectAs="[igAcciones]">
+                <ng-container [ngTemplateOutlet]="prenderTres" />
+                @if (permisos()?.errores || permisos()?.fuera) {
+                  <p-button label="Reintentar" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="reintentarPermisos()" />
+                }
+                <p-button label="Actualizar" icon="pi pi-refresh" severity="secondary" [outlined]="true" [loading]="cargandoPermisos()" (onClick)="cargarPermisos()" />
+              </ng-container>
+
+              <div igBarra class="ig-barra">
+                <label>
+                  <app-interruptor [prendido]="e.permisos" [disabled]="guardando() || !e.activa" (cambio)="cambiarPermisos($event)" />
+                  Mandar los permisos aprobados al ERP
+                </label>
+                <span class="flex-1"></span>
+                <span class="ig-dato">{{ e.activa ? 'Cada 5 minutos, sin correos' : 'Con la integración prendida' }}</span>
+                @if (permisos()?.trabajador?.ultimaVuelta; as u) {
+                  <span class="ig-dato">Última vez: <b>{{ u | date: 'dd/MM HH:mm' }}</b></span>
+                }
+              </div>
+
+              @if (permisos(); as pe) {
+                <div class="ig-cifras">
+                  <div class="ig-cifra"><b>{{ num(pe.enErp) }}</b><span>en el ERP, de {{ num(pe.plan.aprobados) }} aprobados</span></div>
+                  <div class="ig-cifra"><b>{{ num(pe.plan.porMandar) }}</b><span>por mandar</span></div>
+                  @if (pe.plan.porCambiar) {
+                    <div class="ig-cifra"><b>{{ num(pe.plan.porCambiar) }}</b><span>por cambiar</span></div>
+                  }
+                  @if (pe.plan.porAnular) {
+                    <div class="ig-cifra"><b>{{ num(pe.plan.porAnular) }}</b><span>por anular</span></div>
+                  }
+                  @if (pe.omitidos) {
+                    <div class="ig-cifra">
+                      <b>{{ num(pe.omitidos) }}</b><span>{{ pe.omitidos === 1 ? 'no va: sus días son' : 'no van: sus días son' }} libres o feriados</span>
+                    </div>
+                  }
+                  @if (pe.fuera) {
+                    <div class="ig-cifra es-aviso"><b>{{ num(pe.fuera) }}</b><span>fuera de la planilla: su boleta ya estaba confirmada</span></div>
+                  }
+                  <div class="ig-cifra" [class.es-mal]="pe.errores"><b>{{ num(pe.errores) }}</b><span>con error</span></div>
+                </div>
+                @if (pe.trabajador.pausaHasta; as h) {
+                  <p class="ig-pausa">En pausa: se vuelve a probar a las {{ h | date: 'HH:mm' }}.</p>
+                } @else if (pe.trabajador.enCurso) {
+                  <p class="ig-nota">Preparando el ERP y mandando…</p>
+                }
+
+                <h3 class="ig-sub mt-7">Cómo se llama cada permiso en el ERP</h3>
+                <table class="ig-tabla">
+                  <thead>
+                    <tr>
+                      <th>Permiso en la app</th>
+                      <th>Licencia en el ERP</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (t of tiposALicencia; track t.app) {
+                      <tr>
+                        <td>{{ t.app }}</td>
+                        <td class="text-gx-navy font-bold">{{ t.erp }}</td>
+                        <td class="text-gx-muted">{{ t.nota }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+                @if (pe.preparacion; as pr) {
+                  <p class="ig-nota">
+                    ERP preparado a las {{ pr.cuando | date: 'HH:mm' }}: {{ pr.tipos.listos.length }} tipos de licencia, listas de feriados
+                    {{ pr.listas.anios[0] }}–{{ pr.listas.anios[pr.listas.anios.length - 1] }}{{
+                      pr.lunesViernes.length ? ', ' + pr.lunesViernes.length + ' con lunes a viernes (' + pr.lunesViernes.join(', ') + ')' : ''
+                    }}.
+                    @if (pr.tipos.creados.length || pr.listas.creadas.length || pr.listas.actualizadas.length || pr.asignaciones.creadas.length) {
+                      Esta vez: {{ pr.tipos.creados.length }} tipos creados, {{ pr.listas.creadas.length }} listas creadas,
+                      {{ pr.listas.actualizadas.length }} actualizadas, {{ pr.asignaciones.creadas.length }} asignaciones.
+                    }
+                  </p>
+                }
+
+                @if (pe.motivos.length) {
+                  <table class="ig-tabla mt-6">
+                    <thead>
+                      <tr>
+                        <th>El ERP no aceptó</th>
+                        <th class="text-right!">Permisos</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (x of pe.motivos; track $index) {
+                        <tr>
+                          <td>{{ x.estado === 'no_se_anula' ? 'No se pudo anular en el ERP: ' : '' }}{{ x.motivo ?? 'sin motivo' }}</td>
+                          <td class="text-right font-bold">{{ num(x.cantidad) }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                }
+              }
+            </app-apartado-integracion>
+          }
+
+          <!-- ============ Saldos de vacaciones (fase 4b, ADR-056) ============ -->
+          @case ('saldos') {
+            <app-apartado-integracion
+              titulo="Saldos de vacaciones"
+              resumen="El saldo lo calcula la app (ley boliviana); el ERP solo lo refleja."
+              [como]="como.saldos"
+            >
+              <ng-container ngProjectAs="[igAcciones]">
+                <ng-container [ngTemplateOutlet]="prenderTres" />
+                @if (vacaciones()?.errores || vacaciones()?.revisar) {
+                  <p-button label="Reintentar" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="reintentarVacaciones()" />
+                }
+                @if (vacaciones()?.enErp) {
+                  <p-button
+                    label="Comparar saldos"
+                    icon="pi pi-equals"
+                    severity="secondary"
+                    [outlined]="true"
+                    [loading]="comparando()"
+                    (onClick)="compararVacaciones()"
+                  />
+                }
+                <p-button
+                  label="Actualizar"
+                  icon="pi pi-refresh"
+                  severity="secondary"
+                  [outlined]="true"
+                  [loading]="cargandoVacaciones()"
+                  (onClick)="cargarVacaciones()"
+                />
+              </ng-container>
+
+              <div igBarra class="ig-barra">
+                <label>
+                  <app-interruptor [prendido]="e.vacaciones" [disabled]="guardando() || !e.activa" (cambio)="cambiarVacaciones($event)" />
+                  Mandar los saldos de vacaciones al ERP
+                </label>
+                <span class="flex-1"></span>
+                <span class="ig-dato">{{ e.activa ? 'Cada 10 minutos' : 'Con la integración prendida' }}</span>
+                @if (vacaciones()?.trabajador?.ultimaVuelta; as u) {
+                  <span class="ig-dato">Última vez: <b>{{ u | date: 'dd/MM HH:mm' }}</b></span>
+                }
+              </div>
+
+              @if (vacaciones(); as va) {
+                <div class="ig-cifras">
+                  <div class="ig-cifra"><b>{{ num(va.enErp) }}</b><span>personas con su saldo en el ERP, de {{ num(va.plan.conSaldo) }}</span></div>
+                  <div class="ig-cifra"><b>{{ num(va.plan.porMandar) }}</b><span>por mandar</span></div>
+                  @if (va.plan.porCambiar) {
+                    <div class="ig-cifra"><b>{{ num(va.plan.porCambiar) }}</b><span>por actualizar</span></div>
+                  }
+                  @if (va.plan.porAnular) {
+                    <div class="ig-cifra"><b>{{ num(va.plan.porAnular) }}</b><span>por anular</span></div>
+                  }
+                  @if (va.plan.personas - va.plan.conSaldo - va.revisar > 0) {
+                    <div class="ig-cifra"><b>{{ num(va.plan.personas - va.plan.conSaldo - va.revisar) }}</b><span>todavía sin días ganados</span></div>
+                  }
+                  @if (va.plan.deBaja) {
+                    <div class="ig-cifra"><b>{{ num(va.plan.deBaja) }}</b><span>de baja en el ERP: su asignación no se toca</span></div>
+                  }
+                  @if (va.revisar) {
+                    <div class="ig-cifra es-aviso"><b>{{ num(va.revisar) }}</b><span>para revisar</span></div>
+                  }
+                  <div class="ig-cifra" [class.es-mal]="va.errores"><b>{{ num(va.errores) }}</b><span>con error</span></div>
+                </div>
+                @if (va.trabajador.pausaHasta; as h) {
+                  <p class="ig-pausa">En pausa: se vuelve a probar a las {{ h | date: 'HH:mm' }}.</p>
+                } @else if (va.trabajador.enCurso) {
+                  <p class="ig-nota">Mandando los saldos…</p>
+                }
+
+                @if (va.motivos.length) {
+                  <table class="ig-tabla mt-6">
+                    <thead>
+                      <tr>
+                        <th>No se mandó</th>
+                        <th class="text-right!">Personas</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (x of va.motivos; track $index) {
+                        <tr>
+                          <td>{{ x.estado === 'error' ? 'El ERP no aceptó: ' : '' }}{{ x.motivo ?? 'sin motivo' }}</td>
+                          <td class="text-right font-bold">{{ num(x.cantidad) }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                }
+              }
+
+              @if (comparacion(); as c) {
+                <h3 class="ig-sub mt-7">La app contra el ERP</h3>
+                <div class="ig-cifras">
+                  <div class="ig-cifra"><b>{{ num(c.iguales) }}</b><span>con el mismo saldo, de {{ num(c.personas) }}</span></div>
+                  <div class="ig-cifra" [class.es-aviso]="c.distintas"><b>{{ num(c.distintas) }}</b><span>distintas</span></div>
+                </div>
+                @if (c.distintas) {
+                  <table class="ig-tabla mt-4">
+                    <thead>
+                      <tr>
+                        <th>Persona</th>
+                        <th class="text-right!">App</th>
+                        <th class="text-right!">ERP</th>
+                        <th class="text-right!">Diferencia</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (x of c.detalle; track x.erpEmpleado) {
+                        @if (x.diferencia !== 0) {
+                          <tr>
+                            <td>{{ x.nombre }} <span class="text-gx-muted text-xs">{{ x.erpEmpleado }}</span></td>
+                            <td class="text-right">{{ num(x.app, 1) }}</td>
+                            <td class="text-right">{{ x.erp === null ? '—' : num(x.erp, 1) }}</td>
+                            <td class="text-right font-bold">{{ x.diferencia === null ? (x.error ?? 'no se pudo leer') : num(x.diferencia, 1) }}</td>
+                          </tr>
+                        }
+                      }
+                    </tbody>
+                  </table>
+                  <p class="ig-nota">
+                    Una diferencia suele ser una licencia que no llegó al ERP (Permisos y vacaciones) o días que el ERP cuenta distinto
+                    que la app (feriados, días libres).
+                  </p>
+                }
+              }
+            </app-apartado-integracion>
+          }
+
+          <!-- ============ Anticipos y prestamos (fase 7b, ADR-059; ADR-062) ============ -->
+          @case ('adelantos') {
+            <app-apartado-integracion
+              titulo="Anticipos y préstamos"
+              resumen="Lo que RR.HH. aprueba se crea en el ERP y va directo a Tesorería."
+              [como]="como.adelantos"
+            >
+              <ng-container ngProjectAs="[igAcciones]">
+                <ng-container [ngTemplateOutlet]="prenderTres" />
+                @if (enviosAdelantos()?.resumen?.errores) {
+                  <p-button label="Reintentar todos" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="reintentarAdelanto()" />
+                }
+                <p-button
+                  label="Actualizar"
+                  icon="pi pi-refresh"
+                  severity="secondary"
+                  [outlined]="true"
+                  [loading]="cargandoEnviosAdelantos()"
+                  (onClick)="cargarEnviosAdelantos()"
+                />
+              </ng-container>
+
+              <div igBarra class="ig-barra">
+                <label>
+                  <app-interruptor [prendido]="e.adelantos" [disabled]="guardando() || !e.activa" (cambio)="guardar({ adelantos: $event })" />
+                  Mandar los anticipos y préstamos aprobados al ERP
+                </label>
+                <span class="flex-1"></span>
+                <span class="ig-dato">{{
+                  !e.activa ? 'Con la integración prendida' : e.adelantos ? 'En el momento de aprobar' : 'Apagado: lo que se apruebe queda solo en la app'
+                }}</span>
+              </div>
+
+              @if (enviosAdelantos(); as en) {
+                <div class="ig-cifras">
+                  <div class="ig-cifra"><b>{{ num(en.resumen.enviados) }}</b><span>en el ERP</span></div>
+                  <div class="ig-cifra" [class.es-aviso]="en.resumen.pendientes"><b>{{ num(en.resumen.pendientes) }}</b><span>en cola</span></div>
+                  <div class="ig-cifra" [class.es-mal]="en.resumen.errores"><b>{{ num(en.resumen.errores) }}</b><span>con error</span></div>
+                </div>
+              }
+
+              @if (enviosAdelantos(); as en) {
+                <div igAncho class="mt-6 overflow-x-auto">
+                  @if (en.errores.length || en.pendientes.length || en.enviados.length) {
+                    <table class="ig-tabla">
+                      <thead>
+                        <tr>
+                          <th>Ficha</th>
+                          <th>En el ERP</th>
+                          <th>Estado</th>
+                          <th></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (x of en.errores; track x.id) {
+                          <tr>
+                            <td>{{ x.ficha ?? '—' }}</td>
+                            <td class="text-gx-muted">{{ x.erpEmpleado }}</td>
+                            <td>
+                              <span class="font-bold text-[#b3261e]">Error</span>
+                              <span class="text-gx-muted"> · {{ x.intentos }} {{ x.intentos === 1 ? 'intento' : 'intentos' }}</span>
+                              <div class="text-gx-muted text-xs">{{ x.ultimoError }}</div>
+                            </td>
+                            <td class="text-right">
+                              <p-button label="Reintentar" size="small" severity="secondary" [text]="true" (onClick)="reintentarAdelanto(x.id)" />
+                            </td>
+                          </tr>
+                        }
+                        @for (x of en.pendientes; track x.id) {
+                          <tr>
+                            <td>{{ x.ficha ?? '—' }}</td>
+                            <td class="text-gx-muted">{{ x.erpEmpleado }}</td>
+                            <td colspan="2">
+                              <span class="font-bold text-[#a34a00]">En cola</span>
+                              @if (x.ultimoError) {
+                                <div class="text-gx-muted text-xs">
+                                  Intento {{ x.intentos }}: {{ x.ultimoError }} · de nuevo a las {{ x.proximoIntento | date: 'HH:mm' }}
+                                </div>
+                              }
+                            </td>
+                          </tr>
+                        }
+                        @for (x of en.enviados; track x.id) {
+                          <tr>
+                            <td>{{ x.ficha ?? '—' }}</td>
+                            <td class="text-gx-muted">{{ x.erpEmpleado }}</td>
+                            <td colspan="2">
+                              <span class="font-bold text-[#2e7d32]">En el ERP</span>
+                              <span class="text-gx-muted"> · {{ x.documento ?? '' }} · {{ x.enviado | date: 'dd/MM HH:mm' }}</span>
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  } @else {
+                    <p class="text-gx-muted text-sm">Todavía no se mandó ningún anticipo ni préstamo al ERP.</p>
+                  }
+                </div>
+              }
+            </app-apartado-integracion>
+          }
+
+          <!-- ============ Contacto ============ -->
+          @case ('contacto') {
+            <app-apartado-integracion
+              titulo="Contacto"
+              resumen="El teléfono y el contacto de emergencia que se editan en la app se guardan también en el ERP."
+              [como]="como.contacto"
+            >
+              <ng-container ngProjectAs="[igAcciones]">
+                @if (envios()?.resumen?.errores) {
+                  <p-button label="Reintentar todos" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="reintentar()" />
+                }
+                <p-button label="Actualizar" icon="pi pi-refresh" severity="secondary" [outlined]="true" [loading]="cargandoEnvios()" (onClick)="cargarEnvios()" />
+              </ng-container>
+
+              @if (envios(); as en) {
+                <div class="ig-cifras">
+                  <div class="ig-cifra"><b>{{ num(en.resumen.enviados) }}</b><span>{{ en.resumen.enviados === 1 ? 'enviado' : 'enviados' }}</span></div>
+                  <div class="ig-cifra" [class.es-aviso]="en.resumen.pendientes"><b>{{ num(en.resumen.pendientes) }}</b><span>en cola</span></div>
+                  <div class="ig-cifra" [class.es-mal]="en.resumen.errores"><b>{{ num(en.resumen.errores) }}</b><span>con error</span></div>
+                </div>
+              }
+
+              @if (envios(); as en) {
+                <div igAncho class="mt-6 overflow-x-auto">
+                  @if (en.errores.length || en.pendientes.length || en.enviados.length) {
+                    <table class="ig-tabla">
+                      <thead>
+                        <tr>
+                          <th>Ficha</th>
+                          <th>En el ERP</th>
+                          <th>Estado</th>
+                          <th></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (x of en.errores; track x.id) {
+                          <tr>
+                            <td>{{ x.ficha ?? '—' }}</td>
+                            <td class="text-gx-muted">{{ x.erpEmpleado }}</td>
+                            <td>
+                              <span class="font-bold text-[#b3261e]">Error</span>
+                              <span class="text-gx-muted"> · {{ x.intentos }} {{ x.intentos === 1 ? 'intento' : 'intentos' }}</span>
+                              <div class="text-gx-muted text-xs">{{ x.ultimoError }}</div>
+                            </td>
+                            <td class="text-right">
+                              <p-button label="Reintentar" size="small" severity="secondary" [text]="true" (onClick)="reintentar(x.id)" />
+                            </td>
+                          </tr>
+                        }
+                        @for (x of en.pendientes; track x.id) {
+                          <tr>
+                            <td>{{ x.ficha ?? '—' }}</td>
+                            <td class="text-gx-muted">{{ x.erpEmpleado }}</td>
+                            <td colspan="2">
+                              <span class="font-bold text-[#a34a00]">En cola</span>
+                              <span class="text-gx-muted"> · {{ campos(x.campos) }}</span>
+                              @if (x.ultimoError) {
+                                <div class="text-gx-muted text-xs">
+                                  Intento {{ x.intentos }}: {{ x.ultimoError }} · de nuevo a las {{ x.proximoIntento | date: 'HH:mm' }}
+                                </div>
+                              }
+                            </td>
+                          </tr>
+                        }
+                        @for (x of en.enviados; track x.id) {
+                          <tr>
+                            <td>{{ x.ficha ?? '—' }}</td>
+                            <td class="text-gx-muted">{{ x.erpEmpleado }}</td>
+                            <td colspan="2">
+                              <span class="font-bold text-[#2e7d32]">Enviado</span>
+                              <span class="text-gx-muted">
+                                · {{ x.enviado | date: 'dd/MM HH:mm' }} ·
+                                {{ x.cambiados?.length ? 'cambió ' + campos(x.cambiados) : 'el ERP ya lo tenía igual' }}
+                              </span>
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  } @else {
+                    <p class="text-gx-muted text-sm">Todavía no se mandó nada al ERP.</p>
+                  }
+                </div>
+              }
+            </app-apartado-integracion>
+          }
+
+          <!-- ============ Personas: emparejar ============ -->
+          @case ('personas') {
+            <app-apartado-integracion
+              titulo="Personas"
+              resumen="Cada ficha (sucursal y PIN) va con su persona en el ERP."
+              [como]="como.personas"
+            >
+              <p-button
+                igAcciones
+                label="Actualizar"
+                icon="pi pi-refresh"
+                severity="secondary"
+                [outlined]="true"
+                [loading]="cargandoPersonas()"
+                (onClick)="cargarPersonas()"
+              />
+
+              @if (personas(); as p) {
+                <div class="ig-cifras">
+                  <div class="ig-cifra"><b>{{ num(p.resumen.vinculadas) }}</b><span>fichas vinculadas, de {{ num(p.resumen.fichas) }}</span></div>
+                  <div class="ig-cifra" [class.es-aviso]="p.resumen.sugeridas"><b>{{ num(p.resumen.sugeridas) }}</b><span>con sugerencia</span></div>
+                  <div class="ig-cifra" [class.es-aviso]="p.resumen.dudosas"><b>{{ num(p.resumen.dudosas) }}</b><span>dudosas</span></div>
+                  <div class="ig-cifra" [class.es-aviso]="p.resumen.sinPareja"><b>{{ num(p.resumen.sinPareja) }}</b><span>sin pareja</span></div>
+                  <div class="ig-cifra"><b>{{ num(p.resumen.ignoradas) }}</b><span>no van al ERP</span></div>
+                  <button type="button" class="ig-cifra cursor-pointer text-left" [attr.aria-expanded]="verSinFicha()" (click)="verSinFicha.set(!verSinFicha())">
+                    <b>{{ num(erpSinFicha().length) }}</b>
+                    <span class="text-gx-primary!">del ERP sin ficha · {{ verSinFicha() ? 'ocultar' : 'ver' }}</span>
+                  </button>
+                </div>
+
+                @if (verSinFicha()) {
+                  <ul class="bg-gx-bg mt-4 flex flex-col gap-1 rounded-xl p-4 text-sm">
+                    @for (x of erpSinFicha(); track x.id) {
+                      <li>
+                        <b class="text-gx-navy">{{ x.nombre }}</b>
+                        <span class="text-gx-muted"> · {{ x.cargo ?? 'sin cargo' }} · {{ x.area ?? '—' }} · {{ x.id }}</span>
+                      </li>
+                    } @empty {
+                      <li class="text-gx-muted">Todos los activos del ERP tienen al menos una ficha.</li>
+                    }
+                  </ul>
+                }
+              } @else if (cargandoPersonas()) {
+                <p class="text-gx-muted text-sm">Leyendo los empleados del ERP…</p>
+              } @else {
+                <p class="text-gx-muted text-sm">
+                  Para emparejar hace falta que el ERP responda. Prueba la conexión y toca «Actualizar».
+                </p>
+              }
+
+              @if (personas(); as p) {
+                <div igAncho class="mt-6">
+                  <div class="flex flex-wrap items-center gap-3">
+                    <p-select
+                      appendTo="body"
+                      [options]="filtros"
+                      optionLabel="label"
+                      optionValue="value"
+                      [ngModel]="filtro()"
+                      (ngModelChange)="filtro.set($event)"
+                      ariaLabel="Qué fichas mostrar"
+                    />
+                    <span class="flex-1"></span>
+                    <p-button
+                      [label]="'Confirmar ' + sugeridasVisibles().length + ' sugerencias'"
+                      icon="pi pi-check"
+                      [disabled]="!sugeridasVisibles().length"
+                      (onClick)="confirmarSugeridas()"
+                    />
+                  </div>
+
+                  <div class="mt-3 overflow-x-auto">
+                    <table class="ig-tabla">
+                      <thead>
+                        <tr>
+                          <th>Ficha</th>
+                          <th>En el ERP</th>
+                          <th class="text-right!">Acciones</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (f of filas(); track f.empleadoId) {
+                          @let s = f.sugerencia;
+                          <tr>
+                            <td>
+                              <div class="text-gx-navy font-bold">{{ f.nombre }}</div>
+                              <div class="text-gx-muted text-xs">
+                                {{ f.sucursal }}-{{ f.pin }} · {{ f.marcas }} marcas
+                                @if (!f.activo) {
+                                  · <span class="font-bold text-[#b3261e]">inactiva</span>
+                                }
+                              </div>
+                            </td>
+                            <td>
+                              @if (eligiendo() === f.empleadoId) {
+                                <p-select
+                                  appendTo="body"
+                                  [options]="opcionesErp()"
+                                  optionLabel="label"
+                                  optionValue="value"
+                                  [filter]="true"
+                                  filterBy="label"
+                                  placeholder="Buscar en el ERP"
+                                  (onChange)="vincular(f, $event.value)"
+                                  styleClass="w-full max-w-md"
+                                  ariaLabel="Elegir la persona en el ERP"
+                                />
+                              } @else if (f.vinculo?.estado === 'vinculada' && f.vinculo?.erp; as v) {
+                                <div class="font-semibold">
+                                  <i class="pi pi-link mr-1 text-xs text-[#2e7d32]" aria-hidden="true"></i>{{ v.nombre }}
+                                </div>
+                                <div class="text-gx-muted text-xs">
+                                  {{ v.id }} · {{ v.cargo ?? 'sin cargo' }} · {{ v.area ?? '—' }}
+                                  @if (v.estado !== 'Active') {
+                                    · <span class="font-bold text-[#b3261e]">{{ v.estado }}</span>
+                                  }
+                                </div>
+                              } @else if (f.vinculo?.estado === 'ignorada') {
+                                <span class="text-gx-muted">No va al ERP</span>
+                              } @else if (s && s.estado === 'unica' && s.sugerido; as sug) {
+                                <div>
+                                  {{ sug.nombre }}
+                                  <span class="text-xs font-bold text-[#a34a00]">sugerida{{ s.porDescarte ? ' (por descarte)' : '' }}</span>
+                                </div>
+                                <div class="text-gx-muted text-xs">{{ sug.id }} · {{ sug.cargo ?? 'sin cargo' }} · {{ sug.area ?? '—' }}</div>
+                              } @else if (s && s.estado === 'dudosa') {
+                                <div class="text-xs font-bold text-[#a34a00]">Dudosa: elige una</div>
+                                @for (c of s.candidatos; track c.id) {
+                                  <button type="button" class="text-gx-primary block cursor-pointer text-left text-xs font-semibold" (click)="vincular(f, c.id)">
+                                    {{ c.nombre }} · {{ c.area ?? '—' }}
+                                  </button>
+                                }
+                              } @else {
+                                <span class="text-gx-muted">Sin pareja por nombre</span>
+                              }
+                            </td>
+                            <td class="text-right whitespace-nowrap">
+                              @if (eligiendo() === f.empleadoId) {
+                                <p-button label="Cancelar" size="small" severity="secondary" [text]="true" (onClick)="eligiendo.set(null)" />
+                              } @else {
+                                @if (!f.vinculo && s && s.estado === 'unica' && s.sugerido; as sug) {
+                                  <p-button label="Confirmar" size="small" (onClick)="vincular(f, sug.id)" />
+                                }
+                                <p-button
+                                  [label]="f.vinculo?.estado === 'vinculada' ? 'Cambiar' : 'Elegir'"
+                                  size="small"
+                                  severity="secondary"
+                                  [text]="true"
+                                  (onClick)="eligiendo.set(f.empleadoId)"
+                                />
+                                @if (!f.vinculo) {
+                                  <p-button label="No va" size="small" severity="secondary" [text]="true" (onClick)="vincular(f, null)" />
+                                } @else {
+                                  <p-button label="Quitar" size="small" severity="danger" [text]="true" (onClick)="quitar(f)" />
+                                }
+                              }
+                            </td>
+                          </tr>
+                        } @empty {
+                          <tr>
+                            <td colspan="3" class="text-gx-muted py-6! text-center">No hay fichas en este filtro.</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              }
+            </app-apartado-integracion>
+          }
+
+          <!-- ============ Datos de la persona ============ -->
+          @case ('datos') {
+            <app-apartado-integracion
+              titulo="Datos de la persona"
+              resumen="Nombre, nacimiento, ingreso, correo corporativo y cargo los manda el ERP cuando los tiene."
+              [como]="como.datos"
+            >
+              <ng-container ngProjectAs="[igAcciones]">
+                @if (previa()?.resumen?.conCambios) {
+                  <p-button label="Aplicar a todas" icon="pi pi-sync" [loading]="aplicando()" (onClick)="aplicarTodo()" />
+                }
+                <p-button
+                  label="Ver qué cambia"
+                  icon="pi pi-eye"
+                  severity="secondary"
+                  [outlined]="true"
+                  [loading]="cargandoPrevia()"
+                  (onClick)="verPrevia()"
+                />
+              </ng-container>
+
+              <div igBarra class="ig-barra">
+                <label>
+                  <app-interruptor [prendido]="e.automatico" [disabled]="guardando() || !e.activa" (cambio)="guardar({ automatico: $event })" />
+                  Traer los cambios del ERP solo
+                </label>
+                <span class="flex-1"></span>
+                <span class="ig-dato">{{
+                  !e.activa ? 'Con la integración prendida' : e.automatico ? 'Cada 15 minutos' : 'Apagado: los datos se traen con el botón'
+                }}</span>
+                @if (e.activa && e.ultimaAutomatica; as u) {
+                  <span class="ig-dato">
+                    Última vez: <b>{{ u.cuando | date: 'dd/MM HH:mm' }}</b> ·
+                    @if (u.ok) {
+                      @let n = u.fichasCambiadas ?? 0;
+                      {{ n }} {{ n === 1 ? 'ficha cambiada' : 'fichas cambiadas' }}{{ u.bajas ? ', ' + u.bajas + (u.bajas === 1 ? ' baja' : ' bajas') : '' }}
+                    } @else {
+                      <span class="font-bold text-[#a34a00]">sin respuesta</span>
+                    }
+                  </span>
+                }
+              </div>
+
+              @if (previa(); as v) {
+                <div class="ig-cifras">
+                  <div class="ig-cifra"><b>{{ num(v.resumen.conCambios) }}</b><span>fichas con cambios, de {{ num(v.resumen.vinculadas) }} vinculadas</span></div>
+                  <div class="ig-cifra"><b>{{ num(v.resumen.datos) }}</b><span>datos del ERP</span></div>
+                  <div class="ig-cifra"><b>{{ num(v.resumen.cargos) }}</b><span>cargos del ERP</span></div>
+                  <div class="ig-cifra"><b>{{ num(v.resumen.contactosAlErp) }}</b><span>contactos al ERP</span></div>
+                  <div class="ig-cifra"><b>{{ num(v.resumen.bajas) }}</b><span>bajas</span></div>
+                  @if (v.resumen.aQuitar) {
+                    <div class="ig-cifra"><b>{{ num(v.resumen.aQuitar) }}</b><span>datos que se borran de la app: quedan solo en el ERP</span></div>
+                  }
+                  @if (v.resumen.cargosFuera) {
+                    <div class="ig-cifra es-aviso"><b>{{ num(v.resumen.cargosFuera) }}</b><span>cargos que no están en el organigrama</span></div>
+                  }
+                  @if (v.resumen.noEstanEnElErp) {
+                    <div class="ig-cifra es-mal"><b>{{ num(v.resumen.noEstanEnElErp) }}</b><span>vinculadas que ya no están en el ERP</span></div>
+                  }
+                </div>
+              } @else {
+                <p class="text-gx-muted text-sm">
+                  «Ver qué cambia» compara las fichas vinculadas con el ERP y muestra dato por dato lo que cambiaría, sin aplicar nada.
+                </p>
+              }
+
+              @if (previa(); as v) {
+                <div igAncho class="mt-6 flex flex-col gap-3">
+                  @for (f of conCambios(); track f.empleadoId) {
+                    <div class="overflow-hidden rounded-xl border border-[#eae8e3]">
+                      <div class="bg-gx-bg flex flex-wrap items-center gap-2 px-3 py-2">
+                        <span class="text-gx-navy font-bold">{{ f.nombre }}</span>
+                        <span class="text-gx-muted text-xs">{{ f.sucursal }}-{{ f.pin }} → {{ f.erp.nombre }} ({{ f.erp.id }})</span>
+                        @if (f.datosTraidos) {
+                          <span class="text-gx-muted text-xs">· traídos {{ f.datosTraidos | date: 'dd/MM/yyyy HH:mm' }}</span>
+                        }
+                        <span class="flex-1"></span>
+                        @if (tieneDatos(f)) {
+                          <p-button label="Aplicar" size="small" [text]="true" [disabled]="aplicando()" (onClick)="aplicar(f.empleadoId)" />
+                        }
+                      </div>
+                      <table class="w-full text-sm">
+                        <tbody>
+                          @for (c of f.cambios; track c.campo) {
+                            <tr class="border-t border-[#f0eee9]">
+                              <td class="w-44 px-3 py-1.5 font-semibold">{{ c.etiqueta }}</td>
+                              <td class="text-gx-muted px-3 py-1.5">{{ c.actual ?? '—' }}</td>
+                              <td class="px-3 py-1.5"><i class="pi pi-arrow-right text-gx-muted mr-1 text-[0.6rem]" aria-hidden="true"></i>{{ c.delErp }}</td>
+                              <td class="px-3 py-1.5 text-right">
+                                <span
+                                  class="text-xs font-semibold"
+                                  [class.text-gx-primary]="c.regla === 'erp'"
+                                  [class.text-gx-muted]="c.regla === 'si_vacio'"
+                                  [class.text-gx-danger]="c.regla === 'baja'"
+                                  [class.text-gx-warn]="c.regla === 'cargo_fuera'"
+                                  [class.text-gx-ink]="c.regla === 'quitar'"
+                                >
+                                  {{ c.campo === 'cargo' && c.regla === 'erp' ? 'Manda el ERP: mueve el organigrama' : reglas[c.regla] }}
+                                </span>
+                              </td>
+                            </tr>
+                          }
+                          @for (c of f.alErp; track c.campo) {
+                            <tr class="border-t border-[#f0eee9]">
+                              <td class="w-44 px-3 py-1.5 font-semibold">{{ c.etiqueta }}</td>
+                              <td class="text-gx-muted px-3 py-1.5">{{ c.enElErp ?? '—' }}</td>
+                              <td class="px-3 py-1.5"><i class="pi pi-arrow-left text-gx-muted mr-1 text-[0.6rem]" aria-hidden="true"></i>{{ c.enLaApp }}</td>
+                              <td class="px-3 py-1.5 text-right">
+                                <span class="text-xs font-semibold text-[#2e7d32]">{{ e.activa ? 'Va al ERP' : 'Va al ERP con la integración prendida' }}</span>
+                              </td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
+                  } @empty {
+                    <p class="text-gx-muted text-sm">Las fichas vinculadas y el ERP ya tienen los mismos datos.</p>
+                  }
+                </div>
+              }
+            </app-apartado-integracion>
+          }
+
+          <!-- ============ Ajustes de asistencia desde el ERP (ADR-116, 117 y 119) ============ -->
+          @case ('ajustes') {
+            <app-apartado-integracion
+              titulo="Ajustes de asistencia"
+              resumen="Los horarios, la tolerancia, los feriados, las reglas y los documentos se configuran en el ERP y la app los toma."
+              [como]="como.ajustes"
+            >
+              @if (e.ajustes) {
+                <p-button
+                  igAcciones
+                  label="Traer ahora"
+                  icon="pi pi-download"
+                  severity="secondary"
+                  [outlined]="true"
+                  [loading]="cargandoAjustes()"
+                  (onClick)="traerAjustes()"
+                />
+              }
+
+              <div igBarra class="ig-barra">
+                <label>
+                  <app-interruptor [prendido]="e.ajustes" [disabled]="guardando() || cargandoAjustes() || !e.activa" (cambio)="cambiarAjustes($event)" />
+                  Tomar los ajustes de asistencia del ERP
+                </label>
+                <span class="flex-1"></span>
+                <span class="ig-dato">{{ e.activa ? 'Cada 5 minutos' : 'Con la integración prendida' }}</span>
+                @if (e.ajustes && ajustes()?.ultimaConsulta; as u) {
+                  <span class="ig-dato">
+                    Última consulta: <b>{{ u.consultado | date: 'dd/MM HH:mm' }}</b>
+                    @if (!u.ok) {
+                      · <span class="font-bold text-[#a34a00]">sin respuesta</span>
+                    }
+                  </span>
+                }
+              </div>
+
+              @if (ajustes(); as a) {
+                @if (a.activo && a.version && a.cuenta; as c) {
+                  <div class="ig-cifras">
+                    <div class="ig-cifra"><b>{{ num(c.horarios) }}</b><span>horarios</span></div>
+                    <div class="ig-cifra"><b>{{ num(c.conHorario) }}</b><span>personas con horario del ERP, de {{ num(c.personas) }}</span></div>
+                    <div class="ig-cifra"><b>{{ num(c.feriados) }}</b><span>feriados</span></div>
+                    @if (c.documentos !== null && c.documentos !== undefined) {
+                      <div class="ig-cifra"><b>{{ num(c.documentos) }}</b><span>{{ c.documentos === 1 ? 'documento' : 'documentos' }}</span></div>
+                    }
+                    <div class="ig-cifra"><b>{{ num(c.deConfianza) }}</b><span>de confianza</span></div>
+                    <div class="ig-cifra"><b>{{ num(c.bancosDeHoras) }}</b><span>{{ c.bancosDeHoras === 1 ? 'banco de horas' : 'bancos de horas' }}</span></div>
+                  </div>
+
+                  <h3 class="ig-sub mt-7">Quién define cada cosa hoy</h3>
+                  <table class="ig-tabla">
+                    <thead>
+                      <tr>
+                        <th>Tema</th>
+                        <th>Lo define</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (r of rige(); track r.tema) {
+                        <tr>
+                          <td>{{ r.tema }}</td>
+                          <td class="font-bold whitespace-nowrap" [class.text-gx-navy]="r.delErp" [class.text-gx-muted]="!r.delErp">{{ r.delErp ? 'El ERP' : 'La app' }}</td>
+                          <td class="text-gx-muted">{{ r.nota }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+
+                  <p class="ig-nota">
+                    Versión {{ a.version }}, aplicada el {{ a.recibido | date: 'dd/MM/yyyy HH:mm' }}.
+                    @if (a.ultimaConsulta; as u) {
+                      @if (!u.ok) {
+                        La última consulta no tuvo respuesta: se sigue calculando con esta copia.
+                      } @else {
+                        {{ u.acusado ? 'El ERP ya sabe que se aplicó.' : 'Falta avisarle al ERP que se aplicó; se reintenta solo.' }}
+                      }
+                    }
+                  </p>
+                  @for (p of a.ultimaConsulta?.documentos?.pendientes ?? []; track p) {
+                    <p class="ig-pausa">Documento sin copiar: {{ p }}</p>
+                  }
+                } @else if (a.activo) {
+                  <p class="ig-pausa mt-0!">Todavía no se trajo ninguna versión del ERP: la app sigue calculando con sus propios horarios.</p>
+                } @else {
+                  <p class="text-gx-muted text-sm">
+                    Apagado: la app calcula con sus propios horarios, tolerancia, feriados y reglas, y los permisos de cada rol se
+                    definen en Configuración → Permisos.
+                  </p>
+                }
+              }
+            </app-apartado-integracion>
+          }
+
+          <!-- ============ Lo que el ERP lee de la app (ADR-118) ============ -->
+          @case ('llaves') {
+            <app-llaves-integracion (cambio)="cargarLlaves()" />
+          }
+
+          <!-- ============ Control de cada noche (fase 6) ============ -->
+          @case ('control') {
+            <app-apartado-integracion
+              titulo="Control de cada noche"
+              resumen="Compara la app con lo que hay de verdad en el ERP. Solo mira: no corrige nada."
+              [como]="como.control"
+            >
+              <p-button
+                igAcciones
+                label="Revisar ahora"
+                icon="pi pi-check-square"
+                severity="secondary"
+                [outlined]="true"
+                [loading]="revisando()"
+                [disabled]="!e.configurado"
+                (onClick)="revisarControl()"
+              />
+
+              @if (control(); as c) {
+                <p class="text-sm">
+                  <b [class.ig-ok]="c.ok" [class.ig-av]="!c.ok">{{ c.ok ? 'Todo coincide' : 'Hay diferencias' }}</b>
+                  <span class="text-gx-muted">
+                    · {{ c.origen === 'noche' ? 'control de la noche' : 'revisado a mano' }}, {{ c.cuando | date: 'dd/MM HH:mm' }}
+                  </span>
+                </p>
+                <table class="ig-tabla mt-3">
+                  <thead>
+                    <tr>
+                      <th>Qué se comparó</th>
+                      <th>Resultado</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (a of c.areas; track a.clave) {
+                      <tr>
+                        <td class="text-gx-navy font-bold whitespace-nowrap">{{ a.titulo }}</td>
+                        <td class="whitespace-nowrap">
+                          <span
+                            class="font-bold"
+                            [class.ig-ok]="a.estado === 'ok'"
+                            [class.ig-av]="a.estado === 'diferencias'"
+                            [class.ig-mal]="a.estado === 'error'"
+                            [class.text-gx-muted]="a.estado === 'apagada'"
+                          >
+                            {{ estadoControl[a.estado] }}
+                          </span>
+                        </td>
+                        <td>
+                          @for (d of a.detalle; track $index) {
+                            <div [class.text-gx-muted]="a.estado === 'ok' || a.estado === 'apagada'">{{ d }}</div>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+
+                @if (c.dias.length) {
+                  <details class="mt-5">
+                    <summary class="text-gx-primary cursor-pointer text-sm font-bold">
+                      Día por día, del {{ c.desde | date: 'dd/MM' }} al {{ c.hasta | date: 'dd/MM' }}
+                    </summary>
+                    <table class="ig-tabla mt-2 max-w-2xl">
+                      <thead>
+                        <tr>
+                          <th>Día</th>
+                          <th class="text-right!">Marcas app</th>
+                          <th class="text-right!">Marcas ERP</th>
+                          <th class="text-right!">Días app</th>
+                          <th class="text-right!">Días ERP</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (d of c.dias; track d.fecha) {
+                          @let marcasDistintas = d.marcasErp !== null && d.marcasErp !== d.marcasApp;
+                          @let diasDistintos = d.diasErp !== null && d.diasErp !== d.diasApp;
+                          <tr>
+                            <td>{{ diaCorto(d.fecha) }}</td>
+                            <td class="text-right">{{ num(d.marcasApp) }}</td>
+                            <td class="text-right" [class.ig-av]="marcasDistintas" [class.font-bold]="marcasDistintas">
+                              {{ d.marcasErp === null ? '—' : num(d.marcasErp) }}
+                            </td>
+                            <td class="text-right">{{ num(d.diasApp) }}</td>
+                            <td class="text-right" [class.ig-av]="diasDistintos" [class.font-bold]="diasDistintos">
+                              {{ d.diasErp === null ? '—' : num(d.diasErp) }}
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                    <p class="ig-nota">Los días van al ERP uno después: el de hoy y el de ayer pueden aparecer en la app antes que allá.</p>
+                  </details>
+                }
+              } @else {
+                <p class="text-gx-muted text-sm">Todavía no corrió ningún control. Corre solo esta noche, o con «Revisar ahora».</p>
+              }
+            </app-apartado-integracion>
+          }
+        }
+      </div>
+    </div>
+  </div>
+
+  <!-- "Prender todo" de Solicitudes al ERP (ADR-065): permisos, saldos y adelantos de una vez, mientras falte alguno. -->
+  <ng-template #prenderTres>
+    @if (e.activa && !(e.permisos && e.vacaciones && e.adelantos)) {
+      <p-button label="Prender las tres de Solicitudes" severity="secondary" [text]="true" [disabled]="guardando()" (onClick)="prenderTodo()" />
+    }
+  </ng-template>
+} @else {
+  <div class="gx-card text-gx-muted text-sm">Leyendo la integración…</div>
+}

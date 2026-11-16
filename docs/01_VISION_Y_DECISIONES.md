@@ -5829,3 +5829,51 @@ opción más de la integración, y que sin integración siga rigiendo lo de la a
   8083. Marcar afuera en los dos sentidos, el ERP caído o rechazando, encender con lo de
   la app traído antes y apagar también pasan con el ERP simulado. Falta probarlo contra
   el ERP real, cuando exista su pantalla.
+
+## ADR-120 · Integraciones: los apartados a la izquierda y uno solo a la vista (2026-11-16)
+
+- **Contexto:** la pestaña Configuración → Integraciones había crecido fase por fase
+  hasta medir más de tres pantallas de alto: nueve tarjetas abiertas a la vez, un
+  párrafo largo arriba de cada una, los sentidos mezclados ("Ajustes de asistencia
+  desde el ERP" vivía dentro de "4 · Días al ERP"), las llaves al fondo, y si el ERP no
+  respondía el mismo error salía en rojo en seis lugares. El usuario pidió ordenarla
+  ("está súper desorganizado y no se ve bien") y de dos bocetos eligió el A.
+- **Decisión:** una columna a la izquierda con los apartados, agrupados por el sentido
+  en que viaja el dato, y a la derecha uno solo.
+  - **Conexión:** ERPNext.
+  - **La app manda al ERP:** Marcas, Días calculados, Control diario, Permisos y
+    vacaciones, Saldos de vacaciones, Anticipos y préstamos, Contacto.
+  - **La app toma del ERP:** Personas (emparejar), Datos de la persona, Ajustes de
+    asistencia.
+  - **El ERP lee la app:** Llaves.
+  - **Revisión:** Control de cada noche.
+- **Cada fila de la columna** dice el estado en una línea ("30.331 en el ERP · al día",
+  "Apagado", "2 con error") con un punto: verde al día, naranja para mirar, rojo con
+  error, gris apagado. Sin pastillas.
+- **Cada apartado** tiene la misma forma (`app-apartado-integracion`): título y una
+  frase, las acciones, la barra con el interruptor, cada cuánto corre y la última vez,
+  las cifras en grande, las tablas, y al costado "Cómo funciona" en frases cortas (el
+  párrafo de antes, partido). Lo que necesita ancho (las tablas de fichas y de envíos)
+  va debajo, a todo el ancho.
+- **El ERP no responde: se dice una vez.** Un aviso arriba con el motivo y "Probar
+  conexión". En cada apartado queda solo "En pausa: se vuelve a probar a las HH:mm".
+  Con el ERP sin responder ya no se intenta leer el emparejado al abrir (era otro error
+  en pantalla): el apartado Personas lo dice y se actualiza al volver la conexión.
+- **Interruptores en lugar de casillas** (`app-interruptor`): muestran lo guardado y
+  no cambian solos, así que si prender pide confirmación y se responde que no, no
+  quedan dibujados al revés.
+- **"Quién define cada cosa hoy":** en Ajustes de asistencia, una tabla (horarios,
+  reglas de vacaciones, de anticipos y préstamos, de horas extra, documentos, permisos
+  de cada rol) con "El ERP" o "La app" en cada fila, en lugar de la frase corrida.
+- **El apartado vive en la dirección** (`?tab=integraciones&ver=control`): al
+  actualizar sigue en el mismo, y el aviso del control de la noche abre directo el suyo.
+  Al cambiar de pestaña, `ver` se quita.
+- **Sin integración configurada** solo se ven Conexión y Llaves; la app sigue con lo suyo.
+- **Pantallas angostas:** la columna pasa a ser un selector arriba.
+- **Lo que no cambió:** ninguna función, ninguna ruta de la API ni lo que hace cada
+  botón. "Prender todo" (ADR-065) se llama "Prender las tres de Solicitudes" y aparece
+  en Permisos y vacaciones, Saldos de vacaciones y Anticipos y préstamos mientras falte
+  prender alguno.
+- **En la app:** `integraciones-config.ts/.html`, `apartado-integracion.ts`,
+  `interruptor.ts`, `llaves-integracion.ts` y las clases `ig-*` de `styles.css`. Los
+  bocetos quedaron fuera del repositorio.

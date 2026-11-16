@@ -294,7 +294,7 @@ ADR-048)
 - **Desde y hasta:** del primer día del mes anterior hasta ayer; lo de antes
   queda como se mandó. Lo que cambia se manda de nuevo y lo que ya no va sale
   en `removed`.
-- **Casilla propia** en la sección 4 de Integraciones, apagada de fábrica.
+- **Interruptor propio** en Integraciones → Control diario, apagado de fábrica.
 
 **Fase 4: permisos y vacaciones**
 - **4a (hecha, ADR-051):**

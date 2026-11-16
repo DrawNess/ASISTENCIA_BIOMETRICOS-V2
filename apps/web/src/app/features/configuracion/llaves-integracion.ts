@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, output, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -9,6 +9,7 @@ import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import { ApiService } from '../../core/api.service';
+import { ApartadoIntegracion } from './apartado-integracion';
 
 interface AlcanceLlave {
   clave: string;
@@ -50,86 +51,91 @@ interface Borrador {
  */
 @Component({
   selector: 'app-llaves-integracion',
-  imports: [DatePipe, FormsModule, ButtonModule, CheckboxModule, DialogModule, InputTextModule, SelectModule],
+  imports: [DatePipe, FormsModule, ButtonModule, CheckboxModule, DialogModule, InputTextModule, SelectModule, ApartadoIntegracion],
   template: `
-    <section class="gx-card">
-      <div class="flex flex-wrap items-center gap-3">
-        <div class="min-w-0 flex-1">
-          <h2>Llaves para que el ERP lea la app</h2>
-          <p class="text-gx-muted mt-1 text-sm">
-            Con una llave el ERP consulta la asistencia, los permisos y lo demás que elijas. Va en cada pedido, solo
-            sirve para leer y no abre la web ni la app del celular. Si no hay ninguna, nadie de afuera lee nada.
-          </p>
-        </div>
-        <p-button label="Crear llave" icon="pi pi-plus" (onClick)="nueva()" />
-      </div>
+    <app-apartado-integracion
+      titulo="Llaves"
+      resumen="Con una llave el ERP consulta la asistencia, los permisos y lo demás que elijas. Solo sirve para leer."
+      [como]="como"
+    >
+      <p-button igAcciones label="Crear llave" icon="pi pi-plus" (onClick)="nueva()" />
 
       @if (datos(); as d) {
-        @if (d.llaves.length) {
-          <div class="mt-3 overflow-x-auto">
-            <table class="w-full text-sm">
-              <thead>
-                <tr class="text-gx-muted border-gx-border-soft border-b text-xs">
-                  <th class="py-2 pr-3 text-left">Llave</th>
-                  <th class="py-2 pr-3 text-left">Puede leer</th>
-                  <th class="py-2 pr-3 text-left">Último uso</th>
-                  <th class="py-2 pr-3 text-left">Estado</th>
-                  <th class="py-2"></th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (l of d.llaves; track l.id) {
-                  <tr class="border-gx-border-soft border-b align-top" [class.opacity-60]="l.estado !== 'activa'">
-                    <td class="py-2 pr-3">
-                      <div class="font-semibold">{{ l.nombre }}</div>
-                      <div class="text-gx-muted font-mono text-xs">{{ l.clave }}</div>
-                      <div class="text-gx-muted text-xs">
-                        Creada el {{ l.creada | date: 'dd/MM/yyyy' }}{{ l.creadaPor ? ' por ' + l.creadaPor : '' }}
-                      </div>
-                    </td>
-                    <td class="py-2 pr-3">{{ nombres(l.alcances) }}</td>
-                    <td class="py-2 pr-3">
-                      @if (l.ultimoUso) {
-                        {{ l.ultimoUso | date: 'dd/MM/yyyy HH:mm' }}
-                        <div class="text-gx-muted text-xs">{{ l.usos }} pedidos</div>
-                      } @else {
-                        <span class="text-gx-muted">Todavía no se usó</span>
-                      }
-                    </td>
-                    <td class="py-2 pr-3">
-                      @if (l.estado === 'activa') {
-                        <span class="text-gx-success font-semibold">Activa</span>
-                        @if (l.expira) {
-                          <div class="text-gx-muted text-xs">Vence el {{ l.expira | date: 'dd/MM/yyyy' }}</div>
-                        }
-                      } @else if (l.estado === 'vencida') {
-                        <span class="text-gx-warn font-semibold">Vencida</span>
-                        <div class="text-gx-muted text-xs">El {{ l.expira | date: 'dd/MM/yyyy' }}</div>
-                      } @else {
-                        <span class="text-gx-muted font-semibold">Revocada</span>
-                        <div class="text-gx-muted text-xs">El {{ l.revocada | date: 'dd/MM/yyyy HH:mm' }}</div>
-                      }
-                    </td>
-                    <td class="py-2 text-right whitespace-nowrap">
-                      @if (!l.revocada) {
-                        <p-button label="Cambiar lo que lee" size="small" [text]="true" (onClick)="editar(l)" />
-                        <p-button label="Revocar" size="small" severity="danger" [text]="true" (onClick)="revocar(l)" />
-                      }
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
+        <div class="ig-cifras">
+          <div class="ig-cifra">
+            <b>{{ activas() }}</b><span>{{ activas() === 1 ? 'llave activa' : 'llaves activas' }}</span>
           </div>
-          <p class="text-gx-muted mt-2 text-xs">
-            Cada llave puede hacer hasta {{ d.pedidosPorMinuto }} pedidos por minuto. El secreto no se guarda: si se
-            pierde, revoca la llave y crea otra.
-          </p>
-        } @else {
-          <p class="text-gx-muted mt-3 text-sm">No hay ninguna llave.</p>
-        }
+          <div class="ig-cifra">
+            <b>{{ pedidos().toLocaleString('es-BO') }}</b><span>{{ pedidos() === 1 ? 'pedido hecho' : 'pedidos hechos' }}</span>
+          </div>
+          <div class="ig-cifra">
+            <b>{{ d.pedidosPorMinuto }}</b><span>pedidos por minuto, como máximo, cada llave</span>
+          </div>
+        </div>
       }
-    </section>
+
+      @if (datos(); as d) {
+        <div igAncho class="mt-6">
+          @if (d.llaves.length) {
+            <div class="overflow-x-auto">
+              <table class="ig-tabla">
+                <thead>
+                  <tr>
+                    <th>Llave</th>
+                    <th>Puede leer</th>
+                    <th>Último uso</th>
+                    <th>Estado</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (l of d.llaves; track l.id) {
+                    <tr [class.opacity-60]="l.estado !== 'activa'">
+                      <td class="whitespace-nowrap">
+                        <div class="text-gx-navy font-bold">{{ l.nombre }}</div>
+                        <div class="text-gx-muted font-mono text-xs">{{ l.clave }}</div>
+                        <div class="text-gx-muted text-xs">
+                          Creada el {{ l.creada | date: 'dd/MM/yyyy' }}{{ l.creadaPor ? ' por ' + l.creadaPor : '' }}
+                        </div>
+                      </td>
+                      <td class="text-[0.8125rem] text-[#44505c]">{{ nombres(l.alcances) }}</td>
+                      <td class="whitespace-nowrap">
+                        @if (l.ultimoUso) {
+                          {{ l.ultimoUso | date: 'dd/MM/yyyy HH:mm' }}
+                          <div class="text-gx-muted text-xs">{{ l.usos.toLocaleString('es-BO') }} {{ l.usos === 1 ? 'pedido' : 'pedidos' }}</div>
+                        } @else {
+                          <span class="text-gx-muted">Todavía no se usó</span>
+                        }
+                      </td>
+                      <td class="whitespace-nowrap">
+                        @if (l.estado === 'activa') {
+                          <span class="font-bold text-[#2e7d32]">Activa</span>
+                          <div class="text-gx-muted text-xs">{{ l.expira ? 'Vence el ' + (l.expira | date: 'dd/MM/yyyy') : 'No vence' }}</div>
+                        } @else if (l.estado === 'vencida') {
+                          <span class="font-bold text-[#a34a00]">Vencida</span>
+                          <div class="text-gx-muted text-xs">El {{ l.expira | date: 'dd/MM/yyyy' }}</div>
+                        } @else {
+                          <span class="text-gx-muted font-bold">Revocada</span>
+                          <div class="text-gx-muted text-xs">El {{ l.revocada | date: 'dd/MM/yyyy HH:mm' }}</div>
+                        }
+                      </td>
+                      <td class="text-right whitespace-nowrap">
+                        @if (!l.revocada) {
+                          <p-button label="Cambiar lo que lee" size="small" [text]="true" (onClick)="editar(l)" />
+                          <p-button label="Revocar" size="small" severity="danger" [text]="true" (onClick)="revocar(l)" />
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <p class="text-gx-muted text-sm">No hay ninguna llave: nadie de afuera lee la app.</p>
+          }
+        </div>
+      }
+    </app-apartado-integracion>
 
     <p-dialog
       [header]="borrador()?.id ? 'Cambiar lo que lee la llave' : 'Crear llave'"
@@ -196,14 +202,14 @@ interface Borrador {
           <div class="flex flex-col gap-1">
             <span class="text-gx-muted text-xs font-semibold">Clave</span>
             <div class="flex items-center gap-2">
-              <code class="bg-gx-surface-soft min-w-0 flex-1 rounded px-2 py-1.5 text-xs break-all">{{ r.clave }}</code>
+              <code class="bg-gx-bg min-w-0 flex-1 rounded px-2 py-1.5 text-xs break-all">{{ r.clave }}</code>
               <p-button label="Copiar" size="small" severity="secondary" [outlined]="true" (onClick)="copiar(r.clave, 'Clave copiada')" />
             </div>
           </div>
           <div class="flex flex-col gap-1">
             <span class="text-gx-muted text-xs font-semibold">Secreto</span>
             <div class="flex items-center gap-2">
-              <code class="bg-gx-surface-soft min-w-0 flex-1 rounded px-2 py-1.5 text-xs break-all">{{ r.secreto }}</code>
+              <code class="bg-gx-bg min-w-0 flex-1 rounded px-2 py-1.5 text-xs break-all">{{ r.secreto }}</code>
               <p-button label="Copiar" size="small" severity="secondary" [outlined]="true" (onClick)="copiar(r.secreto, 'Secreto copiado')" />
             </div>
           </div>
@@ -224,7 +230,19 @@ export class LlavesIntegracion implements OnInit {
   private readonly toast = inject(MessageService);
   private readonly confirmar = inject(ConfirmationService);
 
+  /** Se creó, cambió o revocó una llave: la pantalla actualiza su línea en la columna. */
+  readonly cambio = output<void>();
+
+  readonly como = [
+    'La llave va en cada pedido. No abre la web ni la app del celular.',
+    'Si no hay ninguna, nadie de afuera lee nada.',
+    'Cada llave lee solo lo que le marques, y se puede revocar en el acto.',
+    'El secreto se muestra una sola vez y no se guarda: si se pierde, revoca la llave y crea otra.',
+  ];
+
   readonly datos = signal<LlavesDto | null>(null);
+  readonly activas = computed(() => (this.datos()?.llaves ?? []).filter((l) => l.estado === 'activa').length);
+  readonly pedidos = computed(() => (this.datos()?.llaves ?? []).reduce((n, l) => n + l.usos, 0));
   readonly borrador = signal<Borrador | null>(null);
   readonly guardando = signal(false);
   /** La llave recien creada, con su secreto: vive solo mientras el dialogo esta abierto. */
@@ -296,6 +314,7 @@ export class LlavesIntegracion implements OnInit {
       }
       this.borrador.set(null);
       await this.cargar();
+      this.cambio.emit();
     } catch (e) {
       const m = e instanceof HttpErrorResponse ? e.error?.message : null;
       this.toast.add({ severity: 'error', summary: 'No se pudo guardar', detail: m ?? 'Algo salió mal' });
@@ -321,6 +340,7 @@ export class LlavesIntegracion implements OnInit {
       await this.api.post(`/integraciones/llaves/${l.id}/revocar`, {});
       this.toast.add({ severity: 'success', summary: 'Llave revocada', detail: l.nombre });
       await this.cargar();
+      this.cambio.emit();
     } catch (e) {
       const m = e instanceof HttpErrorResponse ? e.error?.message : null;
       this.toast.add({ severity: 'error', summary: 'No se pudo revocar', detail: m ?? 'Algo salió mal' });

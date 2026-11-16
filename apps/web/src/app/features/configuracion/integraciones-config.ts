@@ -1,15 +1,18 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { DatePipe, NgTemplateOutlet, formatDate } from '@angular/common';
+import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { ConfirmDialog } from 'primeng/confirmdialog';
 import { ButtonModule } from 'primeng/button';
 import { SelectModule } from 'primeng/select';
-import { CheckboxModule } from 'primeng/checkbox';
 import { ApiService } from '../../core/api.service';
 import { AjustesErpService } from '../../core/ajustes-erp.service';
 import { LlavesIntegracion } from './llaves-integracion';
+import { ApartadoIntegracion } from './apartado-integracion';
+import { Interruptor } from './interruptor';
 
 interface EstadoErp {
   configurado: boolean;
@@ -302,6 +305,113 @@ interface EnviosErp {
   enviados: EnvioErp[];
 }
 
+/** Los apartados de la pantalla: uno solo a la vista, elegido en la columna de la izquierda. */
+type Apartado =
+  | 'conexion'
+  | 'marcas'
+  | 'dias'
+  | 'diario'
+  | 'permisos'
+  | 'saldos'
+  | 'adelantos'
+  | 'contacto'
+  | 'personas'
+  | 'datos'
+  | 'ajustes'
+  | 'llaves'
+  | 'control';
+
+const APARTADOS: Apartado[] = ['conexion', 'marcas', 'dias', 'diario', 'permisos', 'saldos', 'adelantos', 'contacto', 'personas', 'datos', 'ajustes', 'llaves', 'control'];
+
+/** El punto de la columna: verde al día, naranja para mirar, rojo con error, gris apagado. */
+type Punto = 'ok' | 'aviso' | 'mal' | 'off';
+interface Linea {
+  linea: string;
+  estado: Punto;
+}
+interface ItemNav extends Linea {
+  id: Apartado;
+  nombre: string;
+}
+interface GrupoNav {
+  titulo: string;
+  items: ItemNav[];
+}
+
+/** "Cómo funciona" de cada apartado, en frases cortas al costado. */
+const COMO: Record<Exclude<Apartado, 'llaves'>, string[]> = {
+  conexion: [
+    'Apagada, la app no llama al ERP y funciona sola.',
+    'Prendida, lo que vino del ERP queda con candado en las fichas y se cambia allá.',
+    'El contacto que se edita en la app se guarda también en el ERP.',
+  ],
+  marcas: [
+    'Va como registro de marcación (Employee Checkin), sin calcular: el día lo calcula la app.',
+    'Primero todo el historial, de la más vieja a la más nueva; después cada marca nueva.',
+    'Si una marca se borra en la app o la ficha cambia de persona, se saca del ERP.',
+  ],
+  dias: [
+    'Presente (con entrada, salida, horas, retraso y salida temprana) o ausente.',
+    'No van los descansos ni feriados sin marcas, los días con permiso aprobado (esos los marca la licencia) ni los anteriores al ingreso en el ERP.',
+    'Hoy no va: el día no terminó.',
+    'Si un día cambia después (una marca tardía, un permiso aprobado), se anula en el ERP y se manda de nuevo.',
+    '«Calcular» corre el motor y muestra cuántos días irían, sin mandar nada.',
+  ],
+  diario: [
+    'Lleva el horario, cada marca en su momento, el equipo o el celular (con la ubicación, las alertas, el comentario y la revisión), los atrasos y las horas.',
+    'Van también los días de descanso, feriado y permiso, y si el día es una compensación.',
+    'En el ERP se ve en RR.HH. → Asistencia → Control diario. No cambia la asistencia, los descuentos ni la planilla.',
+    'Va desde el primer día del mes anterior hasta ayer; lo de antes queda como se mandó.',
+  ],
+  permisos: [
+    'El flujo y el saldo de vacaciones siguen en la app; el ERP marca esos días.',
+    'Antes, la app deja listos en el ERP los tipos de licencia y los feriados de cada año.',
+    'En el ERP, los tipos con goce permiten saldo negativo: el saldo va en Saldos de vacaciones.',
+    'Si un permiso se corrige o se anula, la licencia se anula en el ERP.',
+  ],
+  saldos: [
+    'Cada persona tiene en el ERP una asignación de «Vacación» desde su fecha de ingreso, con los días ganados más los ajustes de RR.HH.',
+    'Las licencias de Permisos y vacaciones la consumen: el saldo del ERP es el de la app.',
+    'Cuando alguien cumple otro año o RR.HH. carga un ajuste, la asignación se actualiza sola.',
+    'El ERP no calcula nada.',
+  ],
+  adelantos: [
+    'Se crea confirmado como «Adelanto de empleado», marcado para descontarlo del sueldo.',
+    'Tesorería lo paga en Tesorería y Cajas → Pagos → RRHH con el recibo firmado; si lo observa, RR.HH. responde desde la solicitud.',
+    'La app lee si ya se pagó, con su comprobante, y cuánto se descontó. Las cuotas van a la planilla desde Descuentos del mes.',
+    'Las cuentas (anticipo o préstamo) las configura contabilidad en el ERP.',
+    'Lo aprobado con esto apagado queda solo en la app.',
+    'La cuenta de integración necesita el rol «Expense Approver» en el ERP.',
+  ],
+  contacto: [
+    'Guardar en la app no espera al ERP: el contacto sale por esta cola.',
+    'Si el ERP no responde, se reintenta solo.',
+    'Si el ERP rechaza el dato, queda acá con el motivo.',
+  ],
+  personas: [
+    'No hay un dato común entre la app y el ERP: se sugiere por nombre y lo confirma RR.HH.',
+    'Varias fichas de una misma persona van al mismo empleado del ERP.',
+    'Solo las fichas vinculadas mandan y reciben datos.',
+  ],
+  datos: [
+    'El cargo mueve el organigrama como si se cambiara ahí: la persona pasa al área del cargo y se recalculan los roles.',
+    'El teléfono y el contacto de emergencia se editan en la app: del ERP solo se completan si están vacíos, y lo distinto va al ERP.',
+    'Carnet, estado civil, género, correo personal, dirección, contrato, sueldo y banco quedan solo en el ERP: si la app los tiene, se borran de ella.',
+    'Una baja en el ERP desactiva la ficha; nunca la reactiva.',
+  ],
+  ajustes: [
+    'Se configuran en el ERP, en Recursos Humanos → Horarios de asistencia: los horarios y a quién le toca cada uno, el banco de horas, el personal de confianza, la tolerancia, los feriados y las reglas de descuento.',
+    'También las reglas de vacaciones, de anticipos y préstamos y de horas extra, los documentos y los permisos de cada rol, cuando el ERP los manda.',
+    'La app lee, guarda una copia y calcula con ella aunque el ERP no responda. El ERP no escribe nada en la app.',
+    'Cada cambio rige desde su fecha: lo ya calculado no cambia.',
+  ],
+  control: [
+    'Compara marcas y días (en total y día por día, los últimos 14), licencias, saldos de vacaciones y lo que quedó en espera o con error.',
+    'Corre solo cada noche desde las 3 y avisa a los administradores si algo no coincide.',
+    'Solo mira: no corrige nada.',
+  ],
+};
+
 type Filtro = 'pendientes' | 'activas' | 'vinculadas' | 'ignoradas' | 'inactivas' | 'todas';
 
 const FILTROS: Array<{ label: string; value: Filtro }> = [
@@ -341,7 +451,7 @@ const CAMPOS_ERP: Record<string, string> = {
  */
 @Component({
   selector: 'app-integraciones-config',
-  imports: [DatePipe, FormsModule, ConfirmDialog, ButtonModule, SelectModule, CheckboxModule, LlavesIntegracion],
+  imports: [DatePipe, NgTemplateOutlet, FormsModule, ConfirmDialog, ButtonModule, SelectModule, LlavesIntegracion, ApartadoIntegracion, Interruptor],
   providers: [ConfirmationService],
   templateUrl: './integraciones-config.html',
 })
@@ -351,6 +461,17 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
   private readonly confirmar = inject(ConfirmationService);
   /** Para que las pestañas de horarios, feriados y tolerancias se enteren del cambio (ADR-116). */
   private readonly ajustesErp = inject(AjustesErpService);
+
+  private readonly ruta = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+
+  /** El apartado a la vista. Vive en la URL (?ver=marcas): al actualizar sigue en el mismo y un aviso puede abrir uno. */
+  readonly ver = signal<Apartado>('conexion');
+  readonly como = COMO;
+  /** Por qué no respondió el ERP a la prueba de conexión: va en el aviso de arriba, una sola vez. */
+  readonly errorConexion = signal<string | null>(null);
+  /** Las llaves con las que el ERP lee la app (ADR-118), para la línea de la columna. */
+  readonly llaves = signal<{ activas: number; ultimoUso: string | null } | null>(null);
 
   readonly estado = signal<EstadoErp | null>(null);
   readonly prueba = signal<PruebaErp | null>(null);
@@ -450,8 +571,244 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     (this.previa()?.fichas ?? []).filter((f) => f.cambios.length > 0 || f.alErp.length > 0),
   );
 
+  /** Con servidor, compañía y la compañía en el ERP: recién ahí existen los demás apartados. */
+  readonly listo = computed(() => {
+    const e = this.estado();
+    return !!e?.configurado && !!e.compania && this.companiaExiste();
+  });
+
+  /** La columna de la izquierda: cada apartado con su estado en una línea, agrupados por el sentido en que viaja el dato. */
+  readonly grupos = computed<GrupoNav[]>(() => {
+    const e = this.estado();
+    const conexion: ItemNav = { id: 'conexion', nombre: 'ERPNext', ...this.lineaConexion() };
+    const ll = this.llaves();
+    const llaves: ItemNav = {
+      id: 'llaves',
+      nombre: 'Llaves',
+      linea: !ll
+        ? 'Leyendo…'
+        : !ll.activas
+          ? 'Ninguna: nadie de afuera lee'
+          : `${ll.activas} ${ll.activas === 1 ? 'activa' : 'activas'}${ll.ultimoUso ? ' · usada el ' + this.fechaHora(ll.ultimoUso) : ' · sin usar todavía'}`,
+      estado: ll?.activas ? 'ok' : 'off',
+    };
+    if (!e || !this.listo()) {
+      return [
+        { titulo: 'Conexión', items: [conexion] },
+        { titulo: 'El ERP lee la app', items: [llaves] },
+      ];
+    }
+    const m = this.marcas();
+    const a = this.asistencia();
+    const d = this.diario();
+    const pe = this.permisos();
+    const va = this.vacaciones();
+    const ad = this.enviosAdelantos();
+    const en = this.envios();
+    const p = this.personas();
+    const aj = this.ajustes();
+    const c = this.control();
+    const cola = (x: EnviosErp | null, prendido: boolean, alDia: (n: number) => string): Linea => {
+      if (!e.activa) return { linea: 'Integración apagada', estado: 'off' };
+      if (!prendido) return { linea: 'Apagado', estado: 'off' };
+      if (!x) return { linea: 'Leyendo…', estado: 'off' };
+      if (x.resumen.errores) return { linea: `${this.num(x.resumen.errores)} con error`, estado: 'mal' };
+      if (x.resumen.pendientes) return { linea: `${this.num(x.resumen.pendientes)} en cola`, estado: 'aviso' };
+      return { linea: alDia(x.resumen.enviados), estado: 'ok' };
+    };
+    const porVincular = p ? p.resumen.sugeridas + p.resumen.dudosas + p.resumen.sinPareja : 0;
+    const u = e.ultimaAutomatica;
+    const consulta = aj?.ultimaConsulta;
+    return [
+      { titulo: 'Conexión', items: [conexion] },
+      {
+        titulo: 'La app manda al ERP',
+        items: [
+          { id: 'marcas', nombre: 'Marcas', ...this.lineaEnvio(e.marcas, m, m ? m.porMandar + m.porBorrar : 0, m ? `${this.num(m.enviadas)} en el ERP · al día` : '') },
+          { id: 'dias', nombre: 'Días calculados', ...this.lineaEnvio(e.asistencia, a, a?.plan ? a.plan.porMandar + a.plan.porCambiar + a.plan.porAnular : 0, a ? `${this.num(a.enErp)} días en el ERP` : '') },
+          { id: 'diario', nombre: 'Control diario', ...this.lineaEnvio(e.diario, d, d?.plan ? d.plan.porMandar + d.plan.porCambiar + d.plan.porQuitar : 0, d ? `${this.num(d.enErp)} días en el ERP` : '') },
+          {
+            id: 'permisos',
+            nombre: 'Permisos y vacaciones',
+            ...this.lineaEnvio(e.permisos, pe, pe ? pe.plan.porMandar + pe.plan.porCambiar + pe.plan.porAnular : 0, pe ? `${this.num(pe.enErp)} de ${this.num(pe.plan.aprobados)} en el ERP` : ''),
+          },
+          {
+            id: 'saldos',
+            nombre: 'Saldos de vacaciones',
+            ...(e.activa && e.vacaciones && va?.revisar && !va.errores
+              ? { linea: `${this.num(va.revisar)} para revisar`, estado: 'aviso' as Punto }
+              : this.lineaEnvio(e.vacaciones, va, va ? va.plan.porMandar + va.plan.porCambiar + va.plan.porAnular : 0, va ? `${this.num(va.enErp)} de ${this.num(va.plan.conSaldo)} personas` : '')),
+          },
+          { id: 'adelantos', nombre: 'Anticipos y préstamos', ...cola(ad, e.adelantos, (n) => `${this.num(n)} en el ERP · cola vacía`) },
+          { id: 'contacto', nombre: 'Contacto', ...cola(en, true, (n) => `${this.num(n)} ${n === 1 ? 'enviado' : 'enviados'} · cola vacía`) },
+        ],
+      },
+      {
+        titulo: 'La app toma del ERP',
+        items: [
+          {
+            id: 'personas',
+            nombre: 'Personas',
+            linea: !p ? (this.errorConexion() ? 'Hace falta que el ERP responda' : 'Leyendo…') : porVincular ? `${this.num(porVincular)} sin vincular` : `${this.num(p.resumen.vinculadas)} de ${this.num(p.resumen.fichas)} fichas vinculadas`,
+            estado: !p ? (this.errorConexion() ? 'aviso' : 'off') : porVincular ? 'aviso' : 'ok',
+          },
+          {
+            id: 'datos',
+            nombre: 'Datos de la persona',
+            linea: !e.activa ? 'Integración apagada' : !e.automatico ? 'A mano, con el botón' : !u ? 'Todavía no corrió' : u.ok ? `Al día · ${this.fechaHora(u.cuando)}` : `Sin respuesta desde el ${this.fechaHora(u.cuando)}`,
+            estado: !e.activa || !e.automatico || !u ? 'off' : u.ok ? 'ok' : 'aviso',
+          },
+          {
+            id: 'ajustes',
+            nombre: 'Ajustes de asistencia',
+            linea: !e.activa
+              ? 'Integración apagada'
+              : !e.ajustes
+                ? 'Apagado: rigen los de la app'
+                : !aj?.version
+                  ? 'Todavía sin traer'
+                  : consulta && !consulta.ok
+                    ? `Con la copia del ${this.fechaHora(aj.recibido)}`
+                    : `${this.num(aj.cuenta?.horarios ?? 0)} horarios · al día`,
+            estado: !e.activa || !e.ajustes ? 'off' : !aj?.version || (consulta && !consulta.ok) ? 'aviso' : 'ok',
+          },
+        ],
+      },
+      { titulo: 'El ERP lee la app', items: [llaves] },
+      {
+        titulo: 'Revisión',
+        items: [
+          {
+            id: 'control',
+            nombre: 'Control de cada noche',
+            linea: !c ? 'Todavía no corrió' : `${c.ok ? 'Todo coincide' : 'Hay diferencias'} · ${this.fechaHora(c.cuando)}`,
+            estado: !c ? 'off' : c.ok ? 'ok' : 'aviso',
+          },
+        ],
+      },
+    ];
+  });
+
+  /** Sin conexión lista solo existen la conexión y las llaves: un enlace a otro apartado cae en la conexión. */
+  readonly actual = computed<Apartado>(() => (this.listo() || this.ver() === 'llaves' ? this.ver() : 'conexion'));
+
+  /** Quién define hoy cada tema, con los ajustes de asistencia tomados del ERP (ADR-116, 117 y 119). */
+  readonly rige = computed(() => {
+    const c = this.ajustes()?.cuenta;
+    if (!c) return [];
+    const r = c.reglasSolicitudes;
+    const fila = (tema: string, delErp: boolean, enElErp: string, enLaApp: string) => ({ tema, delErp, nota: delErp ? enElErp : enLaApp });
+    return [
+      fila('Horarios, tolerancia, feriados y reglas de descuento', true, 'Se ven en Turnos y horarios, Feriados y Tolerancias', ''),
+      fila('Reglas de vacaciones', !!r?.vacaciones, '', 'Este ERP todavía no las manda'),
+      fila('Reglas de anticipos y préstamos', !!r?.finanzas, '', 'Este ERP todavía no las manda'),
+      fila('Reglas de horas extra', !!r?.horasExtra, '', 'Este ERP todavía no las manda'),
+      fila('Documentos de la empresa', c.documentos !== null && c.documentos !== undefined, 'Se publican desde el ERP', 'Se suben en Configuración → Documentos'),
+      fila('Permisos de cada rol', !!c.permisosApp, 'Recursos Humanos → Permisos de la app de asistencia', 'Configuración → Permisos'),
+    ];
+  });
+
+  /** Lo mismo que la columna, para el selector que la reemplaza en pantallas angostas. */
+  readonly opcionesNav = computed(() =>
+    this.grupos().map((g) => ({ label: g.titulo, items: g.items.map((i) => ({ label: i.nombre, value: i.id })) })),
+  );
+
+  /**
+   * El aviso de arriba: si el ERP no responde se dice una sola vez, con el
+   * motivo, en lugar de repetirlo en cada apartado.
+   */
+  readonly aviso = computed<{ titulo: string; detalle: string } | null>(() => {
+    const e = this.estado();
+    if (!e?.configurado) return null;
+    const espera = e.activa
+      ? 'Lo que hay que mandar queda en espera y sale solo cuando el ERP vuelva a responder. La app sigue calculando con lo que ya tiene.'
+      : 'La integración está apagada: la app no manda ni trae nada.';
+    const err = this.errorConexion();
+    if (err) return { titulo: 'El ERP no responde', detalle: `${this.frase(err)}. ${espera}` };
+    if (!e.activa) return null;
+    const pausa = [this.marcas(), this.asistencia(), this.diario(), this.permisos(), this.vacaciones()]
+      .map((x) => x?.trabajador)
+      .find((t) => t?.pausaHasta);
+    if (pausa?.pausaHasta) {
+      return { titulo: `El ERP no responde: se vuelve a probar a las ${this.hora(pausa.pausaHasta)}`, detalle: `${this.frase(pausa.ultimoError ?? 'Sin respuesta')}. ${espera}` };
+    }
+    const consulta = this.ajustes()?.ultimaConsulta;
+    if (e.ajustes && consulta && !consulta.ok) {
+      return { titulo: `El ERP no respondió a la consulta del ${this.fechaHora(consulta.consultado)}`, detalle: `${this.frase(consulta.error ?? 'Sin respuesta')}. ${espera}` };
+    }
+    const u = e.ultimaAutomatica;
+    if (e.automatico && u && !u.ok) {
+      return { titulo: `El ERP no respondió a la consulta del ${this.fechaHora(u.cuando)}`, detalle: `${this.frase(u.error ?? 'Sin respuesta')}. ${espera}` };
+    }
+    return null;
+  });
+
+  constructor() {
+    this.ruta.queryParamMap.pipe(takeUntilDestroyed()).subscribe((q) => {
+      const v = q.get('ver') as Apartado | null;
+      this.ver.set(v && APARTADOS.includes(v) ? v : 'conexion');
+    });
+  }
+
   async ngOnInit(): Promise<void> {
+    void this.cargarLlaves();
     await this.cargar();
+  }
+
+  irA(id: Apartado): void {
+    this.ver.set(id);
+    void this.router.navigate([], { relativeTo: this.ruta, queryParams: { ver: id === 'conexion' ? null : id }, queryParamsHandling: 'merge' });
+  }
+
+  /** Las llaves las maneja su componente; acá solo cuántas hay, para la columna. */
+  async cargarLlaves(): Promise<void> {
+    try {
+      const r = await this.api.get<{ llaves: Array<{ estado: string; ultimoUso: string | null }> }>('/integraciones/llaves');
+      const activas = r.llaves.filter((l) => l.estado === 'activa');
+      const usos = activas.map((l) => l.ultimoUso).filter((x): x is string => !!x).sort();
+      this.llaves.set({ activas: activas.length, ultimoUso: usos.at(-1) ?? null });
+    } catch {
+      this.llaves.set(null);
+    }
+  }
+
+  private lineaConexion(): Linea {
+    const e = this.estado();
+    if (!e) return { linea: 'Leyendo…', estado: 'off' };
+    if (!e.configurado) return { linea: 'Sin configurar', estado: 'off' };
+    if (this.errorConexion()) return { linea: 'Sin respuesta', estado: 'aviso' };
+    if (!e.compania) return { linea: 'Falta elegir la compañía', estado: 'aviso' };
+    if (!this.companiaExiste()) return { linea: 'La compañía no existe en el ERP', estado: 'aviso' };
+    return e.activa ? { linea: `Prendida · ${e.compania}`, estado: 'ok' } : { linea: `Apagada · ${e.compania}`, estado: 'off' };
+  }
+
+  /** La línea de algo que la app manda: apagado, con error, en pausa, por mandar o al día. */
+  private lineaEnvio(
+    prendido: boolean,
+    x: { errores: number; trabajador: { pausaHasta: string | null } } | null,
+    pendientes: number,
+    alDia: string,
+  ): Linea {
+    if (!this.estado()?.activa) return { linea: 'Integración apagada', estado: 'off' };
+    if (!prendido) return { linea: 'Apagado', estado: 'off' };
+    if (!x) return { linea: 'Leyendo…', estado: 'off' };
+    if (x.errores) return { linea: `${this.num(x.errores)} con error`, estado: 'mal' };
+    if (x.trabajador.pausaHasta) return { linea: `En pausa hasta las ${this.hora(x.trabajador.pausaHasta)}`, estado: 'aviso' };
+    if (pendientes) return { linea: `${this.num(pendientes)} por mandar`, estado: 'ok' };
+    return { linea: alDia, estado: 'ok' };
+  }
+
+  hora(iso: string): string {
+    return formatDate(iso, 'HH:mm', 'en-US');
+  }
+
+  fechaHora(iso: string | null): string {
+    return iso ? formatDate(iso, 'dd/MM HH:mm', 'en-US') : '—';
+  }
+
+  /** Sin el punto final, para seguir la frase. */
+  private frase(texto: string): string {
+    return texto.trim().replace(/\.+$/, '');
   }
 
   ngOnDestroy(): void {
@@ -464,9 +821,10 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     try {
       this.estado.set(await this.api.get<EstadoErp>('/integraciones/erpnext'));
       if (this.estado()?.configurado) await this.probar(true);
-      if (this.estado()?.configurado && this.estado()?.compania && this.companiaExiste()) {
+      if (this.listo()) {
         await Promise.all([
-          this.cargarPersonas(),
+          // Emparejar lee al ERP en vivo: si no responde, se dice en el aviso y no con otro error.
+          this.errorConexion() ? Promise.resolve() : this.cargarPersonas(),
           this.cargarEnvios(),
           this.cargarMarcas(),
           this.cargarAsistencia(),
@@ -486,11 +844,16 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
   /** "Probar conexión". Callada al abrir la pantalla: sin avisos, para ver ya si la compañía guardada existe en el ERP. */
   async probar(callada = false): Promise<void> {
     this.probando.set(true);
+    const fallaba = this.errorConexion() !== null;
     try {
       this.prueba.set(await this.api.post<PruebaErp>('/integraciones/erpnext/probar', {}));
+      this.errorConexion.set(null);
       if (!callada) this.toast.add({ severity: 'success', summary: 'El ERP responde', detail: `Conectado como ${this.prueba()!.usuario}` });
+      // Volvió a responder: se lee lo que no se pudo leer (emparejar) sin recargar la pantalla.
+      if (!callada && fallaba && this.listo() && !this.personas()) void this.cargarPersonas();
     } catch (e) {
       this.prueba.set(null);
+      this.errorConexion.set(e instanceof HttpErrorResponse && typeof e.error?.message === 'string' ? e.error.message : 'No hubo respuesta');
       if (!callada) this.error(e, 'No se pudo conectar con el ERP');
     } finally {
       this.probando.set(false);
@@ -1098,7 +1461,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
       this.toast.add(
         r.ok
           ? { severity: 'success', summary: 'La app y el ERP coinciden' }
-          : { severity: 'warn', summary: 'Hay diferencias entre la app y el ERP', detail: 'Están en la sección 7' },
+          : { severity: 'warn', summary: 'Hay diferencias entre la app y el ERP', detail: 'Están en Control de cada noche' },
       );
     } catch (e) {
       this.error(e, 'No se pudo revisar');
@@ -1163,18 +1526,6 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
   diaCorto(fecha: string): string {
     const dia = new Date(`${fecha}T12:00:00`).toLocaleDateString('es-BO', { weekday: 'short' }).replace('.', '');
     return `${dia} ${fecha.slice(8, 10)}/${fecha.slice(5, 7)}`;
-  }
-
-  /** Qué reglas de solicitudes y si los documentos ya vienen del ERP (ADR-117), en una línea. */
-  reglasDelErpTexto(c: CuentaAjustesErp): string {
-    const r = c.reglasSolicitudes;
-    const reglas = [r?.vacaciones ? 'vacaciones' : '', r?.finanzas ? 'anticipos y préstamos' : '', r?.horasExtra ? 'horas extra' : ''].filter(Boolean);
-    const partes = [
-      reglas.length ? `Reglas de solicitudes que vienen del ERP: ${reglas.join(', ')}.` : 'Este ERP todavía no manda reglas de solicitudes: siguen las de la app.',
-      c.documentos === null || c.documentos === undefined ? 'Los documentos siguen subiéndose en la app.' : 'Los documentos se publican desde el ERP.',
-      c.permisosApp ? 'Los permisos de cada rol los define el ERP.' : 'Los permisos de cada rol siguen configurándose en la app.',
-    ];
-    return partes.join(' ');
   }
 
   num(n: number, decimales?: number): string {

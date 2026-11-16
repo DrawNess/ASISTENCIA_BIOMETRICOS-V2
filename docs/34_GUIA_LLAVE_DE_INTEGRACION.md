@@ -92,7 +92,7 @@ Hacen falta el repositorio, Docker y el `.env` de la raiz con `SEED_ADMIN_EMAIL`
 
 3. **Crear una llave.** Dos formas:
    - **En la pantalla:** entrar a la web como admin → Configuración → Integraciones →
-     abajo, "Llaves para que el ERP lea la app" → **Crear llave**. Se elige el nombre,
+     Llaves (en la columna, bajo "El ERP lee la app") → **Crear llave**. Se elige el nombre,
      qué puede leer y la vigencia. Al crearla se ven la clave y el secreto: **el secreto
      se muestra esa única vez.**
    - **Con el guion** (hace lo mismo y deja la clave y el secreto en un archivo con
@@ -254,7 +254,7 @@ copia: cada entorno tiene la suya.
    ```
 
 2. **Crear la llave.** En `https://asistencia.gemmatex.store`, como admin →
-   Configuración → Integraciones → abajo, "Llaves para que el ERP lea la app" →
+   Configuración → Integraciones → Llaves (en la columna, bajo "El ERP lee la app") →
    **Crear llave**.
    - **Nombre:** que diga quién la usa, por ejemplo «ERP producción».
    - **Qué puede leer:** solo lo que el ERP consulta. Hoy son los siete alcances;

@@ -7,6 +7,27 @@ paso a paso. Es la versión corta. El detalle está en:
 - **El porqué de cada paso en producción:**
   [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
 
+> **Desde el 2026-11-16 (ADR-120)** la pantalla ya no es una lista de secciones
+> numeradas: a la izquierda están los apartados, agrupados por el sentido en que
+> viaja el dato, y a la derecha se ve uno solo.
+>
+> | Antes | Ahora (columna de la izquierda) |
+> | --- | --- |
+> | Conexión | Conexión → ERPNext |
+> | 1 · Emparejar personas | La app toma del ERP → Personas |
+> | 2 · Datos de la persona | La app toma del ERP → Datos de la persona |
+> | 3 · Marcas al ERP | La app manda al ERP → Marcas |
+> | 4 · Días al ERP | La app manda al ERP → Días calculados |
+> | 4 · Control diario | La app manda al ERP → Control diario |
+> | 4 · Ajustes de asistencia desde el ERP | La app toma del ERP → Ajustes de asistencia |
+> | 5 · Solicitudes al ERP | La app manda al ERP → Permisos y vacaciones, Saldos de vacaciones, Anticipos y préstamos |
+> | 6 · Envíos del contacto | La app manda al ERP → Contacto |
+> | 7 · Control | Revisión → Control de cada noche |
+> | Llaves para que el ERP lea la app | El ERP lee la app → Llaves |
+>
+> Las casillas son ahora interruptores, y "Prender todo" se llama "Prender las
+> tres de Solicitudes": aparece en esos tres apartados mientras falte alguno.
+>
 > **Desde el 2026-10-07 (ADR-065)** las secciones de la pantalla son 7: lo que
 > eran "5 · Permisos", "6 · Saldos de vacaciones" y "9 · Adelantos" es ahora
 > una sola, **"5 · Solicitudes al ERP"**, con tres partes y su casilla cada
@@ -101,7 +122,7 @@ ERP.
 | El día calculado | `Attendance` confirmada: presente (entrada, salida, horas, retraso) o ausente | Hasta ayer |
 | Cada permiso aprobado | `Leave Application` aprobada; el ERP marca esos días "On Leave" | Al aprobarse |
 | Tipos de licencia y feriados | `Leave Type`, `Holiday List` y su asignación | Los crea la app sola al prender los permisos |
-| El saldo de vacaciones | Una asignación de "Vacación" (`Leave Allocation`) por persona, desde su fecha de ingreso | Al prender "Saldos de vacaciones" (sección 5); se actualiza al cumplir otro año o con un ajuste |
+| El saldo de vacaciones | Una asignación de "Vacación" (`Leave Allocation`) por persona, desde su fecha de ingreso | Al prender "Saldos de vacaciones"; se actualiza al cumplir otro año o con un ajuste |
 | Los descuentos del mes y las cuotas de anticipos | `Additional Salary` por persona y concepto (doc 27) | Cuando RRHH toca "Mandar a la planilla" |
 | Las horas extra aprobadas del mes | El registro "Gemmatex Overtime" de esa persona y mes (horas ponderadas, reales y detalle por día); Nómina las toma como las horas del mes (doc 31) | Con el mismo "Mandar a la planilla"; cada envío reemplaza el mes |
 
@@ -137,7 +158,7 @@ ERP.
 - Horarios, tolerancias, organigrama y jefes.
 - Usuarios, contraseñas y permisos de acceso.
 - El cálculo del saldo de vacaciones: lo hace la app con la ley boliviana. Al
-  ERP va solo el resultado (sección 5, Saldos de vacaciones).
+  ERP va solo el resultado (apartado Saldos de vacaciones).
 - Anuncios, agenda y documentos de la empresa.
 
 ### Permisos y vacaciones
@@ -147,7 +168,7 @@ ERP.
   historial;
 - el saldo de vacaciones (ley boliviana).
 
-**Lo que va al ERP** (sección 5, Permisos y vacaciones, solo hacia el ERP):
+**Lo que va al ERP** (apartado Permisos y vacaciones, solo hacia el ERP):
 - **Cada permiso aprobado** va como licencia aprobada (*Leave Application*).
   El ERP marca esos días "On Leave", o "Half Day" si es de medio día.
 - **El tipo se traduce:**
@@ -160,7 +181,7 @@ ERP.
   | Licencia médica | Licencia médica |
   | Otro | Otro permiso |
 
-- **Al prender "Permisos y vacaciones"** (sección 5), la app crea en el ERP esos tipos, y una lista
+- **Al prender "Permisos y vacaciones"**, la app crea en el ERP esos tipos, y una lista
   de feriados por año (*Holiday List*) con los feriados de la app y los días
   libres, asignada a la compañía.
 - **Quien aprueba en el ERP** es el usuario de integración, y el ERP **no
@@ -176,7 +197,7 @@ ERP.
 - **nada vuelve del ERP:** una licencia cargada directo en el ERP no llega a
   la app.
 
-**El saldo de vacaciones** (sección 5, Saldos de vacaciones; fase 4b):
+**El saldo de vacaciones** (apartado Saldos de vacaciones; fase 4b):
 - **La app calcula y el ERP refleja.** Cada persona tiene en el ERP una
   asignación de "Vacación" desde su fecha de ingreso, con los días ganados
   más los ajustes de RRHH. Las licencias de "Permisos y vacaciones" la consumen, así el
@@ -301,14 +322,14 @@ Lo hace un administrador del ERP.
 
 Lo hace el admin, o quien tenga el permiso "Integraciones".
 
-13. **"Probar conexión"** y elegir la compañía. Tiene que mostrar el usuario
+13. **ERPNext → "Probar conexión"** y elegir la compañía. Tiene que mostrar el usuario
     de integración, la compañía y la cantidad de empleados del ERP.
-14. **Sección 1 · Emparejar personas:** "Actualizar". Después revisar cada
+14. **Personas:** "Actualizar". Después revisar cada
     sugerencia y "Confirmar", o "No va" para quien no está en el ERP.
     - RRHH confirma una por una: un vínculo equivocado manda las marcas de una
       persona a otra.
     - En desarrollo, 46 de 47 se sugirieron bien solas.
-15. **Sección 2 · Datos de la persona:** "Ver qué cambia", revisar y recién
+15. **Datos de la persona:** "Ver qué cambia", revisar y recién
     después "Aplicar a todas". Hay que mirar:
     - **las fechas de ingreso:** cambian el saldo de vacaciones (en
       desarrollo, de 4480 a 850 días ganados);
@@ -317,24 +338,24 @@ Lo hace el admin, o quien tenga el permiso "Integraciones".
     - **los datos que se borran de la app** porque quedan solo en el ERP.
 
     Opcional: "Traer los cambios del ERP solo, cada 15 minutos".
-16. **Prender "Integración prendida".**
-17. **Sección 3 · "Mandar las marcas al ERP"**, fuera del horario de trabajo.
+16. **ERPNext → prender "Integración prendida".**
+17. **Marcas → "Mandar las marcas al ERP"**, fuera del horario de trabajo.
     - Primero va todo el historial: en desarrollo, 26 062 marcas en menos de
       4 minutos.
     - Al terminar, "en el ERP" tiene que dar todas, con 0 errores.
-18. **Sección 4 · "Mandar el día calculado al ERP"**, después de las marcas.
-19. **Sección 5 · Solicitudes al ERP → "Mandar los permisos aprobados al ERP"**, después de los
+18. **Días calculados → "Mandar el día calculado al ERP"**, después de las marcas.
+19. **Permisos y vacaciones → "Mandar los permisos aprobados al ERP"**, después de los
     días.
     - Antes, revisar los feriados de la app: con ellos se arma la lista de
       cada año en el ERP.
     - El orden importa: la licencia anula la asistencia de ese día.
-20. **Sección 5 · Solicitudes al ERP → "Mandar los saldos de vacaciones al ERP"**, después de los
+20. **Saldos de vacaciones → "Mandar los saldos de vacaciones al ERP"**, después de los
     permisos.
     - Antes, revisar que el ERP no tenga asignaciones de "Vacación" cargadas a
       mano: la app no las pisa y esa persona queda con error.
     - Después, "Comparar saldos": la app y el ERP tienen que dar lo mismo.
-21. **Sección 6 · Envíos del contacto:** mirar los errores los primeros días.
-22. **Sección 7 · Control:** "Revisar ahora" al terminar, y después mirar el
+21. **Contacto:** mirar los errores los primeros días.
+22. **Control de cada noche:** "Revisar ahora" al terminar, y después mirar el
     aviso de la campana.
     - Corre solo cada noche desde las 3 y compara la app con lo que hay de
       verdad en el ERP: marcas y días (en total y día por día, los últimos

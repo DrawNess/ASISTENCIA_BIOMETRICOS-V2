@@ -202,7 +202,7 @@ const AVISOS: Record<
       p.diferencias
         ? `Anoche, la app y el ERP no coincidieron en ${p.areas?.length ? p.areas.join(', ') : 'algo'}. Toca para ver.`
         : 'El control de anoche encontró algo para revisar. Toca para ver.',
-    ruta: '/configuracion?tab=integraciones',
+    ruta: '/configuracion?tab=integraciones&ver=control',
   },
   adelanto_pendiente: {
     titulo: 'Adelanto por aprobar',

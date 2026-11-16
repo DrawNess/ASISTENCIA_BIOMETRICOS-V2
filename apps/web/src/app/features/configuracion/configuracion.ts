@@ -162,7 +162,12 @@ export class Configuracion {
       const tab = this.tabs.activa();
       const enUrl = ruta.snapshot.queryParamMap.get('tab') ?? 'empresa';
       if (tab === enUrl) return;
-      void router.navigate([], { relativeTo: ruta, queryParams: { tab: tab === 'empresa' ? null : tab }, queryParamsHandling: 'merge' });
+      void router.navigate([], {
+        relativeTo: ruta,
+        // `ver` es el apartado de Integraciones: no acompaña a otra pestaña.
+        queryParams: { tab: tab === 'empresa' ? null : tab, ver: null },
+        queryParamsHandling: 'merge',
+      });
     });
   }
 }

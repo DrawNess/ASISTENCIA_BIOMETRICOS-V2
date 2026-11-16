@@ -142,7 +142,7 @@ adelantos) y el ADR-062 (los préstamos en cuotas).
 | Cancelado | La persona lo canceló antes de que se apruebe | La persona |
 | Anulado en el ERP | Alguien lo anuló en el ERP | El ERP |
 
-- **Con el ERP** (Integraciones → 5 · Solicitudes al ERP → "Anticipos y préstamos" prendido, y la persona
+- **Con el ERP** (Integraciones → Anticipos y préstamos, prendido, y la persona
   emparejada):
   - al aprobarlo, la app lo crea confirmado en el ERP como "Adelanto de
     empleado", marcado "descontar del sueldo", con el motivo y quién lo
