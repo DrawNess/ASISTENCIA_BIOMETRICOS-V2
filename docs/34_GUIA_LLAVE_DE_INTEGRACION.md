@@ -1,7 +1,8 @@
 # Guía de la llave de integración (el ERP lee la app)
 
 Cómo funciona la llave con la que otro sistema lee la app de asistencia, y cómo
-levantarla y probarla en un entorno de desarrollo desde cero. La decisión y sus
+levantarla y probarla en un entorno de desarrollo desde cero; el paso a paso para
+**producción** está en la sección 9. La decisión y sus
 porqués están en [`01_VISION_Y_DECISIONES.md`](01_VISION_Y_DECISIONES.md), ADR-118.
 El otro sentido (lo que la app escribe y lee en el ERP) está en
 [`25_GUIA_INTEGRACION_ERPNEXT.md`](25_GUIA_INTEGRACION_ERPNEXT.md).
@@ -222,3 +223,79 @@ pnpm --filter @asistencia/domain test
   seguir con su cuenta de consulta hasta pasar a la llave.
 - **Quitar la función:** revertir el commit. La tabla `llave_integracion` puede quedar;
   nada más la usa.
+
+## 9. Llevarla a producción
+
+En producción la llave **se crea solo desde la pantalla**, con la cuenta admin de
+producción. El guion `crear-llave-dev.cjs` se niega a correr contra algo que no sea
+`127.0.0.1`, a propósito. La llave de desarrollo (`llave-erp-dev.txt`) no sirve ni se
+copia: cada entorno tiene la suya.
+
+**Antes de empezar**
+
+- La app desplegada con este cambio (`deploy.sh` aplica la migración
+  `20261116160000_llave_integracion`). Hasta que alguien cree una llave no cambia nada:
+  nadie de afuera lee nada nuevo y el login de siempre sigue igual.
+- El ERP de producción con la versión que tiene los dos campos nuevos (clave y secreto)
+  en RRHH › Configuración › Conexión con la app de asistencia.
+- Tener abiertas a la vez la web de la app y esa pantalla del ERP: el secreto pasa de
+  una a la otra en el momento y no se guarda en ningún otro lado.
+
+**Paso a paso**
+
+1. **Comprobar que las rutas existen.** Sin llave tiene que responder 401. Un 404 quiere
+   decir que la API desplegada es anterior a este cambio.
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' https://asistencia.gemmatex.store/api/v1/integracion/estado
+   ```
+
+2. **Crear la llave.** En `https://asistencia.gemmatex.store`, como admin →
+   Configuración → Integraciones → abajo, "Llaves para que el ERP lea la app" →
+   **Crear llave**.
+   - **Nombre:** que diga quién la usa, por ejemplo «ERP producción».
+   - **Qué puede leer:** solo lo que el ERP consulta. Hoy son los siete alcances;
+     «Horarios y feriados» hace falta solo para la carga inicial y después se le puede
+     quitar con "Cambiar lo que lee".
+   - **Vigencia:** «No vence» o «1 año». Si vence, anotar la fecha: ese día el ERP
+     empieza a recibir 401 y hay que tener lista la llave nueva (paso 7).
+3. **Copiar la clave y el secreto al ERP en ese momento.** El diálogo "Llave creada"
+   los muestra con un botón Copiar cada uno. **El secreto se ve esa única vez**: la app
+   guarda solo su huella y no lo puede volver a mostrar.
+   - En el ERP: la dirección `https://asistencia.gemmatex.store`, la clave y el secreto
+     (campo Password), y guardar.
+   - No va por chat, correo ni archivos del repositorio. Si hace falta guardarlo, en un
+     gestor de contraseñas.
+   - Si se cerró el diálogo sin copiarlo: revocar esa llave y crear otra.
+4. **Probar desde el ERP.** El botón «Probar conexión» de esa pantalla llama a
+   `/integracion/estado` y muestra el nombre de la llave y sus alcances.
+   - Para probar a mano desde una terminal, sin que el secreto quede en el historial:
+
+     ```bash
+     read -r  -p 'clave: ' clave
+     read -rs -p 'secreto: ' secreto; echo
+     curl -s -H "Authorization: token $clave:$secreto" https://asistencia.gemmatex.store/api/v1/integracion/estado
+     unset clave secreto
+     ```
+
+   - Producción está detrás de Cloudflare: un 403 con "error 1010" no es de la llave,
+     es Cloudflare rechazando el cliente (pasa con el agente por defecto de algunas
+     librerías). El ERP ya llega hoy por ese mismo camino.
+5. **Confirmar en la app.** En la lista de llaves, la fila muestra el último uso y la
+   cantidad de pedidos. En Configuración → Auditoría queda `integracion.llave_crear` con
+   quién la creó.
+6. **Retirar la cuenta de consulta del ERP.** Mientras el ERP tenga clave y secreto
+   guardados usa la llave; si no, sigue con su usuario y contraseña de antes. Cuando la
+   llave lleve unos días funcionando, desactivar ese usuario en Configuración → Usuarios
+   (desactivar, no borrar: su rastro en la auditoría queda).
+7. **Cambiar la llave** (cada tanto, o si alguien que la conocía ya no debe tenerla):
+   crear una nueva, ponerla en el ERP, probar, y recién entonces revocar la anterior. No
+   hay corte: las dos valen a la vez hasta que se revoca la vieja.
+
+**Si hay que volver atrás:** revocar la llave en la pantalla (deja de valer en el acto)
+y vaciar la clave y el secreto en el ERP, que vuelve a su usuario de consulta si todavía
+está activo.
+
+**Los permisos desde el ERP (ADR-119)** dependen de esta llave: la pantalla del ERP lee
+el catálogo con ella. En producción siguen rigiendo los permisos de la app hasta que el
+ERP mande su bloque, con la casilla de ajustes de la integración prendida.

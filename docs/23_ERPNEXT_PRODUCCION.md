@@ -462,6 +462,31 @@ desarrollo.
    resta por acuerdo "Vigente", y se quita si cambia de estado. Con la opción "vacaciones"
    prendida bajan también la asignación que se manda al ERP (el finiquito la usa).
 
+### Fase 11 · El ERP lee la app con una llave (ADR-118)
+
+Es el otro sentido: lo que el ERP consulta de la app. El paso a paso completo está en
+[`34_GUIA_LLAVE_DE_INTEGRACION.md`](34_GUIA_LLAVE_DE_INTEGRACION.md), sección 9.
+
+1. **Primero la app.** La migración `20261116160000_llave_integracion` la aplica
+   `deploy.sh`. Sin llaves creadas no cambia nada.
+   - **Por qué el orden:** el ERP con los campos nuevos vacíos sigue entrando con su
+     usuario de consulta, así que cualquiera de los dos puede llegar primero; pero la
+     llave solo se puede crear con la app nueva.
+2. **El ERP con la versión que tiene clave y secreto** en RRHH › Configuración › Conexión
+   con la app de asistencia.
+3. **Crear la llave en la web de producción** (Configuración → Integraciones → Crear
+   llave) y escribir la clave y el secreto en el ERP en ese momento. El secreto se ve una
+   sola vez y no pasa por chat ni por archivos.
+4. **Probar** con «Probar conexión» del ERP y mirar el último uso en la lista de llaves.
+5. **Después de unos días,** desactivar en la app la cuenta de consulta del ERP.
+
+### Fase 12 · Los permisos de cada rol desde el ERP (ADR-119)
+
+Sin migración y apagado mientras el ERP no mande su bloque `app_permissions`. Necesita
+la Fase 11 (la pantalla del ERP lee el catálogo con la llave) y la casilla de ajustes de
+la integración prendida. Lo que la app tenía configurado no se borra: vuelve a regir si
+el ERP apaga su interruptor.
+
 ## 4. Qué no se lleva a producción
 
 | Qué | Por qué no |
@@ -472,6 +497,8 @@ desarrollo.
 | `docker/erp-proxy-prueba.mjs` | Es un intermediario de prueba: no escribe en el ERP |
 | `scripts/dev/*.sql` | Cargan datos de prueba (nunca en producción) |
 | El usuario `integracion.asistencia@gemmatex.test` | Existe solo en `gemmatex-dev` |
+| La llave «ERP de pruebas (dev)» y su archivo `llave-erp-dev.txt` | Es de la base 8083; producción crea la suya en su pantalla |
+| `tools/llave-integracion/*.cjs` y `limpiar.sql` | Solo corren contra `127.0.0.1`: crean y borran llaves de prueba |
 
 ## 5. Cómo volver atrás en producción
 

@@ -5731,6 +5731,8 @@ pedido autenticado, como la llave de ERPNext.
 - **Cómo levantarla y probarla en desarrollo:**
   [`34_GUIA_LLAVE_DE_INTEGRACION.md`](34_GUIA_LLAVE_DE_INTEGRACION.md) y los guiones de
   `tools/llave-integracion/`.
+- **Cómo crearla en producción:** sección 9 de esa guía y Fase 11 de
+  [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md).
 - **Lo que no hace:** no limita por IP (el ERP de producción llega por Cloudflare y la
   app ve la IP del proxy) y no firma cada pedido (HMAC con fecha): va por HTTPS, como la
   llave de ERPNext. Si algún día hace falta, se agrega sin cambiar las rutas.
