@@ -5603,3 +5603,64 @@ ahora los horarios se cargaban en la app y el ERP escribía en ella por su API.
 - **Sin migración:** la copia va en `ajuste` como JSON ya validado
   (`libs/domain/src/integraciones/erp-ajustes.ts`); las tablas de horarios de la app
   quedan como estaban, para las fechas anteriores y para volver atrás apagando la casilla.
+
+## ADR-117 · Las reglas de las solicitudes y los documentos también vienen del ERP (2026-11-16)
+
+**Contexto.** Con los ajustes de asistencia ya en el ERP (ADR-116), el usuario pidió que
+"los documentos y las reglas también se obtengan del ERP": un solo lugar para RR.HH. El
+ERP ya tenía la biblioteca de documentos (sin audiencia) y parte de las reglas de
+vacaciones; las de anticipos, préstamos y horas extra solo estaban en la app.
+
+**Decisión** (acordada con el ERP; primero solo en dev):
+- **Viajan en la misma consulta** de ADR-116 (`integration_settings`, misma `version`,
+  mismo acuse y la misma casilla "Tomar los ajustes de asistencia del ERP"), con tres
+  partes nuevas y **opcionales**: `request_rules`, `documents` y `employees[].area`. Un
+  ERP que no las manda deja todo como estaba: cada juego de reglas y la biblioteca siguen
+  en la app hasta que el ERP mande el suyo.
+- **Reglas de las solicitudes** (`request_rules`): `vacation`, `advance_and_loan` y
+  `overtime`, cada una una lista de versiones con `from` (null = desde siempre) y los
+  mismos nombres de campo de la app. Rige la versión del día; una programada con fecha
+  futura entra recién ese día, y antes del primer `from` con fecha rigen las de la app.
+  - **Vacaciones:** las cinco reglas de la app (día hábil, adelanto, aviso por gestiones,
+    cruce de tramo y **días de anticipación, editable en el ERP y con valor inicial 3**,
+    como decidió el usuario; el ERP tenía 15). La escala 15/20/30 no viaja: es fija en los
+    dos lados. Lo que el ERP manda y la app todavía no aplica (`fraccionMinimaDias`,
+    `mediosDias`, `porHoras`) se guarda como "sin aplicar".
+  - **Anticipos y préstamos:** las reglas de ADR-074. Los bloqueados llegan con el id del
+    empleado en el ERP y la app los pasa a su ficha por el vínculo. El ERP limita el
+    préstamo a 12 cuotas y el anticipo a una.
+  - **Horas extra:** "planilla fija, solicitud configurable" (decisión del usuario). El
+    valor hora (30 días, 8 horas) y el recargo de la hora extra salen de las constantes de
+    la planilla del ERP y no se editan; el recargo de descanso, el tope por día, el mínimo,
+    el redondeo, el plazo y la autorización del jefe se configuran en el ERP con vigencia.
+    **Una hora extra se calcula con las reglas del día en que se trabajó**, no con las del
+    día del pedido. `max_month_hours` (200): la planilla rechaza a quien pase de ahí, así
+    que "Mandar a la planilla" lo frena antes, con el motivo, y manda a los demás.
+- **Documentos** (`documents`): la lista de los que RR.HH. marcó "Publicar en la app" en
+  el ERP, con categoría (se suman Reglamento y Procedimiento), versión, orden y audiencia
+  por rol, cargo, unidad y área (se combinan con Y; vacío = toda la empresa). **El PDF no
+  viaja en la lista:** la app lo pide aparte
+  (`rrhh.company_documents.integration_file?id=`), solo cuando cambia su sha256, lo
+  guarda en `documento` y lo sirve ella a la web y al celular, aunque el ERP no responda.
+  - Rechaza lo que no sea PDF, pase de 10 MB o no coincida con el sha256: conserva el
+    archivo anterior, lo muestra como pendiente y reintenta en cada consulta.
+  - Lo que deja de venir o llega `archived` deja de mostrarse; no se borra.
+  - Un rol desconocido en la audiencia rechaza la versión entera, y un área que la app no
+    conoce deja el documento sin nadie por área: nunca se abre a más gente por un dato
+    que no se entendió.
+  - Con la biblioteca en el ERP se muestran solo sus documentos; los subidos en la app
+    quedan guardados, sin mostrarse (en producción no había ninguno).
+- **En la app:** con un juego de reglas o los documentos viniendo del ERP, la API rechaza
+  editarlos (409) y las pantallas quedan de solo lectura: Vacaciones → Reglas,
+  Configuración → Préstamos y anticipos, Configuración → Horas extra y Configuración →
+  Documentos. Integraciones dice qué juegos ya vienen del ERP y qué documentos quedaron
+  sin copiar.
+- **Queda en la app** lo que es de su funcionamiento: permisos de acceso, avisos, agenda
+  y las reglas de la marca desde el celular. Los 15 tipos de permiso del ERP no viajan
+  por ahora (decisión del usuario).
+- **Con migración** (`20261116120000_documentos_del_erp`): dos categorías nuevas y, en
+  `documento`, `erp_id`, `erp_sha256`, `codigo`, `version`, `emitido`, `para_unidades` y
+  `creado_por_id` opcional. Las reglas no necesitan tablas: van en la copia de `ajuste`.
+- **Para volver atrás:** apagar la casilla devuelve reglas y biblioteca a la app sin
+  perder nada; el código anterior a este cambio es la etiqueta
+  `antes-reglas-y-documentos-erp` (4d1ca63).

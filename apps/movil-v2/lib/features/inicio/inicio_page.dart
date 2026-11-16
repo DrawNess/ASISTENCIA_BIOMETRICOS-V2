@@ -1148,6 +1148,8 @@ class _Recursos extends ConsumerWidget {
   static const _colores = ['yel', 'blu', 'grn', 'pur', 'ora', 'blu'];
   static IconData _icono(Documento d) => switch (d.categoria) {
     'politica' => Icons.menu_book_outlined,
+    'reglamento' => Icons.gavel_outlined,
+    'procedimiento' => Icons.checklist_outlined,
     'formulario' => Icons.description_outlined,
     'manual' => Icons.auto_stories_outlined,
     _ => Icons.insert_drive_file_outlined,

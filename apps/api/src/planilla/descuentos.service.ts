@@ -446,6 +446,8 @@ export class DescuentosService {
     const r: ResultadoMandar = { mandados: 0, horas: 0, horasSinGoce: 0, iguales: 0, anulados: 0, errores: [] };
     // Las horas extra aprobadas del mes, por persona, con su detalle por dia (ADR-070).
     const horasDelMes = await this.horasExtra.aprobadasDelMes(u.empresaId, mes);
+    // La planilla del ERP rechaza a quien pase de este tope en el mes (ADR-117): se frena aca, con el motivo.
+    const topeHorasMes = await this.horasExtra.maxHorasMes(u.empresaId, fechaPlanilla);
     // Un ERP sin la parte de horas extra (o de horas sin goce): se avisa por persona y no se insiste.
     let erpSinHoras = false;
     let erpSinHorasSinGoce = false;
@@ -594,7 +596,11 @@ export class DescuentosService {
           await this.guardar(u, p.empleadoId, mes, 'horas_extra', claveHoras, { estado: 'fuera', ultimoError: error.slice(0, 500) });
         };
         if (cerrada) await fuera();
-        else if (erpSinHoras) r.errores.push({ nombre: p.nombre, concepto: 'horas extra', error: SIN_HORAS_EN_ERP });
+        else if (topeHorasMes !== null && Math.max(ponderadas, h?.horasReales ?? 0) > topeHorasMes) {
+          const error = `Pasa de las ${topeHorasMes} horas extra por mes que acepta la planilla del ERP (${h?.horasReales ?? 0} h reales, ${ponderadas} h como las paga la boleta): no se mandaron. Revisa lo aprobado del mes`;
+          r.errores.push({ nombre: p.nombre, concepto: 'horas extra', error });
+          await this.guardar(u, p.empleadoId, mes, 'horas_extra', claveHoras, { ultimoError: error.slice(0, 500) });
+        } else if (erpSinHoras) r.errores.push({ nombre: p.nombre, concepto: 'horas extra', error: SIN_HORAS_EN_ERP });
         else {
           try {
             const respuesta = await this.erp.mandarHorasExtra(anio, mesNumero, {

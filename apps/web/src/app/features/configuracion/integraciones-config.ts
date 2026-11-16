@@ -145,8 +145,27 @@ interface AjustesErpResumen {
   version: string | null;
   recibido: string | null;
   generado: string | null;
-  cuenta: { horarios: number; personas: number; conHorario: number; deConfianza: number; bancosDeHoras: number; feriados: number } | null;
-  ultimaConsulta: { consultado: string; ok: boolean; version: string | null; error: string | null; acusado: boolean } | null;
+  cuenta: CuentaAjustesErp | null;
+  ultimaConsulta: {
+    consultado: string;
+    ok: boolean;
+    version: string | null;
+    error: string | null;
+    acusado: boolean;
+    documentos?: { publicados: number; archivados: number; pendientes: string[] };
+  } | null;
+}
+
+interface CuentaAjustesErp {
+  horarios: number;
+  personas: number;
+  conHorario: number;
+  deConfianza: number;
+  bancosDeHoras: number;
+  feriados: number;
+  /** null = este ERP no manda documentos (ADR-117). */
+  documentos?: number | null;
+  reglasSolicitudes?: { vacaciones: boolean; finanzas: boolean; horasExtra: boolean };
 }
 
 /** GET /integraciones/erpnext/diario: el control diario (contrato E8, ADR-107). */
@@ -1141,6 +1160,17 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
   diaCorto(fecha: string): string {
     const dia = new Date(`${fecha}T12:00:00`).toLocaleDateString('es-BO', { weekday: 'short' }).replace('.', '');
     return `${dia} ${fecha.slice(8, 10)}/${fecha.slice(5, 7)}`;
+  }
+
+  /** Qué reglas de solicitudes y si los documentos ya vienen del ERP (ADR-117), en una línea. */
+  reglasDelErpTexto(c: CuentaAjustesErp): string {
+    const r = c.reglasSolicitudes;
+    const reglas = [r?.vacaciones ? 'vacaciones' : '', r?.finanzas ? 'anticipos y préstamos' : '', r?.horasExtra ? 'horas extra' : ''].filter(Boolean);
+    const partes = [
+      reglas.length ? `Reglas de solicitudes que vienen del ERP: ${reglas.join(', ')}.` : 'Este ERP todavía no manda reglas de solicitudes: siguen las de la app.',
+      c.documentos === null || c.documentos === undefined ? 'Los documentos siguen subiéndose en la app.' : 'Los documentos se publican desde el ERP.',
+    ];
+    return partes.join(' ');
   }
 
   num(n: number, decimales?: number): string {

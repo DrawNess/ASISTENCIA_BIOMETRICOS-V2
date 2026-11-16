@@ -8,6 +8,7 @@ import type { UsuarioSesion } from '@asistencia/shared';
 import { tiene } from '@asistencia/shared';
 import type { CategoriaDocumento, Prisma, RolUsuario } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
+import { documentosDesdeErp, exigirDocumentosEnLaApp, leerCopiaAjustes } from '../integraciones/ajustes-copia';
 
 export interface DocumentoInput {
   titulo: string;
@@ -36,8 +37,13 @@ const SIN_DATOS = {
   paraRoles: true,
   paraCargos: true,
   paraAreas: true,
+  paraUnidades: true,
   orden: true,
   archivado: true,
+  erpId: true,
+  codigo: true,
+  version: true,
+  emitido: true,
   creado: true,
   actualizado: true,
   creadoPor: { select: { id: true, nombreCompleto: true, email: true } },
@@ -47,16 +53,36 @@ const SIN_DATOS = {
  * Biblioteca de la empresa (ADR-030): manuales, politicas y formularios en
  * PDF con audiencia por rol, cargo o area. Se ven y descargan desde el
  * Inicio ("Recursos de interes"); los administra quien tiene el permiso.
+ *
+ * Con los ajustes en el ERP (ADR-117) la biblioteca es la que publica el ERP:
+ * se ven sus documentos (los copia ErpDocumentosService) y aca no se sube ni
+ * se edita nada. Los que se habian subido en la app quedan guardados, sin mostrarse.
  */
 @Injectable()
 export class DocumentosService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** De donde sale la biblioteca: `erpId` no nulo (los del ERP) o nulo (los subidos en la app). */
+  private async origen(empresaId: number): Promise<{ delErp: boolean; where: Prisma.DocumentoWhereInput }> {
+    const delErp = await documentosDesdeErp(this.prisma, empresaId);
+    return { delErp, where: delErp ? { erpId: { not: null } } : { erpId: null } };
+  }
+
+  /** Para la pantalla de Configuracion: si la biblioteca se administra aca o en el ERP. */
+  async origenVista(empresaId: number) {
+    const { delErp } = await this.origen(empresaId);
+    if (!delErp) return { delErp: false as const };
+    const estado = await this.prisma.client.ajuste.findUnique({ where: { empresaId_clave: { empresaId, clave: 'integracion.erpnext.ajustes.estado' } } });
+    const docs = (estado?.valor as { documentos?: { pendientes?: string[] } } | undefined)?.documentos;
+    return { delErp: true as const, pendientes: docs?.pendientes ?? [] };
+  }
+
   /** Los documentos que me tocan: sin archivar y cuya audiencia me incluye. */
   async mios(u: UsuarioSesion) {
+    const { where } = await this.origen(u.empresaId);
     const [docs, yo] = await Promise.all([
       this.prisma.client.documento.findMany({
-        where: { empresaId: u.empresaId, archivado: false },
+        where: { empresaId: u.empresaId, archivado: false, ...where },
         select: SIN_DATOS,
         orderBy: [{ orden: 'asc' }, { titulo: 'asc' }],
       }),
@@ -66,9 +92,10 @@ export class DocumentosService {
   }
 
   /** Todo, para administrar (incluye archivados). */
-  todos(u: UsuarioSesion) {
+  async todos(u: UsuarioSesion) {
+    const { where } = await this.origen(u.empresaId);
     return this.prisma.client.documento.findMany({
-      where: { empresaId: u.empresaId },
+      where: { empresaId: u.empresaId, ...where },
       select: SIN_DATOS,
       orderBy: [{ archivado: 'asc' }, { orden: 'asc' }, { titulo: 'asc' }],
     });
@@ -76,8 +103,9 @@ export class DocumentosService {
 
   /** El PDF, si me toca (o si administro). */
   async archivo(u: UsuarioSesion, id: number) {
+    const { where } = await this.origen(u.empresaId);
     const doc = await this.prisma.client.documento.findFirst({
-      where: { id, empresaId: u.empresaId },
+      where: { id, empresaId: u.empresaId, ...where },
       select: { ...SIN_DATOS, datos: true },
     });
     if (!doc) throw new NotFoundException('Documento no encontrado');
@@ -90,6 +118,7 @@ export class DocumentosService {
   }
 
   async crear(u: UsuarioSesion, input: DocumentoInput) {
+    await exigirDocumentosEnLaApp(this.prisma, u.empresaId);
     if (!input.archivo) throw new BadRequestException('Falta el archivo PDF');
     const archivo = decodificar(input.archivo);
     const doc = await this.prisma.client.documento.create({
@@ -115,8 +144,10 @@ export class DocumentosService {
   }
 
   async editar(u: UsuarioSesion, id: number, input: Partial<DocumentoInput>) {
+    await exigirDocumentosEnLaApp(this.prisma, u.empresaId);
     const previo = await this.prisma.client.documento.findFirst({
-      where: { id, empresaId: u.empresaId },
+      // Los copiados del ERP no se editan aca aunque la casilla se apague: se cambian en el ERP.
+      where: { id, empresaId: u.empresaId, erpId: null },
       select: SIN_DATOS,
     });
     if (!previo) throw new NotFoundException('Documento no encontrado');
@@ -143,24 +174,31 @@ export class DocumentosService {
 
   // ---------- helpers ----------
 
-  /** Rol, cargo y area de quien mira, para cruzar con la audiencia. */
-  private async perfilDe(u: UsuarioSesion): Promise<{ cargo: string | null; areaId: number | null }> {
-    if (!u.empleadoId) return { cargo: null, areaId: null };
-    const e = await this.prisma.client.empleado.findUnique({
-      where: { id: u.empleadoId },
-      select: { areaId: true, ficha: { select: { cargo: true } } },
-    });
-    return { cargo: e?.ficha?.cargo?.trim() || null, areaId: e?.areaId ?? null };
+  /** Rol, cargo, area y unidad de quien mira, para cruzar con la audiencia. */
+  private async perfilDe(u: UsuarioSesion): Promise<{ cargo: string | null; areaId: number | null; unidad: string | null }> {
+    if (!u.empleadoId) return { cargo: null, areaId: null, unidad: null };
+    const [e, vinculo, copia] = await Promise.all([
+      this.prisma.client.empleado.findUnique({
+        where: { id: u.empleadoId },
+        select: { areaId: true, ficha: { select: { cargo: true } } },
+      }),
+      this.prisma.client.erpVinculo.findUnique({ where: { empleadoId: u.empleadoId }, select: { erpEmpleado: true } }),
+      leerCopiaAjustes(this.prisma, u.empresaId),
+    ]);
+    // La unidad (almacen del ERP) solo la conoce la copia de los ajustes del ERP.
+    const unidad = vinculo?.erpEmpleado ? (copia?.ajustes.personas.find((p) => p.empleado === vinculo.erpEmpleado)?.unidad ?? null) : null;
+    return { cargo: e?.ficha?.cargo?.trim() || null, areaId: e?.areaId ?? null, unidad };
   }
 
   private meToca(
-    d: { paraRoles: RolUsuario[]; paraCargos: string[]; paraAreas: number[] },
+    d: { paraRoles: RolUsuario[]; paraCargos: string[]; paraAreas: number[]; paraUnidades: string[] },
     u: UsuarioSesion,
-    yo: { cargo: string | null; areaId: number | null },
+    yo: { cargo: string | null; areaId: number | null; unidad: string | null },
   ): boolean {
     if (d.paraRoles.length > 0 && !d.paraRoles.includes(u.rol as RolUsuario)) return false;
     if (d.paraCargos.length > 0 && !(yo.cargo && d.paraCargos.some((c) => c.toLowerCase() === yo.cargo!.toLowerCase()))) return false;
     if (d.paraAreas.length > 0 && !(yo.areaId !== null && d.paraAreas.includes(yo.areaId))) return false;
+    if (d.paraUnidades.length > 0 && !(yo.unidad !== null && d.paraUnidades.includes(yo.unidad))) return false;
     return true;
   }
 

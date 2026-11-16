@@ -12,7 +12,7 @@ import { MultiSelectModule } from 'primeng/multiselect';
 import { ROL_LABEL, ROLES, type Rol } from '@asistencia/shared';
 import { ApiService } from '../../core/api.service';
 
-export type CategoriaDocumento = 'manual' | 'politica' | 'formulario' | 'otro';
+export type CategoriaDocumento = 'manual' | 'politica' | 'formulario' | 'otro' | 'reglamento' | 'procedimiento';
 
 export interface DocumentoDto {
   id: number;
@@ -25,15 +25,23 @@ export interface DocumentoDto {
   paraRoles: Rol[];
   paraCargos: string[];
   paraAreas: number[];
+  /** Solo en los que vienen del ERP: las unidades a las que les toca. */
+  paraUnidades?: string[];
   orden: number;
   archivado: boolean;
+  /** No nulo = lo publica el ERP (ADR-117). */
+  erpId?: string | null;
+  codigo?: string | null;
+  version?: string | null;
   creado: string;
   actualizado: string;
-  creadoPor: { id: number; nombreCompleto: string | null; email: string };
+  creadoPor: { id: number; nombreCompleto: string | null; email: string } | null;
 }
 
 export const CATEGORIAS: Array<{ value: CategoriaDocumento; label: string; icon: string }> = [
+  { value: 'reglamento', label: 'Reglamento', icon: 'pi pi-verified' },
   { value: 'manual', label: 'Manual de funciones', icon: 'pi pi-book' },
+  { value: 'procedimiento', label: 'Procedimiento', icon: 'pi pi-list-check' },
   { value: 'politica', label: 'Politica de la empresa', icon: 'pi pi-shield' },
   { value: 'formulario', label: 'Formulario', icon: 'pi pi-file-edit' },
   { value: 'otro', label: 'Otro', icon: 'pi pi-file' },
@@ -75,22 +83,36 @@ interface Borrador {
   selector: 'app-documentos-config',
   imports: [FormsModule, DatePipe, ButtonModule, DialogModule, InputTextModule, TextareaModule, SelectModule, MultiSelectModule],
   template: `
-    <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
-      <p class="text-gx-muted max-w-2xl text-sm">
-        Manuales de funciones, politicas y formularios (permiso, anticipo...) en PDF. Cada uno dice
-        para quien es: por rol, por cargo o por area; sin nada marcado lo ve toda la empresa. La gente
-        lo ve y lo descarga desde el Inicio, en "Recursos de interes".
-      </p>
-      <p-button label="Subir documento" icon="pi pi-upload" (onClick)="nuevo()" />
-    </div>
+    @if (delErp()) {
+      <div class="gx-card mb-4">
+        <div class="text-sm font-semibold"><i aria-hidden="true" class="pi pi-lock mr-1.5 text-xs"></i>Los documentos se publican desde el ERP</div>
+        <p class="text-gx-muted mt-1 text-sm">
+          Se suben y se cambian en el ERP, en Configuración de Recursos Humanos → Documentos de la empresa, marcando «Publicar este
+          documento en la app de asistencia». La app copia
+          cada archivo y lo muestra en el Inicio, en "Recursos de interés", a quien le toca. Acá se ven de solo lectura.
+        </p>
+        @for (p of pendientes(); track p) {
+          <p class="mt-1.5 text-sm text-amber-700"><i aria-hidden="true" class="pi pi-exclamation-triangle mr-1 text-xs"></i>{{ p }}</p>
+        }
+      </div>
+    } @else {
+      <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <p class="text-gx-muted max-w-2xl text-sm">
+          Reglamentos, manuales de funciones, políticas y formularios (permiso, anticipo...) en PDF. Cada uno dice
+          para quién es: por rol, por cargo o por área; sin nada marcado lo ve toda la empresa. La gente
+          lo ve y lo descarga desde el Inicio, en "Recursos de interés".
+        </p>
+        <p-button label="Subir documento" icon="pi pi-upload" (onClick)="nuevo()" />
+      </div>
+    }
 
     <div class="gx-card p-0! overflow-hidden">
       <table class="w-full text-sm">
         <thead>
           <tr class="text-gx-navy bg-gx-active/40 border-gx-border-soft border-b text-xs uppercase">
             <th class="px-4 py-2 text-left">Documento</th>
-            <th class="px-3 py-2 text-left">Para quien</th>
-            <th class="px-3 py-2 text-right">Tamano</th>
+            <th class="px-3 py-2 text-left">Para quién</th>
+            <th class="px-3 py-2 text-right">Tamaño</th>
             <th class="px-3 py-2 text-left">Subido</th>
             <th class="px-3 py-2"></th>
           </tr>
@@ -99,7 +121,7 @@ interface Borrador {
           @if (cargando()) {
             <tr><td colspan="5" class="text-gx-muted px-4 py-8 text-center">Cargando...</td></tr>
           } @else if (lista().length === 0) {
-            <tr><td colspan="5" class="text-gx-muted px-4 py-8 text-center">Todavía no hay documentos. Sube el primero.</td></tr>
+            <tr><td colspan="5" class="text-gx-muted px-4 py-8 text-center">{{ delErp() ? 'El ERP todavía no publicó ningún documento para la app.' : 'Todavía no hay documentos. Sube el primero.' }}</td></tr>
           }
           @for (d of lista(); track d.id) {
             <tr class="border-gx-border-soft border-b last:border-0" [class.opacity-50]="d.archivado">
@@ -108,20 +130,22 @@ interface Borrador {
                   <span class="bg-gx-primary/10 text-gx-primary grid size-8 shrink-0 place-items-center rounded-lg"><i [class]="icono(d.categoria)"></i></span>
                   <div class="min-w-0">
                     <div class="truncate font-semibold">{{ d.titulo }} @if (d.archivado) { <span class="text-gx-muted text-xs font-normal">· archivado</span> }</div>
-                    <div class="text-gx-muted truncate text-xs">{{ etiqueta(d.categoria) }} · {{ d.nombreArchivo }}</div>
+                    <div class="text-gx-muted truncate text-xs">{{ etiqueta(d.categoria) }}@if (d.codigo) { · {{ d.codigo }} }@if (d.version) { · versión {{ d.version }} } · {{ d.nombreArchivo }}</div>
                   </div>
                 </div>
               </td>
               <td class="px-3 py-2 text-xs">{{ audiencia(d) }}</td>
               <td class="px-3 py-2 text-right text-xs tabular-nums">{{ tamano(d.tamano) }}</td>
-              <td class="text-gx-muted px-3 py-2 text-xs">{{ d.actualizado | date: 'dd/MM/yy' }} · {{ d.creadoPor.nombreCompleto || d.creadoPor.email }}</td>
+              <td class="text-gx-muted px-3 py-2 text-xs">{{ d.actualizado | date: 'dd/MM/yy' }} · {{ d.creadoPor ? d.creadoPor.nombreCompleto || d.creadoPor.email : 'ERP' }}</td>
               <td class="px-3 py-2 text-right whitespace-nowrap">
                 <a [href]="urlVer(d)" target="_blank" rel="noopener" class="text-gx-primary mr-2 text-xs font-semibold hover:underline">Ver</a>
-                <p-button label="Editar" size="small" [text]="true" (onClick)="editar(d)" />
-                @if (d.archivado) {
-                  <p-button label="Restaurar" size="small" [text]="true" (onClick)="archivar(d, false)" />
-                } @else {
-                  <p-button icon="pi pi-trash" size="small" severity="danger" [text]="true" title="Archivar" (onClick)="archivar(d, true)" />
+                @if (!delErp()) {
+                  <p-button label="Editar" size="small" [text]="true" (onClick)="editar(d)" />
+                  @if (d.archivado) {
+                    <p-button label="Restaurar" size="small" [text]="true" (onClick)="archivar(d, false)" />
+                  } @else {
+                    <p-button icon="pi pi-trash" size="small" severity="danger" [text]="true" title="Archivar" (onClick)="archivar(d, true)" />
+                  }
                 }
               </td>
             </tr>
@@ -188,6 +212,10 @@ export class DocumentosConfig implements OnInit {
   private readonly toast = inject(MessageService);
 
   readonly lista = signal<DocumentoDto[]>([]);
+  /** La biblioteca la publica el ERP (ADR-117): acá es de solo lectura. */
+  readonly delErp = signal(false);
+  /** Lo que la app no pudo copiar del ERP, con el motivo. */
+  readonly pendientes = signal<string[]>([]);
   readonly areas = signal<Array<{ id: number; nombre: string }>>([]);
   readonly cargos = signal<Array<{ nombre: string }>>([]);
   readonly cargando = signal(true);
@@ -214,7 +242,8 @@ export class DocumentosConfig implements OnInit {
     const partes: string[] = [];
     if (d.paraRoles.length) partes.push(d.paraRoles.map((r) => ROL_LABEL[r]).join(', '));
     if (d.paraCargos.length) partes.push(d.paraCargos.join(', '));
-    if (d.paraAreas.length) partes.push(d.paraAreas.map((id) => this.areas().find((a) => a.id === id)?.nombre ?? `area ${id}`).join(', '));
+    if (d.paraAreas.length) partes.push(d.paraAreas.map((id) => this.areas().find((a) => a.id === id)?.nombre ?? (id < 0 ? 'un área que la app no conoce' : `área ${id}`)).join(', '));
+    if (d.paraUnidades?.length) partes.push(d.paraUnidades.map((u) => u.replace(/ - [A-Z]+$/, '')).join(', '));
     return partes.length ? partes.join(' · ') : 'Toda la empresa';
   }
 
@@ -225,12 +254,15 @@ export class DocumentosConfig implements OnInit {
   async cargar(): Promise<void> {
     this.cargando.set(true);
     try {
-      const [lista, areas, cargos] = await Promise.all([
+      const [lista, origen, areas, cargos] = await Promise.all([
         this.api.get<DocumentoDto[]>('/documentos/todos'),
+        this.api.get<{ delErp: boolean; pendientes?: string[] }>('/documentos/origen').catch(() => ({ delErp: false, pendientes: [] as string[] })),
         this.api.get<Array<{ id: number; nombre: string }>>('/areas').catch(() => []),
         this.api.get<Array<{ nombre: string }>>('/cargos').catch(() => []),
       ]);
       this.lista.set(lista);
+      this.delErp.set(origen.delErp);
+      this.pendientes.set(origen.pendientes ?? []);
       this.areas.set(areas);
       this.cargos.set(cargos);
     } finally {

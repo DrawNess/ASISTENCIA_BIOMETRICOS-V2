@@ -24,7 +24,7 @@ import { erpActivo } from '../integraciones/ajuste-erp';
 import { ReportesService } from '../reportes/reportes.service';
 import { AreasService } from '../config/areas.service';
 import { PERMISO_VALE } from '../permisos/permiso-vale';
-import { feriadosDeLaEmpresa } from '../integraciones/ajustes-copia';
+import { ajustesVigentes, exigirReglasEnLaApp, feriadosDeLaEmpresa } from '../integraciones/ajustes-copia';
 
 /** Tipos de permiso que descuentan del saldo de vacacion. */
 export const TIPOS_QUE_DESCUENTAN: TipoPermiso[] = ['vacacion', 'a_cuenta_vacacion'];
@@ -131,15 +131,28 @@ export class VacacionesService {
   // ---------- reglas ----------
 
   async config(empresaId: number): Promise<ConfigVacaciones> {
+    const v = await this.configVista(empresaId);
+    return { diasHabiles: v.diasHabiles, permitirAdelanto: v.permitirAdelanto, alertaGestiones: v.alertaGestiones, cruceAlCumplir: v.cruceAlCumplir, diasAnticipacion: v.diasAnticipacion };
+  }
+
+  /**
+   * Las reglas que rigen hoy y de donde salen. Con los ajustes en el ERP
+   * (ADR-117) son las suyas: lo que el ERP no mande queda con el valor de
+   * fabrica, y lo que mande y la app no aplique va en `sinAplicar`.
+   */
+  async configVista(empresaId: number): Promise<ConfigVacaciones & { delErp: boolean; sinAplicar: Record<string, unknown> }> {
+    const erp = (await ajustesVigentes(this.prisma, empresaId))?.reglasVacaciones(await this.hoy(empresaId)) ?? null;
+    if (erp) return { ...CONFIG_DEFAULT, ...erp.reglas, delErp: true, sinAplicar: erp.sinAplicar };
     const fila = await this.prisma.client.ajuste.findUnique({
       where: { empresaId_clave: { empresaId, clave: 'vacaciones' } },
     });
     const guardado = (fila?.valor ?? {}) as Partial<ConfigVacaciones>;
-    return { ...CONFIG_DEFAULT, ...guardado };
+    return { ...CONFIG_DEFAULT, ...guardado, delErp: false, sinAplicar: {} };
   }
 
   async guardarConfig(u: UsuarioSesion, cfg: ConfigVacaciones): Promise<ConfigVacaciones> {
     if (!tiene(u, 'vacaciones.reglas')) throw new ForbiddenException('No puedes cambiar las reglas');
+    await exigirReglasEnLaApp(this.prisma, u.empresaId, 'vacaciones', 'Las reglas de vacaciones');
     await this.prisma.client.ajuste.upsert({
       where: { empresaId_clave: { empresaId: u.empresaId, clave: 'vacaciones' } },
       create: { empresaId: u.empresaId, clave: 'vacaciones', valor: cfg as object },

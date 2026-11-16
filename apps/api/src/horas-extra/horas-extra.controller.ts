@@ -59,7 +59,7 @@ export class HorasExtraController {
   /** Las reglas vigentes: las ve cualquiera (la pantalla de pedir las muestra). */
   @Get('reglas')
   reglas(@UsuarioActual() u: UsuarioSesion) {
-    return this.horas.reglas(u.empresaId);
+    return this.horas.reglasVista(u.empresaId);
   }
 
   @Put('reglas')

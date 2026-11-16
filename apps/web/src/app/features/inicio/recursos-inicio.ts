@@ -35,7 +35,9 @@ export class RecursosInicio implements OnInit {
 
   readonly recursos = computed(() => {
     const colorDoc: Record<string, { color: string; icono: string }> = {
+      reglamento: { color: 'amarillo', icono: 'pi pi-verified' },
       politica: { color: 'amarillo', icono: 'pi pi-shield' },
+      procedimiento: { color: 'naranja', icono: 'pi pi-list-check' },
       manual: { color: 'naranja', icono: 'pi pi-book' },
       formulario: { color: 'azul', icono: 'pi pi-file-edit' },
       otro: { color: 'azul', icono: 'pi pi-file' },

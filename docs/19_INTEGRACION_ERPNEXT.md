@@ -514,6 +514,35 @@ Es la única parte donde **la app lee una configuración** del ERP y el ERP no e
   primer tramo no cambia, feriado de una unidad, confianza, banco de horas, respuesta mal
   formada, ERP caído y vuelta atrás apagando la casilla.
 
+### Fase 9 · Reglas de las solicitudes y documentos desde el ERP (ADR-117, 2026-11-16)
+
+Va en la misma consulta de la fase 8, con partes opcionales: sin ellas nada cambia.
+
+- **`employees[].area`:** el área de la persona en el organigrama del ERP (los 7 nombres
+  de la app), o null.
+- **`request_rules`:** `{vacation[], advance_and_loan[], overtime[]}`; cada elemento lleva
+  `from` y los nombres de campo de la app (`diasAnticipacion`, `anticipo.diaDesde`,
+  `prestamo.cuotasMaximas`, `recargoDescanso`…). En `overtime`, `diasMes`, `horasDia`,
+  `recargoExtra` y `max_month_hours` salen de la planilla del ERP. En
+  `advance_and_loan`, `bloqueados[]` = `{employee, motivo}`.
+- **`documents[]`:** `{id, code, title, description, category, version, issued, order,
+  archived, audience: {roles[], designations[], units[], areas[]}, file: {name, size,
+  sha256, mime}, modified}`. Solo viajan los que alguna vez se publicaron.
+- **Archivo:** `GET /api/method/gemmatex_inventory.rrhh.company_documents.integration_file?id=<id>`,
+  con la misma llave; devuelve el PDF de un documento publicado.
+- **En la app:** `leerAjustesErp` e `indiceAjustesErp` (reglas por fecha),
+  `ErpDocumentosService` (copia de los PDF en cada consulta que sale bien),
+  `reglasDesdeErp`, `documentosDesdeErp` y sus guardas en `ajustes-copia.ts`;
+  `VacacionesService.configVista`, `ReglasFinanzasService.obtenerConOrigen`,
+  `HorasExtraService.reglasPorDia` y `DocumentosService` (origen y audiencia por unidad).
+- **Probado** (2026-11-16) con un ERP simulado contra la base de dev: ERP sin estas
+  partes, reglas con versión futura, bloqueados, tope del mes, documentos con audiencia
+  por unidad, rol y área, archivo que no coincide, que no es PDF y área desconocida,
+  reintento de pendientes, archivo que cambia, archivado, ERP caído, regla fuera de rango
+  y vuelta atrás apagando la casilla. Y con la salida real del ERP de pruebas (versión
+  1566715a04c296e7) leída desde un archivo. La llamada con la llave real sigue pendiente
+  de las llaves nuevas de 8083.
+
 ## 6. Riesgos
 
 - **Validaciones de `gemmatex_inventory`:** no tocar `custom_gx_*`; el

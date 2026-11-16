@@ -1224,6 +1224,8 @@ class Documento {
     'manual' => 'Manual',
     'politica' => 'Política',
     'formulario' => 'Formulario',
+    'reglamento' => 'Reglamento',
+    'procedimiento' => 'Procedimiento',
     _ => 'Documento',
   };
 }

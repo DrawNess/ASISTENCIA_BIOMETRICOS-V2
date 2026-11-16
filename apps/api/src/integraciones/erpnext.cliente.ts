@@ -810,6 +810,50 @@ export class ErpnextCliente {
     );
   }
 
+  /**
+   * El archivo de un documento publicado para la app (ADR-117), con la misma
+   * llave. Corta si pasa del tamano maximo: nunca se guarda en memoria mas de eso.
+   */
+  async archivoDocumento(id: string, maxBytes: number): Promise<Buffer> {
+    if (!this.configurado) {
+      throw new ServiceUnavailableException('El ERP no esta configurado en el servidor (ERP_URL, ERP_API_KEY, ERP_API_SECRET)');
+    }
+    const url = new URL(config.erp.url + '/api/method/gemmatex_inventory.rrhh.company_documents.integration_file');
+    url.searchParams.set('id', id);
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        headers: { Authorization: `token ${config.erp.apiKey}:${config.erp.apiSecret}` },
+        signal: AbortSignal.timeout(ESPERA_TANDA_MS),
+      });
+    } catch (e) {
+      this.log.warn(`Sin respuesta del ERP en ${url.pathname}: ${(e as Error).message}`);
+      throw new ErrorDelErp('El ERP no responde', null, false);
+    }
+    if (res.status === 401) throw new ErrorDelErp('El ERP rechazo la clave de integracion', res.status, false);
+    if (!res.ok) {
+      const detalle = await this.mensajeDeError(res);
+      throw new ErrorDelErp(detalle ?? `El ERP respondio con error ${res.status}`, res.status, res.status >= 400 && res.status < 500);
+    }
+    const declarado = Number(res.headers.get('content-length') ?? 0);
+    if (declarado > maxBytes) throw new ErrorDelErp('El archivo pasa del tamaño permitido', null, true);
+    const partes: Buffer[] = [];
+    let total = 0;
+    const lector = res.body?.getReader();
+    if (!lector) return Buffer.alloc(0);
+    for (;;) {
+      const { done, value } = await lector.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await lector.cancel();
+        throw new ErrorDelErp('El archivo pasa del tamaño permitido', null, true);
+      }
+      partes.push(Buffer.from(value));
+    }
+    return Buffer.concat(partes);
+  }
+
   private async pedir<T>(
     ruta: string,
     params?: Record<string, string>,

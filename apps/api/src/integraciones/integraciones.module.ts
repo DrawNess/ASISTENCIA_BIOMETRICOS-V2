@@ -8,6 +8,7 @@ import { ErpVacacionesService } from './erp-vacaciones.service';
 import { ErpControlService } from './erp-control.service';
 import { ErpDiarioService } from './erp-diario.service';
 import { ErpAjustesService } from './erp-ajustes.service';
+import { ErpDocumentosService } from './erp-documentos.service';
 import { VacacionesModule } from '../vacaciones/vacaciones.module';
 import { ReportesModule } from '../reportes/reportes.module';
 import { IntegracionesController } from './integraciones.controller';
@@ -22,6 +23,7 @@ import { IntegracionesService } from './integraciones.service';
 @Module({
   imports: [AuthModule, ConfigModule, ErpModule, ReportesModule, VacacionesModule],
   controllers: [IntegracionesController],
-  providers: [IntegracionesService, ErpAsistenciaService, ErpDiarioService, ErpAjustesService, ErpPermisosService, ErpVacacionesService, ErpControlService],
+  providers: [IntegracionesService, ErpAsistenciaService, ErpDiarioService, ErpAjustesService,
+    ErpDocumentosService, ErpPermisosService, ErpVacacionesService, ErpControlService],
 })
 export class IntegracionesModule {}

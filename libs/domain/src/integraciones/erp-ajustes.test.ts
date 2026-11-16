@@ -146,3 +146,100 @@ describe('ajustes de asistencia del ERP (ADR-116)', () => {
     expect(leerAjustesErp(null)).toMatchObject({ ok: false });
   });
 });
+
+describe('reglas de solicitudes y documentos del ERP (ADR-117)', () => {
+  const SHA = 'a'.repeat(64);
+  const con = (extra: Record<string, unknown>) => leerAjustesErp({ ...RESPUESTA, ...extra });
+  const REGLAS = {
+    vacation: [
+      { from: null, diasHabiles: 'horario', permitirAdelanto: true, alertaGestiones: 2, cruceAlCumplir: true, diasAnticipacion: 3, min_fraction_days: 7, half_days: true },
+      { from: '2026-12-01', diasAnticipacion: 5 },
+    ],
+    advance_and_loan: [
+      {
+        from: null,
+        activas: true,
+        anticipo: { abierto: true, diaDesde: 1, diaHasta: 20, porMes: 1, antiguedadDias: 90, pctSueldo: 50, topeBs: null },
+        prestamo: { abierto: true, cuotasMaximas: 12, antiguedadDias: 180, cuotaPctSueldo: null, maxBs: 5000, unoActivo: true },
+        mensajeBloqueo: 'Cerrado por inventario',
+        bloqueados: [{ employee: 'HR-EMP-00017', motivo: 'Periodo de prueba' }],
+      },
+    ],
+    overtime: [{ from: '2026-11-20', diasMes: 30, horasDia: 8, recargoExtra: 100, recargoDescanso: 200, topeDiaHoras: 2, topeAplicaFestivos: false, minimoMin: 30, redondeoMin: 0, plazoDias: 30, soloDespuesSalida: true, aprobacionJefe: true, max_month_hours: 200 }],
+  };
+  const DOC = {
+    id: 'GD-002',
+    code: 'RRHH_LEG_001',
+    title: 'Reglamento interno',
+    description: 'Vigente desde 2026',
+    category: 'Reglamento',
+    version: '3',
+    issued: '2026-01-15',
+    order: 1,
+    archived: false,
+    audience: { roles: ['trabajador', 'jefe_area'], designations: [], units: ['Satélite - G'], areas: ['Operaciones'] },
+    file: { name: 'reglamento.pdf', size: 12345, sha256: SHA.toUpperCase(), mime: 'application/pdf' },
+    modified: '2026-11-16 08:00:00',
+  };
+
+  it('un ERP que no las manda deja null: rigen las de la app', () => {
+    const r = leerAjustesErp(RESPUESTA);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.ajustes.reglasSolicitudes).toBeNull();
+    expect(r.ajustes.documentos).toBeNull();
+    const i = indiceAjustesErp(r.ajustes);
+    expect(i.reglasVacaciones('2026-11-16')).toBeNull();
+    expect(i.reglasHorasExtra('2026-11-16')).toBeNull();
+  });
+
+  it('lee las versiones con su fecha y guarda aparte lo que la app no aplica', () => {
+    const r = con({ request_rules: REGLAS });
+    if (!r.ok) throw new Error(r.error);
+    const i = indiceAjustesErp(r.ajustes);
+    expect(i.reglasVacaciones('2026-11-16')).toMatchObject({ desde: null, reglas: { diasAnticipacion: 3, diasHabiles: 'horario' }, sinAplicar: { min_fraction_days: 7, half_days: true } });
+    expect(i.reglasVacaciones('2026-12-01')?.reglas).toEqual({ diasAnticipacion: 5 });
+    const f = i.reglasFinanzas('2026-11-16')?.reglas;
+    expect(f?.anticipo).toMatchObject({ diaHasta: 20, pctSueldo: 50, topeBs: null });
+    expect(f?.prestamo).toMatchObject({ maxBs: 5000, unoActivo: true });
+    expect(f?.bloqueados).toEqual([{ empleado: 'HR-EMP-00017', motivo: 'Periodo de prueba' }]);
+  });
+
+  it('antes de la primera version con fecha todavia rigen las reglas de la app', () => {
+    const r = con({ request_rules: REGLAS });
+    if (!r.ok) throw new Error(r.error);
+    const i = indiceAjustesErp(r.ajustes);
+    expect(i.reglasHorasExtra('2026-11-19')).toBeNull();
+    expect(i.reglasHorasExtra('2026-11-20')?.reglas).toMatchObject({ recargoDescanso: 200, maxHorasMes: 200 });
+  });
+
+  it('un valor fuera de rango rechaza la version entera', () => {
+    const mal = con({ request_rules: { ...REGLAS, vacation: [{ from: null, diasAnticipacion: 90 }] } });
+    expect(mal.ok).toBe(false);
+    const mal2 = con({ request_rules: { ...REGLAS, overtime: [{ from: null, aprobacionJefe: 'si' }] } });
+    expect(mal2.ok).toBe(false);
+  });
+
+  it('lee los documentos con su categoria, audiencia y archivo', () => {
+    const r = con({ documents: [DOC, { id: 'GD-003', title: 'Manual viejo', category: 'Algo raro', archived: 1 }] });
+    if (!r.ok) throw new Error(r.error);
+    const [d, viejo] = r.ajustes.documentos!;
+    expect(d).toMatchObject({ id: 'GD-002', codigo: 'RRHH_LEG_001', categoria: 'reglamento', orden: 1, archivado: false, emitido: '2026-01-15' });
+    expect(d!.audiencia).toEqual({ roles: ['trabajador', 'jefe_area'], cargos: [], unidades: ['Satélite - G'], areas: ['Operaciones'] });
+    expect(d!.archivo).toEqual({ nombre: 'reglamento.pdf', tamano: 12345, sha256: SHA, mime: 'application/pdf' });
+    expect(viejo).toMatchObject({ categoria: 'otro', archivado: true, archivo: null });
+  });
+
+  it('rechaza un rol desconocido, un publicado sin archivo y un id repetido', () => {
+    expect(con({ documents: [{ ...DOC, audience: { roles: ['gerente'] } }] }).ok).toBe(false);
+    expect(con({ documents: [{ ...DOC, file: null }] }).ok).toBe(false);
+    expect(con({ documents: [{ ...DOC, file: { ...DOC.file, sha256: 'corto' } }] }).ok).toBe(false);
+    expect(con({ documents: [DOC, DOC] }).ok).toBe(false);
+  });
+
+  it('lee el area de cada persona', () => {
+    const r = leerAjustesErp({ ...RESPUESTA, employees: RESPUESTA.employees.map((e, n) => (n === 0 ? { ...e, area: 'Operaciones' } : e)) });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.ajustes.personas[0]!.area).toBe('Operaciones');
+    expect(r.ajustes.personas[1]!.area).toBeNull();
+  });
+});

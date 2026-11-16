@@ -82,7 +82,7 @@ export class VacacionesController {
   @Get('config')
   @Permiso('vacaciones.gestionar')
   config(@UsuarioActual() u: UsuarioSesion) {
-    return this.vacaciones.config(u.empresaId);
+    return this.vacaciones.configVista(u.empresaId);
   }
 
   @Put('config')

@@ -1726,6 +1726,8 @@ enum CategoriaDocumento {
   politica
   formulario
   otro
+  reglamento
+  procedimiento
 }
 
 model Documento {
@@ -1742,15 +1744,26 @@ model Documento {
   paraRoles     RolUsuario[]       @default([]) @map("para_roles")
   paraCargos    String[]           @default([]) @map("para_cargos")
   paraAreas     Int[]              @default([]) @map("para_areas")
+  /// Solo para los que vienen del ERP: unidades (almacenes) a las que les toca.
+  paraUnidades  String[]           @default([]) @map("para_unidades")
   orden         Int                @default(0)
   archivado     Boolean            @default(false)
-  creadoPorId   Int                @map("creado_por_id")
+  /// Nulo en los documentos que la app copia del ERP (ADR-117).
+  creadoPorId   Int?               @map("creado_por_id")
+  /// El id del documento en el ERP; nulo = subido en la app.
+  erpId         String?            @map("erp_id")
+  /// El sha256 del archivo que se copio del ERP: si cambia, se vuelve a pedir.
+  erpSha256     String?            @map("erp_sha256")
+  codigo        String?
+  version       String?
+  emitido       DateTime?          @db.Date
   creado        DateTime           @default(now()) @db.Timestamptz(6)
   actualizado   DateTime           @updatedAt @db.Timestamptz(6)
 
-  empresa   Empresa @relation(fields: [empresaId], references: [id])
-  creadoPor Usuario @relation("DocumentoSubidoPor", fields: [creadoPorId], references: [id])
+  empresa   Empresa  @relation(fields: [empresaId], references: [id])
+  creadoPor Usuario? @relation("DocumentoSubidoPor", fields: [creadoPorId], references: [id])
 
+  @@unique([empresaId, erpId])
   @@index([empresaId, archivado])
   @@map("documento")
 }

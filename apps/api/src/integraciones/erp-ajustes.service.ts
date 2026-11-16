@@ -3,6 +3,7 @@ import { leerAjustesErp, type AjustesErp } from '@asistencia/domain';
 import type { Prisma } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { ErpnextCliente } from './erpnext.cliente';
+import { ErpDocumentosService } from './erp-documentos.service';
 import { CLAVE_AJUSTE_ERP, erpConfigurado, leerAjusteErp } from './ajuste-erp';
 import { CLAVE_COPIA_AJUSTES, CLAVE_ESTADO_AJUSTES, ajustesDesdeErp, leerCopiaAjustes, type CopiaAjustes, type EstadoAjustes } from './ajustes-copia';
 
@@ -26,6 +27,7 @@ export class ErpAjustesService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly erp: ErpnextCliente,
+    private readonly documentos: ErpDocumentosService,
   ) {}
 
   onModuleInit(): void {
@@ -88,6 +90,20 @@ export class ErpAjustesService implements OnModuleInit, OnModuleDestroy {
       estado = { consultado, ok: false, version, error: (e as Error).message, acusado: previo?.version === version ? (previo?.acusado ?? false) : false };
       if (previo?.error !== estado.error) this.log.warn(`Ajustes de asistencia del ERP: ${estado.error}`);
     }
+    // Los documentos (ADR-117) se ponen al dia en cada consulta que salio bien: asi un archivo que no bajo se reintenta solo.
+    if (estado.ok) {
+      const docs = (await leerCopiaAjustes(this.prisma, empresaId))?.ajustes.documentos;
+      if (Array.isArray(docs)) {
+        try {
+          estado.documentos = await this.documentos.sincronizar(empresaId, docs);
+        } catch (e) {
+          estado.documentos = { publicados: 0, archivados: 0, pendientes: [`No se pudieron copiar los documentos: ${(e as Error).message}`] };
+          this.log.error(estado.documentos.pendientes[0]!);
+        }
+      }
+    } else if (previo?.documentos) {
+      estado.documentos = previo.documentos;
+    }
     await this.prisma.client.ajuste.upsert({
       where: { empresaId_clave: { empresaId, clave: CLAVE_ESTADO_AJUSTES } },
       create: { empresaId, clave: CLAVE_ESTADO_AJUSTES, valor: { ...estado } },
@@ -143,10 +159,19 @@ function cuentaDe(a: AjustesErp) {
     deConfianza: a.personas.filter((p) => p.activo && p.exento.some((t) => t.hasta === null)).length,
     bancosDeHoras: a.personas.reduce((n, p) => n + p.banco.filter((b) => !b.anulado).length, 0),
     feriados: a.feriados.length,
+    /** null = este ERP no manda documentos (ADR-117): la biblioteca sigue en la app. */
+    documentos: Array.isArray(a.documentos) ? a.documentos.filter((d) => !d.archivado).length : null,
+    /** Los juegos de reglas de solicitudes que ya vienen del ERP. */
+    reglasSolicitudes: {
+      vacaciones: (a.reglasSolicitudes?.vacaciones.length ?? 0) > 0,
+      finanzas: (a.reglasSolicitudes?.finanzas.length ?? 0) > 0,
+      horasExtra: (a.reglasSolicitudes?.horasExtra.length ?? 0) > 0,
+    },
   };
 }
 
 function resumenCorto(a: AjustesErp): string {
   const c = cuentaDe(a);
-  return `${c.horarios} horarios, ${c.conHorario} personas con horario, ${c.feriados} feriados`;
+  const reglas = Object.values(c.reglasSolicitudes).filter(Boolean).length;
+  return `${c.horarios} horarios, ${c.conHorario} personas con horario, ${c.feriados} feriados${reglas ? `, ${reglas} juegos de reglas de solicitudes` : ''}${c.documentos !== null ? `, ${c.documentos} documentos` : ''}`;
 }

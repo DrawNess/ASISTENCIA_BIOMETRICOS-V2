@@ -28,7 +28,7 @@ const archivoSchema = z.object({
 const documentoSchema = z.object({
   titulo: z.string().trim().min(1).max(160),
   descripcion: z.string().trim().max(600).nullish(),
-  categoria: z.enum(['manual', 'politica', 'formulario', 'otro']),
+  categoria: z.enum(['manual', 'politica', 'formulario', 'otro', 'reglamento', 'procedimiento']),
   archivo: archivoSchema.nullish(),
   paraRoles: z.array(z.enum(['trabajador', 'jefe_area', 'rrhh', 'admin'])).max(4).optional(),
   paraCargos: z.array(z.string().trim().max(120)).max(50).optional(),
@@ -60,6 +60,13 @@ export class DocumentosController {
   @Permiso('documentos.gestionar')
   todos(@UsuarioActual() u: UsuarioSesion) {
     return this.documentos.todos(u);
+  }
+
+  /** Si la biblioteca se administra aca o se publica desde el ERP (ADR-117). */
+  @Get('origen')
+  @Permiso('documentos.gestionar')
+  origen(@UsuarioActual() u: UsuarioSesion) {
+    return this.documentos.origenVista(u.empresaId);
   }
 
   /** El PDF: en linea para verlo, o como descarga con ?descargar=1. */

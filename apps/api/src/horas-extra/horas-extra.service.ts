@@ -26,7 +26,7 @@ import { AreasService } from '../config/areas.service';
 import { ErpnextCliente } from '../integraciones/erpnext.cliente';
 import { erpActivo } from '../integraciones/ajuste-erp';
 import { FICHA_FOTO, fotoDeEmpleado } from '../fichas/foto-perfil';
-import { feriadosDeLaEmpresa } from '../integraciones/ajustes-copia';
+import { ajustesVigentes, exigirReglasEnLaApp, feriadosDeLaEmpresa } from '../integraciones/ajustes-copia';
 
 /** Lo marcado de mas de un dia segun la regla: solo despues de la salida, o todo lo que pase de la jornada. */
 const marcadasDe = (d: DiaReporte, reglas: ReglasHorasExtra): number => (reglas.soloDespuesSalida ? d.extrasSalidaHoras : d.extrasHoras);
@@ -181,15 +181,51 @@ export class HorasExtraService {
 
   // ---------- reglas ----------
 
-  async reglas(empresaId: number): Promise<ReglasHorasExtra> {
-    const fila = await this.prisma.client.ajuste.findUnique({
-      where: { empresaId_clave: { empresaId, clave: CLAVE_REGLAS } },
-    });
-    return limpiarReglasHorasExtra((fila?.valor ?? null) as Partial<ReglasHorasExtra> | null);
+  /**
+   * Las reglas que rigen un dia (hoy si no se dice). Con los ajustes en el ERP
+   * (ADR-117) son las de la version vigente ese dia: el recargo y el tope de
+   * una hora extra son los del dia en que se trabajo, no los del dia del pedido.
+   */
+  async reglas(empresaId: number, fecha?: string): Promise<ReglasHorasExtra> {
+    return (await this.reglasPorDia(empresaId))(fecha);
+  }
+
+  /** Lo mismo para muchos dias de una sola lectura: devuelve la funcion que da las reglas de cada dia. */
+  async reglasPorDia(empresaId: number): Promise<(fecha?: string) => ReglasHorasExtra> {
+    const [erp, fila, hoy] = await Promise.all([
+      ajustesVigentes(this.prisma, empresaId),
+      this.prisma.client.ajuste.findUnique({ where: { empresaId_clave: { empresaId, clave: CLAVE_REGLAS } } }),
+      this.hoy(empresaId),
+    ]);
+    const propias = limpiarReglasHorasExtra((fila?.valor ?? null) as Partial<ReglasHorasExtra> | null);
+    if (!erp) return () => propias;
+    const cache = new Map<string, ReglasHorasExtra>();
+    return (fecha = hoy) => {
+      let r = cache.get(fecha);
+      if (!r) {
+        const v = erp.reglasHorasExtra(fecha);
+        r = v ? limpiarReglasHorasExtra(v.reglas) : propias;
+        cache.set(fecha, r);
+      }
+      return r;
+    };
+  }
+
+  /** Las reglas de hoy para la pantalla, con su origen y el tope de horas del mes de la planilla del ERP. */
+  async reglasVista(empresaId: number): Promise<ReglasHorasExtra & { delErp: boolean; maxHorasMes: number | null; sinAplicar: Record<string, unknown> }> {
+    const hoy = await this.hoy(empresaId);
+    const v = (await ajustesVigentes(this.prisma, empresaId))?.reglasHorasExtra(hoy) ?? null;
+    return { ...(await this.reglas(empresaId, hoy)), delErp: v !== null, maxHorasMes: v?.reglas.maxHorasMes ?? null, sinAplicar: v?.sinAplicar ?? {} };
+  }
+
+  /** El maximo de horas extra por persona en el mes que acepta la planilla del ERP, o null si no hay tope. */
+  async maxHorasMes(empresaId: number, fecha: string): Promise<number | null> {
+    return (await ajustesVigentes(this.prisma, empresaId))?.reglasHorasExtra(fecha)?.reglas.maxHorasMes ?? null;
   }
 
   async guardarReglas(u: UsuarioSesion, entrada: Partial<ReglasHorasExtra>): Promise<ReglasHorasExtra> {
     if (!tiene(u, 'horas_extra.reglas')) throw new ForbiddenException('Las reglas de horas extra las cambian RR.HH. o el admin');
+    await exigirReglasEnLaApp(this.prisma, u.empresaId, 'horasExtra', 'Las reglas de horas extra');
     const reglas = limpiarReglasHorasExtra(entrada);
     const previo = await this.reglas(u.empresaId);
     await this.prisma.client.ajuste.upsert({
@@ -216,7 +252,8 @@ export class HorasExtraService {
   /** Los dias del mes con horas de mas (o ya pedidos), con lo que se puede pedir de cada uno. */
   async diasDelMes(u: UsuarioSesion, mes: string): Promise<{ reglas: ReglasHorasExtra; sueldo: number | null; dias: DiaHoraExtraDto[] }> {
     const empleadoId = this.exigirEmpleado(u);
-    const reglas = await this.reglas(u.empresaId);
+    const reglasDe = await this.reglasPorDia(u.empresaId);
+    const reglas = reglasDe();
     const desde = `${mes}-01`;
     const hasta = ISO(new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)));
     const hoy = await this.hoy(u.empresaId);
@@ -242,8 +279,8 @@ export class HorasExtraService {
     const diasReporte = reporte[0]?.dias ?? [];
     for (const d of diasReporte) {
       const sol = porFecha.get(d.fecha) ?? null;
-      if (!(marcadasDe(d, reglas) > 0) && !sol) continue;
-      dias.push(this.diaDto(u, d, reglas, recargos, sueldo, hoy, sol, puedePedir));
+      if (!(marcadasDe(d, reglasDe(d.fecha)) > 0) && !sol) continue;
+      dias.push(this.diaDto(u, d, reglasDe(d.fecha), recargos, sueldo, hoy, sol, puedePedir));
     }
     // Pedidos de dias que el reporte ya no muestra (p. ej. un dia futuro corregido): igual se listan.
     for (const [fecha, sol] of porFecha) {
@@ -270,7 +307,7 @@ export class HorasExtraService {
   async pedir(u: UsuarioSesion, input: { fecha: string; horas?: number; motivo: string }): Promise<HoraExtraDto> {
     if (!tiene(u, 'horas_extra.pedir')) throw new ForbiddenException('Todavía no tienes habilitado pedir horas extra');
     const empleadoId = this.exigirEmpleado(u);
-    const reglas = await this.reglas(u.empresaId);
+    const reglas = await this.reglas(u.empresaId, input.fecha);
     const hoy = await this.hoy(u.empresaId);
     const plazo = dentroDelPlazo(input.fecha, hoy, reglas);
     if (!plazo.ok) throw new BadRequestException(plazo.motivo);
@@ -444,7 +481,7 @@ export class HorasExtraService {
     const h = await this.obtener(u.empresaId, id);
     if (h.estado !== 'solicitada' && h.estado !== 'aprobada_jefe') throw new BadRequestException(`El pedido ${YA_ESTA[h.estado]}`);
     if (h.empleadoId === u.empleadoId) throw new ForbiddenException('Tus horas extra las aprueba otra persona de RR.HH.');
-    const reglas = await this.reglas(u.empresaId);
+    const reglas = await this.reglas(u.empresaId, ISO(h.fecha));
     // Previa autorizacion del jefe de area (2026-10-20): RR.HH. aprueba despues, salvo que la persona no tenga jefe
     if (h.estado === 'solicitada' && reglas.aprobacionJefe && (await this.jefesDe(u.empresaId, h.empleadoId, h.solicitadoPorId)).length) {
       throw new BadRequestException('Falta la autorización del jefe de área');
@@ -495,7 +532,7 @@ export class HorasExtraService {
    */
   async fueraDeHorario(u: UsuarioSesion, mes: string): Promise<{ mes: string; pendientes: number; dias: DiaFueraHorarioDto[] }> {
     this.exigirGestionar(u);
-    const reglas = await this.reglas(u.empresaId);
+    const reglasDe = await this.reglasPorDia(u.empresaId);
     const hoy = await this.hoy(u.empresaId);
     const desde = `${mes}-01`;
     const finMes = ISO(new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)));
@@ -530,6 +567,7 @@ export class HorasExtraService {
     const dias: DiaFueraHorarioDto[] = [];
     for (const e of reporte) {
       for (const d of e.dias) {
+        const reglas = reglasDe(d.fecha);
         const fuera = fueraDe(d, reglas);
         if (!fuera.length) continue;
         const delDia = filas.filter((f) => f.empleadoId === e.empleadoId && ISO(f.fecha) === d.fecha);
@@ -558,7 +596,7 @@ export class HorasExtraService {
     if (input.empleadoId === u.empleadoId) throw new ForbiddenException('Tus horas extra las decide otra persona de RR.HH.');
     const empleado = await this.prisma.client.empleado.findFirst({ where: { id: input.empleadoId, empresaId: u.empresaId }, select: { id: true } });
     if (!empleado) throw new NotFoundException('Empleado no encontrado');
-    const reglas = await this.reglas(u.empresaId);
+    const reglas = await this.reglas(u.empresaId, input.fecha);
     if (input.fecha > (await this.hoy(u.empresaId))) throw new BadRequestException('Ese día todavía no llega');
     const [reporte, recargos, sueldo, delDia] = await Promise.all([
       this.reportes.construir(u.empresaId, input.fecha, input.fecha, { empleadoId: input.empleadoId }),

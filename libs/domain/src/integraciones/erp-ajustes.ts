@@ -1,5 +1,7 @@
 import type { Bloque } from '../motor/tipos';
 import type { ReglasSancion } from '../planilla/sanciones';
+import type { ReglasHorasExtra } from '../horas-extra/horas-extra';
+import type { ReglasFinanzas } from '../adelantos/adelantos';
 
 /**
  * Los ajustes de asistencia que se configuran en el ERP (ADR-116): horarios,
@@ -43,6 +45,8 @@ export interface PersonaErp {
   unidad: string | null;
   unidadNombre: string | null;
   cargo: string | null;
+  /** Su area en el organigrama del ERP (los mismos nombres de la app). Solo desde ADR-117. */
+  area?: string | null;
   tramos: TramoHorarioErp[];
   /** Personal de confianza: en estos tramos no tiene falta, atraso ni descuento. */
   exento: Array<{ desde: string; hasta: string | null }>;
@@ -79,6 +83,67 @@ export interface ReglasErp {
   sinAplicar: Record<string, unknown>;
 }
 
+/**
+ * Una version fechada de un juego de reglas de las solicitudes (ADR-117).
+ * `reglas` trae solo lo que el ERP mando: lo que falte lo pone la app con su
+ * valor de fabrica. `sinAplicar` es lo que el ERP manda y la app no usa todavia.
+ */
+export interface VersionReglasErp<T> {
+  /** null = rige hacia atras. */
+  desde: string | null;
+  reglas: T;
+  sinAplicar: Record<string, unknown>;
+}
+
+export interface ReglasVacacionesErp {
+  diasHabiles?: 'horario' | 'lunes_viernes';
+  permitirAdelanto?: boolean;
+  alertaGestiones?: number;
+  cruceAlCumplir?: boolean;
+  diasAnticipacion?: number;
+}
+
+/** Como `ReglasFinanzas`, pero los bloqueados vienen con el id del empleado en el ERP. */
+export interface ReglasFinanzasErp {
+  activas?: boolean;
+  anticipo?: Partial<ReglasFinanzas['anticipo']>;
+  prestamo?: Partial<ReglasFinanzas['prestamo']>;
+  mensajeBloqueo?: string;
+  bloqueados?: Array<{ empleado: string; motivo: string }>;
+}
+
+export interface ReglasHorasExtraErp extends Partial<ReglasHorasExtra> {
+  /** La planilla del ERP rechaza el envio entero si una persona pasa de estas horas en el mes. null = sin tope. */
+  maxHorasMes?: number | null;
+}
+
+export interface ReglasSolicitudesErp {
+  vacaciones: Array<VersionReglasErp<ReglasVacacionesErp>>;
+  finanzas: Array<VersionReglasErp<ReglasFinanzasErp>>;
+  horasExtra: Array<VersionReglasErp<ReglasHorasExtraErp>>;
+}
+
+export type CategoriaDocumentoErp = 'reglamento' | 'politica' | 'procedimiento' | 'manual' | 'formulario' | 'otro';
+export type RolAudienciaErp = 'trabajador' | 'jefe_area' | 'rrhh' | 'admin';
+
+/** Un documento de la empresa publicado desde el ERP para la app (ADR-117). El archivo se pide aparte. */
+export interface DocumentoErp {
+  id: string;
+  codigo: string | null;
+  titulo: string;
+  descripcion: string | null;
+  categoria: CategoriaDocumentoErp;
+  version: string | null;
+  emitido: string | null;
+  orden: number;
+  /** Dejo de estar vigente o publicado: no se muestra, pero la app lo conserva. */
+  archivado: boolean;
+  /** Vacio = toda la empresa; varias condiciones se combinan con Y. */
+  audiencia: { roles: RolAudienciaErp[]; cargos: string[]; unidades: string[]; areas: string[] };
+  archivo: { nombre: string; tamano: number; sha256: string; mime: string } | null;
+  modificado: string | null;
+}
+
 export interface AjustesErp {
   version: string;
   generado: string | null;
@@ -88,6 +153,14 @@ export interface AjustesErp {
   tolerancias: ToleranciaErp[];
   feriados: FeriadoAjusteErp[];
   reglas: ReglasErp[];
+  /**
+   * Las reglas de vacaciones, anticipos y prestamos, y horas extra (ADR-117).
+   * null o ausente = este ERP no las manda: rigen las de la app. Dentro, un
+   * juego con la lista vacia tambien sigue en la app.
+   */
+  reglasSolicitudes?: ReglasSolicitudesErp | null;
+  /** La biblioteca de documentos (ADR-117). null o ausente = este ERP no la manda: rige la de la app. */
+  documentos?: DocumentoErp[] | null;
 }
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
@@ -138,6 +211,156 @@ function diaSemana(v: unknown, donde: string): number {
   const n = numero(v, donde);
   if (!Number.isInteger(n) || n > 6) throw new Invalido(`${donde}: dia de la semana invalido (${String(v)})`);
   return n;
+}
+
+function booleano(v: unknown, donde: string): boolean {
+  if (v === true || v === 1) return true;
+  if (v === false || v === 0) return false;
+  throw new Invalido(`${donde}: se esperaba si o no (${String(v)})`);
+}
+function numeroEn(v: unknown, donde: string, min: number, max: number, entero = false): number {
+  const n = numero(v, donde, min);
+  if (n > max || (entero && !Number.isInteger(n))) throw new Invalido(`${donde}: fuera de rango (${String(v)})`);
+  return n;
+}
+const numeroONulo = (v: unknown, donde: string, min: number, max: number): number | null =>
+  v === null || v === undefined || v === '' ? null : numeroEn(v, donde, min, max);
+/** Deja pasar solo los campos que vinieron: lo que falta lo completa la app con su valor de fabrica. */
+function campos<T extends object>(o: Record<string, unknown>, lectores: { [K in keyof T]-?: (v: unknown) => T[K] }): T {
+  const r: Partial<T> = {};
+  for (const k of Object.keys(lectores) as Array<keyof T & string>) {
+    if (o[k] !== undefined) r[k] = lectores[k](o[k]);
+  }
+  return r as T;
+}
+const resto = (o: Record<string, unknown>, conocidas: string[]): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(o).filter(([k]) => !conocidas.includes(k)));
+
+function versiones<T>(v: unknown, donde: string, leer: (o: Record<string, unknown>, d: string) => { reglas: T; conocidas: string[] }): Array<VersionReglasErp<T>> {
+  return lista(v, donde)
+    .map((x, i) => {
+      const o = objeto(x, `${donde}[${i}]`);
+      const { reglas, conocidas } = leer(o, `${donde}[${i}]`);
+      return { desde: fechaONula(o.from, `${donde}[${i}].from`), reglas, sinAplicar: resto(o, ['from', ...conocidas]) };
+    })
+    .sort(porDesde);
+}
+
+function leerReglasSolicitudes(v: unknown): ReglasSolicitudesErp | null {
+  if (v === undefined || v === null) return null;
+  const m = objeto(v, 'request_rules');
+  const vacaciones = versiones<ReglasVacacionesErp>(m.vacation, 'request_rules.vacation', (o, d) => ({
+    conocidas: ['diasHabiles', 'permitirAdelanto', 'alertaGestiones', 'cruceAlCumplir', 'diasAnticipacion'],
+    reglas: campos<ReglasVacacionesErp>(o, {
+      diasHabiles: (x) => {
+        if (x !== 'horario' && x !== 'lunes_viernes') throw new Invalido(`${d}.diasHabiles: valor desconocido (${String(x)})`);
+        return x;
+      },
+      permitirAdelanto: (x) => booleano(x, `${d}.permitirAdelanto`),
+      alertaGestiones: (x) => numeroEn(x, `${d}.alertaGestiones`, 1, 10, true),
+      cruceAlCumplir: (x) => booleano(x, `${d}.cruceAlCumplir`),
+      diasAnticipacion: (x) => numeroEn(x, `${d}.diasAnticipacion`, 0, 30, true),
+    }),
+  }));
+  const finanzas = versiones<ReglasFinanzasErp>(m.advance_and_loan, 'request_rules.advance_and_loan', (o, d) => ({
+    conocidas: ['activas', 'anticipo', 'prestamo', 'mensajeBloqueo', 'bloqueados'],
+    reglas: campos<ReglasFinanzasErp>(o, {
+      activas: (x) => booleano(x, `${d}.activas`),
+      anticipo: (x) =>
+        campos<Partial<ReglasFinanzas['anticipo']>>(objeto(x, `${d}.anticipo`), {
+          abierto: (y) => booleano(y, `${d}.anticipo.abierto`),
+          diaDesde: (y) => numeroEn(y, `${d}.anticipo.diaDesde`, 1, 31, true),
+          diaHasta: (y) => numeroEn(y, `${d}.anticipo.diaHasta`, 1, 31, true),
+          porMes: (y) => numeroEn(y, `${d}.anticipo.porMes`, 1, 10, true),
+          antiguedadDias: (y) => numeroEn(y, `${d}.anticipo.antiguedadDias`, 0, 3650, true),
+          pctSueldo: (y) => numeroONulo(y, `${d}.anticipo.pctSueldo`, 1, 100),
+          topeBs: (y) => numeroONulo(y, `${d}.anticipo.topeBs`, 0, 1_000_000),
+        }),
+      prestamo: (x) =>
+        campos<Partial<ReglasFinanzas['prestamo']>>(objeto(x, `${d}.prestamo`), {
+          abierto: (y) => booleano(y, `${d}.prestamo.abierto`),
+          cuotasMaximas: (y) => numeroEn(y, `${d}.prestamo.cuotasMaximas`, 1, 36, true),
+          antiguedadDias: (y) => numeroEn(y, `${d}.prestamo.antiguedadDias`, 0, 3650, true),
+          cuotaPctSueldo: (y) => numeroONulo(y, `${d}.prestamo.cuotaPctSueldo`, 1, 100),
+          maxBs: (y) => numeroONulo(y, `${d}.prestamo.maxBs`, 0, 1_000_000),
+          unoActivo: (y) => booleano(y, `${d}.prestamo.unoActivo`),
+        }),
+      mensajeBloqueo: (x) => (typeof x === 'string' ? x.trim().slice(0, 300) : ''),
+      bloqueados: (x) =>
+        lista(x, `${d}.bloqueados`).map((b, j) => {
+          const y = objeto(b, `${d}.bloqueados[${j}]`);
+          return { empleado: texto(y.employee, `${d}.bloqueados[${j}].employee`), motivo: (textoONulo(y.motivo) ?? '').slice(0, 200) };
+        }),
+    }),
+  }));
+  const horasExtra = versiones<ReglasHorasExtraErp>(m.overtime, 'request_rules.overtime', (o, d) => ({
+    conocidas: ['diasMes', 'horasDia', 'recargoExtra', 'recargoDescanso', 'topeDiaHoras', 'topeAplicaFestivos', 'minimoMin', 'redondeoMin', 'plazoDias', 'soloDespuesSalida', 'aprobacionJefe', 'max_month_hours'],
+    reglas: {
+      ...campos<Partial<ReglasHorasExtra>>(o, {
+        diasMes: (x) => numeroEn(x, `${d}.diasMes`, 1, 31, true),
+        horasDia: (x) => numeroEn(x, `${d}.horasDia`, 1, 24),
+        recargoExtra: (x) => numeroEn(x, `${d}.recargoExtra`, 0, 300),
+        recargoDescanso: (x) => numeroEn(x, `${d}.recargoDescanso`, 0, 300),
+        topeDiaHoras: (x) => numeroEn(x, `${d}.topeDiaHoras`, 0, 16),
+        topeAplicaFestivos: (x) => booleano(x, `${d}.topeAplicaFestivos`),
+        minimoMin: (x) => numeroEn(x, `${d}.minimoMin`, 0, 240, true),
+        redondeoMin: (x) => numeroEn(x, `${d}.redondeoMin`, 0, 60, true),
+        plazoDias: (x) => numeroEn(x, `${d}.plazoDias`, 0, 365, true),
+        soloDespuesSalida: (x) => booleano(x, `${d}.soloDespuesSalida`),
+        aprobacionJefe: (x) => booleano(x, `${d}.aprobacionJefe`),
+      }),
+      ...(o.max_month_hours !== undefined ? { maxHorasMes: numeroONulo(o.max_month_hours, `${d}.max_month_hours`, 1, 744) } : {}),
+    },
+  }));
+  return { vacaciones, finanzas, horasExtra };
+}
+
+const sinTildes = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const CATEGORIAS: CategoriaDocumentoErp[] = ['reglamento', 'politica', 'procedimiento', 'manual', 'formulario', 'otro'];
+const ROLES: RolAudienciaErp[] = ['trabajador', 'jefe_area', 'rrhh', 'admin'];
+const SHA256 = /^[0-9a-f]{64}$/;
+
+function leerDocumentos(v: unknown): DocumentoErp[] | null {
+  if (v === undefined || v === null) return null;
+  const docs = lista(v, 'documents').map((x, i): DocumentoErp => {
+    const o = objeto(x, `documents[${i}]`);
+    const id = texto(o.id, `documents[${i}].id`);
+    const d = `documents ${id}`;
+    const categoria = CATEGORIAS.find((c) => c === sinTildes(typeof o.category === 'string' ? o.category : '')) ?? 'otro';
+    const a = o.audience === undefined || o.audience === null ? {} : objeto(o.audience, `${d}.audience`);
+    // Un rol que la app no conoce no se descarta: descartarlo abriria el documento a mas gente.
+    const roles = lista(a.roles, `${d}.audience.roles`).map((r) => {
+      const rol = ROLES.find((k) => k === r);
+      if (!rol) throw new Invalido(`${d}: rol desconocido en la audiencia (${String(r)})`);
+      return rol;
+    });
+    const textos = (l: unknown, cual: string): string[] => lista(l, `${d}.audience.${cual}`).map((t) => texto(t, `${d}.audience.${cual}`));
+    const archivado = o.archived === true || o.archived === 1;
+    let archivo: DocumentoErp['archivo'] = null;
+    if (o.file !== undefined && o.file !== null) {
+      const f = objeto(o.file, `${d}.file`);
+      const sha256 = typeof f.sha256 === 'string' ? f.sha256.trim().toLowerCase() : '';
+      if (!SHA256.test(sha256)) throw new Invalido(`${d}: el archivo no trae su sha256`);
+      archivo = { nombre: textoONulo(f.name) ?? `${id}.pdf`, tamano: numero(f.size, `${d}.file.size`, 1), sha256, mime: textoONulo(f.mime) ?? 'application/pdf' };
+    }
+    if (!archivado && !archivo) throw new Invalido(`${d}: esta publicado y no trae archivo`);
+    return {
+      id,
+      codigo: textoONulo(o.code),
+      titulo: texto(o.title, `${d}.title`).slice(0, 160),
+      descripcion: textoONulo(o.description)?.slice(0, 600) ?? null,
+      categoria,
+      version: textoONulo(o.version),
+      emitido: fechaONula(o.issued, `${d}.issued`),
+      orden: o.order === undefined || o.order === null ? 0 : Math.min(999, Math.round(numero(o.order, `${d}.order`))),
+      archivado,
+      audiencia: { roles, cargos: textos(a.designations, 'designations'), unidades: textos(a.units, 'units'), areas: textos(a.areas, 'areas') },
+      archivo,
+      modificado: textoONulo(o.modified),
+    };
+  });
+  if (new Set(docs.map((x) => x.id)).size !== docs.length) throw new Invalido('documents: hay un id repetido');
+  return docs;
 }
 
 /**
@@ -201,6 +424,7 @@ export function leerAjustesErp(crudo: unknown): { ok: true; ajustes: AjustesErp 
         unidad: textoONulo(o.unit),
         unidadNombre: textoONulo(o.unit_label),
         cargo: textoONulo(o.designation),
+        area: textoONulo(o.area),
         tramos,
         exento,
         banco,
@@ -270,6 +494,8 @@ export function leerAjustesErp(crudo: unknown): { ok: true; ajustes: AjustesErp 
         tolerancias,
         feriados,
         reglas,
+        reglasSolicitudes: leerReglasSolicitudes(m.request_rules),
+        documentos: leerDocumentos(m.documents),
       },
     };
   } catch (e) {
@@ -319,6 +545,10 @@ export interface IndiceAjustesErp {
   tolerancia(f: string): ToleranciaErp | null;
   reglas(f: string): ReglasErp | null;
   persona(empleado: string | null): PersonaErp | null;
+  /** Las reglas de las solicitudes que rigen ese dia segun el ERP; null = ese juego lo decide la app (ADR-117). */
+  reglasVacaciones(f: string): VersionReglasErp<ReglasVacacionesErp> | null;
+  reglasFinanzas(f: string): VersionReglasErp<ReglasFinanzasErp> | null;
+  reglasHorasExtra(f: string): VersionReglasErp<ReglasHorasExtraErp> | null;
 }
 
 export function indiceAjustesErp(ajustes: AjustesErp): IndiceAjustesErp {
@@ -360,6 +590,10 @@ export function indiceAjustesErp(ajustes: AjustesErp): IndiceAjustesErp {
     },
     tolerancia: (f) => vigente(ajustes.tolerancias, f),
     reglas: (f) => vigente(ajustes.reglas, f),
+    // Antes de la primera version con fecha, null: ese dia todavia rigen las reglas de la app.
+    reglasVacaciones: (f) => vigente(ajustes.reglasSolicitudes?.vacaciones ?? [], f),
+    reglasFinanzas: (f) => vigente(ajustes.reglasSolicitudes?.finanzas ?? [], f),
+    reglasHorasExtra: (f) => vigente(ajustes.reglasSolicitudes?.horasExtra ?? [], f),
   };
 }
 

@@ -74,6 +74,8 @@ export class Vacaciones implements OnInit {
 
   // ---- reglas (admin) ----
   readonly reglasVisible = signal(false);
+  /** Las reglas vienen del ERP (ADR-117): el diálogo es de solo lectura. */
+  readonly reglasDelErp = signal(false);
   readonly reglas = signal<ConfigVacacionesDto | null>(null);
   readonly guardandoReglas = signal(false);
   readonly opcionesDiasHabiles = [
@@ -184,7 +186,9 @@ export class Vacaciones implements OnInit {
   }
 
   async abrirReglas(): Promise<void> {
-    this.reglas.set(await this.api.get<ConfigVacacionesDto>('/vacaciones/config'));
+    const { delErp, sinAplicar: _sinAplicar, ...reglas } = await this.api.get<ConfigVacacionesDto & { delErp?: boolean; sinAplicar?: unknown }>('/vacaciones/config');
+    this.reglasDelErp.set(delErp === true);
+    this.reglas.set(reglas);
     this.reglasVisible.set(true);
   }
 

@@ -36,6 +36,8 @@ interface Reglas {
   mensajeBloqueo: string;
   bloqueados: Bloqueado[];
   personas: Array<{ id: number; nombre: string }>;
+  /** Las reglas vienen del ERP (ADR-117): acá son de solo lectura. */
+  delErp?: boolean;
 }
 
 /**
@@ -53,10 +55,22 @@ interface Reglas {
         cada tipo, los días del mes, la antigüedad, las cuotas, los topes y los bloqueos por persona. La app y la web las
         muestran al pedir ("Bloqueado" y el motivo) y la API las vuelve a revisar al recibir la solicitud.
       </p>
-      <p-button label="Guardar reglas" icon="pi pi-check" [loading]="guardando()" [disabled]="!cambiado()" (onClick)="guardar()" />
+      @if (!r()?.delErp) {
+        <p-button label="Guardar reglas" icon="pi pi-check" [loading]="guardando()" [disabled]="!cambiado()" (onClick)="guardar()" />
+      }
     </div>
 
     @if (r(); as r) {
+      @if (r.delErp) {
+        <div class="gx-card mb-4">
+          <div class="text-sm font-semibold"><i aria-hidden="true" class="pi pi-lock mr-1.5 text-xs"></i>Las reglas de anticipos y préstamos se configuran en el ERP</div>
+          <p class="text-gx-muted mt-1 text-sm">
+            Se cambian en el ERP, en Configuración de Recursos Humanos → Anticipos y préstamos (reglas para pedirlos), y la app las toma sola en unos minutos. Acá se ven de
+            solo lectura. El ERP acepta préstamos de hasta 12 cuotas y anticipos de una sola.
+          </p>
+        </div>
+      }
+      <div [attr.inert]="r.delErp ? '' : null" [class.opacity-70]="r.delErp">
       <section class="gx-card mb-4">
         <label class="flex items-start gap-3 text-sm">
           <p-checkbox [(ngModel)]="r.activas" [binary]="true" />
@@ -150,6 +164,7 @@ interface Reglas {
             <p-button label="Bloquear" [outlined]="true" [disabled]="!nuevoId" (onClick)="bloquear()" />
           </div>
         </section>
+      </div>
       </div>
     } @else {
       <p class="text-gx-muted text-sm">Cargando…</p>

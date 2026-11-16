@@ -28,6 +28,8 @@ export interface EstadoAjustes {
   error: string | null;
   /** El ERP ya sabe que se aplico (o que fallo). */
   acusado: boolean;
+  /** Como quedo la copia de los documentos del ERP (ADR-117); ausente si el ERP no los manda. */
+  documentos?: { publicados: number; archivados: number; pendientes: string[] };
 }
 
 /** Los ajustes se configuran en el ERP para esta empresa: hay clave, la integracion esta prendida y la casilla tambien. */
@@ -61,6 +63,46 @@ export async function exigirAjustesEnLaApp(prisma: PrismaService, empresaId: num
   }
 }
 
+/** Los juegos de reglas de las solicitudes que pueden venir del ERP (ADR-117). */
+export type JuegoReglas = 'vacaciones' | 'finanzas' | 'horasExtra';
+
+/** Donde se cambia cada juego en el ERP, como lo ve RR.HH. en su configuracion. */
+const DONDE_REGLAS: Record<JuegoReglas, string> = {
+  vacaciones: 'Configuración de Recursos Humanos → Vacaciones',
+  finanzas: 'Configuración de Recursos Humanos → Anticipos y préstamos (reglas para pedirlos)',
+  horasExtra: 'Configuración de Recursos Humanos → Horas extra (reglas para pedirlas)',
+};
+
+/**
+ * Ese juego de reglas viene del ERP: los ajustes estan prendidos y la copia
+ * trae al menos una version suya. Si el ERP todavia no las manda, siguen en la app.
+ */
+export async function reglasDesdeErp(prisma: PrismaService, empresaId: number, juego: JuegoReglas): Promise<boolean> {
+  if (!(await ajustesDesdeErp(prisma, empresaId))) return false;
+  const copia = await leerCopiaAjustes(prisma, empresaId);
+  return (copia?.ajustes.reglasSolicitudes?.[juego]?.length ?? 0) > 0;
+}
+
+/** Frena la edicion en la app de un juego de reglas que se configura en el ERP (ADR-117). */
+export async function exigirReglasEnLaApp(prisma: PrismaService, empresaId: number, juego: JuegoReglas, que: string): Promise<void> {
+  if (await reglasDesdeErp(prisma, empresaId, juego)) {
+    throw new ConflictException(`${que} se configuran en el ERP (${DONDE_REGLAS[juego]}): acá son de solo lectura`);
+  }
+}
+
+/** La biblioteca de documentos viene del ERP: los ajustes estan prendidos y la copia trae la lista (aunque este vacia). */
+export async function documentosDesdeErp(prisma: PrismaService, empresaId: number): Promise<boolean> {
+  if (!(await ajustesDesdeErp(prisma, empresaId))) return false;
+  const copia = await leerCopiaAjustes(prisma, empresaId);
+  return Array.isArray(copia?.ajustes.documentos);
+}
+
+export async function exigirDocumentosEnLaApp(prisma: PrismaService, empresaId: number): Promise<void> {
+  if (await documentosDesdeErp(prisma, empresaId)) {
+    throw new ConflictException('Los documentos se publican desde el ERP (Configuración de Recursos Humanos → Documentos de la empresa): acá son de solo lectura');
+  }
+}
+
 export interface AjusteMotor {
   /**
    * Desde este dia, sin entrada marcada la primera marca del dia cuenta como la
@@ -75,7 +117,7 @@ export async function leerAjusteMotor(prisma: PrismaService, empresaId: number):
   return { entradaTardiaDesde: typeof v.entradaTardiaDesde === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.entradaTardiaDesde) ? v.entradaTardiaDesde : null };
 }
 
-async function hoyDe(prisma: PrismaService, empresaId: number): Promise<string> {
+export async function hoyDe(prisma: PrismaService, empresaId: number): Promise<string> {
   const empresa = await prisma.client.empresa.findUnique({ where: { id: empresaId }, select: { timezone: true } });
   return new Intl.DateTimeFormat('en-CA', { timeZone: empresa?.timezone ?? 'America/La_Paz' }).format(new Date());
 }

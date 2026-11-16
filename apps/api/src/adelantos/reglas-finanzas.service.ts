@@ -3,6 +3,7 @@ import type { UsuarioSesion } from '@asistencia/shared';
 import { REGLAS_FINANZAS_POR_DEFECTO, elegibilidadFinanzas, type Elegibilidad, type ReglasFinanzas } from '@asistencia/domain';
 import type { Prisma } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
+import { ajustesVigentes, exigirReglasEnLaApp, hoyDe } from '../integraciones/ajustes-copia';
 
 /** Para guardar en una columna Json de Prisma. */
 const json = (v: unknown) => v as Prisma.InputJsonObject;
@@ -21,6 +22,40 @@ export class ReglasFinanzasService {
   constructor(private readonly prisma: PrismaService) {}
 
   async obtener(empresaId: number): Promise<ReglasFinanzas> {
+    return (await this.obtenerConOrigen(empresaId)).reglas;
+  }
+
+  /**
+   * Las reglas que rigen hoy y de donde salen. Con los ajustes en el ERP
+   * (ADR-117) son las suyas; los bloqueados llegan con el id del empleado en
+   * el ERP y aca se pasan al de la app por su vinculo.
+   */
+  async obtenerConOrigen(empresaId: number): Promise<{ reglas: ReglasFinanzas; delErp: boolean; sinAplicar: Record<string, unknown> }> {
+    const erp = (await ajustesVigentes(this.prisma, empresaId))?.reglasFinanzas(await hoyDe(this.prisma, empresaId)) ?? null;
+    if (erp) {
+      const r = erp.reglas;
+      const ids = (r.bloqueados ?? []).map((b) => b.empleado);
+      const vinculos = ids.length ? await this.prisma.client.erpVinculo.findMany({ where: { empresaId, erpEmpleado: { in: ids } }, select: { erpEmpleado: true, empleadoId: true, empleado: { select: { activo: true } } } }) : [];
+      // Un mismo empleado del ERP puede tener una ficha vieja dada de baja: vale la activa.
+      const deLaApp = new Map<string, number>();
+      for (const v of vinculos) if (v.erpEmpleado && (v.empleado.activo || !deLaApp.has(v.erpEmpleado))) deLaApp.set(v.erpEmpleado, v.empleadoId);
+      return {
+        delErp: true,
+        sinAplicar: erp.sinAplicar,
+        reglas: {
+          ...REGLAS_FINANZAS_POR_DEFECTO,
+          ...(r.activas !== undefined ? { activas: r.activas } : {}),
+          anticipo: { ...REGLAS_FINANZAS_POR_DEFECTO.anticipo, ...(r.anticipo ?? {}) },
+          prestamo: { ...REGLAS_FINANZAS_POR_DEFECTO.prestamo, ...(r.prestamo ?? {}) },
+          mensajeBloqueo: r.mensajeBloqueo ?? '',
+          bloqueados: (r.bloqueados ?? []).flatMap((b) => (deLaApp.has(b.empleado) ? [{ empleadoId: deLaApp.get(b.empleado)!, motivo: b.motivo }] : [])),
+        },
+      };
+    }
+    return { reglas: await this.propias(empresaId), delErp: false, sinAplicar: {} };
+  }
+
+  private async propias(empresaId: number): Promise<ReglasFinanzas> {
     const fila = await this.prisma.client.ajuste.findUnique({ where: { empresaId_clave: { empresaId, clave: CLAVE } } });
     const v = (fila?.valor ?? {}) as Partial<ReglasFinanzas>;
     return {
@@ -34,7 +69,7 @@ export class ReglasFinanzasService {
 
   /** Las reglas con los nombres de los bloqueados y la lista de personas para elegir. */
   async paraPantalla(empresaId: number) {
-    const reglas = await this.obtener(empresaId);
+    const { reglas, delErp, sinAplicar } = await this.obtenerConOrigen(empresaId);
     const personas = await this.prisma.client.empleado.findMany({
       where: { empresaId, activo: true },
       select: { id: true, nombre: true },
@@ -45,11 +80,14 @@ export class ReglasFinanzasService {
       ...reglas,
       bloqueados: reglas.bloqueados.map((b) => ({ ...b, nombre: nombre.get(b.empleadoId) ?? `#${b.empleadoId}` })),
       personas,
+      delErp,
+      sinAplicar,
     };
   }
 
   async guardar(u: UsuarioSesion, reglas: ReglasFinanzas) {
-    const antes = await this.obtener(u.empresaId);
+    await exigirReglasEnLaApp(this.prisma, u.empresaId, 'finanzas', 'Las reglas de anticipos y préstamos');
+    const antes = await this.propias(u.empresaId);
     const valor = {
       ...reglas,
       anticipo: { ...reglas.anticipo, diaHasta: Math.max(reglas.anticipo.diaDesde, reglas.anticipo.diaHasta) },

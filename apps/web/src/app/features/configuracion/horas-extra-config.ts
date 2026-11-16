@@ -24,8 +24,24 @@ import type { ReglasHorasExtra } from '../permisos/hora-extra-vista';
         desde Descuentos. Estas reglas dicen cuántas horas se pueden pedir y cuánto valen. Ley General del Trabajo: 8 horas por
         día (art. 46), hasta 2 horas extra por día (art. 50), 100 % de recargo para las extras y para domingos y feriados (art. 55).
       </p>
-      <p-button label="Guardar" icon="pi pi-check" [loading]="guardando()" [disabled]="!puedeGuardar() || !cambiado()" (onClick)="guardar()" />
+      @if (!delErp()) {
+        <p-button label="Guardar" icon="pi pi-check" [loading]="guardando()" [disabled]="!puedeGuardar() || !cambiado()" (onClick)="guardar()" />
+      }
     </div>
+
+    @if (delErp()) {
+      <div class="gx-card mb-4">
+        <div class="text-sm font-semibold"><i aria-hidden="true" class="pi pi-lock mr-1.5 text-xs"></i>Las reglas de horas extra se configuran en el ERP</div>
+        <p class="text-gx-muted mt-1 text-sm">
+          Se cambian en el ERP, en Configuración de Recursos Humanos → Horas extra (reglas para pedirlas), y la app las toma sola en unos minutos. Acá se ven de solo
+          lectura. El valor de la hora y el recargo de la hora extra son los de la planilla. Cada cambio rige desde su fecha: una hora
+          extra se calcula con las reglas del día en que se trabajó.
+        </p>
+        @if (maxHorasMes(); as tope) {
+          <p class="text-gx-muted mt-1 text-sm">La planilla acepta hasta {{ tope }} horas extra por persona en el mes; lo que pase de ahí no se manda.</p>
+        }
+      </div>
+    }
 
     @if (r(); as r) {
       <div class="grid gap-4 lg:grid-cols-2">
@@ -78,7 +94,7 @@ import type { ReglasHorasExtra } from '../permisos/hora-extra-vista';
           </p>
         </section>
       </div>
-      @if (!puedeGuardar()) {
+      @if (!puedeGuardar() && !delErp()) {
         <p class="text-gx-muted mt-3 text-xs">Estas reglas las cambian RR.HH. y el admin (permiso "Reglas de horas extra").</p>
       }
     } @else {
@@ -93,7 +109,10 @@ export class HorasExtraConfig implements OnInit {
 
   readonly r = signal<ReglasHorasExtra | null>(null);
   readonly guardando = signal(false);
-  readonly puedeGuardar = computed(() => this.auth.tiene('horas_extra.reglas'));
+  /** Las reglas vienen del ERP (ADR-117): acá son de solo lectura. */
+  readonly delErp = signal(false);
+  readonly maxHorasMes = signal<number | null>(null);
+  readonly puedeGuardar = computed(() => this.auth.tiene('horas_extra.reglas') && !this.delErp());
   private original = '';
 
   readonly cambiado = computed(() => JSON.stringify(this.r()) !== this.original);
@@ -106,7 +125,9 @@ export class HorasExtraConfig implements OnInit {
   });
 
   async ngOnInit(): Promise<void> {
-    const r = await this.api.get<ReglasHorasExtra>('/horas-extra/reglas');
+    const { delErp, maxHorasMes, sinAplicar: _sinAplicar, ...r } = await this.api.get<ReglasHorasExtra & { delErp?: boolean; maxHorasMes?: number | null; sinAplicar?: unknown }>('/horas-extra/reglas');
+    this.delErp.set(delErp === true);
+    this.maxHorasMes.set(maxHorasMes ?? null);
     this.original = JSON.stringify(r);
     this.r.set(r);
   }

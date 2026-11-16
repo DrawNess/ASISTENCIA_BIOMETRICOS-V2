@@ -718,8 +718,9 @@
             <p class="text-gx-muted mt-1 text-sm">
               Los horarios, a quién le toca cada uno (por persona, cargo, unidad o empresa), el banco de horas, el personal de
               confianza, la tolerancia, los feriados y las reglas de descuento se configuran en el ERP, en Recursos Humanos →
-              Horarios de asistencia. La app los lee, guarda una copia y calcula con ella aunque el ERP no responda. El ERP no
-              escribe nada en la app. Cada cambio rige desde su fecha: lo ya calculado no cambia.
+              Horarios de asistencia. También las reglas de vacaciones, de anticipos y préstamos y de horas extra, y los
+              documentos de la empresa, cuando el ERP los manda. La app los lee, guarda una copia y calcula con ella aunque el
+              ERP no responda. El ERP no escribe nada en la app. Cada cambio rige desde su fecha: lo ya calculado no cambia.
             </p>
           </div>
           @if (e?.ajustes) {
@@ -756,11 +757,18 @@
               <span class="text-gx-muted">{{ num(c.deConfianza) }} de confianza</span>
               <span class="text-gx-muted">{{ num(c.bancosDeHoras) }} {{ c.bancosDeHoras === 1 ? 'banco de horas' : 'bancos de horas' }}</span>
               <span class="text-gx-muted">{{ num(c.feriados) }} feriados</span>
+              @if (c.documentos !== null && c.documentos !== undefined) {
+                <span class="text-gx-muted">{{ num(c.documentos) }} {{ c.documentos === 1 ? 'documento' : 'documentos' }}</span>
+              }
             </div>
             <p class="text-gx-muted mt-2 text-xs">
               Versión {{ a.version }}, aplicada el {{ a.recibido | date: 'dd/MM/yyyy HH:mm' }}. Se ven en Turnos y horarios,
               Feriados y Tolerancias.
             </p>
+            <p class="text-gx-muted mt-1 text-xs">{{ reglasDelErpTexto(c) }}</p>
+            @for (p of a.ultimaConsulta?.documentos?.pendientes ?? []; track p) {
+              <p class="mt-1 text-xs font-semibold text-amber-700">Documento sin copiar: {{ p }}</p>
+            }
           } @else if (a.activo) {
             <p class="text-gx-danger mt-2 text-xs font-semibold">
               Todavía no se trajo ninguna versión del ERP: la app sigue calculando con sus propios horarios.
