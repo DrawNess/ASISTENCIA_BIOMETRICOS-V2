@@ -110,7 +110,9 @@ class _ReglasFinanzasSeccionState extends ConsumerState<ReglasFinanzasSeccion> {
     final r = _r;
     if (r == null) return const Esqueleto(alto: 120, margin: EdgeInsets.zero);
     final bloqueados = lista(r['bloqueados']);
-    return Container(
+    // Con las reglas en el ERP (ADR-117) acá se ven de solo lectura: la API rechaza guardarlas.
+    final delErp = siNo(r['delErp']);
+    final tarjeta = Container(
       decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.line)),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -172,12 +174,27 @@ class _ReglasFinanzasSeccionState extends ConsumerState<ReglasFinanzasSeccion> {
               trailing: Text('${bloqueados.length} ${bloqueados.length == 1 ? 'persona' : 'personas'}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.mute)),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Align(alignment: Alignment.centerLeft, child: Boton('Guardar reglas', primario: true, mini: true, cargando: _guardando, alTocar: _guardando ? null : _guardar)),
-          ),
+          if (!delErp)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Align(alignment: Alignment.centerLeft, child: Boton('Guardar reglas', primario: true, mini: true, cargando: _guardando, alTocar: _guardando ? null : _guardar)),
+            ),
         ],
       ),
+    );
+    if (!delErp) return tarjeta;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(bottom: 10),
+          child: Text(
+            'Estas reglas se configuran en el ERP (Configuración de Recursos Humanos → Anticipos y préstamos). Acá se ven de solo lectura.',
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.mute, height: 1.35),
+          ),
+        ),
+        IgnorePointer(child: Opacity(opacity: 0.7, child: tarjeta)),
+      ],
     );
   }
 }

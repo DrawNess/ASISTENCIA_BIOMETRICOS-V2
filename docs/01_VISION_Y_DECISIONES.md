@@ -5654,7 +5654,10 @@ vacaciones; las de anticipos, préstamos y horas extra solo estaban en la app.
   editarlos (409) y las pantallas quedan de solo lectura: Vacaciones → Reglas,
   Configuración → Préstamos y anticipos, Configuración → Horas extra y Configuración →
   Documentos. Integraciones dice qué juegos ya vienen del ERP y qué documentos quedaron
-  sin copiar.
+  sin copiar. En la app del celular, la pantalla de reglas de préstamos y anticipos
+  también queda de solo lectura.
+- **Cada versión aplicada queda en Auditoría** (acción `integracion.ajustes_erp`, como
+  "Sistema"): de qué versión a cuál se pasó y qué traía.
 - **Queda en la app** lo que es de su funcionamiento: permisos de acceso, avisos, agenda
   y las reglas de la marca desde el celular. Los 15 tipos de permiso del ERP no viajan
   por ahora (decisión del usuario).

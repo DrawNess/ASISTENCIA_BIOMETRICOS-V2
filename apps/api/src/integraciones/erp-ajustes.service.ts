@@ -81,6 +81,18 @@ export class ErpAjustesService implements OnModuleInit, OnModuleDestroy {
           estado = { consultado, ok: false, version, error: `El ERP mandó algo que no se pudo leer: ${leido.error}`, acusado };
         } else {
           await this.guardarCopia(empresaId, { ajustes: leido.ajustes, recibido: consultado });
+          // Cada version aplicada queda en Auditoria (como "Sistema"): que cambio de version y que traia.
+          await this.prisma.client.auditoria.create({
+            data: {
+              empresaId,
+              usuarioId: null,
+              accion: 'integracion.ajustes_erp',
+              entidad: 'ajuste',
+              entidadId: leido.ajustes.version,
+              antes: version ? { version } : undefined,
+              despues: { version: leido.ajustes.version, generado: leido.ajustes.generado, ...cuentaDe(leido.ajustes) },
+            },
+          });
           this.log.log(`Ajustes de asistencia del ERP: version ${leido.ajustes.version} aplicada`);
           const acusado = await this.acusar(leido.ajustes.version, true, resumenCorto(leido.ajustes));
           estado = { consultado, ok: true, version: leido.ajustes.version, error: null, acusado };
