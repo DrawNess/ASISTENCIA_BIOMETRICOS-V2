@@ -50,8 +50,8 @@ pantalla del ERP. Si alguna se vio en otro lado, se genera de nuevo.
 
    | Rol | ¿Va? | Para qué |
    |---|---|---|
-   | HR User | Sí | Leer empleados; crear marcas, asistencias y licencias; guardar el contacto |
-   | HR Manager | Sí | Tipos de licencia y feriados; anular; leer los ajustes de asistencia; guardar «marcar afuera» (ADR-119) |
+   | HR Manager | Sí | Leer empleados y guardar el contacto; crear, confirmar y anular marcas, asistencias, licencias y asignaciones; tipos de licencia y feriados; leer los ajustes de asistencia; guardar «marcar afuera» (ADR-119) |
+   | HR User | No hace falta | Lo cubre HR Manager (comprobado en desarrollo con la cuenta real) |
    | Expense Approver | Sí, si se mandan anticipos y préstamos | Crear el «Adelanto de empleado» confirmado |
    | System Manager | **Nunca** | Con él podría cambiar venta, cobranza y usuarios |
 
@@ -106,10 +106,13 @@ pantalla del ERP. Si alguna se vio en otro lado, se genera de nuevo.
 ### En el ERP (jefatura de RR.HH. o un administrador)
 
 6. **RRHH › Configuración › «Conexión con la app de asistencia»** → botón
-   **«Configurar conexión de consulta»**.
+   **«Configurar conexión de consulta»**. Quien no es jefatura de RR.HH. ve
+   «Ver y probar la conexión» y no puede guardar.
 7. En la ventana:
    - **«Dirección de la app»:** la dirección vista desde el servidor del ERP, no
-     la del navegador. El botón «Buscar la app» la prueba.
+     la del navegador. «Buscar la app» prueba las direcciones habituales y
+     completa la primera que responde; la que se escribe a mano la prueba
+     «Guardar y probar».
    - **«Llave de integración (recomendado)»:** pegar la **Clave** y el
      **Secreto** tal cual, sin espacios y sin la palabra «token».
    - **«Guardar y probar».**
@@ -127,6 +130,7 @@ pantalla del ERP. Si alguna se vio en otro lado, se genera de nuevo.
 | App → Llaves | La llave «Activa» y un «Último uso» reciente |
 | App → Control de cada noche | «Todo coincide» después de «Revisar ahora» |
 | ERP → Conexión con la app | «Configurada con llave de integración» y todos los puntos «✓ Listo» |
+| ERP → Conexión con la app, tarjeta «Conexión» | «Conectada · `asistencia@…`» y fechas recientes en «Último envío recibido» (una vez subida la corrección del 16/11) |
 
 ## 6. Pasar de usuario de consulta a llave en producción
 
@@ -143,7 +147,12 @@ con el usuario. Por eso se puede cambiar sin quedarse sin lectura.
    «Usuario de consulta», dejar vacío «Usuario (correo)» y guardar. En la app,
    quitarle a esa cuenta personal los permisos que se le dieron para el ERP.
 
-**Volver atrás:** dejar la Clave vacía y guardar; el ERP vuelve al usuario.
+**Volver atrás:** dejar la Clave vacía y guardar; el ERP vuelve al usuario de
+consulta. Eso vale solo mientras no se haya retirado en el paso 6: si ya se
+retiró, hay que escribir otra vez el usuario y la contraseña.
+
+**Sin llave ni usuario guardados,** Control diario no queda vacío: usa las marcas
+que la app ya mandó al ERP, con menos detalle.
 
 ## 7. Errores y qué hacer
 
@@ -172,26 +181,35 @@ con el usuario. Por eso se puede cambiar sin quedarse sin lectura.
 | «URL no válida» | Falta `http://` o `https://` | Escribirla completa |
 | «La clave de la llave no es válida» o «El secreto … no es válido» | Se pegó con espacios o con la palabra «token» | Copiar tal cual |
 | «Escribe el secreto de la llave: la app lo muestra una sola vez» | Se cambió la clave sin el secreto | Si se perdió, crear otra llave y revocar la vieja |
-| «… no tiene todavía la lectura con llave» | La app de esa dirección es una versión anterior | Subir la app (sección 6, paso 2) |
-| «La app rechazó la llave…» | Clave o secreto mal copiados, o la llave está revocada o vencida | App → Llaves: mirar el estado; si hace falta, crear otra |
-| Un punto en «Falta» o «A la llave le falta "…"» | Ese alcance no está marcado en la llave | App → Llaves → «Cambiar lo que lee». «Traer los horarios» en «Falta» no bloquea |
+| «… no tiene todavía la lectura con llave … o dejar la Clave vacía aquí y guardar para seguir con el usuario de consulta» | La app de esa dirección es una versión anterior | Subir la app (sección 6, paso 2), o vaciar la Clave mientras tanto |
+| «La app rechazó la llave…» (en la prueba, o al abrir Control diario, Solicitudes o Reportes) | Clave o secreto mal copiados, o la llave está revocada o vencida | App → Llaves: mirar el estado; si hace falta, crear otra y escribirla en el ERP |
+| Un punto en «Falta», o «A la llave le falta "Marcas del celular"» (u otro) | Ese alcance no está marcado en la llave | App → Integraciones → El ERP lee la app → Llaves → «Cambiar lo que lee». «Traer los horarios» en «Falta» no bloquea |
+| «A la llave de integración le falta el permiso para leer /ruta en la app…» | Lo mismo, pero aparece al usar Control diario, Solicitudes o Reportes y no en la prueba | Igual que la fila anterior |
+| «La app respondió N en /ruta» | Otro error de la app (500, mantenimiento) | Probar de nuevo; si sigue, mirar los registros de la app |
 | «La app pidió esperar N segundos» | Más de 300 pedidos por minuto con esa llave | Esperar; el ERP reintenta solo si son 10 s o menos |
 | «la app la vincula a HR-EMP-…, que no es una ficha de esta empresa» | El código guardado en la app no existe en ese ERP | App → Integraciones → Personas: corregir el vínculo |
 | «…por pin, correo o nombre sería …» | El código y los datos apuntan a fichas distintas. Gana el código | Revisar ese vínculo en la app |
 | «Solo la jefatura de RRHH configura la conexión» | Quien entra no es HR Manager ni System Manager | Que lo haga la jefatura |
 | «La app rechazó el usuario o la contraseña» | Modo viejo: cambió la contraseña de la cuenta de consulta | Pasar a la llave (sección 6) |
+| «Usuario y contraseña de consulta: Falta · Todavía no se guardaron» | Modo viejo sin datos, y tampoco hay llave | Escribir la llave (sección 4) |
+| «A este usuario le falta el permiso "…" en la app (Configuración › Permisos)» | Modo viejo: a la cuenta de consulta le falta ese permiso en la app | Pasar a la llave, o darle el permiso en la app |
 | «Consulta como máximo 62 días por vez» | El rango pedido en Control diario es más largo | Pedir un rango menor |
 
 ### Lo que la pantalla del ERP muestra mal hoy (2026-11-16)
 
-No son fallas de la conexión. Están avisadas a quien mantiene el ERP.
+No son fallas de la conexión.
 
 - **«No hay usuario de integración activo»**, los ocho tipos en «Nunca» y el
-  registro vacío: la pantalla busca una cuenta cuyo nombre empiece con
+  registro vacío: la pantalla buscaba una cuenta cuyo nombre empezara con
   «integracion.» y la cuenta real es `asistencia@…`. La conexión funciona.
+  **Corregido en desarrollo, falta subirlo:** ahora reconoce como cuenta de la
+  app la que tiene claves de API y creó marcas o asistencias. Producción lo
+  sigue mostrando mal hasta ese despliegue.
 - **«Horario y feriados»** todavía dice que los feriados se cargan en la web de
   asistencia. Con los ajustes de asistencia tomados del ERP (ADR-116) se definen
-  en el ERP y la app los toma.
+  en el ERP y la app los toma. Pendiente del lado del ERP.
+- **El registro lista lo creado, no lo modificado:** un cambio de días en una
+  asignación que ya existía no aparece ahí.
 
 ## 8. Después de copiar o restaurar el ERP
 
@@ -206,19 +224,30 @@ mismos nombres pasan a ser de otras personas.
 - **La protección:** desde entonces, antes de cambiar o anular un documento la
   app lo lee y, si es de otra persona, no escribe y deja el motivo.
 - **Qué hacer después de una copia:**
-  1. Pegar otra vez las claves de la cuenta de integración (la copia trae las
-     de origen) y reiniciar la API.
-  2. **No tocar «Reintentar»** en ningún apartado.
-  3. Realinear lo guardado en la app con ese ERP, por persona y fecha, y mirar
+  1. **Generar claves nuevas** para la cuenta de integración en el ERP copiado,
+     escribirlas en el `.env` de la app y reiniciar la API. No sirve pegar las
+     de antes: la copia trae el secreto cifrado con la clave del servidor de
+     origen y en el copiado no se puede leer.
+  2. **Rehacer la conexión B en el ERP copiado.** La copia también trae la de
+     origen: la «Dirección de la app» queda apuntando a la app de producción y
+     la llave guardada no se puede leer, por el mismo motivo. En RRHH ›
+     Configuración › «Conexión con la app de asistencia»: cambiar la Dirección a
+     la app de pruebas (`http://asistencia-erp-api-1:8080`) y escribir de nuevo
+     la llave de pruebas. Si no, al escribir credenciales el ERP de pruebas
+     leería la app de producción.
+  3. **No tocar «Reintentar»** en ningún apartado de la app.
+  4. Realinear lo guardado en la app con ese ERP, por persona y fecha, y mirar
      la lista de diferencias antes de dejar que la app corrija algo.
-  4. Decidir desde qué fecha se mandan las marcas que ese ERP no tiene.
+  5. Decidir desde qué fecha se mandan las marcas que ese ERP no tiene.
 
 ## 9. Lo que hay que saber
 
 - **Si el ERP no responde,** la asistencia, los permisos y la app siguen igual;
   lo que va al ERP espera y sale solo.
-- **Los saldos de vacaciones se registran en la app** y de ahí pasan al ERP. El
-  ERP no calcula nada con ellos: solo los muestra.
+- **Los saldos de vacaciones se registran en la app** y de ahí pasan al ERP como
+  asignaciones. El ERP no usa los días de esas asignaciones para calcular nada
+  (ni planilla ni finiquito): solo las muestra. Su pantalla «Vacaciones ›
+  Saldos» calcula con su propia escala y con las licencias.
 - **Fecha de ingreso que cambia con licencias ya cargadas:** el ERP no deja
   mover el inicio de la asignación. Lo acordado con el ERP es dejar el inicio
   fijo, cambiar solo los días y marcarla para revisar (pendiente de construir).

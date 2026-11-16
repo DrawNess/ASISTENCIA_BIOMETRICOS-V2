@@ -250,7 +250,7 @@ Lo hace un administrador del ERP.
 
    | Rol (como se ve en el ERP) | En inglés | ¿Va? | Para qué |
    |---|---|---|---|
-   | **Usuario de recursos humanos** | HR User | **Sí** | Leer empleados; crear y confirmar marcas, asistencias y licencias; guardar el teléfono y el contacto |
+   | **Usuario de recursos humanos** | HR User | Opcional | Lo cubre HR Manager: en desarrollo la cuenta funciona solo con HR Manager y Expense Approver (comprobado el 2026-11-16) |
    | **Gerente de recursos humanos (RRHH)** | HR Manager | **Sí** | Crear tipos de licencia, listas de feriados y su asignación; anular asistencias y licencias |
    | Usuario de Cuentas, Gerente de Cuentas | Accounts User, Accounts Manager | No | La app no toca la contabilidad. Con ellos el usuario ve facturas |
    | Expense Approver | (igual) | **Sí, si se mandan anticipos y préstamos** | Crear el "Adelanto de empleado" confirmado (fase 7b) |
