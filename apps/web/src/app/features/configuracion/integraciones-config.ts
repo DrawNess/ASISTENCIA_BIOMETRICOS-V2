@@ -616,7 +616,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
       if (x.resumen.pendientes) return { linea: `${this.num(x.resumen.pendientes)} en cola`, estado: 'aviso' };
       return { linea: alDia(x.resumen.enviados), estado: 'ok' };
     };
-    const porVincular = p ? p.resumen.sugeridas + p.resumen.dudosas + p.resumen.sinPareja : 0;
+    const porVincular = this.activasSinVincular();
     const u = e.ultimaAutomatica;
     const consulta = aj?.ultimaConsulta;
     return [
@@ -649,7 +649,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
           {
             id: 'personas',
             nombre: 'Personas',
-            linea: !p ? (this.errorConexion() ? 'Hace falta que el ERP responda' : 'Leyendo…') : porVincular ? `${this.num(porVincular)} sin vincular` : `${this.num(p.resumen.vinculadas)} de ${this.num(p.resumen.fichas)} fichas vinculadas`,
+            linea: !p ? (this.errorConexion() ? 'Hace falta que el ERP responda' : 'Leyendo…') : porVincular ? `${this.num(porVincular)} ${porVincular === 1 ? 'activa' : 'activas'} sin vincular` : `${this.num(p.resumen.vinculadas)} de ${this.num(p.resumen.fichas)} fichas vinculadas`,
             estado: !p ? (this.errorConexion() ? 'aviso' : 'off') : porVincular ? 'aviso' : 'ok',
           },
           {
@@ -688,6 +688,9 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
       },
     ];
   });
+
+  /** Las fichas que piden atención: activas y todavía sin emparejar (las inactivas sin vincular no molestan). */
+  readonly activasSinVincular = computed(() => (this.personas()?.fichas ?? []).filter((f) => f.activo && !f.vinculo).length);
 
   /** Sin conexión lista solo existen la conexión y las llaves: un enlace a otro apartado cae en la conexión. */
   readonly actual = computed<Apartado>(() => (this.listo() || this.ver() === 'llaves' ? this.ver() : 'conexion'));
@@ -734,11 +737,17 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     }
     const consulta = this.ajustes()?.ultimaConsulta;
     if (e.ajustes && consulta && !consulta.ok) {
-      return { titulo: `El ERP no respondió a la consulta del ${this.fechaHora(consulta.consultado)}`, detalle: `${this.frase(consulta.error ?? 'Sin respuesta')}. ${espera}` };
+      return {
+        titulo: `La última consulta de los ajustes al ERP falló (${this.fechaHora(consulta.consultado)})`,
+        detalle: `${this.frase(consulta.error ?? 'Sin respuesta')}. Se vuelve a intentar sola cada 5 minutos; mientras, la app calcula con la copia que tiene.`,
+      };
     }
     const u = e.ultimaAutomatica;
     if (e.automatico && u && !u.ok) {
-      return { titulo: `El ERP no respondió a la consulta del ${this.fechaHora(u.cuando)}`, detalle: `${this.frase(u.error ?? 'Sin respuesta')}. ${espera}` };
+      return {
+        titulo: `La última vez que se trajeron los datos de las personas falló (${this.fechaHora(u.cuando)})`,
+        detalle: `${this.frase(u.error ?? 'Sin respuesta')}. Se vuelve a intentar sola cada 15 minutos.`,
+      };
     }
     return null;
   });

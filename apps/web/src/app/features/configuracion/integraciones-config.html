@@ -858,9 +858,10 @@
               @if (personas(); as p) {
                 <div class="ig-cifras">
                   <div class="ig-cifra"><b>{{ num(p.resumen.vinculadas) }}</b><span>fichas vinculadas, de {{ num(p.resumen.fichas) }}</span></div>
-                  <div class="ig-cifra" [class.es-aviso]="p.resumen.sugeridas"><b>{{ num(p.resumen.sugeridas) }}</b><span>con sugerencia</span></div>
-                  <div class="ig-cifra" [class.es-aviso]="p.resumen.dudosas"><b>{{ num(p.resumen.dudosas) }}</b><span>dudosas</span></div>
-                  <div class="ig-cifra" [class.es-aviso]="p.resumen.sinPareja"><b>{{ num(p.resumen.sinPareja) }}</b><span>sin pareja</span></div>
+                  <div class="ig-cifra" [class.es-aviso]="activasSinVincular()"><b>{{ num(activasSinVincular()) }}</b><span>activas sin vincular</span></div>
+                  <div class="ig-cifra"><b>{{ num(p.resumen.sugeridas) }}</b><span>con sugerencia</span></div>
+                  <div class="ig-cifra"><b>{{ num(p.resumen.dudosas) }}</b><span>dudosas</span></div>
+                  <div class="ig-cifra"><b>{{ num(p.resumen.sinPareja) }}</b><span>sin pareja</span></div>
                   <div class="ig-cifra"><b>{{ num(p.resumen.ignoradas) }}</b><span>no van al ERP</span></div>
                   <button type="button" class="ig-cifra cursor-pointer text-left" [attr.aria-expanded]="verSinFicha()" (click)="verSinFicha.set(!verSinFicha())">
                     <b>{{ num(erpSinFicha().length) }}</b>
