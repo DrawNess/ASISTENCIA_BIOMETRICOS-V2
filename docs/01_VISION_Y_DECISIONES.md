@@ -5737,7 +5737,7 @@ pedido autenticado, como la llave de ERPNext.
   app ve la IP del proxy) y no firma cada pedido (HMAC con fecha): va por HTTPS, como la
   llave de ERPNext. Si algún día hace falta, se agrega sin cambiar las rutas.
 - **Probado (2026-11-16)** en 8081 y 8083 con `tools/llave-integracion/prueba-llave.cjs`:
-  las 72 comprobaciones pasan en los dos (llave válida e inválida, alcances, solo
+  las 75 comprobaciones pasan en los dos (llave válida e inválida, alcances, solo
   lectura, campos recortados contra la web, foto idéntica, límite de 300 con 429,
   revocar, auditoría). La pantalla de llaves se revisó en el navegador. En 8083 quedó
   la llave «ERP de pruebas (dev)» para el ERP de pruebas.

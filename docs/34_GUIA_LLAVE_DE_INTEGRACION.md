@@ -159,7 +159,7 @@ Qué comprueba:
   límite de una llave no frena a otra.
 - **Revocar:** 401 en el acto; a una revocada no se le cambian los alcances.
 
-Resultado del 2026-11-16: las 72 comprobaciones pasaron en 8081 y en 8083.
+Resultado del 2026-11-16: las 75 comprobaciones pasaron en 8081 y en 8083.
 
 **Después, limpiar** las filas de prueba de esa base (las llaves quedan revocadas, no se
 borran solas):

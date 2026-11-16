@@ -493,9 +493,9 @@ el ERP apaga su interruptor.
   queda habilitado para marcar afuera.
 - **Las cuentas sin vínculo** que la app tenga habilitadas para marcar afuera hay que
   vincularlas antes: salen en `sinVinculo` y el ERP no puede guardarlas.
-- **El usuario de integración** necesita poder llamar a
-  `rrhh.app_permissions.integration_set_app_permission` (el rol que diga el ERP), para
-  que RR.HH. siga habilitando gente desde la pantalla Afuera.
+- **El usuario de integración con "HR Manager"** (ya lo tiene): es lo que pide
+  `rrhh.app_permissions.integration_set_app_permission`, el método con el que RR.HH.
+  sigue habilitando gente desde la pantalla Afuera. No hace falta ningún rol nuevo.
 
 ## 4. Qué no se lleva a producción
 
