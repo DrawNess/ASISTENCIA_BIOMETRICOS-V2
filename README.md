@@ -67,6 +67,7 @@ desarrollo con hot-reload ver [docs/08_ENTORNO_DEV.md](docs/08_ENTORNO_DEV.md).
 | 28  | [docs/28_GUIA_SOLICITUDES.md](docs/28_GUIA_SOLICITUDES.md) | Solicitudes: permisos, vacaciones, anticipos, préstamos y horas extra en un lugar; RR.HH. califica los permisos |
 | 31  | [docs/31_GUIA_HORAS_EXTRA.md](docs/31_GUIA_HORAS_EXTRA.md) | Horas extra: se piden por día desde las marcas, las aprueba RR.HH., reglas y fórmula, y cómo llegan a la planilla del ERP |
 | 34  | [docs/34_GUIA_LLAVE_DE_INTEGRACION.md](docs/34_GUIA_LLAVE_DE_INTEGRACION.md) | La llave con la que el ERP lee la app: rutas y alcances, cómo levantarla y probarla en desarrollo, y cómo crearla en producción |
+| 35  | [docs/35_GUIA_CONECTAR_APP_Y_ERP.md](docs/35_GUIA_CONECTAR_APP_Y_ERP.md) | Conectar la app y el ERP en los dos sentidos: pasos, cómo comprobar que quedó bien, errores con su causa y qué hacer después de copiar el ERP |
 
 ## Referencia obligada
 

@@ -2,6 +2,8 @@
 
 Cómo funciona la integración, qué datos usa y cuáles no, y cómo conectarla
 paso a paso. Es la versión corta. El detalle está en:
+- **La lista para conectar los dos sentidos y la tabla de errores:**
+  [`35_GUIA_CONECTAR_APP_Y_ERP.md`](35_GUIA_CONECTAR_APP_Y_ERP.md).
 - **El plan y las decisiones:** [`19_INTEGRACION_ERPNEXT.md`](19_INTEGRACION_ERPNEXT.md).
 - **Qué se hizo en cada fase:** [`22_BITACORA_ERPNEXT.md`](22_BITACORA_ERPNEXT.md).
 - **El porqué de cada paso en producción:**
@@ -244,14 +246,15 @@ Lo hace un administrador del ERP.
 4. **Crear el usuario de integración:** Usuarios → Usuario → Nuevo, tipo
    "Usuario del sistema" (*System User*). En producción es
    `asistencia@gemmatex.com.bo`. No hace falta que reciba correos.
-5. **Darle solo dos roles** (pestaña "Roles" del usuario):
+5. **Darle solo estos roles** (pestaña "Roles" del usuario):
 
    | Rol (como se ve en el ERP) | En inglés | ¿Va? | Para qué |
    |---|---|---|---|
    | **Usuario de recursos humanos** | HR User | **Sí** | Leer empleados; crear y confirmar marcas, asistencias y licencias; guardar el teléfono y el contacto |
    | **Gerente de recursos humanos (RRHH)** | HR Manager | **Sí** | Crear tipos de licencia, listas de feriados y su asignación; anular asistencias y licencias |
    | Usuario de Cuentas, Gerente de Cuentas | Accounts User, Accounts Manager | No | La app no toca la contabilidad. Con ellos el usuario ve facturas |
-   | Expense Approver, Leave Approver | (igual) | No | No hacen falta: en desarrollo las licencias se aprobaron sin ellos |
+   | Expense Approver | (igual) | **Sí, si se mandan anticipos y préstamos** | Crear el "Adelanto de empleado" confirmado (fase 7b) |
+   | Leave Approver | (igual) | No | No hace falta: en desarrollo las licencias se aprobaron sin él |
    | Administrador del sistema | System Manager | **Nunca** | Con él podría cambiar venta, cobranza, sucursal y usuario de los empleados |
 
 6. **Sin restricciones:** el usuario no tiene que tener ningún "Permiso de
