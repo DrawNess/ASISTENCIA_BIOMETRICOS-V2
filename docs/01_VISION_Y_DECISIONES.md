@@ -5667,3 +5667,70 @@ vacaciones; las de anticipos, préstamos y horas extra solo estaban en la app.
 - **Para volver atrás:** apagar la casilla devuelve reglas y biblioteca a la app sin
   perder nada; el código anterior a este cambio es la etiqueta
   `antes-reglas-y-documentos-erp` (4d1ca63).
+
+## ADR-118 · El ERP lee la app con una llave de solo lectura (2026-11-16)
+
+**Contexto.** El ERP consulta la app para su Control diario, sus reportes, las solicitudes
+y la planilla. Lo hacía entrando como una persona: correo y contraseña en
+`POST /auth/login` y después la cookie de sesión. Para ver los permisos y las vacaciones
+de todos, esa cuenta necesitaba permisos que también dejan aprobar y corregir: era "de
+consulta" por acuerdo, no porque la app lo impidiera. El usuario pidió una cuenta de
+integración "de diferente forma": segura, que no toque lo que no hace falta y con cada
+pedido autenticado, como la llave de ERPNext.
+
+**Decisión.** La app tiene **llaves de integración**. Una llave no es una cuenta.
+
+- **Viaja en cada pedido,** igual que la del ERP: `Authorization: token <clave>:<secreto>`.
+  No hay login, cookie ni sesión que robar o que venza a mitad de un trabajo.
+- **Solo abre `/api/v1/integracion/…`,** un grupo de rutas aparte que tiene solo `GET`.
+  El resto de la API pide sesión y no acepta llaves; `/integracion` pide llave y no
+  acepta sesiones. Una llave no entra a la web ni a la app del celular. Hoy cualquier
+  método que no sea `GET` responde 404 porque la ruta no existe; y si algún día alguien
+  agrega ahí una ruta que escriba, la guarda la frena con 405.
+- **Alcances.** Cada llave lleva la lista de lo que puede leer; lo demás responde 403. Una
+  ruta sin alcance declarado no abre con ninguna llave.
+
+  | Alcance | Rutas |
+  |---|---|
+  | `asistencia` | `reportes?desde&hasta[&empleadoId]` (93 días como mucho) |
+  | `personal` | `empleados[?inactivos=1]` |
+  | `permisos` | `permisos/historial` |
+  | `adelantos` | `adelantos` |
+  | `vacaciones` | `vacaciones`, `vacaciones/previa` |
+  | `marcas_celular` | `marcas-fuera/:id`, `marcas-fuera/:id/foto` |
+  | `horarios` | `horarios/semanales`, `config/feriados` |
+  | cualquiera | `estado`: el nombre de la llave y sus alcances, sin datos de nadie |
+
+- **Solo viaja lo que el ERP usa.** Las respuestas son las de la web pasadas por una
+  forma (`recortar`) con los campos que el ERP lee, según la lista que dio su sesión el
+  2026-11-16. Un campo nuevo en la app no sale por la integración hasta que se agregue a
+  la forma. De la ficha de una persona no sale nada: `empleados` da id, PIN, nombre, si
+  está activa y el alias de su biométrico. No salen fotos de perfil, correos de quien
+  aprueba, el tope de anticipos (sale del sueldo) ni la fecha de ingreso.
+- **`erpEmpleado` en cada fila** (`HR-EMP-…`, del vínculo): el ERP empareja por su propio
+  código y deja de adivinar por PIN, correo o nombre.
+- **El secreto** son 32 bytes al azar (256 bits). Se muestra **una sola vez**, al crear la
+  llave; en la base queda su sha256. Si se pierde, se revoca la llave y se crea otra.
+- **Sin bloqueo por intentos fallidos,** a propósito: un secreto de 256 bits no se
+  adivina, y bloquear por clave dejaría que cualquiera que la conozca corte la
+  integración (detrás del proxy todas las IP llegan iguales). Cada rechazo queda en el log
+  sin el secreto, y la cabecera `Authorization` ya se tachaba en los logs.
+- **Límite:** 300 pedidos por minuto por llave; pasado eso, 429 con `Retry-After`. Una
+  acción del ERP hace hasta unos 45.
+- **Administración:** Configuración → Integraciones → "Llaves para que el ERP lea la
+  app", con el permiso `integraciones.gestionar`: crear (nombre, alcances, vigencia
+  opcional), cambiar lo que lee y revocar. La pantalla muestra el último uso y la
+  cantidad de pedidos. Crear, cambiar y revocar quedan en Auditoría
+  (`integracion.llave_crear`, `integracion.llave_alcances`, `integracion.llave_revocar`).
+- **Los servicios piden un usuario** para saber hasta dónde ve quien consulta. Para la
+  llave se arma un lector sin ficha (id 0) con el único permiso de lectura que esa
+  consulta necesita, y solo se le pasa a métodos que leen.
+- **El login con correo y contraseña sigue igual:** el ERP de cada entorno pasa a la
+  llave cuando esté listo, y después se da de baja su cuenta de consulta.
+- **Con migración** (`20261116160000_llave_integracion`): la tabla `llave_integracion`.
+- **Cómo levantarla y probarla en desarrollo:**
+  [`34_GUIA_LLAVE_DE_INTEGRACION.md`](34_GUIA_LLAVE_DE_INTEGRACION.md) y los guiones de
+  `tools/llave-integracion/`.
+- **Lo que no hace:** no limita por IP (el ERP de producción llega por Cloudflare y la
+  app ve la IP del proxy) y no firma cada pedido (HMAC con fecha): va por HTTPS, como la
+  llave de ERPNext. Si algún día hace falta, se agrega sin cambiar las rutas.

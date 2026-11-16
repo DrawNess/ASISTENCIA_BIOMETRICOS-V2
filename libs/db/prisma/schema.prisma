@@ -181,6 +181,7 @@ model Empresa {
   documentos      Documento[]
   notificaciones  NotificacionOutbox[]
   ajustes         Ajuste[]
+  llavesIntegracion LlaveIntegracion[]
   jornadas        JornadaCalculada[]
   tareas          Tarea[]
   eventos         Evento[]
@@ -808,6 +809,7 @@ model Usuario {
   vacacionAjustes      VacacionAjuste[]     @relation("VacacionAjusteAutor")
   comandosCreados      ComandoDispositivo[] @relation("ComandoCreadoPor")
   auditorias           Auditoria[]
+  llavesCreadas        LlaveIntegracion[]   @relation("LlaveCreadaPor")
   usoEventos           UsoEvento[]
   terminosAceptados    TerminosAceptacion[]
   notificaciones       NotificacionOutbox[]
@@ -1380,6 +1382,32 @@ model Ajuste {
 
   @@id([empresaId, clave])
   @@map("ajuste")
+}
+
+/// Llave para que otro sistema (el ERP) lea la app (ADR-118). Viaja en cada
+/// pedido (`Authorization: token clave:secreto`), solo abre las rutas de
+/// /integracion, que son de lectura, y de esas solo las de sus alcances. Del
+/// secreto se guarda el sha256: se muestra una sola vez, al crearla.
+model LlaveIntegracion {
+  id          Int       @id @default(autoincrement())
+  empresaId   Int       @map("empresa_id")
+  nombre      String
+  /// El nombre publico de la llave ('asis_' y 24 hexadecimales).
+  clave       String    @unique
+  secretoHash String    @map("secreto_hash")
+  alcances    String[]  @default([])
+  creada      DateTime  @default(now()) @db.Timestamptz(6)
+  creadaPorId Int?      @map("creada_por_id")
+  expira      DateTime? @db.Timestamptz(6)
+  revocada    DateTime? @db.Timestamptz(6)
+  ultimoUso   DateTime? @map("ultimo_uso") @db.Timestamptz(6)
+  usos        Int       @default(0)
+
+  empresa   Empresa  @relation(fields: [empresaId], references: [id])
+  creadaPor Usuario? @relation("LlaveCreadaPor", fields: [creadaPorId], references: [id], onDelete: SetNull)
+
+  @@index([empresaId])
+  @@map("llave_integracion")
 }
 
 // ============ Resultados del motor (cache de calculo) ============

@@ -9,6 +9,7 @@ import { SelectModule } from 'primeng/select';
 import { CheckboxModule } from 'primeng/checkbox';
 import { ApiService } from '../../core/api.service';
 import { AjustesErpService } from '../../core/ajustes-erp.service';
+import { LlavesIntegracion } from './llaves-integracion';
 
 interface EstadoErp {
   configurado: boolean;
@@ -338,7 +339,7 @@ const CAMPOS_ERP: Record<string, string> = {
  */
 @Component({
   selector: 'app-integraciones-config',
-  imports: [DatePipe, FormsModule, ConfirmDialog, ButtonModule, SelectModule, CheckboxModule],
+  imports: [DatePipe, FormsModule, ConfirmDialog, ButtonModule, SelectModule, CheckboxModule, LlavesIntegracion],
   providers: [ConfirmationService],
   templateUrl: './integraciones-config.html',
 })

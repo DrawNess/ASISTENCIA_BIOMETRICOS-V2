@@ -543,6 +543,26 @@ Va en la misma consulta de la fase 8, con partes opcionales: sin ellas nada camb
   1566715a04c296e7) leída desde un archivo. La llamada con la llave real sigue pendiente
   de las llaves nuevas de 8083.
 
+### Fase 10 · El ERP lee la app con una llave (ADR-118, 2026-11-16)
+
+Es el otro sentido: lo que el ERP consulta de la app (`rrhh/attendance_bridge.py`).
+
+- **Cabecera:** `Authorization: token <clave>:<secreto>` en cada pedido. Sin login.
+- **Base:** `/api/v1/integracion/`. Las rutas se llaman como las de la web
+  (`reportes`, `empleados`, `permisos/historial`, `adelantos`, `vacaciones`,
+  `vacaciones/previa`, `marcas-fuera/:id`, `marcas-fuera/:id/foto`,
+  `horarios/semanales`, `config/feriados`) más `estado`.
+- **Respuestas:** 401 sin llave o con una que no vale (no dice por qué), 403 si a la
+  llave le falta el alcance, 429 con `Retry-After` al pasar el límite, 404 para lo
+  que no sea `GET` (no existe ninguna ruta que escriba).
+- **En la app:** `llave-app.ts` del dominio (cabecera, alcances, `recortar`, límite),
+  `LlavesService`, `LlaveGuard`, `LecturaController` y `LlavesController` en
+  `apps/api/src/integraciones`; en la web, `llaves-integracion.ts`.
+- **En el ERP:** dos campos nuevos en «Gemmatex Data Settings» (clave y secreto, este
+  como Password) y, en `_http`, la cabecera en lugar del login con cookie.
+- **Paso a paso en desarrollo y prueba completa:**
+  [`34_GUIA_LLAVE_DE_INTEGRACION.md`](34_GUIA_LLAVE_DE_INTEGRACION.md).
+
 ## 6. Riesgos
 
 - **Validaciones de `gemmatex_inventory`:** no tocar `custom_gx_*`; el

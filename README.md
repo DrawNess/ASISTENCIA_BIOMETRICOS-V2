@@ -66,6 +66,7 @@ desarrollo con hot-reload ver [docs/08_ENTORNO_DEV.md](docs/08_ENTORNO_DEV.md).
 | 27  | [docs/27_GUIA_DESCUENTOS.md](docs/27_GUIA_DESCUENTOS.md) | Descuentos del mes y horas extra: el artículo 45, los adelantos y cómo llegan a la boleta del ERP |
 | 28  | [docs/28_GUIA_SOLICITUDES.md](docs/28_GUIA_SOLICITUDES.md) | Solicitudes: permisos, vacaciones, anticipos, préstamos y horas extra en un lugar; RR.HH. califica los permisos |
 | 31  | [docs/31_GUIA_HORAS_EXTRA.md](docs/31_GUIA_HORAS_EXTRA.md) | Horas extra: se piden por día desde las marcas, las aprueba RR.HH., reglas y fórmula, y cómo llegan a la planilla del ERP |
+| 34  | [docs/34_GUIA_LLAVE_DE_INTEGRACION.md](docs/34_GUIA_LLAVE_DE_INTEGRACION.md) | La llave con la que el ERP lee la app: rutas y alcances, cómo levantarla y probarla en desarrollo |
 
 ## Referencia obligada
 

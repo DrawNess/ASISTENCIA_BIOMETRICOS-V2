@@ -36,7 +36,8 @@ import { TerminosModule } from './terminos/terminos.module';
     LoggerModule.forRoot({
       pinoHttp: {
         level: 'info',
-        redact: ['req.headers.cookie', 'req.headers.authorization'],
+        // La cookie de sesion tambien sale en la respuesta del login (Set-Cookie): tampoco va al log.
+        redact: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'],
         // El calendario ICS se lee sin sesion: el token de la URL es la llave
         // y no puede quedar escrito en los logs.
         serializers: {
