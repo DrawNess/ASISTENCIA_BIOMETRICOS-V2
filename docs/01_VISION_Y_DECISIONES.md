@@ -5938,6 +5938,10 @@ opción más de la integración, y que sin integración siga rigiendo lo de la a
      | Marca | persona + hora | Se anota la que ya está; las demás se mandan, de la más vieja a la más nueva |
 
      Manda la app. Lo que el ERP tiene y la app no, no se toca.
+  4. **Un día que está en los dos lados con distinto contenido se deja como lo tiene el
+     ERP,** salvo que se pida reemplazarlo (`reemplazarDias`). La diferencia puede venir
+     de que esta app tenga un horario o una marca distintos de los de quien lo mandó, y
+     un día ya cerrado no se reescribe sin mirarlo. La lista los muestra uno por uno.
 - **Siempre primero en seco.** Sin `aplicar` solo lee los dos lados y devuelve qué
   cambiaría, con el mismo planificador que usan los trabajadores, así que la lista es lo
   que de verdad haría. Con `aplicar` reemplaza lo guardado (se puede por partes:
@@ -5947,9 +5951,15 @@ opción más de la integración, y que sin integración siga rigiendo lo de la a
   local y guarda el informe fuera del repositorio.
 - **Lista en seco de 8083 contra el ERP de pruebas (2026-11-17):** saldos, 2 cambios de días
   (los esperados); licencias, 29 emparejadas y 10 por mandar; días, 10.322 emparejados, 408
-  por mandar (407 de la misma persona que falta en producción), 27 por reemplazar, 16 que
-  sobran y 93 que no se mandan porque el ERP tiene una licencia que 8083 no conoce; marcas,
-  2.775 que ya están y 27.556 por mandar.
+  por mandar (407 de la misma persona que falta en producción), 16 que sobran, 93 que no se
+  mandan porque el ERP tiene una licencia que 8083 no conoce y 27 distintos; marcas, 2.775
+  que ya están y 27.556 por mandar.
+  - **Los 27 distintos** no son del motor: 23 son sábados de tres personas de Cochabamba,
+    porque en 8083 el horario «CBBA-HORARIO» tiene el sábado de 08:40 a 18:30 y en
+    producción de 08:40 a 13:00 (8083 da 0 horas donde producción dio 4); dos son de marcas
+    cargadas a mano en 8083 y dos de otros días. Se dejan como están en el ERP.
+- **Las marcas van con una pausa corta entre tandas,** para que el ERP siga atendiendo a los
+  demás mientras entra el historial.
 - **Lo que queda fuera:** los anticipos y préstamos y los descuentos de planilla de 8083
   (el ERP copiado no tiene ninguno) y el control diario, que el ERP guarda por persona y
   fecha y no por nombre.

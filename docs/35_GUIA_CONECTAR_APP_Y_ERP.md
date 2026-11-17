@@ -257,6 +257,10 @@ mismos nombres pasan a ser de otras personas.
      Después los envíos de siempre hacen el resto solos. Las marcas que ese ERP
      no tiene se mandan todas, de la más vieja a la más nueva.
 
+     Los días que están en los dos lados con distinto contenido (otras horas, otra
+     entrada) **se dejan como los tiene el ERP**. Para reescribirlos con lo de la
+     app hay que pedirlo con `--reemplazar-dias`, después de mirar por qué difieren.
+
 - **También vale para producción** si su ERP se restaura o se cambia por otro: es
   la misma ruta de la API (`POST /integraciones/erpnext/realinear`, sin `aplicar`
   solo lee). El 2026-11-17 se midió que producción conserva referencias de antes

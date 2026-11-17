@@ -11,6 +11,9 @@ const TANDA = 100;
 /** Cuanto trabaja cada vuelta antes de soltar; si queda algo, sigue enseguida. */
 const PRESUPUESTO_MS = 25_000;
 const BORRAR_POR_VUELTA = 50;
+/** Entre una tanda y la siguiente: con el historial por delante, el ERP sigue atendiendo a los demas. */
+const PAUSA_ENTRE_TANDAS_MS = 400;
+const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Si el ERP no responde, espera antes de volver a probar, en minutos. */
 const ESPERAS_MIN = [1, 5, 15, 60];
 
@@ -96,6 +99,7 @@ export class ErpMarcasService implements OnModuleInit, OnModuleDestroy {
         do {
           n = await this.mandarTanda(empresaId, zona);
           this.estado.mandadas += n;
+          if (n > 0) await esperar(PAUSA_ENTRE_TANDAS_MS);
         } while (n > 0 && Date.now() - inicio < PRESUPUESTO_MS);
         if (n > 0) quedaTrabajo = true;
       }

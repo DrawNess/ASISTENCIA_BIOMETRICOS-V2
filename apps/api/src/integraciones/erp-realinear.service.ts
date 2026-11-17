@@ -43,8 +43,12 @@ export class ErpRealinearService {
     private readonly vacaciones: ErpVacacionesService,
   ) {}
 
-  /** `partes`: que se aplica. La lista en seco siempre mira los cuatro. */
-  async realinear(u: UsuarioSesion, aplicar: boolean, partes: readonly ParteRealinear[] = PARTES_REALINEAR) {
+  /**
+   * `partes`: que se aplica. La lista en seco siempre mira los cuatro.
+   * `reemplazarDias`: los dias que estan en los dos lados con distinto contenido se
+   * reescriben con lo de la app; si no, quedan como los tiene el ERP.
+   */
+  async realinear(u: UsuarioSesion, aplicar: boolean, partes: readonly ParteRealinear[] = PARTES_REALINEAR, reemplazarDias = false) {
     if (!erpConfigurado()) throw new ServiceUnavailableException('El ERP no está configurado en el servidor');
     const a = await leerAjusteErp(this.prisma, u.empresaId);
     const compania = a.compania || config.erp.compania;
@@ -54,7 +58,7 @@ export class ErpRealinearService {
     const va = (p: ParteRealinear) => aplicar && partes.includes(p);
     const saldos = await this.vacaciones.realinear(u.empresaId, compania, va('saldos'));
     const licencias = await this.permisos.realinear(u.empresaId, va('licencias'));
-    const dias = await this.asistencia.realinear(u.empresaId, compania, va('dias'));
+    const dias = await this.asistencia.realinear(u.empresaId, compania, va('dias'), reemplazarDias);
     const marcas = await this.marcas.realinear(u.empresaId, va('marcas'));
 
     const resumen = {
@@ -76,7 +80,7 @@ export class ErpRealinearService {
           accion: 'integracion.realinear',
           entidad: 'ajuste',
           entidadId: 'integracion.erpnext',
-          despues: JSON.parse(JSON.stringify({ compania, usuarioErp, partes, ...resumen })),
+          despues: JSON.parse(JSON.stringify({ compania, usuarioErp, partes, reemplazarDias, ...resumen })),
         },
       });
       this.log.log(`Realineado con el ERP: ${JSON.stringify(resumen)}`);

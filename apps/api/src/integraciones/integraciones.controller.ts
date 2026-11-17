@@ -195,8 +195,15 @@ export class IntegracionesController {
   @Post('realinear')
   @HttpCode(200)
   realinear(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
-    const { aplicar, partes } = parse(z.object({ aplicar: z.boolean().optional(), partes: z.array(z.enum(PARTES_REALINEAR)).min(1).optional() }), body);
-    return this.realineador.realinear(u, aplicar === true, partes);
+    const { aplicar, partes, reemplazarDias } = parse(
+      z.object({
+        aplicar: z.boolean().optional(),
+        partes: z.array(z.enum(PARTES_REALINEAR)).min(1).optional(),
+        reemplazarDias: z.boolean().optional(),
+      }),
+      body,
+    );
+    return this.realineador.realinear(u, aplicar === true, partes, reemplazarDias === true);
   }
 
   /** El ultimo control de la integracion (fase 6). */

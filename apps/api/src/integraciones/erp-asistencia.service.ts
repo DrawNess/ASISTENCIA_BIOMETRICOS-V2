@@ -452,8 +452,13 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
    * importar el nombre anotado. Contra eso el planificador de siempre dice que dia
    * hay que mandar, cual reemplazar y cual sobra. Con `aplicar` en falso solo lee y
    * devuelve lo que cambiaria.
+   *
+   * Un dia que esta en los dos lados con distinto contenido (otras horas, otra entrada)
+   * se deja como lo tiene el ERP, salvo que se pida `reemplazar`: la diferencia puede
+   * venir de que esta app tenga un horario o una marca distintos de los que tenia quien
+   * lo mando, y reescribir dias ya cerrados no se hace sin mirarlo. La lista los muestra.
    */
-  async realinear(empresaId: number, compania: string, aplicar: boolean) {
+  async realinear(empresaId: number, compania: string, aplicar: boolean, reemplazar = false) {
     return this.enExclusiva(async () => {
       const usuario = (this.usuarioErp ??= await this.erp.usuarioConectado());
       const [conLicencia, enErp, vinculos, guardadas] = await Promise.all([
@@ -527,16 +532,16 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
       // En que se diferencian los dias que se reemplazan: si casi todos fallan en lo mismo, es un formato y no el dia.
       const difieren = { estado: 0, entrada: 0, salida: 0, horas: 0, atraso: 0, salidaTemprana: 0 };
       const muestras: Array<{ que: string; persona: string; fecha: string; erp: Mandable | null; app: Mandable | null }> = [];
-      const porMes = new Map<string, { mandar: number; reemplazar: number; sobra: number; licenciaEnElErp: number }>();
-      const mes = (fecha: string, que: 'mandar' | 'reemplazar' | 'sobra' | 'licenciaEnElErp') => {
-        const m = porMes.get(fecha.slice(0, 7)) ?? { mandar: 0, reemplazar: 0, sobra: 0, licenciaEnElErp: 0 };
+      const porMes = new Map<string, { mandar: number; distinto: number; sobra: number; licenciaEnElErp: number }>();
+      const mes = (fecha: string, que: 'mandar' | 'distinto' | 'sobra' | 'licenciaEnElErp') => {
+        const m = porMes.get(fecha.slice(0, 7)) ?? { mandar: 0, distinto: 0, sobra: 0, licenciaEnElErp: 0 };
         m[que]++;
         porMes.set(fecha.slice(0, 7), m);
       };
       for (const d of crear) {
         const k = clave(d.erpEmpleado, d.fecha);
         const e = delErp.get(k)?.datos ?? null;
-        const que = seReemplaza.has(k) ? 'reemplazar' : 'mandar';
+        const que = seReemplaza.has(k) ? 'distinto' : 'mandar';
         mes(d.fecha, que);
         if (e) {
           const a = d.asistencia;
@@ -561,6 +566,9 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
         mes(f.fecha, 'sobra');
         if (muestras.filter((x) => x.que === 'sobra').length < 25) muestras.push({ que: 'sobra', persona: f.erpEmpleado, fecha: f.fecha, erp: delErp.get(k)?.datos ?? null, app: null });
       }
+      // Los distintos que se dejan como estan: se anotan con la huella de la app, para que
+      // el trabajador no los reemplace. Si el dia vuelve a cambiar en la app, ahi si se manda.
+      const distintos = new Set(crear.filter((d) => seReemplaza.has(clave(d.erpEmpleado, d.fecha))).map((d) => clave(d.erpEmpleado, d.fecha)));
       if (aplicar) {
         const filas: Prisma.ErpAsistenciaCreateManyInput[] = [...delErp.values()].map((p) => ({
           empresaId,
@@ -568,7 +576,7 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
           fecha: new Date(`${p.fecha}T00:00:00Z`),
           empleadoIds: deseados.get(clave(p.erpEmpleado, p.fecha))?.empleadoIds ?? [],
           erpAsistencia: p.erpAsistencia,
-          huella: p.huella,
+          huella: !reemplazar && distintos.has(clave(p.erpEmpleado, p.fecha)) ? deseados.get(clave(p.erpEmpleado, p.fecha))!.huella : p.huella,
           datos: p.datos as unknown as Prisma.InputJsonObject,
           estado: 'enviada',
         }));
@@ -594,7 +602,9 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
         enElErp: enErp.length,
         emparejadas: delErp.size,
         apuntabanAOtroDocumento: otroDocumento,
-        plan: { ...plan, porMandar: crear.length - plan.porCambiar },
+        plan: { ...plan, porMandar: crear.length - plan.porCambiar, porCambiar: reemplazar ? plan.porCambiar : 0 },
+        distintos: distintos.size,
+        conLosDistintos: reemplazar ? 'se reemplazan por lo de la app' : 'se dejan como están en el ERP',
         chocanConUnaLicenciaDelErp: chocan.length,
         difieren,
         porMes: [...porMes.entries()].sort().map(([m, v]) => ({ mes: m, ...v })),
