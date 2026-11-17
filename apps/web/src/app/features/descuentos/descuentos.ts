@@ -270,7 +270,13 @@ export class Descuentos implements OnInit {
     if (actual) await this.abrirHoras(actual);
   }
 
+  /** Con el ERP la sancion se ajusta alla (Nomina › Descuentos del mes): la app manda lo calculado. */
+  ajustaElErp(p: Persona): boolean {
+    return !!this.datos()?.conErp && !!p.erpEmpleado;
+  }
+
   abrirAjuste(p: Persona): void {
+    if (this.ajustaElErp(p)) return;
     this.ajuste()?.abrir(p);
   }
 

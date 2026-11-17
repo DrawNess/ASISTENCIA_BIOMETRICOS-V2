@@ -5978,3 +5978,34 @@ opción más de la integración, y que sin integración siga rigiendo lo de la a
   administra la app por variables de entorno.
 - **Pendiente:** llevarlo a producción (despliegue, lista en seco allá y recién entonces
   aplicar, con el sí del usuario).
+
+## ADR-122 · Lo que se controla en el ERP: ajustes de sanciones, horas con goce y control diario (2026-11-17)
+
+- **Contexto:** al revisar qué faltaba sincronizar antes de producción, el usuario pidió
+  que «la mayoría de cosas se controle» en el ERP, con la regla de siempre: todo se
+  registra en la app y se manda al ERP. Tres cambios, acordados con la sesión del ERP.
+- **1. La sanción del mes se ajusta en el ERP.** Con la integración prendida y la persona
+  vinculada, la app manda lo calculado (propuesta E8) y RR.HH. lo acuerda o lo ajusta en
+  RR.HH. › Nómina › Descuentos del mes del ERP. En la app ya no se puede ajustar a esa
+  persona (la API lo rechaza con el motivo y la pantalla no muestra el botón), y un ajuste
+  guardado antes deja de aplicarse. Sin ERP, el ajuste sigue en la app como siempre.
+  Caso que lo motivó: los descuentos de octubre de Guisela Yapiticona, ajustados a mano en
+  la app y nunca mandados; su boleta de octubre ya está confirmada. Cómo se descuenta un mes
+  ya confirmado lo decide el usuario con la sesión del ERP.
+- **2. Los permisos por horas con goce también viajan** (contrato E7 extendido por el ERP,
+  6bcbb80). Cada línea lleva `paid: true` y no suma en `hours`, que sigue siendo solo lo sin
+  goce, lo único que descuenta. El ERP las guarda en el mismo registro y Nómina las muestra
+  como «X h con goce». El motivo empieza con el tipo («Permiso con goce: …»). Si alguien
+  tiene solo horas con goce, igual se manda. Antes, el permiso por horas con goce no llegaba
+  al ERP de ninguna forma.
+- **3. El control diario ya no se manda.** El ERP lo lee directamente de la app con su llave
+  (`/integracion/reportes`), y el método `rrhh.attendance_days.integration_days` ya no existe
+  en el ERP desde el 09/11. Se quitó el apartado de Integraciones; la API rechaza prenderlo y
+  la casilla queda apagada aunque estuviera guardada prendida. En producción ya estaba
+  apagada.
+- **Ensayado (2026-11-17)** en 8083 con la copia de producción contra el ERP de pruebas, con
+  «Mandar a la planilla» de noviembre: la hora extra de Eduardo Pampa (E6), la hora sin goce
+  de Sherlyn Apaza y las 5,5 h con goce de Jhammil Calle (E7), más la propuesta E8 del mes.
+  La sesión del ERP lo comprobó en Nómina: los tres casos bien, la línea con goce no descuenta
+  y 0 errores. Los que no tienen haber básico en el ERP de pruebas se guardan sin montos
+  (`sin_estructura`).

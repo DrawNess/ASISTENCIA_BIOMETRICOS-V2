@@ -52,7 +52,8 @@ export async function leerAjusteErp(prisma: PrismaService, empresaId: number): P
     permisos: v.permisos === true,
     vacaciones: v.vacaciones === true,
     adelantos: v.adelantos === true,
-    diario: v.diario === true,
+    // Retirado el 2026-11-17: el ERP lee el control diario de la app con su llave (ADR-122).
+    diario: false,
     ajustes: v.ajustes === true,
   };
 }

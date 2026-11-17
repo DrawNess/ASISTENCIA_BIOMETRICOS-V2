@@ -300,7 +300,11 @@
     <div class="dc-bloque">
       <div class="dc-bloque-cab">
         <h3>Día por día</h3>
-        <button type="button" class="pm-lnk" (click)="abrirAjuste(p)"><i aria-hidden="true" class="pi pi-pencil"></i> Ajustar la sanción</button>
+        @if (ajustaElErp(p)) {
+          <span class="dc-nota" title="La app manda lo calculado; RR.HH. lo ajusta en el ERP">Se ajusta en el ERP: Nómina › Descuentos del mes</span>
+        } @else {
+          <button type="button" class="pm-lnk" (click)="abrirAjuste(p)"><i aria-hidden="true" class="pi pi-pencil"></i> Ajustar la sanción</button>
+        }
       </div>
       @if (s.dias.length) {
         <ul class="dc-lista">
@@ -400,7 +404,9 @@
   <ng-template #footer>
     <p-button label="Cerrar" severity="secondary" [text]="true" (onClick)="detalle.set(null)" />
     @if (detalle(); as p) {
-      <p-button label="Ajustar la sanción" icon="pi pi-pencil" [outlined]="true" (onClick)="abrirAjuste(p)" />
+      @if (!ajustaElErp(p)) {
+        <p-button label="Ajustar la sanción" icon="pi pi-pencil" [outlined]="true" (onClick)="abrirAjuste(p)" />
+      }
     }
   </ng-template>
 </p-dialog>

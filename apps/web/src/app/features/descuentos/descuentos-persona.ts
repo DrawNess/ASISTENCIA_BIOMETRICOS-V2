@@ -43,7 +43,11 @@ import {
           <div class="pf-cab-btns">
             <a class="pf-btn" [routerLink]="['/descuentos']" [queryParams]="{ mes: mes() }"><i class="pi pi-users"></i> El mes de todos</a>
             @if (persona(); as p) {
-              <button type="button" class="pf-btn pf-btn-primario" (click)="abrirAjuste(p)"><i class="pi pi-pencil"></i> Ajustar la sanción</button>
+              @if (datos()?.conErp && p.erpEmpleado) {
+                <span class="pf-btn" title="La app manda lo calculado; RR.HH. lo ajusta en el ERP">Se ajusta en el ERP</span>
+              } @else {
+                <button type="button" class="pf-btn pf-btn-primario" (click)="abrirAjuste(p)"><i class="pi pi-pencil"></i> Ajustar la sanción</button>
+              }
             }
           </div>
         </header>

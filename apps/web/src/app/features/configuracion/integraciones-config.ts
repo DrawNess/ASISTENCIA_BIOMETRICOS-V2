@@ -174,24 +174,6 @@ interface CuentaAjustesErp {
   permisosApp?: boolean;
 }
 
-/** GET /integraciones/erpnext/diario: el control diario (contrato E8, ADR-107). */
-interface DiarioErp {
-  enErp: number;
-  errores: number;
-  motivos: Array<{ motivo: string | null; cantidad: number }>;
-  plan: {
-    calculado: string;
-    desde: string;
-    hasta: string;
-    ultimaMarca: string | null;
-    recortado: boolean;
-    dias: number;
-    porMandar: number;
-    porCambiar: number;
-    porQuitar: number;
-  } | null;
-  trabajador: AsistenciaErp['trabajador'];
-}
 
 interface AsistenciaErp {
   enErp: number;
@@ -310,7 +292,6 @@ type Apartado =
   | 'conexion'
   | 'marcas'
   | 'dias'
-  | 'diario'
   | 'permisos'
   | 'saldos'
   | 'adelantos'
@@ -321,7 +302,7 @@ type Apartado =
   | 'llaves'
   | 'control';
 
-const APARTADOS: Apartado[] = ['conexion', 'marcas', 'dias', 'diario', 'permisos', 'saldos', 'adelantos', 'contacto', 'personas', 'datos', 'ajustes', 'llaves', 'control'];
+const APARTADOS: Apartado[] = ['conexion', 'marcas', 'dias', 'permisos', 'saldos', 'adelantos', 'contacto', 'personas', 'datos', 'ajustes', 'llaves', 'control'];
 
 /** El punto de la columna: verde al día, naranja para mirar, rojo con error, gris apagado. */
 type Punto = 'ok' | 'aviso' | 'mal' | 'off';
@@ -356,12 +337,6 @@ const COMO: Record<Exclude<Apartado, 'llaves'>, string[]> = {
     'Hoy no va: el día no terminó.',
     'Si un día cambia después (una marca tardía, un permiso aprobado), se anula en el ERP y se manda de nuevo.',
     '«Calcular» corre el motor y muestra cuántos días irían, sin mandar nada.',
-  ],
-  diario: [
-    'Lleva el horario, cada marca en su momento, el equipo o el celular (con la ubicación, las alertas, el comentario y la revisión), los atrasos y las horas.',
-    'Van también los días de descanso, feriado y permiso, y si el día es una compensación.',
-    'En el ERP se ve en RR.HH. → Asistencia → Control diario. No cambia la asistencia, los descuentos ni la planilla.',
-    'Va desde el primer día del mes anterior hasta ayer; lo de antes queda como se mandó.',
   ],
   permisos: [
     'El flujo y el saldo de vacaciones siguen en la app; el ERP marca esos días.',
@@ -513,13 +488,6 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
   });
   readonly ajustes = signal<AjustesErpResumen | null>(null);
   readonly cargandoAjustes = signal(false);
-  readonly diario = signal<DiarioErp | null>(null);
-  readonly cargandoDiario = signal(false);
-  private refrescoDiario: ReturnType<typeof setTimeout> | null = null;
-  readonly avanceDiario = computed(() => {
-    const t = this.diario()?.trabajador;
-    return t && t.total ? Math.min(100, Math.round((t.hechas / t.total) * 100)) : 0;
-  });
 
   /** Avance de las marcas: cuantas estan en el ERP de las que tienen que estar (0 a 100). */
   readonly avanceMarcas = computed(() => {
@@ -600,7 +568,6 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     }
     const m = this.marcas();
     const a = this.asistencia();
-    const d = this.diario();
     const pe = this.permisos();
     const va = this.vacaciones();
     const ad = this.enviosAdelantos();
@@ -626,7 +593,6 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
         items: [
           { id: 'marcas', nombre: 'Marcas', ...this.lineaEnvio(e.marcas, m, m ? m.porMandar + m.porBorrar : 0, m ? `${this.num(m.enviadas)} en el ERP · al día` : '') },
           { id: 'dias', nombre: 'Días calculados', ...this.lineaEnvio(e.asistencia, a, a?.plan ? a.plan.porMandar + a.plan.porCambiar + a.plan.porAnular : 0, a ? `${this.num(a.enErp)} días en el ERP` : '') },
-          { id: 'diario', nombre: 'Control diario', ...this.lineaEnvio(e.diario, d, d?.plan ? d.plan.porMandar + d.plan.porCambiar + d.plan.porQuitar : 0, d ? `${this.num(d.enErp)} días en el ERP` : '') },
           {
             id: 'permisos',
             nombre: 'Permisos y vacaciones',
@@ -729,7 +695,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     const err = this.errorConexion();
     if (err) return { titulo: 'El ERP no responde', detalle: `${this.frase(err)}. ${espera}` };
     if (!e.activa) return null;
-    const pausa = [this.marcas(), this.asistencia(), this.diario(), this.permisos(), this.vacaciones()]
+    const pausa = [this.marcas(), this.asistencia(), this.permisos(), this.vacaciones()]
       .map((x) => x?.trabajador)
       .find((t) => t?.pausaHasta);
     if (pausa?.pausaHasta) {
@@ -823,7 +789,6 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     if (this.refresco) clearTimeout(this.refresco);
     if (this.refrescoAsistencia) clearTimeout(this.refrescoAsistencia);
-    if (this.refrescoDiario) clearTimeout(this.refrescoDiario);
   }
 
   async cargar(): Promise<void> {
@@ -837,7 +802,6 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
           this.cargarEnvios(),
           this.cargarMarcas(),
           this.cargarAsistencia(),
-          this.cargarDiario(),
           this.cargarAjustes(),
           this.cargarPermisos(),
           this.cargarVacaciones(),
@@ -878,7 +842,6 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     permisos?: boolean;
     vacaciones?: boolean;
     adelantos?: boolean;
-    diario?: boolean;
     ajustes?: boolean;
   }): Promise<void> {
     this.guardando.set(true);
@@ -912,13 +875,6 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
           severity: 'success',
           summary: cambio.asistencia ? 'Días al ERP prendido' : 'Días al ERP apagado',
           detail: cambio.asistencia ? 'Se mandan los días calculados hasta ayer' : 'No se manda ni se anula nada en el ERP',
-        });
-      }
-      if (cambio.diario !== undefined) {
-        this.toast.add({
-          severity: 'success',
-          summary: cambio.diario ? 'Control diario al ERP prendido' : 'Control diario al ERP apagado',
-          detail: cambio.diario ? 'Va cada día con sus marcas, desde el mes anterior hasta ayer' : 'No se manda ni se quita nada en el ERP',
         });
       }
       // "Prender todo" de Solicitudes al ERP (ADR-065): un solo aviso, no tres.
@@ -958,7 +914,6 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
       if (cambio.vacaciones !== undefined || cambio.activa !== undefined) setTimeout(() => void this.cargarVacaciones(), 1500);
       if (cambio.marcas !== undefined || cambio.activa !== undefined) await this.cargarMarcas();
       if (cambio.asistencia !== undefined || cambio.activa !== undefined) await this.cargarAsistencia();
-      if (cambio.diario !== undefined || cambio.activa !== undefined) await this.cargarDiario();
       if (cambio.ajustes !== undefined) {
         this.toast.add({
           severity: 'success',
@@ -1243,46 +1198,6 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     }
   }
 
-  // ---------- control diario al ERP (E8, ADR-107) ----------
-
-  /** `calcular`: corre el motor ahora para ver cuantos dias irian (tarda unos segundos). */
-  async cargarDiario(calcular = false): Promise<void> {
-    if (this.refrescoDiario) clearTimeout(this.refrescoDiario);
-    this.cargandoDiario.set(true);
-    try {
-      const d = await this.api.get<DiarioErp>('/integraciones/erpnext/diario', calcular ? { calcular: 1 } : undefined);
-      this.diario.set(d);
-      if (d.trabajador.enCurso) this.refrescoDiario = setTimeout(() => void this.cargarDiario(), 5000);
-    } catch (e) {
-      this.error(e, 'No se pudo leer el estado del control diario');
-    } finally {
-      this.cargandoDiario.set(false);
-    }
-  }
-
-  async cambiarDiario(prender: boolean): Promise<void> {
-    if (!prender) {
-      void this.guardar({ diario: false });
-      return;
-    }
-    // Se calcula antes, para decir cuantos dias van.
-    await this.cargarDiario(true);
-    const p = this.diario()?.plan;
-    this.confirmar.confirm({
-      header: 'Mandar el control diario al ERP',
-      message: p
-        ? `Van ${this.num(p.porMandar + p.porCambiar)} días, del ${p.desde} al ${p.hasta}, cada uno con sus marcas. En el ERP se ven en RR.HH. → Asistencia → Control diario; la asistencia, los descuentos y la planilla no cambian. Después, cada día se manda al terminar, y de nuevo si cambia.`
-        : 'Se manda cada día con sus marcas, desde el primer día del mes anterior hasta ayer.',
-      acceptLabel: 'Mandar',
-      rejectLabel: 'Volver',
-      accept: async () => {
-        await this.guardar({ diario: true });
-        setTimeout(() => void this.cargarDiario(), 2000);
-      },
-      reject: () => this.estado.update((e) => (e ? { ...e } : e)),
-    });
-  }
-
   // ---------- ajustes de asistencia desde el ERP (ADR-116) ----------
 
   async cargarAjustes(): Promise<void> {
@@ -1321,16 +1236,6 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
       this.error(e, 'No se pudieron traer los ajustes');
     } finally {
       this.cargandoAjustes.set(false);
-    }
-  }
-
-  async reintentarDiario(): Promise<void> {
-    try {
-      const r = await this.api.post<{ reintentados: number }>('/integraciones/erpnext/diario/reintentar', {});
-      this.toast.add({ severity: 'success', summary: `${r.reintentados} ${r.reintentados === 1 ? 'día' : 'días'} otra vez en camino` });
-      setTimeout(() => void this.cargarDiario(), 2000);
-    } catch (e) {
-      this.error(e, 'No se pudo reintentar');
     }
   }
 

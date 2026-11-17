@@ -224,9 +224,15 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       permisos: input.permisos ?? previo.permisos,
       vacaciones: input.vacaciones ?? previo.vacaciones,
       adelantos: input.adelantos ?? previo.adelantos,
-      diario: input.diario ?? previo.diario,
+      // El control diario ya no se manda: el ERP lo lee de la app con su llave (2026-11-17).
+      diario: false,
       ajustes: input.ajustes ?? previo.ajustes,
     };
+    if (input.diario === true) {
+      throw new BadRequestException(
+        'El control diario ya no se manda: el ERP lo lee directamente de la app con su llave (RR.HH. → Asistencia → Control diario)',
+      );
+    }
     if (nuevo.activa && !this.erp.configurado) {
       throw new BadRequestException('Falta la direccion o la clave del ERP en el servidor');
     }

@@ -67,7 +67,14 @@ decisiones están en el ADR-061.
 2. **En la app, abre Descuentos** (menú de RRHH) y elige el mes.
    - "Solo con algo para descontar o revisar" deja a la vista lo que importa.
    - Toca a una persona para ver el detalle día por día.
-3. **Ajusta lo que haga falta** con "Ajustar": los días de atrasos o de
+3. **Con el ERP, el ajuste se hace en el ERP** (ADR-122, 2026-11-17). La app
+   manda lo calculado y RR.HH. lo acuerda o lo ajusta en RR.HH. › Nómina ›
+   Descuentos del mes del ERP: cambio por horas extra o días de vacación,
+   horas a recuperar, condonación o cuotas. En la app, a las personas que
+   están en el ERP ya no se les muestra «Ajustar la sanción» y un ajuste
+   guardado antes no se aplica.
+
+   **Sin ERP**, se ajusta en la app con "Ajustar": los días de atrasos o de
    inasistencias, de a medio día, con el motivo. Por ejemplo, una ausencia
    en el puesto con su memorándum, o una justificación. "Volver a lo
    calculado" deshace el ajuste.
@@ -92,6 +99,11 @@ decisiones están en el ADR-061.
    sin goce deja como mucho 4 h. Si la boleta restó otras horas, se avisa
    igual que con los días. Con un ERP sin esa parte, "Mandar" avisa "Este ERP
    todavía no recibe horas sin goce" y manda lo demás.
+
+   **Los permisos por horas con goce también viajan** (ADR-122), en el mismo
+   envío y marcados como con goce: el ERP los registra y no los descuenta. En
+   Nómina se ven como «5,5 h con goce», con el detalle del permiso. Así queda
+   registrado en el ERP todo permiso por horas, con o sin goce.
 5. **"Mandar a la planilla del ERP".** Va un descuento por persona y
    concepto, con fecha del último día del mes:
    - "Descuento por atrasos";

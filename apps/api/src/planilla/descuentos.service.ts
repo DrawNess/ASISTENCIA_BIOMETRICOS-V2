@@ -136,7 +136,7 @@ export class DescuentosService {
     // reglamento que trae la app. La escala es por minutos del mes, asi que rige una sola por mes.
     const reglasErp = (await ajustesVigentes(this.prisma, empresaId))?.reglas(ultimo) ?? null;
     const reglas: Partial<ReglasSancion> = reglasErp ? reglasSancionDeErp(reglasErp) : {};
-    const [reporte, fichas, vinculos, filas, sinGoce, horasSinGoce, adelantosMandados] = await Promise.all([
+    const [reporte, fichas, vinculos, filas, sinGoce, horasSinGoce, adelantosMandados, horasConGoce] = await Promise.all([
       this.reportes.construir(empresaId, desde, hasta),
       this.prisma.client.empleadoFicha.findMany({ where: { empleado: { empresaId: empresaId } }, select: { empleadoId: true, fechaIngreso: true, cargo: true } }),
       this.prisma.client.erpVinculo.findMany({ where: { empresaId: empresaId, erpEmpleado: { not: null } }, select: { empleadoId: true, erpEmpleado: true } }),
@@ -168,6 +168,18 @@ export class DescuentosService {
       this.prisma.client.descuentoMes.findMany({
         where: { empresaId: empresaId, concepto: 'adelanto', estado: 'enviado' },
         select: { adelantoId: true, mes: true, erpDocumento: true, enviado: true },
+      }),
+      // Los permisos por horas CON goce del mes: no descuentan, pero el ERP los registra (E7 con `paid`, 2026-11-17).
+      this.prisma.client.permiso.findMany({
+        where: {
+          empresaId: empresaId,
+          estado: 'aprobado',
+          tipo: { notIn: ['permiso_sin_goce', 'permiso'] },
+          horaDesde: { not: null },
+          fechaDesde: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${ultimo}T00:00:00Z`) },
+        },
+        select: { id: true, empleadoId: true, tipo: true, fechaDesde: true, horaDesde: true, horaHasta: true, minutos: true, motivo: true },
+        orderBy: [{ fechaDesde: 'asc' }, { id: 'asc' }],
       }),
     ]);
     // Los pagados por descontar, y los que ya se mandaron este mes (para seguir viendolos ya descontados).
@@ -277,9 +289,12 @@ export class DescuentosService {
               propuesta: !!f.huella?.startsWith('E8:'),
             }
           : null;
+      // Con el ERP, la sancion se ajusta alla (RR.HH. › Nomina › Descuentos del mes): la app manda lo
+      // calculado y un ajuste que se haya guardado aca antes no se aplica (2026-11-17).
+      const ajustaElErp = conErp && erpDe.has(e.empleadoId);
       const concepto = (c: Sancion, calculados: number) => {
         const f = fila(e.empleadoId, c);
-        const ajuste = f?.diasAjuste !== null && f?.diasAjuste !== undefined ? Number(f.diasAjuste) : null;
+        const ajuste = !ajustaElErp && f?.diasAjuste !== null && f?.diasAjuste !== undefined ? Number(f.diasAjuste) : null;
         return {
           calculados,
           ajuste,
@@ -289,7 +304,7 @@ export class DescuentosService {
       };
       const atrasos = concepto('atrasos', s.sancionAtrasos);
       const inasistencias = concepto('inasistencias', s.sancionInasistencias);
-      const motivo = fila(e.empleadoId, 'atrasos')?.motivoAjuste ?? fila(e.empleadoId, 'inasistencias')?.motivoAjuste ?? null;
+      const motivo = ajustaElErp ? null : (fila(e.empleadoId, 'atrasos')?.motivoAjuste ?? fila(e.empleadoId, 'inasistencias')?.motivoAjuste ?? null);
       const suyos = enElMes
         .filter((a) => a.empleadoId === e.empleadoId)
         .map((a) => {
@@ -367,6 +382,19 @@ export class DescuentosService {
           desde,
           ultimo,
         ),
+        lineasHorasConGoce: horasConGoce
+          .filter((p) => p.empleadoId === e.empleadoId)
+          .map(
+            (p): LineaHorasConGoce => ({
+              permisoId: p.id,
+              tipo: p.tipo,
+              fecha: p.fechaDesde.toISOString().slice(0, 10),
+              desde: p.horaDesde!,
+              hasta: p.horaHasta!,
+              horas: Math.round((p.minutos ?? 0) / 0.6) / 100,
+              motivo: p.motivo,
+            }),
+          ),
         horasSinGoceEnvio: envioDe(fila(e.empleadoId, 'horas_sin_goce')),
         boleta: boletaDe.get(erpDe.get(e.empleadoId) ?? '') ?? null,
       };
@@ -405,6 +433,15 @@ export class DescuentosService {
     await this.periodo(u.empresaId, mes);
     const e = await this.prisma.client.empleado.findFirst({ where: { id: empleadoId, empresaId: u.empresaId }, select: { id: true } });
     if (!e) throw new NotFoundException('Empleado no encontrado');
+    // Con el ERP la sancion se ajusta alla: la app manda lo calculado (2026-11-17, decision del usuario).
+    if (
+      (await erpActivo(this.prisma, u.empresaId)) &&
+      (await this.prisma.client.erpVinculo.count({ where: { empresaId: u.empresaId, empleadoId, erpEmpleado: { not: null } } }))
+    ) {
+      throw new BadRequestException(
+        'Con el ERP, la sanción se ajusta en el ERP (RR.HH. › Nómina › Descuentos del mes): la app manda lo calculado',
+      );
+    }
     for (const c of ['atrasos', 'inasistencias'] as Sancion[]) {
       const valor = c === 'atrasos' ? input.diasAtrasos : input.diasInasistencias;
       if (valor === undefined) continue;
@@ -644,15 +681,21 @@ export class DescuentosService {
       }
       // Permisos sin goce por horas (ADR-096, contrato E7): el mes entero de la persona, una linea
       // por permiso; la boleta cruza las horas con los dias sin goce y descuenta el basico.
+      // Las con goce van en el mismo envio con `paid: true`: el ERP las registra y no las descuenta.
       const lineas = p.lineasHorasSinGoce;
+      const conGoce = p.lineasHorasConGoce;
       const claveSinGoce = `${p.empleadoId}:${mes}:horas_sin_goce:`;
-      const huella = JSON.stringify(lineas.map((l) => [l.permisoId, l.fecha, l.desde, l.hasta, l.horas]));
+      const huella = JSON.stringify([
+        ...lineas.map((l) => [l.permisoId, l.fecha, l.desde, l.hasta, l.horas]),
+        ...conGoce.map((l) => [l.permisoId, l.fecha, l.desde, l.hasta, l.horas, 'con goce']),
+      ]);
+      const hayLineas = lineas.length > 0 || conGoce.length > 0;
       const previaSinGoce = await this.prisma.client.descuentoMes.findUnique({ where: { empresaId_clave: { empresaId: u.empresaId, clave: claveSinGoce } } });
       const mandadaSinGoce = previaSinGoce?.estado === 'enviado' ? (previaSinGoce.huella ?? '') : null;
       if (mandadaSinGoce !== null && mandadaSinGoce === huella) {
         r.iguales++;
         if (previaSinGoce!.ultimoError) await this.guardar(u, p.empleadoId, mes, 'horas_sin_goce', claveSinGoce, { ultimoError: null });
-      } else if (lineas.length > 0 || mandadaSinGoce !== null) {
+      } else if (hayLineas || mandadaSinGoce !== null) {
         const total = Math.round(lineas.reduce((t, l) => t + l.horas, 0) * 100) / 100;
         // Con la boleta confirmada el ERP no las toma: se descuentan a mano en la planilla siguiente.
         const fuera = async () => {
@@ -667,14 +710,25 @@ export class DescuentosService {
             const respuesta = await this.erp.mandarHorasSinGoce(anio, mesNumero, {
               [p.erpEmpleado]: {
                 hours: total,
-                lines: lineas.map((l) => ({
-                  date: l.fecha,
-                  from: l.desde,
-                  to: l.hasta,
-                  hours: l.horas,
-                  reason: l.motivo.trim().slice(0, 200),
-                  permit: String(l.permisoId),
-                })),
+                lines: [
+                  ...lineas.map((l) => ({
+                    date: l.fecha,
+                    from: l.desde,
+                    to: l.hasta,
+                    hours: l.horas,
+                    reason: l.motivo.trim().slice(0, 200),
+                    permit: String(l.permisoId),
+                  })),
+                  ...conGoce.map((l) => ({
+                    date: l.fecha,
+                    from: l.desde,
+                    to: l.hasta,
+                    hours: l.horas,
+                    reason: `${ETIQUETA_TIPO_CON_GOCE[l.tipo] ?? 'Con goce'}: ${l.motivo.trim()}`.slice(0, 200),
+                    permit: String(l.permisoId),
+                    paid: true,
+                  })),
+                ],
               },
             });
             if (!respuesta) {
@@ -683,7 +737,7 @@ export class DescuentosService {
             }
             if (respuesta[p.erpEmpleado] === 'boleta_confirmada') await fuera();
             else {
-              if (lineas.length) {
+              if (hayLineas) {
                 r.mandados++;
                 r.horasSinGoce++;
               } else r.anulados++;
@@ -695,7 +749,7 @@ export class DescuentosService {
               await this.guardar(u, p.empleadoId, mes, 'horas_sin_goce', claveSinGoce, {
                 enviado: total,
                 huella,
-                estado: lineas.length ? 'enviado' : 'anulado',
+                estado: hayLineas ? 'enviado' : 'anulado',
                 ultimoError: aviso,
                 enviadoEn: new Date(),
               });
@@ -940,6 +994,27 @@ function mensajeDeMandar(e: Error): string {
   }
   return e.message;
 }
+
+/** Un permiso por horas CON goce del mes: viaja con `paid: true`, el ERP lo registra y no lo descuenta. */
+interface LineaHorasConGoce {
+  permisoId: number;
+  tipo: string;
+  fecha: string;
+  desde: string;
+  hasta: string;
+  horas: number;
+  motivo: string;
+}
+
+/** Como se nombra cada tipo con goce en la linea que ve RR.HH. en la Nomina del ERP. */
+const ETIQUETA_TIPO_CON_GOCE: Record<string, string> = {
+  permiso_goce: 'Permiso con goce',
+  licencia_medica: 'Licencia médica',
+  vacacion: 'Vacación',
+  a_cuenta_vacacion: 'A cuenta de vacación',
+  compensacion: 'Compensación',
+  otro: 'Otro permiso',
+};
 
 /** Un permiso sin goce por horas del mes (ADR-096), como linea de la planilla. */
 interface LineaHorasSinGoce {

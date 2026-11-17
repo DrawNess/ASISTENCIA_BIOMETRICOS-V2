@@ -184,7 +184,8 @@ export type RespuestaHorasExtraErp = 'ok' | 'boleta_confirmada' | 'sin_estructur
  */
 export interface HorasSinGoceErp {
   hours: number;
-  lines: Array<{ date: string; from: string; to: string; hours: number; reason: string; permit: string }>;
+  /** `paid: true`: permiso por horas con goce; se registra en la planilla y no descuenta (no suma en `hours`). */
+  lines: Array<{ date: string; from: string; to: string; hours: number; reason: string; permit: string; paid?: boolean }>;
 }
 
 /**

@@ -20,7 +20,7 @@ paso a paso. Es la versión corta. El detalle está en:
 > | 2 · Datos de la persona | La app toma del ERP → Datos de la persona |
 > | 3 · Marcas al ERP | La app manda al ERP → Marcas |
 > | 4 · Días al ERP | La app manda al ERP → Días calculados |
-> | 4 · Control diario | La app manda al ERP → Control diario |
+> | 4 · Control diario | Retirado el 2026-11-17: el ERP lo lee de la app con su llave (ADR-122) |
 > | 4 · Ajustes de asistencia desde el ERP | La app toma del ERP → Ajustes de asistencia |
 > | 5 · Solicitudes al ERP | La app manda al ERP → Permisos y vacaciones, Saldos de vacaciones, Anticipos y préstamos |
 > | 6 · Envíos del contacto | La app manda al ERP → Contacto |
