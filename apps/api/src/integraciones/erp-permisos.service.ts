@@ -297,8 +297,9 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
           propuestas.push({ permisoId: d.permisoId, erpEmpleado: d.erpEmpleado, erpLicencia: doc.name, huella: huellaLicencia(l), estado: 'enviada' });
           tipoEnErp.set(d.permisoId, `${doc.leave_type}${doc.half_day ? ' (medio día)' : ''}`);
           if (actual?.erpLicencia !== doc.name) otroDocumento++;
-        } else if (actual && !actual.erpLicencia && (actual.estado === 'omitido' || actual.estado === 'fuera') && actual.huella === d.huella && actual.erpEmpleado === d.erpEmpleado) {
-          // Una decision que no depende del documento (todo dias libres, o la boleta ya confirmada): se conserva.
+        } else if (actual && !actual.erpLicencia && actual.huella === d.huella && actual.erpEmpleado === d.erpEmpleado) {
+          // Lo que no depende de un documento se conserva tal cual: todo dias libres, la boleta ya
+          // confirmada, o un rechazo del ERP, que queda hasta "Reintentar" como siempre.
           propuestas.push({ permisoId: d.permisoId, erpEmpleado: d.erpEmpleado, erpLicencia: null, huella: actual.huella, estado: actual.estado });
         }
       }
@@ -334,6 +335,7 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
         enElErp: enErp.length,
         delErpQueCreoLaApp: delErp.size,
         emparejadas: propuestas.filter((p) => p.erpLicencia).length,
+        sinDocumentoQueSeConservan: propuestas.filter((p) => !p.erpLicencia).map((p) => ({ permiso: p.permisoId, persona: p.erpEmpleado, estado: p.estado })),
         apuntabanAOtroDocumento: otroDocumento,
         plan,
         cambios,

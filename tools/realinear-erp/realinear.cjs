@@ -57,6 +57,7 @@ if (!path.relative(RAIZ, destino).startsWith('..')) { console.log('El informe no
   for (const c of s.cambios) console.log('   ', c.que, c.persona, c.nombre ?? '', c.documento ?? '', 'ERP', JSON.stringify(c.erp), '→ app', JSON.stringify(c.app), c.motivo ?? '');
   console.log(`licencias app ${li.enLaApp} | ERP ${li.enElErp} (de la app ${li.delErpQueCreoLaApp}) | emparejadas ${li.emparejadas} | apuntaban a otro documento ${li.apuntabanAOtroDocumento} | plan ${JSON.stringify(li.plan)}`);
   for (const c of li.cambios) console.log('   ', c.que, 'permiso', c.permiso, c.persona, c.desde, c.hasta, 'ERP', c.erp, '→ app', c.app);
+  for (const c of li.sinDocumentoQueSeConservan ?? []) console.log('    se conserva sin documento: permiso', c.permiso, c.persona, '(' + c.estado + ')');
   console.log(`días      guardados ${d.enLaApp} | ERP ${d.enElErp} | emparejados ${d.emparejadas} | apuntaban a otro documento ${d.apuntabanAOtroDocumento}`);
   console.log('    plan', JSON.stringify({ ...d.plan, omitidos: undefined }), '| difieren en', JSON.stringify(d.difieren));
   console.log('    distintos en los dos lados:', d.distintos, '→', d.conLosDistintos, '(--reemplazar-dias para reescribirlos)');
