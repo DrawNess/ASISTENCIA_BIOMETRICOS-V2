@@ -475,7 +475,15 @@ export class ErpVacacionesService implements OnModuleInit, OnModuleDestroy {
         ]);
         this.estado.pausaHasta = null;
       }
+      // Asignaciones de la app que sobran: otra de la misma persona, o de alguien que ya no tiene saldo en la app.
+      const usadas = new Set(propuestas.map((p) => p.erpAsignacion));
+      const quiereAnular = new Set(acciones.filter((a) => a.tipo === 'anular').map((a) => (a.tipo === 'anular' ? a.f.erpAsignacion : null)));
+      const sobrantes = [...delErp.values()]
+        .flat()
+        .filter((x) => !usadas.has(x.name) && !quiereAnular.has(x.name))
+        .map((x) => ({ nombre: x.name, persona: x.employee, desde: x.from_date, dias: Number(x.new_leaves_allocated) }));
       return {
+        sobrantes,
         enLaApp: actuales.length,
         enElErp: enErp.length,
         delErpCargadasAMano: ajenas,
@@ -485,6 +493,43 @@ export class ErpVacacionesService implements OnModuleInit, OnModuleDestroy {
         plan,
         cambios,
       };
+    } finally {
+      this.enCurso = false;
+    }
+  }
+
+  /** Anula en el ERP las asignaciones de "Vacación" que se decidio quitar (ADR-121): solo las de la app. */
+  async anularSobrantes(empresaId: number, nombres: string[]) {
+    const r = { anuladas: 0, saltadas: [] as Array<{ nombre: string; motivo: string }> };
+    if (!nombres.length) return r;
+    if (this.enCurso) throw new ConflictException('Los saldos de vacaciones se están mandando ahora: prueba en un momento');
+    this.enCurso = true;
+    try {
+      const usuario = (this.usuarioErp ??= await this.erp.usuarioConectado());
+      const anotadas = new Set(
+        (await this.prisma.client.erpVacacion.findMany({ where: { empresaId, erpAsignacion: { in: nombres } }, select: { erpAsignacion: true } })).map((x) => x.erpAsignacion),
+      );
+      const docs = await this.erp.lista<{ name: string; employee: string; owner: string; docstatus: number }>(
+        'Leave Allocation',
+        ['name', 'employee', 'owner', 'docstatus'],
+        [['name', 'in', nombres]],
+        nombres.length,
+      );
+      for (const nombre of nombres) {
+        const x = docs.find((d) => d.name === nombre);
+        if (!x || x.docstatus === 2) r.saltadas.push({ nombre, motivo: 'ya no está vigente en el ERP' });
+        else if (x.owner !== usuario) r.saltadas.push({ nombre, motivo: 'no la creó la app: no se toca' });
+        else if (anotadas.has(nombre)) r.saltadas.push({ nombre, motivo: 'la app la tiene anotada' });
+        else {
+          try {
+            await this.erp.anular('Leave Allocation', x.name, x.employee);
+            r.anuladas++;
+          } catch (e) {
+            r.saltadas.push({ nombre, motivo: limpiar((e as Error).message) });
+          }
+        }
+      }
+      return r;
     } finally {
       this.enCurso = false;
     }

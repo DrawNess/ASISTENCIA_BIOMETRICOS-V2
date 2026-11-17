@@ -195,15 +195,23 @@ export class IntegracionesController {
   @Post('realinear')
   @HttpCode(200)
   realinear(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
-    const { aplicar, partes, reemplazarDias } = parse(
+    const { aplicar, partes, reemplazarDias, decisiones } = parse(
       z.object({
         aplicar: z.boolean().optional(),
         partes: z.array(z.enum(PARTES_REALINEAR)).min(1).optional(),
-        reemplazarDias: z.boolean().optional(),
+        // true = todos los dias distintos toman lo de la app; o la lista de los elegidos ('HR-EMP-…|AAAA-MM-DD').
+        reemplazarDias: z.union([z.boolean(), z.array(z.string().regex(/^[^|]+\|\d{4}-\d{2}-\d{2}$/)).max(50000)]).optional(),
+        decisiones: z
+          .object({
+            marcas: z.object({ borrar: z.array(z.string().trim().min(1).max(140)).max(50000).optional(), traer: z.array(z.string().trim().min(1).max(140)).max(50000).optional() }).optional(),
+            licencias: z.object({ anular: z.array(z.string().trim().min(1).max(140)).max(50000).optional() }).optional(),
+            saldos: z.object({ anular: z.array(z.string().trim().min(1).max(140)).max(50000).optional() }).optional(),
+          })
+          .optional(),
       }),
       body,
     );
-    return this.realineador.realinear(u, aplicar === true, partes, reemplazarDias === true);
+    return this.realineador.realinear(u, aplicar === true, partes, reemplazarDias ?? false, decisiones ?? {});
   }
 
   /** El ultimo control de la integracion (fase 6). */

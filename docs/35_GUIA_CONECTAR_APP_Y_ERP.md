@@ -237,7 +237,9 @@ mismos nombres pasan a ser de otras personas.
      la llave de pruebas. Si no, al escribir credenciales el ERP de pruebas
      leería la app de producción.
   3. **No tocar «Reintentar»** en ningún apartado de la app.
-  4. **Sacar la lista en seco** de la realineación (ADR-121). No escribe nada:
+  4. **Sacar la lista en seco** de la realineación (ADR-121). No escribe nada. Desde la
+     pantalla: Configuración → Integraciones → Revisión → **Diferencias con el ERP** →
+     «Buscar diferencias». O desde la terminal:
 
      ```bash
      node tools/realinear-erp/realinear.cjs http://127.0.0.1:8085 ~/Documents/APP-ASISTENCIA/integracion/realinear
@@ -248,7 +250,10 @@ mismos nombres pasan a ser de otras personas.
   5. **Mirar la lista** con quien mantiene el ERP. Atención a los días que
      «chocan con una licencia del ERP»: son permisos que ese ERP tiene y la app
      no; no se pisan.
-  6. **Aplicar**, todo o por partes:
+  6. **Decidir y aplicar.** En la pantalla, para lo que el ERP tiene y la app no, elegir
+     por cada cosa «Dejar en el ERP», «Borrar del ERP» o, si es una marca, «Traer a la
+     app»; para los días distintos, «Lo del ERP» o «Lo de la app». Después «Aplicar».
+     Desde la terminal se aplica todo o por partes, sin esas decisiones:
 
      ```bash
      node tools/realinear-erp/realinear.cjs http://127.0.0.1:8085 ~/Documents/APP-ASISTENCIA/integracion/realinear --aplicar --solo saldos,marcas

@@ -11,6 +11,7 @@ import { SelectModule } from 'primeng/select';
 import { ApiService } from '../../core/api.service';
 import { AjustesErpService } from '../../core/ajustes-erp.service';
 import { LlavesIntegracion } from './llaves-integracion';
+import { DiferenciasErp } from './diferencias-erp';
 import { ApartadoIntegracion } from './apartado-integracion';
 import { Interruptor } from './interruptor';
 
@@ -300,9 +301,10 @@ type Apartado =
   | 'datos'
   | 'ajustes'
   | 'llaves'
-  | 'control';
+  | 'control'
+  | 'diferencias';
 
-const APARTADOS: Apartado[] = ['conexion', 'marcas', 'dias', 'permisos', 'saldos', 'adelantos', 'contacto', 'personas', 'datos', 'ajustes', 'llaves', 'control'];
+const APARTADOS: Apartado[] = ['conexion', 'marcas', 'dias', 'permisos', 'saldos', 'adelantos', 'contacto', 'personas', 'datos', 'ajustes', 'llaves', 'control', 'diferencias'];
 
 /** El punto de la columna: verde al día, naranja para mirar, rojo con error, gris apagado. */
 type Punto = 'ok' | 'aviso' | 'mal' | 'off';
@@ -320,7 +322,7 @@ interface GrupoNav {
 }
 
 /** "Cómo funciona" de cada apartado, en frases cortas al costado. */
-const COMO: Record<Exclude<Apartado, 'llaves'>, string[]> = {
+const COMO: Record<Exclude<Apartado, 'llaves' | 'diferencias'>, string[]> = {
   conexion: [
     'Apagada, la app no llama al ERP y funciona sola.',
     'Prendida, lo que vino del ERP queda con candado en las fichas y se cambia allá.',
@@ -387,7 +389,7 @@ const COMO: Record<Exclude<Apartado, 'llaves'>, string[]> = {
   ],
 };
 
-type Filtro = 'pendientes' | 'activas' | 'vinculadas' | 'ignoradas' | 'inactivas' | 'todas';
+type Filtro = 'pendientes' | 'conMarcas' | 'activas' | 'vinculadas' | 'ignoradas' | 'inactivas' | 'todas';
 
 const FILTROS: Array<{ label: string; value: Filtro }> = [
   { label: 'Activas sin vincular', value: 'pendientes' },
@@ -395,6 +397,7 @@ const FILTROS: Array<{ label: string; value: Filtro }> = [
   { label: 'Vinculadas', value: 'vinculadas' },
   { label: 'No van al ERP', value: 'ignoradas' },
   { label: 'Inactivas', value: 'inactivas' },
+  { label: 'Con marcas, sin persona del ERP', value: 'conMarcas' },
   { label: 'Todas', value: 'todas' },
 ];
 
@@ -426,7 +429,7 @@ const CAMPOS_ERP: Record<string, string> = {
  */
 @Component({
   selector: 'app-integraciones-config',
-  imports: [DatePipe, NgTemplateOutlet, FormsModule, ConfirmDialog, ButtonModule, SelectModule, LlavesIntegracion, ApartadoIntegracion, Interruptor],
+  imports: [DatePipe, NgTemplateOutlet, FormsModule, ConfirmDialog, ButtonModule, SelectModule, LlavesIntegracion, ApartadoIntegracion, Interruptor, DiferenciasErp],
   providers: [ConfirmationService],
   templateUrl: './integraciones-config.html',
 })
@@ -517,6 +520,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
       if (f === 'vinculadas') return x.vinculo?.estado === 'vinculada';
       if (f === 'ignoradas') return x.vinculo?.estado === 'ignorada';
       if (f === 'inactivas') return !x.activo;
+      if (f === 'conMarcas') return !x.vinculo && x.marcas > 0;
       return true;
     });
   });
@@ -650,10 +654,27 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
             linea: !c ? 'Todavía no corrió' : `${c.ok ? 'Todo coincide' : 'Hay diferencias'} · ${this.fechaHora(c.cuando)}`,
             estado: !c ? 'off' : c.ok ? 'ok' : 'aviso',
           },
+          {
+            id: 'diferencias',
+            nombre: 'Diferencias con el ERP',
+            linea: this.fichasSinErp().fichas ? `${this.num(this.fichasSinErp().fichas)} fichas con marcas sin persona del ERP` : 'Qué tomar y qué borrar',
+            estado: this.fichasSinErp().fichas ? 'aviso' : 'off',
+          },
         ],
       },
     ];
   });
+
+  /** Fichas con marcas y sin persona del ERP (de gente que no esta en el ERP, viejas o de prueba): sus marcas no van. */
+  readonly fichasSinErp = computed(() => {
+    const f = (this.personas()?.fichas ?? []).filter((x) => !x.vinculo && x.marcas > 0);
+    return { fichas: f.length, marcas: f.reduce((n, x) => n + x.marcas, 0) };
+  });
+
+  verFichasSinErp(): void {
+    this.filtro.set('conMarcas');
+    this.irA('personas');
+  }
 
   /** Las fichas que piden atención: activas y todavía sin emparejar (las inactivas sin vincular no molestan). */
   readonly activasSinVincular = computed(() => (this.personas()?.fichas ?? []).filter((f) => f.activo && !f.vinculo).length);

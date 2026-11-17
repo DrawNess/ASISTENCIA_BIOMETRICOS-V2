@@ -82,5 +82,9 @@ if (!path.relative(RAIZ, destino).startsWith('..')) { console.log('El informe no
   console.log('    chocan con una licencia del ERP que la app no conoce (no se mandan):', d.chocanConUnaLicenciaDelErp);
   for (const x of d.porMes) console.log('   ', x.mes, 'mandar', x.mandar, '| distinto', x.distinto, '| sobra', x.sobra, '| licencia en el ERP', x.licenciaEnElErp);
   console.log(`marcas    app ${m.enLaApp} | ERP ${m.enElErp} | ya están ${m.yaEstanEnElErp} | por mandar ${m.porMandar} (${m.primeraPorMandar} … ${m.ultimaPorMandar}) | del ERP que la app no tiene ${m.delErpQueLaAppNoTiene}`);
+  const mio = (m.sobrantes ?? []).filter((x) => x.deLaApp);
+  console.log(`lo que el ERP tiene y la app no (creado por la app): ${mio.length} marcas, ${(li.sobrantes ?? []).length} licencias, ${(s.sobrantes ?? []).length} asignaciones · se decide en Integraciones → Diferencias con el ERP`);
+  for (const x of mio.slice(0, 10)) console.log('   ', x.nombre, x.persona, x.personaNombre ?? '', x.hora, x.equipo ?? '');
+  if (cuerpo.decidido) console.log('decidido:', JSON.stringify({ marcas: { borradas: cuerpo.decidido.marcas.borradas, traidas: cuerpo.decidido.marcas.traidas }, licencias: cuerpo.decidido.licencias.anuladas, saldos: cuerpo.decidido.saldos.anuladas }));
   console.log('informe completo:', archivo);
 })().catch((e) => { console.log('FALLÓ:', e.message); process.exit(1); });

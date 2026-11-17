@@ -812,7 +812,9 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
           where: { empleadoId: v.empleadoId },
           data: { camposErp, datosTraidos: new Date() },
         });
-      });
+        // Con el motor calculando a la vez (los dias al ERP corren cada 5 minutos) el servidor puede
+        // tardar en volver a esta transaccion: los 5 s de fabrica no alcanzaron el 2026-11-17.
+      }, { timeout: 60_000, maxWait: 15_000 });
       const cambiaCargo = !!cargo && cambios.some((c) => c.campo === 'cargo' && c.regla === 'erp');
       if (cambiaCargo) {
         await this.areas.asignarCargo(u.empresaId, u.id, v.empleadoId, cargo, { desdeErp: true });

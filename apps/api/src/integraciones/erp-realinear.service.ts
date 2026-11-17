@@ -10,6 +10,13 @@ import { ErpPermisosService } from './erp-permisos.service';
 import { ErpVacacionesService } from './erp-vacaciones.service';
 
 export const PARTES_REALINEAR = ['saldos', 'licencias', 'dias', 'marcas'] as const;
+
+/** Lo que se decidio hacer con lo que el ERP tiene y la app no (los nombres de los documentos del ERP). */
+export interface DecisionesRealinear {
+  marcas?: { borrar?: string[]; traer?: string[] };
+  licencias?: { anular?: string[] };
+  saldos?: { anular?: string[] };
+}
 export type ParteRealinear = (typeof PARTES_REALINEAR)[number];
 
 /**
@@ -48,7 +55,13 @@ export class ErpRealinearService {
    * `reemplazarDias`: los dias que estan en los dos lados con distinto contenido se
    * reescriben con lo de la app; si no, quedan como los tiene el ERP.
    */
-  async realinear(u: UsuarioSesion, aplicar: boolean, partes: readonly ParteRealinear[] = PARTES_REALINEAR, reemplazarDias = false) {
+  async realinear(
+    u: UsuarioSesion,
+    aplicar: boolean,
+    partes: readonly ParteRealinear[] = PARTES_REALINEAR,
+    reemplazarDias: boolean | string[] = false,
+    decisiones: DecisionesRealinear = {},
+  ) {
     if (!erpConfigurado()) throw new ServiceUnavailableException('El ERP no está configurado en el servidor');
     const a = await leerAjusteErp(this.prisma, u.empresaId);
     const compania = a.compania || config.erp.compania;
@@ -58,8 +71,26 @@ export class ErpRealinearService {
     const va = (p: ParteRealinear) => aplicar && partes.includes(p);
     const saldos = await this.vacaciones.realinear(u.empresaId, compania, va('saldos'));
     const licencias = await this.permisos.realinear(u.empresaId, va('licencias'));
-    const dias = await this.asistencia.realinear(u.empresaId, compania, va('dias'), reemplazarDias);
+    const dias = await this.asistencia.realinear(
+      u.empresaId,
+      compania,
+      va('dias'),
+      Array.isArray(reemplazarDias) ? new Set(reemplazarDias) : reemplazarDias,
+    );
     const marcas = await this.marcas.realinear(u.empresaId, va('marcas'));
+
+    // Lo que el ERP tiene y la app no: se hace solo lo que se eligio, y solo con lo que creo la app.
+    const decidido = {
+      marcas: { borradas: 0, traidas: 0, saltadas: [] as Array<{ nombre: string; motivo: string }> },
+      licencias: { anuladas: 0, saltadas: [] as Array<{ nombre: string; motivo: string }> },
+      saldos: { anuladas: 0, saltadas: [] as Array<{ nombre: string; motivo: string }> },
+    };
+    if (aplicar) {
+      const m = decisiones.marcas ?? {};
+      if (m.borrar?.length || m.traer?.length) decidido.marcas = await this.marcas.resolverSobrantes(u.empresaId, u.id, { borrar: m.borrar ?? [], traer: m.traer ?? [] });
+      if (decisiones.licencias?.anular?.length) decidido.licencias = await this.permisos.anularSobrantes(u.empresaId, decisiones.licencias.anular);
+      if (decisiones.saldos?.anular?.length) decidido.saldos = await this.vacaciones.anularSobrantes(u.empresaId, decisiones.saldos.anular);
+    }
 
     const resumen = {
       saldos: { emparejadas: saldos.emparejadas, ...saldos.plan },
@@ -80,7 +111,21 @@ export class ErpRealinearService {
           accion: 'integracion.realinear',
           entidad: 'ajuste',
           entidadId: 'integracion.erpnext',
-          despues: JSON.parse(JSON.stringify({ compania, usuarioErp, partes, reemplazarDias, ...resumen })),
+          despues: JSON.parse(
+            JSON.stringify({
+              compania,
+              usuarioErp,
+              partes,
+              reemplazarDias,
+              ...resumen,
+              decidido: {
+                marcasBorradas: decidido.marcas.borradas,
+                marcasTraidas: decidido.marcas.traidas,
+                licenciasAnuladas: decidido.licencias.anuladas,
+                asignacionesAnuladas: decidido.saldos.anuladas,
+              },
+            }),
+          ),
         },
       });
       this.log.log(`Realineado con el ERP: ${JSON.stringify(resumen)}`);
@@ -95,6 +140,7 @@ export class ErpRealinearService {
       licencias,
       dias,
       marcas,
+      decidido,
     };
   }
 }

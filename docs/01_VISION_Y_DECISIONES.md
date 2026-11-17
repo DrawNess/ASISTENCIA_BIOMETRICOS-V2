@@ -5976,6 +5976,26 @@ opción más de la integración, y que sin integración siga rigiendo lo de la a
   los tropiezos de los ensayos están en `23_ERPNEXT_PRODUCCION.md`, Fase 13.
 - **Para producción** el mismo programa corre con `--produccion` y la cuenta de quien
   administra la app por variables de entorno.
+- **La pantalla para decidir qué tomar y qué borrar (2026-11-17, pedido del usuario).**
+  Configuración → Integraciones → Revisión → «Diferencias con el ERP». «Buscar diferencias»
+  corre la lista en seco y la muestra; «Aplicar» la aplica con lo que se eligió:
+  - **Lo que el ERP tiene y la app no** (marcas, licencias y asignaciones de vacación que
+    creó la cuenta de la app y la app ya no tiene, por ejemplo una marca de prueba borrada de
+    la app): «Dejar en el ERP» (lo que viene elegido), «Borrar/Anular en el ERP» o, para las
+    marcas, «Traer a la app», que la crea como marca a mano anotada como ya enviada. Lo que
+    no creó la cuenta de la app no se ofrece ni se toca. Antes de cada borrado se comprueba
+    que el documento siga siendo de esa persona.
+  - **Los días distintos:** «Lo del ERP» (lo que viene elegido) o «Lo de la app», uno por uno
+    o todos.
+  - **Informa** los días con una licencia del ERP que la app no conoce (no se tocan) y las
+    fichas con marcas que no tienen persona del ERP, con un botón que lleva a Personas
+    filtrado por «Con marcas, sin persona del ERP».
+  - Lo que se decidió queda en la auditoría (`integracion.realinear`, con `decidido`).
+- **Fichas viejas vinculadas (ensayo del 2026-11-17).** Ocho fichas inactivas de gente que
+  está en el ERP (Yovaldo Melgarejo, Soledad Ramírez, Elmer Rodríguez, Joan Apaza, Luis
+  Quispe con dos, Gonzalo Limachi y Guadalupe Aguilar) se vincularon en 8083: sus 3.161
+  marcas entraron al ERP de pruebas sin errores, también las de las dos personas de baja.
+  Solo van marcas: los días se siguen calculando con la ficha activa.
 - **Pendiente:** llevarlo a producción (despliegue, lista en seco allá y recién entonces
   aplicar, con el sí del usuario).
 

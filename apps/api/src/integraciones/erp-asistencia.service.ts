@@ -458,7 +458,7 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
    * venir de que esta app tenga un horario o una marca distintos de los que tenia quien
    * lo mando, y reescribir dias ya cerrados no se hace sin mirarlo. La lista los muestra.
    */
-  async realinear(empresaId: number, compania: string, aplicar: boolean, reemplazar = false) {
+  async realinear(empresaId: number, compania: string, aplicar: boolean, reemplazar: boolean | ReadonlySet<string> = false) {
     return this.enExclusiva(async () => {
       const usuario = (this.usuarioErp ??= await this.erp.usuarioConectado());
       const [conLicencia, enErp, vinculos, guardadas] = await Promise.all([
@@ -569,6 +569,8 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
       // Los distintos que se dejan como estan: se anotan con la huella de la app, para que
       // el trabajador no los reemplace. Si el dia vuelve a cambiar en la app, ahi si se manda.
       const distintos = new Set(crear.filter((d) => seReemplaza.has(clave(d.erpEmpleado, d.fecha))).map((d) => clave(d.erpEmpleado, d.fecha)));
+      // `reemplazar`: todos los distintos, o solo los elegidos (persona|fecha), toman lo de la app.
+      const tomaLaApp = (k: string) => reemplazar === true || (reemplazar instanceof Set && reemplazar.has(k));
       if (aplicar) {
         const filas: Prisma.ErpAsistenciaCreateManyInput[] = [...delErp.values()].map((p) => ({
           empresaId,
@@ -576,7 +578,7 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
           fecha: new Date(`${p.fecha}T00:00:00Z`),
           empleadoIds: deseados.get(clave(p.erpEmpleado, p.fecha))?.empleadoIds ?? [],
           erpAsistencia: p.erpAsistencia,
-          huella: !reemplazar && distintos.has(clave(p.erpEmpleado, p.fecha)) ? deseados.get(clave(p.erpEmpleado, p.fecha))!.huella : p.huella,
+          huella: distintos.has(clave(p.erpEmpleado, p.fecha)) && !tomaLaApp(clave(p.erpEmpleado, p.fecha)) ? deseados.get(clave(p.erpEmpleado, p.fecha))!.huella : p.huella,
           datos: p.datos as unknown as Prisma.InputJsonObject,
           estado: 'enviada',
         }));
@@ -602,9 +604,15 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
         enElErp: enErp.length,
         emparejadas: delErp.size,
         apuntabanAOtroDocumento: otroDocumento,
-        plan: { ...plan, porMandar: crear.length - plan.porCambiar, porCambiar: reemplazar ? plan.porCambiar : 0 },
+        plan: { ...plan, porMandar: crear.length - plan.porCambiar, porCambiar: [...distintos].filter(tomaLaApp).length },
         distintos: distintos.size,
-        conLosDistintos: reemplazar ? 'se reemplazan por lo de la app' : 'se dejan como están en el ERP',
+        conLosDistintos:
+          reemplazar === true ? 'se reemplazan por lo de la app' : reemplazar instanceof Set && reemplazar.size ? 'los elegidos se reemplazan por lo de la app' : 'se dejan como están en el ERP',
+        distintosLista: [...distintos].map((k) => {
+          const d = deseados.get(k)!;
+          return { clave: k, persona: d.erpEmpleado, fecha: d.fecha, erp: delErp.get(k)?.datos ?? null, app: d.asistencia, tomaLaApp: tomaLaApp(k) };
+        }),
+        conLicenciaEnElErp: chocan.map((d) => ({ persona: d.erpEmpleado, fecha: d.fecha, licencia: licenciaDe.get(clave(d.erpEmpleado, d.fecha)) ?? null })),
         chocanConUnaLicenciaDelErp: chocan.length,
         difieren,
         porMes: [...porMes.entries()].sort().map(([m, v]) => ({ mes: m, ...v })),

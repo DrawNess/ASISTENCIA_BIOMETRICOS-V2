@@ -1140,6 +1140,11 @@
             <app-llaves-integracion (cambio)="cargarLlaves()" />
           }
 
+          <!-- ============ Diferencias con el ERP: qué tomar y qué borrar (ADR-121) ============ -->
+          @case ('diferencias') {
+            <app-diferencias-erp [fichasSinErp]="fichasSinErp()" (verFichas)="verFichasSinErp()" />
+          }
+
           <!-- ============ Control de cada noche (fase 6) ============ -->
           @case ('control') {
             <app-apartado-integracion

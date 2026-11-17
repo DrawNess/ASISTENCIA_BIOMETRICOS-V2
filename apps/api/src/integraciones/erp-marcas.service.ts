@@ -1,4 +1,5 @@
 import { ConflictException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { TZDate } from '@date-fns/tz';
 import { equipoParaErp, horaParaErp } from '@asistencia/domain';
 import { Prisma } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
@@ -228,8 +229,12 @@ export class ErpMarcasService implements OnModuleInit, OnModuleDestroy {
     try {
       const empresa = await this.prisma.client.empresa.findUnique({ where: { id: empresaId }, select: { timezone: true } });
       const zona = empresa?.timezone ?? 'America/La_Paz';
-      const [enErp, marcas, guardadas] = await Promise.all([
-        this.erp.todos<{ name: string; employee: string; time: string }>('Employee Checkin', ['name', 'employee', 'time']),
+      const [usuario, enErp, marcas, guardadas] = await Promise.all([
+        this.erp.usuarioConectado(),
+        this.erp.todos<{ name: string; employee: string; employee_name: string | null; time: string; device_id: string | null; owner: string }>(
+          'Employee Checkin',
+          ['name', 'employee', 'employee_name', 'time', 'device_id', 'owner'],
+        ),
         this.prisma.client.$queryRaw<Array<{ id: number; empleado_id: number; erp_empleado: string; punch_time: Date; erp_checkin: string | null }>>(Prisma.sql`
           SELECT m.id, m.empleado_id, v.erp_empleado, m.punch_time, x.erp_checkin
           FROM marcacion m
@@ -280,7 +285,127 @@ export class ErpMarcasService implements OnModuleInit, OnModuleDestroy {
         ultimaPorMandar: ultima,
         porMandarPorMes: [...porMes.entries()].sort().map(([mes, cuantas]) => ({ mes, cuantas })),
         delErpQueLaAppNoTiene: enErp.length - usadas.size,
+        // Lo que el ERP tiene y la app no: si lo creo la cuenta de la app, se puede decidir (borrar o traer).
+        sobrantes: enErp
+          .filter((x) => !usadas.has(x.name))
+          .map((x) => ({
+            nombre: x.name,
+            persona: x.employee,
+            personaNombre: x.employee_name,
+            hora: String(x.time).slice(0, 19),
+            equipo: x.device_id,
+            deLaApp: x.owner === usuario,
+          })),
       };
+    } finally {
+      this.enCurso = false;
+    }
+  }
+
+  /**
+   * Lo que se decidio de las marcas que el ERP tiene y la app no (ADR-121): borrarlas del ERP, o
+   * traerlas a la app como marca a mano anotada como ya enviada. Solo las que creo la cuenta de la
+   * app y la app no tiene anotadas; las demas se saltan con el motivo.
+   */
+  async resolverSobrantes(empresaId: number, usuarioId: number, d: { borrar: string[]; traer: string[] }) {
+    if (this.enCurso) throw new ConflictException('Las marcas se están mandando ahora: prueba en un momento');
+    this.enCurso = true;
+    const r = { borradas: 0, traidas: 0, saltadas: [] as Array<{ nombre: string; motivo: string }> };
+    try {
+      const nombres = [...new Set([...d.borrar, ...d.traer])];
+      if (!nombres.length) return r;
+      const [usuario, empresa, anotadas] = await Promise.all([
+        this.erp.usuarioConectado(),
+        this.prisma.client.empresa.findUnique({ where: { id: empresaId }, select: { timezone: true } }),
+        this.prisma.client.erpMarca.findMany({ where: { empresaId, erpCheckin: { in: nombres } }, select: { erpCheckin: true } }),
+      ]);
+      const zona = empresa?.timezone ?? 'America/La_Paz';
+      const yaAnotada = new Set(anotadas.map((a) => a.erpCheckin));
+      const docs = new Map<string, { name: string; employee: string; time: string; owner: string }>();
+      for (let i = 0; i < nombres.length; i += 200) {
+        const parte = await this.erp.lista<{ name: string; employee: string; time: string; owner: string }>(
+          'Employee Checkin',
+          ['name', 'employee', 'time', 'owner'],
+          [['name', 'in', nombres.slice(i, i + 200)]],
+          200,
+        );
+        for (const x of parte) docs.set(x.name, x);
+      }
+      const saltar = (nombre: string, motivo: string) => r.saltadas.push({ nombre, motivo });
+      const valida = (nombre: string) => {
+        const x = docs.get(nombre);
+        if (!x) return saltar(nombre, 'ya no está en el ERP'), null;
+        if (x.owner !== usuario) return saltar(nombre, 'no la creó la app: no se toca'), null;
+        if (yaAnotada.has(nombre)) return saltar(nombre, 'la app ya la tiene'), null;
+        return x;
+      };
+      for (const nombre of d.borrar) {
+        const x = valida(nombre);
+        if (!x) continue;
+        if (await this.erp.borrarCheckin(x.name, x.employee)) r.borradas++;
+      }
+      for (const nombre of d.traer) {
+        const x = valida(nombre);
+        if (!x) continue;
+        // La ficha activa de esa persona; si tiene varias, la que marco ultimo.
+        const fichas = await this.prisma.client.erpVinculo.findMany({
+          where: { empresaId, erpEmpleado: x.employee, empleado: { activo: true } },
+          select: { empleadoId: true, empleado: { select: { pin: true } } },
+        });
+        if (!fichas.length) {
+          saltar(nombre, 'esa persona no tiene una ficha activa en la app');
+          continue;
+        }
+        const ultimas = await this.prisma.client.marcacion.groupBy({
+          by: ['empleadoId'],
+          where: { empleadoId: { in: fichas.map((f) => f.empleadoId) } },
+          _max: { punchTime: true },
+        });
+        const cuando = (id: number) => ultimas.find((u) => u.empleadoId === id)?._max.punchTime?.getTime() ?? 0;
+        const ficha = [...fichas].sort((a, b) => cuando(b.empleadoId) - cuando(a.empleadoId))[0]!;
+        const local = String(x.time).slice(0, 19);
+        const [fecha = '', hora = ''] = local.split(' ');
+        const [y = 0, mo = 1, dia = 1] = fecha.split('-').map(Number);
+        const [h = 0, mi = 0, s = 0] = hora.split(':').map(Number);
+        const punchTime = new Date(new TZDate(y, mo - 1, dia, h, mi, s, zona).getTime());
+        const punchLocal = new Date(`${fecha}T${hora}Z`);
+        const igual = await this.prisma.client.marcacion.findFirst({ where: { empleadoId: ficha.empleadoId, punchLocal }, select: { id: true } });
+        await this.prisma.client.$transaction(async (db) => {
+          const m =
+            igual ??
+            (await db.marcacion.create({
+              data: {
+                empresaId,
+                empleadoId: ficha.empleadoId,
+                dispositivoId: null,
+                pinRaw: ficha.empleado.pin,
+                punchTime,
+                punchLocal,
+                origen: 'manual',
+                motivo: `Traída del ERP (${x.name})`,
+                creadoPorId: usuarioId,
+              },
+              select: { id: true },
+            }));
+          await db.erpMarca.upsert({
+            where: { marcacionId: m.id },
+            create: { marcacionId: m.id, empresaId, empleadoId: ficha.empleadoId, erpEmpleado: x.employee, erpCheckin: x.name, estado: 'enviada' },
+            update: { erpEmpleado: x.employee, erpCheckin: x.name, estado: 'enviada', ultimoError: null },
+          });
+          await db.auditoria.create({
+            data: {
+              empresaId,
+              usuarioId,
+              accion: 'marca.crear_manual',
+              entidad: 'marcacion',
+              entidadId: String(m.id),
+              despues: { empleadoId: ficha.empleadoId, fecha, hora, motivo: `Traída del ERP (${x.name})`, erpCheckin: x.name },
+            },
+          });
+        });
+        r.traidas++;
+      }
+      return r;
     } finally {
       this.enCurso = false;
     }

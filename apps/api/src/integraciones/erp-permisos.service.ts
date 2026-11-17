@@ -330,7 +330,20 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
         ]);
         this.estado.pausaHasta = null;
       }
+      // Lo que el ERP tiene de la app y la app ya no quiere (un permiso que se borro o se anulo aca).
+      const usadas = new Set(propuestas.map((p) => p.erpLicencia).filter((x): x is string => !!x));
+      const sobrantes = enErp
+        .filter((x) => x.owner === usuario && !usadas.has(x.name))
+        .map((x) => ({
+          nombre: x.name,
+          persona: x.employee,
+          tipo: x.leave_type,
+          desde: x.from_date,
+          hasta: x.to_date,
+          medioDia: !!x.half_day,
+        }));
       return {
+        sobrantes,
         enLaApp: deseados.size,
         enElErp: enErp.length,
         delErpQueCreoLaApp: delErp.size,
@@ -340,6 +353,42 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
         plan,
         cambios,
       };
+    });
+  }
+
+  /**
+   * Anula en el ERP las licencias que se decidio quitar (ADR-121): solo las que creo la cuenta de la
+   * app y que ningun permiso de la app tiene anotadas.
+   */
+  async anularSobrantes(empresaId: number, nombres: string[]) {
+    const r = { anuladas: 0, saltadas: [] as Array<{ nombre: string; motivo: string }> };
+    if (!nombres.length) return r;
+    return this.asistencia.enExclusiva(async () => {
+      const usuario = (this.usuarioErp ??= await this.erp.usuarioConectado());
+      const anotadas = new Set(
+        (await this.prisma.client.erpPermiso.findMany({ where: { empresaId, erpLicencia: { in: nombres } }, select: { erpLicencia: true } })).map((x) => x.erpLicencia),
+      );
+      const docs = await this.erp.lista<{ name: string; employee: string; owner: string; docstatus: number }>(
+        'Leave Application',
+        ['name', 'employee', 'owner', 'docstatus'],
+        [['name', 'in', nombres]],
+        nombres.length,
+      );
+      for (const nombre of nombres) {
+        const x = docs.find((d) => d.name === nombre);
+        if (!x || x.docstatus === 2) r.saltadas.push({ nombre, motivo: 'ya no está vigente en el ERP' });
+        else if (x.owner !== usuario) r.saltadas.push({ nombre, motivo: 'no la creó la app: no se toca' });
+        else if (anotadas.has(nombre)) r.saltadas.push({ nombre, motivo: 'un permiso de la app la tiene anotada' });
+        else {
+          try {
+            await this.erp.anular('Leave Application', x.name, x.employee);
+            r.anuladas++;
+          } catch (e) {
+            r.saltadas.push({ nombre, motivo: limpiar((e as Error).message) });
+          }
+        }
+      }
+      return r;
     });
   }
 
