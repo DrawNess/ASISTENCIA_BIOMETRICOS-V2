@@ -5,6 +5,7 @@ import { SessionGuard } from '../auth/session.guard';
 import { Permiso, RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
 import { IntegracionesService } from './integraciones.service';
+import { ErpRealinearService, PARTES_REALINEAR } from './erp-realinear.service';
 
 const configSchema = z.object({
   activa: z.boolean().optional(),
@@ -54,7 +55,10 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
 @UseGuards(SessionGuard, RolesGuard)
 @Permiso('integraciones.gestionar')
 export class IntegracionesController {
-  constructor(private readonly integraciones: IntegracionesService) {}
+  constructor(
+    private readonly integraciones: IntegracionesService,
+    private readonly realineador: ErpRealinearService,
+  ) {}
 
   @Get()
   estado(@UsuarioActual() u: UsuarioSesion) {
@@ -182,6 +186,17 @@ export class IntegracionesController {
   @Get('vacaciones/comparar')
   compararVacaciones(@UsuarioActual() u: UsuarioSesion) {
     return this.integraciones.compararVacaciones(u);
+  }
+
+  /**
+   * Realinear lo guardado con el ERP, despues de restaurarlo o reemplazarlo por una
+   * copia (ADR-121). Sin `aplicar` solo lee y devuelve lo que cambiaria.
+   */
+  @Post('realinear')
+  @HttpCode(200)
+  realinear(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    const { aplicar, partes } = parse(z.object({ aplicar: z.boolean().optional(), partes: z.array(z.enum(PARTES_REALINEAR)).min(1).optional() }), body);
+    return this.realineador.realinear(u, aplicar === true, partes);
   }
 
   /** El ultimo control de la integracion (fase 6). */

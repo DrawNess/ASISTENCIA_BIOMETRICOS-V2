@@ -5900,3 +5900,58 @@ opción más de la integración, y que sin integración siga rigiendo lo de la a
 - **En la app:** `integraciones-config.ts/.html`, `apartado-integracion.ts`,
   `interruptor.ts`, `llaves-integracion.ts` y las clases `ig-*` de `styles.css`. Los
   bocetos quedaron fuera del repositorio.
+
+## ADR-121 · Realinear lo guardado con el ERP y no escribir sobre lo de otra persona (2026-11-17)
+
+- **Contexto:** de cada cosa que manda (marca, día, licencia, saldo de vacación), la app
+  guarda el **nombre** del documento que el ERP le devolvió. Ese nombre no sirve como
+  identidad si el ERP se restaura o se reemplaza por otro: la numeración vuelve a empezar
+  y el mismo nombre pasa a ser de otra persona.
+  - **En desarrollo (2026-11-16):** el ERP de pruebas se había reemplazado el 12/11 por una
+    copia del de producción. Al volver la conexión, 8083 cambió los días de vacación de
+    otra persona e intentó anular dos asignaciones ajenas (el ERP las rechazó solo porque
+    tenían licencias).
+  - **En producción (medido el 2026-11-17, solo leyendo):** el ERP se rehízo entre el 9 y el
+    14 de octubre y la app conservó lo anotado antes. De las marcas mandadas del 1 al 8 de
+    octubre, 24.480 apuntan a registros que el ERP ya no tiene y 2.528 a registros de otra
+    persona; el ERP solo tiene marcas desde el 9 de octubre. 407 días de una persona
+    apuntan a documentos de otra. Las 149 licencias y las 32 asignaciones sí coinciden.
+- **Decisión del usuario (2026-11-17):** «los registros que tiene la app son correctos y
+  ahí se guardan mejor; las marcas se mandan desde siempre, desde que los biométricos
+  empezaron a funcionar».
+- **Tres partes:**
+  1. **No escribir sobre lo de otra persona** (`ErpnextCliente.esDe`, 433cabb). Antes de
+     cambiar o anular una asignación, licencia, asistencia, marca o descuento de planilla
+     se lee el documento: si su persona no es la esperada, no se escribe y queda el motivo.
+  2. **No pisar una licencia que la app no conoce.** Si el día que la app quiere mandar ya
+     tiene en el ERP una asistencia puesta por una licencia («On Leave», «Half Day»), no
+     se anula ni se manda: queda con error y el motivo. Antes la app la anulaba por ser de
+     su misma cuenta.
+  3. **Realinear** (`ErpRealinearService`, `POST /integraciones/erpnext/realinear`). Vuelve
+     a emparejar lo guardado con el ERP por lo que no cambia entre copias:
+
+     | Qué | Se empareja por | Qué pasa después |
+     |---|---|---|
+     | Saldo de vacaciones | persona + «Vacación» (la del mismo inicio; si no, la más reciente) | El trabajador de siempre deja en el ERP los días de la app |
+     | Licencia | persona + desde + hasta, solo las que creó la app | Se manda la que falta; se reemplaza la que difiere en tipo o medio día |
+     | Día | persona + fecha, solo Presente o Ausente que creó la app | Se manda el que falta, se reemplaza el que difiere y se anula el que la app ya no quiere |
+     | Marca | persona + hora | Se anota la que ya está; las demás se mandan, de la más vieja a la más nueva |
+
+     Manda la app. Lo que el ERP tiene y la app no, no se toca.
+- **Siempre primero en seco.** Sin `aplicar` solo lee los dos lados y devuelve qué
+  cambiaría, con el mismo planificador que usan los trabajadores, así que la lista es lo
+  que de verdad haría. Con `aplicar` reemplaza lo guardado (se puede por partes:
+  `saldos`, `licencias`, `dias`, `marcas`) y deja que los trabajadores hagan el resto.
+  Queda en la auditoría (`integracion.realinear`).
+- **Para desarrollo:** `tools/realinear-erp/realinear.cjs` llama a esa ruta contra una API
+  local y guarda el informe fuera del repositorio.
+- **Lista en seco de 8083 contra el ERP de pruebas (2026-11-17):** saldos, 2 cambios de días
+  (los esperados); licencias, 29 emparejadas y 10 por mandar; días, 10.322 emparejados, 408
+  por mandar (407 de la misma persona que falta en producción), 27 por reemplazar, 16 que
+  sobran y 93 que no se mandan porque el ERP tiene una licencia que 8083 no conoce; marcas,
+  2.775 que ya están y 27.556 por mandar.
+- **Lo que queda fuera:** los anticipos y préstamos y los descuentos de planilla de 8083
+  (el ERP copiado no tiene ninguno) y el control diario, que el ERP guarda por persona y
+  fecha y no por nombre.
+- **Pendiente:** aplicarlo en 8083 con el visto bueno del usuario sobre la lista, y llevarlo
+  a producción (despliegue, lista en seco allá y recién entonces aplicar).

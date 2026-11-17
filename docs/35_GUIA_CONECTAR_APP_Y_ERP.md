@@ -169,6 +169,7 @@ que la app ya mandó al ERP, con menos detalle.
 | Un apartado «En pausa: se vuelve a probar a las …» | El ERP falló en ese envío; la app espera 1, 5, 15 y 60 minutos | Mirar el aviso de arriba; al volver la conexión sale solo |
 | Un apartado con «N con error» y una tabla «El ERP no aceptó» | El ERP rechazó ese documento (validación). No se reintenta solo | Leer el motivo, corregir la causa y «Reintentar» |
 | «… es de otra persona en el ERP …: lo guardado en la app ya no corresponde a este ERP. No se cambió nada» | El ERP se restauró o se cambió por otro y la app conserva referencias del anterior | Sección 8. No tocar «Reintentar» hasta realinear |
+| «Ese día tiene en el ERP una licencia que la app no conoce (…): no se manda la asistencia» | El ERP tiene una licencia en ese día y la app no tiene ese permiso | Registrar el permiso en la app, o dejarlo: el ERP queda como está |
 | Saldos: «Leave allocation … is linked with the Leave Application …» | El ERP no deja anular una asignación de vacación que ya tiene licencias | Si la fecha de ingreso cambió, ver sección 9. Si el documento es de otra persona, sección 8 |
 | Saldos: «Ya hay una asignación de Vacación en el ERP (…) cargada a mano» | Alguien cargó una asignación en el ERP por fuera de la app | Anularla allá, o dejar a esa persona fuera |
 | Aviso «Control del ERP» en la campana | Anoche algo no coincidía | Integraciones → Control de cada noche dice qué área y qué día |
@@ -236,9 +237,30 @@ mismos nombres pasan a ser de otras personas.
      la llave de pruebas. Si no, al escribir credenciales el ERP de pruebas
      leería la app de producción.
   3. **No tocar «Reintentar»** en ningún apartado de la app.
-  4. Realinear lo guardado en la app con ese ERP, por persona y fecha, y mirar
-     la lista de diferencias antes de dejar que la app corrija algo.
-  5. Decidir desde qué fecha se mandan las marcas que ese ERP no tiene.
+  4. **Sacar la lista en seco** de la realineación (ADR-121). No escribe nada:
+
+     ```bash
+     node tools/realinear-erp/realinear.cjs http://127.0.0.1:8085 ~/Documents/APP-ASISTENCIA/integracion/realinear
+     ```
+
+     Muestra, para saldos, licencias, días y marcas, cuántos se emparejan con ese
+     ERP por persona y fecha, y qué mandaría, reemplazaría o anularía la app.
+  5. **Mirar la lista** con quien mantiene el ERP. Atención a los días que
+     «chocan con una licencia del ERP»: son permisos que ese ERP tiene y la app
+     no; no se pisan.
+  6. **Aplicar**, todo o por partes:
+
+     ```bash
+     node tools/realinear-erp/realinear.cjs http://127.0.0.1:8085 ~/Documents/APP-ASISTENCIA/integracion/realinear --aplicar --solo saldos,marcas
+     ```
+
+     Después los envíos de siempre hacen el resto solos. Las marcas que ese ERP
+     no tiene se mandan todas, de la más vieja a la más nueva.
+
+- **También vale para producción** si su ERP se restaura o se cambia por otro: es
+  la misma ruta de la API (`POST /integraciones/erpnext/realinear`, sin `aplicar`
+  solo lee). El 2026-11-17 se midió que producción conserva referencias de antes
+  de que su ERP se rehiciera en octubre (ADR-121).
 
 ## 9. Lo que hay que saber
 

@@ -62,6 +62,14 @@ export interface PlanAsistencia {
 const clave = (erpEmpleado: string, fecha: string) => `${erpEmpleado}|${fecha}`;
 
 /**
+ * El dia ya tiene en el ERP una asistencia que puso una licencia ("On Leave", "Half Day"). Si la
+ * app no conoce ese permiso, mandaria el dia como falta o presente encima de la licencia: no se
+ * manda ni se anula nada, y queda dicho.
+ */
+const licenciaQueLaAppNoConoce = (cual: string | null) =>
+  `Ese día tiene en el ERP una licencia que la app no conoce${cual ? ` (${cual})` : ''}: no se manda la asistencia`;
+
+/**
  * El dia calculado al ERP (ADR-050), como Attendance confirmada. Cada 5
  * minutos corre el motor (ReportesService.construir, el mismo de los
  * reportes) para las fichas vinculadas y activas, desde la primera marca de
@@ -213,7 +221,7 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Corre el motor y dice que tiene que estar en el ERP, que sobra y que falta. */
-  async planificar(empresaId: number, compania: string) {
+  async planificar(empresaId: number, compania: string, propuestas?: Fila[]) {
     const empresa = await this.prisma.client.empresa.findUnique({ where: { id: empresaId }, select: { timezone: true } });
     const zona = empresa?.timezone ?? 'America/La_Paz';
     const hoy = horaParaErp(new Date(), zona).slice(0, 10);
@@ -322,7 +330,8 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
       deseados.set(k, { ...g, asistencia: a, huella: huellaAsistencia(a) });
     }
 
-    const filas: Fila[] = filasDb.map((f) => ({ ...f, fecha: f.fecha.toISOString().slice(0, 10) }));
+    // `propuestas`: se planifica contra esas filas en lugar de las guardadas (realinear, en seco).
+    const filas: Fila[] = propuestas ?? filasDb.map((f) => ({ ...f, fecha: f.fecha.toISOString().slice(0, 10) }));
     const filaPor = new Map(filas.map((f) => [clave(f.erpEmpleado, f.fecha), f]));
     const anular: Fila[] = [];
     const crear: DiaDeseado[] = [];
@@ -417,6 +426,10 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
     } catch (e) {
       if (!(e instanceof ErrorDelErp && e.permanente)) throw e;
       const existente = await this.erp.asistenciaDe(d.erpEmpleado, d.fecha);
+      if (existente && (existente.leave_application || (existente.status !== 'Present' && existente.status !== 'Absent'))) {
+        await guardar({ erpAsistencia: null, estado: 'error', ultimoError: licenciaQueLaAppNoConoce(existente.leave_application) });
+        return;
+      }
       if (existente && existente.owner === this.usuarioErp && !reintento) {
         // Es nuestra (una respuesta que se perdio): se anula y se manda como tiene que quedar.
         await this.erp.anularAsistencia(existente.name, d.erpEmpleado);
@@ -431,6 +444,163 @@ export class ErpAsistenciaService implements OnModuleInit, OnModuleDestroy {
           : limpiar(e.message),
       });
     }
+  }
+
+  /**
+   * Realinear con el ERP (ADR-121). Lo guardado pasa a ser lo que el ERP tiene hoy de
+   * cada persona y dia (las asistencias Presente o Ausente que creo la app), sin
+   * importar el nombre anotado. Contra eso el planificador de siempre dice que dia
+   * hay que mandar, cual reemplazar y cual sobra. Con `aplicar` en falso solo lee y
+   * devuelve lo que cambiaria.
+   */
+  async realinear(empresaId: number, compania: string, aplicar: boolean) {
+    return this.enExclusiva(async () => {
+      const usuario = (this.usuarioErp ??= await this.erp.usuarioConectado());
+      const [conLicencia, enErp, vinculos, guardadas] = await Promise.all([
+        // Los dias que en el ERP marco una licencia: si la app no conoce ese permiso, no se pisan.
+        this.erp.todos<{ employee: string; attendance_date: string; leave_application: string | null }>(
+          'Attendance',
+          ['employee', 'attendance_date', 'leave_application'],
+          [
+            ['docstatus', '=', 1],
+            ['status', 'in', ['On Leave', 'Half Day']],
+          ],
+        ),
+        this.erp.todos<{
+          name: string;
+          employee: string;
+          attendance_date: string;
+          status: string;
+          in_time: string | null;
+          out_time: string | null;
+          working_hours: number | null;
+          late_entry: number | null;
+          early_exit: number | null;
+        }>(
+          'Attendance',
+          ['name', 'employee', 'attendance_date', 'status', 'in_time', 'out_time', 'working_hours', 'late_entry', 'early_exit'],
+          [
+            ['docstatus', '=', 1],
+            ['owner', '=', usuario],
+            ['status', 'in', ['Present', 'Absent']],
+          ],
+        ),
+        this.prisma.client.erpVinculo.findMany({ where: { empresaId, erpEmpleado: { not: null } }, select: { erpEmpleado: true } }),
+        this.prisma.client.erpAsistencia.findMany({ where: { empresaId }, select: { erpEmpleado: true, fecha: true, erpAsistencia: true } }),
+      ]);
+      const vinculadas = new Set(vinculos.map((v) => v.erpEmpleado!));
+      const hora = (t: string | null) => (t ? String(t).slice(0, 19) : null);
+      const delErp = new Map<string, Fila & { datos: Mandable }>();
+      for (const x of enErp) {
+        if (!vinculadas.has(x.employee)) continue;
+        const datos: Mandable =
+          x.status === 'Absent'
+            ? { status: 'Absent' }
+            : {
+                status: 'Present',
+                in_time: hora(x.in_time) ?? '',
+                out_time: hora(x.out_time),
+                working_hours: Number(x.working_hours ?? 0),
+                late_entry: x.late_entry ? 1 : 0,
+                early_exit: x.early_exit ? 1 : 0,
+              };
+        delErp.set(clave(x.employee, x.attendance_date), {
+          erpEmpleado: x.employee,
+          fecha: x.attendance_date,
+          erpAsistencia: x.name,
+          huella: huellaAsistencia(datos),
+          estado: 'enviada',
+          datos,
+        });
+      }
+      const guardadaDe = new Map(guardadas.map((f) => [clave(f.erpEmpleado, f.fecha.toISOString().slice(0, 10)), f.erpAsistencia]));
+      let otroDocumento = 0;
+      for (const [k, p] of delErp) if (guardadaDe.get(k) !== p.erpAsistencia) otroDocumento++;
+
+      const licenciaDe = new Map(conLicencia.map((x) => [clave(x.employee, x.attendance_date), x.leave_application]));
+      const { plan, deseados, anular, crear: quiere } = await this.planificar(empresaId, compania, [...delErp.values()]);
+      // Lo que la app mandaria encima de una licencia del ERP que no conoce: no va.
+      const chocan = quiere.filter((d) => licenciaDe.has(clave(d.erpEmpleado, d.fecha)));
+      const crear = quiere.filter((d) => !licenciaDe.has(clave(d.erpEmpleado, d.fecha)));
+      const seReemplaza = new Set(anular.map((f) => clave(f.erpEmpleado, f.fecha)));
+      const seCrea = new Set(crear.map((d) => clave(d.erpEmpleado, d.fecha)));
+      // En que se diferencian los dias que se reemplazan: si casi todos fallan en lo mismo, es un formato y no el dia.
+      const difieren = { estado: 0, entrada: 0, salida: 0, horas: 0, atraso: 0, salidaTemprana: 0 };
+      const muestras: Array<{ que: string; persona: string; fecha: string; erp: Mandable | null; app: Mandable | null }> = [];
+      const porMes = new Map<string, { mandar: number; reemplazar: number; sobra: number; licenciaEnElErp: number }>();
+      const mes = (fecha: string, que: 'mandar' | 'reemplazar' | 'sobra' | 'licenciaEnElErp') => {
+        const m = porMes.get(fecha.slice(0, 7)) ?? { mandar: 0, reemplazar: 0, sobra: 0, licenciaEnElErp: 0 };
+        m[que]++;
+        porMes.set(fecha.slice(0, 7), m);
+      };
+      for (const d of crear) {
+        const k = clave(d.erpEmpleado, d.fecha);
+        const e = delErp.get(k)?.datos ?? null;
+        const que = seReemplaza.has(k) ? 'reemplazar' : 'mandar';
+        mes(d.fecha, que);
+        if (e) {
+          const a = d.asistencia;
+          if (e.status !== a.status) difieren.estado++;
+          else if (e.status === 'Present' && a.status === 'Present') {
+            if (e.in_time !== a.in_time) difieren.entrada++;
+            if (e.out_time !== a.out_time) difieren.salida++;
+            if (e.working_hours !== a.working_hours) difieren.horas++;
+            if (e.late_entry !== a.late_entry) difieren.atraso++;
+            if (e.early_exit !== a.early_exit) difieren.salidaTemprana++;
+          }
+        }
+        if (muestras.filter((x) => x.que === que).length < 25) muestras.push({ que, persona: d.erpEmpleado, fecha: d.fecha, erp: e, app: d.asistencia });
+      }
+      for (const d of chocan) {
+        mes(d.fecha, 'licenciaEnElErp');
+        if (muestras.filter((x) => x.que === 'licencia_en_el_erp').length < 25) muestras.push({ que: 'licencia_en_el_erp', persona: d.erpEmpleado, fecha: d.fecha, erp: null, app: d.asistencia });
+      }
+      for (const f of anular) {
+        const k = clave(f.erpEmpleado, f.fecha);
+        if (seCrea.has(k)) continue;
+        mes(f.fecha, 'sobra');
+        if (muestras.filter((x) => x.que === 'sobra').length < 25) muestras.push({ que: 'sobra', persona: f.erpEmpleado, fecha: f.fecha, erp: delErp.get(k)?.datos ?? null, app: null });
+      }
+      if (aplicar) {
+        const filas: Prisma.ErpAsistenciaCreateManyInput[] = [...delErp.values()].map((p) => ({
+          empresaId,
+          erpEmpleado: p.erpEmpleado,
+          fecha: new Date(`${p.fecha}T00:00:00Z`),
+          empleadoIds: deseados.get(clave(p.erpEmpleado, p.fecha))?.empleadoIds ?? [],
+          erpAsistencia: p.erpAsistencia,
+          huella: p.huella,
+          datos: p.datos as unknown as Prisma.InputJsonObject,
+          estado: 'enviada',
+        }));
+        // Los que chocan con una licencia del ERP quedan anotados sin pedirle nada al ERP.
+        for (const d of chocan) {
+          filas.push({
+            ...this.fila(empresaId, d),
+            erpAsistencia: null,
+            estado: 'error',
+            ultimoError: licenciaQueLaAppNoConoce(licenciaDe.get(clave(d.erpEmpleado, d.fecha)) ?? null),
+          });
+        }
+        const tandas: Prisma.ErpAsistenciaCreateManyInput[][] = [];
+        for (let i = 0; i < filas.length; i += 2000) tandas.push(filas.slice(i, i + 2000));
+        await this.prisma.client.$transaction([
+          this.prisma.client.erpAsistencia.deleteMany({ where: { empresaId } }),
+          ...tandas.map((t) => this.prisma.client.erpAsistencia.createMany({ data: t })),
+        ]);
+        this.estado.pausaHasta = null;
+      }
+      return {
+        enLaApp: guardadas.length,
+        enElErp: enErp.length,
+        emparejadas: delErp.size,
+        apuntabanAOtroDocumento: otroDocumento,
+        plan: { ...plan, porMandar: crear.length - plan.porCambiar },
+        chocanConUnaLicenciaDelErp: chocan.length,
+        difieren,
+        porMes: [...porMes.entries()].sort().map(([m, v]) => ({ mes: m, ...v })),
+        muestras,
+      };
+    });
   }
 
   /**

@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import {
   asignacionVacacionErp,
   mesTexto,
@@ -332,14 +332,19 @@ export class ErpVacacionesService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** Las asignaciones deseadas contra lo que ya se mando. Las de las bajas no se tocan. */
-  async planificar(empresaId: number, deBaja: ReadonlySet<string> = new Set()) {
+  /**
+   * Las asignaciones deseadas contra lo que ya se mando. Las de las bajas no se tocan.
+   * `propuestas`: planifica contra esas filas en lugar de las guardadas (realinear, en seco).
+   */
+  async planificar(empresaId: number, deBaja: ReadonlySet<string> = new Set(), propuestas?: Fila[]) {
     const [deseadas, filas] = await Promise.all([
       this.deseadas(empresaId),
-      this.prisma.client.erpVacacion.findMany({
-        where: { empresaId },
-        select: { erpEmpleado: true, erpAsignacion: true, huella: true, desde: true, estado: true },
-      }),
+      propuestas
+        ? Promise.resolve(propuestas)
+        : this.prisma.client.erpVacacion.findMany({
+            where: { empresaId },
+            select: { erpEmpleado: true, erpAsignacion: true, huella: true, desde: true, estado: true },
+          }),
     ]);
     const filaDe = new Map(filas.map((f) => [f.erpEmpleado, f as Fila]));
     const acciones: Accion[] = [];
@@ -383,6 +388,106 @@ export class ErpVacacionesService implements OnModuleInit, OnModuleDestroy {
         deBaja: bajas,
       },
     };
+  }
+
+  /**
+   * Realinear con el ERP (ADR-121). Lo guardado de cada persona pasa a ser la
+   * asignacion de "Vacación" que ESA persona tiene hoy en el ERP, con sus dias y su
+   * inicio, sin importar el nombre del documento que la app tenia anotado. Despues el
+   * trabajador de siempre deja en el ERP los dias de la app. Con `aplicar` en falso
+   * solo lee y devuelve lo que cambiaria.
+   */
+  async realinear(empresaId: number, compania: string, aplicar: boolean) {
+    if (this.enCurso) throw new ConflictException('Los saldos de vacaciones se están mandando ahora: prueba en un momento');
+    this.enCurso = true;
+    try {
+      const usuario = (this.usuarioErp ??= await this.erp.usuarioConectado());
+      const [enErp, actuales, vinculos, deBaja, deseadas] = await Promise.all([
+        this.erp.todos<{ name: string; employee: string; from_date: string; new_leaves_allocated: number; owner: string }>(
+          'Leave Allocation',
+          ['name', 'employee', 'from_date', 'new_leaves_allocated', 'owner'],
+          [
+            ['leave_type', '=', TIPO_VACACION_ERP],
+            ['docstatus', '=', 1],
+          ],
+        ),
+        this.prisma.client.erpVacacion.findMany({ where: { empresaId } }),
+        this.prisma.client.erpVinculo.findMany({ where: { empresaId, erpEmpleado: { not: null } }, select: { erpEmpleado: true } }),
+        this.deBaja(compania),
+        this.deseadas(empresaId),
+      ]);
+      const vinculadas = new Set(vinculos.map((v) => v.erpEmpleado!));
+      const delErp = new Map<string, typeof enErp>();
+      let ajenas = 0;
+      for (const x of enErp) {
+        if (!vinculadas.has(x.employee)) continue;
+        // Una cargada a mano no es de la app: no se adopta (al crear, la app avisa que ya hay una).
+        if (x.owner !== usuario) {
+          ajenas++;
+          continue;
+        }
+        delErp.set(x.employee, [...(delErp.get(x.employee) ?? []), x]);
+      }
+      const actualDe = new Map(actuales.map((f) => [f.erpEmpleado, f]));
+      const propuestas: Array<Fila & { dias: number }> = [];
+      let otroDocumento = 0;
+      for (const [empleado, docs] of delErp) {
+        const quiere = deseadas.get(empleado)?.asignacion?.desde;
+        const doc = docs.find((x) => x.from_date === quiere) ?? [...docs].sort((a, b) => b.from_date.localeCompare(a.from_date))[0]!;
+        const dias = Number(doc.new_leaves_allocated);
+        propuestas.push({
+          erpEmpleado: empleado,
+          erpAsignacion: doc.name,
+          desde: new Date(`${doc.from_date}T00:00:00Z`),
+          dias,
+          huella: huellaAsignacion({ desde: doc.from_date, dias }),
+          estado: 'enviada',
+        });
+        if (actualDe.get(empleado)?.erpAsignacion !== doc.name) otroDocumento++;
+      }
+      const propuestaDe = new Map(propuestas.map((p) => [p.erpEmpleado, p]));
+      const { acciones, plan } = await this.planificar(empresaId, deBaja, propuestas);
+      const fecha = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
+      const cambios = acciones.map((a) => {
+        if (a.tipo === 'anular') return { que: 'anular', persona: a.f.erpEmpleado, nombre: null, documento: a.f.erpAsignacion, erp: null, app: null };
+        const p = propuestaDe.get(a.d.erpEmpleado);
+        const erp = p ? { desde: fecha(p.desde), dias: p.dias } : null;
+        const base = { persona: a.d.erpEmpleado, nombre: a.d.nombre, documento: p?.erpAsignacion ?? null, erp };
+        if (a.tipo === 'revisar') return { que: 'revisar', ...base, app: null, motivo: PROBLEMAS_VACACION_ERP[a.d.problema!] };
+        const app = { desde: a.d.asignacion.desde, dias: a.d.asignacion.dias };
+        return { que: a.tipo === 'crear' ? 'crear' : a.tipo === 'actualizar' ? 'cambiar_dias' : 'inicio_distinto', ...base, app };
+      });
+      if (aplicar) {
+        await this.prisma.client.$transaction([
+          this.prisma.client.erpVacacion.deleteMany({ where: { empresaId } }),
+          this.prisma.client.erpVacacion.createMany({
+            data: propuestas.map((p) => ({
+              empresaId,
+              erpEmpleado: p.erpEmpleado,
+              erpAsignacion: p.erpAsignacion,
+              desde: p.desde,
+              dias: p.dias,
+              huella: p.huella,
+              estado: 'enviada',
+              ultimoError: null,
+            })),
+          }),
+        ]);
+        this.estado.pausaHasta = null;
+      }
+      return {
+        enLaApp: actuales.length,
+        enElErp: enErp.length,
+        delErpCargadasAMano: ajenas,
+        emparejadas: propuestas.length,
+        apuntabanAOtroDocumento: otroDocumento,
+        sinAsignacionEnElErp: actuales.filter((f) => f.erpAsignacion && !delErp.has(f.erpEmpleado)).length,
+        plan,
+        cambios,
+      };
+    } finally {
+      this.enCurso = false;
+    }
   }
 
   /** Para la pantalla: el plan, lo que esta en el ERP y los problemas por motivo. */

@@ -176,8 +176,11 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
     this.log.log(`Permisos al ERP: ${mandadas} licencias mandadas, ${anular.length} anuladas`);
   }
 
-  /** Los permisos aprobados de fichas vinculadas contra lo que ya se mando. */
-  async planificar(empresaId: number) {
+  /**
+   * Los permisos aprobados de fichas vinculadas contra lo que ya se mando.
+   * `propuestas`: planifica contra esas filas en lugar de las guardadas (realinear, en seco).
+   */
+  async planificar(empresaId: number, propuestas?: Fila[]) {
     const [permisos, vinculos, filasDb, empresa] = await Promise.all([
       this.prisma.client.permiso.findMany({
         // Un permiso aprobado siempre esta calificado (ADR-063); por las dudas, uno sin calificar no viaja.
@@ -224,7 +227,7 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
       });
       deseados.set(p.id, { permisoId: p.id, empleadoId: p.empleadoId, erpEmpleado, licencia, huella: huellaLicencia(licencia) });
     }
-    const filas: Fila[] = filasDb;
+    const filas: Fila[] = propuestas ?? filasDb;
     const conFila = new Set(filas.map((f) => f.permisoId));
     const anular: Fila[] = [];
     const crear: LicenciaDeseada[] = [];
@@ -244,6 +247,7 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
     return {
       anular,
       crear,
+      deseados,
       plan: {
         aprobados: deseados.size,
         porMandar: crear.length - porCambiar,
@@ -251,6 +255,90 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
         porAnular: anular.length - porCambiar,
       },
     };
+  }
+
+  /**
+   * Realinear con el ERP (ADR-121). Cada permiso aprobado de la app se empareja con la
+   * licencia que esa persona tiene en el ERP en esas mismas fechas (el ERP no admite dos
+   * superpuestas), sin importar el nombre anotado. Solo se toman las que creo la app. Las
+   * que no estan se mandan; las que difieren en tipo o medio dia se reemplazan. Con
+   * `aplicar` en falso solo lee y devuelve lo que cambiaria.
+   */
+  async realinear(empresaId: number, aplicar: boolean) {
+    return this.asistencia.enExclusiva(async () => {
+      const usuario = (this.usuarioErp ??= await this.erp.usuarioConectado());
+      const [{ deseados }, enErp, actuales] = await Promise.all([
+        this.planificar(empresaId),
+        this.erp.todos<{
+          name: string;
+          employee: string;
+          leave_type: string;
+          from_date: string;
+          to_date: string;
+          half_day: number;
+          half_day_date: string | null;
+          owner: string;
+        }>('Leave Application', ['name', 'employee', 'leave_type', 'from_date', 'to_date', 'half_day', 'half_day_date', 'owner'], [['docstatus', '=', 1]]),
+        this.prisma.client.erpPermiso.findMany({ where: { empresaId } }),
+      ]);
+      const clave = (empleado: string, desde: string, hasta: string) => `${empleado}|${desde}|${hasta}`;
+      const delErp = new Map(enErp.filter((x) => x.owner === usuario).map((x) => [clave(x.employee, x.from_date, x.to_date), x]));
+      const actualDe = new Map(actuales.map((f) => [f.permisoId, f]));
+      const propuestas: Fila[] = [];
+      const tipoEnErp = new Map<number, string>();
+      let otroDocumento = 0;
+      for (const d of deseados.values()) {
+        const doc = delErp.get(clave(d.erpEmpleado, d.licencia.from_date, d.licencia.to_date));
+        const actual = actualDe.get(d.permisoId);
+        if (doc) {
+          const l: LicenciaErp = { ...d.licencia, leave_type: doc.leave_type, half_day: doc.half_day ? 1 : 0 };
+          if (doc.half_day && doc.half_day_date) l.half_day_date = doc.half_day_date;
+          else delete l.half_day_date;
+          propuestas.push({ permisoId: d.permisoId, erpEmpleado: d.erpEmpleado, erpLicencia: doc.name, huella: huellaLicencia(l), estado: 'enviada' });
+          tipoEnErp.set(d.permisoId, `${doc.leave_type}${doc.half_day ? ' (medio día)' : ''}`);
+          if (actual?.erpLicencia !== doc.name) otroDocumento++;
+        } else if (actual && !actual.erpLicencia && (actual.estado === 'omitido' || actual.estado === 'fuera') && actual.huella === d.huella && actual.erpEmpleado === d.erpEmpleado) {
+          // Una decision que no depende del documento (todo dias libres, o la boleta ya confirmada): se conserva.
+          propuestas.push({ permisoId: d.permisoId, erpEmpleado: d.erpEmpleado, erpLicencia: null, huella: actual.huella, estado: actual.estado });
+        }
+      }
+      const { anular, crear, plan } = await this.planificar(empresaId, propuestas);
+      const seReemplaza = new Set(anular.map((f) => f.permisoId));
+      const cambios = crear.map((d) => ({
+        que: seReemplaza.has(d.permisoId) ? 'reemplazar' : 'mandar',
+        permiso: d.permisoId,
+        persona: d.erpEmpleado,
+        desde: d.licencia.from_date,
+        hasta: d.licencia.to_date,
+        app: `${d.licencia.leave_type}${d.licencia.half_day ? ' (medio día)' : ''}`,
+        erp: tipoEnErp.get(d.permisoId) ?? null,
+      }));
+      if (aplicar) {
+        await this.prisma.client.$transaction([
+          this.prisma.client.erpPermiso.deleteMany({ where: { empresaId } }),
+          this.prisma.client.erpPermiso.createMany({
+            data: propuestas.map((p) => ({
+              ...this.fila(empresaId, deseados.get(p.permisoId)!, {
+                erpLicencia: p.erpLicencia,
+                estado: p.estado,
+                ultimoError: p.erpLicencia ? null : (actualDe.get(p.permisoId)?.ultimoError ?? null),
+              }),
+              huella: p.huella,
+            })),
+          }),
+        ]);
+        this.estado.pausaHasta = null;
+      }
+      return {
+        enLaApp: deseados.size,
+        enElErp: enErp.length,
+        delErpQueCreoLaApp: delErp.size,
+        emparejadas: propuestas.filter((p) => p.erpLicencia).length,
+        apuntabanAOtroDocumento: otroDocumento,
+        plan,
+        cambios,
+      };
+    });
   }
 
   private async crearUna(empresaId: number, compania: string, d: LicenciaDeseada, reintento = false): Promise<void> {

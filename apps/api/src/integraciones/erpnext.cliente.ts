@@ -384,9 +384,12 @@ export class ErpnextCliente {
   }
 
   /** La asistencia vigente (no anulada) de un empleado en una fecha, si hay, con quien la creo. */
-  async asistenciaDe(empleado: string, fecha: string): Promise<{ name: string; owner: string; status: string } | null> {
-    const r = await this.pedir<{ data: Array<{ name: string; owner: string; status: string }> }>('/api/resource/Attendance', {
-      fields: JSON.stringify(['name', 'owner', 'status']),
+  async asistenciaDe(
+    empleado: string,
+    fecha: string,
+  ): Promise<{ name: string; owner: string; status: string; leave_application: string | null } | null> {
+    const r = await this.pedir<{ data: Array<{ name: string; owner: string; status: string; leave_application: string | null }> }>('/api/resource/Attendance', {
+      fields: JSON.stringify(['name', 'owner', 'status', 'leave_application']),
       filters: JSON.stringify([
         ['employee', '=', empleado],
         ['attendance_date', '=', fecha],
@@ -731,6 +734,30 @@ export class ErpnextCliente {
       ...(orden ? { order_by: orden } : {}),
     });
     return r.data;
+  }
+
+  /**
+   * Todos los documentos de un tipo que cumplen los filtros, de a paginas y en orden
+   * fijo (para realinear lo guardado con el ERP, ADR-121). Solo los campos pedidos.
+   */
+  async todos<T>(doctype: string, campos: string[], filtros: unknown[] = [], pagina = 5000): Promise<T[]> {
+    const salida: T[] = [];
+    for (let desde = 0; ; desde += pagina) {
+      const r = await this.pedir<{ data: T[] }>(
+        `/api/resource/${encodeURIComponent(doctype)}`,
+        {
+          fields: JSON.stringify(campos),
+          filters: JSON.stringify(filtros),
+          limit_start: String(desde),
+          limit_page_length: String(pagina),
+          order_by: 'name asc',
+        },
+        undefined,
+        120_000,
+      );
+      salida.push(...r.data);
+      if (r.data.length < pagina) return salida;
+    }
   }
 
   /** Cuantos documentos de un tipo cumplen los filtros (fase 6, control). */

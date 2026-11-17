@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { equipoParaErp, horaParaErp } from '@asistencia/domain';
 import { Prisma } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
@@ -209,6 +209,77 @@ export class ErpMarcasService implements OnModuleInit, OnModuleDestroy {
       await this.prisma.client.erpMarca.delete({ where: { marcacionId: f.marcacion_id } });
     }
     return filas.length;
+  }
+
+  /**
+   * Realinear con el ERP (ADR-121). Cada marca de una ficha vinculada se busca en el
+   * ERP por persona y hora (el ERP no admite dos iguales): si esta, se anota ese
+   * registro; si no, queda sin fila y el trabajador de siempre la manda, de la mas
+   * vieja a la mas nueva. Lo que el ERP tiene y la app no, no se toca. Con `aplicar`
+   * en falso solo lee y devuelve lo que cambiaria.
+   */
+  async realinear(empresaId: number, aplicar: boolean) {
+    if (this.enCurso) throw new ConflictException('Las marcas se están mandando ahora: prueba en un momento');
+    this.enCurso = true;
+    try {
+      const empresa = await this.prisma.client.empresa.findUnique({ where: { id: empresaId }, select: { timezone: true } });
+      const zona = empresa?.timezone ?? 'America/La_Paz';
+      const [enErp, marcas, guardadas] = await Promise.all([
+        this.erp.todos<{ name: string; employee: string; time: string }>('Employee Checkin', ['name', 'employee', 'time']),
+        this.prisma.client.$queryRaw<Array<{ id: number; empleado_id: number; erp_empleado: string; punch_time: Date; erp_checkin: string | null }>>(Prisma.sql`
+          SELECT m.id, m.empleado_id, v.erp_empleado, m.punch_time, x.erp_checkin
+          FROM marcacion m
+          JOIN erp_vinculo v ON v.empleado_id = m.empleado_id AND v.erp_empleado IS NOT NULL
+          LEFT JOIN erp_marca x ON x.marcacion_id = m.id
+          WHERE m.empresa_id = ${empresaId}
+          ORDER BY m.punch_time, m.id`),
+        this.prisma.client.erpMarca.count({ where: { empresaId } }),
+      ]);
+      const clave = (empleado: string, hora: string) => `${empleado}|${hora.slice(0, 19)}`;
+      const delErp = new Map(enErp.map((x) => [clave(x.employee, String(x.time)), x.name]));
+      const usadas = new Set<string>();
+      const adoptadas: Array<{ marcacionId: number; empresaId: number; empleadoId: number; erpEmpleado: string; erpCheckin: string; estado: string }> = [];
+      let otroDocumento = 0;
+      let primera: string | null = null;
+      let ultima: string | null = null;
+      const porMes = new Map<string, number>();
+      for (const m of marcas) {
+        const hora = horaParaErp(m.punch_time, zona);
+        const nombre = delErp.get(clave(m.erp_empleado, hora));
+        if (nombre) {
+          adoptadas.push({ marcacionId: m.id, empresaId, empleadoId: m.empleado_id, erpEmpleado: m.erp_empleado, erpCheckin: nombre, estado: 'enviada' });
+          usadas.add(nombre);
+          if (m.erp_checkin !== nombre) otroDocumento++;
+        } else {
+          primera ??= hora;
+          ultima = hora;
+          porMes.set(hora.slice(0, 7), (porMes.get(hora.slice(0, 7)) ?? 0) + 1);
+        }
+      }
+      if (aplicar) {
+        const tandas: (typeof adoptadas)[] = [];
+        for (let i = 0; i < adoptadas.length; i += 5000) tandas.push(adoptadas.slice(i, i + 5000));
+        await this.prisma.client.$transaction([
+          this.prisma.client.erpMarca.deleteMany({ where: { empresaId } }),
+          ...tandas.map((t) => this.prisma.client.erpMarca.createMany({ data: t, skipDuplicates: true })),
+        ]);
+        this.estado.pausaHasta = null;
+      }
+      return {
+        enLaApp: marcas.length,
+        guardadasComoEnviadas: guardadas,
+        enElErp: enErp.length,
+        yaEstanEnElErp: adoptadas.length,
+        apuntabanAOtroDocumento: otroDocumento,
+        porMandar: marcas.length - adoptadas.length,
+        primeraPorMandar: primera,
+        ultimaPorMandar: ultima,
+        porMandarPorMes: [...porMes.entries()].sort().map(([mes, cuantas]) => ({ mes, cuantas })),
+        delErpQueLaAppNoTiene: enErp.length - usadas.size,
+      };
+    } finally {
+      this.enCurso = false;
+    }
   }
 
   private checkin(m: MarcaPendiente, zona: string): CheckinErp {
