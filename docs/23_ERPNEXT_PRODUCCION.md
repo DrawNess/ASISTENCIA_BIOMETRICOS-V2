@@ -497,6 +497,96 @@ el ERP apaga su interruptor.
   `rrhh.app_permissions.integration_set_app_permission`, el método con el que RR.HH.
   sigue habilitando gente desde la pantalla Afuera. No hace falta ningún rol nuevo.
 
+### Fase 13 · Realinear lo guardado con el ERP (ADR-121)
+
+**Por qué hace falta.** De cada marca, día, licencia y saldo que manda, la app guarda el
+nombre del documento del ERP. El ERP de producción empezó de cero su numeración el
+13/10/2026 (su primera marca es `EMP-CKIN-10-2026-000001`, de ese día a las 10:51) y la
+app conservó lo anotado del 1 al 8 de octubre contra el ERP anterior. Por eso:
+
+- **27.067 marcas** figuran en la app como enviadas y no están en el ERP, que solo tiene
+  marcas desde el 9 de octubre. De esas, 2.528 apuntan al registro de otra persona.
+- **407 días** de Joel Choque Dorado (HR-EMP-00056), del 02/06/2025 al 01/10/2026,
+  apuntan a documentos anulados de otra persona y no están en el ERP.
+- Las licencias (153) y los saldos de vacaciones (32) sí coinciden.
+
+**Mientras no se despliegue, no borrar marcas ni cambiar vínculos de personas en la
+app:** con el código anterior, en esos 2.528 casos se borraría la marca de otra persona.
+
+#### Ensayado el 2026-11-17
+
+Con una copia de la app (10:39) y otra del ERP (10:36) del mismo día, cargadas en el
+ambiente de pruebas:
+
+| Paso | Resultado |
+|---|---|
+| Migraciones al arrancar la app | 64 aplicadas, la última `llave_integracion`. Sin errores |
+| Lista en seco | Saldos 32 de 32 y licencias 153 de 153 emparejados, 0 cambios. Días: 10.488 emparejados, 407 por mandar, ninguno distinto. Marcas: 4.370 ya están, 27.067 por mandar |
+| Aplicar | 11:19:54. Las marcas entraron de a 100: 27.067 en 5 min 30 s, 0 con error. Los 407 días entraron en la primera vuelta, a los 2 minutos, 0 con error |
+| Lista en seco después | Nada por mandar, cambiar ni anular |
+| Control | Días: 10.895 en los dos. Saldos: 32 personas con el mismo saldo. Los últimos 14 días, iguales día por día |
+
+#### Paso a paso en producción
+
+1. **Copia de las dos bases** (app y ERP), del mismo momento.
+2. **Desplegar el ERP y después la app** (`deploy.sh`). La app trae la protección que
+   impide escribir sobre el documento de otra persona; desde ese momento ya no hay riesgo
+   aunque todavía no se realinee.
+3. **Comprobar la conexión:** Configuración → Integraciones → ERPNext → «Probar conexión»
+   tiene que decir «Conectado como …».
+4. **Lista en seco** (solo lee los dos lados). Desde una PC con el repositorio, con la
+   cuenta de quien administra la app; la cuenta va por variables y no se guarda:
+
+   ```bash
+    PW_EMAIL=<correo> PW_CLAVE=<clave> node tools/realinear-erp/realinear.cjs https://asistencia.gemmatex.store ~/realinear --produccion
+   ```
+
+   (El espacio al inicio evita que la línea quede en el historial de la terminal.)
+5. **Mirar la lista antes de aplicar.** Tiene que parecerse a la del ensayo:
+   - saldos y licencias: 0 cambios;
+   - días: unos 407 por mandar, todos de HR-EMP-00056, y **0 distintos**;
+   - marcas: unas 27.000 por mandar, todas anteriores al 09/10/2026;
+   - **0 días que chocan con una licencia del ERP.**
+
+   Si aparece algo más (días distintos, licencias por mandar, otra persona), no aplicar:
+   primero entender por qué.
+6. **Aplicar**, fuera del horario de marcación, con la misma línea más `--aplicar`.
+7. **Seguir el avance** en Integraciones → Marcas («por mandar» baja hasta 0 en unos
+   minutos) y Días calculados.
+8. **Volver a sacar la lista en seco:** tiene que dar todo en 0.
+9. **Control de cada noche → «Revisar ahora».**
+
+#### Lo que se vio en los ensayos y cómo evitarlo
+
+| Lo que pasó | Dónde | Por qué | Qué hacer en producción |
+|---|---|---|---|
+| La app cambió los días de vacación de otra persona e intentó anular dos asignaciones ajenas | Pruebas, 16/11, antes de este trabajo | El ERP se había reemplazado por una copia y la app usó los nombres anotados del anterior | Ya no puede pasar: antes de cambiar o anular, la app comprueba de quién es el documento. Desplegar antes de tocar nada |
+| El ERP rechazó a la app (401) | Pruebas, cada vez que se cargó una copia del ERP | La copia trae el secreto de API cifrado con la clave del otro servidor | No aplica a producción. En pruebas: generar el secreto de nuevo y ponerlo en el `.env` |
+| En 93 días la app habría mandado una falta encima de unas vacaciones | Primer ensayo, con la app de pruebas más vieja que el ERP | El ERP tenía licencias que esa app no conocía | Ya no puede pasar: un día con licencia en el ERP no se pisa. En la lista en seco tiene que salir **0** |
+| 27 días distintos entre la app y el ERP | Primer ensayo | La app de pruebas tenía un horario viejo de Cochabamba | Los días distintos no se reescriben salvo que se pida. En la lista en seco tiene que salir **0** |
+| La app iba a reintentar el permiso Nº 56 y, antes, anular la asistencia de ese día | Ensayo con las copias de hoy | La realineación trataba un rechazo conocido del ERP como «por mandar» | Corregido: los rechazos ya conocidos se conservan. En la lista aparece como «se conserva sin documento» |
+| El ERP devolvió un bloqueo pasajero (`QueryDeadlockError`) | Primer ensayo, una vez | Una licencia se creó mientras entraban las marcas | La app espera un minuto y reintenta sola. En el ensayo final no pasó. Aplicar fuera del horario de trabajo |
+| El paso que pone la clave de desarrollo falló | Al cargar la copia en pruebas | El programa se copió a una carpeta desde donde no encontraba sus librerías | Solo de pruebas, ya corregido. En producción las claves no se tocan |
+| Una copia de producción en pruebas puede avisar a celulares reales | Al cargar la copia en pruebas | El ambiente de pruebas tiene Firebase configurado | Solo de pruebas: el procedimiento borra los avisos antes de arrancar |
+
+#### Lo que el control va a seguir mostrando después
+
+No lo causa la realineación; ya está así en producción. Con esto el control queda en
+«hay diferencias» hasta resolverlo:
+
+| Qué dice | Qué es | Cómo se resuelve |
+|---|---|---|
+| «El ERP tiene 1 marca que la app no tiene anotada» | `EMP-CKIN-10-2026-000351`: una marca del celular de HR-EMP-00016 del 12/10/2026 a las 15:39, que en la app ya no existe | Borrarla en el ERP, si corresponde |
+| «1 permiso con error» | El permiso Nº 56 (HR-EMP-00005, 28/10, sin goce de medio día): la planilla de octubre ya estaba procesada | Descontarlo a mano en la planilla siguiente; no se puede mandar |
+| «3 contactos que el ERP no aceptó» | A HR-EMP-00047, HR-EMP-00025 y HR-EMP-00009 les falta el Género en la ficha del ERP | Completar el Género en el ERP y tocar «Reintentar todos» en Integraciones → Contacto |
+
+#### Volver atrás
+
+Realinear solo cambia lo que la app tiene anotado; lo que escribe en el ERP son marcas y
+días que el ERP no tenía. Para deshacerlo: restaurar la copia del ERP del paso 1, y en la
+app las cuatro tablas `erp_vacacion`, `erp_permiso`, `erp_asistencia` y `erp_marca` desde
+la copia de la app.
+
 ## 4. Qué no se lleva a producción
 
 | Qué | Por qué no |

@@ -261,10 +261,15 @@ mismos nombres pasan a ser de otras personas.
      entrada) **se dejan como los tiene el ERP**. Para reescribirlos con lo de la
      app hay que pedirlo con `--reemplazar-dias`, después de mirar por qué difieren.
 
-- **También vale para producción** si su ERP se restaura o se cambia por otro: es
-  la misma ruta de la API (`POST /integraciones/erpnext/realinear`, sin `aplicar`
-  solo lee). El 2026-11-17 se midió que producción conserva referencias de antes
-  de que su ERP se rehiciera en octubre (ADR-121).
+- **También vale para producción:** es la misma ruta de la API (`POST
+  /integraciones/erpnext/realinear`, sin `aplicar` solo lee). Producción conserva
+  referencias de antes del 13/10/2026, cuando su ERP empezó de cero la numeración. El
+  paso a paso, ensayado el 2026-11-17 con copias de ese día, y los tropiezos que
+  aparecieron están en [`23_ERPNEXT_PRODUCCION.md`](23_ERPNEXT_PRODUCCION.md), Fase 13.
+- **Para cargar en pruebas una copia de producción de la app** hay un procedimiento
+  fuera del repositorio (`cargar-8083.sh`): respalda antes, carga, corre las migraciones,
+  deja las cuentas con la clave de desarrollo, borra los avisos al celular y conserva las
+  llaves de integración. Cargar siempre primero el ERP y después la app, del mismo momento.
 
 ## 9. Lo que hay que saber
 

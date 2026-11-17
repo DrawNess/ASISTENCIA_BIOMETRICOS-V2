@@ -9,6 +9,11 @@
 //
 // Es la misma ruta de la API (POST /integraciones/erpnext/realinear). El informe completo queda en un
 // archivo FUERA del repositorio: trae nombres de personas.
+//
+// En PRODUCCION lo corre quien administra la app, con su propia cuenta, que llega por variables de
+// entorno y no se guarda en ningun lado (el espacio adelante evita que quede en el historial):
+//    PW_EMAIL=... PW_CLAVE=... node tools/realinear-erp/realinear.cjs https://<app> <carpeta> --produccion
+//    … lo mismo con --aplicar, solo despues de mirar la lista en seco.
 const fs = require('fs');
 const path = require('path');
 const RAIZ = path.resolve(__dirname, '..', '..');
@@ -22,10 +27,23 @@ function delEnv(nombre, porDefecto) {
 }
 const [origen, carpeta, ...resto] = process.argv.slice(2);
 const aplicar = resto.includes('--aplicar');
+const produccion = resto.includes('--produccion');
 const reemplazarDias = resto.includes('--reemplazar-dias');
 const solo = resto.includes('--solo') ? String(resto[resto.indexOf('--solo') + 1] ?? '').split(',').filter(Boolean) : null;
 if (!origen || !carpeta) { console.log('Uso: node realinear.cjs <origen de la API> <carpeta del informe> [--aplicar]'); process.exit(1); }
-if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origen)) { console.log('Solo contra una API local de desarrollo'); process.exit(1); }
+if (produccion) {
+  if (!/^https:\/\/[^/]+$/.test(origen)) { console.log('En producción, la dirección https de la app, sin barra al final'); process.exit(1); }
+  if (!process.env.PW_EMAIL || !process.env.PW_CLAVE) { console.log('Faltan PW_EMAIL y PW_CLAVE: la cuenta de quien administra la app'); process.exit(1); }
+} else if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origen)) {
+  console.log('Solo contra una API local de desarrollo (para producción, --produccion)');
+  process.exit(1);
+}
+// Cloudflare rechaza a los clientes sin navegador declarado.
+const NAVEGADOR = { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36' };
+const cuenta = () =>
+  produccion
+    ? { email: process.env.PW_EMAIL, password: process.env.PW_CLAVE }
+    : { email: delEnv('SEED_ADMIN_EMAIL', 'admin@gemmatex.com.bo'), password: delEnv('SEED_ADMIN_PASSWORD') };
 const destino = path.resolve(carpeta.replace(/^~(?=\/)/, process.env.HOME || '~'));
 if (!path.relative(RAIZ, destino).startsWith('..')) { console.log('El informe no puede quedar dentro del repositorio'); process.exit(1); }
 
@@ -33,14 +51,14 @@ if (!path.relative(RAIZ, destino).startsWith('..')) { console.log('El informe no
   const B = origen + '/api/v1';
   const l = await fetch(B + '/auth/login', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: delEnv('SEED_ADMIN_EMAIL', 'admin@gemmatex.com.bo'), password: delEnv('SEED_ADMIN_PASSWORD') }),
+    headers: { 'Content-Type': 'application/json', ...NAVEGADOR },
+    body: JSON.stringify(cuenta()),
   });
   if (!l.ok) throw new Error('No se pudo entrar a la API: HTTP ' + l.status);
   const cookie = (l.headers.getSetCookie?.() ?? [l.headers.get('set-cookie')]).map((c) => String(c).split(';')[0]).join('; ');
   const r = await fetch(B + '/integraciones/erpnext/realinear', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Cookie: cookie },
+    headers: { 'Content-Type': 'application/json', Cookie: cookie, ...NAVEGADOR },
     body: JSON.stringify({ aplicar, reemplazarDias, ...(solo ? { partes: solo } : {}) }),
     signal: AbortSignal.timeout(15 * 60_000),
   });

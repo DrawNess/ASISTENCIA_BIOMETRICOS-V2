@@ -5963,5 +5963,18 @@ opción más de la integración, y que sin integración siga rigiendo lo de la a
 - **Lo que queda fuera:** los anticipos y préstamos y los descuentos de planilla de 8083
   (el ERP copiado no tiene ninguno) y el control diario, que el ERP guarda por persona y
   fecha y no por nombre.
-- **Pendiente:** aplicarlo en 8083 con el visto bueno del usuario sobre la lista, y llevarlo
-  a producción (despliegue, lista en seco allá y recién entonces aplicar).
+- **Aplicado en 8083 el 2026-11-17 a las 10:30,** con el visto bueno del usuario: 27.556
+  marcas, 408 días, 16 anulaciones, 10 licencias y 2 saldos, sin rechazos del ERP.
+- **Los rechazos ya conocidos se conservan.** Una fila sin documento (días libres, boleta
+  confirmada o un rechazo del ERP) queda como está hasta «Reintentar». Sin eso, la app
+  habría reintentado el permiso Nº 56 de producción anulando antes la asistencia de ese día.
+- **Ensayo de producción (2026-11-17, 11:20):** con una copia de la app y otra del ERP del
+  mismo día cargadas en pruebas, la lista en seco dio solo lo que producción tiene viejo
+  (27.067 marcas y los 407 días de HR-EMP-00056; saldos y licencias sin cambios; ningún día
+  distinto). Aplicado en cinco minutos y medio, sin errores. Después: lista en seco en cero
+  y control con días y saldos iguales en los dos lados. El paso a paso para producción y
+  los tropiezos de los ensayos están en `23_ERPNEXT_PRODUCCION.md`, Fase 13.
+- **Para producción** el mismo programa corre con `--produccion` y la cuenta de quien
+  administra la app por variables de entorno.
+- **Pendiente:** llevarlo a producción (despliegue, lista en seco allá y recién entonces
+  aplicar, con el sí del usuario).
