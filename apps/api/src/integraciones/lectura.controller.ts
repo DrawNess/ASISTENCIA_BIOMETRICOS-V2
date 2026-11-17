@@ -1,7 +1,15 @@
 import { BadRequestException, Controller, Get, Param, ParseIntPipe, Query, Res, UseGuards } from '@nestjs/common';
 import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { recortar, type FormaLectura } from '@asistencia/domain';
+import {
+  REGLAS_FINANZAS_POR_DEFECTO,
+  REGLAS_SANCION,
+  limpiarReglasHorasExtra,
+  recortar,
+  type FormaLectura,
+  type ReglasFinanzas,
+  type ReglasHorasExtra,
+} from '@asistencia/domain';
 import {
   PERMISOS,
   PERMISOS_DE_PLANILLA,
@@ -16,7 +24,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ReportesService } from '../reportes/reportes.service';
 import { PermisosService } from '../permisos/permisos.service';
 import { AdelantosService } from '../adelantos/adelantos.service';
-import { VacacionesService } from '../vacaciones/vacaciones.service';
+import { CONFIG_DEFAULT, VacacionesService } from '../vacaciones/vacaciones.service';
+import { ajustesDesdeErp, hoyDe } from './ajustes-copia';
 import { MarcasFueraService } from '../movil/marcas-fuera.service';
 import { PermisosAccesoService } from '../auth/permisos-acceso.service';
 import { Alcance, CUALQUIER_ALCANCE, LlaveActual, LlaveGuard } from './llave.guard';
@@ -377,6 +386,95 @@ export class LecturaController {
       select: { fecha: true, nombre: true, recargo: true },
       orderBy: { fecha: 'asc' },
     });
+  }
+
+  /**
+   * Las reglas PROPIAS de la app, con los nombres con que el ERP las publica en
+   * `integration_settings` (ADR-116 y 117): la tolerancia, las reglas de descuento
+   * y las reglas de las solicitudes. Sirve para compararlas con las del ERP antes
+   * de que la app empiece a tomarlas de alla, y que ningun dia ya calculado cambie.
+   * Son las guardadas en la app aunque hoy ya rijan las del ERP (`governed_by_erp`).
+   */
+  @Get('config/reglas')
+  @Alcance('horarios')
+  async reglas(@LlaveActual() llave: LlaveDelPedido) {
+    const empresaId = llave.empresaId;
+    const [tolerancias, ajustes, hoy, delErp] = await Promise.all([
+      this.prisma.client.reglaTolerancia.findMany({
+        where: { empresaId },
+        include: { sucursal: { select: { codigo: true } }, empleado: { select: { nombre: true, erpVinculo: { select: { erpEmpleado: true } } } } },
+        orderBy: [{ ambito: 'asc' }, { vigenteDesde: 'asc' }, { id: 'asc' }],
+      }),
+      this.prisma.client.ajuste.findMany({ where: { empresaId, clave: { in: ['vacaciones', 'finanzas', 'horas_extra'] } } }),
+      hoyDe(this.prisma, empresaId),
+      ajustesDesdeErp(this.prisma, empresaId),
+    ]);
+    const dia = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
+    const valores = (t: { entradaMin: number; almuerzoMin: number; ventanaEntradaMin: number; ventanaAlmuerzoMin: number; ventanaSalidaMin: number }) => ({
+      entry_minutes: t.entradaMin,
+      lunch_minutes: t.almuerzoMin,
+      entry_window: t.ventanaEntradaMin,
+      lunch_window: t.ventanaAlmuerzoMin,
+      exit_window: t.ventanaSalidaMin,
+    });
+    // La de toda la empresa que rige hoy, con la misma preferencia del calculo: la que tiene fecha le gana a la que no.
+    const deTodos = tolerancias
+      .filter((t) => t.ambito === 'empresa' && (!t.vigenteDesde || dia(t.vigenteDesde)! <= hoy) && (!t.vigenteHasta || dia(t.vigenteHasta)! >= hoy))
+      .sort((a, b) => Number(!!b.vigenteDesde) - Number(!!a.vigenteDesde))[0];
+    const valor = (clave: string) => (ajustes.find((a) => a.clave === clave)?.valor ?? null) as Record<string, unknown> | null;
+    const finanzas = (valor('finanzas') ?? {}) as Partial<ReglasFinanzas>;
+    const bloqueados = Array.isArray(finanzas.bloqueados) ? finanzas.bloqueados : [];
+    const codigos = bloqueados.length
+      ? await this.prisma.client.erpVinculo.findMany({
+          where: { empresaId, empleadoId: { in: bloqueados.map((b) => b.empleadoId) } },
+          select: { empleadoId: true, erpEmpleado: true, empleado: { select: { nombre: true } } },
+        })
+      : [];
+    const escala = REGLAS_SANCION.escalaAtrasos;
+    return {
+      /** Si la app ya toma los ajustes del ERP: lo de abajo sigue siendo lo propio, guardado para cuando vuelva a regir. */
+      governed_by_erp: delErp,
+      today: hoy,
+      tolerance: deTodos
+        ? { from: dia(deTodos.vigenteDesde), ...valores(deTodos) }
+        : { from: null, entry_minutes: 5, lunch_minutes: 0, entry_window: 180, lunch_window: 90, exit_window: 180 },
+      /** Todas las que tiene la app. El ERP publica una sola para toda la empresa: las de una sucursal o una persona no tienen donde ir. */
+      tolerance_all: tolerancias.map((t) => ({
+        scope: t.ambito === 'empresa' ? 'company' : t.ambito === 'sucursal' ? 'branch' : 'employee',
+        branch: t.sucursal?.codigo ?? null,
+        employee: t.empleado?.erpVinculo?.erpEmpleado ?? null,
+        employee_name: t.empleado?.nombre ?? null,
+        from: dia(t.vigenteDesde),
+        to: dia(t.vigenteHasta),
+        ...valores(t),
+      })),
+      /** Las del reglamento (articulo 45): en la app son fijas, no se configuran. */
+      rules: {
+        from: null,
+        absence_after: REGLAS_SANCION.minutosInasistencia,
+        late_scale: escala.map((t, i) => ({
+          min_from: i === 0 ? 0 : escala[i - 1]!.hasta + 1,
+          min_to: Number.isFinite(t.hasta) ? t.hasta : null,
+          days: t.dias,
+        })),
+        half_absence_days: REGLAS_SANCION.sancionMedioDia,
+        full_absence_days: REGLAS_SANCION.sancionDia,
+      },
+      request_rules: {
+        vacation: { ...CONFIG_DEFAULT, ...(valor('vacaciones') ?? {}) },
+        advance_and_loan: {
+          ...REGLAS_FINANZAS_POR_DEFECTO,
+          ...finanzas,
+          anticipo: { ...REGLAS_FINANZAS_POR_DEFECTO.anticipo, ...(finanzas.anticipo ?? {}) },
+          prestamo: { ...REGLAS_FINANZAS_POR_DEFECTO.prestamo, ...(finanzas.prestamo ?? {}) },
+          bloqueados: bloqueados.map((b) => {
+            const c = codigos.find((x) => x.empleadoId === b.empleadoId);
+            return { employee: c?.erpEmpleado ?? null, name: c?.empleado.nombre ?? null, motivo: b.motivo };
+          }),
+        },
+        overtime: limpiarReglasHorasExtra(valor('horas_extra') as Partial<ReglasHorasExtra> | null),
+      },
+    };
   }
 
   /**

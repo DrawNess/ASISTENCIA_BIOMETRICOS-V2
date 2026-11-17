@@ -41,6 +41,7 @@ Base: `/api/v1/integracion`. Los nombres son los de las rutas de la web.
 | `marcas_celular` | `marcas-fuera/:id/foto` | — | la foto (binario `image/*`) |
 | `horarios` | `horarios/semanales` | — | `nombre`, `esDefault`, `dias[]` con los bloques del turno |
 | `horarios` | `config/feriados` | — | `fecha`, `nombre`, `recargo` |
+| `horarios` | `config/reglas` | — | Las reglas propias de la app con los nombres del ERP: `tolerance` (la de toda la empresa que rige hoy), `tolerance_all` (todas, con su alcance), `rules` (descuentos del artículo 45) y `request_rules` (vacaciones, anticipos y préstamos, horas extra). `governed_by_erp` dice si hoy ya rigen las del ERP |
 
 - **Cada fila de una persona trae `erpEmpleado`** (`HR-EMP-…`, o `null` si no está
   vinculada): el ERP empareja por su propio código. Para quien todavía no tiene vínculo,
@@ -159,7 +160,7 @@ Qué comprueba:
   límite de una llave no frena a otra.
 - **Revocar:** 401 en el acto; a una revocada no se le cambian los alcances.
 
-Resultado del 2026-11-16: las 75 comprobaciones pasaron en 8081 y en 8083.
+Resultado del 2026-11-17: las 77 comprobaciones pasaron en 8081 y en 8083 (el 16/11 eran 75; se sumó `config/reglas`).
 
 **Después, limpiar** las filas de prueba de esa base (las llaves quedan revocadas, no se
 borran solas):

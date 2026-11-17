@@ -98,7 +98,7 @@ function soloEstas(o, permitidas) { return Object.keys(o ?? {}).filter((k) => !p
   ver('catalogo de permisos: roles y permisos con su valor de fabrica', cat.estado === 200 && cat.j.roles.length === 4 && claves.length >= 25 && cat.j.permisos.every((p) => soloEstas(p, ['clave', 'grupo', 'etiqueta', 'descripcion', 'planilla', 'deFabrica']).length === 0 && cat.j.roles.every((r) => typeof p.deFabrica[r.clave] === 'boolean')), `${claves.length} permisos`);
   ver('catalogo de permisos: sin el grupo Sistema ni lo que tiene candado', cat.j?.permisos?.every((p) => p.grupo !== 'Sistema') && !claves.some((c) => ['permisos.aprobar', 'usuarios.gestionar', 'configuracion.gestionar', 'permisos.configurar', 'sueldos.ver', 'integraciones.gestionar', 'auditoria.ver'].includes(c)));
   ver('catalogo de permisos: marca los que cambian la planilla', cat.j?.permisos?.filter((p) => p.planilla).length >= 5 && cat.j.permisos.find((p) => p.clave === 'adelantos.aprobar')?.planilla === true && cat.j.permisos.find((p) => p.clave === 'tareas.equipo')?.planilla === false);
-  for (const [ruta, alcance] of [['/integracion/empleados', 'personal'], ['/integracion/permisos/actual', 'personal'], ['/integracion/adelantos', 'adelantos'], ['/integracion/vacaciones', 'vacaciones'], ['/integracion/marcas-fuera/1', 'marcas_celular'], ['/integracion/marcas-fuera/1/foto', 'marcas_celular'], ['/integracion/horarios/semanales', 'horarios'], ['/integracion/config/feriados', 'horarios']]) {
+  for (const [ruta, alcance] of [['/integracion/empleados', 'personal'], ['/integracion/permisos/actual', 'personal'], ['/integracion/adelantos', 'adelantos'], ['/integracion/vacaciones', 'vacaciones'], ['/integracion/marcas-fuera/1', 'marcas_celular'], ['/integracion/marcas-fuera/1/foto', 'marcas_celular'], ['/integracion/horarios/semanales', 'horarios'], ['/integracion/config/reglas', 'horarios'], ['/integracion/config/feriados', 'horarios']]) {
     const r = await con(ruta); ver(`403 sin el alcance ${alcance}: ${ruta}`, r.estado === 403, String(r.estado));
   }
 
@@ -198,6 +198,25 @@ function soloEstas(o, permitidas) { return Object.keys(o ?? {}).filter((k) => !p
   const fer = await con('/integracion/config/feriados');
   const ferWeb = await admin('GET', '/config/feriados');
   ver('feriados', fer.estado === 200 && fer.j.length === ferWeb.j.length && fer.j.every((f, i) => f.fecha === ferWeb.j[i].fecha && f.nombre === ferWeb.j[i].nombre && String(f.recargo) === String(ferWeb.j[i].recargo) && soloEstas(f, ['fecha', 'nombre', 'recargo']).length === 0), `${fer.j?.length}`);
+  const reg = await con('/integracion/config/reglas');
+  const tolWeb = await admin('GET', '/config/tolerancias').catch(() => null);
+  ver(
+    'reglas propias: tolerancia, descuentos y solicitudes con los nombres del ERP',
+    reg.estado === 200 &&
+      typeof reg.j.governed_by_erp === 'boolean' &&
+      ['entry_minutes', 'lunch_minutes', 'entry_window', 'lunch_window', 'exit_window'].every((k) => typeof reg.j.tolerance?.[k] === 'number') &&
+      Array.isArray(reg.j.tolerance_all) &&
+      reg.j.rules?.absence_after === 30 &&
+      reg.j.rules.late_scale.length === 6 &&
+      reg.j.rules.late_scale[0].min_from === 0 &&
+      reg.j.rules.late_scale[5].min_to === null &&
+      reg.j.rules.late_scale.every((t, i, a) => i === 0 || t.min_from === a[i - 1].min_to + 1) &&
+      ['vacation', 'advance_and_loan', 'overtime'].every((k) => reg.j.request_rules?.[k] && typeof reg.j.request_rules[k] === 'object') &&
+      typeof reg.j.request_rules.vacation.diasAnticipacion === 'number' &&
+      Array.isArray(reg.j.request_rules.advance_and_loan.bloqueados),
+    JSON.stringify(reg.j?.tolerance),
+  );
+  void tolWeb;
 
   // ---------- Uso, vencimiento por pantalla y limite ----------
   await new Promise((r) => setTimeout(r, 500));
