@@ -578,7 +578,7 @@ No lo causa la realineación; ya está así en producción. Con esto el control 
 |---|---|---|
 | «El ERP tiene 1 marca que la app no tiene anotada» | `EMP-CKIN-10-2026-000351`: una marca del celular de HR-EMP-00016 del 12/10/2026 a las 15:39, que en la app ya no existe | Borrarla en el ERP, si corresponde |
 | «1 permiso con error» | El permiso Nº 56 (HR-EMP-00005, 28/10, sin goce de medio día): la planilla de octubre ya estaba procesada | Descontarlo a mano en la planilla siguiente; no se puede mandar |
-| «3 contactos que el ERP no aceptó» | El ERP los rechazó porque a la ficha le faltaba el Género. Hoy solo le falta a HR-EMP-00009; HR-EMP-00047 y HR-EMP-00025 ya lo tienen y su rechazo es viejo | Cargar el Género de HR-EMP-00009 en el ERP y tocar «Reintentar todos» en Integraciones → Contacto: los otros dos pasan solos |
+| «3 contactos que el ERP no aceptó» | El ERP los rechazó porque a la ficha le faltaba el Género (HR-EMP-00047, HR-EMP-00025 y HR-EMP-00009) | El 17/11 se cargó el Género en todas las fichas activas del ERP, en pruebas y en producción. En el ensayo, con «Reintentar todos» en Integraciones → Contacto pasaron los tres. **En producción falta tocar ese botón** |
 
 #### Volver atrás
 
