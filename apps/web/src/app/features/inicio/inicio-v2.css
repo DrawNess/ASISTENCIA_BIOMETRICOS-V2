@@ -439,6 +439,18 @@
   border-color: #c3ccd9;
   color: var(--gx-gris);
 }
+.inicio-v2 .iv-asueto {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--gx-texto-sm);
+  font-weight: 700;
+  color: var(--gx-texto);
+}
+.inicio-v2 .iv-asueto .pi {
+  color: var(--gx-naranja);
+}
 
 .inicio-v2 .iv-turno {
   flex-grow: 1;
@@ -615,6 +627,14 @@
 }
 .inicio-v2 .iv-dia-permiso {
   background: rgba(167, 240, 177, 0.14);
+}
+/* Asueto del ERP (ADR-123): celeste, distinto del feriado y del permiso. */
+.inicio-v2 .iv-dia-asueto {
+  background: rgba(125, 211, 252, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(125, 211, 252, 0.55);
+}
+.inicio-v2 .iv-dia-asueto .iv-dia-valor {
+  color: #9be2ff;
 }
 .inicio-v2 .iv-dia-permiso .iv-dia-valor {
   color: #a7f0b1;

@@ -1317,7 +1317,9 @@ model ErpDia {
 /// Que permiso aprobado de la app es que Leave Application del ERP (ADR-051).
 /// Sin FK a permiso: si el permiso se borra, la fila queda para anular la licencia.
 model ErpPermiso {
-  permisoId   Int      @id @map("permiso_id")
+  permisoId   Int      @map("permiso_id")
+  /// 0, o el tramo de una vacacion partida alrededor de un asueto (ADR-123)
+  parte       Int      @default(0)
   empresaId   Int      @map("empresa_id")
   empleadoId  Int      @map("empleado_id")
   erpEmpleado String   @map("erp_empleado")
@@ -1330,6 +1332,7 @@ model ErpPermiso {
   ultimoError String?  @map("ultimo_error")
   enviada     DateTime @default(now()) @db.Timestamptz(6)
 
+  @@id([permisoId, parte])
   @@index([empresaId, estado])
   @@map("erp_permiso")
 }

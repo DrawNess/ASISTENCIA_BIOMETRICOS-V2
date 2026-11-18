@@ -1,6 +1,6 @@
 import { afterNextRender, Component, computed, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { ApiService } from '../../core/api.service';
+import { ApiService, textoAsueto } from '../../core/api.service';
 import { MarcaFueraDialog } from '../marcas-fuera/marca-fuera-dialog';
 import { horasTexto } from '../permisos/hora-extra-vista';
 import {
@@ -103,6 +103,8 @@ export class PanelDia {
       const texto = pp.mitad ? `Medio día de permiso por la ${pp.mitad === 'manana' ? 'mañana' : 'tarde'}` : `Permiso de ${pp.desde} a ${pp.hasta}`;
       lista.push({ texto, fondo: '#ece5ff', color: '#5b35b5' });
     }
+    // El asueto del ERP, con su motivo (ADR-123)
+    if (d.asueto) lista.push({ texto: textoAsueto(d.asueto, 'Ese día').replace(/^Ese día tienes asueto/, 'Asueto'), fondo: '#dff3fc', color: '#0b5f86' });
     // Feriado trabajado: el nombre del feriado, como decia la tabla vieja
     if (d.feriadoNombre && v.estado !== 'feriado') lista.push({ texto: `Feriado: ${d.feriadoNombre}`, fondo: '#f1f3f7', color: '#44506b' });
     return lista;

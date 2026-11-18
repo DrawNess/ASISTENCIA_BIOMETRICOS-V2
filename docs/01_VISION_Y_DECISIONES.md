@@ -6034,3 +6034,40 @@ opción más de la integración, y que sin integración siga rigiendo lo de la a
   La sesión del ERP lo comprobó en Nómina: los tres casos bien, la línea con goce no descuenta
   y 0 errores. Los que no tienen haber básico en el ERP de pruebas se guardan sin montos
   (`sin_estructura`).
+
+## ADR-123 · Los asuetos del Calendario del ERP (2026-11-18)
+
+- **Contexto:** el usuario pidió que la app lea los asuetos que RR.HH. aprueba en el ERP y se
+  los muestre a cada persona: «hoy tienes asueto» con el motivo, y un aviso. Contrato acordado
+  con la sesión del ERP: `gemmatex_inventory.rrhh.asueto_integration.integration_asuetos`, con
+  `known_version` responde `unchanged`. Manda **todos** los aprobados, también los pasados, con
+  las personas ya fijadas al aprobar (toda la empresa, una sucursal, un grupo como «Mujeres»),
+  y las reglas del usuario: `holiday_over_asueto` y `asueto_keeps_vacation`.
+- **Lectura:** con la integración prendida, cada 5 minutos y con «Traer ahora» en
+  Configuración → Integraciones → Asuetos. **No depende** de «Tomar los ajustes de asistencia
+  del ERP» ni fija su fecha de corte. La app reemplaza su copia entera
+  (`integracion.erpnext.asuetos`): un asueto que el ERP anula o borra deja de valer. Una
+  respuesta mal formada no se toma y sigue la copia anterior. Cada versión nueva queda en
+  Auditoría (`integracion.asuetos_erp`).
+- **En el cálculo** (reportes, y con él descuentos, días al ERP y la lectura con la llave):
+  - De **día completo**: el día no es laborable para esa persona. No es falta ni atraso, no va
+    como ausencia al ERP y no es día hábil, así que no gasta vacación. Una vacación o un permiso
+    de ese día no cuenta (el asueto pasa por encima). Si la persona marcó, se ve como «Asueto
+    trabajado».
+  - **Por horas**: se espera el resto del horario, igual que un permiso por horas (si ese día
+    no tiene ya un permiso).
+  - Si ese día también es **feriado**, manda el feriado (quien trabaje cobra el recargo).
+- **Vacaciones ya aprobadas (3.2a):** HRMS solo salta los feriados de la empresa, iguales para
+  todos. Por eso la licencia de una vacación que cruza un asueto de día completo se manda
+  **partida** alrededor de él: 10–14 con asueto el 12 va como 10–11 y 13–14. Si no queda
+  ningún día, solo se anula. `erp_permiso` ahora tiene `parte`, y la clave es
+  (permiso, parte). El planificador anula la licencia vieja y manda las partes. La sesión
+  del ERP lo recomendó y el ERP no cambia. Los asuetos por horas no parten nada: la sesión
+  del ERP le pregunta al usuario si deben ahorrar medio día. Un medio día de vacación sobre
+  un asueto de día completo no gasta nada (`diasDeConsumo` devolvía 0,5).
+- **Lo que ve la persona:** en la web, «Mi día» dice «Hoy tienes asueto» con el motivo, y la
+  semana marca el día como «Asueto» (celeste, distinto del feriado y del permiso). Mi asistencia,
+  la ficha y el timesheet lo marcan igual. En el celular, el Inicio dice «Hoy tienes asueto…»
+  y la semana dice «Asueto». A cada persona con cuenta le llega el aviso `asueto` (campana y
+  push) por cada asueto nuevo o cambiado que todavía no pasó: «Tienes asueto el martes 10/11:
+  motivo».

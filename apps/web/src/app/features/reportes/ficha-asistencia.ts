@@ -273,6 +273,10 @@ export class FichaAsistencia {
     else if (dia.feriadoNombre && !conMarcas) {
       tipo = 'feriado';
       nota = `Feriado · ${dia.feriadoNombre}`;
+    } else if (dia.asueto?.diaCompleto && !conMarcas) {
+      // Asueto del ERP (ADR-123): como un feriado, con su motivo.
+      tipo = 'feriado';
+      nota = `Asueto · ${dia.asueto.detalle ?? dia.asueto.nombre}`;
     } else if (dia.permiso && !conMarcas) {
       tipo = 'permiso';
       nota = this.etiquetaPermiso(dia);
@@ -288,6 +292,7 @@ export class FichaAsistencia {
     } else if (dia.permiso) nota = this.etiquetaPermiso(dia);
     else if (dia.permisoParcial) nota = this.notaParcial(dia);
     else if (dia.feriadoNombre) nota = `Feriado trabajado · ${dia.feriadoNombre}`;
+    else if (dia.asueto) nota = dia.asueto.diaCompleto ? `Asueto trabajado · ${dia.asueto.detalle ?? dia.asueto.nombre}` : `Asueto de ${dia.asueto.horaDesde} a ${dia.asueto.horaHasta} · ${dia.asueto.detalle ?? dia.asueto.nombre}`;
     else if (!dia.laborable) nota = 'Día libre trabajado';
     else if (dia.horasTrabajadas === 0 && dia.asignaciones.length) nota = 'Marcas incompletas';
 

@@ -7,6 +7,7 @@ import {
   resumirPeriodo,
   ventanaDeHoras,
   ventanaMedioDia,
+  type AsuetoErp,
   type Bloque,
   type DiaCalculado,
   type IndiceAjustesErp,
@@ -21,6 +22,7 @@ import type { HorarioSemanal, HorarioSemanalDia, Turno, TurnoBloque } from '@asi
 import { PrismaService } from '../prisma/prisma.service';
 import { PERMISO_VALE } from '../permisos/permiso-vale';
 import { ajustesVigentes, leerAjusteMotor } from '../integraciones/ajustes-copia';
+import { asuetosVigentes, type AsuetosVigentes } from '../integraciones/asuetos-copia';
 
 type TurnoConBloques = Turno & { bloques: TurnoBloque[] };
 type HorarioCompleto = HorarioSemanal & {
@@ -85,6 +87,21 @@ export interface DiaReporte {
   entradaTardia: boolean;
   /** Personal de confianza ese dia (ADR-116): sin atrasos, faltas ni descuentos. */
   exento: boolean;
+  /**
+   * Un asueto aprobado en el Calendario del ERP (ADR-123). De dia completo el dia no
+   * es laborable (no es falta ni gasta vacacion); por horas se espera lo que queda del
+   * horario. Si ese dia es feriado, manda el feriado y aca no viene.
+   */
+  asueto: AsuetoDelDia | null;
+}
+
+export interface AsuetoDelDia {
+  id: string;
+  nombre: string;
+  detalle: string | null;
+  diaCompleto: boolean;
+  horaDesde: string | null;
+  horaHasta: string | null;
 }
 
 export interface EmpleadoReporte {
@@ -209,10 +226,11 @@ export class ReportesService {
     max: string,
     modo: 'horario' | 'lunes_viernes',
   ): Promise<(empleadoId: number, fecha: string) => boolean> {
-    const { porId, ctx, feriadoDe } = await this.horarios(empresaId, ids, min, max);
+    const { porId, ctx, feriadoDe, asuetoDe } = await this.horarios(empresaId, ids, min, max);
     return (empleadoId, f) => {
       const emp = porId.get(empleadoId);
-      if (!emp || feriadoDe(emp, f) !== null) return false;
+      // Un asueto de dia completo no es dia habil: no gasta vacacion (ADR-123).
+      if (!emp || feriadoDe(emp, f) !== null || asuetoDe(emp, f)?.diaCompleto) return false;
       if (modo === 'lunes_viernes') return diaSemanaLunes0(f) < 5;
       return turnoDelDia(emp, f, ctx) !== null;
     };
@@ -228,9 +246,10 @@ export class ReportesService {
     empleadoId: number,
     fecha: string,
   ): Promise<{ turno: string | null; bloques: Bloque[]; feriado: string | null }> {
-    const { porId, ctx, feriadoDe } = await this.horarios(empresaId, [empleadoId], fecha, fecha);
+    const { porId, ctx, feriadoDe, asuetoDe } = await this.horarios(empresaId, [empleadoId], fecha, fecha);
     const emp = porId.get(empleadoId);
-    const feriado = emp ? (feriadoDe(emp, fecha)?.nombre ?? null) : null;
+    const asueto = emp ? asuetoDe(emp, fecha) : null;
+    const feriado = emp ? (feriadoDe(emp, fecha)?.nombre ?? (asueto?.diaCompleto ? `Asueto: ${asueto.nombre}` : null)) : null;
     const turno = emp && feriado === null ? turnoDelDia(emp, fecha, ctx) : null;
     return {
       turno: turno?.nombre ?? null,
@@ -242,7 +261,7 @@ export class ReportesService {
   /** Los horarios de unas personas y los feriados entre `min` y `max`. */
   private async horarios(empresaId: number, ids: number[], min: string, max: string) {
     const db = this.prisma.client;
-    const [empleados, horarios, patrones, defaultHorario, feriados, erp] = await Promise.all([
+    const [empleados, horarios, patrones, defaultHorario, feriados, erp, asuetos] = await Promise.all([
       db.empleado.findMany({
         where: { id: { in: ids }, empresaId },
         include: {
@@ -272,6 +291,7 @@ export class ReportesService {
         },
       }),
       ajustesVigentes(this.prisma, empresaId),
+      asuetosVigentes(this.prisma, empresaId),
     ]);
     const ctx: ContextoHorarios = {
       horarioPorId: new Map<number, HorarioCompleto>(horarios.map((h) => [h.id, h])),
@@ -279,10 +299,12 @@ export class ReportesService {
       defaultHorario,
       erp,
     };
+    const feriadoDe = feriadoPara(erp, new Map(feriados.map((f) => [isoFecha(f.fecha), { nombre: f.nombre, recargo: Number(f.recargo) }])));
     return {
       porId: new Map(empleados.map((e) => [e.id, e])),
       ctx,
-      feriadoDe: feriadoPara(erp, new Map(feriados.map((f) => [isoFecha(f.fecha), { nombre: f.nombre, recargo: Number(f.recargo) }]))),
+      feriadoDe,
+      asuetoDe: asuetoPara(asuetos, feriadoDe),
     };
   }
 
@@ -298,7 +320,7 @@ export class ReportesService {
   ): Promise<EmpleadoReporte[]> {
     const db = this.prisma.client;
 
-    const [empleados, horarios, patrones, defaultHorario, reglas, feriados, permisos, erp, motor] =
+    const [empleados, horarios, patrones, defaultHorario, reglas, feriados, permisos, erp, motor, asuetos] =
       await Promise.all([
         db.empleado.findMany({
           where: {
@@ -367,6 +389,7 @@ export class ReportesService {
         // Los ajustes que se configuran en el ERP (ADR-116), si esta empresa los toma de ahi.
         ajustesVigentes(this.prisma, empresaId),
         leerAjusteMotor(this.prisma, empresaId),
+        asuetosVigentes(this.prisma, empresaId),
       ]);
 
     const horarioPorId = new Map<number, HorarioCompleto>(horarios.map((h) => [h.id, h]));
@@ -375,6 +398,7 @@ export class ReportesService {
       erp,
       new Map(feriados.map((f) => [isoFecha(f.fecha), { nombre: f.nombre, recargo: Number(f.recargo) }])),
     );
+    const asuetoDe = asuetoPara(asuetos, feriadoDe);
     const fechas = rangoFechas(desde, hasta);
 
     // Marcas por empleado, ordenadas. Se asignan por VENTANA de jornada (no por
@@ -424,6 +448,9 @@ export class ReportesService {
         const eventosTurno = turno ? eventosDeBloques(bloques, reglasDia) : [];
         const feriadoInfo = feriadoDe(emp, fecha);
         const feriadoNombre = feriadoInfo?.nombre ?? null;
+        // El asueto del ERP (ADR-123): de dia completo el dia no se trabaja; por horas, como un permiso por horas.
+        const asueto = asuetoDe(emp, fecha);
+        const asuetoCompleto = asueto?.diaCompleto === true;
         // Se guarda el permiso entero (no solo el booleano) para poder
         // etiquetar el dia en la ficha y linkear a la solicitud que lo respalda.
         const permisoDelDia =
@@ -436,11 +463,20 @@ export class ReportesService {
         // Un medio dia (con su mitad) o un permiso por horas cubre solo parte del
         // dia (ADR-096): se espera lo que queda del horario. Si tapa todo el
         // horario, cuenta como un permiso del dia entero.
-        const ventana = permisoDelDia && bloques.length ? ventanaDelPermiso(permisoDelDia, bloques) : null;
+        // Un asueto de dia completo pasa por encima del permiso: ese dia de vacacion no se gasta.
+        const permisoQueVale = asuetoCompleto ? null : permisoDelDia;
+        const ventana = permisoQueVale && bloques.length ? ventanaDelPermiso(permisoQueVale, bloques) : null;
         const eventosParcial = ventana ? eventosConPermiso(bloques, ventana, reglasDia) : [];
         const parcial = ventana !== null && eventosParcial.length > 0;
-        const conPermiso = permisoDelDia !== null && !parcial;
-        const eventos = parcial ? eventosParcial : eventosTurno;
+        const conPermiso = permisoQueVale !== null && !parcial;
+        // Un asueto por horas se espera como un permiso por horas, si ese dia no hay ya un permiso.
+        const ventanaAsueto =
+          asueto && !asuetoCompleto && !permisoQueVale && bloques.length && asueto.horaDesde && asueto.horaHasta
+            ? ventanaDeHoras(bloques, asueto.horaDesde, asueto.horaHasta)
+            : null;
+        const eventosAsueto = ventanaAsueto ? eventosConPermiso(bloques, ventanaAsueto, reglasDia) : [];
+        const asuetoParcial = ventanaAsueto !== null && eventosAsueto.length > 0;
+        const eventos = parcial ? eventosParcial : asuetoParcial ? eventosAsueto : eventosTurno;
         // Asignar marcas a esta jornada por su ventana (soporta cruce de medianoche).
         // La ventana es la del horario entero: las marcas de lo que cubre el
         // permiso tambien son de este dia.
@@ -484,8 +520,8 @@ export class ReportesService {
 
         const calc = calcularDia({
           eventos,
-          ...(parcial ? { eventosSinPermiso: eventosTurno } : {}),
-          laborable: turno !== null,
+          ...(parcial || asuetoParcial ? { eventosSinPermiso: eventosTurno } : {}),
+          laborable: turno !== null && !asuetoCompleto && !(ventanaAsueto && !asuetoParcial),
           feriado: feriadoNombre !== null,
           permiso: conPermiso,
           recargo: feriadoInfo?.recargo ?? 1,
@@ -494,11 +530,11 @@ export class ReportesService {
           reglas: reglasDia,
         });
         const horasPermiso = parcial && ventana ? minutosCubiertos(bloques, ventana) / 60 : 0;
-        const porHoras = parcial && permisoDelDia?.horaDesde != null;
+        const porHoras = parcial && permisoQueVale?.horaDesde != null;
         diasCalc.push({
           ...calc,
           permiso: conPermiso,
-          ...aportePermiso(permisoDelDia, parcial, porHoras ? (permisoDelDia?.minutos ?? horasPermiso * 60) / 60 : 0),
+          ...aportePermiso(permisoQueVale, parcial, porHoras ? (permisoQueVale?.minutos ?? horasPermiso * 60) / 60 : 0),
         });
         dias.push({
           fecha,
@@ -506,14 +542,14 @@ export class ReportesService {
           laborable: calc.laborable,
           feriadoNombre,
           permiso: conPermiso,
-          permisoTipo: permisoDelDia?.tipo ?? null,
-          permisoId: permisoDelDia?.id ?? null,
+          permisoTipo: permisoQueVale?.tipo ?? null,
+          permisoId: permisoQueVale?.id ?? null,
           permisoParcial:
             parcial && ventana
               ? {
                   desde: minutosAHora(ventana.desdeMin),
                   hasta: minutosAHora(ventana.hastaMin),
-                  mitad: porHoras ? null : (permisoDelDia?.mitad as 'manana' | 'tarde'),
+                  mitad: porHoras ? null : (permisoQueVale?.mitad as 'manana' | 'tarde'),
                   horas: Math.round(horasPermiso * 100) / 100,
                   cubreLaEntrada: ventana.desdeMin <= (eventosTurno[0]?.esperadoMin ?? 0),
                 }
@@ -538,6 +574,9 @@ export class ReportesService {
           revisar: calc.revisar,
           entradaTardia: calc.entradaTardia,
           exento: calc.exento,
+          asueto: asueto
+            ? { id: asueto.id, nombre: asueto.nombre, detalle: asueto.detalle, diaCompleto: asueto.diaCompleto, horaDesde: asueto.horaDesde, horaHasta: asueto.horaHasta }
+            : null,
         });
       }
 
@@ -652,6 +691,23 @@ function feriadoPara(
   return (emp, fecha) => {
     const f = erp.feriado(emp.erpVinculo?.erpEmpleado ?? null, fecha);
     return f ? { nombre: f.nombre, recargo: f.recargo } : null;
+  };
+}
+
+/**
+ * El asueto de un dia para una persona (ADR-123), con las reglas del ERP: si ese
+ * dia es feriado y el feriado manda, no hay asueto (quien trabaje cobra el recargo).
+ */
+function asuetoPara(
+  asuetos: AsuetosVigentes | null,
+  feriadoDe: (emp: { erpVinculo: { erpEmpleado: string | null } | null }, fecha: string) => FeriadoDia | null,
+): (emp: { erpVinculo: { erpEmpleado: string | null } | null }, fecha: string) => AsuetoErp | null {
+  if (!asuetos) return () => null;
+  return (emp, fecha) => {
+    const a = asuetos.de(emp.erpVinculo?.erpEmpleado ?? null, fecha);
+    if (!a) return null;
+    if (asuetos.reglas.feriadoSobreAsueto && feriadoDe(emp, fecha) !== null) return null;
+    return a;
   };
 }
 

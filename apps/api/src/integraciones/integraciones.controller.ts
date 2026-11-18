@@ -160,6 +160,18 @@ export class IntegracionesController {
     return this.integraciones.traerAjustes(u);
   }
 
+  /** Los asuetos del Calendario del ERP (ADR-123): cuales rigen y como fue la ultima consulta. */
+  @Get('asuetos')
+  asuetos(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.resumenAsuetos(u);
+  }
+
+  @Post('asuetos/traer')
+  @HttpCode(200)
+  traerAsuetos(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.traerAsuetos(u);
+  }
+
   @Get('permisos')
   permisos(@UsuarioActual() u: UsuarioSesion) {
     return this.integraciones.resumenPermisos(u);

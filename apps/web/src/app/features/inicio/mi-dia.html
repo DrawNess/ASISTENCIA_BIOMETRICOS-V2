@@ -65,6 +65,10 @@
     >
       {{ er.texto }}
     </div>
+    <!-- El asueto de hoy, con el motivo (ADR-123) -->
+    @if (asuetoHoy(); as a) {
+      <p class="iv-asueto"><i class="pi pi-sun" aria-hidden="true"></i>{{ a.texto }}</p>
+    }
     @let lt = lineaTurno();
     <div class="iv-turno-cabecera">
       <span class="iv-turno-titulo">Tu turno de hoy</span>
@@ -109,8 +113,9 @@
             [class.iv-dia-hoy]="fd.tipo === 'hoy'"
             [class.iv-dia-libre]="fd.tipo === 'libre'"
             [class.iv-dia-feriado]="fd.tipo === 'feriado'"
+            [class.iv-dia-asueto]="fd.tipo === 'asueto'"
             [class.iv-dia-permiso]="fd.tipo === 'permiso'"
-            [title]="d.feriadoNombre || d.permisoTipo || d.turnoNombre || ''"
+            [title]="d.feriadoNombre || (d.asueto ? 'Asueto: ' + (d.asueto.detalle || d.asueto.nombre) : '') || d.permisoTipo || d.turnoNombre || ''"
           >
             <!-- El nombre que entra en la ficha: largo, medio o corto (container queries en inicio-v2.css) -->
             <span class="iv-dia-nombre"

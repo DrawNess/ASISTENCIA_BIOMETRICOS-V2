@@ -75,6 +75,7 @@ export class MiAsistencia implements OnInit {
       { estado: 'sin_salida', texto: 'Sin salida', n: n('sin_salida', 'revisar', 'en_curso') },
       { estado: 'falta', texto: 'Falta', n: n('falta') },
       { estado: 'permiso', texto: 'Permiso', n: n('permiso') },
+      { estado: 'asueto', texto: 'Asueto', n: n('asueto') },
       { estado: 'descanso', texto: 'Descanso', n: n('descanso', 'feriado') },
     ];
     return lista.filter((l) => l.n > 0);

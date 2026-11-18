@@ -1135,6 +1135,11 @@
             </app-apartado-integracion>
           }
 
+          <!-- ============ Asuetos del Calendario del ERP (ADR-123) ============ -->
+          @case ('asuetos') {
+            <app-asuetos-erp [activa]="e.activa" [datos]="asuetos()" (cambio)="asuetos.set($event)" />
+          }
+
           <!-- ============ Lo que el ERP lee de la app (ADR-118) ============ -->
           @case ('llaves') {
             <app-llaves-integracion (cambio)="cargarLlaves()" />

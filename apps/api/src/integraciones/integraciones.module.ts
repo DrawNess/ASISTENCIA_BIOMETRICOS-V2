@@ -9,6 +9,7 @@ import { ErpControlService } from './erp-control.service';
 import { ErpRealinearService } from './erp-realinear.service';
 import { ErpDiarioService } from './erp-diario.service';
 import { ErpAjustesService } from './erp-ajustes.service';
+import { ErpAsuetosService } from './erp-asuetos.service';
 import { ErpDocumentosService } from './erp-documentos.service';
 import { VacacionesModule } from '../vacaciones/vacaciones.module';
 import { ReportesModule } from '../reportes/reportes.module';
@@ -32,7 +33,7 @@ import { IntegracionesService } from './integraciones.service';
 @Module({
   imports: [AuthModule, ConfigModule, ErpModule, ReportesModule, VacacionesModule, PermisosModule, AdelantosModule, MovilModule],
   controllers: [IntegracionesController, LlavesController, LecturaController],
-  providers: [IntegracionesService, LlavesService, LlaveGuard, ErpAsistenciaService, ErpDiarioService, ErpAjustesService,
+  providers: [IntegracionesService, LlavesService, LlaveGuard, ErpAsistenciaService, ErpDiarioService, ErpAjustesService, ErpAsuetosService,
     ErpDocumentosService, ErpPermisosService, ErpVacacionesService, ErpControlService, ErpRealinearService],
 })
 export class IntegracionesModule {}

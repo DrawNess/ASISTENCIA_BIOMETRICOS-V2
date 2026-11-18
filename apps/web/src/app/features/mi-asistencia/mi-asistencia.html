@@ -292,7 +292,7 @@
           <tbody>
             @for (v of filas(); track v.fecha) {
               <tr
-                [class.as-tr-descanso]="v.estado === 'descanso' || v.estado === 'feriado'"
+                [class.as-tr-descanso]="v.estado === 'descanso' || v.estado === 'feriado' || v.estado === 'asueto'"
                 [class.as-tr-sel]="panelFecha() === v.fecha"
                 tabindex="0"
                 [attr.aria-label]="'Ver las marcas del ' + v.largo + ' ' + v.dia"

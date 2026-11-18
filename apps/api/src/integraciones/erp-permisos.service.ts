@@ -8,6 +8,7 @@ import {
   mismosFeriados,
   nombreListaFeriados,
   TIPOS_LICENCIA_ERP,
+  tramosSinAsueto,
   type FeriadoErp,
   type LicenciaErp,
   type TipoLista,
@@ -20,15 +21,25 @@ import { CLAVE_AJUSTE_ERP, erpConfigurado, leerAjusteErp } from './ajuste-erp';
 import { ErpAsistenciaService } from './erp-asistencia.service';
 import { ErpnextCliente, ErrorDelErp } from './erpnext.cliente';
 import { feriadosDeLaEmpresa } from './ajustes-copia';
+import { asuetosVigentes } from './asuetos-copia';
 
 const CADA_MS = 5 * 60_000;
 const SOLO_LIBRES = 'Todos sus dias son libres o feriados en el ERP: no hace falta licencia';
 /** HRMS no deja una licencia sin goce en un periodo con la boleta confirmada (en ingles o en espanol). */
 const BOLETA_CONFIRMADA = /Salary already processed|Salario ya procesado/i;
 const ESPERAS_MIN = [1, 5, 15, 60];
+/** Las que gastan dias de vacacion: un asueto de dia completo dentro de ellas no se gasta (ADR-123). */
+const TIPOS_VACACION = new Set(['vacacion', 'a_cuenta_vacacion']);
+
+/** Cada licencia mandada se identifica por su permiso y su parte (ADR-123). */
+function claveDe(f: { permisoId: number; parte: number }): string {
+  return `${f.permisoId}:${f.parte}`;
+}
 
 interface LicenciaDeseada {
   permisoId: number;
+  /** 0, o el tramo de una vacacion partida alrededor de un asueto. */
+  parte: number;
   empleadoId: number;
   erpEmpleado: string;
   licencia: LicenciaErp;
@@ -37,6 +48,7 @@ interface LicenciaDeseada {
 
 interface Fila {
   permisoId: number;
+  parte: number;
   erpEmpleado: string;
   erpLicencia: string | null;
   huella: string;
@@ -142,14 +154,14 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
         } catch (e) {
           if (!(e instanceof ErrorDelErp && e.permanente)) throw e;
           await this.prisma.client.erpPermiso.update({
-            where: { permisoId: f.permisoId },
+            where: { permisoId_parte: { permisoId: f.permisoId, parte: f.parte } },
             data: { estado: 'no_se_anula', ultimoError: limpiar(e.message) },
           });
           noSeAnularon.add(f.permisoId);
           continue;
         }
       }
-      await this.prisma.client.erpPermiso.delete({ where: { permisoId: f.permisoId } });
+      await this.prisma.client.erpPermiso.delete({ where: { permisoId_parte: { permisoId: f.permisoId, parte: f.parte } } });
     }
 
     // Para saber si un permiso cae entero en dias libres o feriados (el ERP lo rechazaria).
@@ -164,7 +176,7 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
       const lista: TipoLista = lunesViernes.has(d.erpEmpleado) ? 'lunes_viernes' : 'lunes_sabado';
       if (diasQueCuentaElErp(d.licencia.from_date, d.licencia.to_date, lista, feriados) === 0) {
         await this.prisma.client.erpPermiso.upsert({
-          where: { permisoId: d.permisoId },
+          where: { permisoId_parte: { permisoId: d.permisoId, parte: d.parte } },
           create: this.fila(empresaId, d, { erpLicencia: null, estado: 'omitido', ultimoError: SOLO_LIBRES }),
           update: this.fila(empresaId, d, { erpLicencia: null, estado: 'omitido', ultimoError: SOLO_LIBRES }),
         });
@@ -181,7 +193,7 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
    * `propuestas`: planifica contra esas filas en lugar de las guardadas (realinear, en seco).
    */
   async planificar(empresaId: number, propuestas?: Fila[]) {
-    const [permisos, vinculos, filasDb, empresa] = await Promise.all([
+    const [permisos, vinculos, filasDb, empresa, asuetos] = await Promise.all([
       this.prisma.client.permiso.findMany({
         // Un permiso aprobado siempre esta calificado (ADR-063); por las dudas, uno sin calificar no viaja.
         // Uno por horas tampoco: el ERP no tiene licencias por horas. Si es sin goce, sus horas van
@@ -205,36 +217,49 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
       this.prisma.client.erpVinculo.findMany({ where: { empresaId, erpEmpleado: { not: null } }, select: { empleadoId: true, erpEmpleado: true } }),
       this.prisma.client.erpPermiso.findMany({
         where: { empresaId },
-        select: { permisoId: true, erpEmpleado: true, erpLicencia: true, huella: true, estado: true },
+        select: { permisoId: true, parte: true, erpEmpleado: true, erpLicencia: true, huella: true, estado: true },
       }),
       this.prisma.client.empresa.findUnique({ where: { id: empresaId }, select: { timezone: true } }),
+      asuetosVigentes(this.prisma, empresaId),
     ]);
     const zona = empresa?.timezone ?? 'America/La_Paz';
     const personaDe = new Map(vinculos.map((v) => [v.empleadoId, v.erpEmpleado!]));
-    const deseados = new Map<number, LicenciaDeseada>();
+    const deseados = new Map<string, LicenciaDeseada>();
+    // HRMS solo salta los feriados de la empresa: una vacacion que cruza un asueto de dia completo
+    // de esa persona se manda partida alrededor de el, y si todo es asueto no va (ADR-123).
+    const partirVacaciones = asuetos?.reglas.asuetoConservaVacacion === true;
     for (const p of permisos) {
       const erpEmpleado = personaDe.get(p.empleadoId);
       if (!erpEmpleado) continue;
-      const licencia = licenciaParaErp({
-        id: p.id,
-        tipo: p.tipo,
-        fechaDesde: p.fechaDesde.toISOString().slice(0, 10),
-        fechaHasta: p.fechaHasta.toISOString().slice(0, 10),
-        medioDia: p.medioDia,
-        motivo: p.motivo,
-        aprobado: horaParaErp(p.aprobadoRrhhEn ?? p.creado, zona).slice(0, 10),
-        documento: documentoDe(p),
+      const desde = p.fechaDesde.toISOString().slice(0, 10);
+      const hasta = p.fechaHasta.toISOString().slice(0, 10);
+      const tramos =
+        partirVacaciones && TIPOS_VACACION.has(p.tipo)
+          ? tramosSinAsueto(desde, hasta, (f) => asuetos!.de(erpEmpleado, f)?.diaCompleto === true)
+          : [{ desde, hasta }];
+      tramos.forEach((t, parte) => {
+        const licencia = licenciaParaErp({
+          id: p.id,
+          tipo: p.tipo,
+          fechaDesde: t.desde,
+          fechaHasta: t.hasta,
+          medioDia: p.medioDia,
+          motivo: p.motivo,
+          aprobado: horaParaErp(p.aprobadoRrhhEn ?? p.creado, zona).slice(0, 10),
+          documento: documentoDe(p),
+        });
+        const d: LicenciaDeseada = { permisoId: p.id, parte, empleadoId: p.empleadoId, erpEmpleado, licencia, huella: huellaLicencia(licencia) };
+        deseados.set(claveDe(d), d);
       });
-      deseados.set(p.id, { permisoId: p.id, empleadoId: p.empleadoId, erpEmpleado, licencia, huella: huellaLicencia(licencia) });
     }
     const filas: Fila[] = propuestas ?? filasDb;
-    const conFila = new Set(filas.map((f) => f.permisoId));
+    const conFila = new Set(filas.map(claveDe));
     const anular: Fila[] = [];
     const crear: LicenciaDeseada[] = [];
     let porCambiar = 0;
     for (const f of filas) {
       if (f.estado === 'no_se_anula') continue;
-      const d = deseados.get(f.permisoId);
+      const d = deseados.get(claveDe(f));
       if (!d) anular.push(f);
       else if (d.huella !== f.huella || d.erpEmpleado !== f.erpEmpleado) {
         // Se corrigio o cambio de persona: se anula lo que hay y se manda de nuevo.
@@ -249,7 +274,7 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
       crear,
       deseados,
       plan: {
-        aprobados: deseados.size,
+        aprobados: new Set([...deseados.values()].map((d) => d.permisoId)).size,
         porMandar: crear.length - porCambiar,
         porCambiar,
         porAnular: anular.length - porCambiar,
@@ -283,46 +308,46 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
       ]);
       const clave = (empleado: string, desde: string, hasta: string) => `${empleado}|${desde}|${hasta}`;
       const delErp = new Map(enErp.filter((x) => x.owner === usuario).map((x) => [clave(x.employee, x.from_date, x.to_date), x]));
-      const actualDe = new Map(actuales.map((f) => [f.permisoId, f]));
+      const actualDe = new Map(actuales.map((f) => [claveDe(f), f]));
       const propuestas: Fila[] = [];
-      const tipoEnErp = new Map<number, string>();
+      const tipoEnErp = new Map<string, string>();
       let otroDocumento = 0;
       for (const d of deseados.values()) {
         const doc = delErp.get(clave(d.erpEmpleado, d.licencia.from_date, d.licencia.to_date));
-        const actual = actualDe.get(d.permisoId);
+        const actual = actualDe.get(claveDe(d));
         if (doc) {
           const l: LicenciaErp = { ...d.licencia, leave_type: doc.leave_type, half_day: doc.half_day ? 1 : 0 };
           if (doc.half_day && doc.half_day_date) l.half_day_date = doc.half_day_date;
           else delete l.half_day_date;
-          propuestas.push({ permisoId: d.permisoId, erpEmpleado: d.erpEmpleado, erpLicencia: doc.name, huella: huellaLicencia(l), estado: 'enviada' });
-          tipoEnErp.set(d.permisoId, `${doc.leave_type}${doc.half_day ? ' (medio día)' : ''}`);
+          propuestas.push({ permisoId: d.permisoId, parte: d.parte, erpEmpleado: d.erpEmpleado, erpLicencia: doc.name, huella: huellaLicencia(l), estado: 'enviada' });
+          tipoEnErp.set(claveDe(d), `${doc.leave_type}${doc.half_day ? ' (medio día)' : ''}`);
           if (actual?.erpLicencia !== doc.name) otroDocumento++;
         } else if (actual && !actual.erpLicencia && actual.huella === d.huella && actual.erpEmpleado === d.erpEmpleado) {
           // Lo que no depende de un documento se conserva tal cual: todo dias libres, la boleta ya
           // confirmada, o un rechazo del ERP, que queda hasta "Reintentar" como siempre.
-          propuestas.push({ permisoId: d.permisoId, erpEmpleado: d.erpEmpleado, erpLicencia: null, huella: actual.huella, estado: actual.estado });
+          propuestas.push({ permisoId: d.permisoId, parte: d.parte, erpEmpleado: d.erpEmpleado, erpLicencia: null, huella: actual.huella, estado: actual.estado });
         }
       }
       const { anular, crear, plan } = await this.planificar(empresaId, propuestas);
-      const seReemplaza = new Set(anular.map((f) => f.permisoId));
+      const seReemplaza = new Set(anular.map(claveDe));
       const cambios = crear.map((d) => ({
-        que: seReemplaza.has(d.permisoId) ? 'reemplazar' : 'mandar',
+        que: seReemplaza.has(claveDe(d)) ? 'reemplazar' : 'mandar',
         permiso: d.permisoId,
         persona: d.erpEmpleado,
         desde: d.licencia.from_date,
         hasta: d.licencia.to_date,
         app: `${d.licencia.leave_type}${d.licencia.half_day ? ' (medio día)' : ''}`,
-        erp: tipoEnErp.get(d.permisoId) ?? null,
+        erp: tipoEnErp.get(claveDe(d)) ?? null,
       }));
       if (aplicar) {
         await this.prisma.client.$transaction([
           this.prisma.client.erpPermiso.deleteMany({ where: { empresaId } }),
           this.prisma.client.erpPermiso.createMany({
             data: propuestas.map((p) => ({
-              ...this.fila(empresaId, deseados.get(p.permisoId)!, {
+              ...this.fila(empresaId, deseados.get(claveDe(p))!, {
                 erpLicencia: p.erpLicencia,
                 estado: p.estado,
-                ultimoError: p.erpLicencia ? null : (actualDe.get(p.permisoId)?.ultimoError ?? null),
+                ultimoError: p.erpLicencia ? null : (actualDe.get(claveDe(p))?.ultimoError ?? null),
               }),
               huella: p.huella,
             })),
@@ -395,7 +420,7 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
   private async crearUna(empresaId: number, compania: string, d: LicenciaDeseada, reintento = false): Promise<void> {
     const guardar = (datos: { erpLicencia: string | null; estado: string; ultimoError?: string | null }) =>
       this.prisma.client.erpPermiso.upsert({
-        where: { permisoId: d.permisoId },
+        where: { permisoId_parte: { permisoId: d.permisoId, parte: d.parte } },
         create: this.fila(empresaId, d, datos),
         update: this.fila(empresaId, d, datos),
       });
@@ -459,6 +484,7 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
   private fila(empresaId: number, d: LicenciaDeseada, datos: { erpLicencia: string | null; estado: string; ultimoError?: string | null }) {
     return {
       permisoId: d.permisoId,
+      parte: d.parte,
       empresaId,
       empleadoId: d.empleadoId,
       erpEmpleado: d.erpEmpleado,

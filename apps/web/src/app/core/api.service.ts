@@ -112,6 +112,27 @@ export interface DiaReporteDto {
   /** Solo lo trabajado despues de la salida del horario (ADR-080). */
   extrasSalidaHoras?: number;
   revisar: boolean;
+  /**
+   * Un asueto aprobado en el Calendario del ERP (ADR-123): de dia completo el dia no es
+   * laborable; por horas se trabaja lo que queda del horario. Si es feriado, no viene.
+   */
+  asueto?: AsuetoDelDiaDto | null;
+}
+
+export interface AsuetoDelDiaDto {
+  id: string;
+  nombre: string;
+  detalle: string | null;
+  diaCompleto: boolean;
+  horaDesde: string | null;
+  horaHasta: string | null;
+}
+
+/** "Hoy tienes asueto: Aniversario." / "… de 13:00 a 18:30 …" (ADR-123). */
+export function textoAsueto(a: AsuetoDelDiaDto, cuando = 'Hoy'): string {
+  const horas = !a.diaCompleto && a.horaDesde && a.horaHasta ? ` de ${a.horaDesde} a ${a.horaHasta}` : '';
+  const motivo = a.detalle ?? a.nombre;
+  return `${cuando} tienes asueto${horas}${motivo ? `: ${motivo.replace(/\.$/, '')}` : ''}.`;
 }
 
 export interface ResumenDto {

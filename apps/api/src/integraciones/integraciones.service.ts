@@ -30,6 +30,7 @@ import { ErpMarcasService } from './erp-marcas.service';
 import { ErpAsistenciaService } from './erp-asistencia.service';
 import { ErpDiarioService } from './erp-diario.service';
 import { ErpAjustesService } from './erp-ajustes.service';
+import { ErpAsuetosService } from './erp-asuetos.service';
 import { ErpPermisosService } from './erp-permisos.service';
 import { ErpVacacionesService } from './erp-vacaciones.service';
 import { ErpControlService } from './erp-control.service';
@@ -145,6 +146,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     private readonly vacacionesErp: ErpVacacionesService,
     private readonly control: ErpControlService,
     private readonly ajustesErp: ErpAjustesService,
+    private readonly asuetosErp: ErpAsuetosService,
     private readonly acceso: PermisosAccesoService,
   ) {}
 
@@ -263,6 +265,8 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     if (nuevo.activa && nuevo.vacaciones) void this.vacacionesErp.tick();
     // Al prender los ajustes del ERP se traen ya: sin copia la app seguiria con sus tablas.
     if (nuevo.activa && nuevo.ajustes && !(previo.activa && previo.ajustes)) await this.ajustesErp.traer(u.empresaId);
+    // Los asuetos (ADR-123) se leen con la integracion prendida, sin depender de los ajustes.
+    if (nuevo.activa && !previo.activa) await this.asuetosErp.traer(u.empresaId);
     return this.estado(u.empresaId);
   }
 
@@ -887,6 +891,18 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     if (!(await this.ajuste(u.empresaId)).ajustes) throw new BadRequestException('Prende primero «Ajustes de asistencia desde el ERP»');
     await this.ajustesErp.traer(u.empresaId);
     return this.ajustesErp.resumen(u.empresaId);
+  }
+
+  // ---------- asuetos del Calendario del ERP (ADR-123) ----------
+
+  resumenAsuetos(u: UsuarioSesion) {
+    return this.asuetosErp.resumen(u.empresaId);
+  }
+
+  async traerAsuetos(u: UsuarioSesion) {
+    if (!(await this.ajuste(u.empresaId)).activa) throw new BadRequestException('Prende primero la integración');
+    await this.asuetosErp.traer(u.empresaId);
+    return this.asuetosErp.resumen(u.empresaId);
   }
 
   // ---------- marcas al ERP (fase 2) ----------

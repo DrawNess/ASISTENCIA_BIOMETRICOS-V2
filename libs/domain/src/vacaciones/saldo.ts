@@ -166,7 +166,9 @@ export interface ResumenVacaciones {
 }
 
 export function diasDeConsumo(c: Pick<ConsumoVacacion, 'medioDia' | 'diasHabiles'>): number {
-  // El medio dia solo tiene sentido en un permiso de un dia (igual que en la ficha).
+  // El medio dia solo tiene sentido en un permiso de un dia (igual que en la ficha). Si ese dia
+  // ya no es habil (un asueto de dia completo que se aprobo despues, ADR-123), no gasta nada.
+  if (c.diasHabiles <= 0) return 0;
   return c.medioDia && c.diasHabiles <= 1 ? 0.5 : c.diasHabiles;
 }
 
@@ -245,7 +247,7 @@ export function calcularSaldoVacaciones(entrada: EntradaSaldo): ResumenVacacione
     if (!g) continue;
     g.tomados += dias;
     if (!c.colectiva) g.periodos += 1;
-    if (c.medioDia && c.diasHabiles <= 1) g.diasMediaJornada += 0.5;
+    if (c.medioDia && c.diasHabiles === 1) g.diasMediaJornada += 0.5;
   }
 
   let ajustes = 0;

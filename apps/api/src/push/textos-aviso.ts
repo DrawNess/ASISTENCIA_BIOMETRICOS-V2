@@ -262,6 +262,15 @@ export function textoDeAviso(plantilla: string, payload: unknown): TextoAviso {
         s('estado') === 'activo' ? `Ya puedes marcar desde ${s('nombre') ?? 'tu celular nuevo'}.` : `${s('nombre') ?? 'El celular'} no quedó habilitado para marcar.`,
         '/config',
       );
+    case 'asueto': {
+      // Un asueto aprobado en el Calendario del ERP (2026-11-18): cuando y el motivo.
+      const desde = s('desde');
+      const hasta = s('hasta');
+      const dias = desde && hasta && hasta !== desde ? `del ${diaConNombre(desde)} al ${diaConNombre(hasta)}` : desde ? `el ${diaConNombre(desde)}` : 'un día';
+      const horasAsueto = p['diaCompleto'] === false && s('horaDesde') && s('horaHasta') ? ` de ${s('horaDesde')} a ${s('horaHasta')}` : '';
+      const motivo = s('detalle') ?? s('nombre');
+      return t('Tienes asueto', `Tienes asueto ${dias}${horasAsueto}${motivo ? `: ${motivo}` : ''}.`, '/registro/asistencia');
+    }
     default:
       return t('Aviso', 'Tienes un aviso nuevo.', null);
   }

@@ -14,6 +14,7 @@ export type Estado =
   | 'falta'
   | 'permiso'
   | 'feriado'
+  | 'asueto'
   | 'descanso'
   | 'futuro';
 
@@ -31,6 +32,7 @@ export const ESTILO: Record<Estado, { etiqueta: string; fondo: string; texto: st
   falta: { etiqueta: 'Falta', fondo: '#fde2e1', texto: '#b3261e', celda: '#fde1df', borde: '#f5b8b3', acento: '#d93025' },
   permiso: { etiqueta: 'Permiso', fondo: '#ece5ff', texto: '#5b35b5', celda: '#ece5ff', borde: '#d0c1fb', acento: '#7a5ae0' },
   feriado: { etiqueta: 'Feriado', fondo: '#f1f3f7', texto: '#6e6d73', celda: '#edf1f7', borde: '#d8dee9', acento: '#9aa6bd' },
+  asueto: { etiqueta: 'Asueto', fondo: '#dff3fc', texto: '#0b5f86', celda: '#e3f5fd', borde: '#b3e1f5', acento: '#2aa5d8' },
   descanso: { etiqueta: 'Descanso', fondo: '#f1f3f7', texto: '#8c8b91', celda: '#f4f6f9', borde: '#e6e9ef', acento: 'transparent' },
   futuro: { etiqueta: '', fondo: 'transparent', texto: '#8c8b91', celda: 'transparent', borde: '#e8ebf1', acento: 'transparent' },
 };
@@ -149,6 +151,8 @@ export function vistaDia(d: DiaReporteDto, hoy: string): DiaVista {
   let estado: Estado;
   if (d.permiso) estado = 'permiso';
   else if (d.feriadoNombre && d.nMarcas === 0) estado = 'feriado';
+  // Un asueto de dia completo del ERP (ADR-123): no hay marcas esperadas.
+  else if (d.asueto?.diaCompleto && d.nMarcas === 0) estado = 'asueto';
   else if (!d.laborable && d.nMarcas === 0) estado = 'descanso';
   else if (d.nMarcas === 0) estado = futuro || esHoy ? 'futuro' : 'falta';
   else if (entrada && salida) estado = d.revisar ? 'revisar' : d.retrasoMin > 0 ? 'retraso' : 'asistio';

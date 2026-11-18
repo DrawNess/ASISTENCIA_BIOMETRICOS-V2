@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   calcularSaldoVacaciones,
+  diasDeConsumo,
   diasPorAntiguedad,
   ESCALA_BOLIVIA,
   previaSolicitud,
@@ -293,5 +294,13 @@ describe('total dias, lo prestado y las duodecimas van por separado (ADR-106)', 
       });
     expect(tomo(20)).toMatchObject({ ganados: 30, totalDias: 10, adelanto: 0, saldo: 10 });
     expect(tomo(32)).toMatchObject({ ganados: 30, totalDias: 0, adelanto: 2, saldo: -2 });
+  });
+});
+
+describe('diasDeConsumo con asuetos (ADR-123)', () => {
+  it('un medio dia que cae en un dia que ya no es habil no gasta nada', () => {
+    expect(diasDeConsumo({ medioDia: true, diasHabiles: 0 })).toBe(0);
+    expect(diasDeConsumo({ medioDia: true, diasHabiles: 1 })).toBe(0.5);
+    expect(diasDeConsumo({ medioDia: false, diasHabiles: 0 })).toBe(0);
   });
 });

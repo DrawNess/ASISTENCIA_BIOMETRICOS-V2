@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { PopoverModule } from 'primeng/popover';
 import { SelectModule } from 'primeng/select';
-import { ApiService, type DiaReporteDto, type EmpleadoReporteDto } from '../../core/api.service';
+import { ApiService, textoAsueto, type DiaReporteDto, type EmpleadoReporteDto } from '../../core/api.service';
 import { PomodoroService, SONIDOS, type FasePomodoro } from '../../core/pomodoro.service';
 import { capitalizar, DIAS_CORTOS, DIAS_SEMANA, MESES, sumarDias } from './inicio-util';
 
@@ -109,11 +109,18 @@ export class MiDia {
     return { estado, ms: Math.max(0, ms), entrada };
   });
 
+  /** El asueto de hoy, con el motivo (ADR-123): "Hoy tienes asueto: …". */
+  readonly asuetoHoy = computed(() => {
+    const a = this.miDia()?.asueto;
+    return a ? { ...a, texto: textoAsueto(a) } : null;
+  });
+
   /** Estado del reloj en palabras, con el color del borde. */
   readonly estadoReloj = computed<{ texto: string; punto: 'naranja' | 'verde' | 'gris' }>(() => {
     if (!this.vinculado())
       return { texto: 'Tu cuenta no está vinculada al biométrico', punto: 'gris' };
     const j = this.jornada();
+    if (this.asuetoHoy()?.diaCompleto && (!j || j.estado === 'sin_entrada')) return { texto: 'Hoy tienes asueto', punto: 'verde' };
     if (!j) return { texto: 'Hoy no es día laborable', punto: 'gris' };
     switch (j.estado) {
       case 'sin_entrada':
@@ -200,7 +207,7 @@ export class MiDia {
     medio: string;
     corto: string;
     valor: string;
-    tipo: 'hoy' | 'libre' | 'feriado' | 'permiso' | 'normal';
+    tipo: 'hoy' | 'libre' | 'feriado' | 'asueto' | 'permiso' | 'normal';
   } {
     const fecha = new Date(`${d.fecha}T12:00:00`);
     const largoDia = `${capitalizar(DIAS_SEMANA[fecha.getDay()] ?? '')} ${fecha.getDate()}`;
@@ -210,6 +217,7 @@ export class MiDia {
       ? { largo: `Hoy · ${largoDia}`, medio: `Hoy · ${cortoDia}`, corto: 'Hoy' }
       : { largo: largoDia, medio: cortoDia, corto: cortoDia };
     if (d.feriadoNombre) return { ...n, valor: 'Feriado', tipo: esHoy ? 'hoy' : 'feriado' };
+    if (d.asueto?.diaCompleto) return { ...n, valor: 'Asueto', tipo: esHoy ? 'hoy' : 'asueto' };
     if (d.permiso) return { ...n, valor: 'Permiso', tipo: esHoy ? 'hoy' : 'permiso' };
     if (!d.laborable) return { ...n, valor: 'Libre', tipo: esHoy ? 'hoy' : 'libre' };
     return { ...n, valor: this.horasEsperadas(d) ?? 'Sin horario', tipo: esHoy ? 'hoy' : 'normal' };

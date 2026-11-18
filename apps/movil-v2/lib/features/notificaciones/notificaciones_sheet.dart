@@ -110,6 +110,8 @@ String sinPunto(String t) => t.replaceAll(RegExp(r'[.\s]+$'), '');
     'evento_cancelado' => (titulo: 'Evento cancelado', detalle: '"${s('titulo') ?? ''}" se canceló.', color: AppColors.mute, ruta: agenda),
     'evento_recordatorio' => (titulo: 'Recordatorio', detalle: '"${s('titulo') ?? ''}" ${_cuanto(p)}.', color: AppColors.pur, ruta: agenda),
     'cita_reservada' => (titulo: 'Cita reservada', detalle: '$de reservó "${s('titulo') ?? ''}".', color: AppColors.pur, ruta: agenda),
+    // Un asueto del Calendario del ERP (ADR-123), con su motivo; igual que el push.
+    'asueto' => (titulo: 'Tienes asueto', detalle: _asueto(p), color: AppColors.grn, ruta: '/registro/asistencia'),
     'cumple_equipo' => (titulo: 'Cumpleaños hoy', detalle: _cumple(textos(p['nombres'])), color: AppColors.pnk, ruta: agenda),
     'anuncio_nuevo' => (titulo: 'Nuevo anuncio', detalle: '$de publicó "${s('titulo') ?? ''}".', color: AppColors.blue, ruta: anuncio),
     'anuncio_comentario' => (titulo: 'Comentario nuevo', detalle: '$de comentó "${s('titulo') ?? ''}".', color: AppColors.blue, ruta: anuncio),
@@ -128,6 +130,22 @@ String sinPunto(String t) => t.replaceAll(RegExp(r'[.\s]+$'), '');
 }
 
 String _horas(Json p) => horasTexto(numero(p['horas']));
+
+/// "Tienes asueto el martes 10/11: Aniversario." (ADR-123), igual que `textoDeAviso` de la API.
+String _asueto(Json p) {
+  final desde = texto(p['desde']);
+  final hasta = texto(p['hasta']);
+  final dias = desde != null && hasta != null && hasta != desde
+      ? 'del ${_diaConNombre(desde)} al ${_diaConNombre(hasta)}'
+      : desde != null
+          ? 'el ${_diaConNombre(desde)}'
+          : 'un día';
+  final hD = texto(p['horaDesde']);
+  final hH = texto(p['horaHasta']);
+  final horas = p['diaCompleto'] == false && hD != null && hH != null ? ' de $hD a $hH' : '';
+  final motivo = texto(p['detalle']) ?? texto(p['nombre']);
+  return 'Tienes asueto $dias$horas${motivo != null ? ': $motivo' : ''}.';
+}
 
 String _fueraHorario(Json p) {
   final cuentan = p['cuentan'] is List ? (p['cuentan'] as List).length : 0;

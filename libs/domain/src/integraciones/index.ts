@@ -11,3 +11,4 @@ export * from './erp-diario';
 export * from './erp-ajustes';
 export * from './permisos-app';
 export * from './llave-app';
+export * from './erp-asuetos';

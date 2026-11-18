@@ -144,6 +144,7 @@ export function celdaDe(d: DiaReporteDto | undefined, c: DiaCab, conMinutos: boo
 
 function celdaBase(d: DiaReporteDto, conMinutos: boolean): Celda {
   if (d.feriadoNombre) return { label: 'F', clase: 'fer', titulo: d.feriadoNombre };
+  if (d.asueto?.diaCompleto) return { label: 'AS', clase: 'fer', titulo: `Asueto: ${d.asueto.detalle ?? d.asueto.nombre}` };
   if (d.permiso) return { label: 'P', clase: 'perm', titulo: 'Permiso' };
   if (!d.laborable) return { label: '·', clase: 'libre', titulo: 'Descanso' };
   if (d.revisar) return { label: '!', clase: 'rev', titulo: 'Revisar: marcas incompletas' };

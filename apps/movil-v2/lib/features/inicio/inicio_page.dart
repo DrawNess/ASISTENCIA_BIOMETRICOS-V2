@@ -113,6 +113,8 @@ class _HeroState extends ConsumerState<_Hero> {
         ? ' '
         : llegada != null
         ? 'Hoy llegaste a las'
+        : d?.asuetoCompleto == true
+        ? 'Hoy tienes asueto'
         : md.value?.laborable == true
         ? 'Hoy todavía no marcaste'
         : md.value?.vinculado == false
@@ -152,6 +154,11 @@ class _HeroState extends ConsumerState<_Hero> {
               if (llegada != null) ContadorHora(llegada, estilo: estiloGrande) else Text(md.isLoading ? '' : '—', style: estiloGrande),
               const SizedBox(height: 12),
               _FraseRetraso(llegada: llegada, retraso: retraso, entrada: entrada),
+              // El asueto de hoy, con el motivo (ADR-123).
+              if (d?.asuetoTexto != null) ...[
+                const SizedBox(height: 6),
+                Text('Hoy ${d!.asuetoTexto![0].toLowerCase()}${d.asuetoTexto!.substring(1)}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.grnInk)),
+              ],
               // Medio día o unas horas de permiso hoy (ADR-096): el resto del día se trabaja.
               if (d?.permisoParcialTexto != null) ...[
                 const SizedBox(height: 6),

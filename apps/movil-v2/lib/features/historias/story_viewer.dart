@@ -691,7 +691,7 @@ class TarjetaDiaSemana extends StatelessWidget {
     final texto = permiso
         ? (dia.permisoTipo == 'vacacion' || dia.permisoTipo == 'a_cuenta_vacacion' ? 'Vacación' : 'Permiso')
         : libre
-        ? 'Libre'
+        ? (dia.asuetoCompleto ? 'Asueto' : 'Libre')
         : horasTexto(dia.horasEsperadas);
     return Container(
       width: esHoy ? 104 : 88,

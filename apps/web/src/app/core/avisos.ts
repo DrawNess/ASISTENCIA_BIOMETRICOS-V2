@@ -69,6 +69,22 @@ export interface NotifPayload {
   saldado?: boolean;
   esperado?: string;
   pagado?: string;
+  /** Un asueto del Calendario del ERP (ADR-123): el motivo y si es de día completo. */
+  detalle?: string | null;
+  diaCompleto?: boolean;
+}
+
+/** "Tienes asueto el martes 10/11: Aniversario." — igual que el push (textos-aviso.ts). */
+function asuetoTexto(p: NotifPayload): string {
+  const dias =
+    p.desde && p.hasta && p.hasta !== p.desde
+      ? `del ${diaConNombre(p.desde)} al ${diaConNombre(p.hasta)}`
+      : p.desde
+        ? `el ${diaConNombre(p.desde)}`
+        : 'un día';
+  const horas = p.diaCompleto === false && p.horaDesde && p.horaHasta ? ` de ${p.horaDesde} a ${p.horaHasta}` : '';
+  const motivo = p.detalle ?? p.nombre;
+  return `Tienes asueto ${dias}${horas}${motivo ? `: ${motivo}` : ''}.`;
 }
 
 /** "2026-10-09" → "09/10" */
@@ -188,6 +204,11 @@ const AVISOS: Record<
     ruta: string | ((p: NotifPayload) => string);
   }
 > = {
+  asueto: {
+    titulo: 'Tienes asueto',
+    detalle: asuetoTexto,
+    ruta: '/mi-asistencia',
+  },
   tarea_asignada: {
     titulo: 'Nueva tarea',
     detalle: (p) =>

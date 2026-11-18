@@ -12,6 +12,7 @@ import { ApiService } from '../../core/api.service';
 import { AjustesErpService } from '../../core/ajustes-erp.service';
 import { LlavesIntegracion } from './llaves-integracion';
 import { DiferenciasErp } from './diferencias-erp';
+import { AsuetosErp, type AsuetosResumen } from './asuetos-erp';
 import { ApartadoIntegracion } from './apartado-integracion';
 import { Interruptor } from './interruptor';
 
@@ -300,11 +301,12 @@ type Apartado =
   | 'personas'
   | 'datos'
   | 'ajustes'
+  | 'asuetos'
   | 'llaves'
   | 'control'
   | 'diferencias';
 
-const APARTADOS: Apartado[] = ['conexion', 'marcas', 'dias', 'permisos', 'saldos', 'adelantos', 'contacto', 'personas', 'datos', 'ajustes', 'llaves', 'control', 'diferencias'];
+const APARTADOS: Apartado[] = ['conexion', 'marcas', 'dias', 'permisos', 'saldos', 'adelantos', 'contacto', 'personas', 'datos', 'ajustes', 'asuetos', 'llaves', 'control', 'diferencias'];
 
 /** El punto de la columna: verde al día, naranja para mirar, rojo con error, gris apagado. */
 type Punto = 'ok' | 'aviso' | 'mal' | 'off';
@@ -322,7 +324,7 @@ interface GrupoNav {
 }
 
 /** "Cómo funciona" de cada apartado, en frases cortas al costado. */
-const COMO: Record<Exclude<Apartado, 'llaves' | 'diferencias'>, string[]> = {
+const COMO: Record<Exclude<Apartado, 'llaves' | 'diferencias' | 'asuetos'>, string[]> = {
   conexion: [
     'Apagada, la app no llama al ERP y funciona sola.',
     'Prendida, lo que vino del ERP queda con candado en las fichas y se cambia allá.',
@@ -429,7 +431,7 @@ const CAMPOS_ERP: Record<string, string> = {
  */
 @Component({
   selector: 'app-integraciones-config',
-  imports: [DatePipe, NgTemplateOutlet, FormsModule, ConfirmDialog, ButtonModule, SelectModule, LlavesIntegracion, ApartadoIntegracion, Interruptor, DiferenciasErp],
+  imports: [DatePipe, NgTemplateOutlet, FormsModule, ConfirmDialog, ButtonModule, SelectModule, LlavesIntegracion, ApartadoIntegracion, Interruptor, DiferenciasErp, AsuetosErp],
   providers: [ConfirmationService],
   templateUrl: './integraciones-config.html',
 })
@@ -490,6 +492,8 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     return t && t.total ? Math.min(100, Math.round((t.hechas / t.total) * 100)) : 0;
   });
   readonly ajustes = signal<AjustesErpResumen | null>(null);
+  /** Los asuetos del Calendario del ERP (ADR-123). */
+  readonly asuetos = signal<AsuetosResumen | null>(null);
   readonly cargandoAjustes = signal(false);
 
   /** Avance de las marcas: cuantas estan en el ERP de las que tienen que estar (0 a 100). */
@@ -642,6 +646,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
                     : `${this.num(aj.cuenta?.horarios ?? 0)} horarios · al día`,
             estado: !e.activa || !e.ajustes ? 'off' : !aj?.version || (consulta && !consulta.ok) ? 'aviso' : 'ok',
           },
+          this.lineaAsuetos(e.activa),
         ],
       },
       { titulo: 'El ERP lee la app', items: [llaves] },
@@ -664,6 +669,17 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
       },
     ];
   });
+
+  private lineaAsuetos(activa: boolean): ItemNav {
+    const s = this.asuetos();
+    const hoy = new Date().toLocaleDateString('en-CA');
+    const proximos = (s?.asuetos ?? []).filter((a) => a.hasta >= hoy).length;
+    const base = { id: 'asuetos' as const, nombre: 'Asuetos' };
+    if (!activa) return { ...base, linea: 'Integración apagada', estado: 'off' };
+    if (!s?.version) return { ...base, linea: s?.estado && !s.estado.ok ? 'Sin respuesta del ERP' : 'Todavía sin traer', estado: 'aviso' };
+    if (s.estado && !s.estado.ok) return { ...base, linea: `Con la copia del ${this.fechaHora(s.recibido ?? '')}`, estado: 'aviso' };
+    return { ...base, linea: proximos ? `${proximos} por venir · al día` : `${s.asuetos.length} en la lista · al día`, estado: 'ok' };
+  }
 
   /** Fichas con marcas y sin persona del ERP (de gente que no esta en el ERP, viejas o de prueba): sus marcas no van. */
   readonly fichasSinErp = computed(() => {
@@ -824,6 +840,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
           this.cargarMarcas(),
           this.cargarAsistencia(),
           this.cargarAjustes(),
+          this.cargarAsuetos(),
           this.cargarPermisos(),
           this.cargarVacaciones(),
           this.cargarControl(),
@@ -1216,6 +1233,16 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
       setTimeout(() => void this.cargarAsistencia(), 2000);
     } catch (e) {
       this.error(e, 'No se pudo reintentar');
+    }
+  }
+
+  // ---------- asuetos del Calendario del ERP (ADR-123) ----------
+
+  async cargarAsuetos(): Promise<void> {
+    try {
+      this.asuetos.set(await this.api.get<AsuetosResumen>('/integraciones/erpnext/asuetos'));
+    } catch (e) {
+      this.error(e, 'No se pudo leer la lista de asuetos');
     }
   }
 

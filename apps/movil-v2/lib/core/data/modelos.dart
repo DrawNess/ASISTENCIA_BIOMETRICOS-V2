@@ -185,6 +185,7 @@ class DiaAsistencia {
       permisoTipo = texto(j['permisoTipo']),
       permisoId = j['permisoId'] == null ? null : entero(j['permisoId']),
       permisoParcial = mapa(j['permisoParcial']),
+      asueto = mapa(j['asueto']),
       nMarcas = entero(j['nMarcas']),
       asignaciones = lista(j['asignaciones'])
           .map((a) => Asignacion(texto(a['rol']) ?? '', texto(a['esperado']) ?? '', texto(a['marca'])))
@@ -206,6 +207,8 @@ class DiaAsistencia {
   final int? permisoId;
   /// Medio día o unas horas de permiso (ADR-096): {desde, hasta, mitad, horas}; el resto del día se trabaja.
   final Json? permisoParcial;
+  /// Un asueto del Calendario del ERP (ADR-123): {id, nombre, detalle, diaCompleto, horaDesde, horaHasta}.
+  final Json? asueto;
   final int nMarcas;
   final List<Asignacion> asignaciones;
   final List<String> huerfanas;
@@ -216,7 +219,20 @@ class DiaAsistencia {
   final double horasEsperadas;
   final bool revisar;
 
-  bool get libre => !laborable || feriado != null;
+  bool get libre => !laborable || feriado != null || asuetoCompleto;
+
+  bool get asuetoCompleto => asueto != null && asueto!['diaCompleto'] == true;
+
+  /// "Tienes asueto: Aniversario." o "Tienes asueto de 13:00 a 18:30: …", como la web (ADR-123).
+  String? get asuetoTexto {
+    final a = asueto;
+    if (a == null) return null;
+    final hD = texto(a['horaDesde']);
+    final hH = texto(a['horaHasta']);
+    final horas = a['diaCompleto'] != true && hD != null && hH != null ? ' de $hD a $hH' : '';
+    final motivo = texto(a['detalle']) ?? texto(a['nombre']);
+    return 'Tienes asueto$horas${motivo != null ? ': ${motivo.endsWith('.') ? motivo.substring(0, motivo.length - 1) : motivo}' : ''}.';
+  }
 
   /// "Permiso de 16:00 a 18:30" o "Medio día de permiso por la tarde", como la web (ADR-096).
   String? get permisoParcialTexto {

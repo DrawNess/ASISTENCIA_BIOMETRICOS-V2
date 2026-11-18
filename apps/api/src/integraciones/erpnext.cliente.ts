@@ -836,6 +836,27 @@ export class ErpnextCliente {
   }
 
   /**
+   * Los asuetos aprobados en el Calendario del ERP (2026-11-18,
+   * `gemmatex_inventory.rrhh.asueto_integration.integration_asuetos`): todos, tambien los
+   * pasados. Con la version que la app ya tiene, el ERP responde `unchanged`. No depende
+   * de tomar los ajustes del ERP ni fija su fecha de corte. null si ese ERP no tiene el metodo.
+   */
+  async asuetos(versionConocida: string | null): Promise<Record<string, unknown> | null> {
+    try {
+      const r = await this.pedir<{ message: Record<string, unknown> | null }>(
+        '/api/method/gemmatex_inventory.rrhh.asueto_integration.integration_asuetos',
+        versionConocida ? { known_version: versionConocida } : undefined,
+        undefined,
+        ESPERA_TANDA_MS,
+      );
+      return r.message ?? {};
+    } catch (e) {
+      if (sinMetodo(e)) return null;
+      throw e;
+    }
+  }
+
+  /**
    * Los ajustes de asistencia que se configuran en el ERP (ADR-116,
    * `gemmatex_inventory.rrhh.attendance_schedules.integration_settings`). Con la
    * version que la app ya tiene, el ERP responde `unchanged` si no cambio nada.
