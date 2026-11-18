@@ -21,6 +21,8 @@ export type EtapaRechazo = 'visto_bueno' | 'jefe' | 'rrhh';
 export interface PermisoDto {
   id: number;
   tipo: string;
+  /** Vacacion pedida con menos anticipacion que la regla, como excepcion (2026-11-18). */
+  excepcionAnticipacion?: boolean;
   fechaDesde: string;
   fechaHasta: string;
   medioDia: boolean;
@@ -214,4 +216,10 @@ export function severidadEstado(
   if (estado === 'rechazado') return 'danger';
   if (estado === 'cancelado') return 'secondary';
   return 'warn';
+}
+
+/** Cuantos dias antes la pidio: de cuando la creo al primer dia. */
+export function diasDeAnticipacion(p: { creado: string; fechaDesde: string }): number {
+  const creado = Date.parse(`${p.creado.slice(0, 10)}T00:00:00Z`);
+  return Math.max(0, Math.round((Date.parse(`${p.fechaDesde.slice(0, 10)}T00:00:00Z`) - creado) / 86_400_000));
 }

@@ -22,6 +22,7 @@ import {
   ESTADO_LABEL,
   TIPOS_PERMISO,
   TIPO_LABEL,
+  diasDeAnticipacion,
   faseRrhh,
   type MensajeDto,
   type PermisoDetalleDto,
@@ -797,6 +798,7 @@ export class PermisoDetalle implements OnInit {
   );
 
   readonly diaCorto = diaCorto;
+  readonly diasDeAnticipacion = diasDeAnticipacion;
   readonly cuandoPermiso = cuandoPermiso;
   readonly rangoFechas = rangoFechas;
   readonly diaMesHora = diaMesHora;

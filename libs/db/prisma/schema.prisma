@@ -596,6 +596,8 @@ model Permiso {
   estado              EstadoPermiso @default(solicitado)
   etapaRechazo        EtapaRechazo? @map("etapa_rechazo")
   rechazoMotivo       String?       @map("rechazo_motivo")
+  /// Vacacion pedida con menos anticipacion que la regla, como excepcion (2026-11-18): la decide el jefe o RR.HH.
+  excepcionAnticipacion Boolean     @default(false) @map("excepcion_anticipacion")
   solicitadoPorId     Int           @map("solicitado_por_id")
   /**
    * Area cuyos jefes aprueban la etapa 1 (ADR-023): la propia, o la de arriba

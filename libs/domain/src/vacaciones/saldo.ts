@@ -380,8 +380,13 @@ export function previaSolicitud(
     reglas?: Partial<ReglasVacacion>;
     /** Dias de otras vacaciones en tramite (pedidas, sin aprobar todavia). */
     enTramite?: number;
-    /** Lo mas pronto que se puede salir, por la anticipacion (ADR-063); null = sin anticipacion. */
-    primerDia?: { fecha: string; diasHabiles: number } | null;
+    /**
+     * Lo mas pronto que se puede salir, por la anticipacion (ADR-063); null = sin anticipacion.
+     * `corridos`: los dias son de calendario (7 = una semana, decision del usuario del 18/11).
+     */
+    primerDia?: { fecha: string; diasHabiles: number; corridos?: boolean } | null;
+    /** Quien pide la marca como excepcion (urgente): no frena, la decide su jefe o RR.HH. (18/11). */
+    excepcion?: boolean;
     /** Quien pide no puede ver su saldo (ADR-076): los textos dicen que no alcanza, no cuantos dias tiene. */
     sinSaldo?: boolean;
   },
@@ -397,11 +402,13 @@ export function previaSolicitud(
     bloqueos.push('Tu ficha no tiene fecha de ingreso: RR.HH. tiene que cargarla antes.');
   }
   if (dias === 0) bloqueos.push('El rango no incluye ningun dia habil.');
-  // Las vacaciones se planifican: el jefe tiene que poder prever el reemplazo (ADR-063).
+  // Las vacaciones se planifican: el jefe tiene que poder prever el reemplazo (ADR-063). Con
+  // menos anticipacion solo como excepcion, que decide el jefe o RR.HH. (2026-11-18).
   if (opciones.primerDia && solicitud.desde < opciones.primerDia.fecha) {
-    bloqueos.push(
-      `Las vacaciones se piden con ${opciones.primerDia.diasHabiles} dias habiles de anticipacion: lo mas pronto es el ${corta(opciones.primerDia.fecha)}.`,
-    );
+    const p = opciones.primerDia;
+    const plazo = `${p.diasHabiles} ${p.corridos ? 'dias' : 'dias habiles'} de anticipacion`;
+    if (opciones.excepcion) avisos.push(`Pedida como excepcion, con menos de ${plazo}: la decide su jefe o RR.HH.`);
+    else bloqueos.push(`Las vacaciones se piden con ${plazo}: lo mas pronto es el ${corta(p.fecha)}. Si es urgente, pidela como excepcion.`);
   }
 
   const enCurso =

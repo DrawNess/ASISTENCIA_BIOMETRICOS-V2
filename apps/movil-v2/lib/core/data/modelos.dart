@@ -405,6 +405,16 @@ const tiposPermiso = {
 const pistas = {'salud': 'Salud', 'tramite': 'Trámite', 'familiar': 'Familiar', 'personal': 'Personal'};
 
 class Permiso {
+  /// Vacacion pedida con menos anticipacion que la regla, como excepcion (2026-11-18).
+  final bool excepcionAnticipacion;
+
+  /// Cuantos dias antes la pidio: de cuando la creo al primer dia.
+  int get diasDeAnticipacion {
+    final c = DateTime.tryParse(creado.length >= 10 ? creado.substring(0, 10) : creado);
+    final d = DateTime.tryParse(desde);
+    return c == null || d == null ? 0 : d.difference(c).inDays.clamp(0, 999);
+  }
+
   Permiso.desde(Json j)
     : id = entero(j['id']),
       tipo = texto(j['tipo']) ?? 'permiso',
@@ -418,6 +428,7 @@ class Permiso {
       minutos = j['minutos'] == null ? null : entero(j['minutos']),
       diasHabiles = j['diasHabiles'] == null ? null : numero(j['diasHabiles']),
       motivo = texto(j['motivo']) ?? '',
+      excepcionAnticipacion = siNo(j['excepcionAnticipacion']),
       estado = texto(j['estado']) ?? 'solicitado',
       rechazoMotivo = texto(j['rechazoMotivo']),
       creado = texto(j['creado']) ?? '',

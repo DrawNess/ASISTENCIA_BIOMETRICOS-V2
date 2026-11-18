@@ -49,7 +49,9 @@ const configSchema = z.object({
   alertaGestiones: z.number().int().min(1).max(10),
   cruceAlCumplir: z.boolean(),
   /** Dias habiles de anticipacion para pedir vacaciones (ADR-063). */
-  diasAnticipacion: z.number().int().min(0).max(30).default(3),
+  diasAnticipacion: z.number().int().min(0).max(30).default(7),
+  /** Dias de calendario (una semana = 7) o habiles (2026-11-18). */
+  anticipacionCorridos: z.boolean().default(true),
 });
 
 const importarSchema = z.object({
@@ -125,6 +127,8 @@ export class VacacionesController {
     @Query('empleadoId') empleadoId?: string,
     // Una solicitud que ya existe (el detalle, la hoja): no se cuenta "en tramite" ademas de pedirse.
     @Query('excluirId') excluirId?: string,
+    // Vacacion con menos anticipacion que la regla, pedida como excepcion (2026-11-18).
+    @Query('excepcion') excepcion?: string,
   ) {
     if (!FECHA.safeParse(desde).success || !FECHA.safeParse(hasta).success) {
       throw new BadRequestException('Rango de fechas invalido');
@@ -138,6 +142,7 @@ export class VacacionesController {
       medioDia: medioDia === '1' || medioDia === 'true',
       empleadoId: Number.isNaN(id) ? undefined : id,
       excluirId: excluir && !Number.isNaN(excluir) ? excluir : undefined,
+      excepcion: excepcion === '1' || excepcion === 'true',
     });
   }
 

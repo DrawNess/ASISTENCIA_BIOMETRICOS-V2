@@ -40,8 +40,13 @@ export interface ConfigVacaciones {
   alertaGestiones: number;
   /** La gestion que cierra al cumplir 5 (o 10) anios ya da el tramo nuevo. */
   cruceAlCumplir: boolean;
-  /** Las vacaciones se piden con estos dias habiles de anticipacion (ADR-063); 0 = sin anticipacion. */
+  /** Las vacaciones se piden con estos dias de anticipacion (ADR-063); 0 = sin anticipacion. */
   diasAnticipacion: number;
+  /**
+   * Dias de calendario: una semana = 7, para planificar (decision del usuario del 2026-11-18).
+   * Si no, dias habiles con el horario de la persona, como antes.
+   */
+  anticipacionCorridos: boolean;
 }
 
 export const CONFIG_DEFAULT: ConfigVacaciones = {
@@ -49,7 +54,8 @@ export const CONFIG_DEFAULT: ConfigVacaciones = {
   permitirAdelanto: true,
   alertaGestiones: 2,
   cruceAlCumplir: true,
-  diasAnticipacion: 3,
+  diasAnticipacion: 7,
+  anticipacionCorridos: true,
 };
 
 export interface FiltrosTablero {
@@ -97,6 +103,8 @@ export interface PreviaInput {
   excluirId?: number;
   /** RRHH califica o corrige: un hecho que ya se decidio, sin anticipacion. */
   sinAnticipacion?: boolean;
+  /** Quien pide la marca como excepcion (urgente): la decide su jefe o RR.HH. (2026-11-18). */
+  excepcion?: boolean;
 }
 
 /** Una fila de la plantilla de importacion ya interpretada. */
@@ -133,7 +141,14 @@ export class VacacionesService {
 
   async config(empresaId: number): Promise<ConfigVacaciones> {
     const v = await this.configVista(empresaId);
-    return { diasHabiles: v.diasHabiles, permitirAdelanto: v.permitirAdelanto, alertaGestiones: v.alertaGestiones, cruceAlCumplir: v.cruceAlCumplir, diasAnticipacion: v.diasAnticipacion };
+    return {
+      diasHabiles: v.diasHabiles,
+      permitirAdelanto: v.permitirAdelanto,
+      alertaGestiones: v.alertaGestiones,
+      cruceAlCumplir: v.cruceAlCumplir,
+      diasAnticipacion: v.diasAnticipacion,
+      anticipacionCorridos: v.anticipacionCorridos,
+    };
   }
 
   /**
@@ -143,12 +158,18 @@ export class VacacionesService {
    */
   async configVista(empresaId: number): Promise<ConfigVacaciones & { delErp: boolean; sinAplicar: Record<string, unknown> }> {
     const erp = (await ajustesVigentes(this.prisma, empresaId))?.reglasVacaciones(await this.hoy(empresaId)) ?? null;
-    if (erp) return { ...CONFIG_DEFAULT, ...erp.reglas, delErp: true, sinAplicar: erp.sinAplicar };
+    if (erp) {
+      // Un ERP que manda los dias sin decir de que tipo los cuenta habiles, como siempre.
+      const corridos = erp.reglas.anticipacionCorridos ?? (erp.reglas.diasAnticipacion !== undefined ? false : CONFIG_DEFAULT.anticipacionCorridos);
+      return { ...CONFIG_DEFAULT, ...erp.reglas, anticipacionCorridos: corridos, delErp: true, sinAplicar: erp.sinAplicar };
+    }
     const fila = await this.prisma.client.ajuste.findUnique({
       where: { empresaId_clave: { empresaId, clave: 'vacaciones' } },
     });
     const guardado = (fila?.valor ?? {}) as Partial<ConfigVacaciones>;
-    return { ...CONFIG_DEFAULT, ...guardado, delErp: false, sinAplicar: {} };
+    // Lo guardado antes de que existiera la opcion contaba dias habiles.
+    const corridos = guardado.anticipacionCorridos ?? (guardado.diasAnticipacion !== undefined ? false : CONFIG_DEFAULT.anticipacionCorridos);
+    return { ...CONFIG_DEFAULT, ...guardado, anticipacionCorridos: corridos, delErp: false, sinAplicar: {} };
   }
 
   async guardarConfig(u: UsuarioSesion, cfg: ConfigVacaciones): Promise<ConfigVacaciones> {
@@ -628,6 +649,7 @@ export class VacacionesService {
         reglas: { escala: this.escala(cfg), alertaGestiones: cfg.alertaGestiones },
         enTramite,
         primerDia,
+        excepcion: input.excepcion === true,
         sinSaldo: !conSaldo,
       },
     );
@@ -646,18 +668,30 @@ export class VacacionesService {
    * habil numero N despues de hoy, con su horario. Lo usa el calendario de la
    * Nueva solicitud para dejar en gris lo de antes.
    */
-  async anticipacion(u: UsuarioSesion, empleadoIdPedido?: number): Promise<{ diasHabiles: number; desde: string | null }> {
+  async anticipacion(
+    u: UsuarioSesion,
+    empleadoIdPedido?: number,
+  ): Promise<{ diasHabiles: number; dias: number; corridos: boolean; desde: string | null }> {
     const empleadoId = this.esGestor(u) && empleadoIdPedido ? empleadoIdPedido : u.empleadoId;
     if (!empleadoId) throw new BadRequestException('Tu cuenta no esta vinculada a un empleado');
     const cfg = await this.config(u.empresaId);
     const p = await this.primerDia(u.empresaId, empleadoId, cfg);
-    return { diasHabiles: cfg.diasAnticipacion, desde: p?.fecha ?? null };
+    // `diasHabiles` queda por las apps viejas: es el mismo numero que `dias`.
+    return { diasHabiles: cfg.diasAnticipacion, dias: cfg.diasAnticipacion, corridos: cfg.anticipacionCorridos, desde: p?.fecha ?? null };
   }
 
-  private async primerDia(empresaId: number, empleadoId: number, cfg: ConfigVacaciones): Promise<{ fecha: string; diasHabiles: number } | null> {
+  /** Lo mas pronto que se puede salir: hoy mas N dias de calendario, o el dia habil numero N con su horario. */
+  private async primerDia(
+    empresaId: number,
+    empleadoId: number,
+    cfg: ConfigVacaciones,
+  ): Promise<{ fecha: string; diasHabiles: number; corridos: boolean } | null> {
     if (!(cfg.diasAnticipacion > 0)) return null;
-    const fecha = await this.reportes.diaHabilNumero(empresaId, empleadoId, await this.hoy(empresaId), cfg.diasAnticipacion, cfg.diasHabiles);
-    return fecha ? { fecha, diasHabiles: cfg.diasAnticipacion } : null;
+    const hoy = await this.hoy(empresaId);
+    const fecha = cfg.anticipacionCorridos
+      ? new Date(Date.parse(`${hoy}T00:00:00Z`) + cfg.diasAnticipacion * 86_400_000).toISOString().slice(0, 10)
+      : await this.reportes.diaHabilNumero(empresaId, empleadoId, hoy, cfg.diasAnticipacion, cfg.diasHabiles);
+    return fecha ? { fecha, diasHabiles: cfg.diasAnticipacion, corridos: cfg.anticipacionCorridos } : null;
   }
 
   /** Dias habiles de las vacaciones que la persona ya pidio y todavia no se aprobaron (ADR-063). */

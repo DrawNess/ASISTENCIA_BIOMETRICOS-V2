@@ -15,8 +15,9 @@ import { horasTexto, type HoraExtraDto } from '../permisos/hora-extra-vista';
 import { HorasExtraConfig } from '../configuracion/horas-extra-config';
 import { Avatar } from '../../core/avatar';
 import { AjusteSancion } from './ajuste-sancion';
+import { AlertasReglamento } from './alertas-reglamento';
 
-import { TIPO_DIA, type AvisoCobro, type Envio, type Mes, type Persona } from './descuentos-modelo';
+import { TIPO_DIA, diasDescontados, tieneAlertas, type AvisoCobro, type Envio, type Mes, type Persona } from './descuentos-modelo';
 
 /**
  * Descuentos del mes (ADR-061): las sanciones del articulo 45 de cada persona
@@ -25,7 +26,7 @@ import { TIPO_DIA, type AvisoCobro, type Envio, type Mes, type Persona } from '.
  */
 @Component({
   selector: 'app-descuentos',
-  imports: [FormsModule, RouterLink, ButtonModule, CheckboxModule, DialogModule, InputNumberModule, InputTextModule, HorasExtraConfig, Avatar, AjusteSancion],
+  imports: [FormsModule, RouterLink, ButtonModule, CheckboxModule, DialogModule, InputNumberModule, InputTextModule, HorasExtraConfig, Avatar, AjusteSancion, AlertasReglamento],
   templateUrl: './descuentos.html',
 })
 export class Descuentos implements OnInit {
@@ -101,7 +102,7 @@ export class Descuentos implements OnInit {
   }
 
   seDescuenta(p: Persona): number {
-    return p.atrasos.final + p.inasistencias.final;
+    return diasDescontados(p);
   }
 
   totalAdelantos(p: Persona): number {
@@ -147,11 +148,11 @@ export class Descuentos implements OnInit {
 
   readonly totales = computed(() => {
     const ps = this.datos()?.personas ?? [];
-    const conSancion = ps.filter((p) => p.atrasos.final + p.inasistencias.final > 0);
+    const conSancion = ps.filter((p) => diasDescontados(p) > 0);
     const adelantos = ps.flatMap((p) => p.adelantos);
     return {
       personas: conSancion.length,
-      dias: conSancion.reduce((s, p) => s + p.atrasos.final + p.inasistencias.final, 0),
+      dias: conSancion.reduce((s, p) => s + diasDescontados(p), 0),
       adelantos: Math.round(adelantos.reduce((s, a) => s + a.pendiente, 0) * 100) / 100,
       enErp: ps.reduce(
         (s, p) =>
@@ -199,7 +200,8 @@ export class Descuentos implements OnInit {
 
   tieneAlgo(p: Persona): boolean {
     return (
-      p.atrasos.final + p.inasistencias.final > 0 ||
+      diasDescontados(p) > 0 ||
+      tieneAlertas(p) ||
       p.adelantos.length > 0 ||
       p.sancion.paraRevisar > 0 ||
       p.sinMarcas ||
@@ -349,7 +351,7 @@ export class Descuentos implements OnInit {
 
   /** Si la persona tiene algo que mandar a su boleta este mes. */
   mandable(p: Persona): boolean {
-    return p.atrasos.final + p.inasistencias.final > 0 || p.adelantos.length > 0 || p.horasExtra.aprobadas > 0 || p.lineasHorasSinGoce.length > 0;
+    return diasDescontados(p) > 0 || p.adelantos.length > 0 || p.horasExtra.aprobadas > 0 || p.lineasHorasSinGoce.length > 0;
   }
 
   /** La pildora de cada concepto en la columna del ERP. */

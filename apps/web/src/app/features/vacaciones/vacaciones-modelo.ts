@@ -72,6 +72,8 @@ export interface ConfigVacacionesDto {
   cruceAlCumplir: boolean;
   /** Dias habiles de anticipacion para pedir vacaciones (ADR-063). */
   diasAnticipacion: number;
+  /** Dias de calendario (una semana = 7) o habiles (2026-11-18). */
+  anticipacionCorridos?: boolean;
 }
 
 export interface ConsumoDto {

@@ -447,9 +447,20 @@
               }
               @if (conAnticipacion()) {
                 <span class="pn-ayuda">
-                  Las vacaciones se piden con {{ anticipacion()?.diasHabiles }} días hábiles de anticipación, para que tu jefe
-                  prevea el reemplazo: lo más pronto es el <strong>{{ diaCorto(anticipacion()?.desde ?? '') }}</strong>.
+                  Las vacaciones se piden con {{ plazoAnticipacion() }} de anticipación, para que tu jefe prevea el reemplazo: lo
+                  más pronto es el <strong>{{ diaCorto(anticipacion()?.desde ?? '') }}</strong>.
                 </span>
+                <!-- Urgente: con menos anticipacion, como excepcion que decide el jefe o RR.HH. (2026-11-18) -->
+                <label class="pn-urgente">
+                  <input type="checkbox" [checked]="urgente()" (change)="marcarUrgente($any($event.target).checked)" />
+                  Es urgente: pedirla antes, como excepción
+                </label>
+                @if (urgente()) {
+                  <span class="pn-ayuda">
+                    Ya puedes elegir días antes del {{ diaCorto(anticipacion()?.desde ?? '') }}. Tu jefe o RR.HH. decide si la
+                    aprueba; en el motivo cuenta por qué es urgente.
+                  </span>
+                }
               }
             </div>
           </div>

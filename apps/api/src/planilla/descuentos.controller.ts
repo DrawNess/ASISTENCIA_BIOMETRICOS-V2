@@ -8,6 +8,7 @@ import { DescuentosService } from './descuentos.service';
 import { CobrosAvisosService } from './cobros-avisos.service';
 
 const diasSchema = z.number().min(0).max(31).multipleOf(0.5, 'Los días van de medio en medio').nullable().optional();
+const alertaSchema = z.object({ tipo: z.enum(['omisiones', 'reincidencia']), descontar: z.boolean() });
 const ajusteSchema = z.object({
   diasAtrasos: diasSchema,
   diasInasistencias: diasSchema,
@@ -44,6 +45,14 @@ export class DescuentosController {
   }
 
   /** Manda el mes a la planilla del ERP: un Salario Adicional por persona y concepto. */
+  /** Omision de marca o reincidencia de quien no esta en el ERP: descontar o no (2026-11-18). */
+  @Put(':mes/:empleadoId/alerta')
+  decidirAlerta(@UsuarioActual() u: UsuarioSesion, @Param('mes') mes: string, @Param('empleadoId', ParseIntPipe) id: number, @Body() body: unknown) {
+    const r = alertaSchema.safeParse(body);
+    if (!r.success) throw new BadRequestException(r.error.issues[0]?.message ?? 'Datos inválidos');
+    return this.descuentos.decidirAlerta(u, mes, id, r.data.tipo, r.data.descontar);
+  }
+
   @Post(':mes/mandar')
   @HttpCode(200)
   mandar(@UsuarioActual() u: UsuarioSesion, @Param('mes') mes: string) {

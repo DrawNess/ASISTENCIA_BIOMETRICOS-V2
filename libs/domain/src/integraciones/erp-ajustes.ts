@@ -102,6 +102,8 @@ export interface ReglasVacacionesErp {
   alertaGestiones?: number;
   cruceAlCumplir?: boolean;
   diasAnticipacion?: number;
+  /** Los dias de anticipacion son de calendario (2026-11-18); sin el campo, habiles como antes. */
+  anticipacionCorridos?: boolean;
 }
 
 /** Como `ReglasFinanzas`, pero los bloqueados vienen con el id del empleado en el ERP. */
@@ -256,7 +258,7 @@ function leerReglasSolicitudes(v: unknown): ReglasSolicitudesErp | null {
   if (v === undefined || v === null) return null;
   const m = objeto(v, 'request_rules');
   const vacaciones = versiones<ReglasVacacionesErp>(m.vacation, 'request_rules.vacation', (o, d) => ({
-    conocidas: ['diasHabiles', 'permitirAdelanto', 'alertaGestiones', 'cruceAlCumplir', 'diasAnticipacion'],
+    conocidas: ['diasHabiles', 'permitirAdelanto', 'alertaGestiones', 'cruceAlCumplir', 'diasAnticipacion', 'anticipacionCorridos'],
     reglas: campos<ReglasVacacionesErp>(o, {
       diasHabiles: (x) => {
         if (x !== 'horario' && x !== 'lunes_viernes') throw new Invalido(`${d}.diasHabiles: valor desconocido (${String(x)})`);
@@ -266,6 +268,7 @@ function leerReglasSolicitudes(v: unknown): ReglasSolicitudesErp | null {
       alertaGestiones: (x) => numeroEn(x, `${d}.alertaGestiones`, 1, 10, true),
       cruceAlCumplir: (x) => booleano(x, `${d}.cruceAlCumplir`),
       diasAnticipacion: (x) => numeroEn(x, `${d}.diasAnticipacion`, 0, 30, true),
+      anticipacionCorridos: (x) => booleano(x, `${d}.anticipacionCorridos`),
     }),
   }));
   const finanzas = versiones<ReglasFinanzasErp>(m.advance_and_loan, 'request_rules.advance_and_loan', (o, d) => ({

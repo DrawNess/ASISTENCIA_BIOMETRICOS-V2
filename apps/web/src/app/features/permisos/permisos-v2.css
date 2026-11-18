@@ -1390,6 +1390,21 @@
   font-weight: 600;
   color: var(--gx-gris);
 }
+.permisos-v2 .pn-urgente {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #9a4300;
+  cursor: pointer;
+}
+.permisos-v2 .pn-urgente input {
+  width: 16px;
+  height: 16px;
+  accent-color: #0049b2;
+}
 .permisos-v2 .pn-ayuda {
   font-size: 12.5px;
   font-weight: 600;

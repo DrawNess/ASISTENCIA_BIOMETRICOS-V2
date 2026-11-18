@@ -434,6 +434,13 @@
         <div class="text-gx-muted">{{ estiloTipo(p.tipo).nombre }} · {{ pedido(p) }}</div>
       </div>
       <p class="bg-gx-hover rounded-lg px-3 py-2 whitespace-pre-line italic">“{{ p.motivo }}”</p>
+      @if (p.excepcionAnticipacion) {
+        <!-- Vacacion con menos de la anticipacion de la regla (2026-11-18): la decide quien aprueba -->
+        <p class="rounded-lg border border-[#f3d6a6] bg-[#fff6e8] px-3 py-2 text-[#7a4a00]">
+          <b>Pedida como excepción:</b> con {{ diasDeAnticipacion(p) }} {{ diasDeAnticipacion(p) === 1 ? 'día' : 'días' }} de anticipación,
+          menos de lo que pide la regla. Al aprobar, autorizas la excepción.
+        </p>
+      }
       @if (califica(p)) {
         <app-calificacion [valor]="calificacion()" (valorChange)="calificacion.set($event)" [pista]="p.pista ?? null" [requerida]="p.tipo === 'permiso'" [porHoras]="!!p.horaDesde" />
       }

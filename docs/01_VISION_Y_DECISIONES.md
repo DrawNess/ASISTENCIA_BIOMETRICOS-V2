@@ -6105,3 +6105,59 @@ opción más de la integración, y que sin integración siga rigiendo lo de la a
   colectivas» de Integraciones muestra la lista y lo registrado.
 - **Listas de feriados de HRMS:** la app también crea las del año siguiente cuando el ERP
   publica feriados de ese año. Sin lista, HRMS no salta esos feriados al contar una vacación.
+
+## ADR-125 · Omisión de marca y atrasos repetidos, como alerta (2026-11-18)
+
+- **Contexto:** el reglamento sanciona la omisión de marca (Art. 45 III, 46 V y 47) y la
+  reincidencia en atrasos (Art. 46 V y 47). El usuario pidió que esas reglas también se vean en
+  la app, pero «no rígido, sino como alerta», con la opción de no descontar. Las escalas vienen
+  del ERP (`omission_scale` y `late_repeat` en `rules`). Sin ERP se usan las del reglamento:
+  - **Omisiones:** 2 días → ½ día; 3 → 2 días; 4 o más → causal de destitución.
+  - **Reincidencia:** 2 meses → 6 días; 3 → causal de destitución.
+- **Qué cuenta (igual que el ERP):**
+  - **Omisión:** un día laborable, sin permiso, en que la persona marcó algo pero le falta
+    alguna de las marcas que espera su horario, también las del almuerzo. Cada día cuenta una
+    vez. Un día sin marcas es inasistencia. Un día en que nadie de la sucursal marcó no cuenta.
+  - **Reincidencia:** los meses del año calendario («la gestión») en que los atrasos
+    acumulados pasan del último tramo de la escala (más de 120 minutos). Solo se calcula para
+    quien llega a ese tramo en el mes que se mira, y se suman los meses anteriores que la app
+    tiene calculados. Esos meses se guardan 30 minutos en memoria.
+- **Nunca se descuenta sola:**
+  - **Vinculado al ERP:** la alerta se ve, pero la resuelve RR.HH. en el ERP. El ERP cuenta las
+    omisiones por su lado, con las correcciones de marca que RR.HH. carga allá, así que su
+    cuenta puede dar menos días. Solo descuenta la llamada de atención emitida (DEOMI).
+  - **Sin ERP:** RR.HH. elige «Descontar» o «No descontar», y por defecto queda en no. Si
+    descuenta, se guarda en `descuento_mes` (concepto `omisiones` o `reincidencia`) con los días
+    del escalón, y se suma al total del mes. Una causal de destitución no se descuenta: va por
+    proceso interno.
+- **Al ERP todavía no viaja nada.** Se acordó mandar en la propuesta E8 `omissions: {days,
+  dates}` (para que el ERP compare con su cuenta) y `late_repeat: {months}` (para que lo muestre
+  como alerta). La sesión ERP los agrega después de la actualización de ERPNext y con el visto
+  bueno del usuario. Hasta entonces la app no los manda.
+- **Dónde se ve:** en Descuentos del mes, una línea en la lista («3 omisiones de marca»,
+  «Atrasos repetidos») y el detalle con los días, los meses y lo que diría el reglamento. Lo
+  mismo en la página de descuentos de cada persona.
+
+## ADR-126 · Vacaciones con una semana de anticipación, y la excepción urgente (2026-11-18)
+
+- **Decisión del usuario:** las vacaciones se programan con una semana de anticipación «para la
+  planificación». La semana son **7 días corridos**: si pide el 18/11, puede salir desde el 25/11,
+  sin importar feriados ni domingos. Si es urgente, la pueden autorizar el jefe y RR.HH.
+- **Regla:** `ConfigVacaciones` tiene un campo nuevo, `anticipacionCorridos`. Por defecto vale
+  7 días corridos.
+  - Lo guardado antes, sin el campo, sigue contando días hábiles con el horario de cada persona,
+    como en el ADR-063.
+  - Lo mismo con un ERP que manda `diasAnticipacion` sin `anticipacionCorridos` en
+    `request_rules.vacation`. Se le pidió a ERP-INTERFAZ publicar 7 con `anticipacionCorridos: true`.
+  - En la web, Vacaciones → Reglas tiene «días corridos» y «días hábiles».
+- **Excepción:** en la Nueva solicitud, de la web y del celular, los días antes de la fecha
+  siguen bloqueados hasta marcar «Es urgente: pedirla antes, como excepción».
+  - La previa avisa en lugar de frenar.
+  - La solicitud queda con `permiso.excepcion_anticipacion`.
+  - Quien aprueba lo ve en la ventana de aprobar y en el detalle: «Pedida como excepción: con N
+    días de anticipación… Al aprobar, autorizas la excepción».
+  - El jefe autoriza al aprobar, y RR.HH. al confirmar, o registrándola por la persona como
+    siempre, sin anticipación.
+- **Las apps viejas** siguen andando: `GET /vacaciones/anticipacion` devuelve también
+  `diasHabiles` (el mismo número que `dias`). Una app vieja dice «días hábiles», pero bloquea la
+  fecha correcta, y no puede pedir la excepción.

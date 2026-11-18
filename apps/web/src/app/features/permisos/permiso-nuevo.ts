@@ -178,7 +178,7 @@ export class PermisoNuevo implements OnInit {
   readonly pista = signal<string | null>(null);
   readonly pistas = PISTAS;
   /** Lo mas pronto que se puede salir de vacacion (la anticipacion). */
-  readonly anticipacion = signal<{ diasHabiles: number; desde: string | null } | null>(null);
+  readonly anticipacion = signal<{ diasHabiles: number; dias?: number; corridos?: boolean; desde: string | null } | null>(null);
   readonly esDinero = computed(() => this.que() === 'anticipo' || this.que() === 'prestamo');
 
   // ---- Horas extra (ADR-070): un dia del mes, lo que marco el reloj, lo aprueba RRHH ----
@@ -339,6 +339,30 @@ export class PermisoNuevo implements OnInit {
 
   /** La anticipacion corre para quien pide su vacacion; RRHH que registra no la tiene. */
   readonly conAnticipacion = computed(() => this.que() === 'vacacion' && !this.altaDirecta() && !!this.anticipacion()?.desde);
+  /**
+   * Urgente: se puede pedir antes de la anticipacion como excepcion, que decide el jefe o
+   * RR.HH. (2026-11-18). Mientras no se marque, los dias de antes no se pueden elegir.
+   */
+  readonly urgente = signal(false);
+  readonly bloqueaAnticipacion = computed(() => this.conAnticipacion() && !this.urgente());
+  /** "7 días" o "3 días hábiles". */
+  readonly plazoAnticipacion = computed(() => {
+    const a = this.anticipacion();
+    if (!a) return '';
+    const n = a.dias ?? a.diasHabiles;
+    return a.corridos ? (n === 7 ? 'una semana' : `${n} días`) : `${n} días hábiles`;
+  });
+  /** Los dias elegidos empiezan antes de la anticipacion: va como excepcion. */
+  readonly esExcepcion = computed(() => {
+    const sel = this.elegidos();
+    return this.conAnticipacion() && this.urgente() && !!sel && sel.desde < (this.anticipacion()?.desde ?? '');
+  });
+
+  marcarUrgente(v: boolean): void {
+    this.urgente.set(v);
+    const sel = this.elegidos();
+    if (!v && sel && sel.desde < (this.anticipacion()?.desde ?? '')) this.form.controls.rango.setValue(null);
+  }
 
   /**
    * RRHH registra una vacacion de otra persona (ADR-060): una que ya se tomo
@@ -509,7 +533,7 @@ export class PermisoNuevo implements OnInit {
         inicio: elegido && f === sel?.desde,
         fin: elegido && f === sel?.hasta,
         otraAusencia: otros.some((o) => f >= o.desde && f <= o.hasta),
-        bloqueado: this.conAnticipacion() && f < (this.anticipacion()?.desde ?? ''),
+        bloqueado: this.bloqueaAnticipacion() && f < (this.anticipacion()?.desde ?? ''),
       });
     }
     return { titulo: mesLargo(a, m), vacios: Array.from({ length: vacios }), dias };
@@ -674,7 +698,7 @@ export class PermisoNuevo implements OnInit {
     if (this.esHorasExtra() && !this.extra()) void this.cargarDiasExtra();
     // Elegidos antes del primer dia permitido, se quitan.
     const sel = this.elegidos();
-    if (this.conAnticipacion() && sel && sel.desde < (this.anticipacion()?.desde ?? '')) rango.setValue(null);
+    if (this.bloqueaAnticipacion() && sel && sel.desde < (this.anticipacion()?.desde ?? '')) rango.setValue(null);
   }
 
   /** El tipo que va a la API: 'permiso' o 'vacacion' al pedir; la calificacion al registrar por otro. */
@@ -853,6 +877,7 @@ export class PermisoNuevo implements OnInit {
           hasta: iso(hasta),
           medioDia: this.duracion() === 'medio' ? '1' : '0',
           ...(this.esGestor() && v.empleadoId ? { empleadoId: v.empleadoId } : {}),
+          ...(this.esExcepcion() ? { excepcion: '1' } : {}),
         }),
       );
     } catch {
@@ -873,7 +898,7 @@ export class PermisoNuevo implements OnInit {
    * único día elegido lo quita.
    */
   elegirDia(f: string): void {
-    if (this.conAnticipacion() && f < (this.anticipacion()?.desde ?? '')) return;
+    if (this.bloqueaAnticipacion() && f < (this.anticipacion()?.desde ?? '')) return;
     const c = this.form.controls.rango;
     const actual = c.value;
     const dia = desdeIso(f);
@@ -938,6 +963,7 @@ export class PermisoNuevo implements OnInit {
         ...(this.registro()
           ? { documento: v.documento, ...(v.documentoDetalle.trim() ? { documentoDetalle: v.documentoDetalle.trim() } : {}) }
           : {}),
+        ...(this.esExcepcion() ? { excepcionAnticipacion: true } : {}),
       });
       this.toast.add({
         severity: 'success',

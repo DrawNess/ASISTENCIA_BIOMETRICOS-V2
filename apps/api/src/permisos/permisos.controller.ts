@@ -47,6 +47,8 @@ const solicitudSchema = z.object({
   empleadoId: z.number().int().optional(),
   documento: z.enum(['formulario', 'cronica', 'otro']).optional(),
   documentoDetalle: z.string().trim().max(200).optional(),
+  /** Vacacion con menos de la anticipacion de la regla, como excepcion: la decide el jefe o RR.HH. (2026-11-18). */
+  excepcionAnticipacion: z.boolean().optional(),
 }).refine((v) => (v.horaDesde === undefined) === (v.horaHasta === undefined), 'Indica a qué hora sales y a qué hora vuelves');
 
 const aprobacionSchema = z.object({

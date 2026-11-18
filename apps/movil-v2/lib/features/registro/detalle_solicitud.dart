@@ -139,6 +139,14 @@ class _DetallePermisoState extends State<_DetallePermiso> {
         const Text('Motivo', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.mute)),
         const SizedBox(height: 4),
         Text(p.motivo.isEmpty ? 'Sin motivo.' : p.motivo, style: const TextStyle(fontSize: 14, height: 1.4, color: AppColors.ink)),
+        // Vacacion con menos de la anticipacion de la regla (2026-11-18): la decide el jefe o RR.HH.
+        if (p.excepcionAnticipacion) ...[
+          const SizedBox(height: 10),
+          CajaInfo(
+            'Pedida como excepción: con ${p.diasDeAnticipacion} ${p.diasDeAnticipacion == 1 ? 'día' : 'días'} de anticipación, menos de lo que pide la regla. Quien la aprueba autoriza la excepción.',
+            icono: Icons.priority_high_rounded,
+          ),
+        ],
         // El hilo
         if (_cargando) ...[const SizedBox(height: 12), const Esqueleto(alto: 40, margin: EdgeInsets.zero)],
         if (p.mensajes.isNotEmpty) ...[

@@ -15,7 +15,7 @@ import { Avatar, fotoDe } from '../../core/avatar';
 import { pasosPermiso, type Paso } from './permiso-camino';
 import { PermisoHistorial } from './permiso-historial';
 import { AusenciasNav } from './ausencias-nav';
-import { faseRrhh, type CadenaDto, type HojaFirmadaDto } from './permiso-modelo';
+import { diasDeAnticipacion, faseRrhh, type CadenaDto, type HojaFirmadaDto } from './permiso-modelo';
 import {
   TIPOS_QUE_DESCUENTAN,
   diaCorto,
@@ -54,6 +54,8 @@ import {
 } from './hora-extra-vista';
 
 export interface PermisoDto {
+  /** Vacacion pedida con menos anticipacion que la regla, como excepcion (2026-11-18). */
+  excepcionAnticipacion?: boolean;
   id: number;
   tipo: string;
   fechaDesde: string;
@@ -207,6 +209,7 @@ export class Permisos implements OnInit {
   readonly fechaCorta = fechaCorta;
   readonly fotoDe = fotoDe;
   readonly estiloTipo = estiloTipo;
+  readonly diasDeAnticipacion = diasDeAnticipacion;
 
   readonly grupos = computed(() => {
     const filas = [

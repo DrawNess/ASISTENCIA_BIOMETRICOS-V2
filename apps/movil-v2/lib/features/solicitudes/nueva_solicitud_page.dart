@@ -54,6 +54,8 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
   String? _diaExtra;
   bool _toco = false;
   bool _enviando = false;
+  /// Vacaciones con menos anticipacion que la regla, como excepcion que decide el jefe o RR.HH. (2026-11-18).
+  bool _urgente = false;
   PreviaVacacion? _previa;
   Timer? _debounce;
 
@@ -242,6 +244,7 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
           'desde': a,
           'hasta': _hasta ?? a,
           'medioDia': _medio ? '1' : '0',
+          if (_esExcepcion) 'excepcion': '1',
         });
         if (mounted && a == _desde) setState(() => _previa = PreviaVacacion.desde(r));
       } catch (_) {}
@@ -374,6 +377,7 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
           if (_porHoras) 'horaDesde': _saleTexto,
           if (_porHoras) 'horaHasta': _vuelveTexto,
           'motivo': _motivo.text.trim().isEmpty ? (_tipo == 'vacacion' ? 'Vacaciones' : _motivo.text.trim()) : _motivo.text.trim(),
+          if (_esExcepcion) 'excepcionAnticipacion': true,
         });
         id = entero(j['id']);
       } else {
@@ -432,8 +436,8 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
         'vacacion',
         'Vacaciones',
         vac != null && !vac.activosVisible
-            ? 'Con ${anticipacion?.dias ?? 3} días hábiles de anticipación · el saldo lo informa RR.HH.'
-            : 'Tu saldo: ${vac == null ? '—' : dias(vac.saldo)} días · con ${anticipacion?.dias ?? 3} días hábiles de anticipación',
+            ? 'Con ${_plazo(anticipacion)} de anticipación · el saldo lo informa RR.HH.'
+            : 'Tu saldo: ${vac == null ? '—' : dias(vac.saldo)} días · con ${_plazo(anticipacion)} de anticipación',
         Icons.wb_sunny_outlined,
         TonoChip.blu,
       ),
@@ -596,8 +600,16 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
     );
   }
 
+  /// Las fechas elegidas empiezan antes de la anticipacion y se marco «Es urgente».
+  bool get _esExcepcion {
+    final minimo = ref.read(_anticipacionProvider).value?.desde;
+    final d = _desde;
+    return _tipo == 'vacacion' && _urgente && minimo != null && d != null && d.compareTo(minimo) < 0;
+  }
+
   List<Widget> _camposDias(String hoy, Vacaciones? vac, String? minimoVacacion) {
     final esVac = _tipo == 'vacacion';
+    final plazo = _plazo(ref.read(_anticipacionProvider).value);
     return [
       if (esVac)
         CajaInfo(
@@ -613,8 +625,8 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
                 TextSpan(text: '${vac == null ? '—' : dias(vac.saldo)} días', style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
                 const TextSpan(text: '. Las vacaciones se piden con '),
               ],
-              const TextSpan(text: 'anticipación', style: TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
-              TextSpan(text: minimoVacacion != null ? ' (desde el ${diaCorto(minimoVacacion)}).' : '.'),
+              TextSpan(text: '$plazo de anticipación', style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
+              TextSpan(text: minimoVacacion != null ? ', para planificar: lo más pronto es el ${diaCorto(minimoVacacion)}.' : '.'),
             ],
           ),
         )
@@ -639,10 +651,41 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
         hasta: _hasta,
         medioDia: _medio,
         resumen: _porHoras && _minutosHoras != null && _minutosHoras! > 0 ? horasTexto(_minutosHoras! / 60) : null,
-        minimo: esVac ? minimoVacacion : null,
+        minimo: esVac && !_urgente ? minimoVacacion : null,
         noLaborables: _noLaborables,
         alCambiar: _fechas,
       ),
+      // Urgente (2026-11-18): antes de la anticipacion solo como excepcion, que decide el jefe o RR.HH.
+      if (esVac && minimoVacacion != null) ...[
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                _urgente ? 'Es urgente: tu jefe o RR.HH. decide. Cuenta en el motivo por qué.' : 'Es urgente: pedirla antes, como excepción',
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppColors.ink),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Interruptor(
+              valor: _urgente,
+              etiqueta: 'Es urgente: pedirla antes, como excepción',
+              alCambiar: (v) {
+                setState(() {
+                  _urgente = v;
+                  final d = _desde;
+                  if (!v && d != null && d.compareTo(minimoVacacion) < 0) {
+                    _desde = null;
+                    _hasta = null;
+                    _previa = null;
+                  }
+                });
+                if (_desde != null) _pedirPrevia();
+              },
+            ),
+          ],
+        ),
+      ],
       const SizedBox(height: 14),
       // Lo que dura un dia (ADR-096): el dia completo, medio dia (la mañana o la tarde) o, en un permiso, unas horas.
       if (_unDia) ...[
@@ -938,10 +981,17 @@ class _FilaDiaExtra extends StatelessWidget {
 }
 
 /// Lo mas pronto que se puede salir de vacaciones (GET /vacaciones/anticipacion).
-final _anticipacionProvider = FutureProvider<({int dias, String? desde})>((ref) async {
+final _anticipacionProvider = FutureProvider<({int dias, bool corridos, String? desde})>((ref) async {
   final r = await ref.watch(apiProvider).get<Json>('/vacaciones/anticipacion');
-  return (dias: entero(r['diasHabiles']), desde: fechaDe(r['desde']));
+  return (dias: entero(r['dias'] ?? r['diasHabiles']), corridos: r['corridos'] == true, desde: fechaDe(r['desde']));
 });
+
+/// "una semana", "7 días" o "3 días hábiles" (2026-11-18: la regla es una semana corrida).
+String _plazo(({int dias, bool corridos, String? desde})? a) {
+  if (a == null) return 'una semana';
+  if (!a.corridos) return '${a.dias} días hábiles';
+  return a.dias == 7 ? 'una semana' : '${a.dias} días';
+}
 
 class _Tipo {
   _Tipo(this.k, this.t, this.d, this.icono, this.tono, {this.bloqueo});

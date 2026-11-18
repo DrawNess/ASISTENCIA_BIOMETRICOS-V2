@@ -30,6 +30,29 @@ export interface Envio {
   propuesta?: boolean;
 }
 
+/** Omision de marca o reincidencia en atrasos (2026-11-18): una alerta; nunca se descuenta sola. */
+export interface AlertaReglamento {
+  /** Los dias (omision) o los meses 'AAAA-MM' (reincidencia) que cuentan. */
+  cuentan: string[];
+  escalon: { veces: number; dias: number; articulo: string | null; destitucion: boolean } | null;
+  /** Vinculado al ERP: RR.HH. la resuelve alla. */
+  resuelveElErp: boolean;
+  /** Sin ERP, RR.HH. eligio descontarla. */
+  descontada: boolean;
+  /** Los dias que se descuentan por ella (0 si no). */
+  dias: number;
+}
+
+/** Los dias que se descuentan de una persona: atrasos, inasistencias y las alertas que RR.HH. eligio descontar. */
+export function diasDescontados(p: Persona): number {
+  return p.atrasos.final + p.inasistencias.final + (p.omisiones?.dias ?? 0) + (p.reincidencia?.dias ?? 0);
+}
+
+/** Si tiene una alerta del reglamento para mirar. */
+export function tieneAlertas(p: Persona): boolean {
+  return !!p.omisiones?.cuentan.length || !!(p.reincidencia?.cuentan.length && p.reincidencia.escalon);
+}
+
 export interface Concepto {
   calculados: number;
   ajuste: number | null;
@@ -66,6 +89,8 @@ export interface Persona {
   };
   atrasos: Concepto;
   inasistencias: Concepto;
+  omisiones?: AlertaReglamento;
+  reincidencia?: AlertaReglamento;
   motivoAjuste: string | null;
   /** Adelantos (cuotas 1) y prestamos (la cuota de este mes, ADR-062). */
   adelantos: Array<{ id: number; documentoErp: string; cuotas: number; numero: number; pendiente: number; envio: Envio | null }>;
@@ -138,7 +163,7 @@ export function mesActual(): string {
 
 /** Si la persona tiene algo que mandar a su boleta este mes. */
 export function mandable(p: Persona): boolean {
-  return p.atrasos.final + p.inasistencias.final > 0 || p.adelantos.length > 0 || p.horasExtra.aprobadas > 0;
+  return diasDescontados(p) > 0 || p.adelantos.length > 0 || p.horasExtra.aprobadas > 0;
 }
 
 /** Si la boleta del ERP resto otros dias sin goce que los de la app (ADR-068). */

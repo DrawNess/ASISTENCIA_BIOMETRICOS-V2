@@ -6,11 +6,13 @@ import { AuthService } from '../../core/auth.service';
 import { mesLargo } from '../permisos/permiso-vista';
 import { horasTexto } from '../permisos/hora-extra-vista';
 import { AjusteSancion } from './ajuste-sancion';
+import { AlertasReglamento } from './alertas-reglamento';
 import {
   TIPO_DIA,
   boletaNoCoincide,
   bs,
   claseEnvioPunto,
+  diasDescontados,
   diasTexto,
   enviosDe,
   etiquetaEnvio,
@@ -30,7 +32,7 @@ import {
  */
 @Component({
   selector: 'app-descuentos-persona',
-  imports: [FormsModule, RouterLink, AjusteSancion],
+  imports: [FormsModule, RouterLink, AjusteSancion, AlertasReglamento],
   template: `
     <div class="ep-cuerpo">
       <section class="pf-card pf-seccion">
@@ -88,6 +90,8 @@ import {
             @if (s.paraRevisar) {
               <p class="pf-aviso-suave">{{ s.paraRevisar }} {{ s.paraRevisar === 1 ? 'día' : 'días' }} para revisar: marcas incompletas o nadie de la sucursal marcó ese día. No se descuentan hasta que RR.HH. decida.</p>
             }
+            <!-- Omision de marca y atrasos repetidos (2026-11-18): alerta, no se descuenta sola -->
+            <app-alertas-reglamento [persona]="p" [mes]="mes()" (cambio)="cargar()" />
             @if (boletaNoCoincide(p)) {
               <p class="pf-aviso-suave">La boleta del ERP resta {{ dias(p.boleta!.diasSinGoce!) }} días sin goce y aquí van {{ dias(p.diasSinGoce) }}: revisa los permisos.</p>
             }
@@ -277,7 +281,7 @@ export class DescuentosPersona implements OnInit {
   }
 
   seDescuenta(p: Persona): number {
-    return p.atrasos.final + p.inasistencias.final;
+    return diasDescontados(p);
   }
 
   totalAdelantos(p: Persona): number {

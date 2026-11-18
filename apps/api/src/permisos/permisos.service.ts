@@ -87,6 +87,8 @@ export interface SolicitudInput {
   motivo: string;
   /** rrhh/admin pueden registrar por otro empleado (alta directa) */
   empleadoId?: number;
+  /** Vacacion con menos anticipacion que la regla, como excepcion (2026-11-18). */
+  excepcionAnticipacion?: boolean;
   /**
    * Alta directa de una vacacion (ADR-060): el documento que la autorizo
    * ('formulario' | 'cronica' | 'otro') y su numero o fecha.
@@ -243,6 +245,7 @@ export class PermisosService {
     }
     const duracion = await this.duracion(u.empresaId, empleadoId, input.tipo, input.fechaDesde, input.fechaHasta, input);
     let avisosVacacion: string[] = [];
+    let excepcionAnticipacion = false;
     if (TIPOS_QUE_DESCUENTAN.includes(input.tipo)) {
       const previa = await this.vacaciones.previa(u, {
         empleadoId,
@@ -250,7 +253,10 @@ export class PermisosService {
         desde: input.fechaDesde,
         hasta: input.fechaHasta,
         medioDia: duracion.medioDia,
+        excepcion: input.excepcionAnticipacion === true,
       });
+      // Pedida antes de la anticipacion de la regla: queda marcada para quien aprueba (2026-11-18).
+      excepcionAnticipacion = previa.aplica && previa.avisos.some((a) => a.startsWith('Pedida como excepcion'));
       if (previa.aplica) {
         // RRHH que registra una vacacion que ya paso (o ya autorizo en papel)
         // anota un hecho: el saldo no la frena, queda como aviso (ADR-060).
@@ -289,6 +295,7 @@ export class PermisosService {
         pista: input.tipo === 'permiso' ? (input.pista ?? null) : null,
         tipoPedido: input.tipo,
         estado,
+        excepcionAnticipacion,
         solicitadoPorId: u.id,
         aprobadorAreaId: aprobador?.areaId ?? null,
         aprobadorUsuarioIds: aprobador?.usuarioIds ?? [],

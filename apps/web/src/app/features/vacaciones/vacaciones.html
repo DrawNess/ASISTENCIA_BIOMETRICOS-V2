@@ -218,11 +218,24 @@
             <span class="text-gx-muted block text-xs">Si se apaga, el tramo nuevo empieza en la gestion siguiente.</span>
           </span>
         </label>
-        <label class="flex flex-col gap-1.5">
-          <span class="text-gx-muted text-xs font-semibold">Pedir las vacaciones con estos días hábiles de anticipación</span>
-          <input type="number" min="0" max="30" pInputText class="w-24" [ngModel]="r.diasAnticipacion" (ngModelChange)="setRegla('diasAnticipacion', +$event)" />
-          <span class="text-gx-muted text-xs">Para que el jefe prevea el reemplazo. Los días antes quedan bloqueados; RR.HH. puede registrar igual. 0 = sin anticipación.</span>
-        </label>
+        <div class="flex flex-col gap-1.5">
+          <span class="text-gx-muted text-xs font-semibold">Pedir las vacaciones con esta anticipación</span>
+          <div class="flex flex-wrap items-center gap-3">
+            <input type="number" min="0" max="30" pInputText class="w-24" aria-label="Días de anticipación" [ngModel]="r.diasAnticipacion" (ngModelChange)="setRegla('diasAnticipacion', +$event)" />
+            <label class="flex items-center gap-1.5 text-sm">
+              <input type="radio" name="unidadAnticipacion" [checked]="r.anticipacionCorridos !== false" (change)="setRegla('anticipacionCorridos', true)" />
+              días corridos
+            </label>
+            <label class="flex items-center gap-1.5 text-sm">
+              <input type="radio" name="unidadAnticipacion" [checked]="r.anticipacionCorridos === false" (change)="setRegla('anticipacionCorridos', false)" />
+              días hábiles
+            </label>
+          </div>
+          <span class="text-gx-muted text-xs">
+            Para planificar y que el jefe prevea el reemplazo: 7 días corridos es una semana. Los días antes quedan bloqueados; si es
+            urgente, la persona la pide como excepción y la decide su jefe, y RR.HH. puede registrarla igual. 0 = sin anticipación.
+          </span>
+        </div>
         <label class="flex flex-col gap-1.5">
           <span class="text-gx-muted text-xs font-semibold">Avisar con esta cantidad de gestiones sin tomar</span>
           <input type="number" min="1" max="10" pInputText class="w-24" [ngModel]="r.alertaGestiones" (ngModelChange)="setRegla('alertaGestiones', +$event)" />

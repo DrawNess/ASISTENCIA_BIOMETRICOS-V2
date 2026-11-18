@@ -11,6 +11,15 @@ import {
   propuestaSanciones,
   reglasSancionDeErp,
   sancionesDelMes,
+  alertaOmisiones,
+  alertaReincidencia,
+  escalaDeErp,
+  llegaAlUltimoTramo,
+  ESCALA_OMISIONES,
+  ESCALA_REINCIDENCIA,
+  REGLAS_SANCION,
+  type DiaParaOmision,
+  type EscalonReincidencia,
   type DiaParaSancion,
   type ReglasSancion,
   type SancionMes,
@@ -136,6 +145,10 @@ export class DescuentosService {
     // reglamento que trae la app. La escala es por minutos del mes, asi que rige una sola por mes.
     const reglasErp = (await ajustesVigentes(this.prisma, empresaId))?.reglas(ultimo) ?? null;
     const reglas: Partial<ReglasSancion> = reglasErp ? reglasSancionDeErp(reglasErp) : {};
+    // Omision de marca y reincidencia (2026-11-18): como alerta, con las escalas del ERP o las del reglamento.
+    const escalaOmisiones = escalaDeErp(reglasErp?.sinAplicar['omission_scale']) ?? ESCALA_OMISIONES;
+    const escalaReincidencia = escalaDeErp(reglasErp?.sinAplicar['late_repeat']) ?? ESCALA_REINCIDENCIA;
+    const escalaAtrasos = reglas.escalaAtrasos ?? REGLAS_SANCION.escalaAtrasos;
     const [reporte, fichas, vinculos, filas, sinGoce, horasSinGoce, adelantosMandados, horasConGoce] = await Promise.all([
       this.reportes.construir(empresaId, desde, hasta),
       this.prisma.client.empleadoFicha.findMany({ where: { empleado: { empresaId: empresaId } }, select: { empleadoId: true, fechaIngreso: true, cargo: true } }),
@@ -256,7 +269,7 @@ export class DescuentosService {
       const desdeIngreso = ingreso.get(e.empleadoId) ?? null;
       const suspensiones = suspensionesDe.get(erpDe.get(e.empleadoId) ?? '') ?? [];
       const suspendido = (fecha: string) => suspensiones.some((x) => x.desde <= fecha && fecha <= x.hasta);
-      const dias: DiaParaSancion[] = e.dias
+      const dias: DiaParaOmision[] = e.dias
         // El personal de confianza no tiene atrasos ni faltas esos dias (ADR-116).
         .filter((d) => (!desdeIngreso || d.fecha >= desdeIngreso) && !d.exento)
         .map((d) => {
@@ -273,6 +286,7 @@ export class DescuentosService {
             retrasoMin: d.retrasoMin,
             tardeMin: entrada?.marca ? Math.max(0, minutosDeHora(entrada.marca) - minutosDeHora(entrada.esperado)) : null,
             sinDatosDelEquipo: !conMarcas.has(`${e.sucursal}|${d.fecha}`),
+            marcasFaltantes: d.asignaciones.filter((a) => !a.marca).length,
           };
         });
       // Sin ninguna marca en el mes no se sanciona solo: puede ser alguien que no marca.
@@ -304,6 +318,15 @@ export class DescuentosService {
       };
       const atrasos = concepto('atrasos', s.sancionAtrasos);
       const inasistencias = concepto('inasistencias', s.sancionInasistencias);
+      // Con el ERP las resuelve RR.HH. alla (omisiones con sus correcciones de marca); sin el, RR.HH.
+      // elige aca si las descuenta. Por defecto no (2026-11-18).
+      const alerta = (tipo: 'omisiones' | 'reincidencia', cuentan: string[], escalon: EscalonReincidencia | null) => {
+        const f = fila(e.empleadoId, tipo);
+        const descontada = !ajustaElErp && !!escalon && f?.diasAjuste !== null && f?.diasAjuste !== undefined;
+        return { cuentan, escalon, resuelveElErp: ajustaElErp, descontada, dias: descontada ? Number(f!.diasAjuste) : 0 };
+      };
+      const om = sinMarcas ? { cuentan: [] as string[], escalon: null } : alertaOmisiones(dias, escalaOmisiones);
+      const omisiones = alerta('omisiones', om.cuentan, om.escalon);
       const motivo = ajustaElErp ? null : (fila(e.empleadoId, 'atrasos')?.motivoAjuste ?? fila(e.empleadoId, 'inasistencias')?.motivoAjuste ?? null);
       const suyos = enElMes
         .filter((a) => a.empleadoId === e.empleadoId)
@@ -349,6 +372,9 @@ export class DescuentosService {
         sancion: s,
         atrasos,
         inasistencias,
+        omisiones,
+        // La reincidencia se completa abajo: hace falta mirar los meses anteriores del año.
+        reincidencia: alerta('reincidencia', llegaAlUltimoTramo(s.minutosAtraso, escalaAtrasos) ? [mes] : [], null),
         motivoAjuste: motivo,
         adelantos: suyos,
         // Horas extra (ADR-070): las aprobadas van a la planilla; las pendientes esperan a RRHH.
@@ -400,6 +426,20 @@ export class DescuentosService {
       };
     });
 
+    // Reincidencia (2026-11-18): solo quien llega este mes al ultimo tramo; se cuentan los meses
+    // anteriores del año calendario («la gestion») que la app tenga calculados.
+    const reinciden = personas.filter((p) => p.reincidencia.cuentan.length);
+    if (reinciden.length) {
+      const previos = await this.mesesConAtrasoAlto(empresaId, mes, reinciden.map((p) => p.empleadoId), reglas, escalaAtrasos);
+      for (const p of reinciden) {
+        const cuentan = [...(previos.get(p.empleadoId) ?? []), mes];
+        const escalon = alertaReincidencia(Object.fromEntries(cuentan.map((m) => [m, Number.POSITIVE_INFINITY])), escalaAtrasos, escalaReincidencia).escalon;
+        const f = fila(p.empleadoId, 'reincidencia');
+        const descontada = !p.reincidencia.resuelveElErp && !!escalon && f?.diasAjuste !== null && f?.diasAjuste !== undefined;
+        p.reincidencia = { ...p.reincidencia, cuentan, escalon, descontada, dias: descontada ? Number(f!.diasAjuste) : 0 };
+      }
+    }
+
     // El admin ve tambien los montos (salen del sueldo, que solo ve el admin), con el mismo valor del dia que se manda.
     let montos: Map<number, { atrasos: number; inasistencias: number; sueldo: number }> | null = null;
     if (conMontos && conErp) {
@@ -425,6 +465,79 @@ export class DescuentosService {
       componentes: COMPONENTES_DESCUENTO,
       personas: personas.map((p) => ({ ...p, montos: montos?.get(p.empleadoId) ?? null })),
     };
+  }
+
+  /** Los meses anteriores del año en que cada persona paso del ultimo tramo de atrasos; cerrados, se guardan un rato. */
+  private readonly atrasosPorMes = new Map<string, { cuando: number; minutos: Map<number, number> }>();
+
+  private async mesesConAtrasoAlto(
+    empresaId: number,
+    mes: string,
+    empleadoIds: number[],
+    reglas: Partial<ReglasSancion>,
+    escalaAtrasos: ReglasSancion['escalaAtrasos'],
+  ): Promise<Map<number, string[]>> {
+    const [anio, numero] = mes.split('-').map(Number) as [number, number];
+    const salida = new Map<number, string[]>();
+    for (let m = 1; m < numero; m++) {
+      const otro = `${anio}-${String(m).padStart(2, '0')}`;
+      const k = `${empresaId}|${otro}`;
+      const previo = this.atrasosPorMes.get(k);
+      const vigente = previo && Date.now() - previo.cuando <= 30 * 60_000 ? previo : null;
+      const minutos = vigente?.minutos ?? new Map<number, number>();
+      const faltan = empleadoIds.filter((id) => !minutos.has(id));
+      if (faltan.length) {
+        const reporte = await this.reportes.construir(empresaId, `${otro}-01`, new Date(Date.UTC(anio, m, 0)).toISOString().slice(0, 10), { empleadoIds: faltan });
+        for (const e of reporte) {
+          const dias: DiaParaSancion[] = e.dias
+            .filter((d) => !d.exento)
+            .map((d) => {
+              const entrada = d.asignaciones.find((a) => a.rol === 'entrada_jornada');
+              return {
+                fecha: d.fecha,
+                laborable: d.laborable,
+                feriado: !!d.feriadoNombre,
+                justificado: d.permiso,
+                nMarcas: d.nMarcas,
+                retrasoMin: d.retrasoMin,
+                tardeMin: entrada?.marca ? Math.max(0, minutosDeHora(entrada.marca) - minutosDeHora(entrada.esperado)) : null,
+              };
+            });
+          minutos.set(e.empleadoId, sancionesDelMes(dias, reglas).minutosAtraso);
+        }
+        for (const id of faltan) if (!minutos.has(id)) minutos.set(id, 0);
+      }
+      this.atrasosPorMes.set(k, { cuando: vigente?.cuando ?? Date.now(), minutos });
+      for (const id of empleadoIds) if (llegaAlUltimoTramo(minutos.get(id) ?? 0, escalaAtrasos)) salida.set(id, [...(salida.get(id) ?? []), otro]);
+    }
+    return salida;
+  }
+
+  /**
+   * «Descontar» o «No descontar» una alerta (omision de marca o reincidencia) de quien no esta en
+   * el ERP (2026-11-18). Con el ERP lo resuelve RR.HH. alla. Descontar guarda los dias del reglamento.
+   */
+  async decidirAlerta(u: UsuarioSesion, mes: string, empleadoId: number, tipo: 'omisiones' | 'reincidencia', descontar: boolean) {
+    this.exigir(u);
+    const datos = await this.calcular(u.empresaId, mes, false);
+    const p = datos.personas.find((x) => x.empleadoId === empleadoId);
+    if (!p) throw new NotFoundException('Empleado no encontrado');
+    const a = p[tipo];
+    if (a.resuelveElErp) throw new BadRequestException('Con el ERP, RR.HH. la resuelve en el ERP (Nómina › Descuentos del mes)');
+    if (!a.escalon) throw new BadRequestException('No llega a ningún tramo del reglamento');
+    if (descontar && a.escalon.destitucion) throw new BadRequestException(`Es causal de destitución (${a.escalon.articulo ?? 'Art. 47'}): va por proceso interno, no como descuento`);
+    const clave = `${empleadoId}:${mes}:${tipo}:`;
+    if (descontar) {
+      await this.prisma.client.descuentoMes.upsert({
+        where: { empresaId_clave: { empresaId: u.empresaId, clave } },
+        create: { empresaId: u.empresaId, empleadoId, mes, concepto: tipo, clave, diasCalculados: a.escalon.dias, diasAjuste: a.escalon.dias, motivoAjuste: a.escalon.articulo, actualizadoPorId: u.id },
+        update: { diasCalculados: a.escalon.dias, diasAjuste: a.escalon.dias, motivoAjuste: a.escalon.articulo, actualizadoPorId: u.id },
+      });
+    } else {
+      await this.prisma.client.descuentoMes.deleteMany({ where: { empresaId: u.empresaId, clave } });
+    }
+    await this.auditar(u, 'descuentos.alerta', String(empleadoId), { mes, tipo, descontar, dias: descontar ? a.escalon.dias : 0, cuentan: a.cuentan });
+    return { ok: true };
   }
 
   /** RRHH cambia los dias de sancion de una persona (una ausencia en el puesto, una justificacion). */

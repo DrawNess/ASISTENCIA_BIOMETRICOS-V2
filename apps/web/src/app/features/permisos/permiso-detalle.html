@@ -146,6 +146,13 @@
                   <span class="pd-msj-pie pm-num">{{ nombre(p.solicitadoPor) }} · {{ diaMesHora(p.creado) }}</span>
                 </div>
               </div>
+              @if (p.excepcionAnticipacion) {
+                <!-- Vacacion con menos de la anticipacion de la regla (2026-11-18) -->
+                <p class="mt-3 rounded-lg border border-[#f3d6a6] bg-[#fff6e8] px-3 py-2 text-sm text-[#7a4a00]">
+                  <b>Pedida como excepción:</b> con {{ diasDeAnticipacion(p) }} {{ diasDeAnticipacion(p) === 1 ? 'día' : 'días' }} de
+                  anticipación, menos de lo que pide la regla. La decide su jefe o RR.HH.
+                </p>
+              }
 
               <h2 class="pm-h2 pd-h2-detalle">Detalle</h2>
               <div class="pd-kv"><span>Tipo</span><strong>{{ tipoLabel[p.tipo] ? t.nombre : p.tipo }}</strong></div>
@@ -536,6 +543,12 @@
         </div>
       </div>
       <p class="bg-gx-hover rounded-lg px-3 py-2 whitespace-pre-line italic">“{{ p.motivo }}”</p>
+      @if (p.excepcionAnticipacion) {
+        <p class="rounded-lg border border-[#f3d6a6] bg-[#fff6e8] px-3 py-2 text-[#7a4a00]">
+          <b>Pedida como excepción:</b> con {{ diasDeAnticipacion(p) }} {{ diasDeAnticipacion(p) === 1 ? 'día' : 'días' }} de anticipación,
+          menos de lo que pide la regla. Al aprobar, autorizas la excepción.
+        </p>
+      }
       @if (saldoTexto(); as s) {
         <div class="flex justify-between gap-3">
           <span class="text-gx-muted">Saldo de vacaciones</span>
