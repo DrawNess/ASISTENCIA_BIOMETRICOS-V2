@@ -10,6 +10,7 @@ import { tiene } from '@asistencia/shared';
 import type { Prisma, TipoPermiso, VacacionAjusteTipo } from '@asistencia/db';
 import {
   ESCALA_BOLIVIA,
+  VACACION_DIAS_COMPLETOS,
   calcularSaldoVacaciones,
   libroVacaciones,
   previaSolicitud,
@@ -654,6 +655,9 @@ export class VacacionesService {
       },
     );
     const { saldoActual, enTramite: pedidos, saldoDespues, ...sinNumeros } = previa;
+    // Las vacaciones van por dias completos (2026-11-18): una version vieja de la app que pide
+    // medio dia lo ve aqui, antes de enviar. Una solicitud que ya existe (excluirId) no se frena.
+    if (input.medioDia && input.excluirId === undefined) sinNumeros.bloqueos = [VACACION_DIAS_COMPLETOS, ...sinNumeros.bloqueos];
     return {
       aplica: true,
       diasHabiles: diasHabiles ?? 0,

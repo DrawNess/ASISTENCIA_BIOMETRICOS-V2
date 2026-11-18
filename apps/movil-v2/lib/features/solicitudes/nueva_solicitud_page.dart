@@ -88,8 +88,9 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
   bool get _esDias => _tipo == 'permiso' || _tipo == 'vacacion';
   bool get _esHoras => _tipo == 'horas_extra';
   bool get _unDia => _desde != null && (_hasta == null || _hasta == _desde);
-  /// Medio dia y unas horas son de un solo dia (ADR-096).
-  bool get _medio => _unDia && _duracion == 'medio';
+  /// Medio dia y unas horas son de un solo dia (ADR-096) y solo de un permiso:
+  /// las vacaciones van siempre por dias completos (2026-11-18).
+  bool get _medio => _unDia && _duracion == 'medio' && _tipo == 'permiso';
   bool get _porHoras => _unDia && _duracion == 'horas' && _tipo == 'permiso';
 
   static String _hhmm(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
@@ -687,19 +688,21 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
         ),
       ],
       const SizedBox(height: 14),
-      // Lo que dura un dia (ADR-096): el dia completo, medio dia (la mañana o la tarde) o, en un permiso, unas horas.
-      if (_unDia) ...[
+      // Lo que dura un dia (ADR-096): el dia completo, medio dia (la mañana o la tarde) o unas horas.
+      // Las vacaciones van siempre por dias completos (2026-11-18).
+      if (esVac) ...[
+        if (_desde != null) Text('Las vacaciones se toman por días completos.', style: AppText.pie.copyWith(fontWeight: FontWeight.w600)),
+      ] else if (_unDia) ...[
         Campo(
           etiqueta: '¿Cuánto tiempo?',
           child: Segmentado(
-            opciones: esVac ? const ['Día completo', 'Medio día'] : const ['Día completo', 'Medio día', 'Unas horas'],
-            indice: const ['dias', 'medio', 'horas'].indexOf(esVac && _duracion == 'horas' ? 'dias' : _duracion),
+            opciones: const ['Día completo', 'Medio día', 'Unas horas'],
+            indice: const ['dias', 'medio', 'horas'].indexOf(_duracion),
             alElegir: (i) {
               setState(() {
                 _duracion = const ['dias', 'medio', 'horas'][i];
                 _toco = true;
               });
-              if (esVac) _pedirPrevia();
               _pedirHorario();
             },
           ),

@@ -567,7 +567,7 @@
         </div>
       }
       @if (califica()) {
-        <app-calificacion [valor]="calificacion()" (valorChange)="calificacion.set($event)" [pista]="p.pista ?? null" [requerida]="p.tipo === 'permiso'" [porHoras]="!!p.horaDesde" />
+        <app-calificacion [valor]="calificacion()" (valorChange)="calificacion.set($event)" [pista]="p.pista ?? null" [requerida]="p.tipo === 'permiso'" [fraccion]="!!p.horaDesde || p.medioDia" />
       } @else if (p.tipo === 'permiso') {
         <p class="text-gx-muted m-0 text-xs">RR.HH. lo califica al confirmarlo: con goce, sin goce, licencia médica o a cuenta de vacación.</p>
       }

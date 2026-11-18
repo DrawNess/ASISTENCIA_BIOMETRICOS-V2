@@ -541,16 +541,23 @@ export class PermisoDetalle implements OnInit {
     return t ? t.charAt(0).toUpperCase() + t.slice(1) : 'El día';
   });
 
-  /** Las opciones de lo que dura, al corregir: las vacaciones no van por horas (ADR-096). */
+  /**
+   * Las opciones de lo que dura, al corregir. Las vacaciones van por días
+   * completos (2026-11-18): una de medio día de antes conserva solo la suya.
+   */
   readonly duraciones = computed(() => {
+    const p = this.permiso();
     const vacacion = this.nuevoTipo() === 'vacacion' || this.nuevoTipo() === 'a_cuenta_vacacion';
-    return [
-      { value: 'dias', label: 'Días completos' },
+    const medios = [
       { value: 'manana', label: 'Medio día por la mañana' },
       { value: 'tarde', label: 'Medio día por la tarde' },
-      ...(this.permiso()?.medioDia && !this.permiso()?.mitad ? [{ value: 'medio', label: 'Medio día (sin decir cuál)' }] : []),
-      ...(vacacion ? [] : [{ value: 'horas', label: 'Unas horas' }]),
+      ...(p?.medioDia && !p?.mitad ? [{ value: 'medio', label: 'Medio día (sin decir cuál)' }] : []),
     ];
+    if (vacacion) {
+      const suya = p?.medioDia && p.tipo === this.nuevoTipo() ? medios.filter((m) => m.value === (p.mitad ?? 'medio')) : [];
+      return [{ value: 'dias', label: 'Días completos' }, ...suya];
+    }
+    return [{ value: 'dias', label: 'Días completos' }, ...medios, { value: 'horas', label: 'Unas horas' }];
   });
 
   /** El recorrido de siempre (hitos), en horizontal y con palabras de la maqueta. */

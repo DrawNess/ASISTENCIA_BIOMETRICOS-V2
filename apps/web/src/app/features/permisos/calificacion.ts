@@ -54,10 +54,10 @@ export class Calificacion {
   readonly pista = input<string | null>(null);
   /** Un permiso sin calificar no se aprueba sin elegir. */
   readonly requerida = input(false);
-  /** Un permiso por horas no va a cuenta de vacación (ADR-096). */
-  readonly porHoras = input(false);
+  /** Un permiso de medio día o por horas no va a cuenta de vacación: las vacaciones van por días completos (2026-11-18). */
+  readonly fraccion = input(false);
 
-  readonly opciones = computed(() => (this.porHoras() ? OPCIONES.filter((o) => o.value !== 'a_cuenta_vacacion') : OPCIONES));
+  readonly opciones = computed(() => (this.fraccion() ? OPCIONES.filter((o) => o.value !== 'a_cuenta_vacacion') : OPCIONES));
   readonly pistaTexto = computed(() => {
     const p = this.pista();
     return p ? (PISTA[p] ?? p) : null;

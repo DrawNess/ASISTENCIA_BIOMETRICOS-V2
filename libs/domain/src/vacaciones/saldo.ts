@@ -526,6 +526,13 @@ function fmt(n: number): string {
 }
 
 /** 'mie 14/10' para los mensajes. */
+/**
+ * Las vacaciones se toman por dias completos: ni medio dia ni unas horas
+ * (decision del usuario, 2026-11-18). Lo que ya se aprobo de medio dia antes
+ * queda como esta y sigue contando medio dia.
+ */
+export const VACACION_DIAS_COMPLETOS = 'Las vacaciones se toman por días completos: elige el día entero.';
+
 function corta(iso: string): string {
   const [a, m, d] = partes(iso);
   const dia = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][new Date(Date.UTC(a, m - 1, d)).getUTCDay()];

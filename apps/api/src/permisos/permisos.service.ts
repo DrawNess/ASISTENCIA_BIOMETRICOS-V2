@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { tiene } from '@asistencia/shared';
-import { minutosCubiertos, recorridoPermiso, siguientePaso, ventanaDeHoras, type PersonaDoc } from '@asistencia/domain';
+import { VACACION_DIAS_COMPLETOS, minutosCubiertos, recorridoPermiso, siguientePaso, ventanaDeHoras, type PersonaDoc } from '@asistencia/domain';
 import type { EstadoPermiso, EtapaRechazo, Prisma, TipoPermiso } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { TIPOS_QUE_DESCUENTAN, VacacionesService } from '../vacaciones/vacaciones.service';
@@ -430,7 +430,9 @@ export class PermisosService {
    * su mitad; las versiones viejas de la app no la mandan y queda null, que
    * cubre el dia entero como antes. Unas horas: un solo dia, nunca vacacion,
    * dentro del horario de ese dia y sin taparlo entero; se guardan los minutos
-   * del horario que cubren, sin el almuerzo.
+   * del horario que cubren, sin el almuerzo. Las vacaciones van por dias
+   * completos (2026-11-18); `historico` deja corregir otra cosa de una vacacion
+   * de medio dia que ya estaba aprobada.
    */
   private async duracion(
     empresaId: number,
@@ -439,16 +441,17 @@ export class PermisosService {
     desde: string,
     hasta: string,
     d: { medioDia: boolean; mitad?: Mitad | null; horaDesde?: string | null; horaHasta?: string | null },
+    historico = false,
   ): Promise<Duracion> {
+    const vacacion = tipo === 'vacacion' || tipo === 'a_cuenta_vacacion';
+    if (vacacion && d.medioDia && !historico) throw new BadRequestException(VACACION_DIAS_COMPLETOS);
     if (!d.horaDesde || !d.horaHasta) {
       const medio = d.medioDia && desde === hasta;
       return { medioDia: d.medioDia, mitad: medio ? (d.mitad ?? null) : null, horaDesde: null, horaHasta: null, minutos: null };
     }
     if (d.medioDia) throw new BadRequestException('Elige medio día o unas horas, no las dos');
     if (desde !== hasta) throw new BadRequestException('Un permiso por horas es de un solo día');
-    if (tipo === 'vacacion' || tipo === 'a_cuenta_vacacion') {
-      throw new BadRequestException('Las vacaciones no se piden por horas: elige el día entero o medio día');
-    }
+    if (vacacion) throw new BadRequestException(VACACION_DIAS_COMPLETOS);
     if (d.horaDesde >= d.horaHasta) throw new BadRequestException('La hora de vuelta tiene que ser después de la hora de salida');
     const h = await this.reportes.horarioDelDia(empresaId, empleadoId, desde);
     if (!h.bloques.length) {
@@ -816,8 +819,10 @@ export class PermisosService {
       }
       return permiso.tipo;
     }
-    if (calificacion === 'a_cuenta_vacacion' && permiso.horaDesde) {
-      throw new BadRequestException('Un permiso por horas no va a cuenta de vacación: elige con goce, sin goce, licencia médica, compensación u otro');
+    if (calificacion === 'a_cuenta_vacacion' && (permiso.horaDesde || permiso.medioDia)) {
+      throw new BadRequestException(
+        `Un permiso ${permiso.horaDesde ? 'por horas' : 'de medio día'} no va a cuenta de vacación (las vacaciones se toman por días completos): elige con goce, sin goce, licencia médica, compensación u otro`,
+      );
     }
     if (calificacion === 'a_cuenta_vacacion' && permiso.tipo !== 'a_cuenta_vacacion') {
       const previa = await this.vacaciones.previa(u, {
@@ -1586,6 +1591,8 @@ export class PermisosService {
       tocaDuracion
         ? { medioDia: input.medioDia ?? input.mitad != null, mitad: input.mitad ?? null, horaDesde: input.horaDesde ?? null, horaHasta: input.horaHasta ?? null }
         : { medioDia: permiso.medioDia, mitad: permiso.mitad as Mitad | null, horaDesde: permiso.horaDesde, horaHasta: permiso.horaHasta },
+      // Una vacacion de medio dia de antes de la regla se corrige en lo demas sin tocar lo que dura.
+      !tocaDuracion && (input.tipo ?? permiso.tipo) === permiso.tipo,
     );
     anotar('tipo', permiso.tipo, input.tipo);
     anotar('fechaDesde', iso(permiso.fechaDesde), input.fechaDesde);

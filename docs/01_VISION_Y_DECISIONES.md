@@ -6161,3 +6161,24 @@ opción más de la integración, y que sin integración siga rigiendo lo de la a
 - **Las apps viejas** siguen andando: `GET /vacaciones/anticipacion` devuelve también
   `diasHabiles` (el mismo número que `dias`). Una app vieja dice «días hábiles», pero bloquea la
   fecha correcta, y no puede pedir la excepción.
+
+## ADR-127 · Vacaciones solo por días completos (2026-11-18)
+
+- **Decisión del usuario:** «las vacaciones no se pueden pedir medio día, sí o sí es día
+  completo». Tampoco por horas, como ya era (ADR-096).
+- **Al pedir:** la Nueva solicitud de vacaciones, en la web y en el celular, ya no muestra
+  «¿Cuánto tiempo?». Con días elegidos dice «Las vacaciones se toman por días completos».
+- **En la API** (vale también para las versiones viejas de la app):
+  - Crear o corregir una vacación (`vacacion` o `a_cuenta_vacacion`) de medio día o por horas
+    responde 400 con `VACACION_DIAS_COMPLETOS`. La previa lo muestra como freno antes de enviar.
+  - RR.HH. ya no califica «a cuenta de vacación» un permiso de medio día ni uno por horas: le
+    quedan con goce, sin goce, licencia médica, compensación u otro. En la web esa opción
+    desaparece en esos casos.
+- **Lo de antes queda como está:** las vacaciones de medio día ya aprobadas siguen contando medio
+  día. En producción hay 4, del 31/10 al 14/11. Se pueden corregir en lo demás sin tocar lo que
+  duran: la duración solo se revisa si cambia o si cambia el tipo.
+- **No cambia:** las vacaciones colectivas (las define el ERP o RR.HH., no se piden) y los ajustes
+  del kardex con fracciones (saldo inicial, tomadas antes, correcciones).
+- **ERP:** ERP-INTERFAZ quitó `mediosDias` y `porHoras` de `request_rules.vacation` y sus casillas
+  de RRHH › Configuración › Vacaciones. La sesión ERP hace que HRMS rechace una Leave Application
+  nueva de vacación con `half_day`, sin tocar las que ya existen.

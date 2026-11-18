@@ -278,15 +278,17 @@ export class PermisoNuevo implements OnInit {
     return !!s && s.desde === s.hasta;
   });
 
-  /** Lo que dura según lo elegido: con varios días, siempre días enteros. */
-  readonly duracion = computed<Duracion>(() => (this.unDia() ? this.valor().duracion : 'dias'));
+  /**
+   * Lo que dura según lo elegido: con varios días, siempre días enteros. Las
+   * vacaciones van siempre por días completos (2026-11-18).
+   */
+  readonly duracion = computed<Duracion>(() => (this.unDia() && !this.esVacacion() ? this.valor().duracion : 'dias'));
 
-  /** Las vacaciones no se piden por horas (ADR-096). */
-  readonly opcionesDuracion = computed(() => [
+  readonly opcionesDuracion = [
     { value: 'dias' as const, label: 'Día completo' },
     { value: 'medio' as const, label: 'Medio día' },
-    ...(this.esVacacion() ? [] : [{ value: 'horas' as const, label: 'Unas horas' }]),
-  ]);
+    { value: 'horas' as const, label: 'Unas horas' },
+  ];
 
   /** "08:40 a 13:00 y 14:00 a 18:30": el horario del día elegido. */
   readonly horarioTexto = computed(() => {
@@ -713,9 +715,9 @@ export class PermisoNuevo implements OnInit {
     }
   }
 
-  /** Las vacaciones no van por horas (ADR-096): si se elige una, vuelve a día completo. */
+  /** Las vacaciones van por días completos (2026-11-18): si se elige una, vuelve a día completo. */
   private sinHorasEnVacacion(): void {
-    if (this.esVacacion() && this.form.controls.duracion.value === 'horas') this.form.controls.duracion.setValue('dias');
+    if (this.esVacacion() && this.form.controls.duracion.value !== 'dias') this.form.controls.duracion.setValue('dias');
   }
 
   elegirDuracion(d: Duracion): void {

@@ -399,10 +399,14 @@
               } @else {
                 <span class="pn-ayuda">Todavía no elegiste días.</span>
               }
-              @if (unDia()) {
+              @if (esVacacion()) {
+                @if (elegidos()) {
+                  <span class="pn-ayuda">Las vacaciones se toman por días completos.</span>
+                }
+              } @else if (unDia()) {
                 <span class="pn-ayuda" id="pn-cuanto">¿Cuánto tiempo?</span>
                 <div class="pn-seg" role="radiogroup" aria-labelledby="pn-cuanto">
-                  @for (o of opcionesDuracion(); track o.value) {
+                  @for (o of opcionesDuracion; track o.value) {
                     <button type="button" role="radio" [attr.aria-checked]="duracion() === o.value" (click)="elegirDuracion(o.value)">
                       {{ o.label }}
                     </button>

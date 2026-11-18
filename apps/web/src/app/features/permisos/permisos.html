@@ -442,7 +442,7 @@
         </p>
       }
       @if (califica(p)) {
-        <app-calificacion [valor]="calificacion()" (valorChange)="calificacion.set($event)" [pista]="p.pista ?? null" [requerida]="p.tipo === 'permiso'" [porHoras]="!!p.horaDesde" />
+        <app-calificacion [valor]="calificacion()" (valorChange)="calificacion.set($event)" [pista]="p.pista ?? null" [requerida]="p.tipo === 'permiso'" [fraccion]="!!p.horaDesde || p.medioDia" />
       }
       @if (esRegistro(p)) {
         <!-- RR.HH. registra con la hoja firmada: la que envió el solicitante, o la de papel (ADR-099, ADR-100) -->
