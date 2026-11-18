@@ -40,7 +40,7 @@ Base: `/api/v1/integracion`. Los nombres son los de las rutas de la web.
 | `marcas_celular` | `marcas-fuera/:id` | — | la marca con hora, ubicación, comentario y estado |
 | `marcas_celular` | `marcas-fuera/:id/foto` | — | la foto (binario `image/*`) |
 | `horarios` | `horarios/semanales` | — | `nombre`, `esDefault`, `dias[]` con los bloques del turno |
-| `horarios` | `config/feriados` | — | `fecha`, `nombre`, `recargo` |
+| `horarios` | `config/feriados` | — | `fecha`, `nombre`, `recargo`, `origen`: los que la app aplica. Con «Tomar los ajustes de asistencia del ERP» prendido son los del ERP (`origen: 'erp'`, una sola lista); si no, los de la tabla de la app (`'app'`) |
 | `horarios` | `config/reglas` | — | Las reglas propias de la app con los nombres del ERP: `tolerance` (la de toda la empresa que rige hoy), `tolerance_all` (todas, con su alcance), `rules` (descuentos del artículo 45) y `request_rules` (vacaciones, anticipos y préstamos, horas extra). `governed_by_erp` dice si hoy ya rigen las del ERP |
 
 - **Cada fila de una persona trae `erpEmpleado`** (`HR-EMP-…`, o `null` si no está
@@ -161,6 +161,8 @@ Qué comprueba:
 - **Revocar:** 401 en el acto; a una revocada no se le cambian los alcances.
 
 Resultado del 2026-11-17: las 77 comprobaciones pasaron en 8081 y en 8083 (el 16/11 eran 75; se sumó `config/reglas`).
+El 2026-11-18 volvieron a pasar las 77, con `config/feriados` ya como la lista que aplica la app: 17 del ERP en 8083
+(ajustes prendidos) y 13 de la app en 8081.
 
 **Después, limpiar** las filas de prueba de esa base (las llaves quedan revocadas, no se
 borran solas):

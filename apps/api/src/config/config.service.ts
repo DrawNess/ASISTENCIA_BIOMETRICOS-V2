@@ -3,7 +3,7 @@ import type { UsuarioSesion } from '@asistencia/shared';
 import { Prisma } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { AreasService } from './areas.service';
-import { exigirAjustesEnLaApp, vistaAjustes } from '../integraciones/ajustes-copia';
+import { exigirAjustesEnLaApp, feriadosDeLaEmpresa, vistaAjustes } from '../integraciones/ajustes-copia';
 
 export interface FeriadoInput {
   fecha: string;
@@ -44,11 +44,13 @@ export class ConfigService {
 
   // ---------- Feriados ----------
 
-  feriados(empresaId: number) {
-    return this.prisma.client.feriado.findMany({
-      where: { empresaId },
-      orderBy: { fecha: 'asc' },
-    });
+  /**
+   * Los feriados que rigen: con los ajustes del ERP prendidos, solo los del ERP (la tabla de
+   * la app queda guardada, sin usarse, por si se vuelve a apagar); si no, los de la app.
+   */
+  async feriados(empresaId: number) {
+    const filas = await feriadosDeLaEmpresa(this.prisma, empresaId);
+    return filas.map((f) => ({ ...f, origen: typeof f.id === 'string' ? ('erp' as const) : ('app' as const) }));
   }
 
   async crearFeriado(u: UsuarioSesion, input: FeriadoInput) {

@@ -197,7 +197,8 @@ function soloEstas(o, permitidas) { return Object.keys(o ?? {}).filter((k) => !p
   ver('horarios semanales', hor.estado === 200 && hor.j.length === horWeb.j.length && hor.j.every((h, i) => h.nombre === horWeb.j[i].nombre && soloEstas(h, ['nombre', 'esDefault', 'dias']).length === 0), `${hor.j?.length}`);
   const fer = await con('/integracion/config/feriados');
   const ferWeb = await admin('GET', '/config/feriados');
-  ver('feriados', fer.estado === 200 && fer.j.length === ferWeb.j.length && fer.j.every((f, i) => f.fecha === ferWeb.j[i].fecha && f.nombre === ferWeb.j[i].nombre && String(f.recargo) === String(ferWeb.j[i].recargo) && soloEstas(f, ['fecha', 'nombre', 'recargo']).length === 0), `${fer.j?.length}`);
+  // Los que la app aplica (2026-11-18): con los ajustes del ERP, solo los del ERP; `origen` dice de donde.
+  ver('feriados: los que aplica la app, una sola lista', fer.estado === 200 && fer.j.length === ferWeb.j.length && fer.j.every((f, i) => f.fecha === ferWeb.j[i].fecha && f.nombre === ferWeb.j[i].nombre && String(f.recargo) === String(ferWeb.j[i].recargo) && f.origen === ferWeb.j[i].origen && ['erp', 'app'].includes(f.origen) && soloEstas(f, ['fecha', 'nombre', 'recargo', 'origen']).length === 0) && new Set(fer.j.map((f) => f.fecha)).size === fer.j.length, `${fer.j?.length} (${[...new Set(fer.j?.map((f) => f.origen))].join(', ')})`);
   const reg = await con('/integracion/config/reglas');
   const tolWeb = await admin('GET', '/config/tolerancias').catch(() => null);
   ver(

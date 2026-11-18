@@ -25,7 +25,7 @@ import { ReportesService } from '../reportes/reportes.service';
 import { PermisosService } from '../permisos/permisos.service';
 import { AdelantosService } from '../adelantos/adelantos.service';
 import { CONFIG_DEFAULT, VacacionesService } from '../vacaciones/vacaciones.service';
-import { ajustesDesdeErp, hoyDe } from './ajustes-copia';
+import { ajustesDesdeErp, feriadosDeLaEmpresa, hoyDe } from './ajustes-copia';
 import { MarcasFueraService } from '../movil/marcas-fuera.service';
 import { PermisosAccesoService } from '../auth/permisos-acceso.service';
 import { Alcance, CUALQUIER_ALCANCE, LlaveActual, LlaveGuard } from './llave.guard';
@@ -378,14 +378,15 @@ export class LecturaController {
     });
   }
 
+  /**
+   * Los feriados que la app aplica: con los ajustes del ERP prendidos, los del ERP (una sola
+   * lista, sin repetidos, 2026-11-18); si no, la tabla de la app. `origen` dice de donde salen.
+   */
   @Get('config/feriados')
   @Alcance('horarios')
-  feriados(@LlaveActual() llave: LlaveDelPedido) {
-    return this.prisma.client.feriado.findMany({
-      where: { empresaId: llave.empresaId },
-      select: { fecha: true, nombre: true, recargo: true },
-      orderBy: { fecha: 'asc' },
-    });
+  async feriados(@LlaveActual() llave: LlaveDelPedido) {
+    const filas = await feriadosDeLaEmpresa(this.prisma, llave.empresaId);
+    return filas.map((f) => ({ fecha: f.fecha, nombre: f.nombre, recargo: f.recargo, origen: typeof f.id === 'string' ? 'erp' : 'app' }));
   }
 
   /**
