@@ -25,6 +25,8 @@ interface Colectiva {
   personas: number;
   creado: string;
   anulada: string | null;
+  /** 'VC-00001' si la aprobo Gerencia General en el ERP: se anula alla. */
+  erpId?: string | null;
 }
 
 interface Previa {
@@ -56,6 +58,8 @@ export class VacacionesColectivas implements OnInit {
   readonly diaCorto = diaCorto;
 
   readonly lista = signal<Colectiva[] | null>(null);
+  /** Con el ERP, las colectivas se configuran alla (2026-11-18): no hay formulario para una nueva. */
+  readonly desdeErp = signal(false);
   readonly sucursales = signal<SucursalDto[]>([]);
   readonly feriados = signal<ReadonlyMap<string, string>>(new Map());
 
@@ -122,8 +126,9 @@ export class VacacionesColectivas implements OnInit {
   }
 
   private async cargarLista() {
-    const r = await this.api.get<{ registradas: Colectiva[]; feriados: Array<{ fecha: string; nombre: string }> }>('/vacaciones/colectivas');
+    const r = await this.api.get<{ registradas: Colectiva[]; feriados: Array<{ fecha: string; nombre: string }>; desdeErp?: boolean }>('/vacaciones/colectivas');
     this.lista.set(r.registradas);
+    this.desdeErp.set(r.desdeErp === true);
     return r;
   }
 

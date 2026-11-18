@@ -12,7 +12,21 @@
     </div>
   </div>
 
-  <!-- ============ La nueva ============ -->
+  <!-- ============ La nueva (sin ERP; con el ERP se configuran alla, 2026-11-18) ============ -->
+  @if (desdeErp()) {
+    <section class="pm-card vc-seccion">
+      <div class="vc-seccion-cab">
+        <div>
+          <h2 class="pm-h2">Se configuran en el ERP</h2>
+          <p>
+            RR.HH. elige en el ERP las fechas y quiénes entran, por sucursal, área, cargo o persona, y Gerencia General la
+            aprueba. La app la registra sola: a cada persona le descuenta los días hábiles de su horario, sin feriados,
+            asuetos ni los días que trabajó o que ya tenía con otro permiso. Si no le alcanza el saldo, queda prestado.
+          </p>
+        </div>
+      </div>
+    </section>
+  } @else {
   <section class="pm-card vc-seccion">
     <div class="vc-seccion-cab">
       <div>
@@ -182,6 +196,8 @@
     }
   </section>
 
+  }
+
   <!-- ============ Registradas ============ -->
   <section class="pm-card vc-seccion">
     <div class="vc-seccion-cab">
@@ -209,11 +225,13 @@
                   <td class="vc-fecha" [class.pm-muted]="c.anulada">{{ rango(c) }}</td>
                   <td [class.pm-muted]="c.anulada">{{ c.motivo }}</td>
                   <td [class.pm-muted]="c.anulada">{{ c.comunicado }}</td>
-                  <td [class.pm-muted]="c.anulada">{{ c.alcance ? c.alcance.join(', ') : 'Toda la empresa' }}</td>
+                  <td [class.pm-muted]="c.anulada">{{ c.erpId ? 'Las elegidas en el ERP' : c.alcance ? c.alcance.join(', ') : 'Toda la empresa' }}</td>
                   <td class="vc-der" [class.pm-muted]="c.anulada">{{ c.anulada ? '—' : c.personas }}</td>
                   <td class="vc-der">
                     @if (c.anulada) {
                       <span class="pm-pill vc-pill-gris">Anulada</span>
+                    } @else if (c.erpId) {
+                      <span class="pm-muted" title="Se anula en el ERP">{{ c.erpId }}</span>
                     } @else {
                       <button type="button" class="pm-lnk pm-lnk-rojo" (click)="anular(c)">Anular</button>
                     }

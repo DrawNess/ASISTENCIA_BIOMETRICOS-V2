@@ -12,3 +12,4 @@ export * from './erp-ajustes';
 export * from './permisos-app';
 export * from './llave-app';
 export * from './erp-asuetos';
+export * from './erp-colectivas';

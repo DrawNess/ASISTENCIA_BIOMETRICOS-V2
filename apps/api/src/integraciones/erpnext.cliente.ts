@@ -836,6 +836,26 @@ export class ErpnextCliente {
   }
 
   /**
+   * Las vacaciones colectivas aprobadas por Gerencia General en el ERP (2026-11-18,
+   * `rrhh.collective_vacation.integration_collective_vacations`): todas, tambien las pasadas.
+   * Con la version conocida responde `unchanged`. null si ese ERP no tiene el metodo.
+   */
+  async colectivas(versionConocida: string | null): Promise<Record<string, unknown> | null> {
+    try {
+      const r = await this.pedir<{ message: Record<string, unknown> | null }>(
+        '/api/method/gemmatex_inventory.rrhh.collective_vacation.integration_collective_vacations',
+        versionConocida ? { known_version: versionConocida } : undefined,
+        undefined,
+        ESPERA_TANDA_MS,
+      );
+      return r.message ?? {};
+    } catch (e) {
+      if (sinMetodo(e)) return null;
+      throw e;
+    }
+  }
+
+  /**
    * Los asuetos aprobados en el Calendario del ERP (2026-11-18,
    * `gemmatex_inventory.rrhh.asueto_integration.integration_asuetos`): todos, tambien los
    * pasados. Con la version que la app ya tiene, el ERP responde `unchanged`. No depende

@@ -1140,6 +1140,11 @@
             <app-asuetos-erp [activa]="e.activa" [datos]="asuetos()" (cambio)="asuetos.set($event)" />
           }
 
+          <!-- ============ Vacaciones colectivas del ERP (2026-11-18) ============ -->
+          @case ('colectivas') {
+            <app-colectivas-erp [activa]="e.activa" [datos]="colectivas()" (cambio)="colectivas.set($event)" />
+          }
+
           <!-- ============ Lo que el ERP lee de la app (ADR-118) ============ -->
           @case ('llaves') {
             <app-llaves-integracion (cambio)="cargarLlaves()" />

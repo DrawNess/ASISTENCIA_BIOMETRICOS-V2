@@ -31,6 +31,7 @@ import { ErpAsistenciaService } from './erp-asistencia.service';
 import { ErpDiarioService } from './erp-diario.service';
 import { ErpAjustesService } from './erp-ajustes.service';
 import { ErpAsuetosService } from './erp-asuetos.service';
+import { ErpColectivasService } from './erp-colectivas.service';
 import { ErpPermisosService } from './erp-permisos.service';
 import { ErpVacacionesService } from './erp-vacaciones.service';
 import { ErpControlService } from './erp-control.service';
@@ -147,6 +148,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     private readonly control: ErpControlService,
     private readonly ajustesErp: ErpAjustesService,
     private readonly asuetosErp: ErpAsuetosService,
+    private readonly colectivasErp: ErpColectivasService,
     private readonly acceso: PermisosAccesoService,
   ) {}
 
@@ -266,7 +268,10 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     // Al prender los ajustes del ERP se traen ya: sin copia la app seguiria con sus tablas.
     if (nuevo.activa && nuevo.ajustes && !(previo.activa && previo.ajustes)) await this.ajustesErp.traer(u.empresaId);
     // Los asuetos (ADR-123) se leen con la integracion prendida, sin depender de los ajustes.
-    if (nuevo.activa && !previo.activa) await this.asuetosErp.traer(u.empresaId);
+    if (nuevo.activa && !previo.activa) {
+      await this.asuetosErp.traer(u.empresaId);
+      await this.colectivasErp.traer(u.empresaId);
+    }
     return this.estado(u.empresaId);
   }
 
@@ -903,6 +908,19 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     if (!(await this.ajuste(u.empresaId)).activa) throw new BadRequestException('Prende primero la integración');
     await this.asuetosErp.traer(u.empresaId);
     return this.asuetosErp.resumen(u.empresaId);
+  }
+
+  // ---------- vacaciones colectivas del ERP (2026-11-18) ----------
+
+  resumenColectivas(u: UsuarioSesion) {
+    return this.colectivasErp.resumen(u.empresaId);
+  }
+
+  /** "Traer ahora": consulta el ERP y vuelve a pasar la lista a la app (crea lo que falte). */
+  async traerColectivas(u: UsuarioSesion) {
+    if (!(await this.ajuste(u.empresaId)).activa) throw new BadRequestException('Prende primero la integración');
+    await this.colectivasErp.traer(u.empresaId, true);
+    return this.colectivasErp.resumen(u.empresaId);
   }
 
   // ---------- marcas al ERP (fase 2) ----------

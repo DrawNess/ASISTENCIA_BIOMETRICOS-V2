@@ -707,7 +707,10 @@ model VacacionColectiva {
   comunicado   String
   /// Vacio = toda la empresa
   sucursalIds  Int[]     @default([]) @map("sucursal_ids")
-  creadoPorId  Int       @map("creado_por_id")
+  /// NULL = la aprobo Gerencia General en el ERP
+  creadoPorId  Int?      @map("creado_por_id")
+  /// 'VC-00001' si vino del ERP (2026-11-18): la app no la crea ni la anula, sigue al ERP
+  erpId        String?   @map("erp_id")
   creado       DateTime  @default(now()) @db.Timestamptz(6)
   anulada      DateTime? @db.Timestamptz(6)
   anuladaPorId Int?      @map("anulada_por_id")
@@ -715,6 +718,7 @@ model VacacionColectiva {
   empresa  Empresa   @relation(fields: [empresaId], references: [id])
   permisos Permiso[]
 
+  @@unique([empresaId, erpId])
   @@index([empresaId, fechaDesde])
   @@map("vacacion_colectiva")
 }

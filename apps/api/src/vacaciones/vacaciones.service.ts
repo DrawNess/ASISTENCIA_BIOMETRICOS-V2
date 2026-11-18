@@ -25,6 +25,7 @@ import { ReportesService } from '../reportes/reportes.service';
 import { AreasService } from '../config/areas.service';
 import { PERMISO_VALE } from '../permisos/permiso-vale';
 import { ajustesVigentes, exigirReglasEnLaApp, feriadosDeLaEmpresa } from '../integraciones/ajustes-copia';
+import { colectivasDesdeErp } from '../integraciones/colectivas-copia';
 
 /** Tipos de permiso que descuentan del saldo de vacacion. */
 export const TIPOS_QUE_DESCUENTAN: TipoPermiso[] = ['vacacion', 'a_cuenta_vacacion'];
@@ -921,6 +922,9 @@ export class VacacionesService {
    */
   async previaColectiva(u: UsuarioSesion, input: ColectivaInput) {
     this.exigirGestor(u);
+    // Una sola fuente (2026-11-18): con el ERP, las colectivas se configuran alla y las aprueba Gerencia General.
+    if (await colectivasDesdeErp(this.prisma, u.empresaId))
+      throw new BadRequestException('Las vacaciones colectivas se configuran en el ERP y las aprueba Gerencia General; la app las registra sola');
     if (input.desde > input.hasta) throw new BadRequestException('El rango de fechas es invalido');
     const db = this.prisma.client;
     const desde = new Date(`${input.desde}T00:00:00Z`);
@@ -1059,8 +1063,14 @@ export class VacacionesService {
       personas: c._count.permisos,
       creado: c.creado,
       anulada: c.anulada,
+      erpId: c.erpId,
     }));
-    return { registradas, feriados: feriados.map((f) => ({ fecha: iso(f.fecha), nombre: f.nombre })) };
+    return {
+      registradas,
+      feriados: feriados.map((f) => ({ fecha: iso(f.fecha), nombre: f.nombre })),
+      // Con el ERP no se crean colectivas aca (2026-11-18): la pantalla lo dice y esconde el formulario.
+      desdeErp: await colectivasDesdeErp(this.prisma, u.empresaId),
+    };
   }
 
   /** Anula la vacacion colectiva: sus permisos pasan a cancelados (y salen del saldo y del ERP). */
@@ -1070,6 +1080,7 @@ export class VacacionesService {
     const c = await db.vacacionColectiva.findFirst({ where: { id, empresaId: u.empresaId } });
     if (!c) throw new NotFoundException('La vacación colectiva no existe');
     if (c.anulada) throw new BadRequestException('Ya está anulada');
+    if (c.erpId) throw new BadRequestException(`Vino del ERP (${c.erpId}): se anula allá y la app la anula sola`);
     const r = await db.$transaction(async (tx) => {
       const p = await tx.permiso.updateMany({ where: { colectivaId: id, estado: 'aprobado' }, data: { estado: 'cancelado' } });
       await tx.vacacionColectiva.update({ where: { id }, data: { anulada: new Date(), anuladaPorId: u.id } });

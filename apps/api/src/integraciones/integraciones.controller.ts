@@ -172,6 +172,18 @@ export class IntegracionesController {
     return this.integraciones.traerAsuetos(u);
   }
 
+  /** Las vacaciones colectivas que aprueba Gerencia General en el ERP (2026-11-18). */
+  @Get('colectivas')
+  colectivas(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.resumenColectivas(u);
+  }
+
+  @Post('colectivas/traer')
+  @HttpCode(200)
+  traerColectivas(@UsuarioActual() u: UsuarioSesion) {
+    return this.integraciones.traerColectivas(u);
+  }
+
   @Get('permisos')
   permisos(@UsuarioActual() u: UsuarioSesion) {
     return this.integraciones.resumenPermisos(u);

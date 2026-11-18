@@ -6062,8 +6062,9 @@ opción más de la integración, y que sin integración siga rigiendo lo de la a
   **partida** alrededor de él: 10–14 con asueto el 12 va como 10–11 y 13–14. Si no queda
   ningún día, solo se anula. `erp_permiso` ahora tiene `parte`, y la clave es
   (permiso, parte). El planificador anula la licencia vieja y manda las partes. La sesión
-  del ERP lo recomendó y el ERP no cambia. Los asuetos por horas no parten nada: la sesión
-  del ERP le pregunta al usuario si deben ahorrar medio día. Un medio día de vacación sobre
+  del ERP lo recomendó y el ERP no cambia. Los asuetos por horas no parten nada: el usuario
+  decidió el 18/11 que un asueto de media jornada no devuelve medio día de vacación
+  («la opción a»); solo el de día completo devuelve el día. Un medio día de vacación sobre
   un asueto de día completo no gasta nada (`diasDeConsumo` devolvía 0,5).
 - **Lo que ve la persona:** en la web, «Mi día» dice «Hoy tienes asueto» con el motivo, y la
   semana marca el día como «Asueto» (celeste, distinto del feriado y del permiso). Mi asistencia,
@@ -6071,3 +6072,35 @@ opción más de la integración, y que sin integración siga rigiendo lo de la a
   y la semana dice «Asueto». A cada persona con cuenta le llega el aviso `asueto` (campana y
   push) por cada asueto nuevo o cambiado que todavía no pasó: «Tienes asueto el martes 10/11:
   motivo».
+
+## ADR-124 · Las vacaciones colectivas se configuran en el ERP (2026-11-18)
+
+- **Contexto:** el usuario pidió que las colectivas «se configuren en el ERP», eligiendo
+  sucursal, área, cargo y persona por persona («que se pueda decidir quiénes entran y quiénes
+  no»). Las aprueba Gerencia General y las de 2026 se regularizan. Además quiere una sola
+  fuente, como con los feriados («no debe haber repetidos»).
+- **Contrato** (ERP-INTERFAZ): `rrhh.collective_vacation.integration_collective_vacations`,
+  con `known_version`. Va aparte de los ajustes y de los asuetos y no fija la fecha de corte.
+  Manda solo las aprobadas, también las pasadas (`regularization`), con las personas fijadas al
+  aprobar. Una aprobada no cambia: para corregirla se anula y se crea otra con otro `id`
+  (`VC-#####`). Reglas: cuenta como vacación, sin saldo queda como préstamo, no cuentan
+  feriados, asuetos ni días libres, y no se crea vacación sobre una licencia que ya existe ni
+  sobre un día trabajado.
+- **En la app:** cada colectiva pasa a ser una `vacacion_colectiva` con `erp_id`, sin usuario
+  que la creó, y lleva un permiso de vacación aprobado por persona (ADR-060). Así gasta el saldo
+  (sin saldo, queda prestado) y va al ERP como licencia «Vacación» con el envío de permisos de
+  siempre, con el `VC-#####` en la descripción.
+  - Se saltan los días que la persona ya tiene con otro permiso y los que marcó. Lo que queda se
+    parte en tramos. Un tramo sin días hábiles no se crea.
+  - El permiso queda a nombre de la primera cuenta admin, porque un permiso pide quién lo
+    registró.
+  - Se registra cuando cambia la versión o con «Traer ahora», que vuelve a pasar la lista
+    completa.
+  - La colectiva que deja de venir se anula: sus permisos se cancelan, vuelven al saldo y sus
+    licencias se anulan.
+- **Una sola fuente:** con la integración prendida y la lista traída, la app no deja crear
+  colectivas propias ni anular las del ERP. La pantalla Vacaciones colectivas lo explica.
+  Las que se registraron antes en la app quedan como están. El apartado nuevo «Vacaciones
+  colectivas» de Integraciones muestra la lista y lo registrado.
+- **Listas de feriados de HRMS:** la app también crea las del año siguiente cuando el ERP
+  publica feriados de ese año. Sin lista, HRMS no salta esos feriados al contar una vacación.

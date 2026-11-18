@@ -13,6 +13,7 @@ import { AjustesErpService } from '../../core/ajustes-erp.service';
 import { LlavesIntegracion } from './llaves-integracion';
 import { DiferenciasErp } from './diferencias-erp';
 import { AsuetosErp, type AsuetosResumen } from './asuetos-erp';
+import { ColectivasErp, type ColectivasResumen } from './colectivas-erp';
 import { ApartadoIntegracion } from './apartado-integracion';
 import { Interruptor } from './interruptor';
 
@@ -302,11 +303,12 @@ type Apartado =
   | 'datos'
   | 'ajustes'
   | 'asuetos'
+  | 'colectivas'
   | 'llaves'
   | 'control'
   | 'diferencias';
 
-const APARTADOS: Apartado[] = ['conexion', 'marcas', 'dias', 'permisos', 'saldos', 'adelantos', 'contacto', 'personas', 'datos', 'ajustes', 'asuetos', 'llaves', 'control', 'diferencias'];
+const APARTADOS: Apartado[] = ['conexion', 'marcas', 'dias', 'permisos', 'saldos', 'adelantos', 'contacto', 'personas', 'datos', 'ajustes', 'asuetos', 'colectivas', 'llaves', 'control', 'diferencias'];
 
 /** El punto de la columna: verde al día, naranja para mirar, rojo con error, gris apagado. */
 type Punto = 'ok' | 'aviso' | 'mal' | 'off';
@@ -324,7 +326,7 @@ interface GrupoNav {
 }
 
 /** "Cómo funciona" de cada apartado, en frases cortas al costado. */
-const COMO: Record<Exclude<Apartado, 'llaves' | 'diferencias' | 'asuetos'>, string[]> = {
+const COMO: Record<Exclude<Apartado, 'llaves' | 'diferencias' | 'asuetos' | 'colectivas'>, string[]> = {
   conexion: [
     'Apagada, la app no llama al ERP y funciona sola.',
     'Prendida, lo que vino del ERP queda con candado en las fichas y se cambia allá.',
@@ -431,7 +433,7 @@ const CAMPOS_ERP: Record<string, string> = {
  */
 @Component({
   selector: 'app-integraciones-config',
-  imports: [DatePipe, NgTemplateOutlet, FormsModule, ConfirmDialog, ButtonModule, SelectModule, LlavesIntegracion, ApartadoIntegracion, Interruptor, DiferenciasErp, AsuetosErp],
+  imports: [DatePipe, NgTemplateOutlet, FormsModule, ConfirmDialog, ButtonModule, SelectModule, LlavesIntegracion, ApartadoIntegracion, Interruptor, DiferenciasErp, AsuetosErp, ColectivasErp],
   providers: [ConfirmationService],
   templateUrl: './integraciones-config.html',
 })
@@ -494,6 +496,8 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
   readonly ajustes = signal<AjustesErpResumen | null>(null);
   /** Los asuetos del Calendario del ERP (ADR-123). */
   readonly asuetos = signal<AsuetosResumen | null>(null);
+  /** Las vacaciones colectivas del ERP (2026-11-18). */
+  readonly colectivas = signal<ColectivasResumen | null>(null);
   readonly cargandoAjustes = signal(false);
 
   /** Avance de las marcas: cuantas estan en el ERP de las que tienen que estar (0 a 100). */
@@ -647,6 +651,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
             estado: !e.activa || !e.ajustes ? 'off' : !aj?.version || (consulta && !consulta.ok) ? 'aviso' : 'ok',
           },
           this.lineaAsuetos(e.activa),
+          this.lineaColectivas(e.activa),
         ],
       },
       { titulo: 'El ERP lee la app', items: [llaves] },
@@ -669,6 +674,16 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
       },
     ];
   });
+
+  private lineaColectivas(activa: boolean): ItemNav {
+    const s = this.colectivas();
+    const base = { id: 'colectivas' as const, nombre: 'Vacaciones colectivas' };
+    if (!activa) return { ...base, linea: 'Integración apagada', estado: 'off' };
+    if (!s?.version) return { ...base, linea: s?.estado && !s.estado.ok ? 'Sin respuesta del ERP' : 'Todavía sin traer', estado: 'aviso' };
+    if (s.estado && !s.estado.ok) return { ...base, linea: `Con la copia del ${this.fechaHora(s.recibido ?? '')}`, estado: 'aviso' };
+    const n = s.colectivas.length;
+    return { ...base, linea: `${n} ${n === 1 ? 'aprobada' : 'aprobadas'} · al día`, estado: 'ok' };
+  }
 
   private lineaAsuetos(activa: boolean): ItemNav {
     const s = this.asuetos();
@@ -841,6 +856,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
           this.cargarAsistencia(),
           this.cargarAjustes(),
           this.cargarAsuetos(),
+          this.cargarColectivas(),
           this.cargarPermisos(),
           this.cargarVacaciones(),
           this.cargarControl(),
@@ -1243,6 +1259,14 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
       this.asuetos.set(await this.api.get<AsuetosResumen>('/integraciones/erpnext/asuetos'));
     } catch (e) {
       this.error(e, 'No se pudo leer la lista de asuetos');
+    }
+  }
+
+  async cargarColectivas(): Promise<void> {
+    try {
+      this.colectivas.set(await this.api.get<ColectivasResumen>('/integraciones/erpnext/colectivas'));
+    } catch (e) {
+      this.error(e, 'No se pudo leer la lista de vacaciones colectivas');
     }
   }
 

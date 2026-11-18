@@ -526,7 +526,9 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
     }
 
     // 2. Listas de feriados, una por ano y tipo: desde el ano de la primera marca
-    //    o del primer permiso hasta el del ultimo permiso (o el actual).
+    //    o del primer permiso hasta el del ultimo permiso, el actual o el ultimo con
+    //    feriados publicados (2026-11-18: el ERP ya publica los de 2027; sin su lista,
+    //    HRMS no los salta al contar una vacacion de ese ano).
     const [feriados, primeraMarca, rangoPermisos] = await Promise.all([
       feriadosDeLaEmpresa(this.prisma, empresaId, {}, { soloDeTodos: true }),
       this.prisma.client.marcacion.aggregate({ where: { empresaId }, _min: { punchLocal: true } }),
@@ -538,6 +540,7 @@ export class ErpPermisosService implements OnModuleInit, OnModuleDestroy {
       rangoPermisos._min.fechaDesde?.getUTCFullYear(),
       rangoPermisos._max.fechaHasta?.getUTCFullYear(),
       hoy,
+      ...feriados.map((f) => f.fecha.getUTCFullYear()).filter((y) => y <= hoy + 1),
     ].filter((x): x is number => typeof x === 'number');
     const desde = Math.min(...anios);
     const hasta = Math.max(...anios);
