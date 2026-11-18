@@ -420,7 +420,7 @@ export class PermisoNuevo implements OnInit {
         titulo: 'Vacaciones',
         linea:
           (saldo !== null ? `${otra ? 'Su' : 'Tu'} saldo: ${fmtDias(saldo)} días` : 'Descuenta del saldo') +
-          (!otra && ant?.diasHabiles ? ` · con ${ant.diasHabiles} días hábiles de anticipación` : ''),
+          (!otra && ant?.diasHabiles ? ` · con ${this.plazoAnticipacion()} de anticipación` : ''),
         icono: ev.icono,
         fondo: ev.fondo,
         color: ev.color,

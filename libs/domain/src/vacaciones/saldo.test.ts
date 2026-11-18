@@ -208,7 +208,7 @@ describe('previaSolicitud', () => {
   it('las vacaciones se piden con anticipacion: antes del primer dia, bloquea (ADR-063)', () => {
     const primerDia = { fecha: '2026-10-14', diasHabiles: 3 };
     const antes = previaSolicitud(base, { desde: '2026-10-13', medioDia: false, diasHabiles: 2 }, { permitirAdelanto: true, primerDia });
-    expect(antes.bloqueos[0]).toBe('Las vacaciones se piden con 3 dias habiles de anticipacion: lo mas pronto es el mie 14/10. Si es urgente, pidela como excepcion.');
+    expect(antes.bloqueos[0]).toBe('Las vacaciones se piden con 3 días hábiles de anticipación: lo más pronto es el mie 14/10. Si es urgente, pídela como excepción.');
     const justo = previaSolicitud(base, { desde: '2026-10-14', medioDia: false, diasHabiles: 2 }, { permitirAdelanto: true, primerDia });
     expect(justo.bloqueos).toEqual([]);
   });
@@ -216,10 +216,10 @@ describe('previaSolicitud', () => {
   it('una semana corrida; con menos, solo como excepcion, que no frena y avisa (2026-11-18)', () => {
     const primerDia = { fecha: '2026-10-19', diasHabiles: 7, corridos: true };
     const sin = previaSolicitud(base, { desde: '2026-10-15', medioDia: false, diasHabiles: 2 }, { permitirAdelanto: true, primerDia });
-    expect(sin.bloqueos[0]).toBe('Las vacaciones se piden con 7 dias de anticipacion: lo mas pronto es el lun 19/10. Si es urgente, pidela como excepcion.');
+    expect(sin.bloqueos[0]).toBe('Las vacaciones se piden con 7 días de anticipación: lo más pronto es el lun 19/10. Si es urgente, pídela como excepción.');
     const con = previaSolicitud(base, { desde: '2026-10-15', medioDia: false, diasHabiles: 2 }, { permitirAdelanto: true, primerDia, excepcion: true });
     expect(con.bloqueos).toEqual([]);
-    expect(con.avisos).toContain('Pedida como excepcion, con menos de 7 dias de anticipacion: la decide su jefe o RR.HH.');
+    expect(con.avisos).toContain('Pedida como excepción, con menos de 7 días de anticipación: la decide su jefe o RR.HH.');
   });
 
   it('el cuarto periodo de la gestion avisa; el rango sin dias habiles bloquea', () => {

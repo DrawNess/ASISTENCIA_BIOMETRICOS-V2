@@ -406,9 +406,9 @@ export function previaSolicitud(
   // menos anticipacion solo como excepcion, que decide el jefe o RR.HH. (2026-11-18).
   if (opciones.primerDia && solicitud.desde < opciones.primerDia.fecha) {
     const p = opciones.primerDia;
-    const plazo = `${p.diasHabiles} ${p.corridos ? 'dias' : 'dias habiles'} de anticipacion`;
-    if (opciones.excepcion) avisos.push(`Pedida como excepcion, con menos de ${plazo}: la decide su jefe o RR.HH.`);
-    else bloqueos.push(`Las vacaciones se piden con ${plazo}: lo mas pronto es el ${corta(p.fecha)}. Si es urgente, pidela como excepcion.`);
+    const plazo = `${p.diasHabiles} ${p.corridos ? 'días' : 'días hábiles'} de anticipación`;
+    if (opciones.excepcion) avisos.push(`Pedida como excepción, con menos de ${plazo}: la decide su jefe o RR.HH.`);
+    else bloqueos.push(`Las vacaciones se piden con ${plazo}: lo más pronto es el ${corta(p.fecha)}. Si es urgente, pídela como excepción.`);
   }
 
   const enCurso =

@@ -633,7 +633,7 @@
             @if (esVacacion()) {
               @if (previa(); as pv) {
                 @if (pv.aplica) {
-                  {{ fmtDias(pv.diasHabiles ?? pv.dias ?? 0) }} hábiles
+                  {{ fmtDias(pv.diasHabiles ?? pv.dias ?? 0) }} {{ (pv.diasHabiles ?? pv.dias ?? 0) === 1 ? 'hábil' : 'hábiles' }}
                   <!-- El antes y el despues solo llegan a quien puede ver su saldo (ADR-076) -->
                   @if (pv.saldoActual !== undefined && pv.saldoDespues !== undefined) {
                     · {{ fmtDias(pv.saldoActual) }} →

@@ -256,7 +256,7 @@ export class PermisosService {
         excepcion: input.excepcionAnticipacion === true,
       });
       // Pedida antes de la anticipacion de la regla: queda marcada para quien aprueba (2026-11-18).
-      excepcionAnticipacion = previa.aplica && previa.avisos.some((a) => a.startsWith('Pedida como excepcion'));
+      excepcionAnticipacion = previa.aplica && previa.avisos.some((a) => a.startsWith('Pedida como excepción'));
       if (previa.aplica) {
         // RRHH que registra una vacacion que ya paso (o ya autorizo en papel)
         // anota un hecho: el saldo no la frena, queda como aviso (ADR-060).
