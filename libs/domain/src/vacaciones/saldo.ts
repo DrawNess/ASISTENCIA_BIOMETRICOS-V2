@@ -528,6 +528,6 @@ function fmt(n: number): string {
 /** 'mie 14/10' para los mensajes. */
 function corta(iso: string): string {
   const [a, m, d] = partes(iso);
-  const dia = ['dom', 'lun', 'mar', 'mie', 'jue', 'vie', 'sab'][new Date(Date.UTC(a, m - 1, d)).getUTCDay()];
+  const dia = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][new Date(Date.UTC(a, m - 1, d)).getUTCDay()];
   return `${dia} ${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}`;
 }
