@@ -13,10 +13,20 @@ export const CLAVE_COPIA_AJUSTES = 'integracion.erpnext.ajustes.copia';
 export const CLAVE_ESTADO_AJUSTES = 'integracion.erpnext.ajustes.estado';
 export const CLAVE_MOTOR = 'motor';
 
+/**
+ * Que tan nuevo es el lector de los ajustes del ERP. Sube cada vez que la app
+ * aprende a leer algo que antes dejaba en `sinAplicar` (2: `anticipacionCorridos`,
+ * 2026-11-18). Una copia leida con un lector anterior se pide entera otra vez,
+ * aunque el ERP no haya cambiado de version: si no, lo nuevo seguiria sin aplicarse.
+ */
+export const LECTOR_AJUSTES = 2;
+
 export interface CopiaAjustes {
   ajustes: AjustesErp;
   /** Cuando la app aplico esta version. */
   recibido: string;
+  /** Con que lector se leyo (LECTOR_AJUSTES); ausente en las copias de antes. */
+  lector?: number;
 }
 
 /** Como fue la ultima consulta al ERP. */

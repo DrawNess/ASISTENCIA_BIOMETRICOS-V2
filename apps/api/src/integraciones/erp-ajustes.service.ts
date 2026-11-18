@@ -6,7 +6,7 @@ import { ErpnextCliente } from './erpnext.cliente';
 import { ErpDocumentosService } from './erp-documentos.service';
 import { PermisosAccesoService } from '../auth/permisos-acceso.service';
 import { CLAVE_AJUSTE_ERP, erpConfigurado, leerAjusteErp } from './ajuste-erp';
-import { CLAVE_COPIA_AJUSTES, CLAVE_ESTADO_AJUSTES, ajustesDesdeErp, leerCopiaAjustes, type CopiaAjustes, type EstadoAjustes } from './ajustes-copia';
+import { CLAVE_COPIA_AJUSTES, CLAVE_ESTADO_AJUSTES, LECTOR_AJUSTES, ajustesDesdeErp, leerCopiaAjustes, type CopiaAjustes, type EstadoAjustes } from './ajustes-copia';
 
 /** Cada cuanto se le pregunta al ERP si cambio algo. Con la version conocida la respuesta es de una linea. */
 const CADA_MS = 5 * 60_000;
@@ -67,7 +67,8 @@ export class ErpAjustesService implements OnModuleInit, OnModuleDestroy {
     const version = copia?.ajustes.version ?? null;
     let estado: EstadoAjustes;
     try {
-      const r = await this.erp.ajustesAsistencia(version);
+      // Una copia leida con un lector anterior se pide entera (sin version): el ERP la manda de nuevo y se relee.
+      const r = await this.erp.ajustesAsistencia(copia?.lector === LECTOR_AJUSTES ? version : null);
       if (r === null) {
         estado = { consultado, ok: false, version, error: 'Este ERP todavía no tiene los ajustes de asistencia', acusado: false };
       } else if (r.unchanged === true) {
@@ -84,7 +85,7 @@ export class ErpAjustesService implements OnModuleInit, OnModuleDestroy {
         } else {
           // El ERP deja de definir los permisos: quien podia marcar afuera lo conserva en la app (ADR-119).
           if (copia?.ajustes.permisosApp != null && leido.ajustes.permisosApp == null) await this.acceso.conservarFueraAlVolver(empresaId);
-          await this.guardarCopia(empresaId, { ajustes: leido.ajustes, recibido: consultado });
+          await this.guardarCopia(empresaId, { ajustes: leido.ajustes, recibido: consultado, lector: LECTOR_AJUSTES });
           this.acceso.invalidar(empresaId);
           // Cada version aplicada queda en Auditoria (como "Sistema"): que cambio de version y que traia.
           await this.prisma.client.auditoria.create({
