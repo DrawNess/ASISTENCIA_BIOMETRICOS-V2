@@ -620,3 +620,44 @@ la copia de la app.
 - **Recuperar lo que se borró por ser solo del ERP** (fase 1e): solo con la
   copia de la app, o volviéndolo a cargar desde el ERP. A propósito, la
   auditoría no lo guarda.
+
+### Fase 14 · Asuetos y feriados desde el ERP (ADR-123, 2026-11-18)
+
+**Asuetos.** La app lee `integration_asuetos` con la integración prendida, sin depender de los
+ajustes (ver ADR-123). Se ensayó en 8083 con cuatro casos «PRUEBA» del ERP de pruebas
+(CAL-00001 a CAL-00004). Resultados:
+- El asueto sobre un feriado deja mandar al feriado.
+- El de día completo deja el día sin falta.
+- El de media jornada en CBBA espera solo la mañana.
+- El de «Mujeres» del sábado 14/11 anuló las vacaciones de ese día de Sibylle y Emma. HRMS les
+  devolvió el saldo y a Jhammil y Víctor sí se les descuenta.
+
+Herramienta: `~/Documents/APP-ASISTENCIA/integracion/ensayo-produccion/asuetos.cjs`.
+
+**Feriados (camino b, decisión del usuario del 18/11).** Los feriados viven solo en el ERP y la
+app los toma con «Tomar los ajustes de asistencia del ERP». El DS 5521 no se carga: el usuario
+decidió no corregir el 23/01, 05/06, 22/06 ni el 16/07. Ensayo en 8083:
+1. ERP-INTERFAZ comparó lo que publica el ERP con lo que aplica 8083. Coinciden la tolerancia,
+   las ventanas y la escala de atrasos. Los 13 feriados de la app están también en el ERP, y el
+   ERP suma 4 más: 16/02, 17/02, 03/04 y 04/06. Las reglas rigen desde el 18/11. Los tramos de
+   horario son del 17/11, iguales a los de la app. No hay personal de confianza.
+2. Antes de prender se revisaron dos cosas. Los días distintos que encontró ERP-INTERFAZ
+   (12/11 y 14/11) eran los asuetos PRUEBA. Y 8083 no tenía asignaciones de horario desde
+   noviembre que se fueran a perder.
+3. Foto de antes y después de todos los días de 2026, con
+   `ensayo-produccion/foto-dias.cjs` (`--comparar`; fotos en `ensayo-produccion/fotos/`).
+   Cambiaron 268 días-persona:
+   - los 4 días nuevos pasan a feriado (46 personas por día);
+   - el 17 y el 18/11 cambia solo el nombre del turno («Oficina» → «Horario general»), con las
+     mismas horas.
+
+   Ningún otro día cambió.
+4. La app anuló en el ERP las 87 asistencias «Ausente» de esos cuatro días y no tocó ninguna
+   otra. Desde el 18/11, la vacación pide 3 días de anticipación (regla del ERP).
+
+**En producción** se hace igual con el despliegue:
+1. Comparar con ERP-INTERFAZ.
+2. Sacar la foto de antes.
+3. Prender los ajustes.
+4. Sacar la foto de después y comparar.
+5. Si algo cambia fuera de lo esperado, apagar.
