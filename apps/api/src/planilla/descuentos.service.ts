@@ -809,13 +809,17 @@ export class DescuentosService {
       return;
     }
     if (!viejos.length && !yaPropuesto && propuesta.late_days === 0 && propuesta.absence_days === 0) return;
-    if (cerrada) {
-      r.errores.push({ nombre: p.nombre, concepto, error: `La boleta de ${mes} ya está confirmada en el ERP (${cerrada}): no se le puede sumar ni quitar nada` });
-      return;
-    }
     const guardarAmbos = async (datos: Parameters<DescuentosService['guardar']>[5] | ((c: Sancion) => Parameters<DescuentosService['guardar']>[5])) => {
       for (const c of conceptos) await this.guardar(u, p.empleadoId, mes, c, clave(c), typeof datos === 'function' ? datos(c) : datos);
     };
+    // Un mes con la boleta confirmada queda cerrado: sus atrasos e inasistencias no se cobran
+    // (decision del usuario del 2026-11-18). Se anotan asi para que no queden pendientes.
+    if (cerrada) {
+      const error = `La boleta de ${mesTexto(mes)} ya está confirmada en el ERP (${cerrada}): estos atrasos e inasistencias no se cobran`;
+      r.errores.push({ nombre: p.nombre, concepto, error });
+      await guardarAmbos((c) => ({ diasCalculados: p[c].calculados, estado: 'fuera', ultimoError: error.slice(0, 500) }));
+      return;
+    }
     // Primero lo de antes: si no se puede anular, no se manda la propuesta (serian dos cobros).
     for (const f of viejos) {
       try {
@@ -833,7 +837,7 @@ export class DescuentosService {
       const respuesta = await this.erp.mandarSanciones(anio, mesNumero, { [erpEmpleado]: propuesta });
       if (!respuesta) throw new ErrorDelErp('El ERP dejó de recibir los descuentos para acordar: no se mandó', null, true);
       if (respuesta[erpEmpleado] === 'boleta_confirmada') {
-        const error = `La boleta de ${mesTexto(mes)} ya está confirmada en el ERP: estos atrasos e inasistencias no entraron`;
+        const error = `La boleta de ${mesTexto(mes)} ya está confirmada en el ERP: estos atrasos e inasistencias no se cobran`;
         r.errores.push({ nombre: p.nombre, concepto, error });
         await guardarAmbos({ estado: 'fuera', ultimoError: error.slice(0, 500) });
         return;

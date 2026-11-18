@@ -74,6 +74,11 @@ decisiones están en el ADR-061.
    están en el ERP ya no se les muestra «Ajustar la sanción» y un ajuste
    guardado antes no se aplica.
 
+   **Un mes con la boleta ya confirmada en el ERP queda cerrado:** sus atrasos e
+   inasistencias no se cobran (decisión del 18/11/2026, el caso de octubre de
+   Guisela Yapiticona). Al mandar, la app los deja anotados como «no se cobran»
+   y no los vuelve a dejar pendientes.
+
    **Sin ERP**, se ajusta en la app con "Ajustar": los días de atrasos o de
    inasistencias, de a medio día, con el motivo. Por ejemplo, una ausencia
    en el puesto con su memorándum, o una justificación. "Volver a lo

@@ -6023,6 +6023,11 @@ opción más de la integración, y que sin integración siga rigiendo lo de la a
   en el ERP desde el 09/11. Se quitó el apartado de Integraciones; la API rechaza prenderlo y
   la casilla queda apagada aunque estuviera guardada prendida. En producción ya estaba
   apagada.
+- **Un mes cerrado no se cobra (2026-11-18).** Decisión del usuario sobre octubre de Guisela
+  Yapiticona: con la boleta del mes ya confirmada en el ERP, sus atrasos e inasistencias no se
+  cobran. El ERP sigue sin guardar una propuesta de un mes confirmado; la app, al mandar, deja
+  esas líneas anotadas como «no se cobran» (estado `fuera`) en lugar de pendientes. En 8083 se
+  cerraron así las dos de Guisela; en producción quedan así la primera vez que se mande octubre.
 - **Ensayado (2026-11-17)** en 8083 con la copia de producción contra el ERP de pruebas, con
   «Mandar a la planilla» de noviembre: la hora extra de Eduardo Pampa (E6), la hora sin goce
   de Sherlyn Apaza y las 5,5 h con goce de Jhammil Calle (E7), más la propuesta E8 del mes.
