@@ -6053,7 +6053,8 @@ opción más de la integración, y que sin integración siga rigiendo lo de la a
   - De **día completo**: el día no es laborable para esa persona. No es falta ni atraso, no va
     como ausencia al ERP y no es día hábil, así que no gasta vacación. Una vacación o un permiso
     de ese día no cuenta (el asueto pasa por encima). Si la persona marcó, se ve como «Asueto
-    trabajado».
+    trabajado», igual que un feriado trabajado: sus horas son de un día no laborable y no se
+    pagan solas; se piden como horas extra (decisión del usuario, 2026-11-18).
   - **Por horas**: se espera el resto del horario, igual que un permiso por horas (si ese día
     no tiene ya un permiso).
   - Si ese día también es **feriado**, manda el feriado (quien trabaje cobra el recargo).
