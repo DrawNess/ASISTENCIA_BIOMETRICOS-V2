@@ -18,7 +18,19 @@ el trabajo. Producción (el VPS) no cambia: sigue igual mientras tanto.
    - `8081-antes-de-reinstalar-20261119-1754.dump`: 34.275 marcas y 44 cuentas;
    - `8083-antes-de-reinstalar-20261119-1754.dump`: 35.872 marcas y 47 cuentas.
    Las del ERP de pruebas las hace la sesión ERP.
-3. **Copiar a un disco externo lo que no está en GitHub:**
+3. **El zip.** Todo lo que no está en GitHub y no se puede rehacer está en
+   `~/Downloads/respaldo-asistencia-2026-11-19.zip`, unos 1,7 GB. Lo arma
+   `~/Documents/APP-ASISTENCIA/reinstalar/hacer-zip.sh`. En su raíz van:
+   - `LEEME-PRIMERO.md`: qué tiene y qué no;
+   - `INSTRUCCIONES-PARA-EL-AGENTE.md`: para que un Claude Code en la PC nueva lo restaure solo;
+   - `restaurar.sh`;
+   - esta guía.
+
+   **Al final**, con las sesiones de Claude cerradas, se corre `actualizar-zip.sh` (en la misma carpeta)
+   para que entre la conversación completa. El zip se lleva a la PC nueva, a un disco externo o a un
+   pendrive. Tiene claves: no se comparte.
+
+   Otra forma, si hay un disco externo con espacio, es copiar todo sin zip:
 
    ```bash
    bash ~/Documents/APP-ASISTENCIA/reinstalar/copiar-a-disco.sh /ruta/del/disco/respaldo-pc
@@ -45,7 +57,8 @@ el trabajo. Producción (el VPS) no cambia: sigue igual mientras tanto.
    - Node (aquí estaba la 26.13) y pnpm 11 (con `corepack enable`);
    - Chromium, ffmpeg, poppler (`pdftoppm`), python3 y rsync;
    - Claude Code.
-3. **Devolver lo copiado** a su lugar: `~/.claude`, `~/.claude.json`, `~/.ssh`,
+3. **Devolver lo copiado** a su lugar. Con el zip: `bash restaurar.sh <zip>` (lo saca de la raíz del
+   zip), o le pides a Claude Code «Lee ~/INSTRUCCIONES-PARA-EL-AGENTE.md y hazlo». A mano: `~/.claude`, `~/.claude.json`, `~/.ssh`,
    `~/Documents/APP-ASISTENCIA`, `~/Projects` y `~/dev-tools`. Después:
 
    ```bash
