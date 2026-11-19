@@ -510,7 +510,7 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _Paso(n: paso++, titulo: _esHoras ? '¿Qué día?' : (_esDias ? '¿Qué días?' : '¿Cuánto necesitas?')),
+                  _Paso(n: paso++, titulo: _esHoras || _esCumple ? '¿Qué día?' : (_esDias ? '¿Qué días?' : '¿Cuánto necesitas?')),
                   if (_esHoras) ..._camposHoras(hoy, extra) else if (_esDias) ..._camposDias(hoy, vac, anticipacion?.desde) else ..._camposDinero(dinero),
                 ],
               ),
