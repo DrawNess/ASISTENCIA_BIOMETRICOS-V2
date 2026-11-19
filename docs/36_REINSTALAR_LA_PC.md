@@ -122,9 +122,13 @@ el trabajo. Producción (el VPS) no cambia: sigue igual mientras tanto.
   Con `claude --resume` sin número se elige de la lista.
 - La memoria de Claude Code vuelve con `~/.claude`:
   `projects/-home-drawness-Projects-Asistencia-ASISTENCIA-BIOMETRICOS-V2/memory/`.
-- Hay que volver a abrir también las sesiones **ERP** y **ERP-INTERFAZ**, desde la carpeta del ERP
-  y con sus propios números. Solo así funcionan otra vez los mensajes entre sesiones. Los números
-  los da cada sesión antes de formatear.
+- Hay que volver a abrir también las sesiones del ERP, desde `~/Projects/JEFE/erp-gemmatex`. Solo
+  así funcionan otra vez los mensajes entre sesiones:
+  - ERP: `claude --resume a1f74a50-4248-4ba3-8c84-15e7f71b5a68`;
+  - ERP-INTERFAZ: `claude --resume 34eef0a4-9517-4e4b-8c2f-986767bf3f69`.
+- El ERP de pruebas se rearma con sus zips: `~/Downloads/respaldo-erp-2026-11-19.zip`, que trae
+  `INSTRUCCIONES-PARA-EL-AGENTE-ERP.md` en la raíz, y `respaldo-erp-2026-11-19-imagenes-docker.zip`.
+  Va antes que 8083.
 
 ## 4. Dónde quedó el trabajo (19/11/2026)
 
