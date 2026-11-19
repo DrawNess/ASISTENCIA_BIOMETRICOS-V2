@@ -6219,12 +6219,12 @@ opción más de la integración, y que sin integración siga rigiendo lo de la a
     menos de 180 días.
   - ERP-INTERFAZ actualizó la nota de «Asueto por cumpleaños» en el catálogo de permisos del ERP.
   - El «Onomástico» (1 día) del reglamento queda aparte, sin cambios (decisión del usuario del 19/11).
-- **Base legal:** es la «licencia por cumpleaños» del **DS Nº 4708 de 01/05/2022, Art. 2**.
+- **Base legal:** es la «licencia por cumpleaños» del **DS Nº 4708 de 01/05/2022, Art. 2 I c)**.
   - Lo que dice: media jornada laboral con el 100 % de la remuneración y sin cargo a vacaciones,
     presentando la cédula de identidad, siempre que la jornada sea de 8 horas.
   - Vale para todos los trabajadores bajo la Ley General del Trabajo.
   - El decreto no fija qué día se toma. La ventana de la empresa no lo contradice, y la empresa la
     da a todos, sin la condición de las 8 horas.
-  - Se decidió dejarla en medio día. La fila «Asueto por cumpleaños» del catálogo del ERP cita el
-    DS 4708 junto al Art. 21 III b del Reglamento Interno.
+  - Se decidió dejarla en medio día. La fila «Asueto por cumpleaños» del catálogo del ERP cita
+    «DS Nº 4708 de 01/05/2022, Art. 2 I c (licencia por cumpleaños) · Reglamento Interno Art. 21 III b».
   - La ley no usa la palabra «onomástico».
