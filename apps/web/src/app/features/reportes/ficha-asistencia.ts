@@ -32,6 +32,8 @@ const CLASE_TIPO: Record<string, string> = {
   permiso_goce: 'goce',
   // Se paga normal (ADR-107): el mismo color que el permiso con goce.
   compensacion: 'goce',
+  // Medio dia de cumpleanos (ADR-128): con goce.
+  cumpleanos: 'goce',
   permiso_sin_goce: 'singoce',
   licencia_medica: 'licencia',
 };

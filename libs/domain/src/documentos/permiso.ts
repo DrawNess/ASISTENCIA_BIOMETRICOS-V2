@@ -92,6 +92,7 @@ export const NOMBRE_TIPO_FORMAL: Record<string, string> = {
   a_cuenta_vacacion: 'A cuenta de vacación',
   licencia_medica: 'Licencia médica',
   compensacion: 'Compensación',
+  cumpleanos: 'Medio día de cumpleaños',
   otro: 'Otro',
   permiso: 'Permiso (por calificar)',
 };

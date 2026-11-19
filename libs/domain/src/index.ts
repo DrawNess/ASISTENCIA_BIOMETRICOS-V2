@@ -9,3 +9,4 @@ export * from './planilla';
 export * from './horas-extra';
 export * from './marcas';
 export * from './documentos';
+export * from './permisos';

@@ -154,6 +154,8 @@ export const TIPOS_PERMISO = [
   { label: 'Licencia medica', value: 'licencia_medica' },
   // Por un buen trabajo, solo la pone RRHH (ADR-107).
   { label: 'Compensación', value: 'compensacion' },
+  // Lo pide la persona en la semana de su cumpleanos (ADR-128).
+  { label: 'Medio día de cumpleaños', value: 'cumpleanos' },
   { label: 'Otro', value: 'otro' },
   // Lo pide la persona; RRHH lo califica al aprobar (ADR-063).
   { label: 'Permiso (por calificar)', value: 'permiso' },

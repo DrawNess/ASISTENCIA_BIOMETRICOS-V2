@@ -48,7 +48,20 @@ function diasLunesASabado(desde: string, hasta: string): number {
 }
 
 /** Lo que se puede pedir en un solo lugar (ADR-063). */
-export type Que = 'permiso' | 'vacacion' | 'anticipo' | 'prestamo' | 'horas_extra';
+export type Que = 'permiso' | 'vacacion' | 'anticipo' | 'prestamo' | 'horas_extra' | 'cumpleanos';
+
+/** GET /permisos/cumpleanos (ADR-128): la ventana del medio día de cumpleaños y si ya se pidió. */
+interface CumpleDto {
+  conFecha: boolean;
+  abierta: boolean;
+  cumple: string | null;
+  desde: string | null;
+  hasta: string | null;
+  pedido: { id: number; fecha: string; estado: string } | null;
+}
+
+/** El motivo que se propone al pedir el medio día de cumpleaños (se puede cambiar). */
+const MOTIVO_CUMPLE = 'Mi medio día de cumpleaños';
 
 /** Lo que dura (ADR-096): días enteros, medio día o unas horas (estos dos, de un solo día). */
 type Duracion = 'dias' | 'medio' | 'horas';
@@ -180,6 +193,9 @@ export class PermisoNuevo implements OnInit {
   /** Lo mas pronto que se puede salir de vacacion (la anticipacion). */
   readonly anticipacion = signal<{ diasHabiles: number; dias?: number; corridos?: boolean; desde: string | null } | null>(null);
   readonly esDinero = computed(() => this.que() === 'anticipo' || this.que() === 'prestamo');
+  /** Medio día de cumpleaños (ADR-128): solo para uno mismo, con la ventana abierta. */
+  readonly cumple = signal<CumpleDto | null>(null);
+  readonly esCumple = computed(() => this.que() === 'cumpleanos');
 
   // ---- Horas extra (ADR-070): un dia del mes, lo que marco el reloj, lo aprueba RRHH ----
   readonly puedeHorasExtra = this.auth.tiene('horas_extra.pedir');
@@ -282,7 +298,9 @@ export class PermisoNuevo implements OnInit {
    * Lo que dura según lo elegido: con varios días, siempre días enteros. Las
    * vacaciones van siempre por días completos (2026-11-18).
    */
-  readonly duracion = computed<Duracion>(() => (this.unDia() && !this.esVacacion() ? this.valor().duracion : 'dias'));
+  readonly duracion = computed<Duracion>(() =>
+    this.esCumple() ? 'medio' : this.unDia() && !this.esVacacion() ? this.valor().duracion : 'dias',
+  );
 
   readonly opcionesDuracion = [
     { value: 'dias' as const, label: 'Día completo' },
@@ -428,6 +446,18 @@ export class PermisoNuevo implements OnInit {
         color: ev.color,
       },
     ];
+    const c = this.cumple();
+    if (!otra && c?.abierta && !c.pedido && c.hasta) {
+      const ec = estiloTipo('cumpleanos');
+      lista.push({
+        value: 'cumpleanos',
+        titulo: 'Medio día de cumpleaños',
+        linea: `La mañana o la tarde de un día, hasta el ${diaCorto(c.hasta)}`,
+        icono: ec.icono,
+        fondo: ec.fondo,
+        color: ec.color,
+      });
+    }
     if (!otra && this.puedeAnticipo && !this.dinero()?.soloPrestamos) {
       lista.push({ value: 'anticipo', titulo: 'Anticipo', linea: `${lp('Una parte del sueldo')} · se descuenta entero`, icono: 'pi-wallet', fondo: '#e6f6ec', color: '#1f7a43' });
     }
@@ -535,7 +565,7 @@ export class PermisoNuevo implements OnInit {
         inicio: elegido && f === sel?.desde,
         fin: elegido && f === sel?.hasta,
         otraAusencia: otros.some((o) => f >= o.desde && f <= o.hasta),
-        bloqueado: this.bloqueaAnticipacion() && f < (this.anticipacion()?.desde ?? ''),
+        bloqueado: this.diaBloqueado(f),
       });
     }
     return { titulo: mesLargo(a, m), vacios: Array.from({ length: vacios }), dias };
@@ -636,7 +666,7 @@ export class PermisoNuevo implements OnInit {
     if (empleadoId && this.esGestor()) this.form.controls.empleadoId.setValue(empleadoId);
     // ?que=anticipo|prestamo|vacacion|permiso, o el ?tipo= de antes (desde Vacaciones)
     const pedido = qp.get('que') ?? (qp.get('tipo') === 'vacacion' ? 'vacacion' : qp.get('tipo') ? 'permiso' : null);
-    if (pedido === 'permiso' || pedido === 'vacacion' || pedido === 'anticipo' || pedido === 'prestamo' || pedido === 'horas_extra') this.que.set(pedido);
+    if (pedido === 'permiso' || pedido === 'vacacion' || pedido === 'anticipo' || pedido === 'prestamo' || pedido === 'horas_extra' || pedido === 'cumpleanos') this.que.set(pedido);
     // Desde la ficha diaria se llega con el dia ya elegido (?fecha=AAAA-MM-DD).
     const fecha = qp.get('fecha');
     if (pedido === 'horas_extra' && fecha && /^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
@@ -659,7 +689,13 @@ export class PermisoNuevo implements OnInit {
       });
 
     try {
-      const tareas: Promise<unknown>[] = [this.cargarCadena()];
+      const tareas: Promise<unknown>[] = [
+        this.cargarCadena(),
+        this.api
+          .get<CumpleDto>('/permisos/cumpleanos')
+          .then((c) => this.cumple.set(c))
+          .catch(() => this.cumple.set(null)),
+      ];
       if (this.esGestor()) {
         tareas.push(this.api.get<EmpleadoDto[]>('/empleados').then((e) => this.empleados.set(e)));
       }
@@ -687,8 +723,19 @@ export class PermisoNuevo implements OnInit {
     void this.cargarAnticipacion();
   }
 
+  /** Un día que no se puede elegir: antes de la anticipación, o fuera de la ventana del cumpleaños. */
+  private diaBloqueado(f: string): boolean {
+    if (this.bloqueaAnticipacion() && f < (this.anticipacion()?.desde ?? '')) return true;
+    const c = this.cumple();
+    return this.esCumple() && !!c?.desde && !!c.hasta && (f < c.desde || f > c.hasta);
+  }
+
   /** Paso 2: que se pide. El tipo del formulario sigue a la eleccion (ADR-063). */
   elegirQue(q: Que): void {
+    const motivo = this.form.controls.motivo;
+    // El de cumpleaños propone su motivo; al cambiar a otra cosa, ese motivo propuesto se va.
+    if (q === 'cumpleanos' && !motivo.value.trim()) motivo.setValue(MOTIVO_CUMPLE);
+    else if (q !== 'cumpleanos' && motivo.value === MOTIVO_CUMPLE) motivo.setValue('');
     this.que.set(q);
     this.ajustarTipo();
     this.sinHorasEnVacacion();
@@ -698,9 +745,9 @@ export class PermisoNuevo implements OnInit {
     else rango.setValidators(Validators.required);
     rango.updateValueAndValidity();
     if (this.esHorasExtra() && !this.extra()) void this.cargarDiasExtra();
-    // Elegidos antes del primer dia permitido, se quitan.
+    // Elegidos antes del primer dia permitido, o fuera de la ventana del cumpleaños, se quitan; el de cumpleaños es de un solo día.
     const sel = this.elegidos();
-    if (this.bloqueaAnticipacion() && sel && sel.desde < (this.anticipacion()?.desde ?? '')) rango.setValue(null);
+    if (sel && (this.diaBloqueado(sel.desde) || this.diaBloqueado(sel.hasta) || (this.esCumple() && sel.desde !== sel.hasta))) rango.setValue(null);
   }
 
   /** El tipo que va a la API: 'permiso' o 'vacacion' al pedir; la calificacion al registrar por otro. */
@@ -708,6 +755,7 @@ export class PermisoNuevo implements OnInit {
     const c = this.form.controls.tipo;
     const q = this.que();
     if (q === 'vacacion') c.setValue('vacacion');
+    else if (q === 'cumpleanos') c.setValue('cumpleanos');
     else if (q === 'permiso') {
       if (this.altaDirecta()) {
         if (!CALIFICACIONES.includes(c.value)) c.setValue('permiso_goce');
@@ -900,10 +948,16 @@ export class PermisoNuevo implements OnInit {
    * único día elegido lo quita.
    */
   elegirDia(f: string): void {
-    if (this.bloqueaAnticipacion() && f < (this.anticipacion()?.desde ?? '')) return;
+    if (this.diaBloqueado(f)) return;
     const c = this.form.controls.rango;
     const actual = c.value;
     const dia = desdeIso(f);
+    // El de cumpleaños es de un solo día: cada toque elige ese día (o lo quita).
+    if (this.esCumple()) {
+      c.setValue(actual?.[0] && iso(actual[0]) === f && !actual[1] ? null : [dia]);
+      c.markAsTouched();
+      return;
+    }
     if (!actual?.[0] || actual[1]) {
       c.setValue([dia]);
     } else {

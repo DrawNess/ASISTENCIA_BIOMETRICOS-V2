@@ -303,7 +303,11 @@
         <!-- ③ Dias: un rango (la API guarda desde-hasta); con un solo dia, medio dia o unas horas (ADR-096) -->
         <div class="pn-paso">
           <div class="pn-paso-titulo">
-            <b>3</b>¿Qué días?<span class="pn-paso-nota">Toca el primer y el último día</span>
+            @if (esCumple()) {
+              <b>3</b>¿Qué día?<span class="pn-paso-nota">Uno, hasta el {{ diaCorto(cumple()?.hasta ?? '') }}</span>
+            } @else {
+              <b>3</b>¿Qué días?<span class="pn-paso-nota">Toca el primer y el último día</span>
+            }
           </div>
           <div class="pn-dias">
             @let cal = calendario();
@@ -404,14 +408,19 @@
                   <span class="pn-ayuda">Las vacaciones se toman por días completos.</span>
                 }
               } @else if (unDia()) {
-                <span class="pn-ayuda" id="pn-cuanto">¿Cuánto tiempo?</span>
-                <div class="pn-seg" role="radiogroup" aria-labelledby="pn-cuanto">
-                  @for (o of opcionesDuracion; track o.value) {
-                    <button type="button" role="radio" [attr.aria-checked]="duracion() === o.value" (click)="elegirDuracion(o.value)">
-                      {{ o.label }}
-                    </button>
-                  }
-                </div>
+                <!-- El de cumpleaños (ADR-128) es siempre medio día: solo se elige la mitad. -->
+                @if (!esCumple()) {
+                  <span class="pn-ayuda" id="pn-cuanto">¿Cuánto tiempo?</span>
+                  <div class="pn-seg" role="radiogroup" aria-labelledby="pn-cuanto">
+                    @for (o of opcionesDuracion; track o.value) {
+                      <button type="button" role="radio" [attr.aria-checked]="duracion() === o.value" (click)="elegirDuracion(o.value)">
+                        {{ o.label }}
+                      </button>
+                    }
+                  </div>
+                } @else {
+                  <span class="pn-ayuda">¿La mañana o la tarde?</span>
+                }
                 @if (duracion() === 'medio') {
                   <div class="pn-seg pn-seg-dos" role="radiogroup" aria-label="Qué mitad del día">
                     @for (m of mitades(); track m.value) {

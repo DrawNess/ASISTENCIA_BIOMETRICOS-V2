@@ -18,6 +18,8 @@ class RangeCalendar extends StatefulWidget {
     required this.hasta,
     required this.alCambiar,
     this.minimo,
+    this.maximo,
+    this.unSoloDia = false,
     this.medioDia = false,
     this.mesesAdelante = 3,
     this.permitirFinde = false,
@@ -33,6 +35,10 @@ class RangeCalendar extends StatefulWidget {
 
   /// El primer dia elegible (vacaciones: la anticipacion); si no, hoy.
   final String? minimo;
+  /// El ultimo dia elegible (medio dia de cumpleanos: hasta 30 dias despues, ADR-128).
+  final String? maximo;
+  /// Cada toque elige ese dia solo, sin rango.
+  final bool unSoloDia;
   final bool medioDia;
   final int mesesAdelante;
   /// Los sabados y domingos tambien se eligen (un evento puede caer en finde).
@@ -57,6 +63,10 @@ class _RangeCalendarState extends State<RangeCalendar> {
   void _tocar(String ds) {
     final a = widget.desde;
     final b = widget.hasta;
+    if (widget.unSoloDia) {
+      widget.alCambiar(a == ds && b == null ? null : ds, null);
+      return;
+    }
     if (a == null || b != null) {
       widget.alCambiar(ds, null);
     } else if (ds.compareTo(a) < 0) {
@@ -159,7 +169,7 @@ class _RangeCalendarState extends State<RangeCalendar> {
                   final fecha = DateTime(base.year, base.month, d);
                   final ds = iso(fecha);
                   final we = widget.noLaborables?.contains(ds) ?? esDomingo(fecha);
-                  final dis = (we && !widget.permitirFinde) || ds.compareTo(minD) < 0;
+                  final dis = (we && !widget.permitirFinde) || ds.compareTo(minD) < 0 || (widget.maximo != null && ds.compareTo(widget.maximo!) > 0);
                   final esA = ds == a;
                   final esB = a != null && ds == b;
                   final enRango = a != null && b != null && ds.compareTo(a) > 0 && ds.compareTo(b) < 0;

@@ -1130,6 +1130,7 @@ const ETIQUETA_TIPO_CON_GOCE: Record<string, string> = {
   vacacion: 'Vacación',
   a_cuenta_vacacion: 'A cuenta de vacación',
   compensacion: 'Compensación',
+  cumpleanos: 'Medio día de cumpleaños',
   otro: 'Otro permiso',
 };
 

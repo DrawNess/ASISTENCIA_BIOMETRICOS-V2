@@ -45,6 +45,7 @@ const TIPO_PERMISO: Record<string, string> = {
   permiso_sin_goce: 'Sin goce',
   a_cuenta_vacacion: 'A cuenta de vacación',
   compensacion: 'Compensación',
+  cumpleanos: 'Medio día de cumpleaños',
   permiso: 'Permiso',
 };
 

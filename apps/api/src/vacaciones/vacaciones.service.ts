@@ -1154,7 +1154,7 @@ export class VacacionesService {
   }
 
   /** Fecha de hoy en la zona horaria de la empresa. */
-  private async hoy(empresaId: number): Promise<string> {
+  async hoy(empresaId: number): Promise<string> {
     const empresa = await this.prisma.client.empresa.findUnique({
       where: { id: empresaId },
       select: { timezone: true },

@@ -21,6 +21,8 @@ export const TIPOS_LICENCIA_ERP: TipoLicenciaErp[] = [
   { nombre: 'Permiso sin goce', sinGoce: true },
   { nombre: 'Licencia médica', sinGoce: false },
   { nombre: 'Otro permiso', sinGoce: false },
+  // Medio dia de cumpleanos (ADR-128): con goce, aparte para que RR.HH. lo vea separado.
+  { nombre: 'Permiso por cumpleaños', sinGoce: false },
 ];
 
 const TIPO: Record<string, string> = {
@@ -31,6 +33,7 @@ const TIPO: Record<string, string> = {
   licencia_medica: 'Licencia médica',
   // Se paga normal (ADR-107): en el ERP es un permiso con goce; el control diario dice que es compensacion.
   compensacion: 'Permiso con goce',
+  cumpleanos: 'Permiso por cumpleaños',
   otro: 'Otro permiso',
 };
 

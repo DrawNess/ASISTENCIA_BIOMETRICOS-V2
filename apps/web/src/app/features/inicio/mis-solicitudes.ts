@@ -138,6 +138,7 @@ function tipoPermiso(tipo: string): Pick<Fila, 'icono' | 'color' | 'titulo'> {
     return { icono: 'pi pi-calendar-minus', color: 'azul', titulo: 'Permiso a cuenta de vacación' };
   if (tipo === 'compensacion')
     return { icono: 'pi pi-star', color: 'azul', titulo: 'Compensación' };
+  if (tipo === 'cumpleanos') return { icono: 'pi pi-gift', color: 'azul', titulo: 'Medio día de cumpleaños' };
   return { icono: 'pi pi-calendar-minus', color: 'azul', titulo: 'Permiso' };
 }
 

@@ -6,7 +6,17 @@ import {
 } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { tiene } from '@asistencia/shared';
-import { VACACION_DIAS_COMPLETOS, minutosCubiertos, recorridoPermiso, siguientePaso, ventanaDeHoras, type PersonaDoc } from '@asistencia/domain';
+import {
+  VACACION_DIAS_COMPLETOS,
+  frenoCumpleanos,
+  minutosCubiertos,
+  recorridoPermiso,
+  siguientePaso,
+  ventanaCumpleanosPara,
+  ventanaCumpleanosVigente,
+  ventanaDeHoras,
+  type PersonaDoc,
+} from '@asistencia/domain';
 import type { EstadoPermiso, EtapaRechazo, Prisma, TipoPermiso } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { TIPOS_QUE_DESCUENTAN, VacacionesService } from '../vacaciones/vacaciones.service';
@@ -237,13 +247,14 @@ export class PermisosService {
     const altaDirecta = esGestor && !!input.empleadoId && input.empleadoId !== u.empleadoId;
     // Quien pide elige permiso o vacacion; el tipo del permiso lo pone RRHH al
     // aprobar (ADR-063). RRHH que registra por otro ya pone el tipo final.
-    if (!altaDirecta && input.tipo !== 'permiso' && input.tipo !== 'vacacion') {
+    if (!altaDirecta && input.tipo !== 'permiso' && input.tipo !== 'vacacion' && input.tipo !== 'cumpleanos') {
       throw new BadRequestException('Pide un permiso o una vacación: si es con goce, sin goce o licencia médica lo decide RR.HH. al aprobar');
     }
     if (altaDirecta && input.tipo === 'permiso') {
       throw new BadRequestException('Al registrar por otra persona, elige el tipo: con goce, sin goce, licencia médica, a cuenta de vacación, compensación u otro');
     }
     const duracion = await this.duracion(u.empresaId, empleadoId, input.tipo, input.fechaDesde, input.fechaHasta, input);
+    if (input.tipo === 'cumpleanos') await this.exigirCumpleanos(u.empresaId, empleadoId, input.fechaDesde, !altaDirecta);
     let avisosVacacion: string[] = [];
     let excepcionAnticipacion = false;
     if (TIPOS_QUE_DESCUENTAN.includes(input.tipo)) {
@@ -426,6 +437,58 @@ export class PermisosService {
   }
 
   /**
+   * El medio dia de cumpleanos de una persona (ADR-128): la ventana abierta hoy
+   * o la proxima, y si ya lo pidio. La web y la app lo muestran en la Nueva
+   * solicitud solo con la ventana abierta.
+   */
+  async cumpleanos(u: UsuarioSesion, empleadoIdPedido?: number) {
+    const empleadoId = tiene(u, 'permisos.gestionar') && empleadoIdPedido ? empleadoIdPedido : u.empleadoId;
+    if (!empleadoId) return { conFecha: false, abierta: false, cumple: null, desde: null, hasta: null, pedido: null };
+    const [nacimiento, hoy] = await Promise.all([this.nacimiento(u.empresaId, empleadoId), this.vacaciones.hoy(u.empresaId)]);
+    if (!nacimiento) return { conFecha: false, abierta: false, cumple: null, desde: null, hasta: null, pedido: null };
+    const v = ventanaCumpleanosVigente(nacimiento, hoy);
+    const abierta = hoy >= v.desde && hoy <= v.hasta;
+    const pedido = abierta ? await this.cumpleanosPedido(u.empresaId, empleadoId, v.desde, v.hasta) : null;
+    return { conFecha: true, abierta, cumple: v.cumple, desde: v.desde, hasta: v.hasta, pedido };
+  }
+
+  private async nacimiento(empresaId: number, empleadoId: number): Promise<string | null> {
+    const e = await this.prisma.client.empleado.findFirst({
+      where: { id: empleadoId, empresaId },
+      select: { ficha: { select: { fechaNacimiento: true } } },
+    });
+    return e?.ficha?.fechaNacimiento ? iso(e.ficha.fechaNacimiento) : null;
+  }
+
+  /** El de cumpleanos que ya pidio dentro de una ventana (sin rechazados ni cancelados). */
+  private async cumpleanosPedido(empresaId: number, empleadoId: number, desde: string, hasta: string, excluirId?: number) {
+    const p = await this.prisma.client.permiso.findFirst({
+      where: {
+        empresaId,
+        empleadoId,
+        tipo: 'cumpleanos',
+        estado: { in: ['solicitado', 'aprobado_jefe', 'aprobado'] },
+        fechaDesde: { gte: fecha(desde), lte: fecha(hasta) },
+        ...(excluirId ? { id: { not: excluirId } } : {}),
+      },
+      select: { id: true, fechaDesde: true, estado: true, mitad: true },
+      orderBy: { fechaDesde: 'asc' },
+    });
+    return p ? { id: p.id, fecha: iso(p.fechaDesde), estado: p.estado, mitad: p.mitad } : null;
+  }
+
+  /** Frena el de cumpleanos fuera de su ventana o si ya se pidio el de ese cumpleanos (ADR-128). */
+  private async exigirCumpleanos(empresaId: number, empleadoId: number, dia: string, persona: boolean, excluirId?: number): Promise<void> {
+    const [nacimiento, hoy] = await Promise.all([this.nacimiento(empresaId, empleadoId), this.vacaciones.hoy(empresaId)]);
+    const ventana = nacimiento ? ventanaCumpleanosPara(nacimiento, dia) : null;
+    const otro = ventana ? await this.cumpleanosPedido(empresaId, empleadoId, ventana.desde, ventana.hasta, excluirId) : null;
+    const freno = frenoCumpleanos({ nacimiento, fecha: dia, hoy, persona, yaPedido: otro?.fecha ?? null });
+    if (!freno) return;
+    // RR.HH. que lo registra por otra persona lee "su", no "tu".
+    throw new BadRequestException(persona ? freno : freno.replace(/^Tu /, 'Su ').replace('Falta tu', 'Falta su').replace('Ya pediste', 'Ya tiene pedido'));
+  }
+
+  /**
    * Revisa y completa lo que dura un permiso (ADR-096). El medio dia guarda
    * su mitad; las versiones viejas de la app no la mandan y queda null, que
    * cubre el dia entero como antes. Unas horas: un solo dia, nunca vacacion,
@@ -445,6 +508,10 @@ export class PermisosService {
   ): Promise<Duracion> {
     const vacacion = tipo === 'vacacion' || tipo === 'a_cuenta_vacacion';
     if (vacacion && d.medioDia && !historico) throw new BadRequestException(VACACION_DIAS_COMPLETOS);
+    // El de cumpleanos (ADR-128) es siempre medio dia, con su manana o su tarde.
+    if (tipo === 'cumpleanos' && !historico && (!d.medioDia || !d.mitad || desde !== hasta || d.horaDesde)) {
+      throw new BadRequestException('El medio día de cumpleaños es medio día: elige la mañana o la tarde de un solo día.');
+    }
     if (!d.horaDesde || !d.horaHasta) {
       const medio = d.medioDia && desde === hasta;
       return { medioDia: d.medioDia, mitad: medio ? (d.mitad ?? null) : null, horaDesde: null, horaHasta: null, minutos: null };
@@ -1594,6 +1661,9 @@ export class PermisosService {
       // Una vacacion de medio dia de antes de la regla se corrige en lo demas sin tocar lo que dura.
       !tocaDuracion && (input.tipo ?? permiso.tipo) === permiso.tipo,
     );
+    if ((input.tipo ?? permiso.tipo) === 'cumpleanos' && (desde !== iso(permiso.fechaDesde) || input.tipo !== undefined)) {
+      await this.exigirCumpleanos(u.empresaId, permiso.empleadoId, desde, false, permiso.id);
+    }
     anotar('tipo', permiso.tipo, input.tipo);
     anotar('fechaDesde', iso(permiso.fechaDesde), input.fechaDesde);
     anotar('fechaHasta', iso(permiso.fechaHasta), input.fechaHasta);

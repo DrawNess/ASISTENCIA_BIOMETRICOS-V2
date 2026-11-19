@@ -6182,3 +6182,40 @@ opción más de la integración, y que sin integración siga rigiendo lo de la a
 - **ERP:** ERP-INTERFAZ quitó `mediosDias` y `porHoras` de `request_rules.vacation` y sus casillas
   de RRHH › Configuración › Vacaciones. La sesión ERP hace que HRMS rechace una Leave Application
   nueva de vacación con `half_day`, sin tocar las que ya existen.
+
+## ADR-128 · Medio día de cumpleaños (2026-11-19)
+
+- **Decisión del usuario:** cada persona tiene un medio día por su cumpleaños. «Se habilita en la
+  semana del cumpleaños y se puede pedir a fechas posteriores.» Detalles que él eligió:
+  - **Ventana:** desde el lunes de la semana del cumpleaños hasta 30 días después del cumpleaños.
+    Ejemplo: si cumple el jueves 10/12, vale del lunes 07/12 al sábado 09/01.
+  - **Mitad:** la mañana o la tarde de un día que trabaje (no feriado ni día libre).
+  - **Cuántos:** uno por cumpleaños. El 29/02 se cumple el 01/03 en los años no bisiestos.
+  - **Aprobación:** como un permiso: lo aprueba el jefe, RR.HH. lo confirma, la persona sube la
+    hoja firmada y RR.HH. lo registra. Es con goce, no usa el saldo de vacaciones y no tiene la
+    anticipación de las vacaciones.
+- **Tipo nuevo `cumpleanos`** en `TipoPermiso` (migración `20261119120000_permiso_cumpleanos`).
+  La regla vive en el dominio (`libs/domain/src/permisos/cumpleanos.ts`, con pruebas): la ventana,
+  el freno y sus textos.
+- **API:**
+  - `GET /permisos/cumpleanos` devuelve la ventana abierta o la próxima y si ya se pidió. RR.HH.
+    puede pasar `empleadoId`.
+  - `POST /permisos` con `tipo: 'cumpleanos'` exige medio día con `mitad` de un solo día, dentro de
+    la ventana y que no haya otro del mismo cumpleaños (sin contar rechazados ni cancelados).
+  - Quien lo pide para sí necesita además la ventana abierta hoy. RR.HH. que lo registra por otra
+    persona solo necesita que la fecha caiga en una ventana.
+  - Corregir la fecha vuelve a revisar todo eso.
+  - La fecha de nacimiento sale de la ficha de la app. En producción, 46 de 46 activos la tienen.
+- **Web y celular:** «Medio día de cumpleaños» aparece en «¿Qué necesitas?» solo con la ventana
+  abierta y sin pedir todavía.
+  - El calendario deja elegir un solo día de la ventana; después se elige la mañana o la tarde.
+  - El motivo es opcional; si queda vacío va «Mi medio día de cumpleaños».
+  - Ícono de regalo en la web y de torta en el celular.
+- **ERP:**
+  - Va como Leave Type **«Permiso por cumpleaños»** (is_lwp 0, allow_negative 1, sin asignación),
+    que la app crea como los demás. La licencia lleva `half_day` y `half_day_date`.
+  - La planilla no descuenta nada, porque es con goce.
+  - La sesión ERP agregó un respaldo en HRMS: solo medio día de un solo día, y uno por persona a
+    menos de 180 días.
+  - ERP-INTERFAZ actualizó la nota de «Asueto por cumpleaños» en el catálogo de permisos del ERP.
+  - El «Onomástico» (1 día) del reglamento queda aparte, sin cambios.

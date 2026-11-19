@@ -121,6 +121,7 @@ const TIPOS: Partial<Record<string, string>> = {
   permiso_sin_goce: 'Permiso sin goce',
   licencia_medica: 'Licencia médica',
   compensacion: 'Compensación',
+  cumpleanos: 'Medio día de cumpleaños',
   otro: 'Otro',
   permiso: 'Permiso (por calificar)',
 };

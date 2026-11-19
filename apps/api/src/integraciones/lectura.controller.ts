@@ -40,7 +40,7 @@ const historialSchema = z.object({
   desde: z.string().regex(FECHA).optional(),
   hasta: z.string().regex(FECHA).optional(),
   estado: z.enum(['solicitado', 'aprobado_jefe', 'aprobado', 'rechazado', 'cancelado']).optional(),
-  tipo: z.enum(['vacacion', 'licencia_medica', 'permiso_goce', 'permiso_sin_goce', 'compensacion', 'otro']).optional(),
+  tipo: z.enum(['vacacion', 'licencia_medica', 'permiso_goce', 'permiso_sin_goce', 'compensacion', 'cumpleanos', 'otro']).optional(),
   empleadoId: z.coerce.number().int().positive().optional(),
 });
 

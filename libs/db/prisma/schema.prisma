@@ -66,6 +66,13 @@ enum TipoPermiso {
    * y en el control diario con `compensation: true`.
    */
   compensacion
+  /**
+   * Medio dia de cumpleanos (ADR-128): con goce, la manana o la tarde de un dia
+   * laborable desde el lunes de la semana del cumpleanos hasta 30 dias despues;
+   * uno por cumpleanos. Se aprueba como un permiso. Al ERP va como
+   * "Permiso por cumpleaños".
+   */
+  cumpleanos
 }
 
 enum Genero {

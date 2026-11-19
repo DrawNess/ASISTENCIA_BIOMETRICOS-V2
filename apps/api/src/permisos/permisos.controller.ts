@@ -32,7 +32,7 @@ const CALIFICACIONES = ['permiso_goce', 'permiso_sin_goce', 'licencia_medica', '
 
 const solicitudSchema = z.object({
   /** La persona pide 'permiso' o 'vacacion'; los demas tipos los pone RRHH (ADR-063). */
-  tipo: z.enum(['permiso', 'vacacion', 'licencia_medica', 'permiso_goce', 'permiso_sin_goce', 'otro', 'a_cuenta_vacacion', 'compensacion']),
+  tipo: z.enum(['permiso', 'vacacion', 'licencia_medica', 'permiso_goce', 'permiso_sin_goce', 'otro', 'a_cuenta_vacacion', 'compensacion', 'cumpleanos']),
   /** De que se trata el permiso, para orientar a RRHH. */
   pista: z.enum(['salud', 'tramite', 'familiar', 'personal']).optional(),
   fechaDesde: FECHA,
@@ -95,7 +95,7 @@ const mensajeSchema = z.object({
 /** RRHH corrige la solicitud; la razon es obligatoria porque se imprime. */
 const correccionSchema = z
   .object({
-    tipo: z.enum(['vacacion', 'licencia_medica', 'permiso_goce', 'permiso_sin_goce', 'otro', 'a_cuenta_vacacion', 'compensacion']).optional(),
+    tipo: z.enum(['vacacion', 'licencia_medica', 'permiso_goce', 'permiso_sin_goce', 'otro', 'a_cuenta_vacacion', 'compensacion', 'cumpleanos']).optional(),
     fechaDesde: FECHA.optional(),
     fechaHasta: FECHA.optional(),
     medioDia: z.boolean().optional(),
@@ -132,7 +132,7 @@ const historialSchema = z.object({
     .enum(['solicitado', 'aprobado_jefe', 'aprobado', 'rechazado', 'cancelado'])
     .optional(),
   tipo: z
-    .enum(['vacacion', 'licencia_medica', 'permiso_goce', 'permiso_sin_goce', 'compensacion', 'otro'])
+    .enum(['vacacion', 'licencia_medica', 'permiso_goce', 'permiso_sin_goce', 'compensacion', 'cumpleanos', 'otro'])
     .optional(),
   empleadoId: z.coerce.number().int().positive().optional(),
   areaId: z.coerce.number().int().positive().optional(),
@@ -220,6 +220,17 @@ export class PermisosController {
     const r = horasSchema.safeParse(query);
     if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
     return this.permisos.horasDelDia(u, r.data);
+  }
+
+  /**
+   * El medio dia de cumpleanos (ADR-128): la ventana abierta hoy o la proxima y
+   * si ya se pidio. RR.HH. puede mirar el de otra persona con `empleadoId`. Va
+   * antes de permisos/:id para que no se lea como un id.
+   */
+  @Get('permisos/cumpleanos')
+  cumpleanos(@UsuarioActual() u: UsuarioSesion, @Query('empleadoId') empleadoId?: string) {
+    const id = empleadoId ? Number.parseInt(empleadoId, 10) : undefined;
+    return this.permisos.cumpleanos(u, id && !Number.isNaN(id) ? id : undefined);
   }
 
   /** Detalle para la pagina del permiso: solicitud + hilo + cadena de aprobacion. */

@@ -72,6 +72,8 @@ class _PermisosTabState extends ConsumerState<PermisosTab> {
     };
     final (icono, tono) = p.esVacacion
         ? (Icons.wb_sunny_outlined, TonoChip.grn)
+        : p.tipo == 'cumpleanos'
+            ? (Icons.cake_outlined, TonoChip.pur)
         : p.tipo == 'licencia_medica' || p.pista == 'salud'
             ? (Icons.favorite_border_rounded, TonoChip.pnk)
             : (Icons.work_outline_rounded, TonoChip.blu);

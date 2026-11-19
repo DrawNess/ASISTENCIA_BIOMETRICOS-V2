@@ -684,6 +684,7 @@ const ETIQUETA_PERMISO: Record<string, string> = {
   permiso_sin_goce: 'permiso sin goce',
   a_cuenta_vacacion: 'a cuenta de vacacion',
   compensacion: 'compensacion',
+  cumpleanos: 'medio dia de cumpleanos',
   otro: 'permiso',
   permiso: 'permiso',
 };

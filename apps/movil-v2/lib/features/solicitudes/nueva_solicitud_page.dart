@@ -85,12 +85,14 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
     super.dispose();
   }
 
-  bool get _esDias => _tipo == 'permiso' || _tipo == 'vacacion';
+  bool get _esDias => _tipo == 'permiso' || _tipo == 'vacacion' || _tipo == 'cumpleanos';
+  /// Medio dia de cumpleanos (ADR-128): siempre medio dia, un solo dia de su ventana.
+  bool get _esCumple => _tipo == 'cumpleanos';
   bool get _esHoras => _tipo == 'horas_extra';
   bool get _unDia => _desde != null && (_hasta == null || _hasta == _desde);
   /// Medio dia y unas horas son de un solo dia (ADR-096) y solo de un permiso:
   /// las vacaciones van siempre por dias completos (2026-11-18).
-  bool get _medio => _unDia && _duracion == 'medio' && _tipo == 'permiso';
+  bool get _medio => _unDia && ((_duracion == 'medio' && _tipo == 'permiso') || _esCumple);
   bool get _porHoras => _unDia && _duracion == 'horas' && _tipo == 'permiso';
 
   static String _hhmm(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
@@ -185,7 +187,7 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
       if (t == 'prestamo') _monto.text = '5000';
       if (t == 'horas_extra') _mesExtra ??= (ref.read(hoyProvider).value ?? iso(DateTime.now())).substring(0, 7);
     });
-    if ((t == 'permiso' || t == 'vacacion') && _noLaborables == null) _cargarNoLaborables();
+    if ((t == 'permiso' || t == 'vacacion' || t == 'cumpleanos') && _noLaborables == null) _cargarNoLaborables();
   }
 
   /// Una vez por pantalla: los dias que no se trabajan desde hoy hasta donde llega el calendario.
@@ -317,6 +319,9 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
           filas.add(('Saldo después', '${dias(vac.saldo - n)} días'));
         }
         if (n <= 0) error = 'Elige al menos un día hábil.';
+      } else if (_esCumple) {
+        filas.add(('Tipo', 'Con goce, no usa tus vacaciones'));
+        if (n <= 0) error = 'Elige un día que trabajes.';
       } else {
         filas.add(('Tipo de goce', 'Lo define RR.HH.'));
         if (n <= 0) error = 'Elige al menos un día hábil.';
@@ -377,7 +382,7 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
           if (_medio) 'mitad': _mitad,
           if (_porHoras) 'horaDesde': _saleTexto,
           if (_porHoras) 'horaHasta': _vuelveTexto,
-          'motivo': _motivo.text.trim().isEmpty ? (_tipo == 'vacacion' ? 'Vacaciones' : _motivo.text.trim()) : _motivo.text.trim(),
+          'motivo': _motivo.text.trim().isEmpty ? (_tipo == 'vacacion' ? 'Vacaciones' : _esCumple ? 'Mi medio día de cumpleaños' : _motivo.text.trim()) : _motivo.text.trim(),
           if (_esExcepcion) 'excepcionAnticipacion': true,
         });
         id = entero(j['id']);
@@ -430,6 +435,7 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
     final vac = ref.watch(vacacionesProvider).value;
     final cadena = ref.watch(cadenaProvider).value;
     final anticipacion = ref.watch(_anticipacionProvider).value;
+    final cumple = ref.watch(_cumpleProvider).value;
     final extra = _esHoras && _mesExtra != null ? ref.watch(diasHorasExtraProvider(_mesExtra!)) : null;
     final tipos = <_Tipo>[
       _Tipo('permiso', 'Permiso', 'RR.HH. decide si es con goce, sin goce o licencia médica', Icons.work_outline_rounded, TonoChip.blu),
@@ -444,6 +450,9 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
       ),
       _Tipo('anticipo', 'Anticipo', 'Una parte del sueldo · se descuenta entero', Icons.account_balance_wallet_outlined, TonoChip.grn, bloqueo: _bloqueoDinero(u, dinero, prestamo: false)),
       _Tipo('prestamo', 'Préstamo', 'En cuotas · se descuenta en cuotas mensuales', Icons.payments_outlined, TonoChip.ora, bloqueo: _bloqueoDinero(u, dinero, prestamo: true)),
+      // Medio dia de cumpleanos (ADR-128): solo con la ventana abierta y si no lo pidio todavia.
+      if (cumple != null && cumple.abierta && !cumple.pedido && cumple.hasta != null)
+        _Tipo('cumpleanos', 'Medio día de cumpleaños', 'La mañana o la tarde de un día, hasta el ${diaCorto(cumple.hasta!)}', Icons.cake_outlined, TonoChip.pur),
       if (u == null || u.tiene('horas_extra.pedir')) _Tipo('horas_extra', 'Horas extra', 'Un día que marcaste de más · RR.HH. aprueba y lo paga la boleta', Icons.more_time_rounded, TonoChip.pur),
     ];
     final bloqueados = tipos.where((t) => t.bloqueo != null).toList();
@@ -610,6 +619,7 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
 
   List<Widget> _camposDias(String hoy, Vacaciones? vac, String? minimoVacacion) {
     final esVac = _tipo == 'vacacion';
+    final cumple = ref.read(_cumpleProvider).value;
     final plazo = _plazo(ref.read(_anticipacionProvider).value);
     return [
       if (esVac)
@@ -628,6 +638,18 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
               ],
               TextSpan(text: '$plazo de anticipación', style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
               TextSpan(text: minimoVacacion != null ? ', para planificar: lo más pronto es el ${diaCorto(minimoVacacion)}.' : '.'),
+            ],
+          ),
+        )
+      else if (_esCumple)
+        CajaInfo(
+          '',
+          icono: Icons.cake_outlined,
+          rico: TextSpan(
+            children: [
+              const TextSpan(text: 'Tu medio día de cumpleaños: la '),
+              const TextSpan(text: 'mañana o la tarde', style: TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
+              TextSpan(text: ' de un día que trabajes, hasta el ${cumple?.hasta == null ? '—' : diaCorto(cumple!.hasta!)}. Es con goce y no usa tus vacaciones.'),
             ],
           ),
         )
@@ -653,6 +675,8 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
         medioDia: _medio,
         resumen: _porHoras && _minutosHoras != null && _minutosHoras! > 0 ? horasTexto(_minutosHoras! / 60) : null,
         minimo: esVac && !_urgente ? minimoVacacion : null,
+        maximo: _esCumple ? cumple?.hasta : null,
+        unSoloDia: _esCumple,
         noLaborables: _noLaborables,
         alCambiar: _fechas,
       ),
@@ -693,6 +717,8 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
       if (esVac) ...[
         if (_desde != null) Text('Las vacaciones se toman por días completos.', style: AppText.pie.copyWith(fontWeight: FontWeight.w600)),
       ] else if (_unDia) ...[
+        // El de cumpleanos (ADR-128) es siempre medio dia: solo se elige la mitad.
+        if (!_esCumple)
         Campo(
           etiqueta: '¿Cuánto tiempo?',
           child: Segmentado(
@@ -738,7 +764,7 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
         ],
       ] else if (_desde != null)
         Text('Para pedir medio día o unas horas, elige un solo día.', style: AppText.pie.copyWith(fontWeight: FontWeight.w600)),
-      if (!esVac) ...[
+      if (!esVac && !_esCumple) ...[
         const SizedBox(height: 14),
         Campo(
           etiqueta: 'Motivo (ayuda a RR.HH.)',
@@ -754,9 +780,9 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
       const SizedBox(height: 14),
       Campo(
         etiqueta: 'Motivo',
-        child: Entrada(controlador: _motivo, lineas: 3, hint: esVac ? 'Opcional' : 'Cuéntale a tu jefe el motivo', alCambiar: (_) => setState(() => _toco = true)),
+        child: Entrada(controlador: _motivo, lineas: 3, hint: esVac || _esCumple ? 'Opcional' : 'Cuéntale a tu jefe el motivo', alCambiar: (_) => setState(() => _toco = true)),
       ),
-      if (!esVac) ...[
+      if (!esVac && !_esCumple) ...[
         const SizedBox(height: 8),
         Text('Si es por salud, RR.HH. te puede pedir el certificado médico para registrarlo como licencia.', style: AppText.pie.copyWith(fontWeight: FontWeight.w600, height: 1.4)),
       ],
@@ -984,6 +1010,12 @@ class _FilaDiaExtra extends StatelessWidget {
 }
 
 /// Lo mas pronto que se puede salir de vacaciones (GET /vacaciones/anticipacion).
+/// El medio dia de cumpleanos (ADR-128): GET /permisos/cumpleanos.
+final _cumpleProvider = FutureProvider.autoDispose<({bool abierta, bool pedido, String? desde, String? hasta})>((ref) async {
+  final r = await ref.watch(apiProvider).get<Json>('/permisos/cumpleanos');
+  return (abierta: r['abierta'] == true, pedido: r['pedido'] != null, desde: fechaDe(r['desde']), hasta: fechaDe(r['hasta']));
+});
+
 final _anticipacionProvider = FutureProvider<({int dias, bool corridos, String? desde})>((ref) async {
   final r = await ref.watch(apiProvider).get<Json>('/vacaciones/anticipacion');
   return (dias: entero(r['dias'] ?? r['diasHabiles']), corridos: r['corridos'] == true, desde: fechaDe(r['desde']));

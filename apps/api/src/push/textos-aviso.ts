@@ -20,6 +20,7 @@ const TIPOS_PERMISO: Record<string, string> = {
   licencia_medica: 'Licencia médica',
   a_cuenta_vacacion: 'A cuenta de vacación',
   compensacion: 'Compensación',
+  cumpleanos: 'Medio día de cumpleaños',
   otro: 'Otro',
 };
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
