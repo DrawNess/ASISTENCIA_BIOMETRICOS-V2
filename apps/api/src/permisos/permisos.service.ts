@@ -483,7 +483,17 @@ export class PermisosService {
     const ventana = nacimiento ? ventanaCumpleanosPara(nacimiento, dia) : null;
     const otro = ventana ? await this.cumpleanosPedido(empresaId, empleadoId, ventana.desde, ventana.hasta, excluirId) : null;
     const freno = frenoCumpleanos({ nacimiento, fecha: dia, hoy, persona, yaPedido: otro?.fecha ?? null });
-    if (!freno) return;
+    if (!freno) {
+      // Va en un dia que se trabaja: la web y el celular no dejan elegir los otros, pero la API tambien lo cuida.
+      const h = await this.reportes.horarioDelDia(empresaId, empleadoId, dia);
+      if (h.bloques.length) return;
+      const quien = persona ? 'trabajas' : 'trabaja';
+      throw new BadRequestException(
+        h.feriado
+          ? `Ese día es feriado (${h.feriado}): el medio día de cumpleaños va en un día que ${quien}.`
+          : `Ese día no se trabaja según el horario: el medio día de cumpleaños va en un día que ${quien}.`,
+      );
+    }
     // RR.HH. que lo registra por otra persona lee "su", no "tu".
     throw new BadRequestException(persona ? freno : freno.replace(/^Tu /, 'Su ').replace('Falta tu', 'Falta su').replace('Ya pediste', 'Ya tiene pedido'));
   }
