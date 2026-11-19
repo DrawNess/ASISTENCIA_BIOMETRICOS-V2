@@ -36,7 +36,10 @@ describe('medio día de cumpleaños (ADR-128)', () => {
     expect(frenoCumpleanos({ ...base, fecha: '2026-12-15' })).toBeNull();
     // despues del cumpleanos, dentro de los 30 dias: vale
     expect(frenoCumpleanos({ ...base, fecha: '2027-01-08' })).toBeNull();
-    expect(frenoCumpleanos({ ...base, fecha: '2027-01-11' })).toMatch(/^El medio día de cumpleaños se toma desde el lunes/);
+    expect(frenoCumpleanos({ ...base, fecha: '2027-01-11' })).toBe(
+      'El medio día de cumpleaños se toma desde el lunes de la semana del cumpleaños hasta 30 días después: el de este cumpleaños va del lun 07/12 al sáb 09/01.',
+    );
+    expect(frenoCumpleanos({ ...base, hoy: '2026-11-19', fecha: '2026-11-20' })).toMatch(/: el próximo va del lun 07\/12 al sáb 09\/01\.$/);
     expect(frenoCumpleanos({ ...base, hoy: '2026-12-04', fecha: '2026-12-10' })).toBe('Tu medio día de cumpleaños se habilita el lun 07/12.');
     expect(frenoCumpleanos({ ...base, hoy: '2027-01-10', fecha: '2027-01-08' })).toBe('Tu medio día de cumpleaños valía hasta el sáb 09/01.');
     // RR.HH. que lo registra por la persona: la ventana de hoy no cuenta, la fecha si

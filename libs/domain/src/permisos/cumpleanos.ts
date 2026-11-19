@@ -105,7 +105,8 @@ export function frenoCumpleanos(input: {
   const ventana = ventanaCumpleanosPara(input.nacimiento, input.fecha);
   if (!ventana) {
     const v = ventanaCumpleanosVigente(input.nacimiento, input.hoy);
-    return `El medio día de cumpleaños se toma desde el lunes de la semana del cumpleaños hasta ${DIAS_DESPUES_DEL_CUMPLEANOS} días después: el próximo, del ${diaCortoCumpleanos(v.desde)} al ${diaCortoCumpleanos(v.hasta)}.`;
+    const cual = input.hoy >= v.desde ? 'el de este cumpleaños va' : 'el próximo va';
+    return `El medio día de cumpleaños se toma desde el lunes de la semana del cumpleaños hasta ${DIAS_DESPUES_DEL_CUMPLEANOS} días después: ${cual} del ${diaCortoCumpleanos(v.desde)} al ${diaCortoCumpleanos(v.hasta)}.`;
   }
   if (input.persona && input.hoy < ventana.desde) {
     return `Tu medio día de cumpleaños se habilita el ${diaCortoCumpleanos(ventana.desde)}.`;
