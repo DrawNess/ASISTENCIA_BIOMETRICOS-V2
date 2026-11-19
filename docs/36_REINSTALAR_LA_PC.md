@@ -55,7 +55,7 @@ el trabajo. Producción (el VPS) no cambia: sigue igual mientras tanto.
 2. **Instalar las herramientas:**
    - git, Docker y Docker Compose;
    - Node (aquí estaba la 26.13) y pnpm 11 (con `corepack enable`);
-   - Chromium, ffmpeg, poppler (`pdftoppm`), python3 y rsync;
+   - Chromium, ffmpeg, poppler (`pdftoppm`), python3, rsync, unzip y zstd;
    - Claude Code.
 3. **Devolver lo copiado** a su lugar. Con el zip: `bash restaurar.sh <zip>` (lo saca de la raíz del
    zip), o le pides a Claude Code «Lee ~/INSTRUCCIONES-PARA-EL-AGENTE.md y hazlo». A mano: `~/.claude`, `~/.claude.json`, `~/.ssh`,
@@ -127,7 +127,8 @@ el trabajo. Producción (el VPS) no cambia: sigue igual mientras tanto.
   - ERP: `claude --resume a1f74a50-4248-4ba3-8c84-15e7f71b5a68`;
   - ERP-INTERFAZ: `claude --resume 34eef0a4-9517-4e4b-8c2f-986767bf3f69`.
 - El ERP de pruebas se rearma con sus zips: `~/Downloads/respaldo-erp-2026-11-19.zip`, que trae
-  `INSTRUCCIONES-PARA-EL-AGENTE-ERP.md` en la raíz, y `respaldo-erp-2026-11-19-imagenes-docker.zip`.
+  `INSTRUCCIONES-PARA-EL-AGENTE-ERP.md` en la raíz, y `respaldo-erp-2026-11-19-imagenes-docker.tar.zst`
+  (no es un zip: se carga con `zstd -dc <archivo> | docker load`).
   Va antes que 8083.
 
 ## 4. Dónde quedó el trabajo (19/11/2026)
