@@ -6247,3 +6247,30 @@ permisos.» El sábado (08:40 a 13:00) ya es media jornada; antes se partía por
 - **Sigue igual:** el medio día vale 0,5 días en el saldo, en los descuentos y en el ERP (`half_day`).
 - **Hacia atrás:** el reporte se recalcula, así que el medio día ya aprobado en un sábado (en producción,
   una vacación del sábado por la mañana) pasa a cubrir el sábado entero.
+
+## ADR-130 · La mañana de una cosa y la tarde de otra (2026-11-20)
+
+**Decisión del usuario:** se tiene que poder pedir, por ejemplo, el medio día de cumpleaños por la mañana
+y un permiso por la tarde; RR.HH. decide si esa tarde es con goce o sin goce. Caso real: Guisela (permiso
+Nº 206 de producción, medio día del 20/11 sin mitad, por trámites en la tarde).
+
+- **Regla:** con otro permiso vigente o en trámite en esas fechas, solo se acepta **la otra mitad del
+  mismo día**: los dos son medio día de un solo día, con su mitad dicha y distinta. Cada uno sigue su
+  camino (jefe, RR.HH., hoja firmada) y su tipo.
+- **No se acepta:**
+  - la misma mitad dos veces;
+  - un día entero, varios días o unas horas junto a otro permiso;
+  - una tercera vez («Ese día ya tienes medio día por la mañana y otro por la tarde.»);
+  - un día corto como el sábado, que ya es medio día (ADR-129);
+  - si el que está no dice la mitad (versiones viejas): RR.HH. tiene que corregirlo antes (Corregir →
+    medio día por la tarde, con su razón).
+- **Dominio:** `libs/domain/src/permisos/mitades.ts` (`sonLasDosMitades`, `frenoMismoDia`). La API lo
+  revisa al pedir y al corregir fechas o lo que dura (`revisarMismoDia`).
+- **Asistencia:** el reporte junta las dos mitades: el día queda cubierto entero (sin falta) y suma
+  1 día de permiso. `permisoTipo` es el de la mañana y `permisoOtro`, el de la tarde; la ficha dice
+  «X por la mañana · Y por la tarde».
+- **Saldo, descuentos y ERP:** cada permiso cuenta su 0,5 por su cuenta. Al ERP van dos licencias de
+  medio día (`half_day`) en la misma fecha.
+- **Probado en 8081:** mañana con goce y tarde sin goce (las dos entran, día sin falta y con 1 día de
+  permiso), la misma mitad, día entero, tercera vez, sábado, uno sin mitad y la corrección de RR.HH.;
+  los datos de prueba se borraron.

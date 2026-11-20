@@ -5,6 +5,7 @@ import {
   eventosDeBloques,
   minutosCubiertos,
   resumirPeriodo,
+  sonLasDosMitades,
   ventanaDeHoras,
   ventanaMedioDia,
   type AsuetoErp,
@@ -51,6 +52,11 @@ export interface DiaReporte {
   permisoTipo: string | null;
   /** Para abrir la solicitud que lo respalda desde la ficha. */
   permisoId: number | null;
+  /**
+   * La otra mitad del dia (2026-11-20): la manana de una cosa y la tarde de
+   * otra cubren el dia entero. `permisoTipo` es el de la manana y esto, el de la tarde.
+   */
+  permisoOtro?: { tipo: string; id: number } | null;
   /**
    * Un permiso de medio dia o por horas (ADR-096): el dia sigue laborable
    * (`permiso` en false) y esto es lo que cubre, para mostrarlo: de que hora a
@@ -453,19 +459,21 @@ export class ReportesService {
         const asuetoCompleto = asueto?.diaCompleto === true;
         // Se guarda el permiso entero (no solo el booleano) para poder
         // etiquetar el dia en la ficha y linkear a la solicitud que lo respalda.
-        const permisoDelDia =
-          permisos.find(
-            (p) =>
-              p.empleadoId === emp.id &&
-              isoFecha(p.fechaDesde) <= fecha &&
-              isoFecha(p.fechaHasta) >= fecha,
-          ) ?? null;
+        const delDia = permisos.filter(
+          (p) => p.empleadoId === emp.id && isoFecha(p.fechaDesde) <= fecha && isoFecha(p.fechaHasta) >= fecha,
+        );
+        // La manana de una cosa y la tarde de otra (2026-11-20): entre las dos cubren el dia entero.
+        const lite = (p: (typeof delDia)[number]) => ({ fechaDesde: isoFecha(p.fechaDesde), fechaHasta: isoFecha(p.fechaHasta), medioDia: p.medioDia, mitad: p.mitad, horaDesde: p.horaDesde });
+        const dosMitades = delDia.length === 2 && sonLasDosMitades(lite(delDia[0]!), lite(delDia[1]!));
+        const mitades = dosMitades ? [...delDia].sort((a, b) => (a.mitad === 'manana' ? -1 : b.mitad === 'manana' ? 1 : 0)) : null;
+        const permisoDelDia = mitades ? mitades[0]! : (delDia[0] ?? null);
+        const otraMitad = mitades && !asuetoCompleto ? mitades[1]! : null;
         // Un medio dia (con su mitad) o un permiso por horas cubre solo parte del
         // dia (ADR-096): se espera lo que queda del horario. Si tapa todo el
         // horario, cuenta como un permiso del dia entero.
         // Un asueto de dia completo pasa por encima del permiso: ese dia de vacacion no se gasta.
         const permisoQueVale = asuetoCompleto ? null : permisoDelDia;
-        const ventana = permisoQueVale && bloques.length ? ventanaDelPermiso(permisoQueVale, bloques) : null;
+        const ventana = permisoQueVale && bloques.length && !otraMitad ? ventanaDelPermiso(permisoQueVale, bloques) : null;
         const eventosParcial = ventana ? eventosConPermiso(bloques, ventana, reglasDia) : [];
         const parcial = ventana !== null && eventosParcial.length > 0;
         const conPermiso = permisoQueVale !== null && !parcial;
@@ -534,7 +542,9 @@ export class ReportesService {
         diasCalc.push({
           ...calc,
           permiso: conPermiso,
-          ...aportePermiso(permisoQueVale, parcial, porHoras ? (permisoQueVale?.minutos ?? horasPermiso * 60) / 60 : 0),
+          ...(otraMitad
+            ? { permisoDias: 1 }
+            : aportePermiso(permisoQueVale, parcial, porHoras ? (permisoQueVale?.minutos ?? horasPermiso * 60) / 60 : 0)),
         });
         dias.push({
           fecha,
@@ -544,6 +554,7 @@ export class ReportesService {
           permiso: conPermiso,
           permisoTipo: permisoQueVale?.tipo ?? null,
           permisoId: permisoQueVale?.id ?? null,
+          ...(otraMitad ? { permisoOtro: { tipo: otraMitad.tipo, id: otraMitad.id } } : {}),
           permisoParcial:
             parcial && ventana
               ? {

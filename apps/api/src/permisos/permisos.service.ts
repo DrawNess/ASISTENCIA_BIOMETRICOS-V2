@@ -8,7 +8,9 @@ import type { UsuarioSesion } from '@asistencia/shared';
 import { tiene } from '@asistencia/shared';
 import {
   VACACION_DIAS_COMPLETOS,
+  diaCortoEsMedioDia,
   frenoCumpleanos,
+  frenoMismoDia,
   minutosCubiertos,
   recorridoPermiso,
   siguientePaso,
@@ -227,18 +229,13 @@ export class PermisosService {
     const deLaEmpresa = await db.empleado.findFirst({ where: { id: empleadoId, empresaId: u.empresaId }, select: { id: true } });
     if (!deLaEmpresa) throw new NotFoundException('Empleado no encontrado');
 
-    const solape = await db.permiso.findFirst({
-      where: {
-        empresaId: u.empresaId,
-        empleadoId,
-        estado: { in: ['solicitado', 'aprobado_jefe', 'aprobado'] },
-        fechaDesde: { lte: fecha(input.fechaHasta) },
-        fechaHasta: { gte: fecha(input.fechaDesde) },
-      },
-    });
-    if (solape) {
-      throw new BadRequestException('Ya existe un permiso vigente o en tramite para esas fechas');
-    }
+    // Con otro permiso esas fechas solo va la otra mitad del mismo dia (2026-11-20).
+    const porOtra = esGestor && !!input.empleadoId && input.empleadoId !== u.empleadoId;
+    await this.revisarMismoDia(u.empresaId, empleadoId, input.fechaDesde, input.fechaHasta, {
+      medioDia: input.medioDia,
+      mitad: input.mitad ?? null,
+      horaDesde: input.horaDesde ?? null,
+    }, !porOtra);
 
     // Vacacion o a cuenta de vacacion: el saldo decide si se puede enviar
     // (ADR-022). Los avisos no frenan, pero quedan en auditoria para que
@@ -496,6 +493,42 @@ export class PermisosService {
     }
     // RR.HH. que lo registra por otra persona lee "su", no "tu".
     throw new BadRequestException(persona ? freno : freno.replace(/^Tu /, 'Su ').replace('Falta tu', 'Falta su').replace('Ya pediste', 'Ya tiene pedido'));
+  }
+
+  /**
+   * Otro permiso vigente o en tramite en esas fechas: solo se acepta la otra
+   * mitad del mismo dia (la manana de una cosa y la tarde de otra, 2026-11-20),
+   * y no en un dia corto como el sabado, que ya es medio dia (ADR-129).
+   */
+  private async revisarMismoDia(
+    empresaId: number,
+    empleadoId: number,
+    desde: string,
+    hasta: string,
+    nuevo: { medioDia: boolean; mitad: string | null; horaDesde: string | null },
+    persona: boolean,
+    excluirId?: number,
+  ): Promise<void> {
+    const otros = await this.prisma.client.permiso.findMany({
+      where: {
+        empresaId,
+        empleadoId,
+        ...(excluirId ? { id: { not: excluirId } } : {}),
+        estado: { in: ['solicitado', 'aprobado_jefe', 'aprobado'] },
+        fechaDesde: { lte: fecha(hasta) },
+        fechaHasta: { gte: fecha(desde) },
+      },
+      select: { fechaDesde: true, fechaHasta: true, medioDia: true, mitad: true, horaDesde: true },
+    });
+    if (!otros.length) return;
+    const diaCorto = desde === hasta && nuevo.medioDia ? diaCortoEsMedioDia((await this.reportes.horarioDelDia(empresaId, empleadoId, desde)).bloques) : false;
+    const freno = frenoMismoDia({
+      nuevo: { fechaDesde: desde, fechaHasta: hasta, ...nuevo },
+      otros: otros.map((o) => ({ fechaDesde: iso(o.fechaDesde), fechaHasta: iso(o.fechaHasta), medioDia: o.medioDia, mitad: o.mitad, horaDesde: o.horaDesde })),
+      diaCorto,
+      persona,
+    });
+    if (freno) throw new BadRequestException(freno);
   }
 
   /**
@@ -1702,21 +1735,10 @@ export class PermisosService {
       if (previa.aplica && previa.bloqueos.length > 0) throw new BadRequestException(previa.bloqueos.join(' '));
     }
 
-    // Mover fechas puede pisar otro permiso del mismo empleado.
-    if (despues['fechaDesde'] !== undefined || despues['fechaHasta'] !== undefined) {
-      const solape = await this.prisma.client.permiso.findFirst({
-        where: {
-          id: { not: id },
-          empresaId: u.empresaId,
-          empleadoId: permiso.empleadoId,
-          estado: { in: ['solicitado', 'aprobado_jefe', 'aprobado'] },
-          fechaDesde: { lte: fecha(hasta) },
-          fechaHasta: { gte: fecha(desde) },
-        },
-      });
-      if (solape) {
-        throw new BadRequestException('Esas fechas chocan con otro permiso del empleado');
-      }
+    // Mover fechas o cambiar lo que dura puede pisar otro permiso del mismo empleado
+    // (solo la otra mitad del mismo dia puede ir con otro, 2026-11-20).
+    if (despues['fechaDesde'] !== undefined || despues['fechaHasta'] !== undefined || despues['medioDia'] !== undefined || despues['mitad'] !== undefined || despues['horaDesde'] !== undefined) {
+      await this.revisarMismoDia(u.empresaId, permiso.empleadoId, desde, hasta, duracion, false, id);
     }
 
     const r = await this.prisma.client.permiso.update({

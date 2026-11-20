@@ -281,7 +281,7 @@ export class FichaAsistencia {
       nota = `Asueto · ${dia.asueto.detalle ?? dia.asueto.nombre}`;
     } else if (dia.permiso && !conMarcas) {
       tipo = 'permiso';
-      nota = this.etiquetaPermiso(dia);
+      nota = this.notaPermiso(dia);
     } else if (!dia.laborable && !conMarcas) {
       tipo = 'libre';
       nota = 'Libre';
@@ -291,7 +291,7 @@ export class FichaAsistencia {
     } else if (dia.revisar) {
       tipo = 'revisar';
       nota = 'Para revisar';
-    } else if (dia.permiso) nota = this.etiquetaPermiso(dia);
+    } else if (dia.permiso) nota = this.notaPermiso(dia);
     else if (dia.permisoParcial) nota = this.notaParcial(dia);
     else if (dia.feriadoNombre) nota = `Feriado trabajado · ${dia.feriadoNombre}`;
     else if (dia.asueto) nota = dia.asueto.diaCompleto ? `Asueto trabajado · ${dia.asueto.detalle ?? dia.asueto.nombre}` : `Asueto de ${dia.asueto.horaDesde} a ${dia.asueto.horaHasta} · ${dia.asueto.detalle ?? dia.asueto.nombre}`;
@@ -353,6 +353,13 @@ export class FichaAsistencia {
     if (!p) return '';
     const cuanto = p.mitad ? `medio día por la ${p.mitad === 'manana' ? 'mañana' : 'tarde'}` : `de ${p.desde} a ${p.hasta}`;
     return `${this.etiquetaPermiso(dia)} · ${cuanto}`;
+  }
+
+  /** El permiso del día entero, o las dos mitades: "Medio día de cumpleaños por la mañana · Permiso con goce por la tarde". */
+  notaPermiso(dia: DiaReporteDto): string {
+    const otro = dia.permisoOtro;
+    if (!otro) return this.etiquetaPermiso(dia);
+    return `${this.etiquetaPermiso(dia)} por la mañana · ${this.etiquetaPermiso({ permisoTipo: otro.tipo })} por la tarde`;
   }
 
   /** "Vacacion", "Permiso con goce de haber", "Licencia medica"… y "Permiso · Otro" cuando el tipo no lo dice. */

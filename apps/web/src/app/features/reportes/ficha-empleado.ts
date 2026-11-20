@@ -226,7 +226,10 @@ export class FichaEmpleado {
 
   /** Nombre legible del permiso que cubre el dia (para la etiqueta de la ficha). */
   etiquetaPermiso(dia: DiaReporteDto): string {
-    return TIPO_LABEL[dia.permisoTipo ?? ''] ?? 'Permiso aprobado';
+    const t = TIPO_LABEL[dia.permisoTipo ?? ''] ?? 'Permiso aprobado';
+    // La mañana de una cosa y la tarde de otra (2026-11-20).
+    if (dia.permisoOtro) return `${t} por la mañana · ${TIPO_LABEL[dia.permisoOtro.tipo] ?? 'Permiso aprobado'} por la tarde`;
+    return t;
   }
 
   /** Hay marcas pero el dia no tiene horario definido: no se puede repartirlas. */

@@ -90,6 +90,8 @@ export interface DiaReporteDto {
   permiso: boolean;
   permisoTipo: string | null;
   permisoId: number | null;
+  /** La otra mitad del día (2026-11-20): `permisoTipo` es el de la mañana y esto, el de la tarde. */
+  permisoOtro?: { tipo: string; id: number } | null;
   /**
    * Medio día o permiso por horas (ADR-096): el día sigue laborable (`permiso` en false) y esto
    * es lo que cubre. `cubreLaEntrada`: empieza con la jornada.
