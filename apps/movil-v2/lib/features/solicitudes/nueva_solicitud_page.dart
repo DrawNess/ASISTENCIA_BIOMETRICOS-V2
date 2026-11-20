@@ -106,6 +106,23 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
     return b.map((x) => '${texto(x['inicio'])} a ${texto(x['fin'])}').join(' y ');
   }
 
+  /// Un dia de hasta 5 horas (el sabado, 08:40 a 13:00) ya es medio dia: el medio dia lo cubre
+  /// entero y no se elige la mañana o la tarde (como el motor, 2026-11-20). El horario entero, o null.
+  String? get _diaCortoEntero {
+    final b = lista(_horario?['bloques']);
+    if (b.isEmpty || texto(_horario?['fecha']) != _desde) return null;
+    int min(String h) => int.parse(h.substring(0, 2)) * 60 + int.parse(h.substring(3, 5));
+    var total = 0;
+    for (final x in b) {
+      final d = min(texto(x['fin']) ?? '00:00') - min(texto(x['inicio']) ?? '00:00');
+      total += d > 0 ? d : d + 1440;
+    }
+    return total <= 300 ? '${texto(b.first['inicio'])} a ${texto(b.last['fin'])}' : null;
+  }
+
+  /// La mitad que se manda: en un dia corto, la mañana (cubre el dia entero).
+  String get _mitadEfectiva => _diaCortoEntero != null ? 'manana' : _mitad;
+
   /// La mañana es el primer bloque y la tarde, del segundo al final (como el motor de la API).
   String? _horasDeMitad(String mitad) {
     final b = lista(_horario?['bloques']);
@@ -307,7 +324,7 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
         return (filas: filas, error: error, ok: error == null);
       }
       final n = _medio ? 0.5 : habiles(_desde!, hasta, noLaborables: _noLaborables).toDouble();
-      final mitad = _mitad == 'manana' ? 'por la mañana' : 'por la tarde';
+      final mitad = _mitadEfectiva == 'manana' ? 'por la mañana' : 'por la tarde';
       filas.add(('Fechas', _medio ? '${diaCorto(_desde!)} · medio día $mitad' : (_desde == hasta ? diaCorto(_desde!) : '${diaCorto(_desde!)} – ${diaCorto(hasta)}')));
       filas.add(('Días hábiles', dias(_previa?.aplica == true ? _previa!.diasHabiles : n)));
       if (_tipo == 'vacacion') {
@@ -379,7 +396,7 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
           'fechaHasta': _hasta ?? _desde,
           'medioDia': _medio,
           // Lo que dura (ADR-096): la mitad del medio dia, o las horas.
-          if (_medio) 'mitad': _mitad,
+          if (_medio) 'mitad': _mitadEfectiva,
           if (_porHoras) 'horaDesde': _saleTexto,
           if (_porHoras) 'horaHasta': _vuelveTexto,
           'motivo': _motivo.text.trim().isEmpty ? (_tipo == 'vacacion' ? 'Vacaciones' : _esCumple ? 'Mi medio día de cumpleaños' : _motivo.text.trim()) : _motivo.text.trim(),
@@ -733,7 +750,10 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
             },
           ),
         ),
-        if (_medio) ...[
+        if (_medio && _diaCortoEntero != null) ...[
+          const SizedBox(height: 10),
+          Text('Ese día tu horario ya es de medio día: el permiso lo cubre entero, ${_diaCortoEntero!}.', style: AppText.pie.copyWith(fontWeight: FontWeight.w600)),
+        ] else if (_medio) ...[
           const SizedBox(height: 10),
           Segmentado(
             opciones: const ['Por la mañana', 'Por la tarde'],

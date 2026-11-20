@@ -6228,3 +6228,22 @@ opción más de la integración, y que sin integración siga rigiendo lo de la a
   - Se decidió dejarla en medio día. La fila «Asueto por cumpleaños» del catálogo del ERP cita
     «DS Nº 4708 de 01/05/2022, Art. 2 I c (licencia por cumpleaños) · Reglamento Interno Art. 21 III b».
   - La ley no usa la palabra «onomástico».
+
+## ADR-129 · El medio día de un sábado es el sábado entero (2026-11-20)
+
+**Decisión del usuario:** «Los sábados es completo, no es medio día… Debería ser hasta 1. Lo mismo con
+permisos.» El sábado (08:40 a 13:00) ya es media jornada; antes se partía por la mitad (08:40 a 10:50 y
+10:50 a 13:00).
+
+- **Regla:** un día de **hasta 5 horas** de horario ya es medio día. El medio día lo cubre entero, sea
+  la mañana o la tarde, y no se elige la mitad. En producción los turnos cortos son de 3 h 50 y 4 h 20
+  (sábados); todos los demás tienen 8 h 50 o más, así que solo cambian los sábados.
+- Vale para todo medio día: el de cumpleaños, los permisos y las licencias.
+- **Motor** (`libs/domain/src/motor/permiso-parcial.ts`): `MEDIO_DIA_DIA_CORTO_MIN = 300` y
+  `diaCortoEsMedioDia()`. `ventanaMedioDia()` devuelve el día entero; sin nada que esperar, el reporte
+  lo trata como día con permiso: no hay falta ni atraso y suma 0,5 días.
+- **Web y celular:** en ese día no aparece «Por la mañana / Por la tarde»; dice que el horario ya es de
+  medio día y que el permiso lo cubre entero (con las horas). Se manda como la mañana.
+- **Sigue igual:** el medio día vale 0,5 días en el saldo, en los descuentos y en el ERP (`half_day`).
+- **Hacia atrás:** el reporte se recalcula, así que el medio día ya aprobado en un sábado (en producción,
+  una vacación del sábado por la mañana) pasa a cubrir el sábado entero.

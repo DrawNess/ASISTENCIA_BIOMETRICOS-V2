@@ -418,10 +418,12 @@
                       </button>
                     }
                   </div>
-                } @else {
+                } @else if (!diaCortoEntero()) {
                   <span class="pn-ayuda">¿La mañana o la tarde?</span>
                 }
-                @if (duracion() === 'medio') {
+                @if (duracion() === 'medio' && diaCortoEntero(); as h) {
+                  <span class="pn-ayuda">Ese día {{ p?.yo === false ? 'su' : 'tu' }} horario ya es de medio día: el permiso lo cubre entero, <strong>{{ h }}</strong>.</span>
+                } @else if (duracion() === 'medio') {
                   <div class="pn-seg pn-seg-dos" role="radiogroup" aria-label="Qué mitad del día">
                     @for (m of mitades(); track m.value) {
                       <button type="button" role="radio" [attr.aria-checked]="valor().mitad === m.value" (click)="elegirMitad(m.value)">

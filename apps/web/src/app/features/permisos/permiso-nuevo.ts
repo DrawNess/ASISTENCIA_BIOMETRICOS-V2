@@ -314,6 +314,17 @@ export class PermisoNuevo implements OnInit {
     return h?.bloques.length ? h.bloques.map((b) => `${b.inicio} a ${b.fin}`).join(' y ') : null;
   });
 
+  /**
+   * Un día de hasta 5 horas (el sábado, 08:40 a 13:00) ya es medio día: el medio día lo cubre
+   * entero y no se elige la mañana o la tarde (como el motor, 2026-11-20). El horario entero, o null.
+   */
+  readonly diaCortoEntero = computed(() => {
+    const b = this.horarioDia()?.bloques ?? [];
+    if (!b.length || this.horarioDia()?.fecha !== this.elegidos()?.desde) return null;
+    const total = b.reduce((s, x) => s + duracionMin(x.inicio, x.fin), 0);
+    return total <= 300 ? `${b[0]!.inicio} a ${b[b.length - 1]!.fin}` : null;
+  });
+
   /** Las dos mitades con sus horas: la mañana es el primer bloque y la tarde, del segundo al final (como el motor). */
   readonly mitades = computed(() => {
     const b = this.horarioDia()?.bloques ?? [];
@@ -603,7 +614,7 @@ export class PermisoNuevo implements OnInit {
       const d = this.duracion();
       const texto = textoDuracion({
         medioDia: d === 'medio',
-        mitad: v.mitad,
+        mitad: this.diaCortoEntero() ? 'manana' : v.mitad,
         horaDesde: d === 'horas' ? v.horaDesde : null,
         horaHasta: d === 'horas' ? v.horaHasta : null,
       });
@@ -1011,7 +1022,8 @@ export class PermisoNuevo implements OnInit {
         fechaHasta: iso(hasta),
         // Lo que dura (ADR-096): medio día con su mitad, o unas horas.
         medioDia: this.duracion() === 'medio',
-        ...(this.duracion() === 'medio' ? { mitad: v.mitad } : {}),
+        // En un día corto (el sábado) el medio día es el día entero: va como la mañana.
+        ...(this.duracion() === 'medio' ? { mitad: this.diaCortoEntero() ? 'manana' : v.mitad } : {}),
         ...(this.duracion() === 'horas' ? { horaDesde: v.horaDesde, horaHasta: v.horaHasta } : {}),
         motivo: v.motivo.trim(),
         ...(v.tipo === 'permiso' && this.pista() ? { pista: this.pista() } : {}),
@@ -1133,6 +1145,13 @@ export class PermisoNuevo implements OnInit {
 
 function bs(n: number): string {
   return `Bs ${n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** Los minutos de un bloque ('HH:MM'); si termina antes de empezar, cruza la medianoche. */
+function duracionMin(inicio: string, fin: string): number {
+  const min = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+  const d = min(fin) - min(inicio);
+  return d > 0 ? d : d + 1440;
 }
 
 /** La mitad de un bloque ('HH:MM'), como la parte el motor para el medio día de un solo bloque. */

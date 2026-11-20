@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   calcularDia,
+  diaCortoEsMedioDia,
   eventosConPermiso,
   eventosDeBloques,
   minutosCubiertos,
@@ -58,11 +59,27 @@ describe('ventanas del permiso (ADR-096)', () => {
     expect(ventanaMedioDia(OFICINA, 'tarde')).toEqual({ desdeMin: 840, hastaMin: 1110 });
   });
 
-  it('medio dia con un solo bloque: su mitad', () => {
-    const sabado: Bloque[] = [{ inicio: '08:40', fin: '13:00' }];
-    expect(ventanaMedioDia(sabado, 'manana')).toEqual({ desdeMin: 520, hastaMin: 650 });
-    expect(ventanaMedioDia(sabado, 'tarde')).toEqual({ desdeMin: 650, hastaMin: 780 });
+  it('medio dia con un solo bloque largo: su mitad', () => {
+    const corrido: Bloque[] = [{ inicio: '08:40', fin: '18:30' }];
+    expect(ventanaMedioDia(corrido, 'manana')).toEqual({ desdeMin: 520, hastaMin: 815 });
+    expect(ventanaMedioDia(corrido, 'tarde')).toEqual({ desdeMin: 815, hastaMin: 1110 });
     expect(ventanaMedioDia([], 'tarde')).toBeNull();
+  });
+
+  it('el sabado (hasta 5 horas) ya es medio dia: lo cubre entero, sea la manana o la tarde', () => {
+    const sabado: Bloque[] = [{ inicio: '08:40', fin: '13:00' }];
+    expect(diaCortoEsMedioDia(sabado)).toBe(true);
+    expect(diaCortoEsMedioDia([{ inicio: '09:10', fin: '13:00' }])).toBe(true);
+    expect(diaCortoEsMedioDia(OFICINA)).toBe(false);
+    expect(diaCortoEsMedioDia([])).toBe(false);
+    expect(ventanaMedioDia(sabado, 'manana')).toEqual({ desdeMin: 520, hastaMin: 780 });
+    expect(ventanaMedioDia(sabado, 'tarde')).toEqual({ desdeMin: 520, hastaMin: 780 });
+    // No queda nada que esperar: el reporte lo trata como dia con permiso, que vale 0,5 y no es falta.
+    expect(eventosConPermiso(sabado, ventanaMedioDia(sabado, 'manana')!, REGLAS)).toEqual([]);
+    const dia = calcularDia({ eventos: eventosDeBloques(sabado, REGLAS), laborable: true, feriado: false, permiso: true, marcas: [], reglas: REGLAS });
+    const r = resumirPeriodo([{ ...dia, permiso: true, permisoDias: 0.5 }]);
+    expect(r.faltas).toBe(0);
+    expect(r.permisosDias).toBe(0.5);
   });
 
   it('los minutos que cubre son los del horario, sin el almuerzo', () => {

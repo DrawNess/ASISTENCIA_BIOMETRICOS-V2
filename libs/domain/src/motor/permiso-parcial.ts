@@ -17,14 +17,30 @@ export interface VentanaPermiso {
 }
 
 /**
+ * Un dia de hasta 5 horas (el sabado, 08:40 a 13:00) ya es medio dia: el
+ * medio dia lo cubre entero y no se parte en manana y tarde (decision del
+ * usuario del 2026-11-20). Los dias normales tienen 8 horas o mas.
+ */
+export const MEDIO_DIA_DIA_CORTO_MIN = 300;
+
+/** Si el dia es corto (hasta 5 horas de horario): su medio dia es el dia entero. */
+export function diaCortoEsMedioDia(bloques: Bloque[]): boolean {
+  const tramos = tramosDeBloques(bloques);
+  if (!tramos.length) return false;
+  return tramos.reduce((s, t) => s + (t.fin - t.inicio), 0) <= MEDIO_DIA_DIA_CORTO_MIN;
+}
+
+/**
  * La ventana de un medio dia segun los bloques de ese dia: la manana es el
  * primer bloque y la tarde, del segundo al final. Con un solo bloque, su mitad.
+ * En un dia corto (el sabado), el dia entero, sea la manana o la tarde.
  */
 export function ventanaMedioDia(bloques: Bloque[], mitad: MitadDia): VentanaPermiso | null {
   const tramos = tramosDeBloques(bloques);
   const primero = tramos[0];
   const ultimo = tramos[tramos.length - 1];
   if (!primero || !ultimo) return null;
+  if (diaCortoEsMedioDia(bloques)) return { desdeMin: primero.inicio, hastaMin: ultimo.fin };
   if (tramos.length === 1) {
     const medio = Math.round((primero.inicio + primero.fin) / 2);
     return mitad === 'manana'
