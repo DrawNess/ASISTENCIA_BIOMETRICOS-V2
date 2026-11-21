@@ -112,6 +112,26 @@ describe('catalogoDelOrganigrama', () => {
     expect(c.find((x) => x.nombre === 'Líder de Innovación')!).toMatchObject({ relacion: 'staff', nivel: null });
   });
 
+  it('ultima palabra y visto bueno previo de los vinculos', () => {
+    const c = catalogoDelOrganigrama(
+      [
+        p('jc', 'Jefe Comercial', null, { final_say: true }),
+        p('eo-scz', 'Encargado Operativo de Sucursal — SCZ', 'jc'),
+        p('eo-cb', 'Encargado Operativo de Sucursal — CBBA', 'jc'),
+        p('caj-scz', 'Cajero — SCZ', 'jc'),
+        p('caj-cb', 'Cajero — CBBA', 'jc'),
+      ],
+      [
+        { from: 'eo-scz', to: 'caj-scz', prior_approval: true },
+        { from: 'eo-cb', to: 'caj-cb', prior_approval: true },
+        { from: 'jc', to: 'eo-scz', prior_approval: false },
+      ],
+    );
+    expect(c.find((x) => x.nombre === 'Jefe Comercial')!.ultimaPalabra).toBe(true);
+    expect(c.find((x) => x.nombre === 'Cajero')!.vistoBuenoDe).toBe('Encargado Operativo de Sucursal');
+    expect(c.find((x) => x.nombre === 'Encargado Operativo de Sucursal')!.vistoBuenoDe).toBeNull();
+  });
+
   it('niveles y relaciones del ERP', () => {
     expect(nivelDelErp('Gobierno')).toBe('gobierno');
     expect(nivelDelErp('Nivel 4 · Operativo de coordinación')).toBe('coordinacion');

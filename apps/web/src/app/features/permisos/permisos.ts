@@ -82,7 +82,7 @@ export interface PermisoDto {
   /** Por donde llega el jefe que aprueba (el cargo de arriba, o la jefatura del area). */
   aprobadorVia?: string | null;
   /** Con varios cargos aprueban los jefes de todos (ADR-131): quién ya aprobó y quién falta. */
-  gruposAprobacion?: Array<{ cargo: string | null; via: string; nombres: string; porId: number | null; en: string | null }>;
+  gruposAprobacion?: Array<{ cargo: string | null; via: string; nombres: string; porId: number | null; en: string | null; final?: boolean; observacion?: string | null }>;
   vistoBuenoEn?: string | null;
   vistoBueno?: 'pendiente' | 'dado' | 'negado' | null;
   aprobadoJefeEn: string | null;
@@ -722,6 +722,12 @@ export class Permisos implements OnInit {
     }
   }
 
+  /** La observacion que acompaña el ok de cada jefe, por permiso (ADR-131, fase 4). */
+  readonly observacionOk = signal<Record<number, string>>({});
+  ponerObservacion(id: number, texto: string): void {
+    this.observacionOk.update((o) => ({ ...o, [id]: texto }));
+  }
+
   async aprobar(p: PermisoDto, e?: Event): Promise<void> {
     e?.stopPropagation();
     const c = this.califica(p) ? this.calificacion() : null;
@@ -739,8 +745,9 @@ export class Permisos implements OnInit {
         await this.api.post(`/permisos/${p.id}/registrar`, { hojaFirmada: this.hojaFirmada() });
         this.toast.add({ severity: 'success', summary: 'Registrado', detail: p.empleado.nombre });
       } else {
-        await this.api.post(`/permisos/${p.id}/aprobar`, {});
-        this.toast.add({ severity: 'success', summary: 'Aprobado', detail: p.empleado.nombre });
+        const observacion = this.observacionOk()[p.id]?.trim();
+        await this.api.post(`/permisos/${p.id}/aprobar`, observacion ? { observacion } : {});
+        this.toast.add({ severity: 'success', summary: (p.gruposAprobacion?.length ?? 0) > 1 ? 'Tu ok quedó anotado' : 'Aprobado', detail: p.empleado.nombre });
       }
       await this.cargar();
     } catch (err) {

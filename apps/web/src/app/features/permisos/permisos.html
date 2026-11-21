@@ -240,8 +240,11 @@
                     @for (g of p.gruposAprobacion; track $index) {
                       <span class="pm-muted pm-linea">
                         <i class="pi" [class.pi-check]="g.porId" [class.pi-clock]="!g.porId"></i>
-                        {{ g.via }}{{ g.cargo ? ' (por su cargo ' + g.cargo + ')' : '' }}: {{ g.porId ? 'aprobó' : 'coordina el reemplazo y aprueba' }}
+                        {{ g.via }}{{ g.cargo ? ' (por su cargo ' + g.cargo + ')' : '' }}{{ g.final ? ', decide' : '' }}: {{ g.porId ? (g.final ? 'aprobó' : 'dio su ok') : (g.final ? 'decide' : 'coordina el reemplazo y da su ok') }}{{ g.observacion ? ' · «' + g.observacion + '»' : '' }}
                       </span>
+                    }
+                    @if (p.estado === 'solicitado') {
+                      <input pInputText class="pm-linea" placeholder="Observación con tu ok (opcional)" [ngModel]="observacionOk()[p.id] ?? ''" (ngModelChange)="ponerObservacion(p.id, $event)" (click)="$event.stopPropagation()" />
                     }
                   }
                 </div>

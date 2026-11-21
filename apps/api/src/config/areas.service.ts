@@ -50,6 +50,8 @@ export interface CargoDef {
    * "notificado propio" de la matriz, ADR-099): Cajero → Jefe de Operaciones.
    */
   avisarA: string[];
+  /** Entre los jefes de alguien con varios cargos, este decide (ADR-131, fase 4; `final_say` del ERP). */
+  ultimaPalabra?: boolean;
 }
 
 export interface PersonaCadena {
@@ -96,6 +98,8 @@ export interface GrupoAprobacion {
   via: string;
   usuarioIds: number[];
   nombres: string;
+  /** Este grupo tiene la ultima palabra: decide (y es el unico que rechaza); los demas dan su ok. */
+  final: boolean;
 }
 
 /** Quien da el visto bueno antes del jefe (ADR-097). */
@@ -422,9 +426,12 @@ export class AreasService {
       if (!a) continue;
       const firma = [...a.usuarioIds].sort((x, y) => x - y).join(',');
       if (salida.some((g) => [...g.usuarioIds].sort((x, y) => x - y).join(',') === firma)) continue;
-      salida.push({ cargo, via: a.etiqueta, usuarioIds: a.usuarioIds, nombres: nombresDe(a.personas) });
+      const final = a.via.tipo === 'cargo' && !!ctx.porClave.get(clave(a.via.nombre))?.ultimaPalabra;
+      salida.push({ cargo, via: a.etiqueta, usuarioIds: a.usuarioIds, nombres: nombresDe(a.personas), final });
     }
-    return salida;
+    // El que tiene la ultima palabra va al final; los demas, en el orden de sus cargos.
+    if (salida.length < 2) return salida.map((g) => ({ ...g, final: false }));
+    return [...salida.filter((g) => !g.final), ...salida.filter((g) => g.final)];
   }
 
   async gruposDeAprobacion(empresaId: number, empleadoId: number, solicitanteUsuarioId: number | null): Promise<GrupoAprobacion[]> {
@@ -1030,6 +1037,7 @@ export class AreasService {
           suplentes?: unknown;
           vistoBuenoDe?: unknown;
           avisarA?: unknown;
+          ultimaPalabra?: unknown;
         };
         if (!c.nombre.trim()) return [];
         return [
@@ -1047,6 +1055,7 @@ export class AreasService {
               : [],
             vistoBuenoDe: typeof c.vistoBuenoDe === 'string' && c.vistoBuenoDe.trim() ? c.vistoBuenoDe.trim() : null,
             avisarA: Array.isArray(c.avisarA) ? c.avisarA.filter((n): n is string => typeof n === 'string' && !!n.trim()) : [],
+            ultimaPalabra: c.ultimaPalabra === true,
           },
         ];
       }
@@ -1077,6 +1086,7 @@ export class AreasService {
       areaNombre: c.areaId !== null ? (nombre.get(c.areaId) ?? null) : null,
       suplentesNombres: c.suplentes.map((id) => usuario.get(id) ?? `usuario ${id}`),
       deErp: origen.erp,
+      vistoBuenoDelErp: origen.vistoBueno,
     }));
   }
 
@@ -1086,10 +1096,10 @@ export class AreasService {
    * jefatura se cambian alla; en la app quedan los suplentes, el visto bueno y
    * a quien se avisa.
    */
-  async origenCargos(empresaId: number): Promise<{ erp: boolean; version: string | null }> {
+  async origenCargos(empresaId: number): Promise<{ erp: boolean; version: string | null; vistoBueno: boolean }> {
     const fila = await this.prisma.client.ajuste.findUnique({ where: { empresaId_clave: { empresaId, clave: 'cargos' } } });
-    const o = (fila?.valor as { origen?: { erp?: unknown; version?: unknown } } | null)?.origen;
-    return { erp: o?.erp === true, version: typeof o?.version === 'string' ? o.version : null };
+    const o = (fila?.valor as { origen?: { erp?: unknown; version?: unknown; vistoBueno?: unknown } } | null)?.origen;
+    return { erp: o?.erp === true, version: typeof o?.version === 'string' ? o.version : null, vistoBueno: o?.vistoBueno === true };
   }
 
   /**
@@ -1102,6 +1112,8 @@ export class AreasService {
     organigrama: CargoDelOrganigrama[],
     version: string,
     actorId: number | null,
+    /** El ERP publica los vinculos de visto bueno: el visto bueno tambien viene de alla. */
+    vistoBuenoDelErp = false,
   ): Promise<{ agregados: string[]; quitados: string[]; cambiados: string[] } | null> {
     // Un organigrama vacio es un error del ERP, no «no hay cargos»: no se borra nada.
     if (!organigrama.length) return null;
@@ -1127,19 +1139,20 @@ export class AreasService {
         nivel: nivelOrganizacional(c.nivel),
         relacion: c.relacion,
         suplentes: previo?.suplentes ?? [],
-        vistoBuenoDe: previo?.vistoBuenoDe ?? null,
+        vistoBuenoDe: vistoBuenoDelErp ? c.vistoBuenoDe : (previo?.vistoBuenoDe ?? null),
         avisarA: previo?.avisarA ?? [],
+        ultimaPalabra: c.ultimaPalabra,
       };
     });
-    const firma = (c: CargoDef) => JSON.stringify([c.areaId, c.jefatura, c.reportaA, c.nivel, c.relacion]);
+    const firma = (c: CargoDef) => JSON.stringify([c.areaId, c.jefatura, c.reportaA, c.nivel, c.relacion, c.vistoBuenoDe, !!c.ultimaPalabra]);
     const antes = new Map(actual.map((c) => [c.nombre, c]));
     const despues = new Map(nueva.map((c) => [c.nombre, c]));
     const agregados = nueva.filter((c) => !antes.has(c.nombre)).map((c) => c.nombre);
     const quitados = actual.filter((c) => !despues.has(c.nombre)).map((c) => c.nombre);
     const cambiados = nueva.filter((c) => antes.has(c.nombre) && firma(antes.get(c.nombre)!) !== firma(c)).map((c) => c.nombre);
     const mismoOrden = actual.map((c) => c.nombre).join('|') === nueva.map((c) => c.nombre).join('|');
-    if (!agregados.length && !quitados.length && !cambiados.length && mismoOrden && origen.erp && origen.version === version) return null;
-    await this.guardarCargos(empresaId, nueva, { desdeErp: { version } });
+    if (!agregados.length && !quitados.length && !cambiados.length && mismoOrden && origen.erp && origen.version === version && origen.vistoBueno === vistoBuenoDelErp) return null;
+    await this.guardarCargos(empresaId, nueva, { desdeErp: { version, vistoBueno: vistoBuenoDelErp } });
     await db.auditoria.create({
       data: {
         empresaId,
@@ -1167,11 +1180,12 @@ export class AreasService {
           suplentes?: number[] | null;
           vistoBuenoDe?: string | null;
           avisarA?: string[] | null;
+          ultimaPalabra?: boolean;
         }
     >,
-    opciones: { desdeErp?: { version: string } } = {},
+    opciones: { desdeErp?: { version: string; vistoBueno: boolean } } = {},
   ): Promise<CargoDef[]> {
-    const origen = opciones.desdeErp ? { erp: true, version: opciones.desdeErp.version } : await this.origenCargos(empresaId);
+    const origen = opciones.desdeErp ? { erp: true, ...opciones.desdeErp } : await this.origenCargos(empresaId);
     if (!opciones.desdeErp && origen.erp) {
       // Con el catalogo del ERP, desde la app solo se cambia lo que es de la app:
       // suplentes, visto bueno y a quien se avisa. Lo demas queda como vino del ERP.
@@ -1184,7 +1198,7 @@ export class AreasService {
           ? {
               ...c,
               suplentes: p.suplentes ?? c.suplentes,
-              vistoBuenoDe: p.vistoBuenoDe !== undefined ? p.vistoBuenoDe : c.vistoBuenoDe,
+              vistoBuenoDe: !origen.vistoBueno && p.vistoBuenoDe !== undefined ? p.vistoBuenoDe : c.vistoBuenoDe,
               avisarA: p.avisarA ?? c.avisarA,
             }
           : c;
@@ -1217,6 +1231,7 @@ export class AreasService {
         suplentes: [...new Set((c.suplentes ?? []).filter((id) => usuariosActivos.has(id)))],
         vistoBuenoDe: typeof c.vistoBuenoDe === 'string' && c.vistoBuenoDe.trim() ? c.vistoBuenoDe.trim() : null,
         avisarA: (c.avisarA ?? []).map((n) => n.trim()).filter(Boolean),
+        ultimaPalabra: c.ultimaPalabra === true,
       });
     }
     // "Reporta a" apunta a un cargo del catalogo (con su nombre canonico), nunca

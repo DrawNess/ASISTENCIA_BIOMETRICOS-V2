@@ -62,6 +62,15 @@ export interface PuestoCanal {
   employees: string[];
   is_head: boolean;
   heads_area: boolean;
+  /** Tiene la ultima palabra entre los jefes de una persona con varios cargos (hoy, Jefe Comercial). */
+  final_say: boolean;
+}
+
+/** Un vinculo del organigrama: `prior_approval` = el puesto `from` da el visto bueno previo al `to`. */
+export interface VinculoCanal {
+  from: string;
+  to: string;
+  prior_approval: boolean;
 }
 
 export interface UnidadCanal {
@@ -76,6 +85,7 @@ export interface CanalPersonas {
   people: PersonaCanal[];
   positions: PuestoCanal[];
   units: UnidadCanal[];
+  links: VinculoCanal[];
 }
 
 const texto = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
@@ -176,6 +186,7 @@ export function leerCanalPersonas(r: unknown): CanalPersonas | 'sin_cambios' {
         employees: lista(p.employees).map(texto).filter((t): t is string => !!t),
         is_head: p.is_head === true || p.is_head === 1,
         heads_area: p.heads_area === true || p.heads_area === 1,
+        final_say: p.final_say === true || p.final_say === 1,
       },
     ];
   });
@@ -185,7 +196,14 @@ export function leerCanalPersonas(r: unknown): CanalPersonas | 'sin_cambios' {
     if (!u || !id) return [];
     return [{ id, label: texto(u.label) ?? id, active: u.active !== false && u.active !== 0 }];
   });
-  return { version, company: texto(o.company), people, positions, units };
+  const links = lista(o.links).flatMap((x): VinculoCanal[] => {
+    const l = objeto(x);
+    const from = texto(l?.from);
+    const to = texto(l?.to);
+    if (!l || !from || !to) return [];
+    return [{ from, to, prior_approval: l.prior_approval === true || l.prior_approval === 1 }];
+  });
+  return { version, company: texto(o.company), people, positions, units, links };
 }
 
 /** El carnet como lo muestra la app: «9998242-1A LP». null si no tiene numero. */
@@ -251,6 +269,10 @@ export interface CargoDelOrganigrama {
   /** Clave del nivel de la app (gobierno, gerencia, estrategico, tactico, coordinacion, operativo_ejecucion). */
   nivel: string | null;
   relacion: 'jerarquica' | 'staff' | 'externa';
+  /** Entre los jefes de alguien con varios cargos, este decide (`final_say`). */
+  ultimaPalabra: boolean;
+  /** El cargo que le da el visto bueno previo (links con `prior_approval`); null = ninguno. */
+  vistoBuenoDe: string | null;
 }
 
 const NIVEL_POR_NUMERO: Record<string, string> = {
@@ -283,9 +305,19 @@ export function relacionDelErp(relation: string | null): CargoDelOrganigrama['re
  * cadena por puesto, de la segunda etapa, queda exacto) y es jefatura si
  * alguno de sus puestos encabeza el area.
  */
-export function catalogoDelOrganigrama(puestos: PuestoCanal[]): CargoDelOrganigrama[] {
+export function catalogoDelOrganigrama(puestos: PuestoCanal[], vinculos: VinculoCanal[] = []): CargoDelOrganigrama[] {
   const base = (p: PuestoCanal) => p.title_base ?? p.title;
   const porId = new Map(puestos.map((p) => [p.id, p]));
+  // El visto bueno previo de cada cargo: el cargo que mas se repite entre sus vinculos.
+  const vistoBueno = new Map<string, Map<string, number>>();
+  for (const l of vinculos) {
+    const de = porId.get(l.from);
+    const a = porId.get(l.to);
+    if (!l.prior_approval || !de || !a || base(de) === base(a)) continue;
+    const votos = vistoBueno.get(base(a)) ?? new Map<string, number>();
+    votos.set(base(de), (votos.get(base(de)) ?? 0) + 1);
+    vistoBueno.set(base(a), votos);
+  }
   const grupos = new Map<string, PuestoCanal[]>();
   for (const p of puestos) {
     const k = base(p);
@@ -313,6 +345,8 @@ export function catalogoDelOrganigrama(puestos: PuestoCanal[]): CargoDelOrganigr
       reportaA,
       nivel: nivelDelErp(primero.level),
       relacion: relacionDelErp(primero.relation),
+      ultimaPalabra: ps.some((p) => p.final_say),
+      vistoBuenoDe: [...(vistoBueno.get(nombre) ?? new Map<string, number>()).entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? null,
     };
   });
 }

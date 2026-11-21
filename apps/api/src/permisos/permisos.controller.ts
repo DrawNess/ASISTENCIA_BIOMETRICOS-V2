@@ -54,6 +54,8 @@ const solicitudSchema = z.object({
 const aprobacionSchema = z.object({
   /** RRHH, al aprobar un permiso sin calificar, elige el tipo (ADR-063). */
   calificacion: z.enum(CALIFICACIONES).optional(),
+  /** El ok de un jefe de otro cargo puede llevar una observacion (ADR-131, fase 4). */
+  observacion: z.string().trim().max(500).optional(),
 });
 
 /** RRHH registra (ADR-099): con la hoja firmada que envio el solicitante, o la de papel. */
@@ -276,7 +278,7 @@ export class PermisosController {
   aprobar(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
     const r = aprobacionSchema.safeParse(body ?? {});
     if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
-    return this.permisos.aprobar(u, id, r.data.calificacion);
+    return this.permisos.aprobar(u, id, r.data.calificacion, r.data.observacion);
   }
 
   /** RRHH confirma lo que aprobo el jefe, y lo califica si hace falta (ADR-100). */

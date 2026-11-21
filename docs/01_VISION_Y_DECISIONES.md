@@ -6324,9 +6324,18 @@ edita. Lo que es de la app (sede donde marca, pin, horario, cuenta y rol) no via
   Probado en 8083 con Gonzalo Limachi (Encargado de Producción + Asesor Comercial Mostrador): visto
   bueno de Marian, Jefe de Operaciones aprueba su parte (sigue «solicitado»), Jefe Comercial aprueba
   y queda aprobado; la prueba se borró.
-- **Pendiente de la fase 4:** la regla de la «última palabra» del Jefe Comercial (el usuario la está
-  definiendo con la sesión ERP), copiar el visto bueno de `links`, y la hoja para que el Encargado
-  Operativo imprima la de sus coordinados (`coordinates`).
+- **Reglas del usuario del 2026-11-21** (relevadas por la sesión ERP): los jefes de todos sus cargos
+  reciben la solicitud **a la vez** y cada uno da su **ok, con una observación** si quiere. Si uno de esos
+  jefes es un puesto con la **última palabra** (`final_say` del ERP; hoy el Jefe Comercial), su grupo va
+  al final, decide y es el único que puede rechazar; los demás solo dan su ok. Sin ese puesto, todos
+  coordinan (cualquiera puede rechazar). El Jefe Comercial entra solo si la persona tiene un cargo que
+  sube a él. Rige en todo lugar, no solo en sucursales.
+- **Visto bueno desde el ERP:** con los vínculos `prior_approval` del organigrama, el visto bueno de cada
+  cargo se copia del ERP (el cargo que más se repite) y queda con candado en la app; en 8083 sumó
+  «Asesor Comercial Digital ← Encargado Operativo de Sucursal».
+- **Pendiente de la fase 4:** probar la última palabra cuando el ERP de pruebas publique `final_say`, y la
+  hoja para que el Encargado Operativo imprima la de sus coordinados (`coordinates`), que espera las
+  respuestas del usuario.
 - **Siguen:** fase 4 (resto), varios cargos por persona (`other_positions`) con aprobación de los
   jefes de todos sus cargos.
 - **Probado en 8083** contra el ERP de pruebas: 25 carnets, 45 fotos, unidad y puesto en 48 fichas; la

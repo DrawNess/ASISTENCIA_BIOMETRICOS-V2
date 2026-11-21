@@ -209,6 +209,10 @@ export interface GrupoGuardado {
   nombres: string;
   porId: number | null;
   en: string | null;
+  /** Tiene la ultima palabra: decide y es el unico que rechaza; los demas dan su ok. */
+  final: boolean;
+  /** Lo que anoto el jefe con su ok (coordinar el reemplazo, etc.). */
+  observacion: string | null;
 }
 
 /** Los grupos de un permiso; vacio si es de un solo grupo (como siempre). */
@@ -225,6 +229,8 @@ export function gruposDe(valor: unknown): GrupoGuardado[] {
         nombres: typeof g.nombres === 'string' ? g.nombres : '',
         porId: typeof g.porId === 'number' ? g.porId : null,
         en: typeof g.en === 'string' ? g.en : null,
+        final: g.final === true,
+        observacion: typeof g.observacion === 'string' ? g.observacion : null,
       },
     ];
   });
@@ -347,7 +353,7 @@ export class PermisosService {
         aprobadorUsuarioIds: variosGrupos ? [...new Set(grupos.flatMap((g) => g.usuarioIds))] : (aprobador?.usuarioIds ?? []),
         aprobadorVia: variosGrupos ? grupos.map((g) => g.via).join(' · ') : (aprobador?.etiqueta ?? null),
         gruposAprobacion: variosGrupos
-          ? grupos.map((g) => ({ cargo: g.cargo, via: g.via, usuarioIds: g.usuarioIds, nombres: g.nombres, porId: null, en: null }))
+          ? grupos.map((g) => ({ cargo: g.cargo, via: g.via, usuarioIds: g.usuarioIds, nombres: g.nombres, final: g.final, porId: null, en: null, observacion: null }))
           : [],
         vistoBuenoUsuarioIds: vistoBueno?.usuarioIds ?? [],
         vistoBuenoVia: vistoBueno?.usuarioIds.length ? vistoBueno.etiqueta : null,
@@ -740,7 +746,7 @@ export class PermisosService {
     return this.conHabiles(u.empresaId, this.conEtapa(lista));
   }
 
-  async aprobar(u: UsuarioSesion, id: number, calificacion?: Calificacion) {
+  async aprobar(u: UsuarioSesion, id: number, calificacion?: Calificacion, observacion?: string) {
     const permiso = await this.obtenerParaResolver(u, id);
     if (esperaVistoBueno(permiso)) {
       throw new BadRequestException(`Falta el visto bueno (${permiso.vistoBuenoVia ?? 'de quien coordina la sede'}): sin él no avanza`);
@@ -763,7 +769,9 @@ export class PermisosService {
           throw new BadRequestException(`Ya aprobaste tu parte: falta ${grupos.filter((g) => !g.porId).map((g) => g.via).join(' y ')}`);
         }
         const ahora = new Date().toISOString();
-        gruposDespues = grupos.map((g) => (!g.porId && (mios.length ? mios.includes(g) : true) ? { ...g, porId: u.id, en: ahora } : g));
+        gruposDespues = grupos.map((g) =>
+          !g.porId && (mios.length ? mios.includes(g) : true) ? { ...g, porId: u.id, en: ahora, observacion: observacion?.trim() || null } : g,
+        );
         const faltan = gruposDespues.filter((g) => !g.porId);
         if (faltan.length) {
           const parte = await this.prisma.client.permiso.updateMany({
@@ -1040,7 +1048,16 @@ export class PermisosService {
         ? 'jefe'
         : 'rrhh';
     if (etapa === 'visto_bueno') this.autorizarVistoBueno(u, permiso);
-    else if (etapa === 'jefe') await this.autorizarEtapaJefe(u, permiso);
+    else if (etapa === 'jefe') {
+      await this.autorizarEtapaJefe(u, permiso);
+      // Con varios cargos y un puesto con la ultima palabra (ADR-131, fase 4), los
+      // demas jefes dan su ok (con una observacion); el que decide es ese puesto.
+      const grupos = gruposDe(permiso.gruposAprobacion);
+      const final = grupos.find((g) => g.final);
+      if (final && !final.usuarioIds.includes(u.id) && grupos.some((g) => !g.final && g.usuarioIds.includes(u.id))) {
+        throw new ForbiddenException(`Tu parte es dar el ok (con una observación si quieres): decide ${final.via}`);
+      }
+    }
     else if (!tiene(u, 'permisos.gestionar')) throw new ForbiddenException('Lo registra (o lo rechaza) RR.HH.');
     else noEsSuyo(u, permiso);
 

@@ -887,7 +887,15 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     ]);
     // Fase 2 (ADR-131): el catalogo de cargos se copia del organigrama del ERP
     // antes de ubicar el cargo de cada persona.
-    const catalogo = canal ? await this.areas.catalogoDesdeErp(u.empresaId, catalogoDelOrganigrama(canal.positions), canal.version, u.id) : null;
+    const catalogo = canal
+      ? await this.areas.catalogoDesdeErp(
+          u.empresaId,
+          catalogoDelOrganigrama(canal.positions, canal.links),
+          canal.version,
+          u.id,
+          canal.links.some((l) => l.prior_approval),
+        )
+      : null;
     if (catalogo) {
       this.log.log(`Catalogo de cargos desde el ERP: ${catalogo.agregados.length} nuevos, ${catalogo.quitados.length} quitados, ${catalogo.cambiados.length} cambiados`);
     }
