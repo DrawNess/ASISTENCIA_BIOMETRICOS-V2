@@ -86,6 +86,18 @@ export interface Aprobador {
   etiqueta: string;
 }
 
+/**
+ * Un grupo que tiene que aprobar (ADR-131, fase 4): con varios cargos, uno por
+ * cada jefatura distinta. Dentro del grupo aprueba cualquiera.
+ */
+export interface GrupoAprobacion {
+  /** El cargo de la persona por el que aprueba este grupo. */
+  cargo: string | null;
+  via: string;
+  usuarioIds: number[];
+  nombres: string;
+}
+
 /** Quien da el visto bueno antes del jefe (ADR-097). */
 export interface VistoBueno {
   /** Vacio = el cargo pide visto bueno pero nadie con cuenta puede darlo: va directo al jefe. */
@@ -103,6 +115,8 @@ interface EmpleadoCadena {
   areaId: number | null;
   sucursalId: number;
   cargo: string | null;
+  /** Sus otros cargos (ADR-131, fase 4): cuenta como ocupante y sus jefes tambien aprueban. */
+  otrosCargos: string[];
   usuarioId: number | null;
   fotoUrl: string | null;
 }
@@ -288,6 +302,7 @@ export class AreasService {
           sucursalId: true,
           ficha: { select: { cargo: true, fotoUrl: true } },
           usuario: { select: { id: true } },
+          erpVinculo: { select: { otrosCargos: true } },
         },
       }),
     ]);
@@ -297,6 +312,7 @@ export class AreasService {
       areaId: e.areaId,
       sucursalId: e.sucursalId,
       cargo: e.ficha?.cargo?.trim() || null,
+      otrosCargos: (e.erpVinculo?.otrosCargos ?? []).filter((c) => clave(c) !== clave(e.ficha?.cargo ?? '')),
       usuarioId: e.usuario?.id ?? null,
       fotoUrl: e.ficha?.fotoUrl ?? null,
     }));
@@ -322,7 +338,7 @@ export class AreasService {
    * cubre, el siguiente. Staff y asesoria externa no mandan. Quien no tiene
    * un cargo del catalogo arranca en la jefatura de su area.
    */
-  private escalonesDe(ctx: CtxCadena, e: EmpleadoCadena): Escalon[] {
+  private escalonesDe(ctx: CtxCadena, e: EmpleadoCadena, porCargo?: string): Escalon[] {
     const salida: Escalon[] = [];
     const persona = (x: EmpleadoCadena): PersonaCadena => ({
       nombre: x.nombre,
@@ -345,7 +361,10 @@ export class AreasService {
     };
     const escalonDe = (cargo: CargoDef): Escalon | null => {
       if (cargo.relacion !== 'jerarquica') return null;
-      const todos = ctx.empleados.filter((x) => x.id !== e.id && clave(x.cargo ?? '') === clave(cargo.nombre));
+      // Quien lo tiene como otro cargo tambien lo ocupa (ADR-131, fase 4).
+      const todos = ctx.empleados.filter(
+        (x) => x.id !== e.id && (clave(x.cargo ?? '') === clave(cargo.nombre) || x.otrosCargos.some((o) => clave(o) === clave(cargo.nombre))),
+      );
       const mismos = todos.filter((x) => x.areaId === e.areaId);
       const delArea = mismos.length > 0 ? mismos : todos;
       // Un cargo que hay en varias sedes (Encargado de Almacen) manda en la suya (ADR-097).
@@ -374,7 +393,8 @@ export class AreasService {
         c = padre;
       }
     };
-    const propio = e.cargo ? ctx.porClave.get(clave(e.cargo)) : undefined;
+    const delCargo = porCargo ?? e.cargo;
+    const propio = delCargo ? ctx.porClave.get(clave(delCargo)) : undefined;
     if (propio) {
       subir(propio, false);
     } else if (e.areaId !== null) {
@@ -383,6 +403,34 @@ export class AreasService {
       if (jefatura) subir(jefatura, true);
     }
     return salida;
+  }
+
+  /** Los escalones de todos sus cargos: el principal y los otros (ADR-131, fase 4). */
+  private escalonesDeTodos(ctx: CtxCadena, e: EmpleadoCadena): Escalon[] {
+    return [...this.escalonesDe(ctx, e), ...e.otrosCargos.flatMap((c) => this.escalonesDe(ctx, e, c))];
+  }
+
+  /**
+   * Los grupos que aprueban los permisos de una persona (ADR-131, fase 4): el
+   * de su cargo principal y uno por cada otro cargo con una jefatura distinta.
+   * Con un solo cargo (o el mismo jefe), un solo grupo: como siempre.
+   */
+  private gruposEn(ctx: CtxCadena, e: EmpleadoCadena, excluirUsuarioId: number | null): GrupoAprobacion[] {
+    const salida: GrupoAprobacion[] = [];
+    for (const cargo of [e.cargo, ...e.otrosCargos]) {
+      const a = this.aprobadorEn(this.escalonesDe(ctx, e, cargo ?? undefined), excluirUsuarioId);
+      if (!a) continue;
+      const firma = [...a.usuarioIds].sort((x, y) => x - y).join(',');
+      if (salida.some((g) => [...g.usuarioIds].sort((x, y) => x - y).join(',') === firma)) continue;
+      salida.push({ cargo, via: a.etiqueta, usuarioIds: a.usuarioIds, nombres: nombresDe(a.personas) });
+    }
+    return salida;
+  }
+
+  async gruposDeAprobacion(empresaId: number, empleadoId: number, solicitanteUsuarioId: number | null): Promise<GrupoAprobacion[]> {
+    const ctx = await this.contextoCadena(empresaId);
+    const e = ctx.empleados.find((x) => x.id === empleadoId);
+    return e ? this.gruposEn(ctx, e, solicitanteUsuarioId) : [];
   }
 
   /** El primer escalon con alguien que tenga usuario (y no sea quien pide): ese aprueba. */
@@ -443,12 +491,19 @@ export class AreasService {
   ): Promise<VistoBueno | null> {
     const ctx = await this.contextoCadena(empresaId);
     const e = ctx.empleados.find((x) => x.id === empleadoId);
-    const propio = e?.cargo ? ctx.porClave.get(clave(e.cargo)) : undefined;
+    // Con varios cargos (ADR-131, fase 4), el primero de sus cargos que pida visto bueno.
+    const propio = e
+      ? [e.cargo, ...e.otrosCargos]
+          .map((c) => (c ? ctx.porClave.get(clave(c)) : undefined))
+          .find((c) => !!c?.vistoBuenoDe)
+      : undefined;
     const cargo = propio?.vistoBuenoDe ? ctx.porClave.get(clave(propio.vistoBuenoDe)) : undefined;
     if (!e || !cargo) return null;
     const fuera = (id: number | null) => id === null || id === solicitanteUsuarioId || id === e.usuarioId;
+    const ocupa = (x: EmpleadoCadena, nombre: string) =>
+      clave(x.cargo ?? '') === clave(nombre) || x.otrosCargos.some((o) => clave(o) === clave(nombre));
     const titulares = ctx.empleados.filter(
-      (x) => x.id !== e.id && x.sucursalId === e.sucursalId && clave(x.cargo ?? '') === clave(cargo.nombre) && !fuera(x.usuarioId),
+      (x) => x.id !== e.id && x.sucursalId === e.sucursalId && ocupa(x, cargo.nombre) && !fuera(x.usuarioId),
     );
     const personas: PersonaCadena[] =
       titulares.length > 0
@@ -473,7 +528,7 @@ export class AreasService {
       const arriba = ctx.porClave.get(clave(cargo.reportaA));
       copiaUsuarioIds = arriba
         ? [
-            ...ctx.empleados.filter((x) => clave(x.cargo ?? '') === clave(arriba.nombre)).map((x) => x.usuarioId),
+            ...ctx.empleados.filter((x) => ocupa(x, arriba.nombre)).map((x) => x.usuarioId),
             ...arriba.suplentes,
           ].filter((id): id is number => id !== null && !fuera(id))
         : [];
@@ -548,7 +603,7 @@ export class AreasService {
     if (!e) return [];
     return [
       ...new Set(
-        this.escalonesDe(ctx, e)
+        this.escalonesDeTodos(ctx, e)
           .flatMap((esc) => esc.personas.map((p) => p.usuarioId))
           .filter((x): x is number => x !== null),
       ),
@@ -560,7 +615,7 @@ export class AreasService {
     const ctx = await this.contextoCadena(empresaId);
     const salida = new Set<number>();
     for (const e of ctx.empleados) {
-      for (const id of this.aprobadorEn(this.escalonesDe(ctx, e), e.usuarioId)?.usuarioIds ?? []) salida.add(id);
+      for (const g of this.gruposEn(ctx, e, e.usuarioId)) for (const id of g.usuarioIds) salida.add(id);
     }
     return salida;
   }
@@ -604,7 +659,8 @@ export class AreasService {
     };
     for (const e of ctx.empleados) {
       if (e.usuarioId === usuarioId) continue;
-      if (this.escalonesDe(ctx, e).some((esc) => esc.personas.some((p) => p.usuarioId === usuarioId))) sumar(e);
+      // Los jefes de sus otros cargos tambien lo tienen a cargo (ADR-131, fase 4).
+      if (this.escalonesDeTodos(ctx, e).some((esc) => esc.personas.some((p) => p.usuarioId === usuarioId))) sumar(e);
     }
     return { empleadoIds: [...empleadoIds], usuarioIds: [...usuarioIds], areaIds: [...areaIds] };
   }

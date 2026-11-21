@@ -6311,7 +6311,23 @@ edita. Lo que es de la app (sede donde marca, pin, horario, cuenta y rol) no via
   (auditado con «acceso suspendido; la baja se registra en el ERP») y la persona sigue activa. La baja
   llega del ERP (Left o Inactive) como siempre. Volver a activar en la app sigue permitido. Sin ERP, todo
   igual que antes.
-- **Siguen:** fase 4, varios cargos por persona (`other_positions`) con aprobación de los
+- **Fase 4, varios cargos:** «Otros cargos» del kardex del ERP (`other_positions`) se guardan en
+  `erp_vinculo.otros_cargos` (con el nombre del catálogo). Quien tiene un cargo como otro cargo también lo
+  ocupa (aprueba a los de abajo, como ERP con `other_employees`). Los permisos de una persona con varios
+  cargos los aprueban **los jefes de todos sus cargos**: un grupo por jefatura distinta
+  (`permiso.grupos_aprobacion`); dentro de cada grupo aprueba cualquiera; el permiso vale («aprobado por
+  el jefe») cuando aprobaron todos, y un rechazo de cualquiera lo rechaza. Quien ya aprobó su parte no la
+  ve más en su bandeja; alguien más arriba en la cadena aprueba lo que falta. El visto bueno previo sale
+  del primero de sus cargos que lo pida (Encargado Operativo de su sede). Los jefes de sus otros cargos
+  la tienen en su equipo (ven su asistencia) y pasan a jefe. La web dice por cada jefe «aprobó» o
+  «coordina el reemplazo y aprueba».
+  Probado en 8083 con Gonzalo Limachi (Encargado de Producción + Asesor Comercial Mostrador): visto
+  bueno de Marian, Jefe de Operaciones aprueba su parte (sigue «solicitado»), Jefe Comercial aprueba
+  y queda aprobado; la prueba se borró.
+- **Pendiente de la fase 4:** la regla de la «última palabra» del Jefe Comercial (el usuario la está
+  definiendo con la sesión ERP), copiar el visto bueno de `links`, y la hoja para que el Encargado
+  Operativo imprima la de sus coordinados (`coordinates`).
+- **Siguen:** fase 4 (resto), varios cargos por persona (`other_positions`) con aprobación de los
   jefes de todos sus cargos.
 - **Probado en 8083** contra el ERP de pruebas: 25 carnets, 45 fotos, unidad y puesto en 48 fichas; la
   ficha inactiva de 00046 sin cambios. La actualización automática alcanzó a cambiar 6 cargos en

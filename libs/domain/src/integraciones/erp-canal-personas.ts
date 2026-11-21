@@ -45,6 +45,8 @@ export interface PersonaCanal {
   position: string | null;
   position_title_base: string | null;
   photo: { sha256: string; size: number; mime: string } | null;
+  /** «Otros cargos» del kardex (fase 4): en la misma sucursal. */
+  other_positions: Array<{ designation: string | null; position: string | null; position_title_base: string | null }>;
 }
 
 export interface PuestoCanal {
@@ -144,6 +146,10 @@ export function leerCanalPersonas(r: unknown): CanalPersonas | 'sin_cambios' {
         area: texto(p.area),
         position: texto(p.position),
         position_title_base: texto(p.position_title_base),
+        other_positions: lista(p.other_positions).flatMap((x) => {
+          const o = objeto(x);
+          return o ? [{ designation: texto(o.designation), position: texto(o.position), position_title_base: texto(o.position_title_base) }] : [];
+        }),
         photo:
           photo && texto(photo.sha256)
             ? { sha256: texto(photo.sha256)!, size: Number(photo.size) || 0, mime: texto(photo.mime) ?? 'image/jpeg' }

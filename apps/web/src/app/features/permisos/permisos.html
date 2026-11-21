@@ -236,6 +236,14 @@
                 <div class="pm-espera">
                   <span class="pm-linea">{{ esperaEnCurso(p) }} {{ esperando(p) }}</span>
                   <span class="pm-muted pm-linea">{{ p.vistoBueno === 'pendiente' ? (p.vistoBuenoVia ?? 'de su sede') : (p.aprobadorVia ?? 'La registras cuando termine') }}</span>
+                  @if ((p.gruposAprobacion?.length ?? 0) > 1) {
+                    @for (g of p.gruposAprobacion; track $index) {
+                      <span class="pm-muted pm-linea">
+                        <i class="pi" [class.pi-check]="g.porId" [class.pi-clock]="!g.porId"></i>
+                        {{ g.via }}{{ g.cargo ? ' (por su cargo ' + g.cargo + ')' : '' }}: {{ g.porId ? 'aprobó' : 'coordina el reemplazo y aprueba' }}
+                      </span>
+                    }
+                  }
                 </div>
                 <div class="pm-acciones">
                   <button type="button" class="pm-btn pm-btn-suave pm-btn-chico" [attr.aria-label]="'Ver la solicitud de ' + p.empleado.nombre" (click)="$event.stopPropagation(); ver(p)">Ver</button>

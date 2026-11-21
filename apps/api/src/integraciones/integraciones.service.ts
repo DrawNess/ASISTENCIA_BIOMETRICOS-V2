@@ -901,6 +901,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     let bajas = 0;
     let cargos = 0;
     let contactosAlErp = 0;
+    let otrosCambiados = 0;
     for (const v of vinculos) {
       const e = porId.get(v.erpEmpleado!);
       if (!e) continue;
@@ -951,6 +952,12 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
         }
       }
       const p = e.canal;
+      // Sus otros cargos (fase 4), con el nombre del catalogo; los que no estan, no cuentan.
+      const otros = p
+        ? [...new Set(p.other_positions.map((o) => cargoDelCatalogo(o.position_title_base ?? o.designation, org.catalogo)).filter((c): c is string => !!c))]
+        : null;
+      const cambianOtros = !!otros && otros.join('|') !== (v.otrosCargos ?? []).join('|');
+      if (cambianOtros) otrosCambiados++;
       await this.prisma.client.$transaction(async (tx) => {
         if (Object.keys(datos).length) {
           await tx.empleadoFicha.upsert({
@@ -983,6 +990,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
         if (daDeBaja) {
           await tx.empleado.update({ where: { id: v.empleadoId }, data: { activo: false } });
         }
+        if (otros) await tx.erpVinculo.update({ where: { empleadoId: v.empleadoId }, data: { otrosCargos: otros } });
         if (foto) {
           await tx.empleadoFoto.upsert({
             where: { empleadoId: v.empleadoId },
@@ -1016,7 +1024,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
         await this.areas.asignarCargo(u.empresaId, u.id, v.empleadoId, cargo, { desdeErp: true });
         cargos++;
       }
-      if (Object.keys(datos).length || traeContacto || daDeBaja || cambiaCargo || foto) {
+      if (Object.keys(datos).length || traeContacto || daDeBaja || cambiaCargo || foto || cambianOtros) {
         fichasCambiadas++;
         await this.auditar(u, 'erp.traer_datos', 'empleado_ficha', String(v.empleadoId), antes, {
           erpEmpleado: v.erpEmpleado,
@@ -1025,6 +1033,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
           ...(quitados.length ? { quitados } : {}),
           contacto: traeContacto,
           ...(foto ? { foto: true } : {}),
+          ...(cambianOtros ? { otrosCargos: otros } : {}),
           baja: daDeBaja,
           ...(cambiaCargo ? { cargo } : {}),
         });
@@ -1036,7 +1045,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       if (alErp.length && (await this.cola.encolarContacto(u.empresaId, v.empleadoId))) contactosAlErp++;
     }
     // Una baja o un cargo mueven la cadena de mando: los roles la siguen (ADR-024), una vez al final.
-    const rolesCambiados = bajas || cargos || catalogo ? await this.areas.sincronizarRoles(u.empresaId, u.id) : [];
+    const rolesCambiados = bajas || cargos || catalogo || otrosCambiados ? await this.areas.sincronizarRoles(u.empresaId, u.id) : [];
     return { fichas: vinculos.length, fichasCambiadas, bajas, cargos, rolesCambiados, contactosAlErp, catalogo };
   }
 

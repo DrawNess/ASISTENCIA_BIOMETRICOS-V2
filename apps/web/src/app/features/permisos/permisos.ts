@@ -81,6 +81,8 @@ export interface PermisoDto {
   vistoBuenoVia?: string | null;
   /** Por donde llega el jefe que aprueba (el cargo de arriba, o la jefatura del area). */
   aprobadorVia?: string | null;
+  /** Con varios cargos aprueban los jefes de todos (ADR-131): quién ya aprobó y quién falta. */
+  gruposAprobacion?: Array<{ cargo: string | null; via: string; nombres: string; porId: number | null; en: string | null }>;
   vistoBuenoEn?: string | null;
   vistoBueno?: 'pendiente' | 'dado' | 'negado' | null;
   aprobadoJefeEn: string | null;

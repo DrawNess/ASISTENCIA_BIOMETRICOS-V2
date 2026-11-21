@@ -617,6 +617,10 @@ model Permiso {
   aprobadorUsuarioIds Int[]         @default([]) @map("aprobador_usuario_ids")
   /// Por donde llega, para mostrarlo: "Encargado de Almacen" o "Jefe de Comercial".
   aprobadorVia        String?       @map("aprobador_via")
+  /// Con varios cargos (ADR-131, fase 4): un grupo por jefatura distinta, y aprueban
+  /// TODOS los grupos (dentro de cada uno, cualquiera). [{cargo, via, usuarioIds,
+  /// porId, en}]. Vacio = un solo grupo, el de aprobador_usuario_ids, como siempre.
+  gruposAprobacion    Json          @default("[]") @map("grupos_aprobacion")
   /// Visto bueno antes del jefe (ADR-097): quien coordina la sede del que pide
   /// (el cargo que diga el catalogo), decidido al crear. Vacio = sin visto bueno.
   vistoBuenoUsuarioIds Int[]        @default([]) @map("visto_bueno_usuario_ids")
@@ -1241,6 +1245,9 @@ model ErpVinculo {
   puesto          String?
   puestoId        String?   @map("puesto_id")
   fotoSha         String?   @map("foto_sha")
+  /// Sus otros cargos (ADR-131, fase 4): «Otros cargos» del kardex del ERP, con el
+  /// nombre del catalogo. Sus jefes tambien aprueban sus permisos y lo ven.
+  otrosCargos     String[]  @default([]) @map("otros_cargos")
 
   empleado Empleado @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
 

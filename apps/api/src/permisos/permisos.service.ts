@@ -201,6 +201,41 @@ function esSuyo(u: UsuarioSesion, p: { empleadoId: number; solicitadoPorId: numb
 }
 
 /** Sin jefe que lo apruebe y ya con el visto bueno si lo llevaba: lo confirma RRHH directo. */
+/** Un grupo de aprobacion guardado en el permiso (ADR-131, fase 4). */
+export interface GrupoGuardado {
+  cargo: string | null;
+  via: string;
+  usuarioIds: number[];
+  nombres: string;
+  porId: number | null;
+  en: string | null;
+}
+
+/** Los grupos de un permiso; vacio si es de un solo grupo (como siempre). */
+export function gruposDe(valor: unknown): GrupoGuardado[] {
+  if (!Array.isArray(valor)) return [];
+  return valor.flatMap((x): GrupoGuardado[] => {
+    const g = x as Partial<GrupoGuardado> | null;
+    if (!g || !Array.isArray(g.usuarioIds)) return [];
+    return [
+      {
+        cargo: typeof g.cargo === 'string' ? g.cargo : null,
+        via: typeof g.via === 'string' ? g.via : '',
+        usuarioIds: g.usuarioIds.filter((n): n is number => typeof n === 'number'),
+        nombres: typeof g.nombres === 'string' ? g.nombres : '',
+        porId: typeof g.porId === 'number' ? g.porId : null,
+        en: typeof g.en === 'string' ? g.en : null,
+      },
+    ];
+  });
+}
+
+/** Ya aprobo lo suyo y espera a los otros grupos: no le queda nada por hacer. */
+function yaAproboSuParte(p: { gruposAprobacion: unknown }, usuarioId: number): boolean {
+  const mios = gruposDe(p.gruposAprobacion).filter((g) => g.usuarioIds.includes(usuarioId));
+  return mios.length > 0 && mios.every((g) => g.porId !== null);
+}
+
 function sinJefeListo(p: { estado: EstadoPermiso; aprobadorUsuarioIds: number[]; vistoBuenoUsuarioIds: number[]; vistoBuenoEn: Date | null }): boolean {
   return p.estado === 'solicitado' && p.aprobadorUsuarioIds.length === 0 && !esperaVistoBueno(p);
 }
@@ -290,6 +325,9 @@ export class PermisosService {
     // Antes del jefe, el visto bueno de quien coordina su sede, si su cargo lo pide (ADR-097).
     const vistoBueno =
       estado === 'solicitado' ? await this.areas.vistoBuenoDe(u.empresaId, empleadoId, u.id) : null;
+    // Con varios cargos, aprueban los jefes de todos (ADR-131, fase 4): un grupo por jefatura.
+    const grupos = estado === 'solicitado' ? await this.areas.gruposDeAprobacion(u.empresaId, empleadoId, u.id) : [];
+    const variosGrupos = grupos.length > 1;
 
     const permiso = await db.permiso.create({
       data: {
@@ -306,8 +344,11 @@ export class PermisosService {
         excepcionAnticipacion,
         solicitadoPorId: u.id,
         aprobadorAreaId: aprobador?.areaId ?? null,
-        aprobadorUsuarioIds: aprobador?.usuarioIds ?? [],
-        aprobadorVia: aprobador?.etiqueta ?? null,
+        aprobadorUsuarioIds: variosGrupos ? [...new Set(grupos.flatMap((g) => g.usuarioIds))] : (aprobador?.usuarioIds ?? []),
+        aprobadorVia: variosGrupos ? grupos.map((g) => g.via).join(' · ') : (aprobador?.etiqueta ?? null),
+        gruposAprobacion: variosGrupos
+          ? grupos.map((g) => ({ cargo: g.cargo, via: g.via, usuarioIds: g.usuarioIds, nombres: g.nombres, porId: null, en: null }))
+          : [],
         vistoBuenoUsuarioIds: vistoBueno?.usuarioIds ?? [],
         vistoBuenoVia: vistoBueno?.usuarioIds.length ? vistoBueno.etiqueta : null,
         ...(estado === 'aprobado' ? { aprobadoRrhhPorId: u.id, aprobadoRrhhEn: new Date() } : {}),
@@ -378,22 +419,27 @@ export class PermisosService {
     ]);
     const porId = new Map(personas.map((x) => [x.id, x]));
     const de = (lista: number[]): PersonaDoc[] => lista.map((id) => porId.get(id)).filter((x): x is NonNullable<typeof x> => !!x);
-    return lista.map((p) => ({
+    return lista.map((p) => {
+      // Con varios cargos (ADR-131, fase 4), lo que sigue son los jefes que faltan.
+      const faltan = gruposDe(p.gruposAprobacion).filter((g) => !g.porId);
+      const variosGrupos = gruposDe(p.gruposAprobacion).length > 1;
+      return {
       ...p,
       siguiente: siguientePaso(
         {
           ...p,
           cadena: {
             area: null,
-            jefes: de(p.aprobadorUsuarioIds),
-            etapa: p.aprobadorVia,
+            jefes: de(variosGrupos ? [...new Set(faltan.flatMap((g) => g.usuarioIds))] : p.aprobadorUsuarioIds),
+            etapa: variosGrupos ? faltan.map((g) => g.via).join(' y ') : p.aprobadorVia,
             rrhh,
             vistoBueno: p.vistoBuenoUsuarioIds.length ? { etapa: p.vistoBuenoVia, personas: de(p.vistoBuenoUsuarioIds) } : null,
           },
         },
         zona,
       ),
-    }));
+      };
+    });
   }
 
   /** La zona horaria de la empresa, para las fechas que se dicen en palabras. */
@@ -644,7 +690,7 @@ export class PermisosService {
           },
           include: INCLUIR,
           orderBy: { id: 'asc' },
-        }),
+        }).then((l) => l.filter((p) => !yaAproboSuParte(p, u.id))),
       );
     }
     {
@@ -668,7 +714,7 @@ export class PermisosService {
           },
           include: INCLUIR,
           orderBy: { id: 'asc' },
-        }),
+        }).then((l) => l.filter((p) => p.estado !== 'solicitado' || !yaAproboSuParte(p, u.id))),
       );
     }
     return [];
@@ -707,11 +753,39 @@ export class PermisosService {
         throw new BadRequestException('No tiene jefe que lo apruebe: lo confirma RR.HH. (Confirmar)');
       }
       await this.autorizarEtapaJefe(u, permiso);
+      // Con varios cargos aprueban todos los grupos (ADR-131, fase 4). Quien esta
+      // en un grupo aprueba su parte; alguien mas arriba en la cadena, lo que falta.
+      const grupos = gruposDe(permiso.gruposAprobacion);
+      let gruposDespues: GrupoGuardado[] | null = null;
+      if (grupos.length > 1) {
+        const mios = grupos.filter((g) => !g.porId && g.usuarioIds.includes(u.id));
+        if (!mios.length && grupos.some((g) => g.porId && g.usuarioIds.includes(u.id))) {
+          throw new BadRequestException(`Ya aprobaste tu parte: falta ${grupos.filter((g) => !g.porId).map((g) => g.via).join(' y ')}`);
+        }
+        const ahora = new Date().toISOString();
+        gruposDespues = grupos.map((g) => (!g.porId && (mios.length ? mios.includes(g) : true) ? { ...g, porId: u.id, en: ahora } : g));
+        const faltan = gruposDespues.filter((g) => !g.porId);
+        if (faltan.length) {
+          const parte = await this.prisma.client.permiso.updateMany({
+            where: { id, estado: 'solicitado', gruposAprobacion: { equals: permiso.gruposAprobacion as Prisma.InputJsonValue } },
+            data: { gruposAprobacion: gruposDespues as unknown as Prisma.InputJsonValue },
+          });
+          if (parte.count === 0) throw new BadRequestException('La solicitud cambió mientras la aprobabas: vuelve a abrirla');
+          await this.auditar(u, id, 'permiso.aprobar_parte');
+          await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_avanza', permiso.tipo);
+          return this.prisma.client.permiso.findUniqueOrThrow({ where: { id }, include: INCLUIR });
+        }
+      }
       // El jefe aprueba y desde ahi vale en la asistencia (ADR-099). Solo si
       // sigue esperando: dos aprobaciones a la vez no avisan dos veces.
       const hecho = await this.prisma.client.permiso.updateMany({
         where: { id, estado: 'solicitado' },
-        data: { estado: 'aprobado_jefe', aprobadoJefePorId: u.id, aprobadoJefeEn: new Date() },
+        data: {
+          estado: 'aprobado_jefe',
+          aprobadoJefePorId: u.id,
+          aprobadoJefeEn: new Date(),
+          ...(gruposDespues ? { gruposAprobacion: gruposDespues as unknown as Prisma.InputJsonValue } : {}),
+        },
       });
       if (hecho.count === 0) throw new BadRequestException('Esta solicitud ya fue resuelta');
       const r = await this.prisma.client.permiso.findUniqueOrThrow({ where: { id }, include: INCLUIR });
