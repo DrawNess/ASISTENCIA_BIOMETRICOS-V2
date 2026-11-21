@@ -1,7 +1,15 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
 import {
+  cargoDelCanal,
   cargoDelCatalogo,
+  ciComoTexto,
+  contactosDelCanal,
+  fichasAAplicar,
+  leerCanalPersonas,
+  telefonoDelCanal,
+  type CanalPersonas,
+  type PersonaCanal,
   contactoHaciaErp,
   diferenciasContacto,
   ETIQUETAS_CONTACTO_ERP,
@@ -73,7 +81,17 @@ type CampoErp = (typeof CAMPOS_DEL_ERP)[number];
 const CAMPOS_CONTACTO = ['telefono'] as const;
 type CampoContacto = (typeof CAMPOS_CONTACTO)[number];
 
-const ETIQUETAS: Record<CampoErp | CampoContacto | 'cargo' | 'area' | 'contacto' | 'baja', string> = {
+/**
+ * Lo que manda el ERP solo cuando la app lee el canal de personas (2026-11-21):
+ * el telefono y el carnet tambien se traen del ERP y quedan con candado.
+ */
+const CAMPOS_DEL_CANAL = ['telefono', 'ci'] as const;
+type CampoCanal = (typeof CAMPOS_DEL_CANAL)[number];
+
+/** Tope de la foto que se baja del ERP, como la que se sube en la app. */
+const MAX_FOTO_ERP = 2 * 1024 * 1024;
+
+const ETIQUETAS: Record<CampoErp | CampoContacto | CampoCanal | 'cargo' | 'area' | 'contacto' | 'baja' | 'foto', string> = {
   nombres: 'Nombres',
   apellidoPaterno: 'Apellido paterno',
   apellidoMaterno: 'Apellido materno',
@@ -81,6 +99,8 @@ const ETIQUETAS: Record<CampoErp | CampoContacto | 'cargo' | 'area' | 'contacto'
   emailCorporativo: 'Correo corporativo',
   fechaIngreso: 'Fecha de ingreso',
   telefono: 'Telefono',
+  ci: 'Carnet',
+  foto: 'Foto',
   cargo: 'Cargo',
   area: 'Area (por el cargo)',
   contacto: 'Contacto de emergencia',
@@ -95,7 +115,12 @@ const ESTADOS_DE_BAJA = new Set(['Left', 'Inactive']);
  * quitar: un dato que con la integracion vive solo en el ERP (ADR-055) y la app
  * todavia tiene: se borra de la app. Su valor nunca se muestra ni se audita.
  */
-export type ReglaCambio = 'erp' | 'si_vacio' | 'cargo_fuera' | 'baja' | 'quitar';
+/**
+ * cargo_conflicto: el puesto del organigrama y el cargo de la ficha del ERP no
+ * coinciden; la app no cambia el cargo hasta que RR.HH. los alinee en el ERP
+ * (paso 0 del 2026-11-21: esas fichas se deciden antes).
+ */
+export type ReglaCambio = 'erp' | 'si_vacio' | 'cargo_fuera' | 'cargo_conflicto' | 'baja' | 'quitar';
 
 /** El organigrama, para ubicar el cargo del ERP: nombres del catalogo, area de cada cargo y nombres de las areas. */
 interface Organigrama {
@@ -172,6 +197,56 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** La compania elegida en la pantalla, o la del servidor. */
+  /** La ultima version del canal de personas de cada empresa: con ella el ERP responde «sin cambios». */
+  private readonly canales = new Map<number, CanalPersonas>();
+
+  /**
+   * Las personas del ERP para traer sus datos: del canal de personas si el ERP
+   * lo tiene (2026-11-21); si no, de Employee, como siempre.
+   */
+  private async personasErp(empresaId: number): Promise<{ lista: EmpleadoErpDto[]; canal: CanalPersonas | null }> {
+    const compania = await this.compania(empresaId);
+    let crudo = await this.erp.personas(this.canales.get(empresaId)?.version ?? null);
+    if (crudo === null) return { lista: await this.erp.empleados(compania), canal: null };
+    let leido = leerCanalPersonas(crudo);
+    if (leido === 'sin_cambios' && !this.canales.has(empresaId)) {
+      crudo = await this.erp.personas(null);
+      leido = leerCanalPersonas(crudo ?? {});
+    }
+    const canal = leido === 'sin_cambios' ? this.canales.get(empresaId)! : leido;
+    this.canales.set(empresaId, canal);
+    const lista = canal.people.filter((p) => !p.company || p.company === compania).map((p) => this.dtoDelCanal(p));
+    // Una compania que no calza deja la lista vacia: la app creeria que nadie esta en el ERP.
+    if (!lista.length && canal.people.length) {
+      throw new BadRequestException(`El canal de personas no tiene a nadie de «${compania}»: revisa la compañía en Configuración → Integraciones`);
+    }
+    return { lista, canal };
+  }
+
+  /** Una persona del canal con la forma de Employee, para que todo lo demas siga igual. */
+  private dtoDelCanal(p: PersonaCanal): EmpleadoErpDto {
+    return {
+      name: p.employee,
+      employee_name: p.name,
+      first_name: p.first_name,
+      middle_name: p.middle_name,
+      last_name: p.last_name,
+      status: p.status,
+      company: p.company,
+      designation: cargoDelCanal(p),
+      date_of_joining: p.date_of_joining,
+      relieving_date: p.relieving_date,
+      date_of_birth: p.date_of_birth,
+      company_email: p.emails?.company ?? null,
+      cell_number: telefonoDelCanal(p),
+      person_to_be_contacted: null,
+      emergency_phone_number: null,
+      relation: null,
+      custom_gx_area: p.area,
+      canal: p,
+    };
+  }
+
   private async compania(empresaId: number): Promise<string> {
     const c = (await this.ajuste(empresaId)).compania || config.erp.compania;
     if (!c) throw new BadRequestException('Elige primero la compañía del ERP');
@@ -533,10 +608,13 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     const contacto: Record<CampoContacto, string | null> = {
       telefono: texto(e.cell_number),
     };
-    return { erp, contacto, cargo: texto(e.designation), baja: !!e.status && ESTADOS_DE_BAJA.has(e.status) };
+    const canal: Record<CampoCanal, string | null> | null = e.canal
+      ? { telefono: telefonoDelCanal(e.canal), ci: ciComoTexto(e.canal.ci) }
+      : null;
+    return { erp, contacto, canal, cargo: texto(e.designation), baja: !!e.status && ESTADOS_DE_BAJA.has(e.status) };
   }
 
-  private actual(ficha: FichaActual, campo: CampoErp | CampoContacto): string | null {
+  private actual(ficha: FichaActual, campo: CampoErp | CampoContacto | CampoCanal): string | null {
     if (!ficha) return null;
     const v = (ficha as Record<string, unknown>)[campo];
     if (v === null || v === undefined || v === '') return null;
@@ -564,6 +642,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     org: Organigrama,
     areaActual: number | null,
     enErp: ReadonlySet<string> = new Set(),
+    fotoSha: string | null = null,
   ): { cambios: CambioFicha[]; camposErp: string[]; cargo: string | null } {
     const v = this.valoresDelErp(e);
     const cambios: CambioFicha[] = [];
@@ -578,7 +657,18 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
         cambios.push({ campo, etiqueta: ETIQUETAS[campo], regla: 'erp', actual, delErp: erpTexto });
       }
     }
-    for (const campo of CAMPOS_CONTACTO) {
+    // Con el canal de personas el telefono y el carnet tambien manda el ERP. Si
+    // el ERP no los tiene, la app conserva lo suyo (no se borra nada).
+    if (v.canal) {
+      for (const campo of CAMPOS_DEL_CANAL) {
+        const delErp = v.canal[campo];
+        if (!delErp) continue;
+        camposErp.push(campo);
+        const actual = this.actual(ficha, campo);
+        if (actual !== delErp) cambios.push({ campo, etiqueta: ETIQUETAS[campo], regla: 'erp', actual, delErp });
+      }
+    }
+    for (const campo of v.canal ? [] : CAMPOS_CONTACTO) {
       const delErp = v.contacto[campo];
       if (delErp && !this.actual(ficha, campo)) {
         cambios.push({ campo, etiqueta: ETIQUETAS[campo], regla: 'si_vacio', actual: null, delErp });
@@ -587,18 +677,50 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     // Lo que vive solo en el ERP no se queda en la app: se borra la copia, sin mostrar su valor.
     // Solo si el ERP ya lo tiene; si no, se perderia.
     for (const campo of CAMPOS_SOLO_EN_EL_ERP) {
-      const v = ficha ? (ficha as Record<string, unknown>)[campo] : null;
-      if (v !== null && v !== undefined && v !== '' && sePuedeQuitarDeLaApp(campo, enErp)) {
+      // El carnet, con el canal, se trae del ERP: no se borra.
+      if (v.canal && (CAMPOS_DEL_CANAL as readonly string[]).includes(campo)) continue;
+      const valor = ficha ? (ficha as Record<string, unknown>)[campo] : null;
+      if (valor !== null && valor !== undefined && valor !== '' && sePuedeQuitarDeLaApp(campo, enErp)) {
         cambios.push({ campo, etiqueta: ETIQUETAS_SOLO_ERP[campo], regla: 'quitar', actual: 'Cargado en la app', delErp: 'Queda solo en el ERP' });
       }
     }
-    if (e.person_to_be_contacted?.trim() && !(ficha?.contactos.length)) {
+    if (e.canal) {
+      // Los contactos de emergencia viven en el ERP: la app copia los suyos tal
+      // cual. Si el ERP no tiene ninguno, la app conserva los que tenga.
+      const delErp = contactosDelCanal(e.canal);
+      if (delErp.length) {
+        camposErp.push('contactos');
+        const resumen = (l: Array<{ nombre: string; parentesco: string | null; telefono: string | null; telefonoAlt?: string | null }>) =>
+          l.map((c) => [c.nombre, c.parentesco, c.telefono, c.telefonoAlt].filter(Boolean).join(' · ')).join(' | ') || null;
+        const enApp = [...(ficha?.contactos ?? [])].sort((a, b) => a.orden - b.orden);
+        const actual = resumen(enApp);
+        const nuevo = resumen(delErp);
+        if (actual !== nuevo) cambios.push({ campo: 'contacto', etiqueta: ETIQUETAS.contacto, regla: 'erp', actual, delErp: nuevo });
+      }
+      if (e.canal.photo) {
+        camposErp.push('foto');
+        if (e.canal.photo.sha256 !== fotoSha) {
+          cambios.push({ campo: 'foto', etiqueta: ETIQUETAS.foto, regla: 'erp', actual: fotoSha ? 'Otra foto' : null, delErp: 'La foto del ERP' });
+        }
+      }
+    } else if (e.person_to_be_contacted?.trim() && !(ficha?.contactos.length)) {
       const partes = [nombrePropio(e.person_to_be_contacted), e.relation?.trim(), e.emergency_phone_number?.trim()].filter(Boolean);
       cambios.push({ campo: 'contacto', etiqueta: ETIQUETAS.contacto, regla: 'si_vacio', actual: null, delErp: partes.join(' · ') });
     }
     // El cargo del ERP es el real (ADR-052): con el nombre del catalogo, y con el area que le toca.
     let cargo: string | null = null;
-    if (v.cargo) {
+    const conflicto = this.cargoEnConflicto(e);
+    if (conflicto) {
+      if (conflicto.puesto !== (ficha?.cargo ?? null)) {
+        cambios.push({
+          campo: 'cargo',
+          etiqueta: ETIQUETAS.cargo,
+          regla: 'cargo_conflicto',
+          actual: ficha?.cargo ?? null,
+          delErp: `${conflicto.puesto} (organigrama) · ${conflicto.ficha} (ficha del ERP)`,
+        });
+      }
+    } else if (v.cargo) {
       cargo = cargoDelCatalogo(v.cargo, org.catalogo);
       if (cargo) {
         camposErp.push('cargo');
@@ -625,9 +747,19 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     return { cambios, camposErp, cargo };
   }
 
+  /** El puesto y el cargo de la ficha del ERP, si no coinciden (sin mayusculas ni tildes). */
+  private cargoEnConflicto(e: EmpleadoErpDto): { puesto: string; ficha: string } | null {
+    const puesto = e.canal?.position_title_base;
+    const ficha = e.canal?.designation;
+    if (!puesto || !ficha) return null;
+    const clave = (x: string) => x.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+    return clave(puesto) === clave(ficha) ? null : { puesto, ficha };
+  }
+
   /** El contacto de la ficha que el ERP no tiene igual: es lo que iria al ERP (ADR-048). */
   private contactoAlErp(e: EmpleadoErpDto, ficha: FichaActual): ContactoAlErp[] {
-    if (!ficha) return [];
+    // Con el canal de personas el contacto vive solo en el ERP: no se manda nada.
+    if (!ficha || e.canal) return [];
     const principal = [...ficha.contactos].sort((a, b) => a.orden - b.orden)[0] ?? null;
     const dif = diferenciasContacto(contactoHaciaErp({ ...ficha, emergencia: principal }), e);
     return (Object.keys(dif) as CampoContactoErp[]).map((campo) => ({
@@ -683,17 +815,19 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
 
   /** Vista previa: que cambiaria en cada ficha vinculada si se traen los datos del ERP. */
   async vistaPrevia(u: UsuarioSesion) {
-    const [erp, vinculos, org] = await Promise.all([
-      this.erp.empleados(await this.compania(u.empresaId)),
+    const [{ lista: erp }, vinculos, org] = await Promise.all([
+      this.personasErp(u.empresaId),
       this.vinculadas(u),
       this.organigrama(u.empresaId),
     ]);
     const porId = new Map(erp.map((e) => [e.name, e]));
     const enErp = await this.sensiblesEnErp(vinculos, porId);
+    // Fichas dobles: los datos van solo a la activa.
+    const aplicables = new Set(fichasAAplicar(vinculos).map((v) => v.empleadoId));
     const fichas = vinculos.map((v) => {
       const e = porId.get(v.erpEmpleado!);
-      const { cambios } = e
-        ? this.cambiosDe(e, v.empleado.ficha, v.empleado.activo, org, v.empleado.areaId, enErp.get(v.erpEmpleado!))
+      const { cambios } = e && aplicables.has(v.empleadoId)
+        ? this.cambiosDe(e, v.empleado.ficha, v.empleado.activo, org, v.empleado.areaId, enErp.get(v.erpEmpleado!), v.fotoSha)
         : { cambios: [] };
       const alErp = e ? this.contactoAlErp(e, v.empleado.ficha) : [];
       return {
@@ -713,7 +847,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       fichas,
       resumen: {
         vinculadas: fichas.length,
-        conCambios: fichas.filter((f) => f.cambios.some((c) => c.regla !== 'cargo_fuera') || f.alErp.length > 0).length,
+        conCambios: fichas.filter((f) => f.cambios.some((c) => c.regla !== 'cargo_fuera' && c.regla !== 'cargo_conflicto') || f.alErp.length > 0).length,
         contactosAlErp: fichas.filter((f) => f.alErp.length > 0).length,
         datos: todos.filter((c) => (c.regla === 'erp' || c.regla === 'si_vacio') && c.campo !== 'cargo' && c.campo !== 'area').length,
         /** Datos que son solo del ERP y la app todavia tiene: se borran de la app (ADR-055). */
@@ -722,6 +856,8 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
         cargos: todos.filter((c) => c.campo === 'cargo' && c.regla === 'erp').length,
         /** Cargos del ERP que no estan en el catalogo del organigrama. */
         cargosFuera: todos.filter((c) => c.regla === 'cargo_fuera').length,
+        /** Puesto del organigrama distinto del cargo de la ficha del ERP: no se aplica hasta alinearlos. */
+        cargosEnConflicto: todos.filter((c) => c.regla === 'cargo_conflicto').length,
         bajas: todos.filter((c) => c.regla === 'baja').length,
         noEstanEnElErp: fichas.filter((f) => !f.erp.existe).length,
       },
@@ -744,12 +880,15 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async aplicarAhora(u: Actor, empleadoIds: number[] | undefined, opciones: { contactoAlErp: boolean }) {
-    const [erp, vinculos, org] = await Promise.all([
-      this.erp.empleados(await this.compania(u.empresaId)),
+    const [{ lista: erp, canal }, todas, org] = await Promise.all([
+      this.personasErp(u.empresaId),
       this.vinculadas(u, empleadoIds),
       this.organigrama(u.empresaId),
     ]);
+    // Fichas dobles: los datos van solo a la activa; la inactiva guarda el vinculo.
+    const vinculos = fichasAAplicar(todas);
     const porId = new Map(erp.map((e) => [e.name, e]));
+    const puestos = new Map((canal?.positions ?? []).map((p) => [p.id, p]));
     const enErp = await this.sensiblesEnErp(vinculos, porId);
     let fichasCambiadas = 0;
     let bajas = 0;
@@ -765,6 +904,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
         org,
         v.empleado.areaId,
         enErp.get(v.erpEmpleado!),
+        v.fotoSha,
       );
       const alErp = opciones.contactoAlErp ? this.contactoAlErp(e, v.empleado.ficha) : [];
       const valores = this.valoresDelErp(e);
@@ -773,11 +913,12 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       const quitados: string[] = [];
       for (const c of cambios) {
         // El cargo (y el area que trae) va aparte, como en el organigrama.
-        if (c.campo === 'cargo' || c.campo === 'area') continue;
+        if (c.campo === 'cargo' || c.campo === 'area' || c.campo === 'contacto' || c.campo === 'foto') continue;
         if (c.regla === 'erp') {
-          const campo = c.campo as CampoErp;
-          antes[campo] = this.actual(v.empleado.ficha, campo);
-          const val = valores.erp[campo];
+          const campo = c.campo as CampoErp | CampoCanal;
+          // Del carnet queda que cambio, no su valor (ADR-055).
+          antes[campo] = campo === 'ci' ? null : this.actual(v.empleado.ficha, campo);
+          const val = campo in valores.erp ? valores.erp[campo as CampoErp] : valores.canal?.[campo as CampoCanal];
           (datos as Record<string, unknown>)[campo] =
             campo === 'fechaNacimiento' || campo === 'fechaIngreso' ? new Date(`${String(val)}T00:00:00Z`) : val;
         } else if (c.regla === 'quitar') {
@@ -792,6 +933,17 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       }
       const traeContacto = cambios.some((c) => c.campo === 'contacto');
       const daDeBaja = cambios.some((c) => c.regla === 'baja');
+      // La foto del ERP se baja antes de la transaccion (puede tardar).
+      let foto: { datos: Buffer; mime: string; sha: string } | null = null;
+      if (e.canal?.photo && cambios.some((c) => c.campo === 'foto')) {
+        try {
+          const datos = await this.erp.fotoPersona(e.name, MAX_FOTO_ERP);
+          if (datos?.length) foto = { datos, mime: e.canal.photo.mime, sha: e.canal.photo.sha256 };
+        } catch (err) {
+          this.log.warn(`No se pudo bajar la foto de ${e.name}: ${(err as Error).message}`);
+        }
+      }
+      const p = e.canal;
       await this.prisma.client.$transaction(async (tx) => {
         if (Object.keys(datos).length) {
           await tx.empleadoFicha.upsert({
@@ -802,7 +954,14 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
           // Nombres y apellidos del ERP: el empleado y su cuenta se llaman asi (ADR-088).
           await sincronizarNombre(tx, v.empleadoId);
         }
-        if (traeContacto) {
+        if (traeContacto && p) {
+          // Los del ERP reemplazan a los de la app, en su orden.
+          await tx.empleadoFicha.upsert({ where: { empleadoId: v.empleadoId }, create: { empleadoId: v.empleadoId }, update: {} });
+          await tx.contactoEmergencia.deleteMany({ where: { empleadoId: v.empleadoId } });
+          await tx.contactoEmergencia.createMany({
+            data: contactosDelCanal(p).map((c) => ({ ...c, empleadoId: v.empleadoId })),
+          });
+        } else if (traeContacto) {
           await tx.empleadoFicha.upsert({ where: { empleadoId: v.empleadoId }, create: { empleadoId: v.empleadoId }, update: {} });
           await tx.contactoEmergencia.create({
             data: {
@@ -817,9 +976,30 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
         if (daDeBaja) {
           await tx.empleado.update({ where: { id: v.empleadoId }, data: { activo: false } });
         }
+        if (foto) {
+          await tx.empleadoFoto.upsert({
+            where: { empleadoId: v.empleadoId },
+            create: { empleadoId: v.empleadoId, mime: foto.mime, datos: foto.datos },
+            update: { mime: foto.mime, datos: foto.datos },
+          });
+          const fotoUrl = `/api/v1/empleados/${v.empleadoId}/foto?v=${Date.now()}`;
+          await tx.empleadoFicha.upsert({ where: { empleadoId: v.empleadoId }, create: { empleadoId: v.empleadoId, fotoUrl }, update: { fotoUrl } });
+        }
         await tx.erpVinculo.update({
           where: { empleadoId: v.empleadoId },
-          data: { camposErp, datosTraidos: new Date() },
+          data: {
+            camposErp,
+            datosTraidos: new Date(),
+            // Del canal: su unidad del ERP y su puesto del organigrama (solo para mostrar).
+            ...(p
+              ? {
+                  unidad: p.unit_label ?? p.unit,
+                  puestoId: p.position,
+                  puesto: p.position ? (puestos.get(p.position)?.title ?? null) : null,
+                }
+              : {}),
+            ...(foto ? { fotoSha: foto.sha } : {}),
+          },
         });
         // Con el motor calculando a la vez (los dias al ERP corren cada 5 minutos) el servidor puede
         // tardar en volver a esta transaccion: los 5 s de fabrica no alcanzaron el 2026-11-17.
@@ -829,7 +1009,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
         await this.areas.asignarCargo(u.empresaId, u.id, v.empleadoId, cargo, { desdeErp: true });
         cargos++;
       }
-      if (Object.keys(datos).length || traeContacto || daDeBaja || cambiaCargo) {
+      if (Object.keys(datos).length || traeContacto || daDeBaja || cambiaCargo || foto) {
         fichasCambiadas++;
         await this.auditar(u, 'erp.traer_datos', 'empleado_ficha', String(v.empleadoId), antes, {
           erpEmpleado: v.erpEmpleado,
@@ -837,6 +1017,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
           // Solo los nombres: el valor de lo que se borro no se guarda.
           ...(quitados.length ? { quitados } : {}),
           contacto: traeContacto,
+          ...(foto ? { foto: true } : {}),
           baja: daDeBaja,
           ...(cambiaCargo ? { cargo } : {}),
         });

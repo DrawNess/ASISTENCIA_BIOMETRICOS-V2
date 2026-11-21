@@ -1012,7 +1012,7 @@
                                   [class.text-gx-primary]="c.regla === 'erp'"
                                   [class.text-gx-muted]="c.regla === 'si_vacio'"
                                   [class.text-gx-danger]="c.regla === 'baja'"
-                                  [class.text-gx-warn]="c.regla === 'cargo_fuera'"
+                                  [class.text-gx-warn]="c.regla === 'cargo_fuera' || c.regla === 'cargo_conflicto'"
                                   [class.text-gx-ink]="c.regla === 'quitar'"
                                 >
                                   {{ c.campo === 'cargo' && c.regla === 'erp' ? 'Manda el ERP: mueve el organigrama' : reglas[c.regla] }}

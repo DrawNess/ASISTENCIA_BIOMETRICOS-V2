@@ -45,7 +45,7 @@ interface Pestana {
             @let f = d.ficha;
             <section class="fa-card fa-persona">
               <app-avatar [nombre]="d.nombre" [fotoUrl]="f?.fotoUrl ?? null" [tam]="84" />
-              @if (puedeFoto) {
+              @if (puedeFoto && !d.erp?.camposBloqueados?.includes('foto')) {
                 <label class="fa-lnk fa-cambiar-foto">
                   <i class="pi" [class.pi-camera]="!subiendoFoto()" [class.pi-spinner]="subiendoFoto()" [class.pi-spin]="subiendoFoto()"></i>
                   {{ f?.fotoUrl ? 'Cambiar foto' : 'Subir foto' }}

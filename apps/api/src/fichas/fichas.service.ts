@@ -107,7 +107,7 @@ export class FichasService {
     const ficha = empleado.ficha ? { ...empleado.ficha } : null;
     if (ficha) {
       // Con la integracion, lo que vive solo en el ERP no sale de la app (ADR-055).
-      if (erp) for (const c of CAMPOS_SOLO_EN_EL_ERP) (ficha as Record<string, unknown>)[c] = null;
+      if (erp) for (const c of erp.camposSoloErp) (ficha as Record<string, unknown>)[c] = null;
       // El salario: la persona el suyo y el admin; nadie mas (ADR-055).
       if (!this.puedeVerSueldo(u, empleadoId)) ficha.salarioBasico = null;
     }
@@ -295,7 +295,11 @@ export class FichasService {
       camposBloqueados: v.camposErp,
       datosTraidos: v.datosTraidos,
       // Lo que vive solo en el ERP: la app no lo muestra ni lo acepta (ADR-055).
-      camposSoloErp: [...CAMPOS_SOLO_EN_EL_ERP] as string[],
+      // Lo que el canal de personas trae (el carnet) si se muestra, con candado.
+      camposSoloErp: CAMPOS_SOLO_EN_EL_ERP.filter((c) => !v.camposErp.includes(c)) as string[],
+      // Del canal de personas (2026-11-21): su unidad del ERP y su puesto del organigrama.
+      unidad: v.unidad,
+      puesto: v.puesto,
     };
   }
 
@@ -388,6 +392,7 @@ export class FichasService {
    */
   async subirFoto(u: UsuarioSesion, empleadoId: number, foto: { mime: string; base64: string }) {
     if (!this.puedeEditar(u, empleadoId)) throw new ForbiddenException('No puedes cambiar esta foto');
+    await this.fotoNoEsDelErp(u.empresaId, empleadoId);
     await this.empleadoDeLaEmpresa(u, empleadoId);
     if (!MIMES_FOTO.has(foto.mime)) throw new BadRequestException('La foto tiene que ser JPG, PNG o WebP');
     const datos = Buffer.from(foto.base64, 'base64');
@@ -411,8 +416,17 @@ export class FichasService {
     return { fotoUrl };
   }
 
+  /** La foto que vino del ERP se cambia alla (canal de personas, 2026-11-21). */
+  private async fotoNoEsDelErp(empresaId: number, empleadoId: number): Promise<void> {
+    const v = await this.vinculoErp(empresaId, empleadoId);
+    if (v?.camposBloqueados.includes('foto')) {
+      throw new BadRequestException(`La foto viene del ERP (${v.empleado}): se cambia allá y llega sola a la app`);
+    }
+  }
+
   async quitarFoto(u: UsuarioSesion, empleadoId: number) {
     if (!this.puedeEditar(u, empleadoId)) throw new ForbiddenException('No puedes cambiar esta foto');
+    await this.fotoNoEsDelErp(u.empresaId, empleadoId);
     await this.empleadoDeLaEmpresa(u, empleadoId);
     await this.prisma.client.$transaction([
       this.prisma.client.empleadoFoto.deleteMany({ where: { empleadoId } }),

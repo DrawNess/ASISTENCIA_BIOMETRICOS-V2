@@ -1,5 +1,5 @@
 import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
-import { CAMPOS_CONTACTO_ERP, CAMPOS_ERP_SENSIBLES, conValorEnErp, type CampoContactoErp, type ContactoErp, type DiaDiarioErp, type PropuestaSanciones } from '@asistencia/domain';
+import { CAMPOS_CONTACTO_ERP, CAMPOS_ERP_SENSIBLES, conValorEnErp, type CampoContactoErp, type ContactoErp, type DiaDiarioErp, type PersonaCanal, type PropuestaSanciones } from '@asistencia/domain';
 import { config } from '../config';
 
 /**
@@ -26,6 +26,8 @@ export interface EmpleadoErpDto {
   emergency_phone_number: string | null;
   relation: string | null;
   custom_gx_area: string | null;
+  /** Si vino del canal de personas (2026-11-21): todo lo que manda el ERP de esa persona. */
+  canal?: PersonaCanal;
 }
 
 const CAMPOS_EMPLEADO: Array<keyof EmpleadoErpDto> = [
@@ -930,11 +932,45 @@ export class ErpnextCliente {
    * llave. Corta si pasa del tamano maximo: nunca se guarda en memoria mas de eso.
    */
   async archivoDocumento(id: string, maxBytes: number): Promise<Buffer> {
+    return this.bajarArchivo('/api/method/gemmatex_inventory.rrhh.company_documents.integration_file', { id }, maxBytes);
+  }
+
+  /**
+   * El canal de personas del ERP (2026-11-21): datos de cada persona,
+   * organigrama y unidades. Con la version que la app ya tiene, el ERP responde
+   * `unchanged`. null si ese ERP no tiene el metodo: la app sigue leyendo Employee.
+   */
+  async personas(versionConocida: string | null): Promise<Record<string, unknown> | null> {
+    try {
+      const r = await this.pedir<{ message: Record<string, unknown> | null }>(
+        '/api/method/gemmatex_inventory.rrhh.people_integration.integration_people',
+        versionConocida ? { known_version: versionConocida } : undefined,
+        undefined,
+        ESPERA_TANDA_MS,
+      );
+      return r.message ?? {};
+    } catch (e) {
+      if (sinMetodo(e)) return null;
+      throw e;
+    }
+  }
+
+  /** La foto de una persona del canal (bytes). null si no tiene (404). */
+  async fotoPersona(empleado: string, maxBytes: number): Promise<Buffer | null> {
+    try {
+      return await this.bajarArchivo('/api/method/gemmatex_inventory.rrhh.people_integration.integration_photo', { employee: empleado }, maxBytes);
+    } catch (e) {
+      if (e instanceof ErrorDelErp && e.estadoHttp === 404 && !sinMetodo(e)) return null;
+      throw e;
+    }
+  }
+
+  private async bajarArchivo(ruta: string, params: Record<string, string>, maxBytes: number): Promise<Buffer> {
     if (!this.configurado) {
       throw new ServiceUnavailableException('El ERP no esta configurado en el servidor (ERP_URL, ERP_API_KEY, ERP_API_SECRET)');
     }
-    const url = new URL(config.erp.url + '/api/method/gemmatex_inventory.rrhh.company_documents.integration_file');
-    url.searchParams.set('id', id);
+    const url = new URL(config.erp.url + ruta);
+    for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
     let res: Response;
     try {
       res = await fetch(url, {

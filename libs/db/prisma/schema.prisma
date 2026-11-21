@@ -1235,6 +1235,12 @@ model ErpVinculo {
   datosTraidos    DateTime? @map("datos_traidos") @db.Timestamptz(6) // ultima vez que se aplicaron sus datos
   /// Campos de la ficha que vinieron del ERP: esos no se editan en la app
   camposErp       String[]  @default([]) @map("campos_erp")
+  /// Del canal de personas del ERP (2026-11-21): su unidad (sucursal del ERP),
+  /// su puesto del organigrama y la huella de la foto que ya se bajo.
+  unidad          String?
+  puesto          String?
+  puestoId        String?   @map("puesto_id")
+  fotoSha         String?   @map("foto_sha")
 
   empleado Empleado @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
 

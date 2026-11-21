@@ -73,6 +73,9 @@ interface RespuestaFicha {
     datosTraidos: string | null;
     /** Datos que con el ERP conectado no se guardan en la app: se ven y se cambian en el ERP (ADR-055). */
     camposSoloErp: string[];
+    /** Del canal de personas (2026-11-21): su unidad del ERP y su puesto del organigrama. */
+    unidad?: string | null;
+    puesto?: string | null;
   } | null;
 }
 

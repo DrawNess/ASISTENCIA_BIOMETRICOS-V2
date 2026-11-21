@@ -91,7 +91,7 @@ interface PersonasErp {
 interface CambioFicha {
   campo: string;
   etiqueta: string;
-  regla: 'erp' | 'si_vacio' | 'cargo_fuera' | 'baja' | 'quitar';
+  regla: 'erp' | 'si_vacio' | 'cargo_fuera' | 'cargo_conflicto' | 'baja' | 'quitar';
   actual: string | null;
   delErp: string | null;
 }
@@ -409,6 +409,7 @@ const REGLAS: Record<CambioFicha['regla'], string> = {
   erp: 'Manda el ERP',
   si_vacio: 'Se completa (estaba vacío)',
   cargo_fuera: 'No está en el organigrama: agregarlo en Cargos',
+  cargo_conflicto: 'El organigrama y la ficha del ERP no coinciden: RR.HH. los alinea en el ERP',
   baja: 'Baja: se desactiva',
   quitar: 'Se borra de la app: queda solo en el ERP',
 };
@@ -1150,7 +1151,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
   }
 
   tieneDatos(f: PreviaErp['fichas'][number]): boolean {
-    return f.cambios.some((c) => c.regla !== 'cargo_fuera') || f.alErp.length > 0;
+    return f.cambios.some((c) => c.regla !== 'cargo_fuera' && c.regla !== 'cargo_conflicto') || f.alErp.length > 0;
   }
 
   // ---------- marcas al ERP ----------

@@ -167,6 +167,11 @@ class _Fila extends StatelessWidget {
 
 /// Elige una foto (camara o galeria), la achica y la sube (PUT /mi-ficha/foto).
 Future<void> cambiarFoto(BuildContext context, WidgetRef ref) async {
+  // La foto que vino del ERP se cambia alla (canal de personas, 2026-11-21).
+  if (ref.read(miFichaProvider).value?.bloqueado('foto') ?? false) {
+    mostrarToast(context, 'Tu foto viene del ERP: pídele a RR.HH. que la cambie allá');
+    return;
+  }
   final fuente = await mostrarHoja<ImageSource>(
     context,
     titulo: 'Foto de perfil',

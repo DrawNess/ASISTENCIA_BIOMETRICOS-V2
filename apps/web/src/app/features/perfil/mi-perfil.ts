@@ -19,6 +19,8 @@ interface MiFichaDto {
   activo: boolean;
   ficha: { cargo?: string | null; telefono?: string | null; emailCorporativo?: string | null; emailPersonal?: string | null; fechaIngreso?: string | null; fotoUrl?: string | null } | null;
   jefeDirecto: { nombres: string; via: string } | null;
+  /** Con el ERP: la foto que vino de allá no se cambia aquí (canal de personas, 2026-11-21). */
+  erp?: { camposBloqueados: string[] } | null;
 }
 
 /**
@@ -55,11 +57,13 @@ interface MiFichaDto {
         notaDatos="Lo que puedes cambiar lleva &quot;Editar&quot;. El cargo, la fecha de ingreso y el tipo de contrato los administra RR.HH."
         (rango)="cambiarRango($event)"
       >
+        @if (!fotoDelErp()) {
         <label bajoFoto class="fa-lnk fa-cambiar-foto">
           <i class="pi" [class.pi-camera]="!subiendoFoto()" [class.pi-spinner]="subiendoFoto()" [class.pi-spin]="subiendoFoto()"></i>
           {{ e.fotoUrl ? 'Cambiar foto' : 'Subir foto' }}
           <input type="file" accept="image/jpeg,image/png,image/webp" class="hidden" aria-label="Subir foto" (change)="elegirFoto($event)" [disabled]="subiendoFoto()" />
         </label>
+        }
 
         <section ladoDatos class="fa-card">
           <h3>De un vistazo</h3>
@@ -139,6 +143,8 @@ export class MiPerfil implements OnInit {
   readonly desde = signal(primerDiaDelMes());
   readonly hasta = signal(hoy());
   private readonly ficha = signal<MiFichaDto | null>(null);
+  /** La foto vino del ERP: se cambia allá. */
+  readonly fotoDelErp = computed(() => this.ficha()?.erp?.camposBloqueados?.includes('foto') ?? false);
   readonly cargo = computed(() => this.ficha()?.ficha?.cargo ?? null);
   readonly reportaA = computed(() => this.ficha()?.jefeDirecto?.nombres ?? null);
   readonly activo = computed(() => this.ficha()?.activo ?? true);

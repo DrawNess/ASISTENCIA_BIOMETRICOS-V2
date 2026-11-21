@@ -16,15 +16,17 @@
     <div class="pf-foto">
       <div class="pf-foto-marco">
         <app-avatar [nombre]="d.nombre" [fotoUrl]="f().fotoUrl" [tam]="112" />
-        @if (puedeEditar()) {
+        @if (puedeEditar() && !delErp('foto')) {
           <label class="pf-camara" [title]="f().fotoUrl ? 'Cambiar la foto' : 'Subir foto corporativa'">
             <i class="pi" [class.pi-camera]="!subiendoFoto()" [class.pi-spin]="subiendoFoto()" [class.pi-spinner]="subiendoFoto()"></i>
             <input type="file" accept="image/jpeg,image/png,image/webp" class="hidden" aria-label="Subir foto de perfil corporativa" (change)="elegirFoto($event)" [disabled]="subiendoFoto()" />
           </label>
         }
       </div>
-      @if (puedeEditar() && f().fotoUrl) {
+      @if (puedeEditar() && f().fotoUrl && !delErp('foto')) {
         <button type="button" class="pf-link-gris" (click)="quitarFoto()">Quitar foto</button>
+      } @else if (delErp('foto')) {
+        <span class="pf-link-gris"><i class="pi pi-lock" title="Viene del ERP"></i> La foto viene del ERP</span>
       }
     </div>
 
@@ -115,8 +117,8 @@
         </label>
         @if (!enErp('ci')) {
           <label class="pf-campo">
-            <span class="pf-k">Carnet de identidad</span>
-            <input pInputText placeholder="9998242-LP" [ngModel]="f().ci" (ngModelChange)="set('ci', $event)" />
+            <span class="pf-k">Carnet de identidad@if (delErp('ci')) {<i class="pi pi-lock" title="Viene del ERP"></i>}</span>
+            <input pInputText placeholder="9998242-LP" [disabled]="delErp('ci')" [ngModel]="f().ci" (ngModelChange)="set('ci', $event)" />
           </label>
         }
         <label class="pf-campo">
@@ -142,7 +144,7 @@
         <div class="pf-dato"><span class="pf-k">Apellido paterno@if (delErp('apellidoPaterno')) {<i class="pi pi-lock" title="Viene del ERP"></i>}</span><span class="pf-v" [class.pf-v-vacio]="!f().apellidoPaterno">{{ texto(f().apellidoPaterno) }}</span></div>
         <div class="pf-dato"><span class="pf-k">Apellido materno@if (delErp('apellidoMaterno')) {<i class="pi pi-lock" title="Viene del ERP"></i>}</span><span class="pf-v" [class.pf-v-vacio]="!f().apellidoMaterno">{{ texto(f().apellidoMaterno) }}</span></div>
         @if (!enErp('ci')) {
-          <div class="pf-dato"><span class="pf-k">Carnet de identidad</span><span class="pf-v" [class.pf-v-vacio]="!f().ci">{{ texto(f().ci) }}</span></div>
+          <div class="pf-dato"><span class="pf-k">Carnet de identidad@if (delErp('ci')) {<i class="pi pi-lock" title="Viene del ERP"></i>}</span><span class="pf-v" [class.pf-v-vacio]="!f().ci">{{ texto(f().ci) }}</span></div>
         }
         <div class="pf-dato"><span class="pf-k">Fecha de nacimiento@if (delErp('fechaNacimiento')) {<i class="pi pi-lock" title="Viene del ERP"></i>}</span><span class="pf-v" [class.pf-v-vacio]="!f().fechaNacimiento">{{ f().fechaNacimiento ? fechaLarga(f().fechaNacimiento!) + ' · ' + edad(f().fechaNacimiento!) : '—' }}</span></div>
         @if (!enErp('estadoCivil')) {
@@ -164,8 +166,8 @@
     @if (editando() === 'contacto') {
       <div class="pf-grid">
         <label class="pf-campo">
-          <span class="pf-k">Teléfono</span>
-          <input pInputText [ngModel]="f().telefono" (ngModelChange)="set('telefono', $event)" />
+          <span class="pf-k">Teléfono@if (delErp('telefono')) {<i class="pi pi-lock" title="Viene del ERP"></i>}</span>
+          <input pInputText [disabled]="delErp('telefono')" [ngModel]="f().telefono" (ngModelChange)="set('telefono', $event)" />
         </label>
         @if (!enErp('emailPersonal')) {
           <label class="pf-campo">
@@ -192,7 +194,7 @@
       </div>
     } @else {
       <div class="pf-grid">
-        <div class="pf-dato"><span class="pf-k">Teléfono</span><span class="pf-v" [class.pf-v-vacio]="!f().telefono">{{ texto(f().telefono) }}</span></div>
+        <div class="pf-dato"><span class="pf-k">Teléfono@if (delErp('telefono')) {<i class="pi pi-lock" title="Viene del ERP"></i>}</span><span class="pf-v" [class.pf-v-vacio]="!f().telefono">{{ texto(f().telefono) }}</span></div>
         @if (!enErp('emailPersonal')) {
           <div class="pf-dato"><span class="pf-k">Correo personal</span><span class="pf-v" [class.pf-v-vacio]="!f().emailPersonal">{{ texto(f().emailPersonal) }}</span></div>
         }
@@ -252,6 +254,12 @@
     } @else {
       <div class="pf-grid">
         <div class="pf-dato pf-ancho-2"><span class="pf-k">Cargo@if (delErp('cargo')) {<i class="pi pi-lock" title="Viene del ERP"></i>}</span><span class="pf-v" [class.pf-v-vacio]="!f().cargo">{{ texto(f().cargo) }}</span></div>
+        @if (d.erp?.puesto) {
+          <div class="pf-dato pf-ancho-2"><span class="pf-k">Puesto en el organigrama<i class="pi pi-lock" title="Viene del ERP"></i></span><span class="pf-v">{{ d.erp?.puesto }}</span></div>
+        }
+        @if (d.erp?.unidad) {
+          <div class="pf-dato"><span class="pf-k">Unidad del ERP<i class="pi pi-lock" title="Viene del ERP"></i></span><span class="pf-v">{{ d.erp?.unidad }}</span></div>
+        }
         <div class="pf-dato"><span class="pf-k">Fecha de ingreso@if (delErp('fechaIngreso')) {<i class="pi pi-lock" title="Viene del ERP"></i>}</span><span class="pf-v" [class.pf-v-vacio]="!f().fechaIngreso">{{ f().fechaIngreso ? fechaLarga(f().fechaIngreso!) : '—' }}</span></div>
         @if (!enErp('tipoContrato')) {
           <div class="pf-dato"><span class="pf-k">Tipo de contrato</span><span class="pf-v" [class.pf-v-vacio]="!f().tipoContrato">{{ texto(f().tipoContrato) }}</span></div>
@@ -293,8 +301,10 @@
   <!-- ================= Contactos de emergencia ================= -->
   <section class="pf-card pf-seccion">
     <header class="pf-seccion-cab">
-      <h2 class="pf-h2">Contactos de emergencia</h2>
-      <ng-container [ngTemplateOutlet]="acciones" [ngTemplateOutletContext]="{ $implicit: 'emergencia' }" />
+      <h2 class="pf-h2">Contactos de emergencia@if (delErp('contactos')) {<i class="pi pi-lock" title="Viene del ERP"></i>}</h2>
+      @if (!delErp('contactos')) {
+        <ng-container [ngTemplateOutlet]="acciones" [ngTemplateOutletContext]="{ $implicit: 'emergencia' }" />
+      }
     </header>
     @if (editando() === 'emergencia') {
       <div class="flex flex-col gap-3">

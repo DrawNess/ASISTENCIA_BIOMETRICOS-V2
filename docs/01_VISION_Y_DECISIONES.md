@@ -6274,3 +6274,33 @@ Nº 206 de producción, medio día del 20/11 sin mitad, por trámites en la tard
 - **Probado en 8081:** mañana con goce y tarde sin goce (las dos entran, día sin falta y con 1 día de
   permiso), la misma mitad, día entero, tercera vez, sábado, uno sin mitad y la corrección de RR.HH.;
   los datos de prueba se borraron.
+
+## ADR-131 · Los datos de cada persona vienen del ERP (2026-11-21)
+
+**Decisión del usuario** (relevada por la sesión ERP y confirmada aquí: «todo debemos traerlo de
+ERP»): el ERP es la fuente de los datos de cada persona y del organigrama; la app los lee y no los
+edita. Lo que es de la app (sede donde marca, pin, horario, cuenta y rol) no viaja.
+
+- **Canal:** `gemmatex_inventory.rrhh.people_integration.integration_people(known_version)` →
+  personas, puestos del organigrama y unidades; `integration_photo(employee)` → la foto. Si el ERP no
+  tiene el método, la app sigue leyendo Employee como antes (`personasErp`). Dominio en
+  `libs/domain/src/integraciones/erp-canal-personas.ts`.
+- **Fase 1 (esta):** además de lo de siempre (nombres, nacimiento, ingreso, correo, baja), el ERP
+  manda el teléfono, el carnet (`número-complemento lugar`), los contactos de emergencia (reemplazan a
+  los de la app, en su orden) y la foto (se baja solo si cambió su huella). Todo queda con candado en
+  la web y en el celular. La app ya no manda el contacto al ERP. Si el ERP no tiene un dato, la app
+  conserva el suyo (no se borra nada).
+- **Cargo:** el de su puesto del organigrama (manda el organigrama); sin puesto, el de la ficha del
+  ERP. Si el puesto y la ficha del ERP **no coinciden** (sin mayúsculas ni tildes), la app no cambia el
+  cargo: queda como «El organigrama y la ficha del ERP no coinciden» hasta que RR.HH. los alinee en el
+  ERP (paso 0 del 2026-11-21).
+- **Fichas dobles:** los datos van solo a la ficha activa; la inactiva guarda el vínculo.
+- **Unidad y puesto:** se guardan en `erp_vinculo` (`unidad`, `puesto`, `puesto_id`, `foto_sha`) y se
+  ven en la ficha, solo para mostrar.
+- **Siguen:** fase 2, el catálogo de cargos copiado del organigrama (`positions[]`: área, superior,
+  nivel, relación y jefatura = `heads_area`); fase 3, «Desactivar» pasa a «Suspender acceso» (la baja
+  nace solo en el ERP); fase 4, varios cargos por persona (`other_positions`) con aprobación de los
+  jefes de todos sus cargos.
+- **Probado en 8083** contra el ERP de pruebas: 25 carnets, 45 fotos, unidad y puesto en 48 fichas; la
+  ficha inactiva de 00046 sin cambios. La actualización automática alcanzó a cambiar 6 cargos en
+  conflicto antes de esta regla; se volvieron atrás en 8083, con auditoría.

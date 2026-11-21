@@ -65,8 +65,8 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
       }
       await ref.read(apiProvider).put('/mi-ficha', {
         if (!f.bloqueado('emailPersonal')) 'emailPersonal': _correo.text.trim(),
-        'telefono': _celular.text.trim(),
-        'contactos': [for (final c in contactos) {for (final e in c.entries) if (e.value != null && e.key != 'id') e.key: e.value}],
+        if (!f.bloqueado('telefono')) 'telefono': _celular.text.trim(),
+        if (!f.bloqueado('contactos')) 'contactos': [for (final c in contactos) {for (final e in c.entries) if (e.value != null && e.key != 'id') e.key: e.value}],
       });
       ref.invalidate(miFichaProvider);
       if (mounted) mostrarToast(context, 'Datos guardados');
@@ -179,9 +179,9 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
             children: [
               _CampoFila(etiqueta: 'Nombre', valor: nombre, soloLectura: true),
               _CampoFila(etiqueta: 'Correo personal', controlador: _correo, teclado: TextInputType.emailAddress, soloLectura: ficha?.bloqueado('emailPersonal') ?? false),
-              _CampoFila(etiqueta: 'Celular', controlador: _celular, teclado: TextInputType.phone),
-              _CampoFila(etiqueta: 'Contacto de emergencia', controlador: _emergencia, hint: 'Nombre · parentesco'),
-              _CampoFila(etiqueta: 'Teléfono del contacto', controlador: _telEmergencia, teclado: TextInputType.phone),
+              _CampoFila(etiqueta: 'Celular', controlador: _celular, teclado: TextInputType.phone, soloLectura: ficha?.bloqueado('telefono') ?? false),
+              _CampoFila(etiqueta: 'Contacto de emergencia', controlador: _emergencia, hint: 'Nombre · parentesco', soloLectura: ficha?.bloqueado('contactos') ?? false),
+              _CampoFila(etiqueta: 'Teléfono del contacto', controlador: _telEmergencia, teclado: TextInputType.phone, soloLectura: ficha?.bloqueado('contactos') ?? false),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 child: Align(alignment: Alignment.centerLeft, child: Boton('Guardar cambios', primario: true, mini: true, cargando: _guardando, alTocar: ficha == null || _guardando ? null : () => _guardar(ficha))),
