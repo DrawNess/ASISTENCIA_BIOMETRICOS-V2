@@ -1,4 +1,5 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import type { CargoDelOrganigrama } from '@asistencia/domain';
 import {
   nivelOrganizacional,
   esRelacionCargo,
@@ -162,6 +163,7 @@ interface AreaConJefes {
  */
 @Injectable()
 export class AreasService {
+  private readonly log = new Logger('Areas');
   constructor(private readonly prisma: PrismaService) {}
 
   /** Todas las areas de la empresa con sus jefes, indexadas por id. */
@@ -1003,13 +1005,14 @@ export class AreasService {
 
   /** El catalogo con el nombre del area de cada cargo, para las pantallas. */
   async cargosDetalle(empresaId: number) {
-    const [lista, areas, usuarios] = await Promise.all([
+    const [lista, areas, usuarios, origen] = await Promise.all([
       this.cargos(empresaId),
       this.prisma.client.area.findMany({ where: { empresaId }, select: { id: true, nombre: true } }),
       this.prisma.client.usuario.findMany({
         where: { empresaId, activo: true },
         select: { id: true, nombreCompleto: true, email: true },
       }),
+      this.origenCargos(empresaId),
     ]);
     const nombre = new Map(areas.map((a) => [a.id, a.nombre]));
     const usuario = new Map(usuarios.map((u) => [u.id, u.nombreCompleto?.trim() || u.email]));
@@ -1017,7 +1020,81 @@ export class AreasService {
       ...c,
       areaNombre: c.areaId !== null ? (nombre.get(c.areaId) ?? null) : null,
       suplentesNombres: c.suplentes.map((id) => usuario.get(id) ?? `usuario ${id}`),
+      deErp: origen.erp,
     }));
+  }
+
+  /**
+   * De donde sale el catalogo: la app, o el organigrama del ERP (ADR-131, fase
+   * 2). Con el ERP, el nombre, el area, el superior, el nivel, la relacion y la
+   * jefatura se cambian alla; en la app quedan los suplentes, el visto bueno y
+   * a quien se avisa.
+   */
+  async origenCargos(empresaId: number): Promise<{ erp: boolean; version: string | null }> {
+    const fila = await this.prisma.client.ajuste.findUnique({ where: { empresaId_clave: { empresaId, clave: 'cargos' } } });
+    const o = (fila?.valor as { origen?: { erp?: unknown; version?: unknown } } | null)?.origen;
+    return { erp: o?.erp === true, version: typeof o?.version === 'string' ? o.version : null };
+  }
+
+  /**
+   * Copia el catalogo del organigrama del ERP (ADR-131, fase 2). Las areas que
+   * la app no tiene se crean con el nombre del ERP. Devuelve que cambio, o null
+   * si nada (no se escribe ni se audita).
+   */
+  async catalogoDesdeErp(
+    empresaId: number,
+    organigrama: CargoDelOrganigrama[],
+    version: string,
+    actorId: number | null,
+  ): Promise<{ agregados: string[]; quitados: string[]; cambiados: string[] } | null> {
+    // Un organigrama vacio es un error del ERP, no «no hay cargos»: no se borra nada.
+    if (!organigrama.length) return null;
+    const sinTildes = (x: string) => x.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const db = this.prisma.client;
+    const areas = await db.area.findMany({ where: { empresaId }, select: { id: true, nombre: true } });
+    const areaPorNombre = new Map(areas.map((a) => [sinTildes(a.nombre), a.id]));
+    for (const nombre of new Set(organigrama.map((c) => c.area).filter((a): a is string => !!a))) {
+      if (areaPorNombre.has(sinTildes(nombre))) continue;
+      const nueva = await db.area.create({ data: { empresaId, nombre }, select: { id: true } });
+      areaPorNombre.set(sinTildes(nombre), nueva.id);
+      this.log.log(`Area nueva desde el organigrama del ERP: ${nombre}`);
+    }
+    const [actual, origen] = await Promise.all([this.cargos(empresaId), this.origenCargos(empresaId)]);
+    const deLaApp = new Map(actual.map((c) => [sinTildes(c.nombre), c]));
+    const nueva: CargoDef[] = organigrama.map((c) => {
+      const previo = deLaApp.get(sinTildes(c.nombre));
+      return {
+        nombre: c.nombre,
+        areaId: c.area ? (areaPorNombre.get(sinTildes(c.area)) ?? null) : null,
+        jefatura: c.jefatura,
+        reportaA: c.reportaA,
+        nivel: nivelOrganizacional(c.nivel),
+        relacion: c.relacion,
+        suplentes: previo?.suplentes ?? [],
+        vistoBuenoDe: previo?.vistoBuenoDe ?? null,
+        avisarA: previo?.avisarA ?? [],
+      };
+    });
+    const firma = (c: CargoDef) => JSON.stringify([c.areaId, c.jefatura, c.reportaA, c.nivel, c.relacion]);
+    const antes = new Map(actual.map((c) => [c.nombre, c]));
+    const despues = new Map(nueva.map((c) => [c.nombre, c]));
+    const agregados = nueva.filter((c) => !antes.has(c.nombre)).map((c) => c.nombre);
+    const quitados = actual.filter((c) => !despues.has(c.nombre)).map((c) => c.nombre);
+    const cambiados = nueva.filter((c) => antes.has(c.nombre) && firma(antes.get(c.nombre)!) !== firma(c)).map((c) => c.nombre);
+    const mismoOrden = actual.map((c) => c.nombre).join('|') === nueva.map((c) => c.nombre).join('|');
+    if (!agregados.length && !quitados.length && !cambiados.length && mismoOrden && origen.erp && origen.version === version) return null;
+    await this.guardarCargos(empresaId, nueva, { desdeErp: { version } });
+    await db.auditoria.create({
+      data: {
+        empresaId,
+        usuarioId: actorId,
+        accion: 'cargos.desde_erp',
+        entidad: 'ajuste',
+        entidadId: 'cargos',
+        despues: { version, agregados, quitados, cambiados },
+      },
+    });
+    return { agregados, quitados, cambiados };
   }
 
   async guardarCargos(
@@ -1036,7 +1113,27 @@ export class AreasService {
           avisarA?: string[] | null;
         }
     >,
+    opciones: { desdeErp?: { version: string } } = {},
   ): Promise<CargoDef[]> {
+    const origen = opciones.desdeErp ? { erp: true, version: opciones.desdeErp.version } : await this.origenCargos(empresaId);
+    if (!opciones.desdeErp && origen.erp) {
+      // Con el catalogo del ERP, desde la app solo se cambia lo que es de la app:
+      // suplentes, visto bueno y a quien se avisa. Lo demas queda como vino del ERP.
+      const pedidos = new Map(
+        lista.map((x) => (typeof x === 'string' ? { nombre: x } : x)).map((c) => [clave(c.nombre), c]),
+      );
+      lista = (await this.cargos(empresaId)).map((c) => {
+        const p = pedidos.get(clave(c.nombre));
+        return p && typeof p === 'object'
+          ? {
+              ...c,
+              suplentes: p.suplentes ?? c.suplentes,
+              vistoBuenoDe: p.vistoBuenoDe !== undefined ? p.vistoBuenoDe : c.vistoBuenoDe,
+              avisarA: p.avisarA ?? c.avisarA,
+            }
+          : c;
+      });
+    }
     const [filasAreas, filasUsuarios] = await Promise.all([
       this.prisma.client.area.findMany({ where: { empresaId }, select: { id: true } }),
       this.prisma.client.usuario.findMany({ where: { empresaId, activo: true }, select: { id: true } }),
@@ -1095,7 +1192,7 @@ export class AreasService {
       }
       if (actual === c) c.reportaA = null;
     }
-    const valor = JSON.parse(JSON.stringify({ lista: limpia }));
+    const valor = JSON.parse(JSON.stringify({ lista: limpia, ...(origen.erp ? { origen } : {}) }));
     await this.prisma.client.ajuste.upsert({
       where: { empresaId_clave: { empresaId, clave: 'cargos' } },
       create: { empresaId, clave: 'cargos', valor },

@@ -230,3 +230,83 @@ export function fichasAAplicar<T extends { erpEmpleado: string | null; empleado:
   const conActiva = new Set(vinculos.filter((v) => v.empleado.activo).map((v) => v.erpEmpleado));
   return vinculos.filter((v) => v.empleado.activo || !conActiva.has(v.erpEmpleado));
 }
+
+// ---------- el catalogo de cargos desde el organigrama del ERP (fase 2) ----------
+
+/** Un cargo del catalogo tal como lo dice el organigrama del ERP (sin lo que es de la app). */
+export interface CargoDelOrganigrama {
+  nombre: string;
+  /** Nombre del area en el ERP. */
+  area: string | null;
+  /** Encabeza su area (el puesto mas alto de ella): `heads_area`. */
+  jefatura: boolean;
+  /** El cargo de su puesto superior. */
+  reportaA: string | null;
+  /** Clave del nivel de la app (gobierno, gerencia, estrategico, tactico, coordinacion, operativo_ejecucion). */
+  nivel: string | null;
+  relacion: 'jerarquica' | 'staff' | 'externa';
+}
+
+const NIVEL_POR_NUMERO: Record<string, string> = {
+  '1': 'gerencia',
+  '2': 'estrategico',
+  '3': 'tactico',
+  '4': 'coordinacion',
+  '5': 'operativo_ejecucion',
+};
+
+/** «Nivel 3 · Táctico» → 'tactico'; «Gobierno» → 'gobierno'; «Staff · Sin nivel» → null. */
+export function nivelDelErp(level: string | null): string | null {
+  if (!level) return null;
+  const n = /nivel\s*(\d)/i.exec(level)?.[1];
+  if (n) return NIVEL_POR_NUMERO[n] ?? null;
+  return /gobierno/i.test(level) ? 'gobierno' : null;
+}
+
+/** «Línea» → jerarquica; «Staff» → staff; «Asesoría externa» → externa. */
+export function relacionDelErp(relation: string | null): CargoDelOrganigrama['relacion'] {
+  if (relation && /staff/i.test(relation)) return 'staff';
+  if (relation && /extern/i.test(relation)) return 'externa';
+  return 'jerarquica';
+}
+
+/**
+ * El catalogo de cargos de la app sale del organigrama del ERP: un cargo por
+ * titulo sin sucursal (`title_base`), en el orden del organigrama. Un cargo con
+ * puestos en varias sucursales toma el superior que mas se repite (con la
+ * cadena por puesto, de la segunda etapa, queda exacto) y es jefatura si
+ * alguno de sus puestos encabeza el area.
+ */
+export function catalogoDelOrganigrama(puestos: PuestoCanal[]): CargoDelOrganigrama[] {
+  const base = (p: PuestoCanal) => p.title_base ?? p.title;
+  const porId = new Map(puestos.map((p) => [p.id, p]));
+  const grupos = new Map<string, PuestoCanal[]>();
+  for (const p of puestos) {
+    const k = base(p);
+    grupos.set(k, [...(grupos.get(k) ?? []), p]);
+  }
+  return [...grupos.entries()].map(([nombre, ps]) => {
+    const votos = new Map<string, number>();
+    for (const p of ps) {
+      const padre = p.parent ? porId.get(p.parent) : undefined;
+      if (padre) votos.set(base(padre), (votos.get(base(padre)) ?? 0) + 1);
+    }
+    let reportaA: string | null = null;
+    let mas = 0;
+    for (const [k, n] of votos) {
+      if (n > mas && k !== nombre) {
+        reportaA = k;
+        mas = n;
+      }
+    }
+    const primero = ps[0]!;
+    return {
+      nombre,
+      area: ps.find((p) => p.area)?.area ?? null,
+      jefatura: ps.some((p) => p.heads_area),
+      reportaA,
+      nivel: nivelDelErp(primero.level),
+      relacion: relacionDelErp(primero.relation),
+    };
+  });
+}

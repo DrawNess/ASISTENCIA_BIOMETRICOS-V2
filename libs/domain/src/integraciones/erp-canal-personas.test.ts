@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cargoDelCanal, ciComoTexto, contactosDelCanal, fichasAAplicar, leerCanalPersonas, telefonoDelCanal } from './erp-canal-personas';
+import { cargoDelCanal, catalogoDelOrganigrama, ciComoTexto, contactosDelCanal, fichasAAplicar, leerCanalPersonas, nivelDelErp, relacionDelErp, telefonoDelCanal } from './erp-canal-personas';
 
 const persona = {
   employee: 'HR-EMP-00001',
@@ -82,5 +82,41 @@ describe('fichasAAplicar', () => {
   it('con fichas dobles, solo la activa', () => {
     const r = fichasAAplicar([v('A', false, 95), v('A', true, 106), v('B', true, 1), v('C', false, 2), v('C', false, 3)]);
     expect(r.map((x) => x.id)).toEqual([106, 1, 2, 3]);
+  });
+});
+
+describe('catalogoDelOrganigrama', () => {
+  const p = (id: string, title: string, parent: string | null, extra: Record<string, unknown> = {}) => ({
+    id, title, title_base: title.split(' — ')[0]!, scope: null, parent, level: 'Nivel 5 · Operativo de ejecución', tier: 7,
+    area: 'Operaciones', relation: 'Línea', employees: [], is_head: false, heads_area: false, ...extra,
+  });
+  it('un cargo por titulo sin sucursal, con el superior que mas se repite', () => {
+    const c = catalogoDelOrganigrama([
+      p('gg', 'Gerente General', null, { level: 'Nivel 1 · Dirección general', area: 'Gobierno y dirección' }),
+      p('jo', 'Jefe de Operaciones', 'gg', { level: 'Nivel 2 · Estratégico', heads_area: true }),
+      p('ell', 'Encargado de Almacén Llojeta', 'jo', { level: 'Nivel 3 · Táctico' }),
+      p('esc', 'Encargado de Almacén — SCZ', 'jo', { level: 'Nivel 3 · Táctico' }),
+      p('op1', 'Operador de Almacén — Llojeta', 'ell'),
+      p('op2', 'Operador de Almacén — SCZ', 'esc'),
+      p('op3', 'Operador de Almacén — CBBA', 'ell'),
+      p('st', 'Líder de Innovación', 'gg', { level: 'Staff · Sin nivel', relation: 'Staff' }),
+    ]);
+    expect(c.map((x) => x.nombre)).toEqual([
+      'Gerente General', 'Jefe de Operaciones', 'Encargado de Almacén Llojeta', 'Encargado de Almacén', 'Operador de Almacén', 'Líder de Innovación',
+    ]);
+    const op = c.find((x) => x.nombre === 'Operador de Almacén')!;
+    expect(op.reportaA).toBe('Encargado de Almacén Llojeta');
+    expect(op.nivel).toBe('operativo_ejecucion');
+    expect(c.find((x) => x.nombre === 'Jefe de Operaciones')!.jefatura).toBe(true);
+    expect(c.find((x) => x.nombre === 'Gerente General')!.nivel).toBe('gerencia');
+    expect(c.find((x) => x.nombre === 'Líder de Innovación')!).toMatchObject({ relacion: 'staff', nivel: null });
+  });
+
+  it('niveles y relaciones del ERP', () => {
+    expect(nivelDelErp('Gobierno')).toBe('gobierno');
+    expect(nivelDelErp('Nivel 4 · Operativo de coordinación')).toBe('coordinacion');
+    expect(nivelDelErp('Asesoría externa · Sin nivel')).toBeNull();
+    expect(relacionDelErp('Asesoría externa')).toBe('externa');
+    expect(relacionDelErp('Línea')).toBe('jerarquica');
   });
 });

@@ -6297,8 +6297,16 @@ edita. Lo que es de la app (sede donde marca, pin, horario, cuenta y rol) no via
 - **Fichas dobles:** los datos van solo a la ficha activa; la inactiva guarda el vínculo.
 - **Unidad y puesto:** se guardan en `erp_vinculo` (`unidad`, `puesto`, `puesto_id`, `foto_sha`) y se
   ven en la ficha, solo para mostrar.
-- **Siguen:** fase 2, el catálogo de cargos copiado del organigrama (`positions[]`: área, superior,
-  nivel, relación y jefatura = `heads_area`); fase 3, «Desactivar» pasa a «Suspender acceso» (la baja
+- **Fase 2, el catálogo de cargos copiado del organigrama:** un cargo por título sin sucursal
+  (`title_base`), con su área (las que falten se crean con el nombre del ERP), superior (el que más se
+  repite entre sus puestos), nivel («Nivel N» → 1 a 5, «Gobierno»), relación (Línea, Staff, Asesoría
+  externa) y jefatura = `heads_area`. Se copia al traer los datos, solo si cambió, y queda auditado
+  (`cargos.desde_erp`); después se recalculan los roles. Con el catálogo del ERP, en Configuración →
+  Cargos solo se cambian los suplentes, el visto bueno y a quién se avisa; no se crean, quitan ni
+  renombran cargos. Un organigrama vacío no borra nada. En 8083: 33 → 32 cargos («Encargado de Almacén
+  Llojeta» pasó a ser «Encargado de Almacén», como en el ERP); los Encargados de Almacén con operadores
+  en su sede pasaron a jefe; «Responsable de Mercado y Gestión Comercial» reporta al Jefe Comercial.
+- **Siguen:** fase 3, «Desactivar» pasa a «Suspender acceso» (la baja
   nace solo en el ERP); fase 4, varios cargos por persona (`other_positions`) con aprobación de los
   jefes de todos sus cargos.
 - **Probado en 8083** contra el ERP de pruebas: 25 carnets, 45 fotos, unidad y puesto en 48 fichas; la

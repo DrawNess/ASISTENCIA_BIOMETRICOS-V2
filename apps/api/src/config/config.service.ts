@@ -312,6 +312,9 @@ export class ConfigService {
     const clave = (x: string) => x.trim().toLowerCase();
     const nuevo = a.trim();
     if (!nuevo) throw new BadRequestException('El nombre no puede quedar vacio');
+    if ((await this.areas.origenCargos(u.empresaId)).erp) {
+      throw new BadRequestException('Los cargos vienen del organigrama del ERP: se renombran allá');
+    }
     const lista = await this.areas.cargos(u.empresaId);
     const idx = lista.findIndex((c) => clave(c.nombre) === clave(de));
     if (idx < 0) throw new NotFoundException('Ese cargo no esta en el catalogo');

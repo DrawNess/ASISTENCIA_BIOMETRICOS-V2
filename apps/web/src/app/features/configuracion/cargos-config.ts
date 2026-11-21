@@ -30,6 +30,8 @@ export interface CargoDto {
   avisarA?: string[];
   areaNombre?: string | null;
   suplentesNombres?: string[];
+  /** El catalogo se copia del organigrama del ERP (ADR-131): lo de la estructura se cambia alla. */
+  deErp?: boolean;
 }
 
 interface AreaDto {
@@ -85,11 +87,20 @@ interface Grupo {
           vacante o el titular no esta. Toca un cargo para editarlo.
         </p>
       </div>
-      <div class="flex gap-2">
-        <p-button label="Pegar varios" icon="pi pi-list" [outlined]="true" (onClick)="abrirVarios()" />
-        <p-button label="Nuevo cargo" icon="pi pi-plus" (onClick)="nuevo()" />
-      </div>
+      @if (!deErp()) {
+        <div class="flex gap-2">
+          <p-button label="Pegar varios" icon="pi pi-list" [outlined]="true" (onClick)="abrirVarios()" />
+          <p-button label="Nuevo cargo" icon="pi pi-plus" (onClick)="nuevo()" />
+        </div>
+      }
     </div>
+    @if (deErp()) {
+      <p class="text-gx-muted mb-4 text-sm">
+        <i class="pi pi-lock"></i> Los cargos vienen del <b class="text-gx-ink">organigrama del ERP</b>: el nombre, el área,
+        a quién reporta, el nivel, la relación, la jefatura y quién lo ocupa se cambian allá y llegan solos. Aquí se
+        cambian los suplentes, el visto bueno y a quién se avisa.
+      </p>
+    }
 
     @if (!cargando() && lista().length > 0) {
       <!-- La lista fija de la matriz: todo permiso aprobado se avisa a estos, sea de quien sea (ADR-099) -->
@@ -210,29 +221,29 @@ interface Grupo {
         <div class="grid gap-3 sm:grid-cols-2">
           <label class="flex flex-col gap-1 sm:col-span-2">
             <span class="text-gx-muted text-xs font-semibold">Nombre</span>
-            <input pInputText [ngModel]="b.nombre" (ngModelChange)="set('nombre', $event)" placeholder="Ej: Jefe de Tesoreria y Cajas" />
+            <input pInputText [disabled]="deErp()" [ngModel]="b.nombre" (ngModelChange)="set('nombre', $event)" placeholder="Ej: Jefe de Tesoreria y Cajas" />
             @if (b.original && b.nombre.trim() !== b.original.nombre) {
               <span class="text-gx-muted text-xs">Al renombrar, cambia tambien en las fichas de quienes lo tienen y en quienes reportan a el.</span>
             }
           </label>
           <label class="flex flex-col gap-1">
             <span class="text-gx-muted text-xs font-semibold">Area (su color en el organigrama)</span>
-            <p-select appendTo="body" [options]="areas()" optionLabel="nombre" optionValue="id" [showClear]="true" placeholder="Elegir area" [ngModel]="b.areaId" (ngModelChange)="set('areaId', $event)" styleClass="w-full" />
+            <p-select appendTo="body" [options]="areas()" optionLabel="nombre" optionValue="id" [showClear]="true" placeholder="Elegir area" [disabled]="deErp()" [ngModel]="b.areaId" (ngModelChange)="set('areaId', $event)" styleClass="w-full" />
           </label>
           <label class="flex flex-col gap-1">
             <span class="text-gx-muted text-xs font-semibold">Reporta a</span>
-            <p-select appendTo="body" [options]="opcionesReporta()" optionLabel="etiqueta" optionValue="nombre" [showClear]="true" [filter]="true" filterBy="etiqueta" placeholder="Ningun cargo (cabeza)" [ngModel]="b.reportaA" (ngModelChange)="set('reportaA', $event)" styleClass="w-full" />
+            <p-select appendTo="body" [options]="opcionesReporta()" optionLabel="etiqueta" optionValue="nombre" [showClear]="true" [filter]="true" filterBy="etiqueta" placeholder="Ningun cargo (cabeza)" [disabled]="deErp()" [ngModel]="b.reportaA" (ngModelChange)="set('reportaA', $event)" styleClass="w-full" />
           </label>
           <label class="flex flex-col gap-1">
             <span class="text-gx-muted text-xs font-semibold">Nivel</span>
-            <p-select appendTo="body" [options]="niveles" optionLabel="label" optionValue="clave" [showClear]="true" placeholder="Sin nivel" [ngModel]="b.nivel" (ngModelChange)="set('nivel', $event)" styleClass="w-full" />
+            <p-select appendTo="body" [options]="niveles" optionLabel="label" optionValue="clave" [showClear]="true" placeholder="Sin nivel" [disabled]="deErp()" [ngModel]="b.nivel" (ngModelChange)="set('nivel', $event)" styleClass="w-full" />
           </label>
           <label class="flex flex-col gap-1">
             <span class="text-gx-muted text-xs font-semibold">Relacion con el de arriba</span>
-            <p-select appendTo="body" [options]="relaciones" optionLabel="label" optionValue="clave" [ngModel]="b.relacion" (ngModelChange)="set('relacion', $event)" styleClass="w-full" />
+            <p-select appendTo="body" [options]="relaciones" optionLabel="label" optionValue="clave" [disabled]="deErp()" [ngModel]="b.relacion" (ngModelChange)="set('relacion', $event)" styleClass="w-full" />
           </label>
           <label class="flex items-center gap-2 text-sm sm:col-span-2" [class.opacity-50]="b.areaId === null">
-            <p-checkbox [binary]="true" [ngModel]="b.jefatura" (ngModelChange)="set('jefatura', $event)" [disabled]="b.areaId === null" inputId="jefaturaCargo" />
+            <p-checkbox [binary]="true" [ngModel]="b.jefatura" (ngModelChange)="set('jefatura', $event)" [disabled]="b.areaId === null || deErp()" inputId="jefaturaCargo" />
             Es la jefatura de su area (quien no tiene cargo en esa area arranca aca)
           </label>
           <label class="flex flex-col gap-1 sm:col-span-2">
@@ -252,7 +263,7 @@ interface Grupo {
           </label>
           <div class="border-gx-border-soft flex flex-col gap-1 border-t pt-3 sm:col-span-2">
             <span class="text-gx-muted text-xs font-semibold">Personas que ocupan este cargo · {{ b.personas.length }}</span>
-            <p-multiselect appendTo="body" [options]="opcionesPersonas()" optionLabel="etiqueta" optionValue="id" [ngModel]="b.personas" (ngModelChange)="set('personas', $event)" [filter]="true" filterBy="etiqueta" display="chip" placeholder="Buscar por nombre o ID" styleClass="w-full" [maxSelectedLabels]="40" />
+            <p-multiselect appendTo="body" [options]="opcionesPersonas()" optionLabel="etiqueta" optionValue="id" [ngModel]="b.personas" (ngModelChange)="set('personas', $event)" [filter]="true" filterBy="etiqueta" display="chip" placeholder="Buscar por nombre o ID" [disabled]="deErp()" styleClass="w-full" [maxSelectedLabels]="40" />
             <span class="text-gx-muted text-xs">Los que saques quedan sin cargo; los que agregues vienen del cargo que tengan. El area va con el cargo.</span>
           </div>
         </div>
@@ -260,7 +271,7 @@ interface Grupo {
       <ng-template #footer>
         <div class="flex w-full items-center justify-between">
           <div>
-            @if (borrador()?.original) {
+            @if (borrador()?.original && !deErp()) {
               <p-button label="Quitar del catalogo" icon="pi pi-trash" severity="danger" [text]="true" size="small" [disabled]="guardando()" (onClick)="quitar()" />
             }
           </div>
@@ -290,6 +301,8 @@ export class CargosConfig implements OnInit {
   protected readonly tabs = inject(ConfiguracionTabs);
 
   readonly lista = signal<CargoDto[]>([]);
+  /** El catalogo viene del organigrama del ERP (ADR-131). */
+  readonly deErp = computed(() => this.lista().some((c) => c.deErp));
   readonly areas = signal<AreaDto[]>([]);
   readonly usuarios = signal<Array<UsuarioElegible & { etiqueta: string }>>([]);
   readonly empleados = signal<EmpleadoDto[]>([]);
@@ -506,7 +519,7 @@ export class CargosConfig implements OnInit {
       // La gente del cargo, solo si cambio.
       const antes = b.original ? this.personasDe(b.original).map((e) => e.id).sort() : [];
       const despues = [...b.personas].sort();
-      if (antes.join(',') !== despues.join(',')) {
+      if (!this.deErp() && antes.join(',') !== despues.join(',')) {
         await this.api.put(`/cargos/${encodeURIComponent(nombre)}/personas`, { empleadoIds: b.personas });
       }
       this.toast.add({ severity: 'success', summary: `${nombre} guardado` });

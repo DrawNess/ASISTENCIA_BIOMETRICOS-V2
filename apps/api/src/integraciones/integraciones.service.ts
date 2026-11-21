@@ -3,6 +3,7 @@ import type { UsuarioSesion } from '@asistencia/shared';
 import {
   cargoDelCanal,
   cargoDelCatalogo,
+  catalogoDelOrganigrama,
   ciComoTexto,
   contactosDelCanal,
   fichasAAplicar,
@@ -880,11 +881,17 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async aplicarAhora(u: Actor, empleadoIds: number[] | undefined, opciones: { contactoAlErp: boolean }) {
-    const [{ lista: erp, canal }, todas, org] = await Promise.all([
+    const [{ lista: erp, canal }, todas] = await Promise.all([
       this.personasErp(u.empresaId),
       this.vinculadas(u, empleadoIds),
-      this.organigrama(u.empresaId),
     ]);
+    // Fase 2 (ADR-131): el catalogo de cargos se copia del organigrama del ERP
+    // antes de ubicar el cargo de cada persona.
+    const catalogo = canal ? await this.areas.catalogoDesdeErp(u.empresaId, catalogoDelOrganigrama(canal.positions), canal.version, u.id) : null;
+    if (catalogo) {
+      this.log.log(`Catalogo de cargos desde el ERP: ${catalogo.agregados.length} nuevos, ${catalogo.quitados.length} quitados, ${catalogo.cambiados.length} cambiados`);
+    }
+    const org = await this.organigrama(u.empresaId);
     // Fichas dobles: los datos van solo a la activa; la inactiva guarda el vinculo.
     const vinculos = fichasAAplicar(todas);
     const porId = new Map(erp.map((e) => [e.name, e]));
@@ -1029,8 +1036,8 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       if (alErp.length && (await this.cola.encolarContacto(u.empresaId, v.empleadoId))) contactosAlErp++;
     }
     // Una baja o un cargo mueven la cadena de mando: los roles la siguen (ADR-024), una vez al final.
-    const rolesCambiados = bajas || cargos ? await this.areas.sincronizarRoles(u.empresaId, u.id) : [];
-    return { fichas: vinculos.length, fichasCambiadas, bajas, cargos, rolesCambiados, contactosAlErp };
+    const rolesCambiados = bajas || cargos || catalogo ? await this.areas.sincronizarRoles(u.empresaId, u.id) : [];
+    return { fichas: vinculos.length, fichasCambiadas, bajas, cargos, rolesCambiados, contactosAlErp, catalogo };
   }
 
   /**
