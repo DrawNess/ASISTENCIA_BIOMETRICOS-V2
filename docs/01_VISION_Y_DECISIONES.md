@@ -6306,8 +6306,12 @@ edita. Lo que es de la app (sede donde marca, pin, horario, cuenta y rol) no via
   renombran cargos. Un organigrama vacío no borra nada. En 8083: 33 → 32 cargos («Encargado de Almacén
   Llojeta» pasó a ser «Encargado de Almacén», como en el ERP); los Encargados de Almacén con operadores
   en su sede pasaron a jefe; «Responsable de Mercado y Gestión Comercial» reporta al Jefe Comercial.
-- **Siguen:** fase 3, «Desactivar» pasa a «Suspender acceso» (la baja
-  nace solo en el ERP); fase 4, varios cargos por persona (`other_positions`) con aprobación de los
+- **Fase 3, la baja nace en el ERP:** con la integración prendida y la persona vinculada, «Inactivo» en
+  la app (página de la persona y pestaña Equipo biométrico) **solo suspende el acceso**: cierra su cuenta
+  (auditado con «acceso suspendido; la baja se registra en el ERP») y la persona sigue activa. La baja
+  llega del ERP (Left o Inactive) como siempre. Volver a activar en la app sigue permitido. Sin ERP, todo
+  igual que antes.
+- **Siguen:** fase 4, varios cargos por persona (`other_positions`) con aprobación de los
   jefes de todos sus cargos.
 - **Probado en 8083** contra el ERP de pruebas: 25 carnets, 45 fotos, unidad y puesto en 48 fichas; la
   ficha inactiva de 00046 sin cambios. La actualización automática alcanzó a cambiar 6 cargos en

@@ -22,6 +22,7 @@ import { UsuarioActual } from '../auth/usuario.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { AreasService } from '../config/areas.service';
 import { exigirAjustesEnLaApp } from '../integraciones/ajustes-copia';
+import { erpActivo } from '../integraciones/ajuste-erp';
 
 const empleadoPatch = z.object({
   nombre: z.string().trim().min(1).optional(),
@@ -153,9 +154,24 @@ export class GestionController {
       sucursalId: data.sucursalId,
       dispositivoId: data.dispositivoHabitualId,
     });
+    // Con la persona en el ERP, la baja nace alla (Personal › Despedir, ADR-131):
+    // aqui «Inactivo» solo suspende el acceso (cierra su cuenta) y la persona sigue activa.
+    let suspendido = false;
+    if (data.activo === false && previo.activo) {
+      const vinculo = await this.prisma.client.erpVinculo.findUnique({ where: { empleadoId: id }, select: { erpEmpleado: true } });
+      if (vinculo?.erpEmpleado && (await erpActivo(this.prisma, u.empresaId))) {
+        delete data.activo;
+        suspendido = true;
+      }
+    }
     const actualizado = await this.prisma.client.empleado.update({ where: { id }, data });
     await this.auditar(u, 'empleado.editar', 'empleado', id, previo, actualizado);
-    const cuentaCerrada = previo.activo && !actualizado.activo ? await this.areasSvc.cerrarCuentaDeBaja(u.empresaId, id, u.id) : null;
+    const cuentaCerrada = suspendido
+      ? await this.areasSvc.cerrarCuentaDeBaja(u.empresaId, id, u.id, 'acceso suspendido; la baja se registra en el ERP')
+      : previo.activo && !actualizado.activo
+        ? await this.areasSvc.cerrarCuentaDeBaja(u.empresaId, id, u.id)
+        : null;
+    if (suspendido) return { ...actualizado, cuentaCerrada, suspendido };
     // Cambiar de area o dar de baja mueve la cadena de mando: los roles la siguen (ADR-024).
     await this.areasSvc.sincronizarRoles(u.empresaId, u.id);
     return { ...actualizado, cuentaCerrada };

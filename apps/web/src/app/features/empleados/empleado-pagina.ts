@@ -136,7 +136,7 @@ interface Pestana {
         <div class="flex flex-col gap-4">
           <label class="vc-campo">
             <span>Estado</span>
-            <p-select appendTo="body" [options]="estados" optionLabel="label" optionValue="value" [ngModel]="r.activo" (ngModelChange)="r.activo = $event" styleClass="w-full" />
+            <p-select appendTo="body" [options]="estados()" optionLabel="label" optionValue="value" [ngModel]="r.activo" (ngModelChange)="r.activo = $event" styleClass="w-full" />
           </label>
           <label class="vc-campo">
             <span>Sucursal</span>
@@ -189,10 +189,18 @@ export class EmpleadoPagina {
   readonly guardandoRapido = signal(false);
   readonly sucursales = signal<SucursalDto[]>([]);
   readonly areas = signal<AreaDto[]>([]);
-  readonly estados = [
-    { label: 'Activo: sigue en la empresa', value: true },
-    { label: 'Inactivo: ya no está', value: false },
-  ];
+  /** Con la persona en el ERP, la baja se registra allá: aquí solo se suspende el acceso (ADR-131). */
+  readonly estados = computed(() =>
+    this.ficha()?.erp
+      ? [
+          { label: 'Activo: sigue en la empresa', value: true },
+          { label: 'Suspender acceso (la baja se registra en el ERP)', value: false },
+        ]
+      : [
+          { label: 'Activo: sigue en la empresa', value: true },
+          { label: 'Inactivo: ya no está', value: false },
+        ],
+  );
   /** La foto de otra persona la cambia quien gestiona fichas. */
   readonly puedeFoto = this.auth.tiene('fichas.gestionar');
   /** El acta de horas extra la arma quien las aprueba (RR.HH.). */
@@ -287,13 +295,17 @@ export class EmpleadoPagina {
     if (!r || this.guardandoRapido()) return;
     this.guardandoRapido.set(true);
     try {
-      const { cuentaCerrada } = await this.api.patch<{ cuentaCerrada: string | null }>(`/empleados/${this.id()}`, {
+      const { cuentaCerrada, suspendido } = await this.api.patch<{ cuentaCerrada: string | null; suspendido?: boolean }>(`/empleados/${this.id()}`, {
         activo: r.activo,
         sucursalId: r.sucursalId,
         areaId: r.areaId,
       });
       this.rapido.set(null);
-      const inactivo = cuentaCerrada ? `Marcado como inactivo. Su cuenta ${cuentaCerrada} quedó bloqueada` : 'Marcado como inactivo';
+      const inactivo = suspendido
+        ? `Acceso suspendido${cuentaCerrada ? `: su cuenta ${cuentaCerrada} quedó bloqueada` : ' (no tenía cuenta abierta)'}. La baja se registra en el ERP.`
+        : cuentaCerrada
+          ? `Marcado como inactivo. Su cuenta ${cuentaCerrada} quedó bloqueada`
+          : 'Marcado como inactivo';
       this.toast.add({ severity: 'success', summary: 'Guardado', detail: r.activo ? 'Sigue activo' : inactivo });
       await this.cargar();
     } catch (e) {

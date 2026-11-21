@@ -156,7 +156,7 @@ export class EquipoPersona implements OnInit {
     const v = this.form.getRawValue();
     this.guardando.set(true);
     try {
-      const { cuentaCerrada } = await this.api.patch<{ cuentaCerrada: string | null }>(`/empleados/${e.id}`, {
+      const { cuentaCerrada, suspendido } = await this.api.patch<{ cuentaCerrada: string | null; suspendido?: boolean }>(`/empleados/${e.id}`, {
         nombre: v.nombre.trim(),
         areaId: v.areaId,
         ...(v.sucursalId ? { sucursalId: v.sucursalId } : {}),
@@ -168,7 +168,11 @@ export class EquipoPersona implements OnInit {
       this.toast.add({
         severity: 'success',
         summary: 'Guardado',
-        ...(cuentaCerrada ? { detail: `Su cuenta ${cuentaCerrada} quedó bloqueada` } : {}),
+        ...(suspendido
+          ? { detail: `Acceso suspendido${cuentaCerrada ? `: su cuenta ${cuentaCerrada} quedó bloqueada` : ''}. La baja se registra en el ERP.` }
+          : cuentaCerrada
+            ? { detail: `Su cuenta ${cuentaCerrada} quedó bloqueada` }
+            : {}),
       });
       this.cambiado.emit();
     } catch (err) {

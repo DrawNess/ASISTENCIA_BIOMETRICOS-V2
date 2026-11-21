@@ -800,7 +800,7 @@ export class AreasService {
    * (ADR-104). El ultimo administrador activo no se cierra. Devuelve el correo
    * de la cuenta cerrada; al reactivar a la persona, se abre a mano en Usuarios.
    */
-  async cerrarCuentaDeBaja(empresaId: number, empleadoId: number, actorId: number | null): Promise<string | null> {
+  async cerrarCuentaDeBaja(empresaId: number, empleadoId: number, actorId: number | null, motivo = 'empleado dado de baja'): Promise<string | null> {
     const db = this.prisma.client;
     const cuenta = await db.usuario.findFirst({
       where: { empresaId, empleadoId, activo: true },
@@ -818,7 +818,7 @@ export class AreasService {
         entidad: 'usuario',
         entidadId: String(cuenta.id),
         antes: { activo: true },
-        despues: { activo: false, motivo: 'empleado dado de baja' },
+        despues: { activo: false, motivo },
       },
     });
     return cuenta.email;
