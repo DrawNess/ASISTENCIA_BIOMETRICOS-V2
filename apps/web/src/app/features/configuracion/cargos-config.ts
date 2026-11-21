@@ -32,6 +32,8 @@ export interface CargoDto {
   suplentesNombres?: string[];
   /** El catalogo se copia del organigrama del ERP (ADR-131): lo de la estructura se cambia alla. */
   deErp?: boolean;
+  /** El visto bueno tambien viene del organigrama del ERP (sus vinculos de visto bueno previo). */
+  vistoBuenoDelErp?: boolean;
 }
 
 interface AreaDto {
@@ -97,8 +99,8 @@ interface Grupo {
     @if (deErp()) {
       <p class="text-gx-muted mb-4 text-sm">
         <i class="pi pi-lock"></i> Los cargos vienen del <b class="text-gx-ink">organigrama del ERP</b>: el nombre, el área,
-        a quién reporta, el nivel, la relación, la jefatura y quién lo ocupa se cambian allá y llegan solos. Aquí se
-        cambian los suplentes, el visto bueno y a quién se avisa.
+        a quién reporta, el nivel, la relación, la jefatura, quién lo ocupa{{ vistoBuenoDelErp() ? ' y el visto bueno' : '' }} se cambian
+        allá y llegan solos. Aquí se cambian los suplentes{{ vistoBuenoDelErp() ? '' : ', el visto bueno' }} y a quién se avisa.
       </p>
     }
 
@@ -253,7 +255,7 @@ interface Grupo {
           </label>
           <label class="flex flex-col gap-1 sm:col-span-2">
             <span class="text-gx-muted text-xs font-semibold">Visto bueno antes del jefe (opcional)</span>
-            <p-select appendTo="body" [options]="opcionesReporta()" optionLabel="etiqueta" optionValue="nombre" [showClear]="true" [filter]="true" filterBy="etiqueta" placeholder="Sin visto bueno" [ngModel]="b.vistoBuenoDe" (ngModelChange)="set('vistoBuenoDe', $event)" styleClass="w-full" />
+            <p-select appendTo="body" [options]="opcionesReporta()" optionLabel="etiqueta" optionValue="nombre" [showClear]="true" [filter]="true" filterBy="etiqueta" placeholder="Sin visto bueno" [disabled]="vistoBuenoDelErp()" [ngModel]="b.vistoBuenoDe" (ngModelChange)="set('vistoBuenoDe', $event)" styleClass="w-full" />
             <span class="text-gx-muted text-xs">Lo da quien ocupa ese cargo en la misma sede de quien pide, o su suplente si en esa sede no hay. Sin el visto bueno la solicitud no llega al jefe.</span>
           </label>
           <label class="flex flex-col gap-1 sm:col-span-2">
@@ -303,6 +305,7 @@ export class CargosConfig implements OnInit {
   readonly lista = signal<CargoDto[]>([]);
   /** El catalogo viene del organigrama del ERP (ADR-131). */
   readonly deErp = computed(() => this.lista().some((c) => c.deErp));
+  readonly vistoBuenoDelErp = computed(() => this.lista().some((c) => c.vistoBuenoDelErp));
   readonly areas = signal<AreaDto[]>([]);
   readonly usuarios = signal<Array<UsuarioElegible & { etiqueta: string }>>([]);
   readonly empleados = signal<EmpleadoDto[]>([]);
