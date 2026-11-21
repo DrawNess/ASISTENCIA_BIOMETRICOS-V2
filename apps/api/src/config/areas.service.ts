@@ -498,6 +498,19 @@ export class AreasService {
   ): Promise<VistoBueno | null> {
     const ctx = await this.contextoCadena(empresaId);
     const e = ctx.empleados.find((x) => x.id === empleadoId);
+    return e ? this.vistoBuenoEn(ctx, e, solicitanteUsuarioId) : null;
+  }
+
+  /**
+   * Las personas a las que un usuario les da el visto bueno (ADR-097): el
+   * Encargado Operativo y la gente de su sede. Las tiene a cargo: ve e imprime
+   * su asistencia (pedido del usuario, 2026-11-21) y por eso pasa a jefe.
+   */
+  private coordinaA(ctx: CtxCadena, e: EmpleadoCadena, usuarioId: number): boolean {
+    return e.usuarioId !== usuarioId && (this.vistoBuenoEn(ctx, e, e.usuarioId)?.usuarioIds.includes(usuarioId) ?? false);
+  }
+
+  private vistoBuenoEn(ctx: CtxCadena, e: EmpleadoCadena, solicitanteUsuarioId: number | null): VistoBueno | null {
     // Con varios cargos (ADR-131, fase 4), el primero de sus cargos que pida visto bueno.
     const propio = e
       ? [e.cargo, ...e.otrosCargos]
@@ -623,6 +636,8 @@ export class AreasService {
     const salida = new Set<number>();
     for (const e of ctx.empleados) {
       for (const g of this.gruposEn(ctx, e, e.usuarioId)) for (const id of g.usuarioIds) salida.add(id);
+      // Quien da el visto bueno tambien tiene gente a cargo (2026-11-21).
+      for (const id of this.vistoBuenoEn(ctx, e, e.usuarioId)?.usuarioIds ?? []) salida.add(id);
     }
     return salida;
   }
@@ -668,6 +683,8 @@ export class AreasService {
       if (e.usuarioId === usuarioId) continue;
       // Los jefes de sus otros cargos tambien lo tienen a cargo (ADR-131, fase 4).
       if (this.escalonesDeTodos(ctx, e).some((esc) => esc.personas.some((p) => p.usuarioId === usuarioId))) sumar(e);
+      // Y la gente a la que le da el visto bueno: la ve y la imprime (2026-11-21).
+      else if (this.coordinaA(ctx, e, usuarioId)) sumar(e);
     }
     return { empleadoIds: [...empleadoIds], usuarioIds: [...usuarioIds], areaIds: [...areaIds] };
   }

@@ -6333,9 +6333,12 @@ edita. Lo que es de la app (sede donde marca, pin, horario, cuenta y rol) no via
 - **Visto bueno desde el ERP:** con los vínculos `prior_approval` del organigrama, el visto bueno de cada
   cargo se copia del ERP (el cargo que más se repite) y queda con candado en la app; en 8083 sumó
   «Asesor Comercial Digital ← Encargado Operativo de Sucursal».
-- **Pendiente de la fase 4:** probar la última palabra cuando el ERP de pruebas publique `final_say`, y la
-  hoja para que el Encargado Operativo imprima la de sus coordinados (`coordinates`), que espera las
-  respuestas del usuario.
+- **El Encargado Operativo imprime la asistencia de su gente** (pedido del usuario, 2026-11-21: «las que
+  se hacen en reporte», `/reportes/empleado/:id/imprimir`): quien da el visto bueno a una persona la
+  tiene a cargo: la ve en Mi equipo y en Reportes, la imprime, y por eso pasa a jefe (`jefe_area`). En
+  8083 los 5 Encargados Operativos pasaron a jefe; Marian ve a Gonzalo y no a la gente de otra sede.
+- **Orden:** a todos los jefes les llega a la vez y aprueban en cualquier orden; el que tiene la última
+  palabra solo se muestra al final de la lista.
 - **Siguen:** fase 4 (resto), varios cargos por persona (`other_positions`) con aprobación de los
   jefes de todos sus cargos.
 - **Probado en 8083** contra el ERP de pruebas: 25 carnets, 45 fotos, unidad y puesto en 48 fichas; la
