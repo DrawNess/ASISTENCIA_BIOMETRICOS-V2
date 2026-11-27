@@ -213,6 +213,8 @@ export interface GrupoGuardado {
   final: boolean;
   /** Lo que anoto el jefe con su ok (coordinar el reemplazo, etc.). */
   observacion: string | null;
+  /** Da su conformidad despues de los jefes (2026-11-27): le llega al final, solo da su ok y no rechaza. */
+  conformidad: boolean;
 }
 
 /** Los grupos de un permiso; vacio si es de un solo grupo (como siempre). */
@@ -231,9 +233,19 @@ export function gruposDe(valor: unknown): GrupoGuardado[] {
         en: typeof g.en === 'string' ? g.en : null,
         final: g.final === true,
         observacion: typeof g.observacion === 'string' ? g.observacion : null,
+        conformidad: g.conformidad === true,
       },
     ];
   });
+}
+
+/**
+ * Lo que falta de un permiso por grupos: primero los jefes; la conformidad (2026-11-27) recien
+ * cuando todos los jefes aprobaron.
+ */
+export function gruposQueFaltan(grupos: GrupoGuardado[]): GrupoGuardado[] {
+  const jefes = grupos.filter((g) => !g.conformidad && !g.porId);
+  return jefes.length ? jefes : grupos.filter((g) => g.conformidad && !g.porId);
 }
 
 /** Ya aprobo lo suyo y espera a los otros grupos: no le queda nada por hacer. */
@@ -334,6 +346,8 @@ export class PermisosService {
     // Con varios cargos, aprueban los jefes de todos (ADR-131, fase 4): un grupo por jefatura.
     const grupos = estado === 'solicitado' ? await this.areas.gruposDeAprobacion(u.empresaId, empleadoId, u.id) : [];
     const variosGrupos = grupos.length > 1;
+    // La conformidad (2026-11-27) llega despues: al principio aprueban solo los jefes.
+    const jefes = grupos.filter((g) => !g.conformidad);
 
     const permiso = await db.permiso.create({
       data: {
@@ -350,10 +364,20 @@ export class PermisosService {
         excepcionAnticipacion,
         solicitadoPorId: u.id,
         aprobadorAreaId: aprobador?.areaId ?? null,
-        aprobadorUsuarioIds: variosGrupos ? [...new Set(grupos.flatMap((g) => g.usuarioIds))] : (aprobador?.usuarioIds ?? []),
-        aprobadorVia: variosGrupos ? grupos.map((g) => g.via).join(' · ') : (aprobador?.etiqueta ?? null),
+        aprobadorUsuarioIds: variosGrupos ? [...new Set(jefes.flatMap((g) => g.usuarioIds))] : (aprobador?.usuarioIds ?? []),
+        aprobadorVia: variosGrupos ? jefes.map((g) => g.via).join(' · ') : (aprobador?.etiqueta ?? null),
         gruposAprobacion: variosGrupos
-          ? grupos.map((g) => ({ cargo: g.cargo, via: g.via, usuarioIds: g.usuarioIds, nombres: g.nombres, final: g.final, porId: null, en: null, observacion: null }))
+          ? grupos.map((g) => ({
+              cargo: g.cargo,
+              via: g.via,
+              usuarioIds: g.usuarioIds,
+              nombres: g.nombres,
+              final: g.final,
+              conformidad: g.conformidad,
+              porId: null,
+              en: null,
+              observacion: null,
+            }))
           : [],
         vistoBuenoUsuarioIds: vistoBueno?.usuarioIds ?? [],
         vistoBuenoVia: vistoBueno?.usuarioIds.length ? vistoBueno.etiqueta : null,
@@ -427,7 +451,7 @@ export class PermisosService {
     const de = (lista: number[]): PersonaDoc[] => lista.map((id) => porId.get(id)).filter((x): x is NonNullable<typeof x> => !!x);
     return lista.map((p) => {
       // Con varios cargos (ADR-131, fase 4), lo que sigue son los jefes que faltan.
-      const faltan = gruposDe(p.gruposAprobacion).filter((g) => !g.porId);
+      const faltan = gruposQueFaltan(gruposDe(p.gruposAprobacion));
       const variosGrupos = gruposDe(p.gruposAprobacion).length > 1;
       return {
       ...p,
@@ -764,23 +788,39 @@ export class PermisosService {
       const grupos = gruposDe(permiso.gruposAprobacion);
       let gruposDespues: GrupoGuardado[] | null = null;
       if (grupos.length > 1) {
-        const mios = grupos.filter((g) => !g.porId && g.usuarioIds.includes(u.id));
+        // Primero los jefes; la conformidad (2026-11-27) recien cuando ellos aprobaron.
+        const turno = gruposQueFaltan(grupos);
+        const mios = turno.filter((g) => g.usuarioIds.includes(u.id));
         if (!mios.length && grupos.some((g) => g.porId && g.usuarioIds.includes(u.id))) {
-          throw new BadRequestException(`Ya aprobaste tu parte: falta ${grupos.filter((g) => !g.porId).map((g) => g.via).join(' y ')}`);
+          throw new BadRequestException(`Ya aprobaste tu parte: falta ${turno.map((g) => g.via).join(' y ')}`);
+        }
+        if (!mios.length && grupos.some((g) => g.conformidad && !g.porId && g.usuarioIds.includes(u.id))) {
+          throw new BadRequestException(`Tu conformidad va después: primero aprueba ${turno.map((g) => g.via).join(' y ')}`);
+        }
+        // La conformidad la da quien la tiene: alguien mas arriba en la cadena no la reemplaza.
+        if (!mios.length && turno.some((g) => g.conformidad)) {
+          throw new ForbiddenException(`Falta la conformidad de ${turno.map((g) => g.nombres || g.via).join(' y ')}`);
         }
         const ahora = new Date().toISOString();
         gruposDespues = grupos.map((g) =>
-          !g.porId && (mios.length ? mios.includes(g) : true) ? { ...g, porId: u.id, en: ahora, observacion: observacion?.trim() || null } : g,
+          turno.includes(g) && (mios.length ? mios.includes(g) : true) ? { ...g, porId: u.id, en: ahora, observacion: observacion?.trim() || null } : g,
         );
-        const faltan = gruposDespues.filter((g) => !g.porId);
+        const faltan = gruposQueFaltan(gruposDespues);
         if (faltan.length) {
+          // Aprobaron todos los jefes y falta la conformidad: ahora le toca a quien la da.
+          const llegaConformidad = faltan.every((g) => g.conformidad) && !turno.some((g) => g.conformidad);
+          const conformidad = llegaConformidad ? [...new Set(faltan.flatMap((g) => g.usuarioIds))] : null;
           const parte = await this.prisma.client.permiso.updateMany({
             where: { id, estado: 'solicitado', gruposAprobacion: { equals: permiso.gruposAprobacion as Prisma.InputJsonValue } },
-            data: { gruposAprobacion: gruposDespues as unknown as Prisma.InputJsonValue },
+            data: {
+              gruposAprobacion: gruposDespues as unknown as Prisma.InputJsonValue,
+              ...(conformidad ? { aprobadorUsuarioIds: conformidad, aprobadorVia: faltan.map((g) => g.via).join(' · ') } : {}),
+            },
           });
           if (parte.count === 0) throw new BadRequestException('La solicitud cambió mientras la aprobabas: vuelve a abrirla');
-          await this.auditar(u, id, 'permiso.aprobar_parte');
+          await this.auditar(u, id, 'permiso.aprobar_parte', conformidad ? { pasaAConformidad: conformidad } : undefined);
           await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_avanza', permiso.tipo);
+          if (conformidad) await this.notificarJefes(conformidad, u.empresaId, await this.datosDelAviso(permiso));
           return this.prisma.client.permiso.findUniqueOrThrow({ where: { id }, include: INCLUIR });
         }
       }
@@ -790,7 +830,8 @@ export class PermisosService {
         where: { id, estado: 'solicitado' },
         data: {
           estado: 'aprobado_jefe',
-          aprobadoJefePorId: u.id,
+          // Con conformidad (2026-11-27) el jefe es quien aprobo antes; la conformidad queda en su grupo.
+          aprobadoJefePorId: gruposDespues?.filter((g) => !g.conformidad && g.porId).at(-1)?.porId ?? u.id,
           aprobadoJefeEn: new Date(),
           ...(gruposDespues ? { gruposAprobacion: gruposDespues as unknown as Prisma.InputJsonValue } : {}),
         },
@@ -1056,6 +1097,11 @@ export class PermisosService {
       const final = grupos.find((g) => g.final);
       if (final && !final.usuarioIds.includes(u.id) && grupos.some((g) => !g.final && g.usuarioIds.includes(u.id))) {
         throw new ForbiddenException(`Tu parte es dar el ok (con una observación si quieres): decide ${final.via}`);
+      }
+      // Quien da la conformidad (2026-11-27) solo da su ok: el rechazo es de los jefes.
+      const jefesDe = grupos.filter((g) => !g.conformidad);
+      if (grupos.some((g) => g.conformidad && g.usuarioIds.includes(u.id)) && !jefesDe.some((g) => g.usuarioIds.includes(u.id))) {
+        throw new ForbiddenException(`Tu parte es dar la conformidad (con una observación si quieres): decide ${jefesDe.map((g) => g.via).join(' y ')}`);
       }
     }
     else if (!tiene(u, 'permisos.gestionar')) throw new ForbiddenException('Lo registra (o lo rechaza) RR.HH.');

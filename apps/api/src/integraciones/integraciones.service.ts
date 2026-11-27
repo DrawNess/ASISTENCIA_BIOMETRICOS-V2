@@ -969,7 +969,13 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       const otros = p
         ? [...new Set(p.other_positions.map((o) => cargoDelCatalogo(o.position_title_base ?? o.designation, org.catalogo)).filter((c): c is string => !!c))]
         : null;
-      const cambianOtros = !!otros && otros.join('|') !== (v.otrosCargos ?? []).join('|');
+      // Quien da su conformidad despues del jefe (2026-11-27): las personas del ERP que la dan.
+      const conformidad = p ? [...new Set(p.after_approval?.employees ?? [])].sort() : null;
+      const cambiaConformidad = !!conformidad && conformidad.join('|') !== [...(v.conformidadDe ?? [])].sort().join('|');
+      // Y si lleva visto bueno previo, persona por persona (un ERP viejo no lo dice: queda como esta).
+      const vistoBuenoErp = p && p.prior_approval !== undefined ? p.prior_approval !== null : (v.vistoBuenoErp ?? null);
+      const cambiaVistoBueno = vistoBuenoErp !== (v.vistoBuenoErp ?? null);
+      const cambianOtros = (!!otros && otros.join('|') !== (v.otrosCargos ?? []).join('|')) || cambiaConformidad || cambiaVistoBueno;
       if (cambianOtros) otrosCambiados++;
       await this.prisma.client.$transaction(async (tx) => {
         if (Object.keys(datos).length) {
@@ -1003,7 +1009,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
         if (daDeBaja) {
           await tx.empleado.update({ where: { id: v.empleadoId }, data: { activo: false } });
         }
-        if (otros) await tx.erpVinculo.update({ where: { empleadoId: v.empleadoId }, data: { otrosCargos: otros } });
+        if (otros) await tx.erpVinculo.update({ where: { empleadoId: v.empleadoId }, data: { otrosCargos: otros, conformidadDe: conformidad ?? [], vistoBuenoErp } });
         if (foto) {
           await tx.empleadoFoto.upsert({
             where: { empleadoId: v.empleadoId },
@@ -1046,7 +1052,9 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
           ...(quitados.length ? { quitados } : {}),
           contacto: traeContacto,
           ...(foto ? { foto: true } : {}),
-          ...(cambianOtros ? { otrosCargos: otros } : {}),
+          ...(cambianOtros
+            ? { otrosCargos: otros, ...(cambiaConformidad ? { conformidadDe: conformidad } : {}), ...(cambiaVistoBueno ? { vistoBuenoErp } : {}) }
+            : {}),
           baja: daDeBaja,
           ...(cambiaCargo ? { cargo } : {}),
         });

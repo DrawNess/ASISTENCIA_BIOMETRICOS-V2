@@ -82,7 +82,7 @@ export interface PermisoDto {
   /** Por donde llega el jefe que aprueba (el cargo de arriba, o la jefatura del area). */
   aprobadorVia?: string | null;
   /** Con varios cargos aprueban los jefes de todos (ADR-131): quién ya aprobó y quién falta. */
-  gruposAprobacion?: Array<{ cargo: string | null; via: string; nombres: string; porId: number | null; en: string | null; final?: boolean; observacion?: string | null }>;
+  gruposAprobacion?: GrupoDelPermiso[];
   vistoBuenoEn?: string | null;
   vistoBueno?: 'pendiente' | 'dado' | 'negado' | null;
   aprobadoJefeEn: string | null;
@@ -101,6 +101,27 @@ export interface PermisoDto {
 type Pestana = 'mios' | 'bandeja' | 'historial';
 
 /** Una fila de "Mis solicitudes", ya resuelta para pintar: un permiso, o un anticipo o préstamo (ADR-063). */
+
+/** Un grupo de aprobacion de un permiso (ADR-131): un jefe por cargo, y la conformidad despues (2026-11-27). */
+interface GrupoDelPermiso {
+  cargo: string | null;
+  via: string;
+  nombres: string;
+  porId: number | null;
+  en: string | null;
+  final?: boolean;
+  conformidad?: boolean;
+  observacion?: string | null;
+}
+
+/** Lo que hace cada grupo: el que decide, los que dan su ok y quien da la conformidad al final. */
+export function parteDelGrupo(grupos: GrupoDelPermiso[], g: GrupoDelPermiso): string {
+  if (g.conformidad) return g.porId ? 'dio su conformidad' : 'da su conformidad después de los jefes';
+  const jefes = grupos.filter((x) => !x.conformidad);
+  const decide = g.final || jefes.length === 1;
+  return g.porId ? (decide ? 'aprobó' : 'dio su ok') : decide ? 'decide' : 'coordina el reemplazo y da su ok';
+}
+
 interface Fila {
   clave: string;
   id: number;
@@ -182,6 +203,7 @@ export class Permisos implements OnInit {
   readonly aprobandoAdelanto = signal<AdelantoDto | null>(null);
   readonly rechazandoAdelanto = signal<AdelantoDto | null>(null);
   readonly cargando = signal(true);
+  readonly parteDelGrupo = parteDelGrupo;
   readonly rechazando = signal<PermisoDto | null>(null);
   /** Aprobar desde la fila pide confirmación con el resumen. */
   readonly aprobando = signal<PermisoDto | null>(null);

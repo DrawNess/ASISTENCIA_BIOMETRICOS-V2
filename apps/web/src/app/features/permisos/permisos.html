@@ -240,7 +240,7 @@
                     @for (g of p.gruposAprobacion; track $index) {
                       <span class="pm-muted pm-linea">
                         <i class="pi" [class.pi-check]="g.porId" [class.pi-clock]="!g.porId"></i>
-                        {{ g.via }}{{ g.cargo ? ' (por su cargo ' + g.cargo + ')' : '' }}{{ g.final ? ', decide' : '' }}: {{ g.porId ? (g.final ? 'aprobó' : 'dio su ok') : (g.final ? 'decide' : 'coordina el reemplazo y da su ok') }}{{ g.observacion ? ' · «' + g.observacion + '»' : '' }}
+                        {{ g.via }}{{ g.cargo ? ' (por su cargo ' + g.cargo + ')' : '' }}: {{ parteDelGrupo(p.gruposAprobacion!, g) }}{{ g.observacion ? ' · «' + g.observacion + '»' : '' }}
                       </span>
                     }
                     @if (p.estado === 'solicitado') {

@@ -6351,3 +6351,13 @@ edita. Lo que es de la app (sede donde marca, pin, horario, cuenta y rol) no via
   ser solo del ERP (la app borra su copia), la foto y el teléfono se vuelven a editar en la app, el
   catálogo de cargos se edita de nuevo en la app y los otros cargos ya no se actualizan. En 8083,
   con la copia del 20/11, apagarla solo quita los 25 carnets: sin cambios de cargo ni bajas.
+- **Conformidad después del jefe (2026-11-27, decisión del usuario: «al Jefe Comercial primero, después
+  al Encargado Operativo»):** el ERP publica `links[].after_approval` y, por persona,
+  `people[].after_approval` (`erp_vinculo.conformidad_de`). El permiso guarda un grupo más con
+  `conformidad: true`: le llega a quien la da recién cuando aprobaron todos los jefes, solo da su ok (con
+  observación) y no rechaza; el jefe sí puede rechazar mientras tanto. Alguien más arriba en la cadena no
+  la reemplaza. Si no hay nadie en el puesto o su cuenta está suspendida, la etapa se salta. Quien la da
+  tiene a esa gente a cargo (Mi equipo, Reportes, imprimir). El visto bueno previo ahora también se lee
+  persona por persona (`people[].prior_approval`, `erp_vinculo.visto_bueno_erp`): si el ERP dice que no lo
+  lleva, no lo lleva, aunque su cargo lo pida en otras sucursales. Probado en 8083 con los 3 Asesores
+  Comerciales Digitales de LPZ, el Jefe Comercial y la Encargada Operativa de LPZ.

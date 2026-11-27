@@ -100,6 +100,11 @@ export interface GrupoAprobacion {
   nombres: string;
   /** Este grupo tiene la ultima palabra: decide (y es el unico que rechaza); los demas dan su ok. */
   final: boolean;
+  /**
+   * Da su conformidad despues de los jefes (2026-11-27, `after_approval` del ERP): le llega cuando
+   * todos los demas aprobaron, solo da su ok (no rechaza) y recien despues pasa a RR.HH.
+   */
+  conformidad: boolean;
 }
 
 /** Quien da el visto bueno antes del jefe (ADR-097). */
@@ -121,6 +126,12 @@ interface EmpleadoCadena {
   cargo: string | null;
   /** Sus otros cargos (ADR-131, fase 4): cuenta como ocupante y sus jefes tambien aprueban. */
   otrosCargos: string[];
+  /** Su codigo en el ERP, para encontrarlo en `conformidadDe` de otros. */
+  erpEmpleado: string | null;
+  /** Quienes le dan la conformidad despues del jefe (codigos del ERP, 2026-11-27). */
+  conformidadDe: string[];
+  /** El ERP dice si lleva visto bueno previo (persona por persona); null = no lo dice: manda su cargo. */
+  vistoBuenoErp: boolean | null;
   usuarioId: number | null;
   fotoUrl: string | null;
 }
@@ -291,7 +302,7 @@ export class AreasService {
   // ---------- cadena de mando (ADR-024) ----------
 
   private async contextoCadena(empresaId: number): Promise<CtxCadena> {
-    const [catalogo, usuarios, filas] = await Promise.all([
+    const [catalogo, usuarios, filas, conCanal] = await Promise.all([
       this.cargos(empresaId),
       this.prisma.client.usuario.findMany({
         where: { empresaId, activo: true },
@@ -306,9 +317,11 @@ export class AreasService {
           sucursalId: true,
           ficha: { select: { cargo: true, fotoUrl: true } },
           usuario: { select: { id: true } },
-          erpVinculo: { select: { otrosCargos: true } },
+          erpVinculo: { select: { otrosCargos: true, conformidadDe: true, erpEmpleado: true, vistoBuenoErp: true } },
         },
       }),
+      // Otros cargos y conformidad vienen del canal de personas: con su casilla apagada no cuentan.
+      canalPersonasActivo(this.prisma, empresaId),
     ]);
     const empleados: EmpleadoCadena[] = filas.map((e) => ({
       id: e.id,
@@ -316,7 +329,10 @@ export class AreasService {
       areaId: e.areaId,
       sucursalId: e.sucursalId,
       cargo: e.ficha?.cargo?.trim() || null,
-      otrosCargos: (e.erpVinculo?.otrosCargos ?? []).filter((c) => clave(c) !== clave(e.ficha?.cargo ?? '')),
+      otrosCargos: conCanal ? (e.erpVinculo?.otrosCargos ?? []).filter((c) => clave(c) !== clave(e.ficha?.cargo ?? '')) : [],
+      erpEmpleado: e.erpVinculo?.erpEmpleado ?? null,
+      conformidadDe: conCanal ? (e.erpVinculo?.conformidadDe ?? []) : [],
+      vistoBuenoErp: conCanal ? (e.erpVinculo?.vistoBuenoErp ?? null) : null,
       usuarioId: e.usuario?.id ?? null,
       fotoUrl: e.ficha?.fotoUrl ?? null,
     }));
@@ -427,11 +443,44 @@ export class AreasService {
       const firma = [...a.usuarioIds].sort((x, y) => x - y).join(',');
       if (salida.some((g) => [...g.usuarioIds].sort((x, y) => x - y).join(',') === firma)) continue;
       const final = a.via.tipo === 'cargo' && !!ctx.porClave.get(clave(a.via.nombre))?.ultimaPalabra;
-      salida.push({ cargo, via: a.etiqueta, usuarioIds: a.usuarioIds, nombres: nombresDe(a.personas), final });
+      salida.push({ cargo, via: a.etiqueta, usuarioIds: a.usuarioIds, nombres: nombresDe(a.personas), final, conformidad: false });
     }
     // El que tiene la ultima palabra va al final; los demas, en el orden de sus cargos.
-    if (salida.length < 2) return salida.map((g) => ({ ...g, final: false }));
-    return [...salida.filter((g) => !g.final), ...salida.filter((g) => g.final)];
+    const jefes = salida.length < 2 ? salida.map((g) => ({ ...g, final: false })) : [...salida.filter((g) => !g.final), ...salida.filter((g) => g.final)];
+    // Sin jefe no hay etapa del jefe ni conformidad despues de ella: lo confirma RR.HH.
+    const conformidad = jefes.length ? this.conformidadEn(ctx, e, excluirUsuarioId, jefes) : null;
+    return conformidad ? [...jefes, conformidad] : jefes;
+  }
+
+  /**
+   * Quien da su conformidad despues de los jefes (2026-11-27): las personas que el ERP nombra en
+   * `after_approval`, con cuenta activa y que no sean quien pide ni alguno de sus jefes. Sin nadie
+   * asi (puesto vacio o cuenta suspendida) la etapa se salta: null.
+   */
+  private conformidadEn(ctx: CtxCadena, e: EmpleadoCadena, excluirUsuarioId: number | null, jefes: GrupoAprobacion[] = []): GrupoAprobacion | null {
+    if (!e.conformidadDe.length) return null;
+    const deJefes = new Set(jefes.flatMap((g) => g.usuarioIds));
+    const personas = ctx.empleados.filter(
+      (x) =>
+        x.id !== e.id &&
+        x.erpEmpleado !== null &&
+        e.conformidadDe.includes(x.erpEmpleado) &&
+        x.usuarioId !== null &&
+        x.usuarioId !== excluirUsuarioId &&
+        x.usuarioId !== e.usuarioId &&
+        ctx.usuarios.has(x.usuarioId) &&
+        !deJefes.has(x.usuarioId),
+    );
+    if (!personas.length) return null;
+    const cargos = [...new Set(personas.map((x) => x.cargo).filter((c): c is string => !!c))];
+    return {
+      cargo: null,
+      via: cargos.join(' / ') || 'Conformidad',
+      usuarioIds: [...new Set(personas.map((x) => x.usuarioId!))],
+      nombres: personas.map((x) => x.nombre).join(', '),
+      final: false,
+      conformidad: true,
+    };
   }
 
   async gruposDeAprobacion(empresaId: number, empleadoId: number, solicitanteUsuarioId: number | null): Promise<GrupoAprobacion[]> {
@@ -507,10 +556,17 @@ export class AreasService {
    * su asistencia (pedido del usuario, 2026-11-21) y por eso pasa a jefe.
    */
   private coordinaA(ctx: CtxCadena, e: EmpleadoCadena, usuarioId: number): boolean {
-    return e.usuarioId !== usuarioId && (this.vistoBuenoEn(ctx, e, e.usuarioId)?.usuarioIds.includes(usuarioId) ?? false);
+    if (e.usuarioId === usuarioId) return false;
+    if (this.vistoBuenoEn(ctx, e, e.usuarioId)?.usuarioIds.includes(usuarioId)) return true;
+    // Y la gente a la que le da la conformidad despues del jefe (2026-11-27).
+    const yo = ctx.porUsuario.get(usuarioId);
+    return !!yo?.erpEmpleado && e.conformidadDe.includes(yo.erpEmpleado);
   }
 
   private vistoBuenoEn(ctx: CtxCadena, e: EmpleadoCadena, solicitanteUsuarioId: number | null): VistoBueno | null {
+    // El ERP dice que esta persona no lleva visto bueno previo (2026-11-27: los digitales de LPZ
+    // dan la conformidad despues): no lo lleva, aunque su cargo lo pida en otras sucursales.
+    if (e.vistoBuenoErp === false) return null;
     // Con varios cargos (ADR-131, fase 4), el primero de sus cargos que pida visto bueno.
     const propio = e
       ? [e.cargo, ...e.otrosCargos]

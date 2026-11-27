@@ -47,6 +47,16 @@ export interface PersonaCanal {
   photo: { sha256: string; size: number; mime: string } | null;
   /** «Otros cargos» del kardex (fase 4): en la misma sucursal. */
   other_positions: Array<{ designation: string | null; position: string | null; position_title_base: string | null }>;
+  /**
+   * Quien da la conformidad despues del jefe (2026-11-27, `links[].after_approval`): sus puestos y
+   * las personas que los ocupan, tambien como cargo adicional. null = nadie.
+   */
+  after_approval: { positions: string[]; employees: string[] } | null;
+  /**
+   * Quien le da el visto bueno previo, persona por persona (`links[].prior_approval`). null = nadie;
+   * undefined = el ERP no lo publica (version vieja del canal).
+   */
+  prior_approval?: { positions: string[]; employees: string[] } | null;
 }
 
 export interface PuestoCanal {
@@ -66,11 +76,15 @@ export interface PuestoCanal {
   final_say: boolean;
 }
 
-/** Un vinculo del organigrama: `prior_approval` = el puesto `from` da el visto bueno previo al `to`. */
+/**
+ * Un vinculo del organigrama: `prior_approval` = el puesto `from` da el visto bueno previo al `to`;
+ * `after_approval` = da su conformidad despues del jefe (se excluyen entre si).
+ */
 export interface VinculoCanal {
   from: string;
   to: string;
   prior_approval: boolean;
+  after_approval: boolean;
 }
 
 export interface UnidadCanal {
@@ -92,6 +106,15 @@ const texto = (v: unknown): string | null => (typeof v === 'string' && v.trim() 
 const lista = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const objeto = (v: unknown): Record<string, unknown> | null =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+
+/** `{positions, employees}` del canal: null si no nombra a nadie. */
+function quienes(v: unknown): { positions: string[]; employees: string[] } | null {
+  const a = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  if (!a) return null;
+  const nombres = (x: unknown) => (Array.isArray(x) ? x : []).map((t) => (typeof t === 'string' ? t.trim() : '')).filter((t) => !!t);
+  const employees = nombres(a.employees);
+  return employees.length ? { positions: nombres(a.positions), employees } : null;
+}
 
 /**
  * Lee la respuesta del ERP. 'sin_cambios' si el ERP dice que la version que la
@@ -160,6 +183,8 @@ export function leerCanalPersonas(r: unknown): CanalPersonas | 'sin_cambios' {
           const o = objeto(x);
           return o ? [{ designation: texto(o.designation), position: texto(o.position), position_title_base: texto(o.position_title_base) }] : [];
         }),
+        after_approval: quienes(p.after_approval),
+        ...('prior_approval' in p ? { prior_approval: quienes(p.prior_approval) } : {}),
         photo:
           photo && texto(photo.sha256)
             ? { sha256: texto(photo.sha256)!, size: Number(photo.size) || 0, mime: texto(photo.mime) ?? 'image/jpeg' }
@@ -201,7 +226,8 @@ export function leerCanalPersonas(r: unknown): CanalPersonas | 'sin_cambios' {
     const from = texto(l?.from);
     const to = texto(l?.to);
     if (!l || !from || !to) return [];
-    return [{ from, to, prior_approval: l.prior_approval === true || l.prior_approval === 1 }];
+    const prior = l.prior_approval === true || l.prior_approval === 1;
+    return [{ from, to, prior_approval: prior, after_approval: !prior && (l.after_approval === true || l.after_approval === 1) }];
   });
   return { version, company: texto(o.company), people, positions, units, links };
 }

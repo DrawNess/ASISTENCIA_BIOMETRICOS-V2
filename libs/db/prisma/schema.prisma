@@ -1248,6 +1248,10 @@ model ErpVinculo {
   /// Sus otros cargos (ADR-131, fase 4): «Otros cargos» del kardex del ERP, con el
   /// nombre del catalogo. Sus jefes tambien aprueban sus permisos y lo ven.
   otrosCargos     String[]  @default([]) @map("otros_cargos")
+  /// Quien da su conformidad despues del jefe (codigos del ERP, `people[].after_approval`, 2026-11-27)
+  conformidadDe   String[]  @default([]) @map("conformidad_de")
+  /// Si el ERP le pide visto bueno previo a esta persona (`people[].prior_approval`); null = no lo dice
+  vistoBuenoErp   Boolean?  @map("visto_bueno_erp")
 
   empleado Empleado @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
 

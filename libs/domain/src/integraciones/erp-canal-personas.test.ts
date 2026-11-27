@@ -38,6 +38,33 @@ describe('leerCanalPersonas', () => {
     expect(c.units[0]!.active).toBe(true);
   });
 
+  it('conformidad despues del jefe (after_approval)', () => {
+    const c = leerCanalPersonas({
+      version: 'v2',
+      people: [
+        { ...persona, after_approval: { positions: ['sucursal-lpz'], employees: ['HR-EMP-00036'] } },
+        { ...persona, employee: 'HR-EMP-00002', after_approval: { positions: ['sucursal-lpz'], employees: [] } },
+        { ...persona, employee: 'HR-EMP-00003' },
+        { ...persona, employee: 'HR-EMP-00004', prior_approval: null },
+      ],
+      links: [
+        { from: 'sucursal-lpz', to: 'digital', prior_approval: false, after_approval: true },
+        { from: 'a', to: 'b', prior_approval: true, after_approval: true },
+      ],
+    });
+    if (c === 'sin_cambios') throw new Error('no');
+    expect(c.people[0]!.after_approval).toEqual({ positions: ['sucursal-lpz'], employees: ['HR-EMP-00036'] });
+    // Sin nadie que la de, no hay conformidad; un ERP viejo no trae la clave.
+    expect(c.people[1]!.after_approval).toBeNull();
+    expect(c.people[2]!.after_approval).toBeNull();
+    // El visto bueno por persona: sin la clave, el ERP no lo dice (undefined); null = no lo lleva.
+    expect(c.people[2]!.prior_approval).toBeUndefined();
+    expect(c.people[3]!.prior_approval).toBeNull();
+    expect(c.links[0]).toMatchObject({ prior_approval: false, after_approval: true });
+    // Se excluyen entre si: manda el visto bueno previo.
+    expect(c.links[1]).toMatchObject({ prior_approval: true, after_approval: false });
+  });
+
   it('sin cambios', () => {
     expect(leerCanalPersonas({ version: 'v1', unchanged: true })).toBe('sin_cambios');
   });
@@ -122,9 +149,9 @@ describe('catalogoDelOrganigrama', () => {
         p('caj-cb', 'Cajero — CBBA', 'jc'),
       ],
       [
-        { from: 'eo-scz', to: 'caj-scz', prior_approval: true },
-        { from: 'eo-cb', to: 'caj-cb', prior_approval: true },
-        { from: 'jc', to: 'eo-scz', prior_approval: false },
+        { from: 'eo-scz', to: 'caj-scz', prior_approval: true, after_approval: false },
+        { from: 'eo-cb', to: 'caj-cb', prior_approval: true, after_approval: false },
+        { from: 'jc', to: 'eo-scz', prior_approval: false, after_approval: false },
       ],
     );
     expect(c.find((x) => x.nombre === 'Jefe Comercial')!.ultimaPalabra).toBe(true);
