@@ -32,6 +32,8 @@ interface EstadoErp {
   diario: boolean;
   /** Los ajustes de asistencia se configuran en el ERP (ADR-116). */
   ajustes: boolean;
+  /** Leer el canal de personas del ERP: foto, carnet, organigrama y otros cargos (ADR-131). */
+  canal: boolean;
   ultimaAutomatica: { cuando: string; ok: boolean; fichasCambiadas?: number; bajas?: number; error?: string } | null;
 }
 
@@ -898,6 +900,7 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
     vacaciones?: boolean;
     adelantos?: boolean;
     ajustes?: boolean;
+    canal?: boolean;
   }): Promise<void> {
     this.guardando.set(true);
     try {
@@ -916,6 +919,15 @@ export class IntegracionesConfig implements OnInit, OnDestroy {
           severity: 'success',
           summary: cambio.automatico ? 'Actualización automática prendida' : 'Actualización automática apagada',
           detail: cambio.automatico ? 'Cada 15 minutos se traen los cambios del ERP' : 'Los datos se traen con el botón',
+        });
+      }
+      if (cambio.canal !== undefined) {
+        this.toast.add({
+          severity: 'success',
+          summary: cambio.canal ? 'Canal de personas prendido' : 'Canal de personas apagado',
+          detail: cambio.canal
+            ? 'En la próxima vuelta se traen del ERP la foto, el carnet, el teléfono, los contactos, el organigrama y los otros cargos'
+            : 'Los datos vienen de la ficha del ERP como antes, y los cargos se vuelven a editar en la app',
         });
       }
       if (cambio.marcas !== undefined) {

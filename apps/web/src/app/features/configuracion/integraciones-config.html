@@ -961,6 +961,21 @@
                 }
               </div>
 
+              <div igBarra class="ig-barra">
+                <label>
+                  <app-interruptor [prendido]="e.canal" [disabled]="guardando() || !e.activa" (cambio)="guardar({ canal: $event })" />
+                  Leer el canal de personas del ERP
+                </label>
+                <span class="flex-1"></span>
+                <span class="ig-dato">{{
+                  !e.activa
+                    ? 'Con la integración prendida'
+                    : e.canal
+                      ? 'Foto, carnet, teléfono, contactos, organigrama y otros cargos vienen del ERP, con candado'
+                      : 'Apagado: los datos vienen de la ficha del ERP y los cargos se editan en la app'
+                }}</span>
+              </div>
+
               @if (previa(); as v) {
                 <div class="ig-cifras">
                   <div class="ig-cifra"><b>{{ num(v.resumen.conCambios) }}</b><span>fichas con cambios, de {{ num(v.resumen.vinculadas) }} vinculadas</span></div>

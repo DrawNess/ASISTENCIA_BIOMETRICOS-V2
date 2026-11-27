@@ -18,6 +18,7 @@ const configSchema = z.object({
   adelantos: z.boolean().optional(),
   diario: z.boolean().optional(),
   ajustes: z.boolean().optional(),
+  canal: z.boolean().optional(),
 });
 
 const vinculoSchema = z.object({

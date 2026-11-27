@@ -203,10 +203,12 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Las personas del ERP para traer sus datos: del canal de personas si el ERP
-   * lo tiene (2026-11-21); si no, de Employee, como siempre.
+   * lo tiene (2026-11-21) y su casilla esta prendida (2026-11-27); si no, de Employee, como siempre.
    */
   private async personasErp(empresaId: number): Promise<{ lista: EmpleadoErpDto[]; canal: CanalPersonas | null }> {
     const compania = await this.compania(empresaId);
+    // Apagada de fabrica: el 24/11 un deploy lo aplico solo en produccion (fotos, carnet, cargos y roles).
+    if (!(await this.ajuste(empresaId)).canal) return { lista: await this.erp.empleados(compania), canal: null };
     let crudo = await this.erp.personas(this.canales.get(empresaId)?.version ?? null);
     if (crudo === null) return { lista: await this.erp.empleados(compania), canal: null };
     let leido = leerCanalPersonas(crudo);
@@ -273,6 +275,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       adelantos: a.adelantos,
       diario: a.diario,
       ajustes: a.ajustes,
+      canal: a.canal,
       ultimaAutomatica: (ultima?.valor ?? null) as
         | { cuando: string; ok: boolean; fichasCambiadas?: number; bajas?: number; error?: string }
         | null,
@@ -292,6 +295,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       adelantos?: boolean;
       diario?: boolean;
       ajustes?: boolean;
+      canal?: boolean;
     },
   ) {
     const previo = await this.ajuste(u.empresaId);
@@ -307,6 +311,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       // El control diario ya no se manda: el ERP lo lee de la app con su llave (2026-11-17).
       diario: false,
       ajustes: input.ajustes ?? previo.ajustes,
+      canal: input.canal ?? previo.canal,
     };
     if (input.diario === true) {
       throw new BadRequestException(

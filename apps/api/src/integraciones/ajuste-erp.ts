@@ -31,6 +31,13 @@ export interface AjusteErp {
    * guarda una copia y sus pantallas de esos ajustes quedan de solo lectura.
    */
   ajustes: boolean;
+  /**
+   * Leer el canal de personas del ERP (ADR-131): foto, carnet, telefono y contactos con candado,
+   * el catalogo de cargos desde el organigrama, los otros cargos y el visto bueno de sus vinculos.
+   * Apagada de fabrica (2026-11-27): un deploy no la prende solo. Apagada, los datos vienen de
+   * Employee como antes y los cargos se vuelven a editar en la app.
+   */
+  canal: boolean;
 }
 
 /** Hay direccion y clave del ERP en el servidor. */
@@ -55,7 +62,15 @@ export async function leerAjusteErp(prisma: PrismaService, empresaId: number): P
     // Retirado el 2026-11-17: el ERP lee el control diario de la app con su llave (ADR-122).
     diario: false,
     ajustes: v.ajustes === true,
+    canal: v.canal === true,
   };
+}
+
+/** El canal de personas rige para esta empresa: integracion activa y la casilla del canal prendida. */
+export async function canalPersonasActivo(prisma: PrismaService, empresaId: number): Promise<boolean> {
+  if (!erpConfigurado()) return false;
+  const a = await leerAjusteErp(prisma, empresaId);
+  return a.activa && a.canal;
 }
 
 /** La integracion corre para esta empresa: el servidor tiene la clave y el admin la prendio. */

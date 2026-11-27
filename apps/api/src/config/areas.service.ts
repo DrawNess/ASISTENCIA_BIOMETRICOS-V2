@@ -8,7 +8,7 @@ import {
   tiene,
 } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
-import { erpActivo } from '../integraciones/ajuste-erp';
+import { canalPersonasActivo, erpActivo } from '../integraciones/ajuste-erp';
 
 export interface JefeInfo {
   id: number;
@@ -1116,7 +1116,9 @@ export class AreasService {
   async origenCargos(empresaId: number): Promise<{ erp: boolean; version: string | null; vistoBueno: boolean }> {
     const fila = await this.prisma.client.ajuste.findUnique({ where: { empresaId_clave: { empresaId, clave: 'cargos' } } });
     const o = (fila?.valor as { origen?: { erp?: unknown; version?: unknown; vistoBueno?: unknown } } | null)?.origen;
-    return { erp: o?.erp === true, version: typeof o?.version === 'string' ? o.version : null, vistoBueno: o?.vistoBueno === true };
+    // Con la casilla del canal apagada (2026-11-27) el ERP ya no lo actualiza: se vuelve a editar en la app.
+    const erp = o?.erp === true && (await canalPersonasActivo(this.prisma, empresaId));
+    return { erp, version: typeof o?.version === 'string' ? o.version : null, vistoBueno: erp && o?.vistoBueno === true };
   }
 
   /**

@@ -6344,3 +6344,10 @@ edita. Lo que es de la app (sede donde marca, pin, horario, cuenta y rol) no via
 - **Probado en 8083** contra el ERP de pruebas: 25 carnets, 45 fotos, unidad y puesto en 48 fichas; la
   ficha inactiva de 00046 sin cambios. La actualización automática alcanzó a cambiar 6 cargos en
   conflicto antes de esta regla; se volvieron atrás en 8083, con auditoría.
+- **Casilla «Leer el canal de personas» (2026-11-27, sí del usuario):** el 24/11 el deploy de 58749cb
+  lo aplicó solo en producción, porque bastaban «activa» y «automático»: 45 fotos, 25 carnets, el
+  catálogo de cargos y 9 personas a jefe. Ahora tiene su propia casilla, apagada de fábrica
+  (`integracion.erpnext.canal`). Apagada, los datos vienen de Employee como antes: el carnet vuelve a
+  ser solo del ERP (la app borra su copia), la foto y el teléfono se vuelven a editar en la app, el
+  catálogo de cargos se edita de nuevo en la app y los otros cargos ya no se actualizan. En 8083,
+  con la copia del 20/11, apagarla solo quita los 25 carnets: sin cambios de cargo ni bajas.
