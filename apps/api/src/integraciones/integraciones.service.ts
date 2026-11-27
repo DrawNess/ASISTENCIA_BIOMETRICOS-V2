@@ -972,8 +972,14 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       // Quien da su conformidad despues del jefe (2026-11-27): las personas del ERP que la dan.
       const conformidad = p ? [...new Set(p.after_approval?.employees ?? [])].sort() : null;
       const cambiaConformidad = !!conformidad && conformidad.join('|') !== [...(v.conformidadDe ?? [])].sort().join('|');
-      // Y si lleva visto bueno previo, persona por persona (un ERP viejo no lo dice: queda como esta).
-      const vistoBuenoErp = p && p.prior_approval !== undefined ? p.prior_approval !== null : (v.vistoBuenoErp ?? null);
+      // Y si lleva visto bueno previo, persona por persona. El ERP manda null tambien cuando la
+      // persona no tiene puesto o su puesto no es el de su cargo (aviso de ERP, 2026-11-27): ahi su
+      // null no dice nada y manda el cargo de la app (null). Un ERP viejo no lo dice: queda como esta.
+      const sinTildes = (x: string | null | undefined) => (x ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const cargoApp = cambios.some((c) => c.campo === 'cargo' && c.regla === 'erp') ? cargo : (v.empleado.ficha?.cargo ?? null);
+      const puestoEsSuCargo = !!p?.position && !this.cargoEnConflicto(e) && !!cargoApp && sinTildes(cargoApp) === sinTildes(p.position_title_base);
+      const vistoBuenoErp =
+        p && p.prior_approval !== undefined ? (puestoEsSuCargo ? p.prior_approval !== null : null) : (v.vistoBuenoErp ?? null);
       const cambiaVistoBueno = vistoBuenoErp !== (v.vistoBuenoErp ?? null);
       const cambianOtros = (!!otros && otros.join('|') !== (v.otrosCargos ?? []).join('|')) || cambiaConformidad || cambiaVistoBueno;
       if (cambianOtros) otrosCambiados++;
