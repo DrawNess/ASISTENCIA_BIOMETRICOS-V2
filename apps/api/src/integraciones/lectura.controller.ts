@@ -80,6 +80,13 @@ const FORMA_REPORTE = {
       asignaciones: { rol: true, esperado: true, marca: true },
       delCelular: { id: true, hora: true, estado: true },
       huerfanas: true,
+      // Las marcas del dia con lo que es cada una y lo trabajado fuera del horario (ADR-132).
+      marcasDelDia: { marcacionId: true, hora: true, diaOffset: true, origen: true, rol: true, elegida: true },
+      marcasExtra: { marcacionId: true, hora: true, origen: true },
+      salidaElegida: { marcacionId: true, hora: true, por: true, en: true },
+      tramosExtra: { desde: true, hasta: true, horas: true },
+      horasTramosExtra: true,
+      tramoAbierto: true,
     },
   },
 } as const satisfies FormaLectura;
