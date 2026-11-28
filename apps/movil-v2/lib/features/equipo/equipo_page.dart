@@ -156,10 +156,11 @@ class _MiAsistencia extends ConsumerWidget {
     final md = ref.watch(miDiaProvider).value;
     final llegada = md?.llegada;
     final salida = md?.dia?.salida;
+    final extra = md?.dia?.huerfanas.length ?? 0;
     final sub = llegada == null
         ? (md?.laborable == true ? 'Todavía no marcaste' : 'Hoy no tienes turno')
         : salida != null
-        ? 'Entró $llegada · salió $salida'
+        ? 'Entró $llegada · salió $salida${extra > 0 ? ' · $extra extra' : ''}'
         : 'Entraste a las $llegada';
     return Container(
       margin: const EdgeInsets.fromLTRB(0, 12, 0, 4),
@@ -183,8 +184,9 @@ class _MiAsistencia extends ConsumerWidget {
               ],
             ),
           ),
+          // Con la salida hecha se sigue marcando: la tarde del sábado, una feria (ADR-132).
           if (salida != null)
-            const StatusChip('Listo', tono: TonoChip.grn, icono: Icon(Icons.check_rounded))
+            Boton('Marcar', mini: true, alTocar: () => abrirMarcar(context, ref))
           else
             Boton('Marcar asistencia', primario: true, mini: true, alTocar: () => abrirMarcar(context, ref)),
         ],
