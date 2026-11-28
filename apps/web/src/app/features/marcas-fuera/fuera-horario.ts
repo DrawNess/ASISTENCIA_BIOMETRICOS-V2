@@ -17,11 +17,15 @@ export interface DiaFueraHorario {
   horario: string | null;
   marcas: Array<{
     id: number;
+    marcacionId?: number | null;
     hora: string;
     fuera: boolean;
+    origen?: 'biometrico' | 'manual' | 'movil';
     estado: 'por_revisar' | 'aceptada' | 'rechazada';
     comentario: string | null;
   }>;
+  /** Lo trabajado fuera del horario, por tramos (ADR-132, desde el 28/11). */
+  tramos?: Array<{ desde: string; hasta: string; horas: number }>;
   horasTrabajadas: number;
   horasMarcadas: number;
   horasPropuestas: number;
@@ -104,16 +108,17 @@ export function mesActual(): string {
         }
       </div>
       <p class="pm-muted mb-3 text-sm">
-        Las marcas del celular hechas antes de la entrada o después de la salida (por más del mínimo
-        de las reglas de horas extra), o en un día sin turno. Decide si cuentan como horas extra:
-        las que cuentan van a la planilla del mes como horas extra aprobadas. La persona no ve nada
+        Las marcas hechas después de la salida o antes de la entrada (por más del mínimo de las
+        reglas de horas extra), o en un día sin turno: desde el 28/11, del reloj, del celular o a
+        mano; antes, solo las del celular. Las deciden el jefe directo de la persona o RR.HH.: las
+        que cuentan van a la planilla del mes como horas extra aprobadas. La persona no ve nada
         mientras tanto; a fin de mes le avisamos qué días cuentan y cuáles no.
       </p>
 
       @if (cargando() && !datos()) {
         <p class="pm-muted">Cargando…</p>
       } @else if (!datos()?.dias?.length) {
-        <p class="pm-muted">No hay marcas del celular fuera del horario en {{ tituloMes() }}.</p>
+        <p class="pm-muted">No hay marcas fuera del horario en {{ tituloMes() }}.</p>
       } @else {
         <div class="fh-scroll">
           <table class="fh-tabla">
@@ -121,7 +126,7 @@ export function mesActual(): string {
               <tr>
                 <th>Persona</th>
                 <th>Día</th>
-                <th>Marcas del celular</th>
+                <th>Marcas del día</th>
                 <th class="fh-der">Horas de más</th>
                 <th>Decisión</th>
               </tr>
@@ -154,11 +159,18 @@ export function mesActual(): string {
                         <span
                           class="fh-hora"
                           [class.fh-fuera]="m.fuera"
-                          [title]="m.fuera ? 'Fuera del horario' : 'Dentro del horario'"
-                          >{{ m.hora.slice(0, 5) }}</span
+                          [title]="(m.fuera ? 'Fuera del horario' : 'Dentro del horario') + ' · ' + origenTexto(m.origen)"
+                          >@if (m.origen === 'movil') {<i class="pi pi-mobile fh-ico" aria-hidden="true"></i>}{{
+                            m.hora.slice(0, 5)
+                          }}</span
                         >
                       }
                     </div>
+                    @if (d.tramos?.length) {
+                      <small class="pm-muted"
+                        >Extra: {{ tramosTexto(d) }}</small
+                      >
+                    }
                     @if (comentario(d); as c) {
                       <small class="fh-comentario">“{{ c }}”</small>
                     }
@@ -353,6 +365,10 @@ export function mesActual(): string {
       padding: 1px 6px;
       background: var(--surface-100, #f1f3f6);
     }
+    .fh-ico {
+      font-size: 10px;
+      margin-right: 3px;
+    }
     .fh-fuera {
       background: #fff3e3;
       color: #a35a00;
@@ -534,6 +550,15 @@ export class FueraHorario implements OnInit {
   /** El comentario de la primera marca fuera del horario que tenga uno: dónde estaba o qué hacía (ADR-105). */
   comentario(d: DiaFueraHorario): string | null {
     return d.marcas.find((m) => m.fuera && m.comentario)?.comentario ?? null;
+  }
+
+  origenTexto(o: string | undefined): string {
+    return o === 'biometrico' ? 'del reloj' : o === 'manual' ? 'a mano' : 'del celular';
+  }
+
+  /** "14:00 a 18:30, 20:00 a 22:00". */
+  tramosTexto(d: DiaFueraHorario): string {
+    return (d.tramos ?? []).map((t) => `${t.desde.slice(0, 5)} a ${t.hasta.slice(0, 5)}`).join(', ');
   }
 
   porRevisar(d: DiaFueraHorario): boolean {

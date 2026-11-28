@@ -356,8 +356,31 @@
           }
         </ul>
       }
+      @if (f.dia.tramosExtra?.length) {
+        <!-- Lo trabajado fuera del horario, por tramos (ADR-132): lo deciden el jefe directo o RR.HH. -->
+        <h3>Fuera del horario</h3>
+        <ul class="fa-marcas">
+          @for (t of f.dia.tramosExtra!; track t.desde) {
+            <li>
+              <span class="fa-marca-rol">Tramo extra</span>
+              <span class="fa-marca-esp">{{ hhmmTexto(t.desde) }} a {{ hhmmTexto(t.hasta) }}</span>
+              <span class="fa-marca-real">{{ horas(t.horas) }}</span>
+              <span class="fa-marca-dif"></span>
+            </li>
+          }
+        </ul>
+        <p class="fa-nota">
+          Lo deciden su jefe directo o RR.HH.: si cuenta, va como horas extra a la planilla.
+        </p>
+      }
       @if (f.dia.huerfanas.length) {
-        <p class="fa-nota">Otras marcas del día: {{ f.dia.huerfanas.join(' · ') }}</p>
+        <p class="fa-nota">
+          {{ f.dia.fecha >= '2026-11-28' ? 'Marcas extra' : 'Otras marcas del día' }}:
+          {{ f.dia.huerfanas.map(hhmmTexto).join(' · ') }}
+        </p>
+      }
+      @if (f.dia.tramoAbierto) {
+        <p class="fa-nota">Quedó una entrada sin su salida: ese último tramo no se cuenta.</p>
       }
 
       @if (f.dia.delCelular?.length) {

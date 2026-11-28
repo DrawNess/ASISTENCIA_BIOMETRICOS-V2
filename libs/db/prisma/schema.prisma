@@ -199,6 +199,7 @@ model Empresa {
   colectivas      VacacionColectiva[]
   celulares       Celular[]
   marcasMoviles   MarcaMovil[]
+  marcasElegidas  MarcaEleccion[]
 
   @@map("empresa")
 }
@@ -428,11 +429,31 @@ model Marcacion {
   empleado    Empleado?    @relation(fields: [empleadoId], references: [id])
   creadoPor   Usuario?     @relation("MarcacionCreadaPor", fields: [creadoPorId], references: [id])
   movil       MarcaMovil?
+  eleccion    MarcaEleccion?
 
   @@unique([dispositivoId, pinRaw, punchTime]) // idempotencia del resync
   @@index([empleadoId, punchLocal])
   @@index([empresaId, punchLocal])
   @@map("marcacion")
+}
+
+/// Lo que RR.HH. eligio que sea una marca (ADR-132): la salida de una feria que el
+/// motor dejo como marca extra, o la entrada. El motor la pone en ese evento antes
+/// de repartir las demas. Sin fila, la marca se reparte por cercania como siempre.
+model MarcaEleccion {
+  id          Int      @id @default(autoincrement())
+  empresaId   Int      @map("empresa_id")
+  marcacionId Int      @unique @map("marcacion_id")
+  /// 'entrada_jornada' | 'salida_jornada'
+  rol         String
+  porId       Int      @map("por_id")
+  en          DateTime @default(now()) @db.Timestamptz(6)
+
+  empresa   Empresa   @relation(fields: [empresaId], references: [id])
+  marcacion Marcacion @relation(fields: [marcacionId], references: [id], onDelete: Cascade)
+  por       Usuario   @relation("MarcaEleccionPor", fields: [porId], references: [id])
+
+  @@map("marca_eleccion")
 }
 
 // ============ Turnos y horarios (doc 04) ============
@@ -851,6 +872,7 @@ model Usuario {
   celulares            Celular[]            @relation("CelularUsuario")
   celularesResueltos   Celular[]            @relation("CelularResueltoPor")
   marcasRevisadas      MarcaMovil[]         @relation("MarcaMovilRevisadaPor")
+  marcasElegidas       MarcaEleccion[]      @relation("MarcaEleccionPor")
 
   @@unique([empresaId, email])
   @@map("usuario")

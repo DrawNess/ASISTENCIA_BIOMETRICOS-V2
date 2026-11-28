@@ -82,6 +82,10 @@ import type { ReglasHorasExtra } from '../permisos/hora-extra-vista';
             El tope también corta las horas de domingos y feriados
           </label>
           <label class="mt-2 flex items-center gap-2 text-sm">
+            <p-checkbox [(ngModel)]="r.topeAplicaSabado" [binary]="true" [disabled]="!puedeGuardar()" />
+            El tope también corta el sábado (desde el 28/11; de fábrica no: las ferias trabajan la tarde entera)
+          </label>
+          <label class="mt-2 flex items-center gap-2 text-sm">
             <p-checkbox [(ngModel)]="r.soloDespuesSalida" [binary]="true" [disabled]="!puedeGuardar()" />
             Solo cuenta lo trabajado después de la salida del horario (llegar temprano o acortar el almuerzo no es hora extra)
           </label>

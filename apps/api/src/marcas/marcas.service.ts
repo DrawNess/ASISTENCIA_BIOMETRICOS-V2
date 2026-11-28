@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { TZDate } from '@date-fns/tz';
-import { ALERTAS_MARCA_MOVIL, horaParaErp, type AlertaMarcaMovil } from '@asistencia/domain';
+import { ALERTAS_MARCA_MOVIL, MARCAS_EXTRA_DESDE, horaParaErp, type AlertaMarcaMovil } from '@asistencia/domain';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { tiene } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
@@ -42,9 +42,25 @@ export class MarcasService {
           lt: new Date(`${fecha}T23:59:59Z`),
         },
       },
-      select: { id: true, punchLocal: true, origen: true, motivo: true, movil: { select: SELECT_MOVIL } },
+      select: {
+        id: true,
+        punchLocal: true,
+        origen: true,
+        motivo: true,
+        movil: { select: SELECT_MOVIL },
+        dispositivo: { select: { alias: true } },
+        eleccion: { select: { rol: true, en: true, por: { select: { nombreCompleto: true, email: true } } } },
+      },
       orderBy: { punchLocal: 'asc' },
-    }).then((xs) => xs.map((m) => ({ ...m, movil: resumenMovil(m.movil) })));
+    }).then((xs) =>
+      xs.map(({ eleccion, dispositivo, ...m }) => ({
+        ...m,
+        movil: resumenMovil(m.movil),
+        reloj: dispositivo?.alias ?? null,
+        // Lo que eligio RR.HH. que sea esta marca (ADR-132).
+        eleccion: eleccion ? { rol: eleccion.rol, por: eleccion.por.nombreCompleto || eleccion.por.email, en: eleccion.en.toISOString() } : null,
+      })),
+    );
   }
 
   /**
@@ -161,6 +177,47 @@ export class MarcasService {
     await this.auditar(u, 'marca.borrar_manual', id, {
       empleadoId: marca.empleadoId,
       punchLocal: marca.punchLocal,
+    });
+    return { ok: true };
+  }
+
+  /**
+   * RR.HH. elige que es una marca (ADR-132): la salida de la feria que quedo como marca
+   * extra, o la entrada. Una sola elegida por rol y por dia: la nueva reemplaza a la
+   * anterior. Con null vuelve a lo del motor. Rige desde MARCAS_EXTRA_DESDE.
+   */
+  async elegirRol(u: UsuarioSesion, id: number, rol: 'entrada_jornada' | 'salida_jornada' | null) {
+    this.exigirPermiso(u);
+    const marca = await this.prisma.client.marcacion.findFirst({
+      where: { id, empresaId: u.empresaId },
+      select: { id: true, empleadoId: true, punchLocal: true, eleccion: true },
+    });
+    if (!marca || marca.empleadoId === null) throw new NotFoundException('Marca no encontrada');
+    const fecha = marca.punchLocal.toISOString().slice(0, 10);
+    if (fecha < MARCAS_EXTRA_DESDE) throw new BadRequestException(`Elegir la salida rige desde el ${MARCAS_EXTRA_DESDE.split('-').reverse().join('/')}`);
+    if (rol === null) {
+      if (marca.eleccion) await this.prisma.client.marcaEleccion.delete({ where: { marcacionId: id } });
+    } else {
+      // La que ya tenia ese rol ese dia (o la madrugada siguiente) deja de tenerlo.
+      const base = new Date(`${fecha}T00:00:00Z`).getTime();
+      await this.prisma.client.marcaEleccion.deleteMany({
+        where: {
+          rol,
+          marcacionId: { not: id },
+          marcacion: { empleadoId: marca.empleadoId, punchLocal: { gte: new Date(base - 86_400_000), lt: new Date(base + 2 * 86_400_000) } },
+        },
+      });
+      await this.prisma.client.marcaEleccion.upsert({
+        where: { marcacionId: id },
+        create: { empresaId: u.empresaId, marcacionId: id, rol, porId: u.id },
+        update: { rol, porId: u.id, en: new Date() },
+      });
+    }
+    await this.auditar(u, rol ? 'marca.elegir_rol' : 'marca.quitar_rol', id, {
+      empleadoId: marca.empleadoId,
+      punchLocal: marca.punchLocal,
+      rol,
+      antes: marca.eleccion?.rol ?? null,
     });
     return { ok: true };
   }

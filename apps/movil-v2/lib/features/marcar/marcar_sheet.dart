@@ -201,12 +201,18 @@ class _HojaMarcarState extends ConsumerState<_HojaMarcar> {
   }
 
   /// La proxima marca que toca, segun lo que ya hay hoy: Entrada, Salida almuerzo, Regreso o Salida.
+  /// Con las del horario hechas, o un dia sin horario, se sigue marcando (ADR-132): una entrada y
+  /// una salida, de a pares. El sabado, la marca que sigue a la salida del mediodia es la entrada
+  /// despues del almuerzo. Nunca se cierra: la tarde de una feria tambien se marca.
   Asignacion? _proxima(DiaAsistencia? dia) {
     if (dia == null) return null;
     for (final a in dia.asignaciones) {
       if (a.marca == null) return a;
     }
-    return null;
+    final n = dia.marcas.length;
+    if (n.isOdd) return Asignacion('salida_extra', '', null);
+    final unSoloTramo = dia.asignaciones.length == 2;
+    return Asignacion(unSoloTramo && n == 2 ? 'entrada_tarde_extra' : 'entrada_extra', '', null);
   }
 
   String _queMarco() {
@@ -412,6 +418,13 @@ class _Resumen extends StatelessWidget {
                   ),
               ],
             ),
+            if (d.huerfanas.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Fuera del horario: ${d.huerfanas.map((h) => h.length > 5 ? h.substring(0, 5) : h).join(', ')}',
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: _claro),
+              ),
+            ],
           ] else if (d != null && d.marcas.isNotEmpty) ...[
             const SizedBox(height: 10),
             Text('Hoy marcaste a las ${d.marcas.join(', ')}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: _claro)),

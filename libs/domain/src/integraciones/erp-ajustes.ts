@@ -303,7 +303,7 @@ function leerReglasSolicitudes(v: unknown): ReglasSolicitudesErp | null {
     }),
   }));
   const horasExtra = versiones<ReglasHorasExtraErp>(m.overtime, 'request_rules.overtime', (o, d) => ({
-    conocidas: ['diasMes', 'horasDia', 'recargoExtra', 'recargoDescanso', 'topeDiaHoras', 'topeAplicaFestivos', 'minimoMin', 'redondeoMin', 'plazoDias', 'soloDespuesSalida', 'aprobacionJefe', 'max_month_hours'],
+    conocidas: ['diasMes', 'horasDia', 'recargoExtra', 'recargoDescanso', 'topeDiaHoras', 'topeAplicaFestivos', 'topeAplicaSabado', 'minimoMin', 'redondeoMin', 'plazoDias', 'soloDespuesSalida', 'aprobacionJefe', 'max_month_hours'],
     reglas: {
       ...campos<Partial<ReglasHorasExtra>>(o, {
         diasMes: (x) => numeroEn(x, `${d}.diasMes`, 1, 31, true),
@@ -312,6 +312,7 @@ function leerReglasSolicitudes(v: unknown): ReglasSolicitudesErp | null {
         recargoDescanso: (x) => numeroEn(x, `${d}.recargoDescanso`, 0, 300),
         topeDiaHoras: (x) => numeroEn(x, `${d}.topeDiaHoras`, 0, 16),
         topeAplicaFestivos: (x) => booleano(x, `${d}.topeAplicaFestivos`),
+        topeAplicaSabado: (x) => booleano(x, `${d}.topeAplicaSabado`),
         minimoMin: (x) => numeroEn(x, `${d}.minimoMin`, 0, 240, true),
         redondeoMin: (x) => numeroEn(x, `${d}.redondeoMin`, 0, 60, true),
         plazoDias: (x) => numeroEn(x, `${d}.plazoDias`, 0, 365, true),

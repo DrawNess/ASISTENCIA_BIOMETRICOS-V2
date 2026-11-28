@@ -489,6 +489,21 @@ export class AreasService {
     return e ? this.gruposEn(ctx, e, solicitanteUsuarioId) : [];
   }
 
+  /**
+   * Los jefes directos de cada persona (ADR-132): quienes aprueban sus permisos, uno por
+   * cada cargo (sin quien da la conformidad). Ellos reciben el aviso de cada marca fuera
+   * del horario y deciden, igual que RR.HH., si cuenta como hora extra. Vacio: nadie arriba.
+   */
+  async jefesDirectosPorEmpleado(empresaId: number): Promise<Map<number, number[]>> {
+    const ctx = await this.contextoCadena(empresaId);
+    return new Map(
+      ctx.empleados.map((e) => [
+        e.id,
+        [...new Set(this.gruposEn(ctx, e, e.usuarioId).filter((g) => !g.conformidad).flatMap((g) => g.usuarioIds))],
+      ]),
+    );
+  }
+
   /** El primer escalon con alguien que tenga usuario (y no sea quien pide): ese aprueba. */
   private aprobadorEn(escalones: Escalon[], excluirUsuarioId: number | null): Aprobador | null {
     for (const esc of escalones) {

@@ -253,6 +253,8 @@ export function textoDeAviso(plantilla: string, payload: unknown): TextoAviso {
       return t('Anuncio sin leer', `Todavía no viste "${titulo}".`, anuncio);
     case 'marca_fuera_alerta':
       return t('Marca del celular para mirar', `${de} marcó desde el celular${fecha ? ` el ${diaMes(fecha)}` : ''} a las ${s('hora') ?? ''}.`, null);
+    case 'marca_fuera_horario':
+      return t('Marca fuera del horario', `${de} marcó ${s('donde') ?? ''}${fecha ? ` el ${diaMes(fecha)}` : ''} a las ${s('hora') ?? ''}. ¿Cuenta como hora extra?`, '/registro/fuera-horario');
     case 'marca_fuera_rechazada':
       return t('Rechazaron tu marca', `${s('por') ?? 'Tu jefe'} rechazó tu marca de las ${s('hora') ?? ''}${s('motivo') ? `: "${s('motivo')}"` : ''}.`, '/registro/asistencia');
     case 'celular_pedido':

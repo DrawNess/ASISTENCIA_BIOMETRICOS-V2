@@ -171,6 +171,10 @@ class Asignacion {
     'salida_jornada' => 'Salida',
     'salida_permiso' => 'Sale con permiso',
     'entrada_permiso' => 'Vuelve del permiso',
+    // Despues de las marcas del horario, o un dia sin horario (ADR-132).
+    'entrada_extra' => 'Entrada',
+    'entrada_tarde_extra' => 'Entrada después del almuerzo',
+    'salida_extra' => 'Salida',
     _ => rol,
   };
 }

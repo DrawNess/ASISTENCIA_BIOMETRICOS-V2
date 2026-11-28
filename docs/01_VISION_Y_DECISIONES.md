@@ -6361,3 +6361,47 @@ edita. Lo que es de la app (sede donde marca, pin, horario, cuenta y rol) no via
   persona por persona (`people[].prior_approval`, `erp_vinculo.visto_bueno_erp`): si el ERP dice que no lo
   lleva, no lo lleva, aunque su cargo lo pida en otras sucursales. Probado en 8083 con los 3 Asesores
   Comerciales Digitales de LPZ, el Jefe Comercial y la Encargada Operativa de LPZ.
+
+## ADR-132 · Ninguna marca se pierde y las horas fuera del horario por tramos (2026-11-28)
+
+**Contexto.** El usuario, el 27 y 28/11: las marcas de la noche (Carlos Vargas a las 23:34, David
+Quispe, Wilmer Quispe) estaban en la base pero no salían en ninguna pantalla ni iban al ERP. En un
+día con horario, el reporte solo tomaba las marcas de la ventana del horario (de 05:40 a 21:30 entre
+semana, hasta las 16:00 el sábado). Y en las ferias del sábado la app del celular se cerraba con «Ya
+marcaste todo» después de la salida de las 13:00. Decisiones del usuario: la tarde del sábado es hora
+extra (la mañana es el horario); la entrada después del almuerzo puede ser a cualquier hora y no tiene
+atraso; sin hora tope; el domingo, todo es extra y al triple; el feriado también al triple; el sábado,
+sin el tope de 2 h; cada marca fuera del horario (reloj, celular o a mano) le avisa al jefe directo según
+el organigrama; deciden el jefe directo o RR.HH., el primero que lo haga. Rige desde el 28/11.
+
+**Decisión** (`MARCAS_EXTRA_DESDE = '2026-11-28'`; lo anterior no cambia):
+- **El día toma todas las marcas de su fecha**, no solo las de la ventana. Si quedó una entrada sin su
+  salida, la primera marca de la madrugada siguiente (antes de las 05:00) es de ese día.
+- **Salida tardía** (`ReglasDia.salidaTardia`): sin salida en su ventana, una marca posterior a la
+  salida del horario la ocupa. Si las tardías son impares, la primera cierra el horario (el sábado, la
+  del almuerzo de las 15:00); si son pares, la última es la salida.
+- **Tramos extra** (`libs/domain/src/motor/tramos.ts`): las marcas se leen en orden y de a pares
+  (entrada y salida). Cuenta lo trabajado después de la salida del horario; sin horario (domingo, día
+  libre, feriado, permiso del día entero), todo. Dos marcas a menos de 5 minutos son una, y un tramo de
+  menos de 5 minutos no cuenta. Una entrada sin su salida no cuenta (`tramoAbierto`). Ejemplo: sábado
+  08:40 · 15:00 · 16:00 · 22:00 da 13:00–15:00 y 16:00–22:00, 8 h.
+- **`/reportes`** suma a cada día `marcasDelDia` (todas, en orden, con su `rol` o null si es extra),
+  `marcasExtra`, `salidaElegida`, `tramosExtra`, `horasTramosExtra` y `tramoAbierto`. `huerfanas` sigue
+  igual. Lo leen la web, la app, el Excel y el ERP (control diario y Attendance).
+- **RR.HH. elige qué es una marca** (`marca_eleccion`, `POST /marcaciones/:id/rol`): «Usar como salida»,
+  «Usar como entrada» o «Volver a lo automático», desde el ⊕ del reporte, que ahora muestra lo que es
+  cada marca, el reloj y cómo queda el día. Una por rol y día; con auditoría.
+- **Fuera del horario** (ADR-107): desde el 28/11 entran también las marcas del reloj y las manuales, y
+  las horas son las de los tramos. Deciden el jefe directo (quienes aprueban sus permisos, uno por cargo,
+  sin la conformidad: `AreasService.jefesDirectosPorEmpleado`) o RR.HH.; en la web, Marcas de afuera →
+  Fuera del horario; en la app, Mi equipo → Fuera del horario. La persona sigue sin enterarse hasta el
+  aviso de fin de mes.
+- **Aviso por cada marca** (`AvisoMarcaFueraService`, cada minuto, `marca_fuera_horario`): a los jefes
+  directos, o a RR.HH. si no tiene; por la campana y push. La primera vuelta solo guarda hasta dónde se
+  miró (no avisa lo de antes del deploy).
+- **Reglas de horas extra:** `topeAplicaSabado` (de fábrica false; el mismo nombre y sentido que en
+  `request_rules.overtime[]` del ERP, donde las versiones de antes del 28/11 dicen true). El tope del
+  sábado y el feriado al triple (máximo entre su recargo y el del descanso) rigen desde el 28/11.
+- **App 2.12.0:** el botón de marcar nunca se cierra: después de las marcas del horario (y en un día sin
+  horario) sigue con «Entrada» y «Salida»; el sábado, la que sigue a la del mediodía es la «Entrada
+  después del almuerzo».

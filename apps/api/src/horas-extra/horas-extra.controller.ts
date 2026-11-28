@@ -16,6 +16,7 @@ const reglasSchema = z.object({
   recargoDescanso: z.number().min(0).max(300),
   topeDiaHoras: z.number().min(0).max(16),
   topeAplicaFestivos: z.boolean(),
+  topeAplicaSabado: z.boolean(),
   minimoMin: z.number().int().min(0).max(240),
   redondeoMin: z.number().int().min(0).max(60),
   plazoDias: z.number().int().min(0).max(365),
@@ -101,9 +102,11 @@ export class HorasExtraController {
     return this.horas.bandejaJefe(u, m?.success ? m.data : undefined);
   }
 
-  /** RRHH: los dias del mes con marcas del celular fuera del horario, para decidir si cuentan (ADR-107). */
+  /**
+   * Los dias del mes con marcas fuera del horario, para decidir si cuentan (ADR-107/132):
+   * RR.HH. ve a toda la empresa; el jefe directo, a su gente.
+   */
   @Get('fuera-horario')
-  @Permiso('permisos.gestionar')
   fueraDeHorario(@UsuarioActual() u: UsuarioSesion, @Query('mes') mes?: string) {
     const m = MES.safeParse(mes);
     if (!m.success) throw new BadRequestException(m.error.issues[0]?.message);
@@ -112,7 +115,6 @@ export class HorasExtraController {
 
   @Post('fuera-horario')
   @HttpCode(200)
-  @Permiso('permisos.gestionar')
   decidirFueraDeHorario(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
     return this.horas.decidirFueraDeHorario(u, parse(decisionSchema, body));
   }

@@ -78,11 +78,29 @@ export function asignarMarcas(
   marcas: MarcaDia[],
   reglas: ReglasDia,
 ): { eventos: EventoAsignado[]; huerfanas: MarcaDia[]; entradaTardia: boolean } {
-  const limpios = (): EventoAsignado[] => eventos.map((e) => ({ ...e, marcaMin: null, marcaHora: null }));
-  const ordenadas = [...marcas].sort((a, b) => minDeMarca(a) - minDeMarca(b));
+  const ordenadasTodas = [...marcas].sort((a, b) => minDeMarca(a) - minDeMarca(b));
+  // Lo que eligio RR.HH. (ADR-132) va primero a su evento; el resto se reparte como siempre.
+  const elegidas = ordenadasTodas.filter((m) => m.rol);
+  const ordenadas = ordenadasTodas.filter((m) => !m.rol);
+  const limpios = (): { asignados: EventoAsignado[]; sobran: MarcaDia[] } => {
+    const asignados: EventoAsignado[] = eventos.map((e) => ({ ...e, marcaMin: null, marcaHora: null }));
+    const sobran: MarcaDia[] = [];
+    for (const m of elegidas) {
+      // La salida de la jornada es la ultima del horario; las demas, la primera libre con ese rol.
+      const libres = asignados.filter((e) => e.rol === m.rol && e.marcaMin === null);
+      const ev = m.rol === 'salida_jornada' ? libres[libres.length - 1] : libres[0];
+      if (ev) poner(ev, minDeMarca(m));
+      else sobran.push(m);
+    }
+    return { asignados, sobran };
+  };
+  const terminar = (asignados: EventoAsignado[], huerfanas: MarcaDia[], entradaTardia: boolean) => {
+    const resto = reglas.salidaTardia ? salidaTardia(asignados, huerfanas) : huerfanas;
+    return { eventos: asignados, huerfanas: resto.sort((a, b) => minDeMarca(a) - minDeMarca(b)), entradaTardia };
+  };
 
-  const asignados = limpios();
-  const huerfanas = repartir(asignados, ordenadas, reglas);
+  const { asignados, sobran } = limpios();
+  const huerfanas = [...sobran, ...repartir(asignados, ordenadas, reglas)];
 
   const primera = ordenadas[0];
   const entrada = asignados.find((e) => e.rol === 'entrada_jornada');
@@ -91,12 +109,30 @@ export function asignarMarcas(
     const salida = asignados.find((e) => e.rol === 'salida_jornada');
     if (primeraMin > entrada.esperadoMin && (!salida || primeraMin < salida.esperadoMin)) {
       const otra = limpios();
-      poner(otra.find((e) => e.rol === 'entrada_jornada')!, primeraMin);
-      return { eventos: otra, huerfanas: repartir(otra, ordenadas.slice(1), reglas), entradaTardia: true };
+      poner(otra.asignados.find((e) => e.rol === 'entrada_jornada')!, primeraMin);
+      return terminar(otra.asignados, [...otra.sobran, ...repartir(otra.asignados, ordenadas.slice(1), reglas)], true);
     }
   }
 
-  return { eventos: asignados, huerfanas, entradaTardia: false };
+  return terminar(asignados, huerfanas, false);
+}
+
+/**
+ * Sin salida de la jornada, una marca sobrante posterior a la salida del horario
+ * la ocupa (ADR-132). Las marcas tardias se leen de a pares desde el final: si son
+ * impares, la primera cierra el horario (el sabado, la del almuerzo de las 15:00)
+ * y las demas son tramos extra; si son pares, la ultima es la salida.
+ * Devuelve las que siguen sobrando.
+ */
+function salidaTardia(asignados: EventoAsignado[], huerfanas: MarcaDia[]): MarcaDia[] {
+  const salidas = asignados.filter((e) => e.rol === 'salida_jornada');
+  const salida = salidas[salidas.length - 1];
+  if (!salida || salida.marcaMin !== null) return huerfanas;
+  const tardias = huerfanas.filter((m) => minDeMarca(m) > salida.esperadoMin).sort((a, b) => minDeMarca(a) - minDeMarca(b));
+  if (!tardias.length) return huerfanas;
+  const elegida = tardias.length % 2 === 1 ? tardias[0]! : tardias[tardias.length - 1]!;
+  poner(salida, minDeMarca(elegida));
+  return huerfanas.filter((m) => m !== elegida);
 }
 
 export interface CalcularDiaInput {

@@ -8,6 +8,8 @@
  * (art. 55). El recargo nocturno (25 a 50 %) no se modela.
  */
 
+import { MARCAS_EXTRA_DESDE } from '../motor/tramos';
+
 export type TipoDiaExtra = 'laborable' | 'descanso' | 'feriado';
 
 export interface ReglasHorasExtra {
@@ -22,6 +24,11 @@ export interface ReglasHorasExtra {
   topeDiaHoras: number;
   /** Si el tope tambien corta las horas de domingos y feriados. */
   topeAplicaFestivos: boolean;
+  /**
+   * Si el tope corta el sabado (ADR-132): las ferias trabajan la tarde entera. Vale
+   * desde MARCAS_EXTRA_DESDE; antes, el sabado llevaba el tope como cualquier laborable.
+   */
+  topeAplicaSabado: boolean;
   /** Menos de esto no cuenta (minutos). */
   minimoMin: number;
   /** Las horas se redondean hacia abajo a este paso (minutos). 0 = minuto a minuto. */
@@ -45,6 +52,8 @@ export const REGLAS_HORAS_EXTRA_DEFAULT: ReglasHorasExtra = {
   recargoDescanso: 200,
   topeDiaHoras: 2,
   topeAplicaFestivos: false,
+  // El sabado sin tope (2026-11-28): "Sin tope el sabado"
+  topeAplicaSabado: false,
   minimoMin: 30,
   // Minuto a minuto (2026-10-20): "seria bueno que no se redondee"
   redondeoMin: 0,
@@ -82,10 +91,36 @@ export function tipoDiaExtra(dia: { laborable: boolean; feriado: boolean }): Tip
  * reglas; en feriado, el recargo propio del feriado (2,0 de fabrica), que ya es
  * un multiplicador y no un porcentaje.
  */
-export function factorPago(tipo: TipoDiaExtra, reglas: ReglasHorasExtra, recargoFeriado?: number | null): number {
-  if (tipo === 'feriado' && recargoFeriado && recargoFeriado > 0) return round2(recargoFeriado);
-  const pct = tipo === 'laborable' ? reglas.recargoExtra : reglas.recargoDescanso;
-  return round2(1 + Math.max(0, pct) / 100);
+export function factorPago(
+  tipo: TipoDiaExtra,
+  reglas: ReglasHorasExtra,
+  recargoFeriado?: number | null,
+  fecha?: string,
+): number {
+  const descanso = round2(1 + Math.max(0, reglas.recargoDescanso) / 100);
+  if (tipo === 'feriado') {
+    const propio = recargoFeriado && recargoFeriado > 0 ? round2(recargoFeriado) : descanso;
+    // El feriado trabajado al triple, como el domingo (2026-11-28): manda el mayor.
+    return fecha && fecha >= MARCAS_EXTRA_DESDE ? Math.max(propio, descanso) : propio;
+  }
+  return tipo === 'laborable' ? round2(1 + Math.max(0, reglas.recargoExtra) / 100) : descanso;
+}
+
+/** El sabado de una fecha 'YYYY-MM-DD'. */
+export function esSabado(fecha: string): boolean {
+  return new Date(`${fecha}T00:00:00Z`).getUTCDay() === 6;
+}
+
+/**
+ * El tope de horas extra de un dia, o null si no lleva (art. 50). El domingo y el
+ * feriado solo si la regla lo pide; el sabado, desde MARCAS_EXTRA_DESDE, solo si
+ * `topeAplicaSabado` (de fabrica no: las ferias trabajan la tarde entera).
+ */
+export function topeDelDia(tipo: TipoDiaExtra, reglas: ReglasHorasExtra, fecha?: string): number | null {
+  if (!(reglas.topeDiaHoras > 0)) return null;
+  if (tipo !== 'laborable') return reglas.topeAplicaFestivos ? reglas.topeDiaHoras : null;
+  if (fecha && fecha >= MARCAS_EXTRA_DESDE && esSabado(fecha) && !reglas.topeAplicaSabado) return null;
+  return reglas.topeDiaHoras;
 }
 
 /**
@@ -97,6 +132,7 @@ export function horasPedibles(
   horasMarcadas: number,
   tipo: TipoDiaExtra,
   reglas: ReglasHorasExtra,
+  fecha?: string,
 ): { horas: number; motivo: string | null } {
   let minutos = Math.round(Math.max(0, horasMarcadas) * 60);
   if (minutos <= 0) return { horas: 0, motivo: 'Ese día no tiene horas de más' };
@@ -105,8 +141,8 @@ export function horasPedibles(
   }
   if (reglas.redondeoMin > 0) minutos = Math.floor(minutos / reglas.redondeoMin) * reglas.redondeoMin;
   let horas = minutos / 60;
-  const conTope = reglas.topeDiaHoras > 0 && (tipo === 'laborable' || reglas.topeAplicaFestivos);
-  if (conTope) horas = Math.min(horas, reglas.topeDiaHoras);
+  const tope = topeDelDia(tipo, reglas, fecha);
+  if (tope !== null) horas = Math.min(horas, tope);
   horas = round2(horas);
   return horas > 0 ? { horas, motivo: null } : { horas: 0, motivo: 'Ese día no tiene horas de más' };
 }
@@ -227,6 +263,7 @@ export function limpiarReglasHorasExtra(x: Partial<ReglasHorasExtra> | null | un
     recargoDescanso: num(x?.recargoDescanso, d.recargoDescanso, 0, 300),
     topeDiaHoras: num(x?.topeDiaHoras, d.topeDiaHoras, 0, 16),
     topeAplicaFestivos: typeof x?.topeAplicaFestivos === 'boolean' ? x.topeAplicaFestivos : d.topeAplicaFestivos,
+    topeAplicaSabado: typeof x?.topeAplicaSabado === 'boolean' ? x.topeAplicaSabado : d.topeAplicaSabado,
     minimoMin: num(x?.minimoMin, d.minimoMin, 0, 240),
     redondeoMin: num(x?.redondeoMin, d.redondeoMin, 0, 60),
     plazoDias: num(x?.plazoDias, d.plazoDias, 0, 365),

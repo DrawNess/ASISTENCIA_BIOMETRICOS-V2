@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
 import '../../core/data/api.dart';
@@ -9,6 +10,7 @@ import '../../core/data/sesion.dart';
 import '../../core/utils/fechas.dart';
 import '../../core/widgets/widgets.dart';
 import '../marcar/marcar_sheet.dart';
+import '../registro/fuera_horario_page.dart';
 import '../shell/shell_page.dart';
 
 /// Equipo / Mi equipo (brief 7.13): la asistencia de la gente a cargo. RR.HH.
@@ -88,6 +90,7 @@ class _EquipoPageState extends ConsumerState<EquipoPage> {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 84 + 24),
       children: [
         if (!widget.embebida && todaLaEmpresa) const _MiAsistencia(),
+        const _FueraDelHorario(),
         _Cabecera(
           etiqueta: etiqueta,
           todaLaEmpresa: todaLaEmpresa,
@@ -976,3 +979,37 @@ class _Tarjeta extends StatelessWidget {
 
 /// 542 → "9h 02m"
 String _dur(int min) => '${min ~/ 60}h ${(min % 60).toString().padLeft(2, '0')}m';
+
+/// El acceso a las marcas fuera del horario de la gente a cargo (ADR-132), con cuántos días
+/// faltan decidir. No se muestra a quien no decide por nadie.
+class _FueraDelHorario extends ConsumerWidget {
+  const _FueraDelHorario();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final r = ref.watch(fueraHorarioProvider(isoMes(DateTime.now())));
+    final d = r.value;
+    if (d == null || ((d['dias'] as List?) ?? const []).isEmpty) return const SizedBox.shrink();
+    final n = (d['pendientes'] as num?)?.toInt() ?? 0;
+    return AppCard(
+      margin: const EdgeInsets.only(top: 8, bottom: 4),
+      alTocar: () => context.push('/registro/fuera-horario'),
+      child: Row(
+        children: [
+          const Icon(Icons.more_time_rounded, color: AppColors.ora),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Fuera del horario', style: AppText.tarjeta),
+                Text(n == 0 ? 'Nada por decidir este mes' : n == 1 ? '1 día por decidir' : '$n días por decidir', style: AppText.secundario),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded, color: AppColors.mute),
+        ],
+      ),
+    );
+  }
+}

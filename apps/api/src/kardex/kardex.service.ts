@@ -26,6 +26,8 @@ const ACCIONES: Record<string, string> = {
   'usuario.rol': 'Cambio de rol',
   'marca.crear_manual': 'Marca agregada a mano',
   'marca.borrar_manual': 'Marca borrada',
+  'marca.elegir_rol': 'RR.HH. eligió qué es una marca',
+  'marca.quitar_rol': 'RR.HH. devolvió una marca a lo automático',
   'permiso.crear_solicitado': 'Pidió un permiso',
   'permiso.crear_aprobado': 'RR.HH. cargó un permiso aprobado',
   // Hasta el 24-09-2026 (cceeb95) el permiso que pedia un jefe nacia aprobado por el jefe.

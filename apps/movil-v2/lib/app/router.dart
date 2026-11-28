@@ -19,6 +19,7 @@ import '../features/shell/ramas_deslizables.dart';
 import '../features/shell/shell_page.dart';
 import '../features/solicitudes/adelanto_page.dart';
 import '../features/registro/mi_permiso_page.dart';
+import '../features/registro/fuera_horario_page.dart';
 import '../features/solicitudes/nueva_solicitud_page.dart';
 
 final _raiz = GlobalKey<NavigatorState>();
@@ -96,6 +97,8 @@ GoRouter _armar(Ref ref, Listenable avisador) {
         parentNavigatorKey: _raiz,
         builder: (_, s) => MiPermisoPage(id: int.tryParse(s.pathParameters['id'] ?? '') ?? 0, enviada: s.uri.queryParameters['enviada'] == '1'),
       ),
+      // Las marcas fuera del horario de la gente a cargo: el jefe directo decide (ADR-132).
+      GoRoute(path: '/registro/fuera-horario', parentNavigatorKey: _raiz, builder: (_, _) => const FueraHorarioPage()),
       GoRoute(path: '/perfil', parentNavigatorKey: _raiz, builder: (_, s) => PerfilPage(pestana: s.uri.queryParameters['tab'])),
       GoRoute(path: '/config', parentNavigatorKey: _raiz, builder: (_, _) => const ConfigPage()),
       GoRoute(path: '/cambiar-clave', parentNavigatorKey: _raiz, builder: (_, _) => const CambiarClavePage()),

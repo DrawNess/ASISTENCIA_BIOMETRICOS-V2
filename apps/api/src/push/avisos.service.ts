@@ -19,6 +19,7 @@ const POR_PLANTILLA: Record<string, ClaveAviso> = {
   permiso_anulado: 'solicitudes',
   adelanto_pendiente: 'solicitudes',
   hora_extra_pendiente: 'solicitudes',
+  marca_fuera_horario: 'solicitudes',
   anuncio_nuevo: 'anuncios',
   anuncio_recordatorio: 'anuncios',
   [PLANTILLA_CUMPLE]: 'cumpleanos',

@@ -11,6 +11,7 @@ import {
   montoHorasExtra,
   redondearHoras,
   tipoDiaExtra,
+  topeDelDia,
   valorHora,
 } from './horas-extra';
 
@@ -138,5 +139,23 @@ describe('las horas de las marcas fuera del horario (ADR-107)', () => {
     const domingo = { laborable: false, feriado: false, permiso: false, asignaciones: [] };
     expect(horasFueraDelHorario(domingo, ['10:00:00', '13:30:00'], ['10:00:00', '13:30:00'], true)).toBe(3.5);
     expect(horasFueraDelHorario(domingo, ['10:00:00', '13:30:00', '15:00:00'], ['10:00:00', '13:30:00', '15:00:00'], true)).toBe(3.5);
+  });
+});
+
+describe('sabado sin tope y feriado al triple (ADR-132, desde el 28/11)', () => {
+  it('el sabado desde el 28/11 no lleva tope; antes, si', () => {
+    expect(horasPedibles(4.5, 'laborable', R, '2026-11-28').horas).toBe(4.5);
+    expect(horasPedibles(4.5, 'laborable', R, '2026-11-21').horas).toBe(2);
+    expect(horasPedibles(4.5, 'laborable', { ...R, topeAplicaSabado: true }, '2026-11-28').horas).toBe(2);
+  });
+  it('de lunes a viernes sigue el tope de 2 h', () => {
+    expect(horasPedibles(4.5, 'laborable', R, '2026-11-30').horas).toBe(2);
+    expect(topeDelDia('laborable', R, '2026-12-05')).toBe(null);
+    expect(topeDelDia('laborable', R, '2026-12-04')).toBe(2);
+  });
+  it('el feriado trabajado va al triple desde el 28/11, aunque su recargo sea doble', () => {
+    expect(factorPago('feriado', R, 2, '2026-12-25')).toBe(3);
+    expect(factorPago('feriado', R, 2, '2026-11-02')).toBe(2);
+    expect(factorPago('feriado', R, 4, '2026-12-25')).toBe(4);
   });
 });

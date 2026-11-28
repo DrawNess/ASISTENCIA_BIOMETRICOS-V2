@@ -32,6 +32,9 @@
           } @else {
             <span class="font-mono font-semibold">{{ m.punchLocal | date: 'HH:mm' : 'UTC' }}</span>
           }
+          @if (queEs(m); as que) {
+            <span class="text-gx-muted ml-2 text-xs font-semibold">{{ que }}</span>
+          }
           @if (m.origen === 'manual') {
             <p-tag severity="warn" value="Manual" styleClass="ml-2" />
             @if (m.motivo) {
@@ -50,6 +53,33 @@
             }
           } @else {
             <p-tag severity="success" value="Biometrico" styleClass="ml-2" />
+            @if (m.reloj) {
+              <div class="text-gx-muted mt-0.5 text-xs">Reloj {{ m.reloj }}</div>
+            }
+          }
+          @if (m.eleccion) {
+            <div class="text-gx-muted mt-0.5 text-xs">Lo eligió {{ m.eleccion.por }}</div>
+          }
+          @if (puedeElegir()) {
+            <!-- RR.HH. elige qué es la marca (ADR-132): la salida de una feria que quedó como extra -->
+            <div class="mt-1 flex flex-wrap gap-2">
+              @if (m.eleccion) {
+                <button type="button" class="text-gx-primary cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold" [disabled]="guardando()" (click)="elegir(m, null)">
+                  Volver a lo automático
+                </button>
+              } @else {
+                @if (rolDe(m) !== 'salida_jornada') {
+                  <button type="button" class="text-gx-primary cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold" [disabled]="guardando()" (click)="elegir(m, 'salida_jornada')">
+                    Usar como salida
+                  </button>
+                }
+                @if (rolDe(m) !== 'entrada_jornada') {
+                  <button type="button" class="text-gx-primary cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold" [disabled]="guardando()" (click)="elegir(m, 'entrada_jornada')">
+                    Usar como entrada
+                  </button>
+                }
+              }
+            </div>
           }
         </div>
         @if (m.origen === 'movil' && m.movil) {
@@ -84,6 +114,26 @@
       <p class="text-gx-muted text-sm italic">Sin marcas este dia.</p>
     }
   </div>
+
+  @if (dia(); as d) {
+    <!-- Cómo queda el día con estas marcas (ADR-132) -->
+    <div class="border-gx-border-soft mb-4 rounded-lg border px-3 py-2 text-sm">
+      <p class="text-gx-muted mb-1 text-xs font-semibold">Cómo queda el día</p>
+      <div>Horas del horario: <b>{{ horasTexto(d.horasTrabajadas) }}</b>@if (d.retrasoMin) { · atraso {{ d.retrasoMin }} min}</div>
+      @if (d.tramosExtra?.length) {
+        <div>
+          Fuera del horario:
+          @for (t of d.tramosExtra!; track t.desde; let ultimo = $last) {
+            <b>{{ t.desde.slice(0, 5) }} a {{ t.hasta.slice(0, 5) }}</b>{{ ultimo ? '' : ', ' }}
+          }
+          · {{ horasTexto(d.horasTramosExtra ?? 0) }} (lo deciden su jefe directo o RR.HH.)
+        </div>
+      }
+      @if (d.tramoAbierto) {
+        <div class="text-gx-muted text-xs">Quedó una entrada sin su salida: ese último tramo no se cuenta.</div>
+      }
+    </div>
+  }
 
   <div class="border-gx-border-soft border-t pt-4">
     <p class="text-gx-muted mb-2 text-xs font-semibold">Agregar marca manual</p>

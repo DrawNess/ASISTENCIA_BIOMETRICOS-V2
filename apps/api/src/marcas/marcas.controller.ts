@@ -27,6 +27,8 @@ const manualSchema = z.object({
   motivo: z.string().trim().min(3, 'El motivo es obligatorio (min. 3 caracteres)'),
 });
 
+const rolSchema = z.object({ rol: z.enum(['entrada_jornada', 'salida_jornada']).nullable() });
+
 @Controller('marcaciones')
 @UseGuards(SessionGuard, RolesGuard)
 @Permiso('reportes.ver')
@@ -48,6 +50,15 @@ export class MarcasController {
     const r = manualSchema.safeParse(body);
     if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
     return this.marcas.agregarManual(u, r.data);
+  }
+
+  /** Lo que es esta marca, elegido por RR.HH. (ADR-132): la entrada, la salida o, con null, lo del motor. */
+  @Post(':id/rol')
+  @HttpCode(200)
+  elegirRol(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
+    const r = rolSchema.safeParse(body);
+    if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
+    return this.marcas.elegirRol(u, id, r.data.rol);
   }
 
   @Delete('manual/:id')

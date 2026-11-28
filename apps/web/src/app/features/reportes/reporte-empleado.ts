@@ -40,6 +40,8 @@ export class ReporteEmpleado implements OnInit {
   readonly editarVisible = signal(false);
   readonly editFecha = signal('');
   readonly editEsperados = signal<Array<{ rol: string; esperado: string }>>([]);
+  /** El día abierto en el editor, tal como lo calcula el reporte (se actualiza al recargar). */
+  readonly diaEditado = computed(() => this.emp()?.dias.find((d) => d.fecha === this.editFecha()) ?? null);
 
   async ngOnInit(): Promise<void> {
     const id = Number(this.route.snapshot.paramMap.get('id'));

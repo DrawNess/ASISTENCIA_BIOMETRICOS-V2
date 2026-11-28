@@ -2,9 +2,12 @@ import { Injectable } from '@nestjs/common';
 import {
   calcularDia,
   eventosConPermiso,
+  horaAMin,
   eventosDeBloques,
   minutosCubiertos,
   resumirPeriodo,
+  tramosExtraDeHoras,
+  MARCAS_EXTRA_DESDE,
   sonLasDosMitades,
   ventanaDeHoras,
   ventanaMedioDia,
@@ -16,6 +19,8 @@ import {
   type PermisoDelDia,
   type ReglasDia,
   type ResumenPeriodo,
+  type RolEvento,
+  type TramoExtra,
   type VentanaPermiso,
   MOTOR_VERSION,
 } from '@asistencia/domain';
@@ -32,14 +37,33 @@ type HorarioCompleto = HorarioSemanal & {
 
 /** Marca mutable con flag de consumida (asignacion por ventana de jornada). */
 interface MarcaMut {
+  id: number;
+  origen: OrigenMarca;
   punchLocal: Date;
   status: number | null;
   consumida: boolean;
+  /** Lo que eligio RR.HH. que sea esta marca (ADR-132). */
+  eleccion: { rol: RolEvento; porId: number; por: string | null; en: Date } | null;
   /** Si vino de la app del celular (ADR-066): su respaldo y si falta revisarla. */
   movil: { id: number; estado: EstadoCelularMarca } | null;
 }
 
 type EstadoCelularMarca = 'por_revisar' | 'aceptada' | 'rechazada';
+type OrigenMarca = 'biometrico' | 'manual' | 'movil';
+
+/** Una marca del dia con lo que es (ADR-132). */
+export interface MarcaDelDia {
+  marcacionId: number;
+  /** HH:MM:SS */
+  hora: string;
+  /** 1: de la madrugada del dia siguiente (la salida de una feria pasada la medianoche). */
+  diaOffset: number;
+  origen: OrigenMarca;
+  /** El evento del horario que ocupa; null: marca extra (fuera del horario o de mas). */
+  rol: string | null;
+  /** RR.HH. eligio que sea esa marca. */
+  elegida: boolean;
+}
 
 export interface DiaReporte {
   fecha: string;
@@ -78,6 +102,21 @@ export interface DiaReporte {
    * con borde las que falta revisar.
    */
   delCelular: Array<{ hora: string; id: number; estado: EstadoCelularMarca }>;
+  /** Todas las marcas del dia en orden de hora, con lo que es cada una (ADR-132). */
+  marcasDelDia: MarcaDelDia[];
+  /** Las que no ocupan ningun evento del horario: lo de mas, en orden (ADR-132). */
+  marcasExtra: Array<{ marcacionId: number; hora: string; origen: OrigenMarca }>;
+  /** La salida que eligio RR.HH., o null si es la del motor (ADR-132). */
+  salidaElegida: { marcacionId: number; hora: string; porId: number; por: string | null; en: string } | null;
+  /**
+   * Lo trabajado despues de la salida del horario, por tramos (ADR-132, desde
+   * MARCAS_EXTRA_DESDE; antes, vacio). Sin horario (domingo, dia libre, feriado o
+   * permiso del dia entero), todo lo trabajado. Lo deciden el jefe directo o RR.HH.
+   */
+  tramosExtra: TramoExtra[];
+  horasTramosExtra: number;
+  /** Quedo una entrada sin su salida: ese ultimo tramo no se cuenta. */
+  tramoAbierto: boolean;
   retrasoMin: number;
   saleTempranoMin: number;
   saleTempranoAlmuerzoMin: number;
@@ -419,10 +458,13 @@ export class ReportesService {
         punchLocal: { gte: new Date(`${desde}T00:00:00Z`), lt: new Date(`${hastaMas1}T00:00:00Z`) },
       },
       select: {
+        id: true,
+        origen: true,
         empleadoId: true,
         punchLocal: true,
         status: true,
         movil: { select: { id: true, estado: true } },
+        eleccion: { select: { rol: true, porId: true, en: true, por: { select: { nombreCompleto: true, email: true } } } },
       },
       orderBy: { punchLocal: 'asc' },
     });
@@ -431,10 +473,15 @@ export class ReportesService {
       if (m.empleadoId === null) continue;
       const lista = marcasEmp.get(m.empleadoId) ?? [];
       lista.push({
+        id: m.id,
+        origen: m.origen as OrigenMarca,
         punchLocal: m.punchLocal,
         status: m.status,
         consumida: false,
         movil: m.movil,
+        eleccion: m.eleccion
+          ? { rol: m.eleccion.rol as RolEvento, porId: m.eleccion.porId, por: m.eleccion.por.nombreCompleto || m.eleccion.por.email, en: m.eleccion.en }
+          : null,
       });
       marcasEmp.set(m.empleadoId, lista);
     }
@@ -489,42 +536,59 @@ export class ReportesService {
         // La ventana es la del horario entero: las marcas de lo que cubre el
         // permiso tambien son de este dia.
         const base = Date.parse(`${fecha}T00:00:00Z`);
+        // Desde MARCAS_EXTRA_DESDE (ADR-132) el dia toma todas las marcas de su fecha, no solo las
+        // de la ventana del horario: la salida de una feria a las 23:34 ya no se pierde.
+        const nuevas = fecha >= MARCAS_EXTRA_DESDE;
         const marcasDia: MarcaDia[] = [];
+        const tomadas: Array<{ m: MarcaMut; diaOffset: number }> = [];
         const delCelular: DiaReporte['delCelular'] = [];
-        const anotar = (m: MarcaMut) => {
-          if (m.movil)
-            delCelular.push({ hora: m.punchLocal.toISOString().slice(11, 19), ...m.movil });
+        const tomar = (m: MarcaMut, diaOffset: number) => {
+          m.consumida = true;
+          if (m.movil) delCelular.push({ hora: m.punchLocal.toISOString().slice(11, 19), ...m.movil });
+          tomadas.push({ m, diaOffset });
+          marcasDia.push({
+            hora: m.punchLocal.toISOString().slice(11, 19),
+            ...(diaOffset ? { diaOffset } : {}),
+            status: m.status,
+            ...(nuevas && m.eleccion ? { rol: m.eleccion.rol } : {}),
+          });
         };
         if (turno && eventosTurno.length > 0) {
           const ventanaMax = Math.max(...eventosTurno.map((e) => e.ventanaMin));
-          const inicio =
+          let inicio =
             base + (Math.min(...eventosTurno.map((e) => e.esperadoMin)) - ventanaMax) * 60_000;
-          const finV =
+          let finV =
             base + (Math.max(...eventosTurno.map((e) => e.esperadoMin)) + ventanaMax) * 60_000;
+          if (nuevas) {
+            inicio = Math.min(inicio, base);
+            finV = Math.max(finV, base + 86_400_000 - 1);
+          }
           for (const m of marcasDelEmp) {
             if (m.consumida) continue;
             const t = m.punchLocal.getTime();
             if (t < inicio || t > finV) continue;
-            m.consumida = true;
-            anotar(m);
-            const offset = Math.round(
-              (Date.parse(`${isoFecha(m.punchLocal)}T00:00:00Z`) - base) / 86_400_000,
-            );
-            marcasDia.push({
-              hora: m.punchLocal.toISOString().slice(11, 19),
-              diaOffset: offset,
-              status: m.status,
-            });
+            tomar(m, Math.round((Date.parse(`${isoFecha(m.punchLocal)}T00:00:00Z`) - base) / 86_400_000));
           }
         } else {
           // dia de descanso: marcas de esa misma fecha (trabajo en dia libre)
           for (const m of marcasDelEmp) {
             if (m.consumida || isoFecha(m.punchLocal) !== fecha) continue;
-            m.consumida = true;
-            anotar(m);
-            marcasDia.push({ hora: m.punchLocal.toISOString().slice(11, 19), status: m.status });
+            tomar(m, 0);
           }
         }
+        // Pasada la medianoche (ADR-132): si el dia quedo con una entrada sin su salida, la primera
+        // marca de la madrugada siguiente (antes de las 05:00) es su salida.
+        if (nuevas && tomadas.length % 2 === 1) {
+          const ultima = tomadas[tomadas.length - 1]!;
+          const manana = sumarDiasIso(fecha, 1);
+          if (ultima.diaOffset === 0) {
+            const madrugada = marcasDelEmp.find(
+              (m) => !m.consumida && isoFecha(m.punchLocal) === manana && m.punchLocal.toISOString().slice(11, 16) < '05:00',
+            );
+            if (madrugada) tomar(madrugada, 1);
+          }
+        }
+        if (nuevas) reglasDia.salidaTardia = true;
 
         const calc = calcularDia({
           eventos,
@@ -537,6 +601,15 @@ export class ReportesService {
           marcas: marcasDia,
           reglas: reglasDia,
         });
+        const enOrden = marcasDelDia(calc.eventos, tomadas);
+        const salidaHorario = [...eventosTurno].reverse().find((e) => e.rol === 'salida_jornada');
+        // Sin horario ese dia (descanso, feriado, permiso o asueto del dia entero), todo lo trabajado es extra.
+        const tramos = nuevas
+          ? tramosExtraDeHoras(enOrden, calc.laborable && salidaHorario ? minutosAHora(salidaHorario.esperadoMin) : null)
+          : { tramos: [], horas: 0, abierta: false };
+        const salidaElegida = tomadas.find(
+          (t) => t.m.eleccion?.rol === 'salida_jornada' && enOrden.some((x) => x.marcacionId === t.m.id && x.rol === 'salida_jornada'),
+        );
         const horasPermiso = parcial && ventana ? minutosCubiertos(bloques, ventana) / 60 : 0;
         const porHoras = parcial && permisoQueVale?.horaDesde != null;
         diasCalc.push({
@@ -573,6 +646,20 @@ export class ReportesService {
           })),
           huerfanas: calc.huerfanas,
           delCelular,
+          marcasDelDia: enOrden,
+          marcasExtra: enOrden.filter((x) => x.rol === null).map((x) => ({ marcacionId: x.marcacionId, hora: x.hora, origen: x.origen })),
+          salidaElegida: salidaElegida?.m.eleccion
+            ? {
+                marcacionId: salidaElegida.m.id,
+                hora: salidaElegida.m.punchLocal.toISOString().slice(11, 19),
+                porId: salidaElegida.m.eleccion.porId,
+                por: salidaElegida.m.eleccion.por,
+                en: salidaElegida.m.eleccion.en.toISOString(),
+              }
+            : null,
+          tramosExtra: tramos.tramos,
+          horasTramosExtra: tramos.horas,
+          tramoAbierto: tramos.abierta,
           retrasoMin: calc.retrasoMin,
           saleTempranoMin: calc.saleTempranoMin,
           saleTempranoAlmuerzoMin: calc.saleTempranoAlmuerzoMin,
@@ -828,4 +915,31 @@ function aportePermiso(
   if (p.horaDesde) return parcial ? { permisoDias: 0, permisoHoras: horas } : { permisoDias: 1 };
   const medio = p.medioDia && isoFecha(p.fechaDesde) === isoFecha(p.fechaHasta);
   return { permisoDias: medio ? 0.5 : 1 };
+}
+
+/**
+ * Las marcas que tomo un dia, en orden, con el evento que ocupa cada una (ADR-132):
+ * la que el motor puso en la entrada, el almuerzo o la salida; las demas, extra.
+ */
+function marcasDelDia(
+  eventos: Array<{ rol: string; marcaMin: number | null }>,
+  tomadas: Array<{ m: MarcaMut; diaOffset: number }>,
+): MarcaDelDia[] {
+  const minDe = (t: { m: MarcaMut; diaOffset: number }) => horaAMin(t.m.punchLocal.toISOString().slice(11, 19)) + t.diaOffset * 1440;
+  const libres = [...eventos];
+  return [...tomadas]
+    .sort((a, b) => minDe(a) - minDe(b))
+    .map((t) => {
+      const min = minDe(t);
+      const i = libres.findIndex((e) => e.marcaMin !== null && Math.abs(e.marcaMin - min) < 1e-6);
+      const ev = i >= 0 ? libres.splice(i, 1)[0]! : null;
+      return {
+        marcacionId: t.m.id,
+        hora: t.m.punchLocal.toISOString().slice(11, 19),
+        diaOffset: t.diaOffset,
+        origen: t.m.origen,
+        rol: ev?.rol ?? null,
+        elegida: !!t.m.eleccion && ev?.rol === t.m.eleccion.rol,
+      };
+    });
 }

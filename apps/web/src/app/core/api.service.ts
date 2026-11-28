@@ -102,6 +102,22 @@ export interface DiaReporteDto {
   huerfanas: string[];
   /** Las marcas del dia hechas desde el celular, por su hora HH:MM:SS (ADR-066). */
   delCelular?: Array<{ hora: string; id: number; estado: 'por_revisar' | 'aceptada' | 'rechazada' }>;
+  /** Todas las marcas del día en orden, con lo que es cada una; `rol` null: marca extra (ADR-132). */
+  marcasDelDia?: Array<{
+    marcacionId: number;
+    hora: string;
+    diaOffset: number;
+    origen: 'biometrico' | 'manual' | 'movil';
+    rol: string | null;
+    elegida: boolean;
+  }>;
+  marcasExtra?: Array<{ marcacionId: number; hora: string; origen: string }>;
+  /** La salida que eligió RR.HH. (ADR-132). */
+  salidaElegida?: { marcacionId: number; hora: string; porId: number; por: string | null; en: string } | null;
+  /** Lo trabajado después de la salida del horario, por tramos (ADR-132, desde el 28/11). */
+  tramosExtra?: Array<{ desde: string; hasta: string; horas: number }>;
+  horasTramosExtra?: number;
+  tramoAbierto?: boolean;
   retrasoMin: number;
   saleTempranoMin: number;
   saleTempranoAlmuerzoMin: number;

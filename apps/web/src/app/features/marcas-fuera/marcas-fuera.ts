@@ -248,7 +248,8 @@ export class MarcasFuera implements OnInit {
 
   readonly pestana = signal<'marcas' | 'horario' | 'celulares'>('marcas');
   /** Las marcas del celular fuera del horario las decide RR.HH. (ADR-107). */
-  readonly decideHorario = computed(() => this.auth.tiene('permisos.gestionar'));
+  /** RR.HH. decide por toda la empresa; el jefe directo, por su gente (ADR-132). */
+  readonly decideHorario = computed(() => this.auth.tiene('permisos.gestionar') || this.auth.tiene('permisos.aprobar'));
   /** Dias de este mes con marcas fuera del horario sin decidir. */
   readonly porDecidir = signal(0);
   readonly filtro = signal<EstadoMarcaFuera | 'todas'>('por_revisar');

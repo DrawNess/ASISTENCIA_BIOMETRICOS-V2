@@ -807,6 +807,9 @@ export class FichaAsistencia {
 
   // ---------- textos ----------
 
+  /** 'HH:MM:SS' a 'HH:MM', para las listas del día. */
+  readonly hhmmTexto = (h: string): string => hhmm(h);
+
   horas(n: number): string {
     const min = Math.round(Math.abs(n) * 60);
     const h = Math.floor(min / 60);

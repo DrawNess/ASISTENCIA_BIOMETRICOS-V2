@@ -63,6 +63,8 @@ export interface ReglasHorasExtra {
   recargoDescanso: number;
   topeDiaHoras: number;
   topeAplicaFestivos: boolean;
+  /** El tope corta el sábado (ADR-132, desde el 28/11). */
+  topeAplicaSabado?: boolean;
   minimoMin: number;
   redondeoMin: number;
   plazoDias: number;

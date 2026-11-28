@@ -38,6 +38,13 @@ export interface ReglasDia {
    * llegue fuera de su ventana (v3). Se prende por fecha: lo anterior no cambia.
    */
   primeraMarcaEsEntrada?: boolean;
+  /**
+   * Sin salida marcada en su ventana, una marca posterior a la salida del horario
+   * cuenta como la salida (ADR-132, desde MARCAS_EXTRA_DESDE): la de una feria que
+   * termina a las 23:34. Si las marcas tardias son impares, la primera cierra el
+   * horario y las demas son tramos extra; si son pares, la ultima es la salida.
+   */
+  salidaTardia?: boolean;
 }
 
 export interface MarcaDia {
@@ -47,6 +54,11 @@ export interface MarcaDia {
   diaOffset?: number;
   /** status ADMS del equipo: 0=entrada, 1=salida (pista, no verdad) */
   status?: number | null;
+  /**
+   * Lo que RR.HH. eligio que sea esta marca (ADR-132): va a ese evento antes del
+   * reparto, este donde este. Sin esto, el motor la reparte por cercania.
+   */
+  rol?: RolEvento;
 }
 
 /**

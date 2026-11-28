@@ -8,6 +8,8 @@
 export interface NotifPayload {
   titulo?: string;
   de?: string;
+  /** Donde marco: "en el reloj ILLAMPU", "desde el celular" (ADR-132). */
+  donde?: string;
   tipo?: string;
   /** El cargo que da el visto bueno de la sede (ADR-097). */
   via?: string;
@@ -376,6 +378,12 @@ const AVISOS: Record<
     detalle: (p) =>
       `${p.de ?? 'Alguien'} marcó desde el celular el ${diaMes(p.fecha)} a las ${p.hora ?? ''}${p.alertas?.length ? `: ${p.alertas.join('; ').toLowerCase()}` : ''}.`,
     ruta: '/marcas-fuera',
+  },
+  marca_fuera_horario: {
+    titulo: 'Marca fuera del horario',
+    detalle: (p) =>
+      `${p.de ?? 'Alguien'} marcó ${p.donde ?? ''} el ${diaMes(p.fecha)} a las ${p.hora ?? ''}. Decide si cuenta como hora extra.`,
+    ruta: '/marcas-fuera?tab=horario',
   },
   marca_fuera_rechazada: {
     titulo: 'Marca rechazada',
