@@ -116,6 +116,7 @@ String sinPunto(String t) => t.replaceAll(RegExp(r'[.\s]+$'), '');
     'anuncio_nuevo' => (titulo: 'Nuevo anuncio', detalle: '$de publicó "${s('titulo') ?? ''}".', color: AppColors.blue, ruta: anuncio),
     'anuncio_comentario' => (titulo: 'Comentario nuevo', detalle: '$de comentó "${s('titulo') ?? ''}".', color: AppColors.blue, ruta: anuncio),
     'anuncio_recordatorio' => (titulo: 'Anuncio sin leer', detalle: 'Todavía no viste "${s('titulo') ?? ''}".', color: AppColors.blue, ruta: anuncio),
+    'aviso_general' => (titulo: s('titulo') ?? 'Aviso', detalle: s('cuerpo') ?? '', color: AppColors.blue, ruta: null),
     'marca_fuera_horario' => (titulo: 'Marca fuera del horario', detalle: '$de marcó ${s('donde') ?? ''}${s('fecha') != null ? ' el ${diaMes(s('fecha')!)}' : ''} a las ${s('hora') ?? ''}. ¿Cuenta como hora extra?', color: AppColors.ora, ruta: '/registro/fuera-horario'),
     'marca_fuera_alerta' => (titulo: 'Marca del celular para mirar', detalle: '$de marcó desde el celular${s('fecha') != null ? ' el ${diaMes(s('fecha')!)}' : ''} a las ${s('hora') ?? ''}.', color: AppColors.ora, ruta: null),
     'marca_fuera_rechazada' => (titulo: 'Rechazaron tu marca', detalle: '${s('por') ?? 'Tu jefe'} rechazó tu marca de las ${s('hora') ?? ''}${s('motivo') != null ? ': "${s('motivo')}"' : ''}.', color: AppColors.red, ruta: '/registro/asistencia'),

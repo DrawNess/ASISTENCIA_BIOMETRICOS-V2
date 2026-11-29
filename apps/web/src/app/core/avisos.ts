@@ -10,6 +10,8 @@ export interface NotifPayload {
   de?: string;
   /** Donde marco: "en el reloj ILLAMPU", "desde el celular" (ADR-132). */
   donde?: string;
+  /** El texto de un aviso general (aviso_general). */
+  cuerpo?: string;
   tipo?: string;
   /** El cargo que da el visto bueno de la sede (ADR-097). */
   via?: string;
@@ -378,6 +380,11 @@ const AVISOS: Record<
     detalle: (p) =>
       `${p.de ?? 'Alguien'} marcó desde el celular el ${diaMes(p.fecha)} a las ${p.hora ?? ''}${p.alertas?.length ? `: ${p.alertas.join('; ').toLowerCase()}` : ''}.`,
     ruta: '/marcas-fuera',
+  },
+  aviso_general: {
+    titulo: 'Aviso',
+    detalle: (p) => `${p.titulo ? p.titulo + ': ' : ''}${p.cuerpo ?? ''}`,
+    ruta: '/',
   },
   marca_fuera_horario: {
     titulo: 'Marca fuera del horario',
