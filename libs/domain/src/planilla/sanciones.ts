@@ -19,6 +19,10 @@
  *   descuento, con el sueldo del ERP al momento).
  * La ausencia en el puesto (irse despues de marcar) no se detecta sola: los
  * dias con marcas incompletas van "para revisar" y RRHH ajusta.
+ * Un dia con tolerancia que puso RR.HH. (ADR-134, un paro) corre tambien el medio dia: es
+ * medio dia cuando el atraso, ya restada la tolerancia que rige, pasa de 30 - 5 = 25
+ * minutos (como lo cuenta el ERP). Con 30 min de tolerancia, pasados 55 minutos brutos;
+ * con «todo el dia», nunca.
  * Un dia en que nadie de la sucursal marco (el equipo no mando datos, o se
  * cayo) tampoco se sanciona solo: va "para revisar".
  */
@@ -71,6 +75,24 @@ export interface DiaParaSancion {
   tardeMin: number | null;
   /** Nadie de su sucursal marco ese dia: puede ser el equipo, no la persona. */
   sinDatosDelEquipo?: boolean;
+  /**
+   * La tolerancia de un dia que puso RR.HH. (ADR-134): sus minutos, null = todo el dia;
+   * undefined = ese dia no hay.
+   */
+  toleranciaDiaMin?: number | null;
+}
+
+/** La tolerancia de ingreso del reglamento (articulo 45): la que ya cuentan los 30 minutos del medio dia. */
+export const TOLERANCIA_REGLAMENTO_MIN = 5;
+
+/**
+ * Los minutos tarde que cuentan para el medio dia: los brutos, menos lo que la tolerancia
+ * de un dia da por encima de la del reglamento. Con «todo el dia», ninguno.
+ */
+export function tardeParaInasistencia(d: Pick<DiaParaSancion, 'tardeMin' | 'toleranciaDiaMin'>): number | null {
+  if (d.tardeMin === null || d.toleranciaDiaMin === undefined) return d.tardeMin;
+  if (d.toleranciaDiaMin === null) return 0;
+  return Math.max(0, d.tardeMin - Math.max(0, d.toleranciaDiaMin - TOLERANCIA_REGLAMENTO_MIN));
 }
 
 export type TipoSancionDia = 'atraso' | 'inasistencia_medio' | 'inasistencia_dia' | 'revisar' | 'sin_datos';
@@ -125,7 +147,7 @@ export function sancionesDelMes(dias: DiaParaSancion[], reglas: Partial<ReglasSa
     } else if (d.tardeMin === null) {
       revisar++;
       detalle.push({ fecha: d.fecha, tipo: 'revisar' });
-    } else if (d.tardeMin > r.minutosInasistencia) {
+    } else if (tardeParaInasistencia(d)! > r.minutosInasistencia) {
       medio++;
       detalle.push({ fecha: d.fecha, tipo: 'inasistencia_medio', minutos: d.tardeMin });
     } else if (d.retrasoMin > 0) {

@@ -2,6 +2,9 @@ import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } 
 import { CAMPOS_CONTACTO_ERP, CAMPOS_ERP_SENSIBLES, conValorEnErp, type CampoContactoErp, type ContactoErp, type DiaDiarioErp, type PersonaCanal, type PropuestaSanciones } from '@asistencia/domain';
 import { config } from '../config';
 
+/** El metodo del ERP que publica los dias con tolerancia (ADR-134). */
+export const METODO_TOLERANCIAS_DIA = 'gemmatex_inventory.rrhh.tolerance_days.integration_tolerance_days';
+
 /**
  * Un empleado del ERP con lo que la app usa (ADR-047, ADR-055). Solo esto se
  * pide: CI, banco, cuenta, direccion, estado civil, correo personal, genero,
@@ -867,6 +870,26 @@ export class ErpnextCliente {
     try {
       const r = await this.pedir<{ message: Record<string, unknown> | null }>(
         '/api/method/gemmatex_inventory.rrhh.asueto_integration.integration_asuetos',
+        versionConocida ? { known_version: versionConocida } : undefined,
+        undefined,
+        ESPERA_TANDA_MS,
+      );
+      return r.message ?? {};
+    } catch (e) {
+      if (sinMetodo(e)) return null;
+      throw e;
+    }
+  }
+
+  /**
+   * Los dias con tolerancia que pone RR.HH. en el ERP (ADR-134, RRHH → Configuracion →
+   * Tolerancias): todos los que no estan anulados, tambien los pasados. Con la version que
+   * la app ya tiene, el ERP responde `unchanged`. null si ese ERP no tiene el metodo.
+   */
+  async toleranciasDia(versionConocida: string | null): Promise<Record<string, unknown> | null> {
+    try {
+      const r = await this.pedir<{ message: Record<string, unknown> | null }>(
+        `/api/method/${METODO_TOLERANCIAS_DIA}`,
         versionConocida ? { known_version: versionConocida } : undefined,
         undefined,
         ESPERA_TANDA_MS,

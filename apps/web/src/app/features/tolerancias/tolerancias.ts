@@ -13,7 +13,10 @@ interface Opciones {
 }
 
 interface Puesta {
-  id: number;
+  /** El numero de la app o el del ERP ('TD-00001'). */
+  id: number | string;
+  /** Donde la puso RR.HH.: las del ERP se anulan alla. */
+  origen: 'app' | 'erp';
   desde: string;
   hasta: string;
   motivo: string;
@@ -58,6 +61,8 @@ export class Tolerancias implements OnInit {
   readonly opciones = signal<Opciones>({ sucursales: [], empleados: [] });
   readonly lista = signal<Puesta[] | null>(null);
   readonly verAnuladas = signal(false);
+  /** Como salio la ultima lectura de las del ERP; null sin integracion. */
+  readonly erp = signal<{ ok: boolean; error: string | null; consultado: string } | null>(null);
 
   // ---- la nueva ----
   readonly desde = signal<string | null>(hoyIso());
@@ -128,7 +133,9 @@ export class Tolerancias implements OnInit {
   }
 
   private async cargar(): Promise<void> {
-    this.lista.set(await this.api.get<Puesta[]>('/tolerancias-dia'));
+    const r = await this.api.get<{ tolerancias: Puesta[]; erp: { ok: boolean; error: string | null; consultado: string } | null }>('/tolerancias-dia');
+    this.lista.set(r.tolerancias);
+    this.erp.set(r.erp);
   }
 
   /** Cualquier cambio en el formulario invalida la vista previa. */
@@ -214,6 +221,12 @@ export class Tolerancias implements OnInit {
 
   cuantoTexto(t: Puesta): string {
     return t.minutos === null ? 'Todo el día' : duracion(t.minutos);
+  }
+
+  quienLaPuso(t: Puesta): string {
+    if (t.anulada) return `Anulada${t.anuladaPor ? ' por ' + t.anuladaPor : ''}`;
+    if (t.origen === 'erp') return `Puesta en el ERP${t.creadoPor ? ' por ' + t.creadoPor : ''} · ${t.id} · se anula allá`;
+    return `Puesta${t.creadoPor ? ' por ' + t.creadoPor : ''}`;
   }
 
   paraQuien(t: Puesta): string {

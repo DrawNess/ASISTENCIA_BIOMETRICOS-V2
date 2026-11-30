@@ -7,7 +7,10 @@ import type { ReglasDia } from './tipos';
  * nada de eso cuenta en todo el dia. Faltar sigue siendo falta.
  */
 export interface ToleranciaDia {
-  id: number;
+  /** El numero de la app, o el del ERP ('TD-00001'). */
+  id: number | string;
+  /** Donde la puso RR.HH.: en la app (/tolerancias) o en el ERP. */
+  origen?: 'app' | 'erp';
   /** YYYY-MM-DD */
   desde: string;
   hasta: string;

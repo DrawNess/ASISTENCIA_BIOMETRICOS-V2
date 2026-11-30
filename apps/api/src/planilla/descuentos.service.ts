@@ -285,6 +285,8 @@ export class DescuentosService {
             nMarcas: d.nMarcas,
             retrasoMin: d.retrasoMin,
             tardeMin: entrada?.marca ? Math.max(0, minutosDeHora(entrada.marca) - minutosDeHora(entrada.esperado)) : null,
+            // La tolerancia de un dia que puso RR.HH. tambien corre el medio dia (ADR-134).
+            ...(d.tolerancia ? { toleranciaDiaMin: d.tolerancia.minutos } : {}),
             sinDatosDelEquipo: !conMarcas.has(`${e.sucursal}|${d.fecha}`),
             marcasFaltantes: d.asignaciones.filter((a) => !a.marca).length,
           };
@@ -501,6 +503,8 @@ export class DescuentosService {
                 nMarcas: d.nMarcas,
                 retrasoMin: d.retrasoMin,
                 tardeMin: entrada?.marca ? Math.max(0, minutosDeHora(entrada.marca) - minutosDeHora(entrada.esperado)) : null,
+            // La tolerancia de un dia que puso RR.HH. tambien corre el medio dia (ADR-134).
+            ...(d.tolerancia ? { toleranciaDiaMin: d.tolerancia.minutos } : {}),
               };
             });
           minutos.set(e.empleadoId, sancionesDelMes(dias, reglas).minutosAtraso);

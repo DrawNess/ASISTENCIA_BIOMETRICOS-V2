@@ -21,6 +21,7 @@ import {
   type PermisoDelDia,
   type ReglasDia,
   type ResumenPeriodo,
+  type ToleranciaDia,
   type RolEvento,
   type TramoExtra,
   type VentanaPermiso,
@@ -31,6 +32,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { PERMISO_VALE } from '../permisos/permiso-vale';
 import { ajustesVigentes, leerAjusteMotor } from '../integraciones/ajustes-copia';
 import { asuetosVigentes, type AsuetosVigentes } from '../integraciones/asuetos-copia';
+import { toleranciasDiaDelErp } from '../integraciones/tolerancias-copia';
 
 type TurnoConBloques = Turno & { bloques: TurnoBloque[] };
 type HorarioCompleto = HorarioSemanal & {
@@ -144,7 +146,7 @@ export interface DiaReporte {
    * La tolerancia de ese dia que puso RR.HH. (ADR-134): un paro, una marcha. `minutos`
    * null = todo el dia sin atrasos. Faltar sigue siendo falta.
    */
-  tolerancia: { id: number; motivo: string; minutos: number | null } | null;
+  tolerancia: { id: number | string; origen: 'app' | 'erp'; motivo: string; minutos: number | null } | null;
 }
 
 export interface AsuetoDelDia {
@@ -372,7 +374,7 @@ export class ReportesService {
   ): Promise<EmpleadoReporte[]> {
     const db = this.prisma.client;
 
-    const [empleados, horarios, patrones, defaultHorario, reglas, feriados, permisos, erp, motor, asuetos, toleranciasDia] =
+    const [empleados, horarios, patrones, defaultHorario, reglas, feriados, permisos, erp, motor, asuetos, toleranciasApp, toleranciasErp] =
       await Promise.all([
         db.empleado.findMany({
           where: {
@@ -452,8 +454,28 @@ export class ReportesService {
               hasta: { gte: new Date(`${desde}T00:00:00Z`) },
             },
           })
-          .then((l) => l.map((t) => ({ ...t, desde: isoFecha(t.desde), hasta: isoFecha(t.hasta) }))),
+          .then((l) => l.map((t) => ({ ...t, origen: 'app' as const, desde: isoFecha(t.desde), hasta: isoFecha(t.hasta) }))),
+        toleranciasDiaDelErp(this.prisma, empresaId),
       ]);
+
+    // Las del ERP (ADR-134) vienen con los codigos de las personas: a la ficha de la app. Sin
+    // personas, unidades ni areas es toda la empresa; con unidades o areas y sin personas, nadie.
+    const idPorCodigo = new Map(empleados.flatMap((e) => (e.erpVinculo?.erpEmpleado ? [[e.erpVinculo.erpEmpleado, e.id] as const] : [])));
+    const toleranciasDia: ToleranciaDia[] = [
+      ...toleranciasApp,
+      ...toleranciasErp
+        .filter((t) => t.hasta >= desde && t.desde <= hasta && (t.empleados.length > 0 || (t.unidades.length === 0 && t.areas.length === 0)))
+        .map((t) => ({
+          id: t.id,
+          origen: 'erp' as const,
+          desde: t.desde,
+          hasta: t.hasta,
+          motivo: t.motivo,
+          minutos: t.minutos,
+          sucursalIds: [],
+          empleadoIds: t.empleados.flatMap((c) => (idPorCodigo.has(c) ? [idPorCodigo.get(c)!] : [-1])),
+        })),
+    ];
 
     const horarioPorId = new Map<number, HorarioCompleto>(horarios.map((h) => [h.id, h]));
     const patronPorId = new Map(patrones.map((p) => [p.id, p]));
@@ -697,7 +719,9 @@ export class ReportesService {
           asueto: asueto
             ? { id: asueto.id, nombre: asueto.nombre, detalle: asueto.detalle, diaCompleto: asueto.diaCompleto, horaDesde: asueto.horaDesde, horaHasta: asueto.horaHasta }
             : null,
-          tolerancia: toleranciaDia ? { id: toleranciaDia.id, motivo: toleranciaDia.motivo, minutos: toleranciaDia.minutos } : null,
+          tolerancia: toleranciaDia
+            ? { id: toleranciaDia.id, origen: toleranciaDia.origen ?? 'app', motivo: toleranciaDia.motivo, minutos: toleranciaDia.minutos }
+            : null,
         });
       }
 

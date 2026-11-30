@@ -418,6 +418,27 @@ export class LecturaController {
       ajustesDesdeErp(this.prisma, empresaId),
       this.prisma.client.toleranciaDia.findMany({ where: { empresaId, anulada: null }, orderBy: { desde: 'asc' } }),
     ]);
+    // Las sucursales y la gente de los dias con tolerancia, con los codigos que el ERP conoce (ADR-134):
+    // las personas van resueltas (las activas de esas sucursales y las elegidas), como manda el ERP las suyas.
+    const [sucTol, empTol] = await Promise.all([
+      this.prisma.client.sucursal.findMany({
+        where: { empresaId, id: { in: [...new Set(toleranciasDia.flatMap((t) => t.sucursalIds))] } },
+        select: { id: true, codigo: true },
+      }),
+      toleranciasDia.length
+        ? this.prisma.client.empleado.findMany({
+            where: { empresaId, OR: [{ activo: true }, { id: { in: [...new Set(toleranciasDia.flatMap((t) => t.empleadoIds))] } }] },
+            select: { id: true, nombre: true, activo: true, sucursalId: true, erpVinculo: { select: { erpEmpleado: true } } },
+          })
+        : Promise.resolve([]),
+    ]);
+    const codigoSuc = new Map(sucTol.map((x) => [x.id, x.codigo]));
+    const alcanza = (t: (typeof toleranciasDia)[number]) =>
+      empTol.filter((e) =>
+        t.sucursalIds.length === 0 && t.empleadoIds.length === 0
+          ? e.activo
+          : t.empleadoIds.includes(e.id) || (e.activo && t.sucursalIds.includes(e.sucursalId)),
+      );
     const dia = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
     const valores = (t: { entradaMin: number; almuerzoMin: number; ventanaEntradaMin: number; ventanaAlmuerzoMin: number; ventanaSalidaMin: number }) => ({
       entry_minutes: t.entradaMin,
@@ -463,12 +484,17 @@ export class LecturaController {
        * Sin sucursales ni personas = toda la empresa.
        */
       tolerance_days: toleranciasDia.map((t) => ({
+        id: `APP-TD-${t.id}`,
+        /** Como se eligio en la app; `employees` ya trae a todas las personas que alcanza. */
+        scope: t.sucursalIds.length === 0 && t.empleadoIds.length === 0 ? 'company' : t.empleadoIds.length === 0 ? 'branches' : t.sucursalIds.length === 0 ? 'employees' : 'branches_and_employees',
         from: dia(t.desde),
         to: dia(t.hasta),
         reason: t.motivo,
         minutes: t.minutos,
-        branch_ids: t.sucursalIds,
-        employee_ids: t.empleadoIds,
+        branches: t.sucursalIds.map((id) => codigoSuc.get(id) ?? null).filter((c): c is string => c !== null),
+        /** Los codigos del ERP de todas las personas que alcanza (sin vinculo con el ERP, no van). */
+        employees: alcanza(t).flatMap((e) => (e.erpVinculo?.erpEmpleado ? [e.erpVinculo.erpEmpleado] : [])),
+        created_at: t.creado.toISOString(),
       })),
       /** Las del reglamento (articulo 45): en la app son fijas, no se configuran. */
       rules: {

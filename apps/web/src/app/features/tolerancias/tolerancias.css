@@ -244,3 +244,6 @@
 .tl-lnk:hover {
   text-decoration: underline;
 }
+.tl-nota {
+  margin: 0 0 8px;
+}

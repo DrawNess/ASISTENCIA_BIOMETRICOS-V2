@@ -4,7 +4,7 @@
     <p>
       Para un día o unos días difíciles: un paro, una marcha, una nevada. Los atrasos no cuentan hasta los minutos que
       elijas, encima de la tolerancia de siempre. Rige en Reportes, Timesheet, Mi asistencia, los descuentos y lo que va
-      al ERP.
+      al ERP. También se ponen en el ERP, en RRHH → Configuración → Tolerancias: las de allá aparecen aquí y rigen igual.
     </p>
   </header>
 
@@ -133,7 +133,12 @@
       @if (lista() === null) {
         <p class="tl-gris">Cargando…</p>
       } @else {
-        @for (t of visibles(); track t.id) {
+        @if (erp(); as e) {
+          @if (!e.ok) {
+            <p class="tl-gris tl-chico tl-nota">Las del ERP no se pudieron leer: {{ e.error }}</p>
+          }
+        }
+        @for (t of visibles(); track t.origen + t.id) {
           <article class="tl-item" [class.tl-anulada]="t.anulada">
             <div class="tl-item-datos">
               <p class="tl-fechas">{{ fechas(t) }}</p>
@@ -142,15 +147,9 @@
                 <strong>{{ cuantoTexto(t) }}</strong> · {{ paraQuien(t) }} · {{ t.personas }}
                 {{ t.personas === 1 ? 'persona' : 'personas' }}
               </p>
-              <p class="tl-gris tl-chico">
-                @if (t.anulada) {
-                  Anulada{{ t.anuladaPor ? ' por ' + t.anuladaPor : '' }}
-                } @else {
-                  Puesta{{ t.creadoPor ? ' por ' + t.creadoPor : '' }}
-                }
-              </p>
+              <p class="tl-gris tl-chico">{{ quienLaPuso(t) }}</p>
             </div>
-            @if (!t.anulada) {
+            @if (!t.anulada && t.origen === 'app') {
               <button type="button" class="tl-lnk" (click)="anular(t)">Anular</button>
             }
           </article>

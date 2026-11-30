@@ -3,6 +3,7 @@ import { Prisma } from '@asistencia/db';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { nombreBonito } from '../reportes/firmas.service';
+import { leerEstadoToleranciasDia, toleranciasDiaDelErp } from '../integraciones/tolerancias-copia';
 
 export interface ToleranciaDiaInput {
   desde: string;
@@ -45,13 +46,14 @@ export class ToleranciasDiaService {
     const suc = new Map(sucursales.map((s) => [s.id, nombreBonito(s.nombre)]));
     const emp = new Map(empleados.map((e) => [e.id, e.nombre]));
     const usr = new Map(usuarios.map((x) => [x.id, x.empleado?.nombre ?? x.nombreCompleto?.trim() ?? x.email]));
-    return filas.map((f) => {
+    const propias = filas.map((f) => {
       const todos = f.sucursalIds.length === 0 && f.empleadoIds.length === 0;
       const personas = todos
         ? activos.length
         : activos.filter((a) => f.empleadoIds.includes(a.id) || f.sucursalIds.includes(a.sucursalId)).length;
       return {
-        id: f.id,
+        id: f.id as number | string,
+        origen: 'app' as 'app' | 'erp',
         desde: iso(f.desde),
         hasta: iso(f.hasta),
         motivo: f.motivo,
@@ -65,6 +67,37 @@ export class ToleranciasDiaService {
         anuladaPor: f.anuladaPorId !== null ? (usr.get(f.anuladaPorId) ?? null) : null,
       };
     });
+    // Las que puso RR.HH. en el ERP (ADR-134): rigen igual; se anulan alla.
+    const [delErp, estadoErp] = await Promise.all([toleranciasDiaDelErp(this.prisma, empresaId), leerEstadoToleranciasDia(this.prisma, empresaId)]);
+    const vinculos = delErp.length
+      ? await db.erpVinculo.findMany({
+          where: { empresaId, erpEmpleado: { in: [...new Set(delErp.flatMap((t) => t.empleados))] } },
+          select: { erpEmpleado: true, empleado: { select: { id: true, nombre: true, activo: true } } },
+        })
+      : [];
+    const porCodigo = new Map(vinculos.map((v) => [v.erpEmpleado, v.empleado]));
+    const delErpVista = delErp.map((t) => {
+      const gente = t.empleados.map((c) => porCodigo.get(c)).filter((e): e is NonNullable<typeof e> => !!e);
+      const todos = t.empleados.length === 0 && t.unidades.length === 0 && t.areas.length === 0;
+      return {
+        id: t.id as number | string,
+        origen: 'erp' as 'app' | 'erp',
+        desde: t.desde,
+        hasta: t.hasta,
+        motivo: t.motivo,
+        minutos: t.minutos,
+        // Las unidades del ERP como texto; con pocas personas, sus nombres.
+        sucursales: [...t.unidades, ...t.areas].map((u, i) => ({ id: -1 - i, nombre: u })),
+        empleados: t.unidades.length || t.areas.length ? [] : gente.map((e) => ({ id: e.id, nombre: e.nombre })),
+        personas: todos ? activos.length : gente.filter((e) => e.activo).length,
+        creadoPor: t.creadoPor,
+        creado: '',
+        anulada: null as string | null,
+        anuladaPor: null as string | null,
+      };
+    });
+    const todas = [...propias, ...delErpVista].sort((a, b) => b.desde.localeCompare(a.desde));
+    return { tolerancias: todas, erp: estadoErp ? { ok: estadoErp.ok, error: estadoErp.error, consultado: estadoErp.consultado } : null };
   }
 
   /** Las sucursales y la gente activa, para elegir a quien alcanza. */

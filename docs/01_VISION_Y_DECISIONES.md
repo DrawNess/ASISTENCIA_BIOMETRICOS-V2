@@ -6462,5 +6462,22 @@ Central, Llojeta, Ceibo y Satélite (`regla_tolerancia` 2 a 5, vigencia 30/11).
   motivo, cuánto, para quién, «Ver quiénes entran» y «Poner para N personas»; al lado, las puestas con
   quién las puso y «Anular».
 - API: `GET /tolerancias-dia`, `GET /tolerancias-dia/opciones`, `POST /tolerancias-dia/previa`,
-  `POST /tolerancias-dia`, `POST /tolerancias-dia/:id/anular`. El ERP las lee en `GET
-  /integracion/config/reglas` como `tolerance_days`.
+  `POST /tolerancias-dia`, `POST /tolerancias-dia/:id/anular`.
+
+**También en el ERP (pedido del usuario, mismo día).** «Esto también debe estar en Configuración →
+Tolerancias del ERP». Contrato acordado con la sesión ERP:
+- **El ERP las pone** en RRHH → Configuración → Turnos y horarios → «Tolerancia de un día» (DocType
+  «Gemmatex Tolerance Day», `TD-#####`; toda la empresa, unidades, áreas o personas; sin aprobación;
+  HR Manager) y las publica en `gemmatex_inventory.rrhh.tolerance_days.integration_tolerance_days`
+  (`known_version` → `unchanged`): todas las no anuladas, también las pasadas, con `employees` ya
+  resuelto. La app las lee cada 5 minutos con la integración prendida (sin depender de los ajustes),
+  copia entera en `integracion.erpnext.tolerancias_dia` (auditoría `integracion.tolerancias_erp`),
+  las aplica junto con las suyas y las muestra en /tolerancias como «Puesta en el ERP · se anula
+  allá». Una con unidades o áreas y sin personas no alcanza a nadie.
+- **El ERP lee las de la app** en `GET /integracion/config/reglas` › `tolerance_days`
+  (`APP-TD-n`, `scope`, `branches`, `employees` resuelto con los `HR-EMP-…`), las muestra sin poder
+  editarlas y las aplica en sus dos recálculos (marca corregida por RRHH y banco de horas).
+- **El medio día por ingreso tardío** se corre igual en los dos lados: es ½ día cuando el atraso, ya
+  restada la tolerancia que rige, pasa de 30 − 5 = 25 min. En la propuesta E8 de la app
+  (`tardeParaInasistencia`): con 30 min de tolerancia, pasados 55 min brutos; con «todo el día»,
+  nunca. Antes, el E8 contaba ½ día con más de 30 min brutos aunque hubiera tolerancia.
