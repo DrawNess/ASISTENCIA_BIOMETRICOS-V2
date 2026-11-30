@@ -1,0 +1,165 @@
+<div class="tl">
+  <header class="tl-cab">
+    <h1>Tolerancias</h1>
+    <p>
+      Para un día o unos días difíciles: un paro, una marcha, una nevada. Los atrasos no cuentan hasta los minutos que
+      elijas, encima de la tolerancia de siempre. Rige en Reportes, Timesheet, Mi asistencia, los descuentos y lo que va
+      al ERP.
+    </p>
+  </header>
+
+  <div class="tl-columnas">
+    <!-- ============ La nueva ============ -->
+    <section class="tl-card">
+      <h2>Nueva tolerancia</h2>
+
+      <div class="tl-campo">
+        <span class="tl-etq">¿Qué días?</span>
+        <app-calendario-rango [desde]="desde()" [hasta]="hasta()" (cambio)="dias($event)" />
+      </div>
+
+      <label class="tl-campo">
+        <span class="tl-etq">Motivo</span>
+        <input
+          class="tl-input"
+          maxlength="200"
+          placeholder="Ej: Paro de transporte"
+          [ngModel]="motivo()"
+          (ngModelChange)="cambio(motivo, $event)"
+        />
+      </label>
+
+      <div class="tl-campo">
+        <span class="tl-etq">¿Cuánto?</span>
+        <div class="tl-seg" role="radiogroup" aria-label="Cuánta tolerancia">
+          @for (c of cuantos; track c.valor) {
+            <button type="button" role="radio" [attr.aria-checked]="cuanto() === c.valor" (click)="cambio(cuanto, c.valor)">
+              {{ c.texto }}
+            </button>
+          }
+        </div>
+        @if (cuanto() === 'otro') {
+          <label class="tl-otro">
+            <input
+              class="tl-input tl-num"
+              type="number"
+              min="5"
+              max="240"
+              step="5"
+              [ngModel]="otros()"
+              (ngModelChange)="cambio(otros, $event)"
+            />
+            minutos
+          </label>
+        }
+        <p class="tl-ayuda">{{ explicacion() }}</p>
+      </div>
+
+      <div class="tl-campo">
+        <span class="tl-etq">¿Para quién?</span>
+        <div class="tl-seg" role="radiogroup" aria-label="Para quién">
+          <button type="button" role="radio" [attr.aria-checked]="quien() === 'todos'" (click)="cambio(quien, 'todos')">Toda la empresa</button>
+          <button type="button" role="radio" [attr.aria-checked]="quien() === 'sucursales'" (click)="cambio(quien, 'sucursales')">Sucursales</button>
+          <button type="button" role="radio" [attr.aria-checked]="quien() === 'personas'" (click)="cambio(quien, 'personas')">Personas</button>
+        </div>
+        @if (quien() === 'sucursales') {
+          <div class="tl-sucursales">
+            @for (s of opciones().sucursales; track s.id) {
+              <label class="tl-check">
+                <input type="checkbox" [checked]="sucursalIds().includes(s.id)" (change)="alternarSucursal(s.id)" />
+                <span>{{ s.nombre }}</span>
+                <span class="tl-gris">{{ s.personas }}</span>
+              </label>
+            }
+          </div>
+        }
+        @if (quien() === 'personas') {
+          <p-multiselect
+            appendTo="body"
+            [options]="opciones().empleados"
+            optionLabel="nombre"
+            optionValue="id"
+            [filter]="true"
+            filterBy="nombre,pin"
+            placeholder="Elige a las personas"
+            [maxSelectedLabels]="3"
+            selectedItemsLabel="{0} personas"
+            display="comma"
+            styleClass="w-full"
+            [ngModel]="empleadoIds()"
+            (ngModelChange)="cambio(empleadoIds, $event)"
+          />
+        }
+      </div>
+
+      <div class="tl-botones">
+        <button type="button" class="tl-btn" [disabled]="!completa() || mirando()" (click)="mirar()">
+          <i aria-hidden="true" class="pi" [class.pi-eye]="!mirando()" [class.pi-spin]="mirando()" [class.pi-spinner]="mirando()"></i>
+          Ver quiénes entran
+        </button>
+        @if (previa(); as p) {
+          <button type="button" class="tl-btn tl-btn-primario" [disabled]="!p.personas.length || guardando()" (click)="poner()">
+            <i aria-hidden="true" class="pi" [class.pi-check]="!guardando()" [class.pi-spin]="guardando()" [class.pi-spinner]="guardando()"></i>
+            Poner para {{ p.personas.length }} {{ p.personas.length === 1 ? 'persona' : 'personas' }}
+          </button>
+        }
+      </div>
+
+      @if (previa(); as p) {
+        <div class="tl-previa">
+          @for (g of previaPorSucursal(); track g.sucursal) {
+            <p>
+              <strong>{{ g.sucursal }} · {{ g.nombres.length }}</strong>
+              <span>{{ g.nombres.join(', ') }}</span>
+            </p>
+          } @empty {
+            <p class="tl-gris">Nadie entra con esa elección.</p>
+          }
+        </div>
+      }
+    </section>
+
+    <!-- ============ Las puestas ============ -->
+    <section class="tl-card">
+      <div class="tl-card-cab">
+        <h2>Puestas</h2>
+        @if (hayAnuladas()) {
+          <label class="tl-check tl-gris">
+            <input type="checkbox" [checked]="verAnuladas()" (change)="verAnuladas.set(!verAnuladas())" />
+            Ver las anuladas
+          </label>
+        }
+      </div>
+      @if (lista() === null) {
+        <p class="tl-gris">Cargando…</p>
+      } @else {
+        @for (t of visibles(); track t.id) {
+          <article class="tl-item" [class.tl-anulada]="t.anulada">
+            <div class="tl-item-datos">
+              <p class="tl-fechas">{{ fechas(t) }}</p>
+              <p class="tl-motivo">{{ t.motivo }}</p>
+              <p class="tl-detalle">
+                <strong>{{ cuantoTexto(t) }}</strong> · {{ paraQuien(t) }} · {{ t.personas }}
+                {{ t.personas === 1 ? 'persona' : 'personas' }}
+              </p>
+              <p class="tl-gris tl-chico">
+                @if (t.anulada) {
+                  Anulada{{ t.anuladaPor ? ' por ' + t.anuladaPor : '' }}
+                } @else {
+                  Puesta{{ t.creadoPor ? ' por ' + t.creadoPor : '' }}
+                }
+              </p>
+            </div>
+            @if (!t.anulada) {
+              <button type="button" class="tl-lnk" (click)="anular(t)">Anular</button>
+            }
+          </article>
+        } @empty {
+          <p class="tl-gris">Todavía no hay tolerancias puestas.</p>
+        }
+      }
+    </section>
+  </div>
+</div>
+
+<p-confirmdialog [style]="{ width: '28rem' }" />

@@ -30,6 +30,7 @@ import { UsoModule } from './uso/uso.module';
 import { EquipoModule } from './equipo/equipo.module';
 import { PushModule } from './push/push.module';
 import { TerminosModule } from './terminos/terminos.module';
+import { ToleranciasModule } from './tolerancias/tolerancias.module';
 
 @Module({
   imports: [
@@ -62,6 +63,7 @@ import { TerminosModule } from './terminos/terminos.module';
     ReportesModule,
     UsuariosModule,
     ConfigModule,
+    ToleranciasModule,
     MarcasModule,
     DashboardModule,
     HorariosModule,

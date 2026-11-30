@@ -131,7 +131,7 @@ export function resumir(dias: DiaReporteDto[], hoy: string): ResumenFila {
  */
 export function celdaDe(d: DiaReporteDto | undefined, c: DiaCab, conMinutos: boolean): Celda {
   if (!d || c.futuro) return { label: '', clase: 'fut', titulo: '' };
-  const base = celdaBase(d, conMinutos);
+  const base = conTolerancia(celdaBase(d, conMinutos), d);
   const cel = d.delCelular ?? [];
   if (!cel.length) return base;
   const revisar = cel.some((x) => x.estado === 'por_revisar');
@@ -140,6 +140,13 @@ export function celdaDe(d: DiaReporteDto | undefined, c: DiaCab, conMinutos: boo
     clase: `${base.clase} ${revisar ? 'cel-revisar' : 'cel'}`,
     titulo: `${base.titulo} · desde el celular${revisar ? ', falta revisarla' : ''}`,
   };
+}
+
+/** El dia con tolerancia de RR.HH. (ADR-134) lo dice al pasar el mouse. */
+function conTolerancia(c: Celda, d: DiaReporteDto): Celda {
+  const t = d.tolerancia;
+  if (!t || !d.laborable || d.nMarcas === 0) return c;
+  return { ...c, titulo: `${c.titulo} · tolerancia${t.minutos === null ? ' de todo el día' : ` de ${t.minutos} min`}: ${t.motivo}` };
 }
 
 function celdaBase(d: DiaReporteDto, conMinutos: boolean): Celda {

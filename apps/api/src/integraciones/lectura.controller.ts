@@ -407,7 +407,7 @@ export class LecturaController {
   @Alcance('horarios')
   async reglas(@LlaveActual() llave: LlaveDelPedido) {
     const empresaId = llave.empresaId;
-    const [tolerancias, ajustes, hoy, delErp] = await Promise.all([
+    const [tolerancias, ajustes, hoy, delErp, toleranciasDia] = await Promise.all([
       this.prisma.client.reglaTolerancia.findMany({
         where: { empresaId },
         include: { sucursal: { select: { codigo: true } }, empleado: { select: { nombre: true, erpVinculo: { select: { erpEmpleado: true } } } } },
@@ -416,6 +416,7 @@ export class LecturaController {
       this.prisma.client.ajuste.findMany({ where: { empresaId, clave: { in: ['vacaciones', 'finanzas', 'horas_extra'] } } }),
       hoyDe(this.prisma, empresaId),
       ajustesDesdeErp(this.prisma, empresaId),
+      this.prisma.client.toleranciaDia.findMany({ where: { empresaId, anulada: null }, orderBy: { desde: 'asc' } }),
     ]);
     const dia = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
     const valores = (t: { entradaMin: number; almuerzoMin: number; ventanaEntradaMin: number; ventanaAlmuerzoMin: number; ventanaSalidaMin: number }) => ({
@@ -455,6 +456,19 @@ export class LecturaController {
         from: dia(t.vigenteDesde),
         to: dia(t.vigenteHasta),
         ...valores(t),
+      })),
+      /**
+       * Los dias con tolerancia que pone RR.HH. en la app (ADR-134): un paro, una marcha. Van encima
+       * de la tolerancia de siempre, tambien con la del ERP. `minutes` null = todo el dia sin atrasos.
+       * Sin sucursales ni personas = toda la empresa.
+       */
+      tolerance_days: toleranciasDia.map((t) => ({
+        from: dia(t.desde),
+        to: dia(t.hasta),
+        reason: t.motivo,
+        minutes: t.minutos,
+        branch_ids: t.sucursalIds,
+        employee_ids: t.empleadoIds,
       })),
       /** Las del reglamento (articulo 45): en la app son fijas, no se configuran. */
       rules: {

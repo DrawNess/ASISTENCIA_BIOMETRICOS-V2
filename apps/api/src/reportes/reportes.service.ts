@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import {
   calcularDia,
+  conToleranciaDia,
+  toleranciaDelDia,
   eventosConPermiso,
   horaAMin,
   eventosDeBloques,
@@ -138,6 +140,11 @@ export interface DiaReporte {
    * horario. Si ese dia es feriado, manda el feriado y aca no viene.
    */
   asueto: AsuetoDelDia | null;
+  /**
+   * La tolerancia de ese dia que puso RR.HH. (ADR-134): un paro, una marcha. `minutos`
+   * null = todo el dia sin atrasos. Faltar sigue siendo falta.
+   */
+  tolerancia: { id: number; motivo: string; minutos: number | null } | null;
 }
 
 export interface AsuetoDelDia {
@@ -365,7 +372,7 @@ export class ReportesService {
   ): Promise<EmpleadoReporte[]> {
     const db = this.prisma.client;
 
-    const [empleados, horarios, patrones, defaultHorario, reglas, feriados, permisos, erp, motor, asuetos] =
+    const [empleados, horarios, patrones, defaultHorario, reglas, feriados, permisos, erp, motor, asuetos, toleranciasDia] =
       await Promise.all([
         db.empleado.findMany({
           where: {
@@ -435,6 +442,17 @@ export class ReportesService {
         ajustesVigentes(this.prisma, empresaId),
         leerAjusteMotor(this.prisma, empresaId),
         asuetosVigentes(this.prisma, empresaId),
+        // Los dias con tolerancia que puso RR.HH. (ADR-134), encima de la tolerancia de siempre.
+        db.toleranciaDia
+          .findMany({
+            where: {
+              empresaId,
+              anulada: null,
+              desde: { lte: new Date(`${hasta}T00:00:00Z`) },
+              hasta: { gte: new Date(`${desde}T00:00:00Z`) },
+            },
+          })
+          .then((l) => l.map((t) => ({ ...t, desde: isoFecha(t.desde), hasta: isoFecha(t.hasta) }))),
       ]);
 
     const horarioPorId = new Map<number, HorarioCompleto>(horarios.map((h) => [h.id, h]));
@@ -496,7 +514,11 @@ export class ReportesService {
         const turno = turnoDelDia(emp, fecha, { horarioPorId, patronPorId, defaultHorario, erp });
         const exento = erp?.exento(emp.erpVinculo?.erpEmpleado ?? null, fecha) ?? false;
 
-        const reglasDia = this.reglasDelDia(reglas, fecha, emp.id, emp.sucursalId, erp, motor.entradaTardiaDesde);
+        const toleranciaDia = toleranciaDelDia(toleranciasDia, fecha, emp.id, emp.sucursalId);
+        const reglasDia = conToleranciaDia(
+          this.reglasDelDia(reglas, fecha, emp.id, emp.sucursalId, erp, motor.entradaTardiaDesde),
+          toleranciaDia,
+        );
         const bloques = turno ? turno.bloques.map((b) => ({ inicio: b.horaInicio, fin: b.horaFin })) : [];
         const eventosTurno = turno ? eventosDeBloques(bloques, reglasDia) : [];
         const feriadoInfo = feriadoDe(emp, fecha);
@@ -675,6 +697,7 @@ export class ReportesService {
           asueto: asueto
             ? { id: asueto.id, nombre: asueto.nombre, detalle: asueto.detalle, diaCompleto: asueto.diaCompleto, horaDesde: asueto.horaDesde, horaHasta: asueto.horaHasta }
             : null,
+          tolerancia: toleranciaDia ? { id: toleranciaDia.id, motivo: toleranciaDia.motivo, minutos: toleranciaDia.minutos } : null,
         });
       }
 

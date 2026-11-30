@@ -1,0 +1,246 @@
+/* Tolerancias (ADR-134): el mismo estilo que Para firmar y el Timesheet (ADR-087). */
+.tl {
+  --azul: #0b4db5;
+  --marino: #00123c;
+  --tinta: #25262b;
+  --gris: #6e6d73;
+  --borde: #eae8e3;
+  --superficie: #fff;
+  max-width: 1180px;
+  padding: 2px 0 10px;
+  color: var(--tinta);
+}
+.tl-cab {
+  margin-bottom: 14px;
+}
+.tl h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #0049b2;
+}
+.tl-cab p {
+  margin: 4px 0 0;
+  max-width: 720px;
+  font-size: 14px;
+  color: var(--gris);
+}
+.tl-columnas {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .tl-columnas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.tl-card {
+  padding: 18px;
+  border: 1px solid var(--borde);
+  border-radius: 14px;
+  background: var(--superficie);
+}
+.tl-card h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--marino);
+}
+.tl-card-cab {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tl-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.tl-etq {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--marino);
+}
+.tl-input {
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--tinta);
+  background: var(--superficie);
+}
+.tl-input:focus {
+  outline: 2px solid #c9d8f3;
+  border-color: var(--azul);
+}
+.tl-num {
+  width: 90px;
+}
+.tl-otro {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--gris);
+}
+.tl-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tl-seg button {
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  background: var(--superficie);
+  color: var(--tinta);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tl-seg button:hover {
+  background: #f4f6fa;
+}
+.tl-seg button[aria-checked='true'] {
+  border-color: var(--azul);
+  background: #eef2f9;
+  color: var(--azul);
+}
+.tl-ayuda {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--gris);
+}
+.tl-sucursales {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 6px 14px;
+  margin-top: 4px;
+}
+.tl-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.tl-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--azul);
+}
+.tl-gris {
+  color: var(--gris);
+}
+.tl-chico {
+  font-size: 12px;
+}
+.tl-botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--azul);
+  border-radius: 12px;
+  background: var(--superficie);
+  color: var(--azul);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tl-btn:hover:not(:disabled) {
+  background: #eef2f9;
+}
+.tl-btn:disabled {
+  border-color: #c9cbd3;
+  color: #a3a5ad;
+  cursor: default;
+}
+.tl-btn-primario {
+  background: var(--azul);
+  color: #fff;
+}
+.tl-btn-primario:hover:not(:disabled) {
+  background: #093f94;
+}
+.tl-previa {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--borde);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.tl-previa p {
+  margin: 0 0 8px;
+}
+.tl-previa strong {
+  display: block;
+  color: var(--marino);
+}
+.tl-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--borde);
+}
+.tl-item:first-of-type {
+  border-top: 0;
+  padding-top: 4px;
+}
+.tl-item p {
+  margin: 0;
+}
+.tl-item-datos {
+  min-width: 0;
+}
+.tl-fechas {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--marino);
+}
+.tl-motivo {
+  font-size: 14px;
+  font-weight: 700;
+}
+.tl-detalle {
+  font-size: 13px;
+  color: var(--tinta);
+}
+.tl-anulada .tl-fechas,
+.tl-anulada .tl-motivo,
+.tl-anulada .tl-detalle {
+  color: var(--gris);
+  text-decoration: line-through;
+}
+.tl-lnk {
+  border: 0;
+  background: transparent;
+  color: #c0392b;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tl-lnk:hover {
+  text-decoration: underline;
+}

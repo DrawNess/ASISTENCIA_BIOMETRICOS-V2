@@ -107,6 +107,8 @@ const NAV_ITEMS: NavItem[] = [
     permiso: ['marcas.fuera.revisar', 'permisos.aprobar'],
     grupo: 'RR.HH.',
   },
+  // Un dia con tolerancia por un paro o una marcha (ADR-134)
+  { label: 'Tolerancias', ruta: '/tolerancias', corto: 'Tolerancia', icon: 'reloj', permiso: 'tolerancias.dia', grupo: 'RR.HH.' },
   // Las sanciones del articulo 45 y los adelantos, a la planilla del ERP (ADR-061)
   { label: 'Descuentos', ruta: '/descuentos', icon: 'recibo', permiso: 'descuentos.gestionar', grupo: 'RR.HH.' },
 

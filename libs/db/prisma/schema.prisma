@@ -178,6 +178,7 @@ model Empresa {
   horarios        HorarioSemanal[]
   patrones        PatronRotativo[]
   reglas          ReglaTolerancia[]
+  toleranciasDia  ToleranciaDia[]
   feriados        Feriado[]
   permisos        Permiso[]
   vacacionAjustes VacacionAjuste[]
@@ -586,6 +587,32 @@ model ReglaTolerancia {
   empleado Empleado? @relation(fields: [empleadoId], references: [id])
 
   @@map("regla_tolerancia")
+}
+
+/// Un dia o unos dias con tolerancia que pone RR.HH. (ADR-134): un paro, una marcha, una
+/// nevada. Sobre la tolerancia de siempre, sea de la app o del ERP: llegar tarde, salir
+/// temprano o volver tarde del almuerzo no cuenta hasta esos minutos, o nada en todo el dia.
+/// Faltar sigue siendo falta.
+model ToleranciaDia {
+  id           Int       @id @default(autoincrement())
+  empresaId    Int       @map("empresa_id")
+  desde        DateTime  @db.Date
+  hasta        DateTime  @db.Date
+  motivo       String
+  /// Minutos de mas; NULL = todo el dia sin atrasos
+  minutos      Int?
+  /// Vacias las dos = toda la empresa
+  sucursalIds  Int[]     @default([]) @map("sucursal_ids")
+  empleadoIds  Int[]     @default([]) @map("empleado_ids")
+  creadoPorId  Int?      @map("creado_por_id")
+  creado       DateTime  @default(now()) @db.Timestamptz(6)
+  anulada      DateTime? @db.Timestamptz(6)
+  anuladaPorId Int?      @map("anulada_por_id")
+
+  empresa Empresa @relation(fields: [empresaId], references: [id])
+
+  @@index([empresaId, desde])
+  @@map("tolerancia_dia")
 }
 
 model Feriado {

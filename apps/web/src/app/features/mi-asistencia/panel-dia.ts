@@ -105,6 +105,12 @@ export class PanelDia {
     }
     // El asueto del ERP, con su motivo (ADR-123)
     if (d.asueto) lista.push({ texto: textoAsueto(d.asueto, 'Ese día').replace(/^Ese día tienes asueto/, 'Asueto'), fondo: '#dff3fc', color: '#0b5f86' });
+    // La tolerancia que puso RR.HH. por un paro o una marcha (ADR-134)
+    const t = d.tolerancia;
+    if (t) {
+      const cuanto = t.minutos === null ? 'todo el día' : t.minutos < 60 ? `${t.minutos} min` : `${Math.floor(t.minutos / 60)} h${t.minutos % 60 ? ` ${t.minutos % 60} min` : ''}`;
+      lista.push({ texto: `Tolerancia de ${cuanto}: ${t.motivo}`, fondo: '#e6f4ea', color: '#1e6b3a' });
+    }
     // Feriado trabajado: el nombre del feriado, como decia la tabla vieja
     if (d.feriadoNombre && v.estado !== 'feriado') lista.push({ texto: `Feriado: ${d.feriadoNombre}`, fondo: '#f1f3f7', color: '#44506b' });
     return lista;

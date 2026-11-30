@@ -6427,3 +6427,40 @@ nada, y varias personas quedaban en dos equipos a la vez (jefe del cargo y visto
   sabe lo que firma.
 - API: `GET /reportes/firmas` (las hojas de quien pregunta, con su gente) y `GET /reportes/firmas/:clave`
   (la asistencia de esa hoja; 403 si no es suya). Las páginas de impresión de siempre leen `?hoja=`.
+
+## ADR-134 · Tolerancia de un día o unos días, que pone RR.HH. (2026-11-30)
+
+**Contexto.** El 30/11 hubo paro y el usuario pidió poder dar tolerancia por un día o por un rango de
+fechas, y que RR.HH. pueda ponerla. Hasta ahora la tolerancia con vigencia existía solo en
+Configuración → Tolerancias (permiso `configuracion.gestionar`, que RR.HH. no tiene), con ventanas
+técnicas, una sola sucursal o persona por regla, y con los ajustes del ERP prendidos la del ERP la
+tapaba entera. Ese día, con su sí, se puso a mano en producción una regla de 30 min para Oficina
+Central, Llojeta, Ceibo y Satélite (`regla_tolerancia` 2 a 5, vigencia 30/11).
+
+**Decisión (del usuario).**
+- **Qué perdona:** los atrasos (llegar tarde, volver tarde del almuerzo, salir temprano) hasta los
+  minutos elegidos (30 min, 1 hora, 2 horas u otro, de 5 a 240) o **todo el día**. **Faltar sigue
+  siendo falta**: para eso están los permisos y los asuetos del ERP.
+- **Encima de la tolerancia de siempre**, sea la de la app o la del ERP: rige la mayor
+  (`conToleranciaDia`). Con dos el mismo día, la que da más (`toleranciaDelDia`).
+- **Para quién:** toda la empresa, unas sucursales o unas personas (las dos listas suman). Hasta 31 días
+  seguidos; lo permanente sigue en Configuración → Tolerancias.
+- **Quién:** el permiso nuevo `tolerancias.dia` («Tolerancia de un día», grupo Toda la empresa): de
+  fábrica RR.HH. y el admin; está entre los permisos de planilla porque cambia los descuentos.
+- **Las vacaciones colectivas no cambian:** siguen solo en el ERP (ADR-124), en RRHH → Configuración →
+  Turnos y horarios → Vacaciones colectivas, con la aprobación de Gerencia General.
+
+**Cómo.**
+- Tabla `tolerancia_dia` (desde, hasta, motivo, minutos o NULL = todo el día, `sucursal_ids`,
+  `empleado_ids`, quién la puso, anulada y quién la anuló). No se borra: se anula, y esos días vuelven
+  a contar con la tolerancia de siempre. Auditoría: `tolerancia_dia.crear` y `tolerancia_dia.anular`.
+- El cálculo (`ReportesService.construir`) la aplica a cada día, así que rige en Reportes, Timesheet,
+  Mi asistencia, el kardex, los descuentos, lo que va al ERP y la lectura con la llave. Cada día lleva
+  `tolerancia {id, motivo, minutos}`: el detalle del día dice «Tolerancia de 30 min: Paro de
+  transporte» y el Timesheet lo muestra al pasar el mouse.
+- Pantalla **Tolerancias** (`/tolerancias`, menú RR.HH.): calendario de dos toques (un día o un rango),
+  motivo, cuánto, para quién, «Ver quiénes entran» y «Poner para N personas»; al lado, las puestas con
+  quién las puso y «Anular».
+- API: `GET /tolerancias-dia`, `GET /tolerancias-dia/opciones`, `POST /tolerancias-dia/previa`,
+  `POST /tolerancias-dia`, `POST /tolerancias-dia/:id/anular`. El ERP las lee en `GET
+  /integracion/config/reglas` como `tolerance_days`.

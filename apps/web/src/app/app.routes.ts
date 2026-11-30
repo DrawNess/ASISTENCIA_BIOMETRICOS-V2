@@ -76,6 +76,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/timesheet/timesheet-imprimir').then((m) => m.TimesheetImprimir),
       },
       {
+        // La tolerancia de un dia o unos dias que pone RR.HH.: un paro, una marcha (ADR-134)
+        path: 'tolerancias',
+        loadComponent: () => import('./features/tolerancias/tolerancias').then((m) => m.Tolerancias),
+      },
+      {
         // Las hojas de asistencia para hacer firmar a cada persona (ADR-133)
         path: 'firmas',
         loadComponent: () => import('./features/firmas/firmas').then((m) => m.Firmas),

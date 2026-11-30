@@ -127,6 +127,12 @@ export const PERMISOS = [
     descripcion: 'Saldos, dias tomados, ajustes e importacion de la plantilla.',
   },
   {
+    clave: 'tolerancias.dia',
+    grupo: 'Toda la empresa',
+    label: 'Tolerancia de un dia',
+    descripcion: 'Poner tolerancia un dia o unos dias (un paro, una marcha): los atrasos no cuentan hasta esos minutos.',
+  },
+  {
     clave: 'fichas.gestionar',
     grupo: 'Toda la empresa',
     label: 'Fichas de todos',
@@ -323,6 +329,7 @@ const EMPRESA: PermisoClave[] = [
   'reportes.ver',
   'permisos.gestionar',
   'vacaciones.gestionar',
+  'tolerancias.dia',
   'fichas.gestionar',
   'empleados.gestionar',
   'tareas.todas',
@@ -394,6 +401,7 @@ export const PERMISOS_DEL_ERP: readonly PermisoClave[] = PERMISOS.filter(goberna
 export const PERMISOS_DE_PLANILLA: readonly PermisoClave[] = [
   'permisos.gestionar',
   'vacaciones.gestionar',
+  'tolerancias.dia',
   'marcas.editar',
   'marcas.fuera.revisar',
   'adelantos.aprobar',

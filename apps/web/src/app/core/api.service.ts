@@ -148,6 +148,8 @@ export interface DiaReporteDto {
    * laborable; por horas se trabaja lo que queda del horario. Si es feriado, no viene.
    */
   asueto?: AsuetoDelDiaDto | null;
+  /** La tolerancia de ese dia que puso RR.HH. (ADR-134): `minutos` null = todo el dia sin atrasos. */
+  tolerancia?: { id: number; motivo: string; minutos: number | null } | null;
 }
 
 export interface AsuetoDelDiaDto {
