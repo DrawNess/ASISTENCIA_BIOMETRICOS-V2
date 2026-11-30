@@ -14,7 +14,20 @@ export interface SucursalDto {
   color: string | null;
   timezone?: string | null;
   horarioSemanalId?: number | null;
+  /** Quien imprime la asistencia de la sucursal para firmar (ADR-133); null = cada jefe directo. */
+  firmaUsuarioId?: number | null;
+  firmaUsuario?: { id: number; nombreCompleto: string | null; email: string; empleado: { nombre: string } | null } | null;
   _count?: { empleados: number; dispositivos: number };
+}
+
+/** Una hoja de asistencia para firmar (ADR-133): quien la imprime y a quienes hace firmar. */
+export interface HojaFirmaDto {
+  clave: string;
+  tipo: 'sucursal' | 'jefe' | 'sin_jefe';
+  titulo: string;
+  responsable: { usuarioId: number; nombre: string } | null;
+  firmaComo: string;
+  personas: Array<{ empleadoId: number; nombre: string; cargo: string | null }>;
 }
 
 export interface AreaDto {

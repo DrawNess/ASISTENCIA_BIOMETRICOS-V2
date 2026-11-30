@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
-import { ApiService, type EmpleadoReporteDto } from '../../core/api.service';
+import { ApiService, type EmpleadoReporteDto, type HojaFirmaDto } from '../../core/api.service';
 import { FichaEmpleado } from './ficha-empleado';
 import { bonito } from '../empleados/persona-modelo';
 
@@ -25,6 +25,8 @@ export class ReporteImprimir implements OnInit {
   readonly desde = signal('');
   readonly hasta = signal('');
   readonly impreso = new Date().toLocaleDateString('es-BO');
+  /** La hoja para firmar que se imprime (ADR-133); null = las areas elegidas en Reportes. */
+  readonly hoja = signal<Omit<HojaFirmaDto, 'personas'> | null>(null);
 
   async ngOnInit(): Promise<void> {
     const qp = this.route.snapshot.queryParamMap;
@@ -36,6 +38,21 @@ export class ReporteImprimir implements OnInit {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
+
+    const clave = qp.get('hoja');
+    if (clave) {
+      try {
+        const r = await this.api.get<{ hoja: Omit<HojaFirmaDto, 'personas'>; empleados: EmpleadoReporteDto[] }>(
+          `/reportes/firmas/${encodeURIComponent(clave)}`,
+          { desde: this.desde(), hasta: this.hasta() },
+        );
+        this.hoja.set(r.hoja);
+        this.empleados.set([...r.empleados].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')));
+      } finally {
+        this.cargando.set(false);
+      }
+      return;
+    }
 
     const base: Record<string, string | number | undefined> = {
       desde: this.desde(),

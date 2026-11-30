@@ -6405,3 +6405,25 @@ el organigrama; deciden el jefe directo o RR.HH., el primero que lo haga. Rige d
 - **App 2.12.0:** el botón de marcar nunca se cierra: después de las marcas del horario (y en un día sin
   horario) sigue con «Entrada» y «Salida»; el sábado, la que sigue a la del mediodía es la «Entrada
   después del almuerzo».
+
+## ADR-133 · La asistencia del mes para firmar, por sucursal (2026-11-30)
+
+**Contexto.** El usuario quiere que cada encargado imprima la asistencia de toda su gente y la haga
+firmar. Hasta ahora el jefe solo tenía el Timesheet por área (sin minutos ni totales) y la hoja de cada
+persona de a una; el responsable de una sucursal sin cargo de mando (Luis Quispe, Llojeta) no imprimía
+nada, y varias personas quedaban en dos equipos a la vez (jefe del cargo y visto bueno de la sucursal).
+
+**Decisión (del usuario).**
+- **Cada persona firma una sola hoja** (`FirmasService.repartirHojas`): si su sucursal tiene
+  responsable, la de la sucursal; si no (LPZ), la de su jefe directo del organigrama (el primero que
+  le aprueba los permisos, `jefesDirectosPorEmpleado`); sin jefe directo, la de RR.HH.
+- **El responsable de la sucursal** se elige en Configuración → Sucursales («Imprime la asistencia para
+  firmar», `sucursal.firma_usuario_id`). Vacío = cada jefe directo. Puede ser cualquier cuenta activa,
+  aunque sea trabajador.
+- **Para firmar** (`/firmas`, en el menú solo para quien tiene alguna hoja; RR.HH. ve todas): el mes
+  (de fábrica, el que se cerró) y por hoja dos impresiones: la hoja resumen (el Timesheet en oficio
+  apaisado, una fila y una firma por persona) y la hoja de cada persona (sus marcas día por día con las
+  firmas del trabajador, del responsable y de RR.HH.). Las dos van **con horas y minutos**: cada persona
+  sabe lo que firma.
+- API: `GET /reportes/firmas` (las hojas de quien pregunta, con su gente) y `GET /reportes/firmas/:clave`
+  (la asistencia de esa hoja; 403 si no es suya). Las páginas de impresión de siempre leen `?hoja=`.

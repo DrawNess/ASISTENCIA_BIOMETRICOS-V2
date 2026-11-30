@@ -5,7 +5,14 @@
     <div class="no-print tsi-controles">
       <div>
         <p-button label="Volver" icon="pi pi-arrow-left" [text]="true" (onClick)="volver()" />
-        <span class="tsi-nota">{{ mesTexto() }} · {{ sucursalTexto() }} · {{ grupos().length }} {{ grupos().length === 1 ? 'área' : 'áreas' }}, una hoja oficio apaisada por área. Para guardar como PDF, elige "Guardar como PDF" en el destino de impresión.</span>
+        <span class="tsi-nota">
+          @if (hoja(); as h) {
+            {{ mesTexto() }} · {{ h.titulo }} · {{ empleados().length }} {{ empleados().length === 1 ? 'persona' : 'personas' }}, en hoja oficio apaisada.
+          } @else {
+            {{ mesTexto() }} · {{ sucursalTexto() }} · {{ grupos().length }} {{ grupos().length === 1 ? 'área' : 'áreas' }}, una hoja oficio apaisada por área.
+          }
+          Para guardar como PDF, elige "Guardar como PDF" en el destino de impresión.
+        </span>
       </div>
       <p-button label="Imprimir / PDF" icon="pi pi-print" (onClick)="imprimir()" />
     </div>
@@ -23,7 +30,7 @@
         </header>
 
         <div class="tsi-area">
-          <span><i [style.background]="g.color || '#0b4db5'" aria-hidden="true"></i><b>Área: {{ g.area }}</b> · {{ g.filas.length }} {{ g.filas.length === 1 ? 'persona' : 'personas' }} · {{ sucursalTexto() }}</span>
+          <span><i [style.background]="g.color || '#0b4db5'" aria-hidden="true"></i><b>{{ hoja() ? '' : 'Área: ' }}{{ g.area }}</b> · {{ g.filas.length }} {{ g.filas.length === 1 ? 'persona' : 'personas' }}@if (!hoja()) { · {{ sucursalTexto() }}}</span>
           @if (esEmpresa()) {
             <span>{{ g.puntualidad }} % de puntualidad · {{ g.retrasoMin }} min de retraso · {{ g.faltas }} {{ g.faltas === 1 ? 'falta' : 'faltas' }}</span>
           }
@@ -87,7 +94,11 @@
         </div>
 
         <footer class="tsi-firmas">
-          <div class="tsi-firma"><b>Jefe de área</b>{{ g.area }} · Firma y sello</div>
+          @if (hoja(); as h) {
+            <div class="tsi-firma"><b>{{ h.firmaComo }}</b>{{ h.responsable?.nombre ?? '' }}{{ h.responsable ? ' · ' : '' }}Firma y sello</div>
+          } @else {
+            <div class="tsi-firma"><b>Jefe de área</b>{{ g.area }} · Firma y sello</div>
+          }
           <div class="tsi-firma"><b>Recursos Humanos</b>Firma y sello</div>
         </footer>
       </section>

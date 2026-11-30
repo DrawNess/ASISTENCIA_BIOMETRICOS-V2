@@ -55,6 +55,8 @@ const sucursalCrear = z.object({
   timezone: z.string().trim().min(1).nullable().optional(),
   color: z.string().trim().nullable().optional(),
   horarioSemanalId: z.number().int().nullable().optional(),
+  /** Quien imprime la asistencia de la sucursal y la hace firmar (ADR-133); null = cada jefe directo. */
+  firmaUsuarioId: z.number().int().nullable().optional(),
 });
 
 /** 'OF', 'LLJ': corto, mayusculas, sin espacios ni guiones (doc esquema). */
@@ -392,7 +394,10 @@ export class GestionController {
   sucursales(@UsuarioActual() u: UsuarioSesion) {
     return this.prisma.client.sucursal.findMany({
       where: { empresaId: u.empresaId },
-      include: { _count: { select: { empleados: true, dispositivos: true } } },
+      include: {
+        _count: { select: { empleados: true, dispositivos: true } },
+        firmaUsuario: { select: { id: true, nombreCompleto: true, email: true, empleado: { select: { nombre: true } } } },
+      },
       orderBy: { codigo: 'asc' },
     });
   }
@@ -402,6 +407,7 @@ export class GestionController {
   async crearSucursal(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
     const data = parse(sucursalCrear, body);
     await this.prisma.exigirDeLaEmpresa(u.empresaId, { horarioSemanalId: data.horarioSemanalId });
+    await this.exigirUsuarioActivo(u.empresaId, data.firmaUsuarioId);
     const codigo = normalizarCodigo(data.codigo);
     if (!codigo) throw new BadRequestException('El codigo debe tener letras o numeros');
     const existe = await this.prisma.client.sucursal.findUnique({
@@ -431,6 +437,7 @@ export class GestionController {
       await exigirAjustesEnLaApp(this.prisma, u.empresaId, 'Los horarios de cada sucursal');
     }
     await this.prisma.exigirDeLaEmpresa(u.empresaId, { horarioSemanalId: data.horarioSemanalId });
+    await this.exigirUsuarioActivo(u.empresaId, data.firmaUsuarioId);
     const patch: Record<string, unknown> = { ...data };
     if (data.codigo !== undefined) {
       const codigo = normalizarCodigo(data.codigo);
@@ -673,6 +680,13 @@ export class GestionController {
       orderBy: { id: 'desc' },
       take: 30,
     });
+  }
+
+  /** El responsable de firmas de una sucursal es una cuenta activa de la empresa (ADR-133). */
+  private async exigirUsuarioActivo(empresaId: number, usuarioId: number | null | undefined): Promise<void> {
+    if (usuarioId === null || usuarioId === undefined) return;
+    const u = await this.prisma.client.usuario.findFirst({ where: { id: usuarioId, empresaId, activo: true }, select: { id: true } });
+    if (!u) throw new BadRequestException('Esa cuenta no existe o está suspendida');
   }
 
   private auditar(

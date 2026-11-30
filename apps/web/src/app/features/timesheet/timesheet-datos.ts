@@ -169,19 +169,22 @@ export function agrupar(filas: Fila[]): Grupo[] {
   }
   return [...porArea.entries()]
     .sort(([a], [b]) => a.localeCompare(b, 'es'))
-    .map(([area, lista]) => {
-      const orden = [...lista].sort((x, y) => x.emp.nombre.localeCompare(y.emp.nombre, 'es'));
-      const puntual = orden.reduce((s, f) => s + f.resumen.puntual, 0);
-      const lab = orden.reduce((s, f) => s + f.resumen.laborables, 0);
-      return {
-        area,
-        color: orden[0]?.emp.areaColor ?? null,
-        filas: orden,
-        puntualidad: pct(puntual, lab),
-        retrasoMin: orden.reduce((s, f) => s + f.resumen.retrasoMin, 0),
-        faltas: orden.reduce((s, f) => s + f.resumen.faltas, 0),
-      };
-    });
+    .map(([area, lista]) => grupoDe(area, lista[0]?.emp.areaColor ?? null, lista));
+}
+
+/** Un grupo con sus subtotales, la gente en orden alfabetico: un area o una hoja para firmar (ADR-133). */
+export function grupoDe(area: string, color: string | null, lista: Fila[]): Grupo {
+  const orden = [...lista].sort((x, y) => x.emp.nombre.localeCompare(y.emp.nombre, 'es'));
+  const puntual = orden.reduce((s, f) => s + f.resumen.puntual, 0);
+  const lab = orden.reduce((s, f) => s + f.resumen.laborables, 0);
+  return {
+    area,
+    color,
+    filas: orden,
+    puntualidad: pct(puntual, lab),
+    retrasoMin: orden.reduce((s, f) => s + f.resumen.retrasoMin, 0),
+    faltas: orden.reduce((s, f) => s + f.resumen.faltas, 0),
+  };
 }
 
 export function pct(parte: number, total: number): number {

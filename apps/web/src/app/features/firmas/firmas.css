@@ -1,0 +1,135 @@
+/* Para firmar (ADR-133): el mismo estilo que el Timesheet (ADR-087). */
+.fm {
+  --azul: #0b4db5;
+  --marino: #00123c;
+  --tinta: #25262b;
+  --gris: #6e6d73;
+  --borde: #eae8e3;
+  --superficie: #fff;
+  max-width: 1100px;
+  padding: 2px 0 10px;
+  color: var(--tinta);
+}
+.fm-cab {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.fm h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #0049b2;
+}
+.fm-cab p {
+  margin: 4px 0 0;
+  max-width: 640px;
+  font-size: 14px;
+  color: var(--gris);
+}
+.fm-mes {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 38px;
+  padding: 0 6px;
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  background: var(--superficie);
+}
+.fm-mes strong {
+  min-width: 150px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--marino);
+}
+.fm-mes button {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--marino);
+  cursor: pointer;
+}
+.fm-mes button:hover:not(:disabled) {
+  background: #eef2f9;
+}
+.fm-mes button:disabled {
+  color: #c9cbd3;
+  cursor: default;
+}
+.fm-aviso {
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #a34a00;
+}
+.fm-hoja {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--borde);
+  border-radius: 14px;
+  background: var(--superficie);
+}
+.fm-datos {
+  flex: 1 1 420px;
+  min-width: 0;
+}
+.fm-hoja h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--marino);
+}
+.fm-quien {
+  margin: 2px 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gris);
+}
+.fm-gente {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.fm-sep {
+  color: var(--gris);
+}
+.fm-botones {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.fm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--azul);
+  border-radius: 12px;
+  background: var(--superficie);
+  color: var(--azul);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.fm-btn:hover {
+  background: #eef2f9;
+}
+.fm-vacio {
+  padding: 40px 0;
+  text-align: center;
+  color: var(--gris);
+}

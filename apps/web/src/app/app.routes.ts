@@ -76,6 +76,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/timesheet/timesheet-imprimir').then((m) => m.TimesheetImprimir),
       },
       {
+        // Las hojas de asistencia para hacer firmar a cada persona (ADR-133)
+        path: 'firmas',
+        loadComponent: () => import('./features/firmas/firmas').then((m) => m.Firmas),
+      },
+      {
         path: 'permisos',
         loadComponent: () => import('./features/permisos/permisos').then((m) => m.Permisos),
       },

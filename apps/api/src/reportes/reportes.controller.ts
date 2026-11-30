@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Get, Query, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, ForbiddenException, Get, Param, Query, Res, UseGuards } from '@nestjs/common';
 import type { FastifyReply } from 'fastify';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { tiene } from '@asistencia/shared';
@@ -8,6 +8,7 @@ import { Permiso, RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
 import { ReportesService, type EmpleadoReporte, type FiltrosReporte } from './reportes.service';
 import { ExcelService } from './excel.service';
+import { FirmasService, type HojaFirma } from './firmas.service';
 
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -18,7 +19,50 @@ export class ReportesController {
     private readonly reportes: ReportesService,
     private readonly excel: ExcelService,
     private readonly areas: AreasService,
+    private readonly firmas: FirmasService,
   ) {}
+
+  /**
+   * Las hojas de asistencia que imprime quien pregunta para hacerlas firmar (ADR-133): la
+   * de su sucursal si es su responsable, la de su gente de LPZ si es su jefe directo, y
+   * todas para RR.HH. Sin hojas, la lista viene vacia y la web esconde «Para firmar».
+   */
+  @Get('firmas')
+  async misFirmas(
+    @UsuarioActual() u: UsuarioSesion,
+  ): Promise<{ hojas: Array<Omit<HojaFirma, 'empleadoIds'> & { personas: Array<{ empleadoId: number; nombre: string; cargo: string | null }> }> }> {
+    const hojas = await this.firmas.deUsuario(u);
+    const ids = hojas.flatMap((h) => h.empleadoIds);
+    const filas = ids.length
+      ? await this.firmas.personas(u.empresaId, ids)
+      : [];
+    const porId = new Map(filas.map((p) => [p.empleadoId, p]));
+    return {
+      hojas: hojas.map(({ empleadoIds, ...h }) => ({
+        ...h,
+        personas: empleadoIds
+          .map((id) => porId.get(id))
+          .filter((p): p is NonNullable<typeof p> => !!p)
+          .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
+      })),
+    };
+  }
+
+  /** La asistencia de las personas de una hoja para firmar, para imprimirla (ADR-133). */
+  @Get('firmas/:clave')
+  async hojaFirma(
+    @UsuarioActual() u: UsuarioSesion,
+    @Param('clave') clave: string,
+    @Query('desde') desde = '',
+    @Query('hasta') hasta = '',
+  ): Promise<{ hoja: Omit<HojaFirma, 'empleadoIds'>; desde: string; hasta: string; empleados: EmpleadoReporte[] }> {
+    const filtros = this.validar(desde, hasta);
+    const hoja = (await this.firmas.deUsuario(u)).find((h) => h.clave === clave);
+    if (!hoja) throw new ForbiddenException('Esa hoja no la imprimes tú');
+    const { empleadoIds, ...resto } = hoja;
+    const empleados = await this.reportes.construir(u.empresaId, desde, hasta, { ...filtros, empleadoIds });
+    return { hoja: resto, desde, hasta, empleados };
+  }
 
   /**
    * Hasta donde ve quien pide (ADR-086): con reportes.ver, toda la empresa; con

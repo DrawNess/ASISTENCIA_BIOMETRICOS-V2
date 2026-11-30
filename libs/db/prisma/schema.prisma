@@ -214,9 +214,13 @@ model Sucursal {
   color            String?
   // default de horario para la sucursal (ADR-013)
   horarioSemanalId Int?    @map("horario_semanal_id")
+  /// Quien imprime la asistencia de toda la sucursal y la hace firmar (ADR-133).
+  /// NULL = cada persona la firma con su jefe directo del organigrama (LPZ).
+  firmaUsuarioId   Int?    @map("firma_usuario_id")
 
   empresa        Empresa           @relation(fields: [empresaId], references: [id])
   horarioSemanal HorarioSemanal?   @relation("SucursalHorario", fields: [horarioSemanalId], references: [id])
+  firmaUsuario   Usuario?          @relation("SucursalFirma", fields: [firmaUsuarioId], references: [id], onDelete: SetNull)
   dispositivos   Dispositivo[]
   empleados      Empleado[]
   reglas         ReglaTolerancia[]
@@ -873,6 +877,7 @@ model Usuario {
   celularesResueltos   Celular[]            @relation("CelularResueltoPor")
   marcasRevisadas      MarcaMovil[]         @relation("MarcaMovilRevisadaPor")
   marcasElegidas       MarcaEleccion[]      @relation("MarcaEleccionPor")
+  sucursalesQueFirma   Sucursal[]           @relation("SucursalFirma")
 
   @@unique([empresaId, email])
   @@map("usuario")

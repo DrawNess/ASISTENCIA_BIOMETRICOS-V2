@@ -6,13 +6,14 @@ import { TableModule } from 'primeng/table';
 import { DialogModule } from 'primeng/dialog';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
+import { SelectModule } from 'primeng/select';
 import { ApiService, type SucursalDto } from '../../core/api.service';
 
 const PALETA = ['#004ab1', '#29a8e0', '#21b0a0', '#f5c33b', '#f28c38', '#6abf69', '#8b7fd4'];
 
 @Component({
   selector: 'app-sucursales-config',
-  imports: [ReactiveFormsModule, TableModule, DialogModule, ButtonModule, InputTextModule],
+  imports: [ReactiveFormsModule, TableModule, DialogModule, ButtonModule, InputTextModule, SelectModule],
   templateUrl: './sucursales-config.html',
 })
 export class SucursalesConfig implements OnInit {
@@ -23,6 +24,8 @@ export class SucursalesConfig implements OnInit {
   readonly sucursales = signal<SucursalDto[]>([]);
   readonly cargando = signal(true);
   readonly paleta = PALETA;
+  /** Las cuentas activas, para elegir quien imprime la asistencia de la sucursal (ADR-133). */
+  readonly usuarios = signal<Array<{ id: number; etiqueta: string }>>([]);
 
   readonly modal = signal(false);
   readonly editando = signal<SucursalDto | null>(null);
@@ -32,6 +35,7 @@ export class SucursalesConfig implements OnInit {
     nombre: ['', Validators.required],
     timezone: '',
     color: PALETA[0]!,
+    firmaUsuarioId: null as number | null,
   });
 
   async ngOnInit(): Promise<void> {
@@ -41,7 +45,12 @@ export class SucursalesConfig implements OnInit {
   async cargar(): Promise<void> {
     this.cargando.set(true);
     try {
-      this.sucursales.set(await this.api.get<SucursalDto[]>('/sucursales'));
+      const [sucursales, usuarios] = await Promise.all([
+        this.api.get<SucursalDto[]>('/sucursales'),
+        this.api.get<Array<{ id: number; nombreCompleto: string | null; email: string }>>('/config/usuarios-elegibles').catch(() => []),
+      ]);
+      this.sucursales.set(sucursales);
+      this.usuarios.set(usuarios.map((u) => ({ id: u.id, etiqueta: u.nombreCompleto?.trim() || u.email })));
     } finally {
       this.cargando.set(false);
     }
@@ -49,7 +58,7 @@ export class SucursalesConfig implements OnInit {
 
   nueva(): void {
     this.editando.set(null);
-    this.form.reset({ codigo: '', nombre: '', timezone: '', color: PALETA[0]! });
+    this.form.reset({ codigo: '', nombre: '', timezone: '', color: PALETA[0]!, firmaUsuarioId: null });
     this.modal.set(true);
   }
 
@@ -60,8 +69,15 @@ export class SucursalesConfig implements OnInit {
       nombre: s.nombre,
       timezone: s.timezone ?? '',
       color: s.color ?? PALETA[0]!,
+      firmaUsuarioId: s.firmaUsuarioId ?? null,
     });
     this.modal.set(true);
+  }
+
+  /** Quien imprime la asistencia de la sucursal para firmar, o como se reparte sin nadie (ADR-133). */
+  firma(s: SucursalDto): string {
+    const u = s.firmaUsuario;
+    return u ? (u.empleado?.nombre ?? u.nombreCompleto?.trim() ?? u.email) : 'Cada jefe directo';
   }
 
   /** Borra una sucursal. El backend rechaza si tiene empleados o equipos. */
@@ -84,6 +100,7 @@ export class SucursalesConfig implements OnInit {
       nombre: v.nombre,
       timezone: v.timezone.trim() || null,
       color: v.color,
+      firmaUsuarioId: v.firmaUsuarioId,
     };
     const s = this.editando();
     try {

@@ -1,0 +1,46 @@
+<div class="fm">
+  <header class="fm-cab">
+    <div>
+      <h1>Para firmar</h1>
+      <p>
+        Imprime la asistencia del mes y haz que cada persona firme su hoja. Después firma tú y entrega las hojas a RR.HH.
+        @if (esRrhh()) {
+          Como RR.HH. ves todas las hojas: cada persona está en una sola.
+        }
+      </p>
+    </div>
+    <div class="fm-mes">
+      <button type="button" aria-label="Mes anterior" (click)="cambiarMes(-1)"><i class="pi pi-chevron-left"></i></button>
+      <strong>{{ mesTexto() }}</strong>
+      <button type="button" aria-label="Mes siguiente" [disabled]="esMesActual()" (click)="cambiarMes(1)"><i class="pi pi-chevron-right"></i></button>
+    </div>
+  </header>
+
+  @if (enCurso()) {
+    <p class="fm-aviso">{{ mesTexto() }} todavía no termina: la hoja sale hasta hoy.</p>
+  }
+
+  @if (cargando()) {
+    <p class="fm-vacio">Cargando…</p>
+  } @else {
+    @for (h of hojas(); track h.clave) {
+      <section class="fm-hoja">
+        <div class="fm-datos">
+          <h2>{{ h.titulo }}</h2>
+          <p class="fm-quien">Firma: {{ quien(h) }} · {{ h.personas.length }} {{ h.personas.length === 1 ? 'persona' : 'personas' }}</p>
+          <p class="fm-gente">
+            @for (p of h.personas; track p.empleadoId; let ultimo = $last) {
+              <span>{{ p.nombre }}</span>@if (!ultimo) {<span class="fm-sep">, </span>}
+            }
+          </p>
+        </div>
+        <div class="fm-botones">
+          <button type="button" class="fm-btn" (click)="resumen(h)"><i class="pi pi-print" aria-hidden="true"></i> Hoja resumen</button>
+          <button type="button" class="fm-btn" (click)="personas(h)"><i class="pi pi-copy" aria-hidden="true"></i> Hoja de cada persona</button>
+        </div>
+      </section>
+    } @empty {
+      <p class="fm-vacio">No tienes hojas para hacer firmar.</p>
+    }
+  }
+</div>

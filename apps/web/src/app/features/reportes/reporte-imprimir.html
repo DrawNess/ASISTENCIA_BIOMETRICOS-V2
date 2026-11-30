@@ -5,8 +5,11 @@
     <div>
       <h1>Reporte para imprimir</h1>
       <p class="text-gx-muted text-sm">
+        @if (hoja(); as h) {
+          {{ h.titulo }} ·
+        }
         {{ empleados().length }} personas · {{ fecha(desde()) }} al {{ fecha(hasta()) }}. Cada persona en su hoja oficio, con membrete y
-        las firmas del trabajador, del jefe de área y de RR.HH. Para guardar como PDF, elige "Guardar como PDF" en el destino de impresión.
+        las firmas del trabajador, {{ hoja() ? 'del ' + hoja()!.firmaComo.toLowerCase() : 'del jefe de área' }} y de RR.HH. Para guardar como PDF, elige "Guardar como PDF" en el destino de impresión.
       </p>
     </div>
     <p-button label="Imprimir / PDF" icon="pi pi-print" (onClick)="imprimir()" />
@@ -27,13 +30,17 @@
       <app-ficha-empleado [emp]="e" [desde]="desde()" [hasta]="hasta()" [editable]="false" [puedeEditarDatos]="false" />
       <footer class="fi-firmas">
         <div class="fi-firma"><b>Trabajador</b>{{ nombre(e.nombre) }}</div>
-        <div class="fi-firma"><b>Jefe de área</b>{{ e.area || 'Firma y sello' }}@if (e.area) { · Firma y sello}</div>
+        @if (hoja(); as h) {
+          <div class="fi-firma"><b>{{ h.firmaComo }}</b>{{ h.responsable?.nombre ?? '' }}{{ h.responsable ? ' · ' : '' }}Firma y sello</div>
+        } @else {
+          <div class="fi-firma"><b>Jefe de área</b>{{ e.area || 'Firma y sello' }}@if (e.area) { · Firma y sello}</div>
+        }
         <div class="fi-firma"><b>Recursos Humanos</b>Firma y sello</div>
       </footer>
     </div>
   } @empty {
     <div class="gx-card text-gx-muted py-12 text-center">
-      No hay empleados para las areas elegidas en ese periodo.
+      {{ hoja() ? 'No hay personas en esta hoja para ese período.' : 'No hay empleados para las areas elegidas en ese periodo.' }}
     </div>
   }
 }

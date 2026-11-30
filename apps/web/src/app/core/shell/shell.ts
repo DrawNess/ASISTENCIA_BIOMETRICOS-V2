@@ -29,6 +29,8 @@ interface NavItem {
   grupo: Grupo;
   /** Nombre corto para el riel angosto, donde el espacio es poco. */
   corto?: string;
+  /** Solo para quien imprime alguna hoja para firmar (ADR-133): lo dice la API, no un permiso. */
+  soloConFirmas?: boolean;
 }
 
 /** El menu se agrupa por para quien es cada cosa, no por modulo tecnico. */
@@ -92,6 +94,9 @@ const NAV_ITEMS: NavItem[] = [
     permiso: ['reportes.ver', 'reportes.equipo'],
     grupo: 'RR.HH.',
   },
+  // La asistencia del mes para que cada persona la firme (ADR-133): el responsable de cada
+  // sucursal, el jefe directo en LPZ y RR.HH.
+  { label: 'Para firmar', ruta: '/firmas', corto: 'Firmar', icon: 'documento', grupo: 'RR.HH.', soloConFirmas: true },
   { label: 'Empleados', ruta: '/empleados', icon: 'personas', permiso: 'empleados.gestionar', grupo: 'RR.HH.' },
   // Las marcas desde el celular las revisan el jefe (su gente) y RRHH (ADR-066)
   {
@@ -158,6 +163,8 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly puedeVerEquipo = computed(() => this.auth.tiene('reportes.ver') || this.auth.tiene('agenda.equipo') || this.auth.tiene('permisos.aprobar'));
   protected readonly veTodaLaEmpresa = computed(() => this.auth.tiene('reportes.ver'));
   protected readonly puedeConfigurar = computed(() => this.auth.tiene('configuracion.gestionar'));
+  /** Imprime alguna hoja para firmar (ADR-133): RR.HH. siempre, y el responsable de sucursal o el jefe directo si tiene gente. */
+  protected readonly conFirmas = signal(false);
 
   /** Agenda, Inicio y Configuracion (el organigrama es ancho) usan la pantalla completa. */
   private readonly rutaActual = signal(this.router.url);
@@ -205,6 +212,10 @@ export class Shell implements OnInit, OnDestroy {
     void this.marca.cargar();
     // Si la foto de perfil cambio (aqui, en la app o por RR.HH.), la miniatura del login se renueva.
     void sincronizarFotoCuenta(this.auth.usuario());
+    void this.api
+      .get<{ hojas: unknown[] }>('/reportes/firmas')
+      .then((r) => this.conFirmas.set(r.hojas.length > 0))
+      .catch(() => undefined);
     await this.refrescarBadges();
     this.timer = setInterval(() => void this.refrescarBadges(), 30_000);
   }
@@ -292,7 +303,9 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly grupos = computed(() => {
     const usuario = this.auth.usuario();
     if (!usuario) return [];
-    const visibles = NAV_ITEMS.filter((i) => !i.permiso || [i.permiso].flat().some((p) => this.auth.tiene(p)));
+    const visibles = NAV_ITEMS.filter(
+      (i) => (!i.permiso || [i.permiso].flat().some((p) => this.auth.tiene(p))) && (!i.soloConFirmas || this.conFirmas()),
+    );
     return GRUPOS.map((nombre) => ({
       nombre,
       items: visibles.filter((i) => i.grupo === nombre),

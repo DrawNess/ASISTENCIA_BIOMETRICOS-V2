@@ -15,6 +15,7 @@
         <th>Zona horaria</th>
         <th>Equipos</th>
         <th>Empleados</th>
+        <th>Imprime para firmar</th>
         <th></th>
       </tr>
     </ng-template>
@@ -31,6 +32,7 @@
         <td class="text-sm">{{ s.timezone || 'Hereda de la empresa' }}</td>
         <td>{{ s._count?.dispositivos ?? 0 }}</td>
         <td>{{ s._count?.empleados ?? 0 }}</td>
+        <td class="text-sm" [class.text-gx-muted]="!s.firmaUsuario">{{ firma(s) }}</td>
         <td class="text-right">
           <p-button label="Editar" size="small" [text]="true" (onClick)="editar(s)" />
           <p-button
@@ -66,6 +68,24 @@
     <label class="flex flex-col gap-1.5">
       <span class="text-gx-muted text-xs font-semibold">Zona horaria (opcional)</span>
       <input pInputText formControlName="timezone" placeholder="Hereda de la empresa (America/La_Paz)" />
+    </label>
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Imprime la asistencia para firmar</span>
+      <p-select
+        appendTo="body"
+        formControlName="firmaUsuarioId"
+        [options]="usuarios()"
+        optionLabel="etiqueta"
+        optionValue="id"
+        [filter]="true"
+        filterBy="etiqueta"
+        [showClear]="true"
+        placeholder="Cada jefe directo"
+      />
+      <span class="text-gx-muted text-xs">
+        Imprime cada mes la asistencia de todos los que marcan en esta sucursal y la hace firmar. Sin nadie, cada persona la firma con
+        su jefe directo del organigrama.
+      </span>
     </label>
     <div class="flex flex-col gap-1.5">
       <span class="text-gx-muted text-xs font-semibold">Color (graficas comparativas)</span>
