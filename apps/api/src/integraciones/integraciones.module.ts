@@ -11,6 +11,8 @@ import { ErpDiarioService } from './erp-diario.service';
 import { ErpAjustesService } from './erp-ajustes.service';
 import { ErpAsuetosService } from './erp-asuetos.service';
 import { ErpToleranciasService } from './erp-tolerancias.service';
+import { ErpCorreccionesService } from './erp-correcciones.service';
+import { HorasExtraModule } from '../horas-extra/horas-extra.module';
 import { ErpColectivasService } from './erp-colectivas.service';
 import { ErpDocumentosService } from './erp-documentos.service';
 import { VacacionesModule } from '../vacaciones/vacaciones.module';
@@ -33,9 +35,9 @@ import { IntegracionesService } from './integraciones.service';
  * app y las rutas de /integracion (ADR-118).
  */
 @Module({
-  imports: [AuthModule, ConfigModule, ErpModule, ReportesModule, VacacionesModule, PermisosModule, AdelantosModule, MovilModule],
+  imports: [AuthModule, ConfigModule, ErpModule, ReportesModule, VacacionesModule, PermisosModule, AdelantosModule, MovilModule, HorasExtraModule],
   controllers: [IntegracionesController, LlavesController, LecturaController],
-  providers: [IntegracionesService, LlavesService, LlaveGuard, ErpAsistenciaService, ErpDiarioService, ErpAjustesService, ErpAsuetosService, ErpToleranciasService, ErpColectivasService,
+  providers: [IntegracionesService, LlavesService, LlaveGuard, ErpAsistenciaService, ErpDiarioService, ErpAjustesService, ErpAsuetosService, ErpToleranciasService, ErpCorreccionesService, ErpColectivasService,
     ErpDocumentosService, ErpPermisosService, ErpVacacionesService, ErpControlService, ErpRealinearService],
 })
 export class IntegracionesModule {}

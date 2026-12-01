@@ -22,17 +22,20 @@ import {
   type ReglasDia,
   type ResumenPeriodo,
   type ToleranciaDia,
+  type CorreccionErp,
+  ROL_DE_LUGAR,
   type RolEvento,
   type TramoExtra,
   type VentanaPermiso,
   MOTOR_VERSION,
 } from '@asistencia/domain';
-import type { HorarioSemanal, HorarioSemanalDia, Turno, TurnoBloque } from '@asistencia/db';
+import type { HorarioSemanal, HorarioSemanalDia, Prisma, Turno, TurnoBloque } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { PERMISO_VALE } from '../permisos/permiso-vale';
 import { ajustesVigentes, leerAjusteMotor } from '../integraciones/ajustes-copia';
 import { asuetosVigentes, type AsuetosVigentes } from '../integraciones/asuetos-copia';
 import { toleranciasDiaDelErp } from '../integraciones/tolerancias-copia';
+import { correccionesVigentes } from '../integraciones/correcciones-copia';
 
 type TurnoConBloques = Turno & { bloques: TurnoBloque[] };
 type HorarioCompleto = HorarioSemanal & {
@@ -50,10 +53,16 @@ interface MarcaMut {
   eleccion: { rol: RolEvento | 'extra'; porId: number; por: string | null; en: Date } | null;
   /** Si vino de la app del celular (ADR-066): su respaldo y si falta revisarla. */
   movil: { id: number; estado: EstadoCelularMarca } | null;
+  /** La marca manual: su motivo, quien la puso y cuando (ADR-136, para `origenes`). */
+  motivo: string | null;
+  por: string | null;
+  recibida: Date;
+  /** La hora que puso RR.HH. en el ERP en ese lugar (ADR-136): una marca que no existe en el reloj. */
+  erp?: CorreccionErp;
 }
 
 type EstadoCelularMarca = 'por_revisar' | 'aceptada' | 'rechazada';
-type OrigenMarca = 'biometrico' | 'manual' | 'movil';
+type OrigenMarca = 'biometrico' | 'manual' | 'movil' | 'erp';
 
 /** Una marca del dia con lo que es (ADR-132). */
 export interface MarcaDelDia {
@@ -147,6 +156,26 @@ export interface DiaReporte {
    * null = todo el dia sin atrasos. Faltar sigue siendo falta.
    */
   tolerancia: { id: number | string; origen: 'app' | 'erp'; motivo: string; minutos: number | null } | null;
+  /**
+   * De donde sale cada lugar del horario (ADR-136): el reloj, el celular, una marca manual,
+   * lo que acomodo RR.HH. en la app o lo que corrigio en el ERP. `extra`: las horas extra
+   * aprobadas del dia y de donde salieron. El ERP lo muestra en su Control diario.
+   */
+  origenes: Record<string, OrigenLugar | null>;
+  /** La version de las correcciones del ERP que la app ya aplico: el ERP no las vuelve a poner encima. */
+  ajustesErp: string | null;
+  /** La persona pidio que le arreglen el dia y RR.HH. todavia no lo resolvio. */
+  rectificacionPendiente: boolean;
+}
+
+export interface OrigenLugar {
+  origen: 'reloj' | 'celular' | 'manual' | 'acomodada' | 'erp' | 'rrhh' | 'pedido' | 'fuera_horario';
+  hora?: string | null;
+  horas?: number;
+  motivo: string | null;
+  por: string | null;
+  en: string | null;
+  erpId?: string;
 }
 
 export interface AsuetoDelDia {
@@ -374,7 +403,7 @@ export class ReportesService {
   ): Promise<EmpleadoReporte[]> {
     const db = this.prisma.client;
 
-    const [empleados, horarios, patrones, defaultHorario, reglas, feriados, permisos, erp, motor, asuetos, toleranciasApp, toleranciasErp] =
+    const [empleados, horarios, patrones, defaultHorario, reglas, feriados, permisos, erp, motor, asuetos, toleranciasApp, toleranciasErp, correcciones, extrasAprobadas] =
       await Promise.all([
         db.empleado.findMany({
           where: {
@@ -456,7 +485,28 @@ export class ReportesService {
           })
           .then((l) => l.map((t) => ({ ...t, origen: 'app' as const, desde: isoFecha(t.desde), hasta: isoFecha(t.hasta) }))),
         toleranciasDiaDelErp(this.prisma, empresaId),
+        // Las correcciones de marca de RR.HH. en el ERP (ADR-136).
+        correccionesVigentes(this.prisma, empresaId),
+        // Las horas extra aprobadas, para decir de donde salieron (`origenes.extra`).
+        db.horaExtra.findMany({
+          where: { empresaId, estado: 'aprobada', fecha: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${hasta}T00:00:00Z`) } },
+          select: { empleadoId: true, fecha: true, origen: true, horasAprobadas: true, horasPedidas: true, motivo: true, resueltoEn: true, resueltoPor: { select: { nombreCompleto: true, email: true } } },
+          orderBy: { id: 'desc' },
+        }),
       ]);
+    // Las correcciones del ERP por persona y dia (las de marca; las horas extra ya son `hora_extra`).
+    const correccionesDe = new Map<string, CorreccionErp[]>();
+    for (const c of correcciones?.lista ?? []) {
+      if (c.lugar === 'extra') continue;
+      const k = `${c.empleado ?? `app-${c.empleadoApp}`}|${c.fecha}`;
+      correccionesDe.set(k, [...(correccionesDe.get(k) ?? []), c]);
+    }
+    const extraDe = new Map<string, (typeof extrasAprobadas)[number]>();
+    for (const h of extrasAprobadas) {
+      const k = `${h.empleadoId}|${isoFecha(h.fecha)}`;
+      if (!extraDe.has(k)) extraDe.set(k, h);
+    }
+    let virtualId = 0;
 
     // Las del ERP (ADR-134) vienen con los codigos de las personas: a la ficha de la app. Sin
     // personas, unidades ni areas es toda la empresa; con unidades o areas y sin personas, nadie.
@@ -505,6 +555,9 @@ export class ReportesService {
         status: true,
         movil: { select: { id: true, estado: true } },
         eleccion: { select: { rol: true, porId: true, en: true, por: { select: { nombreCompleto: true, email: true } } } },
+        motivo: true,
+        recibida: true,
+        creadoPor: { select: { nombreCompleto: true, email: true } },
       },
       orderBy: { punchLocal: 'asc' },
     });
@@ -519,6 +572,9 @@ export class ReportesService {
         status: m.status,
         consumida: false,
         movil: m.movil,
+        motivo: m.motivo,
+        por: m.creadoPor ? m.creadoPor.nombreCompleto || m.creadoPor.email : null,
+        recibida: m.recibida,
         eleccion: m.eleccion
           ? { rol: m.eleccion.rol as RolEvento | 'extra', porId: m.eleccion.porId, por: m.eleccion.por.nombreCompleto || m.eleccion.por.email, en: m.eleccion.en }
           : null,
@@ -635,7 +691,7 @@ export class ReportesService {
         }
         if (nuevas) reglasDia.salidaTardia = true;
 
-        const calc = calcularDia({
+        const entradaCalculo = {
           eventos,
           ...(parcial || asuetoParcial ? { eventosSinPermiso: eventosTurno } : {}),
           laborable: turno !== null && !asuetoCompleto && !(ventanaAsueto && !asuetoParcial),
@@ -643,16 +699,60 @@ export class ReportesService {
           permiso: conPermiso,
           recargo: feriadoInfo?.recargo ?? 1,
           exento,
-          marcas: marcasDia,
           reglas: reglasDia,
-        });
-        const enOrden = marcasDelDia(calc.eventos, tomadas);
+        };
+        // Las correcciones de RR.HH. en el ERP (ADR-136): la hora que pusieron alla reemplaza la
+        // marca de ese lugar, salvo que en la app se haya acomodado ese lugar despues.
+        let marcasCalculo = marcasDia;
+        let tomadasCalculo = tomadas;
+        const delErp = [
+          ...(emp.erpVinculo?.erpEmpleado ? (correccionesDe.get(`${emp.erpVinculo.erpEmpleado}|${fecha}`) ?? []) : []),
+          ...(correccionesDe.get(`app-${emp.id}|${fecha}`) ?? []),
+        ];
+        if (delErp.length && eventos.length) {
+          const previo = calcularDia({ ...entradaCalculo, marcas: marcasDia });
+          const minDe = (t: { m: MarcaMut; diaOffset: number }) => horaAMin(t.m.punchLocal.toISOString().slice(11, 19)) + t.diaOffset * 1440;
+          const fuera = new Set<number>();
+          const virtuales: Array<{ m: MarcaMut; diaOffset: number }> = [];
+          for (const c of delErp) {
+            const rol = ROL_DE_LUGAR[c.lugar as Exclude<typeof c.lugar, 'extra'>];
+            const evs = previo.eventos.filter((e) => e.rol === rol);
+            const ocupa = rol === 'salida_jornada' ? evs[evs.length - 1] : evs[0];
+            const idx = ocupa?.marcaMin != null ? tomadas.findIndex((t, i) => !fuera.has(i) && minDe(t) === ocupa.marcaMin) : -1;
+            const app = idx >= 0 ? tomadas[idx]!.m : null;
+            const enApp = app?.eleccion && app.eleccion.rol === rol ? app.eleccion.en.getTime() : app?.origen === 'manual' ? app.recibida.getTime() : null;
+            if (enApp !== null && enApp > Date.parse(c.en)) continue;
+            if (idx >= 0) fuera.add(idx);
+            virtuales.push({
+              m: {
+                id: -++virtualId,
+                origen: 'erp',
+                punchLocal: new Date(`${fecha}T${c.hora}:00Z`),
+                status: null,
+                consumida: true,
+                eleccion: { rol, porId: 0, por: c.por, en: new Date(Date.parse(c.en)) },
+                movil: null,
+                motivo: [c.motivo, c.nota].filter(Boolean).join(' · ') || null,
+                por: c.por,
+                recibida: new Date(Date.parse(c.en)),
+                erp: c,
+              },
+              diaOffset: 0,
+            });
+          }
+          if (virtuales.length) {
+            tomadasCalculo = [...tomadas.filter((_, i) => !fuera.has(i)), ...virtuales];
+            marcasCalculo = [...marcasDia.filter((_, i) => !fuera.has(i)), ...virtuales.map((v) => ({ hora: v.m.punchLocal.toISOString().slice(11, 19), rol: v.m.eleccion!.rol }))];
+          }
+        }
+        const calc = calcularDia({ ...entradaCalculo, marcas: marcasCalculo });
+        const enOrden = marcasDelDia(calc.eventos, tomadasCalculo);
         const salidaHorario = [...eventosTurno].reverse().find((e) => e.rol === 'salida_jornada');
         // Sin horario ese dia (descanso, feriado, permiso o asueto del dia entero), todo lo trabajado es extra.
         // Los tramos se leen en cualquier fecha (ADR-136): asi RR.HH. registra las horas extra de
         // dias de antes del 28/11. Que se avise y se decida por marca sigue rigiendo desde el 28/11.
         const tramos = tramosExtraDeHoras(enOrden, calc.laborable && salidaHorario ? minutosAHora(salidaHorario.esperadoMin) : null);
-        const salidaElegida = tomadas.find(
+        const salidaElegida = tomadasCalculo.find(
           (t) => t.m.eleccion?.rol === 'salida_jornada' && enOrden.some((x) => x.marcacionId === t.m.id && x.rol === 'salida_jornada'),
         );
         const horasPermiso = parcial && ventana ? minutosCubiertos(bloques, ventana) / 60 : 0;
@@ -720,6 +820,9 @@ export class ReportesService {
           asueto: asueto
             ? { id: asueto.id, nombre: asueto.nombre, detalle: asueto.detalle, diaCompleto: asueto.diaCompleto, horaDesde: asueto.horaDesde, horaHasta: asueto.horaHasta }
             : null,
+          origenes: origenesDelDia(enOrden, tomadasCalculo, extraDe.get(`${emp.id}|${fecha}`) ?? null),
+          ajustesErp: correcciones?.version ?? null,
+          rectificacionPendiente: false,
           tolerancia: toleranciaDia
             ? { id: toleranciaDia.id, origen: toleranciaDia.origen ?? 'app', motivo: toleranciaDia.motivo, minutos: toleranciaDia.minutos }
             : null,
@@ -969,6 +1072,56 @@ function aportePermiso(
  * Las marcas que tomo un dia, en orden, con el evento que ocupa cada una (ADR-132):
  * la que el motor puso en la entrada, el almuerzo o la salida; las demas, extra.
  */
+/** El nombre de cada lugar del horario en `origenes` (ADR-136); el segundo almuerzo, con _2. */
+const LUGAR_DE_ROL: Record<string, string> = {
+  entrada_jornada: 'entrada',
+  salida_descanso: 'salida_almuerzo',
+  entrada_descanso: 'entrada_almuerzo',
+  salida_jornada: 'salida',
+};
+
+/** De donde sale cada lugar del horario y las horas extra del dia (ADR-136). */
+function origenesDelDia(
+  enOrden: MarcaDelDia[],
+  tomadas: Array<{ m: MarcaMut; diaOffset: number }>,
+  extra: {
+    origen: string;
+    horasAprobadas: Prisma.Decimal | null;
+    horasPedidas: Prisma.Decimal;
+    motivo: string;
+    resueltoEn: Date | null;
+    resueltoPor: { nombreCompleto: string | null; email: string } | null;
+  } | null,
+): Record<string, OrigenLugar | null> {
+  const out: Record<string, OrigenLugar | null> = { entrada: null, salida_almuerzo: null, entrada_almuerzo: null, salida: null };
+  const cuenta: Record<string, number> = {};
+  const porId = new Map(tomadas.map((t) => [t.m.id, t.m]));
+  for (const x of enOrden) {
+    const base = x.rol ? LUGAR_DE_ROL[x.rol] : undefined;
+    if (!base) continue;
+    const k = (cuenta[base] = (cuenta[base] ?? 0) + 1);
+    const m = porId.get(x.marcacionId);
+    if (!m) continue;
+    const hora = x.hora;
+    let o: OrigenLugar;
+    if (m.erp) o = { origen: 'erp', hora, motivo: m.motivo, por: m.por, en: m.erp.en, erpId: m.erp.id };
+    else if (m.eleccion && m.eleccion.rol === x.rol) o = { origen: 'acomodada', hora, motivo: null, por: m.eleccion.por, en: m.eleccion.en.toISOString() };
+    else if (m.origen === 'manual') o = { origen: 'manual', hora, motivo: m.motivo, por: m.por, en: m.recibida.toISOString() };
+    else o = { origen: m.origen === 'movil' ? 'celular' : 'reloj', hora, motivo: null, por: null, en: null };
+    out[k === 1 ? base : `${base}_${k}`] = o;
+  }
+  out['extra'] = extra
+    ? {
+        origen: (['erp', 'rrhh', 'pedido', 'fuera_horario'].includes(extra.origen) ? extra.origen : 'pedido') as OrigenLugar['origen'],
+        horas: Number(extra.horasAprobadas ?? extra.horasPedidas),
+        motivo: extra.motivo,
+        por: extra.resueltoPor ? extra.resueltoPor.nombreCompleto || extra.resueltoPor.email : null,
+        en: extra.resueltoEn?.toISOString() ?? null,
+      }
+    : null;
+  return out;
+}
+
 function marcasDelDia(
   eventos: Array<{ rol: string; marcaMin: number | null }>,
   tomadas: Array<{ m: MarcaMut; diaOffset: number }>,

@@ -6531,3 +6531,21 @@ Tolerancias del ERP». Contrato acordado con la sesión ERP:
   `hora_extra` aprobada con `origen: 'rrhh'`, visible para la persona y en la planilla del mes. Un día
   que la persona pidió y espera se resuelve en la bandeja; lo decidido antes se reemplaza.
   `GET/POST /horas-extra/registro`. Al ERP (E6) cada línea lleva `origin`.
+- **Correcciones en los dos lados (hecho el mismo día, probado con la sesión ERP en 8083 ↔ gemmatex-dev
+  con una persona de prueba, ya borrada):**
+  - La app lee `gemmatex_inventory.rrhh.attendance_adjustments.integration_attendance_adjustments`
+    (`known_version`) cada 5 minutos con la integración prendida: la corrección vigente de cada persona,
+    día y lugar (`entrada | salida_almuerzo | entrada_almuerzo | salida | extra`). Copia entera en
+    `integracion.erpnext.correcciones`; auditoría `integracion.correcciones_erp`.
+  - En el cálculo, la hora del ERP reemplaza la marca que ocupaba ese lugar (que deja de contar),
+    **salvo que en la app se haya acomodado ese lugar o cargado esa marca manual después** de la
+    corrección del ERP: gana la más reciente.
+  - Las horas extra corregidas en el ERP pasan a `hora_extra` aprobada con origen `erp` y van al E6;
+    si en la app se registró ese día después, gana la app; con 0 h queda rechazada; la que el ERP anula
+    se cancela.
+  - Cada día de `/reportes` (y de `/integracion/reportes`, que lee el ERP) lleva `origenes` (de dónde
+    sale cada lugar: reloj, celular, manual, acomodada, erp; y `extra`), `ajustesErp` (la versión
+    aplicada: con ella el ERP deja de poner sus correcciones encima y solo muestra) y
+    `rectificacionPendiente`. En Acomodar, el lugar corregido en el ERP lo dice.
+  - Del lado del ERP (sesión ERP): «Anular» con motivo, sin corregir en meses con boleta confirmada,
+    «Entrada almuerzo», horas extra sin tope (0 a 16 h).

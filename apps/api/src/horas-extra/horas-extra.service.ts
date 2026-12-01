@@ -19,6 +19,7 @@ import {
   type EstadoHoraExtra,
   type ReglasHorasExtra,
   type TipoDiaExtra,
+  type CorreccionErp,
 } from '@asistencia/domain';
 import type { Prisma } from '@asistencia/db';
 import { PrismaService } from '../prisma/prisma.service';
@@ -114,7 +115,7 @@ export interface HoraExtraDto {
   resueltoEn: string | null;
   creado: string;
   /** 'fuera_horario': marcas del celular fuera del horario que decidio RR.HH. sin que la persona pidiera (ADR-107). */
-  origen: 'pedido' | 'fuera_horario' | 'rrhh';
+  origen: 'pedido' | 'fuera_horario' | 'rrhh' | 'erp';
   /** Pedida y todavia sin la autorizacion del jefe de area (2026-10-20). */
   esperaJefe: boolean;
   aprobadaJefePor: string | null;
@@ -142,7 +143,7 @@ export interface DiaFueraHorarioDto {
     marcacionId: number | null;
     hora: string;
     fuera: boolean;
-    origen: 'biometrico' | 'manual' | 'movil';
+    origen: 'biometrico' | 'manual' | 'movil' | 'erp';
     estado: 'por_revisar' | 'aceptada' | 'rechazada';
     comentario: string | null;
   }>;
@@ -930,6 +931,91 @@ export class HorasExtraService {
     return { registradas: ids.length };
   }
 
+  /**
+   * Las horas extra que RR.HH. corrigio en el ERP (ADR-136, lugar 'extra' de sus correcciones):
+   * quedan como `hora_extra` aprobada con origen 'erp' y van a la planilla. Si en la app se
+   * registro o decidio ese dia despues, gana la app. 0 horas: no cuenta. La que el ERP deja
+   * de mandar (anulada) se cancela. Devuelve cuantas cambio.
+   */
+  async sincronizarExtrasErp(empresaId: number, lista: CorreccionErp[]): Promise<number> {
+    const db = this.prisma.client;
+    const extras = lista.filter((c) => c.lugar === 'extra');
+    const codigos = [...new Set(extras.flatMap((c) => (c.empleado ? [c.empleado] : [])))];
+    const vinculos = codigos.length
+      ? await db.erpVinculo.findMany({ where: { empresaId, erpEmpleado: { in: codigos } }, select: { erpEmpleado: true, empleadoId: true } })
+      : [];
+    const idDe = new Map(vinculos.map((v) => [v.erpEmpleado, v.empleadoId]));
+    const admin = await db.usuario.findFirst({ where: { empresaId, rol: 'admin', activo: true }, orderBy: { id: 'asc' }, select: { id: true } });
+    if (!admin) return 0;
+    let cambios = 0;
+    const vigentes = new Set<string>();
+    for (const c of extras) {
+      const empleadoId = c.empleado ? idDe.get(c.empleado) : c.empleadoApp;
+      if (!empleadoId) continue;
+      vigentes.add(`${empleadoId}|${c.fecha}`);
+      const fecha = new Date(`${c.fecha}T00:00:00Z`);
+      const delDia = await db.horaExtra.findMany({ where: { empresaId, empleadoId, fecha }, orderBy: { id: 'desc' } });
+      const enErp = Date.parse(c.en);
+      const propia = delDia.find((f) => f.origen === 'erp') ?? null;
+      // Lo que se registro o decidio en la app despues de la correccion del ERP gana.
+      const despuesEnApp = delDia.find((f) => f.origen !== 'erp' && f.resueltoEn && f.resueltoEn.getTime() > enErp && f.estado === 'aprobada');
+      if (despuesEnApp) continue;
+      const pendiente = delDia.find((f) => f.origen === 'pedido' && (f.estado === 'solicitada' || f.estado === 'aprobada_jefe'));
+      if (pendiente) continue; // la persona pidio y espera: se resuelve en la bandeja
+      const previa = propia ?? delDia.find((f) => this.vigente(f)) ?? null;
+      const motivo = `Corregida en el ERP${c.por ? ` por ${c.por}` : ''}${c.motivo ? `: ${c.motivo}` : ''}`;
+      const horas = Math.round((c.horas ?? 0) * 100) / 100;
+      if (previa && previa.origen === 'erp' && Number(previa.horasAprobadas ?? 0) === horas && previa.estado === (horas > 0 ? 'aprobada' : 'rechazada')) continue;
+      if (!(horas > 0) && !previa) continue;
+      const reglas = await this.reglas(empresaId, c.fecha);
+      const reporte = await this.reportes.construir(empresaId, c.fecha, c.fecha, { empleadoId, incluirInactivos: true });
+      const d = reporte[0]?.dias[0];
+      if (!d) continue;
+      const tipo = tipoDiaExtra({ laborable: d.laborable, feriado: d.feriadoNombre !== null });
+      const factor = factorPago(tipo, reglas, (await this.recargosFeriado(empresaId, c.fecha, c.fecha)).get(c.fecha), c.fecha);
+      const sueldo = await this.sueldoDe(empresaId, empleadoId);
+      const datos = {
+        tipo,
+        factor,
+        horasMarcadas: d.horasTramosExtra,
+        horasPedidas: horas,
+        horasAprobadas: horas > 0 ? horas : null,
+        motivo: c.nota ? `${motivo} (${c.nota})` : motivo,
+        nota: null,
+        estado: (horas > 0 ? 'aprobada' : 'rechazada') as EstadoHoraExtra,
+        rechazoMotivo: horas > 0 ? null : 'Corregida a 0 en el ERP',
+        sueldoBase: sueldo,
+        montoEstimado: horas > 0 && sueldo ? montoHorasExtra(sueldo, horas, factor, reglas) : null,
+        origen: 'erp',
+        resueltoPorId: admin.id,
+        resueltoEn: new Date(enErp),
+      };
+      const r = previa
+        ? await db.horaExtra.update({ where: { id: previa.id }, data: datos })
+        : await db.horaExtra.create({ data: { ...datos, empresaId, empleadoId, fecha, solicitadoPorId: admin.id } });
+      await db.auditoria.create({
+        data: {
+          empresaId,
+          usuarioId: null,
+          accion: 'horas_extra.correccion_erp',
+          entidad: 'hora_extra',
+          entidadId: String(r.id),
+          despues: { empleadoId, fecha: c.fecha, horas, erpId: c.id, por: c.por },
+        },
+      });
+      cambios++;
+    }
+    // Las del ERP que ya no vienen (anuladas alla) dejan de valer.
+    const viejas = await db.horaExtra.findMany({ where: { empresaId, origen: 'erp', estado: 'aprobada' }, select: { id: true, empleadoId: true, fecha: true } });
+    for (const v of viejas) {
+      if (vigentes.has(`${v.empleadoId}|${ISO(v.fecha)}`)) continue;
+      await db.horaExtra.update({ where: { id: v.id }, data: { estado: 'cancelada', rechazoMotivo: 'La corrección se anuló en el ERP' } });
+      await db.auditoria.create({ data: { empresaId, usuarioId: null, accion: 'horas_extra.correccion_erp_anulada', entidad: 'hora_extra', entidadId: String(v.id) } });
+      cambios++;
+    }
+    return cambios;
+  }
+
   // ---------- aviso al jefe directo de cada marca fuera del horario (ADR-132) ----------
 
   /**
@@ -1111,7 +1197,7 @@ export class HorasExtraService {
       resueltoPor: f.resueltoPor ? f.resueltoPor.nombreCompleto || f.resueltoPor.email : null,
       resueltoEn: f.resueltoEn?.toISOString() ?? null,
       creado: f.creado.toISOString(),
-      origen: f.origen === 'fuera_horario' || f.origen === 'rrhh' ? f.origen : 'pedido',
+      origen: f.origen === 'fuera_horario' || f.origen === 'rrhh' || f.origen === 'erp' ? f.origen : 'pedido',
       esperaJefe,
       aprobadaJefePor: f.aprobadaJefePor ? f.aprobadaJefePor.nombreCompleto || f.aprobadaJefePor.email : null,
       aprobadaJefeEn: f.aprobadaJefeEn?.toISOString() ?? null,

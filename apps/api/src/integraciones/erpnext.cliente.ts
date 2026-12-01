@@ -883,6 +883,26 @@ export class ErpnextCliente {
   }
 
   /**
+   * Las correcciones de marca de RR.HH. en el ERP (ADR-136, `Gemmatex Attendance Adjustment`):
+   * la vigente de cada persona, dia y lugar. Con la version que la app ya tiene, el ERP
+   * responde `unchanged`. null si ese ERP no tiene el metodo.
+   */
+  async correccionesAsistencia(versionConocida: string | null): Promise<Record<string, unknown> | null> {
+    try {
+      const r = await this.pedir<{ message: Record<string, unknown> | null }>(
+        '/api/method/gemmatex_inventory.rrhh.attendance_adjustments.integration_attendance_adjustments',
+        versionConocida ? { known_version: versionConocida } : undefined,
+        undefined,
+        ESPERA_TANDA_MS,
+      );
+      return r.message ?? {};
+    } catch (e) {
+      if (sinMetodo(e)) return null;
+      throw e;
+    }
+  }
+
+  /**
    * Los dias con tolerancia que pone RR.HH. en el ERP (ADR-134, RRHH → Configuracion →
    * Tolerancias): todos los que no estan anulados, tambien los pasados. Con la version que
    * la app ya tiene, el ERP responde `unchanged`. null si ese ERP no tiene el metodo.

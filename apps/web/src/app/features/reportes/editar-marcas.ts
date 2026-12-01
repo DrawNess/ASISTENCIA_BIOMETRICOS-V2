@@ -99,6 +99,18 @@ export class EditarMarcas {
     return x.rol ? this.labelRol(x.rol) + (x.elegida ? ' (elegida)' : '') : 'Marca extra';
   }
 
+  /** Si ese lugar lo corrigió RR.HH. en el ERP (ADR-136): "14:00 · corregida en el ERP por …". */
+  deErp(i: number): string | null {
+    const f = this.filas()[i];
+    if (!f) return null;
+    const base = ({ entrada_jornada: 'entrada', salida_descanso: 'salida_almuerzo', entrada_descanso: 'entrada_almuerzo', salida_jornada: 'salida' } as Record<string, string>)[f.rol];
+    if (!base) return null;
+    const n = this.filas().slice(0, i + 1).filter((x) => x.rol === f.rol).length;
+    const o = this.dia()?.origenes?.[n === 1 ? base : `${base}_${n}`];
+    if (o?.origen !== 'erp') return null;
+    return `${(o.hora ?? '').slice(0, 5)} · corregida en el ERP${o.por ? ` por ${o.por}` : ''}${o.motivo ? ` · ${o.motivo}` : ''}`;
+  }
+
   /** "08:51 · reloj", "21:34 · celular", "14:00 · manual". */
   textoMarca(m: MarcaDia): string {
     const de = m.origen === 'movil' ? 'celular' : m.origen === 'manual' ? 'manual' : 'reloj';

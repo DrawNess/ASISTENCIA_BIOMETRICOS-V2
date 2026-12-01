@@ -87,6 +87,12 @@ const FORMA_REPORTE = {
       tramosExtra: { desde: true, hasta: true, horas: true },
       horasTramosExtra: true,
       tramoAbierto: true,
+      // De donde sale cada lugar y las horas extra, y las correcciones del ERP ya aplicadas (ADR-136).
+      origenes: true,
+      ajustesErp: true,
+      rectificacionPendiente: true,
+      // La tolerancia de un dia que rigio (ADR-134).
+      tolerancia: { id: true, origen: true, motivo: true, minutos: true },
     },
   },
 } as const satisfies FormaLectura;

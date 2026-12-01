@@ -15,3 +15,4 @@ export * from './erp-asuetos';
 export * from './erp-colectivas';
 export * from './erp-canal-personas';
 export * from './erp-tolerancias';
+export * from './erp-correcciones';

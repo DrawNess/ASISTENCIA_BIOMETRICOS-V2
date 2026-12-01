@@ -120,10 +120,12 @@ export interface DiaReporteDto {
     marcacionId: number;
     hora: string;
     diaOffset: number;
-    origen: 'biometrico' | 'manual' | 'movil';
+    origen: 'biometrico' | 'manual' | 'movil' | 'erp';
     rol: string | null;
     elegida: boolean;
   }>;
+  /** De dónde sale cada lugar del horario y las horas extra del día (ADR-136). */
+  origenes?: Record<string, { origen: string; hora?: string | null; horas?: number; motivo: string | null; por: string | null; en: string | null; erpId?: string } | null>;
   marcasExtra?: Array<{ marcacionId: number; hora: string; origen: string }>;
   /** La salida que eligió RR.HH. (ADR-132). */
   salidaElegida?: { marcacionId: number; hora: string; porId: number; por: string | null; en: string } | null;
