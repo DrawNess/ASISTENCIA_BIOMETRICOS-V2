@@ -1,0 +1,210 @@
+/* Editar marcas de un dia (ADR-136): primero acomodar, despues como queda y las marcas. */
+:host {
+  --em-borde: var(--gx-border-soft, #eae8e3);
+  --em-gris: var(--gx-muted, #6e6d73);
+  --em-azul: #0b4db5;
+  --em-verde: #1e6b3a;
+  --em-naranja: #8a3b00;
+}
+.em-sub {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--em-gris);
+}
+.em-bloque {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--em-borde);
+  border-radius: 12px;
+}
+.em-titulo {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--em-gris);
+}
+.em-filas {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.em-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 9.5rem) 3.2rem minmax(0, 1fr) minmax(0, 7.5rem);
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+}
+.em-tarde {
+  padding-top: 6px;
+  border-top: 1px dashed var(--em-borde);
+}
+.em-tarde + .em-tarde {
+  padding-top: 0;
+  border-top: 0;
+}
+.em-lugar {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.em-lugar span {
+  font-size: 11px;
+  color: var(--em-gris);
+}
+.em-hora {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--em-gris);
+}
+.em-select {
+  min-width: 0;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--em-borde);
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 14px;
+}
+.em-estado {
+  font-size: 12px;
+  font-weight: 700;
+}
+.em-estado[data-tono='verde'] {
+  color: var(--em-verde);
+}
+.em-estado[data-tono='naranja'] {
+  color: var(--em-naranja);
+}
+.em-estado[data-tono='azul'] {
+  color: var(--em-azul);
+}
+.em-estado[data-tono='gris'] {
+  color: var(--em-gris);
+}
+.em-lnk {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--em-azul);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.em-agregar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 2px 0 4px;
+}
+.em-input {
+  flex: 1 1 10rem;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--em-borde);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 14px;
+}
+.em-input-hora {
+  flex: 0 0 5.5rem;
+}
+.em-erp {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: #7a5600;
+}
+.em-pie {
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+.em-aviso {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--em-naranja);
+}
+.em-botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+.em-resumen {
+  font-size: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.em-gris {
+  color: var(--em-gris);
+}
+.em-naranja {
+  color: var(--em-naranja);
+}
+.em-marcas {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.em-marca {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.em-marca-datos {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.em-marca-hora {
+  font-family: ui-monospace, monospace;
+  font-weight: 800;
+}
+.em-marca-de {
+  font-size: 12px;
+  color: var(--em-gris);
+}
+.em-foto {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--em-azul);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.em-foto img {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.em-suelta {
+  margin-top: 10px;
+  font-size: 13px;
+}
+.em-suelta summary {
+  cursor: pointer;
+  color: var(--em-azul);
+  font-weight: 700;
+}
+@media (max-width: 560px) {
+  .em-fila {
+    grid-template-columns: minmax(0, 1fr) 3rem;
+  }
+  .em-select {
+    grid-column: 1 / -1;
+  }
+}
