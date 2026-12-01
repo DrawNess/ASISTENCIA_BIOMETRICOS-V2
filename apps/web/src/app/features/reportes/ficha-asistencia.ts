@@ -297,6 +297,12 @@ export class FichaAsistencia {
     else if (dia.asueto) nota = dia.asueto.diaCompleto ? `Asueto trabajado · ${dia.asueto.detalle ?? dia.asueto.nombre}` : `Asueto de ${dia.asueto.horaDesde} a ${dia.asueto.horaHasta} · ${dia.asueto.detalle ?? dia.asueto.nombre}`;
     else if (!dia.laborable) nota = 'Día libre trabajado';
     else if (dia.horasTrabajadas === 0 && dia.asignaciones.length) nota = 'Marcas incompletas';
+    // La tolerancia de un dia que puso RR.HH. (ADR-134): se dice por que el atraso es menor.
+    const t = dia.tolerancia;
+    if (t && conMarcas && dia.laborable) {
+      const tol = `Tolerancia ${t.minutos === null ? 'de todo el día' : `de ${t.minutos} min`} · ${t.motivo}`;
+      nota = nota ? `${nota} · ${tol}` : tol;
+    }
 
     const celdas: Record<string, Celda | null> = {};
     for (const rol of this.ROLES) {
