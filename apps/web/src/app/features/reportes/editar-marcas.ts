@@ -61,8 +61,8 @@ export class EditarMarcas {
   readonly dia = input<DiaReporteDto | null>(null);
   readonly cambio = output<void>();
 
-  /** Elegir qué es una marca rige desde el 28/11 (ADR-132). */
-  readonly puedeElegir = computed(() => this.fecha() >= MARCAS_EXTRA_DESDE);
+  /** RR.HH. elige qué es una marca en cualquier fecha (ADR-132, desde el 01/12 también antes del 28/11). */
+  readonly puedeElegir = computed(() => !!this.fecha());
 
   readonly marcas = signal<MarcaDia[]>([]);
   readonly hora = signal('');
@@ -176,9 +176,6 @@ export class EditarMarcas {
     }
   }
 }
-
-/** Desde este día se elige qué es una marca y se cuentan los tramos extra (ADR-132). */
-const MARCAS_EXTRA_DESDE = '2026-11-28';
 
 function msg(e: unknown): string {
   return e instanceof HttpErrorResponse && typeof e.error?.message === 'string'

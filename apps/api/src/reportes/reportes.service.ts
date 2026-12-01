@@ -580,8 +580,10 @@ export class ReportesService {
         // La ventana es la del horario entero: las marcas de lo que cubre el
         // permiso tambien son de este dia.
         const base = Date.parse(`${fecha}T00:00:00Z`);
-        // Desde MARCAS_EXTRA_DESDE (ADR-132) el dia toma todas las marcas de su fecha, no solo las
-        // de la ventana del horario: la salida de una feria a las 23:34 ya no se pierde.
+        // El dia toma todas las marcas de su fecha, no solo las de la ventana del horario: la salida
+        // de una feria a las 23:34 ya no se pierde. Rige para todas las fechas (2026-12-01): antes del
+        // 28/11 la marca de mas se ve en «otras marcas» y el calculo del dia no cambia; la salida
+        // tardia, la madrugada siguiente y los tramos extra rigen desde MARCAS_EXTRA_DESDE (ADR-132).
         const nuevas = fecha >= MARCAS_EXTRA_DESDE;
         const marcasDia: MarcaDia[] = [];
         const tomadas: Array<{ m: MarcaMut; diaOffset: number }> = [];
@@ -594,7 +596,8 @@ export class ReportesService {
             hora: m.punchLocal.toISOString().slice(11, 19),
             ...(diaOffset ? { diaOffset } : {}),
             status: m.status,
-            ...(nuevas && m.eleccion ? { rol: m.eleccion.rol } : {}),
+            // Lo que elige RR.HH. vale en cualquier fecha: asi se arregla un dia de antes del 28/11.
+            ...(m.eleccion ? { rol: m.eleccion.rol } : {}),
           });
         };
         if (turno && eventosTurno.length > 0) {
@@ -603,10 +606,8 @@ export class ReportesService {
             base + (Math.min(...eventosTurno.map((e) => e.esperadoMin)) - ventanaMax) * 60_000;
           let finV =
             base + (Math.max(...eventosTurno.map((e) => e.esperadoMin)) + ventanaMax) * 60_000;
-          if (nuevas) {
-            inicio = Math.min(inicio, base);
-            finV = Math.max(finV, base + 86_400_000 - 1);
-          }
+          inicio = Math.min(inicio, base);
+          finV = Math.max(finV, base + 86_400_000 - 1);
           for (const m of marcasDelEmp) {
             if (m.consumida) continue;
             const t = m.punchLocal.getTime();

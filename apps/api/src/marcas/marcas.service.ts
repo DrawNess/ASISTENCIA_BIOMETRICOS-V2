@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { TZDate } from '@date-fns/tz';
-import { ALERTAS_MARCA_MOVIL, MARCAS_EXTRA_DESDE, horaParaErp, type AlertaMarcaMovil } from '@asistencia/domain';
+import { ALERTAS_MARCA_MOVIL, horaParaErp, type AlertaMarcaMovil } from '@asistencia/domain';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { tiene } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
@@ -184,7 +184,8 @@ export class MarcasService {
   /**
    * RR.HH. elige que es una marca (ADR-132): la salida de la feria que quedo como marca
    * extra, o la entrada. Una sola elegida por rol y por dia: la nueva reemplaza a la
-   * anterior. Con null vuelve a lo del motor. Rige desde MARCAS_EXTRA_DESDE.
+   * anterior. Con null vuelve a lo del motor. En cualquier fecha (2026-12-01): asi RR.HH. arregla
+   * un dia de antes del 28/11 cuya salida quedo en «otras marcas».
    */
   async elegirRol(u: UsuarioSesion, id: number, rol: 'entrada_jornada' | 'salida_jornada' | null) {
     this.exigirPermiso(u);
@@ -194,7 +195,6 @@ export class MarcasService {
     });
     if (!marca || marca.empleadoId === null) throw new NotFoundException('Marca no encontrada');
     const fecha = marca.punchLocal.toISOString().slice(0, 10);
-    if (fecha < MARCAS_EXTRA_DESDE) throw new BadRequestException(`Elegir la salida rige desde el ${MARCAS_EXTRA_DESDE.split('-').reverse().join('/')}`);
     if (rol === null) {
       if (marca.eleccion) await this.prisma.client.marcaEleccion.delete({ where: { marcacionId: id } });
     } else {

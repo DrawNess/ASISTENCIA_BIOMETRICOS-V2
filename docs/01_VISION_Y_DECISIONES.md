@@ -6481,3 +6481,21 @@ Tolerancias del ERP». Contrato acordado con la sesión ERP:
   restada la tolerancia que rige, pasa de 30 − 5 = 25 min. En la propuesta E8 de la app
   (`tardeParaInasistencia`): con 30 min de tolerancia, pasados 55 min brutos; con «todo el día»,
   nunca. Antes, el E8 contaba ½ día con más de 30 min brutos aunque hubiera tolerancia.
+
+## ADR-135 · Ninguna marca se pierde, en cualquier fecha (2026-12-01)
+
+- **Contexto:** el usuario mostró a Romel Limachi el 26/11. Marcó la entrada (08:51) y la salida al
+  almuerzo (12:59) en el reloj, y la salida a las 21:34 con el celular (aceptada). La de las 21:34 no
+  salía ni en la ficha ni en Reportes. ADR-132 hizo que el día tome todas las marcas de su fecha, pero
+  solo desde el 28/11. Antes de eso, una marca fuera de la ventana del horario (18:30 + 3 h = 21:30)
+  no la tomaba ningún día.
+- **Decisión:** el día toma todas las marcas de su fecha **en cualquier fecha**. Antes del 28/11, la de
+  más queda en «otras marcas» y el cálculo no cambia. La salida tardía como salida, la madrugada
+  siguiente y los tramos extra siguen rigiendo desde el 28/11 (decisión del usuario del 28/11: «lo
+  anterior queda igual»). **RR.HH. puede elegir qué es una marca** («Usar como salida» o «como
+  entrada», en Editar marcas) en cualquier fecha: así se arregla un día de antes del 28/11 sin
+  agregar una marca a mano.
+- **Medido en 8083** (copia del 20/11), del 1 al 20/11: aparecen 8 marcas que se perdían (2090 → 2098:
+  Carlos Vargas, David Quispe, Wilmer Quispe, Eduardo Pampa, de noche en la feria). Ningún atraso ni
+  ninguna falta cambia. Un día sin marcas en su horario pero con una marca de noche (Carlos, 14/11)
+  pasa a «para revisar». En los descuentos deja de ser inasistencia de día entero y va a revisar.
