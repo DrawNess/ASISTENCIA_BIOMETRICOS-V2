@@ -47,7 +47,7 @@ interface MarcaMut {
   status: number | null;
   consumida: boolean;
   /** Lo que eligio RR.HH. que sea esta marca (ADR-132). */
-  eleccion: { rol: RolEvento; porId: number; por: string | null; en: Date } | null;
+  eleccion: { rol: RolEvento | 'extra'; porId: number; por: string | null; en: Date } | null;
   /** Si vino de la app del celular (ADR-066): su respaldo y si falta revisarla. */
   movil: { id: number; estado: EstadoCelularMarca } | null;
 }
@@ -520,7 +520,7 @@ export class ReportesService {
         consumida: false,
         movil: m.movil,
         eleccion: m.eleccion
-          ? { rol: m.eleccion.rol as RolEvento, porId: m.eleccion.porId, por: m.eleccion.por.nombreCompleto || m.eleccion.por.email, en: m.eleccion.en }
+          ? { rol: m.eleccion.rol as RolEvento | 'extra', porId: m.eleccion.porId, por: m.eleccion.por.nombreCompleto || m.eleccion.por.email, en: m.eleccion.en }
           : null,
       });
       marcasEmp.set(m.empleadoId, lista);
@@ -649,9 +649,9 @@ export class ReportesService {
         const enOrden = marcasDelDia(calc.eventos, tomadas);
         const salidaHorario = [...eventosTurno].reverse().find((e) => e.rol === 'salida_jornada');
         // Sin horario ese dia (descanso, feriado, permiso o asueto del dia entero), todo lo trabajado es extra.
-        const tramos = nuevas
-          ? tramosExtraDeHoras(enOrden, calc.laborable && salidaHorario ? minutosAHora(salidaHorario.esperadoMin) : null)
-          : { tramos: [], horas: 0, abierta: false };
+        // Los tramos se leen en cualquier fecha (ADR-136): asi RR.HH. registra las horas extra de
+        // dias de antes del 28/11. Que se avise y se decida por marca sigue rigiendo desde el 28/11.
+        const tramos = tramosExtraDeHoras(enOrden, calc.laborable && salidaHorario ? minutosAHora(salidaHorario.esperadoMin) : null);
         const salidaElegida = tomadas.find(
           (t) => t.m.eleccion?.rol === 'salida_jornada' && enOrden.some((x) => x.marcacionId === t.m.id && x.rol === 'salida_jornada'),
         );
@@ -987,7 +987,7 @@ function marcasDelDia(
         diaOffset: t.diaOffset,
         origen: t.m.origen,
         rol: ev?.rol ?? null,
-        elegida: !!t.m.eleccion && ev?.rol === t.m.eleccion.rol,
+        elegida: !!t.m.eleccion && (ev?.rol === t.m.eleccion.rol || (t.m.eleccion.rol === 'extra' && !ev)),
       };
     });
 }

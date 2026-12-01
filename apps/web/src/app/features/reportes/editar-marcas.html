@@ -3,7 +3,7 @@
   [visible]="visible()"
   (visibleChange)="visible.set($event)"
   [modal]="true"
-  [style]="{ width: '30rem' }"
+  [style]="{ width: '34rem' }"
   [draggable]="false"
 >
   @if (esperados().length > 0) {
@@ -58,28 +58,7 @@
             }
           }
           @if (m.eleccion) {
-            <div class="text-gx-muted mt-0.5 text-xs">Lo eligió {{ m.eleccion.por }}</div>
-          }
-          @if (puedeElegir()) {
-            <!-- RR.HH. elige qué es la marca (ADR-132): la salida de una feria que quedó como extra -->
-            <div class="mt-1 flex flex-wrap gap-2">
-              @if (m.eleccion) {
-                <button type="button" class="text-gx-primary cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold" [disabled]="guardando()" (click)="elegir(m, null)">
-                  Volver a lo automático
-                </button>
-              } @else {
-                @if (rolDe(m) !== 'salida_jornada') {
-                  <button type="button" class="text-gx-primary cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold" [disabled]="guardando()" (click)="elegir(m, 'salida_jornada')">
-                    Usar como salida
-                  </button>
-                }
-                @if (rolDe(m) !== 'entrada_jornada') {
-                  <button type="button" class="text-gx-primary cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold" [disabled]="guardando()" (click)="elegir(m, 'entrada_jornada')">
-                    Usar como entrada
-                  </button>
-                }
-              }
-            </div>
+            <div class="text-gx-muted mt-0.5 text-xs">Acomodada por {{ m.eleccion.por }}</div>
           }
         </div>
         @if (m.origen === 'movil' && m.movil) {
@@ -115,18 +94,66 @@
     }
   </div>
 
+  @if (filas().length && marcas().length) {
+    <!-- Acomodar el día en el horario (ADR-136): cada lugar con su marca -->
+    <div class="border-gx-border-soft mb-4 rounded-lg border px-3 py-2">
+      <p class="text-gx-muted mb-2 text-xs font-semibold">Acomodar en el horario</p>
+      <div class="flex flex-col gap-1.5">
+        @for (f of filas(); track $index; let i = $index) {
+          <div class="flex items-center gap-2 text-sm">
+            <span class="w-32 shrink-0 font-semibold">{{ labelRol(f.rol) }}</span>
+            <span class="text-gx-muted w-12 shrink-0 font-mono text-xs">{{ f.esperado.slice(0, 5) }}</span>
+            <select
+              class="border-gx-border-soft min-w-0 flex-1 rounded-md border bg-white px-2 py-1 text-sm"
+              [attr.aria-label]="labelRol(f.rol) + ' de las ' + f.esperado.slice(0, 5)"
+              [value]="f.marcaId ?? ''"
+              (change)="ponerEn(i, $any($event.target).value)"
+            >
+              <option value="">Sin marca</option>
+              @for (m of marcas(); track m.id) {
+                <option [value]="m.id" [selected]="m.id === f.marcaId">{{ textoMarca(m) }}</option>
+              }
+            </select>
+            @if (f.marcaId === null) {
+              <button type="button" class="text-gx-primary shrink-0 cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold" (click)="prepararManual(f.esperado)">
+                Agregar
+              </button>
+            }
+          </div>
+        }
+      </div>
+      <p class="text-gx-muted mt-2 text-xs">
+        Marcas extra:
+        @for (m of extras(); track m.id; let ultimo = $last) {
+          <b>{{ m.punchLocal.slice(11, 16) }}</b>{{ ultimo ? '' : ', ' }}
+        } @empty {
+          ninguna
+        }
+      </p>
+      @if (fueraDeOrden()) {
+        <p class="mt-1 text-xs" style="color: #8a3b00">Las marcas no siguen el orden del horario: revisa antes de guardar.</p>
+      }
+      <div class="mt-2 flex flex-wrap gap-3">
+        <p-button label="Guardar" size="small" [disabled]="!acomodoCambiado() || guardando()" [loading]="guardando()" (onClick)="guardarAcomodo()" />
+        @if (hayElegidas()) {
+          <p-button label="Volver a lo automático" size="small" severity="secondary" [text]="true" [disabled]="guardando()" (onClick)="automatico()" />
+        }
+      </div>
+    </div>
+  }
+
   @if (dia(); as d) {
     <!-- Cómo queda el día con estas marcas (ADR-132) -->
     <div class="border-gx-border-soft mb-4 rounded-lg border px-3 py-2 text-sm">
       <p class="text-gx-muted mb-1 text-xs font-semibold">Cómo queda el día</p>
-      <div>Horas del horario: <b>{{ horasTexto(d.horasTrabajadas) }}</b>@if (d.retrasoMin) { · atraso {{ d.retrasoMin }} min}</div>
+      <div>Horas del horario: <b>{{ horasTexto(d.horasTrabajadas) }}</b>@if (d.retrasoMin) { · atraso {{ d.retrasoMin }} min}@if (d.regresoTardeAlmuerzoMin) { · volvió {{ d.regresoTardeAlmuerzoMin }} min tarde del almuerzo}</div>
       @if (d.tramosExtra?.length) {
         <div>
           Fuera del horario:
           @for (t of d.tramosExtra!; track t.desde; let ultimo = $last) {
             <b>{{ t.desde.slice(0, 5) }} a {{ t.hasta.slice(0, 5) }}</b>{{ ultimo ? '' : ', ' }}
           }
-          · {{ horasTexto(d.horasTramosExtra ?? 0) }} (lo deciden su jefe directo o RR.HH.)
+          · {{ horasTexto(d.horasTramosExtra ?? 0) }} de horas extra
         </div>
       }
       @if (d.tramoAbierto) {
@@ -150,7 +177,7 @@
       </label>
       <label class="flex flex-1 flex-col gap-1.5">
         <span class="text-gx-muted text-xs">Motivo (obligatorio)</span>
-        <input pInputText [value]="motivo()" (input)="motivo.set($any($event.target).value)" />
+        <input pInputText id="marca-manual-motivo" [value]="motivo()" (input)="motivo.set($any($event.target).value)" />
       </label>
       <p-button label="Agregar" [loading]="guardando()" (onClick)="agregar()" />
     </div>

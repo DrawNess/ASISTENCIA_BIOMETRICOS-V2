@@ -761,7 +761,7 @@ export class DescuentosService {
               [p.erpEmpleado]: {
                 hours: ponderadas,
                 real_hours: h?.horasReales ?? 0,
-                lines: (h?.lineas ?? []).map((l) => ({ date: l.fecha, hours: l.horas, kind: l.tipo, factor: l.factor, reason: l.motivo })),
+                lines: (h?.lineas ?? []).map((l) => ({ date: l.fecha, hours: l.horas, kind: l.tipo, factor: l.factor, reason: l.motivo, origin: l.origen })),
               },
             });
             if (!respuesta) {

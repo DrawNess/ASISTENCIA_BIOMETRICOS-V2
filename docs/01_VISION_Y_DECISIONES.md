@@ -6499,3 +6499,35 @@ Tolerancias del ERP». Contrato acordado con la sesión ERP:
   Carlos Vargas, David Quispe, Wilmer Quispe, Eduardo Pampa, de noche en la feria). Ningún atraso ni
   ninguna falta cambia. Un día sin marcas en su horario pero con una marca de noche (Carlos, 14/11)
   pasa a «para revisar». En los descuentos deja de ser inasistencia de día entero y va a revisar.
+
+## ADR-136 · Acomodar las marcas en el horario y horas extra que registra RR.HH. (2026-12-01)
+
+- **Contexto:** con el caso de Romel (26/11), el usuario pidió que RR.HH. pueda acomodar cada marca
+  en su lugar del horario (entrada, salida y entrada del almuerzo, salida) de forma ordenada, y
+  registrar horas extra día por día, también de días ya pasados. Planificado y coordinado con la
+  sesión ERP antes de escribir código.
+- **Decisiones del usuario:**
+  - La extra cuenta **después de la salida del horario**, de a pares de marcas y sin el almuerzo: de
+    lunes a viernes desde las 18:30; el sábado desde las 13:00, menos el almuerzo si se va a almorzar
+    (08:40 · 14:00 · 15:00 · 19:00 = 13:00–14:00 + 15:00–19:00 = 5 h). Sin horario, todo el día.
+  - Si llegó tarde, el atraso se mantiene y se descuenta aparte: no le quita horas extra.
+  - Lo que registra RR.HH. **no tiene tope** (RR.HH. revisa); hasta 16 h por día, como acepta el ERP.
+  - La marca manual pide solo el motivo.
+  - Las correcciones se hacen en los dos lados (la app y el ERP), sin quedar distintas (pendiente,
+    con la sesión ERP: canal `integration_attendance_adjustments`, `origenes` y `ajustesErp` en
+    `/reportes`; «Anular» en el ERP; bloqueo de meses con boleta confirmada; «Entrada almuerzo»).
+  - La persona podrá pedir que le arreglen un día desde la app; lo aprueba solo RR.HH. (pendiente).
+- **Acomodar** (Editar marcas → «Acomodar en el horario»): cada lugar del horario con un selector de
+  las marcas del día, «sin marca» o «agregar» (marca manual con la hora del horario). Lo que no va en
+  ningún lugar queda como marca extra. `PUT /marcaciones/acomodo {empleadoId, fecha, marcas:[{marcacionId,
+  rol}]}` reemplaza todo lo elegido ese día (lista vacía: vuelve a lo automático); auditoría
+  `marca.acomodar`. `marca_eleccion.rol` acepta ahora `salida_descanso`, `entrada_descanso` y `extra`
+  (la marca no ocupa ningún lugar, ni la salida tardía). Rige en cualquier fecha.
+- **Los tramos extra se leen en cualquier fecha** (antes, solo desde el 28/11). El aviso al jefe por
+  cada marca fuera del horario y sus decisiones siguen rigiendo desde el 28/11.
+- **Horas extra** (`/horas-extra`, menú RR.HH., permiso `permisos.gestionar`): persona y mes, cada
+  día con sus marcas (las sueltas en naranja), los tramos, lo que dan (con el mínimo y el redondeo, sin
+  tope) y lo que ya hay. RR.HH. marca los días, ajusta las horas (H:MM) y registra. Quedan como
+  `hora_extra` aprobada con `origen: 'rrhh'`, visible para la persona y en la planilla del mes. Un día
+  que la persona pidió y espera se resuelve en la bandeja; lo decidido antes se reemplaza.
+  `GET/POST /horas-extra/registro`. Al ERP (E6) cada línea lleva `origin`.

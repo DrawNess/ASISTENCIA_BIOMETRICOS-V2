@@ -26,6 +26,9 @@ export interface MarcaManualInput {
  * con origen=manual, motivo obligatorio y auditoria. El tipo (entrada/salida)
  * lo decide el motor por proximidad, igual que una marca real.
  */
+/** Lo que RR.HH. dice que es una marca (ADR-132 y 136). */
+export type RolElegido = 'entrada_jornada' | 'salida_descanso' | 'entrada_descanso' | 'salida_jornada' | 'extra';
+
 @Injectable()
 export class MarcasService {
   constructor(private readonly prisma: PrismaService) {}
@@ -187,7 +190,7 @@ export class MarcasService {
    * anterior. Con null vuelve a lo del motor. En cualquier fecha (2026-12-01): asi RR.HH. arregla
    * un dia de antes del 28/11 cuya salida quedo en «otras marcas».
    */
-  async elegirRol(u: UsuarioSesion, id: number, rol: 'entrada_jornada' | 'salida_jornada' | null) {
+  async elegirRol(u: UsuarioSesion, id: number, rol: RolElegido | null) {
     this.exigirPermiso(u);
     const marca = await this.prisma.client.marcacion.findFirst({
       where: { id, empresaId: u.empresaId },
@@ -238,6 +241,48 @@ export class MarcasService {
       .map((m) => ({ id: m.id, local: horaParaErp(m.hora, tz), motivo: m.motivoRechazo, por: m.revisadoPor ? m.revisadoPor.nombreCompleto || m.revisadoPor.email : null }))
       .filter((m) => m.local.startsWith(fecha))
       .map((m) => ({ id: m.id, hora: m.local.slice(11, 16), motivo: m.motivo, por: m.por }));
+  }
+
+  /**
+   * RR.HH. acomoda las marcas del dia en el horario (ADR-136): a cada una le dice que es
+   * (entrada, salida o vuelta del almuerzo, salida, o marca extra). Reemplaza todo lo
+   * elegido antes en ese dia; una lista vacia vuelve a lo automatico. Las marcas son las del
+   * dia y las de la madrugada siguiente (hasta las 05:00, la salida de una feria).
+   */
+  async acomodar(u: UsuarioSesion, input: { empleadoId: number; fecha: string; marcas: Array<{ marcacionId: number; rol: RolElegido }> }) {
+    this.exigirPermiso(u);
+    await this.empleadoDe(u, input.empleadoId);
+    const db = this.prisma.client;
+    const base = new Date(`${input.fecha}T00:00:00Z`).getTime();
+    const delDia = await db.marcacion.findMany({
+      where: { empresaId: u.empresaId, empleadoId: input.empleadoId, punchLocal: { gte: new Date(base), lt: new Date(base + 86_400_000 + 5 * 3_600_000) } },
+      select: { id: true, punchLocal: true, eleccion: { select: { rol: true } } },
+    });
+    const ids = new Set(delDia.map((m) => m.id));
+    const ajenas = input.marcas.filter((m) => !ids.has(m.marcacionId));
+    if (ajenas.length) throw new BadRequestException('Alguna marca no es de esa persona ni de ese día');
+    if (new Set(input.marcas.map((m) => m.marcacionId)).size !== input.marcas.length) throw new BadRequestException('Una marca va en un solo lugar');
+    // La entrada y la salida de la jornada son una sola cada una.
+    for (const rol of ['entrada_jornada', 'salida_jornada'] as const) {
+      if (input.marcas.filter((m) => m.rol === rol).length > 1) throw new BadRequestException('La entrada y la salida van una sola vez');
+    }
+    const antes = delDia.filter((m) => m.eleccion).map((m) => ({ marcacionId: m.id, rol: m.eleccion!.rol }));
+    await db.$transaction([
+      db.marcaEleccion.deleteMany({ where: { marcacionId: { in: [...ids] } } }),
+      ...input.marcas.map((m) => db.marcaEleccion.create({ data: { empresaId: u.empresaId, marcacionId: m.marcacionId, rol: m.rol, porId: u.id } })),
+    ]);
+    await this.prisma.client.auditoria.create({
+      data: {
+        empresaId: u.empresaId,
+        usuarioId: u.id,
+        accion: input.marcas.length ? 'marca.acomodar' : 'marca.acomodo_automatico',
+        entidad: 'empleado',
+        entidadId: String(input.empleadoId),
+        antes: JSON.parse(JSON.stringify({ fecha: input.fecha, marcas: antes })),
+        despues: JSON.parse(JSON.stringify({ fecha: input.fecha, marcas: input.marcas })),
+      },
+    });
+    return { ok: true };
   }
 
   private exigirPermiso(u: UsuarioSesion): void {

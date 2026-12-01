@@ -114,7 +114,7 @@ export interface HoraExtraDto {
   resueltoEn: string | null;
   creado: string;
   /** 'fuera_horario': marcas del celular fuera del horario que decidio RR.HH. sin que la persona pidiera (ADR-107). */
-  origen: 'pedido' | 'fuera_horario';
+  origen: 'pedido' | 'fuera_horario' | 'rrhh';
   /** Pedida y todavia sin la autorizacion del jefe de area (2026-10-20). */
   esperaJefe: boolean;
   aprobadaJefePor: string | null;
@@ -198,6 +198,13 @@ const YA_ESTA: Record<EstadoHoraExtra, string> = {
  * mas, RRHH aprueba (puede bajar las horas) y lo aprobado del mes lo manda
  * Descuentos a la planilla del ERP. Nada se paga sin solicitud aprobada.
  */
+/** Las horas de los tramos con el minimo y el redondeo de las reglas, sin tope (ADR-136: RR.HH. revisa). */
+function horasSinTope(horas: number, reglas: ReglasHorasExtra): number {
+  const minutos = Math.round(Math.max(0, horas) * 60);
+  if (minutos <= 0 || (reglas.minimoMin > 0 && minutos < reglas.minimoMin)) return 0;
+  return redondearHoras(horas, reglas);
+}
+
 @Injectable()
 export class HorasExtraService {
   constructor(
@@ -782,6 +789,147 @@ export class HorasExtraService {
     };
   }
 
+  // ---------- horas extra que registra RR.HH. (ADR-136) ----------
+
+  /**
+   * Los dias de una persona con lo que dan sus marcas, para que RR.HH. registre las horas
+   * extra: lo trabajado despues de la salida del horario, de a pares (el almuerzo no cuenta);
+   * sin horario, todo lo trabajado. En cualquier fecha, tambien antes del 28/11. Sin tope.
+   */
+  async registroDias(u: UsuarioSesion, empleadoId: number, desde: string, hasta: string) {
+    if (!tiene(u, 'permisos.gestionar')) throw new ForbiddenException('Las horas extra las registra RR.HH.');
+    if (desde > hasta) throw new BadRequestException('El primer día va antes del último');
+    if ((Date.parse(hasta) - Date.parse(desde)) / 86_400_000 > 62) throw new BadRequestException('Hasta dos meses de una vez');
+    const hoy = await this.hoy(u.empresaId);
+    const tope = hasta > hoy ? hoy : hasta;
+    const [reporte, recargos, sueldo, filas] = await Promise.all([
+      this.reportes.construir(u.empresaId, desde, tope, { empleadoId, incluirInactivos: true }),
+      this.recargosFeriado(u.empresaId, desde, tope),
+      this.sueldoDe(u.empresaId, empleadoId),
+      this.prisma.client.horaExtra.findMany({
+        where: { empresaId: u.empresaId, empleadoId, fecha: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${tope}T00:00:00Z`) } },
+        include: INCLUIR,
+        orderBy: { id: 'desc' },
+      }),
+    ]);
+    const e = reporte[0];
+    if (!e) throw new NotFoundException('Empleado no encontrado');
+    const dias = [];
+    for (const d of e.dias) {
+      const existentes = filas.filter((f) => ISO(f.fecha) === d.fecha);
+      if (!d.nMarcas && !existentes.length) continue;
+      const reglas = await this.reglas(u.empresaId, d.fecha);
+      const tipo = tipoDiaExtra({ laborable: d.laborable, feriado: d.feriadoNombre !== null });
+      const factor = factorPago(tipo, reglas, recargos.get(d.fecha), d.fecha);
+      const salida = [...d.asignaciones].reverse().find((a) => a.rol === 'salida_jornada')?.esperado ?? null;
+      const propuesta = horasSinTope(d.horasTramosExtra, reglas);
+      const vigente = existentes.find((f) => this.vigente(f)) ?? null;
+      dias.push({
+        fecha: d.fecha,
+        tipo,
+        tipoTexto: TIPOS_DIA_EXTRA[tipo],
+        factor,
+        /** Desde que hora cuenta: la salida del horario; sin horario, todo el dia. */
+        desde: d.laborable && salida ? salida.slice(0, 5) : null,
+        marcas: d.marcasDelDia.map((x) => ({ hora: x.hora.slice(0, 5), origen: x.origen, rol: x.rol })),
+        tramos: d.tramosExtra.map((t) => ({ desde: t.desde.slice(0, 5), hasta: t.hasta.slice(0, 5), horas: t.horas })),
+        tramoAbierto: d.tramoAbierto,
+        horasMarcadas: d.horasTramosExtra,
+        horasPropuestas: propuesta,
+        montoPropuesto: sueldo && propuesta > 0 ? montoHorasExtra(sueldo, propuesta, factor, reglas) : null,
+        /** Lo que ya hay ese dia: un pedido de la persona, una decision del jefe o lo que registro RR.HH. */
+        ya: vigente
+          ? {
+              id: vigente.id,
+              origen: vigente.origen,
+              estado: vigente.estado,
+              estadoTexto: ESTADOS_HORA_EXTRA[vigente.estado],
+              horas: num(vigente.horasAprobadas) ?? Number(vigente.horasPedidas),
+              por: vigente.resueltoPor ? vigente.resueltoPor.nombreCompleto || vigente.resueltoPor.email : null,
+            }
+          : null,
+      });
+    }
+    return { empleado: { id: e.empleadoId, nombre: e.nombre, sucursal: e.sucursal, area: e.area }, sueldo: sueldo !== null, dias };
+  }
+
+  /**
+   * RR.HH. registra las horas extra de unos dias (ADR-136): quedan aprobadas y van a la
+   * planilla del mes. Sin tope (RR.HH. revisa); hasta 16 h por dia, como acepta el ERP. Un
+   * dia que la persona pidio y espera se resuelve en la bandeja; lo que decidio el jefe o
+   * RR.HH. antes, se reemplaza.
+   */
+  async registrar(u: UsuarioSesion, input: { empleadoId: number; dias: Array<{ fecha: string; horas: number; nota?: string | null }> }) {
+    if (!tiene(u, 'permisos.gestionar')) throw new ForbiddenException('Las horas extra las registra RR.HH.');
+    if (input.empleadoId === u.empleadoId) throw new ForbiddenException('Tus horas extra las registra otra persona de RR.HH.');
+    const fechas = input.dias.map((d) => d.fecha).sort();
+    if (new Set(fechas).size !== fechas.length) throw new BadRequestException('Un día va una sola vez');
+    const hoy = await this.hoy(u.empresaId);
+    if (fechas.some((f) => f > hoy)) throw new BadRequestException('Hay un día que todavía no llega');
+    const [reporte, recargos, sueldo, filas] = await Promise.all([
+      this.reportes.construir(u.empresaId, fechas[0]!, fechas[fechas.length - 1]!, { empleadoId: input.empleadoId, incluirInactivos: true }),
+      this.recargosFeriado(u.empresaId, fechas[0]!, fechas[fechas.length - 1]!),
+      this.sueldoDe(u.empresaId, input.empleadoId),
+      this.prisma.client.horaExtra.findMany({
+        where: { empresaId: u.empresaId, empleadoId: input.empleadoId, fecha: { in: fechas.map((f) => new Date(`${f}T00:00:00Z`)) } },
+        orderBy: { id: 'desc' },
+      }),
+    ]);
+    const e = reporte[0];
+    if (!e) throw new NotFoundException('Empleado no encontrado');
+    // Primero se revisa todo; si un dia no se puede, no se guarda ninguno.
+    const planes = [];
+    for (const dia of input.dias) {
+      const d = e.dias.find((x) => x.fecha === dia.fecha);
+      if (!d) throw new BadRequestException(`No se pudo calcular el ${dia.fecha}`);
+      const delDia = filas.filter((f) => ISO(f.fecha) === dia.fecha);
+      const pedido = delDia.find((f) => f.origen === 'pedido' && (f.estado === 'solicitada' || f.estado === 'aprobada_jefe'));
+      if (pedido) throw new BadRequestException(`El ${dia.fecha} la persona ya pidió horas extra: resuélvelo en la bandeja`);
+      if (!(dia.horas > 0) || dia.horas > 16) throw new BadRequestException(`El ${dia.fecha}: las horas van de 0 a 16`);
+      const reglas = await this.reglas(u.empresaId, dia.fecha);
+      const tipo = tipoDiaExtra({ laborable: d.laborable, feriado: d.feriadoNombre !== null });
+      const factor = factorPago(tipo, reglas, recargos.get(dia.fecha), dia.fecha);
+      const horas = Math.round(dia.horas * 100) / 100;
+      const previa = delDia.find((f) => f.origen !== 'pedido' || f.estado === 'aprobada') ?? null;
+      planes.push({ dia, d, reglas, tipo, factor, horas, previa });
+    }
+    const ids: number[] = [];
+    for (const p of planes) {
+      const tramos = p.d.tramosExtra.map((t) => `${t.desde.slice(0, 5)} a ${t.hasta.slice(0, 5)}`).join(', ');
+      const nota = p.dia.nota?.trim() || null;
+      const datos = {
+        tipo: p.tipo,
+        factor: p.factor,
+        horasMarcadas: p.d.horasTramosExtra,
+        horasPedidas: p.horas,
+        horasAprobadas: p.horas,
+        motivo: `Registrada por RR.HH.${tramos ? `: ${tramos}` : ''}`,
+        nota,
+        estado: 'aprobada' as EstadoHoraExtra,
+        rechazoMotivo: null,
+        sueldoBase: sueldo,
+        montoEstimado: sueldo ? montoHorasExtra(sueldo, p.horas, p.factor, p.reglas) : null,
+        origen: 'rrhh',
+        resueltoPorId: u.id,
+        resueltoEn: new Date(),
+      };
+      const r = p.previa
+        ? await this.prisma.client.horaExtra.update({ where: { id: p.previa.id }, data: datos })
+        : await this.prisma.client.horaExtra.create({
+            data: { ...datos, empresaId: u.empresaId, empleadoId: input.empleadoId, fecha: new Date(`${p.dia.fecha}T00:00:00Z`), solicitadoPorId: u.id },
+          });
+      ids.push(r.id);
+      await this.auditar(u, r.id, 'horas_extra.registrar', {
+        empleadoId: input.empleadoId,
+        fecha: p.dia.fecha,
+        horas: p.horas,
+        horasMarcadas: p.d.horasTramosExtra,
+        ...(p.previa ? { antes: { origen: p.previa.origen, estado: p.previa.estado, horas: num(p.previa.horasAprobadas) ?? Number(p.previa.horasPedidas) } } : {}),
+      });
+    }
+    return { registradas: ids.length };
+  }
+
   // ---------- aviso al jefe directo de cada marca fuera del horario (ADR-132) ----------
 
   /**
@@ -878,7 +1026,7 @@ export class HorasExtraService {
     });
     const porEmpleado = new Map<
       number,
-      { horasReales: number; horasPonderadas: number; lineas: Array<{ fecha: string; horas: number; tipo: TipoDiaExtra; factor: number; motivo: string }> }
+      { horasReales: number; horasPonderadas: number; lineas: Array<{ fecha: string; horas: number; tipo: TipoDiaExtra; factor: number; motivo: string; origen: string }> }
     >();
     for (const f of filas) {
       const horas = Number(f.horasAprobadas ?? f.horasPedidas);
@@ -886,7 +1034,7 @@ export class HorasExtraService {
       const e = porEmpleado.get(f.empleadoId) ?? { horasReales: 0, horasPonderadas: 0, lineas: [] };
       e.horasReales = Math.round((e.horasReales + horas) * 100) / 100;
       e.horasPonderadas = Math.round((e.horasPonderadas + horasPonderadasErp(horas, factor)) * 100) / 100;
-      e.lineas.push({ fecha: ISO(f.fecha), horas, tipo: f.tipo as TipoDiaExtra, factor, motivo: f.motivo });
+      e.lineas.push({ fecha: ISO(f.fecha), horas, tipo: f.tipo as TipoDiaExtra, factor, motivo: f.motivo, origen: f.origen });
       porEmpleado.set(f.empleadoId, e);
     }
     return porEmpleado;
@@ -963,7 +1111,7 @@ export class HorasExtraService {
       resueltoPor: f.resueltoPor ? f.resueltoPor.nombreCompleto || f.resueltoPor.email : null,
       resueltoEn: f.resueltoEn?.toISOString() ?? null,
       creado: f.creado.toISOString(),
-      origen: f.origen === 'fuera_horario' ? 'fuera_horario' : 'pedido',
+      origen: f.origen === 'fuera_horario' || f.origen === 'rrhh' ? f.origen : 'pedido',
       esperaJefe,
       aprobadaJefePor: f.aprobadaJefePor ? f.aprobadaJefePor.nombreCompleto || f.aprobadaJefePor.email : null,
       aprobadaJefeEn: f.aprobadaJefeEn?.toISOString() ?? null,

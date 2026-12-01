@@ -176,7 +176,8 @@ export interface HorasExtraErp {
   hours: number;
   /** Horas reales, para la planilla del Ministerio. */
   real_hours: number;
-  lines: Array<{ date: string; hours: number; kind: string; factor: number; reason: string }>;
+  /** `origin` (ADR-136): 'pedido' (la pidio la persona), 'fuera_horario' (la decidio el jefe o RR.HH.) o 'rrhh' (la registro RR.HH.). */
+  lines: Array<{ date: string; hours: number; kind: string; factor: number; reason: string; origin?: string }>;
 }
 
 /** Lo que el ERP responde por persona al recibir horas extra (contrato E6). */

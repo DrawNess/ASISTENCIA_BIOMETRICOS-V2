@@ -56,9 +56,10 @@ export interface MarcaDia {
   status?: number | null;
   /**
    * Lo que RR.HH. eligio que sea esta marca (ADR-132): va a ese evento antes del
-   * reparto, este donde este. Sin esto, el motor la reparte por cercania.
+   * reparto, este donde este. 'extra' (ADR-136): no ocupa ningun lugar del horario,
+   * ni la salida tardia. Sin esto, el motor la reparte por cercania.
    */
-  rol?: RolEvento;
+  rol?: RolEvento | 'extra';
 }
 
 /**

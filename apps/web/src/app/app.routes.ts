@@ -76,6 +76,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/timesheet/timesheet-imprimir').then((m) => m.TimesheetImprimir),
       },
       {
+        // RR.HH. registra las horas extra dia por dia y acomoda las marcas (ADR-136)
+        path: 'horas-extra',
+        loadComponent: () => import('./features/horas-extra/registrar-horas-extra').then((m) => m.RegistrarHorasExtra),
+      },
+      {
         // La tolerancia de un dia o unos dias que pone RR.HH.: un paro, una marcha (ADR-134)
         path: 'tolerancias',
         loadComponent: () => import('./features/tolerancias/tolerancias').then((m) => m.Tolerancias),

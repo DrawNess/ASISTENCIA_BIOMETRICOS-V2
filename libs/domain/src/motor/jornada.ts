@@ -80,8 +80,10 @@ export function asignarMarcas(
 ): { eventos: EventoAsignado[]; huerfanas: MarcaDia[]; entradaTardia: boolean } {
   const ordenadasTodas = [...marcas].sort((a, b) => minDeMarca(a) - minDeMarca(b));
   // Lo que eligio RR.HH. (ADR-132) va primero a su evento; el resto se reparte como siempre.
-  const elegidas = ordenadasTodas.filter((m) => m.rol);
+  const elegidas = ordenadasTodas.filter((m) => m.rol && m.rol !== 'extra');
   const ordenadas = ordenadasTodas.filter((m) => !m.rol);
+  // Las que RR.HH. dejo como marca extra (ADR-136) no ocupan ningun lugar.
+  const extras = ordenadasTodas.filter((m) => m.rol === 'extra');
   const limpios = (): { asignados: EventoAsignado[]; sobran: MarcaDia[] } => {
     const asignados: EventoAsignado[] = eventos.map((e) => ({ ...e, marcaMin: null, marcaHora: null }));
     const sobran: MarcaDia[] = [];
@@ -95,7 +97,7 @@ export function asignarMarcas(
     return { asignados, sobran };
   };
   const terminar = (asignados: EventoAsignado[], huerfanas: MarcaDia[], entradaTardia: boolean) => {
-    const resto = reglas.salidaTardia ? salidaTardia(asignados, huerfanas) : huerfanas;
+    const resto = [...(reglas.salidaTardia ? salidaTardia(asignados, huerfanas) : huerfanas), ...extras];
     return { eventos: asignados, huerfanas: resto.sort((a, b) => minDeMarca(a) - minDeMarca(b)), entradaTardia };
   };
 

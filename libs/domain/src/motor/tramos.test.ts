@@ -121,3 +121,29 @@ describe('la marca que elige RR.HH. (ADR-132)', () => {
     expect(d.entradaTardia).toBe(false);
   });
 });
+
+describe('acomodar las marcas (ADR-136)', () => {
+  it('RR.HH. pone cada marca en su lugar, tambien la vuelta del almuerzo', () => {
+    const marcas: MarcaDia[] = [
+      { hora: '08:51:00', rol: 'entrada_jornada' },
+      { hora: '12:59:00', rol: 'salida_descanso' },
+      { hora: '14:05:00', rol: 'entrada_descanso' },
+      { hora: '21:34:00', rol: 'salida_jornada' },
+    ];
+    const d = dia(SEMANA, marcas, REGLAS);
+    expect(d.eventos.map((e) => e.marcaHora)).toEqual(['08:51:00', '12:59:00', '14:05:00', '21:34:00']);
+    expect(d.retrasoMin).toBe(6);
+    expect(d.regresoTardeAlmuerzoMin).toBe(5);
+  });
+
+  it('la marca extra no ocupa ningun lugar, ni la salida tardia', () => {
+    const marcas: MarcaDia[] = [...m('08:40', '13:00', '14:00'), { hora: '20:00:00', rol: 'extra' }];
+    const d = dia(SEMANA, marcas);
+    expect(marcaDe(d, 'salida_jornada')).toBe(null);
+    expect(d.huerfanas).toEqual(['20:00:00']);
+  });
+
+  it('el almuerzo corrido el sabado se lee por tramos: desde las 13:00, menos el almuerzo', () => {
+    expect(extra(['08:40', '14:00', '15:00', '19:00'], '13:00:00').horas).toBe(5);
+  });
+});

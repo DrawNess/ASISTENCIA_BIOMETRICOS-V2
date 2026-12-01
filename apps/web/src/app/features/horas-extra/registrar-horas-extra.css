@@ -1,0 +1,194 @@
+/* Horas extra que registra RR.HH. (ADR-136): el estilo de Para firmar y Tolerancias. */
+.hx {
+  --azul: #0b4db5;
+  --marino: #00123c;
+  --tinta: #25262b;
+  --gris: #6e6d73;
+  --borde: #eae8e3;
+  --superficie: #fff;
+  max-width: 1280px;
+  padding: 2px 0 10px;
+  color: var(--tinta);
+}
+.hx h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  color: #0049b2;
+}
+.hx-cab p {
+  margin: 4px 0 14px;
+  max-width: 780px;
+  font-size: 14px;
+  color: var(--gris);
+}
+.hx-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.hx-persona {
+  width: min(100%, 340px);
+}
+.hx-mes {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 38px;
+  padding: 0 6px;
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  background: var(--superficie);
+}
+.hx-mes strong {
+  min-width: 140px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--marino);
+}
+.hx-mes button {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--marino);
+  cursor: pointer;
+}
+.hx-mes button:disabled {
+  color: #c9cbd3;
+  cursor: default;
+}
+.hx-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--gris);
+}
+.hx-check input,
+.hx-tabla input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--azul);
+}
+.hx-vacio {
+  padding: 40px 0;
+  text-align: center;
+  color: var(--gris);
+}
+.hx-aviso {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #a34a00;
+}
+.hx-tabla-caja {
+  overflow-x: auto;
+  border: 1px solid var(--borde);
+  border-radius: 14px;
+  background: var(--superficie);
+}
+.hx-tabla {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.hx-tabla th {
+  padding: 10px 12px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--gris);
+  border-bottom: 1px solid var(--borde);
+}
+.hx-tabla td {
+  padding: 10px 12px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--borde);
+}
+.hx-tabla tr:last-child td {
+  border-bottom: 0;
+}
+.hx-elegido td {
+  background: #f4f7fd;
+}
+.hx-der {
+  text-align: right !important;
+}
+.hx-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--gris);
+}
+.hx-marcas {
+  font-family: ui-monospace, monospace;
+  white-space: nowrap;
+}
+.hx-fuera {
+  font-weight: 800;
+  color: #8a3b00;
+}
+.hx-gris {
+  color: var(--gris);
+}
+.hx-naranja {
+  color: #a34a00;
+}
+.hx-input {
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--borde);
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  min-width: 140px;
+}
+.hx-horas {
+  width: 70px;
+  min-width: 70px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.hx-lnk {
+  border: 0;
+  background: transparent;
+  color: var(--azul);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.hx-pie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  font-size: 14px;
+}
+.hx-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--azul);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.hx-btn:disabled {
+  background: #c9cbd3;
+  cursor: default;
+}

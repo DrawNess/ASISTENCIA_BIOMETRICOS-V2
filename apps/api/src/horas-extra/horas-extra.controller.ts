@@ -40,6 +40,15 @@ const decisionSchema = z.object({
   horas: z.number().positive('Las horas tienen que ser más de cero').max(24).optional(),
   nota: z.string().trim().max(500).optional(),
 });
+/** RR.HH. registra las horas extra de unos dias (ADR-136). */
+const registroSchema = z.object({
+  empleadoId: z.number().int().positive(),
+  dias: z
+    .array(z.object({ fecha: FECHA, horas: z.number().positive('Las horas van de 0 a 16').max(16, 'Las horas van de 0 a 16'), nota: z.string().trim().max(300).nullish() }))
+    .min(1, 'Elige al menos un día')
+    .max(62),
+});
+
 const filtroSchema = z.object({
   estado: z.enum(['pendiente', 'solicitada', 'aprobada_jefe', 'aprobada', 'rechazada', 'cancelada']).optional(),
   mes: MES.optional(),
@@ -117,6 +126,26 @@ export class HorasExtraController {
   @HttpCode(200)
   decidirFueraDeHorario(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
     return this.horas.decidirFueraDeHorario(u, parse(decisionSchema, body));
+  }
+
+  /** Los dias de una persona con lo que dan sus marcas, para registrar horas extra (ADR-136). */
+  @Get('registro')
+  @Permiso('permisos.gestionar')
+  registroDias(
+    @UsuarioActual() u: UsuarioSesion,
+    @Query('empleadoId', ParseIntPipe) empleadoId: number,
+    @Query('desde') desde = '',
+    @Query('hasta') hasta = '',
+  ) {
+    if (!FECHA.safeParse(desde).success || !FECHA.safeParse(hasta).success) throw new BadRequestException('Fechas inválidas');
+    return this.horas.registroDias(u, empleadoId, desde, hasta);
+  }
+
+  @Post('registro')
+  @HttpCode(200)
+  @Permiso('permisos.gestionar')
+  registrar(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    return this.horas.registrar(u, parse(registroSchema, body));
   }
 
   @Get(':id')

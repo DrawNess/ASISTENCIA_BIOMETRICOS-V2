@@ -10,6 +10,7 @@ import {
   Post,
   Query,
   UseGuards,
+  Put,
 } from '@nestjs/common';
 import { z } from 'zod';
 import type { UsuarioSesion } from '@asistencia/shared';
@@ -27,7 +28,15 @@ const manualSchema = z.object({
   motivo: z.string().trim().min(3, 'El motivo es obligatorio (min. 3 caracteres)'),
 });
 
-const rolSchema = z.object({ rol: z.enum(['entrada_jornada', 'salida_jornada']).nullable() });
+const ROLES = ['entrada_jornada', 'salida_descanso', 'entrada_descanso', 'salida_jornada', 'extra'] as const;
+const rolSchema = z.object({ rol: z.enum(ROLES).nullable() });
+
+/** El dia acomodado (ADR-136): lo que es cada marca. Sin `marcas` (lista vacia), vuelve a lo automatico. */
+const acomodoSchema = z.object({
+  empleadoId: z.number().int().positive(),
+  fecha: z.string().regex(FECHA, 'Fecha invalida'),
+  marcas: z.array(z.object({ marcacionId: z.number().int().positive(), rol: z.enum(ROLES) })).max(20),
+});
 
 @Controller('marcaciones')
 @UseGuards(SessionGuard, RolesGuard)
@@ -59,6 +68,15 @@ export class MarcasController {
     const r = rolSchema.safeParse(body);
     if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
     return this.marcas.elegirRol(u, id, r.data.rol);
+  }
+
+  /** RR.HH. acomoda todas las marcas del dia en el horario de una vez (ADR-136). */
+  @Put('acomodo')
+  @HttpCode(200)
+  acomodar(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    const r = acomodoSchema.safeParse(body);
+    if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
+    return this.marcas.acomodar(u, r.data);
   }
 
   @Delete('manual/:id')

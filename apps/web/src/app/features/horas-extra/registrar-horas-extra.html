@@ -1,0 +1,147 @@
+<div class="hx">
+  <header class="hx-cab">
+    <div>
+      <h1>Horas extra</h1>
+      <p>
+        Registra las horas extra de una persona día por día. Cuenta lo trabajado después de la salida del horario
+        (de lunes a viernes 18:30, el sábado 13:00), sin el tiempo del almuerzo; un domingo, feriado o día libre, todo
+        el día. Si las marcas no están en su lugar, acomódalas primero. Lo registrado queda aprobado y va a la planilla
+        del mes.
+      </p>
+    </div>
+  </header>
+
+  <div class="hx-barra">
+    <p-select
+      class="hx-persona"
+      [options]="empleados()"
+      optionLabel="nombre"
+      optionValue="id"
+      [filter]="true"
+      filterBy="nombre,pin"
+      placeholder="Elige a la persona"
+      [showClear]="true"
+      [ngModel]="empleadoId()"
+      (ngModelChange)="elegirPersona($event)"
+    />
+    <div class="hx-mes">
+      <button type="button" aria-label="Mes anterior" (click)="moverMes(-1)"><i class="pi pi-chevron-left"></i></button>
+      <strong>{{ mesTexto() }}</strong>
+      <button type="button" aria-label="Mes siguiente" [disabled]="esMesActual()" (click)="moverMes(1)"><i class="pi pi-chevron-right"></i></button>
+    </div>
+    <label class="hx-check">
+      <input type="checkbox" [checked]="soloConExtra()" (change)="soloConExtra.set(!soloConExtra())" />
+      Solo días con horas extra o marcas sueltas
+    </label>
+  </div>
+
+  @if (!empleadoId()) {
+    <p class="hx-vacio">Elige a una persona para ver sus días.</p>
+  } @else if (cargando() && !datos()) {
+    <p class="hx-vacio">Cargando…</p>
+  } @else if (datos(); as r) {
+    @if (!r.sueldo) {
+      <p class="hx-aviso">Su ficha no tiene el haber básico: el monto lo calcula la planilla del ERP.</p>
+    }
+    <div class="hx-tabla-caja">
+      <table class="hx-tabla">
+        <thead>
+          <tr>
+            <th></th>
+            <th>Día</th>
+            <th>Marcas</th>
+            <th>Fuera del horario</th>
+            <th class="hx-der">Horas</th>
+            <th>Nota</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (d of visibles(); track d.fecha) {
+            @let ed = edicion()[d.fecha];
+            <tr [class.hx-elegido]="ed?.va">
+              <td>
+                <input type="checkbox" [attr.aria-label]="'Registrar el ' + dia(d.fecha)" [checked]="ed?.va" (change)="cambiar(d.fecha, 'va', !ed?.va)" />
+              </td>
+              <td>
+                <strong>{{ dia(d.fecha) }}</strong>
+                <span class="hx-sub">{{ d.tipoTexto }} · {{ factor(d.factor) }}</span>
+              </td>
+              <td class="hx-marcas">
+                @for (m of d.marcas; track $index; let ultimo = $last) {
+                  <span [class.hx-fuera]="!m.rol">{{ m.hora }}</span>{{ ultimo ? '' : ' · ' }}
+                } @empty {
+                  <span class="hx-gris">Sin marcas</span>
+                }
+              </td>
+              <td>
+                @for (t of d.tramos; track t.desde; let ultimo = $last) {
+                  <span>{{ t.desde }} a {{ t.hasta }}</span>{{ ultimo ? '' : ', ' }}
+                } @empty {
+                  <span class="hx-gris">—</span>
+                }
+                @if (d.horasMarcadas > 0) {
+                  <span class="hx-sub">{{ horasTexto(d.horasMarcadas) }}{{ d.desde ? ' desde las ' + d.desde : '' }}</span>
+                }
+                @if (d.tramoAbierto) {
+                  <span class="hx-sub hx-naranja">Quedó una entrada sin su salida</span>
+                }
+                @if (d.ya; as y) {
+                  <span class="hx-sub">Ya hay: {{ y.estadoTexto }}, {{ horasTexto(y.horas) }} · {{ origen(y.origen) }}</span>
+                }
+              </td>
+              <td class="hx-der">
+                <input
+                  class="hx-input hx-horas"
+                  inputmode="numeric"
+                  placeholder="0:00"
+                  [attr.aria-label]="'Horas del ' + dia(d.fecha)"
+                  [value]="ed?.hhmm"
+                  (input)="cambiar(d.fecha, 'hhmm', $any($event.target).value)"
+                />
+              </td>
+              <td>
+                <input class="hx-input" maxlength="300" placeholder="Opcional" [value]="ed?.nota" (input)="cambiar(d.fecha, 'nota', $any($event.target).value)" />
+              </td>
+              <td>
+                <button type="button" class="hx-lnk" (click)="abrirAcomodo(d.fecha)">Acomodar marcas</button>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7" class="hx-gris">Este mes no tiene días con marcas fuera del horario.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="hx-pie">
+      <span>
+        @if (elegidos().length) {
+          <strong>{{ elegidos().length }} {{ elegidos().length === 1 ? 'día' : 'días' }}</strong> · {{ horasTexto(totalElegido()) }}
+          @if (invalidos()) {
+            <span class="hx-naranja"> · revisa las horas (de 0:01 a 16:00, como 3:04)</span>
+          }
+        } @else {
+          <span class="hx-gris">Marca los días que registras.</span>
+        }
+      </span>
+      <button type="button" class="hx-btn" [disabled]="!elegidos().length || invalidos() > 0 || guardando()" (click)="registrar()">
+        <i aria-hidden="true" class="pi" [class.pi-check]="!guardando()" [class.pi-spin]="guardando()" [class.pi-spinner]="guardando()"></i>
+        Registrar
+      </button>
+    </div>
+  }
+</div>
+
+@if (datos(); as r) {
+  <app-editar-marcas
+    [(visible)]="acomodar"
+    [empleadoId]="r.empleado.id"
+    [nombre]="r.empleado.nombre"
+    [fecha]="fechaAcomodo()"
+    [esperados]="esperadosAcomodo()"
+    [dia]="diaAcomodo()"
+    (cambio)="acomodoCambio()"
+  />
+}

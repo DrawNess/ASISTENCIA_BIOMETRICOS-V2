@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, model, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, model, output, signal, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -61,8 +61,22 @@ export class EditarMarcas {
   readonly dia = input<DiaReporteDto | null>(null);
   readonly cambio = output<void>();
 
-  /** RR.HH. elige qué es una marca en cualquier fecha (ADR-132, desde el 01/12 también antes del 28/11). */
-  readonly puedeElegir = computed(() => !!this.fecha());
+  /**
+   * Acomodar el día (ADR-136): cada lugar del horario con la marca que va ahí. Arranca con lo
+   * que calculó el reporte; lo que no va en ningún lugar queda como marca extra.
+   */
+  readonly filas = signal<Array<{ rol: string; esperado: string; marcaId: number | null }>>([]);
+  readonly acomodoCambiado = signal(false);
+  readonly hayElegidas = computed(() => this.marcas().some((m) => !!m.eleccion));
+  /** Las marcas que no van en ningún lugar del horario: quedan como marca extra. */
+  readonly extras = computed(() => this.marcas().filter((m) => !this.filas().some((f) => f.marcaId === m.id)));
+  /** Las marcas elegidas tienen que ir en el orden del horario. */
+  readonly fueraDeOrden = computed(() => {
+    const horas = this.filas()
+      .map((f) => this.marcas().find((m) => m.id === f.marcaId)?.punchLocal ?? null)
+      .filter((h): h is string => h !== null);
+    return horas.some((h, i) => i > 0 && h < horas[i - 1]!);
+  });
 
   readonly marcas = signal<MarcaDia[]>([]);
   readonly hora = signal('');
@@ -85,18 +99,58 @@ export class EditarMarcas {
     return x.rol ? this.labelRol(x.rol) + (x.elegida ? ' (elegida)' : '') : 'Marca extra';
   }
 
-  rolDe(m: MarcaDia): string | null {
-    return this.dia()?.marcasDelDia?.find((y) => y.marcacionId === m.id)?.rol ?? null;
+  /** "08:51 · reloj", "21:34 · celular", "14:00 · manual". */
+  textoMarca(m: MarcaDia): string {
+    const de = m.origen === 'movil' ? 'celular' : m.origen === 'manual' ? 'manual' : 'reloj';
+    return `${m.punchLocal.slice(11, 16)} · ${de}`;
   }
 
-  async elegir(m: MarcaDia, rol: 'entrada_jornada' | 'salida_jornada' | null): Promise<void> {
+  /** Cada lugar con la marca que el reporte le puso (la n-ésima de ese rol, si hay dos almuerzos). */
+  private armarFilas(): void {
+    const enDia = this.dia()?.marcasDelDia ?? [];
+    const usadas = new Set<number>();
+    this.filas.set(
+      this.esperados().map((e) => {
+        const x = enDia.find((y) => y.rol === e.rol && !usadas.has(y.marcacionId) && this.marcas().some((m) => m.id === y.marcacionId));
+        if (x) usadas.add(x.marcacionId);
+        return { rol: e.rol, esperado: e.esperado, marcaId: x?.marcacionId ?? null };
+      }),
+    );
+    this.acomodoCambiado.set(false);
+  }
+
+  /** Pone esa marca en ese lugar; si estaba en otro, ese queda sin marca. */
+  ponerEn(i: number, valor: string): void {
+    const id = valor === '' ? null : Number(valor);
+    this.filas.update((l) => l.map((f, j) => (j === i ? { ...f, marcaId: id } : id !== null && f.marcaId === id ? { ...f, marcaId: null } : f)));
+    this.acomodoCambiado.set(true);
+  }
+
+  /** "Agregar" en un lugar sin marca: deja lista la marca manual con la hora del horario. */
+  prepararManual(esperado: string): void {
+    this.hora.set(esperado.slice(0, 5));
+    document.getElementById('marca-manual-motivo')?.focus();
+  }
+
+  async guardarAcomodo(): Promise<void> {
+    const id = this.empleadoId();
+    if (!id) return;
+    const marcas = [
+      ...this.filas().flatMap((f) => (f.marcaId !== null ? [{ marcacionId: f.marcaId, rol: f.rol }] : [])),
+      ...this.extras().map((m) => ({ marcacionId: m.id, rol: 'extra' })),
+    ];
+    await this.guardar(marcas, 'Día acomodado');
+  }
+
+  async automatico(): Promise<void> {
+    await this.guardar([], 'Vuelve a lo automático');
+  }
+
+  private async guardar(marcas: Array<{ marcacionId: number; rol: string }>, aviso: string): Promise<void> {
     this.guardando.set(true);
     try {
-      await this.api.post(`/marcaciones/${m.id}/rol`, { rol });
-      this.toast.add({
-        severity: 'success',
-        summary: rol ? `Las ${m.punchLocal.slice(11, 16)} quedan como ${this.labelRol(rol).toLowerCase()}` : 'Vuelve a lo automático',
-      });
+      await this.api.put('/marcaciones/acomodo', { empleadoId: this.empleadoId(), fecha: this.fecha(), marcas });
+      this.toast.add({ severity: 'success', summary: aviso });
       await this.cargar();
       this.cambio.emit();
     } catch (e) {
@@ -117,13 +171,20 @@ export class EditarMarcas {
   private readonly rolLabel: Record<string, string> = {
     entrada_jornada: 'Entrada',
     salida_descanso: 'Salida almuerzo',
-    entrada_descanso: 'Regreso almuerzo',
+    entrada_descanso: 'Entrada almuerzo',
     salida_jornada: 'Salida',
   };
 
   constructor() {
     effect(() => {
       if (this.visible() && this.empleadoId() && this.fecha()) void this.cargar();
+    });
+    // Cada vez que llegan las marcas o el día recalculado, el acomodo vuelve a lo que hay guardado.
+    effect(() => {
+      this.marcas();
+      this.dia();
+      this.esperados();
+      untracked(() => this.armarFilas());
     });
   }
 

@@ -107,8 +107,10 @@ const NAV_ITEMS: NavItem[] = [
     permiso: ['marcas.fuera.revisar', 'permisos.aprobar'],
     grupo: 'RR.HH.',
   },
+  // RR.HH. registra las horas extra dia por dia (ADR-136)
+  { label: 'Horas extra', ruta: '/horas-extra', corto: 'Extras', icon: 'reloj', permiso: 'permisos.gestionar', grupo: 'RR.HH.' },
   // Un dia con tolerancia por un paro o una marcha (ADR-134)
-  { label: 'Tolerancias', ruta: '/tolerancias', corto: 'Tolerancia', icon: 'reloj', permiso: 'tolerancias.dia', grupo: 'RR.HH.' },
+  { label: 'Tolerancias', ruta: '/tolerancias', corto: 'Tolerancia', icon: 'calendario', permiso: 'tolerancias.dia', grupo: 'RR.HH.' },
   // Las sanciones del articulo 45 y los adelantos, a la planilla del ERP (ADR-061)
   { label: 'Descuentos', ruta: '/descuentos', icon: 'recibo', permiso: 'descuentos.gestionar', grupo: 'RR.HH.' },
 
