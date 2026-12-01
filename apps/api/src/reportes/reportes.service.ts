@@ -751,7 +751,15 @@ export class ReportesService {
         // Sin horario ese dia (descanso, feriado, permiso o asueto del dia entero), todo lo trabajado es extra.
         // Los tramos se leen en cualquier fecha (ADR-136): asi RR.HH. registra las horas extra de
         // dias de antes del 28/11. Que se avise y se decida por marca sigue rigiendo desde el 28/11.
-        const tramos = tramosExtraDeHoras(enOrden, calc.laborable && salidaHorario ? minutosAHora(salidaHorario.esperadoMin) : null);
+        // Con horario, las marcas del almuerzo (y de la salida y el regreso de un permiso) no cuentan
+        // para lo de despues de la salida: si falta la vuelta del almuerzo, las marcas quedaban impares
+        // y la salida de la noche no se leia (Romel el 26/11: 08:51 · 12:59 · 21:34 = 3 h 04 min).
+        const conHorario = calc.laborable && salidaHorario;
+        const DEL_MEDIO = new Set(['salida_descanso', 'entrada_descanso', 'salida_permiso', 'entrada_permiso']);
+        const tramos = tramosExtraDeHoras(
+          conHorario ? enOrden.filter((x) => !x.rol || !DEL_MEDIO.has(x.rol)) : enOrden,
+          conHorario ? minutosAHora(salidaHorario.esperadoMin) : null,
+        );
         const salidaElegida = tomadasCalculo.find(
           (t) => t.m.eleccion?.rol === 'salida_jornada' && enOrden.some((x) => x.marcacionId === t.m.id && x.rol === 'salida_jornada'),
         );
