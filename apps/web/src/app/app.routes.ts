@@ -81,6 +81,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/horas-extra/registrar-horas-extra').then((m) => m.RegistrarHorasExtra),
       },
       {
+        // Un horario especial por fechas para unas personas: una feria (ADR-138)
+        path: 'horarios-especiales',
+        loadComponent: () => import('./features/horarios-especiales/horarios-especiales').then((m) => m.HorariosEspeciales),
+      },
+      {
         // La tolerancia de un dia o unos dias que pone RR.HH.: un paro, una marcha (ADR-134)
         path: 'tolerancias',
         loadComponent: () => import('./features/tolerancias/tolerancias').then((m) => m.Tolerancias),

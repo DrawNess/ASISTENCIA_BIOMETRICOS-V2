@@ -6572,3 +6572,33 @@ Tolerancias del ERP». Contrato acordado con la sesión ERP:
   - Web (Nueva solicitud): los días antes de `desde` salen apagados, con la explicación. App 2.12.2+32:
     el calendario empieza en `desde` y las flechas van a meses anteriores cuando la regla lo deja (sin
     límite, un año). Hasta que la persona actualice la app, la 2.12.1 sigue sin dejar días pasados.
+
+## ADR-138 · Horarios especiales por fechas: las ferias (2026-12-02)
+
+- **Contexto:** en las ferias del 13 al 15/11 y del 25 al 28/11 la gente entró tarde (10:00 a 15:56) y
+  salió de noche (20:00 a 23:34), con el horario que les dio el encargado de cada feria. La app les
+  contaba 100 a 389 min de atraso, ½ día y falta los sábados sin marca a la mañana. Asignar otro horario
+  por persona (Configuración) era solo del admin, sin fecha de fin y de a una persona; el banco de horas
+  del ERP no llega a la app de producción porque solo rige con los ajustes del ERP prendidos.
+- **Decisión (del usuario):** una pantalla para RR.HH.: un rango de fechas, el motivo, el horario que
+  RR.HH. ponga (cambia según el encargado de cada feria) y las personas. Esos días el atraso se calcula
+  contra ese horario, coordinado con el ERP para que allá tampoco cuente. Lo de fuera de ese horario
+  cuenta como horas extra, por ahora.
+- **Cómo:**
+  - Tabla `horario_especial` (desde, hasta, motivo, `bloques` de uno o dos tramos, `por_dia` para los
+    días distintos —`[]` = no trabaja—, `empleado_ids`, quién lo puso, anulado). Hasta 62 días. No se
+    borra: se anula. Auditoría `horario_especial.crear` / `.anular`. Permiso `horarios.especiales`
+    (Toda la empresa; de fábrica RR.HH. y admin; de planilla).
+  - En el cálculo (`turnoDelDia`), el horario especial manda sobre el de siempre y sobre el del ERP: rige
+    en Reportes, Timesheet, Mi asistencia, días hábiles de vacaciones, descuentos, horas extra y lo que va
+    al ERP. Con dos el mismo día, gana el último puesto.
+  - Cada día de `/reportes` e `/integracion/reportes` lleva `horarioEspecial {id, origen, motivo}`; el
+    turno se llama «Especial: motivo» y `asignaciones[].esperado` ya trae ese horario. La ficha lo dice.
+  - Pantalla **Horarios especiales** (`/horarios-especiales`, menú RR.HH.): calendario, motivo, entrada y
+    salida (con almuerzo opcional), los días distintos (como arriba / otro horario / no trabaja), las
+    personas, y la lista de los puestos con «Anular».
+  - ERP (sesión ERP, con el sí del usuario allá): mostrar «Horario especial: motivo» en el Control diario
+    y que su banco de horas no pise esos días. Publicar su banco de horas aparte queda para después.
+- **Probado en 8083:** feria del 13 al 15/11 (viernes 10:30 a 23:30, sábado y domingo 14:00 a 22:30) a
+  Carlos Vargas y David Quispe: el 13/11 pasan de 104 min de atraso y ½ día a 0; David el 14/11 (15:14
+  contra 14:00) queda con 69 min.

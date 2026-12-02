@@ -179,6 +179,7 @@ model Empresa {
   patrones        PatronRotativo[]
   reglas          ReglaTolerancia[]
   toleranciasDia  ToleranciaDia[]
+  horariosEspeciales HorarioEspecial[]
   feriados        Feriado[]
   permisos        Permiso[]
   vacacionAjustes VacacionAjuste[]
@@ -613,6 +614,31 @@ model ToleranciaDia {
 
   @@index([empresaId, desde])
   @@map("tolerancia_dia")
+}
+
+/// Un horario especial por fechas que pone RR.HH. a unas personas (ADR-138): una feria.
+/// Esos dias el atraso se mide contra este horario y lo de despues de su salida son horas
+/// extra; despues vuelve solo el horario de cada uno.
+model HorarioEspecial {
+  id           Int       @id @default(autoincrement())
+  empresaId    Int       @map("empresa_id")
+  desde        DateTime  @db.Date
+  hasta        DateTime  @db.Date
+  motivo       String
+  /// [{inicio:'HH:MM', fin:'HH:MM'}]: uno o dos tramos (con el almuerzo en medio)
+  bloques      Json
+  /// {'AAAA-MM-DD': [tramos]} para los dias distintos; [] = ese dia no se trabaja
+  porDia       Json      @default("{}") @map("por_dia")
+  empleadoIds  Int[]     @default([]) @map("empleado_ids")
+  creadoPorId  Int?      @map("creado_por_id")
+  creado       DateTime  @default(now()) @db.Timestamptz(6)
+  anulada      DateTime? @db.Timestamptz(6)
+  anuladaPorId Int?      @map("anulada_por_id")
+
+  empresa Empresa @relation(fields: [empresaId], references: [id])
+
+  @@index([empresaId, desde])
+  @@map("horario_especial")
 }
 
 model Feriado {

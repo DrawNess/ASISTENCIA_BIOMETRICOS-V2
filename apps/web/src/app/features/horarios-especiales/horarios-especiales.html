@@ -1,0 +1,148 @@
+<div class="tl">
+  <header class="tl-cab">
+    <h1>Horarios especiales</h1>
+    <p>
+      Otro horario para unas personas, del día tal al día tal: una feria, con la entrada y la salida que dijo su encargado.
+      Esos días el atraso se mide contra este horario y lo de después de su salida cuenta como horas extra. Después vuelve
+      solo el horario de cada uno. El ERP lo ve en su Control diario.
+    </p>
+  </header>
+
+  <div class="tl-columnas">
+    <section class="tl-card">
+      <h2>Nuevo horario especial</h2>
+
+      <div class="tl-campo">
+        <span class="tl-etq">¿Qué días?</span>
+        <app-calendario-rango [desde]="desde()" [hasta]="hasta()" (cambio)="elegirDias($event)" />
+      </div>
+
+      <label class="tl-campo">
+        <span class="tl-etq">Motivo</span>
+        <input class="tl-input" id="he-motivo" maxlength="200" placeholder="Ej: Feria de El Alto" [ngModel]="motivo()" (ngModelChange)="motivo.set($event)" />
+      </label>
+
+      <div class="tl-campo">
+        <span class="tl-etq">Horario de esos días</span>
+        <div class="tl-horas">
+          <label>Entrada <input class="tl-input tl-hora" id="he-entrada" placeholder="HH:MM" [ngModel]="entrada()" (ngModelChange)="entrada.set($event)" /></label>
+          @if (conAlmuerzo()) {
+            <label>Sale a almorzar <input class="tl-input tl-hora" id="he-sale-alm" placeholder="HH:MM" [ngModel]="saleAlmuerzo()" (ngModelChange)="saleAlmuerzo.set($event)" /></label>
+            <label>Vuelve <input class="tl-input tl-hora" id="he-vuelve-alm" placeholder="HH:MM" [ngModel]="vuelveAlmuerzo()" (ngModelChange)="vuelveAlmuerzo.set($event)" /></label>
+          }
+          <label>Salida <input class="tl-input tl-hora" id="he-salida" placeholder="HH:MM" [ngModel]="salida()" (ngModelChange)="salida.set($event)" /></label>
+        </div>
+        <label class="tl-check">
+          <input type="checkbox" id="he-almuerzo" [checked]="conAlmuerzo()" (change)="conAlmuerzo.set(!conAlmuerzo())" />
+          Con almuerzo en medio
+        </label>
+        <p class="tl-ayuda">Lo de antes de la entrada cuenta como atraso; lo de después de la salida, como horas extra.</p>
+      </div>
+
+      @if (dias().length > 1) {
+        <div class="tl-campo">
+          <span class="tl-etq">¿Algún día es distinto?</span>
+          <div class="tl-dias">
+            @for (d of dias(); track d.fecha; let i = $index) {
+              <div class="tl-dia">
+                <strong>{{ diaCorto(d.fecha) }}</strong>
+                <select class="tl-input tl-sel" [attr.aria-label]="'Horario del ' + diaCorto(d.fecha)" [value]="d.modo" (change)="cambiarDia(i, 'modo', $any($event.target).value)">
+                  <option value="igual">Como arriba</option>
+                  <option value="otro">Otro horario</option>
+                  <option value="libre">No trabaja</option>
+                </select>
+                @if (d.modo === 'otro') {
+                  <input class="tl-input tl-hora" placeholder="HH:MM" [attr.aria-label]="'Entrada del ' + diaCorto(d.fecha)" [value]="d.inicio" (input)="cambiarDia(i, 'inicio', $any($event.target).value)" />
+                  <span class="tl-gris">a</span>
+                  <input class="tl-input tl-hora" placeholder="HH:MM" [attr.aria-label]="'Salida del ' + diaCorto(d.fecha)" [value]="d.fin" (input)="cambiarDia(i, 'fin', $any($event.target).value)" />
+                }
+              </div>
+            }
+          </div>
+        </div>
+      }
+
+      <div class="tl-campo">
+        <span class="tl-etq">¿A quiénes?</span>
+        <p-multiselect
+          appendTo="body"
+          [options]="personas()"
+          optionLabel="nombre"
+          optionValue="id"
+          [filter]="true"
+          filterBy="nombre,pin,sucursal"
+          placeholder="Elige a las personas"
+          [maxSelectedLabels]="2"
+          selectedItemsLabel="{0} personas"
+          display="comma"
+          styleClass="w-full"
+          [ngModel]="empleadoIds()"
+          (ngModelChange)="empleadoIds.set($event)"
+        />
+        @if (elegidas().length) {
+          <div class="tl-elegidas">
+            @for (p of elegidas(); track p.id) {
+              <span>
+                {{ p.nombre }} <span class="tl-gris">· {{ p.sucursal }}</span>
+                <button type="button" class="tl-quitar" [attr.aria-label]="'Quitar a ' + p.nombre" (click)="quitarPersona(p.id)">×</button>
+              </span>
+            }
+          </div>
+        }
+      </div>
+
+      <div class="tl-botones">
+        <button type="button" class="tl-btn tl-btn-primario" [disabled]="!!error() || guardando()" (click)="poner()">
+          <i aria-hidden="true" class="pi" [class.pi-check]="!guardando()" [class.pi-spin]="guardando()" [class.pi-spinner]="guardando()"></i>
+          Poner a {{ empleadoIds().length }} {{ empleadoIds().length === 1 ? 'persona' : 'personas' }}
+        </button>
+        @if (error(); as e) {
+          <span class="tl-gris tl-chico">{{ e }}</span>
+        }
+      </div>
+    </section>
+
+    <section class="tl-card">
+      <div class="tl-card-cab">
+        <h2>Puestos</h2>
+        @if (hayAnulados()) {
+          <label class="tl-check tl-gris">
+            <input type="checkbox" [checked]="verAnulados()" (change)="verAnulados.set(!verAnulados())" />
+            Ver los anulados
+          </label>
+        }
+      </div>
+      @if (lista() === null) {
+        <p class="tl-gris">Cargando…</p>
+      } @else {
+        @for (t of visibles(); track t.id) {
+          <article class="tl-item" [class.tl-anulada]="t.anulada">
+            <div class="tl-item-datos">
+              <p class="tl-fechas">{{ fechas(t) }}</p>
+              <p class="tl-motivo">{{ t.motivo }}</p>
+              <p class="tl-detalle"><strong>{{ horarioTexto(t.bloques) }}</strong></p>
+              @if (distintos(t); as dd) {
+                <p class="tl-detalle">{{ dd }}</p>
+              }
+              <p class="tl-detalle">{{ personasTexto(t) }}</p>
+              <p class="tl-gris tl-chico">
+                @if (t.anulada) {
+                  Anulado{{ t.anuladaPor ? ' por ' + t.anuladaPor : '' }}
+                } @else {
+                  Puesto{{ t.creadoPor ? ' por ' + t.creadoPor : '' }}
+                }
+              </p>
+            </div>
+            @if (!t.anulada) {
+              <button type="button" class="tl-lnk" (click)="anular(t)">Anular</button>
+            }
+          </article>
+        } @empty {
+          <p class="tl-gris">Todavía no hay horarios especiales.</p>
+        }
+      }
+    </section>
+  </div>
+</div>
+
+<p-confirmdialog [style]="{ width: '28rem' }" />

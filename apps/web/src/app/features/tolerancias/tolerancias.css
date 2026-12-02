@@ -247,3 +247,57 @@
 .tl-nota {
   margin: 0 0 8px;
 }
+/* Horarios especiales (ADR-138) usan esta misma hoja. */
+.tl-horas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+.tl-horas label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.tl-hora {
+  width: 82px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.tl-sel {
+  min-width: 140px;
+}
+.tl-dias {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tl-dia {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.tl-dia strong {
+  width: 88px;
+}
+.tl-elegidas {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+.tl-quitar {
+  border: 0;
+  background: transparent;
+  color: #c0392b;
+  font-size: 15px;
+  cursor: pointer;
+}
+.tl-btn-primario:disabled {
+  border-color: #c9cbd3;
+  background: #c9cbd3;
+  color: #fff;
+}

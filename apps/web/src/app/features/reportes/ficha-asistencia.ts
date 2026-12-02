@@ -297,6 +297,8 @@ export class FichaAsistencia {
     else if (dia.asueto) nota = dia.asueto.diaCompleto ? `Asueto trabajado · ${dia.asueto.detalle ?? dia.asueto.nombre}` : `Asueto de ${dia.asueto.horaDesde} a ${dia.asueto.horaHasta} · ${dia.asueto.detalle ?? dia.asueto.nombre}`;
     else if (!dia.laborable) nota = 'Día libre trabajado';
     else if (dia.horasTrabajadas === 0 && dia.asignaciones.length) nota = 'Marcas incompletas';
+    // El horario especial de RR.HH. (ADR-138): el turno ya es el suyo; se dice el motivo.
+    if (dia.horarioEspecial) nota = nota ? `${nota} · Horario especial · ${dia.horarioEspecial.motivo}` : `Horario especial · ${dia.horarioEspecial.motivo}`;
     // La tolerancia de un dia que puso RR.HH. (ADR-134): se dice por que el atraso es menor.
     const t = dia.tolerancia;
     if (t && conMarcas && dia.laborable) {

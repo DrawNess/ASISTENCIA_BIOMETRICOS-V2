@@ -93,6 +93,8 @@ const FORMA_REPORTE = {
       rectificacionPendiente: true,
       // La tolerancia de un dia que rigio (ADR-134).
       tolerancia: { id: true, origen: true, motivo: true, minutos: true },
+      // El horario especial de RR.HH. que rigio ese dia (ADR-138): el esperado de `asignaciones` ya es el suyo.
+      horarioEspecial: { id: true, origen: true, motivo: true },
     },
   },
 } as const satisfies FormaLectura;

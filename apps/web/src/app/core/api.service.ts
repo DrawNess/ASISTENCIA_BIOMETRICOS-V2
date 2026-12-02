@@ -152,6 +152,8 @@ export interface DiaReporteDto {
   asueto?: AsuetoDelDiaDto | null;
   /** La tolerancia de ese dia que puso RR.HH. (ADR-134): `minutos` null = todo el dia sin atrasos. */
   tolerancia?: { id: number | string; origen?: 'app' | 'erp'; motivo: string; minutos: number | null } | null;
+  /** El horario especial de RR.HH. que rigió ese día (ADR-138): una feria. */
+  horarioEspecial?: { id: number | string; origen?: 'app' | 'erp'; motivo: string } | null;
 }
 
 export interface AsuetoDelDiaDto {

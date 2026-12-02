@@ -31,6 +31,7 @@ import { EquipoModule } from './equipo/equipo.module';
 import { PushModule } from './push/push.module';
 import { TerminosModule } from './terminos/terminos.module';
 import { ToleranciasModule } from './tolerancias/tolerancias.module';
+import { HorariosEspecialesModule } from './horarios-especiales/horarios-especiales.module';
 
 @Module({
   imports: [
@@ -64,6 +65,7 @@ import { ToleranciasModule } from './tolerancias/tolerancias.module';
     UsuariosModule,
     ConfigModule,
     ToleranciasModule,
+    HorariosEspecialesModule,
     MarcasModule,
     DashboardModule,
     HorariosModule,

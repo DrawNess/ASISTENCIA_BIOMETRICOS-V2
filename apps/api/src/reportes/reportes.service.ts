@@ -22,6 +22,8 @@ import {
   type ReglasDia,
   type ResumenPeriodo,
   type ToleranciaDia,
+  type HorarioEspecial,
+  horarioEspecialDelDia,
   type CorreccionErp,
   ROL_DE_LUGAR,
   type RolEvento,
@@ -156,6 +158,8 @@ export interface DiaReporte {
    * null = todo el dia sin atrasos. Faltar sigue siendo falta.
    */
   tolerancia: { id: number | string; origen: 'app' | 'erp'; motivo: string; minutos: number | null } | null;
+  /** El horario especial de RR.HH. que rigio ese dia (ADR-138): una feria. */
+  horarioEspecial: { id: number | string; origen: 'app' | 'erp'; motivo: string } | null;
   /**
    * De donde sale cada lugar del horario (ADR-136): el reloj, el celular, una marca manual,
    * lo que acomodo RR.HH. en la app o lo que corrigio en el ERP. `extra`: las horas extra
@@ -341,6 +345,23 @@ export class ReportesService {
     };
   }
 
+  /** Los horarios especiales por fechas (ADR-138) que tocan el periodo, sin los anulados. */
+  private async especiales(empresaId: number, min: string, max: string): Promise<HorarioEspecial[]> {
+    const filas = await this.prisma.client.horarioEspecial.findMany({
+      where: { empresaId, anulada: null, desde: { lte: new Date(`${max}T00:00:00Z`) }, hasta: { gte: new Date(`${min}T00:00:00Z`) } },
+    });
+    return filas.map((h) => ({
+      id: h.id,
+      origen: 'app' as const,
+      desde: isoFecha(h.desde),
+      hasta: isoFecha(h.hasta),
+      motivo: h.motivo,
+      bloques: (h.bloques ?? []) as unknown as HorarioEspecial['bloques'],
+      porDia: (h.porDia ?? {}) as unknown as HorarioEspecial['porDia'],
+      empleadoIds: h.empleadoIds,
+    }));
+  }
+
   /** Los horarios de unas personas y los feriados entre `min` y `max`. */
   private async horarios(empresaId: number, ids: number[], min: string, max: string) {
     const db = this.prisma.client;
@@ -381,6 +402,7 @@ export class ReportesService {
       patronPorId: new Map(patrones.map((p) => [p.id, p])),
       defaultHorario,
       erp,
+      especiales: await this.especiales(empresaId, min, max),
     };
     const feriadoDe = feriadoPara(erp, new Map(feriados.map((f) => [isoFecha(f.fecha), { nombre: f.nombre, recargo: Number(f.recargo) }])));
     return {
@@ -529,6 +551,7 @@ export class ReportesService {
 
     const horarioPorId = new Map<number, HorarioCompleto>(horarios.map((h) => [h.id, h]));
     const patronPorId = new Map(patrones.map((p) => [p.id, p]));
+    const especiales = await this.especiales(empresaId, desde, hasta);
     const feriadoDe = feriadoPara(
       erp,
       new Map(feriados.map((f) => [isoFecha(f.fecha), { nombre: f.nombre, recargo: Number(f.recargo) }])),
@@ -589,7 +612,8 @@ export class ReportesService {
       const marcasDelEmp = marcasEmp.get(emp.id) ?? [];
 
       for (const fecha of fechas) {
-        const turno = turnoDelDia(emp, fecha, { horarioPorId, patronPorId, defaultHorario, erp });
+        const turno = turnoDelDia(emp, fecha, { horarioPorId, patronPorId, defaultHorario, erp, especiales });
+        const especialDia = horarioEspecialDelDia(especiales, fecha, emp.id);
         const exento = erp?.exento(emp.erpVinculo?.erpEmpleado ?? null, fecha) ?? false;
 
         const toleranciaDia = toleranciaDelDia(toleranciasDia, fecha, emp.id, emp.sucursalId);
@@ -828,6 +852,9 @@ export class ReportesService {
           asueto: asueto
             ? { id: asueto.id, nombre: asueto.nombre, detalle: asueto.detalle, diaCompleto: asueto.diaCompleto, horaDesde: asueto.horaDesde, horaHasta: asueto.horaHasta }
             : null,
+          horarioEspecial: especialDia
+            ? { id: especialDia.especial.id, origen: especialDia.especial.origen ?? 'app', motivo: especialDia.especial.motivo }
+            : null,
           origenes: origenesDelDia(enOrden, tomadasCalculo, extraDe.get(`${emp.id}|${fecha}`) ?? null),
           ajustesErp: correcciones?.version ?? null,
           rectificacionPendiente: false,
@@ -915,6 +942,7 @@ export class ReportesService {
 
 /** Lo minimo que hace falta de un empleado para saber su turno de un dia. */
 interface EmpleadoConHorario {
+  id: number;
   horarios: Array<{
     desde: Date;
     hasta: Date | null;
@@ -977,6 +1005,8 @@ interface ContextoHorarios {
   defaultHorario: { id: number } | null;
   /** Los ajustes del ERP, si esta empresa los toma de ahi (ADR-116). */
   erp: IndiceAjustesErp | null;
+  /** Los horarios especiales por fechas que puso RR.HH. (ADR-138): pasan por encima de todo lo demas. */
+  especiales: HorarioEspecial[];
 }
 
 /**
@@ -994,6 +1024,12 @@ function turnoDelDia(
   fecha: string,
   ctx: ContextoHorarios,
 ): TurnoDia | null {
+  // Un horario especial de RR.HH. esos dias (una feria, ADR-138) manda sobre su horario de siempre.
+  const especial = horarioEspecialDelDia(ctx.especiales, fecha, emp.id);
+  if (especial) {
+    if (especial.bloques.length === 0) return null;
+    return { nombre: `Especial: ${especial.especial.motivo}`, bloques: especial.bloques.map((b) => ({ horaInicio: b.inicio, horaFin: b.fin })) };
+  }
   const delErp = ctx.erp?.horario(emp.erpVinculo?.erpEmpleado ?? null, fecha);
   if (delErp) {
     if (delErp.bloques.length === 0) return null;

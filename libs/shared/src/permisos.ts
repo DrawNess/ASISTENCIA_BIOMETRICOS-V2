@@ -134,6 +134,12 @@ export const PERMISOS = [
     descripcion: 'Saldos, dias tomados, ajustes e importacion de la plantilla.',
   },
   {
+    clave: 'horarios.especiales',
+    grupo: 'Toda la empresa',
+    label: 'Horarios especiales',
+    descripcion: 'Poner a unas personas otro horario por unas fechas (una feria): el atraso se mide contra ese horario y lo de después de su salida son horas extra.',
+  },
+  {
     clave: 'tolerancias.dia',
     grupo: 'Toda la empresa',
     label: 'Tolerancia de un dia',
@@ -337,6 +343,7 @@ const EMPRESA: PermisoClave[] = [
   'permisos.gestionar',
   'vacaciones.gestionar',
   'tolerancias.dia',
+  'horarios.especiales',
   'fichas.gestionar',
   'empleados.gestionar',
   'tareas.todas',
@@ -409,6 +416,7 @@ export const PERMISOS_DE_PLANILLA: readonly PermisoClave[] = [
   'permisos.gestionar',
   'vacaciones.gestionar',
   'tolerancias.dia',
+  'horarios.especiales',
   'marcas.editar',
   'marcas.fuera.revisar',
   'adelantos.aprobar',
