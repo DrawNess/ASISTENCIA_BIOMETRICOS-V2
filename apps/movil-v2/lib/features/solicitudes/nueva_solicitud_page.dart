@@ -207,13 +207,28 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
     if ((t == 'permiso' || t == 'vacacion' || t == 'cumpleanos') && _noLaborables == null) _cargarNoLaborables();
   }
 
-  /// Una vez por pantalla: los dias que no se trabajan desde hoy hasta donde llega el calendario.
+  /// El primer dia elegible por los dias pasados (2026-12-02): hoy sin el permiso; con el, el de
+  /// la regla; sin limite, un año atras. El medio dia de cumpleanos tiene su propia ventana.
+  String? _minimoPasado(({bool puede, String? desde, String hoy})? p, String hoy) {
+    if (_esCumple || p == null || !p.puede) return null;
+    if (p.desde != null) return p.desde;
+    final h = deIso(hoy);
+    return iso(DateTime(h.year - 1, h.month, h.day));
+  }
+
+  /// Una vez por pantalla: los dias que no se trabajan desde el primer dia elegible hasta donde llega el calendario.
   Future<void> _cargarNoLaborables() async {
     final hoy = ref.read(hoyProvider).value ?? iso(DateTime.now());
     final h = deIso(hoy);
     final hasta = iso(DateTime(h.year, h.month + 5, 0));
+    var desde = hoy;
     try {
-      final r = await ref.read(apiProvider).get<Json>('/permisos/dias-habiles', query: {'desde': hoy, 'hasta': hasta});
+      final p = await ref.read(_pasadosProvider.future);
+      final m = _minimoPasado(p, hoy);
+      if (m != null && m.compareTo(hoy) < 0) desde = m;
+    } catch (_) {}
+    try {
+      final r = await ref.read(apiProvider).get<Json>('/permisos/dias-habiles', query: {'desde': desde, 'hasta': hasta});
       if (mounted) setState(() => _noLaborables = textos(r['noLaborables']).toSet());
     } catch (_) {}
   }
@@ -636,6 +651,8 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
 
   List<Widget> _camposDias(String hoy, Vacaciones? vac, String? minimoVacacion) {
     final esVac = _tipo == 'vacacion';
+    final pasados = ref.watch(_pasadosProvider).value;
+    final minimoPasado = _minimoPasado(pasados, hoy);
     final cumple = ref.read(_cumpleProvider).value;
     final plazo = _plazo(ref.read(_anticipacionProvider).value);
     return [
@@ -691,12 +708,26 @@ class _NuevaSolicitudPageState extends ConsumerState<NuevaSolicitudPage> {
         hasta: _hasta,
         medioDia: _medio,
         resumen: _porHoras && _minutosHoras != null && _minutosHoras! > 0 ? horasTexto(_minutosHoras! / 60) : null,
-        minimo: esVac && !_urgente ? minimoVacacion : null,
+        minimo: esVac && !_urgente ? minimoVacacion : minimoPasado,
         maximo: _esCumple ? cumple?.hasta : null,
         unSoloDia: _esCumple,
         noLaborables: _noLaborables,
         alCambiar: _fechas,
       ),
+      // Los dias que ya pasaron (2026-12-02): hasta donde deja la regla, o RR.HH. los registra.
+      if (!_esCumple && pasados != null && (!esVac || _urgente)) ...[
+        const SizedBox(height: 8),
+        Text(
+          !pasados.puede
+              ? 'Los días que ya pasaron no se piden aquí: RR.HH. los registra por ti.'
+              : pasados.desde == null
+                  ? 'Puedes pedir también días que ya pasaron.'
+                  : pasados.desde!.compareTo(hoy) < 0
+                      ? 'Puedes pedir días que ya pasaron hasta el ${diaCorto(pasados.desde!)}. Más atrás, los registra RR.HH.'
+                      : 'Los días que ya pasaron no se piden aquí: RR.HH. los registra por ti.',
+          style: AppText.pie.copyWith(fontWeight: FontWeight.w600),
+        ),
+      ],
       // Urgente (2026-11-18): antes de la anticipacion solo como excepcion, que decide el jefe o RR.HH.
       if (esVac && minimoVacacion != null) ...[
         const SizedBox(height: 12),
@@ -1034,6 +1065,13 @@ class _FilaDiaExtra extends StatelessWidget {
 final _cumpleProvider = FutureProvider.autoDispose<({bool abierta, bool pedido, String? desde, String? hasta})>((ref) async {
   final r = await ref.watch(apiProvider).get<Json>('/permisos/cumpleanos');
   return (abierta: r['abierta'] == true, pedido: r['pedido'] != null, desde: fechaDe(r['desde']), hasta: fechaDe(r['hasta']));
+});
+
+/// Los dias que ya pasaron (2026-12-02): sin el permiso «Pedir permisos de dias pasados», desde
+/// hoy; con el, hasta los dias habiles atras que eligio RR.HH. (`desde` null = sin limite).
+final _pasadosProvider = FutureProvider<({bool puede, String? desde, String hoy})>((ref) async {
+  final r = await ref.watch(apiProvider).get<Json>('/permisos/pasados');
+  return (puede: r['puede'] == true, desde: fechaDe(r['desde']), hoy: fechaDe(r['hoy']) ?? iso(DateTime.now()));
 });
 
 final _anticipacionProvider = FutureProvider<({int dias, bool corridos, String? desde})>((ref) async {

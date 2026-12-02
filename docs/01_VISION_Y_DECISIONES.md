@@ -6549,3 +6549,26 @@ Tolerancias del ERP». Contrato acordado con la sesión ERP:
     `rectificacionPendiente`. En Acomodar, el lugar corregido en el ERP lo dice.
   - Del lado del ERP (sesión ERP): «Anular» con motivo, sin corregir en meses con boleta confirmada,
     «Entrada almuerzo», horas extra sin tope (0 a 16 h).
+
+## ADR-137 · Pedir permisos de días pasados: un control de RR.HH. (2026-12-02)
+
+- **Contexto:** una persona quería pedir desde el celular un permiso de días que ya pasaron. La app no
+  lo dejaba (el calendario empezaba en hoy), pero la web sí y la API no lo frenaba: cada lado decía
+  otra cosa. El usuario pidió un control para dejar o no dejar, igual en la web y en la app.
+- **Decisión (del usuario):**
+  - Un permiso nuevo del catálogo, **«Pedir permisos de días pasados»** (`permisos.pasados`, grupo
+    Personal), en Configuración → Permisos, por rol y con excepciones por persona. **De fábrica no lo
+    tiene nadie.** Los días que vienen se piden siempre, con las reglas de siempre.
+  - **Hasta cuántos días atrás** lo elige RR.HH. en esa misma pantalla: de 1 a 60 días hábiles (los de
+    su horario, sin feriados) o sin límite. De fábrica, 5. Ajuste `permisos.pasados` `{dias}`; auditoría
+    `permisos.regla_pasados`.
+- **Cómo:**
+  - La API lo exige al pedir para uno mismo (`fechaDesde` antes de hoy): sin el permiso, «No puedes pedir
+    permisos de días que ya pasaron…»; con él, hasta el día que da la regla. Vale para permisos y
+    vacaciones. RR.HH. que registra por otra persona no tiene límite; el medio día de cumpleaños sigue
+    con su ventana.
+  - `GET /permisos/pasados` → `{puede, dias, desde, hoy}` para los calendarios; `PUT /permisos/pasados
+    {dias}` (permiso `permisos.configurar`).
+  - Web (Nueva solicitud): los días antes de `desde` salen apagados, con la explicación. App 2.12.2+32:
+    el calendario empieza en `desde` y las flechas van a meses anteriores cuando la regla lo deja (sin
+    límite, un año). Hasta que la persona actualice la app, la 2.12.1 sigue sin dejar días pasados.

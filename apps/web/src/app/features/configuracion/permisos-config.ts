@@ -122,6 +122,38 @@ type Herencia = 'hereda' | 'si' | 'no';
         </table>
       </div>
 
+      <!-- Hasta cuantos dias atras, para quien tiene «Pedir permisos de dias pasados» (2026-12-02) -->
+      <div class="gx-card mt-4">
+        <div class="text-gx-navy text-sm font-semibold">Permisos de días pasados</div>
+        <p class="text-gx-muted mt-0.5 mb-3 max-w-3xl text-xs">
+          Quien tiene «Pedir permisos de días pasados» puede pedir un permiso o una vacación de un día que ya pasó, hasta
+          estos días hábiles atrás (los de su horario, sin feriados). Los demás piden desde hoy. RR.HH. registra por otra
+          persona cualquier día.
+        </p>
+        <div class="flex flex-wrap items-center gap-3 text-sm">
+          <label class="flex items-center gap-2">
+            <input type="radio" name="pasados-modo" [checked]="!pasadosSinLimite()" (change)="pasadosSinLimite.set(false)" />
+            Hasta
+            <input
+              type="number"
+              min="1"
+              max="60"
+              class="border-gx-border-soft w-16 rounded-md border px-2 py-1 text-right"
+              aria-label="Días hábiles atrás"
+              [disabled]="pasadosSinLimite()"
+              [ngModel]="pasadosDias()"
+              (ngModelChange)="pasadosDias.set($event)"
+            />
+            días hábiles atrás
+          </label>
+          <label class="flex items-center gap-2">
+            <input type="radio" name="pasados-modo" [checked]="pasadosSinLimite()" (change)="pasadosSinLimite.set(true)" />
+            Sin límite
+          </label>
+          <p-button label="Guardar" size="small" [disabled]="!pasadosCambiado() || guardandoPasados()" [loading]="guardandoPasados()" (onClick)="guardarPasados()" />
+        </div>
+      </div>
+
       <!-- Excepciones por usuario -->
       <div class="gx-card mt-4">
         <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -235,7 +267,46 @@ export class PermisosConfig implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
-    await this.cargar();
+    await Promise.all([this.cargar(), this.cargarPasados()]);
+  }
+
+  // ---- hasta cuantos dias atras se piden los permisos de dias pasados (2026-12-02) ----
+  readonly pasadosDias = signal<number>(5);
+  readonly pasadosSinLimite = signal(false);
+  readonly guardandoPasados = signal(false);
+  private pasadosGuardado: number | null = 5;
+  readonly pasadosCambiado = computed(() => (this.pasadosSinLimite() ? null : Number(this.pasadosDias())) !== this.pasadosGuardado);
+
+  private async cargarPasados(): Promise<void> {
+    try {
+      const r = await this.api.get<{ dias: number | null }>('/permisos/pasados');
+      this.pasadosGuardado = r.dias;
+      this.pasadosSinLimite.set(r.dias === null);
+      if (r.dias !== null) this.pasadosDias.set(r.dias);
+    } catch {
+      /* sin la regla se ve la de fabrica */
+    }
+  }
+
+  async guardarPasados(): Promise<void> {
+    const dias = this.pasadosSinLimite() ? null : Math.round(Number(this.pasadosDias()));
+    if (dias !== null && !(dias >= 1 && dias <= 60)) {
+      this.toast.add({ severity: 'warn', summary: 'Elige de 1 a 60 días' });
+      return;
+    }
+    this.guardandoPasados.set(true);
+    try {
+      const r = await this.api.put<{ dias: number | null }>('/permisos/pasados', { dias });
+      this.pasadosGuardado = r.dias;
+      this.pasadosSinLimite.set(r.dias === null);
+      if (r.dias !== null) this.pasadosDias.set(r.dias);
+      this.toast.add({ severity: 'success', summary: r.dias === null ? 'Días pasados sin límite' : `Días pasados: hasta ${r.dias} días hábiles atrás` });
+    } catch (e) {
+      const detalle = e instanceof HttpErrorResponse && typeof e.error?.message === 'string' ? e.error.message : undefined;
+      this.toast.add({ severity: 'error', summary: 'No se pudo guardar', detail: detalle });
+    } finally {
+      this.guardandoPasados.set(false);
+    }
   }
 
   async cargar(): Promise<void> {

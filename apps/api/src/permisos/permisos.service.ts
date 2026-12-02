@@ -257,6 +257,10 @@ function yaAproboSuParte(p: { gruposAprobacion: unknown }, usuarioId: number): b
 function sinJefeListo(p: { estado: EstadoPermiso; aprobadorUsuarioIds: number[]; vistoBuenoUsuarioIds: number[]; vistoBuenoEn: Date | null }): boolean {
   return p.estado === 'solicitado' && p.aprobadorUsuarioIds.length === 0 && !esperaVistoBueno(p);
 }
+/** La regla de los permisos de dias pasados (2026-12-02): hasta cuantos dias habiles atras. */
+const CLAVE_PASADOS = 'permisos.pasados';
+const DIAS_PASADOS_FABRICA = 5;
+
 @Injectable()
 export class PermisosService {
   constructor(
@@ -265,6 +269,69 @@ export class PermisosService {
     private readonly areas: AreasService,
     private readonly reportes: ReportesService,
   ) {}
+
+  // ---------- permisos de dias pasados (2026-12-02) ----------
+
+  /** Hasta cuantos dias habiles atras se puede pedir quien tiene `permisos.pasados`; null = sin limite. */
+  async reglaPasados(empresaId: number): Promise<{ dias: number | null }> {
+    const fila = await this.prisma.client.ajuste.findUnique({ where: { empresaId_clave: { empresaId, clave: CLAVE_PASADOS } } });
+    const v = (fila?.valor ?? null) as { dias?: number | null } | null;
+    if (!v || !('dias' in v)) return { dias: DIAS_PASADOS_FABRICA };
+    return { dias: v.dias === null ? null : Math.max(1, Math.min(60, Math.round(Number(v.dias) || DIAS_PASADOS_FABRICA))) };
+  }
+
+  async guardarReglaPasados(u: UsuarioSesion, dias: number | null) {
+    const previa = await this.reglaPasados(u.empresaId);
+    const valor = { dias };
+    await this.prisma.client.ajuste.upsert({
+      where: { empresaId_clave: { empresaId: u.empresaId, clave: CLAVE_PASADOS } },
+      create: { empresaId: u.empresaId, clave: CLAVE_PASADOS, valor },
+      update: { valor },
+    });
+    await this.prisma.client.auditoria.create({
+      data: { empresaId: u.empresaId, usuarioId: u.id, accion: 'permisos.regla_pasados', entidad: 'ajuste', entidadId: CLAVE_PASADOS, antes: previa, despues: valor },
+    });
+    return this.reglaPasados(u.empresaId);
+  }
+
+  /**
+   * Desde que dia puede pedir quien pregunta (para el calendario de la web y de la app):
+   * sin `permisos.pasados`, desde hoy; con el, hasta los dias habiles atras de la regla
+   * (los de su horario, sin feriados); sin limite, `desde` null. RR.HH. que registra por
+   * otra persona no tiene limite y no pregunta aca.
+   */
+  async pasados(u: UsuarioSesion) {
+    const [hoy, regla] = await Promise.all([this.vacaciones.hoy(u.empresaId), this.reglaPasados(u.empresaId)]);
+    const puede = tiene(u, 'permisos.pasados');
+    if (!puede) return { puede, dias: regla.dias, desde: hoy, hoy };
+    if (regla.dias === null || !u.empleadoId) return { puede, dias: regla.dias, desde: regla.dias === null ? null : hoy, hoy };
+    return { puede, dias: regla.dias, desde: await this.desdeHabilesAtras(u.empresaId, u.empleadoId, hoy, regla.dias), hoy };
+  }
+
+  /** El dia que queda `dias` dias habiles antes de hoy para esa persona (hoy no cuenta). */
+  private async desdeHabilesAtras(empresaId: number, empleadoId: number, hoy: string, dias: number): Promise<string> {
+    const atras = (f: string, n: number) => new Date(Date.parse(`${f}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+    const inicio = atras(hoy, dias * 3 + 14);
+    const cfg = await this.vacaciones.config(empresaId);
+    const libres = new Set(await this.reportes.noLaborables(empresaId, empleadoId, inicio, atras(hoy, 1), cfg.diasHabiles));
+    let f = hoy;
+    let cuenta = 0;
+    while (cuenta < dias && f > inicio) {
+      f = atras(f, 1);
+      if (!libres.has(f)) cuenta++;
+    }
+    return f;
+  }
+
+  /** Quien pide para si un dia que ya paso necesita `permisos.pasados` y estar dentro de la regla. */
+  private async exigirPasados(u: UsuarioSesion, fechaDesde: string): Promise<void> {
+    const p = await this.pasados(u);
+    if (fechaDesde >= p.hoy) return;
+    if (!p.puede) throw new BadRequestException('No puedes pedir permisos de días que ya pasaron. Si lo necesitas, pide a RR.HH. que lo registre por ti.');
+    if (p.desde && fechaDesde < p.desde) {
+      throw new BadRequestException(`Puedes pedir días pasados hasta el ${p.desde.split('-').reverse().join('/')}. Para días anteriores, pide a RR.HH. que lo registre.`);
+    }
+  }
 
   async solicitar(u: UsuarioSesion, input: SolicitudInput) {
     const db = this.prisma.client;
@@ -303,6 +370,9 @@ export class PermisosService {
     if (altaDirecta && input.tipo === 'permiso') {
       throw new BadRequestException('Al registrar por otra persona, elige el tipo: con goce, sin goce, licencia médica, a cuenta de vacación, compensación u otro');
     }
+    // Dias que ya pasaron (2026-12-02): solo con `permisos.pasados` y dentro de la regla. RR.HH. que
+    // registra por otra persona no tiene limite; el medio dia de cumpleanos tiene su propia ventana.
+    if (!altaDirecta && input.tipo !== 'cumpleanos') await this.exigirPasados(u, input.fechaDesde);
     const duracion = await this.duracion(u.empresaId, empleadoId, input.tipo, input.fechaDesde, input.fechaHasta, input);
     if (input.tipo === 'cumpleanos') await this.exigirCumpleanos(u.empresaId, empleadoId, input.fechaDesde, !altaDirecta);
     let avisosVacacion: string[] = [];

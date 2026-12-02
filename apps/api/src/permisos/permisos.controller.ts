@@ -16,7 +16,7 @@ import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
 import type { UsuarioSesion } from '@asistencia/shared';
 import { SessionGuard } from '../auth/session.guard';
-import { RolesGuard } from '../auth/roles.guard';
+import { Permiso, RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
 import { PermisosService } from './permisos.service';
 import { ReportesService } from '../reportes/reportes.service';
@@ -210,6 +210,24 @@ export class PermisosController {
     const r = diasHabilesSchema.safeParse(query);
     if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
     return this.permisos.diasHabiles(u, r.data);
+  }
+
+  /**
+   * Desde que dia puede pedir quien pregunta (2026-12-02): sin `permisos.pasados`, desde hoy;
+   * con el, hasta los dias habiles atras de la regla. Para el calendario de la web y de la app.
+   */
+  @Get('permisos/pasados')
+  pasados(@UsuarioActual() u: UsuarioSesion) {
+    return this.permisos.pasados(u);
+  }
+
+  /** RR.HH. elige hasta cuantos dias habiles atras (1 a 60) o sin limite (null). */
+  @Put('permisos/pasados')
+  @Permiso('permisos.configurar')
+  guardarPasados(@UsuarioActual() u: UsuarioSesion, @Body() body: unknown) {
+    const r = z.object({ dias: z.number().int().min(1, 'Al menos 1 día').max(60, 'Hasta 60 días').nullable() }).safeParse(body);
+    if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
+    return this.permisos.guardarReglaPasados(u, r.data.dias);
   }
 
   /**

@@ -31,6 +31,13 @@ export const PERMISOS = [
       'Pedir, por día y con las marcas del reloj o del celular, que se paguen las horas trabajadas de más (ADR-070). Las aprueba RR.HH. De fabrica lo tienen todos; se puede apagar por rol o por persona.',
   },
   {
+    clave: 'permisos.pasados',
+    grupo: 'Personal',
+    label: 'Pedir permisos de días pasados',
+    descripcion:
+      'Pedir un permiso o una vacación de un día que ya pasó, hasta los días hábiles atrás que se eligen aquí abajo. Los días que vienen se piden siempre, con las reglas de siempre. De fábrica no lo tiene nadie: RR.HH. lo registra por la persona.',
+  },
+  {
     clave: 'marcas.fuera',
     grupo: 'Personal',
     label: 'Marcar fuera de la oficina',

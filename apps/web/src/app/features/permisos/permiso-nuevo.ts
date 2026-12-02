@@ -196,6 +196,13 @@ export class PermisoNuevo implements OnInit {
   /** Medio día de cumpleaños (ADR-128): solo para uno mismo, con la ventana abierta. */
   readonly cumple = signal<CumpleDto | null>(null);
   readonly esCumple = computed(() => this.que() === 'cumpleanos');
+  /**
+   * Los dias que ya pasaron (2026-12-02): sin el permiso «Pedir permisos de dias pasados», desde
+   * hoy; con el, hasta los dias habiles atras de la regla (`desde` null = sin limite).
+   */
+  readonly pasados = signal<{ puede: boolean; dias: number | null; desde: string | null; hoy: string } | null>(null);
+  /** El primer dia que se puede elegir por los dias pasados; null si no hay limite (o RR.HH. registra por otra persona). */
+  readonly primerDiaPasado = computed(() => (this.altaDirecta() || this.esCumple() ? null : (this.pasados()?.desde ?? null)));
 
   // ---- Horas extra (ADR-070): un dia del mes, lo que marco el reloj, lo aprueba RRHH ----
   readonly puedeHorasExtra = this.auth.tiene('horas_extra.pedir');
@@ -732,10 +739,21 @@ export class PermisoNuevo implements OnInit {
     void this.cargarSaldo();
     void this.cargarAusencias();
     void this.cargarAnticipacion();
+    void this.cargarPasados();
   }
 
-  /** Un día que no se puede elegir: antes de la anticipación, o fuera de la ventana del cumpleaños. */
+  private async cargarPasados(): Promise<void> {
+    try {
+      this.pasados.set(await this.api.get('/permisos/pasados'));
+    } catch {
+      this.pasados.set(null);
+    }
+  }
+
+  /** Un día que no se puede elegir: antes de la anticipación, antes de los días pasados permitidos, o fuera de la ventana del cumpleaños. */
   private diaBloqueado(f: string): boolean {
+    const primero = this.primerDiaPasado();
+    if (primero && f < primero) return true;
     if (this.bloqueaAnticipacion() && f < (this.anticipacion()?.desde ?? '')) return true;
     const c = this.cumple();
     return this.esCumple() && !!c?.desde && !!c.hasta && (f < c.desde || f > c.hasta);

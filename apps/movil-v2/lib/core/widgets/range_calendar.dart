@@ -33,7 +33,9 @@ class RangeCalendar extends StatefulWidget {
   final String? desde;
   final String? hasta;
 
-  /// El primer dia elegible (vacaciones: la anticipacion); si no, hoy.
+  /// El primer dia elegible (vacaciones: la anticipacion; un permiso de dias pasados,
+  /// hasta donde deja la regla, 2026-12-02); si no, hoy. Si es de un mes anterior, las
+  /// flechas dejan ir hasta ese mes.
   final String? minimo;
   /// El ultimo dia elegible (medio dia de cumpleanos: hasta 30 dias despues, ADR-128).
   final String? maximo;
@@ -60,6 +62,15 @@ class RangeCalendar extends StatefulWidget {
 class _RangeCalendarState extends State<RangeCalendar> {
   int _cm = 0;
 
+  /// Cuantos meses atras se puede ir: hasta el mes del primer dia elegible, si es anterior a hoy.
+  int _mesesAtras() {
+    final m = widget.minimo;
+    if (m == null || m.compareTo(widget.hoy) >= 0) return 0;
+    final a = deIso(m);
+    final h = deIso(widget.hoy);
+    return (h.year - a.year) * 12 + (h.month - a.month);
+  }
+
   void _tocar(String ds) {
     final a = widget.desde;
     final b = widget.hasta;
@@ -80,6 +91,7 @@ class _RangeCalendarState extends State<RangeCalendar> {
   Widget build(BuildContext context) {
     final hoyD = deIso(widget.hoy);
     final base = DateTime(hoyD.year, hoyD.month + _cm, 1);
+    final minMes = _mesesAtras();
     final n = DateTime(base.year, base.month + 1, 0).day;
     final offset = base.weekday - 1;
     final minD = widget.minimo ?? widget.hoy;
@@ -143,8 +155,8 @@ class _RangeCalendarState extends State<RangeCalendar> {
             child: Row(
               children: [
                 Opacity(
-                  opacity: _cm <= 0 ? .3 : 1,
-                  child: BotonIcono(Icons.chevron_left_rounded, etiqueta: 'Mes anterior', tam: 22, alTocar: _cm <= 0 ? null : () => setState(() => _cm--)),
+                  opacity: _cm <= -minMes ? .3 : 1,
+                  child: BotonIcono(Icons.chevron_left_rounded, etiqueta: 'Mes anterior', tam: 22, alTocar: _cm <= -minMes ? null : () => setState(() => _cm--)),
                 ),
                 Expanded(child: Text(mesTexto(base), textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900))),
                 Opacity(

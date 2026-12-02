@@ -403,6 +403,15 @@
               } @else {
                 <span class="pn-ayuda">Todavía no elegiste días.</span>
               }
+              @if (primerDiaPasado(); as primero) {
+                @if (pasados()?.puede) {
+                  @if (primero < (pasados()?.hoy ?? '')) {
+                    <span class="pn-ayuda">Los días que ya pasaron se piden hasta el {{ diaCorto(primero) }}. Más atrás, los registra RR.HH.</span>
+                  }
+                } @else {
+                  <span class="pn-ayuda">Los días que ya pasaron no se piden aquí: RR.HH. los registra por ti.</span>
+                }
+              }
               @if (esVacacion()) {
                 @if (elegidos()) {
                   <span class="pn-ayuda">Las vacaciones se toman por días completos.</span>
