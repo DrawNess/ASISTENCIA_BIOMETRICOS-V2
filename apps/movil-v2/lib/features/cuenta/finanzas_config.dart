@@ -89,6 +89,8 @@ class _ReglasFinanzasSeccionState extends ConsumerState<ReglasFinanzasSeccion> {
           'cuotaPctSueldo': _num('pre.cuotaPctSueldo'),
           'maxBs': _num('pre.maxBs'),
           'unoActivo': siNo(_pre['unoActivo']),
+          'topeIndemnizacion': siNo(_pre['topeIndemnizacion']),
+          'sinSancionMeses': _pre['sinSancionMeses'],
         },
         'mensajeBloqueo': _c['mensaje']?.text.trim() ?? '',
         'bloqueados': lista(r['bloqueados']).map((b) => {'empleadoId': entero(b['empleadoId']), 'motivo': texto(b['motivo']) ?? ''}).toList(),
@@ -157,6 +159,11 @@ class _ReglasFinanzasSeccionState extends ConsumerState<ReglasFinanzasSeccion> {
               titulo: 'Solo un préstamo activo a la vez',
               sub: 'No se puede pedir otro hasta terminar de pagar',
               trailing: Interruptor(valor: siNo(_pre['unoActivo']), etiqueta: 'Solo un préstamo activo', alCambiar: (v) => _poner('prestamo', 'unoActivo', v)),
+            ),
+            _Fila(
+              titulo: 'Tope: la indemnización',
+              sub: 'El menor entre 3 sueldos y la indemnización por tiempo de servicio, no el finiquito entero',
+              trailing: Interruptor(valor: siNo(_pre['topeIndemnizacion']), etiqueta: 'Tope: la indemnización', alCambiar: (v) => _poner('prestamo', 'topeIndemnizacion', v)),
             ),
           ],
           Padding(

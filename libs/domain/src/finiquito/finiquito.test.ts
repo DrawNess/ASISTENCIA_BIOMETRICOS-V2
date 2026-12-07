@@ -65,6 +65,14 @@ describe('finiquitoEstimado', () => {
     expect(corto.tope).toBe(corto.total);
   });
 
+  it('el tope del préstamo es el menor entre 3 sueldos y la indemnización (2026-12-07)', () => {
+    const largo = finiquitoEstimado(base({}))!;
+    expect(largo.topeIndemnizacion).toBe(Math.min(18000, concepto(largo, 'indemnizacion').monto));
+    const corto = finiquitoEstimado(base({ fechaIngreso: '2026-03-01' }))!;
+    expect(corto.topeIndemnizacion).toBe(concepto(corto, 'indemnizacion').monto);
+    expect(corto.topeIndemnizacion).toBeLessThan(corto.tope);
+  });
+
   it('el total es la suma de los conceptos', () => {
     const f = finiquitoEstimado(base({ vacacionesPendientes: 7, vacacionesProporcional: 2 }))!;
     expect(f.total).toBe(Math.round(f.conceptos.reduce((s, c) => s + c.monto, 0) * 100) / 100);

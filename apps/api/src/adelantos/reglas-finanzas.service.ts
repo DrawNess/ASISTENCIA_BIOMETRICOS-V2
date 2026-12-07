@@ -85,12 +85,23 @@ export class ReglasFinanzasService {
     };
   }
 
-  async guardar(u: UsuarioSesion, reglas: ReglasFinanzas) {
+  async guardar(
+    u: UsuarioSesion,
+    reglas: Omit<ReglasFinanzas, 'prestamo'> & {
+      prestamo: Omit<ReglasFinanzas['prestamo'], 'topeIndemnizacion' | 'sinSancionMeses'> & Partial<Pick<ReglasFinanzas['prestamo'], 'topeIndemnizacion' | 'sinSancionMeses'>>;
+    },
+  ) {
     await exigirReglasEnLaApp(this.prisma, u.empresaId, 'finanzas', 'Las reglas de anticipos y préstamos');
     const antes = await this.propias(u.empresaId);
     const valor = {
       ...reglas,
       anticipo: { ...reglas.anticipo, diaHasta: Math.max(reglas.anticipo.diaDesde, reglas.anticipo.diaHasta) },
+      // Lo que no vino (una app de antes) queda como estaba.
+      prestamo: {
+        ...reglas.prestamo,
+        topeIndemnizacion: reglas.prestamo.topeIndemnizacion ?? antes.prestamo.topeIndemnizacion,
+        sinSancionMeses: reglas.prestamo.sinSancionMeses === undefined ? antes.prestamo.sinSancionMeses : reglas.prestamo.sinSancionMeses,
+      },
     };
     await this.prisma.client.ajuste.upsert({
       where: { empresaId_clave: { empresaId: u.empresaId, clave: CLAVE } },
@@ -104,11 +115,24 @@ export class ReglasFinanzasService {
     return this.paraPantalla(u.empresaId);
   }
 
+  /**
+   * Lo que el ERP publica de una persona para los prestamos (2026-12-07): la indemnizacion
+   * si la calcula el ERP (null: la estima la app) y la fecha de su ultima sancion escrita.
+   * Sin los ajustes del ERP o sin vinculo, nada.
+   */
+  async prestamoDelErp(empresaId: number, empleadoId: number): Promise<{ indemnizacionBs: number | null; sancion: string | null }> {
+    const nada = { indemnizacionBs: null, sancion: null };
+    const indice = await ajustesVigentes(this.prisma, empresaId);
+    if (!indice) return nada;
+    const v = await this.prisma.client.erpVinculo.findFirst({ where: { empresaId, empleadoId }, select: { erpEmpleado: true } });
+    return indice.persona(v?.erpEmpleado ?? null)?.prestamo ?? nada;
+  }
+
   /** Que puede pedir una persona hoy, con las reglas y lo que ya pidio. */
   async elegibilidad(
     empresaId: number,
     empleadoId: number,
-    ctx: { hoy: string; fechaIngreso: string | null; sueldo: number | null; disponibleFiniquito: number },
+    ctx: { hoy: string; fechaIngreso: string | null; sueldo: number | null; disponibleFiniquito: number; disponibleIndemnizacion: number; sancion: string | null },
   ): Promise<Elegibilidad> {
     const reglas = await this.obtener(empresaId);
     const mes = ctx.hoy.slice(0, 7);
@@ -133,6 +157,8 @@ export class ReglasFinanzasService {
       fechaIngreso: ctx.fechaIngreso,
       sueldo: ctx.sueldo,
       disponibleFiniquito: ctx.disponibleFiniquito,
+      disponibleIndemnizacion: ctx.disponibleIndemnizacion,
+      sancion: ctx.sancion,
       anticiposDelMes,
       prestamoActivo: prestamosActivos > 0,
     });

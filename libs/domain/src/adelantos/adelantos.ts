@@ -197,6 +197,13 @@ export interface ReglasFinanzas {
     maxBs: number | null;
     /** No se puede pedir otro hasta terminar de pagar el que esta en curso. */
     unoActivo: boolean;
+    /**
+     * El tope del prestamo es la indemnizacion por tiempo de servicio (el menor entre
+     * 3 sueldos y la indemnizacion), no el finiquito entero (2026-12-07). El anticipo no cambia.
+     */
+    topeIndemnizacion: boolean;
+    /** Sin sancion escrita en estos meses (la fecha la publica el ERP); null = no se revisa (2026-12-07). */
+    sinSancionMeses: number | null;
   };
   /** Lo que ve la persona cuando un tipo esta cerrado. */
   mensajeBloqueo: string;
@@ -207,7 +214,7 @@ export interface ReglasFinanzas {
 export const REGLAS_FINANZAS_POR_DEFECTO: ReglasFinanzas = {
   activas: false,
   anticipo: { abierto: true, diaDesde: 1, diaHasta: 31, porMes: 1, antiguedadDias: 90, pctSueldo: null, topeBs: null },
-  prestamo: { abierto: true, cuotasMaximas: 12, antiguedadDias: 90, cuotaPctSueldo: null, maxBs: null, unoActivo: false },
+  prestamo: { abierto: true, cuotasMaximas: 12, antiguedadDias: 90, cuotaPctSueldo: null, maxBs: null, unoActivo: false, topeIndemnizacion: false, sinSancionMeses: null },
   mensajeBloqueo: '',
   bloqueados: [],
 };
@@ -224,6 +231,10 @@ export interface EntradaElegibilidad {
   anticiposDelMes: number;
   /** Hay un prestamo en curso (pedido, aprobado o pagado sin descontar del todo). */
   prestamoActivo: boolean;
+  /** Lo que deja el tope de la indemnizacion (el menor entre 3 sueldos y la indemnizacion), para `topeIndemnizacion`. */
+  disponibleIndemnizacion?: number;
+  /** La fecha de la ultima sancion escrita que publica el ERP (AAAA-MM-DD), o null. */
+  sancion?: string | null;
 }
 
 export interface ElegibilidadTipo {
@@ -238,7 +249,7 @@ export interface Elegibilidad {
   /** Si las reglas de RR.HH. estan mandando (si no, solo el tope del finiquito). */
   conReglas: boolean;
   anticipo: ElegibilidadTipo & { diaDesde: number; diaHasta: number };
-  prestamo: ElegibilidadTipo & { cuotasMaximas: number; cuotaMaxBs: number | null };
+  prestamo: ElegibilidadTipo & { cuotasMaximas: number; cuotaMaxBs: number | null; topeIndemnizacion: boolean };
 }
 
 const bsTexto = (n: number) => `Bs ${Math.round(n).toLocaleString('es-BO')}`;
@@ -257,7 +268,7 @@ export function elegibilidadFinanzas(e: EntradaElegibilidad): Elegibilidad {
     return {
       ...base,
       anticipo: { permitido: e.disponibleFiniquito > 0, motivo: null, maxBs: e.disponibleFiniquito, diaDesde: 1, diaHasta: 31 },
-      prestamo: { permitido: e.disponibleFiniquito > 0, motivo: null, maxBs: e.disponibleFiniquito, cuotasMaximas: REGLAS_ADELANTO.cuotasMaximas, cuotaMaxBs: null },
+      prestamo: { permitido: e.disponibleFiniquito > 0, motivo: null, maxBs: e.disponibleFiniquito, cuotasMaximas: REGLAS_ADELANTO.cuotasMaximas, cuotaMaxBs: null, topeIndemnizacion: false },
     };
   }
   const cerrado = (t: string) => r.mensajeBloqueo.trim() || `RR.HH. no está recibiendo solicitudes de ${t} por ahora.`;
@@ -275,13 +286,16 @@ export function elegibilidadFinanzas(e: EntradaElegibilidad): Elegibilidad {
   a = { ...a, maxBs: Math.max(0, Math.min(...topesA)) };
   if (a.permitido && a.maxBs <= 0) a = { ...a, permitido: false, motivo: 'Con lo que ya debes y lo que pediste, pasas el tope.' };
 
-  // Prestamo
-  let p: ElegibilidadTipo = { permitido: true, motivo: null, maxBs: e.disponibleFiniquito };
+  // Prestamo: con `topeIndemnizacion`, el tope es la indemnizacion y no el finiquito entero (2026-12-07).
+  const disponibleP = r.prestamo.topeIndemnizacion ? (e.disponibleIndemnizacion ?? 0) : e.disponibleFiniquito;
+  const sinSancionDesde = r.prestamo.sinSancionMeses && e.sancion ? mesesDespues(e.sancion, r.prestamo.sinSancionMeses) : null;
+  let p: ElegibilidadTipo = { permitido: true, motivo: null, maxBs: disponibleP };
   if (bloqueo) p = { ...p, permitido: false, motivo: bloqueo.motivo || 'RR.HH. no te habilitó por ahora.' };
   else if (!r.prestamo.abierto) p = { ...p, permitido: false, motivo: cerrado('préstamo') };
   else if (antiguedad !== null && antiguedad < r.prestamo.antiguedadDias) p = { ...p, permitido: false, motivo: `Se puede pedir desde los ${r.prestamo.antiguedadDias} días de trabajo: desde el ${fechaCorta(sumarDias(e.fechaIngreso!, r.prestamo.antiguedadDias))}.` };
+  else if (sinSancionDesde && sinSancionDesde > e.hoy) p = { ...p, permitido: false, motivo: `Tienes una sanción escrita vigente: podrás pedir un préstamo desde el ${fechaCorta(sinSancionDesde)}.` };
   else if (r.prestamo.unoActivo && e.prestamoActivo) p = { ...p, permitido: false, motivo: 'Tienes un préstamo en curso: se puede pedir otro cuando termines de pagarlo.' };
-  const topesP = [e.disponibleFiniquito];
+  const topesP = [disponibleP];
   if (r.prestamo.maxBs !== null) topesP.push(r.prestamo.maxBs);
   p = { ...p, maxBs: Math.max(0, Math.min(...topesP)) };
   if (p.permitido && p.maxBs <= 0) p = { ...p, permitido: false, motivo: 'Con lo que ya debes y lo que pediste, pasas el tope.' };
@@ -290,7 +304,7 @@ export function elegibilidadFinanzas(e: EntradaElegibilidad): Elegibilidad {
   return {
     ...base,
     anticipo: { ...a, diaDesde: r.anticipo.diaDesde, diaHasta: r.anticipo.diaHasta },
-    prestamo: { ...p, cuotasMaximas: Math.max(1, Math.min(r.prestamo.cuotasMaximas, 36)), cuotaMaxBs },
+    prestamo: { ...p, cuotasMaximas: Math.max(1, Math.min(r.prestamo.cuotasMaximas, 36)), cuotaMaxBs, topeIndemnizacion: r.prestamo.topeIndemnizacion },
   };
 }
 
@@ -307,6 +321,16 @@ export function motivoPedidoFinanzas(el: Elegibilidad, monto: number, cuotas: nu
     }
   }
   return null;
+}
+
+/** n meses despues de una fecha AAAA-MM-DD; si el dia no existe en ese mes, el ultimo. */
+function mesesDespues(iso: string, n: number): string {
+  const [a, m, d] = iso.split('-').map(Number) as [number, number, number];
+  const total = a * 12 + (m - 1) + n;
+  const a2 = Math.floor(total / 12);
+  const m2 = (total % 12) + 1;
+  const ultimo = new Date(Date.UTC(a2, m2, 0)).getUTCDate();
+  return `${a2}-${String(m2).padStart(2, '0')}-${String(Math.min(d, ultimo)).padStart(2, '0')}`;
 }
 
 function fechaCorta(iso: string): string {

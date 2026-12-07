@@ -91,6 +91,8 @@ export interface FiniquitoEstimado {
   total: number;
   /** El maximo que puede deber: el menor entre `topeSueldos` sueldos y el finiquito. */
   tope: number;
+  /** El tope del prestamo con `topeIndemnizacion` (2026-12-07): el menor entre `topeSueldos` sueldos y la indemnizacion. */
+  topeIndemnizacion: number;
   avisos: AvisoFiniquito[];
 }
 
@@ -166,6 +168,7 @@ export function finiquitoEstimado(e: EntradaFiniquito): FiniquitoEstimado | null
     conceptos,
     total,
     tope: centavos(Math.min(r.topeSueldos * sueldo, Math.max(0, total))),
+    topeIndemnizacion: centavos(Math.min(r.topeSueldos * sueldo, indemnizacion.monto)),
     avisos,
   };
 }

@@ -6645,3 +6645,44 @@ Tolerancias del ERP». Contrato acordado con la sesión ERP:
   antes a Luis (146): 54 marcas a Luis, 6 al que queda; una marca del reloj con el ID 2 llegó al que
   queda; «Separar» dejó todo como estaba. En 8083, la tarjeta del ERP contra el ERP de pruebas (solo
   lectura).
+
+## ADR-140 · Préstamos: el tope de la indemnización y sin sanción escrita (2026-12-07)
+
+- **Contexto:** en la reunión de RR.HH. se pidió que el préstamo no pase de la indemnización acumulada y
+  que no se preste a quien tenga un proceso disciplinario. Hasta ahora anticipos y préstamos tenían el
+  mismo tope: el menor entre 3 sueldos y el finiquito estimado entero (ADR-058/059), y el bloqueo por
+  persona (ADR-074) cerraba los dos a la vez.
+- **Decisiones del usuario (07/12, cerradas con la sesión ERP):**
+  - El tope del préstamo es el menor entre 3 sueldos y la **indemnización por tiempo de servicio** (la
+    primera línea del finiquito, con el mismo sueldo: básico + bono de antigüedad, promedio de 3 boletas).
+  - **Un solo cupo:** lo que debe y lo que está en trámite de anticipos y préstamos se resta de ese tope.
+    Después, el menor con `prestamo.maxBs`. **El anticipo no cambia** (sigue con el finiquito entero).
+  - **Sin sanción escrita en 6 meses** (memorándum, llamada de atención escrita, suspensión; la verbal
+    no cuenta), editable. Niega el préstamo, no el anticipo. Las sanciones viven en el ERP.
+  - Rigen como las demás reglas: solo con `activas: true` y desde la fecha de su versión. Lo ya aprobado
+    no cambia.
+- **Contrato con el ERP** (`integration_settings`):
+  - `request_rules.advance_and_loan[].prestamo.topeIndemnizacion` (bool) y `.sinSancionMeses` (entero
+    1–60 o null = no se revisa).
+  - `employees[].loan = {indemnity_bs, sanction: {date} | null}`, solo mientras alguna versión lo pida.
+    `sanction.date` es la fecha de la última sanción escrita confirmada; el ERP no manda el tipo.
+    `indemnity_bs` va null: la estima la app (si algún día viene con número, la app usa ese, con el tope de
+    3 sueldos).
+- **Cómo quedó:**
+  - Dominio: `ReglasFinanzas.prestamo.topeIndemnizacion/sinSancionMeses`, `FiniquitoEstimado.topeIndemnizacion`,
+    `elegibilidadFinanzas` con `disponibleIndemnizacion` y `sancion`; el lector del ERP lee los campos
+    nuevos y `PersonaErp.prestamo`.
+  - API: el préstamo se mide contra la indemnización al pedir, en la bandeja y el detalle de RR.HH. y al
+    aprobar. Texto para la persona: «Tienes una sanción escrita vigente: podrás pedir un préstamo desde
+    el dd/mm/aaaa» (fecha de la sanción + N meses). `PUT /config/finanzas` acepta los dos campos; si una
+    app de antes no los manda, quedan como estaban.
+  - Web: Nueva solicitud usa lo que se puede pedir de cada tipo cuando las reglas mandan (antes mostraba
+    solo el tope del finiquito; la app del celular ya lo hacía). Configuración → Anticipos y préstamos:
+    casilla del tope de la indemnización y, con las reglas del ERP, la ventana de sanciones. App del
+    celular: el interruptor en su pantalla de reglas (sin compilar).
+- **Probado:** el lector con lo que manda hoy el ERP de pruebas (8090: `topeIndemnizacion: true`,
+  `sinSancionMeses: 6`, `loan` en las 58 personas, ninguna sanción). En 8081, con una persona de 1 año y
+  8 meses y Bs 4.000 (datos temporales, ya borrados): préstamo hasta Bs 6.733,33 (antes Bs 12.000),
+  anticipo igual (40 %); un pedido de 8.000 rechazado; con 6.000 en trámite quedan 733,33; RR.HH. ve el
+  mismo tope. La sanción, con pruebas del dominio. 8083 no lee las reglas del ERP (la casilla de ajustes
+  está apagada allí).

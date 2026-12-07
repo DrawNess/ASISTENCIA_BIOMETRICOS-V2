@@ -52,6 +52,12 @@ export interface PersonaErp {
   /** Personal de confianza: en estos tramos no tiene falta, atraso ni descuento. */
   exento: Array<{ desde: string; hasta: string | null }>;
   banco: BancoHorasErp[];
+  /**
+   * Para los prestamos (2026-12-07), solo mientras alguna version de las reglas lo pida:
+   * la indemnizacion si el ERP la calcula (null: la estima la app) y la fecha de la
+   * ultima sancion escrita confirmada (null: ninguna en la ventana).
+   */
+  prestamo?: { indemnizacionBs: number | null; sancion: string | null };
 }
 
 export interface ToleranciaErp {
@@ -233,6 +239,12 @@ function numeroEn(v: unknown, donde: string, min: number, max: number, entero = 
 }
 const numeroONulo = (v: unknown, donde: string, min: number, max: number): number | null =>
   v === null || v === undefined || v === '' ? null : numeroEn(v, donde, min, max);
+/** `employees[].loan` (2026-12-07): la indemnizacion del ERP (null: la estima la app) y la ultima sancion escrita. */
+function prestamoDe(v: unknown, donde: string): { indemnizacionBs: number | null; sancion: string | null } {
+  const o = objeto(v, donde);
+  const sancion = o.sanction == null ? null : fecha(objeto(o.sanction, `${donde}.sanction`).date, `${donde}.sanction.date`);
+  return { indemnizacionBs: numeroONulo(o.indemnity_bs, `${donde}.indemnity_bs`, 0, 100_000_000), sancion };
+}
 /** Deja pasar solo los campos que vinieron: lo que falta lo completa la app con su valor de fabrica. */
 function campos<T extends object>(o: Record<string, unknown>, lectores: { [K in keyof T]-?: (v: unknown) => T[K] }): T {
   const r: Partial<T> = {};
@@ -293,6 +305,8 @@ function leerReglasSolicitudes(v: unknown): ReglasSolicitudesErp | null {
           cuotaPctSueldo: (y) => numeroONulo(y, `${d}.prestamo.cuotaPctSueldo`, 1, 100),
           maxBs: (y) => numeroONulo(y, `${d}.prestamo.maxBs`, 0, 1_000_000),
           unoActivo: (y) => booleano(y, `${d}.prestamo.unoActivo`),
+          topeIndemnizacion: (y) => booleano(y, `${d}.prestamo.topeIndemnizacion`),
+          sinSancionMeses: (y) => (y === null || y === undefined || y === '' ? null : numeroEn(y, `${d}.prestamo.sinSancionMeses`, 1, 60, true)),
         }),
       mensajeBloqueo: (x) => (typeof x === 'string' ? x.trim().slice(0, 300) : ''),
       bloqueados: (x) =>
@@ -444,6 +458,7 @@ export function leerAjustesErp(crudo: unknown): { ok: true; ajustes: AjustesErp 
         tramos,
         exento,
         banco,
+        ...(o.loan != null ? { prestamo: prestamoDe(o.loan, `${empleado}.loan`) } : {}),
       };
     });
 

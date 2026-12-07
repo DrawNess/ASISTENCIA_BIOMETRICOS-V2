@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { finiquitoEstimado } from '../finiquito/finiquito';
-import { cuotaDelMes, dentroDelLimite, deudaAdelantos, limiteAdelanto, planDeCuotas, sueldoBase, type EntradaLimite } from './adelantos';
+import { REGLAS_FINANZAS_POR_DEFECTO, cuotaDelMes, dentroDelLimite, deudaAdelantos, elegibilidadFinanzas, limiteAdelanto, planDeCuotas, sueldoBase, type EntradaElegibilidad, type EntradaLimite } from './adelantos';
 
 const base = (x: Partial<EntradaLimite>): EntradaLimite => ({
   fechaIngreso: '2024-01-15',
@@ -119,5 +119,58 @@ describe('préstamos en cuotas (ADR-062)', () => {
   it('si devolvió por su cuenta, se descuenta solo lo que falta', () => {
     // 3000 en 6: ya pagó 2800 en caja; queda 200, menos que la cuota
     expect(cuotaDelMes({ monto: 3000, cuotas: 6, programado: 1000, meses: 2, devuelto: 2800 }).monto).toBe(200);
+  });
+});
+
+describe('préstamo con el tope de la indemnización y sin sanción escrita (2026-12-07)', () => {
+  const reglas = (prestamo: Partial<EntradaElegibilidad['reglas']['prestamo']>) => ({
+    ...REGLAS_FINANZAS_POR_DEFECTO,
+    activas: true,
+    prestamo: { ...REGLAS_FINANZAS_POR_DEFECTO.prestamo, ...prestamo },
+  });
+  const base: EntradaElegibilidad = {
+    reglas: reglas({}),
+    empleadoId: 7,
+    hoy: '2026-12-07',
+    fechaIngreso: '2024-01-10',
+    sueldo: 4000,
+    disponibleFiniquito: 9000,
+    disponibleIndemnizacion: 5500,
+    anticiposDelMes: 0,
+    prestamoActivo: false,
+    sancion: null,
+  };
+
+  it('sin la regla, el préstamo sigue con el finiquito entero', () => {
+    const e = elegibilidadFinanzas(base);
+    expect(e.prestamo).toMatchObject({ permitido: true, maxBs: 9000, topeIndemnizacion: false });
+  });
+
+  it('con la regla, el préstamo usa la indemnización y el anticipo no cambia', () => {
+    const e = elegibilidadFinanzas({ ...base, reglas: reglas({ topeIndemnizacion: true, maxBs: 8000 }) });
+    expect(e.prestamo).toMatchObject({ permitido: true, maxBs: 5500, topeIndemnizacion: true });
+    expect(e.anticipo.maxBs).toBe(9000);
+    expect(elegibilidadFinanzas({ ...base, reglas: reglas({ topeIndemnizacion: true, maxBs: 3000 }) }).prestamo.maxBs).toBe(3000);
+  });
+
+  it('con la indemnización ya usada, no hay préstamo', () => {
+    const e = elegibilidadFinanzas({ ...base, disponibleIndemnizacion: 0, reglas: reglas({ topeIndemnizacion: true }) });
+    expect(e.prestamo.permitido).toBe(false);
+  });
+
+  it('una sanción escrita dentro de la ventana niega el préstamo, no el anticipo', () => {
+    const r = reglas({ sinSancionMeses: 6 });
+    const e = elegibilidadFinanzas({ ...base, reglas: r, sancion: '2026-08-31' });
+    expect(e.prestamo).toMatchObject({ permitido: false, motivo: 'Tienes una sanción escrita vigente: podrás pedir un préstamo desde el 28/02/2027.' });
+    expect(e.anticipo.permitido).toBe(true);
+    // Seis meses cumplidos: ya puede.
+    expect(elegibilidadFinanzas({ ...base, reglas: r, sancion: '2026-06-07' }).prestamo.permitido).toBe(true);
+    // Sin la regla (null) la sanción no se revisa.
+    expect(elegibilidadFinanzas({ ...base, sancion: '2026-11-01' }).prestamo.permitido).toBe(true);
+  });
+
+  it('con las reglas apagadas no rige ninguna de las dos', () => {
+    const e = elegibilidadFinanzas({ ...base, reglas: { ...reglas({ topeIndemnizacion: true, sinSancionMeses: 6 }), activas: false }, sancion: '2026-11-01' });
+    expect(e.prestamo).toMatchObject({ permitido: true, maxBs: 9000 });
   });
 });

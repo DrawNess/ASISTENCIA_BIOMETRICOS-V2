@@ -8,6 +8,7 @@ import {
   estadoAdelantoTexto,
   MOTIVOS_SIN_ADELANTO,
   REGLAS_ADELANTO,
+  REGLAS_FINIQUITO,
   cuadra,
   dentroDelLimite,
   estadoDeCuenta,
@@ -35,6 +36,10 @@ import { ReglasFinanzasService } from './reglas-finanzas.service';
 /** El tope de hoy con lo que hace falta para las reglas de RR.HH. (ADR-074). */
 interface ContextoLimite {
   limite: LimiteAdelanto;
+  /** El tope del prestamo con `topeIndemnizacion` (2026-12-07): el menor entre 3 sueldos y la indemnizacion. */
+  limitePrestamo: LimiteAdelanto;
+  /** La ultima sancion escrita que publica el ERP, o null. */
+  sancion: string | null;
   hoy: string;
   fechaIngreso: string | null;
   sueldo: number | null;
@@ -140,10 +145,12 @@ export class AdelantosService {
     } else if (cuotas > REGLAS_ADELANTO.cuotasMaximas) {
       throw new BadRequestException(`Hasta ${REGLAS_ADELANTO.cuotasMaximas} cuotas`);
     }
+    // Con `topeIndemnizacion`, el prestamo se mide contra la indemnizacion (2026-12-07).
+    const baseDelPedido = cuotas > 1 && el.conReglas && el.prestamo.topeIndemnizacion ? ctx.limitePrestamo : base;
     const nuevo = await this.prisma.client.$transaction(async (tx) => {
       // Dos pedidos a la vez no pueden pasar el tope entre los dos.
       await tx.$queryRaw`SELECT 1 AS ok FROM pg_advisory_xact_lock(59, ${empleadoId}::int)`;
-      const l = await this.recalcular(tx, u.empresaId, empleadoId, base);
+      const l = await this.recalcular(tx, u.empresaId, empleadoId, baseDelPedido);
       if (!l.puede) throw new BadRequestException(this.textoMotivo(l));
       if (!dentroDelLimite(monto, l)) throw new BadRequestException(`Puedes pedir hasta ${bs(l.disponible)}`);
       return tx.adelanto.create({
@@ -196,7 +203,7 @@ export class AdelantosService {
       });
       debe = deudaAdelantos(todas.map(paraDeuda)).debe;
       if (fila.estado === 'solicitado') {
-        const l = await this.limite(u.empresaId, fila.empleadoId).catch(() => sinLimite());
+        const l = await this.limite(u.empresaId, fila.empleadoId, fila.cuotas).catch(() => sinLimite());
         const entra = entraSinEste(l, Number(fila.monto));
         limite = {
           entra,
@@ -302,14 +309,15 @@ export class AdelantosService {
       debePor.set(id, deudaAdelantos(todas.filter((t) => t.empleadoId === id).map(paraDeuda)).debe);
     }
 
-    // Si entra en el tope: solo para los pedidos que esperan, uno por persona.
-    const limites = new Map<number, LimiteAdelanto>();
-    for (const id of new Set(filas.filter((f) => f.estado === 'solicitado').map((f) => f.empleadoId))) {
-      limites.set(id, await this.limite(u.empresaId, id).catch(() => sinLimite()));
+    // Si entra en el tope: solo para los pedidos que esperan, uno por persona y tipo (el prestamo puede tener el suyo).
+    const limites = new Map<string, LimiteAdelanto>();
+    const claveLimite = (f: { empleadoId: number; cuotas: number }) => `${f.empleadoId}:${f.cuotas > 1 ? 'p' : 'a'}`;
+    for (const f of filas.filter((x) => x.estado === 'solicitado')) {
+      if (!limites.has(claveLimite(f))) limites.set(claveLimite(f), await this.limite(u.empresaId, f.empleadoId, f.cuotas).catch(() => sinLimite()));
     }
     return dtos.map((d, i) => {
       const f = filas[i]!;
-      const l = limites.get(f.empleadoId);
+      const l = limites.get(claveLimite(f));
       const entra = f.estado === 'solicitado' && l ? entraSinEste(l, d.monto) : null;
       return {
         ...d,
@@ -329,7 +337,7 @@ export class AdelantosService {
     // Sin la carta firmada no se aprueba (ADR-102): la autorizacion del descuento queda por escrito.
     const carta = await this.prisma.client.adelantoCarta.findUnique({ where: { adelantoId: id }, select: { adelantoId: true } });
     if (!carta) throw new BadRequestException('Falta la carta firmada: que la suba quien lo pidió, o súbela tú si te la dio en papel');
-    const base = await this.limite(u.empresaId, a.empleadoId);
+    const base = await this.limite(u.empresaId, a.empleadoId, a.cuotas);
     const r = await this.prisma.client.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT 1 AS ok FROM pg_advisory_xact_lock(59, ${a.empleadoId}::int)`;
       const actual = await tx.adelanto.findUnique({ where: { id } });
@@ -546,14 +554,20 @@ export class AdelantosService {
 
   // ---------- el tope ----------
 
-  /** El tope de una persona hoy, con el finiquito y lo que debe (leido del ERP si esta conectado). */
-  private async limite(empresaId: number, empleadoId: number): Promise<LimiteAdelanto> {
-    return (await this.contextoLimite(empresaId, empleadoId)).limite;
+  /**
+   * El tope de una persona hoy, con el finiquito y lo que debe (leido del ERP si esta conectado).
+   * Un prestamo (mas de una cuota) con `topeIndemnizacion` vigente se mide contra la indemnizacion (2026-12-07).
+   */
+  private async limite(empresaId: number, empleadoId: number, cuotas = 1): Promise<LimiteAdelanto> {
+    const ctx = await this.contextoLimite(empresaId, empleadoId);
+    if (cuotas <= 1) return ctx.limite;
+    const reglas = await this.reglas.obtener(empresaId);
+    return reglas.activas && reglas.prestamo.topeIndemnizacion ? ctx.limitePrestamo : ctx.limite;
   }
 
   /** El tope y, para las reglas de RR.HH., la fecha de hoy, el ingreso y el sueldo. */
   private async contextoLimite(empresaId: number, empleadoId: number): Promise<ContextoLimite> {
-    const f = await this.finiquito.estimado(empresaId, empleadoId);
+    const [f, delErp] = await Promise.all([this.finiquito.estimado(empresaId, empleadoId), this.reglas.prestamoDelErp(empresaId, empleadoId)]);
     const pedidos = await this.prisma.client.adelanto.findMany({
       where: { empresaId, empleadoId, estado: 'solicitado' },
       select: { estado: true, monto: true, devuelto: true },
@@ -561,10 +575,16 @@ export class AdelantosService {
     const { enTramite } = deudaAdelantos(pedidos.map(paraDeuda));
     const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
     if (!f.visible) {
-      return { limite: limiteAdelanto({ fechaIngreso: null, hoy: '', sueldo: 0, tope: 0, debe: 0, enTramite }), hoy, fechaIngreso: null, sueldo: null };
+      const sinTope = limiteAdelanto({ fechaIngreso: null, hoy: '', sueldo: 0, tope: 0, debe: 0, enTramite });
+      return { limite: sinTope, limitePrestamo: sinTope, sancion: delErp.sancion, hoy, fechaIngreso: null, sueldo: null };
     }
+    // La indemnizacion del ERP, si la publica; si no, la de la app (primera linea del finiquito).
+    const topeIndemnizacion =
+      delErp.indemnizacionBs !== null ? Math.round(Math.min(REGLAS_FINIQUITO.topeSueldos * f.sueldo, delErp.indemnizacionBs) * 100) / 100 : f.topeIndemnizacion;
     return {
       limite: limiteAdelanto({ fechaIngreso: f.fechaIngreso, hoy: f.fecha, sueldo: f.sueldo, tope: f.tope, debe: f.deuda, enTramite }),
+      limitePrestamo: limiteAdelanto({ fechaIngreso: f.fechaIngreso, hoy: f.fecha, sueldo: f.sueldo, tope: topeIndemnizacion, debe: f.deuda, enTramite }),
+      sancion: delErp.sancion,
       hoy: f.fecha || hoy,
       fechaIngreso: f.fechaIngreso,
       sueldo: f.sueldo,
@@ -577,6 +597,8 @@ export class AdelantosService {
       fechaIngreso: ctx.fechaIngreso,
       sueldo: ctx.sueldo,
       disponibleFiniquito: ctx.limite.disponible,
+      disponibleIndemnizacion: ctx.limitePrestamo.disponible,
+      sancion: ctx.sancion,
     });
   }
 

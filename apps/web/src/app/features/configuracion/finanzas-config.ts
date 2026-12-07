@@ -32,6 +32,10 @@ interface Reglas {
     cuotaPctSueldo: number | null;
     maxBs: number | null;
     unoActivo: boolean;
+    /** El tope del préstamo es la indemnización, no el finiquito entero (2026-12-07). */
+    topeIndemnizacion: boolean;
+    /** Sin sanción escrita en estos meses; la fecha la publica el ERP. null = no se revisa. */
+    sinSancionMeses: number | null;
   };
   mensajeBloqueo: string;
   bloqueados: Bloqueado[];
@@ -132,6 +136,16 @@ interface Reglas {
               <p-checkbox [(ngModel)]="r.prestamo.unoActivo" [binary]="true" />
               Solo un préstamo activo a la vez (no se puede pedir otro hasta terminar de pagar)
             </label>
+            <label class="mt-3 flex items-center gap-2 text-sm">
+              <p-checkbox [(ngModel)]="r.prestamo.topeIndemnizacion" [binary]="true" />
+              El tope es la indemnización por tiempo de servicio (el menor entre 3 sueldos y la indemnización), no el finiquito entero
+            </label>
+            @if (r.delErp) {
+              <p class="text-gx-muted m-0 mt-3 text-xs">
+                Sin sanción escrita:
+                {{ r.prestamo.sinSancionMeses ? 'no se presta a quien tenga una en los últimos ' + r.prestamo.sinSancionMeses + ' meses (las sanciones las publica el ERP).' : 'no se revisa.' }}
+              </p>
+            }
           }
         </section>
 

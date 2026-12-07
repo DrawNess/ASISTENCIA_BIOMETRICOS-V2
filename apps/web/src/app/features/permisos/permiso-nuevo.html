@@ -176,7 +176,7 @@
           <!-- ③ Anticipo o préstamo: cuánto y en cuántas cuotas -->
           <div class="pn-paso">
             <div class="pn-paso-titulo"><b>3</b>¿Cuánto?</div>
-            @if (dinero()?.limite; as l) {
+            @if (limiteElegido(); as l) {
               @if (l.puede) {
                 <div class="pn-monto">
                   <label>
@@ -568,7 +568,7 @@
               <span>Cuotas</span><strong class="pm-num">{{ pc.n }} de {{ bs(pc.cuota) }}</strong>
             </div>
           }
-          @if (dinero()?.limite; as l) {
+          @if (limiteElegido(); as l) {
             <div class="pd-kv">
               <span>Puedes pedir</span><strong class="pm-num">{{ l.puede ? bs(l.disponible) : '—' }}</strong>
             </div>
@@ -577,8 +577,13 @@
             }
           }
           <span class="pn-ayuda">
-            El tope es lo máximo que puedes deber: el menor entre 3 sueldos y lo que te correspondería si dejaras la empresa
-            hoy. Un préstamo cuenta entero.
+            @if (que() === 'prestamo' && dinero()?.elegibilidad?.conReglas && dinero()?.elegibilidad?.prestamo?.topeIndemnizacion) {
+              El tope del préstamo es lo máximo que puedes deber: el menor entre 3 sueldos y tu indemnización por tiempo de servicio. Un préstamo
+              cuenta entero.
+            } @else {
+              El tope es lo máximo que puedes deber: el menor entre 3 sueldos y lo que te correspondería si dejaras la empresa hoy. Un préstamo
+              cuenta entero.
+            }
           </span>
           <div class="pn-cadena">
             <span class="pm-lbl">Le va a llegar a</span>

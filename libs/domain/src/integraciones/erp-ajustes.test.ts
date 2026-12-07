@@ -204,6 +204,30 @@ describe('reglas de solicitudes y documentos del ERP (ADR-117)', () => {
     expect(f?.bloqueados).toEqual([{ empleado: 'HR-EMP-00017', motivo: 'Periodo de prueba' }]);
   });
 
+  it('el tope de la indemnización, la ventana de sanciones y lo de cada persona (2026-12-07)', () => {
+    const conPrestamo = {
+      ...REGLAS,
+      advance_and_loan: [{ from: '2026-12-07', activas: true, prestamo: { topeIndemnizacion: true, sinSancionMeses: 6 } }],
+    };
+    const [p17, p02, p03] = RESPUESTA.employees;
+    const r = con({
+      request_rules: conPrestamo,
+      employees: [
+        { ...p17, loan: { indemnity_bs: null, sanction: { date: '2026-10-02' } } },
+        { ...p02, loan: { indemnity_bs: 12500.5, sanction: null } },
+        p03,
+      ],
+    });
+    if (!r.ok) throw new Error(r.error);
+    const i = indiceAjustesErp(r.ajustes);
+    expect(i.reglasFinanzas('2026-12-07')?.reglas.prestamo).toEqual({ topeIndemnizacion: true, sinSancionMeses: 6 });
+    expect(i.persona('HR-EMP-00017')?.prestamo).toEqual({ indemnizacionBs: null, sancion: '2026-10-02' });
+    expect(i.persona('HR-EMP-00002')?.prestamo).toEqual({ indemnizacionBs: 12500.5, sancion: null });
+    expect(i.persona('HR-EMP-00003')?.prestamo).toBeUndefined();
+    const malo = con({ request_rules: { ...REGLAS, advance_and_loan: [{ from: null, prestamo: { sinSancionMeses: 2.5 } }] } });
+    expect(malo.ok).toBe(false);
+  });
+
   it('antes de la primera version con fecha todavia rigen las reglas de la app', () => {
     const r = con({ request_rules: REGLAS });
     if (!r.ok) throw new Error(r.error);

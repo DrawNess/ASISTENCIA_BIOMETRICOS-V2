@@ -96,7 +96,22 @@ interface MioDinero {
   puedePedir: boolean;
   cuotasMaximas: number;
   soloPrestamos: boolean;
-  limite: { puede: boolean; motivo: string | null; desde: string | null; disponible: number; debe: number; enTramite: number } | null;
+  limite: LimiteDinero | null;
+  /** Las reglas de RR.HH. aplicadas a la persona (ADR-074); con `conReglas`, mandan sobre el tope solo. */
+  elegibilidad: {
+    conReglas: boolean;
+    anticipo: { permitido: boolean; motivo: string | null; maxBs: number };
+    prestamo: { permitido: boolean; motivo: string | null; maxBs: number; topeIndemnizacion?: boolean };
+  } | null;
+}
+
+interface LimiteDinero {
+  puede: boolean;
+  motivo: string | null;
+  desde: string | null;
+  disponible: number;
+  debe: number;
+  enTramite: number;
 }
 
 /** Los mismos tipos de siempre, en el orden de la maqueta. */
@@ -440,8 +455,10 @@ export class PermisoNuevo implements OnInit {
     const otra = this.altaDirecta();
     const saldo = this.saldo();
     const ant = this.anticipacion();
-    const l = this.dinero()?.limite ?? null;
-    const lp = (fallback: string) => (l ? (l.puede ? `Puedes pedir hasta ${bs(l.disponible)}` : (l.motivo ?? fallback)) : fallback);
+    const lp = (fallback: string, prestamo = false) => {
+      const l = this.limiteDe(prestamo);
+      return l ? (l.puede ? `Puedes pedir hasta ${bs(l.disponible)}` : (l.motivo ?? fallback)) : fallback;
+    };
     const ep = estiloTipo('permiso');
     const ev = estiloTipo('vacacion');
     const lista: Array<{ value: Que; titulo: string; linea: string; icono: string; fondo: string; color: string }> = [
@@ -480,7 +497,7 @@ export class PermisoNuevo implements OnInit {
       lista.push({ value: 'anticipo', titulo: 'Anticipo', linea: `${lp('Una parte del sueldo')} · se descuenta entero`, icono: 'pi-wallet', fondo: '#e6f6ec', color: '#1f7a43' });
     }
     if (!otra && this.puedePrestamo) {
-      lista.push({ value: 'prestamo', titulo: 'Préstamo', linea: `${lp('En cuotas')} · en cuotas mensuales`, icono: 'pi-money-bill', fondo: '#fff1e0', color: '#a35a00' });
+      lista.push({ value: 'prestamo', titulo: 'Préstamo', linea: `${lp('En cuotas', true)} · en cuotas mensuales`, icono: 'pi-money-bill', fondo: '#fff1e0', color: '#a35a00' });
     }
     if (!otra && this.puedeHorasExtra) {
       lista.push({
@@ -512,14 +529,30 @@ export class PermisoNuevo implements OnInit {
     return { n, cuota, ultima: Math.round((m - cuota * (n - 1)) * 100) / 100 };
   });
 
+  /**
+   * Lo que se puede pedir de un tipo: con las reglas de RR.HH. prendidas (ADR-074), lo suyo
+   * (el préstamo puede tener el tope de la indemnización y la sanción, 2026-12-07); si no, el tope del finiquito.
+   */
+  limiteDe(prestamo: boolean): LimiteDinero | null {
+    const d = this.dinero();
+    const l = d?.limite ?? null;
+    const e = d?.elegibilidad;
+    if (!l || !e?.conReglas) return l;
+    const t = prestamo ? e.prestamo : e.anticipo;
+    return { ...l, puede: t.permitido, motivo: t.permitido ? null : (t.motivo ?? 'Por ahora no puedes pedir.'), disponible: t.maxBs };
+  }
+
+  /** El límite del tipo elegido (anticipo o préstamo). */
+  readonly limiteElegido = computed(() => this.limiteDe(this.que() === 'prestamo'));
+
   readonly pasaElTope = computed(() => {
-    const l = this.dinero()?.limite;
+    const l = this.limiteElegido();
     const m = this.monto();
     return !!l && m !== null && m > l.disponible;
   });
 
   readonly dineroValido = computed(() => {
-    const l = this.dinero()?.limite;
+    const l = this.limiteElegido();
     const m = this.monto();
     return !!l?.puede && m !== null && m > 0 && m <= l.disponible && this.largoMotivo() >= 3;
   });

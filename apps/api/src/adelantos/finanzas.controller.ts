@@ -28,6 +28,9 @@ const reglasSchema = z.object({
     cuotaPctSueldo: porcentaje,
     maxBs: monto,
     unoActivo: z.boolean(),
+    // Opcionales: una app de antes no los manda y se guarda lo que ya estaba (2026-12-07).
+    topeIndemnizacion: z.boolean().optional(),
+    sinSancionMeses: z.number().int().min(1).max(60).nullable().optional(),
   }),
   mensajeBloqueo: z.string().trim().max(300),
   bloqueados: z.array(z.object({ empleadoId: z.number().int().positive(), motivo: z.string().trim().max(200) })).max(200),
