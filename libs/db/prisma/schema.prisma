@@ -315,10 +315,15 @@ model Empleado {
   dispositivoHabitualId Int?     @map("dispositivo_habitual_id")
   activo                Boolean  @default(true)
   observaciones         String?
+  // Unido a otro registro de la misma persona (ADR-139): un traslado dejó dos registros. Este
+  // queda como «otro ID del biométrico»: sus marcas nuevas van al registro que quedó.
+  unidoAId              Int?     @map("unido_a_id")
   creado                DateTime @default(now()) @db.Timestamptz(6)
   actualizado           DateTime @updatedAt @db.Timestamptz(6)
 
   empresa             Empresa             @relation(fields: [empresaId], references: [id])
+  unidoA              Empleado?           @relation("EmpleadoUnido", fields: [unidoAId], references: [id])
+  unidos              Empleado[]          @relation("EmpleadoUnido")
   sucursal            Sucursal            @relation(fields: [sucursalId], references: [id])
   area                Area?               @relation(fields: [areaId], references: [id])
   dispositivoHabitual Dispositivo?        @relation("EmpleadoDispositivoHabitual", fields: [dispositivoHabitualId], references: [id])
@@ -639,6 +644,24 @@ model HorarioEspecial {
 
   @@index([empresaId, desde])
   @@map("horario_especial")
+}
+
+/// Dos registros de la misma persona unidos (ADR-139). `movidos` guarda qué filas pasaron al
+/// registro que quedó, para poder separarlos.
+model UnionEmpleado {
+  id            Int       @id @default(autoincrement())
+  empresaId     Int       @map("empresa_id")
+  principalId   Int       @map("principal_id")
+  unidoId       Int       @map("unido_id")
+  movidos       Json
+  porId         Int?      @map("por_id")
+  cuando        DateTime  @default(now()) @db.Timestamptz(6)
+  separado      DateTime? @db.Timestamptz(6)
+  separadoPorId Int?      @map("separado_por_id")
+
+  @@index([empresaId, principalId])
+  @@index([unidoId])
+  @@map("union_empleado")
 }
 
 model Feriado {

@@ -7,7 +7,10 @@ import { CheckboxModule } from 'primeng/checkbox';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import { ApiService, type AreaDto, type EmpleadoDto, type SucursalDto } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
 import { AsignarHorario } from './asignar-horario';
+import { ErpPersona } from './erp-persona';
+import { UnionPersona } from './union-persona';
 
 /**
  * La pestaña "Equipo biométrico" de la página de una persona (2026-10-20, ADR-079): el nombre como lo manda el equipo, el equipo donde marca, el área asignada, si sigue
@@ -15,8 +18,9 @@ import { AsignarHorario } from './asignar-horario';
  */
 @Component({
   selector: 'app-equipo-persona',
-  imports: [ReactiveFormsModule, CheckboxModule, InputTextModule, SelectModule, AsignarHorario],
+  imports: [ReactiveFormsModule, CheckboxModule, InputTextModule, SelectModule, AsignarHorario, ErpPersona, UnionPersona],
   template: `
+    <div class="eq-tarjetas">
     <section class="pf-card pf-seccion">
       <header class="pf-seccion-cab">
         <h2 class="pf-h2">En el equipo biométrico</h2>
@@ -93,6 +97,20 @@ import { AsignarHorario } from './asignar-horario';
         <p class="pf-nota" style="margin: 0">No se pudo cargar lo del equipo.</p>
       }
     </section>
+    <!-- ADR-139: el vínculo con el ERP y los otros registros de la misma persona (traslados) -->
+    @if (verErp) {
+      <app-erp-persona [empleadoId]="empleadoId" (cambiado)="cambiado.emit()" />
+    }
+    @if (verUnion) {
+      <app-union-persona [empleadoId]="empleadoId" (cambiado)="recargar()" />
+    }
+    </div>
+  `,
+  styles: `
+    .eq-tarjetas {
+      display: grid;
+      gap: var(--gx-gap, 16px);
+    }
   `,
 })
 export class EquipoPersona implements OnInit {
@@ -112,6 +130,8 @@ export class EquipoPersona implements OnInit {
   readonly editando = signal(false);
   readonly guardando = signal(false);
   readonly horarioVisible = signal(false);
+  readonly verErp = inject(AuthService).tiene('integraciones.gestionar');
+  readonly verUnion = inject(AuthService).tiene('empleados.unir');
   readonly form = this.fb.nonNullable.group({
     nombre: '',
     areaId: null as number | null,
@@ -135,6 +155,16 @@ export class EquipoPersona implements OnInit {
     } finally {
       this.cargando.set(false);
     }
+  }
+
+  /** Después de unir o separar: lo del equipo y la cabecera se vuelven a leer. */
+  async recargar(): Promise<void> {
+    try {
+      this.empleado.set(await this.api.get<EmpleadoDto>(`/empleados/${this.empleadoId}`));
+    } catch {
+      /* se queda lo que había */
+    }
+    this.cambiado.emit();
   }
 
   empezarEdicion(): void {

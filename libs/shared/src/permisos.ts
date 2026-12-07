@@ -158,6 +158,13 @@ export const PERMISOS = [
     descripcion: 'Registros del biometrico, areas, cargos y quien ocupa cada cargo.',
   },
   {
+    clave: 'empleados.unir',
+    grupo: 'Toda la empresa',
+    label: 'Unir registros de una persona',
+    descripcion:
+      'Cuando un traslado dejó dos registros de la misma persona: pasar sus marcas, permisos y lo demás al registro que queda, y volver a separarlos (ADR-139).',
+  },
+  {
     clave: 'marcas.editar',
     grupo: 'Toda la empresa',
     label: 'Editar marcaciones',
@@ -346,6 +353,7 @@ const EMPRESA: PermisoClave[] = [
   'horarios.especiales',
   'fichas.gestionar',
   'empleados.gestionar',
+  'empleados.unir',
   'tareas.todas',
   'anuncios.empresa',
   'agenda.todos',

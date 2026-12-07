@@ -32,6 +32,7 @@ import { PushModule } from './push/push.module';
 import { TerminosModule } from './terminos/terminos.module';
 import { ToleranciasModule } from './tolerancias/tolerancias.module';
 import { HorariosEspecialesModule } from './horarios-especiales/horarios-especiales.module';
+import { UnionModule } from './empleados-union/union.module';
 
 @Module({
   imports: [
@@ -66,6 +67,7 @@ import { HorariosEspecialesModule } from './horarios-especiales/horarios-especia
     ConfigModule,
     ToleranciasModule,
     HorariosEspecialesModule,
+    UnionModule,
     MarcasModule,
     DashboardModule,
     HorariosModule,

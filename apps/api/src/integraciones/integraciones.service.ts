@@ -385,7 +385,7 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
     const [erp, fichas, marcas, enErp] = await Promise.all([
       this.erp.empleados(compania),
       this.prisma.client.empleado.findMany({
-        where: { empresaId: u.empresaId },
+        where: { empresaId: u.empresaId, unidoAId: null },
         select: {
           id: true,
           pin: true,
@@ -472,6 +472,59 @@ export class IntegracionesService implements OnModuleInit, OnModuleDestroy {
       },
       fichas: filas,
       erp: erp.map((e) => ({ ...resumenErp(e.name), fichas: vinculados.get(e.name) ?? 0 })),
+    };
+  }
+
+  /**
+   * El vínculo de una sola persona, para su página (ADR-139): a quién del ERP está vinculada, la
+   * sugerencia y la lista para elegir, con quién más tiene cada uno.
+   */
+  async persona(u: UsuarioSesion, empleadoId: number) {
+    const f = await this.prisma.client.empleado.findFirst({
+      where: { id: empleadoId, empresaId: u.empresaId },
+      select: { id: true, nombre: true, erpVinculo: { select: { erpEmpleado: true, erpNombre: true, confirmado: true, datosTraidos: true } } },
+    });
+    if (!f) throw new NotFoundException('Ficha no encontrada');
+    const compania = await this.compania(u.empresaId);
+    const [erp, otros, enErp] = await Promise.all([
+      this.erp.empleados(compania),
+      this.prisma.client.erpVinculo.findMany({
+        where: { empresaId: u.empresaId, erpEmpleado: { not: null }, empleadoId: { not: empleadoId }, empleado: { unidoAId: null } },
+        select: { erpEmpleado: true, empleado: { select: { nombre: true, pin: true } } },
+      }),
+      this.marcas.enviadasPorFicha(u.empresaId),
+    ]);
+    const tomados = new Map<string, string[]>();
+    for (const o of otros) {
+      if (o.erpEmpleado) tomados.set(o.erpEmpleado, [...(tomados.get(o.erpEmpleado) ?? []), `${o.empleado.nombre} (ID ${o.empleado.pin})`]);
+    }
+    const opcion = (e: EmpleadoErpDto) => ({
+      id: e.name,
+      nombre: this.nombreErp(e),
+      cargo: e.designation ?? null,
+      estado: e.status ?? null,
+      tambien: tomados.get(e.name) ?? [],
+    });
+    const [s] = sugerirVinculos([{ empleadoId: f.id, nombre: f.nombre }], erp.map((e) => ({ id: e.name, nombre: this.nombreErp(e) })));
+    const sugerido = s?.sugerido ? erp.find((e) => e.name === s.sugerido) : undefined;
+    const v = f.erpVinculo;
+    const actual = v?.erpEmpleado ? erp.find((e) => e.name === v.erpEmpleado) : undefined;
+    return {
+      compania,
+      /** Sus marcas que ya están en el ERP: al desvincular o cambiar, se borran de allá (o pasan a la otra persona). */
+      marcasEnErp: enErp.get(empleadoId) ?? 0,
+      vinculo: v
+        ? v.erpEmpleado
+          ? {
+              estado: 'vinculada' as const,
+              erp: actual ? opcion(actual) : { id: v.erpEmpleado, nombre: v.erpNombre ?? v.erpEmpleado, cargo: null, estado: null, tambien: tomados.get(v.erpEmpleado) ?? [] },
+              confirmado: v.confirmado,
+              datosTraidos: v.datosTraidos,
+            }
+          : { estado: 'ignorada' as const, erp: null, confirmado: v.confirmado, datosTraidos: null }
+        : null,
+      sugerido: sugerido ? opcion(sugerido) : null,
+      opciones: erp.map(opcion).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
     };
   }
 

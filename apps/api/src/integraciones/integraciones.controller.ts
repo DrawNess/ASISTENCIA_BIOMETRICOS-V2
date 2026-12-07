@@ -82,6 +82,11 @@ export class IntegracionesController {
     return this.integraciones.personas(u);
   }
 
+  @Get('personas/:empleadoId')
+  persona(@UsuarioActual() u: UsuarioSesion, @Param('empleadoId', ParseIntPipe) id: number) {
+    return this.integraciones.persona(u, id);
+  }
+
   @Put('personas/:empleadoId')
   vincular(@UsuarioActual() u: UsuarioSesion, @Param('empleadoId', ParseIntPipe) id: number, @Body() body: unknown) {
     return this.integraciones.vincular(u, id, parse(vinculoSchema, body).erpEmpleado);

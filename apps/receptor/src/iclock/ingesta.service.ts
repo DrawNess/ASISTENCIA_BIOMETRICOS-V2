@@ -89,7 +89,7 @@ export class IngestaService {
     for (const r of records) {
       let empleado = empleadoPorPin.get(r.pin);
       if (!empleado) {
-        empleado = await this.resolverEmpleado(dispositivo, r.pin);
+        empleado = await this.alQueQuedo(await this.resolverEmpleado(dispositivo, r.pin));
         empleadoPorPin.set(r.pin, empleado);
       }
       filas.push({
@@ -202,6 +202,17 @@ export class IngestaService {
       if (otraVez) return otraVez;
       throw e;
     }
+  }
+
+  /**
+   * Un registro unido a otro de la misma persona (ADR-139, traslados): su ID del biométrico
+   * sigue sirviendo, pero la marca va al registro que quedó. El nombre del equipo se sigue
+   * guardando en el registro unido (cada equipo tiene el suyo).
+   */
+  private async alQueQuedo(empleado: Empleado): Promise<Empleado> {
+    if (empleado.unidoAId === null) return empleado;
+    const principal = await this.prisma.client.empleado.findUnique({ where: { id: empleado.unidoAId } });
+    return principal ?? empleado;
   }
 
   private async timezoneDe(dispositivo: Dispositivo): Promise<string> {

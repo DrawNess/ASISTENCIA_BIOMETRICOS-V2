@@ -110,7 +110,8 @@ export class GestionController {
   @Permiso('empleados.gestionar')
   async empleados(@UsuarioActual() u: UsuarioSesion, @Query('inactivos') inactivos?: string) {
     const filas = await this.prisma.client.empleado.findMany({
-      where: { empresaId: u.empresaId, ...(inactivos === '1' ? {} : { activo: true }) },
+      // Un registro unido a otro (ADR-139) no es otra persona: no sale en la lista.
+      where: { empresaId: u.empresaId, unidoAId: null, ...(inactivos === '1' ? {} : { activo: true }) },
       include: {
         sucursal: { select: { codigo: true, nombre: true, color: true } },
         area: { select: { id: true, nombre: true, color: true } },

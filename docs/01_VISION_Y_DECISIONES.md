@@ -6602,3 +6602,46 @@ Tolerancias del ERP». Contrato acordado con la sesión ERP:
 - **Probado en 8083:** feria del 13 al 15/11 (viernes 10:30 a 23:30, sábado y domingo 14:00 a 22:30) a
   Carlos Vargas y David Quispe: el 13/11 pasan de 104 min de atraso y ½ día a 0; David el 14/11 (15:14
   contra 14:00) queda con 69 min.
+
+## ADR-139 · Unir los registros de una persona y el vínculo con el ERP en su página (2026-12-06)
+
+- **Contexto:** cada registro de la app es «una sucursal + un ID del biométrico». Al trasladar a alguien,
+  el equipo nuevo no lo conoce y la app crea otro registro: sus marcas quedan partidas. En producción:
+  Emerson Apaza (154 con la cuenta, ID 13 de Llojeta; 139 con el ID 2 de Satélite), Yovaldo Melgarejo
+  (148/156), Wilmer Quispe (95/106), Luis Alberto Quispe (146/150) y Monica Ruiz (151/155). Vincular con
+  el ERP o desvincular solo se podía en Integraciones → Personas.
+- **Además, un ID se reusa:** el ID 2 de Satélite fue de Luis Quispe hasta el 14/09 y se lo dieron a
+  Emerson el 25/11. El registro 139 tiene las marcas de los dos. Al vincular 139 con Emerson
+  (HR-EMP-00058) el 06/12, sus 81 marcas fueron al ERP como de Emerson, también las 61 de Luis.
+- **Decisión (del usuario):** en la página de la persona, una parte para elegir el vínculo con el ERP y
+  desvincular, y unir los dos registros «con la misma cuenta», pasando todas las marcas. Se puede deshacer
+  («Separar»). Vale la ficha del que queda; del otro solo lo que le falte.
+- **Cómo:**
+  - `empleado.unido_a_id`: el registro unido queda inactivo y fuera de las listas (Empleados,
+    Integraciones → Personas). El receptor le sigue reconociendo su ID, pero la marca va al que quedó
+    (`alQueQuedo`); el nombre del equipo se sigue guardando en el unido.
+  - Tabla `union_empleado` con `movidos`: las filas que pasaron (marcas, marcas del celular, permisos,
+    horas extra, anticipos, ajustes de vacaciones, descuentos, envíos y marcas del ERP, reglas, horarios,
+    requisitos, ficha y foto si al que queda le faltaban, el vínculo del ERP —el del otro se guarda y se
+    quita si los dos iban a la misma persona—, tolerancias y horarios especiales que lo nombraban).
+    «Separar» devuelve todo, también las marcas que su ID mandó después de unir.
+  - **Fecha de corte:** solo pasa lo de esa fecha en adelante; lo de antes va a quien tenía el ID (por
+    ejemplo, Luis) o se queda en el registro unido. La previa la sugiere sola cuando las marcas del otro
+    tienen un hueco de 30 días o más.
+  - Frenos: ya unido, los dos con cuenta, la cuenta en el otro (queda el de la cuenta), vinculados a
+    personas distintas del ERP, o el que queda como «No va al ERP» y el otro vinculado. Avisos: horas extra
+    el mismo día o permisos que se pisan.
+  - El ERP se corrige solo: el envío de marcas borra del ERP la marca cuya ficha ya no va a esa persona y
+    la manda a la nueva (ADR-049).
+  - Rutas `GET /empleados/:id/union`, `POST /empleados/union/previa`, `POST /empleados/union`,
+    `POST /empleados/union/:id/separar` con el permiso nuevo `empleados.unir` (Toda la empresa; de fábrica
+    RR.HH. y admin). `GET /integraciones/erpnext/personas/:id` (vínculo, sugerencia, lista del ERP con quién
+    más tiene a cada uno y cuántas marcas ya están allá).
+  - Web, pestaña **Equipo biométrico**: tarjeta «Integración con el ERP» (Cambiar o Elegir, Desvincular,
+    No va al ERP; estos dos piden confirmar y dicen cuántas marcas se borran del ERP) para quien gestiona
+    integraciones, y «Otros registros de esta persona» con «Unir con otro registro» (elegir, cuál queda,
+    desde cuándo, a quién va lo de antes, qué pasa) y «Separar».
+- **Probado en 8081** (sin ERP): 139 (ID 2 Satélite) unido a una persona PRUEBA con corte el 25/11 y lo de
+  antes a Luis (146): 54 marcas a Luis, 6 al que queda; una marca del reloj con el ID 2 llegó al que
+  queda; «Separar» dejó todo como estaba. En 8083, la tarjeta del ERP contra el ERP de pruebas (solo
+  lectura).
