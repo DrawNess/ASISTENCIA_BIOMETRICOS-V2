@@ -1458,7 +1458,7 @@ export class PermisosService {
     // Si la etapa del jefe la resolvio alguien de mas arriba en la cadena (no
     // quien quedo anotado), la hoja y el camino dicen su cargo, no el del jefe directo.
     const porEncima = permiso.aprobadoJefePorId !== null && !permiso.aprobadorUsuarioIds.includes(permiso.aprobadoJefePorId);
-    const [mensajes, area, aprobadores, rrhh, correcciones, empresa, vistoBueno, quienAprobo] = await Promise.all([
+    const [mensajes, area, aprobadores, rrhh, correcciones, empresa, vistoBueno, quienAprobo, eliminada] = await Promise.all([
       db.permisoMensaje.findMany({
         where: { permisoId: id },
         orderBy: { creado: 'asc' },
@@ -1502,8 +1502,17 @@ export class PermisosService {
             select: { empleado: { select: { ficha: { select: { cargo: true } } } } },
           })
         : null,
+      // Cancelada por RR.HH. al eliminarla (2026-12-09): quien, cuando y por que.
+      permiso.estado === 'cancelado'
+        ? db.auditoria.findFirst({
+            where: { entidad: 'permiso', entidadId: String(id), accion: 'permiso.eliminar' },
+            orderBy: { cuando: 'desc' },
+            include: { usuario: { select: { nombreCompleto: true, email: true } } },
+          })
+        : null,
     ]);
     const [conDias] = await this.conHabiles(u.empresaId, [permiso]);
+    const razonEliminada = (eliminada?.despues as Record<string, unknown> | null)?.['razon'];
     const detalle = {
       ...permiso,
       diasHabiles: conDias?.diasHabiles ?? null,
@@ -1516,6 +1525,9 @@ export class PermisosService {
       aprobadoJefeCargo: quienAprobo?.empleado?.ficha?.cargo?.trim() || null,
       vistoBueno: estadoVistoBueno(permiso),
       mensajes,
+      eliminacion: eliminada
+        ? { cuando: eliminada.cuando, por: eliminada.usuario, razon: typeof razonEliminada === 'string' ? razonEliminada : '' }
+        : null,
       correcciones: correcciones.map((c) => {
         const { razon, ...campos } = (c.despues ?? {}) as Record<string, unknown>;
         return {
@@ -1987,6 +1999,51 @@ export class PermisosService {
     // El solicitante tiene que enterarse de que le cambiaron su pedido.
     await this.notificarSolicitante(permiso.solicitadoPorId, id, 'permiso_avanza', r.tipo);
     return r;
+  }
+
+  /**
+   * RR.HH. elimina una solicitud que no debia existir (2026-12-09), por ejemplo una
+   * vacacion registrada antes del ingreso de la persona. Pasa a cancelada: sale del
+   * saldo, de la asistencia y del ERP (el envio de permisos anula su licencia en la
+   * vuelta siguiente). Queda en auditoria quien, cuando y por que, y una colectiva del
+   * ERP no se le vuelve a crear a esa persona (ErpColectivasService).
+   */
+  async eliminar(u: UsuarioSesion, id: number, razon: string) {
+    if (!tiene(u, 'permisos.gestionar')) {
+      throw new ForbiddenException('Solo RR.HH. puede eliminar una solicitud');
+    }
+    const permiso = await this.obtener(u, id);
+    if (permiso.estado === 'cancelado' || permiso.estado === 'rechazado') {
+      throw new BadRequestException(`Ya está ${permiso.estado === 'cancelado' ? 'cancelada' : 'rechazada'}: no cuenta en ningún lado`);
+    }
+    const db = this.prisma.client;
+    await db.$transaction(async (tx) => {
+      // Solo si nadie la cerro en ese momento.
+      const hecho = await tx.permiso.updateMany({
+        where: { id, estado: { in: ['solicitado', 'aprobado_jefe', 'aprobado'] } },
+        data: { estado: 'cancelado' },
+      });
+      if (hecho.count === 0) throw new BadRequestException('La solicitud cambió mientras tanto: vuelve a cargarla');
+      await tx.auditoria.create({
+        data: {
+          empresaId: u.empresaId,
+          usuarioId: u.id,
+          accion: 'permiso.eliminar',
+          entidad: 'permiso',
+          entidadId: String(id),
+          antes: {
+            estado: permiso.estado,
+            tipo: permiso.tipo,
+            fechaDesde: iso(permiso.fechaDesde),
+            fechaHasta: iso(permiso.fechaHasta),
+            documento: permiso.documento,
+            colectivaId: permiso.colectivaId,
+          },
+          despues: { razon },
+        },
+      });
+    });
+    return db.permiso.findUniqueOrThrow({ where: { id }, include: INCLUIR });
   }
 
   private auditar(u: UsuarioSesion, permisoId: number, accion: string, detalle?: unknown) {

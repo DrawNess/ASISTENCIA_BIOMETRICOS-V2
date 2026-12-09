@@ -119,6 +119,8 @@ export interface PermisoDetalleDto extends PermisoDto {
   empresa: { nombre: string } | null;
   mensajes: MensajeDto[];
   correcciones: CorreccionDto[];
+  /** Cancelada porque RR.HH. la eliminó (2026-12-09): quién, cuándo y por qué. */
+  eliminacion?: { cuando: string; por: { nombreCompleto: string | null; email: string } | null; razon: string } | null;
   cadena: Omit<CadenaDto, 'empleado'>;
   /** Le toca resolver la etapa 1: es el aprobador anotado o esta mas arriba en la cadena. */
   puedoAprobarEtapa1?: boolean;

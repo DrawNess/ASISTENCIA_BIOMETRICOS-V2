@@ -9,7 +9,6 @@ import { ButtonModule } from 'primeng/button';
 import { TextareaModule } from 'primeng/textarea';
 import { DialogModule } from 'primeng/dialog';
 import { SelectModule } from 'primeng/select';
-import { DatePickerModule } from 'primeng/datepicker';
 import { MenuModule } from 'primeng/menu';
 import type { MenuItem } from 'primeng/api';
 import { textoDuracion, textoHoras } from '@asistencia/shared';
@@ -17,6 +16,7 @@ import { AuthService } from '../../core/auth.service';
 import { Calificacion, esAprobacionFinal } from './calificacion';
 import { ApiService } from '../../core/api.service';
 import { Avatar, fotoDe } from '../../core/avatar';
+import { CalendarioRango } from '../../core/calendario-rango';
 import {
   CAMPO_LABEL,
   ESTADO_LABEL,
@@ -130,8 +130,8 @@ interface PreviaDto {
     TextareaModule,
     DialogModule,
     SelectModule,
-    DatePickerModule,
     MenuModule,
+    CalendarioRango,
     Calificacion,
     Avatar,
   ],
@@ -166,13 +166,18 @@ export class PermisoDetalle implements OnInit {
   // Correccion de RRHH
   readonly corrigiendo = signal(false);
   readonly nuevoTipo = signal<string>('');
-  readonly nuevoDesde = signal<Date | null>(null);
-  readonly nuevoHasta = signal<Date | null>(null);
+  /** Las fechas en YYYY-MM-DD, como las da el calendario de rango. */
+  readonly nuevoDesde = signal<string | null>(null);
+  readonly nuevoHasta = signal<string | null>(null);
   /** Lo que dura (ADR-096): días, medio día con su mitad, o unas horas; 'medio' = medio día de antes, sin mitad. */
   readonly nuevaDuracion = signal<'dias' | 'manana' | 'tarde' | 'medio' | 'horas'>('dias');
   readonly nuevaHoraDesde = signal('');
   readonly nuevaHoraHasta = signal('');
   readonly razonCorreccion = signal('');
+
+  // RR.HH. elimina la solicitud (2026-12-09)
+  readonly eliminando = signal(false);
+  readonly razonEliminar = signal('');
 
   /** Datos de apoyo; null = no se pudo calcular con la API actual y no se muestra. */
   readonly previa = signal<PreviaDto | null>(null);
@@ -203,6 +208,7 @@ export class PermisoDetalle implements OnInit {
     if (p.estado === 'aprobado_jefe') return p.confirmadoEn ? 'Confirmado' : 'Aprobado · por confirmar en RR.HH.';
     if (p.estado === 'aprobado') return 'Registrado';
     if (faseRrhh(p) === 'por_confirmar') return 'Por confirmar en RR.HH.';
+    if (p.eliminacion) return 'Eliminada por RR.HH.';
     return ESTADO_LABEL[p.estado];
   });
 
@@ -335,6 +341,21 @@ export class PermisoDetalle implements OnInit {
     return this.esGestor() && e !== undefined && e !== 'rechazado' && e !== 'cancelado';
   });
 
+  /** RR.HH. elimina lo que no debía existir (ej: una vacación de antes del ingreso); lo cerrado ya no cuenta. */
+  readonly puedeEliminar = computed(() => {
+    const e = this.permiso()?.estado;
+    return this.esGestor() && e !== undefined && e !== 'rechazado' && e !== 'cancelado';
+  });
+
+  /** Lo que se borra al eliminar: lo dice el diálogo antes de confirmar. */
+  readonly eliminarTexto = computed(() => {
+    const p = this.permiso();
+    if (!p) return '';
+    const vacacion = TIPOS_QUE_DESCUENTAN.includes(p.tipo) ? ' Los días vuelven a su saldo de vacaciones.' : '';
+    const erp = p.estado === 'aprobado' ? ' Si ya está en el ERP, la licencia de allá se anula en unos minutos.' : '';
+    return `Deja de contar en la asistencia de ${p.empleado.nombre}.${vacacion}${erp}`;
+  });
+
   /** Si alguna correccion toco el tipo, cual era el original. */
   /** De que se trata, segun quien pidio (ADR-063). */
   readonly pistaTexto = computed(() => {
@@ -383,13 +404,15 @@ export class PermisoDetalle implements OnInit {
     ];
 
     if (p.estado === 'cancelado') {
+      const el = p.eliminacion;
       hitos.push({
         clave: 'cancelado',
-        titulo: 'Cancelado por el solicitante',
-        quien: this.nombre(p.solicitadoPor),
-        cuando: null,
+        titulo: el ? 'Eliminada por RR.HH.' : 'Cancelado por el solicitante',
+        quien: el ? (el.por ? this.nombre(el.por) : null) : this.nombre(p.solicitadoPor),
+        cuando: el?.cuando ?? null,
         estado: 'cortado',
-        icono: 'pi-ban',
+        icono: el ? 'pi-trash' : 'pi-ban',
+        detalle: el?.razon || undefined,
       });
       return hitos;
     }
@@ -517,7 +540,8 @@ export class PermisoDetalle implements OnInit {
     const p = this.permiso();
     if (!p) return null;
     const tieneJefe = p.cadena.jefes.length > 0 || !!p.aprobadoJefePor;
-    return pillEstado(p.estado, tieneJefe, this.puedeResolver(), p.vistoBueno ?? null, faseRrhh(p));
+    const e = pillEstado(p.estado, tieneJefe, this.puedeResolver(), p.vistoBueno ?? null, faseRrhh(p));
+    return p.eliminacion ? { ...e, texto: 'Eliminada' } : e;
   });
 
   /** Las vacaciones se cuentan en dias habiles, como el kardex (ADR-060); lo demas, en dias corridos. */
@@ -565,6 +589,7 @@ export class PermisoDetalle implements OnInit {
     const p = this.permiso();
     const hitos = this.hitos();
     if (!p) return [];
+    const eliminada = !!p.eliminacion;
     return hitos.map((h, i) => {
       const esperandoDesde =
         h.clave === 'rrhh'
@@ -576,6 +601,7 @@ export class PermisoDetalle implements OnInit {
               : p.creado;
       let cuando = '—';
       if (h.estado === 'actual') cuando = `Esperando · ${haceCuanto(esperandoDesde)}`;
+      else if (h.estado === 'cortado' && h.clave === 'cancelado' && eliminada) cuando = h.cuando ? diaMesHora(h.cuando) : 'Eliminada';
       else if (h.estado === 'cortado') cuando = h.clave === 'cancelado' ? 'Cancelada' : 'Rechazada';
       else if (h.estado === 'pendiente') cuando = 'Pendiente';
       else if (h.cuando) cuando = diaMesHora(h.cuando);
@@ -588,7 +614,7 @@ export class PermisoDetalle implements OnInit {
         rrhh: 'Confirmación',
         hoja: 'Hoja firmada',
         registro: 'Registro',
-        cancelado: 'Cancelada',
+        cancelado: eliminada ? 'Eliminada' : 'Cancelada',
       };
       return {
         titulo: titulos[h.clave],
@@ -717,11 +743,14 @@ export class PermisoDetalle implements OnInit {
     return `Al registrarla termina el flujo: va al ERP y a la planilla.${vacacion}`;
   });
 
-  /** Corregir y Cancelar van en el menú ⋯, con las mismas condiciones de siempre. */
+  /** Corregir, Eliminar y Cancelar van en el menú ⋯. */
   readonly masAcciones = computed<MenuItem[]>(() => {
     const items: MenuItem[] = [];
     if (this.puedeCorregir()) {
       items.push({ label: 'Corregir', icon: 'pi pi-pencil', command: () => this.abrirCorreccion() });
+    }
+    if (this.puedeEliminar()) {
+      items.push({ label: 'Eliminar', icon: 'pi pi-trash', command: () => this.abrirEliminar() });
     }
     if (this.puedeCancelar()) {
       items.push({ label: 'Cancelar solicitud', icon: 'pi pi-ban', command: () => void this.cancelar() });
@@ -785,12 +814,12 @@ export class PermisoDetalle implements OnInit {
           rrhh: 'Recursos Humanos (confirmación)',
           hoja: 'Hoja firmada',
           registro: 'Recursos Humanos (registro y archivo)',
-          cancelado: 'Cancelado por el solicitante',
+          cancelado: h.titulo,
         };
         let resultado = 'Pendiente';
         if (h.clave === 'enviada') resultado = 'Enviada';
         else if (directo) resultado = 'Directo a RR.HH.';
-        else if (h.estado === 'cortado') resultado = h.clave === 'cancelado' ? 'Cancelado' : 'Rechazado';
+        else if (h.estado === 'cortado') resultado = h.clave === 'cancelado' ? (this.permiso()?.eliminacion ? 'Eliminado' : 'Cancelado') : 'Rechazado';
         else if (h.estado === 'hecho') resultado = h.clave === 'registro' ? 'Registrado' : h.clave === 'rrhh' ? 'Confirmado' : 'Conforme';
         else if (h.estado === 'actual') resultado = h.clave === 'rrhh' ? 'Por confirmar' : 'En revisión';
         return {
@@ -977,8 +1006,8 @@ export class PermisoDetalle implements OnInit {
     const p = this.permiso();
     if (!p) return;
     this.nuevoTipo.set(p.tipo);
-    this.nuevoDesde.set(desdeIso(p.fechaDesde));
-    this.nuevoHasta.set(desdeIso(p.fechaHasta));
+    this.nuevoDesde.set(p.fechaDesde.slice(0, 10));
+    this.nuevoHasta.set(p.fechaHasta.slice(0, 10));
     this.nuevaDuracion.set(p.horaDesde ? 'horas' : p.medioDia ? ((p.mitad as 'manana' | 'tarde' | null) ?? 'medio') : 'dias');
     this.nuevaHoraDesde.set(p.horaDesde ?? '');
     this.nuevaHoraHasta.set(p.horaHasta ?? '');
@@ -995,9 +1024,14 @@ export class PermisoDetalle implements OnInit {
     const cambios: Record<string, unknown> = { razon };
     if (this.nuevoTipo() !== p.tipo) cambios['tipo'] = this.nuevoTipo();
     const desde = this.nuevoDesde();
-    const hasta = this.nuevoHasta();
-    if (desde && aIso(desde) !== p.fechaDesde.slice(0, 10)) cambios['fechaDesde'] = aIso(desde);
-    if (hasta && aIso(hasta) !== p.fechaHasta.slice(0, 10)) cambios['fechaHasta'] = aIso(hasta);
+    // Un solo día elegido: el calendario deja "hasta" vacío.
+    const hasta = this.nuevoHasta() ?? desde;
+    if (!desde) {
+      this.toast.add({ severity: 'warn', summary: 'Faltan las fechas', detail: 'Elige los días en el calendario' });
+      return;
+    }
+    if (desde !== p.fechaDesde.slice(0, 10)) cambios['fechaDesde'] = desde;
+    if (hasta && hasta !== p.fechaHasta.slice(0, 10)) cambios['fechaHasta'] = hasta;
     // Lo que dura (ADR-096): si cambia, va entero; la API recalcula los minutos.
     const d = this.nuevaDuracion();
     const antes = p.horaDesde ? 'horas' : p.medioDia ? (p.mitad ?? 'medio') : 'dias';
@@ -1019,6 +1053,29 @@ export class PermisoDetalle implements OnInit {
     }
     await this.accion('corregir', cambios, 'Correccion guardada');
     this.corrigiendo.set(false);
+    // Con otras fechas o tipo, los días hábiles, el saldo y el calendario se vuelven a calcular.
+    const q = this.permiso();
+    if (!q) return;
+    this.mesCal.set({ a: Number(q.fechaDesde.slice(0, 4)), m: Number(q.fechaDesde.slice(5, 7)) - 1 });
+    await this.cargarApoyo(q);
+  }
+
+  /** Las fechas nuevas, del calendario de rango. */
+  elegirFechas(r: { desde: string | null; hasta: string | null }): void {
+    this.nuevoDesde.set(r.desde);
+    this.nuevoHasta.set(r.hasta);
+  }
+
+  abrirEliminar(): void {
+    this.razonEliminar.set('');
+    this.eliminando.set(true);
+  }
+
+  async confirmarEliminar(): Promise<void> {
+    const razon = this.razonEliminar().trim();
+    if (razon.length < 3) return;
+    await this.accion('eliminar', { razon }, 'Solicitud eliminada');
+    this.eliminando.set(false);
   }
 
   /** Como mostrar el antes/despues de cada campo corregido. */
@@ -1160,12 +1217,3 @@ function fechaCorta(iso: string): string {
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 }
 
-/** Las fechas del permiso son dias sin hora: se arman en local para el picker. */
-function desdeIso(iso: string): Date {
-  const [a, m, d] = iso.slice(0, 10).split('-').map(Number);
-  return new Date(a ?? 0, (m ?? 1) - 1, d ?? 1);
-}
-
-function aIso(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}

@@ -28,7 +28,8 @@ function iso(d: Date): string {
  * permiso de vacacion aprobado por persona, que gasta su saldo (sin saldo, queda prestado) y
  * va al ERP como licencia «Vacación» por el envio de permisos. No cuentan los feriados, los
  * asuetos ni los dias libres de cada uno (los dias habiles de la app), y se saltan los dias
- * que la persona ya tiene con otro permiso y los que marco (trabajo). La que el ERP deja de publicar se anulo: sus
+ * que la persona ya tiene con otro permiso, los que marco (trabajo), los de antes de su
+ * ingreso y los de una que RR.HH. le elimino (2026-12-09). La que el ERP deja de publicar se anulo: sus
  * permisos se cancelan, salen del saldo y sus licencias se anulan.
  */
 @Injectable()
@@ -176,6 +177,12 @@ export class ErpColectivasService implements OnModuleInit, OnModuleDestroy {
     for (const v of [...vinculos].sort((a, b) => Number(a.empleado.activo) - Number(b.empleado.activo))) empleadoDe.set(v.erpEmpleado!, v.empleadoId);
     const sinFicha = new Set<string>();
     const ahora = new Date();
+    // Las que RR.HH. elimino a mano (2026-12-09) no se vuelven a crear: sus dias cuentan como ya tenidos.
+    const eliminados = (
+      await db.auditoria.findMany({ where: { empresaId, entidad: 'permiso', accion: 'permiso.eliminar' }, select: { entidadId: true } })
+    )
+      .map((a) => Number(a.entidadId))
+      .filter(Number.isInteger);
 
     for (const c of lista.colectivas) {
       let colectiva = enApp.find((x) => x.erpId === c.id) ?? null;
@@ -209,22 +216,33 @@ export class ErpColectivasService implements OnModuleInit, OnModuleDestroy {
       });
       r.permisosAnulados += deMas.count;
       if (!ids.length) continue;
-      const [otros, marcas] = await Promise.all([
+      const [otros, marcas, fichas] = await Promise.all([
         db.permiso.findMany({
-          where: { empresaId, empleadoId: { in: ids }, estado: { in: [...ACTIVOS] }, fechaDesde: { lte: colectiva.fechaHasta }, fechaHasta: { gte: colectiva.fechaDesde } },
+          where: {
+            empresaId,
+            empleadoId: { in: ids },
+            OR: [{ estado: { in: [...ACTIVOS] } }, { colectivaId: colectiva.id, id: { in: eliminados } }],
+            fechaDesde: { lte: colectiva.fechaHasta },
+            fechaHasta: { gte: colectiva.fechaDesde },
+          },
           select: { empleadoId: true, fechaDesde: true, fechaHasta: true },
         }),
         db.marcacion.findMany({
           where: { empresaId, empleadoId: { in: ids }, punchLocal: { gte: colectiva.fechaDesde, lt: new Date(colectiva.fechaHasta.getTime() + 86_400_000) } },
           select: { empleadoId: true, punchLocal: true },
         }),
+        db.empleadoFicha.findMany({ where: { empleadoId: { in: ids } }, select: { empleadoId: true, fechaIngreso: true } }),
       ]);
+      // Antes de su ingreso no trabajaba aca: esos dias no son vacacion (2026-12-09).
+      const ingresoDe = new Map(fichas.filter((f) => f.fechaIngreso).map((f) => [f.empleadoId, iso(f.fechaIngreso!)]));
       // Quien marco ese dia trabajo: no se le da vacacion (el ERP rechazaria la licencia sobre su asistencia).
       const marco = new Set(marcas.map((m) => `${m.empleadoId}|${iso(m.punchLocal)}`));
       // Por persona, los dias que todavia no tiene: ni por esta colectiva, ni por otro permiso, ni trabajados.
       const tramos = ids.flatMap((empleadoId) => {
         const suyos = otros.filter((p) => p.empleadoId === empleadoId);
-        const tiene = (f: string) => marco.has(`${empleadoId}|${f}`) || suyos.some((p) => iso(p.fechaDesde) <= f && iso(p.fechaHasta) >= f);
+        const ingreso = ingresoDe.get(empleadoId);
+        const tiene = (f: string) =>
+          (!!ingreso && f < ingreso) || marco.has(`${empleadoId}|${f}`) || suyos.some((p) => iso(p.fechaDesde) <= f && iso(p.fechaHasta) >= f);
         return tramosSinAsueto(c.desde, c.hasta, tiene).map((t) => ({ empleadoId, ...t }));
       });
       if (!tramos.length) continue;

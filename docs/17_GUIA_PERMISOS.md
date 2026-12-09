@@ -98,8 +98,9 @@ Quien pidió puede cancelar mientras no esté cerrado.
 
 ### 2.2 Detalle `/permisos/:id`
 
-- **Barra:** "← Permisos / Solicitud Nº X", Imprimir, el menú ⋯ (Corregir y
-  Cancelar solicitud) y, si te toca, Rechazar y Aprobar.
+- **Barra:** "← Permisos / Solicitud Nº X", Imprimir, el menú ⋯ (Corregir,
+  Eliminar y Cancelar solicitud) y, si te toca, Rechazar y Aprobar. Corregir
+  elige las fechas con el calendario de rango; Eliminar pide el motivo (ADR-141).
 - **Encabezado:** tipo y duración, estado ("Esperando tu aprobación" si te
   toca), la persona con foto, área, sucursal e ID, y Desde → Hasta.
 - **Recorrido horizontal:** Enviada → Jefe de área → RR.HH. → Permiso
@@ -162,6 +163,7 @@ el detalle. Sigue el formato de RR.HH. (`impresion-permiso.pdf`):
 | Por aprobar | Los visto buenos que le tocan, si coordina una sede | Lo que le toca (etapa 1) y sus visto buenos | Por confirmar (aprobado por el jefe, o sin jefe), por registrar (llegó la hoja firmada) y, al final, lo que espera la hoja; aparte, "En curso" (para verlo, no para resolverlo) |
 | Registrar a nombre de otro | — | — | ✓ (alta directa) |
 | Corregir una solicitud | — | — | ✓ |
+| Eliminar una solicitud (con motivo, ADR-141) | — | — | ✓ |
 | Días hábiles y saldo de otra persona | — | — (ver §5) | ✓ |
 | Puntos de "otra ausencia del área" | — | Su gente | Toda la empresa, filtrada al área |
 

@@ -6686,3 +6686,39 @@ Tolerancias del ERP». Contrato acordado con la sesión ERP:
   anticipo igual (40 %); un pedido de 8.000 rechazado; con 6.000 en trámite quedan 733,33; RR.HH. ve el
   mismo tope. La sanción, con pruebas del dominio. 8083 no lee las reglas del ERP (la casilla de ajustes
   está apagada allí).
+
+## ADR-141 · Eliminar una solicitud y corregir con el calendario de rango (2026-12-09)
+
+- **Contexto:** hay vacaciones registradas que no debían existir, sobre todo colectivas que cayeron
+  antes del ingreso de la persona. En producción (lectura del 09/12) son 3, todas del 06/06/2026:
+  Armando Ayo y William Mamani (ingreso 01/09/2026) y Brissa Asturillo (08/06/2026). RR.HH. no tenía cómo
+  quitarlas: Cancelar es solo del solicitante y antes de registrarse.
+- **Decisión del usuario (09/12):** una opción **Eliminar** debajo de Corregir, en el menú ⋯ de la
+  solicitud; las borra RR.HH., no nosotros. Y el formulario de Corregir con el calendario de rango que ya
+  usan Tolerancias, Horarios especiales y Anuncios, en lugar de dos selectores de fecha.
+- **Cómo quedó:**
+  - API: `POST /permisos/:id/eliminar {razon}`, solo con `permisos.gestionar`, en cualquier estado que
+    no esté cerrado (solicitado, aprobado por el jefe o registrado). La solicitud pasa a `cancelado`, como
+    al anular una colectiva; así sale del saldo, del kardex, de la asistencia y del ERP. Queda en auditoría
+    `permiso.eliminar` con lo que era (estado, tipo, fechas, documento y colectiva) y el motivo. El detalle
+    trae `eliminacion {cuando, por, razon}`. No manda aviso a la persona.
+  - ERP: el envío de permisos anula su Leave Application en la vuelta siguiente (5 min). La sesión ERP
+    confirmó que alcanza: `on_cancel` borra el Leave Ledger Entry, el saldo de RRHH › Vacaciones solo
+    cuenta las aprobadas con docstatus 1, y ningún gancho frena la anulación.
+  - Colectivas del ERP: no se vuelven a crear para quien RR.HH. se la eliminó (sus días cuentan como ya
+    tenidos), y se saltan los días antes de la fecha de ingreso. El ERP filtra por `date_of_joining`
+    solo al aprobar la colectiva, y la lista queda fija aunque después se corrija la fecha. Las
+    colectivas hechas en la app ya dejaban fuera a quien entró después.
+  - Dominio: el recorrido dice «Eliminada por RR.HH.», con quién, cuándo y el motivo; lo siguiente es
+    «RR.HH. la eliminó: no cuenta.». La app del celular lo muestra sin cambios porque lee el recorrido de
+    la API.
+  - Web: Eliminar en el menú ⋯, con un diálogo que dice qué se borra y pide el motivo; arriba de la
+    solicitud queda el aviso con el motivo, y el estado dice «Eliminada». Corregir usa
+    `app-calendario-rango`, con un solo día si se toca una vez. Después de corregir se vuelven a
+    calcular los días hábiles, el saldo y el calendario: antes quedaban los del rango viejo, por ejemplo
+    «5 de 1».
+- **Probado en 8081** con RR.HH. de dev:
+  - Eliminar exige el motivo, no deja eliminar dos veces y saca la vacación del kardex.
+  - Corregir del 16–17/01 a solo el 16 pasa a «1 de 1».
+  - Los datos de prueba se devolvieron a como estaban.
+

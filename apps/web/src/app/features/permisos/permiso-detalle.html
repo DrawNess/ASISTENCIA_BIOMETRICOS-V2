@@ -91,6 +91,17 @@
             }
           </div>
         </div>
+      } @else if (p.eliminacion; as el) {
+        <div class="pd-aviso" role="status">
+          <i aria-hidden="true" class="pi pi-trash"></i>
+          <div>
+            <strong>Eliminada por RR.HH.</strong>
+            @if (el.razon) {
+              Motivo: “{{ el.razon }}”.
+            }
+            No cuenta en la asistencia, el saldo de vacaciones ni el ERP; queda solo como registro.
+          </div>
+        </div>
       } @else if (p.estado === 'cancelado') {
         <div class="pd-aviso" role="status">
           <i aria-hidden="true" class="pi pi-ban"></i>
@@ -675,29 +686,9 @@
         />
       </label>
 
-      <div class="grid grid-cols-2 gap-3">
-        <label class="flex flex-col gap-1.5">
-          <span class="text-gx-muted text-xs font-semibold">Desde</span>
-          <p-datepicker
-            appendTo="body"
-            dateFormat="dd/mm/yy"
-            [readonlyInput]="true"
-            [ngModel]="nuevoDesde()"
-            (ngModelChange)="nuevoDesde.set($event)"
-            styleClass="w-full"
-          />
-        </label>
-        <label class="flex flex-col gap-1.5">
-          <span class="text-gx-muted text-xs font-semibold">Hasta</span>
-          <p-datepicker
-            appendTo="body"
-            dateFormat="dd/mm/yy"
-            [readonlyInput]="true"
-            [ngModel]="nuevoHasta()"
-            (ngModelChange)="nuevoHasta.set($event)"
-            styleClass="w-full"
-          />
-        </label>
+      <div class="flex flex-col gap-1.5">
+        <span class="text-gx-muted text-xs font-semibold">Fechas</span>
+        <app-calendario-rango [desde]="nuevoDesde()" [hasta]="nuevoHasta()" (cambio)="elegirFechas($event)" />
       </div>
 
       <label class="flex flex-col gap-1.5">
@@ -753,6 +744,43 @@
         [disabled]="razonCorreccion().trim().length < 3 || procesando()"
         [loading]="procesando()"
         (onClick)="confirmarCorreccion()"
+      />
+    </ng-template>
+  </p-dialog>
+
+  <!-- RR.HH. elimina lo que no debía existir (2026-12-09): queda escrito quién, cuándo y por qué -->
+  <p-dialog
+    header="Eliminar solicitud"
+    [visible]="eliminando()"
+    (visibleChange)="eliminando.set($event)"
+    [modal]="true"
+    [style]="{ width: '30rem' }"
+    [draggable]="false"
+  >
+    <p class="mb-2 text-sm">{{ t.nombre }} del {{ rangoFechas(p.fechaDesde, p.fechaHasta) }}.</p>
+    <p class="text-gx-muted mb-3 text-sm">
+      {{ eliminarTexto() }} Queda escrito con tu nombre, la hora y el motivo, y no se puede deshacer: si hace falta, se registra de nuevo.
+    </p>
+    <label class="flex flex-col gap-1.5">
+      <span class="text-gx-muted text-xs font-semibold">Por qué se elimina (obligatorio)</span>
+      <textarea
+        pTextarea
+        rows="3"
+        class="w-full"
+        placeholder="Ej: ingresó el 01/09/2026; esa colectiva no le corresponde"
+        [ngModel]="razonEliminar()"
+        (ngModelChange)="razonEliminar.set($event)"
+      ></textarea>
+    </label>
+    <ng-template #footer>
+      <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="eliminando.set(false)" />
+      <p-button
+        label="Eliminar"
+        icon="pi pi-trash"
+        severity="danger"
+        [disabled]="razonEliminar().trim().length < 3 || procesando()"
+        [loading]="procesando()"
+        (onClick)="confirmarEliminar()"
       />
     </ng-template>
   </p-dialog>

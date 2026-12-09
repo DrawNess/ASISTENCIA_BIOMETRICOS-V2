@@ -125,6 +125,15 @@ const correccionSchema = z
   )
   .refine((v) => ((v.horaDesde ?? null) === null) === ((v.horaHasta ?? null) === null), 'Indica a qué hora sale y a qué hora vuelve');
 
+/** RR.HH. elimina una solicitud (2026-12-09); la razon es obligatoria porque queda escrita. */
+const eliminacionSchema = z.object({
+  razon: z
+    .string({ message: 'Explica por qué se elimina' })
+    .trim()
+    .min(3, 'Explica por qué se elimina (mínimo 3 caracteres)')
+    .max(500),
+});
+
 /** Los filtros llegan por querystring, asi que todo entra como texto. */
 const historialSchema = z.object({
   eje: z.enum(['permiso', 'solicitud', 'aprobacion']).optional(),
@@ -282,6 +291,15 @@ export class PermisosController {
     const r = correccionSchema.safeParse(body);
     if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
     return this.permisos.corregir(u, id, r.data);
+  }
+
+  /** RR.HH. elimina una solicitud que no debía existir (ej: una vacación de antes del ingreso). */
+  @Post('permisos/:id/eliminar')
+  @HttpCode(200)
+  eliminar(@UsuarioActual() u: UsuarioSesion, @Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
+    const r = eliminacionSchema.safeParse(body);
+    if (!r.success) throw new BadRequestException(r.error.issues[0]?.message);
+    return this.permisos.eliminar(u, id, r.data.razon);
   }
 
   /** Visto bueno de quien coordina la sede, antes del jefe (ADR-097). */

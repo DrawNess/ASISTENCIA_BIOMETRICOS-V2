@@ -102,6 +102,22 @@ describe('recorridoPermiso', () => {
   it('cancelada: termina ahi', () => {
     expect(recorridoPermiso(base({ estado: 'cancelado' })).map((h) => h.clave)).toEqual(['enviada', 'cancelado']);
   });
+
+  it('eliminada por RR.HH.: quien, cuando y por que (2026-12-09)', () => {
+    const p = base({
+      estado: 'cancelado',
+      eliminacion: { cuando: '2026-12-09T15:00:00.000Z', por: { nombreCompleto: 'MONICA RUIZ', email: 'm@x' }, razon: 'Entró el 01/09/2026' },
+    });
+    expect(recorridoPermiso(p).at(-1)).toEqual({
+      clave: 'cancelado',
+      titulo: 'Eliminada por RR.HH.',
+      quien: 'Monica Ruiz',
+      cuando: '2026-12-09T15:00:00.000Z',
+      estado: 'cortado',
+      detalle: 'Entró el 01/09/2026',
+    });
+    expect(siguientePaso(p, ZONA).texto).toBe('RR.HH. la eliminó: no cuenta.');
+  });
 });
 
 describe('hojaPermiso', () => {

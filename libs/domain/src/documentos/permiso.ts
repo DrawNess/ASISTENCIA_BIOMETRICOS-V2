@@ -63,6 +63,8 @@ export interface PermisoParaDocumento {
     razon: string;
     cambios: Array<{ campo: string; antes: unknown; despues: unknown }>;
   }>;
+  /** Cancelada porque RR.HH. la elimino (2026-12-09): quien, cuando y por que. */
+  eliminacion?: { cuando: Instante; por: PersonaDoc | null; razon: string } | null;
 }
 
 export type EstadoHito = 'hecho' | 'actual' | 'pendiente' | 'cortado';
@@ -240,7 +242,12 @@ function recorridoTalCual(p: PermisoParaDocumento): HitoPermiso[] {
   ];
 
   if (p.estado === 'cancelado') {
-    hitos.push({ clave: 'cancelado', titulo: 'Cancelada por el solicitante', quien: nombreDe(p.solicitadoPor), cuando: null, estado: 'cortado', detalle: null });
+    const el = p.eliminacion;
+    hitos.push(
+      el
+        ? { clave: 'cancelado', titulo: 'Eliminada por RR.HH.', quien: nombreDe(el.por) || null, cuando: iso(el.cuando), estado: 'cortado', detalle: el.razon || null }
+        : { clave: 'cancelado', titulo: 'Cancelada por el solicitante', quien: nombreDe(p.solicitadoPor), cuando: null, estado: 'cortado', detalle: null },
+    );
     return hitos;
   }
 
@@ -405,7 +412,9 @@ function rrhhCon(p: PermisoParaDocumento): string {
  * tenia que aprobar ni que hacer despues.
  */
 export function siguientePaso(p: PermisoParaDocumento, zona: string): SiguientePaso {
-  if (p.estado === 'cancelado') return { clave: 'cancelado', texto: 'La cancelaste: no sigue.', tuyo: false };
+  if (p.estado === 'cancelado') {
+    return { clave: 'cancelado', texto: p.eliminacion ? 'RR.HH. la eliminó: no cuenta.' : 'La cancelaste: no sigue.', tuyo: false };
+  }
   if (p.estado === 'rechazado') {
     const quien =
       p.etapaRechazo === 'visto_bueno'
