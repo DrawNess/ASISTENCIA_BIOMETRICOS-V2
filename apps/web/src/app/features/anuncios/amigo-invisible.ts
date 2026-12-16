@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { AVISO_AMIGO_INVISIBLE } from '@asistencia/shared';
 import { ApiService } from '../../core/api.service';
 
 interface Sucursal {
@@ -122,6 +123,9 @@ export class AmigoInvisible implements OnInit {
   });
 
   readonly sinCuenta = computed(() => this.participantes().filter((p) => !p.conCuenta));
+
+  /** El texto del aviso al celular: el mismo que manda la API. */
+  readonly aviso = AVISO_AMIGO_INVISIBLE;
 
   /** Como lo ve la primera persona de la lista. */
   readonly previa = computed(() => {

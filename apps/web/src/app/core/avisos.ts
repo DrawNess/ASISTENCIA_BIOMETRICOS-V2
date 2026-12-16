@@ -384,7 +384,8 @@ const AVISOS: Record<
   aviso_general: {
     titulo: 'Aviso',
     detalle: (p) => `${p.titulo ? p.titulo + ': ' : ''}${p.cuerpo ?? ''}`,
-    ruta: '/',
+    // Con anuncioId lleva al anuncio (amigo invisible, ADR-142).
+    ruta: (p) => (p.anuncioId ? rutaAnuncio(p) : '/'),
   },
   marca_fuera_horario: {
     titulo: 'Marca fuera del horario',

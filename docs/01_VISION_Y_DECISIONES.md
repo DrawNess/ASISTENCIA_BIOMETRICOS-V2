@@ -6752,8 +6752,10 @@ Tolerancias del ERP». Contrato acordado con la sesión ERP:
       nadie en otro sin terminar.
     - Hace un anuncio fijado por cada persona con cuenta: «Te tocó regalarle a Nombre
       (Cargo).», el mensaje y «Solo tú ves este anuncio.».
-    - Avisa con `anuncio_nuevo`. Dice solo el título y quién lo publicó; respeta el
-      interruptor «Anuncios nuevos».
+    - Avisa con `aviso_general`: el título y «Mira a quién le regalas: está fijado arriba
+      en Anuncios. Nadie más lo ve.» (`AVISO_AMIGO_INVISIBLE` en shared), con `anuncioId`
+      para abrirlo. La app instalada ya muestra ese aviso con su texto, sin APK nuevo. No
+      depende del interruptor «Anuncios nuevos»: le llega a todos.
     - Terminar archiva los anuncios.
   - **Web:**
     - Página `/anuncios/amigo-invisible`: sucursales, lista pegada (Excel, `->`, `;`, ` - `)
@@ -6777,3 +6779,6 @@ Tolerancias del ERP». Contrato acordado con la sesión ERP:
   veía las parejas, así que el amigo invisible pasó a su propio permiso. Probado en 8081 con
   los roles como en producción: el trabajador recibe 403 al listar, al pedir los participantes y al enviar; RR.HH. envía.
   La persona ve «Solo para ti», y el trabajador y RR.HH. no ven su anuncio.
+- **El aviso dice dónde mirar (mismo día, pedido del usuario):** antes decía «X publicó "Tu
+  amigo invisible"». Ahora es un `aviso_general` con el texto de arriba; el push lleva al
+  anuncio. Probado en 8081: el aviso trae el título, ese texto y la ruta al anuncio.

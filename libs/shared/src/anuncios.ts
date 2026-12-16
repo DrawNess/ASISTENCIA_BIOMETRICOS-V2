@@ -21,6 +21,12 @@ export const NOMBRES_FONDO = Object.keys(FONDOS_ANUNCIO) as FondoAnuncio[];
 export const FONDO_RE = /^(#[0-9a-fA-F]{6}|azul|mar|verde|noche|morado|calido)$/;
 export const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
+/**
+ * El aviso del amigo invisible (ADR-142): dice donde mirar y nunca el nombre,
+ * porque se ve con el celular bloqueado. El titulo es el del anuncio.
+ */
+export const AVISO_AMIGO_INVISIBLE = 'Mira a quién le regalas: está fijado arriba en Anuncios. Nadie más lo ve.';
+
 /** Hasta cuanto texto cabe en el fondo: se lee de un vistazo. */
 export const MAX_TEXTO_FONDO = 280;
 

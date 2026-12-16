@@ -165,9 +165,10 @@ solo le dice a cada persona a quién le regala.
   - Un anuncio **fijado arriba** que solo ve ella, con el texto: «Te tocó regalarle a
     Nombre (Cargo)», el mensaje y «Solo tú ves este anuncio». En la web dice «Fijado ·
     Solo para ti». No lleva comentarios.
-  - La notificación de siempre, que no dice el nombre (se ve con el celular bloqueado):
-    «X publicó "Tu amigo invisible"». Si la persona apagó «Anuncios nuevos», no le llega
-    al celular, pero sí a la campana.
+  - Un aviso que no dice el nombre (se ve con el celular bloqueado) y dice dónde mirar:
+    el título del anuncio y «Mira a quién le regalas: está fijado arriba en Anuncios. Nadie
+    más lo ve.». Al tocarlo abre el anuncio. Le llega a todos, aunque hayan apagado
+    «Anuncios nuevos». La pantalla lo muestra en la vista previa.
 - **Quién ve las parejas:**
   - Nadie más ve ese anuncio, ni RR.HH. en el muro.
   - Las parejas se ven en la pantalla de Amigo invisible (**Ver parejas**), con «Lo vio» o

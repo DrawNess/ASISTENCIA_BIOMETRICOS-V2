@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { UsuarioSesion } from '@asistencia/shared';
+import { AVISO_AMIGO_INVISIBLE } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 
 /** Quien regala y a quien, con los ids de la gente (empleado). */
@@ -164,7 +165,9 @@ export class AmigoInvisibleService {
           data: { amigoInvisibleId: sorteo.id, daEmpleadoId: p.da, recibeEmpleadoId: p.recibe, anuncioId },
         });
       }
-      // El aviso de un anuncio nuevo de siempre: dice el titulo, nunca el nombre.
+      // Un aviso con su propio texto: dice donde mirar, nunca el nombre. Va como
+      // aviso_general porque la app instalada ya lo muestra con titulo y texto.
+      // No depende del interruptor «Anuncios nuevos»: le llega a todos.
       if (avisos.length > 0) {
         await tx.notificacionOutbox.createMany({
           data: avisos.map((a) => ({
@@ -172,8 +175,8 @@ export class AmigoInvisibleService {
             canal: 'inapp' as const,
             usuarioId: a.usuarioId,
             destinatario: String(a.usuarioId),
-            plantilla: 'anuncio_nuevo',
-            payload: { anuncioId: a.anuncioId, titulo, de: quien },
+            plantilla: 'aviso_general',
+            payload: { anuncioId: a.anuncioId, titulo, cuerpo: AVISO_AMIGO_INVISIBLE, de: quien },
             estado: 'enviado' as const,
             enviadoEn: new Date(),
           })),

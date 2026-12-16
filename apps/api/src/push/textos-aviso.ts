@@ -275,8 +275,9 @@ export function textoDeAviso(plantilla: string, payload: unknown): TextoAviso {
       return t('Tienes asueto', `Tienes asueto ${dias}${horasAsueto}${motivo ? `: ${motivo}` : ''}.`, '/registro/asistencia');
     }
     // Un aviso para todos con su propio texto (2026-11-28: la versión nueva de la app).
+    // Con anuncioId lleva al anuncio (amigo invisible, ADR-142).
     case 'aviso_general':
-      return t(titulo || 'Aviso', s('cuerpo') ?? '', null);
+      return t(titulo || 'Aviso', s('cuerpo') ?? '', s('anuncioId') ? anuncio : null);
     default:
       return t('Aviso', 'Tienes un aviso nuevo.', null);
   }
