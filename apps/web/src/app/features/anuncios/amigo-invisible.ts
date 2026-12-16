@@ -79,7 +79,7 @@ export class AmigoInvisible implements OnInit {
   readonly fuera = signal<Set<number>>(new Set());
   /** Quien regala → a quien. */
   readonly regalaA = signal<Record<number, number | null>>({});
-  readonly titulo = signal('Tu amigo invisible');
+  readonly titulo = signal('Intercambio navideño');
   readonly mensaje = signal(MENSAJE);
   readonly pegado = signal('');
   readonly sinEncontrar = signal<string[]>([]);

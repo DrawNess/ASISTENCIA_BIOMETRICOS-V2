@@ -155,7 +155,8 @@ solo le dice a cada persona a quién le regala.
      completa la tabla y dice qué líneas no pudo leer: el nombre no está en esas
      sucursales, o hay dos personas con ese nombre y hace falta el apellido.
   3. Revisar la tabla. Cada persona tiene su «Le regala a», y quien no entra se desmarca.
-  4. Escribir el título y el mensaje con la fecha del intercambio y el monto.
+  4. Revisar el título (de fábrica «Intercambio navideño»; sale en el aviso, así que sin
+     nombres) y escribir el mensaje con la fecha del intercambio y el monto.
   5. **Enviar**.
 - **Qué controla antes de enviar:**
   - nadie se regala a sí mismo;
