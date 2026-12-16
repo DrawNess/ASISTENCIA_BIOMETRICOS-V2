@@ -29,7 +29,7 @@
       <span class="text-gx-muted truncate text-xs">
         <span class="font-semibold">{{ nombreDe(anuncio().autor) }}</span>
         · <span [title]="anuncio().creado | date: 'dd/MM/yyyy HH:mm'">{{ haceCuanto(anuncio().creado) }}</span>
-        · {{ anuncio().area?.nombre || 'Toda la empresa' }}
+        · {{ anuncio().soloParaMi ? 'Solo para ti' : anuncio().area?.nombre || 'Toda la empresa' }}
       </span>
     </div>
 
@@ -185,7 +185,7 @@
 
     <div class="an-cuerpo">
       @if (a.fijado && !a.lecturaObligatoria) {
-        <span class="an-fijado"><i class="pi pi-thumbtack"></i> Fijado</span>
+        <span class="an-fijado"><i class="pi pi-thumbtack"></i> {{ a.soloParaMi ? 'Fijado · Solo para ti' : 'Fijado' }}</span>
       }
       <h3 class="an-titulo"><button type="button" (click)="abrir.emit(a)">{{ a.titulo }}</button></h3>
       @let texto = cuerpoVisible();
@@ -294,7 +294,9 @@
               }
             </span>
           </span>
-          <button type="button" class="an-ico" aria-label="Comentar" title="Comentar" (click)="abrirComentarios()"><i class="pi pi-comment"></i></button>
+          @if (!a.soloParaMi) {
+            <button type="button" class="an-ico" aria-label="Comentar" title="Comentar" (click)="abrirComentarios()"><i class="pi pi-comment"></i></button>
+          }
           <button type="button" class="an-ico" aria-label="Copiar el enlace" title="Copiar el enlace" (click)="copiarEnlace()"><i class="pi pi-send"></i></button>
           <span class="an-iconos-espacio"></span>
           <button type="button" class="an-ico" [class.an-ico-azul]="guardado()" [attr.aria-pressed]="guardado()" [attr.aria-label]="guardado() ? 'Quitar de Guardados' : 'Guardar'" [title]="guardado() ? 'Guardado' : 'Guardar'" (click)="guardar()"><i class="pi" [class.pi-bookmark]="!guardado()" [class.pi-bookmark-fill]="guardado()"></i></button>
@@ -404,7 +406,9 @@
             }
           </div>
           <div class="text-gx-muted flex items-center gap-1 text-xs">
-            @if (anuncio().area; as area) {
+            @if (anuncio().soloParaMi) {
+              <i class="pi pi-lock text-[0.6rem]"></i> Solo para ti
+            } @else if (anuncio().area; as area) {
               <i class="pi pi-users text-[0.6rem]"></i> {{ area.nombre }}
             } @else {
               <i class="pi pi-globe text-[0.6rem]"></i> Toda la empresa

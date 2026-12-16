@@ -13,6 +13,9 @@
         <button type="button" aria-label="Limpiar la búsqueda" (click)="limpiarBusqueda()"><i class="pi pi-times"></i></button>
       }
     </label>
+    @if (destinos().empresa) {
+      <a routerLink="/anuncios/amigo-invisible" class="an-btn an-btn-suave an-btn-pildora"><i class="pi pi-gift"></i>Amigo invisible</a>
+    }
     @if (puedePublicar()) {
       <button type="button" class="an-btn an-btn-primario an-btn-pildora" (click)="nuevo()"><i class="pi pi-plus"></i>Publicar</button>
     }

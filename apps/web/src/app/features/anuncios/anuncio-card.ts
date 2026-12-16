@@ -36,6 +36,8 @@ export interface AnuncioDto {
   titulo: string;
   cuerpo: string;
   fijado: boolean;
+  /** Solo lo ve esta persona (amigo invisible): sin comentarios. */
+  soloParaMi?: boolean;
   archivado?: boolean;
   creado: string;
   actualizado?: string;
@@ -432,7 +434,7 @@ export class AnuncioCard {
   /** "Comedor · hace 2 min" o "Toda la empresa · ayer", como la cabecera de la app. */
   subtitulo(): string {
     const a = this.anuncio();
-    const donde = a.eventoLugar ?? a.area?.nombre ?? 'Toda la empresa';
+    const donde = a.soloParaMi ? 'Solo para ti' : (a.eventoLugar ?? a.area?.nombre ?? 'Toda la empresa');
     return `${donde} · ${this.haceCuanto(a.creado)}`;
   }
 

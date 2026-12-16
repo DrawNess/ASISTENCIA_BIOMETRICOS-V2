@@ -566,6 +566,7 @@ export class AnunciosService {
 
   async comentar(u: UsuarioSesion, anuncioId: number, cuerpo: string) {
     const anuncio = await this.visibleParaMi(u, anuncioId, false);
+    if (anuncio.paraUsuarioId !== null) throw new BadRequestException('Este anuncio es solo para ti: no lleva comentarios');
     const comentario = await this.prisma.client.anuncioComentario.create({
       data: { anuncioId, usuarioId: u.id, cuerpo },
       include: { usuario: { select: USUARIO_CON_FOTO } },
@@ -590,7 +591,7 @@ export class AnunciosService {
   async borrarComentario(u: UsuarioSesion, anuncioId: number, comentarioId: number) {
     const comentario = await this.prisma.client.anuncioComentario.findFirst({
       where: { id: comentarioId, anuncioId, anuncio: { empresaId: u.empresaId } },
-      include: { anuncio: { select: { autorId: true } } },
+      include: { anuncio: { select: { autorId: true, paraUsuarioId: true } } },
     });
     if (!comentario) throw new NotFoundException('Comentario no encontrado');
     // Borra quien lo escribio, quien publico el anuncio (modera lo suyo) o quien gestiona el tablon.
@@ -641,14 +642,23 @@ export class AnunciosService {
 
   // ---------- helpers ----------
 
-  /** Filtro de visibilidad: toda la empresa, mis areas y lo mio (gestion ve todo). */
+  /**
+   * Filtro de visibilidad: toda la empresa, mis areas y lo mio (gestion ve todo). El anuncio
+   * para una sola persona (amigo invisible) lo ve solo ella: tampoco quien gestiona el tablon
+   * ni quien lo mando (RR.HH. ve las parejas en su pantalla).
+   */
   private async alcance(u: UsuarioSesion): Promise<Prisma.AnuncioWhereInput> {
-    if (tiene(u, 'anuncios.empresa')) return {};
+    const paraMi: Prisma.AnuncioWhereInput = { paraUsuarioId: u.id };
+    if (tiene(u, 'anuncios.empresa')) return { OR: [{ paraUsuarioId: null }, paraMi] };
     const misAreas = await this.areasDe(u);
-    return { OR: [{ areaId: null }, { areaId: { in: misAreas } }, { autorId: u.id }] };
+    return {
+      OR: [{ paraUsuarioId: null, OR: [{ areaId: null }, { areaId: { in: misAreas } }, { autorId: u.id }] }, paraMi],
+    };
   }
 
-  private puedoGestionar(u: UsuarioSesion, a: { autorId: number }): boolean {
+  /** El de una sola persona no se edita ni se borra desde el muro: se maneja en Amigo invisible. */
+  private puedoGestionar(u: UsuarioSesion, a: { autorId: number; paraUsuarioId?: number | null }): boolean {
+    if (a.paraUsuarioId != null) return false;
     return a.autorId === u.id || tiene(u, 'anuncios.empresa');
   }
 
@@ -760,8 +770,10 @@ export class AnunciosService {
     const leiIds = new Set(misLecturas.map((l) => l.anuncioId));
     const guardadosIds = new Set(guardados.map((g) => g.anuncioId));
     const vanDe = new Map(van.map((v) => [v.anuncioId, v._count._all]));
-    const audienciaDe = (a: AnuncioLista) =>
-      usuarios.filter((x) => x.id !== a.autorId && (a.areaId === null || x.empleado?.areaId === a.areaId)).length;
+    // A quien le llega: una sola persona (amigo invisible), toda la empresa o la gente del area.
+    const llegaA = (a: AnuncioLista, x: (typeof usuarios)[number]) =>
+      a.paraUsuarioId !== null ? x.id === a.paraUsuarioId : a.areaId === null || x.empleado?.areaId === a.areaId;
+    const audienciaDe = (a: AnuncioLista) => usuarios.filter((x) => x.id !== a.autorId && llegaA(a, x)).length;
     const vistasDe = new Map(vistasPorAnuncio.map((v) => [v.anuncioId, v._count._all]));
     const comentariosDe = new Map(comentariosPorAnuncio.map((c) => [c.anuncioId, c._count._all]));
     const primeroDe = new Map(primeros.map((c) => [c.anuncioId, { ...c, usuario: conFoto(c.usuario) }]));
@@ -785,9 +797,7 @@ export class AnunciosService {
     }
     const lectura = (a: AnuncioLista) => {
       if (!this.puedoGestionar(u, a)) return null;
-      const audiencia = usuarios.filter(
-        (x) => x.id !== a.autorId && (a.areaId === null || x.empleado?.areaId === a.areaId),
-      );
+      const audiencia = usuarios.filter((x) => x.id !== a.autorId && llegaA(a, x));
       const leyeron = lectoresDe.get(a.id) ?? new Set<number>();
       return { vieron: audiencia.filter((x) => leyeron.has(x.id)).length, audiencia: audiencia.length };
     };
@@ -797,6 +807,8 @@ export class AnunciosService {
       titulo: a.titulo,
       cuerpo: a.cuerpo,
       fijado: a.fijado,
+      /** Solo lo ve esta persona (amigo invisible). */
+      soloParaMi: a.paraUsuarioId !== null,
       archivado: a.archivado,
       creado: a.creado,
       actualizado: a.actualizado,

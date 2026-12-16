@@ -1741,6 +1741,9 @@ model Anuncio {
   /// "Texto con fondo" (ADR-078): el nombre de un fondo de la marca o un color #rrggbb; null = publicacion normal.
   fondo       String?
   colorTexto  String?   @map("color_texto")
+  /// Solo para una persona (amigo invisible, 2026-12-16): nadie mas lo ve en el muro, ni quien
+  /// gestiona el tablon; RR.HH. ve las parejas en Anuncios → Amigo invisible.
+  paraUsuarioId Int?    @map("para_usuario_id")
   creado      DateTime  @default(now()) @db.Timestamptz(6)
   actualizado DateTime  @updatedAt @db.Timestamptz(6)
 
@@ -1759,7 +1762,42 @@ model Anuncio {
   eventos     Evento[]
 
   @@index([empresaId, archivado, fijado])
+  @@index([paraUsuarioId])
   @@map("anuncio")
+}
+
+/// Amigo invisible (2026-12-16): RR.HH. carga las parejas que ya sorteo y a cada persona le llega un
+/// anuncio fijado que solo ve ella, con el nombre de a quien le regala. RR.HH. y admin ven las parejas.
+model AmigoInvisible {
+  id          Int       @id @default(autoincrement())
+  empresaId   Int       @map("empresa_id")
+  titulo      String
+  /// Lo que va debajo del nombre en cada anuncio: fecha del intercambio, monto, etc.
+  mensaje     String
+  creadoPorId Int?      @map("creado_por_id")
+  creado      DateTime  @default(now()) @db.Timestamptz(6)
+  /// Al terminar se archivan sus anuncios: salen del muro de cada persona.
+  terminado   DateTime? @db.Timestamptz(6)
+
+  parejas AmigoInvisiblePareja[]
+
+  @@index([empresaId])
+  @@map("amigo_invisible")
+}
+
+/// Quien le regala a quien. `anuncioId` es el anuncio de quien regala (null si no tiene cuenta).
+model AmigoInvisiblePareja {
+  id               Int  @id @default(autoincrement())
+  amigoInvisibleId Int  @map("amigo_invisible_id")
+  daEmpleadoId     Int  @map("da_empleado_id")
+  recibeEmpleadoId Int  @map("recibe_empleado_id")
+  anuncioId        Int? @map("anuncio_id")
+
+  amigoInvisible AmigoInvisible @relation(fields: [amigoInvisibleId], references: [id], onDelete: Cascade)
+
+  @@unique([amigoInvisibleId, daEmpleadoId])
+  @@unique([amigoInvisibleId, recibeEmpleadoId])
+  @@map("amigo_invisible_pareja")
 }
 
 /// Una opcion de la encuesta de un anuncio (ADR-075).

@@ -138,3 +138,41 @@ Lectura obligatoria y "Fijar arriba" son marcas que se le ponen a cualquiera
 (menos las fotos, el evento y la encuesta al texto con fondo, que no los
 lleva). Los atajos del composer (Foto, Video, Evento, Encuesta) saltan ese
 paso. Al editar, el tipo ya viene elegido.
+
+## 8. Amigo invisible (ADR-142, 2026-12-16)
+
+Para la dinámica de regalos de fin de año. El sorteo lo hace RR.HH. por su cuenta; la app
+solo le dice a cada persona a quién le regala.
+
+- **Dónde:** Anuncios → botón **Amigo invisible** (lo ven quienes publican para toda la
+  empresa; de fábrica RR.HH. y el admin).
+- **Cargar:**
+  1. Marcar las sucursales que entran.
+  2. Pegar la lista si la hay, una pareja por línea: quién regala y a quién, en dos
+     columnas copiadas de Excel o con `->`, `;` o ` - ` en medio. **Llenar con la lista**
+     completa la tabla y dice qué líneas no pudo leer: el nombre no está en esas
+     sucursales, o hay dos personas con ese nombre y hace falta el apellido.
+  3. Revisar la tabla. Cada persona tiene su «Le regala a», y quien no entra se desmarca.
+  4. Escribir el título y el mensaje con la fecha del intercambio y el monto.
+  5. **Enviar**.
+- **Qué controla antes de enviar:**
+  - nadie se regala a sí mismo;
+  - todos regalan y todos reciben una sola vez;
+  - nadie está en otro amigo invisible sin terminar.
+- **Qué recibe cada persona:**
+  - Un anuncio **fijado arriba** que solo ve ella, con el texto: «Te tocó regalarle a
+    Nombre (Cargo)», el mensaje y «Solo tú ves este anuncio». En la web dice «Fijado ·
+    Solo para ti». No lleva comentarios.
+  - La notificación de siempre, que no dice el nombre (se ve con el celular bloqueado):
+    «X publicó "Tu amigo invisible"». Si la persona apagó «Anuncios nuevos», no le llega
+    al celular, pero sí a la campana.
+- **Quién ve las parejas:**
+  - Nadie más ve ese anuncio, ni RR.HH. en el muro.
+  - Las parejas se ven en la pantalla de Amigo invisible (**Ver parejas**), con «Lo vio» o
+    «Todavía no».
+  - Quien no tiene cuenta queda como «Sin cuenta: díselo en persona».
+- **Terminar:** después del intercambio, **Terminar** archiva los anuncios y salen del muro
+  de cada persona.
+- **En la app del celular:** el anuncio se ve arriba, como cualquier fijado, sin APK
+  nuevo. Hasta una versión nueva, debajo del autor dice «Toda la empresa». Por eso el texto
+  termina con «Solo tú ves este anuncio».

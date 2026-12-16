@@ -6722,3 +6722,52 @@ Tolerancias del ERP». Contrato acordado con la sesión ERP:
   - Corregir del 16–17/01 a solo el 16 pasa a «1 de 1».
   - Los datos de prueba se devolvieron a como estaban.
 
+
+## ADR-142 · Amigo invisible: un anuncio fijado que ve una sola persona (2026-12-16)
+
+- **Contexto:** para la Navidad, RR.HH. hace una dinámica de amigo invisible. El sorteo ya está
+  hecho; falta decirle a cada persona a quién le regala, con un aviso y fijado en Anuncios.
+- **Decisiones del usuario (16/12):**
+  - Las parejas las trae RR.HH.; la app no sortea.
+  - Entran las personas que se eligen; esta vez, Illampu (OFICINA_CENTRAL), Satélite y Ceibo.
+  - La notificación va sin el nombre.
+  - Las parejas las ven RR.HH. y el admin.
+- **Cómo quedó:**
+  - **Base:**
+    - `anuncio.para_usuario_id` es el anuncio para una sola persona.
+    - Tablas `amigo_invisible` (título, mensaje, quién y cuándo, terminado) y
+      `amigo_invisible_pareja` (quién da, quién recibe, su anuncio).
+    - Migración `20261216120000_amigo_invisible`.
+  - **API (Anuncios):**
+    - El alcance deja ver el anuncio con `paraUsuarioId` solo a esa persona. Tampoco lo ven
+      quien gestiona el tablón ni quien lo mandó, así que no se puede abrir ni por enlace.
+    - No se edita ni se borra desde el muro, y no lleva comentarios.
+    - El DTO trae `soloParaMi`.
+    - La lectura (vieron X de Y) cuenta a esa persona sola.
+  - **API (Amigo invisible):** `GET /amigo-invisible`, `GET /amigo-invisible/participantes`,
+    `POST /amigo-invisible` y `POST /amigo-invisible/:id/terminar`, con el permiso
+    `anuncios.empresa`.
+    - Al crear valida las parejas: nadie a sí mismo, una vez cada uno al dar y al recibir, y
+      nadie en otro sin terminar.
+    - Hace un anuncio fijado por cada persona con cuenta: «Te tocó regalarle a Nombre
+      (Cargo).», el mensaje y «Solo tú ves este anuncio.».
+    - Avisa con `anuncio_nuevo`. Dice solo el título y quién lo publicó; respeta el
+      interruptor «Anuncios nuevos».
+    - Terminar archiva los anuncios.
+  - **Web:**
+    - Página `/anuncios/amigo-invisible`: sucursales, lista pegada (Excel, `->`, `;`, ` - `)
+      con los nombres buscados sin tildes, tabla «Le regala a», vista previa, «Enviados» con
+      las parejas, «Lo vio» y Terminar.
+    - Botón «Amigo invisible» en Anuncios para `anuncios.empresa`.
+    - La tarjeta dice «Fijado · Solo para ti» y no muestra Comentar.
+  - **App del celular:** sin cambios ni APK nuevo. Lo muestra como un fijado más; debajo del
+    autor dice «Toda la empresa» hasta una versión nueva.
+- **Probado en 8081** (sin celulares con push registrados, así que no salió nada a nadie):
+  - 5 parejas, una de ellas sin cuenta.
+  - Cada persona ve solo la suya, arriba. RR.HH. no la ve en el muro, y abrir la de otra persona
+    da 404.
+  - Comentar da 400. Las notificaciones salen sin el nombre.
+  - Las validaciones funcionan.
+  - La lista pegada cargó 5 parejas y explicó las 2 que no pudo leer.
+  - Terminar la sacó del muro.
+  - Los datos de prueba se borraron.

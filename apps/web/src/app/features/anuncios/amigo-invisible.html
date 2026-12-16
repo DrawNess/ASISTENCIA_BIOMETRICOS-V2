@@ -1,0 +1,201 @@
+<div class="tl">
+  <header class="tl-cab">
+    <a routerLink="/anuncios" class="tl-lnk ai-volver"><i class="pi pi-arrow-left" aria-hidden="true"></i> Anuncios</a>
+    <h1>Amigo invisible</h1>
+    <p>
+      Carga las parejas que ya sortearon. A cada persona le llega un aviso que no dice el nombre y ve, fijado arriba en
+      Anuncios, a quién le regala. Nadie más lo ve: las parejas quedan solo aquí, para RR.HH. y el admin.
+    </p>
+  </header>
+
+  <div class="tl-columnas">
+    <section class="tl-card">
+      <h2>Nuevas parejas</h2>
+
+      <div class="tl-campo">
+        <span class="tl-etq">¿Qué sucursales entran?</span>
+        <div class="tl-sucursales">
+          @for (s of sucursales(); track s.id) {
+            <label class="tl-check">
+              <input type="checkbox" [checked]="sucursalIds().includes(s.id)" (change)="alternarSucursal(s.id)" />
+              {{ s.nombre }} <span class="tl-gris">({{ s.personas }})</span>
+            </label>
+          }
+        </div>
+      </div>
+
+      @if (lista().length) {
+        <div class="tl-campo">
+          <span class="tl-etq">Pegar la lista (opcional)</span>
+          <textarea
+            class="tl-input ai-pegar"
+            rows="4"
+            placeholder="Una pareja por línea: quién regala y a quién le regala. Por ejemplo, dos columnas copiadas de Excel."
+            [ngModel]="pegado()"
+            (ngModelChange)="pegado.set($event)"
+          ></textarea>
+          <div class="tl-botones">
+            <button type="button" class="tl-btn" [disabled]="!pegado().trim()" (click)="llenarConLista()">
+              <i class="pi pi-list" aria-hidden="true"></i> Llenar con la lista
+            </button>
+          </div>
+          @if (sinEncontrar().length) {
+            <div class="ai-faltan">
+              <strong>No se cargaron:</strong>
+              <ul>
+                @for (f of sinEncontrar(); track $index) {
+                  <li>{{ f }}</li>
+                }
+              </ul>
+            </div>
+          }
+        </div>
+
+        <div class="tl-campo">
+          <span class="tl-etq">¿Quién le regala a quién?</span>
+          <table class="ai-tabla">
+            <thead>
+              <tr>
+                <th scope="col">Entra</th>
+                <th scope="col">Regala</th>
+                <th scope="col">Le regala a</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (p of lista(); track p.id) {
+                @let dentro = !fuera().has(p.id);
+                <tr [class.ai-fuera]="!dentro">
+                  <td>
+                    <input type="checkbox" [checked]="dentro" [attr.aria-label]="'Entra ' + p.nombre" (change)="alternarPersona(p.id)" />
+                  </td>
+                  <td>
+                    <strong class="ai-nombre">{{ p.nombre }}</strong>
+                    <span class="tl-gris tl-chico">{{ nombreSucursal().get(p.sucursalId) }}</span>
+                    @if (!p.conCuenta) {
+                      <span class="ai-sin-cuenta"> · sin cuenta, díselo en persona</span>
+                    }
+                  </td>
+                  <td>
+                    @if (dentro) {
+                      <select
+                        class="tl-input tl-sel ai-sel"
+                        [class.ai-mal]="recibeDos(p.id)"
+                        [attr.aria-label]="'A quién le regala ' + p.nombre"
+                        (change)="elegir(p.id, $any($event.target).value)"
+                      >
+                        <option value="" [selected]="!regalaA()[p.id]">Elegir…</option>
+                        @for (o of opcionesPara(p.id); track o.id) {
+                          <option [value]="o.id" [selected]="regalaA()[p.id] === o.id">{{ o.nombre }}</option>
+                        }
+                      </select>
+                    } @else {
+                      <span class="tl-gris tl-chico">No entra</span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <label class="tl-campo">
+          <span class="tl-etq">Título del anuncio</span>
+          <input class="tl-input" maxlength="150" [ngModel]="titulo()" (ngModelChange)="titulo.set($event)" />
+        </label>
+
+        <label class="tl-campo">
+          <span class="tl-etq">Mensaje debajo del nombre</span>
+          <textarea class="tl-input ai-pegar" rows="3" maxlength="2000" [ngModel]="mensaje()" (ngModelChange)="mensaje.set($event)"></textarea>
+          <span class="tl-ayuda">Agrega la fecha del intercambio y el monto del regalo.</span>
+        </label>
+
+        @if (previa(); as v) {
+          <div class="tl-previa">
+            <p class="tl-gris tl-chico">Así lo ve {{ v.para }} en Anuncios:</p>
+            <div class="ai-muestra">
+              <span class="ai-fijado"><i class="pi pi-thumbtack" aria-hidden="true"></i> Fijado · Solo para ti</span>
+              <strong>{{ titulo() }}</strong>
+              @for (l of v.cuerpo; track $index) {
+                <p>{{ l }}</p>
+              }
+            </div>
+          </div>
+        }
+
+        <div class="tl-botones">
+          <button type="button" class="tl-btn tl-btn-primario" [disabled]="!!error() || enviando()" (click)="enviar()">
+            <i aria-hidden="true" class="pi" [class.pi-gift]="!enviando()" [class.pi-spin]="enviando()" [class.pi-spinner]="enviando()"></i>
+            Enviar a {{ participantes().length }} personas
+          </button>
+          @if (error(); as e) {
+            <span class="tl-gris tl-chico">{{ e }}</span>
+          }
+        </div>
+      } @else {
+        <p class="tl-gris">Elige las sucursales para ver a su gente.</p>
+      }
+    </section>
+
+    <section class="tl-card">
+      <h2>Enviados</h2>
+      @if (sorteos() === null) {
+        <p class="tl-gris">Cargando…</p>
+      } @else {
+        @for (s of sorteos(); track s.id) {
+          <article class="tl-item" [class.tl-anulada]="!!s.terminado">
+            <div class="tl-item-datos">
+              <p class="tl-motivo">{{ s.titulo }}</p>
+              <p class="tl-detalle">{{ s.parejas.length }} parejas · {{ vieron(s) }}</p>
+              <p class="tl-gris tl-chico">
+                Enviado el {{ s.creado | date: 'd/M/yyyy, HH:mm' }}{{ s.por ? ' por ' + s.por : '' }}
+                @if (s.terminado) {
+                  · terminado el {{ s.terminado | date: 'd/M/yyyy' }}
+                }
+              </p>
+              @if (abierto() === s.id) {
+                <table class="ai-tabla ai-parejas">
+                  <thead>
+                    <tr>
+                      <th scope="col">Regala</th>
+                      <th scope="col">Le regala a</th>
+                      <th scope="col">Anuncio</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (p of s.parejas; track p.da.id) {
+                      <tr>
+                        <td>{{ p.da.nombre }} <span class="tl-gris tl-chico">· {{ p.da.sucursal }}</span></td>
+                        <td>{{ p.recibe.nombre }}</td>
+                        <td>
+                          @if (!p.conAnuncio) {
+                            <span class="ai-sin-cuenta">Sin cuenta: díselo en persona</span>
+                          } @else if (p.loVio) {
+                            Lo vio
+                          } @else {
+                            <span class="tl-gris">Todavía no</span>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              }
+            </div>
+            <div class="ai-acciones">
+              <button type="button" class="tl-lnk" (click)="abierto.set(abierto() === s.id ? null : s.id)">
+                {{ abierto() === s.id ? 'Ocultar parejas' : 'Ver parejas' }}
+              </button>
+              @if (!s.terminado) {
+                <button type="button" class="tl-lnk" (click)="terminar(s)">Terminar</button>
+              }
+            </div>
+          </article>
+        } @empty {
+          <p class="tl-gris">Todavía no se envió ninguno.</p>
+        }
+      }
+    </section>
+  </div>
+</div>
+
+<p-confirmdialog [style]="{ width: '30rem' }" />

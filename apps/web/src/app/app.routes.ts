@@ -31,6 +31,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/agenda/agenda').then((m) => m.Agenda),
       },
       {
+        // Amigo invisible (2026-12-16): RR.HH. carga las parejas; la API pide anuncios.empresa.
+        path: 'anuncios/amigo-invisible',
+        loadComponent: () => import('./features/anuncios/amigo-invisible').then((m) => m.AmigoInvisible),
+      },
+      {
         path: 'anuncios',
         loadComponent: () => import('./features/anuncios/anuncios').then((m) => m.Anuncios),
       },
