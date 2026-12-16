@@ -13,7 +13,7 @@
         <button type="button" aria-label="Limpiar la búsqueda" (click)="limpiarBusqueda()"><i class="pi pi-times"></i></button>
       }
     </label>
-    @if (destinos().empresa) {
+    @if (puedeAmigoInvisible()) {
       <a routerLink="/anuncios/amigo-invisible" class="an-btn an-btn-suave an-btn-pildora"><i class="pi pi-gift"></i>Amigo invisible</a>
     }
     @if (puedePublicar()) {

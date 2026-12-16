@@ -183,6 +183,16 @@ export const PERMISOS = [
     descripcion: 'Publicar para todos o para cualquier area, y editar o borrar anuncios ajenos.',
   },
   {
+    // Aparte de anuncios.empresa: en produccion los trabajadores publican para
+    // todos, y quien carga el amigo invisible ve todas las parejas (ADR-142).
+    // Queda en la app aunque el ERP defina los permisos.
+    clave: 'anuncios.amigo_invisible',
+    grupo: 'Toda la empresa',
+    label: 'Amigo invisible',
+    descripcion: 'Cargar las parejas del amigo invisible y ver la lista completa de quien le regala a quien. De fabrica, RR.HH. y el admin.',
+    fijo: 'admin',
+  },
+  {
     clave: 'agenda.todos',
     grupo: 'Toda la empresa',
     label: 'Agenda de todos',
@@ -356,6 +366,7 @@ const EMPRESA: PermisoClave[] = [
   'empleados.unir',
   'tareas.todas',
   'anuncios.empresa',
+  'anuncios.amigo_invisible',
   'agenda.todos',
   'eventos.ajenos',
   'documentos.gestionar',

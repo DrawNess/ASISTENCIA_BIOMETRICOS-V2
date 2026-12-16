@@ -820,7 +820,9 @@ export class AnunciosService {
       fondo: a.fondo,
       colorTexto: a.colorTexto,
       autor: conFoto(a.autor),
-      area: a.area,
+      // La app del celular instalada no conoce soloParaMi y sin area escribe
+      // «Toda la empresa»: el nombre del area le dice lo correcto sin otro APK.
+      area: a.paraUsuarioId !== null ? { id: 0, nombre: 'Solo para ti', color: null } : a.area,
       fotos: a.fotos.map((f) => f.id),
       /** Encuadre de cada foto, alineado con fotos. */
       encuadres: a.fotos.map((f) => ({ x: f.encuadreX, y: f.encuadreY, zoom: f.zoom })),

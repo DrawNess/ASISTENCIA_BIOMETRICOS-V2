@@ -27,7 +27,7 @@ export function cuerpoAmigoInvisible(nombre: string, cargo: string | null, mensa
  * Amigo invisible (2026-12-16). RR.HH. ya sorteo las parejas: aca las carga y a cada persona
  * con cuenta le llega un anuncio fijado que solo ve ella, con el nombre de a quien le regala.
  * El aviso del celular no dice el nombre (se ve con el telefono bloqueado): es el de siempre,
- * «X publicó "Tu amigo invisible"». Las parejas las ven RR.HH. y el admin (anuncios.empresa).
+ * «X publicó "Tu amigo invisible"». Las parejas las ven RR.HH. y el admin (anuncios.amigo_invisible).
  * Al terminar, los anuncios se archivan y salen del muro.
  */
 @Injectable()

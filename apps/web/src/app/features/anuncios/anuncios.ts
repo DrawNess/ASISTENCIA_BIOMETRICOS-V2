@@ -431,6 +431,11 @@ export class Anuncios implements OnInit {
     return l && l.audiencia > 0 ? Math.round((l.vieron / l.audiencia) * 100) : 0;
   }
 
+  /** El amigo invisible tiene su propio permiso: anuncios.empresa lo tienen tambien los trabajadores (ADR-142). */
+  puedeAmigoInvisible(): boolean {
+    return this.auth.tiene('anuncios.amigo_invisible');
+  }
+
   miNombre(): string {
     const u = this.auth.usuario();
     return u?.nombreCompleto || u?.email || '';

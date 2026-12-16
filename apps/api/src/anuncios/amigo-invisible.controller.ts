@@ -24,7 +24,7 @@ function parse<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, body: unknown): T
 /** Amigo invisible (2026-12-16): RR.HH. carga las parejas y a cada persona le llega su anuncio. */
 @Controller('amigo-invisible')
 @UseGuards(SessionGuard, RolesGuard)
-@Permiso('anuncios.empresa')
+@Permiso('anuncios.amigo_invisible')
 export class AmigoInvisibleController {
   constructor(private readonly amigo: AmigoInvisibleService) {}
 

@@ -144,8 +144,10 @@ paso. Al editar, el tipo ya viene elegido.
 Para la dinámica de regalos de fin de año. El sorteo lo hace RR.HH. por su cuenta; la app
 solo le dice a cada persona a quién le regala.
 
-- **Dónde:** Anuncios → botón **Amigo invisible** (lo ven quienes publican para toda la
-  empresa; de fábrica RR.HH. y el admin).
+- **Dónde:** Anuncios → botón **Amigo invisible**. Lo ven quienes tienen el permiso
+  **Amigo invisible** (`anuncios.amigo_invisible`): de fábrica RR.HH. y el admin. No basta
+  con publicar para toda la empresa, porque en producción los trabajadores también publican
+  y quien entra a esta pantalla ve todas las parejas.
 - **Cargar:**
   1. Marcar las sucursales que entran.
   2. Pegar la lista si la hay, una pareja por línea: quién regala y a quién, en dos
@@ -174,5 +176,5 @@ solo le dice a cada persona a quién le regala.
 - **Terminar:** después del intercambio, **Terminar** archiva los anuncios y salen del muro
   de cada persona.
 - **En la app del celular:** el anuncio se ve arriba, como cualquier fijado, sin APK
-  nuevo. Hasta una versión nueva, debajo del autor dice «Toda la empresa». Por eso el texto
-  termina con «Solo tú ves este anuncio».
+  nuevo. Debajo del autor dice «Solo para ti»: la API se lo manda como nombre del área. La
+  casilla de comentar aparece, pero la API no deja comentar.

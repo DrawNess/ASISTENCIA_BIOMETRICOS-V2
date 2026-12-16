@@ -6746,7 +6746,8 @@ Tolerancias del ERP». Contrato acordado con la sesión ERP:
     - La lectura (vieron X de Y) cuenta a esa persona sola.
   - **API (Amigo invisible):** `GET /amigo-invisible`, `GET /amigo-invisible/participantes`,
     `POST /amigo-invisible` y `POST /amigo-invisible/:id/terminar`, con el permiso
-    `anuncios.empresa`.
+    `anuncios.amigo_invisible` (de fábrica RR.HH. y el admin; queda en la app aunque el ERP
+    defina los permisos).
     - Al crear valida las parejas: nadie a sí mismo, una vez cada uno al dar y al recibir, y
       nadie en otro sin terminar.
     - Hace un anuncio fijado por cada persona con cuenta: «Te tocó regalarle a Nombre
@@ -6758,10 +6759,10 @@ Tolerancias del ERP». Contrato acordado con la sesión ERP:
     - Página `/anuncios/amigo-invisible`: sucursales, lista pegada (Excel, `->`, `;`, ` - `)
       con los nombres buscados sin tildes, tabla «Le regala a», vista previa, «Enviados» con
       las parejas, «Lo vio» y Terminar.
-    - Botón «Amigo invisible» en Anuncios para `anuncios.empresa`.
+    - Botón «Amigo invisible» en Anuncios para `anuncios.amigo_invisible`.
     - La tarjeta dice «Fijado · Solo para ti» y no muestra Comentar.
-  - **App del celular:** sin cambios ni APK nuevo. Lo muestra como un fijado más; debajo del
-    autor dice «Toda la empresa» hasta una versión nueva.
+  - **App del celular:** sin cambios ni APK nuevo. Lo muestra como un fijado más; la API
+    manda «Solo para ti» como nombre del área, y eso es lo que dice debajo del autor.
 - **Probado en 8081** (sin celulares con push registrados, así que no salió nada a nadie):
   - 5 parejas, una de ellas sin cuenta.
   - Cada persona ve solo la suya, arriba. RR.HH. no la ve en el muro, y abrir la de otra persona
@@ -6771,3 +6772,8 @@ Tolerancias del ERP». Contrato acordado con la sesión ERP:
   - La lista pegada cargó 5 parejas y explicó las 2 que no pudo leer.
   - Terminar la sacó del muro.
   - Los datos de prueba se borraron.
+- **Corrección del mismo día:** en producción los roles trabajador y jefe de área tienen
+  `anuncios.empresa` (publican para todos). Con ese permiso cualquiera abría la pantalla y
+  veía las parejas, así que el amigo invisible pasó a su propio permiso. Probado en 8081 con
+  los roles como en producción: el trabajador recibe 403 al listar, al pedir los participantes y al enviar; RR.HH. envía.
+  La persona ve «Solo para ti», y el trabajador y RR.HH. no ven su anuncio.
