@@ -99,3 +99,16 @@
   align-items: flex-end;
   gap: 6px;
 }
+
+/* Lo que la lista leyó distinto: para revisar, sin alarma. */
+.ai-revisar {
+  color: inherit;
+}
+.ai-agregar {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.ai-agregar .tl-input {
+  flex: 1;
+}

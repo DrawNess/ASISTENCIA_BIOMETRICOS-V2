@@ -149,15 +149,25 @@ solo le dice a cada persona a quién le regala.
   con publicar para toda la empresa, porque en producción los trabajadores también publican
   y quien entra a esta pantalla ve todas las parejas.
 - **Cargar:**
-  1. Marcar las sucursales que entran.
-  2. Pegar la lista si la hay, una pareja por línea: quién regala y a quién, en dos
-     columnas copiadas de Excel o con `->`, `;` o ` - ` en medio. **Llenar con la lista**
-     completa la tabla y dice qué líneas no pudo leer: el nombre no está en esas
-     sucursales, o hay dos personas con ese nombre y hace falta el apellido.
-  3. Revisar la tabla. Cada persona tiene su «Le regala a», y quien no entra se desmarca.
-  4. Revisar el título (de fábrica «Intercambio navideño»; sale en el aviso, así que sin
+  1. Pegar la lista, una pareja por línea: quién regala y a quién. Pueden ser las columnas
+     copiadas de Excel, con o sin el número y los títulos, o los nombres con `->`, `;` o
+     ` - ` en medio. **Llenar con la lista**:
+     - busca en todas las sucursales y marca las que entran;
+     - deja afuera a quien no está en la lista;
+     - lee los nombres sin importar mayúsculas ni tildes, con una letra de diferencia
+       («PATRICA» por «Patricia») o con el nombre corto de la app («Mauricio.Ramos»);
+     - si hay dos registros con el mismo nombre (la misma persona en dos biométricos),
+       elige el que tiene cuenta;
+     - si alguien no está en la app, entra con su nombre: a quien le toca regalarle
+       recibe su anuncio con ese nombre, y a esa persona se le dice en persona.
+     En **Revisa** quedan las lecturas distintas y quien no está en la app; en **No se
+     cargaron**, las líneas sin dos nombres o con un nombre que tienen varias personas.
+     Sin lista, se marcan las sucursales y se elige a mano. Con **Agregar** entra alguien
+     que no está en la app.
+  2. Revisar la tabla. Cada persona tiene su «Le regala a», y quien no entra se desmarca.
+  3. Revisar el título (de fábrica «Intercambio navideño»; sale en el aviso, así que sin
      nombres) y escribir el mensaje con la fecha del intercambio y el monto.
-  5. **Enviar**.
+  4. **Enviar**.
 - **Qué controla antes de enviar:**
   - nadie se regala a sí mismo;
   - todos regalan y todos reciben una sola vez;

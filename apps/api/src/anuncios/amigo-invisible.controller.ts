@@ -6,11 +6,14 @@ import { Permiso, RolesGuard } from '../auth/roles.guard';
 import { UsuarioActual } from '../auth/usuario.decorator';
 import { AmigoInvisibleService } from './amigo-invisible.service';
 
+const alguien = z.union([z.number().int().positive(), z.string().trim().min(2, 'Falta un nombre').max(120)]);
+
 const crearSchema = z.object({
   titulo: z.string().trim().min(1, 'Falta el título').max(150),
   mensaje: z.string().max(2000).default(''),
   parejas: z
-    .array(z.object({ da: z.number().int().positive(), recibe: z.number().int().positive() }))
+    // Un numero es alguien de la app (empleado); un texto, el nombre de alguien que no esta en la app.
+    .array(z.object({ da: alguien, recibe: alguien }))
     .min(2, 'Hacen falta al menos 2 parejas')
     .max(300),
 });

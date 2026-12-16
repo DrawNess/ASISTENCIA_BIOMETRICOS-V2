@@ -3,10 +3,25 @@ import type { UsuarioSesion } from '@asistencia/shared';
 import { AVISO_AMIGO_INVISIBLE } from '@asistencia/shared';
 import { PrismaService } from '../prisma/prisma.service';
 
-/** Quien regala y a quien, con los ids de la gente (empleado). */
+/**
+ * Quien regala y a quien: el id de alguien de la app (empleado) o el nombre de alguien que no
+ * esta en la app (no recibe anuncio; RR.HH. se lo dice en persona).
+ */
 export interface ParejaInput {
-  da: number;
-  recibe: number;
+  da: number | string;
+  recibe: number | string;
+}
+
+/** Para comparar a la gente: un id o un nombre sin tildes ni mayusculas. */
+function clave(x: number | string): string {
+  return typeof x === 'number'
+    ? `e${x}`
+    : `n${x
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+        .trim()}`;
 }
 
 export interface AmigoInvisibleInput {
@@ -20,7 +35,9 @@ export interface AmigoInvisibleInput {
  * lo ve (la app del celular, hasta una version nueva, dice «Toda la empresa» debajo del autor).
  */
 export function cuerpoAmigoInvisible(nombre: string, cargo: string | null, mensaje: string): string {
-  const quien = cargo ? `${nombre} (${cargo})` : nombre;
+  // Algunos nombres del biométrico vienen como «Mauricio.Ramos».
+  const limpio = nombre.replace(/[._]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const quien = cargo ? `${limpio} (${cargo})` : limpio;
   return [`Te tocó regalarle a ${quien}.`, mensaje.trim(), 'Solo tú ves este anuncio.'].filter(Boolean).join('\n\n');
 }
 
@@ -68,7 +85,9 @@ export class AmigoInvisibleService {
       orderBy: { id: 'desc' },
       take: 10,
     });
-    const empleadoIds = [...new Set(sorteos.flatMap((s) => s.parejas.flatMap((p) => [p.daEmpleadoId, p.recibeEmpleadoId])))];
+    const empleadoIds = [
+      ...new Set(sorteos.flatMap((s) => s.parejas.flatMap((p) => [p.daEmpleadoId, p.recibeEmpleadoId])).filter((x): x is number => x !== null)),
+    ];
     const anuncioIds = sorteos.flatMap((s) => s.parejas.map((p) => p.anuncioId)).filter((x): x is number => x !== null);
     const autorIds = sorteos.map((s) => s.creadoPorId).filter((x): x is number => x !== null);
     const [gente, anuncios, autores] = await Promise.all([
@@ -82,11 +101,16 @@ export class AmigoInvisibleService {
       }),
       this.prisma.client.usuario.findMany({ where: { id: { in: autorIds } }, select: { id: true, nombreCompleto: true, email: true } }),
     ]);
-    const persona = new Map(gente.map((e) => [e.id, { id: e.id, nombre: e.nombre, sucursal: e.sucursal.nombre, cargo: e.ficha?.cargo?.trim() || null }]));
+    const persona = new Map(
+      gente.map((e) => [e.id, { id: e.id as number | null, nombre: e.nombre, sucursal: e.sucursal.nombre, cargo: e.ficha?.cargo?.trim() || null, deFuera: false }]),
+    );
     // Lo vio quien lo recibe (no cuenta si lo abrio otro).
     const vio = new Set(anuncios.filter((a) => a.vistos.some((v) => v.usuarioId === a.paraUsuarioId)).map((a) => a.id));
     const autor = new Map(autores.map((a) => [a.id, a.nombreCompleto || a.email]));
-    const desconocido = (id: number) => ({ id, nombre: `#${id}`, sucursal: '', cargo: null });
+    const quien = (id: number | null, nombre: string | null) =>
+      id !== null
+        ? (persona.get(id) ?? { id, nombre: `#${id}`, sucursal: '', cargo: null, deFuera: false })
+        : { id: null, nombre: nombre ?? '', sucursal: 'No está en la app', cargo: null, deFuera: true };
     return sorteos.map((s) => ({
       id: s.id,
       titulo: s.titulo,
@@ -95,9 +119,9 @@ export class AmigoInvisibleService {
       por: s.creadoPorId ? (autor.get(s.creadoPorId) ?? null) : null,
       terminado: s.terminado,
       parejas: s.parejas.map((p) => ({
-        da: persona.get(p.daEmpleadoId) ?? desconocido(p.daEmpleadoId),
-        recibe: persona.get(p.recibeEmpleadoId) ?? desconocido(p.recibeEmpleadoId),
-        /** Sin anuncio: quien regala no tiene cuenta, hay que decirselo en persona. */
+        da: quien(p.daEmpleadoId, p.daNombre),
+        recibe: quien(p.recibeEmpleadoId, p.recibeNombre),
+        /** Sin anuncio: quien regala no tiene cuenta o no esta en la app, hay que decirselo en persona. */
         conAnuncio: p.anuncioId !== null,
         loVio: p.anuncioId !== null && vio.has(p.anuncioId),
       })),
@@ -107,16 +131,18 @@ export class AmigoInvisibleService {
   async crear(u: UsuarioSesion, input: AmigoInvisibleInput) {
     const { parejas } = input;
     if (parejas.length < 2) throw new BadRequestException('Hacen falta al menos 2 parejas');
-    const dan = new Set<number>();
-    const reciben = new Set<number>();
+    const dan = new Set<string>();
+    const reciben = new Set<string>();
     for (const p of parejas) {
-      if (p.da === p.recibe) throw new BadRequestException('Alguien quedó regalándose a sí mismo: revisa las parejas');
-      if (dan.has(p.da)) throw new BadRequestException('Una persona aparece dos veces regalando: revisa las parejas');
-      if (reciben.has(p.recibe)) throw new BadRequestException('Una persona recibe dos regalos: revisa las parejas');
-      dan.add(p.da);
-      reciben.add(p.recibe);
+      const [da, recibe] = [clave(p.da), clave(p.recibe)];
+      if (da === recibe) throw new BadRequestException('Alguien quedó regalándose a sí mismo: revisa las parejas');
+      if (dan.has(da)) throw new BadRequestException('Una persona aparece dos veces regalando: revisa las parejas');
+      if (reciben.has(recibe)) throw new BadRequestException('Una persona recibe dos regalos: revisa las parejas');
+      dan.add(da);
+      reciben.add(recibe);
     }
-    const ids = [...new Set([...dan, ...reciben])];
+    const ids = [...new Set(parejas.flatMap((p) => [p.da, p.recibe]).filter((x): x is number => typeof x === 'number'))];
+    const danIds = parejas.map((p) => p.da).filter((x): x is number => typeof x === 'number');
     const gente = await this.prisma.client.empleado.findMany({
       where: { id: { in: ids }, empresaId: u.empresaId, activo: true, unidoAId: null },
       select: { id: true, nombre: true, ficha: { select: { cargo: true } }, usuario: { select: { id: true, activo: true } } },
@@ -126,11 +152,11 @@ export class AmigoInvisibleService {
 
     // Nadie recibe dos anuncios a la vez: si ya regala en otro amigo invisible sin terminar, se avisa.
     const yaRegalan = await this.prisma.client.amigoInvisiblePareja.findMany({
-      where: { daEmpleadoId: { in: [...dan] }, amigoInvisible: { empresaId: u.empresaId, terminado: null } },
+      where: { daEmpleadoId: { in: danIds }, amigoInvisible: { empresaId: u.empresaId, terminado: null } },
       select: { daEmpleadoId: true },
     });
     if (yaRegalan.length > 0) {
-      const nombres = yaRegalan.map((p) => de.get(p.daEmpleadoId)?.nombre ?? `#${p.daEmpleadoId}`);
+      const nombres = yaRegalan.map((p) => (p.daEmpleadoId !== null ? (de.get(p.daEmpleadoId)?.nombre ?? `#${p.daEmpleadoId}`) : ''));
       throw new BadRequestException(`Ya están en otro amigo invisible sin terminar: ${nombres.join(', ')}`);
     }
 
@@ -142,16 +168,19 @@ export class AmigoInvisibleService {
       });
       const avisos: Array<{ usuarioId: number; anuncioId: number }> = [];
       for (const p of parejas) {
-        const da = de.get(p.da)!;
-        const recibe = de.get(p.recibe)!;
-        const usuarioId = da.usuario?.activo ? da.usuario.id : null;
+        const da = typeof p.da === 'number' ? de.get(p.da)! : null;
+        const recibe = typeof p.recibe === 'number' ? de.get(p.recibe)! : null;
+        // Solo quien esta en la app y tiene cuenta recibe su anuncio.
+        const usuarioId = da?.usuario?.activo ? da.usuario.id : null;
         let anuncioId: number | null = null;
         if (usuarioId !== null) {
           const anuncio = await tx.anuncio.create({
             data: {
               empresaId: u.empresaId,
               titulo,
-              cuerpo: cuerpoAmigoInvisible(recibe.nombre, recibe.ficha?.cargo?.trim() || null, input.mensaje),
+              cuerpo: recibe
+                ? cuerpoAmigoInvisible(recibe.nombre, recibe.ficha?.cargo?.trim() || null, input.mensaje)
+                : cuerpoAmigoInvisible(String(p.recibe).trim(), null, input.mensaje),
               autorId: u.id,
               areaId: null,
               fijado: true,
@@ -163,7 +192,14 @@ export class AmigoInvisibleService {
           avisos.push({ usuarioId, anuncioId });
         }
         await tx.amigoInvisiblePareja.create({
-          data: { amigoInvisibleId: sorteo.id, daEmpleadoId: p.da, recibeEmpleadoId: p.recibe, anuncioId },
+          data: {
+            amigoInvisibleId: sorteo.id,
+            daEmpleadoId: da?.id ?? null,
+            daNombre: da ? null : String(p.da).trim(),
+            recibeEmpleadoId: recibe?.id ?? null,
+            recibeNombre: recibe ? null : String(p.recibe).trim(),
+            anuncioId,
+          },
         });
       }
       // Un aviso con su propio texto: dice donde mirar, nunca el nombre. Va como

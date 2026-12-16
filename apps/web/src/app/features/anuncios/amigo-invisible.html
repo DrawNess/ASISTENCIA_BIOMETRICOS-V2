@@ -24,32 +24,44 @@
         </div>
       </div>
 
-      @if (lista().length) {
-        <div class="tl-campo">
-          <span class="tl-etq">Pegar la lista (opcional)</span>
-          <textarea
-            class="tl-input ai-pegar"
-            rows="4"
-            placeholder="Una pareja por línea: quién regala y a quién le regala. Por ejemplo, dos columnas copiadas de Excel."
-            [ngModel]="pegado()"
-            (ngModelChange)="pegado.set($event)"
-          ></textarea>
-          <div class="tl-botones">
-            <button type="button" class="tl-btn" [disabled]="!pegado().trim()" (click)="llenarConLista()">
-              <i class="pi pi-list" aria-hidden="true"></i> Llenar con la lista
-            </button>
-          </div>
-          @if (sinEncontrar().length) {
-            <div class="ai-faltan">
-              <strong>No se cargaron:</strong>
-              <ul>
-                @for (f of sinEncontrar(); track $index) {
-                  <li>{{ f }}</li>
-                }
-              </ul>
-            </div>
-          }
+      <div class="tl-campo">
+        <span class="tl-etq">Pegar la lista (opcional)</span>
+        <textarea
+          class="tl-input ai-pegar"
+          rows="4"
+          placeholder="Una pareja por línea: quién regala y a quién le regala. Por ejemplo, las columnas copiadas de Excel, con o sin el número y los títulos."
+          [ngModel]="pegado()"
+          (ngModelChange)="pegado.set($event)"
+        ></textarea>
+        <span class="tl-ayuda">Marca sola las sucursales y deja afuera a quien no está en la lista. Quien no está en la app entra con su nombre.</span>
+        <div class="tl-botones">
+          <button type="button" class="tl-btn" [disabled]="!pegado().trim()" (click)="llenarConLista()">
+            <i class="pi pi-list" aria-hidden="true"></i> Llenar con la lista
+          </button>
         </div>
+        @if (sinEncontrar().length) {
+          <div class="ai-faltan">
+            <strong>No se cargaron:</strong>
+            <ul>
+              @for (f of sinEncontrar(); track $index) {
+                <li>{{ f }}</li>
+              }
+            </ul>
+          </div>
+        }
+        @if (revisar().length) {
+          <div class="ai-faltan ai-revisar">
+            <strong>Revisa:</strong>
+            <ul>
+              @for (f of revisar(); track $index) {
+                <li>{{ f }}</li>
+              }
+            </ul>
+          </div>
+        }
+      </div>
+
+      @if (filas().length) {
 
         <div class="tl-campo">
           <span class="tl-etq">¿Quién le regala a quién?</span>
@@ -62,17 +74,28 @@
               </tr>
             </thead>
             <tbody>
-              @for (p of lista(); track p.id) {
-                @let dentro = !fuera().has(p.id);
+              @for (f of filas(); track f.p.id) {
+                @let p = f.p;
+                @let dentro = f.dentro;
                 <tr [class.ai-fuera]="!dentro">
                   <td>
-                    <input type="checkbox" [checked]="dentro" [attr.aria-label]="'Entra ' + p.nombre" (change)="alternarPersona(p.id)" />
+                    @if (p.deFuera) {
+                      <button type="button" class="tl-lnk" [attr.aria-label]="'Quitar a ' + p.nombre" (click)="quitarExterno(p.id)">
+                        <i class="pi pi-times" aria-hidden="true"></i>
+                      </button>
+                    } @else {
+                      <input type="checkbox" [checked]="dentro" [attr.aria-label]="'Entra ' + p.nombre" (change)="alternarPersona(p.id)" />
+                    }
                   </td>
                   <td>
                     <strong class="ai-nombre">{{ p.nombre }}</strong>
-                    <span class="tl-gris tl-chico">{{ nombreSucursal().get(p.sucursalId) }}</span>
-                    @if (!p.conCuenta) {
-                      <span class="ai-sin-cuenta"> · sin cuenta, díselo en persona</span>
+                    @if (p.deFuera) {
+                      <span class="ai-sin-cuenta">No está en la app: díselo en persona</span>
+                    } @else {
+                      <span class="tl-gris tl-chico">{{ nombreSucursal().get(p.sucursalId) }}</span>
+                      @if (!p.conCuenta) {
+                        <span class="ai-sin-cuenta"> · sin cuenta, díselo en persona</span>
+                      }
                     }
                   </td>
                   <td>
@@ -96,6 +119,20 @@
               }
             </tbody>
           </table>
+          <div class="ai-agregar">
+            <input
+              class="tl-input"
+              maxlength="120"
+              placeholder="¿Alguien que no está en la app? Escribe su nombre"
+              aria-label="Nombre de alguien que no está en la app"
+              [ngModel]="nuevoExterno()"
+              (ngModelChange)="nuevoExterno.set($event)"
+              (keydown.enter)="agregarExterno()"
+            />
+            <button type="button" class="tl-btn" [disabled]="!nuevoExterno().trim()" (click)="agregarExterno()">
+              <i class="pi pi-user-plus" aria-hidden="true"></i> Agregar
+            </button>
+          </div>
         </div>
 
         <label class="tl-campo">
@@ -130,14 +167,14 @@
         <div class="tl-botones">
           <button type="button" class="tl-btn tl-btn-primario" [disabled]="!!error() || enviando()" (click)="enviar()">
             <i aria-hidden="true" class="pi" [class.pi-gift]="!enviando()" [class.pi-spin]="enviando()" [class.pi-spinner]="enviando()"></i>
-            Enviar a {{ participantes().length }} personas
+            Enviar las {{ participantes().length }} parejas
           </button>
           @if (error(); as e) {
             <span class="tl-gris tl-chico">{{ e }}</span>
           }
         </div>
       } @else {
-        <p class="tl-gris">Elige las sucursales para ver a su gente.</p>
+        <p class="tl-gris">Pega la lista o elige las sucursales para ver a su gente.</p>
       }
     </section>
 
@@ -167,13 +204,13 @@
                     </tr>
                   </thead>
                   <tbody>
-                    @for (p of s.parejas; track p.da.id) {
+                    @for (p of s.parejas; track $index) {
                       <tr>
                         <td>{{ p.da.nombre }} <span class="tl-gris tl-chico">· {{ p.da.sucursal }}</span></td>
                         <td>{{ p.recibe.nombre }}</td>
                         <td>
                           @if (!p.conAnuncio) {
-                            <span class="ai-sin-cuenta">Sin cuenta: díselo en persona</span>
+                            <span class="ai-sin-cuenta">{{ p.da.deFuera ? 'No está en la app' : 'Sin cuenta' }}: díselo en persona</span>
                           } @else if (p.loVio) {
                             Lo vio
                           } @else {

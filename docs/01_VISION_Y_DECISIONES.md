@@ -6782,3 +6782,18 @@ Tolerancias del ERP». Contrato acordado con la sesión ERP:
 - **El aviso dice dónde mirar (mismo día, pedido del usuario):** antes decía «X publicó "Tu
   amigo invisible"». Ahora es un `aviso_general` con el texto de arriba; el push lleva al
   anuncio. Probado en 8081: el aviso trae el título, ese texto y la ruta al anuncio.
+- **La lista de RR.HH. tal cual (mismo día):** la planilla real tenía 43 parejas de 5
+  sucursales. Había cuatro personas que no están en la app, una letra cambiada, un nombre corto del
+  biométrico y dos personas con dos registros.
+  - `amigo_invisible_pareja` acepta un nombre en vez de un empleado (`da_nombre`,
+    `recibe_nombre`, migración `20261216190000_amigo_invisible_de_fuera`). La API recibe
+    un id o un texto. Quien no está en la app no recibe anuncio; a quien le regala, sí, con
+    ese nombre.
+  - «Llenar con la lista» busca en todas las sucursales, marca las que entran, deja afuera
+    al resto, salta el número y los títulos, y acepta una letra de diferencia o el nombre
+    corto. Con dos registros del mismo nombre elige el que tiene cuenta. Lo que leyó
+    distinto queda en «Revisa».
+  - El nombre del anuncio sale sin puntos («Mauricio.Ramos» → «Mauricio Ramos»).
+  - Probado: el código de la pantalla leyó las 43 parejas contra la gente de producción
+    (solo lectura) y cada una coincide con su fila. En 8081, una pareja con alguien de
+    fuera llegó con su nombre y RR.HH. la ve como «No está en la app».

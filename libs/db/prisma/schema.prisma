@@ -1789,9 +1789,13 @@ model AmigoInvisible {
 model AmigoInvisiblePareja {
   id               Int  @id @default(autoincrement())
   amigoInvisibleId Int  @map("amigo_invisible_id")
-  daEmpleadoId     Int  @map("da_empleado_id")
-  recibeEmpleadoId Int  @map("recibe_empleado_id")
-  anuncioId        Int? @map("anuncio_id")
+  /// Quien regala: alguien de la app, o solo su nombre si no esta en la app (se le dice en persona).
+  daEmpleadoId     Int?    @map("da_empleado_id")
+  daNombre         String? @map("da_nombre")
+  /// A quien: alguien de la app, o solo su nombre si no esta en la app.
+  recibeEmpleadoId Int?    @map("recibe_empleado_id")
+  recibeNombre     String? @map("recibe_nombre")
+  anuncioId        Int?    @map("anuncio_id")
 
   amigoInvisible AmigoInvisible @relation(fields: [amigoInvisibleId], references: [id], onDelete: Cascade)
 
